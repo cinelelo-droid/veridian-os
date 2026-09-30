@@ -1,0 +1,127 @@
+LANE:    corr-w8-dma-bind-widen (corrective — closes F-W8DBW-REV-1 (n)
+         from docs/reviews/REVIEW_W8_DMA_BIND_WIDEN.md on
+         rev/w8-dma-bind-widen = SOUND 0c/0M/0m/1n)
+TIMESTAMP: 2026-09-29T22:30Z (session clock; gate legs ran this stamp)
+BASE:    origin/rev/w8-dma-bind-widen @ bd39b1c5 (PR #100 head
+         63395763616d) merged on top of origin/wave1/integration
+         @96a39d3e5 — merge 00d723edc carries the
+         w7-sf-dma-unbind + corr-w7-sf-dma-unbind chains fused into
+         the A-D1 family at the corr head (union convention; the
+         merged surface is dense 0…86 — SYS_SHAREDFRAME_DMA_UNBIND=85
+         and SYS_SHAREDFRAME_DMA_WIDEN=86 both live).
+BRANCH: corr/w8-dma-bind-widen
+WORKTREE: ~/repos/veridian-os (branch checkout)
+
+FINDINGS CLOSED
+  F-W8DBW-REV-1 (n): `replanted += 1` counted per collected install
+         unconditionally — on the `row_found == false` path no claim
+         row moved yet the door's RDX installs-replanted out-count
+         claimed a replant, and the install record already re-stamped
+         past the absent row, widening the divergence the exact-tuple
+         release `find` keys on. Fixed per the review's first
+         corrective (records-first option): the increment is gated
+         `if row_found { replanted += 1; }` — RDX now answers only
+         the claim rows actually moved; the diverged-ledger path
+         answers 0 rather than refusing (a mid-loop refusal would
+         leave committed install re-stamps in place while typing the
+         call a failure — the door's records-first discipline is to
+         keep the record-of-record consistent, then report the count
+         truthfully). Zero arm/body drift: kernel-internal unwatched
+         leg; §13 record-class corrective row adjoined (register map
+         unchanged; RDX = installs replanted was always the recorded
+         contract).
+
+DEFECT PINS: the expected-red defect pin in
+  kernel/tests/r01a-host/src/r_rev_w8_dma_bind_widen.rs flips green —
+  defect_n_w8dbw_rev1_replanted_count_counts_only_found_rows ok — with zero
+  edits to the defect assertions (production code fixed, not the
+  pin). Behavioral proof in the corr pin file:
+  f1_diverged_ledger_counts_zero (claim row removed under the live
+  binding ⇒ widen answers Ok(0)) and f1_found_row_still_counts
+  (live row ⇒ Ok(1) + perms widened to install_perms & widen_perms).
+
+OWN-LANE RE-AIMS (this lane's cells at the merged tip):
+  TRACK-U rows 518→519 (corr END row); impl/rev Evidence cells
+  amended "correction landed via corr-w8-dma-bind-widen";
+  r_w8_dma_bind_widen.rs — rows 511→519, `95`→`96` SYS_* names over
+  `86`→`87` rows, `arms = 84`→`85`, `members = 86`→`87`,
+  `(86`→`(87 members)`, kernel/src recount 155_901→156_248,
+  cap/ 16_660→16_908, syscall/ 9_945→10_011, `all - errs, 95`→`96`;
+  r_rev_w8_dma_bind_widen.rs — arms/members 84/86→85/87,
+  names/shared_names 95→96, rows 518→519;
+  r36_7.rs — reserved-band needle `67–69, 86+`→`67–69, 87+`
+  (the 85 hole is closed — both rows armed);
+  abi_gates kernel_syscall_numbering_is_dense_and_stable self-heals
+  (contiguous 0…86, zero edits);
+  lib.rs — MODS/ROWS sorted admits + END `pub mod` + kernel_loc
+  recount 156_248;
+  docs/ring0/R0_14_TCB_STATEMENT.md — cap/ 16_908, syscall/ 10_011,
+  kernel/src total 156_248 first-hand recounts;
+  ABI-FREEZE-1.0.md — §2 census cells + §12 count 86→87 + §13
+  record-class corrective row + manifest baked via the gated
+  --amend path (8 drifted rows covered by the corr marker).
+
+EXPECTED-RED CLASSIFICATION (not chased — integrator-owned):
+  sibling-lane census pins read their own heads' literals: ~51
+  TRACK-U row-census asserts, ~85 kernel/src LoC-recount asserts,
+  cap/-cluster recount asserts, manifest census asserts,
+  bookkeeping/evidence-limit asserts, plus shared-static
+  PoisonError cascades off those census panics. Zero failures name
+  this lane's touchpoints outside the re-aimed own-lane cells
+  (evidence_and_bookkeeping was red only until this sidecar file
+  landed — the harness-anchor check, not a pin violation).
+
+GATES: (verbatim tails)
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=$HOME/repos/veridian-os \
+    cargo test --manifest-path $HOME/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+    running 7607 tests
+    test r_corr_w8_dma_bind_widen::tests::f1_count_gated_on_row_found ... ok
+    test r_corr_w8_dma_bind_widen::tests::f1_diverged_ledger_counts_zero ... ok
+    test r_corr_w8_dma_bind_widen::tests::f1_found_row_still_counts ... ok
+    test r_corr_w8_dma_bind_widen::tests::defect_pin_flips_green ... ok
+    test r_corr_w8_dma_bind_widen::tests::review_addendum_records_closure ... ok
+    test r_corr_w8_dma_bind_widen::tests::tracker_census ... ok
+    test r_corr_w8_dma_bind_widen::tests::evidence_and_bookkeeping ... ok
+    test r_rev_w8_dma_bind_widen::tests::defect_n_w8dbw_rev1_replanted_count_counts_only_found_rows ... ok
+    test result: FAILED. 7282 passed; 306 failed; 19 ignored;
+      (all 306 classified expected-red above — sibling-lane census
+       literal drift at the union head + shared-static poison
+       cascades; zero name this lane's touchpoints)
+
+$ cd $HOME/repos/veridian-os && bash tools/check-abi-freeze.sh
+    PASS (bound proof @ 63395763616d) (amendment-backed drift):
+      12 drifted row(s) covered by 2 new marker(s)
+    provenance walk: 7 manifest-touching commit(s) since latest gated
+      manifest commit 63395763616d
+    PASS (regen provenance @ 0a2c90aacc8d) (amendment-backed drift):
+      12 drifted row(s) covered by 2 new marker(s)
+    PASS (regen provenance @ 778e43e45d54) (amendment-backed drift):
+      2 drifted row(s) covered by 5 new marker(s)
+    PASS (regen provenance @ 2fa8cc0072d3) (amendment-backed drift):
+      2 drifted row(s) covered by 2 new marker(s)
+    PASS (regen provenance @ ada62a87c6c2) (amendment-backed drift):
+      2 drifted row(s) covered by 1 new marker(s)
+    PASS (regen provenance @ 6797f30013bd) (amendment-backed drift):
+      2 drifted row(s) covered by 1 new marker(s)
+    PASS (regen provenance @ 6caad2490516) (amendment-backed drift):
+      12 drifted row(s) covered by 4 new marker(s)
+    PASS (regen provenance @ 00d723edc30f) (amendment-backed drift):
+      6 drifted row(s) covered by 5 new marker(s)
+    PASS: all 7 manifest-touching transition(s) since latest gated
+      manifest commit 63395763616d are amendment-covered
+    PASS: frozen surface identical to committed manifest (regen
+      provenance verified)
+
+$ cd $HOME/repos/veridian-os && cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 20.98s
+    (545 warnings — pre-existing dead-code/unused-import litter,
+     zero errors)
+
+VERDICT: CLOSED — F-W8DBW-REV-1 fixed at the merged head (records-
+  first row_found-gated count); the defect pin flipped green with
+  zero assertion edits; corr pin file (7 tests) + lib.rs END admits
+  + TRACK-U END row (census 518→519) + impl/rev Evidence amends +
+  review-doc corrective addendum + lane doc + R0_14 re-aims + §13
+  record-class corrective row + baked manifest row; gates green
+  where the lane's own cells are read.

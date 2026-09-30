@@ -10932,6 +10932,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w7_iommu_multi_device", /* Re-aim (corr-w7-iommu-multi-device): this lane's pin mod admitted sorted */
         "r_corr_w7_linux_guest_init", /* Re-aim (corr-w7-linux-guest-init): this lane's pin mod admitted sorted */
         "r_corr_w7_sf_dma_unbind", /* Re-aim (corr-w7-sf-dma-unbind): this lane's pin mod admitted sorted */
+        "r_corr_w8_dma_bind_widen", /* Re-aim (corr-w8-dma-bind-widen): this lane's pin mod admitted sorted */
         "r_d3_audit1",
         "r_d3_corr",
         "r_door1_corr", /* Re-aim (door1-corr): this lane's pin mod admitted sorted */
@@ -11204,161 +11205,145 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w7_iommu_multi_device", /* Re-aim (rev-w7-iommu-multi-device): review pin mod admitted sorted */
         "r_rev_w7_sf_dma_unbind", /* Re-aim (rev-w7-sf-dma-unbind): review pin mod admitted sorted */
         "r_rev_w7_linux_guest_init", /* Re-aim (rev-w7-linux-guest-init): review pin mod admitted sorted */
-
-
-        "r_s1_corr",
-        "r_s_audit1",
-        "r_s_audit2",
-        "r_sch_corr",
-        "r_sch_r1_corr",
-        "r_sch_rev1",
-        "r_sched_audit1",
-        "r_shared_audit1",
-        "r_shared_corr",
-        "r_shared_rev1",
-        "r_shell_corr",
-        "r_shell_envp", /* Re-aim (shell-envp): this lane's mod admitted sorted */
-        "r_shell_envp_r1", /* Re-aim (shell-envp-r1): this lane's mod admitted sorted */
-        "r_shell_envp_r2", /* Re-aim (shell-envp-r2): this lane's mod admitted sorted */
-        "r_shell_ps", /* Re-aim (shell-ps): this lane's mod admitted sorted */
-        "r_shell_r3_rev1", /* Re-aim (merge shell-r3) */
-        "r_shell_r3c_rev1", /* Re-aim (merge shell-r3) */
-        "r_shell_r3cc_rev1", /* Re-aim (merge shell-r3) */
-        "r_shell_rev1",
-        "r_shell_ro_gate_rev1", /* Re-aim (merge shell-r3) */
-        // Re-aim (shell-surface-r1-corr): corrective pin file admitted sorted.
-        "r_shellsurf_r1_corr",
-        // Re-aim (shellverbs-r1-corr): corrective pin file admitted at END.
-        "r_shellverbs_r1_corr",
-        // Re-aim (shellverbs-rev-1): review pin file admitted at END.
-        "r_shellverbs_rev1",
-        // Re-aim (slot-498): M-498-1 fix pin file, sorted slot.
-        "r_slot_498",
-        // Re-aim (spawn-runv): the RUNV/ARG pin file, sorted slot.
-        "r_spawn_runv",
-        // Re-aim (spawn-runv-r1-corr): corrective pin file admitted sorted.
-        "r_spawn_runv_r1_corr",
-        "r_succ_table_corr",
-        "r_sys_audit1",
-        "r_sys_corr1",
-        "r_sys_r1_corr",
-        "r_sys_rev1",
-        "r_tcb_audit1",
-        "r_tcb_corr",
-        "r_tcb_r1_corr",
-        "r_tcb_rev1",
-        // Re-aim (tcg-ci): this lane's pin file admitted sorted.
-        "r_tcg_ci",
-        // Re-aim (tcg-ci-r1): corrective pin file admitted sorted.
-        "r_tcg_ci_r1",
-        "r_tcg_echo_readback",
-        "r_tcg_gate",
-        // Re-aim (tcg-gate-r1): corrective pin file admitted sorted.
-        "r_tcg_gate_r1",
-        // Re-aim (tcg-gate-r2): corrective pin file admitted sorted.
-        "r_tcg_gate_r2",
-        // Re-aim (tcg-smoke-2): this lane's pin file admitted sorted.
-        "r_tcg_smoke2",
-        // Re-aim (tcg-smoke-2-r1): corrective pin file admitted sorted.
-        "r_tcg_smoke2_r1",
-        "r_tmpfs_exec", /* Re-aim (tmpfs-exec): this lane's mod admitted sorted */
-        "r_ts2_r2_corr", /* Re-aim (tcg-smoke-2-r2): corrective mod admitted sorted */
-        "r_u13",
-        "r_u14",
-        "r_u15",
-        "r_u16",
-        "r_u17",
-        "r_u18",
-        "r_u19",
-        "r_u2",
-        "r_u20",
-        "r_u21",
-        "r_u22",
-        "r_u23",
-        "r_u24",
-        "r_u25",
-        "r_u26",
-        "r_u27",
-        "r_u28",
-        "r_u29",
-        "r_u30",
-        "r_u31",
-        "r_u32",
-        "r_u33",
-        "r_u34",
-        "r_u35",
-        "r_u36", /* Re-aim (a-vfscore-r1-corr): second undeclared lane file unioned */
-        "r_u37",
-        "r_u38",
-        "r_u39",
-        "r_u40", /* Re-aim (u40) */
-        "r_u4",
-        "r_u5",
-        "r_uart_rx",
-        // Re-aim (uart-rx-r1): corrective pin file admitted sorted.
-        "r_uart_rx_r1",
-        "r_ulib_audit1",
-        "r_ulib_corr",
-        "r_ulib_r1_corr",
-        "r_ulib_rev1",
-        "r_urt_audit1",
-        "r_urt_corr",
-        "r_urt_r1_corr",
-        "r_urt_rev1",
-        // Re-aim (user-elf-args): pin file admitted sorted.
-        "r_user_elf_args",
-        // Re-aim (userland-rt-r1): corrective pin file admitted sorted.
-        "r_userlandrt_r1_corr",
-        "r_v1_corr",
-        "r_v_audit1",
-        "r_vfs2_corr",
-        "r_vfs2_rev1",
-        "r_vfs3_corr",
-        "r_vfs3_rev1",
-        "r_vfs_audit1",
-        "r_vfs_corr1",
-        "r_vfs_rev1",
-        "r_vfscore_audit1",
-        "r_vfscore_corr",
-        "r_vfscore_r1_corr", /* Re-aim (a-vfscore-r1-corr): corrective mod admitted at END */
-        "r_vfscore_r1_rev1", /* Re-aim (vfscore-r1-rev-1): review mod admitted at END */
-        "r_vfscore_r2_corr", /* Re-aim (vfscore-r2-corr): corrective mod admitted at END */
-        "r_vfscore_rev1", /* Re-aim (merge vfscore-rev) */
-        "r_virt_audit1",
-        "r_virt_corr",
-        "r_virt_r1_corr",
-        "r_virt_rev1",
-        "r_vmm_audit1",
-        "r_vmm_corr",
-        "r_vmm_rev1",
-        "r_w1_dma_unmap_tcg", /* Re-aim (merge-w1-dma-unmap-tcg): this lane's pin mod admitted sorted */
-        "r_w1_linux_guest_kvm", /* Re-aim (merge-w1-linux-guest-kvm): lane pin mod admitted sorted */
-        // Re-aim (w1-reclaim-thread): this lane's mod admitted sorted.
-        "r_w1_reclaim_thread",
-        "r_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): lane pin mod admitted sorted */
-        "r_w2_choreo_pool_headroom", /* Re-aim (w2-choreo-pool-headroom): lane pin mod admitted sorted */
-        "r_w2_i3b_kvm_intel", /* Re-aim (w2-i3b-kvm-intel): lane pin mod admitted sorted */
-        "r_w2_sharedframe_d1", /* Re-aim (w2-sharedframe-d1): lane pin mod admitted sorted */
-        "r_w2_vcpu_sregs_72", /* this lane's pin mod admitted sorted */
-        "r_w3_sharedframe_2mib", /* Re-aim (w3-sharedframe-2mib): lane pin mod admitted sorted */
-        "r_w3_sharedframe_dma_bind", /* Re-aim (w3-sharedframe-dma-bind): lane pin mod admitted sorted */
-        "r_w3_sharedframe_protect", /* Re-aim (w3-sharedframe-protect): this lane's pin mod admitted sorted */
-        "r_w3_linux_guest_r2", /* this lane's pin mod admitted sorted */
-        "r_w4_bzimage_consumer", /* Re-aim (w4-bzimage-consumer): lane pin mod admitted sorted */
-        "r_w4_scheduler_mutex_leak", /* this lane's pin mod admitted sorted */
-        "r_w4_sharedframe_1gib", /* Re-aim (w4-sharedframe-1gib): lane pin mod admitted sorted */
-        "r_w4_vcpu_sregs_live_write", /* this lane's pin mod admitted sorted */
-        "r_w5_sharedframe_nested", /* Re-aim (w5-sharedframe-nested): lane pin mod admitted sorted */
-        "r_w5_sharedframe_protect_leaf", /* Re-aim (w5-sharedframe-protect-leaf): this lane's pin mod admitted sorted */
-        "r_w5_sharedframe_rights_narrowing", /* Re-aim (w5-sharedframe-rights-narrowing): lane pin mod admitted sorted */
-        "r_w5_sharedframe_uc_iomem", /* Re-aim (w5-sharedframe-uc-iomem): this lane's pin mod admitted sorted */
-        "r_w5_sharedframe_nested", /* Re-aim (w5-sharedframe-nested): lane pin mod admitted sorted */
-        "r_w6_dma_bind_perms", /* Re-aim (w6-dma-bind-perms): lane pin mod admitted sorted */
-        "r_w6_gmem_large_map", /* Re-aim (w6-gmem-large-map): lane pin mod admitted sorted */
-        "r_w6_sf_dma_program", /* Re-aim (w6-sf-dma-program): this lane's pin mod admitted sorted */
-        "r_w7_iommu_multi_device", /* Re-aim (w7-iommu-multi-device): lane pin mod admitted sorted */
-        "r_w7_sf_dma_unbind", /* Re-aim (w7-sf-dma-unbind): this lane's pin mod admitted sorted */
-        "r_w7_linux_guest_init", /* this lane's pin mod admitted sorted */
+        "r_rev_w8_dma_bind_widen", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_s1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_s_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_s_audit2", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_sch_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_sch_r1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_sch_rev1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_sched_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_shared_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_shared_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_shared_rev1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_shell_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_shell_envp", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_shell_envp_r1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_shell_envp_r2", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_shell_ps", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_shell_r3_rev1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_shell_r3c_rev1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_shell_r3cc_rev1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_shell_rev1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_shell_ro_gate_rev1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_shellsurf_r1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_shellverbs_r1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_shellverbs_rev1", /* Re-aim (shellverbs-rev-1): MODS admit */ /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_slot_498", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_spawn_runv", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_spawn_runv_r1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_succ_table_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_sys_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_sys_corr1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_sys_r1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_sys_rev1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_tcb_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_tcb_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_tcb_r1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_tcb_rev1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_tcg_ci", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_tcg_ci_r1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_tcg_echo_readback", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_tcg_gate", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_tcg_gate_r1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_tcg_gate_r2", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_tcg_smoke2", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_tcg_smoke2_r1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_tmpfs_exec", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_ts2_r2_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_u13", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_u14", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_u15", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_u16", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_u17", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_u18", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_u19", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_u2", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_u20", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_u21", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_u22", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_u23", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_u24", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_u25", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_u26", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_u27", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_u28", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_u29", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_u30", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_u31", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_u32", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_u33", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_u34", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_u35", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_u36", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_u37", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_u38", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_u39", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_u40", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_u4", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_u5", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_uart_rx", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_uart_rx_r1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_ulib_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_ulib_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_ulib_r1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_ulib_rev1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_urt_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_urt_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_urt_r1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_urt_rev1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_user_elf_args", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_userlandrt_r1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_v1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_v_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_vfs2_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_vfs2_rev1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_vfs3_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_vfs3_rev1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_vfs_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_vfs_corr1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_vfs_rev1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_vfscore_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_vfscore_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_vfscore_r1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_vfscore_r1_rev1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_vfscore_r2_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_vfscore_rev1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_virt_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_virt_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_virt_r1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_virt_rev1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_vmm_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_vmm_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_vmm_rev1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_w1_dma_unmap_tcg", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_w1_linux_guest_kvm", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_w1_reclaim_thread", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_w1_vmx_exec_kvm", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_w2_choreo_pool_headroom", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_w2_i3b_kvm_intel", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_w2_sharedframe_d1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_w2_vcpu_sregs_72", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_w3_sharedframe_2mib", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_w3_sharedframe_dma_bind", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_w3_sharedframe_protect", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_w3_linux_guest_r2", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_w4_bzimage_consumer", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_w4_scheduler_mutex_leak", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_w4_sharedframe_1gib", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_w4_vcpu_sregs_live_write", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_w5_sharedframe_nested", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_w5_sharedframe_protect_leaf", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_w5_sharedframe_rights_narrowing", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_w5_sharedframe_uc_iomem", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_w5_sharedframe_nested", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_w6_dma_bind_perms", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_w6_gmem_large_map", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_w6_sf_dma_program", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_w7_iommu_multi_device", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_w7_linux_guest_init", /* Re-aim (merge-corr-w8-dma-bind-widen): w7-linux-guest-init impl admit restored */
+        "r_w7_sf_dma_unbind", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_w8_dma_bind_widen", /* Re-aim (w8-dma-bind-widen): lane pin mod admitted sorted */
         "r_wave4_corr",
         "r_wave4_corr_rev1", /* Re-aim (wave4-corr-rev1): successor admits */
         "r_wave4_r2_corr", /* Re-aim (wave4-r2-corr): successor admits */
@@ -11632,6 +11617,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w7-iommu-multi-device |", /* Re-aim (corr-w7-iommu-multi-device): this lane's ledger row admitted sorted */
         "| corr-w7-linux-guest-init |", /* Re-aim (corr-w7-linux-guest-init): this lane's ledger row admitted sorted */
         "| corr-w7-sf-dma-unbind |", /* Re-aim (corr-w7-sf-dma-unbind): this lane's ledger row admitted sorted */
+        "| corr-w8-dma-bind-widen |", /* Re-aim (corr-w8-dma-bind-widen): this lane's ledger row admitted sorted */
         "| door-3 |", /* Re-aim (door-3): this lane's ledger row admitted sorted */
         "| door-3-l1 |", /* Re-aim (door-3-l1): this lane's ledger row admitted sorted */
         "| door-3-l2 |", /* Re-aim (door-3-l2): this lane's ledger row admitted sorted */
@@ -11845,112 +11831,95 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-w5-sharedframe-nested |", /* Re-aim (rev-w5-sharedframe-nested): review ledger row admitted sorted */
         "| rev-w6-sf-dma-program |", /* Re-aim (rev-w6-sf-dma-program): review ledger row admitted sorted */
         "| rev-w7-iommu-multi-device |", /* Re-aim (rev-w7-iommu-multi-device): review ledger row admitted sorted */
-        "| rev-w7-sf-dma-unbind |", /* Re-aim (rev-w7-sf-dma-unbind): review ledger row admitted sorted */
+        "| rev-w7-sf-dma-unbind |",
+            /* Re-aim (rev-w7-sf-dma-unbind): review ledger row admitted sorted */
         "| rev-w7-linux-guest-init |", /* Re-aim (rev-w7-linux-guest-init): review ledger row admitted sorted */
-        "| rev-wave5 |",
-        // Re-aim (rev2-corr-echo-gate-defaults): re-review ledger row admitted sorted.
-        "| rev2-corr-echo-gate-defaults |",
-        "| sch-r1-corr |",
-        "| sch-rev-1 |",
-        "| shared-rev-1 |",
-        "| shell-envp |", /* Re-aim (shell-envp): this lane's ledger row admitted sorted */
-        "| shell-envp-r1 |", /* Re-aim (shell-envp-r1): this lane's ledger row admitted sorted */
-        "| shell-envp-r2 |", /* Re-aim (shell-envp-r2): this lane's ledger row admitted sorted */
-        "| shell-envp-r2-rev |", /* Re-aim (rev-shell-envp-r2-1): this lane's ledger row admitted sorted */
-        "| shell-ps |", /* Re-aim (shell-ps): this lane's ledger row admitted sorted */
-        "| shell-r3-rev-1 |", /* Re-aim (merge shell-r3) */
-        "| shell-r3c-rev-1 |", /* Re-aim (merge shell-r3) */
-        "| shell-r3cc-rev-1 |", /* Re-aim (merge shell-r3) */
-        "| shell-rev-1 |",
-        "| shell-ro-gate-rev-1 |", /* Re-aim (merge shell-r3) */
-        // Re-aim (shell-surface-r1-corr): corrective ledger row admitted sorted.
-        "| shell-surface-r1-corr |",
-        // Re-aim (shellverbs-rev-1): review ledger row admitted at END.
-        "| shellverbs-r1-corr |", /* Re-aim (shellverbs-r1-corr): lane row admitted */
-        "| shellverbs-rev-1 |",
-        "| slot-498 |", // Re-aim (slot-498): M-498-1 fix lane row admitted
-        // Re-aim (slot-498-rev-1): re-review ledger row admitted sorted.
-        "| slot-498-rev-1 |",
-        "| spawn-runv |", // Re-aim (spawn-runv): lane ledger row admitted
-        // Re-aim (spawn-runv-r1-corr): this lane's ledger row admitted sorted.
-        "| spawn-runv-r1-corr |",
-        // Re-aim (spawn-runv-r1-rev): this lane's ledger row admitted sorted.
-        "| spawn-runv-r1-rev |",
-        // Re-aim (spawn-runv-rev-1): this lane's ledger row admitted sorted.
-        "| spawn-runv-rev-1 |",
-        "| succ-table-corr |",
-        "| sys-r1-corr |",
-        "| sys-rev-1 |",
-        "| tcb-r1-corr |",
-        "| tcb-rev-1 |",
-        // Re-aim (tcg-ci): this lane's ledger row admitted sorted.
-        "| tcg-ci |",
-        // Re-aim (tcg-ci-r1): corrective ledger row admitted sorted.
-        "| tcg-ci-r1 |",
-        "| tcg-echo-readback |",
-        "| tcg-gate |",
-        // Re-aim (tcg-gate-r1): corrective ledger row admitted sorted.
-        "| tcg-gate-r1 |",
-        // Re-aim (tcg-gate-r1-rev-1): re-review ledger row admitted sorted.
-        "| tcg-gate-r1-rev-1 |",
-        // Re-aim (tcg-gate-r2): corrective ledger row admitted sorted.
-        "| tcg-gate-r2 |",
-        "| tcg-gate-rev-1 |", /* Re-aim (tcg-gate-rev-1): review ledger row admitted sorted */
-        // Re-aim (tcg-smoke-2): this lane's ledger row admitted sorted.
-        "| tcg-smoke-2 |",
-        // Re-aim (tcg-smoke-2-r1): corrective ledger row admitted sorted.
-        "| tcg-smoke-2-r1 |",
-        // Re-aim (tcg-smoke-2-r2): corrective ledger row admitted sorted.
-        "| tcg-smoke-2-r2 |",
-        "| tmpfs-exec |", /* Re-aim (tmpfs-exec): this lane's ledger row admitted sorted */
-        "| uart-rx |",
-        // Re-aim (uart-rx-r1): corrective ledger row admitted sorted.
-        "| uart-rx-r1 |",
-        // Re-aim (rev-uart-rx-r1-1): review ledger row admitted sorted.
-        "| uart-rx-r1-rev |",
-        "| ulib-r1-corr |",
-        "| ulib-rev-1 |",
-        "| urt-r1-corr |",
-        "| urt-rev-1 |",
-        // Re-aim (user-elf-args): ledger row admitted sorted.
-        "| user-elf-args |",
-        // Re-aim (userland-rt-r1): corrective ledger row admitted sorted.
-        "| userland-rt-r1 |",
-        "| vfs-rev-1 |",
-        "| vfs2-rev-1 |",
-        "| vfs3-rev-1 |",
-        "| virt-r1-corr |",
-        "| virt-rev-1 |",
-        "| vmm-rev-1 |",
-        "| vfscore-rev-1 |", /* Re-aim (merge vfscore-rev) */
-        "| vfscore-r1-rev-1 |", /* Re-aim (vfscore-r1-rev-1): review row admitted at END */
-        "| vfscore-r2-corr |", /* Re-aim (vfscore-r2-corr): corrective row admitted at END */
-        // Re-aim (w1-reclaim-thread): this lane's ledger row admitted sorted.
-        "| w1-reclaim-thread |",
-        "| w1-vmx-exec-kvm |", /* Re-aim (merge-w1-vmx-exec-kvm): lane ledger row admitted sorted */
-        "| w2-choreo-pool-headroom |", /* Re-aim (w2-choreo-pool-headroom): lane ledger row admitted sorted */
-        "| w2-i3b-kvm-intel |", /* Re-aim (w2-i3b-kvm-intel): lane ledger row admitted sorted */
-        "| w2-sharedframe-d1 |", /* Re-aim (w2-sharedframe-d1): lane ledger row admitted sorted */
-        "| w2-vcpu-sregs-72 |", /* this lane's ledger row admitted sorted */
-        "| w3-sharedframe-2mib |", /* Re-aim (w3-sharedframe-2mib): lane ledger row admitted sorted */
-        "| w3-sharedframe-dma-bind |", /* Re-aim (w3-sharedframe-dma-bind): this lane's ledger row admitted sorted */
-        "| w3-sharedframe-protect |", /* this lane's ledger row admitted sorted */
-        "| w3-linux-guest-r2 |", /* this lane's ledger row admitted sorted */
-        "| w4-bzimage-consumer |", /* Re-aim (w4-bzimage-consumer): lane ledger row admitted sorted */
-        "| w4-scheduler-mutex-leak |", /* this lane's ledger row admitted sorted */
-        "| w4-sharedframe-1gib |", /* Re-aim (w4-sharedframe-1gib): lane ledger row admitted sorted */
-        "| w4-vcpu-sregs-live-write |", /* this lane's ledger row admitted sorted */
-        "| w5-sharedframe-nested |", /* Re-aim (w5-sharedframe-nested): lane ledger row admitted sorted */
-        "| w5-sharedframe-rights-narrowing |", /* Re-aim (w5-sharedframe-rights-narrowing): lane ledger row admitted sorted */
-        "| w5-sharedframe-uc-iomem |", /* Re-aim (w5-sharedframe-uc-iomem): this lane's ledger row admitted sorted */
-        "| w5-sharedframe-protect-leaf |", /* Re-aim (w5-sharedframe-protect-leaf): this lane's ledger row admitted sorted */
-        "| w5-sharedframe-nested |", /* Re-aim (w5-sharedframe-nested): lane ledger row admitted sorted */
-        "| w6-dma-bind-perms |", /* Re-aim (w6-dma-bind-perms): lane ledger row admitted sorted */
-        "| w6-gmem-large-map |", /* Re-aim (w6-gmem-large-map): lane ledger row admitted sorted */
-        "| w6-sf-dma-program |", /* Re-aim (w6-sf-dma-program): this lane's ledger row admitted sorted */
-        "| w7-iommu-multi-device |", /* Re-aim (w7-iommu-multi-device): lane ledger row admitted sorted */
-        "| w7-sf-dma-unbind |", /* Re-aim (w7-sf-dma-unbind): this lane's ledger row admitted sorted */
-        "| w7-linux-guest-init |", /* this lane's ledger row admitted sorted */
+        "| rev-w8-dma-bind-widen |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| rev-wave5 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| rev2-corr-echo-gate-defaults |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| sch-r1-corr |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| sch-rev-1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| shared-rev-1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| shell-envp |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| shell-envp-r1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| shell-envp-r2 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| shell-envp-r2-rev |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| shell-ps |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| shell-r3-rev-1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| shell-r3c-rev-1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| shell-r3cc-rev-1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| shell-rev-1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| shell-ro-gate-rev-1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| shell-surface-r1-corr |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| shellverbs-r1-corr |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| shellverbs-rev-1 |", /* Re-aim (shellverbs-rev-1): ROWS admit */ /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| slot-498 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| slot-498-rev-1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| spawn-runv |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| spawn-runv-r1-corr |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| spawn-runv-r1-rev |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| spawn-runv-rev-1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| succ-table-corr |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| sys-r1-corr |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| sys-rev-1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| tcb-r1-corr |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| tcb-rev-1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| tcg-ci |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| tcg-ci-r1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| tcg-echo-readback |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| tcg-gate |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| tcg-gate-r1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| tcg-gate-r1-rev-1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| tcg-gate-r2 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| tcg-gate-rev-1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| tcg-smoke-2 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| tcg-smoke-2-r1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| tcg-smoke-2-r2 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| tmpfs-exec |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| uart-rx |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| uart-rx-r1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| uart-rx-r1-rev |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| ulib-r1-corr |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| ulib-rev-1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| urt-r1-corr |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| urt-rev-1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| user-elf-args |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| userland-rt-r1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| vfs-rev-1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| vfs2-rev-1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| vfs3-rev-1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| virt-r1-corr |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| virt-rev-1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| vmm-rev-1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| vfscore-rev-1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| vfscore-r1-rev-1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| vfscore-r2-corr |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| w1-reclaim-thread |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| w1-vmx-exec-kvm |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| w2-choreo-pool-headroom |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| w2-i3b-kvm-intel |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| w2-sharedframe-d1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| w2-vcpu-sregs-72 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| w3-sharedframe-2mib |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| w3-sharedframe-dma-bind |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| w3-sharedframe-protect |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| w3-linux-guest-r2 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| w4-bzimage-consumer |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| w4-scheduler-mutex-leak |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| w4-sharedframe-1gib |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| w4-vcpu-sregs-live-write |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| w5-sharedframe-nested |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| w5-sharedframe-rights-narrowing |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| w5-sharedframe-uc-iomem |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| w5-sharedframe-protect-leaf |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| w5-sharedframe-nested |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| w6-dma-bind-perms |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| w6-gmem-large-map |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| w6-sf-dma-program |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| w7-iommu-multi-device |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| w7-sf-dma-unbind |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| w7-linux-guest-init |", /* Re-aim (merge-corr-w8-dma-bind-widen): w7-linux-guest-init impl admit restored */
+        "| w8-dma-bind-widen |", /* Re-aim (w8-dma-bind-widen): lane ledger row admitted sorted */
         "| wave-4-rev |",
         "| wave-a-c1 |", /* Re-aim (wave-a-c1): this lane's row admitted sorted */
         "| wave-a-c2 |", /* Re-aim (wave-a-c2): this lane's row admitted sorted */
@@ -12045,8 +12014,10 @@ pub fn current_value(key: &str) -> &'static str {
         // u17 help row.
         "help:cmp" => "cmp [-s] <a> <b> - byte compare",
         // kernel/src recount (246, 149_637, 574, 138). /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
+        "recount:kernel_loc" => "156_423" /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */,
         "recount:kernel_loc" => "156_110" /* Re-aim (corr-w7-linux-guest-init): live recount at corr tip — merged union tip 155_935 + fused union legs + F-W7LGI-REV-3 EFER arm (+17 vmx.rs) */,
-        "recount:kernel_loc" => "155_935" /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr legs at merged tip */ /* Re-aim (merge-w7-sf-dma-unbind): live recount at merged tip — iommu-merge tip 155,562 + dma-unbind chain union (+345) */,
+        "recount:kernel_loc" => "155_935" /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr legs at merged tip */ /* Re-aim (merge-w7-sf-dma-unbind): live recount at merged tip — iommu-merge tip 155,562 + dma-unbind chain union (+345) */,
+        "recount:kernel_loc" => "156_248" /* Re-aim (corr-w8-dma-bind-widen): live recount at corr head — wave1 155,935 + w8 impl/rev chain kernel legs (A-D1-12 door/arm ~311) fused in the union + corr F-W8DBW-REV-1 row_found gate legs */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr legs at merged tip */ /* Re-aim (merge-w7-sf-dma-unbind): live recount at merged tip — iommu-merge tip 155,562 + dma-unbind chain union (+345) */,
         "recount:kernel_loc" => "155_562" /* Re-aim (merge-w7-iommu-multi-device): live recount at merged tip — dbp tip 155,401 + iommu-multi-device chain union (+161) */,
         "recount:kernel_loc" => "155_746" /* Re-aim (corr-w7-sf-dma-unbind): live recount at corr head — wave1 155,401 + w7 impl/rev chain kernel legs (A-D1-9 door/arm ~332) fused in the union + corr F-W7DU-REV-1 rdx-thread + F-W7DU-REV-2 ledger-count legs */ /* Re-aim (merge-w6-dma-bind-perms): live recount at corr union tip — gmem tip 155,214 + bind-perms chain union (+187) */ /* Re-aim (corr-w6-gmem-large-map): merged union 155,209 + F-W6GLM-REV-2 doc-block re-aim +5 — live recount at corr head */ /* Re-aim (merge-w6-gmem-large-map): merged union of the A-D1-9 leaf arm with the dma-program chain */,
         "recount:kernel_loc" => "155_746 /* Re-aim (w7-sf-dma-unbind): +329 kernel/src LoC — A-D1-9 door + clear leg */" /* Re-aim (merge-w7-sf-dma-unbind): provenance arm — dma-unbind chain tip value (155,060 impl-base recount +329 -> 155,389; fused onto dbp tip -> 155,746) */,
@@ -12055,7 +12026,7 @@ pub fn current_value(key: &str) -> &'static str {
         "recount:kernel_loc" => "155_214" /* Re-aim (merge-w7-dma-bind-perms): merged union gmem tip 155,214 + dbp chain +187 -> 155,401 */ /* Re-aim (merge-w6-gmem-large-map): live recount at merged tip */ /* Re-aim (corr-w6-gmem-large-map): merged union 155,209 + F-W6GLM-REV-2 doc-block re-aim +5 — live recount at corr head */,
         "recount:kernel_loc" => "155_590" /* Re-aim (corr-w7-iommu-multi-device): live recount at corr tip 155_562 -> 155_590 (+28 — F-W7IMD-REV-1..4 corrective legs in space.rs) */ /* Re-aim (merge-w7-iommu-multi-device): live recount at merged tip 155_401 -> 155_562 (+161 — A-D1-11 legs fused) */ /* Re-aim (merge-w6-dma-bind-perms): live recount at corr union tip — gmem tip 155,214 + bind-perms chain union (+187) */ /* Re-aim (corr-w6-gmem-large-map): merged union 155,209 + F-W6GLM-REV-2 doc-block re-aim +5 — live recount at corr head */ /* Re-aim (merge-w6-gmem-large-map): merged union of the A-D1-9 leaf arm with the dma-program chain */,
         "recount:kernel_loc" => "155_375", /* Re-aim (w7-iommu-multi-device): +161 kernel/src LoC — A-D1-11 bound device-set legs (space.rs +116, iommu/mod.rs +18, virtio/handoff.rs +20, abi.rs +5, mod.rs +2); live recount at lane head */
-        "recount:kernel_loc" => "155_559" /* Re-aim (w7-linux-guest-init): +158 kernel/src LoC — vmx.rs entry-ctl bit9 re-glue + CR4 mask/shadow/emulate + entry-fail image, vmxrun.rs CR-access arms + w7 entry image */ /* Re-aim (merge-w6-dma-bind-perms): live recount at corr union tip — gmem tip 155,214 + bind-perms chain union (+187) */ /* Re-aim (corr-w6-gmem-large-map): merged union 155,209 + F-W6GLM-REV-2 doc-block re-aim +5 — live recount at corr head */ /* Re-aim (merge-w6-gmem-large-map): merged union of the A-D1-9 leaf arm with the dma-program chain */,
+        "recount:kernel_loc" => "155_559" /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (w7-linux-guest-init): +158 kernel/src LoC — vmx.rs entry-ctl bit9 re-glue + CR4 mask/shadow/emulate + entry-fail image, vmxrun.rs CR-access arms + w7 entry image */ /* Re-aim (merge-w6-dma-bind-perms): live recount at corr union tip — gmem tip 155,214 + bind-perms chain union (+187) */ /* Re-aim (corr-w6-gmem-large-map): merged union 155,209 + F-W6GLM-REV-2 doc-block re-aim +5 — live recount at corr head */ /* Re-aim (merge-w6-gmem-large-map): merged union of the A-D1-9 leaf arm with the dma-program chain */,
         "recount:kernel_loc" => "155_401" /* Re-aim (merge-w6-dma-bind-perms): live recount at corr union tip — gmem tip 155,214 + bind-perms chain union (+187) */ /* Re-aim (corr-w6-gmem-large-map): merged union 155,209 + F-W6GLM-REV-2 doc-block re-aim +5 — live recount at corr head */ /* Re-aim (merge-w6-gmem-large-map): merged union of the A-D1-9 leaf arm with the dma-program chain */,
         "recount:kernel_loc" => "155_214" /* Re-aim (merge-w7-dma-bind-perms): merged union gmem tip 155,214 + dbp chain +187 -> 155,401 */ /* Re-aim (merge-w6-gmem-large-map): live recount at merged tip */ /* Re-aim (corr-w6-gmem-large-map): merged union 155,209 + F-W6GLM-REV-2 doc-block re-aim +5 — live recount at corr head */,
         "recount:kernel_loc" => "155_060" /* Re-aim (merge-w6-sf-dma-program): live recount at merged tip — bzimage tip 155,060 + dma-program chain */ /* Re-aim (corr-w4-bzimage-consumer): +468 kernel/src LoC — merged tip union (w4-bzimage-consumer vmxrun/vm/space/cdt legs) + corr F-W4BZ-REV-1/4/5 legs (+21) */ /* Re-aim (corr-w6-sf-dma-program): +140 kernel/src LoC — F-W6DP-REV-1 generation-exact sweep consult + F-W6DP-REV-2 claim-row/SLPT-twin demote narrowing + F-W6DP-REV-3/4 honesty legs */ /* Re-aim (merge-w6-sf-dma-program): live recount at merged tip */ /* Re-aim (w6-sf-dma-program): +579 kernel/src LoC — A-D1-8 door + SLPT twin/drain legs + iommu span-authorize */ /* Re-aim (merge-w5-rights-narrowing): live recount at merged tip */ /* Re-aim (corr-w5-rights-narrowing): +324 kernel/src LoC — merged tip union (A-D1-8 +301) + corr space.rs legs (F-W5RN-REV-1 covering-leaf bound consult + leaf-coverage protect selection) */,
@@ -14730,3 +14701,54 @@ pub mod r_rev_w7_linux_guest_init;
 // at docs/tracku/CORR_W7_LINUX_GUEST_INIT.md; sidecar at
 // kernel/logs/solo-integration/corr-w7-linux-guest-init.cmd.txt. Decl
 pub mod r_corr_w7_linux_guest_init;
+
+// `r_w8_dma_bind_widen` — the w8-dma-bind-widen lane (A-D1-12):
+// SYS_SHAREDFRAME_DMA_WIDEN (row 86) widens a live bound window's
+// domain-visibility ceiling on its live binding — the A-D1-10 named
+// out-of-scope residual ("widening ... refused by design"), the
+// A-D1-11 "rights widening" deferral. RSI = widen_perms over the
+// row-79 mask alphabet (0 ≡ R|W); the effective-mask compare makes
+// identical idempotent Ok(0) and refuses a dropped bit before any
+// record moves (narrowing stays row 79's installs-free re-bind), else
+// the ceiling re-stamps records-first, every live install's claim row
+// + window record widen in lockstep to install_perms & widen_perms
+// (the install's own post-demote rights still cap the row), and the
+// SLPT twin drains + replants through the recorded device-set in the
+// same hold. RAX = 0 (RDX = installs replanted) / typed code. Pins at
+// kernel/tests/r01a-host/src/r_w8_dma_bind_widen.rs; amendment at
+// docs/ring0/decisions/A-D1-12-SHAREDFRAME-DMA-WIDEN.md; lane doc at
+// docs/tracku/W8_DMA_BIND_WIDEN.md; sidecar at
+// kernel/logs/solo-integration/w8-dma-bind-widen.cmd.txt. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_w8_dma_bind_widen;
+
+// rev-w8-dma-bind-widen — hostile independent review of lane
+// w8-dma-bind-widen (A-D1-12, SYS_SHAREDFRAME_DMA_WIDEN row 86):
+// verdict SOUND — 0c/0M/0m/1n. Independent re-executions of the
+// gate battery, effective-mask compare, lockstep replant,
+// install-caps-ceiling, widen→demote→release, plus the
+// F-W8DBW-REV-1 expected-red pin (replanted out-count counts rows
+// never moved on the row_found == false path). Review doc at
+// docs/reviews/REVIEW_W8_DMA_BIND_WIDEN.md; pins at
+// kernel/tests/r01a-host/src/r_rev_w8_dma_bind_widen.rs; sidecar at
+// kernel/logs/solo-integration/rev-w8-dma-bind-widen.cmd.txt. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_rev_w8_dma_bind_widen;
+
+// corr-w8-dma-bind-widen — the w8-dma-bind-widen corrective leg
+// (F-W8DBW-REV-1): `sharedframe_dma_widen`'s RDX "installs
+// replanted" out-count now gates `replanted += 1` on `row_found` —
+// only ledger rows actually moved count; the `row_found == false`
+// path (the domain ledger lacks the install's recorded claim
+// tuple) answers `Ok(0)` instead of over-claiming a replant past
+// the absent row. The review file's `defect_n_w8dbw_rev*` pin
+// flips green with zero assertion edits. Corrective addendum at
+// docs/reviews/REVIEW_W8_DMA_BIND_WIDEN.md; corr lane doc at
+// docs/tracku/CORR_W8_DMA_BIND_WIDEN.md; pins at
+// kernel/tests/r01a-host/src/r_corr_w8_dma_bind_widen.rs; sidecar
+// at kernel/logs/solo-integration/corr-w8-dma-bind-widen.cmd.txt.
+// Decl appended at END — every prior END-reaching reader carries
+// the successor_admits hatch.
+pub mod r_corr_w8_dma_bind_widen;
