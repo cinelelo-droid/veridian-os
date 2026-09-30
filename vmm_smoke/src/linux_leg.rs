@@ -2212,6 +2212,16 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                     let (fires, n) = hpet.advance(hpet::HPET_TICKS_PER_EXIT);
                     for f in fires.iter().take(n).flatten() {
                         let outcome = ioapic.assert_line(f.pin);
+                        // W13 (corr): the same fire reaches the
+                        // 8259A pair on the legacy wires -- a route
+                        // onto pin 2 carries the IRQ0 line, pin 8
+                        // the IRQ8 line; both drive the PIC's
+                        // inputs on silicon, not only the IO-APIC.
+                        match f.pin {
+                            2 => pic.raise_line(pic::PIC_IRQ_PIT),
+                            8 => pic.raise_line(pic::PIC_IRQ_RTC),
+                            _ => {}
+                        }
                         if w11_mmio_logs < 64 {
                             w11_mmio_logs += 1;
                             print("[vmm_smoke] w11 fire t=");

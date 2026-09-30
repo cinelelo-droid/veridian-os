@@ -7,9 +7,10 @@
 //!     sequencer, IRR/ISR/IMR with fully-nested resolution (a pending
 //!     line preempts only when it strictly outranks the in-service
 //!     stack), OCW2 EOI/rotation matrix, OCW3 read-select/special-
-//!     mask/poll, the slave->IR2 cascade with the spurious-IRQ7
-//!     answer, and the `out` delivery latch the leg drains under its
-//!     RFLAGS.IF gate (the `ioapic_guest` convention).
+//!     mask/poll, the slave->IR2 cascade with the slave's spurious
+//!     IRQ15 answer on an empty cascade, and the `out` delivery
+//!     latch the leg drains under its RFLAGS.IF gate (the
+//!     `ioapic_guest` convention).
 //!   * `vmm_smoke/src/linux_leg.rs` -- the wiring: the same PIT ch0
 //!     and RTC IRQ8 edges that assert the IO-APIC also `raise_line`
 //!     the pair (both sinks see the line on silicon); resolved
@@ -56,19 +57,41 @@ mod tests {
     }
 
     /// A fresh pair never ran an ICW sequence (`initialized`
-    /// false), yet an edge still lands on the master's IR0 and
-    /// resolves (ICW2 reads 0 until the guest programs it) --
-    /// silicon's power-on state is functional-unprogrammed and the
-    /// model does not fabricate init.
+    /// false): an edge still lands on the master's IR0 and latches
+    /// IRR, but an uninitialized unit holds INT deasserted like
+    /// silicon -- the delivery resolves only once the guest's init
+    /// sequence completes (deferred, never a `icw2 = 0` answer).
+    /* Re-aim (corr-w13-pic-8259): F-W13PIC-REV-1 -- the uninit
+     * delivery `Some((0, 0))` baked the defect; the edge now waits
+     * for init, then delivers under the programmed base. */
     #[test]
     fn reset_state_and_uninit_delivery() {
         let mut p = PicPair::new();
         assert!(!p.initialized());
         p.raise_line(pic::PIC_IRQ_PIT);
         assert_eq!(p.raises(), 1);
-        assert_eq!(p.take_pending(), Some((0, 0)));
+        assert_eq!(p.take_pending(), None);
+        assert_eq!(p.delivered(), 0);
+        assert!(!p.int_asserted());
+        let (mirr, _, _, _, _, _) = p.regs();
+        assert_eq!(mirr, 0x01, "the edge latched IRR, not a delivery");
+        // ICW1's request-file reset drops the latched edge like
+        // silicon; a post-init raise then delivers under the real
+        // base. `initialized()` is pair-wide, so the slave's
+        // sequence lands too.
+        p.write_cmd(true, 0x11);
+        p.write_data(true, 0x20);
+        p.write_data(true, 0x04);
+        p.write_data(true, 0x01);
+        p.write_cmd(false, 0x11);
+        p.write_data(false, 0x28);
+        p.write_data(false, 0x02);
+        p.write_data(false, 0x01);
+        assert!(p.initialized());
+        assert_eq!(p.take_pending(), None, "ICW1 cleared the stale request");
+        p.raise_line(pic::PIC_IRQ_PIT);
+        assert_eq!(p.take_pending(), Some((0, 0x20)));
         assert_eq!(p.delivered(), 1);
-        assert_eq!(p.pending_out(), 0);
         assert!(!p.int_asserted());
     }
 
@@ -176,14 +199,19 @@ mod tests {
         assert_eq!(p.take_pending(), Some((14, 0x2E)));
     }
 
-    /// An assert on the cascade line with an empty slave answers the
-    /// spurious-IRQ7 response (ICW2|7) without committing slave ISR.
+    /// An assert on the cascade line with an empty slave hands the
+    /// INTA off to the slave, which answers its own spurious shape
+    /// (global 15, slave.ICW2|7 = the architected spurious IRQ15)
+    /// without committing slave ISR.
+    /* Re-aim (corr-w13-pic-8259): F-W13PIC-REV-5 -- the
+     * master-shaped `(7, 0x27)` answer baked the defect; the slave
+     * answers its own `(15, 0x2F)` on the cascade. */
     #[test]
-    fn spurious_irq7_on_empty_cascade() {
+    fn spurious_irq15_on_empty_cascade() {
         let mut p = init_pair();
         p.raise_line(2); // direct assert on master's cascade input
         assert_eq!(p.spurious(), 1);
-        assert_eq!(p.take_pending(), Some((7, 0x27)));
+        assert_eq!(p.take_pending(), Some((15, 0x2F)));
         // The slave request file is untouched by the spurious answer.
         let (_, _, _, sirr, sisr, _) = p.regs();
         assert_eq!(sirr | sisr, 0);
@@ -203,18 +231,28 @@ mod tests {
         assert_eq!(p.read_cmd(true), 0);
     }
 
-    /// Poll mode answers bit7|line from the request file -- a line
-    /// pending behind the in-service stack still reports -- then the
-    /// poll latch clears.
+    /// The OCW3 poll-read is an INTA on silicon: it applies the
+    /// same in-service arbitration a delivery does (a line blocked
+    /// behind the in-service stack is NOT a pending interrupt) and
+    /// commits the reported line IRR -> ISR -- then the poll latch
+    /// clears.
+    /* Re-aim (corr-w13-pic-8259): F-W13PIC-REV-7 -- the inert
+     * `0x80 | 4` answer for a blocked line baked the defect; the
+     * poll now arbitrates and commits like an acknowledge. */
     #[test]
     fn poll_command_answers_pending() {
         let mut p = init_pair();
         p.raise_line(0); // resolves: IRR0 -> ISR0
         p.raise_line(4); // blocked by nesting: stays in IRR
         p.write_cmd(true, 0x0C); // OCW3 poll
-        assert_eq!(p.read_cmd(true), 0x80 | 4);
+        assert_eq!(
+            p.read_cmd(true),
+            0,
+            "a line blocked behind ISR is not a pending interrupt"
+        );
         // One-shot: the next read resumes the IRR view (IR4 still
-        // pending in the request file).
+        // pending in the request file -- a blocked line is not
+        // consumed either).
         assert_eq!(p.read_cmd(true), 0x10, "poll is a one-shot answer");
     }
 
@@ -268,14 +306,32 @@ mod tests {
         assert_eq!(p.read_elcr(1), 0xE0);
     }
 
-    /// Default cascade: before master ICW3 lands the slave's INT
-    /// output still presents on IR2 (the PC wiring default).
+    /// The cascade exists only through the master's programmed
+    /// ICW3 word: a master the guest declared single (SNGL=1, or
+    /// ICW3 written with no slave bits) has no cascade input and
+    /// never delivers slave lines; the programmed IR2 word rides
+    /// the normal delivery.
+    /* Re-aim (corr-w13-pic-8259): F-W13PIC-REV-9 -- the IR2
+     * default before ICW3 landed (and the phantom cascade under a
+     * declared-single master) baked the defect; cascade_line() now
+     * reports None for SNGL/ICW3=0. */
     #[test]
-    fn cascade_default_is_ir2() {
-        assert_eq!(pic::PIC_CASCADE_DEFAULT, 2);
+    fn cascade_requires_programmed_icw3() {
         let mut p = PicPair::new();
+        p.write_cmd(true, 0x12); // ICW1: SNGL=1, IC4=0
+        p.write_data(true, 0x20); // ICW2 retires the sequence
+        assert!(!p.initialized(), "slave side never ran init");
         p.raise_line(8);
-        assert_eq!(p.take_pending(), Some((8, 0))); // slave ICW2=0 pre-init
+        assert_eq!(
+            p.take_pending(),
+            None,
+            "declared-single master has no cascade"
+        );
+        assert!(!p.int_asserted());
+        // A cascade programmed via ICW3 delivers normally.
+        let mut q = init_pair();
+        q.raise_line(8);
+        assert_eq!(q.take_pending(), Some((8, 0x28)));
     }
 
     /// The INT line toward the CPU is the `out` latch: asserted while
@@ -390,6 +446,8 @@ mod tests {
         }
         assert!(anchor_path(LANE_DOC).exists(), "lane doc absent");
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
-        assert_eq!(rows, 560, "TRACK-U row census drifted");
+        /* Re-aim (corr-w13-pic-8259): 560 -> 562, the rev + corr
+         * END rows landed since this literal froze. */
+        assert_eq!(rows, 562, "TRACK-U row census drifted");
     }
 }

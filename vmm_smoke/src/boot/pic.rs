@@ -27,18 +27,33 @@
 //! FIFO drain once IF allows, and a masked/EOI'd line stays latched
 //! like a taken INTA does on silicon.
 //!
-//! Cascade: the slave's INT output presents on master IR2. A slave
-//! winner commits master IR2 in-service *and* the slave's own line,
-//! and the delivered vector is the slave's ICW2+irq. If master IR2
-//! wins resolution while the slave holds no deliverable request the
-//! master answers with its ICW2|7 spurious response (named bound —
-//! the leg never sources a real line on IR7 in that window).
+//! Cascade: the slave's INT output presents on the master's
+//! ICW3-programmed cascade input (IR2 on this platform; a master
+//! the guest declared single -- SNGL or ICW3 = 0 -- has no cascade
+//! input at all). A slave winner commits master IR2 in-service
+//! *and* the slave's own line, and the delivered vector is the
+//! slave's ICW2+irq. If the cascade line wins resolution while the
+//! slave holds no deliverable request the cascade INTA hands off
+//! to the slave, and the *slave* answers its own `ICW2|7` -- the
+//! architected spurious IRQ15 (the leg never sources a real line
+//! on IR7/IR15 in that window).
 //!
-//! Named bounds: LTIM/ELCR (`0x4D0`/`0x4D1`) store verbatim but
-//! every leg source is edge-class (PCI INTx pins advertise
+//! Init gating: a unit that never completed an ICW sequence (or
+//! sits mid-sequence) holds INT deasserted like silicon -- pending
+//! edges latch IRR and resolve only once the unit's init lands.
+//! ICW1's request-file reset also retires that unit's resolved-
+//! but-undrained deliveries: a stale vector never survives re-init
+//! to drain under a new ICW2 base.
+//!
+//! Named bounds: LTIM/ELCR (`0x4D0`/`0x4D1`) -- the ELCR0 bits for
+//! IRQ0/1/2 are hardwired edge like platform silicon (writes to
+//! them drop, reads return 0), the rest store verbatim, but every
+//! leg source is edge-class anyway (PCI INTx pins advertise
 //! `irq_pin=0` in this machine — no level source exists to
-//! deassert); poll mode answers the polled byte but nothing polls
-//! the pair in-band; SFNM/buffered-mode ICW4 bits are stored, not
+//! deassert); the OCW3 poll-read is an INTA -- it applies the full
+//! in-service arbitration and commits the reported line's ISR bit
+//! while consuming its IRR bit -- but nothing polls the pair
+//! in-band; SFNM/buffered-mode ICW4 bits are stored, not
 //! behaviorally split; the programmed ICW2 base is trusted
 //! verbatim — a guest that leaves the 0x08 boot vectors collides
 //! with CPU exceptions on silicon and the model does not police
@@ -60,8 +75,6 @@ pub const ELCR1_PORT: u16 = 0x4D1;
 pub const PIC_IRQ_PIT: u8 = 0;
 /// The RTC periodic/update line — slave IR0 (global line 8).
 pub const PIC_IRQ_RTC: u8 = 8;
-/// Default cascade line when ICW3 has not landed (PC wiring: IR2).
-pub const PIC_CASCADE_DEFAULT: u8 = 2;
 
 const EXPECT_ICW2: u8 = 1;
 const EXPECT_ICW3: u8 = 2;
@@ -148,13 +161,19 @@ impl Pic {
 
     /// This unit's deliverable request: highest-priority unmasked
     /// IRR line that outranks the in-service stack (or that the
-    /// special mask releases). Mid-ICW-sequence units hold INT
-    /// deasserted like silicon.
+    /// special mask releases -- SMM lifts only the lines *not* in
+    /// service; an in-service level stays masked on silicon). A
+    /// unit that never completed an ICW sequence (or sits
+    /// mid-sequence) holds INT deasserted like silicon.
     fn winner(&self) -> Option<u8> {
-        if self.expect != 0 {
+        if !self.init_done {
             return None;
         }
-        let w = top_line(self.irr & !self.imr, self.low)?;
+        let mut cand = self.irr & !self.imr;
+        if self.special_mask {
+            cand &= !self.isr;
+        }
+        let w = top_line(cand, self.low)?;
         if self.isr != 0 && !self.special_mask && rank(w, self.low) >= in_service_rank(self.isr, self.low)
         {
             return None;
@@ -258,8 +277,10 @@ impl Pic {
             self.auto_eoi = v & 0x02 != 0;
             self.expect &= !EXPECT_ICW4;
         } else {
-            // OCW1: the mask register.
+            // OCW1: the mask register -- a data write outside the
+            // sequence is never an init completion.
             self.imr = v;
+            return;
         }
         if self.expect == 0 {
             self.init_done = true;
@@ -268,13 +289,31 @@ impl Pic {
 
     fn read_cmd(&mut self) -> u8 {
         if self.poll {
-            // Poll answer: bit7 = interrupt pending, bits 2:0 the
-            // winning line (IRR view — the request file, not the
-            // resolved delivery).
+            // The poll-read IS an interrupt acknowledge on silicon:
+            // bit7 = interrupt pending, bits 2:0 the winning line --
+            // chosen by the same arbitration a delivery applies
+            // (mask + in-service gate, SMM releasing only the
+            // non-in-service lines) -- and the reported line commits
+            // IRR -> ISR like a taken INTA.
             self.poll = false;
-            return match top_line(self.irr & !self.imr, self.low) {
-                Some(w) => 0x80 | w,
-                None => 0,
+            if !self.init_done {
+                return 0;
+            }
+            let mut cand = self.irr & !self.imr;
+            if self.special_mask {
+                cand &= !self.isr;
+            }
+            return match top_line(cand, self.low) {
+                Some(w)
+                    if self.isr == 0
+                        || self.special_mask
+                        || rank(w, self.low) < in_service_rank(self.isr, self.low) =>
+                {
+                    self.irr &= !(1 << w);
+                    self.isr |= 1 << w;
+                    0x80 | w
+                }
+                _ => 0,
             };
         }
         if self.read_isr {
@@ -336,8 +375,8 @@ impl PicPair {
         self.last
     }
     /// Both units' init sequences completed at least once (a fresh
-    /// or mid-ICW pair reports false; the request file itself works
-    /// either way, matching silicon).
+    /// or mid-ICW pair reports false -- edges still latch IRR, but
+    /// an uninitialized unit never resolves a delivery).
     pub fn initialized(&self) -> bool {
         self.master.init_done && self.slave.init_done
     }
@@ -365,25 +404,28 @@ impl PicPair {
     }
 
     /// The cascade line the slave's INT output rides — the master
-    /// ICW3 bitmap's set bit (IR2 on this platform; the programmed
-    /// word wins once init lands).
-    fn cascade_line(&self) -> u8 {
-        if self.master.icw3 != 0 {
-            self.master.icw3.trailing_zeros() as u8
+    /// ICW3 bitmap's set bit (IR2 on this platform), or `None` when
+    /// the master is declared single (SNGL, or ICW3 programmed with
+    /// no slave bits): a single master has no cascade input and
+    /// never delivers slave lines.
+    fn cascade_line(&self) -> Option<u8> {
+        if self.master.single || self.master.icw3 == 0 {
+            None
         } else {
-            PIC_CASCADE_DEFAULT
+            Some(self.master.icw3.trailing_zeros() as u8)
         }
     }
 
     /// Assert `irq` (0..=15 global) — one edge on the line. The
     /// IRR bit latches; resolution decides whether it wins now.
+    /// Out-of-range calls are ignored -- and not counted as raises.
     pub fn raise_line(&mut self, irq: u8) {
-        self.raises += 1;
         match irq {
             0..=7 => self.master.irr |= 1 << irq,
             8..=15 => self.slave.irr |= 1 << (irq - 8),
-            _ => {}
+            _ => return,
         }
+        self.raises += 1;
         self.resolve();
     }
 
@@ -391,12 +433,23 @@ impl PicPair {
     /// 0xA0). ICW1 opens init; OCW3 latches read-select/mask modes;
     /// OCW2 runs the EOI/rotation matrix.
     pub fn write_cmd(&mut self, master_side: bool, value: u64) {
+        let v = (value & 0xFF) as u8;
+        if v & 0x10 != 0 {
+            // ICW1's request-file reset retires the unit's latched
+            // deliveries too: a resolved-but-undrained vector must
+            // not survive re-init to drain under the new ICW2 base.
+            if master_side {
+                self.out &= 0xFF00;
+            } else {
+                self.out &= 0x00FF;
+            }
+        }
         let u = if master_side {
             &mut self.master
         } else {
             &mut self.slave
         };
-        u.write_cmd((value & 0xFF) as u8);
+        u.write_cmd(v);
         self.resolve();
     }
 
@@ -442,12 +495,14 @@ impl PicPair {
         })
     }
 
-    /// ELCR write — trigger-mode bytes stored verbatim (edge
-    /// semantics modeled for all lines; see the header's bounds).
+    /// ELCR write -- trigger-mode bytes, with the IRQ0/1/2 bits of
+    /// ELCR0 hardwired edge like platform silicon (writes to bits
+    /// 2:0 drop, reads return 0); edge semantics are modeled for
+    /// all lines either way (see the header's bounds).
     pub fn write_elcr(&mut self, idx: u8, value: u64) {
         let v = (value & 0xFF) as u16;
         if idx == 0 {
-            self.elcr = (self.elcr & 0xFF00) | v;
+            self.elcr = (self.elcr & 0xFF00) | (v & 0xF8);
         } else {
             self.elcr = (self.elcr & 0x00FF) | (v << 8);
         }
@@ -456,19 +511,34 @@ impl PicPair {
     /// Resolve pending requests into the delivery latch. Any number
     /// of independent lines may win in one pass (each moves IRR->ISR
     /// and latches a vector); the loop stops when the top candidate
-    /// can no longer preempt the in-service stack.
+    /// can no longer preempt the in-service stack. A master that
+    /// never completed an ICW sequence (or sits mid-sequence) holds
+    /// the whole pair's INT deasserted -- pending edges stay latched
+    /// in IRR and deliver once init lands.
     fn resolve(&mut self) {
-        // The slave's INT output asserts the master's cascade line
-        // while the slave holds a deliverable request and the line
-        // is not already in service — a repeated assert after EOI
-        // re-lands the edge like silicon.
-        let cascade = self.cascade_line();
-        if self.slave.winner().is_some() && self.master.isr & (1 << cascade) == 0 {
-            self.master.irr |= 1 << cascade;
+        if !self.master.init_done {
+            return;
         }
+        let cascade = self.cascade_line();
         loop {
+            // The slave's INT output asserts the master's cascade
+            // line while the slave holds a deliverable request and
+            // the line is not already in service -- re-armed every
+            // pass, so an AEOI cascade delivery that consumed the
+            // master IR2 bit above re-presents a further pending
+            // slave line instead of stranding it.
+            if let Some(c) = cascade {
+                if self.slave.winner().is_some() && self.master.isr & (1 << c) == 0 {
+                    self.master.irr |= 1 << c;
+                }
+            }
             let m = &mut self.master;
-            let cand = m.irr & !m.imr;
+            let mut cand = m.irr & !m.imr;
+            if m.special_mask {
+                // SMM releases only the lines NOT in service; an
+                // in-service level stays masked on silicon.
+                cand &= !m.isr;
+            }
             if cand == 0 {
                 return;
             }
@@ -481,11 +551,11 @@ impl PicPair {
             {
                 return;
             }
-            if w == cascade {
+            if Some(w) == cascade {
                 match self.slave.winner() {
                     Some(sw) => {
-                        self.master.irr &= !(1 << cascade);
-                        self.master.isr |= 1 << cascade;
+                        self.master.irr &= !(1 << w);
+                        self.master.isr |= 1 << w;
                         self.slave.irr &= !(1 << sw);
                         self.slave.isr |= 1 << sw;
                         if self.slave.auto_eoi {
@@ -495,23 +565,22 @@ impl PicPair {
                             }
                         }
                         if self.master.auto_eoi {
-                            self.master.isr &= !(1 << cascade);
+                            self.master.isr &= !(1 << w);
                             if self.master.rotate_aeoi {
-                                self.master.low = cascade;
+                                self.master.low = w;
                             }
                         }
-                        let g = 8 + sw;
-                        self.out |= 1 << g;
-                        self.last = (g, self.slave.icw2 | sw);
+                        self.out |= 1 << (8 + sw);
                     }
                     None => {
-                        // IR2 won with an empty slave — the
-                        // spurious-IRQ response delivers ICW2|7
-                        // without committing slave ISR.
-                        self.master.irr &= !(1 << cascade);
+                        // The cascade line won with an empty slave --
+                        // the cascade INTA hands off to the slave,
+                        // which answers its own spurious shape
+                        // (global 15, slave.icw2 | 7) without
+                        // committing slave ISR.
+                        self.master.irr &= !(1 << w);
                         self.spurious += 1;
-                        self.out |= 1 << 7;
-                        self.last = (7, self.master.icw2 | 7);
+                        self.out |= 1 << 15;
                     }
                 }
             } else {
@@ -524,7 +593,6 @@ impl PicPair {
                     }
                 }
                 self.out |= 1 << w;
-                self.last = (w, self.master.icw2 | w);
             }
         }
     }
@@ -546,6 +614,7 @@ impl PicPair {
             self.slave.icw2 | (g - 8)
         };
         self.delivered += 1;
+        self.last = (g, vec);
         Some((g, vec))
     }
 }

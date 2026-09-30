@@ -224,3 +224,30 @@ can hit, not speculation - each was reproduced against the merged
 source, and each carries an expected-red pin asserting the correct
 state (green only via production fixes on a corr lane; zero edits
 to `r_rev_w13_pic_8259.rs`).
+
+## Corrective addendum (corr-w13-pic-8259)
+
+Corrective lane `corr/w13-pic-8259` (branched off this review's
+head `21d5b0dff`) closed all eleven findings in `vmm_smoke` +
+docs/pins -- zero edits to `r_rev_w13_pic_8259.rs`, zero edits
+to the findings above. Each defect pin now passes:
+
+| id | status | fix (evidence) |
+|----|--------|----------------|
+| F-W13PIC-REV-1 | CLOSED | `resolve()` gates on `master.init_done` (subsuming the mid-ICW `expect` window): an uninitialized or mid-sequence master holds the whole pair's INT deasserted; edges latch IRR and deliver once init lands -- no `icw2 = 0` deliveries. `init_done` itself is set only when an ICW sequence completes (F-11), so the gate is silicon-shaped, not a bare flag. |
+| F-W13PIC-REV-2 | CLOSED | ICW1's request-file reset retires that unit's `out` half (`out &= 0xFF00` on master ICW1, `&= 0x00FF` on slave ICW1) -- a resolved-but-undrained delivery can no longer drain as a phantom INT under the new ICW2 base. |
+| F-W13PIC-REV-3 | CLOSED | the special mask masks the in-service level itself -- `cand &= !isr` in both `winner()` and the master resolve loop, matching silicon (SMM releases only the lines NOT in service). |
+| F-W13PIC-REV-4 | CLOSED | the cascade re-arm (`master.irr |= 1<<c` while the slave holds a deliverable request and master IR2 is not in service) now runs inside the resolve loop every iteration -- under AEOI a second pending slave line re-presents IR2 in the same pass. |
+| F-W13PIC-REV-5 | CLOSED | an empty-slave cascade resolve commits nothing on the slave and latches `out |= 1<<15`; `take_pending` answers `(15, slave.icw2 | 7)` = `(15, 0x2F)` -- the architected spurious IRQ15, the slave's own answer. |
+| F-W13PIC-REV-6 | CLOSED | the HPET leg-rt fire loop twin-raises the pair: routes onto pins 2/8 feed `pic.raise_line(PIC_IRQ_PIT/PIC_IRQ_RTC)` beside `ioapic.assert_line(f.pin)`, so the IRQ0/IRQ8 wires live while `legacy_irq0_claimed()` holds. |
+| F-W13PIC-REV-7 | CLOSED | the OCW3 poll-read is an INTA: init-gated, same in-service arbitration as delivery (a blocked line reports 0), and the reported line commits IRR -> ISR. |
+| F-W13PIC-REV-8 | CLOSED | ELCR0 writes mask `v & 0xF8` -- IRQ0/1/2 trigger-select bits hardwired edge; reads return 0 for them. |
+| F-W13PIC-REV-9 | CLOSED | `cascade_line()` returns `Option<u8>`: `None` for SNGL or ICW3 = 0; `PIC_CASCADE_DEFAULT` removed -- a declared-single master never delivers slave lines. |
+| F-W13PIC-REV-10 | CLOSED | lane doc :99 + the TRACK-U `w13-pic-8259` row re-aimed to "20 tests" (the pin file's real count). |
+| F-W13PIC-REV-11 | CLOSED | `init_done` only on a completed ICW sequence (a bare OCW1 no longer reports init); `raises` counts only lines that latch (irq >= 16 ignored, not counted); `last` records the drain-time vector -- the vector actually injected. |
+
+Corr pins `kernel/tests/r01a-host/src/r_corr_w13_pic_8259.rs`
+behaviorally re-derive each fix; corr doc
+`docs/tracku/W13_PIC_8259_CORR.md` carries the per-finding
+closure table; gate tails in
+`kernel/logs/solo-integration/corr-w13-pic-8259.cmd.txt`.
