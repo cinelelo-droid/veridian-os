@@ -401,6 +401,13 @@ pub struct Tcb {
     /// purge re-validated against it cannot cut a fresh wait.
     pub blocked_on: Option<BlockedOn>,
 
+    /// IPC-FASE1: the bound IPC buffer (`SYS_TCB_SET_IPC_BUFFER`). While
+    /// set, the thread's send envelope is read from the buffer, its
+    /// receives declare a receive window, and its delivery output is
+    /// written through the frame's physical address — `R8`/`R12`/`R14`
+    /// are ignored for it. Released at unbind or thread teardown.
+    pub ipc_buffer: Option<crate::ipc::buffer::IpcBufferBinding>,
+
     /// IPC payload registers & badge for blocked threads.
     pub ipc_message: MessageRegisters,
     pub ipc_badge: u64,
@@ -536,6 +543,7 @@ impl Tcb {
             prev_blocked: None,
             next_blocked: None,
             blocked_on: None,
+            ipc_buffer: None,
             ipc_message: MessageRegisters::empty(),
             ipc_badge: 0,
             tlb_stale: core::sync::atomic::AtomicBool::new(false),

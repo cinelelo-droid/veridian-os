@@ -1,5 +1,5 @@
-//! IPC Fase 0 — executable formal model of the VeridianOS IPC wait
-//! lifecycle (ADR `docs/adr/IPC-FASE0.md`).
+//! IPC Fase 0 + Fase 1 — executable formal model of the VeridianOS IPC
+//! wait lifecycle (ADRs `docs/adr/IPC-FASE0.md`, `IPC-FASE1.md`).
 //!
 //! Reduced configuration (per the program spec): **3 TCB slots** with
 //! index+generation recycling, **2 endpoints**, **1 notification**. The
@@ -28,6 +28,10 @@
 //! | TCB delete + slot re-incarnation (gen bump)      | `Action::Recycle`       |
 //! | `signal`/`signal_and_consume`                    | `Action::Signal`        |
 //! | reply delivery to a CALL sender                  | `Action::ReplyDeliver`  |
+//! | `SYS_TCB_SET_IPC_BUFFER` (re)binding (Fase 1)    | `Action::SetWindow`     |
+//! | the checked ops' pre-pop window consult (Fase 1) | the veto arm inside `Attempt` |
+//! | `ipc_skip_refused_senders` + `pending_send_error`(Fase 1) | the sweep inside `Attempt` Recv |
+//! | reply-leg window consult (Fase 1, rule 6)        | the refused arm of `ReplyDeliver` |
 //!
 //! The modeled locks are exactly the production order `CAP_SPACE ->
 //! THREADS[i]`: every action names the locks its hold takes; while a

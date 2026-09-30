@@ -9,7 +9,10 @@ pub(crate) mod r01b3_trace;
 mod telemetry;
 
 pub use abi::*;
-pub(crate) use helpers::{write_recv_output, write_recv_output_to_vspace};
+pub(crate) use helpers::{
+    ipc_copyout_mitigate, write_recv_output, write_recv_output_buffered_or,
+    write_recv_output_to_vspace, write_recv_output_to_vspace_buffered_or,
+};
 use helpers::*;
 pub use telemetry::*;
 
@@ -209,6 +212,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             };
 
+            // IPC-FASE1: a buffered caller's envelope body comes from
+            // its bound buffer frame — the counts still ride R10/R9.
+            let sender_ipc_buffer =
+                scheduler::with_tcb_mut(sender_idx, |t| t.ipc_buffer).flatten();
+
             #[cfg(feature = "r01b-runtime-ipc")]
             r01b3_trace::event(
                 "SEND_RESOLVE",
@@ -228,22 +236,30 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
             let mut msg = MessageRegisters::one_word(frame.rdx, frame.rsi);
             if extra_words > 0 {
-                if frame.r8 == 0 {
-                    crate::serial_println!("[SYSCALL] SYS_SEND: extra words pointer is null");
-                    return u64::MAX;
+                if let Some(binding) = sender_ipc_buffer {
+                    // IPC-FASE1: `send_words` in the caller's buffer —
+                    // R8 is ignored on the buffered path.
+                    let w = crate::ipc::buffer::read_send_words(binding.phys, extra_words);
+                    msg.words[1..(1 + extra_words)].copy_from_slice(&w[..extra_words]);
+                    msg.info.length = 1 + extra_words;
+                } else {
+                    if frame.r8 == 0 {
+                        crate::serial_println!("[SYSCALL] SYS_SEND: extra words pointer is null");
+                        return u64::MAX;
+                    }
+                    let dst_words = &mut msg.words[1..(1 + extra_words)];
+                    let dst_bytes = unsafe {
+                        core::slice::from_raw_parts_mut(
+                            dst_words.as_mut_ptr().cast::<u8>(),
+                            core::mem::size_of::<u64>() * extra_words,
+                        )
+                    };
+                    if let Err(err) = crate::mm::usercopy::copy_from_user(frame.r8, dst_bytes) {
+                        crate::serial_println!("[SYSCALL] SYS_SEND: {}", err);
+                        return u64::MAX;
+                    }
+                    msg.info.length = 1 + extra_words;
                 }
-                let dst_words = &mut msg.words[1..(1 + extra_words)];
-                let dst_bytes = unsafe {
-                    core::slice::from_raw_parts_mut(
-                        dst_words.as_mut_ptr().cast::<u8>(),
-                        core::mem::size_of::<u64>() * extra_words,
-                    )
-                };
-                if let Err(err) = crate::mm::usercopy::copy_from_user(frame.r8, dst_bytes) {
-                    crate::serial_println!("[SYSCALL] SYS_SEND: {}", err);
-                    return u64::MAX;
-                }
-                msg.info.length = 1 + extra_words;
             }
 
             // Capability transfer
@@ -256,7 +272,15 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         return u64::MAX;
                     }
                 };
-                match resolve_send_caps(&root, extra_caps, frame.r12) {
+                let resolved = match sender_ipc_buffer {
+                    // IPC-FASE1: `send_cptrs` in the caller's buffer —
+                    // R12 is ignored on the buffered path.
+                    Some(binding) => {
+                        resolve_send_caps_buffered(&root, extra_caps, binding.phys)
+                    }
+                    None => resolve_send_caps(&root, extra_caps, frame.r12),
+                };
+                match resolved {
                     Ok(caps) => {
                         msg.cap_transfer = caps;
                         msg.info.extra_caps = extra_caps;
@@ -268,28 +292,39 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             }
 
-            let (result, delivered) =
-                match crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
-                    let result = ep.send(sender_idx, msg, endpoint_cap.badge);
-                    let delivered = ep.take_last_delivered();
-                    (result, delivered)
-                }) {
-                    Some(pair) => pair,
-                    None => {
-                        crate::serial_println!(
-                            "[SYSCALL] SYS_SEND: invalid endpoint object {}",
-                            endpoint_cap.object_ref
-                        );
-                        return u64::MAX;
-                    }
-                };
+            // IPC-FASE1 rules 1/2/5: the head receiver's declared
+            // window is consulted under the SAME `CAP_SPACE` hold as
+            // the send pop — a refused send returns
+            // SYS_ERR_IPC_NO_RECV_SLOTS without ever touching the
+            // receiver queue.
+            let outcome = match crate::cap::space::CAP_SPACE
+                .lock()
+                .ipc_endpoint_send_window_checked(
+                    endpoint_cap.object_ref,
+                    sender_idx,
+                    msg,
+                    endpoint_cap.badge,
+                ) {
+                Some(outcome) => outcome,
+                None => {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_SEND: invalid endpoint object {}",
+                        endpoint_cap.object_ref
+                    );
+                    return u64::MAX;
+                }
+            };
 
-            match result {
-                SendResult::Delivered {
+            match outcome {
+                crate::cap::space::IpcSendOutcome::WindowRefused => {
+                    return crate::syscall::abi::SYS_ERR_IPC_NO_RECV_SLOTS;
+                }
+                crate::cap::space::IpcSendOutcome::Delivered {
                     receiver_idx,
                     delivered_msg,
+                    peer,
                 } => {
-                    let Some(receiver) = delivered else {
+                    let Some(receiver) = peer else {
                         crate::serial_println!("[SYSCALL] SYS_SEND: lost popped peer");
                         return u64::MAX;
                     };
@@ -376,6 +411,21 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             );
                             return u64::MAX;
                         }
+                        Err(crate::cap::space::DepositCommitError::WindowRefused(err)) => {
+                            // IPC-FASE1 / F-IPC1-REV-3 (corr): the
+                            // receiver's declared window refused at
+                            // commit — restore the queued receiver;
+                            // the sender learns the typed
+                            // NO_RECV_SLOTS, not `u64::MAX`.
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_SEND: receiver window refused at commit: {}",
+                                err
+                            );
+                            let _ = crate::cap::space::with_endpoint_mut(&endpoint_cap,
+                                |ep| ep.push_recv_front(receiver.idx),
+                            );
+                            return SYS_ERR_IPC_NO_RECV_SLOTS;
+                        }
                         Err(err) => {
                             crate::serial_println!(
                                 "[SYSCALL] SYS_SEND: capability transfer rejected: {}",
@@ -425,7 +475,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     );
                     0
                 }
-                SendResult::Blocked => {
+                crate::cap::space::IpcSendOutcome::Blocked => {
                     // PLAN-PHASE10 10.2 (review-by-boot, the 9.2 #3 class):
                     // pre-write the default wake result (0 = delivered); a
                     // later reply delivery to this queued sender (the arch
@@ -482,13 +532,28 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             };
 
-            let (result, sender) =
-                match crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
-                    let result = ep.receive(receiver_idx);
-                    let sender = ep.take_last_received();
-                    (result, sender)
-                }) {
-                    Some(pair) => pair,
+            // IPC-FASE1 rule 3: while the receiver is buffered, each
+            // queued sender whose caps its declared window cannot hold
+            // is refused — dequeued, stamped NO_RECV_SLOTS, woken below
+            // — and the receiver proceeds to the next sender or
+            // blocks. RECV never errors because of a sender.
+            let mut refused_senders: heapless::Vec<
+                usize,
+                { crate::sched::scheduler::MAX_THREADS },
+            > = heapless::Vec::new();
+            let (result, sender) = {
+                let mut space = crate::cap::space::CAP_SPACE.lock();
+                match space.ipc_endpoint_recv_window_checked(
+                    endpoint_cap.object_ref,
+                    receiver_idx,
+                    &mut refused_senders,
+                ) {
+                    Some(result) => {
+                        let sender = space
+                            .endpoint_mut(endpoint_cap.object_ref)
+                            .and_then(|ep| ep.take_last_received());
+                        (result, sender)
+                    }
                     None => {
                         crate::serial_println!(
                             "[SYSCALL] SYS_RECV: invalid endpoint object {}",
@@ -496,7 +561,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         );
                         return u64::MAX;
                     }
-                };
+                }
+            };
+            for refused_idx in refused_senders.iter().copied() {
+                scheduler::unblock_thread(refused_idx);
+            }
 
             match result {
                 ReceiveResult::Received {
@@ -589,6 +658,32 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 );
                                 return u64::MAX;
                             }
+                            Err(crate::cap::space::DepositCommitError::WindowRefused(err)) => {
+                                // IPC-FASE1 / F-IPC1-REV-3 (corr):
+                                // the receiver's declared window
+                                // refused at commit — the popped
+                                // sender learns the typed
+                                // NO_RECV_SLOTS and the receiver's
+                                // RECV reports it, never the
+                                // `u64::MAX` collapse.
+                                crate::serial_println!(
+                                    "[SYSCALL] SYS_RECV: receiver window refused at commit: {}",
+                                    err
+                                );
+                                scheduler::with_tcb_mut(sender_idx, |tcb| {
+                                    tcb.pending_send_error =
+                                        Some(SYS_ERR_IPC_NO_RECV_SLOTS)
+                                });
+                                scheduler::unblock_thread(sender_idx);
+                                #[cfg(feature = "r01b-runtime-ipc")]
+                                r01b3_trace::event(
+                                    "SEND_ERROR_WAKE",
+                                    endpoint_cap,
+                                    Some(sender_idx),
+                                    Some(receiver_idx),
+                                );
+                                return SYS_ERR_IPC_NO_RECV_SLOTS;
+                            }
                             Err(err) => {
                                 crate::serial_println!(
                                     "[SYSCALL] SYS_RECV: capability transfer rejected: {}",
@@ -626,13 +721,26 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     // committed — the caps REMAIN in the receiver's
                     // CSpace; the message is lost; the receiver gets the
                     // typed error instead of a silent drop.
-                    if let Err(err) =
-                        write_recv_output(out_ptr, sender_tid, &message, &cap_slots, cap_count)
-                    {
+                    // IPC-FASE1: a bound receiver reads the out block
+                    // from its buffer (infallible); an unbuffered one
+                    // keeps the R14 copyout with the mitigation regs.
+                    let recv_buffer = scheduler::with_tcb_mut(receiver_idx, |t| {
+                        t.ipc_buffer.map(|b| b.phys)
+                    })
+                    .flatten();
+                    if let Err(err) = write_recv_output_buffered_or(
+                        recv_buffer,
+                        out_ptr,
+                        sender_tid,
+                        &message,
+                        &cap_slots,
+                        cap_count,
+                    ) {
                         crate::serial_println!(
                             "[SYSCALL] SYS_RECV: copyout failed after commit: {}",
                             err
                         );
+                        ipc_copyout_mitigate(frame, &message, cap_count, &cap_slots);
                         return SYS_ERR_IPC_COPYOUT;
                     }
                     message.words[0]
@@ -717,7 +825,12 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     );
                     // C3 (PLAN-PHASE7 7.4): typed copyout-after-commit
                     // error (contract documented in shared/src/syscall_abi.rs).
-                    if let Err(err) = write_recv_output(
+                    let recv_buffer = scheduler::with_tcb_mut(resumed_idx, |t| {
+                        t.ipc_buffer.map(|b| b.phys)
+                    })
+                    .flatten();
+                    if let Err(err) = write_recv_output_buffered_or(
+                        recv_buffer,
                         out_ptr,
                         sender_tid,
                         &pending.message,
@@ -727,6 +840,12 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         crate::serial_println!(
                             "[SYSCALL] SYS_RECV: copyout failed after commit: {}",
                             err
+                        );
+                        ipc_copyout_mitigate(
+                            frame,
+                            &pending.message,
+                            pending.cap_count,
+                            &pending.cap_slots,
                         );
                         return SYS_ERR_IPC_COPYOUT;
                     }
@@ -1822,6 +1941,97 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 Some(()) => 0,
                 None => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_SET_PRIORITY: invalid TCB object");
+                    u64::MAX
+                }
+            }
+        }
+        SYS_TCB_SET_IPC_BUFFER => {
+            // IPC-FASE1 (ADR IPC-FASE1, decision A): bind a frame as the
+            // target's IPC buffer — the envelope body (send words, send
+            // cap cptrs), the declared receive window, and the delivery
+            // out-block all live in it; the kernel accesses it via the
+            // direct map only, never the recorded user vaddr.
+            // RDI = target TCB CPtr (WRITE), RSI = frame CPtr
+            // (0 = unbind), RDX = user vaddr hint (recorded, never
+            // dereferenced).
+            let tcb_cap = match lookup_typed_cptr(frame.rdi, CapType::Tcb, CapRights::WRITE) {
+                Ok(cap) => cap,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_SET_IPC_BUFFER: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let caller_root = match current_cspace_root() {
+                Ok(root) => root.object_handle(),
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_SET_IPC_BUFFER: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let (target_idx, target_gen) = match bound_tcb_thread_idx(&tcb_cap) {
+                Ok(pair) => pair,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_SET_IPC_BUFFER: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let target_root = match thread_cspace_root_handle(target_idx, Some(target_gen)) {
+                Ok(root) => root,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_SET_IPC_BUFFER: {}", err);
+                    return u64::MAX;
+                }
+            };
+            if let Err(err) = ensure_tcb_target_isolation(caller_root, target_root, &tcb_cap) {
+                crate::serial_println!("[SYSCALL] SYS_TCB_SET_IPC_BUFFER: {}", err);
+                return u64::MAX;
+            }
+
+            // Resolve + rebind under ONE `CAP_SPACE -> THREADS[t]`
+            // hold — the install itself is the frame's reclaim pin
+            // (the reclaim gate scans THREADS for a binding), so the
+            // frame cannot be freed while bound; a refused bind
+            // leaves the old binding untouched.
+            let outcome = {
+                let space = crate::cap::space::CAP_SPACE.lock();
+                match scheduler::with_tcb_mut(target_idx, |tcb| {
+                    if tcb.generation != target_gen {
+                        return Err("target TCB generation moved");
+                    }
+                    if tcb.blocked_on.is_some() {
+                        return Err(
+                            "cannot rebind an IPC buffer while the target is IPC-blocked"
+                        );
+                    }
+                    let binding = if frame.rsi == 0 {
+                        None
+                    } else {
+                        let (frame_ref, phys) =
+                            space.resolve_ipc_buffer_frame(target_root.id, frame.rsi)?;
+                        Some(crate::ipc::buffer::IpcBufferBinding {
+                            frame_ref,
+                            phys,
+                            user_vaddr: frame.rdx,
+                        })
+                    };
+                    // F-IPC1-REV-4 (corr): the ABI's "reserved must be
+                    // zero on bind" contract — scrub the frame under
+                    // the same bind hold so the recv_* window bytes
+                    // are never stale user data at first consult.
+                    if let Some(bound) = &binding {
+                        crate::ipc::buffer::zero_buffer(bound.phys);
+                    }
+                    let _ = core::mem::replace(&mut tcb.ipc_buffer, binding);
+                    Ok(())
+                }) {
+                    Some(result) => result,
+                    None => Err("target TCB slot is gone"),
+                }
+            };
+            match outcome {
+                Ok(()) => 0,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_SET_IPC_BUFFER: {}", err);
                     u64::MAX
                 }
             }
@@ -3503,6 +3713,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             };
 
+            // IPC-FASE1: buffered caller envelope — body words and cap
+            // cptrs come from the bound buffer frame (R8/R12 ignored).
+            let sender_ipc_buffer =
+                scheduler::with_tcb_mut(sender_idx, |t| t.ipc_buffer).flatten();
+
             let extra_words = frame.r10 as usize;
             if extra_words > crate::ipc::message::MAX_MSG_WORDS - 1 {
                 crate::serial_println!(
@@ -3514,22 +3729,28 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
             let mut msg = MessageRegisters::one_word(frame.rdx, frame.rsi);
             if extra_words > 0 {
-                if frame.r8 == 0 {
-                    crate::serial_println!("[SYSCALL] SYS_CALL: extra words pointer is null");
-                    return u64::MAX;
+                if let Some(binding) = sender_ipc_buffer {
+                    let w = crate::ipc::buffer::read_send_words(binding.phys, extra_words);
+                    msg.words[1..(1 + extra_words)].copy_from_slice(&w[..extra_words]);
+                    msg.info.length = 1 + extra_words;
+                } else {
+                    if frame.r8 == 0 {
+                        crate::serial_println!("[SYSCALL] SYS_CALL: extra words pointer is null");
+                        return u64::MAX;
+                    }
+                    let dst_words = &mut msg.words[1..(1 + extra_words)];
+                    let dst_bytes = unsafe {
+                        core::slice::from_raw_parts_mut(
+                            dst_words.as_mut_ptr().cast::<u8>(),
+                            core::mem::size_of::<u64>() * extra_words,
+                        )
+                    };
+                    if let Err(err) = crate::mm::usercopy::copy_from_user(frame.r8, dst_bytes) {
+                        crate::serial_println!("[SYSCALL] SYS_CALL: {}", err);
+                        return u64::MAX;
+                    }
+                    msg.info.length = 1 + extra_words;
                 }
-                let dst_words = &mut msg.words[1..(1 + extra_words)];
-                let dst_bytes = unsafe {
-                    core::slice::from_raw_parts_mut(
-                        dst_words.as_mut_ptr().cast::<u8>(),
-                        core::mem::size_of::<u64>() * extra_words,
-                    )
-                };
-                if let Err(err) = crate::mm::usercopy::copy_from_user(frame.r8, dst_bytes) {
-                    crate::serial_println!("[SYSCALL] SYS_CALL: {}", err);
-                    return u64::MAX;
-                }
-                msg.info.length = 1 + extra_words;
             }
 
             let extra_caps = frame.r9 as usize;
@@ -3541,7 +3762,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         return u64::MAX;
                     }
                 };
-                match resolve_send_caps(&root, extra_caps, frame.r12) {
+                let resolved = match sender_ipc_buffer {
+                    Some(binding) => {
+                        resolve_send_caps_buffered(&root, extra_caps, binding.phys)
+                    }
+                    None => resolve_send_caps(&root, extra_caps, frame.r12),
+                };
+                match resolved {
                     Ok(caps) => {
                         msg.cap_transfer = caps;
                         msg.info.extra_caps = extra_caps;
@@ -3553,9 +3780,27 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             }
 
-            let receiver =
-                crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| ep.pop_recv())
-                    .flatten();
+            // IPC-FASE1 rules 1/2/5: the head receiver's declared
+            // window is consulted under the SAME `CAP_SPACE` hold as
+            // the pop — a refused client gets SYS_ERR_IPC_NO_RECV_SLOTS
+            // and never enters the reply wait.
+            let receiver = match crate::cap::space::CAP_SPACE
+                .lock()
+                .ipc_endpoint_call_pop_checked(endpoint_cap.object_ref, extra_caps)
+            {
+                Some(crate::cap::space::IpcCallPop::Popped(peer)) => Some(peer),
+                Some(crate::cap::space::IpcCallPop::Empty) => None,
+                Some(crate::cap::space::IpcCallPop::WindowRefused) => {
+                    return SYS_ERR_IPC_NO_RECV_SLOTS;
+                }
+                None => {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_CALL: invalid endpoint object {}",
+                        endpoint_cap.object_ref
+                    );
+                    return u64::MAX;
+                }
+            };
 
             if let Some(crate::ipc::endpoint::PoppedPeer {
                 idx: rx_idx,
@@ -3757,21 +4002,26 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     };
                                     let rx_vspace = tcb.vspace_root;
                                     let rx_vspace_gen = tcb.vspace_generation;
+                                    // IPC-FASE1: a buffered receiver's
+                                    // output lands in its bound buffer
+                                    // via phys — infallible, R14 ignored.
+                                    let rx_buffer = tcb.ipc_buffer.map(|b| b.phys);
                                     let rx_out_ptr = rx_frame.r14;
                                     let mut copyout_failed = false;
-                                    if rx_out_ptr != 0 {
-                                        if rx_vspace != PhysAddr::ZERO {
-                                            // a-ulib-corr (F-ULIB-1-1): the
-                                            // delivered message's badge
-                                            // field must carry the sender's
-                                            // minted badge — the same
-                                            // provenance the rdi channel
-                                            // below reports; `msg` (the
-                                            // caller's one_word decode)
-                                            // always carries 0.
-                                            let mut delivered = msg.clone();
-                                            delivered.badge = endpoint_cap.badge;
-                                            if let Err(err) = write_recv_output_to_vspace(
+                                    // a-ulib-corr (F-ULIB-1-1): the
+                                    // delivered message's badge
+                                    // field must carry the sender's
+                                    // minted badge — the same
+                                    // provenance the rdi channel
+                                    // below reports; `msg` (the
+                                    // caller's one_word decode)
+                                    // always carries 0.
+                                    let mut delivered = msg.clone();
+                                    delivered.badge = endpoint_cap.badge;
+                                    if rx_buffer.is_some() || rx_out_ptr != 0 {
+                                        if rx_buffer.is_some() || rx_vspace != PhysAddr::ZERO {
+                                            if let Err(err) = write_recv_output_to_vspace_buffered_or(
+                                                rx_buffer,
                                                 rx_vspace,
                                                 rx_vspace_gen,
                                                 rx_out_ptr,
@@ -3800,6 +4050,12 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                         // transfer) — the woken thread gets the typed
                                         // error, never a success shape over an
                                         // unwritten buffer.
+                                        ipc_copyout_mitigate(
+                                            rx_frame,
+                                            &delivered,
+                                            cap_count,
+                                            &cap_slots,
+                                        );
                                         rx_frame.rax = SYS_ERR_IPC_COPYOUT;
                                     } else {
                                         rx_frame.rdx = frame.rdx;
@@ -3911,6 +4167,22 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     |ep| ep.push_recv_front(rx_idx),
                                 );
                                 return u64::MAX;
+                            }
+                            Err(crate::cap::space::DepositCommitError::WindowRefused(err)) => {
+                                // IPC-FASE1: the receiver's declared
+                                // window refused between the checked
+                                // pop and the commit — restore the
+                                // queued receiver; the client gets
+                                // NO_RECV_SLOTS without entering the
+                                // reply wait.
+                                crate::serial_println!(
+                                    "[SYSCALL] SYS_CALL: receiver window refused at commit: {}",
+                                    err
+                                );
+                                let _ = crate::cap::space::with_endpoint_mut(&endpoint_cap,
+                                    |ep| ep.push_recv_front(rx_idx),
+                                );
+                                return SYS_ERR_IPC_NO_RECV_SLOTS;
                             }
                             Err(crate::cap::space::DepositCommitError::PeerGone(err)) => {
                                 crate::serial_println!(
@@ -4087,6 +4359,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             };
 
+            // IPC-FASE1: the server's bound buffer — reply cap cptrs
+            // come from it (R12 ignored), and every receive-leg output
+            // lands in it (R14 ignored).
+            let server_ipc_buffer =
+                scheduler::with_tcb_mut(server_idx, |t| t.ipc_buffer).flatten();
+            let server_ipc_buffer_phys = server_ipc_buffer.map(|b| b.phys);
+
             let extra_words = frame.r10 as usize;
             if extra_words > 0 {
                 crate::serial_println!("[SYSCALL] SYS_REPLY_RECV: reply extra words unsupported");
@@ -4107,7 +4386,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         return u64::MAX;
                     }
                 };
-                match resolve_send_caps(&root, extra_caps, frame.r12) {
+                let resolved = match server_ipc_buffer {
+                    Some(binding) => {
+                        resolve_send_caps_buffered(&root, extra_caps, binding.phys)
+                    }
+                    None => resolve_send_caps(&root, extra_caps, frame.r12),
+                };
+                match resolved {
                     Ok(caps) => {
                         // A-V1-1 + F-CAP-REV-1-1 (cap-r1-corr):
                         // reply-delivered channel caps arrive SEND-only
@@ -4255,7 +4540,15 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     if f.rax != SYS_CALL {
                                         return Err("reply target is not a call wait");
                                     }
-                                    let deliverable = if f.r14 == 0 {
+                                    let deliverable = if tcb.ipc_buffer.is_some() {
+                                        // IPC-FASE1: a buffered client
+                                        // deposits through its declared
+                                        // window — the commit leg
+                                        // revalidates its capacity; the
+                                        // r14 out-ptr narrowing below
+                                        // is the unbuffered shape.
+                                        msg.info.extra_caps
+                                    } else if f.r14 == 0 {
                                         msg.info.extra_caps.min(1)
                                     } else {
                                         msg.info.extra_caps
@@ -4277,6 +4570,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     };
                                     let tx_vspace = tcb.vspace_root;
                                     let tx_vspace_gen = tcb.vspace_generation;
+                                    // IPC-FASE1: a buffered client's
+                                    // reply output lands in its bound
+                                    // buffer via phys — infallible,
+                                    // R14 ignored.
+                                    let tx_buffer = tcb.ipc_buffer.map(|b| b.phys);
                                     let mut copyout_failed = false;
                                     if tx_frame.rax != SYS_CALL {
                                         // ulib-r1-corr (F-ULIB-REV-1-3):
@@ -4303,9 +4601,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                         // MAX) and the plan closure
                                         // rejects a swapped frame.
                                         let tx_out_ptr = tx_frame.r14;
-                                        if tx_out_ptr != 0 {
-                                            if tx_vspace != PhysAddr::ZERO {
-                                                if let Err(err) = write_recv_output_to_vspace(
+                                        if tx_buffer.is_some() || tx_out_ptr != 0 {
+                                            if tx_buffer.is_some() || tx_vspace != PhysAddr::ZERO {
+                                                if let Err(err) = write_recv_output_to_vspace_buffered_or(
+                                                    tx_buffer,
                                                     tx_vspace,
                                                     tx_vspace_gen,
                                                     tx_out_ptr,
@@ -4331,6 +4630,12 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                             // C3 (PLAN-PHASE9 9.1): same contract as the
                                             // SYS_CALL site — typed error, no success
                                             // shape over an unwritten buffer; caps stay.
+                                            ipc_copyout_mitigate(
+                                                tx_frame,
+                                                &msg,
+                                                cap_count,
+                                                &cap_slots,
+                                            );
                                             tx_frame.rax = SYS_ERR_IPC_COPYOUT;
                                         } else {
                                             // a-ulib-corr (F-ULIB-1-4): r9
@@ -4370,9 +4675,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                         // the narrowed deposit above
                                         // already bounded to one slot.
                                         let tx_out_ptr = tx_frame.r14;
-                                        if tx_out_ptr != 0 {
-                                            if tx_vspace != PhysAddr::ZERO {
-                                                if let Err(err) = write_recv_output_to_vspace(
+                                        if tx_buffer.is_some() || tx_out_ptr != 0 {
+                                            if tx_buffer.is_some() || tx_vspace != PhysAddr::ZERO {
+                                                if let Err(err) = write_recv_output_to_vspace_buffered_or(
+                                                    tx_buffer,
                                                     tx_vspace,
                                                     tx_vspace_gen,
                                                     tx_out_ptr,
@@ -4395,6 +4701,12 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                             }
                                         }
                                         if copyout_failed {
+                                            ipc_copyout_mitigate(
+                                                tx_frame,
+                                                &msg,
+                                                cap_count,
+                                                &cap_slots,
+                                            );
                                             tx_frame.rax = SYS_ERR_IPC_COPYOUT;
                                         } else {
                                             tx_frame.r9 = cap_count as u64;
@@ -4417,6 +4729,25 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     }
                                 },
                             ) {
+                            if let crate::cap::space::DepositCommitError::WindowRefused(err) = err {
+                                // IPC-FASE1 rule 6 / F-IPC1-REV-2
+                                // (corr): the client's declared window
+                                // refused the reply caps — the reply
+                                // target is NOT consumed
+                                // (`reply_owed` stands, the ADR's
+                                // "restaura reply_owed" and the model's
+                                // `reply_deliver` shape) and the server
+                                // returns NO_RECV_SLOTS without ever
+                                // entering the receive leg.
+                                scheduler::with_tcb_mut(server_idx, |tcb| {
+                                    tcb.reply_owed = Some(tx_idx)
+                                });
+                                crate::serial_println!(
+                                    "[SYSCALL] SYS_REPLY_RECV: reply window refused: {}",
+                                    err
+                                );
+                                return SYS_ERR_IPC_NO_RECV_SLOTS;
+                            }
                             crate::serial_println!(
                                 "[SYSCALL] SYS_REPLY_RECV: reply target {} reused before frame write: {}",
                                 tx_idx,
@@ -4429,11 +4760,33 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         }
                     }
 
-                    let next_client =
-                        crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
-                            ep.pop_send()
-                        })
-                        .flatten();
+                    // IPC-FASE1 rule 3: a buffered server's next-client
+                    // pop refuses each queued sender its window cannot
+                    // hold — dequeued + NO_RECV_SLOTS, woken below.
+                    let mut refused_senders: heapless::Vec<
+                        usize,
+                        { crate::sched::scheduler::MAX_THREADS },
+                    > = heapless::Vec::new();
+                    let next_client = {
+                        let mut space = crate::cap::space::CAP_SPACE.lock();
+                        match space.ipc_endpoint_pop_send_window_checked(
+                            endpoint_cap.object_ref,
+                            server_idx,
+                            &mut refused_senders,
+                        ) {
+                            Some(peer) => peer,
+                            None => {
+                                crate::serial_println!(
+                                    "[SYSCALL] SYS_REPLY_RECV: invalid endpoint object {}",
+                                    endpoint_cap.object_ref
+                                );
+                                return u64::MAX;
+                            }
+                        }
+                    };
+                    for refused_idx in refused_senders.iter().copied() {
+                        scheduler::unblock_thread(refused_idx);
+                    }
 
                     // T4c.3: revalidate the popped next client before touching it.
                     // If it is no longer the same TCB or not still BlockedOnSend,
@@ -4576,8 +4929,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 scheduler::unblock_thread(tx_idx);
 
                                 let rx_out_ptr = frame.r14;
-                                if rx_out_ptr != 0 {
-                                    if let Err(err) = write_recv_output(
+                                if server_ipc_buffer_phys.is_some() || rx_out_ptr != 0 {
+                                    if let Err(err) = write_recv_output_buffered_or(
+                                        server_ipc_buffer_phys,
                                         rx_out_ptr, next_tid, &next_msg, &cap_slots, cap_count,
                                     ) {
                                         crate::serial_println!(
@@ -4589,6 +4943,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                         // refusal — never a success
                                         // word0 over an unwritten
                                         // RecvOutput.
+                                        ipc_copyout_mitigate(frame, &next_msg, cap_count, &cap_slots);
                                         return SYS_ERR_IPC_COPYOUT;
                                     }
                                 }
@@ -4666,8 +5021,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             let sender_tid = pending.sender_tid;
 
                             let rx_out_ptr = frame.r14;
-                            if rx_out_ptr != 0 {
-                                if let Err(err) = write_recv_output(
+                            if server_ipc_buffer_phys.is_some() || rx_out_ptr != 0 {
+                                if let Err(err) = write_recv_output_buffered_or(
+                                    server_ipc_buffer_phys,
                                     rx_out_ptr,
                                     sender_tid,
                                     &pending.message,
@@ -4682,6 +5038,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     // the sibling arms' typed refusal
                                     // — never a success word0 over an
                                     // unwritten RecvOutput.
+                                    ipc_copyout_mitigate(
+                                        frame, &pending.message, cap_count, &cap_slots,
+                                    );
                                     return SYS_ERR_IPC_COPYOUT;
                                 }
                             }
@@ -4714,10 +5073,23 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         }
                     }
                 } else {
-                    let result =
-                        crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
-                            ep.receive(server_idx)
-                        });
+                    // IPC-FASE1 rule 3: a buffered server's receive
+                    // refuses each queued sender its window cannot hold.
+                    let mut refused_senders: heapless::Vec<
+                        usize,
+                        { crate::sched::scheduler::MAX_THREADS },
+                    > = heapless::Vec::new();
+                    let result = {
+                        let mut space = crate::cap::space::CAP_SPACE.lock();
+                        space.ipc_endpoint_recv_window_checked(
+                            endpoint_cap.object_ref,
+                            server_idx,
+                            &mut refused_senders,
+                        )
+                    };
+                    for refused_idx in refused_senders.iter().copied() {
+                        scheduler::unblock_thread(refused_idx);
+                    }
                     match result {
                         Some(ReceiveResult::Received {
                             sender_idx,
@@ -4829,8 +5201,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             // sibling arm — a rax-only exit would replay
                             // the caller's previous RecvOutput verbatim.
                             let rx_out_ptr = frame.r14;
-                            if rx_out_ptr != 0 {
-                                if let Err(err) = write_recv_output(
+                            if server_ipc_buffer_phys.is_some() || rx_out_ptr != 0 {
+                                if let Err(err) = write_recv_output_buffered_or(
+                                    server_ipc_buffer_phys,
                                     rx_out_ptr, sender_tid, &message, &cap_slots, cap_count,
                                 ) {
                                     crate::serial_println!(
@@ -4841,6 +5214,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     // sibling arms' typed refusal — never
                                     // a success word0 over an unwritten
                                     // RecvOutput.
+                                    ipc_copyout_mitigate(frame, &message, cap_count, &cap_slots);
                                     return SYS_ERR_IPC_COPYOUT;
                                 }
                             }
@@ -4892,8 +5266,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 let sender_tid = pending.sender_tid;
 
                                 let rx_out_ptr = frame.r14;
-                                if rx_out_ptr != 0 {
-                                    if let Err(err) = write_recv_output(
+                                if server_ipc_buffer_phys.is_some() || rx_out_ptr != 0 {
+                                    if let Err(err) = write_recv_output_buffered_or(
+                                        server_ipc_buffer_phys,
                                         rx_out_ptr,
                                         sender_tid,
                                         &pending.message,
@@ -4908,6 +5283,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                         // the sibling arms' typed refusal
                                         // — never a success word0 over an
                                         // unwritten RecvOutput.
+                                        ipc_copyout_mitigate(
+                                            frame, &pending.message, cap_count, &cap_slots,
+                                        );
                                         return SYS_ERR_IPC_COPYOUT;
                                     }
                                 }
@@ -4949,9 +5327,23 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     }
                 }
             } else {
-                let result = crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
-                    ep.receive(server_idx)
-                });
+                // IPC-FASE1 rule 3: a buffered server's receive
+                // refuses each queued sender its window cannot hold.
+                let mut refused_senders: heapless::Vec<
+                    usize,
+                    { crate::sched::scheduler::MAX_THREADS },
+                > = heapless::Vec::new();
+                let result = {
+                    let mut space = crate::cap::space::CAP_SPACE.lock();
+                    space.ipc_endpoint_recv_window_checked(
+                        endpoint_cap.object_ref,
+                        server_idx,
+                        &mut refused_senders,
+                    )
+                };
+                for refused_idx in refused_senders.iter().copied() {
+                    scheduler::unblock_thread(refused_idx);
+                }
                 match result {
                     Some(ReceiveResult::Received {
                         sender_idx,
@@ -5055,8 +5447,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         }
 
                         let rx_out_ptr = frame.r14;
-                        if rx_out_ptr != 0 {
-                            if let Err(err) = write_recv_output(
+                        if server_ipc_buffer_phys.is_some() || rx_out_ptr != 0 {
+                            if let Err(err) = write_recv_output_buffered_or(
+                                server_ipc_buffer_phys,
                                 rx_out_ptr, sender_tid, &message, &cap_slots, cap_count,
                             ) {
                                 crate::serial_println!(
@@ -5067,6 +5460,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 // sibling arms' typed refusal — never a
                                 // success word0 over an unwritten
                                 // RecvOutput.
+                                ipc_copyout_mitigate(frame, &message, cap_count, &cap_slots);
                                 return SYS_ERR_IPC_COPYOUT;
                             }
                         }
@@ -5117,8 +5511,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             let sender_tid = pending.sender_tid;
 
                             let rx_out_ptr = frame.r14;
-                            if rx_out_ptr != 0 {
-                                if let Err(err) = write_recv_output(
+                            if server_ipc_buffer_phys.is_some() || rx_out_ptr != 0 {
+                                if let Err(err) = write_recv_output_buffered_or(
+                                    server_ipc_buffer_phys,
                                     rx_out_ptr,
                                     sender_tid,
                                     &pending.message,
@@ -5133,6 +5528,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     // the sibling arms' typed refusal
                                     // — never a success word0 over an
                                     // unwritten RecvOutput.
+                                    ipc_copyout_mitigate(
+                                        frame, &pending.message, cap_count, &cap_slots,
+                                    );
                                     return SYS_ERR_IPC_COPYOUT;
                                 }
                             }

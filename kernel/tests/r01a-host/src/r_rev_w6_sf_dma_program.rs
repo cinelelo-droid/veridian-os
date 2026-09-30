@@ -436,8 +436,8 @@ mod tests {
     fn verified_census_cells() {
         let manifest = read_anchor(MANIFEST);
         for needle in [
-            "arms = 84" /* Re-aim (merge-w7-sf-dma-unbind): dispatch census re-derived at merged tip */,
-            "members = 86" /* Re-aim (merge-w7-sf-dma-unbind): dispatch census re-derived at merged tip */,
+            "arms = 84" /* Re-aim (merge-w7-sf-dma-unbind): dispatch census re-derived at merged tip *//* Re-aim (ipc-fase1): +1 SYS_TCB_SET_IPC_BUFFER arm */,
+            "members = 86" /* Re-aim (merge-w7-sf-dma-unbind): dispatch census re-derived at merged tip *//* Re-aim (ipc-fase1): +1 SYS_TCB_SET_IPC_BUFFER member */,
             "SYS_SHAREDFRAME_DMA_PROGRAM",
         ] {
             assert!(manifest.contains(needle), "manifest missing {needle}");
@@ -688,7 +688,8 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 526 /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (corr-w6-sf-dma-program): +1 corr END row */ /* Re-aim (merge-w6-sf-dma-program): +3 w5-rights-narrowing END rows */ /* Re-aim (rev-w6-sf-dma-program): +1 review END row */, /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */
+        assert_eq!(
+           rows, 529 /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — fused lane END rows incl. corr-ipc-fase1 */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (corr-w6-sf-dma-program): +1 corr END row */ /* Re-aim (merge-w6-sf-dma-program): +3 w5-rights-narrowing END rows */ /* Re-aim (rev-w6-sf-dma-program): +1 review END row */ /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */,
             "TRACK-U `| ` census drifted (+1: this review's END row)"
         );
         let last_row = ledger

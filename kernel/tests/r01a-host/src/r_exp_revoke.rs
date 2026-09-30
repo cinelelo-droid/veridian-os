@@ -214,30 +214,30 @@ mod tests {
 
     #[test]
     fn census_cells_match_live_recount() {
-        assert_eq!(kernel_src_loc(), 156_715, "kernel/src LoC at lane head");
-        assert_eq!(cluster_loc("kernel/src/cap"), 17_149, "cap/ cluster");
-        assert_eq!(cluster_loc("kernel/src/syscall"), 10_027, "syscall/ cluster");
+        assert_eq!(kernel_src_loc(), 157_963, "kernel/src LoC at lane head");
+        assert_eq!(cluster_loc("kernel/src/cap"), 17_555, "cap/ cluster");
+        assert_eq!(cluster_loc("kernel/src/syscall"), 10_554, "syscall/ cluster");
         let (files, loc, unsafe_n, asm_n) = kernel_census();
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (247, 156_715, 628, 141),
+            (248, 157_963, 633, 141),
             "files/loc/unsafe/asm — the lane adds zero unsafe"
         );
         let r0_14 = read_anchor(R0_14);
         let cap_row = r0_14.lines().find(|l| l.contains("| `cap/` |")).expect("cap/ row");
-        assert_eq!(loc_cell(cap_row), 17_149, "R0_14 cap/ cell re-aimed");
+        assert_eq!(loc_cell(cap_row), 17_555, "R0_14 cap/ cell re-aimed");
         let sys_row = r0_14
             .lines()
             .find(|l| l.contains("| `syscall/` |"))
             .expect("syscall/ row");
-        assert_eq!(loc_cell(sys_row), 10_027, "R0_14 syscall/ cell re-aimed");
+        assert_eq!(loc_cell(sys_row), 10_554, "R0_14 syscall/ cell re-aimed");
         let total_row = r0_14
             .lines()
             .find(|l| l.contains("**total**"))
             .expect("total row");
-        assert_eq!(loc_cell(total_row), 156_715, "R0_14 total cell re-aimed");
+        assert_eq!(loc_cell(total_row), 157_963, "R0_14 total cell re-aimed");
         assert!(
-            total_row.contains("**628**") && total_row.contains("**141**"),
+            total_row.contains("**633**") && total_row.contains("**141**"),
             "unsafe/asm cells carried"
         );
     }

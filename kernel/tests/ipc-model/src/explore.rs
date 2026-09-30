@@ -214,6 +214,99 @@ pub fn check(m: &Model) -> Vec<(&'static str, String)> {
         }
     }
 
+    // ── I7: a window failure never alters the receiver's queue nor ──
+    // the receiver's CSpace. Every `WindowRefused` event snapshots the
+    // refused wait's queue length and the receiver's cap ledger at the
+    // veto; unless a LATER event legitimately resolved that wait (its
+    // own delivery to a fitting sender, a consume, a drain wake, a
+    // deferred purge, a suspend unlink, a failed revalidation, or the
+    // owner's recycle), the refused receiver must still be linked,
+    // still `Queued`, still at its queue, and its cap ledger must be
+    // the snapshot's — the veto itself moved nothing.
+    for e in m.log.iter() {
+        let Event::WindowRefused {
+            wait,
+            receiver,
+            queue_len,
+            receiver_caps,
+        } = *e
+        else {
+            continue;
+        };
+        // Resolver events at ANY index excuse the wait: a Suspend
+        // stamped BEFORE the veto may still land its deferred unlink
+        // after it — the veto cannot itself unlink (it runs no
+        // remover), so any event-driven unlink proves the veto
+        // innocent. Pending obligations excuse a not-yet-landed unlink.
+        let resolved = m.log.iter().any(|ev| match *ev {
+            Event::Pop { wait: x, .. }
+            | Event::PurgeHit { wait: x, .. }
+            | Event::DrainWake { wait: x }
+            | Event::Consume { wait: x, .. }
+            | Event::RevalidateFail { wait: x } => x == wait,
+            Event::Suspend {
+                wait: Some(x), ..
+            } => x == wait,
+            Event::Recycle { slot, .. } => slot == receiver,
+            _ => false,
+        });
+        let pending_unlink = m.unlinks.contains(&receiver)
+            || m.purges.iter().any(|p| p.stamped_for == wait);
+        if resolved || pending_unlink {
+            // the queue/link assertions are excused, but the cap ledger
+            // check still stands — no resolver moves caps either.
+            if m.threads[receiver].caps != receiver_caps {
+                v.push((
+                    "I7 veto-altered-cspace",
+                    format!(
+                        "receiver {}'s cap ledger moved after a window veto",
+                        receiver
+                    ),
+                ));
+            }
+            continue;
+        }
+        match m.wait(wait) {
+            Some(w) => {
+                if !(w.linked && w.state == WaitState::Queued) {
+                    v.push((
+                        "I7 veto-altered-receiver",
+                        format!(
+                            "wait {} unlinked/left Queued after a window veto (state {:?})",
+                            wait, w.state
+                        ),
+                    ));
+                } else {
+                    let q = m.queue(w.on, Dir::Recv);
+                    if q.len() != queue_len || !q.contains(&wait) {
+                        v.push((
+                            "I7 veto-altered-queue",
+                            format!(
+                                "wait {}'s recv queue changed after a window veto (len {} -> {})",
+                                wait,
+                                queue_len,
+                                q.len()
+                            ),
+                        ));
+                    }
+                }
+                if m.threads[receiver].caps != receiver_caps {
+                    v.push((
+                        "I7 veto-altered-cspace",
+                        format!(
+                            "receiver {}'s cap ledger moved after a window veto",
+                            receiver
+                        ),
+                    ));
+                }
+            }
+            None => v.push((
+                "I7 veto-altered-receiver",
+                format!("wait {} destroyed after a window veto", wait),
+            )),
+        }
+    }
+
     // ── structural sanity (model soundness pins) ────────────────────
     for (id, w) in m.waits.iter().enumerate() {
         let Some(w) = w else { continue };
@@ -393,7 +486,7 @@ mod tests {
             };
             let t = (r() % (N_THREADS as u64 + 1)) as usize;
             let w = (r() % (wmax + 2)) as usize;
-            match r() % 18 {
+            match r() % 19 {
                 0 => Action::Attempt { t, obj, dir },
                 1 => Action::Revalidate { wait: w },
                 2 => Action::Deposit { wait: w },
@@ -411,6 +504,13 @@ mod tests {
                 14 => Action::DrainWait { wait: w },
                 15 => Action::DestroyComplete { obj },
                 16 => Action::Recycle { t },
+                17 => Action::SetWindow {
+                    t,
+                    window: match r() % 3 {
+                        0 => None,
+                        _ => Some((r() % 2) as u8),
+                    },
+                },
                 _ => Action::Signal { notif: (r() % 2) as usize },
             }
         }

@@ -214,7 +214,10 @@ mod tests {
         // Deposit: resident GRANT re-checked, Authority refused,
         // device-binding confinement, SharedFrame refused,
         // cross-CSpace Frame needs REVOKE.
-        let dep = fn_body(&space, "fn deposit_ipc_caps_leg(");
+        // Re-aim (ipc-fase1): `deposit_ipc_caps_leg` is now a thin
+        // FreeScan delegator over `deposit_ipc_caps_plan_leg` (the
+        // declared-window slot plan); pin the body that holds the gates.
+        let dep = fn_body(&space, "fn deposit_ipc_caps_plan_leg(");
         for needle in [
             "Authority capabilities are not transferable over IPC",
             "device-resource capability deposits only into the owning root",

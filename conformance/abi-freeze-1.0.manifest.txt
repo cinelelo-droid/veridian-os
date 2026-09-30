@@ -108,7 +108,8 @@ SYS_SHAREDFRAME_UNMAP: u64 = 83
 SYS_SHAREDFRAME_DMA_PROGRAM: u64 = 84
 SYS_SHAREDFRAME_DMA_UNBIND: u64 = 85
 SYS_SHAREDFRAME_DMA_WIDEN: u64 = 86
-SYS_IRQ_CONTROL: u64 = 87
+SYS_TCB_SET_IPC_BUFFER: u64 = 87
+SYS_IRQ_CONTROL: u64 = 88
 EXIT_CLASS_EXITED: u64 = 1
 EXIT_CLASS_KILLED: u64 = 2
 EXIT_CLASS_FAULTED: u64 = 3
@@ -137,11 +138,12 @@ SYS_ERR_MSI_IR_ABSENT: u64 = u64::MAX - 16
 SYS_ERR_MSI_BAND_EXHAUSTED: u64 = u64::MAX - 17
 SYS_ERR_MSI_KIND_ABSENT: u64 = u64::MAX - 18
 SYS_ERR_IPC_CANCELLED: u64 = u64::MAX - 19
-SYS_ERR_IRQ_VECTOR: u64 = u64::MAX - 20
-SYS_ERR_IRQ_DENIED: u64 = u64::MAX - 21
-SYS_ERR_IRQ_BOUND: u64 = u64::MAX - 22
-SYS_ERR_IRQ_BADGE: u64 = u64::MAX - 23
-LAPSE_BAND_FLOOR: u64 = SYS_ERR_IRQ_BADGE
+SYS_ERR_IPC_NO_RECV_SLOTS: u64 = u64::MAX - 20
+SYS_ERR_IRQ_VECTOR: u64 = u64::MAX - 21
+SYS_ERR_IRQ_BADGE: u64 = u64::MAX - 22
+SYS_ERR_IRQ_DENIED: u64 = u64::MAX - 23
+SYS_ERR_IRQ_BOUND: u64 = u64::MAX - 24
+LAPSE_BAND_FLOOR: u64 = SYS_ERR_IRQ_BOUND
 GMAP_PERM_READ: u64 = 1 << 0
 GMAP_PERM_WRITE: u64 = 1 << 1
 GMAP_PERM_EXEC: u64 = 1 << 2
@@ -311,6 +313,7 @@ LLM_WORKER_STACK_SIZE: u64 = 0x4000
 
 [structs shared/src/syscall_abi.rs]
 FaultSnapshotAbi repr(C) {vector: u64; fault_addr: u64; error_code: u64; rax: u64; rip: u64; rsp: u64; rflags: u64}
+IpcBufferAbi repr(C) {send_words: [u64; 7]; send_cptrs: [u64; IPC_MAX_EXTRA_CAPS]; recv_dest_cnode: u64; recv_first_slot: u64; recv_slot_count: u64; out_sender_tid: u64; out_badge: u64; out_label: u64; out_length: u64; out_words: [u64; 8]; out_extra_caps_count: u64; out_cap_slots: [u64; IPC_MAX_EXTRA_CAPS]; reserved: [u64; 35]}
 TelemetryData repr(C) {context_switches: AtomicU64; syscall_count: AtomicU64; page_faults: AtomicU64; cpu_ticks: AtomicU64; context_switches_cores: [AtomicU64; 4]; online_cpus: AtomicU64}
 PolicyRules repr(C) {target_tid: u64; new_budget: u64; new_period: u64; priority_cap: u8}
 
@@ -430,7 +433,8 @@ SYS_SHAREDFRAME_UNMAP: u64 = 83
 SYS_SHAREDFRAME_DMA_PROGRAM: u64 = 84
 SYS_SHAREDFRAME_DMA_UNBIND: u64 = 85
 SYS_SHAREDFRAME_DMA_WIDEN: u64 = 86
-SYS_IRQ_CONTROL: u64 = 87
+SYS_TCB_SET_IPC_BUFFER: u64 = 87
+SYS_IRQ_CONTROL: u64 = 88
 EXIT_CLASS_EXITED: u64 = 1
 EXIT_CLASS_KILLED: u64 = 2
 EXIT_CLASS_FAULTED: u64 = 3
@@ -456,10 +460,11 @@ SYS_ERR_MSI_IR_ABSENT: u64 = u64::MAX - 16
 SYS_ERR_MSI_BAND_EXHAUSTED: u64 = u64::MAX - 17
 SYS_ERR_MSI_KIND_ABSENT: u64 = u64::MAX - 18
 SYS_ERR_IPC_CANCELLED: u64 = u64::MAX - 19
-SYS_ERR_IRQ_VECTOR: u64 = u64::MAX - 20
-SYS_ERR_IRQ_DENIED: u64 = u64::MAX - 21
-SYS_ERR_IRQ_BOUND: u64 = u64::MAX - 22
-SYS_ERR_IRQ_BADGE: u64 = u64::MAX - 23
+SYS_ERR_IPC_NO_RECV_SLOTS: u64 = u64::MAX - 20
+SYS_ERR_IRQ_VECTOR: u64 = u64::MAX - 21
+SYS_ERR_IRQ_BADGE: u64 = u64::MAX - 22
+SYS_ERR_IRQ_DENIED: u64 = u64::MAX - 23
+SYS_ERR_IRQ_BOUND: u64 = u64::MAX - 24
 GMAP_PERM_READ: u64 = 1 << 0
 GMAP_PERM_WRITE: u64 = 1 << 1
 GMAP_PERM_EXEC: u64 = 1 << 2
@@ -646,6 +651,7 @@ arm SYS_TCB_DELETE
 arm SYS_TCB_BIND_CURRENT
 arm SYS_TCB_BIND_THREAD
 arm SYS_TCB_SET_PRIORITY
+arm SYS_TCB_SET_IPC_BUFFER
 arm SYS_TCB_SUSPEND
 arm SYS_TCB_RESUME
 arm SYS_TCB_CONFIGURE
@@ -718,8 +724,8 @@ arm SYS_SHAREDFRAME_DMA_UNBIND
 arm SYS_SHAREDFRAME_PROTECT
 arm SYS_SHAREDFRAME_DMA_WIDEN
 arm SYS_IRQ_CONTROL
-body SYS_SEND sha256:275c3d56f262acd4
-body SYS_RECV sha256:328fc2434c853305
+body SYS_SEND sha256:1a6c579598036746
+body SYS_RECV sha256:2d3946e8ccd39553
 body SYS_RETYPE sha256:097cdba7095ee6e5
 body SYS_CNODE_COPY sha256:532caa7d6405bdd4
 body SYS_FRAME_MAP sha256:953e6cf3fa730af1
@@ -732,6 +738,7 @@ body SYS_TCB_DELETE sha256:a1d0db84d0da9440
 body SYS_TCB_BIND_CURRENT sha256:366e76de8c0bc684
 body SYS_TCB_BIND_THREAD sha256:51f6f1ffa96d05ea
 body SYS_TCB_SET_PRIORITY sha256:d74b8265952355b8
+body SYS_TCB_SET_IPC_BUFFER sha256:4d09d99bb8f2bae2
 body SYS_TCB_SUSPEND sha256:4db3188dd599a2c7
 body SYS_TCB_RESUME sha256:8fabc8eae109aa17
 body SYS_TCB_CONFIGURE sha256:157fdf9edc137b5b
@@ -752,8 +759,8 @@ body SYS_VSPACE_CREATE sha256:121461396c7c0359
 body SYS_VSPACE_MAP_FRAME sha256:087a4538db362e7a
 body SYS_IOPORT_ENABLE sha256:56100962b525ba82
 body SYS_INTERRUPT_BIND sha256:0571f101e205efd6
-body SYS_CALL sha256:ed8d8892c3a996ef
-body SYS_REPLY_RECV sha256:9bd2d72f82f780f6
+body SYS_CALL sha256:0058d90f662585b2
+body SYS_REPLY_RECV sha256:bd50e7bdd3285b60
 body SYS_POLICY_INJECT sha256:4b749edbb1ba6170
 body SYS_IRQ_ACK sha256:23ccb3ffceaac13d
 body SYS_TCB_MIGRATE sha256:646e06d134b6474d
@@ -814,6 +821,7 @@ tail SYS_TCB_DELETE -> u64::MAX
 tail SYS_TCB_BIND_CURRENT -> u64::MAX
 tail SYS_TCB_BIND_THREAD -> u64::MAX
 tail SYS_TCB_SET_PRIORITY -> u64::MAX
+tail SYS_TCB_SET_IPC_BUFFER -> u64::MAX
 tail SYS_TCB_SUSPEND -> u64::MAX
 tail SYS_TCB_RESUME -> u64::MAX
 tail SYS_TCB_START -> u64::MAX
@@ -854,8 +862,8 @@ tail SYS_VIRTIO_DMA_UNMAP -> 0
 tail SYS_VIRTIO_BIND -> u64::MAX
 reserved-typed-return SYS_ERR_DMA_UNSUPPORTED
 unknown-return u64::MAX
-arms = 86
-members = 88
+arms = 87
+members = 89
 match-sites = 1
 
 [consts shared/src/d3_contract.rs]
@@ -1600,7 +1608,7 @@ n1_contract.rs | named-absent | — | file does not exist (DQ-40-5); the VB1 FUN
 [doc-hashes docs/ring0/ABI-FREEZE-1.0.md]
 §0 sha256:df3fa0569a40b427
 §1 sha256:7d74b425c04a50c4
-§2 sha256:8bf745b84c1d886c
+§2 sha256:20266f60a8d4afef
 §3-prose sha256:b82ebdf7d1b7f924
 §4-prose sha256:060f7d705afed87b
 §5-prose sha256:9442c82c6055f392
@@ -1665,10 +1673,13 @@ w7-iommu-multi-device (A-D1-11 SYS_SHAREDFRAME_DMA_PROGRAM bound device-set — 
 w6-dma-bind-perms (A-D1-10 SharedFrame DMA-bind rights word — the A-D1-3 named 'rights-tunable bind arg' residual) | impl/w6-dma-bind-perms | shared/src/syscall_abi.rs + kernel/src/syscall/abi.rs — the //! register-map row-79 RDX cell — → bind_perms, the SYS_SHAREDFRAME_DMA_BIND const-row doc re-aimed, the //! A-D1-10 amendment note adjoined (doc-cell drift only — every const, arm, and wire-shape cell byte-identical). kernel/src/syscall/mod.rs — the SYS_SHAREDFRAME_DMA_BIND dispatch arm passes frame.rdx into space.sharedframe_dma_bind (the arm body hash drifts; census arms = 82, members = 84 unchanged). kernel/src/cap/space.rs — SharedFrameObject.dma_bind_perms + bind_dma_domain(domain, perms) + update_install_dma; sharedframe_dma_bind's out-of-mask refusal + same-domain narrow-only re-bind; sharedframe_map's ceiling-narrowed plant + empty-row pre-commit refusal; update_shared_install_flags' protect-lockstep row narrowing (kernel-internal, unwatched beyond the watched body hash). libveridian/src/syscalls.rs — sharedframe_dma_bind gains the bind_perms arg wired into RDX (non-watched). docs/ring0/decisions/A-D1-10-SHAREDFRAME-DMA-BIND-PERMS.md adjoined; the doc-hash row for this amendment | §8 amendment — a previously-ignored arg cell becomes defined on served row 79 (bind_perms: domain-visibility rights word over DMA_PERM_READ | DMA_PERM_WRITE; 0 = unrestricted pre-amendment semantics verbatim, nonzero narrows each planted row to install_perms & bind_perms — pure narrowing; out-of-mask bits refuse; empty effective row refuses pre-commit; same-domain strict-subset re-bind re-stamps, widening/disjoint refuses; protect demotes narrow the planted row in lockstep) — every other row's wire shape unchanged
 w7-sf-dma-unbind (A-D1-9 SYS_SHAREDFRAME_DMA_UNBIND — the lifecycle counterpart to row 84's SYS_SHAREDFRAME_DMA_PROGRAM) | feat/w7-sf-dma-unbind | shared/src/syscall_abi.rs + kernel/src/syscall/abi.rs — SYS_SHAREDFRAME_DMA_UNBIND 85 adjoined past SYS_SHAREDFRAME_DMA_PROGRAM (const rows + //! register-map row + the A-D1-9 note). kernel/src/syscall/mod.rs — one new dispatch match arm/body row (SYS_SHAREDFRAME_DMA_UNBIND → space.sharedframe_dma_unbind, RDI=sf cptr + WRITE, RSI=0 reserved — the window's recorded device is the program provenance, no selector re-resolves at teardown — RDX=0 reserved-in / installs-drained out) in _-arm space; match-site count unchanged. kernel/src/cap/space.rs — SharedFrameObject::clear_dma_programmed + the sharedframe_dma_unbind door's production/parked/test-model arms (kernel-internal, unwatched). libveridian/src/syscalls.rs — sharedframe_dma_unbind wrapper (implementation leg, non-watched). docs/ring0/R0_E1_RING3_ABI_CONTRACT.md — deferred-ledger row re-scoped (row 85 named; 85+ → 86+). docs/ring0/decisions/A-D1-9-SHAREDFRAME-DMA-UNBIND.md adjoined; the freeze doc ABI-FREEZE-1.0.md itself — §2 census cells (implemented-row enumeration names row 85, seven→eight more implemented rows, SYS_* names 94→95 over 85→86 rows, the _-arm note re-aims ≥85/78–84 → ≥86/78–85, dispatch member paragraphs 85→86, the lineage paragraph gains the A-D1-9 boundary), §12 count 85→86 + this §13 record row and the doc-hash rows for this amendment | §8 amendment — one additive served row at 85 out of the _ arm's previously undeclared space (no reserved row consumed; 67–69 unchanged): a dma-bound SharedFrame window whose bound domain is live and DID-stamped drains every live install's SLPT twin off the domain (drain-by-record — the claim tuple is the removal key; an absent twin is a no-op) and clears the window's recorded device LAST under the hold — F-IOMMU-1-3's stamped-domain install refusal re-arms verbatim — idempotent (an unprogrammed window returns 0 drained; a re-run after a mid-door refusal completes the drain); the claim-ledger rows, the authorized iova span (append-only, no deauthorize exists), and the device↔domain attachment stay — the binding's, the domain's, and the attach/detach pair's lifecycles, not this door's — unbound → SYS_ERR_DMA_DENIED, unstamped/not(iommu-program) → SYS_ERR_DMA_UNSUPPORTED; every other row's wire shape unchanged
 corr-w7-sf-dma-unbind (F-W7DU-REV-1/2 corrective — RDX reserved-in validated at the row-85 dispatch arm, cfg(test) drain counts via the live claim ledger) | corr/w7-sf-dma-unbind | kernel/src/syscall/mod.rs — the SYS_SHAREDFRAME_DMA_UNBIND dispatch arm now passes frame.rdx into space.sharedframe_dma_unbind (the arm body hash drifts; census arms = 84, members = 86 unchanged). kernel/src/cap/space.rs — the sharedframe_dma_unbind door's signature gains reserved_in: u64 validated != 0 → InvalidArgument in every gated arm (production + cfg(test) mirror) before any consult; the test arm's drain count consults the bound domain's live mappings ledger (kernel-internal, unwatched). docs/reviews/REVIEW_W7_SF_DMA_UNBIND.md + docs/tracku/CORR_W7_SF_DMA_UNBIND.md + kernel/logs/solo-integration/corr-w7-sf-dma-unbind.cmd.txt — corrective addendum + corr lane doc + sidecar verbatim gate tails (non-watched) | §8 record-class corrective — the row-85 register map is unchanged and no cell moves: RDX = 0 reserved-in / installs-drained out was documented on this row at A-D1-9 and is now enforced where it was previously unvalidated — a nonzero reserved-in word that the wire text already declared reserved refuses InvalidArgument (the refusal a nonzero reserved arg takes on every gated row). The drain/out contract, error alphabet, and every other row's wire shape are byte-identical
+ipc-fase1 (IPC Fase 1 — per-TCB IPC buffer + explicit receive window; ADR docs/adr/IPC-FASE1.md, decision A SYS_ERR_IPC_NO_RECV_SLOTS) | feat/ipc-fase1 | shared/src/syscall_abi.rs + kernel/src/syscall/abi.rs — SYS_TCB_SET_IPC_BUFFER 86 adjoined past row 85's parked name (the sibling lane's SharedFrame-DMA-unbind door); SYS_ERR_IPC_NO_RECV_SLOTS u64::MAX - 20 adjoined under the SYS_ERR_* tail band; IpcBufferAbi #[repr(C)] 512 B adjoined; the //! register-map row-86 line + IPC-FASE1 note adjoined; the R8/R12 envelope rows re-marked deprecated-with-bound-buffer (removal: fim da Fase 3). kernel/src/syscall/mod.rs — the SYS_TCB_SET_IPC_BUFFER dispatch arm adjoined (RDI=tcb CPtr WRITE+bound+isolation, RSI=frame CPtr 0=unbind, RDX=user vaddr recorded-never-dereferenced, RAX=0/MAX) — census arms/members 85→86; body SYS_SEND + body SYS_RECV + body SYS_CALL + body SYS_REPLY_RECV sha256 drift: the buffered-envelope fastpath (send words/cptrs from the bound buffer, infallible out_* write-back, R8/R12/R14 ignored-when-buffered), the checked-op plumbing, and the reply-leg window consult — behind the SAME refusal alphabet + one new typed refusal value. shared/src/syscall_abi.rs — LAPSE_BAND_FLOOR's RHS re-pointed SYS_ERR_IPC_CANCELLED → SYS_ERR_IPC_NO_RECV_SLOTS (the band's new lowest member; literal-equal semantics). kernel/src/cap/space.rs, kernel/src/ipc/{buffer,endpoint}.rs, kernel/src/sched/{scheduler,tcb}.rs, kernel/src/syscall/helpers.rs, kernel/src/arch/x86_64/syscall.rs — the buffer binding/pin, veto+sweep checked ops, window revalidation, buffered output legs (kernel-internal, unwatched). docs/ring0/R0_E1_RING3_ABI_CONTRACT.md — row 86 + buffer layout + NO_RECV_SLOTS + COPYOUT mitigation + I7 model invariant adjoined. docs/adr/IPC-FASE1.md adjoined; the freeze doc ABI-FREEZE-1.0.md — §2 census cells + §12 member count 85→86 + this §13 record row and the doc-hash rows for this amendment | §8 amendment — one additive served row at 86 past row 85's parked name (no reserved row consumed; 67–69, 85 unchanged): a TCB gains a bound IPC buffer whose declared receive window gates the cap-bearing leg of every delivery to it — the pre-pop veto refuses the SENDER/CALLER/REPLIER with the new typed error SYS_ERR_IPC_NO_RECV_SLOTS (u64::MAX - 20, contiguous under the error-band convention) and leaves the receiver's queue/CSpace untouched (decision A rules 1–7); unbuffered receivers keep the legacy wire shape verbatim (HYBRID — the veto never fires), and the legacy COPYOUT failure now returns label/badge/cap_count/first_slot in registers for receiver cleanup; R8/R12 stay wire-valid but ignored with a bound buffer (deprecated, removal fim da Fase 3); every other row's wire shape unchanged
+corr-ipc-fase1 (REVIEW_IPC_FASE1 corrective, F-IPC1-REV-1..7) | corr/ipc-fase1 | kernel/src/syscall/mod.rs — four dispatch body sha256 drifts, zero wire drift: body SYS_SEND + body SYS_RECV — commit-time WindowRefused is now discriminated (Err(DepositCommitError::WindowRefused(err)) arms): the SEND deliver leg requeues the popped receiver via push_recv_front and returns SYS_ERR_IPC_NO_RECV_SLOTS; the RECV leg stamps the refused sender pending_send_error = Some(SYS_ERR_IPC_NO_RECV_SLOTS) + unblocks it and returns the typed error to the refusing caller (F-IPC1-REV-3 — the typed value is the value the row-86 amendment already binds for pre-pop refusals, now reaching commit-time refusals identically). body SYS_REPLY_RECV — the reply leg's WindowRefused arm restores reply_owed = Some(tx_idx) before the typed return (F-IPC1-REV-2 — ADR decision-A rule 6). body SYS_TCB_SET_IPC_BUFFER — the bind arm calls ipc::buffer::zero_buffer(bound.phys) under the same hold before mem::replace installs the binding (F-IPC1-REV-4 — the ABI's "reserved must be zero on bind" contract, enforcement the row text already declared). kernel/src/cap/space.rs — ipc_deposit_commit_leg gains a window_phys window source; the wrappers resolve the DEPOSIT OWNER's binding via ipc_deposit_owner_window_phys (current thread on the Some(root) arms) fetched under CAP_SPACE before the leg's THREADS[peer] hold (F-IPC1-REV-1 — kernel-internal, unwatched; the window consult keys the owner, never the commit peer). kernel/src/syscall/helpers.rs — ipc_copyout_mitigate writes frame.rdx = message.info.label (F-IPC1-REV-5 — the register the contract + ADR bind; non-watched helper). shared/src/syscall_abi.rs + docs/adr/IPC-FASE1.md — the ipc_buffer_ref_count mechanism claims rewritten to name the shipped any_ipc_buffer_binding THREADS scan (F-IPC1-REV-6 — doc/comment drift only, every const row byte-identical). kernel/tests/r01a-host/src/r_{ipc_fase1,corr_ipc_fase1}.rs + kernel/tests/r01a-host/src/lib.rs + TRACK-U-NATIVE-USERLAND.md + docs/reviews/REVIEW_IPC_FASE1.md + docs/tracku/CORR_IPC_FASE1.md + kernel/logs/solo-integration/corr-ipc-fase1.cmd.txt — window-deposit pins, corr pin mod, ledger rows, addendum, lane doc, sidecar (non-watched). the freeze doc ABI-FREEZE-1.0.md — this §13 record row + the doc-hash rows for this amendment (§2's manifest doc-hash cells re-derived by the gated regen — the committed manifest's arms =/members = census cells and §2 rows were stale relative to its own arm table at the merge tip: 84/86 recorded vs 85/87 self-consistent) | §8 record-class corrective — no door's wire contract changed: same register maps, same success/refusal shapes, same error alphabet. Every dispatch body drift is kernel-internal error-path discrimination (typed SYS_ERR_IPC_NO_RECV_SLOTS, already the row-86 refusal value), the reply_owed restore, and the bind-time buffer scrub the row text already declared; body SYS_TCB_SET_IPC_BUFFER's callers see RAX = 0/MAX verbatim
 w8-dma-bind-widen (A-D1-12 SYS_SHAREDFRAME_DMA_WIDEN — the A-D1-10 named out-of-scope residual: "Widening a bound window's domain visibility on a live binding — refused by design") | impl/w8-dma-bind-widen | shared/src/syscall_abi.rs + kernel/src/syscall/abi.rs — SYS_SHAREDFRAME_DMA_WIDEN 86 adjoined past SYS_SHAREDFRAME_DMA_PROGRAM (const rows + //! register-map row + the //! A-D1-12 note on the shared twin); row 85 stays undeclared (named for the unbind chain). kernel/src/syscall/mod.rs — one new dispatch match arm/body row (SYS_SHAREDFRAME_DMA_WIDEN → space.sharedframe_dma_widen, RDI=sf cptr + WRITE, RSI=widen_perms, RDX=0 reserved-in / installs-replanted out) in _-arm space; match-site count unchanged. kernel/src/cap/space.rs — the sharedframe_dma_widen door: the cap/binding gate battery, the effective-mask widen-only compare, the records-first ceiling re-stamp, the per-install record + claim-row lockstep rewrite, and the gated SLPT drain+replant through the recorded device-set (kernel-internal, unwatched). libveridian/src/syscalls.rs — sharedframe_dma_widen wrapper (non-watched). docs/ring0/R0_E1_RING3_ABI_CONTRACT.md — the Deferred cell re-scoped ("rights widening" consumed; reserved 85+ → 85, 87+). docs/ring0/decisions/A-D1-12-SHAREDFRAME-DMA-WIDEN.md adjoined; the freeze doc ABI-FREEZE-1.0.md itself — §2 census cells (implemented-row enumeration names row 86, seven→eight more implemented rows, SYS_* names 94→95 over 85→86 rows, the _-arm note re-aims ≥85 → 85, ≥87, dispatch member paragraphs 85→86, the lineage paragraph gains the A-D1-12 boundary), §12 count 85→86 + this §13 record row and the doc-hash rows for this amendment | §8 amendment — one additive served row at 86 out of the _ arm's previously undeclared space (no reserved row consumed; 67–69 unchanged): a dma-bound window's domain-visibility ceiling widens on its live binding — widen-only compare over effective masks (0 ≡ R | W; identical ⇒ Ok(0), narrowing/disjoint refuses records-first), the ceiling re-stamps before any row moves, every live install's claim row + window record widen in lockstep to install_perms & widen_perms (the install's post-demote rights still cap the row), and the SLPT twin drains + replants through the recorded device-set in the same hold — every other row's wire shape unchanged
 corr-w8-dma-bind-widen (F-W8DBW-REV-1 corrective — the row-86 RDX installs-replanted count gated on row_found) | corr/w8-dma-bind-widen | kernel/src/syscall/mod.rs — the merged tip's dispatch census re-derived arms = 84 → 85 / members = 86 → 87 (the union's SYS_SHAREDFRAME_DMA_UNBIND + SYS_SHAREDFRAME_DMA_WIDEN arms both live — dense 0…86 — no arm/body row moves; the w8 + unbind chains' own amendments already name their adjoins). kernel/src/cap/space.rs — sharedframe_dma_widen's replanted += 1 gated on row_found: the RDX installs-replanted out-count now claims only claim rows actually moved (the row_found == false path — ledger tuple absent or domain object missing — answers 0; kernel-internal, unwatched). the freeze doc ABI-FREEZE-1.0.md itself — §2 census cells + the §12 member count re-derived at the merged dense-0…86 tip (96 SYS_* names over 87 rows; 86 → 87 dispatch arm-pattern members; §2/§12 doc-hash drift). docs/reviews/REVIEW_W8_DMA_BIND_WIDEN.md + docs/tracku/CORR_W8_DMA_BIND_WIDEN.md + kernel/logs/solo-integration/corr-w8-dma-bind-widen.cmd.txt — corrective addendum + corr lane doc + sidecar verbatim gate tails (non-watched) | §8 record-class corrective — the row-86 register map is unchanged and no cell moves: RDX = installs replanted was always the recorded contract and now counts only the ledger rows the exact-tuple find actually moves; the wire shape, error alphabet, and every other row's cells are byte-identical
 exp-revoke (A-23-1 SYS_CNODE_REVOKE deep CDT-subtree revocation — the frozen row-23 text's "CDT subtree invalidated" contract delivered: shallow slot reclamation becomes transitive deep teardown) | exp/cdt-revoke-cascade | kernel/src/syscall/mod.rs — the SYS_CNODE_REVOKE (row-23) arm gains a post-revoke bound-IRQ reap + IOAPIC mask leg and ends let result = match … ; <reap>; result (arm-body sha256 + tail marker drift — same 0/SYS_ERR_RECLAIM_RETAINED/u64::MAX contract). kernel/src/cap/space.rs — free_residual_object drains a dead CNode's contents (claim/latch/IoPort hygiene per cap, drained out-param), reclaim_pass cascade fixpoint bounded by REVOKE_CASCADE_ROUNDS, ReclaimScope.sweep_exempt_root, revoke_cap_in_slot/destroy_cspace_with drain their CNode arms (kernel-internal, unwatched). kernel/src/cap/cdt.rs — mark_deleted tombstone + has_live_children + revoke dead-ancestor collapse (kernel-internal, unwatched). kernel/src/ipc/notification.rs — pop_wait -> Option<PoppedPeer> (kernel-internal, unwatched). kernel/src/sched/scheduler.rs — wake_with_object_destroyed(idx, generation) generation-exact wake (kernel-internal, unwatched). docs/ring0/decisions/A-23-1-CNODE-REVOKE-DEEP-CDT.md adjoined; the freeze doc ABI-FREEZE-1.0.md itself — this §13 record row (doc-hash rows drift). docs/adr/EXP-REVOKE-CDT.md + docs/reviews/REVIEW_EXP_REVOKE.md + docs/tracku/CORR_EXP_REVOKE.md + kernel/tests/r01a-host/src/r_exp_revoke.rs + TRACK-U-NATIVE-USERLAND.md + kernel/logs/solo-integration/exp-revoke.cmd.txt — lane doc, hostile-review doc, corr addendum, host pins, ledger row, sidecar (non-watched) | §8 amendment — a semantic deepening on already-frozen served row 23, already contracted as "CDT subtree invalidated": revoking a cap now transitively kills the derived subtree (dead CNode contents drained in-place; content-cap CDT edges deleted when childless, tombstoned via mark_deleted when live children anchor — delete != revoke, a foreign mint's subtree survives on the phantom parent which revoke's dead-ancestor collapse later frees; the reclaim pass iterates to a REVOKE_CASCADE_ROUNDS-bounded fixpoint). Waiters on drained endpoints/notifications wake generation-exact with the object-destroyed class; dead bound-IRQ entries are reaped + masked in the same arm. Register map, RAX/RDX return contract (0/SYS_ERR_RECLAIM_RETAINED/u64::MAX), error alphabet, and cap-side gates unchanged; no new rows or codes; every other row's wire shape byte-identical
 exp-irq (A-EXP-IRQ-1 SYS_IRQ_CONTROL — the capability-governed IrqHandler mint+bind door for IOAPIC lines) | exp/irq-notification | shared/src/syscall_abi.rs + kernel/src/syscall/abi.rs — SYS_IRQ_CONTROL 87 adjoined past SYS_SHAREDFRAME_DMA_WIDEN (const rows + //! register-map row); SYS_ERR_IRQ_VECTOR, SYS_ERR_IRQ_DENIED, SYS_ERR_IRQ_BOUND, SYS_ERR_IRQ_BADGE MAX-20..23 adjoined past SYS_ERR_IPC_CANCELLED; LAPSE_BAND_FLOOR re-pointed to SYS_ERR_IRQ_BADGE on both twins. kernel/src/syscall/mod.rs — one new dispatch match arm/body row (SYS_IRQ_CONTROL → space.irq_control, RDI=control cptr, RSI=vector, RDX=notif cptr, R10=badge, R9=out_slot; reap before CAP_SPACE) in _-arm space; match-site count unchanged. kernel/src/cap/space.rs — IrqControlError + the irq_control door (gate battery → dedupe/insert under BOUND_INTERRUPTS → gated RTE program → CDT-child mint + authored propagation → claim-leg bind_cap → unwind_irq_control_binding on post-insert failure) (kernel-internal, unwatched). kernel/src/arch/x86_64/idt.rs — 104 isr_no_error stubs 48..=151, irq_stubs 16→120, dispatch arm 33..=47→33..=151 (kernel-internal, unwatched). libveridian/src/syscalls.rs — irq_control wrapper (non-watched). docs/ring0/R0_E1_RING3_ABI_CONTRACT.md — §2 error rows MAX-20..23 + free band MAX-19→MAX-24; §3.6 note 16 + §3.8 row-87 entry; §7 bullet; Deferred-cell reserved 87+→88+/MAX-19+→MAX-24+; recorded-amendments bullet. docs/ring0/decisions/A-EXP-IRQ-1-IRQ-CONTROL.md adjoined; the freeze doc ABI-FREEZE-1.0.md itself — §2 census cells (implemented-row enumeration names row 87, nine→ten more implemented rows, SYS_* names 96→97 over 87→88 rows, the _-arm note re-aims ≥87→≥88/78–86→78–87, dispatch member paragraphs 87→88, the lineage paragraph gains the A-EXP-IRQ-1 boundary), §12 count 87→88 + this §13 record row and the doc-hash rows for this amendment | §8 amendment — one additive served row at 87 out of the _ arm's previously undeclared space (no reserved row consumed; 67–69 unchanged) + a four-code SYS_ERR_IRQ_* band at MAX-20..23 + the LAPSE_BAND_FLOOR re-point (classification bound, not a wire value): the door mints the per-line IrqHandler — the existing Interrupt discriminant, no new CapType — under Interrupt-cap-with-GRANT authority covering line = vector − 32, binds it to a Notification+WRITE with the badge stamped at bind (the ISR ORs only the recorded badge), installs masked, and leaves re-arm to the unchanged SYS_IRQ_ACK; servable vectors 33..=151 only — exceptions <32, the LAPIC timer 32, the MSI band 152..=167, unrouted 168..=249, the kernel IPI cluster 250..=254, and spurious 255 all refuse SYS_ERR_IRQ_VECTOR; every other row's wire shape unchanged
+corr-ipc-fase1-renumber (orchestrator-directed re-aim — the wave8-fused merge collided: A-D1-12's SYS_SHAREDFRAME_DMA_WIDEN already landed row 86) | corr/ipc-fase1 | shared/src/syscall_abi.rs + kernel/src/syscall/abi.rs — SYS_TCB_SET_IPC_BUFFER renumbered 86 → 87 (const rows + doc/comment rows + the IpcBufferAbi layout note). kernel/src/syscall/mod.rs — the merged tip's dispatch census re-derived arms = 85 → 86 / members = 87 → 88 (the union's SYS_SHAREDFRAME_DMA_WIDEN arm + the row-87 SYS_TCB_SET_IPC_BUFFER arm both live — dense 0…87; no match-site/arm/body row moves — the match keys on const names); the union-duplicated stale body SYS_SEND/body SYS_RECV sha rows drop to the fused tips (the live bodies are corr-ipc-fase1's discriminated arms — the manifest records one row per arm). docs/ring0/R0_E1_RING3_ABI_CONTRACT.md — row-87 re-aims (unallocated ≥88, deferred-ledger 88+, the IPC disposition rows). docs/adr/IPC-FASE1.md + docs/reviews/REVIEW_IPC_FASE1.md + docs/tracku/{IPC_FASE1,CORR_IPC_FASE1}.md + TRACK-U-NATIVE-USERLAND.md + kernel/tests/r01a-host/src/{r_ipc_fase1,r_rev_ipc_fase1,r_corr_ipc_fase1,r40_2}.rs + kernel/tests/r01a-host/src/lib.rs + kernel/logs/solo-integration/corr-ipc-fase1.cmd.txt — row-87 + merged-tip census re-aims (non-watched). the freeze doc ABI-FREEZE-1.0.md itself — §2 census cells + §12 member count + this §13 record row and the doc-hash rows for this amendment | §8 record-class renumber — the door's wire contract is unchanged (same register map, same success/refusal shapes, same error alphabet): only the row's NUMBER moved, 86 → 87, keeping the served space dense past A-D1-12's already-landed row 86
 
 [decisions docs/ring0/decisions]
 A-23-1-CNODE-REVOKE-DEEP-CDT.md sha256:c45bf9603c277d0e
@@ -1695,6 +1706,7 @@ A-D1-9-DOC-REBAKE.md sha256:41d53eefcce400b7
 A-D1-9-GMEM-MAP-RANGE-LARGE.md sha256:ed9ecec945f1c6d3
 A-D1-9-SHAREDFRAME-DMA-UNBIND.md sha256:dd2ea64318071d3a
 A-EXP-IRQ-1-IRQ-CONTROL.md sha256:6324e7495838b4d5
+A-EXP-IRQ-2-RENUMBER-ROW-88.md sha256:bf0d22907d0caa1b
 A-G19-1-RECLAIM-THREAD-DOOR-ENQUEUE.md sha256:ed841bd5ab9a5368
 A-M38-2-DDENV-CORROBORATE-MINT.md sha256:abd079baa68a6018
 A-U5-1-ASSIST-EPOCH-TAG.md sha256:3e1ce82d986ff31e

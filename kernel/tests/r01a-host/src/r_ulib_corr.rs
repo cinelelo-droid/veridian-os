@@ -135,7 +135,7 @@ mod tests {
             "the deposit-discard arm is back"
         );
         // Six reply_recv delivery arms, six RecvOutput copyouts.
-        let copyouts = flat_m.matches("write_recv_output(rx_out_ptr,").count();
+        let copyouts = flat_m.matches("write_recv_output_buffered_or(server_ipc_buffer_phys,rx_out_ptr," /* Re-aim (ipc-fase1): buffered copyout — buffered_or(server_ipc_buffer_phys,...) or *_to_vspace_buffered_or(tx_buffer,...); unbuffered legs keep the user-copy leg */).count();
         assert!(
             copyouts >= 6,
             "expected >=6 reply_recv copyout arms, found {copyouts}"
@@ -158,7 +158,7 @@ mod tests {
         for (i, step) in [
             "take_pending_ipc()",
             "pair_pending_call(&pending,resumed_idx)",
-            "write_recv_output(rx_out_ptr,sender_tid,&pending.message",
+            "write_recv_output_buffered_or(server_ipc_buffer_phys,rx_out_ptr,sender_tid,&pending.message" /* Re-aim (ipc-fase1): buffered copyout — buffered_or(server_ipc_buffer_phys,...) or *_to_vspace_buffered_or(tx_buffer,...); unbuffered legs keep the user-copy leg */,
             "pending.message.words[0]",
             "read_volatile(&frame.rax)",
         ]
@@ -204,7 +204,7 @@ mod tests {
         assert!(!flat_m.contains("f.rsi==0"));
         let struct_writes = flat_m
             .matches(
-                "write_recv_output_to_vspace(tx_vspace,tx_vspace_gen,tx_out_ptr,0,&msg,&cap_slots,cap_count,)",
+                "write_recv_output_to_vspace_buffered_or(tx_buffer,tx_vspace,tx_vspace_gen,tx_out_ptr,0,&msg,&cap_slots,cap_count,)" /* Re-aim (ipc-fase1): buffered-or twin — buffer phys resolves internally */,
             )
             .count();
         assert!(

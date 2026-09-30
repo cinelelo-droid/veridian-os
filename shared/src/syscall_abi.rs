@@ -224,6 +224,8 @@
 //! attach/detach pair's lifecycles, not this door's). Idempotent —
 //! an unprogrammed window returns 0 drained.
 //!
+//! never observes it.
+//!
 //! A-D1-10: `SYS_SHAREDFRAME_DMA_BIND`'s RDX arg (previously ignored)
 //! becomes `bind_perms` — a domain-visibility rights word over
 //! `DMA_PERM_READ | DMA_PERM_WRITE`. 0 reproduces the pre-amendment
@@ -786,31 +788,47 @@ pub const SYS_SHAREDFRAME_DMA_UNBIND: u64 = 85;
 /// refusals.
 pub const SYS_SHAREDFRAME_DMA_WIDEN: u64 = 86;
 
-/// A-EXP-IRQ-1 (row 87): `SYS_IRQ_CONTROL` — the capability-governed
-/// IOAPIC mint+bind door. RDI = `control_cptr`, an `Interrupt` cap
-/// with GRANT whose encoded range covers the requested line (the
-/// IRQControl authority — the bootstrap global `0xFF0000` cap, a
-/// minted sub-range, or a claim-minted singleton); RSI = the IDT
-/// `vector`, servable window 33..=151 (IOAPIC lines 1..=119 at
-/// `vector - 32`; 0..=31 exceptions, 32 the kernel-owned LAPIC
-/// timer, 152..=167 the row-77 MSI band, 168..=249 unrouted,
-/// 250..=254 the kernel IPI cluster, and 255 spurious all refuse
-/// `SYS_ERR_IRQ_VECTOR`); RDX = `notification_cptr`, a Notification
-/// cap with WRITE (the signal right — READ is not required, matching
-/// rows 32 and 77); R10 = `badge`, nonzero (`SYS_ERR_IRQ_BADGE` on
-/// 0) — stamped into the binding at mint: the ISR ORs only the
-/// recorded badge, never delivery-time bits; R9 = `out_slot`, an
-/// empty slot in the caller's root CNode that receives the minted
-/// handler cap (`CapType::Interrupt` singleton for the line —
-/// type 9 is the IrqHandler object; READ|GRANT, CDT child of the
-/// control cap's edge, the control cap's authored INTx record
-/// propagated). Gate order: vector, badge, control-cap type/rights/
-/// edge, coverage, notification type/WRITE/liveness, out_slot, then
-/// the bound-line dedupe (`SYS_ERR_IRQ_BOUND`) and registry space
+/// IPC-FASE1 (row 87 — additive allocation past the SharedFrame/DMA
+/// block; rows 84–86 are the A-D1 SharedFrame door chain):
+/// bind/unbind a TCB's IPC buffer. RDI = tcb CPtr (Tcb+WRITE, bound,
+/// same isolation rule as the other TCB doors), RSI = frame CPtr
+/// (Frame+READ|WRITE over a page-sized live object; `0` unbinds),
+/// RDX = user vaddr where the target maps the buffer — recorded
+/// only, the kernel NEVER dereferences it (all buffer access runs
+/// through the frame's `phys_base` via the direct map). The bound
+/// frame is pinned (`any_ipc_buffer_binding`, the THREADS binding
+/// scan inside `free_frame_object`/`reclaim_pins`) until unbind or thread
+/// teardown; binding over a thread parked in a blocking IPC wait
+/// refuses. RAX = 0 / `u64::MAX`.
+pub const SYS_TCB_SET_IPC_BUFFER: u64 = 87;
+
+/// A-EXP-IRQ-1 (row 88 — renumbered off 87 by the corr leg closing
+/// F-EXPIRQ-REV-1, which belonged to IPC-FASE1): `SYS_IRQ_CONTROL` —
+/// the capability-governed IOAPIC mint+bind door. RDI =
+/// `control_cptr`, an `Interrupt` cap with GRANT whose encoded range
+/// covers the requested line (the IRQControl authority — the
+/// bootstrap global `0xFF0000` cap, a minted sub-range, or a
+/// claim-minted singleton); RSI = the IDT `vector`, servable window
+/// 33..=151 (IOAPIC lines 1..=119 at `vector - 32`; 0..=31
+/// exceptions, 32 the kernel-owned LAPIC timer, 152..=167 the row-77
+/// MSI band, 168..=249 unrouted, 250..=254 the kernel IPI cluster,
+/// and 255 spurious all refuse `SYS_ERR_IRQ_VECTOR`); RDX =
+/// `notification_cptr`, a Notification cap with WRITE (the signal
+/// right — READ is not required, matching rows 32 and 77); R10 =
+/// `badge`, nonzero (`SYS_ERR_IRQ_BADGE` on 0) — stamped into the
+/// binding at mint: the ISR ORs only the recorded badge, never
+/// delivery-time bits; R9 = `out_slot`, an empty slot in the
+/// caller's root CNode that receives the minted handler cap
+/// (`CapType::Interrupt` singleton for the line — type 9 is the
+/// IrqHandler object; READ|GRANT, CDT child of the control cap's
+/// edge, the control cap's authored INTx record propagated). Gate
+/// order: vector, badge, control-cap type/rights/edge, coverage,
+/// notification type/WRITE/liveness, out_slot, then the bound-line
+/// dedupe (`SYS_ERR_IRQ_BOUND`) and registry space
 /// (`SYS_ERR_IRQ_DENIED`). The binding installs masked; the first
 /// `SYS_IRQ_ACK` (row 36, unchanged) re-arms the line. RAX = 0 /
 /// typed `SYS_ERR_IRQ_*`.
-pub const SYS_IRQ_CONTROL: u64 = 87;
+pub const SYS_IRQ_CONTROL: u64 = 88;
 
 /// Exit-status word encoding (ADR-0013): `class << 32 | code`.
 /// `class` is kernel-assigned at the terminal transition — a
@@ -941,27 +959,42 @@ pub const SYS_ERR_MSI_KIND_ABSENT: u64 = u64::MAX - 18;
 /// still exists) — the wait was revoked by capability authority.
 pub const SYS_ERR_IPC_CANCELLED: u64 = u64::MAX - 19;
 
-// ── A-EXP-IRQ-1 typed IRQ-control errors (row 87) ────────────────────
+// ── IPC-FASE1 (ADR-IPC-FASE1, decision A): typed window refusal ────
+/// A SEND/CALL carrying capabilities was refused before the rendezvous
+/// because the head receiver's declared receive window cannot hold
+/// them — delivered to the *sender* only: a live sender returns it, a
+/// queued sender is woken with it (`pending_send_error`), and a
+/// `SYS_CALL` client never enters the reply wait. A receiver never
+/// observes this error — `RECV`/`REPLY_RECV` skip the refused senders
+/// and proceed to the next one or block. The sender keeps its caps;
+/// no partial state exists.
+pub const SYS_ERR_IPC_NO_RECV_SLOTS: u64 = u64::MAX - 20;
+
+// ── A-EXP-IRQ-1 typed IRQ-control errors (row 88) ────────────────────
+// Band MAX-21..=24 adjoined past IPC-FASE1's MAX-20, declared in the
+// door's gate order (vector → badge → authority → dedupe) so the
+// floor lands on the last-checked refusal — the corr leg's renumber
+// off `MAX-20..23` per F-EXPIRQ-REV-1.
 /// The `vector` arg names no servable line: outside the IOAPIC window
 /// 33..=151 (reserved exceptions <32, the kernel-owned LAPIC timer
 /// vector 32, the row-77 MSI band 152..=167, unrouted IDT space
 /// 168..=249, the kernel IPI cluster 250..=254, spurious 255, or
 /// >= 256).
-pub const SYS_ERR_IRQ_VECTOR: u64 = u64::MAX - 20;
+pub const SYS_ERR_IRQ_VECTOR: u64 = u64::MAX - 21;
+/// `badge == 0` — a zero-bit signal can never wake a waiter, so a
+/// zero badge is refused at bind rather than wedging the line.
+pub const SYS_ERR_IRQ_BADGE: u64 = u64::MAX - 22;
 /// Authority/capability refusal: control cap not `Interrupt`, missing
 /// GRANT, or dead CDT edge; the line not covered by its range; the
 /// notification cap wrong type, missing WRITE, or dead; `out_slot`
 /// occupied; the binding registry full; or an RTE/mint/ownership
 /// failure past the gate battery (the binding is evicted — no
 /// half-committed binds).
-pub const SYS_ERR_IRQ_DENIED: u64 = u64::MAX - 21;
+pub const SYS_ERR_IRQ_DENIED: u64 = u64::MAX - 23;
 /// The line already has a bound notification — the per-vector handler
 /// object is allocated once; a second bind must first tear down the
 /// existing binding's lifecycle (notification death, claim sweep).
-pub const SYS_ERR_IRQ_BOUND: u64 = u64::MAX - 22;
-/// `badge == 0` — a zero-bit signal can never wake a waiter, so a
-/// zero badge is refused at bind rather than wedging the line.
-pub const SYS_ERR_IRQ_BADGE: u64 = u64::MAX - 23;
+pub const SYS_ERR_IRQ_BOUND: u64 = u64::MAX - 24;
 
 // ── a-shared-corr (F-SHARED-1-1): the pull-classification floor ─────
 /// The floor of the pull-classification lapse band, declared equal to
@@ -973,7 +1006,7 @@ pub const SYS_ERR_IRQ_BADGE: u64 = u64::MAX - 23;
 /// adjoins under this tail (`u64::MAX - 20`, …) and the floor moves
 /// down to it by name — the host pins census every armed refusal
 /// against the floor so the class cannot silently open again.
-pub const LAPSE_BAND_FLOOR: u64 = SYS_ERR_IRQ_BADGE;
+pub const LAPSE_BAND_FLOOR: u64 = SYS_ERR_IRQ_BOUND;
 
 /// Pull-word lapse test, the single source the four pull sites consume:
 /// `w` is a transport lapse — generic `u64::MAX` or any armed
@@ -1264,6 +1297,49 @@ pub const IPC_MAX_DATA_WORDS: usize = 8;
 
 /// Maximum capabilities transferred per IPC message.
 pub const IPC_MAX_EXTRA_CAPS: usize = 3;
+
+/// IPC-FASE1 — the per-TCB IPC buffer layout (`SYS_TCB_SET_IPC_BUFFER`,
+/// row 87). The kernel accesses this structure ONLY through the bound
+/// frame's physical address via the direct map — the recorded user
+/// vaddr is never dereferenced — which makes the output write
+/// infallible by construction. 512 bytes; a bound frame must be at
+/// least one page.
+///
+/// Regions: the *send envelope* (`send_words` carries words 1..=7
+/// when R10 says they exist — R8 ignored; `send_cptrs` carries the
+/// cap CPtrs when R9 says they exist — R12 ignored), the *receive
+/// window* (declared by the receiver, read and revalidated by the
+/// kernel inside the delivery commit hold), and the *output block*
+/// (kernel-written `RecvOutput` shape — `out_cap_slots` reports the
+/// indices the caps took inside `recv_dest_cnode` for window
+/// deposits, or the root-CNode slots for the unbuffered path).
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct IpcBufferAbi {
+    /// Extra message words beyond word0 (word1..=word7); R10 stays the count.
+    pub send_words: [u64; 7],
+    /// CPtrs in the sender's CSpace of the caps to transfer; R9 stays the count.
+    pub send_cptrs: [u64; IPC_MAX_EXTRA_CAPS],
+    /// Receive window: CPtr (in the receiver's root CSpace) of the
+    /// destination CNode, the first slot index, and the declared
+    /// capacity (`<= IPC_MAX_EXTRA_CAPS`). `slot_count == 0` declares
+    /// no window — any cap-carrying sender is refused.
+    pub recv_dest_cnode: u64,
+    pub recv_first_slot: u64,
+    pub recv_slot_count: u64,
+    /// Kernel-written delivery output — same shape as `RecvOutput`.
+    pub out_sender_tid: u64,
+    pub out_badge: u64,
+    pub out_label: u64,
+    pub out_length: u64,
+    pub out_words: [u64; 8],
+    pub out_extra_caps_count: u64,
+    pub out_cap_slots: [u64; IPC_MAX_EXTRA_CAPS],
+    /// Reserved for later IPC phases — must be zero on bind.
+    pub reserved: [u64; 35],
+}
+
+const _: () = assert!(core::mem::size_of::<IpcBufferAbi>() == 512);
 
 // ── Registry IPC Protocol ──────────────────────────────────────────
 
