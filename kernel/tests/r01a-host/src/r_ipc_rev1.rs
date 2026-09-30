@@ -342,8 +342,8 @@ mod tests {
         for (needle, count) in [
             ("if!tx_is_call{", 0) /* Re-aim (merge-corr-ipc-fase3) */,
             ("iff.rax!=SYS_CALL{", 1),
-            ("iftx_frame.rax!=SYS_CALL{", 1),
-            ("lettx_out_ptr=tx_frame.r14;", 2),
+            ("iftx_frame.rax!=SYS_CALL{", 0 /* Re-aim (merge-corr-ipc-fase3): dead arm eliminated — torn pairing discards at the door */),
+            ("lettx_out_ptr=tx_frame.r14;", 1 /* Re-aim (merge-corr-ipc-fase3): reply envelope consolidated — one copyout leg */),
             ("tx_frame.r12=cap_slots[0];", 1), /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */
             ("tx_frame.rax=SYS_ERR_IPC_COPYOUT;", 1), /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */
             ("None=>u64::MAX,", 1), /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */

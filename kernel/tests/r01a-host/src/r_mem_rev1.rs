@@ -748,7 +748,7 @@ mod tests {
         // Re-aim (a-mm-rev-corr): +3 unsafe — vmm/ecam invlpg rollback blocks
         // Re-aim (w1-reclaim-thread): +1 unsafe — the disjunct grows.
         // Re-aim (w4-bzimage-consumer): +2 unsafe — apply/sync regs twins.
-        assert!(["571;", "574;", "610;", "613", "618", "625", "628", "632", "633", "637", "639"] /* Re-aim (merge-corr-ipc-fase2): fused unsafe census admitted */ /* Re-aim (merge-w9-native-halt-console): 632+633 contested cells unioned — merged unsafe 637 admitted */ /* Re-aim (merge-corr-ipc-fase1): 633 admitted — ipc-fase1 union +5 */ /* Re-aim (w9-native-halt-console): 628 -> 632 admitted to the disjunct (vmxrun unsafe vmwrite block +4) */ /* Re-aim (merge-corr-w8-sparse-init-null): 625 -> 628 admitted */
+        assert!(["571;", "574;", "610;", "613", "618", "625", "628", "632", "633", "637", "639", "638"] /* Re-aim (merge-corr-ipc-fase3): 638 admitted — fase3 verbatim-delivery consolidation */ /* Re-aim (merge-corr-ipc-fase2): fused unsafe census admitted */ /* Re-aim (merge-w9-native-halt-console): 632+633 contested cells unioned — merged unsafe 637 admitted */ /* Re-aim (merge-corr-ipc-fase1): 633 admitted — ipc-fase1 union +5 */ /* Re-aim (w9-native-halt-console): 628 -> 632 admitted to the disjunct (vmxrun unsafe vmwrite block +4) */ /* Re-aim (merge-corr-w8-sparse-init-null): 625 -> 628 admitted */
             /* Re-aim (w9-native-halt-console): 628 -> 632 admitted to the
                disjunct (vmxrun unsafe vmwrite block +4) */
             /* Re-aim (w8-sparse-init-null): 613 -> 628 admitted to the

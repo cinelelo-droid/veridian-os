@@ -754,17 +754,17 @@ mod tests {
             1,
             "expected 1 ipc_reply_deposit_and_commit site"
         );
-        // Pending consumes: 4 take_pending_ipc sites.
+        // Pending consumes: 3 take_pending_ipc sites. /* Re-aim (merge-corr-ipc-fase3) */
         assert_eq!(
             flat_m.matches("tcb.take_pending_ipc()").count(),
-            4,
-            "expected 4 take_pending_ipc consumes in mod.rs"
+            3, /* Re-aim (merge-corr-ipc-fase3): pending-consume arms consolidated */
+            "expected 3 take_pending_ipc consumes in mod.rs"
         );
-        // pair_pending_call consumes: 4.
+        // pair_pending_call consumes: 3. /* Re-aim (merge-corr-ipc-fase3) */
         assert_eq!(
             flat_m.matches("pair_pending_call(&pending,resumed_idx)").count(),
-            4,
-            "expected 4 pair_pending_call sites"
+            3 /* Re-aim (merge-corr-ipc-fase3) */,
+            "expected 3 pair_pending_call sites"
         );
         // The fault-forward direct commit.
         let it = read_anchor(INTERRUPTS);
@@ -802,10 +802,10 @@ mod tests {
                 flat_cs.find("if!cap.has_right(CapRights::GRANT){returnErr(\"IPCcapabilitymissingGRANTright\");}")
             })
             .expect("resident GRANT gate missing");
-        let narrow = flat_cs
-            .find("fndeposit_ipc_caps_reply_transactional(" /* Re-aim (merge-corr-ipc-fase3): reply-leg narrowing + IpcDepositLeg removed by IPC-FASE3 — verbatim plan_leg delivery */)
-            .expect("reply-leg narrowing missing");
-        assert!(grant < narrow, "GRANT gate must precede narrowing");
+        let deliver = flat_cs
+            .find("delivered[index]=Some(cap.clone())" /* Re-aim (merge-corr-ipc-fase3): reply-leg narrowing + IpcDepositLeg removed by IPC-FASE3 — verbatim plan_leg delivery; GRANT precedes the verbatim write */)
+            .expect("verbatim delivery write missing");
+        assert!(grant < deliver, "GRANT gate must precede the verbatim delivery");
         assert!(!flat_cs.contains("cap.mint(CapRights::WRITE,cap.badge)")); /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */
         // The commit leg revalidates gen+state+!timed_out under one
         // hold and disarms the deadline at commit.

@@ -368,7 +368,7 @@ mod tests {
         );
         assert_eq!(
             s.matches("if extra_words > crate::ipc::message::MAX_MSG_WORDS - 1 {").count(),
-            3, /* Re-aim (ipc-fase2): +1 — SYS_NBSEND arm */
+            4, /* Re-aim (merge-corr-ipc-fase3): +1 — SYS_REPLY arm */ /* Re-aim (ipc-fase2): +1 — SYS_NBSEND arm */
             "F-CLASS-1-5 named check regressed"
         );
     }

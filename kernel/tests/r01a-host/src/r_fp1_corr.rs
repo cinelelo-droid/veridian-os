@@ -110,7 +110,7 @@ mod tests {
             "tx_frame.r12 = 0;",
             "tx_frame.rdx = frame.rdx;",
             "tx_frame.rax = frame.rsi;",
-            "tx_frame.r8 = if msg.info.length > 1 { 1 } else { 0 };" /* Re-aim (merge-corr-ipc-fase3) */,
+            "tx_frame.r8 = 0;" /* Re-aim (merge-corr-ipc-fase3): zeroed envelope stamp — badge rides RSI */,
             "tx_frame.r10 = 0;", /* Re-aim (merge-corr-ipc-fase3) */
             "tx_frame.r13 = 0;",
             "tx_frame.r14 = 0;",

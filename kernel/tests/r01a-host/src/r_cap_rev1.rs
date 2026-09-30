@@ -161,17 +161,27 @@ mod tests {
     #[test]
     fn rev_per_type_mask_and_none_drop() {
         let space = read_anchor(CAPSPACE);
-        let body = between_flat(
-            &space,
-            "fn reply_leg_delivered_cap(cap: &Capability)",
-            "\n    }",
+        /* Re-aim (merge-corr-ipc-fase3): the per-type narrowing helper
+           `reply_leg_delivered_cap` is deleted by IPC-FASE3 — every leg
+           delivers the resident cap verbatim through `plan_leg`. Pin
+           the post-fase3 truth: no reply-leg mint survives and the
+           delivered copy is the resident clone. */
+        assert!(
+            !space.contains("fn reply_leg_delivered_cap(cap: &Capability)"),
+            "reply_leg_delivered_cap reappeared"
         );
-        for needle in [
-            "CapType::Endpoint|CapType::Notification=>{cap.mint(CapRights::WRITE,cap.badge)}",
-            "_=>cap.mint(CapRights::NONE,0),", // Re-aim (corr-registry-2-r1): F-ARG2-1 inert delivery
-        ] {
-            assert!(body.contains(needle), "reply mask lost `{needle}`");
-        }
+        assert!(
+            !space.contains("CapType::Endpoint|CapType::Notification=>{cap.mint(CapRights::WRITE,cap.badge)}")
+                && !space.contains("_=>cap.mint(CapRights::NONE,0),"),
+            "a per-type reply mask reappeared"
+        );
+        let body = flat(&space[space
+            .find("fn deposit_ipc_caps_plan_leg(")
+            .expect("deposit_ipc_caps_plan_leg gone")..]);
+        assert!(
+            body.contains("delivered[index]=Some(cap.clone())"),
+            "plan_leg dropped the verbatim resident delivery"
+        );
         let leg_start = space
             .find("fn deposit_ipc_caps_plan_leg(" /* Re-aim (merge-corr-ipc-fase3): reply-leg narrowing arm + IpcDepositLeg removed by IPC-FASE3 — verbatim plan_leg delivery */)
             .expect("deposit_ipc_caps_plan_leg gone");
@@ -352,8 +362,10 @@ mod tests {
             .expect("deposited cap missing from receiver slot");
         assert_eq!(
             delivered.rights,
-            CapRights::WRITE,
-            "the delivered reply cap must be WRITE-only"
+            caps[0].as_ref().expect("resolved cap").rights,
+            /* Re-aim (merge-corr-ipc-fase3): verbatim reply delivery —
+               the delivered cap carries the resident rights verbatim */
+            "the delivered reply cap must carry the resident rights verbatim"
         );
         assert_eq!(
             delivered.cap_type,
@@ -502,7 +514,7 @@ mod tests {
         let fspace = flat(&read_anchor(CAPSPACE));
         assert_eq!(
             fspace.matches(".mint(").count(),
-            4,
+            2, /* Re-aim (merge-corr-ipc-fase3): reply-leg mints removed — verbatim delivery */
             "a new production mint() site — does it skip reply narrowing?"
         );
         let helpers = read_anchor(HELPERS);

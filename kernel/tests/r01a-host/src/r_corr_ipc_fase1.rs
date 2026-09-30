@@ -143,11 +143,11 @@ fn corr_rev2_reply_leg_restores_reply_owed() {
         .expect("the reply leg");
     let after = &m[leg..];
     let refused = after
-        .find("Err(crate::cap::space::DepositCommitError::WindowRefused(err))=>{ /* Re-aim (merge-corr-ipc-fase3) */")
+        .find("Err(crate::cap::space::DepositCommitError::WindowRefused(err))=>{")
         .expect("reply-leg WindowRefused arm");
     let arm = &after[refused..refused + 1800];
     let ret = arm
-        .find("returnSYS_ERR_IPC_NO_RECV_SLOTS")
+        .find("ReplyLeg::Refuse(SYS_ERR_IPC_NO_RECV_SLOTS)" /* Re-aim (merge-corr-ipc-fase3): refusal routed through shared ReplyLeg machinery */)
         .expect("typed return");
     assert!(
         arm[..ret].contains("reply_owed=Some(tx_idx)"),

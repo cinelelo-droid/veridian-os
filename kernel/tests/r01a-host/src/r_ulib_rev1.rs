@@ -95,7 +95,7 @@ mod tests {
 // Re-aim (a-ipc-corr): the non-CALL arm's vspace copyout
 // Re-aim (ulib-r1-corr): the rsi-keyed non-CALL branch is gone
 // Re-aim (a-ipc-corr): the deliverable narrows to the
-            body.matches("[SYSCALL]SYS_REPLY_RECVcopy_to_userfailed:").count() >= 3 /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms through shared reply_envelope/reply_leg machinery */,
+            body.matches("[SYSCALL]SYS_REPLY_RECVcopy_to_userfailed:").count() >= 3 /* Re-aim (merge-corr-ipc-fase3) */,
             "a copyout-failure log site moved"
         );
         // Each arm's Err leg propagates the typed refusal — never a
@@ -284,7 +284,7 @@ mod tests {
         );
         assert_eq!(
             sys.matches("reply_owed=Some(").count(),
-            10 /* Re-aim (ipc-fase2): +1 — NBSEND arm reply_owed setter */ /* Re-aim (merge-corr-ipc-fase1): +1 window-refused setter */,
+            9 /* Re-aim (merge-corr-ipc-fase3): reply arms consolidated — fase-3 shared ReplyLeg machinery */ /* Re-aim (ipc-fase2): +1 — NBSEND arm reply_owed setter */ /* Re-aim (merge-corr-ipc-fase1): +1 window-refused setter */,
             "the reply_owed setter census drifted — re-derive"
         );
     }
