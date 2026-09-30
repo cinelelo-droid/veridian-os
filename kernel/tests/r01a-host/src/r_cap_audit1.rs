@@ -278,13 +278,19 @@ mod tests {
         // delivering verbatim — fail-closed.
         let leg = space.find("fn deposit_ipc_caps_plan_leg(" /* Re-aim (merge-corr-ipc-fase3): reply-leg narrowing arm + IpcDepositLeg removed by IPC-FASE3 — verbatim plan_leg delivery */).unwrap();
         let leg_body = &space[leg..leg + 12000.min(space.len() - leg)];
+        /* Re-aim (merge-corr-ipc-fase3): the reply-leg narrowing is
+           deleted — plan_leg delivers the resident cap verbatim. */
         assert!(
-            leg_body.contains("IPC reply narrowing refused a validated capability"),
-            "reply narrowing refusal dropped its fault — F-CAP-1-3 regression"
+            flat(leg_body).contains("delivered[index]=Some(cap.clone())"),
+            "plan_leg dropped the verbatim resident delivery — F-CAP-1-3 regression"
         );
+        let reply_body = &space[space
+            .find("fn deposit_ipc_caps_reply_transactional(")
+            .expect("reply wrapper gone")
+            ..];
         assert!(
-            flat(leg_body).contains("fndeposit_ipc_caps_reply_transactional(" /* Re-aim (merge-corr-ipc-fase3): reply-leg narrowing arm + IpcDepositLeg removed by IPC-FASE3 — verbatim plan_leg delivery */),
-            "the refusal must propagate the None into a deposit Err"
+            flat(reply_body).contains("deposit_ipc_caps_plan_leg("),
+            "the reply wrapper must delegate to the shared plan_leg"
         );
     }
 

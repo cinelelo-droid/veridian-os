@@ -393,7 +393,7 @@ mod tests {
         // Central recount cell carries the merged head — the corr
         // itself moves 0 kernel/src LoC.
         assert!(
-            lib.contains("\"recount:kernel_loc\" => \"160_265\""),
+            lib.contains("\"recount:kernel_loc\" => \"160_153\"" /* Re-aim (merge-corr-ipc-fase3): live recount — verbatim-delivery consolidation */),
             "central recount cell drifted"
         );
         let doc = read_anchor(LANE_DOC);

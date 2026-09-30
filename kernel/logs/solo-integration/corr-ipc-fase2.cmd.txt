@@ -45,3 +45,5 @@ GATES:    cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib
           bash tools/check-abi-freeze.sh
           python3 tools/freeze_manifest.py --amend -o conformance/abi-freeze-1.0.manifest.txt
           cargo check -p veridian-kernel --target x86_64-unknown-none
+
+Re-aim (merge-corr-ipc-fase3): fused-tip recount — kernel/src 160_153 LoC (248 files, 638 unsafe, 141 asm!); the ipc-fase3 chain's verbatim-delivery consolidation net -112 LoC / -1 unsafe carried at the merge sweep.

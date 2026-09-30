@@ -62,8 +62,8 @@ Verified at shipped tip `7b45894b`:
   (bootcheck crate, `WAVE-A-C1.md`, `r_wave_a_c1.rs`, manifest + runner wiring, sidecar,
   `| wave-a-c1 |` row, END decl) likewise.
 - **Central table == live merged truth**, re-measured on the working tree:
-  `recount:kernel_loc` `160_265` (kernel/src: 248 files, 160,265 lines, 639 unsafe,
-  141 asm!), /* Re-aim (merge-corr-ipc-fase2): live merged truth re-derived at ipc-fase2 fused tip */ `census:SHELL` `(SHELL, 16640)` = `shell/src/main.rs` 16,640 lines,
+  `recount:kernel_loc` `160_153` (kernel/src: 248 files, 160,153 lines, 638 unsafe,
+  141 asm!), /* Re-aim (merge-corr-ipc-fase3): live merged truth re-derived at ipc-fase3 fused tip */ `census:SHELL` `(SHELL, 16640)` = `shell/src/main.rs` 16,640 lines,
   `census:ASTOOL` 3,660 = `assist_toolcall.rs`, `census:TOOLCALL` `3948usize` =
   `toolcall.rs` 3,948, `expected_count` cells identical, all 13 `expected_str_len`
   entries match a live `[&str; N]` decl in their pin files.

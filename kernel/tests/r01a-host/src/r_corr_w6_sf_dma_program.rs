@@ -737,7 +737,7 @@ mod tests {
         // corr arm as provenance (the tip's live arm stays first per
         // merge convention).
         assert!(
-            lib.contains("\"recount:kernel_loc\" => \"160_265\""),
+            lib.contains("\"recount:kernel_loc\" => \"160_153\"" /* Re-aim (merge-corr-ipc-fase3): live recount — verbatim-delivery consolidation */),
             "kernel_loc corr arm missing"
         );
         let doc = read_anchor(R0_14_MD);

@@ -286,7 +286,7 @@ mod tests {
         // Central recount cell re-based on this head (+88 kernel/src
         // LoC, all in cap/space.rs).
         assert!(
-            lib.contains("\"recount:kernel_loc\" => \"160_265\""),
+            lib.contains("\"recount:kernel_loc\" => \"160_153\"" /* Re-aim (merge-corr-ipc-fase3): live recount — verbatim-delivery consolidation */),
             "central recount cell not re-based to this head"
         );
         let doc = read_anchor(LANE_DOC);

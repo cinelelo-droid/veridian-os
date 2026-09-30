@@ -804,7 +804,7 @@ mod tests {
                 .filter(|l| l.contains("pub const SYS_ERR_"))
                 .count();
             assert_eq!(
-                all - errs, 100 /* Re-aim (merge-corr-ipc-fase2): 98 + 2 NB doors fused */, /* Re-aim (ipc-fase2): 99 at their tip — +1 IRQ_BOUND sibling at fused */ /* Re-aim (merge-corr-ipc-fase1): +1 SYS_TCB_SET_IPC_BUFFER */ /* Re-aim (corr-w8-dma-bind-widen) */
+                all - errs, 101 /* Re-aim (merge-corr-ipc-fase3): +1 — SYS_REPLY armed at row 91 */ /* Re-aim (merge-corr-ipc-fase2): 98 + 2 NB doors fused */, /* Re-aim (ipc-fase2): 99 at their tip — +1 IRQ_BOUND sibling at fused */ /* Re-aim (merge-corr-ipc-fase1): +1 SYS_TCB_SET_IPC_BUFFER */ /* Re-aim (corr-w8-dma-bind-widen) */
                 "{path} SYS_* name census — re-aim intentionally"
             );
         }
@@ -815,7 +815,7 @@ mod tests {
         // Live LoC census cells (R0_14 convention).
         assert_eq!(kernel_src_loc(), 160_153 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-corr-w9-native-halt-console): fused-tip recount */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */, "kernel/src LoC — re-aim intentionally"); /* Re-aim (corr-w8-dma-bind-widen): live recount */
         assert_eq!(cluster_loc("kernel/src/cap"), 18_254 /* Re-aim (merge-corr-ipc-fase3): cap/ recount — narrowing removal 18_336->18_254 */ /* Re-aim (merge-corr-w9-native-halt-console): fused-tip recount */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-exp-revoke): +241 cap legs */); /* Re-aim (corr-w8-dma-bind-widen) */
-        assert_eq!(cluster_loc("kernel/src/syscall"), 11_317 /* Re-aim (merge-corr-w9-native-halt-console): fused-tip recount */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-exp-revoke): syscall census at merged tip */); /* Re-aim (corr-w8-dma-bind-widen) */
+        assert_eq!(cluster_loc("kernel/src/syscall"), 11_143 /* Re-aim (merge-corr-ipc-fase3): reply envelope + plan_leg consolidation — 11_317 -> 11_143 */ /* Re-aim (merge-corr-w9-native-halt-console): fused-tip recount */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-exp-revoke): syscall census at merged tip */); /* Re-aim (corr-w8-dma-bind-widen) */
 
         // R0_14's cells carry the same counts.
         let r0_14 = read_anchor(R0_14);
@@ -828,7 +828,7 @@ mod tests {
             .lines()
             .find(|l| l.contains("| `syscall/` |"))
             .expect("syscall/ row");
-        assert_eq!(loc_cell(syscall_row), 11_317 /* Re-aim (merge-corr-w9-native-halt-console): fused-tip recount */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-exp-revoke): syscall cell */, "R0_14 syscall/ cell"); /* Re-aim (corr-w8-dma-bind-widen) */
+        assert_eq!(loc_cell(syscall_row), 11_143 /* Re-aim (merge-corr-ipc-fase3): reply envelope + plan_leg consolidation — 11_317 -> 11_143 */ /* Re-aim (merge-corr-w9-native-halt-console): fused-tip recount */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-exp-revoke): syscall cell */, "R0_14 syscall/ cell"); /* Re-aim (corr-w8-dma-bind-widen) */
         let total_row = r0_14
             .lines()
             .find(|l| l.contains("**total**"))

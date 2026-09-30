@@ -491,7 +491,7 @@ mod tests {
         // Central recount cell unchanged — line-neutral space.rs edits
         // keep kernel/src LoC at the reviewed head's figure.
         assert!(
-            lib.contains("\"recount:kernel_loc\" => \"160_265\""),
+            lib.contains("\"recount:kernel_loc\" => \"160_153\"" /* Re-aim (merge-corr-ipc-fase3): live recount — verbatim-delivery consolidation */),
             "central recount cell drifted"
         );
         let doc = read_anchor(LANE_DOC);

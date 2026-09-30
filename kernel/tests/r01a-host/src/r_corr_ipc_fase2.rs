@@ -126,12 +126,12 @@ fn corr_rev1_floor_follows_the_renumber() {
     use crate::syscall_abi as abi;
     assert_eq!(
         abi::LAPSE_BAND_FLOOR,
-        abi::SYS_ERR_IPC_WOULD_BLOCK,
+        abi::SYS_ERR_IPC_REPLY_LOST, /* Re-aim (merge-corr-ipc-fase3): REPLY_LOST at MAX-26 — the new lowest armed refusal */
         "the floor must sit on the lowest armed refusal"
     );
     assert_eq!(
         abi::LAPSE_BAND_FLOOR,
-        u64::MAX - 25,
+        u64::MAX - 26, /* Re-aim (merge-corr-ipc-fase3): floor at MAX-26 */
         "floor literal drifted"
     );
     assert!(abi::is_lapse_word(abi::SYS_ERR_IPC_WOULD_BLOCK));

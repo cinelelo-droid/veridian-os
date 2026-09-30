@@ -151,8 +151,8 @@ mod tests {
         // gate.
         assert_eq!(
             syscall.matches("pair_pending_call(&pending").count(),
-            4,
-            "all four pending-consume arms route through the shared gate"
+            3 /* Re-aim (merge-corr-ipc-fase3) */,
+            "all three pending-consume arms route through the shared gate"
         );
         // The dead-target path drops the binding — it must NOT re-store
         // a reply target that can never accept it.
@@ -161,10 +161,13 @@ mod tests {
         // hold (is_migrating sets only on Ready threads). The
         // end-anchor moves to the surviving `let tx_frame_addr`
         // revalidation that follows the drop path.
+        // Re-aim (merge-corr-ipc-fase3): the dead-target arm routes
+        // through the shared ReplyLeg machinery — the surviving
+        // end-anchor is the `!tx_ok` discard that follows the drop.
         let no_wait = flat_between(
             &syscall,
             "replytarget{}notwaitingforserver",
-            "lettx_frame_addr=",
+            "if!tx_ok{returndiscard(tx_idx);}",
         );
         assert!(
             !no_wait.contains("reply_owed=Some(tx_idx)"),
@@ -187,7 +190,7 @@ mod tests {
         );
         assert_eq!(
             syscall.matches("tcb.reply_thread=Some(server_idx)").count(),
-            3,
+            2, /* Re-aim (merge-corr-ipc-fase3): reply envelope consolidation merged a caller-link pairing */
             "reply_recv-side caller links stay on reply_thread"
         );
     }

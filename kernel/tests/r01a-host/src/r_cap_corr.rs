@@ -446,7 +446,7 @@ mod tests {
         for needle in [
             "SharedFrame",
             "OwningRoot",
-            "no READ-gated receive",
+            "the resident cap **verbatim**", /* Re-aim (merge-corr-ipc-fase3): verbatim delivery replaces the READ-gate disposition */
         ] {
             assert!(space.contains(needle), "disposition doc lost `{needle}`");
         }
