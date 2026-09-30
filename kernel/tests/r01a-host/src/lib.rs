@@ -11273,6 +11273,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w8_dma_bind_widen", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_rev_w8_sparse_init_null", /* Re-aim (rev-w8-sparse-init-null): review pin mod admitted sorted */
         "r_rev_w9_iommu_nested_shadow", /* Re-aim (rev-w9-iommu-nested-shadow): review pin mod admitted sorted */
+        "r_rev_w10_ddenv", /* Re-aim (rev-w10-ddenv-effective-scope): review pin mod admitted sorted */
 
 
         "r_s1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -11931,6 +11932,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-w8-dma-bind-widen |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         "| rev-w8-sparse-init-null |", /* Re-aim (rev-w8-sparse-init-null): review ledger row admitted sorted */
         "| rev-w9-iommu-nested-shadow |", /* Re-aim (rev-w9-iommu-nested-shadow): review ledger row admitted sorted */
+        "| rev-w10-ddenv-effective-scope |", /* Re-aim (rev-w10-ddenv-effective-scope): review ledger row admitted sorted */
         "| rev-wave5 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         // Re-aim (rev2-corr-echo-gate-defaults): re-review ledger row admitted sorted.
         "| rev2-corr-echo-gate-defaults |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
@@ -15032,3 +15034,20 @@ pub mod r_corr_ipc_fase1;
 // kernel/logs/solo-integration/w10-ddenv-effective-scope.cmd.txt.
 // Decl appended at END.
 pub mod r_w10_ddenv_effective_scope;
+// `r_rev_w10_ddenv` — the HOSTILE REVIEW of
+// `impl/w10-ddenv-effective-scope` (PR #120, the A-M38-2 row-13
+// consumption): verdict SOUND — 0c/0M/0m/2n. Independent
+// re-executions of the lifted old mint verdict vs the predicate on
+// every DeviceId × tree-state cell (the one divergent cell,
+// `(Platform, tree=None)`, proved unreachable by the preceding
+// `ok_or(ClaimError::Unknown)?`), mint↔page↔DDENV agreement on an
+// independently authored tree, the Platform gate's necessity
+// (DMAR scopes can never name platform ids), single-source +
+// consumer + wire-verbatim anchors, the r_m38_2 re-aim verified
+// against recomputation, and two expected-red `defect_n_w10d_rev*`
+// pins (recount-split misattribution + the sidecar's unnamed
+// semantic-pin red). Review doc
+// docs/reviews/REVIEW_W10_DDENV_EFFECTIVE_SCOPE.md; sidecar
+// kernel/logs/solo-integration/rev-w10-ddenv-effective-scope.cmd.txt.
+// Decl appended at END.
+pub mod r_rev_w10_ddenv;
