@@ -604,14 +604,12 @@ pub(super) fn resolve_send_caps_buffered(
         .resolve_ipc_send_caps(root, &cptr_buf[..num_caps])
 }
 
-// F-CAP-REV-1-1 (cap-r1-corr): `narrow_reply_caps` moved INTO the
-// deposit as `CapabilitySpace::reply_leg_delivered_cap` — narrowing a
-// resolved cap *before* the deposit made the delivered WRITE-only copy
-// the GRANT gate's input, so every cap-carrying reply died at the
-// gate (the resident cap was the delegate the gate meant to check).
-// The deposit now reads the resident cap's rights at the gate and
-// mints the narrowed copy only at delivery; the per-type mask table
-// and its documentation live in kernel/src/cap/space.rs beside
-// `deposit_ipc_caps_leg`.
+// IPC-FASE3 (ADR-IPC-FASE3): the reply-leg cap narrowing of
+// F-CAP-REV-1-1 (`reply_leg_delivered_cap`) is removed — a reply
+// delivers the resident cap verbatim exactly like a send (rights are
+// the sender's to delegate; the kernel keeps only the global gates:
+// Authority ban, GRANT, OwningRoot confinement, cross-root REVOKE).
+// A server that wants to hand fewer rights derives a reduced cap
+// before sending it.
 
 

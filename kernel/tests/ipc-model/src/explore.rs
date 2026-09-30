@@ -141,7 +141,12 @@ pub fn check(m: &Model) -> Vec<(&'static str, String)> {
     // bound wait — a flag stamped for an old instance must never
     // survive a rebind (bind clears it).
     for t in m.threads.iter() {
-        for flag in [t.flag_timeout, t.flag_destroyed, t.flag_cancelled] {
+        for flag in [
+            t.flag_timeout,
+            t.flag_destroyed,
+            t.flag_cancelled,
+            t.flag_reply_lost,
+        ] {
             if let Some(seq) = flag {
                 let bound_seq = t.bound_wait.and_then(|w| m.wait(w).map(|w| w.seq));
                 if bound_seq != Some(seq) {

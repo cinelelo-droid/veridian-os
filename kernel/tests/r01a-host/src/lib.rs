@@ -11094,6 +11094,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_ipc_fase0", /* Re-aim (ipc-fase0): the model+harness mod admitted sorted */
         "r_ipc_fase1", /* Re-aim (ipc-fase1): the buffer+window mod admitted sorted */
         "r_ipc_fase2", /* Re-aim (ipc-fase2): the NB doors mod admitted sorted */
+        "r_ipc_fase3", /* Re-aim (ipc-fase3): the symmetric-reply mod admitted sorted */
         "r_ipc_r1_corr",
         "r_ipc_rev1",
         "r_kvcache_audit1",
@@ -11789,6 +11790,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| ipc-fase0 |", /* Re-aim (ipc-fase0): the model+harness lane row admitted sorted */
         "| ipc-fase1 |", /* Re-aim (ipc-fase1): the buffer+window lane row admitted sorted */
         "| ipc-fase2 |", /* Re-aim (ipc-fase2): the NB-doors lane row admitted sorted */
+        "| ipc-fase3-reply-symmetric |", /* Re-aim (ipc-fase3): the symmetric-reply lane row admitted sorted */
         "| ipc-r1-corr |",
         "| ipc-rev-1 |",
         "| kvcache-r1-corr |",
@@ -15213,3 +15215,24 @@ pub mod r_rev_ipc_fase2;
 // docs/tracku/CORR_IPC_FASE2.md; sidecar
 // kernel/logs/solo-integration/corr-ipc-fase2.cmd.txt. Decl at END.
 pub mod r_corr_ipc_fase2;
+
+// `r_ipc_fase3` — lane `ipc-fase3` (IPC Fase 3, REPLY SIMETRICO,
+// ADR-IPC-FASE3): the reply leg carries the send envelope (8 words,
+// 3 caps via the bound IPC buffer — Fase-1 machinery, client window
+// applied: no window -> SYS_ERR_IPC_NO_RECV_SLOTS, reply_owed
+// restored); the chained-delivery promoted-RSI special case is gone
+// (torn/frameless pairings discard through the same ReplyLeg);
+// `SYS_REPLY` (row 91) adjoins `SYS_REPLY_RECV` (row 34 — still the
+// server's primary fastpath; fastpath stays gated
+// R10=R9=R15=0+r14==0+!bound so extra-words/caps replies resolve
+// fully on slowpath); the reply leg's rights∩{WRITE} narrowing is
+// REMOVED — delivered caps are the resident caps verbatim under the
+// standing gates (GRANT, Authority ban, OwningRoot, CDT, cross-root);
+// `SYS_ERR_IPC_REPLY_LOST` (u64::MAX-26, the new LAPSE_BAND_FLOOR)
+// wakes a BlockedOnReply client whose server dies or is suspended.
+// Model: flag_reply_lost + Event::ReplyLost + lose_reply_waiters +
+// I4 conjunct. §13 record row + manifest re-baked via --amend.
+// Pins at kernel/tests/r01a-host/src/r_ipc_fase3.rs; lane doc
+// docs/tracku/IPC_FASE3.md; sidecar
+// kernel/logs/solo-integration/ipc-fase3.cmd.txt. Decl at END.
+pub mod r_ipc_fase3;

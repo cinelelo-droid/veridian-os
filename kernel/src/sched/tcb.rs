@@ -294,6 +294,15 @@ pub struct Tcb {
     /// whichever class fires first wins.
     pub ipc_wait_cancelled: bool,
 
+    /// IPC-FASE3: armed when the server this thread was reply-waiting on
+    /// (`reply_thread`) died, was suspended, or had its reply channel
+    /// torn down before committing a reply. The resumed syscall consumes
+    /// it and returns the typed SYS_ERR_IPC_REPLY_LOST — the client can
+    /// never sit on a dead reply debt forever. Same mutual-exclusion
+    /// discipline as the other wake flags: arming clears `reply_thread`
+    /// and disarms the deadline.
+    pub ipc_reply_lost: bool,
+
     /// Thread priority (0 = lowest, 255 = highest).
     pub priority: u8,
 
@@ -514,6 +523,7 @@ impl Tcb {
             ipc_wait_seq: 0,
             ipc_block_seq: 0,
             ipc_wait_cancelled: false,
+            ipc_reply_lost: false,
             priority: 128, // Default: middle priority
             fault_handler: None,
             tid,

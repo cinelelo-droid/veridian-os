@@ -959,26 +959,9 @@ pub(crate) enum IpcCallPop {
     WindowRefused,
 }
 
-/// F-CAP-REV-1-1 (cap-r1-corr): which IPC leg a cap deposit serves —
-/// the *delivered* copy's rights shape, never the gate's input. The
-/// deposit's GRANT gate reads the *resident* cap's rights on both legs
-/// (the sender's authority to delegate — unchanged, load-bearing).
-///   * `Send` — a door deposited *into* a serving domain arrives
-///     verbatim: the domain must receive RW|GRANT so it can re-serve
-///     the cap onward (the resident-GRANT gate already proves a
-///     GRANT-less copy could never have been resolved).
-///   * `Reply` — a send-back channel: the delivered copy of an
-///     `Endpoint`/`Notification` mints to `rights ∩ {WRITE}` (A-V1-1)
-///     after the resident cap proves GRANT. READ's receive doors can
-///     never be satisfied on the delivered copy (SYS_RECV/SYS_WAIT are
-///     READ-gated) and GRANT-less-ness makes it unforwardable — the
-///     resolver's designed need (send/call on the service's request
-///     door) survives.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum IpcDepositLeg {
-    Send,
-    Reply,
-}
+// IPC-FASE3 (ADR-IPC-FASE3): `IpcDepositLeg` removed — the send and
+// reply legs deliver the resident cap verbatim now that the reply-only
+// rights mint is gone; no leg discriminator remains to carry.
 
 pub struct CapabilitySpace {
     cnodes: [RegistrySlot<CNode>; MAX_REGISTRY_CNODES],
@@ -12046,51 +12029,6 @@ impl CapabilitySpace {
         }
     }
 
-    /// A-V1-1 + F-CAP-REV-1-1 (cap-r1-corr): the REPLY leg's *delivered*
-    /// copy. Caps handed back on a reply leg are send-back channel
-    /// authority — this is the per-type mask table that mints them,
-    /// moved INTO the deposit so the GRANT gate reads the *resident*
-    /// cap before the delivered copy is narrowed:
-    ///   * `Endpoint → rights ∩ {WRITE}`: READ (SYS_RECV's gate)
-    ///     dropped — a resolver can never sit on the service's receive
-    ///     side and drain or spoof other clients' queued calls; GRANT
-    ///     dropped — `resolve_ipc_send_caps`' resident-GRANT gate and
-    ///     `Capability::mint`'s own GRANT precondition both refuse any
-    ///     onward transfer or in-domain remint of the delivered copy.
-    ///   * `Notification → rights ∩ {WRITE}` (m-REV-3-1): the same
-    ///     send-back rule — SYS_WAIT's READ gate would otherwise let a
-    ///     resolver drain the service's armed signals.
-    /// Every other type delivers INERT — `rights ∩ {NONE}`,
-    /// badge 0 (Re-aim (corr-registry-2-r1) / F-ARG2-1): a verbatim
-    /// delivery let a service broker whatever authority its deposit
-    /// held — a GRANT-bearing `Untyped` replied out carried retype
-    /// authority to every requester of that row (the registrar
-    /// brokering defect). An inert copy can't send, can't retype,
-    /// can't be re-deposited — every verb refuses it typed — yet the
-    /// reply still commits, so the caller unblocks with a dud cap
-    /// rather than hanging on a refusal. Non-channel types have
-    /// no READ-gated receive door, so inert delivery loses no
-    /// designed use. The standing deposit gates ahead of this arm cover the
-    /// rest: the `Authority` ban, the `SharedFrame` reject,
-    /// `OwningRoot` device-binding confinement, and the cross-root
-    /// `Frame` REVOKE requirement all refuse upstream of delivery.
-    /// WRITE survives on channel types — the resolver's designed
-    /// need (send/call on the service's request door). A mint
-    /// refusal returns `None` and the deposit faults — the delivered
-    /// copy is never the resident's verbatim rights (unreachable
-    /// while the GRANT and Authority gates stand; fail-closed by
-    /// construction). The mint's blank CDT coordinates are
-    /// overwritten by the freshly derived child at install, so the
-    /// delivered copy lands as a proper CDT descendant of the source.
-    fn reply_leg_delivered_cap(cap: &Capability) -> Option<Capability> {
-        match cap.cap_type {
-            CapType::Endpoint | CapType::Notification => {
-                cap.mint(CapRights::WRITE, cap.badge)
-            }
-            _ => cap.mint(CapRights::NONE, 0),
-        }
-    }
-
     /// Atomically derive and deposit up to three IPC capabilities.
     ///
     /// All structural, authority, destination, and CDT-capacity checks happen
@@ -12109,41 +12047,33 @@ impl CapabilitySpace {
         caps: &[Option<Capability>; 3],
         count: usize,
     ) -> Result<([u64; 3], usize), &'static str> {
-        self.deposit_ipc_caps_leg(receiver_root, caps, count, IpcDepositLeg::Send)
+        self.deposit_ipc_caps_plan_leg(
+            receiver_root,
+            caps,
+            count,
+            IpcDepositSlotPlan::FreeScan,
+        )
     }
 
-    /// F-CAP-REV-1-1 (cap-r1-corr): the REPLY leg's transactional deposit
-    /// — identical validation, CDT derivation, and commit; only the
-    /// *delivered* copy differs: each `Endpoint`/`Notification` mints
-    /// to `rights ∩ {WRITE}` (see `reply_leg_delivered_cap`) AFTER the
-    /// resident cap proves GRANT at the standing gate below. The gate
-    /// reads the resident rights — the sender's authority to delegate
-    /// is unchanged — and what the receiver's slots get is the
-    /// narrowed, WRITE-only send-back channel. The reply is
-    /// deliverable: a WRITE-only channel cap satisfies SYS_SEND /
-    /// SYS_CALL's WRITE gates while every READ-gated receive door
-    /// still refuses it.
+    /// IPC-FASE3 (ADR-IPC-FASE3): the REPLY leg's transactional deposit
+    /// — identical validation, CDT derivation, commit, AND delivered
+    /// copy: the reply delivers the resident cap **verbatim** exactly
+    /// like the send leg (the `rights ∩ {WRITE}` reply-only mint of
+    /// F-CAP-REV-1-1 is removed — rights are the sender's to delegate,
+    /// not the kernel's to narrow; a server wanting to hand less
+    /// derives a reduced cap first). The standing gates still apply
+    /// verbatim — `Authority` ban, GRANT per transferred cap,
+    /// `OwningRoot` device-binding confinement, cross-root REVOKE.
     pub(crate) fn deposit_ipc_caps_reply_transactional(
         &mut self,
         receiver_root: ObjectHandle,
         caps: &[Option<Capability>; 3],
         count: usize,
     ) -> Result<([u64; 3], usize), &'static str> {
-        self.deposit_ipc_caps_leg(receiver_root, caps, count, IpcDepositLeg::Reply)
-    }
-
-    fn deposit_ipc_caps_leg(
-        &mut self,
-        receiver_root: ObjectHandle,
-        caps: &[Option<Capability>; 3],
-        count: usize,
-        leg: IpcDepositLeg,
-    ) -> Result<([u64; 3], usize), &'static str> {
         self.deposit_ipc_caps_plan_leg(
             receiver_root,
             caps,
             count,
-            leg,
             IpcDepositSlotPlan::FreeScan,
         )
     }
@@ -12153,7 +12083,6 @@ impl CapabilitySpace {
         receiver_root: ObjectHandle,
         caps: &[Option<Capability>; 3],
         count: usize,
-        leg: IpcDepositLeg,
         slot_plan: IpcDepositSlotPlan,
     ) -> Result<([u64; 3], usize), &'static str> {
         if count > caps.len() {
@@ -12199,12 +12128,11 @@ impl CapabilitySpace {
                 Some(dest_cnode_id)
             }
         };
-        // F-CAP-REV-1-1 (cap-r1-corr): the *delivered* copies, staged
-        // inside the same pre-commit validation pass — a reply-leg
-        // channel cap narrows here, still before a single destination
-        // slot is written (the old `None`-drop's fail-closed shape:
-        // a refusal faults the whole deposit, never a verbatim
-        // deliver and never a mid-commit partial install).
+        // IPC-FASE3 (ADR-IPC-FASE3): the *delivered* copies are the
+        // resident caps verbatim for every leg — the send/reply
+        // narrowing split is gone; validation still runs before a
+        // single destination slot is written (the fail-closed shape:
+        // a refusal faults the whole deposit, never a partial install).
         let mut delivered: [Option<Capability>; 3] = [None, None, None];
         for index in 0..count {
             let cap = caps[index]
@@ -12270,17 +12198,11 @@ impl CapabilitySpace {
                 return Err("IPC source capability does not name a live object");
             }
 
-            // F-CAP-REV-1-1 (cap-r1-corr): every gate above read the
+            // IPC-FASE3 (ADR-IPC-FASE3): every gate above read the
             // *resident* cap (GRANT included — the sender's authority
-            // to delegate). Only now does the reply leg narrow the
-            // delivered copy to `∩{WRITE}` for channel types; the
-            // resident cap is what `derive` parents and what
-            // commit-time revalidation re-reads.
-            delivered[index] = Some(match leg {
-                IpcDepositLeg::Reply => Self::reply_leg_delivered_cap(cap)
-                    .ok_or("IPC reply narrowing refused a validated capability")?,
-                IpcDepositLeg::Send => cap.clone(),
-            });
+            // to delegate); the delivered copy is the resident
+            // verbatim, on the reply leg exactly like the send leg.
+            delivered[index] = Some(cap.clone());
 
             slots[index] = match slot_plan {
                 IpcDepositSlotPlan::FreeScan => {
@@ -12496,7 +12418,6 @@ impl CapabilitySpace {
         let window_phys =
             ipc_deposit_owner_window_phys(deposit_root.is_some());
         self.ipc_deposit_commit_leg(
-            IpcDepositLeg::Send,
             peer_idx,
             peer_generation,
             expected_state,
@@ -12507,12 +12428,11 @@ impl CapabilitySpace {
         )
     }
 
-    /// F-CAP-REV-1-1 (cap-r1-corr): the REPLY leg's deposit+commit —
+    /// IPC-FASE3 (ADR-IPC-FASE3): the REPLY leg's deposit+commit —
     /// identical atomicity contract as `ipc_deposit_and_commit` (the
     /// same peer recheck, plan, deposit, commit in one combined hold);
-    /// the deposit runs `IpcDepositLeg::Reply`, which mints each
-    /// channel cap's *delivered* copy to `rights ∩ {WRITE}` after the
-    /// resident cap proves GRANT at the standing gate.
+    /// the deposited caps deliver the resident rights verbatim (the
+    /// reply-only `∩{WRITE}` mint is removed).
     pub fn ipc_reply_deposit_and_commit<P, C, R>(
         &mut self,
         peer_idx: usize,
@@ -12534,7 +12454,6 @@ impl CapabilitySpace {
         let window_phys =
             ipc_deposit_owner_window_phys(deposit_root.is_some());
         self.ipc_deposit_commit_leg(
-            IpcDepositLeg::Reply,
             peer_idx,
             peer_generation,
             expected_state,
@@ -12547,7 +12466,6 @@ impl CapabilitySpace {
 
     fn ipc_deposit_commit_leg<P, C, R>(
         &mut self,
-        leg: IpcDepositLeg,
         peer_idx: usize,
         peer_generation: u64,
         expected_state: crate::sched::tcb::ThreadState,
@@ -12622,7 +12540,7 @@ impl CapabilitySpace {
         let (slots, deposited) = if count == 0 {
             ([0; 3], 0)
         } else {
-            self.deposit_ipc_caps_plan_leg(root, &caps, count, leg, slot_plan)
+            self.deposit_ipc_caps_plan_leg(root, &caps, count, slot_plan)
                 .map_err(DepositCommitError::Deposit)?
         };
         let result = commit(tcb, slots, deposited);
