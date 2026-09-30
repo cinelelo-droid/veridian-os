@@ -11008,6 +11008,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w8_sparse_init_null", /* Re-aim (corr-w8-sparse-init-null): this lane's pin mod admitted sorted */
         "r_corr_w9_iommu_nested_shadow", /* Re-aim (corr-w9-iommu-nested-shadow): this lane's pin mod admitted sorted */
         "r_corr_w9_native_halt_console", /* Re-aim (corr-w9-native-halt-console): this lane's pin mod admitted sorted */
+        "r_w11_guest_clock", /* Re-aim (w11-guest-clock): this lane's pin mod admitted sorted */
         "r_d3_audit1",
         "r_d3_corr",
         "r_door1_corr", /* Re-aim (door1-corr): this lane's pin mod admitted sorted */
@@ -11420,6 +11421,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_vmm_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_vmm_rev1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_w10_ddenv_effective_scope", /* Re-aim (w10-ddenv-effective-scope): lane pin mod admitted sorted */
+        "r_w11_hpet_ioapic", /* Re-aim (w11-hpet-ioapic): lane pin mod admitted sorted */
         "r_w1_dma_unmap_tcg", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-dma-unmap-tcg): this lane's pin mod admitted sorted */
         "r_w1_linux_guest_kvm", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-linux-guest-kvm): lane pin mod admitted sorted */
         // Re-aim (w1-reclaim-thread): this lane's mod admitted sorted.
@@ -11733,6 +11735,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w8-sparse-init-null |", /* Re-aim (corr-w8-sparse-init-null): this lane's ledger row admitted sorted */
         "| corr-w9-iommu-nested-shadow |", /* Re-aim (corr-w9-iommu-nested-shadow): this lane's ledger row admitted sorted */
         "| corr-w9-native-halt-console |", /* Re-aim (corr-w9-native-halt-console): this lane's ledger row admitted sorted */
+        "| w11-guest-clock |", /* Re-aim (w11-guest-clock): this lane's ledger row admitted sorted */
         "| door-3 |", /* Re-aim (door-3): this lane's ledger row admitted sorted */
         "| door-3-l1 |", /* Re-aim (door-3-l1): this lane's ledger row admitted sorted */
         "| door-3-l2 |", /* Re-aim (door-3-l2): this lane's ledger row admitted sorted */
@@ -12043,6 +12046,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w1-reclaim-thread |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         "| w1-vmx-exec-kvm |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (merge-w1-vmx-exec-kvm): lane ledger row admitted sorted */
         "| w10-ddenv-effective-scope |", /* Re-aim (w10-ddenv-effective-scope): lane ledger row admitted sorted */
+        "| w11-hpet-ioapic |", /* Re-aim (w11-hpet-ioapic): lane ledger row admitted sorted */
         "| w2-choreo-pool-headroom |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-choreo-pool-headroom): lane ledger row admitted sorted */
         "| w2-i3b-kvm-intel |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-i3b-kvm-intel): lane ledger row admitted sorted */
         "| w2-sharedframe-d1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-sharedframe-d1): lane ledger row admitted sorted */
@@ -15213,3 +15217,23 @@ pub mod r_rev_ipc_fase2;
 // docs/tracku/CORR_IPC_FASE2.md; sidecar
 // kernel/logs/solo-integration/corr-ipc-fase2.cmd.txt. Decl at END.
 pub mod r_corr_ipc_fase2;
+// Lane `w11-guest-clock` — the guest-clock lane: CPUID TSC-frequency
+// leaves (0x15/0x16 → 3.0 GHz) + PIT-ch0 periodic model (Pit0) with
+// per-terminal-count IRQ0 (proven 0x30 door) so the w9 delay-loop jiffies
+// park can advance. No LAPIC/TSC-deadline/HPET/IOAPIC/MSR surface — named
+// non-goals in the lane doc. Pins at
+// kernel/tests/r01a-host/src/r_w11_guest_clock.rs; lane doc at
+// docs/tracku/W11_GUEST_CLOCK.md; sidecar at
+// kernel/logs/solo-integration/w11-guest-clock.cmd.txt. Decl at END.
+pub mod r_w11_guest_clock;
+// Lane `w11-hpet-ioapic` — the VMM-side device-model half of the w9
+// timer bound: guest-visible HPET (0xFED0_0000) + IO-APIC
+// (0xFEC0_0000) register models in vmm_smoke's `boot/`, trap-and-
+// emulate MMIO via the leg's own fetch+decode (EPT exits carry no
+// bytes and no RIP advance), comparator fires routed through the
+// REDTBL to the pre-existing `vm_inject_interrupt` door under the
+// W9 feeder's IF gate, and the MADT I/O-APIC + IRQ0→GSI2 ISO + HPET
+// table so the guest finds both parts. Pins at
+// kernel/tests/r01a-host/src/r_w11_hpet_ioapic.rs; sidecar at
+// kernel/logs/solo-integration/w11-hpet-ioapic.cmd.txt.
+pub mod r_w11_hpet_ioapic;
