@@ -10976,6 +10976,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_exit_status1", /* Re-aim (exit-status-1): this lane's mod admitted at END */
         "r_exit_status_r1_corr", /* Re-aim (exit-status-r1-corr): this lane's mod admitted at END */
         "r_exp_revoke", /* Re-aim (exp-revoke): this lane's pin mod admitted sorted */
+        "r_exp_irq", /* Re-aim (exp-irq): this lane's mod admitted sorted */
         "r_fabric_hygiene", /* Re-aim (fabric-hygiene): this lane's mod admitted sorted */
 
         "r_fp1",
@@ -11679,6 +11680,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| exit-status-1 |", /* Re-aim (exit-status-1): this lane's ledger row admitted at END */
         "| exit-status-r1-corr |", /* Re-aim (exit-status-r1-corr): this lane's ledger row admitted at END */
         "| exp-revoke |", /* Re-aim (exp-revoke): this lane's ledger row admitted sorted */
+        "| exp-irq |", /* Re-aim (exp-irq): this lane's ledger row admitted sorted */
         "| fabric-hygiene |", /* Re-aim (fabric-hygiene): this lane's ledger row admitted sorted */
 
         "| fp-rev-1 |",
@@ -12082,6 +12084,8 @@ pub fn current_value(key: &str) -> &'static str {
         "recount:kernel_loc" => "155_935" /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr legs at merged tip */ /* Re-aim (merge-w7-sf-dma-unbind): live recount at merged tip — iommu-merge tip 155,562 + dma-unbind chain union (+345) */,
         "recount:kernel_loc" => "156_248" /* Re-aim (corr-w8-dma-bind-widen): live recount at corr head — wave1 155,935 + w8 impl/rev chain kernel legs (A-D1-12 door/arm ~311) fused in the union + corr F-W8DBW-REV-1 row_found gate legs */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr legs at merged tip */ /* Re-aim (merge-w7-sf-dma-unbind): live recount at merged tip — iommu-merge tip 155,562 + dma-unbind chain union (+345) */,
         "recount:kernel_loc" => "156_715" /* Re-aim (exp-revoke): live recount at lane head — F-EXP-REV-1..3 kernel legs (+275, incl. delete-not-revoke phantom collapse) */,
+        "recount:kernel_loc" => "156_953" /* Re-aim (exp-irq): +513 kernel/src LoC — A-EXP-IRQ-1 row-87 door/arm/stub legs (space.rs +291, mod.rs +53, abi.rs +45, idt.rs +124 net); live recount at lane tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (corr-w8-sparse-init-null): live recount at corr head — union tip 156,440 +17 (vmx.rs EFER union arm forward+re-derive lines) */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr legs at merged tip */ /* Re-aim (merge-w7-sf-dma-unbind): live recount at merged tip — iommu-merge tip 155,562 + dma-unbind chain union (+345) */,
+        "recount:kernel_loc" => "157_228" /* Re-aim (merge-exp-irq): census re-derived at merged tip — exp-irq chain (+513) fused onto 156,715; live recount 157,228 */,
         "recount:kernel_loc" => "155_562" /* Re-aim (merge-w7-iommu-multi-device): live recount at merged tip — dbp tip 155,401 + iommu-multi-device chain union (+161) */,
         "recount:kernel_loc" => "155_746" /* Re-aim (corr-w7-sf-dma-unbind): live recount at corr head — wave1 155,401 + w7 impl/rev chain kernel legs (A-D1-9 door/arm ~332) fused in the union + corr F-W7DU-REV-1 rdx-thread + F-W7DU-REV-2 ledger-count legs */ /* Re-aim (merge-w6-dma-bind-perms): live recount at corr union tip — gmem tip 155,214 + bind-perms chain union (+187) */ /* Re-aim (corr-w6-gmem-large-map): merged union 155,209 + F-W6GLM-REV-2 doc-block re-aim +5 — live recount at corr head */ /* Re-aim (merge-w6-gmem-large-map): merged union of the A-D1-9 leaf arm with the dma-program chain */,
         "recount:kernel_loc" => "155_746 /* Re-aim (w7-sf-dma-unbind): +329 kernel/src LoC — A-D1-9 door + clear leg */" /* Re-aim (merge-w7-sf-dma-unbind): provenance arm — dma-unbind chain tip value (155,060 impl-base recount +329 -> 155,389; fused onto dbp tip -> 155,746) */,
@@ -14866,3 +14870,19 @@ pub mod r_corr_w8_sparse_init_null;
 // Decl appended at END — every prior END-reaching reader carries
 // the successor_admits hatch.
 pub mod r_exp_revoke;
+
+// Lane `exp-irq` — IRQ delivery to userland via notifications
+// (A-EXP-IRQ-1): `SYS_IRQ_CONTROL` (row 87) mints the per-line
+// IrqHandler (a singleton `Interrupt` cap, CDT child of the
+// Interrupt-cap-with-GRANT authority's edge) and binds IOAPIC
+// lines 1..=119 (vectors 33..=151) to a Notification+WRITE with
+// the badge stamped at bind; `SYS_IRQ_ACK` re-arms unchanged;
+// the `SYS_ERR_IRQ_*` band `MAX-20..23` types the refusals; IDT
+// stubs extend to 48..=151 so every bound line dispatches.
+// Amendment at docs/ring0/decisions/A-EXP-IRQ-1-IRQ-CONTROL.md;
+// ADR at docs/adr/EXP-IRQ-NOTIFICATION.md; pins at
+// kernel/tests/r01a-host/src/r_exp_irq.rs; sidecar at
+// kernel/logs/solo-integration/exp-irq.cmd.txt.
+// Decl appended at END — every prior END-reaching reader carries
+// the successor_admits hatch.
+pub mod r_exp_irq;

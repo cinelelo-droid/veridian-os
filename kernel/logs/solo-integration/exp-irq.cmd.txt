@@ -1,0 +1,72 @@
+exp-irq-notification lane — gate transcript
+============================================
+Worktree: /tmp/wt-exp-irq (branch exp/irq-notification, base origin/wave1/integration)
+Date: 2026-09-30 (UTC)
+
+Scope
+-----
+SYS_IRQ_CONTROL row 87 — bind an IRQ line (vector 33..=151, line = vector-32 ∈ 1..=119)
+to a Notification (WRITE right) with an authoritative kernel-stamped badge; mints a
+CapType::Interrupt singleton (CDT child of the control cap edge, revocable via the
+control cap). SYS_IRQ_ACK row 38 (pre-existing) acknowledges/EIOs via the LAPIC EOI.
+IrqHandler reuses the reserved CapType::Interrupt slot — no new wire-visible object type.
+Errors: SYS_ERR_IRQ_VECTOR (u64::MAX-20), _DENIED (MAX-21), _BOUND (MAX-22),
+_BADGE (MAX-23); LAPSE_BAND_FLOOR re-pointed to SYS_ERR_IRQ_BADGE in the shared twin.
+Decision doc: docs/adr/EXP-IRQ-NOTIFICATION.md. Amendment: A-EXP-IRQ-1-IRQ-CONTROL.md.
+
+GATE 1 — host pin suite
+-----------------------
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/tmp/wt-exp-irq \
+    cargo test --manifest-path /tmp/wt-exp-irq/kernel/tests/r01a-host/Cargo.toml --lib
+
+test result: FAILED. 7313 passed; 336 failed; 19 ignored; 0 measured; 0 filtered out; finished in 7.90s
+
+Filtered lane pins (r_exp_irq::): 10 passed / 0 failed (11 tests; census_cells_and_bookkeeping
+green once this sidecar exists on disk).
+
+The 336 reds are all first-hand classified expected drift + cascades:
+  * TRACK-U census literals 525 -> 526 (this lane's own END row) — 53+20+11+5+4+2 pins.
+  * kernel/src recount literals -> 247 files / 156,953 LoC / 628 unsafe / 141 asm
+    (+513 net: space.rs +291, mod.rs +53, abi.rs +45, idt.rs +124) — 30+22+17+7+6+5+3+3+3+1+1+1+1+1 pins.
+  * SYS_* surface / manifest arm census grew by row 87 (SYS_IRQ_CONTROL) — door alphabet
+    + SYS_* surface + manifest arms pins.
+  * shared-twin const census +5 (SYS_IRQ_CONTROL + 4 SYS_ERR_IRQ_*) and
+    LAPSE_BAND_FLOOR literal re-aim — r_shared_audit1 pins.
+  * libveridian/src/syscalls.rs line census 2097 -> 2136 (irq_control wrapper).
+  * space.rs per-file LoC census pins.
+  * 78 PoisonError { .. } cascades — victims verified passing in isolation
+    (spot: r_w5_sharedframe_uc_iomem full-suite 9 reds -> 2 in isolation, both TRACK-U
+    census; r_w8_dma_bind_widen -> TRACK-U census only).
+  * r_sch_r1_corr::purge_refuses_stale_wait_instance: pre-existing order-dependent
+    fixture (no CDT.init; relies on earlier in-process init). Fails in isolation at
+    base too — inherited suite fragility, not this lane's.
+
+GATE 2 — ABI freeze gate
+------------------------
+$ bash tools/check-abi-freeze.sh
+
+PASS (bound proof @ 6650596cd2f8) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 6650596cd2f8 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+GATE 3 — kernel cross-target typecheck
+--------------------------------------
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.11s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (...)
+(545 warnings, all pre-existing unexpected_cfgs/unused — zero errors)
+
+PARKED (honest)
+---------------
+* Real hardware IRQ delivery cannot be fired on the VM — no bound device. Delivery is
+  pinned at source/model level: the dispatch arm's with_notification_mut OR(badge)
+  path is exercised behaviorally by driving the binding's notification word
+  (badge|badge == badge, idempotent coalescing) plus source-shape pins on the ISR
+  dispatch arm and the BOUND_INTERRUPTS lookup.
+* The IOAPIC RTE-program leg inside irq_control is cfg(target_os = "none") — compiles
+  out on the host build; pinned at source only.
+* trigger_hardware_interrupt (mod.rs) is not mounted on host — the vector->binding
+  lookup + LAPIC EOI path is source-pinned; the EOI itself is a real-hardware leg.
+* SYS_IRQ_ACK (row 38) predates this lane; its typed-error surface is unchanged and
+  its re-arm semantics are asserted via the binding-registry pins, not by firing EOI.

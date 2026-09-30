@@ -7288,6 +7288,59 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             }
         }
+        abi::SYS_IRQ_CONTROL => {
+            // A-EXP-IRQ-1 (row 87): RDI = control_cptr — an Interrupt
+            // cap + GRANT whose encoded range covers `line =
+            // vector - 32` (the IRQControl authority: the bootstrap
+            // global cap, a minted sub-range, or a claim-minted
+            // singleton); RSI = the IDT vector, servable window
+            // 33..=151 (IOAPIC lines 1..=119); RDX =
+            // notification_cptr — Notification + WRITE (the signal
+            // right, matching rows 32/77); R10 = badge, nonzero —
+            // stamped into the binding at mint, so the ISR ORs only
+            // the recorded badge, never delivery-time bits; R9 =
+            // out_slot — the caller-root slot receiving the minted
+            // IrqHandler cap (a singleton `Interrupt`, CDT child of
+            // the control cap's edge). The binding installs masked;
+            // SYS_IRQ_ACK on the minted cap re-arms the line.
+            //
+            // Reap BEFORE the CAP_SPACE hold — the reap takes
+            // CAP_SPACE internally via `cap_still_live` (the
+            // SYS_INTERRUPT_BIND / SYS_INTERRUPT_MSI_BIND ordering
+            // verbatim; a reap inside the hold deadlocks).
+            for dead_irq in abi::reap_dead_bound_interrupts() {
+                crate::serial_println!(
+                    "[SYSCALL] SYS_IRQ_CONTROL: reaping dead binding on {}",
+                    dead_irq
+                );
+                #[cfg(target_os = "none")]
+                if dead_irq < crate::arch::x86_64::ioapic::MAX_IRQ_LINE {
+                    let _ = crate::arch::x86_64::ioapic::mask(dead_irq);
+                }
+            }
+            let caller_root = match current_cspace_root() {
+                Ok(r) => r.object_handle(),
+                Err(_) => return u64::MAX,
+            };
+            let mut space = crate::cap::space::CAP_SPACE.lock();
+            match space.irq_control(
+                caller_root,
+                frame.rdi,
+                frame.rsi,
+                frame.rdx,
+                frame.r10,
+                frame.r9,
+            ) {
+                Ok(_line) => 0,
+                Err(err) => {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_IRQ_CONTROL: {:?}",
+                        err
+                    );
+                    err.as_return_code()
+                }
+            }
+        }
         _ => {
             crate::serial_println!("[SYSCALL] Unknown syscall: {}", syscall_num);
             u64::MAX // -1

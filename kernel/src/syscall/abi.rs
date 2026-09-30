@@ -456,6 +456,29 @@ pub const SYS_SHAREDFRAME_DMA_UNBIND: u64 = 85;
 /// refusals.
 pub const SYS_SHAREDFRAME_DMA_WIDEN: u64 = 86;
 
+/// A-EXP-IRQ-1 (row 87): `SYS_IRQ_CONTROL` — the capability-governed
+/// IOAPIC mint+bind door. RDI = `control_cptr`, an `Interrupt` cap
+/// with GRANT whose encoded range covers `line = vector - 32` (the
+/// IRQControl authority: the bootstrap global cap, a minted
+/// sub-range, or a claim-minted singleton); RSI = the IDT `vector`,
+/// servable window 33..=151 — 0..=31 exceptions, 32 the kernel-owned
+/// LAPIC timer, 152..=167 the row-77 MSI band, 168..=249 unrouted,
+/// 250..=254 the kernel IPI cluster, 255 spurious, all
+/// `SYS_ERR_IRQ_VECTOR`; RDX = `notification_cptr`, a Notification
+/// cap with WRITE (the signal right — READ not required, matching
+/// rows 32/77); R10 = `badge`, nonzero (`SYS_ERR_IRQ_BADGE`) —
+/// stamped into the binding at mint, the ISR ORs only the recorded
+/// badge; R9 = `out_slot`, an empty caller-root slot receiving the
+/// minted handler (a `CapType::Interrupt` singleton for the line —
+/// type 9 is the IrqHandler object; READ|GRANT, CDT child of the
+/// control cap's edge, authored INTx record propagated). Gate order:
+/// vector, badge, control-cap type/rights/edge, coverage,
+/// notification type/WRITE/liveness, out_slot, dedupe
+/// (`SYS_ERR_IRQ_BOUND`), registry (`SYS_ERR_IRQ_DENIED`). The
+/// binding installs masked; the first `SYS_IRQ_ACK` re-arms. RAX =
+/// 0 / typed `SYS_ERR_IRQ_*`.
+pub const SYS_IRQ_CONTROL: u64 = 87;
+
 /// Exit-status classes — kernel-assigned at the terminal transition;
 /// userland supplies only the low-32 `code` of `SYS_PROCESS_EXIT`.
 pub const EXIT_CLASS_EXITED: u64 = 1;
@@ -546,6 +569,28 @@ pub const SYS_ERR_MSI_KIND_ABSENT: u64 = u64::MAX - 18;
 /// deadline did not fire) and `SYS_ERR_OBJECT_DESTROYED` (the object
 /// still exists) — the wait was revoked by capability authority.
 pub const SYS_ERR_IPC_CANCELLED: u64 = u64::MAX - 19;
+
+// ── A-EXP-IRQ-1 typed IRQ-control errors (row 87) ────────────────────
+/// The `vector` arg names no servable line — outside the IOAPIC
+/// window 33..=151: reserved exceptions <32, the kernel-owned LAPIC
+/// timer vector 32, the row-77 MSI band 152..=167, unrouted IDT space
+/// 168..=249, the kernel IPI cluster 250..=254, spurious 255, or
+/// >= 256.
+pub const SYS_ERR_IRQ_VECTOR: u64 = u64::MAX - 20;
+/// Authority/capability refusal: control cap not `Interrupt`, missing
+/// GRANT, or dead CDT edge; the line not covered by its range; the
+/// notification cap wrong type, missing WRITE, or dead; `out_slot`
+/// occupied; the binding registry full; or an RTE/mint/ownership
+/// failure past the gate battery (the binding is evicted — no
+/// half-committed binds).
+pub const SYS_ERR_IRQ_DENIED: u64 = u64::MAX - 21;
+/// The line already has a bound notification — the per-line handler
+/// object is allocated once; a second bind must first tear down the
+/// existing binding's lifecycle.
+pub const SYS_ERR_IRQ_BOUND: u64 = u64::MAX - 22;
+/// `badge == 0` — a zero-bit signal can never wake a waiter, so a
+/// zero badge is refused at bind rather than wedging the line.
+pub const SYS_ERR_IRQ_BADGE: u64 = u64::MAX - 23;
 
 // ── R0.5 guest-memory map permission flags (Phase 14.2/A2) ─────────────
 #[allow(dead_code)]
