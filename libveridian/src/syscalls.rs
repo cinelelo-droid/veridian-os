@@ -268,6 +268,82 @@ pub fn ipc_receive_zero_copy(endpoint: u64, out: &mut RecvOutput, _window: *mut 
     ret
 }
 
+/// IPC-FASE2 — non-blocking send (`SYS_NBSEND`). Same register map as
+/// `ipc_send`; returns `SYS_ERR_IPC_WOULD_BLOCK` when no receiver can
+/// take the message (and `SYS_ERR_IPC_NO_RECV_SLOTS` on the window
+/// veto) — the row itself is the zero-timeout, R15 is unused.
+#[inline(always)]
+pub fn ipc_send_nb(endpoint: u64, msg: &MessageRegisters) -> u64 {
+    let extra_count = msg.info.length.saturating_sub(1) as u64;
+    let extra_ptr = if extra_count > 0 {
+        msg.words[1..].as_ptr() as u64
+    } else {
+        0
+    };
+    let extra_caps = msg.info.extra_caps as u64;
+    let mut cptrs = [0u64; 3];
+    if !decode_cap_transfer_window(msg, &mut cptrs) {
+        return u64::MAX;
+    }
+    let cptrs_ptr = if extra_caps > 0 {
+        cptrs.as_ptr() as u64
+    } else {
+        0
+    };
+    let ret: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_NBSEND => ret,
+            inout("rdi") endpoint => _,
+            inout("rsi") msg.words[0] => _,
+            inout("rdx") msg.info.label => _,
+            inout("r10") extra_count => _,
+            inout("r8") extra_ptr => _,
+            inout("r9") extra_caps => _,
+            inout("r12") cptrs_ptr => _,
+            inout("r15") 0u64 => _,
+            out("r13") _,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    ret
+}
+
+/// IPC-FASE2 — non-blocking receive (`SYS_NBRECV`). Same register map
+/// as `ipc_receive` (R14 = out pointer); returns
+/// `SYS_ERR_IPC_WOULD_BLOCK` in RAX when no sender waits — R15 unused.
+#[inline(always)]
+pub fn ipc_recv_nb(endpoint: u64, out: &mut RecvOutput) -> u64 {
+    let mut word0: u64;
+    let mut _badge: u64;
+    let mut _sender_tid: u64;
+    let mut _label: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_NBRECV => word0,
+            inout("rdi") endpoint => _badge,
+            inout("rsi") 0u64 => _sender_tid,
+            inout("rdx") 0u64 => _label,
+            inout("r10") 0u64 => _,
+            inout("r8") 0u64 => _,
+            inout("r9") 0u64 => _,
+            inout("r12") 0u64 => _,
+            inout("r14") out as *mut RecvOutput as u64 => _,
+            inout("r15") 0u64 => _,
+            out("r13") _,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    out.words[0] = word0;
+    word0
+}
+
 /// Reply to the last sender and immediately wait for the next message on an endpoint.
 #[inline(always)]
 pub fn ipc_reply_recv(

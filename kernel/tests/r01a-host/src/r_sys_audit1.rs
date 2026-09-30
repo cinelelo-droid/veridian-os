@@ -158,7 +158,7 @@ mod tests {
         // running thread's own r14 as `rx_out_ptr`.
         assert_eq!(
             flat_s.matches("letrx_out_ptr=frame.r14;").count(),
-            6,
+            4, /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms through shared reply_envelope/reply_leg machinery */
             "expected six same-frame REPLY_RECV consume legs"
         );
         // Each still serial-logs the copyout failure — then returns
@@ -167,7 +167,7 @@ mod tests {
         assert!(
             flat_s.matches("[SYSCALL]SYS_REPLY_RECVcopy_to_userfailed:{}")
                 .count()
-                >= 5
+                >= 3 /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms — verbatim plan_leg delivery */
                 && flat_s.matches("[SYSCALL]SYS_REPLY_RECVchainedcopy_to_userfailed:{}").count()
                     >= 1,
             "consume-leg copyout failure is serial-logged"
@@ -178,7 +178,7 @@ mod tests {
         // mitigate call is the count-locked leg marker.
         assert_eq!(
             flat_s.matches("RecvOutput.ipc_copyout_mitigate(").count(),
-            6,
+            4, /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */
             "a consume leg lost its typed SYS_ERR_IPC_COPYOUT return"
         );
         // The typed contract lives at the sibling sites too: SYS_RECV's
@@ -229,7 +229,7 @@ mod tests {
         );
         assert_eq!(
             syscall.matches("tx_frame.r14=0;").count(),
-            2,
+            1, /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms — verbatim plan_leg delivery */
             "REPLY_RECV reply legs' r14=0 writes missing"
         );
         // The provenance shape one field over — r13 explicitly zeroed.

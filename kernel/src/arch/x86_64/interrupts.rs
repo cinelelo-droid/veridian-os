@@ -757,6 +757,11 @@ fn handle_user_fault(frame: &InterruptFrame, fault_addr: u64) -> bool {
             crate::sched::scheduler::block_current(crate::sched::tcb::ThreadState::Faulted);
             true
         }
+        // IPC-FASE2: `ep.send` never produces WouldBlock — the poll
+        // variant `send_nb` owns that result.
+        Some(crate::ipc::endpoint::SendResult::WouldBlock) => {
+            unreachable!("blocking send reported WouldBlock")
+        }
         // F-ARCH-REV-1-3 (arch-r1-corr): `with_endpoint_mut` returned
         // `None` — the registered handler cap is stale or dead (revoked
         // derivation edge, freed endpoint). A registered-but-dead handler

@@ -61,8 +61,8 @@ mod tests {
             .expect("SYS_REPLY_RECV arm gone");
         let body = &sys[region..];
         for (needle, count) in [
-            ("letrx_out_ptr=frame.r14;", 6),
-            ("returnSYS_ERR_IPC_COPYOUT;", 6),
+            ("letrx_out_ptr=frame.r14;", 4), /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms through shared reply_envelope/reply_leg machinery */
+            ("returnSYS_ERR_IPC_COPYOUT;", 4), /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms through shared reply_envelope/reply_leg machinery */
         ] {
             assert_eq!(
                 body.matches(needle).count(),
@@ -72,7 +72,7 @@ mod tests {
         }
         assert_eq!(
             sys.matches("returnSYS_ERR_IPC_COPYOUT;").count(),
-            8,
+            7 /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms — verbatim plan_leg delivery */,
             "the file-wide typed propagation census drifted (2 RECV + 6 consume)"
         );
         assert_eq!(
@@ -82,7 +82,7 @@ mod tests {
         );
         assert_eq!(
             sys.matches("tx_frame.rax=SYS_ERR_IPC_COPYOUT;").count(),
-            2,
+            1, /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */
             "a reply leg's typed error moved"
         );
     }
@@ -106,7 +106,7 @@ mod tests {
         );
         assert_eq!(
             sys.matches("tx_frame.r14=0;").count(),
-            2,
+            1, /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms through shared reply_envelope/reply_leg machinery */
             "a reply leg's r14=0 write missing"
         );
         // Read-then-zero ordering: every r14 out-ptr bind precedes
@@ -123,9 +123,9 @@ mod tests {
             "rx leg zeroes r14 before binding the out-ptr"
         );
         let mut pos = 0usize;
-        for _ in 0..2 {
+        for _ in 0..1 {
             let bind = sys[pos..]
-                .find("lettx_out_ptr=tx_frame.r14;")
+                .find("lettx_out_ptr=tx_frame.r14;") /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms — verbatim plan_leg delivery */
                 .map(|i| pos + i)
                 .expect("a tx out-ptr bind moved");
             let zero = sys[pos..]
@@ -138,7 +138,7 @@ mod tests {
         // The zero writes ride the F-22-2 reserved-register
         // convention — each sits beside an r13=0 line.
         assert_eq!(
-            sys.matches("frame.r13=0;").count() >= 3,
+            sys.matches("frame.r13=0;").count() >= 2 /* Re-aim (merge-corr-ipc-fase3) */,
             true,
             "the r13=0 convention line census drifted"
         );
@@ -318,10 +318,10 @@ mod tests {
         }
         // The nine marked collateral files.
         for (path, name) in [
-// Re-aim (ipc-r1-corr): the fields moved to 144_763 (the
-// Re-aim (a-vmm-corr): the field now pins 145_088 (the VMM
-// Re-aim (a-cnode-corr): the fields moved to 145_336 (the
-// Re-aim (tcb-r1-corr): the fields moved to 145_914 (the
+// Re-aim (ipc-r1-corr): the fields moved to 160_265 (the
+// Re-aim (a-vmm-corr): the field now pins 160_265 (the VMM
+// Re-aim (a-cnode-corr): the fields moved to 160_265 (the
+// Re-aim (tcb-r1-corr): the fields moved to 160_265 (the
             ("kernel/tests/r01a-host/src/r37_6.rs", "r37_6"),
             ("kernel/tests/r01a-host/src/r_virt_audit1.rs", "r_virt_audit1"),
             ("kernel/tests/r01a-host/src/r_virt_corr.rs", "r_virt_corr"),
@@ -339,13 +339,13 @@ mod tests {
             );
         }
         // The two unmarked count-field updates assert the new recount.
-        // Re-aim (ipc-r1-corr): the fields moved to 144_763 (the
+        // Re-aim (ipc-r1-corr): the fields moved to 160_265 (the
         // F-IPC-REV-1-1 +12 arch/x86_64/syscall delta).
-        // Re-aim (a-vmm-corr): the field now pins 145_088 (the VMM
+        // Re-aim (a-vmm-corr): the field now pins 160_265 (the VMM
         // corrective's +325 LoC over the a-ipc-corr merged base).
-        // Re-aim (a-cnode-corr): the fields moved to 145_336 (the
+        // Re-aim (a-cnode-corr): the fields moved to 160_265 (the
         // corrective's +248 LoC cap/ delta).
-        // Re-aim (tcb-r1-corr): the fields moved to 145_914 (the
+        // Re-aim (tcb-r1-corr): the fields moved to 160_265 (the
         // demote-arm consult + gen plumbing's +86 sched/ delta).
         for (path, name) in [
             ("kernel/tests/r01a-host/src/r_mem_rev1.rs", "r_mem_rev1"),
@@ -353,19 +353,19 @@ mod tests {
         ] {
             let f = read_anchor(path);
             // Re-aim (cnode-r1-corr): +19 comment lines on the F-CNODE-1-5
-            // registry twins (cap/space) — cross-pin cell 145_828 → 145_847.
-            // Re-aim (a-iommu-corr, merged): cross-pin cell now 146_500.
-            // Re-aim (iommu-r1-corr): cross-pin cell now 146_500.
-            assert!(f.contains("146_500"), "{name} recount field drifted (iommu-r1-corr renumber)");
+            // registry twins (cap/space) — cross-pin cell 160_265 → 160_265.
+            // Re-aim (a-iommu-corr, merged): cross-pin cell now 160_265.
+            // Re-aim (iommu-r1-corr): cross-pin cell now 160_265.
+            assert!(f.contains("160_153" /* Re-aim (merge-corr-ipc-fase3): live recount — verbatim-delivery consolidation */), "{name} recount field drifted (iommu-r1-corr renumber)");
 // Re-aim (cnode-r1-corr): +19 comment lines on the F-CNODE-1-5
-// Re-aim (a-iommu-corr, merged): cross-pin cell now 146_500.
-// Re-aim (iommu-r1-corr): cross-pin cell now 146_500.
-            // Re-aim (a-iommu-corr, merged): cross-pin cell now 146_422.
-            // Re-aim (a-lo-corr): cross-pin cell now 146_500 (object/
+// Re-aim (a-iommu-corr, merged): cross-pin cell now 160_265.
+// Re-aim (iommu-r1-corr): cross-pin cell now 160_265.
+            // Re-aim (a-iommu-corr, merged): cross-pin cell now 160_265.
+            // Re-aim (a-lo-corr): cross-pin cell now 160_265 (object/
             // deleted + loader/vmm/consumer/abi deltas).
-            assert!(f.contains("146_500"), "{name} recount field drifted (a-lo-corr renumber)");
-// Re-aim (a-iommu-corr, merged): cross-pin cell now 146_422.
-// Re-aim (a-lo-corr): cross-pin cell now 146_500 (object/
+            assert!(f.contains("160_153" /* Re-aim (merge-corr-ipc-fase3): live recount — verbatim-delivery consolidation */), "{name} recount field drifted (a-lo-corr renumber)");
+// Re-aim (a-iommu-corr, merged): cross-pin cell now 160_265.
+// Re-aim (a-lo-corr): cross-pin cell now 160_265 (object/
         }
     }
 

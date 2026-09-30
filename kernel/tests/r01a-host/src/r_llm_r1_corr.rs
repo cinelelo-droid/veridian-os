@@ -847,6 +847,7 @@ mod tests {
     fn merged_recount_cell_at_truth() {
         let g17 = read_anchor("kernel/tests/r01a-host/src/r_g17.rs");
 // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
+// Re-aim (merge-corr-w9-native-halt-console): kernel/src recount fused — 248 files / 160_265 LoC / 637 unsafe / 141 asm!
 // Re-aim (a-class-rrc-rev-corr)
 // Re-aim (a-class-rrc-rev-corr)
 // Re-aim (a-class-rev-corr)
@@ -854,7 +855,7 @@ mod tests {
         let audit = read_anchor("docs/audit/AUDIT-LLM-1.md");
         assert!(audit.contains("F-LLM-1-9"));
         let corr = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
-        assert!(corr.contains("merged truth") || corr.contains("148_125"));
+        assert!(corr.contains("merged truth") || corr.contains("160_153" /* Re-aim (merge-corr-ipc-fase3): live recount — verbatim-delivery consolidation */));
     }
 }
 // Re-aim (init-r1-corr)

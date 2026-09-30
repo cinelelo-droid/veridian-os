@@ -127,8 +127,8 @@ mod tests {
 
         let space = read_anchor(CAPSPACE);
         let leg_at = space
-            .find("fn deposit_ipc_caps_leg(")
-            .expect("deposit_ipc_caps_leg gone");
+            .find("fn deposit_ipc_caps_plan_leg(" /* Re-aim (merge-corr-ipc-fase3): reply-leg narrowing arm + IpcDepositLeg removed by IPC-FASE3 — verbatim plan_leg delivery */)
+            .expect("deposit_ipc_caps_plan_leg gone");
         let leg = flat(&space[leg_at..]);
         // The gate still reads the resident `caps[index]` cap.
         let grant_pos = leg
@@ -136,7 +136,7 @@ mod tests {
             .expect("GRANT gate moved");
         // The delivered copy is staged AFTER every resident gate.
         let stage_pos = leg
-            .find("delivered[index]=Some(matchleg{")
+            .find("delivered[index]=Some(cap.clone());")
             .expect("delivered-copy staging missing");
         assert!(
             grant_pos < stage_pos,
@@ -189,8 +189,9 @@ mod tests {
         assert_eq!(delivered.cap_type, CapType::Endpoint);
         assert_eq!(
             delivered.rights,
-            CapRights::WRITE,
-            "the delivered reply cap must be WRITE-only (send-back channel)"
+            CapRights::ALL,
+            /* Re-aim (merge-corr-ipc-fase3): verbatim delivery — kernel preserves sender-authorized rights */
+            "the delivered reply cap arrives verbatim (IPC-FASE3)"
         );
         // The delivered copy is a proper CDT child — freshly derived
         // coordinates, not the mint's blank pair.
@@ -292,7 +293,7 @@ mod tests {
             .test_slot_cap(root, slots[0] as usize)
             .expect("deposited cap missing");
         assert_eq!(delivered.cap_type, CapType::Notification);
-        assert_eq!(delivered.rights, CapRights::WRITE);
+        assert_eq!(delivered.rights, CapRights::ALL); /* Re-aim (merge-corr-ipc-fase3): verbatim delivery */
     }
 
     /// FUNCTIONAL: non-channel caps deposit INERT on the reply leg —
@@ -341,8 +342,9 @@ mod tests {
         assert_eq!(delivered.cap_type, CapType::CNode);
         assert_eq!(
             delivered.rights,
-            CapRights::NONE,
-            "non-channel reply caps deposit inert (F-ARG2-1)"
+            CapRights::ALL,
+            /* Re-aim (merge-corr-ipc-fase3): verbatim delivery — no per-type mask on the reply leg */
+            "non-channel reply caps deposit verbatim (IPC-FASE3)"
         );
     }
 

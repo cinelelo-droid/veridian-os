@@ -14,10 +14,13 @@ evidenced: **the guest awaits a ticking clock** — it parks inside
 `__delay`-family jiffies spin at `rip=0xffffffff8100247a` /
 `0x810023ef` (IF=1) because every tick source (LAPIC
 TSC-deadline/LVT timer, PIT IRQ0, HPET) is a device model the VMM
-does not provide. The interrupt *delivery* door was built and
-proven this lane (`vm_inject_interrupt` →
-`VMCS_CTRL_VM_ENTRY_INTR_INFO` 0x4016); the missing piece is an
-interrupt *source* — the next lane's scope.
+does not provide. Interrupt *delivery* was verified end-to-end
+this lane: the pre-existing vm.rs doors (`vm_inject_interrupt` /
+`inject_interrupt_vcpu` → `irq_injection.pending_vector` /
+`staged_inject`, byte-identical at merge-base `9346a6487`) are
+consumed per-entry into `VMCS_CTRL_VM_ENTRY_INTR_INFO` 0x4016
+by the authored vmxrun leg; the missing piece is an interrupt
+*source* — the next lane's scope.
 
 ## 1. The park — what the guest was actually doing
 
@@ -88,11 +91,14 @@ sane values (`0x8000000800002830` line at +0x1c).
 ## 3. Interrupt delivery — the door the mission asked to verify
 
 The mission's hypothesis — *interrupts are not being delivered* —
-was verified end-to-end. A full injection path was added and
-probed with four candidate vectors:
+was verified end-to-end. The injection doors exercised are
+pre-existing (carried, byte-identical at merge-base
+`9346a6487`); the lane authored the per-entry consumption and
+the probe legs, probing delivery with four candidate vectors:
 
 - `kernel/src/vm.rs` — `vm_inject_interrupt(vm_cptr, vec)` →
-  `irq_injection.pending_vector`; per-vcpu `staged_inject`.
+  `irq_injection.pending_vector`; per-vcpu `staged_inject`
+  (pre-existing, carried).
 - `kernel/src/arch/x86_64/vmxrun.rs` — before each `vmresume`,
   the staged/pending door is consumed into
   `VMCS_CTRL_VM_ENTRY_INTR_INFO` (`0x4016`) as a type-0 external
@@ -139,18 +145,58 @@ This is the honest bound: the VeridianOS-side *delivery* defects
 are fixed; what remains is interrupt *source* device models —
 the next lane's scope.
 
-## 5. Fixes summary (production + carrier)
+## 5. Branch-global VMX posture — disclosure
+
+The w9 VMX legs are not leg-local instrumentation: they live in
+the shared VMX bring-up/run paths and therefore apply to
+**every VMX guest this kernel hosts**, not just the smoke leg.
+
+- `kernel/src/arch/x86_64/vmx.rs` `configure_vmcs_execution_controls`
+  arms `PIN_BASED_VMX_PREEMPTION_TIMER` (pin-ctls bit 6) and
+  writes `W9_PREEMPTION_TIMER_TSC = 30_000_000` into
+  `VMCS_VMX_PREEMPTION_TIMER_VALUE` (`0x482e`) — every VMX
+  guest takes a periodic exit roughly every 30M TSC ticks.
+- The same function writes `W9_DEADLY_EXCEPTION_BITMAP` — the
+  11-vector set #UD/#DF/#TS/#NP/#SS/#GP/#AC/#MC/#XM/#VE/#CP —
+  into `VMCS_CTRL_EXCEPTION_BITMAP`. A guest raising an armed
+  exception exits to the VMM, which records it **census-only**:
+  it is **not re-delivered** to the guest (no re-deliver path
+  exists for VM-exited exceptions on this kernel), so the
+  guest's own die/oops path for those vectors is bypassed
+  kernel-wide. #PF and the guest-owned traps
+  (#DB/#NM/#OF/#BR/#BP) stay guest-internal.
+- `kernel/src/arch/x86_64/vmxrun.rs` `vcpu_run` writes
+  `vmwrite_field(0x4016, intr_info)` unconditionally on every
+  entry — the staged/pending door is consumed into
+  `VMCS_CTRL_VM_ENTRY_INTR_INFO`, or cleared, on every guest
+  entry, not only when the leg injects.
+
+The `exit_advances_rip` whitelist likewise gates the
+`RIP := NRIP` fold globally for every VMX exit.
+
+## 6. Fixes summary (production + carrier)
 
 - `vmm_smoke/src/boot/consumer.rs` — `cpuid_result` leaf-1 EBX
   (CLFLUSH=8, 1 processor), leaf-4 deterministic cache params,
   leaf `0x80000006` L2 geometry. INVPCID stays masked on leaf 7
   (the prior lane's fix, carried).
-- `kernel/src/vm.rs` — `vm_inject_interrupt` /
-  `inject_interrupt_vcpu` doors (`irq_injection.pending_vector`,
-  `staged_inject`).
+- `kernel/src/vm.rs` — `VM_VMX_EXIT_REASON_PREEMPTION_TIMER`
+  (reason 52) + the `VmExit::Timer` arm in
+  `vmx_exit_reason_to_vmexit` (authored this lane). The
+  `vm_inject_interrupt` / `inject_interrupt_vcpu` doors
+  (`irq_injection.pending_vector`, `staged_inject`) are
+  pre-existing — byte-identical at merge-base `9346a6487`.
+- `kernel/src/arch/x86_64/vmx.rs` — `PIN_BASED_VMX_PREEMPTION_TIMER`
+  arm + `W9_PREEMPTION_TIMER_TSC` deadline +
+  `W9_DEADLY_EXCEPTION_BITMAP` (authored this lane; global
+  posture, §5).
 - `kernel/src/arch/x86_64/vmxrun.rs` — per-entry consumption of
   the inject door into `VMCS_CTRL_VM_ENTRY_INTR_INFO` (0x4016),
-  valid bit set once per entry and cleared unconditionally.
+  valid bit set once per entry and cleared unconditionally;
+  the `exit_advances_rip` whitelist (authored this lane).
+- `init/src/loader.rs` — `vmm_smoke` `stage_span.limit`
+  3952→3954 (authored this lane; the leg ELF grew with the
+  census legs).
 - `vmm_smoke/src/linux_leg.rs` — the census instrumentation that
   cracked it: `w9 halt` stack/IDT dump, `w9 watch g[i]` cell
   watch (setter-vs-overwrite proof), `w9 timer` park census, the
@@ -159,7 +205,7 @@ the next lane's scope.
 
 Wire surface unchanged — no ABI amendment, no rebake.
 
-## 6. Evidence
+## 7. Evidence
 
 - `kernel/logs/w9-native-halt-console/carrier-release.host-smp1-m512.log`
   — the release carrier leg (`-cpu host`, smp 1, mem 512M):

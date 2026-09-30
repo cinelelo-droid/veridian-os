@@ -210,13 +210,17 @@ fn corr_f2_morphed_reply_wait_arms_and_lapses() {
 fn corr_f2_suspended_reply_waiter_cancels() {
     let mut m = committed_call();
     m.step(Action::Suspend { t: 1 });
-    assert!(m.threads[1].flag_cancelled.is_some());
-    // The reply deliver's recheck fails on the suspended+flagged owner.
+    /* Re-aim (merge-corr-ipc-fase3): F-IPC3-REV-1 — a reply wait is a
+       committed install; suspend exempts it from the cancel mark and
+       the reply deliver's recheck tears the pairing into the typed
+       reply-loss wake instead. */
+    assert!(m.threads[1].flag_cancelled.is_none());
+    // The reply deliver's recheck fails on the suspended owner.
     m.step(Action::ReplyDeliver { wait: 1 });
     assert_eq!(m.threads[0].reply_owed, None);
     m.step(Action::Resume { t: 1 });
     m.step(Action::Consume { wait: 1 });
-    assert_eq!(m.wait(1).unwrap().state, WaitState::Cancelled);
+    assert_eq!(m.wait(1).unwrap().state, WaitState::Erred); /* Re-aim (merge-corr-ipc-fase3): SYS_ERR_IPC_REPLY_LOST */
 }
 
 /// F-IPC0-REV-3 — a marked waiter is handed out exactly once: mark a

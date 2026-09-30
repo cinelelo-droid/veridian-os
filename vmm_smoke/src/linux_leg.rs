@@ -31,8 +31,12 @@
 
 use crate::boot::consumer as con;
 use crate::boot::zeropage::ZeroPageInputs;
-use crate::boot::{acpi, bzimage::BzImage, gdt, zeropage};
+use crate::boot::{acpi, bzimage::BzImage, gdt, hpet, insn, ioapic_guest, zeropage};
 use crate::boot::{ACPI_GPA, CMDLINE_GPA, GDT_GPA, KERNEL_GPA, ZPAGE_GPA};
+use crate::virtio::blk::{self, BlkBackend};
+use crate::virtio::guestmem::GuestMem;
+use crate::virtio::pci::InjectDecision;
+use crate::virtio::queue::ValidatedDesc;
 use crate::{print, print_hex, print_u64};
 use libveridian::syscalls::{
     cnode_move, cnode_revoke, frame_unmap, gmem_map, gmem_map_range, gmem_unmap, retype,
@@ -78,6 +82,47 @@ const STAGE_WR_2M: u64 = 0x0000_4000_0400_0000;
 /// frames. Single-threaded leg, accessed via `addr_of_mut!`.
 static mut LAPIC_PAGE: [u8; 4096] = [0; 4096];
 
+// ── W11 (virtio-blk): the guest-visible storage device ──────────────
+//
+// The device model is `crate::virtio::blk` (ADR docs/adr/W11_VIRTIO_BLK.md).
+// The leg-side glue has three pieces:
+//
+//   - a flat VA window aliasing every committed guest-RAM frame at
+//     `W11_GVA_BASE + gpa`, because `GuestMem` is a contiguous slice.
+//     `GpaMap::read` is re-pointed through it: SYS_FRAME_UNMAP tears
+//     every caller mapping of a cap and SYS_VSPACE_MAP_FRAME refuses
+//     an occupied VA, so the old map→copy→unmap read path and a shared
+//     window cannot coexist — the window makes census reads
+//     syscall-free and keeps the window itself permanently live.
+//   - the PCI host bridge: no MCFG is staged, so the guest uses
+//     mechanism-1 CF8/CFCh; the device sits at bus 0 dev 2 fn 0 (the
+//     QEMU virtio-blk-pci topology slot) and every other slot decodes
+//     to the dead-bus default.
+//   - the generated scratch disk: grant-band 2 MiB frames at
+//     W11_DISK_VA, zero + `0x55AA` MBR signature + an ASCII tag —
+//     provenance documented in the ADR (a scratch device for the
+//     probe leg, not a rootfs).
+
+/// Flat guest-RAM window base — 16 TiB, 2 MiB-aligned (clear of the
+/// staging windows at 0x4000_… and the payload pages at 0x6000_…).
+const W11_GVA_BASE: u64 = 0x0000_1000_0000_0000;
+/// Scratch-disk VA — a private range 16 GiB above the window base,
+/// well clear of the window's `ram_size + page` coverage.
+const W11_DISK_VA: u64 = W11_GVA_BASE + 0x4_0000_0000;
+/// Disk size: 8 MiB (4×2 MiB frames) = 16,384 sectors — enough for
+/// the guest to see a real disk while staying inside the grant band.
+const W11_DISK_SECTORS: u64 = 16_384;
+const W11_DISK_FRAMES: u64 = W11_DISK_SECTORS * 512 / 0x20_0000;
+/// virtio-blk requestq max depth.
+const W11_QMAX: u16 = 128;
+/// PCI config mechanism-1 ports.
+const PCI_CONFIG_ADDR_PORT: u16 = 0xCF8;
+const PCI_CONFIG_DATA_PORT: u16 = 0xCFC;
+/// Our device's `dev` field (00:02.0 — QEMU's virtio-blk-pci slot).
+const W11_PCI_DEVNO: u64 = 2;
+/// BAR3's field range inside cfg space (offset of BAR3's low dword).
+const CFG_BAR3_LO: u16 = 0x1C;
+
 /// W9 census: one committed GPA range → its backing caps. `cptr`
 /// resolves page-index 0 of the range; page `i` resolves at
 /// `cptr + (i << 12)` (the root CNode's 12-bit radix + a radix-12
@@ -97,6 +142,17 @@ struct GpaRec {
 struct GpaMap {
     recs: [GpaRec; 64],
     len: usize,
+    /// W11 (virtio-blk): the flat VA window over the same frames —
+    /// `win_base + gpa` aliases page `gpa` for every recorded range.
+    /// `win_len` is the covered GPA span (0 = absent → the legacy
+    /// map→copy→unmap path below still runs).
+    win_base: u64,
+    win_len: u64,
+    /// W11: one page absent from the flat window (a nested index-0
+    /// cap shares its cptr with the containing CNode and cannot be
+    /// re-resolved for `VSPACE_MAP_FRAME`). `u64::MAX` = none. Reads
+    /// short-stop on it rather than returning stale bytes.
+    hole_gpa: u64,
 }
 
 impl GpaMap {
@@ -109,7 +165,19 @@ impl GpaMap {
                 cap_pages: 0,
             }; 64],
             len: 0,
+            win_base: 0,
+            win_len: 0,
+            hole_gpa: u64::MAX,
         }
+    }
+
+    /// W11: mark the flat window live. Called only after every
+    /// recorded frame is mapped at `win_base + gpa`; `win_len` is the
+    /// span the model's `GuestMem` may index (ram_size, plus one page
+    /// when the pinned MSI-X BAR3 frame is committed).
+    fn set_window(&mut self, win_base: u64, win_len: u64) {
+        self.win_base = win_base;
+        self.win_len = win_len;
     }
 
     fn push(&mut self, gpa: u64, pages: u64, cptr: u64, cap_pages: u64) {
@@ -124,9 +192,14 @@ impl GpaMap {
         }
     }
 
-    /// Copy guest-physical bytes at `gpa` into `out` through the
-    /// frame caps the commit pass parked in the window cnodes.
-    /// Returns bytes copied (stops at the first unrecorded hole).
+    /// Copy guest-physical bytes at `gpa` into `out`. When the W11
+    /// flat window is live the read is a direct copy out of
+    /// `win_base + gpa` — no map/unmap round trip, and crucially no
+    /// `SYS_FRAME_UNMAP` (that door removes every caller mapping of
+    /// the cap, which would tear the virtio model's `GuestMem` view
+    /// out from under it mid-service). Otherwise the legacy
+    /// map→copy→unmap path runs unchanged. Returns bytes copied
+    /// (stops at the first unrecorded hole).
     fn read(&self, mut gpa: u64, out: &mut [u8]) -> usize {
         let mut got = 0usize;
         while got < out.len() {
@@ -136,6 +209,27 @@ impl GpaMap {
                 .take(self.len)
                 .find(|r| gpa >= r.gpa && gpa < r.gpa + r.pages * 4096);
             let Some(rec) = rec else { break };
+            let rec_end = rec.gpa + rec.pages * 4096;
+            if self.win_len != 0 {
+                if gpa >= self.win_len {
+                    break;
+                }
+                if gpa >= self.hole_gpa && gpa.wrapping_sub(self.hole_gpa) < 4096 {
+                    break;
+                }
+                let take =
+                    core::cmp::min((out.len() - got) as u64, rec_end - gpa) as usize;
+                unsafe {
+                    core::ptr::copy_nonoverlapping(
+                        (self.win_base + gpa) as *const u8,
+                        out.as_mut_ptr().add(got),
+                        take,
+                    );
+                }
+                got += take;
+                gpa += take as u64;
+                continue;
+            }
             let cap_size = (rec.cap_pages * 4096) as usize;
             let cap_index = ((gpa - rec.gpa) / (cap_size as u64)) << 12;
             let frame_cptr = rec.cptr + cap_index;
@@ -284,6 +378,219 @@ fn w10_lapic_dump(gmap: &GpaMap, lapic: &con::Lapic, pit2: &con::Pit2) {
     print("\n");
 }
 
+// -- W11 (hpet-ioapic): trap-and-emulate MMIO service -------------
+//
+// The IO-APIC (`ioapic_guest::IOAPIC_GPA`) and HPET
+// (`hpet::HPET_GPA`) pages are never mapped into the guest's EPT
+// space -- every guest access exits carrying the fault GPA + access
+// class but no instruction bytes and no RIP advance. The service
+// below fetches the faulting bytes through the guest's own page
+// tables, decodes the MMIO-access subset `boot::insn` covers,
+// applies the access to the right register model, and advances the
+// guest RIP past it. Anything undecodable returns `false` so the
+// caller's repeat bound names the bound honestly.
+
+/// One partial-register destination write -- the ISA rules for a
+/// `size`-byte write into a 64-bit GPR (32-bit operands zero-extend;
+/// byte/word operands preserve the upper bits).
+fn w11_write_gpr(vcpu_cptr: u64, x86_gpr: u8, value: u64, size: u8) -> bool {
+    let door = insn::DOOR_GPR[x86_gpr as usize & 0xF] as u64;
+    match size {
+        1 => {
+            let old = vcpu_reg_read(vcpu_cptr, door).unwrap_or(0);
+            vcpu_reg_write(vcpu_cptr, door, (old & !0xFFu64) | (value & 0xFF)).is_ok()
+        }
+        2 => {
+            let old = vcpu_reg_read(vcpu_cptr, door).unwrap_or(0);
+            vcpu_reg_write(vcpu_cptr, door, (old & !0xFFFFu64) | (value & 0xFFFF))
+                .is_ok()
+        }
+        4 => vcpu_reg_write(vcpu_cptr, door, value & 0xFFFF_FFFF).is_ok(),
+        _ => vcpu_reg_write(vcpu_cptr, door, value).is_ok(),
+    }
+}
+
+/// Fetch up to 15 bytes at the guest's linear RIP through the
+/// guest's own translation (`CR0.PG` gate -- pre-paging code fetches
+/// flat), two page crossings handled.
+fn w11_fetch_insn(gmap: &GpaMap, vcpu_cptr: u64) -> ([u8; 15], usize) {
+    let mut buf = [0u8; 15];
+    let rip = vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP).unwrap_or(0);
+    let cr0 = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CR0).unwrap_or(0);
+    let cr3 = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CR3).unwrap_or(0);
+    let paging = cr0 & 0x8000_0000 != 0;
+    let mut got = 0usize;
+    while got < 15 {
+        let va = rip.wrapping_add(got as u64);
+        let gpa = if paging {
+            match w9_walk(gmap, cr3, va) {
+                Some(g) => g,
+                None => break,
+            }
+        } else {
+            va & 0xFFFF_FFFF
+        };
+        let take = core::cmp::min(15 - got, (0x1000 - (gpa & 0xFFF)) as usize);
+        let n = gmap.read(gpa, &mut buf[got..got + take]);
+        got += n;
+        if n < take {
+            break;
+        }
+    }
+    (buf, got)
+}
+
+/// Which modeled device a fault GPA belongs to -- a single mutable
+/// view so `w11_mmio_service` never holds two borrows of the models.
+enum Mmio<'a> {
+    Hpet(&'a mut hpet::Hpet),
+    IoApic(&'a mut ioapic_guest::IoApic),
+}
+
+impl Mmio<'_> {
+    fn read(&self, off: u64, size: u8) -> u64 {
+        match self {
+            Mmio::Hpet(h) => h.mmio_read(off, size),
+            Mmio::IoApic(i) => i.mmio_read(off, size),
+        }
+    }
+    fn write(&mut self, off: u64, value: u64, size: u8) -> Option<ioapic_guest::IoOutcome> {
+        match self {
+            Mmio::Hpet(h) => {
+                h.mmio_write(off, value, size);
+                None
+            }
+            Mmio::IoApic(i) => i.mmio_write(off, value, size),
+        }
+    }
+}
+
+fn mask8(size: u8) -> u64 {
+    if size >= 8 {
+        u64::MAX
+    } else {
+        (1u64 << (size * 8)) - 1
+    }
+}
+
+/// Service one EPT/NPF exit against the MMIO models: decode the
+/// faulting instruction, apply it, advance the guest RIP. `logs`
+/// caps the per-access print stream. Returns `false` when the
+/// instruction can't be fetched or decoded -- the caller's repeat
+/// census then names the bound.
+fn w11_mmio_service(
+    gmap: &GpaMap,
+    vcpu_cptr: u64,
+    gpa: u64,
+    hpet: &mut hpet::Hpet,
+    ioapic: &mut ioapic_guest::IoApic,
+    logs: &mut u64,
+    undecoded: &mut u64,
+) -> bool {
+    let is_hpet = (hpet::HPET_GPA..hpet::HPET_GPA + hpet::HPET_WINDOW).contains(&gpa);
+    let off = if is_hpet {
+        gpa - hpet::HPET_GPA
+    } else {
+        gpa - ioapic_guest::IOAPIC_GPA
+    };
+    let (buf, have) = w11_fetch_insn(gmap, vcpu_cptr);
+    let rip = vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP).unwrap_or(0);
+    let Some(dec) = insn::decode(&buf, have) else {
+        *undecoded += 1;
+        if *undecoded <= 8 {
+            print("[vmm_smoke] w11 undecoded rip=");
+            print_hex(rip);
+            print(" gpa=");
+            print_hex(gpa);
+            print(" b=");
+            print_hex(u64::from(buf[0]));
+            print(",");
+            print_hex(u64::from(buf[1]));
+            print(",");
+            print_hex(u64::from(buf[2]));
+            print("\n");
+        }
+        return false;
+    };
+    let mut dev = if is_hpet {
+        Mmio::Hpet(hpet)
+    } else {
+        Mmio::IoApic(ioapic)
+    };
+    let mut apply_ok = true;
+    match dec.op {
+        insn::Op::Write { gpr, size } => {
+            let door = insn::DOOR_GPR[gpr as usize & 0xF] as u64;
+            let v = vcpu_reg_read(vcpu_cptr, door).unwrap_or(0) & mask8(size);
+            let _ = dev.write(off, v, size);
+        }
+        insn::Op::WriteImm { imm, size } => {
+            let _ = dev.write(off, imm & mask8(size), size);
+        }
+        insn::Op::Read { gpr, size } => {
+            let v = dev.read(off, size) & mask8(size);
+            apply_ok = w11_write_gpr(vcpu_cptr, gpr, v, size);
+        }
+        insn::Op::ReadExt {
+            gpr,
+            src_size,
+            dest_size,
+            sign,
+        } => {
+            let raw = dev.read(off, src_size) & mask8(src_size);
+            let ext = if sign {
+                let bits = (src_size * 8) as u32;
+                (((raw << (64 - bits)) as i64) >> (64 - bits)) as u64
+            } else {
+                raw
+            };
+            apply_ok = w11_write_gpr(vcpu_cptr, gpr, ext, dest_size);
+        }
+        insn::Op::Rmw { alu, gpr, size } => {
+            let door = insn::DOOR_GPR[gpr as usize & 0xF] as u64;
+            let m = dev.read(off, size);
+            let r = vcpu_reg_read(vcpu_cptr, door).unwrap_or(0) & mask8(size);
+            let _ = dev.write(off, alu.apply(m, r) & mask8(size), size);
+        }
+        insn::Op::Xchg {
+            gpr,
+            size,
+            compare,
+        } => {
+            let door = insn::DOOR_GPR[gpr as usize & 0xF] as u64;
+            let m = dev.read(off, size) & mask8(size);
+            let r = vcpu_reg_read(vcpu_cptr, door).unwrap_or(0) & mask8(size);
+            if compare {
+                // cmpxchg: rax <- mem always; mem <- gpr when equal.
+                let acc = vcpu_reg_read(vcpu_cptr, VCPU_REG_RAX).unwrap_or(0) & mask8(size);
+                apply_ok = w11_write_gpr(vcpu_cptr, 0, m, size.max(4));
+                if acc == m {
+                    let _ = dev.write(off, r, size);
+                }
+            } else {
+                let _ = dev.write(off, r, size);
+                apply_ok = w11_write_gpr(vcpu_cptr, gpr, m, size);
+            }
+        }
+    }
+    if *logs < 48 {
+        *logs += 1;
+        print("[vmm_smoke] w11 mmio ");
+        print(if is_hpet { "hpet" } else { "ioapic" });
+        print(" off=");
+        print_hex(off);
+        print(" len=");
+        print_u64(dec.len as u64);
+        print("\n");
+    }
+    apply_ok
+        && vcpu_reg_write(
+            vcpu_cptr,
+            VCPU_REG_RIP,
+            rip.wrapping_add(dec.len as u64),
+        )
+        .is_ok()
+}
 /// W9 census: the halt-arm state dump — names whether the park is
 /// an interrupt wait (IF=1) or a terminal halt (IF=0), who called
 /// the halt thunk (stack return addresses in kernel text), and
@@ -491,6 +798,7 @@ fn w9_scan_logbuf(gmap: &GpaMap) {
 }
 
 /// (the first honest evidence bytes) + the initrd `/init`.
+
 /// The guest cmdline — serial console + `earlycon` (the first honest
 /// evidence bytes: Alpine 6.6 carries no legacy earlyprintk driver,
 /// so the earlyprintk leg never produces a byte) + the initrd `/init`.
@@ -590,6 +898,285 @@ fn commit_window(
     true
 }
 
+// ── W11 (virtio-blk): leg-side backend + dispatch glue ──────────────
+
+/// The generated scratch disk — grant-band frames mapped contiguously
+/// at `W11_DISK_VA`. `capacity`/`read`/`write` are plain slice access;
+/// `Err(())` is unreachable (bounds are validated by the model) but
+/// kept for the trait's real-backend contract.
+struct W11Disk {
+    va: u64,
+    sectors: u64,
+}
+
+impl W11Disk {
+    /// Sector `s`'s byte cursor inside the disk window.
+    fn off(&self, sector: u64) -> usize {
+        self.va as usize + (sector * 512) as usize
+    }
+}
+
+impl BlkBackend for W11Disk {
+    fn capacity(&self) -> u64 {
+        self.sectors
+    }
+
+    fn read(&mut self, sector: u64, dst: &mut [u8]) -> Result<(), ()> {
+        if sector * 512 + dst.len() as u64 > self.sectors * 512 {
+            return Err(());
+        }
+        unsafe {
+            core::ptr::copy_nonoverlapping(
+                self.off(sector) as *const u8,
+                dst.as_mut_ptr(),
+                dst.len(),
+            );
+        }
+        Ok(())
+    }
+
+    fn write(&mut self, sector: u64, src: &[u8]) -> Result<(), ()> {
+        if sector * 512 + src.len() as u64 > self.sectors * 512 {
+            return Err(());
+        }
+        unsafe {
+            core::ptr::copy_nonoverlapping(
+                src.as_ptr(),
+                self.off(sector) as *mut u8,
+                src.len(),
+            );
+        }
+        Ok(())
+    }
+
+    fn flush(&mut self) -> Result<(), ()> {
+        Ok(())
+    }
+
+    fn serial(&self) -> &[u8] {
+        b"veridian-w11-scratch"
+    }
+}
+
+/// W11 (virtio-blk): the PCI config mechanism-1 decode — `addr` is the
+/// latched `0xCF8` value, `port` the `0xCFC..0xCFF` data port actually
+/// accessed. Returns `(our_slot, effective_cfg_offset)`; `our_slot` is
+/// false for every other function (dead-bus traffic passes through to
+/// the caller's default).
+fn w11_cfg_decode(cf8: u32, port: u16) -> (bool, u16) {
+    let off = ((cf8 & 0xFC) as u16) + (port - PCI_CONFIG_DATA_PORT);
+    let ours = cf8 & 0x8000_0000 != 0
+        && (cf8 >> 16) & 0xFF == 0
+        && (cf8 >> 11) & 0x1F == W11_PCI_DEVNO as u32
+        && (cf8 >> 8) & 7 == 0;
+    (ours, off)
+}
+
+/// W11: which bytes of a cfg access land inside the BAR3 low dword
+/// (`CFG_BAR3_LO..CFG_BAR3_LO+4`). Returns the byte range inside the
+/// value image `[0, size)` that maps into the BAR3 field.
+fn w11_bar3_span(off: u16, size: u8) -> (usize, usize) {
+    let lo = off.max(CFG_BAR3_LO) as usize;
+    let hi = (off as usize + size as usize).min(CFG_BAR3_LO as usize + 4);
+    if lo >= hi {
+        (0, 0)
+    } else {
+        (lo - off as usize, hi - off as usize)
+    }
+}
+
+/// W11: PCI cfg write to our slot. Everything except the BAR3 low
+/// dword forwards verbatim. BAR3 is the transport-internal pinned
+/// page (`ram_size`): the guest's own value is accumulated in
+/// `shadow` (returned verbatim on read-back), while the transport is
+/// fed the pinned base — probe writes (the all-ones-in-address-bits
+/// full-dword write) pass through so the transport's mask answer
+/// stays honest.
+fn w11_cfg_write(
+    dev: &mut blk::VirtioBlk,
+    gmem: u64,
+    cur: &mut PoolCursor,
+    slot: &mut u64,
+    off: u16,
+    size: u8,
+    val: u32,
+    ram_size: u64,
+    shadow: &mut u32,
+    written: &mut bool,
+    probe: &mut bool,
+    bar3_gpa: &mut u64,
+    log: &mut u64,
+    win_len: &mut u64,
+    gmap: &mut GpaMap,
+) {
+    let (s, e) = w11_bar3_span(off, size);
+    let mut v = val;
+    if s != e {
+        let full = off == CFG_BAR3_LO && size == 4;
+        let addr_bits = val & !0xFFFu32; // BAR3 is one page → 4K mask
+        if full && addr_bits == 0xFFFF_F000 {
+            // Probe pass-through: the transport must answer the size
+            // mask on the next read — the shadow stays out of it.
+            *probe = true;
+            *written = false;
+            if dev.cfg_write(off, size, v).is_err() && *log < 8 {
+                *log += 1;
+                print("[vmm_smoke] w11 cfg_write bar3 probe err\n");
+            }
+            return;
+        }
+        *probe = false;
+        let mut sh = shadow.to_le_bytes();
+        let mut eff = val.to_le_bytes();
+        let pin = (ram_size as u32).to_le_bytes();
+        for i in s..e {
+            // `s..e` indexes the value image; cfg byte `off + i` maps to
+            // BAR3-dword byte `off + i - CFG_BAR3_LO`.
+            let lane = off as usize + i - CFG_BAR3_LO as usize;
+            sh[lane] = val.to_le_bytes()[i];
+            eff[i] = pin[lane];
+        }
+        *shadow = u32::from_le_bytes(sh);
+        *written = true;
+        v = u32::from_le_bytes(eff);
+        // Commit the internal page at the guest-visible base so the
+        // guest's table writes land (eager, not NPF-driven — the
+        // table is written before the doorbell rings).
+        let guest_gpa = u64::from(*shadow) & !0xFFF;
+        if *bar3_gpa != guest_gpa {
+            if cur.frame(*slot)
+                && vspace_map_frame(
+                    *slot,
+                    W11_GVA_BASE + ram_size,
+                    FRAME_MAP_WRITE,
+                ) == 0
+                && gmem_map(
+                    gmem,
+                    *slot,
+                    guest_gpa,
+                    GMAP_PERM_READ | GMAP_PERM_WRITE,
+                )
+                .is_ok()
+            {
+                *slot += 1;
+                *bar3_gpa = guest_gpa;
+                *win_len = ram_size + 0x1000;
+                gmap.set_window(W11_GVA_BASE, *win_len);
+                print("[vmm_smoke] w11 bar3 committed gpa=");
+                print_hex(guest_gpa);
+                print(" (internal=");
+                print_hex(ram_size);
+                print(")\n");
+            } else if *log < 8 {
+                *log += 1;
+                print("[vmm_smoke] w11 bar3 map failed gpa=");
+                print_hex(guest_gpa);
+                print("\n");
+            }
+        }
+    }
+    if dev.cfg_write(off, size, v).is_err() && *log < 8 {
+        *log += 1;
+        print("[vmm_smoke] w11 cfg_write err off=");
+        print_hex(u64::from(off));
+        print(" v=");
+        print_hex(u64::from(v));
+        print("\n");
+    }
+}
+
+/// W11: PCI cfg read on our slot — the transport's image verbatim,
+/// except BAR3-covered bytes which come back from `shadow` when a
+/// real base was written (during probe the transport's own mask
+/// answer passes through).
+fn w11_cfg_read(
+    dev: &mut blk::VirtioBlk,
+    off: u16,
+    size: u8,
+    shadow: u32,
+    written: bool,
+    probe: bool,
+) -> u64 {
+    let v = match dev.cfg_read(off, size) {
+        Ok(v) => v,
+        Err(_) => return con::bus_in_default(u64::from(size)),
+    };
+    let (s, e) = w11_bar3_span(off, size);
+    if s == e || probe || !written {
+        return u64::from(v);
+    }
+    let mut bytes = v.to_le_bytes();
+    let sh = shadow.to_le_bytes();
+    for i in s..e {
+        // Same value-image -> BAR3-dword lane mapping as the write leg.
+        let lane = off as usize + i - CFG_BAR3_LO as usize;
+        bytes[i] = sh[lane];
+    }
+    u64::from(u32::from_le_bytes(bytes))
+}
+
+/// W11: drain the requestq — one `service` step per avail chain, IRQ
+/// decisions applied through the inject door. Called on the doorbell
+/// NPF and polled every exit (kicks are advisory under this harness:
+/// an exit-driven service can only stall if a kick is missed, and the
+/// poll makes that unreachable).
+fn w11_service(
+    dev: &mut blk::VirtioBlk,
+    disk: &mut W11Disk,
+    scratch: &mut [Option<ValidatedDesc>],
+    win_len: u64,
+    vm_cptr: u64,
+    log: &mut u64,
+) {
+    let mem =
+        unsafe { core::slice::from_raw_parts_mut(W11_GVA_BASE as *mut u8, win_len as usize) };
+    let mut mem = GuestMem::new(mem);
+    loop {
+        match dev.service(&mut mem, disk, scratch) {
+            Ok(step) => {
+                // INTx is not wired on this VMM (ADR bound) — only an
+                // armed MSI-X entry produces a delivery; Masked/
+                // Unmapped/Disabled complete the chain silently per
+                // spec (ISR bit still set).
+                if let Some(InjectDecision::Inject { data, .. }) = step.irq {
+                    let _ = vm_inject_interrupt(vm_cptr, data as u8);
+                }
+                if step.chain.is_none() {
+                    return;
+                }
+                if *log < 16 {
+                    *log += 1;
+                    let c = step.chain.unwrap_or(blk::BlkChain {
+                        head: 0,
+                        descs: 0,
+                        req_type: 0,
+                        sector: 0,
+                        bytes: 0,
+                        status: 0,
+                    });
+                    print("[vmm_smoke] w11 svc type=");
+                    print_u64(u64::from(c.req_type));
+                    print(" sector=");
+                    print_hex(c.sector);
+                    print(" bytes=");
+                    print_u64(c.bytes);
+                    print(" status=");
+                    print_u64(u64::from(c.status));
+                    print("\n");
+                }
+            }
+            Err(e) => {
+                if *log < 16 {
+                    *log += 1;
+                    print("[vmm_smoke] w11 svc err\n");
+                }
+                let _ = e;
+                return;
+            }
+        }
+    }
+}
+
 /// The run leg: returns after the guest halts/shuts down, the bound
 /// trips, or the count of named wedge exits crosses their caps.
 pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
@@ -677,6 +1264,14 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let perms_rwx = perms_rw | GMAP_PERM_EXEC;
     let (runs, nruns) = con::zero_runs(&plan);
     let mut gmap = GpaMap::new();
+    // W11 (virtio-blk): flat-window install state. Frames are mapped
+    // into the window AT MINT TIME — once a cap moves into its
+    // radix-12 window cnode, an index-0 position shares its cptr
+    // with the containing CNode and can never be re-resolved for
+    // `SYS_VSPACE_MAP_FRAME` (its `cptr_has_remaining_bits` stops the
+    // walk at level 1 and returns the CNode cap itself).
+    let mut w11_win_ok = true;
+    let mut w11_hole_gpa = u64::MAX;
     let mut zwin = 0u64;
     let mut zfill = 0u64;
     let mut zeros_total = 0u64;
@@ -709,6 +1304,18 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                 if !cur.object(con::CONSUMER_WORK_SLOT, CAP_TYPE_FRAME, 21) {
                     print("[vmm_smoke] w4 zero-frame retype: grant band spent\n");
                     return;
+                }
+                // W11: mint-time map — the cap is still at a root
+                // slot; after `cnode_move` into the window an
+                // index-0 leaf becomes unresolvable.
+                if w11_win_ok
+                    && vspace_map_frame(
+                        con::CONSUMER_WORK_SLOT,
+                        W11_GVA_BASE + gpa_here,
+                        FRAME_MAP_WRITE,
+                    ) != 0
+                {
+                    w11_win_ok = false;
                 }
                 if gmem_map(gmem_cptr, con::CONSUMER_WORK_SLOT, gpa_here, perms_rwx)
                     .is_err()
@@ -760,10 +1367,21 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                 core::cmp::min(4096 - zfill, run.pages - done),
                 boundary,
             );
-            for _ in 0..take {
+            for w11_k in 0..take {
                 if !cur.frame(con::CONSUMER_WORK_SLOT) {
                     print("[vmm_smoke] w4 zero-frame retype: grant band spent\n");
                     return;
+                }
+                // W11: mint-time map (same index-0 unresolvability
+                // as the huge leg above).
+                if w11_win_ok
+                    && vspace_map_frame(
+                        con::CONSUMER_WORK_SLOT,
+                        W11_GVA_BASE + gpa_here + w11_k * 4096,
+                        FRAME_MAP_WRITE,
+                    ) != 0
+                {
+                    w11_win_ok = false;
                 }
                 if cnode_move(con::CONSUMER_WORK_SLOT, con::ZERO_WIN_SLOT_BASE + zwin, zfill)
                     .is_err()
@@ -862,6 +1480,11 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         print("[vmm_smoke] w4 zero-page gmem_map failed\n");
         return;
     }
+    if w11_win_ok
+        && vspace_map_frame(slot, W11_GVA_BASE + ZPAGE_GPA as u64, FRAME_MAP_WRITE) != 0
+    {
+        w11_win_ok = false;
+    }
     slot += 1;
     // Cmdline.
     if !authored_frame(&mut cur, slot, |page| {
@@ -871,6 +1494,12 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     {
         print("[vmm_smoke] w4 cmdline frame failed\n");
         return;
+    }
+    if w11_win_ok
+        && vspace_map_frame(slot, W11_GVA_BASE + CMDLINE_GPA as u64, FRAME_MAP_WRITE)
+            != 0
+    {
+        w11_win_ok = false;
     }
     slot += 1;
     // GDT + the busy-TSS descriptor (index 1) + the TSS image itself at
@@ -893,6 +1522,11 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         print("[vmm_smoke] w4 gdt frame failed\n");
         return;
     }
+    if w11_win_ok
+        && vspace_map_frame(slot, W11_GVA_BASE + GDT_GPA as u64, FRAME_MAP_WRITE) != 0
+    {
+        w11_win_ok = false;
+    }
     slot += 1;
     // ACPI band page — RSDP/XSDT/FADT/MADT/DSDT at 0xF0000.
     if !authored_frame(&mut cur, slot, |page| {
@@ -907,11 +1541,25 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         print("[vmm_smoke] w4 acpi frame failed\n");
         return;
     }
+    if w11_win_ok
+        && vspace_map_frame(slot, W11_GVA_BASE + ACPI_GPA as u64, FRAME_MAP_WRITE) != 0
+    {
+        w11_win_ok = false;
+    }
     slot += 1;
     // LAPIC MMIO stub — a zero page swallowing legacy lapic probes.
     if !cur.frame(slot) || gmem_map(gmem_cptr, slot, con::LAPIC_STUB_GPA, perms_rw).is_err() {
         print("[vmm_smoke] w4 lapic stub frame failed\n");
         return;
+    }
+    if w11_win_ok
+        && vspace_map_frame(
+            slot,
+            W11_GVA_BASE + con::LAPIC_STUB_GPA,
+            FRAME_MAP_WRITE,
+        ) != 0
+    {
+        w11_win_ok = false;
     }
     slot += 1;
     // W9 census: the authored band — flat slots, so the cptr is the
@@ -922,6 +1570,143 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     gmap.push(ACPI_GPA as u64, 1, con::AUTHORED_SLOT_BASE + 3, 1);
     gmap.push(con::LAPIC_STUB_GPA, 1, con::AUTHORED_SLOT_BASE + 4, 1);
     print("[vmm_smoke] w4 gmem committed: kernel+initrd+zeros+authored\n");
+
+    // ── W11 (virtio-blk): flat window, scratch disk, device ─────────
+    // (a) Flat VA window aliasing every committed guest-RAM cap at
+    //     W11_GVA_BASE + gpa — GuestMem is a contiguous slice, so the
+    //     model needs one flat view; GpaMap::read is re-pointed
+    //     through it (SYS_FRAME_UNMAP tears every caller mapping of a
+    //     cap — the legacy read path would rip the model's window).
+    //     A partial install degrades honestly: the device is dropped
+    //     (w11_present stays false) and census reads fall back to the
+    //     map→copy→unmap path.
+    let mut w11_win_len = 0u64;
+    {
+        // Payload window members — their caps are parked in the
+        // init-staged radix-12 window cnode (`info.window_slot`).
+        // Every index resolves through the cptr encoding except 0,
+        // which shares its cptr with the containing CNode itself.
+        // member[0].first_slot == 0 by the info-page contract, so
+        // the kernel member's FIRST page (KERNEL_GPA) is the honest
+        // hole: covered below with a scratch frame so the window
+        // stays one live mapping, and the model fails descriptors
+        // overlapping it (mem_gap) rather than trusting stale bytes.
+        for (member, gpa) in [
+            (kernel_member, KERNEL_GPA as u64),
+            (initrd_member, plan.initrd_gpa),
+        ] {
+            for j in 0..member.page_count {
+                if member.first_slot + j == 0 {
+                    w11_hole_gpa = gpa + j * 4096;
+                    continue;
+                }
+                if w11_win_ok
+                    && vspace_map_frame(
+                        info.window_slot + ((member.first_slot + j) << 12),
+                        W11_GVA_BASE + gpa + j * 4096,
+                        FRAME_MAP_WRITE,
+                    ) != 0
+                {
+                    print("[vmm_smoke] w11 window map failed gpa=");
+                    print_hex(gpa + j * 4096);
+                    print("\n");
+                    w11_win_ok = false;
+                }
+            }
+        }
+        // The hole's scratch cover — aliases no guest page; the
+        // model's mem_gap refuses descriptor overlaps on it.
+        if w11_hole_gpa != u64::MAX {
+            if cur.frame(slot)
+                && vspace_map_frame(
+                    slot,
+                    W11_GVA_BASE + w11_hole_gpa,
+                    FRAME_MAP_WRITE,
+                ) == 0
+            {
+                slot += 1;
+            } else {
+                print("[vmm_smoke] w11 hole cover failed\n");
+                w11_win_ok = false;
+            }
+        }
+        if w11_win_ok {
+            w11_win_len = plan.ram_size;
+            gmap.set_window(W11_GVA_BASE, plan.ram_size);
+            gmap.hole_gpa = w11_hole_gpa;
+            print("[vmm_smoke] w11 flat window gva=");
+            print_hex(W11_GVA_BASE);
+            print(" len=");
+            print_hex(plan.ram_size);
+            print("\n");
+        }
+    }
+    // (b) The generated scratch disk — grant-band 2 MiB frames at
+    //     W11_DISK_VA (provenance: zero + 0x55AA MBR signature + the
+    //     VERIDIAN-W11 tag in sector 1 — a scratch device for the
+    //     probe leg, not a rootfs; ADR §decision-5).
+    let mut w11_disk_ok = true;
+    for i in 0..W11_DISK_FRAMES {
+        if !cur.object(slot, CAP_TYPE_FRAME, 21)
+            || vspace_map_frame(slot, W11_DISK_VA + i * 0x20_0000, FRAME_MAP_WRITE)
+                != 0
+        {
+            print("[vmm_smoke] w11 disk frame commit failed\n");
+            w11_disk_ok = false;
+            break;
+        }
+        slot += 1;
+    }
+    if w11_disk_ok {
+        unsafe {
+            let p = W11_DISK_VA as *mut u8;
+            *p.add(510) = 0x55;
+            *p.add(511) = 0xAA;
+            let tag = b"VERIDIAN-W11-PTVBLK";
+            core::ptr::copy_nonoverlapping(tag.as_ptr(), p.add(512), tag.len());
+        }
+        print("[vmm_smoke] w11 disk committed sectors=");
+        print_u64(W11_DISK_SECTORS);
+        print("\n");
+    }
+    // (c) The device model — presented only when the window AND the
+    //     disk committed; otherwise bus 0 dev 2 fn 0 decodes dead and
+    //     the guest boots deviceless (the honest bound, not a fake).
+    static W11_CFG: blk::BlkDeviceCfg = blk::BlkDeviceCfg::new(W11_DISK_SECTORS);
+    let mut w11_disk = W11Disk {
+        va: W11_DISK_VA,
+        sectors: W11_DISK_SECTORS,
+    };
+    let mut w11_blk = blk::VirtioBlk::new(&W11_CFG, W11_QMAX, plan.ram_size);
+    if w11_hole_gpa != u64::MAX {
+        // The scratch-covered hole is not backed memory — descs
+        // overlapping it fail the chain, never serve stale bytes.
+        w11_blk.set_mem_gap(w11_hole_gpa, w11_hole_gpa + 4096);
+    }
+    let w11_present = w11_disk_ok && w11_win_len != 0;
+    let mut w11_cf8 = 0u32;
+    // BAR3 (MSI-X) leg state: the guest-written base is shadowed
+    // bit-faithfully for cfg read-back; the *internal* base stays
+    // pinned at ram_size (one extra page covers it in the window).
+    let mut w11_bar3_shadow = 0u32;
+    let mut w11_bar3_written = false;
+    let mut w11_bar3_probe = false;
+    let mut w11_bar3_gpa = 0u64; // guest-visible committed base (0 = unarmed)
+    let mut w11_bar3_log = 0u64;
+    // Notify-BAR leg state: the doorbell page is gmem-mapped lazily on
+    // first NPF (an unmapped doorbell write cannot retire — EPT exits
+    // do not advance RIP).
+    // GPA of the currently gmem-mapped notify page (0 = unmapped);
+    // re-keyed on a BAR re-write so a moved notify BAR re-maps.
+    let mut w11_notify_gpa = 0u64;
+    let mut w11_notify_log = 0u64;
+    let mut w11_svc_log = 0u64;
+    let mut w11_scratch = [None::<ValidatedDesc>; { W11_QMAX as usize + 8 }];
+    if w11_present {
+        print("[vmm_smoke] w11 virtio-blk present: pci 00:02.0 id 0x1042\n");
+    } else {
+        print("[vmm_smoke] w11 virtio-blk NOT presented (bound)\n");
+    }
 
     // W9 (native-halt-console): writer trap on the rb-alloc count
     // page (gpa 0x25ab000 holds VA 0x825ab7bc). The only static
@@ -1148,6 +1933,20 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // docs/adr/W10_GUEST_TICK.md.
     let mut lapic = con::Lapic::new();
     let mut w10_inject_log = 0u64;
+    // W11 (hpet-ioapic): the trap-and-emulate MMIO devices -- the
+    // IO-APIC at 0xFEC0_0000 and the HPET at 0xFED0_0000 are never
+    // guest-mapped, so every guest access EPT-faults into
+    // `w11_mmio_service`. The HPET debits `HPET_TICKS_PER_EXIT` per
+    // serviced exit (the Pit2-class ~10 ms service quantum at the
+    // advertised 100 MHz); comparator fires assert IO-APIC pins, and
+    // resolved injects drain to `vm_inject_interrupt` only while
+    // RFLAGS.IF -- the same gate the PIT feeder uses.
+    let mut hpet = hpet::Hpet::new();
+    let mut ioapic = ioapic_guest::IoApic::new();
+    let mut w11_mmio_logs = 0u64;
+    let mut w11_undecoded = 0u64;
+    let mut w11_injects = 0u64;
+
     while exits < con::MAX_CONSUMER_EXITS {
         let mut exit = 0u64;
         let mut p0 = 0u64;
@@ -1206,6 +2005,53 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                     print_u64(u64::from(icr_seen));
                     print("\n");
                 }
+                // W11: the HPET counter's per-exit quantum; fires
+                // assert IO-APIC pins (latched in `out` until the
+                // guest can take the vector).
+                {
+                    let (fires, n) = hpet.advance(hpet::HPET_TICKS_PER_EXIT);
+                    for f in fires.iter().take(n).flatten() {
+                        let outcome = ioapic.assert_line(f.pin);
+                        if w11_mmio_logs < 64 {
+                            w11_mmio_logs += 1;
+                            print("[vmm_smoke] w11 fire t=");
+                            print_u64(f.timer as u64);
+                            print(" pin=");
+                            print_u64(f.pin as u64);
+                            print(" out=");
+                            print_u64(match outcome {
+                                ioapic_guest::IoOutcome::Inject { .. } => 1,
+                                ioapic_guest::IoOutcome::Coalesced { .. } => 2,
+                                ioapic_guest::IoOutcome::MaskedDrop { .. } => 3,
+                                ioapic_guest::IoOutcome::PendLatch { .. } => 4,
+                                _ => 5,
+                            });
+                            print("\n");
+                        }
+                    }
+                }
+                // W11 (virtio-blk): requestq poll — the doorbell's
+                // role is advisory (a kick can hide inside a noisy
+                // exit storm or a skipped-IRET lane), so every
+                // serviced exit drains pending avail buffers one
+                // chain per step. Gated on the queue being enabled
+                // (engine live) and the device not latched
+                // NEEDS_RESET — a protocol violation parks polling
+                // until the driver performs the status-0 reset.
+                if w11_present
+                    && w11_blk.transport().queue_engine(blk::Q_REQ).is_some()
+                    && !w11_blk.transport().needs_reset()
+                {
+                    w11_service(
+                        &mut w11_blk,
+                        &mut w11_disk,
+                        &mut w11_scratch,
+                        w11_win_len,
+                        vm_cptr,
+                        &mut w11_svc_log,
+                    );
+                }
+
                 // W9 (native-halt-console): edge watch on the rb-alloc
                 // count global — sample on every exit (the timer arm
                 // starves during exception storms). The setter's
@@ -1258,19 +2104,22 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             }
                         }
                     }
-                    // W10 (guest-tick): the w9 cadence probe (0x30
-                    // every W9_IRQ_PERIOD exits) is now sourced, not
-                    // cadenced — IRQ0 fires from the i8254 ch0 the
-                    // guest armed (PCAT_COMPAT in the MADT picks the
-                    // legacy-PIC timer path; IRQ0 is the PIC's
-                    // virtual-wire vector 0x30), and the LAPIC LVT
-                    // timer delivers its own vector when the guest
-                    // arms it later. Latches persist across IF=0
-                    // exits (IRR semantics).
+                    // W10+W11 fused: the tick/interrupt source chain,
+                    // in delivery order — (1) ICR self-NMI first (not
+                    // IF-maskable); (2) LAPIC LVT-timer due / latched
+                    // IPI under IF=1; (3) the guest-armed i8254 ch0,
+                    // routed through the IO-APIC's RTE[2] when the
+                    // guest unmasked it (the RTE's vector rides the
+                    // drain below) and falling back to the PIC's
+                    // virtual-wire vector 0x30 while RTE[2] stays
+                    // masked; (4) the pre-w10 cadence inject ONLY
+                    // while the guest has not armed ch0 — the fallback
+                    // keeps the w9 tick shape for the pre-MADT-program
+                    // window and stands down the moment a real source
+                    // exists. HPET's legacy-replacement claim stands
+                    // down both PIT and cadence legs (w11).
                     let rf =
                         vcpu_reg_read(vcpu_cptr, VCPU_REG_RFLAGS).unwrap_or(0);
-                    // NMI first — it is not IF-maskable (an ICR self-NMI
-                    // during an irqoff wait must still land).
                     let want_vector = if let Some(nmi) = lapic.take_nmi() {
                         Some(nmi)
                     } else if rf & 0x200 != 0 {
@@ -1278,9 +2127,6 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             lapic.take_due()
                         } else if let Some(ipi) = lapic.take_ipi() {
                             Some(ipi)
-                        } else if pit2.irq0_due() {
-                            pit2.take_irq0();
-                            Some(W9_IRQ_VECTOR as u8)
                         } else {
                             None
                         }
@@ -1302,6 +2148,56 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             print(" ok=");
                             print_u64(ok as u64);
                             print("\n");
+                        }
+                    }
+                    // W11: drain latched device injects while the
+                    // guest can take an external interrupt -- the same
+                    // IF gate the feeder uses.
+                    if rf & 0x200 != 0 {
+                        while let Some((pin, vec)) = ioapic.take_pending() {
+                            w11_injects += 1;
+                            if w11_injects <= 32 {
+                                print("[vmm_smoke] w11 inj pin=");
+                                print_u64(pin as u64);
+                                print(" vec=");
+                                print_hex(u64::from(vec));
+                                print("\n");
+                            }
+                            if vm_inject_interrupt(vm_cptr, vec).is_err() {
+                                break;
+                            }
+                        }
+                    }
+                    // IRQ0 tick: the guest-armed PIT ch0 is the real
+                    // source once it fires (w10); the w9 cadence
+                    // survives only while ch0 stays unarmed. Both legs
+                    // assert the modeled pin when RTE[2] is unmasked,
+                    // direct-inject 0x30 while it stays masked, and
+                    // stand down once the HPET claims the legacy line.
+                    let pit0_fired = pit2.irq0_due();
+                    if pit0_fired {
+                        pit2.take_irq0();
+                    }
+                    if (pit0_fired
+                        || (pit2.state().0 == 0
+                            && exits - last_irq_inject >= W9_IRQ_PERIOD))
+                        && !hpet.legacy_irq0_claimed()
+                        && rf & 0x200 != 0
+                    {
+                        match ioapic.assert_line(2) {
+                            ioapic_guest::IoOutcome::Inject { .. }
+                            | ioapic_guest::IoOutcome::DeliverNow { .. } => {
+                                // RTE[2] gave a real vector -- the
+                                // drain above delivers it.
+                                last_irq_inject = exits;
+                            }
+                            _ => {
+                                if vm_inject_interrupt(vm_cptr, W9_IRQ_VECTOR as u8)
+                                    .is_ok()
+                                {
+                                    last_irq_inject = exits;
+                                }
+                            }
                         }
                     }
                 }
@@ -1374,6 +2270,58 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                     print_u64(exits);
                                     print("\n");
                                 }
+                            } else if port == PCI_CONFIG_ADDR_PORT {
+                                // PCI mech-1 latch (32-bit only;
+                                // sub-dword writes land as-is —
+                                // the decode masks to valid bits).
+                                w11_cf8 = p1 as u32;
+                            } else if (PCI_CONFIG_DATA_PORT
+                                ..=PCI_CONFIG_DATA_PORT + 3)
+                                .contains(&port)
+                            {
+                                let (ours, off) = w11_cfg_decode(w11_cf8, port);
+                                if ours && w11_present {
+                                    w11_cfg_write(
+                                        &mut w11_blk,
+                                        gmem_cptr,
+                                        &mut cur,
+                                        &mut slot,
+                                        off,
+                                        con::io_size(p0) as u8,
+                                        p1 as u32,
+                                        plan.ram_size,
+                                        &mut w11_bar3_shadow,
+                                        &mut w11_bar3_written,
+                                        &mut w11_bar3_probe,
+                                        &mut w11_bar3_gpa,
+                                        &mut w11_bar3_log,
+                                        &mut w11_win_len,
+                                        &mut gmap,
+                                    );
+                                }
+                            } else if w11_present {
+                                let iob = w11_blk.transport().io_bar_base();
+                                if iob != 0
+                                    && u64::from(port).wrapping_sub(u64::from(iob))
+                                        < 0x100
+                                {
+                                    if let Err(e) = w11_blk.io_write(
+                                        port,
+                                        con::io_size(p0) as u8,
+                                        p1 as u32,
+                                    ) {
+                                        if w11_svc_log < 16 {
+                                            w11_svc_log += 1;
+                                            print("[vmm_smoke] w11 io_write err ");
+                                            print_hex(u64::from(port));
+                                            print(" <- ");
+                                            print_hex(p1);
+                                            print("\n");
+                                        }
+                                        let _ = e;
+                                    }
+                                }
+
                             }
                         } else {
                             let v = if port == 0x61 {
@@ -1397,8 +2345,56 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 pit2.read(1)
                             } else if port == con::PIT0_DATA_PORT {
                                 pit2.read(0)
+                            } else if port == PCI_CONFIG_ADDR_PORT {
+                                u64::from(w11_cf8)
+                            } else if (PCI_CONFIG_DATA_PORT
+                                ..=PCI_CONFIG_DATA_PORT + 3)
+                                .contains(&port)
+                            {
+                                let (ours, off) = w11_cfg_decode(w11_cf8, port);
+                                if ours && w11_present {
+                                    w11_cfg_read(
+                                        &mut w11_blk,
+                                        off,
+                                        con::io_size(p0) as u8,
+                                        w11_bar3_shadow,
+                                        w11_bar3_written,
+                                        w11_bar3_probe,
+                                    )
+                                } else {
+                                    con::bus_in_default(con::io_size(p0))
+                                }
+
                             } else {
-                                con::bus_in_default(con::io_size(p0))
+                                let iob = if w11_present {
+                                    w11_blk.transport().io_bar_base()
+                                } else {
+                                    0
+                                };
+                                if w11_present
+                                    && iob != 0
+                                    && u64::from(port).wrapping_sub(u64::from(iob))
+                                        < 0x100
+                                {
+                                    match w11_blk.io_read(
+                                        port,
+                                        con::io_size(p0) as u8,
+                                    ) {
+                                        Ok(v) => u64::from(v),
+                                        Err(e) => {
+                                            if w11_svc_log < 16 {
+                                                w11_svc_log += 1;
+                                                print("[vmm_smoke] w11 io_read err ");
+                                                print_hex(u64::from(port));
+                                                print("\n");
+                                            }
+                                            let _ = e;
+                                            con::bus_in_default(con::io_size(p0))
+                                        }
+                                    }
+                                } else {
+                                    con::bus_in_default(con::io_size(p0))
+                                }
                             };
                             if vcpu_reg_write(vcpu_cptr, VCPU_REG_RAX, v).is_err() {
                                 print("[vmm_smoke] w4 in-reply write failed\n");
@@ -1510,7 +2506,35 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         }
                     }
                     VCPU_RUN_EXIT_EPT_VIOLATION | VCPU_RUN_EXIT_NPF => {
-                        if trap_armed && (p0 & !0xFFF) == W9_TRAP_GPA {
+                        // W11 (hpet-ioapic): the device windows are
+                        // never mapped, so every guest MMIO access
+                        // lands here before the generic repeat census.
+                        // A serviced access = progress (the repeat
+                        // census resets; the tail streak logic still
+                        // runs); an undecoded one falls through to the
+                        // repeat bound.
+                        let mmio_win = (ioapic_guest::IOAPIC_GPA
+                            ..ioapic_guest::IOAPIC_GPA + ioapic_guest::IOAPIC_WINDOW)
+                            .contains(&p0)
+                            || (hpet::HPET_GPA..hpet::HPET_GPA + hpet::HPET_WINDOW)
+                                .contains(&p0);
+                        let mut serviced = false;
+                        if mmio_win {
+                            serviced = w11_mmio_service(
+                                &gmap,
+                                vcpu_cptr,
+                                p0,
+                                &mut hpet,
+                                &mut ioapic,
+                                &mut w11_mmio_logs,
+                                &mut w11_undecoded,
+                            );
+                            if serviced {
+                                ept_repeat_gpa = u64::MAX;
+                                ept_repeat = 0;
+                            }
+                        }
+                        if !mmio_win && trap_armed && (p0 & !0xFFF) == W9_TRAP_GPA {
                             let wrip =
                                 vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP).unwrap_or(0);
                             if trap_logs < 160 {
@@ -1538,22 +2562,96 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             trap_through = true;
                             continue;
                         }
-                        if p0 != ept_repeat_gpa {
-                            ept_repeat_gpa = p0;
-                            ept_repeat = 0;
-                            if ept_logged < con::MAX_EPT_LOG {
-                                ept_logged += 1;
-                                print("[vmm_smoke] w4 ept violation gpa=");
-                                print_hex(p0);
-                                print("\n");
-                            }
+                        // W11 (virtio-blk): the notify BAR's page —
+                        // the doorbell write cannot retire unmapped
+                        // (the exit does not advance RIP), so the
+                        // page is gmem-mapped lazily on first use and
+                        // the requestq is serviced right after. A
+                        // failed map is a bounded named bound, never
+                        // an infinite NPF loop.
+                        let nb = if w11_present {
+                            w11_blk.transport().notify_bar_base()
                         } else {
-                            ept_repeat += 1;
-                            if ept_repeat > 1024 {
-                                print("[vmm_smoke] w4 ept repeat bound gpa=");
+                            0
+                        };
+                        if w11_present && nb != 0 && (p0 & !0xFFF) == nb {
+                            if w11_notify_gpa != nb {
+                                if cur.frame(slot)
+                                    && gmem_map(
+                                        gmem_cptr,
+                                        slot,
+                                        nb,
+                                        GMAP_PERM_READ | GMAP_PERM_WRITE,
+                                    )
+                                    .is_ok()
+                                {
+                                    w11_notify_gpa = nb;
+                                    slot += 1;
+                                    print("[vmm_smoke] w11 notify page gmem gpa=");
+                                    print_hex(nb);
+                                    print("\n");
+                                } else {
+                                    if w11_notify_log < 8 {
+                                        w11_notify_log += 1;
+                                        print("[vmm_smoke] w11 notify map failed gpa=");
+                                        print_hex(nb);
+                                        print("\n");
+                                    }
+                                    if w11_notify_log >= 8 {
+                                        print("[vmm_smoke] w11 notify map bound\n");
+                                        break;
+                                    }
+                                    continue;
+                                }
+                            }
+                            w11_service(
+                                &mut w11_blk,
+                                &mut w11_disk,
+                                &mut w11_scratch,
+                                w11_win_len,
+                                vm_cptr,
+                                &mut w11_svc_log,
+                            );
+                            continue;
+                        }
+                        // The guest-visible BAR3 page: armed bases are
+                        // gmem-mapped eagerly at write time, so a hit
+                        // here means the eager map failed (the named
+                        // bound) — same anti-loop guard as notify.
+                        if w11_present
+                            && w11_bar3_gpa != 0
+                            && (p0 & !0xFFF) == w11_bar3_gpa
+                        {
+                            if w11_bar3_log < 8 {
+                                w11_bar3_log += 1;
+                                print("[vmm_smoke] w11 bar3 npf gpa=");
                                 print_hex(p0);
-                                print("\n");
+                                print(" (eager map failed)\n");
+                            }
+                            if w11_bar3_log >= 8 {
+                                print("[vmm_smoke] w11 bar3 npf bound\n");
                                 break;
+                            }
+                            continue;
+                        }
+                        if !serviced {
+                            if p0 != ept_repeat_gpa {
+                                ept_repeat_gpa = p0;
+                                ept_repeat = 0;
+                                if ept_logged < con::MAX_EPT_LOG {
+                                    ept_logged += 1;
+                                    print("[vmm_smoke] w4 ept violation gpa=");
+                                    print_hex(p0);
+                                    print("\n");
+                                }
+                            } else {
+                                ept_repeat += 1;
+                                if ept_repeat > 1024 {
+                                    print("[vmm_smoke] w4 ept repeat bound gpa=");
+                                    print_hex(p0);
+                                    print("\n");
+                                    break;
+                                }
                             }
                         }
                     }
@@ -1854,6 +2952,17 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(guest_bytes);
     print(" unsupported_msrs=");
     print_u64(unsupported_msr);
+    print("\n");
+    // W11 census: how far the trap-and-emulate path got -- serviced
+    // accesses, fired comparators, drained injects, undecoded insns.
+    print("[vmm_smoke] w11 done: mmio_logs=");
+    print_u64(w11_mmio_logs);
+    print(" hpet_fired=");
+    print_u64(hpet.fired());
+    print(" ioapic_delivered=");
+    print_u64(ioapic.delivered());
+    print(" undecoded=");
+    print_u64(w11_undecoded);
     print("\n");
 
     // ── 8. Teardown — revoke the cap-dense windows so the §9 destroy

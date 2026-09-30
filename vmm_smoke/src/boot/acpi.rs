@@ -3,14 +3,20 @@
 //! data). Set contents and structure per ACPI 6.5:
 //!
 //!   * RSDP v2 (`"RSD PTR "`) → XSDT;
-//!   * XSDT (rev 1) → {FADT, MADT} addresses;
+//!   * XSDT (rev 1) -> {FADT, MADT, HPET} addresses;
 //!   * FADT `"FACP"` rev 6.5 — **HW-reduced** (flags bit 20): no FACS,
 //!     no PM1/GPE/SMI blocks, no legacy 8259/PIT state — the guest has
 //!     no platform PM hardware; `Xdsdt` → DSDT;
-//!   * MADT `"APIC"` rev 3 — x2APIC-only: no IOAPIC, no source
-//!     overrides, `PCAT_COMPAT=0`; one Local-x2APIC record per vCPU id
-//!     the caller lists (the spec layout emits BSP 0 only — multi-vCPU
-//!     is a later-phase question, never claimed here);
+//!   * MADT `"APIC"` rev 3 -- one Local-x2APIC record per vCPU id the
+//!     caller lists, plus (w11) the I/O APIC record at 0xFEC0_0000 and
+//!     the IRQ0->GSI2 interrupt-source override the HPET legacy-
+//!     replacement route assumes; `PCAT_COMPAT=0` still -- the IO-APIC
+//!     is advertised, the dual-8259 pair is not (the spec layout emits
+//!     BSP 0 only -- multi-vCPU is a later-phase question, never
+//!     claimed here);
+//!   * HPET `"HPET"` rev 1 -- one event timer block at 0xFED0_0000,
+//!     3 comparators, 64-bit counter, legacy-replacement capable
+//!     (w11: the guest's hpet_enable probe finds a real device);
 //!   * DSDT-minimal — header + `Scope(\_SB_) {}` (an empty scope is a
 //!     complete AML termlist).
 //!
@@ -36,8 +42,36 @@ pub const DSDT_LEN: usize = SDT_HEADER_LEN + DSDT_AML.len();
 
 /// MADT entry type for a Processor Local x2APIC.
 pub const MADT_TYPE_LOCAL_X2APIC: u8 = 9;
+/// MADT entry type for an I/O APIC.
+pub const MADT_TYPE_IO_APIC: u8 = 1;
+/// MADT entry type for an Interrupt Source Override.
+pub const MADT_TYPE_ISO: u8 = 2;
 /// x2APIC `flags` bit 0 — the APIC is enabled.
 pub const X2APIC_ENABLED: u32 = 1;
+/// I/O APIC record length (type-1): id/reserved/addr/gsi_base.
+pub const MADT_IOAPIC_ENTRY_LEN: usize = 12;
+/// Interrupt Source Override record length (type-2):
+/// bus/source/gsi/flags.
+pub const MADT_ISO_ENTRY_LEN: usize = 10;
+/// The modeled I/O APIC's address and APIC id -- matches
+/// `ioapic_guest::IOAPIC_GPA` / the reset ID register.
+pub const IOAPIC_ADDR: u32 = 0xFEC0_0000;
+pub const IOAPIC_ID: u8 = 0;
+/// The PC-conventional IRQ0->GSI2 override the leg's legacy
+/// replacement route feeds (RTE[2] carries ISA_IRQ_VECTOR(0)).
+pub const ISO_IRQ0: u8 = 0;
+pub const ISO_GSI2: u32 = 2;
+/// The modeled HPET's MMIO base -- matches `hpet::HPET_GPA`.
+pub const HPET_ADDR: u64 = 0xFED0_0000;
+/// HPET table length (ACPI HPET description table).
+pub const HPET_LEN: usize = 56;
+/// HPET Event Timer Block ID -- same bit story as `hpet::GEN_CAP`'s
+/// low dword: vendor 0x8086, leg-rt-capable, 64-bit counter, 3
+/// comparators (field = count - 1).
+pub const HPET_ETBID: u32 = (0x8086 << 16) | (1 << 15) | (1 << 13) | (2 << 8);
+/// HPET minimum clock tick in periodic mode (the value QEMU's HPET
+/// table publishes; the field is informational on this guest).
+pub const HPET_MIN_TICK: u16 = 0x80;
 
 /// FADT `flags` bit 20 — HW_REDUCED_ACPI (ACPI 5.0+).
 pub const FADT_HW_REDUCED: u32 = 1 << 20;
@@ -135,13 +169,19 @@ pub fn emit_fadt(out: &mut [u8; FADT_LEN], dsdt_gpa: u64) {
 }
 
 /// MADT (rev 3 — first revision carrying the x2APIC subtable): LAPIC
-/// address field conventional, `flags`=0 (no PCAT dual-8259), then one
+/// address field conventional, `flags`=0 (no PCAT dual-8259), one
 /// Local-x2APIC record per id in `x2apic_ids` (`{type 9, len 16,
-/// reserved, x2apic_id, flags=enabled, acpi_uid}`). `out` must hold at
-/// least `MADT_FIXED_LEN + X2APIC_ENTRY_LEN * ids.len()`; returns the
-/// table length.
+/// reserved, x2apic_id, flags=enabled, acpi_uid}`), then the w11
+/// device records: type-1 I/O APIC `{IOAPIC_ID, IOAPIC_ADDR, gsi 0}`
+/// and the type-2 ISO `{bus 0, IRQ0 -> GSI2, flags 0}`. `out` must
+/// hold at least `MADT_FIXED_LEN + X2APIC_ENTRY_LEN * ids.len() +
+/// MADT_IOAPIC_ENTRY_LEN + MADT_ISO_ENTRY_LEN`; returns the table
+/// length.
 pub fn emit_madt(out: &mut [u8], x2apic_ids: &[u32]) -> usize {
-    let len = MADT_FIXED_LEN + X2APIC_ENTRY_LEN * x2apic_ids.len();
+    let len = MADT_FIXED_LEN
+        + X2APIC_ENTRY_LEN * x2apic_ids.len()
+        + MADT_IOAPIC_ENTRY_LEN
+        + MADT_ISO_ENTRY_LEN;
     let t = &mut out[..len];
     t.fill(0);
     sdt_header(t, *b"APIC", len as u32, 3);
@@ -153,6 +193,8 @@ pub fn emit_madt(out: &mut [u8], x2apic_ids: &[u32]) -> usize {
     // has_legacy_pic() — without it `pit_timer_init` and
     // `pit_calibrate_tsc` both skip the hardware, no tick source is
     // ever armed, and jiffies never advances (calibrate_delay park).
+    // The I/O APIC record below is a device record, not a mode flip
+    // (w11).
     for (i, id) in x2apic_ids.iter().enumerate() {
         let off = MADT_FIXED_LEN + i * X2APIC_ENTRY_LEN;
         t[off] = MADT_TYPE_LOCAL_X2APIC;
@@ -162,8 +204,47 @@ pub fn emit_madt(out: &mut [u8], x2apic_ids: &[u32]) -> usize {
         put_u32(t, off + 8, X2APIC_ENABLED);
         put_u32(t, off + 12, *id); // acpi_processor_uid = x2apic_id
     }
+    // w11 -- I/O APIC record {id, reserved, address, gsi_base}: the
+    // part at 0xFEC0_0000 owns GSIs 0..23.
+    let io = MADT_FIXED_LEN + X2APIC_ENTRY_LEN * x2apic_ids.len();
+    t[io] = MADT_TYPE_IO_APIC;
+    t[io + 1] = MADT_IOAPIC_ENTRY_LEN as u8;
+    t[io + 2] = IOAPIC_ID;
+    // [io+3] reserved
+    put_u32(t, io + 4, IOAPIC_ADDR);
+    put_u32(t, io + 8, 0); // global system interrupt base
+    // w11 -- ISO: ISA IRQ0 rides GSI2 (the PC-conventional override
+    // the legacy-replacement HPET timer0 route targets).
+    let iso = io + MADT_IOAPIC_ENTRY_LEN;
+    t[iso] = MADT_TYPE_ISO;
+    t[iso + 1] = MADT_ISO_ENTRY_LEN as u8;
+    t[iso + 2] = 0; // bus 0 (ISA)
+    t[iso + 3] = ISO_IRQ0;
+    put_u32(t, iso + 4, ISO_GSI2);
+    put_u16(t, iso + 8, 0); // flags -- conforming polarity/trigger
     t[9] = checksum(t);
     len
+}
+
+/// HPET description table (ACPI HPET spec): one event timer block at
+/// `HPET_ADDR`, GAS memory-space descriptor, block id advertising 3
+/// comparators + 64-bit counter + legacy-replacement route.
+pub fn emit_hpet(out: &mut [u8; HPET_LEN]) {
+    out.fill(0);
+    sdt_header(out, *b"HPET", HPET_LEN as u32, 1);
+    put_u32(out, 36, HPET_ETBID);
+    // Generic Address Structure @40 (12 bytes): system memory, 64-bit
+    // width, dword access granularity (the register file is dword-
+    // oriented; the guest uses hpet_readl regardless).
+    out[40] = 0; // address space: memory
+    out[41] = 64; // register bit width
+    out[42] = 0; // register bit offset
+    out[43] = 3; // access size: dword
+    put_u64(out, 44, HPET_ADDR);
+    out[52] = 0; // hpet number
+    put_u16(out, 53, HPET_MIN_TICK);
+    out[55] = 0; // page protection: none guaranteed
+    out[9] = checksum(out);
 }
 
 /// DSDT-minimal: header + the empty `\_SB_` scope. Enough AML for the
@@ -184,6 +265,7 @@ pub struct AcpiLayout {
     pub fadt: u64,
     pub madt: u64,
     pub dsdt: u64,
+    pub hpet: u64,
 }
 
 /// Fixed offsets inside the band — each table 16-byte aligned, no
@@ -195,18 +277,21 @@ pub const fn layout(band_base: u64) -> AcpiLayout {
         fadt: band_base + 0x200,
         madt: band_base + 0x400,
         dsdt: band_base + 0x500,
+        hpet: band_base + 0x600,
     }
 }
 
 /// Total emit: the whole table set into one image covering
-/// `[0, 0x600)` of the band — the loader copies it to `band_base`
+/// `[0, 0x700)` of the band -- the loader copies it to `band_base`
 /// verbatim. MADT is written in place so its header length/checksum
 /// reflect the real record count.
-pub const ACPI_IMAGE_LEN: usize = 0x600;
+pub const ACPI_IMAGE_LEN: usize = 0x700;
 
-/// x2APIC records that fit between the MADT and DSDT slots
-/// (0x500 − 0x400 = 256 B ⇒ 13 max — one per vCPU is plenty this phase).
-pub const MADT_MAX_CPUS: usize = 13;
+/// x2APIC records that fit between the MADT and DSDT slots once the
+/// w11 IO-APIC/ISO records land in the same window
+/// (0x500 - 0x400 = 256 B => (256 - 44 - 22) / 16 = 11 max -- one per
+/// vCPU is plenty this phase).
+pub const MADT_MAX_CPUS: usize = 11;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AcpiError {
@@ -238,8 +323,8 @@ pub fn emit_all(
     emit_rsdp(&mut rsdp, l.xsdt);
     image[0..RSDP_LEN].copy_from_slice(&rsdp);
 
-    let mut xsdt = [0u8; SDT_HEADER_LEN + 16];
-    let xsdt_len = emit_xsdt(&mut xsdt, &[l.fadt, l.madt]);
+    let mut xsdt = [0u8; SDT_HEADER_LEN + 24];
+    let xsdt_len = emit_xsdt(&mut xsdt, &[l.fadt, l.madt, l.hpet]);
     image[0x100..0x100 + xsdt_len].copy_from_slice(&xsdt[..xsdt_len]);
 
     let mut fadt = [0u8; FADT_LEN];
@@ -247,12 +332,17 @@ pub fn emit_all(
     image[0x200..0x200 + FADT_LEN].copy_from_slice(&fadt);
 
     // MADT in place — header length tracks `n`, not the slot.
-    let madt_len = MADT_FIXED_LEN + X2APIC_ENTRY_LEN * n;
+    let madt_len =
+        MADT_FIXED_LEN + X2APIC_ENTRY_LEN * n + MADT_IOAPIC_ENTRY_LEN + MADT_ISO_ENTRY_LEN;
     emit_madt(&mut image[0x400..0x400 + madt_len], x2apic_ids);
 
     let mut dsdt = [0u8; DSDT_LEN];
     emit_dsdt(&mut dsdt);
     image[0x500..0x500 + DSDT_LEN].copy_from_slice(&dsdt);
+
+    let mut hpet = [0u8; HPET_LEN];
+    emit_hpet(&mut hpet);
+    image[0x600..0x600 + HPET_LEN].copy_from_slice(&hpet);
 
     Ok(l)
 }

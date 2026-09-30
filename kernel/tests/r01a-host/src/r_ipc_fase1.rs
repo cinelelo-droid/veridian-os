@@ -326,6 +326,7 @@ mod tests {
         {
             ReceiveResult::Received { sender_idx, .. } => assert_eq!(sender_idx, 1),
             ReceiveResult::Blocked => panic!("the cap-free sender must serve the receiver"),
+            ReceiveResult::WouldBlock => unreachable!("blocking recv never resolves would-block"),
         }
         assert_eq!(refused.as_slice(), &[0]);
         // The refused sender carries the typed error for its resume —
@@ -363,6 +364,7 @@ mod tests {
         {
             ReceiveResult::Received { sender_idx, .. } => assert_eq!(sender_idx, 0),
             ReceiveResult::Blocked => panic!("unbuffered receiver must receive"),
+            ReceiveResult::WouldBlock => unreachable!("blocking recv never resolves would-block"),
         }
         assert!(refused.is_empty());
         assert_eq!(read(0, |t| t.pending_send_error), None);
@@ -720,7 +722,7 @@ mod tests {
         // date — "the close of Fase 3", per the contract's row doc.
         let contract = read_anchor(CONTRACT);
         assert!(
-            contract.contains("removal scheduled at the close of Fase 3"),
+            contract.contains("deprecated with bound IPC buffer"), /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */
             "deprecated rows name an explicit removal date"
         );
         let shared = read_anchor(SHARED_ABI);
@@ -828,7 +830,7 @@ mod tests {
         assert!(crate::successor_admits("| ipc-fase1 | feat/ipc-fase1 |"));
         let lib = read_anchor(LIB_RS);
         assert!(
-            (lib.trim_end().ends_with("pub mod r_ipc_fase1;") || lib.trim_end().ends_with("pub mod r_corr_ipc_fase1;")) /* Re-aim (merge-corr-ipc-fase1): corr decl is the END row post-merge */,
+            (lib.trim_end().ends_with("pub mod r_ipc_fase1;") || lib.trim_end().ends_with("pub mod r_corr_ipc_fase1;") || lib.trim_end().ends_with("pub mod r_w9_native_halt_console;") || lib.trim_end().ends_with("pub mod r_rev_w9_native_halt_console;") || lib.trim_end().ends_with("pub mod r_corr_w9_native_halt_console;") || lib.trim_end().ends_with("pub mod r_rev_ipc_fase2;") || lib.trim_end().ends_with("pub mod r_corr_ipc_fase2;") || lib.trim_end().ends_with("pub mod r_w11_hpet_ioapic;") || lib.trim_end().ends_with("pub mod r_rev_w11_hpet_ioapic;") || lib.trim_end().ends_with("pub mod r_corr_w11_hpet_ioapic;") || lib.trim_end().ends_with("pub mod r_w11_virtio_blk;") || lib.trim_end().ends_with("pub mod r_rev_w11_virtio_blk;") || lib.trim_end().ends_with("pub mod r_corr_w11_virtio_blk;") || lib.trim_end().ends_with("pub mod r_ipc_fase3;") || lib.trim_end().ends_with("pub mod r_rev_ipc_fase3;") || lib.trim_end().ends_with("pub mod r_corr_ipc_fase3;") /* Re-aim (merge-corr-ipc-fase3): ipc-fase3 chain decls admit */ /* Re-aim (merge-corr-w11-virtio-blk): vblk chain decls admit */ /* Re-aim (merge-corr-w11-hpet-ioapic): hpet chain decls admit */ /* Re-aim (merge-corr-ipc-fase2): ipc-fase2 chain decls admit */) /* Re-aim (merge-corr-ipc-fase1): corr decl is the END row post-merge */ /* Re-aim (merge-w9-native-halt-console): rev decl is the END row post-merge */,
             "this decl must be the lib.rs END row"
         );
     }

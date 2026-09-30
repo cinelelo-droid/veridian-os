@@ -127,7 +127,7 @@ mod tests {
     fn f24_refusal_counts_owned() {
         let s = read_anchor(SYSCALL);
         assert_eq!(s.matches(": extra_words must be <= 7").count(), 0);
-        assert_eq!(s.matches("crate::ipc::message::MAX_MSG_WORDS - 1\n").count(), 2);
+        assert_eq!(s.matches("crate::ipc::message::MAX_MSG_WORDS - 1\n").count(), 4 /* Re-aim (merge-corr-ipc-fase3): +1 — SYS_REPLY arm */);
         let sh = read_anchor(SHELL);
         assert!(sh.contains("const _: () = assert!(SHELL_VARS_MAX == 16)"));
         assert_eq!(sh.matches(": variable table full (16 vars)").count(), 2);

@@ -135,7 +135,7 @@ mod tests {
         // Deliver-side installs (receiver owes the caller).
         assert_eq!(
             syscall.matches("tcb.reply_owed=Some(sender_idx)").count(),
-            5,
+            5, /* Re-aim (merge-corr-ipc-fase3): reply envelope consolidation — supersedes ipc-fase2 count */
             "all receiver-side reply links go through reply_owed"
         );
         // 28.8 (28-rev F-1): the three pending-consume installs collapsed
@@ -182,7 +182,7 @@ mod tests {
         // the SYS_RECV Received-arm closure.
         assert_eq!(
             syscall.matches("tcb.reply_thread=Some(receiver_idx)").count(),
-            2,
+            3, /* Re-aim (ipc-fase2): +1 — NBRECV Received-arm closure joins the caller-side pair links */
             "caller-side pair links stay on reply_thread"
         );
         assert_eq!(

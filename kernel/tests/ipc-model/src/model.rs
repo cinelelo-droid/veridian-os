@@ -220,6 +220,12 @@ pub struct Thread {
     pub pending: Option<WaitId>,
     /// `pending_send_error` — the error-wake class.
     pub pending_err: Option<u64>,
+    /// IPC-FASE3 — `ipc_reply_lost`: the reply-loss wake class — the
+    /// server this thread was reply-waiting on died, was suspended, or
+    /// had the pairing torn before committing a reply
+    /// (`SYS_ERR_IPC_REPLY_LOST` on consume). Stamped with the reply
+    /// wait's seq like its siblings.
+    pub flag_reply_lost: Option<Seq>,
     /// `reply_owed` — this thread owes a reply to the named caller.
     pub reply_owed: Option<Tid>,
     /// In-flight delivery: this thread popped `wait` and owes the
@@ -251,6 +257,7 @@ impl Thread {
             flag_cancelled: None,
             pending: None,
             pending_err: None,
+            flag_reply_lost: None,
             reply_owed: None,
             in_flight: None,
             caps: 0,
@@ -323,6 +330,18 @@ pub enum Event {
     ReplyRefused { wait: WaitId },
     /// IPC-FASE1 — `SYS_TCB_SET_IPC_BUFFER` (re)binding applied.
     SetWindow { t: Tid, window: Option<u8> },
+    /// IPC-FASE2 — the `SYS_NBSEND`/`SYS_NBRECV` poll's refusal
+    /// evidence: no deliverable peer and the caller was NEVER bound
+    /// — no wait record queued, no deadline armed, `bound_wait`/`run`
+    /// untouched (the `Erred` terminal record marks the resolved
+    /// syscall; the I8 check reads this event).
+    NbWouldBlock { t: Tid, on: Obj, dir: Dir },
+    /// IPC-FASE3 — the reply-loss sweep/discard: `wait`'s pairing to
+    /// `server` was torn (server suspended/recycled, or the reply
+    /// leg's commit found the pairing dead). The waiter's
+    /// `flag_reply_lost` is armed and its deadline disarmed; a Blocked
+    /// owner unblocks, a Suspended one resolves at resume.
+    ReplyLost { wait: WaitId, server: Tid },
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -370,6 +389,12 @@ pub enum Action {
     /// receiver's declared window (`None` = unbind). Refused on an
     /// IPC-blocked TCB (production rejects a target already waiting).
     SetWindow { t: Tid, window: Option<u8> },
+    /// IPC-FASE2 — `SYS_NBSEND`/`SYS_NBRECV` entry: the
+    /// deliver-or-refuse poll (dir ∈ {Send, Recv} only — there is no
+    /// SYS_NBCALL/SYS_NBWAIT). Same consults as `Attempt` (window
+    /// veto, refused-sender sweep), but the no-peer arm resolves to
+    /// `Erred` + `NbWouldBlock` with NO bind.
+    NbAttempt { t: Tid, obj: Obj, dir: Dir },
 }
 
 /// The full model state.
@@ -467,7 +492,9 @@ impl Model {
     /// released at their close step).
     fn locks(&self, a: &Action) -> Locks {
         match *a {
-            Action::Attempt { t, .. } => Locks::NONE.cs().t(t),
+            Action::Attempt { t, .. } | Action::NbAttempt { t, .. } => {
+                Locks::NONE.cs().t(t)
+            }
             Action::Revalidate { wait } => match self.wait(wait) {
                 Some(w) => Locks::NONE.cs().t(w.owner),
                 None => Locks::NONE.cs(),
@@ -632,6 +659,53 @@ impl Model {
                     }
                 }
             }
+            Action::NbAttempt { t, obj, dir } => {
+                // IPC-FASE2 — endpoint doors only (Send/Recv): there is
+                // no SYS_NBCALL/SYS_NBWAIT.
+                let Obj::Endpoint(e) = obj else {
+                    return false;
+                };
+                if !matches!(dir, Dir::Send | Dir::Recv) {
+                    return false;
+                }
+                if e >= N_ENDPOINTS || t >= N_THREADS {
+                    return false;
+                }
+                let th = &self.threads[t];
+                if !th.occupied
+                    || th.run != RunState::Ready
+                    || th.bound_wait.is_some()
+                    || th.in_flight.is_some()
+                    || usize::from(self.attempts) >= MAX_ATTEMPTS
+                    || !self.endpoints[e].alive
+                {
+                    return false;
+                }
+                // The refused-head (Send veto) and no-peer
+                // (NbWouldBlock) arms each push a terminal `Erred`
+                // record; the pop arm doesn't. For Recv the sweep
+                // evicts every non-fitting head first — the poll only
+                // delivers when a live sender survives whose caps the
+                // caller's window holds.
+                let needs_record = match dir {
+                    Dir::Send => match self.first_live_recv(e) {
+                        None => true,
+                        Some(w) => {
+                            !self.window_fits(self.wait(w).unwrap().owner, 2)
+                        }
+                    },
+                    _ => !self.endpoints[e].send_q.iter().copied().any(|id| {
+                        self.wait(id)
+                            .map(|w| {
+                                !self.dead_link(id, w)
+                                    && !w.state.terminal()
+                                    && self.window_fits(t, w.caps)
+                            })
+                            .unwrap_or(false)
+                    }),
+                };
+                !needs_record || self.waits.len() < MAX_WAITS
+            }
             Action::Suspend { t } => {
                 t < N_THREADS
                     && self.threads[t].occupied
@@ -656,7 +730,12 @@ impl Model {
                         || th.in_flight.is_some()
                         || th.flag_timeout.is_some()
                         || th.flag_cancelled.is_some()
-                        || th.flag_destroyed.is_some())
+                        || th.flag_destroyed.is_some()
+                        || th.flag_reply_lost.is_some()
+                        // IPC-FASE3: a live `reply_owed` is IPC state
+                        // — recycling a server tears its clients'
+                        // pairings (the reply-loss sweep).
+                        || th.reply_owed.is_some())
             }
             Action::UnlinkWaiter { t } => {
                 t < N_THREADS && self.unlinks.contains(&t)
@@ -713,6 +792,7 @@ impl Model {
                 let armed = t.flag_timeout.is_some()
                     || t.flag_destroyed.is_some()
                     || t.flag_cancelled.is_some()
+                    || t.flag_reply_lost.is_some()
                     || t.pending == Some(wait)
                     || t.pending_err.is_some();
                 if matches!(a, Action::ConsumeCopyoutFail { .. }) {
@@ -813,6 +893,31 @@ impl Model {
                         if !will_bind || self.waits.len() < MAX_WAITS {
                             push(Action::Attempt { t, obj: Obj::Endpoint(e), dir });
                         }
+                        // IPC-FASE2 — the non-blocking doors: same
+                        // consults, but the no-peer arm resolves
+                        // would-block (a terminal Erred record, no
+                        // bind). Only the refused-head / would-block
+                        // arms need a free record.
+                        let needs_record = match dir {
+                            Dir::Send => match self.first_live_recv(e) {
+                                None => true,
+                                Some(w) => {
+                                    !self.window_fits(self.wait(w).unwrap().owner, 2)
+                                }
+                            },
+                            _ => !self.endpoints[e].send_q.iter().copied().any(|id| {
+                                self.wait(id)
+                                    .map(|w| {
+                                        !self.dead_link(id, w)
+                                            && !w.state.terminal()
+                                            && self.window_fits(t, w.caps)
+                                    })
+                                    .unwrap_or(false)
+                            }),
+                        };
+                        if !needs_record || self.waits.len() < MAX_WAITS {
+                            push(Action::NbAttempt { t, obj: Obj::Endpoint(e), dir });
+                        }
                     }
                     // CALL: binds a send wait (is_call) or instantly
                     // delivers + spawns the reply wait — one extra
@@ -845,7 +950,9 @@ impl Model {
                     || th.in_flight.is_some()
                     || th.flag_timeout.is_some()
                     || th.flag_cancelled.is_some()
-                    || th.flag_destroyed.is_some())
+                    || th.flag_destroyed.is_some()
+                    || th.flag_reply_lost.is_some()
+                    || th.reply_owed.is_some())
             {
                 push(Action::Recycle { t });
             }
@@ -920,6 +1027,7 @@ impl Model {
                 if t.flag_timeout.is_some()
                     || t.flag_destroyed.is_some()
                     || t.flag_cancelled.is_some()
+                    || t.flag_reply_lost.is_some()
                     || t.pending == Some(id)
                     || t.pending_err.is_some()
                 {
@@ -1015,6 +1123,7 @@ impl Model {
     pub fn step(&mut self, a: Action) {
         match a {
             Action::Attempt { t, obj, dir } => self.attempt(t, obj, dir),
+            Action::NbAttempt { t, obj, dir } => self.nb_attempt(t, obj, dir),
             Action::Revalidate { wait } => self.revalidate(wait),
             Action::Deposit { wait } => self.deposit(wait),
             Action::AbortDeposit { wait } => self.abort_deposit(wait),
@@ -1223,6 +1332,104 @@ impl Model {
         }
     }
 
+    /// IPC-FASE2 — `send_nb`/`receive_nb`: the deliver-or-refuse poll.
+    /// The window veto and the refused-sender sweep are byte-identical
+    /// to `attempt`'s; the only difference is the empty-queue arm —
+    /// instead of `bind`, the caller resolves to `NbWouldBlock` + a
+    /// terminal `Erred` record and is never parked.
+    fn nb_attempt(&mut self, t: Tid, obj: Obj, dir: Dir) {
+        self.attempts += 1;
+        match (obj, dir) {
+            (Obj::Endpoint(e), Dir::Send) => {
+                if let Some(w) = self.first_live_recv(e) {
+                    if !self.window_fits(self.wait(w).unwrap().owner, 2) {
+                        let receiver = self.wait(w).unwrap().owner;
+                        let receiver_caps = self.threads[receiver].caps;
+                        let queue_len = self.queue(Obj::Endpoint(e), Dir::Recv).len();
+                        self.log.push(Event::WindowRefused {
+                            wait: w,
+                            receiver,
+                            queue_len,
+                            receiver_caps,
+                        });
+                        self.mark_erred(t, obj, dir);
+                    } else {
+                        self.pop_wait(w, t);
+                        let wm = self.wait_mut(w).unwrap();
+                        wm.caps = 2;
+                        wm.peer_call = false;
+                    }
+                } else {
+                    self.log.push(Event::NbWouldBlock { t, on: obj, dir });
+                    self.mark_erred(t, obj, dir);
+                }
+            }
+            (Obj::Endpoint(e), Dir::Recv) => {
+                // rule 3 — the refused-sender sweep runs identically:
+                // a buffered caller still evicts every sender its
+                // window cannot hold before the poll consults the
+                // queue.
+                loop {
+                    let Some(head) = self.first_live_send_recv(e) else {
+                        break;
+                    };
+                    let hcaps = self.wait(head).unwrap().caps;
+                    if self.window_fits(t, hcaps) {
+                        break;
+                    }
+                    self.queue_mut(Obj::Endpoint(e), Dir::Send).retain(|id| *id != head);
+                    let owner = self.wait(head).unwrap().owner;
+                    if let Some(wm) = self.wait_mut(head) {
+                        wm.linked = false;
+                        wm.state = WaitState::Pending;
+                    }
+                    let th = &mut self.threads[owner];
+                    th.pending_err = Some(ERR_NO_RECV_SLOTS);
+                    th.run = RunState::Ready;
+                    self.log.push(Event::ErrorWake { wait: head });
+                }
+                if let Some(w) = self.first_live_send_recv(e) {
+                    self.pop_wait(w, t);
+                } else {
+                    self.log.push(Event::NbWouldBlock { t, on: obj, dir });
+                    self.mark_erred(t, obj, dir);
+                }
+            }
+            _ => unreachable!("nb_attempt dir/object mismatch"),
+        }
+    }
+
+    /// The resolved-with-error terminal record — the same evidence
+    /// `attempt`'s window-veto arm pushes for a refused blocking
+    /// syscall, reused for both `NbWouldBlock` arms.
+    fn mark_erred(&mut self, t: Tid, on: Obj, dir: Dir) {
+        let owner_gen = self.threads[t].generation;
+        let seq = self.threads[t].block_seq;
+        self.waits.push(Some(Wait {
+            owner: t,
+            owner_gen,
+            seq,
+            on,
+            dir,
+            state: WaitState::Erred,
+            linked: false,
+            armed: false,
+            caps: 0,
+            reply: false,
+            is_call: dir == Dir::Call,
+            peer_call: false,
+            peer: None,
+            peer_gen: None,
+            caps_installed: false,
+            installed_on: None,
+            committed: true,
+            gen_at_commit: None,
+            marked_timeout: false,
+            copyout_ok: None,
+            notif_word: None,
+        }));
+    }
+
     /// Bind+push a fresh wait — `prepare_waiter` + push under CAP_SPACE:
     /// the per-instance seq bump, the `blocked_on` binding, and the
     /// stale-flag clear all happen here.
@@ -1234,6 +1441,7 @@ impl Model {
         th.flag_timeout = None;
         th.flag_destroyed = None;
         th.flag_cancelled = None;
+        th.flag_reply_lost = None;
         th.pending_err = None;
         th.run = RunState::Blocked;
         let id = self.waits.len();
@@ -1513,6 +1721,13 @@ impl Model {
             // F-SCH-REV-1-4: a committed install outranks the cancel
             // flag — the flag is consumed stale and the payload stands.
             if th.pending.is_some() { WaitState::Delivered } else { WaitState::Cancelled }
+        } else if th.flag_reply_lost.is_some() {
+            // IPC-FASE3: the reply-loss wake — after the cancel class,
+            // before the payload classes: a reply wait whose server
+            // pairing tore resolves to `SYS_ERR_IPC_REPLY_LOST` even
+            // when a stale flag names it (mutual exclusion clears the
+            // losers).
+            WaitState::Erred
         } else if th.pending == Some(w) {
             WaitState::Delivered
         } else if th.pending_err.is_some() {
@@ -1543,6 +1758,7 @@ impl Model {
         th.flag_timeout = None;
         th.flag_destroyed = None;
         th.flag_cancelled = None;
+        th.flag_reply_lost = None;
         th.bound_wait = None;
         if resolution == WaitState::Delivered {
             if let Some(wm) = self.wait_mut(w) {
@@ -1613,13 +1829,13 @@ impl Model {
     /// commit hold exactly as production allows.
     fn suspend(&mut self, t: Tid) {
         let bound = self.threads[t].bound_wait;
-        // The reply phase is unresolved even though the send-side
-        // commit ran — a reply-blocked caller cancels like any other
-        // bound wait (production's `reply_thread.is_none()` on the
-        // suspended caller).
+        // IPC-FASE3 (F-IPC3-REV-1): a reply-bound wait IS a committed
+        // install — production's suspend gate refuses the cancel arm
+        // while `reply_thread.is_some()` (scheduler.rs:3459), so the
+        // model's `committed` term covers `w.reply`.
         let committed = bound
             .and_then(|w| self.wait(w))
-            .map(|w| w.committed && !w.reply)
+            .map(|w| w.committed || w.reply)
             .unwrap_or(false);
         let wait_seq = bound.and_then(|w| self.wait(w).map(|w| w.seq));
         let linked = bound
@@ -1636,6 +1852,10 @@ impl Model {
             self.unlinks.push(t);
         }
         self.log.push(Event::Suspend { owner: t, wait: bound });
+        // IPC-FASE3: suspending a server kills its reply channel —
+        // the post-hold `wake_reply_waiters_of` sweep arms the typed
+        // REPLY_LOST wake on every client still paired to it.
+        self.lose_reply_waiters(t);
     }
 
     /// The suspend mark's post-hold unlink — `remove_thread_from_ipc_queues`
@@ -1694,6 +1914,11 @@ impl Model {
                 }
             }
         }
+        // IPC-FASE3: the slot's death sweeps its reply waiters BEFORE
+        // the incarnation resets — `wake_reply_waiters_of` under
+        // delete/mark_dying/fault-reply arms REPLY_LOST on every client
+        // whose pairing still names this slot.
+        self.lose_reply_waiters(t);
         let th = &mut self.threads[t];
         th.generation += 1;
         th.recycles += 1;
@@ -1702,6 +1927,7 @@ impl Model {
         th.flag_timeout = None;
         th.flag_destroyed = None;
         th.flag_cancelled = None;
+        th.flag_reply_lost = None;
         th.pending = None;
         th.pending_err = None;
         th.reply_owed = None;
@@ -1782,6 +2008,84 @@ impl Model {
             th.pending = Some(w);
             th.run = RunState::Ready;
             self.log.push(Event::ReplyDeliver { wait: w });
+        } else {
+            // IPC-FASE3: the reply leg's discard arm — the owed
+            // binding was already consumed; when the client's pairing
+            // still names the server (its bound wait is this reply
+            // wait) tear it down: `reply_thread` consumed
+            // (`w.peer = None`), `ipc_reply_lost` armed, the armed
+            // deadline disarmed. A suspended owner keeps the flag and
+            // resolves it at resume; a blocked one unblocks now.
+            let owner = wait.owner;
+            if self.threads[owner].bound_wait == Some(w) {
+                // IPC-FASE3 (F-IPC3-REV-2): the pairing tears for every
+                // matching target, but the loss wake arms only while
+                // the owner is still parked in the wait — Suspended is
+                // the only in-wait state this arm can meet (a live
+                // Blocked owner satisfies `ok` above and delivers; an
+                // exited owner gets no flag — it would fire on its
+                // next unrelated wait).
+                let th = &mut self.threads[owner];
+                if th.run == RunState::Suspended {
+                    th.flag_reply_lost = Some(wait.seq);
+                }
+                if th.run == RunState::Blocked {
+                    th.run = RunState::Ready;
+                }
+                if let Some(wm) = self.wait_mut(w) {
+                    wm.peer = None;
+                    wm.armed = false;
+                }
+                if let Some(recv) = wait.peer {
+                    self.log.push(Event::ReplyLost { wait: w, server: recv });
+                }
+            }
+        }
+    }
+
+    /// IPC-FASE3 — `wake_reply_waiters_of`: arm the reply-loss wake on
+    /// every client whose reply pairing still names `server`
+    /// (`reply_thread == Some(server)` ≡ `w.reply && Detached &&
+    /// w.peer == Some(server)` and the owner still bound to the wait —
+    /// a consumed client's pairing died at its consume). The flag is
+    /// armed and the pairing consumed inside the mark; only a Blocked
+    /// owner unblocks (the suspended arm resolves at its resume).
+    fn lose_reply_waiters(&mut self, server: Tid) {
+        let waiters: Vec<WaitId> = self
+            .waits
+            .iter()
+            .enumerate()
+            .filter_map(|(id, o)| {
+                o.as_ref().and_then(|w| {
+                    (w.reply
+                        && w.state == WaitState::Detached
+                        && w.peer == Some(server)
+                        && self.threads[w.owner].occupied
+                        && self.threads[w.owner].bound_wait == Some(id)
+                        && matches!(
+                            self.threads[w.owner].run,
+                            RunState::Blocked | RunState::Suspended
+                        ))
+                    .then_some(id)
+                })
+            })
+            .collect();
+        for id in waiters {
+            let owner = self.wait(id).unwrap().owner;
+            let seq = self.wait(id).unwrap().seq;
+            {
+                let wm = self.wait_mut(id).unwrap();
+                wm.peer = None;
+                // the sweep disarms the armed deadline under the same
+                // mark — a queued TimerEvent dies unmatched.
+                wm.armed = false;
+            }
+            let th = &mut self.threads[owner];
+            th.flag_reply_lost = Some(seq);
+            if th.run == RunState::Blocked {
+                th.run = RunState::Ready;
+            }
+            self.log.push(Event::ReplyLost { wait: id, server });
         }
     }
 }
@@ -1797,6 +2101,7 @@ mod smoke {
         assert!(acts.iter().all(|a| matches!(
             a,
             Action::Attempt { .. }
+                | Action::NbAttempt { .. }
                 | Action::Destroy { .. }
                 | Action::Signal { .. }
                 | Action::SetWindow { .. }
@@ -1935,5 +2240,278 @@ mod smoke {
         assert!(matches!(m.log.last(), Some(Event::ReplyRefused { .. })));
         assert_eq!(m.wait(reply_id).unwrap().state, WaitState::Detached);
         assert_eq!(m.threads[1].reply_owed, Some(0));
+    }
+
+    // ── IPC-FASE3 — reply-loss wake + torn-pairing discard ─────────
+
+    /// Call-and-pair helper: client t=0 calls a blocked server t=1;
+    /// returns the spawned reply wait's id. Post-state: server's recv
+    /// wait Pending (not yet consumed), client's reply wait Detached,
+    /// `threads[1].reply_owed == Some(0)`.
+    fn call_pair() -> (Model, WaitId) {
+        let mut m = Model::new();
+        m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Recv });
+        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Call });
+        assert_eq!(m.wait(0).unwrap().state, WaitState::Popped);
+        m.step(Action::Revalidate { wait: 0 });
+        m.step(Action::Deposit { wait: 0 });
+        m.step(Action::Commit { wait: 0 });
+        let reply_id = (0..m.waits.len())
+            .find(|id| m.wait(*id).map(|w| w.reply).unwrap_or(false))
+            .expect("reply wait spawned");
+        assert_eq!(m.wait(reply_id).unwrap().state, WaitState::Detached);
+        assert_eq!(m.threads[1].reply_owed, Some(0));
+        assert_eq!(m.threads[0].run, RunState::Blocked);
+        (m, reply_id)
+    }
+
+    /// Server suspended while the client reply-waits: the sweep arms
+    /// `flag_reply_lost` on the client, tears the pairing, disarms the
+    /// armed deadline, and unblocks the client — the consume resolves
+    /// the typed error (Erred), never a wait-forever.
+    #[test]
+    fn directed_reply_lost_server_suspend_wakes_client() {
+        let (mut m, rw) = call_pair();
+        let seq = m.wait(rw).unwrap().seq;
+        // the server is still blocked on its pending recv wait — the
+        // suspend mark + the post-hold reply-loss sweep are one step.
+        m.step(Action::Suspend { t: 1 });
+        assert_eq!(m.threads[1].run, RunState::Suspended);
+        assert!(matches!(
+            m.log.last(),
+            Some(Event::ReplyLost { wait, server: 1 }) if *wait == rw
+        ));
+        assert_eq!(m.threads[0].flag_reply_lost, Some(seq));
+        assert_eq!(m.wait(rw).unwrap().peer, None);
+        assert!(!m.wait(rw).unwrap().armed);
+        assert_eq!(m.threads[0].run, RunState::Ready);
+        // the torn pairing can never deliver — ReplyDeliver is dead.
+        assert!(!m.is_enabled(&Action::ReplyDeliver { wait: rw }));
+        m.step(Action::Consume { wait: rw });
+        assert_eq!(m.wait(rw).unwrap().state, WaitState::Erred);
+        assert!(crate::explore::check(&m).is_empty());
+    }
+
+    /// Same shape via slot recycle (server death): the client's reply
+    /// wait resolves REPLY_LOST, the recycled slot owes nothing.
+    #[test]
+    fn directed_reply_lost_server_recycle_wakes_client() {
+        let (mut m, rw) = call_pair();
+        let seq = m.wait(rw).unwrap().seq;
+        m.step(Action::Recycle { t: 1 });
+        // the sweep's arm precedes the Recycle event it ran inside.
+        assert!(m.log.iter().any(|e| matches!(
+            e,
+            Event::ReplyLost { wait, server: 1 } if *wait == rw
+        )));
+        assert_eq!(m.threads[0].flag_reply_lost, Some(seq));
+        assert_eq!(m.threads[0].run, RunState::Ready);
+        assert_eq!(m.threads[1].reply_owed, None);
+        assert!(!m.is_enabled(&Action::ReplyDeliver { wait: rw }));
+        m.step(Action::Consume { wait: rw });
+        assert_eq!(m.wait(rw).unwrap().state, WaitState::Erred);
+        assert!(crate::explore::check(&m).is_empty());
+    }
+
+    /// Torn-pairing discard: the reply leg's commit consult finds the
+    /// client suspended — the reply-bound wait is a committed install
+    /// so no cancel flag arms (production's `reply_thread.is_none()`
+    /// gate). The discard tears the pairing and arms the reply-loss
+    /// flag; the suspended client resolves `SYS_ERR_IPC_REPLY_LOST`
+    /// (Erred) at its resume consume.
+    #[test]
+    fn directed_reply_discard_on_torn_pairing() {
+        let (mut m, rw) = call_pair();
+        m.step(Action::Suspend { t: 0 });
+        assert_eq!(m.threads[0].run, RunState::Suspended);
+        assert!(m.threads[0].flag_cancelled.is_none());
+        // the server's reply leg still sees the owed binding — it runs
+        // the discard arm: pairing torn, loss flag armed on the
+        // suspended client (resolves at resume).
+        m.step(Action::ReplyDeliver { wait: rw });
+        assert!(matches!(
+            m.log.last(),
+            Some(Event::ReplyLost { wait, server: 1 }) if *wait == rw
+        ));
+        assert_eq!(m.wait(rw).unwrap().peer, None);
+        assert!(m.threads[0].flag_reply_lost.is_some());
+        assert_eq!(m.threads[0].run, RunState::Suspended);
+        assert_eq!(m.threads[1].reply_owed, None);
+        m.step(Action::Resume { t: 0 });
+        m.step(Action::Consume { wait: rw });
+        // the reply-loss class owns the consume — no cancel flag ever
+        // armed on a reply-bound wait (production resolves
+        // SYS_ERR_IPC_REPLY_LOST = WaitState::Erred).
+        assert_eq!(m.wait(rw).unwrap().state, WaitState::Erred);
+        assert_eq!(m.threads[0].flag_reply_lost, None);
+        assert!(crate::explore::check(&m).is_empty());
+    }
+
+    // ── IPC-FASE2 — the non-blocking doors + I8 directed pins ───────
+
+    /// NBSEND on an empty endpoint resolves would-block: the caller
+    /// never parks — `Ready`+unbound, the only evidence a terminal
+    /// `Erred` record and the `NbWouldBlock` event.
+    #[test]
+    fn directed_nb_send_would_block_caller_untouched() {
+        let mut m = Model::new();
+        m.step(Action::NbAttempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Send });
+        assert!(matches!(
+            m.log.last(),
+            Some(Event::NbWouldBlock { t: 0, on: Obj::Endpoint(0), dir: Dir::Send })
+        ));
+        assert_eq!(m.wait(0).unwrap().state, WaitState::Erred);
+        assert!(!m.wait(0).unwrap().linked);
+        assert!(!m.wait(0).unwrap().armed);
+        assert_eq!(m.threads[0].run, RunState::Ready);
+        assert_eq!(m.threads[0].bound_wait, None);
+        assert!(m.endpoints[0].send_q.is_empty());
+        assert!(crate::explore::check(&m).is_empty());
+    }
+
+    /// NBRECV on an empty endpoint — same refusal shape.
+    #[test]
+    fn directed_nb_recv_would_block_caller_untouched() {
+        let mut m = Model::new();
+        m.step(Action::NbAttempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv });
+        assert!(matches!(
+            m.log.last(),
+            Some(Event::NbWouldBlock { t: 0, dir: Dir::Recv, .. })
+        ));
+        assert_eq!(m.wait(0).unwrap().state, WaitState::Erred);
+        assert_eq!(m.threads[0].run, RunState::Ready);
+        assert_eq!(m.threads[0].bound_wait, None);
+        assert!(m.endpoints[0].recv_q.is_empty());
+        assert!(crate::explore::check(&m).is_empty());
+    }
+
+    /// An NB send to a parked receiver delivers verbatim — the same
+    /// pop → revalidate → commit pipeline as the blocking door.
+    #[test]
+    fn directed_nb_send_delivers_through() {
+        let mut m = Model::new();
+        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv });
+        assert_eq!(m.wait(0).unwrap().state, WaitState::Queued);
+        m.step(Action::NbAttempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Send });
+        assert_eq!(m.wait(0).unwrap().state, WaitState::Popped);
+        // the NB sender left no record — it resolved immediately.
+        assert_eq!(m.threads[1].run, RunState::Ready);
+        assert_eq!(m.threads[1].bound_wait, None);
+        m.step(Action::Revalidate { wait: 0 });
+        m.step(Action::Deposit { wait: 0 });
+        m.step(Action::Commit { wait: 0 });
+        m.step(Action::Unblock { wait: 0 });
+        m.step(Action::Consume { wait: 0 });
+        assert_eq!(m.wait(0).unwrap().state, WaitState::Delivered);
+        assert_eq!(m.threads[0].caps, 2);
+        assert!(crate::explore::check(&m).is_empty());
+    }
+
+    /// An NB recv pops a parked sender — the sweep fits, the same
+    /// commit pipeline delivers.
+    #[test]
+    fn directed_nb_recv_pops_queued_sender() {
+        let mut m = Model::new();
+        m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Send });
+        assert_eq!(m.wait(0).unwrap().state, WaitState::Queued);
+        m.step(Action::NbAttempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv });
+        assert_eq!(m.wait(0).unwrap().state, WaitState::Popped);
+        assert_eq!(m.threads[0].run, RunState::Ready);
+        m.step(Action::Revalidate { wait: 0 });
+        m.step(Action::Deposit { wait: 0 });
+        m.step(Action::Commit { wait: 0 });
+        m.step(Action::Unblock { wait: 0 });
+        m.step(Action::Consume { wait: 0 });
+        assert_eq!(m.wait(0).unwrap().state, WaitState::Delivered);
+        assert!(crate::explore::check(&m).is_empty());
+    }
+
+    /// The window veto fires identically on the NB door: a buffered
+    /// receiver whose window refuses is never popped — NO_RECV_SLOTS,
+    /// not WOULD_BLOCK.
+    #[test]
+    fn directed_nb_send_window_veto_identical() {
+        let mut m = Model::new();
+        m.step(Action::SetWindow { t: 0, window: Some(0) });
+        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv });
+        m.step(Action::NbAttempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Send });
+        assert!(matches!(
+            m.log.last(),
+            Some(Event::WindowRefused { wait: 0, receiver: 0, .. })
+        ));
+        // receiver still queued; the NB sender resolved refused.
+        assert_eq!(m.wait(0).unwrap().state, WaitState::Queued);
+        assert_eq!(m.wait(1).unwrap().state, WaitState::Erred);
+        assert_eq!(m.threads[1].run, RunState::Ready);
+        assert!(crate::explore::check(&m).is_empty());
+    }
+
+    /// The refused-sender sweep runs on NBRECV too: a buffered caller
+    /// evicts the non-fitting sender, then finds the queue empty and
+    /// resolves would-block — the sender still learns NO_RECV_SLOTS.
+    #[test]
+    fn directed_nb_recv_sweep_then_would_block() {
+        let mut m = Model::new();
+        m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Send });
+        m.step(Action::SetWindow { t: 0, window: Some(0) });
+        m.step(Action::NbAttempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv });
+        // swept sender parked-error'd exactly like RECV's sweep…
+        assert_eq!(m.wait(0).unwrap().state, WaitState::Pending);
+        assert_eq!(m.threads[1].pending_err, Some(ERR_NO_RECV_SLOTS));
+        // …and the NB caller resolved would-block, never parked.
+        assert!(matches!(
+            m.log.last(),
+            Some(Event::NbWouldBlock { t: 0, dir: Dir::Recv, .. })
+        ));
+        assert_eq!(m.wait(1).unwrap().state, WaitState::Erred);
+        assert_eq!(m.threads[0].run, RunState::Ready);
+        assert_eq!(m.threads[0].bound_wait, None);
+        assert!(crate::explore::check(&m).is_empty());
+    }
+
+    /// NB attempts exist only on endpoint Send/Recv — Call/Wait dirs
+    /// and notification objects are never enabled.
+    #[test]
+    fn directed_nb_attempt_surface_is_send_recv_only() {
+        let m = Model::new();
+        for dir in [Dir::Call, Dir::Wait] {
+            assert!(!m.is_enabled(&Action::NbAttempt {
+                t: 0,
+                obj: Obj::Endpoint(0),
+                dir
+            }));
+        }
+        assert!(!m.is_enabled(&Action::NbAttempt {
+            t: 0,
+            obj: Obj::Notif(0),
+            dir: Dir::Wait
+        }));
+        assert!(!m.is_enabled(&Action::NbAttempt {
+            t: 0,
+            obj: Obj::Notif(0),
+            dir: Dir::Recv
+        }));
+    }
+
+    /// A would-blocked caller is immediately re-attemptable — the poll
+    /// left nothing behind (I8's the poll's own evidence).
+    #[test]
+    fn directed_nb_would_block_then_retry_succeeds() {
+        let mut m = Model::new();
+        m.step(Action::NbAttempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv });
+        assert_eq!(m.wait(0).unwrap().state, WaitState::Erred);
+        // a send parks…
+        m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Send });
+        assert_eq!(m.wait(1).unwrap().state, WaitState::Queued);
+        // …and the SAME caller polls again — now it delivers.
+        m.step(Action::NbAttempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv });
+        assert_eq!(m.wait(1).unwrap().state, WaitState::Popped);
+        m.step(Action::Revalidate { wait: 1 });
+        m.step(Action::Deposit { wait: 1 });
+        m.step(Action::Commit { wait: 1 });
+        m.step(Action::Unblock { wait: 1 });
+        m.step(Action::Consume { wait: 1 });
+        assert_eq!(m.wait(1).unwrap().state, WaitState::Delivered);
+        assert!(crate::explore::check(&m).is_empty());
     }
 }

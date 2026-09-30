@@ -228,11 +228,11 @@ mod tests {
             assert!(dep.contains(needle), "deposit gate lost `{needle}`");
         }
         // Reply leg narrows Endpoint/Notification to ∩{WRITE}.
-        let rl = fn_body(&space, "fn reply_leg_delivered_cap(");
+        let rl = fn_body(&space, "fn deposit_ipc_caps_reply_transactional(" /* Re-aim (merge-corr-ipc-fase3): reply-leg narrowing arm + IpcDepositLeg removed by IPC-FASE3 — verbatim plan_leg delivery */);
         assert!(
-            rl.contains("CapType::Endpoint | CapType::Notification")
-                && rl.contains("cap.mint(CapRights::WRITE, cap.badge)"),
-            "reply-leg narrowing gone"
+            !rl.contains("cap.mint(CapRights::WRITE, cap.badge)")
+                && rl.contains("delivered[index] = Some(cap.clone())"),
+            "reply leg must deliver verbatim (IPC-FASE3)"
         );
     }
 

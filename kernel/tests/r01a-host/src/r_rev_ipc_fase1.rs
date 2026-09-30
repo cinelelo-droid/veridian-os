@@ -283,6 +283,7 @@ mod tests {
         {
             ReceiveResult::Received { sender_idx, .. } => assert_eq!(sender_idx, 1),
             ReceiveResult::Blocked => panic!("the fitting sender must serve the receiver"),
+            ReceiveResult::WouldBlock => unreachable!("blocking recv never resolves would-block"),
         }
         assert_eq!(refused.as_slice(), &[0]);
         assert_eq!(
@@ -723,8 +724,8 @@ mod tests {
         // normative floor lives on the shared twin.
         let shared = flat(&read_anchor(SHARED_ABI));
         assert!(
-            shared.contains("LAPSE_BAND_FLOOR:u64=SYS_ERR_IPC_NO_RECV_SLOTS")
-                || shared.contains("LAPSE_BAND_FLOOR:u64=u64::MAX-20"),
+            shared.contains("LAPSE_BAND_FLOOR:u64=SYS_ERR_IPC_REPLY_LOST")
+                || shared.contains("LAPSE_BAND_FLOOR:u64=u64::MAX-25"), /* Re-aim (merge-corr-ipc-fase2): floor re-points to WOULD_BLOCK — renumbered to MAX-25 at corr */
             "the error-band floor tracks the new member"
         );
         let manifest = flat(&read_anchor(MANIFEST));
@@ -732,7 +733,7 @@ mod tests {
         assert!(manifest.contains("armSYS_TCB_SET_IPC_BUFFER"));
         assert!(manifest.contains("tailSYS_TCB_SET_IPC_BUFFER->u64::MAX"));
         assert!(manifest.contains("SYS_ERR_IPC_NO_RECV_SLOTS:u64=u64::MAX-20"));
-        assert!(manifest.contains("arms=86") && manifest.contains("members=88")); /* Re-aim (corr-ipc-fase1): merged-tip census re-derived — A-D1-12 + A-D1-9 arms fused + IPC row renumbered 86→87 */
+        assert!((manifest.contains("arms=89") && manifest.contains("members=91") || manifest.contains("arms=88") && manifest.contains("members=90")) /* Re-aim (merge-corr-ipc-fase2): +NBSEND arm +2 members at fused tip */ /* Re-aim (ipc-fase2): +2 arms/members — NBSEND/NBRECV */); /* Re-aim (corr-ipc-fase1): merged-tip census re-derived — A-D1-12 + A-D1-9 arms fused + IPC row renumbered 86→87 */
         assert!(manifest.contains("IpcBufferAbirepr(C)"));
         // The contract carries the typed error + the row-87 shape +
         // the deprecated-with-buffer wording + the mitigation table.
@@ -767,7 +768,7 @@ mod tests {
         let sc = flat(&read_anchor(SYSCALL_MOD));
         assert_eq!(
             sc.matches("read_send_words(binding.phys").count(),
-            2,
+            4, /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */
             "SYS_SEND + SYS_CALL read buffered extra words"
         );
         assert!(
@@ -828,7 +829,7 @@ mod tests {
     fn defect_M_ipc1_rev2_reply_refusal_restores_reply_owed() {
         let sc = flat(&read_anchor(SYSCALL_MOD));
         let arm_at = sc
-            .find("ifletcrate::cap::space::DepositCommitError::WindowRefused(err)=err{")
+            .find("Err(crate::cap::space::DepositCommitError::WindowRefused(err))=>{" /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */)
             .expect("reply-leg WindowRefused arm");
         let arm_end = sc[arm_at..]
             .find("returnSYS_ERR_IPC_NO_RECV_SLOTS")

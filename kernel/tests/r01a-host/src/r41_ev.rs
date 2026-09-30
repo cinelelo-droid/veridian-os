@@ -64,11 +64,11 @@ mod tests {
         // widening comments shifted the wrapper +3 — the cited line is
         // now :538.
         // Re-aim (a-init-corr): the F-INIT-1-1 shared helper + refuse
-        // legs shifted the wrapper +21 — the cited line is now :559.
+        // legs shifted the wrapper +21 — the cited line is now :635. /* Re-aim (ipc-fase2): NB arms grew mod.rs — :635 */
         assert_eq!(
             line + 1,
-            559,
-            "virtio_dma_unmap drifted off the cited line :559"
+            635, /* Re-aim (ipc-fase2) */
+            "virtio_dma_unmap drifted off the cited line :635"
         );
     }
 
@@ -208,7 +208,7 @@ mod tests {
         // info + authored frames); the relocation mechanism itself is
         // unchanged.
         assert!(
-            src.contains("base: 3888,") && src.contains("limit: 3954,") /* Re-aim (w9-native-halt-console): 3952 -> 3954 */,
+            src.contains("base: 3888,") && src.contains("limit: 3960,") /* Re-aim (merge-corr-w11-virtio-blk): stage_span 3956->3960 (+4 vblk legs) */ /* Re-aim (w9-native-halt-console): 3952 -> 3954 */ /* Re-aim (merge-corr-w11-hpet-ioapic): 3954 -> 3956 — hpet/ioapic/insn staged slots */,
             "the vmm stage_span relocation drifted"
         );
         assert!(

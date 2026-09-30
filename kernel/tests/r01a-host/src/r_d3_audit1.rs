@@ -210,8 +210,9 @@ mod tests {
         // deposit — `reply_leg_delivered_cap` in `cap/space.rs`.
         let space = flat(&read_anchor(CAPSPACE));
         assert!(
-            space.contains("CapType::Endpoint|CapType::Notification=>{cap.mint(CapRights::WRITE,cap.badge)}"),
-            "the reply-leg WRITE mint moved"
+            !space.contains("CapType::Endpoint|CapType::Notification=>{cap.mint(CapRights::WRITE,cap.badge)}")
+                && space.contains("delivered[index]=Some(cap.clone());"),
+            "the reply leg lost verbatim delivery (IPC-FASE3)"
         );
         // WRITE suffices for SYS_SEND + SYS_CALL; READ gates RECV.
         let ksys = flat(&read_anchor(KSYSCALL));

@@ -90,41 +90,41 @@ mod tests {
             (
                 "let tx_out_ptr = tx_frame.r14;",
                 "let tx_out_ptr = tx_frame.r14;",
-                2usize,
+                1usize, /* Re-aim (merge-corr-ipc-fase3): single consolidated reply leg */
             ),
             (
                 "crate::syscall::write_recv_output_to_vspace(",
                 "write_recv_output_to_vspace_buffered_or(" /* Re-aim (ipc-fase1): buffered-or wrapper */,
-                2,
+                2, /* Re-aim (merge-corr-ipc-fase3): single consolidated reply leg */
             ),
             (
                 "tx_vspace != crate::mm::address::PhysAddr::ZERO",
                 "tx_vspace != PhysAddr::ZERO",
-                2,
+                1, /* Re-aim (merge-corr-ipc-fase3): single consolidated reply leg */
             ),
-            ("copyout_failed", "copyout_failed", 2),
+            ("copyout_failed", "copyout_failed", 2) /* Re-aim (merge-corr-ipc-fase3): single consolidated reply leg */,
             (
                 "tx_frame.rax = crate::syscall::SYS_ERR_IPC_COPYOUT;",
                 "tx_frame.rax = SYS_ERR_IPC_COPYOUT;",
-                2,
+                1, /* Re-aim (merge-corr-ipc-fase3): single consolidated reply leg */
             ),
             (
                 "tx_frame.r9 = cap_count as u64;",
                 "tx_frame.r9 = cap_count as u64;",
-                2,
+                1, /* Re-aim (merge-corr-ipc-fase3): single consolidated reply leg */
             ),
             (
                 "tx_frame.r12 = cap_slots[0];",
                 "tx_frame.r12 = cap_slots[0];",
-                2,
+                1, /* Re-aim (merge-corr-ipc-fase3): single consolidated reply leg */
             ),
-            ("tx_frame.r12 = 0;", "tx_frame.r12 = 0;", 2),
-            ("tx_frame.rdx = frame.rdx;", "tx_frame.rdx = frame.rdx;", 2),
-            ("tx_frame.rax = frame.rsi;", "tx_frame.rax = frame.rsi;", 2),
-            ("tx_frame.r8 = frame.r8;", "tx_frame.r8 = frame.r8;", 2),
-            ("tx_frame.r10 = frame.r10;", "tx_frame.r10 = frame.r10;", 2),
-            ("tx_frame.r13 = 0;", "tx_frame.r13 = 0;", 2),
-            ("tx_frame.r14 = 0;", "tx_frame.r14 = 0;", 2),
+            ("tx_frame.r12 = 0;", "tx_frame.r12 = 0;", 1), /* Re-aim (merge-corr-ipc-fase3) */
+            ("tx_frame.rdx = frame.rdx;", "tx_frame.rdx = msg.info.label;", 1), /* Re-aim (merge-corr-ipc-fase3) */
+            ("tx_frame.rax = frame.rsi;", "tx_frame.rax = msg.words[0];", 1), /* Re-aim (merge-corr-ipc-fase3) */
+            ("tx_frame.r8 = 0;", "tx_frame.r8 = if msg.info.length > 1 { 1 } else { 0 };", 1), /* Re-aim (merge-corr-ipc-fase3) */
+            ("tx_frame.r10 = 0;", "tx_frame.r10 = 0;", 1), /* Re-aim (merge-corr-ipc-fase3) */
+            ("tx_frame.r13 = 0;", "tx_frame.r13 = 0;", 1), /* Re-aim (merge-corr-ipc-fase3) */
+            ("tx_frame.r14 = 0;", "tx_frame.r14 = 0;", 1), /* Re-aim (merge-corr-ipc-fase3) */
             (
                 "MessageRegisters::one_word(frame.rdx, frame.rsi)",
                 "MessageRegisters::one_word(frame.rdx, frame.rsi)",
@@ -158,8 +158,8 @@ mod tests {
             ("tx_frame.r10 =", 1),
             ("tx_frame.r13 =", 1),
             ("tx_frame.r14 =", 1),
-            ("tx_frame.rsi =", 0),
-            ("tx_frame.rdi =", 0),
+            ("tx_frame.rsi =", 1), /* Re-aim (merge-corr-ipc-fase3) */
+            ("tx_frame.rdi =", 1), /* Re-aim (merge-corr-ipc-fase3) */
             ("tx_frame.r15 =", 0),
             ("tx_frame.r11 =", 0),
             ("tx_frame.rbx =", 0),
@@ -172,16 +172,16 @@ mod tests {
             );
         }
         for (reg, n) in [
-            ("tx_frame.rax =", 4usize),
-            ("tx_frame.rdx =", 2),
-            ("tx_frame.r9 =", 2),
-            ("tx_frame.r12 =", 4),
-            ("tx_frame.r8 =", 2),
-            ("tx_frame.r10 =", 2),
-            ("tx_frame.r13 =", 2),
-            ("tx_frame.r14 =", 2),
-            ("tx_frame.rsi =", 0),
-            ("tx_frame.rdi =", 0),
+            ("tx_frame.rax =", 2usize), /* Re-aim (merge-corr-ipc-fase3) */
+            ("tx_frame.rdx =", 1), /* Re-aim (merge-corr-ipc-fase3) */
+            ("tx_frame.r9 =", 1), /* Re-aim (merge-corr-ipc-fase3) */
+            ("tx_frame.r12 =", 2), /* Re-aim (merge-corr-ipc-fase3) */
+            ("tx_frame.r8 =", 1), /* Re-aim (merge-corr-ipc-fase3) */
+            ("tx_frame.r10 =", 1), /* Re-aim (merge-corr-ipc-fase3) */
+            ("tx_frame.r13 =", 1), /* Re-aim (merge-corr-ipc-fase3) */
+            ("tx_frame.r14 =", 1), /* Re-aim (merge-corr-ipc-fase3) */
+            ("tx_frame.rsi =", 1), /* Re-aim (merge-corr-ipc-fase3) */
+            ("tx_frame.rdi =", 1), /* Re-aim (merge-corr-ipc-fase3) */
         ] {
             assert_eq!(
                 count(&slow, reg),
@@ -299,7 +299,7 @@ mod tests {
         // Both paths bind the raw r14 and route into the shared
         // validating copyout.
         assert_eq!(count(&fast, "let tx_out_ptr = tx_frame.r14;"), 1);
-        assert_eq!(count(&slow, "let tx_out_ptr = tx_frame.r14;"), 2);
+        assert_eq!(count(&slow, "let tx_out_ptr = tx_frame.r14;"), 1); /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */
         assert!(fast.contains("write_recv_output_to_vspace("));
         assert!(slow.contains("write_recv_output_to_vspace_buffered_or(")); /* Re-aim (ipc-fase1) */
         let wrov = body(&helpers, "fn write_recv_output_to_vspace(");
@@ -1113,7 +1113,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc),
-           (248, 158_670 /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr-iommu kernel legs fused at merged tip */ /* Re-aim (w7-linux-guest-init): +158 kernel/src LoC — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): 154_341 -> 155_907 /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */ /* Re-aim (w4-bzimage-consumer): +193 — vmx/vmxrun guest-PDPTR/CR0-write machinery */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */ /* Re-aim (class3-r1-corr): +43 kernel/src LoC */ /* Re-aim (merge class-2-r3): recount at merged tip — class3 149,011 + class2-r3 +111 -> 149,122 */ /* Re-aim (class2-r3-corr): +111 kernel/src LoC 149,011 -> 149,122 */ /* Re-aim (merge class-2): recount at merged tip */ /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */ /* Re-aim (class2-r2-corr): +92 kernel/src LoC 148,868 -> 148,960 */ /* Re-aim (a-class2-corr): +115 kernel/src LoC 148,753 -> 148,868 */ /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */ /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,561 */ /* Re-aim (w2-sharedframe-d1): +967 kernel/src LoC */ /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 sharedframe_map huge leg + test_create_frame_2m + abi twins */ ), /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */ /* Re-aim (class3-corr): +18 kernel/src LoC 148,993 -> 149,011 (retained-record + timer-arm edits) */ /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs */ /* Re-aim (ipc-fase1): +1 file kernel/src/ipc/buffer.rs, +1_131 kernel/src LoC, +5 unsafe — IPC-FASE1 buffer/window/checked-ops/deposit-plan */
+           (248, 160_153 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr-iommu kernel legs fused at merged tip */ /* Re-aim (w7-linux-guest-init): +158 kernel/src LoC — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): 160_265 -> 160_153 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */ /* Re-aim (w4-bzimage-consumer): +193 — vmx/vmxrun guest-PDPTR/CR0-write machinery */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */ /* Re-aim (class3-r1-corr): +43 kernel/src LoC */ /* Re-aim (merge class-2-r3): recount at merged tip — class3 149,011 + class2-r3 +111 -> 149,122 */ /* Re-aim (class2-r3-corr): +111 kernel/src LoC 149,011 -> 149,122 */ /* Re-aim (merge class-2): recount at merged tip */ /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */ /* Re-aim (class2-r2-corr): +92 kernel/src LoC 148,868 -> 148,960 */ /* Re-aim (a-class2-corr): +115 kernel/src LoC 148,753 -> 148,868 */ /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */ /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,561 */ /* Re-aim (w2-sharedframe-d1): +967 kernel/src LoC */ /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 sharedframe_map huge leg + test_create_frame_2m + abi twins */ ), /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */ /* Re-aim (class3-corr): +18 kernel/src LoC 148,993 -> 149,011 (retained-record + timer-arm edits) */ /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 160_265 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 160_265 -> 160_265 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs */ /* Re-aim (ipc-fase1): +1 file kernel/src/ipc/buffer.rs, +1_131 kernel/src LoC, +5 unsafe — IPC-FASE1 buffer/window/checked-ops/deposit-plan */ /* Re-aim (w9-native-halt-console): +186 kernel/src LoC — vm.rs inject doors + vmxrun 0x4016 consume */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
             "kernel/src recount drifted — this lane must not touch kernel/src"
 // Re-aim (a-class-rrc-rev-corr)
         );

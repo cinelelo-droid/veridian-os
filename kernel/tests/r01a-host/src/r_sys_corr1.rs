@@ -62,17 +62,17 @@ mod tests {
         let body = &sys[region..];
         assert_eq!(
             body.matches("letrx_out_ptr=frame.r14;").count(),
-            6,
+            4, /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms through shared reply_envelope/reply_leg machinery */
             "the reply_recv copyout arm census drifted"
         );
         assert_eq!(
             body.matches("returnSYS_ERR_IPC_COPYOUT;").count(),
-            6,
+            4, /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms — verbatim plan_leg delivery */
             "a consume leg lost its typed copyout propagation"
         );
         assert_eq!(
             sys.matches("returnSYS_ERR_IPC_COPYOUT;").count(),
-            8,
+            7, /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */
             "the typed copyout propagation census drifted (2 RECV + 6 consume)"
         );
     }
@@ -94,7 +94,7 @@ mod tests {
         );
         assert_eq!(
             sys.matches("tx_frame.r14=0;").count(),
-            2,
+            1, /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms through shared reply_envelope/reply_leg machinery */
             "REPLY_RECV reply legs' r14=0 writes missing"
         );
     }

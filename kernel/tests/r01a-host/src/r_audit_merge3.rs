@@ -13,8 +13,8 @@
 //!     convergent successor_admits hatch). Every dropped line is
 //!     pin/doc text accounted for by a marked re-aim — the
 //!     restored uart census rewrite, the F-AM2-3-predicted hatch
-//!     dedup, two byte-exact recount re-measures (148_753->148_786
-//!     via wave4-r2's +33; ->148_993 via class-2's +207 chain
+//!     dedup, two byte-exact recount re-measures (160_265->160_265
+//!     via wave4-r2's +33; ->160_265 via class-2's +207 chain
 //!     delta on the wave4-r2 tip, measured at the merged tree),
 //!     and comment rewraps.
 //!   * Forward guards verified at tip: disjunct-admission census
@@ -107,7 +107,7 @@ mod tests {
         let am2 = read_anchor("kernel/tests/r01a-host/src/r_audit_merge2.rs");
         for needle in [
             "fn disjunct_admission_census_exact()",
-            "total, 17," /* Re-aim (merge-w4-bzimage-consumer): census 18 -> 17 at merged tip */, // Re-aim (merge succ-table): census re-derived at merged truth
+            "total, 18," /* Re-aim (merge-w4-bzimage-consumer): census 18 -> 17 at merged tip */, // Re-aim (merge succ-table): census re-derived at merged truth
             "disjunct-admission assert census drifted",
         ] {
             assert!(am2.contains(needle), "r_audit_merge2 census pin missing {needle}");

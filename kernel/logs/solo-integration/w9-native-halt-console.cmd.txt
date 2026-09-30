@@ -18,9 +18,13 @@ VERDICT:   BOUNDED-ADVANCED — the silent native_halt park is
            overflow in memset") (ud2 @ 0xffffffff81516e73) — panic
            "Attempted to kill the idle task!" — an early_idt park
            with IF=0, explaining guest_bytes=0 (panic precedes
-           console registration). Interrupt DELIVERY is now built
-           and proven (vm_inject_interrupt → VM_ENTRY_INTR_INFO
-           0x4016; 0x20/0x30 delivered "No irq handler", 0xec →
+           console registration). Interrupt DELIVERY is verified
+           end-to-end: the pre-existing vm.rs doors
+           (vm_inject_interrupt → irq_injection.pending_vector /
+           staged_inject — byte-identical at merge-base
+           9346a6487) are consumed per-entry into
+           VM_ENTRY_INTR_INFO 0x4016 by the authored vmxrun leg;
+           0x20/0x30 delivered "No irq handler", 0xec →
            "Spurious LAPIC timer interrupt", 0xef → "Spurious
            interrupt"). Named bound: guest spins on jiffies
            0x824079c0 inside the per-cpu-init delay loop at
@@ -36,18 +40,24 @@ SCOPE
    sub0=(0x21, 0x0140_003f, 0x3ff, 0) (L1 data/64B; subs>=1 zeros),
    leaf 0x80000006=(0,0,0x0400_0840,0) (L2 1MiB/8-way/64B). INVPCID
    stays masked (prior lane's fix, carried).
- - kernel/src/vm.rs: vm_inject_interrupt / inject_interrupt_vcpu
-   doors — irq_injection.pending_vector + per-vcpu staged_inject.
+ - kernel/src/vm.rs (authored): VM_VMX_EXIT_REASON_PREEMPTION_TIMER
+   (reason 52) + the VmExit::Timer arm in
+   vmx_exit_reason_to_vmexit. The vm_inject_interrupt /
+   inject_interrupt_vcpu doors (irq_injection.pending_vector +
+   per-vcpu staged_inject) are pre-existing — byte-identical at
+   merge-base 9346a6487, carried not authored.
  - kernel/src/arch/x86_64/vmxrun.rs: per-entry consumption of the
    inject door into VMCS_CTRL_VM_ENTRY_INTR_INFO (0x4016), type-0
    ext-int + valid bit, cleared unconditionally each entry.
-   (Plus the carried w7/w8 legs: exit_advances_rip whitelist,
-   W9_DEADLY_EXCEPTION_BITMAP, EFER.LMA compose.)
+   (Plus the authored legs: exit_advances_rip whitelist +
+   W9_DEADLY_EXCEPTION_BITMAP + PIN_BASED_VMX_PREEMPTION_TIMER /
+   W9_PREEMPTION_TIMER_TSC in shared vmx.rs; the true carried w8
+   leg is EFER.LMA compose.)
  - vmm_smoke/src/linux_leg.rs: the w9 census instrumentation —
    halt stack/IDT dump, 3-cell watch g[i] (setter-vs-overwrite
    proof), w9 timer park census, inject cadence probe, final
    g[i] globals census. All left in for the next lane.
- - kernel/tests/r01a-host/src/r_w9_native_halt_console.rs (new, 8
+ - kernel/tests/r01a-host/src/r_w9_native_halt_console.rs (new, 9
    pins): runner shape, ordered leg chain, defect-classes-absent
    negatives, console-live + honest /init bound, consumer/vmxrun/
    vm.rs source anchors, leg instrumentation anchors, lane-doc +
@@ -60,8 +70,12 @@ SCOPE
  - kernel/logs/w9-native-halt-console/: serial + v1..v29 trail;
    carrier-release.host-smp1-m512.log is the v30 canonical run
    (93,326 lines — the leg streams census output until killed).
- - init/src/loader.rs: vmm_smoke stage_span.limit=3954 (carried —
-   the leg ELF grew with the census legs).
+   (corr note: never committed under the lane — *.log ignored;
+   corr/w9-native-halt-console re-ran the same command verbatim
+   at its merged head and committed the re-produced log, same
+   pinned bound.)
+ - init/src/loader.rs: vmm_smoke stage_span.limit=3954 (authored
+   this lane — the leg ELF grew with the census legs).
  - Wire surface untouched — no ABI/§8 amendment, no manifest rebake.
 
 ENV PROBE (KVM-Intel legs)

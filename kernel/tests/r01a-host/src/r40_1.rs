@@ -80,7 +80,7 @@ mod tests {
     fn dispatch_arm_set_is_the_frozen_77() {
         let src = read_anchor(DISPATCH_RS);
         let members = dispatch_arm_members(&src);
-        assert_eq!(members.len(), 89 /* Re-aim (corr-exp-irq): +1 — A-EXP-IRQ-1 row 88 */ /* Re-aim (merge-corr-ipc-fase1): +1 — union arm member */ /* Re-aim (merge-corr-w8-dma-bind-widen): +1 — A-D1-12 row 86 */ /* Re-aim (w7-sf-dma-unbind): +1 — A-D1-9 row 85 *//* Re-aim (ipc-fase1): +1 — row 86 SYS_TCB_SET_IPC_BUFFER (row 85 parked for w7's DMA-unbind door) */ /* Re-aim (w6-sf-dma-program): +1 — A-D1-8 row 84 */ /* Re-aim (w2-sharedframe-d1): +3 — A-D1-1 rows 81–83 */ /* Re-aim (w3-sharedframe-dma-bind): net 0 — A-D1-3 armed row 79, RESERVED_79 left the alternation */, "arm members: {members:?}");
+        assert_eq!(members.len(), 92 /* Re-aim (merge-corr-ipc-fase3): +SYS_REPLY row 91 — 101 names / 90 rows / 92 members */ /* Re-aim (corr-exp-irq): +1 — A-EXP-IRQ-1 row 88 */ /* Re-aim (merge-corr-ipc-fase1): +1 — union arm member */ /* Re-aim (merge-corr-w8-dma-bind-widen): +1 — A-D1-12 row 86 */ /* Re-aim (w7-sf-dma-unbind): +1 — A-D1-9 row 85 *//* Re-aim (ipc-fase1): +1 — row 86 SYS_TCB_SET_IPC_BUFFER (row 85 parked for w7's DMA-unbind door) */ /* Re-aim (w6-sf-dma-program): +1 — A-D1-8 row 84 */ /* Re-aim (w2-sharedframe-d1): +3 — A-D1-1 rows 81–83 */ /* Re-aim (w3-sharedframe-dma-bind): net 0 — A-D1-3 armed row 79, RESERVED_79 left the alternation */, "arm members: {members:?}"); /* Re-aim (merge-rev-ipc-fase2): union census at merged tip */
         let expected: Vec<&str> = vec![
             "SYS_SEND", "SYS_RECV", "SYS_RETYPE", "SYS_CNODE_COPY",
             "SYS_FRAME_MAP", "SYS_FRAME_UNMAP", "SYS_FRAME_PROTECT",
@@ -124,8 +124,10 @@ mod tests {
             "SYS_SHAREDFRAME_DMA_WIDEN", /* Re-aim (merge-corr-w8-dma-bind-widen): A-D1-12 armed row 86 */
             "SYS_TCB_SET_IPC_BUFFER", /* Re-aim (ipc-fase1): row 86 armed — member now the served door */
             "SYS_IRQ_CONTROL", /* Re-aim (corr-exp-irq): A-EXP-IRQ-1 armed row 88 */
+            "SYS_NBSEND", "SYS_NBRECV", /* Re-aim (ipc-fase2): rows 89/90 armed */
+            "SYS_REPLY", /* Re-aim (merge-corr-ipc-fase3): row 91 armed */
         ];
-        assert_eq!(expected.len(), 89 /* Re-aim (corr-exp-irq): +1 row 88 */ /* Re-aim (merge-corr-ipc-fase1): +1 row 87 SET_IPC_BUFFER */ /* Re-aim (merge-corr-w8-dma-bind-widen): +1 — A-D1-12 row 86 */ /* Re-aim (w7-sf-dma-unbind): +1 row 85 *//* Re-aim (ipc-fase1): +1 row 86 */ /* Re-aim (w6-sf-dma-program): +1 row 84 */ /* Re-aim (exit-status-1) */ /* Re-aim (w2-sharedframe-d1): +3 */);
+        assert_eq!(expected.len(), 92 /* Re-aim (merge-corr-ipc-fase3): +SYS_REPLY row 91 */ /* Re-aim (corr-exp-irq): +1 row 88 */ /* Re-aim (merge-corr-ipc-fase1): +1 row 87 SET_IPC_BUFFER */ /* Re-aim (merge-corr-w8-dma-bind-widen): +1 — A-D1-12 row 86 */ /* Re-aim (w7-sf-dma-unbind): +1 row 85 *//* Re-aim (ipc-fase1): +1 row 86 */ /* Re-aim (w6-sf-dma-program): +1 row 84 */ /* Re-aim (exit-status-1) */ /* Re-aim (w2-sharedframe-d1): +3 */); /* Re-aim (merge-rev-ipc-fase2): union census at merged tip */
         let mut got = members.clone();
         got.sort();
         let mut want = expected.clone();
@@ -330,15 +332,19 @@ mod tests {
             rows.entry(v).or_default().push(name.to_string());
         }
         let total: usize = rows.values().map(Vec::len).sum();
-        assert_eq!(total, 98 /* Re-aim (corr-exp-irq): +1 — A-EXP-IRQ-1 row 88 twin */ /* Re-aim (merge-corr-ipc-fase1): +1 — row 87 twin */ /* Re-aim (merge-corr-w8-dma-bind-widen): +1 — A-D1-12 row 86 */ /* Re-aim (w7-sf-dma-unbind): +1 — A-D1-9 row 85 *//* Re-aim (ipc-fase1): +1 — row 86 twin */ /* Re-aim (w6-sf-dma-program): +1 — A-D1-8 row 84 */ /* Re-aim (merge-w3-sharedframe-protect): +1 — A-D1-4 row 78 twin */ /* Re-aim (w3-sharedframe-dma-bind): +1 — A-D1-3 row 79 twin */ /* Re-aim (merge-w2-sharedframe-d1): +3 — A-D1-1 rows 81–83 twins */ /* Re-aim (merge-w2-vcpu-sregs-72): +1 SYS_VCPU_SREGS */ /* Re-aim (exit-status-1) */, "row consts: {rows:#?}");
-        assert_eq!(rows.len(), 89 /* Re-aim (corr-exp-irq): +1 — row 88 armed */ /* Re-aim (merge-corr-ipc-fase1): +1 — row 87 armed */ /* Re-aim (merge-corr-w8-dma-bind-widen): +1 — A-D1-12 row 86 */ /* Re-aim (w7-sf-dma-unbind): +1 — A-D1-9 row 85 *//* Re-aim (ipc-fase1): +1 — row 86 armed; row 85 parked (no const until w7 lands) */ /* Re-aim (w6-sf-dma-program): +1 — A-D1-8 row 84 */ /* Re-aim (w2-sharedframe-d1): +3 — A-D1-1 rows 81–83 */ /* Re-aim (exit-status-1) */, "distinct rows");
-        for r in 0..=88u64 /* Re-aim (corr-exp-irq): served range now 0..=88 */ /* Re-aim (merge-corr-ipc-fase1): served range now 0..=87 */ /* Re-aim (merge-corr-w8-dma-bind-widen): served range now 0..=86 */ /* Re-aim (w7-sf-dma-unbind): served range now 0..=85 */ /* Re-aim (w6-sf-dma-program): served range now 0..=84 */ /* Re-aim (w2-sharedframe-d1): served range now 0..=83 */ /* Re-aim (exit-status-1) */ {
+        assert_eq!(total, 100 /* Re-aim (corr-exp-irq): +1 — A-EXP-IRQ-1 row 88 twin */ /* Re-aim (merge-corr-ipc-fase1): +1 — row 87 twin */ /* Re-aim (merge-corr-w8-dma-bind-widen): +1 — A-D1-12 row 86 */ /* Re-aim (w7-sf-dma-unbind): +1 — A-D1-9 row 85 *//* Re-aim (ipc-fase1): +1 — row 86 twin */ /* Re-aim (w6-sf-dma-program): +1 — A-D1-8 row 84 */ /* Re-aim (merge-w3-sharedframe-protect): +1 — A-D1-4 row 78 twin */ /* Re-aim (w3-sharedframe-dma-bind): +1 — A-D1-3 row 79 twin */ /* Re-aim (merge-w2-sharedframe-d1): +3 — A-D1-1 rows 81–83 twins */ /* Re-aim (merge-w2-vcpu-sregs-72): +1 SYS_VCPU_SREGS */ /* Re-aim (exit-status-1) */, "row consts: {rows:#?}"); /* Re-aim (merge-rev-ipc-fase2): union census at merged tip */
+        assert_eq!(rows.len(), 91 /* Re-aim (corr-exp-irq): +1 — row 88 armed */ /* Re-aim (merge-corr-ipc-fase1): +1 — row 87 armed */ /* Re-aim (merge-corr-w8-dma-bind-widen): +1 — A-D1-12 row 86 */ /* Re-aim (w7-sf-dma-unbind): +1 — A-D1-9 row 85 *//* Re-aim (ipc-fase1): +1 — row 86 armed; row 85 parked (no const until w7 lands) */ /* Re-aim (w6-sf-dma-program): +1 — A-D1-8 row 84 */ /* Re-aim (w2-sharedframe-d1): +3 — A-D1-1 rows 81–83 */ /* Re-aim (exit-status-1) */, "distinct rows");
+        for r in 2..=88u64 /* Re-aim (corr-exp-irq): served range now 0..=88 */ /* Re-aim (merge-corr-ipc-fase1): served range now 0..=87 */ /* Re-aim (merge-corr-w8-dma-bind-widen): served range now 0..=86 */ /* Re-aim (w7-sf-dma-unbind): served range now 0..=85 */ /* Re-aim (w6-sf-dma-program): served range now 0..=84 */ /* Re-aim (w2-sharedframe-d1): served range now 0..=83 */ /* Re-aim (exit-status-1) */ {
             assert!(rows.contains_key(&r), "row {r} missing");
         }
         /* Re-aim (ipc-fase1): row 86 armed — 85 stays parked for w7's
            door (no const on this branch), so the contiguous check
            remains 0..=84 plus the armed rows past the gap. */
         assert!(rows.contains_key(&86u64), "row 86 armed (IPC-FASE1)");
+        /* Re-aim (ipc-fase2): rows 89/90 armed — row 88 parked for
+           the sibling exp-irq lane (SYS_IRQ_CONTROL claim). */
+        assert!(rows.contains_key(&89u64), "row 89 armed (IPC-FASE2 SYS_NBSEND)");
+        assert!(rows.contains_key(&90u64), "row 90 armed (IPC-FASE2 SYS_NBRECV)");
         let dual: Vec<u64> = rows
             .iter()
             .filter(|(_, v)| v.len() == 2)
