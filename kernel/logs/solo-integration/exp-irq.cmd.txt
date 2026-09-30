@@ -1,0 +1,51 @@
+exp-irq — verbatim gate tails
+BRANCH: vorflux/exp-irq-notification
+BASE: corr/ipc-fase1 @ce79d3689 (contains wave1/integration @9d0931f7f) — stacked; lands after corr/ipc-fase1
+ADR: docs/adr/EXP-IRQ-NOTIFICATION.md ; §8 record: docs/ring0/decisions/A-EXP-IRQ-1-IRQ-CONTROL.md
+CENSUS: kernel/src 248 files / 158,486 LoC / 633 unsafe / 141 asm (base 248 / 157,964 / 633 / 141) — no new file, no new unsafe, no new asm
+
+GATES:
+
+### gate 1 — host pin suite
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/tmp/wt-exp-irq cargo test --manifest-path /tmp/wt-exp-irq/kernel/tests/r01a-host/Cargo.toml --lib
+[tail]
+    r_w7_linux_guest_init::tests::evidence_and_bookkeeping
+    r_w8_dma_bind_widen::tests::census_cells_and_bookkeeping
+    r_wave4_corr::tests::kernel_recount_measured
+    r_wave5_corr::tests::kernel_src_recount_at_lane_truth
+
+test result: FAILED. 7421 passed; 301 failed; 19 ignored; 0 measured; 0 filtered out; finished in 13.30s
+(note: base corr/ipc-fase1 @ce79d3689 measured "7401 passed; 301 failed; 19 ignored".
+The lane's failure set is IDENTICAL to the base failure set (comm -3 of the
+sorted failure names is empty) — zero regressions, zero incidental fixes. The
++20 passes are this lane's own r_exp_irq pins, 20/20 green.)
+
+### gate 2 — ABI freeze
+$ bash tools/check-abi-freeze.sh
+[tail, after the A-EXP-IRQ-1 §13 marker + gated rebake
+ `python3 tools/freeze_manifest.py --amend -o conformance/abi-freeze-1.0.manifest.txt`]
+PASS (regen provenance @ a97a5e5bfff1) (amendment-backed drift): 5 drifted row(s) covered by 7 new marker(s)
+PASS (regen provenance @ 9e729bd65c00) (amendment-backed drift): 15 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 9d65d69a7e4c) (amendment-backed drift): 16 drifted row(s) covered by 4 new marker(s)
+PASS (regen provenance @ ce79d36897f6) (amendment-backed drift): 3 drifted row(s) covered by 2 new marker(s)
+PASS: all 5 manifest-touching transition(s) since latest gated manifest commit 79bcacfa3bad are amendment-covered
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+### gate 3 — kernel check
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+[tail]
+warning: `veridian-kernel` (bin "veridian-kernel") generated 547 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 44 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.08s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+(warning count 547 == base; `cargo check -p libveridian --target x86_64-unknown-none` also clean.)
+
+PARKED: real-hardware / QEMU IRQ leg.
+No real device interrupt and no QEMU boot was run in this lane. The delivery
+path (irq_deliver, signal_and_take, commit_notification_wake) is exercised by
+the host model in r_exp_irq.rs (fixtures call the shared top-half core
+directly), and the idt.rs stubs isr_48..=isr_55 + the 33..=55 dispatch window
+are pinned by source shape and by `cargo check` only. An end-to-end run — a
+ring-3 driver binding an IOAPIC line via SYS_IRQ_CONTROL, waiting on the
+notification, and observing a real edge, then SYS_IRQ_ACK — stays open for a
+follow-up lane with a QEMU device that raises a line in 33..=55.

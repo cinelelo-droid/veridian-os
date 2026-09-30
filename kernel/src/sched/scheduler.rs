@@ -2988,6 +2988,35 @@ pub fn wake_with_object_destroyed(thread_idx: usize, generation: u64) {
     }
 }
 
+/// EXP-IRQ (A-EXP-IRQ-1): instance-exact commit of a notification wake.
+/// Hand `word` to the popped waiter only while the slot still holds the
+/// SAME thread (`generation`), parked in the SAME wait instance
+/// (`ipc_block_seq`), still `BlockedOnNotification`, not dying and not
+/// timed out — all under one `THREADS` hold. A refusal means the
+/// waiter lapsed between the pop and the commit; the caller re-posts
+/// the word into the notification so the signal is never lost.
+pub fn commit_notification_wake(
+    thread_idx: usize,
+    generation: u64,
+    block_seq: u64,
+    word: u64,
+) -> bool {
+    match THREADS[thread_idx].lock().as_mut() {
+        Some(entry)
+            if entry.tcb.generation == generation
+                && entry.tcb.ipc_block_seq == block_seq
+                && entry.tcb.state == ThreadState::BlockedOnNotification
+                && !entry.tcb.dying
+                && !entry.tcb.ipc_timed_out =>
+        {
+            entry.tcb.notification_bits = word;
+            entry.tcb.ipc_deadline = 0;
+            true
+        }
+        _ => false,
+    }
+}
+
 /// F-20-8: atomic recheck+commit of a pending IPC payload.
 ///
 /// The T4c revalidation and the deposit run in earlier, separate holds —

@@ -114,7 +114,8 @@ mod tests {
 // Re-aim (merge): audit-vfs-1's row lands after this lane's.
 // Re-aim (merge): audit-vfs-1 merged after this lane — its
             // Re-aim (ipc-fase1): NO_RECV_SLOTS (MAX-20) is the new lowest armed refusal.
-            sha.contains("pub const LAPSE_BAND_FLOOR: u64 = SYS_ERR_IPC_NO_RECV_SLOTS;"),
+            // Re-aim (exp-irq): SYS_ERR_IRQ_BADGE (MAX-24) is the new lowest armed refusal.
+            sha.contains("pub const LAPSE_BAND_FLOOR: u64 = SYS_ERR_IRQ_BADGE;"),
             "LAPSE_BAND_FLOOR no longer names SYS_ERR_IPC_CANCELLED"
         );
         assert!(sha.contains("pub const fn is_lapse_word"), "is_lapse_word missing");
@@ -125,9 +126,9 @@ mod tests {
         assert!(abi::is_lapse_word(abi::SYS_ERR_IPC_TIMEOUT));
         assert!(abi::is_lapse_word(u64::MAX));
         assert!(abi::is_lapse_word(abi::SYS_ERR_MSI_KIND_ABSENT));
-        assert!(!abi::is_lapse_word(u64::MAX - 21)); /* Re-aim (ipc-fase1): MAX-20 is now in-band */
+        assert!(!abi::is_lapse_word(u64::MAX - 25)); /* Re-aim (ipc-fase1): MAX-20 is now in-band */ /* Re-aim (exp-irq): MAX-21..=24 in-band */
         assert!(!abi::is_lapse_word(0));
-        assert_eq!(abi::LAPSE_BAND_FLOOR, abi::SYS_ERR_IPC_NO_RECV_SLOTS /* Re-aim (ipc-fase1) */);
+        assert_eq!(abi::LAPSE_BAND_FLOOR, abi::SYS_ERR_IRQ_BADGE /* Re-aim (ipc-fase1) */ /* Re-aim (exp-irq) */);
         // The armed census: every `pub const SYS_ERR_*` line in the
         // shared alphabet resolves to `u64::MAX` or `u64::MAX - N`
         // with N <= 19 — i.e. >= the floor. A below-floor minted
@@ -137,7 +138,7 @@ mod tests {
             .map(str::trim)
             .filter(|l| l.starts_with("pub const SYS_ERR_"))
             .collect();
-        assert_eq!(armed.len(), 20 /* Re-aim (ipc-fase1): +1 NO_RECV_SLOTS */, "SYS_ERR_* alphabet drifted");
+        assert_eq!(armed.len(), 24 /* Re-aim (ipc-fase1): +1 NO_RECV_SLOTS */ /* Re-aim (exp-irq): +4 SYS_ERR_IRQ_* */, "SYS_ERR_* alphabet drifted");
         for line in &armed {
             let rhs = line
                 .rsplit('=')
@@ -153,7 +154,7 @@ mod tests {
                 .unwrap_or_else(|| panic!("SYS_ERR_* rhs is not a refusal literal: {line}"))
                 .parse()
                 .expect("SYS_ERR_* rhs delta is not a literal");
-            assert!(n <= 20 /* Re-aim (ipc-fase1) */, "{line} mints a refusal BELOW the lapse floor");
+            assert!(n <= 24 /* Re-aim (ipc-fase1) */ /* Re-aim (exp-irq): MAX-21..24 armed */, "{line} mints a refusal BELOW the lapse floor");
         }
         // The generic sentinel rides bare `u64::MAX` (no named
         // const) — the emit census (iii) owns its door-side mints.
@@ -225,7 +226,7 @@ mod tests {
             .map(str::trim)
             .filter(|l| l.starts_with("pub const SYS_ERR_"))
             .collect();
-        assert_eq!(decls.len(), 20 /* Re-aim (ipc-fase1): +1 NO_RECV_SLOTS */, "kernel SYS_ERR_* twin drifted");
+        assert_eq!(decls.len(), 24 /* Re-aim (ipc-fase1): +1 NO_RECV_SLOTS */ /* Re-aim (exp-irq): +4 SYS_ERR_IRQ_* */, "kernel SYS_ERR_* twin drifted");
         for line in &decls {
             let rhs = line
                 .rsplit('=')
@@ -241,7 +242,7 @@ mod tests {
                 .unwrap_or_else(|| panic!("kernel SYS_ERR_* rhs not literal: {line}"))
                 .parse()
                 .expect("delta not literal");
-            assert!(n <= 20 /* Re-aim (ipc-fase1) */, "{line} mints a kernel refusal below the floor");
+            assert!(n <= 24 /* Re-aim (ipc-fase1) */ /* Re-aim (exp-irq) */, "{line} mints a kernel refusal below the floor");
         }
         // Every `return SYS_ERR_*` name in kernel/src resolves to one
         // of the armed decls — nothing returns a refusal the band
@@ -348,7 +349,8 @@ mod tests {
                         .collect();
                     if let Ok(n) = digits.parse::<u64>() {
                         // Re-aim (ipc-fase1): MAX-20 armed (NO_RECV_SLOTS) — below-floor starts at 21.
-                        if n >= 21 {
+                        // Re-aim (exp-irq): MAX-21..24 armed (SYS_ERR_IRQ_*) — below-floor starts at 25.
+                        if n >= 25 {
                             hits.push(format!("{}:{} `{}`", path.display(), ln + 1, line.trim()));
                         }
                     }

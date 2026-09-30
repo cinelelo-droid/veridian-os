@@ -1902,6 +1902,31 @@ pub mod sched {
             }
         }
 
+        /// EXP-IRQ (A-EXP-IRQ-1) mirror: instance-exact notification
+        /// wake commit — generation + `ipc_block_seq` + blocked state
+        /// under one THREADS hold, the production predicate verbatim.
+        pub fn commit_notification_wake(
+            thread_idx: usize,
+            generation: u64,
+            block_seq: u64,
+            word: u64,
+        ) -> bool {
+            match THREADS[thread_idx].lock().as_mut() {
+                Some(entry)
+                    if entry.tcb.generation == generation
+                        && entry.tcb.ipc_block_seq == block_seq
+                        && entry.tcb.state == ThreadState::BlockedOnNotification
+                        && !entry.tcb.dying
+                        && !entry.tcb.ipc_timed_out =>
+                {
+                    entry.tcb.notification_bits = word;
+                    entry.tcb.ipc_deadline = 0;
+                    true
+                }
+                _ => false,
+            }
+        }
+
         /// C2-N1 observability channel: the registration class
         /// `delete_thread` classified for each provisioned stack's
         /// VSpace, appended per call — never-registered and destroyed
@@ -11023,6 +11048,7 @@ pub fn successor_admits(label: &str) -> bool {
 // Re-aim (merge exit-status-1): END-append union.
         "r_exit_status1", /* Re-aim (exit-status-1): this lane's mod admitted at END */
         "r_exit_status_r1_corr", /* Re-aim (exit-status-r1-corr): this lane's mod admitted at END */
+        "r_exp_irq", /* Re-aim (exp-irq): this lane's pin mod admitted sorted */
         "r_exp_revoke", /* Re-aim (exp-revoke): this lane's pin mod admitted sorted */
         "r_fabric_hygiene", /* Re-aim (fabric-hygiene): this lane's mod admitted sorted */
 
@@ -11729,6 +11755,7 @@ pub fn successor_admits(label: &str) -> bool {
 // Re-aim (merge exit-status-1): END-append union.
         "| exit-status-1 |", /* Re-aim (exit-status-1): this lane's ledger row admitted at END */
         "| exit-status-r1-corr |", /* Re-aim (exit-status-r1-corr): this lane's ledger row admitted at END */
+        "| exp-irq |", /* Re-aim (exp-irq): this lane's ledger row admitted sorted */
         "| exp-revoke |", /* Re-aim (exp-revoke): this lane's ledger row admitted sorted */
         "| fabric-hygiene |", /* Re-aim (fabric-hygiene): this lane's ledger row admitted sorted */
 
@@ -14973,3 +15000,13 @@ pub mod r_rev_ipc_fase1;
 // kernel/logs/solo-integration/corr-ipc-fase1.cmd.txt. Decl appended
 // at END — every prior END-reaching reader carries the
 pub mod r_corr_ipc_fase1;
+// EXP-IRQ (vorflux/exp-irq-notification, A-EXP-IRQ-1): IRQ delivery
+// via notifications — row 88 `SYS_IRQ_CONTROL` mints an IrqHandler
+// (singleton Interrupt cap, CDT child of the control) and binds it to
+// a Notification with a kernel-stamped badge; the shared top-half core
+// `abi::irq_deliver` ORs only that badge and commits the wake under
+// (generation, ipc_block_seq). Pins at
+// kernel/tests/r01a-host/src/r_exp_irq.rs; ADR at
+// docs/adr/EXP-IRQ-NOTIFICATION.md; sidecar at
+// kernel/logs/solo-integration/exp-irq.cmd.txt. Decl appended at END.
+pub mod r_exp_irq;

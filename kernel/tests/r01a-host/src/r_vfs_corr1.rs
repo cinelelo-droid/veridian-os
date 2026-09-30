@@ -324,7 +324,7 @@ mod tests {
         assert_eq!(d3::D3_OP_DONE, 0x35);
         assert_eq!(d3::D3_OP_ERR, 0x37);
         assert!(abi::is_lapse_word(abi::LAPSE_BAND_FLOOR));
-        assert_eq!(abi::LAPSE_BAND_FLOOR, abi::SYS_ERR_IPC_NO_RECV_SLOTS /* Re-aim (ipc-fase1): floor moved to NO_RECV_SLOTS */);
+        assert_eq!(abi::LAPSE_BAND_FLOOR, abi::SYS_ERR_IRQ_BADGE /* Re-aim (ipc-fase1): floor moved to NO_RECV_SLOTS */ /* Re-aim (exp-irq): floor moved to SYS_ERR_IRQ_BADGE (MAX-24) */);
         // A name whose word carries a sentinel byte mid-word is
         // data: interior 0x37/0x35 is not a refused byte class (only
         // 0x01..0x04, '/', ':' are) and the packed word is not a

@@ -43,7 +43,7 @@ mod tests {
             "SYS_ERR_DMA_UNSUPPORTED",
             "u64::MAX",
             "0 dead rows",
-            "97 `pub const SYS_*` names over 88 rows", /* Re-aim (corr-ipc-fase1): IPC-FASE1 row 87 renumbered past A-D1-12's landed row 86 */ /* Re-aim (merge-corr-w8-dma-bind-widen): A-D1-12 + A-D1-9 rows */ /* Re-aim (w6-sf-dma-program): A-D1-8 */ /* Re-aim (merge-w3-sharedframe-protect): A-D1-4 */ /* Re-aim (w3-sharedframe-dma-bind): A-D1-3 */
+            "98 `pub const SYS_*` names over 89 rows", /* Re-aim (exp-irq): A-EXP-IRQ-1 row 88 */ /* Re-aim (corr-ipc-fase1): IPC-FASE1 row 87 renumbered past A-D1-12's landed row 86 */ /* Re-aim (merge-corr-w8-dma-bind-widen): A-D1-12 + A-D1-9 rows */ /* Re-aim (w6-sf-dma-program): A-D1-8 */ /* Re-aim (merge-w3-sharedframe-protect): A-D1-4 */ /* Re-aim (w3-sharedframe-dma-bind): A-D1-3 */
             "89 `pub const SYS_*` names over 83 rows", /* Re-aim (w2-sharedframe-d1): A-D1-1 */
             "88 dispatch arm-pattern members", /* Re-aim (corr-ipc-fase1): IPC-FASE1 row 87 */ /* Re-aim (merge-corr-w8-dma-bind-widen): A-D1-12 + A-D1-9 */ /* Re-aim (w6-sf-dma-program): A-D1-8 */ /* Re-aim (w2-sharedframe-d1): A-D1-1 */
             "87 `pub const SYS_*` names over 80 rows",
@@ -238,7 +238,7 @@ mod tests {
     fn contract_doc_drift_corrections_landed() {
         let contract = read_anchor(CONTRACT_MD);
         for needle in [
-            "u64::MAX-1 ..= u64::MAX-20", /* Re-aim (ipc-fase1): refusal band extended to MAX-20 (SYS_ERR_IPC_NO_RECV_SLOTS) */
+            "u64::MAX-1 ..= u64::MAX-24", /* Re-aim (exp-irq): band extended to MAX-24 (SYS_ERR_IRQ_*) */ /* Re-aim (ipc-fase1): refusal band extended to MAX-20 (SYS_ERR_IPC_NO_RECV_SLOTS) */
             "**Unallocated numbers**",
             "additionally requires `pci-program`",
             "42, 43",

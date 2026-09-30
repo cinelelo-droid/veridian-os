@@ -176,10 +176,13 @@ extern "C" fn interrupt_dispatch(frame: &super::interrupts::InterruptFrame) {
         20 => virtualization_handler(frame),
         // Hardware IRQs (remapped to 32-47)
         32 => super::timer::timer_tick(), // Local APIC Timer tick
-        33..=47 => {
+        // A-EXP-IRQ-1: the IOAPIC-routed window 33..=55 (lines 1..=23)
+        // — mask-on-arrival, the badge OR (`irq_deliver` via
+        // `trigger_hardware_interrupt`), EOI. Re-arm is SYS_IRQ_ACK.
+        33..=55 => {
             let irq = (frame.vector - 32) as u8;
             // Mask IRQ on IOAPIC to prevent storm (dispatch lines are
-            // 1..=15 — inside the RTE index bound — so this cannot fail).
+            // 1..=23 — inside the RTE index bound — so this cannot fail).
             let _ = super::ioapic::mask(u16::from(irq));
             crate::syscall::trigger_hardware_interrupt(irq);
             unsafe {
@@ -310,6 +313,17 @@ isr_no_error!(isr_44, 44);
 isr_no_error!(isr_45, 45);
 isr_no_error!(isr_46, 46);
 isr_no_error!(isr_47, 47);
+// A-EXP-IRQ-1: IOAPIC lines 16..=23 (vectors 48..=55) — the upper
+// RTEs of the single 24-entry IOAPIC (PCI INTx GSIs on q35/i440fx),
+// served by `SYS_IRQ_CONTROL`'s 33..=55 window.
+isr_no_error!(isr_48, 48);
+isr_no_error!(isr_49, 49);
+isr_no_error!(isr_50, 50);
+isr_no_error!(isr_51, 51);
+isr_no_error!(isr_52, 52);
+isr_no_error!(isr_53, 53);
+isr_no_error!(isr_54, 54);
+isr_no_error!(isr_55, 55);
 // A-36-2: the reserved MSI/MSI-X band 152..=167 (above the IOAPIC
 // ceiling 151, below the IPI cluster 250..=254).
 isr_no_error!(isr_152, 152);
@@ -378,6 +392,13 @@ pub fn init() {
         ];
         for i in 0..16 {
             set(32 + i, irq_stubs[i], 0);
+        }
+
+        // A-EXP-IRQ-1: IOAPIC lines 16..=23 → vectors 48..=55
+        let ioapic_hi_stubs: [extern "C" fn(); 8] =
+            [isr_48, isr_49, isr_50, isr_51, isr_52, isr_53, isr_54, isr_55];
+        for i in 0..8 {
+            set(48 + i, ioapic_hi_stubs[i], 0);
         }
 
         // A-36-2 MSI/MSI-X band vectors 152..=167

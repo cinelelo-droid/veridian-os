@@ -657,6 +657,7 @@ mod tests {
             badge: 0,
             claim: None,
             msi: None,
+            handler: None,
         });
         BOUND_INTERRUPTS.lock()[1] = Some(BoundInterrupt {
             irq: 7,
@@ -664,6 +665,7 @@ mod tests {
             badge: 0,
             claim: None,
             msi: None,
+            handler: None,
         });
 
         // Sanity: the dead fixture evicts, the live binding survives.

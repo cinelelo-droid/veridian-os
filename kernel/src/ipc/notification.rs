@@ -9,6 +9,20 @@ use crate::ipc::endpoint::PoppedPeer;
 use crate::sched::scheduler::{MAX_THREADS, THREADS};
 use crate::sched::tcb::{BlockedOn, ThreadState};
 
+/// EXP-IRQ (A-EXP-IRQ-1): one popped notification waiter plus the word
+/// handed to it — the identity the wake commit revalidates.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct NotificationWake {
+    /// THREADS slot of the popped waiter.
+    pub idx: usize,
+    /// The waiter's TCB generation at pop.
+    pub generation: u64,
+    /// The waiter's `ipc_block_seq` (wait instance) at pop.
+    pub block_seq: u64,
+    /// The accumulated word taken out of the notification.
+    pub word: u64,
+}
+
 /// A notification object for asynchronous bitwise signaling.
 pub struct Notification {
     /// The bitwise-OR'd word containing pending signals.
@@ -332,6 +346,38 @@ impl Notification {
         let word = self.word;
         self.word = 0;
         Some((peer.idx, word))
+    }
+
+    /// EXP-IRQ (A-EXP-IRQ-1): the IRQ top-half's atomic OR + take — the
+    /// [`signal_and_consume`](Self::signal_and_consume) shape that also
+    /// hands back the popped waiter's `(generation, ipc_block_seq)`,
+    /// read under the same caller-held `CAP_SPACE` hold that unlinked
+    /// it, so the wake can commit instance-exactly. `None` = the bits
+    /// are latched in the word (no bound waiter).
+    pub fn signal_and_take(&mut self, bits: u64) -> Option<NotificationWake> {
+        self.word |= bits;
+        if self.word == 0 {
+            return None;
+        }
+        let peer = self.pop_wait()?;
+        let block_seq = THREADS[peer.idx]
+            .lock()
+            .as_ref()
+            .map(|entry| entry.tcb.ipc_block_seq)?;
+        let word = self.word;
+        self.word = 0;
+        Some(NotificationWake {
+            idx: peer.idx,
+            generation: peer.generation,
+            block_seq,
+            word,
+        })
+    }
+
+    /// EXP-IRQ (A-EXP-IRQ-1): OR `bits` into the word WITHOUT popping —
+    /// the bounded fallback of the IRQ re-post loop. Idempotent.
+    pub fn latch(&mut self, bits: u64) {
+        self.word |= bits;
     }
 
     /// Read and clear the notification word if it's non-zero. Otherwise, enqueue the thread.

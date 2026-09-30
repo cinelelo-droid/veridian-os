@@ -48,15 +48,16 @@ does not have to re-litigate them.
 
 - **75 implemented rows** — rows **0–66, 70–77**: every
   allocated row has a dispatch arm. Frozen with the arg/out/error/auth
-  shape of §3–§4 verbatim. Nine more implemented rows exist outside
+  shape of §3–§4 verbatim. Ten more implemented rows exist outside
   the §3 table space — row **78** `SYS_SHAREDFRAME_PROTECT` (A-D1-4), row
   **79** `SYS_SHAREDFRAME_DMA_BIND` (A-D1-3), row
   **80** `SYS_TCB_EXIT_STATUS` (ADR-0013), rows
   **81–83** `SYS_SHAREDFRAME_{DERIVE,MAP,UNMAP}` (A-D1-1), row
   **84** `SYS_SHAREDFRAME_DMA_PROGRAM` (A-D1-8), row
   **85** `SYS_SHAREDFRAME_DMA_UNBIND` (A-D1-9), row
-  **86** `SYS_SHAREDFRAME_DMA_WIDEN` (A-D1-12), and row
-  **87** `SYS_TCB_SET_IPC_BUFFER` (IPC-FASE1) — each armed
+  **86** `SYS_SHAREDFRAME_DMA_WIDEN` (A-D1-12), row
+  **87** `SYS_TCB_SET_IPC_BUFFER` (IPC-FASE1), and row
+  **88** `SYS_IRQ_CONTROL` (A-EXP-IRQ-1) — each armed
   by its §13 amendment; their semantics live in the amendment records,
   not §3.
 - **3 reserved-typed rows** — rows **67–69**: the
@@ -67,10 +68,10 @@ does not have to re-litigate them.
   is served; re-aimed at A-D1-3 — row 79 is served; re-aimed at
   A-D1-4 — row 78 is served, §13.)
 - **0 reserved-unknown rows.** The `_` arm returning `u64::MAX` serves
-  only numbers outside the declared set (≥88 and any
-  undeclared number; rows 78–87 were served-armed by A-D1-4,
-  A-D1-3, ADR-0013, A-D1-1, A-D1-8, A-D1-9, A-D1-12 and
-  IPC-FASE1, §13).
+  only numbers outside the declared set (≥89 and any
+  undeclared number; rows 78–88 were served-armed by A-D1-4,
+  A-D1-3, ADR-0013, A-D1-1, A-D1-8, A-D1-9, A-D1-12,
+  IPC-FASE1 and A-EXP-IRQ-1, §13).
 - **1 named-not-consumed slot** — recorded in its slot, not
   allocated: **A-37-1 `SYS_DMA_DOMAIN_SET_NOTIFY` @67** (name parked per
   DQ-37-2(a); `notification` field `None` everywhere). A parked name
@@ -80,12 +81,12 @@ does not have to re-litigate them.
 - **0 dead rows.** Implemented-but-unserved rows are frozen honestly
   (§10).
 
-Const twin: **97 `pub const SYS_*` names over 88 rows** — the
+Const twin: **98 `pub const SYS_*` names over 89 rows** — the
 `SYS_DEVICE_RESERVED_*` aliases dual-name rows 71–79 beside their
 served names (row 79's alias names `SYS_SHAREDFRAME_DMA_BIND`'s
 row; deliberate allocation history — `abi_gates` asserts twin
 parity).
-**88 dispatch arm-pattern members** in the frozen `match` (amended at
+**89 dispatch arm-pattern members** in the frozen `match` (amended at
 a-shared-corr — the 72/78/79 reserved-door alternation arm; at
 A-D1-1 — the three SharedFrame door arms; at a-30-1 — the
 `SYS_VCPU_SREGS` arm adjoined and the alternation re-aimed; at
@@ -95,7 +96,8 @@ re-aimed (the now-empty 78|79 alternation arm removed outright); at
 A-D1-8 — the `SYS_SHAREDFRAME_DMA_PROGRAM` arm adjoined; at
 A-D1-9 — the `SYS_SHAREDFRAME_DMA_UNBIND` arm adjoined; at
 A-D1-12 — the `SYS_SHAREDFRAME_DMA_WIDEN` arm adjoined; at
-IPC-FASE1 — the `SYS_TCB_SET_IPC_BUFFER` arm adjoined, §13).
+IPC-FASE1 — the `SYS_TCB_SET_IPC_BUFFER` arm adjoined; at
+A-EXP-IRQ-1 — the `SYS_IRQ_CONTROL` arm adjoined, §13).
 
 Lineage of the twin census (recorded cells, §13): at the a-30-1
 boundary — **87 `pub const SYS_*` names over 80 rows** /
@@ -116,7 +118,10 @@ program door); at the A-D1-12 boundary —
 unbind door); at the IPC-FASE1 boundary — **97 `pub const SYS_*`
 names over 88 rows** / **88 dispatch arm-pattern members** (row 87
 armed — adjoined at 86 and renumbered 86→87 past A-D1-12's
-already-landed row at the corr-ipc-fase1 re-merge); the current set
+already-landed row at the corr-ipc-fase1 re-merge); at the
+A-EXP-IRQ-1 boundary — **98 `pub const SYS_*` names over 89 rows** /
+**89 dispatch arm-pattern members** (row 88 armed, past ipc-fase1's
+row 87); the current set
 above — each amended census replaces its predecessor.
 
 ## 3. Per-row freeze table
@@ -446,7 +451,7 @@ wrappers agree). §3 pins the true shape.
 ## 12. Reproduction (for the 40.4 guard)
 
 The frozen set is machine-derived: enumerate the dispatch `match`
-arm-pattern members in `kernel/src/syscall/mod.rs` (88 members),
+arm-pattern members in `kernel/src/syscall/mod.rs` (89 members),
 cross-check the const twins (`shared/src/syscall_abi.rs` ≡
 `kernel/src/syscall/abi.rs` under `abi_gates`), classify each row
 implemented / reserved-typed / reserved-unknown by its return shape,
@@ -536,6 +541,8 @@ change, then regenerates the committed manifest as its own bookkeeping.
 | exp-revoke (A-23-1 `SYS_CNODE_REVOKE` deep CDT-subtree revocation — the frozen row-23 text's "CDT subtree invalidated" contract delivered: shallow slot reclamation becomes transitive deep teardown) | exp/cdt-revoke-cascade | `kernel/src/syscall/mod.rs` — the `SYS_CNODE_REVOKE` (row-23) arm gains a post-revoke bound-IRQ reap + IOAPIC mask leg and ends `let result = match … ; <reap>; result` (arm-body sha256 + `tail` marker drift — same `0`/`SYS_ERR_RECLAIM_RETAINED`/`u64::MAX` contract). `kernel/src/cap/space.rs` — `free_residual_object` drains a dead CNode's contents (claim/latch/IoPort hygiene per cap, `drained` out-param), `reclaim_pass` cascade fixpoint bounded by `REVOKE_CASCADE_ROUNDS`, `ReclaimScope.sweep_exempt_root`, `revoke_cap_in_slot`/`destroy_cspace_with` drain their CNode arms (kernel-internal, unwatched). `kernel/src/cap/cdt.rs` — `mark_deleted` tombstone + `has_live_children` + `revoke` dead-ancestor collapse (kernel-internal, unwatched). `kernel/src/ipc/notification.rs` — `pop_wait -> Option<PoppedPeer>` (kernel-internal, unwatched). `kernel/src/sched/scheduler.rs` — `wake_with_object_destroyed(idx, generation)` generation-exact wake (kernel-internal, unwatched). `docs/ring0/decisions/A-23-1-CNODE-REVOKE-DEEP-CDT.md` adjoined; the freeze doc `ABI-FREEZE-1.0.md` itself — this §13 record row (doc-hash rows drift). `docs/adr/EXP-REVOKE-CDT.md` + `docs/reviews/REVIEW_EXP_REVOKE.md` + `docs/tracku/CORR_EXP_REVOKE.md` + `kernel/tests/r01a-host/src/r_exp_revoke.rs` + `TRACK-U-NATIVE-USERLAND.md` + `kernel/logs/solo-integration/exp-revoke.cmd.txt` — lane doc, hostile-review doc, corr addendum, host pins, ledger row, sidecar (non-watched) | **§8 amendment** — a semantic deepening on already-frozen served row 23, already contracted as "CDT subtree invalidated": revoking a cap now transitively kills the derived subtree (dead CNode contents drained in-place; content-cap CDT edges deleted when childless, tombstoned via `mark_deleted` when live children anchor — delete != revoke, a foreign mint's subtree survives on the phantom parent which `revoke`'s dead-ancestor collapse later frees; the reclaim pass iterates to a `REVOKE_CASCADE_ROUNDS`-bounded fixpoint). Waiters on drained endpoints/notifications wake generation-exact with the object-destroyed class; dead bound-IRQ entries are reaped + masked in the same arm. Register map, RAX/RDX return contract (`0`/`SYS_ERR_RECLAIM_RETAINED`/`u64::MAX`), error alphabet, and cap-side gates unchanged; no new rows or codes; every other row's wire shape byte-identical |
 
 | corr-ipc-fase1-renumber (orchestrator-directed re-aim — the wave8-fused merge collided: A-D1-12's `SYS_SHAREDFRAME_DMA_WIDEN` already landed row 86) | corr/ipc-fase1 | `shared/src/syscall_abi.rs` + `kernel/src/syscall/abi.rs` — `SYS_TCB_SET_IPC_BUFFER` renumbered `86` → `87` (const rows + doc/comment rows + the `IpcBufferAbi` layout note). `kernel/src/syscall/mod.rs` — the merged tip's dispatch census re-derived `arms = 85 → 86` / `members = 87 → 88` (the union's `SYS_SHAREDFRAME_DMA_WIDEN` arm + the row-87 `SYS_TCB_SET_IPC_BUFFER` arm both live — dense 0…87; no `match`-site/`arm`/`body` row moves — the `match` keys on const names); the union-duplicated stale `body SYS_SEND`/`body SYS_RECV` sha rows drop to the fused tips (the live bodies are corr-ipc-fase1's discriminated arms — the manifest records one row per arm). `docs/ring0/R0_E1_RING3_ABI_CONTRACT.md` — row-87 re-aims (unallocated `≥88`, deferred-ledger `88+`, the IPC disposition rows). `docs/adr/IPC-FASE1.md` + `docs/reviews/REVIEW_IPC_FASE1.md` + `docs/tracku/{IPC_FASE1,CORR_IPC_FASE1}.md` + `TRACK-U-NATIVE-USERLAND.md` + `kernel/tests/r01a-host/src/{r_ipc_fase1,r_rev_ipc_fase1,r_corr_ipc_fase1,r40_2}.rs` + `kernel/tests/r01a-host/src/lib.rs` + `kernel/logs/solo-integration/corr-ipc-fase1.cmd.txt` — row-87 + merged-tip census re-aims (non-watched). the freeze doc `ABI-FREEZE-1.0.md` itself — §2 census cells + §12 member count + this §13 record row and the doc-hash rows for this amendment | **§8 record-class renumber** — the door's wire contract is unchanged (same register map, same success/refusal shapes, same error alphabet): only the row's NUMBER moved, `86` → `87`, keeping the served space dense past A-D1-12's already-landed row 86 |
+
+| exp-irq (A-EXP-IRQ-1 `SYS_IRQ_CONTROL` — IRQ delivery via notifications: IRQ-control mint+bind door, kernel-stamped badge, instance-exact wake; ADR `docs/adr/EXP-IRQ-NOTIFICATION.md`) | vorflux/exp-irq-notification | `shared/src/syscall_abi.rs` + `kernel/src/syscall/abi.rs` — `SYS_IRQ_CONTROL` `88` adjoined past ipc-fase1's row 87 with `IRQ_CONTROL_VECTOR_FIRST` `33` / `IRQ_CONTROL_VECTOR_LAST` `55`; `SYS_ERR_IRQ_VECTOR` `u64::MAX - 21`, `SYS_ERR_IRQ_NOTIFICATION` `u64::MAX - 22`, `SYS_ERR_IRQ_BOUND` `u64::MAX - 23`, `SYS_ERR_IRQ_BADGE` `u64::MAX - 24` adjoined under the `SYS_ERR_*` tail band; `LAPSE_BAND_FLOOR`'s RHS re-pointed `SYS_ERR_IPC_NO_RECV_SLOTS` → `SYS_ERR_IRQ_BADGE` (the band's new lowest member); the `//!` register-map row-88 line + A-EXP-IRQ-1 note adjoined; `BoundInterrupt` gains `handler: Option<(u32, u32)>` (the minted IrqHandler's CDT edge; `None` on rows 32/77); `irq_handler_edge_live`, `IrqDelivery`, `irq_deliver` (the shared top-half delivery core) adjoined; `reap_dead_bound_interrupts` also evicts dead-handler-edge bindings. `kernel/src/syscall/mod.rs` — one new dispatch `match` arm/`body` row (`SYS_IRQ_CONTROL` → `space.irq_control`, RDI=control CPtr Interrupt+GRANT, RSI=vector 33..=55, RDX=notification CPtr WRITE, R10=non-zero badge, R9=out_slot) in `_`-arm space — census `arms/members` +1; `body SYS_INTERRUPT_BIND` sha256 drift (`handler: None` in the registry literal — zero wire drift); `trigger_hardware_interrupt` re-aimed onto `abi::irq_deliver` (the dead-binding evict + mask leg kept). `kernel/src/cap/space.rs` (`IrqControlError`, `IrqControlOutcome`, the `irq_control` door + unwind), `kernel/src/ipc/notification.rs` (`NotificationWake`, `signal_and_take`, `latch`), `kernel/src/sched/scheduler.rs` (`commit_notification_wake`), `kernel/src/arch/x86_64/idt.rs` (stubs `isr_48..=isr_55`, IOAPIC dispatch arm `33..=47` → `33..=55`) — kernel-internal, unwatched. `libveridian/src/syscalls.rs` — `irq_control` wrapper (non-watched). `docs/ring0/R0_E1_RING3_ABI_CONTRACT.md` — error table `MAX-21..=MAX-24`, register-deviation item 18, §7 notification-model bullets, the EXP-IRQ disposition, unallocated `≥88` → `≥89`, deferred `88+` → `89+`. `docs/ring0/decisions/A-EXP-IRQ-1-IRQ-CONTROL.md` + `docs/adr/EXP-IRQ-NOTIFICATION.md` adjoined; `kernel/tests/r01a-host/src/r_exp_irq.rs` + `kernel/tests/r01a-host/src/lib.rs` + `TRACK-U-NATIVE-USERLAND.md` + `kernel/logs/solo-integration/exp-irq.cmd.txt` — pins, ledger row, sidecar (non-watched). the freeze doc `ABI-FREEZE-1.0.md` itself — §2 census cells (implemented-row enumeration names row 88, nine→ten more implemented rows, `SYS_*` names 97→98 over 88→89 rows, the `_`-arm note re-aims `≥88`/`78–87` → `≥89`/`78–88`, dispatch member paragraphs 88→89, the lineage paragraph gains the A-EXP-IRQ-1 boundary), §12 count 88→89 + this §13 record row and the doc-hash rows for this amendment | **§8 amendment** — one additive served row at 88 out of the `_` arm's previously undeclared space (no reserved row consumed; 67–69 unchanged) plus four additive typed refusals `u64::MAX - 21 ..= - 24`, contiguous under the error-band convention: `SYS_IRQ_CONTROL` mints an IrqHandler (a singleton `Interrupt` cap, READ|GRANT, CDT child of the Interrupt+GRANT control cap — no new cap type) for an IOAPIC vector in 33..=55 and binds it to a Notification+WRITE with a non-zero kernel-stamped badge in one call; refusal order vector → badge → control (`u64::MAX`) → notification → slot (`u64::MAX`) → bound; the RTE is programmed masked and row 36 arms it. Delivery for every binding row ORs only the bind-time badge and commits the wake only under the popped waiter's `(generation, ipc_block_seq)`, re-posting a refused commit's word (never lost) — idempotent coalescing. Rows 32 and 36 keep their register maps, return contracts and refusal alphabets verbatim; every other row's wire shape unchanged |
 
 
 *Normative anchors: `kernel/src/syscall/mod.rs` (dispatch),

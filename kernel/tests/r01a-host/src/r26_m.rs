@@ -206,6 +206,7 @@ mod tests {
             badge: IRQ_BADGE,
             claim,
                 msi: None,
+                handler: None,
         };
         let mut registry = BOUND_INTERRUPTS.lock();
         let slot = registry
