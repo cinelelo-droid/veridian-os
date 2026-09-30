@@ -31,7 +31,7 @@
 
 use crate::boot::consumer as con;
 use crate::boot::zeropage::ZeroPageInputs;
-use crate::boot::{acpi, bzimage::BzImage, gdt, hpet, insn, ioapic_guest, zeropage};
+use crate::boot::{acpi, bzimage::BzImage, gdt, hpet, insn, ioapic_guest, pit, rtc, zeropage};
 use crate::boot::{ACPI_GPA, CMDLINE_GPA, GDT_GPA, KERNEL_GPA, ZPAGE_GPA};
 use crate::virtio::blk::{self, BlkBackend};
 use crate::virtio::guestmem::GuestMem;
@@ -1831,6 +1831,18 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // `pit_calibrate_tsc` polls — one tick per serviced exit at the
     // service-latency rate (see `Pit2`).
     let mut pit2 = con::Pit2::new();
+    // W12 (pit-rtc): the i8254 PIT (ports 0x40-0x43 -- ch0's periodic
+    // OUT edges ride IO-APIC pin 2, the ISO IRQ0->GSI2 line; ch2 keeps
+    // routing to the pinned `Pit2` calibration consumer) and the
+    // MC146818 RTC (ports 0x70/0x71 index/data -- BCD wall clock,
+    // divider + periodic IRQ8 on pin 8, NMI-enable bit in the index
+    // latch). Both debit the Pit2-class ~10 ms service quantum per
+    // exit; fires assert IO-APIC lines only while the HPET does not
+    // own the legacy routes (LEG_RT disconnects IRQ0/IRQ8 on silicon).
+    let mut pit = pit::Pit::new();
+    let mut rtc = rtc::Rtc::new();
+    let mut w12_pit_edges = 0u64;
+    let mut w12_rtc_fires = 0u64;
     // W11 (hpet-ioapic): the trap-and-emulate MMIO devices -- the
     // IO-APIC at 0xFEC0_0000 and the HPET at 0xFED0_0000 are never
     // guest-mapped, so every guest access EPT-faults into
@@ -1866,6 +1878,24 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                 }
                 exits += 1;
                 pit2.tick();
+                // W12: the PIT + RTC debit the same quantum -- ch0
+                // edges assert pin 2 and RTC fires pin 8 through the
+                // IO-APIC like the HPET comparators, gated off while
+                // the HPET owns the legacy routes.
+                {
+                    let pit_edges = pit.advance(pit::PIT_TICKS_PER_EXIT);
+                    let rtc_fires = rtc.advance(rtc::RTC_MILLITICKS_PER_EXIT);
+                    w12_pit_edges += u64::from(pit_edges);
+                    w12_rtc_fires += u64::from(rtc_fires);
+                    if !hpet.legacy_irq0_claimed() {
+                        for _ in 0..pit_edges {
+                            let _ = ioapic.assert_line(pit::PIT_IRQ0_PIN);
+                        }
+                        for _ in 0..rtc_fires {
+                            let _ = ioapic.assert_line(rtc::RTC_IRQ_PIN);
+                        }
+                    }
+                }
                 // W11: the HPET counter's per-exit quantum; fires
                 // assert IO-APIC pins (latched in `out` until the
                 // guest can take the vector).
@@ -1994,8 +2024,13 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                     // the RTE's own vector rides the inject path;
                     // while it stays masked the pre-w11 direct-0x30
                     // fallback keeps the tick exactly as w9 ran it.
+                    // W12: the PIT model's own ch0 edges own IRQ0
+                    // once the guest arms a periodic mode -- the
+                    // cadence feeder stands down like under the
+                    // HPET leg-rt claim (never a double tick).
                     if exits - last_irq_inject >= W9_IRQ_PERIOD
                         && !hpet.legacy_irq0_claimed()
+                        && !pit.irq0_claimed()
                     {
                         let rf =
                             vcpu_reg_read(vcpu_cptr, VCPU_REG_RFLAGS).unwrap_or(0);
@@ -2037,12 +2072,29 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 // 16550 SCR — the serial-core probe
                                 // writes a byte and reads it back.
                                 uart_scratch = p1;
+                            } else if port == pit::PIT_CH0_PORT {
+                                pit.write_data(0, p1);
+                            } else if port == pit::PIT_CH1_PORT {
+                                pit.write_data(1, p1);
                             } else if port == con::PIT_MODE_PORT {
-                                pit2.write_mode();
+                                // W12: the command byte's channel
+                                // select decides -- ch2 stays on the
+                                // pinned `Pit2` calibration consumer;
+                                // ch0/ch1 and the read-back command
+                                // land on the modeled part.
+                                if pit::cmd_channel(p1) == 2 {
+                                    pit2.write_mode();
+                                } else {
+                                    pit.write_mode(p1);
+                                }
                             } else if port == con::PIT2_DATA_PORT {
                                 pit2.write_data(p1);
                             } else if port == con::PORT_B {
                                 pit2.write_gate(p1);
+                            } else if port == rtc::RTC_INDEX_PORT {
+                                rtc.write_index(p1);
+                            } else if port == rtc::RTC_DATA_PORT {
+                                rtc.write_data(p1);
                             } else if port == PCI_CONFIG_ADDR_PORT {
                                 // PCI mech-1 latch (32-bit only;
                                 // sub-dword writes land as-is —
@@ -2113,8 +2165,16 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 0xB0
                             } else if (con::SERIAL_PORT..=con::SERIAL_PORT + 7).contains(&port) {
                                 con::uart_in(port)
+                            } else if port == pit::PIT_CH0_PORT {
+                                pit.read_data(0)
+                            } else if port == pit::PIT_CH1_PORT {
+                                pit.read_data(1)
                             } else if port == con::PIT2_DATA_PORT {
                                 pit2.read()
+                            } else if port == rtc::RTC_INDEX_PORT {
+                                u64::from(rtc.index_byte())
+                            } else if port == rtc::RTC_DATA_PORT {
+                                rtc.read_data()
                             } else if port == PCI_CONFIG_ADDR_PORT {
                                 u64::from(w11_cf8)
                             } else if (PCI_CONFIG_DATA_PORT
@@ -2676,6 +2736,18 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(ioapic.delivered());
     print(" undecoded=");
     print_u64(w11_undecoded);
+    print("\n");
+    // W12 census: the legacy-timing legs -- ch0 IRQ0 edges produced
+    // by the PIT model, RTC IRQ8 fires (periodic + update-ended),
+    // and the emulated wall-clock seconds the CMOS clock advanced.
+    print("[vmm_smoke] w12 done: pit_edges=");
+    print_u64(w12_pit_edges);
+    print(" rtc_fires=");
+    print_u64(w12_rtc_fires);
+    print(" rtc_seconds=");
+    print_u64(rtc.seconds_elapsed());
+    print(" pit_claimed=");
+    print_u64(pit.irq0_claimed() as u64);
     print("\n");
 
     // ── 8. Teardown — revoke the cap-dense windows so the §9 destroy

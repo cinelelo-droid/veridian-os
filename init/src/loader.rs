@@ -2318,9 +2318,12 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // Re-aim (w11-virtio-blk): the virtio-blk device model +
         // pci/cf8 bridge + flat-window legs grew the ELF four more
         // PT_LOAD pages on the fused tip — demand 72, band 3888..3960.
+        // Re-aim (w12-pit-rtc): the i8254 PIT + MC146818 RTC device
+        // models grew the ELF one more PT_LOAD page — demand 73,
+        // band 3888..3961 inside the same fence headroom.
         stage_span: SlotSpan {
             base: 3888,
-            limit: 3960,
+            limit: 3961,
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,
