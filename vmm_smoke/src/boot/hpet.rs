@@ -71,9 +71,9 @@ pub const TN_CFG_RO: u64 = TN_PER_INT_CAP | TN_SIZE_CAP;
 /// int_route_cap (cfg bits 32-63): pins 0-23 routable.
 pub const TN_ROUTE_CAP: u64 = 0x00FF_FFFF << 32;
 
-/// One comparator's state. `accum` is the armed period for VAL_SET
-/// semantics: a COMP write while VAL_SET is set updates the hardware
-/// period, and each periodic fire adds it to the comparator.
+/// One comparator's state. `accum` is the programmed period: a COMP
+/// write in periodic mode (outside the first VAL_SET phase) stores
+/// it, and each periodic fire adds it to the comparator.
 #[derive(Clone, Copy)]
 pub struct Timer {
     pub cfg: u64,
@@ -185,26 +185,34 @@ impl Hpet {
             if !timer.enabled() || timer.comp == 0 {
                 continue;
             }
-            // Crossing test: comp in (prev, counter] -- a comp that was
-            // programmed in the past fires on the first advance after
-            // int_enb, which is the honest "fire immediately" case.
+            // Crossing test: the comparator is due once the counter
+            // has reached-or-passed it, so a comp programmed
+            // at-or-behind the running counter fires on the first
+            // advance after arm -- the "fire immediately" case.
+            // (Real silicon matches on equality, so a comp in the
+            // past misses until wrap; the leg's coarse per-exit
+            // quantum can't model literal equality -- `>=` since arm
+            // is this model's named bound.)
             let crossed = if self.counter >= prev {
-                timer.comp > prev && timer.comp <= self.counter
+                timer.comp <= self.counter
             } else {
-                // counter wrapped (64-bit)
+                // counter wrapped (64-bit): comps outside the
+                // (counter, prev] future window are due.
                 timer.comp > prev || timer.comp <= self.counter
             };
             if !crossed {
                 continue;
             }
-            if timer.periodic() {
-                // Period is the value the guest last wrote while
-                // VAL_SET was set; a zero period fires once (guest bug,
-                // but hardware-like: treat as oneshot).
-                if timer.accum != 0 {
-                    timer.comp = timer.comp.wrapping_add(timer.accum);
-                }
+            if timer.periodic() && timer.accum != 0 {
+                // Period is the value the guest wrote in the second
+                // phase of a VAL_SET arm; each fire re-arms the
+                // comparator by it.
+                timer.comp = timer.comp.wrapping_add(timer.accum);
             } else {
+                // Oneshot -- and a periodic arm with a zero period
+                // (guest bug; a point the counter already passed
+                // never re-matches): fire once, then quiet until
+                // COMP is reprogrammed.
                 if timer.fired {
                     continue;
                 }
@@ -296,11 +304,21 @@ impl Hpet {
                     if timer.cfg & TN_32MODE != 0 {
                         val &= 0xFFFF_FFFF;
                     }
-                    if timer.cfg & TN_VAL_SET != 0 && timer.periodic() {
-                        // VAL_SET: the write programs the *period*;
-                        // the comparator advances by it on arm.
-                        timer.accum = val;
-                        timer.comp = timer.comp.wrapping_add(val);
+                    if timer.periodic() {
+                        if timer.cfg & TN_VAL_SET != 0 {
+                            // Spec two-phase arm (Tn_VAL_SET_CNF):
+                            // the first COMP write under VAL_SET
+                            // programs the *comparator* and hardware
+                            // self-clears the bit.
+                            timer.comp = val;
+                            timer.cfg &= !TN_VAL_SET;
+                        } else {
+                            // A periodic COMP write outside the
+                            // first phase programs the *period* --
+                            // the value each match adds to the
+                            // comparator.
+                            timer.accum = val;
+                        }
                     } else {
                         timer.comp = val;
                     }

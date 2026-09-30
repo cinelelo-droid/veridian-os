@@ -9,10 +9,11 @@
 //! Interrupt semantics (see the ADR): Fixed delivery, physical dest
 //! only -- an unmasked assert injects the RTE vector once per edge;
 //! level-triggered lines model IRR (re-assert coalesces) and pend
-//! (masked asserts latch, delivered on unmask). EOI is w10's scope --
-//! IRR never clears guest-side, so a level line delivers once per
-//! unmask window. Non-Fixed/logical/sub-0x10 vectors are named
-//! outcome variants, not injected.
+//! (masked asserts latch, delivered on unmask through the same
+//! filters an assert applies). EOI is w10's scope -- IRR never
+//! clears guest-side, so a level line delivers once per unmask
+//! window. Non-Fixed/logical/sub-0x10 vectors are named outcome
+//! variants, not injected.
 //!
 //! Pure `no_std` model: the leg binds the outcomes to
 //! `vm_inject_interrupt`; host tests drive the registers directly.
@@ -228,10 +229,28 @@ impl IoApic {
                 };
                 self.redtbl[idx] = after;
                 // Pend delivery: the low-dword write is the one that
-                // can clear the mask bit.
+                // can clear the mask bit. The unmask attempts the same
+                // delivery filters `assert_line` enforces, in the same
+                // order -- a filtered RTE keeps the pend latched and
+                // yields the named outcome instead of latching `out`.
                 if r & 1 == 0 {
                     let rte = Self::decode_rte(pin, after);
                     if !rte.masked && self.pend & (1 << idx) != 0 {
+                        if rte.delivery != DELIVERY_FIXED as u8 {
+                            return Some(IoOutcome::UnsupportedDelivery {
+                                pin,
+                                mode: rte.delivery,
+                            });
+                        }
+                        if rte.logical_dest {
+                            return Some(IoOutcome::LogicalDest { pin });
+                        }
+                        if rte.vector < 0x10 {
+                            return Some(IoOutcome::BogusVector {
+                                pin,
+                                vector: rte.vector,
+                            });
+                        }
                         self.pend &= !(1 << idx);
                         if rte.level {
                             self.irr |= 1 << idx;

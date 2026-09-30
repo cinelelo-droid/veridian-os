@@ -231,14 +231,18 @@ mod tests {
     fn hpet_periodic_and_32mode() {
         let mut h = Hpet::new();
         h.mmio_write(hpet::GEN_CFG, hpet::CFG_ENABLE | hpet::CFG_LEG_RT, 8);
-        // Program period via VAL_SET: comp write while the bit is set
-        // accumulates (comp += val) and arms the period.
+        // Program the two-phase VAL_SET arm (Re-aim
+        // (corr-w11-hpet-ioapic): spec Tn_VAL_SET_CNF semantics --
+        // the first COMP write under the bit programs the
+        // comparator and clears it; the second programs the
+        // period).
         h.mmio_write(hpet::TIMER_BASE + hpet::TIMER_COMP_OFF, 0, 8);
         h.mmio_write(
             hpet::TIMER_BASE + hpet::TIMER_CFG_OFF,
             hpet::TN_INT_ENB | hpet::TN_TYPE_PERIODIC | hpet::TN_VAL_SET,
             8,
         );
+        h.mmio_write(hpet::TIMER_BASE + hpet::TIMER_COMP_OFF, 2_000_000, 8);
         h.mmio_write(hpet::TIMER_BASE + hpet::TIMER_COMP_OFF, 2_000_000, 8);
         let comp0 = h.mmio_read(hpet::TIMER_BASE + hpet::TIMER_COMP_OFF, 8);
         assert_eq!(comp0, 2_000_000, "VAL_SET arm: comp={comp0}");

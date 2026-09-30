@@ -1,0 +1,127 @@
+TIMESTAMP: 2026-09-30T16:50:00Z (corr-head gate run; verbatim tails below)
+BASE: wave1/integration @ 4a50e8145 -- already unioned into the
+  review head (rev/w11-hpet-ioapic @ efcd76cef);
+  `git merge origin/wave1/integration` = Already up to date
+  (verified, no merge commit needed)
+BRANCH: corr/w11-hpet-ioapic
+LANE: corr-w11-hpet-ioapic (CORRECTIVE for w11-hpet-ioapic --
+  guest-visible HPET + IO-APIC MMIO device models in vmm_smoke;
+  impl PR #128, hostile review PR #130 verdict REVISE 0c/0M/3m/4n).
+  Deliverables = production fixes in vmm_smoke + corr pin file +
+  lib.rs END decl + TRACK-U END row + docs/tracku/
+  W11_HPET_IOAPIC_CORR.md + this sidecar. ZERO edits to the
+  review's defect_* test bodies -- all three flip green purely
+  through the fixed code.
+VERDICT: CLOSED -- all 3 findings fixed and pinned green. Gates
+  green modulo this lane's own +1 census drift and the
+  pre-existing census/literal expected-red class: host r01a suite
+  at corr head below; abi-freeze PASS; cargo check
+  x86_64-unknown-none PASS.
+METHOD: each fix applied to the vmm_smoke device models; every
+  defect_* pin re-executed green on the host mount; a baseline
+  suite run at origin/rev/w11-hpet-ioapic (worktree
+  /tmp/wt-rev-w11) diffed against the corr-head run -- net delta
+  = -3 defect_* reds, +1 designed census drift, +1 own
+  bookkeeping pin pending this sidecar.
+
+FINDINGS CLOSED (docs/tracku/W11_HPET_IOAPIC_CORR.md):
+  * F-W11HI-REV-1 (m) -- ioapic_guest.rs unmask DeliverNow now
+    runs assert_line's identical predicate chain in order:
+    non-Fixed -> UnsupportedDelivery, logical -> LogicalDest,
+    vector < 0x10 -> BogusVector; filtered RTEs keep `pend`
+    latched (a fix-up write still delivers); `out` latches only
+    for deliverable RTEs. defect_m_w11hi_rev1 green.
+  * F-W11HI-REV-2 (m) -- hpet.rs crossing test non-wrap arm is
+    now `comp <= counter` (fire once the counter has
+    reached-or-passed the comparator); wrap arm unchanged.
+    Honest bound named in the corr doc: real HPET matches on
+    *equality* -- `>=`-since-arm is the discrete model for the
+    coarse 1M-tick-per-exit quantum. Periodic-with-zero-period
+    now honors the oneshot bound. defect_m_w11hi_rev2 green.
+  * F-W11HI-REV-3 (m) -- hpet.rs VAL_SET now the spec's
+    two-phase sequence (IA-PC HPET Spec 1.0a Tn_VAL_SET_CNF):
+    write#1 under VAL_SET = comparator + bit self-clears;
+    write#2 = period (accum) only; comp ends at write#1.
+    defect_m_w11hi_rev3 green.
+EXPECTED-RED (classified, not chased):
+  * r_rev_w11_hpet_ioapic::rev_tracker_census_and_bookkeeping --
+    asserts `rows == 546`; now 547 by this lane's +1 corr END
+    row. Sibling census literal drift, integrator-owned.
+  * r_w11_hpet_ioapic::evidence_and_bookkeeping -- asserts
+    `rows == 545`; red since the rev head (pre-existing drift,
+    now 547).
+  * The wider pre-existing census/literal class (207 other
+    fails at both heads: sibling `rows == <N>` cells,
+    stage_span/LoC literals, poison cascades) -- identical
+    modulo the two named above; ZERO behavioral fails.
+SCOPE (this lane's delta): vmm_smoke/src/boot/ioapic_guest.rs
+  (unmask filter chain); vmm_smoke/src/boot/hpet.rs (crossing
+  test + two-phase VAL_SET); kernel/tests/r01a-host/src/
+  r_corr_w11_hpet_ioapic.rs (new, 4 tests);
+  r_w11_hpet_ioapic.rs (1 union-contradicted cell re-aimed in
+  place: hpet_periodic_and_32mode gained the phase-2 period
+  write -- Re-aim marker; expected values unchanged);
+  lib.rs x3 (sorted MODS/ROWS admits + END decl);
+  TRACK-U-NATIVE-USERLAND.md +1 END row `| w11-hpet-ioapic-corr |`
+  + impl/rev rows amended; docs/tracku/W11_HPET_IOAPIC_CORR.md
+  (new); this sidecar. Zero kernel/src + shared/ + init/ drift;
+  zero edits to r_rev_w11_hpet_ioapic.rs.
+
+GATES:
+=====
+[1] host r01a suite -- from /:
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+      cargo test --manifest-path \
+      /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+    (baseline re-run at origin/rev/w11-hpet-ioapic via worktree
+    /tmp/wt-rev-w11 first; corr-head run below; set diff
+    comm-verified)
+
+[2] abi-freeze:
+    cd /home/ubuntu/repos/veridian-os && bash tools/check-abi-freeze.sh
+
+[3] cargo check:
+    cd /home/ubuntu/repos/veridian-os && \
+      cargo check -p veridian-kernel -p vmm_smoke \
+      --target x86_64-unknown-none
+
+VERBATIM TAILS
+==============
+
+[1] host r01a suite tails:
+
+    baseline @ rev head efcd76cef (worktree /tmp/wt-rev-w11):
+    test result: FAILED. 7653 passed; 210 failed; 19 ignored; 0 measured; 0 filtered out; finished in 9.88s
+
+    corr head (this branch):
+    test result: FAILED. 7658 passed; 209 failed; 19 ignored; 0 measured; 0 filtered out; finished in 11.10s
+
+    comm-diff of the failure SETS (corr vs baseline):
+      FIXED (baseline-red -> green): exactly the 3 defect_*_w11hi_rev*
+      NEW (baseline-green -> red): r_rev_w11_hpet_ioapic::
+        rev_tracker_census_and_bookkeeping (rows 546->547, designed)
+        + r_corr_w11_hpet_ioapic::corr_evidence_and_bookkeeping
+        (blocked only on this sidecar file existing -- green
+        verified after sidecar write; see [4])
+      Everything else: identical fail set both heads.
+
+[2] abi-freeze tail:
+
+    PASS (bound proof @ 4a50e814587b) (amendment-backed drift): 27 drifted row(s) covered by 4 new marker(s)
+    PASS: no manifest-touching commits since latest gated manifest commit 4a50e814587b -- provenance walk empty
+    PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+[3] cargo check tail:
+
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.58s
+    warning: `veridian-kernel` (bin "veridian-kernel") generated 548 warnings
+    (548 warnings -- the baseline's own; zero new)
+
+[4] post-sidecar verification (corr pin file, focused):
+
+    running 4 tests
+    corr_rev1_unmask_applies_assert_line_filters ... ok
+    corr_rev2_past_comparator_fires_on_first_advance ... ok
+    corr_rev3_val_set_two_phase_sequence ... ok
+    corr_evidence_and_bookkeeping ... ok

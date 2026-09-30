@@ -10979,6 +10979,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_ipc_fase1", /* Re-aim (corr-ipc-fase1): this lane's pin mod admitted sorted */
         "r_corr_ipc_fase2", /* Re-aim (corr-ipc-fase2): corr pin mod admitted sorted */
         "r_corr_w10_ddenv_effective_scope", /* Re-aim (corr-w10-ddenv-effective-scope): corr pin mod admitted sorted */
+        "r_corr_w11_hpet_ioapic", /* Re-aim (corr-w11-hpet-ioapic): corr pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
         "r_corr_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): corr pin mod admitted sorted */
@@ -12046,6 +12047,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w1-vmx-exec-kvm |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (merge-w1-vmx-exec-kvm): lane ledger row admitted sorted */
         "| w10-ddenv-effective-scope |", /* Re-aim (w10-ddenv-effective-scope): lane ledger row admitted sorted */
         "| w11-hpet-ioapic |", /* Re-aim (w11-hpet-ioapic): lane ledger row admitted sorted */
+        "| w11-hpet-ioapic-corr |", /* Re-aim (corr-w11-hpet-ioapic): corr ledger row admitted sorted */
         "| w11-hpet-ioapic-rev |", /* Re-aim (rev-w11-hpet-ioapic): review ledger row admitted sorted */
         "| w2-choreo-pool-headroom |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-choreo-pool-headroom): lane ledger row admitted sorted */
         "| w2-i3b-kvm-intel |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-i3b-kvm-intel): lane ledger row admitted sorted */
@@ -15242,3 +15244,15 @@ pub mod r_w11_hpet_ioapic;
 // kernel/logs/solo-integration/rev-w11-hpet-ioapic.cmd.txt.
 // Decl appended at END.
 pub mod r_rev_w11_hpet_ioapic;
+
+// `r_corr_w11_hpet_ioapic` -- corrective pins for lane
+// `w11-hpet-ioapic` closing review PR #130's three findings: the
+// unmask path now applies `assert_line`'s delivery/logical/
+// vector-floor filters (F-W11HI-REV-1), a comparator programmed
+// at-or-behind the counter fires on the first advance after arm
+// (F-W11HI-REV-2), and VAL_SET runs the spec's two-phase
+// comparator-then-period sequence with self-clearing
+// (F-W11HI-REV-3). Corr doc docs/tracku/W11_HPET_IOAPIC_CORR.md;
+// sidecar kernel/logs/solo-integration/corr-w11-hpet-ioapic.cmd.txt.
+// Decl appended at END.
+pub mod r_corr_w11_hpet_ioapic;
