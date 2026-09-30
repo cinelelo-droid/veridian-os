@@ -2371,6 +2371,12 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // Re-aim (w9-native-halt-console, 2): the gpa writer-trap +
         // logbuf scan arms grew it one more — demand 66, band
         // 3888..3954.
+        // Re-aim (w10-guest-tick): the x2APIC LAPIC register file +
+        // LVT timer model + MSR arm grew the ELF one more page —
+        // demand 67, band 3888..3955.
+        // Re-aim (w10-guest-tick, 2): the .bss stub-page shadow +
+        // park-census dump grew it one more — demand 68, band
+        // 3888..3956.
         // Re-aim (w11-hpet-ioapic): the hpet/ioapic_guest/insn
         // trap-and-emulate legs grew the ELF two more staged slots --
         // demand 68, band 3888..3956 inside the same fence headroom.
@@ -2379,10 +2385,15 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // PT_LOAD pages on the fused tip — demand 72, band 3888..3960.
         // Re-aim (w12-pit-rtc): the i8254 PIT + MC146818 RTC device
         // models grew the ELF one more PT_LOAD page — demand 73,
-        // band 3888..3961 inside the same fence headroom.
+        // band 3888..3961.
+        // Re-aim (merge-w12-virtio-net union): net + pit-rtc device
+        // sets live in one ELF now — re-measured PT_LOAD staging
+        // demand on the union (73 + 3 net legs): demand 76
+        // (71 PT_LOAD + 4 stack + DDENV), band 3888..3964 inside
+        // the same fence headroom.
         stage_span: SlotSpan {
             base: 3888,
-            limit: 3961,
+            limit: 3964,
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,

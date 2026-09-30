@@ -203,7 +203,7 @@ mod tests {
         // `SYS_ERR_IPC_NO_RECV_SLOTS` (MAX-20) — the floor follows it.
         assert_eq!(
             syscall_abi::LAPSE_BAND_FLOOR,
-            syscall_abi::SYS_ERR_IPC_WOULD_BLOCK, /* Re-aim (corr-ipc-fase2): WOULD_BLOCK renumbered to MAX-25 — floor re-points here */ /* Re-aim (merge-exp-irq): floor re-pinned to IRQ band tail */
+            syscall_abi::SYS_ERR_IPC_REPLY_LOST, /* Re-aim (merge-corr-ipc-fase3): REPLY_LOST armed at MAX-26 — the band's new lowest armed refusal */ /* Re-aim (corr-ipc-fase2): WOULD_BLOCK renumbered to MAX-25 — floor re-points here */ /* Re-aim (merge-exp-irq): floor re-pinned to IRQ band tail */
             "LAPSE_BAND_FLOOR must name the lowest armed refusal"
         );
         assert_eq!(

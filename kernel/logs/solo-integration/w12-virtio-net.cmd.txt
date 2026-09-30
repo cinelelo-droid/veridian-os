@@ -1,0 +1,134 @@
+TIMESTAMP: 2026-09-30 UTC
+RUNNER:    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --cpu host --smp 1 --memory 512 --release --run-root /tmp/w12-run --log kernel/logs/w12-virtio-net/carrier-release.host-smp1-m512.log
+BASE:      feat/w12-virtio-net — merge f8f8fbdba carries
+           origin/wave1/integration @61cfed5de + the unmerged
+           corr/w11-virtio-blk chain @112112893 (impl PR #129 /
+           rev PR #133 / corr PR #135 open): the CF8/CFC bridge,
+           flat window W11_GVA_BASE=0x0000_1000_0000_0000, index-0
+           KERNEL_GPA hole + mem_gap, BAR3 pin machinery, and the
+           notify lazy-map leg all come from that chain — this lane
+           generalizes them for a second function instead of
+           duplicating.
+BRANCH:    feat/w12-virtio-net (lane w12-virtio-net)
+COMMITS:   (see git log feat/w12-virtio-net)
+VERDICT:   DEVICE-PRESENT + PARKED-PROBE — the virtio-net device is
+           on the guest PCI bus verbatim
+           ([vmm_smoke] w12 virtio-net present: pci 00:03.0 id
+           0x1041, after the shared flat-window commit line), and
+           guest boot is UNREGRESSED vs the w9/w11 park — the log
+           holds at the identical `Calibrating delay loop...`
+           first-tick bound. The guest-side `virtio_net`/`ethN`
+           bind line is PARKED, blockers verbatim: (a) the guest
+           needs a timer tick to advance past delay calibration
+           into PCI enumeration — LAPIC LVT is the w10-guest-tick
+           lane's live scope; (b) Alpine's linux-virt builds
+           CONFIG_VIRTIO_NET=m — with no initramfs/module loader
+           no driver can bind even once enumerated. Device
+           presence is proven VMM-side. Nothing guest-visible
+           fabricated.
+
+SCOPE
+ - vmm_smoke/src/virtio/net.rs (new, forbid(unsafe_code), no_std,
+   no alloc): the §5.1 net model on the existing 31.1 transport +
+   split-virtqueue engine — NET_PCI_ID 0x1041, class 0x02_00_00,
+   two queues (rxq/txq, no controlq), §5.1.4 cfg image reduced to
+   mac+status (8 B — every gated field absent behind unoffered
+   features), NET_FEATURES = TRANSPORT|MAC|STATUS, legacy 10-byte
+   virtio_net_hdr, MAC 02:76:65:72:69:64 (LAA "verid"), status
+   permanently LINK_DOWN. TX: all-readable chain, 10-byte header
+   in the first desc, offload bits -> TxFeatureNotNegotiated,
+   used.len = 0, chunked backend.tx_write. RX: posted buffers
+   HELD while rx_len()==0 (never consumed, never zero-completed);
+   pending packet -> zeroed header + rx_fill into writable descs,
+   used.len = 10+filled, truncated flagged. Routed violations ->
+   named NetError + DEVICE_NEEDS_RESET; NetBackend trait
+   (tx_write/rx_len/rx_fill); set_mem_gap leg hook.
+ - vmm_smoke/src/virtio/mod.rs: pub mod net (+ doc bullet).
+ - vmm_smoke/src/linux_leg.rs: w11_cfg_decode decodes dev->slot
+   (blk 00:02.0 = 0, net 00:03.0 = 1, else dead-bus); device-
+   generic w12_cfg_write/w12_cfg_read over W12PciDev::{Blk,Net}
+   (w11_cfg_write/w11_cfg_read remain the pinned wrappers — the
+   lane-indexed BAR3 splices unmodified); net BAR3 pinned at
+   ram_size+W12_BAR3_PIN_OFF (win_len -> ram_size+0x2000); net
+   notify window two pages mapped per-page on NPF
+   (w12_notify_map bitmask re-keyed via w12_notify_base); txq
+   drained per-exit + on its doorbell page; W12Wire null
+   backend; w12 done: census.
+ - init/src/loader.rs: stage_span re-measured on the union ELF —
+   70 PT_LOAD + 4 stack + DDENV = demand 75, band 3888..3963
+   inside the same fence headroom.
+ - kernel/tests/r01a-host/src/r_w12_virtio_net.rs (new) + lib.rs
+   sorted MODS/ROWS admits + END decl; TRACK-U END row
+   `| w12-virtio-net |` (rows 550->551); .gitignore lane block;
+   this sidecar.
+
+BOUNDS (named in docs/adr/W12_VIRTIO_NET.md, verbatim class)
+ - No datapath — W12Wire is a null sink/source; transmitted
+   frames are counted and dropped, no packet ever received.
+ - LINK_DOWN is permanent — status never flips.
+ - INTx undeliverable — MSI-X Inject{addr,data} only;
+   Masked/Unmapped/Disabled complete silently per spec.
+ - BAR3 probe-lookalike wedge (0xFFFF_F000 base) / rewrite can
+   never remap / dead `eager map failed` NPF arm — inherited
+   from the blk chain's ADR, stated verbatim.
+ - RX doorbell is a no-op while the wire is empty — buffers
+   held.
+ - TX header must lead the chain (header split across descs is
+   a violation, not reassembled).
+ - Guest probe bound — CONFIG_VIRTIO_NET=m: no ethN without an
+   initramfs; presence proven VMM-side.
+
+GATES
+ host pin suite — `cd /tmp && RUST_MIN_STACK=16777216
+   R01A_HOST_REPO_ROOT=/tmp/wt-w12-virtio-net cargo test
+   --manifest-path kernel/tests/r01a-host/Cargo.toml --lib`:
+   lane's 24 tests green; the whole r_w12_virtio_blk corr suite
+   green (every pinned lane-indexed splice survives the
+   w12_cfg_* generalization). 207 failures, all classified
+   integrator-owned expected-red: ~195 TRACK-U `| `-row census
+   literals (live 551 vs each sibling's pinned head), ~8 init/src
+   + loader.rs LoC census literals (staged comments grew),
+   4 stage_span literals (3956 -> 3963 on the union ELF), ~10
+   PoisonError mutex-poison cascades (r_vmm_corr / r_exp_irq —
+   all pass in isolation, zero residual). Zero failures inside
+   this lane's scope.
+ abi-freeze — `bash tools/check-abi-freeze.sh`: PASS x3 verbatim
+   (bound proof @4a50e8145, 27 drifted rows covered by 4 markers;
+   provenance walk empty; frozen surface identical to manifest).
+   Zero kernel/src + shared/ bytes touched.
+ cargo check — `cargo check -p veridian-kernel -p vmm_smoke
+   --target x86_64-unknown-none`: Finished both (warnings
+   pre-existing class only; zero new in lane files).
+ KVM carrier leg — `tools/run-w3-linux-guest-r2.sh
+   --linux-guest-carrier --cpu host --smp 1 --memory 512
+   --release --run-root /tmp/w12-run --log
+   kernel/logs/w12-virtio-net/carrier-release.host-smp1-m512.log`:
+   ran to the script's own 300 s QEMU cap; exit nonzero (the
+   parked guest never halts — same posture as the w11 lane's
+   committed log). Evidence below is verbatim from
+   kernel/logs/w12-virtio-net/carrier-release.host-smp1-m512.log
+   (292,898 lines).
+
+EVIDENCE (verbatim lines)
+ L12110  [vmm_smoke] w11 disk committed sectors=16384
+ L12111  [vmm_smoke] w11 virtio-blk present: pci 00:02.0 id 0x1042
+ L12112  [vmm_smoke] w12 virtio-net present: pci 00:03.0 id 0x1041
+ guest   [guest] [    0.000000] Calibrating delay loop...
+ L292894 [vmm_smoke] w9 timer park census rip=0xffffffff8126ffe7
+         (log tail — QEMU torn down at the 300 s cap; the guest
+         holds at the identical first-tick bound as the w9/w11
+         lanes' committed logs).
+ - Both devices enumerate on the shared CF8/CFC bridge — the net
+   function sits one devno after blk and the flat window
+   commits once to cover both BAR3 pins.
+ - Zero `w12 svc err` / `w12 io_* err` / `w12 notify map failed`
+   lines in the whole run; no guest `virtio_*`/PCI-probe output
+   (the guest parks in delay calibration before enumeration —
+   the `virtio_net`/`ethN` bind leg is PARKED verbatim: (a) no
+   timer tick — the w10 lane's live scope; (b) linux-virt builds
+   CONFIG_VIRTIO_NET=m — no initramfs means no bindable module).
+   Device presence is proven VMM-side only; nothing fabricated.
+
+CI-POSTURE NOTE (same class as the w11 lane's): repo-wide CI
+ job-setup has been failing in seconds since 09-28 — gates above
+ are re-derived locally at this HEAD, verbatim in this file.

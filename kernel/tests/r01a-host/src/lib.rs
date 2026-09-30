@@ -10991,9 +10991,11 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_ipc_fase2", /* Re-aim (corr-ipc-fase2): corr pin mod admitted sorted */
         "r_corr_ipc_fase3", /* Re-aim (ipc-fase3-corr): corr pin mod admitted sorted */
         "r_corr_w10_ddenv_effective_scope", /* Re-aim (corr-w10-ddenv-effective-scope): corr pin mod admitted sorted */
+        "r_corr_w10_guest_tick", /* Re-aim (corr-w10-guest-tick): corr pin mod admitted sorted */
         "r_corr_w11_hpet_ioapic", /* Re-aim (corr-w11-hpet-ioapic): corr pin mod admitted sorted */
         "r_corr_w11_virtio_blk", /* Re-aim (corr-w11-virtio-blk): corr pin mod admitted sorted */
         "r_corr_w12_pit_rtc", /* Re-aim (corr-w12-pit-rtc): corr pin mod admitted sorted */
+        "r_corr_w12_virtio_net", /* Re-aim (corr-w12-virtio-net): corr pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
         "r_corr_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): corr pin mod admitted sorted */
@@ -11309,8 +11311,10 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w8_sparse_init_null", /* Re-aim (rev-w8-sparse-init-null): review pin mod admitted sorted */
         "r_rev_w9_iommu_nested_shadow", /* Re-aim (rev-w9-iommu-nested-shadow): review pin mod admitted sorted */
         "r_rev_w10_ddenv", /* Re-aim (rev-w10-ddenv-effective-scope): review pin mod admitted sorted */
+        "r_rev_w10_guest_tick", /* Re-aim (rev-w10-guest-tick): review pin mod admitted sorted */
         "r_rev_w11_hpet_ioapic", /* Re-aim (rev-w11-hpet-ioapic): review pin mod admitted sorted */
         "r_rev_w11_virtio_blk", /* Re-aim (rev-w11-virtio-blk): review pin mod admitted sorted */
+        "r_rev_w12_virtio_net", /* Re-aim (rev-w12-virtio-net): review pin mod admitted sorted */
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
 
 
@@ -11440,10 +11444,12 @@ pub fn successor_admits(label: &str) -> bool {
         "r_vmm_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_vmm_rev1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_w10_ddenv_effective_scope", /* Re-aim (w10-ddenv-effective-scope): lane pin mod admitted sorted */
+        "r_w10_guest_tick", /* Re-aim (corr-w10-guest-tick): F-W10GT-REV-7 resort — lane pin mod sits between ddenv and hpet */
         "r_w11_hpet_ioapic", /* Re-aim (w11-hpet-ioapic): lane pin mod admitted sorted */
         "r_w11_virtio_blk", /* Re-aim (corr-w11-virtio-blk): lane pin mod admitted — F-W11VB-REV-4 closure */
         "r_w12_pit_rtc", /* Re-aim (w12-pit-rtc): lane pin mod admitted sorted */
         "r_w12_pit_rtc_rev1", /* Re-aim (rev-w12-pit-rtc): this lane's pin mod admitted sorted */
+        "r_w12_virtio_net", /* Re-aim (w12-virtio-net): lane pin mod admitted sorted */
         "r_w1_dma_unmap_tcg", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-dma-unmap-tcg): this lane's pin mod admitted sorted */
         "r_w1_linux_guest_kvm", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-linux-guest-kvm): lane pin mod admitted sorted */
         // Re-aim (w1-reclaim-thread): this lane's mod admitted sorted.
@@ -12071,6 +12077,9 @@ pub fn successor_admits(label: &str) -> bool {
         "| w1-reclaim-thread |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         "| w1-vmx-exec-kvm |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (merge-w1-vmx-exec-kvm): lane ledger row admitted sorted */
         "| w10-ddenv-effective-scope |", /* Re-aim (w10-ddenv-effective-scope): lane ledger row admitted sorted */
+        "| w10-guest-tick |", /* Re-aim (corr-w10-guest-tick): F-W10GT-REV-7 resort — lane row sits between ddenv and hpet */
+        "| w10-guest-tick-corr |", /* Re-aim (corr-w10-guest-tick): corr ledger row admitted sorted */
+        "| w10-guest-tick-rev |", /* Re-aim (rev-w10-guest-tick): review ledger row admitted sorted */
         "| w11-hpet-ioapic |", /* Re-aim (w11-hpet-ioapic): lane ledger row admitted sorted */
         "| w11-hpet-ioapic-corr |", /* Re-aim (corr-w11-hpet-ioapic): corr ledger row admitted sorted */
         "| w11-hpet-ioapic-rev |", /* Re-aim (rev-w11-hpet-ioapic): review ledger row admitted sorted */
@@ -12080,6 +12089,9 @@ pub fn successor_admits(label: &str) -> bool {
         "| w12-pit-rtc |", /* Re-aim (w12-pit-rtc): lane ledger row admitted sorted */
         "| w12-pit-rtc-corr |", /* Re-aim (corr-w12-pit-rtc): corr ledger row admitted sorted */
         "| w12-pit-rtc-rev |", /* Re-aim (rev-w12-pit-rtc): this lane's ledger row admitted sorted */
+        "| w12-virtio-net |", /* Re-aim (w12-virtio-net): lane ledger row admitted sorted */
+        "| w12-virtio-net-corr |", /* Re-aim (corr-w12-virtio-net): corr ledger row admitted sorted */
+        "| w12-virtio-net-rev |", /* Re-aim (rev-w12-virtio-net): review ledger row admitted sorted */
         "| w2-choreo-pool-headroom |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-choreo-pool-headroom): lane ledger row admitted sorted */
         "| w2-i3b-kvm-intel |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-i3b-kvm-intel): lane ledger row admitted sorted */
         "| w2-sharedframe-d1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-sharedframe-d1): lane ledger row admitted sorted */
@@ -12201,6 +12213,7 @@ pub fn current_value(key: &str) -> &'static str {
         // u17 help row.
         "help:cmp" => "cmp [-s] <a> <b> - byte compare",
         // kernel/src recount (246, 160_265, 574, 138). /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 160_265 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 160_265 -> 160_265 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 160_265 -> 160_265 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
+        "recount:kernel_loc" => "160_170" /* Re-aim (w10-guest-tick): fused-tip recount — merged tip 160_153 + vmxrun inject ty-encoding +17 */,
         "recount:kernel_loc" => "160_153" /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 net -112 (rights-narrowing removal + promoted-case elim) 160_265->160_153 */ /* Re-aim (merge-corr-w10-ddenv-effective-scope): fused-tip recount — wave1 160_265 + ddenv legs */ /* Re-aim (merge-corr-w9-native-halt-console): fused-tip recount — wave1 160_265 + nhc +186 */ /* Re-aim (rev-w9-native-halt-console): census re-derived at merged tip — 160_265 + w9-nhc +186 fused */ /* Re-aim (w9-native-halt-console): +186 kernel/src LoC — inject door (vm.rs pending_vector/staged_inject) + vmxrun 0x4016 consumption + census legs */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr legs at merged tip */ /* Re-aim (merge-w7-sf-dma-unbind): live recount at merged tip — iommu-merge tip 155,562 + dma-unbind chain union (+345) */,
         "recount:kernel_loc" => "160_153" /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 net -112 (rights-narrowing removal + promoted-case elim) 160_265->160_153 */ /* Re-aim (merge-corr-w10-ddenv-effective-scope): census re-derived at merged tip — rev-w10 head 160_265 ∪ wave1/integration tip (exp-irq chain fused); live recount 159,463 / 248 files */,
         "recount:kernel_loc" => "160_153" /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 net -112 (rights-narrowing removal + promoted-case elim) 160_265->160_153 */ /* Re-aim (w10-ddenv-effective-scope): +28 kernel/src LoC at lane head — dma_scope_installable single-source (iommu_wiring +19, space.rs +1, inventory_fill +8) */,
@@ -12357,7 +12370,7 @@ pub fn expected_count(path: &str) -> usize {
         // gained the deliver_bootcheck_choreo sweep call (+5).
         // Re-aim (wave-a-c6): the closing sweep — every init/src cell at
         // final truth (Wave A terminal shape, measured at the c6 base).
-        "init/src/loader.rs" => 4_737, /* Re-aim (merge-corr-w11-virtio-blk): +3 loader — vblk staged-slot provenance */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 — hpet/ioapic/insn staged-slot provenance comment */ /* Re-aim (w9-native-halt-console): 4,725 -> 4,731 (+6 — stage_span 3952->3954 + provenance comments for the w9 census growth) */ /* Re-aim (corr-w4-bzimage-consumer): 4,721 -> 4,725 (+4 — F-W4BZ-REV-2 setup_sects 0->4 normalization in stage_domain_payload) */ /* Re-aim (w4-bzimage-consumer): +461 — payload-window staging machinery + spec fields + stage_span re-aim (+458 at first aim, +3 final trim) */ /* Re-aim (corr-w2-choreo-pool-headroom): scoped verbs + gate fns */ /* Re-aim (pm-register): +9 — grant_untyped bootstrap untyped re-derived to R|W|G + provenance comment */ // Re-aim (least-privilege): +19 — ten ALL-mint narrowings + Re-aim provenance comments // Re-aim (door-8-r1): +14 — sync mints ALL→RW + n-DOOR-8-2 comment // Re-aim (slot-498): +11 — doorbell 498→499 + FATAL arms + provenance comment // Re-aim (merge pm-domain): spawn machinery moved to pm_loader.rs
+        "init/src/loader.rs" => 4_745 /* Re-aim (merge-sweep-w12): +8 loader — w12 virtio-net staged-slot provenance at fused tip */, /* Re-aim (merge-corr-w11-virtio-blk): +3 loader — vblk staged-slot provenance */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 — hpet/ioapic/insn staged-slot provenance comment */ /* Re-aim (w9-native-halt-console): 4,725 -> 4,731 (+6 — stage_span 3952->3954 + provenance comments for the w9 census growth) */ /* Re-aim (corr-w4-bzimage-consumer): 4,721 -> 4,725 (+4 — F-W4BZ-REV-2 setup_sects 0->4 normalization in stage_domain_payload) */ /* Re-aim (w4-bzimage-consumer): +461 — payload-window staging machinery + spec fields + stage_span re-aim (+458 at first aim, +3 final trim) */ /* Re-aim (corr-w2-choreo-pool-headroom): scoped verbs + gate fns */ /* Re-aim (pm-register): +9 — grant_untyped bootstrap untyped re-derived to R|W|G + provenance comment */ // Re-aim (least-privilege): +19 — ten ALL-mint narrowings + Re-aim provenance comments // Re-aim (door-8-r1): +14 — sync mints ALL→RW + n-DOOR-8-2 comment // Re-aim (slot-498): +11 — doorbell 498→499 + FATAL arms + provenance comment // Re-aim (merge pm-domain): spawn machinery moved to pm_loader.rs
         "init/src/loader/claim_span.rs" => 191,
         "init/src/pm_delegation.rs" => 783, // Re-aim (w4-bzimage-consumer): +2 — spec payload/untyped_grants fields // Re-aim (r3-nits): +2 — R-PFD-R3-2 global first-crossing doc line // Re-aim (pm-failure-domain-r3): +40 — R-PFD-R2-1 presence-proven permanent verdict (SYS_TCB_FAULT_GET_SNAPSHOT oracle replaces the two-pass/one-yield confirm) + R-PFD-R2-2 all refusal prints under budget // Re-aim (pm-failure-domain-r2): +132 — R-PFD-R1-1 refusal classification (PM_PROBE_TCB_SLOT arm + two-pass permanent class) + bounded class-carrying prints // Re-aim (pm-failure-domain-r1): +39 — R-PFD-1 retry-per-yield delete + PM_DELETED handled latch + doc block nits // Re-aim (pm-failure-domain): +143 — PM_TID record + watch_pm/notify_pm_exit watch machinery // Re-aim (pm-domain): delegation-pack builder // Re-aim (pm-domain-r1-corr): +18 — loud pack-build failure + WRITE|GRANT sentinel mint + doc fixes
         "pm/src/spawn_pool.rs" => 397, // Re-aim (corr-probe-death-siblings): -1 — retired-probe doc rewrite on the reserved slot // Re-aim (pm-domain): init->pm move; Re-aim (door-3-l1): +BUDGET pull-safe const proof // Re-aim (door-3-l2): +25 — shared budget_*_words enumerators // Re-aim (pm-internals-r1-corr): -2 — F-PMINT-9 dead door constants out, F-PMINT-5/6 doc+guard in
@@ -15337,6 +15350,7 @@ pub mod r_rev_w11_virtio_blk;
 // successor_admits hatch.
 pub mod r_corr_w11_virtio_blk;
 
+
 // `r_ipc_fase3` — lane `ipc-fase3` (IPC Fase 3, REPLY SIMETRICO,
 // ADR-IPC-FASE3): the reply leg carries the send envelope (8 words,
 // 3 caps via the bound IPC buffer — Fase-1 machinery, client window
@@ -15386,6 +15400,34 @@ pub mod r_rev_ipc_fase3;
 // r_rev_ipc_fase3.rs. Sidecar
 // kernel/logs/solo-integration/corr-ipc-fase3.cmd.txt. Decl at END.
 pub mod r_corr_ipc_fase3;
+
+// Lane `w10-guest-tick` — LAPIC LVT timer emulation + guest
+// interrupt injection (xAPIC MMIO @0xFEE0_0000 -> x2APIC regfile,
+// TSC-deadline MSR 0x6E0, ICR sends, exception reflection +
+// vmxrun ty-encoding). Pins at
+// kernel/tests/r01a-host/src/r_w10_guest_tick.rs; sidecar at
+// kernel/logs/solo-integration/w10-guest-tick.cmd.txt. Decl at END.
+pub mod r_w10_guest_tick;
+
+// Re-aim (rev-w10-guest-tick): hostile review lane of
+// impl/w10-guest-tick @fb9641045 (PR #143 -> wave1/integration
+// @a7ca99ea6 via merge a74a63a72, merge-base re-derived). Verdict
+// REVISE — 0c/0M/7m/4n (docs/reviews/REVIEW_W10_GUEST_TICK.md):
+// F-1 lane doc fabricates "136k+ lines of w10 inject" (canonical
+// log holds exactly 7, all vec=0xec ok=1); F-2 "the send is
+// recorded" contradicted — zero w10 icr lines, v18 predates the
+// committed tree; F-3 reflected exceptions drop the error code
+// (no bit-11, no 0x4018, Option<u8> path, leg truncates p0&0xFF);
+// F-4 take_irq0 consumed before the IF gate; F-5
+// PIT2_TICKS_PER_EXIT=11 starves ch0 ~1000x (ADR's "cadence
+// retired" claim false); F-6 periodic TMCCT wrap underflows when
+// elapse > tmict; F-7 MODS/ROWS admits unsorted (F-W11VB-REV-4
+// class); nits: ch1 misroutes to ch2, armed-empty phantom hit,
+// modes 6/7 unaliased, due() ignores APIC_BASE bit11. Defect pins
+// assert the FIXED shape, expected-red. Sidecar
+// kernel/logs/solo-integration/rev-w10-guest-tick.cmd.txt.
+// Decl at END.
+pub mod r_rev_w10_guest_tick;
 
 // Lane `w12-pit-rtc` — the legacy timing path the guest probes
 // first: `vmm_smoke` gains `boot/pit.rs` (three-channel i8254 at
@@ -15446,6 +15488,65 @@ pub mod r_w12_pit_rtc_rev1;
 // successor_admits hatch.
 pub mod r_corr_w12_pit_rtc;
 
+
+// ─── w12-virtio-net lane: the §5.1 virtio-net device model pins —
+// identity/devcfg surface, feature negotiation, tx/rx packet
+// state machines, routed violations, MSI-X decisions, reset
+// recovery, leg wiring + ADR source anchors, lane bookkeeping.
+pub mod r_w12_virtio_net;
+
+// === rev-w12-virtio-net lane: the hostile review of the net model -
+// merge/surface, shared-engine ride, CF8/CFC two-function wiring,
+// held-rx + mem_gap re-derived behaviorally, K-log verbatim needles,
+// END bookkeeping; REVISE 0c/1M/2m/1n - the defect pins (win_len
+// regression, the 12-byte VERSION_1 header, the leg-dead rxq
+// doorbell, the 19-vs-24 test count) assert the correct state and
+// flip green with zero review-file edits on a corr lane.
+pub mod r_rev_w12_virtio_net;
+
+// Lane `corr-w12-virtio-net` — the corrective leg closing all four
+// findings of review `rev-w12-virtio-net` (PR #139, REVISE
+// 0c/1M/2m/1n, docs/reviews/REVIEW_W12_VIRTIO_NET.md) at
+// corr/w12-virtio-net off the rev head: F-1 max-updates the shared
+// BAR3 `win_len` (no net-then-blk shrink below net's pinned MSI-X
+// page); F-2 makes the header the 12-byte `virtio_net_hdr_v1`
+// (VERSION_1 is transport-mandatory — TX skips 12, RX writes
+// `num_buffers = 1`, `used.len = 12 + filled`, first-desc bounds
+// `< 12`); F-3 routes the rxq doorbell page to `w12_service_rx`
+// (the model's unconfigured-queue routed check and a real
+// backend's fill path are reachable from the hardware arm);
+// F-4 re-aims the TRACK-U census (24 tests, not 19). The six
+// defect_*_w12vn_rev* pins flip green with zero review-file edits.
+// Pins at kernel/tests/r01a-host/src/r_corr_w12_virtio_net.rs;
+// lane doc docs/tracku/W12_VIRTIO_NET_CORR.md; sidecar
+// kernel/logs/solo-integration/corr-w12-virtio-net.cmd.txt. Decl
+// at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_corr_w12_virtio_net;
+
+
+// Lane `corr-w10-guest-tick` -- the corrective leg closing all
+// eleven findings of review `rev-w10-guest-tick` (PR #145, REVISE
+// 0c/0M/7m/4n, docs/reviews/REVIEW_W10_GUEST_TICK.md) at
+// corr/w10-guest-tick off rev head 6535ff3ec fused with
+// wave1/integration: F-1/F-2 re-aim the lane doc and sidecar to the
+// committed v18 census (7 `w10 inject vec=0xec` lines, the `w10 icr`
+// arm parked run-unproven); F-3 carries the reflected exception's
+// error code end-to-end (vm.rs `reported_exception` +
+// intr-info bit 11 + VMCS 0x4018); F-4 reorders the leg to
+// consume-on-commit (peek to pick, take behind inject-ok, IRQ0
+// inside the IF gate); F-5 restores the real 8254 quantum
+// (`PIT2_TICKS_PER_EXIT = 11_932` raw, ~11 service grains/exit) and
+// re-aims the ADR's false cadence-retired claim; F-6 wraps periodic
+// TMCCT modulo the reload; F-7 resorts the impl's MODS/ROWS admits;
+// nits close ch1-misroute, the armed-empty phantom, modes 6/7, and
+// the APIC_BASE bit-11 gate. The eleven defect_*_w10gt_rev* pins
+// flip green with zero review-file edits.
+// Pins at kernel/tests/r01a-host/src/r_corr_w10_guest_tick.rs;
+// lane doc docs/tracku/W10_GUEST_TICK_CORR.md; sidecar
+// kernel/logs/solo-integration/corr-w10-guest-tick.cmd.txt.
+pub mod r_corr_w10_guest_tick;
+
 // --- Lane ipc-fase4-bound-notifications (IPC Fase 4): bound
 // notifications + authenticated badge bits — `SYS_TCB_BIND_NOTIFICATION`
 // (row 92) installs the 1:1 TCB<->notification pairing gen-exact;
@@ -15459,3 +15560,4 @@ pub mod r_corr_w12_pit_rtc;
 // END -- every prior END-reaching reader carries the successor_admits
 // hatch.
 pub mod r_ipc_fase4;
+
