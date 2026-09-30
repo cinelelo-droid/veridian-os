@@ -133,6 +133,18 @@ A invariante nova da Fase 1 — *"falha de janela não altera a fila do
 receptor nem o CSpace do receptor"* — fica nomeada aqui como adição
 pendente; não faz parte desta fase.
 
+A Fase 3 (ADR-IPC-FASE3) estendeu o ciclo de espera modelado aqui com
+a classe de acordar `ipc_reply_lost`: um cliente em espera de reply
+cujo servidor morre, é suspenso, ou teve o emparelhamento rasgado
+antes do commit resolve com erro tipado (`SYS_ERR_IPC_REPLY_LOST`)
+em vez de esperar para sempre. No modelo executável é a flag
+`flag_reply_lost` (carimbo de seq como os irmãos), o evento
+`Event::ReplyLost`, e a varredura `lose_reply_waiters` — a forma do
+`wake_reply_waiters_of` de produção — dentro de `Suspend`/`Recycle` e
+no braço `!ok` de `ReplyDeliver` (o descarte de emparelhamento
+rasgado). A ordem de consume mantém-se timeout → destroyed →
+cancelled → reply_lost → pending → pending_err.
+
 ## Evidence shape
 
 Host-model apenas; nenhum bit de produção muda. Gates:

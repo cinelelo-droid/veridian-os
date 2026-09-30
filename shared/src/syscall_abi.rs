@@ -70,7 +70,8 @@
 //! | `SYS_IOPORT_ENABLE` | tcb_cptr | ioport | — | — | — | — | — | 0 / MAX |
 //! | `SYS_INTERRUPT_BIND` | intr_cptr | notif_cptr | badge | — | — | — | — | 0 / MAX |
 //! | `SYS_CALL` | ep_cptr | word0 | label | extra_count | extra_ptr | num_caps | caps_ptr | reply word0 / MAX |
-//! | `SYS_REPLY_RECV` | ep_cptr | word0 | label | — | — | num_caps | caps_ptr | next word0 / MAX |
+//! | `SYS_REPLY_RECV` | ep_cptr | word0 | label | extra_count | extra_ptr | num_caps | caps_ptr | next word0 / MAX |
+//! | `SYS_REPLY` | — | word0 | label | extra_count | extra_ptr | num_caps | caps_ptr | 0 / MAX |
 //! | `SYS_POLICY_INJECT` | policy_cptr | rules_ptr | tcb_cptr | — | — | — | — | 0 / MAX |
 //! | `SYS_IRQ_ACK` | intr_cptr | — | — | — | — | — | — | 0 / MAX |
 //! | `SYS_TCB_MIGRATE` | policy_cptr | tid | cpu | tcb_cptr | — | — | — | 0 / MAX |
@@ -865,6 +866,14 @@ pub const SYS_NBSEND: u64 = 89;
 /// refused-sender sweep and reply-link pairing verbatim — or returns
 /// `SYS_ERR_IPC_WOULD_BLOCK` WITHOUT queuing or marking the caller.
 pub const SYS_NBRECV: u64 = 90;
+/// IPC-FASE3 (row 91): standalone REPLY leg — replies to the implicit
+/// `reply_owed` target with the `SYS_SEND` envelope verbatim
+/// (RSI=word0, RDX=label, R10=extra_count, R8=extra_ptr unbuffered /
+/// `send_words` buffered, R9=num_caps, R12=caps_ptr unbuffered /
+/// `send_cptrs` buffered); RDI/R14/R15 reserved — ignored. Never
+/// blocks: `0` on a committed reply, `SYS_ERR_IPC_NO_RECV_SLOTS` on a
+/// client-window refusal (binding restored), `u64::MAX` on misuse.
+pub const SYS_REPLY: u64 = 91;
 /// Exit-status word encoding (ADR-0013): `class << 32 | code`.
 /// `class` is kernel-assigned at the terminal transition — a
 /// `SYS_PROCESS_EXIT` caller supplies only the low-32 `code`, so
@@ -916,12 +925,13 @@ pub const VM_BACKEND_SVM: u64 = 2;
 //   request (a REPLY_RECV receive out-ptr in R14, or a non-CALL reply
 //   target's out-ptr in RSI) is gated to the complete slowpath
 //   (PLAN-PHASE10 10.1).
-// * ADR-0010 (RATIFIED-B, 2026-09-08): replies carry word0 + label +
-//   caps only — reply extra-words are REJECTED fail-closed on both
-//   sides (the kernel arm and `ipc_reply_recv` on length > 1). Bulk
-//   reply data moves over the service chunk stream (ADR-0009) or a
-//   granted frame — never reply words. This asymmetry is the final
-//   contract.
+// * ADR-0010 (RATIFIED-B, 2026-09-08) — REVOKED by IPC-FASE3
+//   (ADR-IPC-FASE3, 2026-09-30): the reply carries the `SYS_SEND`
+//   envelope verbatim — extra words ride `send_words`/R8 like any
+//   send-side message and land in the client's `RecvOutput`/`out_*`.
+//   The words-only asymmetry is removed, not extended: bulk data can
+//   still move over the service chunk stream (ADR-0009) or a granted
+//   frame, it simply no longer has to.
 // * F-22-2 (Phase 22.4e): the receive-window inputs — RECV RDX,
 //   REPLY_RECV R8, CALL R13 — were validated and stored but never
 //   consumed by delivery. The `ipc_receive_window` TCB field, both
@@ -1042,6 +1052,17 @@ pub const SYS_ERR_IRQ_BOUND: u64 = u64::MAX - 24;
 /// and from `u64::MAX` (the generic refusal). The word guarantees the
 /// whole no-commit shape: nothing about the caller's IPC state moved.
 pub const SYS_ERR_IPC_WOULD_BLOCK: u64 = u64::MAX - 25;
+// ── IPC-FASE3 (ADR-IPC-FASE3): typed reply-channel-death wake ───────
+/// The caller's reply debt died before a reply committed — the server
+/// was suspended, deleted, torn down by `SYS_PROCESS_EXIT`, or its
+/// reply channel died to `SYS_TCB_FAULT_REPLY` while the client sat in
+/// `BlockedOnReply` (`BlockedOnReceive` + `reply_thread`). Distinct
+/// from `SYS_ERR_IPC_CANCELLED` (the caller's *own* wait revoked by
+/// suspend) and `SYS_ERR_OBJECT_DESTROYED` (the rendezvous object
+/// died) — here the reply *peer* died. The consume clears
+/// `reply_thread` and the sibling wake classes like the timeout/
+/// destroyed/cancelled consumes.
+pub const SYS_ERR_IPC_REPLY_LOST: u64 = u64::MAX - 26;
 // ── a-shared-corr (F-SHARED-1-1): the pull-classification floor ─────
 /// The floor of the pull-classification lapse band, declared equal to
 /// the LOWEST armed refusal in the `SYS_ERR_*` alphabet — never a
@@ -1052,7 +1073,8 @@ pub const SYS_ERR_IPC_WOULD_BLOCK: u64 = u64::MAX - 25;
 /// adjoins under this tail (`u64::MAX - 25`, …) and the floor moves
 /// down to it by name — the host pins census every armed refusal
 /// against the floor so the class cannot silently open again.
-pub const LAPSE_BAND_FLOOR: u64 = SYS_ERR_IPC_WOULD_BLOCK;
+// Re-aim (ipc-fase3): the floor moved down to REPLY_LOST (`MAX-26`).
+pub const LAPSE_BAND_FLOOR: u64 = SYS_ERR_IPC_REPLY_LOST;
 
 /// Pull-word lapse test, the single source the four pull sites consume:
 /// `w` is a transport lapse — generic `u64::MAX` or any armed

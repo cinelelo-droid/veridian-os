@@ -10978,6 +10978,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_ipc_fase0", /* Re-aim (corr-ipc-fase0): this lane's pin mod admitted sorted */
         "r_corr_ipc_fase1", /* Re-aim (corr-ipc-fase1): this lane's pin mod admitted sorted */
         "r_corr_ipc_fase2", /* Re-aim (corr-ipc-fase2): corr pin mod admitted sorted */
+        "r_corr_ipc_fase3", /* Re-aim (ipc-fase3-corr): corr pin mod admitted sorted */
         "r_corr_w10_ddenv_effective_scope", /* Re-aim (corr-w10-ddenv-effective-scope): corr pin mod admitted sorted */
         "r_corr_w11_hpet_ioapic", /* Re-aim (corr-w11-hpet-ioapic): corr pin mod admitted sorted */
         "r_corr_w11_virtio_blk", /* Re-aim (corr-w11-virtio-blk): corr pin mod admitted sorted */
@@ -11096,6 +11097,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_ipc_fase0", /* Re-aim (ipc-fase0): the model+harness mod admitted sorted */
         "r_ipc_fase1", /* Re-aim (ipc-fase1): the buffer+window mod admitted sorted */
         "r_ipc_fase2", /* Re-aim (ipc-fase2): the NB doors mod admitted sorted */
+        "r_ipc_fase3", /* Re-aim (ipc-fase3): the symmetric-reply mod admitted sorted */
         "r_ipc_r1_corr",
         "r_ipc_rev1",
         "r_kvcache_audit1",
@@ -11185,6 +11187,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_ipc_fase0", /* Re-aim (rev-ipc-fase0): review pin mod admitted sorted */
         "r_rev_ipc_fase1", /* Re-aim (rev-ipc-fase1): review pin mod admitted sorted */
         "r_rev_ipc_fase2", /* Re-aim (rev-ipc-fase2): review pin mod admitted sorted */
+        "r_rev_ipc_fase3", /* Re-aim (rev-ipc-fase3): review pin mod admitted sorted */
         // Re-aim (least-privilege-rev-1): review pin file admitted sorted.
         "r_rev_least_privilege",
 
@@ -11795,6 +11798,9 @@ pub fn successor_admits(label: &str) -> bool {
         "| ipc-fase0 |", /* Re-aim (ipc-fase0): the model+harness lane row admitted sorted */
         "| ipc-fase1 |", /* Re-aim (ipc-fase1): the buffer+window lane row admitted sorted */
         "| ipc-fase2 |", /* Re-aim (ipc-fase2): the NB-doors lane row admitted sorted */
+        "| ipc-fase3-corr |", /* Re-aim (ipc-fase3-corr): corr ledger row admitted sorted */
+        "| ipc-fase3-reply-symmetric |", /* Re-aim (ipc-fase3): the symmetric-reply lane row admitted sorted */
+        "| ipc-fase3-rev |", /* Re-aim (rev-ipc-fase3): review ledger row admitted sorted */
         "| ipc-r1-corr |",
         "| ipc-rev-1 |",
         "| kvcache-r1-corr |",
@@ -15311,3 +15317,53 @@ pub mod r_rev_w11_virtio_blk;
 // END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_corr_w11_virtio_blk;
+
+// `r_ipc_fase3` — lane `ipc-fase3` (IPC Fase 3, REPLY SIMETRICO,
+// ADR-IPC-FASE3): the reply leg carries the send envelope (8 words,
+// 3 caps via the bound IPC buffer — Fase-1 machinery, client window
+// applied: no window -> SYS_ERR_IPC_NO_RECV_SLOTS, reply_owed
+// restored); the chained-delivery promoted-RSI special case is gone
+// (torn/frameless pairings discard through the same ReplyLeg);
+// `SYS_REPLY` (row 91) adjoins `SYS_REPLY_RECV` (row 34 — still the
+// server's primary fastpath; fastpath stays gated
+// R10=R9=R15=0+r14==0+!bound so extra-words/caps replies resolve
+// fully on slowpath); the reply leg's rights∩{WRITE} narrowing is
+// REMOVED — delivered caps are the resident caps verbatim under the
+// standing gates (GRANT, Authority ban, OwningRoot, CDT, cross-root);
+// `SYS_ERR_IPC_REPLY_LOST` (u64::MAX-26, the new LAPSE_BAND_FLOOR)
+// wakes a BlockedOnReply client whose server dies or is suspended.
+// Model: flag_reply_lost + Event::ReplyLost + lose_reply_waiters +
+// I4 conjunct. §13 record row + manifest re-baked via --amend.
+// Pins at kernel/tests/r01a-host/src/r_ipc_fase3.rs; lane doc
+// docs/tracku/IPC_FASE3.md; sidecar
+// kernel/logs/solo-integration/ipc-fase3.cmd.txt. Decl at END.
+pub mod r_ipc_fase3;
+
+// Re-aim (rev-ipc-fase3): hostile review lane of feat/ipc-fase3
+// @9df7a0b1a (PR #132 — IPC Fase 3, REPLY SIMETRICO: SYS_REPLY @91,
+// full send envelope on the reply leg, rights-verbatim deposit,
+// SYS_ERR_IPC_REPLY_LOST=MAX-26 + LAPSE_BAND_FLOOR re-point).
+// Verdict REVISE — 0c/0M/2m/1n (docs/reviews/REVIEW_IPC_FASE3.md):
+// F-1 model suspend arms flag_cancelled on a reply-bound wait where
+// production's reply_thread.is_none() gate refuses (directed leg
+// asserts Cancelled; production resolves REPLY_LOST); F-2 the discard
+// arm stamps ipc_reply_lost state-blind (a suspended-then-resumed
+// client exits on raw frame.rax and the stale flag fires on its next
+// unrelated wait); F-3 doc drift ("13 testes" vs 17; ADR "loom twin
+// do sweep" vs untouched loom.rs). Defect pins assert the FIXED
+// shape, expected-red. Sidecar
+// kernel/logs/solo-integration/rev-ipc-fase3.cmd.txt. Decl at END.
+pub mod r_rev_ipc_fase3;
+// Re-aim (ipc-fase3-corr): corrective lane off rev/ipc-fase3 fused
+// with wave1/integration @149f2e06b (merge 0c3deb4f6). Closes
+// REVIEW_IPC_FASE3.md's three findings: F-IPC3-REV-1 model suspend
+// committed now covers w.reply (reply-bound wait = committed
+// install, matching production's reply_thread.is_none() gate) +
+// directed leg resolves WaitState::Erred; F-IPC3-REV-2 discard arm
+// tears the pairing always but stamps ipc_reply_lost only while
+// state == Suspended (model carries the same run == Suspended
+// gate); F-IPC3-REV-3 docs name 17 testes + ADR records the loom
+// leg unchanged. All 4 defect_* pins flip green; zero edits to
+// r_rev_ipc_fase3.rs. Sidecar
+// kernel/logs/solo-integration/corr-ipc-fase3.cmd.txt. Decl at END.
+pub mod r_corr_ipc_fase3;

@@ -310,18 +310,21 @@ pub fn set_kernel_stack(rsp: u64) {
 }
 
 /// a-fp-corr (F-FP-1-1): the reply leg's commit — the verbatim twin
-/// of the slowpath's `tx_frame` write-set in mod.rs's SYS_REPLY_RECV
-/// arm. The client's `r14` out-ptr gets the same
-/// `write_recv_output_to_vspace` copyout every `ipc_call` exposes, and
-/// `copyout_failed` writes only `SYS_ERR_IPC_COPYOUT` (other fields
-/// untouched) — identical to the slowpath's C3 contract. The reply
-/// door refuses caps and extra words (`r9`/`r10` != 0), so the
-/// deposited set is structurally empty here.
+/// of the slowpath's `tx_frame` write-set in mod.rs's reply leg. The
+/// client's `r14` out-ptr gets the same `write_recv_output_to_vspace`
+/// copyout every `ipc_call` exposes, and `copyout_failed` writes only
+/// `SYS_ERR_IPC_COPYOUT` (other fields untouched) — identical to the
+/// slowpath's C3 contract. The reply door refuses caps and extra
+/// words (`r9`/`r10` != 0), so the deposited set is structurally
+/// empty here.
+/// IPC-FASE3 (ADR-IPC-FASE3): the report is the send-leg shape minus
+/// the badge — rsi carries the replying server's tid, rdi=0, r10=0.
 fn fastpath_reply_commit(
     frame: &crate::syscall::SyscallFrame,
     tx_frame: &mut crate::syscall::SyscallFrame,
     tx_vspace: crate::mm::address::PhysAddr,
     tx_vspace_gen: u64,
+    server_tid: u64,
 ) {
     let msg = crate::ipc::message::MessageRegisters::one_word(frame.rdx, frame.rsi);
     let cap_slots: [u64; 3] = [0; 3];
@@ -334,7 +337,7 @@ fn fastpath_reply_commit(
                 tx_vspace,
                 tx_vspace_gen,
                 tx_out_ptr,
-                0,
+                server_tid,
                 &msg,
                 &cap_slots,
                 cap_count,
@@ -366,8 +369,13 @@ fn fastpath_reply_commit(
         }
         tx_frame.rdx = frame.rdx;
         tx_frame.rax = frame.rsi;
-        tx_frame.r8 = frame.r8;
-        tx_frame.r10 = frame.r10;
+        // IPC-FASE3 (ADR-IPC-FASE3): rsi reports the server's tid on
+        // the reply leg — the send-leg's provenance field; a reply
+        // carries no minted badge, so rdi=0. r10 is not echoed.
+        tx_frame.rsi = server_tid;
+        tx_frame.rdi = 0;
+        tx_frame.r8 = 0;
+        tx_frame.r10 = 0;
         // F-22-2 (22.4e): R13 is reserved — pass 0, do not echo a
         // stale register.
         tx_frame.r13 = 0;
@@ -903,6 +911,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
                     tx_frame,
                     client_entry.tcb.vspace_root,
                     client_entry.tcb.vspace_generation,
+                    current_entry.tcb.tid,
                 );
 
                 unsafe {
@@ -1061,6 +1070,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             tx_frame,
             client_entry.tcb.vspace_root,
             client_entry.tcb.vspace_generation,
+            current_entry.tcb.tid,
         );
 
         // Transition old client to Ready
