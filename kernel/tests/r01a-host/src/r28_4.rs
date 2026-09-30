@@ -174,7 +174,7 @@ mod tests {
         // remains — the migrating arm's restore died with it.
         assert_eq!(
             syscall.matches("tcb.reply_owed=Some(tx_idx)").count(),
-            1,
+            2 /* Re-aim (merge-corr-ipc-fase1): window-refused restore added */,
             "the commit-refused restore keeps reply_owed"
         );
         // Caller-side pairings — the pending-sender resume pairs inside

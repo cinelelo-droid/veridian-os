@@ -284,7 +284,7 @@ mod tests {
         );
         assert_eq!(
             sys.matches("reply_owed=Some(").count(),
-            8,
+            9 /* Re-aim (merge-corr-ipc-fase1): +1 window-refused setter */,
             "the reply_owed setter census drifted — re-derive"
         );
     }

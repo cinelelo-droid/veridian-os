@@ -149,3 +149,6 @@ $ cd /tmp && RUSTFLAGS="--cfg loom" cargo test --manifest-path \
     <repo>/kernel/tests/ipc-model/Cargo.toml --features loom
   test result: ok. 10 passed; 0 failed; 1 ignored; 0 measured;
   0 filtered out; finished in 36.62s
+GATES: (merge-corr-ipc-fase1 integrator sweep — merged-tip census literals
+  appended by the ipc-fase1 union merge; suite re-run at merged tip follows
+  this append — see the integrator's wave1/integration sweep log)

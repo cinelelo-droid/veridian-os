@@ -621,7 +621,7 @@ mod tests {
             .find(|line| line.starts_with("| corr-w5-sharedframe-rights-narrowing |"))
             .expect("corr row");
         assert!(
-            own_row.contains("156,715" /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w7-iommu-multi-device): merged-tip total */) /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ && own_row.contains("covering-leaf"),
+            own_row.contains("157,963" /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w7-iommu-multi-device): merged-tip total */) /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ && own_row.contains("covering-leaf"),
             "corr row lost the fix names"
         );
         let impl_row = ledger

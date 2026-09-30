@@ -170,7 +170,7 @@ mod tests {
         assert!(f.contains("irte_owner_tag"));
         let m = read_anchor(MANIFEST);
         assert!(m.contains("irte_owner_tag: u64"));
-        assert!(m.contains("body SYS_SEND sha256:a75f53f44d4e52b9"));
+        assert!(m.contains("body SYS_SEND sha256:1a6c579598036746"));
         assert!(m.contains("body SYS_CALL sha256:0058d90f662585b2"));
     }
 

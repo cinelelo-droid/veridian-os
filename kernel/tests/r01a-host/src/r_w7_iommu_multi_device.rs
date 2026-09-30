@@ -735,10 +735,10 @@ mod tests {
             assert!(manifest.contains(needle), "manifest missing {needle}");
         }
         let tcb = read_anchor(TCB_MD);
-        for needle in ["16,660" /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr space.rs legs */, "9,946" /* Re-aim (merge-w7-iommu-multi-device) */, "8,628", "15,299", "156,715" /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w7-iommu-multi-device): 155,907 -> 156,715 /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ */] {
+        for needle in ["16,660" /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr space.rs legs */, "9,946" /* Re-aim (merge-w7-iommu-multi-device) */, "8,628", "15,299", "157,963" /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w7-iommu-multi-device): 155,907 -> 157,963 /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ */] {
             // Re-aim (merge-corr-w7-iommu-multi-device): R0_14 live recount at
             // the merged tip — cap/ 16,908 /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */, syscall/ 10,011 /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */, iommu/ 8,628,
-            // virtio/ 15,299, total 156,715 /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */.
+            // virtio/ 15,299, total 157,963 /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */.
             assert!(tcb.contains(needle), "R0_14 census missing {needle}");
         }
         let lib = read_anchor(LIB);

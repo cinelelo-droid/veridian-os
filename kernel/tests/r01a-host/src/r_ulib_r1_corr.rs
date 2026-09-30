@@ -190,7 +190,7 @@ mod tests {
         // The surviving restore is the commit-refused one only.
         assert_eq!(
             sys.matches("tcb.reply_owed=Some(tx_idx)").count(),
-            1,
+            2 /* Re-aim (merge-corr-ipc-fase1): window-refused restore is the second surviving site */,
             "a stale tx_idx reply_owed restore survives"
         );
     }
@@ -258,7 +258,7 @@ mod tests {
         // The setter census reflects the deleted tx_migrating restore.
         assert_eq!(
             sys.matches("reply_owed=Some(").count(),
-            8,
+            9 /* Re-aim (merge-corr-ipc-fase1): +1 window-refused setter */,
             "the reply_owed setter census drifted — re-derive"
         );
     }

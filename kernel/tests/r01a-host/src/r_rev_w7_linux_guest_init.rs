@@ -144,12 +144,12 @@ mod tests {
                     .count();
             }
         }
-        assert_eq!(files, 247, "kernel/src .rs file count");
-        assert_eq!(loc, 156_715 /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-dma-bind-widen): +175 linux-init chain fused */ /* Re-aim (corr-w7-linux-guest-init): live recount at corr tip — merged union legs + corr carrier/EFER legs */, "kernel/src LoC at rev head");
+        assert_eq!(files, 248 /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */, "kernel/src .rs file count");
+        assert_eq!(loc, 157_963 /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-dma-bind-widen): +175 linux-init chain fused */ /* Re-aim (corr-w7-linux-guest-init): live recount at corr tip — merged union legs + corr carrier/EFER legs */, "kernel/src LoC at rev head");
 
         let tracker = read_anchor(TRACKER);
         let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
-        assert_eq!(rows, 526 /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): +3 sparse-init END rows */ /* Re-aim (merge-corr-w8-dma-bind-widen): +3 widen-chain END rows */ /* Re-aim (corr-w7-linux-guest-init): merged union +1 corr END row */, "TRACK-U row count at rev head");
+        assert_eq!(rows, 529 /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): +3 sparse-init END rows */ /* Re-aim (merge-corr-w8-dma-bind-widen): +3 widen-chain END rows */ /* Re-aim (corr-w7-linux-guest-init): merged union +1 corr END row */, "TRACK-U row count at rev head");
     }
 
     /// F-W7LGI-REV-1 (critical): the carrier accommodations the bound

@@ -601,7 +601,7 @@ mod tests {
                 i = e;
             }
         }
-        assert_eq!(members.len(), 87 /* Re-aim (merge-corr-w8-dma-bind-widen): +1 — A-D1-12 row 86 member joins the dispatch set */ /* Re-aim (merge-w7-sf-dma-unbind): +1 — A-D1-9 row 85 member joins the dispatch set */, "arm members: {members:?}");
+        assert_eq!(members.len(), 88 /* Re-aim (merge-corr-ipc-fase1): +1 — row 87 SYS_TCB_SET_IPC_BUFFER joins the dispatch set */ /* Re-aim (merge-corr-w8-dma-bind-widen): +1 — A-D1-12 row 86 member joins the dispatch set */ /* Re-aim (merge-w7-sf-dma-unbind): +1 — A-D1-9 row 85 member joins the dispatch set */, "arm members: {members:?}");
         assert!(
             members.iter().any(|m| m == "SYS_SHAREDFRAME_DMA_PROGRAM"),
             "row 84 arm missing"
