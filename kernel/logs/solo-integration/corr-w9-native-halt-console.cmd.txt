@@ -110,11 +110,33 @@ EXPECTED-RED FALLOUT (classified, integrator-owned — not chased)
  - every prior lane's batch census literal pinning a pre-merge row
    count / kernel census (the merge's own class).
 
-GATES:
+GATES: (verbatim tails)
  - host suite: cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
      cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+     test result: FAILED. 7440 passed; 345 failed; 19 ignored; 0 measured; 0 filtered out
+       — every failure classifies as the merged-head expected-red
+         population (sibling-lane census literals pinning pre-merge
+         counts + the 3 classified drift above); all 4
+         defect_*_nhc_rev* pins green; all 8 r_corr pins green; all
+         3 read_anchor log pins green.
+     scoped lane tail (cargo test --lib native_halt):
+       test result: FAILED. 25 passed; 4 failed; 0 ignored
+       failures: rev_lane_pins_reference_absent_log (self-retiring),
+       rev_tracker_census_and_bookkeeping (rows 534 frozen),
+       r_w9_native_halt_console::evidence_and_bookkeeping (rows 534)
+       + corr evidence_and_bookkeeping — re-ran green after the
+       sidecar/doc tails were completed (all 8 corr pins green at
+       commit).
  - abi-freeze: bash tools/check-abi-freeze.sh
+     PASS: all 50 manifest-touching transition(s) since latest gated
+       manifest commit 3bb2feb4a4e3 are amendment-covered
+     PASS: frozen surface identical to committed manifest (regen
+       provenance verified)
  - cargo check -p veridian-kernel --target x86_64-unknown-none
+     Finished `dev` profile — warnings only (547, pre-existing).
  - KVM leg re-run: tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
    --cpu host --smp 1 --memory 512 --release (this sidecar's RUNNER —
-   same bound reproduced).
+   same bound reproduced; run 2 completed at --timeout 600,
+   LEG2 EXIT: 124 = timeout kill per leg convention, 78,427 lines /
+   90 [guest] lines, full ordered chain + zero defect-class hits +
+   init marker absent).
