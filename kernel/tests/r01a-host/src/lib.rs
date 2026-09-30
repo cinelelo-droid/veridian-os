@@ -11291,6 +11291,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w8_sparse_init_null", /* Re-aim (rev-w8-sparse-init-null): review pin mod admitted sorted */
         "r_rev_w9_iommu_nested_shadow", /* Re-aim (rev-w9-iommu-nested-shadow): review pin mod admitted sorted */
         "r_rev_w10_ddenv", /* Re-aim (rev-w10-ddenv-effective-scope): review pin mod admitted sorted */
+        "r_rev_w11_hpet_ioapic", /* Re-aim (rev-w11-hpet-ioapic): review pin mod admitted sorted */
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
 
 
@@ -12045,6 +12046,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w1-vmx-exec-kvm |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (merge-w1-vmx-exec-kvm): lane ledger row admitted sorted */
         "| w10-ddenv-effective-scope |", /* Re-aim (w10-ddenv-effective-scope): lane ledger row admitted sorted */
         "| w11-hpet-ioapic |", /* Re-aim (w11-hpet-ioapic): lane ledger row admitted sorted */
+        "| w11-hpet-ioapic-rev |", /* Re-aim (rev-w11-hpet-ioapic): review ledger row admitted sorted */
         "| w2-choreo-pool-headroom |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-choreo-pool-headroom): lane ledger row admitted sorted */
         "| w2-i3b-kvm-intel |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-i3b-kvm-intel): lane ledger row admitted sorted */
         "| w2-sharedframe-d1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-sharedframe-d1): lane ledger row admitted sorted */
@@ -15227,3 +15229,16 @@ pub mod r_corr_ipc_fase2;
 // kernel/tests/r01a-host/src/r_w11_hpet_ioapic.rs; sidecar at
 // kernel/logs/solo-integration/w11-hpet-ioapic.cmd.txt.
 pub mod r_w11_hpet_ioapic;
+// `r_rev_w11_hpet_ioapic` — hostile review pins for lane
+// `w11-hpet-ioapic` (PR #128): the low-dword unmask DeliverNow
+// path bypasses the delivery/logical/vector-floor filters
+// `assert_line` applies (F-W11HI-REV-1); an HPET comparator
+// programmed behind the running counter can never fire
+// (F-W11HI-REV-2); the VAL_SET arm is additive on every write
+// instead of the spec's two-phase comparator-then-period
+// sequence (F-W11HI-REV-3). Defect pins assert the FIXED shape —
+// green at the corr head. Review doc
+// docs/reviews/REVIEW_W11_HPET_IOAPIC.md; sidecar
+// kernel/logs/solo-integration/rev-w11-hpet-ioapic.cmd.txt.
+// Decl appended at END.
+pub mod r_rev_w11_hpet_ioapic;
