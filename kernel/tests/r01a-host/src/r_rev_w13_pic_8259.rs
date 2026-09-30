@@ -355,7 +355,7 @@ mod tests {
         }
         assert!(anchor_path(REVIEW_DOC).exists(), "review doc absent");
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
-        assert_eq!(rows, 561, "TRACK-U row census drifted");
+        assert_eq!(rows, 565 /* Re-aim (sweep-w13): TRACK-U rows 561 -> 565 — both merged chains admitted at sweep tip */, "TRACK-U row census drifted");
     }
 
     // === expected-red defect pins (assert the CORRECT state) ===

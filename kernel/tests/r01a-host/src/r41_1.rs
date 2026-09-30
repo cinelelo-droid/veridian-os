@@ -567,7 +567,7 @@ mod tests {
             "svm.rs lost the INT_CTL offset"
         );
         assert!(
-            vm.contains("set_int_control(1 << 8)"),
+            vm.contains("Some(vector) => (vector as u32, 1 << 8), // V_IRQ"), /* Re-aim (sweep-w13): V_IRQ ctl now bound in the pending-consumption match arm, still 1 << 8 */
             "vm.rs lost the per-entry V_IRQ write"
         );
         assert!(
