@@ -11208,6 +11208,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w7_linux_guest_init", /* Re-aim (rev-w7-linux-guest-init): review pin mod admitted sorted */
         "r_rev_w8_dma_bind_widen", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_rev_w8_sparse_init_null", /* Re-aim (rev-w8-sparse-init-null): review pin mod admitted sorted */
+        "r_rev_w9_iommu_nested_shadow", /* Re-aim (rev-w9-iommu-nested-shadow): review pin mod admitted sorted */
 
 
         "r_s1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -11859,6 +11860,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-w7-linux-guest-init |", /* Re-aim (rev-w7-linux-guest-init): review ledger row admitted sorted */
         "| rev-w8-dma-bind-widen |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         "| rev-w8-sparse-init-null |", /* Re-aim (rev-w8-sparse-init-null): review ledger row admitted sorted */
+        "| rev-w9-iommu-nested-shadow |", /* Re-aim (rev-w9-iommu-nested-shadow): review ledger row admitted sorted */
         "| rev-wave5 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         // Re-aim (rev2-corr-echo-gate-defaults): re-review ledger row admitted sorted.
         "| rev2-corr-echo-gate-defaults |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
@@ -12060,7 +12062,7 @@ pub fn current_value(key: &str) -> &'static str {
         // u17 help row.
         "help:cmp" => "cmp [-s] <a> <b> - byte compare",
         // kernel/src recount (246, 149_637, 574, 138). /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
-        "recount:kernel_loc" => "157_087" /* Re-aim (rev-w9-iommu-nested-shadow): live recount at merged tip — corr-w8-sparse tip 156_440 + w9 chain legs (+647) fused */
+        "recount:kernel_loc" => "157_087", /* Re-aim (rev-w9-iommu-nested-shadow): live recount at merged tip — corr-w8-sparse tip 156_440 + w9 chain legs (+647) fused */
         "recount:kernel_loc" => "156_582" /* Re-aim (w9-iommu-nested-shadow): +647 kernel/src LoC at lane head — fl_mappings record + door legs (space.rs +283, iommu/ +351, syscall/ +13 doc rows) */,
         "recount:kernel_loc" => "155_935" /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr legs at merged tip */ /* Re-aim (merge-w7-sf-dma-unbind): live recount at merged tip — iommu-merge tip 155,562 + dma-unbind chain union (+345) */,
         "recount:kernel_loc" => "156_440" /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (corr-w8-sparse-init-null): live recount at corr head — union tip 156,440 +17 (vmx.rs EFER union arm forward+re-derive lines) */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr legs at merged tip */ /* Re-aim (merge-w7-sf-dma-unbind): live recount at merged tip — iommu-merge tip 155,562 + dma-unbind chain union (+345) */,
@@ -14849,3 +14851,13 @@ pub mod r_corr_w8_sparse_init_null;
 // appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_w9_iommu_nested_shadow;
+
+// kernel/tests/r01a-host/src/r_rev_w9_iommu_nested_shadow.rs — the
+// rev-w9-iommu-nested-shadow review pin (F-W9INS-REV-1..2 — widen
+// leaves the shadow ledger stale, the unbind model arm absorbs every
+// FL drain error; the narrow guard-gap candidate was withdrawn as
+// unreachable); sidecar at
+// kernel/logs/solo-integration/rev-w9-iommu-nested-shadow.cmd.txt.
+// Decl appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_rev_w9_iommu_nested_shadow;
