@@ -296,7 +296,7 @@ mod tests {
             .filter(|l| l.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 522 /* Re-aim (merge-corr-w8-dma-bind-widen): +3 widen-chain END rows */, /* Re-aim (corr-w8-dma-bind-widen): union tip recount (518 +1 corr END row) */
+            rows, 525 /* Re-aim (merge-corr-w8-sparse-init-null): +3 sparse-init END rows */ /* Re-aim (merge-corr-w8-dma-bind-widen): +3 widen-chain END rows */, /* Re-aim (corr-w8-dma-bind-widen): union tip recount (518 +1 corr END row) */
             "TRACK-U row census drifts with every adjoining lane — re-aim intentionally"
         );
         assert!(
@@ -814,7 +814,7 @@ mod tests {
         assert!(mod_rs.contains("abi::SYS_SHAREDFRAME_DMA_WIDEN => {"));
 
         // Live LoC census cells (R0_14 convention).
-        assert_eq!(kernel_src_loc(), 156_423 /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */, "kernel/src LoC — re-aim intentionally"); /* Re-aim (corr-w8-dma-bind-widen): live recount */
+        assert_eq!(kernel_src_loc(), 156_440 /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */, "kernel/src LoC — re-aim intentionally"); /* Re-aim (corr-w8-dma-bind-widen): live recount */
         assert_eq!(cluster_loc("kernel/src/cap"), 16_908); /* Re-aim (corr-w8-dma-bind-widen) */
         assert_eq!(cluster_loc("kernel/src/syscall"), 10_011); /* Re-aim (corr-w8-dma-bind-widen) */
 
@@ -834,7 +834,7 @@ mod tests {
             .lines()
             .find(|l| l.contains("**total**"))
             .expect("total row");
-        assert_eq!(loc_cell(total_row), 156_423 /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */, "R0_14 total cell"); /* Re-aim (corr-w8-dma-bind-widen) */
+        assert_eq!(loc_cell(total_row), 156_440 /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */, "R0_14 total cell"); /* Re-aim (corr-w8-dma-bind-widen) */
 
         // The lib.rs registration points all land — sorted
         // MODS/ROWS inserts and the END-declared module (or an
@@ -849,7 +849,7 @@ mod tests {
             last_mod == "pub mod r_w8_dma_bind_widen;" || successor_admits(last_mod)
         );
         assert!(lib.contains("\"r_w8_dma_bind_widen\""));
-        assert!(lib.contains("156_423" /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */)); /* Re-aim (corr-w8-dma-bind-widen): recount tip arm */
+        assert!(lib.contains("156_440 /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */" /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */)); /* Re-aim (corr-w8-dma-bind-widen): recount tip arm */
         let _ = FRAME_PHYS;
         let _ = backed_gmem_second_page;
     }

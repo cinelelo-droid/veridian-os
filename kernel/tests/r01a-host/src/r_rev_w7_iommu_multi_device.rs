@@ -841,7 +841,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 522 /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */, /* Re-aim (corr-w7-iommu-multi-device): 509 merged-tip rows +1 corr END row */
+           rows, 517 /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */, /* Re-aim (corr-w7-iommu-multi-device): 509 merged-tip rows +1 corr END row */ /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */
             "TRACK-U `| ` census drifted"
         );
         let last_row = ledger

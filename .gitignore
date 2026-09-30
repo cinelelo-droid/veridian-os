@@ -163,3 +163,13 @@ kernel/logs/w2-i3b-kvm-intel/**/esp/
 kernel/logs/w2-i3b-kvm-intel/**/esp-*/
 kernel/logs/w2-i3b-kvm-intel/**/ovmf/
 kernel/logs/w2-i3b-kvm-intel/**/target/
+
+# W8 sparse-init-null carrier evidence serial log (committed by the corr lane — F-W8SIN-REV-1).
+!kernel/logs/w8-sparse-init-null/**/*.log
+# run-root build/staging outputs are not evidence.
+kernel/logs/w8-sparse-init-null/**/build-stage/
+kernel/logs/w8-sparse-init-null/**/esp/
+kernel/logs/w8-sparse-init-null/**/ovmf/
+kernel/logs/w8-sparse-init-null/**/disks/
+kernel/logs/w8-sparse-init-null/**/logs/
+kernel/logs/w8-sparse-init-null/**/target/

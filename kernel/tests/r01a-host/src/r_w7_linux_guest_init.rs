@@ -184,7 +184,11 @@ mod tests {
             "earlycon=uart,io,0x3f8,115200 nokaslr",
             "pit_count",
             "uart_scratch",
-            "w7 efer write swallowed",
+            // Re-aim (corr-w8-sparse-init-null): the unioned merge
+            // replaced the carrier swallow with w8's door-forward —
+            // the leg now forwards the authored word through
+            // `vcpu_sreg_write` while the VMX layer re-derives LMA.
+            "w8 efer write failed",
             "0x8000_0021",
             "fn dump_guest_state",
         ] {
@@ -250,6 +254,6 @@ mod tests {
             assert!(sidecar.contains(needle), "missing sidecar field {needle}");
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
-        assert_eq!(rows, 522 /* Re-aim (merge-corr-w8-dma-bind-widen): +3 widen-chain END rows */ /* Re-aim (corr-w7-linux-guest-init): merged union tip +1 corr END row */ /* this lane's END row */, "TRACK-U row census drifted");
+        assert_eq!(rows, 525 /* Re-aim (merge-corr-w8-sparse-init-null): +3 sparse-init END rows */ /* Re-aim (merge-corr-w8-dma-bind-widen): +3 widen-chain END rows */ /* Re-aim (corr-w7-linux-guest-init): merged union tip +1 corr END row */ /* this lane's END row */, "TRACK-U row census drifted");
     }
 }

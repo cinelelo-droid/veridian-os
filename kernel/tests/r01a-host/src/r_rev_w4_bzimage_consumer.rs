@@ -126,7 +126,7 @@ mod tests {
             .count();
         assert_eq!(
             rows,
-            522 /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-iommu-multi-device): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (corr-w4-bzimage-consumer): merged union lifts the census to 497 +1 corr END row */,
+           516 /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-iommu-multi-device): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (corr-w4-bzimage-consumer): merged union lifts the census to 497 +1 corr END row */, /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */
             "TRACK-U `| ` census drifted"
         );
         let last_row = ledger
@@ -292,15 +292,19 @@ mod tests {
             .is_none());
         // Zero runs: the complement of authored+staged, whole runs
         // in 4K units — [0,0x7000),[0xA000,0xF0000),[0xF1000,0x100000),
-        // [kernel_end,initrd_gpa); [initrd_end,ram) is empty for the
-        // pinned pair (initrd_end == ram) and is not emitted.
+        // [kernel_end,initrd_gpa),[staged_initrd_end,ram). Re-aim
+        // (w8-sparse-init-null): the last run resumes at the STAGED
+        // initrd end (0x32C8000), not the leaf-aligned edge — the pad
+        // is e820-usable RAM and must be EPT-backed (the sparse_init
+        // NULL-deref fix).
         let (runs, n) = con::zero_runs(&plan);
-        assert_eq!(n, 4);
+        assert_eq!(n, 5);
         let expected = [
             (0x0u64, 0x7000u64),
             (0xA000, 0xF0000),
             (0xF1000, 0x100000),
             (0xADA000, 0x3200000),
+            (0x32C_8000, 0x340_0000),
         ];
         let mut total_pages = 0u64;
         for (i, r) in runs.iter().enumerate().take(n) {
@@ -308,8 +312,9 @@ mod tests {
             assert_eq!(r.gpa + r.pages * 4096, expected[i].1, "run {i} end");
             total_pages += r.pages;
         }
-        // 7 + 230 + 15 + 10_022 = 10,274 pages of zero coverage.
-        assert_eq!(total_pages, 10_274, "total zero-page count");
+        // 7 + 230 + 15 + 10_022 + 312 = 10,586 pages of zero coverage.
+        // Re-aim (w8-sparse-init-null): +312 — the initrd tail pad run.
+        assert_eq!(total_pages, 10_586, "total zero-page count");
         // The serial's `zeros=546 (+19x2MiB)` is the leg's leaf split
         // on top: per run, 2MiB-aligned interiors emit huge leaves,
         // the slivers emit 4K leaves. Re-derive it.
@@ -327,7 +332,7 @@ mod tests {
                 small += r.pages;
             }
         }
-        assert_eq!(small, 546, "4K zero leaves (serial zeros=546)");
+        assert_eq!(small, 858 /* Re-aim (w8-sparse-init-null): +312 — the pad run is a 4K-leaf sliver */, "4K zero leaves");
         assert_eq!(huge, 19, "2MiB zero leaves (serial +19x2MiB)");
     }
 

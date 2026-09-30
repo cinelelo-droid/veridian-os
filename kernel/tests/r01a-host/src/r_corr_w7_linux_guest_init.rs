@@ -67,7 +67,13 @@ mod tests {
             "earlycon=uart,io,0x3f8,115200 nokaslr",
             "pit_count",
             "uart_scratch",
-            "w7 efer write swallowed",
+            // Re-aim (corr-w8-sparse-init-null): the unioned merge
+            // restored w8's door-forward — the swallow marker is gone
+            // (the door EFER write now lands through
+            // `vcpu_sreg_write`, the VMX layer re-derives LMA
+            // architecturally). The arm's failure-path print is the
+            // live marker of that arm.
+            "w8 efer write failed",
             "0x8000_0021",
             "fn dump_guest_state",
         ] {
@@ -79,9 +85,16 @@ mod tests {
             !flat(&con).contains("(1<<0)|(1<<3)|(1<<7)|(1<<8)|(1<<10)"),
             "consumer.rs still advertises INVPCID in leaf-7 EBX"
         );
+        // Re-aim (corr-w8-sparse-init-null): union — the door write
+        // is forwarded again AND safe: `sreg_effective` strips LMA
+        // off the authored word and re-derives it from authored
+        // LME && landed CR0.PG, so the forward no longer wedges the
+        // entry the swallow protected against. The shadow
+        // (`efer = p1`) stays for rdmsr replies.
         assert!(
-            !flat(&leg).contains("vcpu_sreg_write(vcpu_cptr,VCPU_SREG_EFER,p1)"),
-            "linux_leg.rs still passes the door EFER write through"
+            flat(&leg).contains("vcpu_sreg_write(vcpu_cptr,VCPU_SREG_EFER,p1)")
+                && leg.contains("efer = p1"),
+            "unioned linux_leg.rs dropped the door-EFER forward or the shadow"
         );
     }
 
@@ -101,13 +114,18 @@ mod tests {
             "sreg_effective missing the EFER LMA-compose arm"
         );
         let vmxf = flat(&vmx);
+        // Re-aim (corr-w8-sparse-init-null): under the unioned
+        // compose the LANDED VMCS field IS the composed value, and
+        // reading it back is strictly stronger (it also tracks any
+        // masking the vmwrite itself applied) — both apply paths
+        // sync bit9 off `vmread(VMCS_GUEST_EFER)`.
         assert!(
-            vmxf.contains("sync_ia32e_entry_bit(sreg_effective(efer_idx,sregs.get(efer_idx)))?"),
-            "configure tail does not sync bit9 off the composed EFER"
+            vmxf.contains("sync_ia32e_entry_bit(unsafe{vmread(VMCS_GUEST_EFER)}?)?"),
+            "configure tail does not sync bit9 off the landed EFER"
         );
         assert!(
-            vmxf.contains("sync_ia32e_entry_bit(sreg_effective(idx,sregs.get(idx)))?"),
-            "apply path does not sync bit9 off the composed EFER"
+            vmxf.contains("letlanded=unsafe{vmread(VMCS_GUEST_EFER)}?;sync_ia32e_entry_bit(landed)?"),
+            "apply path does not sync bit9 off the landed EFER"
         );
     }
 
@@ -179,7 +197,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 522 /* Re-aim (merge-corr-w8-dma-bind-widen): +3 widen-chain END rows */, /* Re-aim (corr-w7-linux-guest-init): +1 corr END row at merged union tip */
+            rows, 525 /* Re-aim (merge-corr-w8-sparse-init-null): +3 sparse-init END rows */ /* Re-aim (merge-corr-w8-dma-bind-widen): +3 widen-chain END rows */, /* Re-aim (corr-w7-linux-guest-init): +1 corr END row at merged union tip */
             "TRACK-U `| ` census drifted (+1: this lane's END row)"
         );
         let last_row = tracker

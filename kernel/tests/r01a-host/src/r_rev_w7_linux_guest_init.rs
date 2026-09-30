@@ -145,11 +145,11 @@ mod tests {
             }
         }
         assert_eq!(files, 247, "kernel/src .rs file count");
-        assert_eq!(loc, 156_423 /* Re-aim (merge-corr-w8-dma-bind-widen): +175 linux-init chain fused */ /* Re-aim (corr-w7-linux-guest-init): live recount at corr tip — merged union legs + corr carrier/EFER legs */, "kernel/src LoC at rev head");
+        assert_eq!(loc, 156_440 /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-dma-bind-widen): +175 linux-init chain fused */ /* Re-aim (corr-w7-linux-guest-init): live recount at corr tip — merged union legs + corr carrier/EFER legs */, "kernel/src LoC at rev head");
 
         let tracker = read_anchor(TRACKER);
         let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
-        assert_eq!(rows, 522 /* Re-aim (merge-corr-w8-dma-bind-widen): +3 widen-chain END rows */ /* Re-aim (corr-w7-linux-guest-init): merged union +1 corr END row */, "TRACK-U row count at rev head");
+        assert_eq!(rows, 525 /* Re-aim (merge-corr-w8-sparse-init-null): +3 sparse-init END rows */ /* Re-aim (merge-corr-w8-dma-bind-widen): +3 widen-chain END rows */ /* Re-aim (corr-w7-linux-guest-init): merged union +1 corr END row */, "TRACK-U row count at rev head");
     }
 
     /// F-W7LGI-REV-1 (critical): the carrier accommodations the bound
@@ -162,8 +162,13 @@ mod tests {
     fn defect_n_w7lgi_rev1_carrier_accommodations_uncommitted() {
         let leg = read_anchor(LINUX_LEG);
         let consumer = read_anchor(CONSUMER);
+        // Re-aim (corr-w8-sparse-init-null): the unioned merge
+        // dropped the carrier swallow in favor of w8's door-forward —
+        // the authored word now lands through `vcpu_sreg_write` with
+        // LMA re-derived in the VMX layer (the fixed shape on both
+        // axes: door forward AND architectural compose).
         let accommodated = leg.contains("earlycon=uart,io,0x3f8,115200")
-            && leg.contains("efer write swallowed")
+            && leg.contains("vcpu_sreg_write(vcpu_cptr, VCPU_SREG_EFER, p1)")
             && !flat(&consumer).contains("(1<<0)|(1<<3)|(1<<7)|(1<<8)|(1<<10)");
         assert!(
             accommodated,
@@ -254,7 +259,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 522 /* Re-aim (merge-corr-w8-dma-bind-widen): +3 widen-chain END rows */ /* Re-aim (corr-w7-linux-guest-init): merged union +1 corr END row */ /* Re-aim (rev-w7-linux-guest-init): +1 review END row */,
+            rows, 525 /* Re-aim (merge-corr-w8-sparse-init-null): +3 sparse-init END rows */ /* Re-aim (merge-corr-w8-dma-bind-widen): +3 widen-chain END rows */ /* Re-aim (corr-w7-linux-guest-init): merged union +1 corr END row */ /* Re-aim (rev-w7-linux-guest-init): +1 review END row */,
             "TRACK-U `| ` census drifted (+1: this review's END row)"
         );
         let last_row = ledger
