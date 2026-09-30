@@ -32,9 +32,11 @@ mod tests {
     const SIDECAR: &str = "kernel/logs/solo-integration/class2-r2-rev-1.cmd.txt";
     const LIB_RS: &str = "kernel/tests/r01a-host/src/lib.rs";
 
+    // Re-aim (corr-exp-irq): F-EXPIRQ-REV-3 deferred the sweep leg to
+    // `drain_pending_irq_deliveries` in abi.rs — same text, new home.
     fn sweep_body() -> String {
-        let s = read_anchor(SYSCALL);
-        let body = &s[s.find("fn trigger_hardware_interrupt(").unwrap()..];
+        let s = read_anchor(ABI_RS);
+        let body = &s[s.find("fn drain_pending_irq_deliveries(").unwrap()..];
         body[..body.find("\n}\n").unwrap_or(body.len())].to_string()
     }
 

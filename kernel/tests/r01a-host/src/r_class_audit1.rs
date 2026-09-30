@@ -102,7 +102,7 @@ mod tests {
         // Re-aim (class2-r2-corr): R-2 added the orphan-queue push
         // (`let _ = ORPHANED_MSI_ROUTES.lock().push(route)`) and the
         // bare-build `let _ = route` — 33 -> 35.
-        assert_eq!(count_in(&["kernel/src/syscall"], "let _ = "), 39 /* Re-aim (merge-corr-ipc-fase1): +3 syscall discards */ /* Re-aim (exp-revoke): +1 — the row-23 arm's IOAPIC mask on reaped IRQ lines *//* Re-aim (ipc-fase1): +2 — mem::replace discard + refused-push discard */, "C12 census drifted");
+        assert_eq!(count_in(&["kernel/src/syscall"], "let _ = "), 41 /* Re-aim (corr-exp-irq): +2 — deferred drain's route discard + IOAPIC mask discard */ /* Re-aim (merge-corr-ipc-fase1): +3 syscall discards */ /* Re-aim (exp-revoke): +1 — the row-23 arm's IOAPIC mask on reaped IRQ lines *//* Re-aim (ipc-fase1): +2 — mem::replace discard + refused-push discard */, "C12 census drifted");
         // Re-aim (audit-class-1 merge): a-mm-corr closed F-MM-1-7 (the
         // selected=[None; 4] pair) 8 -> 6; u36 trap delivery re-enters
         // dispatch_line (TRAP_BUSY flat) 6 -> 7.

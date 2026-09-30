@@ -262,7 +262,8 @@ mod tests {
             ("kernel/src/sched/pi_selftest.rs", 1),
             ("kernel/src/sched/scheduler.rs", 42),
             ("kernel/src/platform/broker/broker.rs", 3),
-            ("kernel/src/syscall/mod.rs", 10),
+            ("kernel/src/syscall/mod.rs", 9 /* Re-aim (corr-exp-irq): -1 — the dead-notif sweep leg moved to abi.rs drain_pending_irq_deliveries */),
+            ("kernel/src/syscall/abi.rs", 1 /* Re-aim (corr-exp-irq): +1 — drop(registry) in the deferred sweep */),
             ("kernel/src/mm/vmm.rs", 1),
             ("kernel/src/mm/tlb.rs", 3),
         ];

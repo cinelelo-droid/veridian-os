@@ -4646,6 +4646,11 @@ pub fn fastpath_switch(new_idx: usize, old_state: ThreadState) {
 pub fn ap_idle_loop(cpu_id: usize) -> ! {
     crate::serial_println!("[SCHED] AP Core {} scheduler idle loop started", cpu_id);
     loop {
+        // F-EXPIRQ-REV-3: the idle loop is a guaranteed drain point for
+        // deferred IRQ deliveries — the ISR queues, the delivery leg
+        // (CAP_SPACE/THREADS) runs here in thread context.
+        crate::syscall::drain_pending_irq_deliveries();
+
         #[cfg(feature = "r01s-alloc-storm")]
         alloc_storm::participate(cpu_id);
 

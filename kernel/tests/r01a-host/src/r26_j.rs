@@ -200,6 +200,7 @@ mod tests {
             notification: notif.clone(),
             badge: IRQ_BADGE,
             claim,
+            handler: None,
                 msi: None,
         };
         let mut registry = BOUND_INTERRUPTS.lock();
@@ -287,6 +288,7 @@ mod tests {
             notification: notif.clone(),
             badge: IRQ_BADGE,
             claim: Some((device0(), gen1)),
+            handler: None,
             msi: None,
         };
         assert!(
@@ -379,6 +381,7 @@ mod tests {
             notification: notif.clone(),
             badge: IRQ_BADGE,
             claim: Some((DeviceId::platform(DECLARED_DEVICE_NAMESPACE, 9), 1)),
+            handler: None,
             msi: None,
         };
         let gen2 = claim_dev0(&mut space, &caller_cap, cptr, GEN2_ANCHOR_SLOT);
