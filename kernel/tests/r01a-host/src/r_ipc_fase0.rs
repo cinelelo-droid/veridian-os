@@ -294,7 +294,7 @@ mod tests {
         // object-destroyed wake, each exactly once.
         for i in 0..3 {
             assert!(ep.remove_thread(i), "waiter {i} unlinked once");
-            crate::sched::scheduler::wake_with_object_destroyed(i);
+            crate::sched::scheduler::wake_with_object_destroyed(i, read(i, |t| t.generation));
             assert!(read(i, |t| t.ipc_object_destroyed));
             assert!(!ep.remove_thread(i), "waiter {i} never twice");
         }

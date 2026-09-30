@@ -404,7 +404,7 @@ mod tests {
         );
         assert_eq!(
             space.matches("report.removed_ioport = true;").count(),
-            2,
+            4 /* Re-aim (exp-revoke): +2 — the F-EXP-REV-1 contents drain and the cascade sweep flag buried IoPort deaths */,
             "removed_ioport flag census drifted"
         );
         let tree = space
