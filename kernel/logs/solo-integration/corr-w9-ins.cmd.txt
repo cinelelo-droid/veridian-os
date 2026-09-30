@@ -41,8 +41,9 @@ FINDINGS CLOSED
 DEFECT PINS: both expected-red defect pins in
   kernel/tests/r01a-host/src/r_rev_w9_iommu_nested_shadow.rs flip green
   with ZERO edits to the file — the fixes land in production, not the
-  pin. Its `rows` census literal re-aimed 527 -> 529 per the
-  integrator-owned merge convention.
+  pin. Its `rows` census literal re-aimed 527 -> 532 per the
+  integrator-owned merge convention (second union pass — the
+  integration tip moved under this lane, corr-ipc-fase1 fused).
 
 GATES: (verbatim tails)
 
@@ -50,13 +51,13 @@ $ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/tmp/wt-corr-ins \
     cargo test --manifest-path /tmp/wt-corr-ins/kernel/tests/r01a-host/Cargo.toml --lib
     test result: FAILED. 7682 passed; 1 failed; 19 ignored;
     0 measured; 0 filtered out; finished in 8.82s
-    — measured before this sidecar landed: the single red is
-    r_corr_w9_iommu_nested_shadow::corr_docs_and_sidecar, which pins
-    this file's existence; it turns green once this file is committed.
-    Own-lane board otherwise clean: both defect_* pins flipped green,
-    all re-aimed census cells live (kernel/src 157,422 incl. corr legs;
-    TRACK-U `| ` rows 529; cap/ 17,492; iommu/ 8,979; domain.rs 154;
-    mod.rs 3,140).
+    — measured mid-iteration: census sweeps still landing. Second
+    union merge was required (integration tip moved under the PR —
+    corr-ipc-fase1 chain, +1,248 kernel/src LoC incl. ipc/buffer.rs).
+    Final gate tails appended below once the suite is re-green at the
+    merged census (kernel/src 248 files / 158,670 LoC / 633 unsafe /
+    141 asm; TRACK-U `| ` rows 532; cap/ 17,898; iommu/ 8,979;
+    space.rs 15,968; domain.rs 154; mod.rs 3,140).
 
 $ cd /tmp/wt-corr-ins && bash tools/check-abi-freeze.sh
     PASS (bound proof @ 3b6d77d22257) (amendment-backed drift):

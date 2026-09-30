@@ -195,13 +195,14 @@ census + bookkeeping.
 
 Per-finding closure on this corrective head (`corr/w9-iommu-nested-shadow`
 branches off `rev/w9-iommu-nested-shadow` and carries
-`wave1/integration` @`9d0931f7f` merged in FIRST — the
-exp/cdt-revoke-cascade chain fused by union arbitration; the census
-figures in the original findings are the rev head's — the corr
-re-derives at the merged head: kernel/src **157,422** LoC in
-**247** files / **628** `unsafe` / **141** `asm!`, `cap/` **17,492**,
-`syscall/` **10,040**, `iommu/` **8,979**, `sched/` **7,910**,
-`space.rs` **15,562**, TRACK-U `| ` rows **529**):
+`wave1/integration` merged in FIRST — twice, since the tip moved
+under this lane (the `corr-ipc-fase1` chain fused in by union
+arbitration); the census figures in the original findings are the
+rev head's — the corr re-derives at the merged head: kernel/src
+**158,670** LoC in **248** files / **633** `unsafe` / **141** `asm!`,
+`cap/` **17,898**, `syscall/` **10,567**, `iommu/` **8,979**,
+`sched/` **7,941**, `ipc/` **1,956**, `arch/` **17,846**,
+`space.rs` **15,968**, TRACK-U `| ` rows **532**):
 
 | Finding | Closure |
 |---|---|
@@ -210,20 +211,20 @@ re-derives at the merged head: kernel/src **157,422** LoC in
 
 Both expected-red `defect_*` pins flip green with ZERO edits to
 `r_rev_w9_iommu_nested_shadow.rs` — the fixes land in the tree. Its
-`rows, 527` census literal drifts to 529 at this head and is
+`rows, 527` census literal drifts to 532 at this head and is
 integrator-re-aimed in place under `Re-aim
 (merge-corr-w9-iommu-nested-shadow)` — the lone exception to the
 zero-edit rule, same convention as every corr lane before this one.
 
 Corr conventions: pins at
-`kernel/tests/r01a-host/src/r_corr_w9_iommu_nested_shadow.rs` (7 tests —
+`kernel/tests/r01a-host/src/r_corr_w9_iommu_nested_shadow.rs` (8 tests —
 widen FL drain/replant runtime recount + source-shape leg, unbind
 test-arm typed surface + production-arm parity, defect-green
-re-derivation, TRACK-U 529/END-row + impl/rev Evidence amends, lib.rs
+re-derivation, TRACK-U 532/END-row + impl/rev Evidence amends, lib.rs
 admits, review-addendum + sidecar/lane-doc needles); `pub mod
 r_corr_w9_iommu_nested_shadow;` at lib.rs END; sorted MODS/ROWS
 inserts; TRACK-U END row `| corr-w9-iommu-nested-shadow |` (rows
-528→529) + impl/rev Evidence cells amended; corr lane doc at
+531→532) + impl/rev Evidence cells amended; corr lane doc at
 `docs/tracku/CORR_W9_IOMMU_NESTED_SHADOW.md`; sidecar at
 `kernel/logs/solo-integration/corr-w9-ins.cmd.txt` (verbatim gate
 tails). Verdict: **CLOSED** — both findings fixed at the merged head;

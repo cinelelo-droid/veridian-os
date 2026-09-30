@@ -170,8 +170,8 @@ mod tests {
         assert!(f.contains("irte_owner_tag"));
         let m = read_anchor(MANIFEST);
         assert!(m.contains("irte_owner_tag: u64"));
-        assert!(m.contains("body SYS_SEND sha256:275c3d56f262acd4"));
-        assert!(m.contains("body SYS_CALL sha256:ed8d8892c3a996ef"));
+        assert!(m.contains("body SYS_SEND sha256:1a6c579598036746"));
+        assert!(m.contains("body SYS_CALL sha256:0058d90f662585b2"));
     }
 
     /// Verified sound — F-CLASS-2-1 closure: 48 unwind edges, all four

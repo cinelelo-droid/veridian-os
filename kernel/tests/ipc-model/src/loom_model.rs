@@ -54,18 +54,46 @@ pub struct TcbInner {
     pub flag_timeout: Option<u64>,
     pub flag_cancelled: Option<u64>,
     pub pending: Option<Arc<Wait>>,
+    /// IPC-FASE1 — the bound buffer's declared window capacity
+    /// (`None` = unbuffered HYBRID, always fits). The veto consult
+    /// reads it under the queue hold — the same shape as
+    /// `ipc_recv_window_fits` inside `CAP_SPACE`.
+    pub window: Option<u8>,
 }
 
 pub struct World {
     pub threads: Vec<Mutex<TcbInner>>,
     /// CAP_SPACE stand-in — every queue mutation takes it.
     pub q: Mutex<VecDeque<Arc<Wait>>>,
+    /// IPC-FASE1 — how many sends the window veto refused (the I7
+    /// audit counts them; the queue must be untouched by each).
+    pub refused: AtomicU64,
 }
 
-/// The commit pipeline: pop (queue lock) → revalidate (THREADS[owner])
+/// The modeled send's cap count for the window consult.
+pub const SEND_CAPS: u8 = 2;
+
+/// The commit pipeline: window veto + pop (one queue hold — the
+/// checked op's peek-consult-pop) → revalidate (THREADS[owner])
 /// → deposit+commit under the queue order — the production hold shape.
 fn deliver(w: &World) {
-    let Some(wait) = w.q.lock().unwrap().pop_front() else { return };
+    let mut q = w.q.lock().unwrap();
+    // IPC-FASE1 — the veto consult inside the queue hold: a buffered
+    // receiver whose declared window cannot hold the send's caps
+    // refuses the pop itself. The queue is left untouched — no pop,
+    // no requeue, no reorder (rules 1/2/5).
+    if let Some(head) = q.front() {
+        let fits = match w.threads[head.owner].lock().unwrap().window {
+            None => true,
+            Some(cap) => SEND_CAPS <= cap,
+        };
+        if !fits {
+            w.refused.fetch_add(1, Ordering::SeqCst);
+            return;
+        }
+    }
+    let Some(wait) = q.pop_front() else { return };
+    drop(q);
     if wait.state.swap(W_POPPED, Ordering::SeqCst) != W_QUEUED {
         return; // dead link spliced — already resolved elsewhere.
     }
@@ -157,6 +185,20 @@ fn consume(w: &World, t: usize) {
 
 /// Post-run invariant audit — every loom scheduling lands here.
 fn audit(w: &World) {
+    // I7 — a refused send never altered the queue: every wait the veto
+    // refused is still queued (or was legitimately resolved by a
+    // wake-class consume — the queue membership is what the veto may
+    // never touch).
+    if w.refused.load(Ordering::SeqCst) > 0 {
+        let q = w.q.lock().unwrap();
+        for wait in q.iter() {
+            assert_eq!(
+                wait.caps_installed.load(Ordering::SeqCst),
+                0,
+                "I7: a refused receiver gained caps"
+            );
+        }
+    }
     for th in w.threads.iter() {
         let inner = th.lock().unwrap();
         let bound_seq = inner.bound.as_ref().map(|b| b.seq);
@@ -206,8 +248,10 @@ fn loom_queue_commit_interleavings_hold_invariants() {
                 flag_timeout: None,
                 flag_cancelled: None,
                 pending: None,
+                window: None,
             })],
             q: Mutex::new(VecDeque::from([receiver])),
+            refused: AtomicU64::new(0),
         });
         let wd = w.clone();
         let deliverer = thread::spawn(move || deliver(&wd));
@@ -222,5 +266,65 @@ fn loom_queue_commit_interleavings_hold_invariants() {
         adversary.join().unwrap();
         consumer.join().unwrap();
         audit(&w);
+    });
+}
+
+/// IPC-FASE1 — the window veto under loom: a buffered receiver whose
+/// declared window cannot hold the send's caps refuses every pop.
+/// Loom enumerates the schedulings of veto × timeout × suspend ×
+/// consume; the veto itself may never touch the queue (I7).
+#[test]
+fn loom_window_veto_never_alters_queue() {
+    let mut b = loom::model::Builder::new();
+    b.max_threads = 6;
+    b.preemption_bound = Some(4);
+    b.check(|| {
+        let receiver = Arc::new(Wait {
+            owner: 0,
+            seq: 1,
+            owner_gen: 0,
+            state: AtomicU64::new(W_QUEUED),
+            caps_installed: AtomicU64::new(0),
+            committed: AtomicU64::new(0),
+        });
+        let w = Arc::new(World {
+            threads: vec![Mutex::new(TcbInner {
+                generation: 0,
+                bound: Some(receiver.clone()),
+                blocked: true,
+                flag_timeout: None,
+                flag_cancelled: None,
+                pending: None,
+                // buffered, zero-slot window — every send refuses.
+                window: Some(0),
+            })],
+            q: Mutex::new(VecDeque::from([receiver])),
+            refused: AtomicU64::new(0),
+        });
+        let wd = w.clone();
+        let deliverer = thread::spawn(move || deliver(&wd));
+        let wa = w.clone();
+        let adversary = thread::spawn(move || {
+            timeout(&wa, 0);
+            suspend(&wa, 0);
+        });
+        let wc = w.clone();
+        let consumer = thread::spawn(move || consume(&wc, 0));
+        deliverer.join().unwrap();
+        adversary.join().unwrap();
+        consumer.join().unwrap();
+        audit(&w);
+        // The veto either refused outright (queue untouched — the
+        // wait may still sit in `q`) or raced a wake-class unlink; it
+        // could never pop (SEND_CAPS > window).
+        if w.refused.load(Ordering::SeqCst) > 0 {
+            for wait in w.q.lock().unwrap().iter() {
+                assert_ne!(
+                    wait.state.load(Ordering::SeqCst),
+                    W_DELIVERED,
+                    "a refused delivery reached Delivered"
+                );
+            }
+        }
     });
 }

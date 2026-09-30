@@ -476,6 +476,13 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             return 0;
         }
 
+        // IPC-FASE1: a bound receiver's declared window + buffer
+        // out-block are slowpath machinery — the fastpath writes
+        // registers only.
+        if receiver_entry.tcb.ipc_buffer.is_some() {
+            return 0;
+        }
+
         let rx_frame_addr = receiver_entry.tcb.syscall_frame;
         if rx_frame_addr == 0 {
             return 0;
@@ -673,6 +680,12 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             return 0;
         }
 
+        // IPC-FASE1: a bound server's declared window, buffered
+        // envelope, and buffer out-block are slowpath machinery.
+        if current_entry.tcb.ipc_buffer.is_some() {
+            return 0;
+        }
+
         let reply_idx = match current_entry.tcb.reply_owed.take() {
             Some(idx) => idx,
             None => return 0,
@@ -720,6 +733,14 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         }
 
         if client_entry.tcb.state != ThreadState::BlockedOnReceive {
+            drop(client_lock);
+            current_entry.tcb.reply_owed = Some(reply_idx);
+            return 0;
+        }
+
+        // IPC-FASE1: a bound client's reply out-block lives in its
+        // bound buffer via phys — the fastpath writes registers only.
+        if client_entry.tcb.ipc_buffer.is_some() {
             drop(client_lock);
             current_entry.tcb.reply_owed = Some(reply_idx);
             return 0;

@@ -158,7 +158,7 @@ mod tests {
         }
         let space = flat(&read_anchor(SPACE));
         let ds = space.find("fnipc_deposit_and_commit").expect("deposit+commit gone");
-        let db = &space[ds..(ds + 2800).min(space.len())];
+        let db = &space[ds..(ds + 5200).min(space.len())]; /* Re-aim (ipc-fase1): window-fit check ahead of the disarm pushes it past the 2800-char slice */
         assert!(db.contains("tcb.ipc_deadline=0;"), "deposit+commit lost the disarm");
         // delete-before-consume.
         // Re-aim (class3-r1-corr): conditional incumbent-probe erase;
@@ -172,7 +172,7 @@ mod tests {
         );
         // suspend arms cancel on IPC blocks; typed error on the wire.
         let ss = sched.find("pubfnsuspend_thread").expect("suspend_thread gone");
-        let sb = &sched[ss..(ss + 4200).min(sched.len())];
+        let sb = &sched[ss..(ss + 5200).min(sched.len())];
         assert!(sb.contains("entry.tcb.ipc_wait_cancelled=true;"), "suspend lost the cancel arm");
         let sys = flat(&read_anchor(SYS));
         assert!(
@@ -341,7 +341,7 @@ mod tests {
         );
         // The suspend arm consults committed state before arming.
         let ss2 = sched.find("pubfnsuspend_thread").expect("suspend_thread gone");
-        let sb2 = &sched[ss2..(ss2 + 4200).min(sched.len())];
+        let sb2 = &sched[ss2..(ss2 + 5200).min(sched.len())];
         assert!(
             sb2.contains("ifentry.tcb.pending_ipc.is_none()&&entry.tcb.reply_thread.is_none(){entry.tcb.ipc_wait_cancelled=true;}"),
             "suspend arms cancel over a committed install — F-SCH-REV-1-4 regressed"

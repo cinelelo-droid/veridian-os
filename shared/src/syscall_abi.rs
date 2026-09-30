@@ -223,6 +223,8 @@
 //! attach/detach pair's lifecycles, not this door's). Idempotent —
 //! an unprogrammed window returns 0 drained.
 //!
+//! never observes it.
+//!
 //! A-D1-10: `SYS_SHAREDFRAME_DMA_BIND`'s RDX arg (previously ignored)
 //! becomes `bind_perms` — a domain-visibility rights word over
 //! `DMA_PERM_READ | DMA_PERM_WRITE`. 0 reproduces the pre-amendment
@@ -792,6 +794,19 @@ pub const SYS_SHAREDFRAME_DMA_UNBIND: u64 = 85;
 /// refusals.
 pub const SYS_SHAREDFRAME_DMA_WIDEN: u64 = 86;
 
+/// IPC-FASE1 (row 87 — additive allocation past the SharedFrame/DMA
+/// block; rows 84–86 are the A-D1 SharedFrame door chain):
+/// bind/unbind a TCB's IPC buffer. RDI = tcb CPtr (Tcb+WRITE, bound,
+/// same isolation rule as the other TCB doors), RSI = frame CPtr
+/// (Frame+READ|WRITE over a page-sized live object; `0` unbinds),
+/// RDX = user vaddr where the target maps the buffer — recorded
+/// only, the kernel NEVER dereferences it (all buffer access runs
+/// through the frame's `phys_base` via the direct map). The bound
+/// frame is pinned (`any_ipc_buffer_binding`, the THREADS binding
+/// scan inside `free_frame_object`/`reclaim_pins`) until unbind or thread
+/// teardown; binding over a thread parked in a blocking IPC wait
+/// refuses. RAX = 0 / `u64::MAX`.
+pub const SYS_TCB_SET_IPC_BUFFER: u64 = 87;
 /// Exit-status word encoding (ADR-0013): `class << 32 | code`.
 /// `class` is kernel-assigned at the terminal transition — a
 /// `SYS_PROCESS_EXIT` caller supplies only the low-32 `code`, so
@@ -921,6 +936,17 @@ pub const SYS_ERR_MSI_KIND_ABSENT: u64 = u64::MAX - 18;
 /// still exists) — the wait was revoked by capability authority.
 pub const SYS_ERR_IPC_CANCELLED: u64 = u64::MAX - 19;
 
+// ── IPC-FASE1 (ADR-IPC-FASE1, decision A): typed window refusal ────
+/// A SEND/CALL carrying capabilities was refused before the rendezvous
+/// because the head receiver's declared receive window cannot hold
+/// them — delivered to the *sender* only: a live sender returns it, a
+/// queued sender is woken with it (`pending_send_error`), and a
+/// `SYS_CALL` client never enters the reply wait. A receiver never
+/// observes this error — `RECV`/`REPLY_RECV` skip the refused senders
+/// and proceed to the next one or block. The sender keeps its caps;
+/// no partial state exists.
+pub const SYS_ERR_IPC_NO_RECV_SLOTS: u64 = u64::MAX - 20;
+
 // ── a-shared-corr (F-SHARED-1-1): the pull-classification floor ─────
 /// The floor of the pull-classification lapse band, declared equal to
 /// the LOWEST armed refusal in the `SYS_ERR_*` alphabet — never a
@@ -931,7 +957,7 @@ pub const SYS_ERR_IPC_CANCELLED: u64 = u64::MAX - 19;
 /// adjoins under this tail (`u64::MAX - 20`, …) and the floor moves
 /// down to it by name — the host pins census every armed refusal
 /// against the floor so the class cannot silently open again.
-pub const LAPSE_BAND_FLOOR: u64 = SYS_ERR_IPC_CANCELLED;
+pub const LAPSE_BAND_FLOOR: u64 = SYS_ERR_IPC_NO_RECV_SLOTS;
 
 /// Pull-word lapse test, the single source the four pull sites consume:
 /// `w` is a transport lapse — generic `u64::MAX` or any armed
@@ -1222,6 +1248,49 @@ pub const IPC_MAX_DATA_WORDS: usize = 8;
 
 /// Maximum capabilities transferred per IPC message.
 pub const IPC_MAX_EXTRA_CAPS: usize = 3;
+
+/// IPC-FASE1 — the per-TCB IPC buffer layout (`SYS_TCB_SET_IPC_BUFFER`,
+/// row 87). The kernel accesses this structure ONLY through the bound
+/// frame's physical address via the direct map — the recorded user
+/// vaddr is never dereferenced — which makes the output write
+/// infallible by construction. 512 bytes; a bound frame must be at
+/// least one page.
+///
+/// Regions: the *send envelope* (`send_words` carries words 1..=7
+/// when R10 says they exist — R8 ignored; `send_cptrs` carries the
+/// cap CPtrs when R9 says they exist — R12 ignored), the *receive
+/// window* (declared by the receiver, read and revalidated by the
+/// kernel inside the delivery commit hold), and the *output block*
+/// (kernel-written `RecvOutput` shape — `out_cap_slots` reports the
+/// indices the caps took inside `recv_dest_cnode` for window
+/// deposits, or the root-CNode slots for the unbuffered path).
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct IpcBufferAbi {
+    /// Extra message words beyond word0 (word1..=word7); R10 stays the count.
+    pub send_words: [u64; 7],
+    /// CPtrs in the sender's CSpace of the caps to transfer; R9 stays the count.
+    pub send_cptrs: [u64; IPC_MAX_EXTRA_CAPS],
+    /// Receive window: CPtr (in the receiver's root CSpace) of the
+    /// destination CNode, the first slot index, and the declared
+    /// capacity (`<= IPC_MAX_EXTRA_CAPS`). `slot_count == 0` declares
+    /// no window — any cap-carrying sender is refused.
+    pub recv_dest_cnode: u64,
+    pub recv_first_slot: u64,
+    pub recv_slot_count: u64,
+    /// Kernel-written delivery output — same shape as `RecvOutput`.
+    pub out_sender_tid: u64,
+    pub out_badge: u64,
+    pub out_label: u64,
+    pub out_length: u64,
+    pub out_words: [u64; 8],
+    pub out_extra_caps_count: u64,
+    pub out_cap_slots: [u64; IPC_MAX_EXTRA_CAPS],
+    /// Reserved for later IPC phases — must be zero on bind.
+    pub reserved: [u64; 35],
+}
+
+const _: () = assert!(core::mem::size_of::<IpcBufferAbi>() == 512);
 
 // ── Registry IPC Protocol ──────────────────────────────────────────
 

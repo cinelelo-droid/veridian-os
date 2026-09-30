@@ -182,7 +182,7 @@ mod tests {
             "| `MAX-16` | `SYS_ERR_MSI_IR_ABSENT`",
             "| `MAX-17` | `SYS_ERR_MSI_BAND_EXHAUSTED`",
             "| `MAX-18` | `SYS_ERR_MSI_KIND_ABSENT`",
-            "`u64::MAX-19` and below are **free/reserved**",
+            "`u64::MAX-21` and below are **free/reserved**", /* Re-aim (ipc-fase1): `SYS_ERR_IPC_NO_RECV_SLOTS` allocated at MAX-20 — free band re-scoped */
             "| 76 | `SYS_VCPU_KICK` (**ALLOCATED** — A-36-1, Phase 36.1)",
             "| 77 | `SYS_INTERRUPT_MSI_BIND` (**ALLOCATED** — A-36-2, Phase 36.3)",
             "| 78 | `SYS_SHAREDFRAME_PROTECT` (**ALLOCATED** — A-D1-4)", /* Re-aim (w3-sharedframe-protect): row 78 armed — cell split */
@@ -198,7 +198,7 @@ mod tests {
             "DQ-33-4's pt-shadow excision is lifted",
             "readback=0x80018411",
             "re-arms the vector's binding",
-            "67–69, 87+", /* Re-aim (corr-w8-dma-bind-widen): row 86 armed at merged tip — deferred band re-scoped (dense 0…86) */ /* Re-aim (w7-sf-dma-unbind): row 85 armed — deferred band re-scoped */ /* Re-aim (w6-sf-dma-program): row 84 armed — deferred band re-scoped */ /* Re-aim (merge-w3-sharedframe-protect): 78+79 armed — reserved set is 67–69 */ /* Re-aim (w3-sharedframe-protect): 78 armed by A-D1-4 — deferred band re-scoped */
+            "67–69, 88+", /* Re-aim (corr-w8-dma-bind-widen): row 86 armed at merged tip — deferred band re-scoped (dense 0…86) */ /* Re-aim (w7-sf-dma-unbind): row 85 armed — deferred band re-scoped *//* Re-aim (ipc-fase1): row 86 armed (SYS_TCB_SET_IPC_BUFFER); 85 parked for w7's DMA-unbind — deferred band re-scoped */ /* Re-aim (w6-sf-dma-program): row 84 armed — deferred band re-scoped */ /* Re-aim (merge-w3-sharedframe-protect): 78+79 armed — reserved set is 67–69 */ /* Re-aim (w3-sharedframe-protect): 78 armed by A-D1-4 — deferred band re-scoped */
         ] {
             assert!(
                 abi.contains(needle),

@@ -199,14 +199,16 @@ mod tests {
         // The band floor is the alphabet's LOWEST armed refusal —
         // pinned to the mounted const so a mint below it never
         // escapes the class.
+        // Re-aim (ipc-fase1): the band's lowest armed refusal is now
+        // `SYS_ERR_IPC_NO_RECV_SLOTS` (MAX-20) — the floor follows it.
         assert_eq!(
             syscall_abi::LAPSE_BAND_FLOOR,
-            syscall_abi::SYS_ERR_IPC_CANCELLED,
+            syscall_abi::SYS_ERR_IPC_NO_RECV_SLOTS,
             "LAPSE_BAND_FLOOR must name the lowest armed refusal"
         );
         assert_eq!(
-            syscall_abi::SYS_ERR_IPC_CANCELLED,
-            u64::MAX - 19,
+            syscall_abi::SYS_ERR_IPC_NO_RECV_SLOTS,
+            u64::MAX - 20,
             "the kernel's typed-error alphabet end moved"
         );
         assert!(
@@ -216,10 +218,10 @@ mod tests {
         );
         // Model check on the real helper: every typed error + the
         // generic MAX lapse; representable data does not.
-        for w in [u64::MAX, u64::MAX - 1, syscall_abi::SYS_ERR_IPC_COPYOUT, syscall_abi::SYS_ERR_OBJECT_DESTROYED, syscall_abi::SYS_ERR_IPC_CANCELLED] {
+        for w in [u64::MAX, u64::MAX - 1, syscall_abi::SYS_ERR_IPC_COPYOUT, syscall_abi::SYS_ERR_OBJECT_DESTROYED, syscall_abi::SYS_ERR_IPC_CANCELLED, syscall_abi::SYS_ERR_IPC_NO_RECV_SLOTS] {
             assert!(syscall_abi::is_lapse_word(w), "{w:#x} should lapse");
         }
-        assert!(!syscall_abi::is_lapse_word(u64::MAX - 20), "the word just below the band stays data");
+        assert!(!syscall_abi::is_lapse_word(u64::MAX - 21), "the word just below the band stays data");
         assert!(0xA5A5_0000_0000_0037u64 < syscall_abi::LAPSE_BAND_FLOOR, "sentinel-aliased data stays data");
         // vfs's drain terminator carries the same band.
         let vfs = flat(&read_anchor(VFS));

@@ -32,7 +32,7 @@
 //! production fixes — zero edits to the review file's defect tests
 //! (the only byte-level edit inside `r_rev_w9_iommu_nested_shadow.rs`
 //! is the integrator-owned TRACK-U census literal re-aim
-//! `rows, 527` -> `rows, 529`, same convention as every corr lane).
+//! `rows, 527` -> `rows, 532`, same convention as every corr lane).
 
 #[cfg(test)]
 mod tests {
@@ -498,8 +498,8 @@ mod tests {
         // The census literal is integrator-re-aimed to the unioned
         // count (+1 corr END row).
         assert!(
-            rev.contains("rows, 529"),
-            "integrator-owned census literal re-aimed 527 -> 529"
+            rev.contains("rows, 532"),
+            "integrator-owned census literal re-aimed 527 -> 532"
         );
     }
 
@@ -513,7 +513,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 529, "TRACK-U `| ` rows (union + corr END row)");
+        assert_eq!(rows, 532, "TRACK-U `| ` rows (union + corr END row)");
         assert!(
             ledger.contains("| corr-w9-iommu-nested-shadow |"),
             "the corr END row names this leg"

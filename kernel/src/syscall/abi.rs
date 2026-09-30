@@ -463,6 +463,15 @@ pub const SYS_SHAREDFRAME_DMA_UNBIND: u64 = 85;
 /// refusals.
 pub const SYS_SHAREDFRAME_DMA_WIDEN: u64 = 86;
 
+/// IPC-FASE1 (row 87): bind/unbind a TCB's IPC buffer —
+/// RDI = tcb CPtr (Tcb+WRITE, bound, TCB-door isolation),
+/// RSI = frame CPtr (Frame+READ|WRITE over a page-sized live object;
+/// `0` unbinds), RDX = user vaddr (recorded, never dereferenced —
+/// kernel access runs through the frame's `phys_base` via the direct
+/// map). The binding itself pins the frame until unbind or thread
+/// teardown (the reclaim gate scans THREADS for it); binding over a
+/// thread parked in a blocking IPC wait refuses. RAX = 0 / `u64::MAX`.
+pub const SYS_TCB_SET_IPC_BUFFER: u64 = 87;
 /// Exit-status classes — kernel-assigned at the terminal transition;
 /// userland supplies only the low-32 `code` of `SYS_PROCESS_EXIT`.
 pub const EXIT_CLASS_EXITED: u64 = 1;
@@ -553,6 +562,14 @@ pub const SYS_ERR_MSI_KIND_ABSENT: u64 = u64::MAX - 18;
 /// deadline did not fire) and `SYS_ERR_OBJECT_DESTROYED` (the object
 /// still exists) — the wait was revoked by capability authority.
 pub const SYS_ERR_IPC_CANCELLED: u64 = u64::MAX - 19;
+
+// ── IPC-FASE1 (ADR-IPC-FASE1, decision A): typed window refusal ────
+/// A SEND/CALL carrying capabilities was refused before the rendezvous
+/// because the head receiver's declared receive window cannot hold
+/// them — delivered to the *sender* only: a live sender returns it, a
+/// queued sender is woken with it, and a `SYS_CALL` client never
+/// enters the reply wait. A receiver never observes this error.
+pub const SYS_ERR_IPC_NO_RECV_SLOTS: u64 = u64::MAX - 20;
 
 // ── R0.5 guest-memory map permission flags (Phase 14.2/A2) ─────────────
 #[allow(dead_code)]

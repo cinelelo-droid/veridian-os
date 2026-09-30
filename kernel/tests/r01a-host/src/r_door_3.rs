@@ -249,8 +249,11 @@ mod tests {
             "declared-length copy bound moved (SYS_SEND + SYS_CALL) — re-audit F-DOOR2-1/-2"
         );
         assert_eq!(
+            // Re-aim (ipc-fase1): each of SYS_SEND + SYS_CALL now has a
+            // buffered-envelope leg and a legacy leg — both publish the
+            // same declared length, 2→4 sites.
             sc.matches("msg.info.length = 1 + extra_words;").count(),
-            2,
+            4,
             "declared-length publication moved"
         );
     }

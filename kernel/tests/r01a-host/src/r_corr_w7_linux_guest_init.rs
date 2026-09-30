@@ -23,7 +23,7 @@
 //!     path.
 //!   * F-W7LGI-REV-4 (M): the 208-file merge is resolved and the
 //!     census cells re-aimed at first-hand recounts (kernel/src
-//!     156,110/247, TRACK-U 522 /* Re-aim (merge-corr-w8-dma-bind-widen): +3 widen-chain END rows */, cap/ 16,908 /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */, space.rs 15,036 /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */,
+//!     156,110/247, TRACK-U 522 /* Re-aim (merge-corr-w8-dma-bind-widen): +3 widen-chain END rows */, cap/ 16,908 /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */, space.rs 15,625 /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */,
 //!     unsafe 626, asm 141).
 //!   * F-W7LGI-REV-5 (m): bookkeeping describes the committed tree.
 //! The KI-2 leg re-ran first-hand on nested-VMX KVM (QEMU 6.2,
@@ -196,7 +196,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 529 /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): +3 sparse-init END rows */ /* Re-aim (merge-corr-w8-dma-bind-widen): +3 widen-chain END rows */, /* Re-aim (corr-w7-linux-guest-init): +1 corr END row at merged union tip */
+        assert_eq!(rows, 532 /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): +3 sparse-init END rows */ /* Re-aim (merge-corr-w8-dma-bind-widen): +3 widen-chain END rows */, /* Re-aim (corr-w7-linux-guest-init): +1 corr END row at merged union tip */ /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — fused lane END rows incl. corr-ipc-fase1 */
             "TRACK-U `| ` census drifted (+1: this lane's END row)"
         );
         let last_row = tracker
