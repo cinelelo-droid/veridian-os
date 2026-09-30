@@ -307,6 +307,40 @@ pub fn check(m: &Model) -> Vec<(&'static str, String)> {
         }
     }
 
+    // ── I8: a non-blocking entry never leaves its caller blocked or ──
+    // queue-linked (IPC-FASE2). Each `NbWouldBlock` names a caller
+    // that MUST NOT have parked: no bound wait, no linked wait
+    // record, `run != Blocked` caused by the poll. A later honest
+    // `Bind` on the same caller (a subsequent blocking syscall)
+    // excuses a currently-blocked state — it was earned afterwards,
+    // not by the poll.
+    for (i, e) in m.log.iter().enumerate() {
+        let Event::NbWouldBlock { t, .. } = *e else {
+            continue;
+        };
+        let rebound = m.log[i + 1..].iter().any(|ev| {
+            matches!(ev, Event::Bind { owner, .. } if *owner == t)
+        });
+        if rebound {
+            continue;
+        }
+        let th = &m.threads[t];
+        let linked_wait = m
+            .waits
+            .iter()
+            .flatten()
+            .any(|w| w.owner == t && w.linked && !w.state.terminal());
+        if th.bound_wait.is_some() || th.run == RunState::Blocked || linked_wait {
+            v.push((
+                "I8 nb-caller-moved",
+                format!(
+                    "thread {} blocked/linked after an NbWouldBlock (run {:?}, bound {:?})",
+                    t, th.run, th.bound_wait
+                ),
+            ));
+        }
+    }
+
     // ── structural sanity (model soundness pins) ────────────────────
     for (id, w) in m.waits.iter().enumerate() {
         let Some(w) = w else { continue };
@@ -486,8 +520,9 @@ mod tests {
             };
             let t = (r() % (N_THREADS as u64 + 1)) as usize;
             let w = (r() % (wmax + 2)) as usize;
-            match r() % 19 {
+            match r() % 20 {
                 0 => Action::Attempt { t, obj, dir },
+                19 => Action::NbAttempt { t, obj, dir },
                 1 => Action::Revalidate { wait: w },
                 2 => Action::Deposit { wait: w },
                 3 => Action::AbortDeposit { wait: w },

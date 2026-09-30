@@ -308,7 +308,7 @@ mod tests {
         // generation+state.
         assert_eq!(
             syscalls.matches("sender_tid = tcb.tid;").count(),
-            3,
+            4 /* Re-aim (ipc-fase2): 3 -> 4 */,
             "Received arms must capture tcb.tid inside ipc_deposit_and_commit"
         );
 

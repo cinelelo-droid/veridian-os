@@ -115,7 +115,7 @@ mod tests {
         // sites + the six reply_recv legs.
         assert_eq!(
             sys.matches("returnSYS_ERR_IPC_COPYOUT;").count(),
-            8,
+            9, /* Re-aim (ipc-fase2): +1 — NBRECV typed copyout leg */
             "the typed copyout propagation census drifted"
         );
         assert!(
@@ -148,7 +148,7 @@ mod tests {
         // r14 is entry-validated on SYS_RECV only — never on the six arms.
         assert_eq!(
             sys.matches("validate_optional_user_output(").count(),
-            1,
+            2, /* Re-aim (ipc-fase2): +1 — SYS_NBRECV entry-validates r14 */
             "the reply_recv r14 gained entry validation — re-aim"
         );
     }
@@ -284,7 +284,7 @@ mod tests {
         );
         assert_eq!(
             sys.matches("reply_owed=Some(").count(),
-            9 /* Re-aim (merge-corr-ipc-fase1): +1 window-refused setter */,
+            10 /* Re-aim (ipc-fase2): +1 — NBSEND arm reply_owed setter */ /* Re-aim (merge-corr-ipc-fase1): +1 window-refused setter */,
             "the reply_owed setter census drifted — re-derive"
         );
     }

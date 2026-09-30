@@ -21,7 +21,7 @@
 //!   sidecar's EXPECTED-RED both claim `iommu_wiring +19, space.rs
 //!   +2, inventory_fill +7`; the merge-base numstat nets
 //!   `+19/+1/+8` (gross 9i8d / 9i1d / 19i0d). The total +28 and the
-//!   recount cell `158_698` re-measure truthful at this head (the
+//!   recount cell `160_265` re-measure truthful at this head (the
 //!   drifting sibling pins' live left-hand sides agree); only the
 //!   per-file attribution text is wrong.
 //! - F-W10D-REV-2 (n): the sidecar's EXPECTED-RED enumerates the
@@ -800,7 +800,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 541 /* Re-aim (merge-corr-w10-ddenv-effective-scope): fused-tip census */ /* Re-aim (rev-w10-ddenv-effective-scope): +1 review END row */,
+            rows, 544 /* Re-aim (merge-corr-w10-ddenv-effective-scope): fused-tip census */ /* Re-aim (rev-w10-ddenv-effective-scope): +1 review END row */,
             "TRACK-U `| ` census drifted (+1: this review's END row)"
         );
         let last_row = ledger

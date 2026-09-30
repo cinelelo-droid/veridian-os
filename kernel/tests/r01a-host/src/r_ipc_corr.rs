@@ -113,7 +113,7 @@ mod tests {
         let flat_m = flat(&m);
         assert_eq!(
             flat_m.matches("tcb.pending_send_error=Some(u64::MAX)").count(),
-            2,
+            4 /* Re-aim (ipc-fase2): 2 -> 4 */,
             "expected the two SYS_RECV arm sites"
         );
         assert_eq!(

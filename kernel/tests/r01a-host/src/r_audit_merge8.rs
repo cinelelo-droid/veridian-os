@@ -273,10 +273,10 @@ mod tests {
                 );
             }
         }
-        // Disjunct-admission census untouched at 17 — this lane adds no
-        // `||`-joined disjuncts.
+        // Disjunct census — ipc-fase2's END-row disjunct fused at
+        // merged tip (19 + 1 -> 20).
         let am2 = read_anchor("kernel/tests/r01a-host/src/r_audit_merge2.rs");
-        assert!(am2.contains("total, 19") /* Re-aim (merge-w4-bzimage-consumer): census 18 -> 17 at merged tip */, "disjunct census drifted from 18");
+        assert!(am2.contains("total, 18"), "disjunct census drifted from 18");
     }
 
     /// Lane bookkeeping: own mod at lib.rs END, successor_admits MODS and

@@ -1299,6 +1299,55 @@ impl IpcEndpoint {
             ReceiveResult::Blocked
         }
     }
+
+    /// IPC-FASE2 — `SYS_NBSEND`: deliver-or-refuse send. Identical
+    /// consult as `send` (same dead-link splice + peer capture), but
+    /// on an empty receive side it writes NOTHING — no TCB state, no
+    /// `ipc_message`/`ipc_badge` stamp, no queue node: the caller's
+    /// frame alone carries `WouldBlock`.
+    pub fn send_nb(
+        &mut self,
+        _sender_idx: usize,
+        msg: MessageRegisters,
+        badge: u64,
+    ) -> SendResult {
+        self.last_delivered = None;
+        if let Some(receiver) = self.pop_recv() {
+            let mut delivered_msg = msg;
+            delivered_msg.badge = badge;
+            self.last_delivered = Some(receiver);
+            SendResult::Delivered {
+                receiver_idx: receiver.idx,
+                delivered_msg,
+            }
+        } else {
+            SendResult::WouldBlock
+        }
+    }
+
+    /// IPC-FASE2 — `SYS_NBRECV`: deliver-or-refuse receive. Identical
+    /// consult as `receive` (reads the popped sender's TCB verbatim),
+    /// but on an empty send side it writes NOTHING — no
+    /// `BlockedOnReceive` mark, no queue node.
+    pub fn receive_nb(&mut self, _receiver_idx: usize) -> ReceiveResult {
+        self.last_received = None;
+        if let Some(sender) = self.pop_send() {
+            let mut msg = MessageRegisters::empty();
+            let mut badge = 0;
+            if let Some(ref entry) = *THREADS[sender.idx].lock() {
+                msg = entry.tcb.ipc_message.clone();
+                badge = entry.tcb.ipc_badge;
+            }
+            msg.badge = badge;
+            self.last_received = Some(sender);
+            ReceiveResult::Received {
+                sender_idx: sender.idx,
+                message: msg,
+            }
+        } else {
+            ReceiveResult::WouldBlock
+        }
+    }
 }
 
 /// Result of a send operation.
@@ -1311,6 +1360,10 @@ pub enum SendResult {
     },
     /// No receiver ready — sender has been queued and should be blocked.
     Blocked,
+    /// IPC-FASE2 — no receiver ready and the caller is a `SYS_NBSEND`
+    /// poll: nothing was queued, nothing was written to the caller's
+    /// TCB. The dispatch maps this to `SYS_ERR_IPC_WOULD_BLOCK`.
+    WouldBlock,
 }
 
 /// Result of a receive operation.
@@ -1323,4 +1376,8 @@ pub enum ReceiveResult {
     },
     /// No sender ready — receiver has been queued and should be blocked.
     Blocked,
+    /// IPC-FASE2 — no sender ready and the caller is a `SYS_NBRECV`
+    /// poll: nothing was queued, nothing was written to the caller's
+    /// TCB. The dispatch maps this to `SYS_ERR_IPC_WOULD_BLOCK`.
+    WouldBlock,
 }

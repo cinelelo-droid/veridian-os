@@ -307,7 +307,7 @@ mod tests {
 // Re-aim (a-ipc-corr): the census grew — scheduler now
 // Re-aim (a-ipc-corr): every head-advance neighbor write is
             flat_m.matches("tcb.pending_send_error=Some(u64::MAX)").count(),
-            2,
+            4, /* Re-aim (ipc-fase2): +2 — NBSEND/NBRECV arm sites */
             "expected exactly two pending_send_error arm sites"
         );
         // Re-aim (a-ipc-corr): nine consume sites now — SYS_SEND's
@@ -746,8 +746,8 @@ mod tests {
         // ipc_reply_deposit_and_commit in mod.rs.
         assert_eq!(
             flat_m.matches(".ipc_deposit_and_commit(").count(),
-            7,
-            "expected 7 ipc_deposit_and_commit sites in mod.rs"
+            9, /* Re-aim (ipc-fase2): +2 — NBSEND/NBRECV deposit legs */
+            "expected 9 ipc_deposit_and_commit sites in mod.rs"
         );
         assert_eq!(
             flat_m.matches(".ipc_reply_deposit_and_commit(").count(),

@@ -1,0 +1,62 @@
+TIMESTAMP: 2026-09-30 UTC
+BASE: b538af30e (origin/wave1/integration tip)
+BRANCH: feat/ipc-fase2 (lane impl-ipc-fase2)
+VERDICT: CLOSED — IPC-FASE2 lands the non-blocking IPC variants:
+         SYS_NBSEND (row 89) e SYS_NBRECV (row 90) resolvem
+         `WouldBlock` (`SYS_ERR_IPC_WOULD_BLOCK = u64::MAX - 25` —
+         renumerado no corr-ipc-fase2 de `MAX-21`, que colidia com
+         `SYS_ERR_IRQ_VECTOR`, F-IPC2-REV-1)
+         sem magic em R15 (R15 não usado nas duas rows novas);
+         `LAPSE_BAND_FLOOR` re-aponta para WOULD_BLOCK, que passa a
+         ser a refusal armada mais baixa (MAX-26 fica a primeira
+         palavra de dados abaixo da banda). Row 88 fica armada por
+         SYS_IRQ_CONTROL (A-EXP-IRQ-1) no merged tip — PARKED_ROWS
+         removida (F-IPC2-REV-2). O reply leg
+         continua nunca-bloqueante: `reply_owed.take()` revalida
+         `BlockedOnReceive && reply_thread == Some(server)`; em
+         falha descarta a binding e `return u64::MAX` — reply para
+         cliente morto/suspenso é descartado sem afetar o servidor.
+         ADR em docs/adr/IPC-FASE2.md (PT), contrato ABI
+         R0_E1_RING3_ABI_CONTRACT.md atualizado (banda estendida a
+         MAX-25, MAX-26 e abaixo livre/reservado), freeze doc
+         ABI-FREEZE-1.0.md (99 names / 90 rows / 90 arm members),
+         manifesto re-gerado (arms = 88, members = 90).
+RENUMBER: row 87 era SYS_TCB_SET_IPC_BUFFER (ipc-fase1); as novas
+          rows são 89/90 — row 88 armada por SYS_IRQ_CONTROL
+          (A-EXP-IRQ-1) no merged tip; SYS_ERR_IPC_WOULD_BLOCK
+          renumerado MAX-21 → MAX-25 no corr-ipc-fase2 (a banda
+          SYS_ERR_IRQ_* fundida ocupa MAX-21..=24).
+RE-AIM:   censo re-derivado na ponta da lane — kernel/src =
+          (248 files, 158_580 LoC, 635 unsafe, 141 asm); clusters
+          arch/ 17_851, syscall/ 11_047 (49 unsafe), cap/ 17_617,
+          ipc/ 2_013; cap/space.rs = 15_687; libveridian syscalls.rs
+          = 2_173; TRACK-U `| ` rows = 530; dispatch arm members = 90;
+          virtio_dma_unmap @ :635. Pins globais re-aimed com
+          `/* Re-aim (ipc-fase2): ... */` encadeados; zero reds
+          causados pela lane.
+CENSUS:   `SYS_ERR_*` alphabet = 21 (em ambos os twins); SCOPE
+          u64::MAX = 1_354; ipc_deposit_and_commit = 9 sites;
+          dst_words copy bound = 3; msg.info.length publish = 6;
+          cptrs decode = 4; validate_optional_user_output = 2.
+DISCLOSURE: GitHub Actions CI is dead (org billing) — local gates
+            are authoritative. O ficheiro de brief
+            /home/ubuntu/brief_ipc_fase2.txt estava ausente no spawn;
+            a especificação foi recuperada da sessão-mãe
+            (devin-d5e58cd3fe8b41a79e2534f1d62100d3).
+GATES:
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+  Finished (warnings only — os mesmos do base; zero erros)
+$ bash tools/check-abi-freeze.sh
+  PASS — manifesto re-gerado (27 linhas drifted) via gated markers
+  §13 + decision file docs/adr/IPC-FASE2.md
+$ cd /tmp && cargo test --manifest-path <repo>/kernel/tests/ipc-model/Cargo.toml
+  16 passed / 0 failed (inclui directed interleavings
+  nb_send_on_empty_endpoint_resolves_would_block /
+  nb_recv_empty_resolves_would_block / nb_recv_with_waiter_pops /
+  reply_leg_never_blocks_dead_or_suspended_client)
+$ cd /tmp && RUSTFLAGS="--cfg loom" cargo test --manifest-path <repo>/kernel/tests/ipc-model/Cargo.toml --features loom
+  19 passed / 0 failed
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib
+  FINAL: 7715 passed / 0 failed / 19 ignored
+  (base @ b538af30e = 7702 / 0 / 19 — +13 novos testes r_ipc_fase2;
+   zero reds causados pela lane — comm -13 base_fails lane_fails vazio)

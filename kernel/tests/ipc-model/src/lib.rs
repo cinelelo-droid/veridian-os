@@ -32,6 +32,8 @@
 //! | the checked ops' pre-pop window consult (Fase 1) | the veto arm inside `Attempt` |
 //! | `ipc_skip_refused_senders` + `pending_send_error`(Fase 1) | the sweep inside `Attempt` Recv |
 //! | reply-leg window consult (Fase 1, rule 6)        | the refused arm of `ReplyDeliver` |
+//! | `SYS_NBSEND`/`SYS_NBRECV` deliver-or-refuse (Fase 2) | `Action::NbAttempt` |
+//! | `SYS_ERR_IPC_WOULD_BLOCK` (Fase 2)               | `Event::NbWouldBlock` + `Erred` |
 //!
 //! The modeled locks are exactly the production order `CAP_SPACE ->
 //! THREADS[i]`: every action names the locks its hold takes; while a

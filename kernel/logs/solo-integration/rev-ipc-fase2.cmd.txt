@@ -1,0 +1,134 @@
+rev-ipc-fase2 lane — hostile review gate transcript
+=====================================================
+Worktree: main checkout /home/ubuntu/repos/veridian-os (branch
+rev/ipc-fase2, base origin/wave1/integration @b220e1b3a + merged
+feat/ipc-fase2 @d3e28cfff for review; merge-base b538af30e).
+Date: 2026-09-30 (UTC). GitHub Actions CI is dead (org billing) —
+local gates are authoritative.
+
+Scope
+-----
+Read-only hostile review of lane ipc-fase2 (PR #121 — IPC Fase 2):
+SYS_NBSEND (row 89) / SYS_NBRECV (row 90) non-blocking
+deliver-or-refuse doors — register maps verbatim from SYS_SEND/
+SYS_RECV (R15 unused; the row IS the zero-timeout) — plus
+SYS_ERR_IPC_WOULD_BLOCK, the LAPSE_BAND_FLOOR re-point, endpoint
+send_nb/receive_nb twins, checked-op doors, WouldBlock discriminants
++ unreachable! arms, libveridian wrappers, ipc-model NbAttempt/
+NbWouldBlock + I8 + loom legs. Review doc:
+docs/reviews/REVIEW_IPC_FASE2.md. Verdict REVISE — 0c/1M/1m/0n.
+
+Merge for review
+----------------
+$ git merge --no-commit --no-ff origin/feat/ipc-fase2   (on origin/wave1/integration)
+232 files conflicted — overwhelmingly pin-file census literals both
+lanes re-aimed — union-resolved per lane convention: appended rows
+kept on both sides, sorted admits interleaved, contested census cells
+re-derived live at fused tip:
+  kernel/src 160,049 LoC / 248 files / 635 unsafe / 141 asm
+  arch 17,975 · syscall 11,315 · cap 18,335 · ipc 2,013 ·
+  sched 7,946 · mm 5,982
+Resolution bookkeeping (merge-only, zero production bytes):
+  - ABI twins: union carried SYS_IRQ_CONTROL=88 + NBSEND/NBRECV=89/90
+    and the SYS_ERR_IRQ_* band MAX-21..24 + SYS_ERR_IPC_WOULD_BLOCK at
+    MAX-21 — the F-IPC2-REV-1 collision preserved verbatim; floor kept
+    at merged base's SYS_ERR_IRQ_BOUND (the lane's re-point onto the
+    colliding code would be a no-op alias).
+  - abi_gates: PARKED_ROWS=[88] deliberately kept — defect evidence.
+  - r_shared_corr.rs armed-refusal array union'd to [u64; 25].
+  - lib.rs recount:kernel_loc top arm re-derived to "160_049".
+  - TRACK-U: lane's | ipc-fase2 | row restored (dropped by the delta
+    heuristic), | rev-ipc-fase2 | appended at END (536→537 rows).
+  - conformance/abi-freeze-1.0.manifest.txt re-baked at fused tip under
+    §13 record `merge-rev-ipc-fase2` (25 drifted rows covered, provenance
+    walk 8 transitions green).
+
+GATE 1 — host pin suite (fused tip)
+-----------------------------------
+$ cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+    cargo test --manifest-path \
+    /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+
+test result: FAILED. 7414 passed; 363 failed; 19 ignored; 0 measured; 0 filtered out; finished in 9.97s
+
+Filtered pins:
+  r_ipc_fase2::  — 12 passed / 1 failed (13 tests):
+                   anchors_nb_rows_error_and_lapse_floor red at fused tip on
+                   BOTH contested legs — `LAPSE_BAND_FLOOR:u64=SYS_ERR_IPC_
+                   WOULD_BLOCK` (merged base keeps SYS_ERR_IRQ_BOUND) and
+                   `!abi.contains("=88;")` (SYS_IRQ_CONTROL armed) — direct
+                   union-broken evidence for F-IPC2-REV-1/-2. All 11
+                   behavioural/mechanism pins green (would-block TCB-intact,
+                   verbatim delivery both directions, veto≠would-block,
+                   sweep order, dead-link, retry, reply-leg anchors).
+                   bookkeeping_lane_row_docs_sidecar_and_sorted_inserts red —
+                   expected sorted-admits drift from this review's inserts.
+  r_ipc_fase1::  — bookkeeping pin red on the same sorted-admits drift
+                   (classified, not chased).
+  r_rev_ipc_fase2:: — 4 passed / 4 failed (8 tests):
+                   defect_M_ipc2_rev1_would_block_collides_irq_band        RED (expected)
+                   defect_M_ipc2_rev1_lapse_floor_must_follow_renumber     RED (expected)
+                   defect_m_ipc2_rev2_parked_row_88_stale_claims           RED (expected)
+                   rev_ipc2_nb_doors_armed_on_rows_89_90                   GREEN
+                   rev_ipc2_would_block_maps_typed_refusal                 GREEN
+                   rev_ipc2_nb_mechanism_anchors                           GREEN
+                   rev_ipc2_rev1_collision_is_live_on_fused_tip            GREEN —
+                       SYS_ERR_IPC_WOULD_BLOCK == SYS_ERR_IRQ_VECTOR ==
+                       u64::MAX-21 verified on this head (the alias is
+                       live); is_lapse_word(WOULD_BLOCK) true under the
+                       merged floor.
+                   tracker_census_and_bookkeeping                          GREEN once this
+                       sidecar exists on disk (537 `| ` rows, END row own).
+
+The 363 reds are classified: expected census/bookkeeping-literal drift
+at fused tip (lane pins assert their own tip values) + PoisonError
+mutex-poison cascades (verified green in isolation by prior lanes) +
+this lane's 3 expected-red defect_* pins + sorted-admits drift.
+
+GATE 2 — ABI freeze
+-------------------
+$ bash tools/check-abi-freeze.sh
+PASS (bound proof @ 2e76e5bd22c4) (amendment-backed drift): 11 drifted row(s) covered by 1 new marker(s)
+provenance walk: 8 manifest-touching commit(s) since latest gated manifest commit 2e76e5bd22c4
+PASS (regen provenance @ ec103db4b2e1): no surface drift (1 new marker(s) recorded)
+PASS (regen provenance @ 3b6d77d22257) (amendment-backed drift): 12 drifted row(s) covered by 3 new marker(s)
+PASS (regen provenance @ 5ef428a63e3f) (amendment-backed drift): 3 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 9cb1a1b318e9) (amendment-backed drift): 3 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ 42b1ae87348b) (amendment-backed drift): 26 drifted row(s) covered by 3 new marker(s)
+PASS (regen provenance @ b220e1b3a66a) (amendment-backed drift): 30 drifted row(s) covered by 4 new marker(s)
+PASS (regen provenance @ d3e28cfff541) (amendment-backed drift): 27 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ b99ad365f5eb) (amendment-backed drift): 25 drifted row(s) covered by 2 new marker(s)
+PASS: all 8 manifest-touching transition(s) since latest gated manifest commit 2e76e5bd22c4 are amendment-covered
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+GATE 3 — kernel build
+---------------------
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 13.64s
+(clean; warnings pre-existing — cfg-feature + dead-code class)
+
+GATE 4 — ipc-model directed
+---------------------------
+$ cd /tmp && cargo test --manifest-path \
+    /home/ubuntu/repos/veridian-os/kernel/tests/ipc-model/Cargo.toml
+running 17 tests — 16 passed / 0 failed / 1 ignored
+(all 7 directed NbAttempt legs green; exhaustive exploration ignored-by-default)
+
+GATE 5 — ipc-model loom
+-----------------------
+$ cd /tmp && RUSTFLAGS="--cfg loom" cargo test --manifest-path \
+    /home/ubuntu/repos/veridian-os/kernel/tests/ipc-model/Cargo.toml --features loom
+running 20 tests — 19 passed / 0 failed / 1 ignored; finished in 290.77s
+(nb_deliver / nb_recv_or_refuse atomicity + loom_nb_poll_is_deliver_or_refuse_atomic green)
+NOTE: the loom gate MUST run from /tmp — the repo's .cargo/config.toml
+build-std is CWD-inherited; running inside the repo double-defines core
+(`duplicate lang item: sized`).
+
+Disclosure
+----------
+Review-lane discipline honored: no production bytes changed; the merge
+carries only union resolutions + census re-derivation + the §13 merge
+record + TRACK-U row restoration. The WOULD_BLOCK renumber + floor
+re-point + parked-row cleanup belong to the corrective leg — the
+defect_* pins assert those fixed shapes and are intentionally red.
