@@ -1,3 +1,17 @@
+TIMESTAMP: 2026-09-30T23:05Z (UTC)
+RUNNER: devin session (worktree lane — w13 merge sweep)
+BASE: origin/wave1/integration @e45c0ca15
+BRANCH: sweep/w13-post-merge
+VERDICT: PASS — 364 serial reds decomposed into root classes and closed by
+  pin/literal/doc-cell re-aims only (zero production bytes): TRACK-U | rows
+  559 -> 565, kernel/src 160_153 -> 160_170, space.rs 16_324 -> 16_325,
+  init/src 6_835 -> 6_841, loader.rs 4_745 -> 4_751, arch/ 18_182 -> 18_181,
+  cap/ 18_254 -> 18_255, w10+w13 END decls admitted, Pit2 channel-arg /
+  count_down / V_IRQ / ty-encoding / CPUID-0x16 / PCAT_COMPAT needles
+  re-aimed to the w13-pic-8259 + w10-guest-tick surfaces, ~78 PoisonError
+  cascades cleared by the root fixes. defect_* pins untouched.
+GATES:
+
 == sweep-w13-post-merge gate log ==
 branch: sweep/w13-post-merge (cut from origin/wave1/integration @e45c0ca15)
 chains swept: w10-guest-tick (impl#143/rev#145/corr#149) + w13-pic-8259 (impl#146/rev#148/corr#151)
