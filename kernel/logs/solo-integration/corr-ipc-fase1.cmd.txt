@@ -59,7 +59,7 @@ VERDICT: CLOSED — rev/ipc-fase1's REVISE 0c/2M/3m/2n all seven
          defect_m_ipc1_rev5_mitigate_writes_label_to_rdx greens; corr
          pin corr_rev5_mitigate_writes_label_to_rdx re-locks it.
          F-IPC1-REV-6 (n): `docs/adr/IPC-FASE1.md` (âmbito + rule-1)
-         + `shared/src/syscall_abi.rs` row-86 doc now name the shipped
+         + `shared/src/syscall_abi.rs` row-87 doc now name the shipped
          `any_ipc_buffer_binding` THREADS scan (consulted inside
          `free_frame_object`/`reclaim_pins`) as the reclaim gate —
          zero `ipc_buffer_ref_count` claims remain.
@@ -91,6 +91,20 @@ SCOPE: kernel/src/cap/space.rs (+window_phys param on the leg,
        addendum + docs/tracku/CORR_IPC_FASE1.md + this sidecar.
        Other lanes' census literals drift at this head —
        integrator-owned expected-red, classified not chased.
+RENUMBER NOTE: the wave8-fused re-merge (origin/wave1/integration
+       @7243c6fd6 — w8-dma-bind-widen + linux-init chains + census
+       sweep, 215 conflicts union-resolved) collided the row-86
+       allocation: A-D1-12 `SYS_SHAREDFRAME_DMA_WIDEN` already holds
+       it. `SYS_TCB_SET_IPC_BUFFER` renumbered 86 → 87 (dense 0…87):
+       const rows + comments on both twins, dispatch arms unchanged
+       (the match keys on const names — `arms = 86`, `members = 88`),
+       freeze doc §2/§12 census + a new `corr-ipc-fase1-renumber`
+       §13 record row, contract ≥88/`88+`/row-87 cells, ADR/review/
+       lane docs/TRACK-U Evidence cells, host pins (r_ipc_fase1,
+       r_rev_ipc_fase1 — non-defect needles re-aimed, defect_*
+       untouched, r_corr_ipc_fase1, r40_2, lib.rs kernel_loc tip arm
+       156_440 → 157_688), this sidecar. Manifest rebaked under the
+       new marker.
 RE-AIM NOTE: (a) `abi_gates::kernel_syscall_numbering_is_dense_
        and_stable`'s ipc-fase1-era `PARKED_ROWS = [85]` exemption is
        removed — `SYS_SHAREDFRAME_DMA_UNBIND` 85 landed via the merge,
@@ -99,34 +113,36 @@ RE-AIM NOTE: (a) `abi_gates::kernel_syscall_numbering_is_dense_
        `members =` cells were union-merge stale relative to its own
        arm table (84/86 recorded vs 85/87 self-consistent); the gated
        `--amend` regen normalizes them under this lane's §13 marker.
-CENSUS (merged tip, first-hand recount): kernel/src 157,184 LoC /
-       248 files; cap/ 17,066; space.rs 15,194; TRACK-U 519 rows.
+CENSUS (merged tip, first-hand recount): kernel/src 157,688 LoC /
+       248 files; cap/ 17,314; space.rs 15,442; TRACK-U 528 rows.
 DISCLOSURE: GitHub Actions CI is dead (org billing) — local gates
        are authoritative, verbatim tails below.
-GATES:
+GATES (renumber head — ipc-model 8/8 + loom 10/10 unchanged: the row
+  number is not a model state):
 $ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo> \
     cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib
-  test result: FAILED. 7288 passed; 325 failed; 19 ignored; 0 measured;
-  0 filtered out; finished in 9.34s
-  — the 325 failures are integrator-owned expected-red census/
+  test result: FAILED. 7344 passed; 344 failed; 19 ignored; 0 measured;
+  0 filtered out; finished in 9.69s
+  — the 344 failures are integrator-owned expected-red census/
     bookkeeping drift on OTHER lanes' pins (merged-head recount cells
-    asserting pre-merge literals — e.g. r_conf_rev's (247,155935) vs
-    live (248,157184), TRACK-U row census 516 vs 519, kernel/src
-    recount-unchanged cells, TEST_LOCK poison cascades). Own-lane
-    pins green at the fixup re-run: r_ipc_fase1 19/20 (the lone red is
-    the END-row bookkeeping pin red at rev head — rev decl order,
+    asserting pre-merge literals — kernel/src recount-unchanged cells,
+    TRACK-U row census, TEST_LOCK poison cascades). Own-lane pins
+    green at the filtered re-run (76 selected): r_ipc_fase1 19/20
+    (the lone red is the END-row bookkeeping pin — rev decl order,
     expected-red by review-lane convention), r_rev_ipc_fase1 all 7
-    defect_* pins green, r_corr_ipc_fase1 10/10 once this sidecar
-    lands (evidence pin reads it), abi_gates numbering dense again
+    defect_* pins green + all rev anchors re-aimed to row 87,
+    r_corr_ipc_fase1 10/10, abi_gates numbering dense again
     (park removed).
 $ bash tools/check-abi-freeze.sh
-  PASS: all 8 manifest-touching transition(s) since latest gated
-  manifest commit eabe49580044 are amendment-covered
+  PASS (amendment-backed drift): 19 drifted row(s) covered by 1 new
+  marker(s) — corr-ipc-fase1-renumber §13 record row
+  PASS: all 1 manifest-touching transition(s) since latest gated
+  manifest commit a97a5e5bfff1 are amendment-covered
   PASS: frozen surface identical to committed manifest (regen
   provenance verified)
 $ cargo check -p veridian-kernel --target x86_64-unknown-none
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s
-  (warnings only — 547, unchanged class)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.67s
+  (warnings only — 546, unchanged class)
 $ cd /tmp && cargo test --manifest-path \
     <repo>/kernel/tests/ipc-model/Cargo.toml
   test result: ok. 8 passed; 0 failed; 1 ignored; 0 measured;

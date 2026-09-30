@@ -4,7 +4,7 @@
 - **Estado:** RATIFICADO — segunda fase do programa de evolução IPC
   (decisão do utilizador: opção **A** — `SYS_ERR_IPC_NO_RECV_SLOTS`,
   com as 7 regras vinculativas registadas abaixo).
-- **Âmbito:** `shared/src/syscall_abi.rs` (row 86 + erro `MAX-20` +
+- **Âmbito:** `shared/src/syscall_abi.rs` (row 87 + erro `MAX-20` +
   layout `IpcBufferAbi`), `kernel/src/syscall/abi.rs` (twin),
   `kernel/src/sched/tcb.rs` (`ipc_buffer`), `kernel/src/cap/space.rs`
   (depósito por janela + checked-pops + a varredura de reclaim
@@ -38,7 +38,7 @@ implementação — são decisões da ABI pré-Fase-1 que a Fase 0 mediu):
 
 ## Decisão (opção A — `SYS_ERR_IPC_NO_RECV_SLOTS`)
 
-1. **`SYS_TCB_SET_IPC_BUFFER` (row 86)** — liga um frame (≥ 1 página)
+1. **`SYS_TCB_SET_IPC_BUFFER` (row 87)** — liga um frame (≥ 1 página)
    a um TCB como IPC buffer. O TCB guarda a referência ao objecto;
    a varredura `any_ipc_buffer_binding` sobre os TCBs vivos impede
    `free_frame_object`/`reclaim_pins` de libertar o frame enquanto
@@ -142,7 +142,7 @@ implementação — são decisões da ABI pré-Fase-1 que a Fase 0 mediu):
 
 | Item | Mudança |
 |---|---|
-| `SYS_TCB_SET_IPC_BUFFER` | **row 86** — `RDI=tcb_cptr` (Tcb+WRITE, bound, isolation), `RSI=frame_cptr` (Frame+R\|W, objecto vivo; `0` = desligar), `RDX=user_vaddr` (hint registado — o kernel nunca o dereferencia) → `0` / `MAX` |
+| `SYS_TCB_SET_IPC_BUFFER` | **row 87** — `RDI=tcb_cptr` (Tcb+WRITE, bound, isolation), `RSI=frame_cptr` (Frame+R\|W, objecto vivo; `0` = desligar), `RDX=user_vaddr` (hint registado — o kernel nunca o dereferencia) → `0` / `MAX` |
 | `SYS_ERR_IPC_NO_RECV_SLOTS` | **`u64::MAX - 20`** — sender cujas caps não cabem na janela do receptor head; receptor nunca o recebe. `LAPSE_BAND_FLOOR` move para o novo piso |
 | `IpcBufferAbi` | struct `#[repr(C)]` 512 bytes em `syscall_abi.rs` — envelope de envio + janela + saída (tabela de campos na secção normativa do contrato) |
 | `SYS_SEND`/`SYS_CALL` `R8`,`R12` | deprecated quando o TCB tem buffer ligado (dados lidos do buffer); remoção marcada para o fim da Fase 3 |

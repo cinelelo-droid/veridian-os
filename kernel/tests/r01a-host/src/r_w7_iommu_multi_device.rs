@@ -303,7 +303,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 516 /* Re-aim (corr-w7-iommu-multi-device): 509 merged-tip rows +1 corr END row */ /* Re-aim (w7-iommu-multi-device): +1 lane END row */,
+           rows, 525 /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (corr-w7-iommu-multi-device): 509 merged-tip rows +1 corr END row */ /* Re-aim (w7-iommu-multi-device): +1 lane END row */, /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */
             "TRACK-U `| ` census drifted (+1: this lane's END row)"
         );
         let last_row = ledger
@@ -735,10 +735,10 @@ mod tests {
             assert!(manifest.contains(needle), "manifest missing {needle}");
         }
         let tcb = read_anchor(TCB_MD);
-        for needle in ["16,660" /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr space.rs legs */, "9,946" /* Re-aim (merge-w7-iommu-multi-device) */, "8,628", "15,299", "155,935" /* Re-aim (merge-corr-w7-iommu-multi-device): 155,907 -> 155,935 */] {
+        for needle in ["16,660" /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr space.rs legs */, "9,946" /* Re-aim (merge-w7-iommu-multi-device) */, "8,628", "15,299", "156,440" /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w7-iommu-multi-device): 155,907 -> 156,440 /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ */] {
             // Re-aim (merge-corr-w7-iommu-multi-device): R0_14 live recount at
-            // the merged tip — cap/ 16,660, syscall/ 9,946, iommu/ 8,628,
-            // virtio/ 15,299, total 155,935.
+            // the merged tip — cap/ 16,908 /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */, syscall/ 10,011 /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */, iommu/ 8,628,
+            // virtio/ 15,299, total 156,440 /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */.
             assert!(tcb.contains(needle), "R0_14 census missing {needle}");
         }
         let lib = read_anchor(LIB);

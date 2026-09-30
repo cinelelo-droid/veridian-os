@@ -1,6 +1,6 @@
 //! Review lane `rev-ipc-fase1` — hostile independent review pins for
 //! lane `ipc-fase1` @`eabe49580` (PR #102 — IPC Fase 1 of the evolution
-//! program: the per-TCB IPC buffer (`SYS_TCB_SET_IPC_BUFFER`, row 86)
+//! program: the per-TCB IPC buffer (`SYS_TCB_SET_IPC_BUFFER`, row 87)
 //! + the explicit receive window + decision A semantics
 //! (`SYS_ERR_IPC_NO_RECV_SLOTS = u64::MAX - 20`); review doc
 //! `docs/reviews/REVIEW_IPC_FASE1.md`). Read-only on production files
@@ -70,7 +70,7 @@
 //!   authority — a receiver cleaning up per contract reads RDX and
 //!   gets garbage.
 //! - F-IPC1-REV-6 (n): stale mechanism claims — the ADR and
-//!   `shared/src/syscall_abi.rs`'s row-86 doc claim a
+//!   `shared/src/syscall_abi.rs`'s row-87 doc claim a
 //!   `FrameObject.ipc_buffer_ref_count` field "impede
 //!   free_frame_object" / "pinned until unbind"; no such field
 //!   exists — the shipped pin is the `any_ipc_buffer_binding` THREADS
@@ -558,7 +558,7 @@ mod tests {
     // Production anchors — the reviewed shapes, verbatim.
     // ---------------------------------------------------------------
 
-    /// The row-86 bind door's real gate battery: Tcb cap + WRITE, the
+    /// The row-87 bind door's real gate battery: Tcb cap + WRITE, the
     /// bound/isolation resolves, the `blocked_on` refusal stands
     /// before the frame resolve, and the binding is replaced under
     /// ONE `CAP_SPACE -> THREADS[t]` hold.
@@ -568,7 +568,7 @@ mod tests {
         // Locate the SYS_TCB_SET_IPC_BUFFER arm.
         let arm_at = sc
             .find("SYS_TCB_SET_IPC_BUFFER=>")
-            .expect("row-86 dispatch arm");
+            .expect("row-87 dispatch arm");
         let arm = &sc[arm_at..arm_at + 6000];
         assert!(arm.contains("CapType::Tcb"), "Tcb typed cptr lookup");
         assert!(arm.contains("bound_tcb_thread_idx"), "bound-target resolve");
@@ -703,7 +703,7 @@ mod tests {
     /// Wire + contract surface: the typed error is MAX-20 with the
     /// lapse-band floor re-pointed; the contract carries the error
     /// table row + the R13-reserved wording; the manifest carries row
-    /// 86, the arm row, and the census updates.
+    /// 87, the arm row, and the census updates.
     #[test]
     fn rev_wire_surface_typed_error_and_manifest() {
         for abi in [SYSCALL_ABI, SHARED_ABI] {
@@ -716,8 +716,8 @@ mod tests {
         let abi = flat(&read_anchor(SYSCALL_ABI));
         assert!(abi.contains("u64::MAX-20"), "error value = u64::MAX - 20");
         assert!(
-            abi.contains("SYS_TCB_SET_IPC_BUFFER:u64=86"),
-            "row 86 constant"
+            abi.contains("SYS_TCB_SET_IPC_BUFFER:u64=87"),
+            "row 87 constant"
         );
         // The lapse-band floor rides the new lowest member — the
         // normative floor lives on the shared twin.
@@ -728,13 +728,13 @@ mod tests {
             "the error-band floor tracks the new member"
         );
         let manifest = flat(&read_anchor(MANIFEST));
-        assert!(manifest.contains("SYS_TCB_SET_IPC_BUFFER:u64=86"));
+        assert!(manifest.contains("SYS_TCB_SET_IPC_BUFFER:u64=87"));
         assert!(manifest.contains("armSYS_TCB_SET_IPC_BUFFER"));
         assert!(manifest.contains("tailSYS_TCB_SET_IPC_BUFFER->u64::MAX"));
         assert!(manifest.contains("SYS_ERR_IPC_NO_RECV_SLOTS:u64=u64::MAX-20"));
-        assert!(manifest.contains("arms=84") && manifest.contains("members=86"));
+        assert!(manifest.contains("arms=86") && manifest.contains("members=88")); /* Re-aim (corr-ipc-fase1): merged-tip census re-derived — A-D1-12 + A-D1-9 arms fused + IPC row renumbered 86→87 */
         assert!(manifest.contains("IpcBufferAbirepr(C)"));
-        // The contract carries the typed error + the row-86 shape +
+        // The contract carries the typed error + the row-87 shape +
         // the deprecated-with-buffer wording + the mitigation table.
         let contract = flat(&read_anchor(CONTRACT));
         assert!(contract.contains("SYS_ERR_IPC_NO_RECV_SLOTS"));

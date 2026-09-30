@@ -432,7 +432,31 @@ pub const SYS_SHAREDFRAME_DMA_PROGRAM: u64 = 84;
 /// binding gates.
 pub const SYS_SHAREDFRAME_DMA_UNBIND: u64 = 85;
 
-/// IPC-FASE1 (row 86): bind/unbind a TCB's IPC buffer —
+/// A-D1-12 (row 86): `SYS_SHAREDFRAME_DMA_WIDEN` — widen a live bound
+/// window's domain-visibility ceiling on its live binding, the
+/// A-D1-10 named out-of-scope residual ("Widening a bound window's
+/// domain visibility on a live binding — refused by design"). RDI =
+/// SharedFrame CPtr (WRITE); RSI = `widen_perms`, the new ceiling
+/// word over `DMA_PERM_READ | DMA_PERM_WRITE` — the row-79 mask
+/// alphabet: 0 is the unrestricted `R | W` default, nonzero narrows
+/// to the mask's alphabet, bits outside refuse `InvalidArgument`
+/// before any binding state is consulted; RDX = 0 reserved-in. The
+/// compare is over effective masks (`0 ≡ R | W`): identical ⇒
+/// `Ok(0)` idempotent, a word that drops a currently-held bit —
+/// narrowing or disjoint — refuses before any record moves
+/// (narrowing stays with row 79's strict-subset installs-free
+/// re-bind); otherwise the recorded ceiling re-stamps FIRST, then
+/// every live install's claim row + window-side record widen in
+/// lockstep to `install_perms & new_ceiling` (the install's own
+/// post-demote rights still cap the row), and the SLPT twin drains +
+/// replants through the recorded device-set in the same hold. RAX =
+/// 0 (RDX = installs replanted) / typed `SYS_ERR_VM_*` —
+/// `SYS_ERR_VM_DENIED` for the cap/WRITE/CDT/liveness gates,
+/// `SYS_ERR_VM_INVALID` for the mask, reserved, and binding-state
+/// refusals.
+pub const SYS_SHAREDFRAME_DMA_WIDEN: u64 = 86;
+
+/// IPC-FASE1 (row 87): bind/unbind a TCB's IPC buffer —
 /// RDI = tcb CPtr (Tcb+WRITE, bound, TCB-door isolation),
 /// RSI = frame CPtr (Frame+READ|WRITE over a page-sized live object;
 /// `0` unbinds), RDX = user vaddr (recorded, never dereferenced —
@@ -440,8 +464,7 @@ pub const SYS_SHAREDFRAME_DMA_UNBIND: u64 = 85;
 /// map). The binding itself pins the frame until unbind or thread
 /// teardown (the reclaim gate scans THREADS for it); binding over a
 /// thread parked in a blocking IPC wait refuses. RAX = 0 / `u64::MAX`.
-pub const SYS_TCB_SET_IPC_BUFFER: u64 = 86;
-
+pub const SYS_TCB_SET_IPC_BUFFER: u64 = 87;
 /// Exit-status classes — kernel-assigned at the terminal transition;
 /// userland supplies only the low-32 `code` of `SYS_PROCESS_EXIT`.
 pub const EXIT_CLASS_EXITED: u64 = 1;

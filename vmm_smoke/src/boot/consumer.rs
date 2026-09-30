@@ -152,9 +152,13 @@ pub struct GpaPlan {
     /// leaf-aligned so the arena pays huge leaves, not 4 KiB frames,
     /// for the guest's largest zero span.
     pub initrd_gpa: u64,
-    /// initrd span end — leaf-aligned up; the pad between the staged
-    /// cpio and this edge is never committed (the guest reads only
-    /// `ramdisk_size` bytes from `initrd_gpa`).
+    /// initrd span end — leaf-aligned up. Placement edge only: the
+    /// staged cpio ends `initrd_pages` pages after `initrd_gpa` and the
+    /// pad between that staged end and this edge is zero-committed
+    /// like any other non-authored page — the e820 map advertises the
+    /// whole span to `ram_size` as usable, so every byte under
+    /// `ram_size` must be EPT-backed or memblock's top-down
+    /// allocations land on unmapped guest physical pages.
     pub initrd_end_gpa: u64,
     /// Window slots for member 0 (the protected image).
     pub kernel_pages: u64,
@@ -198,8 +202,11 @@ pub fn plan_layout(
     // stages as ~19 PD-PS leaves instead of ~10 K 4 KiB frames — the
     // CDT arena's priced bound (~4 K nodes live at staging) cannot
     // carry per-page frames for a span this size. The tail pad
-    // between the staged cpio and the boundary stays unmapped — the
-    // guest never reads past `ramdisk_size`.
+    // between the staged cpio and the boundary is NOT free to leave
+    // unmapped: the e820 usable span runs to `ram_size`, so the
+    // guest's top-down memblock allocations (early page tables, the
+    // sparsemem `mem_section` arrays) land there first — an unmapped
+    // pad is a hardware-visible black hole inside "usable" RAM.
     let initrd_gpa = (ram_size - initrd_end_len) & !(0x20_0000 - 1);
     let initrd_end_gpa = (initrd_gpa + initrd_end_len + 0x20_0000 - 1) & !(0x20_0000 - 1);
     Some(GpaPlan {
@@ -240,7 +247,15 @@ pub fn zero_runs(plan: &GpaPlan) -> ([ZeroRun; 6], usize) {
     push(GDT_GPA as u64 + 4096, ACPI_GPA as u64);
     push(ACPI_GPA as u64 + 4096, super::ACPI_BAND_END);
     push(plan.kernel_end_gpa, plan.initrd_gpa);
-    push(plan.initrd_end_gpa, plan.ram_size);
+    // Zeros resume at the STAGED initrd end, not the leaf-aligned
+    // `initrd_end_gpa`: the pad in between is e820-usable guest RAM
+    // and must be backed, or memblock top-down allocations there
+    // fault on every access (w7's sparse_init NULL-deref — the
+    // guest's `mem_section` arrays landed on unmapped pages).
+    push(
+        plan.initrd_gpa + plan.initrd_pages * 4096,
+        plan.ram_size,
+    );
     (runs, n)
 }
 
@@ -269,6 +284,107 @@ pub fn bus_in_default(size: u64) -> u64 {
         2 => 0xFFFF,
         4 => 0xFFFF_FFFF,
         _ => 0xFFFF_FFFF,
+    }
+}
+
+// ── PIT channel 2 (the `pit_calibrate_tsc` consumer) ─────────────────
+
+/// PIT ch2 data port — the kernel arms mode/reload here, then polls
+/// the counter to calibrate TSC.
+pub const PIT2_DATA_PORT: u16 = 0x42;
+/// PIT mode/command port — a write arms ch2 counting and resets the
+/// lobyte/hibyte read-back flip-flop.
+pub const PIT_MODE_PORT: u16 = 0x43;
+/// Port B — bit0 is the ch2 gate input.
+pub const PORT_B: u16 = 0x61;
+/// Ticks the channel spends per serviced exit: a `SYS_VCPU_RUN`
+/// round trip costs ~10 ms of wall time, and the 8254 runs at
+/// 1.19318 MHz — ≈11,932 counts. The model debits that much per
+/// serviced exit so the counter moves at the hardware-true rate the
+/// poll loop is sampling.
+pub const PIT2_TICKS_PER_EXIT: u64 = 11_932;
+
+/// Minimal 8254 channel-2 counter — gate, reload latch, and the
+/// lobyte/hibyte read-back flip-flop. Only what `pit_calibrate_tsc`
+/// reads: `out 0x61` (gate on) -> `out 0x43` (mode0 lobyte/hibyte) ->
+/// `out 0x42` x2 (reload) -> `in 0x42` poll. A dead-bus 0xff reply
+/// never moves, so the guest's 50,000-iteration bound burned exits
+/// at service latency instead of seeing the counter walk.
+pub struct Pit2 {
+    gate: bool,
+    armed: bool,
+    high_next: bool,
+    lo: u64,
+    reload: u64,
+    count: u64,
+}
+
+impl Pit2 {
+    pub const fn new() -> Self {
+        Pit2 {
+            gate: false,
+            armed: false,
+            high_next: false,
+            lo: 0,
+            reload: 0x1_0000,
+            count: 0,
+        }
+    }
+
+    /// `out 0x61` — bit0 drives the gate input.
+    pub fn write_gate(&mut self, value: u64) {
+        self.gate = value & 1 != 0;
+    }
+
+    /// `out 0x43` — channel 2 / lobyte-then-hibyte mode: arm counting
+    /// and restart the read-back flip-flop on the low byte.
+    pub fn write_mode(&mut self) {
+        self.armed = true;
+        self.high_next = false;
+    }
+
+    /// `out 0x42` — lobyte then hibyte assemble the reload latch; the
+    /// counter restarts from it once the high byte lands.
+    pub fn write_data(&mut self, value: u64) {
+        if self.high_next {
+            self.reload = (((value & 0xFF) << 8) | self.lo) & 0xFFFF;
+            if self.reload == 0 {
+                self.reload = 0x1_0000;
+            }
+            self.count = self.reload;
+            self.high_next = false;
+        } else {
+            self.lo = value & 0xFF;
+            self.high_next = true;
+        }
+    }
+
+    /// One serviced exit's worth of real time, gated + armed. The
+    /// counter wraps at the reload latch like the 8254's mode 0 —
+    /// modulo the reload, so latches smaller than a whole exit's debit
+    /// (or debits spanning several periods) wrap instead of u64
+    /// underflowing (F-W8SIN-REV-2: the old `reload - (TICKS - count)`
+    /// arm dove negative for latch < ~11.9k).
+    pub fn tick(&mut self) {
+        if self.gate && self.armed {
+            let mut ticks = PIT2_TICKS_PER_EXIT;
+            while ticks >= self.count {
+                ticks -= self.count;
+                self.count = self.reload;
+            }
+            self.count -= ticks;
+        }
+    }
+
+    /// `in 0x42` — lobyte/hibyte read-back of the running count.
+    pub fn read(&mut self) -> u64 {
+        let byte = if self.high_next {
+            (self.count >> 8) & 0xFF
+        } else {
+            self.count & 0xFF
+        };
+        self.high_next = !self.high_next;
+        byte
     }
 }
 
@@ -337,9 +453,10 @@ pub fn cpuid_result(leaf: u32, _subleaf: u32) -> (u64, u64, u64, u64) {
             (1, 0, ecx, edx)
         }
         7 => {
-            // EBX: FSGSBASE BMI1 BMI2 SMEP INVPCID — the kernel probes
-            // these for the low-level feature word.
-            (0, (1 << 0) | (1 << 3) | (1 << 7) | (1 << 8) | (1 << 10), 0, 0)
+            // EBX: FSGSBASE BMI1 BMI2 SMEP — INVPCID stays out of the
+            // advertised word (the carrier has no INVPCID emulation,
+            // so the kernel must not take that path).
+            (0, (1 << 0) | (1 << 3) | (1 << 7) | (1 << 8), 0, 0)
         }
         0x8000_0000 => (0x8000_0008, 0, 0, 0),
         0x8000_0001 => {

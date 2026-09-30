@@ -43,9 +43,9 @@ mod tests {
             "SYS_ERR_DMA_UNSUPPORTED",
             "u64::MAX",
             "0 dead rows",
-            "94 `pub const SYS_*` names over 85 rows", /* Re-aim (w6-sf-dma-program): A-D1-8 */ /* Re-aim (merge-w3-sharedframe-protect): A-D1-4 */ /* Re-aim (w3-sharedframe-dma-bind): A-D1-3 */
+            "97 `pub const SYS_*` names over 88 rows", /* Re-aim (corr-ipc-fase1): IPC-FASE1 row 87 renumbered past A-D1-12's landed row 86 */ /* Re-aim (merge-corr-w8-dma-bind-widen): A-D1-12 + A-D1-9 rows */ /* Re-aim (w6-sf-dma-program): A-D1-8 */ /* Re-aim (merge-w3-sharedframe-protect): A-D1-4 */ /* Re-aim (w3-sharedframe-dma-bind): A-D1-3 */
             "89 `pub const SYS_*` names over 83 rows", /* Re-aim (w2-sharedframe-d1): A-D1-1 */
-            "85 dispatch arm-pattern members", /* Re-aim (w6-sf-dma-program): A-D1-8 */ /* Re-aim (w2-sharedframe-d1): A-D1-1 */
+            "88 dispatch arm-pattern members", /* Re-aim (corr-ipc-fase1): IPC-FASE1 row 87 */ /* Re-aim (merge-corr-w8-dma-bind-widen): A-D1-12 + A-D1-9 */ /* Re-aim (w6-sf-dma-program): A-D1-8 */ /* Re-aim (w2-sharedframe-d1): A-D1-1 */
             "87 `pub const SYS_*` names over 80 rows",
             "81 dispatch arm-pattern members",
         ] {

@@ -24,7 +24,7 @@
 //!   * directed interleavings (rule 7): receiver timeout racing the
 //!     window veto in both orders — the veto never delivers to nor
 //!     moves a dead instance, and the purge heals the queue;
-//!   * source anchors: `SYS_TCB_SET_IPC_BUFFER = 86`,
+//!   * source anchors: `SYS_TCB_SET_IPC_BUFFER = 87`,
 //!     `SYS_ERR_IPC_NO_RECV_SLOTS`, the `IpcBufferAbi` layout, the
 //!     peek/remove primitives, the checked ops, the deposit commit's
 //!     `WindowRefused` arm, the buffered envelope + out-block helpers,
@@ -709,8 +709,8 @@ mod tests {
     fn anchors_abi_constants_layout_and_deprecated_rows() {
         let abi = flat(&read_anchor(SYSCALL_ABI));
         assert!(
-            abi.contains("SYS_TCB_SET_IPC_BUFFER") && abi.contains("=86"),
-            "SYS_TCB_SET_IPC_BUFFER row 86 pinned"
+            abi.contains("SYS_TCB_SET_IPC_BUFFER") && abi.contains("=87"),
+            "SYS_TCB_SET_IPC_BUFFER row 87 pinned"
         );
         assert!(
             abi.contains("SYS_ERR_IPC_NO_RECV_SLOTS") && abi.contains("MAX-20"),

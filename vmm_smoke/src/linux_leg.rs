@@ -36,7 +36,8 @@ use crate::boot::{ACPI_GPA, CMDLINE_GPA, GDT_GPA, KERNEL_GPA, ZPAGE_GPA};
 use crate::{print, print_hex, print_u64};
 use libveridian::syscalls::{
     cnode_move, cnode_revoke, frame_unmap, gmem_map, gmem_map_range, retype,
-    vcpu_reg_read, vcpu_reg_write, vcpu_run, vcpu_sreg_write, vspace_map_frame,
+    vcpu_reg_read, vcpu_reg_write, vcpu_run, vcpu_sreg_read, vcpu_sreg_write,
+    vspace_map_frame,
 };
 use libveridian::{
     CAP_TYPE_CNODE, CAP_TYPE_FRAME, FRAME_MAP_WRITE, GMAP_PERM_EXEC, GMAP_PERM_READ,
@@ -46,7 +47,8 @@ use libveridian::{
     VCPU_REG_RSP, VCPU_RUN_EXIT_CPUID, VCPU_RUN_EXIT_EPT_VIOLATION, VCPU_RUN_EXIT_EXCEPTION,
     VCPU_RUN_EXIT_EXTERNAL_INTERRUPT, VCPU_RUN_EXIT_HALT, VCPU_RUN_EXIT_INVALID_INSTRUCTION,
     VCPU_RUN_EXIT_IO, VCPU_RUN_EXIT_MSR, VCPU_RUN_EXIT_NPF, VCPU_RUN_EXIT_PAUSE,
-    VCPU_RUN_EXIT_SHUTDOWN, VCPU_RUN_EXIT_TIMER, VCPU_SREG_CR0, VCPU_SREG_CR3, VCPU_SREG_CR4,
+    VCPU_RUN_EXIT_SHUTDOWN, VCPU_RUN_EXIT_TIMER, VCPU_RUN_EXIT_UNKNOWN, VCPU_SREG_CR0,
+    VCPU_SREG_CR3, VCPU_SREG_CR4,
     VCPU_SREG_CS_AR, VCPU_SREG_CS_BASE, VCPU_SREG_CS_LIMIT, VCPU_SREG_CS_SEL,
     VCPU_SREG_DS_AR, VCPU_SREG_DS_BASE, VCPU_SREG_DS_LIMIT, VCPU_SREG_DS_SEL, VCPU_SREG_EFER,
     VCPU_SREG_ES_AR, VCPU_SREG_ES_BASE, VCPU_SREG_ES_LIMIT, VCPU_SREG_ES_SEL,
@@ -62,9 +64,10 @@ use libveridian::{
 /// convention as the blob staging in `main.rs`).
 const STAGE_VADDR: u64 = 0x0000_4000_0000_0000;
 
-/// The guest cmdline — serial console + the decompressor's earlyprintk
-/// (the first honest evidence bytes) + the initrd `/init`.
-const CMDLINE: &[u8] = b"console=ttyS0,115200 earlyprintk=serial,0x3f8,115200 nokaslr\0";
+/// The guest cmdline — serial console + `earlycon` (the first honest
+/// evidence bytes: Alpine 6.6 carries no legacy earlyprintk driver,
+/// so the earlyprintk leg never produces a byte) + the initrd `/init`.
+const CMDLINE: &[u8] = b"console=ttyS0,115200 earlycon=uart,io,0x3f8,115200 nokaslr\0";
 
 /// Per-pool draw cursor over the grant band — the child retypes its
 /// guest-RAM zeros and authored frames from the low pools first (init
@@ -554,19 +557,43 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut efer = 0u64;
     let mut fs_base = 0u64;
     let mut gs_base = 0u64;
+    // W7 (linux-guest-init): carrier accommodations — a rolling PIT
+    // ch2 reply (the calibrate loop needs OUT-signal edges) and a
+    // 16550 SCR read-back + fixed IIR/MSR (the serial-core probe).
+    let mut pit_count = 0u64;
+    let mut uart_scratch = 0u64;
     let mut exits = 0u64;
     let mut ept_logged = 0u64;
     let mut ept_repeat_gpa = u64::MAX;
     let mut ept_repeat = 0u64;
     let mut unsupported_msr = 0u64;
     let mut guest_bytes = 0u64;
+    // W8 (sparse-init-null): the 8254 ch2 counter the guest's
+    // `pit_calibrate_tsc` polls — one tick per serviced exit at the
+    // service-latency rate (see `Pit2`).
+    let mut pit2 = con::Pit2::new();
     while exits < con::MAX_CONSUMER_EXITS {
         let mut exit = 0u64;
         let mut p0 = 0u64;
         let mut p1 = 0u64;
         match vcpu_run(vcpu_cptr, &mut exit, &mut p0, &mut p1) {
             Ok(()) => {
+                // W7 (linux-guest-init): the entry-fail storm — KVM's
+                // guest-state re-check bounces a nested `vmresume` at a
+                // frozen RIP between real exits (reason=0x8000_0021).
+                // These are flap exits, not guest progress: print the
+                // same marker and resume WITHOUT counting them, so
+                // `exits` stays the honest forward-progress measure.
+                if exit == VCPU_RUN_EXIT_UNKNOWN && p0 == 0x8000_0021 {
+                    print("[vmm_smoke] w4 exit ");
+                    print_u64(exit);
+                    print(" p0=");
+                    print_hex(p0);
+                    print("\n");
+                    continue;
+                }
                 exits += 1;
+                pit2.tick();
                 match exit {
                     VCPU_RUN_EXIT_IO => {
                         let port = con::io_port(p0);
@@ -582,10 +609,37 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                     }
                                     uart.clear();
                                 }
+                            } else if port == con::SERIAL_PORT + 7 {
+                                // 16550 SCR — the serial-core probe
+                                // writes a byte and reads it back.
+                                uart_scratch = p1;
+                            } else if port == con::PIT_MODE_PORT {
+                                pit2.write_mode();
+                            } else if port == con::PIT2_DATA_PORT {
+                                pit2.write_data(p1);
+                            } else if port == con::PORT_B {
+                                pit2.write_gate(p1);
                             }
                         } else {
-                            let v = if (con::SERIAL_PORT..=con::SERIAL_PORT + 7).contains(&port) {
+                            let v = if port == 0x61 {
+                                // PIT ch2 gate: bit5 carries the OUT
+                                // signal — toggle it on every read so
+                                // the calibrate loop sees edges.
+                                let out_bit = (pit_count & 1) << 5;
+                                pit_count = pit_count.wrapping_add(1);
+                                out_bit
+                            } else if port == con::SERIAL_PORT + 7 {
+                                uart_scratch
+                            } else if port == con::SERIAL_PORT + 2 {
+                                // 16550 IIR — no FIFOs present.
+                                0x01
+                            } else if port == con::SERIAL_PORT + 6 {
+                                // 16550 MSR — DSR|CD (and friends) up.
+                                0xB0
+                            } else if (con::SERIAL_PORT..=con::SERIAL_PORT + 7).contains(&port) {
                                 con::uart_in(port)
+                            } else if port == con::PIT2_DATA_PORT {
+                                pit2.read()
                             } else {
                                 con::bus_in_default(con::io_size(p0))
                             };
@@ -610,12 +664,39 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                     }
                     VCPU_RUN_EXIT_MSR => {
                         let msr = con::msr_index(p0);
+                        // W8 (sparse-init-null): name the park bound —
+                        // the MSR census maps which registers the guest
+                        // pokes immediately before `native_halt`.
+                        print("[vmm_smoke] w8 msr ");
+                        print(if con::msr_is_write(p0) { "w" } else { "r" });
+                        print_hex(u64::from(msr));
+                        if con::msr_is_write(p0) {
+                            print("=");
+                            print_hex(p1);
+                        }
+                        print("\n");
                         if con::msr_is_write(p0) {
                             match con::msr_write_kind(msr) {
                                 con::MsrWrite::Efer => {
+                                    // Union (corr-w8-sparse-init-null
+                                    // + corr-w7-linux-guest-init):
+                                    // forward the door write again —
+                                    // the swallow existed because a
+                                    // verbatim authored EFER wedged
+                                    // nested entry at the CR0.PG
+                                    // commit, but under the unioned
+                                    // `sreg_effective` compose the VMX
+                                    // layer strips LMA off the door
+                                    // word and re-derives it from
+                                    // authored LME && landed CR0.PG,
+                                    // so the forward is now safe AND
+                                    // lands the authored SCE/LME/NXE
+                                    // the swallow dropped. The shadow
+                                    // stays so `rdmsr` replies see the
+                                    // authored word.
                                     efer = p1;
                                     if vcpu_sreg_write(vcpu_cptr, VCPU_SREG_EFER, p1).is_err() {
-                                        print("[vmm_smoke] w4 efer write failed\n");
+                                        print("[vmm_smoke] w8 efer write failed\n");
                                         break;
                                     }
                                 }
@@ -713,6 +794,13 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         print(" p0=");
                         print_hex(p0);
                         print("\n");
+                        // W7 (linux-guest-init): a CR-access unknown
+                        // (p0=0x1c) marks a compose transition — dump
+                        // the door image so the entered state is
+                        // auditable against the next entry.
+                        if p0 == 0x1c {
+                            dump_guest_state(vcpu_cptr);
+                        }
                     }
                 }
             }
@@ -752,4 +840,71 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         let _ = cnode_revoke(s);
     }
     let _ = vm_cptr;
+}
+
+/// W7 (linux-guest-init): dump the full door image — every sreg slot
+/// plus the RIP/RSP/RFLAGS regs — at a compose transition (the
+/// p0=0x1c CR-access unknowns), so the state the next `vmresume`
+/// enters with is auditable in the leg log. Reads are best-effort:
+/// a refused slot prints 0 rather than aborting the dump.
+fn dump_guest_state(vcpu_cptr: u64) {
+    let sreg = |id: u64| vcpu_sreg_read(vcpu_cptr, id).unwrap_or(0);
+    let reg = |id: u64| vcpu_reg_read(vcpu_cptr, id).unwrap_or(0);
+    print("[vmm_smoke] w7 state cr0-pg: rip=");
+    print_hex(reg(VCPU_REG_RIP));
+    print(" efer=");
+    print_hex(sreg(VCPU_SREG_EFER));
+    print(" cr0=");
+    print_hex(sreg(VCPU_SREG_CR0));
+    print(" cr3=");
+    print_hex(sreg(VCPU_SREG_CR3));
+    print(" cr4=");
+    print_hex(sreg(VCPU_SREG_CR4));
+    print(" cs=");
+    print_hex(sreg(VCPU_SREG_CS_SEL));
+    print(" cs.ar=");
+    print_hex(sreg(VCPU_SREG_CS_AR));
+    print(" ss=");
+    print_hex(sreg(VCPU_SREG_SS_SEL));
+    print(" ss.ar=");
+    print_hex(sreg(VCPU_SREG_SS_AR));
+    print(" tr=");
+    print_hex(sreg(VCPU_SREG_TR_SEL));
+    print(" tr.ar=");
+    print_hex(sreg(VCPU_SREG_TR_AR));
+    print(" gdtr=");
+    print_hex(sreg(VCPU_SREG_GDTR_BASE));
+    print("/");
+    print_hex(sreg(VCPU_SREG_GDTR_LIMIT));
+    print(" idtr=");
+    print_hex(sreg(VCPU_SREG_IDTR_BASE));
+    print("/");
+    print_hex(sreg(VCPU_SREG_IDTR_LIMIT));
+    print(" rsp=");
+    print_hex(reg(VCPU_REG_RSP));
+    print(" rflags=");
+    print_hex(reg(VCPU_REG_RFLAGS));
+    print("\n");
+    for (name, sel, base, lim, ar) in [
+        ("es", VCPU_SREG_ES_SEL, VCPU_SREG_ES_BASE, VCPU_SREG_ES_LIMIT, VCPU_SREG_ES_AR),
+        ("cs", VCPU_SREG_CS_SEL, VCPU_SREG_CS_BASE, VCPU_SREG_CS_LIMIT, VCPU_SREG_CS_AR),
+        ("ss", VCPU_SREG_SS_SEL, VCPU_SREG_SS_BASE, VCPU_SREG_SS_LIMIT, VCPU_SREG_SS_AR),
+        ("ds", VCPU_SREG_DS_SEL, VCPU_SREG_DS_BASE, VCPU_SREG_DS_LIMIT, VCPU_SREG_DS_AR),
+        ("fs", VCPU_SREG_FS_SEL, VCPU_SREG_FS_BASE, VCPU_SREG_FS_LIMIT, VCPU_SREG_FS_AR),
+        ("gs", VCPU_SREG_GS_SEL, VCPU_SREG_GS_BASE, VCPU_SREG_GS_LIMIT, VCPU_SREG_GS_AR),
+        ("ldtr", VCPU_SREG_LDTR_SEL, VCPU_SREG_LDTR_BASE, VCPU_SREG_LDTR_LIMIT, VCPU_SREG_LDTR_AR),
+        ("tr", VCPU_SREG_TR_SEL, VCPU_SREG_TR_BASE, VCPU_SREG_TR_LIMIT, VCPU_SREG_TR_AR),
+    ] {
+        print("[vmm_smoke] w7 seg ");
+        print(name);
+        print(": sel=");
+        print_hex(sreg(sel));
+        print(" base=");
+        print_hex(sreg(base));
+        print(" lim=");
+        print_hex(sreg(lim));
+        print(" ar=");
+        print_hex(sreg(ar));
+        print("\n");
+    }
 }

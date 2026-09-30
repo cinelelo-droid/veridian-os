@@ -622,7 +622,7 @@ mod tests {
             "| a-shell-r3-corr |",
             "| shell-r3-rev-1 |",
             "| g22-r3-corr |",
-        ] {
+       ] {
             assert!(rows.iter().any(|x| x.starts_with(r)), "{r} ledger row lost");
         }
 

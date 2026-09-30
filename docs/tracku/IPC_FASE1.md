@@ -11,8 +11,8 @@ infalível; receptor sem buffer → caminho legado intacto).
 | Perna | Artefato | Veredito |
 |---|---|---|
 | ADR | `docs/adr/IPC-FASE1.md` | problema / decisão A + 7 regras / HYBRID vs estrito rejeitado / ABI / estados / erros / invariantes / pin-redesenho |
-| Contrato | `R0_E1_RING3_ABI_CONTRACT.md` §IPC | linha 86, `IpcBufferAbi`, `NO_RECV_SLOTS`, linhas R8/R12 deprecated (remoção: fim da Fase 3), mitigação COPYOUT |
-| Syscall | `SYS_TCB_SET_IPC_BUFFER` (86) | liga/desliga buffer por TCB; Frame+READ\|WRITE, object live, page-sized; recusa sobre TCB IPC-bloqueado; binding = pin de reclaim |
+| Contrato | `R0_E1_RING3_ABI_CONTRACT.md` §IPC | linha 87, `IpcBufferAbi`, `NO_RECV_SLOTS`, linhas R8/R12 deprecated (remoção: fim da Fase 3), mitigação COPYOUT |
+| Syscall | `SYS_TCB_SET_IPC_BUFFER` (87) | liga/desliga buffer por TCB; Frame+READ\|WRITE, object live, page-sized; recusa sobre TCB IPC-bloqueado; binding = pin de reclaim |
 | Buffer | `kernel/src/ipc/buffer.rs` | acesso SÓ via phys→direct-map (volatile); `cfg(test)` registry phys→ptr para a host suite; zero_buffer |
 | Checked ops | `cap/space.rs` | `ipc_endpoint_{send,call_pop,recv,pop_send}_window_checked` — peek-consult-pop sob UM `CAP_SPACE`; `ipc_skip_refused_senders` carimba `pending_send_error`; `resolve_ipc_window` revalida no commit (slots vazios, CNode vivo, WRITE, CDT) |
 | Endpoint | `ipc/endpoint.rs` | `peek_recv_candidate`/`peek_send_candidate` (espelhos read-only dos pops) + `remove_thread` |
