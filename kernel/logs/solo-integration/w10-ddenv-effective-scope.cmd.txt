@@ -29,16 +29,20 @@ SCOPE: §8 record class — contract-internal semantics narrowing on
   alternative stays named and untaken.
 EXPECTED-RED: sibling pins freezing census literals flip red at lane
   head — TRACK-U row census (532 -> 533), kernel/src LoC census
-  (158,670 -> 158,698: iommu_wiring +19, space.rs +2,
-  inventory_fill +7), R0_14 cluster cells, lib.rs
+  (158,670 -> 158,698: iommu_wiring +19,
+  space.rs +1, inventory_fill +8), R0_14 cluster cells, lib.rs
   `recount:kernel_loc` arm consumers, `r_m38_2` frozen-slot-program
   pins re-aimed to the truthful shape (uncovered-scope record now
   pins `has_dma_scope=0`/`dma_authority_slot=DDENV_SLOT_NONE`/
   `handle_slot=5`, accumulating `Re-aim (m38-2) Re-aim
-  (w10-ddenv-effective-scope)` markers per the lane grammar), and the
-  byte-window/recount families. All are integrator-owned re-aims at
-  merge; no behavioral pin references this lane's surface beyond the
-  re-aimed A-M38-2 set.
+  (w10-ddenv-effective-scope)` markers per the lane grammar), the
+  byte-window/recount families, and the one NON-census casualty
+  `r_wave4_corr_rev1::m38_2_ddenv_dispositions_hold` — the semantic
+  disposition pin freezing the deferred cell's old verbatim fill
+  line (`entry.has_dma_scope = ...is_some() as u8`) this consumption
+  rewrites; its re-aim at merge is integrator-owned. All are
+  integrator-owned re-aims at merge; no behavioral pin references
+  this lane's surface beyond the re-aimed A-M38-2 set.
 MERGE-ORDER DISCLOSURE: this lane merges independently of sibling
   w10-* lanes (none on this base); if a sibling lane's END row or
   census cells land first, re-run the recorder to re-aim this lane's

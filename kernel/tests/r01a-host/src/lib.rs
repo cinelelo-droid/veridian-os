@@ -10968,6 +10968,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_exp_irq", /* Re-aim (corr-exp-irq): corr pin mod admitted sorted */
         "r_corr_ipc_fase0", /* Re-aim (corr-ipc-fase0): this lane's pin mod admitted sorted */
         "r_corr_ipc_fase1", /* Re-aim (corr-ipc-fase1): this lane's pin mod admitted sorted */
+        "r_corr_w10_ddenv_effective_scope", /* Re-aim (corr-w10-ddenv-effective-scope): corr pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
         "r_corr_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): corr pin mod admitted sorted */
@@ -11689,6 +11690,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (corr-w1-reclaim-thread): this lane's ledger row admitted sorted.
         "| corr-w1-reclaim-thread |",
         "| corr-w1-vmx-exec-kvm |", /* Re-aim (merge-w1-vmx-exec-kvm): corr ledger row admitted sorted */
+        "| corr-w10-ddenv-effective-scope |", /* Re-aim (corr-w10-ddenv-effective-scope): corr ledger row admitted sorted */
         "| corr-w2-choreo-pool-headroom |", /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */
         "| corr-w2-i3b-kvm-intel |", /* Re-aim (corr-w2-i3b-kvm-intel): corr ledger row admitted sorted */
         // Re-aim (corr-w2-sharedframe-d1): this lane's ledger row admitted sorted.
@@ -12142,7 +12144,7 @@ pub fn current_value(key: &str) -> &'static str {
         "help:cmp" => "cmp [-s] <a> <b> - byte compare",
         // kernel/src recount (246, 149_637, 574, 138). /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
         "recount:kernel_loc" => "159_463" /* Re-aim (merge-corr-w10-ddenv-effective-scope): census re-derived at merged tip — rev-w10 head 158_698 ∪ wave1/integration tip (exp-irq chain fused); live recount 159,463 / 248 files */,
-        "recount:kernel_loc" => "158_698" /* Re-aim (w10-ddenv-effective-scope): +28 kernel/src LoC at lane head — dma_scope_installable single-source (iommu_wiring +19, space.rs +2, inventory_fill +7) */,
+        "recount:kernel_loc" => "158_698" /* Re-aim (w10-ddenv-effective-scope): +28 kernel/src LoC at lane head — dma_scope_installable single-source (iommu_wiring +19, space.rs +1, inventory_fill +8) */,
         "recount:kernel_loc" => "158_670" /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */, /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip — rev-w9 + exp-revoke chains + corr F-W9INS-REV-1/2 legs fused */
         "recount:kernel_loc" => "158_670", /* Re-aim (rev-w9-iommu-nested-shadow): live recount at merged tip — corr-w8-sparse tip 156_440 + w9 chain legs (+647) fused */
         "recount:kernel_loc" => "156_582" /* Re-aim (w9-iommu-nested-shadow): +647 kernel/src LoC at lane head — fl_mappings record + door legs (space.rs +283, iommu/ +351, syscall/ +13 doc rows) */,
@@ -15101,3 +15103,16 @@ pub mod r_rev_exp_irq;
 // kernel/tests/r01a-host/src/r_corr_exp_irq.rs; sidecar at
 // kernel/logs/solo-integration/corr-exp-irq.cmd.txt.
 pub mod r_corr_exp_irq;
+
+// Lane `corr-w10-ddenv-effective-scope` — the w10-ddenv-effective-scope
+// corrective leg closing rev/w10-ddenv-effective-scope's two nit
+// findings (`docs/reviews/REVIEW_W10_DDENV_EFFECTIVE_SCOPE.md` —
+// SOUND 0c/0M/0m/2n) at the merged head (rev ∪ wave1/integration):
+// F-W10D-REV-1 recount annotation split -> iommu_wiring +19,
+// space.rs +1, inventory_fill +8 (both sites), F-W10D-REV-2 impl
+// sidecar EXPECTED-RED names
+// r_wave4_corr_rev1::m38_2_ddenv_dispositions_hold. Pins at
+// kernel/tests/r01a-host/src/r_corr_w10_ddenv_effective_scope.rs;
+// sidecar at
+// kernel/logs/solo-integration/corr-w10-ddenv-effective-scope.cmd.txt.
+pub mod r_corr_w10_ddenv_effective_scope;
