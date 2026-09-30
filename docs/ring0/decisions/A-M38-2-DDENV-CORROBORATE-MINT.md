@@ -8,7 +8,11 @@
   `shared/src/ddenv.rs` (one const, two fns) named in *Surface
   touched*. One divergent cell (the DMA-coverage install set) is
   recorded and deferred: its honest fix re-publishes a frozen field's
-  semantics, so the code stays untouched for it.
+  semantics, so the code stays untouched for it. The deferred cell
+  was consumed at `impl/w10-ddenv-effective-scope` — `inventory_fill`
+  now publishes `has_dma_scope` as *declared ∧ covered* through the
+  single-sourced `dma_scope_installable`; every other cell stands as
+  recorded.
 
 ## Context
 
@@ -50,7 +54,7 @@ pure-shared-code single source.
 | 10 | Chunk-mint budget ≤ 192 | **was absent** — `device_window_len` counted slots unbounded | `mmio_mints > MAX_CLAIM_IOMEM_MINTS` → Failed — space.rs:3124 | **divergent — converged by `CLAIM_IOMEM_MINT_BUDGET` inside `mint_precondition`** |
 | 11 | Declared counts inside published bounds (`mmio_count ≤ 4`, `irq_count ≤ 2`) | **clamped** — `min(INVENTORY_MAX_MMIO)` slice inventory.rs:269; `min(DDENV_MAX_*)` ddenv.rs:329–334 | structural — `register_device` refuses past capacity | **divergent (clamp vs bound) — converged: `mint_precondition` refuses** |
 | 12 | IRQ caps only for `LegacyIsaLine` sources | trusts `irq_lines` (fill publishes ISA-only) — ddenv.rs:355–367 | `if let InterruptSource::LegacyIsaLine` — space.rs:3139 | consistent by fill construction |
-| 13 | DMA-authority install | `has_dma_scope != 0` → publishes `dma_authority_slot` — ddenv.rs:368; counts it in `window_len` — ddenv.rs:126 | `resources.dma_scope().is_some() && dma_covered` → `Authority(DeviceDma)` — space.rs:3149; `dma_covered` = `resolve_protection` Covered for PCI, true for Platform — space.rs:3022–3028 | **DIVERGENT — deferred (see below)** |
+| 13 | DMA-authority install | `has_dma_scope != 0` → publishes `dma_authority_slot` — ddenv.rs:368; counts it in `window_len` — ddenv.rs:126 | `resources.dma_scope().is_some() && dma_covered` → `Authority(DeviceDma)` — space.rs:3149; `dma_covered` = `resolve_protection` Covered for PCI, true for Platform — space.rs:3022–3028 | **was DIVERGENT — deferred; CONSUMED at `impl/w10-ddenv-effective-scope` (see below)** |
 | 14 | Slot-run publication shape | saturating `u16` program — ddenv.rs:345, :353, :366, :370 (`u16::MAX` aliases `DDENV_SLOT_NONE` "not installed", never wraps into a live slot) | installs real caps at `base_slot + i` — space.rs:3287+ | consistent (saturate ≢ alias) |
 | 15 | Frame-registry capacity ≥ chunk count | n/a | `free_frames < mmio_count` → CapPlumbing — space.rs:3215–3228 | mint-only, by design |
 | 16 | Authority-record path (ns 2) | `dropped_authorities` + `record_id` + `grant_class` tag — inventory.rs:237–249 | `tree.authority_record` + `grant_class()` — space.rs:3033–3035 | consistent |
@@ -131,6 +135,25 @@ author's contract stands: `has_dma_scope` means *declares a scope*,
 and a driver of an uncovered-scope PCI record reads a
 mislabeled slot pair.
 
+**Consumed — `impl/w10-ddenv-effective-scope`:** the deferred cell
+is closed by the cheapest path named above. `inventory_fill` now
+publishes `has_dma_scope` as *declared ∧ covered* — the coverage
+join is evaluable because the fill runs on the same frozen tree the
+claim consults — and the join is single-sourced:
+`kernel/src/platform/iommu_wiring.rs::dma_scope_installable` is the
+one predicate both the mint's `dma_covered` and the page's
+`has_dma_scope` evaluate. DDENV code is untouched: the same
+`device_window_len`/`corroborate` program now counts and names
+exactly the slots the mint installs — a semantic narrowing of the
+contract-internal `has_dma_scope` bit, not a wire-shape change
+(`INVENTORY_VERSION` stays 2; every field and sentinel is
+byte-verbatim, and `resolve_protection`/`dma_covered` semantics are
+unchanged — `dma_scope_installable` is the join lifted verbatim to
+a shared name). An uncovered-scope PCI record now publishes
+`has_dma_scope = 0`, `dma_authority_slot = DDENV_SLOT_NONE`, and
+`handle_slot` naming the handle's real slot — the DDENV window
+describes the minted run verbatim.
+
 ## Surface touched
 
 `shared/src/ddenv.rs` — `[consts shared/src/ddenv.rs]` and
@@ -160,7 +183,11 @@ value are byte-verbatim.
 - The row-13 residual is pinned, not silent: a future phase that
   consumes it (fill-side effective-scope publication, or an
   inventory v3 field) must re-aim the `r_m38_2` pins asserting
-  today's divergent shape.
+  today's divergent shape. Consumed at
+  `impl/w10-ddenv-effective-scope` by the fill-side publication —
+  the `r_m38_2` pins asserting the divergent shape were re-aimed to
+  the truthful window and the consumption is pinned by
+  `r_w10_ddenv_effective_scope`.
 - `tools/freeze_manifest.py` regenerated
   `conformance/abi-freeze-1.0.manifest.txt`; the only drift rows
   are the three named `ddenv.rs` items.

@@ -10968,6 +10968,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_exp_irq", /* Re-aim (corr-exp-irq): corr pin mod admitted sorted */
         "r_corr_ipc_fase0", /* Re-aim (corr-ipc-fase0): this lane's pin mod admitted sorted */
         "r_corr_ipc_fase1", /* Re-aim (corr-ipc-fase1): this lane's pin mod admitted sorted */
+        "r_corr_w10_ddenv_effective_scope", /* Re-aim (corr-w10-ddenv-effective-scope): corr pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
         "r_corr_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): corr pin mod admitted sorted */
@@ -11277,6 +11278,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w8_dma_bind_widen", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_rev_w8_sparse_init_null", /* Re-aim (rev-w8-sparse-init-null): review pin mod admitted sorted */
         "r_rev_w9_iommu_nested_shadow", /* Re-aim (rev-w9-iommu-nested-shadow): review pin mod admitted sorted */
+        "r_rev_w10_ddenv", /* Re-aim (rev-w10-ddenv-effective-scope): review pin mod admitted sorted */
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
 
 
@@ -11405,6 +11407,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_vmm_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_vmm_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_vmm_rev1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_w10_ddenv_effective_scope", /* Re-aim (w10-ddenv-effective-scope): lane pin mod admitted sorted */
         "r_w1_dma_unmap_tcg", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-dma-unmap-tcg): this lane's pin mod admitted sorted */
         "r_w1_linux_guest_kvm", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-linux-guest-kvm): lane pin mod admitted sorted */
         // Re-aim (w1-reclaim-thread): this lane's mod admitted sorted.
@@ -11690,6 +11693,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (corr-w1-reclaim-thread): this lane's ledger row admitted sorted.
         "| corr-w1-reclaim-thread |",
         "| corr-w1-vmx-exec-kvm |", /* Re-aim (merge-w1-vmx-exec-kvm): corr ledger row admitted sorted */
+        "| corr-w10-ddenv-effective-scope |", /* Re-aim (corr-w10-ddenv-effective-scope): corr ledger row admitted sorted */
         "| corr-w2-choreo-pool-headroom |", /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */
         "| corr-w2-i3b-kvm-intel |", /* Re-aim (corr-w2-i3b-kvm-intel): corr ledger row admitted sorted */
         // Re-aim (corr-w2-sharedframe-d1): this lane's ledger row admitted sorted.
@@ -11940,6 +11944,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-w8-dma-bind-widen |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         "| rev-w8-sparse-init-null |", /* Re-aim (rev-w8-sparse-init-null): review ledger row admitted sorted */
         "| rev-w9-iommu-nested-shadow |", /* Re-aim (rev-w9-iommu-nested-shadow): review ledger row admitted sorted */
+        "| rev-w10-ddenv-effective-scope |", /* Re-aim (rev-w10-ddenv-effective-scope): review ledger row admitted sorted */
         "| rev-w9-native-halt-console |", /* Re-aim (rev-w9-native-halt-console): review ledger row admitted sorted */
         "| rev-wave5 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         // Re-aim (rev2-corr-echo-gate-defaults): re-review ledger row admitted sorted.
@@ -12022,6 +12027,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (w1-reclaim-thread): this lane's ledger row admitted sorted.
         "| w1-reclaim-thread |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         "| w1-vmx-exec-kvm |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (merge-w1-vmx-exec-kvm): lane ledger row admitted sorted */
+        "| w10-ddenv-effective-scope |", /* Re-aim (w10-ddenv-effective-scope): lane ledger row admitted sorted */
         "| w2-choreo-pool-headroom |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-choreo-pool-headroom): lane ledger row admitted sorted */
         "| w2-i3b-kvm-intel |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-i3b-kvm-intel): lane ledger row admitted sorted */
         "| w2-sharedframe-d1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-sharedframe-d1): lane ledger row admitted sorted */
@@ -12143,9 +12149,13 @@ pub fn current_value(key: &str) -> &'static str {
         // u17 help row.
         "help:cmp" => "cmp [-s] <a> <b> - byte compare",
         // kernel/src recount (246, 149_637, 574, 138). /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
-        "recount:kernel_loc" => "159_621" /* Re-aim (merge-corr-w9-native-halt-console): fused-tip recount — wave1 159_435 + nhc +186 */ /* Re-aim (rev-w9-native-halt-console): census re-derived at merged tip — 158_670 + w9-nhc +186 fused */ /* Re-aim (w9-native-halt-console): +186 kernel/src LoC — inject door (vm.rs pending_vector/staged_inject) + vmxrun 0x4016 consumption + census legs */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr legs at merged tip */ /* Re-aim (merge-w7-sf-dma-unbind): live recount at merged tip — iommu-merge tip 155,562 + dma-unbind chain union (+345) */,
+        "recount:kernel_loc" => "159_649" /* Re-aim (merge-corr-w10-ddenv-effective-scope): fused-tip recount — wave1 159_621 + ddenv legs */ /* Re-aim (merge-corr-w9-native-halt-console): fused-tip recount — wave1 159_435 + nhc +186 */ /* Re-aim (rev-w9-native-halt-console): census re-derived at merged tip — 158_670 + w9-nhc +186 fused */ /* Re-aim (w9-native-halt-console): +186 kernel/src LoC — inject door (vm.rs pending_vector/staged_inject) + vmxrun 0x4016 consumption + census legs */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr legs at merged tip */ /* Re-aim (merge-w7-sf-dma-unbind): live recount at merged tip — iommu-merge tip 155,562 + dma-unbind chain union (+345) */,
+        "recount:kernel_loc" => "159_463" /* Re-aim (merge-corr-w10-ddenv-effective-scope): census re-derived at merged tip — rev-w10 head 158_698 ∪ wave1/integration tip (exp-irq chain fused); live recount 159,463 / 248 files */,
+        "recount:kernel_loc" => "158_698" /* Re-aim (w10-ddenv-effective-scope): +28 kernel/src LoC at lane head — dma_scope_installable single-source (iommu_wiring +19, space.rs +1, inventory_fill +8) */,
         "recount:kernel_loc" => "158_856" /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */, /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip — rev-w9 + exp-revoke chains + corr F-W9INS-REV-1/2 legs fused */
         "recount:kernel_loc" => "158_856", /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip */ /* Re-aim (rev-w9-iommu-nested-shadow): live recount at merged tip — corr-w8-sparse tip 156_440 + w9 chain legs (+647) fused */
+        "recount:kernel_loc" => "158_670" /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */, /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip — rev-w9 + exp-revoke chains + corr F-W9INS-REV-1/2 legs fused */
+        "recount:kernel_loc" => "158_670", /* Re-aim (rev-w9-iommu-nested-shadow): live recount at merged tip — corr-w8-sparse tip 156_440 + w9 chain legs (+647) fused */
         "recount:kernel_loc" => "156_582" /* Re-aim (w9-iommu-nested-shadow): +647 kernel/src LoC at lane head — fl_mappings record + door legs (space.rs +283, iommu/ +351, syscall/ +13 doc rows) */,
         "recount:kernel_loc" => "155_935" /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr legs at merged tip */ /* Re-aim (merge-w7-sf-dma-unbind): live recount at merged tip — iommu-merge tip 155,562 + dma-unbind chain union (+345) */,
         "recount:kernel_loc" => "156_440" /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (corr-w8-sparse-init-null): live recount at corr head — union tip 156,440 +17 (vmx.rs EFER union arm forward+re-derive lines) */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr legs at merged tip */ /* Re-aim (merge-w7-sf-dma-unbind): live recount at merged tip — iommu-merge tip 155,562 + dma-unbind chain union (+345) */,
@@ -15036,6 +15046,34 @@ pub mod r_rev_ipc_fase1;
 // kernel/logs/solo-integration/corr-ipc-fase1.cmd.txt. Decl appended
 // at END — every prior END-reaching reader carries the
 pub mod r_corr_ipc_fase1;
+// `r_w10_ddenv_effective_scope` — the A-M38-2 named row-13 residual
+// consumed at this lane: `has_dma_scope` publishes the EFFECTIVE
+// verdict (declared ∧ covered) through the single-sourced
+// `platform::iommu_wiring::dma_scope_installable` the mint's
+// `dma_covered` also consults, so the DDENV slot program describes
+// the minted run verbatim; DDENV code untouched. Pins at
+// kernel/tests/r01a-host/src/r_w10_ddenv_effective_scope.rs; lane doc
+// at docs/tracku/W10_DDENV_EFFECTIVE_SCOPE.md; addendum in
+// kernel/logs/solo-integration/w10-ddenv-effective-scope.cmd.txt.
+// Decl appended at END.
+pub mod r_w10_ddenv_effective_scope;
+// `r_rev_w10_ddenv` — the HOSTILE REVIEW of
+// `impl/w10-ddenv-effective-scope` (PR #120, the A-M38-2 row-13
+// consumption): verdict SOUND — 0c/0M/0m/2n. Independent
+// re-executions of the lifted old mint verdict vs the predicate on
+// every DeviceId × tree-state cell (the one divergent cell,
+// `(Platform, tree=None)`, proved unreachable by the preceding
+// `ok_or(ClaimError::Unknown)?`), mint↔page↔DDENV agreement on an
+// independently authored tree, the Platform gate's necessity
+// (DMAR scopes can never name platform ids), single-source +
+// consumer + wire-verbatim anchors, the r_m38_2 re-aim verified
+// against recomputation, and two expected-red `defect_n_w10d_rev*`
+// pins (recount-split misattribution + the sidecar's unnamed
+// semantic-pin red). Review doc
+// docs/reviews/REVIEW_W10_DDENV_EFFECTIVE_SCOPE.md; sidecar
+// kernel/logs/solo-integration/rev-w10-ddenv-effective-scope.cmd.txt.
+// Decl appended at END.
+pub mod r_rev_w10_ddenv;
 
 // w9-native-halt-console — impl lane (see TRACK-U w9-native-halt-console
 // row): CPUID cache-geometry zeros root-caused + fixed (leaf-1 ebx
@@ -15100,6 +15138,20 @@ pub mod r_rev_exp_irq;
 // kernel/tests/r01a-host/src/r_corr_exp_irq.rs; sidecar at
 // kernel/logs/solo-integration/corr-exp-irq.cmd.txt.
 pub mod r_corr_exp_irq;
+
+
+// Lane `corr-w10-ddenv-effective-scope` — the w10-ddenv-effective-scope
+// corrective leg closing rev/w10-ddenv-effective-scope's two nit
+// findings (`docs/reviews/REVIEW_W10_DDENV_EFFECTIVE_SCOPE.md` —
+// SOUND 0c/0M/0m/2n) at the merged head (rev ∪ wave1/integration):
+// F-W10D-REV-1 recount annotation split -> iommu_wiring +19,
+// space.rs +1, inventory_fill +8 (both sites), F-W10D-REV-2 impl
+// sidecar EXPECTED-RED names
+// r_wave4_corr_rev1::m38_2_ddenv_dispositions_hold. Pins at
+// kernel/tests/r01a-host/src/r_corr_w10_ddenv_effective_scope.rs;
+// sidecar at
+// kernel/logs/solo-integration/corr-w10-ddenv-effective-scope.cmd.txt.
+pub mod r_corr_w10_ddenv_effective_scope;
 
 // Lane `corr-w9-native-halt-console` — the w9-native-halt-console
 // corrective leg closing rev/w9-native-halt-console's four findings

@@ -59,7 +59,9 @@ use crate::platform::device_tree::{
 use crate::platform::interrupt::{
     AuthoredIrqConfig, InterruptSource, IrqPolarity, IrqTrigger, PciBdf,
 };
-use crate::platform::iommu_wiring::{DeviceProtection, resolve_protection};
+use crate::platform::iommu_wiring::{
+    DeviceProtection, dma_scope_installable, resolve_protection,
+};
 use crate::platform::ownership::{self, ClaimRecordState, pack_owner_root};
 #[cfg(any(
     test,
@@ -3920,13 +3922,12 @@ impl CapabilitySpace {
                 // never segment-or-include-all or declaration alone. DMAR
                 // never scopes `Platform` ids, so their declared scope
                 // continues to gate the mint directly.
-                let dma_covered = match id {
-                    DeviceId::Pci(_) => matches!(
-                        tree.map(|tree| resolve_protection(tree, &id)),
-                        Some(DeviceProtection::Covered(_))
-                    ),
-                    DeviceId::Platform { .. } => true,
-                };
+                // A-M38-2 row 13: the same `dma_scope_installable` the
+                // page publication consults — corroborate's window now
+                // counts exactly the slot run this plan installs.
+                let dma_covered = tree
+                    .map(|tree| dma_scope_installable(tree, &id))
+                    .unwrap_or(false);
                 (Some(*device.resources()), None, dma_covered)
             }
             ClaimTarget::Authority(record_id) => {

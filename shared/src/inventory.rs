@@ -86,8 +86,11 @@ pub struct InvDevice {
     /// Declared non-ISA sources (MSI/MSI-X) — published for honesty;
     /// they install no cap (§5 deferral).
     pub non_isa_irq_count: u8,
-    /// 1 when the record declares a DMA scope (the claim then installs
-    /// a DEVICE_DMA authority in the window).
+    /// 1 when the record's DMA scope is EFFECTIVE — declared AND, for
+    /// PCI records, covered by a registered IOMMU unit's scope — the
+    /// claim then installs a DEVICE_DMA authority in the window.
+    /// (A-M38-2 row 13, consumed at `impl/w10-ddenv-effective-scope`:
+    /// the fill joins coverage before publishing, not the declared bit.)
     pub has_dma_scope: u8,
     /// Declared MMIO windows in record order.
     pub mmio: [InvMmio; INVENTORY_MAX_MMIO],
