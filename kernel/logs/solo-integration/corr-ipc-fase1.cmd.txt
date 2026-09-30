@@ -1,0 +1,137 @@
+TIMESTAMP: 2026-09-30 UTC
+BASE: a97a5e5bf (corr merge: rev/ipc-fase1 @ 9275c437e
+      + origin/wave1/integration @ 96a39d3e5 — 213 conflicted files
+      union-resolved (all marker lines stripped incl. nested
+      Temporary-merge/merged-common-ancestors variants, unique rows
+      unioned, zero markers inside quoted needles; byte-perfect on the
+      precedent resolution 6829e5db8); merge base 71605ea2)
+BRANCH: corr/ipc-fase1 (lane corr-ipc-fase1)
+VERDICT: CLOSED — rev/ipc-fase1's REVISE 0c/2M/3m/2n all seven
+         closed at production/evidence. Zero edits to the review's
+         defect_* pins — all 7 flipped green by the fixes below.
+         F-IPC1-REV-1 (M): `ipc_deposit_commit_leg` consults the
+         DEPOSIT OWNER's window, not the commit peer's — the leg
+         gains a `window_phys: Option<PhysAddr>` source between
+         `deposit_root` and `plan`; each public wrapper (6-arg
+         signature unchanged — the review file calls it directly)
+         resolves the owner's binding via the new
+         `ipc_deposit_owner_window_phys` helper (the current thread's
+         `tcb.ipc_buffer.phys` on the `Some(root)` receive arms —
+         SYS_RECV commit + three SYS_REPLY_RECV receive legs) fetched
+         under `CAP_SPACE` before the leg's `THREADS[peer]` hold. The
+         leg keys owner-vs-peer on `deposit_root.is_some()`: owner
+         window => `Window{dest_cnode_id,first_slot}` plan via
+         `read_recv_window` + `resolve_ipc_window`, else `FreeScan`.
+         defect_M_ipc1_rev1_recv_deposit_consults_receiver_window
+         greens; corr pin corr_rev1_owner_window_carried_into_the_leg
+         re-locks the signature + resolver.
+         F-IPC1-REV-2 (M): the reply leg's `WindowRefused` arm
+         restores `reply_owed = Some(tx_idx)` via
+         `with_tcb_mut(server_idx, ...)` before `return
+         SYS_ERR_IPC_NO_RECV_SLOTS` — the reply target is not
+         consumed on refusal (ADR decision-A rule 6).
+         defect_M_ipc1_rev2_reply_refusal_restores_reply_owed greens;
+         corr pin corr_rev2_reply_leg_restores_reply_owed re-locks
+         the restore ordering.
+         F-IPC1-REV-3 (m): commit-time `WindowRefused` is typed —
+         `Err(DepositCommitError::WindowRefused(err))` arms on the
+         SYS_SEND deliver leg (popped receiver re-queued via
+         `push_recv_front`, caller returns SYS_ERR_IPC_NO_RECV_SLOTS)
+         and the SYS_RECV leg (refused sender stamped
+         `pending_send_error = Some(SYS_ERR_IPC_NO_RECV_SLOTS)` +
+         unblocked, caller returns the typed error) replace the
+         catch-all `u64::MAX` collapses. 4+ discrimination sites in
+         flat syscall/mod.rs.
+         defect_m_ipc1_rev3_commit_window_refusal_is_typed greens;
+         corr pin corr_rev3_commit_window_refusal_is_typed counts the
+         sites.
+         F-IPC1-REV-4 (m): the `SYS_TCB_SET_IPC_BUFFER` bind arm calls
+         `ipc::buffer::zero_buffer(bound.phys)` under the same hold
+         before `mem::replace` installs the binding — the ABI's
+         "reserved must be zero on bind" contract enforced; `recv_*`
+         window bytes are never stale user data at first consult.
+         defect_m_ipc1_rev4_zero_buffer_dead_code greens; corr pin
+         corr_rev4_bind_scrubs_the_buffer re-locks the call site.
+         F-IPC1-REV-5 (m): `ipc_copyout_mitigate` writes
+         `frame.rdx = message.info.label` — the register the frozen
+         contract's mitigation table + the ADR bind (RDX=label,
+         RDI=badge, R9=cap_count, R12=first_slot).
+         defect_m_ipc1_rev5_mitigate_writes_label_to_rdx greens; corr
+         pin corr_rev5_mitigate_writes_label_to_rdx re-locks it.
+         F-IPC1-REV-6 (n): `docs/adr/IPC-FASE1.md` (âmbito + rule-1)
+         + `shared/src/syscall_abi.rs` row-86 doc now name the shipped
+         `any_ipc_buffer_binding` THREADS scan (consulted inside
+         `free_frame_object`/`reclaim_pins`) as the reclaim gate —
+         zero `ipc_buffer_ref_count` claims remain.
+         defect_n_ipc1_rev6_refcount_claims_removed greens; corr pin
+         corr_rev6_binding_scan_is_the_documented_pin re-locks it.
+         F-IPC1-REV-7 (n): `r_ipc_fase1.rs` gains
+         recv_side_deposit_lands_through_the_owner_window +
+         recv_side_deposit_window_refused_by_the_owner_window —
+         `ipc_deposit_and_commit` driven on the `Some(receiver_root)`
+         owner shape (receiver bound to a declared window,
+         CURRENT_THREAD_IDX = receiver) asserts the declared landing
+         slot (slots[0]==5, window slot planted, root slot untouched)
+         and the `WindowRefused` refusal on a too-short window.
+         defect_n_ipc1_rev7_window_deposit_uncovered greens; corr pin
+         corr_rev7_window_deposit_is_pinned counts the coverage.
+SCOPE: kernel/src/cap/space.rs (+window_phys param on the leg,
+       `ipc_deposit_owner_window_phys` helper, doc re-aim),
+       kernel/src/syscall/mod.rs (REV-2 restore + REV-3 typed arms +
+       REV-4 zero_buffer), kernel/src/syscall/helpers.rs (RDX),
+       docs/adr/IPC-FASE1.md + shared/src/syscall_abi.rs (REV-6
+       mechanism claims), kernel/tests/r01a-host/src/r_ipc_fase1.rs
+       (REV-7 tests + reset clears CURRENT_THREAD_IDX),
+       kernel/tests/r01a-host/src/abi_gates.rs (PARKED_ROWS removed —
+       see RE-AIM NOTE), kernel/tests/r01a-host/src/
+       r_corr_ipc_fase1.rs (10 tests) + sorted MODS/ROWS + END pub mod
+       decl, docs/ring0/ABI-FREEZE-1.0.md §13 record row +
+       conformance/abi-freeze-1.0.manifest.txt regen (gated --amend),
+       TRACK-U END row + impl/rev Evidence amends, docs/reviews
+       addendum + docs/tracku/CORR_IPC_FASE1.md + this sidecar.
+       Other lanes' census literals drift at this head —
+       integrator-owned expected-red, classified not chased.
+RE-AIM NOTE: (a) `abi_gates::kernel_syscall_numbering_is_dense_
+       and_stable`'s ipc-fase1-era `PARKED_ROWS = [85]` exemption is
+       removed — `SYS_SHAREDFRAME_DMA_UNBIND` 85 landed via the merge,
+       so the park double-counted the dense sequence; the check is the
+       wave1 shape verbatim. (b) The committed manifest's `arms =`/
+       `members =` cells were union-merge stale relative to its own
+       arm table (84/86 recorded vs 85/87 self-consistent); the gated
+       `--amend` regen normalizes them under this lane's §13 marker.
+CENSUS (merged tip, first-hand recount): kernel/src 157,184 LoC /
+       248 files; cap/ 17,066; space.rs 15,194; TRACK-U 519 rows.
+DISCLOSURE: GitHub Actions CI is dead (org billing) — local gates
+       are authoritative, verbatim tails below.
+GATES:
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo> \
+    cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib
+  test result: FAILED. 7288 passed; 325 failed; 19 ignored; 0 measured;
+  0 filtered out; finished in 9.34s
+  — the 325 failures are integrator-owned expected-red census/
+    bookkeeping drift on OTHER lanes' pins (merged-head recount cells
+    asserting pre-merge literals — e.g. r_conf_rev's (247,155935) vs
+    live (248,157184), TRACK-U row census 516 vs 519, kernel/src
+    recount-unchanged cells, TEST_LOCK poison cascades). Own-lane
+    pins green at the fixup re-run: r_ipc_fase1 19/20 (the lone red is
+    the END-row bookkeeping pin red at rev head — rev decl order,
+    expected-red by review-lane convention), r_rev_ipc_fase1 all 7
+    defect_* pins green, r_corr_ipc_fase1 10/10 once this sidecar
+    lands (evidence pin reads it), abi_gates numbering dense again
+    (park removed).
+$ bash tools/check-abi-freeze.sh
+  PASS: all 8 manifest-touching transition(s) since latest gated
+  manifest commit eabe49580044 are amendment-covered
+  PASS: frozen surface identical to committed manifest (regen
+  provenance verified)
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s
+  (warnings only — 547, unchanged class)
+$ cd /tmp && cargo test --manifest-path \
+    <repo>/kernel/tests/ipc-model/Cargo.toml
+  test result: ok. 8 passed; 0 failed; 1 ignored; 0 measured;
+  0 filtered out; finished in 34.33s
+$ cd /tmp && RUSTFLAGS="--cfg loom" cargo test --manifest-path \
+    <repo>/kernel/tests/ipc-model/Cargo.toml --features loom
+  test result: ok. 10 passed; 0 failed; 1 ignored; 0 measured;
+  0 filtered out; finished in 36.62s

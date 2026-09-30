@@ -172,3 +172,23 @@ land locally (restore `reply_owed`, type the commit refusals, scrub
 on bind, RDX label), and F-IPC1-REV-6/7 close the doc claims and the
 coverage gap. All seven `defect_*` pins assert the fixed shape and
 flip green with zero edits at a correct corr.
+
+## Corrective addendum — `corr/ipc-fase1` (`corr-ipc-fase1`)
+
+All seven findings Closed at the corr head (`rev/ipc-fase1` ∪
+`wave1/integration` @ `96a39d3e5`, union-resolved). Zero edits to the
+`defect_*` pins — each asserts its fixed shape and is green.
+
+| Finding | Disposition | Fix landed |
+| --- | --- | --- |
+| F-IPC1-REV-1 (M) | **Closed** | `ipc_deposit_commit_leg` carries a `window_phys` source resolved by the wrappers via `ipc_deposit_owner_window_phys` — the DEPOSIT OWNER's binding (the current thread on the `Some(root)` receive arms) fetched under `CAP_SPACE` before the leg's `THREADS[peer]` hold; the leg consults owner-vs-peer by `owner_is_peer` and re-reads + revalidates the window in the same hold. Public 6-arg signatures unchanged. |
+| F-IPC1-REV-2 (M) | **Closed** | The reply leg's `WindowRefused` arm restores `reply_owed = Some(tx_idx)` via `with_tcb_mut(server_idx, ...)` before `return SYS_ERR_IPC_NO_RECV_SLOTS` — the reply target is not consumed (rule 6). |
+| F-IPC1-REV-3 (m) | **Closed** | Commit-time `WindowRefused` discriminated on the SYS_SEND deliver leg (receiver re-queued via `push_recv_front`, caller returns `SYS_ERR_IPC_NO_RECV_SLOTS`) and the SYS_RECV leg (refused sender stamped `pending_send_error = Some(SYS_ERR_IPC_NO_RECV_SLOTS)` + unblocked, caller returns the typed error). |
+| F-IPC1-REV-4 (m) | **Closed** | The `SYS_TCB_SET_IPC_BUFFER` bind arm calls `ipc::buffer::zero_buffer(bound.phys)` under the same hold before `mem::replace` installs the binding — the `recv_*` window bytes are never stale user data at first consult. |
+| F-IPC1-REV-5 (m) | **Closed** | `ipc_copyout_mitigate` writes `frame.rdx = message.info.label` — the register the contract + ADR bind. |
+| F-IPC1-REV-6 (n) | **Closed** | `docs/adr/IPC-FASE1.md` + `shared/src/syscall_abi.rs` now name `any_ipc_buffer_binding` (the THREADS binding scan inside `free_frame_object`/`reclaim_pins`) as the reclaim gate; zero `ipc_buffer_ref_count` claims remain. |
+| F-IPC1-REV-7 (n) | **Closed** | `r_ipc_fase1.rs` gains `recv_side_deposit_lands_through_the_owner_window` + `recv_side_deposit_window_refused_by_the_owner_window` — `ipc_deposit_and_commit` driven on the `Some(receiver_root)` owner shape (receiver = current) asserts the declared landing slot and the `WindowRefused` refusal. |
+
+Wire semantics unchanged (no new syscall surface, no frame layout
+drift): the ADR + contract keep their normative text; the ipc-model
+crate + loom twin needed no new/renamed states.

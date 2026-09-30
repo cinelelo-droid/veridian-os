@@ -411,6 +411,21 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             );
                             return u64::MAX;
                         }
+                        Err(crate::cap::space::DepositCommitError::WindowRefused(err)) => {
+                            // IPC-FASE1 / F-IPC1-REV-3 (corr): the
+                            // receiver's declared window refused at
+                            // commit — restore the queued receiver;
+                            // the sender learns the typed
+                            // NO_RECV_SLOTS, not `u64::MAX`.
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_SEND: receiver window refused at commit: {}",
+                                err
+                            );
+                            let _ = crate::cap::space::with_endpoint_mut(&endpoint_cap,
+                                |ep| ep.push_recv_front(receiver.idx),
+                            );
+                            return SYS_ERR_IPC_NO_RECV_SLOTS;
+                        }
                         Err(err) => {
                             crate::serial_println!(
                                 "[SYSCALL] SYS_SEND: capability transfer rejected: {}",
@@ -642,6 +657,32 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     err
                                 );
                                 return u64::MAX;
+                            }
+                            Err(crate::cap::space::DepositCommitError::WindowRefused(err)) => {
+                                // IPC-FASE1 / F-IPC1-REV-3 (corr):
+                                // the receiver's declared window
+                                // refused at commit — the popped
+                                // sender learns the typed
+                                // NO_RECV_SLOTS and the receiver's
+                                // RECV reports it, never the
+                                // `u64::MAX` collapse.
+                                crate::serial_println!(
+                                    "[SYSCALL] SYS_RECV: receiver window refused at commit: {}",
+                                    err
+                                );
+                                scheduler::with_tcb_mut(sender_idx, |tcb| {
+                                    tcb.pending_send_error =
+                                        Some(SYS_ERR_IPC_NO_RECV_SLOTS)
+                                });
+                                scheduler::unblock_thread(sender_idx);
+                                #[cfg(feature = "r01b-runtime-ipc")]
+                                r01b3_trace::event(
+                                    "SEND_ERROR_WAKE",
+                                    endpoint_cap,
+                                    Some(sender_idx),
+                                    Some(receiver_idx),
+                                );
+                                return SYS_ERR_IPC_NO_RECV_SLOTS;
                             }
                             Err(err) => {
                                 crate::serial_println!(
@@ -1973,6 +2014,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             user_vaddr: frame.rdx,
                         })
                     };
+                    // F-IPC1-REV-4 (corr): the ABI's "reserved must be
+                    // zero on bind" contract — scrub the frame under
+                    // the same bind hold so the recv_* window bytes
+                    // are never stale user data at first consult.
+                    if let Some(bound) = &binding {
+                        crate::ipc::buffer::zero_buffer(bound.phys);
+                    }
                     let _ = core::mem::replace(&mut tcb.ipc_buffer, binding);
                     Ok(())
                 }) {
@@ -4666,11 +4714,18 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 },
                             ) {
                             if let crate::cap::space::DepositCommitError::WindowRefused(err) = err {
-                                // IPC-FASE1 rule 6: the client's
-                                // declared window refused the reply caps
-                                // — the owed binding stays consumed and
-                                // the server returns NO_RECV_SLOTS
-                                // without ever entering the receive leg.
+                                // IPC-FASE1 rule 6 / F-IPC1-REV-2
+                                // (corr): the client's declared window
+                                // refused the reply caps — the reply
+                                // target is NOT consumed
+                                // (`reply_owed` stands, the ADR's
+                                // "restaura reply_owed" and the model's
+                                // `reply_deliver` shape) and the server
+                                // returns NO_RECV_SLOTS without ever
+                                // entering the receive leg.
+                                scheduler::with_tcb_mut(server_idx, |tcb| {
+                                    tcb.reply_owed = Some(tx_idx)
+                                });
                                 crate::serial_println!(
                                     "[SYSCALL] SYS_REPLY_RECV: reply window refused: {}",
                                     err

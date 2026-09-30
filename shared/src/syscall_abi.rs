@@ -755,7 +755,8 @@ pub const SYS_SHAREDFRAME_DMA_UNBIND: u64 = 85;
 /// RDX = user vaddr where the target maps the buffer — recorded
 /// only, the kernel NEVER dereferences it (all buffer access runs
 /// through the frame's `phys_base` via the direct map). The bound
-/// frame is pinned (`ipc_buffer_ref_count`) until unbind or thread
+/// frame is pinned (`any_ipc_buffer_binding`, the THREADS binding
+/// scan inside `free_frame_object`/`reclaim_pins`) until unbind or thread
 /// teardown; binding over a thread parked in a blocking IPC wait
 /// refuses. RAX = 0 / `u64::MAX`.
 pub const SYS_TCB_SET_IPC_BUFFER: u64 = 86;

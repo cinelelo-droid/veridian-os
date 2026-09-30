@@ -10954,6 +10954,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr2_echo_gate_defaults",
         "r_corr_echo_gate_defaults", /* Re-aim (corr-echo-gate-defaults): this lane's pin mod admitted sorted */
         "r_corr_ipc_fase0", /* Re-aim (corr-ipc-fase0): this lane's pin mod admitted sorted */
+        "r_corr_ipc_fase1", /* Re-aim (corr-ipc-fase1): this lane's pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
         "r_corr_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): corr pin mod admitted sorted */
@@ -11652,6 +11653,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr2-echo-gate-defaults |",
         "| corr-echo-gate-defaults |", /* Re-aim (corr-echo-gate-defaults): this lane's ledger row admitted sorted */
         "| corr-ipc-fase0 |", /* Re-aim (corr-ipc-fase0): this lane's ledger row admitted sorted */
+        "| corr-ipc-fase1 |", /* Re-aim (corr-ipc-fase1): this lane's ledger row admitted sorted */
         "| dma-unmap-tcg |", /* Re-aim (merge-w1-dma-unmap-tcg): this lane's ledger row admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's ledger row admitted sorted.
         "| corr-w1-reclaim-thread |",
@@ -14764,3 +14766,24 @@ pub mod r_ipc_fase1;
 // kernel/logs/solo-integration/rev-ipc-fase1.cmd.txt. Decl appended at
 // END.
 pub mod r_rev_ipc_fase1;
+
+// `r_corr_ipc_fase1` — the ipc-fase1 corrective leg closing
+// REVIEW_IPC_FASE1's REVISE 0c/2M/3m/2n: the commit leg consults the
+// DEPOSIT OWNER's window via `ipc_deposit_owner_window_phys` (the
+// current thread on the `Some(root)` receive arms — F-IPC1-REV-1),
+// the reply leg's `WindowRefused` arm restores `reply_owed`
+// (F-IPC1-REV-2), commit-time `WindowRefused` is typed
+// `SYS_ERR_IPC_NO_RECV_SLOTS` on the send/recv legs
+// (F-IPC1-REV-3), the bind arm scrubs the frame via `zero_buffer`
+// (F-IPC1-REV-4), `ipc_copyout_mitigate` writes the label to RDX
+// (F-IPC1-REV-5), the `ipc_buffer_ref_count` claims name the shipped
+// `any_ipc_buffer_binding` THREADS scan (F-IPC1-REV-6), and the lane
+// corpus pins deposit-through-window on the owner shape
+// (F-IPC1-REV-7). Pins at
+// kernel/tests/r01a-host/src/r_corr_ipc_fase1.rs; lane doc at
+// docs/tracku/CORR_IPC_FASE1.md; review addendum in
+// docs/reviews/REVIEW_IPC_FASE1.md; sidecar at
+// kernel/logs/solo-integration/corr-ipc-fase1.cmd.txt. Decl appended
+// at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_corr_ipc_fase1;

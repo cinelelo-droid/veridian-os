@@ -11471,6 +11471,16 @@ impl CapabilitySpace {
     /// when the receiver is the *current* thread, whose root is stable
     /// and is fetched before taking `CAP_SPACE`.
     ///
+    /// On the `deposit_root = Some(root)` arms the DEPOSIT OWNER is
+    /// the *current* thread (the receive-path rule), so its bound
+    /// ipc-buffer phys is fetched by this wrapper via
+    /// `ipc_deposit_owner_window_phys` — before the leg's
+    /// `THREADS[peer]` hold — and carried into the leg as the
+    /// `window_phys` window source, where it is re-read + revalidated
+    /// inside the hold. When `deposit_root` is `None` the deposit
+    /// owner IS the peer and the consult stays on the peer's own
+    /// `tcb.ipc_buffer` under the lock.
+    ///
     /// `plan` runs in-hold after the recheck and before the deposit —
     /// the place for per-arm pre-deposit validation (queued-message
     /// reads, saved-frame checks). Any `Err` aborts before a single
@@ -11496,12 +11506,20 @@ impl CapabilitySpace {
         ) -> Result<([Option<Capability>; 3], usize), &'static str>,
         C: FnOnce(&mut crate::sched::tcb::Tcb, [u64; 3], usize) -> R,
     {
+        // IPC-FASE1 / F-IPC1-REV-1 (corr): with an explicit
+        // `deposit_root` the deposit owner is the *current* thread
+        // (the receive-path rule), so its bound ipc-buffer phys is
+        // fetched here — before the leg's THREADS[peer] lock — and
+        // carried into the leg as the window source.
+        let window_phys =
+            ipc_deposit_owner_window_phys(deposit_root.is_some());
         self.ipc_deposit_commit_leg(
             IpcDepositLeg::Send,
             peer_idx,
             peer_generation,
             expected_state,
             deposit_root,
+            window_phys,
             plan,
             commit,
         )
@@ -11528,12 +11546,18 @@ impl CapabilitySpace {
         ) -> Result<([Option<Capability>; 3], usize), &'static str>,
         C: FnOnce(&mut crate::sched::tcb::Tcb, [u64; 3], usize) -> R,
     {
+        // IPC-FASE1 / F-IPC1-REV-1 (corr): same owner-window fetch as
+        // `ipc_deposit_and_commit` — the explicit-`deposit_root`
+        // owner is the current thread.
+        let window_phys =
+            ipc_deposit_owner_window_phys(deposit_root.is_some());
         self.ipc_deposit_commit_leg(
             IpcDepositLeg::Reply,
             peer_idx,
             peer_generation,
             expected_state,
             deposit_root,
+            window_phys,
             plan,
             commit,
         )
@@ -11546,6 +11570,7 @@ impl CapabilitySpace {
         peer_generation: u64,
         expected_state: crate::sched::tcb::ThreadState,
         deposit_root: Option<ObjectHandle>,
+        window_phys: Option<PhysAddr>,
         plan: P,
         commit: C,
     ) -> Result<([u64; 3], usize, R), DepositCommitError>
@@ -11572,6 +11597,7 @@ impl CapabilitySpace {
             ));
         }
         let (caps, count) = plan(tcb).map_err(DepositCommitError::Rejected)?;
+        let owner_is_peer = deposit_root.is_none();
         let root = match deposit_root {
             Some(root) => root,
             None => tcb
@@ -11582,12 +11608,23 @@ impl CapabilitySpace {
                     "IPC peer has no CSpace root",
                 ))?,
         };
-        // IPC-FASE1: a bound receiver deposits through its declared
-        // receive window — the window is read and revalidated inside
-        // this same `CAP_SPACE -> THREADS[peer]` hold (the Fase-1
-        // revalidation rule), after the pre-pop consult and before a
-        // single destination slot is written.
-        let slot_plan = match tcb.ipc_buffer.as_ref().map(|b| b.phys) {
+        // IPC-FASE1 / F-IPC1-REV-1 (corr): a bound receiver deposits
+        // through its declared receive window — the DEPOSIT OWNER's
+        // declared window, not the commit peer's. With an explicit
+        // `deposit_root` the owner is outside the peer lock, so the
+        // wrappers fetched its binding phys into `window_phys` before
+        // this hold (the receive-path arms); when the peer IS the
+        // owner (`deposit_root = None`) the consult stays on
+        // `tcb.ipc_buffer`. Either way the window is read and
+        // revalidated inside this same `CAP_SPACE -> THREADS[peer]`
+        // hold (the Fase-1 revalidation rule), after the pre-pop
+        // consult and before a single destination slot is written.
+        let owner_window_phys = if owner_is_peer {
+            tcb.ipc_buffer.as_ref().map(|b| b.phys)
+        } else {
+            window_phys
+        };
+        let slot_plan = match owner_window_phys {
             Some(phys) if count > 0 => {
                 let window = crate::ipc::buffer::read_recv_window(phys);
                 let (dest_cnode_id, first_slot) = self
@@ -12595,6 +12632,32 @@ where
     }
     let notification = space.notification_mut(cap.object_ref)?;
     Some(f(notification))
+}
+
+/// IPC-FASE1 / F-IPC1-REV-1 (corr): resolve the DEPOSIT OWNER's
+/// bound ipc-buffer phys for the explicit-`deposit_root` arms of the
+/// deposit+commit wrappers. On those arms the owner is the *current*
+/// thread (the receive-path rule: the receiver deposits the popped
+/// sender's caps into its own root), so the owner's binding is read
+/// here — from `THREADS[current]` under `CAP_SPACE`, before the leg's
+/// `THREADS[peer]` hold — and carried into the leg, which re-reads
+/// and revalidates the declared window inside the hold. With no
+/// explicit root the owner IS the peer and the leg consults
+/// `tcb.ipc_buffer` instead; `owner_is_explicit` is false there and
+/// this returns `None`.
+fn ipc_deposit_owner_window_phys(
+    owner_is_explicit: bool,
+) -> Option<PhysAddr> {
+    if !owner_is_explicit {
+        return None;
+    }
+    crate::sched::scheduler::current_thread_idx()
+        .and_then(|idx| {
+            crate::sched::scheduler::with_tcb_mut(idx, |t| {
+                t.ipc_buffer.map(|b| b.phys)
+            })
+            .flatten()
+        })
 }
 
 pub(crate) fn remove_thread_from_ipc_queues(thread_idx: usize) {

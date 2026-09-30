@@ -7,7 +7,8 @@
 - **Âmbito:** `shared/src/syscall_abi.rs` (row 86 + erro `MAX-20` +
   layout `IpcBufferAbi`), `kernel/src/syscall/abi.rs` (twin),
   `kernel/src/sched/tcb.rs` (`ipc_buffer`), `kernel/src/cap/space.rs`
-  (`ipc_buffer_ref_count` + depósito por janela + checked-pops),
+  (depósito por janela + checked-pops + a varredura de reclaim
+  `any_ipc_buffer_binding`),
   `kernel/src/ipc/buffer.rs` (novo — acesso phys-only ao buffer),
   `kernel/src/syscall/{mod.rs,helpers.rs}`, fastpath
   `arch/x86_64/syscall.rs`, `kernel/tests/ipc-model/` (I7 + acções
@@ -39,9 +40,12 @@ implementação — são decisões da ABI pré-Fase-1 que a Fase 0 mediu):
 
 1. **`SYS_TCB_SET_IPC_BUFFER` (row 86)** — liga um frame (≥ 1 página)
    a um TCB como IPC buffer. O TCB guarda a referência ao objecto;
-   `FrameObject.ipc_buffer_ref_count` impede `free_frame_object`/
-   `reclaim_pins` de libertar o frame enquanto ligado (o mesmo molde de
-   `dma_ref_count`). `frame_cptr = 0` desliga. O kernel acede ao buffer
+   a varredura `any_ipc_buffer_binding` sobre os TCBs vivos impede
+   `free_frame_object`/`reclaim_pins` de libertar o frame enquanto
+   ligado — a própria ligação é o pin (consultada dentro de
+   `free_frame_object` após o unmap das traduções, com a
+   `frame_ref` da ligação como chave). `frame_cptr = 0` desliga.
+   O kernel acede ao buffer
    **exclusivamente por endereço físico via direct map** — nunca pelo
    vaddr do utilizador — tornando a escrita de saída infalível por
    construção (sem `copy_to_user`, sem falha pós-commit).

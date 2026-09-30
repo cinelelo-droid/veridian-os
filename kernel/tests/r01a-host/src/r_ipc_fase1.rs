@@ -52,7 +52,8 @@ mod tests {
     use crate::ipc::message::{MessageInfo, MessageRegisters};
     use crate::mm::address::PhysAddr;
     use crate::sched::scheduler::{
-        any_ipc_buffer_binding, TestTcb, ThreadEntry, THREADS,
+        any_ipc_buffer_binding, TestTcb, ThreadEntry,
+        CURRENT_THREAD_IDX, THREADS,
     };
     use crate::sched::tcb::{BlockedOn, ThreadState};
     use crate::source_pins::{read_anchor, repo_root};
@@ -88,6 +89,7 @@ mod tests {
             *slot.lock() = None;
         }
         test_clear_ipc_buffers();
+        *CURRENT_THREAD_IDX.lock() = None;
         // Host-fixture convention: re-init the global CDT (generations
         // preserved) so each test starts from a fresh pool.
         CDT.lock().init(2048);
@@ -555,6 +557,109 @@ mod tests {
             "the sender's wait is queued — nothing is lost"
         );
         assert_eq!(read(1, |t| t.ipc_message.info.extra_caps), 1);
+    }
+
+    /// F-IPC1-REV-7 (corr): a deposit THROUGH a declared window on the
+    /// RECEIVE-path shape — `deposit_root = Some(receiver_root)` with
+    /// the DEPOSIT OWNER being the receiver (the current thread), not
+    /// the commit peer. The sender's binding is absent, so only the
+    /// receiver-owner's declared window can govern the slot plan: the
+    /// cap lands at `recv_dest_cnode[recv_first_slot]` inside the
+    /// same `CAP_SPACE -> THREADS[peer]` hold.
+    #[test]
+    fn recv_side_deposit_lands_through_the_owner_window() {
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        reset();
+        install(0); // sender — the commit peer (popped BlockedOnSend)
+        install(1); // receiver — the deposit owner (current thread)
+        let (mut space, root, dest, ep) = space_with_endpoint();
+        // The receiver declares slots [5, 5+2) inside dest CNode
+        // `DEST_CPTR`.
+        let buf = mk_windowed_buffer(DEST_CPTR, 5, 2);
+        bind(1, 0xF17, 0xB017_0000, &buf, root);
+        write(0, |t| {
+            t.state = ThreadState::BlockedOnSend;
+            t.generation = 9;
+        });
+        // The deposit owner on the `Some(root)` arms is the current
+        // thread — the receive-path rule.
+        *CURRENT_THREAD_IDX.lock() = Some(1);
+        let root_handle = space
+            .test_handle_for(CapType::CNode, root)
+            .expect("root object handle");
+        // The deposited cap must carry the endpoint's real object
+        // handle (gen-checked `cap_names_live_object`).
+        let cap = space
+            .test_slot_cap(root, EP_SLOT)
+            .expect("endpoint slot cap");
+        assert_eq!(cap.object_handle().id, ep);
+        let (slots, deposited, ()) = space
+            .ipc_deposit_and_commit(
+                0,
+                9,
+                ThreadState::BlockedOnSend,
+                Some(root_handle),
+                |_| Ok(([Some(cap), None, None], 1)),
+                |_tcb, _slots, _count| (),
+            )
+            .expect("deposit must commit");
+        assert_eq!(deposited, 1);
+        assert_eq!(
+            slots[0], 5,
+            "the RECEIVER's declared window slot, not the peer's"
+        );
+        assert!(
+            space.test_slot_cap(dest, 5).is_some(),
+            "the cap landed inside the declared dest CNode"
+        );
+        assert!(
+            space.test_slot_cap(root, 16).is_none(),
+            "root freescan never ran"
+        );
+    }
+
+    /// F-IPC1-REV-7 (corr), symmetric veto: a receiver whose declared
+    /// window cannot hold the deposit makes the RECEIVE-path commit
+    /// return `WindowRefused` — the typed refusal the syscall leg maps
+    /// to `SYS_ERR_IPC_NO_RECV_SLOTS` — with nothing deposited.
+    #[test]
+    fn recv_side_deposit_window_refused_by_the_owner_window() {
+        let _serial = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        reset();
+        install(0);
+        install(1);
+        let (mut space, root, dest, ep) = space_with_endpoint();
+        // A one-slot window: two caps never fit.
+        let buf = mk_windowed_buffer(DEST_CPTR, 5, 1);
+        bind(1, 0xF18, 0xB018_0000, &buf, root);
+        write(0, |t| {
+            t.state = ThreadState::BlockedOnSend;
+            t.generation = 9;
+        });
+        *CURRENT_THREAD_IDX.lock() = Some(1);
+        let root_handle = space
+            .test_handle_for(CapType::CNode, root)
+            .expect("root object handle");
+        let cap = space
+            .test_slot_cap(root, EP_SLOT)
+            .expect("endpoint slot cap");
+        assert_eq!(cap.object_handle().id, ep);
+        let outcome = space.ipc_deposit_and_commit(
+            0,
+            9,
+            ThreadState::BlockedOnSend,
+            Some(root_handle),
+            |_| Ok(([Some(cap.clone()), Some(cap), None], 2)),
+            |_tcb, _slots, _count| (),
+        );
+        assert!(matches!(
+            outcome,
+            Err(crate::cap::space::DepositCommitError::WindowRefused(_))
+        ));
+        assert!(
+            space.test_slot_cap(dest, 5).is_none(),
+            "a refused window deposits nothing"
+        );
     }
 
     /// The buffer helpers round-trip through the registered phys — the

@@ -448,7 +448,7 @@ pub(crate) fn ipc_copyout_mitigate(
     cap_slots: &[u64; 3],
 ) {
     frame.rdi = message.badge;
-    frame.rsi = message.info.label;
+    frame.rdx = message.info.label;
     frame.r9 = cap_count as u64;
     frame.r12 = cap_slots[0];
 }
