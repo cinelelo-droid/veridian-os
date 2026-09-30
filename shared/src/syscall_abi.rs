@@ -914,6 +914,14 @@ pub const SYS_ERR_MSI_KIND_ABSENT: u64 = u64::MAX - 18;
 /// still exists) — the wait was revoked by capability authority.
 pub const SYS_ERR_IPC_CANCELLED: u64 = u64::MAX - 19;
 
+// -- exp-revoke (A-EXP-REV-1): typed revoke-cancel error ---------------
+/// A blocked IPC wait was cancelled because the capability that
+/// authorized it was revoked (`SYS_CNODE_REVOKE`, row 23) while the
+/// object survived. Distinct from `SYS_ERR_OBJECT_DESTROYED` (the
+/// object still exists) and `SYS_ERR_IPC_CANCELLED` (no suspend ran)
+/// -- the waiter's own authority for this wait is gone.
+pub const SYS_ERR_IPC_REVOKED: u64 = u64::MAX - 20;
+
 // ── a-shared-corr (F-SHARED-1-1): the pull-classification floor ─────
 /// The floor of the pull-classification lapse band, declared equal to
 /// the LOWEST armed refusal in the `SYS_ERR_*` alphabet — never a
@@ -921,10 +929,10 @@ pub const SYS_ERR_IPC_CANCELLED: u64 = u64::MAX - 19;
 /// `u64::MAX` sit at or above it, so a bounded pull can classify any
 /// of them `Lapsed` (the reply never arrived usefully); a word below
 /// the floor is never a kernel refusal. A newly minted `SYS_ERR_*`
-/// adjoins under this tail (`u64::MAX - 20`, …) and the floor moves
+/// adjoins under this tail (`u64::MAX - 21`, …) and the floor moves
 /// down to it by name — the host pins census every armed refusal
 /// against the floor so the class cannot silently open again.
-pub const LAPSE_BAND_FLOOR: u64 = SYS_ERR_IPC_CANCELLED;
+pub const LAPSE_BAND_FLOOR: u64 = SYS_ERR_IPC_REVOKED;
 
 /// Pull-word lapse test, the single source the four pull sites consume:
 /// `w` is a transport lapse — generic `u64::MAX` or any armed

@@ -592,7 +592,9 @@ mod tests {
     #[test]
     fn error_alphabet_census() {
         use crate::syscall_abi as abi;
-        let codes: [u64; 20] = [
+        /* Re-aim (exp-revoke): F-EXP-REV-3 — the alphabet census gains
+         * MAX-20 `SYS_ERR_IPC_REVOKED` (A-EXP-REV-1); 20 → 21 codes. */
+        let codes: [u64; 21] = [
             abi::SYS_ERR_IPC_TIMEOUT,
             abi::SYS_ERR_IPC_COPYOUT,
             abi::SYS_ERR_VM_UNSUPPORTED,
@@ -612,16 +614,18 @@ mod tests {
             abi::SYS_ERR_MSI_BAND_EXHAUSTED,
             abi::SYS_ERR_MSI_KIND_ABSENT,
             abi::SYS_ERR_IPC_CANCELLED,
+            abi::SYS_ERR_IPC_REVOKED,
             u64::MAX,
         ];
         // The declared codes are strictly descending — a fresh mint
         // must take the next lower slot, never reuse a code.
-        for w in codes[..19].windows(2) {
+        for w in codes[..20].windows(2) {
             assert_eq!(w[0], w[1] + 1, "error alphabet has a gap or reuse");
         }
         assert_eq!(codes[0], u64::MAX - 1);
         assert_eq!(codes[18], u64::MAX - 19);
-        assert_eq!(codes[19], u64::MAX);
+        assert_eq!(codes[19], u64::MAX - 20);
+        assert_eq!(codes[20], u64::MAX);
         // Every SYS_ERR_* name the kernel's ABI twin carries exists
         // in shared with the identical literal — the twin-parity
         // census below (xii) covers the name set; here the text
@@ -631,6 +635,7 @@ mod tests {
             "pub const SYS_ERR_IPC_TIMEOUT: u64 = u64::MAX - 1;",
             "pub const SYS_ERR_MSI_KIND_ABSENT: u64 = u64::MAX - 18;",
             "pub const SYS_ERR_IPC_CANCELLED: u64 = u64::MAX - 19;",
+            "pub const SYS_ERR_IPC_REVOKED: u64 = u64::MAX - 20;",
         ] {
             assert!(ka.contains(name), "kernel abi twin lost `{name}`");
         }
@@ -650,11 +655,14 @@ mod tests {
         // The arithmetic: the floor IS the lowest armed refusal.
         assert_eq!(abi::SYS_ERR_MSI_KIND_ABSENT, u64::MAX - 18);
         assert_eq!(abi::SYS_ERR_IPC_CANCELLED, u64::MAX - 19);
-        assert_eq!(abi::LAPSE_BAND_FLOOR, abi::SYS_ERR_IPC_CANCELLED);
+        /* Re-aim (exp-revoke): A-EXP-REV-1 minted SYS_ERR_IPC_REVOKED
+        (u64::MAX-20) — the floor moved one slot lower to name it. */
+        assert_eq!(abi::SYS_ERR_IPC_REVOKED, u64::MAX - 20);
+        assert_eq!(abi::LAPSE_BAND_FLOOR, abi::SYS_ERR_IPC_REVOKED);
         // The floor is NOT SYS_ERR_*-prefixed — refusal-alphabet
         // censuses that iterate the SYS_ERR_* names never count it.
         let sha = read_anchor(SHARED_ABI);
-        assert!(sha.contains("pub const LAPSE_BAND_FLOOR: u64 = SYS_ERR_IPC_CANCELLED;"));
+        assert!(sha.contains("pub const LAPSE_BAND_FLOOR: u64 = SYS_ERR_IPC_REVOKED;"));
         assert!(sha.contains("pub const fn is_lapse_word"));
         // The four consumer sites carry the post-fix classifier
         // verbatim — the helper call, never a hand-drawn bound.
@@ -698,7 +706,9 @@ mod tests {
         assert!(abi::is_lapse_word(abi::SYS_ERR_IPC_CANCELLED));
         assert!(abi::is_lapse_word(u64::MAX));
         assert!(abi::is_lapse_word(abi::SYS_ERR_MSI_KIND_ABSENT));
-        assert!(!abi::is_lapse_word(u64::MAX - 20));
+        assert!(abi::is_lapse_word(abi::SYS_ERR_IPC_REVOKED));
+        /* Re-aim (exp-revoke): the band's first data word is MAX-21. */
+        assert!(!abi::is_lapse_word(u64::MAX - 21));
         assert!(!abi::is_lapse_word(crate::d3_contract::D3_OP_DONE));
     }
 

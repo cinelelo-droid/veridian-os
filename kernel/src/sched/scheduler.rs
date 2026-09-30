@@ -2849,6 +2849,8 @@ pub fn take_ipc_timeout() -> bool {
             // suspend-armed cancel — the classes are mutually exclusive,
             // enforce it in code at every consume.
             entry.tcb.ipc_wait_cancelled = false;
+            // exp-revoke (A-EXP-REV-1): and a racing revoke-cancel.
+            entry.tcb.ipc_cap_revoked = false;
         }
     }
     if timed_out {
@@ -2885,6 +2887,8 @@ pub fn take_ipc_object_destroyed() -> bool {
             // exclusive — a destroy consume clears a racing
             // suspend-armed cancel symmetric with the sibling consumes.
             entry.tcb.ipc_wait_cancelled = false;
+            // exp-revoke (A-EXP-REV-1): and a racing revoke-cancel.
+            entry.tcb.ipc_cap_revoked = false;
         }
         destroyed
     } else {
@@ -2929,6 +2933,8 @@ pub fn take_ipc_wait_cancelled() -> bool {
             // exclusive — a cancel consume clears a racing destroy flag
             // symmetric with the sibling consumes.
             entry.tcb.ipc_object_destroyed = false;
+            // exp-revoke (A-EXP-REV-1): and a racing revoke-cancel.
+            entry.tcb.ipc_cap_revoked = false;
         }
         cancelled
     } else {
@@ -2942,6 +2948,68 @@ pub fn take_ipc_wait_cancelled() -> bool {
         crate::cap::space::remove_thread_from_ipc_queues(idx);
     }
     cancelled
+}
+
+/// F-EXP-REV-1: a fastpath-parked wait's saved `SyscallFrame` is
+/// still the frame its resume pops (`syscall_frame` is non-zero — the
+/// REPLY_RECV fastpath binds it before the park).
+pub(crate) fn parked_frame_present(tcb: &Tcb) -> bool {
+    tcb.syscall_frame != 0
+}
+
+/// F-EXP-REV-1: deliver a typed error into a fastpath-parked thread's
+/// saved frame. `fastpath_resume_trampoline` pops that frame verbatim,
+/// so `rax` is the whole observable — identical to the slowpath error
+/// return (the dispatcher writes only `rax` on a typed failure).
+/// Caller holds the thread's THREADS lock and has verified the wait
+/// instance; the frame lives on the parked thread's kernel stack
+/// (kernel-half mapped, the same write the slowpath receiver-leg
+/// commit performs on a peer's `syscall_frame`).
+pub(crate) fn deliver_parked_frame_rax(tcb: &mut Tcb, code: u64) {
+    if tcb.syscall_frame == 0 {
+        return;
+    }
+    // SAFETY: `syscall_frame` is the live saved frame of a thread that
+    // is parked (not running) and whose TCB lock the caller holds.
+    unsafe {
+        (*(tcb.syscall_frame as *mut crate::syscall::SyscallFrame)).rax = code;
+    }
+}
+
+/// exp-revoke (A-EXP-REV-1): consume the revoke-cancel flag. True
+/// means `SYS_CNODE_REVOKE` killed the CDT edge that authorized this
+/// wait while the object survived — the caller returns the typed
+/// SYS_ERR_IPC_REVOKED. Consumed LAST (after timeout, destroyed,
+/// cancelled); clears the same leftovers the sibling consumes do and
+/// defers to a committed install exactly like the cancel consume.
+pub fn take_ipc_cap_revoked() -> bool {
+    let Some(idx) = current_thread_idx() else { return false };
+    let revoked = if let Some(entry) = THREADS[idx].lock().as_mut() {
+        let revoked = entry.tcb.ipc_cap_revoked;
+        if revoked {
+            entry.tcb.ipc_cap_revoked = false;
+            // A committed install outranks the revoke flag (the arm
+            // side refuses to set it over one; this is the consume-side
+            // agreement for any install that raced the wake).
+            if entry.tcb.pending_ipc.is_some() || entry.tcb.reply_thread.is_some() {
+                return false;
+            }
+            entry.tcb.ipc_timed_out = false;
+            entry.tcb.ipc_deadline = 0;
+            entry.tcb.pending_send_error = None;
+            entry.tcb.ipc_object_destroyed = false;
+            entry.tcb.ipc_wait_cancelled = false;
+            entry.tcb.ipc_wait_auth = None;
+        }
+        revoked
+    } else {
+        false
+    };
+    if revoked {
+        // Same identity-gated unlink floor as the sibling consumes.
+        crate::cap::space::remove_thread_from_ipc_queues(idx);
+    }
+    revoked
 }
 
 /// F-20-6: wake one waiter whose endpoint/notification is being
@@ -4386,6 +4454,8 @@ fn delete_thread_impl(
         entry.tcb.next_blocked = None;
         entry.tcb.blocked_on = None;
         entry.tcb.ipc_wait_cancelled = false;
+        entry.tcb.ipc_wait_auth = None;
+        entry.tcb.ipc_cap_revoked = false;
         entry.tcb.active_on_cpu = None;
 
         let provisioned_stack = entry.tcb.provisioned_user_stack.map(|phys| {

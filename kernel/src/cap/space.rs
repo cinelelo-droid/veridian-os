@@ -10969,11 +10969,29 @@ impl CapabilitySpace {
         // R-19-1: the target edge is checked generation-exact, so a stale
         // cap cannot revoke a recycled node id that now belongs to someone
         // else.
+        // exp-revoke (A-EXP-REV-1) phase 0: snapshot every linked wait
+        // carrying a stamped authorizing edge BEFORE the CDT guard is
+        // taken — the THREADS reads never nest inside CDT. CAP_SPACE
+        // (held by our caller) serializes every bind/pop, so the
+        // snapshot's (binding, seq) stays exact through the walk.
+        let mut auth_watch: heapless::Vec<
+            RevokeWaitWatch,
+            { crate::sched::scheduler::MAX_THREADS },
+        > = heapless::Vec::new();
+        Self::snapshot_wait_auth(&mut auth_watch);
+
         let mut cdt = CDT.lock();
         if !cdt.is_valid_at(cdt_node, cdt_gen) {
             return Err("target capability has invalid CDT node");
         }
+        // exp-revoke (A-EXP-REV-1): keep the edges live BEFORE the walk;
+        // after it, an edge live-before and dead-after died in THIS walk
+        // (the one guard spans both checks — no allocation interleaves),
+        // so a wait whose authority was deleted earlier by other means is
+        // never charged to this revoke.
+        auth_watch.retain(|w| cdt.is_valid_at(w.auth.cdt_node, w.auth.cdt_gen));
         cdt.revoke(cdt_node);
+        auth_watch.retain(|w| !cdt.is_valid_at(w.auth.cdt_node, w.auth.cdt_gen));
 
         // R-19-3 §3.3: the sweep collects every cap it removes as a reclaim
         // candidate, bounded at 256. Overflow truncates and NEVER fails the
@@ -11072,7 +11090,143 @@ impl CapabilitySpace {
         // unconfirmed → `RevokeIndeterminate` (GCP-6).
         self.resolve_swept_claims(&released, &anchor_dead);
 
+        // exp-revoke (A-EXP-REV-1) phase C: waits whose authorizing edge
+        // this walk killed are cancelled typed. Runs AFTER the reclaim
+        // pass — a waiter on an object the pass destroyed was already
+        // drained with SYS_ERR_OBJECT_DESTROYED (its purge below then
+        // finds it unlinked and skips); only a wait on a SURVIVING
+        // object is revoke-cancelled.
+        let _ = self.cancel_revoked_waits(&auth_watch);
+
         Ok((removed_ioport, retained))
+    }
+
+    /// exp-revoke (A-EXP-REV-1): collect every thread whose live wait
+    /// carries a stamped authorizing edge bound to the object it is
+    /// linked on. Bounded by `MAX_THREADS` (the vector's capacity), so
+    /// the push never truncates.
+    fn snapshot_wait_auth(
+        out: &mut heapless::Vec<RevokeWaitWatch, { crate::sched::scheduler::MAX_THREADS }>,
+    ) {
+        for idx in 0..crate::sched::scheduler::MAX_THREADS {
+            let guard = crate::sched::scheduler::THREADS[idx].lock();
+            let Some(entry) = guard.as_ref() else {
+                continue;
+            };
+            let Some(auth) = entry.tcb.ipc_wait_auth else {
+                continue;
+            };
+            if entry.tcb.blocked_on != Some(auth.object) {
+                continue;
+            }
+            let _ = out.push(RevokeWaitWatch {
+                idx,
+                seq: entry.tcb.ipc_block_seq,
+                auth,
+            });
+        }
+    }
+
+    /// exp-revoke (A-EXP-REV-1): cancel each watched wait whose edge
+    /// died. Per wait: (1) the live `(blocked_on, ipc_block_seq,
+    /// ipc_wait_auth)` must equal the snapshot — a re-bound or resolved
+    /// wait is a different instance and is refused; (2) the object's
+    /// identity-gated `remove_thread` must unlink it — the unlink is the
+    /// linearization point: under CAP_SPACE exactly one of {a peer pop,
+    /// this purge} claims a linked wait, so a wait a peer already popped
+    /// (deposit/commit in flight) is never cancelled; (3) the flag arms
+    /// only while no commit-shaped install or sibling wake class stands
+    /// (the suspend-cancel discipline), then the destroy-wake shape
+    /// (flag, disarm deadline, `unblock_thread`) resumes it. Returns the
+    /// number of waits cancelled.
+    fn cancel_revoked_waits(&mut self, watch: &[RevokeWaitWatch]) -> usize {
+        use crate::sched::tcb::{BlockedOn, ThreadState};
+        let mut cancelled = 0usize;
+        for w in watch {
+            let live = crate::sched::scheduler::THREADS[w.idx]
+                .lock()
+                .as_ref()
+                .map(|entry| {
+                    (
+                        entry.tcb.blocked_on,
+                        entry.tcb.ipc_block_seq,
+                        entry.tcb.ipc_wait_auth,
+                    )
+                });
+            if live != Some((Some(w.auth.object), w.seq, Some(w.auth))) {
+                continue;
+            }
+            // Pre-check BEFORE the unlink: a wait the flag may not arm on
+            // (commit-shaped install standing, a sibling wake class
+            // already fired, dying, not IPC-blocked) is left linked
+            // untouched — never unlinked-without-wake (stranded).
+            let cancellable = |entry: &crate::sched::scheduler::ThreadEntry| {
+                (!w.auth.frame_resume
+                    || crate::sched::scheduler::parked_frame_present(&entry.tcb))
+                    && !entry.tcb.dying
+                    && !entry.tcb.ipc_timed_out
+                    && !entry.tcb.ipc_object_destroyed
+                    && !entry.tcb.ipc_wait_cancelled
+                    && entry.tcb.pending_ipc.is_none()
+                    && entry.tcb.reply_thread.is_none()
+                    && matches!(
+                        entry.tcb.state,
+                        ThreadState::BlockedOnSend
+                            | ThreadState::BlockedOnReceive
+                            | ThreadState::BlockedOnNotification
+                    )
+            };
+            let pre = crate::sched::scheduler::THREADS[w.idx]
+                .lock()
+                .as_ref()
+                .map(|entry| cancellable(entry))
+                .unwrap_or(false);
+            if !pre {
+                continue;
+            }
+            let unlinked = match w.auth.object {
+                BlockedOn::Endpoint(handle) => self
+                    .endpoint_mut(handle.id)
+                    .map(|endpoint| endpoint.remove_thread(w.idx))
+                    .unwrap_or(false),
+                BlockedOn::Notification(handle) => self
+                    .notification_mut(handle.id)
+                    .map(|notification| notification.remove_thread(w.idx))
+                    .unwrap_or(false),
+            };
+            if !unlinked {
+                continue;
+            }
+            // Re-check under the arming hold: only the non-CAP_SPACE
+            // classes (a deadline mark, a kill mark) can have moved since
+            // the pre-check, and each of those owns its own wake.
+            let armed = match crate::sched::scheduler::THREADS[w.idx].lock().as_mut() {
+                Some(entry) if cancellable(entry) => {
+                    // F-EXP-REV-1: a fastpath-parked wait resumes through
+                    // `fastpath_resume_trampoline` (it pops the saved
+                    // frame; no consume chain runs), so the typed error
+                    // lands in the parked frame's `rax` — the same
+                    // observable the slowpath consume returns — and no
+                    // flag is left behind to leak into a later wait.
+                    if w.auth.frame_resume {
+                        crate::sched::scheduler::deliver_parked_frame_rax(
+                            &mut entry.tcb,
+                            veridian_shared::syscall_abi::SYS_ERR_IPC_REVOKED,
+                        );
+                    } else {
+                        entry.tcb.ipc_cap_revoked = true;
+                    }
+                    entry.tcb.ipc_deadline = 0;
+                    true
+                }
+                _ => false,
+            };
+            if armed {
+                crate::sched::scheduler::unblock_thread(w.idx);
+                cancelled += 1;
+            }
+        }
+        cancelled
     }
 
     /// R0.8 §4 / Phase 24.5c sweep hygiene: a cap the revoke or teardown
@@ -12513,6 +12667,118 @@ where
     }
     let notification = space.notification_mut(cap.object_ref)?;
     Some(f(notification))
+}
+
+/// exp-revoke (A-EXP-REV-1): one watched wait of a revoke walk — the
+/// thread, its wait instance, and the authorizing edge it was stamped
+/// with.
+#[derive(Clone, Copy)]
+struct RevokeWaitWatch {
+    idx: usize,
+    seq: u64,
+    auth: crate::sched::tcb::WaitAuth,
+}
+
+/// exp-revoke (A-EXP-REV-1): the waiting door. Same resolution as
+/// [`with_endpoint_mut`] (exact `(type, id, generation)` + live edge
+/// under the `CAP_SPACE` hold), plus: when `f` freshly bound
+/// `waiter_idx` to THIS endpoint (its `ipc_block_seq` moved and its
+/// `blocked_on` names the object), the resolved cap's CDT edge is
+/// stamped as the wait's authority in the same hold. Only syscall wait
+/// arms use this door; kernel-originated binds (the fault forward)
+/// stay unstamped and are never revoke-cancelled.
+pub fn with_endpoint_wait_mut<F, R>(cap: &Capability, waiter_idx: usize, f: F) -> Option<R>
+where
+    F: FnOnce(&mut IpcEndpoint) -> R,
+{
+    let mut space = CAP_SPACE.lock();
+    if !space.cap_usable(cap) {
+        return None;
+    }
+    let endpoint = space.endpoint_mut(cap.object_ref)?;
+    let seq_before = wait_block_seq(waiter_idx);
+    let result = f(endpoint);
+    stamp_wait_auth(
+        waiter_idx,
+        cap,
+        crate::sched::tcb::BlockedOn::Endpoint(ObjectHandle {
+            id: cap.object_ref,
+            generation: cap.object_gen,
+        }),
+        seq_before,
+        false,
+    );
+    Some(result)
+}
+
+/// exp-revoke (A-EXP-REV-1): notification twin of
+/// [`with_endpoint_wait_mut`].
+pub fn with_notification_wait_mut<F, R>(cap: &Capability, waiter_idx: usize, f: F) -> Option<R>
+where
+    F: FnOnce(&mut Notification) -> R,
+{
+    let mut space = CAP_SPACE.lock();
+    if !space.cap_usable(cap) {
+        return None;
+    }
+    let notification = space.notification_mut(cap.object_ref)?;
+    let seq_before = wait_block_seq(waiter_idx);
+    let result = f(notification);
+    stamp_wait_auth(
+        waiter_idx,
+        cap,
+        crate::sched::tcb::BlockedOn::Notification(ObjectHandle {
+            id: cap.object_ref,
+            generation: cap.object_gen,
+        }),
+        seq_before,
+        false,
+    );
+    Some(result)
+}
+
+/// exp-revoke (A-EXP-REV-1): the waiter's wait-instance counter, read
+/// before the door's closure runs (`None` = no such thread).
+pub(crate) fn wait_block_seq(waiter_idx: usize) -> Option<u64> {
+    crate::sched::scheduler::THREADS
+        .get(waiter_idx)?
+        .lock()
+        .as_ref()
+        .map(|entry| entry.tcb.ipc_block_seq)
+}
+
+/// exp-revoke (A-EXP-REV-1): stamp `cap`'s CDT edge as the authority
+/// of `waiter_idx`'s wait iff the wait is FRESH since `seq_before`
+/// (the counter moved) and bound to `object`. A CDT-less cap stamps
+/// nothing (it can never be revoked). Caller holds `CAP_SPACE`; the
+/// THREADS hold nests inside it (lock order CAP_SPACE -> THREADS).
+/// `frame_resume` (F-EXP-REV-1) is true only for the REPLY_RECV
+/// fastpath re-park, whose resume never runs the consume chain.
+pub(crate) fn stamp_wait_auth(
+    waiter_idx: usize,
+    cap: &Capability,
+    object: crate::sched::tcb::BlockedOn,
+    seq_before: Option<u64>,
+    frame_resume: bool,
+) {
+    if cap.cdt_node == CDT_NODE_NONE {
+        return;
+    }
+    let Some(slot) = crate::sched::scheduler::THREADS.get(waiter_idx) else {
+        return;
+    };
+    let mut guard = slot.lock();
+    let Some(entry) = guard.as_mut() else {
+        return;
+    };
+    if Some(entry.tcb.ipc_block_seq) != seq_before && entry.tcb.blocked_on == Some(object) {
+        entry.tcb.ipc_wait_auth = Some(crate::sched::tcb::WaitAuth {
+            cdt_node: cap.cdt_node,
+            cdt_gen: cap.cdt_gen,
+            object,
+            frame_resume,
+        });
+    }
 }
 
 pub(crate) fn remove_thread_from_ipc_queues(thread_idx: usize) {

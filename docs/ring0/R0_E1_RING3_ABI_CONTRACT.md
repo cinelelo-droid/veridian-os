@@ -104,6 +104,8 @@ error in the reserved band `u64::MAX-1 ..= u64::MAX-18`:
 | `MAX-16` | `SYS_ERR_MSI_IR_ABSENT` | `SYS_INTERRUPT_MSI_BIND`: interrupt remapping is absent or unarmed on the device's covering IOMMU unit — fail closed, never a compatibility-format message (P36-R3 / A-36-2). |
 | `MAX-17` | `SYS_ERR_MSI_BAND_EXHAUSTED` | `SYS_INTERRUPT_MSI_BIND`: the covering unit's allocatable IRTE band (indices above the direct-mapped source-id ceiling) — or the reserved MSI vector band — has no free slot. |
 | `MAX-18` | `SYS_ERR_MSI_KIND_ABSENT` | `SYS_INTERRUPT_MSI_BIND`: the claimed device's frozen record declares no message-signaled interrupt kind (MSI/MSI-X). |
+| `MAX-19` | `SYS_ERR_IPC_CANCELLED` | A blocking IPC wait was cancelled by `SYS_TCB_SUSPEND` (A-SCH-1-1). The caller may re-issue the wait on resume. |
+| `MAX-20` | `SYS_ERR_IPC_REVOKED` | A blocking IPC wait was cancelled because `SYS_CNODE_REVOKE` (row 23) removed the capability that authorized it, while the object survives (A-EXP-REV-1). Do not retry with the same cap: it is gone. |
 
 `u64::MAX-19` and below are **free/reserved** — not allocated. New error
 codes are ABI amendments (R-22-2 / A-20-1 discipline): they require
@@ -111,6 +113,13 @@ architect review, never a silent allocation. The `SYS_ERR_DEVICE_*` band
 was allocated by Phase 23.3 (ADR-0011); the `SYS_ERR_MSI_*` band by
 Phase 36 (A-36-2 — the kernel and shared twins carry it since Phase
 36.3).
+
+> **Amendment note (exp-revoke, A-EXP-REV-1).** The sentence above is
+> kept verbatim as the Phase-36 record. It is superseded: `MAX-19`
+> (`SYS_ERR_IPC_CANCELLED`, A-SCH-1-1) and `MAX-20`
+> (`SYS_ERR_IPC_REVOKED`, A-EXP-REV-1) are allocated (rows above).
+> The free/reserved band now starts at `u64::MAX-21`. The wait-lapse
+> band floor (`LAPSE_BAND_FLOOR`) is `SYS_ERR_IPC_REVOKED`.
 
 ## 3. Syscall table (0–79)
 
@@ -720,7 +729,10 @@ invisible to the syscall contract).
   Pending -> Delivered`, with the typed terminal resolutions
   `Cancelled` (`SYS_TCB_SUSPEND` mid-wait → `SYS_ERR_IPC_CANCELLED`),
   `Destroyed` (object drain → `SYS_ERR_OBJECT_DESTROYED`), and
-  `TimedOut` (R15 deadline → `SYS_ERR_IPC_TIMEOUT`). This is a naming
+  `TimedOut` (R15 deadline → `SYS_ERR_IPC_TIMEOUT`); exp-revoke
+  (A-EXP-REV-1) adds `Revoked` (`SYS_CNODE_REVOKE` killed the
+  authorizing cap edge of a wait on a surviving object →
+  `SYS_ERR_IPC_REVOKED`). This is a naming
   of existing mechanics — **zero wire change**: no syscall number,
   register, error code, structure, or door semantic is added, removed,
   or altered.

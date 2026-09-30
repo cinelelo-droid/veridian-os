@@ -96,6 +96,15 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
         scheduler::take_ipc_wait_cancelled()
     }
 
+    /// exp-revoke (A-EXP-REV-1): consume the revoke-cancel flag — the
+    /// cap that authorized the wait was revoked (the CNode revoke arm)
+    /// while the object survived; the resumed syscall returns the
+    /// typed SYS_ERR_IPC_REVOKED. Consumed after the three sibling
+    /// classes (timeout, destroyed, cancelled).
+    fn ipc_cap_revoked() -> bool {
+        scheduler::take_ipc_cap_revoked()
+    }
+
     /// 28.8 (28-rev F-1): pending-consume re-pair, shared by all three
     /// `take_pending_ipc` arms. Reply-binding is decided by the
     /// DEPOSIT-time producer class (`pending.is_call`) — the producer's
@@ -269,7 +278,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             }
 
             let (result, delivered) =
-                match crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
+                match crate::cap::space::with_endpoint_wait_mut(&endpoint_cap, sender_idx, |ep| {
                     let result = ep.send(sender_idx, msg, endpoint_cap.badge);
                     let delivered = ep.take_last_delivered();
                     (result, delivered)
@@ -433,7 +442,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     // frame with the reply result — the wake must return
                     // what the frame carries, never discard it.
                     unsafe { core::ptr::write_volatile(&mut frame.rax, 0) };
-                    if !arm_ipc_timeout_from_frame(frame, syscall_num) { ipc_timed_out(); return SYS_ERR_IPC_TIMEOUT; } scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; } if ipc_wait_cancelled() { return SYS_ERR_IPC_CANCELLED; }
+                    if !arm_ipc_timeout_from_frame(frame, syscall_num) { ipc_timed_out(); return SYS_ERR_IPC_TIMEOUT; } scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; } if ipc_wait_cancelled() { return SYS_ERR_IPC_CANCELLED; } if ipc_cap_revoked() { return SYS_ERR_IPC_REVOKED; }
                     let resumed_idx = match scheduler::current_thread_idx() {
                         Some(idx) => idx,
                         None => return u64::MAX,
@@ -483,7 +492,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             };
 
             let (result, sender) =
-                match crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
+                match crate::cap::space::with_endpoint_wait_mut(&endpoint_cap, receiver_idx, |ep| {
                     let result = ep.receive(receiver_idx);
                     let sender = ep.take_last_received();
                     (result, sender)
@@ -652,7 +661,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         None,
                         Some(receiver_idx),
                     );
-                    if !arm_ipc_timeout_from_frame(frame, syscall_num) { ipc_timed_out(); return SYS_ERR_IPC_TIMEOUT; } scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; } if ipc_wait_cancelled() { return SYS_ERR_IPC_CANCELLED; }
+                    if !arm_ipc_timeout_from_frame(frame, syscall_num) { ipc_timed_out(); return SYS_ERR_IPC_TIMEOUT; } scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; } if ipc_wait_cancelled() { return SYS_ERR_IPC_CANCELLED; } if ipc_cap_revoked() { return SYS_ERR_IPC_REVOKED; }
                     let resumed_idx = match scheduler::current_thread_idx() {
                         Some(idx) => idx,
                         None => {
@@ -2498,7 +2507,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             };
 
             let result =
-                match crate::cap::space::with_notification_mut(&notif_cap, |notif| {
+                match crate::cap::space::with_notification_wait_mut(&notif_cap, current_idx, |notif| {
                     notif.wait(current_idx)
                 }) {
                     Some(res) => res,
@@ -2521,6 +2530,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     }
                     if ipc_wait_cancelled() {
                         return SYS_ERR_IPC_CANCELLED;
+                    }
+                    // exp-revoke (A-EXP-REV-1): the authorizing cap was
+                    // revoked while the notification survived.
+                    if ipc_cap_revoked() {
+                        return SYS_ERR_IPC_REVOKED;
                     }
                     let resumed_idx = match scheduler::current_thread_idx() {
                         Some(idx) => idx,
@@ -3573,7 +3587,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         // old head position, not the tail.
                         ep.push_recv_front(rx_idx);
                     });
-                    if !arm_ipc_timeout_from_frame(frame, syscall_num) { ipc_timed_out(); return SYS_ERR_IPC_TIMEOUT; } scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; } if ipc_wait_cancelled() { return SYS_ERR_IPC_CANCELLED; }
+                    if !arm_ipc_timeout_from_frame(frame, syscall_num) { ipc_timed_out(); return SYS_ERR_IPC_TIMEOUT; } scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; } if ipc_wait_cancelled() { return SYS_ERR_IPC_CANCELLED; } if ipc_cap_revoked() { return SYS_ERR_IPC_REVOKED; }
                     // a-ipc-corr (F-IPC-1-2): symmetric with SYS_SEND's
                     // resume — a deposit failure armed on this producer
                     // surfaces the typed error on ITS frame, never a
@@ -3678,7 +3692,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         // reply-waits on the receiver — publish the donation.
                         #[cfg(feature = "pi-inheritance")]
                         scheduler::pi_note_reply_wait(sender_idx, rx_idx);
-                        if !arm_ipc_timeout_from_frame(frame, syscall_num) { ipc_timed_out(); return SYS_ERR_IPC_TIMEOUT; } scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; } if ipc_wait_cancelled() { return SYS_ERR_IPC_CANCELLED; }
+                        if !arm_ipc_timeout_from_frame(frame, syscall_num) { ipc_timed_out(); return SYS_ERR_IPC_TIMEOUT; } scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; } if ipc_wait_cancelled() { return SYS_ERR_IPC_CANCELLED; } if ipc_cap_revoked() { return SYS_ERR_IPC_REVOKED; }
                         // a-ipc-corr (F-IPC-1-2): the pending_send_error
                         // consume SYS_SEND carries — a deposit failure
                         // armed on this producer surfaces here.
@@ -3824,7 +3838,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 // the donation.
                                 #[cfg(feature = "pi-inheritance")]
                                 scheduler::pi_note_reply_wait(sender_idx, rx_idx);
-                                if !arm_ipc_timeout_from_frame(frame, syscall_num) { ipc_timed_out(); return SYS_ERR_IPC_TIMEOUT; } scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; } if ipc_wait_cancelled() { return SYS_ERR_IPC_CANCELLED; }
+                                if !arm_ipc_timeout_from_frame(frame, syscall_num) { ipc_timed_out(); return SYS_ERR_IPC_TIMEOUT; } scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; } if ipc_wait_cancelled() { return SYS_ERR_IPC_CANCELLED; } if ipc_cap_revoked() { return SYS_ERR_IPC_REVOKED; }
                                 // a-ipc-corr (F-IPC-1-2): the
                                 // pending_send_error consume SYS_SEND
                                 // carries — a deposit failure armed on
@@ -3860,7 +3874,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     tcb.ipc_badge = endpoint_cap.badge;
                                     tcb.state = ThreadState::BlockedOnSend;
                                 });
-                                if crate::cap::space::with_endpoint_mut(&endpoint_cap,
+                                if crate::cap::space::with_endpoint_wait_mut(&endpoint_cap, sender_idx,
                                     |ep| ep.push_send(sender_idx),
                                 )
                                 .is_none()
@@ -3870,7 +3884,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     );
                                     return u64::MAX;
                                 }
-                                if !arm_ipc_timeout_from_frame(frame, syscall_num) { ipc_timed_out(); return SYS_ERR_IPC_TIMEOUT; } scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; } if ipc_wait_cancelled() { return SYS_ERR_IPC_CANCELLED; }
+                                if !arm_ipc_timeout_from_frame(frame, syscall_num) { ipc_timed_out(); return SYS_ERR_IPC_TIMEOUT; } scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; } if ipc_wait_cancelled() { return SYS_ERR_IPC_CANCELLED; } if ipc_cap_revoked() { return SYS_ERR_IPC_REVOKED; }
                                 // a-ipc-corr (F-IPC-1-2): the
                                 // pending_send_error consume SYS_SEND
                                 // carries — a deposit failure armed on
@@ -3907,7 +3921,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     tcb.ipc_badge = endpoint_cap.badge;
                                     tcb.state = ThreadState::BlockedOnSend;
                                 });
-                                if crate::cap::space::with_endpoint_mut(&endpoint_cap,
+                                if crate::cap::space::with_endpoint_wait_mut(&endpoint_cap, sender_idx,
                                     |ep| ep.push_send(sender_idx),
                                 )
                                 .is_none()
@@ -3917,7 +3931,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     );
                                     return u64::MAX;
                                 }
-                                if !arm_ipc_timeout_from_frame(frame, syscall_num) { ipc_timed_out(); return SYS_ERR_IPC_TIMEOUT; } scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; } if ipc_wait_cancelled() { return SYS_ERR_IPC_CANCELLED; }
+                                if !arm_ipc_timeout_from_frame(frame, syscall_num) { ipc_timed_out(); return SYS_ERR_IPC_TIMEOUT; } scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; } if ipc_wait_cancelled() { return SYS_ERR_IPC_CANCELLED; } if ipc_cap_revoked() { return SYS_ERR_IPC_REVOKED; }
                                 // a-ipc-corr (F-IPC-1-2): the
                                 // pending_send_error consume SYS_SEND
                                 // carries — a deposit failure armed on
@@ -3956,7 +3970,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             tcb.ipc_badge = endpoint_cap.badge;
                             tcb.state = ThreadState::BlockedOnSend;
                         });
-                        if crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
+                        if crate::cap::space::with_endpoint_wait_mut(&endpoint_cap, sender_idx, |ep| {
                             ep.push_send(sender_idx);
                         })
                         .is_none()
@@ -3964,7 +3978,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             crate::serial_println!("[SYSCALL] SYS_CALL: failed to requeue sender");
                             return u64::MAX;
                         }
-                        if !arm_ipc_timeout_from_frame(frame, syscall_num) { ipc_timed_out(); return SYS_ERR_IPC_TIMEOUT; } scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; } if ipc_wait_cancelled() { return SYS_ERR_IPC_CANCELLED; }
+                        if !arm_ipc_timeout_from_frame(frame, syscall_num) { ipc_timed_out(); return SYS_ERR_IPC_TIMEOUT; } scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; } if ipc_wait_cancelled() { return SYS_ERR_IPC_CANCELLED; } if ipc_cap_revoked() { return SYS_ERR_IPC_REVOKED; }
                         // a-ipc-corr (F-IPC-1-2): the pending_send_error
                         // consume SYS_SEND carries — a deposit failure
                         // armed on this producer surfaces here.
@@ -3997,7 +4011,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         tcb.ipc_badge = endpoint_cap.badge;
                         tcb.state = ThreadState::BlockedOnSend;
                     });
-                    if crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
+                    if crate::cap::space::with_endpoint_wait_mut(&endpoint_cap, sender_idx, |ep| {
                         ep.push_send(sender_idx);
                     })
                     .is_none()
@@ -4005,7 +4019,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         crate::serial_println!("[SYSCALL] SYS_CALL: failed to requeue sender");
                         return u64::MAX;
                     }
-                    if !arm_ipc_timeout_from_frame(frame, syscall_num) { ipc_timed_out(); return SYS_ERR_IPC_TIMEOUT; } scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; } if ipc_wait_cancelled() { return SYS_ERR_IPC_CANCELLED; }
+                    if !arm_ipc_timeout_from_frame(frame, syscall_num) { ipc_timed_out(); return SYS_ERR_IPC_TIMEOUT; } scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; } if ipc_wait_cancelled() { return SYS_ERR_IPC_CANCELLED; } if ipc_cap_revoked() { return SYS_ERR_IPC_REVOKED; }
                     // a-ipc-corr (F-IPC-1-2): the pending_send_error
                     // consume SYS_SEND carries — a deposit failure armed
                     // on this producer surfaces here.
@@ -4021,12 +4035,12 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     }
                 }
             } else {
-                let result = crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
+                let result = crate::cap::space::with_endpoint_wait_mut(&endpoint_cap, sender_idx, |ep| {
                     ep.send(sender_idx, msg, endpoint_cap.badge)
                 });
                 match result {
                     Some(SendResult::Blocked) => {
-                        if !arm_ipc_timeout_from_frame(frame, syscall_num) { ipc_timed_out(); return SYS_ERR_IPC_TIMEOUT; } scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; } if ipc_wait_cancelled() { return SYS_ERR_IPC_CANCELLED; }
+                        if !arm_ipc_timeout_from_frame(frame, syscall_num) { ipc_timed_out(); return SYS_ERR_IPC_TIMEOUT; } scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; } if ipc_wait_cancelled() { return SYS_ERR_IPC_CANCELLED; } if ipc_cap_revoked() { return SYS_ERR_IPC_REVOKED; }
                         // a-ipc-corr (F-IPC-1-2): the pending_send_error
                         // consume SYS_SEND carries — a deposit failure
                         // armed on this producer surfaces here.
@@ -4615,12 +4629,12 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         scheduler::with_tcb_mut(server_idx, |tcb| {
                             tcb.state = ThreadState::BlockedOnReceive;
                         });
-                        crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
+                        crate::cap::space::with_endpoint_wait_mut(&endpoint_cap, server_idx, |ep| {
                             ep.push_recv(server_idx);
                         });
 
                         scheduler::unblock_thread(tx_idx);
-                        if !arm_ipc_timeout_from_frame(frame, syscall_num) { ipc_timed_out(); return SYS_ERR_IPC_TIMEOUT; } scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; } if ipc_wait_cancelled() { return SYS_ERR_IPC_CANCELLED; }
+                        if !arm_ipc_timeout_from_frame(frame, syscall_num) { ipc_timed_out(); return SYS_ERR_IPC_TIMEOUT; } scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; } if ipc_wait_cancelled() { return SYS_ERR_IPC_CANCELLED; } if ipc_cap_revoked() { return SYS_ERR_IPC_REVOKED; }
                         // a-ulib-corr (F-ULIB-1-3): the wake must consume
                         // the pending install — a producer that deposited
                         // while we were queued committed its message under
@@ -4699,7 +4713,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     }
                 } else {
                     let result =
-                        crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
+                        crate::cap::space::with_endpoint_wait_mut(&endpoint_cap, server_idx, |ep| {
                             ep.receive(server_idx)
                         });
                     match result {
@@ -4847,7 +4861,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             message.words[0]
                         }
                         Some(ReceiveResult::Blocked) => {
-                            if !arm_ipc_timeout_from_frame(frame, syscall_num) { ipc_timed_out(); return SYS_ERR_IPC_TIMEOUT; } scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; } if ipc_wait_cancelled() { return SYS_ERR_IPC_CANCELLED; }
+                            if !arm_ipc_timeout_from_frame(frame, syscall_num) { ipc_timed_out(); return SYS_ERR_IPC_TIMEOUT; } scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; } if ipc_wait_cancelled() { return SYS_ERR_IPC_CANCELLED; } if ipc_cap_revoked() { return SYS_ERR_IPC_REVOKED; }
                             let resumed_idx = match scheduler::current_thread_idx() {
                                 Some(idx) => idx,
                                 None => return u64::MAX,
@@ -4933,7 +4947,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     }
                 }
             } else {
-                let result = crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
+                let result = crate::cap::space::with_endpoint_wait_mut(&endpoint_cap, server_idx, |ep| {
                     ep.receive(server_idx)
                 });
                 match result {
@@ -5073,7 +5087,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         message.words[0]
                     }
                     Some(ReceiveResult::Blocked) => {
-                        if !arm_ipc_timeout_from_frame(frame, syscall_num) { ipc_timed_out(); return SYS_ERR_IPC_TIMEOUT; } scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; } if ipc_wait_cancelled() { return SYS_ERR_IPC_CANCELLED; }
+                        if !arm_ipc_timeout_from_frame(frame, syscall_num) { ipc_timed_out(); return SYS_ERR_IPC_TIMEOUT; } scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; } if ipc_wait_cancelled() { return SYS_ERR_IPC_CANCELLED; } if ipc_cap_revoked() { return SYS_ERR_IPC_REVOKED; }
                         let resumed_idx = match scheduler::current_thread_idx() {
                             Some(idx) => idx,
                             None => return u64::MAX,

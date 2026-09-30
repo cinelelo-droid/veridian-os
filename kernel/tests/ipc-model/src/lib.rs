@@ -28,6 +28,7 @@
 //! | TCB delete + slot re-incarnation (gen bump)      | `Action::Recycle`       |
 //! | `signal`/`signal_and_consume`                    | `Action::Signal`        |
 //! | reply delivery to a CALL sender                  | `Action::ReplyDeliver`  |
+//! | `cancel_revoked_waits` (SYS_CNODE_REVOKE, exp-revoke) | `Action::Revoke`    |
 //!
 //! The modeled locks are exactly the production order `CAP_SPACE ->
 //! THREADS[i]`: every action names the locks its hold takes; while a
