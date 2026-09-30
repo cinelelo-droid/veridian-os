@@ -145,7 +145,7 @@ mod tests {
             }
         }
         assert_eq!(files, 247, "kernel/src .rs file count");
-        assert_eq!(loc, 157_423 /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-dma-bind-widen): +175 linux-init chain fused */ /* Re-aim (corr-w7-linux-guest-init): live recount at corr tip — merged union legs + corr carrier/EFER legs */, "kernel/src LoC at rev head");
+        assert_eq!(loc, 157_422 /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-dma-bind-widen): +175 linux-init chain fused */ /* Re-aim (corr-w7-linux-guest-init): live recount at corr tip — merged union legs + corr carrier/EFER legs */, "kernel/src LoC at rev head");
 
         let tracker = read_anchor(TRACKER);
         let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();

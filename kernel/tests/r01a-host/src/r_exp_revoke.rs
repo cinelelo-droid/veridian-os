@@ -214,13 +214,13 @@ mod tests {
 
     #[test]
     fn census_cells_match_live_recount() {
-        assert_eq!(kernel_src_loc(), 157_423 /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */, "kernel/src LoC at lane head");
+        assert_eq!(kernel_src_loc(), 157_422 /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */, "kernel/src LoC at lane head");
         assert_eq!(cluster_loc("kernel/src/cap"), 17_492 /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */, "cap/ cluster");
         assert_eq!(cluster_loc("kernel/src/syscall"), 10_040 /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */, "syscall/ cluster");
         let (files, loc, unsafe_n, asm_n) = kernel_census();
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (247, 157_423 /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */, 628, 141),
+            (247, 157_422 /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */, 628, 141),
             "files/loc/unsafe/asm — the lane adds zero unsafe"
         );
         let r0_14 = read_anchor(R0_14);
@@ -235,7 +235,7 @@ mod tests {
             .lines()
             .find(|l| l.contains("**total**"))
             .expect("total row");
-        assert_eq!(loc_cell(total_row), 157_423 /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */, "R0_14 total cell re-aimed");
+        assert_eq!(loc_cell(total_row), 157_422 /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */, "R0_14 total cell re-aimed");
         assert!(
             total_row.contains("**628**") && total_row.contains("**141**"),
             "unsafe/asm cells carried"

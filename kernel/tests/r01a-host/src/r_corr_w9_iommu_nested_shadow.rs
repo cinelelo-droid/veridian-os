@@ -164,11 +164,9 @@ mod tests {
     }
 
     fn backed_gmem(space: &mut CapabilitySpace, root: u64, gmem_cptr: u64) -> u64 {
-        let mut first = 0;
         let frame_id = space
             .test_create_frame(root, FRAME_SLOT)
             .expect("backing frame");
-        first = frame_id;
         space
             .gmem_map(
                 crate::cnode_h(&*space, root),
@@ -178,7 +176,7 @@ mod tests {
                 crate::syscall::GMAP_PERM_READ as u8,
             )
             .expect("gmem commit");
-        first
+        frame_id
     }
 
     fn derived_window(
@@ -371,7 +369,7 @@ mod tests {
         // The FL drain+replant leg exists and is gated on the same
         // `row_found` the SL twin uses.
         assert!(
-            flat_widen.contains("crate::iommu::unmap_domain_fl(did,crate::iommu::Gpa(old_row.iova),old_row.len)"),
+            flat_widen.contains("crate::iommu::unmap_domain_fl(did,crate::iommu::Gpa(old_row.iova),old_row.len,)"),
             "widen must drain the shadow record at the pre-widen (gpa,len) tuple"
         );
         assert!(
@@ -392,8 +390,7 @@ mod tests {
         );
         // Member-discriminating semantics verbatim from the SL leg.
         assert!(
-            flat_widen.contains("Err(crate::iommu::IommuError::PermissionDenied)=>")
-                && flat_widen.contains("=>continue"),
+            flat_widen.contains("Err(crate::iommu::IommuError::PermissionDenied)=>{continue}"),
             "PermissionDenied falls through to the next member verbatim"
         );
         // The leg is gated inside the same row_found the SL twin uses
@@ -535,18 +532,34 @@ mod tests {
     }
 
     /// lib.rs admits this module: sorted MODS + ROWS entries plus the
-    /// END decl block.
+    /// END decl block — the last decl is mine or a successor admits.
     #[test]
     fn corr_lib_admits() {
         let lib = read_anchor(LIB);
         assert!(
             lib.contains("mod r_corr_w9_iommu_nested_shadow;")
-                && lib.contains("rows, \"corr-w9-iommu-nested-shadow\""),
+                && lib.contains("\"| corr-w9-iommu-nested-shadow |\""),
             "sorted MODS/ROWS inserts present"
         );
+        let last_mod = lib
+            .lines()
+            .rfind(|l| l.trim_start().starts_with("pub mod "))
+            .expect("a pub mod decl")
+            .trim();
         assert!(
-            successor_admits(&lib, "r_corr_w9_iommu_nested_shadow"),
+            last_mod == "pub mod r_corr_w9_iommu_nested_shadow;"
+                || successor_admits(last_mod),
             "the END decl block carries this pin"
+        );
+        let ledger = read_anchor(TRACKER);
+        let last_row = ledger
+            .lines()
+            .rfind(|l| l.starts_with("| "))
+            .expect("a ledger row");
+        assert!(
+            last_row.starts_with("| corr-w9-iommu-nested-shadow |")
+                || successor_admits(last_row),
+            "the END row admits this lane"
         );
     }
 

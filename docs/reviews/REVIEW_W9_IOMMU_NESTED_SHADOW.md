@@ -198,7 +198,7 @@ branches off `rev/w9-iommu-nested-shadow` and carries
 `wave1/integration` @`9d0931f7f` merged in FIRST — the
 exp/cdt-revoke-cascade chain fused by union arbitration; the census
 figures in the original findings are the rev head's — the corr
-re-derives at the merged head: kernel/src **157,423** LoC in
+re-derives at the merged head: kernel/src **157,422** LoC in
 **247** files / **628** `unsafe` / **141** `asm!`, `cap/` **17,492**,
 `syscall/` **10,040**, `iommu/` **8,979**, `sched/` **7,910**,
 `space.rs` **15,562**, TRACK-U `| ` rows **529**):
