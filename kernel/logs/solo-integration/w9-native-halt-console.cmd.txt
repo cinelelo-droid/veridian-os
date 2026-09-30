@@ -57,7 +57,9 @@ SCOPE
    recount:kernel_loc tip arm 156_107→156_293.
  - TRACK-U-NATIVE-USERLAND.md: +1 END row (census 517->518).
  - docs/tracku/W9_NATIVE_HALT_CONSOLE.md (new).
- - kernel/logs/w9-native-halt-console/: serial + v1..v29 trail.
+ - kernel/logs/w9-native-halt-console/: serial + v1..v29 trail;
+   carrier-release.host-smp1-m512.log is the v30 canonical run
+   (93,326 lines — the leg streams census output until killed).
  - init/src/loader.rs: vmm_smoke stage_span.limit=3954 (carried —
    the leg ELF grew with the census legs).
  - Wire surface untouched — no ABI/§8 amendment, no manifest rebake.
