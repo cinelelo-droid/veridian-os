@@ -569,7 +569,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 516 /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */, /* Re-aim (corr-w7-sf-dma-unbind): union tip recount (509 +1 corr END row) */
+            rows, 522 /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */, /* Re-aim (corr-w7-sf-dma-unbind): union tip recount (509 +1 corr END row) */
             "TRACK-U `| ` census drifted (+1: this lane's END row)"
         );
         let last_row = tracker

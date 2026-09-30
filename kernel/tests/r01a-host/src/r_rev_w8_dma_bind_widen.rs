@@ -677,7 +677,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 519, "TRACK-U `| ` census drifted"); /* Re-aim (corr-w8-dma-bind-widen): union tip 518 +1 corr END row */
+        assert_eq!(rows, 522 /* Re-aim (merge-corr-w8-dma-bind-widen): +3 widen-chain END rows */, "TRACK-U `| ` census drifted"); /* Re-aim (corr-w8-dma-bind-widen): union tip 518 +1 corr END row */
         let last_row = ledger
             .lines()
             .filter(|line| line.starts_with("| "))
