@@ -125,7 +125,7 @@ mod tests {
         assert!(abi::is_lapse_word(abi::SYS_ERR_IPC_TIMEOUT));
         assert!(abi::is_lapse_word(u64::MAX));
         assert!(abi::is_lapse_word(abi::SYS_ERR_MSI_KIND_ABSENT));
-        assert!(!abi::is_lapse_word(u64::MAX - 22)); /* Re-aim (ipc-fase2): MAX-21 is now in-band */ /* Re-aim (ipc-fase1): MAX-20 is now in-band */
+        assert!(!abi::is_lapse_word(u64::MAX - 26)); /* Re-aim (corr-ipc-fase2): band extends to MAX-25 — below-floor starts at 26 */ /* Re-aim (ipc-fase2): MAX-21 is now in-band */ /* Re-aim (ipc-fase1): MAX-20 is now in-band */
         assert!(!abi::is_lapse_word(0));
         assert_eq!(abi::LAPSE_BAND_FLOOR, abi::SYS_ERR_IPC_WOULD_BLOCK /* Re-aim (ipc-fase2) */ /* Re-aim (ipc-fase1) */);
         // The armed census: every `pub const SYS_ERR_*` line in the
@@ -137,7 +137,7 @@ mod tests {
             .map(str::trim)
             .filter(|l| l.starts_with("pub const SYS_ERR_"))
             .collect();
-        assert_eq!(armed.len(), 21 /* Re-aim (ipc-fase2): +1 WOULD_BLOCK */ /* Re-aim (ipc-fase1): +1 NO_RECV_SLOTS */, "SYS_ERR_* alphabet drifted");
+        assert_eq!(armed.len(), 25 /* Re-aim (corr-ipc-fase2): fused-tip union census — 21 + 4 exp-irq IRQ band decls */ /* Re-aim (ipc-fase2): +1 WOULD_BLOCK */ /* Re-aim (ipc-fase1): +1 NO_RECV_SLOTS */, "SYS_ERR_* alphabet drifted");
         for line in &armed {
             let rhs = line
                 .rsplit('=')
@@ -153,7 +153,7 @@ mod tests {
                 .unwrap_or_else(|| panic!("SYS_ERR_* rhs is not a refusal literal: {line}"))
                 .parse()
                 .expect("SYS_ERR_* rhs delta is not a literal");
-            assert!(n <= 21 /* Re-aim (ipc-fase2): WOULD_BLOCK at MAX-21 joins the armed band */ /* Re-aim (ipc-fase1) */, "{line} mints a refusal BELOW the lapse floor");
+            assert!(n <= 25 /* Re-aim (corr-ipc-fase2): WOULD_BLOCK renumbered to MAX-25 — band ends at 25 */ /* Re-aim (ipc-fase2): WOULD_BLOCK at MAX-21 joins the armed band */ /* Re-aim (ipc-fase1) */, "{line} mints a refusal BELOW the lapse floor");
         }
         // The generic sentinel rides bare `u64::MAX` (no named
         // const) — the emit census (iii) owns its door-side mints.
@@ -225,7 +225,7 @@ mod tests {
             .map(str::trim)
             .filter(|l| l.starts_with("pub const SYS_ERR_"))
             .collect();
-        assert_eq!(decls.len(), 21 /* Re-aim (ipc-fase2): 20 -> 21 */ /* Re-aim (ipc-fase1): +1 NO_RECV_SLOTS */, "kernel SYS_ERR_* twin drifted");
+        assert_eq!(decls.len(), 25 /* Re-aim (corr-ipc-fase2): fused-tip union census — 21 + 4 exp-irq IRQ band decls */ /* Re-aim (ipc-fase2): 20 -> 21 */ /* Re-aim (ipc-fase1): +1 NO_RECV_SLOTS */, "kernel SYS_ERR_* twin drifted");
         for line in &decls {
             let rhs = line
                 .rsplit('=')
@@ -241,7 +241,7 @@ mod tests {
                 .unwrap_or_else(|| panic!("kernel SYS_ERR_* rhs not literal: {line}"))
                 .parse()
                 .expect("delta not literal");
-            assert!(n <= 21 /* Re-aim (ipc-fase2): WOULD_BLOCK at MAX-21 */ /* Re-aim (ipc-fase1) */, "{line} mints a kernel refusal below the floor");
+            assert!(n <= 25 /* Re-aim (corr-ipc-fase2): WOULD_BLOCK renumbered to MAX-25 */ /* Re-aim (ipc-fase2): WOULD_BLOCK at MAX-21 */ /* Re-aim (ipc-fase1) */, "{line} mints a kernel refusal below the floor");
         }
         // Every `return SYS_ERR_*` name in kernel/src resolves to one
         // of the armed decls — nothing returns a refusal the band
@@ -347,8 +347,9 @@ mod tests {
                         .take_while(|c| c.is_ascii_digit())
                         .collect();
                     if let Ok(n) = digits.parse::<u64>() {
+                        // Re-aim (corr-ipc-fase2): band extends to MAX-25 — below-floor starts at 26.
                         // Re-aim (ipc-fase2): MAX-21 armed (WOULD_BLOCK) — below-floor starts at 22.
-                        if n >= 22 {
+                        if n >= 26 {
                             hits.push(format!("{}:{} `{}`", path.display(), ln + 1, line.trim()));
                         }
                     }

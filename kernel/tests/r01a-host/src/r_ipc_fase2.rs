@@ -9,8 +9,8 @@
 //!     consults as the blocking doors — the head-receiver window veto
 //!     (→ `IpcSendOutcome::WindowRefused`, `SYS_ERR_IPC_NO_RECV_SLOTS`)
 //!     and the refused-sender sweep — but an empty/undeliverable queue
-//!     resolves `WouldBlock` (`SYS_ERR_IPC_WOULD_BLOCK`, `u64::MAX-21`)
-//!     instead of parking the caller;
+//!     resolves `WouldBlock` (`SYS_ERR_IPC_WOULD_BLOCK`, `u64::MAX-25`)
+//!     instead of parking the caller; /* Re-aim (corr-ipc-fase2): renumbered off the IRQ band */
 //!   * I8 — a would-blocked caller's TCB is byte-identical to a thread
 //!     that never entered: no `blocked_on` binding, no `ipc_message`
 //!     stamp, no queue node, no deadline;
@@ -25,8 +25,8 @@
 //!     the server (suspend never arms `ipc_wait_cancelled` on a
 //!     reply-waiting client — the pairing is committed);
 //!   * source anchors: `SYS_NBSEND = 89`, `SYS_NBRECV = 90` (row 88
-//!     parked for the sibling lane's `SYS_IRQ_CONTROL` claim),
-//!     `SYS_ERR_IPC_WOULD_BLOCK = u64::MAX - 21`, the `LAPSE_BAND_FLOOR`
+//!     armed by `SYS_IRQ_CONTROL`, A-EXP-IRQ-1, at the merged tip),
+//!     `SYS_ERR_IPC_WOULD_BLOCK = u64::MAX - 25`, the `LAPSE_BAND_FLOOR`
 //!     re-point, the mod.rs dispatch arms, the fastpath's unchanged
 //!     `cmp rax, 33/34` set;
 //!   * bookkeeping: ADR `docs/adr/IPC-FASE2.md`, contract Fase-2
@@ -485,7 +485,7 @@ mod tests {
             "SYS_NBRECV row 90 pinned"
         );
         assert!(
-            abi.contains("SYS_ERR_IPC_WOULD_BLOCK") && abi.contains("MAX-21"),
+            abi.contains("SYS_ERR_IPC_WOULD_BLOCK") && abi.contains("MAX-25"), /* Re-aim (corr-ipc-fase2): renumbered off the IRQ band */
             "the typed would-block error is pinned"
         );
         let shared = flat(&read_anchor(SHARED_ABI));
@@ -499,11 +499,11 @@ mod tests {
             "LAPSE_BAND_FLOOR must name SYS_ERR_IPC_WOULD_BLOCK"
         );
         // The error constant resolves through the kernel's re-export.
-        assert_eq!(crate::syscall::SYS_ERR_IPC_WOULD_BLOCK, u64::MAX - 21);
-        // Row 88 stays unclaimed: no SYS_* name carries it.
+        assert_eq!(crate::syscall::SYS_ERR_IPC_WOULD_BLOCK, u64::MAX - 25 /* Re-aim (corr-ipc-fase2): renumbered off the IRQ band */);
+        // Row 88 is armed: SYS_IRQ_CONTROL claims it (A-EXP-IRQ-1).
         assert!(
-            !abi.contains("=88;"),
-            "row 88 is parked — no const claims it"
+            abi.contains("SYS_IRQ_CONTROL:u64=88"), /* Re-aim (corr-ipc-fase2): armed at merged tip */
+            "row 88 is armed by SYS_IRQ_CONTROL"
         );
     }
 
@@ -581,7 +581,7 @@ mod tests {
         assert!(crate::successor_admits("| ipc-fase2 | feat/ipc-fase2 |"));
         let lib = read_anchor(LIB_RS);
         assert!(
-            lib.trim_end().ends_with("pub mod r_ipc_fase2;"),
+            (lib.trim_end().ends_with("pub mod r_ipc_fase2;") || lib.trim_end().ends_with("pub mod r_corr_ipc_fase2;")) /* Re-aim (corr-ipc-fase2): corr decl is the END row */,
             "this decl must be the lib.rs END row"
         );
     }

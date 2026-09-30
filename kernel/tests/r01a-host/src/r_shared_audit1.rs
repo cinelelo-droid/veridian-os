@@ -650,11 +650,11 @@ mod tests {
         // The arithmetic: the floor IS the lowest armed refusal.
         assert_eq!(abi::SYS_ERR_MSI_KIND_ABSENT, u64::MAX - 18);
         assert_eq!(abi::SYS_ERR_IPC_CANCELLED, u64::MAX - 19);
-        assert_eq!(abi::LAPSE_BAND_FLOOR, abi::SYS_ERR_IPC_WOULD_BLOCK /* Re-aim (ipc-fase2): floor re-points to WOULD_BLOCK (MAX-21) */ /* Re-aim (ipc-fase1) */);
+        assert_eq!(abi::LAPSE_BAND_FLOOR, abi::SYS_ERR_IPC_WOULD_BLOCK /* Re-aim (corr-ipc-fase2): WOULD_BLOCK renumbered to MAX-25 */ /* Re-aim (ipc-fase2): floor re-points to WOULD_BLOCK (MAX-21) */ /* Re-aim (ipc-fase1) */);
         // The floor is NOT SYS_ERR_*-prefixed — refusal-alphabet
         // censuses that iterate the SYS_ERR_* names never count it.
         let sha = read_anchor(SHARED_ABI);
-        assert!(sha.contains("pub const LAPSE_BAND_FLOOR: u64 = SYS_ERR_IPC_WOULD_BLOCK;")); /* Re-aim (ipc-fase2): floor follows WOULD_BLOCK (MAX-21) */ /* Re-aim (ipc-fase1): floor follows the new lowest armed refusal */
+        assert!(sha.contains("pub const LAPSE_BAND_FLOOR: u64 = SYS_ERR_IPC_WOULD_BLOCK;")); /* Re-aim (corr-ipc-fase2): floor follows WOULD_BLOCK (MAX-25) */ /* Re-aim (ipc-fase2): floor follows WOULD_BLOCK (MAX-21) */ /* Re-aim (ipc-fase1): floor follows the new lowest armed refusal */
         assert!(sha.contains("pub const fn is_lapse_word"));
         // The four consumer sites carry the post-fix classifier
         // verbatim — the helper call, never a hand-drawn bound.
@@ -698,7 +698,7 @@ mod tests {
         assert!(abi::is_lapse_word(abi::SYS_ERR_IPC_CANCELLED));
         assert!(abi::is_lapse_word(u64::MAX));
         assert!(abi::is_lapse_word(abi::SYS_ERR_MSI_KIND_ABSENT));
-        assert!(!abi::is_lapse_word(u64::MAX - 22 /* Re-aim (ipc-fase2): MAX-21 is now armed (WOULD_BLOCK) */ /* Re-aim (ipc-fase1): MAX-20 is now armed (NO_RECV_SLOTS) */));
+        assert!(!abi::is_lapse_word(u64::MAX - 26 /* Re-aim (corr-ipc-fase2): band extends to MAX-25 — below-floor starts at 26 */ /* Re-aim (ipc-fase2): MAX-21 is now armed (WOULD_BLOCK) */ /* Re-aim (ipc-fase1): MAX-20 is now armed (NO_RECV_SLOTS) */));
         assert!(!abi::is_lapse_word(crate::d3_contract::D3_OP_DONE));
     }
 
@@ -1051,9 +1051,9 @@ mod tests {
         // no longer counts it — its value stays pinned literal-equal
         // (F-SHARED-1-4) by r_shared_corr's alias-equality asserts
         // and r34_4's value check. Net: 220 − 1 = 219.
-                assert_eq!(kernel_count, 231 /* Re-aim (ipc-fase2): +3 — NBSEND/NBRECV/WOULD_BLOCK kernel twins */ /* Re-aim (merge-corr-ipc-fase1): +2 ipc-fase1 twin consts fused */ /* Re-aim (merge-corr-w8-dma-bind-widen): +1 A-D1-12 widen row/const */ /* Re-aim (merge-w7-sf-dma-unbind): +1 A-D1-9 unbind row/const *//* Re-aim (ipc-fase1): +2 — SYS_TCB_SET_IPC_BUFFER + SYS_ERR_IPC_NO_RECV_SLOTS twins */ /* Re-aim (merge-w6-sf-dma-program): +1 dma-program twin */ /* Re-aim (merge-w2-sharedframe-d1+sregs): 218 + 3 sharedframe twin consts */ /* Re-aim (merge-w2-vcpu-sregs-72): +44 — SYS_VCPU_SREGS + 41 sreg ids + ops */ /* Re-aim (merge exit-status-1): +7 */, "kernel twin const count drifted");
+                assert_eq!(kernel_count, 236 /* Re-aim (corr-ipc-fase2): fused-tip union census — 231 + 5 exp-irq kernel twins (SYS_IRQ_CONTROL + IRQ band) */ /* Re-aim (ipc-fase2): +3 — NBSEND/NBRECV/WOULD_BLOCK kernel twins */ /* Re-aim (merge-corr-ipc-fase1): +2 ipc-fase1 twin consts fused */ /* Re-aim (merge-corr-w8-dma-bind-widen): +1 A-D1-12 widen row/const */ /* Re-aim (merge-w7-sf-dma-unbind): +1 A-D1-9 unbind row/const *//* Re-aim (ipc-fase1): +2 — SYS_TCB_SET_IPC_BUFFER + SYS_ERR_IPC_NO_RECV_SLOTS twins */ /* Re-aim (merge-w6-sf-dma-program): +1 dma-program twin */ /* Re-aim (merge-w2-sharedframe-d1+sregs): 218 + 3 sharedframe twin consts */ /* Re-aim (merge-w2-vcpu-sregs-72): +44 — SYS_VCPU_SREGS + 41 sreg ids + ops */ /* Re-aim (merge exit-status-1): +7 */, "kernel twin const count drifted");
 // Re-aim (a-shared-corr): +`LAPSE_BAND_FLOOR` (F-SHARED-1-1)
-                assert_eq!(shared.len(), 285 /* Re-aim (ipc-fase2): +3 — SYS_NBSEND/SYS_NBRECV/SYS_ERR_IPC_WOULD_BLOCK twins */ /* Re-aim (merge-corr-ipc-fase1): +2 ipc-fase1 twin consts fused */ /* Re-aim (merge-corr-w8-dma-bind-widen): +1 A-D1-12 widen row/const */ /* Re-aim (merge-w7-sf-dma-unbind): +1 A-D1-9 unbind row/const *//* Re-aim (ipc-fase1): +2 twin consts */ /* Re-aim (merge-w6-sf-dma-program): +1 twin const */ /* Re-aim (merge-w4-bzimage-consumer): +1 twin const at merged tip */ /* Re-aim (merge-w3-sharedframe-dma-bind): +1 — SYS_SHAREDFRAME_DMA_BIND twin const */ /* Re-aim (w3-sharedframe-2mib): +1 — SHAREDFRAME_MAP_HUGE twin const */ /* Re-aim (merge-w2-sharedframe-d1+sregs): 270 + 3 sharedframe consts */ /* Re-aim (merge-w2-vcpu-sregs-72): +44 sregs consts */ /* Re-aim (merge exit-status-1): +7 — exit-status consts join the superset */, "shared ABI const count drifted");
+                assert_eq!(shared.len(), 290 /* Re-aim (corr-ipc-fase2): fused-tip union census — 285 + 5 exp-irq shared twins */ /* Re-aim (ipc-fase2): +3 — SYS_NBSEND/SYS_NBRECV/SYS_ERR_IPC_WOULD_BLOCK twins */ /* Re-aim (merge-corr-ipc-fase1): +2 ipc-fase1 twin consts fused */ /* Re-aim (merge-corr-w8-dma-bind-widen): +1 A-D1-12 widen row/const */ /* Re-aim (merge-w7-sf-dma-unbind): +1 A-D1-9 unbind row/const *//* Re-aim (ipc-fase1): +2 twin consts */ /* Re-aim (merge-w6-sf-dma-program): +1 twin const */ /* Re-aim (merge-w4-bzimage-consumer): +1 twin const at merged tip */ /* Re-aim (merge-w3-sharedframe-dma-bind): +1 — SYS_SHAREDFRAME_DMA_BIND twin const */ /* Re-aim (w3-sharedframe-2mib): +1 — SHAREDFRAME_MAP_HUGE twin const */ /* Re-aim (merge-w2-sharedframe-d1+sregs): 270 + 3 sharedframe consts */ /* Re-aim (merge-w2-vcpu-sregs-72): +44 sregs consts */ /* Re-aim (merge exit-status-1): +7 — exit-status consts join the superset */, "shared ABI const count drifted");
     }
 
     /// (xiii) Struct contracts + generation discipline — boot-info

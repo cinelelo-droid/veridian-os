@@ -10977,6 +10977,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_exp_irq", /* Re-aim (corr-exp-irq): corr pin mod admitted sorted */
         "r_corr_ipc_fase0", /* Re-aim (corr-ipc-fase0): this lane's pin mod admitted sorted */
         "r_corr_ipc_fase1", /* Re-aim (corr-ipc-fase1): this lane's pin mod admitted sorted */
+        "r_corr_ipc_fase2", /* Re-aim (corr-ipc-fase2): corr pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
         "r_corr_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): corr pin mod admitted sorted */
@@ -11694,6 +11695,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-exp-irq |", /* Re-aim (corr-exp-irq): this lane's ledger row admitted sorted */
         "| corr-ipc-fase0 |", /* Re-aim (corr-ipc-fase0): this lane's ledger row admitted sorted */
         "| corr-ipc-fase1 |", /* Re-aim (corr-ipc-fase1): this lane's ledger row admitted sorted */
+        "| corr-ipc-fase2 |", /* Re-aim (corr-ipc-fase2): this lane's ledger row admitted sorted */
         "| dma-unmap-tcg |", /* Re-aim (merge-w1-dma-unmap-tcg): this lane's ledger row admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's ledger row admitted sorted.
         "| corr-w1-reclaim-thread |",
@@ -12150,6 +12152,7 @@ pub fn current_value(key: &str) -> &'static str {
         // u17 help row.
         "help:cmp" => "cmp [-s] <a> <b> - byte compare",
         // kernel/src recount (246, 149_637, 574, 138). /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
+        "recount:kernel_loc" => "160_051" /* Re-aim (corr-ipc-fase2): live recount at corr head — 160_049 fused tip + 2 kernel abi.rs re-aim comment lines (248 files / 160_051 LoC / 635 unsafe / 141 asm) */,
         "recount:kernel_loc" => "160_049" /* Re-aim (merge-rev-ipc-fase2): census re-derived at fused tip — ipc-fase2 chain fused onto wave1 (live recount: 248 files / 160_049 LoC / 635 unsafe / 141 asm) */,
         "recount:kernel_loc" => "159_287", /* Re-aim (rev-w9-iommu-nested-shadow): live recount at merged tip — corr-w8-sparse tip 156_440 + w9 chain legs (+647) fused */
         "recount:kernel_loc" => "157_199" /* Re-aim (w9-iommu-nested-shadow): +647 kernel/src LoC at lane head — fl_mappings record + door legs (space.rs +283, iommu/ +351, syscall/ +13 doc rows) */,
@@ -15078,8 +15081,9 @@ pub mod r_rev_exp_irq;
 pub mod r_corr_exp_irq;
 // `r_ipc_fase2` — lane `ipc-fase2` (IPC Fase 2): the non-blocking
 // doors SYS_NBSEND (row 89)/SYS_NBRECV (row 90) + SYS_ERR_IPC_WOULD_BLOCK
-// (MAX-21) — deliver-or-refuse semantics with the caller never parked;
-// row 88 parked under the sibling lane's SYS_IRQ_CONTROL reservation;
+// (MAX-25 — renumbered off MAX-21 by corr-ipc-fase2, F-IPC2-REV-1) —
+// deliver-or-refuse semantics with the caller never parked;
+// row 88 armed by the sibling lane's SYS_IRQ_CONTROL (A-EXP-IRQ-1);
 // the reply leg's never-blocking shape confirmed + pinned. ADR at
 // docs/adr/IPC-FASE2.md; pins at
 // kernel/tests/r01a-host/src/r_ipc_fase2.rs; lane doc at
@@ -15087,11 +15091,22 @@ pub mod r_corr_exp_irq;
 // kernel/logs/solo-integration/ipc-fase2.cmd.txt. Decl appended at END.
 pub mod r_ipc_fase2;
 // `r_rev_ipc_fase2` — hostile review pins for lane `ipc-fase2`
-// (PR #121): SYS_ERR_IPC_WOULD_BLOCK = u64::MAX-21 collides with the
+// (PR #121): SYS_ERR_IPC_WOULD_BLOCK = u64::MAX-21 collided with the
 // fused SYS_ERR_IRQ band (SYS_ERR_IRQ_VECTOR owns MAX-21); the
-// lapse-floor re-point is contested and must follow the renumber;
-// stale row-88-parked claims land on an armed row. Defect pins assert
-// the FIXED shape — expected-red on this head. Review doc
+// lapse-floor re-point was contested and followed the renumber;
+// stale row-88-parked claims landed on an armed row. Defect pins assert
+// the FIXED shape — green at the corr head. Review doc
 // docs/reviews/REVIEW_IPC_FASE2.md; sidecar
 // kernel/logs/solo-integration/rev-ipc-fase2.cmd.txt. Decl at END.
 pub mod r_rev_ipc_fase2;
+// `r_corr_ipc_fase2` — corrective leg closing both review findings
+// (PR #124, REVISE 0c/1M/1m/0n) at corr/ipc-fase2 off the rev head:
+// F-IPC2-REV-1 renumbers SYS_ERR_IPC_WOULD_BLOCK MAX-21 → MAX-25
+// (first free word below the fused SYS_ERR_IRQ_* band) and re-points
+// LAPSE_BAND_FLOOR to it (below-floor words → MAX-26); F-IPC2-REV-2
+// removes PARKED_ROWS + every row-88-parked claim (row 88 armed by
+// SYS_IRQ_CONTROL). §13 record row + manifest re-baked via --amend.
+// Pins at kernel/tests/r01a-host/src/r_corr_ipc_fase2.rs; lane doc
+// docs/tracku/CORR_IPC_FASE2.md; sidecar
+// kernel/logs/solo-integration/corr-ipc-fase2.cmd.txt. Decl at END.
+pub mod r_corr_ipc_fase2;

@@ -3,18 +3,19 @@
 - **Data:** 2026-09-30
 - **Estado:** RATIFICADO — terceira fase do programa de evolução IPC.
 - **Âmbito:** `shared/src/syscall_abi.rs` (rows 89/90 + erro
-  `MAX-21`), `kernel/src/syscall/abi.rs` (twin),
+  `MAX-25`), `kernel/src/syscall/abi.rs` (twin),
   `kernel/src/ipc/endpoint.rs` (`send_nb`/`receive_nb` + variantes
   `WouldBlock`), `kernel/src/cap/space.rs` (checked-pops NB),
   `kernel/src/syscall/mod.rs` (dois arms novos),
   `kernel/tests/ipc-model/` (`NbAttempt`/`NbWouldBlock` + invariante
   I8), `kernel/tests/r01a-host/src/r_ipc_fase2.rs`, contrato
   `docs/ring0/R0_E1_RING3_ABI_CONTRACT.md`.
-- **Row 88:** reservada pela census do orquestrador para a lane
+- **Row 88:** estava reservada pela census do orquestrador para a lane
   `exp-irq` (`SYS_IRQ_CONTROL`, declarada no seu branch como `87`
-  sobre a base antiga — re-aimed a 88 no merge). Esta lane NÃO a
-  declara; `abi_gates` ganha `PARKED_ROWS = [88]` até ao merge —
-  a convenção do ipc-fase1 (row 85 parqueada, removida no merge).
+  sobre a base antiga — re-aimed a 88 no merge). No merged tip está
+  **armada** por `SYS_IRQ_CONTROL` (A-EXP-IRQ-1); `PARKED_ROWS`
+  removida no corr — a convenção do ipc-fase1 (row 85 parqueada,
+  removida no merge).
 
 ## Problema
 
@@ -74,7 +75,9 @@ implementação — a ausência é decisão de ABI da Fase 0, medida):
    recusados acordam com `pending_send_error`, e só depois a fila é
    consultada — uma cabeça recusável nunca é o resultado do poll.
 
-4. **Erro novo: `SYS_ERR_IPC_WOULD_BLOCK` (`u64::MAX - 21`).**
+4. **Erro novo: `SYS_ERR_IPC_WOULD_BLOCK` (`u64::MAX - 25` —
+   renumerado no corr-ipc-fase2 de `MAX-21`: a banda fundida
+   `SYS_ERR_IRQ_*` ocupa `MAX-21..=24`, F-IPC2-REV-1).**
    Distinto de `SYS_ERR_IPC_TIMEOUT`: TIMEOUT testemunha um wait que
    *foi* armado e expirou (a máquina de flag/purge correu);
    WOULD_BLOCK testemunha uma sondagem que *nunca* se comprometeu —
@@ -137,13 +140,15 @@ implementação — a ausência é decisão de ABI da Fase 0, medida):
 |---|---|
 | `SYS_NBSEND` | **row 89** — `RDI=ep_cptr` (Endpoint+WRITE), `RSI=word0`, `RDX=label`, `R10=extra_count`, `R8=extra_ptr` (deprecated-com-buffer), `R9=num_caps`, `R12=caps_ptr` (deprecated-com-buffer) → `0` / `SYS_ERR_IPC_WOULD_BLOCK` / `SYS_ERR_IPC_NO_RECV_SLOTS` / `MAX` |
 | `SYS_NBRECV` | **row 90** — `RDI=ep_cptr` (Endpoint+READ), `R14=out_ptr` (ignorado com buffer ligado — saída vai para `out_*`) → `word0` / `SYS_ERR_IPC_WOULD_BLOCK` / `SYS_ERR_IPC_COPYOUT` / `MAX` |
-| `SYS_ERR_IPC_WOULD_BLOCK` | **`u64::MAX - 21`** — a sondagem não encontrou peer entregável; o caller nunca bloqueou nem enfileirou. `LAPSE_BAND_FLOOR` move para o novo piso |
-| row 88 | parqueada — `SYS_IRQ_CONTROL` da lane `exp-irq` (const não declarada neste branch; `PARKED_ROWS` cobre a densidade) |
+| `SYS_ERR_IPC_WOULD_BLOCK` | **`u64::MAX - 25`** — a sondagem não encontrou peer entregável; o caller nunca bloqueou nem enfileirou. `LAPSE_BAND_FLOOR` move para o novo piso |
+| row 88 | **armada** — `SYS_IRQ_CONTROL` (A-EXP-IRQ-1) declarada = 88 no merged tip; `PARKED_ROWS` removida (F-IPC2-REV-2) |
 
 ## Novos estados / novos erros
 
-- **Erro:** `SYS_ERR_IPC_WOULD_BLOCK` (`u64::MAX-21`) — único código
-  novo; entra na tabela §2 do contrato e no piso `LAPSE_BAND_FLOOR`.
+- **Erro:** `SYS_ERR_IPC_WOULD_BLOCK` (`u64::MAX-25` — renumerado
+  no corr de `MAX-21` que colidia com `SYS_ERR_IRQ_VECTOR`) — único
+  código novo; entra na tabela §2 do contrato e no piso
+  `LAPSE_BAND_FLOOR`.
 - **Estado do modelo:** nenhum estado novo no ciclo de vida — a
   recusa de sondagem resolve o caller directamente a `Erred` **sem
   criar `Wait`** (o `NbWouldBlock` é um evento, não um estado de
@@ -174,7 +179,8 @@ binding é descartado (`reply_owed.take()` + revalidação falhada →
   sender varrido acorda com `NO_RECV_SLOTS`, NBRECV devolve
   `WouldBlock` quando a fila esgota; reply-leg pins — reply para
   cliente morto/suspenso descartado sem bloquear o servidor
-  (anchor + modelo); `PARKED_ROWS=[88]` re-aim; anchors + bookkeeping.
+  (anchor + modelo); `PARKED_ROWS` removida (row 88 armada);
+  anchors + bookkeeping.
 - `ipc-model`: `NbAttempt`/`NbWouldBlock` + I8 na exploração bounded;
   interleavings dirigidos (NB vs veto, NB vs purge, NB vs suspend);
   loom twin com a sondagem sob o hold.

@@ -263,17 +263,16 @@
 //! + replants through the recorded device-set in the same hold.
 //!
 //! IPC-FASE2: `SYS_NBSEND` takes row 89 and `SYS_NBRECV` row 90 —
-//! the non-blocking poll variants of SEND/RECV (row 88 is parked
-//! for the sibling `SYS_IRQ_CONTROL` lane — declared on
-//! exp/irq-notification, absent on this base; `PARKED_ROWS` covers
-//! the dense census). Register maps verbatim from the blocking
-//! doors (`R15` unused — the row itself is the zero-timeout); a
-//! poll with no deliverable peer returns `SYS_ERR_IPC_WOULD_BLOCK`
-//! (`u64::MAX - 21`, adjoined under the `SYS_ERR_*` tail band —
-//! `LAPSE_BAND_FLOOR` re-points to it) without queuing, stamping,
-//! or marking the caller's TCB. The head-receiver window veto
-//! applies identically (`SYS_ERR_IPC_NO_RECV_SLOTS`); a buffered
-//! NBRECV still runs the refused-sender sweep.
+//! the non-blocking poll variants of SEND/RECV (row 88 is armed by
+//! `SYS_IRQ_CONTROL`, A-EXP-IRQ-1, at the merged tip). Register
+//! maps verbatim from the blocking doors (`R15` unused — the row
+//! itself is the zero-timeout); a poll with no deliverable peer
+//! returns `SYS_ERR_IPC_WOULD_BLOCK` (`u64::MAX - 25`, adjoined
+//! under the `SYS_ERR_IRQ_*` band — `LAPSE_BAND_FLOOR` re-points
+//! to it) without queuing, stamping, or marking the caller's TCB.
+//! The head-receiver window veto applies identically
+//! (`SYS_ERR_IPC_NO_RECV_SLOTS`); a buffered NBRECV still runs
+//! the refused-sender sweep.
 //!
 
 //! ### `SYS_TCB_CONFIGURE` Notes
@@ -1033,13 +1032,16 @@ pub const SYS_ERR_IRQ_DENIED: u64 = u64::MAX - 23;
 pub const SYS_ERR_IRQ_BOUND: u64 = u64::MAX - 24;
 
 // ── IPC-FASE2 (ADR-IPC-FASE2): typed would-block refusal ────────────
+// Re-aim (corr-ipc-fase2): renumbered off `MAX-21` — the fused tip
+// arms the `SYS_ERR_IRQ_*` band at `MAX-21..=24`, so the first free
+// word below it is `MAX-25` (F-IPC2-REV-1).
 /// A `SYS_NBSEND`/`SYS_NBRECV` poll found no deliverable peer —
 /// the caller never blocked, was never queued, armed no deadline, and
 /// its TCB carries no wait residue. Distinct from `SYS_ERR_IPC_TIMEOUT`
 /// (a wait *was* armed and the deadline fired — flag/purge/consume ran)
 /// and from `u64::MAX` (the generic refusal). The word guarantees the
 /// whole no-commit shape: nothing about the caller's IPC state moved.
-pub const SYS_ERR_IPC_WOULD_BLOCK: u64 = u64::MAX - 21;
+pub const SYS_ERR_IPC_WOULD_BLOCK: u64 = u64::MAX - 25;
 // ── a-shared-corr (F-SHARED-1-1): the pull-classification floor ─────
 /// The floor of the pull-classification lapse band, declared equal to
 /// the LOWEST armed refusal in the `SYS_ERR_*` alphabet — never a
@@ -1047,10 +1049,10 @@ pub const SYS_ERR_IPC_WOULD_BLOCK: u64 = u64::MAX - 21;
 /// `u64::MAX` sit at or above it, so a bounded pull can classify any
 /// of them `Lapsed` (the reply never arrived usefully); a word below
 /// the floor is never a kernel refusal. A newly minted `SYS_ERR_*`
-/// adjoins under this tail (`u64::MAX - 21`, …) and the floor moves
+/// adjoins under this tail (`u64::MAX - 25`, …) and the floor moves
 /// down to it by name — the host pins census every armed refusal
 /// against the floor so the class cannot silently open again.
-pub const LAPSE_BAND_FLOOR: u64 = SYS_ERR_IRQ_BOUND;
+pub const LAPSE_BAND_FLOOR: u64 = SYS_ERR_IPC_WOULD_BLOCK;
 
 /// Pull-word lapse test, the single source the four pull sites consume:
 /// `w` is a transport lapse — generic `u64::MAX` or any armed

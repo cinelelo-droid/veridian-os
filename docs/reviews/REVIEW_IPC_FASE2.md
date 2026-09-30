@@ -105,3 +105,38 @@ evidence for F-IPC2-REV-1/2. The manifest was re-baked at fused tip
 under the §13 `merge-rev-ipc-fase2` amendment record (17 drifted rows
 named); census cells re-derived live: 248 files / 160_049
 `kernel/src` LoC / 635 unsafe / 141 asm.
+
+## Corrective addendum — corr-ipc-fase2
+
+Closed at `corr/ipc-fase2` (branched off the rev head — the rev
+head already carried the `wave1/integration` merge, so the corr
+merge was a no-op):
+
+- **F-IPC2-REV-1 (M)** — CLOSED. `SYS_ERR_IPC_WOULD_BLOCK`
+  renumbered `u64::MAX - 21` → `u64::MAX - 25` — the first free
+  word below the fused `SYS_ERR_IRQ_*` band (`MAX-21..=24`,
+  `SYS_ERR_IRQ_VECTOR` owns 21) — in both const twins, the
+  contract error table, the ADR, the tracku doc, the lane sidecar
+  and every pin/needle. `LAPSE_BAND_FLOOR` follows the new lowest
+  armed refusal (`SYS_ERR_IRQ_BOUND` → `SYS_ERR_IPC_WOULD_BLOCK`),
+  so the lapse class stays closed: `is_lapse_word(WOULD_BLOCK)` is
+  true and `u64::MAX - 26` is the first free word below the band.
+  `kernel/src/syscall/mod.rs` carries zero wire drift — the
+  dispatch arms return the const by name. Freeze doc §2 census
+  re-derived; §13 record row `corr-ipc-fase2` names every drifted
+  manifest row; the manifest was re-baked via the gated
+  `--amend` path.
+- **F-IPC2-REV-2 (m)** — CLOSED. `PARKED_ROWS = [88]` removed from
+  `abi_gates` (plain `enumerate` density check — the ipc-fase1
+  row-85 convention); every row-88-parked claim re-aimed to the
+  armed truth (row 88 armed by `SYS_IRQ_CONTROL`, A-EXP-IRQ-1,
+  with rows 89/90 armed alongside).
+
+`r_rev_ipc_fase2.rs` is byte-identical to the review head — the
+two `defect_*` pins flip green through the re-aimed cells; the
+live-collision-evidence pin asserting `WOULD_BLOCK == IRQ_VECTOR`
+goes red by design (it pins the old shape), classified with the
+other sibling census drift. Corr pin `r_corr_ipc_fase2.rs` +
+TRACK-U END row + sidecar `corr-ipc-fase2.cmd.txt` + lane doc
+`docs/tracku/CORR_IPC_FASE2.md` landed; suite + abi-freeze gate
+tails in the sidecar.

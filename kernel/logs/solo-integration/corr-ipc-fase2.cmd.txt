@@ -1,0 +1,47 @@
+TIMESTAMP: 2026-09-30 UTC
+BASE: d03be60f1c5b (rev/ipc-fase2 head — already carries wave1/integration)
+BRANCH: corr/ipc-fase2 (lane corr-ipc-fase2)
+VERDICT: CLOSED — corr-ipc-fase2 lands the corrective leg for
+         review PR #124 (REVISE 0c/1M/1m/0n). F-IPC2-REV-1 (major):
+         SYS_ERR_IPC_WOULD_BLOCK renumbered u64::MAX-21 ->
+         u64::MAX-25 (the first free word below the fused
+         SYS_ERR_IRQ_* band MAX-21..=24 that SYS_ERR_IRQ_VECTOR
+         owns) in both const twins + contract error table + ADR +
+         tracku + sidecar + all pins/needles; LAPSE_BAND_FLOOR
+         re-pointed SYS_ERR_IRQ_BOUND -> SYS_ERR_IPC_WOULD_BLOCK so
+         the lapse class stays closed and is_lapse_word
+         classifies again — below-floor test words -> MAX-26.
+         kernel/src/syscall/mod.rs zero wire drift (const-by-name
+         dispatch). Freeze doc §2 census re-derived + §13 record
+         row corr-ipc-fase2; manifest re-baked via --amend.
+         F-IPC2-REV-2 (minor): PARKED_ROWS=[88] machinery removed
+         (row 88 armed by SYS_IRQ_CONTROL, A-EXP-IRQ-1, at the
+         merged tip — rows 89/90 armed alongside), every
+         row-88-parked claim re-aimed (abi_gates density check,
+         lane pin, ADR/tracku/sidecar/freeze text). Both
+         defect_f_ipc2_rev_* pins flip green; zero edits to
+         r_rev_ipc_fase2.rs — its live-collision-evidence pin
+         asserting WOULD_BLOCK == IRQ_VECTOR goes red BY DESIGN.
+         Union-contradicted pin cells re-aimed in place:
+         r_ipc_fase2, r_d3_corr, r_shared_audit1, r_shared_rev1,
+         r_shared_corr, r_corr_exp_irq, r36_7.
+RE-AIM:   merged-tip census re-derived at corr head — kernel/src =
+          160_051 LoC (248 files, 635 unsafe, 141 asm; 160_049
+          fused tip + 2 abi.rs Re-aim comment lines); TRACK-U `| `
+          rows = 538; dispatch arm members = 91; freeze census =
+          100 names / 89 rows / 89 armed members + SYS_IRQ_CONTROL
+          armed at 88.
+EXPECTED-RED (classified, not chased): r_rev_ipc_fase2's own
+          bookkeeping asserts TRACK-U census 537 — the corr row's
+          +1 drifts it (sibling census drift, integrator-owned).
+          r_audit_merge4/r_audit_merge5 recount:kernel_loc arms
+          assert 159_287 — same class.
+          r_shared_corr/r_shared_rev1/r_shared_audit1
+          recount_cells_merged_truth assert (248, 158670, 635, 141)
+          — a pre-union census, red at rev head too
+          (integrator-owned drift).
+GATES:    cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --lib
+          (from /, RUST_MIN_STACK=16777216)
+          bash tools/check-abi-freeze.sh
+          python3 tools/freeze_manifest.py --amend -o conformance/abi-freeze-1.0.manifest.txt
+          cargo check -p veridian-kernel --target x86_64-unknown-none

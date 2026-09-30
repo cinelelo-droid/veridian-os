@@ -64,14 +64,15 @@ mod tests {
 // Re-aim (audit-mm-1): every union grew +1 vs the shared-corr table.
             // Re-aim (ipc-fase1): NO_RECV_SLOTS (MAX-20) is the new lowest armed refusal — the floor follows it.
             // Re-aim (corr-exp-irq): the IRQ band MAX-21..24 bottoms the union — IRQ_BOUND (MAX-24) is lowest. /* Re-aim (merge-rev-ipc-fase2): union census at merged tip */
-            sha.contains("pub const LAPSE_BAND_FLOOR: u64 = SYS_ERR_IRQ_BOUND;"),
+            // Re-aim (corr-ipc-fase2): WOULD_BLOCK renumbered to MAX-25 bottoms the union — the floor follows it.
+            sha.contains("pub const LAPSE_BAND_FLOOR: u64 = SYS_ERR_IPC_WOULD_BLOCK;"),
             "LAPSE_BAND_FLOOR no longer names the lowest armed refusal"
         );
         assert!(
             sha.contains("pub const fn is_lapse_word"),
             "is_lapse_word missing"
         );
-        assert_eq!(abi::LAPSE_BAND_FLOOR, abi::SYS_ERR_IRQ_BOUND /* Re-aim (corr-exp-irq) */); /* Re-aim (merge-rev-ipc-fase2): union census at merged tip */
+        assert_eq!(abi::LAPSE_BAND_FLOOR, abi::SYS_ERR_IPC_WOULD_BLOCK /* Re-aim (corr-ipc-fase2) */ /* Re-aim (corr-exp-irq) */); /* Re-aim (merge-rev-ipc-fase2): union census at merged tip */
         // The floor is deliberately NOT SYS_ERR_*-prefixed: refusal-
         // alphabet censuses must never count it.
         let sy_err_names: Vec<&str> = sha

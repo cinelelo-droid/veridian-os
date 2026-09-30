@@ -3,24 +3,29 @@ BASE: b538af30e (origin/wave1/integration tip)
 BRANCH: feat/ipc-fase2 (lane impl-ipc-fase2)
 VERDICT: CLOSED — IPC-FASE2 lands the non-blocking IPC variants:
          SYS_NBSEND (row 89) e SYS_NBRECV (row 90) resolvem
-         `WouldBlock` (`SYS_ERR_IPC_WOULD_BLOCK = u64::MAX - 21`)
+         `WouldBlock` (`SYS_ERR_IPC_WOULD_BLOCK = u64::MAX - 25` —
+         renumerado no corr-ipc-fase2 de `MAX-21`, que colidia com
+         `SYS_ERR_IRQ_VECTOR`, F-IPC2-REV-1)
          sem magic em R15 (R15 não usado nas duas rows novas);
          `LAPSE_BAND_FLOOR` re-aponta para WOULD_BLOCK, que passa a
-         ser a refusal armada mais baixa (MAX-22 fica a primeira
-         palavra de dados abaixo da banda). Row 88 fica parked para
-         a lane irmã exp-irq (SYS_IRQ_CONTROL). O reply leg
+         ser a refusal armada mais baixa (MAX-26 fica a primeira
+         palavra de dados abaixo da banda). Row 88 fica armada por
+         SYS_IRQ_CONTROL (A-EXP-IRQ-1) no merged tip — PARKED_ROWS
+         removida (F-IPC2-REV-2). O reply leg
          continua nunca-bloqueante: `reply_owed.take()` revalida
          `BlockedOnReceive && reply_thread == Some(server)`; em
          falha descarta a binding e `return u64::MAX` — reply para
          cliente morto/suspenso é descartado sem afetar o servidor.
          ADR em docs/adr/IPC-FASE2.md (PT), contrato ABI
          R0_E1_RING3_ABI_CONTRACT.md atualizado (banda estendida a
-         MAX-21, MAX-22 e abaixo livre/reservado), freeze doc
+         MAX-25, MAX-26 e abaixo livre/reservado), freeze doc
          ABI-FREEZE-1.0.md (99 names / 90 rows / 90 arm members),
          manifesto re-gerado (arms = 88, members = 90).
 RENUMBER: row 87 era SYS_TCB_SET_IPC_BUFFER (ipc-fase1); as novas
-          rows são 89/90 — row 88 deliberadamente parked (não carrega
-          const) para o claim SYS_IRQ_CONTROL da lane exp-irq.
+          rows são 89/90 — row 88 armada por SYS_IRQ_CONTROL
+          (A-EXP-IRQ-1) no merged tip; SYS_ERR_IPC_WOULD_BLOCK
+          renumerado MAX-21 → MAX-25 no corr-ipc-fase2 (a banda
+          SYS_ERR_IRQ_* fundida ocupa MAX-21..=24).
 RE-AIM:   censo re-derivado na ponta da lane — kernel/src =
           (248 files, 158_580 LoC, 635 unsafe, 141 asm); clusters
           arch/ 17_851, syscall/ 11_047 (49 unsafe), cap/ 17_617,

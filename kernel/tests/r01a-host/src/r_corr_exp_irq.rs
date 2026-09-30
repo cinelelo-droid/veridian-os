@@ -13,7 +13,9 @@
 //     `MAX-21..24` declared in gate order (`SYS_ERR_IRQ_VECTOR` 21,
 //     `SYS_ERR_IRQ_BADGE` 22, `SYS_ERR_IRQ_DENIED` 23,
 //     `SYS_ERR_IRQ_BOUND` 24) so `LAPSE_BAND_FLOOR` =
-//     `SYS_ERR_IRQ_BOUND` remains the lowest armed refusal; the IPC
+//     `SYS_ERR_IRQ_BOUND` was the lowest armed refusal at that
+//     tip (IPC-FASE2's WOULD_BLOCK — renumbered to `MAX-25` by
+//     corr-ipc-fase2 — now bottoms the union); the IPC
 //     band keeps `MAX-19/MAX-20`. Contract §2/§3.8, the freeze doc's
 //     §2 census/§12 member count/§13 record row, the manifest, the
 //     amendment doc and the ADR all re-aimed; own-lane and
@@ -89,7 +91,8 @@ fn flat(src: &str) -> String {
 /// F-EXPIRQ-REV-1 — the renumber: `SYS_IRQ_CONTROL` = 88 on both
 /// twins, the IRQ band occupies `MAX-21..24`, `MAX-20` stays
 /// `SYS_ERR_IPC_NO_RECV_SLOTS`, and the lapse floor names
-/// `SYS_ERR_IRQ_BOUND` (the lowest armed refusal).
+/// `SYS_ERR_IPC_WOULD_BLOCK` (the lowest armed refusal —
+/// Re-aim (corr-ipc-fase2): WOULD_BLOCK renumbered off the band).
 #[test]
 fn corr_rev1_renumber_row_88_and_band() {
     let shared = read_anchor(SHARED_ABI);
@@ -120,7 +123,7 @@ fn corr_rev1_renumber_row_88_and_band() {
         }
     }
     assert!(
-        shared.contains("pub const LAPSE_BAND_FLOOR: u64 = SYS_ERR_IRQ_BOUND;"),
+        shared.contains("pub const LAPSE_BAND_FLOOR: u64 = SYS_ERR_IPC_WOULD_BLOCK;"), /* Re-aim (corr-ipc-fase2): WOULD_BLOCK renumbered to MAX-25 bottoms the union */
         "the shared floor names the lowest armed refusal"
     );
     // Row 87 on the wire is the IPC-FASE1 union's row, not ours.
