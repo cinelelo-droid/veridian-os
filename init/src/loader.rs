@@ -2312,6 +2312,12 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // Re-aim (w9-native-halt-console, 2): the gpa writer-trap +
         // logbuf scan arms grew it one more — demand 66, band
         // 3888..3954.
+        // Re-aim (w10-guest-tick): the x2APIC LAPIC register file +
+        // LVT timer model + MSR arm grew the ELF one more page —
+        // demand 67, band 3888..3955.
+        // Re-aim (w10-guest-tick, 2): the .bss stub-page shadow +
+        // park-census dump grew it one more — demand 68, band
+        // 3888..3956.
         // Re-aim (w11-hpet-ioapic): the hpet/ioapic_guest/insn
         // trap-and-emulate legs grew the ELF two more staged slots --
         // demand 68, band 3888..3956 inside the same fence headroom.

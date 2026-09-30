@@ -265,7 +265,24 @@ pub(crate) fn vcpu_run(
         staged.or(pending)
     };
     let intr_info = match inject_vector {
-        Some(vector) => (vector as u64) | (1u64 << 31),
+        Some(vector) => {
+            // Bits[10:8] carry the VM-entry event type: 0 external,
+            // 2 NMI, 3 hardware-exception. Vectors 0-31 are
+            // architecturally exception space — no OS sources an
+            // external interrupt there — so a leg reflecting a trapped
+            // guest fault (the w9 deadly-exception bitmap exits it
+            // here) encodes HW-exception; vector 2 stays NMI (not
+            // IF-maskable — a guest parked IF=0 awaiting an ICR
+            // self-NMI would deadlock under ext-int staging).
+            let ty = if vector == 2 {
+                2u64
+            } else if vector < 32 {
+                3u64
+            } else {
+                0
+            };
+            (vector as u64) | (ty << 8) | (1u64 << 31)
+        }
         None => 0,
     };
     // VMCS_CTRL_VM_ENTRY_INTR_INFO = 0x4016 (module-private in vmx.rs).

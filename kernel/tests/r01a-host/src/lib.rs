@@ -11467,6 +11467,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w8_sparse_init_null", /* Re-aim (w8-sparse-init-null): this lane's pin mod admitted sorted */
         "r_w9_iommu_nested_shadow", /* Re-aim (w9-iommu-nested-shadow): lane pin mod admitted sorted */
         "r_w9_native_halt_console", /* Re-aim (w9-native-halt-console): this lane's pin mod admitted sorted */
+        "r_w10_guest_tick", /* Re-aim (w10-guest-tick): this lane's pin mod admitted sorted */
         "r_wave4_corr",
         "r_wave4_corr_rev1", /* Re-aim (wave4-corr-rev1): successor admits */
         "r_wave4_r2_corr", /* Re-aim (wave4-r2-corr): successor admits */
@@ -12100,6 +12101,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w8-sparse-init-null |", /* Re-aim (w8-sparse-init-null): this lane's ledger row admitted sorted */
         "| w9-iommu-nested-shadow |", /* Re-aim (w9-iommu-nested-shadow): lane ledger row admitted sorted */
         "| w9-native-halt-console |", /* Re-aim (w9-native-halt-console): this lane's ledger row admitted sorted */
+        "| w10-guest-tick |", /* Re-aim (w10-guest-tick): this lane's ledger row admitted sorted */
         "| wave-4-rev |",
         "| wave-a-c1 |", /* Re-aim (wave-a-c1): this lane's row admitted sorted */
         "| wave-a-c2 |", /* Re-aim (wave-a-c2): this lane's row admitted sorted */
@@ -12194,6 +12196,7 @@ pub fn current_value(key: &str) -> &'static str {
         // u17 help row.
         "help:cmp" => "cmp [-s] <a> <b> - byte compare",
         // kernel/src recount (246, 160_265, 574, 138). /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 160_265 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 160_265 -> 160_265 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 160_265 -> 160_265 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
+        "recount:kernel_loc" => "160_170" /* Re-aim (w10-guest-tick): fused-tip recount — merged tip 160_153 + vmxrun inject ty-encoding +17 */,
         "recount:kernel_loc" => "160_153" /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 net -112 (rights-narrowing removal + promoted-case elim) 160_265->160_153 */ /* Re-aim (merge-corr-w10-ddenv-effective-scope): fused-tip recount — wave1 160_265 + ddenv legs */ /* Re-aim (merge-corr-w9-native-halt-console): fused-tip recount — wave1 160_265 + nhc +186 */ /* Re-aim (rev-w9-native-halt-console): census re-derived at merged tip — 160_265 + w9-nhc +186 fused */ /* Re-aim (w9-native-halt-console): +186 kernel/src LoC — inject door (vm.rs pending_vector/staged_inject) + vmxrun 0x4016 consumption + census legs */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr legs at merged tip */ /* Re-aim (merge-w7-sf-dma-unbind): live recount at merged tip — iommu-merge tip 155,562 + dma-unbind chain union (+345) */,
         "recount:kernel_loc" => "160_153" /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 net -112 (rights-narrowing removal + promoted-case elim) 160_265->160_153 */ /* Re-aim (merge-corr-w10-ddenv-effective-scope): census re-derived at merged tip — rev-w10 head 160_265 ∪ wave1/integration tip (exp-irq chain fused); live recount 159,463 / 248 files */,
         "recount:kernel_loc" => "160_153" /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 net -112 (rights-narrowing removal + promoted-case elim) 160_265->160_153 */ /* Re-aim (w10-ddenv-effective-scope): +28 kernel/src LoC at lane head — dma_scope_installable single-source (iommu_wiring +19, space.rs +1, inventory_fill +8) */,
@@ -15380,6 +15383,7 @@ pub mod r_rev_ipc_fase3;
 // r_rev_ipc_fase3.rs. Sidecar
 // kernel/logs/solo-integration/corr-ipc-fase3.cmd.txt. Decl at END.
 pub mod r_corr_ipc_fase3;
+<<<<<<< HEAD
 
 // Lane `w12-pit-rtc` — the legacy timing path the guest probes
 // first: `vmm_smoke` gains `boot/pit.rs` (three-channel i8254 at
@@ -15476,3 +15480,14 @@ pub mod r_rev_w12_virtio_net;
 // successor_admits hatch.
 pub mod r_corr_w12_virtio_net;
 
+||||||| a7ca99ea6
+=======
+
+// Lane `w10-guest-tick` — LAPIC LVT timer emulation + guest
+// interrupt injection (xAPIC MMIO @0xFEE0_0000 -> x2APIC regfile,
+// TSC-deadline MSR 0x6E0, ICR sends, exception reflection +
+// vmxrun ty-encoding). Pins at
+// kernel/tests/r01a-host/src/r_w10_guest_tick.rs; sidecar at
+// kernel/logs/solo-integration/w10-guest-tick.cmd.txt. Decl at END.
+pub mod r_w10_guest_tick;
+>>>>>>> origin/impl/w10-guest-tick

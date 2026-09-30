@@ -292,99 +292,216 @@ pub fn bus_in_default(size: u64) -> u64 {
 /// PIT ch2 data port — the kernel arms mode/reload here, then polls
 /// the counter to calibrate TSC.
 pub const PIT2_DATA_PORT: u16 = 0x42;
+/// PIT ch0 data port — the `clockevent_i8253` periodic tick source.
+pub const PIT0_DATA_PORT: u16 = 0x40;
 /// PIT mode/command port — a write arms ch2 counting and resets the
 /// lobyte/hibyte read-back flip-flop.
 pub const PIT_MODE_PORT: u16 = 0x43;
 /// Port B — bit0 is the ch2 gate input.
 pub const PORT_B: u16 = 0x61;
-/// Ticks the channel spends per serviced exit: a `SYS_VCPU_RUN`
-/// round trip costs ~10 ms of wall time, and the 8254 runs at
-/// 1.19318 MHz — ≈11,932 counts. The model debits that much per
-/// serviced exit so the counter moves at the hardware-true rate the
-/// poll loop is sampling.
-pub const PIT2_TICKS_PER_EXIT: u64 = 11_932;
+/// Counts the channel spends per serviced exit. ~10 ms of wall time
+/// pass per `SYS_VCPU_RUN` round trip, but the guest-side calibration
+/// loops sample the counter through that same latency: for
+/// `pit_verify_msb`'s two-byte read to see a stable MSB the debit must
+/// stay under 256 counts/exit, and for `pit_calibrate_tsc`'s
+/// `pitcnt >= loopmin` sanity bound (loopmin = 5000 against a 59,659
+/// latch) the expiry must take at least ~5,000 reads — 11 counts/exit
+/// lands inside both windows. The model's clock is service-rate, not
+/// 1.19318 MHz wall rate: the guest measures its own tick loop.
+pub const PIT2_TICKS_PER_EXIT: u64 = 11;
 
-/// Minimal 8254 channel-2 counter — gate, reload latch, and the
-/// lobyte/hibyte read-back flip-flop. Only what `pit_calibrate_tsc`
-/// reads: `out 0x61` (gate on) -> `out 0x43` (mode0 lobyte/hibyte) ->
-/// `out 0x42` x2 (reload) -> `in 0x42` poll. A dead-bus 0xff reply
-/// never moves, so the guest's 50,000-iteration bound burned exits
-/// at service latency instead of seeing the counter walk.
+/// Minimal 8254 PIT — channel 2 (the `pit_calibrate_tsc` /
+/// `quick_pit_calibrate` consumer: `out 0x61` gate → `out 0x43` mode
+/// → `out 0x42` ×2 reload → `in 0x42`/`in 0x61` polls, OUT2 rising on
+/// terminal count) plus channel 0 (the `clockevent_i8253` periodic
+/// tick whose terminal count is the IRQ0 virtual-wire source —
+/// w10-guest-tick). The w8sine shape grew: `write_mode`/`read`/
+/// `write_data` now take the channel the port selects (0x40 → ch0,
+/// 0x42 → ch2; 0x43 picks by control-byte channel bits).
 pub struct Pit2 {
     gate: bool,
+    ch: [PitChan; 2],
+    /// Ch0 terminal counts latched until the leg injects IRQ0.
+    irq0_pending: bool,
+}
+
+/// One 8254 channel: control mode, reload latch, running count,
+/// lobyte/hibyte read-back flip-flop, and the OUT latch (mode 0:
+/// rises on terminal count; mode 2/3: pulse → reload → repeat).
+#[derive(Clone, Copy)]
+struct PitChan {
     armed: bool,
+    periodic: bool,
     high_next: bool,
     lo: u64,
     reload: u64,
     count: u64,
+    out: bool,
+}
+
+impl PitChan {
+    const fn new() -> Self {
+        PitChan {
+            armed: false,
+            periodic: false,
+            high_next: false,
+            lo: 0,
+            reload: 0x1_0000,
+            count: 0,
+            out: false,
+        }
+    }
 }
 
 impl Pit2 {
     pub const fn new() -> Self {
         Pit2 {
             gate: false,
-            armed: false,
-            high_next: false,
-            lo: 0,
-            reload: 0x1_0000,
-            count: 0,
+            ch: [PitChan::new(), PitChan::new()],
+            irq0_pending: false,
         }
     }
 
-    /// `out 0x61` — bit0 drives the gate input.
+    /// `out 0x61` — bit0 drives the ch2 gate input.
     pub fn write_gate(&mut self, value: u64) {
         self.gate = value & 1 != 0;
     }
 
-    /// `out 0x43` — channel 2 / lobyte-then-hibyte mode: arm counting
-    /// and restart the read-back flip-flop on the low byte.
-    pub fn write_mode(&mut self) {
-        self.armed = true;
-        self.high_next = false;
+    /// `out 0x43` — control word: [7:6] channel (00 → ch0 here,
+    /// 10 → ch2; 11 is read-back — no count-load side effect),
+    /// [5:4] access (11 = lo/hi), [3:1] mode (2/3 periodic,
+    /// else one-shot). Arms counting and restarts the read-back
+    /// flip-flop on the low byte.
+    pub fn write_mode(&mut self, value: u64) {
+        let sel = ((value >> 6) & 3) as usize;
+        let access = (value >> 4) & 3;
+        let mode = (value >> 1) & 7;
+        if sel == 3 || access == 0 {
+            return;
+        }
+        let idx = if sel == 0 { 0 } else { 1 };
+        let c = &mut self.ch[idx];
+        c.armed = true;
+        c.periodic = mode == 2 || mode == 3;
+        c.high_next = false;
+        c.out = false;
+        // Access mode 1/2 (lobyte-only / hibyte-only) is rare in the
+        // 6.6 boot path; the lo/hi latch assembly stays the model's
+        // single shape.
+        let _ = access;
     }
 
-    /// `out 0x42` — lobyte then hibyte assemble the reload latch; the
-    /// counter restarts from it once the high byte lands.
-    pub fn write_data(&mut self, value: u64) {
-        if self.high_next {
-            self.reload = (((value & 0xFF) << 8) | self.lo) & 0xFFFF;
-            if self.reload == 0 {
-                self.reload = 0x1_0000;
+    /// `out 0x40` (ch0) / `out 0x42` (ch2) — lobyte then hibyte
+    /// assemble the reload latch; the counter restarts from it once
+    /// the high byte lands.
+    pub fn write_data(&mut self, idx: usize, value: u64) {
+        let c = &mut self.ch[idx & 1];
+        if c.high_next {
+            c.reload = (((value & 0xFF) << 8) | c.lo) & 0xFFFF;
+            if c.reload == 0 {
+                c.reload = 0x1_0000;
             }
-            self.count = self.reload;
-            self.high_next = false;
+            c.count = c.reload;
+            c.high_next = false;
         } else {
-            self.lo = value & 0xFF;
-            self.high_next = true;
+            c.lo = value & 0xFF;
+            c.high_next = true;
         }
     }
 
-    /// One serviced exit's worth of real time, gated + armed. The
-    /// counter wraps at the reload latch like the 8254's mode 0 —
-    /// modulo the reload, so latches smaller than a whole exit's debit
-    /// (or debits spanning several periods) wrap instead of u64
-    /// underflowing (F-W8SIN-REV-2: the old `reload - (TICKS - count)`
-    /// arm dove negative for latch < ~11.9k).
+    /// One serviced exit's worth of model time. Ch2 runs while the
+    /// guest holds the gate high and is armed; its OUT latch rises on
+    /// terminal count and stays — `pit_calibrate_tsc` polls
+    /// `in 0x61` bit5 for exactly that edge, and `pit_expect_msb`
+    /// watches the MSB walk. Ch0 (the IRQ0 source) is periodic: each
+    /// wrap latches one pending tick until the leg injects it.
     pub fn tick(&mut self) {
-        if self.gate && self.armed {
-            let mut ticks = PIT2_TICKS_PER_EXIT;
-            while ticks >= self.count {
-                ticks -= self.count;
-                self.count = self.reload;
+        // Mode-0 counts through zero after OUT rises — the latch is
+        // observational only. Gating on `!out` froze the counter the
+        // first time an arm beat a latch write (count=0 → spurious
+        // terminal on tick one), and expect_msb spun to its 50000
+        // bound reading a static MSB.
+        if self.gate && self.ch[1].armed {
+            let c = &mut self.ch[1];
+            if Self::count_down(c) {
+                c.out = true;
             }
-            self.count -= ticks;
+        }
+        if self.ch[0].armed && Self::count_down(&mut self.ch[0]) {
+            self.irq0_pending = true;
+            if !self.ch[0].periodic {
+                self.ch[0].armed = false;
+                self.ch[0].out = true;
+            }
         }
     }
 
-    /// `in 0x42` — lobyte/hibyte read-back of the running count.
-    pub fn read(&mut self) -> u64 {
-        let byte = if self.high_next {
-            (self.count >> 8) & 0xFF
+    /// Ch0's pending IRQ0 — `clockevent_i8253` ticks `jiffies_64`.
+    pub fn irq0_due(&self) -> bool {
+        self.irq0_pending
+    }
+
+    /// Consume the latched IRQ0 (the leg's inject fired).
+    pub fn take_irq0(&mut self) {
+        self.irq0_pending = false;
+    }
+
+    /// Subtract one exit's debit; true on terminal count. Periodic
+    /// channels wrap at the reload latch; one-shots wrap through
+    /// 0xFFFF like hardware (OUT already latched separately). Modulo
+    /// walking keeps debits spanning several periods exact —
+    /// F-W8SIN-REV-2's underflow stays dead.
+    fn count_down(c: &mut PitChan) -> bool {
+        let mut ticks = PIT2_TICKS_PER_EXIT;
+        let mut hit = false;
+        while ticks > 0 {
+            if ticks >= c.count {
+                ticks -= c.count;
+                hit = true;
+                c.count = if c.periodic { c.reload } else { 0x1_0000 };
+            } else {
+                c.count -= ticks;
+                ticks = 0;
+            }
+        }
+        hit
+    }
+
+    /// `in 0x40` (ch0) / `in 0x42` (ch2) — lobyte/hibyte read-back of
+    /// the running count.
+    pub fn read(&mut self, idx: usize) -> u64 {
+        let c = &mut self.ch[idx & 1];
+        let byte = if c.high_next {
+            (c.count >> 8) & 0xFF
         } else {
-            self.count & 0xFF
+            c.count & 0xFF
         };
-        self.high_next = !self.high_next;
+        c.high_next = !c.high_next;
         byte
+    }
+
+    /// Park-census snapshot: ch0 (armed, count, pending IRQ0) and
+    /// ch2 (armed, count, gate, OUT2) — names which arm step never
+    /// ran when the guest parks.
+    pub fn state(&self) -> (u64, u64, u64, u64, u64, u64, u64) {
+        (
+            self.ch[0].armed as u64,
+            self.ch[0].count,
+            self.irq0_pending as u64,
+            self.ch[1].armed as u64,
+            self.ch[1].count,
+            self.gate as u64,
+            self.ch[1].out as u64,
+        )
+    }
+
+    /// `in 0x61` — the NMI/keyboard status port: bit0 echoes the ch2
+    /// gate, bit5 carries OUT2 (`pit_calibrate_tsc`'s expiry poll).
+    /// The w9 toggle hack (bit5 alternating per read) made the wait
+    /// loop exit on the first sample — a guaranteed calibration
+    /// failure; this is the real latch now.
+    pub fn read_port_b(&self) -> u64 {
+        (self.gate as u64) | ((self.ch[1].out as u64) << 5)
     }
 }
 
@@ -406,6 +523,10 @@ pub enum MsrWrite {
     /// guest userspace syscall entry needs LSTAR+KGS live, which this
     /// surface cannot author. Recorded, not faked.
     Unsupported,
+    /// x2APIC window (APIC_BASE 0x1B / TSC_DEADLINE 0x6E0 /
+    /// 0x800..=0x8FF) — the w10 LAPIC register file + LVT timer model
+    /// (`Lapic`), the leg's interrupt source.
+    Apic,
 }
 
 /// `SYS_VCPU_RUN` MSR-exit decode — `p0 = index | (write << 32)`.
@@ -438,7 +559,7 @@ pub fn cpuid_subleaf(p0: u64) -> u32 {
 /// baseline the bzImage probes. Unknown leaves read zero.
 pub fn cpuid_result(leaf: u32, _subleaf: u32) -> (u64, u64, u64, u64) {
     match leaf {
-        0 => (0x0000_000D, 0x756E_6547, 0x6C65_746E, 0x4965_6E69),
+        0 => (0x0000_0016, 0x756E_6547, 0x6C65_746E, 0x4965_6E69),
         1 => {
             // EBX[23:16]: logical processors per package (1 vcpu) —
             // the guest's smp_num_siblings source. EBX[15:8]:
@@ -470,6 +591,7 @@ pub fn cpuid_result(leaf: u32, _subleaf: u32) -> (u64, u64, u64, u64) {
             }
         }
         7 => {
+
             // EBX: FSGSBASE BMI1 BMI2 SMEP — the kernel probes these
             // for the low-level feature word. INVPCID stays out of
             // the advertised word (the carrier has no INVPCID
@@ -481,11 +603,34 @@ pub fn cpuid_result(leaf: u32, _subleaf: u32) -> (u64, u64, u64, u64) {
             // early_idt, halting with IF=0 before trap_init).
             (0, (1 << 0) | (1 << 3) | (1 << 7) | (1 << 8), 0, 0)
         }
+        0x15 => {
+            // Nominal TSC frequency: crystal Hz × numerator /
+            // denominator. The guest TSC is the host TSC passed
+            // through (~2.4 GHz) — 25 MHz × 96 = 2.4 GHz. This is
+            // what lets `cpu_khz_from_cpuid` preset lpj_fine so
+            // `calibrate_delay` skips its jiffies wait (the w10
+            // first-tick bound): honest hypervisor truth, not a
+            // device-model shim.
+            (1, 96, 25_000_000, 0)
+        }
+        0x16 => {
+            // Processor frequency info — base MHz in EAX (the
+            // secondary lpj preset source when 0x15's crystal is
+            // absent; both agree at 2400).
+            (2400, 2400, 0, 0)
+        }
         0x8000_0000 => (0x8000_0008, 0, 0, 0),
         0x8000_0001 => {
-            // EDX: SYSCALL(bit11) | NX(bit20) | LM(bit29) | RDTSCP(27).
-            let edx: u64 = (1 << 11) | (1 << 20) | (1 << 27) | (1 << 29)
-                | (1 << 0) | (1 << 8) | (1 << 26) | (1 << 29);
+            // EDX: SYSCALL(bit11) | NX(bit20) | LM(bit29).
+            // RDTSCP (bit 27) is deliberately absent: the vmcs12
+            // secondary controls don't set enable-RDTSCP, so L2's
+            // `rdtscp` #UDs — the guest patched `rdtsc_ordered` onto
+            // it and swapper died in `delay_tsc` (the v17 oops:
+            // `Code: ... <0f> 01 f9 ...`, "Attempted to kill init").
+            // With the bit clear the alternatives stay on `rdtsc`,
+            // which exits cleanly.
+            let edx: u64 = (1 << 11) | (1 << 20) | (1 << 29)
+                | (1 << 0) | (1 << 8) | (1 << 26);
             (0, 0, 0, edx)
         }
         0x8000_0002..=0x8000_0004 => {
@@ -513,6 +658,9 @@ pub fn cpuid_result(leaf: u32, _subleaf: u32) -> (u64, u64, u64, u64) {
 /// (EFER/FS/GS via the sreg door) and which are swallowed or the named
 /// wedge.
 pub fn msr_write_kind(msr: u32) -> MsrWrite {
+    if msr == LAPIC_BASE_MSR || msr == LAPIC_TSCD_MSR || (LAPIC_MSR_FIRST..=LAPIC_MSR_LAST).contains(&msr) {
+        return MsrWrite::Apic;
+    }
     match msr {
         0xC000_0080 => MsrWrite::Efer,
         0xC000_0100 => MsrWrite::FsBase,
@@ -527,6 +675,358 @@ pub fn msr_write_kind(msr: u32) -> MsrWrite {
 /// from its shadow); everything else is a benign zero.
 pub fn msr_read_kind(msr: u32) -> MsrWrite {
     msr_write_kind(msr)
+}
+
+// ── w10 LAPIC (x2APIC) LVT timer — W10-GUEST-TICK lane ─────────────
+//
+// The leg's interrupt SOURCE (w9 proved delivery; nothing sourced an
+// interrupt until this model). An x2APIC register file + LVT timer
+// debited per serviced exit — Pit2's convention. The guest declined
+// x2APIC ("IRQ remapping doesn't support X2APIC mode") and drives the
+// 0xFEE0_0000 MMIO page — a committed guest-RAM stub the leg polls per
+// exit (`mmio_sync`); the MSR window carries the same register file.
+//
+// Recorded bounds (ADR W10_GUEST_TICK): TPR stored but unarbitrated
+// (single-vector source), EOI swallowed (edge injection carries no IRR
+// bit), IRR/TMR/ISR read 0, SELF_IPI MSR swallowed. ICR self-shorthand
+// sends deliver: the BSP leg is the only destination, so a self-IPI
+// (or an explicit physical-dest-0 fixed send) latches a pending
+// injection — DM=NMI bypasses the guest's RFLAGS.IF exactly like hw.
+
+/// MSR `IA32_APIC_BASE` — modeled bits: BSP (8), x2APIC-enable (10,
+/// guest-set during `x2apic_enable`), global-enable (11), and the
+/// 0xFEE0_0000 base field pinned to what the MADT declares.
+pub const LAPIC_BASE_MSR: u32 = 0x1b;
+/// MSR `IA32_TSC_DEADLINE` — LVTT mode-10 comparator value.
+pub const LAPIC_TSCD_MSR: u32 = 0x6e0;
+/// First MSR of the x2APIC register-file window.
+pub const LAPIC_MSR_FIRST: u32 = 0x800;
+/// Last MSR of the x2APIC register-file window.
+pub const LAPIC_MSR_LAST: u32 = 0x8ff;
+/// LVT timer register (`LVTT`).
+pub const LAPIC_LVTT: u32 = 0x832;
+/// Timer initial-count (`TMICT`).
+pub const LAPIC_TMICT: u32 = 0x838;
+/// Timer current-count (`TMCCT`, read).
+pub const LAPIC_TMCCT: u32 = 0x839;
+/// Timer divide-config (`DCR`).
+pub const LAPIC_DCR: u32 = 0x83e;
+/// Interrupt Command Register (`ICR`, x2APIC; `0x300`/`0x310` xAPIC).
+pub const LAPIC_ICR: u32 = 0x830;
+/// Spurious vector + software enable (`SVR`).
+pub const LAPIC_SVR: u32 = 0x80f;
+/// LAPIC ticks debited per serviced exit — ≈250 MHz emulated LAPIC
+/// bus at the ~10 ms/exit service latency (`PIT2_TICKS_PER_EXIT`'s
+/// convention). Self-calibrating: `calibrate_APIC_clock` measures
+/// LAPIC ticks inside a PIT-ch2 window, both debited per exit.
+pub const LAPIC_TICKS_PER_EXIT: u64 = 2_500_000;
+/// Model TSC ticks per serviced exit — the
+/// `W9_PREEMPTION_TIMER_TSC` sampler quantum (30,000,000 TSC units ≈
+/// 10 ms at 3 GHz), so TSC-deadline compares in the same timebase the
+/// VMX exits quantize.
+pub const TSC_TICKS_PER_EXIT: u64 = 30_000_000;
+
+/// x2APIC register file + LVT timer.
+pub struct Lapic {
+    /// `IA32_APIC_BASE` shadow — BSP + base pinned, bits 10/11
+    /// guest-writable.
+    apic_base: u64,
+    /// Register file — offsets 0x800..=0x8FF shadowed as u32s.
+    regs: [u32; 0x100],
+    /// LVTT initial/current count + TSC accumulator + deadline.
+    tmict: u64,
+    tmcct: u64,
+    tsc_deadline: u64,
+    tsc_accum: u64,
+    /// Last TMICT value observed through the xAPIC MMIO window — the
+    /// stub page is guest RAM, so arms are detected by polling.
+    mmio_tmict_last: u32,
+    /// Last ICRL value observed through the xAPIC MMIO window — a
+    /// write is a send; same-value edge detection suffices for the
+    /// leg's one-shot self-NMI tests.
+    mmio_icrl_last: u32,
+    /// Fire latch — the IRR bit the leg's inject site consumes.
+    pending: bool,
+    /// ICR-latched fixed-mode self-IPI vector — IF-gated delivery.
+    ipi: Option<u8>,
+    /// ICR-latched DM=NMI delivery — unmaskable, lands at IF=0.
+    nmi_pending: bool,
+    /// Census: sends observed on ICR and the last raw value — the
+    /// leg reads these to prove whether the guest issued the
+    /// self-IPI at all (the local-IPI timeout's root question).
+    icr_seen: u32,
+    last_icr: u64,
+}
+
+impl Lapic {
+    pub fn new() -> Self {
+        // BSP (bit 8) + APIC global enable (bit 11) + the pinned
+        // 0xFEE0_0000 base — x2APIC-enable (bit 10) is the guest's
+        // own write.
+        let apic_base = 0xFEE0_0000u64 | (1 << 11) | (1 << 8);
+        let mut regs = [0u32; 0x100];
+        // LVER: version 0x14, MaxLVT = 5 (entries 0..=5 present).
+        regs[(0x803 - 0x800) as usize] = 0x0005_0014;
+        // Masked LVT entries read back masked — LINT0/LINT1 start
+        // masked as on reset.
+        regs[(0x835 - 0x800) as usize] = 1 << 16;
+        regs[(0x836 - 0x800) as usize] = 1 << 16;
+        Self {
+            apic_base,
+            regs,
+            tmict: 0,
+            tmcct: 0,
+            tsc_deadline: 0,
+            tsc_accum: 0,
+            mmio_tmict_last: 0,
+            mmio_icrl_last: 0,
+            pending: false,
+            ipi: None,
+            nmi_pending: false,
+            icr_seen: 0,
+            last_icr: 0,
+        }
+    }
+
+    /// xAPIC MMIO register offsets (relative to `LAPIC_STUB_GPA`).
+    pub const MMIO_SVR: usize = 0x0f0;
+    /// Interrupt Command Register low — a write here is a send.
+    pub const MMIO_ICRL: usize = 0x300;
+    /// Interrupt Command Register high — physical destination field.
+    pub const MMIO_ICRH: usize = 0x310;
+    pub const MMIO_LVTT: usize = 0x320;
+    pub const MMIO_TMICT: usize = 0x380;
+    pub const MMIO_TMCCT: usize = 0x390;
+    pub const MMIO_DCR: usize = 0x3e0;
+
+    /// Poll the guest's LAPIC MMIO window — the `0xFEE0_0000` stub
+    /// page is ordinary guest RAM, so the guest's xAPIC register
+    /// stores land in it verbatim. xAPIC and x2APIC share the LVT /
+    /// SVR / DCR / TMICT bit layouts, so the observed program feeds
+    /// the same register file (`regs` offsets are the x2APIC MSR
+    /// indices; `mmio_reg` maps the xAPIC page offset).
+    ///
+    /// Arm semantics: hw reloads TMCCT from TMICT on every TMICT
+    /// write — a write to the same value in one-shot mode is still a
+    /// re-arm, which polling cannot distinguish; the `tmcct == 0`
+    /// arm-after-drain leg covers it.
+    pub fn mmio_sync(&mut self, page: &[u8; 4096]) {
+        let rd = |o: usize| {
+            u32::from_le_bytes([page[o], page[o + 1], page[o + 2], page[o + 3]])
+        };
+        *self.reg(Self::mmio_to_msr(Self::MMIO_SVR)) = rd(Self::MMIO_SVR);
+        *self.reg(Self::mmio_to_msr(Self::MMIO_LVTT)) = rd(Self::MMIO_LVTT);
+        *self.reg(Self::mmio_to_msr(Self::MMIO_DCR)) = rd(Self::MMIO_DCR);
+        let icrl = rd(Self::MMIO_ICRL);
+        if icrl != 0 && icrl != self.mmio_icrl_last {
+            self.mmio_icrl_last = icrl;
+            self.note_icr(icrl as u64 | (u64::from(rd(Self::MMIO_ICRH)) << 32));
+        }
+        let t = rd(Self::MMIO_TMICT);
+        if t != 0 && (t != self.mmio_tmict_last || self.tmcct == 0) {
+            self.mmio_tmict_last = t;
+            self.tmict = t as u64;
+            self.tmcct = t as u64;
+        }
+    }
+
+    /// xAPIC page offset → x2APIC MSR index (registers the model
+    /// shares between the two interfaces).
+    fn mmio_to_msr(off: usize) -> u32 {
+        // xAPIC reg N lives at page offset N*16 (0x320 → 0x832,
+        // 0x0F0 → 0x80F, 0x3E0 → 0x83E).
+        LAPIC_MSR_FIRST + (off / 0x10) as u32
+    }
+
+    /// The live TMCCT value — the leg writes it back at
+    /// `MMIO_TMCCT` so `calibrate_APIC_clock` sees a countdown that
+    /// actually moves.
+    pub fn tmcct_value(&self) -> u32 {
+        self.tmcct as u32
+    }
+
+    /// Debug census tuple: (lvtt, svr, tmict, tmcct, pending).
+    pub fn state(&self) -> (u32, u32, u64, u64, bool) {
+        (
+            self.regs[(LAPIC_LVTT - LAPIC_MSR_FIRST) as usize],
+            self.regs[(LAPIC_SVR - LAPIC_MSR_FIRST) as usize],
+            self.tmict,
+            self.tmcct,
+            self.pending,
+        )
+    }
+
+    fn reg(&mut self, msr: u32) -> &mut u32 {
+        &mut self.regs[(msr - LAPIC_MSR_FIRST) as usize]
+    }
+
+    pub fn write(&mut self, msr: u32, value: u64) {
+        match msr {
+            LAPIC_BASE_MSR => {
+                // Bits 10 (x2APIC en) + 11 (global en) guest-writable;
+                // BSP + base pinned — there is no second CPU.
+                self.apic_base = (self.apic_base & !(0b11 << 10))
+                    | (value & (0b11 << 10));
+            }
+            LAPIC_TSCD_MSR => {
+                self.tsc_deadline = value;
+                // The guest writes an ABSOLUTE host-TSC deadline (it
+                // read real rdtsc ~1e13); `tsc_accum` is model time
+                // from 0. Anchoring accum at the deadline makes the
+                // due comparator fire on the next tick — the guest
+                // arms ~10-50 ms out, one serviced exit in model
+                // cadence, so ordering stays honest.
+                if value > self.tsc_accum {
+                    self.tsc_accum = value;
+                }
+            }
+            LAPIC_TMICT => {
+                // Arm: hw reloads TMCCT from TMICT on the write.
+                self.tmict = value & 0xffff_ffff;
+                self.tmcct = self.tmict;
+            }
+            LAPIC_ICR => {
+                *self.reg(msr) = value as u32;
+                self.note_icr(value);
+            }
+            LAPIC_MSR_FIRST..=LAPIC_MSR_LAST => {
+                *self.reg(msr) = value as u32;
+            }
+            _ => {}
+        }
+    }
+
+    pub fn read(&mut self, msr: u32) -> u64 {
+        match msr {
+            LAPIC_BASE_MSR => self.apic_base,
+            LAPIC_TSCD_MSR => self.tsc_deadline,
+            LAPIC_TMCCT => self.tmcct,
+            LAPIC_MSR_FIRST..=LAPIC_MSR_LAST => *self.reg(msr) as u64,
+            _ => 0,
+        }
+    }
+
+    /// xAPIC DCR divisor — encodings 0..7 → 2,4,8,16,32,64,128,1.
+    fn divisor(&self) -> u64 {
+        let dcr = self.regs[(LAPIC_DCR - LAPIC_MSR_FIRST) as usize] & 0b111;
+        [2u64, 4, 8, 16, 32, 64, 128, 1][dcr as usize]
+    }
+
+    /// Per-serviced-exit debit — same cadence as `Pit2::tick`.
+    pub fn tick(&mut self) {
+        self.tsc_accum += TSC_TICKS_PER_EXIT;
+        let lvtt = self.regs[(LAPIC_LVTT - LAPIC_MSR_FIRST) as usize];
+        let masked = lvtt & (1 << 16) != 0;
+        let vector = lvtt & 0xff;
+        // A masked/vectorless LVT expires silently — the latch only
+        // sets when the fire can actually assert.
+        let can_fire = !masked && vector != 0;
+        match (lvtt >> 17) & 0b11 {
+            0b10 => {
+                // TSC-deadline — one-shot comparator on the model TSC.
+                if can_fire && !self.pending && self.tsc_deadline != 0
+                    && self.tsc_accum >= self.tsc_deadline
+                {
+                    self.pending = true;
+                    self.tsc_deadline = 0;
+                }
+            }
+            _ => {
+                // One-shot (00) / periodic (01) — TMCCT debit. 11 is
+                // reserved; treat as one-shot, same as hw's benign
+                // reads of the other two mode bits.
+                if !can_fire || self.tmict == 0 || self.tmcct == 0 {
+                    return;
+                }
+                let elapse = LAPIC_TICKS_PER_EXIT / self.divisor();
+                if self.tmcct <= elapse {
+                    self.pending = true;
+                    if lvtt & (0b01 << 17) != 0 {
+                        // Periodic: single wrap (elapse < tmict for
+                        // any sane HZ program).
+                        self.tmcct = self.tmict - (elapse - self.tmcct);
+                    } else {
+                        self.tmcct = 0;
+                    }
+                } else {
+                    self.tmcct -= elapse;
+                }
+            }
+        }
+    }
+
+    /// A send arriving on ICR. Delivery to the lone vCPU happens for
+    /// the shorthands Self (1) and All-inclusive (2), for a targeted
+    /// send whose xAPIC dest field is the flat-logical BSP bit
+    /// (dest & 1 — `__apic_send_IPI_mask({cpu0})` takes this path: the
+    /// local-IPI NMI selftest is a targeted send, not a self
+    /// shorthand), and for a physical/x2APIC dest of 0. All-but-self
+    /// (3) never reaches the BSP; INIT/SIPI/lowest-prio stay parked.
+    fn note_icr(&mut self, value: u64) {
+        self.icr_seen = self.icr_seen.saturating_add(1);
+        self.last_icr = value;
+        let shorthand = (value >> 18) & 3;
+        let icrh = (value >> 32) as u32;
+        let dest8 = (icrh >> 24) & 0xff;
+        let self_dest = match shorthand {
+            1 | 2 => true,
+            3 => false,
+            _ => dest8 & 1 != 0 || icrh == 0,
+        };
+        if !self_dest {
+            return;
+        }
+        match (value >> 8) & 7 {
+            4 => self.nmi_pending = true,
+            0 => self.ipi = Some(value as u8),
+            _ => {}
+        }
+    }
+
+    /// An NMI send latched from ICR — delivered on the next entry
+    /// regardless of guest IF (NMI is not maskable).
+    pub fn take_nmi(&mut self) -> Option<u8> {
+        if self.nmi_pending {
+            self.nmi_pending = false;
+            Some(2)
+        } else {
+            None
+        }
+    }
+
+    /// A fixed-mode self-IPI — consumed IF-gated like the timer latch.
+    pub fn take_ipi(&mut self) -> Option<u8> {
+        self.ipi.take()
+    }
+
+    /// ICR census: (sends observed, last raw ICR value).
+    pub fn icr_state(&self) -> (u32, u64) {
+        (self.icr_seen, self.last_icr)
+    }
+
+    /// IRR-style pending check — SVR bit 8 (APIC software-enable)
+    /// gates delivery, vector + mask re-checked at consume time.
+    pub fn due(&self) -> bool {
+        if !self.pending {
+            return false;
+        }
+        let svr = self.regs[(LAPIC_SVR - LAPIC_MSR_FIRST) as usize];
+        if svr & (1 << 8) == 0 {
+            return false;
+        }
+        let lvtt = self.regs[(LAPIC_LVTT - LAPIC_MSR_FIRST) as usize];
+        lvtt & 0xff != 0 && lvtt & (1 << 16) == 0
+    }
+
+    /// The LVTT vector the leg should inject — clears the latch.
+    pub fn take_due(&mut self) -> Option<u8> {
+        if self.due() {
+            self.pending = false;
+            Some((self.regs[(LAPIC_LVTT - LAPIC_MSR_FIRST) as usize] & 0xff) as u8)
+        } else {
+            None
+        }
+    }
 }
 
 // ── Guest UART line discipline ───────────────────────────────────────

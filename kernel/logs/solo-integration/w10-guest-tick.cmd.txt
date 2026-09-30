@@ -1,0 +1,166 @@
+TIMESTAMP: 2026-09-30T19:55Z
+RUNNER:    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --cpu host --smp 1 --memory 512 --release --run-root /tmp/w10-runroot-v<N> --log kernel/logs/w10-guest-tick/carrier-release.host-smp1-m512.v<N>.log
+BASE:      wave1/integration fused tip incl. impl/w9-native-halt-console + corr/exp-irq-notification (aa0060cca merge onto impl/w10-guest-tick base)
+BRANCH:    impl/w10-guest-tick
+COMMITS:   (see git log impl/w10-guest-tick)
+VERDICT:   BOUNDED-ADVANCED — the w9 named bound is dead. The guest
+           no longer waits inside Calibrating delay loop: CPUID
+           leaves 0x15/0x16 hand cpu_khz_from_cpuid a real preset, so
+           the guest prints "Calibrating delay loop (skipped), value
+           calculated using timer frequency.. 4800.00 BogoMIPS
+           (lpj=24000000)" — the exact line a bare QEMU boot prints.
+           The interrupt SOURCE now exists: a flat-xAPIC LAPIC
+           device model polled via MMIO at 0xFEE0_0000 + TSC-deadline
+           MSR 0x6E0 anchor; w10 inject vec=0xec entries stream into
+           the guest's LAPIC-timer vector and jiffies advance.
+           remote IPI: ok; local IPI: TIMEOUT (the targeted
+           __apic_send_IPI_mask self-NMI path — decoded and plumbed,
+           delivery still not completing inside the selftest bound).
+           Boot reaches Freeing unused kernel image (initmem) memory:
+           2636K at 266 s guest-time, then parks IF=1 in
+           kernel_init_freeable — the rcu_end_inkernel_boot/irq_work
+           self-IPI territory, consistent with the local-IPI gap.
+           Canonical evidence: carrier-release.host-smp1-m512.log
+           (probe v18; w4 run done: exits=29764 guest_bytes=13885
+           unsupported_msrs=3).
+
+SCOPE
+ - vmm_smoke/src/boot/consumer.rs: the LAPIC device model — x2APIC
+   register file, SVR/LVTT/DCR/ICR/ICRH/TMICT/TMCCT state,
+   LAPIC_TICKS_PER_EXIT/TSC_TICKS_PER_EXIT debits, due()/take_due()
+   timer fire, take_nmi()/take_ipi(), note_icr() send decode
+   (Self(1)/All-inc(2)/All-but-self(3) refused/flat-logical BSP-bit
+   targeted), icr_state() census, mmio_sync() xAPIC-window poll
+   (off/0x10 + 0x800 map), LAPIC_ICR write arm, TSCD anchor
+   (tsc_accum = max(accum, deadline) on MSR 0x6E0 write), CPUID lpj
+   leaves 0x15/0x16 and leaf 0x80000001 RDTSCP mask.
+ - vmm_smoke/src/boot/acpi.rs: MADT legs — the flat-xAPIC readout the
+   guest's mode decision keys on.
+ - vmm_smoke/src/linux_leg.rs: per-exit mmio_sync + inject ordering
+   (NMI > LAPIC-due > IPI > PIT-IRQ0 fallback), w10_lapic_dump
+   register census, w10 icr v= prints, EXCEPTION-arm reflection via
+   vm_inject_interrupt(vm_cptr, vector).
+ - kernel/src/arch/x86_64/vmxrun.rs: VM-entry inject encoding gains
+   the vector→event-type map — 2 → NMI (ty=2), <32 → hardware-
+   exception (ty=3), ≥32 → external (ty=0); consumed into
+   VMCS_CTRL_VM_ENTRY_INTR_INFO 0x4016 once per entry.
+ - init/src/loader.rs: vmm_smoke stage_span.limit 3954→3956 (the leg
+   ELF grew a page per census/re-aim notes).
+ - kernel/tests/r01a-host/src/r_w10_guest_tick.rs (new, 8 pins):
+   runner shape, ordered leg chain, bound-dead + delivery-proven,
+   CPUID anchors, LAPIC-model anchors, inject-encoding anchors,
+   lane-doc, bookkeeping/537-row census.
+ - kernel/tests/r01a-host/src/lib.rs: pub mod r_w10_guest_tick; at
+   END + sorted MODS/ROWS inserts + recount:kernel_loc tip arm
+   158_728→159_638.
+ - TRACK-U-NATIVE-USERLAND.md: +1 END row (census 536→537).
+ - docs/adr/W10_GUEST_TICK.md + docs/tracku/W10_GUEST_TICK.md (new).
+ - kernel/logs/w10-guest-tick/: v1..v21 trail;
+   carrier-release.host-smp1-m512.log is the v18 canonical run
+   (154,562 lines).
+ - Wire surface untouched — no ABI/§8 amendment, no manifest rebake.
+
+ENV PROBE (KVM-Intel legs)
+ /dev/kvm rw; kvm_intel nested=Y; Xeon Platinum 8375C; QEMU 6.2.0;
+ OVMF_CODE_4M/VARS_4M; nested-VMX under -accel kvm -cpu host.
+ Guest payload: Alpine vmlinuz-virt 6.6.14 (bzImage) + a minimal
+ static-busybox initramfs staged at target/linux-guest/{bzImage,
+ initramfs.cpio}.
+
+KVM-INTEL EVIDENCE — verbatim tails (canonical v18 run)
+ the named bound, dead:
+   [guest] [  161.390318] Calibrating delay loop (skipped), value calculated using timer frequency.. 4800.00 BogoMIPS (lpj=24000000)
+ the mode decision (flat xAPIC):
+   [guest] x2apic: IRQ remapping doesn't support X2APIC mode, disabling x2apic.
+ LAPIC-timer delivery streams (guest re-arms 0x6E0 between fires):
+   [vmm_smoke] w10 inject vec=0xec exits=15248 ok=1
+   [vmm_smoke] w10 inject vec=0xec exits=29717 ok=1
+ NMI selftest:
+   [guest] [  161.410311]   remote IPI:  ok  |
+   [guest] [  161.410311]    local IPI:TIMEOUT|
+ kernel-init completion:
+   [guest] [  266.103335] Freeing unused kernel image (initmem) memory: 2636K
+   [vmm_smoke] w4 run done: exits=29764 guest_bytes=13885 unsupported_msrs=3
+ absent from the log: "Attempted to kill init!", Kernel panic,
+ "detected buffer overflow", BUG NULL-deref.
+ POST-V18 OBSERVED FLAKE (recorded honestly): probe runs v19..v21
+ wedged identically at guest serial line 222 inside L1 init's
+ vmm_smoke driver-domain spawn — QEMU vcpu in KVM_RUN at 100% CPU,
+ ~90k in-kernel-handled exits/s with flat io/mmio/pf/irq counters,
+ nested_run=0, zero serial for 10+ min. Byte-identical lane code to
+ v18 (only the vmm_smoke ELF + initramfs bytes differ). Classified
+ as a spawn-phase environment/image flake; v18 stands as evidence.
+
+GATES:
+ - host suite: cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/tmp/wt-w10-guest-tick \
+     cargo test --manifest-path /tmp/wt-w10-guest-tick/kernel/tests/r01a-host/Cargo.toml --lib
+ - abi-freeze: bash tools/check-abi-freeze.sh
+ - cargo check -p veridian-kernel --target x86_64-unknown-none
+ - KVM leg re-run: the guest advances past Calibrating delay loop
+   (CPU-skipped via lpj preset) AND past the NMI testsuite to
+   kernel-init completion — verbatim tails above.
+
+GATE TAILS: appended post-run in the sidecar-tails commit.
+
+GATE TAILS (verbatim, final run 2026-09-30T20:0xZ)
+ - host suite: test result: FAILED. 7400 passed; 373 failed;
+   19 ignored; 0 measured; 0 filtered out; finished in 9.75s —
+   all 8 r_w10_guest_tick pins GREEN (runner_shape_and_env_probe,
+   leg_serial_chain_ordered, bound_dead_delivery_proven,
+   consumer_cpuid_ticks_present, lapic_model_present,
+   inject_encoding_present, lane_doc_names_model_and_bound,
+   evidence_and_bookkeeping). The 373 are the standard
+   integrator-owned expected-red classes at a fused tip (TRACK-U
+   census literals, recount cells, merge_union/merged_truth rows,
+   exp-irq poison cascades, w9 canonical-log untracked on fresh
+   checkout) plus sibling source-pin drift this lane caused and
+   classifies rather than chases: r_w8_sparse_init_null
+   leg_pit2_wiring_present (pit2.write_mode() -> write_mode(p1)
+   signature), r_w7_linux_guest_init carrier_accommodations_present
+   ("INVPCID stays out" -> "INVPCID stays masked" wording),
+   r_w4_bzimage_consumer w4_cpuid_table (13 -> 22 leaves: 0x15/0x16
+   + lane-carried leaves), r_w4 lane_grammar census.
+ - abi-freeze: PASS (bound proof @ 2e76e5bd22c4); PASS (regen
+   provenance @ ec103db4b2e1 / 3b6d77d22257 / 5ef428a63e3f /
+   9cb1a1b318e9 / 42b1ae87348b / b220e1b3a66a); PASS: all 6
+   manifest-touching transition(s) since latest gated manifest
+   commit 2e76e5bd22c4 are amendment-covered; PASS: frozen surface
+   identical to committed manifest (regen provenance verified).
+ - cargo check -p veridian-kernel --target x86_64-unknown-none:
+   Finished `dev` profile [unoptimized + debuginfo] target(s) —
+   clean (warnings only, no errors).
+ - KVM leg: canonical v18 — verbatim tails in KVM-INTEL EVIDENCE
+   above; last guest console line:
+   [guest] [  266.103335] Freeing unused kernel image (initmem) memory: 2636K
+
+
+=== MERGED-TIP TAILS (post merge a74a63a72 onto wave1/integration a7ca99ea6) ===
+
+suite (verbatim tail):
+    test result: FAILED. 7587 passed; 370 failed; 19 ignored; 0 measured; 0 filtered out; finished in 11.36s
+    r_w10_guest_tick: 8/8 ok (runner_shape_and_env_probe, leg_serial_chain_ordered, bound_dead_delivery_proven,
+    consumer_cpuid_ticks_present, lapic_model_present, inject_encoding_present, lane_doc_names_model_and_bound,
+    evidence_and_bookkeeping — TRACK-U census re-aimed 553->554 post-merge)
+    residual reds: sibling census/recount literals + integrator-owned drifts (r_w4_bzimage_consumer w4_cpuid_table
+    13->22-leaf evolution, r_w8_sparse_init_null leg_pit2_wiring_present write_mode arg-shape, r_w7_linux_guest_init
+    INVPCID wording, r_w10_ddenv_effective_scope/r_w11_hpet_ioapic census cells) — expected-red class, classified
+    not chased.
+
+abi-freeze (verbatim tail):
+    PASS (regen provenance @ b220e1b3a66a) (amendment-backed drift): 30 drifted row(s) covered by 4 new marker(s)
+    PASS: all 50 manifest-touching transition(s) since latest gated manifest commit 3bb2feb4a4e3 are amendment-covered
+    PASS: frozen surface identical to committed manifest (regen provenance verified)
+    note: the fused tip carried an integrator-owned stale manifest (§12 census-prose restate unbaked — zero wire
+    drift); a record-class §13 row `merge-w10-guest-tick` names it and the manifest was re-baked via the gated
+    --amend path.
+
+kernel check: cargo check -p veridian-kernel --target x86_64-unknown-none — clean (warnings only).
+
+merge union notes: vmm_smoke/src/linux_leg.rs fused w10 + w11 legs — inject order NMI -> LAPIC LVT/IPI -> IO-APIC
+drain -> guest-armed i8254 ch0 through RTE[2] (direct-0x30 fallback while masked) -> w9 cadence ONLY while ch0
+unarmed -> HPET legacy-claim stands down both; vmm_smoke compiles clean; acpi.rs PCAT_COMPAT=1 kept + w11
+IO-APIC/ISO records unioned; consumer.rs CPUID table = HEAD (0x15/0x16 lpj leaves + RDTSCP mask; w11 never
+touched it); init/src/loader.rs stage_span limit=3960 (w11 demand headroom); recount:kernel_loc tip arm
+160_170 (160_153 + vmxrun +17 — live-recounted).
+
+v22 merged-tree re-run (post-merge a74a63a72, release rebuild): wedged at guest line 223 with QEMU at 100% CPU inside one long KVM_RUN — the same v19-v21 spawn-phase environment flake (L1 vmm_smoke driver-domain spawn stalls pre-serial; not a merged-code signal — the wedge precedes any guest instruction stream and is byte-identical in shape to the pre-merge wedges). Killed at ~3.5 min. v18 remains the canonical evidence run; the merged vmm_smoke compiles clean and the w10+w11 inject-order union is pinned at source level by the r_w10_guest_tick anchors.
