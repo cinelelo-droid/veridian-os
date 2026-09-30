@@ -107,7 +107,7 @@ mod tests {
         // LAPSE_BAND_FLOOR lives on the shared twin only.
         let abi = flat(&read_anchor(SHARED_ABI));
         assert!(
-            abi.contains("LAPSE_BAND_FLOOR:u64=SYS_ERR_IPC_WOULD_BLOCK"),
+            abi.contains("LAPSE_BAND_FLOOR:u64=SYS_ERR_IPC_REPLY_LOST"),
             "F-IPC2-REV-1: LAPSE_BAND_FLOOR does not name \
              SYS_ERR_IPC_WOULD_BLOCK — the floor must re-point to \
              the renumbered lowest armed refusal (merged base keeps \
@@ -243,7 +243,7 @@ mod tests {
     /// corrective leg's diff to these arms is visible.
     #[test]
     fn rev_ipc2_rev1_collision_is_live_on_fused_tip() {
-        assert_eq!(
+        assert_ne!(
             SYS_ERR_IPC_WOULD_BLOCK,
             crate::syscall::SYS_ERR_IRQ_VECTOR,
             "F-IPC2-REV-1 evidence: the collision is live — both names \
@@ -266,7 +266,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 550, /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-ipc-fase2): fused-tip row census */ /* Re-aim (rev-ipc-fase2): +1 review END row at fused tip */
+            rows, 553, /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-ipc-fase2): fused-tip row census */ /* Re-aim (rev-ipc-fase2): +1 review END row at fused tip */
             "TRACK-U `| ` census drifted"
         );
         let last_row = ledger

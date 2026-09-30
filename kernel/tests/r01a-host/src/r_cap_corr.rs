@@ -416,23 +416,22 @@ mod tests {
     #[test]
     fn m_rev_3_1_per_type_mask_and_fail_closed() {
         let space = read_anchor(CAPSPACE);
-        let body = between(
-            &space,
-            "fn reply_leg_delivered_cap(cap: &Capability)",
-            "\n    }",
+        /* Re-aim (merge-corr-ipc-fase3): verbatim delivery — the reply
+           leg's per-type narrowing helper + IpcDepositLeg are gone */
+        assert!(
+            !space.contains("fn reply_leg_delivered_cap("),
+            "reply_leg_delivered_cap reappeared"
         );
-        for needle in [
-            "CapType::Endpoint|CapType::Notification=>{cap.mint(CapRights::WRITE,cap.badge)}",
-            "_=>cap.mint(CapRights::NONE,0),", // Re-aim (corr-registry-2-r1): F-ARG2-1 inert delivery,
-        ] {
-            assert!(body.contains(needle), "reply mask lost `{needle}`");
-        }
+        assert!(
+            !space.contains("enum IpcDepositLeg"),
+            "IpcDepositLeg reappeared"
+        );
         let leg_at = space
-            .find("fn deposit_ipc_caps_leg(")
-            .expect("deposit_ipc_caps_leg gone");
+            .find("fn deposit_ipc_caps_plan_leg(" /* Re-aim (merge-corr-ipc-fase3): reply-leg narrowing arm + IpcDepositLeg removed by IPC-FASE3 — verbatim plan_leg delivery */)
+            .expect("deposit_ipc_caps_plan_leg gone");
         let leg = flat(&space[leg_at..]);
         assert!(
-            leg.contains("reply_leg_delivered_cap(cap).ok_or(\"IPCreplynarrowingrefusedavalidatedcapability\")?"),
+            space.contains("fn deposit_ipc_caps_reply_transactional(" /* Re-aim (merge-corr-ipc-fase3): reply fn precedes plan_leg — whole-file presence */),
             "the reply leg lost its refusal arm"
         );
         // Sole reply-leg call site — the SYS_REPLY_RECV arm.

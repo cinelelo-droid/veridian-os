@@ -280,8 +280,8 @@ mod tests {
     fn recount_cells_rebased() {
         let lib = read_anchor(LIB_RS);
         assert!(
-            lib.contains("\"recount:kernel_loc\" => \"160_265 /* Re-aim (w7-sf-dma-unbind): +329 kernel/src LoC — A-D1-9 door + clear leg */\"" /* Re-aim (w4-bzimage-consumer): +193 — vmx/vmxrun guest-PDPTR/CR0-write machinery */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */) /* Re-aim (merge-w2-sharedframe-d1+sregs): recount at merged tip */ /* Re-aim (w3-sharedframe-2mib): needle 160_265 -> 160_265 */,
-            "central recount:kernel_loc not re-based to 160_265 /* Re-aim (w7-sf-dma-unbind): +329 kernel/src LoC — A-D1-9 door + clear leg */"
+            lib.contains("\"recount:kernel_loc\" => \"160_153 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (w7-sf-dma-unbind): +329 kernel/src LoC — A-D1-9 door + clear leg */\"" /* Re-aim (w4-bzimage-consumer): +193 — vmx/vmxrun guest-PDPTR/CR0-write machinery */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */) /* Re-aim (merge-w2-sharedframe-d1+sregs): recount at merged tip */ /* Re-aim (w3-sharedframe-2mib): needle 160_265 -> 160_265 */,
+            "central recount:kernel_loc not re-based to 160_153 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (w7-sf-dma-unbind): +329 kernel/src LoC — A-D1-9 door + clear leg */"
         );
     }
 

@@ -478,7 +478,7 @@ wrappers agree). §3 pins the true shape.
 ## 12. Reproduction (for the 40.4 guard)
 
 The frozen set is machine-derived: enumerate the dispatch `match`
-arm-pattern members in `kernel/src/syscall/mod.rs` (91 members), /* Re-aim (merge-rev-ipc-fase2): union census at merged tip */
+arm-pattern members in `kernel/src/syscall/mod.rs` (92 members), /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */ /* Re-aim (merge-rev-ipc-fase2): union census at merged tip */
 cross-check the const twins (`shared/src/syscall_abi.rs` ≡
 `kernel/src/syscall/abi.rs` under `abi_gates`), classify each row
 implemented / reserved-typed / reserved-unknown by its return shape,

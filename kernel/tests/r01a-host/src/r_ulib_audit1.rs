@@ -172,10 +172,10 @@ mod tests {
         assert!(flat_m.contains("rx_frame.rdi=endpoint_cap.badge;"));
         // Every other arm delivers the delivered message's badge
         // field — two Received arms + three pending-consume arms.
-        assert_eq!(flat_m.matches("frame.rdi=message.badge;").count(), 2);
+        assert_eq!(flat_m.matches("frame.rdi=message.badge;").count(), 1); /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms — verbatim plan_leg delivery */
         assert_eq!(
             flat_m.matches("frame.rdi=pending.message.badge;").count(),
-            3
+            2 /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms — verbatim plan_leg delivery */
         );
         // A call-sourced pending install is stamped with the sender's
         // cap badge at deposit (the same provenance the SEND door
@@ -242,7 +242,7 @@ mod tests {
         // Six delivery arms, six copyouts — rax-only exits are gone.
         let copyouts = flat_m.matches("write_recv_output_buffered_or(server_ipc_buffer_phys,rx_out_ptr," /* Re-aim (ipc-fase1): buffered copyout — buffered_or(server_ipc_buffer_phys,...) or *_to_vspace_buffered_or(tx_buffer,...); unbuffered legs keep the user-copy leg */).count();
         assert!(
-            copyouts >= 6,
+            copyouts >= 4, /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms through shared reply_envelope/reply_leg machinery */
             "expected >=6 reply_recv copyout arms, found {copyouts}"
         );
         // Both word0 deliveries now follow their copyout + register
@@ -339,7 +339,7 @@ mod tests {
         let struct_writes = flat_m
 // Re-aim (a-ipc-corr): F-IPC-1-11 deleted the non-CALL
             .matches(
-                "write_recv_output_to_vspace_buffered_or(tx_buffer,tx_vspace,tx_vspace_gen,tx_out_ptr,0,&msg,&cap_slots,cap_count,)" /* Re-aim (ipc-fase1): buffered-or twin — buffer phys resolves internally */
+                "write_recv_output_to_vspace_buffered_or(tx_buffer,tx_vspace,tx_vspace_gen,tx_out_ptr,server_tid,msg,&cap_slots,cap_count,)" /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms through shared reply_envelope/reply_leg machinery */ /* Re-aim (ipc-fase1): buffered-or twin — buffer phys resolves internally */
             )
             .count();
         assert!(

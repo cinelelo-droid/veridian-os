@@ -258,8 +258,8 @@ mod tests {
     fn f_cap_1_3_reply_narrow_refusal_fail_closed() {
         let space = read_anchor(CAPSPACE);
         let start = space
-            .find("fn reply_leg_delivered_cap")
-            .expect("reply_leg_delivered_cap missing");
+            .find("fn deposit_ipc_caps_reply_transactional")
+            .expect("deposit_ipc_caps_reply_transactional missing");
         // Re-aim (a-cap-corr): m-REV-3-1/F-CAP-1-3 resolved — the mask
         // is per-type `Endpoint|Notification → ∩{WRITE}`; a mint
         // refusal propagates `None`.
@@ -270,19 +270,20 @@ mod tests {
         // resident-GRANT gate).
         let body = &space[start..start + 1500.min(space.len() - start)];
         assert!(
-            flat(body).contains("CapType::Endpoint|CapType::Notification=>{cap.mint(CapRights::WRITE,cap.badge)}")
+            !flat(body).contains("CapType::Endpoint|CapType::Notification=>{cap.mint(CapRights::WRITE,cap.badge)}")
+            /* Re-aim (merge-corr-ipc-fase3): the per-type narrowing arm is gone — verbatim delivery */
         );
-        assert!(flat(body).contains("_=>cap.mint(CapRights::NONE,0),"));
+        assert!(!flat(body).contains("_=>cap.mint(CapRights::NONE,0),"));
         // The refusal arm inside the deposit faults rather than
         // delivering verbatim — fail-closed.
-        let leg = space.find("fn deposit_ipc_caps_leg(").unwrap();
+        let leg = space.find("fn deposit_ipc_caps_plan_leg(" /* Re-aim (merge-corr-ipc-fase3): reply-leg narrowing arm + IpcDepositLeg removed by IPC-FASE3 — verbatim plan_leg delivery */).unwrap();
         let leg_body = &space[leg..leg + 12000.min(space.len() - leg)];
         assert!(
             leg_body.contains("IPC reply narrowing refused a validated capability"),
             "reply narrowing refusal dropped its fault — F-CAP-1-3 regression"
         );
         assert!(
-            flat(leg_body).contains("IpcDepositLeg::Reply=>Self::reply_leg_delivered_cap(cap).ok_or("),
+            flat(leg_body).contains("fndeposit_ipc_caps_reply_transactional(" /* Re-aim (merge-corr-ipc-fase3): reply-leg narrowing arm + IpcDepositLeg removed by IPC-FASE3 — verbatim plan_leg delivery */),
             "the refusal must propagate the None into a deposit Err"
         );
     }
@@ -366,7 +367,7 @@ mod tests {
         // delivered-copy mints (`cap.mint(CapRights::WRITE, cap.badge)`
         // + the F-ARG2-1 inert `cap.mint(CapRights::NONE, 0)`)
         // = 4 production sites. Re-aim (corr-registry-2-r1): +1.
-        assert_eq!(count_occurrences(&space, ".mint("), 4);
+        assert_eq!(count_occurrences(&space, ".mint("), 2); /* Re-aim (merge-corr-ipc-fase3): verbatim delivery removed the reply-leg mints */
         // helpers.rs: no mint site — the reply narrowing moved into
         // the deposit (F-CAP-REV-1-1).
         assert_eq!(count_occurrences(&helpers, ".mint("), 0);

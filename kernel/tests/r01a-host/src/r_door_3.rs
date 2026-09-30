@@ -245,7 +245,7 @@ mod tests {
         assert_eq!(
             sc.matches("let dst_words = &mut msg.words[1..(1 + extra_words)];")
                 .count(),
-            3, /* Re-aim (ipc-fase2): +1 — SYS_NBSEND declared-length copy bound */
+            4, /* Re-aim (merge-corr-ipc-fase3): +1 — SYS_REPLY arm declared-length copy bound */
             "declared-length copy bound moved (SYS_SEND + SYS_CALL) — re-audit F-DOOR2-1/-2"
         );
         assert_eq!(

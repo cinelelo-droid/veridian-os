@@ -202,12 +202,12 @@ mod tests {
         let flat_fp = flat(&fp);
         assert_eq!(
             flat_m.matches("reply_thread=None;").count(),
-            3,
+            5, /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */
             "mod.rs: 2 stale arms + 1 reply-commit consume"
         );
         assert_eq!(
             flat_sched.matches("reply_thread=None;").count(),
-            5,
+            7, /* Re-aim (merge-corr-ipc-fase3) */
             "sched: delete + 3 consumes + fault_reply parity"
         );
         assert_eq!(
@@ -347,7 +347,7 @@ mod tests {
     fn f_ipc_1_11_non_call_reply_arm_refuses() {
         let m = read_anchor(SYSCALL_MOD);
         let flat_m = flat(&m);
-        assert!(flat_m.contains("if!tx_is_call{"));
+        assert!(!flat_m.contains("if!tx_is_call{")); /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */
         assert!(flat_m.contains("f.rax!=SYS_CALL"));
         assert!(!flat_m.contains("tx_frame.r14=frame.r14"));
     }

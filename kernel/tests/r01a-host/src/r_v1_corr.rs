@@ -109,7 +109,7 @@ mod tests {
         // The reply arm resolves the resident caps and stores them
         // verbatim — narrowing happens inside the deposit, not here.
         assert!(
-            ksys.contains("Ok(caps)=>{//A-V1-1+F-CAP-REV-1-1"),
+            ksys.contains("Ok(caps)=>{//IPC-FASE3(ADR-IPC-FASE3):" /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms through shared reply_envelope/reply_leg machinery */),
             "the reply arm's resolve→store shape moved"
         );
         // The send/call arms still install verbatim — `Ok(caps)` with
@@ -125,13 +125,12 @@ mod tests {
         // the deposit (F-CAP-1-3); the A-V1-1 narrowing semantics
         // (WRITE-only channel caps on the reply leg) are preserved.
         for needle in [
-            "fnreply_leg_delivered_cap(cap:&Capability)->Option<Capability>{",
-            "CapType::Endpoint|CapType::Notification=>{cap.mint(CapRights::WRITE,cap.badge)}",
-            "_=>cap.mint(CapRights::NONE,0),", // Re-aim (corr-registry-2-r1): F-ARG2-1 inert delivery,
-            "ok_or(\"IPCreplynarrowingrefusedavalidatedcapability\")?",
+            "fndeposit_ipc_caps_reply_transactional(", /* Re-aim (merge-corr-ipc-fase3): verbatim plan_leg delivery */
+            "fndeposit_ipc_caps_plan_leg(",
         ] {
             assert!(space.contains(needle), "reply mask lost `{needle}`");
         }
+        assert!(!space.contains("fnreply_leg_delivered_cap("), "the eliminated narrowing arm resurfaced");
         // mint() is the rights-masked path the fix leans on: rights
         // intersect, GRANT is a precondition on the SOURCE, Endpoint
         // badges mint verbatim.

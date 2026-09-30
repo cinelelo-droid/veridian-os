@@ -173,11 +173,11 @@ mod tests {
             assert!(body.contains(needle), "reply mask lost `{needle}`");
         }
         let leg_start = space
-            .find("fn deposit_ipc_caps_leg(")
-            .expect("deposit_ipc_caps_leg gone");
+            .find("fn deposit_ipc_caps_plan_leg(" /* Re-aim (merge-corr-ipc-fase3): reply-leg narrowing arm + IpcDepositLeg removed by IPC-FASE3 — verbatim plan_leg delivery */)
+            .expect("deposit_ipc_caps_plan_leg gone");
         let leg = flat(&space[leg_start..]);
         assert!(
-            leg.contains("IpcDepositLeg::Reply=>Self::reply_leg_delivered_cap(cap).ok_or("),
+            space.contains("fn deposit_ipc_caps_reply_transactional(" /* Re-aim (merge-corr-ipc-fase3): reply-leg narrowing arm + IpcDepositLeg removed by IPC-FASE3 — verbatim plan_leg delivery */),
             "the reply leg lost its narrowing arm"
         );
         // The helper is gone — the narrowing lives inside the deposit.
@@ -224,9 +224,12 @@ mod tests {
         assert!(fspace.contains(
             "delivered[index].as_ref().expect(\"validatedIPCcap\")"
         ));
-        assert!(fspace.contains(
+        /* Re-aim (merge-corr-ipc-fase3): verbatim delivery — no
+           narrowing refusal arm remains to fault. */
+        assert!(!fspace.contains(
             "ok_or(\"IPCreplynarrowingrefusedavalidatedcapability\")?"
         ));
+        assert!(fspace.contains("delivered[index]=Some(cap.clone());"));
     }
 
     // ── F-CAP-1-4: the surviving CDT bound ───────────────────────────
@@ -387,7 +390,7 @@ mod tests {
         // F-CAP-REV-1-1 ordering: the gate runs on the resident cap
         // BEFORE the delivered copy is narrowed.
         let narrow_pos = body
-            .find("delivered[index]=Some(matchleg{")
+            .find("delivered[index]=Some(cap.clone());")
             .expect("delivered-copy staging missing");
         assert!(
             grant_pos < narrow_pos,

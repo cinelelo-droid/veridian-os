@@ -143,7 +143,7 @@ fn corr_rev2_reply_leg_restores_reply_owed() {
         .expect("the reply leg");
     let after = &m[leg..];
     let refused = after
-        .find("ifletcrate::cap::space::DepositCommitError::WindowRefused(err)=err")
+        .find("Err(crate::cap::space::DepositCommitError::WindowRefused(err))=>{ /* Re-aim (merge-corr-ipc-fase3) */")
         .expect("reply-leg WindowRefused arm");
     let arm = &after[refused..refused + 1800];
     let ret = arm
@@ -301,7 +301,7 @@ fn tracker_census() {
         .filter(|line| line.starts_with("| "))
         .count();
     assert_eq!(
-        rows, 550 /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-exp-revoke): merged-tip ledger census re-derived first-hand */, /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        rows, 553 /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-exp-revoke): merged-tip ledger census re-derived first-hand */, /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
         "TRACK-U `| ` census drifted"
     );
     let last_row = tracker

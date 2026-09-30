@@ -139,14 +139,14 @@ fn corr_rev1_floor_follows_the_renumber() {
     assert!(abi::is_lapse_word(abi::SYS_ERR_IRQ_BOUND));
     assert!(abi::is_lapse_word(u64::MAX));
     assert!(
-        !abi::is_lapse_word(u64::MAX - 26),
+        !abi::is_lapse_word(u64::MAX - 27 /* Re-aim (merge-corr-ipc-fase3): below-floor probe — MAX-26 armed (REPLY_LOST) */),
         "MAX-26 must be the first free word below the band"
     );
     assert!(!abi::is_lapse_word(0));
     let sha = read_anchor(SHARED_ABI);
     assert!(
         flat(&sha).contains(
-            "LAPSE_BAND_FLOOR:u64=SYS_ERR_IPC_WOULD_BLOCK"
+            "LAPSE_BAND_FLOOR:u64=SYS_ERR_IPC_REPLY_LOST"
         ),
         "shared twin floor must be re-pointed to WOULD_BLOCK"
     );
@@ -213,7 +213,7 @@ fn corr_evidence_and_bookkeeping() {
         "F-IPC2-REV-1",
         "F-IPC2-REV-2",
         "corr/ipc-fase2",
-        "160_265",
+        "160_153" /* Re-aim (merge-corr-ipc-fase3): live recount — verbatim-delivery consolidation */,
         "544" /* Re-aim (merge-corr-ipc-fase2): fused-tip row census */,
     ] {
         assert!(own_row.contains(needle), "corr row missing {needle}");
@@ -272,7 +272,7 @@ fn corr_evidence_and_bookkeeping() {
         "BRANCH: corr/ipc-fase2",
         "VERDICT: CLOSED",
         "GATES:",
-        "160_265",
+        "160_153" /* Re-aim (merge-corr-ipc-fase3): live recount — verbatim-delivery consolidation */,
         "corr-ipc-fase2",
     ] {
         assert!(sidecar.contains(needle), "sidecar missing {needle}");

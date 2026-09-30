@@ -724,7 +724,7 @@ mod tests {
         // normative floor lives on the shared twin.
         let shared = flat(&read_anchor(SHARED_ABI));
         assert!(
-            shared.contains("LAPSE_BAND_FLOOR:u64=SYS_ERR_IPC_WOULD_BLOCK")
+            shared.contains("LAPSE_BAND_FLOOR:u64=SYS_ERR_IPC_REPLY_LOST")
                 || shared.contains("LAPSE_BAND_FLOOR:u64=u64::MAX-25"), /* Re-aim (merge-corr-ipc-fase2): floor re-points to WOULD_BLOCK — renumbered to MAX-25 at corr */
             "the error-band floor tracks the new member"
         );
@@ -768,7 +768,7 @@ mod tests {
         let sc = flat(&read_anchor(SYSCALL_MOD));
         assert_eq!(
             sc.matches("read_send_words(binding.phys").count(),
-            3 /* Re-aim (ipc-fase2): 2 -> 3 */,
+            4, /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */
             "SYS_SEND + SYS_CALL read buffered extra words"
         );
         assert!(
@@ -829,7 +829,7 @@ mod tests {
     fn defect_M_ipc1_rev2_reply_refusal_restores_reply_owed() {
         let sc = flat(&read_anchor(SYSCALL_MOD));
         let arm_at = sc
-            .find("ifletcrate::cap::space::DepositCommitError::WindowRefused(err)=err{")
+            .find("Err(crate::cap::space::DepositCommitError::WindowRefused(err))=>{" /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */)
             .expect("reply-leg WindowRefused arm");
         let arm_end = sc[arm_at..]
             .find("returnSYS_ERR_IPC_NO_RECV_SLOTS")

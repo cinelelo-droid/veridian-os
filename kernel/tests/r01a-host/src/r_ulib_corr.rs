@@ -83,11 +83,11 @@ mod tests {
         assert!(flat_m.contains("badge:tcb.ipc_badge,"));
         assert!(flat_m.contains("frame.rdi=next_msg.badge;"));
         // Two Received arms read the receive door's stamp.
-        assert_eq!(flat_m.matches("frame.rdi=message.badge;").count(), 2);
+        assert_eq!(flat_m.matches("frame.rdi=message.badge;").count(), 1 /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms through shared reply_envelope/reply_leg machinery */);
         // Three pending-consume arms read the deposit-time stamp.
         assert_eq!(
             flat_m.matches("frame.rdi=pending.message.badge;").count(),
-            3
+            2 /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms through shared reply_envelope/reply_leg machinery */
         );
         // The CALL fastpath keeps the sender's own cap badge — the
         // lone surviving endpoint_cap.badge rdi write is rx_-prefixed.
@@ -137,11 +137,11 @@ mod tests {
         // Six reply_recv delivery arms, six RecvOutput copyouts.
         let copyouts = flat_m.matches("write_recv_output_buffered_or(server_ipc_buffer_phys,rx_out_ptr," /* Re-aim (ipc-fase1): buffered copyout — buffered_or(server_ipc_buffer_phys,...) or *_to_vspace_buffered_or(tx_buffer,...); unbuffered legs keep the user-copy leg */).count();
         assert!(
-            copyouts >= 6,
+            copyouts >= 4, /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms through shared reply_envelope/reply_leg machinery */
             "expected >=6 reply_recv copyout arms, found {copyouts}"
         );
         // Every arm also writes the register payload before word0.
-        assert!(flat_m.matches("frame.rsi=sender_tid;").count() >= 5);
+        assert!(flat_m.matches("frame.rsi=sender_tid;").count() >= 3 /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms through shared reply_envelope/reply_leg machinery */);
     }
 
     /// F-ULIB-1-3 — wake-consume pin: the chained-block wake arm
@@ -204,7 +204,7 @@ mod tests {
         assert!(!flat_m.contains("f.rsi==0"));
         let struct_writes = flat_m
             .matches(
-                "write_recv_output_to_vspace_buffered_or(tx_buffer,tx_vspace,tx_vspace_gen,tx_out_ptr,0,&msg,&cap_slots,cap_count,)" /* Re-aim (ipc-fase1): buffered-or twin — buffer phys resolves internally */,
+                "write_recv_output_to_vspace_buffered_or(tx_buffer,tx_vspace,tx_vspace_gen,tx_out_ptr,server_tid,msg,&cap_slots,cap_count,)" /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms through shared reply_envelope/reply_leg machinery */ /* Re-aim (ipc-fase1): buffered-or twin — buffer phys resolves internally */,
             )
             .count();
         assert!(

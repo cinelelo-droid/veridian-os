@@ -73,7 +73,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 550 /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (corr-w10-ddenv-effective-scope): fused-tip census — rev 534 + exp-irq chain 3 + corr END row */ /* Re-aim (w10-ddenv-effective-scope): +1 lane END row */,
+            rows, 553 /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (corr-w10-ddenv-effective-scope): fused-tip census — rev 534 + exp-irq chain 3 + corr END row */ /* Re-aim (w10-ddenv-effective-scope): +1 lane END row */,
             "TRACK-U `| ` census drifted (+1: this lane's END row)"
         );
         let last_row = ledger

@@ -241,13 +241,15 @@ mod tests {
             "the reply arm's reply-leg deposit moved"
         );
         for needle in [
-            "fnreply_leg_delivered_cap(cap:&Capability)->Option<Capability>{",
-            "CapType::Endpoint|CapType::Notification=>{cap.mint(CapRights::WRITE,cap.badge)}",
-            "_=>cap.mint(CapRights::NONE,0),", // Re-aim (corr-registry-2-r1): F-ARG2-1 inert delivery,
-            "ok_or(\"IPCreplynarrowingrefusedavalidatedcapability\")?",
+            "fndeposit_ipc_caps_reply_transactional(", /* Re-aim (merge-corr-ipc-fase3): IPC-FASE3 eliminated the reply-leg narrowing arm — caps deliver verbatim through deposit_ipc_caps_plan_leg */
+            "fndeposit_ipc_caps_plan_leg(", /* Re-aim (merge-corr-ipc-fase3): IPC-FASE3 eliminated the reply-leg narrowing arm — caps deliver verbatim through deposit_ipc_caps_plan_leg */
         ] {
-            assert!(space.contains(needle), "reply mask lost `{needle}`");
+            assert!(flat(&space).contains(needle), "reply mask lost `{needle}`");
         }
+        assert!(
+            !flat(&space).contains("fnreply_leg_delivered_cap("),
+            "the eliminated reply-leg narrowing arm resurfaced"
+        );
         // Host-side model: the deposited door mint's rights intersect
         // the reply mask — READ (the recv gate) and GRANT (the
         // transfer + mint gates) can never survive to the resolver.
