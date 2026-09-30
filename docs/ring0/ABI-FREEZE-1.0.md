@@ -48,13 +48,14 @@ does not have to re-litigate them.
 
 - **75 implemented rows** — rows **0–66, 70–77**: every
   allocated row has a dispatch arm. Frozen with the arg/out/error/auth
-  shape of §3–§4 verbatim. Eight more implemented rows exist outside the
-  §3 table space — row **78** `SYS_SHAREDFRAME_PROTECT` (A-D1-4), row
+  shape of §3–§4 verbatim. Nine more implemented rows exist outside
+  the §3 table space — row **78** `SYS_SHAREDFRAME_PROTECT` (A-D1-4), row
   **79** `SYS_SHAREDFRAME_DMA_BIND` (A-D1-3), row
   **80** `SYS_TCB_EXIT_STATUS` (ADR-0013), rows
   **81–83** `SYS_SHAREDFRAME_{DERIVE,MAP,UNMAP}` (A-D1-1), row
-  **84** `SYS_SHAREDFRAME_DMA_PROGRAM` (A-D1-8), and row
-  **85** `SYS_SHAREDFRAME_DMA_UNBIND` (A-D1-9) — each armed
+  **84** `SYS_SHAREDFRAME_DMA_PROGRAM` (A-D1-8), row
+  **85** `SYS_SHAREDFRAME_DMA_UNBIND` (A-D1-9), and row
+  **86** `SYS_SHAREDFRAME_DMA_WIDEN` (A-D1-12) — each armed
   by its §13 amendment; their semantics live in the amendment records,
   not §3.
 - **3 reserved-typed rows** — rows **67–69**: the
@@ -65,9 +66,9 @@ does not have to re-litigate them.
   is served; re-aimed at A-D1-3 — row 79 is served; re-aimed at
   A-D1-4 — row 78 is served, §13.)
 - **0 reserved-unknown rows.** The `_` arm returning `u64::MAX` serves
-  only numbers outside the declared set (≥86 and any undeclared
-  number; rows 78–85 were served-armed by A-D1-4, A-D1-3,
-  ADR-0013, A-D1-1, A-D1-8 and A-D1-9, §13).
+  only numbers outside the declared set (≥87 and any
+  undeclared number; rows 78–86 were served-armed by A-D1-4,
+  A-D1-3, ADR-0013, A-D1-1, A-D1-8, A-D1-9 and A-D1-12, §13).
 - **1 named-not-consumed slot** — recorded in its slot, not
   allocated: **A-37-1 `SYS_DMA_DOMAIN_SET_NOTIFY` @67** (name parked per
   DQ-37-2(a); `notification` field `None` everywhere). A parked name
@@ -77,26 +78,29 @@ does not have to re-litigate them.
 - **0 dead rows.** Implemented-but-unserved rows are frozen honestly
   (§10).
 
-Const twin: **95 `pub const SYS_*` names over 86 rows** — the
+Const twin: **96 `pub const SYS_*` names over 87 rows** — the
 `SYS_DEVICE_RESERVED_*` aliases dual-name rows 71–79 beside their
 served names (row 79's alias names `SYS_SHAREDFRAME_DMA_BIND`'s
 row; deliberate allocation history — `abi_gates` asserts twin
 parity).
-**86 dispatch arm-pattern members** in the frozen `match` (amended at
+**87 dispatch arm-pattern members** in the frozen `match` (amended at
 a-shared-corr — the 72/78/79 reserved-door alternation arm; at
 A-D1-1 — the three SharedFrame door arms; at A-D1-3 — the
 `SYS_SHAREDFRAME_DMA_BIND` arm adjoined; at A-D1-4 — the
 `SYS_SHAREDFRAME_PROTECT` arm adjoined and the now-empty 78|79
 alternation arm removed outright; at A-D1-8 — the
 `SYS_SHAREDFRAME_DMA_PROGRAM` arm adjoined; at A-D1-9 — the
-`SYS_SHAREDFRAME_DMA_UNBIND` arm adjoined, §13).
-**86 dispatch arm-pattern members** in the frozen `match` (amended at
+`SYS_SHAREDFRAME_DMA_UNBIND` arm adjoined; at A-D1-12 — the
+`SYS_SHAREDFRAME_DMA_WIDEN` arm adjoined, §13).
+**87 dispatch arm-pattern members** in the frozen `match` (amended at
 a-shared-corr — the reserved-door alternation arm; at A-D1-1 — the
 three SharedFrame door arms; at a-30-1 — the `SYS_VCPU_SREGS` arm
 adjoined and the alternation re-aimed; at A-D1-4 — the
 `SYS_SHAREDFRAME_PROTECT` arm adjoined and the alternation re-aimed
 again; at A-D1-8 — the `SYS_SHAREDFRAME_DMA_PROGRAM` arm adjoined;
-at A-D1-9 — the `SYS_SHAREDFRAME_DMA_UNBIND` arm adjoined, §13).
+at A-D1-9 — the
+`SYS_SHAREDFRAME_DMA_UNBIND` arm adjoined; at A-D1-12 — the
+`SYS_SHAREDFRAME_DMA_WIDEN` arm adjoined, §13).
 
 Lineage of the twin census (recorded cells, §13): at the a-30-1
 boundary — **87 `pub const SYS_*` names over 80 rows** /
@@ -108,10 +112,14 @@ boundary — **94 `pub const SYS_*` names over 85 rows** /
 **85 dispatch arm-pattern members** (row 84 armed, past the SharedFrame
 block); at the A-D1-11 boundary — unchanged (row 84's program coverage
 widened to the bound device-set; the census figures carry verbatim);
-at the A-D1-9 boundary — **95 `pub const SYS_*` names over 86
-rows** / **86 dispatch arm-pattern members** (row 85 armed, past row
-84's program door); the current set above — each amended census
-replaces its predecessor.
+at the A-D1-9 boundary —
+**95 `pub const SYS_*` names over 86 rows** /
+**86 dispatch arm-pattern members** (row 85 armed, past row 84's
+program door); at the A-D1-12 boundary —
+**96 `pub const SYS_*` names over 87 rows** /
+**87 dispatch arm-pattern members** (row 86 armed, past row 85's
+unbind door); the current set above —
+each amended census replaces its predecessor.
 
 ## 3. Per-row freeze table
 
@@ -440,7 +448,7 @@ wrappers agree). §3 pins the true shape.
 ## 12. Reproduction (for the 40.4 guard)
 
 The frozen set is machine-derived: enumerate the dispatch `match`
-arm-pattern members in `kernel/src/syscall/mod.rs` (86 members),
+arm-pattern members in `kernel/src/syscall/mod.rs` (87 members),
 cross-check the const twins (`shared/src/syscall_abi.rs` ≡
 `kernel/src/syscall/abi.rs` under `abi_gates`), classify each row
 implemented / reserved-typed / reserved-unknown by its return shape,
@@ -521,6 +529,11 @@ change, then regenerates the committed manifest as its own bookkeeping.
 | w7-sf-dma-unbind (A-D1-9 `SYS_SHAREDFRAME_DMA_UNBIND` — the lifecycle counterpart to row 84's `SYS_SHAREDFRAME_DMA_PROGRAM`) | feat/w7-sf-dma-unbind | `shared/src/syscall_abi.rs` + `kernel/src/syscall/abi.rs` — `SYS_SHAREDFRAME_DMA_UNBIND` `85` adjoined past `SYS_SHAREDFRAME_DMA_PROGRAM` (const rows + `//!` register-map row + the A-D1-9 note). `kernel/src/syscall/mod.rs` — one new dispatch `match` arm/`body` row (`SYS_SHAREDFRAME_DMA_UNBIND` → `space.sharedframe_dma_unbind`, RDI=sf cptr + WRITE, RSI=0 reserved — the window's recorded device is the program provenance, no selector re-resolves at teardown — RDX=0 reserved-in / installs-drained out) in `_`-arm space; `match`-site count unchanged. `kernel/src/cap/space.rs` — `SharedFrameObject::clear_dma_programmed` + the `sharedframe_dma_unbind` door's production/parked/test-model arms (kernel-internal, unwatched). `libveridian/src/syscalls.rs` — `sharedframe_dma_unbind` wrapper (implementation leg, non-watched). `docs/ring0/R0_E1_RING3_ABI_CONTRACT.md` — deferred-ledger row re-scoped (row 85 named; `85+` → `86+`). `docs/ring0/decisions/A-D1-9-SHAREDFRAME-DMA-UNBIND.md` adjoined; the freeze doc `ABI-FREEZE-1.0.md` itself — §2 census cells (implemented-row enumeration names row 85, seven→eight more implemented rows, `SYS_*` names 94→95 over 85→86 rows, the `_`-arm note re-aims `≥85`/`78–84` → `≥86`/`78–85`, dispatch member paragraphs 85→86, the lineage paragraph gains the A-D1-9 boundary), §12 count 85→86 + this §13 record row and the doc-hash rows for this amendment | **§8 amendment** — one additive served row at 85 out of the `_` arm's previously undeclared space (no reserved row consumed; 67–69 unchanged): a dma-bound SharedFrame window whose bound domain is live and DID-stamped drains every live install's SLPT twin off the domain (drain-by-record — the claim tuple is the removal key; an absent twin is a no-op) and clears the window's recorded device LAST under the hold — F-IOMMU-1-3's stamped-domain install refusal re-arms verbatim — idempotent (an unprogrammed window returns 0 drained; a re-run after a mid-door refusal completes the drain); the claim-ledger rows, the authorized iova span (append-only, no deauthorize exists), and the device↔domain attachment stay — the binding's, the domain's, and the attach/detach pair's lifecycles, not this door's — unbound → `SYS_ERR_DMA_DENIED`, unstamped/not(`iommu-program`) → `SYS_ERR_DMA_UNSUPPORTED`; every other row's wire shape unchanged |
 | corr-w7-sf-dma-unbind (F-W7DU-REV-1/2 corrective — RDX reserved-in validated at the row-85 dispatch arm, cfg(test) drain counts via the live claim ledger) | corr/w7-sf-dma-unbind | `kernel/src/syscall/mod.rs` — the `SYS_SHAREDFRAME_DMA_UNBIND` dispatch arm now passes `frame.rdx` into `space.sharedframe_dma_unbind` (the arm body hash drifts; census `arms = 84`, `members = 86` unchanged). `kernel/src/cap/space.rs` — the `sharedframe_dma_unbind` door's signature gains `reserved_in: u64` validated `!= 0 → InvalidArgument` in every gated arm (production + `cfg(test)` mirror) before any consult; the test arm's drain count consults the bound domain's live `mappings` ledger (kernel-internal, unwatched). `docs/reviews/REVIEW_W7_SF_DMA_UNBIND.md` + `docs/tracku/CORR_W7_SF_DMA_UNBIND.md` + `kernel/logs/solo-integration/corr-w7-sf-dma-unbind.cmd.txt` — corrective addendum + corr lane doc + sidecar verbatim gate tails (non-watched) | **§8 record-class corrective** — the row-85 register map is unchanged and no cell moves: `RDX = 0 reserved-in / installs-drained out` was documented on this row at A-D1-9 and is now enforced where it was previously unvalidated — a nonzero reserved-in word that the wire text already declared reserved refuses `InvalidArgument` (the refusal a nonzero reserved arg takes on every gated row). The drain/out contract, error alphabet, and every other row's wire shape are byte-identical |
 | w9-iommu-nested-shadow (A-D1-11 named deferred residual 'nested/shadow programming' — row 84's program coverage gains a shadowed first-level leg on nested-capable coverage) | impl/w9-iommu-nested-shadow | `kernel/src/iommu/domain.rs` — `Gva`/`Gpa`/`FlMapping` adjoined beside the `Iova`/`Hpa`/`DmaMapping` twins plus `MAX_DMA_FL_MAPPINGS` and `DmaDomain.fl_mappings` (the shadowed first-level ledger, bounded like `mappings`, drained by the same holds — kernel-internal, unwatched). `kernel/src/iommu/mod.rs` — `map_fl`/`unmap_fl`/`domain_fl_capable` (`map_iova`/`unmap_iova`'s ledger arms verbatim: bounds + state gates in the same order, then the capability consult — `ECAP.NEST && ECAP.ECS` on the covering unit of EVERY live assignment's bdf, failing closed — then bound-authority over the translated `(gpa, len)` span, gva-overlap `AlreadyMapped`, capacity-first `push`; drain-by-record keyed `(gpa, len)` never capability-gated), `map_domain_fl`/`unmap_domain_fl`/`domain_fl_capable` free consults (the `bdf` live-assignment re-check verbatim), `revoke_domain_mappings`' FL drain, the `cfg(test)` fixture seams (`test_open_guest_domain`/`test_assign_device`/`test_fl_mappings`), the `not(any(iommu-program, test))` dry-run twins refusing `UnsupportedMapping` (kernel-internal, unwatched). `kernel/src/cap/space.rs` — the row-84 door's production and `cfg(test)` arms plant `FlMapping{gva=user_vaddr, gpa, len, perms}` per live install when the bound domain's coverage carries the first-level arm (the production arm sweeps `installed()` like its SL twin; the model consults the real consults so a fixture-free run is byte-identical); `sharedframe_map`'s commit leg plants the FL twin through the recorded device-set with the same member-discriminating guard and unwinds PTE+frame+claim on refusal (`bound dma domain fl install refused`); `narrow_shared_dma_claim` drains + re-plants at the narrowed word; `sharedframe_dma_unbind`, `drop_shared_dma_record`, `dma_domain_unmap`, and the map commit-fail path drain by `(gpa, len)` in the same holds (kernel-internal, unwatched). `kernel/src/syscall/abi.rs` + `shared/src/syscall_abi.rs` — the `SYS_SHAREDFRAME_DMA_PROGRAM` doc rows re-aimed (capability-gated first-level clause; doc drift only, every const row byte-identical). `kernel/src/syscall/mod.rs` — the row-84 arm comment re-aimed (`body SYS_SHAREDFRAME_DMA_PROGRAM` sha256 stable; `match`-site count unchanged). `docs/ring0/R0_E1_RING3_ABI_CONTRACT.md` — the Deferred cell re-scoped (the IOMMU nested/shadow residual consumed at the door family; true L2 nested gmem + EPT/NPT-side shadow sharing + rights widening remain). `docs/tracku/W9_IOMMU_NESTED_SHADOW.md` + `kernel/logs/solo-integration/w9-iommu-nested-shadow.cmd.txt` + `kernel/tests/r01a-host/src/r_w9_iommu_nested_shadow.rs` + `kernel/tests/r01a-host/src/lib.rs` wiring + `TRACK-U-NATIVE-USERLAND.md` END row + `docs/ring0/R0_14_TCB_STATEMENT.md` recount cells (non-watched); the freeze doc `ABI-FREEZE-1.0.md` itself — this §13 record row and the doc-hash rows for this amendment | **§8 record-class** — kernel-internal coverage widening on served row 84 with zero wire-shape change: same registers, same RAX/RDX contract, same refusal alphabet — a dma-bound window whose bound domain's coverage carries the first-level arm (`ECAP.NEST && ECAP.ECS` on every covering unit) plants a shadowed first-level record `gva(user_vaddr) -> gpa` per bound install at the install's effective perms, mirroring the second-level twin machinery (replant on map/commit and bind-perms/protect narrows, drain on unmap/unbind/destroy and map-commit failure — the same `(gpa, len)` keys and the recorded device-set) — while coverage carrying no first-level arm (this rig's emulated VT-d: `ECAP.NEST=0`/`ECS=0`, every non-Intel backend) takes the byte-identical second-level-only path; the shadow-FLPT leaf write and the context-entry nested pointer arm are honestly parked — no hardware this rig exposes can execute them. Dispatch census (`arms = 85`, `members = 85`, `SYS_*` names = 94) and every other row's wire shape unchanged |
+
+
+| w8-dma-bind-widen (A-D1-12 `SYS_SHAREDFRAME_DMA_WIDEN` — the A-D1-10 named out-of-scope residual: "Widening a bound window's domain visibility on a live binding — refused by design") | impl/w8-dma-bind-widen | `shared/src/syscall_abi.rs` + `kernel/src/syscall/abi.rs` — `SYS_SHAREDFRAME_DMA_WIDEN` `86` adjoined past `SYS_SHAREDFRAME_DMA_PROGRAM` (const rows + `//!` register-map row + the `//!` A-D1-12 note on the shared twin); row 85 stays undeclared (named for the unbind chain). `kernel/src/syscall/mod.rs` — one new dispatch `match` arm/`body` row (`SYS_SHAREDFRAME_DMA_WIDEN` → `space.sharedframe_dma_widen`, RDI=sf cptr + WRITE, RSI=`widen_perms`, RDX=0 reserved-in / installs-replanted out) in `_`-arm space; `match`-site count unchanged. `kernel/src/cap/space.rs` — the `sharedframe_dma_widen` door: the cap/binding gate battery, the effective-mask widen-only compare, the records-first ceiling re-stamp, the per-install record + claim-row lockstep rewrite, and the gated SLPT drain+replant through the recorded device-set (kernel-internal, unwatched). `libveridian/src/syscalls.rs` — `sharedframe_dma_widen` wrapper (non-watched). `docs/ring0/R0_E1_RING3_ABI_CONTRACT.md` — the Deferred cell re-scoped ("rights widening" consumed; reserved `85+` → `85, 87+`). `docs/ring0/decisions/A-D1-12-SHAREDFRAME-DMA-WIDEN.md` adjoined; the freeze doc `ABI-FREEZE-1.0.md` itself — §2 census cells (implemented-row enumeration names row 86, seven→eight more implemented rows, `SYS_*` names 94→95 over 85→86 rows, the `_`-arm note re-aims `≥85` → `85, ≥87`, dispatch member paragraphs 85→86, the lineage paragraph gains the A-D1-12 boundary), §12 count 85→86 + this §13 record row and the doc-hash rows for this amendment | **§8 amendment** — one additive served row at 86 out of the `_` arm's previously undeclared space (no reserved row consumed; 67–69 unchanged): a dma-bound window's domain-visibility ceiling widens on its live binding — widen-only compare over effective masks (`0 ≡ R | W`; identical ⇒ `Ok(0)`, narrowing/disjoint refuses records-first), the ceiling re-stamps before any row moves, every live install's claim row + window record widen in lockstep to `install_perms & widen_perms` (the install's post-demote rights still cap the row), and the SLPT twin drains + replants through the recorded device-set in the same hold — every other row's wire shape unchanged |
+
+| corr-w8-dma-bind-widen (F-W8DBW-REV-1 corrective — the row-86 RDX installs-replanted count gated on `row_found`) | corr/w8-dma-bind-widen | `kernel/src/syscall/mod.rs` — the merged tip's dispatch census re-derived `arms = 84 → 85` / `members = 86 → 87` (the union's `SYS_SHAREDFRAME_DMA_UNBIND` + `SYS_SHAREDFRAME_DMA_WIDEN` arms both live — dense 0…86 — no arm/body row moves; the w8 + unbind chains' own amendments already name their adjoins). `kernel/src/cap/space.rs` — `sharedframe_dma_widen`'s `replanted += 1` gated on `row_found`: the RDX installs-replanted out-count now claims only claim rows actually moved (the `row_found == false` path — ledger tuple absent or domain object missing — answers `0`; kernel-internal, unwatched). the freeze doc `ABI-FREEZE-1.0.md` itself — §2 census cells + the §12 member count re-derived at the merged dense-0…86 tip (96 `SYS_*` names over 87 rows; `86` → `87` dispatch arm-pattern members; §2/§12 doc-hash drift). `docs/reviews/REVIEW_W8_DMA_BIND_WIDEN.md` + `docs/tracku/CORR_W8_DMA_BIND_WIDEN.md` + `kernel/logs/solo-integration/corr-w8-dma-bind-widen.cmd.txt` — corrective addendum + corr lane doc + sidecar verbatim gate tails (non-watched) | **§8 record-class corrective** — the row-86 register map is unchanged and no cell moves: `RDX = installs replanted` was always the recorded contract and now counts only the ledger rows the exact-tuple `find` actually moves; the wire shape, error alphabet, and every other row's cells are byte-identical |
 
 
 *Normative anchors: `kernel/src/syscall/mod.rs` (dispatch),

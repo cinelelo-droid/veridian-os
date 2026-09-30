@@ -1,0 +1,140 @@
+LANE:    corr-w8-sparse-init-null (corrective — closes F-W8SIN-REV-1 (M)
+         + F-W8SIN-REV-2/3/4 (m) from
+         docs/reviews/REVIEW_W8_SPARSE_INIT_NULL.md on
+         rev/w8-sparse-init-null = REVISE 0c/1M/3m/0n)
+TIMESTAMP: 2026-09-30T06:55Z (session clock; gate legs ran this stamp)
+BASE:    origin/rev/w8-sparse-init-null @ f5387ec1b merged on top of
+         origin/wave1/integration @96a39d3e5 — merge 698045a51 carries
+         the corr-w7-linux-guest-init carrier legs fused into the SAME
+         vmx.rs/linux_leg.rs fix hunks, arbitrated to the union (both
+         sides' features kept; 215 conflicts, zero marker residuals).
+BRANCH: corr/w8-sparse-init-null
+WORKTREE: /tmp/wt-corr-sin (worktree off the lane base)
+
+FINDINGS CLOSED
+  F-W8SIN-REV-1 (M): kernel/logs/w8-sparse-init-null/
+         carrier-release.host-smp1-m512.log — named by pins + sidecar
+         but not committed at rev head. Re-ran
+         tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --cpu host
+         --smp 1 --memory 512 --release verbatim at the merged tip and
+         committed the log under a new .gitignore lane block
+         (.log whitelisted; esp/ovmf/disks/logs/target run-root dirs
+         stay ignored — staging is not evidence). The impl sidecar's
+         overclaiming "committed serial" line rewritten to name this
+         corr leg as the committer. The unioned bound is honestly
+         LATER than the lane's silent native_halt park: the sibling
+         carrier legs (earlycon console + UART surface + MSR coverage
+         + flap-skip) unioned with this lane's fixes bring the guest
+         console live ([guest] bytes from the banner), the guest
+         clears e820/zonelists/SLUB/PTI bring-up, and dies at
+         `detected buffer overflow in memset` → fortify_panic →
+         `Attempted to kill the idle task` — zero sparse_init+ lines,
+         zero w4 ept violation prints, zero 0x80000021 exits,
+         efer=0xd01 entry image intact. The lane's own bound pins
+         re-aimed in place at equal-or-greater strength.
+  F-W8SIN-REV-2 (m): Pit2::tick else arm
+         `reload - (PIT2_TICKS_PER_EXIT - count)` u64-underflowed for
+         latch < ~11.9k — replaced with the modulo wrap
+         (`while ticks >= count { ticks -= count; count = reload }`
+         then `count -= ticks`), correct for sub-exit latches and
+         multi-period debits.
+  F-W8SIN-REV-3 (m): sreg_effective's EFER arm is the union —
+         forwards the authored door word AND re-derives LMA
+         architecturally from authored LME && landed CR0.PG
+         (`(value & !EFER_LMA) | lma`); strictly stronger than either
+         parent. Both landed-field sync sites kept (apply arm +
+         configure tail). Sibling legs unioned at the same hunks:
+         EFER MSR door-forward kept with `efer = p1` shadow, rolling
+         0x42 read arm folded into Pit2::read, SERIAL_PORT+7 scratch
+         arm kept theirs-first.
+  F-W8SIN-REV-4 (m): bookkeeping `(new, 8 pins)` → `(new, 9 pins)`
+         in the impl sidecar; `8 tests)` → `9 tests)` in the TRACK-U
+         impl row; impl/rev Evidence cells amended
+         `; correction landed via corr-w8-sparse-init-null`.
+
+DEFECT PINS: all three expected-red defect pins in
+  kernel/tests/r01a-host/src/r_rev_w8_sparse_init_null.rs flip green
+  — defect_n_w8sin_rev1..3 ok — with ZERO edits to the file (the
+  fixes land in the tree, not the pin). Its `rows == 518` census
+  literal drifts to 525 — integrator-owned expected-red per the
+  lane's zero-edit constraint (sibling convention would re-aim it;
+  this lane's instruction bars any file edit), classified here.
+
+RE-AIMS (all marked `Re-aim (corr-w8-sparse-init-null)`): TRACK-U
+  corr END row (524→525) + impl/rev Evidence amends + `8 tests)`→
+  `9 tests)`; lib.rs sorted MODS/ROWS inserts + END decl +
+  `recount:kernel_loc` tip arm 156_423→156_440 (live recount);
+  own-lane pin cells (r_w8 `rows, 517`→525 + bound needles at the
+  unioned bound); union-contradicted sibling cells (w7 chain's
+  swallowed-EFER predicates → union forward/shadow semantics);
+  global-truth unsafe recounts 625→628 in r_exit_status{,_r1_rev1,
+  _r2_corr}; R0_14 **total** 156,423→156,440 (+17) / unsafe 626→628,
+  arch/ + arch total 17,808→17,825 / unsafe 326→328. Other lanes'
+  census literals (w7 `rows, 519`/`loc 156_110`, rev-w8 `rows, 518`,
+  prior `rows, 516`/`517` families) drift integrator-owned
+  expected-red — classified here, not chased.
+
+RED CLASSIFICATION at the merged head: the host suite's standing
+  integrator-owned expected-red population — sibling-lane census
+  literal drift (`rows, 516`/`517`/`518`/`519`/`loc`/`loc_cell`
+  cells across non-own chains, incl. this lane's own r_rev_w8
+  `rows, 518` under the zero-edit constraint), plus shared-static
+  PoisonError cascades off those census panics. Zero failures name
+  this lane's own touchpoints outside the re-aimed own-lane cells
+  (evidence_and_bookkeeping red until this sidecar file landed —
+  the harness-anchor check, not a pin violation).
+
+GATES: (verbatim tails)
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/tmp/wt-corr-sin \
+    cargo test --manifest-path /tmp/wt-corr-sin/kernel/tests/r01a-host/Cargo.toml --lib
+    test result: FAILED. 7318 passed; 320 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 9.85s
+    — the 320 remaining reds are the standing integrator-owned
+    expected-red class (sibling-lane census literal drift incl.
+    this lane's own r_rev_w8 `rows, 518` under the zero-edit
+    constraint, plus shared-static PoisonError cascades); zero
+    failures name this lane's own touchpoints. Own-lane board:
+    17/17 green (9 r_w8 + 8 r_corr_w8); the three
+    defect_n_w8sin_rev* pins flipped green; only the rev file's
+    classified census cell stays red.
+
+$ cd /tmp/wt-corr-sin && bash tools/check-abi-freeze.sh
+    PASS (bound proof @ 6caad2490516) (amendment-backed drift):
+    12 drifted row(s) covered by 4 new marker(s)
+    provenance walk: 4 manifest-touching commit(s) since latest
+    gated manifest commit 6caad2490516
+    PASS (regen provenance @ a3fac1a789bf) (amendment-backed
+    drift): 2 drifted row(s) covered by 3 new marker(s)
+    PASS (regen provenance @ 63395763616d) (amendment-backed
+    drift): 12 drifted row(s) covered by 2 new marker(s)
+    PASS (regen provenance @ 00d723edc30f) (amendment-backed
+    drift): 6 drifted row(s) covered by 5 new marker(s)
+    PASS (regen provenance @ 6650596cd2f8) (amendment-backed
+    drift): 8 drifted row(s) covered by 1 new marker(s)
+    PASS: all 4 manifest-touching transition(s) since latest gated
+    manifest commit 6caad2490516 are amendment-covered
+    PASS: frozen surface identical to committed manifest (regen
+    provenance verified)
+
+$ cd /tmp/wt-corr-sin && cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 13.12s
+    (545 warnings — pre-existing dead-code/unused-import litter,
+     zero errors)
+
+$ timeout 300 bash tools/run-w3-linux-guest-r2.sh --linux-guest-carrier \
+    --cpu host --smp 1 --memory 512 --release \
+    --run-root kernel/logs/w8-sparse-init-null \
+    --log kernel/logs/w8-sparse-init-null/carrier-release.host-smp1-m512.log
+    unioned bound: console live — [guest] Linux version 6.6.14-0-virt
+    → earlycon uart0 @ 0x3f8 → e820 → zonelists/SLUB/PTI →
+    `detected buffer overflow in memset` → fortify_panic →
+    `Kernel panic - not syncing: Attempted to kill the idle task`
+    → post-panic MSR poll → 300s timeout
+    (0x80000021: 0 · sparse_init+: 0 · w4 ept violation: 0 ·
+     efer=0xd01 entry_ctls=0x13fb · w8 msr census intact ·
+     /init marker absent)
+
+VERDICT: CLOSED — F-W8SIN-REV-1..4 all fixed at the merged head;
+  the three defect pins flipped green with zero edits; gates green
+  where the lane's own cells are read.

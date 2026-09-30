@@ -328,7 +328,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 516 /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (corr-w7-sf-dma-unbind): +1 corr END row */ /* Re-aim (merge-corr-w7-sf-dma-unbind): +6 union END rows at corr tip */ /* Re-aim (rev-w7-sf-dma-unbind): +1 review END row */ /* Re-aim (w7-sf-dma-unbind): +1 END row */,
+           rows, 525 /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (corr-w7-sf-dma-unbind): +1 corr END row */ /* Re-aim (merge-corr-w7-sf-dma-unbind): +6 union END rows at corr tip */ /* Re-aim (rev-w7-sf-dma-unbind): +1 review END row */ /* Re-aim (w7-sf-dma-unbind): +1 END row */, /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */
             "TRACK-U `| ` census drifted (+1: this lane's END row)"
         );
         let last_row = ledger
@@ -671,8 +671,8 @@ mod tests {
         }
         let manifest = read_anchor(MANIFEST);
         for needle in [
-            "arms = 84",
-            "members = 86",
+            "arms = 85", /* Re-aim (merge-corr-w8-dma-bind-widen): +1 widen arm */
+            "members = 87", /* Re-aim (merge-corr-w8-dma-bind-widen): +1 widen member */
             "SYS_SHAREDFRAME_DMA_UNBIND",
             "w7-sf-dma-unbind",
         ] {

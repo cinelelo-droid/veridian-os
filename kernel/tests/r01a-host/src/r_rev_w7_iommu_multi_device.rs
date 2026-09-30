@@ -601,7 +601,7 @@ mod tests {
                 i = e;
             }
         }
-        assert_eq!(members.len(), 86 /* Re-aim (merge-w7-sf-dma-unbind): +1 — A-D1-9 row 85 member joins the dispatch set */, "arm members: {members:?}");
+        assert_eq!(members.len(), 87 /* Re-aim (merge-corr-w8-dma-bind-widen): +1 — A-D1-12 row 86 member joins the dispatch set */ /* Re-aim (merge-w7-sf-dma-unbind): +1 — A-D1-9 row 85 member joins the dispatch set */, "arm members: {members:?}");
         assert!(
             members.iter().any(|m| m == "SYS_SHAREDFRAME_DMA_PROGRAM"),
             "row 84 arm missing"
@@ -841,7 +841,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 516, /* Re-aim (corr-w7-iommu-multi-device): 509 merged-tip rows +1 corr END row */
+           rows, 525 /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */, /* Re-aim (corr-w7-iommu-multi-device): 509 merged-tip rows +1 corr END row */ /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */
             "TRACK-U `| ` census drifted"
         );
         let last_row = ledger

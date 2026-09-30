@@ -51,6 +51,53 @@ use spin::Mutex;
 /// prints the stage name on serial — `as_str` collapses every
 /// `ProbeFailed` to one fixed string, so the marker stream carries
 /// which stage faulted.
+/// W7 (linux-guest-init): the CR-access qual[11:8] GPR decode — the
+/// stashed frame covers every GPR except RSP (id 4), which lives in
+/// the regs-door image.
+fn cr_access_source_gpr(frame: &vmx::VmExitFrame, regs: &VmxRegsImage, id: u64) -> u64 {
+    match id {
+        0 => frame.rax,
+        1 => frame.rcx,
+        2 => frame.rdx,
+        3 => frame.rbx,
+        4 => regs.rsp,
+        5 => frame.rbp,
+        6 => frame.rsi,
+        7 => frame.rdi,
+        8 => frame.r8,
+        9 => frame.r9,
+        10 => frame.r10,
+        11 => frame.r11,
+        12 => frame.r12,
+        13 => frame.r13,
+        14 => frame.r14,
+        _ => frame.r15,
+    }
+}
+
+/// W7: the write half of the same decode — a mov-from-CR lands its
+/// shadow in the guest's destination GPR.
+fn cr_access_set_gpr(regs: &mut VmxRegsImage, id: u64, value: u64) {
+    match id {
+        0 => regs.frame.rax = value,
+        1 => regs.frame.rcx = value,
+        2 => regs.frame.rdx = value,
+        3 => regs.frame.rbx = value,
+        4 => regs.rsp = value,
+        5 => regs.frame.rbp = value,
+        6 => regs.frame.rsi = value,
+        7 => regs.frame.rdi = value,
+        8 => regs.frame.r8 = value,
+        9 => regs.frame.r9 = value,
+        10 => regs.frame.r10 = value,
+        11 => regs.frame.r11 = value,
+        12 => regs.frame.r12 = value,
+        13 => regs.frame.r13 = value,
+        14 => regs.frame.r14 = value,
+        _ => regs.frame.r15 = value,
+    }
+}
+
 fn vmx_err_to_vmm(err: vmx::VmxError, step: &'static str) -> VmmError {
     use vmx::VmxError::*;
     crate::serial_println!("[HYP] arm step refused: {} ({:?})", step, err);
@@ -271,24 +318,7 @@ pub(crate) fn vcpu_run(
         && (ctx.qualification & 0xf) == 0
         && (ctx.qualification >> 4) & 0x3 == 0
     {
-        let value = match (ctx.qualification >> 8) & 0xf {
-            0 => frame.rax,
-            1 => frame.rcx,
-            2 => frame.rdx,
-            3 => frame.rbx,
-            4 => regs.rsp,
-            5 => frame.rbp,
-            6 => frame.rsi,
-            7 => frame.rdi,
-            8 => frame.r8,
-            9 => frame.r9,
-            10 => frame.r10,
-            11 => frame.r11,
-            12 => frame.r12,
-            13 => frame.r13,
-            14 => frame.r14,
-            _ => frame.r15,
-        };
+        let value = cr_access_source_gpr(&frame, regs, (ctx.qualification >> 8) & 0xf);
         vmx::emulate_cr0_write(value)
             .map_err(|e| vmx_err_to_vmm(e, "cr0 write emulate failed"))?;
         if value & 0x8000_0000 != 0 {
@@ -341,7 +371,51 @@ pub(crate) fn vcpu_run(
                     .and_then(|_| vmx::vmwrite_field(vmx::VMCS_GUEST_PDPTR3, 0))
             }
             .map_err(|e| vmx_err_to_vmm(e, "pdptr vmwrite failed"))?;
+            // W7 (linux-guest-init): the authored VMCS12 image at the
+            // transition resume — the evidence line the L0-compose
+            // bound needs (the stock-KVM control on this carrier runs
+            // an ia32e L2, so whether the L1's entry image carries the
+            // bit is the open question).
+            let efer2 = unsafe { vmx::vmread_field(vmx::VMCS_GUEST_EFER) }.unwrap_or(0);
+            let ctls = unsafe { vmx::vmread_field(vmx::VMCS_CTRL_VM_ENTRY_CONTROLS) }.unwrap_or(0);
+            let cr0 = unsafe { vmx::vmread_field(vmx::VMCS_GUEST_CR0) }.unwrap_or(0);
+            let cr4 = unsafe { vmx::vmread_field(vmx::VMCS_GUEST_CR4) }.unwrap_or(0);
+            let cs_ar = unsafe { vmx::vmread_field(vmx::VMCS_GUEST_CS_AR) }.unwrap_or(0);
+            crate::serial_println!(
+                "[HYP] w7 entry image: efer={:#x} entry_ctls={:#x} cr0={:#x} cr4={:#x} cs.ar={:#x}",
+                efer2, ctls, cr0, cr4, cs_ar
+            );
         }
+    }
+
+    // W7 (linux-guest-init): the CR4 twin — cr4_mask covers VMXE|SMXE
+    // (the forced set KVM's nested guest-state check binds into the
+    // field), so a guest `mov cr4` touching them reaches this arm
+    // instead of #GP-ing in L2.
+    if ctx.basic_reason == crate::vm::VM_VMX_EXIT_REASON_CR_ACCESS
+        && (ctx.qualification & 0xf) == 4
+        && (ctx.qualification >> 4) & 0x3 == 0
+    {
+        let value = cr_access_source_gpr(&frame, regs, (ctx.qualification >> 8) & 0xf);
+        vmx::emulate_cr4_write(value)
+            .map_err(|e| vmx_err_to_vmm(e, "cr4 write emulate failed"))?;
+    }
+
+    // W7: mov-from-CR reads always exit — serve the read shadow so the
+    // guest sees its authored value, not the fixed0-forced effective.
+    if ctx.basic_reason == crate::vm::VM_VMX_EXIT_REASON_CR_ACCESS
+        && (ctx.qualification >> 4) & 0x3 == 1
+        && ((ctx.qualification & 0xf) == 0 || (ctx.qualification & 0xf) == 4)
+    {
+        let shadow = unsafe {
+            vmx::vmread_field(if (ctx.qualification & 0xf) == 0 {
+                vmx::VMCS_CTRL_CR0_READ_SHADOW
+            } else {
+                vmx::VMCS_CTRL_CR4_READ_SHADOW
+            })
+        }
+        .map_err(|e| vmx_err_to_vmm(e, "cr read shadow failed"))?;
+        cr_access_set_gpr(regs, (ctx.qualification >> 8) & 0xf, shadow);
     }
 
     // A-36-1 twin: a kick latched mid-flight is consumed at the exit
