@@ -110,6 +110,8 @@ SYS_SHAREDFRAME_DMA_UNBIND: u64 = 85
 SYS_SHAREDFRAME_DMA_WIDEN: u64 = 86
 SYS_TCB_SET_IPC_BUFFER: u64 = 87
 SYS_IRQ_CONTROL: u64 = 88
+SYS_NBSEND: u64 = 89
+SYS_NBRECV: u64 = 90
 EXIT_CLASS_EXITED: u64 = 1
 EXIT_CLASS_KILLED: u64 = 2
 EXIT_CLASS_FAULTED: u64 = 3
@@ -143,6 +145,7 @@ SYS_ERR_IRQ_VECTOR: u64 = u64::MAX - 21
 SYS_ERR_IRQ_BADGE: u64 = u64::MAX - 22
 SYS_ERR_IRQ_DENIED: u64 = u64::MAX - 23
 SYS_ERR_IRQ_BOUND: u64 = u64::MAX - 24
+SYS_ERR_IPC_WOULD_BLOCK: u64 = u64::MAX - 21
 LAPSE_BAND_FLOOR: u64 = SYS_ERR_IRQ_BOUND
 GMAP_PERM_READ: u64 = 1 << 0
 GMAP_PERM_WRITE: u64 = 1 << 1
@@ -435,6 +438,8 @@ SYS_SHAREDFRAME_DMA_UNBIND: u64 = 85
 SYS_SHAREDFRAME_DMA_WIDEN: u64 = 86
 SYS_TCB_SET_IPC_BUFFER: u64 = 87
 SYS_IRQ_CONTROL: u64 = 88
+SYS_NBSEND: u64 = 89
+SYS_NBRECV: u64 = 90
 EXIT_CLASS_EXITED: u64 = 1
 EXIT_CLASS_KILLED: u64 = 2
 EXIT_CLASS_FAULTED: u64 = 3
@@ -465,6 +470,7 @@ SYS_ERR_IRQ_VECTOR: u64 = u64::MAX - 21
 SYS_ERR_IRQ_BADGE: u64 = u64::MAX - 22
 SYS_ERR_IRQ_DENIED: u64 = u64::MAX - 23
 SYS_ERR_IRQ_BOUND: u64 = u64::MAX - 24
+SYS_ERR_IPC_WOULD_BLOCK: u64 = u64::MAX - 21
 GMAP_PERM_READ: u64 = 1 << 0
 GMAP_PERM_WRITE: u64 = 1 << 1
 GMAP_PERM_EXEC: u64 = 1 << 2
@@ -643,6 +649,8 @@ fn trigger_hardware_interrupt(irq: u8)
 [dispatch kernel/src/syscall/mod.rs]
 arm SYS_SEND
 arm SYS_RECV
+arm SYS_NBSEND
+arm SYS_NBRECV
 arm SYS_RETYPE
 arm SYS_CNODE_COPY
 arm SYS_FRAME_MAP
@@ -728,8 +736,10 @@ arm SYS_SHAREDFRAME_DMA_UNBIND
 arm SYS_SHAREDFRAME_PROTECT
 arm SYS_SHAREDFRAME_DMA_WIDEN
 arm SYS_IRQ_CONTROL
-body SYS_SEND sha256:1a6c579598036746
-body SYS_RECV sha256:2d3946e8ccd39553
+body SYS_SEND sha256:d990fa2213fd2a37
+body SYS_RECV sha256:d7b5b107962c357f
+body SYS_NBSEND sha256:e948742e0cc86b53
+body SYS_NBRECV sha256:373f4a41ca04b0e7
 body SYS_RETYPE sha256:097cdba7095ee6e5
 body SYS_CNODE_COPY sha256:532caa7d6405bdd4
 body SYS_FRAME_MAP sha256:953e6cf3fa730af1
@@ -764,7 +774,7 @@ body SYS_VSPACE_MAP_FRAME sha256:087a4538db362e7a
 body SYS_IOPORT_ENABLE sha256:56100962b525ba82
 body SYS_INTERRUPT_BIND sha256:237ea0a7afcaf2cf
 body SYS_CALL sha256:0058d90f662585b2
-body SYS_REPLY_RECV sha256:bd50e7bdd3285b60
+body SYS_REPLY_RECV sha256:da627bc71a1192e1
 body SYS_POLICY_INJECT sha256:4b749edbb1ba6170
 body SYS_IRQ_ACK sha256:23ccb3ffceaac13d
 body SYS_TCB_MIGRATE sha256:646e06d134b6474d
@@ -815,6 +825,7 @@ body SYS_SHAREDFRAME_DMA_UNBIND sha256:ad8faa019cc7f848
 body SYS_SHAREDFRAME_PROTECT sha256:3ac2a6a31e7d36be
 body SYS_SHAREDFRAME_DMA_WIDEN sha256:a7c108554ff11734
 body SYS_IRQ_CONTROL sha256:036449200b606b0b
+tail SYS_NBSEND -> 0
 tail SYS_RETYPE -> u64::MAX
 tail SYS_CNODE_COPY -> u64::MAX
 tail SYS_FRAME_MAP -> u64::MAX
@@ -866,8 +877,8 @@ tail SYS_VIRTIO_DMA_UNMAP -> 0
 tail SYS_VIRTIO_BIND -> u64::MAX
 reserved-typed-return SYS_ERR_DMA_UNSUPPORTED
 unknown-return u64::MAX
-arms = 87
-members = 89
+arms = 89
+members = 91
 match-sites = 1
 
 [consts shared/src/d3_contract.rs]
@@ -1612,7 +1623,7 @@ n1_contract.rs | named-absent | — | file does not exist (DQ-40-5); the VB1 FUN
 [doc-hashes docs/ring0/ABI-FREEZE-1.0.md]
 §0 sha256:df3fa0569a40b427
 §1 sha256:7d74b425c04a50c4
-§2 sha256:20266f60a8d4afef
+§2 sha256:a6fbbb5dc863762e
 §3-prose sha256:b82ebdf7d1b7f924
 §4-prose sha256:060f7d705afed87b
 §5-prose sha256:9442c82c6055f392
@@ -1622,7 +1633,7 @@ n1_contract.rs | named-absent | — | file does not exist (DQ-40-5); the VB1 FUN
 §9 sha256:4673221798c2cde7
 §10 sha256:cd22b14a819d55ad
 §11 sha256:421e66726ab8df91
-§12 sha256:28f9063d7df4aafb
+§12 sha256:348a2244c09d8fbe
 §13-prose sha256:4738cf46713911dd
 
 [amendments docs/ring0/ABI-FREEZE-1.0.md §13]
@@ -1686,6 +1697,8 @@ exp-revoke (A-23-1 SYS_CNODE_REVOKE deep CDT-subtree revocation — the frozen r
 exp-irq (A-EXP-IRQ-1 SYS_IRQ_CONTROL — the capability-governed IrqHandler mint+bind door for IOAPIC lines) | exp/irq-notification | shared/src/syscall_abi.rs + kernel/src/syscall/abi.rs — SYS_IRQ_CONTROL 87 adjoined past SYS_SHAREDFRAME_DMA_WIDEN (const rows + //! register-map row); SYS_ERR_IRQ_VECTOR, SYS_ERR_IRQ_DENIED, SYS_ERR_IRQ_BOUND, SYS_ERR_IRQ_BADGE MAX-20..23 adjoined past SYS_ERR_IPC_CANCELLED; LAPSE_BAND_FLOOR re-pointed to SYS_ERR_IRQ_BADGE on both twins. kernel/src/syscall/mod.rs — one new dispatch match arm/body row (SYS_IRQ_CONTROL → space.irq_control, RDI=control cptr, RSI=vector, RDX=notif cptr, R10=badge, R9=out_slot; reap before CAP_SPACE) in _-arm space; match-site count unchanged. kernel/src/cap/space.rs — IrqControlError + the irq_control door (gate battery → dedupe/insert under BOUND_INTERRUPTS → gated RTE program → CDT-child mint + authored propagation → claim-leg bind_cap → unwind_irq_control_binding on post-insert failure) (kernel-internal, unwatched). kernel/src/arch/x86_64/idt.rs — 104 isr_no_error stubs 48..=151, irq_stubs 16→120, dispatch arm 33..=47→33..=151 (kernel-internal, unwatched). libveridian/src/syscalls.rs — irq_control wrapper (non-watched). docs/ring0/R0_E1_RING3_ABI_CONTRACT.md — §2 error rows MAX-20..23 + free band MAX-19→MAX-24; §3.6 note 16 + §3.8 row-87 entry; §7 bullet; Deferred-cell reserved 87+→88+/MAX-19+→MAX-24+; recorded-amendments bullet. docs/ring0/decisions/A-EXP-IRQ-1-IRQ-CONTROL.md adjoined; the freeze doc ABI-FREEZE-1.0.md itself — §2 census cells (implemented-row enumeration names row 87, nine→ten more implemented rows, SYS_* names 96→97 over 87→88 rows, the _-arm note re-aims ≥87→≥88/78–86→78–87, dispatch member paragraphs 87→88, the lineage paragraph gains the A-EXP-IRQ-1 boundary), §12 count 87→88 + this §13 record row and the doc-hash rows for this amendment | §8 amendment — one additive served row at 87 out of the _ arm's previously undeclared space (no reserved row consumed; 67–69 unchanged) + a four-code SYS_ERR_IRQ_* band at MAX-20..23 + the LAPSE_BAND_FLOOR re-point (classification bound, not a wire value): the door mints the per-line IrqHandler — the existing Interrupt discriminant, no new CapType — under Interrupt-cap-with-GRANT authority covering line = vector − 32, binds it to a Notification+WRITE with the badge stamped at bind (the ISR ORs only the recorded badge), installs masked, and leaves re-arm to the unchanged SYS_IRQ_ACK; servable vectors 33..=151 only — exceptions <32, the LAPIC timer 32, the MSI band 152..=167, unrouted 168..=249, the kernel IPI cluster 250..=254, and spurious 255 all refuse SYS_ERR_IRQ_VECTOR; every other row's wire shape unchanged
 corr-ipc-fase1-renumber (orchestrator-directed re-aim — the wave8-fused merge collided: A-D1-12's SYS_SHAREDFRAME_DMA_WIDEN already landed row 86) | corr/ipc-fase1 | shared/src/syscall_abi.rs + kernel/src/syscall/abi.rs — SYS_TCB_SET_IPC_BUFFER renumbered 86 → 87 (const rows + doc/comment rows + the IpcBufferAbi layout note). kernel/src/syscall/mod.rs — the merged tip's dispatch census re-derived arms = 85 → 86 / members = 87 → 88 (the union's SYS_SHAREDFRAME_DMA_WIDEN arm + the row-87 SYS_TCB_SET_IPC_BUFFER arm both live — dense 0…87; no match-site/arm/body row moves — the match keys on const names); the union-duplicated stale body SYS_SEND/body SYS_RECV sha rows drop to the fused tips (the live bodies are corr-ipc-fase1's discriminated arms — the manifest records one row per arm). docs/ring0/R0_E1_RING3_ABI_CONTRACT.md — row-87 re-aims (unallocated ≥88, deferred-ledger 88+, the IPC disposition rows). docs/adr/IPC-FASE1.md + docs/reviews/REVIEW_IPC_FASE1.md + docs/tracku/{IPC_FASE1,CORR_IPC_FASE1}.md + TRACK-U-NATIVE-USERLAND.md + kernel/tests/r01a-host/src/{r_ipc_fase1,r_rev_ipc_fase1,r_corr_ipc_fase1,r40_2}.rs + kernel/tests/r01a-host/src/lib.rs + kernel/logs/solo-integration/corr-ipc-fase1.cmd.txt — row-87 + merged-tip census re-aims (non-watched). the freeze doc ABI-FREEZE-1.0.md itself — §2 census cells + §12 member count + this §13 record row and the doc-hash rows for this amendment | §8 record-class renumber — the door's wire contract is unchanged (same register map, same success/refusal shapes, same error alphabet): only the row's NUMBER moved, 86 → 87, keeping the served space dense past A-D1-12's already-landed row 86
 corr-exp-irq (F-EXPIRQ-REV-1..5 corrective — the row-88 renumber, handler-edge reap, deferred ISR delivery, sidecar label, unwind RTE revert) | corr/exp-irq-notification | shared/src/syscall_abi.rs + kernel/src/syscall/abi.rs — SYS_IRQ_CONTROL renumbered 87 → 88 (the corr-ipc-fase1 union's SYS_TCB_SET_IPC_BUFFER already landed row 87); the SYS_ERR_IRQ_* band renumbered MAX-20..23 → MAX-21..24 and re-declared in the door's gate order (SYS_ERR_IRQ_VECTOR MAX-21, SYS_ERR_IRQ_BADGE MAX-22, SYS_ERR_IRQ_DENIED MAX-23, SYS_ERR_IRQ_BOUND MAX-24) so LAPSE_BAND_FLOOR re-points SYS_ERR_IRQ_BADGE → SYS_ERR_IRQ_BOUND — the lowest armed refusal; SYS_ERR_IPC_CANCELLED/SYS_ERR_IPC_NO_RECV_SLOTS (MAX-19/MAX-20) byte-identical. kernel/src/syscall/mod.rs — the SYS_IRQ_CONTROL dispatch arm now keys on the row-88 const (match-site count unchanged; body SYS_IRQ_CONTROL sha drifts); trigger_hardware_interrupt rewritten to snapshot-under-BOUND_INTERRUPTS + queue_pending_irq_delivery only (F-EXPIRQ-REV-3 — no CAP_SPACE/THREADS in IRQ context; real deferred delivery, not helper-extraction); dispatch() head + SYS_INTERRUPT_BIND's BoundInterrupt record (handler: Some(interrupt_cap)). kernel/src/syscall/abi.rs — BoundInterrupt.handler: Option<Capability> field (F-EXPIRQ-REV-2 — the minted IrqHandler edge; None only inside the mint window), PendingIrqDelivery + PENDING_IRQ_DELIVERIES leaf queue + pending_irq_deliveries_dropped drop counter + queue_pending_irq_delivery + drain_pending_irq_deliveries (the verbatim old in-ISR leg off-ISR: badge-OR/coalesce/wake, dead-notification evict + orphan-MSI/IOAPIC quiesce), reap_dead_bound_interrupts consults the handler edge like the notification's. kernel/src/cap/space.rs — both mint doors (irq_control, interrupt_msi_bind) patch bound.handler = Some(installed) under a second short BOUND_INTERRUPTS hold; unwind_irq_control_binding reverts the configure_irq_shaped RTE leg on none targets + documents the orphan-CDT pre-gating invariant (F-EXPIRQ-REV-5). kernel/src/cap/space.rs reclaim_thread_round + kernel/src/main.rs BSP idle + kernel/src/sched/scheduler.rs AP idle — drain points covering the all-blocked case. docs/ring0/R0_E1_RING3_ABI_CONTRACT.md — §2 band MAX-1..=MAX-24, §3.8 row-88 entry, deferred-cell 88+/MAX-25+. docs/adr/EXP-IRQ-NOTIFICATION.md + docs/ring0/decisions/A-EXP-IRQ-1-IRQ-CONTROL.md + docs/ring0/decisions/A-EXP-IRQ-2-RENUMBER-ROW-88.md — renumber records + deferred-delivery semantics (the A-EXP-IRQ-2 record is the merge transition's own marker); libveridian/src/syscalls.rs doc row re-aimed (non-watched). docs/ring0/R0_14_TCB_STATEMENT.md — cluster cells re-derived (cap 17,930 / syscall 10,807 / sched 7,946 / top-level 6,348 / total 158,723). kernel/tests/r01a-host/src/{r_exp_irq,r_shared_corr,r_corr_exp_irq}.rs + lib.rs + TRACK-U-NATIVE-USERLAND.md + kernel/logs/solo-integration/{exp-irq,corr-exp-irq}.cmd.txt + docs/tracku/CORR_EXP_IRQ.md — row-88/MAX-21..24/floor/census re-aims, the corr pin mod, ledger rows, the F-4 sidecar label fix, sidecar + corr lane doc (non-watched). the freeze doc ABI-FREEZE-1.0.md itself — §12 member count 88 → 89 + this §13 record row and the doc-hash rows for this amendment | §8 record-class renumber + corrective — the row-88 wire contract is unchanged (same register map, same success/refusal shapes, same refusal alphabet semantics): only the row's NUMBER moved 87 → 88 and the error band MAX-20..23 → MAX-21..24, keeping the served space dense past the IPC-FASE1 union's row 87. The deferred-delivery, handler-edge reap, and unwind-RTE legs are kernel-internal (the badge-OR/wake semantics and the binding lifecycle are byte-identical to the served surface); the fused-tip dispatch census is arms = 87, members = 89 — the union's SYS_TCB_SET_IPC_BUFFER + SYS_IRQ_CONTROL arms both live, dense 0…88 — with SYS_* names 98 over 89 rows
+ipc-fase2 (IPC Fase 2 — non-blocking doors SYS_NBSEND/SYS_NBRECV; ADR docs/adr/IPC-FASE2.md, decision SYS_ERR_IPC_WOULD_BLOCK) | feat/ipc-fase2 | shared/src/syscall_abi.rs + kernel/src/syscall/abi.rs — SYS_NBSEND 89 and SYS_NBRECV 90 adjoined past row 88's parking reservation (the sibling lane's SYS_IRQ_CONTROL claim); SYS_ERR_IPC_WOULD_BLOCK u64::MAX - 21 adjoined under the SYS_ERR_* tail band; the //! register-map IPC-FASE2 note adjoined (no //! table rows — the amendment-note convention past row 84). kernel/src/syscall/mod.rs — the SYS_NBSEND + SYS_NBRECV dispatch arms adjoined (register maps verbatim from rows 1/2; R15 unused — the row is the zero-timeout) — census members 88→90; body SYS_SEND + body SYS_RECV + body SYS_CALL + body SYS_REPLY_RECV sha256 drift: the new WouldBlock discriminant's unreachable! arms on the blocking doors only (zero wire drift on them — same refusal alphabet). shared/src/syscall_abi.rs — LAPSE_BAND_FLOOR's RHS re-pointed SYS_ERR_IPC_NO_RECV_SLOTS → SYS_ERR_IPC_WOULD_BLOCK (the band's new lowest member; literal-equal semantics). kernel/src/ipc/endpoint.rs — send_nb/receive_nb + the WouldBlock variants (kernel-internal, unwatched). kernel/src/cap/space.rs — ipc_endpoint_send_nb_window_checked + ipc_endpoint_recv_nb_window_checked + IpcSendOutcome::WouldBlock (kernel-internal, unwatched). libveridian/src/syscalls.rs — ipc_send_nb/ipc_recv_nb wrappers (non-watched). docs/ring0/R0_E1_RING3_ABI_CONTRACT.md — rows 89/90 + MAX-21 + the Fase-2 disposition + the deferred-ledger re-aim (88+ → 88, 91+; MAX-19+ → MAX-22+) adjoined. docs/adr/IPC-FASE2.md adjoined; the freeze doc ABI-FREEZE-1.0.md — §2 census cells + §12 member count 88→90 + this §13 record row and the doc-hash rows for this amendment | §8 amendment — two additive served rows at 89–90 out of the _ arm's previously undeclared space (row 88 stays parked; no reserved row consumed; 67–69 unchanged): the non-blocking IPC doors — identical register maps and delivery semantics to rows 1/2, but the no-peer arm answers SYS_ERR_IPC_WOULD_BLOCK instead of queuing the caller; the caller is never bound, stamped, or armed; every other row's wire shape unchanged — and the reply leg's already-non-blocking shape (reply to a dead/suspended client discarded without affecting the server) is confirmed and pinned, unchanged
+merge-rev-ipc-fase2 (hostile-review union — feat/ipc-fase2 fused onto wave1/integration post-corr-exp-irq for the F-IPC2-REV review; not a landing) | merge/rev-ipc-fase2 | shared/src/syscall_abi.rs + kernel/src/syscall/abi.rs — the union now carries SYS_IRQ_CONTROL 88 AND SYS_NBSEND 89/SYS_NBRECV 90 (const rows, dense 0…90), the SYS_ERR_IRQ_* band MAX-21..24, AND SYS_ERR_IPC_WOULD_BLOCK u64::MAX - 21 (the union literal — collides with SYS_ERR_IRQ_VECTOR, flagged F-IPC2-REV-1 pending the corrective leg); LAPSE_BAND_FLOOR kept on the merged base's RHS SYS_ERR_IRQ_BOUND so the floor still names the band's lowest ARMED refusal (the contested leg — SYS_ERR_IPC_WOULD_BLOCK sits below the floor and does not classify as lapse on this fused tip, flagged F-IPC2-REV-1). kernel/src/syscall/mod.rs — the fused dispatch carries the SYS_IRQ_CONTROL + SYS_NBSEND + SYS_NBRECV arms all live (match-site count unchanged — the match keys on const names); body SYS_SEND/body SYS_RECV sha256 drift to the fused bodies (the WouldBlock unreachable! arms, same refusal alphabet); the arm/body/tail rows for SYS_NBSEND/SYS_NBRECV and the SYS_ERR_IPC_WOULD_BLOCK const row complete the union set. docs/ring0/R0_E1_RING3_ABI_CONTRACT.md — the union text carries the row-88 + rows-89/90 entries, the SYS_ERR_IRQ_* MAX-21..24 band AND the SYS_ERR_IPC_WOULD_BLOCK MAX-21 row (the double-MAX-21 collision rendered in-table, flagged F-IPC2-REV-1), the Fase-2 disposition, and the deferred-cell union. the freeze doc ABI-FREEZE-1.0.md itself — §2 census cells re-derived at the fused tip, §12 member count, §13 this record row and the doc-hash rows for this amendment | §8 record-class union — zero new wire rows beyond the already-recorded SYS_IRQ_CONTROL (row 88) and SYS_NBSEND/SYS_NBRECV (rows 89/90): the fused dispatch census is arms = 89, members = 91, SYS_* names re-derived at the fused tip — dense 0…90 with no reserved row consumed (67–69 unchanged). The MAX-21 const collision and the contested LAPSE_BAND_FLOOR re-point are review-flagged defects (F-IPC2-REV-1), preserved verbatim for the corrective leg to renumber
 
 [decisions docs/ring0/decisions]
 A-23-1-CNODE-REVOKE-DEEP-CDT.md sha256:c45bf9603c277d0e

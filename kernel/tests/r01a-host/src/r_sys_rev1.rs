@@ -72,7 +72,7 @@ mod tests {
         }
         assert_eq!(
             sys.matches("returnSYS_ERR_IPC_COPYOUT;").count(),
-            8,
+            9 /* Re-aim (ipc-fase2): 8 -> 9 */,
             "the file-wide typed propagation census drifted (2 RECV + 6 consume)"
         );
         assert_eq!(

@@ -182,7 +182,7 @@ mod tests {
             "| `MAX-16` | `SYS_ERR_MSI_IR_ABSENT`",
             "| `MAX-17` | `SYS_ERR_MSI_BAND_EXHAUSTED`",
             "| `MAX-18` | `SYS_ERR_MSI_KIND_ABSENT`",
-            "`u64::MAX-25` and below are **free/reserved**" /* Re-aim (corr-exp-irq): IRQ band armed through MAX-24 — free band re-scoped */, /* Re-aim (ipc-fase1): `SYS_ERR_IPC_NO_RECV_SLOTS` allocated at MAX-20 — free band re-scoped */
+            "`u64::MAX-25` and below are **free/reserved**" /* Re-aim (corr-exp-irq): IRQ band armed through MAX-24 — free band re-scoped */, /* Re-aim (ipc-fase1): `SYS_ERR_IPC_NO_RECV_SLOTS` allocated at MAX-20 — free band re-scoped */ /* Re-aim (merge-rev-ipc-fase2): union census at merged tip */
             "| 76 | `SYS_VCPU_KICK` (**ALLOCATED** — A-36-1, Phase 36.1)",
             "| 77 | `SYS_INTERRUPT_MSI_BIND` (**ALLOCATED** — A-36-2, Phase 36.3)",
             "| 78 | `SYS_SHAREDFRAME_PROTECT` (**ALLOCATED** — A-D1-4)", /* Re-aim (w3-sharedframe-protect): row 78 armed — cell split */
