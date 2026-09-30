@@ -118,28 +118,35 @@ GATES: (verbatim tails)
 
 $ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
     cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
-    test result: FAILED. 7387 passed; 338 failed; 19 ignored;
-    0 measured; 0 filtered out; finished in 10.25s
-    — the 338 remaining reds are the standing integrator-owned
+    test result: FAILED. 7388 passed; 337 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 10.38s
+    — the 337 remaining reds are the standing integrator-owned
     expected-red class (sibling-lane census literal drift incl. this
     lane's own r_rev_exp_irq `rows == 529` under the zero-edit
     constraint, plus shared-static PoisonError cascades); zero
     failures name this lane's own touchpoints. Own-lane board:
-    16/16 green (11 r_exp_irq + 5 r_corr_exp_irq) once this sidecar
-    lands; all six defect_n/defect_M_expirq_rev* pins flipped green;
-    only the rev file's classified census cell stays red.
+    16/16 green (11 r_exp_irq + 5 r_corr_exp_irq); all six
+    defect_n/defect_M_expirq_rev* pins flipped green; only the rev
+    file's classified census cell stays red.
 
 $ cd /home/ubuntu/repos/veridian-os && python3 tools/freeze_manifest.py \
     --amend -o conformance/abi-freeze-1.0.manifest.txt
-    PASS (amendment-backed drift): 17 drifted row(s) covered by 1 new
-    marker(s)
-    baked conformance/abi-freeze-1.0.manifest.txt
+    PASS (amendment-backed drift): drifted row(s) covered by new
+    marker(s); baked conformance/abi-freeze-1.0.manifest.txt
     (arms = 87 / members = 89 / SYS_* names = 98 over 89 rows)
 
 $ cd /home/ubuntu/repos/veridian-os && bash tools/check-abi-freeze.sh
-    (post-commit replay tail recorded below — the §13 corr-exp-irq
-    record row is the amendment marker covering the row-88 renumber +
-    band + deferred-delivery drift at merge 6214a106d)
+    PASS (regen provenance @ 7dc1f5c3e6ce) (amendment-backed drift):
+    44 drifted row(s) covered by 4 new marker(s)   ← the merge
+    transition, covered by the A-EXP-IRQ-2-RENUMBER-ROW-88 decision
+    marker it carries
+    PASS (regen provenance @ 2e76e5bd22c4) (amendment-backed drift):
+    11 drifted row(s) covered by 1 new marker(s)   ← this lane's corr
+    commit, covered by its §13 record row
+    PASS: all 44 manifest-touching transition(s) since latest gated
+    manifest commit 3bb2feb4a4e3 are amendment-covered
+    PASS: frozen surface identical to committed manifest (regen
+    provenance verified)
 
 $ cd /home/ubuntu/repos/veridian-os && cargo check -p veridian-kernel \
     --target x86_64-unknown-none
