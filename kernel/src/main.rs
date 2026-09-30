@@ -1779,6 +1779,9 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
     sched::scheduler::start();
 
     loop {
+        // F-EXPIRQ-REV-3: the BSP idle loop is a guaranteed drain point
+        // for deferred IRQ deliveries (the all-blocked case).
+        syscall::drain_pending_irq_deliveries();
         unsafe {
             core::arch::asm!("hlt", options(nomem, nostack));
         }

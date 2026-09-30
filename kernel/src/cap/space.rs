@@ -1654,6 +1654,10 @@ pub(crate) fn drain_pending_reclaim_via_thread() {
 /// NEW-3's epoch-conditional clear. A complete's re-enqueue waits for
 /// the next door: the bounded poll never spins inside the thread.
 fn reclaim_thread_round() -> usize {
+    // F-EXPIRQ-REV-3: the reclaim thread runs IF=1, so it is a standing
+    // preemption vector for the old in-ISR delivery — it is also a
+    // guaranteed progress point, so it drains the deferred queue first.
+    crate::syscall::drain_pending_irq_deliveries();
     let mut freed = 0usize;
     loop {
         // The pop's guard must drop before the body — the work
@@ -4385,7 +4389,7 @@ impl CapabilitySpace {
         ))
     }
 
-    /// A-EXP-IRQ-1 (ABI row 87, `SYS_IRQ_CONTROL`): the IOAPIC
+    /// A-EXP-IRQ-1 (ABI row 88, `SYS_IRQ_CONTROL`): the IOAPIC
     /// mint+bind door — `(control_cptr, vector, notification, badge,
     /// out_slot)` mints the per-line IrqHandler object (a singleton
     /// `Interrupt` cap, CDT child of the control cap's edge) at
@@ -4523,6 +4527,11 @@ impl CapabilitySpace {
                         badge,
                         claim,
                         msi: None,
+                        // F-EXPIRQ-REV-2: the minted handler lands at
+                        // step 10 — `None` marks the in-flight mint
+                        // window; a door failure unwinds the entry, so
+                        // the reap never sees a `None` zombie.
+                        handler: None,
                     });
                     placed = true;
                     break;
@@ -4608,6 +4617,24 @@ impl CapabilitySpace {
             }
         }
         ownership::note_bound_cap_use(installed.cdt_node, installed.cdt_gen);
+        // F-EXPIRQ-REV-2: record the minted handler edge on the live
+        // binding — the reap then treats a dead handler exactly like a
+        // dead notification. A short second registry hold; the entry is
+        // keyed on (line, claim) — the dedupe makes that unique.
+        {
+            let mut registry = crate::syscall::BOUND_INTERRUPTS.lock();
+            for slot in registry.iter_mut() {
+                let ours = slot.as_ref().map_or(false, |bound| {
+                    bound.msi.is_none() && bound.irq == line && bound.claim == claim
+                });
+                if ours {
+                    if let Some(bound) = slot.as_mut() {
+                        bound.handler = Some(installed.clone());
+                    }
+                    break;
+                }
+            }
+        }
         crate::serial_println!(
             "[SYSCALL] SYS_IRQ_CONTROL: vector={} line={} badge={:#x}",
             vector,
@@ -4619,20 +4646,53 @@ impl CapabilitySpace {
 
     /// IRQ-control unwind helper: drop the registry entry a partially
     /// minted binding left behind (line + claim identify it uniquely —
-    /// the dedupe guarantees at most one entry per line).
+    /// the dedupe guarantees at most one entry per line) and revert the
+    /// masked RTE program the door applied — the line returns to its
+    /// canonical armed-but-masked shape (`configure_irq_shaped` with
+    /// `masked = true`, fixed shape) instead of staying programmed on a
+    /// stale vector/shape.
+    ///
+    /// Orphan-CDT invariant (F-EXPIRQ-REV-5): `insert_derived_cap`
+    /// cannot leave a live-but-unnamed CDT edge here — the mint runs
+    /// inside the same `CAP_SPACE` hold as every gate, so each
+    /// `insert_cap_slot` failure mode is pre-gated (dead root →
+    /// `slot_matches_handle`; out-of-range/occupied slot →
+    /// `destination_slot_is_empty`; Interrupt caps are not
+    /// registry-backed → the stale-generation tripwire never fires;
+    /// the rights-shape refusals name Vm/DmaDomain/SharedFrame families
+    /// only). `derive_cdt_node` itself is atomic — a `cdt.derive`
+    /// failure mints nothing. The claim-linkage leg is the only
+    /// post-mint failure: it `cnode.remove`s the installed cap and
+    /// `CDT.revoke`s its node before this unwind runs, so no orphan
+    /// survives either.
     pub(crate) fn unwind_irq_control_binding(
         line: u16,
         claim: Option<(DeviceId, u32)>,
     ) {
-        let mut registry = crate::syscall::BOUND_INTERRUPTS.lock();
-        for slot in registry.iter_mut() {
-            let hit = slot.as_ref().map_or(false, |bound| {
-                bound.msi.is_none() && bound.irq == line && bound.claim == claim
-            });
-            if hit {
-                *slot = None;
-                break;
+        {
+            let mut registry = crate::syscall::BOUND_INTERRUPTS.lock();
+            for slot in registry.iter_mut() {
+                let hit = slot.as_ref().map_or(false, |bound| {
+                    bound.msi.is_none() && bound.irq == line && bound.claim == claim
+                });
+                if hit {
+                    *slot = None;
+                    break;
+                }
             }
+        }
+        // F-EXPIRQ-REV-5: revert the RTE the failed door programmed —
+        // masked + fixed shape is the canonical unarmed state; a later
+        // bind reprograms vector/shape cleanly. Bare-metal only like
+        // the program leg (the host harness mounts no ioapic).
+        #[cfg(target_os = "none")]
+        {
+            let _ = crate::arch::x86_64::ioapic::configure_irq_shaped(
+                line,
+                (line + 32) as u8,
+                true,
+                crate::arch::x86_64::ioapic::RteShape::fixed(0),
+            );
         }
     }
 
@@ -4884,6 +4944,10 @@ impl CapabilitySpace {
                             badge,
                             claim: Some(claim_key),
                             msi: Some(route),
+                            // F-EXPIRQ-REV-2: in-flight mint window —
+                            // the handler edge lands after the mint
+                            // below; a failed door unwinds the entry.
+                            handler: None,
                         });
                         placed = true;
                         break;
@@ -4934,6 +4998,26 @@ impl CapabilitySpace {
                 return Err(MsiBindError::CapPlumbing("MSI bind claim linkage failed"));
             }
             ownership::note_bound_cap_use(installed.cdt_node, installed.cdt_gen);
+            // F-EXPIRQ-REV-2: record the minted handler edge on the
+            // live binding — keyed on (claim, table_index) like the
+            // dedupe, under a short second registry hold.
+            {
+                let mut registry = crate::syscall::BOUND_INTERRUPTS.lock();
+                for slot in registry.iter_mut() {
+                    let ours = slot.as_ref().map_or(false, |bound| {
+                        bound.claim == Some(claim_key)
+                            && bound
+                                .msi
+                                .map_or(false, |r| r.table_index == table_index)
+                    });
+                    if ours {
+                        if let Some(bound) = slot.as_mut() {
+                            bound.handler = Some(installed.clone());
+                        }
+                        break;
+                    }
+                }
+            }
             crate::serial_println!(
                 "[SYSCALL] SYS_INTERRUPT_MSI_BIND: bdf={} index={} irte={} vector={:#x} addr={:#x}",
                 bdf,

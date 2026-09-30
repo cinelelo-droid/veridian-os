@@ -8,7 +8,7 @@ Scope
 SYS_IRQ_CONTROL row 87 — bind an IRQ line (vector 33..=151, line = vector-32 ∈ 1..=119)
 to a Notification (WRITE right) with an authoritative kernel-stamped badge; mints a
 CapType::Interrupt singleton (CDT child of the control cap edge, revocable via the
-control cap). SYS_IRQ_ACK row 38 (pre-existing) acknowledges/EIOs via the LAPIC EOI.
+control cap). SYS_IRQ_ACK row 36 (pre-existing) acknowledges/EIOs via the LAPIC EOI.
 IrqHandler reuses the reserved CapType::Interrupt slot — no new wire-visible object type.
 Errors: SYS_ERR_IRQ_VECTOR (u64::MAX-20), _DENIED (MAX-21), _BOUND (MAX-22),
 _BADGE (MAX-23); LAPSE_BAND_FLOOR re-pointed to SYS_ERR_IRQ_BADGE in the shared twin.
@@ -68,5 +68,5 @@ PARKED (honest)
   out on the host build; pinned at source only.
 * trigger_hardware_interrupt (mod.rs) is not mounted on host — the vector->binding
   lookup + LAPIC EOI path is source-pinned; the EOI itself is a real-hardware leg.
-* SYS_IRQ_ACK (row 38) predates this lane; its typed-error surface is unchanged and
+* SYS_IRQ_ACK (row 36) predates this lane; its typed-error surface is unchanged and
   its re-arm semantics are asserted via the binding-registry pins, not by firing EOI.

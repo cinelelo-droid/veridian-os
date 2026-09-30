@@ -1,5 +1,6 @@
 //! Lane `exp-irq` — IRQ delivery to userland via notifications
-//! (A-EXP-IRQ-1). `SYS_IRQ_CONTROL` (row 87) is the IOAPIC mint+bind
+//! (A-EXP-IRQ-1). `SYS_IRQ_CONTROL` (row 88 — renumbered 87→88 at
+//! corr-exp-irq for the IPC-FASE1 union) is the IOAPIC mint+bind
 //! door: an `Interrupt`-cap-with-`GRANT` IRQControl authority covering
 //! `line = vector - 32` mints the per-line IrqHandler (a singleton
 //! `Interrupt` cap, CDT child of the control edge, authored INTx record
@@ -31,10 +32,11 @@
 //! The IOAPIC RTE-program leg is `cfg(target_os = "none")`-gated — the
 //! host harness mounts no `arch::x86_64::ioapic`, so it is source-pinned
 //! and parked honestly in the sidecar. `trigger_hardware_interrupt`
-//! itself lives in mod.rs (not mounted); its delivery call
-//! `signal_and_consume(bound.badge)` is exercised directly on the bound
-//! notification object and source-pinned for the OR-only-the-badge rule
-//! and the dead-notification eviction.
+//! itself lives in mod.rs (not mounted); post-F-EXPIRQ-REV-3 it only
+//! snapshots the binding and queues a `PendingIrqDelivery` — the real
+//! delivery leg (`abi.rs::drain_pending_irq_deliveries`) runs off-ISR
+//! and is source-pinned for the OR-only-the-badge rule and the
+//! dead-notification eviction.
 
 #[cfg(test)]
 mod tests {
@@ -245,16 +247,16 @@ mod tests {
         let shared_flat = flat(&shared);
         for needle in [
             "|`SYS_IRQ_CONTROL`|intr_ctl_cptr|vector|notif_cptr|badge|—|out_slot|—|0/SYS_ERR_IRQ_*|",
-            "pubconstSYS_IRQ_CONTROL:u64=87;",
+            "pubconstSYS_IRQ_CONTROL:u64=88;",
         ] {
             assert!(shared_flat.contains(needle), "register map names {needle}");
         }
-        assert!(shared.contains("pub const SYS_IRQ_CONTROL: u64 = 87;"));
+        assert!(shared.contains("pub const SYS_IRQ_CONTROL: u64 = 88;"));
         for (name, code) in [
-            ("SYS_ERR_IRQ_VECTOR", "u64::MAX - 20"),
-            ("SYS_ERR_IRQ_DENIED", "u64::MAX - 21"),
-            ("SYS_ERR_IRQ_BOUND", "u64::MAX - 22"),
-            ("SYS_ERR_IRQ_BADGE", "u64::MAX - 23"),
+            ("SYS_ERR_IRQ_VECTOR", "u64::MAX - 21"),
+            ("SYS_ERR_IRQ_BADGE", "u64::MAX - 22"),
+            ("SYS_ERR_IRQ_DENIED", "u64::MAX - 23"),
+            ("SYS_ERR_IRQ_BOUND", "u64::MAX - 24"),
         ] {
             let needle = format!("pub const {name}: u64 = {code};");
             assert!(shared.contains(&needle), "shared abi names {name}");
@@ -263,21 +265,21 @@ mod tests {
         }
         // The shared-side lapse floor now bottoms at the IRQ band
         // (the kernel twin carries the const alphabet only).
-        assert!(shared.contains("LAPSE_BAND_FLOOR: u64 = SYS_ERR_IRQ_BADGE"));
+        assert!(shared.contains("LAPSE_BAND_FLOOR: u64 = SYS_ERR_IRQ_BOUND"));
         // Contract error-table rows (code column first).
         let contract = flat(&read_anchor(CONTRACT_MD));
         for needle in [
-            "`MAX-20`|`SYS_ERR_IRQ_VECTOR`",
-            "`MAX-21`|`SYS_ERR_IRQ_DENIED`",
-            "`MAX-22`|`SYS_ERR_IRQ_BOUND`",
-            "`MAX-23`|`SYS_ERR_IRQ_BADGE`",
-            "`u64::MAX-24`andbelow",
+            "`MAX-21`|`SYS_ERR_IRQ_VECTOR`",
+            "`MAX-22`|`SYS_ERR_IRQ_BADGE`",
+            "`MAX-23`|`SYS_ERR_IRQ_DENIED`",
+            "`MAX-24`|`SYS_ERR_IRQ_BOUND`",
+            "`u64::MAX-25`andbelow",
         ] {
             assert!(contract.contains(&flat(needle)), "contract names {needle}");
         }
         // §3.8 authority row.
         for needle in [
-            "|87|`SYS_IRQ_CONTROL`(**ALLOCATED**—A-EXP-IRQ-1)|",
+            "|88|`SYS_IRQ_CONTROL`(**ALLOCATED**—A-EXP-IRQ-1)|",
             "Interruptcap+**GRANT**",
             "IrqHandler",
         ] {
@@ -290,9 +292,9 @@ mod tests {
         let freeze = flat(&read_anchor(FREEZE_MD));
         for needle in [
             "SYS_IRQ_CONTROL` (A-EXP-IRQ-1)",
-            "97 `pub const SYS_*` names over 88 rows",
-            "88 dispatch arm-pattern members",
-            "(88 members)",
+            "98 `pub const SYS_*` names over 89 rows",
+            "89 dispatch arm-pattern members",
+            "(89 members)",
             "exp-irq",
         ] {
             assert!(freeze.contains(&flat(needle)), "freeze doc names {needle}");
@@ -307,7 +309,7 @@ mod tests {
         // The reap precedes the CAP_SPACE hold (the row-32/77 ordering —
         // a reap inside the hold deadlocks).
         let arm = &mod_rs[mod_rs.find("abi::SYS_IRQ_CONTROL => {").expect("arm")..];
-        // The row-87 arm is the last numbered arm — bound the slice at
+        // The row-88 arm is the last numbered arm — bound the slice at
         // the `_` wildcard that follows it.
         let arm = &arm[..arm.find("_ => {").expect("wildcard arm follows")];
         let reap_at = arm
@@ -598,6 +600,7 @@ mod tests {
                 irq: 12,
                 notification: bound.notification.clone(),
                 badge: 1,
+                handler: None,
                 claim: None,
                 msi: Some(MsiRoute {
                     unit_index: 0,
@@ -625,6 +628,7 @@ mod tests {
                         irq: 100 + i as u16, // outside any servable line
                         notification: notif_cap.clone(),
                         badge: 1,
+                        handler: None,
                         claim: None,
                         msi: None,
                     });
@@ -708,11 +712,14 @@ mod tests {
 
         // Source pins: the kernel path ORs ONLY the bound badge and
         // evicts a binding whose notification cap is dead.
-        let mod_rs = flat(&read_anchor(MOD_RS));
+        // Re-aim (corr-exp-irq): F-EXPIRQ-REV-3 moved the leg off-ISR —
+        // `drain_pending_irq_deliveries` in abi.rs is the delivery site.
+        let abi_rs = flat(&read_anchor(ABI_RS));
         assert!(
-            mod_rs.contains(&flat("notif.signal_and_consume(bound.badge)")),
+            abi_rs.contains(&flat("notif.signal_and_consume(entry.badge)")),
             "the IRQ path ORs the bound badge verbatim"
         );
+        let mod_rs = flat(&read_anchor(MOD_RS));
         assert!(
             mod_rs.contains(&flat("pub fn trigger_hardware_interrupt(irq: u8)")),
             "the top-half hook exists"
@@ -766,11 +773,11 @@ mod tests {
         assert!(manifest.contains(&flat("SYS_IRQ_CONTROL")));
         let manifest_txt = read_anchor(MANIFEST);
         assert!(
-            manifest_txt.contains("members = 88"), /* Re-aim (exp-irq) */
+            manifest_txt.contains("members = 89"), /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
             "dispatch member census — re-aim intentionally"
         );
         assert!(
-            manifest_txt.contains("arms = 86"), /* Re-aim (exp-irq) */
+            manifest_txt.contains("arms = 87"), /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
             "dispatch arm census — re-aim intentionally"
         );
         // 97 `pub const SYS_*` names over 88 rows (the SYS_ERR_* alphabet
@@ -783,7 +790,7 @@ mod tests {
                 .filter(|l| l.contains("pub const SYS_ERR_"))
                 .count();
             assert_eq!(
-                all - errs, 97, /* Re-aim (exp-irq) */
+                all - errs, 98, /* Re-aim (corr-exp-irq): +SYS_IRQ_CONTROL row 88 */ /* Re-aim (exp-irq) */
                 "{path} SYS_* name census — re-aim intentionally"
             );
         }
@@ -807,27 +814,27 @@ mod tests {
         // Live LoC cells (R0_14 convention).
         assert_eq!(
             kernel_src_loc(),
-            156_953, /* Re-aim (exp-irq): live recount — +513 over 156,440 */
+            158_728, /* Re-aim (corr-exp-irq): live recount — merge 158,481 + corr legs */ /* Re-aim (exp-irq): live recount — +513 over 156,440 */
             "kernel/src LoC — re-aim intentionally"
         );
-        assert_eq!(cluster_loc("kernel/src/cap"), 17_199); /* Re-aim (exp-irq) */
-        assert_eq!(cluster_loc("kernel/src/syscall"), 10_109); /* Re-aim (exp-irq) */
-        assert_eq!(cluster_loc("kernel/src/arch"), 17_949); /* Re-aim (exp-irq) */
+        assert_eq!(cluster_loc("kernel/src/cap"), 17_930); /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
+        assert_eq!(cluster_loc("kernel/src/syscall"), 10_812); /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
+        assert_eq!(cluster_loc("kernel/src/arch"), 17_970); /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
 
         // R0_14's cells carry the same counts.
         let r0_14 = read_anchor(R0_14);
         let cap_row = r0_14.lines().find(|l| l.contains("| `cap/` |")).expect("cap/ row");
-        assert_eq!(loc_cell(cap_row), 17_199, "R0_14 cap/ cell"); /* Re-aim (exp-irq) */
+        assert_eq!(loc_cell(cap_row), 17_930, "R0_14 cap/ cell"); /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
         let syscall_row = r0_14
             .lines()
             .find(|l| l.contains("| `syscall/` |"))
             .expect("syscall/ row");
-        assert_eq!(loc_cell(syscall_row), 10_109, "R0_14 syscall/ cell"); /* Re-aim (exp-irq) */
+        assert_eq!(loc_cell(syscall_row), 10_812, "R0_14 syscall/ cell"); /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
         let total_row = r0_14
             .lines()
             .find(|l| l.contains("**total**"))
             .expect("total row");
-        assert_eq!(loc_cell(total_row), 156_953, "R0_14 total cell"); /* Re-aim (exp-irq) */
+        assert_eq!(loc_cell(total_row), 158_728, "R0_14 total cell"); /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
 
         // TRACK-U: this lane's row landed at END; the row census re-aims.
         let tracker = read_anchor(TRACKER);
@@ -835,12 +842,12 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(rows, 526 /* Re-aim (exp-irq): +1 END row */, "TRACK-U row census");
+        assert_eq!(rows, 532 /* Re-aim (corr-exp-irq): +1 END row at fused tip */, "TRACK-U row census");
         let own_row = tracker
             .lines()
             .find(|l| l.starts_with("| exp-irq |"))
             .expect("exp-irq row present");
-        for needle in ["SYS_IRQ_CONTROL", "row 87", "r_exp_irq", "A-EXP-IRQ-1"] {
+        for needle in ["SYS_IRQ_CONTROL", "row 88", "r_exp_irq", "A-EXP-IRQ-1"] {
             assert!(own_row.contains(needle), "own row names {needle}");
         }
         let last_row = tracker
@@ -864,7 +871,7 @@ mod tests {
             .unwrap()
             .trim_start();
         assert!(last_mod == "pub mod r_exp_irq;" || successor_admits(last_mod));
-        assert!(lib.contains("156_953"), "tip kernel_loc re-aim"); /* Re-aim (exp-irq) */
+        assert!(lib.contains("158_728"), "tip kernel_loc re-aim"); /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
 
         // Lane artifacts exist on disk.
         assert!(anchor_path(LANE_DOC).exists() && anchor_path(SIDECAR).exists());

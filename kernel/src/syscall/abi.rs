@@ -855,6 +855,16 @@ pub struct BoundInterrupt {
     /// claim-teardown leg (authored IRTE + band index + vector all
     /// release with the binding, never the sid-indexed park).
     pub msi: Option<MsiRoute>,
+    /// F-EXPIRQ-REV-2 (corr-exp-irq): the door-minted handler edge —
+    /// the singleton `Interrupt` cap the caller acks through. `None`
+    /// only inside the mint window: the binding installs before the
+    /// mint leg completes, and a door failure unwinds the entry, so a
+    /// live binding carrying `Some` always names its own handler.
+    /// `reap_dead_bound_interrupts` treats a recorded dead handler
+    /// like a dead notification — the binding can never be acked
+    /// again, so the slot and the line return to circulation instead
+    /// of wedging as an armed zombie.
+    pub handler: Option<crate::cap::capability::Capability>,
 }
 
 /// A-36-2 (`SYS_INTERRUPT_MSI_BIND`): the authored route a minted MSI
@@ -1093,6 +1103,184 @@ pub(crate) fn orphaned_msi_route_count() -> usize {
     ORPHANED_MSI_ROUTES.lock().len()
 }
 
+/// F-EXPIRQ-REV-3 (corr-exp-irq): one queued IRQ delivery. The ISR
+/// (`trigger_hardware_interrupt`) snapshots the binding under
+/// `BOUND_INTERRUPTS` — a leaf lock — and hands off here; it may not
+/// take `CAP_SPACE`/`THREADS` itself (KV-U-1: a preempted same-CPU
+/// holder can never run to release them — e.g. the reclaim thread
+/// holds `CAP_SPACE` with IF=1). The delivery leg runs in
+/// `drain_pending_irq_deliveries` at syscall/reclaim/idle boundaries.
+pub(crate) struct PendingIrqDelivery {
+    pub irq: u16,
+    pub notification: crate::cap::capability::Capability,
+    pub badge: u64,
+    pub msi: Option<MsiRoute>,
+}
+
+/// Capacity is the registry's bound: a live binding queues at most one
+/// entry (same-`irq` arrivals coalesce by OR-ing `badge`, matching the
+/// signal word's merge semantics), so a full queue means the registry
+/// changed under a storm — overflow is counted, never silent.
+const PENDING_IRQ_DELIVERIES_MAX: usize = BOUND_INTERRUPTS_MAX;
+
+/// Leaf queue — the ISR pushes bare (brief spins only against the
+/// drain's O(1) swap, which runs inside `without_interrupts` on
+/// bare-metal so a same-CPU ISR can never wait on it).
+static PENDING_IRQ_DELIVERIES: Mutex<
+    heapless::Vec<PendingIrqDelivery, PENDING_IRQ_DELIVERIES_MAX>,
+> = Mutex::new(heapless::Vec::new());
+
+static PENDING_IRQ_DELIVERIES_DROPPED: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
+
+/// Publish flag — set AFTER the queue push (`flag ⇒ entry` ordering):
+/// a drain that observes the flag always finds its entry, and a push
+/// whose flag-set races a drain's flag-clear leaves the flag true for
+/// the next pass.
+static PENDING_IRQ_DELIVERY_FLAG: core::sync::atomic::AtomicBool =
+    core::sync::atomic::AtomicBool::new(false);
+
+/// F-EXPIRQ-REV-3: enqueue a deferred delivery for `bound` — the ISR's
+/// whole job after the registry snapshot. Coalesces on (irq, cdt pair,
+/// route): badge OR-ing keeps repeated arrivals idempotent against the
+/// signal word. Sets the publish flag last.
+pub(crate) fn queue_pending_irq_delivery(entry: PendingIrqDelivery) {
+    {
+        let mut queue = PENDING_IRQ_DELIVERIES.lock();
+        let existing = queue.iter_mut().find(|queued| {
+            queued.irq == entry.irq
+                && queued.notification.cdt_node == entry.notification.cdt_node
+                && queued.notification.cdt_gen == entry.notification.cdt_gen
+                && queued.msi == entry.msi
+        });
+        match existing {
+            Some(queued) => queued.badge |= entry.badge,
+            None => {
+                if queue.push(entry).is_err() {
+                    let dropped = PENDING_IRQ_DELIVERIES_DROPPED
+                        .fetch_add(1, core::sync::atomic::Ordering::Relaxed)
+                        + 1;
+                    #[cfg(target_os = "none")]
+                    crate::serial_println!(
+                        "[IRQ] PENDING_IRQ_DELIVERIES full — delivery dropped ({} total)",
+                        dropped
+                    );
+                    let _ = dropped;
+                }
+            }
+        }
+    }
+    PENDING_IRQ_DELIVERY_FLAG.store(true, core::sync::atomic::Ordering::Release);
+}
+
+/// Host-pin evidence: deliveries the full queue dropped (F-3).
+#[cfg(test)]
+pub(crate) fn pending_irq_deliveries_dropped() -> u64 {
+    PENDING_IRQ_DELIVERIES_DROPPED.load(core::sync::atomic::Ordering::Relaxed)
+}
+
+/// F-EXPIRQ-REV-3: run every queued IRQ delivery in thread context.
+/// Called at the top of `dispatch`, `reclaim_thread_round`, the BSP/AP
+/// idle loops, and `reap_dead_bound_interrupts` — syscall contexts run
+/// IF=0 (F-22-12) and the idle/reclaim sites are the guaranteed
+/// all-blocked progress points, so a queued signal always drains.
+///
+/// Per entry this is the old in-ISR leg verbatim: `signal_and_consume`
+/// under `CAP_SPACE` (`with_notification_mut`), the woken thread's
+/// `notification_bits` + `unblock_thread`, and on a dead notification
+/// the slot eviction + line mask / authored-route orphan — all leaf
+/// runs, never under `BOUND_INTERRUPTS`.
+pub fn drain_pending_irq_deliveries() {
+    if !PENDING_IRQ_DELIVERY_FLAG.swap(false, core::sync::atomic::Ordering::Acquire) {
+        return;
+    }
+    let mut work =
+        heapless::Vec::<PendingIrqDelivery, PENDING_IRQ_DELIVERIES_MAX>::new();
+    #[cfg(target_os = "none")]
+    crate::arch::x86_64::interrupts::without_interrupts(|| {
+        core::mem::swap(&mut work, &mut *PENDING_IRQ_DELIVERIES.lock());
+    });
+    #[cfg(not(target_os = "none"))]
+    core::mem::swap(&mut work, &mut *PENDING_IRQ_DELIVERIES.lock());
+    for entry in work {
+        // F-20-7: atomic signal+consume (same race as SYS_SIGNAL).
+        let delivered =
+            crate::cap::space::with_notification_mut(&entry.notification, |notif| {
+                notif.signal_and_consume(entry.badge)
+            });
+        match delivered {
+            Some(Some((thread_idx, val))) => {
+                crate::sched::scheduler::with_tcb_mut(thread_idx, |tcb| {
+                    tcb.notification_bits = val
+                });
+                crate::sched::scheduler::unblock_thread(thread_idx);
+            }
+            Some(None) => {
+                // Notification resolved but nothing consumed — the
+                // waiting state was simply absent; delivery is dropped.
+            }
+            None => {
+                // 24.8b/F-2: the retained Notification cap is dead — the
+                // binding can never deliver again. Evict the slot and
+                // mask the line so both return to circulation instead of
+                // silently wedging forever. A-36-2: an MSI binding has no
+                // RTE to mask — the authored IRTE's present bit is
+                // written off directly (the drain runs in thread context
+                // so `release_msi_route` under SMOKE_MANAGER is legal;
+                // the parked orphan still covers a mid-drain teardown).
+                let mut registry = BOUND_INTERRUPTS.lock();
+                let mut evicted = false;
+                for slot in registry.iter_mut() {
+                    // class2-r3 (R-CLASS2-R2-1-1): the match carries the
+                    // route too — a stale entry holds the PRE-release
+                    // route (old `irte_owner_tag`), while a cross-CPU
+                    // teardown+rebind re-minted the same vector under a
+                    // different tag. Without `msi` in the predicate the
+                    // sweep would evict the live re-minted entry (and
+                    // park the stale clone) — with it, a stale entry
+                    // matches nothing and parks nothing.
+                    let same_entry = slot.as_ref().map_or(false, |reg| {
+                        reg.irq == entry.irq
+                            && reg.notification.cdt_node
+                                == entry.notification.cdt_node
+                            && reg.notification.cdt_gen
+                                == entry.notification.cdt_gen
+                            && reg.msi == entry.msi
+                    });
+                    if same_entry {
+                        *slot = None;
+                        evicted = true;
+                    }
+                }
+                drop(registry);
+                // class2-r3 (R-CLASS2-R2-1-1): park/mask only when THIS
+                // sweep actually evicted — inside the queue→drain window
+                // a cross-CPU unbind/reap can release the route and a
+                // rebind can re-mint slot + vector; an unconditional park
+                // would queue a stale route whose drain-time release
+                // frees the live re-minted binding (use-after-re-mint).
+                if evicted {
+                    if let Some(route) = entry.msi {
+                        #[cfg(any(feature = "iommu-program", test))]
+                        crate::syscall::orphan_msi_route(route);
+                        #[cfg(feature = "iommu-program")]
+                        crate::iommu::quiesce_msi_route(&route);
+                        #[cfg(not(any(feature = "iommu-program", test)))]
+                        let _ = route;
+                    } else {
+                        #[cfg(target_os = "none")]
+                        let _ = crate::arch::x86_64::ioapic::mask(entry.irq);
+                    }
+                    crate::serial_println!(
+                        "[IRQ] bound IRQ {} reclaimed: notification cap is dead",
+                        entry.irq
+                    );
+                }
+            }
+        }
+    }
+}
+
 /// 24.8b/F-2: drop every line bound under `claim` — called from the
 /// claim-revoke sweep (`cap::space::kill_claim_edges`) when the claim's
 /// anchor dies. Each freed line is masked so the hardware stops
@@ -1159,7 +1347,18 @@ pub fn unbind_irq_lines_for_claim(
 /// Two-phase because `cap_still_live` needs `CAP_SPACE`, which is never
 /// taken while `BOUND_INTERRUPTS` is held (lock order: `CAP_SPACE` →
 /// `BOUND_INTERRUPTS` in the sweep).
+///
+/// F-EXPIRQ-REV-2 (corr-exp-irq): the reap also consults the recorded
+/// `handler` edge — a dead door-minted IrqHandler means the binding can
+/// never be acked again (`irq_ack_allowed`'s singleton leg needs a live
+/// edge), so it is evicted on the same terms as a dead notification.
+/// `handler == None` is the in-flight mint window — the door completes
+/// or unwinds, so a `None` entry is never a zombie.
 pub fn reap_dead_bound_interrupts() -> heapless::Vec<u16, 16> {
+    // F-EXPIRQ-REV-3: flush queued deliveries first — a dead-cap
+    // eviction queued mid-flight is either delivered here or evicted
+    // by the drain's own dead-notification leg before the reap runs.
+    drain_pending_irq_deliveries();
     let mut evicted = heapless::Vec::new();
     let mut snapshot = heapless::Vec::<BoundInterrupt, 16>::new();
     {
@@ -1169,7 +1368,16 @@ pub fn reap_dead_bound_interrupts() -> heapless::Vec<u16, 16> {
         }
     }
     for bound in snapshot {
-        if crate::cap::space::cap_still_live(&bound.notification) {
+        let notification_live =
+            crate::cap::space::cap_still_live(&bound.notification);
+        // F-EXPIRQ-REV-2: the minted handler is the ack authority — a
+        // dead handler wedges the line exactly like a dead
+        // notification. `None` = inside the door's mint window.
+        let handler_dead = bound
+            .handler
+            .as_ref()
+            .map_or(false, |handler| !crate::cap::space::cap_still_live(handler));
+        if notification_live && !handler_dead {
             continue;
         }
         let mut registry = BOUND_INTERRUPTS.lock();

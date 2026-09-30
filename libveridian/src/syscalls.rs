@@ -1760,7 +1760,7 @@ pub fn irq_ack(interrupt_cptr: u64) -> Result<(), u64> {
     if ret == 0 { Ok(()) } else { Err(ret) }
 }
 
-/// A-EXP-IRQ-1 (row 87) `SYS_IRQ_CONTROL` — mint the per-line
+/// A-EXP-IRQ-1 (row 88, renumbered 87→88 at corr-exp-irq) `SYS_IRQ_CONTROL` — mint the per-line
 /// IrqHandler object (a singleton `Interrupt` cap) into `out_slot`
 /// and bind its IOAPIC line to `notification_cptr` in one door.
 ///

@@ -186,3 +186,26 @@ wire value). No new `CapType` — the IrqHandler object rides the
 existing `Interrupt` discriminant. RAX = 0; the refusal alphabet
 is the typed `SYS_ERR_IRQ_*` band + `u64::MAX` plumbing.
 Manifest regenerated via `tools/freeze_manifest.py --amend`.
+
+## Renumber record (corr-exp-irq)
+
+At the `wave1/integration` merge under `corr/exp-irq-notification`
+(F-EXPIRQ-REV-1), this amendment's row collided with the IPC-FASE1
+union's already-landed `SYS_TCB_SET_IPC_BUFFER` = 87, and its error
+band `MAX-20..23` collided with `SYS_ERR_IPC_NO_RECV_SLOTS` = `MAX-20`.
+The landed numbering is:
+
+- `SYS_IRQ_CONTROL` = **88** (was 87).
+- `SYS_ERR_IRQ_VECTOR` = `MAX-21`, `SYS_ERR_IRQ_BADGE` = `MAX-22`,
+  `SYS_ERR_IRQ_DENIED` = `MAX-23`, `SYS_ERR_IRQ_BOUND` = `MAX-24`
+  (was `MAX-20..23`, and the declaration order now follows the door's
+  gate order — BOUND is the lowest armed refusal).
+- `LAPSE_BAND_FLOOR` = `SYS_ERR_IRQ_BOUND` (was
+  `SYS_ERR_IRQ_BADGE`), and `SYS_ERR_BAND` spans `MAX-15..=MAX-24`.
+- `SYS_ERR_IPC_NO_RECV_SLOTS` = `MAX-20` is byte-identical — the IPC
+  row wins the collision.
+
+The §8 disposition above is the proposal-time record; this section is
+the merged-truth record. Wire semantics of the row are unchanged —
+only its number and error-code placement moved, keeping the served
+space dense (0..=88).

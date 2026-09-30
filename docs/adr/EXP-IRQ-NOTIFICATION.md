@@ -2,7 +2,8 @@
 
 - **Data:** 2026-09-30
 - **Estado:** RATIFICADO for this lane (gate-green; hostile review after landing per wave protocol).
-- **Wire surface:** `shared/src/syscall_abi.rs` (new row 87 `SYS_IRQ_CONTROL`,
+- **Wire surface:** `shared/src/syscall_abi.rs` (row 88 `SYS_IRQ_CONTROL` —
+  renumbered 87→88 at corr-exp-irq under the IPC-FASE1 union,
   four new `SYS_ERR_IRQ_*` codes, `LAPSE_BAND_FLOOR` re-point),
   `kernel/src/syscall/mod.rs` (new dispatch arm),
   `kernel/src/cap/space.rs` (new `irq_control` door + `IrqControlError`),
@@ -10,8 +11,9 @@
   `33..=151`), `libveridian/src/syscalls.rs` (`irq_control` wrapper).
   §8 amendment `docs/ring0/decisions/A-EXP-IRQ-1-IRQ-CONTROL.md`.
 - **Scope discipline:** IOAPIC-routed INTx lines only. No drivers, no
-  new delivery machinery — delivery reuses `trigger_hardware_interrupt`
-  and `Notification::signal_and_consume` verbatim.
+  new delivery machinery — the ISR snapshots the binding and queues a
+  `PendingIrqDelivery`; the badge-OR/wake leg runs off-ISR at the
+  `drain_pending_irq_deliveries` drain points (F-EXPIRQ-REV-3).
 
 ## Problem
 
@@ -38,7 +40,10 @@ exactly in that gap.
 
 ## Decision
 
-### 1. `SYS_IRQ_CONTROL` — row 87, mint+bind door
+### 1. `SYS_IRQ_CONTROL` — row 88, mint+bind door
+
+> Renumbered `87 → 88` at the `corr-exp-irq` merge: row 87 belongs
+> to the IPC-FASE1 union's `SYS_TCB_SET_IPC_BUFFER` (F-EXPIRQ-REV-1).
 
 Register map (same slot discipline as row 77):
 
@@ -126,11 +131,16 @@ SystemManager global or a derived range), the binding is unclaimed and
 any live singleton edge for the line acks — the existing least-
 privilege stance for unclaimed bindings, unchanged.
 
-### 5. Delivery semantics — reused verbatim
+### 5. Delivery semantics — deferred off the ISR (F-EXPIRQ-REV-3)
 
 IRQ fires → the `33..=151` dispatch arm does the minimal top-half:
-`ioapic::mask(line)` (mask-on-arrival), `trigger_hardware_interrupt(line)`
-→ `with_notification_mut(signal_and_consume(bound.badge))`, LAPIC EOI.
+`ioapic::mask(line)` (mask-on-arrival),
+`trigger_hardware_interrupt(line)` — which snapshots the binding under
+`BOUND_INTERRUPTS` and queues a `PendingIrqDelivery` onto the leaf
+queue — LAPIC EOI. The `with_notification_mut(signal_and_consume)` +
+wake leg runs off-ISR in `drain_pending_irq_deliveries` (drained at
+the `dispatch()` head, the reclaim thread round, and the BSP/AP idle
+loops).
 The ISR ORs **only** the recorded `bound.badge` — the badge is stamped
 at bind, never taken from a delivery-time argument; arbitrary delivery
 bits cannot be injected. `signal_and_consume` ORs the word and pops the
@@ -174,13 +184,15 @@ New error band (appended below `SYS_ERR_IPC_CANCELLED`):
 
 | const | value | meaning |
 |---|---|---|
-| `SYS_ERR_IRQ_VECTOR` | `u64::MAX - 20` | vector outside the servable window |
-| `SYS_ERR_IRQ_DENIED` | `u64::MAX - 21` | cap/authority/registry refusal |
-| `SYS_ERR_IRQ_BOUND` | `u64::MAX - 22` | line already bound |
-| `SYS_ERR_IRQ_BADGE` | `u64::MAX - 23` | `badge == 0` |
+| `SYS_ERR_IRQ_VECTOR` | `u64::MAX - 21` | vector outside the servable window |
+| `SYS_ERR_IRQ_BADGE` | `u64::MAX - 22` | `badge == 0` |
+| `SYS_ERR_IRQ_DENIED` | `u64::MAX - 23` | cap/authority/registry refusal |
+| `SYS_ERR_IRQ_BOUND` | `u64::MAX - 24` | line already bound |
 
-`LAPSE_BAND_FLOOR` re-points to `SYS_ERR_IRQ_BADGE` (the lowest by
-name), keeping `SYS_ERR_BAND` (MAX-15..=MAX-23) the sole
+(declared in gate order; `SYS_ERR_IPC_NO_RECV_SLOTS` keeps `MAX-20`.)
+
+`LAPSE_BAND_FLOOR` re-points to `SYS_ERR_IRQ_BOUND` (the lowest by
+name), keeping `SYS_ERR_BAND` (MAX-15..=MAX-24) the sole
 lapse-classifier window.
 
 ## New states
