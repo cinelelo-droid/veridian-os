@@ -354,7 +354,7 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 556, /* Re-aim (w12-pit-rtc): +1 lane END row at tip */ /* Re-aim (corr-w12-pit-rtc): merged tip 551 + ipc-fase3 chain x3 + rev + corr END rows */
+            rows, 559 /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */, /* Re-aim (w12-pit-rtc): +1 lane END row at tip */ /* Re-aim (corr-w12-pit-rtc): merged tip 551 + ipc-fase3 chain x3 + rev + corr END rows */
             "TRACK-U row census drifted"
         );
     }

@@ -1049,6 +1049,6 @@ mod tests {
         }
         assert!(anchor_path(LANE_DOC).exists(), "lane doc absent");
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
-        assert_eq!(rows, 551, "TRACK-U row census drifted");
+        assert_eq!(rows, 559 /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */, "TRACK-U row census drifted");
     }
 }

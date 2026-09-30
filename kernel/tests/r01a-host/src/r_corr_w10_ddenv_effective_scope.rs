@@ -113,7 +113,7 @@ mod tests {
             "defect_n_w10d_rev2_sidecar_names_disposition_pin",
             "space.rs +1, inventory_fill +8",
             "m38_2_ddenv_dispositions_hold",
-            "rows, 553" /* vblk-fused */,
+            "rows, 559" /* Re-aim (merge-sweep-w12): sibling census literal drifted at fused tip (553 -> 559) */ /* vblk-fused */,
         ] {
             assert!(rev.contains(needle), "the review file drifted: {needle}");
         }
@@ -158,7 +158,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 553, /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ "TRACK-U `| ` rows (union + corr END row)");
+        assert_eq!(rows, 559 /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */, /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ "TRACK-U `| ` rows (union + corr END row)");
         let last_row = ledger
             .lines()
             .rfind(|l| l.starts_with("| "))

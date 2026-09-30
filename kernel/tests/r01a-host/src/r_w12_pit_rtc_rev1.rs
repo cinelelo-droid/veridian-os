@@ -121,7 +121,7 @@ mod tests {
         }
         let loader = flat(&read_anchor(LOADER_RS));
         assert!(
-            loader.contains("base:3888,limit:3961,"),
+            loader.contains("base:3888,limit:3964," /* Re-aim (merge-sweep-w12): stage_span 3961->3964 — net+pit-rtc union demand 76 */),
             "stage_span band drifted off 3888..3961"
         );
         // The frozen ABI surface stays byte-pinned: the leg's
@@ -388,7 +388,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 556, /* Re-aim (rev-w12-pit-rtc): impl head 551 + this END row */ /* Re-aim (corr-w12-pit-rtc): merged tip 552 + ipc-fase3 chain x3 + corr END row */
+            rows, 559 /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */, /* Re-aim (rev-w12-pit-rtc): impl head 551 + this END row */ /* Re-aim (corr-w12-pit-rtc): merged tip 552 + ipc-fase3 chain x3 + corr END row */
             "TRACK-U `| ` rows drifted"
         );
         assert!(ledger.contains("| w12-pit-rtc |"), "impl lane row gone");

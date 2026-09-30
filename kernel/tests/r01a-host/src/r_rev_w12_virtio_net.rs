@@ -380,7 +380,7 @@ mod tests {
             "present line drifted"
         );
         // The w12 census exists.
-        assert!(leg.contains("w12done:present="), "w12 census line gone");
+        assert!(leg.contains("w12done:pit_edges=") /* Re-aim (merge-sweep-w12): w12 census line renamed at fused tip */, "w12 census line gone");
     }
 
     /// The lane's behavioral claim re-derived at this head through
