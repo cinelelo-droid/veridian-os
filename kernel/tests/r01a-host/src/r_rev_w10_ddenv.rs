@@ -800,7 +800,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 545 /* Re-aim (exp-fault): 544 -> 545 — +1 exp-fault END row */ /* Re-aim (merge-corr-w10-ddenv-effective-scope): fused-tip census */ /* Re-aim (rev-w10-ddenv-effective-scope): +1 review END row */,
+            rows, 546 /* Re-aim (rev-exp-fault): 545 -> 546 — +1 rev-exp-fault END row */ /* Re-aim (exp-fault): 544 -> 545 — +1 exp-fault END row */ /* Re-aim (merge-corr-w10-ddenv-effective-scope): fused-tip census */ /* Re-aim (rev-w10-ddenv-effective-scope): +1 review END row */,
             "TRACK-U `| ` census drifted (+1: this review's END row)"
         );
         let last_row = ledger

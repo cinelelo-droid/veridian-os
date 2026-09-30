@@ -11187,6 +11187,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_door_8_r1",
         // Re-aim (rev-echo-gate-chain): review pin file admitted sorted.
         "r_rev_echo_gate_chain",
+        "r_rev_exp_fault", /* Re-aim (rev-exp-fault): review pin mod admitted sorted */
         "r_rev_exp_irq", /* Re-aim (rev-exp-irq): review pin file admitted sorted */
         "r_rev_ipc_fase0", /* Re-aim (rev-ipc-fase0): review pin mod admitted sorted */
         "r_rev_ipc_fase1", /* Re-aim (rev-ipc-fase1): review pin mod admitted sorted */
@@ -11892,6 +11893,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (rev-pm-internals-r1): review ledger row admitted sorted.
         // Re-aim (rev-echo-gate-chain): review ledger row admitted sorted.
         "| rev-echo-gate-chain |",
+        "| rev-exp-fault |", /* Re-aim (rev-exp-fault): review ledger row admitted sorted */
         "| rev-exp-irq |", /* Re-aim (rev-exp-irq): review ledger row admitted sorted */
         "| rev-ipc-fase0 |", /* Re-aim (rev-ipc-fase0): review ledger row admitted sorted */
         "| rev-ipc-fase1 |", /* Re-aim (rev-ipc-fase1): review ledger row admitted sorted */
@@ -15232,3 +15234,9 @@ pub mod r_corr_ipc_fase2;
 // kernel/tests/r01a-host/src/r_exp_fault.rs; sidecar
 // kernel/logs/solo-integration/exp-fault.cmd.txt. Decl at END.
 pub mod r_exp_fault;
+// `r_rev_exp_fault` - review leg `rev-exp-fault`: hostile self-review
+// of lane exp-fault (A-EXP-FAULT-1). Verdict REVISE 0c/2M/2m/1n; the
+// defect_* pins assert the FIXED shapes (expected-red on the lane tip).
+// Review doc docs/reviews/REVIEW_EXP_FAULT.md; sidecar
+// kernel/logs/solo-integration/rev-exp-fault.cmd.txt. Decl at END.
+pub mod r_rev_exp_fault;

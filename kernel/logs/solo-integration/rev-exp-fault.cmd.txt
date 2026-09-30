@@ -1,0 +1,44 @@
+rev-exp-fault leg - hostile self-review gate transcript
+=======================================================
+Worktree: /code/wt-fault (branch exp/fault-endpoints; lane tip under
+review f2789608e, cut from origin/wave1/integration @4a50e8145).
+Date: 2026-09-30 (UTC)
+
+Scope
+-----
+Hostile self-review of lane exp-fault (A-EXP-FAULT-1): row 91
+SYS_TCB_SET_FAULT_NOTIFICATION, the deferred fault-delivery queue + drain,
+the loop rules L1..L5, the dead/revoked-handler kill, the SYS_ERR_FAULT_*
+band MAX-26..28, contract section 3.9/6 text, amendment, rebake.
+Review doc: docs/reviews/REVIEW_EXP_FAULT.md. Verdict REVISE - 0c/2M/2m/1n.
+Review leg only: no production file changed in this leg.
+
+Findings (pins in kernel/tests/r01a-host/src/r_rev_exp_fault.rs)
+-----------------------------------------------------------------
+F-EXPFAULT-REV-1 (M) defect_M_expfault_rev1_drain_runs_if0
+F-EXPFAULT-REV-2 (m) defect_m_expfault_rev2_l2_scan_lock_free
+F-EXPFAULT-REV-3 (M) defect_M_expfault_rev3_inflight_armed_with_seq_gate
+F-EXPFAULT-REV-4 (m) defect_m_expfault_rev4_bind_serialized
+F-EXPFAULT-REV-5 (n) defect_n_expfault_rev5_kill_record_inside_park_hold
+
+Re-aims (this leg)
+------------------
+TRACK-U `| ` row census 545 -> 546 (+1 rev-exp-fault END row): 115
+code-level sites via codereaim (marker "Re-aim (rev-exp-fault)") + 2
+string needles (r_corr_w10_ddenv_effective_scope.rs,
+r_corr_w9_iommu_nested_shadow.rs). lib.rs: MODS "r_rev_exp_fault",
+ROWS "| rev-exp-fault |" admitted sorted; `pub mod r_rev_exp_fault;`
+at END.
+
+GATES:
+  1. cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=$HOME/repos/veridian-os cargo test --manifest-path $HOME/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib -- --test-threads=1
+     -> test result: FAILED. 7861 passed; 6 failed; 19 ignored; 0 measured; 0 filtered out; finished in 54.23s
+     -> 5 reds = the five expected-red defect_* pins of this leg (assert the FIXED shape):
+        defect_M_expfault_rev1_drain_runs_if0, defect_m_expfault_rev2_l2_scan_lock_free,
+        defect_M_expfault_rev3_inflight_armed_with_seq_gate, defect_m_expfault_rev4_bind_serialized,
+        defect_n_expfault_rev5_kill_record_inside_park_hold
+     -> 1 red = base-inherited r_rev_ipc_fase2::tests::rev_ipc2_rev1_collision_is_live_on_fused_tip
+        (expected-red per corr-ipc-fase2.cmd.txt:34). No other red.
+  2. bash tools/check-abi-freeze.sh
+     -> PASS: frozen surface identical to committed manifest (regen provenance verified)
+     (no frozen surface touched by this leg)

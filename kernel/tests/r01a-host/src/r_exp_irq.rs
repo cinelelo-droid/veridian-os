@@ -842,7 +842,7 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(rows, 545 /* Re-aim (exp-fault): 544 -> 545 — +1 exp-fault END row */ /* Re-aim (merge-corr-w9-native-halt-console): fused-tip census */, "TRACK-U row census");
+        assert_eq!(rows, 546 /* Re-aim (rev-exp-fault): 545 -> 546 — +1 rev-exp-fault END row */ /* Re-aim (exp-fault): 544 -> 545 — +1 exp-fault END row */ /* Re-aim (merge-corr-w9-native-halt-console): fused-tip census */, "TRACK-U row census");
         let own_row = tracker
             .lines()
             .find(|l| l.starts_with("| exp-irq |"))

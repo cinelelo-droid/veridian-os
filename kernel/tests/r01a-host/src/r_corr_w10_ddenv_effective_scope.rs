@@ -113,7 +113,7 @@ mod tests {
             "defect_n_w10d_rev2_sidecar_names_disposition_pin",
             "space.rs +1, inventory_fill +8",
             "m38_2_ddenv_dispositions_hold",
-            "rows, 545", /* Re-aim (exp-fault): 544 -> 545 — +1 exp-fault END row */
+            "rows, 546", /* Re-aim (rev-exp-fault): 545 -> 546 — +1 rev-exp-fault END row */ /* Re-aim (exp-fault): 544 -> 545 — +1 exp-fault END row */
         ] {
             assert!(rev.contains(needle), "the review file drifted: {needle}");
         }
@@ -158,7 +158,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 545 /* Re-aim (exp-fault): 544 -> 545 — +1 exp-fault END row */, "TRACK-U `| ` rows (union + corr END row)");
+        assert_eq!(rows, 546 /* Re-aim (rev-exp-fault): 545 -> 546 — +1 rev-exp-fault END row */ /* Re-aim (exp-fault): 544 -> 545 — +1 exp-fault END row */, "TRACK-U `| ` rows (union + corr END row)");
         let last_row = ledger
             .lines()
             .rfind(|l| l.starts_with("| "))

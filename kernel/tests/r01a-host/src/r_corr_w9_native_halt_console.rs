@@ -244,7 +244,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 545 /* Re-aim (exp-fault): 544 -> 545 — +1 exp-fault END row */, /* merged union 537 (integ 535 + w9 impl + rev END rows) +1 corr END row */
+            rows, 546 /* Re-aim (rev-exp-fault): 545 -> 546 — +1 rev-exp-fault END row */ /* Re-aim (exp-fault): 544 -> 545 — +1 exp-fault END row */, /* merged union 537 (integ 535 + w9 impl + rev END rows) +1 corr END row */
             "TRACK-U `| ` census drifted (+1: this lane's END row)"
         );
         let last_row = tracker
