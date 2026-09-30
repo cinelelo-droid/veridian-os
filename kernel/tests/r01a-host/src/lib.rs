@@ -11435,6 +11435,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w12_pit_rtc", /* Re-aim (w12-pit-rtc): lane pin mod admitted sorted */
         "r_w12_pit_rtc_rev1", /* Re-aim (rev-w12-pit-rtc): this lane's pin mod admitted sorted */
         "r_w12_virtio_net", /* Re-aim (w12-virtio-net): lane pin mod admitted sorted */
+        "r_w13_pic_8259", /* Re-aim (w13-pic-8259): lane pin mod admitted sorted */
         "r_w1_dma_unmap_tcg", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-dma-unmap-tcg): this lane's pin mod admitted sorted */
         "r_w1_linux_guest_kvm", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-linux-guest-kvm): lane pin mod admitted sorted */
         // Re-aim (w1-reclaim-thread): this lane's mod admitted sorted.
@@ -12073,6 +12074,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w12-virtio-net |", /* Re-aim (w12-virtio-net): lane ledger row admitted sorted */
         "| w12-virtio-net-corr |", /* Re-aim (corr-w12-virtio-net): corr ledger row admitted sorted */
         "| w12-virtio-net-rev |", /* Re-aim (rev-w12-virtio-net): review ledger row admitted sorted */
+        "| w13-pic-8259 |", /* Re-aim (w13-pic-8259): lane ledger row admitted sorted */
         "| w2-choreo-pool-headroom |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-choreo-pool-headroom): lane ledger row admitted sorted */
         "| w2-i3b-kvm-intel |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-i3b-kvm-intel): lane ledger row admitted sorted */
         "| w2-sharedframe-d1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-sharedframe-d1): lane ledger row admitted sorted */
@@ -15476,3 +15478,20 @@ pub mod r_rev_w12_virtio_net;
 // successor_admits hatch.
 pub mod r_corr_w12_virtio_net;
 
+
+// Lane `w13-pic-8259` — the dual i8259A PIC pair (master
+// 0x20/0x21, slave 0xA0/0xA1 cascaded on master IR2, ELCR
+// 0x4D0/0x4D1), the legacy interrupt front-end w11/w12 named as
+// their bound. `vmm_smoke/src/boot/pic.rs` models the ICW1-4
+// sequencer, IRR/ISR/IMR fully-nested resolution, the OCW2
+// EOI/rotation matrix, OCW3 read-select/special-mask/poll, the
+// slave→IR2 cascade with the spurious-IRQ7 answer, and an `out`
+// delivery latch; `linux_leg` feeds it the PIT ch0 / RTC IRQ8
+// edges (same asserts the IO-APIC sees), drains resolved vectors
+// under the RFLAGS.IF gate, and answers the six port arms.
+// Pins at kernel/tests/r01a-host/src/r_w13_pic_8259.rs; lane doc
+// docs/tracku/W13_PIC_8259.md; sidecar
+// kernel/logs/solo-integration/w13-pic-8259.cmd.txt. Decl at END
+// — every prior END-reaching reader carries the successor_admits
+// hatch.
+pub mod r_w13_pic_8259;
