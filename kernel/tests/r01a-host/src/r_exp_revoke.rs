@@ -214,14 +214,14 @@ mod tests {
 
     #[test]
     fn census_cells_match_live_recount() {
-        assert_eq!(kernel_src_loc(), 160_265 /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */, "kernel/src LoC at lane head"); /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        assert_eq!(kernel_src_loc(), 161_036 /* Re-aim (exp-fault): 160_265 -> 161_036 — +771 exp-fault kernel legs */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */, "kernel/src LoC at lane head"); /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
         assert_eq!(cluster_loc("kernel/src/cap"), 18_336 /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */, "cap/ cluster");
-        assert_eq!(cluster_loc("kernel/src/syscall"), 11_317 /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */, "syscall/ cluster");
+        assert_eq!(cluster_loc("kernel/src/syscall"), 11_453 /* Re-aim (exp-fault): 11_317 -> 11_453 — +136 syscall/ LoC — row-91 arm + drain hook */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */, "syscall/ cluster");
 
         let (files, loc, unsafe_n, asm_n) = kernel_census();
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (248, 160_265, 639, 141), /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+            (249 /* Re-aim (exp-fault): 248 -> 249 — +1 file fault_route.rs */, 161_036 /* Re-aim (exp-fault): 160_265 -> 161_036 — +771 exp-fault kernel legs */, 639, 141), /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
             "files/loc/unsafe/asm — the lane adds zero unsafe"
         );
         let r0_14 = read_anchor(R0_14);
@@ -232,13 +232,13 @@ mod tests {
             .lines()
             .find(|l| l.contains("| `syscall/` |"))
             .expect("syscall/ row");
-        assert_eq!(loc_cell(sys_row), 11_317 /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */, "R0_14 syscall/ cell re-aimed");
+        assert_eq!(loc_cell(sys_row), 11_453 /* Re-aim (exp-fault): 11_317 -> 11_453 — +136 syscall/ LoC — row-91 arm + drain hook */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */, "R0_14 syscall/ cell re-aimed");
 
         let total_row = r0_14
             .lines()
             .find(|l| l.contains("**total**"))
             .expect("total row");
-        assert_eq!(loc_cell(total_row), 160_265 /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */, "R0_14 total cell re-aimed"); /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        assert_eq!(loc_cell(total_row), 161_036 /* Re-aim (exp-fault): 160_265 -> 161_036 — +771 exp-fault kernel legs (fault_route.rs + route_user_fault + row-91 arm + drain) */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */, "R0_14 total cell re-aimed"); /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
         assert!(
             total_row.contains("**639**") /* Re-aim (merge-corr-ipc-fase2): fused unsafe census */ && total_row.contains("**141**"),
             "unsafe/asm cells carried"

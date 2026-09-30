@@ -591,14 +591,14 @@ mod tests {
             .count();
          /* Re-aim (corr-w8-dma-bind-widen) */
          /* Re-aim (corr-w8-dma-bind-widen) */
-                assert_eq!(names, 100 /* Re-aim (merge-corr-ipc-fase2): fused-tip census — 98 + 2 NBSEND/NBRECV names */ /* Re-aim (ipc-fase2): +2 — NBSEND/NBRECV */ /* Re-aim (merge-corr-ipc-fase1): +1 SYS_TCB_SET_IPC_BUFFER */ /* Re-aim (merge-exp-irq): +1 SYS_IRQ_CONTROL */, "SYS_* name census drifted"); /* Re-aim (corr-w8-dma-bind-widen) */
+                assert_eq!(names, 101 /* Re-aim (exp-fault): 100 -> 101 — +1 SYS_TCB_SET_FAULT_NOTIFICATION */ /* Re-aim (merge-corr-ipc-fase2): fused-tip census — 98 + 2 NBSEND/NBRECV names */ /* Re-aim (ipc-fase2): +2 — NBSEND/NBRECV */ /* Re-aim (merge-corr-ipc-fase1): +1 SYS_TCB_SET_IPC_BUFFER */ /* Re-aim (merge-exp-irq): +1 SYS_IRQ_CONTROL */, "SYS_* name census drifted"); /* Re-aim (corr-w8-dma-bind-widen) */
 let shared = read_anchor(SHARED_ABI_RS);
         let shared_names = shared
             .lines()
             .filter(|l| l.trim_start().starts_with("pub const SYS_"))
             .filter(|l| !l.contains("SYS_ERR_"))
             .count();
-                        assert_eq!(shared_names, 100 /* Re-aim (merge-corr-ipc-fase2): fused-tip census — 98 + 2 NBSEND/NBRECV shared twins */ /* Re-aim (ipc-fase2): +2 */ /* Re-aim (merge-corr-ipc-fase1): +1 SET_IPC_BUFFER twin */ /* Re-aim (merge-exp-irq): +1 SYS_IRQ_CONTROL twin */, "shared twin SYS_* census drifted"); /* Re-aim (corr-w8-dma-bind-widen) */
+                        assert_eq!(shared_names, 101 /* Re-aim (exp-fault): 100 -> 101 — +SYS_TCB_SET_FAULT_NOTIFICATION */ /* Re-aim (merge-corr-ipc-fase2): fused-tip census — 98 + 2 NBSEND/NBRECV shared twins */ /* Re-aim (ipc-fase2): +2 */ /* Re-aim (merge-corr-ipc-fase1): +1 SET_IPC_BUFFER twin */ /* Re-aim (merge-exp-irq): +1 SYS_IRQ_CONTROL twin */, "shared twin SYS_* census drifted"); /* Re-aim (corr-w8-dma-bind-widen) */
         // The lane's own pin module must pin the door's end-to-end
         // contract (it does — re-executed green on this head).
         let lane = read_anchor(LANE_PINS);
@@ -679,7 +679,7 @@ let shared = read_anchor(SHARED_ABI_RS);
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 544 /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): +3 sparse-init END rows */ /* Re-aim (merge-corr-w8-dma-bind-widen): +3 widen-chain END rows */, "TRACK-U `| ` census drifted"); /* Re-aim (corr-w8-dma-bind-widen): union tip 518 +1 corr END row */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        assert_eq!(rows, 545 /* Re-aim (exp-fault): 544 -> 545 — +1 exp-fault END row */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): +3 sparse-init END rows */ /* Re-aim (merge-corr-w8-dma-bind-widen): +3 widen-chain END rows */, "TRACK-U `| ` census drifted"); /* Re-aim (corr-w8-dma-bind-widen): union tip 518 +1 corr END row */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
         let last_row = ledger
             .lines()
             .filter(|line| line.starts_with("| "))

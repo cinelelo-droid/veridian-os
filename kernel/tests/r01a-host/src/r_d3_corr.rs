@@ -203,7 +203,7 @@ mod tests {
         // `SYS_ERR_IPC_NO_RECV_SLOTS` (MAX-20) — the floor follows it.
         assert_eq!(
             syscall_abi::LAPSE_BAND_FLOOR,
-            syscall_abi::SYS_ERR_IPC_WOULD_BLOCK, /* Re-aim (corr-ipc-fase2): WOULD_BLOCK renumbered to MAX-25 — floor re-points here */ /* Re-aim (merge-exp-irq): floor re-pinned to IRQ band tail */
+            syscall_abi::SYS_ERR_FAULT_LOOP /* Re-aim (exp-fault): floor re-points to SYS_ERR_FAULT_LOOP (MAX-28), the new lowest armed refusal */, /* Re-aim (corr-ipc-fase2): WOULD_BLOCK renumbered to MAX-25 — floor re-points here */ /* Re-aim (merge-exp-irq): floor re-pinned to IRQ band tail */
             "LAPSE_BAND_FLOOR must name the lowest armed refusal"
         );
         assert_eq!(
@@ -221,7 +221,7 @@ mod tests {
         for w in [u64::MAX, u64::MAX - 1, syscall_abi::SYS_ERR_IPC_COPYOUT, syscall_abi::SYS_ERR_OBJECT_DESTROYED, syscall_abi::SYS_ERR_IPC_CANCELLED, syscall_abi::SYS_ERR_IPC_NO_RECV_SLOTS, syscall_abi::SYS_ERR_IPC_WOULD_BLOCK] { /* Re-aim (ipc-fase2) */
             assert!(syscall_abi::is_lapse_word(w), "{w:#x} should lapse");
         }
-        assert!(!syscall_abi::is_lapse_word(u64::MAX - 26), "the word just below the band stays data"); /* Re-aim (corr-ipc-fase2): band extends to MAX-25 — below-floor starts at 26 */ /* Re-aim (ipc-fase2): MAX-21 armed */
+        assert!(!syscall_abi::is_lapse_word(u64::MAX - 29), "the word just below the band stays data"); /* Re-aim (exp-fault): FAULT band MAX-26..28 armed — floor at MAX-28, below-floor starts at 29 */ /* Re-aim (corr-ipc-fase2): band extends to MAX-25 — below-floor starts at 26 */ /* Re-aim (ipc-fase2): MAX-21 armed */
         assert!(0xA5A5_0000_0000_0037u64 < syscall_abi::LAPSE_BAND_FLOOR, "sentinel-aliased data stays data");
         // vfs's drain terminator carries the same band.
         let vfs = flat(&read_anchor(VFS));

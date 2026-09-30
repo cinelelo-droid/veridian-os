@@ -123,7 +123,7 @@ fn corr_rev1_renumber_row_88_and_band() {
         }
     }
     assert!(
-        shared.contains("pub const LAPSE_BAND_FLOOR: u64 = SYS_ERR_IPC_WOULD_BLOCK;"), /* Re-aim (corr-ipc-fase2): WOULD_BLOCK renumbered to MAX-25 bottoms the union */
+        shared.contains("pub const LAPSE_BAND_FLOOR: u64 = SYS_ERR_FAULT_LOOP;"), /* Re-aim (exp-fault): floor re-points to SYS_ERR_FAULT_LOOP (MAX-28), the new lowest armed refusal */ /* Re-aim (corr-ipc-fase2): WOULD_BLOCK renumbered to MAX-25 bottoms the union */
         "the shared floor names the lowest armed refusal"
     );
     // Row 87 on the wire is the IPC-FASE1 union's row, not ours.

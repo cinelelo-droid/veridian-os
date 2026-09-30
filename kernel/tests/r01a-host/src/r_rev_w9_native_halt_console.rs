@@ -198,7 +198,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 544, /* Re-aim (merge-w9-native-halt-console): integ 532 + impl row + rev row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+            rows, 545 /* Re-aim (exp-fault): 544 -> 545 — +1 exp-fault END row */, /* Re-aim (merge-w9-native-halt-console): integ 532 + impl row + rev row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
             "TRACK-U `| ` rows drifted"
         );
         assert!(ledger.contains("| w9-native-halt-console |"), "impl row missing");
@@ -214,7 +214,7 @@ mod tests {
         assert!(successor_admits("| rev-w9-native-halt-console |"));
         let lib = read_anchor(LIB_RS);
         assert!(
-            lib.trim_end().ends_with("pub mod r_rev_w9_native_halt_console;") || lib.trim_end().ends_with("pub mod r_corr_w9_native_halt_console;") || lib.trim_end().ends_with("pub mod r_rev_ipc_fase2;") || lib.trim_end().ends_with("pub mod r_corr_ipc_fase2;") /* Re-aim (merge-corr-ipc-fase2): ipc-fase2 chain decls admit */,
+            lib.trim_end().ends_with("pub mod r_rev_w9_native_halt_console;") || lib.trim_end().ends_with("pub mod r_corr_w9_native_halt_console;") || lib.trim_end().ends_with("pub mod r_rev_ipc_fase2;") || lib.trim_end().ends_with("pub mod r_corr_ipc_fase2;") || lib.trim_end().ends_with("pub mod r_exp_fault;") || lib.trim_end().ends_with("pub mod r_rev_exp_fault;") || lib.trim_end().ends_with("pub mod r_corr_exp_fault;") /* Re-aim (exp-fault): exp-fault chain decls admit */ /* Re-aim (merge-corr-ipc-fase2): ipc-fase2 chain decls admit */,
             "rev decl must be the lib.rs END row"
         );
         let sd = read_anchor(SIDECAR);

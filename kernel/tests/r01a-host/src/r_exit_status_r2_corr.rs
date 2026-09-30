@@ -154,8 +154,8 @@ mod tests {
             files_with, 3,
             "record_exit_status escaped the three enumerated files"
         );
-        assert_eq!(total, 12, "record_exit_status site census drifted"); // Re-aim (class3-r3-corr): +1 reaper stamp
-        for (path, n) in [(SCHED, 9usize), (MOD_RS, 2usize), (IRQ, 1usize)] { // Re-aim (class3-r3-corr): scheduler 8 -> 9
+        assert_eq!(total, 14 /* Re-aim (exp-fault): 12 -> 14 — +2 — interrupts.rs route_user_fault + scheduler.rs fault_kill_parked */, "record_exit_status site census drifted"); // Re-aim (class3-r3-corr): +1 reaper stamp
+        for (path, n) in [(SCHED, 10usize /* Re-aim (exp-fault): 9 -> 10 — fault_kill_parked */), (MOD_RS, 2usize), (IRQ, 2usize /* Re-aim (exp-fault): 1 -> 2 — route_user_fault kill stamp */)] { // Re-aim (class3-r3-corr): scheduler 8 -> 9
             let t = read_anchor(path);
             assert_eq!(
                 t.matches("record_exit_status(").count(),
@@ -184,7 +184,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(killed, 4, "KILLED<<32 writer census drifted"); // Re-aim (class3-r3-corr): +1 reaper stamp
+        assert_eq!(killed, 6 /* Re-aim (exp-fault): 4 -> 6 — +2 fault kill stamps (fault_kill_parked + route_user_fault) */, "KILLED<<32 writer census drifted"); // Re-aim (class3-r3-corr): +1 reaper stamp
         assert_eq!(faulted, 1, "FAULTED<<32 writer census drifted");
     }
 
@@ -256,7 +256,7 @@ mod tests {
     // ── bookkeeping ──────────────────────────────────────────────
 
     /// kernel/src recount unchanged — the fix is net-zero-LoC, so the
-   /// centralized recount cell still measures (248, cur, 639 /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +4 unsafe fused onto integ 633 */ /* Re-aim (corr-w8-sparse-init-null): +3 unsafe at merged head — union vmx.rs EFER arm + carried legs; live recount *//* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs *//* Re-aim (ipc-fase1): +5 unsafe */ /* Re-aim (w7-linux-guest-init): +12 unsafe — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w6-sf-dma-program): unsafe delta absorbed by pinned needle */ /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */, 141 /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */) /* Re-aim (w4-bzimage-consumer): +11 unsafe — vmx/vmxrun */. /* Re-aim (merge-corr-w8-dma-bind-widen): +1 unsafe — linux-init vmx legs */
+   /// centralized recount cell still measures (249, /* Re-aim (exp-fault): 248 -> 249 — +1 file fault_route.rs */ cur, 639 /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +4 unsafe fused onto integ 633 */ /* Re-aim (corr-w8-sparse-init-null): +3 unsafe at merged head — union vmx.rs EFER arm + carried legs; live recount *//* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs *//* Re-aim (ipc-fase1): +5 unsafe */ /* Re-aim (w7-linux-guest-init): +12 unsafe — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w6-sf-dma-program): unsafe delta absorbed by pinned needle */ /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */, 141 /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */) /* Re-aim (w4-bzimage-consumer): +11 unsafe — vmx/vmxrun */. /* Re-aim (merge-corr-w8-dma-bind-widen): +1 unsafe — linux-init vmx legs */
     #[test]
     fn recount_cells_unchanged() {
         let src = anchor_path(SRC_DIR);
@@ -295,7 +295,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             (files.len(), loc, unsafe_n, asm_n),
-           (248, cur, 639 /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +4 unsafe fused onto integ 633 */ /* Re-aim (corr-w8-sparse-init-null): +3 unsafe at merged head — union vmx.rs EFER arm + carried legs; live recount *//* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs *//* Re-aim (ipc-fase1): +5 unsafe */ /* Re-aim (w7-linux-guest-init): +12 unsafe — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w6-sf-dma-program): unsafe delta absorbed by pinned needle */ /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */, 141 /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */) /* Re-aim (w4-bzimage-consumer): +11 unsafe — vmx/vmxrun */, /* Re-aim (merge-corr-w8-dma-bind-widen): +1 unsafe — linux-init vmx legs */ /* Re-aim (w9-native-halt-console): +4 unsafe — vmxrun unsafe vmwrite block */
+           (249, /* Re-aim (exp-fault): 248 -> 249 — +1 file fault_route.rs */ cur, 639 /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +4 unsafe fused onto integ 633 */ /* Re-aim (corr-w8-sparse-init-null): +3 unsafe at merged head — union vmx.rs EFER arm + carried legs; live recount *//* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs *//* Re-aim (ipc-fase1): +5 unsafe */ /* Re-aim (w7-linux-guest-init): +12 unsafe — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w6-sf-dma-program): unsafe delta absorbed by pinned needle */ /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */, 141 /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */) /* Re-aim (w4-bzimage-consumer): +11 unsafe — vmx/vmxrun */, /* Re-aim (merge-corr-w8-dma-bind-widen): +1 unsafe — linux-init vmx legs */ /* Re-aim (w9-native-halt-console): +4 unsafe — vmxrun unsafe vmwrite block */
             "kernel/src recount drifted — the corrective must be net-zero"
         );
     }

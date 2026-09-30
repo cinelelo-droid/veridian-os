@@ -238,7 +238,7 @@ mod tests {
     fn contract_doc_drift_corrections_landed() {
         let contract = read_anchor(CONTRACT_MD);
         for needle in [
-            "u64::MAX-1 ..= u64::MAX-24" /* Re-aim (corr-exp-irq): IRQ band armed through MAX-24 */, /* Re-aim (ipc-fase1): refusal band extended to MAX-20 (SYS_ERR_IPC_NO_RECV_SLOTS) */ /* Re-aim (merge-rev-ipc-fase2): union census at merged tip */
+            "u64::MAX-1 ..= u64::MAX-28" /* Re-aim (exp-fault): FAULT band armed through MAX-28 */ /* Re-aim (corr-exp-irq): IRQ band armed through MAX-24 */, /* Re-aim (ipc-fase1): refusal band extended to MAX-20 (SYS_ERR_IPC_NO_RECV_SLOTS) */ /* Re-aim (merge-rev-ipc-fase2): union census at merged tip */
             "**Unallocated numbers**",
             "additionally requires `pci-program`",
             "42, 43",

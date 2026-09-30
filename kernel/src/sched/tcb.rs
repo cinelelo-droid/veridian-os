@@ -327,6 +327,20 @@ pub struct Tcb {
     /// Last captured user fault snapshot (set while in `Faulted` state).
     pub fault_snapshot: Option<FaultSnapshot>,
 
+    /// EXP-FAULT (A-EXP-FAULT-1): the row-91 fault route — notification +
+    /// bind-stamped badge + the handler's (idx, generation). `None` = no
+    /// route (the legacy row-26 endpoint / `park_faulted` path applies).
+    pub fault_route: Option<super::fault_route::FaultRoute>,
+
+    /// EXP-FAULT: bumped on every ring-3 fault under `THREADS[self]`; a
+    /// queued delivery carries it so a stale entry is dropped (L5).
+    pub fault_seq: u64,
+
+    /// EXP-FAULT: true from a routed fault's enqueue until the fault is
+    /// resolved (fault reply, suspend, or drain drop). A fault while set
+    /// is a fault-loop (L1) — killed, never delivered twice.
+    pub fault_inflight: bool,
+
     /// Physical address of a kernel-provisioned user stack frame.
     /// Set when `tcb_configure` auto-provisions a stack (user_stack_top == 0).
     /// The kernel will unmap and free this frame on thread deletion.
@@ -525,6 +539,9 @@ impl Tcb {
             user_arg0: 0,
             notification_bits: 0,
             fault_snapshot: None,
+            fault_route: None,
+            fault_seq: 0,
+            fault_inflight: false,
             provisioned_user_stack: None,
             provisioned_user_stack_va: 0,
             allowed_io_ranges: [None; MAX_IO_RANGES],

@@ -120,6 +120,7 @@
 //! | `SYS_SHAREDFRAME_DMA_UNBIND` | sf_cptr | 0 | — | — | — | — | — | 0 (RDX=drained) / MAX |
 //! | `SYS_SHAREDFRAME_DMA_WIDEN` | sf_cptr | widen_perms | 0 | — | — | — | — | 0 (RDX=replanted) / MAX |
 //! | `SYS_IRQ_CONTROL` | intr_ctl_cptr | vector | notif_cptr | badge | — | out_slot | — | 0 / SYS_ERR_IRQ_* |
+//! | `SYS_TCB_SET_FAULT_NOTIFICATION` | victim_tcb | notif_cptr (0=clear) | badge | 0 | 0 | 0 | — | 0 / SYS_ERR_FAULT_* |
 //!
 //! CALL/REPLY_RECV additionally take R14=receive out-ptr and R15=timeout
 //! (see the convention table); CALL's R13 and REPLY_RECV's R8 are
@@ -273,6 +274,13 @@
 //! The head-receiver window veto applies identically
 //! (`SYS_ERR_IPC_NO_RECV_SLOTS`); a buffered NBRECV still runs
 //! the refused-sender sweep.
+//!
+//! EXP-FAULT (A-EXP-FAULT-1): `SYS_TCB_SET_FAULT_NOTIFICATION` takes
+//! row 91 — a victim TCB's ring-3 faults route to a Notification with
+//! a bind-stamped badge; the caller is recorded as the handler. The
+//! `SYS_ERR_FAULT_*` band adjoins at `u64::MAX - 26..=28` under
+//! `SYS_ERR_IPC_WOULD_BLOCK`, and `LAPSE_BAND_FLOOR` re-points to
+//! `SYS_ERR_FAULT_LOOP`. Rows 26/27/28 are byte-identical.
 //!
 
 //! ### `SYS_TCB_CONFIGURE` Notes
@@ -865,6 +873,21 @@ pub const SYS_NBSEND: u64 = 89;
 /// refused-sender sweep and reply-link pairing verbatim — or returns
 /// `SYS_ERR_IPC_WOULD_BLOCK` WITHOUT queuing or marking the caller.
 pub const SYS_NBRECV: u64 = 90;
+/// EXP-FAULT (A-EXP-FAULT-1, row 91 — additive allocation past
+/// `SYS_NBRECV`): bind a victim TCB's ring-3 faults to a Notification.
+/// RDI = victim TCB CPtr (Tcb+WRITE, bound, row-26 isolation rule);
+/// RSI = Notification CPtr (Notification+WRITE), or 0 = clear the
+/// route; RDX = badge (nonzero iff RSI != 0 — stamped at bind, the
+/// delivery ORs only this word); R10/R8/R9/R12 reserved 0. The caller
+/// thread is recorded as the route's handler (idx + generation). A
+/// routed fault parks the victim `Faulted`, and a deferred drain
+/// signals the badge once the park is published; the handler reads
+/// the typed record with `SYS_TCB_FAULT_GET_SNAPSHOT` (row 28) and
+/// answers with `SYS_TCB_FAULT_REPLY` (row 27). A fault while the
+/// previous one is in flight, or by a designated handler, kills with
+/// `EXIT_REASON_FAULT_LOOP`; a dead/revoked handler kills with
+/// `EXIT_REASON_FAULT_UNDELIVERABLE`. RAX = 0 / typed `SYS_ERR_FAULT_*`.
+pub const SYS_TCB_SET_FAULT_NOTIFICATION: u64 = 91;
 /// Exit-status word encoding (ADR-0013): `class << 32 | code`.
 /// `class` is kernel-assigned at the terminal transition — a
 /// `SYS_PROCESS_EXIT` caller supplies only the low-32 `code`, so
@@ -890,6 +913,15 @@ pub const EXIT_REASON_KERNEL_TEARDOWN: u64 = 1;
 /// `ThreadState::Inactive` — a kill authored by the registered
 /// handler's reply, not by the delete door.
 pub const EXIT_REASON_FAULT_REPLY_PARK: u64 = 2;
+/// KILLED `code` (EXP-FAULT, A-EXP-FAULT-1): fault-loop kill — the
+/// thread faulted while its previous routed fault was still in flight,
+/// or while it is the designated handler of a live fault route. No
+/// delivery was made.
+pub const EXIT_REASON_FAULT_LOOP: u64 = 3;
+/// KILLED `code` (EXP-FAULT, A-EXP-FAULT-1): the thread's fault route
+/// could not deliver — the recorded handler is dead, recycled, dying,
+/// or itself faulted, or the route's notification cap is revoked/dead.
+pub const EXIT_REASON_FAULT_UNDELIVERABLE: u64 = 4;
 
 /// `SYS_VM_CREATE` backend hint / return encodings.
 pub const VM_BACKEND_AUTO: u64 = 0;
@@ -1042,6 +1074,23 @@ pub const SYS_ERR_IRQ_BOUND: u64 = u64::MAX - 24;
 /// and from `u64::MAX` (the generic refusal). The word guarantees the
 /// whole no-commit shape: nothing about the caller's IPC state moved.
 pub const SYS_ERR_IPC_WOULD_BLOCK: u64 = u64::MAX - 25;
+
+// ── A-EXP-FAULT-1 typed fault-route errors (row 91) ─────────────────
+// Band MAX-26..=28 adjoined past IPC-FASE2's MAX-25, declared in the
+// door's gate order (authority → badge → loop) so the floor lands on
+// the last-checked refusal.
+/// Authority/incarnation refusal: the TCB cap wrong type, missing
+/// WRITE, unbound, or failing the isolation rule; the notification
+/// cap wrong type, missing WRITE, or dead; the target generation moved
+/// or the target is dying; or a reserved arg is nonzero.
+pub const SYS_ERR_FAULT_DENIED: u64 = u64::MAX - 26;
+/// `RSI != 0` with `badge == 0` (a zero-bit signal can never wake the
+/// handler), or `RSI == 0` (clear) with `badge != 0`.
+pub const SYS_ERR_FAULT_BADGE: u64 = u64::MAX - 27;
+/// The bind would build a fault loop: the victim is the caller (a
+/// thread cannot serve its own faults), or the caller's own route
+/// already names the victim as its handler (2-cycle).
+pub const SYS_ERR_FAULT_LOOP: u64 = u64::MAX - 28;
 // ── a-shared-corr (F-SHARED-1-1): the pull-classification floor ─────
 /// The floor of the pull-classification lapse band, declared equal to
 /// the LOWEST armed refusal in the `SYS_ERR_*` alphabet — never a
@@ -1049,10 +1098,10 @@ pub const SYS_ERR_IPC_WOULD_BLOCK: u64 = u64::MAX - 25;
 /// `u64::MAX` sit at or above it, so a bounded pull can classify any
 /// of them `Lapsed` (the reply never arrived usefully); a word below
 /// the floor is never a kernel refusal. A newly minted `SYS_ERR_*`
-/// adjoins under this tail (`u64::MAX - 25`, …) and the floor moves
+/// adjoins under this tail (`u64::MAX - 29`, …) and the floor moves
 /// down to it by name — the host pins census every armed refusal
 /// against the floor so the class cannot silently open again.
-pub const LAPSE_BAND_FLOOR: u64 = SYS_ERR_IPC_WOULD_BLOCK;
+pub const LAPSE_BAND_FLOOR: u64 = SYS_ERR_FAULT_LOOP;
 
 /// Pull-word lapse test, the single source the four pull sites consume:
 /// `w` is a transport lapse — generic `u64::MAX` or any armed

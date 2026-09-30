@@ -493,10 +493,8 @@ mod tests {
         assert!(shared.contains("SYS_NBRECV") && shared.contains("=90"));
         // The lapse floor re-pointed to the new lowest band member.
         assert!(
-            shared.contains("LAPSE_BAND_FLOOR:u64=SYS_ERR_IPC_WOULD_BLOCK")
-                || shared.contains("LAPSE_BAND_FLOOR:u64=crate::")
-                    && shared.contains("SYS_ERR_IPC_WOULD_BLOCK"),
-            "LAPSE_BAND_FLOOR must name SYS_ERR_IPC_WOULD_BLOCK"
+            shared.contains("LAPSE_BAND_FLOOR:u64=SYS_ERR_FAULT_LOOP") /* Re-aim (exp-fault): floor re-points to SYS_ERR_FAULT_LOOP (MAX-28), the new lowest armed refusal */,
+            "LAPSE_BAND_FLOOR must name SYS_ERR_FAULT_LOOP"
         );
         // The error constant resolves through the kernel's re-export.
         assert_eq!(crate::syscall::SYS_ERR_IPC_WOULD_BLOCK, u64::MAX - 25 /* Re-aim (corr-ipc-fase2): renumbered off the IRQ band */);
@@ -581,7 +579,7 @@ mod tests {
         assert!(crate::successor_admits("| ipc-fase2 | feat/ipc-fase2 |"));
         let lib = read_anchor(LIB_RS);
         assert!(
-            (lib.trim_end().ends_with("pub mod r_ipc_fase2;") || lib.trim_end().ends_with("pub mod r_corr_ipc_fase2;")) /* Re-aim (corr-ipc-fase2): corr decl is the END row */,
+            (lib.trim_end().ends_with("pub mod r_ipc_fase2;") || lib.trim_end().ends_with("pub mod r_corr_ipc_fase2;") || lib.trim_end().ends_with("pub mod r_exp_fault;") || lib.trim_end().ends_with("pub mod r_rev_exp_fault;") || lib.trim_end().ends_with("pub mod r_corr_exp_fault;") /* Re-aim (exp-fault): exp-fault chain decls admit */) /* Re-aim (corr-ipc-fase2): corr decl is the END row */,
             "this decl must be the lib.rs END row"
         );
     }

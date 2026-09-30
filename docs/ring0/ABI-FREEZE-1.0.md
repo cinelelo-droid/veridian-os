@@ -48,7 +48,7 @@ does not have to re-litigate them.
 
 - **75 implemented rows** — rows **0–66, 70–77**: every
   allocated row has a dispatch arm. Frozen with the arg/out/error/auth
-  shape of §3–§4 verbatim. Thirteen more implemented rows exist outside /* Re-aim (corr-ipc-fase2): rows 89/90 armed — honest count */ /* Re-aim (merge-rev-ipc-fase2): union census at merged tip */
+  shape of §3–§4 verbatim. Fourteen more implemented rows exist outside /* Re-aim (exp-fault): row 91 armed — honest count */ /* Re-aim (corr-ipc-fase2): rows 89/90 armed — honest count */ /* Re-aim (merge-rev-ipc-fase2): union census at merged tip */
   the §3 table space — row **78** `SYS_SHAREDFRAME_PROTECT` (A-D1-4), row
   **79** `SYS_SHAREDFRAME_DMA_BIND` (A-D1-3), row
   **80** `SYS_TCB_EXIT_STATUS` (ADR-0013), rows
@@ -57,8 +57,9 @@ does not have to re-litigate them.
   **85** `SYS_SHAREDFRAME_DMA_UNBIND` (A-D1-9), row
   **86** `SYS_SHAREDFRAME_DMA_WIDEN` (A-D1-12), row /* Re-aim (merge-rev-ipc-fase2): union census at merged tip */
   **87** `SYS_TCB_SET_IPC_BUFFER` (IPC-FASE1), row
-  **88** `SYS_IRQ_CONTROL` (A-EXP-IRQ-1), and rows
-  **89–90** `SYS_NBSEND`/`SYS_NBRECV` (IPC-FASE2) — each armed
+  **88** `SYS_IRQ_CONTROL` (A-EXP-IRQ-1), rows
+  **89–90** `SYS_NBSEND`/`SYS_NBRECV` (IPC-FASE2), and row
+  **91** `SYS_TCB_SET_FAULT_NOTIFICATION` (A-EXP-FAULT-1) — each armed /* Re-aim (exp-fault): row 91 adjoined */
   by its §13 amendment; their semantics live in the amendment records,
   not §3. /* Re-aim (corr-ipc-fase2): row-88-parked claim dropped — armed at merged tip; rows 89/90 adjoined */
 - **3 reserved-typed rows** — rows **67–69**: the
@@ -69,10 +70,10 @@ does not have to re-litigate them.
   is served; re-aimed at A-D1-3 — row 79 is served; re-aimed at
   A-D1-4 — row 78 is served, §13.)
 - **0 reserved-unknown rows.** The `_` arm returning `u64::MAX` serves
-  only numbers outside the declared set (≥91 and any /* Re-aim (corr-ipc-fase2): rows 89/90 armed — the `_` floor follows */
-  undeclared number; rows 78–90 were served-armed by A-D1-4,
+  only numbers outside the declared set (≥92 and any /* Re-aim (exp-fault): row 91 armed — the `_` floor follows */ /* Re-aim (corr-ipc-fase2): rows 89/90 armed — the `_` floor follows */
+  undeclared number; rows 78–91 were served-armed by A-D1-4,
   A-D1-3, ADR-0013, A-D1-1, A-D1-8, A-D1-9, A-D1-12,
-  IPC-FASE1, A-EXP-IRQ-1 and IPC-FASE2, §13).
+  IPC-FASE1, A-EXP-IRQ-1, IPC-FASE2 and A-EXP-FAULT-1, §13).
 - **1 named-not-consumed slot** — recorded in its slot, not
   allocated: **A-37-1 `SYS_DMA_DOMAIN_SET_NOTIFY` @67** (name parked per
   DQ-37-2(a); `notification` field `None` everywhere). A parked name
@@ -82,12 +83,12 @@ does not have to re-litigate them.
 - **0 dead rows.** Implemented-but-unserved rows are frozen honestly
   (§10).
 
-Const twin: **100 `pub const SYS_*` names over 89 rows** — the /* Re-aim (merge-rev-ipc-fase2): union census at merged tip */
+Const twin: **101 `pub const SYS_*` names over 92 rows** — the /* Re-aim (exp-fault): re-derived at the lane tip — 101 names over rows 0–91 */ /* Re-aim (merge-rev-ipc-fase2): union census at merged tip */
 `SYS_DEVICE_RESERVED_*` aliases dual-name rows 71–79 beside their
 served names (row 79's alias names `SYS_SHAREDFRAME_DMA_BIND`'s
 row; deliberate allocation history — `abi_gates` asserts twin
 parity). /* Re-aim (merge-rev-ipc-fase2): union census at merged tip */
-**89 dispatch arm-pattern members** in the frozen `match` (amended at
+**92 dispatch arm-pattern members** in the frozen `match` /* Re-aim (exp-fault): re-derived at the lane tip */ (amended at
 a-shared-corr — the 72/78/79 reserved-door alternation arm; at
 A-D1-1 — the three SharedFrame door arms; at a-30-1 — the
 `SYS_VCPU_SREGS` arm adjoined and the alternation re-aimed; at
@@ -98,8 +99,10 @@ A-D1-8 — the `SYS_SHAREDFRAME_DMA_PROGRAM` arm adjoined; at
 A-D1-9 — the `SYS_SHAREDFRAME_DMA_UNBIND` arm adjoined; at
 A-D1-12 — the `SYS_SHAREDFRAME_DMA_WIDEN` arm adjoined; at
 IPC-FASE1 — the `SYS_TCB_SET_IPC_BUFFER` arm adjoined; at /* Re-aim (merge-rev-ipc-fase2): union census at merged tip */
-A-EXP-IRQ-1 — the `SYS_IRQ_CONTROL` arm adjoined, §13).
-**89 dispatch arm-pattern members** in the frozen `match` (amended at
+A-EXP-IRQ-1 — the `SYS_IRQ_CONTROL` arm adjoined; at IPC-FASE2 — the
+`SYS_NBSEND` + `SYS_NBRECV` arms adjoined; at A-EXP-FAULT-1 — the
+`SYS_TCB_SET_FAULT_NOTIFICATION` arm adjoined, §13).
+**92 dispatch arm-pattern members** in the frozen `match` (amended at
 a-shared-corr — the reserved-door alternation arm; at A-D1-1 — the
 three SharedFrame door arms; at a-30-1 — the `SYS_VCPU_SREGS` arm
 adjoined and the alternation re-aimed; at A-D1-4 — the
@@ -109,7 +112,9 @@ at A-D1-9 — the
 `SYS_SHAREDFRAME_DMA_UNBIND` arm adjoined; at A-D1-12 — the
 `SYS_SHAREDFRAME_DMA_WIDEN` arm adjoined; at IPC-FASE1 — the
 `SYS_TCB_SET_IPC_BUFFER` arm adjoined; at A-EXP-IRQ-1 — the
-`SYS_IRQ_CONTROL` arm adjoined, §13).
+`SYS_IRQ_CONTROL` arm adjoined; at IPC-FASE2 — the `SYS_NBSEND` +
+`SYS_NBRECV` arms adjoined; at A-EXP-FAULT-1 — the
+`SYS_TCB_SET_FAULT_NOTIFICATION` arm adjoined, §13).
 
 Lineage of the twin census (recorded cells, §13): at the a-30-1
 boundary — **87 `pub const SYS_*` names over 80 rows** /
@@ -137,9 +142,16 @@ IPC-buffer door — `SYS_IRQ_CONTROL` adjoined at 88 (renumbered
 87→88 at the corr-exp-irq re-merge: row 87 was IPC-FASE1's
 `SYS_TCB_SET_IPC_BUFFER`), the four `SYS_ERR_IRQ_*` band consts on
 both twins); at the /* Re-aim (merge-corr-ipc-fase2): IPC-FASE2 boundary — fused-tip census */
-IPC-FASE2 boundary — **91 dispatch arm-pattern members** (rows 89/90
+IPC-FASE2 boundary — **100 `pub const SYS_*` names over 89 rows** /
+**91 dispatch arm-pattern members** (91 members) (rows 89/90 /* Re-aim (exp-fault): the IPC-FASE2 current-set cells carried verbatim into the lineage */
 armed — `SYS_NBSEND`/`SYS_NBRECV` non-blocking IPC doors, past row
-88's IRQ door); the current set above —
+88's IRQ door); at the A-EXP-FAULT-1 boundary — **101 `pub const SYS_*`
+names over 92 rows** / **92 dispatch arm-pattern members** (row 91
+armed — `SYS_TCB_SET_FAULT_NOTIFICATION` fault-notification binding
+door, past rows 89/90's non-blocking IPC doors; the three
+`SYS_ERR_FAULT_*` band consts `MAX-26..=28` and the KILLED-class
+`EXIT_REASON_FAULT_LOOP`/`EXIT_REASON_FAULT_UNDELIVERABLE` reasons on
+both twins); the current set above —
 each amended census replaces its predecessor.
 
 ## 3. Per-row freeze table
@@ -469,7 +481,7 @@ wrappers agree). §3 pins the true shape.
 ## 12. Reproduction (for the 40.4 guard)
 
 The frozen set is machine-derived: enumerate the dispatch `match`
-arm-pattern members in `kernel/src/syscall/mod.rs` (91 members), /* Re-aim (merge-rev-ipc-fase2): union census at merged tip */
+arm-pattern members in `kernel/src/syscall/mod.rs` (92 members), /* Re-aim (exp-fault): row-91 arm adjoined */ /* Re-aim (merge-rev-ipc-fase2): union census at merged tip */
 cross-check the const twins (`shared/src/syscall_abi.rs` ≡
 `kernel/src/syscall/abi.rs` under `abi_gates`), classify each row
 implemented / reserved-typed / reserved-unknown by its return shape,
@@ -567,6 +579,7 @@ change, then regenerates the committed manifest as its own bookkeeping.
 | merge-rev-ipc-fase2 (hostile-review union — `feat/ipc-fase2` fused onto `wave1/integration` post-`corr-exp-irq` for the F-IPC2-REV review; not a landing) | merge/rev-ipc-fase2 | `shared/src/syscall_abi.rs` + `kernel/src/syscall/abi.rs` — the union now carries `SYS_IRQ_CONTROL` `88` AND `SYS_NBSEND` `89`/`SYS_NBRECV` `90` (const rows, dense 0…90), the `SYS_ERR_IRQ_*` band `MAX-21..24`, AND `SYS_ERR_IPC_WOULD_BLOCK` `u64::MAX - 21` (the union literal — collides with `SYS_ERR_IRQ_VECTOR`, flagged F-IPC2-REV-1 pending the corrective leg); `LAPSE_BAND_FLOOR` kept on the merged base's RHS `SYS_ERR_IRQ_BOUND` so the floor still names the band's lowest ARMED refusal (the contested leg — `SYS_ERR_IPC_WOULD_BLOCK` sits below the floor and does not classify as lapse on this fused tip, flagged F-IPC2-REV-1). `kernel/src/syscall/mod.rs` — the fused dispatch carries the `SYS_IRQ_CONTROL` + `SYS_NBSEND` + `SYS_NBRECV` arms all live (`match`-site count unchanged — the `match` keys on const names); `body SYS_SEND`/`body SYS_RECV` sha256 drift to the fused bodies (the `WouldBlock` `unreachable!` arms, same refusal alphabet); the `arm`/`body`/`tail` rows for `SYS_NBSEND`/`SYS_NBRECV` and the `SYS_ERR_IPC_WOULD_BLOCK` const row complete the union set. `docs/ring0/R0_E1_RING3_ABI_CONTRACT.md` — the union text carries the row-88 + rows-89/90 entries, the `SYS_ERR_IRQ_*` `MAX-21..24` band AND the `SYS_ERR_IPC_WOULD_BLOCK` `MAX-21` row (the double-`MAX-21` collision rendered in-table, flagged F-IPC2-REV-1), the Fase-2 disposition, and the deferred-cell union. the freeze doc `ABI-FREEZE-1.0.md` itself — §2 census cells re-derived at the fused tip, §12 member count, §13 this record row and the doc-hash rows for this amendment | **§8 record-class union** — zero new wire rows beyond the already-recorded `SYS_IRQ_CONTROL` (row 88) and `SYS_NBSEND`/`SYS_NBRECV` (rows 89/90): the fused dispatch census is `arms = 89`, `members = 91`, `SYS_*` names re-derived at the fused tip — dense 0…90 with no reserved row consumed (67–69 unchanged). The `MAX-21` const collision and the contested `LAPSE_BAND_FLOOR` re-point are review-flagged defects (F-IPC2-REV-1), preserved verbatim for the corrective leg to renumber |
 | merge-corr-ipc-fase2 (corrective union — `corr/ipc-fase2` fused onto `wave1/integration` at the F-IPC2-REV-1/2 closure) | merge/corr-ipc-fase2 | `shared/src/syscall_abi.rs` + `kernel/src/syscall/abi.rs` — `SYS_ERR_IPC_WOULD_BLOCK` renumbered `u64::MAX - 21` → `u64::MAX - 25` (both twins — off the armed `SYS_ERR_IRQ_*` `MAX-21..24` band); `LAPSE_BAND_FLOOR` re-pointed `SYS_ERR_IRQ_BOUND` → `SYS_ERR_IPC_WOULD_BLOCK` so the lapse class stays closed on the new lowest armed refusal; `PARKED_ROWS` machinery removed from `abi_gates` (row 88 is armed by `SYS_IRQ_CONTROL`, A-EXP-IRQ-1). `kernel/src/syscall/mod.rs` — zero wire drift (dispatch arms return the const BY NAME); const rows `SYS_ERR_IPC_WOULD_BLOCK`, floor `LAPSE_BAND_FLOOR`, the contract error-table `MAX-21` → `MAX-25` cell + free-band `MAX-25+` → `MAX-26+` row land on the fused text; the freeze doc `ABI-FREEZE-1.0.md` itself — §2 census re-derived at the fused tip (91 dispatch arm-pattern members; 100 `SYS_*` names over 89 rows), the doc-hash rows for this amendment | **§8 record-class renumber** — the value move lands on an already-recorded const (`SYS_ERR_IPC_WOULD_BLOCK`, IPC-FASE2 amendment): no row adjoined, no row consumed — census `arms = 89`, `members = 91` unchanged from the merge-rev-ipc-fase2 record; the renumber is the review-mandated corrective closing F-IPC2-REV-1 |
 | corr-ipc-fase2 (F-IPC2-REV-1/2 corrective — `SYS_ERR_IPC_WOULD_BLOCK` renumbered off the fused `SYS_ERR_IRQ_*` band; every row-88-parked claim re-aimed to the armed truth) | corr/ipc-fase2 | `shared/src/syscall_abi.rs` + `kernel/src/syscall/abi.rs` — `SYS_ERR_IPC_WOULD_BLOCK` renumbered `u64::MAX - 21` → `u64::MAX - 25` (F-IPC2-REV-1: the fused tip's `SYS_ERR_IRQ_*` band owns `MAX-21..=24` — `SYS_ERR_IRQ_VECTOR` at 21 — so the first free word below it is `MAX-25`); `shared/src/syscall_abi.rs` — `LAPSE_BAND_FLOOR`'s RHS re-pointed `SYS_ERR_IRQ_BOUND` → `SYS_ERR_IPC_WOULD_BLOCK` (the band's new lowest member; literal-equal semantics — `is_lapse_word(SYS_ERR_IPC_WOULD_BLOCK)` classifies again). `kernel/src/syscall/mod.rs` — zero wire drift: the `SYS_NBSEND`/`SYS_NBRECV` dispatch arms return the const BY NAME (`match`-site count unchanged; census `arms = 89`, `members = 91` unchanged — no `arm`/`body`/`tail` row moves). the freeze doc `ABI-FREEZE-1.0.md` — §2 census cells re-derived at the corr tip (thirteen implemented rows outside §3 — the enumeration names rows 78–90 incl. IPC-FASE2's 89/90; the `_`-arm note `≥89`/`78–88` → `≥91`/`78–90` + `IPC-FASE2` adjoined; the stale row-88-parked parenthetical dropped), the §2 doc-hash row + this §13 record row and the doc-hash rows for this amendment. `docs/ring0/R0_E1_RING3_ABI_CONTRACT.md` — the `SYS_ERR_IPC_WOULD_BLOCK` table row `MAX-21` → `MAX-25`, the free band `MAX-25+` → `MAX-26+`, the Fase-2 disposition (the `MAX-21` cells + the row-88-parked claim re-aimed armed) and the deferred cell (`89+` → `91+`, `MAX-25+` → `MAX-26+`) re-aimed (non-watched). `docs/adr/IPC-FASE2.md` + `docs/tracku/IPC_FASE2.md` + `kernel/logs/solo-integration/ipc-fase2.cmd.txt` — `MAX-21` → `MAX-25` and row-88-parked → armed re-aims (F-IPC2-REV-1/2; non-watched). `kernel/tests/r01a-host/src/abi_gates.rs` — `PARKED_ROWS = [88]` machinery removed (row 88 armed by `SYS_IRQ_CONTROL`; non-watched). `kernel/tests/r01a-host/src/{r_ipc_fase2,r_d3_corr,r_shared_audit1,r_shared_rev1,r_shared_corr,r_corr_exp_irq}.rs` + `kernel/tests/r01a-host/src/r_corr_ipc_fase2.rs` + `kernel/tests/r01a-host/src/lib.rs` + `TRACK-U-NATIVE-USERLAND.md` + `kernel/logs/solo-integration/corr-ipc-fase2.cmd.txt` + `docs/tracku/CORR_IPC_FASE2.md` — lane pin re-aims (below-floor test words `MAX-22` → `MAX-26`, floor asserts re-pointed to `SYS_ERR_IPC_WOULD_BLOCK`), corr pin + sorted admits + END decl + ledger row + sidecar + corr lane doc (non-watched) | **§8 record-class renumber** — the doors' wire contract is unchanged (same register maps, same success/refusal shapes, same error alphabet membership): only the would-block word moved, `MAX-21` → `MAX-25`, clearing the union collision with `SYS_ERR_IRQ_VECTOR`; `LAPSE_BAND_FLOOR` follows the new lowest armed refusal so the lapse class stays closed; row 88's parked claims re-aimed to the armed truth (`SYS_IRQ_CONTROL`, A-EXP-IRQ-1) |
+| exp-fault (A-EXP-FAULT-1 `SYS_TCB_SET_FAULT_NOTIFICATION` — typed user-fault delivery to a handler thread over a notification badge; ADR `docs/adr/EXP-FAULT.md`, decision `docs/ring0/decisions/A-EXP-FAULT-1-FAULT-NOTIFICATION.md`) | exp/fault-endpoints | `shared/src/syscall_abi.rs` + `kernel/src/syscall/abi.rs` — `SYS_TCB_SET_FAULT_NOTIFICATION` `91` adjoined past `SYS_NBRECV`; `SYS_ERR_FAULT_DENIED`, `SYS_ERR_FAULT_BADGE`, `SYS_ERR_FAULT_LOOP` `u64::MAX - 26..=28` adjoined past `SYS_ERR_IPC_WOULD_BLOCK` (a free band — disjoint from `SYS_ERR_IRQ_*` `MAX-21..=24` and `SYS_ERR_IPC_*`); `EXIT_REASON_FAULT_LOOP` `3` + `EXIT_REASON_FAULT_UNDELIVERABLE` `4` adjoined under the KILLED-class reason space; `shared/src/syscall_abi.rs` — `LAPSE_BAND_FLOOR`'s RHS re-pointed `SYS_ERR_IPC_WOULD_BLOCK` → `SYS_ERR_FAULT_LOOP` (the band's new lowest member), the `//!` register-map row 91 + the EXP-FAULT note adjoined. `kernel/src/syscall/mod.rs` — the `SYS_TCB_SET_FAULT_NOTIFICATION` dispatch arm adjoined (census `arms` 89→90, `members` 91→92). `kernel/src/syscall/abi.rs` — `drain_pending_irq_deliveries` body gains the target-only `drain_pending_fault_deliveries` hook ahead of the IRQ flag swap. `kernel/src/sched/fault_route.rs` (new: pure route policy + bounded leaf queue), `kernel/src/sched/tcb.rs` (`fault_route`/`fault_seq`/`fault_inflight`), `kernel/src/sched/scheduler.rs` (drain, `fault_kill_parked`, `park_current_killed`, `fault_inflight` clears on reply/suspend), `kernel/src/arch/x86_64/interrupts.rs` (`route_user_fault` ahead of the row-26 lookup) — kernel-internal, unwatched. `libveridian/src/syscalls.rs` — `tcb_set_fault_notification` wrapper (non-watched). `docs/ring0/R0_E1_RING3_ABI_CONTRACT.md` — §3.9 row 91, `MAX-26..28`, §6 fault-route bullet, deferred cell `92+`/`MAX-29+` (non-watched). `docs/adr/EXP-FAULT.md` + the decision file adjoined; the freeze doc `ABI-FREEZE-1.0.md` — §2 census cells + §12 member count 91→92 + this §13 record row and the doc-hash rows for this amendment | **§8 amendment** — one additive served row at 91 out of the `_` arm's previously undeclared space (no reserved row consumed; 67–69 unchanged): a handler thread binds a victim TCB's user faults to a notification+badge; a routed ring-3 fault parks the victim `Faulted` and signals the badge from a deferred drain (the exception path never takes `CAP_SPACE` and never blocks); refault-while-inflight, a fault by a designated handler, and a dead/revoked/generation-stale handler kill the victim with a KILLED-class reason (no second delivery); kernel-mode faults are never routed; unbound victims keep the row-26 endpoint path verbatim — every other row's wire shape unchanged |
 
 
 *Normative anchors: `kernel/src/syscall/mod.rs` (dispatch),

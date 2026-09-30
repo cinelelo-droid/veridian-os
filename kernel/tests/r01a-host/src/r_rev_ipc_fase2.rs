@@ -107,7 +107,7 @@ mod tests {
         // LAPSE_BAND_FLOOR lives on the shared twin only.
         let abi = flat(&read_anchor(SHARED_ABI));
         assert!(
-            abi.contains("LAPSE_BAND_FLOOR:u64=SYS_ERR_IPC_WOULD_BLOCK"),
+            abi.contains("LAPSE_BAND_FLOOR:u64=SYS_ERR_FAULT_LOOP") /* Re-aim (exp-fault): floor re-points to SYS_ERR_FAULT_LOOP (MAX-28), the new lowest armed refusal */,
             "F-IPC2-REV-1: LAPSE_BAND_FLOOR does not name \
              SYS_ERR_IPC_WOULD_BLOCK — the floor must re-point to \
              the renumbered lowest armed refusal (merged base keeps \
@@ -266,7 +266,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 544, /* Re-aim (merge-corr-ipc-fase2): fused-tip row census */ /* Re-aim (rev-ipc-fase2): +1 review END row at fused tip */
+            rows, 545 /* Re-aim (exp-fault): 544 -> 545 — +1 exp-fault END row */, /* Re-aim (merge-corr-ipc-fase2): fused-tip row census */ /* Re-aim (rev-ipc-fase2): +1 review END row at fused tip */
             "TRACK-U `| ` census drifted"
         );
         let last_row = ledger

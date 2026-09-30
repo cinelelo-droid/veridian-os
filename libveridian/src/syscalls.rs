@@ -1875,6 +1875,35 @@ pub fn irq_control(
     if ret == 0 { Ok(()) } else { Err(ret) }
 }
 
+/// A-EXP-FAULT-1 (row 91) `SYS_TCB_SET_FAULT_NOTIFICATION` — route the
+/// ring-3 faults of the thread bound to `tcb_cptr` (Tcb+WRITE) to
+/// `notification_cptr` (Notification+WRITE) with `badge` (nonzero). The
+/// calling thread becomes the handler: on a fault the victim parks
+/// `Faulted`, the kernel signals `badge` after the park, and the handler
+/// reads the record with `tcb_fault_get_snapshot` and answers with
+/// `tcb_fault_reply`. `notification_cptr = 0` with `badge = 0` clears
+/// the route. `Err` carries `SYS_ERR_FAULT_DENIED` (cap/authority/
+/// incarnation refusal), `SYS_ERR_FAULT_BADGE` (badge/cap mismatch) or
+/// `SYS_ERR_FAULT_LOOP` (self-handler or a 2-cycle).
+#[inline(always)]
+pub fn tcb_set_fault_notification(
+    tcb_cptr: u64,
+    notification_cptr: u64,
+    badge: u64,
+) -> Result<(), u64> {
+    let ret = unsafe {
+        syscall(
+            SYS_TCB_SET_FAULT_NOTIFICATION,
+            tcb_cptr,
+            notification_cptr,
+            badge,
+            0,
+            0,
+        )
+    };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
 // ── DMA domains (rows 60–66) ──────────────────────────────────────────
 //
 // Typed `SYS_ERR_DMA_*` band (`u64::MAX-6 ..= u64::MAX-8`) plus generic

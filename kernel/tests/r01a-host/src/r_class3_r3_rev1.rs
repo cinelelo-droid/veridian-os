@@ -250,9 +250,9 @@ mod tests {
             record < destroy && destroy < commit && commit < status && status < block,
             "SYS_PROCESS_EXIT order drifted — the commit→stamp window moved"
         );
-        assert_eq!(read_anchor(SCHED).matches("record_exit_status(").count(), 9);
+        assert_eq!(read_anchor(SCHED).matches("record_exit_status(").count(), 10 /* Re-aim (exp-fault): 9 -> 10 — fault_kill_parked */);
         assert_eq!(sc.matches("record_exit_status(").count(), 2);
-        assert_eq!(read_anchor(IRQ).matches("record_exit_status(").count(), 1);
+        assert_eq!(read_anchor(IRQ).matches("record_exit_status(").count(), 2 /* Re-aim (exp-fault): 1 -> 2 — route_user_fault kill stamp */);
     }
 
     /// R-CLASS3-R3-1 (n) — defect pin: on a REFUSED erase the
@@ -337,8 +337,8 @@ mod tests {
     fn merged_truth_cells_bind() {
         let lib = read_anchor(LIB_RS);
         assert!(
-            lib.contains("\"recount:kernel_loc\" => \"160_265\"" /* Re-aim (ipc-fase2): needle re-derived — cell value is the bare live count */ /* Re-aim (w4-bzimage-consumer): +193 — vmx/vmxrun guest-PDPTR/CR0-write machinery */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */) /* Re-aim (merge-w2-sharedframe-d1+sregs): recount at merged tip */ /* Re-aim (w3-sharedframe-2mib): needle 160_265 -> 160_265 */,
-            "central recount:kernel_loc drifted from 160_265"
+            lib.contains("\"recount:kernel_loc\" => \"161_036\"" /* Re-aim (exp-fault): 160_265 -> 161_036 — +771 exp-fault kernel legs */ /* Re-aim (ipc-fase2): needle re-derived — cell value is the bare live count */ /* Re-aim (w4-bzimage-consumer): +193 — vmx/vmxrun guest-PDPTR/CR0-write machinery */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */) /* Re-aim (merge-w2-sharedframe-d1+sregs): recount at merged tip */ /* Re-aim (w3-sharedframe-2mib): needle 160_265 -> 160_265 */,
+            "central recount:kernel_loc drifted from 161_036"
         );
         assert!(
             // Re-aim (merge wave-a-c4): choreo u64::MAX sites travel
@@ -354,13 +354,13 @@ mod tests {
             // is now tested (`!= u64::MAX`) instead of swallowed -> 1253.
 
             read_anchor("kernel/tests/r01a-host/src/r_class_audit2.rs")
-                .contains("count_in(&SCOPE, \"u64::MAX\"), 1_364 /* Re-aim (corr-exp-irq): +10 — row-88 band renumber + deferred-delivery leg */"), /* Re-aim (w4-bzimage-consumer): +19 — +17 loader sites + vmxrun PDPTE sentinel pair */ /* Re-aim (merge-w2-choreo-pool-headroom): +10 choreo pool/door MAX plumbing */
+                .contains("count_in(&SCOPE, \"u64::MAX\"), 1_371 /* Re-aim (exp-fault): 1_364 -> 1_371 — FAULT band consts + route/drain u64 sentinels */ /* Re-aim (corr-exp-irq): +10 — row-88 band renumber + deferred-delivery leg */"), /* Re-aim (exp-fault): needle follows the 1_364 -> 1_371 census re-aim */ /* Re-aim (w4-bzimage-consumer): +19 — +17 loader sites + vmxrun PDPTE sentinel pair */ /* Re-aim (merge-w2-choreo-pool-headroom): +10 choreo pool/door MAX plumbing */
             "u64::MAX census cell drifted from 1354 /* Re-aim (ipc-fase2): 1305 -> 1354 — +49 NB arms consts/markers */ /* Re-aim (merge-corr-w8-dma-bind-widen): +1 C4 — linux-init chain */ /* Re-aim (merge-w7-sf-dma-unbind): +1 dma-unbind refusal site */"
         );
         assert!(
             read_anchor("kernel/tests/r01a-host/src/r_exit_status_r2_corr.rs")
-                .contains("assert_eq!(total, 12"),
-            "record_exit_status write-site census drifted from 12"
+                .contains("assert_eq!(total, 14 /* Re-aim (exp-fault): 12 -> 14"), /* Re-aim (exp-fault): needle follows the +2 exp-fault record_exit_status sites */
+            "record_exit_status write-site census drifted from 14"
         );
         let freeze = read_anchor(FREEZE_DOC);
         assert!(

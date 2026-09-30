@@ -3370,6 +3370,11 @@ pub fn suspend_thread(
             }
             ThreadState::Faulted | ThreadState::BlockedOnException => {
                 entry.tcb.state = ThreadState::Suspended;
+                // EXP-FAULT (ADR D4): a suspend resolves the in-flight
+                // fault — the queued delivery drops (drain sees
+                // Suspended) and a resume that re-executes the faulting
+                // instruction is a fresh fault, not a loop (L1).
+                entry.tcb.fault_inflight = false;
                 break Ok(());
             }
             ThreadState::BlockedOnReclaim => {
@@ -3390,6 +3395,12 @@ pub fn suspend_thread(
                     break Err("running thread is not current on its core");
                 }
                 entry.tcb.state = ThreadState::Suspended;
+                // EXP-FAULT (ADR D4): a mark that lands inside the
+                // exception's queue→park window wins the park (the
+                // block honors Suspended); resolve the in-flight fault
+                // so the drain drops the entry and a resume's
+                // re-executed fault is fresh, never an L1 loop kill.
+                entry.tcb.fault_inflight = false;
                 drop(thread);
                 let next_idx = pick_next_inner(&mut q);
                 pending = do_switch_inner(&mut q, cpu, thread_idx, next_idx);
@@ -4082,6 +4093,9 @@ pub fn fault_reply_thread(
             }
             _ => return Err("invalid fault reply action"),
         };
+        // EXP-FAULT (ADR D4): every successful reply action resolves the
+        // in-flight fault — a later fault is fresh (L1 disarmed).
+        entry.tcb.fault_inflight = false;
 
         if let Some(priority) = ready_priority {
             drop(thread);
@@ -4800,6 +4814,235 @@ pub static PENDING_EXIT_VSPACES: Mutex<[(usize, crate::mm::address::PhysAddr, u6
 /// rows past thread-slot recycling.
 pub static EXIT_STATUS: Mutex<[(usize, u64, u64); 8]> =
     Mutex::new([(usize::MAX, 0, 0); 8]);
+
+// ─── EXP-FAULT (A-EXP-FAULT-1): fault-route mechanism ──────────────────
+//
+// ADR `docs/adr/EXP-FAULT.md` D2–D7. The policy lives in
+// `super::fault_route` (host-executable); this block only reads the
+// views under the canonical holds and applies the verdicts.
+
+// Coalescing is per victim slot, so the queue never holds more than one
+// entry per thread index — overflow is structurally unreachable.
+const _: () = assert!(super::fault_route::PENDING_FAULT_DELIVERIES_MAX >= MAX_THREADS);
+
+/// EXP-FAULT: the policy's view of a scheduler state.
+pub(crate) fn fault_peer_state(state: ThreadState) -> super::fault_route::PeerState {
+    use super::fault_route::PeerState;
+    match state {
+        ThreadState::Running => PeerState::Running,
+        ThreadState::Faulted | ThreadState::BlockedOnException => PeerState::Faulted,
+        ThreadState::Inactive => PeerState::Terminal,
+        ThreadState::Suspended => PeerState::Suspended,
+        _ => PeerState::Other,
+    }
+}
+
+/// EXP-FAULT: one slot's view, read under `THREADS[idx]` alone.
+pub(crate) fn fault_peer_view(idx: usize) -> super::fault_route::PeerView {
+    let Some(slot) = THREADS.get(idx) else {
+        return super::fault_route::PeerView::ABSENT;
+    };
+    match slot.lock().as_ref() {
+        Some(entry) => super::fault_route::PeerView {
+            present: true,
+            generation: entry.tcb.generation,
+            dying: entry.tcb.dying,
+            state: fault_peer_state(entry.tcb.state),
+        },
+        None => super::fault_route::PeerView::ABSENT,
+    }
+}
+
+/// EXP-FAULT L2: is `(idx, generation)` the recorded handler of any live
+/// route? Scans `THREADS[i]` one slot at a time (never two held); a
+/// route on a dying or terminal victim does not count.
+pub(crate) fn is_designated_fault_handler(idx: usize, generation: u64) -> bool {
+    THREADS.iter().enumerate().any(|(i, slot)| {
+        if i == idx {
+            return false;
+        }
+        slot.lock().as_ref().is_some_and(|entry| {
+            !entry.tcb.dying
+                && entry.tcb.state != ThreadState::Inactive
+                && entry
+                    .tcb
+                    .fault_route
+                    .as_ref()
+                    .is_some_and(|r| r.handler_idx == idx && r.handler_gen == generation)
+        })
+    })
+}
+
+/// EXP-FAULT D4/D5: terminal park of the CURRENT thread after a fault
+/// kill. Unlike `block_current`, a racing `Suspended` mark does not win:
+/// the KILLED record is already written, so the thread must never run
+/// again (a resumed kill would be a zombie with a terminal status).
+pub(crate) fn park_current_killed() {
+    let irq_was_enabled = disable_interrupts();
+    let cpu = crate::mm::tlb::current_cpu_index();
+    let pending = {
+        let mut q = CORE_QUEUES[cpu].lock();
+        match q.current {
+            Some(cur_idx) => {
+                let parked = {
+                    let mut current_thread = THREADS[cur_idx].lock();
+                    match current_thread.as_mut() {
+                        Some(entry) => {
+                            entry.tcb.state = ThreadState::Inactive;
+                            entry.tcb.fault_inflight = false;
+                            entry.tcb.fault_route = None;
+                            true
+                        }
+                        None => false,
+                    }
+                };
+                if parked {
+                    let next_idx = pick_next_inner(&mut q);
+                    do_switch_inner(&mut q, cpu, cur_idx, next_idx)
+                } else {
+                    None
+                }
+            }
+            None => None,
+        }
+    };
+    if let Some(pending) = pending {
+        execute_switch(pending);
+    }
+    restore_interrupts(irq_was_enabled);
+}
+
+/// EXP-FAULT D5: kill a victim PARKED on the fault `(generation, seq)`
+/// — the undeliverable fallback. Runs under `CORE_QUEUES[cpu]` →
+/// `THREADS[v]` (canonical order) and fires only while the slot still
+/// holds that incarnation, parked `Faulted` on that exact fault with the
+/// delivery in flight: a reply, suspend, delete or re-fault that won the
+/// race turns this into a no-op. The KILLED record is stamped inside the
+/// hold (`EXIT_STATUS` is a leaf). Returns whether the kill landed.
+pub(crate) fn fault_kill_parked(thread_idx: usize, generation: u64, seq: u64, reason: u64) -> bool {
+    let irq_was_enabled = disable_interrupts();
+    let killed = loop {
+        let cpu = {
+            let thread = THREADS[thread_idx].lock();
+            match thread.as_ref().map(|entry| entry.tcb.assigned_cpu as usize) {
+                Some(c) => c,
+                None => break false,
+            }
+        };
+        let _q = CORE_QUEUES[cpu].lock();
+        let mut thread = THREADS[thread_idx].lock();
+        let Some(entry) = thread.as_mut() else {
+            break false;
+        };
+        if entry.tcb.assigned_cpu as usize != cpu {
+            continue;
+        }
+        if entry.tcb.generation != generation
+            || entry.tcb.dying
+            || entry.tcb.fault_seq != seq
+            || !entry.tcb.fault_inflight
+            || entry.tcb.state != ThreadState::Faulted
+        {
+            break false;
+        }
+        entry.tcb.state = ThreadState::Inactive;
+        entry.tcb.fault_inflight = false;
+        entry.tcb.fault_route = None;
+        record_exit_status(
+            thread_idx,
+            generation,
+            (crate::syscall::EXIT_CLASS_KILLED << 32) | reason,
+        );
+        break true;
+    };
+    restore_interrupts(irq_was_enabled);
+    killed
+}
+
+/// EXP-FAULT D2/D3: run every queued fault delivery in thread context.
+/// Called at the top of `drain_pending_irq_deliveries`, so it rides every
+/// drain point that one already has (dispatch top, reclaim round, the
+/// BSP/AP idle loops, `reap_dead_bound_interrupts`).
+///
+/// Per entry: read the victim view (`THREADS[v]`, released) and the
+/// handler view (`THREADS[h]`, released), classify, then act — Signal
+/// takes `CAP_SPACE` via `with_notification_mut` and wakes the consumed
+/// waiter afterwards; a dead notification or a dead handler kills the
+/// parked victim (`fault_kill_parked`); Defer re-queues (the victim has
+/// not published `Faulted` yet). No hold spans two rungs.
+pub fn drain_pending_fault_deliveries() {
+    use super::fault_route::{self, DrainVerdict, VictimView};
+    let work = fault_route::take_pending_fault_deliveries();
+    for entry in work {
+        let victim = {
+            let slot = THREADS[entry.victim_idx].lock();
+            match slot.as_ref() {
+                Some(e) => VictimView {
+                    peer: fault_route::PeerView {
+                        present: true,
+                        generation: e.tcb.generation,
+                        dying: e.tcb.dying,
+                        state: fault_peer_state(e.tcb.state),
+                    },
+                    fault_seq: e.tcb.fault_seq,
+                    fault_inflight: e.tcb.fault_inflight,
+                },
+                None => VictimView {
+                    peer: fault_route::PeerView::ABSENT,
+                    fault_seq: 0,
+                    fault_inflight: false,
+                },
+            }
+        };
+        let handler = fault_peer_view(entry.route.handler_idx);
+        match fault_route::classify_drain(
+            entry.victim_gen,
+            entry.seq,
+            victim,
+            handler,
+            entry.route.handler_gen,
+        ) {
+            DrainVerdict::Signal => {
+                let delivered =
+                    crate::cap::space::with_notification_mut(&entry.route.notification, |notif| {
+                        notif.signal_and_consume(entry.route.badge)
+                    });
+                match delivered {
+                    Some(Some((waiter_idx, val))) => {
+                        with_tcb_mut(waiter_idx, |tcb| tcb.notification_bits = val);
+                        unblock_thread(waiter_idx);
+                    }
+                    Some(None) => {
+                        // Bits latched on the word; the handler observes
+                        // them on its next wait/poll.
+                    }
+                    None => {
+                        // Revoked/destroyed notification (incl. the
+                        // exp-revoke CDT cascade): fail closed.
+                        let _ = fault_kill_parked(
+                            entry.victim_idx,
+                            entry.victim_gen,
+                            entry.seq,
+                            crate::syscall::EXIT_REASON_FAULT_UNDELIVERABLE,
+                        );
+                    }
+                }
+            }
+            DrainVerdict::Defer => {
+                let _ = fault_route::queue_pending_fault_delivery(entry);
+            }
+            DrainVerdict::Drop => {}
+            DrainVerdict::KillUndeliverable => {
+                let _ = fault_kill_parked(
+                    entry.victim_idx,
+                    entry.victim_gen,
+                    entry.seq,
+                    crate::syscall::EXIT_REASON_FAULT_UNDELIVERABLE,
+                );
+            }
+        }
+    }
+}
 
 /// Record a terminal status for (thread_idx, generation).
 /// First-terminal-wins (ADR-0013 §ordering, exit-status-r1-corr

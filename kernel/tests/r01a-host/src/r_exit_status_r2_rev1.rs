@@ -188,8 +188,8 @@ mod tests {
             }
         }
         assert_eq!(files_with, 3, "a write site escaped the three files");
-        assert_eq!(total, 12, "record_exit_status census drifted"); // Re-aim (merge class3-r3-corr): +1 reaper-arm stamp
-        for (path, n) in [(SCHED, 9usize), (MOD_RS, 2usize), (IRQ, 1usize)] {
+        assert_eq!(total, 14 /* Re-aim (exp-fault): 12 -> 14 — +2 — interrupts.rs route_user_fault + scheduler.rs fault_kill_parked */, "record_exit_status census drifted"); // Re-aim (merge class3-r3-corr): +1 reaper-arm stamp
+        for (path, n) in [(SCHED, 10usize /* Re-aim (exp-fault): 9 -> 10 — fault_kill_parked */), (MOD_RS, 2usize), (IRQ, 2usize /* Re-aim (exp-fault): 1 -> 2 — route_user_fault kill stamp */)] {
             assert_eq!(
                 read_anchor(path).matches("record_exit_status(").count(),
                 n,

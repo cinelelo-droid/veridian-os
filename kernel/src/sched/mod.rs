@@ -12,6 +12,7 @@
 pub mod pi;
 #[cfg(all(feature = "pi-inheritance", feature = "bringup-self-tests"))]
 mod pi_selftest;
+pub mod fault_route;
 pub mod placement;
 pub mod sc;
 pub mod scheduler;

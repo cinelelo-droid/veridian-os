@@ -112,12 +112,15 @@ SYS_TCB_SET_IPC_BUFFER: u64 = 87
 SYS_IRQ_CONTROL: u64 = 88
 SYS_NBSEND: u64 = 89
 SYS_NBRECV: u64 = 90
+SYS_TCB_SET_FAULT_NOTIFICATION: u64 = 91
 EXIT_CLASS_EXITED: u64 = 1
 EXIT_CLASS_KILLED: u64 = 2
 EXIT_CLASS_FAULTED: u64 = 3
 EXIT_REASON_TCB_DELETE: u64 = 0
 EXIT_REASON_KERNEL_TEARDOWN: u64 = 1
 EXIT_REASON_FAULT_REPLY_PARK: u64 = 2
+EXIT_REASON_FAULT_LOOP: u64 = 3
+EXIT_REASON_FAULT_UNDELIVERABLE: u64 = 4
 VM_BACKEND_AUTO: u64 = 0
 VM_BACKEND_VMX: u64 = 1
 VM_BACKEND_SVM: u64 = 2
@@ -146,7 +149,10 @@ SYS_ERR_IRQ_BADGE: u64 = u64::MAX - 22
 SYS_ERR_IRQ_DENIED: u64 = u64::MAX - 23
 SYS_ERR_IRQ_BOUND: u64 = u64::MAX - 24
 SYS_ERR_IPC_WOULD_BLOCK: u64 = u64::MAX - 25
-LAPSE_BAND_FLOOR: u64 = SYS_ERR_IPC_WOULD_BLOCK
+SYS_ERR_FAULT_DENIED: u64 = u64::MAX - 26
+SYS_ERR_FAULT_BADGE: u64 = u64::MAX - 27
+SYS_ERR_FAULT_LOOP: u64 = u64::MAX - 28
+LAPSE_BAND_FLOOR: u64 = SYS_ERR_FAULT_LOOP
 GMAP_PERM_READ: u64 = 1 << 0
 GMAP_PERM_WRITE: u64 = 1 << 1
 GMAP_PERM_EXEC: u64 = 1 << 2
@@ -440,12 +446,15 @@ SYS_TCB_SET_IPC_BUFFER: u64 = 87
 SYS_IRQ_CONTROL: u64 = 88
 SYS_NBSEND: u64 = 89
 SYS_NBRECV: u64 = 90
+SYS_TCB_SET_FAULT_NOTIFICATION: u64 = 91
 EXIT_CLASS_EXITED: u64 = 1
 EXIT_CLASS_KILLED: u64 = 2
 EXIT_CLASS_FAULTED: u64 = 3
 EXIT_REASON_TCB_DELETE: u64 = 0
 EXIT_REASON_KERNEL_TEARDOWN: u64 = 1
 EXIT_REASON_FAULT_REPLY_PARK: u64 = 2
+EXIT_REASON_FAULT_LOOP: u64 = 3
+EXIT_REASON_FAULT_UNDELIVERABLE: u64 = 4
 SYS_ERR_IPC_TIMEOUT: u64 = u64::MAX - 1
 SYS_ERR_IPC_COPYOUT: u64 = u64::MAX - 2
 SYS_ERR_VM_UNSUPPORTED: u64 = u64::MAX - 3
@@ -471,6 +480,9 @@ SYS_ERR_IRQ_BADGE: u64 = u64::MAX - 22
 SYS_ERR_IRQ_DENIED: u64 = u64::MAX - 23
 SYS_ERR_IRQ_BOUND: u64 = u64::MAX - 24
 SYS_ERR_IPC_WOULD_BLOCK: u64 = u64::MAX - 25
+SYS_ERR_FAULT_DENIED: u64 = u64::MAX - 26
+SYS_ERR_FAULT_BADGE: u64 = u64::MAX - 27
+SYS_ERR_FAULT_LOOP: u64 = u64::MAX - 28
 GMAP_PERM_READ: u64 = 1 << 0
 GMAP_PERM_WRITE: u64 = 1 << 1
 GMAP_PERM_EXEC: u64 = 1 << 2
@@ -736,6 +748,7 @@ arm SYS_SHAREDFRAME_DMA_UNBIND
 arm SYS_SHAREDFRAME_PROTECT
 arm SYS_SHAREDFRAME_DMA_WIDEN
 arm SYS_IRQ_CONTROL
+arm SYS_TCB_SET_FAULT_NOTIFICATION
 body SYS_SEND sha256:d990fa2213fd2a37
 body SYS_RECV sha256:d7b5b107962c357f
 body SYS_NBSEND sha256:e948742e0cc86b53
@@ -825,6 +838,7 @@ body SYS_SHAREDFRAME_DMA_UNBIND sha256:ad8faa019cc7f848
 body SYS_SHAREDFRAME_PROTECT sha256:3ac2a6a31e7d36be
 body SYS_SHAREDFRAME_DMA_WIDEN sha256:a7c108554ff11734
 body SYS_IRQ_CONTROL sha256:036449200b606b0b
+body SYS_TCB_SET_FAULT_NOTIFICATION sha256:5e9b616625bb1ea8
 tail SYS_NBSEND -> 0
 tail SYS_RETYPE -> u64::MAX
 tail SYS_CNODE_COPY -> u64::MAX
@@ -875,10 +889,11 @@ tail SYS_VIRTIO_SET_STATUS -> 0
 cfg-block SYS_VIRTIO_DMA_UNMAP cfg(feature = "iommu-program")
 tail SYS_VIRTIO_DMA_UNMAP -> 0
 tail SYS_VIRTIO_BIND -> u64::MAX
+tail SYS_TCB_SET_FAULT_NOTIFICATION -> 0
 reserved-typed-return SYS_ERR_DMA_UNSUPPORTED
 unknown-return u64::MAX
-arms = 89
-members = 91
+arms = 90
+members = 92
 match-sites = 1
 
 [consts shared/src/d3_contract.rs]
@@ -1623,7 +1638,7 @@ n1_contract.rs | named-absent | — | file does not exist (DQ-40-5); the VB1 FUN
 [doc-hashes docs/ring0/ABI-FREEZE-1.0.md]
 §0 sha256:df3fa0569a40b427
 §1 sha256:7d74b425c04a50c4
-§2 sha256:34819e8744465703
+§2 sha256:1870bdaa7e8f4978
 §3-prose sha256:b82ebdf7d1b7f924
 §4-prose sha256:060f7d705afed87b
 §5-prose sha256:9442c82c6055f392
@@ -1633,7 +1648,7 @@ n1_contract.rs | named-absent | — | file does not exist (DQ-40-5); the VB1 FUN
 §9 sha256:4673221798c2cde7
 §10 sha256:cd22b14a819d55ad
 §11 sha256:421e66726ab8df91
-§12 sha256:348a2244c09d8fbe
+§12 sha256:7ba9148ca185153d
 §13-prose sha256:4738cf46713911dd
 
 [amendments docs/ring0/ABI-FREEZE-1.0.md §13]
@@ -1702,6 +1717,7 @@ ipc-fase2 (IPC Fase 2 — non-blocking doors SYS_NBSEND/SYS_NBRECV; ADR docs/adr
 merge-rev-ipc-fase2 (hostile-review union — feat/ipc-fase2 fused onto wave1/integration post-corr-exp-irq for the F-IPC2-REV review; not a landing) | merge/rev-ipc-fase2 | shared/src/syscall_abi.rs + kernel/src/syscall/abi.rs — the union now carries SYS_IRQ_CONTROL 88 AND SYS_NBSEND 89/SYS_NBRECV 90 (const rows, dense 0…90), the SYS_ERR_IRQ_* band MAX-21..24, AND SYS_ERR_IPC_WOULD_BLOCK u64::MAX - 21 (the union literal — collides with SYS_ERR_IRQ_VECTOR, flagged F-IPC2-REV-1 pending the corrective leg); LAPSE_BAND_FLOOR kept on the merged base's RHS SYS_ERR_IRQ_BOUND so the floor still names the band's lowest ARMED refusal (the contested leg — SYS_ERR_IPC_WOULD_BLOCK sits below the floor and does not classify as lapse on this fused tip, flagged F-IPC2-REV-1). kernel/src/syscall/mod.rs — the fused dispatch carries the SYS_IRQ_CONTROL + SYS_NBSEND + SYS_NBRECV arms all live (match-site count unchanged — the match keys on const names); body SYS_SEND/body SYS_RECV sha256 drift to the fused bodies (the WouldBlock unreachable! arms, same refusal alphabet); the arm/body/tail rows for SYS_NBSEND/SYS_NBRECV and the SYS_ERR_IPC_WOULD_BLOCK const row complete the union set. docs/ring0/R0_E1_RING3_ABI_CONTRACT.md — the union text carries the row-88 + rows-89/90 entries, the SYS_ERR_IRQ_* MAX-21..24 band AND the SYS_ERR_IPC_WOULD_BLOCK MAX-21 row (the double-MAX-21 collision rendered in-table, flagged F-IPC2-REV-1), the Fase-2 disposition, and the deferred-cell union. the freeze doc ABI-FREEZE-1.0.md itself — §2 census cells re-derived at the fused tip, §12 member count, §13 this record row and the doc-hash rows for this amendment | §8 record-class union — zero new wire rows beyond the already-recorded SYS_IRQ_CONTROL (row 88) and SYS_NBSEND/SYS_NBRECV (rows 89/90): the fused dispatch census is arms = 89, members = 91, SYS_* names re-derived at the fused tip — dense 0…90 with no reserved row consumed (67–69 unchanged). The MAX-21 const collision and the contested LAPSE_BAND_FLOOR re-point are review-flagged defects (F-IPC2-REV-1), preserved verbatim for the corrective leg to renumber
 merge-corr-ipc-fase2 (corrective union — corr/ipc-fase2 fused onto wave1/integration at the F-IPC2-REV-1/2 closure) | merge/corr-ipc-fase2 | shared/src/syscall_abi.rs + kernel/src/syscall/abi.rs — SYS_ERR_IPC_WOULD_BLOCK renumbered u64::MAX - 21 → u64::MAX - 25 (both twins — off the armed SYS_ERR_IRQ_* MAX-21..24 band); LAPSE_BAND_FLOOR re-pointed SYS_ERR_IRQ_BOUND → SYS_ERR_IPC_WOULD_BLOCK so the lapse class stays closed on the new lowest armed refusal; PARKED_ROWS machinery removed from abi_gates (row 88 is armed by SYS_IRQ_CONTROL, A-EXP-IRQ-1). kernel/src/syscall/mod.rs — zero wire drift (dispatch arms return the const BY NAME); const rows SYS_ERR_IPC_WOULD_BLOCK, floor LAPSE_BAND_FLOOR, the contract error-table MAX-21 → MAX-25 cell + free-band MAX-25+ → MAX-26+ row land on the fused text; the freeze doc ABI-FREEZE-1.0.md itself — §2 census re-derived at the fused tip (91 dispatch arm-pattern members; 100 SYS_* names over 89 rows), the doc-hash rows for this amendment | §8 record-class renumber — the value move lands on an already-recorded const (SYS_ERR_IPC_WOULD_BLOCK, IPC-FASE2 amendment): no row adjoined, no row consumed — census arms = 89, members = 91 unchanged from the merge-rev-ipc-fase2 record; the renumber is the review-mandated corrective closing F-IPC2-REV-1
 corr-ipc-fase2 (F-IPC2-REV-1/2 corrective — SYS_ERR_IPC_WOULD_BLOCK renumbered off the fused SYS_ERR_IRQ_* band; every row-88-parked claim re-aimed to the armed truth) | corr/ipc-fase2 | shared/src/syscall_abi.rs + kernel/src/syscall/abi.rs — SYS_ERR_IPC_WOULD_BLOCK renumbered u64::MAX - 21 → u64::MAX - 25 (F-IPC2-REV-1: the fused tip's SYS_ERR_IRQ_* band owns MAX-21..=24 — SYS_ERR_IRQ_VECTOR at 21 — so the first free word below it is MAX-25); shared/src/syscall_abi.rs — LAPSE_BAND_FLOOR's RHS re-pointed SYS_ERR_IRQ_BOUND → SYS_ERR_IPC_WOULD_BLOCK (the band's new lowest member; literal-equal semantics — is_lapse_word(SYS_ERR_IPC_WOULD_BLOCK) classifies again). kernel/src/syscall/mod.rs — zero wire drift: the SYS_NBSEND/SYS_NBRECV dispatch arms return the const BY NAME (match-site count unchanged; census arms = 89, members = 91 unchanged — no arm/body/tail row moves). the freeze doc ABI-FREEZE-1.0.md — §2 census cells re-derived at the corr tip (thirteen implemented rows outside §3 — the enumeration names rows 78–90 incl. IPC-FASE2's 89/90; the _-arm note ≥89/78–88 → ≥91/78–90 + IPC-FASE2 adjoined; the stale row-88-parked parenthetical dropped), the §2 doc-hash row + this §13 record row and the doc-hash rows for this amendment. docs/ring0/R0_E1_RING3_ABI_CONTRACT.md — the SYS_ERR_IPC_WOULD_BLOCK table row MAX-21 → MAX-25, the free band MAX-25+ → MAX-26+, the Fase-2 disposition (the MAX-21 cells + the row-88-parked claim re-aimed armed) and the deferred cell (89+ → 91+, MAX-25+ → MAX-26+) re-aimed (non-watched). docs/adr/IPC-FASE2.md + docs/tracku/IPC_FASE2.md + kernel/logs/solo-integration/ipc-fase2.cmd.txt — MAX-21 → MAX-25 and row-88-parked → armed re-aims (F-IPC2-REV-1/2; non-watched). kernel/tests/r01a-host/src/abi_gates.rs — PARKED_ROWS = [88] machinery removed (row 88 armed by SYS_IRQ_CONTROL; non-watched). kernel/tests/r01a-host/src/{r_ipc_fase2,r_d3_corr,r_shared_audit1,r_shared_rev1,r_shared_corr,r_corr_exp_irq}.rs + kernel/tests/r01a-host/src/r_corr_ipc_fase2.rs + kernel/tests/r01a-host/src/lib.rs + TRACK-U-NATIVE-USERLAND.md + kernel/logs/solo-integration/corr-ipc-fase2.cmd.txt + docs/tracku/CORR_IPC_FASE2.md — lane pin re-aims (below-floor test words MAX-22 → MAX-26, floor asserts re-pointed to SYS_ERR_IPC_WOULD_BLOCK), corr pin + sorted admits + END decl + ledger row + sidecar + corr lane doc (non-watched) | §8 record-class renumber — the doors' wire contract is unchanged (same register maps, same success/refusal shapes, same error alphabet membership): only the would-block word moved, MAX-21 → MAX-25, clearing the union collision with SYS_ERR_IRQ_VECTOR; LAPSE_BAND_FLOOR follows the new lowest armed refusal so the lapse class stays closed; row 88's parked claims re-aimed to the armed truth (SYS_IRQ_CONTROL, A-EXP-IRQ-1)
+exp-fault (A-EXP-FAULT-1 SYS_TCB_SET_FAULT_NOTIFICATION — typed user-fault delivery to a handler thread over a notification badge; ADR docs/adr/EXP-FAULT.md, decision docs/ring0/decisions/A-EXP-FAULT-1-FAULT-NOTIFICATION.md) | exp/fault-endpoints | shared/src/syscall_abi.rs + kernel/src/syscall/abi.rs — SYS_TCB_SET_FAULT_NOTIFICATION 91 adjoined past SYS_NBRECV; SYS_ERR_FAULT_DENIED, SYS_ERR_FAULT_BADGE, SYS_ERR_FAULT_LOOP u64::MAX - 26..=28 adjoined past SYS_ERR_IPC_WOULD_BLOCK (a free band — disjoint from SYS_ERR_IRQ_* MAX-21..=24 and SYS_ERR_IPC_*); EXIT_REASON_FAULT_LOOP 3 + EXIT_REASON_FAULT_UNDELIVERABLE 4 adjoined under the KILLED-class reason space; shared/src/syscall_abi.rs — LAPSE_BAND_FLOOR's RHS re-pointed SYS_ERR_IPC_WOULD_BLOCK → SYS_ERR_FAULT_LOOP (the band's new lowest member), the //! register-map row 91 + the EXP-FAULT note adjoined. kernel/src/syscall/mod.rs — the SYS_TCB_SET_FAULT_NOTIFICATION dispatch arm adjoined (census arms 89→90, members 91→92). kernel/src/syscall/abi.rs — drain_pending_irq_deliveries body gains the target-only drain_pending_fault_deliveries hook ahead of the IRQ flag swap. kernel/src/sched/fault_route.rs (new: pure route policy + bounded leaf queue), kernel/src/sched/tcb.rs (fault_route/fault_seq/fault_inflight), kernel/src/sched/scheduler.rs (drain, fault_kill_parked, park_current_killed, fault_inflight clears on reply/suspend), kernel/src/arch/x86_64/interrupts.rs (route_user_fault ahead of the row-26 lookup) — kernel-internal, unwatched. libveridian/src/syscalls.rs — tcb_set_fault_notification wrapper (non-watched). docs/ring0/R0_E1_RING3_ABI_CONTRACT.md — §3.9 row 91, MAX-26..28, §6 fault-route bullet, deferred cell 92+/MAX-29+ (non-watched). docs/adr/EXP-FAULT.md + the decision file adjoined; the freeze doc ABI-FREEZE-1.0.md — §2 census cells + §12 member count 91→92 + this §13 record row and the doc-hash rows for this amendment | §8 amendment — one additive served row at 91 out of the _ arm's previously undeclared space (no reserved row consumed; 67–69 unchanged): a handler thread binds a victim TCB's user faults to a notification+badge; a routed ring-3 fault parks the victim Faulted and signals the badge from a deferred drain (the exception path never takes CAP_SPACE and never blocks); refault-while-inflight, a fault by a designated handler, and a dead/revoked/generation-stale handler kill the victim with a KILLED-class reason (no second delivery); kernel-mode faults are never routed; unbound victims keep the row-26 endpoint path verbatim — every other row's wire shape unchanged
 
 [decisions docs/ring0/decisions]
 A-23-1-CNODE-REVOKE-DEEP-CDT.md sha256:c45bf9603c277d0e
@@ -1727,6 +1743,7 @@ A-D1-8-SHAREDFRAME-DMA-PROGRAM.md sha256:c90686d97c3b69d8
 A-D1-9-DOC-REBAKE.md sha256:41d53eefcce400b7
 A-D1-9-GMEM-MAP-RANGE-LARGE.md sha256:ed9ecec945f1c6d3
 A-D1-9-SHAREDFRAME-DMA-UNBIND.md sha256:dd2ea64318071d3a
+A-EXP-FAULT-1-FAULT-NOTIFICATION.md sha256:52454211451691d9
 A-EXP-IRQ-1-IRQ-CONTROL.md sha256:87f84f4a120aa62a
 A-EXP-IRQ-2-RENUMBER-ROW-88.md sha256:bf0d22907d0caa1b
 A-G19-1-RECLAIM-THREAD-DOOR-ENQUEUE.md sha256:ed841bd5ab9a5368

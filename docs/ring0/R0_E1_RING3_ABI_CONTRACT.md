@@ -81,7 +81,7 @@ Rules:
 ## 2. Error convention
 
 All failures return `u64::MAX` (`0xFFFF_FFFF_FFFF_FFFF`) or a typed
-error in the reserved band `u64::MAX-1 ..= u64::MAX-24`: /* Re-aim (merge-rev-ipc-fase2): union census at merged tip */
+error in the reserved band `u64::MAX-1 ..= u64::MAX-28`: /* Re-aim (merge-rev-ipc-fase2): union census at merged tip */ /* Re-aim (exp-fault): SYS_ERR_FAULT_* at MAX-26..28 */
 
 | Value | Name | Semantics |
 |---|---|---|
@@ -111,8 +111,11 @@ error in the reserved band `u64::MAX-1 ..= u64::MAX-24`: /* Re-aim (merge-rev-ip
 | `MAX-23` | `SYS_ERR_IRQ_DENIED` | `SYS_IRQ_CONTROL`: cap/authority/registry refusal — control cap not an Interrupt cap or missing GRANT, dead CDT edge, `line` outside the control cap's encoded range, notification cap wrong type or missing WRITE, occupied `out_slot`, registry/dedupe failure, or IOAPIC RTE programming failure. |
 | `MAX-24` | `SYS_ERR_IRQ_BOUND` | `SYS_IRQ_CONTROL`: the line is already bound — `BOUND_INTERRUPTS` holds a non-MSI binding on `line = vector - 32`. |
 | `MAX-25` | `SYS_ERR_IPC_WOULD_BLOCK` | IPC Fase 2 (ADR-IPC-FASE2): a `SYS_NBSEND`/`SYS_NBRECV` non-blocking poll found no deliverable peer — the caller was never queued, stamped, or armed. **Distinct from `SYS_ERR_IPC_TIMEOUT`** (which implies a blocked wait was dequeued); a would-block resolution is the poll's normal empty-queue answer, not a wake class. Renumbered `MAX-21` → `MAX-25` at corr-ipc-fase2 — `MAX-21..24` is the fused `SYS_ERR_IRQ_*` band (F-IPC2-REV-1). |
+| `MAX-26` | `SYS_ERR_FAULT_DENIED` | `SYS_TCB_SET_FAULT_NOTIFICATION` (A-EXP-FAULT-1): authority/incarnation refusal — the TCB cap is not a Tcb cap, lacks WRITE, is unbound, or fails the same-root-or-REVOKE isolation rule; the notification cap is not a Notification cap, lacks WRITE, or is dead; the target generation moved or the target is dying; or a reserved arg (R10/R8/R9/R12) is nonzero. |
+| `MAX-27` | `SYS_ERR_FAULT_BADGE` | `SYS_TCB_SET_FAULT_NOTIFICATION`: badge/notification mismatch — `RSI != 0` with `badge = 0` (a zero-bit signal can never wake the handler), or `RSI = 0` (clear) with `badge != 0`. |
+| `MAX-28` | `SYS_ERR_FAULT_LOOP` | `SYS_TCB_SET_FAULT_NOTIFICATION`: the bind would build a fault loop — the victim is the caller (a thread cannot serve its own faults), or the caller's own route already names the victim as its handler (2-cycle). |
 
-`u64::MAX-26` and below are **free/reserved** — not allocated. New error /* Re-aim (corr-ipc-fase2): WOULD_BLOCK armed at MAX-25 */ /* Re-aim (merge-rev-ipc-fase2): union census at merged tip */
+`u64::MAX-29` and below are **free/reserved** — not allocated. New error /* Re-aim (corr-ipc-fase2): WOULD_BLOCK armed at MAX-25 */ /* Re-aim (merge-rev-ipc-fase2): union census at merged tip */ /* Re-aim (exp-fault): FAULT band armed at MAX-26..28 */
 codes are ABI amendments (R-22-2 / A-20-1 discipline): they require
 architect review, never a silent allocation. The `SYS_ERR_IPC_CANCELLED`
 row was allocated by a-sch-corr (A-SCH-1-1); `SYS_ERR_IPC_NO_RECV_SLOTS`
@@ -120,7 +123,8 @@ by IPC Fase 1 (ADR `docs/adr/IPC-FASE1.md`); `SYS_ERR_IPC_WOULD_BLOCK`
 by IPC Fase 2 (ADR `docs/adr/IPC-FASE2.md`). The `SYS_ERR_DEVICE_*` band
 was allocated by Phase 23.3 (ADR-0011); the `SYS_ERR_MSI_*` band by
 Phase 36 (A-36-2 — the kernel and shared twins carry it since Phase
-36.3); the `SYS_ERR_IRQ_*` band by A-EXP-IRQ-1.
+36.3); the `SYS_ERR_IRQ_*` band by A-EXP-IRQ-1; the `SYS_ERR_FAULT_*`
+band (`MAX-26..28`) by A-EXP-FAULT-1 (ADR `docs/adr/EXP-FAULT.md`).
 
 ## 3. Syscall table (0–79)
 
@@ -236,7 +240,7 @@ Legal rights on a DmaDomain cap are `READ|WRITE|GRANT|REVOKE` —
 | 68 | `SYS_DMA_RESERVED_68` | — | `SYS_ERR_DMA_UNSUPPORTED` | reserved |
 | 69 | `SYS_DMA_RESERVED_69` | — | `SYS_ERR_DMA_UNSUPPORTED` | reserved |
 
-**Unallocated numbers** — row **88** and anything ≥91 — take generic
+**Unallocated numbers** — row **88** and anything ≥92 /* Re-aim (exp-fault): row 91 armed */ — take generic
 `u64::MAX` via the unknown-syscall arm. Rows 70–77 are allocated in
 §3.7; rows 67–69
 return the typed `SYS_ERR_DMA_UNSUPPORTED` arm above, and rows
@@ -329,6 +333,15 @@ matrix, and GCP-6 indeterminate-revoke behavior are contract, not options.
     below.
 19. `SYS_NBSEND`/`SYS_NBRECV` never enter the fastpath — rows 89/90
     resolve entirely on the slowpath (IPC Fase 2, disposition below).
+20. `SYS_TCB_SET_FAULT_NOTIFICATION` (row 91, A-EXP-FAULT-1): RDI=victim
+    tcb_cptr, RSI=notification_cptr (0 = clear), RDX=badge; R10/R8/R9/R12
+    are reserved and must be 0 (a nonzero value refuses
+    `SYS_ERR_FAULT_DENIED`). See §3.9 and §6.
+
+### 3.9 Fault-notification block (91) — A-EXP-FAULT-1
+| # | Name | Args (in) | Returns | Auth |
+|---|---|---|---|---|
+| 91 | `SYS_TCB_SET_FAULT_NOTIFICATION` (**ALLOCATED** — A-EXP-FAULT-1) | RDI=victim tcb_cptr (Tcb + **WRITE**, bound, same-root-or-REVOKE isolation — the row-26 rule), RSI=notification_cptr (Notification + **WRITE**) or **0 = clear the route**, RDX=badge (**nonzero iff RSI != 0** — stamped at bind; the delivery ORs only this word), R10/R8/R9/R12=0 | `0`; typed `SYS_ERR_FAULT_*` (`MAX-26..28` — authority/incarnation/reserved-arg refusal → `FAULT_DENIED`; badge/cap mismatch → `FAULT_BADGE`; self-handler or 2-cycle → `FAULT_LOOP`) | Tcb+WRITE+isolation; Notification+WRITE. The **caller thread** is recorded as the route's handler (`(idx, generation)` captured under its `THREADS` hold); the route write lands only on the probed, non-dying victim incarnation. A routed ring-3 fault parks the victim `Faulted` and a deferred drain signals `badge` once the park is published (§6); the handler reads the typed record with row 28 and answers with row 27. Rows 26/27/28 byte-identical |
 
 ## 4. Capability object types and rights
 
@@ -450,10 +463,42 @@ Three syscalls + the exception-delivery path
   1. stores a `FaultSnapshot {vector, fault_addr, error_code, rax, rip, rsp, rflags}` on the faulted TCB;
   2. sends an IPC to the handler endpoint: `label=vector`, `length=4`, `words[0..4]=[rip, fault_addr, error_code, rflags]`, badge 0, no caps — the handler reads it with `SYS_RECV`/`SYS_REPLY_RECV` (`RecvOutput.sender_tid` = the faulted thread's tid);
   3. parks the faulted thread in `ThreadState::Faulted`.
-  If no handler is installed or the handler cap is dead, the fault falls
-  through to the default handler — **fail-closed halt** in this phase
-  (no per-process kill exists yet; this is provisional development-stage
-  behavior, not the final fault policy).
+  If no handler is installed or the handler cap is dead, the faulted
+  thread parks `Faulted` with a kernel-assigned `FAULTED` exit status
+  (`EXIT_CLASS_FAULTED << 32 | vector | error_code << 8`, ADR-0013) — the
+  CPU keeps scheduling, and a TCB cap holder reads and reaps it through
+  `SYS_TCB_EXIT_STATUS` + `SYS_TCB_DELETE` /* Re-aim (exp-fault): the
+  stale "fail-closed halt" text replaced by the landed F-ARCH-1-4 park */.
+  Kernel-mode exceptions (`cs&3 != 3`) are never routed to userland.
+- **`SYS_TCB_SET_FAULT_NOTIFICATION(tcb_cptr, notification_cptr, badge)`**
+  (row 91, A-EXP-FAULT-1, ADR `docs/adr/EXP-FAULT.md`) — the
+  notification route. **Precedence** at exception time: the row-91
+  route, then the row-26 endpoint (unchanged), then the park above.
+  With a route installed, a ring-3 exception:
+  1. stores the `FaultSnapshot` (as above) and bumps the victim's
+     per-incarnation fault sequence number;
+  2. **loop checks, before any delivery** — if the previous routed fault
+     of this thread is still in flight (not yet answered by row 27 or
+     resolved by a suspend), or if the thread is the recorded handler of
+     any live route, the thread is **killed**: `KILLED |
+     EXIT_REASON_FAULT_LOOP` (3), parked `Inactive`, no second delivery;
+  3. if the recorded handler incarnation is not live (absent, recycled
+     generation, dying, `Inactive`, or itself `Faulted`), the thread is
+     killed with `KILLED | EXIT_REASON_FAULT_UNDELIVERABLE` (4);
+  4. otherwise queues one deferred delivery and parks `Faulted`. The
+     exception path never blocks and never takes `CAP_SPACE`: the
+     `signal_and_consume(badge)` runs in thread context at the existing
+     drain points, only after the victim has published `Faulted`, and
+     only while the victim incarnation, sequence number, and in-flight
+     mark still match. A revoked or destroyed notification cap at drain
+     time (including a revoke cascade) kills the parked victim with
+     `EXIT_REASON_FAULT_UNDELIVERABLE`. No exit status is recorded on a
+     delivered fault — the victim stays resumable.
+  The handler reads the typed record (vector, CR2, error code, RIP, RSP,
+  RFLAGS, RAX) with `SYS_TCB_FAULT_GET_SNAPSHOT` and resolves the fault
+  with `SYS_TCB_FAULT_REPLY` or `SYS_TCB_SUSPEND`; each clears the
+  in-flight mark. A killed victim is reaped through
+  `SYS_TCB_EXIT_STATUS` + `SYS_TCB_DELETE`.
 - **`SYS_TCB_FAULT_GET_SNAPSHOT(tcb_cptr, out_ptr)`** — copies the stored
   `FaultSnapshotAbi` to `out_ptr` (RSI). Tcb+READ. Fails if no fault is
   pending.
@@ -583,7 +628,7 @@ invisible to the syscall contract).
 |---|---|
 | **Stable** (in use; numbers/discriminants fixed) | syscall numbers 0–39, 49; register convention §1; error codes `MAX`/`MAX-1`/`MAX-2`/`MAX-9`/`MAX-10`; cap types 0–11, 13; rights bits; boot slot layout §5; fault model §6; notification model §7; lifecycle §8 |
 | **Provisional** (contracted but flagged pending in ABI_POLICY) | VirtIO block 40–48 (device-facing, `virtio`-gated); VM block 50–59 (`SYS_VM_CREATE`..`SYS_VM_DERIVE_GMEM` + `SYS_ERR_VM_*`); DMA block 60–66 (+`SYS_ERR_DMA_*`); **device/broker block 70–79 (`SYS_DEVICE_CLAIM` + `SYS_ERR_DEVICE_*`) and `Authority` cap type 18 — Phase 23.3/ADR-0011, land with the Phase-24 implementation**; `SYS_VSPACE_MAP_ANON` (feature-gated concession); `SYS_VIRTIO_ROUNDTRIP_RESULT` (single-shot test verb); pending decisions: exit formats, queue/event model, snapshots, dirty tracking, huge pages, nested virt, APICv/AVIC |
-|| **Deferred** | `SharedFrame` (type 12) — the R0.1B.4 deferral lifted in part at A-D1-1: rows 81–83 mint/map/unmap the GPA-scoped delegated window with cap-only IPC transfer and the recorded-sweep uninstall discipline; row 78 (`SYS_SHAREDFRAME_PROTECT`, A-D1-4) demotes a window page's live installs; row 79 (`SYS_SHAREDFRAME_DMA_BIND`, A-D1-3) binds a window into a DMA domain; 2 MiB-backed windows landed at A-D1-2 as `SHAREDFRAME_MAP_HUGE` on row 82's `map_flags` (the D-1 first slice); 1 GiB-backed windows landed at A-D1-5 as `SHAREDFRAME_MAP_1G` on the same arg (the A-D1-2 named out-of-scope item — mutually exclusive with bit 3, and the row-81 `len_pages` bound lifted 1024 → 524288 so a leaf can sit at an interior window position; row-81 nested-window delegation landed at A-D1-6 — a GRANT-held `SharedFrame` cap is a legal derive source, minting a sub-window confined inside the parent's span that re-binds its bound gmem, CDT edge off the parent window cap; UC/IoMem-backed pages landed at A-D1-7 — a UC-covered extent installs through a live frame-registry object with the MMIO cache attribute (PWT|PCD, or PAT under `FRAME_MAP_WC`, including on PS leaves via `PAT_LARGE`); row 84 (`SYS_SHAREDFRAME_DMA_PROGRAM`, A-D1-8) wires a dma-bound window onto the bound domain's second-level page tables + the named VirtioDevice's context-table slot — the A-D1-3 named out-of-scope item; A-D1-11 widened row 84's program coverage to the whole bound device-set — every device carrying the bound DID's live assignment — consuming the "multi-device programming" residual while the anchor's cap/liveness/assignment gates and the RDX=installs-programmed out stay byte-identical; row 85 (`SYS_SHAREDFRAME_DMA_UNBIND`, A-D1-9) drains the installs' SLPT twins off the bound domain and clears the window's recorded program proof — the stamped-domain install refusal re-arms — the lifecycle counterpart to row 84; row 86 (`SYS_SHAREDFRAME_DMA_WIDEN`, A-D1-12) widens a live bound window's domain-visibility ceiling on its live binding — records-first ceiling re-stamp, per-install claim-row lockstep, SLPT-twin drain+replant through the recorded device-set — consuming the "rights widening" residual; the A-D1-11 named 'nested/shadow programming' residual landed at the record class (w9-iommu-nested-shadow): on coverage carrying the first-level arm (ECAP.NEST && ECAP.ECS on every covering unit) the row-84 door family plants a shadowed first-level `gva -> gpa` record per bound install, mirroring the second-level twin machinery — replant on map/commit and protect/bind-perms narrows, drain on unmap/unbind/destroy, capability-gated so coverage without the arm takes the byte-identical second-level-only path — while the shadow-FLPT leaf write + context-entry nested pointer arm stay honestly parked on this rig's `ECAP.NEST=0`/`ECS=0` emulated unit; true L2 nested gmem + EPT/NPT-side shadow sharing remain deferred). Reserved syscall numbers 67–69, 91+ and error codes `MAX-26+` /* Re-aim (corr-ipc-fase2): rows 89/90 armed + WOULD_BLOCK at MAX-25 — reserved bands re-scoped */. `SYS_TCB_MIGRATE`/`SYS_SET_AFFINITY`/`SYS_POLICY_INJECT` semantics are stable-surface but their scheduling effect is hardware-bound for full verification (I.3B) | /* Re-aim (merge-rev-ipc-fase2): union census at merged tip */
+|| **Deferred** | `SharedFrame` (type 12) — the R0.1B.4 deferral lifted in part at A-D1-1: rows 81–83 mint/map/unmap the GPA-scoped delegated window with cap-only IPC transfer and the recorded-sweep uninstall discipline; row 78 (`SYS_SHAREDFRAME_PROTECT`, A-D1-4) demotes a window page's live installs; row 79 (`SYS_SHAREDFRAME_DMA_BIND`, A-D1-3) binds a window into a DMA domain; 2 MiB-backed windows landed at A-D1-2 as `SHAREDFRAME_MAP_HUGE` on row 82's `map_flags` (the D-1 first slice); 1 GiB-backed windows landed at A-D1-5 as `SHAREDFRAME_MAP_1G` on the same arg (the A-D1-2 named out-of-scope item — mutually exclusive with bit 3, and the row-81 `len_pages` bound lifted 1024 → 524288 so a leaf can sit at an interior window position; row-81 nested-window delegation landed at A-D1-6 — a GRANT-held `SharedFrame` cap is a legal derive source, minting a sub-window confined inside the parent's span that re-binds its bound gmem, CDT edge off the parent window cap; UC/IoMem-backed pages landed at A-D1-7 — a UC-covered extent installs through a live frame-registry object with the MMIO cache attribute (PWT|PCD, or PAT under `FRAME_MAP_WC`, including on PS leaves via `PAT_LARGE`); row 84 (`SYS_SHAREDFRAME_DMA_PROGRAM`, A-D1-8) wires a dma-bound window onto the bound domain's second-level page tables + the named VirtioDevice's context-table slot — the A-D1-3 named out-of-scope item; A-D1-11 widened row 84's program coverage to the whole bound device-set — every device carrying the bound DID's live assignment — consuming the "multi-device programming" residual while the anchor's cap/liveness/assignment gates and the RDX=installs-programmed out stay byte-identical; row 85 (`SYS_SHAREDFRAME_DMA_UNBIND`, A-D1-9) drains the installs' SLPT twins off the bound domain and clears the window's recorded program proof — the stamped-domain install refusal re-arms — the lifecycle counterpart to row 84; row 86 (`SYS_SHAREDFRAME_DMA_WIDEN`, A-D1-12) widens a live bound window's domain-visibility ceiling on its live binding — records-first ceiling re-stamp, per-install claim-row lockstep, SLPT-twin drain+replant through the recorded device-set — consuming the "rights widening" residual; the A-D1-11 named 'nested/shadow programming' residual landed at the record class (w9-iommu-nested-shadow): on coverage carrying the first-level arm (ECAP.NEST && ECAP.ECS on every covering unit) the row-84 door family plants a shadowed first-level `gva -> gpa` record per bound install, mirroring the second-level twin machinery — replant on map/commit and protect/bind-perms narrows, drain on unmap/unbind/destroy, capability-gated so coverage without the arm takes the byte-identical second-level-only path — while the shadow-FLPT leaf write + context-entry nested pointer arm stay honestly parked on this rig's `ECAP.NEST=0`/`ECS=0` emulated unit; true L2 nested gmem + EPT/NPT-side shadow sharing remain deferred). Reserved syscall numbers 67–69, 92+ and error codes `MAX-29+` /* Re-aim (corr-ipc-fase2): rows 89/90 armed + WOULD_BLOCK at MAX-25 — reserved bands re-scoped */ /* Re-aim (exp-fault): row 91 + MAX-26..28 armed */. `SYS_TCB_MIGRATE`/`SYS_SET_AFFINITY`/`SYS_POLICY_INJECT` semantics are stable-surface but their scheduling effect is hardware-bound for full verification (I.3B) | /* Re-aim (merge-rev-ipc-fase2): union census at merged tip */
  || **Deferred** | `SharedFrame` (type 12) — the R0.1B.4 deferral lifted in part at A-D1-1: rows 81–83 mint/map/unmap the GPA-scoped delegated window with cap-only IPC transfer and the recorded-sweep uninstall discipline; row 78 (`SYS_SHAREDFRAME_PROTECT`, A-D1-4) demotes a window page's live installs; row 79 (`SYS_SHAREDFRAME_DMA_BIND`, A-D1-3) binds a window into a DMA domain; 2 MiB-backed windows landed at A-D1-2 as `SHAREDFRAME_MAP_HUGE` on row 82's `map_flags` (the D-1 first slice); 1 GiB-backed windows landed at A-D1-5 as `SHAREDFRAME_MAP_1G` on the same arg (the A-D1-2 named out-of-scope item — mutually exclusive with bit 3, and the row-81 `len_pages` bound lifted 1024 → 524288 so a leaf can sit at an interior window position); UC/IoMem-backed pages landed at A-D1-7 — a UC-covered extent installs through a live frame-registry object with the MMIO cache attribute (PWT|PCD, or PAT under `FRAME_MAP_WC`). The D-1 residual narrows to nested/shadow sharing and rights widening, which remain deferred. Reserved syscall numbers 67–69, 84+ and error codes `MAX-19+`. `SYS_TCB_MIGRATE`/`SYS_SET_AFFINITY`/`SYS_POLICY_INJECT` semantics are stable-surface but their scheduling effect is hardware-bound for full verification (I.3B) |
 
 ### Recorded dispositions (Phase 22.4e)
@@ -919,6 +964,24 @@ of the previously unallocated space — row **88** is armed by
   mechanical over the reduced model's interleavings (`Action::
   NbAttempt` + `Event::NbWouldBlock`), with directed pins in the host
   harness and the loom twin's atomicity leg.
+### Recorded amendments (exp-fault — A-EXP-FAULT-1)
+
+- **A-EXP-FAULT-1 — `SYS_TCB_SET_FAULT_NOTIFICATION` = 91 allocated**
+  (§3.9 — typed fault delivery to userland over a Notification, the
+  seL4 fault-endpoint shape without a blocking kernel send): one
+  additive row adjoined past `SYS_NBRECV` (rows 26/27/28 byte-identical;
+  no reserved row consumed). The binding is a per-TCB route
+  `{notification cap, badge, handler (idx, generation)}`; the handler is
+  the binding caller. The delivery channel is the badge; the typed
+  payload is the existing `FaultSnapshot` (row 28). The victim stays
+  parked `Faulted` until row 27 answers. Loop prevention (in-flight
+  refault, faulting handler, self-bind, 2-cycle) and the dead/revoked
+  handler fallback both end in a kill+reap: `EXIT_CLASS_KILLED` with the
+  new codes `EXIT_REASON_FAULT_LOOP` (3) and
+  `EXIT_REASON_FAULT_UNDELIVERABLE` (4). The `SYS_ERR_FAULT_*` band
+  `MAX-26..28` allocated (§2); `LAPSE_BAND_FLOOR` re-pointed to
+  `SYS_ERR_FAULT_LOOP`. Amendment record
+  `docs/ring0/decisions/A-EXP-FAULT-1-FAULT-NOTIFICATION.md`.
 ### Amendment rule
 
 New syscall numbers, new error codes, and new cap types are ABI

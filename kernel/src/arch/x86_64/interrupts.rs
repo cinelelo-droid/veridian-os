@@ -622,6 +622,80 @@ fn park_faulted(current_idx: usize, frame: &InterruptFrame, why: &'static str) -
     true
 }
 
+/// EXP-FAULT (ADR `docs/adr/EXP-FAULT.md` D2–D7): the row-91 leg.
+/// Never blocks the kernel and never takes `CAP_SPACE`: it reads
+/// `THREADS[cur]`, then scans `THREADS[i]` one slot at a time (L2), then
+/// reads `THREADS[handler]`, and on Deliver pushes onto the leaf
+/// `PENDING_FAULT_DELIVERIES` queue — the signal itself runs later in
+/// thread context (`scheduler::drain_pending_fault_deliveries`), after
+/// this thread has published `Faulted`. Returns `None` when the thread
+/// has no route and is not a designated handler (legacy path).
+fn route_user_fault(current_idx: usize, frame: &InterruptFrame) -> Option<bool> {
+    use crate::sched::fault_route::{self, FaultVerdict};
+    use crate::sched::scheduler;
+    // One THREADS[cur] hold: stamp the fault's sequence number and read
+    // the route + loop state it is classified against.
+    let (generation, seq, inflight, route) = scheduler::with_tcb_mut(current_idx, |tcb| {
+        tcb.fault_seq = tcb.fault_seq.wrapping_add(1);
+        (
+            tcb.generation,
+            tcb.fault_seq,
+            tcb.fault_inflight,
+            tcb.fault_route.clone(),
+        )
+    })?;
+    let designated = scheduler::is_designated_fault_handler(current_idx, generation);
+    let route_handler = route
+        .as_ref()
+        .map(|r| (scheduler::fault_peer_view(r.handler_idx), r.handler_gen));
+    let verdict = fault_route::classify_fault(inflight, designated, route_handler);
+    let reason = match verdict {
+        FaultVerdict::Legacy => return None,
+        FaultVerdict::KillLoop => crate::syscall::EXIT_REASON_FAULT_LOOP,
+        FaultVerdict::KillUndeliverable => crate::syscall::EXIT_REASON_FAULT_UNDELIVERABLE,
+        FaultVerdict::Deliver => {
+            let route = route?;
+            let _ = scheduler::with_tcb_mut(current_idx, |tcb| tcb.fault_inflight = true);
+            let queued = fault_route::queue_pending_fault_delivery(
+                fault_route::PendingFaultDelivery {
+                    victim_idx: current_idx,
+                    victim_gen: generation,
+                    seq,
+                    route,
+                },
+            );
+            if queued {
+                crate::serial_println!(
+                    "[USERFAULT] ring-3 fault routed to notification — thread {} parks Faulted (vector={} rip={:#x} seq={})",
+                    current_idx,
+                    frame.vector,
+                    frame.rip,
+                    seq
+                );
+                scheduler::block_current(crate::sched::tcb::ThreadState::Faulted);
+                return Some(true);
+            }
+            // Full queue (structurally unreachable, see the scheduler's
+            // const assert): fail closed.
+            crate::syscall::EXIT_REASON_FAULT_UNDELIVERABLE
+        }
+    };
+    crate::serial_println!(
+        "[USERFAULT] ring-3 fault killed (reason={}) — thread {} parks Inactive, no delivery (vector={} rip={:#x})",
+        reason,
+        current_idx,
+        frame.vector,
+        frame.rip
+    );
+    scheduler::record_exit_status(
+        current_idx,
+        generation,
+        (crate::syscall::EXIT_CLASS_KILLED << 32) | reason,
+    );
+    scheduler::park_current_killed();
+    Some(true)
+}
+
 fn handle_user_fault(frame: &InterruptFrame, fault_addr: u64) -> bool {
     // Only route exceptions originating from Ring 3
     if frame.cs & 3 != 3 {
@@ -644,6 +718,12 @@ fn handle_user_fault(frame: &InterruptFrame, fault_addr: u64) -> bool {
             rflags: frame.rflags,
         });
     });
+
+    // EXP-FAULT (A-EXP-FAULT-1): the row-91 notification route takes
+    // precedence; `None` falls through to the legacy row-26 endpoint.
+    if let Some(handled) = route_user_fault(current_idx, frame) {
+        return handled;
+    }
 
     // ADR-0005: the legacy fixed-slot-31 pager lookup is removed — nothing
     // ever placed a cap at slot 31 (init's pager endpoint lives at its own

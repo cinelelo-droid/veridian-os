@@ -1,0 +1,71 @@
+TIMESTAMP: 2026-09-30 UTC
+BASE: 4a50e8145 (origin/wave1/integration tip)
+BRANCH: exp/fault-endpoints (lane exp-fault)
+VERDICT: CLOSED (impl) — EXP-FAULT entrega faults de ring-3 como
+         notificacoes tipadas estilo seL4: row 91
+         SYS_TCB_SET_FAULT_NOTIFICATION (RDI=victim tcb_cptr Tcb+WRITE,
+         RSI=notification_cptr Notification+WRITE ou 0=clear, RDX=badge
+         nonzero iff RSI!=0, R10/R8/R9/R12=0) liga (notification, badge,
+         handler idx+gen) ao TCB vitima. No #PF/#GP/#UD de ring-3
+         (cs&3==3) a vitima fica Faulted com fault_inflight=true e a
+         entrega e enfileirada numa fila folha (PENDING_FAULT_DELIVERIES,
+         nunca CAP_SPACE em contexto de excecao); o drain fora de
+         excecao sinaliza a notification. Loop: refault inflight, fault
+         do handler designado, ou bind self/2-cycle => kill imediato
+         (EXIT_REASON_FAULT_LOOP=3) sem segunda entrega. Handler morto,
+         gen trocada ou notification revogada => kill+reap
+         (EXIT_REASON_FAULT_UNDELIVERABLE=4). Kernel-mode faults nunca
+         roteados. ADR docs/adr/EXP-FAULT.md (PT), amendment
+         docs/ring0/decisions/A-EXP-FAULT-1-FAULT-NOTIFICATION.md,
+         contrato R0_E1 §3.9 + banda MAX-26..28, freeze doc
+         (101 names / 92 rows / 92 arm members), manifesto re-gerado
+         (arms = 90, members = 92).
+ERROR BAND: SYS_ERR_FAULT_DENIED = u64::MAX-26, SYS_ERR_FAULT_BADGE =
+          u64::MAX-27, SYS_ERR_FAULT_LOOP = u64::MAX-28 — disjunta de
+          SYS_ERR_IRQ_* (MAX-21..24) e SYS_ERR_IPC_* (MAX-19/20/25);
+          LAPSE_BAND_FLOOR re-aponta para SYS_ERR_FAULT_LOOP; MAX-29 e
+          abaixo livre/reservado.
+RE-AIM:   censo re-derivado na ponta da lane — kernel/src =
+          (249 files, 161_036 LoC, 639 unsafe, 141 asm) [base 248 /
+          160_265]; clusters arch/ 18_235, syscall/ 11_453,
+          sched/ 9 files 8_501; libveridian syscalls.rs = 2_241;
+          TRACK-U `| ` rows = 545; dispatch arm members = 92; SYS_*
+          names (sem SYS_ERR_) = 101; kernel twin pub const = 242;
+          SYS_ERR_* kernel twin = 28; record_exit_status sites = 14
+          (sched 10, interrupts 2, mod 2); KILLED<<32 sites = 6;
+          scheduler IRQ-atomic windows = 9; door probe
+          bound_tcb_thread_idx = 14; SCOPE u64::MAX = 1_371. Pins
+          globais re-aimed com `/* Re-aim (exp-fault): ... */`
+          encadeados; freeze lineage carrega as celulas IPC-FASE2
+          verbatim.
+PARKED:   (verbatim — sem seam no harness host; o shim sched do
+          r01a-host nao tem ThreadState::Faulted, CORE_QUEUES nem
+          block_current, e interrupts.rs / syscall/mod.rs nao sao
+          montados):
+          PARKED-1: run end-to-end excecao ring-3 -> park Faulted ->
+                    drain -> signal da notification -> handler
+                    SYS_TCB_FAULT_REPLY -> vitima retoma. Coberto so
+                    por anchors de fonte + policy pura (classify_fault /
+                    classify_drain) executada no host.
+          PARKED-2: hold de fault_kill_parked (THREADS[v] gate
+                    gen/!dying/seq/inflight/Faulted + record_exit_status
+                    dentro do hold) — coberto so por anchors.
+          PARKED-3: switch de park_current_killed (CORE_QUEUES +
+                    THREADS[cur] -> Inactive, pick_next + switch) —
+                    coberto so por anchors.
+BASE RED: r_rev_ipc_fase2::tests::rev_ipc2_rev1_collision_is_live_on_fused_tip
+          e expected-red herdado do base (corr-ipc-fase2.cmd.txt:34;
+          assere WOULD_BLOCK == SYS_ERR_IRQ_VECTOR, falso desde o
+          renumber). Baseline em 4a50e8145: 7840 passed / 1 failed /
+          19 ignored. Nao causado por esta lane.
+DISCLOSURE: GitHub Actions CI is dead — local gates are
+            authoritative.
+GATES:
+  1. cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=$HOME/repos/veridian-os cargo test --manifest-path $HOME/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib -- --test-threads=1
+     -> test result: FAILED. 7856 passed; 1 failed; 19 ignored; 0 measured; 0 filtered out; finished in 54.54s
+     -> the 1 failure is BASE RED above (r_rev_ipc_fase2::tests::rev_ipc2_rev1_collision_is_live_on_fused_tip); zero lane-caused reds.
+  2. bash tools/check-abi-freeze.sh
+     -> PASS: all 3 manifest-touching transition(s) since latest gated manifest commit 83f7148a5386 are amendment-covered
+     -> PASS: frozen surface identical to committed manifest (regen provenance verified)
+  3. cargo check -p veridian-kernel --target x86_64-unknown-none
+     -> Finished `dev` profile [unoptimized + debuginfo] target(s) (warnings only; no errors)

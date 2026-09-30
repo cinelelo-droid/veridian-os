@@ -512,6 +512,21 @@ pub const SYS_NBSEND: u64 = 89;
 /// refused-sender sweep and reply-link pairing verbatim — or returns
 /// `SYS_ERR_IPC_WOULD_BLOCK` WITHOUT queuing or marking the caller.
 pub const SYS_NBRECV: u64 = 90;
+/// EXP-FAULT (A-EXP-FAULT-1, row 91 — additive allocation past
+/// `SYS_NBRECV`): bind a victim TCB's ring-3 faults to a Notification.
+/// RDI = victim TCB CPtr (Tcb+WRITE, bound, row-26 isolation rule);
+/// RSI = Notification CPtr (Notification+WRITE), or 0 = clear the
+/// route; RDX = badge (nonzero iff RSI != 0 — stamped at bind, the
+/// delivery ORs only this word); R10/R8/R9/R12 reserved 0. The caller
+/// thread is recorded as the route's handler (idx + generation). A
+/// routed fault parks the victim `Faulted`, and a deferred drain
+/// signals the badge once the park is published; the handler reads
+/// the typed record with `SYS_TCB_FAULT_GET_SNAPSHOT` (row 28) and
+/// answers with `SYS_TCB_FAULT_REPLY` (row 27). A fault while the
+/// previous one is in flight, or by a designated handler, kills with
+/// `EXIT_REASON_FAULT_LOOP`; a dead/revoked handler kills with
+/// `EXIT_REASON_FAULT_UNDELIVERABLE`. RAX = 0 / typed `SYS_ERR_FAULT_*`.
+pub const SYS_TCB_SET_FAULT_NOTIFICATION: u64 = 91;
 /// Exit-status classes — kernel-assigned at the terminal transition;
 /// userland supplies only the low-32 `code` of `SYS_PROCESS_EXIT`.
 pub const EXIT_CLASS_EXITED: u64 = 1;
@@ -529,6 +544,15 @@ pub const EXIT_REASON_KERNEL_TEARDOWN: u64 = 1;
 /// `ThreadState::Inactive` — a kill authored by the registered
 /// handler's reply, not by the delete door.
 pub const EXIT_REASON_FAULT_REPLY_PARK: u64 = 2;
+/// KILLED `code` (EXP-FAULT, A-EXP-FAULT-1): fault-loop kill — the
+/// thread faulted while its previous routed fault was still in flight,
+/// or while it is the designated handler of a live fault route. No
+/// delivery was made.
+pub const EXIT_REASON_FAULT_LOOP: u64 = 3;
+/// KILLED `code` (EXP-FAULT, A-EXP-FAULT-1): the thread's fault route
+/// could not deliver — the recorded handler is dead, recycled, dying,
+/// or itself faulted, or the route's notification cap is revoked/dead.
+pub const EXIT_REASON_FAULT_UNDELIVERABLE: u64 = 4;
 
 // ── C1/C3 (PLAN-PHASE7 7.4): typed IPC errors ──────────────────────────
 //
@@ -648,6 +672,23 @@ pub const SYS_ERR_IRQ_BOUND: u64 = u64::MAX - 24;
 /// and from `u64::MAX` (the generic refusal). The word guarantees the
 /// whole no-commit shape: nothing about the caller's IPC state moved.
 pub const SYS_ERR_IPC_WOULD_BLOCK: u64 = u64::MAX - 25;
+
+// ── A-EXP-FAULT-1 typed fault-route errors (row 91) ─────────────────
+// Band MAX-26..=28 adjoined past IPC-FASE2's MAX-25, declared in the
+// door's gate order (authority → badge → loop) so the floor lands on
+// the last-checked refusal.
+/// Authority/incarnation refusal: the TCB cap wrong type, missing
+/// WRITE, unbound, or failing the isolation rule; the notification
+/// cap wrong type, missing WRITE, or dead; the target generation moved
+/// or the target is dying; or a reserved arg is nonzero.
+pub const SYS_ERR_FAULT_DENIED: u64 = u64::MAX - 26;
+/// `RSI != 0` with `badge == 0` (a zero-bit signal can never wake the
+/// handler), or `RSI == 0` (clear) with `badge != 0`.
+pub const SYS_ERR_FAULT_BADGE: u64 = u64::MAX - 27;
+/// The bind would build a fault loop: the victim is the caller (a
+/// thread cannot serve its own faults), or the caller's own route
+/// already names the victim as its handler (2-cycle).
+pub const SYS_ERR_FAULT_LOOP: u64 = u64::MAX - 28;
 // ── R0.5 guest-memory map permission flags (Phase 14.2/A2) ─────────────
 #[allow(dead_code)]
 pub const GMAP_PERM_READ: u64 = 1 << 0;
@@ -1224,6 +1265,11 @@ pub(crate) fn pending_irq_deliveries_dropped() -> u64 {
 /// the slot eviction + line mask / authored-route orphan — all leaf
 /// runs, never under `BOUND_INTERRUPTS`.
 pub fn drain_pending_irq_deliveries() {
+    // EXP-FAULT (A-EXP-FAULT-1, ADR D2): the fault-delivery queue rides
+    // every drain point this function already has. Kernel-only: the
+    // host harness mounts this file without the production scheduler.
+    #[cfg(target_os = "none")]
+    crate::sched::scheduler::drain_pending_fault_deliveries();
     if !PENDING_IRQ_DELIVERY_FLAG.swap(false, core::sync::atomic::Ordering::Acquire) {
         return;
     }

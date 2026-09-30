@@ -314,7 +314,7 @@ mod tests {
                 + flat_md
                     .matches("(target_idx,target_gen)=matchscheduler::bound_tcb_thread_idx(&tcb_cap)")
                     .count(),
-            13, /* Re-aim (ipc-fase1): +1 — SYS_TCB_SET_IPC_BUFFER probes the target Tcb cap */ /* Re-aim (cnode-gates-d1): +1 — SYS_TCB_MIGRATE probes the target Tcb cap (d-CG-1) */
+            14 /* Re-aim (exp-fault): 13 -> 14 — +1 — SYS_TCB_SET_FAULT_NOTIFICATION probes the victim Tcb cap */, /* Re-aim (ipc-fase1): +1 — SYS_TCB_SET_IPC_BUFFER probes the target Tcb cap */ /* Re-aim (cnode-gates-d1): +1 — SYS_TCB_MIGRATE probes the target Tcb cap (d-CG-1) */
             "door probe census drifted"
         );
         assert!(flat_md.matches("Some(target_gen)").count() >= 20);

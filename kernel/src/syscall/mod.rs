@@ -8219,6 +8219,96 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             }
         }
+        SYS_TCB_SET_FAULT_NOTIFICATION => {
+            // A-EXP-FAULT-1 (row 91): RDI = victim TCB CPtr (Tcb+WRITE),
+            // RSI = Notification CPtr (Notification+WRITE) or 0 = clear,
+            // RDX = badge (nonzero iff RSI != 0), R10/R8/R9/R12 = 0.
+            // The caller thread is recorded as the route's handler.
+            // Gate order: authority (DENIED) -> badge (BADGE) -> loop
+            // (LOOP); the route write lands only on the probed,
+            // non-dying incarnation. No CAP_SPACE hold spans THREADS.
+            if frame.r10 != 0 || frame.r8 != 0 || frame.r9 != 0 || frame.r12 != 0 {
+                return SYS_ERR_FAULT_DENIED;
+            }
+            let tcb_cap = match lookup_typed_cptr(frame.rdi, CapType::Tcb, CapRights::WRITE) {
+                Ok(cap) => cap,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_SET_FAULT_NOTIFICATION: {}", err);
+                    return SYS_ERR_FAULT_DENIED;
+                }
+            };
+            let caller_root = match current_cspace_root() {
+                Ok(root) => root.object_handle(),
+                Err(_) => return SYS_ERR_FAULT_DENIED,
+            };
+            let (target_idx, target_gen) = match bound_tcb_thread_idx(&tcb_cap) {
+                Ok(pair) => pair,
+                Err(_) => return SYS_ERR_FAULT_DENIED,
+            };
+            let target_root = match thread_cspace_root_handle(target_idx, Some(target_gen)) {
+                Ok(root) => root,
+                Err(_) => return SYS_ERR_FAULT_DENIED,
+            };
+            if ensure_tcb_target_isolation(caller_root, target_root, &tcb_cap).is_err() {
+                return SYS_ERR_FAULT_DENIED;
+            }
+            let notification = if frame.rsi == 0 {
+                None
+            } else {
+                match lookup_typed_cptr(frame.rsi, CapType::Notification, CapRights::WRITE) {
+                    Ok(cap) => Some(cap),
+                    Err(_) => return SYS_ERR_FAULT_DENIED,
+                }
+            };
+            let caller_idx = match scheduler::current_thread_idx() {
+                Some(idx) => idx,
+                None => return SYS_ERR_FAULT_DENIED,
+            };
+            let (caller_gen, caller_route_handler) = match scheduler::with_tcb_mut(caller_idx, |t| {
+                (
+                    t.generation,
+                    t.fault_route.as_ref().map(|r| (r.handler_idx, r.handler_gen)),
+                )
+            }) {
+                Some(v) => v,
+                None => return SYS_ERR_FAULT_DENIED,
+            };
+            match crate::sched::fault_route::validate_bind(
+                (target_idx, target_gen),
+                (caller_idx, caller_gen),
+                notification.is_some(),
+                frame.rdx,
+                caller_route_handler,
+            ) {
+                Ok(()) => {}
+                Err(crate::sched::fault_route::FaultBindError::Badge) => {
+                    return SYS_ERR_FAULT_BADGE
+                }
+                Err(crate::sched::fault_route::FaultBindError::Loop) => {
+                    return SYS_ERR_FAULT_LOOP
+                }
+            }
+            let route = notification.map(|cap| crate::sched::fault_route::FaultRoute {
+                notification: cap,
+                badge: frame.rdx,
+                handler_idx: caller_idx,
+                handler_gen: caller_gen,
+            });
+            if !matches!(
+                scheduler::with_tcb_mut(target_idx, |tcb| {
+                    if tcb.generation == target_gen && !tcb.dying {
+                        tcb.fault_route = route;
+                        true
+                    } else {
+                        false
+                    }
+                }),
+                Some(true)
+            ) {
+                return SYS_ERR_FAULT_DENIED;
+            }
+            0
+        }
         _ => {
             crate::serial_println!("[SYSCALL] Unknown syscall: {}", syscall_num);
             u64::MAX // -1

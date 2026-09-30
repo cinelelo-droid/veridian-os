@@ -126,12 +126,12 @@ fn corr_rev1_floor_follows_the_renumber() {
     use crate::syscall_abi as abi;
     assert_eq!(
         abi::LAPSE_BAND_FLOOR,
-        abi::SYS_ERR_IPC_WOULD_BLOCK,
+        abi::SYS_ERR_FAULT_LOOP /* Re-aim (exp-fault): floor re-points to SYS_ERR_FAULT_LOOP (MAX-28), the new lowest armed refusal */,
         "the floor must sit on the lowest armed refusal"
     );
     assert_eq!(
         abi::LAPSE_BAND_FLOOR,
-        u64::MAX - 25,
+        u64::MAX - 28, /* Re-aim (exp-fault): FAULT band MAX-26..28 armed — floor at MAX-28, below-floor starts at 29 */
         "floor literal drifted"
     );
     assert!(abi::is_lapse_word(abi::SYS_ERR_IPC_WOULD_BLOCK));
@@ -139,16 +139,16 @@ fn corr_rev1_floor_follows_the_renumber() {
     assert!(abi::is_lapse_word(abi::SYS_ERR_IRQ_BOUND));
     assert!(abi::is_lapse_word(u64::MAX));
     assert!(
-        !abi::is_lapse_word(u64::MAX - 26),
-        "MAX-26 must be the first free word below the band"
+        !abi::is_lapse_word(u64::MAX - 29), /* Re-aim (exp-fault): FAULT band MAX-26..28 armed — floor at MAX-28, below-floor starts at 29 */
+        "MAX-29 must be the first free word below the band"
     );
     assert!(!abi::is_lapse_word(0));
     let sha = read_anchor(SHARED_ABI);
     assert!(
         flat(&sha).contains(
-            "LAPSE_BAND_FLOOR:u64=SYS_ERR_IPC_WOULD_BLOCK"
-        ),
-        "shared twin floor must be re-pointed to WOULD_BLOCK"
+            "LAPSE_BAND_FLOOR:u64=SYS_ERR_FAULT_LOOP"
+        ), /* Re-aim (exp-fault): floor follows the FAULT band renumber — lowest armed word is SYS_ERR_FAULT_LOOP (MAX-28) */
+        "shared twin floor must be re-pointed to SYS_ERR_FAULT_LOOP"
     );
 }
 
