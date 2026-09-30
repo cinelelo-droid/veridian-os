@@ -2124,17 +2124,30 @@ fn sreg_effective(idx: usize, value: u64) -> u64 {
         // `mov cr4` writes from #GP-ing on it.
         (value | fixed0) & fixed1
     } else if idx == (crate::syscall::VCPU_SREG_EFER - crate::syscall::VCPU_REG_END) as usize {
-        // W8 (sparse-init-null): `EFER.LMA` is hardware-derived, not
-        // door-writable — a guest `wrmsr` carries the software-visible
-        // EFER (SCE/LME/NXE; LMA reads back but clears on write), while
-        // LMA tracks the `mov cr0` emulation. Applying the door's raw
-        // value verbatim drops LMA on an already-ia32e guest
-        // (0x500→0x901): the ia32e entry bit then re-baselines clear
-        // and the L0 guest-state check rejects a 64-bit-CS guest
-        // without LMA — the entry-fail storm at
-        // `secondary_startup_64`'s `wrmsr`. Compose LMA from the live
-        // field, which `emulate_cr0_write` owns.
-        (value & !EFER_LMA) | (unsafe { vmread(VMCS_GUEST_EFER).unwrap_or(0) } & EFER_LMA)
+        // W7 (linux-guest-init corr): compose LMA instead of landing
+        // the authored word verbatim — a door-authored EFER carries
+        // SCE|LME|NXE but never LMA (hardware derives it from
+        // LME&&PG), and a verbatim write would let the
+        // `sync_ia32e_entry_bit` re-glue clear entry bit9 while the
+        // guest is in IA-32e. EFER is the last SREG_VMCS_FIELDS arm so
+        // the live CR0 field already carries this apply's clamped
+        // value when the arm runs.
+        // W8 (sparse-init-null, corr F-W8SIN-REV-3): same
+        // hardware-derivation rationale — `EFER.LMA` is not
+        // door-writable (a guest `wrmsr` carries SCE/LME/NXE while LMA
+        // reads back but clears on write; `emulate_cr0_write` owns the
+        // live tracking). Union of both legs: forward the authored
+        // door word AND re-derive LMA architecturally from authored
+        // LME && landed CR0.PG — strictly stronger on both axes: a
+        // spurious authored LMA bit can no longer stick, and a missing
+        // one is re-derived on the admitted door input.
+        let cr0 = unsafe { vmread(VMCS_GUEST_CR0).unwrap_or(0) };
+        let lma = if value & EFER_LME != 0 && cr0 & CR0_PG != 0 {
+            EFER_LMA
+        } else {
+            0
+        };
+        (value & !EFER_LMA) | lma
     } else {
         value
     }
@@ -2216,7 +2229,11 @@ pub(crate) fn configure_vmcs_guest_state(
         )?;
         vmwrite_checked(VMCS_GUEST_VMCS_LINK_POINTER, !0u64, "vmcs_link_pointer")?;
     }
-    // Same re-sync source: the composed field value, not the stash.
+    // Same re-sync source, unified across the w7-lgi/w8-sin merge:
+    // the LANDED VMCS field, not the stash and not a re-derive of the
+    // stash — under the unioned compose the landed field IS the
+    // composed value, and reading it back also tracks any masking the
+    // write itself applied.
     sync_ia32e_entry_bit(unsafe { vmread(VMCS_GUEST_EFER) }?)?;
     sregs.clear_dirty();
     Ok(())
@@ -2244,7 +2261,10 @@ pub(crate) fn apply_sregs_to_vmcs(
         }
         if idx == (crate::syscall::VCPU_SREG_EFER - crate::syscall::VCPU_REG_END) as usize {
             // Re-sync from the landed field, not the raw stash — the
-            // stash's LMA bit is meaningless (see `sreg_effective`).
+            // stash's LMA bit is meaningless (see `sreg_effective`),
+            // and under the unioned compose the landed field carries
+            // exactly the re-derived value the w7-lgi leg would
+            // compute, plus whatever the vmwrite itself masked.
             let landed = unsafe { vmread(VMCS_GUEST_EFER) }?;
             sync_ia32e_entry_bit(landed)?;
         }

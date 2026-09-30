@@ -1013,6 +1013,8 @@ mod tests {
         let vmx_src = read_anchor(VMX_RS);
         let handler = vmx_src
             .find("fn handle_vmexit(")
+            // Re-aim (w7-linux-guest-init): the handler grew the
+            // entry-fail image dump — the Stop tail sits past 1200.
             // Re-aim (w8-sparse-init-null): the handler grew the entry-fail
             // image dump (w7 legs carried) — the Stop tail sits past 1200.
             .map(|i| &vmx_src[i..i + 2600])

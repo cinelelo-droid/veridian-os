@@ -38,7 +38,7 @@ SCOPE
    ticked per serviced exit; `[vmm_smoke] w8 msr` census line left in
    (one line per MSR exit — the bound-naming evidence for the next
    lane).
- - kernel/tests/r01a-host/src/r_w8_sparse_init_null.rs (new, 8 pins):
+ - kernel/tests/r01a-host/src/r_w8_sparse_init_null.rs (new, 9 pins):
    runner shape, ordered leg chain, defect-classes-absent negatives,
    honest /init bound, vmx/consumer/leg source anchors, lane-doc +
    bookkeeping legs.
@@ -46,7 +46,10 @@ SCOPE
    at END + sorted MODS/ROWS inserts.
  - TRACK-U-NATIVE-USERLAND.md: +1 END row (census 516->517).
  - docs/tracku/W8_SPARSE_INIT_NULL.md (new).
- - kernel/logs/w8-sparse-init-null/: committed serial + runner sidecar.
+ - kernel/logs/w8-sparse-init-null/: the lane's commit named this dir
+   but never landed it (F-W8SIN-REV-1) —
+   `carrier-release.host-smp1-m512.log` was committed by
+   corr-w8-sparse-init-null as the verbatim re-run at the merged tip.
  - Wire surface untouched — no ABI/§8 amendment, no manifest rebake.
 
 ENV PROBE (KVM-Intel legs)

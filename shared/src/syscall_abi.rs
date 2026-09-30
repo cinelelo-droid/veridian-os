@@ -118,6 +118,7 @@
 //! | `SYS_SHAREDFRAME_PROTECT` | sf_cptr | gpa_base | rights | — | — | — | — | 0 (RDX=protected) / MAX |
 //! | `SYS_SHAREDFRAME_DMA_PROGRAM` | sf_cptr | dev_cptr | 0 | — | — | — | — | 0 (RDX=programmed) / MAX |
 //! | `SYS_SHAREDFRAME_DMA_UNBIND` | sf_cptr | 0 | — | — | — | — | — | 0 (RDX=drained) / MAX |
+//! | `SYS_SHAREDFRAME_DMA_WIDEN` | sf_cptr | widen_perms | 0 | — | — | — | — | 0 (RDX=replanted) / MAX |
 //!
 //! CALL/REPLY_RECV additionally take R14=receive out-ptr and R15=timeout
 //! (see the convention table); CALL's R13 and REPLY_RECV's R8 are
@@ -242,6 +243,21 @@
 //! un-stamped (not transactional; the idempotent re-run completes the
 //! remaining members). Wire shape byte-identical — same args, same
 //! RAX/RDX contract, same refusal alphabet.
+//!
+//! A-D1-12: `SYS_SHAREDFRAME_DMA_WIDEN` takes row 86 — the additive
+//! allocation past row 84 (row 85 is named for the unbind chain) —
+//! the A-D1-10 named residual: widening a live bound window's
+//! domain-visibility ceiling on its live binding. RSI =
+//! `widen_perms` over the row-79 `DMA_PERM_READ | DMA_PERM_WRITE`
+//! mask alphabet (0 ≡ `R | W` unrestricted). The compare is over
+//! effective masks: identical ⇒ `Ok(0)` idempotent; a word that
+//! drops a held bit — narrowing or disjoint — refuses before any
+//! record moves (narrowing stays with row 79's installs-free
+//! strict-subset re-bind). Else the recorded ceiling re-stamps
+//! FIRST, every live install's claim row + window-side record widen
+//! in lockstep to `install_perms & widen_perms` (the install's own
+//! post-demote rights still cap the row), and the SLPT twin drains
+//! + replants through the recorded device-set in the same hold.
 //!
 
 //! ### `SYS_TCB_CONFIGURE` Notes
@@ -744,6 +760,30 @@ pub const SYS_SHAREDFRAME_DMA_PROGRAM: u64 = 84;
 /// absent, `SYS_ERR_DMA_DENIED` for the cap, lifecycle, and
 /// binding gates.
 pub const SYS_SHAREDFRAME_DMA_UNBIND: u64 = 85;
+
+/// A-D1-12 (row 86): `SYS_SHAREDFRAME_DMA_WIDEN` — widen a live bound
+/// window's domain-visibility ceiling on its live binding, the
+/// A-D1-10 named out-of-scope residual ("Widening a bound window's
+/// domain visibility on a live binding — refused by design"). RDI =
+/// SharedFrame CPtr (WRITE); RSI = `widen_perms`, the new ceiling
+/// word over `DMA_PERM_READ | DMA_PERM_WRITE` — the row-79 mask
+/// alphabet: 0 is the unrestricted `R | W` default, nonzero narrows
+/// to the mask's alphabet, bits outside refuse `InvalidArgument`
+/// before any binding state is consulted; RDX = 0 reserved-in. The
+/// compare is over effective masks (`0 ≡ R | W`): identical ⇒
+/// `Ok(0)` idempotent, a word that drops a currently-held bit —
+/// narrowing or disjoint — refuses before any record moves
+/// (narrowing stays with row 79's strict-subset installs-free
+/// re-bind); otherwise the recorded ceiling re-stamps FIRST, then
+/// every live install's claim row + window-side record widen in
+/// lockstep to `install_perms & new_ceiling` (the install's own
+/// post-demote rights still cap the row), and the SLPT twin drains +
+/// replants through the recorded device-set in the same hold. RAX =
+/// 0 (RDX = installs replanted) / typed `SYS_ERR_VM_*` —
+/// `SYS_ERR_VM_DENIED` for the cap/WRITE/CDT/liveness gates,
+/// `SYS_ERR_VM_INVALID` for the mask, reserved, and binding-state
+/// refusals.
+pub const SYS_SHAREDFRAME_DMA_WIDEN: u64 = 86;
 
 /// Exit-status word encoding (ADR-0013): `class << 32 | code`.
 /// `class` is kernel-assigned at the terminal transition — a
