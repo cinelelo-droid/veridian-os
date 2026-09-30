@@ -11203,6 +11203,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_ipc_fase1", /* Re-aim (rev-ipc-fase1): review pin mod admitted sorted */
         "r_rev_ipc_fase2", /* Re-aim (rev-ipc-fase2): review pin mod admitted sorted */
         "r_rev_ipc_fase3", /* Re-aim (rev-ipc-fase3): review pin mod admitted sorted */
+        "r_rev_ipc_fase4", /* Re-aim (rev-ipc-fase4): review pin mod admitted sorted */
         // Re-aim (least-privilege-rev-1): review pin file admitted sorted.
         "r_rev_least_privilege",
 
@@ -11823,6 +11824,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| ipc-fase3-reply-symmetric |", /* Re-aim (ipc-fase3): the symmetric-reply lane row admitted sorted */
         "| ipc-fase3-rev |", /* Re-aim (rev-ipc-fase3): review ledger row admitted sorted */
         "| ipc-fase4-bound-notifications |", /* Re-aim (ipc-fase4): the bound-notifications lane row admitted sorted */
+        "| ipc-fase4-rev |", /* Re-aim (rev-ipc-fase4): review ledger row admitted sorted */
         "| ipc-r1-corr |",
         "| ipc-rev-1 |",
         "| kvcache-r1-corr |",
@@ -15561,3 +15563,17 @@ pub mod r_corr_w10_guest_tick;
 // hatch.
 pub mod r_ipc_fase4;
 
+
+// --- Lane rev-ipc-fase4: hostile independent review of
+// ipc-fase4-bound-notifications @099e7e5a4 (PR #150). Verdict
+// REVISE 0c/2M/2m/2n — 6 defect_* expected-red pins asserting the
+// fixed shape (REPLY_RECV consume coverage for the bound splice +
+// entry bound-word consult; kernel-internal signal paths bound-
+// consult; INTERRUPT_BIND badge-0 refusal; Suspended-target bind
+// refusal; lane doc 21-testes; fused-tip census literals) plus
+// verified-sound anchors. Review doc `docs/reviews/REVIEW_IPC_FASE4.md`;
+// pins `r_rev_ipc_fase4.rs`. Sidecar
+// `kernel/logs/solo-integration/rev-ipc-fase4.cmd.txt`. Decl appended at
+// END -- every prior END-reaching reader carries the successor_admits
+// hatch.
+pub mod r_rev_ipc_fase4;
