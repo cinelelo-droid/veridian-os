@@ -2306,6 +2306,11 @@ pub const VM_VMX_EXIT_REASON_ENTRY_FAILURE_MACHINE_CHECK: u64 = 41;
 /// constant exists for the pin test and the K-Intel log.
 #[allow(dead_code)]
 pub const VM_VMX_EXIT_REASON_EPT_MISCONFIG: u64 = 49;
+/// VMX-preemption-timer expiry (reason 52) — the w9 lane's periodic
+/// sample exit: an async interrupt-class exit, never an executed
+/// instruction, so the exit-instruction-length field carries no
+/// reliable value and `exit_advances_rip` excludes it.
+pub const VM_VMX_EXIT_REASON_PREEMPTION_TIMER: u64 = 52;
 
 /// The #VMEXIT record `vmexit_stub`'s carrier reads from the VMCS (plus
 /// the `VmExitFrame`'s guest GPRs — VMX never saves GPRs in the VMCS),
@@ -2486,6 +2491,7 @@ pub fn vmx_exit_reason_to_vmexit(record: &VmxExitRecord) -> VmExit {
                 .unwrap_or(record.vector),
         },
         VM_VMX_EXIT_REASON_TRIPLE_FAULT => VmExit::Shutdown,
+        VM_VMX_EXIT_REASON_PREEMPTION_TIMER => VmExit::Timer,
         // Everything else lands here carrying the full `reason` word:
         // the masked-off CR-access window (28), the vmentry-failure
         // triple (33/34/41 — a launch error, never a guest exit), the

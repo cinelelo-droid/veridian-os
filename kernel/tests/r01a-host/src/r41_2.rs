@@ -145,7 +145,7 @@ mod tests {
         // The expressible alphabet is exactly 6 twins + 8 named reasons.
         assert_eq!(
             count(&vm, "const VM_VMX_EXIT_REASON_"),
-            14,
+            15 /* Re-aim (w9-native-halt-console): +1 — VM_VMX_EXIT_REASON_PREEMPTION_TIMER(52) */, /* Re-aim (w9-native-halt-console): the VMX reason twin alphabet drifted */
             "the VMX reason twin alphabet drifted"
         );
     }
@@ -626,10 +626,11 @@ mod tests {
         }
         // Union covers every exit-reason-reachable variant; the
         // door-fold/producerless set appears in neither alphabet.
+        // Re-aim (w9-native-halt-console): VCPU_RUN_EXIT_TIMER left the
+        // door-fold set — VM_VMX_EXIT_REASON_PREEMPTION_TIMER(52) maps it.
         for door_fold in [
             syscall::VCPU_RUN_EXIT_PAUSE,
             syscall::VCPU_RUN_EXIT_INVALID_INSTRUCTION,
-            syscall::VCPU_RUN_EXIT_TIMER,
             syscall::VCPU_RUN_EXIT_NESTED_PAGING_FAILURE,
             syscall::VCPU_RUN_EXIT_DEBUG,
             syscall::VCPU_RUN_EXIT_KICK,
@@ -711,13 +712,11 @@ mod tests {
         // (the census's negative-grep rows re-pinned at the decode's
         // field sources).
         let vmx_src = read_anchor(VMX_RS);
+        // Re-aim (w9-native-halt-console): 0x4404/0x4406 interruption-info
+        // + error-code ARE now captured per-exit (vm.rs decodes reason 0).
         for absent in [
-            "0x4404",
             "0x640a",
-            "0x4406",
-            "VMCS_RO_VM_EXIT_INTERRUPTION_INFO",
             "VMCS_RO_GUEST_LINEAR_ADDRESS",
-            "VMCS_RO_VM_EXIT_INTERRUPTION_ERROR_CODE",
         ] {
             assert!(
                 !vmx_src.contains(absent),
@@ -914,7 +913,6 @@ mod tests {
             "VMCS_CTRL_MSR_BITMAP",
             "VMCS_CTRL_VPID",
             "VMCS_CTRL_TSC_OFFSET",
-            "VMCS_RO_VM_EXIT_INTERRUPTION_INFO",
             "VMCS_RO_GUEST_LINEAR_ADDRESS",
             "invept",
         ] {

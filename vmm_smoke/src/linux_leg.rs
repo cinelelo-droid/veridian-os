@@ -35,9 +35,9 @@ use crate::boot::{acpi, bzimage::BzImage, gdt, zeropage};
 use crate::boot::{ACPI_GPA, CMDLINE_GPA, GDT_GPA, KERNEL_GPA, ZPAGE_GPA};
 use crate::{print, print_hex, print_u64};
 use libveridian::syscalls::{
-    cnode_move, cnode_revoke, frame_unmap, gmem_map, gmem_map_range, retype,
+    cnode_move, cnode_revoke, frame_unmap, gmem_map, gmem_map_range, gmem_unmap, retype,
     vcpu_reg_read, vcpu_reg_write, vcpu_run, vcpu_sreg_read, vcpu_sreg_write,
-    vspace_map_frame,
+    vm_inject_interrupt, vspace_map_frame,
 };
 use libveridian::{
     CAP_TYPE_CNODE, CAP_TYPE_FRAME, FRAME_MAP_WRITE, GMAP_PERM_EXEC, GMAP_PERM_READ,
@@ -64,6 +64,342 @@ use libveridian::{
 /// convention as the blob staging in `main.rs`).
 const STAGE_VADDR: u64 = 0x0000_4000_0000_0000;
 
+/// W9 (native-halt-console): scratch VAs for guest-RAM readback —
+/// a 4 KiB window and a 2 MiB-aligned window for the huge zero
+/// frames (the frame cap's own size decides the leaf shape the
+/// vspace door installs).
+const STAGE_RD_4K: u64 = 0x0000_4000_0100_0000;
+const STAGE_RD_2M: u64 = 0x0000_4000_0200_0000;
+
+/// W9 census: one committed GPA range → its backing caps. `cptr`
+/// resolves page-index 0 of the range; page `i` resolves at
+/// `cptr + (i << 12)` (the root CNode's 12-bit radix + a radix-12
+/// window CNode — see `lookup_slot_cap`'s low-bits-first walk).
+#[derive(Clone, Copy)]
+struct GpaRec {
+    gpa: u64,
+    pages: u64,
+    cptr: u64,
+    /// Pages one cap covers: 1 for the 4 KiB legs, 512 for a 2 MiB leaf.
+    cap_pages: u64,
+}
+
+/// W9 census: the committed-GPA table the run loop fills while
+/// mapping guest RAM, so the halt arm can read the guest's own
+/// state (stack frame, IDT, page tables) at the silent park.
+struct GpaMap {
+    recs: [GpaRec; 64],
+    len: usize,
+}
+
+impl GpaMap {
+    fn new() -> Self {
+        GpaMap {
+            recs: [GpaRec {
+                gpa: 0,
+                pages: 0,
+                cptr: 0,
+                cap_pages: 0,
+            }; 64],
+            len: 0,
+        }
+    }
+
+    fn push(&mut self, gpa: u64, pages: u64, cptr: u64, cap_pages: u64) {
+        if self.len < self.recs.len() {
+            self.recs[self.len] = GpaRec {
+                gpa,
+                pages,
+                cptr,
+                cap_pages,
+            };
+            self.len += 1;
+        }
+    }
+
+    /// Copy guest-physical bytes at `gpa` into `out` through the
+    /// frame caps the commit pass parked in the window cnodes.
+    /// Returns bytes copied (stops at the first unrecorded hole).
+    fn read(&self, mut gpa: u64, out: &mut [u8]) -> usize {
+        let mut got = 0usize;
+        while got < out.len() {
+            let rec = self
+                .recs
+                .iter()
+                .take(self.len)
+                .find(|r| gpa >= r.gpa && gpa < r.gpa + r.pages * 4096);
+            let Some(rec) = rec else { break };
+            let cap_size = (rec.cap_pages * 4096) as usize;
+            let cap_index = ((gpa - rec.gpa) / (cap_size as u64)) << 12;
+            let frame_cptr = rec.cptr + cap_index;
+            let frame_off = ((gpa - rec.gpa) % (cap_size as u64)) as usize;
+            let vaddr = if rec.cap_pages == 512 {
+                STAGE_RD_2M
+            } else {
+                STAGE_RD_4K
+            };
+            if vspace_map_frame(frame_cptr, vaddr, 0) != 0 {
+                break;
+            }
+            let take = core::cmp::min(out.len() - got, cap_size - frame_off);
+            unsafe {
+                core::ptr::copy_nonoverlapping(
+                    (vaddr as usize + frame_off) as *const u8,
+                    out.as_mut_ptr().add(got),
+                    take,
+                );
+            }
+            let _ = frame_unmap(frame_cptr);
+            got += take;
+            gpa += take as u64;
+        }
+        got
+    }
+
+    fn read_u64(&self, gpa: u64) -> Option<u64> {
+        let mut b = [0u8; 8];
+        if self.read(gpa, &mut b) == 8 {
+            Some(u64::from_le_bytes(b))
+        } else {
+            None
+        }
+    }
+
+}
+
+/// W9 census: 4-level guest pagewalk (`CR0.PG`+`EFER.LMA` — the
+/// guest's own translation, so linear RSP/IDTR.base resolve to
+/// the GPAs the committed ranges cover).
+fn w9_walk(gmap: &GpaMap, cr3: u64, va: u64) -> Option<u64> {
+    let mut table = cr3 & 0x000F_FFFF_FFFF_F000;
+    for level in (1u8..=4).rev() {
+        let shift = 12 + 9 * (level as u64 - 1);
+        let idx = (va >> shift) & 0x1FF;
+        let ent = gmap.read_u64(table + idx * 8)?;
+        if ent & 1 == 0 {
+            return None;
+        }
+        if level > 1 && ent & 0x80 != 0 {
+            let mask = (1u64 << shift) - 1;
+            return Some((ent & 0x000F_FFFF_FFFF_F000 & !mask) + (va & mask));
+        }
+        table = ent & 0x000F_FFFF_FFFF_F000;
+    }
+    Some(table + (va & 0xFFF))
+}
+
+/// W9 census: linear-address read via the guest's own page tables.
+fn w9_read_lin_u64(gmap: &GpaMap, cr3: u64, va: u64) -> Option<u64> {
+    gmap.read_u64(w9_walk(gmap, cr3, va)?)
+}
+
+/// W9 census: the halt-arm state dump — names whether the park is
+/// an interrupt wait (IF=1) or a terminal halt (IF=0), who called
+/// the halt thunk (stack return addresses in kernel text), and
+/// which IDT is live (early-IDT stubs live in `.init.text`, the
+/// post-`trap_init` gates in `.text`).
+fn w9_halt_census(gmap: &GpaMap, vcpu_cptr: u64) {
+    let rip = vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP).unwrap_or(0);
+    let rsp = vcpu_reg_read(vcpu_cptr, VCPU_REG_RSP).unwrap_or(0);
+    let rflags = vcpu_reg_read(vcpu_cptr, VCPU_REG_RFLAGS).unwrap_or(0);
+    print("[vmm_smoke] w9 halt: rip=");
+    print_hex(rip);
+    print(" rsp=");
+    print_hex(rsp);
+    print(" rflags=");
+    print_hex(rflags);
+    print(" if=");
+    print_u64((rflags >> 9) & 1);
+    print("\n");
+    let cr0 = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CR0).unwrap_or(0);
+    let cr3 = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CR3).unwrap_or(0);
+    let cr4 = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CR4).unwrap_or(0);
+    let efer = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_EFER).unwrap_or(0);
+    let idt_base = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_IDTR_BASE).unwrap_or(0);
+    let idt_limit = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_IDTR_LIMIT).unwrap_or(0);
+    let cs_ar = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CS_AR).unwrap_or(0);
+    let ss_ar = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_SS_AR).unwrap_or(0);
+    print("[vmm_smoke] w9 halt: cr0=");
+    print_hex(cr0);
+    print(" cr3=");
+    print_hex(cr3);
+    print(" cr4=");
+    print_hex(cr4);
+    print(" efer=");
+    print_hex(efer);
+    print(" idt=");
+    print_hex(idt_base);
+    print("+");
+    print_hex(idt_limit);
+    print(" cs_ar=");
+    print_hex(cs_ar);
+    print(" ss_ar=");
+    print_hex(ss_ar);
+    print("\n");
+    // Guest stack — return-address candidates are the words in the
+    // kernel mapping ranges (.text 0xffffffff81000000.., .init.text
+    // 0xffffffff82956000..); every nonzero word in those ranges is
+    // printed so the caller chain survives offline naming.
+    let mut text_words = 0u64;
+    let mut other_words = 0u64;
+    for i in 0..160u64 {
+        let va = rsp.wrapping_add(i * 8);
+        let Some(w) = w9_read_lin_u64(gmap, cr3, va) else {
+            break;
+        };
+        if (0xffff_ff80_0000_0000..=0xffff_ffff_ffff_ffff).contains(&w) {
+            print("[vmm_smoke] w9 stk+");
+            print_hex(i * 8);
+            print("=");
+            print_hex(w);
+            print("\n");
+            text_words += 1;
+        } else if w != 0 {
+            other_words += 1;
+        }
+    }
+    print("[vmm_smoke] w9 stack: text_words=");
+    print_u64(text_words);
+    print(" other_nonzero=");
+    print_u64(other_words);
+    print("\n");
+    // Guest IDT — each present gate's handler linear address.
+    let vectors = core::cmp::min((idt_limit + 1) / 16, 256);
+    let mut printed = 0u64;
+    for v in 0..vectors {
+        let mut gate = [0u8; 16];
+        let mut got = 0usize;
+        for j in 0..2u64 {
+            let va = idt_base.wrapping_add(v * 16 + j * 8);
+            match w9_read_lin_u64(gmap, cr3, va) {
+                Some(w) => gate[(j * 8) as usize..(j * 8) as usize + 8]
+                    .copy_from_slice(&w.to_le_bytes()),
+                None => break,
+            }
+            got += 8;
+        }
+        if got < 16 {
+            break;
+        }
+        let lo = u64::from_le_bytes(gate[..8].try_into().unwrap_or([0; 8]));
+        let hi = u64::from_le_bytes(gate[8..].try_into().unwrap_or([0; 8]));
+        let handler = (lo & 0xFFFF) | ((lo >> 32) & 0xFFFF_0000) | ((hi & 0xFFFF_FFFF) << 32);
+        let type_attr = ((lo >> 40) & 0xFF) as u8;
+        if handler != 0 && type_attr & 0x80 != 0 && (v >= 0xD0 || printed < 96) {
+            printed += 1;
+            print("[vmm_smoke] w9 idt[");
+            print_u64(v);
+            print("]=");
+            print_hex(handler);
+            print(" t=");
+            print_hex(u64::from(type_attr & 0x1F));
+            print("\n");
+        }
+    }
+    print("[vmm_smoke] w9 idt vectors_present=");
+    print_u64(printed);
+    print("\n");
+    // W9 (native-halt-console): the bound-state probe — the globals
+    // the current bound's diagnosis says should hold nonzero values.
+    // For the rb-alloc memset bound these are the ring-buffer init's
+    // write-set (nr_pages, flags, subbuf size, and the rep-stos'd
+    // struct): all-zero => the setter initcall never ran (ordering);
+    // a selective hole => a lost store in the emulation path.
+    const W9_PROBE_VAS: [u64; 8] = [
+        0xffff_ffff_825a_b7bc, // movl $0x40 @ 0x8298133d (nr_pages)
+        0xffff_ffff_825a_b7e6, // movw %dx     @ 0x82981347
+        0xffff_ffff_825a_b6fc, // movw %cx     @ 0x8298135d (0x2430)
+        0xffff_ffff_825a_b708, // rep stos region start
+        0xffff_ffff_825a_b710,
+        0xffff_ffff_825a_b718,
+        0xffff_ffff_825a_b720,
+        0xffff_ffff_825a_b728,
+    ];
+    for (i, va) in W9_PROBE_VAS.iter().enumerate() {
+        match w9_read_lin_u64(gmap, cr3, *va) {
+            Some(w) => {
+                print("[vmm_smoke] w9 g[");
+                print_u64(i as u64);
+                print("]");
+                print_hex(*va);
+                print("=");
+                print_hex(w);
+                print("\n");
+            }
+            None => {
+                print("[vmm_smoke] w9 g[");
+                print_u64(i as u64);
+                print("]");
+                print_hex(*va);
+                print("=<unmapped>\n");
+            }
+        }
+    }
+    w9_scan_logbuf(gmap);
+}
+
+/// W9 (native-halt-console): scan low guest RAM for the kernel's
+/// printk ring buffer (`__log_buf` lives in `.bss`, the first ~64MB
+/// of guest physical). The panic path already ran `printk` — the
+/// buffered oops report (BUG line, RIP, call trace) is the guest's
+/// own account of the fatal fault; `printk` only fails to reach the
+/// serial console when consoles haven't registered.
+fn w9_scan_logbuf(gmap: &GpaMap) {
+    // Formatted-record substrings — the rodata templates hold the
+    // "%s"/"%04x" skeletons, so only the printk'd text in __log_buf
+    // carries the substituted words below.
+    const NEEDLES: [&[u8]; 5] = [
+        b"overflow in memset",
+        b"RIP: 0010",
+        b"not syncing: Attempted to kill",
+        b"end Kernel panic - not syncing: A",
+        b"Linux version 6",
+    ];
+    let mut page = [0u8; 4096];
+    let mut hits = 0u64;
+    for off in (0..0x4000_000u64).step_by(4096) {
+        if hits >= 12 {
+            break;
+        }
+        if gmap.read(off, &mut page) < 4096 {
+            continue;
+        }
+        for needle in NEEDLES {
+            if let Some(pos) = page
+                .windows(needle.len())
+                .position(|w| w == needle)
+            {
+                print("[vmm_smoke] w9 logbuf hit @gpa=");
+                print_hex(off + pos as u64);
+                print("\n");
+                let start = pos.saturating_sub(256);
+                let end = core::cmp::min(4096, pos + 2560);
+                let mut text = [0u8; 3072];
+                let mut tlen = 0usize;
+                for i in start..end {
+                    let b = page[i];
+                    text[tlen] = if (0x20..0x7f).contains(&b) || b == b'\n' {
+                        b
+                    } else {
+                        b'|'
+                    };
+                    tlen += 1;
+                }
+                if let Ok(s) = core::str::from_utf8(&text[..tlen]) {
+                    print(s);
+                }
+                print("\n[vmm_smoke] w9 logbuf end\n");
+                hits += 1;
+                break;
+            }
+        }
+    }
+    if hits == 0 {
+        print("[vmm_smoke] w9 logbuf: no marker in first 64MB\n");
+    }
+}
+
+/// (the first honest evidence bytes) + the initrd `/init`.
 /// The guest cmdline — serial console + `earlycon` (the first honest
 /// evidence bytes: Alpine 6.6 carries no legacy earlyprintk driver,
 /// so the earlyprintk leg never produces a byte) + the initrd `/init`.
@@ -249,6 +585,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let perms_rw = GMAP_PERM_READ | GMAP_PERM_WRITE;
     let perms_rwx = perms_rw | GMAP_PERM_EXEC;
     let (runs, nruns) = con::zero_runs(&plan);
+    let mut gmap = GpaMap::new();
     let mut zwin = 0u64;
     let mut zfill = 0u64;
     let mut zeros_total = 0u64;
@@ -300,6 +637,12 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                     print("[vmm_smoke] w4 zero-huge handoff failed\n");
                     return;
                 }
+                gmap.push(
+                    gpa_here,
+                    512,
+                    con::ZERO_WIN_SLOT_BASE + zwin + (zfill << 12),
+                    512,
+                );
                 zfill += 1;
                 zeros_huge += 1;
                 done += 512;
@@ -350,6 +693,12 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
             ) {
                 return;
             }
+            gmap.push(
+                run.gpa + done * 4096,
+                take,
+                con::ZERO_WIN_SLOT_BASE + zwin + ((zfill - take) << 12),
+                1,
+            );
             done += take;
         }
     }
@@ -373,6 +722,12 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     ) {
         return;
     }
+    gmap.push(
+        KERNEL_GPA as u64,
+        kernel_member.page_count,
+        info.window_slot + (kernel_member.first_slot << 12),
+        1,
+    );
     if !commit_window(
         gmem_cptr,
         info.window_slot,
@@ -383,6 +738,12 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     ) {
         return;
     }
+    gmap.push(
+        plan.initrd_gpa,
+        initrd_member.page_count,
+        info.window_slot + (initrd_member.first_slot << 12),
+        1,
+    );
 
     // ── 5. Authored pages ────────────────────────────────────────────
     let acpi_img_layout = acpi::layout(ACPI_GPA as u64);
@@ -462,7 +823,68 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         return;
     }
     slot += 1;
+    // W9 census: the authored band — flat slots, so the cptr is the
+    // slot itself.
+    gmap.push(ZPAGE_GPA as u64, 1, con::AUTHORED_SLOT_BASE, 1);
+    gmap.push(CMDLINE_GPA as u64, 1, con::AUTHORED_SLOT_BASE + 1, 1);
+    gmap.push(GDT_GPA as u64, 1, con::AUTHORED_SLOT_BASE + 2, 1);
+    gmap.push(ACPI_GPA as u64, 1, con::AUTHORED_SLOT_BASE + 3, 1);
+    gmap.push(con::LAPIC_STUB_GPA, 1, con::AUTHORED_SLOT_BASE + 4, 1);
     print("[vmm_smoke] w4 gmem committed: kernel+initrd+zeros+authored\n");
+
+    // W9 (native-halt-console): writer trap on the rb-alloc count
+    // page (gpa 0x25ab000 holds VA 0x825ab7bc). The only static
+    // store — `movl $0x40` inside early_cpu_init — lands then is
+    // reverted inside an exit-free span. Re-map the containing
+    // frame read-only so every guest write EPT-violates with the
+    // writer's rip; flip to RWX for one exit so the faulted write
+    // retires, then re-arm.
+    const W9_TRAP_GPA: u64 = 0x25a_b000;
+    let mut trap_frame = 0u64;
+    let mut trap_armed = false;
+    let mut trap_logs = 0u64;
+    let mut trap_through = false;
+    {
+        let mut trap_rec = None;
+        for i in 0..gmap.len {
+            let r = gmap.recs[i];
+            if W9_TRAP_GPA >= r.gpa && W9_TRAP_GPA < r.gpa + r.pages * 4096 {
+                trap_rec = Some(r);
+                break;
+            }
+        }
+        match trap_rec {
+            Some(r) => {
+                let cap_size = r.cap_pages * 4096;
+                let cap_index = ((W9_TRAP_GPA - r.gpa) / cap_size) << 12;
+                trap_frame = r.cptr + cap_index;
+                if r.cap_pages != 1
+                    || gmem_unmap(gmem_cptr, W9_TRAP_GPA).is_err()
+                    || gmem_map(
+                        gmem_cptr,
+                        trap_frame,
+                        W9_TRAP_GPA,
+                        GMAP_PERM_READ | GMAP_PERM_EXEC,
+                    )
+                    .is_err()
+                {
+                    print("[vmm_smoke] w9 trap arm failed gpa=");
+                    print_hex(W9_TRAP_GPA);
+                    print(" cap_pages=");
+                    print_u64(r.cap_pages);
+                    print("\n");
+                } else {
+                    trap_armed = true;
+                    print("[vmm_smoke] w9 trap armed gpa=");
+                    print_hex(W9_TRAP_GPA);
+                    print("\n");
+                }
+            }
+            None => {
+                print("[vmm_smoke] w9 trap: gpa not in map\n");
+            }
+        }
+    }
 
     // ── 6. vcpu authoring — flat-32 protected-mode entry ─────────────
     let seg32 = [
@@ -568,6 +990,59 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut ept_repeat = 0u64;
     let mut unsupported_msr = 0u64;
     let mut guest_bytes = 0u64;
+    // W9 (native-halt-console): halt-resume bookkeeping — the first
+    // halt dumps the guest census, then consecutive halt-class exits
+    // count toward the park bound (any other exit class resets the
+    // streak: the guest is doing work, not parked).
+    let mut halt_dumped = false;
+    let mut halt_streak = 0u64;
+    // W9 (native-halt-console): external-interrupt sampling — host
+    // IRQs during guest execution arrive as `ExternalInterrupt` exits
+    // (pin-based ext-int exiting is armed in the VMCS for this leg),
+    // so their guest RIP pins the bound when the guest stops producing
+    // exits of its own (a park/spin with no I/O, MSR, or halt). A tiny
+    // ring of distinct sample RIPs scores the park: a running guest
+    // keeps landing on new text, a parked one recurs.
+    let mut extint_samples = 0u64;
+    let mut exc_samples = 0u64;
+    let mut extint_ring = [0u64; 4];
+    let mut extint_ring_len = 0usize;
+    let mut extint_streak = 0u64;
+    let mut extint_dumped = false;
+    // W9 (native-halt-console): tight-exit-loop bound — an intercepted
+    // exit class recurring at the same guest RIP thousands of times in
+    // a row is a scheduler/wait spin, not progress (observed: the guest
+    // ping-pongs through `__switch_to`'s save_fsgs rdmsr triple at a
+    // constant rip while its tasks sleep on a wakeup no emulated
+    // interrupt source can raise). The census names the caller chain.
+    let mut loop_rip = u64::MAX;
+    let mut loop_class = u64::MAX;
+    let mut loop_streak = 0u64;
+    // W9 (native-halt-console): VMX-preemption-timer samples — the
+    // periodic async exit that reads the guest's rip inside an
+    // exit-free span (the silent park this lane exists to name).
+    let mut timer_samples = 0u64;
+    let mut timer_last_rip = u64::MAX;
+    let mut timer_streak = 0u64;
+    // W9 (native-halt-console): edge watch on the rb-alloc count
+    // global — the setter's `movl $0x40` should make it 0x40 right
+    // after the Command-line record; a later return to 0 names an
+    // overwrite; never-0x40 means the store never executed.
+    let mut watch_g0 = [(u64::MAX, u64::MAX); 3];
+    // W9 (native-halt-console): PIT IRQ0 feeder — no PIT/LAPIC/IO-APIC
+    // interrupt model exists in this VMM, so the only tick source is
+    // the VM-entry interrupt door. Vector 0x20 (FIRST_EXTERNAL+IRQ0)
+    // rides the guest's installed common_interrupt IDT stub; a fixed
+    // exit-cadence inject while RFLAGS.IF is set advances jiffies.
+    let mut last_irq_inject = 0u64;
+    const W9_IRQ_PERIOD: u64 = 48;
+    // ISA_IRQ_VECTOR(0) = 0x30 — the PIT clockevent line: the guest's
+    // i8253 clockevent needs no LAPIC state (the lapic-timer path at
+    // 0xec lands as "Spurious LAPIC timer interrupt" because
+    // lapic_clockevent.event_handler stays NULL while the LAPIC MMIO
+    // model is absent). timer_interrupt → do_timer → jiffies++.
+    const W9_IRQ_VECTOR: u64 = 0x30;
+    let mut timer_dumped = false;
     // W8 (sparse-init-null): the 8254 ch2 counter the guest's
     // `pit_calibrate_tsc` polls — one tick per serviced exit at the
     // service-latency rate (see `Pit2`).
@@ -594,6 +1069,69 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                 }
                 exits += 1;
                 pit2.tick();
+                // W9 (native-halt-console): edge watch on the rb-alloc
+                // count global — sample on every exit (the timer arm
+                // starves during exception storms). The setter's
+                // `movl $0x40` should land right after the Command-line
+                // record; a later return to 0 names an overwrite;
+                // never-0x40 means the store never executed.
+                // W9 trap flip-back: the faulted write retired under
+                // RWX; re-arm the read-only watch for the next writer.
+                if trap_armed && trap_through {
+                    if gmem_unmap(gmem_cptr, W9_TRAP_GPA).is_err()
+                        || gmem_map(
+                            gmem_cptr,
+                            trap_frame,
+                            W9_TRAP_GPA,
+                            GMAP_PERM_READ | GMAP_PERM_EXEC,
+                        )
+                        .is_err()
+                    {
+                        print("[vmm_smoke] w9 trap re-arm failed\n");
+                        trap_armed = false;
+                    }
+                    trap_through = false;
+                }
+                if exits >= 4 {
+                    let wcr3 = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CR3).unwrap_or(0);
+                    // g0 = nr_pages (expect 0x40), g1 = the 0x2430
+                    // word (0x825ab6fc), g2 = the rep-stos start
+                    // (0x825ab708). Any expected value appearing then
+                    // vanishing names an overwrite; none ever
+                    // appearing means the setter never ran.
+                    const WATCH_VAS: [u64; 3] = [
+                        0xffff_ffff_825a_b7bc,
+                        0xffff_ffff_825a_b6fc,
+                        0xffff_ffff_825a_b708,
+                    ];
+                    for (wi, wva) in WATCH_VAS.iter().enumerate() {
+                        if let Some(pa) = w9_walk(&gmap, wcr3, *wva) {
+                            let v = gmap.read_u64(pa).unwrap_or(u64::MAX);
+                            if (v, pa) != watch_g0[wi] {
+                                print("[vmm_smoke] w9 watch g[");
+                                print_u64(wi as u64);
+                                print("] pa=");
+                                print_hex(pa);
+                                print(" v=");
+                                print_hex(v);
+                                print(" @exit=");
+                                print_u64(exits);
+                                print("\n");
+                                watch_g0[wi] = (v, pa);
+                            }
+                        }
+                    }
+                    // IRQ0 feeder: cadence-gated inject while IF=1.
+                    if exits - last_irq_inject >= W9_IRQ_PERIOD {
+                        let rf =
+                            vcpu_reg_read(vcpu_cptr, VCPU_REG_RFLAGS).unwrap_or(0);
+                        if rf & 0x200 != 0
+                            && vm_inject_interrupt(vm_cptr, W9_IRQ_VECTOR as u8).is_ok()
+                        {
+                            last_irq_inject = exits;
+                        }
+                    }
+                }
                 match exit {
                     VCPU_RUN_EXIT_IO => {
                         let port = con::io_port(p0);
@@ -735,6 +1273,34 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         }
                     }
                     VCPU_RUN_EXIT_EPT_VIOLATION | VCPU_RUN_EXIT_NPF => {
+                        if trap_armed && (p0 & !0xFFF) == W9_TRAP_GPA {
+                            let wrip =
+                                vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP).unwrap_or(0);
+                            if trap_logs < 160 {
+                                trap_logs += 1;
+                                print("[vmm_smoke] w9 trap wrip=");
+                                print_hex(wrip);
+                                print(" gpa=");
+                                print_hex(p0);
+                                print("\n");
+                            }
+                            if gmem_unmap(gmem_cptr, W9_TRAP_GPA).is_err()
+                                || gmem_map(
+                                    gmem_cptr,
+                                    trap_frame,
+                                    W9_TRAP_GPA,
+                                    GMAP_PERM_READ
+                                        | GMAP_PERM_WRITE
+                                        | GMAP_PERM_EXEC,
+                                )
+                                .is_err()
+                            {
+                                print("[vmm_smoke] w9 trap flip failed\n");
+                                trap_armed = false;
+                            }
+                            trap_through = true;
+                            continue;
+                        }
                         if p0 != ept_repeat_gpa {
                             ept_repeat_gpa = p0;
                             ept_repeat = 0;
@@ -755,10 +1321,28 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         }
                     }
                     VCPU_RUN_EXIT_HALT | VCPU_RUN_EXIT_PAUSE => {
-                        print("[vmm_smoke] w4 guest halt after exits=");
-                        print_u64(exits);
-                        print("\n");
-                        break;
+                        // W9 (native-halt-console): the first halt
+                        // dumps the guest-side park picture (IF, IDT,
+                        // stack); the run then resumes — a caller that
+                        // loops back to the same halt rip with no
+                        // intervening exit class is the bound; any
+                        // other exit in between means the guest is
+                        // still doing work.
+                        if !halt_dumped {
+                            halt_dumped = true;
+                            print("[vmm_smoke] w4 guest halt after exits=");
+                            print_u64(exits);
+                            print("\n");
+                            w9_halt_census(&gmap, vcpu_cptr);
+                        }
+                        halt_streak += 1;
+                        if halt_streak >= 48 {
+                            print("[vmm_smoke] w9 halt loop bound: ");
+                            print_u64(halt_streak);
+                            print(" consecutive halt-class exits\n");
+                            break;
+                        }
+                        continue;
                     }
                     VCPU_RUN_EXIT_SHUTDOWN => {
                         print("[vmm_smoke] w4 guest shutdown after exits=");
@@ -779,15 +1363,155 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         break;
                     }
                     VCPU_RUN_EXIT_EXCEPTION => {
-                        // Bounded: the early-IDT-less guest's faults
-                        // log; a triple fault exits as SHUTDOWN.
-                        if exits < 64 {
+                        // W9: the deadly-exception census — with the
+                        // armed bitmap every guest fault exits at its
+                        // site; log vector+rip for the first 64 so the
+                        // fatal fault names itself (the tight-loop
+                        // bound then fires on the retry stream).
+                        exc_samples += 1;
+                        if exc_samples <= 64 {
+                            let rip = vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP).unwrap_or(0);
                             print("[vmm_smoke] w4 exception vector=");
                             print_hex(p0 & 0xFF);
+                            print(" rip=");
+                            print_hex(rip);
                             print("\n");
                         }
                     }
-                    VCPU_RUN_EXIT_EXTERNAL_INTERRUPT | VCPU_RUN_EXIT_TIMER => {}
+                    VCPU_RUN_EXIT_EXTERNAL_INTERRUPT => {
+                        extint_samples += 1;
+                        let rip = vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP).unwrap_or(0);
+                        let mut seen = false;
+                        for k in 0..extint_ring_len {
+                            if extint_ring[k] == rip {
+                                seen = true;
+                                break;
+                            }
+                        }
+                        if seen {
+                            extint_streak += 1;
+                        } else {
+                            extint_streak = 0;
+                            if extint_ring_len < extint_ring.len() {
+                                extint_ring[extint_ring_len] = rip;
+                                extint_ring_len += 1;
+                            }
+                        }
+                        if extint_samples <= 8 || extint_samples % 64 == 0 {
+                            let rflag = vcpu_reg_read(vcpu_cptr, VCPU_REG_RFLAGS).unwrap_or(0);
+                            print("[vmm_smoke] w9 extint rip=");
+                            print_hex(rip);
+                            print(" if=");
+                            print_u64((rflag >> 9) & 1);
+                            print("\n");
+                            // Mini frame trace — the first kernel-text
+                            // words above RSP name the caller chain of
+                            // whatever exit-free path is running.
+                            let rsp = vcpu_reg_read(vcpu_cptr, VCPU_REG_RSP).unwrap_or(0);
+                            let cr3 = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CR3).unwrap_or(0);
+                            let mut named = 0u64;
+                            for i in 0..24u64 {
+                                let Some(w) =
+                                    w9_read_lin_u64(&gmap, cr3, rsp.wrapping_add(i * 8))
+                                else {
+                                    break;
+                                };
+                                if (0xffff_ff80_0000_0000..=0xffff_ffff_ffff_ffff)
+                                    .contains(&w)
+                                {
+                                    print("[vmm_smoke] w9 extint stk+");
+                                    print_hex(i * 8);
+                                    print("=");
+                                    print_hex(w);
+                                    print("\n");
+                                    named += 1;
+                                    if named >= 4 {
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                        // A parked guest recurs on a tiny RIP set — the
+                        // first long streak runs the full census and a
+                        // still-longer one is the honest bound.
+                        if !extint_dumped && extint_streak >= 16 {
+                            extint_dumped = true;
+                            print("[vmm_smoke] w9 extint park census\n");
+                            w9_halt_census(&gmap, vcpu_cptr);
+                        }
+                        if extint_dumped && extint_streak >= 96 {
+                            print("[vmm_smoke] w9 extint park bound: same rip set across ");
+                            print_u64(extint_streak);
+                            print(" host-irq samples\n");
+                            break;
+                        }
+                    }
+                    VCPU_RUN_EXIT_TIMER => {
+                        // W9 (native-halt-console): each preemption-timer
+                        // expiry is one guest-RIP sample. A running guest
+                        // keeps landing on new text; a parked one recurs
+                        // on a single rip — a streak of those names the
+                        // bound, then dumps the census + a short stack.
+                        timer_samples += 1;
+                        let rip = vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP).unwrap_or(0);
+                        if rip == timer_last_rip {
+                            timer_streak += 1;
+                        } else {
+                            timer_streak = 0;
+                            timer_last_rip = rip;
+                        }
+                        if timer_samples <= 8 || timer_samples % 32 == 0 {
+                            let rflag = vcpu_reg_read(vcpu_cptr, VCPU_REG_RFLAGS).unwrap_or(0);
+                            print("[vmm_smoke] w9 timer rip=");
+                            print_hex(rip);
+                            print(" if=");
+                            print_u64((rflag >> 9) & 1);
+                            print(" n=");
+                            print_u64(timer_samples);
+                            print("\n");
+                            // Caller chain — the first kernel-text words
+                            // above RSP name whoever re-arms the delay
+                            // (same scan the extint arm used).
+                            let rsp = vcpu_reg_read(vcpu_cptr, VCPU_REG_RSP).unwrap_or(0);
+                            let cr3 = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CR3).unwrap_or(0);
+                            let mut named = 0u64;
+                            for i in 0..32u64 {
+                                let Some(w) =
+                                    w9_read_lin_u64(&gmap, cr3, rsp.wrapping_add(i * 8))
+                                else {
+                                    break;
+                                };
+                                if (0xffff_ff80_0000_0000..=0xffff_ffff_ffff_ffff)
+                                    .contains(&w)
+                                {
+                                    print("[vmm_smoke] w9 timer stk+");
+                                    print_hex(i * 8);
+                                    print("=");
+                                    print_hex(w);
+                                    print("\n");
+                                    named += 1;
+                                    if named >= 6 {
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                        if !timer_dumped && timer_streak >= 32 {
+                            timer_dumped = true;
+                            print("[vmm_smoke] w9 timer park census rip=");
+                            print_hex(rip);
+                            print("\n");
+                            w9_halt_census(&gmap, vcpu_cptr);
+                        }
+                        if timer_dumped && timer_streak >= 256 {
+                            print("[vmm_smoke] w9 timer park bound: ");
+                            print_u64(timer_streak);
+                            print(" samples at rip=");
+                            print_hex(rip);
+                            print("\n");
+                            break;
+                        }
+                    }
                     _ => {
                         print("[vmm_smoke] w4 exit ");
                         print_u64(exit);
@@ -801,6 +1525,34 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         if p0 == 0x1c {
                             dump_guest_state(vcpu_cptr);
                         }
+                    }
+                }
+                if exit != VCPU_RUN_EXIT_HALT
+                    && exit != VCPU_RUN_EXIT_PAUSE
+                    && exit != VCPU_RUN_EXIT_EXTERNAL_INTERRUPT
+                {
+                    halt_streak = 0;
+                    // Tight-loop bound: same class + same rip over and
+                    // over — a spin through intercepted instructions,
+                    // not forward progress.
+                    let rip_now = vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP).unwrap_or(0);
+                    if rip_now == loop_rip && exit == loop_class {
+                        loop_streak += 1;
+                    } else {
+                        loop_streak = 0;
+                        loop_rip = rip_now;
+                        loop_class = exit;
+                    }
+                    if loop_streak >= 4096 {
+                        print("[vmm_smoke] w9 tight-loop bound: ");
+                        print_u64(loop_streak);
+                        print(" exits at rip=");
+                        print_hex(rip_now);
+                        print(" class=");
+                        print_u64(exit);
+                        print("\n");
+                        w9_halt_census(&gmap, vcpu_cptr);
+                        break;
                     }
                 }
             }

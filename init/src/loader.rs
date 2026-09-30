@@ -2306,9 +2306,15 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // Re-aim (w4-bzimage-consumer, 2): run-loop instrumentation
         // (reg/sreg reads + stack forensics) grew the ELF one more
         // PT_LOAD page — demand 64, band to 3888..3952.
+        // Re-aim (w9-native-halt-console): the w9 census + exit-class
+        // bound arms grew the ELF one more PT_LOAD page — demand 65,
+        // band to 3888..3953 inside the same fence headroom.
+        // Re-aim (w9-native-halt-console, 2): the gpa writer-trap +
+        // logbuf scan arms grew it one more — demand 66, band
+        // 3888..3954.
         stage_span: SlotSpan {
             base: 3888,
-            limit: 3952,
+            limit: 3954,
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,

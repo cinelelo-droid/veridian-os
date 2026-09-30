@@ -244,6 +244,36 @@ pub(crate) fn vcpu_run(
     let pause_consumed = unsafe { (*vcpu).pause_pending };
     unsafe { (*vcpu).pause_pending = false; }
 
+    // W9 (native-halt-console): consume the injected-interrupt doors
+    // into VM-entry interruption-information — type-0 external
+    // interrupt, valid bit set — once per entry, cleared
+    // unconditionally so a stale valid bit can never double-deliver.
+    // The leg only stages while the guest's RFLAGS.IF is set, so the
+    // event is offered exactly when the guest can take it; an
+    // IF-clear window simply carries no entry event.
+    let inject_vector = unsafe {
+        let staged =
+            core::ptr::read(core::ptr::addr_of_mut!((*vcpu).staged_inject));
+        core::ptr::write(core::ptr::addr_of_mut!((*vcpu).staged_inject), None);
+        let pending = core::ptr::read(core::ptr::addr_of_mut!(
+            (*vm).irq_injection.pending_vector
+        ));
+        core::ptr::write(
+            core::ptr::addr_of_mut!((*vm).irq_injection.pending_vector),
+            None,
+        );
+        staged.or(pending)
+    };
+    let intr_info = match inject_vector {
+        Some(vector) => (vector as u64) | (1u64 << 31),
+        None => 0,
+    };
+    // VMCS_CTRL_VM_ENTRY_INTR_INFO = 0x4016 (module-private in vmx.rs).
+    unsafe {
+        vmx::vmwrite_field(0x4016, intr_info)
+            .map_err(|e| vmx_err_to_vmm(e, "entry intr info failed"))?;
+    }
+
     crate::serial_println!(
         "[HYP] VM-entry {} phys={:#x}",
         if first_entry { "vmlaunch" } else { "vmresume" },
@@ -297,8 +327,19 @@ pub(crate) fn vcpu_run(
     // instruction length — observed: RIP corrupted to a mid-image
     // garbage address and the guest resumed executing unmapped or
     // probe-stub pages.
+    // W9 (native-halt-console): the advance is only valid for exits
+    // caused by an executed instruction. Asynchronous exits —
+    // EXTERNAL_INTERRUPT first of all — retire nothing, and the
+    // exit-instruction-length field is undefined for them (observed:
+    // a stale 3). With PIN_BASED_EXT_INT_EXITING armed, an ext-int
+    // pending at every entry bumped GUEST_RIP by 3 per entry/exit
+    // cycle while the guest retired zero instructions — RIP marched
+    // linearly from 0x100003 through memory, the lane's silent
+    // stall. Gate the advance on the instruction-executed reasons
+    // (SDM Vol.3C basic-exit-reason table): every other reason
+    // leaves RIP pointing at the instruction the guest still owes.
     let entry_failed = ctx.reason & (1u64 << 31) != 0;
-    if !entry_failed {
+    if !entry_failed && exit_advances_rip(ctx.basic_reason) {
         let _ = vmx::advance_guest_rip();
     }
 
@@ -439,8 +480,8 @@ pub(crate) fn vcpu_run(
         instruction_len: ctx.instruction_len,
         guest_rip: ctx.guest_rip,
         guest_physical_address: ctx.guest_physical_address,
-        interruption_info: None,
-        interruption_error_code: None,
+        interruption_info: Some(ctx.interruption_info),
+        interruption_error_code: Some(ctx.interruption_error_code),
         guest_linear_address: None,
         rax: frame.rax,
         rcx: frame.rcx,
@@ -448,4 +489,74 @@ pub(crate) fn vcpu_run(
         vector: 0,
     };
     Ok(crate::vm::vmx_exit_reason_to_vmexit(&record))
+}
+
+/// W9 (native-halt-console): whether a basic exit reason names an
+/// instruction the guest actually executed — the only class whose
+/// `RIP := NRIP` advance is valid (SDM Vol.3C §33.2.1 basic-exit
+/// reasons). Event-driven reasons — external interrupt, NMI/exception
+/// delivery, interrupt/NMI windows, task switch, APIC-access, the
+/// vmentry-failure triple, TPR-threshold, EOI, preemption timer,
+/// PML-full, bus lock — retire no guest instruction and carry no
+/// reliable exit-instruction-length, so advancing past them skips
+/// real code (the lane's `ext-int` +3-per-cycle RIP march).
+/// EPT-violation/misconfig are likewise excluded: the faulting
+/// instruction must re-run after the VMM services the GPA, not be
+/// skipped. An instruction reason missing from the table leaves the
+/// guest re-executing at the same RIP — a bounded, honest loop a
+/// caller can see, instead of silently discarded instructions.
+fn exit_advances_rip(basic_reason: u64) -> bool {
+    use crate::vm as v;
+    matches!(
+        basic_reason,
+        v::VM_VMX_EXIT_REASON_CPUID
+            | v::VM_VMX_EXIT_REASON_HLT
+            | v::VM_VMX_EXIT_REASON_IO_INSTRUCTION
+            | v::VM_VMX_EXIT_REASON_RDMSR
+            | v::VM_VMX_EXIT_REASON_WRMSR
+            | v::VM_VMX_EXIT_REASON_CR_ACCESS
+            | 11  // GETSEC
+            | 13  // INVD
+            | 14  // INVLPG
+            | 15  // RDPMC
+            | 16  // RDTSC
+            | 17  // RSM
+            | 18  // VMCALL
+            | 19  // VMCLEAR
+            | 20  // VMLAUNCH
+            | 21  // VMPTRLD
+            | 22  // VMPTRST
+            | 23  // VMREAD
+            | 24  // VMRESUME
+            | 25  // VMWRITE
+            | 26  // VMXOFF
+            | 27  // VMXON
+            | 29  // DR access
+            | 36  // MWAIT
+            | 39  // MONITOR
+            | 40  // PAUSE
+            | 46  // GDTR/IDTR access
+            | 47  // LDTR/TR access
+            | 50  // INVEPT
+            | 51  // RDTSCP
+            | 53  // INVVPID
+            | 54  // WBINVD
+            | 55  // XSETBV
+            | 56  // APIC write (the write instruction exits for emulation)
+            | 57  // RDRAND
+            | 58  // INVPCID
+            | 59  // VMFUNC
+            | 60  // ENCLS
+            | 61  // RDSEED
+            | 63  // XSAVES
+            | 64  // XRSTORS
+            | 65  // PCONFIG
+            | 67  // UMWAIT
+            | 68  // TPAUSE
+            | 69  // LOADIWKEY
+            | 70  // ENCLV
+            | 72  // ENQCMD PASID translation
+            | 73  // ENQCMDS PASID translation
+            | 75  // NOTIFY
+    )
 }

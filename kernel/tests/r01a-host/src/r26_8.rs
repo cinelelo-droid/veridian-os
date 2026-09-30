@@ -335,7 +335,7 @@ mod tests {
             (460, 464, "validate-time claim windows"),
             (465, 490, "tcg_driver staging band (to AGENT_MEM_GRANT_SLOT)"),
             (490, 491, "AGENT_MEM_GRANT_SLOT"),
-            (3888, 3952, "vmm_smoke staging band (41-ev relocation — demand 59 outgrew wedged 832..889; w4-bzimage-consumer +5 -> 64)"),
+            (3888, 3954 /* Re-aim (w9-native-halt-console): +2 — w9 census ELF pages */, "vmm_smoke staging band (41-ev relocation — demand 59 outgrew wedged 832..889; w4-bzimage-consumer +5 -> 64; w9 +2 -> 66)"),
         ];
         for (lo, hi) in spec_ranges {
             for (o_lo, o_hi, name) in occupied {
@@ -386,7 +386,7 @@ mod tests {
             "anchor_base:445",
             "stage_span:SlotSpan{base:282,limit:300,}",
             "stage_span:SlotSpan{base:342,limit:400,}",
-            "stage_span:SlotSpan{base:3888,limit:3952,}",
+            "stage_span:SlotSpan{base:3888,limit:3954,}" /* Re-aim (w9-native-halt-console): 3952 -> 3954 */,
             "stage_span:SlotSpan{base:465,limit:490,}",
         ] {
             assert!(src.contains(token), "table window drifted: {token}");
