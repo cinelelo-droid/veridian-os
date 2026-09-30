@@ -102,6 +102,7 @@ mod tests {
             irq,
             notification: notification.clone(),
             badge: 0xAA55,
+            handler: None,
             claim,
                 msi: None,
         }
@@ -403,10 +404,13 @@ mod tests {
 
         // The delivery path reclaims dead-notification bindings instead
         // of silently dropping.
-        let trigger = dispatch
-            .find("pub fn trigger_hardware_interrupt")
-            .expect("trigger_hardware_interrupt present");
-        let trigger_body = &dispatch[trigger..];
+        // Re-aim (corr-exp-irq): F-EXPIRQ-REV-3 deferred the delivery
+        // leg to `drain_pending_irq_deliveries` in abi.rs.
+        let trigger_src = read_anchor("kernel/src/syscall/abi.rs");
+        let trigger = trigger_src
+            .find("pub fn drain_pending_irq_deliveries")
+            .expect("drain_pending_irq_deliveries present");
+        let trigger_body = &trigger_src[trigger..];
         assert!(
             trigger_body.contains("notification cap is dead"),
             "dead-notification delivery evicts the binding"

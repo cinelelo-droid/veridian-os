@@ -436,8 +436,10 @@ mod tests {
     /// (the drain's `unprogram_msi_irte` clears P under SMOKE_MANAGER).
     #[test]
     fn r2_sweep_parks_before_quiesce() {
-        let s = read_anchor("kernel/src/syscall/mod.rs");
-        let body = &s[s.find("fn trigger_hardware_interrupt(").unwrap()..];
+        // Re-aim (corr-exp-irq): F-EXPIRQ-REV-3 deferred the sweep leg
+        // to `drain_pending_irq_deliveries` in abi.rs.
+        let s = read_anchor("kernel/src/syscall/abi.rs");
+        let body = &s[s.find("fn drain_pending_irq_deliveries(").unwrap()..];
         let body = &body[..body.find("\n}\n").unwrap_or(body.len())];
         let park = body.find("orphan_msi_route(route)").unwrap();
         let quiesce = body.find("quiesce_msi_route(&route)").unwrap();

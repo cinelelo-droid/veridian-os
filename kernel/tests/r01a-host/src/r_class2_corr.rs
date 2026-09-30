@@ -88,11 +88,13 @@ mod tests {
         // Re-aim (class2-r3-corr): the sweep now gates drop→park→quiesce
         // on the `evicted` flag (R-CLASS2-R2-1-1) — the route arm moved
         // one block deeper.
-        let s = read_anchor(SYSCALL);
+        // Re-aim (corr-exp-irq): F-EXPIRQ-REV-3 deferred the sweep leg
+        // to `drain_pending_irq_deliveries` in abi.rs; queue item = `entry`.
+        let s = read_anchor(ABI_RS);
         let drop_at = s.find("drop(registry);").expect("sweep drop moved");
         let gate_at = s[drop_at..].find("if evicted {").map(|i| drop_at + i)
             .expect("evicted gate moved");
-        let route_at = s[gate_at..].find("if let Some(route) = bound.msi {").map(|i| gate_at + i)
+        let route_at = s[gate_at..].find("if let Some(route) = entry.msi {").map(|i| gate_at + i)
             .expect("route arm moved");
         let q_at = s[route_at..].find("quiesce_msi_route(&route)").map(|i| route_at + i)
             .expect("quiesce moved");

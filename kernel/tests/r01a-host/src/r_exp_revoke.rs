@@ -661,6 +661,7 @@ mod tests {
             irq: 5,
             notification: dead,
             badge: 0,
+            handler: None,
             claim: None,
             msi: None,
         });
@@ -668,6 +669,7 @@ mod tests {
             irq: 7,
             notification: live,
             badge: 0,
+            handler: None,
             claim: None,
             msi: None,
         });

@@ -176,10 +176,14 @@ extern "C" fn interrupt_dispatch(frame: &super::interrupts::InterruptFrame) {
         20 => virtualization_handler(frame),
         // Hardware IRQs (remapped to 32-47)
         32 => super::timer::timer_tick(), // Local APIC Timer tick
-        33..=47 => {
+        // A-EXP-IRQ-1: the full IOAPIC line window — lines 1..=119
+        // arrive on vectors 33..=151 (previously only 33..=47; lines
+        // 16..119 — the PCI INTx space — now deliver instead of
+        // landing in unhandled_interrupt).
+        33..=151 => {
             let irq = (frame.vector - 32) as u8;
             // Mask IRQ on IOAPIC to prevent storm (dispatch lines are
-            // 1..=15 — inside the RTE index bound — so this cannot fail).
+            // 1..=119 — inside the RTE index bound — so this cannot fail).
             let _ = super::ioapic::mask(u16::from(irq));
             crate::syscall::trigger_hardware_interrupt(irq);
             unsafe {
@@ -310,6 +314,113 @@ isr_no_error!(isr_44, 44);
 isr_no_error!(isr_45, 45);
 isr_no_error!(isr_46, 46);
 isr_no_error!(isr_47, 47);
+// A-EXP-IRQ-1: hardware IRQ stubs for the extended window — the full
+// IOAPIC line space (lines 16..119 -> vectors 48..=151) so every
+// bound line lands on a wired stub, never `unhandled_interrupt`.
+isr_no_error!(isr_48, 48);
+isr_no_error!(isr_49, 49);
+isr_no_error!(isr_50, 50);
+isr_no_error!(isr_51, 51);
+isr_no_error!(isr_52, 52);
+isr_no_error!(isr_53, 53);
+isr_no_error!(isr_54, 54);
+isr_no_error!(isr_55, 55);
+isr_no_error!(isr_56, 56);
+isr_no_error!(isr_57, 57);
+isr_no_error!(isr_58, 58);
+isr_no_error!(isr_59, 59);
+isr_no_error!(isr_60, 60);
+isr_no_error!(isr_61, 61);
+isr_no_error!(isr_62, 62);
+isr_no_error!(isr_63, 63);
+isr_no_error!(isr_64, 64);
+isr_no_error!(isr_65, 65);
+isr_no_error!(isr_66, 66);
+isr_no_error!(isr_67, 67);
+isr_no_error!(isr_68, 68);
+isr_no_error!(isr_69, 69);
+isr_no_error!(isr_70, 70);
+isr_no_error!(isr_71, 71);
+isr_no_error!(isr_72, 72);
+isr_no_error!(isr_73, 73);
+isr_no_error!(isr_74, 74);
+isr_no_error!(isr_75, 75);
+isr_no_error!(isr_76, 76);
+isr_no_error!(isr_77, 77);
+isr_no_error!(isr_78, 78);
+isr_no_error!(isr_79, 79);
+isr_no_error!(isr_80, 80);
+isr_no_error!(isr_81, 81);
+isr_no_error!(isr_82, 82);
+isr_no_error!(isr_83, 83);
+isr_no_error!(isr_84, 84);
+isr_no_error!(isr_85, 85);
+isr_no_error!(isr_86, 86);
+isr_no_error!(isr_87, 87);
+isr_no_error!(isr_88, 88);
+isr_no_error!(isr_89, 89);
+isr_no_error!(isr_90, 90);
+isr_no_error!(isr_91, 91);
+isr_no_error!(isr_92, 92);
+isr_no_error!(isr_93, 93);
+isr_no_error!(isr_94, 94);
+isr_no_error!(isr_95, 95);
+isr_no_error!(isr_96, 96);
+isr_no_error!(isr_97, 97);
+isr_no_error!(isr_98, 98);
+isr_no_error!(isr_99, 99);
+isr_no_error!(isr_100, 100);
+isr_no_error!(isr_101, 101);
+isr_no_error!(isr_102, 102);
+isr_no_error!(isr_103, 103);
+isr_no_error!(isr_104, 104);
+isr_no_error!(isr_105, 105);
+isr_no_error!(isr_106, 106);
+isr_no_error!(isr_107, 107);
+isr_no_error!(isr_108, 108);
+isr_no_error!(isr_109, 109);
+isr_no_error!(isr_110, 110);
+isr_no_error!(isr_111, 111);
+isr_no_error!(isr_112, 112);
+isr_no_error!(isr_113, 113);
+isr_no_error!(isr_114, 114);
+isr_no_error!(isr_115, 115);
+isr_no_error!(isr_116, 116);
+isr_no_error!(isr_117, 117);
+isr_no_error!(isr_118, 118);
+isr_no_error!(isr_119, 119);
+isr_no_error!(isr_120, 120);
+isr_no_error!(isr_121, 121);
+isr_no_error!(isr_122, 122);
+isr_no_error!(isr_123, 123);
+isr_no_error!(isr_124, 124);
+isr_no_error!(isr_125, 125);
+isr_no_error!(isr_126, 126);
+isr_no_error!(isr_127, 127);
+isr_no_error!(isr_128, 128);
+isr_no_error!(isr_129, 129);
+isr_no_error!(isr_130, 130);
+isr_no_error!(isr_131, 131);
+isr_no_error!(isr_132, 132);
+isr_no_error!(isr_133, 133);
+isr_no_error!(isr_134, 134);
+isr_no_error!(isr_135, 135);
+isr_no_error!(isr_136, 136);
+isr_no_error!(isr_137, 137);
+isr_no_error!(isr_138, 138);
+isr_no_error!(isr_139, 139);
+isr_no_error!(isr_140, 140);
+isr_no_error!(isr_141, 141);
+isr_no_error!(isr_142, 142);
+isr_no_error!(isr_143, 143);
+isr_no_error!(isr_144, 144);
+isr_no_error!(isr_145, 145);
+isr_no_error!(isr_146, 146);
+isr_no_error!(isr_147, 147);
+isr_no_error!(isr_148, 148);
+isr_no_error!(isr_149, 149);
+isr_no_error!(isr_150, 150);
+isr_no_error!(isr_151, 151);
 // A-36-2: the reserved MSI/MSI-X band 152..=167 (above the IOAPIC
 // ceiling 151, below the IPI cluster 250..=254).
 isr_no_error!(isr_152, 152);
@@ -371,12 +482,25 @@ pub fn init() {
             set(i, stubs_21_31[i - 21], 0);
         }
 
-        // Hardware IRQ vectors 32-47
-        let irq_stubs: [extern "C" fn(); 16] = [
+        // Hardware IRQ vectors 32-151 — A-EXP-IRQ-1 extends the wired
+        // window to the full IOAPIC line space (vector = IRQ_BASE +
+        // line for lines 0..=119; line 0's vector 32 stays the
+        // kernel-owned LAPIC timer gate).
+        let irq_stubs: [extern "C" fn(); 120] = [
             isr_32, isr_33, isr_34, isr_35, isr_36, isr_37, isr_38, isr_39, isr_40, isr_41, isr_42,
-            isr_43, isr_44, isr_45, isr_46, isr_47,
+            isr_43, isr_44, isr_45, isr_46, isr_47, isr_48, isr_49, isr_50, isr_51, isr_52, isr_53,
+            isr_54, isr_55, isr_56, isr_57, isr_58, isr_59, isr_60, isr_61, isr_62, isr_63, isr_64,
+            isr_65, isr_66, isr_67, isr_68, isr_69, isr_70, isr_71, isr_72, isr_73, isr_74, isr_75,
+            isr_76, isr_77, isr_78, isr_79, isr_80, isr_81, isr_82, isr_83, isr_84, isr_85, isr_86,
+            isr_87, isr_88, isr_89, isr_90, isr_91, isr_92, isr_93, isr_94, isr_95, isr_96, isr_97,
+            isr_98, isr_99, isr_100, isr_101, isr_102, isr_103, isr_104, isr_105, isr_106, isr_107,
+            isr_108, isr_109, isr_110, isr_111, isr_112, isr_113, isr_114, isr_115, isr_116,
+            isr_117, isr_118, isr_119, isr_120, isr_121, isr_122, isr_123, isr_124, isr_125,
+            isr_126, isr_127, isr_128, isr_129, isr_130, isr_131, isr_132, isr_133, isr_134,
+            isr_135, isr_136, isr_137, isr_138, isr_139, isr_140, isr_141, isr_142, isr_143,
+            isr_144, isr_145, isr_146, isr_147, isr_148, isr_149, isr_150, isr_151,
         ];
-        for i in 0..16 {
+        for i in 0..120 {
             set(32 + i, irq_stubs[i], 0);
         }
 
