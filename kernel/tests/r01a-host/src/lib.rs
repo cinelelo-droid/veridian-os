@@ -10979,6 +10979,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_ipc_fase1", /* Re-aim (corr-ipc-fase1): this lane's pin mod admitted sorted */
         "r_corr_ipc_fase2", /* Re-aim (corr-ipc-fase2): corr pin mod admitted sorted */
         "r_corr_w10_ddenv_effective_scope", /* Re-aim (corr-w10-ddenv-effective-scope): corr pin mod admitted sorted */
+        "r_corr_w11_hpet_ioapic", /* Re-aim (corr-w11-hpet-ioapic): corr pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
         "r_corr_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): corr pin mod admitted sorted */
@@ -11291,6 +11292,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w8_sparse_init_null", /* Re-aim (rev-w8-sparse-init-null): review pin mod admitted sorted */
         "r_rev_w9_iommu_nested_shadow", /* Re-aim (rev-w9-iommu-nested-shadow): review pin mod admitted sorted */
         "r_rev_w10_ddenv", /* Re-aim (rev-w10-ddenv-effective-scope): review pin mod admitted sorted */
+        "r_rev_w11_hpet_ioapic", /* Re-aim (rev-w11-hpet-ioapic): review pin mod admitted sorted */
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
 
 
@@ -11420,6 +11422,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_vmm_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_vmm_rev1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_w10_ddenv_effective_scope", /* Re-aim (w10-ddenv-effective-scope): lane pin mod admitted sorted */
+        "r_w11_hpet_ioapic", /* Re-aim (w11-hpet-ioapic): lane pin mod admitted sorted */
         "r_w1_dma_unmap_tcg", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-dma-unmap-tcg): this lane's pin mod admitted sorted */
         "r_w1_linux_guest_kvm", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-linux-guest-kvm): lane pin mod admitted sorted */
         // Re-aim (w1-reclaim-thread): this lane's mod admitted sorted.
@@ -12043,6 +12046,9 @@ pub fn successor_admits(label: &str) -> bool {
         "| w1-reclaim-thread |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         "| w1-vmx-exec-kvm |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (merge-w1-vmx-exec-kvm): lane ledger row admitted sorted */
         "| w10-ddenv-effective-scope |", /* Re-aim (w10-ddenv-effective-scope): lane ledger row admitted sorted */
+        "| w11-hpet-ioapic |", /* Re-aim (w11-hpet-ioapic): lane ledger row admitted sorted */
+        "| w11-hpet-ioapic-corr |", /* Re-aim (corr-w11-hpet-ioapic): corr ledger row admitted sorted */
+        "| w11-hpet-ioapic-rev |", /* Re-aim (rev-w11-hpet-ioapic): review ledger row admitted sorted */
         "| w2-choreo-pool-headroom |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-choreo-pool-headroom): lane ledger row admitted sorted */
         "| w2-i3b-kvm-intel |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-i3b-kvm-intel): lane ledger row admitted sorted */
         "| w2-sharedframe-d1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-sharedframe-d1): lane ledger row admitted sorted */
@@ -15213,3 +15219,40 @@ pub mod r_rev_ipc_fase2;
 // docs/tracku/CORR_IPC_FASE2.md; sidecar
 // kernel/logs/solo-integration/corr-ipc-fase2.cmd.txt. Decl at END.
 pub mod r_corr_ipc_fase2;
+
+// Lane `w11-hpet-ioapic` — the VMM-side device-model half of the w9
+// timer bound: guest-visible HPET (0xFED0_0000) + IO-APIC
+// (0xFEC0_0000) register models in vmm_smoke's `boot/`, trap-and-
+// emulate MMIO via the leg's own fetch+decode (EPT exits carry no
+// bytes and no RIP advance), comparator fires routed through the
+// REDTBL to the pre-existing `vm_inject_interrupt` door under the
+// W9 feeder's IF gate, and the MADT I/O-APIC + IRQ0→GSI2 ISO + HPET
+// table so the guest finds both parts. Pins at
+// kernel/tests/r01a-host/src/r_w11_hpet_ioapic.rs; sidecar at
+// kernel/logs/solo-integration/w11-hpet-ioapic.cmd.txt.
+pub mod r_w11_hpet_ioapic;
+// `r_rev_w11_hpet_ioapic` — hostile review pins for lane
+// `w11-hpet-ioapic` (PR #128): the low-dword unmask DeliverNow
+// path bypasses the delivery/logical/vector-floor filters
+// `assert_line` applies (F-W11HI-REV-1); an HPET comparator
+// programmed behind the running counter can never fire
+// (F-W11HI-REV-2); the VAL_SET arm is additive on every write
+// instead of the spec's two-phase comparator-then-period
+// sequence (F-W11HI-REV-3). Defect pins assert the FIXED shape —
+// green at the corr head. Review doc
+// docs/reviews/REVIEW_W11_HPET_IOAPIC.md; sidecar
+// kernel/logs/solo-integration/rev-w11-hpet-ioapic.cmd.txt.
+// Decl appended at END.
+pub mod r_rev_w11_hpet_ioapic;
+
+// `r_corr_w11_hpet_ioapic` -- corrective pins for lane
+// `w11-hpet-ioapic` closing review PR #130's three findings: the
+// unmask path now applies `assert_line`'s delivery/logical/
+// vector-floor filters (F-W11HI-REV-1), a comparator programmed
+// at-or-behind the counter fires on the first advance after arm
+// (F-W11HI-REV-2), and VAL_SET runs the spec's two-phase
+// comparator-then-period sequence with self-clearing
+// (F-W11HI-REV-3). Corr doc docs/tracku/W11_HPET_IOAPIC_CORR.md;
+// sidecar kernel/logs/solo-integration/corr-w11-hpet-ioapic.cmd.txt.
+// Decl appended at END.
+pub mod r_corr_w11_hpet_ioapic;

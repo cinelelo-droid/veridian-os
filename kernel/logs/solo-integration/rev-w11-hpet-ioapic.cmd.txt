@@ -1,0 +1,130 @@
+TIMESTAMP: 2026-09-30T17:05:00Z (review-head gate run; verbatim tails below)
+BASE: wave1/integration @ 4a50e8145 -- already unioned into the lane
+  head (merge f96653029 on impl/w11-hpet-ioapic @ fd8bc9cf1;
+  `git merge-base --is-ancestor 4a50e8145 fd8bc9cf1` re-derived true
+  -- the union claim checked FIRST, not trusted)
+BRANCH: rev/w11-hpet-ioapic
+LANE: rev-w11-hpet-ioapic (HOSTILE REVIEW of impl/w11-hpet-ioapic,
+  PR #128 -- guest-visible HPET + IO-APIC MMIO device models in
+  vmm_smoke). Read-only on production files and the lane's own
+  files; deliverables = review doc + rev pin file + lib.rs END decl
+  + TRACK-U END row + this sidecar.
+VERDICT= REVISE -- 0c/0M/3m/4n. Gates green modulo this lane's own
+  3 expected-red defect_* pins + the pre-existing census/literal
+  expected-red class: host r01a suite at review head below;
+  abi-freeze PASS; cargo check x86_64-unknown-none PASS.
+METHOD: every claim re-derived at the merged head -- the models
+  re-executed on the host mount (crate::vmm_boot), the ACPI image
+  re-emitted with every checksum re-summed mod 256, the decoder
+  re-driven on the observed forms, the leg read end-to-end, the
+  carrier log re-counted, census recounted, git diff for
+  kernel-side drift.
+FINDINGS (docs/reviews/REVIEW_W11_HPET_IOAPIC.md):
+  * F-W11HI-REV-1 (m) -- ioapic_guest.rs:232-246 vs :269-283 +
+    :303-312: the low-dword unmask DeliverNow path latches `out`
+    checking only `!masked && pend` -- it skips assert_line's
+    delivery-mode/logical-dest/vector-floor filters, and
+    take_pending re-reads only the vector, so filtered RTEs reach
+    vm_inject_interrupt on unmask. Reproduced: SMI(2)+level+masked
+    pin3 -> PendLatch -> unmask -> DeliverNow{3,0x40} ->
+    take_pending Some((3,0x40)); vector 0x05 pin4 -> Some((4,5)).
+  * F-W11HI-REV-2 (m) -- hpet.rs:191-196: crossing test
+    `comp > prev && comp <= counter` never fires a comparator
+    programmed at-or-behind the running counter (dead forever;
+    contradicts the block's own "fires on the first advance after
+    int_enb" comment). Reproduced: counter=3M, comp=1M+INT_ENB ->
+    0 fires in 10 advances, fired()==0.
+  * F-W11HI-REV-3 (m) -- hpet.rs:299-303: VAL_SET arm adds every
+    COMP write into comp (accum=val; comp+=val; bit never
+    self-clears) vs the spec's two-phase write#1->comparator /
+    write#2->period. Canonical 5M-then-1M program -> comp=6M;
+    spec-correct = 5M + period 1M.
+  * n x4: active_low/dest decoded-but-unconsulted vs the row's
+    "polarity" claim; insn 0x66 C7 imm32-not-16 + cmpxchg leg
+    size.max(4) rAX write; MAIN_CNT writable-while-running +
+    comp==0 dead-timer sentinel unnamed; PR text +0x100 vs
+    dispatched IOAPIC_WINDOW=0x1000.
+VERIFIED-NOT-FINDINGS: merge union real; IOREGSEL/IOWIN genuine
+  (not a stub); REDTBL->inject plumbing real and IF-gated; HPET
+  counter ticks; ACPI bytes consistent with the guest's own parse
+  lines; 48 = the w11-mmio print cap (lane claim literally true);
+  0 live RTE injects + 0 hpet MMIO -- honestly bounded; feeder
+  direct-0x30 fallback = 8259 virtual-wire (named); undecodable
+  insns -> census + ept_repeat bound, no panic; zero kernel/src +
+  shared/ + init/ drift (LAPIC untouched); MMIO windows disjoint
+  from all other door paths; DeliverNow Option discarded but `out`
+  latched -> delivery lands via the drain.
+EXPECTED-RED: this lane's own 3 defect_* pins (assert the FIXED
+  shape; go green only when a corr leg lands the fix -- zero edits
+  downstream) + the pre-existing frozen census/literal class:
+  every sibling `rows == <N>`/`evidence_and_bookkeeping` cell
+  drifts by this lane's +1 TRACK-U row (545->546) + 1 pub mod +
+  sorted admits, incl. impl pin `r_w11_hpet_ioapic::
+  evidence_and_bookkeeping` (rows 545) -- classified, not chased,
+  per convention. ZERO behavioral fails.
+SCOPE (this lane's delta): docs/reviews/REVIEW_W11_HPET_IOAPIC.md
+  (new); kernel/tests/r01a-host/src/r_rev_w11_hpet_ioapic.rs (new,
+  11 tests: 8 green verified legs + 3 expected-red defect_*);
+  lib.rs x3 (sorted MODS/ROWS admits + END decl);
+  TRACK-U-NATIVE-USERLAND.md +1 END row `| w11-hpet-ioapic-rev |`;
+  this sidecar. No production-code edits.
+
+GATES
+=====
+[1] host r01a suite -- from /:
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+      cargo test --manifest-path \
+      /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+    (lane-head baseline re-run first: 7646 pass / 206 fail /
+    19 ignored -- the pre-existing census/literal class exactly as
+    the impl sidecar classified it; then review-head run below)
+
+[2] abi-freeze:
+    cd /home/ubuntu/repos/veridian-os && bash tools/check-abi-freeze.sh
+
+[3] cargo check:
+    cd /home/ubuntu/repos/veridian-os && \
+      cargo check -p veridian-kernel -p vmm_smoke \
+      --target x86_64-unknown-none
+
+VERBATIM TAILS
+==============
+
+[1] host r01a suite tail (review head -- own pin: 8 green +
+    3 expected-red defect_*; fails = mine + the pre-existing
+    census/literal class incl. impl pin rows 545 drift):
+
+    test result: FAILED. 7653 passed; 210 failed; 19 ignored; 0 measured; 0 filtered out; finished in 9.77s
+
+    (delta vs lane-head 7646/206: +8 green = this pin file's
+    verified legs; +4 fail = the 3 defect_* expected-reds +
+    r_w11_hpet_ioapic::evidence_and_bookkeeping drifting on
+    rows 545->546 -- classified EXPECTED-RED; ZERO behavioral)
+
+    defect_*_w11hi_rev* stdout (the pins are red BY DESIGN):
+    defect_m_w11hi_rev1: take_pending Some((3,64)) after unmask
+      of SMI-delivery RTE -- DeliverNow bypass live
+    defect_m_w11hi_rev2: n=0 fires for comp=1M vs counter=3M
+    defect_m_w11hi_rev3: comp reads 6_000_000 vs spec 5_000_000
+
+[2] abi-freeze tail:
+
+    PASS (bound proof @ 4a50e814587b) (amendment-backed drift): 27 drifted row(s) covered by 4 new marker(s)
+    PASS: no manifest-touching commits since latest gated manifest commit 4a50e814587b -- provenance walk empty
+    PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+[3] cargo check tail:
+
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s
+    (548 warnings -- the baseline's own; zero new)
+
+[4] census recount at review head (re-run of the impl sidecar's
+    recount commands -- 248 files / 160,265 LoC / 141 asm! /
+    ~639 unsafe blocks; the per-lane literal cells drift by this
+    lane's own +1 row/+1 mod):
+
+    git ls-files kernel/src shared init/src vmm_smoke | wc -l -> 248
+    wc -l (same set) -> 160_265 LoC
+    rg -c 'asm!' -> 141
+    rg -c 'unsafe (fn|impl|\{)' -> ~639
