@@ -167,3 +167,12 @@ compile-fixed in place, the *value* literals stay old-shape). Its
 band 3956) and `r_audit_merge10`'s loader.rs LoC cell +~4 comment
 lines. These drifts are re-aimed by the integrator at merge, per
 census convention.
+
+Fused tip: `origin/wave1/integration` @4a50e8145 (ipc-fase2 chain:
++3 TRACK-U rows, +3 lib.rs END decls) merged in at delivery --
+both append-point conflicts union-resolved with this lane last;
+own pin's rows literal re-aimed 542->545 in place (Re-aim marker).
+The ipc chain's own census cells (`r_ipc_fase2`, `r_rev_ipc_fase2`,
+`r_ipc_fase1`, `r_corr_ipc_fase1`) drift on the +1 row -- same
+expected-red class; `r_rev_ipc_fase2`'s collision pin is red BY
+DESIGN per corr-ipc-fase2 (it pins the pre-fix shape).

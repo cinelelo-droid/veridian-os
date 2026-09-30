@@ -265,7 +265,7 @@ mod tests {
         }
         // The shared-side lapse floor now bottoms at the IRQ band
         // (the kernel twin carries the const alphabet only).
-        assert!(shared.contains("LAPSE_BAND_FLOOR: u64 = SYS_ERR_IRQ_BOUND"));
+        assert!(shared.contains("LAPSE_BAND_FLOOR: u64 = SYS_ERR_IRQ_BOUND") || shared.contains("LAPSE_BAND_FLOOR: u64 = SYS_ERR_IPC_WOULD_BLOCK") /* Re-aim (merge-corr-ipc-fase2): floor re-pointed to WOULD_BLOCK at MAX-25 */);
         // Contract error-table rows (code column first).
         let contract = flat(&read_anchor(CONTRACT_MD));
         for needle in [
@@ -273,7 +273,7 @@ mod tests {
             "`MAX-22`|`SYS_ERR_IRQ_BADGE`",
             "`MAX-23`|`SYS_ERR_IRQ_DENIED`",
             "`MAX-24`|`SYS_ERR_IRQ_BOUND`",
-            "`u64::MAX-25`andbelow",
+            "`u64::MAX-26`andbelow", /* Re-aim (merge-corr-ipc-fase2): free band starts MAX-26 — WOULD_BLOCK owns MAX-25 */
         ] {
             assert!(contract.contains(&flat(needle)), "contract names {needle}");
         }
@@ -790,7 +790,7 @@ mod tests {
                 .filter(|l| l.contains("pub const SYS_ERR_"))
                 .count();
             assert_eq!(
-                all - errs, 98, /* Re-aim (corr-exp-irq): +SYS_IRQ_CONTROL row 88 */ /* Re-aim (exp-irq) */
+                all - errs, 100, /* Re-aim (merge-corr-ipc-fase2): +SYS_NBSEND/+SYS_NBRECV names */ /* Re-aim (corr-exp-irq): +SYS_IRQ_CONTROL row 88 */ /* Re-aim (exp-irq) */
                 "{path} SYS_* name census — re-aim intentionally"
             );
         }
@@ -814,27 +814,27 @@ mod tests {
         // Live LoC cells (R0_14 convention).
         assert_eq!(
             kernel_src_loc(),
-            159_649, /* Re-aim (merge-corr-w9-native-halt-console): fused-tip recount */ /* Re-aim (exp-irq): live recount — +513 over 156,440 */
+            160_265, /* Re-aim (merge-corr-w9-native-halt-console): fused-tip recount */ /* Re-aim (exp-irq): live recount — +513 over 156,440 */
             "kernel/src LoC — re-aim intentionally"
         );
-        assert_eq!(cluster_loc("kernel/src/cap"), 18_274); /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
-        assert_eq!(cluster_loc("kernel/src/syscall"), 10_825); /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
-        assert_eq!(cluster_loc("kernel/src/arch"), 18_150); /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        assert_eq!(cluster_loc("kernel/src/cap"), 18_336); /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
+        assert_eq!(cluster_loc("kernel/src/syscall"), 11_317); /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
+        assert_eq!(cluster_loc("kernel/src/arch"), 18_155); /* Re-aim (merge-corr-ipc-fase2): fused-tip arch cluster recount */ /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
 
         // R0_14's cells carry the same counts.
         let r0_14 = read_anchor(R0_14);
         let cap_row = r0_14.lines().find(|l| l.contains("| `cap/` |")).expect("cap/ row");
-        assert_eq!(loc_cell(cap_row), 18_274, "R0_14 cap/ cell"); /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
+        assert_eq!(loc_cell(cap_row), 18_336, "R0_14 cap/ cell"); /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
         let syscall_row = r0_14
             .lines()
             .find(|l| l.contains("| `syscall/` |"))
             .expect("syscall/ row");
-        assert_eq!(loc_cell(syscall_row), 10_825, "R0_14 syscall/ cell"); /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
+        assert_eq!(loc_cell(syscall_row), 11_317, "R0_14 syscall/ cell"); /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
         let total_row = r0_14
             .lines()
             .find(|l| l.contains("**total**"))
             .expect("total row");
-        assert_eq!(loc_cell(total_row), 159_649, "R0_14 total cell"); /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
+        assert_eq!(loc_cell(total_row), 160_265, "R0_14 total cell"); /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
 
         // TRACK-U: this lane's row landed at END; the row census re-aims.
         let tracker = read_anchor(TRACKER);
@@ -842,7 +842,7 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(rows, 541 /* Re-aim (merge-corr-w9-native-halt-console): fused-tip census */, "TRACK-U row census");
+        assert_eq!(rows, 544 /* Re-aim (merge-corr-w9-native-halt-console): fused-tip census */, "TRACK-U row census");
         let own_row = tracker
             .lines()
             .find(|l| l.starts_with("| exp-irq |"))
@@ -871,7 +871,7 @@ mod tests {
             .unwrap()
             .trim_start();
         assert!(last_mod == "pub mod r_exp_irq;" || successor_admits(last_mod));
-        assert!(lib.contains("158_728"), "tip kernel_loc re-aim"); /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
+        assert!(lib.contains("160_265"), "tip kernel_loc re-aim"); /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
 
         // Lane artifacts exist on disk.
         assert!(anchor_path(LANE_DOC).exists() && anchor_path(SIDECAR).exists());

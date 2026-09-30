@@ -509,7 +509,8 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 542, /* Re-aim (w11-hpet-ioapic): +1 impl END row onto 541 */
+            rows, 545, /* Re-aim (merge-w11-hpet-ioapic): 541 + 3 ipc-fase2
+                        * chain rows + mine = fused-tip census */
             "TRACK-U row census drifted"
         );
     }

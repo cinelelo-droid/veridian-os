@@ -496,7 +496,22 @@ pub const SYS_TCB_SET_IPC_BUFFER: u64 = 87;
 /// registry (`SYS_ERR_IRQ_DENIED`). The binding installs masked; the
 /// first `SYS_IRQ_ACK` re-arms. RAX = 0 / typed `SYS_ERR_IRQ_*`.
 pub const SYS_IRQ_CONTROL: u64 = 88;
-
+/// IPC-FASE2 (row 89 — additive allocation past `SYS_IRQ_CONTROL`,
+/// armed = 88 by A-EXP-IRQ-1 at the merged tip): non-blocking SEND.
+/// Same register map as `SYS_SEND` (RDI = ep CPtr, Endpoint+WRITE;
+/// RSI/RDX/R10/R8/R9/R12 verbatim); R15 is unused — the row itself is
+/// the "timeout zero". Delivers to a ready receiver exactly like
+/// `SYS_SEND`; with no deliverable peer it returns
+/// `SYS_ERR_IPC_WOULD_BLOCK` WITHOUT queuing the caller, stamping its
+/// TCB, or arming a deadline. A refused head-receiver window still
+/// answers `SYS_ERR_IPC_NO_RECV_SLOTS`.
+pub const SYS_NBSEND: u64 = 89;
+/// IPC-FASE2 (row 90): non-blocking RECV. Same register map as
+/// `SYS_RECV` (RDI = ep CPtr, Endpoint+READ; R14 = out ptr, ignored on
+/// the buffered path); R15 is unused. Receives a waiting sender —
+/// refused-sender sweep and reply-link pairing verbatim — or returns
+/// `SYS_ERR_IPC_WOULD_BLOCK` WITHOUT queuing or marking the caller.
+pub const SYS_NBRECV: u64 = 90;
 /// Exit-status classes — kernel-assigned at the terminal transition;
 /// userland supplies only the low-32 `code` of `SYS_PROCESS_EXIT`.
 pub const EXIT_CLASS_EXITED: u64 = 1;
@@ -622,6 +637,17 @@ pub const SYS_ERR_IRQ_DENIED: u64 = u64::MAX - 23;
 /// existing binding's lifecycle.
 pub const SYS_ERR_IRQ_BOUND: u64 = u64::MAX - 24;
 
+// ── IPC-FASE2 (ADR-IPC-FASE2): typed would-block refusal ────────────
+// Re-aim (corr-ipc-fase2): renumbered off `MAX-21` — the fused tip
+// arms the `SYS_ERR_IRQ_*` band at `MAX-21..=24`, so the first free
+// word below it is `MAX-25` (F-IPC2-REV-1).
+/// A `SYS_NBSEND`/`SYS_NBRECV` poll found no deliverable peer —
+/// the caller never blocked, was never queued, armed no deadline, and
+/// its TCB carries no wait residue. Distinct from `SYS_ERR_IPC_TIMEOUT`
+/// (a wait *was* armed and the deadline fired — flag/purge/consume ran)
+/// and from `u64::MAX` (the generic refusal). The word guarantees the
+/// whole no-commit shape: nothing about the caller's IPC state moved.
+pub const SYS_ERR_IPC_WOULD_BLOCK: u64 = u64::MAX - 25;
 // ── R0.5 guest-memory map permission flags (Phase 14.2/A2) ─────────────
 #[allow(dead_code)]
 pub const GMAP_PERM_READ: u64 = 1 << 0;

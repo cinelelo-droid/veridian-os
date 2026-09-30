@@ -1,16 +1,16 @@
-TIMESTAMP: 2026-09-30T15:45:00Z (lane-head gate run; verbatim tails below)
-BASE: wave1/integration @ 14512ff9d (branch cut pre-ipc-fase2; rebase/
-  merge onto tip 4a50e8145 at delivery per architect note)
+TIMESTAMP: 2026-09-30T16:30:00Z (fused-tip gate run; verbatim tails below)
+BASE: wave1/integration @ 4a50e8145 merged into feat/w11-hpet-ioapic
+  (branch cut pre-ipc-fase2 @ 14512ff9d; union-resolved onto the tip
+  per architect note -- TRACK-U END row + lib.rs END decl both union)
 BRANCH: feat/w11-hpet-ioapic
 LANE: lane=w11-hpet-ioapic (impl -- second half of the w9 named bound
   "no device model de timer (LAPIC LVT/TSC-deadline, IO-APIC, HPET
   por emular)"; w10-guest-tick owns LAPIC LVT + injection plumbing --
   untouched; the pre-existing `vm_inject_interrupt` door is consumed).
 VERDICT= gates green modulo the grammar's expected-red class -- host
-  r01a suite: 7632 pass / 195 census+literal fails (all
-  bookkeeping/frozen-literal class, ZERO behavioral; own pin 10/11
-  green -- `evidence_and_bookkeeping` needs this committed sidecar
-  readable, which is exactly this file), abi-freeze PASS (frozen
+  r01a suite at fused tip: 7646 pass / 206 census+literal fails (all
+  bookkeeping/frozen-literal class, ZERO behavioral; own pin 11/11
+  green incl. `evidence_and_bookkeeping`), abi-freeze PASS (frozen
   surface identical to committed manifest -- zero ABI drift), cargo
   check x86_64-unknown-none PASS.
 SCOPE: vmm_smoke guest-visible device models + ACPI surface +
@@ -54,14 +54,22 @@ SCOPE: vmm_smoke guest-visible device models + ACPI surface +
   * init/src/loader.rs -- stage_span 3888..3954 -> 3888..3956
     (+2 slots; carrier leg measured staging demand 68). No
     semantic change -- the census band tracks ELF growth.
-MERGE: n/a at lane head -- architect directed delivery onto tip
-  4a50e8145 (ipc-fase2 chain landed post-branch-cut). On merge:
-  TRACK-U END row, lib.rs END decl + sorted admits union-resolve;
-  the w10/w11 file sets are disjoint.
+MERGE: done at delivery -- origin/wave1/integration @ 4a50e8145
+  (ipc-fase2 chain) merged in; union-resolved conflicts at the two
+  append points only (TRACK-U END row last = this lane; lib.rs END
+  decl block last = this lane). w10/w11 file sets disjoint by
+  design. Post-merge census re-aims in place: own pin rows literal
+  542->545 (Re-aim marker); this sidecar + the TRACK-U row's
+  Re-aim cell cite the fused-tip count.
 EXPECTED-RED: frozen census/literal pins drift on this lane's own
-  +1 TRACK-U row (rows 541->542) and lib.rs admits -- every sibling
-  `tracker_census`/`evidence_and_bookkeeping` cell (the 194
-  class-fails above). Plus:
+  +1 TRACK-U row (rows 541->542 at lane head; 544->545 fused tip --
+  union with the ipc-fase2 chain's 3 rows) and lib.rs admits -- every sibling
+  `tracker_census`/`evidence_and_bookkeeping` cell including the
+  ipc-fase2 chain's own (`r_ipc_fase2`/`r_rev_ipc_fase2`/
+  `r_ipc_fase1`/`r_corr_ipc_fase1` census cells asserted at their
+  fused tips; `r_rev_ipc_fase2::rev_ipc2_rev1_collision_is_live_on_
+  fused_tip` is red BY DESIGN per corr-ipc-fase2 -- it pins the
+  pre-fix collided shape). Plus:
   * `r30_3::acpi_tables_signatures_checksums_structure` -- byte-literal
     pins on XSDT len 52->60 / {fadt,madt}->{fadt,madt,hpet} / MADT len
     +22 (the IOAPIC+ISO records); its TooManyCpus(14) pin still passes
@@ -92,25 +100,25 @@ GATES:
 VERBATIM TAILS
 ==============
 
-[1] host r01a suite tail (lane-head run -- expected-red census class;
-    own pin 10/11 green, 11th green once this sidecar commits):
+[1] host r01a suite tail (fused-tip run -- expected-red census class;
+    own pin 11/11 green):
 
-    test result: FAILED. 7632 passed; 195 failed; 19 ignored; 0 measured; 0 filtered out; finished in 9.84s
+    test result: FAILED. 7646 passed; 206 failed; 19 ignored; 0 measured; 0 filtered out; finished in 9.86s
 
-    (all 195 = frozen census/bookkeeping literals incl. r30_3's ACPI
-    byte-literal pin -- classified EXPECTED-RED above; lane's own
-    behavioral pins 10/10 green)
+    (all 206 = frozen census/bookkeeping literals incl. r30_3's ACPI
+    byte-literal pin + the ipc-fase2 chain's fused-tip cells --
+    classified EXPECTED-RED above; lane's own pins 11/11 green)
 
-[2] abi-freeze tail:
+[2] abi-freeze tail (fused tip -- ipc-fase2's rebaked manifest
+    inclusive; this lane drifts zero ABI bytes):
 
-    PASS (bound proof @ 3bb2feb4a4e3) (amendment-backed drift): 8 drifted row(s) covered by 1 new marker(s)
-    provenance walk: 52 manifest-touching commit(s) since latest gated manifest commit 3bb2feb4a4e3
+    PASS (regen provenance @ 8ead62ab3f6e) (amendment-backed drift): 30 drifted row(s) covered by 4 new marker(s)
     PASS: all 52 manifest-touching transition(s) since latest gated manifest commit 3bb2feb4a4e3 are amendment-covered
     PASS: frozen surface identical to committed manifest (regen provenance verified)
 
-[3] cargo check tail:
+[3] cargo check tail (fused tip, x86_64-unknown-none):
 
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 14.99s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.72s
 
 [4] KVM carrier leg -- real guest-side evidence (KVM, cpu=host,
     smp=1, 512M; log committed verbatim at
