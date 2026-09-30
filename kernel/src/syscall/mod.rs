@@ -2620,7 +2620,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             };
 
-            match crate::cap::space::revoke_cap_in_slot(&root, frame.rdi) {
+            let result = match crate::cap::space::revoke_cap_in_slot(&root, frame.rdi) {
                 Ok((removed_ioport, retained)) => {
                     if removed_ioport {
                         recompute_ioport_ranges();
@@ -2637,7 +2637,23 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     crate::serial_println!("[SYSCALL] SYS_CNODE_REVOKE: {}", err);
                     u64::MAX
                 }
+            };
+            // EXP-REVOKE-CDT (F-EXP-REV-3): a revoked notification may
+            // have been an IRQ binding — reap dead registry entries now,
+            // the same discipline the BIND/MSI_BIND doors apply. Runs
+            // post-revoke (the reap's liveness consults take CAP_SPACE
+            // internally via `cap_still_live`); real IOAPIC lines get a
+            // mask — a dead-notification line must never deliver again.
+            for dead_irq in abi::reap_dead_bound_interrupts() {
+                crate::serial_println!(
+                    "[SYSCALL] SYS_CNODE_REVOKE: reaping dead binding on IRQ {}",
+                    dead_irq
+                );
+                if dead_irq < crate::arch::x86_64::ioapic::MAX_IRQ_LINE {
+                    let _ = crate::arch::x86_64::ioapic::mask(dead_irq);
+                }
             }
+            result
         }
         SYS_SIGNAL => {
             // RDI = notification CPtr

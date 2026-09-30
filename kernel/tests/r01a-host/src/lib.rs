@@ -1884,10 +1884,22 @@ pub mod sched {
         }
 
         /// F-20-6 mirror: flag-then-unblock a waiter whose object is
-        /// being destroyed.
-        pub fn wake_with_object_destroyed(thread_idx: usize) {
-            with_tcb_mut(thread_idx, |tcb| tcb.ipc_object_destroyed = true);
-            unblock_thread(thread_idx);
+        /// being destroyed. F-EXP-REV-2 mirror: generation-exact — a
+        /// recycled slot is a different thread and must never inherit
+        /// a destroy wake.
+        pub fn wake_with_object_destroyed(thread_idx: usize, generation: u64) {
+            let matched = with_tcb_mut(thread_idx, |tcb| {
+                if tcb.generation == generation {
+                    tcb.ipc_object_destroyed = true;
+                    tcb.ipc_deadline = 0;
+                    true
+                } else {
+                    false
+                }
+            });
+            if matched == Some(true) {
+                unblock_thread(thread_idx);
+            }
         }
 
         /// C2-N1 observability channel: the registration class
@@ -11011,6 +11023,7 @@ pub fn successor_admits(label: &str) -> bool {
 // Re-aim (merge exit-status-1): END-append union.
         "r_exit_status1", /* Re-aim (exit-status-1): this lane's mod admitted at END */
         "r_exit_status_r1_corr", /* Re-aim (exit-status-r1-corr): this lane's mod admitted at END */
+        "r_exp_revoke", /* Re-aim (exp-revoke): this lane's pin mod admitted sorted */
         "r_fabric_hygiene", /* Re-aim (fabric-hygiene): this lane's mod admitted sorted */
 
         "r_fp1",
@@ -11716,6 +11729,7 @@ pub fn successor_admits(label: &str) -> bool {
 // Re-aim (merge exit-status-1): END-append union.
         "| exit-status-1 |", /* Re-aim (exit-status-1): this lane's ledger row admitted at END */
         "| exit-status-r1-corr |", /* Re-aim (exit-status-r1-corr): this lane's ledger row admitted at END */
+        "| exp-revoke |", /* Re-aim (exp-revoke): this lane's ledger row admitted sorted */
         "| fabric-hygiene |", /* Re-aim (fabric-hygiene): this lane's ledger row admitted sorted */
 
         "| fp-rev-1 |",
@@ -12111,7 +12125,17 @@ pub fn current_value(key: &str) -> &'static str {
         // u17 help row.
         "help:cmp" => "cmp [-s] <a> <b> - byte compare",
         // kernel/src recount (246, 149_637, 574, 138). /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
-        "recount:kernel_loc" => "157_688" /* Re-aim (corr-ipc-fase1): live recount at corr head — 156,440 union tip + ipc-fase1 impl/rev/corr kernel legs (ipc buffer/space.rs/abi/dispatch rows + renumber doc text) */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (corr-w8-sparse-init-null): live recount at corr head — union tip 156,440 +17 (vmx.rs EFER union arm forward+re-derive lines) */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr legs at merged tip */ /* Re-aim (merge-w7-sf-dma-unbind): live recount at merged tip — iommu-merge tip 155,562 + dma-unbind chain union (+345) */,
+        "recount:kernel_loc" => "156_715" /* Re-aim (merge-exp-revoke): census re-derived at merged tip — exp-revoke chain (+275) fused onto 156,715 */,
+        "recount:kernel_loc" => "156_715" /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (corr-w8-sparse-init-null): live recount at corr head — union tip 156,715 +17 (vmx.rs EFER union arm forward+re-derive lines) */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr legs at merged tip */ /* Re-aim (merge-w7-sf-dma-unbind): live recount at merged tip — iommu-merge tip 155,562 + dma-unbind chain union (+345) */,
+        "recount:kernel_loc" => "156_110" /* Re-aim (corr-w7-linux-guest-init): live recount at corr tip — merged union tip 156_715 /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ + fused union legs + F-W7LGI-REV-3 EFER arm (+17 vmx.rs) */,
+        "recount:kernel_loc" => "156_715" /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr legs at merged tip */ /* Re-aim (merge-w7-sf-dma-unbind): live recount at merged tip — iommu-merge tip 155,562 + dma-unbind chain union (+345) */,
+        "recount:kernel_loc" => "156_248" /* Re-aim (corr-w8-dma-bind-widen): live recount at corr head — wave1 156,715 /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ + w8 impl/rev chain kernel legs (A-D1-12 door/arm ~311) fused in the union + corr F-W8DBW-REV-1 row_found gate legs */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr legs at merged tip */ /* Re-aim (merge-w7-sf-dma-unbind): live recount at merged tip — iommu-merge tip 155,562 + dma-unbind chain union (+345) */,
+        "recount:kernel_loc" => "156_423" /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */,
+        "recount:kernel_loc" => "156_110" /* Re-aim (corr-w7-linux-guest-init): live recount at corr tip — merged union tip 155_935 + fused union legs + F-W7LGI-REV-3 EFER arm (+17 vmx.rs) */,
+        "recount:kernel_loc" => "155_935" /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr legs at merged tip */ /* Re-aim (merge-w7-sf-dma-unbind): live recount at merged tip — iommu-merge tip 155,562 + dma-unbind chain union (+345) */,
+        "recount:kernel_loc" => "156_248" /* Re-aim (corr-w8-dma-bind-widen): live recount at corr head — wave1 155,935 + w8 impl/rev chain kernel legs (A-D1-12 door/arm ~311) fused in the union + corr F-W8DBW-REV-1 row_found gate legs */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr legs at merged tip */ /* Re-aim (merge-w7-sf-dma-unbind): live recount at merged tip — iommu-merge tip 155,562 + dma-unbind chain union (+345) */,
+        "recount:kernel_loc" => "156_715" /* Re-aim (exp-revoke): live recount at lane head — F-EXP-REV-1..3 kernel legs (+275, incl. delete-not-revoke phantom collapse) */,
+        "recount:kernel_loc" => "157_963" /* Re-aim (merge-exp-revoke): live recount at corr head — exp-revoke chain fused (cdt/scheduler/ipc legs) + corr-ipc-fase1 renumber leg */ /* Re-aim (corr-ipc-fase1): live recount at corr head — 156,440 union tip + ipc-fase1 impl/rev/corr kernel legs (ipc buffer/space.rs/abi/dispatch rows + renumber doc text) */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (corr-w8-sparse-init-null): live recount at corr head — union tip 156,440 +17 (vmx.rs EFER union arm forward+re-derive lines) */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr legs at merged tip */ /* Re-aim (merge-w7-sf-dma-unbind): live recount at merged tip — iommu-merge tip 155,562 + dma-unbind chain union (+345) */,
         "recount:kernel_loc" => "156_110" /* Re-aim (corr-w7-linux-guest-init): live recount at corr tip — merged union tip 156_440 /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ + fused union legs + F-W7LGI-REV-3 EFER arm (+17 vmx.rs) */,
         "recount:kernel_loc" => "156_440" /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr legs at merged tip */ /* Re-aim (merge-w7-sf-dma-unbind): live recount at merged tip — iommu-merge tip 155,562 + dma-unbind chain union (+345) */,
         "recount:kernel_loc" => "156_248" /* Re-aim (corr-w8-dma-bind-widen): live recount at corr head — wave1 156,440 /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ + w8 impl/rev chain kernel legs (A-D1-12 door/arm ~311) fused in the union + corr F-W8DBW-REV-1 row_found gate legs */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr legs at merged tip */ /* Re-aim (merge-w7-sf-dma-unbind): live recount at merged tip — iommu-merge tip 155,562 + dma-unbind chain union (+345) */,
@@ -12123,7 +12147,7 @@ pub fn current_value(key: &str) -> &'static str {
         "recount:kernel_loc" => "155_214" /* Re-aim (merge-w7-dma-bind-perms): merged union gmem tip 155,214 + dbp chain +187 -> 155,401 */ /* Re-aim (merge-w6-gmem-large-map): live recount at merged tip */ /* Re-aim (corr-w6-gmem-large-map): merged union 155,209 + F-W6GLM-REV-2 doc-block re-aim +5 — live recount at corr head */,
         "recount:kernel_loc" => "155_590" /* Re-aim (corr-w7-iommu-multi-device): live recount at corr tip 155_562 -> 155_590 (+28 — F-W7IMD-REV-1..4 corrective legs in space.rs) */ /* Re-aim (merge-w7-iommu-multi-device): live recount at merged tip 155_401 -> 155_562 (+161 — A-D1-11 legs fused) */ /* Re-aim (merge-w6-dma-bind-perms): live recount at corr union tip — gmem tip 155,214 + bind-perms chain union (+187) */ /* Re-aim (corr-w6-gmem-large-map): merged union 155,209 + F-W6GLM-REV-2 doc-block re-aim +5 — live recount at corr head */ /* Re-aim (merge-w6-gmem-large-map): merged union of the A-D1-9 leaf arm with the dma-program chain */,
         "recount:kernel_loc" => "155_375", /* Re-aim (w7-iommu-multi-device): +161 kernel/src LoC — A-D1-11 bound device-set legs (space.rs +116, iommu/mod.rs +18, virtio/handoff.rs +20, abi.rs +5, mod.rs +2); live recount at lane head */
-        "recount:kernel_loc" => "156_440" /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (w7-linux-guest-init): +158 kernel/src LoC — vmx.rs entry-ctl bit9 re-glue + CR4 mask/shadow/emulate + entry-fail image, vmxrun.rs CR-access arms + w7 entry image */ /* Re-aim (merge-w6-dma-bind-perms): live recount at corr union tip — gmem tip 155,214 + bind-perms chain union (+187) */ /* Re-aim (corr-w6-gmem-large-map): merged union 155,209 + F-W6GLM-REV-2 doc-block re-aim +5 — live recount at corr head */ /* Re-aim (merge-w6-gmem-large-map): merged union of the A-D1-9 leaf arm with the dma-program chain */,
+        "recount:kernel_loc" => "156_715" /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (w7-linux-guest-init): +158 kernel/src LoC — vmx.rs entry-ctl bit9 re-glue + CR4 mask/shadow/emulate + entry-fail image, vmxrun.rs CR-access arms + w7 entry image */ /* Re-aim (merge-w6-dma-bind-perms): live recount at corr union tip — gmem tip 155,214 + bind-perms chain union (+187) */ /* Re-aim (corr-w6-gmem-large-map): merged union 155,209 + F-W6GLM-REV-2 doc-block re-aim +5 — live recount at corr head */ /* Re-aim (merge-w6-gmem-large-map): merged union of the A-D1-9 leaf arm with the dma-program chain */,
         "recount:kernel_loc" => "155_401" /* Re-aim (merge-w6-dma-bind-perms): live recount at corr union tip — gmem tip 155,214 + bind-perms chain union (+187) */ /* Re-aim (corr-w6-gmem-large-map): merged union 155,209 + F-W6GLM-REV-2 doc-block re-aim +5 — live recount at corr head */ /* Re-aim (merge-w6-gmem-large-map): merged union of the A-D1-9 leaf arm with the dma-program chain */,
         "recount:kernel_loc" => "156_532" /* Re-aim (ipc-fase1): +1 file kernel/src/ipc/buffer.rs, +1_131 kernel/src LoC, +5 unsafe — IPC-FASE1 buffer/window/checked-ops/deposit-plan */ /* Re-aim (merge-w6-dma-bind-perms): live recount at corr union tip — gmem tip 155,214 + bind-perms chain union (+187) */ /* Re-aim (corr-w6-gmem-large-map): merged union 155,209 + F-W6GLM-REV-2 doc-block re-aim +5 — live recount at corr head */ /* Re-aim (merge-w6-gmem-large-map): merged union of the A-D1-9 leaf arm with the dma-program chain */,
         "recount:kernel_loc" => "155_214" /* Re-aim (merge-w7-dma-bind-perms): merged union gmem tip 155,214 + dbp chain +187 -> 155,401 */ /* Re-aim (merge-w6-gmem-large-map): live recount at merged tip */ /* Re-aim (corr-w6-gmem-large-map): merged union 155,209 + F-W6GLM-REV-2 doc-block re-aim +5 — live recount at corr head */,
@@ -14888,6 +14912,18 @@ pub mod r_rev_w8_sparse_init_null;
 // Decl appended at END — every prior END-reaching reader carries
 // the successor_admits hatch.
 pub mod r_corr_w8_sparse_init_null;
+
+// EXP-REVOKE-CDT — pins for lane `exp/cdt-revoke-cascade` (merged
+// plan+impl+rev+corr in one session): deep seL4-lineage CDT subtree
+// revocation behind SYS_CNODE_REVOKE (row 23 — "row 62" in the
+// dispatch premise is stale) — the CNode contents drain +
+// delete-not-revoke edge handling + cascade fixpoint + generation-
+// exact waiter wakes + bound-IRQ reap. Host pins at
+// kernel/tests/r01a-host/src/r_exp_revoke.rs; sidecar at
+// kernel/logs/solo-integration/exp-revoke.cmd.txt.
+// Decl appended at END — every prior END-reaching reader carries
+// the successor_admits hatch.
+pub mod r_exp_revoke;
 // `r_ipc_fase1` — lane `ipc-fase1` (IPC Fase 1): the per-TCB IPC buffer
 // + explicit receive window under decision A (`SYS_ERR_IPC_NO_RECV_SLOTS`,
 // all 7 binding rules): peek-consult-pop checked ops fused under one

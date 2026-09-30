@@ -270,6 +270,11 @@ impl CapDerivationTree {
             }
         }
 
+        // F-EXP-REV-1: capture the target's parent before the free
+        // loop clears it — the phantom-ancestor collapse below walks
+        // up from here.
+        let mut ancestor = self.nodes[idx].parent;
+
         // Process in reverse order (post-order: children freed before parents)
         for i in (0..post_order_count).rev() {
             let revoked = post_order[i] as u32;
@@ -287,6 +292,59 @@ impl CapDerivationTree {
 
             self.free_node(revoked);
         }
+
+        // F-EXP-REV-1 phantom collapse: a deleted cap's edge stays
+        // allocated-but-invalid (`mark_deleted`) while it anchors live
+        // children. Once its last child dies — here, or on any later
+        // revoke — the dead childless ancestor chain collapses upward
+        // and the phantom node ids return to the free list. Bounded by
+        // the parent chain (acyclic by construction); a live ancestor
+        // stops the walk immediately.
+        while ancestor != CDT_NONE {
+            let anc_idx = ancestor as usize;
+            if anc_idx >= MAX_CDT_NODES || !self.nodes[anc_idx].allocated {
+                break;
+            }
+            let dead_phantom =
+                !self.nodes[anc_idx].valid && self.nodes[anc_idx].first_child == CDT_NONE;
+            if !dead_phantom {
+                break;
+            }
+            let next = self.nodes[anc_idx].parent;
+            if next != CDT_NONE {
+                self.remove_from_parent(next, ancestor);
+            }
+            self.free_node(ancestor);
+            ancestor = next;
+        }
+    }
+
+    /// F-EXP-REV-1: tombstone a drained cap's edge without revoking it.
+    /// The node stays allocated so its live children keep their parent
+    /// anchor (delete is not revoke), but `valid` drops so the edge is
+    /// dead to every (index,generation) lookup and, once childless, the
+    /// phantom-collapse pass in `revoke` reclaims it.
+    pub fn mark_deleted(&mut self, node: CdtNodeId) {
+        if node == CDT_NONE {
+            return;
+        }
+        let idx = node as usize;
+        if idx < MAX_CDT_NODES && self.nodes[idx].allocated {
+            self.nodes[idx].valid = false;
+        }
+    }
+
+    /// F-EXP-REV-1: true while `node` anchors at least one live child
+    /// edge. Deleting a capability must never kill its children (the
+    /// seL4 delete ≠ revoke discipline): when a CNode is freed, a
+    /// drained cap whose edge still has children leaves the edge in
+    /// place as their parent anchor — the edge is freed only when
+    /// childless.
+    pub fn has_live_children(&self, node: CdtNodeId) -> bool {
+        node != CDT_NONE
+            && (node as usize) < MAX_CDT_NODES
+            && self.nodes[node as usize].allocated
+            && self.nodes[node as usize].first_child != CDT_NONE
     }
 
     /// R-19-1: check if `node` is a live, non-revoked, unrecycled CDT edge

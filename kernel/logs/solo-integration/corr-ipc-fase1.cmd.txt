@@ -93,7 +93,9 @@ SCOPE: kernel/src/cap/space.rs (+window_phys param on the leg,
        integrator-owned expected-red, classified not chased.
 RENUMBER NOTE: the wave8-fused re-merge (origin/wave1/integration
        @7243c6fd6 — w8-dma-bind-widen + linux-init chains + census
-       sweep, 215 conflicts union-resolved) collided the row-86
+       sweep, 215 conflicts union-resolved; exp/cdt-revoke-cascade
+       followed @9d0931f7f — row-23 SYS_CNODE_REVOKE deepening, no
+       new allocation, 204 conflicts union-resolved) collided the row-86
        allocation: A-D1-12 `SYS_SHAREDFRAME_DMA_WIDEN` already holds
        it. `SYS_TCB_SET_IPC_BUFFER` renumbered 86 → 87 (dense 0…87):
        const rows + comments on both twins, dispatch arms unchanged
@@ -113,36 +115,32 @@ RE-AIM NOTE: (a) `abi_gates::kernel_syscall_numbering_is_dense_
        `members =` cells were union-merge stale relative to its own
        arm table (84/86 recorded vs 85/87 self-consistent); the gated
        `--amend` regen normalizes them under this lane's §13 marker.
-CENSUS (merged tip, first-hand recount): kernel/src 157,688 LoC /
-       248 files; cap/ 17,314; space.rs 15,442; TRACK-U 528 rows.
+CENSUS (merged tip, first-hand recount): kernel/src 157,963 LoC /
+       248 files; cap/ 17,555; space.rs 15,625; TRACK-U 529 rows.
 DISCLOSURE: GitHub Actions CI is dead (org billing) — local gates
        are authoritative, verbatim tails below.
-GATES (renumber head — ipc-model 8/8 + loom 10/10 unchanged: the row
-  number is not a model state):
+GATES (exp-revoke-fused head — ipc-model 8/8 + loom 10/10 unchanged:
+  the row number is not a model state):
 $ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo> \
     cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib
-  test result: FAILED. 7344 passed; 344 failed; 19 ignored; 0 measured;
-  0 filtered out; finished in 9.69s
-  — the 344 failures are integrator-owned expected-red census/
+  test result: FAILED. 7400 passed; 302 failed; 19 ignored; 0 measured;
+  0 filtered out; finished in 9.46s
     bookkeeping drift on OTHER lanes' pins (merged-head recount cells
     asserting pre-merge literals — kernel/src recount-unchanged cells,
     TRACK-U row census, TEST_LOCK poison cascades). Own-lane pins
-    green at the filtered re-run (76 selected): r_ipc_fase1 19/20
-    (the lone red is the END-row bookkeeping pin — rev decl order,
-    expected-red by review-lane convention), r_rev_ipc_fase1 all 7
-    defect_* pins green + all rev anchors re-aimed to row 87,
-    r_corr_ipc_fase1 10/10, abi_gates numbering dense again
-    (park removed).
+    green at the filtered re-run: r_ipc_fase1 19/20 (the lone red is
+    the END-row bookkeeping pin — rev decl order, expected-red by
+    review-lane convention), r_rev_ipc_fase1 all 7 defect_* pins
+    green + all rev anchors on row 87, r_corr_ipc_fase1 10/10,
+    abi_gates numbering dense again (park removed).
 $ bash tools/check-abi-freeze.sh
-  PASS (amendment-backed drift): 19 drifted row(s) covered by 1 new
-  marker(s) — corr-ipc-fase1-renumber §13 record row
-  PASS: all 1 manifest-touching transition(s) since latest gated
-  manifest commit a97a5e5bfff1 are amendment-covered
+  PASS: all 4 manifest-touching transition(s) since latest gated
+  manifest commit 9e729bd65c00 are amendment-covered
   PASS: frozen surface identical to committed manifest (regen
   provenance verified)
 $ cargo check -p veridian-kernel --target x86_64-unknown-none
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.67s
-  (warnings only — 546, unchanged class)
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+  (warnings only — unchanged class)
 $ cd /tmp && cargo test --manifest-path \
     <repo>/kernel/tests/ipc-model/Cargo.toml
   test result: ok. 8 passed; 0 failed; 1 ignored; 0 measured;

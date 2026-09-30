@@ -301,7 +301,7 @@ fn tracker_census() {
         .filter(|line| line.starts_with("| "))
         .count();
     assert_eq!(
-        rows, 528 /* merged-tip ledger census: 527 predecessor rows + this lane's END row */,
+        rows, 529 /* Re-aim (merge-exp-revoke): merged-tip ledger census re-derived first-hand */,
         "TRACK-U `| ` census drifted"
     );
     let last_row = tracker
@@ -358,9 +358,9 @@ fn evidence_and_bookkeeping() {
         "BRANCH: corr/ipc-fase1",
         "VERDICT: CLOSED",
         "GATES:",
-        "157,688", // merged-tip kernel/src LoC, first-hand recount
-        "17,314",  // merged-tip cap/ LoC
-        "15,442",  // merged-tip space.rs LoC
+        "157,963", // Re-aim (merge-exp-revoke): merged-tip kernel/src LoC, first-hand recount
+        "17,555",  // Re-aim (merge-exp-revoke): merged-tip cap/ LoC
+        "15,625",  // Re-aim (merge-exp-revoke): merged-tip space.rs LoC
         "corr-ipc-fase1",
     ] {
         assert!(sidecar.contains(needle), "sidecar missing {needle}");

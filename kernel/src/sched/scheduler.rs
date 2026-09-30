@@ -2965,15 +2965,27 @@ pub fn take_ipc_wait_cancelled() -> bool {
 /// F-20-6: wake one waiter whose endpoint/notification is being
 /// destroyed. The destroyed flag is set BEFORE the unblock so a
 /// cross-CPU schedule can never observe a bare wake.
-pub fn wake_with_object_destroyed(thread_idx: usize) {
+/// F-EXP-REV-2: the drain captured the waiter's generation at pop —
+/// flag + unblock only while the slot still holds that instance. A
+/// recycled slot is a different thread and must never inherit a
+/// destroy wake (the T4c commit's generation discipline, applied to
+/// the destroy leg).
+pub fn wake_with_object_destroyed(thread_idx: usize, generation: u64) {
     // a-sch-corr (F-SCH-1-3): the woken waiter's wait ended — disarm its
     // armed deadline under the same hold so a queued TimerEvent cannot
     // later mark a timeout on a wait that already resolved.
-    with_tcb_mut(thread_idx, |tcb| {
-        tcb.ipc_object_destroyed = true;
-        tcb.ipc_deadline = 0;
+    let matched = with_tcb_mut(thread_idx, |tcb| {
+        if tcb.generation == generation {
+            tcb.ipc_object_destroyed = true;
+            tcb.ipc_deadline = 0;
+            true
+        } else {
+            false
+        }
     });
-    unblock_thread(thread_idx);
+    if matched == Some(true) {
+        unblock_thread(thread_idx);
+    }
 }
 
 /// F-20-8: atomic recheck+commit of a pending IPC payload.
