@@ -253,7 +253,7 @@ mod tests {
             // buffered-envelope leg and a legacy leg — both publish the
             // same declared length, 2→6 sites.
             sc.matches("msg.info.length = 1 + extra_words;").count(),
-            6, /* Re-aim (ipc-fase2): +2 — NBSEND buffered+legacy legs */
+            8, /* Re-aim (merge-corr-ipc-fase3): +2 — SYS_REPLY envelope + reply_recv leg */ /* Re-aim (ipc-fase2): +2 — NBSEND buffered+legacy legs */
             "declared-length publication moved"
         );
     }

@@ -208,7 +208,7 @@ mod tests {
         // info + authored frames); the relocation mechanism itself is
         // unchanged.
         assert!(
-            src.contains("base: 3888,") && src.contains("limit: 3960,") /* Re-aim (merge-corr-w11-virtio-blk): stage_span 3956->3960 (+4 vblk legs) */ /* Re-aim (w9-native-halt-console): 3952 -> 3954 */ /* Re-aim (merge-corr-w11-hpet-ioapic): 3954 -> 3956 — hpet/ioapic/insn staged slots */,
+            src.contains("base: 3888,") && src.contains("limit: 3964," /* Re-aim (merge-w12-virtio-net union): stage_span 3960->3964 — net+pit-rtc union demand 76 */) /* Re-aim (merge-corr-w11-virtio-blk): stage_span 3956->3960 (+4 vblk legs) */ /* Re-aim (w9-native-halt-console): 3952 -> 3954 */ /* Re-aim (merge-corr-w11-hpet-ioapic): 3954 -> 3956 — hpet/ioapic/insn staged slots */,
             "the vmm stage_span relocation drifted"
         );
         assert!(

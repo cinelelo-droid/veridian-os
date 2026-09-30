@@ -342,7 +342,7 @@ mod tests {
         assert_eq!(count(&m, "if ipc_wait_cancelled()"), 13 /* Re-aim (merge-corr-ipc-fase3) */, "cancelled consume census drifted");
         assert_eq!(count(&m, "if ipc_object_destroyed()"), 13 /* Re-aim (merge-corr-ipc-fase3) */, "destroyed consume census drifted");
         assert_eq!(count(&m, "arm_ipc_timeout_from_frame"), 14 /* Re-aim (merge-corr-ipc-fase3) */, "arm census drifted");
-        assert_eq!(count(&m, "scheduler::block_current"), 15, "block census drifted");
+        assert_eq!(count(&m, "scheduler::block_current"), 14, "block census drifted"); /* Re-aim (merge-corr-ipc-fase3): reply envelope consolidation */
     }
 
     /// A-FP-1-1 — the suspend arm-gate and the consume outrank gate are

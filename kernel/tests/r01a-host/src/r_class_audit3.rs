@@ -287,7 +287,7 @@ mod tests {
             seen.is_empty(),
             "new drop() callsites outside the pinned set: {seen:?}"
         );
-        assert_eq!(total, 103 /* Re-aim (ipc-fase1): +1 — arch fastpath entry-lock drop before phys-address copy */, "kernel drop() census drifted");
+        assert_eq!(total, 104 /* Re-aim (merge-corr-ipc-fase3): +1 — reply_leg/discard helper drop */ /* Re-aim (ipc-fase1): +1 — arch fastpath entry-lock drop before phys-address copy */, "kernel drop() census drifted");
     }
 
     /// (v) The conformant families' mitigations stay in place: post-hold

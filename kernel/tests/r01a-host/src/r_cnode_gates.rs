@@ -227,11 +227,18 @@ mod tests {
         ] {
             assert!(dep.contains(needle), "deposit gate lost `{needle}`");
         }
-        // Reply leg narrows Endpoint/Notification to ∩{WRITE}.
-        let rl = fn_body(&space, "fn deposit_ipc_caps_reply_transactional(" /* Re-aim (merge-corr-ipc-fase3): reply-leg narrowing arm + IpcDepositLeg removed by IPC-FASE3 — verbatim plan_leg delivery */);
+        // Reply leg delivers verbatim through the shared plan_leg.
+        // Re-aim (merge-corr-ipc-fase3): reply-leg narrowing arm +
+        // IpcDepositLeg removed by IPC-FASE3 — verbatim plan_leg delivery;
+        // the wrapper only delegates.
+        let rl = fn_body(&space, "fn deposit_ipc_caps_reply_transactional(");
         assert!(
-            !rl.contains("cap.mint(CapRights::WRITE, cap.badge)")
-                && rl.contains("delivered[index] = Some(cap.clone())"),
+            rl.contains("deposit_ipc_caps_plan_leg("),
+            "reply wrapper must delegate into the shared plan_leg"
+        );
+        assert!(
+            dep.contains("delivered[index] = Some(cap.clone())")
+                && !dep.contains("cap.mint(CapRights::WRITE, cap.badge)"),
             "reply leg must deliver verbatim (IPC-FASE3)"
         );
     }

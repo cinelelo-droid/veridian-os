@@ -86,14 +86,14 @@ mod tests {
         // Whole-file census: 2 SYS_RECV legs + 6 reply_recv arms.
         assert_eq!(
             sys.matches("returnSYS_ERR_IPC_COPYOUT;").count(),
-            9, /* Re-aim (ipc-fase2): +1 — NBRECV typed copyout leg */
+            7 /* Re-aim (merge-corr-ipc-fase3): reply arms consolidated — fase-3 envelope sharing */ /* Re-aim (ipc-fase2): +1 — NBRECV typed copyout leg */,
             "the typed copyout propagation census drifted"
         );
         // The log-and-return shape sits inside each Err leg — log
         // sites unchanged, every one now followed by the return.
         assert_eq!(
             body.matches("[SYSCALL]SYS_REPLY_RECVcopy_to_userfailed:").count(),
-            9,
+            3, /* Re-aim (merge-corr-ipc-fase3): reply_recv copyout legs consolidated — envelope sharing */
             "a copyout-failure log site moved"
         );
         // Word0 remains the success-path tail on every arm.
@@ -107,7 +107,7 @@ mod tests {
         assert!(sys.contains("rx_frame.rax=SYS_ERR_IPC_COPYOUT;"));
         assert_eq!(
             sys.matches("tx_frame.rax=SYS_ERR_IPC_COPYOUT;").count(),
-            2,
+            1, /* Re-aim (merge-corr-ipc-fase3): reply envelope consolidated — one copyout leg */
             "a reply leg's typed copyout error moved"
         );
         // r14 needs no entry validation on this path — copy_to_user
@@ -258,7 +258,7 @@ mod tests {
         // The setter census reflects the deleted tx_migrating restore.
         assert_eq!(
             sys.matches("reply_owed=Some(").count(),
-            10 /* Re-aim (ipc-fase2): +1 — NBSEND arm reply_owed setter */ /* Re-aim (merge-corr-ipc-fase1): +1 window-refused setter */,
+            9 /* Re-aim (merge-corr-ipc-fase3): reply arms consolidated — fase-3 shared ReplyLeg machinery */ /* Re-aim (ipc-fase2): +1 — NBSEND arm reply_owed setter */ /* Re-aim (merge-corr-ipc-fase1): +1 window-refused setter */,
             "the reply_owed setter census drifted — re-derive"
         );
     }
