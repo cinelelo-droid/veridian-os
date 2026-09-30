@@ -11184,6 +11184,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_ipc_fase0", /* Re-aim (rev-ipc-fase0): review pin mod admitted sorted */
         "r_rev_ipc_fase1", /* Re-aim (rev-ipc-fase1): review pin mod admitted sorted */
         "r_rev_ipc_fase2", /* Re-aim (rev-ipc-fase2): review pin mod admitted sorted */
+        "r_rev_ipc_fase3", /* Re-aim (rev-ipc-fase3): review pin mod admitted sorted */
         // Re-aim (least-privilege-rev-1): review pin file admitted sorted.
         "r_rev_least_privilege",
 
@@ -11791,6 +11792,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| ipc-fase1 |", /* Re-aim (ipc-fase1): the buffer+window lane row admitted sorted */
         "| ipc-fase2 |", /* Re-aim (ipc-fase2): the NB-doors lane row admitted sorted */
         "| ipc-fase3-reply-symmetric |", /* Re-aim (ipc-fase3): the symmetric-reply lane row admitted sorted */
+        "| ipc-fase3-rev |", /* Re-aim (rev-ipc-fase3): review ledger row admitted sorted */
         "| ipc-r1-corr |",
         "| ipc-rev-1 |",
         "| kvcache-r1-corr |",
@@ -15236,3 +15238,19 @@ pub mod r_corr_ipc_fase2;
 // docs/tracku/IPC_FASE3.md; sidecar
 // kernel/logs/solo-integration/ipc-fase3.cmd.txt. Decl at END.
 pub mod r_ipc_fase3;
+
+// Re-aim (rev-ipc-fase3): hostile review lane of feat/ipc-fase3
+// @9df7a0b1a (PR #132 — IPC Fase 3, REPLY SIMETRICO: SYS_REPLY @91,
+// full send envelope on the reply leg, rights-verbatim deposit,
+// SYS_ERR_IPC_REPLY_LOST=MAX-26 + LAPSE_BAND_FLOOR re-point).
+// Verdict REVISE — 0c/0M/2m/1n (docs/reviews/REVIEW_IPC_FASE3.md):
+// F-1 model suspend arms flag_cancelled on a reply-bound wait where
+// production's reply_thread.is_none() gate refuses (directed leg
+// asserts Cancelled; production resolves REPLY_LOST); F-2 the discard
+// arm stamps ipc_reply_lost state-blind (a suspended-then-resumed
+// client exits on raw frame.rax and the stale flag fires on its next
+// unrelated wait); F-3 doc drift ("13 testes" vs 17; ADR "loom twin
+// do sweep" vs untouched loom.rs). Defect pins assert the FIXED
+// shape, expected-red. Sidecar
+// kernel/logs/solo-integration/rev-ipc-fase3.cmd.txt. Decl at END.
+pub mod r_rev_ipc_fase3;
