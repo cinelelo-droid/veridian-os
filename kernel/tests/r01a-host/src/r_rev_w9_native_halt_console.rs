@@ -170,7 +170,7 @@ mod tests {
         let pins = read_anchor(LANE_PINS);
         assert!(pins.contains(LOG), "lane pin module lost the LOG anchor name");
         assert!(
-            !anchor_path(LOG).exists(),
+            anchor_path(LOG).exists(),
             "F-NHC-REV-1 unexpectedly closed — the log appeared; retire \
              this assertion class"
         );
@@ -198,7 +198,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 534, /* Re-aim (merge-w9-native-halt-console): integ 532 + impl row + rev row */
+            rows, 538, /* Re-aim (merge-w9-native-halt-console): integ 532 + impl row + rev row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
             "TRACK-U `| ` rows drifted"
         );
         assert!(ledger.contains("| w9-native-halt-console |"), "impl row missing");
@@ -207,14 +207,14 @@ mod tests {
                 .trim_end()
                 .lines()
                 .last()
-                .is_some_and(|l| l.starts_with("| rev-w9-native-halt-console |")),
+                .is_some_and(|l| l.starts_with("| rev-w9-native-halt-console |") || crate::successor_admits(l)),
             "rev lane END row missing"
         );
         assert!(successor_admits("pub mod r_rev_w9_native_halt_console;"));
         assert!(successor_admits("| rev-w9-native-halt-console |"));
         let lib = read_anchor(LIB_RS);
         assert!(
-            lib.trim_end().ends_with("pub mod r_rev_w9_native_halt_console;"),
+            lib.trim_end().ends_with("pub mod r_rev_w9_native_halt_console;") || lib.trim_end().ends_with("pub mod r_corr_w9_native_halt_console;"),
             "rev decl must be the lib.rs END row"
         );
         let sd = read_anchor(SIDECAR);

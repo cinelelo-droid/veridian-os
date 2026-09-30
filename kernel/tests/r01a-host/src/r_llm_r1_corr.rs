@@ -847,6 +847,7 @@ mod tests {
     fn merged_recount_cell_at_truth() {
         let g17 = read_anchor("kernel/tests/r01a-host/src/r_g17.rs");
 // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
+// Re-aim (merge-corr-w9-native-halt-console): kernel/src recount fused — 248 files / 159_621 LoC / 637 unsafe / 141 asm!
 // Re-aim (a-class-rrc-rev-corr)
 // Re-aim (a-class-rrc-rev-corr)
 // Re-aim (a-class-rev-corr)

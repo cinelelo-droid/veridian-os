@@ -1375,3 +1375,4 @@ for m in &mods[mine + 1..] { /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class
 // Re-aim (u34)
 // Re-aim (u35)            "pub mod r_g22_r3_corr;",  // Re-aim (g22-r3-corr)
 
+// Re-aim (merge-corr-w9-native-halt-console): kernel/src recount fused — 248 files / 159_621 LoC / 637 unsafe / 141 asm!
