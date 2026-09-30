@@ -118,6 +118,17 @@ VERBATIM TAILS
     warning: `veridian-kernel` (bin "veridian-kernel") generated 548 warnings
     (548 warnings -- the baseline's own; zero new)
 
+[3b] CI posture (PR #131): all 18 workflow jobs red in ~3-6s with
+    ZERO steps executed -- the same failure shape is live on every
+    branch's runs since 09-28 (wave1/integration push runs,
+    feat/w11-virtio-blk, rev/w11-hpet-ioapic, merge/w11-blk all die
+    pre-step at job-setup), so this is a repo-wide CI
+    infrastructure outage, not a lane failure: the PR diff touches
+    no workflow file, and every gate above was re-derived locally
+    at the fused tip (host suite incl. baseline worktree diff,
+    abi-freeze, cargo check). Re-run attempts are not accessible
+    from this session's integration token.
+
 [4] post-sidecar verification (corr pin file, focused):
 
     running 4 tests
