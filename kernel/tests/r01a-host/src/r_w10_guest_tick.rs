@@ -208,7 +208,7 @@ mod tests {
     }
 
     /// Lane bookkeeping: END ledger row, END lib.rs decl, own
-    /// sidecar fields, TRACK-U census 537 (536 + this lane's row).
+    /// sidecar fields, TRACK-U census 554 (553 + this lane's row).
     #[test]
     fn evidence_and_bookkeeping() {
         let ledger = read_anchor(TRACKER);
@@ -242,7 +242,7 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 537, /* this lane's END row */
+            rows, 554, /* this lane's END row */
             "TRACK-U row census drifted"
         );
     }
