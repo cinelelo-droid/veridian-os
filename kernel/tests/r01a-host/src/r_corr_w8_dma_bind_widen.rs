@@ -401,7 +401,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 519, /* Re-aim (corr-w8-dma-bind-widen): union tip recount (518 +1 corr END row) */
+            rows, 522 /* Re-aim (merge-corr-w8-dma-bind-widen): +3 widen-chain END rows */, /* Re-aim (corr-w8-dma-bind-widen): union tip recount (518 +1 corr END row) */
             "TRACK-U `| ` census drifted (+1: this lane's END row)"
         );
         let last_row = tracker

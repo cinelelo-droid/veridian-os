@@ -4,7 +4,7 @@
 //!   child slots `40..110` (68 per-page IoMem caps + Interrupt + DEVICE_DMA
 //!   authority + tagged-inert handle). The pt spec's doorbells and leg
 //!   slots (I2D/D2I, DmaDomain, DMA/IOAPIC/scratch frames) sat inside it
-//!   — relocated above the window: doorbells 112/113, notch 114, leg
+//!   — relocated above the window: doorbells 112/113, notch 115 /* Re-aim (merge-corr-w8-dma-bind-widen): +1 SYS_* name — linux-init chain */, leg
 //!   band 115..119. The claim's occupied-slot preflight would refuse
 //!   the old landing pads; the disjointness is pinned structurally.
 //! - **DQ-33-5(b):** the `ptvblk` init feature adds a third vmm

@@ -145,7 +145,7 @@ mod tests {
         for row in [
             "| 42-plan |", "| 42.1 |", "| 42.2 |", "| 42.3 |",
             "| 42.4 |", "| 42.5 |", "| 42.6 |", "| 42-rev |",
-        ] {
+       ] {
             assert!(l.contains(row), "ledger missing row {row}");
         }
         let after = l

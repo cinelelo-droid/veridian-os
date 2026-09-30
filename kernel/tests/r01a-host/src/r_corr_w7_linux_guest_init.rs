@@ -23,7 +23,7 @@
 //!     path.
 //!   * F-W7LGI-REV-4 (M): the 208-file merge is resolved and the
 //!     census cells re-aimed at first-hand recounts (kernel/src
-//!     156,110/247, TRACK-U 519, cap/ 16,660, space.rs 14,788,
+//!     156,110/247, TRACK-U 522 /* Re-aim (merge-corr-w8-dma-bind-widen): +3 widen-chain END rows */, cap/ 16,908 /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */, space.rs 15,036 /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */,
 //!     unsafe 626, asm 141).
 //!   * F-W7LGI-REV-5 (m): bookkeeping describes the committed tree.
 //! The KI-2 leg re-ran first-hand on nested-VMX KVM (QEMU 6.2,
@@ -197,7 +197,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 519, /* Re-aim (corr-w7-linux-guest-init): +1 corr END row at merged union tip */
+            rows, 522 /* Re-aim (merge-corr-w8-dma-bind-widen): +3 widen-chain END rows */, /* Re-aim (corr-w7-linux-guest-init): +1 corr END row at merged union tip */
             "TRACK-U `| ` census drifted (+1: this lane's END row)"
         );
         let last_row = tracker

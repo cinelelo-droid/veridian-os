@@ -112,11 +112,13 @@ boundary — **94 `pub const SYS_*` names over 85 rows** /
 **85 dispatch arm-pattern members** (row 84 armed, past the SharedFrame
 block); at the A-D1-11 boundary — unchanged (row 84's program coverage
 widened to the bound device-set; the census figures carry verbatim);
-at the A-D1-9 boundary — **95 `pub const SYS_*` names over 86
-rows** / **86 dispatch arm-pattern members** (row 85 armed, past row
-84's program door); at the A-D1-12 boundary — **96 `pub const
-SYS_*` names over 87 rows** / **87 dispatch arm-pattern members**
-(row 86 armed, past row 85's unbind door); the current set above —
+at the A-D1-9 boundary —
+**95 `pub const SYS_*` names over 86 rows** /
+**86 dispatch arm-pattern members** (row 85 armed, past row 84's
+program door); at the A-D1-12 boundary —
+**96 `pub const SYS_*` names over 87 rows** /
+**87 dispatch arm-pattern members** (row 86 armed, past row 85's
+unbind door); the current set above —
 each amended census replaces its predecessor.
 
 ## 3. Per-row freeze table
