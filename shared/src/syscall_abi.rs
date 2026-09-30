@@ -731,7 +731,14 @@ pub const SYS_SHAREDFRAME_UNMAP: u64 = 83;
 /// un-stamped (not transactional; the idempotent re-run completes the
 /// remaining members). The window's recorded device-set lets later
 /// `SYS_SHAREDFRAME_MAP` installs plant their SLPT twin at commit;
-/// the unmap/destroy cascades drain it. Idempotent (re-runnable
+/// the unmap/destroy cascades drain it. Record class (w9-iommu-
+/// nested-shadow, the A-D1-11 named 'nested/shadow programming'
+/// residual): on coverage carrying the first-level arm (ECAP.NEST
+/// && ECAP.ECS on every covering unit) the door family also plants
+/// each bound install's shadowed first-level `gva -> gpa` record at
+/// the same effective perms and drains it in the same holds;
+/// coverage without the arm takes the second-level-only path
+/// byte-identically. Idempotent (re-runnable
 /// after a mid-door refusal). RAX = 0 (RDX = installs programmed) /
 /// `SYS_ERR_DMA_UNSUPPORTED` when the program leg or the DID stamp is
 /// absent, `SYS_ERR_DMA_DENIED` for the cap, lifecycle, binding, and

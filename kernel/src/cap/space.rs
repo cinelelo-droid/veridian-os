@@ -1375,7 +1375,10 @@ fn quiesce_attached_hardware_leg(
 /// into a `DmaDomainError` — coverage/capability absences stay
 /// `UnsupportedBackend`, state and guard failures are `InvalidState`, a
 /// full manager pool is `RegistryFull`.
-#[cfg(all(feature = "iommu-program", not(test)))]
+// w9-iommu-nested-shadow: widened to `any(test, ...)` — the door's
+// cfg(test) FL leg calls the real `map_domain_fl` and needs the same
+// typed-error fold the production arm uses.
+#[cfg(any(feature = "iommu-program", test))]
 fn map_iommu_error(err: crate::iommu::IommuError) -> DmaDomainError {
     match err {
         crate::iommu::IommuError::UnsupportedIommu => DmaDomainError::UnsupportedBackend(
@@ -1415,7 +1418,10 @@ fn pack_dma_device_bdf(bdf: crate::pci::device::Bdf) -> u32 {
 }
 
 /// A-D1-11: the mirror decode — a recorded member back into its Bdf.
-#[cfg(all(feature = "iommu-program", not(test)))]
+/// w9-iommu-nested-shadow: widened to `any(test, ...)` — the door's
+// cfg(test) member-iteration legs (commit-plant, narrow re-plant) walk
+// the recorded device-set under test too.
+#[cfg(any(feature = "iommu-program", test))]
 fn unpack_dma_device_bdf(packed: u32) -> crate::pci::device::Bdf {
     crate::pci::device::Bdf {
         segment: (packed >> 16) as u16,
@@ -5302,6 +5308,14 @@ impl CapabilitySpace {
                 crate::iommu::Iova(iova),
                 len,
             );
+            // w9-iommu-nested-shadow: the shadowed first-level twin
+            // shares the claim row's `(gpa, len)` tuple — the domain
+            // holder's own authority drains both halves in one call.
+            let _ = crate::iommu::unmap_domain_fl(
+                crate::iommu::DmaDomainId(did),
+                crate::iommu::Gpa(iova),
+                len,
+            );
         }
 
         let frame = self
@@ -8071,6 +8085,85 @@ impl CapabilitySpace {
                     ));
                 }
             }
+            // w9-iommu-nested-shadow: on coverage carrying a first-level
+            // arm the install's shadowed FL row plants in the same
+            // commit — `gva = user_vaddr` (the first-level input the
+            // bound window's translation presents), `gpa`/len/perms the
+            // claim tuple the SLPT twin took. The device-set member
+            // loop discriminates the guard verbatim: `PermissionDenied`
+            // tries the next member, every member failing is a failed
+            // plant. A refused plant unwinds exactly like the SL
+            // refusal — both twins drain best-effort, the PTE + frame
+            // record retire, the door refuses. Runs under cfg(test)
+            // too: the ledger is pure record, the real machinery
+            // mirrors production byte-for-byte.
+            #[cfg(any(feature = "iommu-program", test))]
+            if dma_programmed {
+                let fl_ok = self
+                    .dma_domain_object(domain_handle.id)
+                    .and_then(|d| d.iommu_domain)
+                    .map(crate::iommu::DmaDomainId)
+                    .map(|did| {
+                        if !crate::iommu::domain_fl_capable(did) {
+                            // No first-level arm on this coverage —
+                            // nothing to plant; second-level-only path.
+                            return true;
+                        }
+                        for member in self
+                            .sharedframe_object(sf_id)
+                            .map(|sf| sf.dma_programmed_devices())
+                            .unwrap_or([None; MAX_DMA_PROGRAMMED_DEVICES])
+                            .iter()
+                            .flatten()
+                        {
+                            match crate::iommu::map_domain_fl(
+                                unpack_dma_device_bdf(*member),
+                                did,
+                                crate::iommu::Gva(user_vaddr),
+                                crate::iommu::Gpa(gpa),
+                                leaf_size,
+                                crate::iommu::DmaPerms {
+                                    read: true,
+                                    write: (perms & crate::dma_domain::DMA_PERM_WRITE) != 0,
+                                },
+                            ) {
+                                Ok(()) => return true,
+                                Err(crate::iommu::IommuError::PermissionDenied) => continue,
+                                Err(_) => break,
+                            }
+                        }
+                        // A half-planted pair is drained best-effort —
+                        // nothing stays recorded without its twin.
+                        let _ = crate::iommu::unmap_domain_fl(
+                            did,
+                            crate::iommu::Gpa(gpa),
+                            leaf_size,
+                        );
+                        let _ = crate::iommu::unmap_domain_iova(
+                            did,
+                            crate::iommu::Iova(gpa),
+                            leaf_size,
+                        );
+                        false
+                    })
+                    .unwrap_or(false);
+                if !fl_ok {
+                    let _ = vmm.unmap_page(crate::mm::address::VirtAddr::new(user_vaddr));
+                    if let Some(frame) = self.frame_object_mut(frame_handle.id) {
+                        frame.remove_mapping_exact(FrameMapping {
+                            vspace_root: target_vspace,
+                            vspace_generation,
+                            user_vaddr,
+                            map_flags,
+                            mapper_cspace_root: root_cnode,
+                            shootdown_pending: false,
+                        });
+                    }
+                    return Err(VmmError::InvalidMapping(
+                        "bound dma domain fl install refused",
+                    ));
+                }
+            }
             let mut claim_binding = None;
             let planted = self
                 .dma_domain_object_mut(domain_handle.id)
@@ -8113,6 +8206,22 @@ impl CapabilitySpace {
                         let _ = crate::iommu::unmap_domain_iova(
                             crate::iommu::DmaDomainId(did),
                             crate::iommu::Iova(gpa),
+                            leaf_size,
+                        );
+                    }
+                }
+                // w9-iommu-nested-shadow: the FL twin drains on the same
+                // claim-fail — drain-by-record, capability never
+                // consulted.
+                #[cfg(any(feature = "iommu-program", test))]
+                if dma_programmed {
+                    if let Some(did) = self
+                        .dma_domain_object(domain_handle.id)
+                        .and_then(|d| d.iommu_domain)
+                    {
+                        let _ = crate::iommu::unmap_domain_fl(
+                            crate::iommu::DmaDomainId(did),
+                            crate::iommu::Gpa(gpa),
                             leaf_size,
                         );
                     }
@@ -8612,6 +8721,49 @@ impl CapabilitySpace {
                     }
                 }
             }
+            // w9-iommu-nested-shadow: on coverage carrying a first-level
+            // arm, every live install also plants its shadowed FL row —
+            // `gva = user_vaddr` (the first-level input), `gpa` and
+            // `perms` the same claim tuple the SLPT twin just planted.
+            // The consult runs once per call: a domain whose coverage
+            // carries no nested arm takes the byte-identical
+            // second-level-only path. A stale install skips under the
+            // same generation-exact backing consult — the pair's
+            // lifecycle is unified. Failures propagate through
+            // `map_iommu_error` verbatim (the not-transactional shape —
+            // earlier rows persist, an idempotent re-run completes the
+            // rest).
+            if crate::iommu::domain_fl_capable(did) {
+                let sf = self
+                    .sharedframe_object(sf_id)
+                    .ok_or(DmaDomainError::CapSpace("SharedFrame object missing"))?;
+                for install in sf.installed().iter().flatten() {
+                    if self.frame_object_at(install.frame).is_none() {
+                        continue;
+                    }
+                    match crate::iommu::map_domain_fl(
+                        bdf,
+                        did,
+                        crate::iommu::Gva(install.user_vaddr),
+                        crate::iommu::Gpa(install.gpa),
+                        install.leaf_pages as u64 * 4096,
+                        crate::iommu::DmaPerms {
+                            read: true,
+                            write: install
+                                .dma
+                                .map(|d| {
+                                    (d.mapping.perms & crate::dma_domain::DMA_PERM_WRITE) != 0
+                                })
+                                .unwrap_or_else(|| {
+                                    (install.map_flags & crate::syscall::FRAME_MAP_WRITE) != 0
+                                }),
+                        },
+                    ) {
+                        Ok(()) | Err(crate::iommu::IommuError::AlreadyMapped) => {}
+                        Err(err) => return Err(map_iommu_error(err)),
+                    }
+                }
+            }
             // Every member of the bound device-set has its
             // context-table slot (re-)programmed under the domain —
             // the same legal same-domain re-point
@@ -8789,6 +8941,48 @@ impl CapabilitySpace {
                     "bound device-set exceeds the program record bound",
                 ));
             }
+            // w9-iommu-nested-shadow: the FL leg runs the REAL
+            // machinery under test — the shadow ledger is pure
+            // record-keeping, so the cfg(test) mirror calls the same
+            // `map_domain_fl` production does (the hardware leg that
+            // has no fixture is the FLPT leaf write, parked inside the
+            // machinery itself). Pins stage the manager-side domain +
+            // capable covering unit; without a fixture the consult
+            // fails closed and the door is byte-identical to the
+            // second-level-only path. The same generation-exact
+            // backing filter as `programmed`'s count decides which
+            // installs plant.
+            if crate::iommu::domain_fl_capable(did) {
+                let sf = self
+                    .sharedframe_object(sf_id)
+                    .ok_or(DmaDomainError::CapSpace("SharedFrame object missing"))?;
+                for install in sf.installed().iter().flatten() {
+                    if !self.slot_matches_handle(CapType::Frame, install.frame) {
+                        continue;
+                    }
+                    match crate::iommu::map_domain_fl(
+                        bdf,
+                        did,
+                        crate::iommu::Gva(install.user_vaddr),
+                        crate::iommu::Gpa(install.gpa),
+                        install.leaf_pages as u64 * 4096,
+                        crate::iommu::DmaPerms {
+                            read: true,
+                            write: install
+                                .dma
+                                .map(|d| {
+                                    (d.mapping.perms & crate::dma_domain::DMA_PERM_WRITE) != 0
+                                })
+                                .unwrap_or_else(|| {
+                                    (install.map_flags & crate::syscall::FRAME_MAP_WRITE) != 0
+                                }),
+                        },
+                    ) {
+                        Ok(()) | Err(crate::iommu::IommuError::AlreadyMapped) => {}
+                        Err(err) => return Err(map_iommu_error(err)),
+                    }
+                }
+            }
             let mut packed_devices: heapless::Vec<u32, MAX_DMA_PROGRAMMED_DEVICES> =
                 heapless::Vec::new();
             let _ = packed_devices.push(pack_dma_device_bdf(bdf));
@@ -8950,6 +9144,20 @@ impl CapabilitySpace {
                         Ok(None) => {}
                         Err(err) => return Err(map_iommu_error(err)),
                     }
+                    // w9-iommu-nested-shadow: the shadowed first-level
+                    // twin drains in the same hold, by the same claim
+                    // tuple `(gpa, len)` — drain-by-record, never
+                    // capability-gated (F-IOMMU-1-13 mirrored: the
+                    // subtractive op must also cover records planted
+                    // before coverage re-pointed off a nested arm).
+                    match crate::iommu::unmap_domain_fl(
+                        did,
+                        crate::iommu::Gpa(dma.mapping.iova),
+                        dma.mapping.len,
+                    ) {
+                        Ok(_) => {}
+                        Err(err) => return Err(map_iommu_error(err)),
+                    }
                 }
             }
             // The program proof clears LAST under the hold — a mid-door
@@ -9072,6 +9280,35 @@ impl CapabilitySpace {
                     })
                     .count() as u64
             };
+            // w9-iommu-nested-shadow: the FL twin drains under the same
+            // hold through the real `unmap_domain_fl` (the ledger is
+            // pure record — pins may stage a manager-side domain and
+            // observe the drain). The only absorbed class is
+            // `DomainNotFound`: pins that never staged a manager domain
+            // take the same absent-twin skip the SL model's `Ok(None)`
+            // arm mirrors. Every other class propagates through
+            // `map_iommu_error` — the production arm's typed surface
+            // verbatim. Never capability-gated.
+            {
+                let did = crate::iommu::DmaDomainId(domain.iommu_domain.expect("stamped above"));
+                let sf = self
+                    .sharedframe_object(sf_id)
+                    .ok_or(DmaDomainError::CapSpace("SharedFrame object missing"))?;
+                for install in sf.installed().iter().flatten() {
+                    let Some(dma) = &install.dma else {
+                        continue;
+                    };
+                    match crate::iommu::unmap_domain_fl(
+                        did,
+                        crate::iommu::Gpa(dma.mapping.iova),
+                        dma.mapping.len,
+                    ) {
+                        Ok(_) => {}
+                        Err(crate::iommu::IommuError::DomainNotFound) => {}
+                        Err(err) => return Err(map_iommu_error(err)),
+                    }
+                }
+            }
             self.sharedframe_object_mut(sf_id)
                 .ok_or(DmaDomainError::CapSpace("SharedFrame object missing"))?
                 .clear_dma_programmed();
@@ -9299,6 +9536,60 @@ impl CapabilitySpace {
                                     did,
                                     crate::iommu::Iova(old_row.iova),
                                     crate::iommu::Hpa(hpa),
+                                    old_row.len,
+                                    crate::iommu::DmaPerms {
+                                        read: (new_row_perms
+                                            & crate::dma_domain::DMA_PERM_READ)
+                                            != 0,
+                                        write: (new_row_perms
+                                            & crate::dma_domain::DMA_PERM_WRITE)
+                                            != 0,
+                                    },
+                                ) {
+                                    Ok(()) => break,
+                                    Err(crate::iommu::IommuError::PermissionDenied) => {
+                                        continue
+                                    }
+                                    Err(_) => break,
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            // w9-iommu-nested-shadow (corr F-W9INS-REV-1): the shadowed
+            // first-level record moves in lockstep with the claim row
+            // it mirrors — drain-by-record `(gpa, len)` at the
+            // pre-widen tuple, then re-plant at the widened word
+            // through the first still-assigned member of the recorded
+            // device-set (the SL leg's member semantics verbatim:
+            // `PermissionDenied` falls through to the next member,
+            // every other error fails closed). `gva = user_vaddr` is
+            // the first-level input. The `domain_fl_capable` consult
+            // gates only the re-plant — a drain still runs whenever a
+            // ledger exists (records planted under an earlier capable
+            // coverage must retire too).
+            #[cfg(any(feature = "iommu-program", test))]
+            if row_found {
+                if let Some(did) = stamped_did {
+                    let did = crate::iommu::DmaDomainId(did);
+                    let members = self
+                        .sharedframe_object(sf_id)
+                        .map(|sf| sf.dma_programmed_devices())
+                        .unwrap_or([None; MAX_DMA_PROGRAMMED_DEVICES]);
+                    if members.iter().any(|member| member.is_some()) {
+                        let _ = crate::iommu::unmap_domain_fl(
+                            did,
+                            crate::iommu::Gpa(old_row.iova),
+                            old_row.len,
+                        );
+                        if crate::iommu::domain_fl_capable(did) {
+                            for member in members.iter().flatten() {
+                                match crate::iommu::map_domain_fl(
+                                    unpack_dma_device_bdf(*member),
+                                    did,
+                                    crate::iommu::Gva(m.user_vaddr),
+                                    crate::iommu::Gpa(old_row.iova),
                                     old_row.len,
                                     crate::iommu::DmaPerms {
                                         read: (new_row_perms
@@ -10091,6 +10382,15 @@ impl CapabilitySpace {
                     crate::iommu::Iova(dma.mapping.iova),
                     dma.mapping.len,
                 );
+                // w9-iommu-nested-shadow: the shadowed first-level twin
+                // dies in the same drop — drain-by-record `(gpa, len)`,
+                // capability never consulted (a record planted under a
+                // nested arm must drain after any coverage re-point).
+                let _ = crate::iommu::unmap_domain_fl(
+                    crate::iommu::DmaDomainId(did),
+                    crate::iommu::Gpa(dma.mapping.iova),
+                    dma.mapping.len,
+                );
             }
             if let Some(frame) = self.frame_object_mut(dma.mapping.frame_ref) {
                 frame.dma_ref_count = frame.dma_ref_count.saturating_sub(1);
@@ -10288,6 +10588,49 @@ impl CapabilitySpace {
                             did,
                             crate::iommu::Iova(dma.mapping.iova),
                             crate::iommu::Hpa(hpa),
+                            dma.mapping.len,
+                            crate::iommu::DmaPerms {
+                                read: true,
+                                write: (perms & crate::dma_domain::DMA_PERM_WRITE) != 0,
+                            },
+                        ) {
+                            Ok(()) => break,
+                            Err(crate::iommu::IommuError::PermissionDenied) => continue,
+                            Err(_) => break,
+                        }
+                    }
+                }
+            }
+        }
+        // w9-iommu-nested-shadow: the shadowed first-level twin narrows
+        // in lockstep — drain-by-record `(gpa, len)` then re-plant at
+        // the narrowed word through the first still-assigned member of
+        // the recorded device-set (the SL leg's member semantics
+        // verbatim, with `gva = user_vaddr` the first-level input).
+        // The door-side consult decides: coverage carrying no nested
+        // arm has no ledger to maintain, so the leg no-ops — while a
+        // drain still runs whenever a ledger exists (records planted
+        // under an earlier capable coverage must retire too).
+        #[cfg(any(feature = "iommu-program", test))]
+        if let Some(did) = stamped_did {
+            let did = crate::iommu::DmaDomainId(did);
+            let members = self
+                .sharedframe_object(sf_id)
+                .map(|sf| sf.dma_programmed_devices())
+                .unwrap_or([None; MAX_DMA_PROGRAMMED_DEVICES]);
+            if members.iter().any(|member| member.is_some()) {
+                let _ = crate::iommu::unmap_domain_fl(
+                    did,
+                    crate::iommu::Gpa(dma.mapping.iova),
+                    dma.mapping.len,
+                );
+                if crate::iommu::domain_fl_capable(did) {
+                    for member in members.iter().flatten() {
+                        match crate::iommu::map_domain_fl(
+                            unpack_dma_device_bdf(*member),
+                            did,
+                            crate::iommu::Gva(m.user_vaddr),
+                            crate::iommu::Gpa(dma.mapping.iova),
                             dma.mapping.len,
                             crate::iommu::DmaPerms {
                                 read: true,

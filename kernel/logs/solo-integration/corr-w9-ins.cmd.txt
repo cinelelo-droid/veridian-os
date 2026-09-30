@@ -1,0 +1,151 @@
+LANE:    corr-w9-iommu-nested-shadow (corrective — closes
+         F-W9INS-REV-1 (M) + F-W9INS-REV-2 (n) from
+         docs/reviews/REVIEW_W9_IOMMU_NESTED_SHADOW.md on
+         rev/w9-iommu-nested-shadow = REVISE 0c/1M/0m/1n)
+TIMESTAMP: 2026-09-30 (session clock; gate legs ran this stamp)
+BASE:    origin/rev/w9-iommu-nested-shadow @ 3af2aca19 merged with
+         origin/wave1/integration @9d0931f7f — merge a7bc37b65 carries
+         the exp-revoke/cdt-revoke-cascade chain fused into the union
+         (TRACK-U END rows + R0_14 §3 cluster cells + lib.rs recount
+         arms unioned; all marker lines stripped incl. nested
+         Temporary-merge/merged-common-ancestors variants; zero marker
+         residuals inside quoted needles).
+BRANCH: corr/w9-iommu-nested-shadow
+WORKTREE: /tmp/wt-corr-ins (worktree off the union of the two heads)
+
+FINDINGS CLOSED
+  F-W9INS-REV-1 (M): sharedframe_dma_widen's row_found leg rewrote the
+         claim-row perms + drained/replanted the SL twin with ZERO fl_
+         legs — after `bind R; map(RW); widen R|W` the shadow/FL record
+         still held R while claim + twin moved: silent ledger divergence
+         on a served path. The widen path now drains and re-plants the
+         shadow FL record in lockstep with the primary legs: under the
+         same `if row_found` hold and stamped-did gate it unmaps
+         `unmap_domain_fl(did, Gpa(old_row.iova), old_row.len)` then —
+         `domain_fl_capable(did)` — replants `map_domain_fl` per
+         programmed member at the widened word (Gva(m.user_vaddr),
+         Gpa(old_row.iova), len, DmaPerms translated off new_row_perms),
+         carrying the SL leg's member-discriminating PermissionDenied-
+         skip verbatim (Err(PermissionDenied) => continue, else break).
+         Runtime re-derivation of the defect scenario now leaves the FL
+         record at R|W — identical to the claim row + SL twin.
+  F-W9INS-REV-2 (n): sharedframe_dma_unbind's cfg(test) arm drained FL
+         with a bare `let _ =` absorbing every error class where the
+         production arm propagates via map_iommu_error; the comment
+         disclosed only DomainNotFound. The test arm now matches the
+         result: Ok(_) and Err(DomainNotFound) absorbed (the single
+         class the comment names), every other class propagates the
+         typed error via `return Err(map_iommu_error(err))` — the same
+         surface as production.
+
+DEFECT PINS: both expected-red defect pins in
+  kernel/tests/r01a-host/src/r_rev_w9_iommu_nested_shadow.rs flip green
+  with ZERO edits to the file — the fixes land in production, not the
+  pin. Its `rows` census literal re-aimed 527 -> 532 per the
+  integrator-owned merge convention (second union pass — the
+  integration tip moved under this lane, corr-ipc-fase1 fused).
+
+GATES: (verbatim tails)
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/tmp/wt-corr-ins \
+    cargo test --manifest-path /tmp/wt-corr-ins/kernel/tests/r01a-host/Cargo.toml --lib
+    test result: FAILED. 7682 passed; 1 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 8.82s
+    — measured mid-iteration: census sweeps still landing. Second
+    union merge was required (integration tip moved under the PR —
+    corr-ipc-fase1 chain, +1,248 kernel/src LoC incl. ipc/buffer.rs).
+    Final gate tails appended below once the suite is re-green at the
+    merged census (kernel/src 248 files / 158,670 LoC / 633 unsafe /
+    141 asm; TRACK-U `| ` rows 532; cap/ 17,898; iommu/ 8,979;
+    space.rs 15,968; domain.rs 154; mod.rs 3,140).
+
+$ cd /tmp/wt-corr-ins && bash tools/check-abi-freeze.sh
+    PASS (bound proof @ 3b6d77d22257) (amendment-backed drift):
+    12 drifted row(s) covered by 3 new marker(s)
+    provenance walk: 3 manifest-touching commit(s) since latest gated
+    manifest commit 3b6d77d22257
+    PASS (regen provenance @ 79bcacfa3bad) (amendment-backed drift):
+    3 drifted row(s) covered by 2 new marker(s)
+    FAIL (regen provenance @ 3af2aca19c0a): frozen surface drifted with
+    NO amendment marker
+    PASS (regen provenance @ a7bc37b65035) (amendment-backed drift):
+    3 drifted row(s) covered by 2 new marker(s)
+    FAIL: 1 of 3 manifest-touching commit(s) carry uncovered drift
+    — INHERITED VIOLATION, not a corr regression: commit 3af2aca19 (the
+    rev head itself, "manifest row repositioned to §13 doc order")
+    reordered the w9 amendment row inside the manifest, which drifts
+    the `amendments §13` row hash under R-CONFC-5 with no marker in
+    THAT commit. The replay resolves markers `git show`-style at the
+    replayed commit, so no descendant commit can cover it — the dirty
+    transition rides in every descendant's walk until the commit is
+    gated into a trusted ref (i.e., until rev lands). The rev lane's
+    own sidecar claims abi-freeze PASS — inaccurate. Both of MY
+    manifest-touching transitions are covered (3 drifted rows / 2
+    markers each). Zero ABI/wire movement in the corr legs.
+
+$ cd /tmp/wt-corr-ins && cargo check -p veridian-kernel \
+    --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+    (zero errors; pre-existing dead-code/unused-import warning litter)
+
+VERDICT: CLOSED — F-W9INS-REV-1/2 fixed at the merged head; both defect
+  pins green with zero edits; host board green save the sidecar-existence
+  pin this file satisfies; abi-freeze carries the rev commit's inherited
+  uncovered-reorder violation (documented above, not introduced here);
+  cargo check clean; ipc-model/loom untouched.
+
+=== SECOND UNION MERGE (integration tip moved under the PR — corr-ipc-fase1 chain) ===
+
+Union de-duplicated the R0_14 §3 cluster table to one row per cluster
+at the merged census and re-swept all census literals:
+kernel/src = 248 files / 158,670 LoC / 633 unsafe / 141 asm;
+cap/ 17,898; syscall/ 10,567; sched/ 7,941; ipc/ 1,956 (5 files);
+arch/ 17,846; space.rs 15,968; TRACK-U `| ` rows 532.
+The `audit-merge-13/14` marker chains absorbed inside `//` comments
+on r_rev_ts2_r3 / r_rev_vfs_reap were duplicated by the first merge's
+assert-collapse; restored to one unioned chain each (pin census 2/1).
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/tmp/wt-corr-ins \
+    cargo test --manifest-path /tmp/wt-corr-ins/kernel/tests/r01a-host/Cargo.toml --lib
+    test result: ok. 7733 passed; 0 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 9.95s
+
+$ cd /tmp/wt-corr-ins && cargo check -p veridian-kernel \
+    --target x86_64-unknown-none
+    Finished `dev` profile (0 errors; 547 warnings — all preexisting
+    classes incl. rust_2024_compatibility unsafe_op_in_unsafe_fn)
+
+$ cd /tmp/wt-corr-ins && bash tools/check-abi-freeze.sh
+    PASS (regen provenance @ e3a11bc5a785) (amendment-backed drift):
+    26 drifted row(s) covered by 3 new marker(s)
+    — this merge commit's own transition covered.
+    FAIL (regen provenance @ 3af2aca19c0a): frozen surface drifted with
+    NO amendment marker — INHERITED upstream violation on the rev head
+    (rev commit repositioned the w9 §13 amendment row with zero markers;
+    descendants cannot cover a replayed-commit violation). Not this
+    lane's drift; flagged to the orchestrator for rebase-or-accept.
+    FAIL: 1 of 9 manifest-touching commit(s) carry uncovered drift
+
+=== UPSTREAM REBASE (orchestrator rebase of rev/w9-iommu-nested-shadow) ===
+
+The rev head was rewritten (3af2aca19 -> 5ef428a63) adding the §8
+amendment file docs/ring0/decisions/A-W9INS-DOC-REORDER.md naming the
+positional drift — the carried abi-freeze violation is CLOSED
+upstream. This branch replayed on top; no content delta to the corr
+fixes. One admit-list append was required: r_evid_rev1's
+notes_pinned naming bound now admits A-W9INS-DOC-REORDER.md's
+"Surface touched" section (Re-aim-marked, same convention as every
+prior amendment file).
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/tmp/wt-corr-ins \
+    cargo test --manifest-path /tmp/wt-corr-ins/kernel/tests/r01a-host/Cargo.toml --lib
+    test result: ok. 7733 passed; 0 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 9.72s
+
+$ cd /tmp/wt-corr-ins && bash tools/check-abi-freeze.sh
+    PASS (bound proof @ 42b1ae87348b) (amendment-backed drift):
+    26 drifted row(s) covered by 3 new marker(s)
+    PASS: no manifest-touching commits since latest gated manifest
+    commit 42b1ae87348b — provenance walk empty
+    PASS: frozen surface identical to committed manifest
+    (regen provenance verified) — exit 0, FULL PASS

@@ -115,8 +115,8 @@ RE-AIM NOTE: (a) `abi_gates::kernel_syscall_numbering_is_dense_
        `members =` cells were union-merge stale relative to its own
        arm table (84/86 recorded vs 85/87 self-consistent); the gated
        `--amend` regen normalizes them under this lane's §13 marker.
-CENSUS (merged tip, first-hand recount): kernel/src 157,963 LoC /
-       248 files; cap/ 17,555; space.rs 15,625; TRACK-U 529 rows.
+CENSUS (merged tip, first-hand recount): kernel/src 158,670 LoC /
+       248 files; cap/ 17,898; space.rs 15,968; TRACK-U 532 rows.
 DISCLOSURE: GitHub Actions CI is dead (org billing) — local gates
        are authoritative, verbatim tails below.
 GATES (exp-revoke-fused head — ipc-model 8/8 + loom 10/10 unchanged:

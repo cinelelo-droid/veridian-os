@@ -7549,7 +7549,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // under the domain — A-D1-11 widened the program coverage
             // from the named device to the whole bound device-set, RSI
             // naming the anchor member; the window stamps the set so
-            // later installs plant their SLPT twin at map. RAX = 0
+            // later installs plant their SLPT twin at map. Re-aim
+            // (w9-iommu-nested-shadow): on nested-capable coverage
+            // (ECAP.NEST && ECAP.ECS on every covering unit) the door
+            // family also plants each bound install's shadowed
+            // first-level record — the record-class leg; coverage
+            // without the arm takes the second-level-only path.
+            // RAX = 0
             // (RDX = installs programmed) / DMA-family typed code.
             let caller_root = match current_cspace_root() {
                 Ok(root) => root.object_handle(),
