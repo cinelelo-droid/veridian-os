@@ -568,6 +568,10 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut ept_repeat = 0u64;
     let mut unsupported_msr = 0u64;
     let mut guest_bytes = 0u64;
+    // W8 (sparse-init-null): the 8254 ch2 counter the guest's
+    // `pit_calibrate_tsc` polls — one tick per serviced exit at the
+    // service-latency rate (see `Pit2`).
+    let mut pit2 = con::Pit2::new();
     while exits < con::MAX_CONSUMER_EXITS {
         let mut exit = 0u64;
         let mut p0 = 0u64;
@@ -589,6 +593,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                     continue;
                 }
                 exits += 1;
+                pit2.tick();
                 match exit {
                     VCPU_RUN_EXIT_IO => {
                         let port = con::io_port(p0);
@@ -608,6 +613,12 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 // 16550 SCR — the serial-core probe
                                 // writes a byte and reads it back.
                                 uart_scratch = p1;
+                            } else if port == con::PIT_MODE_PORT {
+                                pit2.write_mode();
+                            } else if port == con::PIT2_DATA_PORT {
+                                pit2.write_data(p1);
+                            } else if port == con::PORT_B {
+                                pit2.write_gate(p1);
                             }
                         } else {
                             let v = if port == 0x61 {
@@ -617,11 +628,6 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 let out_bit = (pit_count & 1) << 5;
                                 pit_count = pit_count.wrapping_add(1);
                                 out_bit
-                            } else if port == 0x42 {
-                                // PIT ch2 data — a rolling byte so the
-                                // calibration window measures time.
-                                pit_count = pit_count.wrapping_add(1);
-                                pit_count & 0xFF
                             } else if port == con::SERIAL_PORT + 7 {
                                 uart_scratch
                             } else if port == con::SERIAL_PORT + 2 {
@@ -632,6 +638,8 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 0xB0
                             } else if (con::SERIAL_PORT..=con::SERIAL_PORT + 7).contains(&port) {
                                 con::uart_in(port)
+                            } else if port == con::PIT2_DATA_PORT {
+                                pit2.read()
                             } else {
                                 con::bus_in_default(con::io_size(p0))
                             };
@@ -656,22 +664,41 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                     }
                     VCPU_RUN_EXIT_MSR => {
                         let msr = con::msr_index(p0);
+                        // W8 (sparse-init-null): name the park bound —
+                        // the MSR census maps which registers the guest
+                        // pokes immediately before `native_halt`.
+                        print("[vmm_smoke] w8 msr ");
+                        print(if con::msr_is_write(p0) { "w" } else { "r" });
+                        print_hex(u64::from(msr));
+                        if con::msr_is_write(p0) {
+                            print("=");
+                            print_hex(p1);
+                        }
+                        print("\n");
                         if con::msr_is_write(p0) {
                             match con::msr_write_kind(msr) {
                                 con::MsrWrite::Efer => {
-                                    // W7 (linux-guest-init): swallow
-                                    // the door write — a verbatim
-                                    // authored EFER wedges the nested
-                                    // entry at the CR0.PG commit (the
-                                    // L0 normalizes the LMA the authored
-                                    // word can't carry). The live field
-                                    // composes LMA off LME&&PG itself;
-                                    // the shadow stays so `rdmsr`
-                                    // replies see the authored word.
-                                    print("[vmm_smoke] w7 efer write swallowed ");
-                                    print_hex(p1);
-                                    print("\n");
+                                    // Union (corr-w8-sparse-init-null
+                                    // + corr-w7-linux-guest-init):
+                                    // forward the door write again —
+                                    // the swallow existed because a
+                                    // verbatim authored EFER wedged
+                                    // nested entry at the CR0.PG
+                                    // commit, but under the unioned
+                                    // `sreg_effective` compose the VMX
+                                    // layer strips LMA off the door
+                                    // word and re-derives it from
+                                    // authored LME && landed CR0.PG,
+                                    // so the forward is now safe AND
+                                    // lands the authored SCE/LME/NXE
+                                    // the swallow dropped. The shadow
+                                    // stays so `rdmsr` replies see the
+                                    // authored word.
                                     efer = p1;
+                                    if vcpu_sreg_write(vcpu_cptr, VCPU_SREG_EFER, p1).is_err() {
+                                        print("[vmm_smoke] w8 efer write failed\n");
+                                        break;
+                                    }
                                 }
                                 con::MsrWrite::FsBase => {
                                     fs_base = p1;

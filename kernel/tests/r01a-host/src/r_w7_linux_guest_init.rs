@@ -184,7 +184,11 @@ mod tests {
             "earlycon=uart,io,0x3f8,115200 nokaslr",
             "pit_count",
             "uart_scratch",
-            "w7 efer write swallowed",
+            // Re-aim (corr-w8-sparse-init-null): the unioned merge
+            // replaced the carrier swallow with w8's door-forward —
+            // the leg now forwards the authored word through
+            // `vcpu_sreg_write` while the VMX layer re-derives LMA.
+            "w8 efer write failed",
             "0x8000_0021",
             "fn dump_guest_state",
         ] {
