@@ -11291,6 +11291,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w8_sparse_init_null", /* Re-aim (rev-w8-sparse-init-null): review pin mod admitted sorted */
         "r_rev_w9_iommu_nested_shadow", /* Re-aim (rev-w9-iommu-nested-shadow): review pin mod admitted sorted */
         "r_rev_w10_ddenv", /* Re-aim (rev-w10-ddenv-effective-scope): review pin mod admitted sorted */
+        "r_rev_w11_virtio_blk", /* Re-aim (rev-w11-virtio-blk): review pin mod admitted sorted */
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
 
 
@@ -12043,6 +12044,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w1-reclaim-thread |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         "| w1-vmx-exec-kvm |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (merge-w1-vmx-exec-kvm): lane ledger row admitted sorted */
         "| w10-ddenv-effective-scope |", /* Re-aim (w10-ddenv-effective-scope): lane ledger row admitted sorted */
+        "| w11-virtio-blk-rev |", /* Re-aim (rev-w11-virtio-blk): this lane's ledger row admitted sorted */
         "| w2-choreo-pool-headroom |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-choreo-pool-headroom): lane ledger row admitted sorted */
         "| w2-i3b-kvm-intel |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-i3b-kvm-intel): lane ledger row admitted sorted */
         "| w2-sharedframe-d1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-sharedframe-d1): lane ledger row admitted sorted */
@@ -15230,3 +15232,15 @@ pub mod r_corr_ipc_fase2;
 // Decl appended at END — every prior END-reaching reader carries
 // the successor_admits hatch.
 pub mod r_w11_virtio_blk;
+
+// Lane `rev-w11-virtio-blk` — the hostile independent review of the
+// virtio-blk lane (PR #129 -> wave1/integration @ 4a50e8145): every
+// claim re-derived at the merged head; verdict REVISE (0c/0M/4m/2n).
+// Green pins: merge surface, engine reuse, PCI wiring, the index-0
+// flat-window claim re-derived from cap/space.rs, K-log needles,
+// bookkeeping. Expected-red defect_* pins assert the correct state
+// per finding (docs/reviews/REVIEW_W11_VIRTIO_BLK.md) — green only
+// when corr fixes land. Review pin:
+// kernel/tests/r01a-host/src/r_rev_w11_virtio_blk.rs; sidecar at
+// kernel/logs/solo-integration/rev-w11-virtio-blk.cmd.txt.
+pub mod r_rev_w11_virtio_blk;

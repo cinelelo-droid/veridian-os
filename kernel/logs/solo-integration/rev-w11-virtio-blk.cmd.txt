@@ -1,0 +1,61 @@
+TIMESTAMP  2026-09-30T16Z (UTC)
+RUNNER     devin session devin-ca88806158204b22bddbbfaaccb2fbd6
+BASE       wave1/integration @ 4a50e814587b018c56ae7b154bbac2ded512ca07
+BRANCH     feat/rev-w11-virtio-blk (branched at lane head origin/feat/w11-virtio-blk @ 115e72ec4)
+COMMITS    this lane adds: docs/reviews/REVIEW_W11_VIRTIO_BLK.md,
+           kernel/tests/r01a-host/src/r_rev_w11_virtio_blk.rs,
+           kernel/logs/solo-integration/rev-w11-virtio-blk.cmd.txt;
+           lib.rs END decl + sorted MODS/ROWS admits;
+           TRACK-U END row | w11-virtio-blk-rev |
+VERDICT    REVISE — 0c/0M/4m/2n (F-W11VB-REV-1..6)
+SCOPE      hostile, read-only on production + lane files; every PR-129
+           claim re-derived from the merged head. Merge verified:
+           merge-base(feat/w11-virtio-blk, origin/wave1/integration)
+           == 4a50e8145 (the pinned base).
+EVIDENCE   vmm_smoke/src/virtio/blk.rs (395-612 service, 438/591
+           status-desc ruling gap, 485-491 gated-type table);
+           vmm_smoke/src/linux_leg.rs (660-667 cf8/cfc decode, 672-679
+           bar3_span, 726-729/801-803 misindexed splices, 736-777
+           commit path, 812-867 w11_service, 1059-1074+997-1033
+           mint-time root-slot maps, 1263-1332 flat window + hole,
+           1370-1397 set_mem_gap + w11_present, 1645-1657 per-exit
+           poll, 1746-1867 I/O dispatch, 1995-2058 notify/dead arm);
+           kernel/src/cap/space.rs:2646 (cptr_has_remaining_bits —
+           index-0 nested cap unresolvable, claim TRUE);
+           vmm_smoke/src/virtio/queue.rs (647-662 check_buffer,
+           767-839 walk_chain, 846-900 walk_indirect, 819 early
+           return -> last TableKind::Direct is the shell);
+           kernel/logs/w11-virtio-blk/carrier-release.host-smp1-m512.log
+           (flat window :5139, disk committed :5144, virtio-blk
+           present :5145, guest park :69140, w9 census rip
+           :73054 — identical to w9 log :75198);
+           lib.rs:10632-10634 admit-table convention;
+           docs/adr/W11_VIRTIO_BLK.md (:52 LegDisk, :104 log bounded);
+           docs/tracku/W11_VIRTIO_BLK.md (:113-117 parked probe).
+GATES      1) cd /tmp && RUST_MIN_STACK=16777216
+           R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os cargo test
+           --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+           --lib
+             head 7227 pass / 639 fail / 19 ignored pre-existing
+             (all sibling-lane census literals — zero w11/virtio/blk
+             failures; classified expected-red drift, not chased);
+             +6 expected-red defect_*_w11vb_rev* this lane.
+           2) cargo test --lib r_w11_virtio_blk — 25/25 green.
+           3) cargo test --lib r_rev_w11_virtio_blk — green pins pass,
+             6 defect pins expected-red (assert the correct state;
+             green only on corr fix, zero downstream edits).
+           4) bash tools/check-abi-freeze.sh — PASS (zero
+             kernel/src/shared/abi bytes moved by either lane).
+           5) cargo check -p vmm_smoke --target x86_64-unknown-none —
+             clean.
+           6) rustfmt --check on the pin file — clean.
+EXPECTED-RED defect_m_w11vb_rev1_zero_len_status_desc_must_rule
+           (blk.rs:438/591), defect_m_w11vb_rev2_type_table_boundaries
+           (blk.rs:485-491), defect_m_w11vb_rev3_bar3_splice_lane_index
+           (linux_leg.rs:726-729/801-803),
+           defect_m_w11vb_rev4_mods_rows_self_admit (lib.rs MODS/ROWS),
+           defect_n_w11vb_rev5_bar3_bounds_unnamed
+           (linux_leg.rs:710-721/2044-2058 vs ADR),
+           defect_n_w11vb_rev6_adr_names_legdisk (ADR:52/104).
+           Inherited census reds (sibling lanes' frozen literals):
+           classified, not chased.
