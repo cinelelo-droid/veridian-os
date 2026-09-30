@@ -1,4 +1,14 @@
 # Lane ipc-fase4-bound-notifications — gate log
+# TIMESTAMP: 2026-09-30 (UTC, session window)
+# RUNNER:    devin worktree lane impl-ipc-fase4 @ /home/ubuntu/repos/veridian-os
+# BASE:      origin/wave1-integration @ 543a394fd
+# BRANCH:    feat/ipc-fase4
+# COMMITS:   4dcbaed4b (single lane commit)
+# SCOPE:     kernel/src/{cap/space.rs,ipc/notification.rs,sched/{tcb,scheduler}.rs,
+#            syscall/{abi,helpers,mod}.rs}; shared/src/{syscall_abi,slot_layout}.rs;
+#            libveridian; all userland signal() callers; ipc-model (model+explore+loom);
+#            r01a-host r_ipc_fase4 + lib.rs admits; docs/{adr,tracku,ring0};
+#            conformance manifest; TRACK-U END row; this sidecar.
 # Worktree: /home/ubuntu/repos/veridian-os  Branch: feat/ipc-fase4
 # Base: origin/wave1/integration
 #
