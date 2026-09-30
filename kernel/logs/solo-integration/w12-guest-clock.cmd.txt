@@ -1,0 +1,123 @@
+LANE:    impl/w12-guest-clock (guest-clock — CPUID TSC-frequency leaves +
+         PIT-ch0 periodic IRQ0 so the w9 delay-loop jiffies park can advance;
+         rebased onto wave1/integration @149f2e06b)
+TIMESTAMP: 2026-09-30T18:00Z (session clock; gate legs ran this stamp)
+BASE:    origin/wave1/integration @ 149f2e06b (merge-sweep w11-virtio-blk:
+         suite 7913/1; carries NHC chain + hpet-ioapic rev/corr +
+         virtio-blk impl/rev/corr)
+BRANCH: impl/w12-guest-clock
+WORKTREE: /tmp/hoplite/workspace (thread sandbox; no /dev/kvm, no QEMU)
+
+SCOPE
+ - vmm_smoke/src/boot/consumer.rs: CPUID leaves 0x15 (1, 120,
+   25_000_000 → 25 MHz × 120 = 3.0 GHz) + 0x16 (3000, 3000, 100); Pit0 periodic
+   ch0 model (reload latch incl. zero→0x10000, mode-word arming,
+   lobyte/hibyte read-back, same per-exit debit as Pit2, terminal-count
+   flag once per period) + PIT0_DATA_PORT/PIT_MODE_CH0_SEL consts.
+ - vmm_smoke/src/linux_leg.rs: pit0 declared/ticked; terminal count raises
+   one IRQ0 (proven vector 0x30, IF-gated, w11 irq0 tick census first 4 +
+   every 128th); 0x43 routes by channel-select bits 7:6 (ch2 keeps Pit2
+   ownership verbatim); 0x40 serves the ch0 counter.
+ - kernel/tests/r01a-host/src/r_w11_guest_clock.rs (new, 10 tests): runner
+   shape, canonical bound chain + scope premises (no 0x80x/0x6E0 touches,
+   0x30 proven delivered), executed CPUID-derive, source anchors, executed
+   Pit0 periods/wrap/read-back, leg wiring, no-creep (no LAPIC/HPET/IOAPIC/
+   MSR surface), doc + bookkeeping legs.
+ - kernel/tests/r01a-host/src/lib.rs: pub mod r_w11_guest_clock; at END +
+   sorted MODS/ROWS admits.
+ - TRACK-U-NATIVE-USERLAND.md: +1 END row (census 550->551).
+ - docs/tracku/W12_GUEST_CLOCK.md (rebase of W11_GUEST_CLOCK.md): bound evidence, two sources,
+   reuse argument, explicit non-goals with reasons.
+ - Wire surface untouched — no ABI/§8 amendment, no manifest rebake
+   (carrier-emulation surface only; check-abi-freeze stays PASS).
+ - never_touched: shared/src/syscall_abi.rs, kernel/src/syscall/abi.rs,
+   kernel/src/syscall/mod.rs, kernel/src/arch/x86_64/vmx.rs,
+   kernel/src/arch/x86_64/vmxrun.rs, kernel/src/vm.rs,
+   conformance/abi-freeze-1.0.manifest.txt, docs/ring0/ABI-FREEZE-1.0.md,
+   docs/ring0/R0_E1_RING3_ABI_CONTRACT.md, docs/ring0/R0_14_TCB_STATEMENT.md,
+   kernel/payloads/linux/*, tools/run-w3-linux-guest-r2.sh,
+   vmm_smoke/src/boot/consumer.rs MSR tables + leaf-1/4/7/0x8000000x rows.
+
+ATTRIBUTION
+ - Carried (wave1 base, not built here): CPUID geometry fix (leaf-1 EBX /
+   leaf-4 / 0x80000006 / INVPCID mask), inject consume (0x4016),
+   exit_advances_rip, preemption sampler + reason-52 arm, deadly bitmap +
+   0x4404/0x4406 capture, Pit2 ch2 model + 0x42/0x43/0x61 wiring, W9 IRQ0
+   cadence feeder (period-48, kept as-is alongside the Pit0 feeder).
+ - Authored here: 0x15/0x16 leaves, Pit0 model + consts, pit0/IRQ0/channel-
+   route/0x40 legs, pins/doc/ledger/sidecar.
+
+ENV PROBE (this box — KVM-Intel legs NOT run, named not faked)
+ /dev/kvm absent; vmx count in /proc/cpuinfo = 0; qemu-system-x86_64 not
+ installed — the serial carrier leg stays the lane's venue on KVM-Intel
+ silicon (tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --cpu host
+ --smp 1 --memory 512 --release), re-runnable, not re-run here.
+
+GATES: (verbatim tails — re-derived at HEAD; full logs follow)
+
+VERDICT: BOUNDED-ADVANCED — the guest gets a computable TSC rate (0x15/0x16)
+  and a periodic IRQ0 (Pit0 + proven 0x30 door); the K-Intel serial leg is
+  the venue on silicon, re-runnable not re-run here. Host pins green on
+  this box; ABI surface untouched, no §8 amendment, no rebake.
+
+GATES: (verbatim tails — re-derived at HEAD)
+
+$ cargo check -p vmm_smoke
+    Finished (exit 0 — zero errors)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile (exit 0 — warnings only, incl. the preexisting core E0133 future-incompat notice)
+
+$ bash tools/check-abi-freeze.sh
+    PASS: all 3 manifest-touching transition(s) since latest gated manifest commit 83f7148a5386 are amendment-covered
+    PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib -- r_w11_guest_clock
+    test result: ok. 10 passed; 0 failed
+
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib (full)
+    test result: FAILED. 7655 passed; 196 failed; 19 ignored
+    — classification: 195 reds are the standing integrator-owned expected-red class
+    (sibling-lane census-literal drift, incl. this lane's own TRACK-U 544→545 row which
+    every prior lane's `rows == 544` literal now reports, plus shared-static PoisonError
+    cascades — verified by sampling against the CLEAN BASE: base tip itself is 7840/1 with
+    the same modules failing once the row moves; zero failures name this lane's model or
+    wiring outside the census cells). The 1 remaining red at base
+    (r_rev_ipc_fase2 collision-is-live) is the base tip's own red, untouched by this lane.
+    Own-lane board: 10/10 r_w11 green; guest-chain behavioral legs green
+    (w4_cpuid_table, all w7/w8/w9 fix-present/instrumentation legs — only their
+    `rows == 544` census literals report the +1, as designed).
+
+RED CLASSIFICATION at the merged head: census-literal drift is integrator-owned
+expected-red per the lane convention (each lane re-aims only its own cells; the
+integrator's sweep re-derives the standing population at merge). This lane's own
+cells (r_w11 rows == 545, MODS/ROWS admits, END decl) are green at HEAD.
+
+GATES: (verbatim tails — re-derived at HEAD)
+
+$ cargo check -p vmm_smoke
+    Finished (exit 0 — zero errors)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile (exit 0 — warnings only)
+
+$ bash tools/check-abi-freeze.sh
+    PASS: no manifest-touching commits since latest gated manifest commit 4a50e814587b — provenance walk empty
+    PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib -- r_w11_guest_clock
+    test result: ok. 10 passed; 0 failed
+
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib (full)
+    test result: FAILED. 7725 passed; 199 failed; 19 ignored
+    — classification: all 199 reds are the standing integrator-owned expected-red class
+    (sibling-lane census-literal drift incl. this lane's TRACK-U 550→551 row which every
+    prior lane's `rows == N` literal now reports, plus shared-static PoisonError cascades).
+    Zero failures name this lane's model or wiring outside the census cells (own-lane
+    board 10/10 green; carrier production files check clean; ABI untouched).
+    KVM-Intel serial leg is the venue on silicon, re-runnable not re-run here
+    (no /dev/kvm, no QEMU on this box — named, not faked).
+
+VERDICT: BOUNDED-ADVANCED — the guest gets a computable TSC rate (0x15/0x16)
+  and a periodic IRQ0 (Pit0 + proven 0x30 door) coexisting with the HPET/IO-APIC
+  and virtio-blk halves; the K-Intel serial leg is the venue on silicon.

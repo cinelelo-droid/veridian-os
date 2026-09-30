@@ -1831,6 +1831,12 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // `pit_calibrate_tsc` polls — one tick per serviced exit at the
     // service-latency rate (see `Pit2`).
     let mut pit2 = con::Pit2::new();
+    // W11 (guest-clock): the 8254 ch0 periodic counter the guest's
+    // `i8253` clockevent programs (mode 2/3 via 0x43/0x40); each
+    // terminal count raises one IRQ0 (vector 0x30) through the proven
+    // VM-entry inject door while RFLAGS.IF is set.
+    let mut pit0 = con::Pit0::new();
+    let mut pit0_irqs = 0u64;
     // W11 (hpet-ioapic): the trap-and-emulate MMIO devices -- the
     // IO-APIC at 0xFEC0_0000 and the HPET at 0xFED0_0000 are never
     // guest-mapped, so every guest access EPT-faults into
@@ -1866,6 +1872,28 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                 }
                 exits += 1;
                 pit2.tick();
+                pit0.tick();
+                // W11 (guest-clock): ch0 terminal count → one IRQ0.
+                // IF-gated like the W9 cadence feeder; the consume
+                // block turns the staged vector into the 0x4016 entry
+                // event, and the guest's installed common_interrupt
+                // stub runs timer_interrupt → do_timer → jiffies++.
+                if pit0.take_expired() {
+                    let rf0 =
+                        vcpu_reg_read(vcpu_cptr, VCPU_REG_RFLAGS).unwrap_or(0);
+                    if rf0 & 0x200 != 0
+                        && vm_inject_interrupt(vm_cptr, W9_IRQ_VECTOR as u8).is_ok()
+                    {
+                        pit0_irqs += 1;
+                        if pit0_irqs <= 4 || pit0_irqs % 128 == 0 {
+                            print("[vmm_smoke] w11 irq0 tick n=");
+                            print_u64(pit0_irqs);
+                            print(" @exit=");
+                            print_u64(exits);
+                            print("\n");
+                        }
+                    }
+                }
                 // W11: the HPET counter's per-exit quantum; fires
                 // assert IO-APIC pins (latched in `out` until the
                 // guest can take the vector).
@@ -2038,7 +2066,18 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 // writes a byte and reads it back.
                                 uart_scratch = p1;
                             } else if port == con::PIT_MODE_PORT {
-                                pit2.write_mode();
+                                // W11: the 0x43 mode port is shared —
+                                // route by channel-select bits 7:6.
+                                // ch0 (00) arms Pit0; every other select
+                                // keeps Pit2's ch2 ownership verbatim.
+                                if p1 & 0xC0 == con::PIT_MODE_CH0_SEL {
+                                    pit0.write_mode();
+                                } else {
+                                    pit2.write_mode();
+                                }
+                            } else if port == con::PIT0_DATA_PORT {
+                                // W11: ch0 reload latch (lobyte/hibyte).
+                                pit0.write_data(p1);
                             } else if port == con::PIT2_DATA_PORT {
                                 pit2.write_data(p1);
                             } else if port == con::PORT_B {
@@ -2113,6 +2152,9 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 0xB0
                             } else if (con::SERIAL_PORT..=con::SERIAL_PORT + 7).contains(&port) {
                                 con::uart_in(port)
+                            } else if port == con::PIT0_DATA_PORT {
+                                // W11: ch0 running-counter read-back.
+                                pit0.read()
                             } else if port == con::PIT2_DATA_PORT {
                                 pit2.read()
                             } else if port == PCI_CONFIG_ADDR_PORT {
