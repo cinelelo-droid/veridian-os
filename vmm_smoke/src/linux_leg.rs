@@ -70,6 +70,13 @@ const STAGE_VADDR: u64 = 0x0000_4000_0000_0000;
 /// vspace door installs).
 const STAGE_RD_4K: u64 = 0x0000_4000_0100_0000;
 const STAGE_RD_2M: u64 = 0x0000_4000_0200_0000;
+const STAGE_WR_4K: u64 = 0x0000_4000_0300_0000;
+const STAGE_WR_2M: u64 = 0x0000_4000_0400_0000;
+
+/// W10: the LAPIC stub-page shadow, polled every exit. Lives in .bss
+/// — the ring-3 stack is too tight for a 4KiB local under the census
+/// frames. Single-threaded leg, accessed via `addr_of_mut!`.
+static mut LAPIC_PAGE: [u8; 4096] = [0; 4096];
 
 /// W9 census: one committed GPA range → its backing caps. `cptr`
 /// resolves page-index 0 of the range; page `i` resolves at
@@ -165,6 +172,46 @@ impl GpaMap {
         }
     }
 
+    /// Copy `buf` into guest-physical `gpa` — mirror of `read` (the
+    /// w10 LAPIC stub page is real guest RAM; the leg writes the
+    /// live TMCCT countdown back so the guest's calibrate loop sees
+    /// it move).
+    fn write(&self, mut gpa: u64, buf: &[u8]) -> usize {
+        let mut put = 0usize;
+        while put < buf.len() {
+            let rec = self
+                .recs
+                .iter()
+                .take(self.len)
+                .find(|r| gpa >= r.gpa && gpa < r.gpa + r.pages * 4096);
+            let Some(rec) = rec else { break };
+            let cap_size = (rec.cap_pages * 4096) as usize;
+            let cap_index = ((gpa - rec.gpa) / (cap_size as u64)) << 12;
+            let frame_cptr = rec.cptr + cap_index;
+            let frame_off = ((gpa - rec.gpa) % (cap_size as u64)) as usize;
+            let vaddr = if rec.cap_pages == 512 {
+                STAGE_WR_2M
+            } else {
+                STAGE_WR_4K
+            };
+            if vspace_map_frame(frame_cptr, vaddr, FRAME_MAP_WRITE) != 0 {
+                break;
+            }
+            let take = core::cmp::min(buf.len() - put, cap_size - frame_off);
+            unsafe {
+                core::ptr::copy_nonoverlapping(
+                    buf.as_ptr().add(put),
+                    (vaddr as usize + frame_off) as *mut u8,
+                    take,
+                );
+            }
+            let _ = frame_unmap(frame_cptr);
+            put += take;
+            gpa += take as u64;
+        }
+        put
+    }
+
 }
 
 /// W9 census: 4-level guest pagewalk (`CR0.PG`+`EFER.LMA` — the
@@ -191,6 +238,50 @@ fn w9_walk(gmap: &GpaMap, cr3: u64, va: u64) -> Option<u64> {
 /// W9 census: linear-address read via the guest's own page tables.
 fn w9_read_lin_u64(gmap: &GpaMap, cr3: u64, va: u64) -> Option<u64> {
     gmap.read_u64(w9_walk(gmap, cr3, va)?)
+}
+
+/// W10 census: the LAPIC model + the guest-visible stub page at a
+/// park — names which gate (SVR enable / LVTT vector+mask / TMICT
+/// arm / due latch) is holding the tick back.
+fn w10_lapic_dump(gmap: &GpaMap, lapic: &con::Lapic, pit2: &con::Pit2) {
+    let (lvtt, svr, tmict, tmcct, pending) = lapic.state();
+    print("[vmm_smoke] w10 lapic lvtt=");
+    print_hex(u64::from(lvtt));
+    print(" svr=");
+    print_hex(u64::from(svr));
+    print(" tmict=");
+    print_u64(tmict);
+    print(" tmcct=");
+    print_u64(tmcct);
+    print(" pending=");
+    print_u64(pending as u64);
+    print("\n");
+    for off in [0x20u64, 0x30, 0x80, 0xb0, 0xf0, 0x300, 0x310, 0x320, 0x380, 0x390, 0x3e0] {
+        let mut w = [0u8; 4];
+        if gmap.read(con::LAPIC_STUB_GPA + off, &mut w) == 4 {
+            print("[vmm_smoke] w10 lapic page+");
+            print_hex(off);
+            print("=");
+            print_hex(u64::from(u32::from_le_bytes(w)));
+            print("\n");
+        }
+    }
+    let (a0, c0, irq0, a2, c2, gate, out2) = pit2.state();
+    print("[vmm_smoke] w10 pit2 ch0_armed=");
+    print_u64(a0);
+    print(" ch0_count=");
+    print_u64(c0);
+    print(" irq0=");
+    print_u64(irq0);
+    print(" ch2_armed=");
+    print_u64(a2);
+    print(" ch2_count=");
+    print_u64(c2);
+    print(" gate=");
+    print_u64(gate);
+    print(" out2=");
+    print_u64(out2);
+    print("\n");
 }
 
 /// W9 census: the halt-arm state dump — names whether the park is
@@ -982,7 +1073,9 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // W7 (linux-guest-init): carrier accommodations — a rolling PIT
     // ch2 reply (the calibrate loop needs OUT-signal edges) and a
     // 16550 SCR read-back + fixed IIR/MSR (the serial-core probe).
-    let mut pit_count = 0u64;
+    // W10: the w9 `pit_count` toggle retired — `Pit2::read_port_b`
+    // answers the real OUT2 latch.
+    let mut pit_prog_log = 0u64;
     let mut uart_scratch = 0u64;
     let mut exits = 0u64;
     let mut ept_logged = 0u64;
@@ -1035,6 +1128,8 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // rides the guest's installed common_interrupt IDT stub; a fixed
     // exit-cadence inject while RFLAGS.IF is set advances jiffies.
     let mut last_irq_inject = 0u64;
+    let mut last_icr_seen = 0u32;
+    let mut icr_prints = 0u32;
     const W9_IRQ_PERIOD: u64 = 48;
     // ISA_IRQ_VECTOR(0) = 0x30 — the PIT clockevent line: the guest's
     // i8253 clockevent needs no LAPIC state (the lapic-timer path at
@@ -1047,6 +1142,12 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // `pit_calibrate_tsc` polls — one tick per serviced exit at the
     // service-latency rate (see `Pit2`).
     let mut pit2 = con::Pit2::new();
+    // W10 (guest-tick): the x2APIC LAPIC register file + LVT timer —
+    // the leg's interrupt SOURCE. Debited per serviced exit (Pit2's
+    // convention); fires latch until delivered under IF=1. See
+    // docs/adr/W10_GUEST_TICK.md.
+    let mut lapic = con::Lapic::new();
+    let mut w10_inject_log = 0u64;
     while exits < con::MAX_CONSUMER_EXITS {
         let mut exit = 0u64;
         let mut p0 = 0u64;
@@ -1069,6 +1170,42 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                 }
                 exits += 1;
                 pit2.tick();
+                // W10: the guest declined x2APIC ("IRQ remapping
+                // doesn't support X2APIC mode") and programs the
+                // LAPIC through the 0xFEE0_0000 MMIO stub page —
+                // poll the register window, debit the model, then
+                // write the live TMCCT back so calibrate_APIC_clock
+                // sees a moving countdown.
+                let lapic_page = unsafe { &mut *core::ptr::addr_of_mut!(LAPIC_PAGE) };
+                if gmap.read(con::LAPIC_STUB_GPA, lapic_page) == 4096 {
+                    lapic.mmio_sync(&lapic_page);
+                    lapic.tick();
+                    let t = lapic.tmcct_value().to_le_bytes();
+                    if lapic_page[con::Lapic::MMIO_TMCCT
+                        ..con::Lapic::MMIO_TMCCT + 4]
+                        != t
+                    {
+                        lapic_page[con::Lapic::MMIO_TMCCT
+                            ..con::Lapic::MMIO_TMCCT + 4]
+                            .copy_from_slice(&t);
+                        let _ = gmap.write(con::LAPIC_STUB_GPA, lapic_page);
+                    }
+                } else {
+                    lapic.tick();
+                }
+                // W10 ICR census — first sends observed on the ICR
+                // (either interface) print here; answers whether the
+                // guest issues its self-IPI at all (local-IPI test).
+                let (icr_seen, last_icr) = lapic.icr_state();
+                if icr_seen != last_icr_seen && icr_prints < 8 {
+                    icr_prints += 1;
+                    last_icr_seen = icr_seen;
+                    print("[vmm_smoke] w10 icr v=");
+                    print_hex(last_icr);
+                    print(" n=");
+                    print_u64(u64::from(icr_seen));
+                    print("\n");
+                }
                 // W9 (native-halt-console): edge watch on the rb-alloc
                 // count global — sample on every exit (the timer arm
                 // starves during exception storms). The setter's
@@ -1121,14 +1258,50 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             }
                         }
                     }
-                    // IRQ0 feeder: cadence-gated inject while IF=1.
-                    if exits - last_irq_inject >= W9_IRQ_PERIOD {
-                        let rf =
-                            vcpu_reg_read(vcpu_cptr, VCPU_REG_RFLAGS).unwrap_or(0);
-                        if rf & 0x200 != 0
-                            && vm_inject_interrupt(vm_cptr, W9_IRQ_VECTOR as u8).is_ok()
-                        {
+                    // W10 (guest-tick): the w9 cadence probe (0x30
+                    // every W9_IRQ_PERIOD exits) is now sourced, not
+                    // cadenced — IRQ0 fires from the i8254 ch0 the
+                    // guest armed (PCAT_COMPAT in the MADT picks the
+                    // legacy-PIC timer path; IRQ0 is the PIC's
+                    // virtual-wire vector 0x30), and the LAPIC LVT
+                    // timer delivers its own vector when the guest
+                    // arms it later. Latches persist across IF=0
+                    // exits (IRR semantics).
+                    let rf =
+                        vcpu_reg_read(vcpu_cptr, VCPU_REG_RFLAGS).unwrap_or(0);
+                    // NMI first — it is not IF-maskable (an ICR self-NMI
+                    // during an irqoff wait must still land).
+                    let want_vector = if let Some(nmi) = lapic.take_nmi() {
+                        Some(nmi)
+                    } else if rf & 0x200 != 0 {
+                        if lapic.due() {
+                            lapic.take_due()
+                        } else if let Some(ipi) = lapic.take_ipi() {
+                            Some(ipi)
+                        } else if pit2.irq0_due() {
+                            pit2.take_irq0();
+                            Some(W9_IRQ_VECTOR as u8)
+                        } else {
+                            None
+                        }
+                    } else {
+                        None
+                    };
+                    if let Some(vector) = want_vector {
+                        let ok =
+                            vm_inject_interrupt(vm_cptr, vector).is_ok();
+                        if ok {
                             last_irq_inject = exits;
+                        }
+                        if w10_inject_log < 16 || !ok {
+                            w10_inject_log += 1;
+                            print("[vmm_smoke] w10 inject vec=");
+                            print_hex(u64::from(vector));
+                            print(" exits=");
+                            print_u64(exits);
+                            print(" ok=");
+                            print_u64(ok as u64);
+                            print("\n");
                         }
                     }
                 }
@@ -1152,20 +1325,64 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 // writes a byte and reads it back.
                                 uart_scratch = p1;
                             } else if port == con::PIT_MODE_PORT {
-                                pit2.write_mode();
+                                if pit_prog_log < 32 {
+                                    pit_prog_log += 1;
+                                    print("[vmm_smoke] w10 pit out 0x43=");
+                                    print_hex(p1 & 0xff);
+                                    print(" @exit=");
+                                    print_u64(exits);
+                                    print("\n");
+                                }
+                                pit2.write_mode(p1);
                             } else if port == con::PIT2_DATA_PORT {
-                                pit2.write_data(p1);
+                                if pit_prog_log < 32 {
+                                    pit_prog_log += 1;
+                                    print("[vmm_smoke] w10 pit out 0x42=");
+                                    print_hex(p1 & 0xff);
+                                    print(" @exit=");
+                                    print_u64(exits);
+                                    print("\n");
+                                }
+                                pit2.write_data(1, p1);
+                            } else if port == con::PIT0_DATA_PORT {
+                                if pit_prog_log < 32 {
+                                    pit_prog_log += 1;
+                                    print("[vmm_smoke] w10 pit out 0x40=");
+                                    print_hex(p1 & 0xff);
+                                    print(" @exit=");
+                                    print_u64(exits);
+                                    print("\n");
+                                }
+                                pit2.write_data(0, p1);
                             } else if port == con::PORT_B {
                                 pit2.write_gate(p1);
+                            } else if port == 0x20 || port == 0x21
+                                || port == 0xa0 || port == 0xa1
+                            {
+                                // i8259 ICW/OCW traffic — the legacy
+                                // PIC the LAPIC's LINT0 stands in
+                                // for. Logged, not modelled (the w10
+                                // collapse injects the vector
+                                // directly).
+                                if pit_prog_log < 32 {
+                                    pit_prog_log += 1;
+                                    print("[vmm_smoke] w10 pic out ");
+                                    print_hex(port as u64);
+                                    print("=");
+                                    print_hex(p1 & 0xff);
+                                    print(" @exit=");
+                                    print_u64(exits);
+                                    print("\n");
+                                }
                             }
                         } else {
                             let v = if port == 0x61 {
-                                // PIT ch2 gate: bit5 carries the OUT
-                                // signal — toggle it on every read so
-                                // the calibrate loop sees edges.
-                                let out_bit = (pit_count & 1) << 5;
-                                pit_count = pit_count.wrapping_add(1);
-                                out_bit
+                                // PIT port B: bit5 = ch2 OUT — the
+                                // real latch now (w10): the old
+                                // per-read toggle ended the
+                                // calibrate wait on its first
+                                // sample.
+                                pit2.read_port_b()
                             } else if port == con::SERIAL_PORT + 7 {
                                 uart_scratch
                             } else if port == con::SERIAL_PORT + 2 {
@@ -1177,7 +1394,9 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             } else if (con::SERIAL_PORT..=con::SERIAL_PORT + 7).contains(&port) {
                                 con::uart_in(port)
                             } else if port == con::PIT2_DATA_PORT {
-                                pit2.read()
+                                pit2.read(1)
+                            } else if port == con::PIT0_DATA_PORT {
+                                pit2.read(0)
                             } else {
                                 con::bus_in_default(con::io_size(p0))
                             };
@@ -1258,6 +1477,13 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         print("\n");
                                     }
                                 }
+                                con::MsrWrite::Apic => {
+                                    // W10: the x2APIC window —
+                                    // register-file write (APIC_BASE
+                                    // enable bits, LVTT arm, TMICT,
+                                    // DCR, SVR, EOI, ICR shadow…).
+                                    lapic.write(msr, p1);
+                                }
                                 con::MsrWrite::Swallow => {}
                             }
                         } else {
@@ -1265,9 +1491,20 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 con::MsrWrite::Efer => efer,
                                 con::MsrWrite::FsBase => fs_base,
                                 con::MsrWrite::GsBase => gs_base,
+                                con::MsrWrite::Apic => lapic.read(msr),
                                 _ => 0,
                             };
                             if vcpu_reg_write(vcpu_cptr, VCPU_REG_RAX, v).is_err() {
+                                break;
+                            }
+                            // x2APIC MSRs are 32-bit — rdmsr also
+                            // clears RDX, else the guest's rdmsrl sees
+                            // stale high bits (APIC_BASE would carry a
+                            // garbage base extension into
+                            // setup_local_APIC).
+                            if con::msr_read_kind(msr) == con::MsrWrite::Apic
+                                && vcpu_reg_write(vcpu_cptr, VCPU_REG_RDX, 0).is_err()
+                            {
                                 break;
                             }
                         }
@@ -1375,8 +1612,36 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             print_hex(p0 & 0xFF);
                             print(" rip=");
                             print_hex(rip);
-                            print("\n");
+                            // W10: dump the faulting bytes — text_poke
+                            // can leave the live code different from
+                            // the vmlinux image the map was built from.
+                            if exc_samples <= 4 {
+                                let cr3 = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CR3).unwrap_or(0);
+                                let mut bytes = [0u8; 16];
+                                let mut got = 0usize;
+                                for i in 0..2u64 {
+                                    if let Some(w) = w9_read_lin_u64(&gmap, cr3, rip.wrapping_add(i * 8))
+                                    {
+                                        bytes[i as usize * 8..i as usize * 8 + 8]
+                                            .copy_from_slice(&w.to_le_bytes());
+                                        got += 8;
+                                    }
+                                }
+                                if got > 0 {
+                                    print(" bytes=");
+                                    for b in bytes.iter().take(got) {
+                                        print_hex(u64::from(*b));
+                                    }
+                                }
+                                print("\n");
+                            }
                         }
+                        // W10: reflect the trapped fault — on real hw
+                        // it lands on the guest's IDT (extable fixups
+                        // and die paths resolve it there); leaving it
+                        // unreflected re-executes the faulting
+                        // instruction forever — the storms w9 observed.
+                        let _ = vm_inject_interrupt(vm_cptr, (p0 & 0xFF) as u8);
                     }
                     VCPU_RUN_EXIT_EXTERNAL_INTERRUPT => {
                         extint_samples += 1;
@@ -1496,14 +1761,23 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 }
                             }
                         }
-                        if !timer_dumped && timer_streak >= 32 {
+                        if !timer_dumped && (timer_streak >= 32 || timer_samples >= 96)
+                        {
                             timer_dumped = true;
                             print("[vmm_smoke] w9 timer park census rip=");
                             print_hex(rip);
                             print("\n");
                             w9_halt_census(&gmap, vcpu_cptr);
+                            w10_lapic_dump(&gmap, &lapic, &pit2);
                         }
-                        if timer_dumped && timer_streak >= 256 {
+                        // W10: a same-rip streak can be a wall-clock
+                        // `delay_tsc` loop, not a wedge — each rdtsc
+                        // exits once, so the streak counts ~10 ms
+                        // quanta, not iterations. 2048 streaks ≈ 20 s
+                        // of one bounded delay; a real wedge still
+                        // stops, just slower.
+                        if timer_dumped && (timer_streak >= 2048 || timer_samples >= 4096)
+                        {
                             print("[vmm_smoke] w9 timer park bound: ");
                             print_u64(timer_streak);
                             print(" samples at rip=");
@@ -1552,6 +1826,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         print_u64(exit);
                         print("\n");
                         w9_halt_census(&gmap, vcpu_cptr);
+                        w10_lapic_dump(&gmap, &lapic, &pit2);
                         break;
                     }
                 }

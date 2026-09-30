@@ -146,7 +146,13 @@ pub fn emit_madt(out: &mut [u8], x2apic_ids: &[u32]) -> usize {
     t.fill(0);
     sdt_header(t, *b"APIC", len as u32, 3);
     put_u32(t, 36, LAPIC_ADDR);
-    // [40..44] flags = 0 — PCAT_COMPAT clear: no dual-8259, no IOAPIC.
+    put_u32(t, 40, 1);
+    // [40..44] flags = PCAT_COMPAT — the i8254/i8259 pair IS
+    // emulated (ch0 periodic → IRQ0 vector 0x30, ch2 countdown for
+    // TSC calibration). w10-guest-tick: the flag drives the guest's
+    // has_legacy_pic() — without it `pit_timer_init` and
+    // `pit_calibrate_tsc` both skip the hardware, no tick source is
+    // ever armed, and jiffies never advances (calibrate_delay park).
     for (i, id) in x2apic_ids.iter().enumerate() {
         let off = MADT_FIXED_LEN + i * X2APIC_ENTRY_LEN;
         t[off] = MADT_TYPE_LOCAL_X2APIC;
