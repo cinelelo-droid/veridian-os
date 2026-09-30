@@ -100,6 +100,14 @@ KVM-INTEL EVIDENCE — verbatim (carrier-release.host-smp1-m512.log)
  span-deny artifact (v1, pre-bump):
    [loader] staging demand 70 exceeds declared span 3888..3954; denied
 
+CI POSTURE (2026-09-30T16:24Z): repo-wide job-setup outage — every
+ workflow run since 2026-09-28 (incl. wave1/integration's own pushes
+ and all sibling lanes) fails in 3-6s with ZERO steps executed; job
+ logs BlobNotFound. Not a lane failure — verified identical on
+ feat/w11-hpet-ioapic / impl/w11-guest-clock / wave1/integration
+ itself. All gates below were re-derived LOCALLY at HEAD verbatim;
+ GitHub-side verification resumes when the runner estate recovers.
+
 GATES:
  - host suite: cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
      cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
