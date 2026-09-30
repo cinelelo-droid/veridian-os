@@ -381,7 +381,7 @@ mod tests {
             (445, 450, "e1000 anchor window"),
             (450, 454, "24.6b choreography + uart slots"),
             (460, 465, "validate claim windows + tcg staging tail"),
-            (3888, 3952, "vmm_smoke staging band (41-ev relocation — demand 59 outgrew wedged 832..889; w4-bzimage-consumer +5 -> 64)"),
+            (3888, 3954 /* Re-aim (w9-native-halt-console): +2 — w9 census grew the ELF two PT_LOAD pages */, "vmm_smoke staging band (41-ev relocation — demand 59 outgrew wedged 832..889; w4-bzimage-consumer +5 -> 64; w9 +2 -> 66)"),
         ];
         for (lo, hi) in svc_ranges {
             for (o_lo, o_hi, name) in occupied {

@@ -204,11 +204,11 @@ mod tests {
     fn staging_span_relocation_probe() {
         let src = read_anchor(LOADER);
         // Re-aim (w4-bzimage-consumer): the consumer's staging demand
-        // grew the band's exclusive limit to 3952 (vmm ELF + payload
+        // grew the band's exclusive limit to 3954 (vmm ELF + payload
         // info + authored frames); the relocation mechanism itself is
         // unchanged.
         assert!(
-            src.contains("base: 3888,") && src.contains("limit: 3952,"),
+            src.contains("base: 3888,") && src.contains("limit: 3954,") /* Re-aim (w9-native-halt-console): 3952 -> 3954 */,
             "the vmm stage_span relocation drifted"
         );
         assert!(

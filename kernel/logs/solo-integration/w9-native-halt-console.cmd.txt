@@ -1,0 +1,103 @@
+TIMESTAMP: 2026-09-30T05:35Z
+RUNNER:    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --cpu host --smp 1 --memory 512 --release --run-root /tmp/w9-run30 --log kernel/logs/w9-native-halt-console/carrier-release.host-smp1-m512.v30.log
+BASE:      impl/w8-sparse-init-null 9346a6487 (the unmerged carrier + initrd-pad + EFER chain this lane rides on)
+BRANCH:    impl/w9-native-halt-console
+COMMITS:   (see git log impl/w9-native-halt-console)
+VERDICT:   BOUNDED-ADVANCED — the silent native_halt park is
+           root-caused and fixed: the guest now streams a live ttyS0
+           console (85 [guest] lines — Linux version 6.6.14-0-virt,
+           e820/ACPI VERIDN, printk console [ttyS0] enabled, tsc
+           calibration, Calibrating delay loop). The defect: the
+           emulated CPUID leaves returned zeros for cache geometry
+           (leaf-1 EBX CLFLUSH size, leaf 4, leaf 0x80000006), so the
+           guest's identify_cpu overwrote x86_cache_alignment
+           (0x825ab7bc) with 0 — the setter's own 0x40 (exit 24,
+           early_cpu_init) was proven written-then-clobbered by the
+           3-cell w9 watch. kzalloc(0) in the ring-buffer per-cpu
+           alloc then tripped __fortify_panic("detected buffer
+           overflow in memset") (ud2 @ 0xffffffff81516e73) — panic
+           "Attempted to kill the idle task!" — an early_idt park
+           with IF=0, explaining guest_bytes=0 (panic precedes
+           console registration). Interrupt DELIVERY is now built
+           and proven (vm_inject_interrupt → VM_ENTRY_INTR_INFO
+           0x4016; 0x20/0x30 delivered "No irq handler", 0xec →
+           "Spurious LAPIC timer interrupt", 0xef → "Spurious
+           interrupt"). Named bound: guest spins on jiffies
+           0x824079c0 inside the per-cpu-init delay loop at
+           rip=0xffffffff8100247a/0x810023ef (IF=1), serviced only
+           by VMX-preemption exits (reason 0x34) — it awaits a tick
+           no device model produces (LAPIC LVT/TMICT/TSC-deadline,
+           IO-APIC IRQ0, HPET all unemulated). /init not reached —
+           the marker stays absent (pinned negative).
+
+SCOPE
+ - vmm_smoke/src/boot/consumer.rs: cpuid_result cache-geometry fix —
+   leaf1 ebx=(1<<16)|(8<<8) (1 proc, CLFLUSH=8 → 64B lines), leaf4
+   sub0=(0x21, 0x0140_003f, 0x3ff, 0) (L1 data/64B; subs>=1 zeros),
+   leaf 0x80000006=(0,0,0x0400_0840,0) (L2 1MiB/8-way/64B). INVPCID
+   stays masked (prior lane's fix, carried).
+ - kernel/src/vm.rs: vm_inject_interrupt / inject_interrupt_vcpu
+   doors — irq_injection.pending_vector + per-vcpu staged_inject.
+ - kernel/src/arch/x86_64/vmxrun.rs: per-entry consumption of the
+   inject door into VMCS_CTRL_VM_ENTRY_INTR_INFO (0x4016), type-0
+   ext-int + valid bit, cleared unconditionally each entry.
+   (Plus the carried w7/w8 legs: exit_advances_rip whitelist,
+   W9_DEADLY_EXCEPTION_BITMAP, EFER.LMA compose.)
+ - vmm_smoke/src/linux_leg.rs: the w9 census instrumentation —
+   halt stack/IDT dump, 3-cell watch g[i] (setter-vs-overwrite
+   proof), w9 timer park census, inject cadence probe, final
+   g[i] globals census. All left in for the next lane.
+ - kernel/tests/r01a-host/src/r_w9_native_halt_console.rs (new, 8
+   pins): runner shape, ordered leg chain, defect-classes-absent
+   negatives, console-live + honest /init bound, consumer/vmxrun/
+   vm.rs source anchors, leg instrumentation anchors, lane-doc +
+   bookkeeping legs.
+ - kernel/tests/r01a-host/src/lib.rs: pub mod
+   r_w9_native_halt_console; at END + sorted MODS/ROWS inserts +
+   recount:kernel_loc tip arm 156_107→156_293.
+ - TRACK-U-NATIVE-USERLAND.md: +1 END row (census 517->518).
+ - docs/tracku/W9_NATIVE_HALT_CONSOLE.md (new).
+ - kernel/logs/w9-native-halt-console/: serial + v1..v29 trail.
+ - init/src/loader.rs: vmm_smoke stage_span.limit=3954 (carried —
+   the leg ELF grew with the census legs).
+ - Wire surface untouched — no ABI/§8 amendment, no manifest rebake.
+
+ENV PROBE (KVM-Intel legs)
+ /dev/kvm rw; kvm_intel nested=Y; Xeon Platinum 8375C; QEMU 6.2.0;
+ OVMF_CODE_4M/VARS_4M; nested-VMX under -accel kvm -cpu host.
+ Guest payload: Alpine vmlinuz-virt 6.6.14 (bzImage) + a minimal
+ static-busybox initramfs staged at target/linux-guest/{bzImage,
+ initramfs.cpio}.
+
+KVM-INTEL EVIDENCE — verbatim tails (v29 trail; v30 = canonical)
+ watch — the guest wrote 0x40 itself, identify_cpu clobbered it:
+   [vmm_smoke] w9 watch g[0] pa=0x25ab7bc v=0x0   @exit=17
+   [vmm_smoke] w9 watch g[0] pa=0x25ab7bc v=0x40  @exit=24
+   [vmm_smoke] w9 watch g[1] pa=0x25ab6fc v=0x8000000800002830 @exit=68
+   [HYP] w7 entry image: efer=0xd01 entry_ctls=0x13fb ...
+ console live (85 [guest] lines; bound killed):
+   [guest] [    0.000000] Linux version 6.6.14-0-virt (buildozer@...)
+   [guest] [    0.170000] printk: console [ttyS0] enabled
+   [guest] [    2.590000] Calibrating delay loop...
+ vector probes — delivery proven, source absent:
+   0x20 -> "No irq handler";  0xef -> "Spurious interrupt";
+   0xec -> "Spurious LAPIC timer interrupt on cpu 0" (LOCAL_TIMER_VECTOR,
+          lapic_clockevent.event_handler=NULL — LAPIC MMIO/TSC_DEADLINE
+          unemulated);  0x30 -> "No irq handler" (IRQ0 door unregistered)
+ the named bound:
+   [HYP] VM-exit reason=0x34 qual=0x0 rip=0xffffffff8100247a -> stop
+   [vmm_smoke] w9 timer park census rip=0xffffffff8100247a
+   [vmm_smoke] w9 g[0]0xffffffff825ab7bc=0x40   (fix persisted)
+   [vmm_smoke] w9 idt vectors_present=144
+ absent from the log: "detected buffer overflow", __fortify_panic,
+ "Attempted to kill the idle task", Kernel panic, BUG NULL-deref,
+ "VeridianOS Linux guest init reached" (bound).
+
+GATES:
+ - host suite: cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+     cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+ - abi-freeze: bash tools/check-abi-freeze.sh
+ - cargo check -p veridian-kernel --target x86_64-unknown-none
+ - KVM leg re-run: the guest advances past sparse_init/paging_init
+   AND past the silent native_halt park — live ttyS0 console,
+   delay-loop jiffies park as the next bound — the pinned leg above.
