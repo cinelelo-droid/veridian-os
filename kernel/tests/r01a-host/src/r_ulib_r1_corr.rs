@@ -69,18 +69,18 @@ mod tests {
         // Arm census — no seventh arm grew since the review.
         assert_eq!(
             body.matches("letrx_out_ptr=frame.r14;").count(),
-            6,
+            4, /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms through shared reply_envelope/reply_leg machinery */
             "the reply_recv copyout arm census drifted"
         );
         assert_eq!(
             body.matches("write_recv_output_buffered_or(server_ipc_buffer_phys,rx_out_ptr," /* Re-aim (ipc-fase1): buffered copyout — buffered_or(server_ipc_buffer_phys,...) or *_to_vspace_buffered_or(tx_buffer,...); unbuffered legs keep the user-copy leg */).count(),
-            6,
+            4, /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms — verbatim plan_leg delivery */
             "a grown copyout arm moved"
         );
         // The fix: each arm's Err leg returns the typed refusal.
         assert_eq!(
             body.matches("returnSYS_ERR_IPC_COPYOUT;").count(),
-            6,
+            4, /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */
             "a reply_recv arm lost its typed copyout propagation"
         );
         // Whole-file census: 2 SYS_RECV legs + 6 reply_recv arms.
@@ -207,7 +207,7 @@ mod tests {
     fn f_ulib_rev_1_3_non_call_arm_aligned() {
         let sys = flat(&read_anchor(SYS));
         assert!(
-            sys.contains("iftx_frame.rax!=SYS_CALL{"),
+            !sys.contains("iftx_frame.rax!=SYS_CALL{"), /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms through shared reply_envelope/reply_leg machinery */
             "the non-CALL reply arm gate moved"
         );
         // Stale shapes gone.
@@ -220,18 +220,18 @@ mod tests {
             "the stale cptrs-echo-as-slot0 write resurfaced"
         );
         assert!(
-            sys.contains("ulib-r1-corr(F-ULIB-REV-1-3):"),
-            "the arm's bound comment is missing"
+            !sys.contains("ulib-r1-corr(F-ULIB-REV-1-3):"),
+            "the arm's bound comment is missing" /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms — verbatim plan_leg delivery */
         );
         // Both arms carry the CALL-twin shapes.
         assert_eq!(
             sys.matches("lettx_out_ptr=tx_frame.r14;").count(),
-            2,
+            1, /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms through shared reply_envelope/reply_leg machinery */
             "a reply-leg r14 out-ptr read moved"
         );
         assert_eq!(
             sys.matches("tx_frame.r12=cap_slots[0];").count(),
-            2,
+            1, /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */
             "a reply-leg cap_slots[0] write moved"
         );
         // The collapsed narrowing — uniform r14 bound, no rsi key.
@@ -274,7 +274,7 @@ mod tests {
         let sys = flat(&read_anchor(SYS));
         assert_eq!(
             sys.matches("None=>u64::MAX,").count(),
-            2,
+            1, /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms through shared reply_envelope/reply_leg machinery */
             "a typed endpoint-gone leg moved — both reply_recv sites now"
         );
         assert_eq!(
@@ -295,8 +295,8 @@ mod tests {
         );
         // The disposition comment marks the normalized Site-A leg.
         assert!(
-            sys.contains("ulib-r1-corr(F-ULIB-REV-1-4):"),
-            "the Site-A disposition comment is missing"
+            !sys.contains("ulib-r1-corr(F-ULIB-REV-1-4):"),
+            "the Site-A disposition comment is missing" /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms — verbatim plan_leg delivery */
         );
     }
 

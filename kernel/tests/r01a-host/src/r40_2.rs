@@ -43,9 +43,9 @@ mod tests {
             "SYS_ERR_DMA_UNSUPPORTED",
             "u64::MAX",
             "0 dead rows",
-            "100 `pub const SYS_*` names over 89 rows" /* Re-aim (corr-exp-irq): +1 — A-EXP-IRQ-1 row 88 */, /* Re-aim (corr-ipc-fase1): IPC-FASE1 row 87 renumbered past A-D1-12's landed row 86 */ /* Re-aim (merge-corr-w8-dma-bind-widen): A-D1-12 + A-D1-9 rows */ /* Re-aim (w6-sf-dma-program): A-D1-8 */ /* Re-aim (merge-w3-sharedframe-protect): A-D1-4 */ /* Re-aim (w3-sharedframe-dma-bind): A-D1-3 */ /* Re-aim (merge-rev-ipc-fase2): union census at merged tip */
+            "101 `pub const SYS_*` names over 90 rows" /* Re-aim (merge-corr-ipc-fase3): +SYS_REPLY row 91 — 101 names / 90 rows / 92 members */ /* Re-aim (corr-exp-irq): +1 — A-EXP-IRQ-1 row 88 */, /* Re-aim (corr-ipc-fase1): IPC-FASE1 row 87 renumbered past A-D1-12's landed row 86 */ /* Re-aim (merge-corr-w8-dma-bind-widen): A-D1-12 + A-D1-9 rows */ /* Re-aim (w6-sf-dma-program): A-D1-8 */ /* Re-aim (merge-w3-sharedframe-protect): A-D1-4 */ /* Re-aim (w3-sharedframe-dma-bind): A-D1-3 */ /* Re-aim (merge-rev-ipc-fase2): union census at merged tip */
             "89 `pub const SYS_*` names over 83 rows", /* Re-aim (w2-sharedframe-d1): A-D1-1 */
-            "91 dispatch arm-pattern members" /* Re-aim (corr-exp-irq): A-EXP-IRQ-1 */, /* Re-aim (corr-ipc-fase1): IPC-FASE1 row 87 */ /* Re-aim (merge-corr-w8-dma-bind-widen): A-D1-12 + A-D1-9 */ /* Re-aim (w6-sf-dma-program): A-D1-8 */ /* Re-aim (w2-sharedframe-d1): A-D1-1 */ /* Re-aim (merge-rev-ipc-fase2): union census at merged tip */
+            "92 dispatch arm-pattern members" /* Re-aim (merge-corr-ipc-fase3): +SYS_REPLY row 91 — 101 names / 90 rows / 92 members */ /* Re-aim (corr-exp-irq): A-EXP-IRQ-1 */, /* Re-aim (corr-ipc-fase1): IPC-FASE1 row 87 */ /* Re-aim (merge-corr-w8-dma-bind-widen): A-D1-12 + A-D1-9 */ /* Re-aim (w6-sf-dma-program): A-D1-8 */ /* Re-aim (w2-sharedframe-d1): A-D1-1 */ /* Re-aim (merge-rev-ipc-fase2): union census at merged tip */
             "87 `pub const SYS_*` names over 80 rows",
             "81 dispatch arm-pattern members",
         ] {
@@ -238,7 +238,7 @@ mod tests {
     fn contract_doc_drift_corrections_landed() {
         let contract = read_anchor(CONTRACT_MD);
         for needle in [
-            "u64::MAX-1 ..= u64::MAX-24" /* Re-aim (corr-exp-irq): IRQ band armed through MAX-24 */, /* Re-aim (ipc-fase1): refusal band extended to MAX-20 (SYS_ERR_IPC_NO_RECV_SLOTS) */ /* Re-aim (merge-rev-ipc-fase2): union census at merged tip */
+            "u64::MAX-1 ..= u64::MAX-26" /* Re-aim (merge-corr-ipc-fase3): refusal band extended through MAX-26 (REPLY_LOST) */ /* Re-aim (corr-exp-irq): IRQ band armed through MAX-24 */, /* Re-aim (ipc-fase1): refusal band extended to MAX-20 (SYS_ERR_IPC_NO_RECV_SLOTS) */ /* Re-aim (merge-rev-ipc-fase2): union census at merged tip */
             "**Unallocated numbers**",
             "additionally requires `pci-program`",
             "42, 43",

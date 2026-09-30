@@ -512,6 +512,14 @@ pub const SYS_NBSEND: u64 = 89;
 /// refused-sender sweep and reply-link pairing verbatim — or returns
 /// `SYS_ERR_IPC_WOULD_BLOCK` WITHOUT queuing or marking the caller.
 pub const SYS_NBRECV: u64 = 90;
+/// IPC-FASE3 (row 91): standalone REPLY leg — replies to the implicit
+/// `reply_owed` target with the `SYS_SEND` envelope verbatim
+/// (RSI=word0, RDX=label, R10=extra_count, R8=extra_ptr unbuffered /
+/// `send_words` buffered, R9=num_caps, R12=caps_ptr unbuffered /
+/// `send_cptrs` buffered); RDI/R14/R15 reserved — ignored. Never
+/// blocks: `0` on a committed reply, `SYS_ERR_IPC_NO_RECV_SLOTS` on a
+/// client-window refusal (binding restored), `u64::MAX` on misuse.
+pub const SYS_REPLY: u64 = 91;
 /// Exit-status classes — kernel-assigned at the terminal transition;
 /// userland supplies only the low-32 `code` of `SYS_PROCESS_EXIT`.
 pub const EXIT_CLASS_EXITED: u64 = 1;
@@ -648,6 +656,16 @@ pub const SYS_ERR_IRQ_BOUND: u64 = u64::MAX - 24;
 /// and from `u64::MAX` (the generic refusal). The word guarantees the
 /// whole no-commit shape: nothing about the caller's IPC state moved.
 pub const SYS_ERR_IPC_WOULD_BLOCK: u64 = u64::MAX - 25;
+
+// ── IPC-FASE3 (ADR-IPC-FASE3): typed reply-channel-death wake ────────
+/// The caller's reply debt died before a reply committed — the server
+/// was suspended, deleted, torn down by `SYS_PROCESS_EXIT`, or its
+/// reply channel died to `SYS_TCB_FAULT_REPLY` while the client sat in
+/// `BlockedOnReply` (`BlockedOnReceive` + `reply_thread`). Distinct
+/// from `SYS_ERR_IPC_CANCELLED` (the caller's *own* wait revoked by
+/// suspend) and `SYS_ERR_OBJECT_DESTROYED` (the rendezvous object
+/// died) — here the reply *peer* died.
+pub const SYS_ERR_IPC_REPLY_LOST: u64 = u64::MAX - 26;
 // ── R0.5 guest-memory map permission flags (Phase 14.2/A2) ─────────────
 #[allow(dead_code)]
 pub const GMAP_PERM_READ: u64 = 1 << 0;

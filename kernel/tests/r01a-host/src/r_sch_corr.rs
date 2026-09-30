@@ -655,7 +655,7 @@ mod tests {
         );
         assert!(
             sys.matches("push_recv_front(").count() >= 7
-                && sys.matches("push_send_front(").count() >= 6,
+                && sys.matches("push_send_front(").count() >= 5 /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms through shared reply_envelope/reply_leg machinery */,
             "a popped-peer requeue lost its front discipline"
         );
         assert!(

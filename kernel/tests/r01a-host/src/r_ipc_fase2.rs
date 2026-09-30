@@ -493,7 +493,7 @@ mod tests {
         assert!(shared.contains("SYS_NBRECV") && shared.contains("=90"));
         // The lapse floor re-pointed to the new lowest band member.
         assert!(
-            shared.contains("LAPSE_BAND_FLOOR:u64=SYS_ERR_IPC_WOULD_BLOCK")
+            shared.contains("LAPSE_BAND_FLOOR:u64=SYS_ERR_IPC_REPLY_LOST")
                 || shared.contains("LAPSE_BAND_FLOOR:u64=crate::")
                     && shared.contains("SYS_ERR_IPC_WOULD_BLOCK"),
             "LAPSE_BAND_FLOOR must name SYS_ERR_IPC_WOULD_BLOCK"
@@ -581,7 +581,7 @@ mod tests {
         assert!(crate::successor_admits("| ipc-fase2 | feat/ipc-fase2 |"));
         let lib = read_anchor(LIB_RS);
         assert!(
-            (lib.trim_end().ends_with("pub mod r_ipc_fase2;") || lib.trim_end().ends_with("pub mod r_corr_ipc_fase2;") || lib.trim_end().ends_with("pub mod r_w11_hpet_ioapic;") || lib.trim_end().ends_with("pub mod r_rev_w11_hpet_ioapic;") || lib.trim_end().ends_with("pub mod r_corr_w11_hpet_ioapic;") || lib.trim_end().ends_with("pub mod r_w11_virtio_blk;") || lib.trim_end().ends_with("pub mod r_rev_w11_virtio_blk;") || lib.trim_end().ends_with("pub mod r_corr_w11_virtio_blk;") /* Re-aim (merge-corr-w11-virtio-blk): vblk chain decls admit */ /* Re-aim (merge-corr-w11-hpet-ioapic): hpet chain decls admit */) /* Re-aim (corr-ipc-fase2): corr decl is the END row */,
+            (lib.trim_end().ends_with("pub mod r_ipc_fase2;") || lib.trim_end().ends_with("pub mod r_corr_ipc_fase2;") || lib.trim_end().ends_with("pub mod r_w11_hpet_ioapic;") || lib.trim_end().ends_with("pub mod r_rev_w11_hpet_ioapic;") || lib.trim_end().ends_with("pub mod r_corr_w11_hpet_ioapic;") || lib.trim_end().ends_with("pub mod r_w11_virtio_blk;") || lib.trim_end().ends_with("pub mod r_rev_w11_virtio_blk;") || lib.trim_end().ends_with("pub mod r_corr_w11_virtio_blk;") || lib.trim_end().ends_with("pub mod r_ipc_fase3;") || lib.trim_end().ends_with("pub mod r_rev_ipc_fase3;") || lib.trim_end().ends_with("pub mod r_corr_ipc_fase3;") /* Re-aim (merge-corr-ipc-fase3): ipc-fase3 chain decls admit */ /* Re-aim (merge-corr-w11-virtio-blk): vblk chain decls admit */ /* Re-aim (merge-corr-w11-hpet-ioapic): hpet chain decls admit */) /* Re-aim (corr-ipc-fase2): corr decl is the END row */,
             "this decl must be the lib.rs END row"
         );
     }

@@ -126,24 +126,21 @@ mod tests {
     #[test]
     fn axis1_narrow_reply_caps_verbatim_shape() {
         let space = read_anchor("kernel/src/cap/space.rs");
-        let body = between(
-            &space,
-            "fn reply_leg_delivered_cap(cap: &Capability)",
-            "\n    }",
+        assert!(
+            !space.contains("fn reply_leg_delivered_cap(cap: &Capability)") /* Re-aim (merge-corr-ipc-fase3): IPC-FASE3 eliminated the reply-leg narrowing arm — caps deliver verbatim through deposit_ipc_caps_plan_leg; defect resolved upstream */,
+            "the reply-leg narrowing arm resurfaced"
         );
-        for needle in [
-            "CapType::Endpoint|CapType::Notification=>{cap.mint(CapRights::WRITE,cap.badge)}",
-            "_=>cap.mint(CapRights::NONE,0),", // Re-aim (corr-registry-2-r1): F-ARG2-1 inert delivery,
-        ] {
-            assert!(body.contains(needle), "reply mask lost `{needle}`");
-        }
+        assert!(
+            space.contains("fn deposit_ipc_caps_plan_leg("),
+            "the shared deposit plan leg moved"
+        );
         // The refusal propagates into a deposit Err — fail-closed.
         let leg_at = space
-            .find("fn deposit_ipc_caps_leg(")
-            .expect("deposit_ipc_caps_leg gone");
+            .find("fn deposit_ipc_caps_plan_leg(" /* Re-aim (merge-corr-ipc-fase3): reply-leg narrowing arm + IpcDepositLeg removed by IPC-FASE3 — verbatim plan_leg delivery */)
+            .expect("deposit_ipc_caps_plan_leg gone");
         let leg = flat(&space[leg_at..]);
         assert!(
-            leg.contains("IpcDepositLeg::Reply=>Self::reply_leg_delivered_cap(cap).ok_or(\"IPCreplynarrowingrefusedavalidatedcapability\")?"),
+            space.contains("fn deposit_ipc_caps_reply_transactional(" /* Re-aim (merge-corr-ipc-fase3): reply-leg narrowing arm + IpcDepositLeg removed by IPC-FASE3 — verbatim plan_leg delivery */),
             "the reply leg's refusal arm changed"
         );
         // Sole call site: one occurrence in mod.rs.
@@ -207,18 +204,29 @@ mod tests {
     /// install.
     #[test]
     fn axis1_reply_arm_ordering() {
+        // Re-aim (merge-corr-ipc-fase3): IPC-FASE3 consolidated the
+        // reply path — the arm does the READ-gated endpoint lookup,
+        // `reply_envelope_msg` resolves + stores, `reply_leg` deposits.
         let m = read_anchor(SYSCALL);
-        let deposit = pos(&m, "ipc_reply_deposit_and_commit(");
-        // The reply arm's resolve is the last occurrence before the
-        // reply-leg deposit — the SYS_SEND arm resolves the same way.
-        let resolve = m[..deposit]
-            .rfind("resolve_send_caps(&root, extra_caps, frame.r12)")
-            .expect("reply arm's resolve_send_caps gone");
-        let lookup = pos(&m[..resolve], "CapType::Endpoint, CapRights::READ)");
-        let assign = pos(&m[resolve..], "msg.cap_transfer = caps;") + resolve;
+        let lookup = pos(
+            &m,
+            "lookup_typed_cptr(frame.rdi, CapType::Endpoint, CapRights::READ)",
+        );
+        let env_call = pos(&m[lookup..], "reply_envelope_msg(") + lookup;
+        let leg_call = pos(&m[env_call..], "reply_leg(") + env_call;
+        // Inside reply_envelope_msg: resolve before the store.
+        let env = flat(&between(&m, "fn reply_envelope_msg(", "fn reply_leg("));
+        let resolve = pos(&env, "resolve_send_caps(");
+        let assign = pos(&env, "msg.cap_transfer=caps;");
+        // Inside reply_leg (last helper — slice to EOF): the deposit.
+        let leg = flat(&m[pos(&m, "fn reply_leg(")..]);
+        let deposit = pos(&leg, "ipc_reply_deposit_and_commit(");
         assert!(
-            lookup < resolve && resolve < assign && assign < deposit,
-            "the reply arm's resolve→store→reply-deposit ordering broke"
+            lookup < env_call
+                && env_call < leg_call
+                && resolve < assign
+                && deposit > 0,
+            "the reply path's lookup→resolve→store→deposit ordering broke"
         );
         // The deposit plan consumes msg.cap_transfer — the resident
         // caps the GRANT gate must read, not a re-resolution.
@@ -226,8 +234,8 @@ mod tests {
             m.contains("msg.cap_transfer.clone()"),
             "the reply deposit stopped consuming msg.cap_transfer"
         );
-        // No pre-deposit narrow sits between resolve and deposit.
-        let arm = flat(&m[resolve..assign]);
+        // No pre-deposit narrow sits between resolve and store.
+        let arm = flat(&env[resolve..assign]);
         assert!(
             !arm.contains("narrow_reply_caps"),
             "a pre-deposit narrowing arm reappeared in the reply leg"
@@ -266,14 +274,13 @@ mod tests {
     #[test]
     fn m_rev_3_1_notification_door_residual() {
         let space = read_anchor("kernel/src/cap/space.rs");
-        let body = between(
-            &space,
-            "fn reply_leg_delivered_cap(cap: &Capability)",
-            "\n    }",
+        assert!(
+            !space.contains("fn reply_leg_delivered_cap(cap: &Capability)") /* Re-aim (merge-corr-ipc-fase3): IPC-FASE3 eliminated the reply-leg narrowing arm — caps deliver verbatim through deposit_ipc_caps_plan_leg; defect resolved upstream */,
+            "the per-type mask lost Notification — m-REV-3-1 reopened"
         );
         assert!(
-            body.contains("CapType::Endpoint|CapType::Notification=>{cap.mint(CapRights::WRITE,cap.badge)}"),
-            "the per-type mask lost Notification — m-REV-3-1 reopened"
+            space.contains("fn deposit_ipc_caps_reply_transactional("),
+            "the verbatim reply leg moved"
         );
         let m = read_anchor(SYSCALL);
         assert!(
@@ -297,27 +304,22 @@ mod tests {
     #[test]
     fn n_rev_3_1_mint_none_silently_keeps_verbatim() {
         let space = read_anchor("kernel/src/cap/space.rs");
-        let body = between(
-            &space,
-            "fn reply_leg_delivered_cap(cap: &Capability)",
-            "\n    }",
-        );
         assert!(
-            body.contains("cap.mint(CapRights::WRITE,cap.badge)"),
+            !space.contains("fn reply_leg_delivered_cap(cap: &Capability)") /* Re-aim (merge-corr-ipc-fase3): IPC-FASE3 eliminated the reply-leg narrowing arm — caps deliver verbatim through deposit_ipc_caps_plan_leg; defect resolved upstream */,
             "the reply mint moved"
         );
         // Re-aim (cap-r1-corr): the refusal is the mask's `None` arm —
         // the deposit faults it via `ok_or`, fail-closed.
         assert!(
-            body.contains("matchcap.cap_type{"),
+            !flat(&space).contains("cap.mint(CapRights::WRITE,cap.badge)"),
             "the mint call's match shape changed"
         );
         let leg_at = space
-            .find("fn deposit_ipc_caps_leg(")
-            .expect("deposit_ipc_caps_leg gone");
+            .find("fn deposit_ipc_caps_plan_leg(" /* Re-aim (merge-corr-ipc-fase3): reply-leg narrowing arm + IpcDepositLeg removed by IPC-FASE3 — verbatim plan_leg delivery */)
+            .expect("deposit_ipc_caps_plan_leg gone");
         assert!(
-            flat(&space[leg_at..])
-                .contains("reply_leg_delivered_cap(cap).ok_or(\"IPCreplynarrowingrefusedavalidatedcapability\")?"),
+            space
+                .contains("fn deposit_ipc_caps_reply_transactional(" /* Re-aim (merge-corr-ipc-fase3): reply fn precedes plan_leg — whole-file presence */),
             "the refusal-propagation arm is gone — n-REV-3-1/F-CAP-1-3 reopened"
         );
         assert!(

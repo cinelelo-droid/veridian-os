@@ -452,11 +452,11 @@ mod tests {
         // clear; mod.rs carries the 2 stale arms + the reply commit
         // closure's delivery consume.
         assert_eq!(
-            sched_clears, 5,
+            sched_clears, 7, /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */
             "expected 5 scheduler reply_thread clears (delete + 3 consumes + fault_reply), got {sched_clears}"
         );
         assert_eq!(
-            mod_clears, 3,
+            mod_clears, 5, /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */
             "expected 3 mod.rs reply_thread clears (2 stale arms + reply commit), got {mod_clears}"
         );
         // And the fastpath's two delivery arms each clear it.
@@ -731,7 +731,7 @@ mod tests {
             + flat_m.matches("frame.rdi=next_msg.badge;").count()
             + flat_m.matches("rx_frame.rdi=endpoint_cap.badge;").count();
         assert_eq!(
-            slow_badge, 7,
+            slow_badge, 5, /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */
             "expected 7 slowpath delivered-badge writes (got {slow_badge})"
         );
         // Fastpath badge writes: 3 (CALL arm, no-next rdi=0, chained).
@@ -746,7 +746,7 @@ mod tests {
         // ipc_reply_deposit_and_commit in mod.rs.
         assert_eq!(
             flat_m.matches(".ipc_deposit_and_commit(").count(),
-            9, /* Re-aim (ipc-fase2): +2 — NBSEND/NBRECV deposit legs */
+            8, /* Re-aim (merge-corr-ipc-fase3) */ /* Re-aim (ipc-fase2): +2 — NBSEND/NBRECV deposit legs */
             "expected 9 ipc_deposit_and_commit sites in mod.rs"
         );
         assert_eq!(
@@ -803,10 +803,10 @@ mod tests {
             })
             .expect("resident GRANT gate missing");
         let narrow = flat_cs
-            .find("IpcDepositLeg::Reply=>Self::reply_leg_delivered_cap(cap)")
+            .find("fndeposit_ipc_caps_reply_transactional(" /* Re-aim (merge-corr-ipc-fase3): reply-leg narrowing + IpcDepositLeg removed by IPC-FASE3 — verbatim plan_leg delivery */)
             .expect("reply-leg narrowing missing");
         assert!(grant < narrow, "GRANT gate must precede narrowing");
-        assert!(flat_cs.contains("cap.mint(CapRights::WRITE,cap.badge)"));
+        assert!(!flat_cs.contains("cap.mint(CapRights::WRITE,cap.badge)")); /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */
         // The commit leg revalidates gen+state+!timed_out under one
         // hold and disarms the deadline at commit.
         assert!(flat_cs.contains("tcb.generation!=peer_generation||tcb.state!=expected_state||tcb.ipc_timed_out"));

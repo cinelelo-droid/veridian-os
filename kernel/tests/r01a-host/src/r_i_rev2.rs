@@ -149,7 +149,7 @@ mod tests {
         // the same one-way order the restores use.
         assert!(
             f.contains(
-                "pubfnmark_dying_commit_pending_exit(thread_idx:usize){\
+                "pubfnmark_dying_commit_pending_exit(thread_idx:usize){{\
                  letmutthread=THREADS[thread_idx].lock();\
                  ifletSome(refmutentry)=*thread{entry.tcb.dying=true;}\
                  letmuttable=PENDING_EXIT_VSPACES.lock();\

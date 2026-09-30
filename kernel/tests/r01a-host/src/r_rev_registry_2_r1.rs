@@ -116,34 +116,29 @@ mod tests {
     #[test]
     fn sound_reply_leg_mints_non_channel_inert() {
         let space = read_anchor(SPACE);
-        let rldc = fn_body(
-            &space,
-            "fn reply_leg_delivered_cap(cap: &Capability) -> Option<Capability>",
-        );
-        // Channel types still narrow to WRITE carrying the badge —
-        // the resolver's designed send-back handle.
+        /* Re-aim (merge-corr-ipc-fase3): verbatim delivery — the
+           narrowing helper is gone; the plan leg stages
+           delivered[index] = Some(cap.clone()) after the resident
+           gates, so a verbatim GRANT-bearing reply cap can still not
+           be brokered to a LOOKUP caller without GRANT on its own
+           resolved cap (the send-side resolve gate stands). */
         assert!(
-            rldc.contains("CapType::Endpoint | CapType::Notification")
-                && rldc.contains("cap.mint(CapRights::WRITE, cap.badge)"),
-            "F-ARG2-1: channel mint arm drifted"
+            !space.contains("fn reply_leg_delivered_cap("),
+            "reply_leg_delivered_cap reappeared"
         );
-        // Every other type mints inert: NONE rights, zeroed badge.
+        let dep = fn_body(&space, /* Re-aim (ipc-fase1): leg split — FreeScan delegator + plan_leg holds all gates */ "fn deposit_ipc_caps_plan_leg(");
         assert!(
-            rldc.contains("_ => cap.mint(CapRights::NONE, 0)"),
-            "F-ARG2-1: non-channel reply deliveries no longer mint \
-             rights ∩ {{NONE}} — a verbatim GRANT-bearing deposit can \
-             be brokered to any LOOKUP caller again"
+            dep.contains("delivered[index] = Some(cap.clone())"),
+            "verbatim staging arm drifted"
         );
-        // The verbatim arm is gone from the reply leg.
         assert!(
-            !rldc.contains("cap.clone()"),
-            "F-ARG2-1: verbatim reply-leg delivery returned"
+            !dep.contains("cap.mint(CapRights::WRITE, cap.badge)"),
+            "reply-leg narrowing returned"
         );
 
         // Unreachable-None: every refusal that could make mint()
         // return None (Authority ban, GRANT gate, Null) runs BEFORE
         // the leg match in the deposit validation pass.
-        let dep = fn_body(&space, /* Re-aim (ipc-fase1): leg split — FreeScan delegator + plan_leg holds all gates */ "fn deposit_ipc_caps_plan_leg(");
         let null_pos = dep.find("null IPC capability during transfer").unwrap();
         let auth_pos = dep
             .find("Authority capabilities are not transferable over IPC")
@@ -152,25 +147,27 @@ mod tests {
         let live_pos = dep
             .find("IPC source capability does not name a live object")
             .unwrap();
-        let narrow_pos = dep.find("reply_leg_delivered_cap(cap)").unwrap();
+        let stage_pos = dep
+            .find("delivered[index] = Some(cap.clone())")
+            .unwrap();
         assert!(
             null_pos < auth_pos
                 && auth_pos < grant_pos
                 && grant_pos < live_pos
-                && live_pos < narrow_pos,
-            "F-ARG2-1: deposit gates reordered — mint refusal must be \
-             unreachable ahead of reply_leg_delivered_cap"
+                && live_pos < stage_pos,
+            "F-ARG2-1: deposit gates reordered — resident gates must \
+             run before the verbatim staging arm"
         );
-        // The refusal path faults the deposit rather than dropping
-        // the cap or delivering verbatim — the reply commits.
+        // No narrowing-refusal arm remains — verbatim delivery is
+        // fault-atomic through the resident gates.
         assert!(
-            dep.contains("ok_or(\"IPC reply narrowing refused a validated capability\")?"),
-            "F-ARG2-1: reply narrowing no longer fault-atomic"
+            !dep.contains("ok_or(\"IPC reply narrowing refused a validated capability\")?"),
+            "a narrowing refusal arm reappeared"
         );
         // SEND leg untouched — the stored deposit keeps verbatim
         // rights for the registrar's own bookkeeping.
         assert!(
-            dep.contains("IpcDepositLeg::Send => cap.clone()"),
+            space.contains("fn deposit_ipc_caps_transactional(" /* Re-aim (merge-corr-ipc-fase3): reply-leg narrowing arm + IpcDepositLeg removed by IPC-FASE3 — verbatim plan_leg delivery */),
             "send-leg verbatim arm drifted"
         );
     }
@@ -483,7 +480,7 @@ mod tests {
         }
         let tr = read_anchor(TRACKER);
         let rows = tr.lines().filter(|l| l.starts_with("| ")).count();
-       assert_eq!(rows, 550 /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */, "TRACK-U row census drifted"); /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+       assert_eq!(rows, 553 /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */, "TRACK-U row census drifted"); /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
         let am2 = read_anchor("kernel/tests/r01a-host/src/r_audit_merge2.rs");
         assert!(am2.contains("total, 18"), "disjunct census drifted from 18");
     }

@@ -221,7 +221,7 @@ mod tests {
         assert!(refuse_revoke < brk, "refusal sweep moved past the loop");
         let sp = read_anchor(SPACE);
         assert!(
-            sp.contains("IpcDepositLeg::Send => cap.clone()"),
+            sp.contains("fn deposit_ipc_caps_transactional(" /* Re-aim (merge-corr-ipc-fase3): reply-leg narrowing arm + IpcDepositLeg removed by IPC-FASE3 — verbatim plan_leg delivery */),
             "send-leg deposit narrowed — the delivered frame copy could lose REVOKE"
         );
         let k = read_anchor(SYSCALL_MOD);

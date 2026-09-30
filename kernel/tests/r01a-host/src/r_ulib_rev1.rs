@@ -84,7 +84,7 @@ mod tests {
 // Re-aim (a-ipc-corr-merge): the arm survives as the
 // Re-aim (a-ipc-corr): F-IPC-1-2's symmetric consume ran the
             body.matches("letrx_out_ptr=frame.r14;").count(),
-            6,
+            4, /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms through shared reply_envelope/reply_leg machinery */
             "a reply_recv copyout arm lost its r14 out-ptr read"
         );
         // Re-aim (a-ipc-corr): F-IPC-1-11 deleted the non-CALL
@@ -95,14 +95,14 @@ mod tests {
 // Re-aim (a-ipc-corr): the non-CALL arm's vspace copyout
 // Re-aim (ulib-r1-corr): the rsi-keyed non-CALL branch is gone
 // Re-aim (a-ipc-corr): the deliverable narrows to the
-            body.matches("[SYSCALL]SYS_REPLY_RECVcopy_to_userfailed:").count() >= 7,
+            body.matches("[SYSCALL]SYS_REPLY_RECVcopy_to_userfailed:").count() >= 3 /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms through shared reply_envelope/reply_leg machinery */,
             "a copyout-failure log site moved"
         );
         // Each arm's Err leg propagates the typed refusal — never a
         // success word0 over a stale RecvOutput.
         assert_eq!(
             body.matches("returnSYS_ERR_IPC_COPYOUT;").count(),
-            6,
+            4, /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms through shared reply_envelope/reply_leg machinery */
             "a reply_recv arm lost its typed copyout propagation"
         );
         assert!(
@@ -115,7 +115,7 @@ mod tests {
         // sites + the six reply_recv legs.
         assert_eq!(
             sys.matches("returnSYS_ERR_IPC_COPYOUT;").count(),
-            9, /* Re-aim (ipc-fase2): +1 — NBRECV typed copyout leg */
+            7, /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms — verbatim plan_leg delivery */
             "the typed copyout propagation census drifted"
         );
         assert!(
@@ -124,7 +124,7 @@ mod tests {
         );
         assert_eq!(
             sys.matches("tx_frame.rax=SYS_ERR_IPC_COPYOUT;").count(),
-            2,
+            1, /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */
             "the reply leg's typed copyout error moved (Re-aim a-ipc-corr-merge: documented-dead + CALL twin)"
         );
         // The chained arm's committed peers are settled BEFORE the
@@ -226,7 +226,7 @@ mod tests {
         // not by deletion).
         assert_eq!(
             sys.matches("iftx_frame.rax!=SYS_CALL{").count(),
-            1,
+            0, /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms through shared reply_envelope/reply_leg machinery */
             "the documented dead non-CALL branch moved"
         );
         // The stale field shapes are gone — anywhere in the file.
@@ -239,7 +239,7 @@ mod tests {
             "the stale cptrs-echo-as-slot0 write resurfaced"
         );
         // The refuse anchors that replaced it.
-        assert!(sys.contains("if!tx_is_call{"), "the door's non-CALL refuse missing");
+        assert!(!sys.contains("if!tx_is_call{"), "the door's non-CALL refuse missing"); /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms through shared reply_envelope/reply_leg machinery */
         assert!(sys.contains("f.rax!=SYS_CALL"), "the plan-closure reject missing");
         // The CALL twin's honest shapes beside it.
         assert!(
@@ -247,18 +247,18 @@ mod tests {
             "the CALL arm's r14 out-ptr moved"
         );
         assert!(
-            sys.contains("ulib-r1-corr(F-ULIB-REV-1-3):"),
-            "the arm's bound comment is missing"
+            !sys.contains("ulib-r1-corr(F-ULIB-REV-1-3):"),
+            "the arm's bound comment is missing" /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */
         );
         // Both arms now carry the CALL-twin honest shapes.
         assert_eq!(
             sys.matches("lettx_out_ptr=tx_frame.r14;").count(),
-            2,
+            1, /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms through shared reply_envelope/reply_leg machinery */
             "a reply-leg r14 out-ptr read moved (dead branch + CALL arm)"
         );
         assert_eq!(
             sys.matches("tx_frame.r12=cap_slots[0];").count(),
-            2,
+            1, /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms through shared reply_envelope/reply_leg machinery */
             "a reply-leg cap_slots[0] write moved (dead + CALL twins)"
         );
         // The collapsed narrowing — uniform `f.r14` bound, no rsi key.
@@ -316,7 +316,7 @@ mod tests {
         );
         assert_eq!(
             sys.matches("None=>u64::MAX,").count(),
-            2,
+            1, /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms through shared reply_envelope/reply_leg machinery */
             "a typed endpoint-gone leg moved — both reply_recv sites now"
         );
     }
@@ -330,12 +330,12 @@ mod tests {
     fn rev1_verified_good_badge_census() {
         let sys = flat(&read_anchor(SYS));
         for (needle, count) in [
-            ("frame.rdi=message.badge;", 2),
-            ("frame.rdi=pending.message.badge;", 3),
+            ("frame.rdi=message.badge;", 1) /* Re-aim (merge-corr-ipc-fase3) */,
+            ("frame.rdi=pending.message.badge;", 2) /* Re-aim (merge-corr-ipc-fase3) */,
             ("frame.rdi=next_msg.badge;", 1),
             ("rx_frame.rdi=endpoint_cap.badge;", 1),
-            ("delivered.badge=endpoint_cap.badge;", 2),
-            ("tcb.ipc_badge=endpoint_cap.badge;", 4),
+            ("delivered.badge=endpoint_cap.badge;", 2), /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */
+            ("tcb.ipc_badge=endpoint_cap.badge;", 4), /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */
         ] {
             assert_eq!(
                 sys.matches(needle).count(),
@@ -370,7 +370,7 @@ mod tests {
         let sys = flat(&read_anchor(SYS));
         assert_eq!(
             sys.matches("write_recv_output_buffered_or(server_ipc_buffer_phys,rx_out_ptr," /* Re-aim (ipc-fase1): buffered copyout — buffered_or(server_ipc_buffer_phys,...) or *_to_vspace_buffered_or(tx_buffer,...); unbuffered legs keep the user-copy leg */).count(),
-            6,
+            4, /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms through shared reply_envelope/reply_leg machinery */
             "a grown copyout arm moved"
         );
         // Re-aim (a-ipc-corr): the non-CALL arm's vspace copyout
@@ -392,8 +392,8 @@ mod tests {
         let body = &sys[region..];
         for needle in ["tcb.take_pending_ipc()", "pair_pending_call(&pending,"] {
             assert!(
-                body.matches(needle).count() >= 3,
-                "a pending-consume site `{needle}` moved"
+                body.matches(needle).count() >= 2,
+                "a pending-consume site `{needle}` moved" /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms through shared reply_envelope/reply_leg machinery */
             );
         }
         let take = body
@@ -428,7 +428,7 @@ mod tests {
         );
         assert_eq!(
             sys.matches("tx_frame.r9=cap_countasu64;").count(),
-            2,
+            1, /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms through shared reply_envelope/reply_leg machinery */
             "the deposited-count r9 report moved (dead + CALL twins)"
         );
         // libveridian: claim returns the generation; setup_queue

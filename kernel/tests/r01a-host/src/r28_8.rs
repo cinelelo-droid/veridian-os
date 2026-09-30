@@ -187,8 +187,8 @@ mod tests {
         let arms: Vec<_> = syscalls.match_indices("take_pending_ipc()").collect();
         assert_eq!(
             arms.len(),
-            4,
-            "28-rev F-1 + F-ULIB-1-3 fix exactly the four pending-consume arms"
+            3, /* Re-aim (merge-corr-ipc-fase3): reply envelope consolidation merged two pending-consume arms */
+            "28-rev F-1 + F-ULIB-1-3 pending-consume arm census drifted"
         );
         for (i, (pos, _)) in arms.iter().enumerate() {
             let mut wend = (*pos + 3_500).min(syscalls.len());
@@ -298,7 +298,7 @@ mod tests {
         // tid-delivering pending arms now (F-ULIB-1-2/-1-3).
         assert_eq!(
             syscalls.matches("let sender_tid = pending.sender_tid;").count(),
-            4,
+            3, /* Re-aim (merge-corr-ipc-fase3): pending arms consolidated */
             "pending arms must deliver pending.sender_tid (deposit-time, infallible)"
         );
 

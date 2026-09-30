@@ -150,14 +150,15 @@ mod tests {
         ] {
             assert!(space.contains(needle), "cap-space gate missing: {needle}");
         }
-        // REPLY leg narrows channels to WRITE.
+        // IPC-FASE3: the reply leg narrows nothing — it routes through
+        // the shared transactional plan leg verbatim.
         let leg = space
-            .find("fn reply_leg_delivered_cap")
-            .expect("reply-leg narrow gone");
+            .find("fn deposit_ipc_caps_reply_transactional" /* Re-aim (merge-corr-ipc-fase3): reply-leg narrowing + IpcDepositLeg removed by IPC-FASE3 — verbatim plan_leg delivery */)
+            .expect("reply-leg deposit fn gone");
         let w = &space[leg..leg + 400];
         assert!(
-            w.contains("cap.mint(CapRights::WRITE, cap.badge)"),
-            "reply-leg narrowing drifted off ∩WRITE"
+            w.contains("deposit_ipc_caps_plan_leg("),
+            "reply-leg no longer routes through the shared plan leg"
         );
     }
 

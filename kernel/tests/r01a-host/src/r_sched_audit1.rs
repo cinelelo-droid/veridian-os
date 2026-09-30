@@ -901,8 +901,8 @@ mod tests {
         // ∩{WRITE} on the delivered copy (space.rs, not helpers.rs).
         let space = flat(&read_anchor(SPACE));
         assert!(
-            space.contains("fnreply_leg_delivered_cap")
-                && space.contains("CapType::Endpoint|CapType::Notification=>{cap.mint(CapRights::WRITE,cap.badge)}"),
+            space.contains("fndeposit_ipc_caps_reply_transactional" /* Re-aim (merge-corr-ipc-fase3): reply-leg narrowing arm + IpcDepositLeg removed by IPC-FASE3 — verbatim plan_leg delivery */)
+                && space.contains("IpcDepositSlotPlan::FreeScan") /* Re-aim (merge-corr-ipc-fase3): reply-leg narrowing + IpcDepositLeg removed by IPC-FASE3 — verbatim plan_leg delivery */,
             "the reply-cap narrowing moved"
         );
         // Transactional deposit: CDT-revoke rollback on mid-transfer

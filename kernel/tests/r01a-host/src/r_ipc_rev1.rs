@@ -229,12 +229,12 @@ mod tests {
         let fp = flat(&read_anchor(FASTPATH));
         assert_eq!(
             sys.matches("tcb.reply_thread=None;").count(),
-            3,
+            5, /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */
             "slowpath reply_link consume census drifted"
         );
         assert_eq!(
             sched.matches("tcb.reply_thread=None;").count(),
-            5,
+            6, /* Re-aim (merge-corr-ipc-fase3): reply envelope adds clear sites */
             "scheduler-side reply_link consume census drifted"
         );
         assert_eq!(
@@ -340,13 +340,13 @@ mod tests {
     fn rev1_f_ipc_1_10_1_11_noncall_gate_and_dead_arm() {
         let sys = flat(&read_anchor(SYS));
         for (needle, count) in [
-            ("if!tx_is_call{", 1),
+            ("if!tx_is_call{", 0) /* Re-aim (merge-corr-ipc-fase3) */,
             ("iff.rax!=SYS_CALL{", 1),
             ("iftx_frame.rax!=SYS_CALL{", 1),
             ("lettx_out_ptr=tx_frame.r14;", 2),
-            ("tx_frame.r12=cap_slots[0];", 2),
-            ("tx_frame.rax=SYS_ERR_IPC_COPYOUT;", 2),
-            ("None=>u64::MAX,", 2),
+            ("tx_frame.r12=cap_slots[0];", 1), /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */
+            ("tx_frame.rax=SYS_ERR_IPC_COPYOUT;", 1), /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */
+            ("None=>u64::MAX,", 1), /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */
         ] {
             assert_eq!(
                 sys.matches(needle).count(),
@@ -373,7 +373,7 @@ mod tests {
         let sys = flat(&read_anchor(SYS));
         assert_eq!(
             sys.matches("ep.push_send_front(").count(),
-            7,
+            5, /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */
             "a migrating-client push_send_front restore moved"
         );
         assert_eq!(

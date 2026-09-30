@@ -1,5 +1,6 @@
-//! IPC Fase 0 + Fase 1 — executable formal model of the VeridianOS IPC
-//! wait lifecycle (ADRs `docs/adr/IPC-FASE0.md`, `IPC-FASE1.md`).
+//! IPC Fase 0 + Fase 1 + Fase 2 + Fase 3 — executable formal model of
+//! the VeridianOS IPC wait lifecycle (ADRs `docs/adr/IPC-FASE0.md`,
+//! `IPC-FASE1.md`, `IPC-FASE2.md`, `IPC-FASE3.md`).
 //!
 //! Reduced configuration (per the program spec): **3 TCB slots** with
 //! index+generation recycling, **2 endpoints**, **1 notification**. The
@@ -34,6 +35,9 @@
 //! | reply-leg window consult (Fase 1, rule 6)        | the refused arm of `ReplyDeliver` |
 //! | `SYS_NBSEND`/`SYS_NBRECV` deliver-or-refuse (Fase 2) | `Action::NbAttempt` |
 //! | `SYS_ERR_IPC_WOULD_BLOCK` (Fase 2)               | `Event::NbWouldBlock` + `Erred` |
+//! | `wake_reply_waiters_of` — suspend/delete sweep (Fase 3) | `lose_reply_waiters` inside `Suspend`/`Recycle` |
+//! | the reply leg's torn-pairing discard (Fase 3)    | `ReplyDeliver`'s `!ok` arm        |
+//! | `SYS_ERR_IPC_REPLY_LOST` (Fase 3)                | `flag_reply_lost` + `Event::ReplyLost` + `Erred` |
 //!
 //! The modeled locks are exactly the production order `CAP_SPACE ->
 //! THREADS[i]`: every action names the locks its hold takes; while a

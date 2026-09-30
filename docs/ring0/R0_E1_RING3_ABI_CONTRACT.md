@@ -81,7 +81,7 @@ Rules:
 ## 2. Error convention
 
 All failures return `u64::MAX` (`0xFFFF_FFFF_FFFF_FFFF`) or a typed
-error in the reserved band `u64::MAX-1 ..= u64::MAX-24`: /* Re-aim (merge-rev-ipc-fase2): union census at merged tip */
+error in the reserved band `u64::MAX-1 ..= u64::MAX-26`: /* Re-aim (ipc-fase3): REPLY_LOST adjoins WOULD_BLOCK */
 
 | Value | Name | Semantics |
 |---|---|---|
@@ -111,13 +111,15 @@ error in the reserved band `u64::MAX-1 ..= u64::MAX-24`: /* Re-aim (merge-rev-ip
 | `MAX-23` | `SYS_ERR_IRQ_DENIED` | `SYS_IRQ_CONTROL`: cap/authority/registry refusal — control cap not an Interrupt cap or missing GRANT, dead CDT edge, `line` outside the control cap's encoded range, notification cap wrong type or missing WRITE, occupied `out_slot`, registry/dedupe failure, or IOAPIC RTE programming failure. |
 | `MAX-24` | `SYS_ERR_IRQ_BOUND` | `SYS_IRQ_CONTROL`: the line is already bound — `BOUND_INTERRUPTS` holds a non-MSI binding on `line = vector - 32`. |
 | `MAX-25` | `SYS_ERR_IPC_WOULD_BLOCK` | IPC Fase 2 (ADR-IPC-FASE2): a `SYS_NBSEND`/`SYS_NBRECV` non-blocking poll found no deliverable peer — the caller was never queued, stamped, or armed. **Distinct from `SYS_ERR_IPC_TIMEOUT`** (which implies a blocked wait was dequeued); a would-block resolution is the poll's normal empty-queue answer, not a wake class. Renumbered `MAX-21` → `MAX-25` at corr-ipc-fase2 — `MAX-21..24` is the fused `SYS_ERR_IRQ_*` band (F-IPC2-REV-1). |
+| `MAX-26` | `SYS_ERR_IPC_REPLY_LOST` | IPC Fase 3 (ADR-IPC-FASE3): the caller's reply debt died before a reply was committed — the server was suspended, deleted, torn down by `SYS_PROCESS_EXIT` or `SYS_TCB_FAULT_REPLY`, or its reply channel died to a fault teardown while the client sat in `BlockedOnReply`. The client wakes with this code on its `SYS_CALL` resume path — **distinct from `SYS_ERR_IPC_CANCELLED`** (the caller's own wait revoked by suspend) **and `SYS_ERR_OBJECT_DESTROYED`** (the rendezvous object died): here the *reply peer* died. New `LAPSE_BAND_FLOOR`. |
 
-`u64::MAX-26` and below are **free/reserved** — not allocated. New error /* Re-aim (corr-ipc-fase2): WOULD_BLOCK armed at MAX-25 */ /* Re-aim (merge-rev-ipc-fase2): union census at merged tip */
+`u64::MAX-27` and below are **free/reserved** — not allocated. New error /* Re-aim (ipc-fase3): REPLY_LOST armed at MAX-26 */
 codes are ABI amendments (R-22-2 / A-20-1 discipline): they require
 architect review, never a silent allocation. The `SYS_ERR_IPC_CANCELLED`
 row was allocated by a-sch-corr (A-SCH-1-1); `SYS_ERR_IPC_NO_RECV_SLOTS`
 by IPC Fase 1 (ADR `docs/adr/IPC-FASE1.md`); `SYS_ERR_IPC_WOULD_BLOCK`
-by IPC Fase 2 (ADR `docs/adr/IPC-FASE2.md`). The `SYS_ERR_DEVICE_*` band
+by IPC Fase 2 (ADR `docs/adr/IPC-FASE2.md`); `SYS_ERR_IPC_REPLY_LOST`
+by IPC Fase 3 (ADR `docs/adr/IPC-FASE3.md`). The `SYS_ERR_DEVICE_*` band
 was allocated by Phase 23.3 (ADR-0011); the `SYS_ERR_MSI_*` band by
 Phase 36 (A-36-2 — the kernel and shared twins carry it since Phase
 36.3); the `SYS_ERR_IRQ_*` band by A-EXP-IRQ-1.
@@ -167,7 +169,7 @@ listed.
 | 31 | `SYS_IOPORT_ENABLE` | RDI=tcb_cptr, RSI=ioport_cptr | 0 | Tcb+WRITE + isolation; IoPort+READ; installs the cap's port range on the target TCB (max 4 ranges, idempotent) |
 | 32 | `SYS_INTERRUPT_BIND` | RDI=interrupt_cptr, RSI=notif_cptr, RDX=badge | 0 | Interrupt+READ; Notification+WRITE. **Singleton requirement (R0.8 §5):** the cap's IRQ range must be exactly one line (start==end) — a multi-line range fails closed `u64::MAX`; subdivide by `SYS_CNODE_MINT` first. IRQ = the singleton line; fails if IRQ already bound or registry full (16) |
 | 33 | `SYS_CALL` | SEND regs (R8/R12 deprecated with bound buffer, same as row 1) + R14=out_ptr, R15=timeout (R13 **reserved — ignored (pass 0)**) | reply word0; RDX=reply label, R9=cap count, R12=cap slot0; `SYS_ERR_IPC_NO_RECV_SLOTS` when the head receiver's window cannot hold the caps — the client never enters the reply wait (Fase 1); IPC_TIMEOUT / OBJECT_DESTROYED / IPC_COPYOUT | Endpoint+WRITE; GRANT per transferred cap. **Ownership gate (R0.8 §1.4):** identical to row 1 — device-resource caps deposit only into the OwningRoot's CSpace; `Authority` caps never transfer |
-| 34 | `SYS_REPLY_RECV` | RDI=ep, RSI=reply word0, RDX=reply label, **R10=0** (extra reply words rejected — ADR-0010), R8=**reserved — ignored (pass 0)**, R9=reply_caps(0..3), R12=cptrs_ptr (**ignored with bound buffer** — reply cptrs come from `send_cptrs`), R14=out_ptr (ignored with bound buffer — output goes to `out_*`), R15=timeout | next client's word0; wake: RDI=badge, RSI=sender_tid, RDX=label, R8≠0 iff extra words, R9=cap count, R12=cap slot0; copyout → R14 | Endpoint+READ; GRANT per reply cap. **Ownership gate (R0.8 §1.4):** identical to row 1 — reply device-resource caps deposit only into the OwningRoot's CSpace; `Authority` caps never transfer |
+| 34 | `SYS_REPLY_RECV` | RDI=ep, **reply envelope = SYS_SEND verbatim** (IPC Fase 3): RSI=reply word0, RDX=reply label, R10=extra_words(0..7), R8=extra_ptr (unbuffered only — a buffered caller's words come from `send_words`), R9=reply_caps(0..3), R12=cptrs_ptr (unbuffered only — `send_cptrs` when buffered), R14=out_ptr (ignored with bound buffer — output goes to `out_*`), R15=timeout | next client's word0; wake: RDI=badge, RSI=sender_tid, RDX=label, R8≠0 iff extra words, R9=cap count, R12=cap slot0; copyout → R14 | Endpoint+READ; GRANT per reply cap. **Ownership gate (R0.8 §1.4):** identical to row 1 — reply device-resource caps deposit only into the OwningRoot's CSpace; `Authority` caps never transfer. **Fase 3:** reply caps deliver **verbatim** — no WRITE-narrow mint; a server that wants to hand less derives a reduced cap first |
 | 35 | `SYS_POLICY_INJECT` | RDI=policy_cptr, RSI=user ptr to `PolicyRules`, RDX=tcb_cptr | 0 | Policy+WRITE; Tcb+WRITE, bound, isolation; `rules.target_tid` must equal the cap-bound tid (checked, never the lookup key); `new_period≠0`, `new_budget≤new_period` |
 | 36 | `SYS_IRQ_ACK` | RDI=interrupt_cptr | 0 | Interrupt+READ; unmasks the bound IRQ. **Singleton requirement (R0.8 §5):** same as row 32 — multi-line range caps fail closed |
 | 37 | `SYS_TCB_MIGRATE` | RDI=policy_cptr, RSI=target_tid, RDX=target_cpu, R10=tcb_cptr | 0 | Policy+WRITE; Tcb+WRITE, bound, isolation; `target_tid` must equal the cap-bound tid (checked, never the lookup key); target cpu live |
@@ -236,7 +238,7 @@ Legal rights on a DmaDomain cap are `READ|WRITE|GRANT|REVOKE` —
 | 68 | `SYS_DMA_RESERVED_68` | — | `SYS_ERR_DMA_UNSUPPORTED` | reserved |
 | 69 | `SYS_DMA_RESERVED_69` | — | `SYS_ERR_DMA_UNSUPPORTED` | reserved |
 
-**Unallocated numbers** — row **88** and anything ≥91 — take generic
+**Unallocated numbers** — anything ≥92 — take generic
 `u64::MAX` via the unknown-syscall arm. Rows 70–77 are allocated in
 §3.7; rows 67–69
 return the typed `SYS_ERR_DMA_UNSUPPORTED` arm above, and rows
@@ -244,14 +246,16 @@ return the typed `SYS_ERR_DMA_UNSUPPORTED` arm above, and rows
 (re-typed at a-shared-corr, F-SHARED-1-2 — a declared-but-unimplemented
 door claims the same refusal class as 67–69; the `u64::MAX` tail
 owns only genuinely undeclared numbers). Row 88 is armed —
-`SYS_IRQ_CONTROL` claims it (A-EXP-IRQ-1), declared at the merged tip /* Re-aim (corr-ipc-fase2): the sibling lane's reservation landed */.
+`SYS_IRQ_CONTROL` claims it (A-EXP-IRQ-1), declared at the merged tip /* Re-aim (corr-ipc-fase2): the sibling lane's reservation landed */;
+row 91 is armed — `SYS_REPLY` claims it (IPC Fase 3, ADR
+`docs/adr/IPC-FASE3.md`).
 
 ### 3.6 Explicit register-deviation list (vs the base RDI/RSI/RDX/R10/R8 pattern)
 
 1. `SYS_RECV` output pointer is **R14**, not RSI. (The stale `RSI=out_buf_ptr` note in `shared/src/syscall_abi.rs`'s doc table and the `SYS_RECV` arm comment in `kernel/src/syscall/mod.rs` are corrected — R14 is authoritative.)
 2. `R15` = IPC deadline in µs on SEND/RECV/CALL/REPLY_RECV (`0`=forever). `SYS_WAIT` has **no** timeout input. `SYS_NBSEND`/`SYS_NBRECV` leave R15 **unused** — the row itself is the zero-timeout (IPC Fase 2).
-3. The receive-window inputs — `SYS_RECV` **RDX**, `SYS_REPLY_RECV` **R8**, `SYS_CALL` **R13** — are **reserved — ignored (pass 0)** (F-22-2, Phase 22.4e): the window was validated and stored on the TCB but never consumed by delivery; the field, both stores, and the validation are removed. The kernel stores **0** into the woken peer's frame R13 rather than echoing the caller's value.
-4. `SYS_CALL` reply delivery is register-only: RAX=word0, RDX=label, R9=cap count, R12=first deposited cap slot. The client's `RecvOutput` pointer is never written for the reply direction (replies carry no extra words — ADR-0010).
+3. The receive-window inputs — `SYS_RECV` **RDX**, `SYS_CALL` **R13** — are **reserved — ignored (pass 0)** (F-22-2, Phase 22.4e): the window was validated and stored on the TCB but never consumed by delivery; the field, both stores, and the validation are removed. The kernel stores **0** into the woken peer's frame R13 rather than echoing the caller's value. `SYS_REPLY_RECV`'s R8 left the reserved set at IPC Fase 3 — it is the reply envelope's extra-words pointer for an unbuffered caller (item 17). /* Re-aim (ipc-fase3): R8 reallocated to the reply envelope */
+4. `SYS_CALL` reply delivery reports like `SYS_RECV`: RAX=word0, RDX=label, RSI=server tid, RDI=0 (a reply carries no badge), R8≠0 iff the reply carried extra words, R9=cap count, R12=first deposited cap slot (0 when none), R13=R14=0. Extra reply words land verbatim in the client's `RecvOutput`/`out_*` (`out_words[1..]`) — ADR-0010's words-only rejection is revoked by IPC Fase 3. /* Re-aim (ipc-fase3): reply envelope is the send envelope */
 5. `SYS_TCB_FAULT_GET_SNAPSHOT` copies out to **RSI** (pointer to `FaultSnapshotAbi`); all other arg regs must be 0.
 6. `SYS_TCB_FAULT_REPLY` extended args: action 2 → RDX=new RIP; action 3 → RDX=mask, R10=RIP, R8=RSP, R9=RFLAGS, R12=RAX (see §6).
 7. `SYS_VCPU_RUN` returns the VmExit in **RDX/R8/R9**.
@@ -283,19 +287,23 @@ matrix, and GCP-6 indeterminate-revoke behavior are contract, not options.
 10. `SYS_DMA_ATTACH_DEVICE`/`DETACH_DEVICE` carry the device cptr in **R8**.
 11. `SYS_VIRTIO_SETUP_QUEUE` uses R9 (used_iova) — the only non-IPC syscall that consumes the extended arg registers besides the IPC family and `SYS_DMA_MAP`'s R8.
 12. `SYS_RETYPE`'s RSI is a **root-CNode slot index**; `SYS_CNODE_*`'s RSI is a **walked CNode cptr**. Do not conflate them.
-13. `SYS_REPLY_RECV` reply delivery to a **non-CALL reply target**
-    (`tx_frame.rax != SYS_CALL` — a SEND-origin thread promoted to
-    reply-blocked by chained delivery) treats the target's saved **RSI
-    as its `RecvOutput` pointer**: a non-zero RSI triggers a vspace
-    copyout whose failure returns `SYS_ERR_IPC_COPYOUT` to that target;
-    on success the target wakes with `RAX`=reply word0, `RDX`=reply
-    label, `R9`/`R12` reply-cap count/slot0, `R8`/`R10`/`R14`
-    echoing the server's registers, and `R13`=0 (reserved input — the
-    server's value is not echoed, F-22-2). For CALL targets no copyout
-    is performed (register-only, item 4) — unless the client has a
-    bound IPC buffer, in which case the reply output lands in its
-    `out_*` fields (item 17, IPC Fase 1). The `ipc_copyout` fixture
-    deliberately exercises the RSI path.
+13. `SYS_REPLY_RECV`/`SYS_REPLY` reply delivery has **one
+    reply-target semantics** (IPC Fase 3): the target is always a
+    `SYS_CALL`-framed client — the pre-Fase-3 non-CALL arm
+    (`tx_frame.rax != SYS_CALL`, a SEND-origin thread promoted to
+    reply-blocked by chained delivery, whose saved **RSI** was
+    repurposed as its `RecvOutput` pointer) is **removed**: the
+    promotion path only ever binds CALL-framed clients, so the arm
+    was dead by gate and is deleted rather than retained. The
+    surviving semantics: the reply target is the implicit TCB state
+    (server `reply_owed` ↔ client `reply_thread`), never a
+    user-passed thread id; the client wakes with `RAX`=reply word0,
+    `RDX`=reply label, `RSI`=server tid, `RDI`=0 (a reply carries no
+    badge), `R9`/`R12` reply-cap count/slot0, `R8`≠0 iff extra words,
+    `R13`=0, `R14`=0, and the full 8-word reply lands in the
+    client's `RecvOutput`/bound-buffer `out_*` (item 4/17 — the
+    buffered output write is the same infallible direct-map path as
+    every other delivery). /* Re-aim (ipc-fase3): single reply semantics — RSI-as-out-ptr removed */
 14. `SYS_DEVICE_CFG` returns the read dword in **RDX** (dir 0) — A-32-4.
 15. `SYS_INTERRUPT_MSI_BIND` returns the authored remappable message
     address in **RDX** and the message data in **R8** — A-36-2.
@@ -305,10 +313,14 @@ matrix, and GCP-6 indeterminate-revoke behavior are contract, not options.
     access is via the pinned frame's physical address through the
     direct map). See the Fase-1 disposition below.
 17. When a thread has a bound IPC buffer (row 87), the `SYS_SEND` /
-    `SYS_CALL` / `SYS_REPLY_RECV` envelope pointer registers **R8 and
-    R12 are ignored** — extra words come from `IpcBufferAbi.send_words`
-    and cap CPtrs from `send_cptrs` (counts stay in R10/R9). Those two
-    rows are **deprecated**, removal scheduled at the close of Fase 3.
+    `SYS_CALL` / `SYS_REPLY_RECV` / `SYS_REPLY` envelope pointer
+    registers **R8 and R12 are ignored** — extra words come from
+    `IpcBufferAbi.send_words` and cap CPtrs from `send_cptrs` (counts
+    stay in R10/R9). The register-path retirement scheduled at the
+    close of Fase 3 is **deferred** (the reply leg now consumes
+    R8/R12 exactly like the send legs for an unbuffered caller — the
+    removal wants a consumer census and is a later phase's
+    disposition; see the Fase-3 disposition below). /* Re-aim (ipc-fase3): register-path removal deferred — reply leg consumes it */
     Likewise `R14`'s `RecvOutput` out-ptr is **ignored** on a buffered
     receiver — the output lands in the buffer's `out_*` fields through
     an infallible direct-map write. Unbuffered threads keep the legacy
@@ -329,6 +341,19 @@ matrix, and GCP-6 indeterminate-revoke behavior are contract, not options.
     below.
 19. `SYS_NBSEND`/`SYS_NBRECV` never enter the fastpath — rows 89/90
     resolve entirely on the slowpath (IPC Fase 2, disposition below).
+20. `SYS_REPLY` (row 91, IPC Fase 3): the standalone reply leg —
+    `RSI`=word0, `RDX`=label, `R10`=extra_words(0..7), `R8`=extra_ptr
+    (unbuffered; `send_words` when buffered), `R9`=reply_caps(0..3),
+    `R12`=cptrs_ptr (unbuffered; `send_cptrs` when buffered);
+    `RDI`/`R14`/`R15` **reserved — ignored**. The reply target is the
+    caller's own `reply_owed` TCB state — no endpoint cptr is read.
+    Returns `0` on a committed reply, `SYS_ERR_IPC_NO_RECV_SLOTS` on
+    a client-window refusal (binding restored, Fase-1 rule 6), or
+    `u64::MAX` on misuse (no debt, torn target, moved frame).
+    `SYS_REPLY` never enters the fastpath — row 91 resolves on the
+    slowpath; replies carrying extra words or caps resolve on the
+    slowpath on row 34 too (the REPLY_RECV fastpath stays gated to
+    `R10`=`R9`=`R15`=0, serving word0+label replies only). /* Re-aim (ipc-fase3): row 91 armed; fastpath bound honest */
 
 ## 4. Capability object types and rights
 
@@ -919,6 +944,56 @@ of the previously unallocated space — row **88** is armed by
   mechanical over the reduced model's interleavings (`Action::
   NbAttempt` + `Event::NbWouldBlock`), with directed pins in the host
   harness and the loom twin's atomicity leg.
+### Recorded dispositions (IPC Fase 3 — symmetric reply `SYS_REPLY`)
+**Normative under ADR `docs/adr/IPC-FASE3.md`.** One additive row —
+91 is armed by `SYS_REPLY`; the reply envelope becomes the send
+envelope verbatim and the reply leg stops minting rights down.
+- **`SYS_REPLY` (row 91)** — the reply leg alone: `reply_owed` is
+  the implicit target (no endpoint cptr read; `RDI`/`R14`/`R15`
+  reserved — ignored). The register map is `SYS_SEND`'s minus the
+  endpoint and the deadline: `RSI`=word0, `RDX`=label, `R10`=
+  extra_words(0..7), `R8`=extra_ptr (unbuffered only — `send_words`
+  when a buffer is bound), `R9`=reply_caps(0..3), `R12`=cptrs_ptr
+  (unbuffered only — `send_cptrs` when buffered). `0` on a committed
+  reply; `SYS_ERR_IPC_NO_RECV_SLOTS` on a client-window refusal
+  (the binding is restored, Fase-1 rule 6 verbatim); `u64::MAX` on
+  misuse (no debt, torn pairing, moved frame). A row-91 reply never
+  blocks — same commitment shape as the REPLY_RECV reply half.
+- **`SYS_REPLY_RECV` reply half upgraded** — `R10` is now
+  extra_words(0..7) (ADR-0010's rejection is revoked; the POLICY
+  block in `shared/src/syscall_abi.rs` is re-marked) and `R8` is the
+  extra-words pointer for an unbuffered caller (F-22-2's reserved
+  status ends for the reply leg). The client's output report is
+  send-delivery-symmetric: `RAX`=word0, `RDX`=label, `RSI`=server
+  tid, `RDI`=0 (no badge on a reply), `R8`≠0 iff extra words,
+  `R9`/`R12` cap count/slot0, `R13`/`R14`=0 — `R10` is no longer
+  echoed.
+- **Rights preserved** — reply caps deposit **verbatim** (the
+  `∩{WRITE}`/`{NONE}` reply-leg mint is removed); only the global
+  gates still apply (GRANT per transferred cap, `Authority`
+  non-transferable, device-resource caps only into the OwningRoot —
+  that confinement stays kernel-side because it is an invariant of
+  the ownership registry, not a transferable right; see the ADR's
+  "porquê no kernel" section).
+- **Single reply semantics** — §3.6 item 13 rewritten: the reply
+  target is always `SYS_CALL`-framed; the RSI-as-out-ptr arm for
+  non-CALL promoted targets is removed (dead by the CALL-only
+  pairing gate).
+- **Typed server-death wake** — `SYS_ERR_IPC_REPLY_LOST` (`MAX-26`):
+  a `BlockedOnReply` client whose server dies, is suspended, or has
+  its reply channel torn down (`SYS_TCB_DELETE`/`SYS_PROCESS_EXIT`/
+  `SYS_TCB_SUSPEND`/`SYS_TCB_FAULT_REPLY`) wakes with this code —
+  `reply_thread` consumed at arm time. `LAPSE_BAND_FLOOR` re-points
+  to `MAX-26`; `is_lapse_word` covers it.
+- **Fastpath bound (honest)** — the `SYS_REPLY_RECV` fastpath stays
+  gated to `R10`=`R9`=`R15`=0 (word0+label replies only); a reply
+  carrying extra words or caps resolves on the slowpath. Row 91 has
+  no fastpath arm.
+- **Model obligation (Fase-0 rule):** the reply-lost resolution is
+  now mechanical over the reduced model's interleavings — the
+  `flag_reply_lost` channel + `Event::ReplyLost` on `Suspend`/
+  `Recycle` arms, consumed to `Erred` in the flag order; invariants
+  I1–I8 all unweakened.
 ### Amendment rule
 
 New syscall numbers, new error codes, and new cap types are ABI

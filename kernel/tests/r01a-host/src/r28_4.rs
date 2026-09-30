@@ -135,7 +135,7 @@ mod tests {
         // Deliver-side installs (receiver owes the caller).
         assert_eq!(
             syscall.matches("tcb.reply_owed=Some(sender_idx)").count(),
-            6, /* Re-aim (ipc-fase2): +1 — NBSEND arm installs reply_owed */
+            5, /* Re-aim (merge-corr-ipc-fase3): reply envelope consolidation — supersedes ipc-fase2 count */
             "all receiver-side reply links go through reply_owed"
         );
         // 28.8 (28-rev F-1): the three pending-consume installs collapsed

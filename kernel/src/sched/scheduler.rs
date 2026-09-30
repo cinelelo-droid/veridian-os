@@ -2867,6 +2867,8 @@ pub fn take_ipc_timeout() -> bool {
             // suspend-armed cancel — the classes are mutually exclusive,
             // enforce it in code at every consume.
             entry.tcb.ipc_wait_cancelled = false;
+            // IPC-FASE3: and a racing reply-loss arm.
+            entry.tcb.ipc_reply_lost = false;
         }
     }
     if timed_out {
@@ -2903,6 +2905,8 @@ pub fn take_ipc_object_destroyed() -> bool {
             // exclusive — a destroy consume clears a racing
             // suspend-armed cancel symmetric with the sibling consumes.
             entry.tcb.ipc_wait_cancelled = false;
+            // IPC-FASE3: and a racing reply-loss arm.
+            entry.tcb.ipc_reply_lost = false;
         }
         destroyed
     } else {
@@ -2947,6 +2951,8 @@ pub fn take_ipc_wait_cancelled() -> bool {
             // exclusive — a cancel consume clears a racing destroy flag
             // symmetric with the sibling consumes.
             entry.tcb.ipc_object_destroyed = false;
+            // IPC-FASE3: and a racing reply-loss arm.
+            entry.tcb.ipc_reply_lost = false;
         }
         cancelled
     } else {
@@ -2960,6 +2966,95 @@ pub fn take_ipc_wait_cancelled() -> bool {
         crate::cap::space::remove_thread_from_ipc_queues(idx);
     }
     cancelled
+}
+
+/// IPC-FASE3: consume the reply-loss wake flag. True means the server
+/// this thread was reply-waiting on died, was suspended, or had its
+/// reply channel torn down before committing a reply — the caller
+/// returns the typed SYS_ERR_IPC_REPLY_LOST. Clears the same leftovers
+/// the sibling wake consumes do (the classes are mutually exclusive);
+/// `reply_thread` is already None by arm time (the sweep consumes it),
+/// but the clear stays symmetric.
+pub fn take_ipc_reply_lost() -> bool {
+    let Some(idx) = current_thread_idx() else { return false };
+    let lost = if let Some(entry) = THREADS[idx].lock().as_mut() {
+        let lost = entry.tcb.ipc_reply_lost;
+        if lost {
+            entry.tcb.ipc_reply_lost = false;
+            entry.tcb.ipc_timed_out = false;
+            entry.tcb.ipc_deadline = 0;
+            entry.tcb.pending_ipc = None;
+            entry.tcb.reply_thread = None;
+            entry.tcb.pending_send_error = None;
+            entry.tcb.ipc_object_destroyed = false;
+            entry.tcb.ipc_wait_cancelled = false;
+        }
+        lost
+    } else {
+        false
+    };
+    if lost {
+        // a-sch-corr (F-SCH-1-2a): the identity-gated unlink backstop —
+        // the reply wait is queue-less but a stale sibling wait's links
+        // die here, not at a later push.
+        crate::cap::space::remove_thread_from_ipc_queues(idx);
+    }
+    lost
+}
+
+/// IPC-FASE3: arm the reply-loss wake on every client reply-waiting on
+/// `server_idx` and clear the server's own `reply_owed` — the reply
+/// channel (suspend, delete, PROCESS_EXIT mark, fault-reply teardown)
+/// is dying, so the debt resolves to the typed SYS_ERR_IPC_REPLY_LOST
+/// rather than a wait forever. Callers run this post-hold (no CQ or
+/// THREADS slot held): it takes each THREADS[i] slot separately and
+/// `unblock_thread` re-takes the core queue itself.
+///
+/// Ordering mirrors `wake_with_object_destroyed`: the flag is armed and
+/// `reply_thread` consumed inside the slot hold BEFORE the unblock, so
+/// a cross-CPU schedule never observes a bare wake. `unblock_thread` is
+/// a no-op on a thread that left `BlockedOn*` meanwhile (e.g. a
+/// suspended client parks its consume until resume — the armed flag
+/// still resolves its next resume step; the flag is cleared by its own
+/// consume or a sibling consume, never observed stale on a later wait).
+pub fn wake_reply_waiters_of(server_idx: usize) {
+    let mut woken: heapless::Vec<usize, MAX_THREADS> = heapless::Vec::new();
+    for (idx, slot) in THREADS.iter().enumerate() {
+        let mut thread = slot.lock();
+        let Some(entry) = thread.as_mut() else { continue };
+        if idx == server_idx {
+            // The channel's own debt record dies with it — the clients
+            // (if any) wake below; this side is just cleanup.
+            entry.tcb.reply_owed = None;
+            continue;
+        }
+        let t = &mut entry.tcb;
+        // A reply-waiter is either live `BlockedOnReceive` (the
+        // queue-less reply wait) or `Suspended` — suspend preserves
+        // `reply_thread`, so the loss arm still has to land; the
+        // suspended client resolves it at its next resume step.
+        // `unblock_thread` is a no-op on the suspended arm.
+        if t.reply_thread == Some(server_idx)
+            && !t.dying
+            && matches!(
+                t.state,
+                ThreadState::BlockedOnReceive | ThreadState::Suspended
+            )
+        {
+            t.ipc_reply_lost = true;
+            t.reply_thread = None;
+            // a-sch-corr (F-SCH-1-3): the wait resolved — disarm its
+            // armed deadline under the same hold so a queued TimerEvent
+            // cannot later mark a timeout on a resolved wait.
+            t.ipc_deadline = 0;
+            if t.state == ThreadState::BlockedOnReceive {
+                let _ = woken.push(idx);
+            }
+        }
+    }
+    for idx in woken {
+        unblock_thread(idx);
+    }
 }
 
 /// F-20-6: wake one waiter whose endpoint/notification is being
@@ -3403,6 +3498,13 @@ pub fn suspend_thread(
         // cancelled must not stay queue-linked. Unlink under CAP_SPACE
         // post-hold (never nested under CQ+THREADS).
         crate::cap::space::remove_thread_from_ipc_queues(thread_idx);
+    }
+    if result.is_ok() {
+        // IPC-FASE3: a suspended server's reply channel is dead — its
+        // reply-waiting clients resolve `SYS_ERR_IPC_REPLY_LOST` now,
+        // not whenever (if ever) the thread resumes. Post-hold, same
+        // class as the unlink above.
+        wake_reply_waiters_of(thread_idx);
     }
     if let Some(p) = pending {
         execute_switch(p);
@@ -4083,10 +4185,18 @@ pub fn fault_reply_thread(
             _ => return Err("invalid fault reply action"),
         };
 
+        // IPC-FASE3: the faulted thread's reply fields died above on
+        // EVERY action — its reply channel is demolished regardless of
+        // whether it restarts, so its reply-waiting clients resolve the
+        // typed loss now rather than park until their deadline fires.
+        // Both scheduler locks must be dropped before the sweep (it
+        // takes THREADS slots and CORE_QUEUES itself).
+        drop(thread);
         if let Some(priority) = ready_priority {
-            drop(thread);
             push_ready_back_inner(&mut q, priority as usize, thread_idx);
         }
+        drop(q);
+        wake_reply_waiters_of(thread_idx);
         return Ok(());
     }
 }
@@ -4416,6 +4526,7 @@ fn delete_thread_impl(
         entry.tcb.next_blocked = None;
         entry.tcb.blocked_on = None;
         entry.tcb.ipc_wait_cancelled = false;
+        entry.tcb.ipc_reply_lost = false;
         entry.tcb.active_on_cpu = None;
         // IPC-FASE1: the erased thread's IPC-buffer binding dies with
         // the slot — the binding itself is the frame's reclaim pin, so
@@ -4474,6 +4585,12 @@ fn delete_thread_impl(
         *thread = None;
         drop(thread);
         drop(q);
+
+        // IPC-FASE3: the slot is erased — its reply channel is dead
+        // regardless of which teardown path got here (door delete,
+        // internal teardown, reaper erase). Wake the reply-waiting
+        // clients with `SYS_ERR_IPC_REPLY_LOST` post-hold.
+        wake_reply_waiters_of(thread_idx);
 
         // n-U-2: the erased slot's IoPort ranges died with it — re-poll
         // the UART claim invariant (no scheduler locks held here).
@@ -4958,16 +5075,23 @@ pub fn release_pending_exit(
 /// bare scoped lock nested inside THREADS — the same one-way order the
 /// deleter's own `pending_exit_committed` call uses (no inverse exists).
 pub fn mark_dying_commit_pending_exit(thread_idx: usize) {
-    let mut thread = THREADS[thread_idx].lock();
-    if let Some(ref mut entry) = *thread {
-        entry.tcb.dying = true;
-    }
-    let mut table = PENDING_EXIT_VSPACES.lock();
-    for slot in table.iter_mut() {
-        if slot.0 == thread_idx {
-            slot.3 = true;
+    {
+        let mut thread = THREADS[thread_idx].lock();
+        if let Some(ref mut entry) = *thread {
+            entry.tcb.dying = true;
+        }
+        let mut table = PENDING_EXIT_VSPACES.lock();
+        for slot in table.iter_mut() {
+            if slot.0 == thread_idx {
+                slot.3 = true;
+            }
         }
     }
+    // IPC-FASE3: the dying mark commits the exit — the reply channel is
+    // already dead at mark time, so the reply-waiting clients resolve
+    // `SYS_ERR_IPC_REPLY_LOST` now rather than at the reaper's erase.
+    // Post-hold: the sweep takes THREADS slots itself.
+    wake_reply_waiters_of(thread_idx);
 }
 
 /// i2-corr/M-I2-1 (committed-flag ruling): does the pending-exit table
