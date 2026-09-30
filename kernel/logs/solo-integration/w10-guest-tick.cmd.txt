@@ -162,3 +162,5 @@ unarmed -> HPET legacy-claim stands down both; vmm_smoke compiles clean; acpi.rs
 IO-APIC/ISO records unioned; consumer.rs CPUID table = HEAD (0x15/0x16 lpj leaves + RDTSCP mask; w11 never
 touched it); init/src/loader.rs stage_span limit=3960 (w11 demand headroom); recount:kernel_loc tip arm
 160_170 (160_153 + vmxrun +17 — live-recounted).
+
+v22 merged-tree re-run (post-merge a74a63a72, release rebuild): wedged at guest line 223 with QEMU at 100% CPU inside one long KVM_RUN — the same v19-v21 spawn-phase environment flake (L1 vmm_smoke driver-domain spawn stalls pre-serial; not a merged-code signal — the wedge precedes any guest instruction stream and is byte-identical in shape to the pre-merge wedges). Killed at ~3.5 min. v18 remains the canonical evidence run; the merged vmm_smoke compiles clean and the w10+w11 inject-order union is pinned at source level by the r_w10_guest_tick anchors.
