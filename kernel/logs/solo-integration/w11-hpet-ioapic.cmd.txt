@@ -120,6 +120,15 @@ VERBATIM TAILS
 
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.72s
 
+[3b] CI posture (PR #128): all 18 workflow jobs red in ~2-5s with
+    ZERO steps executed -- the same failure shape is live on
+    wave1/integration's own push runs (tcg-smoke/host/abi-freeze
+    all die pre-step at job-setup), so this is a repo-wide CI
+    infrastructure outage, not a lane failure: the PR diff touches
+    no workflow file, and every gate above was re-derived locally
+    at the fused tip. Re-run attempts are not accessible from this
+    session's integration token.
+
 [4] KVM carrier leg -- real guest-side evidence (KVM, cpu=host,
     smp=1, 512M; log committed verbatim at
     kernel/logs/w11-hpet-ioapic/carrier-release.host-smp1-m512.log
