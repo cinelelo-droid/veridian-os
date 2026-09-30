@@ -2,7 +2,12 @@ LANE:    corr-w8-sparse-init-null (corrective — closes F-W8SIN-REV-1 (M)
          + F-W8SIN-REV-2/3/4 (m) from
          docs/reviews/REVIEW_W8_SPARSE_INIT_NULL.md on
          rev/w8-sparse-init-null = REVISE 0c/1M/3m/0n)
-TIMESTAMP: 2026-09-30T06:55Z (session clock; gate legs ran this stamp)
+TIMESTAMP: 2026-09-30T07:25Z (session clock; gate legs ran this stamp;
+         re-gated at merged tip 2ca73c37a after the integrator census
+         sweep merged on integration — 214-hunk conflict re-unioned:
+         sweep's re-aimed literals kept on 211 non-own files, this
+         lane's own 628-unsafe re-aims kept on r_exit_status{,_r1_rev1,
+         _r2_corr})
 BASE:    origin/rev/w8-sparse-init-null @ f5387ec1b merged on top of
          origin/wave1/integration @96a39d3e5 — merge 698045a51 carries
          the corr-w7-linux-guest-init carrier legs fused into the SAME
@@ -88,9 +93,13 @@ GATES: (verbatim tails)
 
 $ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/tmp/wt-corr-sin \
     cargo test --manifest-path /tmp/wt-corr-sin/kernel/tests/r01a-host/Cargo.toml --lib
-    test result: FAILED. 7318 passed; 320 failed; 19 ignored;
-    0 measured; 0 filtered out; finished in 9.85s
-    — the 320 remaining reds are the standing integrator-owned
+    test result: FAILED. 7332 passed; 306 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 11.68s
+    (re-run at the post-sweep merged tip 2ca73c37a — the
+    integrator census sweep `merge-corr-w8-dma-bind-widen`
+    re-aimed the drifted literals; at the pre-sweep merge the
+    tail was 7318/320/19)
+    — the 306 remaining reds are the standing integrator-owned
     expected-red class (sibling-lane census literal drift incl.
     this lane's own r_rev_w8 `rows, 518` under the zero-edit
     constraint, plus shared-static PoisonError cascades); zero
