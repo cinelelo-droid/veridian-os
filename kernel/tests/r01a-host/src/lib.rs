@@ -11295,6 +11295,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w10_ddenv", /* Re-aim (rev-w10-ddenv-effective-scope): review pin mod admitted sorted */
         "r_rev_w11_hpet_ioapic", /* Re-aim (rev-w11-hpet-ioapic): review pin mod admitted sorted */
         "r_rev_w11_virtio_blk", /* Re-aim (rev-w11-virtio-blk): review pin mod admitted sorted */
+        "r_rev_w12_virtio_net", /* Re-aim (rev-w12-virtio-net): review pin mod admitted sorted */
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
 
 
@@ -12057,6 +12058,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w11-virtio-blk-corr |", /* Re-aim (corr-w11-virtio-blk): corr ledger row admitted sorted */
         "| w11-virtio-blk-rev |", /* Re-aim (rev-w11-virtio-blk): this lane's ledger row admitted sorted */
         "| w12-virtio-net |", /* Re-aim (w12-virtio-net): lane ledger row admitted sorted */
+        "| w12-virtio-net-rev |", /* Re-aim (rev-w12-virtio-net): review ledger row admitted sorted */
         "| w2-choreo-pool-headroom |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-choreo-pool-headroom): lane ledger row admitted sorted */
         "| w2-i3b-kvm-intel |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-i3b-kvm-intel): lane ledger row admitted sorted */
         "| w2-sharedframe-d1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-sharedframe-d1): lane ledger row admitted sorted */
@@ -15319,3 +15321,12 @@ pub mod r_corr_w11_virtio_blk;
 // state machines, routed violations, MSI-X decisions, reset
 // recovery, leg wiring + ADR source anchors, lane bookkeeping.
 pub mod r_w12_virtio_net;
+
+// === rev-w12-virtio-net lane: the hostile review of the net model -
+// merge/surface, shared-engine ride, CF8/CFC two-function wiring,
+// held-rx + mem_gap re-derived behaviorally, K-log verbatim needles,
+// END bookkeeping; REVISE 0c/1M/2m/1n - the defect pins (win_len
+// regression, the 12-byte VERSION_1 header, the leg-dead rxq
+// doorbell, the 19-vs-24 test count) assert the correct state and
+// flip green with zero review-file edits on a corr lane.
+pub mod r_rev_w12_virtio_net;
