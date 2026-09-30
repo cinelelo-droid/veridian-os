@@ -333,14 +333,15 @@ mod tests {
         assert_eq!(r64(rsdp, 24), layout.xsdt, "xsdt pointer");
         assert_eq!(byte_sum(rsdp), 0, "RSDP extended checksum");
 
-        // XSDT — sig, len 36+16, checksum, entries {FADT, MADT}.
-        let xsdt = &image[0x100..0x100 + 52];
+        // XSDT — sig, len 36+24, checksum, entries {FADT, MADT, HPET}.
+        let xsdt = &image[0x100..0x100 + 60];
         assert_eq!(&xsdt[0..4], b"XSDT");
-        assert_eq!(r32(xsdt, 4), 52, "XSDT length = 36 + 2·8");
+        assert_eq!(r32(xsdt, 4), 60, "XSDT length = 36 + 3·8");
         assert_eq!(xsdt[8], 1, "XSDT revision");
         assert_eq!(byte_sum(xsdt), 0, "XSDT checksum");
         assert_eq!(r64(xsdt, 36), layout.fadt);
         assert_eq!(r64(xsdt, 44), layout.madt);
+        assert_eq!(r64(xsdt, 52), layout.hpet);
 
         // FADT — sig FACP, len 276, rev 6 / minor 5, HW_REDUCED set,
         // SCI=9, VGA-not-present, Xdsdt wired, everything else zero.
@@ -370,15 +371,19 @@ mod tests {
         }
 
         // MADT — sig APIC, rev 3, LAPIC addr conventional, flags 0
-        // (PCAT_COMPAT clear), one type-9 x2APIC record per id.
-        let madt_len = acpi::MADT_FIXED_LEN + acpi::X2APIC_ENTRY_LEN;
+        // (PCAT_COMPAT clear), one type-9 x2APIC record per id, then
+        // the w11 type-1 I/O-APIC + type-2 ISO records.
+        let madt_len = acpi::MADT_FIXED_LEN
+            + acpi::X2APIC_ENTRY_LEN
+            + acpi::MADT_IOAPIC_ENTRY_LEN
+            + acpi::MADT_ISO_ENTRY_LEN;
         let madt = &image[0x400..0x400 + madt_len];
         assert_eq!(&madt[0..4], b"APIC");
         assert_eq!(r32(madt, 4) as usize, madt_len);
         assert_eq!(madt[8], 3, "MADT revision");
         assert_eq!(byte_sum(madt), 0, "MADT checksum");
         assert_eq!(r32(madt, 36), 0xFEE0_0000, "lapic addr field");
-        assert_eq!(r32(madt, 40), 0, "no PCAT_COMPAT — no 8259/IOAPIC");
+        assert_eq!(r32(madt, 40), 0, "no PCAT_COMPAT — 8259/IOAPIC absent at flags level");
         let rec = &madt[44..60];
         assert_eq!(rec[0], 9, "Local x2APIC record");
         assert_eq!(rec[1], 16, "record length");
@@ -398,7 +403,7 @@ mod tests {
         // band end (0xF0000 + 0x600 < 0x100000).
         for (name, lo, hi) in [
             ("rsdp..xsdt", 36usize, 0x100usize),
-            ("xsdt..fadt", 0x100 + 52, 0x200),
+            ("xsdt..fadt", 0x100 + 60, 0x200),
             ("fadt..madt", 0x200 + 276, 0x400),
             ("madt..dsdt", 0x400 + madt_len, 0x500),
             ("band tail", 0x500 + acpi::DSDT_LEN, 0x600),

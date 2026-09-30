@@ -349,7 +349,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 546, /* Re-aim (rev-w11-hpet-ioapic): impl head 545 + this END row */
+            rows, 547, /* Re-aim (merge-corr-w11-hpet-ioapic): +1 corr END row */ /* Re-aim (rev-w11-hpet-ioapic): impl head 545 + this END row */
             "TRACK-U `| ` rows drifted"
         );
         assert!(
