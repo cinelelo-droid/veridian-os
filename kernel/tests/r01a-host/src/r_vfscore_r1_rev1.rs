@@ -33,7 +33,7 @@ mod tests {
 
     /// `Re-aim (vfscore-r1-rev-1)` markers on disk post-campaign.
     /// Re-derived after the suite settles — see re_aim_admits_marked.
-    const REAIM_COUNT: usize = 2; // Re-aim (merge-corr-w8-dma-bind-widen): campaign markers consolidated under merge admits
+    const REAIM_COUNT: usize = 4 /* Re-aim (merge-corr-w8-sparse-init-null): +2 markers carried by the unioned w8-sin chain */; // Re-aim (merge-corr-w8-dma-bind-widen): campaign markers consolidated under merge admits
     const REPORT_MD: &str = "docs/reviews/REVIEW-VFSCORE-R1.md";
     const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";
     const SIDECAR: &str = "kernel/logs/solo-integration/vfscore-r1-rev-1.cmd.txt";

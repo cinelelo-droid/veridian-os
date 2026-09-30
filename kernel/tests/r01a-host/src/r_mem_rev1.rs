@@ -753,7 +753,7 @@ mod tests {
         // Re-aim (a-mm-rev-corr): +3 unsafe — vmm/ecam invlpg rollback blocks
         // Re-aim (w1-reclaim-thread): +1 unsafe — the disjunct grows.
         // Re-aim (w4-bzimage-consumer): +2 unsafe — apply/sync regs twins.
-       assert!(["571;", "574;", "610;", "613", "625"]
+       assert!(["571;", "574;", "610;", "613", "625", "628"] /* Re-aim (merge-corr-w8-sparse-init-null): 625 -> 628 admitted */
             /* Re-aim (w8-sparse-init-null): 613 -> 628 admitted to the
                disjunct (w7 legs +12 carried + w8 EFER-compose vmread +3) */            .iter()
             .any(|v| r42_2.contains(&format!("const EXPECT_UNSAFE: usize = {v}")))

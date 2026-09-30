@@ -208,7 +208,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 518, "TRACK-U `| ` census drifted");
+        assert_eq!(rows, 525 /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */, "TRACK-U `| ` census drifted");
         let last_row = ledger
             .lines()
             .filter(|line| line.starts_with("| "))

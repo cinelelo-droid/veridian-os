@@ -849,7 +849,7 @@ mod tests {
             last_mod == "pub mod r_w8_dma_bind_widen;" || successor_admits(last_mod)
         );
         assert!(lib.contains("\"r_w8_dma_bind_widen\""));
-        assert!(lib.contains("156_440 /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */" /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */)); /* Re-aim (corr-w8-dma-bind-widen): recount tip arm */
+        assert!(lib.contains("156_440" /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */)); /* Re-aim (corr-w8-dma-bind-widen): recount tip arm */
         let _ = FRAME_PHYS;
         let _ = backed_gmem_second_page;
     }

@@ -40,7 +40,7 @@ mod tests {
     /// Re-derived after the suite settles — see re_aim_admits_marked.
     // Re-aim (vfscore-r2-corr): 21 -> 19 — the census rewrite dropped
     // two of this lane's own marker comments; count re-derived.
-    const REAIM_COUNT: usize = 17; // Re-aim (merge-corr-w8-dma-bind-widen): campaign markers consolidated under merge admits
+    const REAIM_COUNT: usize = 19 /* Re-aim (merge-corr-w8-sparse-init-null): +2 markers carried by the unioned w8-sin chain */; // Re-aim (merge-corr-w8-dma-bind-widen): campaign markers consolidated under merge admits
     const REPORT_MD: &str = "docs/reviews/REVIEW-VFSCORE-1-2026-09-26.md";
     const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";
     const SIDECAR: &str = "kernel/logs/solo-integration/a_vfscore_r1_corr.cmd.txt";

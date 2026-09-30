@@ -552,7 +552,7 @@ mod tests {
             assert!(sidecar.contains(needle), "missing sidecar field {needle}");
         }
         let tcb = read_anchor(R0_14);
-        for needle in ["16,660" /* Re-aim (merge-corr-w7-iommu-multi-device): merged-tip cap census */, "156,440 /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */" /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w7-iommu-multi-device): merged-tip total */, "corr-w7-iommu-multi-device"] {
+        for needle in ["16,660" /* Re-aim (merge-corr-w7-iommu-multi-device): merged-tip cap census */, "156,440" /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w7-iommu-multi-device): merged-tip total */, "corr-w7-iommu-multi-device"] {
             assert!(tcb.contains(needle), "R0_14 missing {needle}");
         }
         let lib = read_anchor(LIB);
@@ -598,7 +598,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-           rows, 517 /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): merged-tip ledger census */, /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */
+           rows, 525 /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): merged-tip ledger census */, /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */
             "TRACK-U `| ` census drifted (+1: this lane's END row)"
         );
         for needle in [

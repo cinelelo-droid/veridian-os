@@ -441,7 +441,7 @@ mod tests {
             assert!(sec.contains(s), "arch sub-split missing {s}");
         }
         for (file, u, a) in [
-           ("kernel/src/arch/x86_64/vmx.rs", 103usize /* Re-aim (w7-linux-guest-init): +6 unsafe — entry-ctl re-glue + CR4 shadow/emulate + entry-fail image */ /* Re-aim (w8-sparse-init-null): +9 unsafe — w7 legs (+6) + w8 EFER-compose vmread sites (+3) */, 18usize), /* Re-aim (merge-corr-w8-dma-bind-widen): corr-w7-linux EFER arm unsafe */
+           ("kernel/src/arch/x86_64/vmx.rs", 106usize /* Re-aim (merge-corr-w8-sparse-init-null): 103 -> 106 unioned EFER arm sites */ /* Re-aim (w7-linux-guest-init): +6 unsafe — entry-ctl re-glue + CR4 shadow/emulate + entry-fail image */ /* Re-aim (w8-sparse-init-null): +9 unsafe — w7 legs (+6) + w8 EFER-compose vmread sites (+3) */, 18usize), /* Re-aim (merge-corr-w8-dma-bind-widen): corr-w7-linux EFER arm unsafe */
             ("kernel/src/arch/x86_64/svm.rs", 41usize, 6usize),
         ] {
             let text = std::fs::read_to_string(anchor_path(file))

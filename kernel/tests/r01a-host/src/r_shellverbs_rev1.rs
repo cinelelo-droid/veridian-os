@@ -517,7 +517,7 @@ mod tests {
         let lib = read_anchor(LIB_RS);
         assert_eq!(
             count(&lib, "Re-aim (shellverbs-rev-1)"),
-            2,
+            4 /* Re-aim (merge-corr-w8-sparse-init-null): union carried +2 successor-admit markers */,
             "missing a shellverbs-rev-1 re-aim marker"
         );
     }

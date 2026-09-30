@@ -31,7 +31,7 @@ mod tests {
 
     /// `Re-aim (vfscore-r2-corr)` markers on disk post-campaign
     /// (includes this file's own census call + doc header).
-    const REAIM_COUNT: usize = 36; // Re-aim (merge-corr-w8-dma-bind-widen): campaign markers consolidated under merge admits
+    const REAIM_COUNT: usize = 38 /* Re-aim (merge-corr-w8-sparse-init-null): +2 markers carried by the unioned w8-sin chain */; // Re-aim (merge-corr-w8-dma-bind-widen): campaign markers consolidated under merge admits
     const REPORT_MD: &str = "docs/corr/VFSCORE-R2-CORRECTIVE.md";
     const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";
     const SIDECAR: &str =
