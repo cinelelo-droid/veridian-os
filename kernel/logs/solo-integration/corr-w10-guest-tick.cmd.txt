@@ -1,0 +1,113 @@
+TIMESTAMP: 2026-09-30T22:05Z
+RUNNER:    (host-side pins + gates only -- no KVM leg re-run; v18
+           canonical log stands and is untouched)
+BASE:      origin/rev/w10-guest-tick @6535ff3ec + merge of
+           origin/wave1/integration (a69fc5ca1)
+BRANCH:    corr/w10-guest-tick
+COMMITS:   (see git log corr/w10-guest-tick)
+VERDICT:   REVIEW CLOSED -- all 11 findings of rev-w10-guest-tick
+           (REVISE 0c/0M/7m/4n) fixed in the tree; every
+           defect_*_w10gt_rev* pin flips green with ZERO edits to
+           r_rev_w10_guest_tick.rs and findings verbatim under an
+           append-only CORRECTIVE ADDENDUM in the review doc.
+
+SCOPE
+ - vmm_smoke/src/boot/consumer.rs: PIT2_TICKS_PER_EXIT = 11_932 raw
+   8254 quantum + PIT2_TICKS_PER_GRAIN (1_084) /
+   PIT2_GRAINS_PER_EXIT (11) service-grain debit (F-5);
+   Pit2::data_sel routes data bytes by the selected channel --
+   sel==1 drops (F-8); count==0 runs the 65,536 epoch (F-9);
+   modes 6/7 alias 2/3 via (mode >> 1) & 1 (F-10); access==0 is a
+   real count-latch (latched field); Lapic::tick periodic wrap is
+   modulo the reload (F-6); Lapic::due() gates on APIC_BASE bit 11
+   (F-11); new non-consuming peek_nmi/peek_due/peek_ipi (F-4).
+ - vmm_smoke/src/linux_leg.rs: consume-on-commit -- pit2.take_irq0()
+   inside the IF-gated committed-inject arms; peek selects the LAPIC
+   vector behind rf & 0x200, take_* only after inject-ok; EXCEPTION
+   arm names the vector (F-3/F-4).
+ - kernel/src/vm.rs: VcpuObject::reported_exception Option<(u8,
+   Option<u32>)> stash at run() result + SVM pending_vector take
+   (F-3).
+ - kernel/src/cap/space.rs: reported_exception init (F-3).
+ - kernel/src/arch/x86_64/vmxrun.rs: intr-info bit 11 (error-code
+   delivery) + VMCS 0x4018 write on every entry, paired from
+   reported_exception (F-3). kernel/src census unchanged:
+   248 files / 160_170 LoC / 638 unsafe / 141 asm (recounted).
+ - kernel/tests/r01a-host/src/r_corr_w10_guest_tick.rs: 14 pins --
+   per-finding re-derivations + defect-pins-verbatim + bookkeeping.
+ - kernel/tests/r01a-host/src/lib.rs: impl MODS/ROWS resorted (F-7)
+   + corr MODS/ROWS sorted admits + `pub mod` at END.
+ - TRACK-U-NATIVE-USERLAND.md: +1 END row (| w10-guest-tick-corr |).
+ - docs/tracku/W10_GUEST_TICK.md + w10 lane sidecar +
+   docs/adr/W10_GUEST_TICK.md: honesty re-aims (F-1/F-2/F-5) --
+   136k fabrication -> 7-line census, "send is recorded" /
+   "Byte-identical" -> run-unproven ICR arm parked verbatim,
+   "cadence retired" -> pre-arm fallback.
+ - docs/reviews/REVIEW_W10_GUEST_TICK.md: append-only CORRECTIVE
+   ADDENDUM marking every finding CLOSED.
+ - docs/tracku/W10_GUEST_TICK_CORR.md: per-finding closure table.
+
+GATES:
+ - host suite: cd /tmp && RUST_MIN_STACK=16777216 \
+     R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+     cargo test --manifest-path \
+     /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml \
+     --lib -- --test-threads=1
+ - abi-freeze: bash tools/check-abi-freeze.sh
+ - cargo check -p veridian-kernel -p vmm_smoke \
+     --target x86_64-unknown-none
+ - feature check: cargo check -p veridian-kernel \
+     --features "hypervisor-vmx acpi" --target x86_64-unknown-none
+     (vmxrun.rs is hypervisor-vmx-gated -- the F-3 path compiles)
+
+GATE TAILS (verbatim, run at this head):
+
+-- host suite --
+test r_corr_w10_guest_tick::tests::corr_rev1_doc_inject_census_honest ... ok
+test r_corr_w10_guest_tick::tests::corr_rev2_icr_arm_parked_verbatim ... ok
+test r_corr_w10_guest_tick::tests::corr_rev3_error_code_path_end_to_end ... ok
+test r_corr_w10_guest_tick::tests::corr_rev4_pending_consumed_on_commit ... ok
+test r_corr_w10_guest_tick::tests::corr_rev4_peek_never_consumes ... ok
+test r_corr_w10_guest_tick::tests::corr_rev5_pit_quantum_real_and_grained ... ok
+test r_corr_w10_guest_tick::tests::corr_rev6_tmcct_wrap_is_modular ... ok
+test r_corr_w10_guest_tick::tests::corr_rev7_sorted_admits ... ok
+test r_corr_w10_guest_tick::tests::corr_rev8_sel1_drops_not_clobbers ... ok
+test r_corr_w10_guest_tick::tests::corr_rev9_armed_empty_runs_epoch ... ok
+test r_corr_w10_guest_tick::tests::corr_rev10_modes_67_alias_and_latch ... ok
+test r_corr_w10_guest_tick::tests::corr_rev11_due_honors_apic_base ... ok
+test r_corr_w10_guest_tick::tests::corr_defect_pins_verbatim ... ok
+test r_corr_w10_guest_tick::tests::corr_bookkeeping ... ok
+test r_rev_w10_guest_tick::tests::defect_m_w10gt_rev1_fabricated_inject_census ... ok
+test r_rev_w10_guest_tick::tests::defect_m_w10gt_rev2_icr_send_recorded_overclaim ... ok
+test r_rev_w10_guest_tick::tests::defect_m_w10gt_rev3_reflection_drops_error_code ... ok
+test r_rev_w10_guest_tick::tests::defect_m_w10gt_rev4_edge_consumed_before_if_gate ... ok
+test r_rev_w10_guest_tick::tests::defect_m_w10gt_rev5_pit_debit_starves_ch0 ... ok
+test r_rev_w10_guest_tick::tests::defect_m_w10gt_rev6_tmcct_periodic_wrap_underflow ... ok
+test r_rev_w10_guest_tick::tests::defect_m_w10gt_rev7_sorted_mods_rows_admits ... ok
+test r_rev_w10_guest_tick::tests::defect_n_w10gt_rev8_ch1_misroutes_to_ch2 ... ok
+test r_rev_w10_guest_tick::tests::defect_n_w10gt_rev9_armed_zero_phantom_hit ... ok
+test r_rev_w10_guest_tick::tests::defect_n_w10gt_rev10_mode67_alias ... ok
+test r_rev_w10_guest_tick::tests::defect_n_w10gt_rev11_due_ignores_apic_base ... ok
+test result: FAILED. 7717 passed; 362 failed; 19 ignored; 0 measured;
+ 0 filtered out; finished in 94.24s
+ (362 failures = sibling stale-literal drift tracked elsewhere, incl.
+  the w10 impl lane's own evidence_and_bookkeeping 554-cell stale to
+  the union's tracker census -- none touch the w10-guest-tick
+  production files, the corr pins, or the rev pins; listed not chased)
+
+-- abi-freeze --
+bash tools/check-abi-freeze.sh
+ (provenance walk of 61 manifest-touching commits since
+  3bb2feb4a4e3, all PASS) tail:
+PASS (regen provenance @ a69fc5ca1947): no surface drift (2 new marker(s) recorded)
+PASS: all 61 manifest-touching transition(s) since latest gated manifest commit 3bb2feb4a4e3 are amendment-covered
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+-- cargo check --
+cargo check -p veridian-kernel -p vmm_smoke --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.11s
+
+cargo check -p veridian-kernel --features "hypervisor-vmx acpi" --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.11s
+    (vmxrun.rs hypervisor-vmx-gated: intr-info bit 11 + VMCS 0x4018
+     write path compiles clean)

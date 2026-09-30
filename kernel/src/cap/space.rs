@@ -7445,6 +7445,7 @@ impl CapabilitySpace {
             staged_msr_intercepts: heapless::Vec::new(),
             staged_io_intercepts: heapless::Vec::new(),
             staged_inject: None,
+            reported_exception: None,
             pause_pending: false,
             kick_pending: core::sync::atomic::AtomicBool::new(false),
             dying_mirror: core::sync::atomic::AtomicBool::new(false),
