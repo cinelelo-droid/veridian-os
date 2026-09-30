@@ -318,6 +318,7 @@ mod tests {
                 fadt: 0xF0200,
                 madt: 0xF0400,
                 dsdt: 0xF0500,
+                hpet: 0xF0600,
             }
         );
 

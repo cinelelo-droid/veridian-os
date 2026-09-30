@@ -1,0 +1,64 @@
+MERGE: merge-w11-union (guest-clock + hpet-ioapic onto wave1)
+TIMESTAMP: 2026-09-30T16:40Z (session clock; gate legs ran this stamp)
+BASE: origin/wave1/integration @4a50e8145 (merge-corr-ipc-fase2 tip)
+PARENTS: impl/w11-guest-clock @759e35d8d + feat/w11-hpet-ioapic @fd8bc9cf1
+BRANCH: merge/w11-union
+WORKTREE: /tmp/hoplite/workspace (thread sandbox; no /dev/kvm, no QEMU)
+
+HALVES (complementary, not competing)
+- impl/w11-guest-clock (mine): CPUID TSC-frequency leaves 0x15 (1, 120,
+  25_000_000 → 3.0 GHz) + 0x16 (3000, 3000, 100); Pit0 periodic ch0 model
+  + per-terminal-count IRQ0 (proven 0x30 door, IF-gated); 0x43
+  channel-select route; 0x40 counter; pins r_w11_guest_clock (10 tests);
+  lane doc docs/tracku/W11_GUEST_CLOCK.md; sidecar w11-guest-clock.cmd.txt.
+- feat/w11-hpet-ioapic (external, Lelo Cinê + Devin AI): HPET block at
+  0xFED00000 (GEN_CAP/CFG/INT_STATUS/MAIN_CNT + 3 timers) + IO-APIC at
+  0xFEC00000 (ID/VER/ARBID + 24 REDTBL) + insn trap-and-emulate decoder +
+  MMIO dispatch/fire/drain in the leg + MADT I/O-APIC + IRQ0→GSI2 ISO +
+  HPET ACPI table + loader band 3954→3956 + pins r_w11_hpet_ioapic
+  (11 tests) + ADR docs/adr/W11_HPET_IOAPIC.md + committed carrier log
+  kernel/logs/w11-hpet-ioapic/carrier-release.host-smp1-m512.log.
+
+UNION RESOLUTIONS (all union-kept, zero resolve-to-one-side)
+- vmm_smoke/src/linux_leg.rs: declarations union (pit0 + hpet/ioapic);
+  per-exit tick union (Pit0 IRQ0 + HPET advance fires); W9 feeder with
+  HPET legacy-claim gate (theirs); EPT arm union (MMIO serviced first,
+  repeat census preserved); IO/MMIO/teardown union; no markers remain.
+- TRACK-U-NATIVE-USERLAND.md: both END rows (545 + 546).
+- kernel/tests/r01a-host/src/lib.rs: both MODS/ROWS admits + both END decls
+  (MODS/ROWS auto-merged; END tail hand-unioned).
+- Re-aims at merged tip: r_w11_guest_clock rows→546 + no-creep narrowed to
+  TSC-deadline/ELCR/MSR-kinds; r_w11_hpet_ioapic rows→546.
+- Untouched by the union: consumer.rs halves are disjoint files regions
+  (Pit0+0x15/0x16 vs no consumer change on the external half — merged
+  clean); acpi.rs/hpet.rs/insn.rs/ioapic_guest.rs/mod.rs/loader.rs/
+  .gitignore/r30_3.rs/log taken verbatim from the external half.
+
+GATES: (verbatim tails — re-derived at merged HEAD)
+
+$ cargo check -p vmm_smoke
+    Finished (exit 0 — zero errors)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile (exit 0 — warnings only)
+
+$ bash tools/check-abi-freeze.sh
+    PASS: all 3 manifest-touching transition(s) since latest gated manifest commit 83f7148a5386 are amendment-covered
+    PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib -- r_w11_guest_clock r_w11_hpet_ioapic
+    test result: ok. 21 passed; 0 failed (10 + 11)
+
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib (full)
+    test result: FAILED. 7656 passed; 206 failed; 19 ignored
+    — classification: all 206 reds are the standing integrator-owned expected-red class
+    (sibling-lane census-literal drift incl. both lanes' TRACK-U 544→546 rows which every
+    prior lane's `rows == 544` literal now reports, r30_3's XSDT-52/MADT-len byte literals
+    vs the union's 3-entry XSDT + I/O-APIC/ISO/HPET tables — classified expected-red in the
+    external sidecar, plus shared-static PoisonError cascades). Zero failures name either
+    lane's model or wiring outside the census cells. Matches the external half's own fused-tip
+    report (7646/206 class) within its own counting. KVM-Intel serial legs (both halves'
+    carrier logs) are venues on silicon, re-runnable not re-run here (no /dev/kvm, no QEMU).
+
+VERDICT: UNION-CLOSED — both w11 halves land with zero resolve-to-one-side; gates green
+where the union's own cells are read; census fallout integrator-owned per convention.

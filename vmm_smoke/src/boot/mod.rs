@@ -16,7 +16,7 @@
 //! | `0x0000_7000`  | zero page (`struct boot_params`, 4 KiB)        |
 //! | `0x0000_8000`  | kernel cmdline (NUL-terminated, ≤ 2048 B)      |
 //! | `0x0000_9000`  | flat GDT image (4 descriptors, 32 B)           |
-//! | `0x000F_0000`  | ACPI band — RSDP/XSDT/FADT/MADT/DSDT           |
+//! | `0x000F_0000`  | ACPI band -- RSDP/XSDT/FADT/MADT/DSDT/HPET     |
 //! | `0x0010_0000`  | protected-mode kernel (code32_start)           |
 //! | `ram_end`−initrd (4 KiB-aligned) | `initramfs.cpio`        |
 //!
@@ -28,6 +28,9 @@ pub mod bzimage;
 pub mod consumer;
 pub mod entry;
 pub mod gdt;
+pub mod hpet;
+pub mod insn;
+pub mod ioapic_guest;
 pub mod zeropage;
 
 /// Zero page (`struct boot_params`) guest-physical address — RSI at

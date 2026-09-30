@@ -31,7 +31,7 @@
 
 use crate::boot::consumer as con;
 use crate::boot::zeropage::ZeroPageInputs;
-use crate::boot::{acpi, bzimage::BzImage, gdt, zeropage};
+use crate::boot::{acpi, bzimage::BzImage, gdt, hpet, insn, ioapic_guest, zeropage};
 use crate::boot::{ACPI_GPA, CMDLINE_GPA, GDT_GPA, KERNEL_GPA, ZPAGE_GPA};
 use crate::{print, print_hex, print_u64};
 use libveridian::syscalls::{
@@ -191,6 +191,220 @@ fn w9_walk(gmap: &GpaMap, cr3: u64, va: u64) -> Option<u64> {
 /// W9 census: linear-address read via the guest's own page tables.
 fn w9_read_lin_u64(gmap: &GpaMap, cr3: u64, va: u64) -> Option<u64> {
     gmap.read_u64(w9_walk(gmap, cr3, va)?)
+}
+
+// -- W11 (hpet-ioapic): trap-and-emulate MMIO service -------------
+//
+// The IO-APIC (`ioapic_guest::IOAPIC_GPA`) and HPET
+// (`hpet::HPET_GPA`) pages are never mapped into the guest's EPT
+// space -- every guest access exits carrying the fault GPA + access
+// class but no instruction bytes and no RIP advance. The service
+// below fetches the faulting bytes through the guest's own page
+// tables, decodes the MMIO-access subset `boot::insn` covers,
+// applies the access to the right register model, and advances the
+// guest RIP past it. Anything undecodable returns `false` so the
+// caller's repeat bound names the bound honestly.
+
+/// One partial-register destination write -- the ISA rules for a
+/// `size`-byte write into a 64-bit GPR (32-bit operands zero-extend;
+/// byte/word operands preserve the upper bits).
+fn w11_write_gpr(vcpu_cptr: u64, x86_gpr: u8, value: u64, size: u8) -> bool {
+    let door = insn::DOOR_GPR[x86_gpr as usize & 0xF] as u64;
+    match size {
+        1 => {
+            let old = vcpu_reg_read(vcpu_cptr, door).unwrap_or(0);
+            vcpu_reg_write(vcpu_cptr, door, (old & !0xFFu64) | (value & 0xFF)).is_ok()
+        }
+        2 => {
+            let old = vcpu_reg_read(vcpu_cptr, door).unwrap_or(0);
+            vcpu_reg_write(vcpu_cptr, door, (old & !0xFFFFu64) | (value & 0xFFFF))
+                .is_ok()
+        }
+        4 => vcpu_reg_write(vcpu_cptr, door, value & 0xFFFF_FFFF).is_ok(),
+        _ => vcpu_reg_write(vcpu_cptr, door, value).is_ok(),
+    }
+}
+
+/// Fetch up to 15 bytes at the guest's linear RIP through the
+/// guest's own translation (`CR0.PG` gate -- pre-paging code fetches
+/// flat), two page crossings handled.
+fn w11_fetch_insn(gmap: &GpaMap, vcpu_cptr: u64) -> ([u8; 15], usize) {
+    let mut buf = [0u8; 15];
+    let rip = vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP).unwrap_or(0);
+    let cr0 = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CR0).unwrap_or(0);
+    let cr3 = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CR3).unwrap_or(0);
+    let paging = cr0 & 0x8000_0000 != 0;
+    let mut got = 0usize;
+    while got < 15 {
+        let va = rip.wrapping_add(got as u64);
+        let gpa = if paging {
+            match w9_walk(gmap, cr3, va) {
+                Some(g) => g,
+                None => break,
+            }
+        } else {
+            va & 0xFFFF_FFFF
+        };
+        let take = core::cmp::min(15 - got, (0x1000 - (gpa & 0xFFF)) as usize);
+        let n = gmap.read(gpa, &mut buf[got..got + take]);
+        got += n;
+        if n < take {
+            break;
+        }
+    }
+    (buf, got)
+}
+
+/// Which modeled device a fault GPA belongs to -- a single mutable
+/// view so `w11_mmio_service` never holds two borrows of the models.
+enum Mmio<'a> {
+    Hpet(&'a mut hpet::Hpet),
+    IoApic(&'a mut ioapic_guest::IoApic),
+}
+
+impl Mmio<'_> {
+    fn read(&self, off: u64, size: u8) -> u64 {
+        match self {
+            Mmio::Hpet(h) => h.mmio_read(off, size),
+            Mmio::IoApic(i) => i.mmio_read(off, size),
+        }
+    }
+    fn write(&mut self, off: u64, value: u64, size: u8) -> Option<ioapic_guest::IoOutcome> {
+        match self {
+            Mmio::Hpet(h) => {
+                h.mmio_write(off, value, size);
+                None
+            }
+            Mmio::IoApic(i) => i.mmio_write(off, value, size),
+        }
+    }
+}
+
+fn mask8(size: u8) -> u64 {
+    if size >= 8 {
+        u64::MAX
+    } else {
+        (1u64 << (size * 8)) - 1
+    }
+}
+
+/// Service one EPT/NPF exit against the MMIO models: decode the
+/// faulting instruction, apply it, advance the guest RIP. `logs`
+/// caps the per-access print stream. Returns `false` when the
+/// instruction can't be fetched or decoded -- the caller's repeat
+/// census then names the bound.
+fn w11_mmio_service(
+    gmap: &GpaMap,
+    vcpu_cptr: u64,
+    gpa: u64,
+    hpet: &mut hpet::Hpet,
+    ioapic: &mut ioapic_guest::IoApic,
+    logs: &mut u64,
+    undecoded: &mut u64,
+) -> bool {
+    let is_hpet = (hpet::HPET_GPA..hpet::HPET_GPA + hpet::HPET_WINDOW).contains(&gpa);
+    let off = if is_hpet {
+        gpa - hpet::HPET_GPA
+    } else {
+        gpa - ioapic_guest::IOAPIC_GPA
+    };
+    let (buf, have) = w11_fetch_insn(gmap, vcpu_cptr);
+    let rip = vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP).unwrap_or(0);
+    let Some(dec) = insn::decode(&buf, have) else {
+        *undecoded += 1;
+        if *undecoded <= 8 {
+            print("[vmm_smoke] w11 undecoded rip=");
+            print_hex(rip);
+            print(" gpa=");
+            print_hex(gpa);
+            print(" b=");
+            print_hex(u64::from(buf[0]));
+            print(",");
+            print_hex(u64::from(buf[1]));
+            print(",");
+            print_hex(u64::from(buf[2]));
+            print("\n");
+        }
+        return false;
+    };
+    let mut dev = if is_hpet {
+        Mmio::Hpet(hpet)
+    } else {
+        Mmio::IoApic(ioapic)
+    };
+    let mut apply_ok = true;
+    match dec.op {
+        insn::Op::Write { gpr, size } => {
+            let door = insn::DOOR_GPR[gpr as usize & 0xF] as u64;
+            let v = vcpu_reg_read(vcpu_cptr, door).unwrap_or(0) & mask8(size);
+            let _ = dev.write(off, v, size);
+        }
+        insn::Op::WriteImm { imm, size } => {
+            let _ = dev.write(off, imm & mask8(size), size);
+        }
+        insn::Op::Read { gpr, size } => {
+            let v = dev.read(off, size) & mask8(size);
+            apply_ok = w11_write_gpr(vcpu_cptr, gpr, v, size);
+        }
+        insn::Op::ReadExt {
+            gpr,
+            src_size,
+            dest_size,
+            sign,
+        } => {
+            let raw = dev.read(off, src_size) & mask8(src_size);
+            let ext = if sign {
+                let bits = (src_size * 8) as u32;
+                (((raw << (64 - bits)) as i64) >> (64 - bits)) as u64
+            } else {
+                raw
+            };
+            apply_ok = w11_write_gpr(vcpu_cptr, gpr, ext, dest_size);
+        }
+        insn::Op::Rmw { alu, gpr, size } => {
+            let door = insn::DOOR_GPR[gpr as usize & 0xF] as u64;
+            let m = dev.read(off, size);
+            let r = vcpu_reg_read(vcpu_cptr, door).unwrap_or(0) & mask8(size);
+            let _ = dev.write(off, alu.apply(m, r) & mask8(size), size);
+        }
+        insn::Op::Xchg {
+            gpr,
+            size,
+            compare,
+        } => {
+            let door = insn::DOOR_GPR[gpr as usize & 0xF] as u64;
+            let m = dev.read(off, size) & mask8(size);
+            let r = vcpu_reg_read(vcpu_cptr, door).unwrap_or(0) & mask8(size);
+            if compare {
+                // cmpxchg: rax <- mem always; mem <- gpr when equal.
+                let acc = vcpu_reg_read(vcpu_cptr, VCPU_REG_RAX).unwrap_or(0) & mask8(size);
+                apply_ok = w11_write_gpr(vcpu_cptr, 0, m, size.max(4));
+                if acc == m {
+                    let _ = dev.write(off, r, size);
+                }
+            } else {
+                let _ = dev.write(off, r, size);
+                apply_ok = w11_write_gpr(vcpu_cptr, gpr, m, size);
+            }
+        }
+    }
+    if *logs < 48 {
+        *logs += 1;
+        print("[vmm_smoke] w11 mmio ");
+        print(if is_hpet { "hpet" } else { "ioapic" });
+        print(" off=");
+        print_hex(off);
+        print(" len=");
+        print_u64(dec.len as u64);
+        print("\n");
+    }
+    apply_ok
+        && vcpu_reg_write(
+            vcpu_cptr,
+            VCPU_REG_RIP,
+            rip.wrapping_add(dec.len as u64),
+        )
+        .is_ok()
 }
 
 /// W9 census: the halt-arm state dump — names whether the park is
@@ -1052,6 +1266,19 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // VM-entry inject door while RFLAGS.IF is set.
     let mut pit0 = con::Pit0::new();
     let mut pit0_irqs = 0u64;
+    // W11 (hpet-ioapic): the trap-and-emulate MMIO devices -- the
+    // IO-APIC at 0xFEC0_0000 and the HPET at 0xFED0_0000 are never
+    // guest-mapped, so every guest access EPT-faults into
+    // `w11_mmio_service`. The HPET debits `HPET_TICKS_PER_EXIT` per
+    // serviced exit (the Pit2-class ~10 ms service quantum at the
+    // advertised 100 MHz); comparator fires assert IO-APIC pins, and
+    // resolved injects drain to `vm_inject_interrupt` only while
+    // RFLAGS.IF -- the same gate the PIT feeder uses.
+    let mut hpet = hpet::Hpet::new();
+    let mut ioapic = ioapic_guest::IoApic::new();
+    let mut w11_mmio_logs = 0u64;
+    let mut w11_undecoded = 0u64;
+    let mut w11_injects = 0u64;
     while exits < con::MAX_CONSUMER_EXITS {
         let mut exit = 0u64;
         let mut p0 = 0u64;
@@ -1080,6 +1307,8 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                 // block turns the staged vector into the 0x4016 entry
                 // event, and the guest's installed common_interrupt
                 // stub runs timer_interrupt → do_timer → jiffies++.
+                // Coexists with the HPET advance below: until the guest
+                // programs the HPET legacy route, Pit0 is the only tick.
                 if pit0.take_expired() {
                     let rf0 =
                         vcpu_reg_read(vcpu_cptr, VCPU_REG_RFLAGS).unwrap_or(0);
@@ -1092,6 +1321,31 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             print_u64(pit0_irqs);
                             print(" @exit=");
                             print_u64(exits);
+                            print("\n");
+                        }
+                    }
+                }
+                // W11: the HPET counter's per-exit quantum; fires
+                // assert IO-APIC pins (latched in `out` until the
+                // guest can take the vector).
+                {
+                    let (fires, n) = hpet.advance(hpet::HPET_TICKS_PER_EXIT);
+                    for f in fires.iter().take(n).flatten() {
+                        let outcome = ioapic.assert_line(f.pin);
+                        if w11_mmio_logs < 64 {
+                            w11_mmio_logs += 1;
+                            print("[vmm_smoke] w11 fire t=");
+                            print_u64(f.timer as u64);
+                            print(" pin=");
+                            print_u64(f.pin as u64);
+                            print(" out=");
+                            print_u64(match outcome {
+                                ioapic_guest::IoOutcome::Inject { .. } => 1,
+                                ioapic_guest::IoOutcome::Coalesced { .. } => 2,
+                                ioapic_guest::IoOutcome::MaskedDrop { .. } => 3,
+                                ioapic_guest::IoOutcome::PendLatch { .. } => 4,
+                                _ => 5,
+                            });
                             print("\n");
                         }
                     }
@@ -1148,14 +1402,57 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             }
                         }
                     }
-                    // IRQ0 feeder: cadence-gated inject while IF=1.
-                    if exits - last_irq_inject >= W9_IRQ_PERIOD {
+                    // W11: drain latched device injects while the
+                    // guest can take an external interrupt -- the same
+                    // IF gate the feeder uses.
+                    {
                         let rf =
                             vcpu_reg_read(vcpu_cptr, VCPU_REG_RFLAGS).unwrap_or(0);
-                        if rf & 0x200 != 0
-                            && vm_inject_interrupt(vm_cptr, W9_IRQ_VECTOR as u8).is_ok()
-                        {
-                            last_irq_inject = exits;
+                        if rf & 0x200 != 0 {
+                            while let Some((pin, vec)) = ioapic.take_pending() {
+                                w11_injects += 1;
+                                if w11_injects <= 32 {
+                                    print("[vmm_smoke] w11 inj pin=");
+                                    print_u64(pin as u64);
+                                    print(" vec=");
+                                    print_hex(u64::from(vec));
+                                    print("\n");
+                                }
+                                if vm_inject_interrupt(vm_cptr, vec).is_err() {
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    // IRQ0 feeder: cadence-gated inject while IF=1 --
+                    // until the HPET claims the legacy line (w11), at
+                    // which point timer0's comparator fires are the
+                    // tick source. While RTE[2] (ISO IRQ0->GSI2) is
+                    // unmasked the feeder asserts the modeled pin so
+                    // the RTE's own vector rides the inject path;
+                    // while it stays masked the pre-w11 direct-0x30
+                    // fallback keeps the tick exactly as w9 ran it.
+                    if exits - last_irq_inject >= W9_IRQ_PERIOD
+                        && !hpet.legacy_irq0_claimed()
+                    {
+                        let rf =
+                            vcpu_reg_read(vcpu_cptr, VCPU_REG_RFLAGS).unwrap_or(0);
+                        if rf & 0x200 != 0 {
+                            match ioapic.assert_line(2) {
+                                ioapic_guest::IoOutcome::Inject { .. }
+                                | ioapic_guest::IoOutcome::DeliverNow { .. } => {
+                                    // RTE[2] gave a real vector -- the
+                                    // drain above delivers it.
+                                    last_irq_inject = exits;
+                                }
+                                _ => {
+                                    if vm_inject_interrupt(vm_cptr, W9_IRQ_VECTOR as u8)
+                                        .is_ok()
+                                    {
+                                        last_irq_inject = exits;
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -1314,7 +1611,35 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         }
                     }
                     VCPU_RUN_EXIT_EPT_VIOLATION | VCPU_RUN_EXIT_NPF => {
-                        if trap_armed && (p0 & !0xFFF) == W9_TRAP_GPA {
+                        // W11 (hpet-ioapic): the device windows are
+                        // never mapped, so every guest MMIO access
+                        // lands here before the generic repeat census.
+                        // A serviced access = progress (the repeat
+                        // census resets; the tail streak logic still
+                        // runs); an undecoded one falls through to the
+                        // repeat bound.
+                        let mmio_win = (ioapic_guest::IOAPIC_GPA
+                            ..ioapic_guest::IOAPIC_GPA + ioapic_guest::IOAPIC_WINDOW)
+                            .contains(&p0)
+                            || (hpet::HPET_GPA..hpet::HPET_GPA + hpet::HPET_WINDOW)
+                                .contains(&p0);
+                        let mut serviced = false;
+                        if mmio_win {
+                            serviced = w11_mmio_service(
+                                &gmap,
+                                vcpu_cptr,
+                                p0,
+                                &mut hpet,
+                                &mut ioapic,
+                                &mut w11_mmio_logs,
+                                &mut w11_undecoded,
+                            );
+                            if serviced {
+                                ept_repeat_gpa = u64::MAX;
+                                ept_repeat = 0;
+                            }
+                        }
+                        if !mmio_win && trap_armed && (p0 & !0xFFF) == W9_TRAP_GPA {
                             let wrip =
                                 vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP).unwrap_or(0);
                             if trap_logs < 160 {
@@ -1342,22 +1667,24 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             trap_through = true;
                             continue;
                         }
-                        if p0 != ept_repeat_gpa {
-                            ept_repeat_gpa = p0;
-                            ept_repeat = 0;
-                            if ept_logged < con::MAX_EPT_LOG {
-                                ept_logged += 1;
-                                print("[vmm_smoke] w4 ept violation gpa=");
-                                print_hex(p0);
-                                print("\n");
-                            }
-                        } else {
-                            ept_repeat += 1;
-                            if ept_repeat > 1024 {
-                                print("[vmm_smoke] w4 ept repeat bound gpa=");
-                                print_hex(p0);
-                                print("\n");
-                                break;
+                        if !serviced {
+                            if p0 != ept_repeat_gpa {
+                                ept_repeat_gpa = p0;
+                                ept_repeat = 0;
+                                if ept_logged < con::MAX_EPT_LOG {
+                                    ept_logged += 1;
+                                    print("[vmm_smoke] w4 ept violation gpa=");
+                                    print_hex(p0);
+                                    print("\n");
+                                }
+                            } else {
+                                ept_repeat += 1;
+                                if ept_repeat > 1024 {
+                                    print("[vmm_smoke] w4 ept repeat bound gpa=");
+                                    print_hex(p0);
+                                    print("\n");
+                                    break;
+                                }
                             }
                         }
                     }
@@ -1620,6 +1947,17 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(guest_bytes);
     print(" unsupported_msrs=");
     print_u64(unsupported_msr);
+    print("\n");
+    // W11 census: how far the trap-and-emulate path got -- serviced
+    // accesses, fired comparators, drained injects, undecoded insns.
+    print("[vmm_smoke] w11 done: mmio_logs=");
+    print_u64(w11_mmio_logs);
+    print(" hpet_fired=");
+    print_u64(hpet.fired());
+    print(" ioapic_delivered=");
+    print_u64(ioapic.delivered());
+    print(" undecoded=");
+    print_u64(w11_undecoded);
     print("\n");
 
     // ── 8. Teardown — revoke the cap-dense windows so the §9 destroy

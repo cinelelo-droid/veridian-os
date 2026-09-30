@@ -258,7 +258,11 @@ mod tests {
             );
         }
         let leg = read_anchor(LEG_RS);
-        for absent in ["0x6E0", "TSC_DEADLINE", "HPET", "IOAPIC", "ELCR", "0x4D0"] {
+        // Re-aim (merge-w11-union): HPET/IOAPIC device models arrived via
+        // the sibling feat/w11-hpet-ioapic lane (union half) — the no-creep
+        // gate narrows to what THIS lane forbade itself: the TSC-deadline
+        // MSR, ELCR ports, and MSR-kind changes (all still absent).
+        for absent in ["0x6E0", "TSC_DEADLINE", "TscDeadline", "ELCR", "0x4D0"] {
             assert!(
                 !leg.contains(absent),
                 "linux_leg.rs gained out-of-scope surface ({absent})"
@@ -326,7 +330,7 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 545, /* this lane's END row (544 wave1 + 1) */
+            rows, 546, /* Re-aim (merge-w11-union): union holds both w11 END rows */ /* this lane's END row (544 wave1 + 1) */
             "TRACK-U row census drifted"
         );
     }
