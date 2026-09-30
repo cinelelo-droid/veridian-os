@@ -196,8 +196,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(
-            rows, 525 /* Re-aim (merge-corr-w8-sparse-init-null): +3 sparse-init END rows */ /* Re-aim (merge-corr-w8-dma-bind-widen): +3 widen-chain END rows */, /* Re-aim (corr-w7-linux-guest-init): +1 corr END row at merged union tip */
+        assert_eq!(rows, 526 /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): +3 sparse-init END rows */ /* Re-aim (merge-corr-w8-dma-bind-widen): +3 widen-chain END rows */, /* Re-aim (corr-w7-linux-guest-init): +1 corr END row at merged union tip */
             "TRACK-U `| ` census drifted (+1: this lane's END row)"
         );
         let last_row = tracker

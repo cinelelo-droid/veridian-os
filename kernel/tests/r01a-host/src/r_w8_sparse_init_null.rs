@@ -275,8 +275,7 @@ mod tests {
             assert!(sidecar.contains(needle), "missing sidecar field {needle}");
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
-        assert_eq!(
-            rows, 525, // Re-aim (corr-w8-sparse-init-null): union tip 524 +1 corr END row
+        assert_eq!(rows, 526 /* Re-aim (merge-exp-revoke): census re-derived at merged tip */, // Re-aim (corr-w8-sparse-init-null): union tip 524 +1 corr END row
             "TRACK-U row census drifted"
         );
     }

@@ -214,13 +214,13 @@ mod tests {
 
     #[test]
     fn census_cells_match_live_recount() {
-        assert_eq!(kernel_src_loc(), 156_698, "kernel/src LoC at lane head");
+        assert_eq!(kernel_src_loc(), 156_715, "kernel/src LoC at lane head");
         assert_eq!(cluster_loc("kernel/src/cap"), 17_149, "cap/ cluster");
         assert_eq!(cluster_loc("kernel/src/syscall"), 10_027, "syscall/ cluster");
         let (files, loc, unsafe_n, asm_n) = kernel_census();
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (247, 156_698, 626, 141),
+            (247, 156_715, 628, 141),
             "files/loc/unsafe/asm — the lane adds zero unsafe"
         );
         let r0_14 = read_anchor(R0_14);
@@ -235,9 +235,9 @@ mod tests {
             .lines()
             .find(|l| l.contains("**total**"))
             .expect("total row");
-        assert_eq!(loc_cell(total_row), 156_698, "R0_14 total cell re-aimed");
+        assert_eq!(loc_cell(total_row), 156_715, "R0_14 total cell re-aimed");
         assert!(
-            total_row.contains("**626**") && total_row.contains("**141**"),
+            total_row.contains("**628**") && total_row.contains("**141**"),
             "unsafe/asm cells carried"
         );
     }
