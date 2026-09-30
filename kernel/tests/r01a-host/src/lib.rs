@@ -11115,6 +11115,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_door_8_r1",
         // Re-aim (rev-echo-gate-chain): review pin file admitted sorted.
         "r_rev_echo_gate_chain",
+        "r_rev_exp_irq", /* Re-aim (rev-exp-irq): review pin file admitted sorted */
         "r_rev_ipc_fase0", /* Re-aim (rev-ipc-fase0): review pin mod admitted sorted */
         // Re-aim (least-privilege-rev-1): review pin file admitted sorted.
         "r_rev_least_privilege",
@@ -11802,6 +11803,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (rev-pm-internals-r1): review ledger row admitted sorted.
         // Re-aim (rev-echo-gate-chain): review ledger row admitted sorted.
         "| rev-echo-gate-chain |",
+        "| rev-exp-irq |", /* Re-aim (rev-exp-irq): review ledger row admitted sorted */
         "| rev-ipc-fase0 |", /* Re-aim (rev-ipc-fase0): review ledger row admitted sorted */
         "| rev-pm-internals-r1 |",
         // Re-aim (rev-pm-register-1): review ledger row admitted sorted.
@@ -14886,3 +14888,16 @@ pub mod r_exp_revoke;
 // Decl appended at END — every prior END-reaching reader carries
 // the successor_admits hatch.
 pub mod r_exp_irq;
+
+// Review lane `rev-exp-irq` — hostile independent review pins for
+// lane `exp-irq-notification` @`710c12fa1` (PR #114, amendment
+// A-EXP-IRQ-1 — `SYS_IRQ_CONTROL` row-87 mint+bind door, IrqHandler
+// as singleton Interrupt cap, SYS_ERR_IRQ_* band, IDT 33..=151 +
+// reap-before-hold arm). Verdict REVISE — 0c/1M/3m/1n; defect pins
+// assert the fixed shapes (row/error-band renumber, handler-edge
+// reap, deferred ISR delivery, sidecar row label, unwind RTE
+// residue). Review doc at docs/reviews/REVIEW_EXP_IRQ.md; sidecar at
+// kernel/logs/solo-integration/rev-exp-irq.cmd.txt.
+// Decl appended at END — every prior END-reaching reader carries
+// the successor_admits hatch.
+pub mod r_rev_exp_irq;
