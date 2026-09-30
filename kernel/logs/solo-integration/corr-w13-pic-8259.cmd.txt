@@ -1,0 +1,116 @@
+TIMESTAMP: 2026-09-30T22Z (UTC)
+RUNNER:    devin session devin-0039e3983f5640c4879c5e8e5a7e21fc
+BASE:      rev/w13-pic-8259 head 21d5b0dff (fused with
+           wave1/integration @ 72db1020e -- already an ancestor,
+           merge reported "Already up to date", zero OURS-additive
+           resolution needed)
+BRANCH     corr/w13-pic-8259
+COMMITS    this lane adds: vmm_smoke/src/boot/pic.rs corrective
+           model fixes, vmm_smoke/src/linux_leg.rs HPET twin raise,
+           kernel/tests/r01a-host/src/r_corr_w13_pic_8259.rs,
+           docs/tracku/W13_PIC_8259_CORR.md, this sidecar; lib.rs
+           END decl + sorted MODS/ROWS admits; TRACK-U END row
+           | w13-pic-8259-corr | + w13-row re-aim; lane-pin
+           re-aims in r_w13_pic_8259.rs; corrective addendum in
+           docs/reviews/REVIEW_W13_PIC_8259.md (append-only)
+VERDICT:   CLOSED - all 11 findings of rev-w13-pic-8259
+           (F-W13PIC-REV-1..11) closed; every defect_*_w13pic_rev*
+           pin green with zero edits to the review file or the
+           review doc's findings
+SCOPE      vmm_smoke + docs/pins only -- zero kernel/src +
+           shared/ bytes in lane diff; ABI surface untouched;
+           vmm_smoke is test-domain
+FINDINGS   F-1 (M): resolve() init_done-gates the master (mid-ICW
+           or never-initialized holds INT low; edges latch IRR,
+           deliver once init lands)
+           F-2 (m): ICW1 retires the unit's `out` half
+           F-3 (m): SMM masks the in-service level itself
+           (cand &= !isr, both winner() and the master loop)
+           F-4 (m): cascade re-arm runs every resolve iteration
+           (AEOI second-slave-line lost INT removed)
+           F-5 (m): empty-slave cascade resolve hands INTA to the
+           slave -> (15, slave.icw2|7) = (15, 0x2F)
+           F-6 (m): HPET leg-rt fires twin-raise the pair
+           (pin 2 -> PIC_IRQ_PIT, pin 8 -> PIC_IRQ_RTC)
+           F-7 (m): OCW3 poll-read is an INTA (init gate +
+           in-service arbitration + IRR->ISR commit)
+           F-8 (n): ELCR0 bits 2:0 hardwired edge (v & 0xF8)
+           F-9 (n): cascade_line() -> Option<u8> (None for
+           single || icw3 == 0); PIC_CASCADE_DEFAULT removed
+           F-10 (n): lane doc + TRACK-U row re-aimed to "20 tests"
+           F-11 (n): init_done only on completed ICW; raises
+           counts latched lines only; last = drain-time vector
+
+GATES
+
+(verbatim tails appended below as each gate runs)
+
+--- gate 1: host pin suite ---
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo> \
+    cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml \
+    --lib -- --test-threads=1
+tail (verbatim):
+  test r_rev_w13_pic_8259::tests::review_evidence_and_bookkeeping ... FAILED
+  ---- r_rev_w13_pic_8259::tests::review_evidence_and_bookkeeping stdout ----
+  assertion `left == right` failed: TRACK-U row census drifted
+    left: 562
+   right: 561
+  test result: FAILED. 7886 passed; 204 failed; 19 ignored;
+  0 measured; 0 filtered out; finished in 95.25s
+
+  w13 subset (52 tests): 51 green + 1 classified red.
+  defect_*_w13pic_rev* x11 - ALL GREEN:
+    defect_M_w13pic_rev1_master_holds_int_mid_icw ok
+    defect_m_w13pic_rev2_icw1_clears_out ok
+    defect_m_w13pic_rev3_smm_keeps_in_service_masked ok
+    defect_m_w13pic_rev4_aeoi_cascade_rearm ok
+    defect_m_w13pic_rev5_spurious_is_slave_answer ok
+    defect_m_w13pic_rev6_hpet_fires_reach_pic ok
+    defect_m_w13pic_rev7_poll_is_inta ok
+    defect_n_w13pic_rev8_elcr_hardwired_bits ok
+    defect_n_w13pic_rev9_single_master_no_cascade ok
+    defect_n_w13pic_rev10_test_count ok
+    defect_n_w13pic_rev11_census_honesty ok
+  r_w13_pic_8259 x20 green (incl. re-aimed
+  reset_state_and_uninit_delivery, spurious_irq15_on_empty_cascade,
+  cascade_requires_programmed_icw3, poll_command_answers_pending,
+  elcr_round_trip, evidence_and_bookkeeping).
+  r_corr_w13_pic_8259 x13 green.
+  r_rev_w13_pic_8259 green pins x8 green.
+
+EXPECTED-RED (classified, not chased - integrator-owned census
+drift + inherited sibling expected-red pins, same class as every
+prior corr lane):
+  r_rev_w13_pic_8259::review_evidence_and_bookkeeping
+    (TRACK-U row census 561 pinned vs 562 actual - this lane's
+    own +1 END row | w13-pic-8259-corr |; zero review-file edits
+    allowed, successor lanes re-aim it).
+  ~203 inherited sibling reds: frozen census literals (rows
+    559/560/561 expectations), expected-red defect pins of other
+    review lanes (r_w3_sharedframe_*, r_w5_sharedframe_*,
+    r_sch_r1, r_sys_corr1, r_exp_irq, r_vmm_corr, r_audit_merge*,
+    ...), pre-existing at the rev head - unchanged by this lane.
+
+--- gate 2: abi freeze ---
+$ bash tools/check-abi-freeze.sh
+tail (verbatim):
+  PASS (bound proof @ 4024c5d0cb55): no surface drift (1 new
+  marker(s) recorded)
+  PASS: no manifest-touching commits since latest gated manifest
+  commit 4024c5d0cb55 - provenance walk empty
+  PASS: frozen surface identical to committed manifest (regen
+  provenance verified)
+
+--- gate 3: bare-metal compile ---
+$ cargo check -p veridian-kernel -p vmm_smoke --target x86_64-unknown-none
+tail (verbatim):
+  Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.17s
+  (warnings only - pre-existing kernel lint noise, zero errors;
+  vmm_smoke checks clean)
+
+CI POSTURE  repo-wide CI red since 09-28 (job-setup outage -
+            infra, not code); gates re-derived locally above.
+RESULT      CLOSED - all 11 defect pins green at corr head;
+            lane pins 20 + corr pins 13 green; zero edits to
+            r_rev_w13_pic_8259.rs and zero edits to the review
+            doc's findings (corrective addendum appended only).

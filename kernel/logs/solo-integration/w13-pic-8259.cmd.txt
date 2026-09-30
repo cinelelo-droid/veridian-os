@@ -1,0 +1,166 @@
+TIMESTAMP: 2026-09-30T21:07Z
+RUNNER:    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+           --cpu host --smp 1 --memory 512 --release
+           --run-root /tmp/w13-run
+           --log kernel/logs/w13-pic-8259/carrier-release.host-smp1-m512.log
+BASE:      origin/wave1/integration d99603af5 (fused
+           w12-virtio-net-corr tip — lane branched verbatim; the
+           integration tip did not advance during the lane.)
+BRANCH:    feat/w13-pic-8259
+COMMITS:   (see git log feat/w13-pic-8259)
+VERDICT:   DEVICE-SERVED + GUEST-ISR-DISPATCH PARKED — the dual
+           i8259A PIC pair (master 0x20/0x21, slave 0xA0/0xA1 on
+           the IR2 cascade, ELCR 0x4D0/0x4D1) is dispatched in the
+           guest exit loop verbatim: the guest's init_8259A ICW
+           sequence, OCW1 masking, OCW3 read-select and ELCR setup
+           now decode as a real register file, and the resolved
+           (irq, vector) latch drains through the same
+           RFLAGS.IF-gated vm_inject_interrupt door the ioapic
+           path rides — the PIT ch0 / RTC IRQ8 device edges feed
+           both sinks under the identical LEG_RT gate. PARKED
+           verbatim: guest ISR dispatch (the guest vectoring the
+           delivered IRQ0/IRQ8 through its IDT to a handler) needs
+           the LAPIC LINT/extINT + guest-tick lane's live scope —
+           w10-guest-tick's, not this lane's — and the leg-END
+           census ([vmm_smoke] w13 done: pic_raises= pic_injects=
+           pic_out= pic_spurious= pic_imr=) sits behind the
+           4_000_000-exit consumer bound; the parked guest never
+           reaches leg END. Nothing guest-visible fabricated.
+
+SCOPE
+ - vmm_smoke/src/boot/pic.rs (new, forbid(unsafe_code), no_std):
+   the dual i8259A — per-unit Pic { ICW1-4 init sequencer (expect
+   bitmask; ICW1 resets IRR/ISR/IMR + latches like silicon), icw2
+   8-aligned vector base, icw3 cascade word, icw4 (AEOI bit1),
+   OCW1 IMR, OCW2 R/SL/EOI matrix (nonspecific/specific EOI,
+   rotate-on-EOI, set-priority low-floor, AEOI-rotate; reserved
+   SL-only pattern NOP), OCW3 (RR/RIS read-select, ESMM/SMM
+   special mask, one-shot poll byte 0x80|line from the request
+   file), fully-nested winner resolution (unmasked IRR line must
+   strictly outrank every in-service bit under the rotation
+   floor) } — plus PicPair { slave-INT→master-IR2 cascade
+   delegation (committing both ISR bits, delivering
+   slave.ICW2|irq), empty-slave spurious IRQ7 answer (master
+   ICW2|7, counted), ELCR 16-bit store/read-back, `out` delivery
+   latch (int_asserted() == out!=0), take_pending lowest-global-
+   first drain (the ioapic_guest convention) }.
+ - vmm_smoke/src/boot/mod.rs: pub mod pic; (sorted between
+   ioapic_guest and pit).
+ - vmm_smoke/src/linux_leg.rs: `pic` in the boot use-list;
+   PicPair::new() + w13_injects census beside pit/rtc; the same
+   !hpet.legacy_irq0_claimed() block asserts PIC_IRQ_PIT (master
+   IR0) per pit edge and PIC_IRQ_RTC (global 8) per rtc fire —
+   both sinks see the device line, each model's mask decides;
+   the pic.take_pending() drain sits inside the same
+   rf & 0x200 (RFLAGS.IF) block right after the ioapic drain,
+   every vector riding vm_inject_interrupt (w13 inj irq= vec=
+   prints capped at 32 like w11's); write arms 0x20/0xA0 →
+   write_cmd, 0x21/0xA1 → write_data, 0x4D0/0x4D1 → write_elcr;
+   read arms mirror to read_cmd/read_data/read_elcr; leg-END
+   census line "[vmm_smoke] w13 done: pic_raises= pic_injects=
+   pic_out= pic_spurious= pic_imr=".
+ - docs/adr/W13_PIC_8259.md (new): problem, decision, rejected
+   alternatives (fold-into-ioapic, second injection path,
+   INTA-ack emulation, LTIM semantics), bounds verbatim.
+ - docs/tracku/W13_PIC_8259.md (new): lane doc — register file,
+   leg wiring, named bounds (LTIM/ELCR stored-but-edge-modeled —
+   PCI INTx pins advertise irq_pin=0, no level source exists;
+   poll answered-but-unused; SFNM/buffered stored; ICW2-vs-
+   exception collision unpoliced; resolve-at-assert vs
+   INTA-at-ack equivalence), evidence + parked legs.
+ - kernel/tests/r01a-host/src/r_w13_pic_8259.rs (new): 20 pins —
+   reset/uninit delivery, ICW sequence + re-init mask clear,
+   raise→ICW2-vector, IMR gate + unmask release, ISR nesting +
+   nonspecific EOI, special mask release, cascade two-step EOI
+   (IRQ8/IRQ9/IRQ14), spurious IRQ7 on empty cascade, OCW3
+   IRR/ISR read-select, poll byte, rotation/set-priority, AEOI,
+   ELCR round-trip, default IR2 cascade, INT assert/deassert,
+   misprogramming shapes (unaligned ICW2, reserved OCW2 NOP,
+   IC4=0 sequence retire), leg-wiring anchors, lane-doc needles,
+   END bookkeeping (row/decl/sidecar/census 560).
+ - kernel/tests/r01a-host/src/lib.rs: sorted MODS insert after
+   r_w12_virtio_net, sorted ROWS insert after
+   | w12-virtio-net-rev |, pub mod r_w13_pic_8259; appended at
+   END inside the successor_admits comment block.
+ - TRACK-U-NATIVE-USERLAND.md: END row | w13-pic-8259 | ... (row
+   census 559 → 560).
+ - kernel/logs/w13-pic-8259/: carrier-release log artifact.
+ - init/src/loader.rs: stage_span RE-MEASURED on the
+   runner-profiled release ELF (agent.ld rustflags): PT_LOAD
+   pages 71 → demand 76 (71 + 4 stack + DDENV) — UNCHANGED vs
+   the recorded band; 3888..3964 carries forward verbatim, no
+   re-aim, zero loader.rs bytes.
+ - .gitignore: w13 lane log block (same shape as w11/w12).
+ - Wire surface untouched — no ABI/§8 amendment, no manifest
+   rebake, zero kernel/src + shared/ bytes (vmm_smoke is
+   test-domain; the loader span needed no change).
+
+ENV PROBE (KVM-Intel legs)
+ /dev/kvm rw for user ubuntu via POSIX ACL (passwordless sudo
+ setfacl -m u:ubuntu:rw /dev/kvm); kvm_intel nested=Y; QEMU on
+ this box; OVMF_CODE_4M/VARS staged under /tmp/w13-run. Guest
+ payload: checked-in canonical
+ kernel/payloads/linux/{bzImage,initramfs.cpio} staged at
+ target/linux-guest/.
+
+KVM-INTEL EVIDENCE — verbatim (carrier-release.host-smp1-m512.log)
+ carrier + device-probe legs:
+   L5144 [vmm_smoke] w11 virtio-blk present: pci 00:02.0 id 0x1042
+   L5145 [vmm_smoke] w12 virtio-net present: pci 00:03.0 id 0x1041
+   L5147 [vmm_smoke] w4 vcpu authored: flat-32 entry at gpa 0x100000
+   L7730 [guest] [    0.000000] Linux version 6.6.14-0-virt ...
+ guest boot depth (unregressed vs w11/w12):
+   L65891 [guest] [    0.000000] tsc: Unable to calibrate against PIT
+   L67756 [guest] [    0.000000] Calibrating delay loop...
+   9x "__common_interrupt: 0.48 No irq handler for vector" + 1x 0.32 —
+   identical cadence to the w11/w12 carrier logs (the w9 cadence
+   feeder posture untouched by this lane).
+ PIC posture: ZERO "w13 inj" / "w13 done" lines in the log — the
+   pair held INT low for the entire run. Consistent with the
+   guest's init_8259A APIC-path posture (both IMRs masked to 0xFF —
+   device-edge raises latch IRR and never resolve) or with no
+   unmasked edge reaching it; either way NO bogus-vector injection
+   regressed the guest, and the parked leg never reaches the
+   4_000_000-exit END census. No port-dispatch fault/panic lines
+   anywhere in the 74_206-line log.
+ loader span note: the recorded run is the unchanged-band image
+   (stage_span 3888..3964, re-measured demand 76 = 71 PT_LOAD +
+   4 stack + DDENV on the runner-profiled release ELF); no
+   span-deny fired at this tip.
+
+CI POSTURE (2026-09-30T21:07Z): repo-wide job-setup outage
+ persists — GitHub Actions runs fail at setup with zero steps
+ executed (billing). Not a lane failure — identical across
+ sibling lanes. All gates below re-derived LOCALLY at HEAD
+ verbatim.
+
+GATES:
+ - host suite: cd /tmp && RUST_MIN_STACK=16777216 \
+     R01A_HOST_REPO_ROOT=/home/ubuntu/repos/vos-w13 \
+     cargo test --manifest-path \
+     /home/ubuntu/repos/vos-w13/kernel/tests/r01a-host/Cargo.toml \
+     --lib -- --test-threads=1
+     → r_w13_pic_8259::* 20/20 ok at lane tip (see run below);
+     suite otherwise red on sibling-lane census literals only
+     (TRACK-U row counts, stage_span bands, last-mod/last-row
+     pins — the lane's own END-appends are the integrator-owned
+     drift class; expected-red, listed not chased).
+ - abi-freeze: bash tools/check-abi-freeze.sh → PASS verbatim:
+   "PASS (bound proof @ 4024c5d0cb55): no surface drift (1 new
+   marker(s) recorded)" / "PASS: no manifest-touching commits
+   since latest gated manifest commit 4024c5d0cb55 — provenance
+   walk empty" / "PASS: frozen surface identical to committed
+   manifest (regen provenance verified)".
+ - cargo check -p vmm_smoke --target x86_64-unknown-none → clean
+   (Finished dev profile; zero errors).
+ - cargo check -p veridian-kernel --target x86_64-unknown-none →
+   clean (warnings only, preexisting).
+ - KVM leg: (evidence section above).
+
+RESULT:    lane complete — dual i8259A PIC pair landed
+           harness-side in vmm_smoke with the leg's single inject
+           door shared, all six ports served; host pins 20/20
+           green; abi-freeze PASS; no_std checks clean; guest boot
+           unregressed to the shared delay-loop park with INT held
+           low all run; guest-visible probe/init traffic
+           dispatched verbatim, parked legs named.
