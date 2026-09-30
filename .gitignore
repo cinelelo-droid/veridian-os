@@ -213,3 +213,13 @@ kernel/logs/w12-pit-rtc/**/ovmf/
 kernel/logs/w12-pit-rtc/**/disks/
 kernel/logs/w12-pit-rtc/**/logs/
 kernel/logs/w12-pit-rtc/**/target/
+
+# W12 virtio-net carrier evidence serial log (device-present / probe-bound leg).
+!kernel/logs/w12-virtio-net/**/*.log
+# run-root build/staging outputs are not evidence.
+kernel/logs/w12-virtio-net/**/build-stage/
+kernel/logs/w12-virtio-net/**/esp/
+kernel/logs/w12-virtio-net/**/ovmf/
+kernel/logs/w12-virtio-net/**/disks/
+kernel/logs/w12-virtio-net/**/logs/
+kernel/logs/w12-virtio-net/**/target/

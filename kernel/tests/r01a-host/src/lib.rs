@@ -10983,6 +10983,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w11_hpet_ioapic", /* Re-aim (corr-w11-hpet-ioapic): corr pin mod admitted sorted */
         "r_corr_w11_virtio_blk", /* Re-aim (corr-w11-virtio-blk): corr pin mod admitted sorted */
         "r_corr_w12_pit_rtc", /* Re-aim (corr-w12-pit-rtc): corr pin mod admitted sorted */
+        "r_corr_w12_virtio_net", /* Re-aim (corr-w12-virtio-net): corr pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
         "r_corr_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): corr pin mod admitted sorted */
@@ -11299,6 +11300,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w10_ddenv", /* Re-aim (rev-w10-ddenv-effective-scope): review pin mod admitted sorted */
         "r_rev_w11_hpet_ioapic", /* Re-aim (rev-w11-hpet-ioapic): review pin mod admitted sorted */
         "r_rev_w11_virtio_blk", /* Re-aim (rev-w11-virtio-blk): review pin mod admitted sorted */
+        "r_rev_w12_virtio_net", /* Re-aim (rev-w12-virtio-net): review pin mod admitted sorted */
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
 
 
@@ -11432,6 +11434,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w11_virtio_blk", /* Re-aim (corr-w11-virtio-blk): lane pin mod admitted — F-W11VB-REV-4 closure */
         "r_w12_pit_rtc", /* Re-aim (w12-pit-rtc): lane pin mod admitted sorted */
         "r_w12_pit_rtc_rev1", /* Re-aim (rev-w12-pit-rtc): this lane's pin mod admitted sorted */
+        "r_w12_virtio_net", /* Re-aim (w12-virtio-net): lane pin mod admitted sorted */
         "r_w1_dma_unmap_tcg", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-dma-unmap-tcg): this lane's pin mod admitted sorted */
         "r_w1_linux_guest_kvm", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-linux-guest-kvm): lane pin mod admitted sorted */
         // Re-aim (w1-reclaim-thread): this lane's mod admitted sorted.
@@ -12067,6 +12070,9 @@ pub fn successor_admits(label: &str) -> bool {
         "| w12-pit-rtc |", /* Re-aim (w12-pit-rtc): lane ledger row admitted sorted */
         "| w12-pit-rtc-corr |", /* Re-aim (corr-w12-pit-rtc): corr ledger row admitted sorted */
         "| w12-pit-rtc-rev |", /* Re-aim (rev-w12-pit-rtc): this lane's ledger row admitted sorted */
+        "| w12-virtio-net |", /* Re-aim (w12-virtio-net): lane ledger row admitted sorted */
+        "| w12-virtio-net-corr |", /* Re-aim (corr-w12-virtio-net): corr ledger row admitted sorted */
+        "| w12-virtio-net-rev |", /* Re-aim (rev-w12-virtio-net): review ledger row admitted sorted */
         "| w2-choreo-pool-headroom |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-choreo-pool-headroom): lane ledger row admitted sorted */
         "| w2-i3b-kvm-intel |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-i3b-kvm-intel): lane ledger row admitted sorted */
         "| w2-sharedframe-d1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-sharedframe-d1): lane ledger row admitted sorted */
@@ -15324,6 +15330,7 @@ pub mod r_rev_w11_virtio_blk;
 // successor_admits hatch.
 pub mod r_corr_w11_virtio_blk;
 
+
 // `r_ipc_fase3` — lane `ipc-fase3` (IPC Fase 3, REPLY SIMETRICO,
 // ADR-IPC-FASE3): the reply leg carries the send envelope (8 words,
 // 3 caps via the bound IPC buffer — Fase-1 machinery, client window
@@ -15432,3 +15439,40 @@ pub mod r_w12_pit_rtc_rev1;
 // appended at END -- every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_corr_w12_pit_rtc;
+
+
+// ─── w12-virtio-net lane: the §5.1 virtio-net device model pins —
+// identity/devcfg surface, feature negotiation, tx/rx packet
+// state machines, routed violations, MSI-X decisions, reset
+// recovery, leg wiring + ADR source anchors, lane bookkeeping.
+pub mod r_w12_virtio_net;
+
+// === rev-w12-virtio-net lane: the hostile review of the net model -
+// merge/surface, shared-engine ride, CF8/CFC two-function wiring,
+// held-rx + mem_gap re-derived behaviorally, K-log verbatim needles,
+// END bookkeeping; REVISE 0c/1M/2m/1n - the defect pins (win_len
+// regression, the 12-byte VERSION_1 header, the leg-dead rxq
+// doorbell, the 19-vs-24 test count) assert the correct state and
+// flip green with zero review-file edits on a corr lane.
+pub mod r_rev_w12_virtio_net;
+
+// Lane `corr-w12-virtio-net` — the corrective leg closing all four
+// findings of review `rev-w12-virtio-net` (PR #139, REVISE
+// 0c/1M/2m/1n, docs/reviews/REVIEW_W12_VIRTIO_NET.md) at
+// corr/w12-virtio-net off the rev head: F-1 max-updates the shared
+// BAR3 `win_len` (no net-then-blk shrink below net's pinned MSI-X
+// page); F-2 makes the header the 12-byte `virtio_net_hdr_v1`
+// (VERSION_1 is transport-mandatory — TX skips 12, RX writes
+// `num_buffers = 1`, `used.len = 12 + filled`, first-desc bounds
+// `< 12`); F-3 routes the rxq doorbell page to `w12_service_rx`
+// (the model's unconfigured-queue routed check and a real
+// backend's fill path are reachable from the hardware arm);
+// F-4 re-aims the TRACK-U census (24 tests, not 19). The six
+// defect_*_w12vn_rev* pins flip green with zero review-file edits.
+// Pins at kernel/tests/r01a-host/src/r_corr_w12_virtio_net.rs;
+// lane doc docs/tracku/W12_VIRTIO_NET_CORR.md; sidecar
+// kernel/logs/solo-integration/corr-w12-virtio-net.cmd.txt. Decl
+// at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_corr_w12_virtio_net;
+

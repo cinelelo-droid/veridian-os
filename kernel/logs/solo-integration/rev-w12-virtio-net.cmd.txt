@@ -1,0 +1,85 @@
+TIMESTAMP  2026-09-30T19Z (UTC)
+RUNNER     devin session devin-d711ec9a3f3b4cc59afb57b47ed6d3cd
+BASE       wave1/integration @ 149f2e06b (impl PR #139 base 112112893)
+BRANCH     rev/w12-virtio-net (fused at local merge af6097509:
+           lane head 2680561f7 + wave1/integration 149f2e06b - PR #139
+           is open WITH a merge conflict, so review ran at the fused
+           head; five union regions resolved ours-add: .gitignore,
+           TRACK-U END, R0_14 cells, lib.rs MODS/ROWS/END, loader)
+COMMITS    this lane adds: docs/reviews/REVIEW_W12_VIRTIO_NET.md,
+           kernel/tests/r01a-host/src/r_rev_w12_virtio_net.rs,
+           kernel/logs/solo-integration/rev-w12-virtio-net.cmd.txt;
+           lib.rs END decl + sorted MODS/ROWS admits;
+           TRACK-U END row | w12-virtio-net-rev |
+VERDICT    REVISE - 0c/1M/2m/1n (F-W12VN-REV-1..4)
+SCOPE      hostile, read-only on production + lane files; every PR-139
+           claim re-derived from the fused head. Zero kernel/src +
+           shared/ bytes in lane diff (verified); ABI surface
+           untouched; LAPIC untouched.
+EVIDENCE   vmm_smoke/src/virtio/net.rs (80 NET_HDR_LEN=10, 393-472
+           service_tx skip=10, 481-571 service_rx 10-byte hdr,
+           528/559 used.len, 418/514 hdr.len<10 bounds, 635-655
+           packet_descs shell exclusion, 660-669 check_gap,
+           680-699 complete_and_raise);
+           vmm_smoke/src/virtio/pci.rs (203 VERSION_1 always-offered,
+           213 TRANSPORT_FEATURES, 1179-1183 FeaturesRejected,
+           727-740 msix_table_gpa, 1280-1330 table read via mem);
+           vmm_smoke/src/linux_leg.rs (952-1040 w12_cfg_write,
+           :1019 *win_len=pin_gpa+0x1000 assign, :2323/:2341 blk/net
+           call sites, 1230-1267 w12_service txq-only,
+           2154-2163 per-exit txq poll, 2350-2470 blk_hit/net_hit/
+           dead-bus dispatch, 2726-2780 notify-NPF maps rxq page and
+           continues (only :2770 drains txq), :3096 w12 census,
+           :1847-1848 present print);
+           vmm_smoke/src/virtio/guestmem.rs (flat slice indexed by
+           raw gpa; check() bounds gpa+len <= win_len);
+           kernel/tests/r01a-host/src/r_w12_virtio_net.rs (24 #[test],
+           all green; TRACK-U row :918 claims "19 tests");
+           kernel/logs/w12-virtio-net/carrier-release.host-smp1-m512.log
+           (present line :12112, Calibrating :286460 w9-identical park,
+           zero w12 error lines, guest virtio_net/ethN honestly parked
+           on CONFIG_VIRTIO_NET=m + no initramfs);
+           docs/adr/W12_VIRTIO_NET.md (S2 asserts "legacy 10-byte"
+           under a mandatory VERSION_1 set).
+GATES      1) cd /tmp && RUST_MIN_STACK=16777216
+           R01A_HOST_REPO_ROOT=/tmp/wt-rev-w12-virtio-net cargo test
+           --manifest-path /tmp/wt-rev-w12-virtio-net/kernel/tests/r01a-host/Cargo.toml
+           --lib
+             head: 7737 pass / 214 fail / 19 ignored
+             (impl head af6097509 measured 7731/207/19; this lane adds
+             7 green re-derivation pins + 6 expected-red defect pins;
+             +1 sibling census fail: r_w12_virtio_net::
+             evidence_and_bookkeeping asserts rows == 551, now 552 -
+             expected drift, integrator re-aims; the other 206 fails
+             are inherited sibling census literals - stage_span
+             3960 vs fused 3963, TRACK-U counts, init LoC, audit-merge
+             unions, mutex-poison cascades - zero w12/net-scope);
+             all 24 r_w12_virtio_net pins green; all
+             r_corr_w11_virtio_blk defect pins green.
+           2) cargo test --lib r_rev_w12_virtio_net - 7/13 green,
+             6 defect pins expected-red (assert the correct state;
+             green only on corr fix, zero downstream edits).
+           3) bash tools/check-abi-freeze.sh - PASS x3
+             (bound proof @ 4a50e814587b; provenance walk empty;
+             frozen surface identical).
+           4) cargo check -p veridian-kernel -p vmm_smoke --target
+             x86_64-unknown-none - Finished dev profile, zero new
+             warnings.
+           5) rustfmt --check on the pin file - clean.
+           6) git diff base..head -- kernel/src shared - 0 bytes.
+EXPECTED-RED defect_m_w12vn_rev1_win_len_must_not_regress
+           (linux_leg.rs:1019 assign not max),
+           defect_M_w12vn_rev2_tx_header_is_12 (net.rs:80/445),
+           defect_M_w12vn_rev2_rx_header_is_12 (net.rs:528/559),
+           defect_M_w12vn_rev2_short_first_desc_rules (net.rs:418),
+           defect_m_w12vn_rev3_rxq_doorbell_must_service
+           (linux_leg.rs:2726-2780 leg-dead),
+           defect_n_w12vn_rev4_tracku_test_count (TRACK-U :918 "19
+           tests" vs 24).
+           Inherited census reds (sibling lanes' frozen literals) +
+           r_w12_virtio_net::evidence_and_bookkeeping (551->552 from
+           this lane's +1 TRACK-U row): classified, not chased.
+CI POSTURE  repo-wide CI red since 09-28 (BlobNotFound at job setup -
+           infra outage, not code); gates re-derived locally above.
+NOTE       corr lane flips defect pins via production fixes ONLY -
+           zero edits to r_rev_w12_virtio_net.rs defect pins.

@@ -2320,10 +2320,15 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // PT_LOAD pages on the fused tip — demand 72, band 3888..3960.
         // Re-aim (w12-pit-rtc): the i8254 PIT + MC146818 RTC device
         // models grew the ELF one more PT_LOAD page — demand 73,
-        // band 3888..3961 inside the same fence headroom.
+        // band 3888..3961.
+        // Re-aim (merge-w12-virtio-net union): net + pit-rtc device
+        // sets live in one ELF now — re-measured PT_LOAD staging
+        // demand on the union (73 + 3 net legs): demand 76
+        // (71 PT_LOAD + 4 stack + DDENV), band 3888..3964 inside
+        // the same fence headroom.
         stage_span: SlotSpan {
             base: 3888,
-            limit: 3961,
+            limit: 3964,
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,
