@@ -93,3 +93,35 @@ VERDICT: CLOSED — F-W9INS-REV-1/2 fixed at the merged head; both defect
   pin this file satisfies; abi-freeze carries the rev commit's inherited
   uncovered-reorder violation (documented above, not introduced here);
   cargo check clean; ipc-model/loom untouched.
+
+=== SECOND UNION MERGE (integration tip moved under the PR — corr-ipc-fase1 chain) ===
+
+Union de-duplicated the R0_14 §3 cluster table to one row per cluster
+at the merged census and re-swept all census literals:
+kernel/src = 248 files / 158,670 LoC / 633 unsafe / 141 asm;
+cap/ 17,898; syscall/ 10,567; sched/ 7,941; ipc/ 1,956 (5 files);
+arch/ 17,846; space.rs 15,968; TRACK-U `| ` rows 532.
+The `audit-merge-13/14` marker chains absorbed inside `//` comments
+on r_rev_ts2_r3 / r_rev_vfs_reap were duplicated by the first merge's
+assert-collapse; restored to one unioned chain each (pin census 2/1).
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/tmp/wt-corr-ins \
+    cargo test --manifest-path /tmp/wt-corr-ins/kernel/tests/r01a-host/Cargo.toml --lib
+    test result: ok. 7733 passed; 0 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 9.95s
+
+$ cd /tmp/wt-corr-ins && cargo check -p veridian-kernel \
+    --target x86_64-unknown-none
+    Finished `dev` profile (0 errors; 547 warnings — all preexisting
+    classes incl. rust_2024_compatibility unsafe_op_in_unsafe_fn)
+
+$ cd /tmp/wt-corr-ins && bash tools/check-abi-freeze.sh
+    PASS (regen provenance @ e3a11bc5a785) (amendment-backed drift):
+    26 drifted row(s) covered by 3 new marker(s)
+    — this merge commit's own transition covered.
+    FAIL (regen provenance @ 3af2aca19c0a): frozen surface drifted with
+    NO amendment marker — INHERITED upstream violation on the rev head
+    (rev commit repositioned the w9 §13 amendment row with zero markers;
+    descendants cannot cover a replayed-commit violation). Not this
+    lane's drift; flagged to the orchestrator for rebase-or-accept.
+    FAIL: 1 of 9 manifest-touching commit(s) carry uncovered drift
