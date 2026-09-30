@@ -80,3 +80,19 @@
 #   All sibling-lane bookkeeping/census pins (r_ipc_fase{0..3},
 #   r_corr_ipc_fase*, r_rev_ipc_fase*, tracker census, END-row asserts)
 #   red by the standing successor-admits drift class.
+#
+# MERGE-DAY RE-DERIVATION (union merge of wave1/integration @ fc9d5cbb —
+# w10-guest-tick + w12-virtio-net chains landed mid-lane):
+#   merge commit ac6e5e2ae — 4 conflicts resolved by unique-row union:
+#   lib.rs END decls (theirs then mine at END), TRACK-U END rows
+#   (theirs then mine; ipc-fase3-corr deduped to the merged 21-testes
+#   truth), ABI-FREEZE §13 (theirs then mine), manifest rebaked via
+#   the gated --amend path.
+#   Post-merge gates at merged tip:
+#     r_ipc_fase4 module: 21 passed / 0 failed / 8098 filtered
+#     full suite:         7673 passed / 427 failed / 19 ignored / 12.30s
+#     abi-freeze:         PASS (24 drifted rows covered by 1 marker,
+#                         bound proof @4dcbaed4b, provenance walk empty)
+#     cargo check:        Finished, 0 errors
+#     ipc-model std:      29 passed / 0 failed / 1 ignored / 37.26s
+#     ipc-model loom:     34 passed / 0 failed / 1 ignored / 365.05s
