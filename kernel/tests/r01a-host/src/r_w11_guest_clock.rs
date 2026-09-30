@@ -330,7 +330,7 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 546, /* Re-aim (merge-w11-union): union holds both w11 END rows */ /* this lane's END row (544 wave1 + 1) */
+            rows, 547, /* Re-aim (merge-w11-blk): union holds all three w11 END rows */ /* this lane's END row (544 wave1 + 1) */
             "TRACK-U row census drifted"
         );
     }

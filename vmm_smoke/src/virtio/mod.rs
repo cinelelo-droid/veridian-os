@@ -27,11 +27,18 @@
 //!   over the engine, `STREAM`-only type, per-connection `buf_alloc`/
 //!   `fwd_cnt` credit accounting, and the `VsockConn`/`VsockEndpoint`
 //!   surface the VB1 accepter binds in-process at the K phase.
+//! - [`blk`] — the virtio-blk device model (w11-virtio-blk; spec
+//!   §5.2): one requestq, the §5.2.4 cfg image (capacity only — every
+//!   feature-gated field is zero), IN/OUT/FLUSH/GET_ID over the
+//!   engine, and the [`blk::BlkBackend`] trait the K leg binds to the
+//!   generated scratch disk.
 //!
 //! No `alloc`, no `unsafe`, no guest instruction executed — evidence
-//! class H only (host pins `r31_1`/`r31_3`/`r31_4`); every runtime leg
-//! is K-parked.
+//! class H only (host pins `r31_1`/`r31_3`/`r31_4`/`r_w11_virtio_blk`);
+//! every runtime leg is K-parked or captured under
+//! `kernel/logs/w11-virtio-blk/`.
 
+pub mod blk;
 pub mod console;
 pub mod guestmem;
 pub mod pci;
