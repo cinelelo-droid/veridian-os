@@ -203,3 +203,13 @@ kernel/logs/w11-virtio-blk/**/ovmf/
 kernel/logs/w11-virtio-blk/**/disks/
 kernel/logs/w11-virtio-blk/**/logs/
 kernel/logs/w11-virtio-blk/**/target/
+
+# W12 pit-rtc carrier evidence serial log (the impl lane commits it — same class as the w11 blocks).
+!kernel/logs/w12-pit-rtc/**/*.log
+# run-root build/staging outputs are not evidence.
+kernel/logs/w12-pit-rtc/**/build-stage/
+kernel/logs/w12-pit-rtc/**/esp/
+kernel/logs/w12-pit-rtc/**/ovmf/
+kernel/logs/w12-pit-rtc/**/disks/
+kernel/logs/w12-pit-rtc/**/logs/
+kernel/logs/w12-pit-rtc/**/target/

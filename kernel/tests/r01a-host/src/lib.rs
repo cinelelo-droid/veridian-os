@@ -11426,6 +11426,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w10_ddenv_effective_scope", /* Re-aim (w10-ddenv-effective-scope): lane pin mod admitted sorted */
         "r_w11_hpet_ioapic", /* Re-aim (w11-hpet-ioapic): lane pin mod admitted sorted */
         "r_w11_virtio_blk", /* Re-aim (corr-w11-virtio-blk): lane pin mod admitted — F-W11VB-REV-4 closure */
+        "r_w12_pit_rtc", /* Re-aim (w12-pit-rtc): lane pin mod admitted sorted */
         "r_w1_dma_unmap_tcg", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-dma-unmap-tcg): this lane's pin mod admitted sorted */
         "r_w1_linux_guest_kvm", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-linux-guest-kvm): lane pin mod admitted sorted */
         // Re-aim (w1-reclaim-thread): this lane's mod admitted sorted.
@@ -12055,6 +12056,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w11-virtio-blk |", /* Re-aim (corr-w11-virtio-blk): lane ledger row admitted — F-W11VB-REV-4 closure */
         "| w11-virtio-blk-corr |", /* Re-aim (corr-w11-virtio-blk): corr ledger row admitted sorted */
         "| w11-virtio-blk-rev |", /* Re-aim (rev-w11-virtio-blk): this lane's ledger row admitted sorted */
+        "| w12-pit-rtc |", /* Re-aim (w12-pit-rtc): lane ledger row admitted sorted */
         "| w2-choreo-pool-headroom |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-choreo-pool-headroom): lane ledger row admitted sorted */
         "| w2-i3b-kvm-intel |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-i3b-kvm-intel): lane ledger row admitted sorted */
         "| w2-sharedframe-d1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-sharedframe-d1): lane ledger row admitted sorted */
@@ -15311,3 +15313,26 @@ pub mod r_rev_w11_virtio_blk;
 // END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_corr_w11_virtio_blk;
+
+// Lane `w12-pit-rtc` — the legacy timing path the guest probes
+// first: `vmm_smoke` gains `boot/pit.rs` (three-channel i8254 at
+// 0x40-0x43 — mode-command decode incl. read-back, per-mode
+// counters debiting PIT_TICKS_PER_EXIT per serviced exit, ch0
+// periodic edges asserted to IO-APIC pin 2 under the MADT ISO's
+// IRQ0->GSI2) and `boot/rtc.rs` (MC146818 index/data at
+// 0x70/0x71 — BCD/binary wall clock with Gregorian rollover,
+// divider + periodic IRQ8 debiting RTC_MILLITICKS_PER_EXIT,
+// RegC read-clears, RegD VRT, NMI-enable honored in the index
+// latch's bit 7). `linux_leg` advances both per serviced exit,
+// routes their fires through `ioapic.assert_line` gated by
+// `!hpet.legacy_irq0_claimed()`, and the PIT's `irq0_claimed`
+// joins the W9 cadence feeder's suppression term; ch2 port
+// traffic stays on the pinned `consumer::Pit2` calibration
+// consumer (command-byte channel decode). No ACPI surface
+// change — PIT/RTC are port-probed legacy parts, not
+// table-discovered. Lane doc `docs/tracku/W12_PIT_RTC.md`; pins
+// `kernel/tests/r01a-host/src/r_w12_pit_rtc.rs`; sidecar
+// `kernel/logs/solo-integration/w12-pit-rtc.cmd.txt`. Decl
+// appended at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_w12_pit_rtc;
