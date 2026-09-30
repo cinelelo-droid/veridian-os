@@ -1016,7 +1016,12 @@ fn w12_cfg_write(
             {
                 *slot += 1;
                 *bar3_gpa = guest_gpa;
-                *win_len = pin_gpa + 0x1000;
+                // The flat window is shared across devices — a
+                // later commit at a lower pin must not shrink it
+                // below an earlier pin's page (net's BAR3 sits one
+                // page above blk's; a net-then-blk order would
+                // otherwise orphan net's MSI-X page).
+                *win_len = (*win_len).max(pin_gpa + 0x1000);
                 gmap.set_window(W11_GVA_BASE, *win_len);
                 print("[vmm_smoke] ");
                 print(tag);
@@ -1224,9 +1229,10 @@ impl NetBackend for W12Wire {
 
 /// W12: drain the transmitq — one `service_tx` step per avail chain,
 /// IRQ decisions applied through the inject door (blk's convention:
-/// called on the doorbell NPF and polled every exit). The rxq is
-/// never polled here — `W12Wire` has no packet, and the model holds
-/// posted buffers while `rx_len() == 0`.
+/// called on the doorbell NPF and polled every exit). The rxq's own
+/// doorbell page routes `w12_service_rx`; it is not polled here —
+/// `W12Wire` has no packet, and the model holds posted buffers while
+/// `rx_len() == 0`.
 fn w12_service(
     dev: &mut net::VirtioNet,
     wire: &mut W12Wire,
@@ -1257,6 +1263,61 @@ fn w12_service(
                         truncated: false,
                     });
                     print("[vmm_smoke] w12 tx head=");
+                    print_u64(u64::from(c.head));
+                    print(" bytes=");
+                    print_u64(c.bytes);
+                    print("\n");
+                }
+            }
+            Err(e) => {
+                if *log < 16 {
+                    *log += 1;
+                    print("[vmm_smoke] w12 svc err\n");
+                }
+                let _ = e;
+                return;
+            }
+        }
+    }
+}
+
+/// W12: serve the receiveq — one `service_rx` step per posted chain,
+/// IRQ decisions applied through the inject door (same convention as
+/// the txq drain). Called on the rxq doorbell NPF: the kick means
+/// "buffers posted", so the model's service must run — its
+/// unconfigured-queue routed check and a real backend's fill path are
+/// reachable from the hardware arm. Under `W12Wire` (`rx_len() == 0`)
+/// the service yields idle and posted buffers stay held.
+fn w12_service_rx(
+    dev: &mut net::VirtioNet,
+    wire: &mut W12Wire,
+    scratch: &mut [Option<ValidatedDesc>],
+    win_len: u64,
+    vm_cptr: u64,
+    log: &mut u64,
+) {
+    let mem =
+        unsafe { core::slice::from_raw_parts_mut(W11_GVA_BASE as *mut u8, win_len as usize) };
+    let mut mem = GuestMem::new(mem);
+    loop {
+        match dev.service_rx(&mut mem, wire, scratch) {
+            Ok(step) => {
+                if let Some(InjectDecision::Inject { data, .. }) = step.irq {
+                    let _ = vm_inject_interrupt(vm_cptr, data as u8);
+                }
+                if step.chain.is_none() {
+                    return;
+                }
+                if *log < 16 {
+                    *log += 1;
+                    let c = step.chain.unwrap_or(net::NetChain {
+                        head: 0,
+                        descs: 0,
+                        qid: net::Q_RX,
+                        bytes: 0,
+                        truncated: false,
+                    });
+                    print("[vmm_smoke] w12 rx head=");
                     print_u64(u64::from(c.head));
                     print(" bytes=");
                     print_u64(c.bytes);
@@ -2719,10 +2780,13 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         // pages — two NOTIFY_MULTIPLIER-strided pages
                         // (rxq then txq), each gmem-mapped lazily on
                         // first NPF like blk's. A hit on the txq's
-                        // page drains the transmitq; a hit on rxq's
-                        // is a post — buffers stay held while the
-                        // wire has no packet (the model's service
-                        // yields idle anyway).
+                        // page drains the transmitq; a hit on the
+                        // rxq's routes the model's `service_rx` —
+                        // the kick means "buffers posted", so the
+                        // unconfigured-queue routed check and a real
+                        // backend's fill path must run from the
+                        // hardware arm; under `W12Wire` the service
+                        // yields idle and buffers stay held.
                         let nb2 = if w12_present {
                             w12_net.transport().notify_bar_base()
                         } else {
@@ -2769,6 +2833,19 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             }
                             if page == nb2 + 0x1000 {
                                 w12_service(
+                                    &mut w12_net,
+                                    &mut w12_wire,
+                                    &mut w12_scratch,
+                                    w11_win_len,
+                                    vm_cptr,
+                                    &mut w12_svc_log,
+                                );
+                            } else {
+                                // page == nb2 — the rxq doorbell:
+                                // the kick posts buffers; the model
+                                // decides whether they fill (idle
+                                // under the null wire).
+                                w12_service_rx(
                                     &mut w12_net,
                                     &mut w12_wire,
                                     &mut w12_scratch,

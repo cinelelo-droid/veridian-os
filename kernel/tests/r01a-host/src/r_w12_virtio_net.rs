@@ -13,14 +13,16 @@
 //! - **negotiated feature set** — offered = `TRANSPORT | MAC | STATUS`
 //!   exactly; a driver requesting an unoffered bit (e.g. `CSUM`) gets
 //!   spec-rejection — FEATURES_OK withheld, device clean.
-//! - **transmit state machine** — all-readable chains, the 10-byte
-//!   `virtio_net_hdr` in the first desc, post-header payload streamed
+//! - **transmit state machine** — all-readable chains, the 12-byte
+//!   `virtio_net_hdr_v1` in the first desc (VERSION_1 is transport-
+//!   mandatory), post-header payload streamed
 //!   to the backend chunked, `used.len = 0`; multi-descriptor and
 //!   indirect-table packets route through the shared engine.
 //! - **receive state machine** — posted buffers are HELD while
 //!   `rx_len() == 0` (never consumed, never zero-completed); a
-//!   pending packet fills writable descs behind a zeroed header,
-//!   `used.len = 10 + filled`, truncation flagged when the packet
+//!   pending packet fills writable descs behind the VERSION_1
+//!   header (`num_buffers = 1`),
+//!   `used.len = 12 + filled`, truncation flagged when the packet
 //!   outlives the offered space.
 //! - **error paths** — every directed violation is a named
 //!   [`NetError`] + `DEVICE_NEEDS_RESET` latched: writable tx desc,
@@ -67,7 +69,7 @@ mod tests {
         src.split_whitespace().collect()
     }
 
-    /// Header GPA (the 10-byte `virtio_net_hdr` + first-desc tail).
+    /// Header GPA (the 12-byte `virtio_net_hdr_v1` + first-desc tail).
     const HDR: u64 = 0x4_0000;
     /// Second tx-payload GPA (multi-desc frames).
     const DATA2: u64 = 0x4_2000;
@@ -246,8 +248,9 @@ mod tests {
         c.doorbell(m, gpa, w, sc)
     }
 
-    /// Write the 10-byte `virtio_net_hdr` — all-zero except the given
-    /// `flags`/`gso_type` (legacy shape; `MRG_RXBUF` never offered).
+    /// Write the 12-byte `virtio_net_hdr_v1` — all-zero except the
+    /// given `flags`/`gso_type` (`num_buffers` is TX-ignored here;
+    /// `MRG_RXBUF` never offered).
     fn put_nethdr(m: &mut GuestMem<'static>, gpa: u64, flags: u8, gso_type: u8) {
         let mut h = [0u8; NET_HDR_LEN as usize];
         h[0] = flags;
@@ -257,7 +260,7 @@ mod tests {
 
     /// A clean tx chain at geometry `g` ring slot 0, head desc 0:
     /// `[header(+tail), payload...]` all device-readable.
-    /// `hdr_len` is the whole first desc's byte length (≥10 legal).
+    /// `hdr_len` is the whole first desc's byte length (≥12 legal).
     fn post_tx(
         m: &mut GuestMem<'static>,
         g: Geom,
@@ -437,14 +440,14 @@ mod tests {
 
     // ═══ C. the transmit state machine ═══
 
-    /// `{hdr(10)+tail, payload}` — the post-header frame streams to
+    /// `{hdr(12)+tail, payload}` — the post-header frame streams to
     /// the backend, `used.len = 0` (nothing written guest-side), the
     /// used ring advances with the chain head.
     #[test]
     fn tx_chain_streams_post_header_frame() {
         let (mut c, mut m, mut w) = armed_net();
         let mut sc = scratch();
-        // hdr desc carries 10-byte header + 46-byte frame start.
+        // hdr desc carries 12-byte header + 46-byte frame start.
         let mut tail = [0u8; 46];
         for (i, b) in tail.iter_mut().enumerate() {
             *b = (i * 3 + 0x11) as u8;
@@ -592,13 +595,13 @@ mod tests {
         let step = bell(&mut c, &mut m, &mut w, Q_RX, &mut sc).unwrap();
         let ch = step.chain.expect("the held buffer serves the packet");
         assert_eq!((ch.qid, ch.bytes, ch.truncated), (Q_RX, 60, false));
-        assert_eq!(used_first(&m, G0), (0, 10 + 60, 1));
+        assert_eq!(used_first(&m, G0), (0, NET_HDR_LEN + 60, 1));
         assert_clean(&c);
     }
 
-    /// A pending packet fills the posted writable chain: zeroed
-    /// header at the head, frame bytes after it, `used.len =
-    /// 10 + filled`.
+    /// A pending packet fills the posted writable chain: the
+    /// VERSION_1 header at the head (zeroed fields, `num_buffers =
+    /// 1`), frame bytes after it, `used.len = 12 + filled`.
     #[test]
     fn rx_packet_fills_posted_buffer() {
         let (mut c, mut m, mut w) = armed_net();
@@ -609,19 +612,28 @@ mod tests {
         }
         w.rx.extend_from_slice(&pkt);
         put_gdesc(&mut m, G0, 0, RXB, 512, vq::VIRTQ_DESC_F_WRITE, 0);
-        // Pre-dirty the header span to prove it is zeroed, not left.
-        m.copy_in(RXB, &[0xEE; 10]).unwrap();
+        // Pre-dirty the header span to prove it is rewritten, not left.
+        m.copy_in(RXB, &[0xEE; 12]).unwrap();
         post_avail(&mut m, G0, 0, 0, 1);
         let step = bell(&mut c, &mut m, &mut w, Q_RX, &mut sc).unwrap();
         let ch = step.chain.unwrap();
         assert_eq!((ch.descs, ch.bytes, ch.truncated), (1, 200, false));
-        let mut got_hdr = [0xFFu8; 10];
+        let mut got_hdr = [0xFFu8; 12];
         m.copy_out(RXB, &mut got_hdr).unwrap();
-        assert_eq!(got_hdr, [0; 10], "rx header must be the zeroed shape");
+        assert_eq!(
+            got_hdr[..10],
+            [0; 10],
+            "rx header fields must be the zeroed shape"
+        );
+        assert_eq!(
+            &got_hdr[10..12],
+            &[1u8, 0u8],
+            "num_buffers must be written 1 (VERSION_1)"
+        );
         let mut got = [0u8; 200];
         m.copy_out(RXB + u64::from(NET_HDR_LEN), &mut got).unwrap();
         assert_eq!(got, pkt);
-        assert_eq!(used_first(&m, G0), (0, 10 + 200, 1));
+        assert_eq!(used_first(&m, G0), (0, NET_HDR_LEN + 200, 1));
         assert!(w.rx.is_empty(), "the packet is consumed");
         assert_clean(&c);
     }
@@ -633,14 +645,21 @@ mod tests {
         let (mut c, mut m, mut w) = armed_net();
         let mut sc = scratch();
         w.rx.extend_from_slice(&[0x77; 600]);
-        // Offered space: 512-byte buffer − 10-byte header = 502.
+        // Offered space: 512-byte buffer − 12-byte header = 500.
         put_gdesc(&mut m, G0, 0, RXB, 512, vq::VIRTQ_DESC_F_WRITE, 0);
         post_avail(&mut m, G0, 0, 0, 1);
         let step = bell(&mut c, &mut m, &mut w, Q_RX, &mut sc).unwrap();
         let ch = step.chain.unwrap();
-        assert_eq!((ch.bytes, ch.truncated), (502, true));
+        assert_eq!(
+            (ch.bytes, ch.truncated),
+            (512 - u64::from(NET_HDR_LEN), true)
+        );
         assert_eq!(used_first(&m, G0), (0, 512, 1));
-        assert_eq!(w.rx_len(), 600 - 502, "the undelivered tail stays");
+        assert_eq!(
+            w.rx_len(),
+            600 - (512 - NET_HDR_LEN as usize),
+            "the undelivered tail stays"
+        );
         assert_clean(&c);
     }
 
@@ -706,7 +725,7 @@ mod tests {
         expect_nr(&c, e, NetError::TxDescNotReadable { index: 0 });
     }
 
-    /// First tx desc shorter than the 10-byte header → `TxHeaderBad`.
+    /// First tx desc shorter than the 12-byte header → `TxHeaderBad`.
     #[test]
     fn tx_header_short_violates() {
         let (mut c, mut m, mut w) = armed_net();
@@ -766,7 +785,7 @@ mod tests {
         expect_nr(&c, e, NetError::RxDescNotWritable { index: 0 });
     }
 
-    /// First rx desc shorter than the 10-byte header → `RxHeaderBad`.
+    /// First rx desc shorter than the 12-byte header → `RxHeaderBad`.
     #[test]
     fn rx_header_short_violates() {
         let (mut c, mut m, mut w) = armed_net();

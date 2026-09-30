@@ -9,9 +9,10 @@
 //! virtqueue implementation exists here.
 //!
 //! Offered device features: [`VIRTIO_NET_F_MAC`] and
-//! [`VIRTIO_NET_F_STATUS`] only, so the packet header is the legacy
-//! 10-byte `virtio_net_hdr` and every offload field usage is an
-//! unnegotiated-feature violation. Every routed protocol violation
+//! [`VIRTIO_NET_F_STATUS`] only. `VIRTIO_F_VERSION_1` is
+//! transport-mandatory, so the packet header is always the 12-byte
+//! `virtio_net_hdr_v1` (`num_buffers` present, spec §5.1.6.2) and
+//! every offload field usage is an unnegotiated-feature violation. Every routed protocol violation
 //! (writable desc on the txq, readable desc on the rxq, a header
 //! desc too short or device-writable, `flags`/`gso_type` bits used
 //! without the matching negotiated feature, a descriptor
@@ -73,11 +74,13 @@ pub const NET_FEATURES: u64 = VIRTIO_NET_F_MAC | VIRTIO_NET_F_STATUS;
 /// `SPEED_DUPLEX`, none of which is offered.
 pub const NET_CFG_LEN: usize = 8;
 
-/// Legacy `virtio_net_hdr` byte length — no `MRG_RXBUF` (which
-/// would widen it to 12 with `num_buffers`) and no `HASH_REPORT`
-/// (which would widen it further). `{flags:u8, gso_type:u8,
-/// hdr_len:u16, gso_size:u16, csum_start:u16, csum_offset:u16}`.
-pub const NET_HDR_LEN: u32 = 10;
+/// `virtio_net_hdr_v1` byte length — `VIRTIO_F_VERSION_1` is
+/// transport-mandatory on this device, so the header is always the
+/// 12-byte shape (`num_buffers` present, spec §5.1.6.2); a legacy
+/// driver never reaches FEATURES_OK. `{flags:u8, gso_type:u8,
+/// hdr_len:u16, gso_size:u16, csum_start:u16, csum_offset:u16,
+/// num_buffers:u16}`.
+pub const NET_HDR_LEN: u32 = 12;
 
 /// `VIRTIO_NET_HDR_GSO_NONE` — the only `gso_type` reachable when
 /// no GSO feature is negotiated.
@@ -181,7 +184,7 @@ pub enum NetError {
         /// Ring/table index of the offending entry.
         index: u16,
     },
-    /// The first real tx descriptor cannot hold the 10-byte header —
+    /// The first real tx descriptor cannot hold the 12-byte header —
     /// too short, or device-writable.
     TxHeaderBad {
         /// Ring/table index of the offending entry.
@@ -207,7 +210,7 @@ pub enum NetError {
         /// Ring/table index of the offending entry.
         index: u16,
     },
-    /// The first real rx descriptor cannot hold the 10-byte header
+    /// The first real rx descriptor cannot hold the 12-byte header
     /// — too short, or not device-writable.
     RxHeaderBad {
         /// Ring/table index of the offending entry.
@@ -385,7 +388,7 @@ impl<'a> VirtioNet<'a> {
     }
 
     /// Serve the transmitq: pop one validated chain, check the
-    /// §5.1.6.3.1 packet shape (all readable, 10-byte header in the
+    /// §5.1.6.3.1 packet shape (all readable, 12-byte header in the
     /// first desc, no unnegotiated offload bits), stream the
     /// post-header frame into `backend.tx_write`, complete the
     /// chain, evaluate the interrupt. At most one chain per call —
@@ -427,7 +430,7 @@ impl<'a> VirtioNet<'a> {
                 return Err(self.fail(NetError::TxDescNotReadable { index: d.index }));
             }
         }
-        // The 10-byte header sits at the head of the first desc —
+        // The 12-byte header sits at the head of the first desc —
         // read it, then rule the offload fields.
         let mut raw = [0u8; NET_HDR_LEN as usize];
         mem.copy_out(hdr.addr, &mut raw)
@@ -473,9 +476,11 @@ impl<'a> VirtioNet<'a> {
 
     /// Serve the receiveq while the wire has a packet: pop one
     /// validated chain, check §5.1.6.3.2 (all writable, first desc
-    /// holds the header), write the 10-byte header
-    /// (`flags=0`/`gso_type=NONE` — nothing negotiated) plus
-    /// `backend.rx_fill` bytes, complete with the written count.
+    /// holds the header), write the 12-byte VERSION_1 header
+    /// (`flags=0`/`gso_type=NONE` — nothing negotiated — and
+    /// `num_buffers = 1`: each packet lands in one buffer,
+    /// MRG_RXBUF never offered) plus `backend.rx_fill` bytes,
+    /// complete with the written count.
     /// While `rx_len() == 0` the call yields an idle step and no
     /// buffer is consumed — posted buffers are held, never burned.
     pub fn service_rx(
@@ -523,9 +528,12 @@ impl<'a> VirtioNet<'a> {
                 return Err(self.fail(NetError::RxDescNotWritable { index: d.index }));
             }
         }
-        // Zeroed header — no feature bit is negotiated, so every
-        // field is its reset value.
-        let raw = [0u8; NET_HDR_LEN as usize];
+        // The VERSION_1 header: no feature bit is negotiated, so
+        // every field is its reset value except `num_buffers = 1`
+        // — one buffer holds the packet (spec §5.1.6.2; MRG_RXBUF
+        // is never offered).
+        let mut raw = [0u8; NET_HDR_LEN as usize];
+        raw[10..12].copy_from_slice(&1u16.to_le_bytes());
         mem.copy_in(hdr.addr, &raw)
             .map_err(|source| self.fail(NetError::Payload { source }))?;
         // Packet bytes: first desc's tail then the remaining

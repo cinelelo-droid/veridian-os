@@ -44,10 +44,13 @@ plus its bus wiring.
      `CTRL_GUEST_OFFLOADS`/`MTU`/`GUEST_TSO*`/`GUEST_UFO`/
      `HOST_TSO*`/`HOST_UFO`/`MRG_RXBUF`/`CTRL_VQ`/`CTRL_RX`/
      `CTRL_VLAN`/`GUEST_ANNOUNCE`/`MQ`/`CTRL_MAC_ADDR` and every
-     hash/RSS/USO/RSC bit are not offered — the packet header is
-     the legacy 10-byte `virtio_net_hdr` (`flags`/`gso_type`/
-     `hdr_len`/`gso_size`/`csum_start`/`csum_offset`), and there
-     is no controlq (`NUM_QUEUES` reads 2).
+     hash/RSS/USO/RSC bit are not offered — and because
+     `VIRTIO_F_VERSION_1` is mandatory on this transport
+     (`FeaturesRejected` without it), the packet header is the
+     12-byte `virtio_net_hdr_v1` (`flags`/`gso_type`/
+     `hdr_len`/`gso_size`/`csum_start`/`csum_offset`/`num_buffers`,
+     spec §5.1.6.2) — a legacy driver never reaches FEATURES_OK —
+     and there is no controlq (`NUM_QUEUES` reads 2).
    - Device config = `virtio_net_config` reduced to the offered
      set (8 B, spec §5.1.4): `mac` (6 B) + `status` (2 B).
      `max_virtqueue_pairs`/`mtu`/`speed`/`duplex` are absent
@@ -67,7 +70,7 @@ plus its bus wiring.
 
 3. **Packet service**:
    - **Transmit** (`Q_TX`): pop one chain → all descriptors must
-     be device-readable, the first must hold the 10-byte header
+     be device-readable, the first must hold the 12-byte header
      (`TxHeaderBad`), `flags == 0` and `gso_type ==
      VIRTIO_NET_HDR_GSO_NONE` (any offload bit is an
      unnegotiated-feature violation `TxFeatureNotNegotiated`) —
@@ -85,11 +88,13 @@ plus its bus wiring.
      (`rx_len() == 0`) — spec-faithful: the device fills posted
      buffers when packets arrive, and a device with link down
      delivers none. When the backend has a packet, one pop
-     writes the 10-byte header (`flags=0`, `gso_type=NONE`,
-     `hdr_len=0` — nothing negotiated) plus the frame into the
+     writes the 12-byte VERSION_1 header (`flags=0`,
+     `gso_type=NONE`, `hdr_len=0` — nothing negotiated — and
+     `num_buffers=1`: every packet lands in one buffer,
+     MRG_RXBUF never offered) plus the frame into the
      writable descs (packet truncated at offered space —
      `RxPacketTruncated` counts in `NetStep`), `used.len =
-     10 + filled`. All descs device-writable is a routed
+     12 + filled`. All descs device-writable is a routed
      requirement (`RxDescNotWritable`).
    - No config-change interrupts: `status` is fixed LINK_DOWN
      for the device's life; the transport's
@@ -126,8 +131,12 @@ plus its bus wiring.
    - **Notify BAR**: net's notify window is two pages
      (`NOTIFY_MULTIPLIER`-strided per-queue doorbells); the NPF
      arm maps the touched doorbell page by page and services
-     the matching queue. RX doorbells are honored as no-ops
-     (posted buffers are held — see bounds).
+     the matching queue — the txq page drains `service_tx`, the
+     rxq page routes `service_rx` (the kick means "buffers
+     posted"; the model's unconfigured-queue routed check and
+     a real backend's fill path are reachable from the
+     hardware arm — under `W12Wire` the service idles and
+     buffers stay held).
    - **Per-exit poll**: the txq drains on every serviced exit
      (doorbell advisory) gated on `queue_engine(Q_TX)` live and
      `!needs_reset` — a missed kick can never stall transmits.
@@ -140,7 +149,7 @@ plus its bus wiring.
    pins on console/vsock/blk): every *routed* guest protocol
    violation is a named `NetError` plus `DEVICE_NEEDS_RESET` —
    writable desc on the txq, readable desc on the rxq, header
-   desc shorter than 10 bytes or not device-readable, offload
+   desc shorter than 12 bytes or not device-readable, offload
    flags/`gso_type` used without negotiation, descriptor
    overlapping the unbacked window hole, and the transport's own
    notify/queue violations passed through as
@@ -216,11 +225,16 @@ plus its bus wiring.
   failed to map) falls through to the generic ept-repeat bound.
   Harmless — stated, not removed (carried from the blk chain's
   ADR verbatim).
-- **RX doorbell is a no-op** — a kick on qid 0 means "buffers
-  posted"; with the null backend there is never a packet to
-  fill them, so no service runs. Held, never silently consumed.
+- **RX doorbell runs `service_rx`, which idles under the null
+  wire** — a kick on qid 0 means "buffers posted"; the leg
+  routes the model's service (its unconfigured-queue routed
+  check is reachable), and with `W12Wire` there is never a
+  packet to fill them — `rx_len() == 0` yields an idle step.
+  Held, never silently consumed. The rxq is deliberately not
+  added to the per-exit poll — the doorbell is its arm, and an
+  idle poll burns exits for nothing.
 - **TX header must lead the chain** — the first real descriptor
-  must cover the 10-byte header (`TxHeaderBad` below that);
+  must cover the 12-byte header (`TxHeaderBad` below that);
   spec-conformant drivers (Linux virtio_net included) build the
   header at the chain head — a header split across descriptors
   is ruled a violation rather than silently reassembled.

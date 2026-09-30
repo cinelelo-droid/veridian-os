@@ -20,11 +20,13 @@ bridge the blk chain landed. Nothing in the frozen ABI changed:
   never set, its feature unoffered).
 - Offered feature set: `TRANSPORT | VIRTIO_NET_F_MAC |
   VIRTIO_NET_F_STATUS` exactly. CSUM/GUEST_CSUM/MTU/GUEST_TSO*/
-  MRG_RXBUF/CTRL_* and every hash/RSS bit are not offered, so the
-  packet header is the legacy 10-byte `virtio_net_hdr`.
+  MRG_RXBUF/CTRL_* and every hash/RSS bit are not offered; and
+  `VIRTIO_F_VERSION_1` is transport-mandatory, so the packet
+  header is the 12-byte `virtio_net_hdr_v1` (`num_buffers`
+  present, spec §5.1.6.2).
 - Transmit (§5.1.6.3.1): pop one chain → every desc must be
   device-readable (`TxDescNotReadable`), the first must hold the
-  10-byte header (`TxHeaderBad`), `flags == 0` and `gso_type ==
+  12-byte header (`TxHeaderBad`), `flags == 0` and `gso_type ==
   NONE` (`TxFeatureNotNegotiated`) — all checked before a byte
   moves — then the post-header frame streams to
   `backend.tx_write` in ≤1518-byte chunks through a stack bounce
@@ -34,8 +36,9 @@ bridge the blk chain landed. Nothing in the frozen ABI changed:
   idle step — posted buffers are **held**, never consumed, never
   zero-completed (the spec assigns no "no packet" completion).
   With a packet pending: all-writable chain (`RxDescNotWritable`,
-  `RxHeaderBad`), zeroed 10-byte header + `rx_fill` bytes into
-  the desc space, `used.len = 10 + filled`, `NetChain.truncated`
+  `RxHeaderBad`), the 12-byte VERSION_1 header (zeroed fields,
+  `num_buffers = 1`) + `rx_fill` bytes into
+  the desc space, `used.len = 12 + filled`, `NetChain.truncated`
   flags `filled < want` (`want` captured before the fill drains
   the backend — the pin suite's truncation leg depends on it).
 - Two-class error split, same as console/vsock/blk: routed
@@ -79,8 +82,11 @@ bridge the blk chain landed. Nothing in the frozen ABI changed:
   them in a bitmask (`w12_notify_map`, re-keyed to a moved base
   via `w12_notify_base`) — a single "currently mapped" cursor
   would re-map an already-mapped page and trip the map-failure
-  bound. A txq-page hit runs `w12_service`; an rxq-page hit is a
-  post (buffers stay held while the null wire has no packet).
+  bound. A txq-page hit runs `w12_service`; an rxq-page hit
+  routes `w12_service_rx` — the kick posts buffers, so the
+  model's `service_rx` runs (its unconfigured-queue routed
+  check is reachable); under the null wire the service idles
+  and buffers stay held.
 - **Per-exit poll**: the txq drains on every serviced exit
   gated on `queue_engine(Q_TX)` live + `!needs_reset` — kicks
   are advisory under this harness, a missed kick can never
