@@ -715,6 +715,13 @@ pub const LAPIC_DCR: u32 = 0x83e;
 pub const LAPIC_ICR: u32 = 0x830;
 /// Spurious vector + software enable (`SVR`).
 pub const LAPIC_SVR: u32 = 0x80f;
+/// LAPIC ID register — xAPIC keeps the id in bits 31:24, x2APIC
+/// the full 32; the w13 physical-destination compare reads it.
+pub const LAPIC_ID: u32 = 0x802;
+/// Logical + destination-format registers — the logical-form
+/// targeted decode (flat vs cluster) consults both (w13).
+pub const LAPIC_LDR: u32 = 0x80d;
+pub const LAPIC_DFR: u32 = 0x80e;
 /// LAPIC ticks debited per serviced exit — ≈250 MHz emulated LAPIC
 /// bus at the ~10 ms/exit service latency (`PIT2_TICKS_PER_EXIT`'s
 /// convention). Self-calibrating: `calibrate_APIC_clock` measures
@@ -756,6 +763,46 @@ pub struct Lapic {
     /// self-IPI at all (the local-IPI timeout's root question).
     icr_seen: u32,
     last_icr: u64,
+    /// W13 ICR decode tallies — every send is accounted by
+    /// disposition so a send the model does not deliver still
+    /// shows in the census instead of vanishing.
+    icr_fixed: u32,
+    /// LowestPriority folds into the fixed latch on a single-vCPU
+    /// model (degenerate arbitration); counted separately so the
+    /// log shows which form the guest used.
+    icr_lowest: u32,
+    icr_nmi: u32,
+    /// Named parks: SMI (no SMM model), INIT (a live BSP reset is
+    /// out of scope), SIPI (no APs), ExtINT (needs the i8259 PIC
+    /// vector path — the LINT wiring is read, delivery parked).
+    icr_parked_smi: u32,
+    icr_parked_init: u32,
+    icr_parked_sipi: u32,
+    icr_parked_extint: u32,
+    /// Targeted sends resolved to a destination set not containing
+    /// the BSP (all-excluding-self, remote APIC id, empty logical
+    /// mask) and misprogrammed shapes (reserved DM, vector <16 on
+    /// Fixed/Lowest, trigger-level on non-INIT) — dropped by name.
+    icr_remote: u32,
+    icr_illegal: u32,
+}
+
+/// W13 ICR census snapshot — send count, the last raw ICR value,
+/// and per-disposition tallies. The leg prints the deltas beside
+/// the `w10 icr v=` line so the serial log shows *where* each send
+/// went, not just that one arrived.
+pub struct IcrTally {
+    pub seen: u32,
+    pub fixed: u32,
+    pub lowest: u32,
+    pub nmi: u32,
+    pub smi: u32,
+    pub init: u32,
+    pub sipi: u32,
+    pub extint: u32,
+    pub remote: u32,
+    pub illegal: u32,
+    pub last: u64,
 }
 
 impl Lapic {
@@ -767,6 +814,10 @@ impl Lapic {
         let mut regs = [0u32; 0x100];
         // LVER: version 0x14, MaxLVT = 5 (entries 0..=5 present).
         regs[(0x803 - 0x800) as usize] = 0x0005_0014;
+        // DFR: reset-flat (0xFFFF_FFFF) so an unprogrammed DFR
+        // decodes flat — the cluster-model park only triggers on an
+        // active cluster write (w13 logical decode).
+        regs[(0x80e - 0x800) as usize] = 0xffff_ffff;
         // Masked LVT entries read back masked — LINT0/LINT1 start
         // masked as on reset.
         regs[(0x835 - 0x800) as usize] = 1 << 16;
@@ -785,13 +836,32 @@ impl Lapic {
             nmi_pending: false,
             icr_seen: 0,
             last_icr: 0,
+            icr_fixed: 0,
+            icr_lowest: 0,
+            icr_nmi: 0,
+            icr_parked_smi: 0,
+            icr_parked_init: 0,
+            icr_parked_sipi: 0,
+            icr_parked_extint: 0,
+            icr_remote: 0,
+            icr_illegal: 0,
         }
     }
 
     /// xAPIC MMIO register offsets (relative to `LAPIC_STUB_GPA`).
+    pub const MMIO_ID: usize = 0x020;
+    /// Logical + destination-format registers — the shorthand-0
+    /// logical decode is only honest if the guest's own mask
+    /// programming is read (w13).
+    pub const MMIO_LDR: usize = 0x0d0;
+    pub const MMIO_DFR: usize = 0x0e0;
     pub const MMIO_SVR: usize = 0x0f0;
     /// Interrupt Command Register low — a write here is a send.
     pub const MMIO_ICRL: usize = 0x300;
+    /// LVT LINT pins — an ExtINT ICR send routes here if wired
+    /// (ExtINT delivery itself stays a named park; no PIC).
+    pub const MMIO_LINT0: usize = 0x350;
+    pub const MMIO_LINT1: usize = 0x360;
     /// Interrupt Command Register high — physical destination field.
     pub const MMIO_ICRH: usize = 0x310;
     pub const MMIO_LVTT: usize = 0x320;
@@ -814,9 +884,14 @@ impl Lapic {
         let rd = |o: usize| {
             u32::from_le_bytes([page[o], page[o + 1], page[o + 2], page[o + 3]])
         };
+        *self.reg(Self::mmio_to_msr(Self::MMIO_ID)) = rd(Self::MMIO_ID);
+        *self.reg(Self::mmio_to_msr(Self::MMIO_LDR)) = rd(Self::MMIO_LDR);
+        *self.reg(Self::mmio_to_msr(Self::MMIO_DFR)) = rd(Self::MMIO_DFR);
         *self.reg(Self::mmio_to_msr(Self::MMIO_SVR)) = rd(Self::MMIO_SVR);
         *self.reg(Self::mmio_to_msr(Self::MMIO_LVTT)) = rd(Self::MMIO_LVTT);
         *self.reg(Self::mmio_to_msr(Self::MMIO_DCR)) = rd(Self::MMIO_DCR);
+        *self.reg(Self::mmio_to_msr(Self::MMIO_LINT0)) = rd(Self::MMIO_LINT0);
+        *self.reg(Self::mmio_to_msr(Self::MMIO_LINT1)) = rd(Self::MMIO_LINT1);
         let icrl = rd(Self::MMIO_ICRL);
         if icrl != 0 && icrl != self.mmio_icrl_last {
             self.mmio_icrl_last = icrl;
@@ -955,31 +1030,177 @@ impl Lapic {
         }
     }
 
-    /// A send arriving on ICR. Delivery to the lone vCPU happens for
-    /// the shorthands Self (1) and All-inclusive (2), for a targeted
-    /// send whose xAPIC dest field is the flat-logical BSP bit
-    /// (dest & 1 — `__apic_send_IPI_mask({cpu0})` takes this path: the
-    /// local-IPI NMI selftest is a targeted send, not a self
-    /// shorthand), and for a physical/x2APIC dest of 0. All-but-self
-    /// (3) never reaches the BSP; INIT/SIPI/lowest-prio stay parked.
+    /// Local APIC id as the register file carries it — xAPIC keeps
+    /// the id in ID[31:24], x2APIC the full 32 bits; the shorthand-0
+    /// physical compare masks per interface.
+    pub fn local_apic_id(&self) -> u32 {
+        self.regs[(LAPIC_ID - LAPIC_MSR_FIRST) as usize]
+    }
+
+    /// x2APIC mode — the guest's own `IA32_APIC_BASE` bit-10 write
+    /// decides which destination encoding the ICR decode applies.
+    fn x2apic_enabled(&self) -> bool {
+        self.apic_base & (1 << 10) != 0
+    }
+
+    /// shorthand-0 destination decode over the single-BSP model.
+    /// Physical form compares the APIC id (dest8=0 is a real target
+    /// — APIC0); logical form splits flat vs cluster on DFR[31:28]
+    /// (0xF flat — `dest & ldr-mask != 0`; cluster is a named park).
+    /// The unprogrammed-LDR window (LDR=0, early boot) falls back to
+    /// the flat bit-0 convention the w10 run proved the selftest
+    /// relies on. x2APIC logical decodes the cluster|mask form.
+    fn icr_self_targeted(&self, icrl: u32, icrh: u32) -> bool {
+        match (icrl >> 18) & 3 {
+            1 | 2 => true,
+            3 => false,
+            _ => {
+                if icrl & (1 << 11) == 0 {
+                    // Physical — the id compare is exact; the w10
+                    // `dest8 & 1` that also accepted APIC1 is
+                    // corrected (there is no APIC1).
+                    let id = self.local_apic_id();
+                    if self.x2apic_enabled() {
+                        icrh == id
+                    } else {
+                        (icrh >> 24) & 0xff == (id >> 24) & 0xff
+                    }
+                } else if self.x2apic_enabled() {
+                    // x2APIC logical: dest = cluster16|mask16, LDR
+                    // carries the same encoding on this model.
+                    let ldr =
+                        self.regs[(LAPIC_LDR - LAPIC_MSR_FIRST) as usize];
+                    (icrh >> 16) == (ldr >> 16)
+                        && (icrh & 0xffff) & (ldr & 0xffff) != 0
+                } else {
+                    let dfr =
+                        self.regs[(LAPIC_DFR - LAPIC_MSR_FIRST) as usize];
+                    if dfr >> 28 != 0xf {
+                        // Cluster-model sends — named park (the
+                        // guest runs flat; cluster decode is not
+                        // modeled).
+                        return false;
+                    }
+                    let dest8 = (icrh >> 24) & 0xff;
+                    if dest8 == 0 {
+                        return false;
+                    }
+                    let ldr8 =
+                        (self.regs[(LAPIC_LDR - LAPIC_MSR_FIRST) as usize]
+                            >> 24)
+                            & 0xff;
+                    // LDR=0 (unprogrammed) falls back to the flat
+                    // bit-0 convention — the w10-proven BSP bit.
+                    dest8 & (if ldr8 == 0 { 1 } else { ldr8 }) != 0
+                }
+            }
+        }
+    }
+
+    /// A send arriving on ICR — the full write decode (w13). The
+    /// destination set resolves first (Self/All-inc hit the BSP,
+    /// All-exc is empty on a single-vCPU model, targeted forms take
+    /// `icr_self_targeted`), then the delivery mode dispatches by
+    /// name: Fixed/LowestPriority latch the IF-gated self-IPI
+    /// vector (vector<16 is a hw programming error — counted, not
+    /// latched), NMI latches the unmaskable leg, and SMI/INIT/SIPI/
+    /// ExtINT are counted parks — no SMM, no APs, no PIC vector.
+    /// INIT's assert/deassert split rides the level bit in the
+    /// recorded value; trigger=1 on a non-INIT send is a
+    /// misprogrammed shape — delivered as spec-edge, counted
+    /// illegal. Reserved DM=3 likewise.
     fn note_icr(&mut self, value: u64) {
         self.icr_seen = self.icr_seen.saturating_add(1);
         self.last_icr = value;
-        let shorthand = (value >> 18) & 3;
-        let icrh = (value >> 32) as u32;
-        let dest8 = (icrh >> 24) & 0xff;
-        let self_dest = match shorthand {
-            1 | 2 => true,
-            3 => false,
-            _ => dest8 & 1 != 0 || icrh == 0,
-        };
-        if !self_dest {
+        let icrl = value as u32;
+        let vector = (icrl & 0xff) as u8;
+        let dm = (icrl >> 8) & 7;
+        // Level (14)/trigger (15): INIT-assert is the only level
+        // send (level=1/trigger=1); INIT-deassert and every other
+        // mode are spec-edge.
+        let level_triggered = icrl & (1 << 15) != 0;
+        if level_triggered && dm != 5 {
+            self.icr_illegal = self.icr_illegal.saturating_add(1);
+        }
+        if !self.icr_self_targeted(icrl, (value >> 32) as u32) {
+            self.icr_remote = self.icr_remote.saturating_add(1);
             return;
         }
-        match (value >> 8) & 7 {
-            4 => self.nmi_pending = true,
-            0 => self.ipi = Some(value as u8),
-            _ => {}
+        match dm {
+            0 | 1 => {
+                // Fixed / LowestPriority — on a lone vCPU the
+                // arbitration is degenerate: self wins either way.
+                if vector < 16 {
+                    self.icr_illegal = self.icr_illegal.saturating_add(1);
+                } else {
+                    if dm == 0 {
+                        self.icr_fixed = self.icr_fixed.saturating_add(1);
+                    } else {
+                        self.icr_lowest = self.icr_lowest.saturating_add(1);
+                    }
+                    self.ipi = Some(vector);
+                }
+            }
+            2 => self.icr_parked_smi = self.icr_parked_smi.saturating_add(1),
+            4 => {
+                self.icr_nmi = self.icr_nmi.saturating_add(1);
+                self.nmi_pending = true;
+            }
+            5 => {
+                self.icr_parked_init = self.icr_parked_init.saturating_add(1)
+            }
+            6 => {
+                self.icr_parked_sipi = self.icr_parked_sipi.saturating_add(1)
+            }
+            7 => {
+                self.icr_parked_extint =
+                    self.icr_parked_extint.saturating_add(1)
+            }
+            _ => self.icr_illegal = self.icr_illegal.saturating_add(1),
+        }
+    }
+
+    /// W13 decode census — the leg diffs it against the `w10 icr
+    /// v=` line to print the disposition of each send.
+    pub fn icr_tally(&self) -> IcrTally {
+        IcrTally {
+            seen: self.icr_seen,
+            fixed: self.icr_fixed,
+            lowest: self.icr_lowest,
+            nmi: self.icr_nmi,
+            smi: self.icr_parked_smi,
+            init: self.icr_parked_init,
+            sipi: self.icr_parked_sipi,
+            extint: self.icr_parked_extint,
+            remote: self.icr_remote,
+            illegal: self.icr_illegal,
+            last: self.last_icr,
+        }
+    }
+
+    /// W13 peek — the leg decides the inject vector from these
+    /// (paired with the `take_*` consume below, which runs only
+    /// after `vm_inject_interrupt` commits). F-4 ordering: a latch
+    /// never dies before the inject lands.
+    pub fn pending_nmi(&self) -> bool {
+        self.nmi_pending
+    }
+
+    /// Peek at the latched fixed/LowestPriority self-IPI vector.
+    pub fn pending_ipi(&self) -> Option<u8> {
+        self.ipi
+    }
+
+    /// The LVTT vector a latched timer fire would inject — peek
+    /// form of `take_due`, no latch cleared.
+    pub fn due_vector(&self) -> Option<u8> {
+        if self.due() {
+            Some(
+                (self.regs[(LAPIC_LVTT - LAPIC_MSR_FIRST) as usize] & 0xff)
+                    as u8,
+            )
+        } else {
+            None
         }
     }
 

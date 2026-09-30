@@ -225,3 +225,13 @@ kernel/logs/w12-virtio-net/**/ovmf/
 kernel/logs/w12-virtio-net/**/disks/
 kernel/logs/w12-virtio-net/**/logs/
 kernel/logs/w12-virtio-net/**/target/
+
+# W13 self-IPI carrier evidence serial log (ICR-decode / local-IPI-ok leg).
+!kernel/logs/w13-self-ipi/**/*.log
+# run-root build/staging outputs are not evidence.
+kernel/logs/w13-self-ipi/**/build-stage/
+kernel/logs/w13-self-ipi/**/esp/
+kernel/logs/w13-self-ipi/**/ovmf/
+kernel/logs/w13-self-ipi/**/disks/
+kernel/logs/w13-self-ipi/**/logs/
+kernel/logs/w13-self-ipi/**/target/

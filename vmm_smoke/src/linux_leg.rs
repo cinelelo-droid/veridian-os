@@ -83,6 +83,12 @@ const STAGE_WR_2M: u64 = 0x0000_4000_0400_0000;
 /// frames. Single-threaded leg, accessed via `addr_of_mut!`.
 static mut LAPIC_PAGE: [u8; 4096] = [0; 4096];
 
+/// W13: `w9_scan_logbuf`'s scratch — same .bss residency rule as
+/// `LAPIC_PAGE` (the census path's locals overflowed the 16K domain
+/// stack on the fused tip).
+static mut W9_LOGBUF_PAGE: [u8; 4096] = [0; 4096];
+static mut W9_LOGBUF_TEXT: [u8; 3072] = [0; 3072];
+
 // ── W11 (virtio-blk): the guest-visible storage device ──────────────
 //
 // The device model is `crate::virtio::blk` (ADR docs/adr/W11_VIRTIO_BLK.md).
@@ -132,6 +138,19 @@ const W12_BAR3_PIN_OFF: u64 = 0x1000;
 const W12_NOTIFY_LEN: u64 = 0x2000;
 /// BAR3's field range inside cfg space (offset of BAR3's low dword).
 const CFG_BAR3_LO: u16 = 0x1C;
+
+/// W13: which LAPIC latch a peeked inject vector came from — the
+/// commit leg consumes only the latch that actually delivered, so a
+/// failed `vm_inject_interrupt` leaves the interrupt pending (the
+/// same F-4 ordering the w10 corr lands on the IO-APIC legs).
+enum LapicInject {
+    /// ICR NMI — unmaskable, no vector payload (vector 2 is fixed).
+    Nmi,
+    /// LVTT timer fire — carries the LVTT vector.
+    Timer(u8),
+    /// ICR Fixed/LowestPriority self-IPI — carries the ICR vector.
+    Ipi(u8),
+}
 
 /// W9 census: one committed GPA range → its backing caps. `cptr`
 /// resolves page-index 0 of the range; page `i` resolves at
@@ -763,13 +782,18 @@ fn w9_scan_logbuf(gmap: &GpaMap) {
         b"end Kernel panic - not syncing: A",
         b"Linux version 6",
     ];
-    let mut page = [0u8; 4096];
+    // W13: static scratch — the merged legs' locals put this frame's
+    // ~7K over the domain's 16K stack when the park census fires
+    // (rsp ran off 0x7FFF_FFFE_C000 inside `w9_halt_census`). One
+    // call site, once per run — same shape as `LAPIC_PAGE`.
+    let page = unsafe { &mut *core::ptr::addr_of_mut!(W9_LOGBUF_PAGE) };
+    let text = unsafe { &mut *core::ptr::addr_of_mut!(W9_LOGBUF_TEXT) };
     let mut hits = 0u64;
     for off in (0..0x4000_000u64).step_by(4096) {
         if hits >= 12 {
             break;
         }
-        if gmap.read(off, &mut page) < 4096 {
+        if gmap.read(off, &mut page[..]) < 4096 {
             continue;
         }
         for needle in NEEDLES {
@@ -782,7 +806,6 @@ fn w9_scan_logbuf(gmap: &GpaMap) {
                 print("\n");
                 let start = pos.saturating_sub(256);
                 let end = core::cmp::min(4096, pos + 2560);
-                let mut text = [0u8; 3072];
                 let mut tlen = 0usize;
                 for i in start..end {
                     let b = page[i];
@@ -1114,7 +1137,13 @@ fn w12_cfg_write(
                 // page above blk's; a net-then-blk order would
                 // otherwise orphan net's MSI-X page).
                 *win_len = (*win_len).max(pin_gpa + 0x1000);
-                gmap.set_window(W11_GVA_BASE, *win_len);
+                // The map's own bound also stays stretched over the
+                // LAPIC stub (0xFEE0_0000) — a commit at a lower pin
+                // must not fence `mmio_sync` back out (W13).
+                gmap.set_window(
+                    W11_GVA_BASE,
+                    (*win_len).max(con::LAPIC_STUB_GPA + 0x1000),
+                );
                 print("[vmm_smoke] ");
                 print(tag);
                 print(" bar3 committed gpa=");
@@ -1883,12 +1912,24 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         }
         if w11_win_ok {
             w11_win_len = plan.ram_size;
-            gmap.set_window(W11_GVA_BASE, plan.ram_size);
+            // W13: `GpaMap::read` fences flat reads on `gpa >=
+            // win_len`, but the window aliases every committed page,
+            // not just guest RAM — the LAPIC stub at 0xFEE0_0000 sits
+            // far above `ram_size`, so a `ram_size` bound leaves the
+            // stub unreadable and `mmio_sync` dead. Give the map its
+            // own bound stretched over the stub (the BAR3 commits
+            // already stretch `win_len` past unmapped gaps the same
+            // way); the GuestMem bound stays `ram_size` so device-DMA
+            // validation is unchanged.
+            gmap.set_window(
+                W11_GVA_BASE,
+                w11_win_len.max(con::LAPIC_STUB_GPA + 0x1000),
+            );
             gmap.hole_gpa = w11_hole_gpa;
             print("[vmm_smoke] w11 flat window gva=");
             print_hex(W11_GVA_BASE);
             print(" len=");
-            print_hex(plan.ram_size);
+            print_hex(w11_win_len);
             print("\n");
         }
     }
@@ -2329,6 +2370,30 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                     print(" n=");
                     print_u64(u64::from(icr_seen));
                     print("\n");
+                    // W13 decode census — every send's disposition
+                    // (delivered latch / named park / remote drop /
+                    // misprogrammed) rides the same print budget so
+                    // the log shows where each send went.
+                    let t = lapic.icr_tally();
+                    print("[vmm_smoke] w13 icr fx=");
+                    print_u64(u64::from(t.fixed));
+                    print(" lo=");
+                    print_u64(u64::from(t.lowest));
+                    print(" nmi=");
+                    print_u64(u64::from(t.nmi));
+                    print(" smi=");
+                    print_u64(u64::from(t.smi));
+                    print(" init=");
+                    print_u64(u64::from(t.init));
+                    print(" sipi=");
+                    print_u64(u64::from(t.sipi));
+                    print(" ext=");
+                    print_u64(u64::from(t.extint));
+                    print(" rem=");
+                    print_u64(u64::from(t.remote));
+                    print(" ill=");
+                    print_u64(u64::from(t.illegal));
+                    print("\n");
                 }
                 // W11: the HPET counter's per-exit quantum; fires
                 // assert IO-APIC pins (latched in `out` until the
@@ -2462,23 +2527,44 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                     // down both PIT and cadence legs (w11).
                     let rf =
                         vcpu_reg_read(vcpu_cptr, VCPU_REG_RFLAGS).unwrap_or(0);
-                    let want_vector = if let Some(nmi) = lapic.take_nmi() {
-                        Some(nmi)
+                    // W13 F-4 ordering — peek the vector, inject,
+                    // consume the latch only when the inject
+                    // commits. The `take_*` calls move behind the
+                    // inject-ok leg so a failed inject leaves the
+                    // interrupt pending (the IPI/ICR latches and
+                    // the timer latch share the one rule).
+                    let want_vector = if lapic.pending_nmi() {
+                        Some(LapicInject::Nmi)
                     } else if rf & 0x200 != 0 {
                         if lapic.due() {
-                            lapic.take_due()
-                        } else if let Some(ipi) = lapic.take_ipi() {
-                            Some(ipi)
+                            lapic.due_vector().map(LapicInject::Timer)
+                        } else if let Some(ipi) = lapic.pending_ipi() {
+                            Some(LapicInject::Ipi(ipi))
                         } else {
                             None
                         }
                     } else {
                         None
                     };
-                    if let Some(vector) = want_vector {
+                    if let Some(src) = want_vector {
+                        let vector = match src {
+                            LapicInject::Nmi => 2,
+                            LapicInject::Timer(v) | LapicInject::Ipi(v) => v,
+                        };
                         let ok =
                             vm_inject_interrupt(vm_cptr, vector).is_ok();
                         if ok {
+                            match src {
+                                LapicInject::Nmi => {
+                                    let _ = lapic.take_nmi();
+                                }
+                                LapicInject::Timer(_) => {
+                                    let _ = lapic.take_due();
+                                }
+                                LapicInject::Ipi(_) => {
+                                    let _ = lapic.take_ipi();
+                                }
+                            }
                             last_irq_inject = exits;
                         }
                         if w10_inject_log < 16 || !ok {

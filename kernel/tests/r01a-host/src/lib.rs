@@ -11435,6 +11435,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w12_pit_rtc", /* Re-aim (w12-pit-rtc): lane pin mod admitted sorted */
         "r_w12_pit_rtc_rev1", /* Re-aim (rev-w12-pit-rtc): this lane's pin mod admitted sorted */
         "r_w12_virtio_net", /* Re-aim (w12-virtio-net): lane pin mod admitted sorted */
+        "r_w13_self_ipi", /* Re-aim (w13-self-ipi): this lane's pin mod admitted sorted */
         "r_w1_dma_unmap_tcg", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-dma-unmap-tcg): this lane's pin mod admitted sorted */
         "r_w1_linux_guest_kvm", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-linux-guest-kvm): lane pin mod admitted sorted */
         // Re-aim (w1-reclaim-thread): this lane's mod admitted sorted.
@@ -12074,6 +12075,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w12-virtio-net |", /* Re-aim (w12-virtio-net): lane ledger row admitted sorted */
         "| w12-virtio-net-corr |", /* Re-aim (corr-w12-virtio-net): corr ledger row admitted sorted */
         "| w12-virtio-net-rev |", /* Re-aim (rev-w12-virtio-net): review ledger row admitted sorted */
+        "| w13-self-ipi |", /* Re-aim (w13-self-ipi): this lane's ledger row admitted sorted */
         "| w2-choreo-pool-headroom |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-choreo-pool-headroom): lane ledger row admitted sorted */
         "| w2-i3b-kvm-intel |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-i3b-kvm-intel): lane ledger row admitted sorted */
         "| w2-sharedframe-d1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-sharedframe-d1): lane ledger row admitted sorted */
@@ -15383,7 +15385,6 @@ pub mod r_rev_ipc_fase3;
 // r_rev_ipc_fase3.rs. Sidecar
 // kernel/logs/solo-integration/corr-ipc-fase3.cmd.txt. Decl at END.
 pub mod r_corr_ipc_fase3;
-<<<<<<< HEAD
 
 // Lane `w12-pit-rtc` — the legacy timing path the guest probes
 // first: `vmm_smoke` gains `boot/pit.rs` (three-channel i8254 at
@@ -15480,8 +15481,6 @@ pub mod r_rev_w12_virtio_net;
 // successor_admits hatch.
 pub mod r_corr_w12_virtio_net;
 
-||||||| a7ca99ea6
-=======
 
 // Lane `w10-guest-tick` — LAPIC LVT timer emulation + guest
 // interrupt injection (xAPIC MMIO @0xFEE0_0000 -> x2APIC regfile,
@@ -15490,4 +15489,18 @@ pub mod r_corr_w12_virtio_net;
 // kernel/tests/r01a-host/src/r_w10_guest_tick.rs; sidecar at
 // kernel/logs/solo-integration/w10-guest-tick.cmd.txt. Decl at END.
 pub mod r_w10_guest_tick;
->>>>>>> origin/impl/w10-guest-tick
+
+// Lane `w13-self-ipi` — LAPIC ICR write decode + self-IPI delivery:
+// the guest parks `local IPI:TIMEOUT` in `kernel_init_freeable` —
+// the send arrives (`w10 icr v=` fires) but only DM Fixed/NMI latched
+// and the consume dropped it before the inject's outcome was known.
+// `note_icr` gains the full decode (shorthand/dest-mode/DM/level/
+// trigger + named parks for SMI/INIT/SIPI/ExtINT), `mmio_sync` folds
+// ID/LDR/DFR/LINT, and the leg moves to peek -> inject ->
+// consume-on-ok (F-4). ADR docs/adr/W13_SELF_IPI.md; lane doc
+// docs/tracku/W13_SELF_IPI.md; pins
+// kernel/tests/r01a-host/src/r_w13_self_ipi.rs; sidecar
+// kernel/logs/solo-integration/w13-self-ipi.cmd.txt; evidence
+// kernel/logs/w13-self-ipi/. Decl at END — every prior END-reaching
+// reader carries the successor_admits hatch.
+pub mod r_w13_self_ipi;

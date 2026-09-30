@@ -2332,9 +2332,14 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // demand on the union (73 + 3 net legs): demand 76
         // (71 PT_LOAD + 4 stack + DDENV), band 3888..3964 inside
         // the same fence headroom.
+        // Re-aim (w13-self-ipi): the LAPIC ICR decode (both-halves
+        // destination set + delivery-mode dispatch + inject peeks)
+        // plus the census scan buffers' .bss residency grew the ELF
+        // five more PT_LOAD pages on the fused tip — demand 81,
+        // band 3888..3969 inside the same fence headroom.
         stage_span: SlotSpan {
             base: 3888,
-            limit: 3964,
+            limit: 3969,
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,
