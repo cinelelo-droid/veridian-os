@@ -11296,6 +11296,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w8_sparse_init_null", /* Re-aim (rev-w8-sparse-init-null): review pin mod admitted sorted */
         "r_rev_w9_iommu_nested_shadow", /* Re-aim (rev-w9-iommu-nested-shadow): review pin mod admitted sorted */
         "r_rev_w10_ddenv", /* Re-aim (rev-w10-ddenv-effective-scope): review pin mod admitted sorted */
+        "r_rev_w10_guest_tick", /* Re-aim (rev-w10-guest-tick): review pin mod admitted sorted */
         "r_rev_w11_hpet_ioapic", /* Re-aim (rev-w11-hpet-ioapic): review pin mod admitted sorted */
         "r_rev_w11_virtio_blk", /* Re-aim (rev-w11-virtio-blk): review pin mod admitted sorted */
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
@@ -12056,6 +12057,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w1-reclaim-thread |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         "| w1-vmx-exec-kvm |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (merge-w1-vmx-exec-kvm): lane ledger row admitted sorted */
         "| w10-ddenv-effective-scope |", /* Re-aim (w10-ddenv-effective-scope): lane ledger row admitted sorted */
+        "| w10-guest-tick-rev |", /* Re-aim (rev-w10-guest-tick): review ledger row admitted sorted */
         "| w11-hpet-ioapic |", /* Re-aim (w11-hpet-ioapic): lane ledger row admitted sorted */
         "| w11-hpet-ioapic-corr |", /* Re-aim (corr-w11-hpet-ioapic): corr ledger row admitted sorted */
         "| w11-hpet-ioapic-rev |", /* Re-aim (rev-w11-hpet-ioapic): review ledger row admitted sorted */
@@ -15378,3 +15380,23 @@ pub mod r_corr_ipc_fase3;
 // kernel/tests/r01a-host/src/r_w10_guest_tick.rs; sidecar at
 // kernel/logs/solo-integration/w10-guest-tick.cmd.txt. Decl at END.
 pub mod r_w10_guest_tick;
+
+// Re-aim (rev-w10-guest-tick): hostile review lane of
+// impl/w10-guest-tick @fb9641045 (PR #143 -> wave1/integration
+// @a7ca99ea6 via merge a74a63a72, merge-base re-derived). Verdict
+// REVISE — 0c/0M/7m/4n (docs/reviews/REVIEW_W10_GUEST_TICK.md):
+// F-1 lane doc fabricates "136k+ lines of w10 inject" (canonical
+// log holds exactly 7, all vec=0xec ok=1); F-2 "the send is
+// recorded" contradicted — zero w10 icr lines, v18 predates the
+// committed tree; F-3 reflected exceptions drop the error code
+// (no bit-11, no 0x4018, Option<u8> path, leg truncates p0&0xFF);
+// F-4 take_irq0 consumed before the IF gate; F-5
+// PIT2_TICKS_PER_EXIT=11 starves ch0 ~1000x (ADR's "cadence
+// retired" claim false); F-6 periodic TMCCT wrap underflows when
+// elapse > tmict; F-7 MODS/ROWS admits unsorted (F-W11VB-REV-4
+// class); nits: ch1 misroutes to ch2, armed-empty phantom hit,
+// modes 6/7 unaliased, due() ignores APIC_BASE bit11. Defect pins
+// assert the FIXED shape, expected-red. Sidecar
+// kernel/logs/solo-integration/rev-w10-guest-tick.cmd.txt.
+// Decl at END.
+pub mod r_rev_w10_guest_tick;
