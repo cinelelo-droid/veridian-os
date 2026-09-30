@@ -440,6 +440,14 @@ pub fn cpuid_result(leaf: u32, _subleaf: u32) -> (u64, u64, u64, u64) {
     match leaf {
         0 => (0x0000_000D, 0x756E_6547, 0x6C65_746E, 0x4965_6E69),
         1 => {
+            // EBX[23:16]: logical processors per package (1 vcpu) —
+            // the guest's smp_num_siblings source. EBX[15:8]:
+            // CLFLUSH line size in 8-byte units = 8 (64B) — the guest
+            // recomputes x86_cache_alignment from this; a zero answer
+            // leaves it 0 and the ring-buffer allocator's
+            // roundup-by-alignment math folds to kzalloc(0) → the
+            // fortify memset panic (w9-native-halt-console bound).
+            let ebx: u64 = (1 << 16) | (8 << 8);
             // EDX: FPU VME DE PSE TSC MSR PAE MCE CX8 APIC SEP MTRR PGE
             // MCA CMOV PAT CLFLUSH MMX FXSR SSE SSE2 — a warm baseline.
             let edx: u64 = (1 << 0) | (1 << 3) | (1 << 4) | (1 << 5) | (1 << 6)
@@ -450,12 +458,27 @@ pub fn cpuid_result(leaf: u32, _subleaf: u32) -> (u64, u64, u64, u64) {
             // TSCD — modest and all-emulable.
             let ecx: u64 = (1 << 0) | (1 << 1) | (1 << 9) | (1 << 19) | (1 << 20)
                 | (1 << 22) | (1 << 23) | (1 << 24) | (1 << 21);
-            (1, 0, ecx, edx)
+            (1, ebx, ecx, edx)
+        }
+        4 => {
+            // Deterministic cache parameters, sub-leaf 0 = one L1 data
+            // cache, 64B line; sub-leaf >= 1 reports "no more caches"
+            // (EAX.type = 0) so the guest's enumeration loop ends.
+            match _subleaf {
+                0 => (0x21, 0x0140_003f, 0x3ff, 0),
+                _ => (0, 0, 0, 0),
+            }
         }
         7 => {
-            // EBX: FSGSBASE BMI1 BMI2 SMEP — INVPCID stays out of the
-            // advertised word (the carrier has no INVPCID emulation,
-            // so the kernel must not take that path).
+            // EBX: FSGSBASE BMI1 BMI2 SMEP — the kernel probes these
+            // for the low-level feature word. INVPCID stays out of
+            // the advertised word (the carrier has no INVPCID
+            // emulation): advertising it arms the guest's invpcid
+            // TLB flushes, which raise #UD unless leaf1's PCID bit
+            // also let the guest set CR4.PCIDE — this table does not
+            // expose PCID, so INVPCID must not appear either (the w9
+            // native_halt park was that early invpcid_flush_all #UD →
+            // early_idt, halting with IF=0 before trap_init).
             (0, (1 << 0) | (1 << 3) | (1 << 7) | (1 << 8), 0, 0)
         }
         0x8000_0000 => (0x8000_0008, 0, 0, 0),
@@ -479,6 +502,7 @@ pub fn cpuid_result(leaf: u32, _subleaf: u32) -> (u64, u64, u64, u64) {
             };
             (w(0), w(4), w(8), w(12))
         }
+        0x8000_0006 => (0, 0, 0x0400_0840, 0), // L2: 1 MB, 8-way, 64B line.
         0x8000_0007 => (0, 0, 0, 1 << 8), // EDX bit 8 — invariant TSC.
         0x8000_0008 => (0x0000_3028, 0, 0, 0), // phys 48 / virt 40.
         _ => (0, 0, 0, 0),

@@ -89,6 +89,22 @@ const CPU_BASED_HLT_EXITING: u32 = 1 << 7;
 const CPU_BASED_CPUID_EXITING: u32 = 1 << 21;
 const CPU_BASED_UNCOND_IO_EXITING: u32 = 1 << 24;
 const CPU_BASED_ACTIVATE_SECONDARY_CONTROLS: u32 = 1 << 31;
+// W9 (native-halt-console): external-interrupt exiting turns each host
+// IRQ that lands during guest execution into a sampled `ExternalInterrupt`
+// exit — the leg's instrument for pinning a guest state that produces no
+// exits of its own (an exit-free spin; the w9 native-halt park resolved
+// into one after the INVPCID mask fix). Kept defined but not requested:
+// pending-at-entry interrupts starve the guest to zero retired
+// instructions per entry — see `configure_vmcs_execution_controls`.
+#[allow(dead_code)]
+const PIN_BASED_EXT_INT_EXITING: u32 = 1 << 0;
+// W9 (native-halt-console): the VMX-preemption timer arms once per VMCS
+// and reloads on every entry (SDM Vol.3C §25.5.1) — a periodic async
+// exit that samples the guest RIP inside an exit-free span, without
+// the ext-int arm's starvation cost (a timer deadline leaves the guest
+// whole slices of execution between samples). Like ext-int exits it
+// retires no instruction — `exit_advances_rip` already excludes it.
+const PIN_BASED_VMX_PREEMPTION_TIMER: u32 = 1 << 6;
 const SECONDARY_ENABLE_EPT: u32 = 1 << 1;
 const SECONDARY_ENABLE_VPID: u32 = 1 << 5;
 const SECONDARY_UNRESTRICTED_GUEST: u32 = 1 << 7;
@@ -121,6 +137,15 @@ const EPTP_ENABLE_AD: u64 = 1 << 6;
 
 const VMCS_VPID: u64 = 0x0000;
 const VMCS_CTRL_PIN_BASED: u64 = 0x4000;
+// W9 (native-halt-console): the preemption-timer deadline field — TSC
+// units loaded on each VM entry (armed below in
+// `configure_vmcs_execution_controls`).
+const VMCS_VMX_PREEMPTION_TIMER_VALUE: u64 = 0x482e;
+// W9 (native-halt-console): the per-entry sample quantum in TSC units —
+// ~10 ms at a ~3 GHz host TSC: dense enough to pin an exit-free spin
+// quickly, sparse enough that the guest loses under ~1% of each slice
+// to the exit round-trip.
+const W9_PREEMPTION_TIMER_TSC: u64 = 30_000_000;
 const VMCS_CTRL_CPU_BASED: u64 = 0x4002;
 const VMCS_CTRL_EXCEPTION_BITMAP: u64 = 0x4004;
 const VMCS_CTRL_PAGE_FAULT_ERROR_CODE_MASK: u64 = 0x4006;
@@ -145,6 +170,12 @@ pub(crate) const VMCS_CTRL_CR4_READ_SHADOW: u64 = 0x6006;
 const VMCS_RO_GUEST_PHYSICAL_ADDRESS: u64 = 0x2400;
 const VMCS_RO_VM_INSTRUCTION_ERROR: u64 = 0x4400;
 const VMCS_RO_VM_EXIT_REASON: u64 = 0x4402;
+// W9 (native-halt-console): the exit-interruption fields — for a
+// reason-0 exception/NMI exit the info word carries the vector, the
+// delivery type, and whether an error code exists (the census that
+// names the guest's fatal fault; PG-41-1-8's `None` verdict lifts).
+const VMCS_RO_VM_EXIT_INTERRUPTION_INFO: u64 = 0x4404;
+const VMCS_RO_VM_EXIT_INTERRUPTION_ERROR_CODE: u64 = 0x4406;
 const VMCS_RO_VM_EXIT_INSTRUCTION_LEN: u64 = 0x440c;
 const VMCS_RO_EXIT_QUALIFICATION: u64 = 0x6400;
 
@@ -378,6 +409,9 @@ pub struct VmExitContext {
     pub(crate) instruction_len: u64,
     pub(crate) guest_rip: u64,
     pub(crate) guest_physical_address: u64,
+    // W9: reason-0 exception/NMI decode inputs (0x4404/0x4406).
+    pub(crate) interruption_info: u64,
+    pub(crate) interruption_error_code: u64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -993,6 +1027,8 @@ impl VmExitContext {
             instruction_len: unsafe { vmread(VMCS_RO_VM_EXIT_INSTRUCTION_LEN).unwrap_or(0) },
             guest_rip: unsafe { vmread(VMCS_GUEST_RIP).unwrap_or(0) },
             guest_physical_address: unsafe { vmread(VMCS_RO_GUEST_PHYSICAL_ADDRESS).unwrap_or(0) },
+            interruption_info: unsafe { vmread(VMCS_RO_VM_EXIT_INTERRUPTION_INFO).unwrap_or(0) },
+            interruption_error_code: unsafe { vmread(VMCS_RO_VM_EXIT_INTERRUPTION_ERROR_CODE).unwrap_or(0) },
         }
     }
 
@@ -1261,7 +1297,18 @@ pub(crate) fn configure_vmcs_execution_controls(caps: VmxCapabilities, ept: &Ept
     let pin = adjust_control(
         "pinbased",
         control_msr(caps, IA32_VMX_TRUE_PINBASED_CTLS, IA32_VMX_PINBASED_CTLS),
-        0,
+        // W9 (native-halt-console): ext-int exiting stays off — with it
+        // armed, every host IRQ pending at an entry exits at the first
+        // instruction boundary (observed: a constant re-exit storm —
+        // the guest retired ~zero instructions per entry and starved
+        // at rip=0x100000, the resident-image entry). The instrument
+        // served its purpose (it pinned that bound); keep the bit
+        // documented but undesired. Any future ext-int use is safe
+        // against the RIP-advance skip only because `exit_advances_rip`
+        // gates the `RIP := NRIP` fold to instruction-executed exits.
+        // The preemption timer is the replacement sampler: a deadline
+        // in whole slices of guest execution, not per-instruction.
+        PIN_BASED_VMX_PREEMPTION_TIMER,
     )?;
     let proc = adjust_control(
         "primary processor-based",
@@ -1289,11 +1336,33 @@ pub(crate) fn configure_vmcs_execution_controls(caps: VmxCapabilities, ept: &Ept
 
     unsafe {
         vmwrite_checked(VMCS_CTRL_PIN_BASED, pin as u64, "pinbased")?;
+        // W9: arm the deadline only when the pin bit survived the
+        // capability fold — on a platform that masks it off the write
+        // is inert anyway, so writing unconditionally is safe.
+        vmwrite_checked(VMCS_VMX_PREEMPTION_TIMER_VALUE, W9_PREEMPTION_TIMER_TSC, "preemption-timer")?;
         vmwrite_checked(VMCS_CTRL_CPU_BASED, proc as u64, "procbased")?;
         vmwrite_checked(VMCS_CTRL_SECONDARY_CPU_BASED, secondary as u64, "secondary")?;
         vmwrite_checked(VMCS_CTRL_VM_EXIT_CONTROLS, exit as u64, "exit_ctls")?;
         vmwrite_checked(VMCS_CTRL_VM_ENTRY_CONTROLS, entry as u64, "entry_ctls")?;
-        vmwrite_checked(VMCS_CTRL_EXCEPTION_BITMAP, 0, "exception_bitmap")?;
+        // W9 (native-halt-console): exit on the deadly exception set —
+        // #UD/#DF/#TS/#NP/#SS/#GP/#AC/#MC/#XM/#VE/#CP — so a guest fault
+        // surfaces at its site instead of running unseen through the
+        // guest's own die/oops path to the panic bound. #PF stays
+        // guest-internal (paging churn), #DB/#NM/#OF/#BR/#BP excluded
+        // so intentional traps the guest owns (text_poke's int3,
+        // lazy-FPU #NM, BUG's ud2-needs-die) keep working.
+        const W9_DEADLY_EXCEPTION_BITMAP: u64 = 0x40
+            | 0x100
+            | 0x400
+            | 0x800
+            | 0x1000
+            | 0x2000
+            | 0x20000
+            | 0x40000
+            | 0x80000
+            | 0x100000
+            | 0x200000;
+        vmwrite_checked(VMCS_CTRL_EXCEPTION_BITMAP, W9_DEADLY_EXCEPTION_BITMAP, "exception_bitmap")?;
         vmwrite_checked(VMCS_CTRL_PAGE_FAULT_ERROR_CODE_MASK, 0, "pf_mask")?;
         vmwrite_checked(VMCS_CTRL_PAGE_FAULT_ERROR_CODE_MATCH, 0, "pf_match")?;
         vmwrite_checked(VMCS_CTRL_CR3_TARGET_COUNT, 0, "cr3_target_count")?;

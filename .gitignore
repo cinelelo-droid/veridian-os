@@ -173,3 +173,13 @@ kernel/logs/w8-sparse-init-null/**/ovmf/
 kernel/logs/w8-sparse-init-null/**/disks/
 kernel/logs/w8-sparse-init-null/**/logs/
 kernel/logs/w8-sparse-init-null/**/target/
+
+# W9 native-halt-console carrier evidence serial log (committed by the corr lane — F-NHC-REV-1).
+!kernel/logs/w9-native-halt-console/**/*.log
+# run-root build/staging outputs are not evidence.
+kernel/logs/w9-native-halt-console/**/build-stage/
+kernel/logs/w9-native-halt-console/**/esp/
+kernel/logs/w9-native-halt-console/**/ovmf/
+kernel/logs/w9-native-halt-console/**/disks/
+kernel/logs/w9-native-halt-console/**/logs/
+kernel/logs/w9-native-halt-console/**/target/
