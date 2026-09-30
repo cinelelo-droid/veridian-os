@@ -11301,6 +11301,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w11_hpet_ioapic", /* Re-aim (rev-w11-hpet-ioapic): review pin mod admitted sorted */
         "r_rev_w11_virtio_blk", /* Re-aim (rev-w11-virtio-blk): review pin mod admitted sorted */
         "r_rev_w12_virtio_net", /* Re-aim (rev-w12-virtio-net): review pin mod admitted sorted */
+        "r_rev_w13_pic_8259", /* Re-aim (rev-w13-pic-8259): review pin mod admitted sorted */
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
 
 
@@ -12075,6 +12076,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w12-virtio-net-corr |", /* Re-aim (corr-w12-virtio-net): corr ledger row admitted sorted */
         "| w12-virtio-net-rev |", /* Re-aim (rev-w12-virtio-net): review ledger row admitted sorted */
         "| w13-pic-8259 |", /* Re-aim (w13-pic-8259): lane ledger row admitted sorted */
+        "| w13-pic-8259-rev |", /* Re-aim (rev-w13-pic-8259): review ledger row admitted sorted */
         "| w2-choreo-pool-headroom |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-choreo-pool-headroom): lane ledger row admitted sorted */
         "| w2-i3b-kvm-intel |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-i3b-kvm-intel): lane ledger row admitted sorted */
         "| w2-sharedframe-d1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-sharedframe-d1): lane ledger row admitted sorted */
@@ -15495,3 +15497,17 @@ pub mod r_corr_w12_virtio_net;
 // — every prior END-reaching reader carries the successor_admits
 // hatch.
 pub mod r_w13_pic_8259;
+
+// `r_rev_w13_pic_8259` — the w13-pic-8259 hostile review lane:
+// re-derived ICW/OCW/cascade/arbitration axes green, eleven
+// expected-red defect pins (REVISE 0c/1M/6m/4n — mid-ICW master
+// resolve, `out` surviving ICW1, SMM in-service re-fire, head-only
+// cascade re-arm under AEOI, master-shaped spurious answer, HPET
+// leg-rt fires never reaching the pair, inert poll-read, ELCR
+// hardwired bits, SNGL/ICW3=0 cascade collapse, "16 tests"
+// miscount, census honesty). Review doc
+// docs/reviews/REVIEW_W13_PIC_8259.md; sidecar
+// kernel/logs/solo-integration/rev-w13-pic-8259.cmd.txt. Decl at
+// END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_rev_w13_pic_8259;

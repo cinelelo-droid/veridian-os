@@ -1,0 +1,131 @@
+TIMESTAMP: 2026-09-30T21Z (UTC)
+RUNNER:    devin session devin-af78b6a5492d488db9458864d5375ced
+BASE:      wave1/integration @ 72db1020e (impl PR #146 head 1febfe6a4)
+BRANCH     rev/w13-pic-8259 (fused at local merge 465db2e9a:
+           lane head 1febfe6a4 + wave1/integration 72db1020e -
+           the lane was exactly one commit behind the wave tip;
+           the merge was clean, zero conflicts, no OURS-additive
+           resolution needed)
+COMMITS    this lane adds: docs/reviews/REVIEW_W13_PIC_8259.md,
+           kernel/tests/r01a-host/src/r_rev_w13_pic_8259.rs,
+           kernel/logs/solo-integration/rev-w13-pic-8259.cmd.txt;
+           lib.rs END decl + sorted MODS/ROWS admits;
+           TRACK-U END row | w13-pic-8259-rev |
+VERDICT:   REVISE - 0c/1M/6m/4n (F-W13PIC-REV-1..11)
+SCOPE      hostile, read-only on production + lane files; every
+           PR-146 claim re-derived from the fused head; every
+           behavioral defect reproduced against pic.rs directly
+           (standalone harness + the host pins below). Zero
+           kernel/src + shared/ bytes in lane diff (verified);
+           ABI surface untouched; vmm_smoke is test-domain.
+EVIDENCE   vmm_smoke/src/boot/pic.rs (:153-163 winner() expect
+           gate + in-service rank check, :165-189 ICW1 reset,
+           :191-244 OCW3/OCW2 matrix, :247-267 write_data
+           init_done-on-OCW1, :269-285 poll/read-select,
+           :370-376 cascade_line default, :380-388 raise_line,
+           :437-454 ELCR verbatim, :460-529 resolve loop incl.
+           head-only cascade arm :465-468 + spurious answer
+           :507-515, :537-550 take_pending drain);
+           vmm_smoke/src/linux_leg.rs (:2145 PicPair::new,
+           :2194-2204 PIT/RTC raises under !legacy_irq0_claimed,
+           :2214 hpet fire ioapic-only, :2331/:2348 ioapic-then-pic
+           IF-gated drains, :2442-2453 write arms, :2580-2591 read
+           arms, :3311-3319 w13 done census);
+           vmm_smoke/src/boot/hpet.rs (:148 legacy_irq0_claimed,
+           route_pin t0->pin2/t1->pin8 under LEG_RT);
+           vmm_smoke/src/virtio/pci.rs (:420 cfg[CFG_IRQ_PIN]=0 -
+           INTx documented-unbound verified in code);
+           init/src/loader.rs (:2330-2331 stage_span 3888..3964 -
+           carry-forward untouched, 0-line diff vs wave tip);
+           kernel/tests/r01a-host/src/r_w13_pic_8259.rs (20 #[test],
+           all green; pins bake three defect shapes: vector-0
+           mid-init delivery, master-shaped spurious (7,0x27),
+           inert poll 0x84);
+           kernel/logs/w13-pic-8259/carrier-release.host-smp1-m512.log
+           (L5144/L5145/L5147 present-lines, L7730 Linux banner,
+           L65891 PIT-calibrate, L67756 Calibrating, 9x
+           __common_interrupt 0.48 + 1x 0.32, zero w13 inj/done
+           lines, 74_206 lines - every lane sidecar claim verified
+           verbatim against the committed log);
+           docs/tracku/W13_PIC_8259.md (:99 "16 tests" - wrong,
+           20 actual) + TRACK-U row 930 (same miscount).
+FINDINGS   F-W13PIC-REV-1 (M) master resolves mid-ICW against
+           icw2=0 - winner()'s expect gate covers the slave path
+           only (pic.rs:460-529 lacks the :154 check);
+           F-W13PIC-REV-2 (m) ICW1 resets IRR/ISR/IMR but not the
+           `out` latch - stale delivery drains under the new base;
+           F-W13PIC-REV-3 (m) special_mask skips the whole
+           in-service check - the in-service line re-fires;
+           F-W13PIC-REV-4 (m) head-only cascade re-arm strands a
+           second pending slave line under AEOI (lost INT);
+           F-W13PIC-REV-5 (m) empty-slave IR2 resolve answers
+           master (7, icw2|7) - the slave must answer (15, icw2|7);
+           F-W13PIC-REV-6 (m) HPET leg-rt fires never reach
+           pic.raise_line - pair inputs die on the claiming route;
+           F-W13PIC-REV-7 (m) poll-read applies no in-service
+           arbitration (inert IRR query, not the INTA);
+           F-W13PIC-REV-8 (n) ELCR0 bits 2:0 read back written
+           values - hardwired edge on silicon;
+           F-W13PIC-REV-9 (n) cascade_line() collapses
+           SNGL/ICW3=0/unprogrammed into the IR2 default;
+           F-W13PIC-REV-10 (n) "16 tests" miscount (lane doc + row);
+           F-W13PIC-REV-11 (n) init_done on bare OCW1, raises counts
+           irq>=16, last=resolve-time vs drain-time vector.
+GATES      1) cd /tmp && RUST_MIN_STACK=16777216
+           R01A_HOST_REPO_ROOT=/home/ubuntu/repos/rev-w13-pic-8259
+           cargo test --manifest-path
+           /home/ubuntu/repos/rev-w13-pic-8259/kernel/tests/r01a-host/Cargo.toml
+           --lib
+             head: 7862 pass / 215 fail / 19 ignored
+             (impl fused head 465db2e9a measured 7855/203/19;
+             this lane adds 8 green re-derivation pins + 11
+             expected-red defect pins; +1 sibling census fail:
+             r_w13_pic_8259::evidence_and_bookkeeping asserts
+             rows == 560, now 561 - expected drift, integrator
+             re-aims; the other 203 fails are inherited sibling
+             census literals - zero w13/pic scope).
+           2) cargo test --lib r_rev_w13_pic_8259 - 8/19 green,
+             11 defect pins expected-red (assert the correct state;
+             green only on corr fix, zero downstream edits).
+           3) bash tools/check-abi-freeze.sh - PASS x6
+             (all 59 manifest-touching transitions amendment-covered;
+             frozen surface identical to committed manifest).
+           4) cargo check -p veridian-kernel -p vmm_smoke --target
+             x86_64-unknown-none - Finished dev profile, zero new
+             warnings.
+           5) rustfmt --check on the pin file - clean.
+           6) git diff 1febfe6a4..HEAD / wave1..HEAD --
+             kernel/src shared - 0 bytes both.
+EXPECTED-RED defect_M_w13pic_rev1_master_holds_int_mid_icw
+           (pic.rs:460-529 resolve has no master expect gate),
+           defect_m_w13pic_rev2_icw1_clears_out (pic.rs:166-189 vs
+           :294 - out survives ICW1),
+           defect_m_w13pic_rev3_smm_keeps_in_service_masked
+           (pic.rs:158/:479 whole-check skip under SMM),
+           defect_m_w13pic_rev4_aeoi_cascade_rearm
+           (pic.rs:465-468 head-only re-arm),
+           defect_m_w13pic_rev5_spurious_is_slave_answer
+           (pic.rs:507-515 master-shaped (7,0x27)),
+           defect_m_w13pic_rev6_hpet_fires_reach_pic
+           (linux_leg.rs:2214 ioapic-only fire),
+           defect_m_w13pic_rev7_poll_is_inta
+           (pic.rs:270-279 no arbitration),
+           defect_n_w13pic_rev8_elcr_hardwired_bits
+           (pic.rs:437-454 verbatim store),
+           defect_n_w13pic_rev9_single_master_no_cascade
+           (pic.rs:370-376 cascade_line collapse),
+           defect_n_w13pic_rev10_test_count
+           (lane doc :99 + TRACK-U row claim "16 tests" vs 20),
+           defect_n_w13pic_rev11_census_honesty
+           (pic.rs:264-265 init_done on bare OCW1,
+           :380-388 raises counts ignored irq>=16,
+           :505/:527 last=resolve-time vs :537 drain-time vector).
+           Inherited census reds (sibling lanes' frozen literals) +
+           r_w13_pic_8259::evidence_and_bookkeeping (560->561 from
+           this lane's +1 TRACK-U row): classified, not chased.
+CI POSTURE  repo-wide CI red since 09-28 (job-setup outage -
+           infra, not code); gates re-derived locally above.
+NOTE       corr lane flips defect pins via production fixes ONLY -
+           zero edits to r_rev_w13_pic_8259.rs defect pins.
+RESULT     REVISE - 11 defect pins expected-red at fused head
+           465db2e9a.
