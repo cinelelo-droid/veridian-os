@@ -228,26 +228,81 @@ impl IoApic {
                 };
                 self.redtbl[idx] = after;
                 // Pend delivery: the low-dword write is the one that
-                // can clear the mask bit.
+                // can clear the mask bit. The unmask path routes
+                // through the same delivery/logical/vector-floor
+                // predicates `assert_line` applies (F-W11HI-REV-1): a
+                // filtered RTE keeps its pend latched and reports the
+                // named outcome instead of reaching the inject door.
                 if r & 1 == 0 {
                     let rte = Self::decode_rte(pin, after);
                     if !rte.masked && self.pend & (1 << idx) != 0 {
-                        self.pend &= !(1 << idx);
-                        if rte.level {
-                            self.irr |= 1 << idx;
-                        }
-                        self.out |= 1 << idx;
-                        self.last = (pin, rte.vector);
-                        return Some(IoOutcome::DeliverNow {
-                            pin,
-                            vector: rte.vector,
-                        });
+                        return self.deliver_unmasked(pin, idx, rte);
                     }
                 }
                 None
             }
             _ => None,
         }
+    }
+
+    /// Shared delivery predicate: the RTE-filter battery `assert_line`
+    /// applies (Fixed delivery, physical dest, vector >= 0x10) plus the
+    /// level-coalesce rule. `None` = the class that must never inject;
+    /// the caller reports the named outcome for it instead.
+    fn delivery_decision(&mut self, pin: u8, idx: usize, rte: Rte) -> Option<IoOutcome> {
+        if rte.delivery != DELIVERY_FIXED as u8 {
+            return None;
+        }
+        if rte.logical_dest {
+            return None;
+        }
+        if rte.vector < 0x10 {
+            return None;
+        }
+        if rte.level && self.irr & (1 << idx) != 0 {
+            return Some(IoOutcome::Coalesced { pin });
+        }
+        if rte.level {
+            self.irr |= 1 << idx;
+        }
+        self.out |= 1 << idx;
+        self.last = (pin, rte.vector);
+        Some(IoOutcome::Inject {
+            pin,
+            vector: rte.vector,
+        })
+    }
+
+    /// Unmask-time pend delivery through the shared filter battery: a
+    /// filtered RTE keeps `pend` latched and reports its named outcome
+    /// (never `DeliverNow`, never `out`); a deliverable RTE latches
+    /// `out` exactly like `assert_line` does.
+    fn deliver_unmasked(&mut self, pin: u8, idx: usize, rte: Rte) -> Option<IoOutcome> {
+        if rte.delivery != DELIVERY_FIXED as u8 {
+            return Some(IoOutcome::UnsupportedDelivery {
+                pin,
+                mode: rte.delivery,
+            });
+        }
+        if rte.logical_dest {
+            return Some(IoOutcome::LogicalDest { pin });
+        }
+        if rte.vector < 0x10 {
+            return Some(IoOutcome::BogusVector {
+                pin,
+                vector: rte.vector,
+            });
+        }
+        self.pend &= !(1 << idx);
+        if rte.level {
+            self.irr |= 1 << idx;
+        }
+        self.out |= 1 << idx;
+        self.last = (pin, rte.vector);
+        Some(IoOutcome::DeliverNow {
+            pin,
+            vector: rte.vector,
+        })
     }
 
     /// Assert `pin` -- the leg's device sources (HPET comparators, the
@@ -266,32 +321,26 @@ impl IoApic {
             }
             return IoOutcome::MaskedDrop { pin };
         }
-        if rte.delivery != DELIVERY_FIXED as u8 {
-            return IoOutcome::UnsupportedDelivery {
-                pin,
-                mode: rte.delivery,
-            };
-        }
-        if rte.logical_dest {
-            return IoOutcome::LogicalDest { pin };
-        }
-        if rte.vector < 0x10 {
-            return IoOutcome::BogusVector {
-                pin,
-                vector: rte.vector,
-            };
-        }
-        if rte.level && self.irr & (1 << idx) != 0 {
-            return IoOutcome::Coalesced { pin };
-        }
-        if rte.level {
-            self.irr |= 1 << idx;
-        }
-        self.out |= 1 << idx;
-        self.last = (pin, rte.vector);
-        IoOutcome::Inject {
-            pin,
-            vector: rte.vector,
+        // The deliverable path runs the shared battery so the unmask
+        // path (`deliver_unmasked`) and this path can never diverge
+        // (F-W11HI-REV-1): same predicates, same latch effects.
+        match self.delivery_decision(pin, idx, rte) {
+            Some(o) => o,
+            None => {
+                if rte.delivery != DELIVERY_FIXED as u8 {
+                    IoOutcome::UnsupportedDelivery {
+                        pin,
+                        mode: rte.delivery,
+                    }
+                } else if rte.logical_dest {
+                    IoOutcome::LogicalDest { pin }
+                } else {
+                    IoOutcome::BogusVector {
+                        pin,
+                        vector: rte.vector,
+                    }
+                }
+            }
         }
     }
 

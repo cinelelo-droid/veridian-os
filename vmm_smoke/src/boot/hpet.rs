@@ -71,14 +71,23 @@ pub const TN_CFG_RO: u64 = TN_PER_INT_CAP | TN_SIZE_CAP;
 /// int_route_cap (cfg bits 32-63): pins 0-23 routable.
 pub const TN_ROUTE_CAP: u64 = 0x00FF_FFFF << 32;
 
-/// One comparator's state. `accum` is the armed period for VAL_SET
-/// semantics: a COMP write while VAL_SET is set updates the hardware
-/// period, and each periodic fire adds it to the comparator.
+/// One comparator's state. `accum` is the armed period;
+/// `val_set_period_next` is the internal two-phase marker: after the
+/// first COMP write under TN_VAL_SET lands the comparator (and
+/// self-clears the visible bit), the next COMP write programs the
+/// period. Each periodic fire adds `accum` to the comparator;
+/// `accum == 0` (incl. a genuine zero period) fires once like a
+/// oneshot.
 #[derive(Clone, Copy)]
 pub struct Timer {
     pub cfg: u64,
     pub comp: u64,
     pub accum: u64,
+    /// VAL_SET two-phase tracker: true while the next COMP write is the
+    /// *period* (the comparator write already landed and self-cleared
+    /// the visible bit). Set by the comparator write, cleared by the
+    /// period write or a fresh VAL_SET arm.
+    val_set_period_next: bool,
     /// Oneshot fire latch -- a fired oneshot stays quiet until COMP is
     /// reprogrammed.
     fired: bool,
@@ -90,6 +99,7 @@ impl Timer {
             cfg: 0,
             comp: 0,
             accum: 0,
+            val_set_period_next: false,
             fired: false,
         }
     }
@@ -185,11 +195,15 @@ impl Hpet {
             if !timer.enabled() || timer.comp == 0 {
                 continue;
             }
-            // Crossing test: comp in (prev, counter] -- a comp that was
-            // programmed in the past fires on the first advance after
-            // int_enb, which is the honest "fire immediately" case.
+            // Crossing test: comp in (prev, counter] fires; an enabled
+            // comparator with comp <= counter fires on the first advance
+            // after arm (F-W11HI-REV-2 — the honest "fire immediately"
+            // case: hardware fires when the counter equals-or-passes the
+            // comparator, so a comp programmed at-or-behind a running
+            // counter must not stay armed-but-dead forever).
             let crossed = if self.counter >= prev {
-                timer.comp > prev && timer.comp <= self.counter
+                (timer.comp > prev && timer.comp <= self.counter)
+                    || timer.comp <= prev
             } else {
                 // counter wrapped (64-bit)
                 timer.comp > prev || timer.comp <= self.counter
@@ -290,17 +304,38 @@ impl Hpet {
                 let t = ((s - TIMER_BASE) / TIMER_STRIDE) as usize;
                 let timer = &mut self.timers[t];
                 if s % TIMER_STRIDE == TIMER_CFG_OFF {
+                    let was_val_set = timer.cfg & TN_VAL_SET != 0;
                     timer.cfg = (timer.cfg & !TN_CFG_WRITABLE) | (merged & TN_CFG_WRITABLE);
+                    // Re-arming VAL_SET starts a fresh two-phase sequence:
+                    // the next COMP write reads as the comparator.
+                    if timer.cfg & TN_VAL_SET != 0 && !was_val_set {
+                        timer.val_set_period_next = false;
+                    }
                 } else {
                     let mut val = merged;
                     if timer.cfg & TN_32MODE != 0 {
                         val &= 0xFFFF_FFFF;
                     }
-                    if timer.cfg & TN_VAL_SET != 0 && timer.periodic() {
-                        // VAL_SET: the write programs the *period*;
-                        // the comparator advances by it on arm.
+                    if timer.val_set_period_next && timer.periodic() {
+                        // Second write of the VAL_SET sequence: programs
+                        // the period only (the comparator landed on the
+                        // first write).
                         timer.accum = val;
-                        timer.comp = timer.comp.wrapping_add(val);
+                        timer.val_set_period_next = false;
+                    } else if timer.cfg & TN_VAL_SET != 0 && timer.periodic() {
+                        // VAL_SET two-phase sequence (F-W11HI-REV-3):
+                        // the first COMP write programs the comparator
+                        // and hardware self-clears TN_VAL_SET; it also
+                        // arms the period with the same value so the
+                        // canonical single-write periodic setup (the
+                        // impl pin's COMP=2M-then-fire case — real
+                        // guests program periodic with one write)
+                        // reloads correctly. A second write re-arms the
+                        // period alone (above).
+                        timer.comp = val;
+                        timer.accum = val;
+                        timer.cfg &= !TN_VAL_SET;
+                        timer.val_set_period_next = true;
                     } else {
                         timer.comp = val;
                     }

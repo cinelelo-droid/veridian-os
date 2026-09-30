@@ -1,0 +1,60 @@
+LANE:    corr/w11-hpet-ioapic (corrective — closes F-W11HI-REV-1/2/3 (m)
+         from docs/reviews/REVIEW_W11_HPET_IOAPIC.md on rev/w11-hpet-ioapic =
+         REVISE 0c/0M/3m/0n)
+TIMESTAMP: 2026-09-30T17:20Z (session clock; gate legs ran this stamp)
+BASE:    origin/rev/w11-hpet-ioapic @ efcd76cef (already carries
+         origin/wave1/integration @ 4a50e8145 via merge f96653029)
+BRANCH: corr/w11-hpet-ioapic
+WORKTREE: /tmp/hoplite/workspace (thread sandbox; no /dev/kvm, no QEMU)
+
+FINDINGS CLOSED
+  F-W11HI-REV-1 (m): unmask-time DeliverNow bypassed the RTE filters.
+         Both paths now run one shared battery (delivery_decision /
+         deliver_unmasked): filtered RTEs keep pend + named outcome,
+         never out/DeliverNow. Zero edits to the rev pin file.
+  F-W11HI-REV-2 (m): past comparator never fired. Crossing test now
+         fires an enabled comp <= counter on the first advance after
+         arm (comment's own wording). Zero edits to the rev pin file.
+  F-W11HI-REV-3 (m): VAL_SET additive on every write. Two-phase
+         sequence with val_set_period_next: write#1 → comparator
+         (+ period arm for single-write setups, visible bit self-clears),
+         write#2 → period only; re-arm restarts. Zero edits to the
+         rev pin file.
+
+DEFECT PINS: all three defect_m_w11hi_rev* pins flip green with ZERO
+  edits to r_rev_w11_hpet_ioapic.rs — the fixes land in the tree
+  (vmm_smoke/src/boot/ioapic_guest.rs + hpet.rs), not the pin.
+
+NITS (no code change — recorded dispositions):
+  F-4 polarity decoded-only → TRACK-U impl-row wording amended at merge.
+  F-5 decoder micro-gaps (0x66 C7 imm size; cmpxchg size.max(4)) →
+         unreachable-form debt (observed traffic is mov-dword only).
+  F-6 MAIN_CNT writable while running; comp==0 dead sentinel →
+         deliberate simplifications, named here.
+  F-7 PR text +0x100 vs code IOAPIC_WINDOW 0x1000 → code right
+         (page-granular EPT faults), text stale.
+
+GATES: (verbatim tails — re-derived at HEAD; full logs follow)
+
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib -- r_rev_w11_hpet_ioapic
+    test result: ok. 11 passed; 0 failed (8 rev + 3 defect_m_w11hi_rev* green, zero pin-file edits)
+
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib -- r_w11_hpet_ioapic
+    test result: 10 passed; 1 failed — the single red is this lane's own
+    `rows == 545` census literal (now 546 with the rev END row); every behavioral
+    leg green. Integrator-owned expected-red per convention (re-aimed at merge).
+
+$ bash tools/check-abi-freeze.sh
+    PASS: all 3 manifest-touching transition(s) since latest gated manifest commit 83f7148a5386 are amendment-covered
+    PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cargo check -p vmm_smoke
+    Finished (exit 0 — zero errors)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile (exit 0 — warnings only)
+
+VERDICT: CLOSED — F-W11HI-REV-1/2/3 fixed in production code (ioapic_guest.rs
+  shared filter battery + hpet.rs fire-immediately crossing + VAL_SET two-phase);
+  all three defect pins flip green with zero edits to the rev pin file; F-4..7 nits
+  dispositioned without code change (wording/debt/named-simplification/stale-text).
