@@ -11,11 +11,7 @@
 # emulated.
 #
 # Usage: tools/run-e2e-guest-tcg.sh [--debug] [--timeout S] [--memory MiB]
-#        [--log PATH] [--no-build] [--input-file PATH]
-#
-# --input-file: bytes typed into the L1 serial after the guest banner
-# (the host console is multiplexed: vmm_smoke forwards COM1 RX bytes
-# it receives to the guest UART receive path).
+#        [--log PATH] [--no-build]
 set -euo pipefail
 
 project_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -26,7 +22,6 @@ timeout_s=900
 memory_mib=512
 log_path="target/e2e-guest-tcg.log"
 do_build=1
-input_file=""
 cpu_model="${E2E_TCG_CPU:-max,+svm,+npt,+nrip-save}"
 # NRIP-save is not emulated by stock QEMU TCG (TCG_SVM_FEATURES), and
 # the SVM run arm refuses entry without it (P29-R5). E2E_QEMU names a
@@ -41,7 +36,6 @@ while [[ $# -gt 0 ]]; do
         --memory) memory_mib="${2:?}"; shift 2 ;;
         --log) log_path="${2:?}"; shift 2 ;;
         --no-build) do_build=0; shift ;;
-        --input-file) input_file="${2:?}"; shift 2 ;;
         *) echo "unknown arg: $1" >&2; exit 2 ;;
     esac
 done
@@ -102,19 +96,7 @@ fi
 echo "[e2e] $qemu_bin ${qemu_args[*]}" | tee "$log_path"
 
 run_qemu() {
-    if [[ -n "$input_file" ]]; then
-        # Feed typed input once the guest init banner is on the wire.
-        (
-            while ! grep -q "VeridianOS Linux guest init reached\|/ # \|~ # " "$log_path" 2>/dev/null; do
-                sleep 2
-            done
-            sleep 5
-            cat "$input_file"
-            sleep "$timeout_s"
-        ) | timeout "$timeout_s" "$qemu_bin" "${qemu_args[@]}" 2>&1
-    else
-        timeout "$timeout_s" "$qemu_bin" "${qemu_args[@]}" </dev/null 2>&1
-    fi
+    timeout "$timeout_s" "$qemu_bin" "${qemu_args[@]}" </dev/null 2>&1
 }
 
 set +e

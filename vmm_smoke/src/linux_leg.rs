@@ -2233,9 +2233,9 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         vcpu_sreg_write(vcpu_cptr, VCPU_SREG_GS_BASE, p1);
                                 }
                                 con::MsrWrite::Unsupported => {
-                                    // e2e-guest-path: unreachable live -- the
-                                    // syscall MSRs are kernel-owned now and
-                                    // their exits never surface here.
+                                    // e2e-guest-path: the syscall MSRs are
+                                    // kernel-owned; only a refused VMX write
+                                    // (non-canonical) still surfaces here.
                                     unsupported_msr += 1;
                                     if unsupported_msr <= 4 {
                                         print("[vmm_smoke] w4 msr write unsupported ");

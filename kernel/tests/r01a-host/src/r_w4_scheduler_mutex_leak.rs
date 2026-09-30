@@ -414,7 +414,7 @@ mod tests {
         // Central recount cell re-based on this head (+37 kernel/src
         // LoC, all in sched/scheduler.rs).
         assert!(
-            lib.contains("\"recount:kernel_loc\" => \"160_365\"") /* Re-aim (e2e-guest-path): +212 kernel/src LoC / +4 unsafe - kernel-owned guest syscall MSRs + SVM intercept-all posture + EFER door compose + SVM RIP:=NRIP */,
+            lib.contains("\"recount:kernel_loc\" => \"160_396\"") /* Re-aim (e2e-guest-path): +243 kernel/src LoC / +4 unsafe - kernel-owned guest syscall MSRs + SVM intercept-all posture + EFER door compose + SVM RIP:=NRIP + review legs (canonical refusal, string IO, VMRUN retire, CR0 LMA) */,
             "central recount cell not re-based to this head"
         );
         let sidecar = read_anchor(SIDECAR);

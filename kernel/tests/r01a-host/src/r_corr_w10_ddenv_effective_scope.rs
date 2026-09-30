@@ -67,7 +67,7 @@ mod tests {
         }
         // The total and the lane-head cell were always truthful.
         let lib = read_anchor(LIB);
-        assert!(lib.contains("\"160_365\"") /* Re-aim (e2e-guest-path): +212 kernel/src LoC / +4 unsafe - kernel-owned guest syscall MSRs + SVM intercept-all posture + EFER door compose + SVM RIP:=NRIP */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 net -112 (rights-narrowing removal + promoted-case elim) */, "the lane-head recount cell stays");
+        assert!(lib.contains("\"160_396\"") /* Re-aim (e2e-guest-path): +243 kernel/src LoC / +4 unsafe - kernel-owned guest syscall MSRs + SVM intercept-all posture + EFER door compose + SVM RIP:=NRIP + review legs (canonical refusal, string IO, VMRUN retire, CR0 LMA) */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 net -112 (rights-narrowing removal + promoted-case elim) */, "the lane-head recount cell stays");
     }
 
     // ---- F-W10D-REV-2 closure --------------------------------------
@@ -128,7 +128,7 @@ mod tests {
     /// fused-tip recounts.
     #[test]
     fn corr_merged_tip_census() {
-        assert_eq!(crate::current_value("recount:kernel_loc"), "160_365" /* Re-aim (e2e-guest-path): +212 kernel/src LoC / +4 unsafe - kernel-owned guest syscall MSRs + SVM intercept-all posture + EFER door compose + SVM RIP:=NRIP */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 net -112 (rights-narrowing removal + promoted-case elim) */);
+        assert_eq!(crate::current_value("recount:kernel_loc"), "160_396" /* Re-aim (e2e-guest-path): +243 kernel/src LoC / +4 unsafe - kernel-owned guest syscall MSRs + SVM intercept-all posture + EFER door compose + SVM RIP:=NRIP + review legs (canonical refusal, string IO, VMRUN retire, CR0 LMA) */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 net -112 (rights-narrowing removal + promoted-case elim) */);
         let r014 = read_anchor("docs/ring0/R0_14_TCB_STATEMENT.md");
         for val in [
             "fused-tip recount 18,336",

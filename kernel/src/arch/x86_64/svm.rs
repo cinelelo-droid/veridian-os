@@ -1368,7 +1368,15 @@ impl VmcbPage {
                 };
                 self.write_u64(VMCB_SAVE_EFER, (value & !EFER_LMA) | lma | EFER_SVME)
             }
-            36..=38 => self.write_u64(SREG_CR_FIELDS[idx - 36], value),
+            // A CR0 door write re-derives LMA through the EFER arm, so
+            // neither authoring order (EFER then CR0, or PG cleared
+            // later) leaves LMA stale against LME && CR0.PG.
+            36 => {
+                self.write_u64(VMCB_SAVE_CR0, value)?;
+                let efer = self.read_u64(VMCB_SAVE_EFER)?;
+                self.sreg_write(39, efer)
+            }
+            37..=38 => self.write_u64(SREG_CR_FIELDS[idx - 36], value),
             _ => Err(SvmError::VmcbOffsetOutOfRange(idx)),
         }
     }
@@ -1793,7 +1801,7 @@ const MSRPM_RANGE_BYTES: usize = 2048;
 const IOPM_MAP_BYTES: usize = 12 * 1024;
 
 impl SvmInterceptBitmaps {
-    /// Allocate both bitmaps zeroed (intercept nothing) — called from
+    /// Allocate both bitmaps and arm the intercept-all posture — called from
     /// `crate::vm::provision_vm_state` when the Vm selects the SVM
     /// backend.
     pub fn new() -> Result<Self, SvmError> {

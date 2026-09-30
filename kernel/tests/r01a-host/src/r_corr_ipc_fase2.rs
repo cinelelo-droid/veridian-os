@@ -213,7 +213,7 @@ fn corr_evidence_and_bookkeeping() {
         "F-IPC2-REV-1",
         "F-IPC2-REV-2",
         "corr/ipc-fase2",
-        "160_365" /* Re-aim (e2e-guest-path): +212 kernel/src LoC / +4 unsafe - kernel-owned guest syscall MSRs + SVM intercept-all posture + EFER door compose + SVM RIP:=NRIP */ /* Re-aim (merge-corr-ipc-fase3): live recount — verbatim-delivery consolidation */,
+        "160_396" /* Re-aim (e2e-guest-path): +243 kernel/src LoC / +4 unsafe - kernel-owned guest syscall MSRs + SVM intercept-all posture + EFER door compose + SVM RIP:=NRIP + review legs (canonical refusal, string IO, VMRUN retire, CR0 LMA) */ /* Re-aim (merge-corr-ipc-fase3): live recount — verbatim-delivery consolidation */,
         "544" /* Re-aim (merge-corr-ipc-fase2): fused-tip row census */,
     ] {
         assert!(own_row.contains(needle), "corr row missing {needle}");
@@ -272,7 +272,7 @@ fn corr_evidence_and_bookkeeping() {
         "BRANCH: corr/ipc-fase2",
         "VERDICT: CLOSED",
         "GATES:",
-        "160_365" /* Re-aim (e2e-guest-path): +212 kernel/src LoC / +4 unsafe - kernel-owned guest syscall MSRs + SVM intercept-all posture + EFER door compose + SVM RIP:=NRIP */ /* Re-aim (merge-corr-ipc-fase3): live recount — verbatim-delivery consolidation */,
+        "160_396" /* Re-aim (e2e-guest-path): +243 kernel/src LoC / +4 unsafe - kernel-owned guest syscall MSRs + SVM intercept-all posture + EFER door compose + SVM RIP:=NRIP + review legs (canonical refusal, string IO, VMRUN retire, CR0 LMA) */ /* Re-aim (merge-corr-ipc-fase3): live recount — verbatim-delivery consolidation */,
         "corr-ipc-fase2",
     ] {
         assert!(sidecar.contains(needle), "sidecar missing {needle}");

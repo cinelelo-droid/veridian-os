@@ -30,8 +30,10 @@ manifest rebake):
      (vm::service_kernel_owned_msr_exit) before re-entry; a kick
      latched meanwhile still ends the run as Kick. No
      VMCS_CTRL_MSR_BITMAP (r41_1/r41_2 census keeps it absent).
-     vmm_smoke MsrWrite::Unsupported is now unreachable live on both
-     vendors; kept verbatim.
+     A write the host could not load at the next entry (non-canonical
+     LSTAR/CSTAR/KERNEL_GS_BASE, SFMASK[63:32] != 0) is refused and
+     reaches the VMM instead: vmm_smoke MsrWrite::Unsupported is reached
+     only by such a refused VMX write; kept verbatim.
   2. SVM intercept posture: SvmInterceptBitmaps::new arms intercept-all
      IOPM (12 KiB) and MSRPM (3 ranges) except the kernel-owned set
      (VMX parity). The previous zeroed maps intercepted nothing.
@@ -75,10 +77,11 @@ RESULT:
     lib.rs-END allowlists (r_ipc_fase1/2/3, r_rev_w9_native_halt_console)
     admit `r_e2e_guest_path`.
     Re-aims: kernel/src recount 248 / 160,153 / 638 / 141 ->
-    248 / 160,365 / 642 / 141 (+212 LoC, +4 unsafe) swept as code
-    tokens with Re-aim (e2e-guest-path) markers outside quoted needles;
-    R0_14 section 3 rows arch 18,165 -> 18,259, top-level
-    6,350 -> 6,468 / 74 -> 75, total re-aimed; section 3.1 vmx unsafe
+    248 / 160,396 / 642 / 141 (+243 LoC, +4 unsafe; +31 of it the
+    review legs: canonical refusal, string IO, VMRUN retire, CR0 LMA)
+    swept as code tokens with Re-aim (e2e-guest-path) markers outside
+    quoted needles; R0_14 section 3 rows arch 18,165 -> 18,267,
+    top-level 6,350 -> 6,491 / 74 -> 75, total re-aimed; section 3.1 vmx unsafe
     108 -> 110, svm 41 -> 42. Historical sidecar needles kept verbatim.
   check-abi-freeze: FAIL on base tip and lane head alike -- the
     committed manifest's ABI-FREEZE section 12 hash

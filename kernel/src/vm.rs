@@ -2146,6 +2146,10 @@ pub fn kernel_owned_guest_msr_slot(index: u32) -> Option<usize> {
 /// Returns `false` (image untouched) when `exit` is not an MSR access
 /// to the kernel-owned set; otherwise a write lands in the image and a
 /// read returns the image value as `(rax, rdx)` halves via `read_out`.
+/// A write the host could not load at the next entry -- a non-canonical
+/// LSTAR/CSTAR/KERNEL_GS_BASE (48-bit: no LA57 here) or SFMASK with
+/// reserved bits 63:32 set -- is refused (`false`, image untouched):
+/// the exit reaches the VMM, so the host never takes the `#GP`.
 #[cfg_attr(not(feature = "hypervisor-vmx"), allow(dead_code))]
 pub fn service_kernel_owned_msr_exit(
     exit: &VmExit,
@@ -2158,6 +2162,15 @@ pub fn service_kernel_owned_msr_exit(
     let Some(slot) = kernel_owned_guest_msr_slot(index) else {
         return false;
     };
+    let canonical = ((value << 16) as i64 >> 16) as u64 == value;
+    let loadable = match slot {
+        1 | 2 | 4 => canonical,
+        3 => value >> 32 == 0,
+        _ => true,
+    };
+    if write && !loadable {
+        return false;
+    }
     if write {
         image[slot] = value;
         *read_out = None;
@@ -2240,6 +2253,12 @@ pub fn svm_exitcode_to_vmexit(record: &SvmExitRecord) -> VmExit {
                 // carrying it verbatim — the table never invents a size.
                 _ => return VmExit::Unknown { raw: info },
             };
+            // String INS/OUTS (bit 2) moves guest memory the scalar
+            // `Io` shape cannot carry: `Unknown` verbatim, never
+            // reported (or retired) as a scalar access.
+            if info & 0x4 != 0 {
+                return VmExit::Unknown { raw: info };
+            }
             let port = ((info >> 16) & 0xffff) as u16;
             let write = (info & 0x1) == 0;
             let value = if write {
@@ -2746,7 +2765,7 @@ fn svm_vcpu_run(
     // `Kick` with RIP still on the instruction the guest owes, never a
     // silently skipped IN/OUT. `svm_exit_advances_rip` gates it to
     // instruction intercepts with a valid (non-zero, forward) NRIP.
-    if svm_exit_advances_rip(raw_exitcode, record.rip, record.nrip) {
+    if svm_exit_advances_rip(raw_exitcode, record.exitinfo1, record.rip, record.nrip) {
         vmcb.set_guest_rip(record.nrip).map_err(svm_err_to_vmm)?;
     }
     if raw_exitcode == VM_SVM_EXIT_HLT && pause_consumed {
@@ -2762,7 +2781,7 @@ fn svm_vcpu_run(
 /// SHUTDOWN exits retire nothing, and the faulting instruction must
 /// re-run. A zero or non-forward NRIP (no decode) leaves RIP in place.
 #[cfg_attr(not(feature = "hypervisor-svm"), allow(dead_code))]
-pub fn svm_exit_advances_rip(exitcode: u64, rip: u64, nrip: u64) -> bool {
+pub fn svm_exit_advances_rip(exitcode: u64, exitinfo1: u64, rip: u64, nrip: u64) -> bool {
     let instruction_intercept = matches!(
         exitcode,
         VM_SVM_EXIT_CPUID
@@ -2773,6 +2792,7 @@ pub fn svm_exit_advances_rip(exitcode: u64, rip: u64, nrip: u64) -> bool {
             | 0x06f // RDPMC
             | 0x076 // INVD
             | 0x077 // PAUSE
+            | 0x080 // VMRUN (no-op retire: VMX VMLAUNCH/VMRESUME parity)
             | 0x081 // VMMCALL
             | 0x087 // RDTSCP
             | 0x089 // WBINVD
@@ -2780,7 +2800,10 @@ pub fn svm_exit_advances_rip(exitcode: u64, rip: u64, nrip: u64) -> bool {
             | 0x08b // MWAIT
             | 0x08d // XSETBV
     );
-    instruction_intercept && nrip != 0 && nrip > rip && nrip - rip <= 15
+    // String INS/OUTS (exitinfo1 bit 2) is never emulated: decoded as
+    // `Unknown`, it must not retire either.
+    let string_io = exitcode == VM_SVM_EXIT_IOIO && exitinfo1 & 0x4 != 0;
+    instruction_intercept && !string_io && nrip > rip && nrip - rip <= 15
 }
 
 // ─── Phase 30.1 (A-29-1, row 71): the SYS_VCPU_REGS register door ────

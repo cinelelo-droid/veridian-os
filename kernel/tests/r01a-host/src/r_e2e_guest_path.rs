@@ -23,7 +23,7 @@ mod tests {
     use crate::successor_admits;
     use crate::vm::{
         kernel_owned_guest_msr_slot, service_kernel_owned_msr_exit, svm_exit_advances_rip,
-        VmExit, KERNEL_OWNED_GUEST_MSRS, VM_SVM_EXIT_CPUID, VM_SVM_EXIT_HLT, VM_SVM_EXIT_IOIO,
+        svm_exitcode_to_vmexit, SvmExitRecord, VmExit, KERNEL_OWNED_GUEST_MSRS, VM_SVM_EXIT_CPUID, VM_SVM_EXIT_HLT, VM_SVM_EXIT_IOIO,
         VM_SVM_EXIT_MSR, VM_SVM_EXIT_NPF, VM_SVM_EXIT_SHUTDOWN,
     };
 
@@ -100,6 +100,22 @@ mod tests {
         assert!(!service_kernel_owned_msr_exit(&efer, &mut image, &mut out));
         assert!(!service_kernel_owned_msr_exit(&VmExit::Halt, &mut image, &mut out));
         assert_eq!(image, before, "a VMM-owned exit touched the kernel image");
+        // A write the host could not load at the next entry is refused
+        // (reaches the VMM) and leaves the image untouched.
+        for (index, value) in [
+            (0xc000_0082u32, 0x0000_8000_0000_0000u64),
+            (0xc000_0083, 0xffff_7fff_ffff_ffff),
+            (0xc000_0102, 0x0001_0000_0000_0000),
+            (0xc000_0084, 1u64 << 32),
+        ] {
+            let bad = VmExit::Msr { index, write: true, value };
+            assert!(!service_kernel_owned_msr_exit(&bad, &mut image, &mut out), "{index:#x} {value:#x}");
+            assert_eq!(image, before, "a refused write touched the kernel image");
+        }
+        let ok = VmExit::Msr { index: 0xc000_0102, write: true, value: 0xffff_8000_0000_0000 };
+        assert!(service_kernel_owned_msr_exit(&ok, &mut image, &mut out));
+        let star = VmExit::Msr { index: 0xc000_0081, write: true, value: u64::MAX };
+        assert!(service_kernel_owned_msr_exit(&star, &mut image, &mut out), "STAR has no canonical form");
     }
 
     /// VMX arm: the exits are serviced in-kernel inside a re-entry loop
@@ -184,6 +200,9 @@ mod tests {
             "if value & EFER_LME != 0 && cr0 & CR0_PG != 0 {",
             "self.write_u64(VMCB_SAVE_EFER, (value & !EFER_LMA) | lma | EFER_SVME)",
             "const CR0_PG: u64 = 1 << 31;",
+            "36 => {",
+            "self.sreg_write(39, efer)",
+            "37..=38 => self.write_u64(SREG_CR_FIELDS[idx - 36], value),",
         ] {
             assert!(svm.contains(needle), "EFER door lost `{needle}`");
         }
@@ -194,34 +213,56 @@ mod tests {
     /// NRIP only, after the kick fold; the NRIPS gate is untouched.
     #[test]
     fn svm_rip_advance_semantics_and_gate() {
-        for code in [VM_SVM_EXIT_CPUID, VM_SVM_EXIT_HLT, VM_SVM_EXIT_IOIO, VM_SVM_EXIT_MSR, 0x077, 0x081] {
-            assert!(svm_exit_advances_rip(code, 0x1000, 0x1002), "{code:#x} must advance");
+        for code in [VM_SVM_EXIT_CPUID, VM_SVM_EXIT_HLT, VM_SVM_EXIT_IOIO, VM_SVM_EXIT_MSR, 0x077, 0x080, 0x081] {
+            assert!(svm_exit_advances_rip(code, 0, 0x1000, 0x1002), "{code:#x} must advance");
         }
         for code in [VM_SVM_EXIT_NPF, VM_SVM_EXIT_SHUTDOWN, 0x040, 0x04e, 0x060, 0x061] {
-            assert!(!svm_exit_advances_rip(code, 0x1000, 0x1002), "{code:#x} must re-run");
+            assert!(!svm_exit_advances_rip(code, 0, 0x1000, 0x1002), "{code:#x} must re-run");
         }
-        assert!(!svm_exit_advances_rip(VM_SVM_EXIT_CPUID, 0x1000, 0), "zero NRIP");
-        assert!(!svm_exit_advances_rip(VM_SVM_EXIT_CPUID, 0x1000, 0x1000), "non-forward NRIP");
-        assert!(!svm_exit_advances_rip(VM_SVM_EXIT_CPUID, 0x1000, 0x0fff), "backward NRIP");
-        assert!(!svm_exit_advances_rip(VM_SVM_EXIT_CPUID, 0x1000, 0x1010), "> 15-byte insn");
-        assert!(svm_exit_advances_rip(VM_SVM_EXIT_IOIO, 0x1000, 0x100f));
+        assert!(!svm_exit_advances_rip(VM_SVM_EXIT_CPUID, 0, 0x1000, 0), "zero NRIP");
+        assert!(!svm_exit_advances_rip(VM_SVM_EXIT_CPUID, 0, 0x1000, 0x1000), "non-forward NRIP");
+        assert!(!svm_exit_advances_rip(VM_SVM_EXIT_CPUID, 0, 0x1000, 0x0fff), "backward NRIP");
+        assert!(!svm_exit_advances_rip(VM_SVM_EXIT_CPUID, 0, 0x1000, 0x1010), "> 15-byte insn");
+        assert!(svm_exit_advances_rip(VM_SVM_EXIT_IOIO, 0x1, 0x1000, 0x100f));
+        // String INS/OUTS (EXITINFO1 bit 2) is never retired unemulated.
+        assert!(!svm_exit_advances_rip(VM_SVM_EXIT_IOIO, 0x4, 0x1000, 0x1002), "string IO retired");
+        assert!(!svm_exit_advances_rip(VM_SVM_EXIT_IOIO, 0x5, 0x1000, 0x1002), "string IN retired");
+        assert!(svm_exit_advances_rip(VM_SVM_EXIT_CPUID, 0x4, 0x1000, 0x1002), "bit 2 is IOIO-only");
+        // OUTSB to 0x3f8 (size8, string) decodes Unknown, never a scalar Io.
+        let outs = SvmExitRecord {
+            exitcode: VM_SVM_EXIT_IOIO,
+            exitinfo1: (0x3f8 << 16) | 0x10 | 0x4,
+            exitinfo2: 0,
+            exitintinfo: 0,
+            rip: 0x1000,
+            nrip: 0x1002,
+            rax: 0x41,
+            rcx: 0,
+            rdx: 0,
+            vector: 0,
+        };
+        assert!(matches!(svm_exitcode_to_vmexit(&outs), VmExit::Unknown { .. }), "string IO decoded scalar");
+        let outb = SvmExitRecord { exitinfo1: (0x3f8 << 16) | 0x10, ..outs };
+        assert!(matches!(svm_exitcode_to_vmexit(&outb), VmExit::Io { port: 0x3f8, write: true, .. }));
         let vm = read_anchor(VM_RS);
         let run = body_of(&vm, "fn svm_vcpu_run(");
         assert!(run.contains("if !caps.features.nrips {"), "NRIPS gate weakened");
         assert!(run.contains("return Err(VmmError::MissingCapability(\"nrips\"));"));
         let kick = run.find("kick_pending.swap(false, Ordering::AcqRel)").expect("kick fold");
         let adv = run
-            .find("if svm_exit_advances_rip(raw_exitcode, record.rip, record.nrip) {")
+            .find("if svm_exit_advances_rip(raw_exitcode, record.exitinfo1, record.rip, record.nrip) {")
             .expect("advance gone");
         let hlt = run.find("raw_exitcode == VM_SVM_EXIT_HLT && pause_consumed").expect("HLT fold");
         assert!(kick < adv && adv < hlt, "advance must sit after the kick fold, before HLT/pause");
         assert!(run.contains("vmcb.set_guest_rip(record.nrip)"));
     }
 
-    /// The VMM's `Unsupported` row stays verbatim though dead live.
+    /// The VMM's `Unsupported` row stays verbatim; only a refused VMX
+    /// write (non-canonical / reserved bits) still reaches it.
     #[test]
     fn vmm_unsupported_row_kept_verbatim() {
         let c = read_anchor(CONSUMER_RS);
+        assert!(c.contains("Only a VMX write the host cannot load"));
         assert!(c.contains("0xC000_0102 | 0xC000_0081 | 0xC000_0082 | 0xC000_0083 => MsrWrite::Unsupported,"));
         assert!(c.contains("e2e-guest-path (decision a): the `Unsupported` arm is now"));
     }

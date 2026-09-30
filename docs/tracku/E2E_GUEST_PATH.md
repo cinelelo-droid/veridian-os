@@ -58,13 +58,16 @@ Decision (a): kernel-owned guest syscall MSRs, as KVM does.
 | VMX: per-vCPU image exchanged in the IRQ-masked entry window | `vmx.rs` `exchange_guest_syscall_msrs`, `vmxrun.rs` | host SYSCALL/SWAPGS state never visible to the guest and vice versa |
 | VMX: MSR exits for the set serviced in-kernel, guest re-entered | `vm.rs` `VcpuObject::run` VMX arm | a kick latched meanwhile still ends the run as `Kick` |
 | SVM: intercept-all IOPM/MSRPM posture except the kernel-owned set | `svm.rs` `arm_default_posture` | the old zeroed maps intercepted nothing, so guest OUT/WRMSR reached host ports and MSRs |
-| SVM: EFER door write forces SVME and composes LMA | `svm.rs` `sreg_write` idx 39 | fixes the `w4 exit 15 p0=0xffffffff` VMEXIT_INVALID storm and the SHUTDOWN at `rip=0xffffffff8100023b` |
-| SVM: `RIP := NRIP` kernel-side for instruction intercepts | `vm.rs` `svm_exit_advances_rip` | one VMM exit loop serves both vendors |
+| VMX: a write the host cannot load is refused, not serviced | `vm.rs` `service_kernel_owned_msr_exit` | a non-canonical LSTAR/CSTAR/KERNEL_GS_BASE or SFMASK[63:32] != 0 reaches the VMM instead of faulting the host at the next entry |
+| SVM: EFER door write forces SVME and composes LMA; a CR0 door write re-derives LMA | `svm.rs` `sreg_write` idx 39 / idx 36 | fixes the `w4 exit 15 p0=0xffffffff` VMEXIT_INVALID storm and the SHUTDOWN at `rip=0xffffffff8100023b`; neither authoring order leaves LMA stale |
+| SVM: `RIP := NRIP` kernel-side for instruction intercepts (VMRUN retires as a no-op, VMX VMLAUNCH parity) | `vm.rs` `svm_exit_advances_rip` | one VMM exit loop serves both vendors |
+| SVM: string INS/OUTS decodes as `Unknown` and never retires | `vm.rs` `svm_exitcode_to_vmexit` IOIO arm | no string I/O is reported (or skipped) as a scalar access |
 
 No `VCPU_SREG_*` row, no syscall number and no ABI-FREEZE row moves; no
 section 8 amendment, no manifest rebake. `vmm_smoke`'s
-`MsrWrite::Unsupported` arm is now unreachable live on both vendors and is
-kept verbatim (documented in `consumer.rs` / `linux_leg.rs`).
+`MsrWrite::Unsupported` arm is now reached only by a refused VMX write
+(non-canonical / reserved bits) and is kept verbatim (documented in
+`consumer.rs` / `linux_leg.rs`).
 
 Evidence: the patched carrier log carries 26 `w8 msr` lines and zero for
 `0xc0000081..0xc0000084` / `0xc0000102`, while the guest's SYSENTER
