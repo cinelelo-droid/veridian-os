@@ -436,7 +436,9 @@ mod tests {
         let vmxrun = flat(&read_anchor(VMXRUN_RS));
         for needle in [
             "letentry_failed=ctx.reason&(1u64<<31)!=0;",
-            "if!entry_failed{",
+            // Re-aim (w10-linux-guest-console): the advance is gated on
+            // instruction-executed exits — async exits never skip code.
+            "if!entry_failed&&exit_advances_rip(ctx.basic_reason){",
             "let_=vmx::advance_guest_rip();",
             "vmx::sync_regs_from_vmcs(regs,&frame)",
             "ctx.basic_reason==crate::vm::VM_VMX_EXIT_REASON_CR_ACCESS",

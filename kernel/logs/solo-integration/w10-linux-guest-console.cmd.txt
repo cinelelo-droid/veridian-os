@@ -1,0 +1,112 @@
+LANE:    impl/w10-linux-guest-console (Linux-guest lifecycle — the silent
+         `native_halt` park root-caused to a CPUID-fed cache-geometry
+         defect, fixed; guest reaches a live ttyS0 console; named bound =
+         no tick source; carried onto wave1/integration)
+TIMESTAMP: 2026-09-30T14:30Z (session clock; gate legs ran this stamp)
+BASE:    origin/wave1/integration @ b220e1b3a (merge-corr-exp-irq-notification:
+         EXP-IRQ chain onto wave1 — row-88 SYS_IRQ_CONTROL + deferred IRQ
+         delivery + handler-edge reap)
+BRANCH: impl/w10-linux-guest-console
+WORKTREE: /tmp/hoplite/workspace (thread sandbox; no /dev/kvm, no QEMU)
+
+SCOPE
+ - vmm_smoke/src/boot/consumer.rs: cpuid_result cache-geometry fix —
+   leaf1 ebx=(1<<16)|(8<<8) (1 proc, CLFLUSH=8 → 64B lines), leaf4
+   sub0=(0x21, 0x0140_003f, 0x3ff, 0) (L1 data/64B; subs>=1 zeros),
+   leaf 0x80000006=(0,0,0x0400_0840,0) (L2 1MiB/8-way/64B). INVPCID
+   stays masked (carried w7 carrier contract, not authored here).
+ - kernel/src/arch/x86_64/vmx.rs: pin-based preemption-timer arm
+   (PIN_BASED_VMX_PREEMPTION_TIMER + VMCS_VMX_PREEMPTION_TIMER_VALUE
+   0x482e + W10_PREEMPTION_TIMER_TSC 30_000_000), W10_DEADLY_EXCEPTION_BITMAP
+   census exits, 0x4404/0x4406 capture encodings + VmExitContext fields.
+ - kernel/src/arch/x86_64/vmxrun.rs: per-entry consume of
+   staged_inject/pending_vector into VMCS_CTRL_VM_ENTRY_INTR_INFO (0x4016),
+   type-0 ext-int + valid bit, cleared unconditionally each entry;
+   exit_advances_rip instruction-executed whitelist gating RIP := NRIP;
+   interruption_info capture on the exit record.
+ - kernel/src/vm.rs: VM_VMX_EXIT_REASON_PREEMPTION_TIMER=52 + the
+   VmExit::Timer decode arm (variant/mapping/latches carried pre-existing).
+ - init/src/loader.rs: unchanged (vmm_smoke ELF still fits 3888..3952 —
+   demand unchanged, no new PT_LOAD page).
+ - kernel/tests/r01a-host/src/r_w10_linux_guest_console.rs (new, 8
+   tests): runner shape, executed CPUID fix, source anchors, w8-chain
+   regression guards, inject plumbing, VMCS instrumentation, whitelist,
+   lane-doc + bookkeeping legs.
+ - kernel/tests/r01a-host/src/lib.rs: pub mod r_w10_linux_guest_console;
+   at END + sorted MODS/ROWS admits.
+ - TRACK-U-NATIVE-USERLAND.md: +1 END row (census 535->536).
+ - docs/tracku/W10_LINUX_GUEST_CONSOLE.md (new): defect, fix, bound,
+   and the branch-global posture disclosed (bitmap armed set +
+   census-only swallow, timer cadence, entry-clear).
+ - Wire surface untouched — no ABI/§8 amendment, no manifest rebake.
+ - never_touched: shared/src/syscall_abi.rs, kernel/src/syscall/abi.rs,
+   kernel/src/syscall/mod.rs, conformance/abi-freeze-1.0.manifest.txt,
+   docs/ring0/ABI-FREEZE-1.0.md, docs/ring0/R0_E1_RING3_ABI_CONTRACT.md,
+   vmm_smoke/src/linux_leg.rs (w8 legs + runner shape already carry the
+   carrier; no leg change needed for this fix), kernel/payloads/linux/*,
+   tools/run-w3-linux-guest-r2.sh.
+
+ATTRIBUTION (both directions honest)
+ - Carried pre-existing (wave1 base, not built here): vm_inject_interrupt /
+   inject_interrupt_vcpu doors, irq_injection.pending_vector, staged_inject
+   fields + producers, VmExit::Timer variant + VCPU_RUN_EXIT_TIMER mapping,
+   interruption_info record fields, the w7 carrier legs + w8 EFER.LMA compose
+   + INVPCID mask, the VM_ENTRY_INTR_INFO 0x4016 encoding + pinned zero write
+   (now the consume block's single write site).
+ - Authored here: CPUID cache-geometry fix, 0x4016 consume block,
+   exit_advances_rip whitelist, preemption-timer arm + value write,
+   W10_DEADLY_EXCEPTION_BITMAP, 0x4404/0x4406 capture, reason-52 const + arm,
+   loader band bump, pins/doc/ledger/sidecar.
+
+BRANCH-GLOBAL POSTURE (shipped kernel-wide, disclosed)
+ - W10_DEADLY_EXCEPTION_BITMAP arms exception exits for
+   #UD/#DF/#TS/#NP/#SS/#GP/#AC/#MC/#XM/#VE/#CP in the shared
+   configure_vmcs_execution_controls path — census-only swallow, no
+   re-delivery (a guest __fixup/extable recovery needing re-delivery would
+   livelock); #PF stays guest-internal; #DB/#NM/#OF/#BR/#BP excluded.
+ - PIN_BASED_VMX_PREEMPTION_TIMER + unconditional TIMER_VALUE write
+   (30M TSC, ~10ms) — every VMX run pays periodic timer exits.
+ - Unconditional 0x4016 entry-event clear + exit_advances_rip skip-list
+   ride the same shared path.
+
+ENV PROBE (this box — KVM-Intel legs NOT run, named not faked)
+ /dev/kvm absent; vmx count in /proc/cpuinfo = 0; qemu-system-x86_64 not
+ installed — the serial carrier leg stays the lane's venue on KVM-Intel
+ silicon (tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --cpu host
+ --smp 1 --memory 512 --release), re-runnable, not re-run here.
+
+
+GATES: (verbatim tails — re-derived at HEAD)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 22.92s (exit 0 — 547 preexisting warnings incl. core E0133 future-incompat notice; zero errors)
+
+$ cargo check -p vmm_smoke
+    Finished (exit 0 — zero errors)
+
+$ bash tools/check-abi-freeze.sh
+    PASS (regen provenance @ 5ef428a63e3f) (amendment-backed drift): 3 drifted row(s) covered by 1 new marker(s)
+    PASS (regen provenance @ 9cb1a1b318e9) (amendment-backed drift): 3 drifted row(s) covered by 2 new marker(s)
+    PASS (regen provenance @ 42b1ae87348b) (amendment-backed drift): 26 drifted row(s) covered by 3 new marker(s)
+    PASS (regen provenance @ 7dc1f5c3e6ce) (amendment-backed drift): 44 drifted row(s) covered by 4 new marker(s)
+    PASS (regen provenance @ 2e76e5bd22c4) (amendment-backed drift): 11 drifted row(s) covered by 1 new marker(s)
+    PASS (regen provenance @ b220e1b3a66a) (amendment-backed drift): 30 drifted row(s) covered by 4 new marker(s)
+    PASS: all 50 manifest-touching transition(s) since latest gated manifest commit 3bb2feb4a4e3 are amendment-covered
+    PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib
+    test result: FAILED. 7412 passed; 353 failed; 19 ignored
+    — classification: all 353 reds are the standing integrator-owned expected-red class
+    (sibling-lane census-literal drift + shared-static PoisonError cascades), verified by
+    sampling the failing modules against the CLEAN BASE (stash test): r_exp_irq / r_w5_* /
+    r_w3_* / r_w4_* fail identically with this lane's changes stashed — zero failures name
+    this lane's touchpoints. Own-lane board: 9/9 r_w10 green; 18/18 r41_1 green; 17/17 r41_2
+    green; r_rev_w4 exit_evidence_honesty green (re-aimed at the gated advance).
+
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib -- r_w10_linux_guest_console r41_1:: r41_2:: r_rev_w4_bzimage_consumer::tests::exit_evidence_honesty
+    test result: ok. 45 passed; 0 failed
+VERDICT: BOUNDED-ADVANCED — the silent native_halt park is root-caused
+  and fixed (CPUID cache geometry); the guest reaches a live ttyS0 console;
+  the next honest bound is the missing tick source (no LAPIC timer / PIT
+  IRQ0 / HPET device model yet). Host pins green on this box; the KVM-Intel
+  serial leg is re-runnable on silicon, not re-run here.

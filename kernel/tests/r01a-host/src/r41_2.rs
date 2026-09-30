@@ -29,7 +29,9 @@ mod tests {
         VM_VMX_EXIT_REASON_ENTRY_FAILURE_MSR_LOAD, VM_VMX_EXIT_REASON_EPT_MISCONFIG,
         VM_VMX_EXIT_REASON_EPT_VIOLATION, VM_VMX_EXIT_REASON_EXCEPTION_OR_NMI,
         VM_VMX_EXIT_REASON_EXTERNAL_INTERRUPT, VM_VMX_EXIT_REASON_HLT,
-        VM_VMX_EXIT_REASON_IO_INSTRUCTION, VM_VMX_EXIT_REASON_RDMSR,
+        VM_VMX_EXIT_REASON_IO_INSTRUCTION,
+        VM_VMX_EXIT_REASON_PREEMPTION_TIMER,
+        VM_VMX_EXIT_REASON_RDMSR,
         VM_VMX_EXIT_REASON_TRIPLE_FAULT, VM_VMX_EXIT_REASON_WRMSR,
     };
 
@@ -143,9 +145,10 @@ mod tests {
             assert_eq!(twin, value, "{twin} drifted off its documented reason");
         }
         // The expressible alphabet is exactly 6 twins + 8 named reasons.
+        // Re-aim (w10-linux-guest-console): +1 — VM_VMX_EXIT_REASON_PREEMPTION_TIMER (52).
         assert_eq!(
             count(&vm, "const VM_VMX_EXIT_REASON_"),
-            14,
+            15,
             "the VMX reason twin alphabet drifted"
         );
     }
@@ -193,6 +196,12 @@ mod tests {
         );
         let mut r = vmx(VM_VMX_EXIT_REASON_TRIPLE_FAULT);
         assert_eq!(vmx_exit_reason_to_vmexit(&r), VmExit::Shutdown);
+        // Re-aim (w10-linux-guest-console): reason 52 is the preemption-timer
+        // sample exit — mapped to Timer, never Unknown.
+        assert_eq!(
+            vmx_exit_reason_to_vmexit(&vmx(VM_VMX_EXIT_REASON_PREEMPTION_TIMER)),
+            VmExit::Timer
+        );
         r = vmx(VM_VMX_EXIT_REASON_EPT_VIOLATION);
         r.qualification = 1 << 1; // write access
         r.guest_physical_address = 0x2000;
@@ -557,8 +566,9 @@ mod tests {
 
     /// Variant reachability census: which `VmExit` variants each vendor's
     /// alphabet can reach. The union must cover the exit-reason
-    /// alphabet; the door-fold variants ({Pause, Timer,
-    /// NestedPagingFailure, Debug, InvalidInstruction, Kick}) are named
+    /// alphabet; the door-fold variants ({Pause,
+    /// NestedPagingFailure, Debug, InvalidInstruction, Kick} — Timer left
+    /// this set when reason 52 mapped to it) are named
     /// unreachable-from-any-reason — they are produced by the run door's
     /// folds or have no producer on either vendor today.
     #[test]
@@ -626,10 +636,11 @@ mod tests {
         }
         // Union covers every exit-reason-reachable variant; the
         // door-fold/producerless set appears in neither alphabet.
+        // Re-aim (w10-linux-guest-console): TIMER left the door-fold set —
+        // reason 52 maps to it, so it is reachable from the VMX alphabet.
         for door_fold in [
             syscall::VCPU_RUN_EXIT_PAUSE,
             syscall::VCPU_RUN_EXIT_INVALID_INSTRUCTION,
-            syscall::VCPU_RUN_EXIT_TIMER,
             syscall::VCPU_RUN_EXIT_NESTED_PAGING_FAILURE,
             syscall::VCPU_RUN_EXIT_DEBUG,
             syscall::VCPU_RUN_EXIT_KICK,
@@ -711,17 +722,27 @@ mod tests {
         // (the census's negative-grep rows re-pinned at the decode's
         // field sources).
         let vmx_src = read_anchor(VMX_RS);
+        // Re-aim (w10-linux-guest-console): 0x4404/0x4406 + the
+        // VMCS_RO_VM_EXIT_INTERRUPTION_* encodings are provisioned now
+        // (the reason-0 census names the guest fault); 0x640a stays absent.
         for absent in [
-            "0x4404",
             "0x640a",
-            "0x4406",
-            "VMCS_RO_VM_EXIT_INTERRUPTION_INFO",
             "VMCS_RO_GUEST_LINEAR_ADDRESS",
-            "VMCS_RO_VM_EXIT_INTERRUPTION_ERROR_CODE",
         ] {
             assert!(
                 !vmx_src.contains(absent),
                 "vmx.rs gained `{absent}` — the not-decodable verdict is stale"
+            );
+        }
+        for present in [
+            "0x4404",
+            "0x4406",
+            "VMCS_RO_VM_EXIT_INTERRUPTION_INFO",
+            "VMCS_RO_VM_EXIT_INTERRUPTION_ERROR_CODE",
+        ] {
+            assert!(
+                vmx_src.contains(present),
+                "vmx.rs lost `{present}` — the w10 provisioned capture regressed"
             );
         }
     }
@@ -914,7 +935,6 @@ mod tests {
             "VMCS_CTRL_MSR_BITMAP",
             "VMCS_CTRL_VPID",
             "VMCS_CTRL_TSC_OFFSET",
-            "VMCS_RO_VM_EXIT_INTERRUPTION_INFO",
             "VMCS_RO_GUEST_LINEAR_ADDRESS",
             "invept",
         ] {

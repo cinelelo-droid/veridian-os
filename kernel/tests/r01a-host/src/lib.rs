@@ -11403,6 +11403,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_vmm_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_vmm_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_vmm_rev1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_w10_linux_guest_console", /* Re-aim (w10-linux-guest-console): this lane's pin mod admitted sorted */
         "r_w1_dma_unmap_tcg", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-dma-unmap-tcg): this lane's pin mod admitted sorted */
         "r_w1_linux_guest_kvm", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-linux-guest-kvm): lane pin mod admitted sorted */
         // Re-aim (w1-reclaim-thread): this lane's mod admitted sorted.
@@ -12041,6 +12042,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w7-sf-dma-unbind |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w7-sf-dma-unbind): this lane's ledger row admitted sorted */
         "| w7-linux-guest-init |", /* Re-aim (merge-corr-w8-dma-bind-widen): w7-linux-guest-init impl admit restored */
         "| w8-dma-bind-widen |", /* Re-aim (w8-dma-bind-widen): lane ledger row admitted sorted */
+        "| w10-linux-guest-console |", /* Re-aim (w10-linux-guest-console): this lane's ledger row admitted sorted */
         "| w8-sparse-init-null |", /* Re-aim (w8-sparse-init-null): this lane's ledger row admitted sorted */
         "| w9-iommu-nested-shadow |", /* Re-aim (w9-iommu-nested-shadow): lane ledger row admitted sorted */
         "| wave-4-rev |",
@@ -15067,3 +15069,18 @@ pub mod r_rev_exp_irq;
 // kernel/tests/r01a-host/src/r_corr_exp_irq.rs; sidecar at
 // kernel/logs/solo-integration/corr-exp-irq.cmd.txt.
 pub mod r_corr_exp_irq;
+// Lane `w10-linux-guest-console` — the Linux-guest lifecycle lane
+// carried onto wave1/integration: the silent `native_halt` park is a
+// CPUID-fed cache-geometry defect (leaf-1 EBX / leaf-4 / leaf-0x80000006
+// zeroed `x86_cache_alignment` → `kzalloc(0)` → fortify `ud2`), fixed in
+// `vmm_smoke/src/boot/consumer.rs`; plus the VM-entry inject consume
+// (0x4016), the `exit_advances_rip` whitelist, the preemption-timer
+// sampler (reason 52 → `VmExit::Timer`), the 0x4404/0x4406 capture, and
+// the `W10_DEADLY_EXCEPTION_BITMAP` census exits (branch-global posture
+// disclosed in the lane doc). Pins at
+// kernel/tests/r01a-host/src/r_w10_linux_guest_console.rs; lane doc at
+// docs/tracku/W10_LINUX_GUEST_CONSOLE.md; sidecar at
+// kernel/logs/solo-integration/w10-linux-guest-console.cmd.txt.
+// Decl appended at END — every prior END-reaching reader carries
+// the successor_admits hatch.
+pub mod r_w10_linux_guest_console;

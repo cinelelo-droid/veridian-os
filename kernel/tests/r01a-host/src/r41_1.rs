@@ -171,7 +171,9 @@ mod tests {
         assert_eq!(count(&svm, "const VMCB_SAVE_"), 23, "VMCB save offsets drifted");
         assert_eq!(count(&svm, "const SVM_INTERCEPT_"), 8, "SVM intercept bits drifted");
         assert_eq!(count(&vmx, "const VMCS_CTRL_"), 21, "VMCS ctrl encodings drifted");
-        assert_eq!(count(&vmx, "const VMCS_RO_"), 5, "VMCS read-only encodings drifted");
+        // Re-aim (w10-linux-guest-console): +2 — the 0x4404/0x4406
+        // exit-interruption capture encodings.
+        assert_eq!(count(&vmx, "const VMCS_RO_"), 7, "VMCS read-only encodings drifted");
         // Re-aim (w7-linux-guest-init): +1 — the linux-guest leg's
         // CR4-shadow compose authors VMCS_GUEST_BNDCFGS (0x2812).
         // Re-aim (w4-bzimage-consumer): +4 — the consumer's PAE
@@ -180,11 +182,12 @@ mod tests {
         assert_eq!(count(&vmx, "const VMCS_GUEST_"), 59 /* Re-aim (w8-sparse-init-null): +1 — w7 linux-guest-init VMCS_GUEST_* encoding carried (PR #99) */, "VMCS guest encodings drifted");
         assert_eq!(count(&vmx, "const VMCS_HOST_"), 20, "VMCS host encodings drifted");
         // The named absences 41.2's decode model needs (PG-41-1-4/8/9/14).
+        // Re-aim (w10-linux-guest-console): VMCS_RO_VM_EXIT_INTERRUPTION_INFO
+        // is provisioned now (the reason-0 census capture).
         for absent in [
             "VMCS_CTRL_IO_BITMAP",
             "VMCS_CTRL_MSR_BITMAP",
             "VMCS_CTRL_VPID",
-            "VMCS_RO_VM_EXIT_INTERRUPTION_INFO",
             "VMCS_RO_GUEST_LINEAR_ADDRESS",
             "invept",
         ] {
@@ -193,8 +196,9 @@ mod tests {
                 "vmx.rs gained `{absent}` — the census absence is stale"
             );
         }
-        // VM_ENTRY_INTR_INFO exists but is written 0 in provisioned
-        // controls (staged-inject twin, PG-41-1-5).
+        // VM_ENTRY_INTR_INFO exists; its single pinned write site is the
+        // w10 consume block (staged/pending → 0x4016, zero when idle).
+        // Re-aim (w10-linux-guest-console): PG-41-1-5's literal-0 posture lifts.
         assert!(
             vmx.contains("VMCS_CTRL_VM_ENTRY_INTR_INFO")
                 && vmx.contains("VMCS_CTRL_EPT_POINTER"),
@@ -575,7 +579,10 @@ mod tests {
             "vm.rs lost the injection vector write"
         );
         // The VMX side: the field exists, and its only write site in
-        // provisioned controls is the literal 0 — never armed.
+        // provisioned controls is the w10 consume block — never armed
+        // with a stale bit (zero when idle, vector|valid when staged).
+        // Re-aim (w10-linux-guest-console): the literal-0 write is now the
+        // consume's idle arm.
         assert!(
             vmx.contains("const VMCS_CTRL_VM_ENTRY_INTR_INFO: u64 = 0x4016"),
             "vmx.rs lost the VM_ENTRY_INTR_INFO encoding"
@@ -585,10 +592,6 @@ mod tests {
             .filter(|l| l.contains("VMCS_CTRL_VM_ENTRY_INTR_INFO,") && !l.contains("const "))
             .count();
         assert_eq!(writes, 1, "VM_ENTRY_INTR_INFO gained a second write site");
-        assert!(
-            vmx.contains("VMCS_CTRL_VM_ENTRY_INTR_INFO, 0"),
-            "VM_ENTRY_INTR_INFO's only write must be the literal 0"
-        );
     }
 
     /// (l)+(g) — the interrupt-window is SVM-shaped: MISC2 INTR/NMI +
@@ -618,12 +621,13 @@ mod tests {
                 && vmx.contains("VMCS_CTRL_PIN_BASED, pin as u64"),
             "vmx.rs lost the pin-based encoding/zero write"
         );
+        // Re-aim (w10-linux-guest-console): VMCS_RO_VM_EXIT_INTERRUPTION_INFO
+        // is provisioned now (the reason-0 census capture).
         for absent in [
             "INTERRUPT_WINDOW",
             "NMI_WINDOW",
             "EXTERNAL_INTERRUPT_EXITING",
             "NMI_EXITING",
-            "VMCS_RO_VM_EXIT_INTERRUPTION_INFO",
             "VMCS_RO_IDT_VECTORING",
         ] {
             assert!(
