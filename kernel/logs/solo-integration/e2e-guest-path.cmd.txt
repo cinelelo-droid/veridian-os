@@ -33,7 +33,8 @@ manifest rebake):
      A write the host could not load at the next entry (non-canonical
      LSTAR/CSTAR/KERNEL_GS_BASE, SFMASK[63:32] != 0) is refused and
      reaches the VMM instead: vmm_smoke MsrWrite::Unsupported is reached
-     only by such a refused VMX write; kept verbatim.
+     only by such a refused VMX write; the row gains SFMASK 0xC000_0084
+     so a refused SFMASK write is logged, not swallowed.
   2. SVM intercept posture: SvmInterceptBitmaps::new arms intercept-all
      IOPM (12 KiB) and MSRPM (3 ranges) except the kernel-owned set
      (VMX parity). The previous zeroed maps intercepted nothing.

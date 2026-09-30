@@ -519,14 +519,15 @@ pub fn cpuid_result(leaf: u32, _subleaf: u32) -> (u64, u64, u64, u64) {
 /// (`KERNEL_OWNED_GUEST_MSRS` in `kernel/src/vm.rs`): SVM passes them
 /// through the MSRPM onto VMCB save-area state, VMX services the exit
 /// in-kernel and re-enters. Only a VMX write the host cannot load
-/// (non-canonical, reserved bits) is refused there and lands here. The
-/// classifier row stays verbatim for the pinned alphabet.
+/// (non-canonical, reserved bits) is refused there and lands here, so
+/// the row now names SFMASK (0xC000_0084) too: a refused SFMASK write
+/// is counted and logged, not swallowed. Reads of the set never exit.
 pub fn msr_write_kind(msr: u32) -> MsrWrite {
     match msr {
         0xC000_0080 => MsrWrite::Efer,
         0xC000_0100 => MsrWrite::FsBase,
         0xC000_0101 => MsrWrite::GsBase,
-        0xC000_0102 | 0xC000_0081 | 0xC000_0082 | 0xC000_0083 => MsrWrite::Unsupported,
+        0xC000_0102 | 0xC000_0081 | 0xC000_0082 | 0xC000_0083 | 0xC000_0084 => MsrWrite::Unsupported,
         _ => MsrWrite::Swallow,
     }
 }

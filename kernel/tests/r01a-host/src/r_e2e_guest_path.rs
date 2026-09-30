@@ -257,14 +257,23 @@ mod tests {
         assert!(run.contains("vmcb.set_guest_rip(record.nrip)"));
     }
 
-    /// The VMM's `Unsupported` row stays verbatim; only a refused VMX
-    /// write (non-canonical / reserved bits) still reaches it.
+    /// The VMM's `Unsupported` row names the whole kernel-owned set;
+    /// only a refused VMX write (non-canonical / reserved bits) reaches it.
     #[test]
     fn vmm_unsupported_row_kept_verbatim() {
         let c = read_anchor(CONSUMER_RS);
         assert!(c.contains("Only a VMX write the host cannot load"));
-        assert!(c.contains("0xC000_0102 | 0xC000_0081 | 0xC000_0082 | 0xC000_0083 => MsrWrite::Unsupported,"));
+        assert!(c.contains("0xC000_0102 | 0xC000_0081 | 0xC000_0082 | 0xC000_0083 | 0xC000_0084 => MsrWrite::Unsupported,"));
         assert!(c.contains("e2e-guest-path (decision a): the `Unsupported` arm is now"));
+        // Every kernel-owned MSR a refused write can surface is classified
+        // Unsupported (counted + logged), never silently swallowed.
+        for msr in KERNEL_OWNED_GUEST_MSRS {
+            assert_eq!(
+                crate::vmm_boot::consumer::msr_write_kind(msr),
+                crate::vmm_boot::consumer::MsrWrite::Unsupported,
+                "{msr:#x} not Unsupported"
+            );
+        }
     }
 
     /// Carrier evidence, verbatim: stock TCG keeps the pinned refusal;

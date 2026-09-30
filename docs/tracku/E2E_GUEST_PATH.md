@@ -66,7 +66,8 @@ Decision (a): kernel-owned guest syscall MSRs, as KVM does.
 No `VCPU_SREG_*` row, no syscall number and no ABI-FREEZE row moves; no
 section 8 amendment, no manifest rebake. `vmm_smoke`'s
 `MsrWrite::Unsupported` arm is now reached only by a refused VMX write
-(non-canonical / reserved bits) and is kept verbatim (documented in
+(non-canonical / reserved bits); the row gains SFMASK `0xC000_0084` so
+a refused SFMASK write is logged, not swallowed (documented in
 `consumer.rs` / `linux_leg.rs`).
 
 Evidence: the patched carrier log carries 26 `w8 msr` lines and zero for
