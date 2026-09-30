@@ -85,7 +85,7 @@ mod tests {
             "the SYS_ERR_* alphabet grew — extend this census"
         );
         // Every armed refusal sits at or above the floor.
-        let armed: [u64; 24] = /* Re-aim (corr-exp-irq): +4 armed refusals */ [ /* Re-aim (merge-rev-ipc-fase2): union census at merged tip */
+        let armed: [u64; 25] = /* Re-aim (merge-rev-ipc-fase2): union — +SYS_ERR_IPC_WOULD_BLOCK armed refusal at fused tip */ [
             abi::SYS_ERR_IPC_TIMEOUT,
             abi::SYS_ERR_IPC_COPYOUT,
             abi::SYS_ERR_VM_UNSUPPORTED,

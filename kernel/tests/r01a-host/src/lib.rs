@@ -11179,6 +11179,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_exp_irq", /* Re-aim (rev-exp-irq): review pin file admitted sorted */
         "r_rev_ipc_fase0", /* Re-aim (rev-ipc-fase0): review pin mod admitted sorted */
         "r_rev_ipc_fase1", /* Re-aim (rev-ipc-fase1): review pin mod admitted sorted */
+        "r_rev_ipc_fase2", /* Re-aim (rev-ipc-fase2): review pin mod admitted sorted */
         // Re-aim (least-privilege-rev-1): review pin file admitted sorted.
         "r_rev_least_privilege",
 
@@ -11875,6 +11876,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-exp-irq |", /* Re-aim (rev-exp-irq): review ledger row admitted sorted */
         "| rev-ipc-fase0 |", /* Re-aim (rev-ipc-fase0): review ledger row admitted sorted */
         "| rev-ipc-fase1 |", /* Re-aim (rev-ipc-fase1): review ledger row admitted sorted */
+        "| rev-ipc-fase2 |", /* Re-aim (rev-ipc-fase2): review ledger row admitted sorted */
         "| rev-pm-internals-r1 |",
         // Re-aim (rev-pm-register-1): review ledger row admitted sorted.
         "| rev-pm-register-1 |",
@@ -12148,7 +12150,7 @@ pub fn current_value(key: &str) -> &'static str {
         // u17 help row.
         "help:cmp" => "cmp [-s] <a> <b> - byte compare",
         // kernel/src recount (246, 149_637, 574, 138). /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
-        "recount:kernel_loc" => "159_287" /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */, /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip — rev-w9 + exp-revoke chains + corr F-W9INS-REV-1/2 legs fused */ /* Re-aim (merge-rev-ipc-fase2): union census at merged tip */
+        "recount:kernel_loc" => "160_049" /* Re-aim (merge-rev-ipc-fase2): census re-derived at fused tip — ipc-fase2 chain fused onto wave1 (live recount: 248 files / 160_049 LoC / 635 unsafe / 141 asm) */,
         "recount:kernel_loc" => "159_287", /* Re-aim (rev-w9-iommu-nested-shadow): live recount at merged tip — corr-w8-sparse tip 156_440 + w9 chain legs (+647) fused */
         "recount:kernel_loc" => "157_199" /* Re-aim (w9-iommu-nested-shadow): +647 kernel/src LoC at lane head — fl_mappings record + door legs (space.rs +283, iommu/ +351, syscall/ +13 doc rows) */,
         "recount:kernel_loc" => "156_552" /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr legs at merged tip */ /* Re-aim (merge-w7-sf-dma-unbind): live recount at merged tip — iommu-merge tip 155,562 + dma-unbind chain union (+345) */,
@@ -15084,3 +15086,12 @@ pub mod r_corr_exp_irq;
 // docs/tracku/IPC_FASE2.md; sidecar at
 // kernel/logs/solo-integration/ipc-fase2.cmd.txt. Decl appended at END.
 pub mod r_ipc_fase2;
+// `r_rev_ipc_fase2` — hostile review pins for lane `ipc-fase2`
+// (PR #121): SYS_ERR_IPC_WOULD_BLOCK = u64::MAX-21 collides with the
+// fused SYS_ERR_IRQ band (SYS_ERR_IRQ_VECTOR owns MAX-21); the
+// lapse-floor re-point is contested and must follow the renumber;
+// stale row-88-parked claims land on an armed row. Defect pins assert
+// the FIXED shape — expected-red on this head. Review doc
+// docs/reviews/REVIEW_IPC_FASE2.md; sidecar
+// kernel/logs/solo-integration/rev-ipc-fase2.cmd.txt. Decl at END.
+pub mod r_rev_ipc_fase2;
