@@ -908,7 +908,7 @@ mod tests {
         let audit = read_anchor("docs/audit/AUDIT-LLM-1.md");
         assert!(audit.contains("F-LLM-1-9"));
         let corr = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
-        assert!(corr.contains("merged truth") || corr.contains("160_153" /* Re-aim (merge-corr-ipc-fase3): live recount — verbatim-delivery consolidation */));
+        assert!(corr.contains("merged truth") || corr.contains("160_365" /* Re-aim (e2e-guest-path): +212 kernel/src LoC / +4 unsafe - kernel-owned guest syscall MSRs + SVM intercept-all posture + EFER door compose + SVM RIP:=NRIP */ /* Re-aim (merge-corr-ipc-fase3): live recount — verbatim-delivery consolidation */));
     }
 }
 // Re-aim (init-r1-corr)

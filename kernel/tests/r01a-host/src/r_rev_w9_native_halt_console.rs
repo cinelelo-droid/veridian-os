@@ -198,7 +198,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 553, /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-w9-native-halt-console): integ 532 + impl row + rev row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+            rows, 554 /* Re-aim (e2e-guest-path): +1 - this lane's END row */, /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-w9-native-halt-console): integ 532 + impl row + rev row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
             "TRACK-U `| ` rows drifted"
         );
         assert!(ledger.contains("| w9-native-halt-console |"), "impl row missing");
@@ -214,7 +214,7 @@ mod tests {
         assert!(successor_admits("| rev-w9-native-halt-console |"));
         let lib = read_anchor(LIB_RS);
         assert!(
-            lib.trim_end().ends_with("pub mod r_rev_w9_native_halt_console;") || lib.trim_end().ends_with("pub mod r_corr_w9_native_halt_console;") || lib.trim_end().ends_with("pub mod r_rev_ipc_fase2;") || lib.trim_end().ends_with("pub mod r_corr_ipc_fase2;") || lib.trim_end().ends_with("pub mod r_w11_hpet_ioapic;") || lib.trim_end().ends_with("pub mod r_rev_w11_hpet_ioapic;") || lib.trim_end().ends_with("pub mod r_corr_w11_hpet_ioapic;") || lib.trim_end().ends_with("pub mod r_w11_virtio_blk;") || lib.trim_end().ends_with("pub mod r_rev_w11_virtio_blk;") || lib.trim_end().ends_with("pub mod r_corr_w11_virtio_blk;") || lib.trim_end().ends_with("pub mod r_ipc_fase3;") || lib.trim_end().ends_with("pub mod r_rev_ipc_fase3;") || lib.trim_end().ends_with("pub mod r_corr_ipc_fase3;") /* Re-aim (merge-corr-ipc-fase3): ipc-fase3 chain decls admit */ /* Re-aim (merge-corr-w11-virtio-blk): vblk chain decls admit */ /* Re-aim (merge-corr-w11-hpet-ioapic): hpet chain decls admit */ /* Re-aim (merge-corr-ipc-fase2): ipc-fase2 chain decls admit */,
+            lib.trim_end().ends_with("pub mod r_rev_w9_native_halt_console;") || lib.trim_end().ends_with("pub mod r_corr_w9_native_halt_console;") || lib.trim_end().ends_with("pub mod r_rev_ipc_fase2;") || lib.trim_end().ends_with("pub mod r_corr_ipc_fase2;") || lib.trim_end().ends_with("pub mod r_w11_hpet_ioapic;") || lib.trim_end().ends_with("pub mod r_rev_w11_hpet_ioapic;") || lib.trim_end().ends_with("pub mod r_corr_w11_hpet_ioapic;") || lib.trim_end().ends_with("pub mod r_w11_virtio_blk;") || lib.trim_end().ends_with("pub mod r_rev_w11_virtio_blk;") || lib.trim_end().ends_with("pub mod r_corr_w11_virtio_blk;") || lib.trim_end().ends_with("pub mod r_ipc_fase3;") || lib.trim_end().ends_with("pub mod r_rev_ipc_fase3;") || lib.trim_end().ends_with("pub mod r_corr_ipc_fase3;") || lib.trim_end().ends_with("pub mod r_e2e_guest_path;") /* Re-aim (e2e-guest-path): this lane's decl admitted at lib.rs END */ /* Re-aim (merge-corr-ipc-fase3): ipc-fase3 chain decls admit */ /* Re-aim (merge-corr-w11-virtio-blk): vblk chain decls admit */ /* Re-aim (merge-corr-w11-hpet-ioapic): hpet chain decls admit */ /* Re-aim (merge-corr-ipc-fase2): ipc-fase2 chain decls admit */,
             "rev decl must be the lib.rs END row"
         );
         let sd = read_anchor(SIDECAR);

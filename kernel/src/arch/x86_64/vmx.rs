@@ -45,6 +45,29 @@ fn restore_kernel_gs_base_after_launch() {
         unsafe { write_msr(IA32_KERNEL_GS_BASE, saved) };
     }
 }
+/// e2e-guest-path: exchange the kernel-owned guest syscall MSRs
+/// (`crate::vm::KERNEL_OWNED_GUEST_MSRS` order) -- write `load`, return
+/// the values the MSRs held. VM exit restores none of them
+/// (IA32_KERNEL_GS_BASE included, F-E3-2), so the run arm calls it
+/// twice inside one IRQ-masked window around the entry asm:
+/// `host = exchange(guest)` before, `guest = exchange(host)` after. No
+/// host interrupt ever observes guest SYSCALL/SWAPGS state, and a guest
+/// SWAPGS exchanges with the guest's own KERNEL_GS_BASE, never the
+/// host's.
+///
+/// # Safety
+/// Interrupts must stay disabled from the first exchange until the
+/// second returns.
+pub(crate) unsafe fn exchange_guest_syscall_msrs(load: &[u64; 5]) -> [u64; 5] {
+    let mut held = [0u64; 5];
+    for (i, &msr) in crate::vm::KERNEL_OWNED_GUEST_MSRS.iter().enumerate() {
+        unsafe {
+            held[i] = read_msr(msr);
+            write_msr(msr, load[i]);
+        }
+    }
+    held
+}
 const IA32_EFER: u32 = 0xc000_0080;
 const IA32_STAR: u32 = 0xc000_0081;
 const IA32_LSTAR: u32 = 0xc000_0082;
@@ -341,6 +364,10 @@ pub struct Vmcs {
     /// run arm applies at every entry (full image at first entry,
     /// door-dirty fields on resumes, synced back post-exit).
     pub(crate) sregs: crate::vm::VcpuSregImage,
+    /// e2e-guest-path: the kernel-owned guest syscall MSR image in
+    /// `crate::vm::KERNEL_OWNED_GUEST_MSRS` order (reset value 0) --
+    /// loaded into the MSRs for each entry, stored back after the exit.
+    pub(crate) guest_syscall_msrs: [u64; 5],
 }
 
 #[derive(Debug)]
@@ -571,6 +598,7 @@ impl Vmcs {
             // windows so a pre-first-entry door read returns exactly
             // what the first `vmlaunch` will enter with.
             sregs: sregs_real_mode_seed(),
+            guest_syscall_msrs: [0; 5],
         })
     }
 

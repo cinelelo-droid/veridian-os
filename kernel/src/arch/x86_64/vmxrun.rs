@@ -279,9 +279,16 @@ pub(crate) fn vcpu_run(
         if first_entry { "vmlaunch" } else { "vmresume" },
         vmcs.phys().as_u64()
     );
+    // e2e-guest-path: the kernel-owned guest syscall MSRs switch in and
+    // out inside each IRQ-masked entry window (`crate::vm::
+    // KERNEL_OWNED_GUEST_MSRS`), the VMX twin of SVM's VMLOAD/VMSAVE.
+    let guest_msrs = &mut vmcs.guest_syscall_msrs;
     let status = if first_entry {
         crate::arch::x86_64::interrupts::without_interrupts(|| unsafe {
-            vmx::vmlaunch_entry(&regs.frame)
+            let host_msrs = vmx::exchange_guest_syscall_msrs(guest_msrs);
+            let status = vmx::vmlaunch_entry(&regs.frame);
+            *guest_msrs = vmx::exchange_guest_syscall_msrs(&host_msrs);
+            status
         })
     } else {
         // The resume program is the regs image's frame — synced to the
@@ -289,7 +296,10 @@ pub(crate) fn vcpu_run(
         // is always the authoritative GPR block; VMX keeps no
         // VMCS-resident GPR state.
         crate::arch::x86_64::interrupts::without_interrupts(|| unsafe {
-            vmx::vmresume_entry(&regs.frame)
+            let host_msrs = vmx::exchange_guest_syscall_msrs(guest_msrs);
+            let status = vmx::vmresume_entry(&regs.frame);
+            *guest_msrs = vmx::exchange_guest_syscall_msrs(&host_msrs);
+            status
         })
     };
     crate::serial_println!("[HYP] VM-entry returned status={:#x}", status);

@@ -1621,7 +1621,31 @@ impl VcpuObject {
                     // the r41_1 run-gate census binds that literal
                     // verbatim in this fn until the integrator's
                     // batched census re-aim lands.
-                    crate::arch::x86_64::vmxrun::vcpu_run(vcpu, vm, gmem, cpu, vmcs, regs)
+                    //
+                    // e2e-guest-path: MSR exits for the kernel-owned
+                    // guest syscall set are serviced here and the guest
+                    // re-entered -- they never reach the VMM. A kick
+                    // latched meanwhile ends the loop as `Kick` (the
+                    // exit-fold consume: the arm did run).
+                    loop {
+                        let exit =
+                            crate::arch::x86_64::vmxrun::vcpu_run(vcpu, vm, gmem, cpu, vmcs, regs)?;
+                        let mut read_out = None;
+                        if !service_kernel_owned_msr_exit(
+                            &exit,
+                            &mut vmcs.guest_syscall_msrs,
+                            &mut read_out,
+                        ) {
+                            break Ok(exit);
+                        }
+                        if let Some((rax, rdx)) = read_out {
+                            regs.frame.rax = rax;
+                            regs.frame.rdx = rdx;
+                        }
+                        if unsafe { (*vcpu).kick_pending.swap(false, Ordering::AcqRel) } {
+                            break Ok(VmExit::Kick);
+                        }
+                    }
                 }
                 #[cfg(feature = "hypervisor-svm")]
                 VcpuBackendState::Svm { vmcb, asid, frame } => {
@@ -2086,6 +2110,62 @@ pub const VM_SVM_EXIT_HLT: u64 = 0x078;
 pub const VM_SVM_EXIT_IOIO: u64 = 0x07b;
 /// Twin of `svm.rs::SVM_EXIT_MSR`.
 pub const VM_SVM_EXIT_MSR: u64 = 0x07c;
+
+/// e2e-guest-path (decision (a), kernel-owned guest syscall MSRs): the
+/// architectural state the hardware switches between host and guest on
+/// VM exit/entry, as KVM does -- STAR, LSTAR, CSTAR, SFMASK and
+/// KERNEL_GS_BASE. Guest SYSCALL/SWAPGS need these live, and no
+/// `VCPU_SREG_*` door expresses them (the W4 bound), so the kernel owns
+/// them per vCPU instead of the VMM:
+/// - SVM: VMLOAD/VMSAVE in `svm_vmrun_stub` already switch the set, and
+///   the provisioned MSRPM passes it through (no exit).
+/// - VMX: `vmxrun::vcpu_run` loads the per-vCPU image into the MSRs
+///   inside the IRQ-masked entry window and stores it back after the
+///   exit; the unconditional MSR exits for the set are serviced
+///   in-kernel against that image (`service_kernel_owned_msr_exit`)
+///   and never reach the VMM.
+/// Observable: RDMSR/WRMSR exits for these indices no longer surface
+/// through `SYS_VCPU_RUN`. No ABI row moves.
+#[cfg_attr(not(any(feature = "hypervisor-vmx", feature = "hypervisor-svm")), allow(dead_code))]
+pub const KERNEL_OWNED_GUEST_MSRS: [u32; 5] = [
+    0xc000_0081, // IA32_STAR
+    0xc000_0082, // IA32_LSTAR
+    0xc000_0083, // IA32_CSTAR
+    0xc000_0084, // IA32_SFMASK
+    0xc000_0102, // IA32_KERNEL_GS_BASE
+];
+
+/// Slot of `index` in `KERNEL_OWNED_GUEST_MSRS`, or `None` for an MSR
+/// the VMM owns.
+#[cfg_attr(not(feature = "hypervisor-vmx"), allow(dead_code))]
+pub fn kernel_owned_guest_msr_slot(index: u32) -> Option<usize> {
+    KERNEL_OWNED_GUEST_MSRS.iter().position(|&m| m == index)
+}
+
+/// Service one MSR exit against the per-vCPU kernel-owned image.
+/// Returns `false` (image untouched) when `exit` is not an MSR access
+/// to the kernel-owned set; otherwise a write lands in the image and a
+/// read returns the image value as `(rax, rdx)` halves via `read_out`.
+#[cfg_attr(not(feature = "hypervisor-vmx"), allow(dead_code))]
+pub fn service_kernel_owned_msr_exit(
+    exit: &VmExit,
+    image: &mut [u64; 5],
+    read_out: &mut Option<(u64, u64)>,
+) -> bool {
+    let VmExit::Msr { index, write, value } = *exit else {
+        return false;
+    };
+    let Some(slot) = kernel_owned_guest_msr_slot(index) else {
+        return false;
+    };
+    if write {
+        image[slot] = value;
+        *read_out = None;
+    } else {
+        *read_out = Some((image[slot] & 0xffff_ffff, image[slot] >> 32));
+    }
+    true
+}
 /// Twin of `svm.rs::SVM_EXIT_SHUTDOWN`.
 pub const VM_SVM_EXIT_SHUTDOWN: u64 = 0x07f;
 /// Twin of `svm.rs::SVM_EXIT_NPF`.
@@ -2659,10 +2739,48 @@ fn svm_vcpu_run(
     // entry is the `VmExit::Pause` the door contract pairs with
     // `SYS_VCPU_PAUSE` — the SVM fold now reports it (the ModelOnly
     // arm always did); an unpaused HLT stays `Halt`.
+    // e2e-guest-path: the VMX arm's W1 semantic on the SVM vendor --
+    // the arm moves the guest past the exited instruction (the A-29-1
+    // `RIP := NRIP` contract, kernel-side), so one VMM exit loop serves
+    // both vendors. Placed after the kick fold: a kicked run reports
+    // `Kick` with RIP still on the instruction the guest owes, never a
+    // silently skipped IN/OUT. `svm_exit_advances_rip` gates it to
+    // instruction intercepts with a valid (non-zero, forward) NRIP.
+    if svm_exit_advances_rip(raw_exitcode, record.rip, record.nrip) {
+        vmcb.set_guest_rip(record.nrip).map_err(svm_err_to_vmm)?;
+    }
     if raw_exitcode == VM_SVM_EXIT_HLT && pause_consumed {
         return Ok(VmExit::Pause);
     }
     Ok(svm_exitcode_to_vmexit(&record))
+}
+
+/// e2e-guest-path: whether an SVM exit retired a guest instruction whose
+/// `RIP := NRIP` advance is valid -- the SVM twin of `vmxrun.rs`'s
+/// `exit_advances_rip`. Only instruction intercepts qualify (APM 24593
+/// 15.7.1: NRIP is saved for them); exception, INTR/NMI/VINTR, NPF and
+/// SHUTDOWN exits retire nothing, and the faulting instruction must
+/// re-run. A zero or non-forward NRIP (no decode) leaves RIP in place.
+#[cfg_attr(not(feature = "hypervisor-svm"), allow(dead_code))]
+pub fn svm_exit_advances_rip(exitcode: u64, rip: u64, nrip: u64) -> bool {
+    let instruction_intercept = matches!(
+        exitcode,
+        VM_SVM_EXIT_CPUID
+            | VM_SVM_EXIT_HLT
+            | VM_SVM_EXIT_IOIO
+            | VM_SVM_EXIT_MSR
+            | 0x06e // RDTSC
+            | 0x06f // RDPMC
+            | 0x076 // INVD
+            | 0x077 // PAUSE
+            | 0x081 // VMMCALL
+            | 0x087 // RDTSCP
+            | 0x089 // WBINVD
+            | 0x08a // MONITOR
+            | 0x08b // MWAIT
+            | 0x08d // XSETBV
+    );
+    instruction_intercept && nrip != 0 && nrip > rip && nrip - rip <= 15
 }
 
 // ─── Phase 30.1 (A-29-1, row 71): the SYS_VCPU_REGS register door ────

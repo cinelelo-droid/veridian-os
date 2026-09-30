@@ -1,0 +1,92 @@
+TIMESTAMP: 2026-09-30 UTC
+BASE: wave1/integration @a7ca99ea6 (merge-sweep(ipc-fase3,wip) tip;
+      branched @149f2e06b, fast-forwarded). Not stacked on
+      impl/w12-guest-clock (dac8d8ceb) -- the clock lane is not redone.
+BRANCH: feat/e2e-guest-path (lane e2e-guest-path)
+DOC: docs/tracku/E2E_GUEST_PATH.md
+PINS: kernel/tests/r01a-host/src/r_e2e_guest_path.rs (decl at lib.rs END)
+VERDICT: PARKED at the deepest honest point -- the Alpine 6.6.14-0-virt
+         guest boots on the VeridianOS SVM arm (TCG carrier) to
+         "tsc: Marking TSC unstable due to could not calculate TSC khz"
+         and spins at guest RIP=ffffffff810023e8 RFL=00000246 (IF=1),
+         waiting for a timer tick no model delivers. Same stall point
+         as the committed nested-VMX-KVM-Intel carrier log
+         (kernel/logs/w11-virtio-blk/carrier-release.host-smp1-m512.log).
+         "init runs" and "shell echoes" stay parked verbatim until a
+         KVM-Intel host with nested VMX exists. Host pins are the
+         ceiling of proof past the stall.
+
+OBSERVABLE CHANGES (no ABI row moves, no section 8 amendment, no
+manifest rebake):
+  1. Decision (a) -- kernel-owned guest syscall MSRs
+     (KERNEL_OWNED_GUEST_MSRS: 0xc0000081 STAR, 0xc0000082 LSTAR,
+     0xc0000083 CSTAR, 0xc0000084 SFMASK, 0xc0000102 KERNEL_GS_BASE).
+     RDMSR/WRMSR exits for these indices NO LONGER reach vmm_smoke
+     through SYS_VCPU_RUN. SVM: MSRPM pass-through onto the
+     VMLOAD/VMSAVE-switched VMCB state. VMX: the per-vCPU image is
+     exchanged inside the IRQ-masked entry window
+     (vmx::exchange_guest_syscall_msrs, both vmlaunch and vmresume),
+     and the unconditional MSR exits for the set are serviced in-kernel
+     (vm::service_kernel_owned_msr_exit) before re-entry; a kick
+     latched meanwhile still ends the run as Kick. No
+     VMCS_CTRL_MSR_BITMAP (r41_1/r41_2 census keeps it absent).
+     vmm_smoke MsrWrite::Unsupported is now unreachable live on both
+     vendors; kept verbatim.
+  2. SVM intercept posture: SvmInterceptBitmaps::new arms intercept-all
+     IOPM (12 KiB) and MSRPM (3 ranges) except the kernel-owned set
+     (VMX parity). The previous zeroed maps intercepted nothing.
+  3. SVM EFER door write (sreg idx 39) forces EFER.SVME (guest
+     SVME=0 is a VMRUN consistency failure -> VMEXIT_INVALID; this was
+     the "w4 exit 15 p0=0xffffffff" x4097 storm) and composes LMA from
+     LME && CR0.PG as the VMX sreg_effective EFER arm does (the
+     verbatim 0x901 write dropped LMA under CS.L -> SHUTDOWN at
+     rip=0xffffffff8100023b). The door reads back the VMCB word.
+  4. SVM RIP := NRIP kernel-side for instruction intercepts
+     (vm::svm_exit_advances_rip; nonzero forward NRIP within 15 bytes),
+     after the kick fold. NRIPS gate in svm_vcpu_run (DQ-29-1 /
+     P29-R5) untouched.
+
+CARRIER (emulated silicon, NOT KVM-Intel evidence): no /dev/kvm, no
+vmx flag in the sandbox. tools/run-e2e-guest-tcg.sh, QEMU 8.2.2
+-accel tcg -cpu max,+svm,+npt,+nrip-save, OVMF, -m 512M -smp 1.
+  stock QEMU: kernel/logs/e2e-guest-path/carrier-stock-qemu.tcg-svm.log
+    (sha256 d3a333f9423f517e) -- "[SVM] feature nrips=false",
+    "[VMM] VCPU_RUN refused: nrips" (pinned refusal, gate kept).
+  patched QEMU (E2E_QEMU=<built binary>; patch
+    kernel/logs/e2e-guest-path/qemu-tcg-nrips.patch, sha256
+    1338cb188c46b4f2 -- NRIP-save + stage-2 NPT walk with guest paging
+    off): kernel/logs/e2e-guest-path/carrier-patched-qemu.tcg-svm.log
+    (sha256 5b342c37109294f4) + stall-regs.txt (sha256
+    68c061b8f3f3ff89). Smoke blob CPUID -> IO -> MSR -> MSR -> NPF;
+    Linux leg: 26 "w8 msr" lines, zero for the kernel-owned set.
+
+GATES:    cd / && RUST_MIN_STACK=16777216 cargo test
+          --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+          bash tools/check-abi-freeze.sh
+          cargo check -p veridian-kernel --target x86_64-unknown-none
+
+RESULT:
+  host suite: base tip a7ca99ea6 = 7824 passed; 125 failed; 19 ignored
+    (root fails remain under sweep).
+    Lane head = 7834 passed; 125 failed; 19 ignored -- the same 125
+    failures, same test names, zero added, zero fixed; +10 = the lane's own r_e2e_guest_path pins.
+    TRACK-U row census 553 -> 554 (+1: this lane's END row) swept as
+    code tokens with Re-aim (e2e-guest-path) markers; the four
+    lib.rs-END allowlists (r_ipc_fase1/2/3, r_rev_w9_native_halt_console)
+    admit `r_e2e_guest_path`.
+    Re-aims: kernel/src recount 248 / 160,153 / 638 / 141 ->
+    248 / 160,365 / 642 / 141 (+212 LoC, +4 unsafe) swept as code
+    tokens with Re-aim (e2e-guest-path) markers outside quoted needles;
+    R0_14 section 3 rows arch 18,165 -> 18,259, top-level
+    6,350 -> 6,468 / 74 -> 75, total re-aimed; section 3.1 vmx unsafe
+    108 -> 110, svm 41 -> 42. Historical sidecar needles kept verbatim.
+  check-abi-freeze: FAIL on base tip and lane head alike -- the
+    committed manifest's ABI-FREEZE section 12 hash
+    (348a2244c09d8fbe) != regenerated (06ed75f37aa53e08); drift
+    landed at a7ca99ea6. The lane's regenerated manifest is
+    byte-identical to the base's: zero lane drift. Not rebaked
+    (decision a: no manifest rebake).
+  cargo check -p veridian-kernel --target x86_64-unknown-none: clean,
+    544 warnings (base 548); + hypervisor-svm: clean, 551 (base 551);
+    + r02b-i1-logical-topology,pci-program,iommu-program-confirm,
+    hypervisor-vmx: clean, 1045 (base 1049). No new warning.

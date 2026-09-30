@@ -144,6 +144,7 @@ const SVM_EXIT_INVALID: u64 = u64::MAX;
 const CR0_PE: u64 = 1 << 0;
 const CR0_ET: u64 = 1 << 4;
 const CR0_NE: u64 = 1 << 5;
+const CR0_PG: u64 = 1 << 31;
 const CR4_MCE: u64 = 1 << 6;
 const DR6_RESET: u64 = 0xffff_0ff0;
 const DR7_RESET: u64 = 0x400;
@@ -1344,7 +1345,30 @@ impl VmcbPage {
                     self.write_u32(block + 4, value as u32)
                 }
             }
-            36..=39 => self.write_u64(SREG_CR_FIELDS[idx - 36], value),
+            // e2e-guest-path: guest `EFER.SVME = 0` is a VMRUN
+            // consistency failure (APM 24593 15.5.1 -> VMEXIT_INVALID),
+            // the SVM twin of the VMX CR0/CR4 fixed-bit clamps. A door
+            // EFER write (the w4 flat-32 authoring writes 0) keeps SVME
+            // armed, exactly as `set_guest_boot_real_mode` does. The
+            // door reads back the clamped VMCB word (the VMX CR0/CR4
+            // door reads its clamped fields the same way).
+            // LMA is composed as the VMX `sreg_effective` EFER arm does
+            // (W7 corr): a door/guest `wrmsr` word carries SCE/LME/NXE
+            // but never LMA, and hardware derives it from LME && CR0.PG
+            // -- landing the word verbatim while the guest is already in
+            // IA-32e (observed: the decompressed kernel's `0x901` at
+            // rip=0xffffffff8100023b) drops LMA under CS.L and the next
+            // VMRUN runs 64-bit code in legacy mode -> SHUTDOWN.
+            39 => {
+                let cr0 = self.read_u64(VMCB_SAVE_CR0)?;
+                let lma = if value & EFER_LME != 0 && cr0 & CR0_PG != 0 {
+                    EFER_LMA
+                } else {
+                    0
+                };
+                self.write_u64(VMCB_SAVE_EFER, (value & !EFER_LMA) | lma | EFER_SVME)
+            }
+            36..=38 => self.write_u64(SREG_CR_FIELDS[idx - 36], value),
             _ => Err(SvmError::VmcbOffsetOutOfRange(idx)),
         }
     }
@@ -1739,10 +1763,19 @@ pub(crate) fn lapic_exit_vector() -> u8 {
 /// (P29-R6, R0.5 §2.1). The IOPM is one bit per 16-bit port (the
 /// architectural 12 KiB map inside a 16 KiB allocation); the MSRPM is
 /// two bits per MSR over three architectural 8K-MSR ranges — read bit at
-/// position `2*(msr & 3)`, write at `+1` (APM 24593 §15.11). Zeroed at
-/// provisioning = intercept nothing; `SYS_VM_SET_*_INTERCEPT` programs
-/// bits at control-plane time so the run arm only points the VMCB at the
-/// pages.
+/// position `2*(msr & 3)`, write at `+1` (APM 24593 §15.11).
+///
+/// e2e-guest-path: provisioning arms the VMX-parity posture -- every
+/// port and every MSR intercepts (the VMX arm's
+/// `CPU_BASED_UNCOND_IO_EXITING` + no-MSR-bitmap twin), except the
+/// kernel-owned guest syscall set `crate::vm::KERNEL_OWNED_GUEST_MSRS`,
+/// which passes through: VMLOAD/VMSAVE in `svm_vmrun_stub` already
+/// switch STAR/LSTAR/CSTAR/SFMASK/KERNEL_GS_BASE between host and
+/// guest, so a guest write lands in the guest image and a host exit
+/// restores the host's. (The previous zeroed map intercepted nothing:
+/// a guest `out`/`wrmsr` reached host ports and host MSRs directly.)
+/// `SYS_VM_SET_*_INTERCEPT` still programs bits at control-plane time;
+/// under the armed posture it is idempotent over-coverage.
 #[derive(Debug)]
 pub struct SvmInterceptBitmaps {
     iopm: SvmPage,
@@ -1755,16 +1788,39 @@ pub struct SvmInterceptBitmaps {
 const MSRPM_RANGE_BASES: [u32; 3] = [0x0, 0xc000_0000, 0xc001_0000];
 const MSRPM_RANGE_MSRS: u32 = 0x2000;
 const MSRPM_RANGE_BYTES: usize = 2048;
+/// The architectural IOPM span: 64 Ki ports + the trailing byte pair a
+/// multi-byte access at the top port reads (APM 24593 15.10.1: 12 KiB).
+const IOPM_MAP_BYTES: usize = 12 * 1024;
 
 impl SvmInterceptBitmaps {
     /// Allocate both bitmaps zeroed (intercept nothing) — called from
     /// `crate::vm::provision_vm_state` when the Vm selects the SVM
     /// backend.
     pub fn new() -> Result<Self, SvmError> {
-        Ok(Self {
+        let mut maps = Self {
             iopm: SvmPage::new_zeroed_order("vm-iopm", IOPM_ORDER)?,
             msrpm: SvmPage::new_zeroed_order("vm-msrpm", MSRPM_ORDER)?,
-        })
+        };
+        maps.arm_default_posture()?;
+        Ok(maps)
+    }
+
+    /// e2e-guest-path: intercept every port and every MSR in the three
+    /// programmable ranges, then pass the kernel-owned guest syscall
+    /// set through (VMLOAD/VMSAVE-switched state).
+    fn arm_default_posture(&mut self) -> Result<(), SvmError> {
+        unsafe {
+            core::ptr::write_bytes(self.iopm.virt as *mut u8, 0xff, IOPM_MAP_BYTES);
+            core::ptr::write_bytes(
+                self.msrpm.virt as *mut u8,
+                0xff,
+                MSRPM_RANGE_BASES.len() * MSRPM_RANGE_BYTES,
+            );
+        }
+        for msr in crate::vm::KERNEL_OWNED_GUEST_MSRS {
+            self.intercept_msr(msr, true, true, false)?;
+        }
+        Ok(())
     }
 
     pub fn iopm_phys(&self) -> u64 {

@@ -214,14 +214,14 @@ mod tests {
 
     #[test]
     fn census_cells_match_live_recount() {
-        assert_eq!(kernel_src_loc(), 160_153 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */, "kernel/src LoC at lane head"); /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        assert_eq!(kernel_src_loc(), 160_365 /* Re-aim (e2e-guest-path): +212 kernel/src LoC / +4 unsafe - kernel-owned guest syscall MSRs + SVM intercept-all posture + EFER door compose + SVM RIP:=NRIP */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */, "kernel/src LoC at lane head"); /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
         assert_eq!(cluster_loc("kernel/src/cap"), 18_254 /* Re-aim (merge-corr-ipc-fase3): cap/ recount — narrowing removal 18_336->18_254 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */, "cap/ cluster");
         assert_eq!(cluster_loc("kernel/src/syscall"), 11_317 /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */, "syscall/ cluster");
 
         let (files, loc, unsafe_n, asm_n) = kernel_census();
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (248, 160_153, 638, 141) /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 net -112 (rights-narrowing removal + promoted-case elim) */, /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+            (248, 160_365 /* Re-aim (e2e-guest-path): +212 kernel/src LoC / +4 unsafe - kernel-owned guest syscall MSRs + SVM intercept-all posture + EFER door compose + SVM RIP:=NRIP */, 642, 141) /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 net -112 (rights-narrowing removal + promoted-case elim) */, /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
             "files/loc/unsafe/asm — the lane adds zero unsafe"
         );
         let r0_14 = read_anchor(R0_14);
@@ -238,7 +238,7 @@ mod tests {
             .lines()
             .find(|l| l.contains("**total**"))
             .expect("total row");
-        assert_eq!(loc_cell(total_row), 160_153 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */, "R0_14 total cell re-aimed"); /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        assert_eq!(loc_cell(total_row), 160_365 /* Re-aim (e2e-guest-path): +212 kernel/src LoC / +4 unsafe - kernel-owned guest syscall MSRs + SVM intercept-all posture + EFER door compose + SVM RIP:=NRIP */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */, "R0_14 total cell re-aimed"); /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
         assert!(
             total_row.contains("**639**") /* Re-aim (merge-corr-ipc-fase2): fused unsafe census */ && total_row.contains("**141**"),
             "unsafe/asm cells carried"

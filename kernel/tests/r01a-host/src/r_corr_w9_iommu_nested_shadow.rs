@@ -498,7 +498,7 @@ mod tests {
         // The census literal is integrator-re-aimed to the unioned
         // count (+1 corr END row).
         assert!(
-            rev.contains("rows, 553" /* vblk-fused */), /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+            rev.contains("rows, 554" /* Re-aim (e2e-guest-path): +1 - this lane's END row */ /* vblk-fused */), /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
             "integrator-owned census literal re-aimed 527 -> 538 (532 integ + w9 impl + w9 rev rows)" /* Re-aim (merge-w9-native-halt-console): fused */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
         );
     }
@@ -513,7 +513,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 553 /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): +1 impl END row + +1 rev END row */, "TRACK-U `| ` rows (union + corr END row)"); /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        assert_eq!(rows, 554 /* Re-aim (e2e-guest-path): +1 - this lane's END row */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): +1 impl END row + +1 rev END row */, "TRACK-U `| ` rows (union + corr END row)"); /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
         assert!(
             ledger.contains("| corr-w9-iommu-nested-shadow |"),
             "the corr END row names this leg"

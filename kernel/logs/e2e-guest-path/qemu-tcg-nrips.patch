@@ -1,0 +1,175 @@
+diff -ru a/target/i386/cpu.c b/target/i386/cpu.c
+--- a/target/i386/cpu.c	2024-03-04 17:48:16.000000000 +0000
++++ b/target/i386/cpu.c	2026-09-30 20:18:33.332167303 +0000
+@@ -699,7 +699,7 @@
+ #else
+ #define CPUID_SVM_KERNEL_FEATURES 0
+ #endif
+-#define TCG_SVM_FEATURES (CPUID_SVM_NPT | CPUID_SVM_VGIF | \
++#define TCG_SVM_FEATURES (CPUID_SVM_NRIPSAVE | CPUID_SVM_NPT | CPUID_SVM_VGIF | \
+           CPUID_SVM_SVME_ADDR_CHK | CPUID_SVM_KERNEL_FEATURES)
+ 
+ #define TCG_KVM_FEATURES 0
+diff -ru a/target/i386/cpu.h b/target/i386/cpu.h
+--- a/target/i386/cpu.h	2024-03-04 17:48:16.000000000 +0000
++++ b/target/i386/cpu.h	2026-09-30 20:18:33.331101602 +0000
+@@ -1769,6 +1769,7 @@
+     int old_exception;  /* exception in flight */
+ 
+     uint64_t vm_vmcb;
++    target_ulong svm_next_rip;
+     uint64_t tsc_offset;
+     uint64_t intercept;
+     uint16_t intercept_cr_read;
+diff -ru a/target/i386/tcg/sysemu/excp_helper.c b/target/i386/tcg/sysemu/excp_helper.c
+--- a/target/i386/tcg/sysemu/excp_helper.c	2024-03-04 17:48:16.000000000 +0000
++++ b/target/i386/tcg/sysemu/excp_helper.c	2026-09-30 20:32:36.214776247 +0000
+@@ -578,6 +578,23 @@
+             }
+             return mmu_translate(env, &in, out, err);
+         }
++        /*
++         * Guest paging off under NPT: the linear address is the guest
++         * physical address, and silicon still walks the nested table
++         * (APM 24593 15.25.3). Stock TCG skipped stage 2 here.
++         */
++        if (use_stage2) {
++            in.addr = addr & x86_get_a20_mask(env);
++            in.cr3 = env->nested_cr3;
++            in.pg_mode = env->nested_pg_mode;
++            in.mmu_idx = MMU_USER_IDX;
++            in.ptw_idx = MMU_PHYS_IDX;
++            if (!mmu_translate(env, &in, out, err)) {
++                err->stage2 = S2_GPA;
++                return false;
++            }
++            return true;
++        }
+         break;
+     }
+ 
+diff -ru a/target/i386/tcg/sysemu/svm_helper.c b/target/i386/tcg/sysemu/svm_helper.c
+--- a/target/i386/tcg/sysemu/svm_helper.c	2024-03-04 17:48:16.000000000 +0000
++++ b/target/i386/tcg/sysemu/svm_helper.c	2026-09-30 20:19:01.643864022 +0000
+@@ -704,6 +704,7 @@
+ 
+         if (x86_lduw_phys(cs, addr + port / 8) & (mask << (port & 7))) {
+             /* next env->eip */
++            env->svm_next_rip = env->eip + next_eip_addend;
+             x86_stq_phys(cs,
+                      env->vm_vmcb + offsetof(struct vmcb, control.exit_info_2),
+                      env->eip + next_eip_addend);
+@@ -729,6 +730,14 @@
+     cs->exception_index = EXCP_VMEXIT;
+     x86_stq_phys(cs, env->vm_vmcb + offsetof(struct vmcb, control.exit_code),
+              exit_code);
++    /* NRIP-save (local patch): next sequential rip for instruction
++     * intercepts; 0 for asynchronous/exception/NPF exits. */
++    {
++        bool insn = !((exit_code >= 0x40 && exit_code <= 0x64) ||
++                      exit_code == SVM_EXIT_SHUTDOWN || exit_code >= 0x400);
++        x86_stq_phys(cs, env->vm_vmcb + 0xc8, insn ? env->svm_next_rip : 0);
++        env->svm_next_rip = 0;
++    }
+ 
+     x86_stq_phys(cs, env->vm_vmcb + offsetof(struct vmcb,
+                                              control.exit_info_1), exit_info_1),
+diff -ru a/target/i386/tcg/translate.c b/target/i386/tcg/translate.c
+--- a/target/i386/tcg/translate.c	2024-03-04 17:48:16.000000000 +0000
++++ b/target/i386/tcg/translate.c	2026-09-30 20:18:33.330816015 +0000
+@@ -607,6 +607,7 @@
+     }
+ }
+ 
++static void gen_svm_nrip(DisasContext *s);
+ static TCGv eip_next_tl(DisasContext *s)
+ {
+     assert(s->pc_save != -1);
+@@ -2535,12 +2536,21 @@
+     }
+ }
+ 
++static void gen_svm_nrip(DisasContext *s)
++{
++    if (GUEST(s)) {
++        tcg_gen_st_tl(eip_next_tl(s), tcg_env,
++                      offsetof(CPUX86State, svm_next_rip));
++    }
++}
++
+ static void gen_svm_check_intercept(DisasContext *s, uint32_t type)
+ {
+     /* no SVM activated; fast case */
+     if (likely(!GUEST(s))) {
+         return;
+     }
++    gen_svm_nrip(s);
+     gen_helper_svm_check_intercept(tcg_env, tcg_constant_i32(type));
+ }
+ 
+@@ -5524,6 +5534,7 @@
+         if (prefixes & PREFIX_REPZ) {
+             gen_update_cc_op(s);
+             gen_update_eip_cur(s);
++            gen_svm_nrip(s);
+             gen_helper_pause(tcg_env, cur_insn_len_i32(s));
+             s->base.is_jmp = DISAS_NORETURN;
+         }
+@@ -5650,8 +5661,10 @@
+             gen_update_cc_op(s);
+             gen_update_eip_cur(s);
+             if (b & 2) {
++                gen_svm_nrip(s);
+                 gen_helper_rdmsr(tcg_env);
+             } else {
++                gen_svm_nrip(s);
+                 gen_helper_wrmsr(tcg_env);
+                 s->base.is_jmp = DISAS_EOB_NEXT;
+             }
+@@ -5661,6 +5674,7 @@
+         gen_update_cc_op(s);
+         gen_update_eip_cur(s);
+         translator_io_start(&s->base);
++        gen_svm_nrip(s);
+         gen_helper_rdtsc(tcg_env);
+         break;
+     case 0x133: /* rdpmc */
+@@ -5729,12 +5743,14 @@
+     case 0x1a2: /* cpuid */
+         gen_update_cc_op(s);
+         gen_update_eip_cur(s);
++        gen_svm_nrip(s);
+         gen_helper_cpuid(tcg_env);
+         break;
+     case 0xf4: /* hlt */
+         if (check_cpl0(s)) {
+             gen_update_cc_op(s);
+             gen_update_eip_cur(s);
++            gen_svm_nrip(s);
+             gen_helper_hlt(tcg_env, cur_insn_len_i32(s));
+             s->base.is_jmp = DISAS_NORETURN;
+         }
+@@ -5844,6 +5860,7 @@
+             }
+             gen_update_cc_op(s);
+             gen_update_eip_cur(s);
++            gen_svm_nrip(s);
+             gen_helper_mwait(tcg_env, cur_insn_len_i32(s));
+             s->base.is_jmp = DISAS_NORETURN;
+             break;
+@@ -5932,6 +5949,7 @@
+             }
+             gen_update_cc_op(s);
+             gen_update_eip_cur(s);
++            gen_svm_nrip(s);
+             gen_helper_vmmcall(tcg_env);
+             break;
+ 
+@@ -6125,6 +6143,7 @@
+             gen_update_cc_op(s);
+             gen_update_eip_cur(s);
+             translator_io_start(&s->base);
++            gen_svm_nrip(s);
+             gen_helper_rdtsc(tcg_env);
+             gen_helper_rdpid(s->T0, tcg_env);
+             gen_op_mov_reg_v(s, dflag, R_ECX, s->T0);

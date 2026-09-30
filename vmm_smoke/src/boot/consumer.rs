@@ -512,6 +512,14 @@ pub fn cpuid_result(leaf: u32, _subleaf: u32) -> (u64, u64, u64, u64) {
 /// The MSR-write disposition — which writes bind to real guest state
 /// (EFER/FS/GS via the sreg door) and which are swallowed or the named
 /// wedge.
+///
+/// e2e-guest-path (decision a): the `Unsupported` arm is now
+/// unreachable in a live run on either vendor -- KERNEL_GS_BASE and
+/// STAR/LSTAR/CSTAR (plus SFMASK) are kernel-owned guest MSRs
+/// (`KERNEL_OWNED_GUEST_MSRS` in `kernel/src/vm.rs`): SVM passes them
+/// through the MSRPM onto VMCB save-area state, VMX services the exit
+/// in-kernel and re-enters, so those exits never reach this VMM. The
+/// classifier row stays verbatim for the pinned alphabet.
 pub fn msr_write_kind(msr: u32) -> MsrWrite {
     match msr {
         0xC000_0080 => MsrWrite::Efer,

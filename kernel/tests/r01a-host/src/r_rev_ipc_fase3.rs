@@ -462,7 +462,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 553, /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */
+            rows, 554 /* Re-aim (e2e-guest-path): +1 - this lane's END row */, /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */
             "TRACK-U `| ` census drifted"
         );
         let last_row = ledger

@@ -762,7 +762,8 @@ mod tests {
         let lib = read_anchor(LIB_RS);
         assert!(
             lib.trim_end().ends_with("pub mod r_ipc_fase3;")
-            || lib.trim_end().ends_with("pub mod r_corr_ipc_fase3;"), /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */
+            || lib.trim_end().ends_with("pub mod r_corr_ipc_fase3;")
+            || lib.trim_end().ends_with("pub mod r_e2e_guest_path;"), /* Re-aim (e2e-guest-path): this lane's decl admitted at lib.rs END */ /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */
             "this decl must be the lib.rs END row"
         );
     }

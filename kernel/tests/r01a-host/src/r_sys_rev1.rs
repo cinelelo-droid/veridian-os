@@ -356,14 +356,14 @@ mod tests {
             // registry twins (cap/space) — cross-pin cell 160_265 → 160_265.
             // Re-aim (a-iommu-corr, merged): cross-pin cell now 160_265.
             // Re-aim (iommu-r1-corr): cross-pin cell now 160_265.
-            assert!(f.contains("160_153" /* Re-aim (merge-corr-ipc-fase3): live recount — verbatim-delivery consolidation */), "{name} recount field drifted (iommu-r1-corr renumber)");
+            assert!(f.contains("160_365" /* Re-aim (e2e-guest-path): +212 kernel/src LoC / +4 unsafe - kernel-owned guest syscall MSRs + SVM intercept-all posture + EFER door compose + SVM RIP:=NRIP */ /* Re-aim (merge-corr-ipc-fase3): live recount — verbatim-delivery consolidation */), "{name} recount field drifted (iommu-r1-corr renumber)");
 // Re-aim (cnode-r1-corr): +19 comment lines on the F-CNODE-1-5
 // Re-aim (a-iommu-corr, merged): cross-pin cell now 160_265.
 // Re-aim (iommu-r1-corr): cross-pin cell now 160_265.
             // Re-aim (a-iommu-corr, merged): cross-pin cell now 160_265.
             // Re-aim (a-lo-corr): cross-pin cell now 160_265 (object/
             // deleted + loader/vmm/consumer/abi deltas).
-            assert!(f.contains("160_153" /* Re-aim (merge-corr-ipc-fase3): live recount — verbatim-delivery consolidation */), "{name} recount field drifted (a-lo-corr renumber)");
+            assert!(f.contains("160_365" /* Re-aim (e2e-guest-path): +212 kernel/src LoC / +4 unsafe - kernel-owned guest syscall MSRs + SVM intercept-all posture + EFER door compose + SVM RIP:=NRIP */ /* Re-aim (merge-corr-ipc-fase3): live recount — verbatim-delivery consolidation */), "{name} recount field drifted (a-lo-corr renumber)");
 // Re-aim (a-iommu-corr, merged): cross-pin cell now 160_265.
 // Re-aim (a-lo-corr): cross-pin cell now 160_265 (object/
         }

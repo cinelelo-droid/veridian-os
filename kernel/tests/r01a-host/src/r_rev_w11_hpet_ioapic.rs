@@ -349,7 +349,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 553, /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +1 corr END row */ /* Re-aim (rev-w11-hpet-ioapic): impl head 545 + this END row */
+            rows, 554 /* Re-aim (e2e-guest-path): +1 - this lane's END row */, /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +1 corr END row */ /* Re-aim (rev-w11-hpet-ioapic): impl head 545 + this END row */
             "TRACK-U `| ` rows drifted"
         );
         assert!(
