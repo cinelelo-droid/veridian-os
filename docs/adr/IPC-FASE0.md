@@ -141,3 +141,15 @@ Host-model apenas; nenhum bit de produção muda. Gates:
 `cargo kani` no crate do modelo (perna de bounds/geração),
 `bash tools/check-abi-freeze.sh`, e
 `cargo check -p veridian-kernel --target x86_64-unknown-none`.
+
+## Linhagem posterior — exp-revoke (A-EXP-REV-1)
+
+O lane `exp-revoke` (ADR `docs/adr/EXP-REVOKE-CDT.md`) acrescenta uma
+quarta saída terminal, `Revoked`: `SYS_CNODE_REVOKE` (linha 23) matou a
+aresta CDT da capability que autorizou a espera, e o objecto
+sobrevive → `SYS_ERR_IPC_REVOKED` (`u64::MAX - 20`). O modelo ganha
+`Action::Revoke`, `WaitState::Revoked`, `flag_revoked` e a invariante
+**I7**: uma espera revogada está fora de todas as filas, nunca é
+depositada, e resolve-se só pelo consume de revoked. As seis
+invariantes acima continuam intactas; esta é uma adição, não uma
+alteração desta fase.

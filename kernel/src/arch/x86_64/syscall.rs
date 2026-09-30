@@ -910,7 +910,24 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
                 drop(client_lock);
                 drop(current_thread_lock);
 
+                // exp-revoke (A-EXP-REV-1): the fastpath re-park binds a
+                // fresh recv wait under the same CAP_SPACE hold as the
+                // slowpath door — stamp its authorizing CDT edge so a
+                // later SYS_CNODE_REVOKE of this cap cancels the wait.
+                let seq_before = crate::cap::space::wait_block_seq(current_idx);
                 ep.push_recv(current_idx);
+                crate::cap::space::stamp_wait_auth(
+                    current_idx,
+                    &endpoint_cap,
+                    crate::sched::tcb::BlockedOn::Endpoint(crate::cap::capability::ObjectHandle {
+                        id: endpoint_cap.object_ref,
+                        generation: endpoint_cap.object_gen,
+                    }),
+                    seq_before,
+                    // F-EXP-REV-1: this park resumes through
+                    // `fastpath_resume_trampoline` (switch_ctx above).
+                    true,
+                );
 
                 // crate::serial_println!("[FASTPATH REPLY] current_idx={} -> client_idx={}, rip={:#x}, rsp={:#x}, rax={:#x}",
                 //     current_idx, reply_idx, tx_frame.user_rip, tx_frame.user_rsp, frame.rsi);

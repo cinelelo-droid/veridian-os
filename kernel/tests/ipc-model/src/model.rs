@@ -46,6 +46,8 @@ pub const MAX_PURGES: usize = 4;
 pub const MAX_RECYCLES: u8 = 2;
 /// DFS depth bound — longest honest trace is far under it.
 pub const MAX_DEPTH: usize = 80;
+/// exp-revoke (A-EXP-REV-1): revoke-cancel budget across a trace.
+pub const MAX_REVOKES: u8 = 2;
 
 pub type Tid = usize;
 pub type WaitId = usize;
@@ -88,6 +90,10 @@ pub enum WaitState {
     /// send/call's deposit was rejected pre-commit, so the waiter
     /// resolves to the typed error rather than a delivery.
     Erred,
+    /// exp-revoke (A-EXP-REV-1): `SYS_CNODE_REVOKE` killed the CDT
+    /// edge that authorized this still-linked wait while the object
+    /// survived — the owner resolves to the typed SYS_ERR_IPC_REVOKED.
+    Revoked,
 }
 
 impl WaitState {
@@ -112,6 +118,7 @@ impl WaitState {
                 | WaitState::Destroyed
                 | WaitState::TimedOut
                 | WaitState::Erred
+                | WaitState::Revoked
         )
     }
 }
@@ -204,6 +211,8 @@ pub struct Thread {
     pub flag_timeout: Option<Seq>,
     pub flag_destroyed: Option<Seq>,
     pub flag_cancelled: Option<Seq>,
+    /// exp-revoke (A-EXP-REV-1): `ipc_cap_revoked`, seq-stamped.
+    pub flag_revoked: Option<Seq>,
     /// `pending_ipc` — names the committed wait it was installed for.
     pub pending: Option<WaitId>,
     /// `pending_send_error` — the error-wake class.
@@ -229,6 +238,7 @@ impl Thread {
             flag_timeout: None,
             flag_destroyed: None,
             flag_cancelled: None,
+            flag_revoked: None,
             pending: None,
             pending_err: None,
             reply_owed: None,
@@ -286,6 +296,8 @@ pub enum Event {
     ReplySpawn { call: WaitId, reply_wait: WaitId },
     ReplyDeliver { wait: WaitId },
     ErrorWake { wait: WaitId },
+    /// exp-revoke (A-EXP-REV-1): the revoke-cancel unlink + wake.
+    RevokeWake { wait: WaitId, seq: Seq },
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -329,6 +341,10 @@ pub enum Action {
     Signal { notif: usize },
     /// A receiver's reply delivery into a caller's reply wait.
     ReplyDeliver { wait: WaitId },
+    /// exp-revoke (A-EXP-REV-1): `SYS_CNODE_REVOKE` of the cap that
+    /// authorized `wait` — `cancel_revoked_waits`' identity-gated
+    /// unlink + flag + wake, one CAP_SPACE -> THREADS[owner] step.
+    Revoke { wait: WaitId },
 }
 
 /// The full model state.
@@ -343,6 +359,8 @@ pub struct Model {
     pub unlinks: Vec<Tid>,
     pub hold: Option<Hold>,
     pub attempts: u8,
+    /// exp-revoke: revoke-cancels spent (bounded by `MAX_REVOKES`).
+    pub revokes: u8,
     pub log: Vec<Event>,
 }
 
@@ -379,6 +397,7 @@ impl Model {
             unlinks: Vec::new(),
             hold: None,
             attempts: 0,
+            revokes: 0,
             log: Vec::new(),
         }
     }
@@ -483,7 +502,7 @@ impl Model {
                 }
                 l
             }
-            Action::ReplyDeliver { wait } => match self.wait(wait) {
+            Action::ReplyDeliver { wait } | Action::Revoke { wait } => match self.wait(wait) {
                 Some(w) => Locks::NONE.cs().t(w.owner),
                 None => Locks::NONE.cs(),
             },
@@ -536,8 +555,36 @@ impl Model {
     /// per step is infeasible). Locked to `enabled()` by the
     /// `is_enabled_matches_enabled` equivalence test, which replays
     /// explored states through both forms.
+    /// exp-revoke (A-EXP-REV-1): `cancel_revoked_waits`' pre-check —
+    /// the wait is still LINKED on its (surviving) object, its owner's
+    /// current binding names it, the owner is IPC-blocked, and no
+    /// sibling wake class / committed install already stands. A popped
+    /// (in-flight) wait is not revocable: the identity-gated unlink
+    /// misses and the delivery proceeds (the deposit wins).
+    pub fn revoke_ok(&self, id: WaitId) -> bool {
+        let Some(w) = self.wait(id) else { return false };
+        let t = &self.threads[w.owner];
+        self.revokes < MAX_REVOKES
+            && w.linked
+            && w.state == WaitState::Queued
+            && !w.committed
+            && !w.reply
+            && t.occupied
+            && t.generation == w.owner_gen
+            && t.bound_wait == Some(id)
+            && t.run == RunState::Blocked
+            && t.flag_timeout.is_none()
+            && t.flag_destroyed.is_none()
+            && t.flag_cancelled.is_none()
+            && t.flag_revoked.is_none()
+            && t.pending.is_none()
+            && t.pending_err.is_none()
+            && !self.unlinks.contains(&w.owner)
+    }
+
     pub fn is_enabled(&self, a: &Action) -> bool {
         let pre = match *a {
+            Action::Revoke { wait } => self.revoke_ok(wait),
             Action::Attempt { t, obj, dir } => {
                 if t >= N_THREADS
                     || match obj {
@@ -606,7 +653,8 @@ impl Model {
                         || th.in_flight.is_some()
                         || th.flag_timeout.is_some()
                         || th.flag_cancelled.is_some()
-                        || th.flag_destroyed.is_some())
+                        || th.flag_destroyed.is_some()
+                        || th.flag_revoked.is_some())
             }
             Action::UnlinkWaiter { t } => {
                 t < N_THREADS && self.unlinks.contains(&t)
@@ -663,6 +711,7 @@ impl Model {
                 let armed = t.flag_timeout.is_some()
                     || t.flag_destroyed.is_some()
                     || t.flag_cancelled.is_some()
+                    || t.flag_revoked.is_some()
                     || t.pending == Some(wait)
                     || t.pending_err.is_some();
                 if matches!(a, Action::ConsumeCopyoutFail { .. }) {
@@ -776,7 +825,8 @@ impl Model {
                     || th.in_flight.is_some()
                     || th.flag_timeout.is_some()
                     || th.flag_cancelled.is_some()
-                    || th.flag_destroyed.is_some())
+                    || th.flag_destroyed.is_some()
+                    || th.flag_revoked.is_some())
             {
                 push(Action::Recycle { t });
             }
@@ -809,6 +859,9 @@ impl Model {
                     if w.state == WaitState::Popped {
                         push(Action::Revalidate { wait: id });
                     }
+                    if self.revoke_ok(id) {
+                        push(Action::Revoke { wait: id });
+                    }
                 }
                 WaitState::Validated => {
                     if w.caps > 0 {
@@ -838,6 +891,7 @@ impl Model {
                 if t.flag_timeout.is_some()
                     || t.flag_destroyed.is_some()
                     || t.flag_cancelled.is_some()
+                    || t.flag_revoked.is_some()
                     || t.pending == Some(id)
                     || t.pending_err.is_some()
                 {
@@ -971,6 +1025,7 @@ impl Model {
             Action::Recycle { t } => self.recycle(t),
             Action::Signal { notif } => self.signal(notif),
             Action::ReplyDeliver { wait } => self.reply_deliver(wait),
+            Action::Revoke { wait } => self.revoke(wait),
         }
     }
 
@@ -1135,7 +1190,8 @@ impl Model {
             && !wait.marked_timeout
             && owner.flag_timeout.is_none()
             && owner.flag_cancelled.is_none()
-            && owner.flag_destroyed.is_none();
+            && owner.flag_destroyed.is_none()
+            && owner.flag_revoked.is_none();
         if ok {
             self.wait_mut(w).unwrap().state = WaitState::Validated;
             self.hold = Some(Hold::Commit { wait: w, peer: wait.owner });
@@ -1342,6 +1398,11 @@ impl Model {
             // F-SCH-REV-1-4: a committed install outranks the cancel
             // flag — the flag is consumed stale and the payload stands.
             if th.pending.is_some() { WaitState::Delivered } else { WaitState::Cancelled }
+        } else if th.flag_revoked.is_some() {
+            // exp-revoke (A-EXP-REV-1): consumed LAST of the four wake
+            // classes; a committed install outranks it exactly like the
+            // cancel flag (`take_ipc_cap_revoked` refuses over one).
+            if th.pending.is_some() { WaitState::Delivered } else { WaitState::Revoked }
         } else if th.pending == Some(w) {
             WaitState::Delivered
         } else if th.pending_err.is_some() {
@@ -1372,6 +1433,7 @@ impl Model {
         th.flag_timeout = None;
         th.flag_destroyed = None;
         th.flag_cancelled = None;
+        th.flag_revoked = None;
         th.bound_wait = None;
         if resolution == WaitState::Delivered {
             if let Some(wm) = self.wait_mut(w) {
@@ -1531,6 +1593,7 @@ impl Model {
         th.flag_timeout = None;
         th.flag_destroyed = None;
         th.flag_cancelled = None;
+        th.flag_revoked = None;
         th.pending = None;
         th.pending_err = None;
         th.reply_owed = None;
@@ -1575,6 +1638,23 @@ impl Model {
         }
     }
 
+    /// exp-revoke (A-EXP-REV-1): `cancel_revoked_waits` on one watched
+    /// wait — the identity-gated unlink (the linearization point), the
+    /// seq-stamped `ipc_cap_revoked` arm, and the wake, all under the
+    /// CAP_SPACE -> THREADS[owner] hold.
+    fn revoke(&mut self, w: WaitId) {
+        let wait = self.wait(w).unwrap().clone();
+        self.queue_mut_of(w);
+        if let Some(wm) = self.wait_mut(w) {
+            wm.linked = false;
+        }
+        let th = &mut self.threads[wait.owner];
+        th.flag_revoked = Some(wait.seq);
+        th.run = RunState::Ready;
+        self.revokes += 1;
+        self.log.push(Event::RevokeWake { wait: w, seq: wait.seq });
+    }
+
     /// A receiver's reply resolves the caller's queue-less reply wait —
     /// the same generation/state recheck as any commit.
     fn reply_deliver(&mut self, w: WaitId) {
@@ -1587,7 +1667,8 @@ impl Model {
             && !wait.marked_timeout
             && owner.flag_timeout.is_none()
             && owner.flag_cancelled.is_none()
-            && owner.flag_destroyed.is_none();
+            && owner.flag_destroyed.is_none()
+            && owner.flag_revoked.is_none();
         if let Some(recv) = wait.peer {
             self.threads[recv].reply_owed = None;
         }

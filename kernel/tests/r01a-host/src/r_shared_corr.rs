@@ -62,14 +62,15 @@ mod tests {
         let sha = read_anchor(SHARED_ABI);
         assert!(
 // Re-aim (audit-mm-1): every union grew +1 vs the shared-corr table.
-            sha.contains("pub const LAPSE_BAND_FLOOR: u64 = SYS_ERR_IPC_CANCELLED;"),
+            /* Re-aim (exp-revoke): A-EXP-REV-1's SYS_ERR_IPC_REVOKED (u64::MAX-20) is the new lowest armed refusal. */
+            sha.contains("pub const LAPSE_BAND_FLOOR: u64 = SYS_ERR_IPC_REVOKED;"),
             "LAPSE_BAND_FLOOR no longer names the lowest armed refusal"
         );
         assert!(
             sha.contains("pub const fn is_lapse_word"),
             "is_lapse_word missing"
         );
-        assert_eq!(abi::LAPSE_BAND_FLOOR, abi::SYS_ERR_IPC_CANCELLED);
+        assert_eq!(abi::LAPSE_BAND_FLOOR, abi::SYS_ERR_IPC_REVOKED);
         // The floor is deliberately NOT SYS_ERR_*-prefixed: refusal-
         // alphabet censuses must never count it.
         let sy_err_names: Vec<&str> = sha
@@ -79,11 +80,11 @@ mod tests {
             .collect();
         assert_eq!(
             sy_err_names.len(),
-            19,
+            20, /* Re-aim (exp-revoke): +SYS_ERR_IPC_REVOKED */
             "the SYS_ERR_* alphabet grew — extend this census"
         );
         // Every armed refusal sits at or above the floor.
-        let armed: [u64; 19] = [
+        let armed: [u64; 20] = [ /* Re-aim (exp-revoke): +1 */
             abi::SYS_ERR_IPC_TIMEOUT,
             abi::SYS_ERR_IPC_COPYOUT,
             abi::SYS_ERR_VM_UNSUPPORTED,
@@ -103,6 +104,7 @@ mod tests {
             abi::SYS_ERR_MSI_BAND_EXHAUSTED,
             abi::SYS_ERR_MSI_KIND_ABSENT,
             abi::SYS_ERR_IPC_CANCELLED,
+            abi::SYS_ERR_IPC_REVOKED,
         ];
         for code in armed {
             assert!(

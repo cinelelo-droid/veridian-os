@@ -481,7 +481,7 @@ pub fn next_word_deadline(ep: u64, timeout_us: u64) -> u64 {
 /// current alphabet; a-d3-corr/F-D3-A-2 widened the two-value set to
 /// the band so COPYOUT/OBJECT_DESTROYED and every typed error word
 /// lapse instead of classifying as Data; a-shared-corr/F-SHARED-1-1
-/// moved the floor down to `SYS_ERR_IPC_CANCELLED` and routed every
+/// moved the floor down (now `SYS_ERR_IPC_REVOKED`, exp-revoke) and routed every
 /// classifier through [`is_lapse_word`]) — the reply never arrived
 /// usefully, so the pull's cursor state is unknowable.
 pub enum PullWord {
@@ -518,7 +518,7 @@ pub fn d3_pull_word(w: u64) -> PullWord {
 /// `spawn_door::decode_name` rejects a name whose packed field
 /// word IS a pull sentinel, so no proc row stages one on the wire.
 /// The kernel's error band (`LAPSE_BAND_FLOOR ..= u64::MAX` — the
-/// same F-D3-A-2 widening, floored at `SYS_ERR_IPC_CANCELLED`
+/// same F-D3-A-2 widening, floored at `SYS_ERR_IPC_REVOKED`
 /// since F-SHARED-1-1) is transport lapses.
 pub fn spawn_pull_word(w: u64) -> PullWord {
     if is_lapse_word(w) {

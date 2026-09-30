@@ -1709,6 +1709,19 @@ pub mod sched {
             Endpoint(crate::cap::capability::ObjectHandle),
             Notification(crate::cap::capability::ObjectHandle),
         }
+
+        /// exp-revoke (A-EXP-REV-1) mirror of `sched::tcb::WaitAuth` —
+        /// the CDT edge (node, generation) of the cap that authorized a
+        /// wait, bound to the object the wait is linked on.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub struct WaitAuth {
+            pub cdt_node: u32,
+            pub cdt_gen: u32,
+            pub object: BlockedOn,
+            /// F-EXP-REV-1 mirror: the wait resumes by popping its
+            /// saved frame (REPLY_RECV fastpath park).
+            pub frame_resume: bool,
+        }
     }
 
     pub mod scheduler {
@@ -1754,6 +1767,14 @@ pub mod sched {
             /// sch-r1-corr mirror field: the per-thread wait-instance
             /// counter bumped at every IPC wait-queue bind.
             pub ipc_block_seq: u64,
+            /// exp-revoke (A-EXP-REV-1) mirror fields: the wait's
+            /// authorizing CDT edge and the revoke-cancel flag.
+            pub ipc_wait_auth: Option<crate::sched::tcb::WaitAuth>,
+            pub ipc_cap_revoked: bool,
+            /// F-EXP-REV-1 mirror fields: the saved-frame address a
+            /// fastpath park binds, and the `rax` delivered into it.
+            pub syscall_frame: u64,
+            pub parked_frame_rax: Option<u64>,
         }
 
         impl TestTcb {
@@ -1781,6 +1802,10 @@ pub mod sched {
                     ipc_deadline: 0,
                     ipc_wait_cancelled: false,
                     ipc_block_seq: 0,
+                    ipc_wait_auth: None,
+                    ipc_cap_revoked: false,
+                    syscall_frame: 0,
+                    parked_frame_rax: None,
                 }
             }
         }
@@ -1827,6 +1852,21 @@ pub mod sched {
 
         /// Host mirror of `unblock_thread` — transitions a blocked thread
         /// to Ready (no per-CPU queues/IPIs in the model).
+        /// F-EXP-REV-1 mirror: the production helper checks the live
+        /// saved-frame binding.
+        pub(crate) fn parked_frame_present(tcb: &TestTcb) -> bool {
+            tcb.syscall_frame != 0
+        }
+
+        /// F-EXP-REV-1 mirror: records the `rax` the production helper
+        /// writes into the parked frame.
+        pub(crate) fn deliver_parked_frame_rax(tcb: &mut TestTcb, code: u64) {
+            if tcb.syscall_frame == 0 {
+                return;
+            }
+            tcb.parked_frame_rax = Some(code);
+        }
+
         pub fn unblock_thread(thread_idx: usize) {
             if let Some(mut guard) = THREADS.get(thread_idx).map(|t| t.lock()) {
                 if let Some(entry) = guard.as_mut() {
@@ -10958,6 +10998,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_exit_status_r2_corr", /* Re-aim (exit-status-r2-corr): this lane's mod admitted sorted */
         "r_exit_status_r2_rev1", /* Re-aim (exit-status-r2-rev-1): this lane's mod admitted sorted */
         "r_exit_status_rev1", /* Re-aim (exit-status-rev-1): this lane's mod admitted sorted */
+        "r_exp_revoke", /* Re-aim (exp-revoke): this lane's pin mod admitted sorted */
 
 // Re-aim (merge exit-status-1): END-append union.
         "r_exit_status1", /* Re-aim (exit-status-1): this lane's mod admitted at END */
@@ -11639,6 +11680,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| exit-status-r2-corr |", /* Re-aim (exit-status-r2-corr): this lane's ledger row admitted sorted */
         "| exit-status-r2-rev-1 |", /* Re-aim (exit-status-r2-rev-1): this lane's ledger row admitted sorted */
         "| exit-status-rev-1 |", /* Re-aim (exit-status-rev-1): this lane's ledger row admitted sorted */
+        "| exp-revoke |", /* Re-aim (exp-revoke): this lane's ledger row admitted sorted */
 
 // Re-aim (merge exit-status-1): END-append union.
         "| exit-status-1 |", /* Re-aim (exit-status-1): this lane's ledger row admitted at END */
@@ -12014,6 +12056,7 @@ pub fn current_value(key: &str) -> &'static str {
         // u17 help row.
         "help:cmp" => "cmp [-s] <a> <b> - byte compare",
         // kernel/src recount (246, 149_637, 574, 138). /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
+        "recount:kernel_loc" => "156_848" /* Re-aim (exp-revoke): live recount at lane head — base 156_423 + exp-revoke kernel legs (+425) */,
         "recount:kernel_loc" => "156_423" /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */,
         "recount:kernel_loc" => "156_110" /* Re-aim (corr-w7-linux-guest-init): live recount at corr tip — merged union tip 155_935 + fused union legs + F-W7LGI-REV-3 EFER arm (+17 vmx.rs) */,
         "recount:kernel_loc" => "155_935" /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr legs at merged tip */ /* Re-aim (merge-w7-sf-dma-unbind): live recount at merged tip — iommu-merge tip 155,562 + dma-unbind chain union (+345) */,
@@ -14752,3 +14795,18 @@ pub mod r_rev_w8_dma_bind_widen;
 // Decl appended at END — every prior END-reaching reader carries
 // the successor_admits hatch.
 pub mod r_corr_w8_dma_bind_widen;
+
+// EXP lane exp-revoke (A-EXP-REV-1, SYS_CNODE_REVOKE row 23): deep
+// CDT subtree revocation reaches blocked IPC waits — the authorizing
+// cap's CDT edge is stamped at wait-bind (`ipc_wait_auth`), and a
+// revoke whose walk kills that edge cancels the still-linked wait on
+// the surviving object with the new typed word SYS_ERR_IPC_REVOKED
+// (u64::MAX - 20, the new lapse-band floor). ADR at
+// docs/adr/EXP-REVOKE-CDT.md; amendment at
+// docs/ring0/decisions/A-EXP-REV-1-IPC-REVOKED.md; review at
+// docs/reviews/REVIEW_EXP_REVOKE.md; corr at
+// docs/tracku/CORR_EXP_REVOKE.md; sidecar at
+// kernel/logs/solo-integration/exp-revoke.cmd.txt.
+// Decl appended at END — every prior END-reaching reader carries
+// the successor_admits hatch.
+pub mod r_exp_revoke;

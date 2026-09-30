@@ -423,8 +423,10 @@ mod tests {
             "sched disarm sites shrank"
         );
         assert_eq!(
+            /* Re-aim (exp-revoke): `cancel_revoked_waits` disarms the
+            deadline at its revoke-cancel arm (A-EXP-REV-1) — 1 -> 2. */
             count(&space, "tcb.ipc_deadline = 0"),
-            1,
+            2,
             "the deposit-commit leg lost its disarm"
         );
         // And is absent from the fastpath entirely:

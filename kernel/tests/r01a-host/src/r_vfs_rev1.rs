@@ -462,7 +462,8 @@ mod tests {
         assert_eq!(d3::D3_OP_DONE, 0x35);
         assert_eq!(d3::D3_OP_ERR, 0x37);
         assert!(abi::is_lapse_word(abi::LAPSE_BAND_FLOOR));
-        assert_eq!(abi::LAPSE_BAND_FLOOR, abi::SYS_ERR_IPC_CANCELLED);
+        /* Re-aim (exp-revoke): A-EXP-REV-1 moved the floor to SYS_ERR_IPC_REVOKED (u64::MAX-20). */
+        assert_eq!(abi::LAPSE_BAND_FLOOR, abi::SYS_ERR_IPC_REVOKED);
     }
 
     /// (iv) F-VFS-1-2 residual (M2) — the dirent row's word4 packs

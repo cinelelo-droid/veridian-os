@@ -126,6 +126,12 @@ impl Notification {
                 // instance of this same object must not cut this wait.
                 entry.tcb.ipc_block_seq = entry.tcb.ipc_block_seq.wrapping_add(1);
                 entry.tcb.ipc_wait_cancelled = false;
+                // exp-revoke (A-EXP-REV-1): every notification bind is
+                // fresh (no front requeue exists) -- clear the prior
+                // wait's authorizing edge and revoke flag; the waiting
+                // door re-stamps the edge it resolved.
+                entry.tcb.ipc_wait_auth = None;
+                entry.tcb.ipc_cap_revoked = false;
             } else {
                 return;
             }

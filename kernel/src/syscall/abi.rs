@@ -547,6 +547,14 @@ pub const SYS_ERR_MSI_KIND_ABSENT: u64 = u64::MAX - 18;
 /// still exists) — the wait was revoked by capability authority.
 pub const SYS_ERR_IPC_CANCELLED: u64 = u64::MAX - 19;
 
+// -- exp-revoke (A-EXP-REV-1): typed revoke-cancel error ---------------
+/// A blocked IPC wait was cancelled because the capability that
+/// authorized it was revoked (`SYS_CNODE_REVOKE`, row 23) while the
+/// object survived. Distinct from `SYS_ERR_OBJECT_DESTROYED` (the
+/// object still exists) and `SYS_ERR_IPC_CANCELLED` (no suspend ran)
+/// -- the waiter's own authority for this wait is gone.
+pub const SYS_ERR_IPC_REVOKED: u64 = u64::MAX - 20;
+
 // ── R0.5 guest-memory map permission flags (Phase 14.2/A2) ─────────────
 #[allow(dead_code)]
 pub const GMAP_PERM_READ: u64 = 1 << 0;

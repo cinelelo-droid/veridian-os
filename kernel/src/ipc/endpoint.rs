@@ -95,7 +95,13 @@ impl IpcEndpoint {
     /// and a pop refuse a stale/relocated one. The stale cancel marker
     /// from an earlier suspended wait is cleared so the new wait cannot
     /// inherit it.
-    fn prepare_waiter(&mut self, thread_idx: usize) -> bool {
+    ///
+    /// exp-revoke (A-EXP-REV-1): `restore` names a popped-peer front
+    /// requeue -- the same logical wait resumes its slot, so its
+    /// recorded authorizing edge (`ipc_wait_auth`) is carried. A fresh
+    /// bind (`restore == false`) clears the edge and the revoke flag;
+    /// the waiting door re-stamps the edge it resolved.
+    fn prepare_waiter(&mut self, thread_idx: usize, restore: bool) -> bool {
         let mut guard = THREADS[thread_idx].lock();
         let Some(ref mut entry) = *guard else {
             return false;
@@ -121,6 +127,10 @@ impl IpcEndpoint {
         // object must not cut this wait.
         entry.tcb.ipc_block_seq = entry.tcb.ipc_block_seq.wrapping_add(1);
         entry.tcb.ipc_wait_cancelled = false;
+        if !restore {
+            entry.tcb.ipc_wait_auth = None;
+            entry.tcb.ipc_cap_revoked = false;
+        }
         true
     }
 
@@ -208,7 +218,7 @@ impl IpcEndpoint {
     pub fn push_send(&mut self, thread_idx: usize) {
         // T2: a dying thread must never be re-enqueued. Clear its intrusive
         // links and return, treating it as absent. Callers tolerate refusal.
-        if !self.prepare_waiter(thread_idx) {
+        if !self.prepare_waiter(thread_idx, false) {
             return;
         }
 
@@ -253,7 +263,7 @@ impl IpcEndpoint {
     /// delivery failure re-queues the waiter where it was, not behind
     /// every later waiter at the tail.
     pub fn push_send_front(&mut self, thread_idx: usize) {
-        if !self.prepare_waiter(thread_idx) {
+        if !self.prepare_waiter(thread_idx, true) {
             return;
         }
 
@@ -553,7 +563,7 @@ impl IpcEndpoint {
     pub fn push_recv(&mut self, thread_idx: usize) {
         // T2: a dying thread must never be re-enqueued. Clear its intrusive
         // links and return, treating it as absent. Callers tolerate refusal.
-        if !self.prepare_waiter(thread_idx) {
+        if !self.prepare_waiter(thread_idx, false) {
             return;
         }
 
@@ -600,7 +610,7 @@ impl IpcEndpoint {
     /// migrating or failed-delivery receiver keeps its FIFO place instead
     /// of falling behind every later waiter at the tail.
     pub fn push_recv_front(&mut self, thread_idx: usize) {
-        if !self.prepare_waiter(thread_idx) {
+        if !self.prepare_waiter(thread_idx, true) {
             return;
         }
 

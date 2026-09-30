@@ -141,7 +141,7 @@ pub fn check(m: &Model) -> Vec<(&'static str, String)> {
     // bound wait — a flag stamped for an old instance must never
     // survive a rebind (bind clears it).
     for t in m.threads.iter() {
-        for flag in [t.flag_timeout, t.flag_destroyed, t.flag_cancelled] {
+        for flag in [t.flag_timeout, t.flag_destroyed, t.flag_cancelled, t.flag_revoked] {
             if let Some(seq) = flag {
                 let bound_seq = t.bound_wait.and_then(|w| m.wait(w).map(|w| w.seq));
                 if bound_seq != Some(seq) {
@@ -214,6 +214,66 @@ pub fn check(m: &Model) -> Vec<(&'static str, String)> {
         }
     }
 
+    // ── I7 (exp-revoke, A-EXP-REV-1): revoke-cancel is exactly-once,
+    // instance-true, and never strands or steals a delivery ─────────
+    let mut revoke_count: Vec<(WaitId, usize)> = Vec::new();
+    for e in m.log.iter() {
+        if let Event::RevokeWake { wait, seq } = e {
+            match revoke_count.iter_mut().find(|(w, _)| w == wait) {
+                Some((_, c)) => *c += 1,
+                None => revoke_count.push((*wait, 1)),
+            }
+            if let Some(w) = m.wait(*wait) {
+                if w.seq != *seq {
+                    v.push((
+                        "I7 revoke-wrong-instance",
+                        format!("revoke seq {} hit wait {} seq {}", seq, wait, w.seq),
+                    ));
+                }
+                if w.committed || w.caps_installed {
+                    v.push((
+                        "I7 revoke-over-delivery",
+                        format!("wait {} revoke-woken with a committed/deposited delivery", wait),
+                    ));
+                }
+            }
+        }
+    }
+    for (w, c) in revoke_count.iter() {
+        if *c != 1 {
+            v.push(("I7 revoke-count", format!("wait {} revoke-woken {} times", w, c)));
+        }
+    }
+    for (id, w) in m.waits.iter().enumerate() {
+        let Some(w) = w else { continue };
+        let woken = revoke_count.iter().any(|(r, _)| *r == id);
+        if w.state == WaitState::Revoked {
+            if !woken {
+                v.push((
+                    "I7 revoked-without-revoke",
+                    format!("wait {} resolved Revoked without a revoke wake", id),
+                ));
+            }
+            if w.linked || w.caps_installed || m.threads[w.owner].pending == Some(id) {
+                v.push((
+                    "I7 revoked-residue",
+                    format!("wait {} Revoked but still linked / carrying a delivery", id),
+                ));
+            }
+        }
+        // a revoke-woken wait whose owner still binds it must never be
+        // parked Blocked (unlinked with no wake = stranded forever).
+        if woken
+            && m.threads[w.owner].bound_wait == Some(id)
+            && m.threads[w.owner].generation == w.owner_gen
+            && m.threads[w.owner].run == RunState::Blocked
+        {
+            v.push((
+                "I7 revoke-stranded",
+                format!("wait {} revoke-unlinked but owner still Blocked", id),
+            ));
+        }
+    }
     // ── structural sanity (model soundness pins) ────────────────────
     for (id, w) in m.waits.iter().enumerate() {
         let Some(w) = w else { continue };
@@ -266,6 +326,7 @@ impl Model {
             unlinks: &'a Vec<Tid>,
             hold: &'a Option<Hold>,
             attempts: u8,
+            revokes: u8,
         }
         let fp = Fp {
             threads: &self.threads,
@@ -276,6 +337,7 @@ impl Model {
             unlinks: &self.unlinks,
             hold: &self.hold,
             attempts: self.attempts,
+            revokes: self.revokes,
         };
         let mut h = std::collections::hash_map::DefaultHasher::new();
         fp.hash(&mut h);
@@ -393,7 +455,7 @@ mod tests {
             };
             let t = (r() % (N_THREADS as u64 + 1)) as usize;
             let w = (r() % (wmax + 2)) as usize;
-            match r() % 18 {
+            match r() % 19 {
                 0 => Action::Attempt { t, obj, dir },
                 1 => Action::Revalidate { wait: w },
                 2 => Action::Deposit { wait: w },
@@ -411,6 +473,7 @@ mod tests {
                 14 => Action::DrainWait { wait: w },
                 15 => Action::DestroyComplete { obj },
                 16 => Action::Recycle { t },
+                17 => Action::Revoke { wait: w },
                 _ => Action::Signal { notif: (r() % 2) as usize },
             }
         }

@@ -119,6 +119,26 @@ pub enum BlockedOn {
     Notification(ObjectHandle),
 }
 
+/// exp-revoke (A-EXP-REV-1): the CDT edge of the capability that
+/// authorized the CURRENT wait, bound to the object it waits on.
+/// Stamped by the waiting doors (`with_endpoint_wait_mut` /
+/// `with_notification_wait_mut`) after a fresh bind; cleared at every
+/// fresh bind; carried verbatim across a popped-peer front requeue
+/// (the same logical wait resumes its slot). `SYS_CNODE_REVOKE`
+/// cancels a still-linked wait whose recorded edge its walk killed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WaitAuth {
+    pub cdt_node: u32,
+    pub cdt_gen: u32,
+    pub object: BlockedOn,
+    /// F-EXP-REV-1: the wait was parked by the REPLY_RECV fastpath,
+    /// whose resume (`fastpath_resume_trampoline`) pops the saved
+    /// `SyscallFrame` and never runs the slowpath consume chain — a
+    /// revoke-cancel must deliver the typed error into that frame's
+    /// `rax` instead of arming `ipc_cap_revoked`.
+    pub frame_resume: bool,
+}
+
 /// Minimal fault snapshot captured at exception time for recovery policies.
 #[derive(Debug, Clone, Copy)]
 pub struct FaultSnapshot {
@@ -293,6 +313,18 @@ pub struct Tcb {
     /// success-shaped return. Consumed like the other wake flags —
     /// whichever class fires first wins.
     pub ipc_wait_cancelled: bool,
+
+    /// exp-revoke (A-EXP-REV-1): the authorizing CDT edge of the live
+    /// wait (see [`WaitAuth`]). `None` = unstamped (a CDT-less cap, a
+    /// kernel-originated bind such as the fault forward) -- never
+    /// revoke-cancelled.
+    pub ipc_wait_auth: Option<WaitAuth>,
+
+    /// exp-revoke (A-EXP-REV-1): armed when `SYS_CNODE_REVOKE` killed
+    /// the edge that authorized a still-linked wait. The resumed
+    /// syscall consumes it and returns the typed SYS_ERR_IPC_REVOKED.
+    /// Mutually exclusive with the sibling wake flags.
+    pub ipc_cap_revoked: bool,
 
     /// Thread priority (0 = lowest, 255 = highest).
     pub priority: u8,
@@ -507,6 +539,8 @@ impl Tcb {
             ipc_wait_seq: 0,
             ipc_block_seq: 0,
             ipc_wait_cancelled: false,
+            ipc_wait_auth: None,
+            ipc_cap_revoked: false,
             priority: 128, // Default: middle priority
             fault_handler: None,
             tid,

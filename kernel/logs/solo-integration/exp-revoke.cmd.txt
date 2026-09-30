@@ -1,0 +1,77 @@
+LANE:    exp-revoke (EXP autonomous lane — deep CDT subtree revocation
+         reaches blocked IPC waits; A-EXP-REV-1 SYS_ERR_IPC_REVOKED)
+TIMESTAMP: 2026-09-30 (session clock; gate legs ran this date)
+BASE:    origin/wave1/integration @ 73a3bcedf ("merge: corr-w8-dma-bind-widen
+         (PRs #98/#100/#104 — F-W8DBW-REV-1 closed)")
+BRANCH: exp/cdt-revoke-cascade (lane name from the brief)
+PUSHED-AS: vorflux/exp-cdt-revoke-ipc-waits — the remote branch
+        exp/cdt-revoke-cascade already carries a different exp-revoke
+        design (PR #111, A-23-1, pushed 2026-09-30T07:44Z); this lane
+        does not overwrite it. The two lanes touch the same file paths;
+        the owner picks the order.
+WORKTREE: /tmp/wt-exp-revoke (git worktree)
+NOTE:    SYS_CNODE_REVOKE is dispatch row 23. The lane brief said
+         row 62; row 62 is SYS_DMA_MAP.
+
+VERDICT
+  PHASE 3 hostile self-review (docs/reviews/REVIEW_EXP_REVOKE.md):
+  REVISE — 0 C / 1 M / 1 m / 4 n.
+  PHASE 4 corrective (docs/tracku/CORR_EXP_REVOKE.md): all six
+  findings Closed; post-corrective verdict SOUND.
+
+FINDINGS CLOSED
+  F-EXP-REV-1 (M): fastpath-parked REPLY_RECV wait resumed through
+         fastpath_resume_trampoline with rax = 34 and a stale
+         ipc_cap_revoked. Fixed: WaitAuth::frame_resume; the cancel
+         writes SYS_ERR_IPC_REVOKED into the parked frame rax, no flag.
+         Defect pin fastpath_parked_wait_gets_frame_word verified RED
+         with the fix disabled ("typed word not delivered into the
+         parked frame"), GREEN with it.
+  F-EXP-REV-2 (m): R0_E1 error table MAX-19/MAX-20 rows + band note.
+  F-EXP-REV-3 (n): r_shared_audit1 alphabet census 20 -> 21 codes.
+  F-EXP-REV-4/5/6 (n): recorded sound / by design.
+
+EXPECTED-RED CLASSIFICATION (gate 1)
+  Baseline at 73a3bcedf (same command, before any lane edit):
+  "7289 passed; 322 failed; 19 ignored". At lane head the fail set is
+  the SAME 322 names (comm -13 baseline lane-head = empty; comm -23 =
+  empty). The pass count rises by the 19 new r_exp_revoke pins. Every
+  remaining fail is pre-existing on the base and is not owned by this
+  lane (frozen per-lane recount / census literals of earlier lanes).
+  In-place re-aims this lane made to keep the set equal:
+    R0_14 cells + lib.rs recount:kernel_loc tip arm 156_848;
+    mod.rs +9 line-anchored pins; r_shared_audit1 alphabet 21 codes;
+    r_class2_corr_rev1 + r_class_rev1 manifest body pins
+      SYS_SEND 275c3d56f262acd4 -> bdbf057f34b87958,
+      SYS_CALL ed8d8892c3a996ef -> c514718392f46703.
+
+GATES:
+  (1) cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/tmp/wt-exp-revoke cargo test --manifest-path /tmp/wt-exp-revoke/kernel/tests/r01a-host/Cargo.toml --lib
+      => RED at base-equal fail set (0 new, 0 fixed vs base; +19 passes)
+failures: <322 names; identical to the base fail list at 73a3bcedf>
+test result: FAILED. 7308 passed; 322 failed; 19 ignored; 0 measured; 0 filtered out; finished in 12.34s
+error: test failed, to rerun pass `--lib`
+EXIT 101
+
+  (2) bash tools/check-abi-freeze.sh
+      (tail captured at the lane commit before this sidecar was
+      folded in; the regen-provenance sha names that commit and moves
+      with each amend — the PASS lines do not)
+      => PASS
+provenance walk: 1 manifest-touching commit(s) since latest gated manifest commit 6650596cd2f8
+PASS (regen provenance @ 8663073e6b1d) (amendment-backed drift): 14 drifted row(s) covered by 2 new marker(s)
+PASS: all 1 manifest-touching transition(s) since latest gated manifest commit 6650596cd2f8 are amendment-covered
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+EXIT 0
+
+  (3) cargo check -p veridian-kernel --target x86_64-unknown-none
+      => PASS (fresh: kernel/src/cap/space.rs touched first)
+warning: `veridian-kernel` (bin "veridian-kernel") generated 545 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 43 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.65s
+EXIT 0
+
+  ipc-model: CARGO_TARGET_DIR=/tmp/tgt-model cargo test --manifest-path kernel/tests/ipc-model/Cargo.toml
+      => PASS (Revoked + I7 explored)
+test result: ok. 4 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 17.24s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+EXIT 0

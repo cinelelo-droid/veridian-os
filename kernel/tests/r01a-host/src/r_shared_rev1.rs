@@ -113,8 +113,9 @@ mod tests {
         assert!(
 // Re-aim (merge): audit-vfs-1's row lands after this lane's.
 // Re-aim (merge): audit-vfs-1 merged after this lane — its
-            sha.contains("pub const LAPSE_BAND_FLOOR: u64 = SYS_ERR_IPC_CANCELLED;"),
-            "LAPSE_BAND_FLOOR no longer names SYS_ERR_IPC_CANCELLED"
+            /* Re-aim (exp-revoke): A-EXP-REV-1 minted SYS_ERR_IPC_REVOKED (u64::MAX-20); the floor names it now. */
+            sha.contains("pub const LAPSE_BAND_FLOOR: u64 = SYS_ERR_IPC_REVOKED;"),
+            "LAPSE_BAND_FLOOR no longer names SYS_ERR_IPC_REVOKED"
         );
         assert!(sha.contains("pub const fn is_lapse_word"), "is_lapse_word missing");
         // Behavior, executed against the mounted production source:
@@ -124,9 +125,10 @@ mod tests {
         assert!(abi::is_lapse_word(abi::SYS_ERR_IPC_TIMEOUT));
         assert!(abi::is_lapse_word(u64::MAX));
         assert!(abi::is_lapse_word(abi::SYS_ERR_MSI_KIND_ABSENT));
-        assert!(!abi::is_lapse_word(u64::MAX - 20));
+        assert!(abi::is_lapse_word(abi::SYS_ERR_IPC_REVOKED));
+        assert!(!abi::is_lapse_word(u64::MAX - 21)); /* Re-aim (exp-revoke): band floor is MAX-20 */
         assert!(!abi::is_lapse_word(0));
-        assert_eq!(abi::LAPSE_BAND_FLOOR, abi::SYS_ERR_IPC_CANCELLED);
+        assert_eq!(abi::LAPSE_BAND_FLOOR, abi::SYS_ERR_IPC_REVOKED);
         // The armed census: every `pub const SYS_ERR_*` line in the
         // shared alphabet resolves to `u64::MAX` or `u64::MAX - N`
         // with N <= 19 — i.e. >= the floor. A below-floor minted
@@ -136,7 +138,7 @@ mod tests {
             .map(str::trim)
             .filter(|l| l.starts_with("pub const SYS_ERR_"))
             .collect();
-        assert_eq!(armed.len(), 19, "SYS_ERR_* alphabet drifted");
+        assert_eq!(armed.len(), 20 /* Re-aim (exp-revoke): +SYS_ERR_IPC_REVOKED */, "SYS_ERR_* alphabet drifted");
         for line in &armed {
             let rhs = line
                 .rsplit('=')
@@ -152,7 +154,7 @@ mod tests {
                 .unwrap_or_else(|| panic!("SYS_ERR_* rhs is not a refusal literal: {line}"))
                 .parse()
                 .expect("SYS_ERR_* rhs delta is not a literal");
-            assert!(n <= 19, "{line} mints a refusal BELOW the lapse floor");
+            assert!(n <= 20 /* Re-aim (exp-revoke) */, "{line} mints a refusal BELOW the lapse floor");
         }
         // The generic sentinel rides bare `u64::MAX` (no named
         // const) — the emit census (iii) owns its door-side mints.
@@ -224,7 +226,7 @@ mod tests {
             .map(str::trim)
             .filter(|l| l.starts_with("pub const SYS_ERR_"))
             .collect();
-        assert_eq!(decls.len(), 19, "kernel SYS_ERR_* twin drifted");
+        assert_eq!(decls.len(), 20 /* Re-aim (exp-revoke): +SYS_ERR_IPC_REVOKED */, "kernel SYS_ERR_* twin drifted");
         for line in &decls {
             let rhs = line
                 .rsplit('=')
@@ -240,7 +242,7 @@ mod tests {
                 .unwrap_or_else(|| panic!("kernel SYS_ERR_* rhs not literal: {line}"))
                 .parse()
                 .expect("delta not literal");
-            assert!(n <= 19, "{line} mints a kernel refusal below the floor");
+            assert!(n <= 20 /* Re-aim (exp-revoke) */, "{line} mints a kernel refusal below the floor");
         }
         // Every `return SYS_ERR_*` name in kernel/src resolves to one
         // of the armed decls — nothing returns a refusal the band
@@ -346,7 +348,7 @@ mod tests {
                         .take_while(|c| c.is_ascii_digit())
                         .collect();
                     if let Ok(n) = digits.parse::<u64>() {
-                        if n >= 20 {
+                        if n >= 21 /* Re-aim (exp-revoke): floor is MAX-20 */ {
                             hits.push(format!("{}:{} `{}`", path.display(), ln + 1, line.trim()));
                         }
                     }

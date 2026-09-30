@@ -104,7 +104,7 @@ fn d3_pull_classify(w: u64) -> PullWord {
     // two-word set — COPYOUT/OBJECT_DESTROYED and every typed error
     // lapse the modeled pull like the real classifier.
     // a-shared-corr/F-SHARED-1-1: the floor moved down to
-    // `SYS_ERR_IPC_CANCELLED`; the single-source test is
+    // `SYS_ERR_IPC_REVOKED` (exp-revoke); the single-source test is
     // `is_lapse_word`, mirroring `userland_rt::d3_pull_word`.
     if crate::syscall_abi::is_lapse_word(w) {
         PullWord::Lapsed
