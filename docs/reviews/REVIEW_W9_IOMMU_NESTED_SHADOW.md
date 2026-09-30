@@ -190,3 +190,41 @@ unreachability, non-capable byte-identical path), source-shape anchors,
 dispatch/contract anchors, 2 `defect_*` pins under `catch_unwind` (red
 at this head, green on the corr fix with zero assertion edits), TRACK-U
 census + bookkeeping.
+
+## Corrective addendum — `corr/w9-iommu-nested-shadow`
+
+Per-finding closure on this corrective head (`corr/w9-iommu-nested-shadow`
+branches off `rev/w9-iommu-nested-shadow` and carries
+`wave1/integration` @`9d0931f7f` merged in FIRST — the
+exp/cdt-revoke-cascade chain fused by union arbitration; the census
+figures in the original findings are the rev head's — the corr
+re-derives at the merged head: kernel/src **157,423** LoC in
+**247** files / **628** `unsafe` / **141** `asm!`, `cap/` **17,492**,
+`syscall/` **10,040**, `iommu/` **8,979**, `sched/` **7,910**,
+`space.rs` **15,562**, TRACK-U `| ` rows **529**):
+
+| Finding | Closure |
+|---|---|
+| F-W9INS-REV-1 (M) | **Closed — the widen door moves the shadow record in lockstep.** `sharedframe_dma_widen` now carries an `#[cfg(any(feature = "iommu-program", test))] if row_found` FL leg after the SL twin's drain/replant: `unmap_domain_fl(did, Gpa(old_row.iova), old_row.len)` drains the record at the pre-widen tuple, then `map_domain_fl(bdf, did, Gva(m.user_vaddr), Gpa(old_row.iova), old_row.len, widened perms)` re-plants per programmed member under `domain_fl_capable` — the SL leg's member-discriminating semantics verbatim (`PermissionDenied` falls through to the next member, every other class breaks the sweep). After `bind R; map(RW); widen R|W` the `fl_mappings` row reads `R|W` — the defect pin's own re-execution is now green: the claim row, the SL twin, and the shadow ledger all carry the widened word. |
+| F-W9INS-REV-2 (n) | **Closed — the model arm propagates like production.** `sharedframe_dma_unbind`'s `cfg(test)` arm drops the bare `let _ =` drain for a `match` on `unmap_domain_fl`'s result: `Ok(_)` and `Err(DomainNotFound)` absorb (the documented classes — the absent-twin skip production's `Ok(None)` arm mirrors, and pins that never staged a manager domain take it), and every other class returns `Err(map_iommu_error(err))` — the production arm's typed surface verbatim. The disclosing comment now names `DomainNotFound` as the only absorbed class. |
+
+Both expected-red `defect_*` pins flip green with ZERO edits to
+`r_rev_w9_iommu_nested_shadow.rs` — the fixes land in the tree. Its
+`rows, 527` census literal drifts to 529 at this head and is
+integrator-re-aimed in place under `Re-aim
+(merge-corr-w9-iommu-nested-shadow)` — the lone exception to the
+zero-edit rule, same convention as every corr lane before this one.
+
+Corr conventions: pins at
+`kernel/tests/r01a-host/src/r_corr_w9_iommu_nested_shadow.rs` (7 tests —
+widen FL drain/replant runtime recount + source-shape leg, unbind
+test-arm typed surface + production-arm parity, defect-green
+re-derivation, TRACK-U 529/END-row + impl/rev Evidence amends, lib.rs
+admits, review-addendum + sidecar/lane-doc needles); `pub mod
+r_corr_w9_iommu_nested_shadow;` at lib.rs END; sorted MODS/ROWS
+inserts; TRACK-U END row `| corr-w9-iommu-nested-shadow |` (rows
+528→529) + impl/rev Evidence cells amended; corr lane doc at
+`docs/tracku/CORR_W9_IOMMU_NESTED_SHADOW.md`; sidecar at
+`kernel/logs/solo-integration/corr-w9-ins.cmd.txt` (verbatim gate
+tails). Verdict: **CLOSED** — both findings fixed at the merged head;
+gates green where the lane's own cells are read.

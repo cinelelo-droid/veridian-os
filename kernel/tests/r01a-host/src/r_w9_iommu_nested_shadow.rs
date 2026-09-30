@@ -338,7 +338,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 517, /* Re-aim (w9-iommu-nested-shadow): +1 lane END row */
+            rows, 529 /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */, /* Re-aim (w9-iommu-nested-shadow): +1 lane END row */
             "TRACK-U `| ` census drifted (+1: this lane's END row)"
         );
         let last_row = ledger

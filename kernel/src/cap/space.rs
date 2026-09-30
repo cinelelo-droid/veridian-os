@@ -970,6 +970,15 @@ const REGISTRY_SLOTS_TOTAL: usize = MAX_REGISTRY_CNODES
 /// registry is covered every `REGISTRY_SLOTS_TOTAL / budget` invocations.
 const ORPHAN_SWEEP_BUDGET: usize = 256;
 
+/// EXP-REVOKE-CDT (F-EXP-REV-1): upper bound on the reclaim pass's
+/// cascade rounds — a CNode free drains its contents, whose foreign
+/// descendants re-enter as next-round candidates. Termination is
+/// guaranteed by the CDT (each round's corpses have strictly dead
+/// edges; edges never un-die), but the cap keeps worst-case hold
+/// time bounded — the residue is `retained` + orphan work, never
+/// silent.
+const REVOKE_CASCADE_ROUNDS: usize = 8;
+
 /// R-19-3 §3.5: the deferred-quiesce queue. Bounded by construction — at
 /// most one entry per `DmaDomain` — and keyed by registry SLOT ID
 /// (ruling 11 / REV-07): a stale generation at the same slot is replaced
@@ -9219,10 +9228,12 @@ impl CapabilitySpace {
             // w9-iommu-nested-shadow: the FL twin drains under the same
             // hold through the real `unmap_domain_fl` (the ledger is
             // pure record — pins may stage a manager-side domain and
-            // observe the drain). Best-effort under the model: pins
-            // that never staged a manager domain see `DomainNotFound`
-            // absorbed — the same absent-twin skip the SL model's
-            // `Ok(None)` arm mirrors. Never capability-gated.
+            // observe the drain). The only absorbed class is
+            // `DomainNotFound`: pins that never staged a manager domain
+            // take the same absent-twin skip the SL model's `Ok(None)`
+            // arm mirrors. Every other class propagates through
+            // `map_iommu_error` — the production arm's typed surface
+            // verbatim. Never capability-gated.
             {
                 let did = crate::iommu::DmaDomainId(domain.iommu_domain.expect("stamped above"));
                 let sf = self
@@ -9232,11 +9243,15 @@ impl CapabilitySpace {
                     let Some(dma) = &install.dma else {
                         continue;
                     };
-                    let _ = crate::iommu::unmap_domain_fl(
+                    match crate::iommu::unmap_domain_fl(
                         did,
                         crate::iommu::Gpa(dma.mapping.iova),
                         dma.mapping.len,
-                    );
+                    ) {
+                        Ok(_) => {}
+                        Err(crate::iommu::IommuError::DomainNotFound) => {}
+                        Err(err) => return Err(map_iommu_error(err)),
+                    }
                 }
             }
             self.sharedframe_object_mut(sf_id)
@@ -9466,6 +9481,60 @@ impl CapabilitySpace {
                                     did,
                                     crate::iommu::Iova(old_row.iova),
                                     crate::iommu::Hpa(hpa),
+                                    old_row.len,
+                                    crate::iommu::DmaPerms {
+                                        read: (new_row_perms
+                                            & crate::dma_domain::DMA_PERM_READ)
+                                            != 0,
+                                        write: (new_row_perms
+                                            & crate::dma_domain::DMA_PERM_WRITE)
+                                            != 0,
+                                    },
+                                ) {
+                                    Ok(()) => break,
+                                    Err(crate::iommu::IommuError::PermissionDenied) => {
+                                        continue
+                                    }
+                                    Err(_) => break,
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            // w9-iommu-nested-shadow (corr F-W9INS-REV-1): the shadowed
+            // first-level record moves in lockstep with the claim row
+            // it mirrors — drain-by-record `(gpa, len)` at the
+            // pre-widen tuple, then re-plant at the widened word
+            // through the first still-assigned member of the recorded
+            // device-set (the SL leg's member semantics verbatim:
+            // `PermissionDenied` falls through to the next member,
+            // every other error fails closed). `gva = user_vaddr` is
+            // the first-level input. The `domain_fl_capable` consult
+            // gates only the re-plant — a drain still runs whenever a
+            // ledger exists (records planted under an earlier capable
+            // coverage must retire too).
+            #[cfg(any(feature = "iommu-program", test))]
+            if row_found {
+                if let Some(did) = stamped_did {
+                    let did = crate::iommu::DmaDomainId(did);
+                    let members = self
+                        .sharedframe_object(sf_id)
+                        .map(|sf| sf.dma_programmed_devices())
+                        .unwrap_or([None; MAX_DMA_PROGRAMMED_DEVICES]);
+                    if members.iter().any(|member| member.is_some()) {
+                        let _ = crate::iommu::unmap_domain_fl(
+                            did,
+                            crate::iommu::Gpa(old_row.iova),
+                            old_row.len,
+                        );
+                        if crate::iommu::domain_fl_capable(did) {
+                            for member in members.iter().flatten() {
+                                match crate::iommu::map_domain_fl(
+                                    unpack_dma_device_bdf(*member),
+                                    did,
+                                    crate::iommu::Gva(m.user_vaddr),
+                                    crate::iommu::Gpa(old_row.iova),
                                     old_row.len,
                                     crate::iommu::DmaPerms {
                                         read: (new_row_perms
@@ -11337,9 +11406,11 @@ impl CapabilitySpace {
                 sever_inbound_root_edges: false,
                 candidates: &candidates[..],
                 tree: &tree,
+                sweep_exempt_root: Some(root_cnode_id),
             }) {
                 Ok(report) => {
                     retained += report.retained;
+                    removed_ioport |= report.removed_ioport;
                 }
                 Err(_) => {
                     retained += candidates.len();
@@ -13204,6 +13275,14 @@ struct ReclaimScope<'a> {
     /// caller that can still be told "quiesce/handle it first" keeps the
     /// fail-closed `root CNode still referenced` contract.
     sever_inbound_root_edges: bool,
+    /// EXP-REVOKE-CDT (F-EXP-REV-1): the CNode the cascade sweeps must
+    /// never enqueue as a reclaim candidate. `Some` on the revoke
+    /// trigger (the caller's root — the revoked subtree's authority is
+    /// dead but the running thread still lives under the root); `None`
+    /// for the destroy trigger where the root's own teardown is Phase
+    /// 4's business. `CspaceRoot` pin is the second mechanism either
+    /// way.
+    sweep_exempt_root: Option<u64>,
 }
 
 /// R-19-3 §3.7: why an unreferenced object is still not reclaimable.
@@ -13363,6 +13442,7 @@ impl CapabilitySpace {
             candidates: &candidates[..],
             tree: &tree,
             sever_inbound_root_edges,
+            sweep_exempt_root: None,
         })?;
 
         // R-19-3 §3.7: bounded orphan sweep at the tail of a successful
@@ -13603,8 +13683,18 @@ impl CapabilitySpace {
         // parent range is returned to the PMM (§2.5). Residual rank 5 covers
         // CNode, Endpoint, Notification, Frame and IoMem.
         let destroy_root = scope.tree.first().copied();
-        for rank in 1u8..=6u8 {
-            for &(cap_type, handle) in worklist.iter() {
+        // EXP-REVOKE-CDT (F-EXP-REV-1): freeing a CNode drains its
+        // contents inside `free_residual_object`; a drained cap's
+        // foreign descendants are fresh corpses the dead-edge sweep
+        // re-discovers as the next round's candidates. Iterate the
+        // ranked pass + sweep to a bounded fixpoint — seL4-lineage
+        // deep revocation where A's subtree contains CNodes whose
+        // caps name objects outside the initial corpse set.
+        let mut cascade_round = 0usize;
+        let mut drained: heapless::Vec<(CapType, ObjectHandle), 512> = heapless::Vec::new();
+        loop {
+            for rank in 1u8..=6u8 {
+                for &(cap_type, handle) in worklist.iter() {
                 let obj_id = handle.id;
                 let cap_rank = CapabilitySpace::teardown_rank(cap_type);
                 if cap_rank != Some(rank) && !(rank == 5 && cap_rank.is_none()) {
@@ -13755,7 +13845,7 @@ impl CapabilitySpace {
                         if space.object_referenced(cap_type, handle) {
                             continue;
                         }
-                        if !space.free_residual_object(cap_type, handle, &mut report) {
+                        if !space.free_residual_object(cap_type, handle, &mut report, &mut drained) {
                             report.retained += 1;
                             mark_orphan_work();
                         }
@@ -13773,13 +13863,13 @@ impl CapabilitySpace {
                         if space.object_referenced(cap_type, handle) {
                             continue;
                         }
-                        if !space.free_residual_object(cap_type, handle, &mut report) {
+                        if !space.free_residual_object(cap_type, handle, &mut report, &mut drained) {
                             report.retained += 1;
                             mark_orphan_work();
                         }
                     }
                     CapType::Tcb => {
-                        if !space.free_residual_object(cap_type, handle, &mut report) {
+                        if !space.free_residual_object(cap_type, handle, &mut report, &mut drained) {
                             report.retained += 1;
                             mark_orphan_work();
                         }
@@ -13795,7 +13885,81 @@ impl CapabilitySpace {
                     }
                     _ => {}
                 }
+                }
             }
+
+            // F-EXP-REV-1 cascade sweep: caps CNode frees just drained
+            // left foreign children dead — remove them, bank their
+            // claims/handoff-latch hygiene + IoPort flag, and re-run
+            // the ranked pass on what they named. The sweep-exempt
+            // root (revoke trigger's caller root) is excluded so the
+            // running thread's own CNode is never queued for free.
+            let mut more: heapless::Vec<(CapType, ObjectHandle), 512> = heapless::Vec::new();
+            {
+                let cdt = CDT.lock();
+                for cnode_slot in space.cnodes.iter_mut() {
+                    let Some(cnode) = cnode_slot.object.as_mut() else {
+                        continue;
+                    };
+                    for i in 0..cnode.num_slots() {
+                        let Some(slot_cap) = cnode.get(i) else {
+                            continue;
+                        };
+                        if slot_cap.cdt_node == CDT_NODE_NONE
+                            || cdt.is_valid_at(slot_cap.cdt_node, slot_cap.cdt_gen)
+                        {
+                            continue;
+                        }
+                        cnode.remove(i);
+                        Self::note_swept_cap(&slot_cap, &mut released, &mut anchor_dead);
+                        if slot_cap.cap_type == CapType::IoPort {
+                            report.removed_ioport = true;
+                        }
+                        if slot_cap.cap_type == CapType::CNode
+                            && scope.sweep_exempt_root == Some(slot_cap.object_ref)
+                        {
+                            continue;
+                        }
+                        if more
+                            .push((
+                                slot_cap.cap_type,
+                                ObjectHandle {
+                                    id: slot_cap.object_ref,
+                                    generation: slot_cap.object_gen,
+                                },
+                            ))
+                            .is_err()
+                        {
+                            report.retained += 1;
+                            mark_orphan_work();
+                        }
+                    }
+                }
+            }
+            // Drained contents merge: every cap `free_residual_object`
+            // deleted from a freed CNode is a fresh candidate (the
+            // exempt-root rule applies to candidate selection, not the
+            // delete).
+            for &(t, h) in drained.iter() {
+                if t == CapType::CNode && scope.sweep_exempt_root == Some(h.id) {
+                    continue;
+                }
+                if more.push((t, h)).is_err() {
+                    report.retained += 1;
+                    mark_orphan_work();
+                }
+            }
+            drained.clear();
+            if more.is_empty() {
+                break;
+            }
+            cascade_round += 1;
+            if cascade_round > REVOKE_CASCADE_ROUNDS {
+                report.retained += more.len();
+                mark_orphan_work();
+                break;
+            }
+            worklist = more;
         }
 
         // Phase 4 (destroy trigger): free the root CNode (its self-cap was
@@ -13824,13 +13988,12 @@ impl CapabilitySpace {
             }
         }
 
-        // R0.8 §4 (Phase 24.5c): resolve the claims whose caps the destroy
-        // sweeps removed. Runs after the ranked frees so a domain that
+        // R0.8 §4 (Phase 24.5c): resolve the claims whose caps the sweep
+        // legs removed. Runs after the ranked frees so a domain that
         // completed teardown in this pass already reads as confirmed
-        // containment evidence.
-        if destroying {
-            space.resolve_swept_claims(&released, &anchor_dead);
-        }
+        // containment evidence. F-EXP-REV-1: unconditional — the cascade
+        // sweep feeds `released`/`anchor_dead` on the revoke trigger too.
+        space.resolve_swept_claims(&released, &anchor_dead);
 
         Ok(report)
     }
@@ -13844,6 +14007,11 @@ impl CapabilitySpace {
         cap_type: CapType,
         handle: ObjectHandle,
         report: &mut DestroyCspaceReport,
+        // F-EXP-REV-1: drained CNode contents — each deleted cap's
+        // (type, handle) is a next-round reclaim candidate. Callers
+        // without a cascade (the orphan sweep) pass a scratch vec and
+        // re-derive the newly-orphaned objects themselves.
+        drained: &mut heapless::Vec<(CapType, ObjectHandle), 512>,
     ) -> bool {
         if !self.slot_matches_handle(cap_type, handle) {
             return false;
@@ -13851,8 +14019,66 @@ impl CapabilitySpace {
         let slot_idx = (handle.id - 1) as usize;
         match cap_type {
             CapType::CNode => {
-                self.cnodes[slot_idx].object = None;
-                report.cnodes += 1;
+                // EXP-REVOKE-CDT (F-EXP-REV-1): a freed CNode's contents
+                // are deleted caps — each carries claim bindings and
+                // possibly a handoff latch, and a CDT edge. Drain them
+                // here: a cap that dies inside a dead CNode is invisible
+                // to the dead-edge sweeps that only see LIVE cnodes.
+                // The edge is seL4-delete, NOT revoke: it is freed only
+                // when childless — an edge with live children stays as
+                // their parent anchor, so a foreign mint of a content
+                // cap survives the container's death.
+                if let Some(cnode) = self.cnodes[slot_idx].object.take() {
+                    let mut released: heapless::Vec<
+                        (DeviceId, u32),
+                        { ownership::MAX_DEVICE_BINDINGS },
+                    > = heapless::Vec::new();
+                    let mut anchor_dead: heapless::Vec<
+                        (DeviceId, u32),
+                        { ownership::MAX_DEVICE_BINDINGS },
+                    > = heapless::Vec::new();
+                    {
+                        let mut cdt = CDT.lock();
+                        for i in 0..cnode.num_slots() {
+                            let Some(cap) = cnode.get(i) else {
+                                continue;
+                            };
+                            Self::note_swept_cap(&cap, &mut released, &mut anchor_dead);
+                            if cap.cap_type == CapType::IoPort {
+                                report.removed_ioport = true;
+                            }
+                            if cap.cdt_node != CDT_NODE_NONE
+                                && Self::cap_edge_valid_with(&cap, &cdt)
+                            {
+                                if cdt.has_live_children(cap.cdt_node) {
+                                    // Delete is not revoke: the
+                                    // edge's live children keep their
+                                    // parent anchor — the node is
+                                    // tombstoned (dead to cap lookups,
+                                    // reclaimed by the phantom
+                                    // collapse when its last child
+                                    // dies), never freed while
+                                    // children anchor on it.
+                                    cdt.mark_deleted(cap.cdt_node);
+                                } else {
+                                    cdt.revoke(cap.cdt_node);
+                                }
+                            }
+                            // The deleted cap names a reclaim
+                            // candidate: when it was the object's last
+                            // cap, the object joins this cascade.
+                            let _ = drained.push((
+                                cap.cap_type,
+                                ObjectHandle {
+                                    id: cap.object_ref,
+                                    generation: cap.object_gen,
+                                },
+                            ));
+                        }
+                    }
+                    self.resolve_swept_claims(&released, &anchor_dead);
+                    report.cnodes += 1;
+                }
             }
             CapType::Tcb => {
                 // A3: the object is ordinary residue once no thread is
@@ -13868,18 +14094,27 @@ impl CapabilitySpace {
                 // rank below CAP_SPACE in the established order.
                 if let Some(mut ep) = self.endpoints[slot_idx].object.take() {
                     while let Some(peer) = ep.pop_send() {
-                        crate::sched::scheduler::wake_with_object_destroyed(peer.idx);
+                        crate::sched::scheduler::wake_with_object_destroyed(
+                            peer.idx,
+                            peer.generation,
+                        );
                     }
                     while let Some(peer) = ep.pop_recv() {
-                        crate::sched::scheduler::wake_with_object_destroyed(peer.idx);
+                        crate::sched::scheduler::wake_with_object_destroyed(
+                            peer.idx,
+                            peer.generation,
+                        );
                     }
                 }
                 report.endpoints += 1;
             }
             CapType::Notification => {
                 if let Some(mut notif) = self.notifications[slot_idx].object.take() {
-                    while let Some(idx) = notif.pop_wait() {
-                        crate::sched::scheduler::wake_with_object_destroyed(idx);
+                    while let Some(peer) = notif.pop_wait() {
+                        crate::sched::scheduler::wake_with_object_destroyed(
+                            peer.idx,
+                            peer.generation,
+                        );
                     }
                 }
                 report.notifications += 1;
@@ -14373,7 +14608,15 @@ impl CapabilitySpace {
             CapType::DmaDomain => self.free_dma_domain(handle, report),
             CapType::GuestMemory => self.free_gmem(handle, report),
             CapType::CNode | CapType::Endpoint | CapType::Notification | CapType::Tcb => {
-                self.free_residual_object(cap_type, handle, report)
+                // F-EXP-REV-1: the drain's deleted caps orphan the
+                // objects they named — the sweep's continued registry
+                // scan refinds them as orphans; flag the deferred work.
+                let mut drained: heapless::Vec<(CapType, ObjectHandle), 512> = heapless::Vec::new();
+                let freed = self.free_residual_object(cap_type, handle, report, &mut drained);
+                if !drained.is_empty() {
+                    mark_orphan_work();
+                }
+                freed
             }
             CapType::Frame | CapType::IoMem => self.free_frame_object(cap_type, handle, report),
             CapType::Untyped => self.free_untyped_object(handle, report),
