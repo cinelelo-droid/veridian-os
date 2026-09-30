@@ -60,7 +60,7 @@
 //! | `SYS_CNODE_MINT` | src_cptr | dest_cn | dest_slot | rights | badge | — | — | 0 / MAX |
 //! | `SYS_CNODE_MOVE` | src_cptr | dest_cn | dest_slot | — | — | — | — | 0 / MAX |
 //! | `SYS_CNODE_REVOKE` | tgt_cptr | — | — | — | — | — | — | 0 / MAX |
-//! | `SYS_SIGNAL` | notif_cptr | bits | — | — | — | — | — | 0 / MAX |
+//! | `SYS_SIGNAL` | notif_cptr | ignored | — | — | — | — | — | 0 / SYS_ERR_NOTIFICATION_UNBADGED |
 //! | `SYS_WAIT` | notif_cptr | — | — | — | — | — | — | word / MAX |
 //! | `SYS_TCB_SET_FAULT_HANDLER` | tcb_cptr | ep_cptr | — | — | — | — | — | 0 / MAX |
 //! | `SYS_TCB_FAULT_REPLY` | tcb_cptr | action | (varies) | (varies) | (varies) | (varies) | (varies) | 0 / MAX |
@@ -121,6 +121,7 @@
 //! | `SYS_SHAREDFRAME_DMA_UNBIND` | sf_cptr | 0 | — | — | — | — | — | 0 (RDX=drained) / MAX |
 //! | `SYS_SHAREDFRAME_DMA_WIDEN` | sf_cptr | widen_perms | 0 | — | — | — | — | 0 (RDX=replanted) / MAX |
 //! | `SYS_IRQ_CONTROL` | intr_ctl_cptr | vector | notif_cptr | badge | — | out_slot | — | 0 / SYS_ERR_IRQ_* |
+//! | `SYS_TCB_BIND_NOTIFICATION` | tcb_cptr | notif_cptr (0=unbind) | — | — | — | — | — | 0 / MAX |
 //!
 //! CALL/REPLY_RECV additionally take R14=receive out-ptr and R15=timeout
 //! (see the convention table); CALL's R13 and REPLY_RECV's R8 are
@@ -874,6 +875,17 @@ pub const SYS_NBRECV: u64 = 90;
 /// blocks: `0` on a committed reply, `SYS_ERR_IPC_NO_RECV_SLOTS` on a
 /// client-window refusal (binding restored), `u64::MAX` on misuse.
 pub const SYS_REPLY: u64 = 91;
+/// IPC-FASE4 (row 92 — ADR-IPC-FASE4, decision B): bind/unbind the
+/// target TCB's bound notification. RDI = tcb CPtr (Tcb+WRITE, bound,
+/// TCB-door isolation — the row-87 door verbatim); RSI = notification
+/// CPtr (Notification+READ), `0` unbinds. The pairing installs
+/// atomically under one `CAP_SPACE -> THREADS[target]` hold
+/// (`Notification.bound_tcb` <-> `Tcb.bound_notification`, generation
+/// re-checked inside); refused while the target is IPC-blocked,
+/// `dying`/`Suspended`, already bound elsewhere, or while the
+/// notification is already bound to another TCB — the binding is 1:1
+/// both directions. RAX = 0 / `u64::MAX`.
+pub const SYS_TCB_BIND_NOTIFICATION: u64 = 92;
 /// Exit-status word encoding (ADR-0013): `class << 32 | code`.
 /// `class` is kernel-assigned at the terminal transition — a
 /// `SYS_PROCESS_EXIT` caller supplies only the low-32 `code`, so
@@ -1063,6 +1075,14 @@ pub const SYS_ERR_IPC_WOULD_BLOCK: u64 = u64::MAX - 25;
 /// `reply_thread` and the sibling wake classes like the timeout/
 /// destroyed/cancelled consumes.
 pub const SYS_ERR_IPC_REPLY_LOST: u64 = u64::MAX - 26;
+// ── IPC-FASE4 (ADR-IPC-FASE4, decision A): typed unbadged-signal ────
+/// `SYS_SIGNAL` on a Notification cap whose `badge == 0` — signals
+/// are authenticated by the cap's own badge (the kernel ORs it, never
+/// a caller-supplied word), and a zero badge can never produce a
+/// distinguishable word, so the call refuses before any state moves.
+/// The cap stays valid for `SYS_WAIT`/mint/bind — only the signal
+/// leg is gated.
+pub const SYS_ERR_NOTIFICATION_UNBADGED: u64 = u64::MAX - 27;
 // ── a-shared-corr (F-SHARED-1-1): the pull-classification floor ─────
 /// The floor of the pull-classification lapse band, declared equal to
 /// the LOWEST armed refusal in the `SYS_ERR_*` alphabet — never a
@@ -1074,7 +1094,8 @@ pub const SYS_ERR_IPC_REPLY_LOST: u64 = u64::MAX - 26;
 /// down to it by name — the host pins census every armed refusal
 /// against the floor so the class cannot silently open again.
 // Re-aim (ipc-fase3): the floor moved down to REPLY_LOST (`MAX-26`).
-pub const LAPSE_BAND_FLOOR: u64 = SYS_ERR_IPC_REPLY_LOST;
+// Re-aim (ipc-fase4): the floor moved down to UNBADGED (`MAX-27`).
+pub const LAPSE_BAND_FLOOR: u64 = SYS_ERR_NOTIFICATION_UNBADGED;
 
 /// Pull-word lapse test, the single source the four pull sites consume:
 /// `w` is a transport lapse — generic `u64::MAX` or any armed

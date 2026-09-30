@@ -520,6 +520,17 @@ pub const SYS_NBRECV: u64 = 90;
 /// blocks: `0` on a committed reply, `SYS_ERR_IPC_NO_RECV_SLOTS` on a
 /// client-window refusal (binding restored), `u64::MAX` on misuse.
 pub const SYS_REPLY: u64 = 91;
+/// IPC-FASE4 (row 92 — ADR-IPC-FASE4, decision B): bind/unbind the
+/// target TCB's bound notification. RDI = tcb CPtr (Tcb+WRITE, bound,
+/// TCB-door isolation — the row-87 door verbatim); RSI = notification
+/// CPtr (Notification+READ), `0` unbinds. The pairing installs
+/// atomically under one `CAP_SPACE -> THREADS[target]` hold
+/// (`Notification.bound_tcb` <-> `Tcb.bound_notification`, generation
+/// re-checked inside); refused while the target is IPC-blocked,
+/// `dying`/`Suspended`, already bound elsewhere, or while the
+/// notification is already bound to another TCB — the binding is 1:1
+/// both directions. RAX = 0 / `u64::MAX`.
+pub const SYS_TCB_BIND_NOTIFICATION: u64 = 92;
 /// Exit-status classes — kernel-assigned at the terminal transition;
 /// userland supplies only the low-32 `code` of `SYS_PROCESS_EXIT`.
 pub const EXIT_CLASS_EXITED: u64 = 1;
@@ -666,6 +677,15 @@ pub const SYS_ERR_IPC_WOULD_BLOCK: u64 = u64::MAX - 25;
 /// suspend) and `SYS_ERR_OBJECT_DESTROYED` (the rendezvous object
 /// died) — here the reply *peer* died.
 pub const SYS_ERR_IPC_REPLY_LOST: u64 = u64::MAX - 26;
+
+// ── IPC-FASE4 (ADR-IPC-FASE4, decision A): typed unbadged-signal ────
+/// `SYS_SIGNAL` on a Notification cap whose `badge == 0` — signals
+/// are authenticated by the cap's own badge (the kernel ORs it, never
+/// a caller-supplied word), and a zero badge can never produce a
+/// distinguishable word, so the call refuses before any state moves.
+/// The cap stays valid for `SYS_WAIT`/mint/bind — only the signal
+/// leg is gated. New `LAPSE_BAND_FLOOR`.
+pub const SYS_ERR_NOTIFICATION_UNBADGED: u64 = u64::MAX - 27;
 // ── R0.5 guest-memory map permission flags (Phase 14.2/A2) ─────────────
 #[allow(dead_code)]
 pub const GMAP_PERM_READ: u64 = 1 << 0;

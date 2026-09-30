@@ -70,10 +70,10 @@ does not have to re-litigate them.
   is served; re-aimed at A-D1-3 — row 79 is served; re-aimed at
   A-D1-4 — row 78 is served, §13.)
 - **0 reserved-unknown rows.** The `_` arm returning `u64::MAX` serves
-  only numbers outside the declared set (≥92 and any /* Re-aim (ipc-fase3): row 91 armed — the `_` floor follows */
-  undeclared number; rows 78–91 were served-armed by A-D1-4,
+  only numbers outside the declared set (≥93 and any /* Re-aim (ipc-fase4): row 92 armed — the `_` floor follows */
+  undeclared number; rows 78–92 were served-armed by A-D1-4,
   A-D1-3, ADR-0013, A-D1-1, A-D1-8, A-D1-9, A-D1-12,
-  IPC-FASE1, A-EXP-IRQ-1, IPC-FASE2 and IPC-FASE3, §13).
+  IPC-FASE1, A-EXP-IRQ-1, IPC-FASE2, IPC-FASE3 and IPC-FASE4, §13).
 - **1 named-not-consumed slot** — recorded in its slot, not
   allocated: **A-37-1 `SYS_DMA_DOMAIN_SET_NOTIFY` @67** (name parked per
   DQ-37-2(a); `notification` field `None` everywhere). A parked name
@@ -83,12 +83,12 @@ does not have to re-litigate them.
 - **0 dead rows.** Implemented-but-unserved rows are frozen honestly
   (§10).
 
-Const twin: **101 `pub const SYS_*` names over 90 rows** — the /* Re-aim (ipc-fase3): `SYS_REPLY` adjoined on armed row 91 */
+Const twin: **103 `pub const SYS_*` names over 91 rows** — the /* Re-aim (ipc-fase4): `SYS_TCB_BIND_NOTIFICATION` + `SYS_ERR_NOTIFICATION_UNBADGED` adjoined on armed row 92 */
 `SYS_DEVICE_RESERVED_*` aliases dual-name rows 71–79 beside their
 served names (row 79's alias names `SYS_SHAREDFRAME_DMA_BIND`'s
 row; deliberate allocation history — `abi_gates` asserts twin
 parity). /* Re-aim (merge-rev-ipc-fase2): union census at merged tip */
-**92 dispatch arm-pattern members** in the frozen `match` (amended at
+**93 dispatch arm-pattern members** in the frozen `match` (amended at
 a-shared-corr — the 72/78/79 reserved-door alternation arm; at
 A-D1-1 — the three SharedFrame door arms; at a-30-1 — the
 `SYS_VCPU_SREGS` arm adjoined and the alternation re-aimed; at
@@ -101,8 +101,9 @@ A-D1-12 — the `SYS_SHAREDFRAME_DMA_WIDEN` arm adjoined; at
 IPC-FASE1 — the `SYS_TCB_SET_IPC_BUFFER` arm adjoined; at /* Re-aim (merge-rev-ipc-fase2): union census at merged tip */
 A-EXP-IRQ-1 — the `SYS_IRQ_CONTROL` arm adjoined; at
 IPC-FASE2 — the `SYS_NBSEND`/`SYS_NBRECV` arms adjoined; at
-IPC-FASE3 — the `SYS_REPLY` arm adjoined, §13).
-**92 dispatch arm-pattern members** in the frozen `match` (amended at
+IPC-FASE3 — the `SYS_REPLY` arm adjoined; at IPC-FASE4 —
+the `SYS_TCB_BIND_NOTIFICATION` arm adjoined, §13).
+**93 dispatch arm-pattern members** in the frozen `match` (amended at
 a-shared-corr — the reserved-door alternation arm; at A-D1-1 — the
 three SharedFrame door arms; at a-30-1 — the `SYS_VCPU_SREGS` arm
 adjoined and the alternation re-aimed; at A-D1-4 — the
@@ -114,7 +115,8 @@ at A-D1-9 — the
 `SYS_TCB_SET_IPC_BUFFER` arm adjoined; at A-EXP-IRQ-1 — the
 `SYS_IRQ_CONTROL` arm adjoined; at IPC-FASE2 — the
 `SYS_NBSEND`/`SYS_NBRECV` arms adjoined; at IPC-FASE3 — the
-`SYS_REPLY` arm adjoined, §13).
+`SYS_REPLY` arm adjoined; at IPC-FASE4 — the
+`SYS_TCB_BIND_NOTIFICATION` arm adjoined, §13).
 
 Lineage of the twin census (recorded cells, §13): at the a-30-1
 boundary — **87 `pub const SYS_*` names over 80 rows** /
@@ -148,7 +150,12 @@ armed — `SYS_NBSEND`/`SYS_NBRECV` non-blocking IPC doors, past row
 names over 90 rows** / **92 dispatch arm-pattern members** (row 91
 armed — `SYS_REPLY` standalone reply leg, symmetric reply envelope,
 `SYS_ERR_IPC_REPLY_LOST` `u64::MAX-26` + `LAPSE_BAND_FLOOR` re-point
-on both twins); the current set above —
+on both twins); at the /* Re-aim (ipc-fase4): row 92 armed */
+IPC-FASE4 boundary — **103 `pub const SYS_*` names over 91 rows** /
+**93 dispatch arm-pattern members** (row 92 armed —
+`SYS_TCB_BIND_NOTIFICATION` bound-notification bind/unbind door,
+`SYS_ERR_NOTIFICATION_UNBADGED` `u64::MAX-27` +
+`LAPSE_BAND_FLOOR` re-point on both twins); the current set above —
 each amended census replaces its predecessor.
 
 ## 3. Per-row freeze table
@@ -478,7 +485,7 @@ wrappers agree). §3 pins the true shape.
 ## 12. Reproduction (for the 40.4 guard)
 
 The frozen set is machine-derived: enumerate the dispatch `match`
-arm-pattern members in `kernel/src/syscall/mod.rs` (92 members), /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */ /* Re-aim (merge-rev-ipc-fase2): union census at merged tip */
+arm-pattern members in `kernel/src/syscall/mod.rs` (93 members), /* Re-aim (ipc-fase4): row 92 arm adjoined */ /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */ /* Re-aim (merge-rev-ipc-fase2): union census at merged tip */
 cross-check the const twins (`shared/src/syscall_abi.rs` ≡
 `kernel/src/syscall/abi.rs` under `abi_gates`), classify each row
 implemented / reserved-typed / reserved-unknown by its return shape,
@@ -578,6 +585,7 @@ change, then regenerates the committed manifest as its own bookkeeping.
 | corr-ipc-fase2 (F-IPC2-REV-1/2 corrective — `SYS_ERR_IPC_WOULD_BLOCK` renumbered off the fused `SYS_ERR_IRQ_*` band; every row-88-parked claim re-aimed to the armed truth) | corr/ipc-fase2 | `shared/src/syscall_abi.rs` + `kernel/src/syscall/abi.rs` — `SYS_ERR_IPC_WOULD_BLOCK` renumbered `u64::MAX - 21` → `u64::MAX - 25` (F-IPC2-REV-1: the fused tip's `SYS_ERR_IRQ_*` band owns `MAX-21..=24` — `SYS_ERR_IRQ_VECTOR` at 21 — so the first free word below it is `MAX-25`); `shared/src/syscall_abi.rs` — `LAPSE_BAND_FLOOR`'s RHS re-pointed `SYS_ERR_IRQ_BOUND` → `SYS_ERR_IPC_WOULD_BLOCK` (the band's new lowest member; literal-equal semantics — `is_lapse_word(SYS_ERR_IPC_WOULD_BLOCK)` classifies again). `kernel/src/syscall/mod.rs` — zero wire drift: the `SYS_NBSEND`/`SYS_NBRECV` dispatch arms return the const BY NAME (`match`-site count unchanged; census `arms = 89`, `members = 91` unchanged — no `arm`/`body`/`tail` row moves). the freeze doc `ABI-FREEZE-1.0.md` — §2 census cells re-derived at the corr tip (thirteen implemented rows outside §3 — the enumeration names rows 78–90 incl. IPC-FASE2's 89/90; the `_`-arm note `≥89`/`78–88` → `≥91`/`78–90` + `IPC-FASE2` adjoined; the stale row-88-parked parenthetical dropped), the §2 doc-hash row + this §13 record row and the doc-hash rows for this amendment. `docs/ring0/R0_E1_RING3_ABI_CONTRACT.md` — the `SYS_ERR_IPC_WOULD_BLOCK` table row `MAX-21` → `MAX-25`, the free band `MAX-25+` → `MAX-26+`, the Fase-2 disposition (the `MAX-21` cells + the row-88-parked claim re-aimed armed) and the deferred cell (`89+` → `91+`, `MAX-25+` → `MAX-26+`) re-aimed (non-watched). `docs/adr/IPC-FASE2.md` + `docs/tracku/IPC_FASE2.md` + `kernel/logs/solo-integration/ipc-fase2.cmd.txt` — `MAX-21` → `MAX-25` and row-88-parked → armed re-aims (F-IPC2-REV-1/2; non-watched). `kernel/tests/r01a-host/src/abi_gates.rs` — `PARKED_ROWS = [88]` machinery removed (row 88 armed by `SYS_IRQ_CONTROL`; non-watched). `kernel/tests/r01a-host/src/{r_ipc_fase2,r_d3_corr,r_shared_audit1,r_shared_rev1,r_shared_corr,r_corr_exp_irq}.rs` + `kernel/tests/r01a-host/src/r_corr_ipc_fase2.rs` + `kernel/tests/r01a-host/src/lib.rs` + `TRACK-U-NATIVE-USERLAND.md` + `kernel/logs/solo-integration/corr-ipc-fase2.cmd.txt` + `docs/tracku/CORR_IPC_FASE2.md` — lane pin re-aims (below-floor test words `MAX-22` → `MAX-26`, floor asserts re-pointed to `SYS_ERR_IPC_WOULD_BLOCK`), corr pin + sorted admits + END decl + ledger row + sidecar + corr lane doc (non-watched) | **§8 record-class renumber** — the doors' wire contract is unchanged (same register maps, same success/refusal shapes, same error alphabet membership): only the would-block word moved, `MAX-21` → `MAX-25`, clearing the union collision with `SYS_ERR_IRQ_VECTOR`; `LAPSE_BAND_FLOOR` follows the new lowest armed refusal so the lapse class stays closed; row 88's parked claims re-aimed to the armed truth (`SYS_IRQ_CONTROL`, A-EXP-IRQ-1) |
 | ipc-fase3 (IPC Fase 3 — symmetric reply `SYS_REPLY`; ADR `docs/adr/IPC-FASE3.md`, decision `SYS_ERR_IPC_REPLY_LOST`) | feat/ipc-fase3 | `shared/src/syscall_abi.rs` + `kernel/src/syscall/abi.rs` — `SYS_REPLY` `91` adjoined past row 90's NB doors (the first free row — 87/88/89/90 armed); `SYS_ERR_IPC_REPLY_LOST` `u64::MAX - 26` adjoined under the `SYS_ERR_*` tail band; `shared/src/syscall_abi.rs` — `LAPSE_BAND_FLOOR`'s RHS re-pointed `SYS_ERR_IPC_WOULD_BLOCK` -> `SYS_ERR_IPC_REPLY_LOST` (the band's new lowest member; literal-equal semantics); the `//!` register-map `SYS_REPLY` row adjoined. `kernel/src/syscall/mod.rs` — the `SYS_REPLY` dispatch arm adjoined (no endpoint arg; RDI/R13/R14/R15 reserved-ignored; RAX=0/`SYS_ERR_IPC_NO_RECV_SLOTS`/MAX) — census `arms` 89->90, `members` 91->92; `body SYS_SEND` + `body SYS_RECV` + `body SYS_CALL` + `body SYS_REPLY_RECV` sha256 drift: the shared `ReplyLeg`/`reply_leg`/`reply_envelope_msg` machinery (envelope = send's: 8 words + 3 caps via the bound IPC buffer, Fase-1 machinery; client window consult unchanged), the 12-site `ipc_reply_lost` consume chain (after cancelled, before pending), the torn-pairing discard (`reply_thread != Some(server_idx)` or frameless -> `ipc_reply_lost` + `u64::MAX`), and `SYS_REPLY_RECV`'s chained-recv block now nested under `if let Some(tx_idx) = reply_tx`. `kernel/src/cap/space.rs` — the reply-only `rights & {WRITE}` narrowing REMOVED (`reply_leg_delivered_cap` + `IpcDepositLeg` + the `leg` params deleted; `delivered[index] = cap.clone()` verbatim on both legs; GRANT/Authority/OwningRoot/CDT gates stand — kernel-internal, unwatched). `kernel/src/sched/{scheduler,tcb}.rs` — `ipc_reply_lost` field, `wake_reply_waiters_of` + `take_ipc_reply_lost`, the suspend/delete/fault/pending-exit sweeps (kernel-internal, unwatched). `kernel/src/arch/x86_64/syscall.rs` — `fastpath_reply_commit` symmetric stamp (`rsi=server_tid`, `rdi=0`, `r8`/`r10`=0 — non-watched internals; row 34's wire shape unchanged). `docs/ring0/R0_E1_RING3_ABI_CONTRACT.md` — row 91 armed + `MAX-26` + the Fase-3 disposition adjoined. `docs/adr/IPC-FASE3.md` adjoined; the freeze doc `ABI-FREEZE-1.0.md` — the §2 census cells + this §13 record row and the doc-hash rows for this amendment | **§8 amendment** — one additive served row at 91 out of the `_` arm's previously undeclared space (no reserved row consumed; 67-69 unchanged): the standalone reply leg — `reply_owed` (implicit TCB state, never a user-passed tid) delivered verbatim and `SYS_REPLY` returns without binding a receive; `SYS_REPLY_RECV`'s wire shape is unchanged (same register map, same refusal alphabet + one adjoined typed refusal `SYS_ERR_IPC_REPLY_LOST` `u64::MAX-26` on the client's resume path — an error class that previously returned `u64::MAX`); reply caps now deliver the resident cap's rights verbatim — the kernel's reply-only `WRITE` narrowing is revoked by design (F-CAP-REV-1-1's in-deposit mint superseded; send leg already verbatim; a server handing less derives a reduced cap first); every other row's wire shape unchanged |
 | corr-w12-pit-rtc-§12-bake (record-class — the `merge-sweep(ipc-fase3,wip)` §12 prose re-aim landed at `a7ca99ea6` without its amendment marker / manifest bake) | corr/w12-pit-rtc | the freeze doc `ABI-FREEZE-1.0.md` itself — §12 member count `91` → `92` + the `Re-aim (merge-corr-ipc-fase3)` marker (the IPC-FASE3 amendment's already-recorded census claim `members` 91→92 rendered in §12's prose at the swept tip — already landed there; this row names it) + this §13 record row and the doc-hash rows for this amendment | **§8 record-class** — naming the swept tip's already-landed §12 prose edit so the gated manifest catches up: zero new wire rows, zero surface change — the fused-tip census stays `arms = 90`, `members = 92`, `SYS_*` names `101` over `90` rows, dense `0…91`, no reserved row consumed (67–69 unchanged) |
+| ipc-fase4 (IPC Fase 4 — bound notifications + authenticated badge bits; ADR `docs/adr/IPC-FASE4.md`, decisions `SYS_TCB_BIND_NOTIFICATION` + `SYS_ERR_NOTIFICATION_UNBADGED`) | feat/ipc-fase4 | `shared/src/syscall_abi.rs` + `kernel/src/syscall/abi.rs` — `SYS_TCB_BIND_NOTIFICATION` `92` adjoined past row 91's REPLY door (the first free row — 87–91 armed); `SYS_ERR_NOTIFICATION_UNBADGED` `u64::MAX - 27` adjoined under the `SYS_ERR_*` tail band; `shared/src/syscall_abi.rs` — `LAPSE_BAND_FLOOR`'s RHS re-pointed `SYS_ERR_IPC_REPLY_LOST` → `SYS_ERR_NOTIFICATION_UNBADGED` (the band's new lowest member; literal-equal semantics); the `//!` register-map rows adjoined (`SYS_SIGNAL` row re-aimed `RSI=ignored` + `SYS_TCB_BIND_NOTIFICATION` row). `kernel/src/syscall/mod.rs` — the `SYS_TCB_BIND_NOTIFICATION` dispatch arm adjoined (RDI=tcb cptr, RSI=notification cptr or 0=unbind; RAX=0/`u64::MAX`) — census `arms` 90→91, `members` 92→93; `body SYS_SIGNAL` sha256 drift: badge==0 refuses `SYS_ERR_NOTIFICATION_UNBADGED`, the used cap's own badge ORs the word (RSI bits revoked by design), and the bound-TCB consult precedes the wait-queue pop; `body SYS_RECV` sha256 drift: the pending bound-word consume adjoined at entry + the `ipc_notified` post-block consume. `kernel/src/{cap/space,ipc/notification,sched/{tcb,scheduler},syscall/helpers}.rs` — `bound_tcb`/`bound_notification`/`ipc_notified` pairings, the gen-exact bind/unbind doors, the bound consult + endpoint-queue splice + `take_ipc_notified` consume chain, the notification-destroy/TCB-delete pairing clears (kernel-internal, unwatched). `shared/src/slot_layout.rs` — `CHILD_CSPACE_MBX_REQ_ACK_NOTIF_SLOT` `11` + `CHILD_CSPACE_LLM_WORKER_DONE_SIGNAL_BASE_SLOT` `289` adjoined (child-cspace slot names for the migration's badged signal copies — layout cells, not wire rows). `libveridian/src/syscalls.rs` — `signal` drops the bits arg + `tcb_bind_notification` wrapper (non-watched). `docs/ring0/R0_E1_RING3_ABI_CONTRACT.md` — row 92 + `MAX-27` + the signal-class output contract + the Fase-4 disposition adjoined. `docs/adr/IPC-FASE4.md` adjoined; the freeze doc `ABI-FREEZE-1.0.md` — the §2 census cells + §12 member count + this §13 record row and the doc-hash rows for this amendment | **§8 amendment** — one additive served row at 92 out of the `_` arm's previously undeclared space (no reserved row consumed; 67–69 unchanged): the TCB↔notification 1:1 binding door — a signal while the bound TCB is `BlockedOnReceive` lifts it out of the endpoint queue and delivers the word (signal output: `RAX=word`, `out_sender_tid=u64::MAX`, `out_badge=word`, `out_label=0`, `out_length=1`, `out_words[0]=word`, no caps); `SYS_SIGNAL` revokes caller-chosen bits by design — the kernel ORs the used capability's own badge, a badge-0 signal cap refuses `SYS_ERR_NOTIFICATION_UNBADGED` `u64::MAX-27` (typed refusal on a shape that previously succeeded); a pending bound word is also consumed at `SYS_RECV` entry; every other row's wire shape unchanged |
 
 
 *Normative anchors: `kernel/src/syscall/mod.rs` (dispatch),

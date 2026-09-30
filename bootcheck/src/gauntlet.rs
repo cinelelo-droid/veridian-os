@@ -2106,9 +2106,7 @@ fn irq_notifier_mock_thread() {
         yield_now();
     }
     print("[init-mock-irq] Signaling CPTR_P7_IRQ_NOTIF with badge 0x55AA\n");
-    unsafe {
-        syscall(SYS_SIGNAL, CPTR_P7_IRQ_NOTIF, 0x55AA, 0, 0, 0);
-    }
+    sys_signal(CPTR_P7_IRQ_NOTIF, 0x55AA);
     loop {
         yield_now();
     }
@@ -2995,9 +2993,7 @@ extern "C" fn keyboard_driver_thread_entry() -> ! {
                         if shmem_push(q, c as u8 as u64) {
                             let notif = KB_SIGNAL_NOTIF.load(Ordering::Acquire);
                             if notif != 0 {
-                                unsafe {
-                                    syscall(SYS_SIGNAL, notif, 0x1, 0, 0, 0);
-                                }
+                                sys_signal(notif, 0x1);
                             }
                         }
                     } else {
@@ -3426,9 +3422,19 @@ fn validate_shared_memory_ipc() -> bool {
     if cnode_copy(CPTR_SHMEM_NOTIF_P2C, CPTR_SHMEM_CSPACE_ROOT, 10) == u64::MAX {
         fail!("[init-tx] shmem copy P2C notif to child failed\n");
     }
-    // C2P goes to slot 11
-    if cnode_copy(CPTR_SHMEM_NOTIF_C2P, CPTR_SHMEM_CSPACE_ROOT, 11) == u64::MAX {
-        fail!("[init-tx] shmem copy C2P notif to child failed\n");
+    // C2P goes to slot 11 — IPC-FASE4: the child signals it with
+    // word 0x1234, so the mint arrives pre-badged (the copy has no
+    // GRANT path to re-badge itself; the parent holds the ALL-rights
+    // original).
+    if cnode_mint(
+        CPTR_SHMEM_NOTIF_C2P,
+        CPTR_SHMEM_CSPACE_ROOT,
+        11,
+        CAP_RIGHT_READ | CAP_RIGHT_WRITE,
+        0x1234,
+    ) == u64::MAX
+    {
+        fail!("[init-tx] shmem mint C2P notif to child failed\n");
     }
 
     // 5. Retype the Shared Memory Frame
@@ -3537,7 +3543,7 @@ fn validate_shared_memory_ipc() -> bool {
     }
 
     // Signal the child to process the queue
-    if unsafe { syscall(SYS_SIGNAL, CPTR_SHMEM_NOTIF_P2C, 0x1, 0, 0, 0) } == u64::MAX {
+    if sys_signal(CPTR_SHMEM_NOTIF_P2C, 0x1) == u64::MAX {
         fail!("[init-tx] shmem signal parent-to-child failed\n");
     }
 
@@ -3694,9 +3700,7 @@ fn con_simulate_type(con_notif: u64, s: &str) -> bool {
             return false;
         }
     }
-    unsafe {
-        syscall(SYS_SIGNAL, con_notif, 0x1, 0, 0, 0);
-    }
+    sys_signal(con_notif, 0x1);
     for _ in 0..10 {
         yield_now();
     }
@@ -3826,8 +3830,17 @@ fn validate_console_and_shell() -> bool {
     if cnode_copy(CPTR_CON_NOTIF, CPTR_CON_CSPACE_ROOT, 10) == u64::MAX {
         con_fail!("[init] console copy con_notif failed\n");
     }
-    if cnode_copy(CPTR_SHELL_NOTIF, CPTR_CON_CSPACE_ROOT, 11) == u64::MAX {
-        con_fail!("[init] console copy shell_notif failed\n");
+    // IPC-FASE4: the console payload signals slot 11 with word 0x1 —
+    // mint the copy pre-badged (no GRANT path in the child).
+    if cnode_mint(
+        CPTR_SHELL_NOTIF,
+        CPTR_CON_CSPACE_ROOT,
+        11,
+        CAP_RIGHT_READ | CAP_RIGHT_WRITE,
+        0x1,
+    ) == u64::MAX
+    {
+        con_fail!("[init] console mint shell_notif failed\n");
     }
     if cnode_copy(21, CPTR_CON_CSPACE_ROOT, 21) == u64::MAX {
         con_fail!("[init] console copy framebuffer untyped failed\n");
@@ -3844,8 +3857,17 @@ fn validate_console_and_shell() -> bool {
     if cnode_copy(CPTR_SHELL_NOTIF, CPTR_SHELL_CSPACE_ROOT, 10) == u64::MAX {
         con_fail!("[init] shell copy shell_notif failed\n");
     }
-    if cnode_copy(CPTR_CON_NOTIF, CPTR_SHELL_CSPACE_ROOT, 11) == u64::MAX {
-        con_fail!("[init] shell copy con_notif failed\n");
+    // IPC-FASE4: the shell payload signals slot 11 with word 0x1 —
+    // mint the copy pre-badged (no GRANT path in the child).
+    if cnode_mint(
+        CPTR_CON_NOTIF,
+        CPTR_SHELL_CSPACE_ROOT,
+        11,
+        CAP_RIGHT_READ | CAP_RIGHT_WRITE,
+        0x1,
+    ) == u64::MAX
+    {
+        con_fail!("[init] shell mint con_notif failed\n");
     }
 
     if vspace_map_frame(

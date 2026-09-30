@@ -94,7 +94,19 @@ use libveridian::{
 /// Notification@50's successor); the ptvblk vblk claim follows at
 /// 120.
 const PT_I2D_SLOT: u64 = 112;
+/// IPC-FASE4: kept for the contract map — the unbadged pair mint
+/// still lands at 113; the leg only signals via the badged copies.
+#[allow(dead_code)]
 const PT_D2I_SLOT: u64 = 113;
+/// IPC-FASE4 (badge-authenticated signals): the loader mints a badged
+/// copy of the D2I doorbell per stage word at `PT_D2I_SIG_BASE + i`
+/// (`badge = 1 << i`) — the doorbells hold no GRANT (door-8-r1), so
+/// each word rides its own cap. The window sits inside the 127..135
+/// leg band's free notches, below the ptgpu claim windows (136+).
+const PT_D2I_SIG_BASE: u64 = 133;
+const PT_D2I_LEGS_DONE_SLOT: u64 = PT_D2I_SIG_BASE;
+const PT_D2I_DEATH_OK_SLOT: u64 = PT_D2I_SIG_BASE + 1;
+const PT_D2I_GEN2_OK_SLOT: u64 = PT_D2I_SIG_BASE + 2;
 /// The leg's own slot landings — above the claim window.
 ///
 /// The domain untyped is a bump allocator already watermark-exhausted
@@ -209,8 +221,11 @@ const SCRATCH_FRAME_SLOT: u64 = 3;
 
 // Stage bits — mirrored verbatim from `init/src/loader.rs` (the pt
 // choreo arm). D2I is vmm→init; I2D is init→vmm.
+#[allow(dead_code)] // IPC-FASE4: word mirror — delivered via badged caps
 const PT_D2I_LEGS_DONE: u64 = 1 << 0;
+#[allow(dead_code)]
 const PT_D2I_DEATH_OK: u64 = 1 << 1;
+#[allow(dead_code)]
 const PT_D2I_GEN2_OK: u64 = 1 << 2;
 const PT_I2D_REVOKED: u64 = 1 << 0;
 const PT_I2D_RECLAIMED: u64 = 1 << 1;
@@ -3276,7 +3291,7 @@ fn teardown_phase() {
 /// probes → gen-2 re-claim → fresh-cap probes.
 #[inline(never)]
 fn choreo_phase(gmem_cptr: u64) {
-    signal(PT_D2I_SLOT, PT_D2I_LEGS_DONE);
+    signal(PT_D2I_LEGS_DONE_SLOT);
     print("[vmm_smoke] pt legs done\n");
     let mut i2d_seen: u64 = 0;
     while i2d_seen & PT_I2D_REVOKED == 0 {
@@ -3355,7 +3370,7 @@ fn choreo_phase(gmem_cptr: u64) {
             print("\n");
         }
     }
-    signal(PT_D2I_SLOT, PT_D2I_DEATH_OK);
+    signal(PT_D2I_DEATH_OK_SLOT);
     while i2d_seen & PT_I2D_RECLAIMED == 0 {
         i2d_seen |= wait(PT_I2D_SLOT);
     }
@@ -3457,6 +3472,6 @@ fn choreo_phase(gmem_cptr: u64) {
         print("\n");
     }
     msi_verdict(i2d_seen);
-    signal(PT_D2I_SLOT, PT_D2I_GEN2_OK);
+    signal(PT_D2I_GEN2_OK_SLOT);
     print("[vmm_smoke] pt leg complete\n");
 }

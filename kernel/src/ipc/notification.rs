@@ -22,6 +22,13 @@ pub struct Notification {
     /// or relocated link fails the comparison and refuses delivery.
     /// `ObjectHandle::NONE` for a not-registry-allocated fixture.
     self_handle: ObjectHandle,
+    /// IPC-FASE4: the bound TCB — `(thread_idx, generation)` installed
+    /// by `SYS_TCB_BIND_NOTIFICATION` under one
+    /// `CAP_SPACE -> THREADS[target]` hold, 1:1 with
+    /// `Tcb.bound_notification`. The signal delivery consult reads it
+    /// first: a bound thread blocked in `BlockedOnReceive` on an
+    /// endpoint is spliced out of that queue and takes the word.
+    bound_tcb: Option<(usize, u64)>,
 }
 
 impl Notification {
@@ -32,6 +39,55 @@ impl Notification {
             head: None,
             tail: None,
             self_handle: ObjectHandle::NONE,
+            bound_tcb: None,
+        }
+    }
+
+    /// IPC-FASE4: bind/unbind the pairing (the kernel side — the TCB
+    /// half is written by the same hold in `bind_notification_to_tcb`).
+    pub fn set_bound_tcb(&mut self, bound: Option<(usize, u64)>) {
+        self.bound_tcb = bound;
+    }
+
+    pub fn bound_tcb(&self) -> Option<(usize, u64)> {
+        self.bound_tcb
+    }
+
+    /// IPC-FASE4 (ADR-IPC-FASE4, decision B.7): the bound-delivery
+    /// consult — returns `(thread_idx, endpoint_handle)` iff the bound
+    /// thread is still the recorded incarnation, currently
+    /// `BlockedOnReceive` on an endpoint with a clean wait flag set
+    /// (no armed cancel/timeout/destroy/reply-loss markers, no reply
+    /// binding, not dying). Called under the caller's `CAP_SPACE` hold;
+    /// takes `THREADS[idx]` for the consult (the legal order). The
+    /// caller splices the thread out of the returned endpoint's queue
+    /// with `remove_thread` — the same identity-gated unlink every
+    /// purge path uses. Any answer that fails a check returns `None`
+    /// and the signal falls through to the wait-queue leg — exactly
+    /// the seL4 consult order.
+    pub fn bound_endpoint_wait(&self) -> Option<(usize, ObjectHandle)> {
+        let (idx, bound_gen) = self.bound_tcb?;
+        let guard = THREADS[idx].lock();
+        let entry = guard.as_ref()?;
+        let t = &entry.tcb;
+        if t.generation != bound_gen
+            || t.state != ThreadState::BlockedOnReceive
+            || t.dying
+            || t.reply_thread.is_some()
+            || t.ipc_timed_out
+            || t.ipc_wait_cancelled
+            || t.ipc_object_destroyed
+            || t.ipc_reply_lost
+            // Pairing symmetry: the TCB half must name THIS
+            // notification — a one-sided `bound_tcb` residue never
+            // delivers.
+            || t.bound_notification != Some(self.self_handle)
+        {
+            return None;
+        }
+        match t.blocked_on {
+            Some(BlockedOn::Endpoint(handle)) => Some((idx, handle)),
+            _ => None,
         }
     }
 
@@ -313,6 +369,19 @@ impl Notification {
             self.pop_wait().map(|peer| peer.idx)
         } else {
             None
+        }
+    }
+
+    /// IPC-FASE4: read-and-clear the accumulated word (the bound
+    /// thread's RECV-entry consult — a pending signal is consumed
+    /// before the thread ever enqueues).
+    pub fn take_word(&mut self) -> Option<u64> {
+        if self.word == 0 {
+            None
+        } else {
+            let w = self.word;
+            self.word = 0;
+            Some(w)
         }
     }
 

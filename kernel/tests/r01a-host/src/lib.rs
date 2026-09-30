@@ -1778,6 +1778,14 @@ pub mod sched {
             /// (`SYS_TCB_SET_IPC_BUFFER`) — the declared receive window
             /// + buffered envelope/out-block the checked ops consult.
             pub ipc_buffer: Option<crate::ipc::buffer::IpcBufferBinding>,
+            /// IPC-FASE3 mirror field: a reply-cap loss armed during a
+            /// send the thread could not complete.
+            pub ipc_reply_lost: bool,
+            /// IPC-FASE4 mirror fields: the bound notification pairing
+            /// and the signal-delivery mark that lifts a receiver out
+            /// of an endpoint wait.
+            pub bound_notification: Option<crate::cap::capability::ObjectHandle>,
+            pub ipc_notified: bool,
         }
 
         impl TestTcb {
@@ -1807,6 +1815,9 @@ pub mod sched {
                     ipc_block_seq: 0,
                     pending_send_error: None,
                     ipc_buffer: None,
+                    ipc_reply_lost: false,
+                    bound_notification: None,
+                    ipc_notified: false,
                 }
             }
         }
@@ -11099,6 +11110,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_ipc_fase1", /* Re-aim (ipc-fase1): the buffer+window mod admitted sorted */
         "r_ipc_fase2", /* Re-aim (ipc-fase2): the NB doors mod admitted sorted */
         "r_ipc_fase3", /* Re-aim (ipc-fase3): the symmetric-reply mod admitted sorted */
+        "r_ipc_fase4", /* Re-aim (ipc-fase4): the bound-notifications mod admitted sorted */
         "r_ipc_r1_corr",
         "r_ipc_rev1",
         "r_kvcache_audit1",
@@ -11804,6 +11816,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| ipc-fase3-corr |", /* Re-aim (ipc-fase3-corr): corr ledger row admitted sorted */
         "| ipc-fase3-reply-symmetric |", /* Re-aim (ipc-fase3): the symmetric-reply lane row admitted sorted */
         "| ipc-fase3-rev |", /* Re-aim (rev-ipc-fase3): review ledger row admitted sorted */
+        "| ipc-fase4-bound-notifications |", /* Re-aim (ipc-fase4): the bound-notifications lane row admitted sorted */
         "| ipc-r1-corr |",
         "| ipc-rev-1 |",
         "| kvcache-r1-corr |",
@@ -15432,3 +15445,17 @@ pub mod r_w12_pit_rtc_rev1;
 // appended at END -- every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_corr_w12_pit_rtc;
+
+// --- Lane ipc-fase4-bound-notifications (IPC Fase 4): bound
+// notifications + authenticated badge bits — `SYS_TCB_BIND_NOTIFICATION`
+// (row 92) installs the 1:1 TCB<->notification pairing gen-exact;
+// `SYS_SIGNAL` ORs the used capability's badge (badge 0 refuses typed
+// `SYS_ERR_NOTIFICATION_UNBADGED`, the new `LAPSE_BAND_FLOOR`); the
+// bound consult splices a BlockedOnReceive owner out of the endpoint
+// queue and delivers the word (`ipc_notified` + `notification_bits`),
+// `SYS_RECV` entry consumes a pending bound word inside the same hold.
+// Lane doc `docs/tracku/IPC_FASE4.md`; pins `r_ipc_fase4.rs`; sidecar
+// `kernel/logs/solo-integration/ipc-fase4.cmd.txt`. Decl appended at
+// END -- every prior END-reaching reader carries the successor_admits
+// hatch.
+pub mod r_ipc_fase4;
