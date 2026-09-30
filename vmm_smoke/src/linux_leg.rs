@@ -35,7 +35,8 @@ use crate::boot::{acpi, bzimage::BzImage, gdt, hpet, insn, ioapic_guest, zeropag
 use crate::boot::{ACPI_GPA, CMDLINE_GPA, GDT_GPA, KERNEL_GPA, ZPAGE_GPA};
 use crate::virtio::blk::{self, BlkBackend};
 use crate::virtio::guestmem::GuestMem;
-use crate::virtio::pci::InjectDecision;
+use crate::virtio::net::{self, NetBackend};
+use crate::virtio::pci::{InjectDecision, VirtioPciError};
 use crate::virtio::queue::ValidatedDesc;
 use crate::{print, print_hex, print_u64};
 use libveridian::syscalls::{
@@ -111,8 +112,17 @@ const W11_QMAX: u16 = 128;
 /// PCI config mechanism-1 ports.
 const PCI_CONFIG_ADDR_PORT: u16 = 0xCF8;
 const PCI_CONFIG_DATA_PORT: u16 = 0xCFC;
-/// Our device's `dev` field (00:02.0 — QEMU's virtio-blk-pci slot).
+/// Our blk device's `dev` field (00:02.0 — QEMU's virtio-blk-pci slot).
 const W11_PCI_DEVNO: u64 = 2;
+/// W12 (virtio-net): our net device's `dev` field (00:03.0 — the next
+/// virtio-pci function slot after blk's in QEMU's topology).
+const W12_PCI_DEVNO: u64 = 3;
+/// W12: the net device pins its internal BAR3 page one page above
+/// blk's — the flat window extends `pin + 0x1000` to cover it.
+const W12_BAR3_PIN_OFF: u64 = 0x1000;
+/// W12: net's notify BAR length — `NET_NQ` doorbell pages strided by
+/// `NOTIFY_MULTIPLIER` (rxq page + txq page).
+const W12_NOTIFY_LEN: u64 = 0x2000;
 /// BAR3's field range inside cfg space (offset of BAR3's low dword).
 const CFG_BAR3_LO: u16 = 0x1C;
 
@@ -868,16 +878,53 @@ impl BlkBackend for W11Disk {
 
 /// W11 (virtio-blk): the PCI config mechanism-1 decode — `addr` is the
 /// latched `0xCF8` value, `port` the `0xCFC..0xCFF` data port actually
-/// accessed. Returns `(our_slot, effective_cfg_offset)`; `our_slot` is
-/// false for every other function (dead-bus traffic passes through to
-/// the caller's default).
-fn w11_cfg_decode(cf8: u32, port: u16) -> (bool, u16) {
+/// accessed. Returns `(slot, effective_cfg_offset)` — `usize::MAX` for
+/// every other function (dead-bus traffic passes through to the
+/// caller's default). Slot 0 is the w11 blk device at 00:02.0, slot 1
+/// the w12 net device at 00:03.0 — the decode now names BOTH our
+/// functions so the cfg helpers below serve either.
+fn w11_cfg_decode(cf8: u32, port: u16) -> (usize, u16) {
     let off = ((cf8 & 0xFC) as u16) + (port - PCI_CONFIG_DATA_PORT);
-    let ours = cf8 & 0x8000_0000 != 0
-        && (cf8 >> 16) & 0xFF == 0
-        && (cf8 >> 11) & 0x1F == W11_PCI_DEVNO as u32
-        && (cf8 >> 8) & 7 == 0;
-    (ours, off)
+    let valid = cf8 & 0x8000_0000 != 0 && (cf8 >> 16) & 0xFF == 0 && (cf8 >> 8) & 7 == 0;
+    let dev = (cf8 >> 11) & 0x1F;
+    let slot = if !valid {
+        usize::MAX
+    } else if dev == W11_PCI_DEVNO as u32 {
+        0
+    } else if dev == W12_PCI_DEVNO as u32 {
+        1
+    } else {
+        usize::MAX
+    };
+    (slot, off)
+}
+
+/// W12 (virtio-net): one device-agnostic view over the two virtio-pci
+/// models — the cfg/BAR machinery serves either through this lens
+/// (the same shape the `Mmio` enum gives the w11 MMIO service).
+enum W12PciDev<'a, 'b> {
+    /// The w11 blk device at slot 0.
+    Blk(&'a mut blk::VirtioBlk<'b>),
+    /// The w12 net device at slot 1.
+    Net(&'a mut net::VirtioNet<'b>),
+}
+
+impl W12PciDev<'_, '_> {
+    /// PCI config-space read — forwarded verbatim to the model.
+    fn cfg_read(&self, off: u16, size: u8) -> Result<u32, VirtioPciError> {
+        match self {
+            Self::Blk(d) => d.cfg_read(off, size),
+            Self::Net(d) => d.cfg_read(off, size),
+        }
+    }
+
+    /// PCI config-space write — forwarded verbatim to the model.
+    fn cfg_write(&mut self, off: u16, size: u8, val: u32) -> Result<bool, VirtioPciError> {
+        match self {
+            Self::Blk(d) => d.cfg_write(off, size, val),
+            Self::Net(d) => d.cfg_write(off, size, val),
+        }
+    }
 }
 
 /// W11: which bytes of a cfg access land inside the BAR3 low dword
@@ -893,22 +940,25 @@ fn w11_bar3_span(off: u16, size: u8) -> (usize, usize) {
     }
 }
 
-/// W11: PCI cfg write to our slot. Everything except the BAR3 low
-/// dword forwards verbatim. BAR3 is the transport-internal pinned
-/// page (`ram_size`): the guest's own value is accumulated in
-/// `shadow` (returned verbatim on read-back), while the transport is
-/// fed the pinned base — probe writes (the all-ones-in-address-bits
-/// full-dword write) pass through so the transport's mask answer
-/// stays honest.
-fn w11_cfg_write(
-    dev: &mut blk::VirtioBlk,
+/// W12: PCI cfg write to one of our slots — the device-generic body
+/// behind [`w11_cfg_write`]. Everything except the BAR3 low dword
+/// forwards verbatim. BAR3 is the transport-internal pinned page
+/// (`pin` — `ram_size` for blk, `ram_size + W12_BAR3_PIN_OFF` for
+/// net): the guest's own value is accumulated in `shadow` (returned
+/// verbatim on read-back), while the transport is fed the pinned
+/// base — probe writes (the all-ones-in-address-bits full-dword
+/// write) pass through so the transport's mask answer stays honest.
+/// `tag` is the lane's log prefix (`"w11"`/`"w12"`).
+fn w12_cfg_write(
+    dev: &mut W12PciDev,
+    tag: &str,
+    pin_gpa: u64,
     gmem: u64,
     cur: &mut PoolCursor,
     slot: &mut u64,
     off: u16,
     size: u8,
     val: u32,
-    ram_size: u64,
     shadow: &mut u32,
     written: &mut bool,
     probe: &mut bool,
@@ -929,14 +979,16 @@ fn w11_cfg_write(
             *written = false;
             if dev.cfg_write(off, size, v).is_err() && *log < 8 {
                 *log += 1;
-                print("[vmm_smoke] w11 cfg_write bar3 probe err\n");
+                print("[vmm_smoke] ");
+                print(tag);
+                print(" cfg_write bar3 probe err\n");
             }
             return;
         }
         *probe = false;
         let mut sh = shadow.to_le_bytes();
         let mut eff = val.to_le_bytes();
-        let pin = (ram_size as u32).to_le_bytes();
+        let pin = (pin_gpa as u32).to_le_bytes();
         for i in s..e {
             // `s..e` indexes the value image; cfg byte `off + i` maps to
             // BAR3-dword byte `off + i - CFG_BAR3_LO`.
@@ -953,11 +1005,7 @@ fn w11_cfg_write(
         let guest_gpa = u64::from(*shadow) & !0xFFF;
         if *bar3_gpa != guest_gpa {
             if cur.frame(*slot)
-                && vspace_map_frame(
-                    *slot,
-                    W11_GVA_BASE + ram_size,
-                    FRAME_MAP_WRITE,
-                ) == 0
+                && vspace_map_frame(*slot, W11_GVA_BASE + pin_gpa, FRAME_MAP_WRITE) == 0
                 && gmem_map(
                     gmem,
                     *slot,
@@ -968,16 +1016,20 @@ fn w11_cfg_write(
             {
                 *slot += 1;
                 *bar3_gpa = guest_gpa;
-                *win_len = ram_size + 0x1000;
+                *win_len = pin_gpa + 0x1000;
                 gmap.set_window(W11_GVA_BASE, *win_len);
-                print("[vmm_smoke] w11 bar3 committed gpa=");
+                print("[vmm_smoke] ");
+                print(tag);
+                print(" bar3 committed gpa=");
                 print_hex(guest_gpa);
                 print(" (internal=");
-                print_hex(ram_size);
+                print_hex(pin_gpa);
                 print(")\n");
             } else if *log < 8 {
                 *log += 1;
-                print("[vmm_smoke] w11 bar3 map failed gpa=");
+                print("[vmm_smoke] ");
+                print(tag);
+                print(" bar3 map failed gpa=");
                 print_hex(guest_gpa);
                 print("\n");
             }
@@ -985,7 +1037,9 @@ fn w11_cfg_write(
     }
     if dev.cfg_write(off, size, v).is_err() && *log < 8 {
         *log += 1;
-        print("[vmm_smoke] w11 cfg_write err off=");
+        print("[vmm_smoke] ");
+        print(tag);
+        print(" cfg_write err off=");
         print_hex(u64::from(off));
         print(" v=");
         print_hex(u64::from(v));
@@ -993,12 +1047,53 @@ fn w11_cfg_write(
     }
 }
 
-/// W11: PCI cfg read on our slot — the transport's image verbatim,
-/// except BAR3-covered bytes which come back from `shadow` when a
-/// real base was written (during probe the transport's own mask
-/// answer passes through).
-fn w11_cfg_read(
+/// W11: PCI cfg write to our slot — the blk call site of
+/// [`w12_cfg_write`], pinned at `ram_size`. Signature preserved for
+/// the leg's dispatch shape.
+fn w11_cfg_write(
     dev: &mut blk::VirtioBlk,
+    gmem: u64,
+    cur: &mut PoolCursor,
+    slot: &mut u64,
+    off: u16,
+    size: u8,
+    val: u32,
+    ram_size: u64,
+    shadow: &mut u32,
+    written: &mut bool,
+    probe: &mut bool,
+    bar3_gpa: &mut u64,
+    log: &mut u64,
+    win_len: &mut u64,
+    gmap: &mut GpaMap,
+) {
+    w12_cfg_write(
+        &mut W12PciDev::Blk(dev),
+        "w11",
+        ram_size,
+        gmem,
+        cur,
+        slot,
+        off,
+        size,
+        val,
+        shadow,
+        written,
+        probe,
+        bar3_gpa,
+        log,
+        win_len,
+        gmap,
+    );
+}
+
+/// W12: PCI cfg read on one of our slots — the device-generic body
+/// behind [`w11_cfg_read`]. The transport's image verbatim, except
+/// BAR3-covered bytes which come back from `shadow` when a real base
+/// was written (during probe the transport's own mask answer passes
+/// through).
+fn w12_cfg_read(
+    dev: &W12PciDev,
     off: u16,
     size: u8,
     shadow: u32,
@@ -1021,6 +1116,19 @@ fn w11_cfg_read(
         bytes[i] = sh[lane];
     }
     u64::from(u32::from_le_bytes(bytes))
+}
+
+/// W11: PCI cfg read on our slot — the blk call site of
+/// [`w12_cfg_read`].
+fn w11_cfg_read(
+    dev: &mut blk::VirtioBlk,
+    off: u16,
+    size: u8,
+    shadow: u32,
+    written: bool,
+    probe: bool,
+) -> u64 {
+    w12_cfg_read(&W12PciDev::Blk(dev), off, size, shadow, written, probe)
 }
 
 /// W11: drain the requestq — one `service` step per avail chain, IRQ
@@ -1077,6 +1185,88 @@ fn w11_service(
                 if *log < 16 {
                     *log += 1;
                     print("[vmm_smoke] w11 svc err\n");
+                }
+                let _ = e;
+                return;
+            }
+        }
+    }
+}
+
+// ── W12 (virtio-net): leg-side wire + dispatch glue ─────────────────
+
+/// The null wire — `tx_write` counts the frames the guest pushes
+/// (there is no datapath to put them on — the device grows the
+/// virtio control surface only, the ADR's R-5 bound); `rx_len` is
+/// permanently 0 so posted rx buffers are held, never burned, and
+/// `rx_fill` is unreachable in this leg (kept for the trait's real-
+/// backend contract).
+struct W12Wire {
+    tx_chunks: u64,
+    tx_bytes: u64,
+}
+
+impl NetBackend for W12Wire {
+    fn tx_write(&mut self, bytes: &[u8]) -> Result<(), ()> {
+        self.tx_chunks += 1;
+        self.tx_bytes += bytes.len() as u64;
+        Ok(())
+    }
+
+    fn rx_len(&self) -> usize {
+        0
+    }
+
+    fn rx_fill(&mut self, _dst: &mut [u8]) -> usize {
+        0
+    }
+}
+
+/// W12: drain the transmitq — one `service_tx` step per avail chain,
+/// IRQ decisions applied through the inject door (blk's convention:
+/// called on the doorbell NPF and polled every exit). The rxq is
+/// never polled here — `W12Wire` has no packet, and the model holds
+/// posted buffers while `rx_len() == 0`.
+fn w12_service(
+    dev: &mut net::VirtioNet,
+    wire: &mut W12Wire,
+    scratch: &mut [Option<ValidatedDesc>],
+    win_len: u64,
+    vm_cptr: u64,
+    log: &mut u64,
+) {
+    let mem =
+        unsafe { core::slice::from_raw_parts_mut(W11_GVA_BASE as *mut u8, win_len as usize) };
+    let mut mem = GuestMem::new(mem);
+    loop {
+        match dev.service_tx(&mut mem, wire, scratch) {
+            Ok(step) => {
+                if let Some(InjectDecision::Inject { data, .. }) = step.irq {
+                    let _ = vm_inject_interrupt(vm_cptr, data as u8);
+                }
+                if step.chain.is_none() {
+                    return;
+                }
+                if *log < 16 {
+                    *log += 1;
+                    let c = step.chain.unwrap_or(net::NetChain {
+                        head: 0,
+                        descs: 0,
+                        qid: net::Q_TX,
+                        bytes: 0,
+                        truncated: false,
+                    });
+                    print("[vmm_smoke] w12 tx head=");
+                    print_u64(u64::from(c.head));
+                    print(" bytes=");
+                    print_u64(c.bytes);
+                    print("\n");
+                }
+            }
+            Err(e) => {
+                if *log < 16 {
+                    *log += 1;
+                    print("[vmm_smoke] w12 svc err\n");
                 }
                 let _ = e;
                 return;
@@ -1616,6 +1806,50 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         print("[vmm_smoke] w11 virtio-blk NOT presented (bound)\n");
     }
 
+    // ── W12 (virtio-net): the guest-visible network device ─────────
+    // The §5.1 model on the same transport/window — presented only
+    // when the flat window committed (no scratch image is needed:
+    // the wire is null by design, the ADR's R-5 bound). Otherwise
+    // bus 0 dev 3 fn 0 decodes dead — honest, never a fake.
+    static W12_CFG: net::NetDeviceCfg =
+        net::NetDeviceCfg::new(net::LEG_MAC, 0 /* LINK_DOWN */);
+    let mut w12_net = net::VirtioNet::new(&W12_CFG, W11_QMAX, plan.ram_size);
+    if w11_hole_gpa != u64::MAX {
+        // Same hole ruling as blk: descs overlapping the scratch
+        // cover fail routed, never serve stand-in bytes.
+        w12_net.set_mem_gap(w11_hole_gpa, w11_hole_gpa + 4096);
+    }
+    let w12_present = w11_win_len != 0;
+    let mut w12_wire = W12Wire {
+        tx_chunks: 0,
+        tx_bytes: 0,
+    };
+    // Net's own BAR3 leg state — pinned one page above blk's so the
+    // two MSI-X pages never alias inside the flat window.
+    let mut w12_bar3_shadow = 0u32;
+    let mut w12_bar3_written = false;
+    let mut w12_bar3_probe = false;
+    let mut w12_bar3_gpa = 0u64;
+    let mut w12_bar3_log = 0u64;
+    // Notify-BAR leg state (two doorbell pages — rxq + txq, each at
+    // its own NOTIFY_MULTIPLIER stride; mapped page-by-page).
+    // Bitmask of mapped page indexes within the notify window —
+    // net has TWO doorbell pages, so a single "currently mapped"
+    // cursor would re-map an already-mapped page and trip the
+    // map-failure bound on the second round trip.
+    let mut w12_notify_map = 0u64;
+    // The base the mask was armed against — a BAR rewrite re-keys
+    // (the old pages stay mapped but stop matching the new window).
+    let mut w12_notify_base = 0u64;
+    let mut w12_notify_log = 0u64;
+    let mut w12_svc_log = 0u64;
+    let mut w12_scratch = [None::<ValidatedDesc>; { W11_QMAX as usize + 8 }];
+    if w12_present {
+        print("[vmm_smoke] w12 virtio-net present: pci 00:03.0 id 0x1041\n");
+    } else {
+        print("[vmm_smoke] w12 virtio-net NOT presented (bound)\n");
+    }
+
     // W9 (native-halt-console): writer trap on the rb-alloc count
     // page (gpa 0x25ab000 holds VA 0x825ab7bc). The only static
     // store — `movl $0x40` inside early_cpu_init — lands then is
@@ -1912,6 +2146,24 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         &mut w11_svc_log,
                     );
                 }
+                // W12 (virtio-net): transmitq poll — same advisory-
+                // doorbell ruling as blk: a missed kick can never
+                // stall transmits. The rxq is intentionally not
+                // polled — `W12Wire` never has a packet, and the
+                // model holds posted buffers while `rx_len()==0`.
+                if w12_present
+                    && w12_net.transport().queue_engine(net::Q_TX).is_some()
+                    && !w12_net.transport().needs_reset()
+                {
+                    w12_service(
+                        &mut w12_net,
+                        &mut w12_wire,
+                        &mut w12_scratch,
+                        w11_win_len,
+                        vm_cptr,
+                        &mut w12_svc_log,
+                    );
+                }
                 // W9 (native-halt-console): edge watch on the rb-alloc
                 // count global — sample on every exit (the timer arm
                 // starves during exception storms). The setter's
@@ -2052,8 +2304,8 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 ..=PCI_CONFIG_DATA_PORT + 3)
                                 .contains(&port)
                             {
-                                let (ours, off) = w11_cfg_decode(w11_cf8, port);
-                                if ours && w11_present {
+                                let (pci_slot, off) = w11_cfg_decode(w11_cf8, port);
+                                if pci_slot == 0 && w11_present {
                                     w11_cfg_write(
                                         &mut w11_blk,
                                         gmem_cptr,
@@ -2071,13 +2323,43 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         &mut w11_win_len,
                                         &mut gmap,
                                     );
+                                } else if pci_slot == 1 && w12_present {
+                                    w12_cfg_write(
+                                        &mut W12PciDev::Net(&mut w12_net),
+                                        "w12",
+                                        plan.ram_size + W12_BAR3_PIN_OFF,
+                                        gmem_cptr,
+                                        &mut cur,
+                                        &mut slot,
+                                        off,
+                                        con::io_size(p0) as u8,
+                                        p1 as u32,
+                                        &mut w12_bar3_shadow,
+                                        &mut w12_bar3_written,
+                                        &mut w12_bar3_probe,
+                                        &mut w12_bar3_gpa,
+                                        &mut w12_bar3_log,
+                                        &mut w11_win_len,
+                                        &mut gmap,
+                                    );
                                 }
-                            } else if w11_present {
-                                let iob = w11_blk.transport().io_bar_base();
-                                if iob != 0
-                                    && u64::from(port).wrapping_sub(u64::from(iob))
-                                        < 0x100
-                                {
+                            } else {
+                                // Device I/O BARs — each model's own
+                                // 256-byte window; the first hit owns
+                                // the port, else the write is dead.
+                                let blk_hit = w11_present && {
+                                    let iob = w11_blk.transport().io_bar_base();
+                                    iob != 0
+                                        && u64::from(port).wrapping_sub(u64::from(iob))
+                                            < 0x100
+                                };
+                                let net_hit = !blk_hit && w12_present && {
+                                    let iob = w12_net.transport().io_bar_base();
+                                    iob != 0
+                                        && u64::from(port).wrapping_sub(u64::from(iob))
+                                            < 0x100
+                                };
+                                if blk_hit {
                                     if let Err(e) = w11_blk.io_write(
                                         port,
                                         con::io_size(p0) as u8,
@@ -2086,6 +2368,22 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         if w11_svc_log < 16 {
                                             w11_svc_log += 1;
                                             print("[vmm_smoke] w11 io_write err ");
+                                            print_hex(u64::from(port));
+                                            print(" <- ");
+                                            print_hex(p1);
+                                            print("\n");
+                                        }
+                                        let _ = e;
+                                    }
+                                } else if net_hit {
+                                    if let Err(e) = w12_net.io_write(
+                                        port,
+                                        con::io_size(p0) as u8,
+                                        p1 as u32,
+                                    ) {
+                                        if w12_svc_log < 16 {
+                                            w12_svc_log += 1;
+                                            print("[vmm_smoke] w12 io_write err ");
                                             print_hex(u64::from(port));
                                             print(" <- ");
                                             print_hex(p1);
@@ -2121,8 +2419,8 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 ..=PCI_CONFIG_DATA_PORT + 3)
                                 .contains(&port)
                             {
-                                let (ours, off) = w11_cfg_decode(w11_cf8, port);
-                                if ours && w11_present {
+                                let (pci_slot, off) = w11_cfg_decode(w11_cf8, port);
+                                if pci_slot == 0 && w11_present {
                                     w11_cfg_read(
                                         &mut w11_blk,
                                         off,
@@ -2131,20 +2429,35 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         w11_bar3_written,
                                         w11_bar3_probe,
                                     )
+                                } else if pci_slot == 1 && w12_present {
+                                    w12_cfg_read(
+                                        &W12PciDev::Net(&mut w12_net),
+                                        off,
+                                        con::io_size(p0) as u8,
+                                        w12_bar3_shadow,
+                                        w12_bar3_written,
+                                        w12_bar3_probe,
+                                    )
                                 } else {
                                     con::bus_in_default(con::io_size(p0))
                                 }
                             } else {
-                                let iob = if w11_present {
-                                    w11_blk.transport().io_bar_base()
-                                } else {
-                                    0
+                                // Device I/O BARs — each model's own
+                                // 256-byte window; the first hit owns
+                                // the port, else the read is dead-bus.
+                                let blk_hit = w11_present && {
+                                    let iob = w11_blk.transport().io_bar_base();
+                                    iob != 0
+                                        && u64::from(port).wrapping_sub(u64::from(iob))
+                                            < 0x100
                                 };
-                                if w11_present
-                                    && iob != 0
-                                    && u64::from(port).wrapping_sub(u64::from(iob))
-                                        < 0x100
-                                {
+                                let net_hit = !blk_hit && w12_present && {
+                                    let iob = w12_net.transport().io_bar_base();
+                                    iob != 0
+                                        && u64::from(port).wrapping_sub(u64::from(iob))
+                                            < 0x100
+                                };
+                                if blk_hit {
                                     match w11_blk.io_read(
                                         port,
                                         con::io_size(p0) as u8,
@@ -2154,6 +2467,23 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                             if w11_svc_log < 16 {
                                                 w11_svc_log += 1;
                                                 print("[vmm_smoke] w11 io_read err ");
+                                                print_hex(u64::from(port));
+                                                print("\n");
+                                            }
+                                            let _ = e;
+                                            con::bus_in_default(con::io_size(p0))
+                                        }
+                                    }
+                                } else if net_hit {
+                                    match w12_net.io_read(
+                                        port,
+                                        con::io_size(p0) as u8,
+                                    ) {
+                                        Ok(v) => u64::from(v),
+                                        Err(e) => {
+                                            if w12_svc_log < 16 {
+                                                w12_svc_log += 1;
+                                                print("[vmm_smoke] w12 io_read err ");
                                                 print_hex(u64::from(port));
                                                 print("\n");
                                             }
@@ -2381,6 +2711,88 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             }
                             if w11_bar3_log >= 8 {
                                 print("[vmm_smoke] w11 bar3 npf bound\n");
+                                break;
+                            }
+                            continue;
+                        }
+                        // W12 (virtio-net): the notify BAR's doorbell
+                        // pages — two NOTIFY_MULTIPLIER-strided pages
+                        // (rxq then txq), each gmem-mapped lazily on
+                        // first NPF like blk's. A hit on the txq's
+                        // page drains the transmitq; a hit on rxq's
+                        // is a post — buffers stay held while the
+                        // wire has no packet (the model's service
+                        // yields idle anyway).
+                        let nb2 = if w12_present {
+                            w12_net.transport().notify_bar_base()
+                        } else {
+                            0
+                        };
+                        if w12_present
+                            && nb2 != 0
+                            && (p0 & !0xFFF).wrapping_sub(nb2) < W12_NOTIFY_LEN
+                        {
+                            let page = p0 & !0xFFF;
+                            if w12_notify_base != nb2 {
+                                w12_notify_base = nb2;
+                                w12_notify_map = 0;
+                            }
+                            let page_bit = 1u64 << ((page - nb2) >> 12);
+                            if w12_notify_map & page_bit == 0 {
+                                if cur.frame(slot)
+                                    && gmem_map(
+                                        gmem_cptr,
+                                        slot,
+                                        page,
+                                        GMAP_PERM_READ | GMAP_PERM_WRITE,
+                                    )
+                                    .is_ok()
+                                {
+                                    w12_notify_map |= page_bit;
+                                    slot += 1;
+                                    print("[vmm_smoke] w12 notify page gmem gpa=");
+                                    print_hex(page);
+                                    print("\n");
+                                } else {
+                                    if w12_notify_log < 8 {
+                                        w12_notify_log += 1;
+                                        print("[vmm_smoke] w12 notify map failed gpa=");
+                                        print_hex(page);
+                                        print("\n");
+                                    }
+                                    if w12_notify_log >= 8 {
+                                        print("[vmm_smoke] w12 notify map bound\n");
+                                        break;
+                                    }
+                                    continue;
+                                }
+                            }
+                            if page == nb2 + 0x1000 {
+                                w12_service(
+                                    &mut w12_net,
+                                    &mut w12_wire,
+                                    &mut w12_scratch,
+                                    w11_win_len,
+                                    vm_cptr,
+                                    &mut w12_svc_log,
+                                );
+                            }
+                            continue;
+                        }
+                        // Same dead-arm bound as blk's BAR3 NPF guard —
+                        // named in the ADR, unreachable by construction.
+                        if w12_present
+                            && w12_bar3_gpa != 0
+                            && (p0 & !0xFFF) == w12_bar3_gpa
+                        {
+                            if w12_bar3_log < 8 {
+                                w12_bar3_log += 1;
+                                print("[vmm_smoke] w12 bar3 npf gpa=");
+                                print_hex(p0);
+                                print(" (eager map failed)\n");
+                            }
+                            if w12_bar3_log >= 8 {
+                                print("[vmm_smoke] w12 bar3 npf bound\n");
                                 break;
                             }
                             continue;
@@ -2676,6 +3088,21 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(ioapic.delivered());
     print(" undecoded=");
     print_u64(w11_undecoded);
+    print("\n");
+    // W12 census: presented flag, drained tx chains/bytes, protocol
+    // violations (needs_reset), and how many notify pages the guest
+    // actually rang. The wire has no rx counters — packets never
+    // arrive on the null wire by design (ADR §remaining-bounds).
+    print("[vmm_smoke] w12 done: present=");
+    print_u64(if w12_present { 1 } else { 0 });
+    print(" tx_chunks=");
+    print_u64(w12_wire.tx_chunks);
+    print(" tx_bytes=");
+    print_u64(w12_wire.tx_bytes);
+    print(" needs_reset=");
+    print_u64(if w12_net.transport().needs_reset() { 1 } else { 0 });
+    print(" notify_pages=");
+    print_u64(u64::from(w12_notify_map.count_ones()));
     print("\n");
 
     // ── 8. Teardown — revoke the cap-dense windows so the §9 destroy

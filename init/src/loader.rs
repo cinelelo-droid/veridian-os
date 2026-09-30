@@ -2320,10 +2320,13 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // PT_LOAD pages — demand 70, band 3888..3958.
         // Re-aim (w12-virtio-net union): both predecessor sets live in
         // one ELF now — the band is re-derived at lane head (measured
-        // PT_LOAD staging demand, same census-bump convention).
+        // PT_LOAD staging demand, same census-bump convention): the
+        // net device model + second-slot cfg/BAR3/notify legs carry
+        // the real demand to 75 (70 PT_LOAD + 4 stack + DDENV) — the
+        // band extends to 3888..3963 inside the same fence headroom.
         stage_span: SlotSpan {
             base: 3888,
-            limit: 3958,
+            limit: 3963,
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,
