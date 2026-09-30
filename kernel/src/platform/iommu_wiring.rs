@@ -885,6 +885,25 @@ pub fn resolve_protection<const N: usize>(
     }
 }
 
+/// The claim wire's DMA-authority coverage verdict, single-sourced
+/// (A-M38-2 row 13, consumed at `impl/w10-ddenv-effective-scope`): a
+/// PCI endpoint's declared `DeviceScope` installs iff a registered
+/// unit's declared scope resolves it — [`resolve_protection`]
+/// scope-exactness, never declaration alone. DMAR scopes never name
+/// `Platform` ids, so a platform record's declared scope gates the
+/// install directly. The mint's `dma_covered` and the inventory
+/// page's `has_dma_scope` evaluate this same predicate, so the DDENV
+/// slot program describes the minted run verbatim.
+pub fn dma_scope_installable<const N: usize>(tree: &DeviceTree<N>, id: &DeviceId) -> bool {
+    match id {
+        DeviceId::Pci(_) => matches!(
+            resolve_protection(tree, id),
+            DeviceProtection::Covered(_)
+        ),
+        DeviceId::Platform { .. } => true,
+    }
+}
+
 /// Maximum §6.5 chain probes/verdicts: one per type-1 endpoint scope —
 /// the same DMAR bound as [`MAX_IRQ_PROBES`].
 pub const MAX_CHAIN_PROBES: usize = MAX_IRQ_PROBES;

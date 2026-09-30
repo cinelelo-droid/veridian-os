@@ -11,7 +11,8 @@
 //! silently extended. Every `cap_slot` value names a slot the claim
 //! actually installed (§2.2 window order: MMIO caps 0..n, one Interrupt
 //! singleton per declared ISA source, the DEVICE_DMA authority iff the
-//! record declares a DMA scope, then the device handle); a DDENV entry
+//! record's DMA scope is effective (declared ∧ covered), then the
+//! device handle); a DDENV entry
 //! without its cap present is a loader bug, fail-closed at the driver.
 //! Freeze status: frozen at v2 — R0.12 (Phase 40.2, `docs/ring0/ABI-FREEZE-1.0.md` §7).
 
@@ -128,6 +129,7 @@ pub const fn window_chunk_count(phys: u64, len: u64) -> u64 {
 /// cap per A-38-1 CHUNK of each declared MMIO window (33.3 minted
 /// per-page, 38.1 lifted to maximal {12,21,30} chunks) + `irq_count`
 /// Interrupt singletons + one DEVICE_DMA authority iff `has_dma_scope`
+/// (the effective verdict — declared ∧ covered, A-M38-2 row 13)
 /// + the device handle. `mmio` is the record's declared window list
 /// (`mmio[0..mmio_count]`); each window contributes
 /// [`window_chunk_count`] slots. Namespace-2 (authority-record)
@@ -179,9 +181,10 @@ pub const fn window_mintable(phys: u64, len: u64) -> bool {
 /// [`DDENV_MAX_IRQ`] — every declared window must satisfy
 /// [`window_mintable`], and the window set's total chunk mints must
 /// fit [`CLAIM_IOMEM_MINT_BUDGET`] (the mint refuses mid-plan past it,
-/// leaving a half-installed window otherwise). What this does NOT
-/// cover — the `has_dma_scope` install-set divergence that stays
-/// deferred — is the amendment's recorded residual.
+/// leaving a half-installed window otherwise). Coverage is not a
+/// structural gate: `has_dma_scope` itself carries the effective
+/// verdict — the fill joins `dma_scope_installable` before publishing
+/// (A-M38-2 row 13, consumed at `impl/w10-ddenv-effective-scope`).
 #[must_use]
 pub const fn mint_precondition(
     mmio: &[crate::inventory::InvMmio],
@@ -273,7 +276,8 @@ pub struct DdenvDevice {
     /// 0 otherwise.
     pub class_tag: u16,
     /// Child-root slot of the `DEVICE_DMA` authority cap, or
-    /// [`DDENV_SLOT_NONE`] when the record declares no DMA scope.
+    /// [`DDENV_SLOT_NONE`] when no authority installs (no effective
+    /// DMA scope — declared but uncovered PCI records publish none).
     pub dma_authority_slot: u16,
     /// Child-root slot of the pure `VirtioDevice` handle for device
     /// claims; of the `Authority` grant cap for namespace-2 claims;
@@ -448,8 +452,9 @@ impl Ddenv {
     /// Write `devices[i]` corroborating a successful claim — every
     /// `cap_slot` names the slot the claim actually installed (§2.2
     /// window order: MMIO caps at `base+0..n`, IRQ singletons next,
-    /// the DEVICE_DMA authority when the record declares a scope, the
-    /// handle last). For `ResolvedClaim::Authority` the window is the
+    /// the DEVICE_DMA authority when the record's effective
+    /// `has_dma_scope` bit is set, the handle last). For
+    /// `ResolvedClaim::Authority` the window is the
     /// single grant cap and `handle_slot` names it.
     ///
     /// `i` must be `< DDENV_MAX_DEVICES` and `resolved` must have come

@@ -82,7 +82,15 @@ pub fn fill_inventory_page<const MAX_DEVICES: usize>(
         entry.namespace = namespace;
         entry.class = class;
         entry.class_tag = class_tag;
-        entry.has_dma_scope = device.resources().dma_scope().is_some() as u8;
+        // A-M38-2 row-13 consumption: `has_dma_scope` publishes the
+        // EFFECTIVE verdict — declared AND covered — through the same
+        // `dma_scope_installable` join the claim mint runs. A PCI
+        // endpoint no registered unit's scope resolves installs no
+        // DEVICE_DMA authority, so the page must not count the slot;
+        // platform records keep declaration-gated semantics verbatim.
+        entry.has_dma_scope = (device.resources().dma_scope().is_some()
+            && crate::platform::iommu_wiring::dma_scope_installable(tree, &device.id()))
+            as u8;
 
         for window in device.resources().mmio_windows() {
             if entry.mmio_count as usize >= INVENTORY_MAX_MMIO {

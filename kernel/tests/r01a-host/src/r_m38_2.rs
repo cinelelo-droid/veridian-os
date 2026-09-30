@@ -12,14 +12,15 @@
 //!     the structural gates — `resolve` refuses every record shape the
 //!     `SYS_DEVICE_CLAIM` install plan refuses (window mintability,
 //!     declared-count bounds, the 192-chunk budget).
-//!   * The deferred cell pinned verbatim: `has_dma_scope` publishes
-//!     *declared* scope (no coverage join — `inventory_fill.rs`), so an
-//!     IOMMU-uncovered PCI record mints no `Authority(DeviceDma)` yet
-//!     corroborate still publishes a `dma_authority_slot` that aliases
-//!     the handle's slot and a `handle_slot` naming an empty slot.
-//!     Consumption is deferred to a phase that opens the wire's
-//!     semantic gate; the pin asserts today's divergent shape so the
-//!     consumption visibly re-aims it (`// Re-aim (m38-2)`).
+//!   * The row-13 cell, pinned verbatim as deferred at this lane and
+//!     CONSUMED at `w10-ddenv-effective-scope` (`// Re-aim
+//!     (w10-ddenv-effective-scope)`): `has_dma_scope` now publishes
+//!     the EFFECTIVE verdict — declared ∧ covered through the
+//!     single-sourced `dma_scope_installable` — so an IOMMU-uncovered
+//!     PCI record publishes `has_dma_scope=0`, `dma_authority_slot=
+//!     DDENV_SLOT_NONE`, and `handle_slot` naming the handle's real
+//!     slot. The re-aimed asserts live here; the consumption's own
+//!     pins are `r_w10_ddenv_effective_scope`.
 //!   * Census: every `ddenv::*`/`inventory::*` check call site across
 //!     `cap/space.rs` + `shared` is enumerated by name — a future
 //!     unamended check site trips the count.
@@ -58,6 +59,7 @@ mod tests {
     const SPACE: &str = "kernel/src/cap/space.rs";
     const FILL: &str = "kernel/src/loader/inventory_fill.rs";
     const VM: &str = "kernel/src/vm.rs";
+    const IOMMU_WIRING: &str = "kernel/src/platform/iommu_wiring.rs";
     const AMENDMENT: &str = "docs/ring0/decisions/A-M38-2-DDENV-CORROBORATE-MINT.md";
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
     const SIDECAR: &str = "kernel/logs/solo-integration/m38_2_ddenv_amend.cmd.txt";
@@ -225,9 +227,10 @@ mod tests {
     }
 
     /// The claim tree for this lane: one PCI endpoint whose declared
-    /// DMA scope has NO covering IOMMU unit (the deferred cell's
-    /// record), and one platform device carrying a 193-chunk window
-    /// (the over-budget record).
+    /// DMA scope has NO covering IOMMU unit (row 13's record — now
+    /// exercising the consumed effective publication), and one
+    /// platform device carrying a 193-chunk window (the over-budget
+    /// record).
     fn authored_tree() -> &'static DeviceTree<512> {
         let mut tree = DeviceTree::<512>::new();
         let uncovered_id = DeviceId::Pci(PciBdf::new(0, 0x50, 1, 0).expect("bdf"));
@@ -351,13 +354,14 @@ mod tests {
         );
     }
 
-    /// The deferred cell, pinned verbatim: an IOMMU-uncovered PCI
-    /// endpoint declaring a scope mints NO `Authority(DeviceDma)` — the
-    /// handle lands in the slot DDENV calls `dma_authority_slot`, and
-    /// `handle_slot` names an empty slot. The DDENV slot program counts
-    /// `has_dma_scope` unconditionally because the page publishes the
-    /// DECLARED bit — that is today's truth; a consumption phase that
-    /// publishes the effective verdict re-aims these asserts.
+    /// The consumed row-13 cell, re-aimed to the truthful shape: an
+    /// IOMMU-uncovered PCI endpoint declaring a scope still mints NO
+    /// `Authority(DeviceDma)`, and the page now agrees — `has_dma_scope`
+    /// publishes the EFFECTIVE verdict (declared ∧ covered), so the
+    /// DDENV slot program names `DDENV_SLOT_NONE` for the authority and
+    /// the handle's real slot for the handle. The `Re-aim (m38-2)`
+    /// markers keep their provenance; the consumption re-aim carries
+    /// `Re-aim (w10-ddenv-effective-scope)`.
     #[test]
     fn uncovered_scope_ddenv_slot_program_pinned() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -381,34 +385,44 @@ mod tests {
         assert_eq!(
             space.test_slot_cap(target, 5).map(|c| c.cap_type),
             Some(CapType::VirtioDevice),
-            "the handle — DDENV calls this slot the DMA authority's"
+            "the handle — DDENV's handle_slot now names it truthfully"
         );
         assert!(
             space.test_slot_cap(target, 6).is_none(),
-            "DDENV's handle_slot names an empty slot"
+            "no authority was minted — and no slot claims one was"
         );
 
         // Corroborate side on the SAME tree's publication.
         let mut page = InventoryPage::new();
         fill_inventory_page(&mut page, authored_tree());
         assert_eq!(page.devices[0].device_id, packed_id);
-        assert_eq!(page.devices[0].has_dma_scope, 1, "page publishes the DECLARED bit");
+        // Re-aim (m38-2) Re-aim (w10-ddenv-effective-scope): the page
+        // publishes the EFFECTIVE bit — declared but uncovered ⇒ 0.
+        assert_eq!(
+            page.devices[0].has_dma_scope, 0,
+            "page publishes the effective bit — declared but uncovered"
+        );
         let res = page
             .resolve(0, packed_id, ddenv::DDENV_CLASS_GENERIC, 0x31)
             .expect("the record corroborates");
         let ResolvedClaim::Device { window_len, .. } = res else {
             panic!("device resolution");
         };
-        // Re-aim (m38-2): the deferred cell — window_len counts the
-        // declared scope the mint never installed.
-        assert_eq!(window_len, 3, "IoMem + declared-DMA + handle");
+        // Re-aim (m38-2) Re-aim (w10-ddenv-effective-scope): window_len
+        // counts only what the mint installs — IoMem + handle.
+        assert_eq!(window_len, 2, "IoMem + handle — no authority counted");
         let mut env = ddenv::Ddenv::new();
         env.corroborate(0, &page, res, 0, packed_id, ddenv::DDENV_CLASS_GENERIC, 0, BASE, 7);
         let d = &env.devices[0];
-        // Re-aim (m38-2): dma_authority_slot aliases the handle's slot;
-        // handle_slot names the empty slot — the deferred mislabel.
-        assert_eq!(d.dma_authority_slot, 5, "aliases the handle's real slot");
-        assert_eq!(d.handle_slot, 6, "names an empty slot");
+        // Re-aim (m38-2) Re-aim (w10-ddenv-effective-scope): the slot
+        // program describes the minted run — no authority, the handle
+        // at its real slot.
+        assert_eq!(
+            d.dma_authority_slot,
+            ddenv::DDENV_SLOT_NONE,
+            "no authority installed — not installed, not an alias"
+        );
+        assert_eq!(d.handle_slot, 5, "the handle's real slot");
         assert_eq!(d.mmio[0].cap_slot, 4);
         assert_eq!(d.mmio[0].chunk_count, 1);
     }
@@ -445,7 +459,12 @@ mod tests {
             "Some(RootCspaceProfile::SystemManager)",
             "ownership::claim_state",
             "resolve_dest_cnode",
-            "resolve_protection(tree,&id)",
+            // Re-aim (m38-2) Re-aim (w10-ddenv-effective-scope): the
+            // mint's coverage call now goes through the shared
+            // predicate; `resolve_protection` survives on the
+            // assign-side sites only.
+            "dma_scope_installable(tree,&id)",
+            "resolve_protection(tree,&device_id)",
             "resources.dma_scope().is_some()&&dma_covered",
             "ClaimSlot::Authority(AuthorityGrantClass::DeviceDma)",
             "InterruptSource::LegacyIsaLine{line}",
@@ -501,11 +520,12 @@ mod tests {
         }
 
         // inventory_fill — the serialization that reconciles the two
-        // sides; `has_dma_scope` stays declared-only (the deferred
-        // cell's verbatim site).
+        // sides; `has_dma_scope` now carries the effective verdict
+        // (declared ∧ covered) through the shared predicate — the
+        // row-13 consumption's verbatim site.
         let f = flat(&read_anchor(FILL));
         for needle in [
-            "entry.has_dma_scope=device.resources().dma_scope().is_some()asu8;",
+            "entry.has_dma_scope=(device.resources().dma_scope().is_some()&&crate::platform::iommu_wiring::dma_scope_installable(tree,&device.id()))asu8;",
             "INV_DEV_MMIO_TRUNCATED",
             "INV_DEV_IRQ_TRUNCATED",
             "page.dropped_devices",
@@ -514,6 +534,17 @@ mod tests {
             "source.synthetic()",
         ] {
             assert!(f.contains(needle), "fill site missing: {needle}");
+        }
+
+        // Re-aim (w10-ddenv-effective-scope): the single-sourced
+        // coverage predicate both sides consult.
+        let iw = flat(&read_anchor(IOMMU_WIRING));
+        for needle in [
+            "pubfndma_scope_installable<constN:usize>(tree:&DeviceTree<N>,id:&DeviceId)->bool",
+            "DeviceId::Pci(_)=>matches!(",
+            "DeviceId::Platform{..}=>true",
+        ] {
+            assert!(iw.contains(needle), "iommu_wiring site missing: {needle}");
         }
 
         // kernel/src/vm.rs — the third `IOMEM_CHUNK_SIZE_BITS` consumer
@@ -620,14 +651,19 @@ mod tests {
     }
 
     /// Re-aim bookkeeping: every `Re-aim (m38-2)` marker in this file
-    /// sits inside assert args on a deferred-cell pin — the census of
-    /// today's divergent shape.
+    /// sits inside assert args on the row-13 pin — the provenance of
+    /// the deferred shape; the `Re-aim (w10-ddenv-effective-scope)`
+    /// markers sit beside them on the consumed shape.
     #[test]
     fn re_aims_equal_or_greater() {
         let me = read_anchor("kernel/tests/r01a-host/src/r_m38_2.rs");
         assert!(
             count(&me, "Re-aim (m38-2)") >= 2,
-            "the deferred-cell pins carry their re-aim markers"
+            "the row-13 pins carry their re-aim markers"
+        );
+        assert!(
+            count(&me, "Re-aim (w10-ddenv-effective-scope)") >= 2,
+            "the consumption re-aim carries its markers"
         );
     }
 

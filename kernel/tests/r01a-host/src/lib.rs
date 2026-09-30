@@ -11400,6 +11400,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_vmm_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_vmm_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_vmm_rev1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_w10_ddenv_effective_scope", /* Re-aim (w10-ddenv-effective-scope): lane pin mod admitted sorted */
         "r_w1_dma_unmap_tcg", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-dma-unmap-tcg): this lane's pin mod admitted sorted */
         "r_w1_linux_guest_kvm", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-linux-guest-kvm): lane pin mod admitted sorted */
         // Re-aim (w1-reclaim-thread): this lane's mod admitted sorted.
@@ -12011,6 +12012,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (w1-reclaim-thread): this lane's ledger row admitted sorted.
         "| w1-reclaim-thread |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         "| w1-vmx-exec-kvm |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (merge-w1-vmx-exec-kvm): lane ledger row admitted sorted */
+        "| w10-ddenv-effective-scope |", /* Re-aim (w10-ddenv-effective-scope): lane ledger row admitted sorted */
         "| w2-choreo-pool-headroom |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-choreo-pool-headroom): lane ledger row admitted sorted */
         "| w2-i3b-kvm-intel |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-i3b-kvm-intel): lane ledger row admitted sorted */
         "| w2-sharedframe-d1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-sharedframe-d1): lane ledger row admitted sorted */
@@ -12131,6 +12133,7 @@ pub fn current_value(key: &str) -> &'static str {
         // u17 help row.
         "help:cmp" => "cmp [-s] <a> <b> - byte compare",
         // kernel/src recount (246, 149_637, 574, 138). /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
+        "recount:kernel_loc" => "158_698" /* Re-aim (w10-ddenv-effective-scope): +28 kernel/src LoC at lane head — dma_scope_installable single-source (iommu_wiring +19, space.rs +2, inventory_fill +7) */,
         "recount:kernel_loc" => "158_670" /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */, /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip — rev-w9 + exp-revoke chains + corr F-W9INS-REV-1/2 legs fused */
         "recount:kernel_loc" => "158_670", /* Re-aim (rev-w9-iommu-nested-shadow): live recount at merged tip — corr-w8-sparse tip 156_440 + w9 chain legs (+647) fused */
         "recount:kernel_loc" => "156_582" /* Re-aim (w9-iommu-nested-shadow): +647 kernel/src LoC at lane head — fl_mappings record + door legs (space.rs +283, iommu/ +351, syscall/ +13 doc rows) */,
@@ -15018,3 +15021,14 @@ pub mod r_rev_ipc_fase1;
 // kernel/logs/solo-integration/corr-ipc-fase1.cmd.txt. Decl appended
 // at END — every prior END-reaching reader carries the
 pub mod r_corr_ipc_fase1;
+// `r_w10_ddenv_effective_scope` — the A-M38-2 named row-13 residual
+// consumed at this lane: `has_dma_scope` publishes the EFFECTIVE
+// verdict (declared ∧ covered) through the single-sourced
+// `platform::iommu_wiring::dma_scope_installable` the mint's
+// `dma_covered` also consults, so the DDENV slot program describes
+// the minted run verbatim; DDENV code untouched. Pins at
+// kernel/tests/r01a-host/src/r_w10_ddenv_effective_scope.rs; lane doc
+// at docs/tracku/W10_DDENV_EFFECTIVE_SCOPE.md; addendum in
+// kernel/logs/solo-integration/w10-ddenv-effective-scope.cmd.txt.
+// Decl appended at END.
+pub mod r_w10_ddenv_effective_scope;
