@@ -388,7 +388,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 552, /* Re-aim (rev-w12-pit-rtc): impl head 551 + this END row */
+            rows, 556, /* Re-aim (rev-w12-pit-rtc): impl head 551 + this END row */ /* Re-aim (corr-w12-pit-rtc): merged tip 552 + ipc-fase3 chain x3 + corr END row */
             "TRACK-U `| ` rows drifted"
         );
         assert!(ledger.contains("| w12-pit-rtc |"), "impl lane row gone");

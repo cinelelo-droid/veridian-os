@@ -58,12 +58,12 @@ pub fn cmd_channel(cmd: u64) -> u8 {
     ((cmd >> 6) & 0x3) as u8
 }
 
-/// One counter channel: gate, arm state, access flip-flop, reload
+/// One counter channel: arm state, access flip-flop, reload
 /// latch, running count, the latch-command image, and the oneshot
-/// expiry latch.
+/// expiry latch. (The gate input is tied high on the PC's ch0/ch1
+/// -- it is not modeled.)
 #[derive(Clone, Copy)]
 pub struct Channel {
-    gate: bool,
     armed: bool,
     loaded: bool,
     mode: u8,
@@ -82,7 +82,6 @@ pub struct Channel {
 impl Channel {
     const fn new() -> Self {
         Channel {
-            gate: true,
             armed: false,
             loaded: false,
             mode: 0,
@@ -188,16 +187,15 @@ impl Pit {
         c.access = access;
         c.bcd = word & 1 != 0;
         c.armed = true;
-        c.loaded = false;
         c.fired = false;
         c.high_next = false;
         c.lo = 0;
-        c.reload = 0;
-        c.count = 0;
         c.count_latch = None;
         c.status_latch = None;
-        // OUT starts high in mode 3, low in the rest -- the first
-        // read-back status lands hardware-true.
+        // A control word does not stop or clear the counter on
+        // silicon: a running channel keeps decrementing the old
+        // count in the new mode until the new reload lands; only
+        // OUT takes its new initial state immediately.
         c.out = mode == 3;
     }
 
@@ -215,11 +213,11 @@ impl Pit {
         let c = &mut self.chans[ch];
         let complete = match c.access {
             ACCESS_LO => {
-                c.reload = v;
+                c.reload = if c.bcd { Self::bcd16(v) } else { v };
                 true
             }
             ACCESS_HI => {
-                c.reload = v << 8;
+                c.reload = if c.bcd { Self::bcd16(v << 8) } else { v << 8 };
                 true
             }
             _ => {
@@ -269,7 +267,11 @@ impl Pit {
             }
         };
         match c.access {
-            ACCESS_LO | ACCESS_HI => {}
+            // A LO/HI channel's latch serves its single programmed
+            // byte, then releases -- live reads resume next `in`.
+            ACCESS_LO | ACCESS_HI => {
+                c.count_latch = None;
+            }
             _ => {
                 c.high_next = !c.high_next;
                 // Both bytes of a latched image served -> release it.
@@ -281,12 +283,6 @@ impl Pit {
         u64::from(byte & 0xFF)
     }
 
-    /// Port-B class gate input (bit0 on a real board; ch0/ch1 gates
-    /// are tied high -- the leg writes only ch2's consumer gate).
-    pub fn write_gate(&mut self, ch: usize, value: u64) {
-        self.chans[ch].gate = value & 1 != 0;
-    }
-
     /// Advance every armed+loaded channel `ticks` counts and return
     /// the number of ch0 rising edges (IRQ0 pulses) crossed.
     /// Periodic modes re-arm at wrap and edge per period; oneshot
@@ -295,7 +291,7 @@ impl Pit {
     pub fn advance(&mut self, ticks: u64) -> u32 {
         let mut edges = 0u32;
         for (i, c) in self.chans.iter_mut().enumerate() {
-            if !c.armed || !c.loaded || !c.gate {
+            if !c.armed || !c.loaded {
                 continue;
             }
             let mut t = ticks;
@@ -304,22 +300,36 @@ impl Pit {
                 while t >= c.count {
                     t -= c.count;
                     c.count = reload;
-                    c.out = !c.out;
+                    if c.mode == 2 {
+                        c.out = !c.out;
+                    }
                     if i == 0 {
                         edges = edges.saturating_add(1);
                     }
                 }
                 c.count -= t;
-            } else if !c.fired {
-                if t >= c.count {
+                if c.mode == 3 {
+                    // Square wave: OUT rides high through the
+                    // period's upper half and low through the
+                    // lower -- the flip lands at N/2 (odd N gives
+                    // the (N+1)/2 high phase like silicon).
+                    c.out = c.count > reload / 2;
+                }
+            } else {
+                // Oneshot shape: at expiry OUT rises, the edge
+                // latches once, and the counter wraps to 0xFFFF
+                // and keeps decrementing -- post-expiry read-back
+                // returns the wrapped-down image like silicon.
+                if !c.fired && t >= c.count {
+                    t -= c.count;
+                    c.count = 0x1_0000;
                     c.fired = true;
                     c.out = true;
                     if i == 0 {
                         edges = edges.saturating_add(1);
                     }
-                } else {
-                    c.count -= t;
                 }
+                c.count = c.count.saturating_sub(t);
             }
         }
         self.ch0_edges += u64::from(edges);

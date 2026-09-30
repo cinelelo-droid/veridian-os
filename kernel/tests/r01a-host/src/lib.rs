@@ -10982,6 +10982,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w10_ddenv_effective_scope", /* Re-aim (corr-w10-ddenv-effective-scope): corr pin mod admitted sorted */
         "r_corr_w11_hpet_ioapic", /* Re-aim (corr-w11-hpet-ioapic): corr pin mod admitted sorted */
         "r_corr_w11_virtio_blk", /* Re-aim (corr-w11-virtio-blk): corr pin mod admitted sorted */
+        "r_corr_w12_pit_rtc", /* Re-aim (corr-w12-pit-rtc): corr pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
         "r_corr_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): corr pin mod admitted sorted */
@@ -12064,6 +12065,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w11-virtio-blk-corr |", /* Re-aim (corr-w11-virtio-blk): corr ledger row admitted sorted */
         "| w11-virtio-blk-rev |", /* Re-aim (rev-w11-virtio-blk): this lane's ledger row admitted sorted */
         "| w12-pit-rtc |", /* Re-aim (w12-pit-rtc): lane ledger row admitted sorted */
+        "| w12-pit-rtc-corr |", /* Re-aim (corr-w12-pit-rtc): corr ledger row admitted sorted */
         "| w12-pit-rtc-rev |", /* Re-aim (rev-w12-pit-rtc): this lane's ledger row admitted sorted */
         "| w2-choreo-pool-headroom |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-choreo-pool-headroom): lane ledger row admitted sorted */
         "| w2-i3b-kvm-intel |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-i3b-kvm-intel): lane ledger row admitted sorted */
@@ -15414,3 +15416,19 @@ pub mod r_w12_pit_rtc;
 // appended at END -- every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_w12_pit_rtc_rev1;
+
+// --- Lane corr-w12-pit-rtc (corrective closing all nine findings of
+// rev-w12-pit-rtc, REVIEW_W12_PIT_RTC.md REVISE 0c/1M/4m/4n): the
+// MC146818 periodic leg uses the true `1 << (RS-1)`-tick period, the
+// century byte is plain CMOS seeded at power-on, BCD decode covers
+// every reload access class, single-byte latches release, oneshot
+// expiry wraps 0xFFFF and walks, control words keep the running
+// count, mode-3 OUT flips at N/2, the dead `Pit::write_gate` surface
+// is removed, UF pulses per crossed second, and the clamps/DV/ch2
+// read-back bounds are named in the lane doc. Corr doc
+// `docs/tracku/W12_PIT_RTC_CORR.md`; pins
+// `kernel/tests/r01a-host/src/r_corr_w12_pit_rtc.rs`; sidecar
+// `kernel/logs/solo-integration/corr-w12-pit-rtc.cmd.txt`. Decl
+// appended at END -- every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_corr_w12_pit_rtc;

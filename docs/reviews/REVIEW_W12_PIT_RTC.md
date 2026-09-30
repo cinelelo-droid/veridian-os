@@ -367,3 +367,48 @@ Defect pin: `defect_n_w12pr_rev9_tracku_row_test_count`.
   on a corr fix with zero downstream edits).
 
 [Written by Devin](https://app.devin.ai/sessions/eb7e0ecb3b2043698b393c2eb98c76ab)
+
+## Corrective addendum -- corr-w12-pit-rtc (all nine closed)
+
+The `corr/w12-pit-rtc` lane (branched off this review's head, fused
+with `wave1/integration`) closes every finding above; all nine
+`defect_*_w12pr_rev*` pins flip green with zero edits to the defect
+tests. Dispositions:
+
+- **F-W12PR-REV-1 (M) -- FIXED in code.** `rtc.rs`'s periodic leg
+  now treats `1 << (RS-1)` divider ticks as the period (the fire
+  rate `32768 >> (RS-1)` Hz is the reciprocal): RS=6 -> 1024 Hz,
+  RS=11 -> 32 Hz, whole band restored. The lane pin
+  `rtc_periodic_irq8_and_regc` was re-aimed at the true period
+  (three quiet ~327-tick exits, the 4th fires; masked-PIE PF leg
+  preserved), marker `Re-aim (corr-w12-pit-rtc)`.
+- **F-W12PR-REV-2 (m) -- FIXED in code.** REG_CENTURY is plain
+  CMOS RAM: seeded once at power-on and read verbatim under either
+  DM; the `enc()` arm is gone.
+- **F-W12PR-REV-3 (m) -- FIXED in code.** `bcd16` decode applies
+  to the lobyte/hibyte reload arms too -- the BCD bit governs
+  every access class.
+- **F-W12PR-REV-4 (m) -- FIXED in code.** The count latch releases
+  after a LO/HI channel serves its single programmed byte.
+- **F-W12PR-REV-5 (m) -- FIXED in code.** Oneshot expiry wraps
+  `count` to 0xFFFF and keeps decrementing; post-expiry read-back
+  serves the wrapped-down image.
+- **F-W12PR-REV-6 (n) -- FIXED in code.** A control word keeps the
+  running count/reload (only OUT re-initializes); mode 3 OUT is
+  `count > reload/2` (the N/2 flip); the dead `Pit::write_gate`
+  surface was removed -- ch0/ch1 gates are tied high on the PC and
+  the live ch2 gate is `consumer::Pit2`'s.
+- **F-W12PR-REV-7 (n) -- FIXED.** (a) UF/UIE pulses once per
+  crossed second boundary (`fires += whole`); (b) the calendar-write
+  clamps and the stored-inert RegA DV bits are named bounds in
+  `docs/tracku/W12_PIT_RTC.md` SS6.
+- **F-W12PR-REV-8 (n) -- FIXED as doc bound.** The ch2 read-back
+  edge of the split-ownership bound is named in SS6 (the model's
+  inert ch2 latches while `in 0x42` serves `Pit2` live -- `Pit2`
+  has no latch surface).
+- **F-W12PR-REV-9 (n) -- FIXED.** The impl TRACK-U row's pin
+  summary reads "12 tests".
+
+Corr pins `kernel/tests/r01a-host/src/r_corr_w12_pit_rtc.rs`
+re-derive each closure; lane doc `docs/tracku/W12_PIT_RTC_CORR.md`;
+sidecar `kernel/logs/solo-integration/corr-w12-pit-rtc.cmd.txt`.

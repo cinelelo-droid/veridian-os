@@ -177,9 +177,14 @@ mod tests {
         assert_eq!(r.read_data(), 0x80 | 12);
     }
 
-    /// The divider+periodic leg: rate 11 -> 32768>>10 = 32-tick
-    /// period; ~328 ticks per exit fires ~10 times under PIE, sets
-    /// PF, and RegC reads IRQF then clear.
+    /// The divider+periodic leg: RS divides the 32768 Hz input by
+    /// 2^(RS-1) -- RS=11 runs a 1024-divider-tick period (32 Hz),
+    /// so the ~327-tick exits stay quiet until the accumulator
+    /// crosses one period, then PF lands and RegC reads IRQF then
+    /// clear.
+    /// (Re-aim (corr-w12-pit-rtc): the original assert baked the
+    /// rate formula `32768 >> (RS-1)` in as the period -- the
+    /// F-W12PR-REV-1 inversion; re-pointed at the true period.)
     #[test]
     fn rtc_periodic_irq8_and_regc() {
         let mut r = Rtc::new();
@@ -189,9 +194,14 @@ mod tests {
         // Enable PIE.
         r.write_index(rtc::REG_B as u64);
         r.write_data(rtc::REGB_PIE as u64 | 0x02);
+        // Re-aim (corr-w12-pit-rtc): RS=11 -> period `1 << 10` =
+        // 1024 ticks, so ~327-tick exits cross it only on the 4th.
+        for _ in 0..3 {
+            assert_eq!(r.advance(rtc::RTC_MILLITICKS_PER_EXIT), 0);
+        }
         let fires = r.advance(rtc::RTC_MILLITICKS_PER_EXIT);
-        assert_eq!(fires, 10, "fires={fires}");
-        assert_eq!(r.irq_fires(), 10);
+        assert_eq!(fires, 1, "fires={fires}");
+        assert_eq!(r.irq_fires(), 1);
         r.write_index(rtc::REG_C as u64);
         let c = r.read_data();
         assert_eq!(c & 0xF0, rtc::REGC_IRQF as u64 | rtc::REGC_PF as u64);
@@ -199,8 +209,11 @@ mod tests {
         // PIE off: PF still lands (silicon sets the flag) but no fire.
         r.write_index(rtc::REG_B as u64);
         r.write_data(0x02);
-        let fires = r.advance(rtc::RTC_MILLITICKS_PER_EXIT);
-        assert_eq!(fires, 0);
+        // Re-aim (corr-w12-pit-rtc): four exits cross one 1024-tick
+        // period -> PF latches once while the fire leg stays masked.
+        for _ in 0..4 {
+            assert_eq!(r.advance(rtc::RTC_MILLITICKS_PER_EXIT), 0);
+        }
         r.write_index(rtc::REG_C as u64);
         assert_eq!(r.read_data() & 0x40, 0x40, "PF latched");
     }
@@ -341,7 +354,7 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 551, /* Re-aim (w12-pit-rtc): +1 lane END row at tip */
+            rows, 556, /* Re-aim (w12-pit-rtc): +1 lane END row at tip */ /* Re-aim (corr-w12-pit-rtc): merged tip 551 + ipc-fase3 chain x3 + rev + corr END rows */
             "TRACK-U row census drifted"
         );
     }

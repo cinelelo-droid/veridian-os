@@ -140,7 +140,15 @@ impl Rtc {
             reg_a: 0x26, // 32768 Hz divider running, rate 6 (1024 Hz)
             reg_b: 0x02, // 24h mode, BCD data (the power-on default)
             reg_c: 0,
-            cmos: [0; 128],
+            cmos: {
+                let mut c = [0u8; 128];
+                // The BIOS-convention century byte at 0x32 is plain
+                // CMOS RAM like 0x0E..=0x31: it stores and reads
+                // verbatim (DM applies to the ten calendar
+                // registers only), seeded once at power-on.
+                c[REG_CENTURY as usize] = SEED_CENTURY;
+                c
+            },
             div_mticks: 0,
             sec_ticks: 0,
             per_acc: 0,
@@ -272,10 +280,6 @@ impl Rtc {
                 c
             }
             REG_D => REGD_VRT,
-            REG_CENTURY => {
-                let c = self.cmos[REG_CENTURY as usize];
-                enc(if c == 0 { SEED_CENTURY } else { c })
-            }
             _ => self.cmos[idx as usize],
         })
     }
@@ -292,10 +296,13 @@ impl Rtc {
         self.div_mticks %= 1000;
         let mut fires = 0u32;
 
-        // Periodic interrupt: rate RS selects 32768 >> (RS-1) Hz.
+        // Periodic interrupt: RS divides the 32768 Hz input by
+        // 2^(RS-1) -- the fire period is `1 << (RS-1)` divider
+        // ticks and the fire rate `32768 >> (RS-1)` Hz (RS=6 -> 32
+        // ticks -> 1024 Hz; RS=11 -> 1024 ticks -> 32 Hz).
         let rate = self.reg_a & REGA_RATE_MASK;
         if (3..=15).contains(&rate) {
-            let period = 32768u64 >> (u32::from(rate) - 1);
+            let period = 1u64 << (u32::from(rate) - 1);
             self.per_acc += ticks;
             let n = self.per_acc / period;
             self.per_acc %= period;
@@ -318,7 +325,8 @@ impl Rtc {
                 self.tick_seconds(whole);
                 self.reg_c |= REGC_UF;
                 if self.reg_b & REGB_UIE != 0 {
-                    fires = fires.saturating_add(1);
+                    // UF pulses once per second boundary crossed.
+                    fires = fires.saturating_add(whole);
                 }
             }
         }

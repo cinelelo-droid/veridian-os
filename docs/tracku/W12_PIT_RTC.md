@@ -2,7 +2,10 @@
 
 Status: **BOUNDED-ADVANCED** on `feat/w12-pit-rtc`
 (base `wave1/integration` @ `149f2e06b` -- the fused
-w11-virtio-blk chain tip). This lane is the legacy-timing half
+w11-virtio-blk chain tip); **corrective `corr-w12-pit-rtc`
+landed** -- all nine `REVIEW_W12_PIT_RTC.md` findings
+(0c/1M/4m/4n) closed, see `docs/tracku/W12_PIT_RTC_CORR.md`.
+This lane is the legacy-timing half
 the w11 lanes left open: the two port-probed parts every PC
 guest's early boot touches before the ACPI devices are even
 enumerated.
@@ -55,9 +58,12 @@ serviced `SYS_VCPU_RUN` exit ~= 10 ms of guest time.
   debited to the 32768 Hz divider input at 1/1000-tick
   resolution so the .68-tick residue accumulates honestly
   (~68 ticks recovered every 100 exits). RegA rate select
-  divides to the periodic source (`32768 >> (RS-1)` Hz) firing
-  IRQ8 per period under PIE; the whole-second boundary under
-  !SET advances the clock and fires UF/UIE once.
+  divides the 32768 Hz input by 2^(RS-1) -- the fire period is
+  `1 << (RS-1)` divider ticks, the fire rate `32768 >> (RS-1)`
+  Hz (RS=6 -> 1024 Hz reset default; RS=11 -> 32 Hz) -- firing
+  IRQ8 per period under PIE; each whole-second boundary under
+  !SET advances the clock and pulses UF/UIE once per boundary
+  crossed.
 
 ## 3. IRQ routing
 
@@ -127,6 +133,18 @@ discovered.
   like silicon (no PIC cascade modeled).
 - RTC alarm matches (AIE/AF) are stored state, never fired --
   no leg consumer programs an alarm; RegC still reports AF.
+- Calendar writes **clamp** into range where silicon stores
+  the byte verbatim -- sec/min `.min(59)`, dow `1..=7`, dom
+  `1..=31`, month `1..=12`, hour `<=23`; a guest-programmed
+  out-of-range image is unanswerable at this bound.
+- RegA **DV** bits (6:4) are stored-inert -- writes land
+  `reg_a = v & 0x7F` but the divider chain always runs at
+  32768 Hz; the three non-run encodings are unmodeled.
+- ch2 read-back stays bookkeeping-only: a read-back command
+  with the ch2 mask bit set latches the model's inert ch2
+  image, while `in 0x42` keeps serving the real (Pit2)
+  channel's live count -- `con::Pit2` has no latch surface,
+  so the latched image stays dead (split-ownership edge).
 - RegA UIP approximates the real 244 us pre-second window as
   "the last 8 divider ticks of the second" -- same guest-visible
   shape at the exit quantum.
@@ -141,7 +159,7 @@ discovered.
   **parked** -- a live clockevent switch still awaits the
   w10-guest-tick LAPIC leg; no probe line is fabricated.
 - Host pins `kernel/tests/r01a-host/src/r_w12_pit_rtc.rs` --
-  10 tests: command-byte channel decode + latch-vs-arm
+  12 tests: command-byte channel decode + latch-vs-arm
   discrimination, ch0 mode-3 periodic edge census against the
   per-exit quantum + `irq0_claimed` feeder semantics, mode-0
   oneshot fire-once + non-claim, read-back status/count latch
