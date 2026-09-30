@@ -1760,6 +1760,45 @@ pub fn irq_ack(interrupt_cptr: u64) -> Result<(), u64> {
     if ret == 0 { Ok(()) } else { Err(ret) }
 }
 
+/// A-EXP-IRQ-1 (row 87) `SYS_IRQ_CONTROL` — mint the per-line
+/// IrqHandler object (a singleton `Interrupt` cap) into `out_slot`
+/// and bind its IOAPIC line to `notification_cptr` in one door.
+///
+/// `control_cptr` is the IRQ authority: an Interrupt cap with GRANT
+/// whose encoded range covers `line = vector - 32` (the bootstrap
+/// global cap, a minted sub-range, or a claim-minted singleton).
+/// `vector` is the IDT vector — servable window 33..=151 (IOAPIC
+/// lines 1..=119); `badge` must be nonzero (the kernel stamps it into
+/// the binding — the ISR ORs only the recorded badge).
+///
+/// The binding installs masked; `irq_ack` on the minted handler
+/// re-arms the line. `Err` carries the typed `SYS_ERR_IRQ_*` band —
+/// `SYS_ERR_IRQ_VECTOR` (vector outside the servable window),
+/// `SYS_ERR_IRQ_BADGE` (badge=0), `SYS_ERR_IRQ_BOUND` (line already
+/// bound), `SYS_ERR_IRQ_DENIED` (cap/authority/registry refusal).
+#[inline(always)]
+pub fn irq_control(
+    control_cptr: u64,
+    vector: u64,
+    notification_cptr: u64,
+    badge: u64,
+    out_slot: u64,
+) -> Result<(), u64> {
+    let ret = unsafe {
+        syscall7(
+            SYS_IRQ_CONTROL,
+            control_cptr,
+            vector,
+            notification_cptr,
+            badge,
+            0,
+            out_slot,
+            0,
+        )
+    };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
 // ── DMA domains (rows 60–66) ──────────────────────────────────────────
 //
 // Typed `SYS_ERR_DMA_*` band (`u64::MAX-6 ..= u64::MAX-8`) plus generic
