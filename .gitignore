@@ -184,6 +184,16 @@ kernel/logs/w9-native-halt-console/**/disks/
 kernel/logs/w9-native-halt-console/**/logs/
 kernel/logs/w9-native-halt-console/**/target/
 
+# W11 hpet-ioapic carrier evidence serial log (the impl lane commits it — same class as corr-w9's F-NHC-REV-1).
+!kernel/logs/w11-hpet-ioapic/**/*.log
+# run-root build/staging outputs are not evidence.
+kernel/logs/w11-hpet-ioapic/**/build-stage/
+kernel/logs/w11-hpet-ioapic/**/esp/
+kernel/logs/w11-hpet-ioapic/**/ovmf/
+kernel/logs/w11-hpet-ioapic/**/disks/
+kernel/logs/w11-hpet-ioapic/**/logs/
+kernel/logs/w11-hpet-ioapic/**/target/
+
 # W11 virtio-blk carrier evidence serial log (device-present / probe-bound leg).
 !kernel/logs/w11-virtio-blk/**/*.log
 # run-root build/staging outputs are not evidence.

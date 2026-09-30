@@ -208,7 +208,7 @@ mod tests {
         // info + authored frames); the relocation mechanism itself is
         // unchanged.
         assert!(
-            src.contains("base: 3888,") && src.contains("limit: 3954,") /* Re-aim (w9-native-halt-console): 3952 -> 3954 */,
+            src.contains("base: 3888,") && src.contains("limit: 3956,") /* Re-aim (w9-native-halt-console): 3952 -> 3954 */ /* Re-aim (merge-corr-w11-hpet-ioapic): 3954 -> 3956 — hpet/ioapic/insn staged slots */,
             "the vmm stage_span relocation drifted"
         );
         assert!(

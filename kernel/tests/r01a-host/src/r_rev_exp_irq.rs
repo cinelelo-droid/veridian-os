@@ -221,7 +221,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 544, /* Re-aim (rev-exp-irq): +1 review END row at merged tip */
+            rows, 547, /* Re-aim (rev-exp-irq): +1 review END row at merged tip */
             "TRACK-U `| ` census drifted"
         );
         let last_row = ledger

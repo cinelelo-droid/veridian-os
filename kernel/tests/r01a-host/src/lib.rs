@@ -10979,6 +10979,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_ipc_fase1", /* Re-aim (corr-ipc-fase1): this lane's pin mod admitted sorted */
         "r_corr_ipc_fase2", /* Re-aim (corr-ipc-fase2): corr pin mod admitted sorted */
         "r_corr_w10_ddenv_effective_scope", /* Re-aim (corr-w10-ddenv-effective-scope): corr pin mod admitted sorted */
+        "r_corr_w11_hpet_ioapic", /* Re-aim (corr-w11-hpet-ioapic): corr pin mod admitted sorted */
         "r_corr_w11_virtio_blk", /* Re-aim (corr-w11-virtio-blk): corr pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
@@ -11292,6 +11293,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w8_sparse_init_null", /* Re-aim (rev-w8-sparse-init-null): review pin mod admitted sorted */
         "r_rev_w9_iommu_nested_shadow", /* Re-aim (rev-w9-iommu-nested-shadow): review pin mod admitted sorted */
         "r_rev_w10_ddenv", /* Re-aim (rev-w10-ddenv-effective-scope): review pin mod admitted sorted */
+        "r_rev_w11_hpet_ioapic", /* Re-aim (rev-w11-hpet-ioapic): review pin mod admitted sorted */
         "r_rev_w11_virtio_blk", /* Re-aim (rev-w11-virtio-blk): review pin mod admitted sorted */
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
 
@@ -11422,6 +11424,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_vmm_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_vmm_rev1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_w10_ddenv_effective_scope", /* Re-aim (w10-ddenv-effective-scope): lane pin mod admitted sorted */
+        "r_w11_hpet_ioapic", /* Re-aim (w11-hpet-ioapic): lane pin mod admitted sorted */
         "r_w11_virtio_blk", /* Re-aim (corr-w11-virtio-blk): lane pin mod admitted — F-W11VB-REV-4 closure */
         "r_w1_dma_unmap_tcg", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-dma-unmap-tcg): this lane's pin mod admitted sorted */
         "r_w1_linux_guest_kvm", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-linux-guest-kvm): lane pin mod admitted sorted */
@@ -12046,6 +12049,9 @@ pub fn successor_admits(label: &str) -> bool {
         "| w1-reclaim-thread |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         "| w1-vmx-exec-kvm |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (merge-w1-vmx-exec-kvm): lane ledger row admitted sorted */
         "| w10-ddenv-effective-scope |", /* Re-aim (w10-ddenv-effective-scope): lane ledger row admitted sorted */
+        "| w11-hpet-ioapic |", /* Re-aim (w11-hpet-ioapic): lane ledger row admitted sorted */
+        "| w11-hpet-ioapic-corr |", /* Re-aim (corr-w11-hpet-ioapic): corr ledger row admitted sorted */
+        "| w11-hpet-ioapic-rev |", /* Re-aim (rev-w11-hpet-ioapic): review ledger row admitted sorted */
         "| w11-virtio-blk |", /* Re-aim (corr-w11-virtio-blk): lane ledger row admitted — F-W11VB-REV-4 closure */
         "| w11-virtio-blk-corr |", /* Re-aim (corr-w11-virtio-blk): corr ledger row admitted sorted */
         "| w11-virtio-blk-rev |", /* Re-aim (rev-w11-virtio-blk): this lane's ledger row admitted sorted */
@@ -12326,7 +12332,7 @@ pub fn expected_count(path: &str) -> usize {
         // gained the deliver_bootcheck_choreo sweep call (+5).
         // Re-aim (wave-a-c6): the closing sweep — every init/src cell at
         // final truth (Wave A terminal shape, measured at the c6 base).
-        "init/src/loader.rs" => 4_731, /* Re-aim (w9-native-halt-console): 4,725 -> 4,731 (+6 — stage_span 3952->3954 + provenance comments for the w9 census growth) */ /* Re-aim (corr-w4-bzimage-consumer): 4,721 -> 4,725 (+4 — F-W4BZ-REV-2 setup_sects 0->4 normalization in stage_domain_payload) */ /* Re-aim (w4-bzimage-consumer): +461 — payload-window staging machinery + spec fields + stage_span re-aim (+458 at first aim, +3 final trim) */ /* Re-aim (corr-w2-choreo-pool-headroom): scoped verbs + gate fns */ /* Re-aim (pm-register): +9 — grant_untyped bootstrap untyped re-derived to R|W|G + provenance comment */ // Re-aim (least-privilege): +19 — ten ALL-mint narrowings + Re-aim provenance comments // Re-aim (door-8-r1): +14 — sync mints ALL→RW + n-DOOR-8-2 comment // Re-aim (slot-498): +11 — doorbell 498→499 + FATAL arms + provenance comment // Re-aim (merge pm-domain): spawn machinery moved to pm_loader.rs
+        "init/src/loader.rs" => 4_734, /* Re-aim (merge-corr-w11-hpet-ioapic): +3 — hpet/ioapic/insn staged-slot provenance comment */ /* Re-aim (w9-native-halt-console): 4,725 -> 4,731 (+6 — stage_span 3952->3954 + provenance comments for the w9 census growth) */ /* Re-aim (corr-w4-bzimage-consumer): 4,721 -> 4,725 (+4 — F-W4BZ-REV-2 setup_sects 0->4 normalization in stage_domain_payload) */ /* Re-aim (w4-bzimage-consumer): +461 — payload-window staging machinery + spec fields + stage_span re-aim (+458 at first aim, +3 final trim) */ /* Re-aim (corr-w2-choreo-pool-headroom): scoped verbs + gate fns */ /* Re-aim (pm-register): +9 — grant_untyped bootstrap untyped re-derived to R|W|G + provenance comment */ // Re-aim (least-privilege): +19 — ten ALL-mint narrowings + Re-aim provenance comments // Re-aim (door-8-r1): +14 — sync mints ALL→RW + n-DOOR-8-2 comment // Re-aim (slot-498): +11 — doorbell 498→499 + FATAL arms + provenance comment // Re-aim (merge pm-domain): spawn machinery moved to pm_loader.rs
         "init/src/loader/claim_span.rs" => 191,
         "init/src/pm_delegation.rs" => 783, // Re-aim (w4-bzimage-consumer): +2 — spec payload/untyped_grants fields // Re-aim (r3-nits): +2 — R-PFD-R3-2 global first-crossing doc line // Re-aim (pm-failure-domain-r3): +40 — R-PFD-R2-1 presence-proven permanent verdict (SYS_TCB_FAULT_GET_SNAPSHOT oracle replaces the two-pass/one-yield confirm) + R-PFD-R2-2 all refusal prints under budget // Re-aim (pm-failure-domain-r2): +132 — R-PFD-R1-1 refusal classification (PM_PROBE_TCB_SLOT arm + two-pass permanent class) + bounded class-carrying prints // Re-aim (pm-failure-domain-r1): +39 — R-PFD-1 retry-per-yield delete + PM_DELETED handled latch + doc block nits // Re-aim (pm-failure-domain): +143 — PM_TID record + watch_pm/notify_pm_exit watch machinery // Re-aim (pm-domain): delegation-pack builder // Re-aim (pm-domain-r1-corr): +18 — loud pack-build failure + WRITE|GRANT sentinel mint + doc fixes
         "pm/src/spawn_pool.rs" => 397, // Re-aim (corr-probe-death-siblings): -1 — retired-probe doc rewrite on the reserved slot // Re-aim (pm-domain): init->pm move; Re-aim (door-3-l1): +BUDGET pull-safe const proof // Re-aim (door-3-l2): +25 — shared budget_*_words enumerators // Re-aim (pm-internals-r1-corr): -2 — F-PMINT-9 dead door constants out, F-PMINT-5/6 doc+guard in
@@ -15219,6 +15225,43 @@ pub mod r_rev_ipc_fase2;
 // docs/tracku/CORR_IPC_FASE2.md; sidecar
 // kernel/logs/solo-integration/corr-ipc-fase2.cmd.txt. Decl at END.
 pub mod r_corr_ipc_fase2;
+
+// Lane `w11-hpet-ioapic` — the VMM-side device-model half of the w9
+// timer bound: guest-visible HPET (0xFED0_0000) + IO-APIC
+// (0xFEC0_0000) register models in vmm_smoke's `boot/`, trap-and-
+// emulate MMIO via the leg's own fetch+decode (EPT exits carry no
+// bytes and no RIP advance), comparator fires routed through the
+// REDTBL to the pre-existing `vm_inject_interrupt` door under the
+// W9 feeder's IF gate, and the MADT I/O-APIC + IRQ0→GSI2 ISO + HPET
+// table so the guest finds both parts. Pins at
+// kernel/tests/r01a-host/src/r_w11_hpet_ioapic.rs; sidecar at
+// kernel/logs/solo-integration/w11-hpet-ioapic.cmd.txt.
+pub mod r_w11_hpet_ioapic;
+// `r_rev_w11_hpet_ioapic` — hostile review pins for lane
+// `w11-hpet-ioapic` (PR #128): the low-dword unmask DeliverNow
+// path bypasses the delivery/logical/vector-floor filters
+// `assert_line` applies (F-W11HI-REV-1); an HPET comparator
+// programmed behind the running counter can never fire
+// (F-W11HI-REV-2); the VAL_SET arm is additive on every write
+// instead of the spec's two-phase comparator-then-period
+// sequence (F-W11HI-REV-3). Defect pins assert the FIXED shape —
+// green at the corr head. Review doc
+// docs/reviews/REVIEW_W11_HPET_IOAPIC.md; sidecar
+// kernel/logs/solo-integration/rev-w11-hpet-ioapic.cmd.txt.
+// Decl appended at END.
+pub mod r_rev_w11_hpet_ioapic;
+
+// `r_corr_w11_hpet_ioapic` -- corrective pins for lane
+// `w11-hpet-ioapic` closing review PR #130's three findings: the
+// unmask path now applies `assert_line`'s delivery/logical/
+// vector-floor filters (F-W11HI-REV-1), a comparator programmed
+// at-or-behind the counter fires on the first advance after arm
+// (F-W11HI-REV-2), and VAL_SET runs the spec's two-phase
+// comparator-then-period sequence with self-clearing
+// (F-W11HI-REV-3). Corr doc docs/tracku/W11_HPET_IOAPIC_CORR.md;
+// sidecar kernel/logs/solo-integration/corr-w11-hpet-ioapic.cmd.txt.
+// Decl appended at END.
+pub mod r_corr_w11_hpet_ioapic;
 
 // Lane `w11-virtio-blk` — virtio-blk device model for the Alpine
 // guest (ADR `docs/adr/W11_VIRTIO_BLK.md`): `vmm_virtio::blk`
