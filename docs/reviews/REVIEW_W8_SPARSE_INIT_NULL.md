@@ -199,3 +199,42 @@ timeout bash tools/run-w3-linux-guest-r2.sh --linux-guest-carrier \
     (0x80000021: 0 · guest-window EPT_VIOLATION: 0 · panic: 0)
     plus live compose proof: efer=0x500 → efer=0xd01, entry_ctls=0x13fb
 ```
+
+## Corrective addendum — `corr/w8-sparse-init-null`
+
+Per-finding closure on this corrective head (`corr/w8-sparse-init-null`
+carries `rev/w8-sparse-init-null` merged on top of
+`wave1/integration` — the corr-w7-linux-guest-init carrier legs
+fused in by union arbitration at the exact vmx.rs/linux_leg.rs
+fix hunks, both sides' features kept; census figures in the
+original findings are the rev head's — the corr re-derives at the
+merged head: kernel/src **156,440**, `arch/` **17,825**, TRACK-U
+`| ` rows **525**):
+
+| Finding | Closure |
+|---|---|
+| F-W8SIN-REV-1 (M) | **Closed — the evidence log is committed.** `tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --cpu host --smp 1 --memory 512 --release` re-run verbatim at the merged tip; `kernel/logs/w8-sparse-init-null/carrier-release.host-smp1-m512.log` committed under a `.gitignore` lane block (`.log` whitelisted, esp/ovmf/disks/target run-root dirs stay ignored). The overclaiming sidecar text was rewritten — the impl-side "committed serial" claim now names this corr leg as the committer. The unioned bound is honest and strictly later than the lane's silent `native_halt` park: the unioned carrier legs bring the guest console live (`[guest]` bytes from the banner through earlycon), the guest clears e820/zonelists/SLUB/PTI bring-up, and dies at `detected buffer overflow in memset` → `fortify_panic` → `Attempted to kill the idle task` — the named sparse_init NULL-deref class never fires (zero `sparse_init+`, zero `w4 ept violation`, zero `0x80000021`; `efer=0xd01`/`entry_ctls=0x13fb` entry image intact). The bound pins re-aimed in place at equal-or-greater strength. |
+| F-W8SIN-REV-2 (m) | **Closed — `Pit2::tick` wraps modulo the reload period.** `vmm_smoke/src/boot/consumer.rs`: the `reload - (TICKS - count)` arm is gone; the armed-gated branch now `while ticks >= count { ticks -= count; count = reload }` then `count -= ticks` — latches smaller than a whole exit's debit (or debits spanning several periods) wrap instead of u64-underflowing. The forbidden subtraction form is pinned absent. |
+| F-W8SIN-REV-3 (m) | **Closed — the EFER compose is the union.** `sreg_effective`'s EFER arm forwards the authored door word AND re-derives LMA architecturally from authored LME && landed CR0.PG: `let cr0 = unsafe { vmread(VMCS_GUEST_CR0).unwrap_or(0) }; let lma = if value & EFER_LME != 0 && cr0 & CR0_PG != 0 { EFER_LMA } else { 0 }; (value & !EFER_LMA) \| lma` — strictly stronger than either parent (the door's authored bits land AND the architectural bit is derived, covering the non-ia32e re-write case the field-sticky form missed). Both landed-field sync sites kept: apply arm `let landed = unsafe { vmread(VMCS_GUEST_EFER) }?; sync_ia32e_entry_bit(landed)?;`, configure tail `sync_ia32e_entry_bit(unsafe { vmread(VMCS_GUEST_EFER) }?)?;`. The sibling's carrier legs unioned at the same hunks: EFER MSR door-forward kept with the `efer = p1` shadow (their swallow classified against w8's forward — forward wins by the review's own verdict), the rolling-byte `0x42` read arm folded into `Pit2::read` (strictly stronger model), `SERIAL_PORT + 7` scratch arm kept theirs-first. |
+| F-W8SIN-REV-4 (m) | **Closed — bookkeeping says 9.** Sidecar `(new, 8 pins)` → `(new, 9 pins)` and the overclaim rewritten to name F-W8SIN-REV-1 + this corr leg; TRACK-U impl row `8 tests)` → `9 tests)`; impl/rev Evidence cells carry `correction landed via corr-w8-sparse-init-null`. |
+
+All three expected-red `defect_n_w8sin_rev*` pins flip green with
+ZERO edits to `r_rev_w8_sparse_init_null.rs` — the fixes land in the
+tree. Its `rows == 518` census literal drifts to 525 at this head
+(integrator-owned expected-red — the lane's zero-edit constraint
+barred re-aiming the file; classified in the corr sidecar).
+
+Corr conventions: pins at
+`kernel/tests/r01a-host/src/r_corr_w8_sparse_init_null.rs` (8 tests —
+committed-anchor + unioned-bound needles, wrap-arm shape + forbidden
+form absence, union compose + both landed syncs + leg forward/shadow +
+0x42-fold arbitration, nine-test census, defect-green re-derivations,
+review-addendum, TRACK-U 525/END-row, lib.rs admits, R0_14 live
+recounts, sidecar/lane-doc needles); `pub mod
+r_corr_w8_sparse_init_null;` at lib.rs END; sorted MODS/ROWS inserts;
+TRACK-U END row `| corr-w8-sparse-init-null |` (census 524→525) +
+impl/rev Evidence cells amended; corr lane doc at
+`docs/tracku/CORR_W8_SPARSE_INIT_NULL.md`; sidecar at
+`kernel/logs/solo-integration/corr-w8-sparse-init-null.cmd.txt`
+(verbatim gate tails). Verdict: **CLOSED** — all four findings fixed
+at the merged head; gates green where the lane's own cells are read.

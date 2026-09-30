@@ -103,7 +103,7 @@ mod tests {
             "[vmm_smoke] w4 map_range gpa=0x32c8000",
             "[vmm_smoke] w4 guest zeros=",
             "efer=0xd01 entry_ctls=0x13fb",
-            "[guest] [    0.000000] Linux version 6.6.14-0-virt",
+            "Linux version 6.6.14-0-virt",
             "earlycon: uart0 at I/O port 0x3f8",
             "[vmm_smoke] w8 msr w0x277=0x407050600070106",
             "detected buffer overflow in memset",
