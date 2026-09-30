@@ -250,9 +250,9 @@ mod tests {
             record < destroy && destroy < commit && commit < status && status < block,
             "SYS_PROCESS_EXIT order drifted — the commit→stamp window moved"
         );
-        assert_eq!(read_anchor(SCHED).matches("record_exit_status(").count(), 10 /* Re-aim (exp-fault): 9 -> 10 — fault_kill_parked */);
+        assert_eq!(read_anchor(SCHED).matches("record_exit_status(").count(), 11 /* Re-aim (corr-exp-fault): 10 -> 11 — park_current_killed in-hold KILLED stamp (F-EXPFAULT-REV-5) */ /* Re-aim (exp-fault): 9 -> 10 — fault_kill_parked */);
         assert_eq!(sc.matches("record_exit_status(").count(), 2);
-        assert_eq!(read_anchor(IRQ).matches("record_exit_status(").count(), 2 /* Re-aim (exp-fault): 1 -> 2 — route_user_fault kill stamp */);
+        assert_eq!(read_anchor(IRQ).matches("record_exit_status(").count(), 1 /* Re-aim (corr-exp-fault): 2 -> 1 — route_user_fault stamp moved into the park hold (F-EXPFAULT-REV-5) */ /* Re-aim (exp-fault): 1 -> 2 — route_user_fault kill stamp */);
     }
 
     /// R-CLASS3-R3-1 (n) — defect pin: on a REFUSED erase the
@@ -337,8 +337,8 @@ mod tests {
     fn merged_truth_cells_bind() {
         let lib = read_anchor(LIB_RS);
         assert!(
-            lib.contains("\"recount:kernel_loc\" => \"161_036\"" /* Re-aim (exp-fault): 160_265 -> 161_036 — +771 exp-fault kernel legs */ /* Re-aim (ipc-fase2): needle re-derived — cell value is the bare live count */ /* Re-aim (w4-bzimage-consumer): +193 — vmx/vmxrun guest-PDPTR/CR0-write machinery */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */) /* Re-aim (merge-w2-sharedframe-d1+sregs): recount at merged tip */ /* Re-aim (w3-sharedframe-2mib): needle 160_265 -> 160_265 */,
-            "central recount:kernel_loc drifted from 161_036"
+            lib.contains("\"recount:kernel_loc\" => \"161_146\"" /* Re-aim (exp-fault): 160_265 -> 161_036 — +771 exp-fault kernel legs */ /* Re-aim (ipc-fase2): needle re-derived — cell value is the bare live count */ /* Re-aim (w4-bzimage-consumer): +193 — vmx/vmxrun guest-PDPTR/CR0-write machinery */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */) /* Re-aim (merge-w2-sharedframe-d1+sregs): recount at merged tip */ /* Re-aim (w3-sharedframe-2mib): needle 160_265 -> 160_265 */,
+            "central recount:kernel_loc drifted from 161_146"
         );
         assert!(
             // Re-aim (merge wave-a-c4): choreo u64::MAX sites travel

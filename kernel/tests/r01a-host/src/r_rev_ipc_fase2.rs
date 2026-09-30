@@ -266,7 +266,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 546 /* Re-aim (rev-exp-fault): 545 -> 546 — +1 rev-exp-fault END row */ /* Re-aim (exp-fault): 544 -> 545 — +1 exp-fault END row */, /* Re-aim (merge-corr-ipc-fase2): fused-tip row census */ /* Re-aim (rev-ipc-fase2): +1 review END row at fused tip */
+            rows, 547 /* Re-aim (corr-exp-fault): 546 -> 547 — +1 corr-exp-fault END row */ /* Re-aim (rev-exp-fault): 545 -> 546 — +1 rev-exp-fault END row */ /* Re-aim (exp-fault): 544 -> 545 — +1 exp-fault END row */, /* Re-aim (merge-corr-ipc-fase2): fused-tip row census */ /* Re-aim (rev-ipc-fase2): +1 review END row at fused tip */
             "TRACK-U `| ` census drifted"
         );
         let last_row = ledger

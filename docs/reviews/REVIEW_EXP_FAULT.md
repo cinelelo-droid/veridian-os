@@ -100,3 +100,35 @@ gap on the kill path.
 7. **Numbering.** Row 91 is the next free row; `MAX-26..28` sits below
    `SYS_ERR_IPC_WOULD_BLOCK` (`MAX-25`) and does not overlap
    `SYS_ERR_IRQ_*` (`MAX-21..24`) or any `SYS_ERR_IPC_*` word.
+
+## Corrective addendum (corr-exp-fault)
+
+Corrective leg on branch `exp/fault-endpoints` (lane doc
+`docs/tracku/CORR_EXP_FAULT.md`, pins
+`kernel/tests/r01a-host/src/r_corr_exp_fault.rs`, sidecar
+`kernel/logs/solo-integration/corr-exp-fault.cmd.txt`). All five
+findings are closed with zero edits to the five `defect_*` pins: each
+defect pin went green against the corrected source unchanged. The only
+edit in `r_rev_exp_fault.rs` is the bookkeeping pin
+`tracker_census_and_bookkeeping` (TRACK-U row census 546 -> 547 for this
+leg's END row, marker `Re-aim (corr-exp-fault)`) - not a defect pin.
+
+| ID | Status | Closure |
+|----|--------|---------|
+| F-EXPFAULT-REV-1 | CLOSED | `drain_pending_fault_deliveries` runs each entry (`drain_one_fault_delivery`) between `disable_interrupts()` and `restore_interrupts(..)`, so no drain-held `THREADS`/`CAP_SPACE`/`CORE_QUEUES`/leaf lock can be preempted on the reclaim thread; `queue_pending_fault_delivery` takes the leaf lock only inside `without_interrupts` (`push_locked`). ADR D7 corrected (names F-EXPFAULT-REV-1; the false "no inversion" claim removed). |
+| F-EXPFAULT-REV-2 | CLOSED | L2 scans `FAULT_HANDLER_MIRROR` (one `AtomicU64` per victim slot = its route's handler generation). The row-91 arm stamps it inside the victim-route write hold; `park_current_killed`, `fault_kill_parked` and the slot free clear it. A miss takes no lock; a hit takes one `THREADS[i]` to verify the live route. A hint is retired (CAS) only when the route no longer names the handler, so a bound, not-yet-started victim keeps its hint. |
+| F-EXPFAULT-REV-3 | CLOSED | `route_user_fault` arms `fault_inflight` only if the same hold still sees `fault_seq == seq` and `Running`; a lost arm (a suspend won) skips the queue and parks via `block_current(Faulted)`, which honors `Suspended`. `resume_thread` clears `fault_inflight` in its hold. |
+| F-EXPFAULT-REV-4 | CLOSED | `FAULT_BIND_LOCK` (leaf, syscall context only, order `FAULT_BIND_LOCK -> THREADS`) is taken before the caller-route read and held through `validate_bind` and the victim-route write. |
+| F-EXPFAULT-REV-5 | CLOSED | `park_current_killed(generation, status_word)` stamps the KILLED record inside its `CORE_QUEUES -> THREADS` hold, gated on the generation; `route_user_fault` no longer calls `record_exit_status`. |
+
+Wire contract: row 91 is unchanged (same registers, shapes, refusal
+alphabet). The arm body hash drifts, so `ABI-FREEZE-1.0.md` section 13
+carries a `corr-exp-fault` record-class row and the manifest was
+rebaked through `tools/freeze_manifest.py --amend`.
+
+Residual (not a finding of this review, inherited): the reclaim thread
+still holds `CAP_SPACE -> THREADS[i]` with IF=1 in its own sweep
+(outside this machinery); the ring-3 exception base path already takes
+`THREADS[cur]`. Recorded in ADR D7.
+
+Post-corrective verdict: **PASS** - 0 open findings.

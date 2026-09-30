@@ -258,7 +258,7 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 546 /* Re-aim (rev-exp-fault): 545 -> 546 — +1 rev-exp-fault END row */ /* Re-aim (exp-fault): 544 -> 545 — +1 exp-fault END row */, /* Re-aim (merge-w9-native-halt-console): +1 impl END row + +1 rev END row onto integ 532 (this lane's END row) */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+            rows, 547 /* Re-aim (corr-exp-fault): 546 -> 547 — +1 corr-exp-fault END row */ /* Re-aim (rev-exp-fault): 545 -> 546 — +1 rev-exp-fault END row */ /* Re-aim (exp-fault): 544 -> 545 — +1 exp-fault END row */, /* Re-aim (merge-w9-native-halt-console): +1 impl END row + +1 rev END row onto integ 532 (this lane's END row) */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
             "TRACK-U row census drifted"
         );
     }

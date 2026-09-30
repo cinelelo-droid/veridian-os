@@ -3470,6 +3470,10 @@ pub fn resume_thread(
             return Err("suspended thread still owns its core's switch slot");
         }
         entry.tcb.state = ThreadState::Ready;
+        // corr-exp-fault (F-EXPFAULT-REV-3): a resume always resolves an
+        // in-flight fault - the re-executed instruction is a fresh fault,
+        // never an L1 loop kill on a stale mark.
+        entry.tcb.fault_inflight = false;
         let pri = entry.tcb.priority as usize;
         drop(thread);
         push_ready_back_inner(&mut q, pri, thread_idx);
@@ -4485,6 +4489,9 @@ fn delete_thread_impl(
                 (crate::syscall::EXIT_CLASS_KILLED << 32) | kill_reason,
             ),
         }
+        // corr-exp-fault (F-EXPFAULT-REV-2): the slot's route dies with
+        // it - clear its L2 handler hint under the same hold.
+        set_fault_handler_mirror(thread_idx, 0);
         *thread = None;
         drop(thread);
         drop(q);
@@ -4853,31 +4860,70 @@ pub(crate) fn fault_peer_view(idx: usize) -> super::fault_route::PeerView {
     }
 }
 
+/// corr-exp-fault (F-EXPFAULT-REV-2): per-victim-slot mirror of the
+/// installed route's handler generation (0 = no route). Generations are
+/// globally unique (`NEXT_GENERATION` starts at 1), so the generation
+/// alone names the handler incarnation. Every write of
+/// `tcb.fault_route` updates the mirror inside the same `THREADS[v]`
+/// hold, so the mirror is a superset of the live routes (a freed or
+/// terminal victim may leave a stale hint; L2 verifies a hit).
+static FAULT_HANDLER_MIRROR: [AtomicU64; MAX_THREADS] = [const { AtomicU64::new(0) }; MAX_THREADS];
+
+/// corr-exp-fault (F-EXPFAULT-REV-2): publish victim `victim_idx`'s route
+/// handler generation (0 = cleared). Call inside the victim's
+/// `THREADS` hold, right where `tcb.fault_route` is written.
+pub(crate) fn set_fault_handler_mirror(victim_idx: usize, handler_gen: u64) {
+    if let Some(m) = FAULT_HANDLER_MIRROR.get(victim_idx) {
+        m.store(handler_gen, Ordering::Release);
+    }
+}
+
 /// EXP-FAULT L2: is `(idx, generation)` the recorded handler of any live
-/// route? Scans `THREADS[i]` one slot at a time (never two held); a
-/// route on a dying or terminal victim does not count.
+/// route? corr-exp-fault (F-EXPFAULT-REV-2): the scan reads the
+/// lock-free `FAULT_HANDLER_MIRROR`; only a hit takes one `THREADS[i]`
+/// (never two held) to verify it against the live route - a route on a
+/// dying or terminal victim does not count, and a stale hint is retired
+/// under that same hold. A thread that no route names takes no lock.
 pub(crate) fn is_designated_fault_handler(idx: usize, generation: u64) -> bool {
-    THREADS.iter().enumerate().any(|(i, slot)| {
-        if i == idx {
-            return false;
+    if generation == 0 {
+        return false;
+    }
+    for (i, hint) in FAULT_HANDLER_MIRROR.iter().enumerate() {
+        if i == idx || hint.load(Ordering::Acquire) != generation {
+            continue;
         }
-        slot.lock().as_ref().is_some_and(|entry| {
-            !entry.tcb.dying
-                && entry.tcb.state != ThreadState::Inactive
-                && entry
-                    .tcb
-                    .fault_route
-                    .as_ref()
-                    .is_some_and(|r| r.handler_idx == idx && r.handler_gen == generation)
-        })
-    })
+        let slot = THREADS[i].lock();
+        let (names, live) = slot.as_ref().map_or((false, false), |entry| {
+            let names = entry
+                .tcb
+                .fault_route
+                .as_ref()
+                .is_some_and(|r| r.handler_idx == idx && r.handler_gen == generation);
+            (names, names && !entry.tcb.dying && entry.tcb.state != ThreadState::Inactive)
+        });
+        if live {
+            return true;
+        }
+        // Retire only a hint whose route no longer names this handler (a
+        // freed slot or a re-bound victim). A named route on a not-yet
+        // started (Inactive) victim keeps its hint: it goes live later.
+        if !names {
+            let _ = hint.compare_exchange(generation, 0, Ordering::AcqRel, Ordering::Acquire);
+        }
+        drop(slot);
+    }
+    false
 }
 
 /// EXP-FAULT D4/D5: terminal park of the CURRENT thread after a fault
 /// kill. Unlike `block_current`, a racing `Suspended` mark does not win:
 /// the KILLED record is already written, so the thread must never run
 /// again (a resumed kill would be a zombie with a terminal status).
-pub(crate) fn park_current_killed() {
+/// corr-exp-fault (F-EXPFAULT-REV-5): the KILLED record `status_word` is
+/// stamped inside the same `CORE_QUEUES -> THREADS[cur]` hold as the
+/// terminal park (generation-gated; `EXIT_STATUS` is a leaf) - one
+/// commit shape with `fault_kill_parked`.
+pub(crate) fn park_current_killed(generation: u64, status_word: u64) {
     let irq_was_enabled = disable_interrupts();
     let cpu = crate::mm::tlb::current_cpu_index();
     let pending = {
@@ -4891,6 +4937,10 @@ pub(crate) fn park_current_killed() {
                             entry.tcb.state = ThreadState::Inactive;
                             entry.tcb.fault_inflight = false;
                             entry.tcb.fault_route = None;
+                            set_fault_handler_mirror(cur_idx, 0);
+                            if entry.tcb.generation == generation {
+                                record_exit_status(cur_idx, generation, status_word);
+                            }
                             true
                         }
                         None => false,
@@ -4948,6 +4998,7 @@ pub(crate) fn fault_kill_parked(thread_idx: usize, generation: u64, seq: u64, re
         entry.tcb.state = ThreadState::Inactive;
         entry.tcb.fault_inflight = false;
         entry.tcb.fault_route = None;
+        set_fault_handler_mirror(thread_idx, 0);
         record_exit_status(
             thread_idx,
             generation,
@@ -4971,9 +5022,22 @@ pub(crate) fn fault_kill_parked(thread_idx: usize, generation: u64, seq: u64, re
 /// parked victim (`fault_kill_parked`); Defer re-queues (the victim has
 /// not published `Faulted` yet). No hold spans two rungs.
 pub fn drain_pending_fault_deliveries() {
-    use super::fault_route::{self, DrainVerdict, VictimView};
-    let work = fault_route::take_pending_fault_deliveries();
+    let work = super::fault_route::take_pending_fault_deliveries();
     for entry in work {
+        // corr-exp-fault (F-EXPFAULT-REV-1): each entry runs with
+        // interrupts off. The drain rides IF=1 contexts (the reclaim
+        // thread); a preemption inside a THREADS / leaf-queue hold would
+        // wedge a same-CPU ring-3 exception spinning (IF=0) on that lock.
+        let irq_was_enabled = disable_interrupts();
+        drain_one_fault_delivery(entry);
+        restore_interrupts(irq_was_enabled);
+    }
+}
+
+/// One queued fault delivery (caller holds interrupts off).
+fn drain_one_fault_delivery(entry: super::fault_route::PendingFaultDelivery) {
+    use super::fault_route::{self, DrainVerdict, VictimView};
+    {
         let victim = {
             let slot = THREADS[entry.victim_idx].lock();
             match slot.as_ref() {

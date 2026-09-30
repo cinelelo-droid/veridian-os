@@ -121,7 +121,14 @@ fault — limpo por `fault_reply_thread` em todas as ações, por
 `suspend_thread` no mapeamento `Faulted → Suspended` *e* no braço
 `Running → Suspended` (uma marca que aterra na janela enqueue→park ganha
 o park — `block_current` honra `Suspended` — e a entrada fica obsoleta),
-e pelos caminhos de kill).
+e pelos caminhos de kill). corr-exp-fault (F-EXPFAULT-REV-3): a marca só é
+armada no segundo hold se esse hold ainda vê o mesmo `fault_seq` e o
+estado `Running` (um suspend que ganhou a janela resolve o fault — sem
+entrega, o park honra `Suspended`), e `resume_thread` limpa
+`fault_inflight` (um resume resolve sempre o fault — o re-fault é novo,
+nunca um kill L1). O kill em exceção (L1/L2/D5) grava o registo `KILLED`
+dentro do hold de `park_current_killed` (F-EXPFAULT-REV-5), a mesma forma
+de commit de `fault_kill_parked`.
 
 Regras (`fault_route::classify_fault`, pura, host-executável):
 
@@ -197,20 +204,31 @@ Exit reasons novos (classe `KILLED`): `EXIT_REASON_FAULT_LOOP = 3`,
 - **Exceção (ring 3, gate `0x8E` → IF=0):** o CPU corrente não segura
   nenhum lock do kernel (estava em ring 3), logo o contexto equivale a
   uma entrada de syscall (também IF=0, F-22-12). A perna de exceção toma
-  apenas `THREADS[cur]` (snapshot/seq/inflight/rota — já tomado hoje), um
-  scan de `THREADS[i]` *um de cada vez* sem nenhum outro lock (L2), e a
-  fila leaf. **Nunca `CAP_SPACE`** na rota de notification (a rota
-  legada da row 26 continua a tomá-lo — inalterada, ver alternativas).
-- **Drain (thread context, IF=0 nos sites de syscall; o swap da fila
-  corre em `without_interrupts`):** `THREADS[v]` (solto) → `THREADS[h]`
-  (solto) → `CAP_SPACE { notification → THREADS[waiter] }` (a ordem
-  existente de `with_notification_mut`) → `CORE_QUEUES → THREADS`
-  (`unblock_thread` / `fault_kill_parked`) → `EXIT_STATUS` (leaf). Nunca
-  `CAP_SPACE` debaixo de `THREADS`/`CORE_QUEUES`.
-- **IRQ context:** não toca nesta maquinaria. A fila leaf nunca é tomada
-  por um ISR, e o push na exceção corre sem nenhum outro lock — não há
-  inversão contra detentores IF=1 (o reclaim thread segura `CAP_SPACE`
-  com IF=1; KV-U-1 não se aplica porque nada aqui é ISR).
+  apenas `THREADS[cur]` (snapshot/seq/inflight/rota — já tomado hoje), o
+  espelho lock-free `FAULT_HANDLER_MIRROR` para L2 (corr-exp-fault,
+  F-EXPFAULT-REV-2: átomos, sem lock; só um *hit* toma um único
+  `THREADS[i]` para verificar a rota viva), e a fila leaf. **Nunca
+  `CAP_SPACE`** na rota de notification (a rota legada da row 26
+  continua a tomá-lo — inalterada, ver alternativas). Custo: O(MAX_THREADS)
+  loads atómicos por fault de ring 3, zero locks para um thread que nenhuma
+  rota nomeia.
+- **Drain (thread context, cada entrada com IF=0 — corr-exp-fault,
+  F-EXPFAULT-REV-1):** o drain corre também no reclaim thread (IF=1), por
+  isso cada entrada corre entre `disable_interrupts`/`restore_interrupts`,
+  e a fila leaf só é tomada dentro de `without_interrupts`. Ordem:
+  `THREADS[v]` (solto) → `THREADS[h]` (solto) → `CAP_SPACE { notification
+  → THREADS[waiter] }` (a ordem existente de `with_notification_mut`) →
+  `CORE_QUEUES → THREADS` (`unblock_thread` / `fault_kill_parked`) →
+  `EXIT_STATUS` (leaf). Nunca `CAP_SPACE` debaixo de `THREADS`/`CORE_QUEUES`.
+- **Bind (row 91, syscall, IF=0):** `FAULT_BIND_LOCK` (leaf, F-EXPFAULT-REV-4)
+  → `THREADS[caller]` (solto) → `THREADS[target]`; nunca tomado em exceção.
+- **IRQ context:** não toca nesta maquinaria. Nenhum detentor de um lock
+  que a exceção toma nesta maquinaria (fila leaf) corre com IF=1
+  (F-EXPFAULT-REV-1 — a versão original deste parágrafo afirmava "não há
+  inversão contra detentores IF=1", o que era falso para o drain no
+  reclaim thread). Resíduo herdado, fora do âmbito: o reclaim thread segura
+  `CAP_SPACE → THREADS[i]` com IF=1; o caminho de exceção base já toma
+  `THREADS[cur]` (snapshot), e L2 só toma `THREADS[i]` num *hit* do espelho.
 
 ## Novos estados
 

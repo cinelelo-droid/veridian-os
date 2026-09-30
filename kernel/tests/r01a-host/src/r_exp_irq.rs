@@ -814,12 +814,12 @@ mod tests {
         // Live LoC cells (R0_14 convention).
         assert_eq!(
             kernel_src_loc(),
-            161_036 /* Re-aim (exp-fault): 160_265 -> 161_036 — +771 exp-fault kernel legs (fault_route.rs + route_user_fault + row-91 arm + drain) */, /* Re-aim (merge-corr-w9-native-halt-console): fused-tip recount */ /* Re-aim (exp-irq): live recount — +513 over 156,440 */
+            161_146 /* Re-aim (corr-exp-fault): 161_036 -> 161_146 — +110 corr-exp-fault kernel legs (IF=0 drain, handler mirror, bind lock, seq-gated arm, in-hold KILLED stamp) */ /* Re-aim (exp-fault): 160_265 -> 161_036 — +771 exp-fault kernel legs (fault_route.rs + route_user_fault + row-91 arm + drain) */, /* Re-aim (merge-corr-w9-native-halt-console): fused-tip recount */ /* Re-aim (exp-irq): live recount — +513 over 156,440 */
             "kernel/src LoC — re-aim intentionally"
         );
         assert_eq!(cluster_loc("kernel/src/cap"), 18_336); /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
-        assert_eq!(cluster_loc("kernel/src/syscall"), 11_453 /* Re-aim (exp-fault): 11_317 -> 11_453 — +136 syscall/ LoC — row-91 arm + drain hook */); /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
-        assert_eq!(cluster_loc("kernel/src/arch"), 18_235 /* Re-aim (exp-fault): 18_155 -> 18_235 — +80 arch/ LoC — route_user_fault */); /* Re-aim (merge-corr-ipc-fase2): fused-tip arch cluster recount */ /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        assert_eq!(cluster_loc("kernel/src/syscall"), 11_461 /* Re-aim (corr-exp-fault): 11_453 -> 11_461 — +8 row-91 arm bind lock + mirror stamp */ /* Re-aim (exp-fault): 11_317 -> 11_453 — +136 syscall/ LoC — row-91 arm + drain hook */); /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
+        assert_eq!(cluster_loc("kernel/src/arch"), 18_251 /* Re-aim (corr-exp-fault): 18_235 -> 18_251 — +16 route_user_fault seq-gated arm + in-hold kill */ /* Re-aim (exp-fault): 18_155 -> 18_235 — +80 arch/ LoC — route_user_fault */); /* Re-aim (merge-corr-ipc-fase2): fused-tip arch cluster recount */ /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
 
         // R0_14's cells carry the same counts.
         let r0_14 = read_anchor(R0_14);
@@ -829,12 +829,12 @@ mod tests {
             .lines()
             .find(|l| l.contains("| `syscall/` |"))
             .expect("syscall/ row");
-        assert_eq!(loc_cell(syscall_row), 11_453 /* Re-aim (exp-fault): 11_317 -> 11_453 — +136 syscall/ LoC — row-91 arm + drain hook */, "R0_14 syscall/ cell"); /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
+        assert_eq!(loc_cell(syscall_row), 11_461 /* Re-aim (corr-exp-fault): 11_453 -> 11_461 — +8 row-91 arm bind lock + mirror stamp */ /* Re-aim (exp-fault): 11_317 -> 11_453 — +136 syscall/ LoC — row-91 arm + drain hook */, "R0_14 syscall/ cell"); /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
         let total_row = r0_14
             .lines()
             .find(|l| l.contains("**total**"))
             .expect("total row");
-        assert_eq!(loc_cell(total_row), 161_036 /* Re-aim (exp-fault): 160_265 -> 161_036 — +771 exp-fault kernel legs (fault_route.rs + route_user_fault + row-91 arm + drain) */, "R0_14 total cell"); /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
+        assert_eq!(loc_cell(total_row), 161_146 /* Re-aim (corr-exp-fault): 161_036 -> 161_146 — +110 corr-exp-fault kernel legs (IF=0 drain, handler mirror, bind lock, seq-gated arm, in-hold KILLED stamp) */ /* Re-aim (exp-fault): 160_265 -> 161_036 — +771 exp-fault kernel legs (fault_route.rs + route_user_fault + row-91 arm + drain) */, "R0_14 total cell"); /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
 
         // TRACK-U: this lane's row landed at END; the row census re-aims.
         let tracker = read_anchor(TRACKER);
@@ -842,7 +842,7 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(rows, 546 /* Re-aim (rev-exp-fault): 545 -> 546 — +1 rev-exp-fault END row */ /* Re-aim (exp-fault): 544 -> 545 — +1 exp-fault END row */ /* Re-aim (merge-corr-w9-native-halt-console): fused-tip census */, "TRACK-U row census");
+        assert_eq!(rows, 547 /* Re-aim (corr-exp-fault): 546 -> 547 — +1 corr-exp-fault END row */ /* Re-aim (rev-exp-fault): 545 -> 546 — +1 rev-exp-fault END row */ /* Re-aim (exp-fault): 544 -> 545 — +1 exp-fault END row */ /* Re-aim (merge-corr-w9-native-halt-console): fused-tip census */, "TRACK-U row census");
         let own_row = tracker
             .lines()
             .find(|l| l.starts_with("| exp-irq |"))

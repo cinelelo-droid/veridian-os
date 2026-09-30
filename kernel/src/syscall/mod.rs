@@ -8264,6 +8264,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 Some(idx) => idx,
                 None => return SYS_ERR_FAULT_DENIED,
             };
+            // corr-exp-fault (F-EXPFAULT-REV-4): one bind hold from the
+            // caller-route read (2-cycle check) through the victim-route
+            // write - concurrent binds serialize and can never both pass.
+            // Leaf, IF=0 (syscall), order FAULT_BIND_LOCK -> THREADS.
+            let _bind = crate::sched::fault_route::FAULT_BIND_LOCK.lock();
             let (caller_gen, caller_route_handler) = match scheduler::with_tcb_mut(caller_idx, |t| {
                 (
                     t.generation,
@@ -8288,6 +8293,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return SYS_ERR_FAULT_LOOP
                 }
             }
+            let mirror_gen = if notification.is_some() { caller_gen } else { 0 };
             let route = notification.map(|cap| crate::sched::fault_route::FaultRoute {
                 notification: cap,
                 badge: frame.rdx,
@@ -8298,6 +8304,8 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 scheduler::with_tcb_mut(target_idx, |tcb| {
                     if tcb.generation == target_gen && !tcb.dying {
                         tcb.fault_route = route;
+                        // corr-exp-fault (F-EXPFAULT-REV-2): L2 hint, same hold.
+                        scheduler::set_fault_handler_mirror(target_idx, mirror_gen);
                         true
                     } else {
                         false

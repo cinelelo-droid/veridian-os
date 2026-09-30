@@ -257,7 +257,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 546, "TRACK-U `| ` census drifted");
+        assert_eq!(rows, 547 /* Re-aim (corr-exp-fault): 546 -> 547 — +1 corr-exp-fault END row */, "TRACK-U `| ` census drifted");
         let last_row = ledger
             .lines()
             .filter(|line| line.starts_with("| "))

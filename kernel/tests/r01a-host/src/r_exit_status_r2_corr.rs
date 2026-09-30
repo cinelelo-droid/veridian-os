@@ -155,7 +155,7 @@ mod tests {
             "record_exit_status escaped the three enumerated files"
         );
         assert_eq!(total, 14 /* Re-aim (exp-fault): 12 -> 14 — +2 — interrupts.rs route_user_fault + scheduler.rs fault_kill_parked */, "record_exit_status site census drifted"); // Re-aim (class3-r3-corr): +1 reaper stamp
-        for (path, n) in [(SCHED, 10usize /* Re-aim (exp-fault): 9 -> 10 — fault_kill_parked */), (MOD_RS, 2usize), (IRQ, 2usize /* Re-aim (exp-fault): 1 -> 2 — route_user_fault kill stamp */)] { // Re-aim (class3-r3-corr): scheduler 8 -> 9
+        for (path, n) in [(SCHED, 11usize /* Re-aim (corr-exp-fault): 10 -> 11 — park_current_killed in-hold KILLED stamp (F-EXPFAULT-REV-5) */ /* Re-aim (exp-fault): 9 -> 10 — fault_kill_parked */), (MOD_RS, 2usize), (IRQ, 1usize /* Re-aim (corr-exp-fault): 2 -> 1 — route_user_fault stamp moved into the park hold (F-EXPFAULT-REV-5) */ /* Re-aim (exp-fault): 1 -> 2 — route_user_fault kill stamp */)] { // Re-aim (class3-r3-corr): scheduler 8 -> 9
             let t = read_anchor(path);
             assert_eq!(
                 t.matches("record_exit_status(").count(),

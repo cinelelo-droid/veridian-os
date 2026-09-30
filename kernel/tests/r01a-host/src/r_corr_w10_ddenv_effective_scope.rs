@@ -67,7 +67,7 @@ mod tests {
         }
         // The total and the lane-head cell were always truthful.
         let lib = read_anchor(LIB);
-        assert!(lib.contains("\"161_036\"") /* Re-aim (exp-fault): 160_265 -> 161_036 — +771 exp-fault kernel legs */, "the lane-head recount cell stays");
+        assert!(lib.contains("\"161_146\"") /* Re-aim (exp-fault): 160_265 -> 161_036 — +771 exp-fault kernel legs */, "the lane-head recount cell stays");
     }
 
     // ---- F-W10D-REV-2 closure --------------------------------------
@@ -113,7 +113,7 @@ mod tests {
             "defect_n_w10d_rev2_sidecar_names_disposition_pin",
             "space.rs +1, inventory_fill +8",
             "m38_2_ddenv_dispositions_hold",
-            "rows, 546", /* Re-aim (rev-exp-fault): 545 -> 546 — +1 rev-exp-fault END row */ /* Re-aim (exp-fault): 544 -> 545 — +1 exp-fault END row */
+            "rows, 547", /* Re-aim (corr-exp-fault): 546 -> 547 — +1 corr-exp-fault END row */ /* Re-aim (rev-exp-fault): 545 -> 546 — +1 rev-exp-fault END row */ /* Re-aim (exp-fault): 544 -> 545 — +1 exp-fault END row */
         ] {
             assert!(rev.contains(needle), "the review file drifted: {needle}");
         }
@@ -128,7 +128,7 @@ mod tests {
     /// fused-tip recounts.
     #[test]
     fn corr_merged_tip_census() {
-        assert_eq!(crate::current_value("recount:kernel_loc"), "161_036" /* Re-aim (exp-fault): 160_265 -> 161_036 */);
+        assert_eq!(crate::current_value("recount:kernel_loc"), "161_146" /* Re-aim (exp-fault): 160_265 -> 161_036 */);
         let r014 = read_anchor("docs/ring0/R0_14_TCB_STATEMENT.md");
         for val in [
             "fused-tip recount 18,336",
@@ -158,7 +158,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 546 /* Re-aim (rev-exp-fault): 545 -> 546 — +1 rev-exp-fault END row */ /* Re-aim (exp-fault): 544 -> 545 — +1 exp-fault END row */, "TRACK-U `| ` rows (union + corr END row)");
+        assert_eq!(rows, 547 /* Re-aim (corr-exp-fault): 546 -> 547 — +1 corr-exp-fault END row */ /* Re-aim (rev-exp-fault): 545 -> 546 — +1 rev-exp-fault END row */ /* Re-aim (exp-fault): 544 -> 545 — +1 exp-fault END row */, "TRACK-U `| ` rows (union + corr END row)");
         let last_row = ledger
             .lines()
             .rfind(|l| l.starts_with("| "))

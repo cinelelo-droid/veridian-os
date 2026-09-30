@@ -1,0 +1,70 @@
+corr-exp-fault leg - corrective gate transcript
+===============================================
+Worktree: /code/wt-fault (branch exp/fault-endpoints; review tip
+28fcf4957, lane cut from origin/wave1/integration @4a50e8145).
+Date: 2026-09-30 (UTC)
+
+Scope
+-----
+Closes F-EXPFAULT-REV-1..5 of docs/reviews/REVIEW_EXP_FAULT.md
+(REVISE - 0c/2M/2m/1n) with zero edits to the five defect_* pins in
+kernel/tests/r01a-host/src/r_rev_exp_fault.rs. Lane doc
+docs/tracku/CORR_EXP_FAULT.md; pins kernel/tests/r01a-host/src/r_corr_exp_fault.rs.
+
+Kernel edits
+------------
+kernel/src/sched/fault_route.rs   FAULT_BIND_LOCK; leaf push under without_interrupts (push_locked)
+kernel/src/sched/scheduler.rs     FAULT_HANDLER_MIRROR + set_fault_handler_mirror; L2 over the
+                                  mirror; per-entry IF=0 drain (drain_one_fault_delivery);
+                                  resume_thread clears fault_inflight;
+                                  park_current_killed(generation, status_word) stamps KILLED in-hold;
+                                  mirror clears in fault_kill_parked + slot free
+kernel/src/arch/x86_64/interrupts.rs  route_user_fault: seq/Running-gated in-flight arm; kill tail
+                                  through park_current_killed (CRLF preserved)
+kernel/src/syscall/mod.rs         row-91 arm: FAULT_BIND_LOCK across check+write; mirror stamp in
+                                  the victim-route write hold
+
+Freeze
+------
+docs/ring0/ABI-FREEZE-1.0.md section 13: corr-exp-fault record-class row
+(body SYS_TCB_SET_FAULT_NOTIFICATION sha drift; wire contract unchanged).
+Manifest rebaked:
+  git show HEAD:conformance/abi-freeze-1.0.manifest.txt > conformance/abi-freeze-1.0.manifest.txt
+  python3 tools/freeze_manifest.py --amend -o conformance/abi-freeze-1.0.manifest.txt
+
+Re-aims (marker "Re-aim (corr-exp-fault)")
+------------------------------------------
+kernel/src recount 161_036 -> 161_146 (+110): 216 code-level sites + 104
+string cells/needles (first occurrence per literal) + 2 manual r_plat_rev1
+needles. syscall 11_453 -> 11_461 (6 sites), arch 18_235 -> 18_251 (1 site),
+R0_14 cells (arch 18,251 / syscall 11,461 / sched 8,587 / total 161,146).
+record_exit_status per-file census scheduler 10 -> 11, interrupts 2 -> 1
+(total 14 unchanged). IRQ-atomic window census 9 -> 10. drop() census
+scheduler.rs 42 -> 43. Lane pins r_exp_fault.rs: park_current_killed()
+-> park_current_killed( (2 sites). TRACK-U rows 546 -> 547: 116 code sites
++ 2 string needles. lib.rs: MODS "r_corr_exp_fault" + ROWS
+"| corr-exp-fault |" admitted sorted; `pub mod r_corr_exp_fault;` at END.
+
+GATES:
+  1. cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=$HOME/repos/veridian-os cargo test --manifest-path $HOME/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib -- --test-threads=1
+     -> test result: FAILED. 7875 passed; 1 failed; 19 ignored; 0 measured; 0 filtered out; finished in 54.48s
+     -> the five rev-exp-fault defect_* pins are GREEN, unedited:
+        defect_M_expfault_rev1_drain_runs_if0 ... ok
+        defect_m_expfault_rev2_l2_scan_lock_free ... ok
+        defect_M_expfault_rev3_inflight_armed_with_seq_gate ... ok
+        defect_m_expfault_rev4_bind_serialized ... ok
+        defect_n_expfault_rev5_kill_record_inside_park_hold ... ok
+     -> r_corr_exp_fault: 9/9 ok
+     -> 1 red = base-inherited r_rev_ipc_fase2::tests::rev_ipc2_rev1_collision_is_live_on_fused_tip
+        (expected-red per corr-ipc-fase2.cmd.txt:34). No other red.
+  2. bash tools/check-abi-freeze.sh
+     -> PASS (bound proof @ f2789608e88d) (amendment-backed drift): 25 drifted row(s) covered by 2 new marker(s)
+     -> PASS: no manifest-touching commits since latest gated manifest commit f2789608e88d — provenance walk empty
+     -> PASS: frozen surface identical to committed manifest (regen provenance verified)
+  3. cargo check -p veridian-kernel --target x86_64-unknown-none
+     -> Finished `dev` profile [unoptimized + debuginfo] target(s) (warnings only, 0 errors)
+
+CI note: GitHub Actions tcg-smoke run 36753112760 failed in 3 s with no
+steps and "log not found"; the same instant failure hits unrelated
+branches (corr/w11-virtio-blk, corr/w11-hpet-ioapic). Infrastructure,
+not code.

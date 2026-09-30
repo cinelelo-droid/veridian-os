@@ -655,7 +655,23 @@ fn route_user_fault(current_idx: usize, frame: &InterruptFrame) -> Option<bool> 
         FaultVerdict::KillUndeliverable => crate::syscall::EXIT_REASON_FAULT_UNDELIVERABLE,
         FaultVerdict::Deliver => {
             let route = route?;
-            let _ = scheduler::with_tcb_mut(current_idx, |tcb| tcb.fault_inflight = true);
+            // corr-exp-fault (F-EXPFAULT-REV-3): arm the in-flight mark only
+            // while this hold still sees THIS fault (same seq) on a Running
+            // thread. A suspend that landed after the verdict already
+            // resolved the fault: skip the delivery and let the park honor
+            // the Suspended mark - a resume then re-faults fresh.
+            let armed = scheduler::with_tcb_mut(current_idx, |tcb| {
+                let arm = tcb.fault_seq == seq && tcb.state == crate::sched::tcb::ThreadState::Running;
+                if arm {
+                    tcb.fault_inflight = true;
+                }
+                arm
+            })
+            .unwrap_or(false);
+            if !armed {
+                scheduler::block_current(crate::sched::tcb::ThreadState::Faulted);
+                return Some(true);
+            }
             let queued = fault_route::queue_pending_fault_delivery(
                 fault_route::PendingFaultDelivery {
                     victim_idx: current_idx,
@@ -687,12 +703,12 @@ fn route_user_fault(current_idx: usize, frame: &InterruptFrame) -> Option<bool> 
         frame.vector,
         frame.rip
     );
-    scheduler::record_exit_status(
-        current_idx,
+    // corr-exp-fault (F-EXPFAULT-REV-5): the KILLED record is stamped
+    // inside the park's CORE_QUEUES -> THREADS hold.
+    scheduler::park_current_killed(
         generation,
         (crate::syscall::EXIT_CLASS_KILLED << 32) | reason,
     );
-    scheduler::park_current_killed();
     Some(true)
 }
 

@@ -205,6 +205,13 @@ pub fn validate_bind(
     Ok(())
 }
 
+/// corr-exp-fault (F-EXPFAULT-REV-4): serializes row-91 binds from the
+/// caller-route read (2-cycle check) through the victim-route write, so
+/// two concurrent binds can never both pass the check and build a
+/// 2-cycle. Leaf; thread context only (syscall, IF=0); order
+/// `FAULT_BIND_LOCK -> THREADS`; never taken in exception context.
+pub static FAULT_BIND_LOCK: Mutex<()> = Mutex::new(());
+
 /// One deferred fault delivery (ADR D2).
 #[derive(Clone)]
 pub struct PendingFaultDelivery {
@@ -239,7 +246,23 @@ static PENDING_FAULT_DELIVERIES_DROPPED: core::sync::atomic::AtomicU64 =
 /// closed (kills the victim with `EXIT_REASON_FAULT_UNDELIVERABLE`) and
 /// the drop is counted.
 pub fn queue_pending_fault_delivery(entry: PendingFaultDelivery) -> bool {
-    let queued = {
+    // corr-exp-fault (F-EXPFAULT-REV-1): the leaf lock is taken only with
+    // interrupts off, so no holder can be preempted under it while a
+    // same-CPU ring-3 exception (IF=0) spins on it.
+    #[cfg(target_os = "none")]
+    let queued = crate::arch::x86_64::interrupts::without_interrupts(|| push_locked(entry));
+    #[cfg(not(target_os = "none"))]
+    let queued = push_locked(entry);
+    if queued {
+        PENDING_FAULT_DELIVERY_FLAG.store(true, core::sync::atomic::Ordering::Release);
+    } else {
+        PENDING_FAULT_DELIVERIES_DROPPED.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+    }
+    queued
+}
+
+fn push_locked(entry: PendingFaultDelivery) -> bool {
+    {
         let mut queue = PENDING_FAULT_DELIVERIES.lock();
         match queue
             .iter_mut()
@@ -257,13 +280,7 @@ pub fn queue_pending_fault_delivery(entry: PendingFaultDelivery) -> bool {
             }
             None => queue.push(entry).is_ok(),
         }
-    };
-    if queued {
-        PENDING_FAULT_DELIVERY_FLAG.store(true, core::sync::atomic::Ordering::Release);
-    } else {
-        PENDING_FAULT_DELIVERIES_DROPPED.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
     }
-    queued
 }
 
 /// Take every queued entry (empty when the flag is clear). The swap
@@ -284,11 +301,16 @@ pub fn take_pending_fault_deliveries(
 }
 
 /// Evidence: queued entries right now.
+#[allow(dead_code)]
 pub fn pending_fault_delivery_count() -> usize {
+    #[cfg(target_os = "none")]
+    return crate::arch::x86_64::interrupts::without_interrupts(|| PENDING_FAULT_DELIVERIES.lock().len());
+    #[cfg(not(target_os = "none"))]
     PENDING_FAULT_DELIVERIES.lock().len()
 }
 
 /// Evidence: entries the full queue refused.
+#[allow(dead_code)]
 pub fn pending_fault_deliveries_dropped() -> u64 {
     PENDING_FAULT_DELIVERIES_DROPPED.load(core::sync::atomic::Ordering::Relaxed)
 }

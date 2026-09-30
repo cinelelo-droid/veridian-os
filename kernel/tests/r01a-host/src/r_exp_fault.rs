@@ -422,7 +422,8 @@ mod tests {
         assert!(body.contains("scheduler::is_designated_fault_handler(current_idx, generation)"));
         assert!(body.contains("fault_route::classify_fault(inflight, designated, route_handler)"));
         assert!(body.contains("scheduler::block_current(crate::sched::tcb::ThreadState::Faulted);"));
-        assert!(body.contains("scheduler::park_current_killed();"));
+        // Re-aim (corr-exp-fault): park_current_killed() -> park_current_killed(generation, word) — F-EXPFAULT-REV-5 stamps KILLED inside the park hold.
+        assert!(body.contains("scheduler::park_current_killed("));
         assert!(body.contains("(crate::syscall::EXIT_CLASS_KILLED << 32) | reason"));
     }
 
@@ -435,7 +436,7 @@ mod tests {
         for f in [
             "pub fn drain_pending_fault_deliveries()",
             "pub(crate) fn fault_kill_parked(",
-            "pub(crate) fn park_current_killed()",
+            "pub(crate) fn park_current_killed(", // Re-aim (corr-exp-fault): () -> (generation, status_word) — F-EXPFAULT-REV-5
             "pub(crate) fn is_designated_fault_handler(",
             "pub(crate) fn fault_peer_view(",
         ] {
