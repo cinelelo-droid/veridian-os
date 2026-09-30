@@ -236,6 +236,18 @@ const MAX_SHARED_INSTALLS: usize = 64;
 /// capacity-reached refusal lands.
 const MAX_SHARED_NARROWED_BOUNDS: usize = MAX_REGISTRY_SHARED_FRAMES * 4;
 
+/// A-D1-11: a window's DMA-program proof records the whole bound
+/// device-set — every device carrying the bound DID's live assignment.
+/// Every member of a claim domain's assignment arrives through a
+/// `VirtioDevice` cap, so the VirtIO handoff table's bound
+/// (`virtio::handoff::MAX_VIRTIO_DEVICES`) caps any set the door can
+/// mint; the literal keeps `SharedFrameObject` buildable in profiles
+/// without the virtio surface, and the compile-time tie below refuses
+/// a table widening that would silently narrow the door's record.
+const MAX_DMA_PROGRAMMED_DEVICES: usize = 4;
+#[cfg(any(feature = "virtio", test))]
+const _: () = assert!(crate::virtio::handoff::MAX_VIRTIO_DEVICES <= MAX_DMA_PROGRAMMED_DEVICES);
+
 /// F-30-06-1 / 31.8: `destroy_cspace` Phase-2 candidate-table bound.
 /// Sized past the whole registry population (256+256+256+256+256+12288
 /// +16+64+16+16 = 13680 live objects — dedup means candidates are at
@@ -532,17 +544,18 @@ pub struct SharedFrameObject {
     /// word narrows each planted domain row to
     /// `install_perms & dma_bind_perms`.
     dma_bind_perms: u8,
-    /// A-D1-8: the DMA-programmed device's packed BDF
-    /// (`segment<<16 | bus<<8 | device<<3 | function`) — recorded by
-    /// `SYS_SHAREDFRAME_DMA_PROGRAM` after it plants every live
-    /// install's `iova = gpa -> hpa` on the bound domain's second-level
-    /// page table and programs the device's context under the domain.
-    /// `None` = the F-IOMMU-1-3 stamped-domain refusal stays armed and
-    /// installs plant claim-ledger rows only; `Some` = the map commit
-    /// also plants each install's hardware SLPT row through this
-    /// device. Re-binding to a different domain clears it — the proof
-    /// was made against the old domain's DID.
-    dma_programmed_device: Option<u32>,
+    /// A-D1-11 (widening A-D1-8): the DMA-programmed device-set's
+    /// packed BDFs (`segment<<16 | bus<<8 | device<<3 | function`) —
+    /// recorded by `SYS_SHAREDFRAME_DMA_PROGRAM` after it plants every
+    /// live install's `iova = gpa -> hpa` on the bound domain's
+    /// second-level page table and programs EVERY bound member's
+    /// context-table slot under the domain. Empty = the F-IOMMU-1-3
+    /// stamped-domain refusal stays armed and installs plant
+    /// claim-ledger rows only; non-empty = the map commit also plants
+    /// each install's hardware SLPT row through a still-assigned
+    /// member of the set. Re-binding to a different domain clears it —
+    /// the proof was made against the old domain's DID.
+    dma_programmed_devices: [Option<u32>; MAX_DMA_PROGRAMMED_DEVICES],
     /// A-D1-8: the parent window this frame was derived under on the
     /// A-D1-6 nested leg — the generation-exact registry handle, so a
     /// recycled ancestor slot can never masquerade as the live parent.
@@ -569,7 +582,7 @@ impl SharedFrameObject {
             installed: [None; MAX_SHARED_INSTALLS],
             dma_binding: None,
             dma_bind_perms: 0,
-            dma_programmed_device: None,
+            dma_programmed_devices: [None; MAX_DMA_PROGRAMMED_DEVICES],
             parent,
         }
     }
@@ -655,7 +668,7 @@ impl SharedFrameObject {
     /// program proof — the stamp's DID it was made against is gone.
     pub(crate) fn bind_dma_domain(&mut self, domain: ObjectHandle, perms: u8) {
         if self.dma_binding != Some(domain) {
-            self.dma_programmed_device = None;
+            self.dma_programmed_devices = [None; MAX_DMA_PROGRAMMED_DEVICES];
         }
         self.dma_binding = Some(domain);
         self.dma_bind_perms = perms;
@@ -681,20 +694,55 @@ impl SharedFrameObject {
         false
     }
 
-    /// A-D1-8: the device the bound domain's SLPT was programmed
-    /// through — packed BDF. `None` until
-    /// `SYS_SHAREDFRAME_DMA_PROGRAM` runs against a DID-stamped bound
-    /// domain.
-    pub(crate) fn dma_programmed_device(&self) -> Option<u32> {
-        self.dma_programmed_device
+    /// A-D1-11: the bound device-set the bound domain's SLPTs were
+    /// programmed through — packed BDFs, assignment order. All `None`
+    /// until `SYS_SHAREDFRAME_DMA_PROGRAM` runs against a DID-stamped
+    /// bound domain.
+    #[allow(dead_code)] // consumers are all(iommu-program, not(test))
+    pub(crate) fn dma_programmed_devices(&self) -> [Option<u32>; MAX_DMA_PROGRAMMED_DEVICES] {
+        self.dma_programmed_devices
     }
 
-    /// A-D1-8: stamp the program proof — the packed BDF
-    /// (`segment<<16 | bus<<8 | device<<3 | function`) of the device
-    /// whose context-table slot the door programmed.
+    /// A-D1-8/A-D1-11: the F-IOMMU-1-3 stamped-domain consult — `true`
+    /// once the door recorded at least one programmed member.
+    pub(crate) fn has_dma_program(&self) -> bool {
+        self.dma_programmed_devices.iter().any(|d| d.is_some())
+    }
+
+    /// A-D1-11: the first recorded member of the device-set — the
+    /// A-D1-8 accessor's honest projection (a single-member set reads
+    /// identically). The set accessor above is authoritative.
+    #[allow(dead_code)] // kept for the w6-era consult surface
+    pub(crate) fn dma_programmed_device(&self) -> Option<u32> {
+        self.dma_programmed_devices
+            .iter()
+            .flatten()
+            .next()
+            .copied()
+    }
+
+    /// A-D1-11: stamp the program proof — the packed BDFs
+    /// (`segment<<16 | bus<<8 | device<<3 | function`) of the whole
+    /// bound device-set whose context-table slots the door programmed.
+    /// The stamp lands only after every member's program succeeded.
     #[allow(dead_code)] // production callers are all(iommu-program, virtio, r02b-i1)
-    pub(crate) fn mark_dma_programmed(&mut self, device: u32) {
-        self.dma_programmed_device = Some(device);
+    pub(crate) fn mark_dma_programmed(&mut self, devices: &[u32]) {
+        self.dma_programmed_devices = [None; MAX_DMA_PROGRAMMED_DEVICES];
+        for (slot, device) in self
+            .dma_programmed_devices
+            .iter_mut()
+            .zip(devices.iter())
+        {
+            *slot = Some(*device);
+        }
+    }
+
+    /// A-D1-9: drop the program proof — the unbind door clears the
+    /// recorded device after draining the installs' SLPT twins, so
+    /// `sharedframe_map`'s stamped-domain refusal re-arms.
+    #[allow(dead_code)] // production callers are all(iommu-program, virtio, r02b-i1)
+    pub(crate) fn clear_dma_programmed(&mut self) {
+        self.dma_programmed_devices = [None; MAX_DMA_PROGRAMMED_DEVICES];
     }
 
     /// A-D1-4: exact-match rewrite of a record's rights word — the
@@ -1343,6 +1391,28 @@ fn map_iommu_error(err: crate::iommu::IommuError) -> DmaDomainError {
             DmaDomainError::InvalidState("domain id does not name a live IOMMU domain")
         }
         _ => DmaDomainError::InvalidState("IOMMU operation failed"),
+    }
+}
+
+/// A-D1-11: the `SYS_SHAREDFRAME_DMA_PROGRAM` record's packed-BDF
+/// encoding (`segment<<16 | bus<<8 | device<<3 | function`) — one
+/// member's context-table identity in 32 bits.
+#[cfg(any(test, feature = "iommu-program"))]
+fn pack_dma_device_bdf(bdf: crate::pci::device::Bdf) -> u32 {
+    (u32::from(bdf.segment) << 16)
+        | (u32::from(bdf.bus) << 8)
+        | (u32::from(bdf.device) << 3)
+        | u32::from(bdf.function)
+}
+
+/// A-D1-11: the mirror decode — a recorded member back into its Bdf.
+#[cfg(all(feature = "iommu-program", not(test)))]
+fn unpack_dma_device_bdf(packed: u32) -> crate::pci::device::Bdf {
+    crate::pci::device::Bdf {
+        segment: (packed >> 16) as u16,
+        bus: (packed >> 8) as u8,
+        device: ((packed >> 3) & 0x1f) as u8,
+        function: (packed & 0x7) as u8,
     }
 }
 
@@ -7726,16 +7796,16 @@ impl CapabilitySpace {
         // to the domain ledger). The iova is the installed page's GPA
         // — a bound window makes its guest-RAM installs DMA-visible at
         // the address the guest already programs.
-        let (bound_domain, bound_bind_perms, programmed_device) = self
+        let (bound_domain, bound_bind_perms, dma_programmed) = self
             .sharedframe_object(sf_id)
             .map(|sf| {
                 (
                     sf.dma_binding(),
                     sf.dma_bind_perms(),
-                    sf.dma_programmed_device(),
+                    sf.has_dma_program(),
                 )
             })
-            .unwrap_or((None, 0, None));
+            .unwrap_or((None, 0, false));
         if let Some(domain_handle) = bound_domain {
             // A-D1-7's claim-ledger design covers guest-RAM installs
             // only — a UC install on a bound window would plant the
@@ -7770,7 +7840,7 @@ impl CapabilitySpace {
             // rows — the refusal lifts only on the programmed window,
             // where every install plants its claim record AND its SLPT
             // twin.
-            if domain.iommu_domain.is_some() && programmed_device.is_none() {
+            if domain.iommu_domain.is_some() && !dma_programmed {
                 return Err(VmmError::InvalidMapping(
                     "bound dma domain is iommu-bound",
                 ));
@@ -7924,49 +7994,55 @@ impl CapabilitySpace {
             };
             // A-D1-8: a dma-programmed window's install also plants the
             // hardware SLPT row — iova = installed GPA -> the backing
-            // frame's phys base at the install's effective perms —
-            // through the device the door named. `map_domain_iova`
-            // re-checks the bdf's live assignment inside the manager
-            // hold (the m-35-2 stale-stamp guard): a detached
-            // programmed device fails closed. A refused SLPT plant
+            // frame's phys base at the install's effective perms.
+            // A-D1-11: the row is domain-shared — it plants through the
+            // first still-assigned member of the recorded device-set.
+            // `map_domain_iova` re-checks the bdf's live assignment
+            // inside the manager hold (the m-35-2 stale-stamp guard):
+            // a detached member refuses `PermissionDenied` and the next
+            // member is tried; every recorded member failing means no
+            // live member exists — fail closed. A refused SLPT plant
             // unwinds the committed PTE and frame record — the claim
             // row is never planted without its hardware twin.
             #[cfg(all(feature = "iommu-program", not(test)))]
-            if let Some(device) = programmed_device {
+            if dma_programmed {
                 let slpt_ok = self
                     .dma_domain_object(domain_handle.id)
                     .and_then(|d| d.iommu_domain)
                     .map(crate::iommu::DmaDomainId)
                     .map(|did| {
-                        if crate::iommu::map_domain_iova(
-                            Bdf {
-                                segment: (device >> 16) as u16,
-                                bus: (device >> 8) as u8,
-                                device: ((device >> 3) & 0x1f) as u8,
-                                function: (device & 0x7) as u8,
-                            },
-                            did,
-                            crate::iommu::Iova(gpa),
-                            crate::iommu::Hpa(hpa),
-                            leaf_size,
-                            crate::iommu::DmaPerms {
-                                read: true,
-                                write: (perms & crate::dma_domain::DMA_PERM_WRITE) != 0,
-                            },
-                        )
-                        .is_err()
+                        for member in self
+                            .sharedframe_object(sf_id)
+                            .map(|sf| sf.dma_programmed_devices())
+                            .unwrap_or([None; MAX_DMA_PROGRAMMED_DEVICES])
+                            .iter()
+                            .flatten()
                         {
-                            // A half-planted range is drained
-                            // best-effort — nothing stays mapped
-                            // unrecorded.
-                            let _ = crate::iommu::unmap_domain_iova(
+                            match crate::iommu::map_domain_iova(
+                                unpack_dma_device_bdf(*member),
                                 did,
                                 crate::iommu::Iova(gpa),
+                                crate::iommu::Hpa(hpa),
                                 leaf_size,
-                            );
-                            return false;
+                                crate::iommu::DmaPerms {
+                                    read: true,
+                                    write: (perms & crate::dma_domain::DMA_PERM_WRITE) != 0,
+                                },
+                            ) {
+                                Ok(()) => return true,
+                                Err(crate::iommu::IommuError::PermissionDenied) => continue,
+                                Err(_) => break,
+                            }
                         }
-                        true
+                        // A half-planted range is drained
+                        // best-effort — nothing stays mapped
+                        // unrecorded.
+                        let _ = crate::iommu::unmap_domain_iova(
+                            did,
+                            crate::iommu::Iova(gpa),
+                            leaf_size,
+                        );
+                        false
                     })
                     .unwrap_or(false);
                 if !slpt_ok {
@@ -8020,7 +8096,7 @@ impl CapabilitySpace {
                 // A-D1-8: an SLPT row whose claim twin could not commit
                 // is drained — nothing stays mapped unrecorded.
                 #[cfg(all(feature = "iommu-program", not(test)))]
-                if programmed_device.is_some() {
+                if dma_programmed {
                     if let Some(did) = self
                         .dma_domain_object(domain_handle.id)
                         .and_then(|d| d.iommu_domain)
@@ -8437,13 +8513,35 @@ impl CapabilitySpace {
                     "VirtioDevice entry is not active",
                 ))?
             };
-            // The named device must already carry the bound domain's
-            // DID — attach is the assignment's only provenance; an
-            // unattached or foreign-assigned device is not this
-            // window's context to program.
+            // The named device is the anchor member — it must already
+            // carry the bound domain's DID (attach is the
+            // assignment's only provenance; an unattached or
+            // foreign-assigned device is not this window's context to
+            // program). A-D1-11: the door then sweeps the whole bound
+            // device-set — every device carrying the bound DID's live
+            // assignment — not the anchor alone. The assignments
+            // ledger is the set's only provenance, the same table the
+            // anchor check consults.
             if crate::iommu::assignment_domain(bdf) != Some(did) {
                 return Err(DmaDomainError::InvalidState(
                     "device is not attached to the window's bound dma domain",
+                ));
+            }
+            let device_set = crate::iommu::assigned_devices(did);
+            if device_set.is_empty() {
+                // Unreachable in practice — the anchor's live
+                // assignment proves the set non-empty — but an empty
+                // set never mints a program proof.
+                return Err(DmaDomainError::InvalidState(
+                    "bound device-set is empty",
+                ));
+            }
+            // Records-first: the window's program record is bounded —
+            // a set that cannot be recorded refuses before any
+            // context-table slot is touched.
+            if device_set.len() > MAX_DMA_PROGRAMMED_DEVICES {
+                return Err(DmaDomainError::InvalidState(
+                    "bound device-set exceeds the program record bound",
                 ));
             }
             // The delegated window is the authority's one approved
@@ -8505,18 +8603,27 @@ impl CapabilitySpace {
                     }
                 }
             }
-            // The named device's context-table slot is (re-)programmed
-            // under the domain — the same legal same-domain re-point
-            // `dma_domain_attach_device` runs at attach.
-            crate::iommu::attach_and_program_device(did, bdf).map_err(map_iommu_error)?;
+            // Every member of the bound device-set has its
+            // context-table slot (re-)programmed under the domain —
+            // the same legal same-domain re-point
+            // `dma_domain_attach_device` runs at attach. A member's
+            // refusal propagates the typed error with the window left
+            // un-stamped: the F-IOMMU-1-3 consult stays armed, earlier
+            // members' programs persist (the not-transactional
+            // convention), and the idempotent re-run completes the
+            // remaining members.
+            for member in device_set.iter() {
+                crate::iommu::attach_and_program_device(did, *member)
+                    .map_err(map_iommu_error)?;
+            }
+            let mut packed_devices: heapless::Vec<u32, MAX_DMA_PROGRAMMED_DEVICES> =
+                heapless::Vec::new();
+            for member in device_set.iter() {
+                let _ = packed_devices.push(pack_dma_device_bdf(*member));
+            }
             self.sharedframe_object_mut(sf_id)
                 .ok_or(DmaDomainError::CapSpace("SharedFrame object missing"))?
-                .mark_dma_programmed(
-                    (u32::from(bdf.segment) << 16)
-                        | (u32::from(bdf.bus) << 8)
-                        | (u32::from(bdf.device) << 3)
-                        | u32::from(bdf.function),
-                );
+                .mark_dma_programmed(&packed_devices);
             Ok(programmed)
         }
 
@@ -8597,11 +8704,12 @@ impl CapabilitySpace {
                     "bound dma domain is not in a mappable lifecycle",
                 ));
             }
-            if domain.iommu_domain.is_none() {
-                return Err(DmaDomainError::UnsupportedBackend(
+            let did = domain
+                .iommu_domain
+                .map(crate::iommu::DmaDomainId)
+                .ok_or(DmaDomainError::UnsupportedBackend(
                     "bound dma domain is not iommu-stamped — attach precedes program",
-                ));
-            }
+                ))?;
             let device_cap = self
                 .lookup_slot_cap(root_cnode_id, device_cptr)
                 .ok_or(DmaDomainError::CapSpace("no device cap at cptr"))?;
@@ -8643,15 +8751,322 @@ impl CapabilitySpace {
                     .filter(|install| self.slot_matches_handle(CapType::Frame, install.frame))
                     .count() as u64
             };
+            // A-D1-11's set sweep, modeled: membership is the
+            // `entry.iommu_domain` stamp — the same evidence the pins
+            // plant for every other member — so the anchor's own stamp
+            // is consulted first (production's `assignment_domain(bdf)
+            // != did` refusal, mirrored: an anchor stamped to another
+            // DID never mints a record). The remaining members are the
+            // ACTIVE handoff entries stamped with the bound DID, and
+            // an over-bound set refuses records-first exactly like the
+            // production arm — never silently truncated.
+            let anchor_member = crate::virtio::handoff::with_entry(
+                device_cap.object_ref,
+                |entry| entry.iommu_domain == Some(did),
+            )
+            .unwrap_or(false);
+            if !anchor_member {
+                return Err(DmaDomainError::InvalidState(
+                    "device is not attached to the window's bound dma domain",
+                ));
+            }
+            if crate::virtio::handoff::devices_in_iommu_domain(did)
+                .iter()
+                .flatten()
+                .count()
+                > MAX_DMA_PROGRAMMED_DEVICES
+            {
+                return Err(DmaDomainError::InvalidState(
+                    "bound device-set exceeds the program record bound",
+                ));
+            }
+            let mut packed_devices: heapless::Vec<u32, MAX_DMA_PROGRAMMED_DEVICES> =
+                heapless::Vec::new();
+            let _ = packed_devices.push(pack_dma_device_bdf(bdf));
+            for member in crate::virtio::handoff::devices_in_iommu_domain(did)
+                .iter()
+                .flatten()
+            {
+                if *member != bdf {
+                    let _ = packed_devices.push(pack_dma_device_bdf(*member));
+                }
+            }
             self.sharedframe_object_mut(sf_id)
                 .ok_or(DmaDomainError::CapSpace("SharedFrame object missing"))?
-                .mark_dma_programmed(
-                    (u32::from(bdf.segment) << 16)
-                        | (u32::from(bdf.bus) << 8)
-                        | (u32::from(bdf.device) << 3)
-                        | u32::from(bdf.function),
-                );
+                .mark_dma_programmed(&packed_devices);
             Ok(programmed)
+        }
+    }
+
+    /// A-D1-9 `SYS_SHAREDFRAME_DMA_UNBIND` — the lifecycle counterpart
+    /// to `sharedframe_dma_program`: drain the hardware legs the
+    /// program door planted so a window's DMA footprint can be
+    /// retracted without tearing the window or its claim-ledger
+    /// binding down. `shared_cptr` must carry WRITE; `reserved` and
+    /// `reserved_in` must both be 0 — `reserved` is the unused RSI
+    /// selector (the window's recorded device is the program
+    /// provenance, so no selector re-resolves at teardown: a
+    /// detached device cannot be re-looked-up, and the door must
+    /// still drain what a since-detached device left programmed)
+    /// and `reserved_in` is the RDX in-word the installs-drained
+    /// count overwrites on return. The window must be
+    /// dma-bound and the bound domain must be live, in a mappable
+    /// lifecycle, and DID-stamped — the same provenance gates the
+    /// program door runs. Under one hold the door then unmaps every
+    /// live install's SLPT twin off the bound domain
+    /// (`unmap_domain_iova`'s drain-by-record — an absent twin is a
+    /// no-op), clears the window's recorded device LAST so a mid-door
+    /// refusal leaves the proof armed and a re-run completes the
+    /// drain, and returns the records drained. The claim-ledger rows
+    /// (`DmaDomainObject.mappings`, `install.dma`,
+    /// `frame.dma_ref_count`) stay — the window remains dma-bound and
+    /// a re-program re-plants the twins from the same claims. The
+    /// authorized iova span and the device↔domain attachment also
+    /// stay: the authority range is append-only (no deauthorize
+    /// exists) and the context-table slot is the
+    /// `SYS_DMA_ATTACH/DETACH_DEVICE` pair's lifecycle, not this
+    /// window-scoped door's. Idempotent — an unprogrammed window
+    /// drains nothing and returns 0.
+    ///
+    /// The error alphabet is the DMA family's (`DmaDomainError`
+    /// `as_return_code`): `SYS_ERR_DMA_UNSUPPORTED` when the build
+    /// carries no `iommu-program`/`virtio` program leg or the bound
+    /// domain is unstamped; `SYS_ERR_DMA_DENIED` for the cap,
+    /// lifecycle, and binding gates.
+    pub(crate) fn sharedframe_dma_unbind(
+        &mut self,
+        root_cnode: ObjectHandle,
+        shared_cptr: u64,
+        reserved: u64,
+        reserved_in: u64,
+    ) -> Result<u64, DmaDomainError> {
+        if !self.slot_matches_handle(CapType::CNode, root_cnode) {
+            return Err(DmaDomainError::CapSpace("CSpace root is dead or recycled"));
+        }
+        let root_cnode_id = root_cnode.id;
+
+        #[cfg(all(
+            not(test),
+            feature = "iommu-program",
+            feature = "virtio",
+            feature = "r02b-i1-logical-topology"
+        ))]
+        {
+            if reserved != 0 || reserved_in != 0 {
+                return Err(DmaDomainError::InvalidArgument(
+                    "reserved arg must be zero",
+                ));
+            }
+            let sf_cap = self
+                .lookup_slot_cap(root_cnode_id, shared_cptr)
+                .ok_or(DmaDomainError::CapSpace("shared-frame cap not found"))?;
+            if sf_cap.cap_type != CapType::SharedFrame || !sf_cap.has_right(CapRights::WRITE) {
+                return Err(DmaDomainError::CapSpace(
+                    "shared-frame dma unbind requires WRITE on the cap",
+                ));
+            }
+            if sf_cap.cdt_node == CDT_NODE_NONE
+                || !CDT.lock().is_valid_at(sf_cap.cdt_node, sf_cap.cdt_gen)
+            {
+                return Err(DmaDomainError::CdtInvalid);
+            }
+            if !self.cap_names_live_object(&sf_cap) {
+                return Err(DmaDomainError::CapSpace(
+                    "shared-frame cap names a dead object",
+                ));
+            }
+            let sf_id = sf_cap.object_ref;
+            let domain_handle = self
+                .sharedframe_object(sf_id)
+                .and_then(|sf| sf.dma_binding())
+                .ok_or(DmaDomainError::InvalidState(
+                    "shared-frame window is not dma-bound",
+                ))?;
+            if !self.slot_matches_handle(CapType::DmaDomain, domain_handle) {
+                return Err(DmaDomainError::InvalidState(
+                    "bound dma domain is dead or recycled",
+                ));
+            }
+            let domain = self
+                .dma_domain_object(domain_handle.id)
+                .ok_or(DmaDomainError::CapSpace("bound DmaDomain object missing"))?;
+            if !matches!(
+                domain.lifecycle,
+                crate::dma_domain::DmaDomainLifecycle::Created
+                    | crate::dma_domain::DmaDomainLifecycle::Active
+            ) {
+                return Err(DmaDomainError::InvalidState(
+                    "bound dma domain is not in a mappable lifecycle",
+                ));
+            }
+            // The stamped DID is the only hardware-domain provenance —
+            // a never-attached domain has no second-level page table
+            // to drain. `unmap_domain_iova` is drain-by-record: the
+            // claim tuple (iova, len) the commit leg recorded IS the
+            // removal key — the drain consults no device assignment,
+            // so the door drains what a since-detached device left
+            // programmed. An absent twin (a domain-side release that
+            // freed the row already) is a no-op; a drained record
+            // counts.
+            let did = domain
+                .iommu_domain
+                .map(crate::iommu::DmaDomainId)
+                .ok_or(DmaDomainError::UnsupportedBackend(
+                    "bound dma domain is not iommu-stamped — attach precedes unbind",
+                ))?;
+            // Idempotent: nothing was programmed — and twins can only
+            // exist under the program proof — so an unprogrammed
+            // window drains nothing.
+            let programmed = self
+                .sharedframe_object(sf_id)
+                .and_then(|sf| sf.dma_programmed_device());
+            if programmed.is_none() {
+                return Ok(0);
+            }
+            let mut drained = 0u64;
+            {
+                let sf = self
+                    .sharedframe_object(sf_id)
+                    .ok_or(DmaDomainError::CapSpace("SharedFrame object missing"))?;
+                for install in sf.installed().iter().flatten() {
+                    let Some(dma) = &install.dma else {
+                        continue;
+                    };
+                    match crate::iommu::unmap_domain_iova(
+                        did,
+                        crate::iommu::Iova(dma.mapping.iova),
+                        dma.mapping.len,
+                    ) {
+                        Ok(Some(_)) => drained += 1,
+                        Ok(None) => {}
+                        Err(err) => return Err(map_iommu_error(err)),
+                    }
+                }
+            }
+            // The program proof clears LAST under the hold — a mid-door
+            // refusal leaves it armed, the drained twins stay drained,
+            // and a re-run completes the drain against the same claim
+            // rows.
+            self.sharedframe_object_mut(sf_id)
+                .ok_or(DmaDomainError::CapSpace("SharedFrame object missing"))?
+                .clear_dma_programmed();
+            Ok(drained)
+        }
+
+        #[cfg(all(
+            not(test),
+            not(all(
+                feature = "iommu-program",
+                feature = "virtio",
+                feature = "r02b-i1-logical-topology"
+            ))
+        ))]
+        {
+            let _ = (root_cnode_id, shared_cptr, reserved, reserved_in);
+            return Err(DmaDomainError::UnsupportedBackend(
+                "shared-frame dma unbind requires a host/virtio+broker profile not present in this kernel build",
+            ));
+        }
+
+        // `cfg(test)` mirror: the door's cap-side gates run verbatim —
+        // WRITE-held SharedFrame cap, live bound domain in a mappable
+        // lifecycle, DID stamp present. The hardware drain has no host
+        // fixture (the singleton manager's SLPT records cannot be
+        // planted under `cfg(test)`), so the model counts the live
+        // installs whose recorded claim tuple still stands in the
+        // bound domain's `mappings` ledger — the cap-side stand-in
+        // for the manager record `unmap_domain_iova` finds, so a
+        // domain-holder `SYS_DMA_UNMAP` retirement (row gone,
+        // window-side `install.dma` unreachable from that door)
+        // no-ops exactly like production's `Ok(None)` skip — then
+        // clears the window's program proof.
+        #[cfg(test)]
+        {
+            if reserved != 0 || reserved_in != 0 {
+                return Err(DmaDomainError::InvalidArgument(
+                    "reserved arg must be zero",
+                ));
+            }
+            let sf_cap = self
+                .lookup_slot_cap(root_cnode_id, shared_cptr)
+                .ok_or(DmaDomainError::CapSpace("shared-frame cap not found"))?;
+            if sf_cap.cap_type != CapType::SharedFrame || !sf_cap.has_right(CapRights::WRITE) {
+                return Err(DmaDomainError::CapSpace(
+                    "shared-frame dma unbind requires WRITE on the cap",
+                ));
+            }
+            if sf_cap.cdt_node == CDT_NODE_NONE
+                || !CDT.lock().is_valid_at(sf_cap.cdt_node, sf_cap.cdt_gen)
+            {
+                return Err(DmaDomainError::CdtInvalid);
+            }
+            if !self.cap_names_live_object(&sf_cap) {
+                return Err(DmaDomainError::CapSpace(
+                    "shared-frame cap names a dead object",
+                ));
+            }
+            let sf_id = sf_cap.object_ref;
+            let domain_handle = self
+                .sharedframe_object(sf_id)
+                .and_then(|sf| sf.dma_binding())
+                .ok_or(DmaDomainError::InvalidState(
+                    "shared-frame window is not dma-bound",
+                ))?;
+            if !self.slot_matches_handle(CapType::DmaDomain, domain_handle) {
+                return Err(DmaDomainError::InvalidState(
+                    "bound dma domain is dead or recycled",
+                ));
+            }
+            let domain = self
+                .dma_domain_object(domain_handle.id)
+                .ok_or(DmaDomainError::CapSpace("bound DmaDomain object missing"))?;
+            if !matches!(
+                domain.lifecycle,
+                crate::dma_domain::DmaDomainLifecycle::Created
+                    | crate::dma_domain::DmaDomainLifecycle::Active
+            ) {
+                return Err(DmaDomainError::InvalidState(
+                    "bound dma domain is not in a mappable lifecycle",
+                ));
+            }
+            if domain.iommu_domain.is_none() {
+                return Err(DmaDomainError::UnsupportedBackend(
+                    "bound dma domain is not iommu-stamped — attach precedes unbind",
+                ));
+            }
+            // Idempotent — mirrors the production proof check: an
+            // unprogrammed window drains nothing.
+            if self
+                .sharedframe_object(sf_id)
+                .and_then(|sf| sf.dma_programmed_device())
+                .is_none()
+            {
+                return Ok(0);
+            }
+            let drained = {
+                let sf = self
+                    .sharedframe_object(sf_id)
+                    .ok_or(DmaDomainError::CapSpace("SharedFrame object missing"))?;
+                // The production drain keys on the claim tuple —
+                // mirrored against the live claim ledger: an install
+                // counts iff its recorded `DmaMapping` still stands
+                // in `domain.mappings` (a domain-holder
+                // `SYS_DMA_UNMAP` retires the row — the absent twin
+                // no-ops, matching production's `Ok(None)` skip).
+                sf.installed()
+                    .iter()
+                    .flatten()
+                    .filter(|install| {
+                        install.dma.as_ref().is_some_and(|dma| {
+                            domain.mappings.iter().any(|m| *m == dma.mapping)
+                        })
+                    })
+                    .count() as u64
+            };
+            self.sharedframe_object_mut(sf_id)
+                .ok_or(DmaDomainError::CapSpace("SharedFrame object missing"))?
+                .clear_dma_programmed();
+            Ok(drained)
         }
     }
 
@@ -9585,40 +10000,49 @@ impl CapabilitySpace {
             .unwrap_or(None);
         // The hardware twin drains and re-plants at the narrowed
         // word — `map_domain_iova`'s in-hold assignment re-check (the
-        // m-35-2 stale-stamp guard) fails a detached device closed.
+        // m-35-2 stale-stamp guard).
+        // A-D1-11: the re-plant runs through the first still-assigned
+        // member of the recorded device-set, discriminating the guard
+        // the commit leg carries — `PermissionDenied` (a detached
+        // member) tries the next member, every other error fails
+        // closed verbatim. Every recorded member failing leaves the
+        // row drained (the detached case verbatim).
         let _ = stamped_did;
         #[cfg(all(feature = "iommu-program", not(test)))]
-        if let (Some(did), Some(device)) = (
-            stamped_did,
-            self.sharedframe_object(sf_id)
-                .and_then(|sf| sf.dma_programmed_device()),
-        ) {
-            let did = crate::iommu::DmaDomainId(did);
-            let _ = crate::iommu::unmap_domain_iova(
-                did,
-                crate::iommu::Iova(dma.mapping.iova),
-                dma.mapping.len,
-            );
-            if let Some(hpa) = self
-                .frame_object_at(m.frame)
-                .map(|f| f.phys_base().as_u64())
-            {
-                let _ = crate::iommu::map_domain_iova(
-                    Bdf {
-                        segment: (device >> 16) as u16,
-                        bus: (device >> 8) as u8,
-                        device: ((device >> 3) & 0x1f) as u8,
-                        function: (device & 0x7) as u8,
-                    },
+        if let Some(did) = stamped_did {
+            let members = self
+                .sharedframe_object(sf_id)
+                .map(|sf| sf.dma_programmed_devices())
+                .unwrap_or([None; MAX_DMA_PROGRAMMED_DEVICES]);
+            if members.iter().any(|member| member.is_some()) {
+                let did = crate::iommu::DmaDomainId(did);
+                let _ = crate::iommu::unmap_domain_iova(
                     did,
                     crate::iommu::Iova(dma.mapping.iova),
-                    crate::iommu::Hpa(hpa),
                     dma.mapping.len,
-                    crate::iommu::DmaPerms {
-                        read: true,
-                        write: (perms & crate::dma_domain::DMA_PERM_WRITE) != 0,
-                    },
                 );
+                if let Some(hpa) = self
+                    .frame_object_at(m.frame)
+                    .map(|f| f.phys_base().as_u64())
+                {
+                    for member in members.iter().flatten() {
+                        match crate::iommu::map_domain_iova(
+                            unpack_dma_device_bdf(*member),
+                            did,
+                            crate::iommu::Iova(dma.mapping.iova),
+                            crate::iommu::Hpa(hpa),
+                            dma.mapping.len,
+                            crate::iommu::DmaPerms {
+                                read: true,
+                                write: (perms & crate::dma_domain::DMA_PERM_WRITE) != 0,
+                            },
+                        ) {
+                            Ok(()) => break,
+                            Err(crate::iommu::IommuError::PermissionDenied) => continue,
+                            Err(_) => break,
+                        }
+                    }
+                }
             }
         }
     }

@@ -117,7 +117,7 @@
 //! | `SYS_SHAREDFRAME_UNMAP` | sf_cptr | — | — | — | — | — | — | 0 (RDX=removed) / MAX |
 //! | `SYS_SHAREDFRAME_PROTECT` | sf_cptr | gpa_base | rights | — | — | — | — | 0 (RDX=protected) / MAX |
 //! | `SYS_SHAREDFRAME_DMA_PROGRAM` | sf_cptr | dev_cptr | 0 | — | — | — | — | 0 (RDX=programmed) / MAX |
-//! | `SYS_TCB_SET_IPC_BUFFER` | tcb_cptr | frame_cptr (0=unbind) | user_vaddr | — | — | — | — | 0 / MAX |
+//! | `SYS_SHAREDFRAME_DMA_UNBIND` | sf_cptr | 0 | — | — | — | — | — | 0 (RDX=drained) / MAX |
 //!
 //! CALL/REPLY_RECV additionally take R14=receive out-ptr and R15=timeout
 //! (see the convention table); CALL's R13 and REPLY_RECV's R8 are
@@ -212,16 +212,16 @@
 //! `SYS_SHAREDFRAME_MAP` installs plant their SLPT twin at commit and
 //! the unmap/destroy cascades drain it with the claim row.
 //!
-//! IPC-FASE1 (ADR `docs/adr/IPC-FASE1.md`, decision A): row 86
-//! `SYS_TCB_SET_IPC_BUFFER` binds a page-backed frame to a TCB as its
-//! IPC buffer — `IpcBufferAbi`, 512 bytes, accessed by the kernel via
-//! the bound frame's physical address only. A buffered thread's
-//! SEND/CALL envelope moves to `send_words`/`send_cptrs` (R8/R12
-//! deprecated), its receives declare a receive window
-//! (`recv_dest_cnode`/`recv_first_slot`/`recv_slot_count`), and its
-//! output lands in the `out_*` block infallibly (R14 ignored). A
-//! sender whose caps do not fit the head receiver's declared window
-//! gets `SYS_ERR_IPC_NO_RECV_SLOTS` (`u64::MAX - 20`) — a receiver
+//! A-D1-9: `SYS_SHAREDFRAME_DMA_UNBIND` takes row 85 — the lifecycle
+//! counterpart to row 84's program door. On a dma-bound window whose
+//! bound domain is live and DID-stamped, the door unmaps every live
+//! install's second-level twin off the domain (drain-by-record, an
+//! absent twin a no-op) and clears the window's recorded device —
+//! the F-IOMMU-1-3 stamped-domain refusal re-arms. The claim-ledger
+//! rows and the device↔domain attachment stay (the binding's and the
+//! attach/detach pair's lifecycles, not this door's). Idempotent —
+//! an unprogrammed window returns 0 drained.
+//!
 //! never observes it.
 //!
 //! A-D1-10: `SYS_SHAREDFRAME_DMA_BIND`'s RDX arg (previously ignored)
@@ -235,6 +235,15 @@
 //! subset re-stamps the ceiling (identical stays idempotent; widening
 //! or disjoint refuses). A demote via `SYS_SHAREDFRAME_PROTECT`
 //! narrows the planted domain row in lockstep (empty drops the row).
+//!
+//! A-D1-11: row 84's program coverage widens to the whole bound
+//! device-set — RSI names the anchor member (cap + liveness +
+//! assignment gates verbatim), and the door programs EVERY device
+//! carrying the bound DID's live assignment, stamping the bounded
+//! set. A member's refusal fails the door typed with the window left
+//! un-stamped (not transactional; the idempotent re-run completes the
+//! remaining members). Wire shape byte-identical — same args, same
+//! RAX/RDX contract, same refusal alphabet.
 //!
 
 //! ### `SYS_TCB_CONFIGURE` Notes
@@ -690,16 +699,21 @@ pub const SYS_SHAREDFRAME_UNMAP: u64 = 83;
 /// A-D1-8 (row 84): `SYS_SHAREDFRAME_DMA_PROGRAM` — wire a dma-bound
 /// SharedFrame window down onto the bound domain's second-level page
 /// tables (the A-D1-3 named out-of-scope item: "a follow-on slice
-/// wires the context-table programming door"). RDI = shared-frame
+/// wires the context-table programming door"); A-D1-11 widened the
+/// program coverage to the whole bound device-set (the §8
+/// deferred-cell "multi-device programming" item). RDI = shared-frame
 /// CPtr (WRITE), RSI = VirtioDevice cap CPtr (READ — the
-/// `SYS_DMA_ATTACH_DEVICE`@64 device-selector convention), RDX = 0
-/// reserved. The `iommu-program` program leg must be armed, the bound
-/// domain must be DID-stamped by a prior attach, and the named device
-/// must already carry that DID's assignment; the door then extends
-/// the domain's bound authority by the window's span, plants every
-/// LIVE install's `iova = gpa -> hpa` SLPT row at the install's
-/// effective perms, and re-programs the device's context under the
-/// domain. The window's recorded device lets later
+/// `SYS_DMA_ATTACH_DEVICE`@64 device-selector convention, naming the
+/// anchor member), RDX = 0 reserved. The `iommu-program` program leg
+/// must be armed, the bound domain must be DID-stamped by a prior
+/// attach, and the anchor device must already carry that DID's
+/// assignment; the door then extends the domain's bound authority by
+/// the window's span, plants every LIVE install's
+/// `iova = gpa -> hpa` SLPT row at the install's effective perms, and
+/// re-programs EVERY bound member's context under the domain — a
+/// member's refusal fails the door typed with the set left
+/// un-stamped (not transactional; the idempotent re-run completes the
+/// remaining members). The window's recorded device-set lets later
 /// `SYS_SHAREDFRAME_MAP` installs plant their SLPT twin at commit;
 /// the unmap/destroy cascades drain it. Idempotent (re-runnable
 /// after a mid-door refusal). RAX = 0 (RDX = installs programmed) /
@@ -707,6 +721,31 @@ pub const SYS_SHAREDFRAME_UNMAP: u64 = 83;
 /// absent, `SYS_ERR_DMA_DENIED` for the cap, lifecycle, binding, and
 /// assignment gates.
 pub const SYS_SHAREDFRAME_DMA_PROGRAM: u64 = 84;
+/// A-D1-9 (row 85): `SYS_SHAREDFRAME_DMA_UNBIND` — the lifecycle
+/// counterpart to `SYS_SHAREDFRAME_DMA_PROGRAM`@84, draining the
+/// hardware legs the program door planted so a window's DMA
+/// footprint can be retracted without tearing the window or its
+/// claim-ledger binding down. RDI = shared-frame CPtr (WRITE),
+/// RSI = 0 reserved (the window's recorded device is the program
+/// provenance — no selector is re-resolved at teardown), RDX = 0
+/// reserved-in / installs-drained out, RAX = 0. The `iommu-program`
+/// leg must be armed, the window must be dma-bound, and the bound
+/// domain must be live + DID-stamped — the same provenance gates
+/// the program door runs; under one `CAP_SPACE` hold the door
+/// unmaps every live install's SLPT twin off the bound domain
+/// (drain-by-record — an absent twin is a no-op), then clears the
+/// window's recorded device, re-arming `SYS_SHAREDFRAME_MAP`'s
+/// stamped-domain refusal (F-IOMMU-1-3 verbatim). The claim-ledger
+/// rows and the device↔domain attachment stay — those lifecycles
+/// belong to `SYS_SHAREDFRAME_DMA_BIND`'s binding record and the
+/// `SYS_DMA_ATTACH/DETACH_DEVICE` pair respectively, not to this
+/// door. Idempotent: an unprogrammed window drains nothing and
+/// returns 0, and a re-run after a mid-door refusal completes the
+/// drain (the window's program proof clears last).
+/// `SYS_ERR_DMA_UNSUPPORTED` when the leg or the DID stamp is
+/// absent, `SYS_ERR_DMA_DENIED` for the cap, lifecycle, and
+/// binding gates.
+pub const SYS_SHAREDFRAME_DMA_UNBIND: u64 = 85;
 
 /// IPC-FASE1 (row 86 — additive allocation past the SharedFrame/DMA
 /// block; row 85 is the sibling lane's SharedFrame-DMA-unbind door):
