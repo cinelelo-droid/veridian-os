@@ -65,15 +65,16 @@ produced. This lane supplies the source.
    sends whose dest byte carries the BSP bit; delivery mode 4 arms
    `nmi_pending` (`take_nmi` → vector 2), mode 0 stages a fixed IPI.
    Run state: `remote IPI: ok` (empty mask on UP → trivially passes);
-   `local IPI` still TIMEOUTs — the send is recorded but the
-   NMI-vector wait inside the guest doesn't complete before the
-   selftest's bound.
+   `local IPI` still TIMEOUTs — whether the guest's send reaches the
+   model is unproven: the canonical v18 log predates the committed
+   ICR census arm and holds zero `w10 icr` lines (see the open-park
+   note below), and the guest's NMI-vector wait does not complete
+   before the selftest's bound either way.
 7. **Open park:** `kernel_init_freeable` parks at 266 s guest-time —
    consistent with the `irq_work`/self-IPI wait the local-IPI timeout
-   points at. The delivery chain works for LAPIC timer (vec 0xec
-   injections stream and land — jiffies advance, init runs to
-   completion); the self-NMI targeted path is the last gap before
-   `Run /init`.
+   points at. The delivery chain works for the LAPIC timer (vec 0xec
+   injects land — jiffies advance, init runs to completion); the
+   self-NMI targeted path is the last gap before `Run /init`.
 
 ## Consequences
 
@@ -100,16 +101,19 @@ m512.log` (probe v18): ordered stream `[HYP] VMXON ok` → `VM-entry
 vmlaunch` → `Linux version 6.6.14-0-virt` → `console [ttyS0]
 enabled` → `x2apic: IRQ remapping doesn't support X2APIC mode` →
 `Calibrating delay loop (skipped)` → `remote IPI: ok` / `local
-IPI:TIMEOUT` → 136k+ lines of `w10 inject vec=0xec` timer delivery →
-`Freeing unused kernel image (initmem) memory: 2636K` → `w4 run
-done: exits=29764`.
+IPI:TIMEOUT` → 7 `w10 inject vec=0xec` deliveries (all `ok=1`,
+exits 15,248..29,717) → `Freeing unused kernel image (initmem)
+memory: 2636K` → `w4 run done: exits=29764`.
 
 Post-v18 observability note: four subsequent probe runs (v19–v21)
 wedged identically at guest-line 222 inside the L1 init's
 driver-domain spawn — QEMU's vcpu in `KVM_RUN` at 100%, ~90k
 in-kernel-handled exits/s, flat io/mmio/pf counters, `nested_run=0`,
 zero serial — an L1-side spin in a vmexit-heavy wait with a
-byte-different vmm_smoke ELF inside the initramfs. Lane code reached
-is identical to v18's; classified as an environment/image flake
-observed at spawn time, recorded honestly rather than chased — the
-v18 run stands as the lane's evidence.
+byte-different vmm_smoke ELF inside the initramfs. The v18 build
+predates the committed tree (the ICR census arm and later run-taught
+fixes are absent from it), so the committed instrumentation holds
+zero run evidence: the `w10 icr` census arm is parked as
+run-unproven, named verbatim rather than re-claimed. Classified as
+an environment/image flake observed at spawn time, recorded honestly
+rather than chased — the v18 run stands as the lane's evidence.

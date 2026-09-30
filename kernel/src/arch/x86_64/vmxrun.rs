@@ -251,20 +251,15 @@ pub(crate) fn vcpu_run(
     // The leg only stages while the guest's RFLAGS.IF is set, so the
     // event is offered exactly when the guest can take it; an
     // IF-clear window simply carries no entry event.
-    let inject_vector = unsafe {
-        let staged =
-            core::ptr::read(core::ptr::addr_of_mut!((*vcpu).staged_inject));
-        core::ptr::write(core::ptr::addr_of_mut!((*vcpu).staged_inject), None);
-        let pending = core::ptr::read(core::ptr::addr_of_mut!(
-            (*vm).irq_injection.pending_vector
-        ));
-        core::ptr::write(
-            core::ptr::addr_of_mut!((*vm).irq_injection.pending_vector),
-            None,
-        );
-        staged.or(pending)
+    // F-W10GT-REV-3 (corr-w10-guest-tick): a reflected exception's
+    // error code rides `reported_exception` — intr-info bit 11 marks
+    // error-code delivery (HW-exception type only), 0x4018 the write.
+    let (inject_vector, exc) = unsafe {
+        let staged = (*vcpu).staged_inject.take();
+        let pending = (*vm).irq_injection.pending_vector.take();
+        (staged.or(pending), (*vcpu).reported_exception.take())
     };
-    let intr_info = match inject_vector {
+    let (intr_info, exc_code) = match inject_vector {
         Some(vector) => {
             // Bits[10:8] carry the VM-entry event type: 0 external,
             // 2 NMI, 3 hardware-exception. Vectors 0-31 are
@@ -274,21 +269,25 @@ pub(crate) fn vcpu_run(
             // here) encodes HW-exception; vector 2 stays NMI (not
             // IF-maskable — a guest parked IF=0 awaiting an ICR
             // self-NMI would deadlock under ext-int staging).
-            let ty = if vector == 2 {
-                2u64
-            } else if vector < 32 {
-                3u64
-            } else {
-                0
-            };
-            (vector as u64) | (ty << 8) | (1u64 << 31)
+            let ty = if vector == 2 { 2u64 } else if vector < 32 { 3 } else { 0 };
+            let code = exc.and_then(|(v, c)| if v == vector { c } else { None });
+            (
+                (vector as u64)
+                    | (ty << 8)
+                    | (((ty == 3 && code.is_some()) as u64) << 11)
+                    | (1u64 << 31),
+                code.map_or(0, u64::from),
+            )
         }
-        None => 0,
+        None => (0, 0),
     };
-    // VMCS_CTRL_VM_ENTRY_INTR_INFO = 0x4016 (module-private in vmx.rs).
+    // VMCS_CTRL_VM_ENTRY_INTR_INFO = 0x4016 and
+    // VM_ENTRY_EXCEPTION_ERROR_CODE = 0x4018 (module-private in vmx.rs).
     unsafe {
         vmx::vmwrite_field(0x4016, intr_info)
             .map_err(|e| vmx_err_to_vmm(e, "entry intr info failed"))?;
+        vmx::vmwrite_field(0x4018, exc_code)
+            .map_err(|e| vmx_err_to_vmm(e, "entry exc error code failed"))?;
     }
 
     crate::serial_println!(

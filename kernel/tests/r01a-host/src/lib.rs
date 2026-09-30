@@ -10980,10 +10980,12 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_ipc_fase2", /* Re-aim (corr-ipc-fase2): corr pin mod admitted sorted */
         "r_corr_ipc_fase3", /* Re-aim (ipc-fase3-corr): corr pin mod admitted sorted */
         "r_corr_w10_ddenv_effective_scope", /* Re-aim (corr-w10-ddenv-effective-scope): corr pin mod admitted sorted */
+        "r_corr_w10_guest_tick", /* Re-aim (corr-w10-guest-tick): corr pin mod admitted sorted */
         "r_corr_w11_hpet_ioapic", /* Re-aim (corr-w11-hpet-ioapic): corr pin mod admitted sorted */
         "r_corr_w11_virtio_blk", /* Re-aim (corr-w11-virtio-blk): corr pin mod admitted sorted */
         "r_corr_w12_pit_rtc", /* Re-aim (corr-w12-pit-rtc): corr pin mod admitted sorted */
         "r_corr_w12_virtio_net", /* Re-aim (corr-w12-virtio-net): corr pin mod admitted sorted */
+        "r_corr_w13_pic_8259", /* Re-aim (corr-w13-pic-8259): corr pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
         "r_corr_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): corr pin mod admitted sorted */
@@ -11298,9 +11300,11 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w8_sparse_init_null", /* Re-aim (rev-w8-sparse-init-null): review pin mod admitted sorted */
         "r_rev_w9_iommu_nested_shadow", /* Re-aim (rev-w9-iommu-nested-shadow): review pin mod admitted sorted */
         "r_rev_w10_ddenv", /* Re-aim (rev-w10-ddenv-effective-scope): review pin mod admitted sorted */
+        "r_rev_w10_guest_tick", /* Re-aim (rev-w10-guest-tick): review pin mod admitted sorted */
         "r_rev_w11_hpet_ioapic", /* Re-aim (rev-w11-hpet-ioapic): review pin mod admitted sorted */
         "r_rev_w11_virtio_blk", /* Re-aim (rev-w11-virtio-blk): review pin mod admitted sorted */
         "r_rev_w12_virtio_net", /* Re-aim (rev-w12-virtio-net): review pin mod admitted sorted */
+        "r_rev_w13_pic_8259", /* Re-aim (rev-w13-pic-8259): review pin mod admitted sorted */
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
 
 
@@ -11430,11 +11434,13 @@ pub fn successor_admits(label: &str) -> bool {
         "r_vmm_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_vmm_rev1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_w10_ddenv_effective_scope", /* Re-aim (w10-ddenv-effective-scope): lane pin mod admitted sorted */
+        "r_w10_guest_tick", /* Re-aim (corr-w10-guest-tick): F-W10GT-REV-7 resort — lane pin mod sits between ddenv and hpet */
         "r_w11_hpet_ioapic", /* Re-aim (w11-hpet-ioapic): lane pin mod admitted sorted */
         "r_w11_virtio_blk", /* Re-aim (corr-w11-virtio-blk): lane pin mod admitted — F-W11VB-REV-4 closure */
         "r_w12_pit_rtc", /* Re-aim (w12-pit-rtc): lane pin mod admitted sorted */
         "r_w12_pit_rtc_rev1", /* Re-aim (rev-w12-pit-rtc): this lane's pin mod admitted sorted */
         "r_w12_virtio_net", /* Re-aim (w12-virtio-net): lane pin mod admitted sorted */
+        "r_w13_pic_8259", /* Re-aim (w13-pic-8259): lane pin mod admitted sorted */
         "r_w13_self_ipi", /* Re-aim (w13-self-ipi): this lane's pin mod admitted sorted */
         "r_w1_dma_unmap_tcg", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-dma-unmap-tcg): this lane's pin mod admitted sorted */
         "r_w1_linux_guest_kvm", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-linux-guest-kvm): lane pin mod admitted sorted */
@@ -11468,7 +11474,6 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w8_sparse_init_null", /* Re-aim (w8-sparse-init-null): this lane's pin mod admitted sorted */
         "r_w9_iommu_nested_shadow", /* Re-aim (w9-iommu-nested-shadow): lane pin mod admitted sorted */
         "r_w9_native_halt_console", /* Re-aim (w9-native-halt-console): this lane's pin mod admitted sorted */
-        "r_w10_guest_tick", /* Re-aim (w10-guest-tick): this lane's pin mod admitted sorted */
         "r_wave4_corr",
         "r_wave4_corr_rev1", /* Re-aim (wave4-corr-rev1): successor admits */
         "r_wave4_r2_corr", /* Re-aim (wave4-r2-corr): successor admits */
@@ -12063,6 +12068,9 @@ pub fn successor_admits(label: &str) -> bool {
         "| w1-reclaim-thread |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         "| w1-vmx-exec-kvm |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (merge-w1-vmx-exec-kvm): lane ledger row admitted sorted */
         "| w10-ddenv-effective-scope |", /* Re-aim (w10-ddenv-effective-scope): lane ledger row admitted sorted */
+        "| w10-guest-tick |", /* Re-aim (corr-w10-guest-tick): F-W10GT-REV-7 resort — lane row sits between ddenv and hpet */
+        "| w10-guest-tick-corr |", /* Re-aim (corr-w10-guest-tick): corr ledger row admitted sorted */
+        "| w10-guest-tick-rev |", /* Re-aim (rev-w10-guest-tick): review ledger row admitted sorted */
         "| w11-hpet-ioapic |", /* Re-aim (w11-hpet-ioapic): lane ledger row admitted sorted */
         "| w11-hpet-ioapic-corr |", /* Re-aim (corr-w11-hpet-ioapic): corr ledger row admitted sorted */
         "| w11-hpet-ioapic-rev |", /* Re-aim (rev-w11-hpet-ioapic): review ledger row admitted sorted */
@@ -12075,6 +12083,9 @@ pub fn successor_admits(label: &str) -> bool {
         "| w12-virtio-net |", /* Re-aim (w12-virtio-net): lane ledger row admitted sorted */
         "| w12-virtio-net-corr |", /* Re-aim (corr-w12-virtio-net): corr ledger row admitted sorted */
         "| w12-virtio-net-rev |", /* Re-aim (rev-w12-virtio-net): review ledger row admitted sorted */
+        "| w13-pic-8259 |", /* Re-aim (w13-pic-8259): lane ledger row admitted sorted */
+        "| w13-pic-8259-corr |", /* Re-aim (corr-w13-pic-8259): corr ledger row admitted sorted */
+        "| w13-pic-8259-rev |", /* Re-aim (rev-w13-pic-8259): review ledger row admitted sorted */
         "| w13-self-ipi |", /* Re-aim (w13-self-ipi): this lane's ledger row admitted sorted */
         "| w2-choreo-pool-headroom |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-choreo-pool-headroom): lane ledger row admitted sorted */
         "| w2-i3b-kvm-intel |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-i3b-kvm-intel): lane ledger row admitted sorted */
@@ -12103,7 +12114,6 @@ pub fn successor_admits(label: &str) -> bool {
         "| w8-sparse-init-null |", /* Re-aim (w8-sparse-init-null): this lane's ledger row admitted sorted */
         "| w9-iommu-nested-shadow |", /* Re-aim (w9-iommu-nested-shadow): lane ledger row admitted sorted */
         "| w9-native-halt-console |", /* Re-aim (w9-native-halt-console): this lane's ledger row admitted sorted */
-        "| w10-guest-tick |", /* Re-aim (w10-guest-tick): this lane's ledger row admitted sorted */
         "| wave-4-rev |",
         "| wave-a-c1 |", /* Re-aim (wave-a-c1): this lane's row admitted sorted */
         "| wave-a-c2 |", /* Re-aim (wave-a-c2): this lane's row admitted sorted */
@@ -13558,7 +13568,7 @@ pub mod r_rev_door_3_l2_1;
 // .github/workflows/tcg-smoke.yml runs tools/check-boot-smoke.sh on
 // every push + pull_request (dedicated workflow so the every-push
 // trigger does not widen host.yml's hoplite/** scope). Decl appended
-// at END — every prior END-reaching reader carries the successor_admits
+// at END -- every prior END-reaching reader carries the successor_admits
 // hatch.
 pub mod r_tcg_ci;
 // rev/shell-envp-r2-1 — hostile review of merged corr/shell-envp-r2
@@ -15385,6 +15395,35 @@ pub mod r_rev_ipc_fase3;
 // r_rev_ipc_fase3.rs. Sidecar
 // kernel/logs/solo-integration/corr-ipc-fase3.cmd.txt. Decl at END.
 pub mod r_corr_ipc_fase3;
+=======
+
+// Lane `w10-guest-tick` — LAPIC LVT timer emulation + guest
+// interrupt injection (xAPIC MMIO @0xFEE0_0000 -> x2APIC regfile,
+// TSC-deadline MSR 0x6E0, ICR sends, exception reflection +
+// vmxrun ty-encoding). Pins at
+// kernel/tests/r01a-host/src/r_w10_guest_tick.rs; sidecar at
+// kernel/logs/solo-integration/w10-guest-tick.cmd.txt. Decl at END.
+pub mod r_w10_guest_tick;
+
+// Re-aim (rev-w10-guest-tick): hostile review lane of
+// impl/w10-guest-tick @fb9641045 (PR #143 -> wave1/integration
+// @a7ca99ea6 via merge a74a63a72, merge-base re-derived). Verdict
+// REVISE — 0c/0M/7m/4n (docs/reviews/REVIEW_W10_GUEST_TICK.md):
+// F-1 lane doc fabricates "136k+ lines of w10 inject" (canonical
+// log holds exactly 7, all vec=0xec ok=1); F-2 "the send is
+// recorded" contradicted — zero w10 icr lines, v18 predates the
+// committed tree; F-3 reflected exceptions drop the error code
+// (no bit-11, no 0x4018, Option<u8> path, leg truncates p0&0xFF);
+// F-4 take_irq0 consumed before the IF gate; F-5
+// PIT2_TICKS_PER_EXIT=11 starves ch0 ~1000x (ADR's "cadence
+// retired" claim false); F-6 periodic TMCCT wrap underflows when
+// elapse > tmict; F-7 MODS/ROWS admits unsorted (F-W11VB-REV-4
+// class); nits: ch1 misroutes to ch2, armed-empty phantom hit,
+// modes 6/7 unaliased, due() ignores APIC_BASE bit11. Defect pins
+// assert the FIXED shape, expected-red. Sidecar
+// kernel/logs/solo-integration/rev-w10-guest-tick.cmd.txt.
+// Decl at END.
+pub mod r_rev_w10_guest_tick;
 
 // Lane `w12-pit-rtc` — the legacy timing path the guest probes
 // first: `vmm_smoke` gains `boot/pit.rs` (three-channel i8254 at
@@ -15482,13 +15521,78 @@ pub mod r_rev_w12_virtio_net;
 pub mod r_corr_w12_virtio_net;
 
 
-// Lane `w10-guest-tick` — LAPIC LVT timer emulation + guest
-// interrupt injection (xAPIC MMIO @0xFEE0_0000 -> x2APIC regfile,
-// TSC-deadline MSR 0x6E0, ICR sends, exception reflection +
-// vmxrun ty-encoding). Pins at
-// kernel/tests/r01a-host/src/r_w10_guest_tick.rs; sidecar at
-// kernel/logs/solo-integration/w10-guest-tick.cmd.txt. Decl at END.
-pub mod r_w10_guest_tick;
+
+// Lane `corr-w10-guest-tick` -- the corrective leg closing all
+// eleven findings of review `rev-w10-guest-tick` (PR #145, REVISE
+// 0c/0M/7m/4n, docs/reviews/REVIEW_W10_GUEST_TICK.md) at
+// corr/w10-guest-tick off rev head 6535ff3ec fused with
+// wave1/integration: F-1/F-2 re-aim the lane doc and sidecar to the
+// committed v18 census (7 `w10 inject vec=0xec` lines, the `w10 icr`
+// arm parked run-unproven); F-3 carries the reflected exception's
+// error code end-to-end (vm.rs `reported_exception` +
+// intr-info bit 11 + VMCS 0x4018); F-4 reorders the leg to
+// consume-on-commit (peek to pick, take behind inject-ok, IRQ0
+// inside the IF gate); F-5 restores the real 8254 quantum
+// (`PIT2_TICKS_PER_EXIT = 11_932` raw, ~11 service grains/exit) and
+// re-aims the ADR's false cadence-retired claim; F-6 wraps periodic
+// TMCCT modulo the reload; F-7 resorts the impl's MODS/ROWS admits;
+// nits close ch1-misroute, the armed-empty phantom, modes 6/7, and
+// the APIC_BASE bit-11 gate. The eleven defect_*_w10gt_rev* pins
+// flip green with zero review-file edits.
+// Pins at kernel/tests/r01a-host/src/r_corr_w10_guest_tick.rs;
+// lane doc docs/tracku/W10_GUEST_TICK_CORR.md; sidecar
+// kernel/logs/solo-integration/corr-w10-guest-tick.cmd.txt.
+pub mod r_corr_w10_guest_tick;
+
+
+// Lane `w13-pic-8259` — the dual i8259A PIC pair (master
+// 0x20/0x21, slave 0xA0/0xA1 cascaded on master IR2, ELCR
+// 0x4D0/0x4D1), the legacy interrupt front-end w11/w12 named as
+// their bound. `vmm_smoke/src/boot/pic.rs` models the ICW1-4
+// sequencer, IRR/ISR/IMR fully-nested resolution, the OCW2
+// EOI/rotation matrix, OCW3 read-select/special-mask/poll, the
+// slave→IR2 cascade with the spurious-IRQ7 answer, and an `out`
+// delivery latch; `linux_leg` feeds it the PIT ch0 / RTC IRQ8
+// edges (same asserts the IO-APIC sees), drains resolved vectors
+// under the RFLAGS.IF gate, and answers the six port arms.
+// Pins at kernel/tests/r01a-host/src/r_w13_pic_8259.rs; lane doc
+// docs/tracku/W13_PIC_8259.md; sidecar
+// kernel/logs/solo-integration/w13-pic-8259.cmd.txt. Decl at END
+// — every prior END-reaching reader carries the successor_admits
+// hatch.
+pub mod r_w13_pic_8259;
+
+// `r_rev_w13_pic_8259` — the w13-pic-8259 hostile review lane:
+// re-derived ICW/OCW/cascade/arbitration axes green, eleven
+// expected-red defect pins (REVISE 0c/1M/6m/4n — mid-ICW master
+// resolve, `out` surviving ICW1, SMM in-service re-fire, head-only
+// cascade re-arm under AEOI, master-shaped spurious answer, HPET
+// leg-rt fires never reaching the pair, inert poll-read, ELCR
+// hardwired bits, SNGL/ICW3=0 cascade collapse, "16 tests"
+// miscount, census honesty). Review doc
+// docs/reviews/REVIEW_W13_PIC_8259.md; sidecar
+// kernel/logs/solo-integration/rev-w13-pic-8259.cmd.txt. Decl at
+// END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_rev_w13_pic_8259;
+
+
+// `r_corr_w13_pic_8259` -- the w13-pic-8259 corrective lane closing
+// all eleven findings of review `rev-w13-pic-8259` (PR #148,
+// REVISE 0c/1M/6m/4n; impl PR #146 @1febfe6a4 reviewed at the
+// fused head 465db2e9a): init-gated resolve (uninitialized /
+// mid-ICW units hold INT low), ICW1 retires the `out` latch, SMM
+// masks the in-service level itself, per-pass AEOI cascade
+// re-arm, slave-answer spurious (15, icw2|7), HPET leg-rt twin
+// raises, poll-read as INTA, ELCR0 hardwired bits, declared-
+// single cascade removal, the "16 tests" census re-aim, and
+// census honesty (init_done / raises / last-at-drain).
+// Pins at kernel/tests/r01a-host/src/r_corr_w13_pic_8259.rs;
+// lane doc docs/tracku/W13_PIC_8259_CORR.md; sidecar
+// kernel/logs/solo-integration/corr-w13-pic-8259.cmd.txt. Decl
+// at END -- every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_corr_w13_pic_8259;
 
 // Lane `w13-self-ipi` — LAPIC ICR write decode + self-IPI delivery:
 // the guest parks `local IPI:TIMEOUT` in `kernel_init_freeable` —
