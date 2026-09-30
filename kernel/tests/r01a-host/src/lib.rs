@@ -10980,6 +10980,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_ipc_fase2", /* Re-aim (corr-ipc-fase2): corr pin mod admitted sorted */
         "r_corr_w10_ddenv_effective_scope", /* Re-aim (corr-w10-ddenv-effective-scope): corr pin mod admitted sorted */
         "r_corr_w11_hpet_ioapic", /* Re-aim (corr-w11-hpet-ioapic): corr pin mod admitted sorted */
+        "r_corr_w11_virtio_blk", /* Re-aim (corr-w11-virtio-blk): corr pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
         "r_corr_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): corr pin mod admitted sorted */
@@ -11293,6 +11294,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w9_iommu_nested_shadow", /* Re-aim (rev-w9-iommu-nested-shadow): review pin mod admitted sorted */
         "r_rev_w10_ddenv", /* Re-aim (rev-w10-ddenv-effective-scope): review pin mod admitted sorted */
         "r_rev_w11_hpet_ioapic", /* Re-aim (rev-w11-hpet-ioapic): review pin mod admitted sorted */
+        "r_rev_w11_virtio_blk", /* Re-aim (rev-w11-virtio-blk): review pin mod admitted sorted */
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
 
 
@@ -11423,6 +11425,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_vmm_rev1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_w10_ddenv_effective_scope", /* Re-aim (w10-ddenv-effective-scope): lane pin mod admitted sorted */
         "r_w11_hpet_ioapic", /* Re-aim (w11-hpet-ioapic): lane pin mod admitted sorted */
+        "r_w11_virtio_blk", /* Re-aim (corr-w11-virtio-blk): lane pin mod admitted — F-W11VB-REV-4 closure */
         "r_w1_dma_unmap_tcg", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-dma-unmap-tcg): this lane's pin mod admitted sorted */
         "r_w1_linux_guest_kvm", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-linux-guest-kvm): lane pin mod admitted sorted */
         // Re-aim (w1-reclaim-thread): this lane's mod admitted sorted.
@@ -12049,6 +12052,9 @@ pub fn successor_admits(label: &str) -> bool {
         "| w11-hpet-ioapic |", /* Re-aim (w11-hpet-ioapic): lane ledger row admitted sorted */
         "| w11-hpet-ioapic-corr |", /* Re-aim (corr-w11-hpet-ioapic): corr ledger row admitted sorted */
         "| w11-hpet-ioapic-rev |", /* Re-aim (rev-w11-hpet-ioapic): review ledger row admitted sorted */
+        "| w11-virtio-blk |", /* Re-aim (corr-w11-virtio-blk): lane ledger row admitted — F-W11VB-REV-4 closure */
+        "| w11-virtio-blk-corr |", /* Re-aim (corr-w11-virtio-blk): corr ledger row admitted sorted */
+        "| w11-virtio-blk-rev |", /* Re-aim (rev-w11-virtio-blk): this lane's ledger row admitted sorted */
         "| w2-choreo-pool-headroom |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-choreo-pool-headroom): lane ledger row admitted sorted */
         "| w2-i3b-kvm-intel |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-i3b-kvm-intel): lane ledger row admitted sorted */
         "| w2-sharedframe-d1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-sharedframe-d1): lane ledger row admitted sorted */
@@ -15256,3 +15262,52 @@ pub mod r_rev_w11_hpet_ioapic;
 // sidecar kernel/logs/solo-integration/corr-w11-hpet-ioapic.cmd.txt.
 // Decl appended at END.
 pub mod r_corr_w11_hpet_ioapic;
+
+// Lane `w11-virtio-blk` — virtio-blk device model for the Alpine
+// guest (ADR `docs/adr/W11_VIRTIO_BLK.md`): `vmm_virtio::blk`
+// (§5.2.4 cfg image, one requestq, IN/OUT/FLUSH/GET_ID state
+// machine on the 31.1 transport + engine, `BlkBackend` scratch
+// disk) wired into `linux_leg`'s mechanism-1 CF8/CFC PCI host
+// bridge (00:02.0), flat guest-RAM window + GpaMap::read repoint
+// (index-0 KERNEL_GPA hole scratch-covered + `mem_gap` desc
+// guard), BAR3-internal-pin + guest-visible shadow, lazy
+// notify-page arm + per-exit requestq poll. Host pins
+// kernel/tests/r01a-host/src/r_w11_virtio_blk.rs; sidecar at
+// docs/tracku/W11_VIRTIO_BLK.md; K leg captured verbatim under
+// kernel/logs/w11-virtio-blk/ — device present on the bus,
+// `virtio_blk`/`vda` probe line parked on the w10 tick bound.
+// Decl appended at END — every prior END-reaching reader carries
+// the successor_admits hatch.
+pub mod r_w11_virtio_blk;
+
+// Lane `rev-w11-virtio-blk` — the hostile independent review of the
+// virtio-blk lane (PR #129 -> wave1/integration @ 4a50e8145): every
+// claim re-derived at the merged head; verdict REVISE (0c/0M/4m/2n).
+// Green pins: merge surface, engine reuse, PCI wiring, the index-0
+// flat-window claim re-derived from cap/space.rs, K-log needles,
+// bookkeeping. Expected-red defect_* pins assert the correct state
+// per finding (docs/reviews/REVIEW_W11_VIRTIO_BLK.md) — green only
+// when corr fixes land. Review pin:
+// kernel/tests/r01a-host/src/r_rev_w11_virtio_blk.rs; sidecar at
+// kernel/logs/solo-integration/rev-w11-virtio-blk.cmd.txt.
+pub mod r_rev_w11_virtio_blk;
+
+// Lane `corr-w11-virtio-blk` — the corrective leg closing all six
+// findings of review `rev-w11-virtio-blk` (PR #133, REVISE
+// 0c/0M/4m/2n, docs/reviews/REVIEW_W11_VIRTIO_BLK.md) at
+// corr/w11-virtio-blk off the rev head: F-1 rules the len-0 status
+// desc StatusBad + NEEDS_RESET (no stray write at tail.addr-1);
+// F-2 implements the spec's real type-table boundaries
+// (9|11|13..=21 -> FeatureNotNegotiated, unassigned -> UnknownType);
+// F-3 indexes the BAR3 splices by the BAR3-dword lane
+// (off+i-CFG_BAR3_LO); F-4 self-admits the lane's mod+row into
+// successor_admits; F-5 names the BAR3 probe-lookalike/rewrite/
+// dead-NPF-arm bounds in the ADR; F-6 fixes W11Disk + silent-drop
+// naming. The six defect_*_w11vb_rev* pins flip green with zero
+// review-file edits. Pins at
+// kernel/tests/r01a-host/src/r_corr_w11_virtio_blk.rs; lane doc
+// docs/tracku/W11_VIRTIO_BLK_CORR.md; sidecar
+// kernel/logs/solo-integration/corr-w11-virtio-blk.cmd.txt. Decl at
+// END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_corr_w11_virtio_blk;

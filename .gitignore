@@ -193,3 +193,13 @@ kernel/logs/w11-hpet-ioapic/**/ovmf/
 kernel/logs/w11-hpet-ioapic/**/disks/
 kernel/logs/w11-hpet-ioapic/**/logs/
 kernel/logs/w11-hpet-ioapic/**/target/
+
+# W11 virtio-blk carrier evidence serial log (device-present / probe-bound leg).
+!kernel/logs/w11-virtio-blk/**/*.log
+# run-root build/staging outputs are not evidence.
+kernel/logs/w11-virtio-blk/**/build-stage/
+kernel/logs/w11-virtio-blk/**/esp/
+kernel/logs/w11-virtio-blk/**/ovmf/
+kernel/logs/w11-virtio-blk/**/disks/
+kernel/logs/w11-virtio-blk/**/logs/
+kernel/logs/w11-virtio-blk/**/target/
