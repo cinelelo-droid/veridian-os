@@ -11008,6 +11008,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w8_sparse_init_null", /* Re-aim (corr-w8-sparse-init-null): this lane's pin mod admitted sorted */
         "r_corr_w9_iommu_nested_shadow", /* Re-aim (corr-w9-iommu-nested-shadow): this lane's pin mod admitted sorted */
         "r_corr_w9_native_halt_console", /* Re-aim (corr-w9-native-halt-console): this lane's pin mod admitted sorted */
+        "r_w11_guest_clock", /* Re-aim (w11-guest-clock): this lane's pin mod admitted sorted */
         "r_d3_audit1",
         "r_d3_corr",
         "r_door1_corr", /* Re-aim (door1-corr): this lane's pin mod admitted sorted */
@@ -11733,6 +11734,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w8-sparse-init-null |", /* Re-aim (corr-w8-sparse-init-null): this lane's ledger row admitted sorted */
         "| corr-w9-iommu-nested-shadow |", /* Re-aim (corr-w9-iommu-nested-shadow): this lane's ledger row admitted sorted */
         "| corr-w9-native-halt-console |", /* Re-aim (corr-w9-native-halt-console): this lane's ledger row admitted sorted */
+        "| w11-guest-clock |", /* Re-aim (w11-guest-clock): this lane's ledger row admitted sorted */
         "| door-3 |", /* Re-aim (door-3): this lane's ledger row admitted sorted */
         "| door-3-l1 |", /* Re-aim (door-3-l1): this lane's ledger row admitted sorted */
         "| door-3-l2 |", /* Re-aim (door-3-l2): this lane's ledger row admitted sorted */
@@ -15213,3 +15215,12 @@ pub mod r_rev_ipc_fase2;
 // docs/tracku/CORR_IPC_FASE2.md; sidecar
 // kernel/logs/solo-integration/corr-ipc-fase2.cmd.txt. Decl at END.
 pub mod r_corr_ipc_fase2;
+// Lane `w11-guest-clock` — the guest-clock lane: CPUID TSC-frequency
+// leaves (0x15/0x16 → 3.0 GHz) + PIT-ch0 periodic model (Pit0) with
+// per-terminal-count IRQ0 (proven 0x30 door) so the w9 delay-loop jiffies
+// park can advance. No LAPIC/TSC-deadline/HPET/IOAPIC/MSR surface — named
+// non-goals in the lane doc. Pins at
+// kernel/tests/r01a-host/src/r_w11_guest_clock.rs; lane doc at
+// docs/tracku/W11_GUEST_CLOCK.md; sidecar at
+// kernel/logs/solo-integration/w11-guest-clock.cmd.txt. Decl at END.
+pub mod r_w11_guest_clock;
