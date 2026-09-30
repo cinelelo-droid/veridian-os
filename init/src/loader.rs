@@ -2312,9 +2312,12 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // Re-aim (w9-native-halt-console, 2): the gpa writer-trap +
         // logbuf scan arms grew it one more — demand 66, band
         // 3888..3954.
+        // Re-aim (w11-virtio-blk): the virtio-blk device model +
+        // pci/cf8 bridge + flat-window legs grew the ELF four more
+        // PT_LOAD pages — demand 70, band 3888..3958.
         stage_span: SlotSpan {
             base: 3888,
-            limit: 3954,
+            limit: 3958,
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,

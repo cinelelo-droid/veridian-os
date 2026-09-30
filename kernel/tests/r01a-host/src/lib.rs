@@ -15165,3 +15165,20 @@ pub mod r_corr_w10_ddenv_effective_scope;
 // sidecar at
 // kernel/logs/solo-integration/corr-w9-native-halt-console.cmd.txt.
 pub mod r_corr_w9_native_halt_console;
+
+// Lane `w11-virtio-blk` — virtio-blk device model for the Alpine
+// guest (ADR `docs/adr/W11_VIRTIO_BLK.md`): `vmm_virtio::blk`
+// (§5.2.4 cfg image, one requestq, IN/OUT/FLUSH/GET_ID state
+// machine on the 31.1 transport + engine, `BlkBackend` scratch
+// disk) wired into `linux_leg`'s mechanism-1 CF8/CFC PCI host
+// bridge (00:02.0), flat guest-RAM window + GpaMap::read repoint
+// (index-0 KERNEL_GPA hole scratch-covered + `mem_gap` desc
+// guard), BAR3-internal-pin + guest-visible shadow, lazy
+// notify-page arm + per-exit requestq poll. Host pins
+// kernel/tests/r01a-host/src/r_w11_virtio_blk.rs; sidecar at
+// docs/tracku/W11_VIRTIO_BLK.md; K leg captured verbatim under
+// kernel/logs/w11-virtio-blk/ — device present on the bus,
+// `virtio_blk`/`vda` probe line parked on the w10 tick bound.
+// Decl appended at END — every prior END-reaching reader carries
+// the successor_admits hatch.
+pub mod r_w11_virtio_blk;
