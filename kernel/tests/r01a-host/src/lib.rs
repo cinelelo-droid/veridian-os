@@ -10965,6 +10965,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (corr2-echo-gate-defaults): this lane's mod admitted sorted.
         "r_corr2_echo_gate_defaults",
         "r_corr_echo_gate_defaults", /* Re-aim (corr-echo-gate-defaults): this lane's pin mod admitted sorted */
+        "r_corr_exp_irq", /* Re-aim (corr-exp-irq): corr pin mod admitted sorted */
         "r_corr_ipc_fase0", /* Re-aim (corr-ipc-fase0): this lane's pin mod admitted sorted */
         "r_corr_ipc_fase1", /* Re-aim (corr-ipc-fase1): this lane's pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
@@ -11025,6 +11026,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_exit_status1", /* Re-aim (exit-status-1): this lane's mod admitted at END */
         "r_exit_status_r1_corr", /* Re-aim (exit-status-r1-corr): this lane's mod admitted at END */
         "r_exp_revoke", /* Re-aim (exp-revoke): this lane's pin mod admitted sorted */
+        "r_exp_irq", /* Re-aim (exp-irq): this lane's mod admitted sorted */
         "r_fabric_hygiene", /* Re-aim (fabric-hygiene): this lane's mod admitted sorted */
 
         "r_fp1",
@@ -11164,6 +11166,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_door_8_r1",
         // Re-aim (rev-echo-gate-chain): review pin file admitted sorted.
         "r_rev_echo_gate_chain",
+        "r_rev_exp_irq", /* Re-aim (rev-exp-irq): review pin file admitted sorted */
         "r_rev_ipc_fase0", /* Re-aim (rev-ipc-fase0): review pin mod admitted sorted */
         "r_rev_ipc_fase1", /* Re-aim (rev-ipc-fase1): review pin mod admitted sorted */
         // Re-aim (least-privilege-rev-1): review pin file admitted sorted.
@@ -11677,6 +11680,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (corr2-echo-gate-defaults): this lane's ledger row admitted sorted.
         "| corr2-echo-gate-defaults |",
         "| corr-echo-gate-defaults |", /* Re-aim (corr-echo-gate-defaults): this lane's ledger row admitted sorted */
+        "| corr-exp-irq |", /* Re-aim (corr-exp-irq): this lane's ledger row admitted sorted */
         "| corr-ipc-fase0 |", /* Re-aim (corr-ipc-fase0): this lane's ledger row admitted sorted */
         "| corr-ipc-fase1 |", /* Re-aim (corr-ipc-fase1): this lane's ledger row admitted sorted */
         "| dma-unmap-tcg |", /* Re-aim (merge-w1-dma-unmap-tcg): this lane's ledger row admitted sorted */
@@ -11734,6 +11738,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| exit-status-1 |", /* Re-aim (exit-status-1): this lane's ledger row admitted at END */
         "| exit-status-r1-corr |", /* Re-aim (exit-status-r1-corr): this lane's ledger row admitted at END */
         "| exp-revoke |", /* Re-aim (exp-revoke): this lane's ledger row admitted sorted */
+        "| exp-irq |", /* Re-aim (exp-irq): this lane's ledger row admitted sorted */
         "| fabric-hygiene |", /* Re-aim (fabric-hygiene): this lane's ledger row admitted sorted */
 
         "| fp-rev-1 |",
@@ -11856,6 +11861,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (rev-pm-internals-r1): review ledger row admitted sorted.
         // Re-aim (rev-echo-gate-chain): review ledger row admitted sorted.
         "| rev-echo-gate-chain |",
+        "| rev-exp-irq |", /* Re-aim (rev-exp-irq): review ledger row admitted sorted */
         "| rev-ipc-fase0 |", /* Re-aim (rev-ipc-fase0): review ledger row admitted sorted */
         "| rev-ipc-fase1 |", /* Re-aim (rev-ipc-fase1): review ledger row admitted sorted */
         "| rev-pm-internals-r1 |",
@@ -12151,6 +12157,8 @@ pub fn current_value(key: &str) -> &'static str {
         "recount:kernel_loc" => "158_670" /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (exp-revoke): live recount at lane head — F-EXP-REV-1..3 kernel legs (+275, incl. delete-not-revoke phantom collapse) */, /* Re-aim (corr-ipc-fase1): live recount at corr head — 156,440 union tip + ipc-fase1 impl/rev/corr kernel legs (ipc buffer/space.rs/abi/dispatch rows + renumber doc text) */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-w7-sf-dma-unbind): live recount at merged tip — iommu-merge tip 155,562 + dma-unbind chain union (+345) */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr legs at merged tip */ /* Re-aim (merge-exp-revoke): live recount at corr head — exp-revoke chain fused (cdt/scheduler/ipc legs) + corr-ipc-fase1 renumber leg */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (corr-w8-sparse-init-null): live recount at corr head — union tip 156,440 +17 (vmx.rs EFER union arm forward+re-derive lines) */
         "recount:kernel_loc" => "156_110" /* Re-aim (corr-w7-linux-guest-init): live recount at corr tip — merged union tip 156_440 /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ + fused union legs + F-W7LGI-REV-3 EFER arm (+17 vmx.rs) */,
         "recount:kernel_loc" => "156_248" /* Re-aim (corr-w8-dma-bind-widen): live recount at corr head — wave1 156,440 /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ + w8 impl/rev chain kernel legs (A-D1-12 door/arm ~311) fused in the union + corr F-W8DBW-REV-1 row_found gate legs */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr legs at merged tip */ /* Re-aim (merge-w7-sf-dma-unbind): live recount at merged tip — iommu-merge tip 155,562 + dma-unbind chain union (+345) */,
+        "recount:kernel_loc" => "156_953" /* Re-aim (exp-irq): +513 kernel/src LoC — A-EXP-IRQ-1 row-87 door/arm/stub legs (space.rs +291, mod.rs +53, abi.rs +45, idt.rs +124 net); live recount at lane tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (corr-w8-sparse-init-null): live recount at corr head — union tip 156,440 +17 (vmx.rs EFER union arm forward+re-derive lines) */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr legs at merged tip */ /* Re-aim (merge-w7-sf-dma-unbind): live recount at merged tip — iommu-merge tip 155,562 + dma-unbind chain union (+345) */,
+        "recount:kernel_loc" => "157_228" /* Re-aim (merge-exp-irq): census re-derived at merged tip — exp-irq chain (+513) fused onto 156,715; live recount 157,228 */,
         "recount:kernel_loc" => "155_562" /* Re-aim (merge-w7-iommu-multi-device): live recount at merged tip — dbp tip 155,401 + iommu-multi-device chain union (+161) */,
         "recount:kernel_loc" => "155_746" /* Re-aim (corr-w7-sf-dma-unbind): live recount at corr head — wave1 155,401 + w7 impl/rev chain kernel legs (A-D1-9 door/arm ~332) fused in the union + corr F-W7DU-REV-1 rdx-thread + F-W7DU-REV-2 ledger-count legs */ /* Re-aim (merge-w6-dma-bind-perms): live recount at corr union tip — gmem tip 155,214 + bind-perms chain union (+187) */ /* Re-aim (corr-w6-gmem-large-map): merged union 155,209 + F-W6GLM-REV-2 doc-block re-aim +5 — live recount at corr head */ /* Re-aim (merge-w6-gmem-large-map): merged union of the A-D1-9 leaf arm with the dma-program chain */,
         "recount:kernel_loc" => "155_746 /* Re-aim (w7-sf-dma-unbind): +329 kernel/src LoC — A-D1-9 door + clear leg */" /* Re-aim (merge-w7-sf-dma-unbind): provenance arm — dma-unbind chain tip value (155,060 impl-base recount +329 -> 155,389; fused onto dbp tip -> 155,746) */,
@@ -12197,6 +12205,7 @@ pub fn current_value(key: &str) -> &'static str {
         "recount:kernel_loc" => "152_586" /* Re-aim (w3-sharedframe-protect): +323 kernel/src LoC — A-D1-4 */, // Re-aim (w1-reclaim-thread): +413 kernel/src LoC — reclaim thread mechanism // Re-aim (merge succ-table): 148,786 -> 149,122 (class3 + class2-r3) // Re-aim (class3-r1-corr): 149,122 -> 149,165 (+43 pending-exit retain/release edits) /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
         "recount:kernel_loc" => "152_674" /* Re-aim (corr-w3-sharedframe-protect): +88 kernel/src LoC — live-leaf pending semantics + bool consumption */ /* Re-aim (w3-sharedframe-protect): +323 kernel/src LoC — A-D1-4 */, // Re-aim (w1-reclaim-thread): +413 kernel/src LoC — reclaim thread mechanism // Re-aim (merge succ-table): 148,786 -> 149,122 (class3 + class2-r3) // Re-aim (class3-r1-corr): 149,122 -> 149,165 (+43 pending-exit retain/release edits) /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
         "recount:kernel_loc" => "153_355" /* Re-aim (merge-w4-sharedframe-1gib): +183 kernel/src LoC — A-D1-5 1 GiB windows */ /* Re-aim (w4-scheduler-mutex-leak): +37 kernel/src LoC — KV-U-1 IRQ-atomic arm */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */, /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 huge leg */ // Re-aim (w1-reclaim-thread): +413 kernel/src LoC — reclaim thread mechanism // Re-aim (merge succ-table): 148,786 -> 149,122 (class3 + class2-r3) // Re-aim (class3-r1-corr): 149,122 -> 149,165 (+43 pending-exit retain/release edits) /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
+        "recount:kernel_loc" => "158_728" /* Re-aim (merge-corr-exp-irq): census re-derived at merged tip — exp-irq chain fused (+513) onto wave1 union tip + F-EXPIRQ-REV-2/3/5 corrective legs (+247: handler-edge reap, deferred IRQ delivery + drain points, unwind RTE revert) */,
         // kernel/src recount (246, 149_637, 574, 138). /* Re-aim (class3-r2-corr) */ /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
 
         // class3-rev-1 kernel try_lock census (post-F-C3D-1 truth: 43 sites / 8 files).
@@ -15018,3 +15027,43 @@ pub mod r_rev_ipc_fase1;
 // kernel/logs/solo-integration/corr-ipc-fase1.cmd.txt. Decl appended
 // at END — every prior END-reaching reader carries the
 pub mod r_corr_ipc_fase1;
+
+// Lane `exp-irq` — IRQ delivery to userland via notifications
+// (A-EXP-IRQ-1): `SYS_IRQ_CONTROL` (row 87) mints the per-line
+// IrqHandler (a singleton `Interrupt` cap, CDT child of the
+// Interrupt-cap-with-GRANT authority's edge) and binds IOAPIC
+// lines 1..=119 (vectors 33..=151) to a Notification+WRITE with
+// the badge stamped at bind; `SYS_IRQ_ACK` re-arms unchanged;
+// the `SYS_ERR_IRQ_*` band `MAX-20..23` types the refusals; IDT
+// stubs extend to 48..=151 so every bound line dispatches.
+// Amendment at docs/ring0/decisions/A-EXP-IRQ-1-IRQ-CONTROL.md;
+// ADR at docs/adr/EXP-IRQ-NOTIFICATION.md; pins at
+// kernel/tests/r01a-host/src/r_exp_irq.rs; sidecar at
+// kernel/logs/solo-integration/exp-irq.cmd.txt.
+// Decl appended at END — every prior END-reaching reader carries
+// the successor_admits hatch.
+pub mod r_exp_irq;
+
+// Review lane `rev-exp-irq` — hostile independent review pins for
+// lane `exp-irq-notification` @`710c12fa1` (PR #114, amendment
+// A-EXP-IRQ-1 — `SYS_IRQ_CONTROL` row-87 mint+bind door, IrqHandler
+// as singleton Interrupt cap, SYS_ERR_IRQ_* band, IDT 33..=151 +
+// reap-before-hold arm). Verdict REVISE — 0c/1M/3m/1n; defect pins
+// assert the fixed shapes (row/error-band renumber, handler-edge
+// reap, deferred ISR delivery, sidecar row label, unwind RTE
+// residue). Review doc at docs/reviews/REVIEW_EXP_IRQ.md; sidecar at
+// kernel/logs/solo-integration/rev-exp-irq.cmd.txt.
+// Decl appended at END — every prior END-reaching reader carries
+// the successor_admits hatch.
+pub mod r_rev_exp_irq;
+
+// Lane `corr-exp-irq` — the exp-irq-notification corrective leg
+// closing rev/exp-irq-notification's five findings
+// (`docs/reviews/REVIEW_EXP_IRQ.md` — REVISE 0c/1M/3m/1n) at the
+// merged head (rev ∪ wave1/integration): F-EXPIRQ-REV-1 row/error-band
+// renumber to 88 / MAX-21..24, F-EXPIRQ-REV-2 handler-edge reap,
+// F-EXPIRQ-REV-3 deferred ISR delivery, F-EXPIRQ-REV-4 sidecar row
+// label, F-EXPIRQ-REV-5 unwind RTE revert + orphan-CDT doc. Pins at
+// kernel/tests/r01a-host/src/r_corr_exp_irq.rs; sidecar at
+// kernel/logs/solo-integration/corr-exp-irq.cmd.txt.
+pub mod r_corr_exp_irq;

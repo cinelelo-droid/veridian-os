@@ -432,8 +432,11 @@ mod tests {
     /// mask + reclaim print all live inside `if evicted`.
     #[test]
     fn r1_production_park_gated_on_evict() {
-        let s = read_anchor(SYSCALL);
-        let body = &s[s.find("fn trigger_hardware_interrupt(").unwrap()..];
+        // Re-aim (corr-exp-irq): F-EXPIRQ-REV-3 deferred the sweep leg
+        // to `drain_pending_irq_deliveries` in abi.rs; the queue item is
+        // `entry`, the registry slot `reg`.
+        let s = read_anchor(ABI_RS);
+        let body = &s[s.find("fn drain_pending_irq_deliveries(").unwrap()..];
         let body = &body[..body.find("\n}\n").unwrap_or(body.len())];
         let decl = body.find("let mut evicted = false").unwrap();
         let set = body.find("evicted = true;").unwrap();
@@ -442,14 +445,14 @@ mod tests {
         // The evict predicate carries the route — a re-minted entry can
         // share the vector+notification signature but never the tag.
         assert!(
-            body.contains("&& entry.msi == bound.msi"),
+            body.contains("reg.msi == entry.msi"),
             "same_entry lost the route comparison"
         );
         let gate = body.find("if evicted {").unwrap();
         for inside in [
             "orphan_msi_route(route)",
             "quiesce_msi_route(&route)",
-            "ioapic::mask(bound.irq)",
+            "ioapic::mask(entry.irq)",
             "reclaimed",
         ] {
             assert!(

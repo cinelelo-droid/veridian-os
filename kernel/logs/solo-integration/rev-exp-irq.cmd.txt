@@ -1,0 +1,89 @@
+rev-exp-irq-notification lane — hostile review gate transcript
+==============================================================
+Worktree: /tmp/wt-rev-exp-irq (branch rev/exp-irq-notification, base
+origin/wave1/integration + merged exp/irq-notification @710c12fa1 for review;
+merge-base 7243c6fd6). Date: 2026-09-30 (UTC)
+
+Scope
+-----
+Read-only hostile review of lane exp-irq-notification (PR #114, amendment
+A-EXP-IRQ-1): SYS_IRQ_CONTROL (claimed row 87) mints a per-line IrqHandler
+(singleton Interrupt cap, CDT child of the control edge) and binds IOAPIC
+lines 1..=119 (vectors 33..=151) to a Notification+WRITE with badge stamped
+at bind; SYS_IRQ_ACK (row 36, pre-existing — the lane's sidecar mislabels it
+"row 38" twice, F-EXPIRQ-REV-4) re-arms; SYS_ERR_IRQ_* band MAX-20..23;
+IDT widened 33..=151 with reap-before-CAP_SPACE ordering. Review doc:
+docs/reviews/REVIEW_EXP_IRQ.md. Verdict REVISE — 0c/1M/3m/1n.
+
+Merge for review
+----------------
+$ git merge --no-commit --no-ff exp/irq-notification   (at worktree on origin/wave1/integration)
+5 files conflicted (lib.rs ×4 regions, TRACK-U, ABI-FREEZE-1.0.md,
+R0_14_TCB_STATEMENT.md ×3, abi-freeze manifest) — all union-resolved per
+lane convention: appended rows kept on both sides, sorted admits interleaved,
+contested census cells re-derived live at merged tip:
+  kernel/src 157,228 LoC (156,715 wave1+exp-revoke + 513 exp-irq)
+  cap/ 17,440 · syscall/ 10,125 · arch/ 17,949 · files 247 · unsafe 628 · asm 141
+Re-aim (merge-exp-irq) comments mark the re-derived cells (R0_14 three cells,
+lib.rs recount:kernel_loc union row "157_228").
+
+GATE 1 — host pin suite (merged tip)
+------------------------------------
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/tmp/wt-rev-exp-irq \
+    cargo test --manifest-path /tmp/wt-rev-exp-irq/kernel/tests/r01a-host/Cargo.toml --lib
+
+test result: FAILED. 7325 passed; 338 failed; 19 ignored; 0 measured; 0 filtered out; finished in 8.69s
+
+Filtered lane pins:
+  r_exp_irq::        — 10 passed / 1 failed (11 tests): census_cells_and_bookkeeping
+                       red on merged-tip drift only (pin asserts lane-tip literals
+                       156_953/17_199/10_109/526 rows; merged tip measures
+                       157_228/17_440/10_125/528 — lane pins record lane-tip values;
+                       classified drift, not chased). Six behavioural pins fail in
+                       the FULL-suite run only as PoisonError mutex-poison cascades
+                       (an unrelated test panics holding a shared Mutex) — verified
+                       green in isolation.
+  r_exp_revoke::     — the bound_irq_reap_at_revoke_arm_source + cascade pins green
+                       (exp-revoke row-23 reap live at merged tip); its own census
+                       pin drifts expected-red.
+  r_rev_exp_irq::    — 1 passed / 6 failed: the six defect_* pins fail asserting the
+                       FIXED shapes (expected-red by design — the corrective legs own
+                       them) + tracker_census_and_bookkeeping green once this
+                       sidecar exists on disk.
+
+The 338 reds are classified: expected census-literal drift at merged tip
+(lane pins assert their own tip values) + PoisonError cascades + the 6
+expected-red defect_* pins of this lane + this lane's census literal
+re-aim row.
+
+GATE 2 — ABI freeze
+-------------------
+$ bash tools/check-abi-freeze.sh
+
+PASS (bound proof @ 79bcacfa3bad) (amendment-backed drift): 3 drifted row(s) covered by 2 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit 79bcacfa3bad — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+GATE 3 — kernel typecheck
+-------------------------
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 13.35s
+(545 warnings — all pre-existing feature-cfg/unused noise; no errors)
+
+Collision evidence (F-EXPIRQ-REV-1)
+-----------------------------------
+$ git show origin/corr/ipc-fase1:shared/src/syscall_abi.rs
+  SYS_TCB_SET_IPC_BUFFER: u64 = 87            — queued claim on row 87
+  SYS_ERR_IPC_NO_RECV_SLOTS: u64 = u64::MAX - 20 — queued claim on MAX-20
+  LAPSE_BAND_FLOOR re-pointed to SYS_ERR_IPC_NO_RECV_SLOTS there, vs
+  SYS_ERR_IRQ_BADGE here — contested.
+
+Parked legs
+-----------
+No hardware IRQ fires on this VM — every real-hardware leg (IOAPIC RTE
+program effect, LAPIC EOI timing, a physical interrupt reaching a userland
+waiter) is source-pinned and parked, matching the lane's own honest parking
+of its cfg(target_os="none") legs. No dynamic IRQ behaviour was claimed or
+implied beyond the host-harness coverage of irq_control / signal_and_consume /
+reap ordering on the real CapabilitySpace.
