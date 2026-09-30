@@ -2899,6 +2899,10 @@ pub fn take_ipc_object_destroyed() -> bool {
             entry.tcb.pending_ipc = None;
             entry.tcb.reply_thread = None;
             entry.tcb.pending_send_error = None;
+            // Review (exp-irq): no committed notification word survives
+            // a destroy consume — a stale word would read as
+            // commit-shaped at a later cancel consume.
+            entry.tcb.notification_bits = 0;
             // a-ipc-corr (F-IPC-1-10): the wake classes are mutually
             // exclusive — a destroy consume clears a racing
             // suspend-armed cancel symmetric with the sibling consumes.
@@ -2934,6 +2938,15 @@ pub fn take_ipc_wait_cancelled() -> bool {
             // committed delivery while its caps stay installed.
             // Consume the stale flag and let the payload stand.
             if entry.tcb.pending_ipc.is_some() || entry.tcb.reply_thread.is_some() {
+                entry.tcb.ipc_wait_cancelled = false;
+                return false;
+            }
+            // Review (exp-irq): a notification word that
+            // `commit_notification_wake` stored in the commit→unblock
+            // window is commit-shaped too — it was already taken out of
+            // the notification, so a cancel here would lose it. Consume
+            // the flag; the resumed SYS_WAIT returns the word.
+            if entry.tcb.notification_bits != 0 {
                 entry.tcb.ipc_wait_cancelled = false;
                 return false;
             }

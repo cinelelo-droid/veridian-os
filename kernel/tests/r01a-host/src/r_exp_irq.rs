@@ -313,13 +313,13 @@ mod tests {
         let (files, loc, unsafe_n, asm_n) = kernel_census();
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (248, 158_486, 633, 141),
+            (248, 158_502, 633, 141),
             "files/loc/unsafe/asm — the lane adds no file, no unsafe, no asm"
         );
-        assert_eq!(cluster_loc("kernel/src/cap"), 17_798, "cap/ cluster");
+        assert_eq!(cluster_loc("kernel/src/cap"), 17_801, "cap/ cluster");
         assert_eq!(cluster_loc("kernel/src/syscall"), 10_738, "syscall/ cluster");
         let sidecar = read_anchor(SIDECAR);
-        assert!(sidecar.contains("158,486"), "sidecar carries the recount");
+        assert!(sidecar.contains("158,502"), "sidecar carries the recount");
     }
 
     /// Row 88 + the four typed refusals, both twins; the `SYS_*` const
@@ -479,6 +479,25 @@ mod tests {
         let kabi = flat(&read_anchor(KERNEL_ABI));
         assert!(kabi.contains("letmutbits=bound.badge;"), "the OR word is the bind-time badge");
         assert!(kabi.contains("bits=wake.word;"), "a refused commit re-posts the word");
+    }
+
+    /// Review fixes (exp-irq): a notification word committed in the
+    /// commit→unblock window outranks a suspend-armed cancel at
+    /// consume; the door unwind drops the handler's claim linkage
+    /// before killing its edge.
+    #[test]
+    fn review_fix_shapes() {
+        let sched = flat(&read_anchor(SCHED));
+        assert!(sched.contains(
+            "ifentry.tcb.notification_bits!=0{entry.tcb.ipc_wait_cancelled=false;returnfalse;}"
+        ), "a committed notification word outranks the cancel consume");
+        assert!(sched.contains(
+            "atalatercancelconsume.entry.tcb.notification_bits=0;"
+        ), "the destroy consume drops a stale committed word");
+        let space = flat(&read_anchor(SPACE));
+        assert!(space.contains(
+            "ownership::unbind_cap(installed.cdt_node,installed.cdt_gen);CDT.lock().revoke(installed.cdt_node);"
+        ));
     }
 
     // ── behavioral fixtures (the real door + delivery core) ─────────

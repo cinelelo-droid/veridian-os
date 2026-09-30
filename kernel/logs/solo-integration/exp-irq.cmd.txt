@@ -2,7 +2,7 @@ exp-irq — verbatim gate tails
 BRANCH: vorflux/exp-irq-notification
 BASE: corr/ipc-fase1 @ce79d3689 (contains wave1/integration @9d0931f7f) — stacked; lands after corr/ipc-fase1
 ADR: docs/adr/EXP-IRQ-NOTIFICATION.md ; §8 record: docs/ring0/decisions/A-EXP-IRQ-1-IRQ-CONTROL.md
-CENSUS: kernel/src 248 files / 158,486 LoC / 633 unsafe / 141 asm (base 248 / 157,964 / 633 / 141) — no new file, no new unsafe, no new asm
+CENSUS: kernel/src 248 files / 158,502 LoC / 633 unsafe / 141 asm (base 248 / 157,964 / 633 / 141) — no new file, no new unsafe, no new asm
 
 GATES:
 
@@ -14,31 +14,41 @@ $ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/tmp/wt-exp-irq cargo t
     r_wave4_corr::tests::kernel_recount_measured
     r_wave5_corr::tests::kernel_src_recount_at_lane_truth
 
-test result: FAILED. 7421 passed; 301 failed; 19 ignored; 0 measured; 0 filtered out; finished in 13.30s
+test result: FAILED. 7422 passed; 301 failed; 19 ignored; 0 measured; 0 filtered out; finished in 13.39s
 (note: base corr/ipc-fase1 @ce79d3689 measured "7401 passed; 301 failed; 19 ignored".
 The lane's failure set is IDENTICAL to the base failure set (comm -3 of the
 sorted failure names is empty) — zero regressions, zero incidental fixes. The
-+20 passes are this lane's own r_exp_irq pins, 20/20 green.)
++21 passes are this lane's own r_exp_irq pins, 21/21 green.)
 
 ### gate 2 — ABI freeze
 $ bash tools/check-abi-freeze.sh
 [tail, after the A-EXP-IRQ-1 §13 marker + gated rebake
  `python3 tools/freeze_manifest.py --amend -o conformance/abi-freeze-1.0.manifest.txt`]
-PASS (regen provenance @ a97a5e5bfff1) (amendment-backed drift): 5 drifted row(s) covered by 7 new marker(s)
-PASS (regen provenance @ 9e729bd65c00) (amendment-backed drift): 15 drifted row(s) covered by 1 new marker(s)
-PASS (regen provenance @ 9d65d69a7e4c) (amendment-backed drift): 16 drifted row(s) covered by 4 new marker(s)
-PASS (regen provenance @ ce79d36897f6) (amendment-backed drift): 3 drifted row(s) covered by 2 new marker(s)
-PASS: all 5 manifest-touching transition(s) since latest gated manifest commit 79bcacfa3bad are amendment-covered
+PASS (bound proof @ ce79d36897f6) (amendment-backed drift): 3 drifted row(s) covered by 2 new marker(s)
+provenance walk: 1 manifest-touching commit(s) since latest gated manifest commit ce79d36897f6
+PASS (regen provenance @ 4247a3986399) (amendment-backed drift): 33 drifted row(s) covered by 2 new marker(s)
+PASS: all 1 manifest-touching transition(s) since latest gated manifest commit ce79d36897f6 are amendment-covered
 PASS: frozen surface identical to committed manifest (regen provenance verified)
 
 ### gate 3 — kernel check
 $ cargo check -p veridian-kernel --target x86_64-unknown-none
 [tail]
 warning: `veridian-kernel` (bin "veridian-kernel") generated 547 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 44 suggestions)
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.08s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.09s
 warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
 note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
 (warning count 547 == base; `cargo check -p libveridian --target x86_64-unknown-none` also clean.)
+
+REVIEW (one round, review subagent):
+- fixed: a notification word committed by commit_notification_wake in the
+  commit->unblock window now outranks a suspend-armed cancel at the consume
+  (take_ipc_wait_cancelled); the destroy consume drops a stale word.
+- fixed: the door unwind (program failure / late bind refusal) now calls
+  ownership::unbind_cap for a claim-linked handler before revoking its edge.
+- surfaced, not fixed here: the IRQ top half takes spin locks (BOUND_INTERRUPTS,
+  CAP_SPACE, CDT via cap_usable, THREADS) in interrupt context. This predates
+  the lane (rows 32/77 delivery did the same); a lock-free top half is a
+  separate lane.
 
 PARKED: real-hardware / QEMU IRQ leg.
 No real device interrupt and no QEMU boot was run in this lane. The delivery

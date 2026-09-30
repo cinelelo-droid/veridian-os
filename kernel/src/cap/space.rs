@@ -4938,12 +4938,15 @@ impl CapabilitySpace {
         })
     }
 
-    /// A-EXP-IRQ-1 unwind: remove a just-minted IrqHandler from its slot
-    /// and kill its CDT edge (the MSI door's unwind shape).
+    /// A-EXP-IRQ-1 unwind: remove a just-minted IrqHandler from its slot,
+    /// drop its claim linkage (if step 7 installed one) and kill its CDT
+    /// edge (the MSI door's unwind shape). The unbind is idempotent — an
+    /// unlinked handler (no claim, or step 7 refused) is a no-op.
     fn unwind_irq_handler(&mut self, cnode_id: u64, slot: usize, installed: &Capability) {
         if let Some(cnode) = self.cnode_mut(cnode_id) {
             cnode.remove(slot);
         }
+        ownership::unbind_cap(installed.cdt_node, installed.cdt_gen);
         CDT.lock().revoke(installed.cdt_node);
     }
 
