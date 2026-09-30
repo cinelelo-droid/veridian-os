@@ -132,3 +132,33 @@ GATE TAILS (verbatim, final run 2026-09-30T20:0xZ)
  - KVM leg: canonical v18 — verbatim tails in KVM-INTEL EVIDENCE
    above; last guest console line:
    [guest] [  266.103335] Freeing unused kernel image (initmem) memory: 2636K
+
+
+=== MERGED-TIP TAILS (post merge a74a63a72 onto wave1/integration a7ca99ea6) ===
+
+suite (verbatim tail):
+    test result: FAILED. 7587 passed; 370 failed; 19 ignored; 0 measured; 0 filtered out; finished in 11.36s
+    r_w10_guest_tick: 8/8 ok (runner_shape_and_env_probe, leg_serial_chain_ordered, bound_dead_delivery_proven,
+    consumer_cpuid_ticks_present, lapic_model_present, inject_encoding_present, lane_doc_names_model_and_bound,
+    evidence_and_bookkeeping — TRACK-U census re-aimed 553->554 post-merge)
+    residual reds: sibling census/recount literals + integrator-owned drifts (r_w4_bzimage_consumer w4_cpuid_table
+    13->22-leaf evolution, r_w8_sparse_init_null leg_pit2_wiring_present write_mode arg-shape, r_w7_linux_guest_init
+    INVPCID wording, r_w10_ddenv_effective_scope/r_w11_hpet_ioapic census cells) — expected-red class, classified
+    not chased.
+
+abi-freeze (verbatim tail):
+    PASS (regen provenance @ b220e1b3a66a) (amendment-backed drift): 30 drifted row(s) covered by 4 new marker(s)
+    PASS: all 50 manifest-touching transition(s) since latest gated manifest commit 3bb2feb4a4e3 are amendment-covered
+    PASS: frozen surface identical to committed manifest (regen provenance verified)
+    note: the fused tip carried an integrator-owned stale manifest (§12 census-prose restate unbaked — zero wire
+    drift); a record-class §13 row `merge-w10-guest-tick` names it and the manifest was re-baked via the gated
+    --amend path.
+
+kernel check: cargo check -p veridian-kernel --target x86_64-unknown-none — clean (warnings only).
+
+merge union notes: vmm_smoke/src/linux_leg.rs fused w10 + w11 legs — inject order NMI -> LAPIC LVT/IPI -> IO-APIC
+drain -> guest-armed i8254 ch0 through RTE[2] (direct-0x30 fallback while masked) -> w9 cadence ONLY while ch0
+unarmed -> HPET legacy-claim stands down both; vmm_smoke compiles clean; acpi.rs PCAT_COMPAT=1 kept + w11
+IO-APIC/ISO records unioned; consumer.rs CPUID table = HEAD (0x15/0x16 lpj leaves + RDTSCP mask; w11 never
+touched it); init/src/loader.rs stage_span limit=3960 (w11 demand headroom); recount:kernel_loc tip arm
+160_170 (160_153 + vmxrun +17 — live-recounted).
