@@ -1,0 +1,51 @@
+== sweep-w13-post-merge gate log ==
+branch: sweep/w13-post-merge (cut from origin/wave1/integration @e45c0ca15)
+chains swept: w10-guest-tick (impl#143/rev#145/corr#149) + w13-pic-8259 (impl#146/rev#148/corr#151)
+
+== verbatim recounts (all reproduced live) ==
+$ grep -c '^| ' TRACK-U-NATIVE-USERLAND.md
+565
+$ kernel/src census (files / LoC / unsafe / asm)
+248 / 160_170 / 638 / 141
+$ kernel/src/arch/ cluster LoC
+18_181  (w10-guest-tick claimed +17/18_182; vmxrun.rs intr-info ty-encoding lands +16)
+$ kernel/src/cap/ cluster LoC
+18_255  (cap/space.rs +1 corr-w10 hunk)
+$ init/src total / loader.rs
+6_841 / 4_751  (loader +6 DRIVER_DOMAINS pic spec entries)
+$ kernel/src/cap/space.rs
+16_325
+$ git diff e45c0ca15 -- kernel/src vmm_smoke/src init/src (delta summary)
+vmxrun.rs +16, cap/space.rs +1, vm.rs +0 net; loader.rs +6;
+pic.rs +620 (new), consumer.rs +697, linux_leg.rs +501, acpi.rs ±11, mod.rs +1
+
+== gate: serial suite (work-order invocation) ==
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo> \
+    cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib -- --test-threads=1
+baseline @e45c0ca15:  7767 passed; 364 failed; 19 ignored
+after fix wave 1:     8037 passed; 94 failed; 19 ignored
+after fix wave 2:     8130 passed; 1 failed; 19 ignored   (r_audit_merge2 disjunct census 25 -> 26)
+final:                test result: ok. 8131 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 96.96s
+
+== gate: abi freeze ==
+$ bash tools/check-abi-freeze.sh
+PASS (regen provenance @ 9df7a0b1a06a) (amendment-backed drift): 22 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ a74a63a72922) (amendment-backed drift): 36 drifted row(s) covered by 7 new marker(s)
+PASS (regen provenance @ f6d8cf51843f) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 4024c5d0cb55): no surface drift (1 new marker(s) recorded)
+PASS (regen provenance @ a69fc5ca1947): no surface drift (2 new marker(s) recorded)
+PASS (regen provenance @ f58999277d0d) (amendment-backed drift): 3 drifted row(s) covered by 1 new marker(s)
+PASS: all 62 manifest-touching transition(s) since latest gated manifest commit 3bb2feb4a4e3 are amendment-covered
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+== gate: rustfmt ==
+$ git diff --name-only | grep '\.rs$' | xargs rustfmt --check --edition 2021
+0 diffs across the 256 touched files. Residual diffs only in #[path]-included
+files outside sweep scope (init/src/loader/claim_span.rs:43,
+libveridian/src/syscalls.rs — pre-existing style drift, zero bytes touched).
+
+== scope ==
+256 files changed: 255 r01a-host pin files + docs/ring0/R0_14_TCB_STATEMENT.md
+(doc-cell re-aims) + docs/tracku/SWEEP_W13_POST_MERGE.md + this log.
+kernel/src, shared/src, init/src, vmm_smoke/src: ZERO bytes.
+defect_* pins untouched (2 cleared via root fixes, still expected-red semantics).

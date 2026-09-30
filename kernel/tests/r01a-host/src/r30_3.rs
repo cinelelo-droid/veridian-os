@@ -383,7 +383,7 @@ mod tests {
         assert_eq!(madt[8], 3, "MADT revision");
         assert_eq!(byte_sum(madt), 0, "MADT checksum");
         assert_eq!(r32(madt, 36), 0xFEE0_0000, "lapic addr field");
-        assert_eq!(r32(madt, 40), 0, "no PCAT_COMPAT — 8259/IOAPIC absent at flags level");
+        assert_eq!(r32(madt, 40), 1 /* Re-aim (sweep-w13): w13-pic-8259 emulates the 8259/IOAPIC pair — acpi.rs writes flags=1 */, "PCAT_COMPAT set — w13-pic-8259 emulates the 8259/IOAPIC pair");
         let rec = &madt[44..60];
         assert_eq!(rec[0], 9, "Local x2APIC record");
         assert_eq!(rec[1], 16, "record length");
