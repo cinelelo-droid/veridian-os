@@ -1,0 +1,52 @@
+TIMESTAMP: 2026-09-30 UTC
+BASE: 71489d683 (feat/rev-w11-virtio-blk head — already carries
+      wave1/integration @4a50e8145; `git merge origin/wave1/integration`
+      = Already up to date, no merge-corr-w11-hpet-ioapic on remote yet)
+BRANCH: corr/w11-virtio-blk (lane corr-w11-virtio-blk)
+VERDICT: CLOSED — corr-w11-virtio-blk lands the corrective leg for
+         review PR #133 (REVISE 0c/0M/4m/2n) against impl PR #129:
+         F-W11VB-REV-1 (m): `tail.len == 0` joins the status gate in
+         vmm_smoke/src/virtio/blk.rs — len-0 status desc -> StatusBad
+         + DEVICE_NEEDS_RESET, no write at tail.addr-1.
+         F-W11VB-REV-2 (m): type-table boundaries now the spec's set
+         `9 | 11 | 13..=21` -> FeatureNotNegotiated; unassigned
+         10/12/>=22 -> UnknownType; stale comment re-aimed.
+         F-W11VB-REV-3 (m): BAR3 splices in vmm_smoke/src/linux_leg.rs
+         index the BAR3-dword lane `off + i - CFG_BAR3_LO` (shadow,
+         forwarded pin, read echo) — correct for off!=0x1C shapes.
+         F-W11VB-REV-4 (m): "r_w11_virtio_blk" + "| w11-virtio-blk |"
+         admitted into successor_admits MODS/ROWS; corr lane's own
+         "r_corr_w11_virtio_blk" / "| w11-virtio-blk-corr |" same pass.
+         F-W11VB-REV-5 (n): ADR names the BAR3 probe-lookalike
+         (0xFFFF_F000), rewrite-never-remaps, and dead
+         `eager map failed` NPF arm bounds verbatim.
+         F-W11VB-REV-6 (n): ADR names W11Disk (was LegDisk) and the
+         silent-drop irq disposition (was "log bounded").
+         All six defect_*_w11vb_rev* pins flip green — zero edits to
+         kernel/tests/r01a-host/src/r_rev_w11_virtio_blk.rs.
+EXPECTED-RED (classified, not chased): sibling census-literal drift —
+         TRACK-U `| ` row-count pins (e.g. r_rev_vfs_reap asserts 544,
+         r_corr_w10_ddenv asserts 544) and the *_bookkeeping /
+         *_census literal class across sibling lanes; integrator-owned.
+         Zero failures touch w11/virtio/blk production code or the
+         corr fixes.
+GATES:
+   $ cd / && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo> \
+       cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib
+   test result: FAILED. 7682 passed; 206 failed; 19 ignored
+     (206 = sibling census-literal drift incl. this lane's +1 TRACK-U
+     row; defect_*_w11vb_rev* x6 green; r_w11_virtio_blk 25/25 green;
+     r_rev_w11_virtio_blk green; r_corr_w11_virtio_blk green)
+   $ cd /tmp && ... --lib defect_
+   defect_m_w11vb_rev1_zero_len_status_desc_must_rule ... ok
+   defect_m_w11vb_rev2_type_table_boundaries ... ok
+   defect_m_w11vb_rev3_bar3_splice_lane_index ... ok
+   defect_m_w11vb_rev4_mods_rows_self_admit ... ok
+   defect_n_w11vb_rev5_bar3_bounds_unnamed ... ok
+   defect_n_w11vb_rev6_adr_names_legdisk ... ok
+   $ bash tools/check-abi-freeze.sh
+   PASS (bound proof @ 4a50e814587b) (amendment-backed drift): 27 drifted row(s) covered by 4 new marker(s)
+   PASS: no manifest-touching commits since latest gated manifest commit 4a50e814587b — provenance walk empty
+   PASS: frozen surface identical to committed manifest (regen provenance verified)
+   $ cargo check -p vmm_smoke --target x86_64-unknown-none
+   Finished `dev` profile [unoptimized + debuginfo] target(s) — clean

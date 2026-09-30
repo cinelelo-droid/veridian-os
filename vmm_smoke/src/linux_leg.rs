@@ -724,8 +724,11 @@ fn w11_cfg_write(
         let mut eff = val.to_le_bytes();
         let pin = (ram_size as u32).to_le_bytes();
         for i in s..e {
-            sh[i] = val.to_le_bytes()[i];
-            eff[i] = pin[i];
+            // `s..e` indexes the value image; cfg byte `off + i` maps to
+            // BAR3-dword byte `off + i - CFG_BAR3_LO`.
+            let lane = off as usize + i - CFG_BAR3_LO as usize;
+            sh[lane] = val.to_le_bytes()[i];
+            eff[i] = pin[lane];
         }
         *shadow = u32::from_le_bytes(sh);
         *written = true;
@@ -799,7 +802,9 @@ fn w11_cfg_read(
     let mut bytes = v.to_le_bytes();
     let sh = shadow.to_le_bytes();
     for i in s..e {
-        bytes[i] = sh[i];
+        // Same value-image -> BAR3-dword lane mapping as the write leg.
+        let lane = off as usize + i - CFG_BAR3_LO as usize;
+        bytes[i] = sh[lane];
     }
     u64::from(u32::from_le_bytes(bytes))
 }

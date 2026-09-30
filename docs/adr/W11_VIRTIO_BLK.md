@@ -49,7 +49,7 @@ reach it.
 
 3. **Backing store**: in-memory generated disk. The leg commits
    `W11_DISK_SECTORS` 512-byte sectors through grant-band frames mapped
-   at a private VA; `LegDisk` (in `linux_leg.rs`) implements the
+   at a private VA; `W11Disk` (in `linux_leg.rs`) implements the
    `BlkBackend` trait over them. Provenance: generated — zero-filled
    except a `0x55AA` MBR signature at bytes 510–511 of sector 0 and an
    ASCII tag `VERIDIAN-W11-PTVBLK` in sector 1; it is a scratch disk
@@ -101,12 +101,14 @@ reach it.
      `vm_inject_interrupt(vm_cptr, data & 0xFF)` — the existing
      VM-entry door (the MSI-X message data *is* the vector). `Masked`
      entries drop per the transport's PBA semantics; `Disabled`/
-     `Unmapped` log bounded.
+     `Unmapped` are dropped silently — no log line exists (the ISR
+     bit still sets per spec).
 
 5. **Error rulings** (the same two-class split the hostile suite pins
    on console/vsock): every *routed* guest protocol violation is a
    named `BlkError` plus `DEVICE_NEEDS_RESET` — short/missing/
-   misdirected header, missing or non-writable status desc, data-desc
+   misdirected header, missing, non-writable, or zero-length status
+   desc, data-desc
    direction violation, `FLUSH` carrying data or sent without the
    negotiated feature, spec-assigned request types whose feature was
    not negotiated (`GET_LIFETIME`/`DISCARD`/`WRITE_ZEROES`/
@@ -154,6 +156,27 @@ reach it.
   (BARs never overlap RAM) and harmless to the device (reads hit the
   real RAM frame at that GPA either way only if it were committed;
   uncommitted it stays an honest logged bound).
+- **BAR3 probe-lookalike wedge** — the probe heuristic
+  `full && (val & !0xFFF) == 0xFFFF_F000` classifies a *real* base
+  write whose address bits are all-ones-in-mask as a size-probe:
+  `written=false`/`probe=true` latch, cfg echo answers the transport's
+  size mask, and the gmem/window commit never runs — guest MSI-X
+  table writes then NPF into the generic ept-repeat bound while
+  queue service continues (the interrupt leg wedges, the device
+  stays live). Reachable only by a guest choosing a `0xFFFFFxxx`
+  base — the ROM-space pattern no real allocator picks.
+- **BAR3 rewrite can never remap** — a second base write retries the
+  window map at the already-occupied `W11_GVA_BASE + ram_size` VA
+  (`SYS_VSPACE_MAP_FRAME` refuses occupied VAs), fails
+  `w11 bar3 map failed`, and the first committed GPA stands while
+  cfg read-back still echoes the new shadow base. One-shot BAR
+  semantics — a conformant enumeration writes a BAR once.
+- **Dead `eager map failed` NPF arm** — the BAR3 NPF guard is
+  unreachable code: `w11_bar3_gpa` is only assigned inside the
+  commit's success branch, so an NPF can never land on it; the real
+  failure mode (NPF on a base that failed to map) falls through to
+  the generic ept-repeat bound instead. Harmless — stated, not
+  removed.
 - **`GET_LIFETIME`/`DISCARD`/`WRITE_ZEROES`/`SECURE_ERASE`/`ZONED`**
   are violations here (features not offered), not `UNSUPPORTED`
   completions — consistent with the house NEEDS_RESET rule for

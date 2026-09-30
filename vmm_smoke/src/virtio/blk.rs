@@ -433,9 +433,11 @@ impl<'a> VirtioBlk<'a> {
                 len: hdr.len,
             }));
         }
-        // Status: device-writable; the status byte is the chain's last
-        // byte (a longer desc simply carries it at its tail).
-        if !tail.writable {
+        // Status: device-writable and non-empty — the status byte is
+        // the chain's last byte and must land inside the offered desc
+        // (a len-0 desc would place it at `tail.addr - 1`, outside
+        // every offered descriptor).
+        if !tail.writable || tail.len == 0 {
             return Err(self.fail(BlkError::StatusBad {
                 index: tail.index,
                 writable: tail.writable,
@@ -482,10 +484,11 @@ impl<'a> VirtioBlk<'a> {
                 }
             }
             // Spec-assigned types behind features never offered — the
-            // driver used an unnegotiated feature (GET_LIFETIME=10,
+            // driver used an unnegotiated feature (GET_LIFETIME=9,
             // DISCARD=11, WRITE_ZEROES=13, SECURE_ERASE=14, and the
-            // zoned family 15..=18).
-            10 | 11 | 13 | 14 | 15 | 16 | 17 | 18 => {
+            // zoned family 15..=21). Values the spec does not assign
+            // (10, 12, >=22) fall through to UnknownType.
+            9 | 11 | 13..=21 => {
                 return Err(self.fail(BlkError::FeatureNotNegotiated { req_type }));
             }
             _ => return Err(self.fail(BlkError::UnknownType { req_type })),
