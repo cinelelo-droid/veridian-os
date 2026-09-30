@@ -337,8 +337,8 @@ mod tests {
     fn merged_truth_cells_bind() {
         let lib = read_anchor(LIB_RS);
         assert!(
-            lib.contains("\"recount:kernel_loc\" => \"155_746 /* Re-aim (w7-sf-dma-unbind): +329 kernel/src LoC — A-D1-9 door + clear leg */\"" /* Re-aim (w4-bzimage-consumer): +193 — vmx/vmxrun guest-PDPTR/CR0-write machinery */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */) /* Re-aim (merge-w2-sharedframe-d1+sregs): recount at merged tip */ /* Re-aim (w3-sharedframe-2mib): needle 152_263 -> 153_582 */,
-            "central recount:kernel_loc drifted from 155_746 /* Re-aim (w7-sf-dma-unbind): +329 kernel/src LoC — A-D1-9 door + clear leg */"
+            lib.contains("\"recount:kernel_loc\" => \"158_580\"" /* Re-aim (ipc-fase2): needle re-derived — cell value is the bare live count */ /* Re-aim (w4-bzimage-consumer): +193 — vmx/vmxrun guest-PDPTR/CR0-write machinery */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */) /* Re-aim (merge-w2-sharedframe-d1+sregs): recount at merged tip */ /* Re-aim (w3-sharedframe-2mib): needle 152_263 -> 153_582 */,
+            "central recount:kernel_loc drifted from 158_580"
         );
         assert!(
             // Re-aim (merge wave-a-c4): choreo u64::MAX sites travel
@@ -354,8 +354,8 @@ mod tests {
             // is now tested (`!= u64::MAX`) instead of swallowed -> 1253.
 
             read_anchor("kernel/tests/r01a-host/src/r_class_audit2.rs")
-                .contains("count_in(&SCOPE, \"u64::MAX\"), 1_322 /* Re-aim (merge-corr-ipc-fase1): u64::MAX live */ /* Re-aim (merge-corr-w8-dma-bind-widen): +1 C4 — linux-init chain */ /* Re-aim (w7-sf-dma-unbind): +1 — the unbind arm's refusal sentinel *//* Re-aim (ipc-fase1): +16 — NO_RECV_SLOTS twin decls + SET_IPC_BUFFER door u64::MAX fail-closed exits + doc */ /* Re-aim (merge-w6-sf-dma-program): occurrences recount */ /* Re-aim (merge-w6-sf-dma-program): -13 net */ /* Re-aim (merge-w4-bzimage-consumer): -2 net at merged tip */"), /* Re-aim (w4-bzimage-consumer): +19 — +17 loader sites + vmxrun PDPTE sentinel pair */ /* Re-aim (merge-w2-choreo-pool-headroom): +10 choreo pool/door MAX plumbing */
-            "u64::MAX census cell drifted from 1305 /* Re-aim (merge-corr-w8-dma-bind-widen): +1 C4 — linux-init chain */ /* Re-aim (merge-w7-sf-dma-unbind): +1 dma-unbind refusal site */"
+                .contains("count_in(&SCOPE, \"u64::MAX\"), 1_354 /* Re-aim (merge-corr-ipc-fase1): u64::MAX live */ /* Re-aim (merge-corr-w8-dma-bind-widen): +1 C4 — linux-init chain */ /* Re-aim (w7-sf-dma-unbind): +1 — the unbind arm's refusal sentinel *//* Re-aim (ipc-fase1): +16 — NO_RECV_SLOTS twin decls + SET_IPC_BUFFER door u64::MAX fail-closed exits + doc */ /* Re-aim (merge-w6-sf-dma-program): occurrences recount */ /* Re-aim (merge-w6-sf-dma-program): -13 net */ /* Re-aim (merge-w4-bzimage-consumer): -2 net at merged tip */"), /* Re-aim (w4-bzimage-consumer): +19 — +17 loader sites + vmxrun PDPTE sentinel pair */ /* Re-aim (merge-w2-choreo-pool-headroom): +10 choreo pool/door MAX plumbing */
+            "u64::MAX census cell drifted from 1354 /* Re-aim (ipc-fase2): 1305 -> 1354 — +49 NB arms consts/markers */ /* Re-aim (merge-corr-w8-dma-bind-widen): +1 C4 — linux-init chain */ /* Re-aim (merge-w7-sf-dma-unbind): +1 dma-unbind refusal site */"
 
         );
         assert!(

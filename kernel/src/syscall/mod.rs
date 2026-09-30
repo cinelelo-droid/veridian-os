@@ -319,6 +319,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 crate::cap::space::IpcSendOutcome::WindowRefused => {
                     return crate::syscall::abi::SYS_ERR_IPC_NO_RECV_SLOTS;
                 }
+                // IPC-FASE2: the blocking send's checked op never
+                // produces WouldBlock — `send_nb` owns that result.
+                crate::cap::space::IpcSendOutcome::WouldBlock => {
+                    unreachable!("blocking send reported WouldBlock")
+                }
                 crate::cap::space::IpcSendOutcome::Delivered {
                     receiver_idx,
                     delivered_msg,
@@ -745,6 +750,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     }
                     message.words[0]
                 }
+                // IPC-FASE2: `ep.receive` never produces WouldBlock —
+                // the poll variant `receive_nb` owns that result.
+                ReceiveResult::WouldBlock => unreachable!(
+                    "blocking recv reported WouldBlock"
+                ),
                 ReceiveResult::Blocked => {
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
@@ -857,6 +867,451 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         Some(resumed_idx),
                     );
                     pending.message.words[0]
+                }
+            }
+        }
+        SYS_NBSEND => {
+            // IPC-FASE2 (ADR-IPC-FASE2): the non-blocking poll of the
+            // send door. Register map identical to SYS_SEND; R15 is
+            // unused (the row itself is the zero-timeout — no magic
+            // values). On a ready receiver it delivers verbatim; with
+            // no deliverable peer it returns SYS_ERR_IPC_WOULD_BLOCK
+            // WITHOUT queuing the caller, stamping its TCB, or arming
+            // a deadline.
+            // RDI = endpoint CPtr, RSI = word0, RDX = label,
+            // R10/R8/R9/R12 = envelope — the SYS_SEND map verbatim.
+            let endpoint_cap =
+                match lookup_typed_cptr(frame.rdi, CapType::Endpoint, CapRights::WRITE) {
+                    Ok(cap) => cap,
+                    Err(err) => {
+                        crate::serial_println!("[SYSCALL] SYS_NBSEND: {}", err);
+                        return u64::MAX;
+                    }
+                };
+
+            let sender_idx = match scheduler::current_thread_idx() {
+                Some(idx) => idx,
+                None => {
+                    crate::serial_println!("[SYSCALL] SYS_NBSEND: no current thread");
+                    return u64::MAX;
+                }
+            };
+
+            let sender_ipc_buffer =
+                scheduler::with_tcb_mut(sender_idx, |t| t.ipc_buffer).flatten();
+
+            let extra_words = frame.r10 as usize;
+            if extra_words > crate::ipc::message::MAX_MSG_WORDS - 1 {
+                crate::serial_println!(
+                    "[SYSCALL] SYS_NBSEND: extra_words must be <= {}",
+                    crate::ipc::message::MAX_MSG_WORDS - 1
+                );
+                return u64::MAX;
+            }
+
+            let mut msg = MessageRegisters::one_word(frame.rdx, frame.rsi);
+            if extra_words > 0 {
+                if let Some(binding) = sender_ipc_buffer {
+                    let w = crate::ipc::buffer::read_send_words(binding.phys, extra_words);
+                    msg.words[1..(1 + extra_words)].copy_from_slice(&w[..extra_words]);
+                    msg.info.length = 1 + extra_words;
+                } else {
+                    if frame.r8 == 0 {
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_NBSEND: extra words pointer is null"
+                        );
+                        return u64::MAX;
+                    }
+                    let dst_words = &mut msg.words[1..(1 + extra_words)];
+                    let dst_bytes = unsafe {
+                        core::slice::from_raw_parts_mut(
+                            dst_words.as_mut_ptr().cast::<u8>(),
+                            core::mem::size_of::<u64>() * extra_words,
+                        )
+                    };
+                    if let Err(err) = crate::mm::usercopy::copy_from_user(frame.r8, dst_bytes) {
+                        crate::serial_println!("[SYSCALL] SYS_NBSEND: {}", err);
+                        return u64::MAX;
+                    }
+                    msg.info.length = 1 + extra_words;
+                }
+            }
+
+            let extra_caps = frame.r9 as usize;
+            if extra_caps > 0 {
+                let root = match current_cspace_root() {
+                    Ok(cap) => cap,
+                    Err(err) => {
+                        crate::serial_println!("[SYSCALL] SYS_NBSEND: {}", err);
+                        return u64::MAX;
+                    }
+                };
+                let resolved = match sender_ipc_buffer {
+                    Some(binding) => {
+                        resolve_send_caps_buffered(&root, extra_caps, binding.phys)
+                    }
+                    None => resolve_send_caps(&root, extra_caps, frame.r12),
+                };
+                match resolved {
+                    Ok(caps) => {
+                        msg.cap_transfer = caps;
+                        msg.info.extra_caps = extra_caps;
+                    }
+                    Err(err) => {
+                        crate::serial_println!("[SYSCALL] SYS_NBSEND: {}", err);
+                        return u64::MAX;
+                    }
+                }
+            }
+
+            // IPC-FASE1/2: the head receiver's window is consulted
+            // under the SAME `CAP_SPACE` hold as the pop — the veto is
+            // on the delivery, not on the door (NBSEND answers
+            // NO_RECV_SLOTS identically).
+            let outcome = match crate::cap::space::CAP_SPACE
+                .lock()
+                .ipc_endpoint_send_nb_window_checked(
+                    endpoint_cap.object_ref,
+                    sender_idx,
+                    msg,
+                    endpoint_cap.badge,
+                ) {
+                Some(outcome) => outcome,
+                None => {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_NBSEND: invalid endpoint object {}",
+                        endpoint_cap.object_ref
+                    );
+                    return u64::MAX;
+                }
+            };
+
+            match outcome {
+                crate::cap::space::IpcSendOutcome::WindowRefused => {
+                    return crate::syscall::abi::SYS_ERR_IPC_NO_RECV_SLOTS;
+                }
+                crate::cap::space::IpcSendOutcome::WouldBlock => {
+                    return crate::syscall::abi::SYS_ERR_IPC_WOULD_BLOCK;
+                }
+                crate::cap::space::IpcSendOutcome::Blocked => {
+                    unreachable!("non-blocking send reported Blocked")
+                }
+                crate::cap::space::IpcSendOutcome::Delivered {
+                    receiver_idx,
+                    delivered_msg,
+                    peer,
+                } => {
+                    let Some(receiver) = peer else {
+                        crate::serial_println!("[SYSCALL] SYS_NBSEND: lost popped peer");
+                        return u64::MAX;
+                    };
+                    if receiver.idx != receiver_idx {
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_NBSEND: popped peer index mismatch"
+                        );
+                        return u64::MAX;
+                    }
+
+                    // T4c.1: revalidate the popped receiver before any
+                    // deposit or state write — verbatim from SYS_SEND.
+                    let revalidated =
+                        scheduler::with_tcb_mut(receiver.idx, |tcb| (tcb.generation, tcb.state));
+                    if !matches!(
+                        revalidated,
+                        Some((g, ThreadState::BlockedOnReceive)) if g == receiver.generation
+                    ) {
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_NBSEND: receiver slot {} reused before delivery",
+                            receiver.idx
+                        );
+                        return u64::MAX;
+                    }
+
+                    let (sender_tid, sender_gen) =
+                        scheduler::with_tcb_mut(sender_idx, |t| (t.tid, t.generation))
+                            .unwrap_or((u64::MAX, 0));
+
+                    match crate::cap::space::CAP_SPACE
+                        .lock()
+                        .ipc_deposit_and_commit(
+                            receiver.idx,
+                            receiver.generation,
+                            ThreadState::BlockedOnReceive,
+                            None,
+                            |_| {
+                                Ok((
+                                    delivered_msg.cap_transfer.clone(),
+                                    delivered_msg.info.extra_caps,
+                                ))
+                            },
+                            |tcb, cap_slots, cap_count| {
+                                tcb.set_pending_ipc(PendingIpc {
+                                    sender_idx,
+                                    is_call: false,
+                                    sender_tid,
+                                    sender_gen,
+                                    message: delivered_msg.clone(),
+                                    cap_slots,
+                                    cap_count,
+                                });
+                            },
+                        ) {
+                        Ok(..) => {}
+                        Err(crate::cap::space::DepositCommitError::PeerGone(err)) => {
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_NBSEND: receiver {} expired in the commit window: {}",
+                                receiver.idx,
+                                err
+                            );
+                            return u64::MAX;
+                        }
+                        Err(crate::cap::space::DepositCommitError::WindowRefused(err)) => {
+                            // Commit-time refusal — same shape as
+                            // SYS_SEND: the receiver requeues at the
+                            // head and the sender learns NO_RECV_SLOTS.
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_NBSEND: receiver window refused at commit: {}",
+                                err
+                            );
+                            let _ = crate::cap::space::with_endpoint_mut(&endpoint_cap,
+                                |ep| ep.push_recv_front(receiver.idx),
+                            );
+                            return SYS_ERR_IPC_NO_RECV_SLOTS;
+                        }
+                        Err(err) => {
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_NBSEND: capability transfer rejected: {}",
+                                err.message()
+                            );
+                            let _ = crate::cap::space::with_endpoint_mut(&endpoint_cap,
+                                |ep| ep.push_recv_front(receiver.idx),
+                            );
+                            return u64::MAX;
+                        }
+                    }
+                    scheduler::unblock_thread(receiver.idx);
+                    0
+                }
+            }
+        }
+        SYS_NBRECV => {
+            // IPC-FASE2 (ADR-IPC-FASE2): the non-blocking poll of the
+            // receive door. Register map identical to SYS_RECV (R14 =
+            // out ptr; R15 unused). A buffered caller still runs the
+            // refused-sender sweep first; a waiting sender delivers
+            // verbatim (CALL-sourced senders pair the reply link
+            // exactly like RECV). An empty send side returns
+            // SYS_ERR_IPC_WOULD_BLOCK WITHOUT queuing or marking the
+            // caller.
+            // RDI = endpoint CPtr, R14 = optional out buffer — the
+            // SYS_RECV map verbatim (RDX reserved-ignored).
+            let endpoint_cap =
+                match lookup_typed_cptr(frame.rdi, CapType::Endpoint, CapRights::READ) {
+                    Ok(cap) => cap,
+                    Err(err) => {
+                        crate::serial_println!("[SYSCALL] SYS_NBRECV: {}", err);
+                        return u64::MAX;
+                    }
+                };
+            let out_ptr = frame.r14;
+
+            if let Err(err) = crate::mm::usercopy::validate_optional_user_output(
+                out_ptr,
+                core::mem::size_of::<RecvOutput>(),
+            ) {
+                crate::serial_println!("[SYSCALL] SYS_NBRECV: {}", err);
+                return u64::MAX;
+            }
+
+            let receiver_idx = match scheduler::current_thread_idx() {
+                Some(idx) => idx,
+                None => {
+                    crate::serial_println!("[SYSCALL] SYS_NBRECV: no current thread");
+                    return u64::MAX;
+                }
+            };
+
+            // IPC-FASE1/2: the refused-sender sweep runs identically —
+            // a buffered caller wakes each refused sender before the
+            // poll consults the queue.
+            let mut refused_senders: heapless::Vec<
+                usize,
+                { crate::sched::scheduler::MAX_THREADS },
+            > = heapless::Vec::new();
+            let (result, sender) = {
+                let mut space = crate::cap::space::CAP_SPACE.lock();
+                match space.ipc_endpoint_recv_nb_window_checked(
+                    endpoint_cap.object_ref,
+                    receiver_idx,
+                    &mut refused_senders,
+                ) {
+                    Some(result) => {
+                        let sender = space
+                            .endpoint_mut(endpoint_cap.object_ref)
+                            .and_then(|ep| ep.take_last_received());
+                        (result, sender)
+                    }
+                    None => {
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_NBRECV: invalid endpoint object {}",
+                            endpoint_cap.object_ref
+                        );
+                        return u64::MAX;
+                    }
+                }
+            };
+            for refused_idx in refused_senders.iter().copied() {
+                scheduler::unblock_thread(refused_idx);
+            }
+
+            match result {
+                ReceiveResult::Received {
+                    sender_idx,
+                    message,
+                } => {
+                    let Some(sender) = sender else {
+                        crate::serial_println!("[SYSCALL] SYS_NBRECV: lost popped sender");
+                        return u64::MAX;
+                    };
+                    if sender.idx != sender_idx {
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_NBRECV: popped sender index mismatch"
+                        );
+                        return u64::MAX;
+                    }
+
+                    // T4c.4: revalidate the popped sender before any
+                    // deposit or state write — verbatim from SYS_RECV.
+                    let revalidated = scheduler::with_tcb_mut(sender_idx, |tcb| {
+                        tcb.generation == sender.generation
+                            && tcb.state == ThreadState::BlockedOnSend
+                    })
+                    .unwrap_or(false);
+                    if !revalidated {
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_NBRECV: sender slot {} reused before delivery",
+                            sender_idx
+                        );
+                        return u64::MAX;
+                    }
+
+                    // NF-C1-1: recheck → deposit → reply-link commit
+                    // under ONE combined hold (CAP_SPACE →
+                    // THREADS[sender]) — verbatim from SYS_RECV.
+                    let receiver_root = match thread_cspace_root_handle(receiver_idx, None) {
+                        Ok(root) => root,
+                        Err(err) => {
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_NBRECV: capability transfer rejected: {}",
+                                err
+                            );
+                            scheduler::with_tcb_mut(sender_idx, |tcb| {
+                                tcb.pending_send_error = Some(u64::MAX)
+                            });
+                            scheduler::unblock_thread(sender_idx);
+                            return u64::MAX;
+                        }
+                    };
+                    let mut sender_tid = u64::MAX;
+                    let (cap_slots, cap_count, is_syscall) =
+                        match crate::cap::space::CAP_SPACE
+                            .lock()
+                            .ipc_deposit_and_commit(
+                                sender_idx,
+                                sender.generation,
+                                ThreadState::BlockedOnSend,
+                                Some(receiver_root),
+                                |_| {
+                                    Ok((
+                                        message.cap_transfer.clone(),
+                                        message.info.extra_caps,
+                                    ))
+                                },
+                                |tcb, _slots, _count| {
+                                    sender_tid = tcb.tid;
+                                    let f_addr = tcb.syscall_frame;
+                                    let is_syscall = f_addr != 0
+                                        && unsafe {
+                                            &*(f_addr as *const SyscallFrame)
+                                        }
+                                        .rax
+                                            == SYS_CALL;
+                                    if is_syscall {
+                                        tcb.reply_thread = Some(receiver_idx);
+                                        tcb.state = ThreadState::BlockedOnReceive;
+                                    }
+                                    is_syscall
+                                },
+                            ) {
+                            Ok(ok) => ok,
+                            Err(crate::cap::space::DepositCommitError::PeerGone(err)) => {
+                                crate::serial_println!(
+                                    "[SYSCALL] SYS_NBRECV: sender {} expired in the commit window: {}",
+                                    sender_idx,
+                                    err
+                                );
+                                return u64::MAX;
+                            }
+                            Err(crate::cap::space::DepositCommitError::WindowRefused(err)) => {
+                                crate::serial_println!(
+                                    "[SYSCALL] SYS_NBRECV: receiver window refused at commit: {}",
+                                    err
+                                );
+                                scheduler::with_tcb_mut(sender_idx, |tcb| {
+                                    tcb.pending_send_error =
+                                        Some(SYS_ERR_IPC_NO_RECV_SLOTS)
+                                });
+                                scheduler::unblock_thread(sender_idx);
+                                return SYS_ERR_IPC_NO_RECV_SLOTS;
+                            }
+                            Err(err) => {
+                                crate::serial_println!(
+                                    "[SYSCALL] SYS_NBRECV: capability transfer rejected: {}",
+                                    err.message()
+                                );
+                                scheduler::with_tcb_mut(sender_idx, |tcb| {
+                                    tcb.pending_send_error = Some(u64::MAX)
+                                });
+                                scheduler::unblock_thread(sender_idx);
+                                return u64::MAX;
+                            }
+                        };
+
+                    if is_syscall {
+                        scheduler::with_tcb_mut(receiver_idx, |tcb| {
+                            tcb.reply_owed = Some(sender_idx)
+                        });
+                        #[cfg(feature = "pi-inheritance")]
+                        scheduler::pi_note_reply_wait(sender_idx, receiver_idx);
+                    } else {
+                        scheduler::unblock_thread(sender_idx);
+                    }
+
+                    // C3 copyout-after-commit — verbatim from SYS_RECV.
+                    let recv_buffer = scheduler::with_tcb_mut(receiver_idx, |t| {
+                        t.ipc_buffer.map(|b| b.phys)
+                    })
+                    .flatten();
+                    if let Err(err) = write_recv_output_buffered_or(
+                        recv_buffer,
+                        out_ptr,
+                        sender_tid,
+                        &message,
+                        &cap_slots,
+                        cap_count,
+                    ) {
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_NBRECV: copyout failed after commit: {}",
+                            err
+                        );
+                        ipc_copyout_mitigate(frame, &message, cap_count, &cap_slots);
+                        return SYS_ERR_IPC_COPYOUT;
+                    }
+                    message.words[0]
+                }
+                ReceiveResult::WouldBlock => SYS_ERR_IPC_WOULD_BLOCK,
+                ReceiveResult::Blocked => {
+                    unreachable!("non-blocking recv reported Blocked")
                 }
             }
         }
@@ -5319,6 +5774,12 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 unsafe { core::ptr::read_volatile(&frame.rax) }
                             }
                         }
+                        // IPC-FASE2: `ep.receive` never produces
+                        // WouldBlock — the poll variant `receive_nb`
+                        // owns that result.
+                        Some(ReceiveResult::WouldBlock) => unreachable!(
+                            "blocking recv reported WouldBlock"
+                        ),
                         // ulib-r1-corr (F-ULIB-REV-1-4): the endpoint-gone
                         // leg normalizes to u64::MAX — matching the Site-B
                         // twin (an endpoint that vanished mid-receive is a
@@ -5565,6 +6026,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             unsafe { core::ptr::read_volatile(&frame.rax) }
                         }
                     }
+                    // IPC-FASE2: `ep.receive` never produces WouldBlock —
+                    // the poll variant `receive_nb` owns that result.
+                    Some(ReceiveResult::WouldBlock) => unreachable!(
+                        "blocking recv reported WouldBlock"
+                    ),
                     None => u64::MAX,
                 }
             }

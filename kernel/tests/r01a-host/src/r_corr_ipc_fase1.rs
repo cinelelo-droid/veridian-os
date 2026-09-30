@@ -301,7 +301,7 @@ fn tracker_census() {
         .filter(|line| line.starts_with("| "))
         .count();
     assert_eq!(
-        rows, 529 /* Re-aim (merge-exp-revoke): merged-tip ledger census re-derived first-hand */,
+        rows, 530 /* Re-aim (ipc-fase2): 529 -> 530 — TRACK-U ipc-fase2 row */ /* Re-aim (merge-exp-revoke): merged-tip ledger census re-derived first-hand */,
         "TRACK-U `| ` census drifted"
     );
     let last_row = tracker

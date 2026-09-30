@@ -303,7 +303,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-           rows, 529 /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — fused lane END rows incl. corr-ipc-fase1 */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (corr-w7-iommu-multi-device): 509 merged-tip rows +1 corr END row */ /* Re-aim (w7-iommu-multi-device): +1 lane END row */ /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */,
+           rows, 530 /* Re-aim (ipc-fase2): 529 -> 530 */ /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — fused lane END rows incl. corr-ipc-fase1 */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (corr-w7-iommu-multi-device): 509 merged-tip rows +1 corr END row */ /* Re-aim (w7-iommu-multi-device): +1 lane END row */ /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */,
             "TRACK-U `| ` census drifted (+1: this lane's END row)"
         );
         let last_row = ledger

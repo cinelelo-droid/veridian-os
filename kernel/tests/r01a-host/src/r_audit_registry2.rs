@@ -346,6 +346,6 @@ mod tests {
         // Census discipline: the `||`-disjunct census stays at 17 —
         // this lane adds keys, never OR-disjuncts.
         let am2 = read_anchor("kernel/tests/r01a-host/src/r_audit_merge2.rs");
-        assert!(am2.contains("total, 17" /* Re-aim (merge-w4-bzimage-consumer): census 18 -> 17 at merged tip */), "disjunct census drifted from 18");
+        assert!(am2.contains("total, 18" /* Re-aim (ipc-fase2): census 17 -> 18 — ipc-fase2 END-row disjunct */ /* Re-aim (merge-w4-bzimage-consumer): census 18 -> 17 at merged tip */), "disjunct census drifted from 18");
     }
 }

@@ -937,6 +937,10 @@ pub(crate) enum IpcSendOutcome {
     /// sender's caps — the receiver stays queued, the sender learns
     /// `SYS_ERR_IPC_NO_RECV_SLOTS`.
     WindowRefused,
+    /// IPC-FASE2 — `ep.send_nb` found no deliverable receiver and
+    /// queued nothing: the `SYS_NBSEND` arm maps this to
+    /// `SYS_ERR_IPC_WOULD_BLOCK`.
+    WouldBlock,
 }
 
 /// IPC-FASE1 (decision A): outcome of
@@ -12008,6 +12012,49 @@ impl CapabilitySpace {
                 peer: ep.take_last_delivered(),
             },
             crate::ipc::endpoint::SendResult::Blocked => IpcSendOutcome::Blocked,
+            // `ep.send` never produces WouldBlock — that variant
+            // belongs to `send_nb`'s door alone.
+            crate::ipc::endpoint::SendResult::WouldBlock => unreachable!(
+                "blocking send reported WouldBlock"
+            ),
+        })
+    }
+
+    /// IPC-FASE2 — `SYS_NBSEND`'s checked door: the same atomic
+    /// peek-consult under `CAP_SPACE` (a refused head receiver still
+    /// answers `NO_RECV_SLOTS` — the veto is on the delivery, not on
+    /// the door), then `ep.send_nb`: deliver or refuse, never queue.
+    /// `send_nb` cannot yield `Blocked`, so a `Blocked` result is a
+    /// broken invariant, not a caller-visible shape.
+    pub(crate) fn ipc_endpoint_send_nb_window_checked(
+        &mut self,
+        ep_ref: u64,
+        sender_idx: usize,
+        msg: crate::ipc::message::MessageRegisters,
+        badge: u64,
+    ) -> Option<IpcSendOutcome> {
+        let head = self
+            .endpoint_mut(ep_ref)?
+            .peek_recv_candidate();
+        if let Some(receiver_idx) = head {
+            if !self.ipc_recv_window_fits(receiver_idx, msg.info.extra_caps) {
+                return Some(IpcSendOutcome::WindowRefused);
+            }
+        }
+        let ep = self.endpoint_mut(ep_ref)?;
+        Some(match ep.send_nb(sender_idx, msg, badge) {
+            crate::ipc::endpoint::SendResult::Delivered {
+                receiver_idx,
+                delivered_msg,
+            } => IpcSendOutcome::Delivered {
+                receiver_idx,
+                delivered_msg,
+                peer: ep.take_last_delivered(),
+            },
+            crate::ipc::endpoint::SendResult::WouldBlock => IpcSendOutcome::WouldBlock,
+            crate::ipc::endpoint::SendResult::Blocked => unreachable!(
+                "non-blocking send reported Blocked"
+            ),
         })
     }
 
@@ -12085,6 +12132,21 @@ impl CapabilitySpace {
     ) -> Option<crate::ipc::endpoint::ReceiveResult> {
         self.ipc_skip_refused_senders(ep_ref, receiver_idx, refused)?;
         self.endpoint_mut(ep_ref).map(|ep| ep.receive(receiver_idx))
+    }
+
+    /// IPC-FASE2 — `SYS_NBRECV`'s checked door: the refused-sender
+    /// sweep runs unchanged (a buffered caller still wakes refused
+    /// senders — the veto is on the delivery, not on the door), then
+    /// `ep.receive_nb`: take the head sender or refuse with
+    /// `WouldBlock`, never queue.
+    pub(crate) fn ipc_endpoint_recv_nb_window_checked(
+        &mut self,
+        ep_ref: u64,
+        receiver_idx: usize,
+        refused: &mut heapless::Vec<usize, { crate::sched::scheduler::MAX_THREADS }>,
+    ) -> Option<crate::ipc::endpoint::ReceiveResult> {
+        self.ipc_skip_refused_senders(ep_ref, receiver_idx, refused)?;
+        self.endpoint_mut(ep_ref).map(|ep| ep.receive_nb(receiver_idx))
     }
 
     /// IPC-FASE1 rule 3 — the window-checked `pop_send` (SYS_REPLY_RECV's

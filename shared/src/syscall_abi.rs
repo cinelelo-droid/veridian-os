@@ -261,6 +261,19 @@
 //! post-demote rights still cap the row), and the SLPT twin drains
 //! + replants through the recorded device-set in the same hold.
 //!
+//! IPC-FASE2: `SYS_NBSEND` takes row 89 and `SYS_NBRECV` row 90 —
+//! the non-blocking poll variants of SEND/RECV (row 88 is parked
+//! for the sibling `SYS_IRQ_CONTROL` lane — declared on
+//! exp/irq-notification, absent on this base; `PARKED_ROWS` covers
+//! the dense census). Register maps verbatim from the blocking
+//! doors (`R15` unused — the row itself is the zero-timeout); a
+//! poll with no deliverable peer returns `SYS_ERR_IPC_WOULD_BLOCK`
+//! (`u64::MAX - 21`, adjoined under the `SYS_ERR_*` tail band —
+//! `LAPSE_BAND_FLOOR` re-points to it) without queuing, stamping,
+//! or marking the caller's TCB. The head-receiver window veto
+//! applies identically (`SYS_ERR_IPC_NO_RECV_SLOTS`); a buffered
+//! NBRECV still runs the refused-sender sweep.
+//!
 
 //! ### `SYS_TCB_CONFIGURE` Notes
 //!
@@ -800,6 +813,24 @@ pub const SYS_SHAREDFRAME_DMA_WIDEN: u64 = 86;
 /// teardown; binding over a thread parked in a blocking IPC wait
 /// refuses. RAX = 0 / `u64::MAX`.
 pub const SYS_TCB_SET_IPC_BUFFER: u64 = 87;
+
+/// IPC-FASE2 (row 89 — additive allocation past
+/// `SYS_TCB_SET_IPC_BUFFER`; row 88 is parked for the sibling
+/// `SYS_IRQ_CONTROL` lane): non-blocking SEND. Same register map as
+/// `SYS_SEND` (RDI = ep CPtr, Endpoint+WRITE; RSI/RDX/R10/R8/R9/R12
+/// verbatim); R15 is unused — the row itself is the "timeout zero".
+/// Delivers to a ready receiver exactly like `SYS_SEND`; with no
+/// deliverable peer it returns `SYS_ERR_IPC_WOULD_BLOCK` WITHOUT
+/// queuing the caller, stamping its TCB, or arming a deadline. A
+/// refused head-receiver window still answers
+/// `SYS_ERR_IPC_NO_RECV_SLOTS`.
+pub const SYS_NBSEND: u64 = 89;
+/// IPC-FASE2 (row 90): non-blocking RECV. Same register map as
+/// `SYS_RECV` (RDI = ep CPtr, Endpoint+READ; R14 = out ptr, ignored
+/// on the buffered path); R15 is unused. Receives a waiting sender —
+/// refused-sender sweep and reply-link pairing verbatim — or returns
+/// `SYS_ERR_IPC_WOULD_BLOCK` WITHOUT queuing or marking the caller.
+pub const SYS_NBRECV: u64 = 90;
 /// Exit-status word encoding (ADR-0013): `class << 32 | code`.
 /// `class` is kernel-assigned at the terminal transition — a
 /// `SYS_PROCESS_EXIT` caller supplies only the low-32 `code`, so
@@ -940,6 +971,15 @@ pub const SYS_ERR_IPC_CANCELLED: u64 = u64::MAX - 19;
 /// no partial state exists.
 pub const SYS_ERR_IPC_NO_RECV_SLOTS: u64 = u64::MAX - 20;
 
+// ── IPC-FASE2 (ADR-IPC-FASE2): typed would-block refusal ────────────
+/// A `SYS_NBSEND`/`SYS_NBRECV` poll found no deliverable peer —
+/// the caller never blocked, was never queued, armed no deadline, and
+/// its TCB carries no wait residue. Distinct from `SYS_ERR_IPC_TIMEOUT`
+/// (a wait *was* armed and the deadline fired — flag/purge/consume ran)
+/// and from `u64::MAX` (the generic refusal). The word guarantees the
+/// whole no-commit shape: nothing about the caller's IPC state moved.
+pub const SYS_ERR_IPC_WOULD_BLOCK: u64 = u64::MAX - 21;
+
 // ── a-shared-corr (F-SHARED-1-1): the pull-classification floor ─────
 /// The floor of the pull-classification lapse band, declared equal to
 /// the LOWEST armed refusal in the `SYS_ERR_*` alphabet — never a
@@ -947,10 +987,10 @@ pub const SYS_ERR_IPC_NO_RECV_SLOTS: u64 = u64::MAX - 20;
 /// `u64::MAX` sit at or above it, so a bounded pull can classify any
 /// of them `Lapsed` (the reply never arrived usefully); a word below
 /// the floor is never a kernel refusal. A newly minted `SYS_ERR_*`
-/// adjoins under this tail (`u64::MAX - 20`, …) and the floor moves
+/// adjoins under this tail (`u64::MAX - 21`, …) and the floor moves
 /// down to it by name — the host pins census every armed refusal
 /// against the floor so the class cannot silently open again.
-pub const LAPSE_BAND_FLOOR: u64 = SYS_ERR_IPC_NO_RECV_SLOTS;
+pub const LAPSE_BAND_FLOOR: u64 = SYS_ERR_IPC_WOULD_BLOCK;
 
 /// Pull-word lapse test, the single source the four pull sites consume:
 /// `w` is a transport lapse — generic `u64::MAX` or any armed

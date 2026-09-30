@@ -88,6 +88,12 @@ fn syscall_abi_contract_and_dispatch_do_not_drift() {
     );
 }
 
+/// IPC-FASE2: rows a sibling lane has claimed but not yet merged —
+/// numbering stays dense *around* them. Row 88 is parked for
+/// `SYS_IRQ_CONTROL` (lane `exp-irq`); the reservation is removed when
+/// that row lands (the ipc-fase1 row-85 parking convention).
+const PARKED_ROWS: &[u64] = &[88];
+
 #[test]
 fn kernel_syscall_numbering_is_dense_and_stable() {
     let src = read_anchor(KERNEL_ABI);
@@ -109,11 +115,16 @@ fn kernel_syscall_numbering_is_dense_and_stable() {
     }
     numbers.sort();
     numbers.dedup();
-    for (idx, n) in numbers.iter().enumerate() {
+    let mut expected: u64 = 0;
+    for n in numbers.iter() {
+        while PARKED_ROWS.contains(&expected) {
+            expected += 1;
+        }
         assert_eq!(
-            *n, idx as u64,
-            "kernel syscall numbering must be contiguous from 0 â€” gap or insertion at {idx}"
+            *n, expected,
+            "kernel syscall numbering must be contiguous from 0 (mod PARKED_ROWS) â€” gap or insertion at {expected}"
         );
+        expected += 1;
     }
     assert!(
         !numbers.is_empty(),

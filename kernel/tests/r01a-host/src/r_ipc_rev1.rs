@@ -145,7 +145,7 @@ mod tests {
         let sys = flat(&read_anchor(SYS));
         assert_eq!(
             sys.matches("tcb.pending_send_error=Some(u64::MAX)").count(),
-            2,
+            4 /* Re-aim (ipc-fase2): 2 -> 4 */,
             "arm-site census drifted"
         );
         assert_eq!(

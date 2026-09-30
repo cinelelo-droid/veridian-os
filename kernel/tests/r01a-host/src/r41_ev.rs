@@ -64,11 +64,11 @@ mod tests {
         // widening comments shifted the wrapper +3 — the cited line is
         // now :538.
         // Re-aim (a-init-corr): the F-INIT-1-1 shared helper + refuse
-        // legs shifted the wrapper +21 — the cited line is now :559.
+        // legs shifted the wrapper +21 — the cited line is now :635. /* Re-aim (ipc-fase2): NB arms grew mod.rs — :635 */
         assert_eq!(
             line + 1,
-            559,
-            "virtio_dma_unmap drifted off the cited line :559"
+            635, /* Re-aim (ipc-fase2) */
+            "virtio_dma_unmap drifted off the cited line :635"
         );
     }
 

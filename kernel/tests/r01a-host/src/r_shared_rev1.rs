@@ -114,7 +114,7 @@ mod tests {
 // Re-aim (merge): audit-vfs-1's row lands after this lane's.
 // Re-aim (merge): audit-vfs-1 merged after this lane — its
             // Re-aim (ipc-fase1): NO_RECV_SLOTS (MAX-20) is the new lowest armed refusal.
-            sha.contains("pub const LAPSE_BAND_FLOOR: u64 = SYS_ERR_IPC_NO_RECV_SLOTS;"),
+            sha.contains("pub const LAPSE_BAND_FLOOR: u64 = SYS_ERR_IPC_WOULD_BLOCK;"), /* Re-aim (ipc-fase2): floor = WOULD_BLOCK */
             "LAPSE_BAND_FLOOR no longer names SYS_ERR_IPC_CANCELLED"
         );
         assert!(sha.contains("pub const fn is_lapse_word"), "is_lapse_word missing");
@@ -125,9 +125,9 @@ mod tests {
         assert!(abi::is_lapse_word(abi::SYS_ERR_IPC_TIMEOUT));
         assert!(abi::is_lapse_word(u64::MAX));
         assert!(abi::is_lapse_word(abi::SYS_ERR_MSI_KIND_ABSENT));
-        assert!(!abi::is_lapse_word(u64::MAX - 21)); /* Re-aim (ipc-fase1): MAX-20 is now in-band */
+        assert!(!abi::is_lapse_word(u64::MAX - 22)); /* Re-aim (ipc-fase2): MAX-21 is now in-band */ /* Re-aim (ipc-fase1): MAX-20 is now in-band */
         assert!(!abi::is_lapse_word(0));
-        assert_eq!(abi::LAPSE_BAND_FLOOR, abi::SYS_ERR_IPC_NO_RECV_SLOTS /* Re-aim (ipc-fase1) */);
+        assert_eq!(abi::LAPSE_BAND_FLOOR, abi::SYS_ERR_IPC_WOULD_BLOCK /* Re-aim (ipc-fase2) */ /* Re-aim (ipc-fase1) */);
         // The armed census: every `pub const SYS_ERR_*` line in the
         // shared alphabet resolves to `u64::MAX` or `u64::MAX - N`
         // with N <= 19 — i.e. >= the floor. A below-floor minted
@@ -137,7 +137,7 @@ mod tests {
             .map(str::trim)
             .filter(|l| l.starts_with("pub const SYS_ERR_"))
             .collect();
-        assert_eq!(armed.len(), 20 /* Re-aim (ipc-fase1): +1 NO_RECV_SLOTS */, "SYS_ERR_* alphabet drifted");
+        assert_eq!(armed.len(), 21 /* Re-aim (ipc-fase2): +1 WOULD_BLOCK */ /* Re-aim (ipc-fase1): +1 NO_RECV_SLOTS */, "SYS_ERR_* alphabet drifted");
         for line in &armed {
             let rhs = line
                 .rsplit('=')
@@ -153,7 +153,7 @@ mod tests {
                 .unwrap_or_else(|| panic!("SYS_ERR_* rhs is not a refusal literal: {line}"))
                 .parse()
                 .expect("SYS_ERR_* rhs delta is not a literal");
-            assert!(n <= 20 /* Re-aim (ipc-fase1) */, "{line} mints a refusal BELOW the lapse floor");
+            assert!(n <= 21 /* Re-aim (ipc-fase2): WOULD_BLOCK at MAX-21 joins the armed band */ /* Re-aim (ipc-fase1) */, "{line} mints a refusal BELOW the lapse floor");
         }
         // The generic sentinel rides bare `u64::MAX` (no named
         // const) — the emit census (iii) owns its door-side mints.
@@ -225,7 +225,7 @@ mod tests {
             .map(str::trim)
             .filter(|l| l.starts_with("pub const SYS_ERR_"))
             .collect();
-        assert_eq!(decls.len(), 20 /* Re-aim (ipc-fase1): +1 NO_RECV_SLOTS */, "kernel SYS_ERR_* twin drifted");
+        assert_eq!(decls.len(), 21 /* Re-aim (ipc-fase2): 20 -> 21 */ /* Re-aim (ipc-fase1): +1 NO_RECV_SLOTS */, "kernel SYS_ERR_* twin drifted");
         for line in &decls {
             let rhs = line
                 .rsplit('=')
@@ -241,7 +241,7 @@ mod tests {
                 .unwrap_or_else(|| panic!("kernel SYS_ERR_* rhs not literal: {line}"))
                 .parse()
                 .expect("delta not literal");
-            assert!(n <= 20 /* Re-aim (ipc-fase1) */, "{line} mints a kernel refusal below the floor");
+            assert!(n <= 21 /* Re-aim (ipc-fase2): WOULD_BLOCK at MAX-21 */ /* Re-aim (ipc-fase1) */, "{line} mints a kernel refusal below the floor");
         }
         // Every `return SYS_ERR_*` name in kernel/src resolves to one
         // of the armed decls — nothing returns a refusal the band
@@ -347,8 +347,8 @@ mod tests {
                         .take_while(|c| c.is_ascii_digit())
                         .collect();
                     if let Ok(n) = digits.parse::<u64>() {
-                        // Re-aim (ipc-fase1): MAX-20 armed (NO_RECV_SLOTS) — below-floor starts at 21.
-                        if n >= 21 {
+                        // Re-aim (ipc-fase2): MAX-21 armed (WOULD_BLOCK) — below-floor starts at 22.
+                        if n >= 22 {
                             hits.push(format!("{}:{} `{}`", path.display(), ln + 1, line.trim()));
                         }
                     }
@@ -1332,7 +1332,7 @@ mod tests {
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
 // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-           (248, 157_963 /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr-iommu kernel legs fused at merged tip *//* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs *//* Re-aim (ipc-fase1): +1 file kernel/src/ipc/buffer.rs, +1_131 kernel/src LoC, +5 unsafe — IPC-FASE1 buffer/window/checked-ops/deposit-plan */ /* Re-aim (w7-linux-guest-init): +158 kernel/src LoC — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): 154_341 -> 155_907 /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */ /* Re-aim (w4-bzimage-consumer): +193 — vmx/vmxrun guest-PDPTR/CR0-write machinery */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */ /* Re-aim (class3-r1-corr): +43 kernel/src LoC */ /* Re-aim (merge class-2-r3): recount at merged tip — class3 149,011 + class2-r3 +111 -> 149,122 */ /* Re-aim (class2-r3-corr): +111 kernel/src LoC 149,011 -> 149,122 */ /* Re-aim (merge class-2): recount at merged tip */ /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */ /* Re-aim (class2-r2-corr): +92 kernel/src LoC 148,868 -> 148,960 */ /* Re-aim (a-class2-corr): +115 kernel/src LoC 148,753 -> 148,868 */ /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */ /* Re-aim (w2-sharedframe-d1): +967 kernel/src LoC */ /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 sharedframe_map huge leg + test_create_frame_2m + abi twins *//* Re-aim (ipc-fase1): +5 unsafe */ /* Re-aim (w7-linux-guest-init): +12 unsafe — vmx.rs/vmxrun.rs linux-guest-init legs */ , 633 /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */, 141 /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */) /* Re-aim (w4-bzimage-consumer): +11 unsafe — vmx/vmxrun */ /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,561 */, /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */ /* Re-aim (class3-corr): +18 kernel/src LoC 148,993 -> 149,011 (retained-record + timer-arm edits) */ /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */
+           (248, 158_580 /* Re-aim (ipc-fase2): 157_963 -> 158_580 — NBSEND/NBRECV arms + NB ops */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr-iommu kernel legs fused at merged tip *//* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs *//* Re-aim (ipc-fase1): +1 file kernel/src/ipc/buffer.rs, +1_131 kernel/src LoC, +5 unsafe — IPC-FASE1 buffer/window/checked-ops/deposit-plan */ /* Re-aim (w7-linux-guest-init): +158 kernel/src LoC — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): 154_341 -> 155_907 /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */ /* Re-aim (w4-bzimage-consumer): +193 — vmx/vmxrun guest-PDPTR/CR0-write machinery */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */ /* Re-aim (class3-r1-corr): +43 kernel/src LoC */ /* Re-aim (merge class-2-r3): recount at merged tip — class3 149,011 + class2-r3 +111 -> 149,122 */ /* Re-aim (class2-r3-corr): +111 kernel/src LoC 149,011 -> 149,122 */ /* Re-aim (merge class-2): recount at merged tip */ /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */ /* Re-aim (class2-r2-corr): +92 kernel/src LoC 148,868 -> 148,960 */ /* Re-aim (a-class2-corr): +115 kernel/src LoC 148,753 -> 148,868 */ /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */ /* Re-aim (w2-sharedframe-d1): +967 kernel/src LoC */ /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 sharedframe_map huge leg + test_create_frame_2m + abi twins *//* Re-aim (ipc-fase1): +5 unsafe */ /* Re-aim (w7-linux-guest-init): +12 unsafe — vmx.rs/vmxrun.rs linux-guest-init legs */ , 635 /* Re-aim (ipc-fase2): 633 -> 635 */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */, 141 /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */) /* Re-aim (w4-bzimage-consumer): +11 unsafe — vmx/vmxrun */ /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,561 */, /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */ /* Re-aim (class3-corr): +18 kernel/src LoC 148,993 -> 149,011 (retained-record + timer-arm edits) */ /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */
             "kernel/src recount drifted off merged truth"
 // Re-aim (a-class-rrc-rev-corr)
         );

@@ -2990,6 +2990,7 @@ mod tests {
                 assert_eq!(message.badge, 0xA0);
             }
             ReceiveResult::Blocked => panic!("first sender should be queued"),
+            ReceiveResult::WouldBlock => unreachable!("blocking recv reported WouldBlock"),
         }
         match endpoint.receive(3) {
             ReceiveResult::Received {
@@ -3001,6 +3002,7 @@ mod tests {
                 assert_eq!(message.badge, 0xC0);
             }
             ReceiveResult::Blocked => panic!("third sender should remain queued"),
+            ReceiveResult::WouldBlock => unreachable!("blocking recv reported WouldBlock"),
         }
         assert_eq!(endpoint.send_head(), None);
         assert_eq!(THREADS[1].lock().as_ref().unwrap().tcb.prev_blocked, None);
@@ -3030,6 +3032,7 @@ mod tests {
                 assert_eq!(delivered_msg.words[0], 99);
             }
             SendResult::Blocked => panic!("receiver should be queued"),
+            SendResult::WouldBlock => unreachable!("blocking send reported WouldBlock"),
         }
         assert_eq!(endpoint.recv_head(), None);
         assert_eq!(THREADS[1].lock().as_ref().unwrap().tcb.prev_blocked, None);
@@ -3076,6 +3079,9 @@ mod tests {
                             paired[operation] = Some(receiver_idx);
                         }
                         SendResult::Blocked => {}
+                        SendResult::WouldBlock => {
+                            unreachable!("blocking send reported WouldBlock")
+                        }
                     },
                     2 | 3 => match endpoint.receive(operation) {
                         ReceiveResult::Received {
@@ -3086,6 +3092,9 @@ mod tests {
                             paired[sender_idx] = Some(operation);
                         }
                         ReceiveResult::Blocked => {}
+                        ReceiveResult::WouldBlock => {
+                            unreachable!("blocking recv reported WouldBlock")
+                        }
                     },
                     _ => unreachable!(),
                 }
@@ -11078,6 +11087,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_ipc_corr",
         "r_ipc_fase0", /* Re-aim (ipc-fase0): the model+harness mod admitted sorted */
         "r_ipc_fase1", /* Re-aim (ipc-fase1): the buffer+window mod admitted sorted */
+        "r_ipc_fase2", /* Re-aim (ipc-fase2): the NB doors mod admitted sorted */
         "r_ipc_r1_corr",
         "r_ipc_rev1",
         "r_kvcache_audit1",
@@ -11758,6 +11768,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| iommu-rev-1 |",
         "| ipc-fase0 |", /* Re-aim (ipc-fase0): the model+harness lane row admitted sorted */
         "| ipc-fase1 |", /* Re-aim (ipc-fase1): the buffer+window lane row admitted sorted */
+        "| ipc-fase2 |", /* Re-aim (ipc-fase2): the NB-doors lane row admitted sorted */
         "| ipc-r1-corr |",
         "| ipc-rev-1 |",
         "| kvcache-r1-corr |",
@@ -12125,7 +12136,7 @@ pub fn current_value(key: &str) -> &'static str {
         // u17 help row.
         "help:cmp" => "cmp [-s] <a> <b> - byte compare",
         // kernel/src recount (246, 149_637, 574, 138). /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 149_582 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 149_631 -> 149_631 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 149_582 -> 149_631 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
-        "recount:kernel_loc" => "157_963"  /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */,
+        "recount:kernel_loc" => "158_580"  /* Re-aim (ipc-fase2): +617 kernel/src LoC — SYS_NBSEND/NBRECV arms + NB checked ops + endpoint send_nb/receive_nb */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */,
         "recount:kernel_loc" => "156_715" /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (corr-w8-sparse-init-null): live recount at corr head — union tip 157,963 +17 (vmx.rs EFER union arm forward+re-derive lines) */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr legs at merged tip */ /* Re-aim (merge-w7-sf-dma-unbind): live recount at merged tip — iommu-merge tip 155,562 + dma-unbind chain union (+345) */,
         "recount:kernel_loc" => "156_110" /* Re-aim (corr-w7-linux-guest-init): live recount at corr tip — merged union tip 157_963 /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ + fused union legs + F-W7LGI-REV-3 EFER arm (+17 vmx.rs) */,
         "recount:kernel_loc" => "156_715" /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr legs at merged tip */ /* Re-aim (merge-w7-sf-dma-unbind): live recount at merged tip — iommu-merge tip 155,562 + dma-unbind chain union (+345) */,
@@ -14973,3 +14984,13 @@ pub mod r_rev_ipc_fase1;
 // kernel/logs/solo-integration/corr-ipc-fase1.cmd.txt. Decl appended
 // at END — every prior END-reaching reader carries the
 pub mod r_corr_ipc_fase1;
+// `r_ipc_fase2` — lane `ipc-fase2` (IPC Fase 2): the non-blocking
+// doors SYS_NBSEND (row 89)/SYS_NBRECV (row 90) + SYS_ERR_IPC_WOULD_BLOCK
+// (MAX-21) — deliver-or-refuse semantics with the caller never parked;
+// row 88 parked under the sibling lane's SYS_IRQ_CONTROL reservation;
+// the reply leg's never-blocking shape confirmed + pinned. ADR at
+// docs/adr/IPC-FASE2.md; pins at
+// kernel/tests/r01a-host/src/r_ipc_fase2.rs; lane doc at
+// docs/tracku/IPC_FASE2.md; sidecar at
+// kernel/logs/solo-integration/ipc-fase2.cmd.txt. Decl appended at END.
+pub mod r_ipc_fase2;
