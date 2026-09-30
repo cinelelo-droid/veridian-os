@@ -125,3 +125,27 @@ $ cd /tmp/wt-corr-ins && bash tools/check-abi-freeze.sh
     descendants cannot cover a replayed-commit violation). Not this
     lane's drift; flagged to the orchestrator for rebase-or-accept.
     FAIL: 1 of 9 manifest-touching commit(s) carry uncovered drift
+
+=== UPSTREAM REBASE (orchestrator rebase of rev/w9-iommu-nested-shadow) ===
+
+The rev head was rewritten (3af2aca19 -> 5ef428a63) adding the §8
+amendment file docs/ring0/decisions/A-W9INS-DOC-REORDER.md naming the
+positional drift — the carried abi-freeze violation is CLOSED
+upstream. This branch replayed on top; no content delta to the corr
+fixes. One admit-list append was required: r_evid_rev1's
+notes_pinned naming bound now admits A-W9INS-DOC-REORDER.md's
+"Surface touched" section (Re-aim-marked, same convention as every
+prior amendment file).
+
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/tmp/wt-corr-ins \
+    cargo test --manifest-path /tmp/wt-corr-ins/kernel/tests/r01a-host/Cargo.toml --lib
+    test result: ok. 7733 passed; 0 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 9.72s
+
+$ cd /tmp/wt-corr-ins && bash tools/check-abi-freeze.sh
+    PASS (bound proof @ 42b1ae87348b) (amendment-backed drift):
+    26 drifted row(s) covered by 3 new marker(s)
+    PASS: no manifest-touching commits since latest gated manifest
+    commit 42b1ae87348b — provenance walk empty
+    PASS: frozen surface identical to committed manifest
+    (regen provenance verified) — exit 0, FULL PASS
