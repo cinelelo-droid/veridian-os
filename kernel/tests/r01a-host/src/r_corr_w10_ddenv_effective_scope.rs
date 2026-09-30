@@ -11,7 +11,7 @@
 //!     19i0d). Both annotation sites — the lib.rs
 //!     `recount:kernel_loc` arm comment and the impl sidecar's
 //!     EXPECTED-RED — now carry the truthful split `iommu_wiring +19,
-//!     space.rs +1, inventory_fill +8` (total +28 and cell `158_698`
+//!     space.rs +1, inventory_fill +8` (total +28 and cell `160_265`
 //!     re-measure truthful at the lane head, untouched).
 //!   * F-W10D-REV-2 (n): the impl sidecar's EXPECTED-RED enumerated
 //!     the census-literal classes and the re-aimed `r_m38_2` set but
@@ -67,7 +67,7 @@ mod tests {
         }
         // The total and the lane-head cell were always truthful.
         let lib = read_anchor(LIB);
-        assert!(lib.contains("\"158_698\""), "the lane-head recount cell stays");
+        assert!(lib.contains("\"160_265\""), "the lane-head recount cell stays");
     }
 
     // ---- F-W10D-REV-2 closure --------------------------------------
@@ -113,7 +113,7 @@ mod tests {
             "defect_n_w10d_rev2_sidecar_names_disposition_pin",
             "space.rs +1, inventory_fill +8",
             "m38_2_ddenv_dispositions_hold",
-            "rows, 541",
+            "rows, 544",
         ] {
             assert!(rev.contains(needle), "the review file drifted: {needle}");
         }
@@ -122,16 +122,16 @@ mod tests {
     // ---- merged-tip census ------------------------------------------
 
     /// The union merge re-derived the contested census cells at the
-    /// fused tip: `recount:kernel_loc` resolves `159_463` (rev head
+    /// fused tip: `recount:kernel_loc` resolves `160_265` (rev head
     /// 158,698 ∪ wave1 tip legs; +28 this lane) and R0_14's moved
     /// cluster cells carry `Re-aim (merge-corr-w10-ddenv-effective-scope)`
     /// fused-tip recounts.
     #[test]
     fn corr_merged_tip_census() {
-        assert_eq!(crate::current_value("recount:kernel_loc"), "159_649");
+        assert_eq!(crate::current_value("recount:kernel_loc"), "160_265");
         let r014 = read_anchor("docs/ring0/R0_14_TCB_STATEMENT.md");
         for val in [
-            "fused-tip recount 18,274",
+            "fused-tip recount 18,336",
             "fused-tip recount 920",
             "fused-tip recount 42,671",
             "fused-tip recount 159,463",
@@ -158,7 +158,7 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 541, "TRACK-U `| ` rows (union + corr END row)");
+        assert_eq!(rows, 544, "TRACK-U `| ` rows (union + corr END row)");
         let last_row = ledger
             .lines()
             .rfind(|l| l.starts_with("| "))

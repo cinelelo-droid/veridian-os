@@ -118,6 +118,56 @@ fn deliver(w: &World) {
     th.blocked = false;
 }
 
+/// IPC-FASE2 — the `SYS_NBSEND` poll's outcomes.
+pub const NB_DELIVERED: u64 = 0;
+pub const NB_REFUSED: u64 = 1;
+pub const NB_WOULD_BLOCK: u64 = 2;
+
+/// IPC-FASE2 — `send_nb`: consult → pop-or-would-block under ONE queue
+/// hold. The window veto refuses identically (`NB_REFUSED`); an empty
+/// queue resolves `NB_WOULD_BLOCK` WITHOUT any mutation — no node
+/// queued, no TCB stamped, no deadline armed. Only a live, fitting
+/// head delivers (the deliver pipeline verbatim).
+fn nb_deliver(w: &World) -> u64 {
+    let mut q = w.q.lock().unwrap();
+    if let Some(head) = q.front() {
+        let fits = match w.threads[head.owner].lock().unwrap().window {
+            None => true,
+            Some(cap) => SEND_CAPS <= cap,
+        };
+        if !fits {
+            w.refused.fetch_add(1, Ordering::SeqCst);
+            return NB_REFUSED;
+        }
+    }
+    let Some(wait) = q.pop_front() else {
+        return NB_WOULD_BLOCK;
+    };
+    drop(q);
+    if wait.state.swap(W_POPPED, Ordering::SeqCst) != W_QUEUED {
+        return NB_WOULD_BLOCK; // dead link — the poll refuses too.
+    }
+    let ok = {
+        let th = w.threads[wait.owner].lock().unwrap();
+        th.generation == wait.owner_gen
+            && th.bound.as_ref().map(|b| b.seq) == Some(wait.seq)
+            && th.blocked
+            && th.flag_timeout.is_none()
+            && th.flag_cancelled.is_none()
+    };
+    if !ok {
+        wait.state.store(W_DETACHED, Ordering::SeqCst);
+        return NB_DELIVERED; // popped live → handed to the revalidation.
+    }
+    wait.caps_installed.fetch_add(1, Ordering::SeqCst);
+    wait.committed.store(1, Ordering::SeqCst);
+    wait.state.store(W_PENDING, Ordering::SeqCst);
+    let mut th = w.threads[wait.owner].lock().unwrap();
+    th.pending = Some(wait);
+    th.blocked = false;
+    NB_DELIVERED
+}
+
 /// Timer drain: flag+ready a still-blocked bound wait; the deferred
 /// (object, seq) purge consults the thread's CURRENT binding.
 fn timeout(w: &World, t: usize) {
@@ -326,5 +376,63 @@ fn loom_window_veto_never_alters_queue() {
                 );
             }
         }
+    });
+}
+
+/// IPC-FASE2 — two `SYS_NBSEND` polls race one queued receiver next
+/// to the wake-class adversaries. The pop-or-would-block decision is
+/// atomic under the queue hold: at most one poll may deliver; a
+/// would-blocked one never queued, stamped, or parked a caller (I8 —
+/// the poll's only evidence is its own outcome).
+#[test]
+fn loom_nb_poll_is_deliver_or_refuse_atomic() {
+    let mut b = loom::model::Builder::new();
+    b.max_threads = 7;
+    b.preemption_bound = Some(4);
+    b.check(|| {
+        let receiver = Arc::new(Wait {
+            owner: 0,
+            seq: 1,
+            owner_gen: 0,
+            state: AtomicU64::new(W_QUEUED),
+            caps_installed: AtomicU64::new(0),
+            committed: AtomicU64::new(0),
+        });
+        let w = Arc::new(World {
+            threads: vec![Mutex::new(TcbInner {
+                generation: 0,
+                bound: Some(receiver.clone()),
+                blocked: true,
+                flag_timeout: None,
+                flag_cancelled: None,
+                pending: None,
+                window: None,
+            })],
+            q: Mutex::new(VecDeque::from([receiver])),
+            refused: AtomicU64::new(0),
+        });
+        let wd = w.clone();
+        let poller1 = thread::spawn(move || nb_deliver(&wd));
+        let wd = w.clone();
+        let poller2 = thread::spawn(move || nb_deliver(&wd));
+        let wa = w.clone();
+        let adversary = thread::spawn(move || {
+            timeout(&wa, 0);
+            suspend(&wa, 0);
+        });
+        let wc = w.clone();
+        let consumer = thread::spawn(move || consume(&wc, 0));
+        let o1 = poller1.join().unwrap();
+        let o2 = poller2.join().unwrap();
+        adversary.join().unwrap();
+        consumer.join().unwrap();
+        audit(&w);
+        // I8/atomicity: one queued node can satisfy at most ONE poll —
+        // the other must have seen would-block (the pops serialize
+        // inside the same hold the consults run under).
+        assert!(
+            !(o1 == NB_DELIVERED && o2 == NB_DELIVERED),
+            "two NB polls delivered off one queued wait"
+        );
     });
 }

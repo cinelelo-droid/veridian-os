@@ -245,15 +245,15 @@ mod tests {
         assert_eq!(
             sc.matches("let dst_words = &mut msg.words[1..(1 + extra_words)];")
                 .count(),
-            2,
+            3, /* Re-aim (ipc-fase2): +1 — SYS_NBSEND declared-length copy bound */
             "declared-length copy bound moved (SYS_SEND + SYS_CALL) — re-audit F-DOOR2-1/-2"
         );
         assert_eq!(
             // Re-aim (ipc-fase1): each of SYS_SEND + SYS_CALL now has a
             // buffered-envelope leg and a legacy leg — both publish the
-            // same declared length, 2→4 sites.
+            // same declared length, 2→6 sites.
             sc.matches("msg.info.length = 1 + extra_words;").count(),
-            4,
+            6, /* Re-aim (ipc-fase2): +2 — NBSEND buffered+legacy legs */
             "declared-length publication moved"
         );
     }

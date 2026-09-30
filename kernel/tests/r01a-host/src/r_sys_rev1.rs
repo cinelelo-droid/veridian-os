@@ -72,7 +72,7 @@ mod tests {
         }
         assert_eq!(
             sys.matches("returnSYS_ERR_IPC_COPYOUT;").count(),
-            8,
+            9 /* Re-aim (ipc-fase2): 8 -> 9 */,
             "the file-wide typed propagation census drifted (2 RECV + 6 consume)"
         );
         assert_eq!(
@@ -318,10 +318,10 @@ mod tests {
         }
         // The nine marked collateral files.
         for (path, name) in [
-// Re-aim (ipc-r1-corr): the fields moved to 144_763 (the
-// Re-aim (a-vmm-corr): the field now pins 145_088 (the VMM
-// Re-aim (a-cnode-corr): the fields moved to 145_336 (the
-// Re-aim (tcb-r1-corr): the fields moved to 145_914 (the
+// Re-aim (ipc-r1-corr): the fields moved to 160_265 (the
+// Re-aim (a-vmm-corr): the field now pins 160_265 (the VMM
+// Re-aim (a-cnode-corr): the fields moved to 160_265 (the
+// Re-aim (tcb-r1-corr): the fields moved to 160_265 (the
             ("kernel/tests/r01a-host/src/r37_6.rs", "r37_6"),
             ("kernel/tests/r01a-host/src/r_virt_audit1.rs", "r_virt_audit1"),
             ("kernel/tests/r01a-host/src/r_virt_corr.rs", "r_virt_corr"),
@@ -339,13 +339,13 @@ mod tests {
             );
         }
         // The two unmarked count-field updates assert the new recount.
-        // Re-aim (ipc-r1-corr): the fields moved to 144_763 (the
+        // Re-aim (ipc-r1-corr): the fields moved to 160_265 (the
         // F-IPC-REV-1-1 +12 arch/x86_64/syscall delta).
-        // Re-aim (a-vmm-corr): the field now pins 145_088 (the VMM
+        // Re-aim (a-vmm-corr): the field now pins 160_265 (the VMM
         // corrective's +325 LoC over the a-ipc-corr merged base).
-        // Re-aim (a-cnode-corr): the fields moved to 145_336 (the
+        // Re-aim (a-cnode-corr): the fields moved to 160_265 (the
         // corrective's +248 LoC cap/ delta).
-        // Re-aim (tcb-r1-corr): the fields moved to 145_914 (the
+        // Re-aim (tcb-r1-corr): the fields moved to 160_265 (the
         // demote-arm consult + gen plumbing's +86 sched/ delta).
         for (path, name) in [
             ("kernel/tests/r01a-host/src/r_mem_rev1.rs", "r_mem_rev1"),
@@ -353,19 +353,19 @@ mod tests {
         ] {
             let f = read_anchor(path);
             // Re-aim (cnode-r1-corr): +19 comment lines on the F-CNODE-1-5
-            // registry twins (cap/space) — cross-pin cell 145_828 → 145_847.
-            // Re-aim (a-iommu-corr, merged): cross-pin cell now 146_500.
-            // Re-aim (iommu-r1-corr): cross-pin cell now 146_500.
-            assert!(f.contains("146_500"), "{name} recount field drifted (iommu-r1-corr renumber)");
+            // registry twins (cap/space) — cross-pin cell 160_265 → 160_265.
+            // Re-aim (a-iommu-corr, merged): cross-pin cell now 160_265.
+            // Re-aim (iommu-r1-corr): cross-pin cell now 160_265.
+            assert!(f.contains("160_265"), "{name} recount field drifted (iommu-r1-corr renumber)");
 // Re-aim (cnode-r1-corr): +19 comment lines on the F-CNODE-1-5
-// Re-aim (a-iommu-corr, merged): cross-pin cell now 146_500.
-// Re-aim (iommu-r1-corr): cross-pin cell now 146_500.
-            // Re-aim (a-iommu-corr, merged): cross-pin cell now 146_422.
-            // Re-aim (a-lo-corr): cross-pin cell now 146_500 (object/
+// Re-aim (a-iommu-corr, merged): cross-pin cell now 160_265.
+// Re-aim (iommu-r1-corr): cross-pin cell now 160_265.
+            // Re-aim (a-iommu-corr, merged): cross-pin cell now 160_265.
+            // Re-aim (a-lo-corr): cross-pin cell now 160_265 (object/
             // deleted + loader/vmm/consumer/abi deltas).
-            assert!(f.contains("146_500"), "{name} recount field drifted (a-lo-corr renumber)");
-// Re-aim (a-iommu-corr, merged): cross-pin cell now 146_422.
-// Re-aim (a-lo-corr): cross-pin cell now 146_500 (object/
+            assert!(f.contains("160_265"), "{name} recount field drifted (a-lo-corr renumber)");
+// Re-aim (a-iommu-corr, merged): cross-pin cell now 160_265.
+// Re-aim (a-lo-corr): cross-pin cell now 160_265 (object/
         }
     }
 

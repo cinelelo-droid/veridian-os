@@ -169,6 +169,7 @@ mod tests {
                 assert_eq!(receiver_idx, 0)
             }
             SendResult::Blocked => panic!("bound waiter must pop"),
+            SendResult::WouldBlock => unreachable!("blocking send never resolves would-block"),
         }
         assert_eq!(ep.pop_recv().map(|p| p.idx), None);
         // The peer record is single-shot for the commit leg.
@@ -201,6 +202,7 @@ mod tests {
                 assert_eq!(receiver_idx, 1)
             }
             SendResult::Blocked => panic!("live waiter must deliver"),
+            SendResult::WouldBlock => unreachable!("blocking send never resolves would-block"),
         }
     }
 
@@ -220,6 +222,7 @@ mod tests {
                 assert_eq!(receiver_idx, 0)
             }
             SendResult::Blocked => panic!("receiver was queued"),
+            SendResult::WouldBlock => unreachable!("blocking send never resolves would-block"),
         }
         // A cancel mark arriving now names a dead instance: the
         // identity-keyed purge refuses (0 is no longer bound here).
@@ -377,6 +380,7 @@ mod tests {
                 assert_eq!(receiver_idx, 1)
             }
             SendResult::Blocked => panic!("the bound waiter must deliver"),
+            SendResult::WouldBlock => unreachable!("blocking send never resolves would-block"),
         }
         // ep_b keeps its live binding and delivers thread 0 once.
         assert_eq!(ep_b.pop_recv().map(|p| p.idx), Some(0));

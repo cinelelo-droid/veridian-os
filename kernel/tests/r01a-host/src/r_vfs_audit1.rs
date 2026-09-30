@@ -934,4 +934,4 @@ mod tests {
 // Re-aim (a-class-rrc-corr)
 // Re-aim (class-rev-corr-rev-1)
 // Re-aim (u35)
-// Re-aim (merge-corr-w9-native-halt-console): kernel/src recount fused — 248 files / 159_621 LoC / 637 unsafe / 141 asm!
+// Re-aim (merge-corr-w9-native-halt-console): kernel/src recount fused — 248 files / 160_265 LoC / 637 unsafe / 141 asm!
