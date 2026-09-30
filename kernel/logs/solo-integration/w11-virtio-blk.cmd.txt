@@ -1,0 +1,116 @@
+TIMESTAMP: 2026-09-30T15:20Z
+RUNNER:    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --cpu host --smp 1 --memory 512 --release --run-root /tmp/w11-run2 --log kernel/logs/w11-virtio-blk/carrier-release.host-smp1-m512.log
+           (first invocation ran the full build leg; the recorded
+           canonical run reused its ESP via --skip-build on the same
+           run-root — identical staged image. An earlier attempt
+           (v1-spandeny) pre-dates the stage_span bump and is kept
+           as the artifact of record for it.)
+BASE:      merge-sweep(ddenv) 14512ff9d, then merged onto
+           origin/wave1/integration 4a50e8145 per the architect
+           directive — union of TRACK-U END rows + lib.rs END
+           decls (clerical append conflicts; markers stripped incl.
+           ||||||| diff3 variants).
+BRANCH:    feat/w11-virtio-blk
+COMMITS:   (see git log feat/w11-virtio-blk)
+VERDICT:   DEVICE-PRESENT + PARKED-PROBE — the virtio-blk device is
+           on the guest PCI bus verbatim
+           ([vmm_smoke] w11 virtio-blk present: pci 00:02.0 id
+           0x1042, preceded by w11 flat window gva=0x100000000000
+           len=0x3400000 + w11 disk committed sectors=16384), and
+           guest boot is UNREGRESSED vs the w9 lane — the log parks
+           at the identical `Calibrating delay loop...` first-tick
+           bound. The guest-side `virtio_blk`/`vda` probe line is
+           PARKED, blocker verbatim: the guest needs a timer tick
+           to advance past delay calibration into PCI bus
+           enumeration — LAPIC LVT is the w10-guest-tick lane's
+           live scope. Nothing guest-visible fabricated.
+
+SCOPE
+ - vmm_smoke/src/virtio/blk.rs (new, forbid(unsafe_code), no_std,
+   no alloc): the §5.2 blk model on the existing 31.1 transport +
+   split-virtqueue engine — BLK_PCI_ID 0x1042, class 0x01_00_00,
+   one requestq, §5.2.4 cfg image (capacity only, every
+   feature-gated field zero), BLK_FEATURES = TRANSPORT|FLUSH,
+   request state machine IN/OUT/FLUSH/GET_ID, routed violations →
+   named BlkError + DEVICE_NEEDS_RESET, backend failure → S_IOERR
+   completion; BlkBackend trait (capacity/read/write/flush/serial);
+   set_mem_gap leg hook: descs overlapping a leg-declared unbacked
+   GPA range fail BlkError::MemGap.
+ - vmm_smoke/src/virtio/mod.rs: pub mod blk (+ doc bullet).
+ - vmm_smoke/src/linux_leg.rs: mechanism-1 CF8/CFC PCI host bridge
+   (device at 00:02.0, sub-dword CFC offset fold, dead-bus default);
+   BAR3 internal pin at ram_size with guest-written base shadowed
+   bit-faithfully on read-back + real frame committed on write;
+   flat guest-RAM VA window W11_GVA_BASE=0x0000_1000_0000_0000 —
+   zero-fill + authored caps mapped AT MINT TIME while still at
+   root slots, payload-window member caps post-commit via
+   cptr+(j<<12); the kernel member's index-0 page (KERNEL_GPA) is
+   unresolvable post-hoc (nested index-0 shares the containing
+   CNode's cptr — cptr_has_remaining_bits stops the walk) so it is
+   covered by a scratch frame for slice liveness, GpaMap::read
+   short-stops on it (hole_gpa), and the model's mem_gap refuses
+   overlapping descriptors; GpaMap::read re-pointed through the
+   window when live (SYS_FRAME_UNMAP tears every caller mapping —
+   the legacy map→copy→unmap census path cannot coexist); notify
+   page gmem-mapped lazily on first NPF (bounded 8, logged) +
+   per-exit requestq poll gated on queue enabled + !NEEDS_RESET;
+   MSI-X Inject{addr,data} → vm_inject_interrupt(vm, data&0xFF);
+   generated scratch disk 4×2MiB grant-band frames at W11_DISK_VA
+   (zero + 0x55AA MBR + VERIDIAN-W11-PTVBLK tag — scratch device
+   for the probe leg, not a rootfs).
+ - kernel/tests/r01a-host/src/r_w11_virtio_blk.rs (new, 25 pins):
+   identity/devcfg bounds, feature set + negotiation order incl.
+   FeaturesRejected on unoffered bits, IN/OUT/FLUSH/GET_ID
+   request→response, multi-desc + indirect-table chains, used-ring
+   {id,len} + MSI-X Inject/Masked/Unmapped decisions, every routed
+   violation (unknown/gated type, FLUSH-without-feature,
+   FLUSH-with-data, header/status/direction shapes, non-512
+   payload, sector-past-capacity, chain-too-short, MemGap overlap,
+   engine Queue(..) passthrough), backend S_IOERR completion,
+   reset recovery.
+ - kernel/tests/r01a-host/src/lib.rs: pub mod r_w11_virtio_blk;
+   at END.
+ - TRACK-U-NATIVE-USERLAND.md: +1 END row.
+ - docs/adr/W11_VIRTIO_BLK.md + docs/tracku/W11_VIRTIO_BLK.md (new).
+ - kernel/logs/w11-virtio-blk/: carrier-release log + cmd.txt +
+   v1-spandeny artifact.
+ - init/src/loader.rs: vmm_smoke stage_span.limit 3954→3958 (the
+   w11 legs grew the ELF 4 PT_LOAD pages — demand 70), re-aim
+   comment per w9 pattern.
+ - .gitignore: w11 lane log block (same shape as w9's).
+ - Wire surface untouched — no ABI/§8 amendment, no manifest
+   rebake, zero kernel/src bytes (vmm_smoke is test-domain; the
+   loader span is infra bookkeeping).
+
+ENV PROBE (KVM-Intel legs)
+ /dev/kvm rw; kvm_intel nested=Y; QEMU on this box; OVMF_CODE_4M/
+ VARS staged under the run-root. Guest payload: Alpine vmlinuz-virt
+ bzImage + minimal static-busybox initramfs staged at
+ target/linux-guest/{bzImage,initramfs.cpio}.
+
+KVM-INTEL EVIDENCE — verbatim (carrier-release.host-smp1-m512.log)
+ flat window + disk + device-present legs:
+   [vmm_smoke] w11 flat window gva=0x100000000000 len=0x3400000
+   [vmm_smoke] w11 disk committed sectors=16384
+   [vmm_smoke] w11 virtio-blk present: pci 00:02.0 id 0x1042
+ guest boot depth (unregressed vs w9):
+   [guest] [    0.000000] Calibrating delay loop...
+ absent from the log: "w11 window map failed", "w11 bar3 collide",
+   virtio_blk, vda (probe unreached — tick bound, w10's scope).
+ span-deny artifact (v1, pre-bump):
+   [loader] staging demand 70 exceeds declared span 3888..3954; denied
+
+GATES:
+ - host suite: cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+     cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+     → r_w11_virtio_blk::* 25/25 ok at merged tip; suite otherwise
+     red on sibling-lane census literals only (span/rows/driver-
+     domains pins — the lane's own stage_span bump + END-appends
+     are the integrator-owned drift class; not chased per the
+     lane-brief convention).
+ - abi-freeze: bash tools/check-abi-freeze.sh → PASS (frozen
+   surface identical; ipc-fase2's merged rows amendment-covered).
+ - cargo check -p vmm_smoke --target x86_64-unknown-none → clean.
+ - KVM leg: device presented verbatim (lines above); guest boot
+   unregressed to the w9 delay-loop park; probe line parked on
+   the w10 tick bound.
