@@ -10980,6 +10980,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_ipc_fase2", /* Re-aim (corr-ipc-fase2): corr pin mod admitted sorted */
         "r_corr_ipc_fase3", /* Re-aim (ipc-fase3-corr): corr pin mod admitted sorted */
         "r_corr_w10_ddenv_effective_scope", /* Re-aim (corr-w10-ddenv-effective-scope): corr pin mod admitted sorted */
+        "r_corr_w10_guest_tick", /* Re-aim (corr-w10-guest-tick): corr pin mod admitted sorted */
         "r_corr_w11_hpet_ioapic", /* Re-aim (corr-w11-hpet-ioapic): corr pin mod admitted sorted */
         "r_corr_w11_virtio_blk", /* Re-aim (corr-w11-virtio-blk): corr pin mod admitted sorted */
         "r_corr_w12_pit_rtc", /* Re-aim (corr-w12-pit-rtc): corr pin mod admitted sorted */
@@ -11431,6 +11432,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_vmm_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_vmm_rev1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_w10_ddenv_effective_scope", /* Re-aim (w10-ddenv-effective-scope): lane pin mod admitted sorted */
+        "r_w10_guest_tick", /* Re-aim (corr-w10-guest-tick): F-W10GT-REV-7 resort — lane pin mod sits between ddenv and hpet */
         "r_w11_hpet_ioapic", /* Re-aim (w11-hpet-ioapic): lane pin mod admitted sorted */
         "r_w11_virtio_blk", /* Re-aim (corr-w11-virtio-blk): lane pin mod admitted — F-W11VB-REV-4 closure */
         "r_w12_pit_rtc", /* Re-aim (w12-pit-rtc): lane pin mod admitted sorted */
@@ -11468,7 +11470,6 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w8_sparse_init_null", /* Re-aim (w8-sparse-init-null): this lane's pin mod admitted sorted */
         "r_w9_iommu_nested_shadow", /* Re-aim (w9-iommu-nested-shadow): lane pin mod admitted sorted */
         "r_w9_native_halt_console", /* Re-aim (w9-native-halt-console): this lane's pin mod admitted sorted */
-        "r_w10_guest_tick", /* Re-aim (w10-guest-tick): this lane's pin mod admitted sorted */
         "r_wave4_corr",
         "r_wave4_corr_rev1", /* Re-aim (wave4-corr-rev1): successor admits */
         "r_wave4_r2_corr", /* Re-aim (wave4-r2-corr): successor admits */
@@ -12063,6 +12064,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| w1-reclaim-thread |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         "| w1-vmx-exec-kvm |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (merge-w1-vmx-exec-kvm): lane ledger row admitted sorted */
         "| w10-ddenv-effective-scope |", /* Re-aim (w10-ddenv-effective-scope): lane ledger row admitted sorted */
+        "| w10-guest-tick |", /* Re-aim (corr-w10-guest-tick): F-W10GT-REV-7 resort — lane row sits between ddenv and hpet */
+        "| w10-guest-tick-corr |", /* Re-aim (corr-w10-guest-tick): corr ledger row admitted sorted */
         "| w10-guest-tick-rev |", /* Re-aim (rev-w10-guest-tick): review ledger row admitted sorted */
         "| w11-hpet-ioapic |", /* Re-aim (w11-hpet-ioapic): lane ledger row admitted sorted */
         "| w11-hpet-ioapic-corr |", /* Re-aim (corr-w11-hpet-ioapic): corr ledger row admitted sorted */
@@ -12103,7 +12106,6 @@ pub fn successor_admits(label: &str) -> bool {
         "| w8-sparse-init-null |", /* Re-aim (w8-sparse-init-null): this lane's ledger row admitted sorted */
         "| w9-iommu-nested-shadow |", /* Re-aim (w9-iommu-nested-shadow): lane ledger row admitted sorted */
         "| w9-native-halt-console |", /* Re-aim (w9-native-halt-console): this lane's ledger row admitted sorted */
-        "| w10-guest-tick |", /* Re-aim (w10-guest-tick): this lane's ledger row admitted sorted */
         "| wave-4-rev |",
         "| wave-a-c1 |", /* Re-aim (wave-a-c1): this lane's row admitted sorted */
         "| wave-a-c2 |", /* Re-aim (wave-a-c2): this lane's row admitted sorted */
@@ -15509,3 +15511,25 @@ pub mod r_rev_w12_virtio_net;
 // successor_admits hatch.
 pub mod r_corr_w12_virtio_net;
 
+
+// Lane `corr-w10-guest-tick` -- the corrective leg closing all
+// eleven findings of review `rev-w10-guest-tick` (PR #145, REVISE
+// 0c/0M/7m/4n, docs/reviews/REVIEW_W10_GUEST_TICK.md) at
+// corr/w10-guest-tick off rev head 6535ff3ec fused with
+// wave1/integration: F-1/F-2 re-aim the lane doc and sidecar to the
+// committed v18 census (7 `w10 inject vec=0xec` lines, the `w10 icr`
+// arm parked run-unproven); F-3 carries the reflected exception's
+// error code end-to-end (vm.rs `reported_exception` +
+// intr-info bit 11 + VMCS 0x4018); F-4 reorders the leg to
+// consume-on-commit (peek to pick, take behind inject-ok, IRQ0
+// inside the IF gate); F-5 restores the real 8254 quantum
+// (`PIT2_TICKS_PER_EXIT = 11_932` raw, ~11 service grains/exit) and
+// re-aims the ADR's false cadence-retired claim; F-6 wraps periodic
+// TMCCT modulo the reload; F-7 resorts the impl's MODS/ROWS admits;
+// nits close ch1-misroute, the armed-empty phantom, modes 6/7, and
+// the APIC_BASE bit-11 gate. The eleven defect_*_w10gt_rev* pins
+// flip green with zero review-file edits.
+// Pins at kernel/tests/r01a-host/src/r_corr_w10_guest_tick.rs;
+// lane doc docs/tracku/W10_GUEST_TICK_CORR.md; sidecar
+// kernel/logs/solo-integration/corr-w10-guest-tick.cmd.txt.
+pub mod r_corr_w10_guest_tick;

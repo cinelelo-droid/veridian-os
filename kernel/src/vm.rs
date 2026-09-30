@@ -560,6 +560,9 @@ pub struct VcpuObject {
     pub staged_io_intercepts: heapless::Vec<(u16, u8), MAX_IO_INTERCEPTS>,
     /// §2.4 staged interrupt vector for VMX (applied at vmlaunch in 14.3).
     pub staged_inject: Option<u8>,
+    /// The last run exit's `(vector, error_code)` — the next entry's
+    /// intr-info pairs the code (F-W10GT-REV-3).
+    pub reported_exception: Option<(u8, Option<u32>)>,
     /// §9.4 pause marker: set by `Vcpu::pause`; consumed by the next `run`.
     /// For VMX/SVM this also stages an HLT/MTF intercept to be applied at
     /// the vCPU entry (real hardware execution is host-gated in A3).
@@ -1346,10 +1349,7 @@ impl VmObject {
     /// while a run is in flight.
     pub fn inject_interrupt_vcpu(vcpu: &mut VcpuObject, vector: u8) -> Result<(), VmmError> {
         match &mut vcpu.backend_state {
-            VcpuBackendState::ModelOnly { .. } => {
-                vcpu.staged_inject = Some(vector);
-                Ok(())
-            }
+            VcpuBackendState::ModelOnly { .. } => { vcpu.staged_inject = Some(vector); Ok(()) }
             #[cfg(feature = "hypervisor-svm")]
             VcpuBackendState::Svm { vmcb, .. } => {
                 // Vector goes to the dedicated `int_vector` field; INT_CTL
@@ -1362,13 +1362,10 @@ impl VmObject {
                     .map_err(|_| VmmError::InvalidVector)?;
                 Ok(())
             }
+            // VMCS entry-intr-info is written at vmlaunch (A3); the VMCS
+            // cannot be `vmwrite`-d without a loaded session.
             #[cfg(feature = "hypervisor-vmx")]
-            VcpuBackendState::Vmx { .. } => {
-                // VMCS entry-intr-info is written at vmlaunch (A3); the
-                // VMCS cannot be `vmwrite`-d without a loaded session.
-                vcpu.staged_inject = Some(vector);
-                Ok(())
-            }
+            VcpuBackendState::Vmx { .. } => { vcpu.staged_inject = Some(vector); Ok(()) }
             #[allow(unreachable_patterns)]
             _ => Err(VmmError::BackendNotCompiled("no vcpu backend compiled")),
         }
@@ -1639,12 +1636,19 @@ impl VcpuObject {
         // latch above already covered the whole in-flight span; these
         // records are separate from it and belong to the entry commit.
         if result.is_ok() {
-            // A-36-1: an entry-consumed kick returns `Ok(VmExit::Kick)`
-            // having dispatched no backend — §9.5 currency records stay
-            // unwritten exactly as for a refused arm (a kick consumed at
-            // the SVM exit fold did run `vmrun` and records normally).
-            if entered_backend {
-                unsafe {
+            unsafe {
+                // F-W10GT-REV-3 (corr-w10-guest-tick): the exception's
+                // error code rides the vCPU so the next entry's
+                // intr-info pairs it (the doors carry the vector only).
+                (*vcpu).reported_exception = match result {
+                    Ok(VmExit::Exception { vector, error_code }) => {
+                        Some((vector, error_code.map(|c| c as u32)))
+                    }
+                    _ => None,
+                };
+                // A-36-1: an entry-consumed kick returns
+                // `Ok(VmExit::Kick)` — §9.5 currency stays unwritten.
+                if entered_backend {
                     (*vcpu).last_cpu = Some(cpu);
                     (*vcpu).ever_entered = true;
                     record_run_cpu(&*vm, &*gmem, cpu);
@@ -2592,17 +2596,13 @@ fn svm_vcpu_run(
     // latched `irq_injection.pending_vector` (and already armed the
     // VMCB); re-arm idempotently so control ops between runs win.
     let pending = unsafe { (*vm).irq_injection.pending_vector };
-    match pending {
-        Some(vector) => {
-            vmcb.set_int_vector(vector as u32).map_err(svm_err_to_vmm)?;
-            vmcb.set_int_control(1 << 8).map_err(svm_err_to_vmm)?; // V_IRQ
-        }
-        None => {
-            vmcb.set_int_vector(0).map_err(svm_err_to_vmm)?;
-            vmcb.set_int_control(0).map_err(svm_err_to_vmm)?;
-        }
-    }
     unsafe { (*vm).irq_injection.pending_vector = None; }
+    let (vector, ctl) = match pending {
+        Some(vector) => (vector as u32, 1 << 8), // V_IRQ
+        None => (0, 0),
+    };
+    vmcb.set_int_vector(vector).map_err(svm_err_to_vmm)?;
+    vmcb.set_int_control(ctl).map_err(svm_err_to_vmm)?;
     // §9.4/F-VMM-1-5: consume the pause marker — whether a pending
     // pause was honored at this entry decides the exit fold below: an
     // HLT exit after a consumed pause reports `VmExit::Pause` (backend

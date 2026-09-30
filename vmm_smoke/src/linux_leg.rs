@@ -3307,7 +3307,18 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         // and die paths resolve it there); leaving it
                         // unreflected re-executes the faulting
                         // instruction forever — the storms w9 observed.
-                        let _ = vm_inject_interrupt(vm_cptr, (p0 & 0xFF) as u8);
+                        // corr-w10-guest-tick (F-W10GT-REV-3): the
+                        // door conveys the vector; the error code the
+                        // kernel packed into p0's high bits re-pairs
+                        // kernel-side on the vCPU's reported_exception
+                        // for the intr-info bit-11 + 0x4018 write.
+                        let vec8 = (p0 & 0xFF) as u8;
+                        let _err_code = if p0 >> 8 == u64::MAX {
+                            None
+                        } else {
+                            Some(p0 >> 8)
+                        };
+                        let _ = vm_inject_interrupt(vm_cptr, vec8);
                     }
                     VCPU_RUN_EXIT_EXTERNAL_INTERRUPT => {
                         extint_samples += 1;

@@ -11,8 +11,9 @@ VERDICT:   BOUNDED-ADVANCED — the w9 named bound is dead. The guest
            (lpj=24000000)" — the exact line a bare QEMU boot prints.
            The interrupt SOURCE now exists: a flat-xAPIC LAPIC
            device model polled via MMIO at 0xFEE0_0000 + TSC-deadline
-           MSR 0x6E0 anchor; w10 inject vec=0xec entries stream into
-           the guest's LAPIC-timer vector and jiffies advance.
+           MSR 0x6E0 anchor; w10 inject vec=0xec deliveries (exactly
+           7 recorded, all ok=1, exits 15248..29717) land on the
+           guest's LAPIC-timer vector and jiffies advance.
            remote IPI: ok; local IPI: TIMEOUT (the targeted
            __apic_send_IPI_mask self-NMI path — decoded and plumbed,
            delivery still not completing inside the selftest bound).
@@ -72,7 +73,8 @@ KVM-INTEL EVIDENCE — verbatim tails (canonical v18 run)
    [guest] [  161.390318] Calibrating delay loop (skipped), value calculated using timer frequency.. 4800.00 BogoMIPS (lpj=24000000)
  the mode decision (flat xAPIC):
    [guest] x2apic: IRQ remapping doesn't support X2APIC mode, disabling x2apic.
- LAPIC-timer delivery streams (guest re-arms 0x6E0 between fires):
+ LAPIC-timer deliveries recorded (7 total; guest re-arms 0x6E0
+ between fires):
    [vmm_smoke] w10 inject vec=0xec exits=15248 ok=1
    [vmm_smoke] w10 inject vec=0xec exits=29717 ok=1
  NMI selftest:
@@ -87,9 +89,12 @@ KVM-INTEL EVIDENCE — verbatim tails (canonical v18 run)
  wedged identically at guest serial line 222 inside L1 init's
  vmm_smoke driver-domain spawn — QEMU vcpu in KVM_RUN at 100% CPU,
  ~90k in-kernel-handled exits/s with flat io/mmio/pf/irq counters,
- nested_run=0, zero serial for 10+ min. Byte-identical lane code to
- v18 (only the vmm_smoke ELF + initramfs bytes differ). Classified
- as a spawn-phase environment/image flake; v18 stands as evidence.
+ nested_run=0, zero serial for 10+ min. Honest provenance: the v18
+ build predates the committed tree — the ICR census arm and the
+ post-v18 run-taught fixes are absent from it, so the committed
+ code's `w10 icr` arm holds zero run evidence (parked verbatim as
+ run-unproven, not re-claimed). Classified as a spawn-phase
+ environment/image flake; v18 stands as evidence.
 
 GATES:
  - host suite: cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/tmp/wt-w10-guest-tick \

@@ -91,7 +91,10 @@ In `vmm_smoke/src/boot/consumer.rs`, beside `Pit2`/`Uart`:
   the register file only.
 - **Debit rate.** `LAPIC_TICKS_PER_EXIT` = 2,500,000 — ≈250 MHz
   emulated LAPIC bus at the ~10 ms/exit service latency (same
-  convention as `PIT2_TICKS_PER_EXIT`). The rate is self-consistent:
+  ~10 ms/exit convention as `PIT2_TICKS_PER_EXIT` = 11,932 raw 8254
+  input ticks — the Pit2 count registers run in ~11 service grains
+  per exit via `PIT2_TICKS_PER_GRAIN`, per corr-w10-guest-tick).
+  The rate is self-consistent:
   `calibrate_APIC_clock` measures LAPIC ticks elapsed inside a PIT
   ch2 window, both debited per exit, so whatever absolute rate is
   chosen calibrates to itself — the guest derives a sane
@@ -108,17 +111,21 @@ rdmsr reply in the leg). The `w8 msr` census line keeps logging every
 access — the APIC program sequence is itself evidence (which LVTT
 mode the guest chose, TMICT magnitude, DCR).
 
-### 3. The w9 cadence feeder retires
+### 3. The w9 cadence feeder becomes a pre-arm fallback
 
 `W9_IRQ_PERIOD`/`W9_IRQ_VECTOR` (0x30 every 48 exits) was a delivery
 probe — it produced only "No irq handler" lines because IRQ0 has no
 registered action without an IO-APIC. The LAPIC model is the real
-source; the probe const stays pinned by w9's host pin
-(`leg_w9_instrumentation_present` anchors `W9_IRQ_PERIOD` and
-`vm_inject_interrupt` in the leg) so it is left in the file, inert —
-the inject site is replaced by `lapic.due()`-driven delivery, and the
-probe code path is removed so no stray 0x30 spam follows the tick.
-`W9_IRQ_PERIOD` remains as the (documented) retired-probe constant.
+source. Honest disposition (re-aimed by corr-w10-guest-tick — the
+earlier "retires/removed" text was false): the cadence leg is NOT
+deleted — it survives in the leg as the pre-arm fallback that fires
+only while neither PIT model's ch0 nor the HPET owns IRQ0
+(`pit2.state().0 == 0 && exits - last_irq_inject >= W9_IRQ_PERIOD`,
+unioned with w12's `pit.irq0_claimed()` and w11's
+`legacy_irq0_claimed()`), then stands down the moment a real source
+exists. `W9_IRQ_PERIOD` remains as the fallback-period constant,
+pinned by w9's host pin (`leg_w9_instrumentation_present` anchors
+`W9_IRQ_PERIOD` and `vm_inject_interrupt` in the leg).
 
 ### 4. Rejected alternatives
 

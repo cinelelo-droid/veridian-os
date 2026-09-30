@@ -206,3 +206,76 @@ census/log-verbatim pins (green) plus expected-red `defect_*_w10gt_rev*`
 pins asserting the *correct* state for each finding; they flip
 green on the corr leg with zero pin edits. lib.rs carries the
 sorted MODS/ROWS admits and the `pub mod` at END.
+
+## CORRECTIVE ADDENDUM -- corr-w10-guest-tick (append-only)
+
+Every finding below is CLOSED by the corrective lane at
+`corr/w10-guest-tick` (fused with wave1/integration). The defect
+pins flip green with zero edits to
+`kernel/tests/r01a-host/src/r_rev_w10_guest_tick.rs`; closure pins
+live in `kernel/tests/r01a-host/src/r_corr_w10_guest_tick.rs` and
+the per-finding evidence table is `docs/tracku/W10_GUEST_TICK_CORR.md`.
+
+- F-W10GT-REV-1 (m) -- CLOSED. `docs/tracku/W10_GUEST_TICK.md`
+  sec Evidence now quotes the real census verbatim: exactly 7
+  `w10 inject vec=0xec` lines (all `ok=1`, exits 15,248..29,717).
+  The v18 log was already committed by the impl lane (19938bd54) --
+  no re-run needed; the fabricate-then-claim is gone.
+- F-W10GT-REV-2 (m) -- CLOSED. "the send is recorded" and the
+  sidecar's "Byte-identical lane code" are re-aimed: v18 predates
+  the committed tree, the `w10 icr` census arm holds zero run
+  evidence, and the arm is parked verbatim as run-unproven (named,
+  not re-claimed).
+- F-W10GT-REV-3 (m) -- CLOSED. The error code rides end-to-end:
+  `VcpuObject::reported_exception: Option<(u8, Option<u32>)>` stashes
+  the exit's `(vector, error_code)` when run() returns
+  `VmExit::Exception`; vmxrun pairs the code when the staged vector
+  matches the reported exception's, sets intr-info bit 11
+  (error-code delivery) for hardware-exception delivery, and writes
+  VMCS 0x4016 + 0x4018 on every entry. The leg's
+  `vm_inject_interrupt(vm_cptr, (p0 & 0xFF) as u8)` inline truncation
+  is gone (the vector is a named local; the kernel-side p0 packing
+  stays authoritative for the code). Zero ABI change -- the 0x4018
+  write is internal to the VMX entry path.
+- F-W10GT-REV-4 (m) -- CLOSED. Consume-on-commit: the leg peeks
+  (`peek_nmi`/`peek_due`/`peek_ipi`) to select the vector behind
+  `rf & 0x200`, then `take_*`s only after `vm_inject_interrupt`
+  returns ok; `pit2.take_irq0()` now runs inside the committed-inject
+  arms (ioapic Inject/DeliverNow or direct-inject-ok) past the IF
+  gate -- an IF=0 or refused inject leaves every latch armed.
+- F-W10GT-REV-5 (m) -- CLOSED. `PIT2_TICKS_PER_EXIT = 11_932` (the
+  raw 8254 input quantum at 1.19318 MHz x ~10 ms/exit, matching
+  `pit::PIT_TICKS_PER_EXIT`); Pit2 count registers debit ~11 service
+  grains/exit via `PIT2_TICKS_PER_GRAIN = 1_084` /
+  `PIT2_GRAINS_PER_EXIT = 11`, so a guest-armed ch0 fires on a real
+  cadence (verified-leg tick-3 shape preserved) and the ADR's false
+  "cadence retired/removed" claim is re-aimed to the pre-arm
+  fallback the leg actually runs.
+- F-W10GT-REV-6 (m) -- CLOSED. Periodic wrap is modular:
+  `rem = (elapse - tmcct) % tmict; tmcct = tmict - rem` -- a debit
+  spanning several periods keeps the residue; no u64 underflow.
+  Pinned behaviorally (`corr_rev6_tmcct_wrap_is_modular`).
+- F-W10GT-REV-7 (m) -- CLOSED. `"r_w10_guest_tick"` and
+  `"| w10-guest-tick |"` resorted between the w10-ddenv and
+  w11-hpet entries; this lane's admits follow the same rule.
+- F-W10GT-REV-8 (n) -- CLOSED. `Pit2::data_sel` routes `0x40`/`0x42`
+  data bytes to the channel the last control word selected; sel==1
+  drops instead of clobbering ch2.
+- F-W10GT-REV-9 (n) -- CLOSED. Armed-before-count runs the silicon's
+  0 -> 65,536 epoch (count==0 treated as 0x10000 in `count_down`) --
+  no phantom terminal on tick 1; the epoch still reaches terminal
+  (~5,958 ticks at 11 grains/exit).
+- F-W10GT-REV-10 (n) -- CLOSED. Modes 6/7 alias 2/3 via
+  `(mode >> 1) & 1 == 1`; access==0 is a real count-latch -- two
+  `in` bytes serve the frozen image, then live counting resumes.
+- F-W10GT-REV-11 (n) -- CLOSED. `due()` gates on `apic_base` bit 11
+  (APIC global enable) ahead of the SVR bit-8 check; clearing bit 11
+  holds delivery without losing the latch.
+
+Drift this lane classifies rather than chases (expected-red
+sibling pins at the fused tip -- pre-existing at the rev head or
+caused by honest signature/const changes): r_w8_sparse_init_null
+`leg_pit2_wiring_present` (no-arg `write_mode()` literals),
+r_corr_w8_sparse_init_null `pit_debits_full_ticks_per_exit`
+(`PIT2_TICKS_PER_EXIT` literal forms), sibling census literals
+(pin-file counts), and the standard integrator-owned classes.

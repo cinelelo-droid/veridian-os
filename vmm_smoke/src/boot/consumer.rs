@@ -299,16 +299,27 @@ pub const PIT0_DATA_PORT: u16 = 0x40;
 pub const PIT_MODE_PORT: u16 = 0x43;
 /// Port B — bit0 is the ch2 gate input.
 pub const PORT_B: u16 = 0x61;
-/// Counts the channel spends per serviced exit. ~10 ms of wall time
-/// pass per `SYS_VCPU_RUN` round trip, but the guest-side calibration
-/// loops sample the counter through that same latency: for
-/// `pit_verify_msb`'s two-byte read to see a stable MSB the debit must
-/// stay under 256 counts/exit, and for `pit_calibrate_tsc`'s
-/// `pitcnt >= loopmin` sanity bound (loopmin = 5000 against a 59,659
-/// latch) the expiry must take at least ~5,000 reads — 11 counts/exit
-/// lands inside both windows. The model's clock is service-rate, not
-/// 1.19318 MHz wall rate: the guest measures its own tick loop.
-pub const PIT2_TICKS_PER_EXIT: u64 = 11;
+/// Raw 8254 input ticks per serviced exit. ~10 ms of wall time pass
+/// per `SYS_VCPU_RUN` round trip, so at the part's 1.19318 MHz input
+/// clock one exit is ~11,932 ticks — the same quantum the real i8254
+/// model debits (`pit::PIT_TICKS_PER_EXIT = 11_932`).
+///
+/// The model's count registers run in coarser *service grains*, not
+/// raw input ticks: the guest-side calibration loops sample the
+/// counter through the exit latency — for `pit_verify_msb`'s
+/// two-byte read to see a stable MSB the debit must stay under 256
+/// counts/exit, and for `pit_calibrate_tsc`'s `pitcnt >= loopmin`
+/// sanity bound (loopmin = 5000 against a 59,659 latch) the expiry
+/// must take at least ~5,000 reads. `PIT2_TICKS_PER_GRAIN` converts
+/// the raw quantum into the ~11 grains/exit debit that lands inside
+/// both windows.
+pub const PIT2_TICKS_PER_EXIT: u64 = 11_932;
+/// Input ticks per service grain — `PIT2_TICKS_PER_EXIT / 1_084`
+/// yields the ~11 grains/exit debit the calibration windows bound.
+pub const PIT2_TICKS_PER_GRAIN: u64 = 1_084;
+/// Service grains debited per serviced exit —
+/// `PIT2_TICKS_PER_EXIT / PIT2_TICKS_PER_GRAIN` (11).
+pub const PIT2_GRAINS_PER_EXIT: u64 = PIT2_TICKS_PER_EXIT / PIT2_TICKS_PER_GRAIN;
 
 /// Minimal 8254 PIT — channel 2 (the `pit_calibrate_tsc` /
 /// `quick_pit_calibrate` consumer: `out 0x61` gate → `out 0x43` mode
@@ -323,6 +334,12 @@ pub struct Pit2 {
     ch: [PitChan; 2],
     /// Ch0 terminal counts latched until the leg injects IRQ0.
     irq0_pending: bool,
+    /// Channel the last control word selected — `0x42` data bytes
+    /// program whichever channel the mode word named, so a sel==1
+    /// (unmodelled DRAM-refresh) program drops here instead of
+    /// clobbering the ch2 slot (F-W10GT-REV-8). `None` = unselected
+    /// or sel==1.
+    data_sel: Option<usize>,
 }
 
 /// One 8254 channel: control mode, reload latch, running count,
@@ -337,6 +354,9 @@ struct PitChan {
     reload: u64,
     count: u64,
     out: bool,
+    /// Count-latch image — the access==0 control word freezes the
+    /// running count for the next two `in` bytes (then unlatches).
+    latched: Option<u16>,
 }
 
 impl PitChan {
@@ -349,6 +369,7 @@ impl PitChan {
             reload: 0x1_0000,
             count: 0,
             out: false,
+            latched: None,
         }
     }
 }
@@ -359,6 +380,7 @@ impl Pit2 {
             gate: false,
             ch: [PitChan::new(), PitChan::new()],
             irq0_pending: false,
+            data_sel: None,
         }
     }
 
@@ -368,23 +390,44 @@ impl Pit2 {
     }
 
     /// `out 0x43` — control word: [7:6] channel (00 → ch0 here,
-    /// 10 → ch2; 11 is read-back — no count-load side effect),
-    /// [5:4] access (11 = lo/hi), [3:1] mode (2/3 periodic,
-    /// else one-shot). Arms counting and restarts the read-back
-    /// flip-flop on the low byte.
+    /// 10 → ch2; 01 is the unmodelled DRAM-refresh channel and 11 is
+    /// read-back — neither loads a count), [5:4] access (00 latches
+    /// the running count for read-back, 11 = lo/hi), [3:1] mode
+    /// (2/3 periodic — 6/7 alias them on real silicon). Arms
+    /// counting and restarts the read-back flip-flop on the low
+    /// byte.
     pub fn write_mode(&mut self, value: u64) {
         let sel = ((value >> 6) & 3) as usize;
         let access = (value >> 4) & 3;
         let mode = (value >> 1) & 7;
-        if sel == 3 || access == 0 {
+        if sel == 3 {
+            return;
+        }
+        if sel == 1 {
+            // Channel 1 (DRAM refresh on PC/AT) is unmodelled — the
+            // select still lands so its data writes drop here
+            // instead of reaching the ch2 slot.
+            self.data_sel = None;
             return;
         }
         let idx = if sel == 0 { 0 } else { 1 };
+        self.data_sel = Some(idx);
+        if access == 0 {
+            // Count-latch: freeze the running count for the next two
+            // `in` bytes on this channel's data port.
+            let c = &mut self.ch[idx];
+            c.latched = Some(c.count.min(0xFFFF) as u16);
+            c.high_next = false;
+            return;
+        }
         let c = &mut self.ch[idx];
         c.armed = true;
-        c.periodic = mode == 2 || mode == 3;
+        // Modes 6/7 are silicon aliases of 2/3 — bit1 selects the
+        // rate-generator/periodic class.
+        c.periodic = (mode >> 1) & 1 == 1;
         c.high_next = false;
         c.out = false;
+        c.latched = None;
         // Access mode 1/2 (lobyte-only / hibyte-only) is rare in the
         // 6.6 boot path; the lo/hi latch assembly stays the model's
         // single shape.
@@ -393,9 +436,12 @@ impl Pit2 {
 
     /// `out 0x40` (ch0) / `out 0x42` (ch2) — lobyte then hibyte
     /// assemble the reload latch; the counter restarts from it once
-    /// the high byte lands.
-    pub fn write_data(&mut self, idx: usize, value: u64) {
-        let c = &mut self.ch[idx & 1];
+    /// the high byte lands. The byte feeds the channel the last
+    /// control word selected (`data_sel`), not the port index — a
+    /// sel==1 program drops rather than clobbering ch2.
+    pub fn write_data(&mut self, _idx: usize, value: u64) {
+        let Some(sel) = self.data_sel else { return };
+        let c = &mut self.ch[sel];
         if c.high_next {
             c.reload = (((value & 0xFF) << 8) | c.lo) & 0xFFFF;
             if c.reload == 0 {
@@ -450,17 +496,22 @@ impl Pit2 {
     /// channels wrap at the reload latch; one-shots wrap through
     /// 0xFFFF like hardware (OUT already latched separately). Modulo
     /// walking keeps debits spanning several periods exact —
-    /// F-W8SIN-REV-2's underflow stays dead.
+    /// F-W8SIN-REV-2's underflow stays dead. An armed channel whose
+    /// count never loaded runs the silicon's 0 → 65,536 epoch — it
+    /// does not report a terminal count on the first exit
+    /// (F-W10GT-REV-9).
     fn count_down(c: &mut PitChan) -> bool {
-        let mut ticks = PIT2_TICKS_PER_EXIT;
+        let mut ticks = PIT2_TICKS_PER_EXIT / PIT2_TICKS_PER_GRAIN;
         let mut hit = false;
         while ticks > 0 {
-            if ticks >= c.count {
-                ticks -= c.count;
+            // count==0 is the 65,536 epoch, not an instant terminal.
+            let left = if c.count == 0 { 0x1_0000 } else { c.count };
+            if ticks >= left {
+                ticks -= left;
                 hit = true;
                 c.count = if c.periodic { c.reload } else { 0x1_0000 };
             } else {
-                c.count -= ticks;
+                c.count = left - ticks;
                 ticks = 0;
             }
         }
@@ -468,14 +519,19 @@ impl Pit2 {
     }
 
     /// `in 0x40` (ch0) / `in 0x42` (ch2) — lobyte/hibyte read-back of
-    /// the running count.
+    /// the running count, or of the count-latch image while one is
+    /// held (clears after the high byte).
     pub fn read(&mut self, idx: usize) -> u64 {
         let c = &mut self.ch[idx & 1];
+        let word = c.latched.map(u64::from).unwrap_or(c.count);
         let byte = if c.high_next {
-            (c.count >> 8) & 0xFF
+            (word >> 8) & 0xFF
         } else {
-            c.count & 0xFF
+            word & 0xFF
         };
+        if c.high_next {
+            c.latched = None;
+        }
         c.high_next = !c.high_next;
         byte
     }
@@ -942,9 +998,12 @@ impl Lapic {
                 if self.tmcct <= elapse {
                     self.pending = true;
                     if lvtt & (0b01 << 17) != 0 {
-                        // Periodic: single wrap (elapse < tmict for
-                        // any sane HZ program).
-                        self.tmcct = self.tmict - (elapse - self.tmcct);
+                        // Periodic: wrap MODULO the reload — a debit
+                        // spanning several periods (divisor-1 or a
+                        // small program, elapse > tmict) keeps the
+                        // residue instead of underflowing u64.
+                        let rem = (elapse - self.tmcct) % self.tmict;
+                        self.tmcct = self.tmict - rem;
                     } else {
                         self.tmcct = 0;
                     }
@@ -1004,10 +1063,15 @@ impl Lapic {
         (self.icr_seen, self.last_icr)
     }
 
-    /// IRR-style pending check — SVR bit 8 (APIC software-enable)
-    /// gates delivery, vector + mask re-checked at consume time.
+    /// IRR-style pending check — IA32_APIC_BASE bit 11 (APIC global
+    /// enable) gates the unit outright, then SVR bit 8 (APIC
+    /// software-enable) gates delivery; vector + mask re-checked at
+    /// consume time.
     pub fn due(&self) -> bool {
         if !self.pending {
+            return false;
+        }
+        if self.apic_base & (1 << 11) == 0 {
             return false;
         }
         let svr = self.regs[(LAPIC_SVR - LAPIC_MSR_FIRST) as usize];
@@ -1022,6 +1086,31 @@ impl Lapic {
     pub fn take_due(&mut self) -> Option<u8> {
         if self.due() {
             self.pending = false;
+            Some((self.regs[(LAPIC_LVTT - LAPIC_MSR_FIRST) as usize] & 0xff) as u8)
+        } else {
+            None
+        }
+    }
+
+    /// Non-consuming view of the latched NMI — the leg peeks to pick
+    /// the vector and `take_nmi`s only behind a committed inject
+    /// (F-W10GT-REV-4).
+    pub fn peek_nmi(&self) -> Option<u8> {
+        if self.nmi_pending {
+            Some(2)
+        } else {
+            None
+        }
+    }
+
+    /// Non-consuming view of the latched self-IPI vector.
+    pub fn peek_ipi(&self) -> Option<u8> {
+        self.ipi
+    }
+
+    /// Non-consuming view of the due LVTT vector.
+    pub fn peek_due(&self) -> Option<u8> {
+        if self.due() {
             Some((self.regs[(LAPIC_LVTT - LAPIC_MSR_FIRST) as usize] & 0xff) as u8)
         } else {
             None
