@@ -160,5 +160,10 @@ VERBATIM TAILS
 RESULT: CLOSED -- 5/5 findings; all defect pins green; zero
 review-file/review-findings edits; own+rev pins green;
 abi-freeze PASS; cargo check clean; rustfmt clean; US-ASCII
-authored lines. CI CLASSIFICATION: integrator-owned
+authored lines. CI CLASSIFICATION: repo-wide GitHub Actions
+outage -- every workflow (tcg-smoke, abi-freeze, host) dies in
+~4s with "the job was not started because recent account
+payments have failed or your spending limit needs to be
+increased" (e.g. wave1/integration push run 36921220803, this
+PR's run 36921536726) -- not lane-owned; integrator-owned
 expected-red census drift listed above; zero other movement.
