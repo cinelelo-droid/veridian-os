@@ -84,10 +84,24 @@ EXPECTED-RED (integrator-owned literal drift, not chased):
            - r_rev_w14_virtio_msix::...stage_span band literal
              `stage_span:SlotSpan{base:3888,limit:3976,}` --
              literal drift across every stage_span re-aim.
-           - r_corr_w14_virtio_blk_e2e::...`limit: 3977,` pin --
-             the sibling's union-head literal; this lane's fuse
+           - r_corr_w14_virtio_blk_e2e::corr_rev1_carrier_log_
+             committed_and_paired `limit: 3977,` pin -- the
+             sibling's union-head literal; this lane's fuse
              re-aims to 3989 (demand 101 re-measured on the
              built union ELF at the fused head).
+           - r_w14_virtio_blk_e2e::leg_census_and_feed_anchors
+             (`queue_input(` sites in linux_leg.rs 1 -> 2) +
+             r_rev_w14_virtio_blk_e2e::leg_wiring_feed_and_halt_
+             rederived (`w11_service(` sites 3 -> 4): the w14
+             pins were authored before w15 existed; the park's
+             identical-quantum debit adds one UART-wire
+             queue_input poll and one w11_service drain per
+             poll -- deliberate new producers, not duplicates.
+           - r_rev_w14_virtio_blk_e2e::script_and_model_surface_
+             rederived (zero `W14` bytes in pci.rs): the rev pin
+             froze a pre-msix surface; the fused tip carries
+             f05c0faa0's pci.rs W14 census comments -- sibling-
+             vs-sibling staleness, untouched by this lane.
            - r_w14_virtio_msix::evidence_and_bookkeeping +
              r_w15_initramfs_console::evidence_and_bookkeeping
              (TRACK-U row census literal 595 -> this head's 602;
