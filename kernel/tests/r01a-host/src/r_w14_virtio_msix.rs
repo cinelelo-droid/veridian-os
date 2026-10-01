@@ -353,7 +353,12 @@ mod tests {
       assert_eq!(l.take_ipi_kind(), Some((0x42, con::IpiSrc::Msi)));
       // A nonzero EXT_DEST widened id resolves away.
       assert_eq!(
-        l.msi_write(0xFEE0_0000 | (0x10u64 << 32), 0x42),
+        // Re-aim (corr-w14-virtio-msix): addr_hi[7:0] is reserved in
+        // the corrected field map (F-W14MSIX-REV-2) -- 0x10 sat in
+        // the reserved byte (latches Bsp now); 0x100 keeps a widened
+        // nonzero DestID[8] so the Remote assert still exercises the
+        // widened field.
+        l.msi_write(0xFEE0_0000 | (0x100u64 << 32), 0x42),
         con::MsiOutcome::Remote
       );
       // Logical-mode under x2APIC: named undecoded.
@@ -524,7 +529,7 @@ mod tests {
       assert!(anchor_path(LOG).exists(), "canonical log absent");
       let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
       assert_eq!(
-        rows, 586, /* Re-aim (w14-virtio-msix): +1 lane END row at tip */
+        rows, 595, /* Re-aim (w14-virtio-msix): +1 lane END row at tip */ /* Re-aim (corr-w14-virtio-msix): +rev/corr END rows at this head (586 -> 595) */
         "TRACK-U row census drifted"
       );
       // The fresh log carries the w14 census lines verbatim.

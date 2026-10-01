@@ -871,6 +871,11 @@ pub struct Lapic {
     /// MSI-X deliveries separately from ICR self-IPIs; the flag
     /// rides the single-slot latch and clears with it.
     ipi_from_msi: bool,
+    /// W14 corr: which producer last latched `nmi_pending` -- the
+    /// same single-slot discipline as `ipi_from_msi` so the drain
+    /// can attribute an MSI-sourced NMI delivery
+    /// (F-W14MSIX-REV-4).
+    nmi_from_msi: bool,
     /// W14 MSI/X message-write tallies -- every DMA-write the sink
     /// was offered lands in exactly one bucket (non-APIC-window,
     /// remote, undecoded, illegal, park, or latched).
@@ -1007,6 +1012,7 @@ impl Lapic {
             icr_hi: 0,
             svr_programmed: false,
             ipi_from_msi: false,
+            nmi_from_msi: false,
             msi_seen: 0,
             msi_latched: 0,
             msi_nonapic: 0,
@@ -1407,6 +1413,12 @@ impl Lapic {
                 4 => self.nmi_pending = true,
                 _ => {}
             }
+            // The ICR door produced this NMI latch -- the producer
+            // flag clears (same last-writer discipline as
+            // `ipi_from_msi`).
+            if dm == 4 {
+                self.nmi_from_msi = false;
+            }
         }
     }
 
@@ -1425,11 +1437,16 @@ impl Lapic {
     /// the unmaskable leg). The enable gate mirrors the ICR surface:
     /// a latch while the unit is disabled stays latent, never lost
     /// (F-W13SIPI-REV-1). Address layout: `[19:12]` carries the
-    /// destination, bit 3 the redirection hint (lowest-priority --
-    /// degenerate on a lone vCPU, the BSP wins), bit 2 the
+    /// destination low byte, bit 3 the redirection hint, bit 2 the
     /// destination mode (physical/logical); under x2APIC the
-    /// EXT_DEST field in the high dword widens the id (`addr[59:36]`
-    /// as DestID[31:8], the VT-d compat-MSI layout).
+    /// kernel-programmed layout widens the id -- DestID[31:8] at
+    /// `addr_hi[31:8]` = `addr[63:40]`, `addr_hi[7:0]` reserved
+    /// (F-W14MSIX-REV-2). The hint selects the lowest-priority
+    /// agent WITHIN the decoded destination set -- it never bypasses
+    /// membership: a set that excludes the BSP routes `Remote`
+    /// either way, and on a lone-vCPU model the arbitration is
+    /// degenerate (the BSP wins any set it belongs to)
+    /// (F-W14MSIX-REV-1).
     pub fn msi_write(&mut self, addr: u64, data: u32) -> MsiOutcome {
         self.msi_seen = self.msi_seen.saturating_add(1);
         if (addr >> 20) & 0xFFF != 0xFEE {
@@ -1444,15 +1461,18 @@ impl Lapic {
             || dm == 6
             || ((dm == 0 || dm == 1) && vector < 16);
         let dest8 = ((addr >> 12) & 0xFF) as u32;
-        let dest = if addr & 0x8 != 0 {
-            // Redirection hint -- lowest-priority arbitration is
-            // degenerate on a single-vCPU model: the BSP wins.
-            IcrDest::Bsp
-        } else if addr & 0x4 == 0 {
-            // Physical destination -- the EXT_DEST widened id under
-            // x2APIC, the plain 8-bit field under xAPIC.
+        // The destination set decodes the same way with or without
+        // the redirection hint (addr[3]): RH arbitrates
+        // lowest-priority WITHIN the set -- on a lone-vCPU model the
+        // BSP wins any set it belongs to, and a set that excludes
+        // the BSP routes Remote (F-W14MSIX-REV-1).
+        let dest = if addr & 0x4 == 0 {
+            // Physical destination -- under x2APIC the widened id
+            // takes DestID[31:8] from `addr_hi[31:8]` verbatim
+            // (`addr_hi[7:0]` is reserved and ignored
+            // (F-W14MSIX-REV-2)); xAPIC uses the plain 8-bit field.
             let d = if self.x2apic_enabled() {
-                dest8 | (((addr >> 32) >> 4 & 0xFF_FFFF) as u32) << 8
+                dest8 | ((addr >> 32) as u32 & 0xFFFF_FF00)
             } else {
                 dest8
             };
@@ -1505,6 +1525,11 @@ impl Lapic {
                 }
                 4 => self.nmi_pending = true,
                 _ => {}
+            }
+            // The message door produced this NMI latch -- the
+            // producer flag records MSI (F-W14MSIX-REV-4).
+            if dm == 4 {
+                self.nmi_from_msi = true;
             }
         }
         outcome
@@ -1574,17 +1599,29 @@ impl Lapic {
         }
     }
 
-    /// An NMI send latched from ICR — delivered on the next entry
-    /// regardless of guest IF (NMI is not maskable). Under a
-    /// disabled unit the consume is refused without clearing the
-    /// latch — the send is latent, not lost (F-W13SIPI-REV-1).
+    /// An NMI send latched from ICR or the W14 message sink --
+    /// delivered on the next entry regardless of guest IF (NMI is
+    /// not maskable). Under a disabled unit the consume is refused
+    /// without clearing the latch — the send is latent, not lost
+    /// (F-W13SIPI-REV-1). The producer flag clears with the latch.
     pub fn take_nmi(&mut self) -> Option<u8> {
         if self.icr_enabled() && self.nmi_pending {
             self.nmi_pending = false;
+            self.nmi_from_msi = false;
             Some(2)
         } else {
             None
         }
+    }
+
+    /// W14 corr: the producer flag riding the pending NMI latch --
+    /// the leg reads it immediately before the `take_nmi` consume
+    /// so an MSI-sourced NMI delivery counts into `msi_delivered`
+    /// beside the `ipi` leg (F-W14MSIX-REV-4). The flag clears on
+    /// consume and on an ICR-produced latch, so it always names
+    /// the last latch's producer.
+    pub fn nmi_from_msi(&self) -> bool {
+        self.nmi_from_msi
     }
 
     /// A fixed-mode self-IPI — consumed IF-gated like the timer

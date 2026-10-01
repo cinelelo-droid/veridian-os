@@ -221,3 +221,23 @@ the x2APIC widened id at `addr[63:40]` (`(addr >> 32) &
 `MSIX_VECTOR_NONE`; and attribute the NMI leg's producer
 (`nmi_from_msi` + `take_nmi_kind`, consumed at the drain, counted
 into `msi_delivered` -- or rename the field to name the exclusion).
+
+## Corrective addendum (corr-w14-virtio-msix)
+
+All four findings are resolved on `corr/w14-virtio-msix` by the
+corrective lane -- ledger `docs/tracku/W14_CORR_VIRTIO_MSIX.md`.
+
+| id | status | closure |
+|----|--------|---------|
+| F-W14MSIX-REV-1 | CLOSED | The `addr & 0x8` -> `IcrDest::Bsp` shortcut is removed; RH=1 decodes the destination set through the same `dest_targeted` as RH=0 and the hint arbitrates lowest-priority inside the set. A set without the local APIC resolves `Remote` and counts `msi_remote` honestly. |
+| F-W14MSIX-REV-2 | CLOSED | The widened DestID is read at the kernel-programmed `addr_hi[31:8]` window: `dest8 | ((addr >> 32) as u32 & 0xFFFF_FF00)`; `addr_hi[7:0]` is ignored, DestID[31:28] survives. |
+| F-W14MSIX-REV-3 | CLOSED | `vec_last` seeds `[MSIX_VECTOR_NONE; 5]` through the `w14_msix()` constructor for `w14_blk`/`w14_net`/`w14_rng`; a first index-0 assignment now registers in `vec_prog`. |
+| F-W14MSIX-REV-4 | CLOSED | The NMI leg carries producer attribution -- `nmi_from_msi` flags MSI-sourced `nmi_pending` latches (cleared on ICR latches and on consume); the drain counts them into `w14_msi_inj`/`msi_delivered` beside the `ipi` leg. |
+
+Defect pins: `defect_m_w14msix_rev1_rh_bypasses_dest_set`,
+`defect_m_w14msix_rev2_x2apic_dest_field_map`,
+`defect_n_w14msix_rev3_vec_last_seed`,
+`defect_n_w14msix_rev4_nmi_src_unattributed` -- all assert the
+correct post-fix state and flip green on this lane with zero
+edits to this file. Verdict carried: REVISE resolved, 0c/1M/1m/2n
+all dispositioned.
