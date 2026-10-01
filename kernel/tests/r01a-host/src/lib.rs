@@ -11890,6 +11890,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w14_virtio_blk_e2e", /* Re-aim (rev-w14-virtio-blk-e2e): review pin mod admitted sorted */
         "r_rev_w14_virtio_msix", /* Re-aim (rev-w14-virtio-msix): review pin mod admitted sorted */
         "r_rev_w15_halt_wake", /* Re-aim (rev-w15-halt-wake): review pin mod admitted sorted */
+        "r_rev_w15_init_runs", /* Re-aim (rev-w15-init-runs): review pin mod admitted sorted */
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
         "r_s1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_s_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -12774,6 +12775,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w15-halt-wake |", /* Re-aim (w15-halt-wake): this lane's ledger row admitted sorted */
         "| w15-halt-wake-rev |", /* Re-aim (rev-w15-halt-wake): review ledger row admitted sorted */
         "| w15-init-runs |", /* Re-aim (w15-init-runs): this lane's ledger row admitted sorted */
+        "| w15-init-runs-rev |", /* Re-aim (rev-w15-init-runs): review ledger row admitted sorted */
         "| w15-initramfs-console |", /* Re-aim (w15-initramfs-console): this lane's ledger row admitted sorted */
         "| w14-virtio-msix |", /* Re-aim (w14-virtio-msix): lane ledger row admitted sorted */
         "| w14-virtio-msix-rev |", /* Re-aim (rev-w14-virtio-msix): review ledger row admitted sorted */
@@ -17131,3 +17133,25 @@ pub mod r_corr_w15_halt_wake;
 // successor_admits hatch. /* Re-aim (w15-init-runs):
 // this lane's END decl */
 pub mod r_w15_init_runs;
+
+// Lane rev-w15-init-runs: hostile independent review of
+// w15-init-runs (PR #189 -> wave1/integration; impl head
+// 06cabe88e). Verdict REVISE -- 0c/0M/2m/3n: the userspace
+// milestone re-derives clean (census arithmetic closure 39184 -
+// 8192 - 30950 + 1 = 43 = user_exits = init_exits; rodata=off
+// route-around guest-evidenced; #DF dump self-consistent on the
+// committed values; no fabricated banner; zero kernel/src +
+// shared bytes; demand 90 re-measured; union-merge residue was
+// real base-carried E0428) but the docs quote stale pre-rebase
+// crash addresses never present in the committed log (m), the
+// init band misses the ELF's last 0x1268 bytes while claiming
+// full PT_LOAD-extent coverage (m), the probe-run park stack is
+// quoted verbatim with no committed probe log (n), a failed RIP
+// read fabricates a user exit (n), and the running-task frame
+// scan is unflagged stale (n). Review doc
+// docs/reviews/REVIEW_W15_INIT_RUNS.md; sidecar
+// kernel/logs/solo-integration/rev-w15-init-runs.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w15-init-runs):
+// this lane's END decl */
+pub mod r_rev_w15_init_runs;
