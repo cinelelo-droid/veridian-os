@@ -3000,6 +3000,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     if tcb.dying {
                         return Err("cannot bind a notification to a dying thread");
                     }
+                    // IPC-FASE4-corr (F-IPC4-REV-4): contract sec.3.6
+                    // item 21, ADR B.6 and the model's `run == Ready`
+                    // BindNotif gate all refuse a Suspended target --
+                    // the bind arm enforces it too.
+                    if tcb.state == ThreadState::Suspended {
+                        return Err("cannot bind a notification to a suspended thread");
+                    }
                     if tcb.blocked_on.is_some() {
                         return Err(
                             "cannot bind a notification while the target is IPC-blocked"
@@ -4579,6 +4586,17 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 return u64::MAX;
             }
             let badge = frame.rdx;
+            // IPC-FASE4-corr (F-IPC4-REV-3): the door refuses a
+            // badge-0 bind with the typed error -- contract sec.3.6 item
+            // 22, ADR rule 4 and TRACK-U all claim
+            // `SYS_ERR_IRQ_BADGE`; a badge-0 binding could never
+            // deliver (the OR latches nothing).
+            if badge == 0 {
+                crate::serial_println!(
+                    "[SYSCALL] SYS_INTERRUPT_BIND: badge 0 cannot deliver -- refused"
+                );
+                return SYS_ERR_IRQ_BADGE;
+            }
 
             // 24.8b/F-2: a binding Interrupt cap must carry a live CDT
             // edge — an edgeless cap is un-revokable, so binding it
@@ -5674,12 +5692,49 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             }
                         }
                     } else {
-                        scheduler::with_tcb_mut(server_idx, |tcb| {
-                            tcb.state = ThreadState::BlockedOnReceive;
-                        });
-                        crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
-                            ep.push_recv(server_idx);
-                        });
+                        // IPC-FASE4-corr (F-IPC4-REV-1): the entry
+                        // bound-word consult shares the CAP_SPACE hold
+                        // with the park's queue-bind -- the SYS_RECV
+                        // :959 ordering: a pending bound word resolves
+                        // the signal class and the park never binds,
+                        // so no signal can slip between the consult
+                        // and the queue push.
+                        let bound_word = {
+                            let mut space = crate::cap::space::CAP_SPACE.lock();
+                            let word = space.consume_bound_notification_word(server_idx);
+                            if word.is_none() {
+                                scheduler::with_tcb_mut(server_idx, |tcb| {
+                                    tcb.state = ThreadState::BlockedOnReceive;
+                                });
+                                if space.cap_usable(&endpoint_cap) {
+                                    if let Some(ep) =
+                                        space.endpoint_mut(endpoint_cap.object_ref)
+                                    {
+                                        ep.push_recv(server_idx);
+                                    }
+                                }
+                            }
+                            word
+                        };
+                        if let Some(word) = bound_word {
+                            // B.10 signal-class output -- the reply leg
+                            // already committed, so the client unblocks
+                            // identically; the server resolves with the
+                            // signal word, never a bound wait.
+                            scheduler::unblock_thread(tx_idx);
+                            if let Err(err) = write_notification_output_buffered_or(
+                                server_ipc_buffer_phys,
+                                frame.r14,
+                                word,
+                            ) {
+                                crate::serial_println!(
+                                    "[SYSCALL] SYS_REPLY_RECV: bound signal copyout failed: {}",
+                                    err
+                                );
+                                return SYS_ERR_IPC_COPYOUT;
+                            }
+                            return word;
+                        }
 
                         scheduler::unblock_thread(tx_idx);
                         if !arm_ipc_timeout_from_frame(frame, syscall_num) { ipc_timed_out(); return SYS_ERR_IPC_TIMEOUT; } scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; } if ipc_wait_cancelled() { return SYS_ERR_IPC_CANCELLED; } if ipc_reply_lost() { return SYS_ERR_IPC_REPLY_LOST; }
@@ -5696,6 +5751,26 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         let pending =
                             scheduler::with_tcb_mut(resumed_idx, |tcb| tcb.take_pending_ipc())
                                 .flatten();
+                        // IPC-FASE4-corr (F-IPC4-REV-1): the bound-signal
+                        // wake resolves the signal class -- consumed here
+                        // like SYS_RECV :1248 so a spliced server never
+                        // exits on the raw frame fallback with
+                        // ipc_notified/notification_bits left armed for
+                        // its next unrelated wait.
+                        if let Some(word) = scheduler::take_ipc_notified() {
+                            if let Err(err) = write_notification_output_buffered_or(
+                                server_ipc_buffer_phys,
+                                frame.r14,
+                                word,
+                            ) {
+                                crate::serial_println!(
+                                    "[SYSCALL] SYS_REPLY_RECV: bound signal copyout failed: {}",
+                                    err
+                                );
+                                return SYS_ERR_IPC_COPYOUT;
+                            }
+                            return word;
+                        }
                         if let Some(pending) = pending {
                             // 28.8 (28-rev F-1): pair iff the pending's
                             // deposit-time class carries reply
@@ -5770,16 +5845,41 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     usize,
                     { crate::sched::scheduler::MAX_THREADS },
                 > = heapless::Vec::new();
+                // IPC-FASE4-corr (F-IPC4-REV-1): the entry
+                // bound-word consult is the receive's first leg
+                // under the same hold -- the SYS_RECV :959 ordering.
+                let mut bound_word: Option<u64> = None;
                 let result = {
                     let mut space = crate::cap::space::CAP_SPACE.lock();
-                    space.ipc_endpoint_recv_window_checked(
-                        endpoint_cap.object_ref,
-                        server_idx,
-                        &mut refused_senders,
-                    )
+                    bound_word = space.consume_bound_notification_word(server_idx);
+                    if bound_word.is_some() {
+                        None
+                    } else {
+                        space.ipc_endpoint_recv_window_checked(
+                            endpoint_cap.object_ref,
+                            server_idx,
+                            &mut refused_senders,
+                        )
+                    }
                 };
                 for refused_idx in refused_senders.iter().copied() {
                     scheduler::unblock_thread(refused_idx);
+                }
+                if let Some(word) = bound_word {
+                    // B.10 signal-class output -- a pending bound word
+                    // resolves the syscall before any park.
+                    if let Err(err) = write_notification_output_buffered_or(
+                        server_ipc_buffer_phys,
+                        frame.r14,
+                        word,
+                    ) {
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_REPLY_RECV: bound signal copyout failed: {}",
+                            err
+                        );
+                        return SYS_ERR_IPC_COPYOUT;
+                    }
+                    return word;
                 }
                 match result {
                     Some(ReceiveResult::Received {
@@ -5928,6 +6028,25 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         let pending =
                             scheduler::with_tcb_mut(resumed_idx, |tcb| tcb.take_pending_ipc())
                                 .flatten();
+                        // IPC-FASE4-corr (F-IPC4-REV-1): the bound-signal
+                        // wake resolves the signal class -- consumed here
+                        // like SYS_RECV :1248 so a spliced server never
+                        // exits on the raw frame fallback with
+                        // ipc_notified/notification_bits left armed.
+                        if let Some(word) = scheduler::take_ipc_notified() {
+                            if let Err(err) = write_notification_output_buffered_or(
+                                server_ipc_buffer_phys,
+                                frame.r14,
+                                word,
+                            ) {
+                                crate::serial_println!(
+                                    "[SYSCALL] SYS_REPLY_RECV: bound signal copyout failed: {}",
+                                    err
+                                );
+                                return SYS_ERR_IPC_COPYOUT;
+                            }
+                            return word;
+                        }
                         if let Some(pending) = pending {
                             // 28.8 (28-rev F-1): pair iff the pending's
                             // deposit-time class carries reply capability —

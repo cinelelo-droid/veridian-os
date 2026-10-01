@@ -329,6 +329,12 @@ pub enum Event {
     /// The used capability's badge is the word — IPC-FASE4 revoked
     /// caller-chosen bits, so the badge rides the event for audit.
     Signal { notif: usize, badge: u64 },
+    /// IPC-FASE4-corr (F-IPC4-REV-2): a kernel-internal signal source
+    /// -- the IRQ drain's bind-time badge or the P37 domain-fault
+    /// word -- entered the shared consult legs. The word is
+    /// pre-authenticated and never 0 (`SYS_INTERRUPT_BIND` refuses
+    /// badge 0; the fault word packs reason|domain).
+    KernelSignal { notif: usize, word: u64 },
     /// IPC-FASE4 — `SYS_TCB_BIND_NOTIFICATION`: the 1:1 pairing
     /// installed on both halves gen-exact.
     BindNotif { t: Tid, notif: usize },
@@ -420,6 +426,14 @@ pub enum Action {
     /// `badge` is the used capability's badge — 0 refuses outright
     /// (`SYS_ERR_NOTIFICATION_UNBADGED`), anything else ORs in.
     Signal { notif: usize, badge: u64 },
+    /// IPC-FASE4-corr (F-IPC4-REV-2): a kernel-internal signal path --
+    /// the IRQ drain's bind-time badge or the P37 domain-fault leg.
+    /// It carries a pre-authenticated `word` (never 0 -- the
+    /// INTERRUPT_BIND badge gate and the packed reason|domain fault
+    /// word both forbid it) through the same bound-consult legs the
+    /// door runs -- `signal_deliver_legs` shares one order for every
+    /// signaler, so this delegates to `signal` verbatim.
+    KernelSignal { notif: usize, word: u64 },
     /// IPC-FASE4 — `SYS_TCB_BIND_NOTIFICATION` (bind arm): pair `t`
     /// with `notif` 1:1 both directions, gen-exact. Refused while the
     /// target carries a wait binding (`blocked_on.is_some()`), a
@@ -581,7 +595,7 @@ impl Model {
                 None => Locks::NONE.cs(),
             },
             Action::Recycle { t } => Locks::NONE.cs().t(t),
-            Action::Signal { notif, .. } => {
+            Action::Signal { notif, .. } | Action::KernelSignal { notif, .. } => {
                 let mut l = Locks::NONE.cs();
                 // IPC-FASE4: the bound consult reads THREADS[bound] under
                 // the same hold — lock it before the queue-pop consult.
@@ -908,7 +922,7 @@ impl Model {
                         Obj::Notif(n) => n < N_NOTIFS && self.notifs[n].alive,
                     }
             }
-            Action::Signal { notif, .. } => {
+            Action::Signal { notif, .. } | Action::KernelSignal { notif, .. } => {
                 self.hold.is_none()
                     && notif < N_NOTIFS
                     && self.notifs[notif].alive
@@ -1231,6 +1245,13 @@ impl Model {
                     for badge in [0u64, 1, 2] {
                         push(Action::Signal { notif: n, badge });
                     }
+                    // IPC-FASE4-corr (F-IPC4-REV-2): kernel-internal
+                    // sources carry a pre-authenticated nonzero word
+                    // -- 1/2 mirror the IRQ badge / fault-word shapes
+                    // through the same legs.
+                    for word in [1u64, 2] {
+                        push(Action::KernelSignal { notif: n, word });
+                    }
                 }
             }
         }
@@ -1330,6 +1351,13 @@ impl Model {
             }
             Action::Recycle { t } => self.recycle(t),
             Action::Signal { notif, badge } => self.signal(notif, badge),
+            Action::KernelSignal { notif, word } => {
+                // IPC-FASE4-corr (F-IPC4-REV-2): the source tag rides
+                // the audit log; the delivery legs are the door's --
+                // no second semantics.
+                self.log.push(Event::KernelSignal { notif, word });
+                self.signal(notif, word);
+            }
             Action::BindNotif { t, notif } => {
                 // IPC-FASE4 — the pairing installs on both halves at
                 // once under the standing CAP_SPACE -> THREADS hold.
@@ -2420,6 +2448,7 @@ mod smoke {
                 | Action::NbAttempt { .. }
                 | Action::Destroy { .. }
                 | Action::Signal { .. }
+                | Action::KernelSignal { .. }
                 | Action::SetWindow { .. }
                 | Action::BindNotif { .. }
         )));

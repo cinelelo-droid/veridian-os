@@ -240,3 +240,26 @@ two bookkeeping drifts.
 - ipc-model `cargo test` / `RUSTFLAGS="--cfg loom" cargo test
   --features loom` → re-run at this head (model untouched —
   read-only); verbatim tails in the sidecar.
+
+## Corrective addendum (corr-ipc-fase4)
+
+Corrective lane `corr/ipc-fase4` (branched off this review's
+head `c01736686`, fused with `wave1/integration` at `4c24e70b6`)
+closed all six findings in the kernel + ipc-model + docs/pins --
+zero edits to `r_rev_ipc_fase4.rs`, zero edits to the findings
+above. Each defect pin now passes:
+
+| id | status | fix (evidence) |
+|----|--------|----------------|
+| F-IPC4-REV-1 | CLOSED | `SYS_REPLY_RECV` consults `consume_bound_notification_word` at entry inside the park's own CAP_SPACE hold on both park legs (the reply-leg chained park and the empty-queue park) -- the consult+park is atomic, so no bound word can land between them; both Blocked resume paths consume `scheduler::take_ipc_notified()` after `take_pending_ipc` and deliver the signal-class output via `write_notification_output_buffered_or` (RAX=word verbatim, `SYS_ERR_IPC_COPYOUT` on failure); the arch fastpath (`arch/x86_64/syscall.rs`) refuses the bound-server park shape outright (`bound_notification.is_some()` -> 0) -- the only parking shape the splice could produce without a consume is gated out. A spliced server now resolves the signal class; `ipc_notified`/`notification_bits` cannot leak armed into its next wait, and a second splice finds an unblocked owner (the mark rides the word). |
+| F-IPC4-REV-2 | CLOSED | `signal_and_consume` returns `SignalConsume` and runs `bound_endpoint_wait` inside the primitive (notification.rs); `signal_deliver_legs` (cap/space.rs) carries the bound-first order for every signaler -- consult, same-hold revalidation, `remove_thread` splice, `take_word`, `pop_wait` fallback -- under the caller's single CAP_SPACE hold. The IRQ drain delivers through `signal_notification_word_deliver` (abi.rs) and the P37 domain-fault leg through `signal_notification_word_deliver_id` -- the same legs, no second semantics. A bound TCB parked `BlockedOnReceive` on an endpoint is spliced and woken by the feature's canonical IRQ source. ipc-model gained `Action::KernelSignal`/`Event::KernelSignal` for the internal-source class and loom legs `loom_kernel_signal_shares_the_bound_consult` + `loom_bound_splice_vs_reply_recv_resume_consume`. |
+| F-IPC4-REV-3 | CLOSED | `SYS_INTERRUPT_BIND` reads `badge = frame.rdx` then refuses `badge == 0` with the typed `SYS_ERR_IRQ_BADGE` before the CDT-edge check and the BOUND_INTERRUPTS install leg -- the same refusal class `SYS_IRQ_CONTROL` carries (`IrqControlError::Badge`). The claimed contract item-22/ADR rule-4/TRACK-U text is now true. |
+| F-IPC4-REV-4 | CLOSED | the row-92 arm refuses `tcb.state == ThreadState::Suspended` (typed `Err`, between the `dying` and `blocked_on` gates) -- matching contract item 21, ADR B.6 and the model's `run == RunState::Ready` BindNotif gate; the model explores only shapes production admits. |
+| F-IPC4-REV-5 | CLOSED | `docs/tracku/IPC_FASE4.md:29` re-aimed to "21 testes" -- the pin file's real count. |
+| F-IPC4-REV-6 | CLOSED | the TRACK-U `ipc-fase4-bound-notifications` row's census literals re-aimed verbatim to the review-head recount (`160_806` kernel/src LoC, `16_563` cap/space.rs). This lane's own `| ipc-fase4-corr |` END row carries the post-corr recount (161_084 / 16_650). |
+
+Corr pins `kernel/tests/r01a-host/src/r_corr_ipc_fase4.rs`
+behaviorally re-derive each fix on the real mounted
+`cap/space.rs`; corr doc `docs/tracku/IPC_FASE4_CORR.md`
+carries the per-finding closure table; gate tails in
+`kernel/logs/solo-integration/corr-ipc-fase4.cmd.txt`.

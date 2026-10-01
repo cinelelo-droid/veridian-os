@@ -607,10 +607,23 @@ mod tests {
                     },
                     _ => Action::UnbindNotif { t },
                 },
-                _ => Action::Signal {
-                    notif: (r() % 2) as usize,
-                    badge: [0u64, 1, 2][(r() % 3) as usize],
-                },
+                _ => {
+                    if r() % 4 == 0 {
+                        // IPC-FASE4-corr (F-IPC4-REV-2): the
+                        // kernel-internal signal paths (IRQ drain,
+                        // P37 fault) -- a pre-authenticated nonzero
+                        // word through the same consult legs.
+                        Action::KernelSignal {
+                            notif: (r() % 2) as usize,
+                            word: [1u64, 2][(r() % 2) as usize],
+                        }
+                    } else {
+                        Action::Signal {
+                            notif: (r() % 2) as usize,
+                            badge: [0u64, 1, 2][(r() % 3) as usize],
+                        }
+                    }
+                }
             }
         }
         let mut seed = 0x9E3779B9u64;

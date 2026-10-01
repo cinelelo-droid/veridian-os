@@ -28,6 +28,7 @@
 //! | object destroy drain + `wake_with_object_destroyed` | `Action::Destroy` + `DrainWait` |
 //! | TCB delete + slot re-incarnation (gen bump)      | `Action::Recycle`       |
 //! | `signal`/`signal_and_consume`                    | `Action::Signal`        |
+//! | IRQ drain / P37 fault signal legs (Fase 4 corr)  | `Action::KernelSignal`  |
 //! | reply delivery to a CALL sender                  | `Action::ReplyDeliver`  |
 //! | `SYS_TCB_SET_IPC_BUFFER` (re)binding (Fase 1)    | `Action::SetWindow`     |
 //! | the checked ops' pre-pop window consult (Fase 1) | the veto arm inside `Attempt` |

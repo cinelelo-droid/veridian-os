@@ -31,6 +31,27 @@ pub struct Notification {
     bound_tcb: Option<(usize, u64)>,
 }
 
+/// IPC-FASE4-corr (F-IPC4-REV-2): the delivery shape
+/// `signal_and_consume` reached -- one atomic consult+pop under the
+/// caller's CAP_SPACE hold.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SignalConsume {
+    /// The bound consult hit: the bound TCB sits `BlockedOnReceive`
+    /// on `endpoint`. The word is NOT consumed on this leg -- the
+    /// caller splices the waiter out of the endpoint queue
+    /// (`remove_thread`) and takes the word (`take_word`) under the
+    /// same hold, mirroring the door's BoundWaiter arm.
+    BoundWaiter {
+        thread_idx: usize,
+        endpoint: ObjectHandle,
+    },
+    /// The head wait-queue waiter popped -- carries the accumulated
+    /// word verbatim.
+    QueueWaiter { thread_idx: usize, word: u64 },
+    /// Nothing consumable -- the word accrued on the object.
+    Idle,
+}
+
 impl Notification {
     /// Create a new notification object.
     pub const fn new() -> Self {
@@ -385,22 +406,42 @@ impl Notification {
         }
     }
 
-    /// F-20-7: atomic signal+consume — OR the bits, pop the head waiter,
-    /// and hand it the accumulated word in ONE operation (the caller
-    /// holds CAP_SPACE for the whole call). The old two-step
-    /// `signal()`-then-`wait()` ran under two separate holds: a second
-    /// signaler could pop another waiter mid-window, leaving the first
-    /// signaler's `wait()` to observe word==0 and re-enqueue a popped
-    /// thread that was about to be unblocked with a 0-bit wake.
-    pub fn signal_and_consume(&mut self, bits: u64) -> Option<(usize, u64)> {
+    /// F-20-7 + IPC-FASE4-corr (F-IPC4-REV-2): atomic signal+consume --
+    /// OR the bits, then run the bound consult BEFORE the wait-queue
+    /// pop (the same `bound_endpoint_wait` gate list the SYS_SIGNAL
+    /// door runs -- kernel-internal signalers share the consult order,
+    /// there is no second semantics). The bound hit surfaces as a
+    /// `SignalConsume::BoundWaiter` naming the waiter and the endpoint
+    /// it sits in: the word stays accrued and the caller completes the
+    /// splice (`remove_thread` + `take_word`) under its own CAP_SPACE
+    /// hold -- this object cannot reach the endpoint registry itself.
+    /// The old two-step `signal()`-then-`wait()` ran under two
+    /// separate holds: a second signaler could pop another waiter
+    /// mid-window, leaving the first signaler's `wait()` to observe
+    /// word==0 and re-enqueue a popped thread that was about to be
+    /// unblocked with a 0-bit wake.
+    pub fn signal_and_consume(&mut self, bits: u64) -> SignalConsume {
         self.word |= bits;
         if self.word == 0 {
-            return None;
+            return SignalConsume::Idle;
         }
-        let peer = self.pop_wait()?;
-        let word = self.word;
-        self.word = 0;
-        Some((peer.idx, word))
+        if let Some((idx, ep_handle)) = self.bound_endpoint_wait() {
+            return SignalConsume::BoundWaiter {
+                thread_idx: idx,
+                endpoint: ep_handle,
+            };
+        }
+        match self.pop_wait() {
+            Some(peer) => {
+                let word = self.word;
+                self.word = 0;
+                SignalConsume::QueueWaiter {
+                    thread_idx: peer.idx,
+                    word,
+                }
+            }
+            None => SignalConsume::Idle,
+        }
     }
 
     /// Read and clear the notification word if it's non-zero. Otherwise, enqueue the thread.

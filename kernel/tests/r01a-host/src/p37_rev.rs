@@ -297,7 +297,7 @@ mod tests {
         // The arm is Option-gated — `domain.notification` feeds the
         // `if let Some` that today is always `None`.
         pos(&space, "ifletSome(notif_id)=notif_id{");
-        pos(&space, "notif.signal_and_consume(word)");
+        pos(&space, "signal_notification_word_deliver_id(notif_id,word)"); // Re-aim (corr-ipc-fase4): F-IPC4-REV-2 -- the fault leg shares the bound-consult word legs
     }
 
     // ── teardown gate (axis 4) ───────────────────────────────────────

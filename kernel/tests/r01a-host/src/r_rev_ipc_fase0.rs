@@ -73,7 +73,7 @@ mod tests {
     use crate::cap::capability::ObjectHandle;
     use crate::ipc::endpoint::{IpcEndpoint, ReceiveResult, SendResult};
     use crate::ipc::message::MessageRegisters;
-    use crate::ipc::notification::Notification;
+    use crate::ipc::notification::{Notification, SignalConsume};
     use crate::sched::scheduler::{TestTcb, ThreadEntry, THREADS};
     use crate::sched::tcb::{BlockedOn, ThreadState};
     use crate::source_pins::{read_anchor, repo_root};
@@ -249,7 +249,16 @@ mod tests {
         assert_eq!(nf.wait(1), None);
         assert_eq!(read(0, |t| t.state), ThreadState::BlockedOnNotification);
         assert_eq!(nf.signal(0b01), Some(0));
-        assert_eq!(nf.signal_and_consume(0b10), Some((1, 0b11)));
+        assert_eq!(
+            nf.signal_and_consume(0b10),
+            // Re-aim (corr-ipc-fase4): F-IPC4-REV-2 -- the consulted
+            // primitive returns the SignalConsume class; a queue pop
+            // is QueueWaiter.
+            SignalConsume::QueueWaiter {
+                thread_idx: 1,
+                word: 0b11
+            }
+        );
         assert_eq!(nf.wait(2), None);
         assert!(nf.remove_thread(2));
         assert!(!nf.remove_thread(2));
