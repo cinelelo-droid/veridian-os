@@ -94,7 +94,7 @@ F-IPC5-REV-1: sec.13 manifest row still carries the wrong address/offset
   three userland readers + ADR/decision/lane-doc legs passed in the
   same pin, the contract leg asserts in corr_rev1_published_clock)
 
-test result: FAILED. 7856 passed; 433 failed; 19 ignored; 0 measured; 0 filtered out; finished in 108.61s
+test result: FAILED. 7856 passed; 433 failed; 19 ignored; 0 measured; 0 filtered out; finished in 102.96s
 
 == gate 2: abi freeze ==
 $ bash tools/check-abi-freeze.sh
