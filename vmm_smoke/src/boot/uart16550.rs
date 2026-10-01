@@ -211,6 +211,15 @@ impl Uart16550 {
         take
     }
 
+    /// W14 (virtio-blk E2E): the staged input producer -- same
+    /// bounded accept as `queue_input` (the wire queue is still
+    /// RXQ_CAP-deep) but named for the leg's chunked feed, which
+    /// calls once per serviced exit until a whole script has been
+    /// accepted. Returns the count actually queued.
+    pub fn queue_staged(&mut self, bytes: &[u8]) -> usize {
+        self.queue_input(bytes)
+    }
+
     /// One serviced exit's worth of wire delivery: the head of the
     /// queue shifts into RBR -- or, if RBR still holds an unread
     /// byte, the byte is lost to overrun (LSR.OE sets; RBR keeps the

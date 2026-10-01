@@ -12033,6 +12033,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w13_uart16550_rx", /* Re-aim (w13-uart16550-rx): lane pin mod admitted sorted */
         "r_w13_virtio_rng", /* Re-aim (w13-virtio-rng): lane pin mod admitted sorted */
         "r_w14_userfault_thread7", /* Re-aim (w14-userfault-thread7): lane pin mod admitted sorted */
+        "r_w14_virtio_blk_e2e", /* Re-aim (w14-virtio-blk-e2e): lane pin mod admitted sorted */
         "r_w1_dma_unmap_tcg", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-dma-unmap-tcg): this lane's pin mod admitted sorted */
         "r_w1_linux_guest_kvm", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-linux-guest-kvm): lane pin mod admitted sorted */
         // Re-aim (w1-reclaim-thread): this lane's mod admitted sorted.
@@ -12739,6 +12740,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w13-virtio-rng-rev |", /* Re-aim (rev-w13-virtio-rng): review ledger row admitted sorted */
         "| w14-userfault-thread7 |", /* Re-aim (w14-userfault-thread7): lane ledger row admitted sorted */
         "| w14-userfault-thread7-rev |", /* Re-aim (rev-w14-userfault-thread7): review ledger row admitted sorted */
+        "| w14-virtio-blk-e2e |", /* Re-aim (w14-virtio-blk-e2e): lane ledger row admitted sorted */
         "| w2-choreo-pool-headroom |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-choreo-pool-headroom): lane ledger row admitted sorted */
         "| w2-i3b-kvm-intel |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-i3b-kvm-intel): lane ledger row admitted sorted */
         "| w2-sharedframe-d1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-sharedframe-d1): lane ledger row admitted sorted */
@@ -16662,3 +16664,25 @@ pub mod r_rev_w14_userfault_thread7;
 // successor_admits hatch. /* Re-aim (corr-w14-userfault-thread7):
 // this lane's END decl */
 pub mod r_corr_w14_userfault_thread7;
+
+// --- w14-virtio-blk-e2e: the honest end-to-end virtio-blk datapath
+// -- the guest's virtio_blk driver binds after pci-hostbridge
+// enumeration, configures the split-ring requestq (driver-set
+// desc/avail/used GPAs through QUEUE_* writes + QUEUE_ENABLE), and
+// submits real reads/writes the merged spec 5.2 model serves against
+// the leg's scratch image (zero-fill where unwritten, write-back +
+// FLUSH honored, `0x55AA` MBR tail + VERIDIAN-W11-PTVBLK tag +
+// `veridian-w11-scratch` serial verbatim). The lane adds the w14
+// census ledger (W14BlkCensus: doorbell maps/kicks, decoded request
+// buckets, sectors r/w, status bytes, door decisions, staged-script
+// wire bytes), the `w14 done:` census line, and the W14_SCRIPT
+// staged feed through the uart16550 `queue_staged` producer (the
+// w13 single-shot `queue_input` producer count stays exactly 1).
+// Pin file kernel/tests/r01a-host/src/r_w14_virtio_blk_e2e.rs; ADR
+// docs/adr/W14_VIRTIO_BLK_E2E.md; lane doc
+// docs/tracku/W14_VIRTIO_BLK_E2E.md; sidecar
+// kernel/logs/solo-integration/w14-virtio-blk-e2e.cmd.txt. Decl at
+// END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w14-virtio-blk-e2e):
+// this lane's END decl */
+pub mod r_w14_virtio_blk_e2e;

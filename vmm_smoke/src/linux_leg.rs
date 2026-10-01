@@ -1289,11 +1289,117 @@ fn w11_cfg_read(
     w12_cfg_read(&W12PciDev::Blk(dev), off, size, shadow, written, probe)
 }
 
+/// W14 (virtio-blk E2E): the blk datapath's run ledger -- one counter
+/// per stage the mission names. `maps`/`bell` are the notify-door
+/// arm + kicks; `chains`/`empty` the used-ring completions and idle
+/// polls; the `req_*`/`sec_*`/`s_*` buckets decode every chain's
+/// type, sectors moved, and status byte; `irq_*` the door decisions
+/// applied; `serr` named engine errors; `rxq` the staged probe
+/// script's accepted wire bytes. Printed verbatim at teardown.
+struct W14BlkCensus {
+    maps: u64,
+    bell: u64,
+    chains: u64,
+    empty: u64,
+    req_in: u64,
+    req_out: u64,
+    req_flush: u64,
+    req_getid: u64,
+    req_other: u64,
+    sec_r: u64,
+    sec_w: u64,
+    s_ok: u64,
+    s_ioerr: u64,
+    irq_inject: u64,
+    irq_held: u64,
+    serr: u64,
+    rxq: u64,
+}
+
+impl W14BlkCensus {
+    fn new() -> Self {
+        W14BlkCensus {
+            maps: 0,
+            bell: 0,
+            chains: 0,
+            empty: 0,
+            req_in: 0,
+            req_out: 0,
+            req_flush: 0,
+            req_getid: 0,
+            req_other: 0,
+            sec_r: 0,
+            sec_w: 0,
+            s_ok: 0,
+            s_ioerr: 0,
+            irq_inject: 0,
+            irq_held: 0,
+            serr: 0,
+            rxq: 0,
+        }
+    }
+}
+
+/// W14: print the datapath ledger -- called at teardown and at the
+/// first-halt arm (every observed guest park is terminal, so the
+/// halt arm is where the ledger lands on a parked run; a guest that
+/// resumes and later tears down prints a second, later-state line --
+/// both honest snapshots of the same ledger).
+fn w14_census_print(present: bool, dev: &blk::VirtioBlk, cen: &W14BlkCensus) {
+    print("[vmm_smoke] w14 done: q_live=");
+    print_u64(
+        if present && dev.transport().queue_engine(blk::Q_REQ).is_some() {
+            1
+        } else {
+            0
+        },
+    );
+    print(" maps=");
+    print_u64(cen.maps);
+    print(" bell=");
+    print_u64(cen.bell);
+    print(" chains=");
+    print_u64(cen.chains);
+    print(" empty=");
+    print_u64(cen.empty);
+    print(" in=");
+    print_u64(cen.req_in);
+    print(" out=");
+    print_u64(cen.req_out);
+    print(" flush=");
+    print_u64(cen.req_flush);
+    print(" getid=");
+    print_u64(cen.req_getid);
+    print(" other=");
+    print_u64(cen.req_other);
+    print(" rsec=");
+    print_u64(cen.sec_r);
+    print(" wsec=");
+    print_u64(cen.sec_w);
+    print(" ok=");
+    print_u64(cen.s_ok);
+    print(" ioerr=");
+    print_u64(cen.s_ioerr);
+    print(" irq=");
+    print_u64(cen.irq_inject);
+    print(" held=");
+    print_u64(cen.irq_held);
+    print(" serr=");
+    print_u64(cen.serr);
+    print(" rxq=");
+    print_u64(cen.rxq);
+    print(" reset=");
+    print_u64(if dev.transport().needs_reset() { 1 } else { 0 });
+    print("\n");
+}
+
 /// W11: drain the requestq — one `service` step per avail chain, IRQ
 /// decisions applied through the inject door. Called on the doorbell
 /// NPF and polled every exit (kicks are advisory under this harness:
 /// an exit-driven service can only stall if a kick is missed, and the
-/// poll makes that unreachable).
+/// poll makes that unreachable). `cen` is the w14 ledger -- every
+/// decoded chain, its sector count, status byte, and the door's
+/// decision land verbatim.
 fn w11_service(
     dev: &mut blk::VirtioBlk,
     disk: &mut W11Disk,
@@ -1301,6 +1407,7 @@ fn w11_service(
     win_len: u64,
     vm_cptr: u64,
     log: &mut u64,
+    cen: &mut W14BlkCensus,
 ) {
     let mem =
         unsafe { core::slice::from_raw_parts_mut(W11_GVA_BASE as *mut u8, win_len as usize) };
@@ -1314,20 +1421,38 @@ fn w11_service(
                 // spec (ISR bit still set).
                 if let Some(InjectDecision::Inject { data, .. }) = step.irq {
                     let _ = vm_inject_interrupt(vm_cptr, data as u8);
+                    cen.irq_inject += 1;
+                } else if step.irq.is_some() {
+                    cen.irq_held += 1;
                 }
-                if step.chain.is_none() {
-                    return;
+                let c = match step.chain {
+                    Some(c) => c,
+                    None => {
+                        cen.empty += 1;
+                        return;
+                    }
+                };
+                cen.chains += 1;
+                match c.req_type {
+                    blk::REQ_IN => {
+                        cen.req_in += 1;
+                        cen.sec_r += u64::from(c.bytes) / 512;
+                    }
+                    blk::REQ_OUT => {
+                        cen.req_out += 1;
+                        cen.sec_w += u64::from(c.bytes) / 512;
+                    }
+                    blk::REQ_FLUSH => cen.req_flush += 1,
+                    blk::REQ_GET_ID => cen.req_getid += 1,
+                    _ => cen.req_other += 1,
+                }
+                match c.status {
+                    blk::STATUS_S_OK => cen.s_ok += 1,
+                    blk::STATUS_S_IOERR => cen.s_ioerr += 1,
+                    _ => {}
                 }
                 if *log < 16 {
                     *log += 1;
-                    let c = step.chain.unwrap_or(blk::BlkChain {
-                        head: 0,
-                        descs: 0,
-                        req_type: 0,
-                        sector: 0,
-                        bytes: 0,
-                        status: 0,
-                    });
                     print("[vmm_smoke] w11 svc type=");
                     print_u64(u64::from(c.req_type));
                     print(" sector=");
@@ -1344,6 +1469,7 @@ fn w11_service(
                     *log += 1;
                     print("[vmm_smoke] w11 svc err\n");
                 }
+                cen.serr += 1;
                 let _ = e;
                 return;
             }
@@ -2122,6 +2248,10 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w11_notify_log = 0u64;
     let mut w11_svc_log = 0u64;
     let mut w11_scratch = [None::<ValidatedDesc>; { W11_QMAX as usize + 8 }];
+    // W14 (virtio-blk E2E): the datapath ledger -- every decoded
+    // chain, sector count, status byte, door decision, and the staged
+    // probe script land verbatim for the `w14 done:` census.
+    let mut w14_cen = W14BlkCensus::new();
     if w11_present {
         print("[vmm_smoke] w11 virtio-blk present: pci 00:02.0 id 0x1042\n");
     } else {
@@ -2486,6 +2616,16 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // a live one sits on ttyS0; a login prompt echoes the typed name
     // the same way.
     const W13_SCRIPT: &[u8] = b"echo w13-rx\n";
+    // W14 (virtio-blk E2E): the blk-probe input stream -- queued in
+    // wire-queue-sized chunks through `queue_staged` once the same
+    // arm gate (IER.RDAI + RTE[4] unmasked) is live, until the whole
+    // script sits behind the w13 bytes in FIFO order. The probe is
+    // honest guest-side work: a vda capacity read, the MBR-signature
+    // tail bytes (the model's real sector-0 image), a padded dd
+    // write + fsync (OUT + FLUSH), readback of the written sector
+    // (the served bytes round-trip), and the end marker.
+    const W14_SCRIPT: &[u8] = b"echo w14-probe\ncat /sys/block/vda/size\ndd if=/dev/vda bs=1 skip=510 count=2|od -A n -t x1\necho w14dd|dd of=/dev/vda bs=512 seek=9 count=1 conv=sync,fsync\ndd if=/dev/vda bs=512 skip=9 count=1|od -A n -t x1|head -1\nsync\necho w14-done\n";
+    let mut w14_script_off = 0usize;
 
     while exits < con::MAX_CONSUMER_EXITS {
         let mut exit = 0u64;
@@ -2681,6 +2821,23 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                     print_u64(q as u64);
                     print("\n");
                 }
+                // W14: the staged blk-probe feed -- once the same arm
+                // gate is live, push the next chunk every serviced
+                // exit until the script has been fully accepted. The
+                // model's bounded accept is the only producer term;
+                // `rxq` counts bytes the wire actually took.
+                if w14_script_off < W14_SCRIPT.len()
+                    && uart_rx.rdai_armed()
+                    && !ioapic_guest::IoApic::decode_rte(
+                        uart16550::UART_IRQ_PIN,
+                        ioapic.rte(uart16550::UART_IRQ_PIN),
+                    )
+                    .masked
+                {
+                    let n = uart_rx.queue_staged(&W14_SCRIPT[w14_script_off..]);
+                    w14_script_off += n;
+                    w14_cen.rxq += n as u64;
+                }
                 // W11 (virtio-blk): requestq poll — the doorbell's
                 // role is advisory (a kick can hide inside a noisy
                 // exit storm or a skipped-IRET lane), so every
@@ -2700,6 +2857,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         w11_win_len,
                         vm_cptr,
                         &mut w11_svc_log,
+                        &mut w14_cen,
                     );
                 }
                 // W12 (virtio-net): transmitq poll — same advisory-
@@ -3546,6 +3704,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 {
                                     w11_notify_gpa = nb;
                                     slot += 1;
+                                    w14_cen.maps += 1;
                                     print("[vmm_smoke] w11 notify page gmem gpa=");
                                     print_hex(nb);
                                     print("\n");
@@ -3563,6 +3722,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                     continue;
                                 }
                             }
+                            w14_cen.bell += 1;
                             w11_service(
                                 &mut w11_blk,
                                 &mut w11_disk,
@@ -3570,6 +3730,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 w11_win_len,
                                 vm_cptr,
                                 &mut w11_svc_log,
+                                &mut w14_cen,
                             );
                             continue;
                         }
@@ -3794,6 +3955,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             print("[vmm_smoke] w4 guest halt after exits=");
                             print_u64(exits);
                             print("\n");
+                            w14_census_print(w11_present, &w11_blk, &w14_cen);
                             w9_halt_census(&gmap, vcpu_cptr);
                         }
                         halt_streak += 1;
@@ -4175,6 +4337,13 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print(" rng_notify=");
     print_u64(if w13_notify_gpa != 0 { 1 } else { 0 });
     print("\n");
+    // W14 census (virtio-blk E2E): the datapath ledger -- queue live,
+    // doorbell maps + kicks, chain completions and idle polls, the
+    // decoded request-type buckets, sectors moved in/out, status
+    // bytes, door decisions applied through the inject door, named
+    // service errors, the staged probe script's accepted bytes, and
+    // the NEEDS_RESET latch at teardown.
+    w14_census_print(w11_present, &w11_blk, &w14_cen);
 
     // ── 8. Teardown — revoke the cap-dense windows so the §9 destroy
     //       pass stays inside its candidate bound (the 30.6 shape 8c
