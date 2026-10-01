@@ -18,9 +18,10 @@ VERDICT:   DONE -- the USERFAULT thread-7 park at the first-HLT
            4-page domain-stack floor 0x7ffffffec000 (16 KiB ending
            0x7fffffff0000). The callee's `sub rsp` crossed the
            boundary silently; the first spill write faulted inside
-           the `w9_halt_census` entry chain (~19.5 KiB measured
-           depth vs 16 KiB provision) -- the census's first print
-           `w9 halt: rip=` never landed (serial is unbuffered).
+           the `w9_halt_census` entry chain (19,448 B ~= 19.0 KiB
+           measured depth vs 16 KiB provision) -- the census's
+           first print `w9 halt: rip=` never landed (serial is
+           unbuffered).
            The park is the kernel's designed no-fault_handler
            teardown (interrupts.rs handle_user_fault ->
            park_faulted, F-ARCH-1-4), not a defect. Not the asked
@@ -126,7 +127,9 @@ NEW TAIL (the evidence this lane exists to produce)
  hit its designed 48-halt bound, printed all done-census lines,
  and tore down via SYS_PROCESS_EXIT (a run the runner grades as
  marker-observed, the first clean carrier completion on this
- track).
+ frontier track -- post-w10: the w3/w7/w10-guest-tick carrier
+ logs also reach `exiting; teardown via SYS_PROCESS_EXIT`, w10
+ carrying the w9-census machinery).
 
 EXPECTED-RED (integrator-owned sibling drift -- named, not chased)
  Verified at this tip -- sibling pins binding the exact literals

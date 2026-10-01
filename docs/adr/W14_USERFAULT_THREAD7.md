@@ -21,6 +21,10 @@ Freeing unused kernel image (initmem) memory: 2636K
             as Faulted (vector=14 rip=0x410092)
 ```
 
+The committed log line carries an em-dash (U+2014) between
+`no fault_handler` and `parking`; the quote above normalizes it
+to `--` (the rest of the line is byte-verbatim).
+
 ## Cause-class decomposition
 
 **Who is thread 7.** The vmm_smoke driver domain's bound user
@@ -48,7 +52,9 @@ the exit class census sits at reason=0x1e I/O and the terminal
 0x0c shutdown), **not** a guest page fault mis-delivered into the
 VMM (the fault is a host userland VA in the domain's own image),
 and **not** a door write to an unmapped region (the fault lands on
-the stack page boundary, not a door page).
+the stack page boundary, not a door page -- and the door-VA census
+binds it: DDENV_MAP_VADDR = 0x7FFF_FD00_0000 sits 0x2FE_B430 ~= 47.9
+MiB below cr2).
 
 **Why the stack overflowed at that exact moment.** The HALT arm in
 `vmm_smoke/src/linux_leg.rs` fires once at the first guest halt
@@ -56,8 +62,8 @@ the stack page boundary, not a door page).
 (door write arms, `gmap` reads, the `w9 halt: rip=` print preamble)
 carries the lane's deepest measured stack depth. The census's first
 print `w9 halt: rip=` never landed -- serial is unbuffered -- so the
-fault happened inside the census entry chain, ~19.5 KiB live
-against a 16 KiB provision.
+fault happened inside the census entry chain, 19,448 B (0x4BF8 ~= 19.0
+KiB) live against a 16 KiB provision.
 
 **Who parks it.** The kernel's own page-fault door:
 `kernel/src/arch/x86_64/interrupts.rs` -- `page_fault_handler`
@@ -73,8 +79,9 @@ gone. The DEFECT is the provision, not the park.
 `init/src/loader.rs`:
 
 - `domain_stack_pages(spec)` -- a per-spec stack-size resolver:
-  8 pages for `vmm_smoke.elf` (32 KiB = 1.6x headroom over the
-  measured ~19.5 KiB census depth), `DOMAIN_STACK_PAGES` (4) for
+  8 pages for `vmm_smoke.elf` (32 KiB = ~1.7x headroom over the
+  measured 19,448 B (~19.0 KiB) census depth), `DOMAIN_STACK_PAGES`
+  (4) for
   every other driver domain. Scoped to the one domain that owns
   the census arm instead of over-provisioning all of them.
 - Wired into both sites that must agree -- the `stage_demand`
@@ -83,6 +90,12 @@ gone. The DEFECT is the provision, not the park.
 - vmm_smoke `stage_span` re-aimed `3888..3971` -> `3888..3975`
   (demand 83 -> 87 = 78 PT_LOAD + 8 stack + DDENV), inside the
   same SPAWN_POOL fence headroom.
+- `vmm_smoke/src/linux_leg.rs`: `w9_halt_census` gains a
+  mechanical depth bound (corr-w14-userfault-thread7) --
+  `DOMAIN_STACK_BUDGET` (8 pages = 32 KiB, mirroring this
+  provision) asserts the live census-entry stack depth, so the
+  next census-chain growth trips a named `[vmm_smoke] PANIC`
+  instead of silently re-underrunning into the same park.
 
 Zero `kernel/src`/`shared/` bytes -- the defect is a test-domain
 provisioning bound in init's loader, not kernel semantics.
@@ -103,7 +116,8 @@ SYS_PROCESS_EXIT` -- the runner's terminal marker observed
 
 ## Parked items
 
-- The ~19.5 KiB census call-chain depth is itself large for a
+- The 19,448 B (~19.0 KiB) census call-chain depth is itself large
+  for a
   stack-resident path (the 160-word stack scan in `w9_halt_census`
   reads via gmap, not through its own locals -- the depth is
   call-chain accumulation, not one frame). Trimming the chain is

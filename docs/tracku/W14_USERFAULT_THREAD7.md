@@ -41,14 +41,15 @@ frontier after the guest-oom fix. Root-cause WHY thread 7 takes a
 
 The first guest halt fires `w9_halt_census` once (the
 `halt_dumped` latch) -- the lane's deepest call chain -- whose
-~19.5 KiB measured depth exceeds the 16 KiB provision. Its first
-print `w9 halt: rip=` never landed (serial is unbuffered), so the
-fault sits in the census entry chain.
+19,448 B (~19.0 KiB) measured depth exceeds the 16 KiB provision.
+Its first print `w9 halt: rip=` never landed (serial is
+unbuffered), so the fault sits in the census entry chain.
 
 ## Fix at the cause
 
 `init/src/loader.rs` only (test-domain provisioning bound; zero
-`kernel/src`/`shared`/`vmm_smoke` bytes):
+`kernel/src`/`shared`/`vmm_smoke` bytes at the impl lane -- the
+corr lane's depth bound below is the only later vmm_smoke byte):
 
 - `fn domain_stack_pages(spec) -> u64` -- 8 pages for
   `vmm_smoke.elf`, `DOMAIN_STACK_PAGES` (4) for every other
@@ -59,6 +60,12 @@ fault sits in the census entry chain.
   `3888..3975` (demand 83 -> 87 = 78 PT_LOAD + 8 stack + DDENV),
   still inside the 3975..4096 fence headroom, with the
   `Re-aim (w14-userfault-thread7)` comment.
+- `vmm_smoke/src/linux_leg.rs`: `w9_halt_census` gains a mechanical
+  depth bound (corr-w14-userfault-thread7) --
+  `DOMAIN_STACK_BUDGET` (8 pages = 32 KiB, mirroring the provision)
+  asserts the live census-entry stack depth so the next census-chain
+  growth trips a named `[vmm_smoke] PANIC` instead of silently
+  re-underrunning into the same USERFAULT park.
 
 Rejected alternatives: a vmm_smoke trampoline/census
 simplification (hides the provisioning bound -- workaround class);

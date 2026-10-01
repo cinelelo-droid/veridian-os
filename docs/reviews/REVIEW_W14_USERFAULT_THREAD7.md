@@ -210,3 +210,30 @@ sha pairing and the 48-streak recount, exclusions + evidence
 honesty, census literals, review bookkeeping incl. US-ASCII) +
 4 expected-red `defect_*_w14ut_rev*` pins asserting the correct
 state; they flip green only on a corr lane's fixes.
+
+## Corrective addendum (corr-w14-userfault-thread7)
+
+Appended by the corrective lane `corr/w14-userfault-thread7`
+(branched off the review head `1537fe7cd`; the rev head already
+fused `wave1/integration` -- the fusion merge needed no
+resolution). The findings above stand byte-verbatim; each is
+closed by a production or documentation fix and re-derived by
+the corr pin file
+(`kernel/tests/r01a-host/src/r_corr_w14_userfault_thread7.rs`).
+Lane doc: `docs/tracku/W14_USERFAULT_THREAD7_CORR.md`.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W14UT-REV-1 | CLOSED | `vmm_smoke/src/linux_leg.rs` `w9_halt_census` gains the review's own named shape -- a named measured-depth constant with an assert in the census arm: `DOMAIN_STACK_TOP`/`DOMAIN_STACK_BUDGET` (mirroring the loader's `stack_top` literal and `domain_stack_pages(vmm_smoke.elf)` = 8 pages = 32 KiB) bound a `black_box`'d stack-local probe, so the live census-entry depth is measured and asserted on every census call; the next census-chain growth trips `[vmm_smoke] PANIC` + `process_exit` instead of silently re-underrunning into the same USERFAULT park. The ADR's Decision and the lane doc's Fix section both name the bound verbatim. |
+| F-W14UT-REV-2 | CLOSED | Every "~19.5 KiB" surface now carries the re-derived figure 19,448 B / 0x4BF8 ~= 19.0 KiB verbatim: the ADR (x3), the lane doc, the lane sidecar, the `domain_stack_pages` doc comment, and the TRACK-U lane row (the 32 KiB headroom claim re-computed ~1.6x -> ~1.7x). |
+| F-W14UT-REV-3 | CLOSED | `kernel/logs/solo-integration/w14-userfault-thread7.cmd.txt`: the claim is re-scoped verbatim -- "the first clean carrier completion on this frontier track" and the earlier completions are named (the w3/w7/w10-guest-tick carrier logs all reach `exiting; teardown via SYS_PROCESS_EXIT`, w10 carrying the w9-census machinery). |
+| F-W14UT-REV-4 | CLOSED | `docs/adr/W14_USERFAULT_THREAD7.md`: (a) the quoted tail's `--` is named as the normalized form of the log's em-dash (U+2014) beside the quote; (b) the door-write exclusion now carries the VA census -- `DDENV_MAP_VADDR` = 0x7FFF_FD00_0000 sits 0x2FE_B430 ~= 47.9 MiB below cr2. |
+
+Defect pins: all four `defect_*_w14ut_rev*` flip green with zero
+edits to `kernel/tests/r01a-host/src/r_rev_w14_userfault_thread7.rs`
+and zero edits to the findings above. Sibling drift newly
+expected-red at this head, classified in the corr sidecar and not
+chased: `r_rev_w14_userfault_thread7::census_literals_rederived`
+(the `rows == 584` literal predates this lane's END row) -- the
+last-row/last-mod asserts are covered by the `successor_admits`
+hatches.

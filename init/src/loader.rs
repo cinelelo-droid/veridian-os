@@ -2098,10 +2098,10 @@ const DOMAIN_STACK_PAGES: u64 = 4;
 
 /// w14-userfault-thread7: the vmm carrier's halt-arm census call chain
 /// (consumer loop -> w9_halt_census -> door/gmap/print legs) measured
-/// ~19.5 KiB live at the first guest HLT on the w13 canonical run --
-/// thread 7's ring-3 write landed ~3.0 KiB below the 4-page floor
-/// (0x7ffffffeb430 < 0x7ffffffec000). 8 pages (32 KiB) is the named
-/// bound over the measured depth; every other driver domain keeps 4.
+/// 19,448 B (0x4BF8 ~= 19.0 KiB) at the first guest HLT on the
+/// w13 canonical run -- thread 7's ring-3 write landed ~3.0 KiB
+/// below the 4-page floor (0x7ffffffeb430 < 0x7ffffffec000).
+/// 8 pages (32 KiB) bounds it; every other driver domain keeps 4.
 fn domain_stack_pages(spec: &DriverDomainSpec) -> u64 {
     if spec.elf_name == "vmm_smoke.elf" {
         8

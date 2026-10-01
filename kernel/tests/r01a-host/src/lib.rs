@@ -11550,6 +11550,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w13_self_ipi", /* Re-aim (corr-w13-self-ipi): corr pin mod admitted sorted */
         "r_corr_w13_uart16550_rx", /* Re-aim (corr-w13-uart16550-rx): corr pin mod admitted sorted */
         "r_corr_w13_virtio_rng", /* Re-aim (corr-w13-virtio-rng): corr pin mod admitted sorted */
+        "r_corr_w14_userfault_thread7", /* Re-aim (corr-w14-userfault-thread7): corr pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
         "r_corr_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): corr pin mod admitted sorted */
@@ -12346,6 +12347,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w13-self-ipi |", /* Re-aim (corr-w13-self-ipi): corr ledger row admitted sorted */
         "| corr-w13-uart16550-rx |", /* Re-aim (corr-w13-uart16550-rx): corr ledger row admitted sorted */
         "| corr-w13-virtio-rng |", /* Re-aim (corr-w13-virtio-rng): corr ledger row admitted sorted */
+        "| corr-w14-userfault-thread7 |", /* Re-aim (corr-w14-userfault-thread7): corr ledger row admitted sorted */
         "| corr-w2-choreo-pool-headroom |", /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */
         "| corr-w2-i3b-kvm-intel |", /* Re-aim (corr-w2-i3b-kvm-intel): corr ledger row admitted sorted */
         // Re-aim (corr-w2-sharedframe-d1): this lane's ledger row admitted sorted.
@@ -16581,3 +16583,21 @@ pub mod r_w14_userfault_thread7;
 // successor_admits hatch. /* Re-aim (rev-w14-userfault-thread7):
 // this lane's END decl */
 pub mod r_rev_w14_userfault_thread7;
+
+// --- corr-w14-userfault-thread7: the corrective lane closing all
+// four findings of rev-w14-userfault-thread7 (REVISE 0c/0M/1m/3n).
+// F-1 heals in vmm_smoke/src/linux_leg.rs -- w9_halt_census gains
+// the review's named measured-depth bound (DOMAIN_STACK_TOP /
+// DOMAIN_STACK_BUDGET mirroring the loader literals, black_box'd
+// live probe, assert in the census arm); F-2 re-derives 19,448 B
+// (0x4BF8 ~= 19.0 KiB) verbatim across ADR/lane doc/sidecar/loader
+// comment/TRACK-U row; F-3 re-scopes the carrier-completion claim
+// to this frontier track naming w3/w7/w10; F-4 names the em-dash
+// normalization and carries the DDENV_MAP_VADDR census on the
+// door-write exclusion. Lane doc
+// docs/tracku/W14_USERFAULT_THREAD7_CORR.md; sidecar
+// kernel/logs/solo-integration/corr-w14-userfault-thread7.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w14-userfault-thread7):
+// this lane's END decl */
+pub mod r_corr_w14_userfault_thread7;
