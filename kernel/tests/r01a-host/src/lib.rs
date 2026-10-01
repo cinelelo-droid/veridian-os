@@ -12050,6 +12050,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w13_virtio_rng", /* Re-aim (w13-virtio-rng): lane pin mod admitted sorted */
         "r_w14_console_echo", /* Re-aim (w14-console-echo): this lane's pin mod admitted sorted */
         "r_w14_userfault_thread7", /* Re-aim (w14-userfault-thread7): lane pin mod admitted sorted */
+        "r_w15_blk_mount", /* Re-aim (w15-blk-mount): this lane's pin mod admitted sorted */
         "r_w15_halt_wake", /* Re-aim (w15-halt-wake): this lane's pin mod admitted sorted */
         "r_w15_init_runs", /* Re-aim (w15-init-runs): this lane's pin mod admitted sorted */
         "r_w15_initramfs_console", /* Re-aim (w15-initramfs-console): this lane's pin mod admitted sorted */
@@ -12774,6 +12775,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w14-console-echo-rev |", /* Re-aim (rev-w14-console-echo): review ledger row admitted sorted */
         "| w14-userfault-thread7 |", /* Re-aim (w14-userfault-thread7): lane ledger row admitted sorted */
         "| w14-userfault-thread7-rev |", /* Re-aim (rev-w14-userfault-thread7): review ledger row admitted sorted */
+        "| w15-blk-mount |", /* Re-aim (w15-blk-mount): this lane's ledger row admitted sorted */
         "| w15-halt-wake |", /* Re-aim (w15-halt-wake): this lane's ledger row admitted sorted */
         "| w15-halt-wake-rev |", /* Re-aim (rev-w15-halt-wake): review ledger row admitted sorted */
         "| w15-init-runs |", /* Re-aim (w15-init-runs): this lane's ledger row admitted sorted */
@@ -17172,3 +17174,26 @@ pub mod r_rev_w15_init_runs;
 // successor_admits hatch. /* Re-aim (corr-w15-init-runs):
 // this lane's END decl */
 pub mod r_corr_w15_init_runs;
+
+// Lane w15-blk-mount: the virtio-blk bind / block-I/O
+// boundary walk on the Alpine guest. The W15BlkBind census
+// makes the negotiation verdict legible on the transport's
+// device status byte (st/bits/trans/resets + FEATURES_OK
+// latch + offer/accept bitmaps + guest-line vlines), wired
+// on the sibling census cadence (per serviced exit + park
+// service quantum) and printed at both census sites as its
+// own `w15 blk:` line. The committed canonical run's verdict
+// is deeper than driver-absence: cfg=5,0 / cfc_wr=0 /
+// st=0x0 bits=0x0 / vlines=0 -- the conf1 presence walk only,
+// no root-bus claim, no transport negotiation, no chains.
+// The [DECISAO]-grade fork (ACPI PCI0 root bridge /
+// virtio_blk availability / a mountable image / the sibling
+// entry-path frontier) is reported in the PR, not decided.
+// Pin file kernel/tests/r01a-host/src/r_w15_blk_mount.rs;
+// lane doc docs/tracku/W15_BLK_MOUNT.md; ADR
+// docs/adr/W15_BLK_MOUNT.md; sidecar
+// kernel/logs/solo-integration/w15-blk-mount.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w15-blk-mount):
+// this lane's END decl */
+pub mod r_w15_blk_mount;

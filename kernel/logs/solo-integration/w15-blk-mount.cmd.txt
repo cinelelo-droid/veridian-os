@@ -1,0 +1,137 @@
+TIMESTAMP: 2026-10-01T21:56Z
+RUNNER:   tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+        --cpu host --smp 1 --memory 768 --release
+        --run-root /tmp/w15bm-run1
+        --log kernel/logs/w15-blk-mount/carrier-release.host-smp1-m768.log
+        (runner auto-sidecar: iter1_log_sha256=
+        43aa6f65a088f64befdf4b7f3c2a0a1850e080ab5495aff3ef7c54dd292feebf,
+        iter1_terminal_marker=observed,
+        timestamp_start=2026-10-01T21:35:20+00:00)
+BASE:    origin/wave1/integration 892c9e006
+BRANCH:   feat/w15-blk-mount
+PR-TITLE: w15-blk-mount: virtio-blk rootfs mount e2e path
+COMMITS:  (see git log feat/w15-blk-mount)
+VERDICT:  BOUNDARY-NAMED -- the Alpine guest walked the whole
+        prior path end-to-end (PCI subsystem prints, initcalls to
+        `Freeing unused kernel image`, `Kernel memory protection
+        disabled.` route-around, `Run /init as init process`,
+        ring-3 `w15 userspace: rip=0x402f02 @exit=30950`,
+        `user_exits=43 init_exits=43`) then parked at the sibling
+        post-userspace bound (#DF at `error_entry+0x14` on a
+        user-VA entry stack, `CR2=0x7ffec8157ff8`, panic spin
+        bound by `w15 post-userspace bound: 8192 kernel exits`).
+        The virtio-blk walk stops earlier than any driver
+        question: cfg=5,0 + cfc_wr=0 (conf1-class presence walk
+        only -- five blk reads inside absent=31 empty slots, ZERO
+        config writes run-wide), st=0x0 bits=0x0 trans=0 resets=0
+        fok=0 facc=0x0 offered=0x130000200 vlines=0 (transport
+        status never written; FEATURES_OK never latched; the
+        host's offer unanswered; zero guest virtio prints),
+        chains=0 (zero block I/O). The root cause is not the
+        device model: the guest never created a PCI root bus (no
+        `PCI host bridge to bus` claim; the vmm-authored DSDT is
+        the 7-byte empty `Scope(\_SB_)` stub), `virtio_blk` is not
+        in the Alpine 6.6.14-0-virt image (0 hits in extracted
+        vmlinux; the initramfs ships zero modules behind a static
+        no-loader /init; `Modules linked in:` empty), and
+        `W11Disk` is scratch-MBR-only with no `root=` named. The
+        datapath stands proven by w14-virtio-blk-e2e on the LDD
+        guest (CONFIG_VIRTIO_BLK=y bound + real sector I/O).
+        [DECISAO]-grade fork (ACPI PCI0 root bridge / virtio_blk
+        availability / a mountable image / the sibling entry-path
+        frontier) is reported in the PR, not decided here.
+        never_touched: kernel/src, shared/, sibling lanes'
+        census literals, model doors.
+
+SCOPE
+ - vmm_smoke/src/linux_leg.rs (test-domain, zero kernel/src +
+   shared bytes):
+   * `struct W15BlkBind` + `w15_blk_bind_poll` (status-byte
+     transition ledger: last/bits/trans/resets) +
+     `w15_blk_line_hit` (guest-line token census: virtio_blk /
+     virtio-pci / virtio0..2 / vda -> vlines) +
+     `w15_blk_bind_print` (`[vmm_smoke] w15 blk: st=.. bits=..
+     trans=.. resets=.. fok=.. facc=.. offered=.. vlines=..`).
+   * Wiring: `blk_bind: &'a mut W15BlkBind` on W15Park; park
+     service poll after `w14_poll`; `let mut w15_blk_bind`
+     beside `w14_cen`; per-exit poll beside the w11 block;
+     vlines counted at both guest-line flush sites; census
+     printed at both census sites (halt-arm + run-end), gated
+     on `w11_present` like the sibling.
+ - kernel/tests/r01a-host/src/r_w15_blk_mount.rs (new, 10 tests)
+   + lib.rs x3 admits (sorted MODS insert before
+   `r_w15_halt_wake`, sorted ROWS insert before
+   `| w15-halt-wake |`, END decl).
+ - TRACK-U-NATIVE-USERLAND.md: +1 END row
+   `| w15-blk-mount |` (611->612 -- row census re-pinned at
+   612 in the pin file's tagged re-aim).
+ - .gitignore: `!kernel/logs/w15-blk-mount/**/*.log` after the
+   w15-init-runs negation.
+ - docs/adr/W15_BLK_MOUNT.md + docs/tracku/W15_BLK_MOUNT.md
+   (the 4-arm fork + 4 named bounds).
+ - kernel/logs/w15-blk-mount/carrier-release.host-smp1-m768.log
+   (201,886 lines, 14,145,109 B, committed verbatim) + auto
+   cmd.txt.
+ - kernel/logs/solo-integration/w15-blk-mount.cmd.txt
+   (this file).
+ - never_touched: kernel/src, shared/, init/src/loader.rs
+   (demand 91 <= stage_span band 101; expected_count arm stays
+   4_932), model doors, sibling pin files.
+
+BASE-TIP HEAL (named, zero-sum)
+ - Base tip 892c9e006 carried a committed unmerged conflict
+   block in vmm_smoke/src/linux_leg.rs (halt-wake vs init-runs
+   done-line tails) -- healed to union per the OURS-additive
+   convention the house applied to the prior committed
+   conflict. Only the conflict block was touched; both arms'
+   lines kept.
+
+EXPECTED-RED (classified, not chased)
+ - r_w15_init_runs::evidence_and_bookkeeping + r_rev_w15_init_runs
+   ::literals_rederived: frozen TRACK-U row literals (605/603)
+   drift vs live 612 -- integrator-owned census-literal drift,
+   same class as every frozen sibling literal.
+ - The ~430-class sibling census literals (row/loc/user
+   recounts, union-window literals, evidence_and_bookkeeping
+   row-literals) drift with this +1 row -- expected-red at the
+   wave1 tip already; classified per convention.
+
+GATES
+ - serial host suite: `cd /tmp && RUST_MIN_STACK=16777216
+   R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os cargo test
+   --manifest-path
+   /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+   --lib` (tail below).
+ - `bash tools/check-abi-freeze.sh` (tail below).
+ - `cargo check -p veridian-kernel --target
+   x86_64-unknown-none` (inside repo; nightly-2026-09-02).
+ - `rustfmt +nightly-2026-09-02 --edition 2021 --check
+   kernel/tests/r01a-host/src/r_w15_blk_mount.rs`: clean.
+
+RESULT
+ - serial host suite: `test result: FAILED. 8201 passed;
+   435 failed; 19 ignored` -- the 435 are the frozen
+   census-literal drift class (each assert is a frozen TRACK-U
+   row/line/LOC/user recount literal that drifts as lanes land,
+   integrator-owned, per convention). w15-blk-mount blast
+   radius: ZERO unexpected reds -- my 10 pins all green (the
+   evidence_and_bookkeeping pin asserted this sidecar's
+   existence, green on the re-run after the sidecar landed).
+ - abi-freeze: `PASS (bound proof @ c6a079d557d3)
+   (amendment-backed drift): 18 drifted row(s) covered by 2 new
+   marker(s)`; `PASS: no manifest-touching commits since latest
+   gated manifest commit c6a079d557d3`; `PASS: frozen surface
+   identical to committed manifest (regen provenance
+   verified)`.
+ - `cargo check -p veridian-kernel --target
+   x86_64-unknown-none`: `Finished dev profile` (warnings are
+   pre-existing cfg/unused-warning noise; zero errors; zero
+   kernel/src or shared/ bytes touched).
+ - rustfmt --check on the pin file: clean. linux_leg.rs is
+   hand-styled ~64-col -- hunks match, no whole-file reformat.
+ - The canonical log carries the verdict verbatim; the pin
+   suite pins both the evidence lines AND the honest absences
+   (`virtio_blk`/`virtblk`/`vda:`/`virtio0..2`/`host bridge to
+   bus`/`pci bus 0000` all 0-hit; `virtio-pci` is NOT pinned
+   absent -- it appears once at `[PHASE4] virtio-pci device not
+   present: SKIP`).
