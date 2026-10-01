@@ -325,7 +325,7 @@ mod tests {
     fn stage_span_carries_forward() {
         let loader = flat(&read_anchor(LOADER_RS));
         assert!(
-            (loader.contains("base:3888,limit:3972,") /* Re-aim (merge-w13-guest-oom union): union demand 84 -- 3967 -> 3972 */ || loader.contains("base:3888,limit:3967,")),
+            (loader.contains("base:3888,limit:3970," /* Re-aim (merge-w13-guest-oom union 2): 3972 -> 3970 -- fused-tip re-measure demand 82 */) /* Re-aim (merge-w13-guest-oom union): union demand 84 -- 3967 -> 3972 */ || loader.contains("base:3888,limit:3967,")),
             "stage_span 3888..3967 drifted"
         );
     }
@@ -359,7 +359,7 @@ mod tests {
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
             rows,
-            573 /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */, /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 561 -> 565 — both merged chains admitted at sweep tip */
+            576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */, /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 561 -> 565 — both merged chains admitted at sweep tip */
             "TRACK-U row census drifted"
         );
     }

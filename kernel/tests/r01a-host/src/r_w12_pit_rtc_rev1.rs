@@ -121,7 +121,7 @@ mod tests {
         }
         let loader = flat(&read_anchor(LOADER_RS));
         assert!(
-            loader.contains("base:3888,limit:3972," /* Re-aim (merge-w13-guest-oom union): 3969 -> 3972 -- union demand 84 (base 76 + 3 guest-oom + 5 self-ipi) */ /* Re-aim (w13-self-ipi): stage_span 3964->3969 -- ICR decode legs + census .bss demand 81 */ /* Re-aim (w13-guest-oom): stage_span 3964->3967 -- the 72-slot agent pool lifted demand 76->79 */ /* Re-aim (merge-sweep-w12): stage_span 3961->3964 — net+pit-rtc union demand 76 */),
+            loader.contains("base:3888,limit:3970," /* Re-aim (merge-w13-guest-oom union): stage_span fused-tip re-measure on the built union ELF -- demand 82 band 3888..3970 */ /* Re-aim (rev-w13-uart16550-rx fuse): stage_span 3969->3970 -- uart16550 + self-ipi union demand 82 (77 PT_LOAD + 4 stack + DDENV) */ /* Re-aim (w13-uart16550-rx): 3964 -> 3970 -- uart16550 model + RX/IRQ4 leg staged slots, union demand 79 */ /* Re-aim (w13-self-ipi): stage_span 3964->3969 -- ICR decode legs + census .bss demand 81 */  /* Re-aim (merge-sweep-w12): stage_span 3961->3964 -- net+pit-rtc union demand 76 */),
             "stage_span band drifted off 3888..3961"
         );
         // The frozen ABI surface stays byte-pinned: the leg's
@@ -388,7 +388,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 573 /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */, /* Re-aim (rev-w12-pit-rtc): impl head 551 + this END row */ /* Re-aim (corr-w12-pit-rtc): merged tip 552 + ipc-fase3 chain x3 + corr END row */
+            rows, 576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */, /* Re-aim (rev-w12-pit-rtc): impl head 551 + this END row */ /* Re-aim (corr-w12-pit-rtc): merged tip 552 + ipc-fase3 chain x3 + corr END row */
             "TRACK-U `| ` rows drifted"
         );
         assert!(ledger.contains("| w12-pit-rtc |"), "impl lane row gone");
