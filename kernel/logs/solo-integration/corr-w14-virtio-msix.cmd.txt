@@ -124,3 +124,10 @@ GATES (verbatim tails)
  - cargo check -p vmm_smoke --target x86_64-unknown-none -> clean.
  - rustfmt +nightly-2026-09-02 --edition 2021 on lane-touched
    files; US-ASCII on all authored content.
+
+CI (2026-10-01): PR #184 shows 0 passed / 18 failed -- repo-wide
+outage signature identical to sibling rev PR #183 (same base,
+same 18 jobs); impl PR #179 at its older base shows only the
+known tcg-boot-smoke red. Job logs not retrievable (API
+BlobNotFound). All gates re-derived locally PASS; classified
+integrator-owned / repo-wide, not chased.
