@@ -135,10 +135,11 @@ never consumed input, and nothing claims it did).
 
 ### 6. Census / literals - one unlisted orphan
 
-- TRACK-U: `| w13-uart16550-rx |` row at END; 573 `| ` rows at this
-  head after this review's row. The lane pin's `rows == 563` literal
-  is expected-red here (successor rows landed) - integrator-owned
-  drift, classified in the sidecar.
+- TRACK-U: `| w13-uart16550-rx |` row at END; 574 `| ` rows at this
+  head after this review's row (573 at the reviewed fuse `3c683793a`;
+  the `eca571290` re-fuse unions `| audit-merge-11-w1 |` first). The
+  lane pin's `rows == 563` literal is expected-red here (successor
+  rows landed) - integrator-owned drift, classified in the sidecar.
 - lib.rs: MODS/ROWS sorted admits present for the lane; this
   review's `r_rev_w13_uart16550_rx` / `| w13-uart16550-rx-rev |`
   admits are sorted inserts + the END decl; `successor_admits`

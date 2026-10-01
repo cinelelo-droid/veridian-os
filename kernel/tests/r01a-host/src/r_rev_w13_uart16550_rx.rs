@@ -435,7 +435,7 @@ mod tests {
     fn census_literals_rederived() {
         let ledger = read_anchor(TRACKER);
         let rows = ledger.lines().filter(|l| l.starts_with("| ")).count();
-        assert_eq!(rows, 573, "TRACK-U row census at this head");
+        assert_eq!(rows, 574, "TRACK-U row census at this head");
         let loader = read_anchor(LOADER_RS);
         assert!(
             flat(&loader).contains("stage_span:SlotSpan{base:3888,limit:3970,}"),

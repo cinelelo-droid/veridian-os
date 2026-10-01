@@ -185,3 +185,20 @@ GATES:
     missing shell markers (veridian> / ls headers / ps rows /
     wait/run lines). Preexisting wave-side red, not this lane;
     PRs #155 (impl) and #158 (corr) carry the same failure.
+=== RE-FUSE (post-PR, 2026-10-01T03:5xZ) ===
+  wave1/integration moved f643e7bab -> eca571290 (audit-merge-11-w1
+  merge + integrator-janitorial heal of F-AM11-1's committed diff3
+  markers at TRACK-U:947 / lib.rs:15678). Re-merged OURS-additive:
+  TRACK-U END = [.., corr-w13-self-ipi, audit-merge-11-w1,
+  w13-uart16550-rx, w13-uart16550-rx-rev]; lib.rs END decls union in
+  the same order; MODS/ROWS sorted inserts auto-merged; wave's
+  marker-heal adopted (my fuse had already dropped the leaked
+  lib.rs marker line inside its first conflict resolution).
+  Literal re-aims at this tip: TRACK-U `| ` rows 573 -> 574
+  (census_literals_rederived); stage_span 3888..3970 and the six
+  sibling 3970 literals unchanged (zero init bytes on the wave);
+  loader cell 4_860 unchanged (audit adds zero init/src bytes);
+  lane-pin `rows == 563` still expected-red; audit lane's own
+  `rows == 572` + defect_am11_1 marker pin drift to integrator-
+  owned expected-red/flip-green respectively (classified, not
+  chased).
