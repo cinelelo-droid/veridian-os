@@ -339,10 +339,13 @@ mod tests {
         assert_eq!(con::msr_write_kind(0x0000_01D9), Swallow);
         // Read disposition mirrors write.
         assert_eq!(con::msr_read_kind(0xC000_0102), Unsupported);
-        // UART: LSR ready at +5, zero elsewhere.
-        assert_eq!(con::uart_in(0x3FD), con::UART_LSR_READY);
-        assert_eq!(con::uart_in(0x3F8), 0);
-        assert_eq!(con::uart_in(0x80), 0);
+        // UART: LSR ready at +5, zero elsewhere -- through the live
+        // 16550 register file the COM1 `in` route decodes (the same
+        // byte surface the removed `uart_in` answered: THRE|TEMT high
+        // = 0x60, RBR reads 0).
+        let mut u = crate::vmm_boot::uart16550::Uart16550::new();
+        assert_eq!(u.reg_read(5), 0x60); /* Re-aim (corr-w13-uart16550-rx): con::uart_in dead route removed -- LSR ready verbatim through the model */
+        assert_eq!(u.reg_read(0), 0);
         assert_eq!(con::bus_in_default(1), 0xFF);
         assert_eq!(con::bus_in_default(2), 0xFFFF);
         assert_eq!(con::bus_in_default(4), 0xFFFF_FFFF);
@@ -597,7 +600,7 @@ mod tests {
         // staging edits).
         assert_eq!(
             crate::expected_count("init/src/loader.rs"),
-            4_751 /* Re-aim (sweep-w13): loader.rs 4,745 -> 4,751 — w10-guest-tick pic domain specs +6 */ /* Re-aim (merge-sweep-w12): +8 loader — w12 virtio-net staged-slot provenance at fused tip */ /* Re-aim (merge-corr-w11-virtio-blk): +3 loader — vblk staged-slot provenance */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 loader — hpet/ioapic/insn staged slots */ /* Re-aim (w9-native-halt-console): 4,725 -> 4,731 (+6 — stage_span limit 3954 + provenance comments) */ /* Re-aim (corr-w4-bzimage-consumer): +4 — F-W4BZ-REV-2 setup_sects 0->4 normalization */
+            4_860 /* Re-aim (rev-w13-uart16550-rx fuse): live recount at fused tip — uart16550+self-ipi union 4,860 (theirs' 4_751 cell ran 100 behind live 4,851; re-derived) */ /* Re-aim (sweep-w13): loader.rs 4,745 -> 4,751 — w10-guest-tick pic domain specs +6 */ /* Re-aim (merge-sweep-w12): +8 loader — w12 virtio-net staged-slot provenance at fused tip */ /* Re-aim (merge-corr-w11-virtio-blk): +3 loader — vblk staged-slot provenance */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 loader — hpet/ioapic/insn staged slots */ /* Re-aim (w9-native-halt-console): 4,725 -> 4,731 (+6 — stage_span limit 3954 + provenance comments) */ /* Re-aim (corr-w4-bzimage-consumer): +4 — F-W4BZ-REV-2 setup_sects 0->4 normalization */
         );
         assert_eq!(crate::expected_count("init/src/main.rs"), 466);
         assert_eq!(crate::expected_count("init/src/pm_delegation.rs"), 783);

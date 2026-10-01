@@ -2391,14 +2391,23 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // demand on the union (73 + 3 net legs): demand 76
         // (71 PT_LOAD + 4 stack + DDENV), band 3888..3964 inside
         // the same fence headroom.
+        // Re-aim (w13-uart16550-rx): the 16550 register-file model +
+        // RX/IRQ4 leg wiring grew the ELF three more staged pages --
+        // re-measured demand on the built union ELF: 79 (74 PT_LOAD
+        // + 4 stack + DDENV), band 3888..3967 inside the same fence
+        // headroom (3967..4096).
         // Re-aim (w13-self-ipi): the LAPIC ICR decode (both-halves
         // destination set + delivery-mode dispatch + inject peeks)
         // plus the census scan buffers' .bss residency grew the ELF
         // five more PT_LOAD pages on the fused tip — demand 81,
         // band 3888..3969 inside the same fence headroom.
+        // Re-aim (rev-w13-uart16550-rx fuse): uart16550 + self-ipi
+        // union re-measured on the built ELF — demand 82 (77
+        // PT_LOAD + 4 stack + DDENV), band 3888..3970 inside the
+        // same fence headroom (3970..4096).
         stage_span: SlotSpan {
             base: 3888,
-            limit: 3969,
+            limit: 3970,
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,

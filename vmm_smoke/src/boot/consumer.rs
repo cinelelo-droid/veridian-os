@@ -263,18 +263,6 @@ pub fn zero_runs(plan: &GpaPlan) -> ([ZeroRun; 6], usize) {
 
 /// COM1 — the guest's serial line (earlyprintk=serial,0x3f8,115200).
 pub const SERIAL_PORT: u16 = 0x3F8;
-/// COM1 LSR (port 5) — THRE|TEMT always set: the transmitter is empty,
-/// so `outb(0x3f8)` never blocks the guest.
-pub const UART_LSR_READY: u64 = 0x60;
-
-/// Reply for an `in` on a COM1 register — LSR ready, everything else 0.
-pub fn uart_in(port: u16) -> u64 {
-    if port == SERIAL_PORT + 5 {
-        UART_LSR_READY
-    } else {
-        0
-    }
-}
 
 /// Default `in` reply off the declared surface — a floating bus reads
 /// all-ones for the port width (the x86 dead-bus convention).
