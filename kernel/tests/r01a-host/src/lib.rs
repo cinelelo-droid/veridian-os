@@ -11872,6 +11872,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w13_self_ipi", /* Re-aim (rev-w13-self-ipi): review pin mod admitted sorted */
         "r_rev_w13_uart16550_rx", /* Re-aim (rev-w13-uart16550-rx): review pin mod admitted sorted */
         "r_rev_w13_virtio_rng", /* Re-aim (rev-w13-virtio-rng): review pin mod admitted sorted */
+        "r_rev_w14_userfault_thread7", /* Re-aim (rev-w14-userfault-thread7): review pin mod admitted sorted */
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
         "r_s1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_s_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -12729,6 +12730,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w13-virtio-rng |", /* Re-aim (w13-virtio-rng): lane ledger row admitted sorted */
         "| w13-virtio-rng-rev |", /* Re-aim (rev-w13-virtio-rng): review ledger row admitted sorted */
         "| w14-userfault-thread7 |", /* Re-aim (w14-userfault-thread7): lane ledger row admitted sorted */
+        "| w14-userfault-thread7-rev |", /* Re-aim (rev-w14-userfault-thread7): review ledger row admitted sorted */
         "| w2-choreo-pool-headroom |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-choreo-pool-headroom): lane ledger row admitted sorted */
         "| w2-i3b-kvm-intel |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-i3b-kvm-intel): lane ledger row admitted sorted */
         "| w2-sharedframe-d1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-sharedframe-d1): lane ledger row admitted sorted */
@@ -16562,3 +16564,20 @@ pub mod r_audit_merge12_w1;
 // successor_admits hatch. /* Re-aim (w14-userfault-thread7):
 // this lane's END decl */
 pub mod r_w14_userfault_thread7;
+
+// `r_rev_w14_userfault_thread7` -- lane
+// rev-w14-userfault-thread7: the hostile independent review of
+// `feat/w14-userfault-thread7` (PR #173), verdict REVISE
+// 0c/0M/1m/3n -- every mechanism claim re-derived SOUND against
+// committed artifacts (prior tail 164,434-line census, underrun
+// arithmetic, fault-time ELF symbolization at 00a3772a8, park
+// owner, fix wiring + demand 87, new tail 160,249 + sha pair,
+// exclusions, run-record honesty, zero kernel/src bytes);
+// findings: unguarded 8-page depth bound, ~19.5->~19.0 figure
+// drift, first-completion overclaim, evidence-verbatim slips --
+// docs/reviews/REVIEW_W14_USERFAULT_THREAD7.md; sidecar
+// kernel/logs/solo-integration/rev-w14-userfault-thread7.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w14-userfault-thread7):
+// this lane's END decl */
+pub mod r_rev_w14_userfault_thread7;
