@@ -11886,6 +11886,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w14_userfault_thread7", /* Re-aim (rev-w14-userfault-thread7): review pin mod admitted sorted */
         "r_rev_w14_virtio_blk_e2e", /* Re-aim (rev-w14-virtio-blk-e2e): review pin mod admitted sorted */
         "r_rev_w14_virtio_msix", /* Re-aim (rev-w14-virtio-msix): review pin mod admitted sorted */
+        "r_rev_w15_halt_wake", /* Re-aim (rev-w15-halt-wake): review pin mod admitted sorted */
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
         "r_s1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_s_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -12762,6 +12763,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w14-userfault-thread7 |", /* Re-aim (w14-userfault-thread7): lane ledger row admitted sorted */
         "| w14-userfault-thread7-rev |", /* Re-aim (rev-w14-userfault-thread7): review ledger row admitted sorted */
         "| w15-halt-wake |", /* Re-aim (w15-halt-wake): this lane's ledger row admitted sorted */
+        "| w15-halt-wake-rev |", /* Re-aim (rev-w15-halt-wake): review ledger row admitted sorted */
         "| w15-initramfs-console |", /* Re-aim (w15-initramfs-console): this lane's ledger row admitted sorted */
         "| w14-virtio-msix |", /* Re-aim (w14-virtio-msix): lane ledger row admitted sorted */
         "| w14-virtio-msix-rev |", /* Re-aim (rev-w14-virtio-msix): review ledger row admitted sorted */
@@ -16948,3 +16950,22 @@ pub mod r_corr_w14_virtio_blk_e2e;
 // successor_admits hatch. /* Re-aim (w15-halt-wake):
 // this lane's END decl */
 pub mod r_w15_halt_wake;
+
+
+// Lane `rev-w15-halt-wake` -- the hostile independent review of
+// `w15-halt-wake` (PR #188): REVISE 0c/1M/2m/2n. The parked
+// service debits the identical quantum and the peek -> commit ->
+// take wake chain re-derives SOUND, but the park's w13-arm mirror
+// uses the forbidden `queue_input` producer name (three frozen
+// pins red), the staged script feed is absent from the park (the
+// one leg that could produce a deliverable vector while parked),
+// the park's take arms drop the w14 MSI attribution, the
+// `resumed_exits` census is a dead shadow, and the docs carry an
+// unscoped "on silicon" forever-claim. Review doc
+// docs/reviews/REVIEW_W15_HALT_WAKE.md; pins
+// kernel/tests/r01a-host/src/r_rev_w15_halt_wake.rs; sidecar
+// kernel/logs/solo-integration/rev-w15-halt-wake.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w15-halt-wake):
+// this lane's END decl */
+pub mod r_rev_w15_halt_wake;
