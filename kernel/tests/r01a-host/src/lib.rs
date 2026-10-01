@@ -11001,6 +11001,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w13_pic_8259", /* Re-aim (corr-w13-pic-8259): corr pin mod admitted sorted */
         "r_corr_w13_self_ipi", /* Re-aim (corr-w13-self-ipi): corr pin mod admitted sorted */
         "r_corr_w13_uart16550_rx", /* Re-aim (corr-w13-uart16550-rx): corr pin mod admitted sorted */
+        "r_corr_w13_virtio_rng", /* Re-aim (corr-w13-virtio-rng): corr pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
         "r_corr_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): corr pin mod admitted sorted */
@@ -11754,6 +11755,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w10-ddenv-effective-scope |", /* Re-aim (corr-w10-ddenv-effective-scope): corr ledger row admitted sorted */
         "| corr-w13-self-ipi |", /* Re-aim (corr-w13-self-ipi): corr ledger row admitted sorted */
         "| corr-w13-uart16550-rx |", /* Re-aim (corr-w13-uart16550-rx): corr ledger row admitted sorted */
+        "| corr-w13-virtio-rng |", /* Re-aim (corr-w13-virtio-rng): corr ledger row admitted sorted */
         "| corr-w2-choreo-pool-headroom |", /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */
         "| corr-w2-i3b-kvm-intel |", /* Re-aim (corr-w2-i3b-kvm-intel): corr ledger row admitted sorted */
         // Re-aim (corr-w2-sharedframe-d1): this lane's ledger row admitted sorted.
@@ -15853,3 +15855,20 @@ pub mod r_w13_virtio_rng;
 // Decl at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_rev_w13_virtio_rng;
+
+// --- corr-w13-virtio-rng: the corrective lane closing all three
+// findings of rev-w13-virtio-rng (PR #167 -> wave1/integration).
+// F-1 (M): vmm_smoke/src/boot/pcihost.rs models the 00:00.0
+// i440FX-class host bridge -- Intel 0x8086/0x1237 rev 0x02 class
+// HOST_BRIDGE 0x0600 -- through the same w11_cfg_decode arm, so the
+// guest's pci_sanity_check lands and pci_direct_probe can walk bus
+// 0 (the wider platform decode stays parked to pci-hostbridge); the
+// stale "parks before enumerating" claims in the lane doc/ADR/
+// sidecar are corrected verbatim. F-2 (n): the TRACK-U pin-count
+// cell re-aimed 16 -> 17. F-3 (n): the orphaned corr-twin loader
+// literal healed + named in SIBLING DRIFT. Corr doc
+// docs/tracku/W13_VIRTIO_RNG_CORR.md; sidecar
+// kernel/logs/solo-integration/corr-w13-virtio-rng.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_corr_w13_virtio_rng;

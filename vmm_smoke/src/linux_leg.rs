@@ -32,7 +32,8 @@
 use crate::boot::consumer as con;
 use crate::boot::zeropage::ZeroPageInputs;
 use crate::boot::{
-    acpi, bzimage::BzImage, gdt, hpet, insn, ioapic_guest, pic, pit, rtc, uart16550, zeropage,
+    acpi, bzimage::BzImage, gdt, hpet, insn, ioapic_guest, pic, pcihost, pit, rtc, uart16550,
+    zeropage,
 };
 use crate::boot::{ACPI_GPA, CMDLINE_GPA, GDT_GPA, KERNEL_GPA, ZPAGE_GPA};
 use crate::virtio::blk::{self, BlkBackend};
@@ -106,8 +107,10 @@ static mut W9_LOGBUF_TEXT: [u8; 3072] = [0; 3072];
 //     syscall-free and keeps the window itself permanently live.
 //   - the PCI host bridge: no MCFG is staged, so the guest uses
 //     mechanism-1 CF8/CFCh; the device sits at bus 0 dev 2 fn 0 (the
-//     QEMU virtio-blk-pci topology slot) and every other slot decodes
-//     to the dead-bus default.
+//     QEMU virtio-blk-pci topology slot), the platform host bridge
+//     answers 00:00.0 (pcihost's i440FX-class header, added by
+//     corr-w13-virtio-rng), and every other slot decodes to the
+//     dead-bus default.
 //   - the generated scratch disk: grant-band 2 MiB frames at
 //     W11_DISK_VA, zero + `0x55AA` MBR signature + an ASCII tag —
 //     provenance documented in the ADR (a scratch device for the
@@ -993,14 +996,22 @@ impl BlkBackend for W11Disk {
 /// every other function (dead-bus traffic passes through to the
 /// caller's default). Slot 0 is the w11 blk device at 00:02.0, slot 1
 /// the w12 net device at 00:03.0, slot 2 the w13 rng device at
-/// 00:04.0 -- the decode names all three functions so the cfg helpers
-/// below serve any of them.
+/// 00:04.0, slot 3 the platform host bridge at 00:00.0 (corr-w13-
+/// virtio-rng: the i440FX-class header `pci_sanity_check` hunts so
+/// `pci_direct_probe` can walk bus 0) -- the decode names all four
+/// functions so the cfg helpers below serve any of them.
 fn w11_cfg_decode(cf8: u32, port: u16) -> (usize, u16) {
     let off = ((cf8 & 0xFC) as u16) + (port - PCI_CONFIG_DATA_PORT);
     let valid = cf8 & 0x8000_0000 != 0 && (cf8 >> 16) & 0xFF == 0 && (cf8 >> 8) & 7 == 0;
     let dev = (cf8 >> 11) & 0x1F;
     let slot = if !valid {
         usize::MAX
+    } else if dev == 0 {
+        // 00:00.0 -- the platform host bridge: without this arm the
+        // guest's pci_sanity_check finds no HOST_BRIDGE/VGA class and
+        // no Intel/Compaq vendor on bus 0, raw_pci_ops stays NULL, and
+        // every virtio function is permanently guest-invisible.
+        pcihost::HOST_SLOT
     } else if dev == W11_PCI_DEVNO as u32 {
         0
     } else if dev == W12_PCI_DEVNO as u32 {
@@ -2072,6 +2083,10 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     }
     let w11_present = w11_disk_ok && w11_win_len != 0;
     let mut w11_cf8 = 0u32;
+    // CORR-W13VR (F-W13VR-REV-1): the 00:00.0 platform host bridge --
+    // chipset fabric, presented unconditionally (the virtio arms gate
+    // on the flat window; this function does not belong to them).
+    let mut pci_host = pcihost::PciHostBridge::new();
     // BAR3 (MSI-X) leg state: the guest-written base is shadowed
     // bit-faithfully for cfg read-back; the *internal* base stays
     // pinned at ram_size (one extra page covers it in the window).
@@ -3078,6 +3093,15 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         &mut w11_win_len,
                                         &mut gmap,
                                     );
+                                } else if pci_slot == pcihost::HOST_SLOT {
+                                    // The host bridge's own image --
+                                    // same decode arm, never a second
+                                    // config path.
+                                    pci_host.cfg_write(
+                                        off,
+                                        con::io_size(p0) as u8,
+                                        p1 as u32,
+                                    );
                                 }
                             } else {
                                 // Device I/O BARs — each model's own
@@ -3225,6 +3249,13 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         w13_bar3_written,
                                         w13_bar3_probe,
                                     )
+                                } else if pci_slot == pcihost::HOST_SLOT {
+                                    // 00:00.0 host bridge: the
+                                    // i440FX-class identity header.
+                                    match pci_host.cfg_read(off, con::io_size(p0) as u8) {
+                                        Some(v) => u64::from(v),
+                                        None => con::bus_in_default(con::io_size(p0)),
+                                    }
                                 } else {
                                     con::bus_in_default(con::io_size(p0))
                                 }

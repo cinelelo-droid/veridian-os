@@ -87,14 +87,30 @@ changed: `vmm_smoke` is the test-domain vehicle crate.
 `linux_leg` prints `[vmm_smoke] w13 virtio-rng present: pci 00:04.0
 id 0x1044` when the flat window committed (the device needs no
 image -- spec 5.5.1 defines neither cfg nor features). The
-guest-side `virtio_rng`/`hwrng` bind is **parked** with two named
-blockers: (a) the guest still needs the timer tick to advance past
-`Calibrating delay loop` into PCI enumeration -- the boot parks at
-the OOM frontier before enumerating; (b) Alpine's `linux-virt`
-builds `CONFIG_HW_RANDOM_VIRTIO=m`, so even enumerated, no module
-can bind without an initramfs/module loader. Device presence is
-proven VMM-side -- the PCI function responds, the transport
-negotiates. Never fabricated.
+guest-side `virtio_rng`/`hwrng` bind is **parked** with the named
+blocker standing: Alpine's `linux-virt` builds
+`CONFIG_HW_RANDOM_VIRTIO=m`, so even enumerated, no module can
+bind without an initramfs/module loader. (a) [corrected by
+corr-w13-virtio-rng, closing F-W13VR-REV-1]: the original text
+read "the guest still needs the timer tick to advance past
+`Calibrating delay loop` into PCI enumeration -- the boot parks
+at the OOM frontier before enumerating" -- wrong. The committed
+carrier log proves the guest RAN `pci_direct_probe`: the
+calibration is skipped (:67923), 557 `outl 0xCF8` latches + ~551
+data-port reads are the devfn scan, then `pci_sanity_check`
+failed because no 00:00.0 host bridge function answered on bus 0
+-- `PCI: Fatal: No config space access function found` (:110792)
+and `PCI: System does not support PCI` (:126706). The corr lane
+models the platform host bridge at 00:00.0
+(`vmm_smoke/src/boot/pcihost.rs` -- the i440FX-class header:
+Intel vendor `0x8086`, device `0x1237`, rev `0x02`, class
+HOST_BRIDGE `0x0600`, serving the same `w11_cfg_decode` arm
+convention -- never a second decode path), so the sanity check
+lands and the bus-0 walk reaches the virtio functions; the wider
+platform decode (PAM/DRAM semantics, companion functions) stays
+parked to the pci-hostbridge lane. Device presence is proven
+VMM-side -- the PCI function responds, the transport negotiates.
+Never fabricated.
 
 ## 4. Gates + bookkeeping
 

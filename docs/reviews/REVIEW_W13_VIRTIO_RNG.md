@@ -248,3 +248,32 @@ review's END row creates -- `r_w13_virtio_rng::evidence_and_bookkeeping`
 (`rows == 576` literal) and the same `565`-class row literals the
 lane's own sidecar already classifies -- all listed in the review
 sidecar, not chased.
+
+## Corrective addendum (corr-w13-virtio-rng)
+
+Appended by the corrective lane `corr/w13-virtio-rng` (branched
+off the review head `4dff4ffcb`; the rev head already fused
+`wave1/integration`). The findings above stand byte-verbatim;
+each is closed by a production or documentation fix and
+re-derived by the corr pin file
+(`kernel/tests/r01a-host/src/r_corr_w13_virtio_rng.rs`). Lane
+doc: `docs/tracku/W13_VIRTIO_RNG_CORR.md`.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W13VR-REV-1 | CLOSED | `vmm_smoke/src/boot/pcihost.rs` (new, admitted `pub mod pcihost` into `vmm_smoke/src/boot/mod.rs`, mounted `vmm_boot::pcihost` for pins) models the 00:00.0 platform host bridge -- the i440FX-class identity header `pci_sanity_check` hunts: Intel vendor `0x8086`, device `0x1237`, rev `0x02`, class HOST_BRIDGE `0x0600`, QEMU-shaped subsys `0x1AF4`/`0x1100`, INTx unwired, BARs/ROM/cap-list hardwired 0; writable surface limited to COMMAND + cache-line/latency + the 0x40+ PMC block. `w11_cfg_decode` gains the `dev == 0` -> `pcihost::HOST_SLOT` arm inside the SAME decode (never a second config path), and both CFC dispatches bind `pcihost::HOST_SLOT` -- the sanity check lands a HOST_BRIDGE class + Intel vendor on bus 0, so `pci_direct_probe`'s devfn walk reaches the virtio functions. The wider platform decode (PAM/DRAM semantics, companion functions) stays parked to the pci-hostbridge lane. The stale "parks before enumerating" and "answers cfg cycles VMM-side only" claims are corrected verbatim in `docs/tracku/W13_VIRTIO_RNG.md`, `docs/adr/W13_VIRTIO_RNG.md`, and `kernel/logs/solo-integration/w13-virtio-rng.cmd.txt` (original wording preserved inside each correction). |
+| F-W13VR-REV-2 | CLOSED | `TRACK-U-NATIVE-USERLAND.md`: the `| w13-virtio-rng |` row's pin-count cell re-aimed "16 tests" -> "17 tests" (the file's actual `#[test]` census, re-derived by the corr pin). |
+| F-W13VR-REV-3 | CLOSED | `kernel/tests/r01a-host/src/r_corr_w13_uart16550_rx.rs`: the orphaned `corr_rev3_orphaned_w4_cell_named` loader literal healed to the live `init/src/loader.rs` census `4_865` (tagged `Re-aim (corr-w13-virtio-rng)`); `kernel/logs/solo-integration/w13-virtio-rng.cmd.txt` SIBLING DRIFT now names `r_corr_w13_uart16550_rx` verbatim. |
+
+Defect pins: all three `defect_*_w13vr_rev*` flip green with zero
+edits to `kernel/tests/r01a-host/src/r_rev_w13_virtio_rng.rs` and
+zero edits to the findings above. Sibling drift newly
+expected-red at this head, classified in the corr sidecar and
+not chased: `r_rev_w13_virtio_rng::pci_tail_evidence_rederived`
+(asserts the absence of the dev-0 decode arm -- red by design now
+that the host bridge is modeled; the review file is frozen),
+`r_rev_w13_virtio_rng::census_literals_rederived` (`rows == 577`
+literal predates this lane's END row), and
+`r_w13_virtio_rng::evidence_and_bookkeeping` (`rows == 576`
+literal, already red at the rev tip) -- the last-row/last-mod
+asserts are covered by the `successor_admits` hatches.

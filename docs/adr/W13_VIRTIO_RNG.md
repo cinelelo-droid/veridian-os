@@ -215,8 +215,15 @@ window all exist on the merged tip -- the missing piece is the spec
   VMM-side (the PCI function responds, the transport negotiates); the
   `virtio_rng` probe line is parked with the named blocker in
   `docs/tracku/W13_VIRTIO_RNG.md` -- never fabricated.
-- **The carrier boot is parked on the OOM frontier** -- the guest
-  parks at `Calibrating delay loop` first-tick bound; the PCI
-  enumeration window is a later leg. The enumeration *would* see
-  `00:04.0` id `0x1044` -- the function responds in pins; the carrier
-  log names the park verbatim rather than fabricating probe lines.
+- **The carrier boot's PCI leg is served by the modeled host
+  bridge** -- [corrected by corr-w13-virtio-rng: the original
+  bullet read "parked on the OOM frontier ... the guest parks at
+  `Calibrating delay loop` first-tick bound; the PCI enumeration
+  window is a later leg" -- contradicted by the committed log,
+  which shows `pci_direct_probe` ran and died at
+  `pci_sanity_check` on the unmodeled 00:00.0 host bridge]. The
+  corr lane models 00:00.0 (i440FX-class: `0x8086`/`0x1237`/
+  rev `0x02`/class `0x0600`) through the same `w11_cfg_decode`
+  arm -- the sanity check lands, and enumeration sees `00:04.0`
+  id `0x1044`; the module-loader bound above still parks the
+  `virtio_rng` bind line -- never fabricated.

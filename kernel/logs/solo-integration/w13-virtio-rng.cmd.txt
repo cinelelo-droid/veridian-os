@@ -13,10 +13,12 @@ BASE:      feat/w13-virtio-rng cut from origin/wave1/integration
            initmem park.
 BRANCH:    feat/w13-virtio-rng (lane w13-virtio-rng)
 COMMITS:   (see git log feat/w13-virtio-rng)
-VERDICT:   LANDED -- model + pins proven; carrier parks at the
-           w4-halt frontier before PCI enumeration (the
-           `virtio_rng` probe line is named parked verbatim below --
-           never fabricated).
+VERDICT:   LANDED -- model + pins proven; carrier boots through
+           PCI enumeration (the guest ran pci_direct_probe's
+           devfn scan and died at pci_sanity_check on the then-
+           unmodeled 00:00.0 host bridge -- corrected by
+           corr-w13-virtio-rng; the `virtio_rng` probe line stays
+           named parked verbatim below -- never fabricated).
 RESULT:    carrier-release.host-smp1-m512.log committed verbatim
            under kernel/logs/w13-virtio-rng/ (run tails appended
            below); the rng function is VMM-side proven, the guest
@@ -83,11 +85,19 @@ BOUNDS
  - BAR3 probe-lookalike wedge + rewrite-never-remaps + dead
    `eager map failed` NPF arm -- inherited bounds named verbatim
    in the ADR.
- - Guest probe parked twice over: (a) the guest parks at
-   `Calibrating delay loop` first-tick bound BEFORE PCI
-   enumeration runs; (b) Alpine linux-virt builds
-   CONFIG_HW_RANDOM_VIRTIO=m -- even enumerated, no module loader
-   exists to bind it. Named verbatim, never fabricated.
+ - Guest probe parked twice over: (a) [corrected by
+   corr-w13-virtio-rng: the original text read "the guest parks
+   at `Calibrating delay loop` first-tick bound BEFORE PCI
+   enumeration runs" -- wrong. The committed log shows the guest
+   RAN pci_direct_probe (557 CF8 latches + ~551 data-port reads)
+   and failed pci_sanity_check because no 00:00.0 host bridge
+   function answered on bus 0; corr-w13-virtio-rng models it
+   (vmm_smoke/src/boot/pcihost.rs, i440FX-class Intel 0x8086/
+   0x1237 rev 0x02 class HOST_BRIDGE 0x0600, sanity-check
+   satisfying); the remaining bound is the wider platform decode
+   parked to the pci-hostbridge lane] ; (b) Alpine linux-virt
+   builds CONFIG_HW_RANDOM_VIRTIO=m -- even enumerated, no module
+   loader exists to bind it. Named verbatim, never fabricated.
 
 GATES
  - cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo>
@@ -113,6 +123,20 @@ EVIDENCE
    r_w12_pit_rtc_rev1 et al.) carry the same expected-red row
    census; r41_ev::wrapper_at_cited_line is pre-existing red at
    base (libveridian/src/syscalls.rs +29 drift, untouched here).
+   -- corr-w13-virtio-rng SIBLING DRIFT supplement (listed, the
+   orphaned cells healed where this lane's re-aim staled them):
+   r_corr_w13_uart16550_rx::corr_rev3_orphaned_w4_cell_named's
+   4_860 loader literal was orphaned by this lane's 4_860->4_865
+   census re-aim and unlisted here at rev tip (F-W13VR-REV-3) --
+   healed + tagged `Re-aim (corr-w13-virtio-rng)` at the corr
+   head, named verbatim per the convention. New expected-red this
+   lane introduces: r_rev_w13_virtio_rng::pci_tail_evidence_
+   rederived (asserts the absence of the dev-0 decode arm -- red
+   by design now that the 00:00.0 host bridge models;
+   frozen review file, integrator-owned), r_rev_w13_virtio_rng::
+   census_literals_rederived rows==577 -> 578 (this lane's END
+   row), r_w13_virtio_rng::evidence_and_bookkeeping rows==576
+   (was already red at 577, now 578).
 
 CI-POSTURE NOTE: vmm_smoke is test-domain -- zero kernel/src or
 shared/ bytes; the frozen syscall surface is untouched (abi-freeze
@@ -170,7 +194,16 @@ VERBATIM TAILS
    guest parks in the w9 timer halt loop first -- identical to the
    merged w11/w12 logs (no done: lines there either). The
    virtio_rng guest probe line is PARKED named: `PCI: System does
-   not support PCI` -- the guest's PCI subsystem never enumerates
-   (the mech-1 CF8/CFC bridge answers cfg cycles VMM-side only);
+   not support PCI` -- [corrected by corr-w13-virtio-rng: the
+   original text read "the guest's PCI subsystem never enumerates
+   (the mech-1 CF8/CFC bridge answers cfg cycles VMM-side only)"
+   -- wrong on both counts. The bridge answered every CF8 latch
+   and data-port cycle the guest drove; pci_direct_probe RAN and
+   died at pci_sanity_check because the 00:00.0 host bridge
+   function itself was unmodeled (no HOST_BRIDGE/VGA class, no
+   Intel/Compaq vendor on bus 0). corr-w13-virtio-rng adds the
+   i440FX-class PciHostBridge arm through the same w11_cfg_decode
+   path; enumeration now lands the sanity check and walks the
+   virtio functions];
    CONFIG_HW_RANDOM_VIRTIO=m would need a module loader anyway.
    Never fabricated: device presence proven VMM-side verbatim.

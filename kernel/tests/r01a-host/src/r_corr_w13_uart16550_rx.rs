@@ -148,8 +148,9 @@ mod tests {
     // === F-3 (n): the orphaned w4 loader cell is healed + named ===
 
     /// `r_w4_bzimage_consumer`'s `init/src/loader.rs` assert carries
-    /// the re-derived fused-tip census (4_860, tagged with the
-    /// rev-fuse re-aim) matching the live recount, and the lane
+    /// the re-derived fused-tip census (4_865 -- the w13-virtio-rng
+    /// lane's re-aim; Re-aim (corr-w13-virtio-rng): was 4_860)
+    /// matching the live recount, and the lane
     /// sidecar's SIBLING DRIFT section names the orphan.
     #[test]
     fn corr_rev3_orphaned_w4_cell_named() {
@@ -160,7 +161,9 @@ mod tests {
         );
         assert_eq!(
             crate::expected_count("init/src/loader.rs"),
-            4_860,
+            // Re-aim (corr-w13-virtio-rng): 4_865 -- w13-virtio-rng
+            // appended loader arms.
+            4_865,
             "the loader literal re-derives against the live census"
         );
         let sidecar = read_anchor(SIDECAR_LANE);
