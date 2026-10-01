@@ -2468,9 +2468,14 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // at the merged tip: 90 (81 PT_LOAD + 8 stack + DDENV), band
         // 3888..3978 inside the same fence headroom (3978..4096; the
         // earlier 89/3977 read a stale pre-fuse target/vmm_smoke.elf).
+        // Re-aim (merge-feat-w15-halt-wake): union of the
+        // console-echo re-aim (89) and the halt-wake re-aim (101) --
+        // the park leg's wider band 3888..3989 contains the union
+        // ELF's demand and stays inside the fence headroom
+        // (3989..4096).
         stage_span: SlotSpan {
             base: 3888,
-            limit: 3978,
+            limit: 3989,
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,

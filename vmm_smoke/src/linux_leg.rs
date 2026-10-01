@@ -406,6 +406,206 @@ fn w10_lapic_dump(gmap: &GpaMap, lapic: &con::Lapic, pit2: &con::Pit2) {
     print("\n");
 }
 
+// -- W15 (halt-wake): the parked service leg ----------------------
+//
+// A HLTed vCPU makes no exits, so the per-exit service quantum
+// stops dead and every timer/wire/device source freezes with it --
+// the dead-park this lane closes. The HALT arm's park loop debits
+// the identical quantum each poll through this bundle: PIT ch0 /
+// RTC / HPET comparators / the LAPIC LVT (both TMCCT and TSC-
+// deadline modes live inside `Lapic::tick`), the UART wire leg and
+// its scripted-input arm, and the virtio drains (a kicked request
+// completes while the guest waits on its interrupt). Two legs are
+// intentionally absent: the LAPIC MMIO page poll (a parked vCPU
+// writes no registers -- the file's copy is already the guest's
+// program) and the ICR census (its tally can only change on a
+// guest write, so it cannot transition while parked).
+
+/// Park-loop bound -- each poll is one ~10 ms service quantum, so
+/// 2048 polls is ~20 s of guest-time with no deliverable vector: a
+/// real dead park (the guest armed no source, or IF=0 with no NMI
+/// class latch), bounded and named rather than resumed blindly.
+const W15_PARK_POLL_BOUND: u64 = 2048;
+
+/// The device bundle the parked leg services each poll.
+struct W15Park<'a> {
+    pit2: &'a mut con::Pit2,
+    lapic: &'a mut con::Lapic,
+    pit: &'a mut pit::Pit,
+    rtc: &'a mut rtc::Rtc,
+    hpet: &'a mut hpet::Hpet,
+    ioapic: &'a mut ioapic_guest::IoApic,
+    pic: &'a mut pic::PicPair,
+    uart_rx: &'a mut uart16550::Uart16550,
+    script: &'a [u8],
+    script_queued: &'a mut bool,
+    /// The w14 staged feed (`queue_staged` + script-offset
+    /// cursor): a leg the park still has to carry -- a chunk
+    /// queued while parked can complete on the wire and produce
+    /// the deliverable vector the pick chain drains.
+    w14_script: &'a [u8],
+    w14_script_off: &'a mut usize,
+    pit_edges: &'a mut u64,
+    rtc_fires: &'a mut u64,
+    irq_asserts: &'a mut u64,
+    win_len: u64,
+    w11_present: bool,
+    w12_present: bool,
+    w13_present: bool,
+    blk: &'a mut blk::VirtioBlk<'static>,
+    disk: &'a mut W11Disk,
+    blk_scratch: &'a mut [Option<ValidatedDesc>],
+    blk_msix: &'a mut W14Msix,
+    blk_log: &'a mut u64,
+    blk_cen: &'a mut W14BlkCensus,
+    net: &'a mut net::VirtioNet<'static>,
+    wire: &'a mut W12Wire,
+    net_scratch: &'a mut [Option<ValidatedDesc>],
+    net_msix: &'a mut W14Msix,
+    net_log: &'a mut u64,
+    rng: &'a mut rng::VirtioRng<'static>,
+    entropy: &'a mut W13Entropy,
+    rng_scratch: &'a mut [Option<ValidatedDesc>],
+    rng_msix: &'a mut W14Msix,
+    rng_log: &'a mut u64,
+}
+
+/// One parked service quantum -- the same debits the serviced-exit
+/// block makes, minus the legs that cannot transition without a
+/// guest action (see the W15 section header).
+fn w15_park_service(p: &mut W15Park<'_>) {
+    p.pit2.tick();
+    p.lapic.tick();
+    // PIT + RTC debit -- ch0 edges assert pin 2 and RTC fires pin 8
+    // through the IO-APIC, gated off while the HPET owns the legacy
+    // routes; each edge twin-raises the PIC pair like the serviced
+    // leg (both controllers see the line on silicon).
+    let pit_edges = p.pit.advance(pit::PIT_TICKS_PER_EXIT);
+    let rtc_fires = p.rtc.advance(rtc::RTC_MILLITICKS_PER_EXIT);
+    *p.pit_edges += u64::from(pit_edges);
+    *p.rtc_fires += u64::from(rtc_fires);
+    if !p.hpet.legacy_irq0_claimed() {
+        for _ in 0..pit_edges {
+            let _ = p.ioapic.assert_line(pit::PIT_IRQ0_PIN);
+            p.pic.raise_line(pic::PIC_IRQ_PIT);
+        }
+        for _ in 0..rtc_fires {
+            let _ = p.ioapic.assert_line(rtc::RTC_IRQ_PIN);
+            p.pic.raise_line(pic::PIC_IRQ_RTC);
+        }
+    }
+    // HPET comparators -- fires assert IO-APIC pins and twin-raise
+    // the PIC's IR0/slave-IR0 on the legacy wires.
+    let (fires, n) = p.hpet.advance(hpet::HPET_TICKS_PER_EXIT);
+    for f in fires.iter().take(n).flatten() {
+        let _ = p.ioapic.assert_line(f.pin);
+        match f.pin {
+            2 => p.pic.raise_line(pic::PIC_IRQ_PIT),
+            8 => p.pic.raise_line(pic::PIC_IRQ_RTC),
+            _ => {}
+        }
+    }
+    // UART wire leg -- a completing byte raises IRQ4 on both
+    // controllers; the scripted input still queues once the guest's
+    // armed state proves out (the arm itself is frozen while
+    // parked, so this is a one-shot check of the pre-park state).
+    p.uart_rx.advance();
+    if p.uart_rx.take_irq_edge() {
+        let _ = p.ioapic.assert_line(uart16550::UART_IRQ_PIN);
+        p.pic.raise_line(pic::PIC_IRQ_UART);
+        *p.irq_asserts += 1;
+    }
+    if !*p.script_queued
+        && p.uart_rx.rdai_armed()
+        && !ioapic_guest::IoApic::decode_rte(
+            uart16550::UART_IRQ_PIN,
+            p.ioapic.rte(uart16550::UART_IRQ_PIN),
+        )
+        .masked
+    {
+        let q = p.uart_rx.queue_staged(p.script);
+        *p.script_queued = true;
+        print("[vmm_smoke] w15 script armed n=");
+        print_u64(q as u64);
+        print("\n");
+    }
+    // The w14 staged feed, under the same arm gate -- the one leg
+    // whose queued bytes can still produce a deliverable vector
+    // while parked (the wire leg above drains the completed chunk
+    // into IRQ4). Chunked like the serviced leg: the offset cursor
+    // walks the script across polls.
+    if *p.w14_script_off < p.w14_script.len()
+        && p.uart_rx.rdai_armed()
+        && !ioapic_guest::IoApic::decode_rte(
+            uart16550::UART_IRQ_PIN,
+            p.ioapic.rte(uart16550::UART_IRQ_PIN),
+        )
+        .masked
+    {
+        let n = p.uart_rx.queue_staged(&p.w14_script[*p.w14_script_off..]);
+        *p.w14_script_off += n;
+        p.blk_cen.rxq += n as u64;
+    }
+    // Virtio drains -- kicked work completes while the guest waits
+    // on its interrupt; the MSI legs latch into the LAPIC for the
+    // park's wake check (same queue-enabled + not-NEEDS_RESET
+    // gates as the serviced leg).
+    if p.w11_present
+        && p.blk.transport().queue_engine(blk::Q_REQ).is_some()
+        && !p.blk.transport().needs_reset()
+    {
+        w11_service(
+            p.blk,
+            p.disk,
+            p.blk_scratch,
+            p.win_len,
+            p.lapic,
+            p.blk_msix,
+            p.blk_log,
+            p.blk_cen,
+        );
+    }
+    if p.w12_present
+        && p.net.transport().queue_engine(net::Q_TX).is_some()
+        && !p.net.transport().needs_reset()
+    {
+        w12_service(
+            p.net,
+            p.wire,
+            p.net_scratch,
+            p.win_len,
+            p.lapic,
+            p.net_msix,
+            p.net_log,
+        );
+    }
+    if p.w13_present
+        && p.rng.transport().queue_engine(rng::Q_REQ).is_some()
+        && !p.rng.transport().needs_reset()
+    {
+        w13_service(
+            p.rng,
+            p.entropy,
+            p.rng_scratch,
+            p.win_len,
+            p.lapic,
+            p.rng_msix,
+            p.rng_log,
+        );
+    }
+    // MSI-X census poll -- the BAR3 shadow tracks the pinned table
+    // pages for the run-end ledgers.
+    if p.w11_present {
+        w14_poll(p.blk.transport(), p.win_len, p.blk_msix);
+    }
+    if p.w12_present {
+        w14_poll(p.net.transport(), p.win_len, p.net_msix);
+    }
+    if p.w13_present {
+        w14_poll(p.rng.transport(), p.win_len, p.rng_msix);
+    }
+}
+
 // -- W11 (hpet-ioapic): trap-and-emulate MMIO service -------------
 //
 // The IO-APIC (`ioapic_guest::IOAPIC_GPA`) and HPET
@@ -2832,6 +3032,19 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // streak: the guest is doing work, not parked).
     let mut halt_dumped = false;
     let mut halt_streak = 0u64;
+    // W15 (halt-wake): the park census -- HLT exits that entered the
+    // park path, committed wake deliveries through the inject door,
+    // resumes out of the park, the polls the parked leg debited,
+    // and the wake-line print budget (same shape as w10_inject_log).
+    let mut w15_halt_entries = 0u64;
+    let mut w15_wake_deliveries = 0u64;
+    let mut w15_resumed_exits = 0u64;
+    let mut w15_park_polls = 0u64;
+    let mut w15_wake_log = 0u64;
+    // Set at a committed wake delivery; the next counted exit is a
+    // genuinely-resumed exit and lands on `w15_resumed_exits` --
+    // the counter's real semantics, not a shadow of deliveries.
+    let mut w15_resume_pending = false;
     // W9 (native-halt-console): external-interrupt sampling — host
     // IRQs during guest execution arrive as `ExternalInterrupt` exits
     // (pin-based ext-int exiting is armed in the VMCS for this leg),
@@ -2984,6 +3197,14 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                     continue;
                 }
                 exits += 1;
+                // W15: the first counted exit after a committed
+                // wake delivery is the genuinely-resumed exit --
+                // counted here, at the exit path the resumed vCPU
+                // produces, not at the delivery commit itself.
+                if w15_resume_pending {
+                    w15_resume_pending = false;
+                    w15_resumed_exits += 1;
+                }
                 pit2.tick();
                 // W10: the guest declined x2APIC ("IRQ remapping
                 // doesn't support X2APIC mode") and programs the
@@ -4502,6 +4723,197 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             print(" consecutive halt-class exits\n");
                             break;
                         }
+                        // W15 (halt-wake): a HLTed vCPU makes no
+                        // exits -- the exit-debited model freezes
+                        // dead until it makes one, so resuming
+                        // blindly just burns the loop bound (the
+                        // sti;hlt idle pair re-halts a few insns
+                        // later, an interrupt wait never serviced).
+                        // Park in-model instead: the parked leg
+                        // debits the same service quantum each poll,
+                        // and the loop leaves only when a
+                        // deliverable vector exists -- an NMI-class
+                        // latch at any RFLAGS.IF, or any pending
+                        // external vector while IF=1 (HLT wakes on
+                        // INTR or NMI; with IF=0 only an NMI can
+                        // wake it). The staged vector enters with
+                        // the next vcpu_run: the guest resumes into
+                        // its handler, the way a halted core
+                        // completes hlt on silicon. PAUSE exits keep
+                        // the old resume -- a pause spin is a hint,
+                        // not an interrupt wait.
+                        if exit == VCPU_RUN_EXIT_HALT {
+                            w15_halt_entries += 1;
+                            if w15_halt_entries == 1 {
+                                // The park dump answers the wake
+                                // question verbatim -- which sources
+                                // the guest armed (LVTT/SVR, the pit2
+                                // channels, the page registers) at
+                                // the moment it halted.
+                                w10_lapic_dump(&gmap, &lapic, &pit2);
+                            }
+                            // RFLAGS is frozen while the vCPU parks
+                            // -- read it once for the whole loop.
+                            let rf = vcpu_reg_read(vcpu_cptr, VCPU_REG_RFLAGS).unwrap_or(0);
+                            let mut park = W15Park {
+                                pit2: &mut pit2,
+                                lapic: &mut lapic,
+                                pit: &mut pit,
+                                rtc: &mut rtc,
+                                hpet: &mut hpet,
+                                ioapic: &mut ioapic,
+                                pic: &mut pic,
+                                uart_rx: &mut uart_rx,
+                                script: W13_SCRIPT,
+                                script_queued: &mut w13_script_queued,
+                                w14_script: W14_SCRIPT,
+                                w14_script_off: &mut w14_script_off,
+                                pit_edges: &mut w12_pit_edges,
+                                rtc_fires: &mut w12_rtc_fires,
+                                irq_asserts: &mut w13_irq_asserts,
+                                win_len: w11_win_len,
+                                w11_present,
+                                w12_present,
+                                w13_present,
+                                blk: &mut w11_blk,
+                                disk: &mut w11_disk,
+                                blk_scratch: &mut w11_scratch,
+                                blk_msix: &mut w14_blk,
+                                blk_log: &mut w11_svc_log,
+                                blk_cen: &mut w14_cen,
+                                net: &mut w12_net,
+                                wire: &mut w12_wire,
+                                net_scratch: &mut w12_scratch,
+                                net_msix: &mut w14_net,
+                                net_log: &mut w12_svc_log,
+                                rng: &mut w13_rng,
+                                entropy: &mut w13_entropy,
+                                rng_scratch: &mut w13_scratch,
+                                rng_msix: &mut w14_rng,
+                                rng_log: &mut w13_svc_log,
+                            };
+                            let mut polls = 0u64;
+                            let mut park_bound = false;
+                            loop {
+                                w15_park_service(&mut park);
+                                polls += 1;
+                                w15_park_polls += 1;
+                                // Deliverable pick -- the same
+                                // priority order the serviced-exit
+                                // chain drains: the NMI latch first
+                                // (not IF-maskable), then under
+                                // IF=1 the LVTT-due vector, the
+                                // latched IPI, the resolved ioapic
+                                // and pic vectors, then the armed
+                                // pit0 leg (an unmasked RTE drains
+                                // through ioapic; anything else
+                                // falls back to the legacy 0x30).
+                                let wake: Option<(u8, u8)> = if park.lapic.peek_nmi().is_some() {
+                                    Some((2, 1))
+                                } else if rf & 0x200 != 0 {
+                                    if let Some(v) = park.lapic.peek_due() {
+                                        Some((v, 2))
+                                    } else if let Some(v) = park.lapic.pending_ipi() {
+                                        Some((v, 3))
+                                    } else if let Some((_, v)) = park.ioapic.peek_pending() {
+                                        Some((v, 4))
+                                    } else if let Some((_, v)) = park.pic.peek_pending() {
+                                        Some((v, 5))
+                                    } else if park.pit2.irq0_due()
+                                        && !park.hpet.legacy_irq0_claimed()
+                                        && !park.pit.irq0_claimed()
+                                    {
+                                        match park.ioapic.assert_line(2) {
+                                            ioapic_guest::IoOutcome::Inject { .. }
+                                            | ioapic_guest::IoOutcome::DeliverNow { .. } => {
+                                                let _ = park.pit2.take_irq0();
+                                                park.ioapic.peek_pending().map(|(_, v)| (v, 4))
+                                            }
+                                            _ => Some((W9_IRQ_VECTOR as u8, 6)),
+                                        }
+                                    } else {
+                                        None
+                                    }
+                                } else {
+                                    None
+                                };
+                                if let Some((vec, src)) = wake {
+                                    // Same door, same
+                                    // consume-after-commit rule --
+                                    // peek picked the vector, the
+                                    // latch is taken only behind a
+                                    // committed inject.
+                                    if vm_inject_interrupt(vm_cptr, vec).is_ok() {
+                                        match src {
+                                            1 => {
+                                                if park.lapic.nmi_from_msi() {
+                                                    w14_msi_inj += 1;
+                                                }
+                                                let _ = park.lapic.take_nmi();
+                                            }
+                                            2 => {
+                                                let _ = park.lapic.take_due();
+                                            }
+                                            3 => {
+                                                // Supersedes
+                                                // `park.lapic.take_ipi()`
+                                                // -- the producer
+                                                // tag folds into
+                                                // `w14_msi_inj`.
+                                                let ipi = park.lapic.take_ipi_kind();
+                                                if let Some((_, con::IpiSrc::Msi)) = ipi {
+                                                    w14_msi_inj += 1;
+                                                }
+                                            }
+                                            4 => {
+                                                let _ = park.ioapic.take_pending();
+                                            }
+                                            5 => {
+                                                let _ = park.pic.take_pending();
+                                            }
+                                            _ => {
+                                                park.pit2.take_irq0();
+                                            }
+                                        }
+                                        w15_wake_deliveries += 1;
+                                        w15_resume_pending = true;
+                                        // A delivered wake is forward
+                                        // progress -- same reset the
+                                        // non-halt-exit reset carried.
+                                        halt_streak = 0;
+                                        if w15_wake_log < 16 {
+                                            w15_wake_log += 1;
+                                            print("[vmm_smoke] w15 wake vec=");
+                                            print_hex(u64::from(vec));
+                                            print(" src=");
+                                            print_u64(u64::from(src));
+                                            print(" entry=");
+                                            print_u64(w15_halt_entries);
+                                            print(" polls=");
+                                            print_u64(polls);
+                                            print("\n");
+                                        }
+                                        break;
+                                    }
+                                    // Refused -- the latch stays
+                                    // latched for the next poll
+                                    // (the bound below names the
+                                    // outcome if it never commits).
+                                }
+                                if polls >= W15_PARK_POLL_BOUND {
+                                    park_bound = true;
+                                    break;
+                                }
+                            }
+                            if park_bound {
+                                print("[vmm_smoke] w15 park bound: ");
+                                print_u64(polls);
+                                print(" polls without a deliverable vector if=");
+                                print_u64((rf >> 9) & 1);
+                                print("\n");
+                                break;
+                            }
+                        }
                         continue;
                     }
                     VCPU_RUN_EXIT_SHUTDOWN => {
@@ -4935,6 +5347,18 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(u64::from(mt.illegal));
     print(" parked=");
     print_u64(u64::from(mt.parked));
+    print("\n");
+    // W15 (halt-wake) census: HLT exits that entered the park path,
+    // committed wake deliveries through the inject door, resumes out
+    // of the park, and the polls the parked leg debited.
+    print("[vmm_smoke] w15 done: halt_entries=");
+    print_u64(w15_halt_entries);
+    print(" wake_deliveries=");
+    print_u64(w15_wake_deliveries);
+    print(" resumed_exits=");
+    print_u64(w15_resumed_exits);
+    print(" park_polls=");
+    print_u64(w15_park_polls);
     print("\n");
 
     // ── 8. Teardown — revoke the cap-dense windows so the §9 destroy

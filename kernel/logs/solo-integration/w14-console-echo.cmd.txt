@@ -141,3 +141,12 @@ X2 CORRECTION (follow-up, merged tip): stage_span limit 3977 -> 3978
   live "limit: 3977," needle inside a currently-green fn, flips red
   on the re-aim, heals via the next integrator recount pass. No
   TRACK-U row (heal-class fix, no new lane row).
+
+X2 FUSE (w15-halt-wake trio, 8ae09eb31): theirs' band 3888..3989
+  (claimed union demand 101) kept -- wider aim contains this fuse's
+  re-measured union demand 90 (81 PT_LOAD agent.ld-linked + 8 stack +
+  DDENV); under-aim denies, over-aim is safe inside the 4096 fence.
+  Provenance chain kept verbatim (x1, x2, merge-feat-w15). Re-aims:
+  loader size cell 4_923 -> 4_928, own rows literal 605 -> 608
+  (feat 606 + rev + corr END rows). Same expected-red census class
+  (sibling needles at older limits already red).
