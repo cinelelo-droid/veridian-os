@@ -867,6 +867,25 @@ pub struct Lapic {
     /// indistinguishable from never-programmed). Keys the ICR
     /// surface's software-enable gate (F-W13SIPI-REV-1).
     svr_programmed: bool,
+    /// W14: which producer last latched `ipi` -- the leg reports
+    /// MSI-X deliveries separately from ICR self-IPIs; the flag
+    /// rides the single-slot latch and clears with it.
+    ipi_from_msi: bool,
+    /// W14 corr: which producer last latched `nmi_pending` -- the
+    /// same single-slot discipline as `ipi_from_msi` so the drain
+    /// can attribute an MSI-sourced NMI delivery
+    /// (F-W14MSIX-REV-4).
+    nmi_from_msi: bool,
+    /// W14 MSI/X message-write tallies -- every DMA-write the sink
+    /// was offered lands in exactly one bucket (non-APIC-window,
+    /// remote, undecoded, illegal, park, or latched).
+    msi_seen: u32,
+    msi_latched: u32,
+    msi_nonapic: u32,
+    msi_remote: u32,
+    msi_undec: u32,
+    msi_illegal: u32,
+    msi_parked: u32,
 }
 
 /// W13 ICR census snapshot — send count, the last raw ICR value,
@@ -888,6 +907,53 @@ pub struct IcrTally {
     pub undecoded: u32,
     pub illegal: u32,
     pub last: u64,
+}
+
+/// W14 MSI/X message-write disposition -- every offered message
+/// lands in exactly one bucket, the same partition discipline the
+/// ICR surface uses (F-W13SIPI-REV-2).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum MsiOutcome {
+    /// Fixed/LowestPriority latched the IF-gated `ipi` vector, or
+    /// NMI latched the unmaskable leg -- delivery drains through the
+    /// same door as every other latch.
+    Latched,
+    /// `addr[31:20] != 0xFEE` -- outside the local-APIC window the
+    /// write is an ordinary DMA store in guest RAM; interrupt-wise
+    /// it is dropped by name.
+    NonApic,
+    /// Destination set resolved away from the BSP.
+    Remote,
+    /// Destination unresolved on this model (cluster-model logical,
+    /// or a logical write under x2APIC whose 8-bit MDA field cannot
+    /// carry the 32-bit cluster|mask dest).
+    Undecoded,
+    /// Malformed message -- reserved DM, vector <16 on
+    /// Fixed/Lowest, level-trigger on a non-INIT mode.
+    Illegal,
+    /// SMI/INIT/ExtINT -- named parks (no SMM, no live reset, no
+    /// PIC vector path), same bound as the ICR surface.
+    Parked,
+}
+
+/// W14 MSI/X census snapshot -- mirror of the [`IcrTally`] surface
+/// for the message-write door.
+pub struct MsiTally {
+    pub seen: u32,
+    pub latched: u32,
+    pub nonapic: u32,
+    pub remote: u32,
+    pub undecoded: u32,
+    pub illegal: u32,
+    pub parked: u32,
+}
+
+/// W14: which producer latched the consumed `ipi` vector -- the leg
+/// counts MSI-X deliveries separately from ICR self-IPIs.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum IpiSrc {
+    Icr,
+    Msi,
 }
 
 /// Destination resolution for a shorthand-0 targeted send — the
@@ -945,6 +1011,15 @@ impl Lapic {
             icr_illegal: 0,
             icr_hi: 0,
             svr_programmed: false,
+            ipi_from_msi: false,
+            nmi_from_msi: false,
+            msi_seen: 0,
+            msi_latched: 0,
+            msi_nonapic: 0,
+            msi_remote: 0,
+            msi_undec: 0,
+            msi_illegal: 0,
+            msi_parked: 0,
         }
     }
 
@@ -1198,67 +1273,75 @@ impl Lapic {
         (self.apic_base & (1 << 11) != 0 || self.x2apic_enabled()) && self.svr_enabled()
     }
 
-    /// shorthand-0 destination decode over the single-BSP model.
-    /// Physical form compares the APIC id (dest8=0 is a real target
-    /// — APIC0); logical form splits flat vs cluster on DFR[31:28]
-    /// (0xF flat — `dest & ldr-mask != 0`; cluster is a named
-    /// undecoded disposition, not remote — the send may well carry
-    /// the BSP's cluster bit). The unprogrammed-LDR window (LDR=0,
-    /// early boot) falls back to the flat bit-0 convention the w10
-    /// run proved the selftest relies on. x2APIC logical decodes the
-    /// cluster|mask form.
+    /// shorthand-0 destination decode over the single-BSP model --
+    /// dispatches the shorthand forms (self / all-including-self /
+    /// all-excluding-self), then shares the physical / logical arms
+    /// with the W14 MSI sink via [`Self::dest_targeted`]. xAPIC
+    /// callers pass the 8-bit field (`icrh[31:24]`); x2APIC callers
+    /// pass the full 32-bit field.
     fn icr_self_targeted(&self, icrl: u32, icrh: u32) -> IcrDest {
         match (icrl >> 18) & 3 {
             1 | 2 => IcrDest::Bsp,
             3 => IcrDest::Remote,
             _ => {
-                if icrl & (1 << 11) == 0 {
-                    // Physical — the id compare is exact; the w10
-                    // `dest8 & 1` that also accepted APIC1 is
-                    // corrected (there is no APIC1).
-                    let id = self.local_apic_id();
-                    let hit = if self.x2apic_enabled() {
-                        icrh == id
-                    } else {
-                        (icrh >> 24) & 0xff == (id >> 24) & 0xff
-                    };
-                    if hit {
-                        IcrDest::Bsp
-                    } else {
-                        IcrDest::Remote
-                    }
-                } else if self.x2apic_enabled() {
-                    // x2APIC logical: dest = cluster16|mask16, LDR
-                    // carries the same encoding on this model.
-                    let ldr = self.regs[(LAPIC_LDR - LAPIC_MSR_FIRST) as usize];
-                    if (icrh >> 16) == (ldr >> 16) && (icrh & 0xffff) & (ldr & 0xffff) != 0 {
-                        IcrDest::Bsp
-                    } else {
-                        IcrDest::Remote
-                    }
+                if self.x2apic_enabled() {
+                    self.dest_targeted(icrl & (1 << 11) != 0, icrh)
                 } else {
-                    let dfr = self.regs[(LAPIC_DFR - LAPIC_MSR_FIRST) as usize];
-                    if dfr >> 28 != 0xf {
-                        // Cluster-model sends: the destination set is
-                        // UNRESOLVED on this model (the guest runs
-                        // flat; cluster decode is not modeled) — it
-                        // counts `undecoded`, never `remote`
-                        // (F-W13SIPI-REV-3).
-                        return IcrDest::Undecoded;
-                    }
-                    let dest8 = (icrh >> 24) & 0xff;
-                    if dest8 == 0 {
-                        return IcrDest::Remote;
-                    }
-                    let ldr8 = (self.regs[(LAPIC_LDR - LAPIC_MSR_FIRST) as usize] >> 24) & 0xff;
-                    // LDR=0 (unprogrammed) falls back to the flat
-                    // bit-0 convention — the w10-proven BSP bit.
-                    if dest8 & (if ldr8 == 0 { 1 } else { ldr8 }) != 0 {
-                        IcrDest::Bsp
-                    } else {
-                        IcrDest::Remote
-                    }
+                    self.dest_targeted(icrl & (1 << 11) != 0, (icrh >> 24) & 0xff)
                 }
+            }
+        }
+    }
+
+    /// Destination-set membership of a shorthand-0 send or an MSI
+    /// message -- physical compares the local APIC id (the field is
+    /// the sender's id form: 8-bit for xAPIC writes, 32-bit for
+    /// x2APIC); logical splits flat vs cluster on DFR[31:28] (0xF
+    /// flat -- `dest & ldr-mask != 0`; cluster is a named undecoded
+    /// disposition, not remote -- F-W13SIPI-REV-3). The
+    /// unprogrammed-LDR window (LDR=0, early boot) falls back to the
+    /// flat bit-0 convention the w10 selftest relies on.
+    fn dest_targeted(&self, logical: bool, dest: u32) -> IcrDest {
+        if !logical {
+            // Physical -- the id compare is exact; the w10
+            // `dest8 & 1` that also accepted APIC1 is corrected
+            // (there is no APIC1).
+            let id = self.local_apic_id();
+            let hit = if self.x2apic_enabled() {
+                dest == id
+            } else {
+                dest == (id >> 24) & 0xff
+            };
+            return if hit { IcrDest::Bsp } else { IcrDest::Remote };
+        }
+        if self.x2apic_enabled() {
+            // x2APIC logical: dest = cluster16|mask16, LDR carries
+            // the same encoding on this model.
+            let ldr = self.regs[(LAPIC_LDR - LAPIC_MSR_FIRST) as usize];
+            if (dest >> 16) == (ldr >> 16) && (dest & 0xffff) & (ldr & 0xffff) != 0 {
+                IcrDest::Bsp
+            } else {
+                IcrDest::Remote
+            }
+        } else {
+            let dfr = self.regs[(LAPIC_DFR - LAPIC_MSR_FIRST) as usize];
+            if dfr >> 28 != 0xf {
+                // Cluster-model sends: the destination set is
+                // UNRESOLVED on this model (the guest runs flat;
+                // cluster decode is not modeled) -- `undecoded`,
+                // never `remote` (F-W13SIPI-REV-3).
+                return IcrDest::Undecoded;
+            }
+            if dest == 0 {
+                return IcrDest::Remote;
+            }
+            let ldr8 = (self.regs[(LAPIC_LDR - LAPIC_MSR_FIRST) as usize] >> 24) & 0xff;
+            // LDR=0 (unprogrammed) falls back to the flat bit-0
+            // convention -- the w10-proven BSP bit.
+            if dest & (if ldr8 == 0 { 1 } else { ldr8 }) != 0 {
+                IcrDest::Bsp
+            } else {
+                IcrDest::Remote
             }
         }
     }
@@ -1324,11 +1407,144 @@ impl Lapic {
                 0 | 1 => {
                     if vector >= 16 {
                         self.ipi = Some(vector);
+                        self.ipi_from_msi = false;
                     }
                 }
                 4 => self.nmi_pending = true,
                 _ => {}
             }
+            // The ICR door produced this NMI latch -- the producer
+            // flag clears (same last-writer discipline as
+            // `ipi_from_msi`).
+            if dm == 4 {
+                self.nmi_from_msi = false;
+            }
+        }
+    }
+
+    /// W14: an MSI/MSI-X message-write arrives at the local APIC --
+    /// on silicon the device posts a 32-bit DMA store into the
+    /// `0xFEE0_0000..=0xFEEF_FFFF` window (`addr[31:20] == 0xFEE`)
+    /// and the APIC consumes it as an interrupt request. The same
+    /// partition discipline as `note_icr`: every offered message
+    /// lands in exactly ONE bucket -- `nonapic` first (outside the
+    /// window the store is guest RAM, not an interrupt), then
+    /// `illegal` (reserved DM, vector<16 on Fixed/Lowest, level
+    /// trigger on a non-INIT mode), `undecoded` (unresolvable
+    /// destination), `remote` (resolved away from the BSP), `parked`
+    /// (SMI/INIT/ExtINT -- no SMM, no live reset, no PIC vector), or
+    /// `latched` (Fixed/Lowest -> the IF-gated `ipi` latch, NMI ->
+    /// the unmaskable leg). The enable gate mirrors the ICR surface:
+    /// a latch while the unit is disabled stays latent, never lost
+    /// (F-W13SIPI-REV-1). Address layout: `[19:12]` carries the
+    /// destination low byte, bit 3 the redirection hint, bit 2 the
+    /// destination mode (physical/logical); under x2APIC the
+    /// kernel-programmed layout widens the id -- DestID[31:8] at
+    /// `addr_hi[31:8]` = `addr[63:40]`, `addr_hi[7:0]` reserved
+    /// (F-W14MSIX-REV-2). The hint selects the lowest-priority
+    /// agent WITHIN the decoded destination set -- it never bypasses
+    /// membership: a set that excludes the BSP routes `Remote`
+    /// either way, and on a lone-vCPU model the arbitration is
+    /// degenerate (the BSP wins any set it belongs to)
+    /// (F-W14MSIX-REV-1).
+    pub fn msi_write(&mut self, addr: u64, data: u32) -> MsiOutcome {
+        self.msi_seen = self.msi_seen.saturating_add(1);
+        if (addr >> 20) & 0xFFF != 0xFEE {
+            self.msi_nonapic = self.msi_nonapic.saturating_add(1);
+            return MsiOutcome::NonApic;
+        }
+        let vector = (data & 0xFF) as u8;
+        let dm = (data >> 8) & 7;
+        let level_triggered = data & (1 << 15) != 0;
+        let malformed = (level_triggered && dm != 5)
+            || dm == 3
+            || dm == 6
+            || ((dm == 0 || dm == 1) && vector < 16);
+        let dest8 = ((addr >> 12) & 0xFF) as u32;
+        // The destination set decodes the same way with or without
+        // the redirection hint (addr[3]): RH arbitrates
+        // lowest-priority WITHIN the set -- on a lone-vCPU model the
+        // BSP wins any set it belongs to, and a set that excludes
+        // the BSP routes Remote (F-W14MSIX-REV-1).
+        let dest = if addr & 0x4 == 0 {
+            // Physical destination -- under x2APIC the widened id
+            // takes DestID[31:8] from `addr_hi[31:8]` verbatim
+            // (`addr_hi[7:0]` is reserved and ignored
+            // (F-W14MSIX-REV-2)); xAPIC uses the plain 8-bit field.
+            let d = if self.x2apic_enabled() {
+                dest8 | ((addr >> 32) as u32 & 0xFFFF_FF00)
+            } else {
+                dest8
+            };
+            self.dest_targeted(false, d)
+        } else if self.x2apic_enabled() {
+            // A logical-mode message under x2APIC: the 8-bit MDA
+            // field cannot carry the 32-bit cluster|mask dest -- the
+            // destination is unresolvable on this model.
+            IcrDest::Undecoded
+        } else {
+            self.dest_targeted(true, dest8)
+        };
+        let outcome = if malformed {
+            self.msi_illegal = self.msi_illegal.saturating_add(1);
+            MsiOutcome::Illegal
+        } else {
+            match dest {
+                IcrDest::Undecoded => {
+                    self.msi_undec = self.msi_undec.saturating_add(1);
+                    MsiOutcome::Undecoded
+                }
+                IcrDest::Remote => {
+                    self.msi_remote = self.msi_remote.saturating_add(1);
+                    MsiOutcome::Remote
+                }
+                IcrDest::Bsp => match dm {
+                    0 | 1 | 4 => {
+                        self.msi_latched = self.msi_latched.saturating_add(1);
+                        MsiOutcome::Latched
+                    }
+                    // 2 SMI, 5 INIT, 7 ExtINT -- named parks.
+                    _ => {
+                        self.msi_parked = self.msi_parked.saturating_add(1);
+                        MsiOutcome::Parked
+                    }
+                },
+            }
+        };
+        // Delivery latch -- same spec-edge shape as ICR: the malformed
+        // count does not gate the latch (silicon ignores the trigger
+        // bit for non-INIT modes); vector<16 and reserved DM are
+        // unlatchable forms.
+        if let IcrDest::Bsp = dest {
+            match dm {
+                0 | 1 => {
+                    if vector >= 16 {
+                        self.ipi = Some(vector);
+                        self.ipi_from_msi = true;
+                    }
+                }
+                4 => self.nmi_pending = true,
+                _ => {}
+            }
+            // The message door produced this NMI latch -- the
+            // producer flag records MSI (F-W14MSIX-REV-4).
+            if dm == 4 {
+                self.nmi_from_msi = true;
+            }
+        }
+        outcome
+    }
+
+    /// W14 MSI/X census -- the message-write door's own ledger.
+    pub fn msi_tally(&self) -> MsiTally {
+        MsiTally {
+            seen: self.msi_seen,
+            latched: self.msi_latched,
+            nonapic: self.msi_nonapic,
+            remote: self.msi_remote,
+            undecoded: self.msi_undec,
+            illegal: self.msi_illegal,
+            parked: self.msi_parked,
         }
     }
 
@@ -1383,24 +1599,51 @@ impl Lapic {
         }
     }
 
-    /// An NMI send latched from ICR — delivered on the next entry
-    /// regardless of guest IF (NMI is not maskable). Under a
-    /// disabled unit the consume is refused without clearing the
-    /// latch — the send is latent, not lost (F-W13SIPI-REV-1).
+    /// An NMI send latched from ICR or the W14 message sink --
+    /// delivered on the next entry regardless of guest IF (NMI is
+    /// not maskable). Under a disabled unit the consume is refused
+    /// without clearing the latch — the send is latent, not lost
+    /// (F-W13SIPI-REV-1). The producer flag clears with the latch.
     pub fn take_nmi(&mut self) -> Option<u8> {
         if self.icr_enabled() && self.nmi_pending {
             self.nmi_pending = false;
+            self.nmi_from_msi = false;
             Some(2)
         } else {
             None
         }
     }
 
+    /// W14 corr: the producer flag riding the pending NMI latch --
+    /// the leg reads it immediately before the `take_nmi` consume
+    /// so an MSI-sourced NMI delivery counts into `msi_delivered`
+    /// beside the `ipi` leg (F-W14MSIX-REV-4). The flag clears on
+    /// consume and on an ICR-produced latch, so it always names
+    /// the last latch's producer.
+    pub fn nmi_from_msi(&self) -> bool {
+        self.nmi_from_msi
+    }
+
     /// A fixed-mode self-IPI — consumed IF-gated like the timer
     /// latch; gated on `icr_enabled` like the peeks.
     pub fn take_ipi(&mut self) -> Option<u8> {
+        self.take_ipi_kind().map(|(v, _)| v)
+    }
+
+    /// W14: `take_ipi` carrying the latch's producer -- the leg
+    /// counts MSI-X deliveries (`IpiSrc::Msi`) apart from ICR
+    /// self-IPIs; the single-slot flag clears with the consume.
+    pub fn take_ipi_kind(&mut self) -> Option<(u8, IpiSrc)> {
         if self.icr_enabled() {
-            self.ipi.take()
+            self.ipi.take().map(|v| {
+                let src = if self.ipi_from_msi {
+                    IpiSrc::Msi
+                } else {
+                    IpiSrc::Icr
+                };
+                self.ipi_from_msi = false;
+                (v, src)
+            })
         } else {
             None
         }

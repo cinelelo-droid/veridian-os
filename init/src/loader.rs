@@ -2438,9 +2438,15 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // USERFAULT park root cause) -- demand 87 (78 PT_LOAD +
         // 8 stack + DDENV), band 3888..3975 inside the same fence
         // headroom (3975..4096).
+        // Re-aim (w14-virtio-msix): the LAPIC MSI-write sink +
+        // leg census (W14Msix poll-diff, cfg-field classification,
+        // deliver funnel, done lines) grew the ELF one more
+        // PT_LOAD page -- re-measured demand on the built union
+        // ELF: 88 (79 PT_LOAD + 8 stack + DDENV), band 3888..3976
+        // inside the same fence headroom (3976..4096).
         stage_span: SlotSpan {
             base: 3888,
-            limit: 3975,
+            limit: 3976,
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,
