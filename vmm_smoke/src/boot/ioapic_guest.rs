@@ -314,6 +314,21 @@ impl IoApic {
         }
     }
 
+    /// Non-consuming view of the lowest resolved inject -- the leg
+    /// peeks to pick the vector and `take_pending`s only behind a
+    /// committed `vm_inject_interrupt` (the consume-after-commit
+    /// rule the LAPIC `peek_*` surface already carries). W15 uses
+    /// it to score the parked vCPU's wake check without dropping
+    /// the latched pin.
+    pub fn peek_pending(&self) -> Option<(u8, u8)> {
+        if self.out == 0 {
+            return None;
+        }
+        let pin = self.out.trailing_zeros() as u8;
+        let vector = Self::decode_rte(pin, self.redtbl[pin as usize]).vector;
+        Some((pin, vector))
+    }
+
     /// Drain one resolved inject (lowest pin first -- no priority
     /// ordering at this bound) for the leg's `vm_inject_interrupt`
     /// door. The leg calls this only while the guest can take an

@@ -600,6 +600,23 @@ impl PicPair {
         }
     }
 
+    /// Non-consuming view of the lowest resolved delivery -- same
+    /// peek/commit discipline as `IoApic::peek_pending`: the leg
+    /// picks the vector first and `take_pending`s only behind a
+    /// committed `vm_inject_interrupt` (W15's parked wake check).
+    pub fn peek_pending(&self) -> Option<(u8, u8)> {
+        if self.out == 0 {
+            return None;
+        }
+        let g = self.out.trailing_zeros() as u8;
+        let vec = if g < 8 {
+            self.master.icw2 | g
+        } else {
+            self.slave.icw2 | (g - 8)
+        };
+        Some((g, vec))
+    }
+
     /// Drain one resolved delivery (lowest global line first — the
     /// ioapic_guest convention: no priority ordering at the drain).
     /// The leg calls this only while the guest can take an external

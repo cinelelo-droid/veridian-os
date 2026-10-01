@@ -12041,6 +12041,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w13_uart16550_rx", /* Re-aim (w13-uart16550-rx): lane pin mod admitted sorted */
         "r_w13_virtio_rng", /* Re-aim (w13-virtio-rng): lane pin mod admitted sorted */
         "r_w14_userfault_thread7", /* Re-aim (w14-userfault-thread7): lane pin mod admitted sorted */
+        "r_w15_halt_wake", /* Re-aim (w15-halt-wake): this lane's pin mod admitted sorted */
         "r_w15_initramfs_console", /* Re-aim (w15-initramfs-console): this lane's pin mod admitted sorted */
         "r_w14_virtio_msix", /* Re-aim (w14-virtio-msix): lane pin mod admitted sorted */
         "r_w1_dma_unmap_tcg", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-dma-unmap-tcg): this lane's pin mod admitted sorted */
@@ -12756,6 +12757,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w13-virtio-rng-rev |", /* Re-aim (rev-w13-virtio-rng): review ledger row admitted sorted */
         "| w14-userfault-thread7 |", /* Re-aim (w14-userfault-thread7): lane ledger row admitted sorted */
         "| w14-userfault-thread7-rev |", /* Re-aim (rev-w14-userfault-thread7): review ledger row admitted sorted */
+        "| w15-halt-wake |", /* Re-aim (w15-halt-wake): this lane's ledger row admitted sorted */
         "| w15-initramfs-console |", /* Re-aim (w15-initramfs-console): this lane's ledger row admitted sorted */
         "| w14-virtio-msix |", /* Re-aim (w14-virtio-msix): lane ledger row admitted sorted */
         "| w14-virtio-msix-rev |", /* Re-aim (rev-w14-virtio-msix): review ledger row admitted sorted */
@@ -16798,50 +16800,6 @@ pub mod r_rev_w14_virtio_msix;
 // successor_admits hatch. /* Re-aim (corr-w14-virtio-msix): this
 // lane's END decl */
 pub mod r_corr_w14_virtio_msix;
-<<<<<<< HEAD
-
-// `r_ipc_fase6` -- lane ipc-fase6: IPC Fase 6 (doc-heavy, code-light)
-// -- priority-inheritance honesty + the CAP_SPACE decomposition
-// decision record. `pi-inheritance-order` is now documented
-// best-effort everywhere it is observable: an O(queue-length)
-// try_lock scan that any contended node aborts whole (even one the
-// walk would skip), per-node instant `effective_priority` reads with
-// bounded staleness (D4/D8), priority-only donation (D6,
-// SchedContext sole CPU-time authority), never a silent FIFO
-// degrade; the contract carries no hard-RT promise anywhere (audit
-// recorded). The CAP_SPACE no-decomposition decision is recorded
-// with its model-first revisit gate; MCS-style scheduling contexts
-// named for a separate ADR. Kernel/src edits are docstring-only.
-// ADR docs/adr/IPC-FASE6.md; contract Fase-6 dispositions; lane doc
-// docs/tracku/IPC_FASE6.md; sidecar
-// kernel/logs/solo-integration/ipc-fase6.cmd.txt.
-// Decl at END -- every prior END-reaching reader carries the
-// successor_admits hatch. /* Re-aim (ipc-fase6):
-// this lane's END decl */
-pub mod r_ipc_fase6;
-
-// `r_rev_ipc_fase6` -- lane ipc-fase6-rev: hostile independent
-// review of impl lane ipc-fase6 (`feat/ipc-fase6`, PR #178,
-// head b2f830bfe fused with wave1/integration). Verdict REVISE --
-// 0c/1M/2m/2n: the best-effort record understates the
-// try_lock-abort consequence (a contended scan reads as an empty
-// queue at every consult -- live peers stranded on the opposite
-// queue while the caller parks; the REPLY_RECV leg's miss arm
-// parks, not falls back), the would-block error name misspelled
-// on four surfaces and pinned verbatim, the model's
-// selection-order note overclaims the abort mechanics add no new
-// state, the peek_* docstrings missed the qualifier, the ADR
-// cites the wrong faithfulness-map line. Pins
-// kernel/tests/r01a-host/src/r_rev_ipc_fase6.rs; review doc
-// docs/reviews/REVIEW_IPC_FASE6.md; sidecar
-// kernel/logs/solo-integration/rev-ipc-fase6.cmd.txt.
-// Decl at END -- every prior END-reaching reader carries the
-// successor_admits hatch. /* Re-aim (rev-ipc-fase6):
-// this lane's END decl */
-pub mod r_rev_ipc_fase6;
-||||||| merged common ancestors
->>>>>>>>> Temporary merge branch 2
-=======
 
 // `r_ipc_fase6` -- lane ipc-fase6: IPC Fase 6 (doc-heavy, code-light)
 // -- priority-inheritance honesty + the CAP_SPACE decomposition
@@ -16902,4 +16860,20 @@ pub mod r_rev_ipc_fase6;
 // successor_admits hatch. /* Re-aim (corr-ipc-fase6):
 // this lane's END decl */
 pub mod r_corr_ipc_fase6;
->>>>>>> origin/corr/ipc-fase6
+
+// Lane `w15-halt-wake` -- the dead-park wake closed: the HALT arm
+// parks in-model (the exit-debited service quantum can never
+// produce a vector for a vCPU that makes no exits), the parked leg
+// debits the same quantum each poll through `W15Park`/
+// `w15_park_service`, and the park leaves only for a deliverable
+// vector -- an NMI latch at any RFLAGS.IF, or a pending external
+// vector under IF=1 -- staged through the same vm_inject door
+// (peek -> commit -> take). Pins
+// kernel/tests/r01a-host/src/r_w15_halt_wake.rs; ADR
+// docs/adr/W15_HALT_WAKE.md; lane doc
+// docs/tracku/W15_HALT_WAKE.md; sidecar
+// kernel/logs/solo-integration/w15-halt-wake.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w15-halt-wake):
+// this lane's END decl */
+pub mod r_w15_halt_wake;
