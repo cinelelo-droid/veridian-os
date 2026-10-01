@@ -11557,6 +11557,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w14_userfault_thread7", /* Re-aim (corr-w14-userfault-thread7): corr pin mod admitted sorted */
         "r_corr_w14_virtio_blk_e2e", /* Re-aim (corr-w14-virtio-blk-e2e): corr pin mod admitted sorted */
         "r_corr_w14_virtio_msix", /* Re-aim (corr-w14-virtio-msix): corr pin mod admitted sorted */
+        "r_corr_w15_init_runs", /* Re-aim (corr-w15-init-runs): corr pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
         "r_corr_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): corr pin mod admitted sorted */
@@ -12371,6 +12372,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w14-userfault-thread7 |", /* Re-aim (corr-w14-userfault-thread7): corr ledger row admitted sorted */
         "| corr-w14-virtio-blk-e2e |", /* Re-aim (corr-w14-virtio-blk-e2e): corr ledger row admitted sorted */
         "| corr-w14-virtio-msix |", /* Re-aim (corr-w14-virtio-msix): corr ledger row admitted sorted */
+        "| corr-w15-init-runs |", /* Re-aim (corr-w15-init-runs): corr ledger row admitted sorted */
         "| corr-w2-choreo-pool-headroom |", /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */
         "| corr-w2-i3b-kvm-intel |", /* Re-aim (corr-w2-i3b-kvm-intel): corr ledger row admitted sorted */
         // Re-aim (corr-w2-sharedframe-d1): this lane's ledger row admitted sorted.
@@ -17000,3 +17002,26 @@ pub mod r_w15_init_runs;
 // successor_admits hatch. /* Re-aim (rev-w15-init-runs):
 // this lane's END decl */
 pub mod r_rev_w15_init_runs;
+
+// Lane corr-w15-init-runs: corrective pass closing all five
+// findings of rev-w15-init-runs (REVISE 0c/0M/2m/3n on impl PR
+// #189 / review PR #193). F-1: every doc-side crash literal now
+// quotes the committed dump values 0x7ffdcebf8000/0x7ffdcebf7ff8
+// (the pre-rebase draw is gone from ADR, lane doc, sidecar and
+// TRACK-U; the review row's finding text is scoped, not
+// re-quoted). F-2: the init band widened to [0x40_0000, 0x4B_8000)
+// -- the page-rounded bound covers the ELF's whole PT_LOAD
+// extent (ends 0x4b7268). F-3: the probe-run park is scoped
+// asserted-not-re-derivable (no probe log is committed; the
+// ASLR-drawn verbatim numbers are dropped, the frame names
+// stay). F-4: the census RIP read is `if let Ok(rip15)` -- a
+// failed read skips the classification arms, it never
+// synthesizes rip=0 into the user bucket. F-5: the frame walk
+// is gated `on_cpu == 0` and names the switch-out staleness.
+// Pin file kernel/tests/r01a-host/src/r_corr_w15_init_runs.rs;
+// corr doc docs/tracku/W15_CORR_INIT_RUNS.md; sidecar
+// kernel/logs/solo-integration/corr-w15-init-runs.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w15-init-runs):
+// this lane's END decl */
+pub mod r_corr_w15_init_runs;

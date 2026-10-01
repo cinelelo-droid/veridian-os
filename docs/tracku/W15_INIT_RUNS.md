@@ -44,8 +44,9 @@ Census arms added to `linux_leg.rs`:
 - `w15_kernel_hi` -- exit-RIP >= `0xFFFF_8000_0000_0000` discriminator
   (early-boot sub-window RIPs are the decompressor, not ring 3).
 - `w15_user_exits` / `w15_init_exits` -- userspace exits counted only
-  while kernel_hi is clear; the init band `[0x40_0000, 0x4B_6000)`
-  covers the ELF's PT_LOAD extent (entry 0x401780 inside).
+  while kernel_hi is clear; the init band `[0x40_0000, 0x4B_8000)`
+  covers the ELF's PT_LOAD extent (ends 0x4b7268; page-rounded
+  bound; entry 0x401780 inside).
 - `w15_first_user_rip` / `w15_last_user_rip` -- first/last user RIP
   latches, printed at exit + on the done line.
 - `w15_pid1_census` -- the park-site instrument: walks the guest
@@ -62,9 +63,12 @@ Census arms added to `linux_leg.rs`:
 
 ## The measured park site (probe run, pre-`rodata=off`)
 
-The pid-1 probe at the 48-halt bound resolved the frontier --
-pid-1's saved stack, frames named off the image's own
-`__ksymtab` + `.orc_unwind` boundaries + 6.6 init/main.c:
+Provenance: the probe run's log is NOT committed -- the stack
+and frame readings below are asserted from that run, not
+re-derivable from committed artifacts. The pid-1 probe at the
+48-halt bound resolved the frontier -- pid-1's saved stack,
+frames named off the image's own `__ksymtab` + `.orc_unwind`
+boundaries + 6.6 init/main.c:
 
 ```
 kthread/runner            -> fn@0x81050360 (the (task,fn,arg) thread dispatcher)
@@ -131,7 +135,7 @@ and the run's own carrier lines carry the crossing:
 ```
 
 `rip=0x402f02` is **inside init's own ELF image** (entry
-`0x401780`, PT_LOAD extent `[0x40_0000, 0x4B_6000)`) -- the first
+`0x401780`, PT_LOAD extent `[0x40_0000, 0x4B_8000)`) -- the first
 real userspace instruction boundary is crossed; the run counts
 `user_exits=43 init_exits=43` -- every user-mode exit inside the
 init band -- with `first_rip=0x402f02 last_rip=0x402701` on the
@@ -146,18 +150,18 @@ init's first user-stack demand fault never returns:
 [guest] double fault: 0000 [#1] PREEMPT SMP PTI
 [guest] CPU: 0 PID: 1 Comm: init Not tainted 6.6.14-0-virt #1-Alpine
 [guest] RIP: 0010:error_entry+0x17/0x140
-[guest] RSP: 0010:00007ffe65d0a000 EFLAGS: 00010083
-[guest] CR2: 00007ffe65d09ff8
+[guest] RSP: 0010:00007ffdcebf8000 EFLAGS: 00010083
+[guest] CR2: 00007ffdcebf7ff8
 [guest] Call Trace: <#DF> die -> exc_double_fault ->
         asm_exc_double_fault -> early_xen_iret_patch ->
         asm_exc_page_fault -> error_entry </#DF>
 [guest] Kernel panic - not syncing: Fatal exception in interrupt
 ```
 
-Reading it: init pushes at `rsp-8` (`0x7ffe65d09ff8`, a normal
+Reading it: init pushes at `rsp-8` (`0x7ffdcebf7ff8`, a normal
 demand-paging miss on the user stack VMA) -> `#PF` -> the CPU must
 enter `error_entry` on a **kernel** stack -- but the #DF's saved
-`RSP` is the user VA `0x7ffe65d0a000`, i.e. the stack the CPU
+`RSP` is the user VA `0x7ffdcebf8000`, i.e. the stack the CPU
 loaded for the entry (TSS.RSP0 / the PTI entry-stack IST) resolved
 to a user address whose push faulted again -> `#DF` -> panic. The
 user page fault itself is ordinary; the entry-stack delivery is
