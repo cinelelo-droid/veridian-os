@@ -136,8 +136,13 @@ and the latched set stayed empty on every one: the guest armed
 **zero** deliverable sources at the halt -- LVTT vector=0
 (TSC-deadline wrote 0x6e0 once early but the timer never got a
 vector), SVR=0x0, TMICT=0, PIT ch0 unprogrammed, ioapic/PIC
-latched nothing. On silicon this program dead-parks too: `sti;
-hlt` with no armed source sleeps forever. The bound names it
+latched nothing. Inside the modeled source set this program
+dead-parks too: `sti;hlt` with no armed modeled source sleeps
+forever. That is a bound on the models, not a silicon
+claim -- real hardware can wake a `sti;hlt` on sources this
+lane does not model (BIOS-residue PIT/PIC state -- the lane
+census reads `pic_imr=0x0`, fully unmasked -- i8042 edges,
+NMIs off-platform). The bound names it
 verbatim, the armed-state dumps show why, and the run still
 closes by the designed path (`w4 run done` -> the runner's
 terminal marker). `wake_deliveries=0` is the honest count -- no

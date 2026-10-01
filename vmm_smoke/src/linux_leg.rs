@@ -439,6 +439,12 @@ struct W15Park<'a> {
     uart_rx: &'a mut uart16550::Uart16550,
     script: &'a [u8],
     script_queued: &'a mut bool,
+    /// The w14 staged feed (`queue_staged` + script-offset
+    /// cursor): a leg the park still has to carry -- a chunk
+    /// queued while parked can complete on the wire and produce
+    /// the deliverable vector the pick chain drains.
+    w14_script: &'a [u8],
+    w14_script_off: &'a mut usize,
     pit_edges: &'a mut u64,
     rtc_fires: &'a mut u64,
     irq_asserts: &'a mut u64,
@@ -517,11 +523,28 @@ fn w15_park_service(p: &mut W15Park<'_>) {
         )
         .masked
     {
-        let q = p.uart_rx.queue_input(p.script);
+        let q = p.uart_rx.queue_staged(p.script);
         *p.script_queued = true;
         print("[vmm_smoke] w15 script armed n=");
         print_u64(q as u64);
         print("\n");
+    }
+    // The w14 staged feed, under the same arm gate -- the one leg
+    // whose queued bytes can still produce a deliverable vector
+    // while parked (the wire leg above drains the completed chunk
+    // into IRQ4). Chunked like the serviced leg: the offset cursor
+    // walks the script across polls.
+    if *p.w14_script_off < p.w14_script.len()
+        && p.uart_rx.rdai_armed()
+        && !ioapic_guest::IoApic::decode_rte(
+            uart16550::UART_IRQ_PIN,
+            p.ioapic.rte(uart16550::UART_IRQ_PIN),
+        )
+        .masked
+    {
+        let n = p.uart_rx.queue_staged(&p.w14_script[*p.w14_script_off..]);
+        *p.w14_script_off += n;
+        p.blk_cen.rxq += n as u64;
     }
     // Virtio drains -- kicked work completes while the guest waits
     // on its interrupt; the MSI legs latch into the LAPIC for the
@@ -2978,6 +3001,10 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w15_resumed_exits = 0u64;
     let mut w15_park_polls = 0u64;
     let mut w15_wake_log = 0u64;
+    // Set at a committed wake delivery; the next counted exit is a
+    // genuinely-resumed exit and lands on `w15_resumed_exits` --
+    // the counter's real semantics, not a shadow of deliveries.
+    let mut w15_resume_pending = false;
     // W9 (native-halt-console): external-interrupt sampling — host
     // IRQs during guest execution arrive as `ExternalInterrupt` exits
     // (pin-based ext-int exiting is armed in the VMCS for this leg),
@@ -3118,6 +3145,14 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                     continue;
                 }
                 exits += 1;
+                // W15: the first counted exit after a committed
+                // wake delivery is the genuinely-resumed exit --
+                // counted here, at the exit path the resumed vCPU
+                // produces, not at the delivery commit itself.
+                if w15_resume_pending {
+                    w15_resume_pending = false;
+                    w15_resumed_exits += 1;
+                }
                 pit2.tick();
                 // W10: the guest declined x2APIC ("IRQ remapping
                 // doesn't support X2APIC mode") and programs the
@@ -4633,6 +4668,8 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 uart_rx: &mut uart_rx,
                                 script: W13_SCRIPT,
                                 script_queued: &mut w13_script_queued,
+                                w14_script: W14_SCRIPT,
+                                w14_script_off: &mut w14_script_off,
                                 pit_edges: &mut w12_pit_edges,
                                 rtc_fires: &mut w12_rtc_fires,
                                 irq_asserts: &mut w13_irq_asserts,
@@ -4711,13 +4748,24 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                     if vm_inject_interrupt(vm_cptr, vec).is_ok() {
                                         match src {
                                             1 => {
+                                                if park.lapic.nmi_from_msi() {
+                                                    w14_msi_inj += 1;
+                                                }
                                                 let _ = park.lapic.take_nmi();
                                             }
                                             2 => {
                                                 let _ = park.lapic.take_due();
                                             }
                                             3 => {
-                                                let _ = park.lapic.take_ipi();
+                                                // Supersedes
+                                                // `park.lapic.take_ipi()`
+                                                // -- the producer
+                                                // tag folds into
+                                                // `w14_msi_inj`.
+                                                let ipi = park.lapic.take_ipi_kind();
+                                                if let Some((_, con::IpiSrc::Msi)) = ipi {
+                                                    w14_msi_inj += 1;
+                                                }
                                             }
                                             4 => {
                                                 let _ = park.ioapic.take_pending();
@@ -4730,12 +4778,10 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                             }
                                         }
                                         w15_wake_deliveries += 1;
-                                        w15_resumed_exits += 1;
-                                        // A delivered wake is
-                                        // forward progress -- the
-                                        // streak reset the
-                                        // non-halt-exit reset
-                                        // carried.
+                                        w15_resume_pending = true;
+                                        // A delivered wake is forward
+                                        // progress -- same reset the
+                                        // non-halt-exit reset carried.
                                         halt_streak = 0;
                                         if w15_wake_log < 16 {
                                             w15_wake_log += 1;

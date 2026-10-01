@@ -11556,6 +11556,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w14_userfault_thread7", /* Re-aim (corr-w14-userfault-thread7): corr pin mod admitted sorted */
         "r_corr_w14_virtio_blk_e2e", /* Re-aim (corr-w14-virtio-blk-e2e): corr pin mod admitted sorted */
         "r_corr_w14_virtio_msix", /* Re-aim (corr-w14-virtio-msix): corr pin mod admitted sorted */
+        "r_corr_w15_halt_wake", /* Re-aim (corr-w15-halt-wake): corr pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
         "r_corr_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): corr pin mod admitted sorted */
@@ -12369,6 +12370,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w14-userfault-thread7 |", /* Re-aim (corr-w14-userfault-thread7): corr ledger row admitted sorted */
         "| corr-w14-virtio-blk-e2e |", /* Re-aim (corr-w14-virtio-blk-e2e): corr ledger row admitted sorted */
         "| corr-w14-virtio-msix |", /* Re-aim (corr-w14-virtio-msix): corr ledger row admitted sorted */
+        "| corr-w15-halt-wake |", /* Re-aim (corr-w15-halt-wake): corr ledger row admitted sorted */
         "| corr-w2-choreo-pool-headroom |", /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */
         "| corr-w2-i3b-kvm-intel |", /* Re-aim (corr-w2-i3b-kvm-intel): corr ledger row admitted sorted */
         // Re-aim (corr-w2-sharedframe-d1): this lane's ledger row admitted sorted.
@@ -16969,3 +16971,23 @@ pub mod r_w15_halt_wake;
 // successor_admits hatch. /* Re-aim (rev-w15-halt-wake):
 // this lane's END decl */
 pub mod r_rev_w15_halt_wake;
+
+// Lane `corr-w15-halt-wake` -- the corrective lane closing all
+// five findings of `rev-w15-halt-wake` (PR #191): the park's
+// script arm feeds `queue_staged`, `w15_park_service` carries
+// the w14 staged feed (`queue_staged` + `w14_script_off` +
+// `rxq` census), the take arms keep the MSI attribution
+// (`nmi_from_msi` before `take_nmi`, `take_ipi_kind` for the
+// IPI into `w14_msi_inj`), `w15_resumed_exits` counts at the
+// exit path on the first counted exit after a committed wake
+// (`w15_resume_pending` flags the delivery), and the docs
+// scope the dead-park forever-claim to the modeled source set.
+// All five `defect_*_w15hw_rev*` pins flip green; zero edits to
+// the review pin file or the review doc's findings. Corr doc
+// docs/tracku/W15_HALT_WAKE_CORR.md; pins
+// kernel/tests/r01a-host/src/r_corr_w15_halt_wake.rs; sidecar
+// kernel/logs/solo-integration/corr-w15-halt-wake.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w15-halt-wake):
+// this lane's END decl */
+pub mod r_corr_w15_halt_wake;

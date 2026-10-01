@@ -191,3 +191,27 @@ source set; extrapolating it to silicon is asserted, not
 re-derived. Correct state: the forever claim is scoped to the
 modeled sources (or dropped). Defect pin:
 `defect_n_w15hw_rev5_forever_claim_scoped_to_models`.
+
+## Corrective addendum (corr-w15-halt-wake)
+
+The corrective lane `corr/w15-halt-wake` (branched off this
+review's head `ce3b282da`; the `wave1/integration` tip
+`220ecf982` is already inside) lands the fix each defect pin
+names -- all five `defect_*_w15hw_rev*` pins assert the correct
+state and flip green with zero edits to this file's findings or
+the review pin file.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W15HW-REV-1 | CLOSED | the park's w13-arm script leg feeds `queue_staged(p.script)`; `queue_input(` is back to the single w13-arm producer so the three frozen pins it reddened un-red |
+| F-W15HW-REV-2 | CLOSED | `w15_park_service` carries the staged feed under the same arm gate (RDAI armed + IRQ4 RTE unmasked): `queue_staged` + the `w14_script_off` cursor + the `rxq` census, wired via two new `W15Park` fields (`w14_script`/`w14_script_off`) |
+| F-W15HW-REV-3 | CLOSED | the park's LAPIC take arms keep the w14 MSI attribution -- `nmi_from_msi` reads before `take_nmi` and `take_ipi_kind` supersedes the flat `take_ipi`, folding MSI-sourced wakes into `w14_msi_inj` (the corr pin re-derives the flag lifecycle live) |
+| F-W15HW-REV-4 | CLOSED | `w15_resumed_exits` is real -- the commit arm sets `w15_resume_pending` and the increment lands at the exit path on the first counted exit the resumed vCPU produces |
+| F-W15HW-REV-5 | CLOSED | both docs scope the dead-park forever-claim to the modeled source set and name the unmodeled silicon sources (BIOS-residue PIT/PIC state -- `pic_imr=0x0` -- i8042 edges, NMIs) |
+
+Defect pins: `defect_m_w15hw_rev1_park_feed_must_queue_staged`,
+`defect_m_w15hw_rev2_park_carries_staged_script_feed`,
+`defect_m_w15hw_rev3_park_takes_keep_msi_attribution`,
+`defect_n_w15hw_rev4_resumed_exits_not_a_wake_shadow`,
+`defect_n_w15hw_rev5_forever_claim_scoped_to_models` -- green on
+the corr tree via the artifact fixes above.

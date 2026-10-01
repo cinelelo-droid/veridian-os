@@ -110,7 +110,11 @@ fence headroom.
   vector=0, SVR=0x0, TMICT=0, PIT unprogrammed, ioapic/PIC
   latched nothing -- the guest armed zero deliverable sources
   at the halt, so the bound names the park and the dumps prove
-  it. On silicon this program sleeps forever too.
+  it. Inside the modeled source set this program sleeps
+forever too -- a bound on the models, not a silicon claim
+(real hardware can wake on unmodeled sources: BIOS-residue
+PIT/PIC state -- the lane census reads `pic_imr=0x0`, fully
+unmasked -- i8042 edges, NMIs).
 
 ## 5. What this does NOT change
 
