@@ -1,0 +1,206 @@
+TIMESTAMP: 2026-10-01T19Z (UTC)
+RUNNER:    devin session devin-3ef411bef9e341098340fb30215b9095
+           (worktree lane of parent devin-d5e58cd3fe8b41a79e2534f1d62100d3)
+BASE:      wave1/integration @ 220ecf982 (impl PR #187 head
+           b8563d097 = impl fused with the review-start tip
+           220ecf982; merge no-op, impl head already contains tip)
+BRANCH:    rev/w14-console-echo (impl head b8563d097 already
+           fused; this lane adds review files only)
+COMMITS:   this lane adds: docs/reviews/REVIEW_W14_CONSOLE_ECHO.md,
+           kernel/tests/r01a-host/src/r_rev_w14_console_echo.rs,
+           kernel/logs/solo-integration/rev-w14-console-echo.cmd.txt;
+           lib.rs END decl + sorted MODS/ROWS admits;
+           TRACK-U END row | w14-console-echo-rev | (602 -> 603).
+           Zero kernel/src + shared/ + vmm_smoke bytes; read-only
+           on production + lane files.
+VERDICT:   REVISE - 0c/1M/0m/4n (F-W14CE-REV-1..5)
+SCOPE:     hostile, read-only; every PR-187 claim re-derived from
+           committed artifacts: the carrier log census attribution
+           (halt site, arm state, honest zeros, census sites), the
+           input arm and wire pacing in leg + uart16550 source, the
+           census fn shape + both call sites, the run invocation's
+           -serial stdio pty park, the staged initramfs payload
+           traced through the runner script (not the docs' claim),
+           the diff3-conflict heal at lib.rs END checked against the
+           impl's own base, the stage_span/loader cells recounted
+           live, the .gitignore lane-negation census, and the
+           merge-base..head scope diff.
+
+EVIDENCE   kernel/logs/w14-console-echo/carrier-release.host-smp1-m768.log
+           committed (160,258 lines): :159878 `Freeing unused
+           kernel image (initmem) memory: 2636K` last guest line;
+           :159894 `w4 guest halt after exits=30852` with
+           `rip=0xffffffff819d2a1e` (reason=0xc HLT -- the
+           w15-pinned `sti;hlt` safe_halt site); `w13 script armed
+           n=` ABSENT; :160249 `w13 done: rx_delivered=0
+           rbr_reads=2 oe=0 irq_edges=0 inj4=0 armed=0`; census
+           line `w14 echo done: rx_in=0 irq4=0 inj4=0 rx_rd=2
+           tx_echo=0 rx_lines=0 init_seen=0` verbatim at :160001
+           (halt arm) and :160250 (end block); :160258 `exiting;
+           teardown via SYS_PROCESS_EXIT`;
+           carrier-release.host-smp1-m768.cmd.txt runner-shaped
+           honest (mode=linux-guest-carrier, smp=1,
+           memory_mib=768, iter1_terminal_marker=observed,
+           marker_misses=0, exit_status=0, -serial stdio on the
+           QEMU cmdline, iter1_log_sha256 pairs the committed log
+           byte-for-byte -- recomputed);
+           vmm_smoke/src/linux_leg.rs (:1327 fn w14_echo_census
+           seven fields; :3141-3149 the w13 arm `!w13_script_queued
+           && rdai_armed() && !decode_rte(UART_IRQ_PIN).masked` ->
+           the single `queue_input(` producer; :3161-3168 the
+           base-carried W14_SCRIPT staged feed on the identical
+           gate via `queue_staged`; :4454-4480 halt arm
+           `halt_dumped = true;` -> prints -> w13_pci_census ->
+           w14_census_print -> w9_halt_census -> w14_echo_census
+           (the in-arm census lands AFTER the sibling-pinned
+           latch window); :4851-4862 end-of-run census block's
+           second call; zero `stdin` producers);
+           vmm_smoke/src/boot/uart16550.rs (:116 RXQ_CAP=32; :206
+           queue_input bounded accept `min(len, RXQ_CAP-pending)`;
+           :219 queue_staged thin wrapper; :229 advance() one byte
+           per call, overrun loss on unread RBR);
+           tools/run-w3-linux-guest-r2.sh
+           (`guest_dir="$project_root/target/linux-guest"`, dies
+           without target/linux-guest/initramfs.cpio, stages it
+           into the boot tar -- the carrier boots the LDD
+           buildroot payload, NOT kernel/payloads/linux/
+           initramfs.cpio);
+           tools/linux-guest/rootfs-overlay/init (POSIX shell
+           script: devtmpfs mount, `veridian-ldd guest: /init
+           reached (tools/linux-guest r38-6)` banner, `exec /bin/sh
+           < /dev/console > /dev/console 2>&1` -- a getty-class
+           shell on the guest UART given cmdline
+           `console=ttyS0,115200`);
+           kernel/payloads/linux/initramfs.cpio (817,808-byte
+           newc; init = 817,088-byte static ELF64 carrying the
+           `VeridianOS Linux guest init reached` marker, no
+           /bin/sh -- the artifact the docs cite is NOT the one
+           the carrier boots);
+           lib.rs at impl base 62c42561f carried a REAL leaked
+           diff3 block (~:16801-:16905 `<<<<<<< HEAD`/`|||||||`/
+           `>>>>>>>`/`=======`/`>>>>>>> origin/corr/ipc-fase6`),
+           resolved theirs-union (r_ipc_fase6 + r_rev_ipc_fase6 +
+           r_corr_ipc_fase6), independently healed on tip by
+           a2cd6314f; fused head has zero column-0 markers and one
+           copy of each decl;
+           init/src/loader.rs live `stage_span = {base: 3888,
+           limit: 3977}`; wc -l = 4,917 = the lib.rs census cell
+           (4_899 authored -> 4_905 impl -> 4_917 fused, chain
+           comments consistent);
+           .gitignore :11 `*.log` applies to the lane log; the
+           sibling negations sit at :26 (w13-pci-hostbridge), :28
+           (w14-userfault-thread7), :30 (w14-virtio-blk-e2e), :32
+           (w14-virtio-msix) -- the w14-console-echo lane negation
+           was never added (the log is ignored-yet-tracked);
+           merge-base..head diff paths: vmm_smoke/src/linux_leg.rs,
+           init/src/loader.rs, kernel/tests/r01a-host/src/{lib.rs,
+           r_w14_console_echo.rs}, docs/{adr,tracku}/
+           W14_CONSOLE_ECHO.md, TRACK-U-NATIVE-USERLAND.md,
+           kernel/logs/** only -- zero kernel/src + shared bytes.
+
+FINDINGS   F-W14CE-REV-1 (M) initramfs payload conflation -- the
+           docs cite kernel/payloads/linux/initramfs.cpio (w15
+           marker ELF) and claim "no getty or `/bin/sh`", but the
+           carrier boots target/linux-guest/initramfs.cpio whose
+           /init execs /bin/sh on /dev/console (= ttyS0): a
+           getty-class reader exists in the booted payload and is
+           never reached; the park is temporal, not structural.
+           Correct state: docs name the staged payload and its
+           real init shape.
+           defect pin: defect_m_w14ce_rev1_initramfs_payload_conflation.
+           F-W14CE-REV-2 (n) init_seen is dead-by-construction --
+           the needle lives only in the unbooted cpio's ELF; the
+           staged init prints `veridian-ldd guest: /init reached`.
+           Correct state: re-needle or drop the field.
+           defect pin: defect_n_w14ce_rev2_init_marker_dead.
+           F-W14CE-REV-3 (n) rx_lines scans only `w13-rx`; the
+           same-wire W14_SCRIPT tokens (w14-probe/w14dd/w14-done)
+           are uncounted. Correct state: scan them or name the
+           bound in the docs.
+           defect pin: defect_n_w14ce_rev3_token_scan_partial.
+           F-W14CE-REV-4 (n) .gitignore `!kernel/logs/
+           w14-console-echo/` negation absent -- sibling
+           convention missed. Correct state: it lands.
+           defect pin: defect_n_w14ce_rev4_gitignore_negation_absent.
+           F-W14CE-REV-5 (n) w14_tx_echo names echo-class but
+           counts all post-drain THR bytes once rx_delivered()>0
+           && rbr_reads()>0 first holds -- post-input printk
+           inflates "echo". Correct state: rename or disclose.
+           defect pin: defect_n_w14ce_rev5_echo_gate_semantics.
+
+SIBLING DRIFT (listed, not chased -- integrator-owned expected-red
+ at this review head; the pin file joins NO census table, so this
+ lane creates zero sibling re-aims):
+ - Row-count literals deepen on this lane's 602->603 append --
+   includes the impl lane's own
+   r_w14_console_echo::evidence_and_bookkeeping `rows == 602`
+   literal, now stale by design until a corr/integrator re-aim.
+ - Hatch-less last-decl asserts and the last-row chain deepen on
+   this lane's END decl + END row -- same class.
+ - The impl lane's `evidence_and_bookkeeping` last-row /
+   last-decl needles resolve via successor_admits (the designed
+   hatch, not a violation).
+ - All five defect_*_w14ce_rev* pins are expected-red here and
+   flip green only on a corr lane's fixes.
+ - The ~430-class census literals are untouched -- this pin file
+   contains none of the census strings.
+
+GATES:
+=== serial suite (own pins) ===
+  $ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo>
+    cargo test --manifest-path <repo>/kernel/tests/r01a-host/
+    Cargo.toml --lib r_rev_w14_console_echo -- --test-threads=1
+  running 12 tests
+  test result: FAILED. 7 passed; 5 failed; 0 ignored; 0 measured;
+  8557 filtered out; finished in 0.29s
+  failures:
+      r_rev_w14_console_echo::tests::defect_m_w14ce_rev1_initramfs_payload_conflation
+      r_rev_w14_console_echo::tests::defect_n_w14ce_rev2_init_marker_dead
+      r_rev_w14_console_echo::tests::defect_n_w14ce_rev3_token_scan_partial
+      r_rev_w14_console_echo::tests::defect_n_w14ce_rev4_gitignore_negation_absent
+      r_rev_w14_console_echo::tests::defect_n_w14ce_rev5_echo_gate_semantics
+  (7 green + the 5 defect_* expected-red verbatim)
+=== serial suite (full) ===
+  $ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo>
+    cargo test --manifest-path <repo>/kernel/tests/r01a-host/
+    Cargo.toml --lib -- --test-threads=1
+  test result: FAILED. 8121 passed; 429 failed; 19 ignored;
+  0 measured; 0 filtered out; finished in 70.51s
+  (the ~430-class pre-existing integrator-owned expected-red;
+  attributable new reds are exactly: the 5 defect_*_w14ce_rev*
+  pins + the impl lane's evidence_and_bookkeeping `TRACK-U row
+  census drifted: left 603 right 602` -- the classified
+  rows-literal drift on this lane's +1 append; every other
+  w14-console-echo pin green incl. evidence hatch resolution)
+=== abi-freeze ===
+  $ bash tools/check-abi-freeze.sh
+  PASS (bound proof @ c6a079d557d3) (amendment-backed drift): 18
+  drifted row(s) covered by 2 new marker(s)
+  PASS: no manifest-touching commits since latest gated manifest
+  commit c6a079d557d3 -- provenance walk empty
+  PASS: frozen surface identical to committed manifest (regen
+  provenance verified)
+=== cargo check ===
+  $ cargo check -p vmm_smoke --target x86_64-unknown-none
+  Finished `dev` profile [unoptimized + debuginfo] target(s) in
+  12.56s
+=== rustfmt ===
+  $ rustfmt +nightly-2026-09-02 --edition 2021 --check
+    kernel/tests/r01a-host/src/r_rev_w14_console_echo.rs
+  (clean, no output)
+=== US-ASCII ===
+  grep -nP '[^\x00-\x7F]' on the pin file + review doc +
+  sidecar: no matches.
+
+RESULT: REVISE -- 0c/1M/0m/4n. The leg's mechanism claims all
+re-derived SOUND; the headline defect is the initramfs payload
+conflation (M): the docs describe the unbooted w15 marker-ELF
+cpio while the carrier stages and boots the LDD buildroot
+payload whose /init execs /bin/sh on /dev/console -- so the
+"parked verbatim, no getty or /bin/sh" rationale is false as
+written (the park is temporal: kernel_init halts at the pinned
+safe_halt site before init execs). Companions: init_seen
+dead-by-construction (n), w13-only token scan (n), missing
+.gitignore negation (n), tx_echo = post-drain TX (n). Each
+carries an expected-red defect_* pin asserting the correct
+state for the corr lane.
