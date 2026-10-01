@@ -1,0 +1,191 @@
+TIMESTAMP: 2026-10-01 (UTC)
+RUNNER: devin session (worktree lane, solo integration)
+REPO: /home/ubuntu/repos/veridian-os-w13-pci-hostbridge
+  (worktree of /home/ubuntu/repos/veridian-os)
+BRANCH: feat/w13-pci-hostbridge
+BASE: origin/wave1/integration @13364103c (fused; lane cut
+  at e169cca0f -- corr-w13-virtio-rng landed mid-lane)
+PR: #172 base wave1/integration, title "w13-pci-hostbridge: xN"
+
+VERDICT: guest accepts PCI mechanism-1 config access --
+`PCI: Using configuration type 1 for base access` replaces
+the former `PCI: Fatal: No config space access function
+found` + `PCI: System does not support PCI` pair on the
+identical guest image. Full bus-0 enumeration runs through
+the CF8/CFC mechanism: census `cf8_wr=55 cf8_rd=2 cfc_wr=0
+cfc_rd=52 hb=8 blk=5 net=4 rng=4 absent=31 dis=0 mal=0
+ro=0` (all 32 dev slots probed; FOUR mounted functions hit
+-- host bridge, blk, net, AND the fused rng at 00:04.0;
+zero malformed/RO traffic). Per-device `pci 0000:` prints +
+virtio binds parked verbatim -- this kernel build emits
+neither at this loglevel and the guest halts before init
+loads modules; enumeration is evidenced by type-1
+acceptance + the per-slot census + fatal-string absence
+(named, not fabricated).
+
+SCOPE (vmm_smoke test-domain only -- zero kernel/src +
+shared/ bytes):
+- vmm_smoke/src/boot/pcihost.rs -- fused: corr's
+  PciHostBridge 256-byte type-0 image verbatim
+  (0x8086:0x1237 82441FX rev 02 class 0x0600, QEMU subsys
+  0x1AF4:0x1100, cfg_read/cfg_write Option surface,
+  writable() = 0x04-05 | 0x0C-0x0D | 0x40..) PLUS this
+  lane's mechanism: PciCf8 byte-windowed CONFIG_ADDRESS
+  latch (sub-dword writes merge lanes; reads window-fill
+  0xFF; route() = enable/bus/dev/func ->
+  Function(PciFunc)/Absent/Disabled), DEV_* device
+  numbers, PciCensus. malformed/ro_writes ledgers moved
+  inside the model via Cell fields.
+- vmm_smoke/src/boot/mod.rs -- `pub mod pcihost;` (sorted).
+- vmm_smoke/src/linux_leg.rs -- (0xCF8..0xD00) unified arm
+  per direction; lanes <0xCFC drive the latch, 0xCFC..0xD00
+  dispatch via w11_cfg_decode(cf8, port) -> (slot, off):
+  slot 0=blk (dev W11_PCI_DEVNO=2), 1=net (dev 3), 2=rng
+  (dev W13_PCI_DEVNO=4, corr's W12PciDev::Rng arm),
+  3=host (dev 0 -> pcihost::HOST_SLOT); straddling
+  accesses partition lanes; w13_pci_census prints the
+  ledger at the halt waypoint (ahead of w9_halt_census's
+  stack-overflow bound) + at end-of-run.
+- kernel/tests/r01a-host/src/r_w13_pci_hostbridge.rs --
+  NEW, 12 tests (see lane doc sec.5).
+- kernel/tests/r01a-host/src/lib.rs -- union: sorted MODS
+  insert, sorted ROWS insert, END decl appended after the
+  audit-merge-12-w1 block with fused-provenance comment.
+- TRACK-U-NATIVE-USERLAND.md -- +1 END row
+  | w13-pci-hostbridge | (582->583).
+- docs/adr/W13_PCI_HOSTBRIDGE.md -- NEW (mechanism decision,
+  ECAM/MCFG alternatives parked, corr-lane overlap note).
+- docs/tracku/W13_PCI_HOSTBRIDGE.md -- NEW (lane doc +
+  verbatim evidence).
+- kernel/logs/w13-pci-hostbridge/
+  carrier-release.host-smp1-m768.log -- fresh canonical
+  carrier log (160,251 lines); .gitignore exception added.
+- kernel/logs/solo-integration/w13-pci-hostbridge.cmd.txt
+  -- this file.
+
+OVERLAP (corr-w13-virtio-rng): work order flags its minimal
+00:00.0 arm as in flight; NOT merged at e169cca0f but
+merged mid-lane before the PR updated. Per the fuse clause
+this lane BUILT ON IT: corr's PciHostBridge model + the
+`dev == 0 -> HOST_SLOT` arm stay verbatim inside the fused
+decode; the mechanism types + census + ledgers fuse around
+them. Their rng mounts slot 2 at 00:04.0 (W12PciDev::Rng);
+the census gains `rng=`. Merge resolution was OURS-additive
+union across linux_leg.rs (7 regions), pcihost.rs
+(add/add -> their model verbatim + my types appended),
+lib.rs (decl union), TRACK-U (row union), boot/mod.rs
+(duplicate decl deduped).
+
+CANONICAL RUN (record):
+  tools/run-w3-linux-guest-r2.sh --linux-guest-carrier \
+    --cpu host --smp 1 --memory 768 --release \
+    --run-root /tmp/w13-pci-run2 \
+    --log kernel/logs/w13-pci-hostbridge/\
+carrier-release.host-smp1-m768.log
+  Guest payload staged from checked-in
+  kernel/payloads/linux/{bzImage,initramfs.cpio} ->
+  target/linux-guest/ (sha256 verified). KVM access via
+  `sudo -n chmod o+rw /dev/kvm` on this box. Runner-reported
+  terminal-log sha256:
+  85cc45071dff1cbfe200e30092673e13df44f49816aa5f646d76e65348aa874e
+
+GUEST EVIDENCE -- verbatim extracts (line-numbered):
+  5251  [vmm_smoke] w11 virtio-blk present: pci 00:02.0 id 0x1042
+  5252  [vmm_smoke] w12 virtio-net present: pci 00:03.0 id 0x1041
+  5253  [vmm_smoke] w13 virtio-rng present: pci 00:04.0 id 0x1044
+  5254  [vmm_smoke] w13 pci host-bridge present: pci 00:00.0 id 0x1237
+  112485 [guest] [  286.076890] PCI: Using configuration type 1 for base access
+  127888 [guest] [  286.076890] PCI: Using ACPI for IRQ routing
+  139815 [guest] [  286.076890] PCI: CLS 0 bytes, default 64
+  159877 [guest] [  826.589993] Freeing unused kernel image (initmem) memory: 2636K
+  159894 [vmm_smoke] w13 pci done: cf8_wr=55 cf8_rd=2 cfc_wr=0 cfc_rd=52 hb=8 blk=5 net=4 rng=4 absent=31 dis=0 mal=0 ro=0
+  160243 [vmm_smoke] w4 run done: exits=30899 guest_bytes=14690 unsupported_msrs=3
+  160249 [vmm_smoke] w13 pci done: cf8_wr=55 cf8_rd=2 cfc_wr=0 cfc_rd=52 hb=8 blk=5 net=4 rng=4 absent=31 dis=0 mal=0 ro=0
+  ABSENT verbatim: zero hits for "PCI: Fatal",
+  "System does not support PCI", "No config space access" --
+  all three printed in the w13-guest-oom reference carrier
+  on the same guest image. Zero hits for "pci 0000:"
+  per-device enumeration prints -- not emitted by this
+  kernel build at this loglevel (parked verbatim; virtio
+  binds unreachable behind the initmem halt).
+
+CENSUS READ: cf8_rd=2 = sanity read-back pair
+  (outb(0x01,0xCFB) strobe + inl(0xCF8)); cfc_rd=52 = bus-0
+  config-read traffic dispatched through the mechanism;
+  hb=8/blk=5/net=4/rng=4 = per-function hits incl. the rng
+  at dev 4 (corr's arm now live); absent=31 = probe traffic
+  to unmounted slots returning 0xFF/0xFFFFFFFF; dis=0;
+  mal=0/ro=0 = all guest traffic well-formed.
+
+EXPECTED-RED (sibling drift, classified, not chased):
+- ~130 rows-literal census pins (tracker_census /
+  evidence_and_bookkeeping / census_cells classes) --
+  pins cut at 576/577/582 literals read 583 at this head;
+  four of the five near-family stales predate this merge
+  (corr/audit-merge rows already landed);
+  integrator-owned, re-aimed at the next fuse. Named:
+  r_w12_virtio_net, r_w13_pic_8259, r_w13_virtio_rng,
+  r_rev_w13_pic_8259::review_evidence_and_bookkeeping,
+  r_rev_w13_virtio_rng::census_literals_rederived
+  (rows 577), r_audit_merge12_w1 (rows 582).
+- r_rev_w13_virtio_rng::pci_tail_evidence_rederived --
+  RED BY DESIGN: the review pinned `!dev==0` in the
+  decode window as the defect; the corr lane's merged
+  arm is the mandated fix and the pin flips by design.
+  Zero review-file edits is a hard bound.
+- r_rev_w13_pic_8259::stage_span_carries_forward -- PRE-
+  EXISTING at fused tip: the band sits at 3971 while the
+  pin accepts 3967/3970; audit-merge-12-w1 named exactly
+  this class (r26_2/r29_5 integrator-owned expected-red).
+- audit_merge users literal (the merge_unions_verified
+  family, x8) -- PRE-EXISTING at base: users recount
+  109/110 vs asserted 108/109; unchanged.
+- r_rev_w12_virtio_net::pci_bridge_wiring -- HEALED by
+  the fused decode: `dev == W12_PCI_DEVNO as u32` is back
+  in w11_cfg_decode verbatim (its rev pin green again).
+- stage_span sibling literals -- grant band now 3971 at
+  the fused tip; pins accepting 3967/3970 stale:
+  r_corr_w13_guest_oom::corr_rev5_stage_span_comment_now_live,
+  r_rev_w13_guest_oom::defect_n_w13go_rev5_stage_span_comment_stale
+  + union_reaims_verified, r_rev_w13_pic_8259::
+  stage_span_carries_forward, r_rev_w13_self_ipi::
+  stage_span_reaim_and_sibling_literals.
+- rev_w5 sharedframe defect families -- pre-existing red
+  classes unchanged by this lane.
+- mutex-PoisonError cascades, sharedframe families (~70),
+  exp_irq (8), vmm_corr (3), sch_r1 (2), sys_corr1 --
+  pre-existing red classes unchanged by this lane.
+All own pins green: r_w13_pci_hostbridge 12/12.
+
+GATES
+1. Serial suite:
+   cd /tmp && RUST_MIN_STACK=16777216 \
+     R01A_HOST_REPO_ROOT=\
+/home/ubuntu/repos/veridian-os-w13-pci-hostbridge \
+     cargo test --manifest-path \
+     /home/ubuntu/repos/veridian-os-w13-pci-hostbridge/\
+kernel/tests/r01a-host/Cargo.toml --lib -- --test-threads=1
+   -> test result: FAILED. 8122 passed; 226 failed; 19
+      ignored; finished in 98.23s -- the 226 are the
+      classified sibling drift above; zero
+      r_w13_pci_hostbridge failures.
+   Filtered own+sibling w13/w12/w11 pins: 188 passed / 7
+   failed -- all 7 the classified drift above.
+   Own pins filtered:
+   ... --lib r_w13_pci_hostbridge -- --test-threads=1
+   -> r_w13_pci_hostbridge::tests::* 12/12 ok
+2. bash tools/check-abi-freeze.sh -> PASS (record class:
+   vmm_smoke test-domain + docs/logs only; no frozen
+   surface touched)
+3. cargo check -p vmm_smoke --target x86_64-unknown-none
+   -> clean (Finished; only pre-existing future-incompat
+   note on core)
+4. rustfmt (pinned toolchain, --edition 2021 --check)
+   vmm_smoke/src/boot/pcihost.rs
+   kernel/tests/r01a-host/src/r_w13_pci_hostbridge.rs
+   -> clean (own files; linux_leg.rs hunks surgically
+   conformed -- base file is not pinned-rustfmt-clean,
+   remaining reflow hunks are sibling-owned)
+
+RESULT: feat/w13-pci-hostbridge fused + ready;
+w13-pci-hostbridge: xN.
