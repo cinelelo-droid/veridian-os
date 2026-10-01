@@ -1,0 +1,126 @@
+TIMESTAMP: 2026-10-01 UTC
+RUNNER:    worktree lane /home/ubuntu/repos/veridian-os
+           (corr head branched off rev head fa5896030 -- the rev
+           tip already fuses origin/wave1/integration 8331c706f
+           via merge 5eac65741 + resolution f9d4c532f; the
+           corr-time merge reports "Already up to date")
+BASE:      rev/w14-virtio-msix @fa5896030 (review PR #183 of
+           impl PR #179)
+BRANCH:    corr/w14-virtio-msix (lane corr-w14-virtio-msix)
+COMMITS:   (see git log corr/w14-virtio-msix)
+PR:        base wave1/integration, title `corr-w14-virtio-msix: ×4`
+VERDICT:   CLOSED -- all 4 findings of rev-w14-virtio-msix
+           (docs/reviews/REVIEW_W14_VIRTIO_MSIX.md, REVISE
+           0c/1M/1m/2n) closed; all 4 `defect_*_w14msix_rev*` pins
+           flip green with zero edits to
+           kernel/tests/r01a-host/src/r_rev_w14_virtio_msix.rs
+           and zero edits to the review doc's findings
+           (append-only corrective addendum).
+
+SCOPE
+ - vmm_smoke/src/boot/consumer.rs (`Lapic`):
+   * `msi_write` -- the `if addr & 0x8 != 0 { IcrDest::Bsp }`
+     shortcut is removed. The destination decodes through the
+     same `dest_targeted` for both RH forms: physical arm when
+     `addr & 0x4 == 0` (dest8, or the widened x2APIC id below),
+     logical arm otherwise (`dest_targeted(true, dest8)` /
+     `IcrDest::Undecoded` under x2APIC). RH arbitration is
+     lowest-priority INSIDE the decoded set -- degenerate on a
+     lone-vCPU model: the BSP wins any set it belongs to; a set
+     without it routes `Remote` (F-W14MSIX-REV-1).
+   * x2APIC widened DestID at the kernel-programmed field map:
+     `dest8 | ((addr >> 32) as u32 & 0xFFFF_FF00)` --
+     `addr_hi[31:8]` = DestID[31:8] = `addr[63:40]`;
+     `addr_hi[7:0]` reserved/ignored (was: off-by-a-nibble
+     `addr[59:36]` dropping DestID[31:28])
+     (F-W14MSIX-REV-2). Doc comment corrected to the real
+     layout.
+   * `nmi_from_msi: bool` on `Lapic` riding `nmi_pending`'s
+     single-slot discipline: set when an MSI dm=4 message
+     latches the NMI leg, cleared when an ICR dm=4 send latches
+     it (last-writer) and when `take_nmi` consumes;
+     `pub fn nmi_from_msi(&self) -> bool` exposes the pending
+     latch's producer (F-W14MSIX-REV-4). The pinned arm
+     `4 => self.nmi_pending = true` is verbatim in both latches.
+ - vmm_smoke/src/linux_leg.rs:
+   * `fn w14_msix() -> W14Msix` seeds `vec_last:
+     [MSIX_VECTOR_NONE; 5]` via struct update over
+     `W14Msix::default()`; `w14_blk`/`w14_net`/`w14_rng`
+     construct through it (F-W14MSIX-REV-3). Field decl
+     `vec_last: [u16; 5]` unchanged (impl pin anchor stays
+     green); sentinel is the model's own `0xFFFF`.
+   * NMI drain arm: behind the committed inject, reads
+     `lapic.nmi_from_msi()` before `lapic.take_nmi()` and
+     counts `w14_msi_inj += 1` -- `msi_delivered` covers the
+     MSI-sourced vectors on both legs, `ipi` + NMI
+     (F-W14MSIX-REV-4).
+ - kernel/tests/r01a-host/src/r_corr_w14_virtio_msix.rs
+   (new, 6 tests) + lib.rs x3 admits (sorted MODS insert
+   between `r_corr_w14_userfault_thread7`/
+   `r_corr_w1_reclaim_thread`, sorted ROWS insert between
+   `| corr-w14-userfault-thread7 |`/
+   `| corr-w2-choreo-pool-headroom |`, END decl after
+   `r_rev_w14_virtio_msix`).
+ - kernel/tests/r01a-host/src/r_w14_virtio_msix.rs: x2 re-aims
+   tagged `Re-aim (corr-w14-virtio-msix)` -- the widened-id
+   vector `0x10u64 << 32` sat in the reserved `addr_hi[7:0]`
+   byte (re-aimed to `0x100 << 32` so the Remote assert still
+   exercises a widened nonzero DestID[8]); TRACK-U rows literal
+   586 -> 595 (rev-file-census literal drift at the fused head
+   + this lane's own END row).
+ - docs/adr/W14_VIRTIO_MSIX.md: the RH description corrected to
+   the inside-set arbitration.
+ - docs/reviews/REVIEW_W14_VIRTIO_MSIX.md: append-only
+   corrective addendum (findings byte-stable, each CLOSED).
+ - docs/tracku/W14_CORR_VIRTIO_MSIX.md (lane doc) +
+   TRACK-U +1 END row `| corr-w14-virtio-msix |`
+   (594->595).
+ - Carrier log NOT regenerated: every fix is decode-fidelity
+   or census-edge on a leg where `msi_seen=0` -- the committed
+   log's census tail stays verbatim-honest and the review's
+   log-verbatim pins stay green.
+ - Zero kernel/src + shared/ bytes (vmm_smoke is test-domain).
+
+FINDINGS CLOSED
+ - F-W14MSIX-REV-1 (M) -> defect_m_w14msix_rev1_rh_bypasses_
+   dest_set GREEN: `msi_write(0xFEE0_1000 | 0x8, 0x42)` ->
+   Remote; `msi_write(0xFEE2_0000 | 0x8 | 0x4, 0x42)` -> Remote
+   (flat-logical mask 0x20 misses the BSP bit); membership
+   still delivers (`0xFEE0_0000 | 0x8` -> Latched; logical
+   mask 0x01 -> Latched).
+ - F-W14MSIX-REV-2 (m) -> defect_m_w14msix_rev2_x2apic_dest_
+   field_map GREEN: x2APIC `0xFEE0_0000 | (0x8000_0000 << 32)`
+   -> Remote (DestID[31:28] survives); `0xFEE0_0000 | (0xFF <<
+   32)` -> Latched (reserved byte ignored, DestID = BSP dest8).
+ - F-W14MSIX-REV-3 (n) -> defect_n_w14msix_rev3_vec_last_seed
+   GREEN: leg contains `vec_last: [MSIX_VECTOR_NONE; 5]` in
+   the `w14_msix()` constructor (the pin's disjunction arm).
+ - F-W14MSIX-REV-4 (n) -> defect_n_w14msix_rev4_nmi_src_
+   unattributed GREEN: consumer carries `nmi_from_msi` (the
+   pin's producer-flag arm) while `4 => self.nmi_pending =
+   true` and the leg's `lapic.take_nmi()` remain verbatim;
+   the drain counts MSI-sourced NMI into `msi_delivered`.
+
+EXPECTED-RED (sibling drift, integrator-owned, listed not chased)
+ - r_rev_w14_virtio_msix::census_literals_rederived -- the
+   frozen review file's `rows == 594` literal predates this
+   lane's TRACK-U END row (live count 595 at the corr head).
+ - The ~430-pin census-drift class across the suite --
+   integrator-owned pinned counts go stale on every +1
+   row/decl; standard lane noise, not a regression.
+ - `users` central census table NOT joined: this pin file
+   carries no `current_value`/`expected_count`/
+   `expected_str_len`/`SUCCESSORS_SIZES` literals (verified
+   by grep) -- the central recount stays stable.
+
+GATES (verbatim tails)
+ - cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo>
+   cargo test --manifest-path
+   <repo>/kernel/tests/r01a-host/Cargo.toml --lib
+   w14msix: 5 passed (4 defect_* + w14msix_census_source_anchored)
+   virtio_msix filter: 28+6 corr pins green; only
+   evidence_and_bookkeeping rows-literal drift, re-aimed tagged.
+ - bash tools/check-abi-freeze.sh -> PASS (no kernel/src bytes).
+ - cargo check -p vmm_smoke --target x86_64-unknown-none -> clean.
+ - rustfmt +nightly-2026-09-02 --edition 2021 on lane-touched
+   files; US-ASCII on all authored content.

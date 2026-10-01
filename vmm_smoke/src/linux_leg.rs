@@ -39,7 +39,7 @@ use crate::boot::{ACPI_GPA, CMDLINE_GPA, GDT_GPA, KERNEL_GPA, ZPAGE_GPA};
 use crate::virtio::blk::{self, BlkBackend};
 use crate::virtio::guestmem::GuestMem;
 use crate::virtio::net::{self, NetBackend};
-use crate::virtio::pci::{InjectDecision, VirtioPciDevice, VirtioPciError};
+use crate::virtio::pci::{InjectDecision, VirtioPciDevice, VirtioPciError, MSIX_VECTOR_NONE};
 use crate::virtio::rng::{self, RngBackend};
 use crate::virtio::queue::ValidatedDesc;
 use crate::{print, print_hex, print_u64};
@@ -1352,6 +1352,17 @@ struct W14Msix {
     msi_pk: u64,
 }
 
+/// F-W14MSIX-REV-3 (corr-w14-virtio-msix): the vector shadow
+/// seeds at `MSIX_VECTOR_NONE` -- table index 0 is a live entry,
+/// so a derived `[0; 5]` seed would let a first assignment of
+/// index 0 escape `vec_prog` as a non-transition.
+fn w14_msix() -> W14Msix {
+    W14Msix {
+        vec_last: [MSIX_VECTOR_NONE; 5],
+        ..W14Msix::default()
+    }
+}
+
 /// W14: hand one service step's IRQ decision to the door -- an
 /// `Inject{addr,data}` is the device's DMA write into the local-APIC
 /// window, routed through `Lapic::msi_write` (destination +
@@ -2458,9 +2469,9 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
 
     // W14 (virtio MSI-X): per-function delivery-chain census + the
     // count of MSI-sourced vectors the LAPIC drain consumed.
-    let mut w14_blk = W14Msix::default();
-    let mut w14_net = W14Msix::default();
-    let mut w14_rng = W14Msix::default();
+    let mut w14_blk = w14_msix();
+    let mut w14_net = w14_msix();
+    let mut w14_rng = w14_msix();
     let mut w14_msi_inj = 0u64;
 
     // W9 (native-halt-console): writer trap on the rb-alloc count
@@ -3110,6 +3121,16 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             // MSI-sourced vectors count separately
                             // from ICR self-IPIs.
                             if lapic.peek_nmi().is_some() {
+                                // corr-w14-virtio-msix
+                                // (F-W14MSIX-REV-4): the NMI leg
+                                // carries producer attribution
+                                // too -- an MSI-sourced NMI
+                                // delivery counts into
+                                // `msi_delivered` beside the
+                                // `ipi` leg.
+                                if lapic.nmi_from_msi() {
+                                    w14_msi_inj += 1;
+                                }
                                 let _ = lapic.take_nmi();
                             } else if lapic.due() {
                                 let _ = lapic.take_due();

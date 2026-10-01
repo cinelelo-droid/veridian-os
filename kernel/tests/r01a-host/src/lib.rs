@@ -11553,6 +11553,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w13_uart16550_rx", /* Re-aim (corr-w13-uart16550-rx): corr pin mod admitted sorted */
         "r_corr_w13_virtio_rng", /* Re-aim (corr-w13-virtio-rng): corr pin mod admitted sorted */
         "r_corr_w14_userfault_thread7", /* Re-aim (corr-w14-userfault-thread7): corr pin mod admitted sorted */
+        "r_corr_w14_virtio_msix", /* Re-aim (corr-w14-virtio-msix): corr pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
         "r_corr_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): corr pin mod admitted sorted */
@@ -12358,6 +12359,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w13-uart16550-rx |", /* Re-aim (corr-w13-uart16550-rx): corr ledger row admitted sorted */
         "| corr-w13-virtio-rng |", /* Re-aim (corr-w13-virtio-rng): corr ledger row admitted sorted */
         "| corr-w14-userfault-thread7 |", /* Re-aim (corr-w14-userfault-thread7): corr ledger row admitted sorted */
+        "| corr-w14-virtio-msix |", /* Re-aim (corr-w14-virtio-msix): corr ledger row admitted sorted */
         "| corr-w2-choreo-pool-headroom |", /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */
         "| corr-w2-i3b-kvm-intel |", /* Re-aim (corr-w2-i3b-kvm-intel): corr ledger row admitted sorted */
         // Re-aim (corr-w2-sharedframe-d1): this lane's ledger row admitted sorted.
@@ -16772,3 +16774,21 @@ pub mod r_w14_virtio_msix;
 // successor_admits hatch. /* Re-aim (rev-w14-virtio-msix): this
 // lane's END decl */
 pub mod r_rev_w14_virtio_msix;
+
+// --- corr-w14-virtio-msix: the corrective lane closing all four
+// findings of the hostile review `rev-w14-virtio-msix` (PR #183,
+// verdict REVISE -- 0c/1M/1m/2n). The sink now decodes the
+// destination set through `dest_targeted` for both RH forms (the
+// hint arbitrates inside the set -- a set without the BSP routes
+// Remote), the x2APIC widened DestID is read at the
+// kernel-programmed `addr_hi[31:8]` window (`addr_hi[7:0]`
+// reserved), `vec_last` seeds at MSIX_VECTOR_NONE via the
+// `w14_msix()` constructor, and the NMI leg carries `nmi_from_msi`
+// producer attribution counted into `msi_delivered` at the drain.
+// `vmm_smoke` + docs/pins only -- zero kernel/src bytes. Lane doc
+// docs/tracku/W14_CORR_VIRTIO_MSIX.md; sidecar
+// kernel/logs/solo-integration/corr-w14-virtio-msix.cmd.txt. Decl
+// at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w14-virtio-msix): this
+// lane's END decl */
+pub mod r_corr_w14_virtio_msix;

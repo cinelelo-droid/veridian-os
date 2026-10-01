@@ -43,8 +43,10 @@ leg counts MSI-X deliveries apart from ICR self-IPIs.
 **`dest_targeted` is the shared decode.** `icr_self_targeted`'s
 physical/logical arms extract into `dest_targeted(logical, dest)`
 unchanged -- shorthand dispatch stays at the ICR surface (messages
-carry no shorthand; the redirection-hint bit is the degenerate
-lowest-priority hint and resolves Bsp on a single-vCPU model).
+carry no shorthand; the redirection-hint bit selects the
+lowest-priority agent inside the decoded set -- degenerate on a
+single-vCPU model: the BSP wins any set it belongs to, and a set
+without it routes Remote, corr-w14-virtio-msix).
 xAPIC callers hand it the 8-bit field, x2APIC callers the full
 32-bit field.
 
