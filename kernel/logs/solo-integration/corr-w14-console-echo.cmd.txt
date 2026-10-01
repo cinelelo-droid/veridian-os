@@ -99,6 +99,20 @@ EXPECTED-RED (sibling drift, integrator-owned, listed not chased)
    `rows == 576`-class literal, the sibling `evidence_and_
    bookkeeping`/`tracker_census` row-count literals --
    pre-existing red deepening only; the integrator re-aims.
+ - mid-lane fusion (audit-merge-13-w1 landed on
+   wave1/integration @6d89fdd6f): fused ours-additive --
+   TRACK-U union-append (this lane's 3 rows + the audit row,
+   604 -> 605), lib.rs END union (this lane's 3 decl blocks +
+   `pub mod r_audit_merge13_w1;`) and the shared deduped
+   blk-e2e block resolved empty both sides. Two inherited
+   reds arrive with the merge, both tip-owned:
+   r_audit_merge13_w1::merge_unions_verified (its pinned
+   `rows == 602` literal -- the census-literal drift class
+   this lane's +1 row already names) and
+   r_audit_merge13_w1::defect_m_am13_2_stale_row_kept (the
+   audit's own red-by-design defect pin; F-AM13-2 is UNHEALED
+   at tip and this union preserves the tip's TRACK-U rows
+   verbatim -- the corr lane that owns F-AM13-2 heals it).
  - the last-row/last-mod asserts across sibling lanes are
    covered by the successor_admits hatches (new MODS/ROWS/END
    admits added sorted, per convention).
@@ -120,6 +134,9 @@ GATES (re-derived at HEAD)
    movement = +12 green net (7 new corr tests green + the 5
    defect pins flipped; assert-list diff shows ONLY the five
    defect pins leaving the red set -- zero new reds).
+   post-fusion (audit-merge-13-w1 union, HEAD):
+     8137 passed; 426 failed; 19 ignored -- the +2 reds are
+     the audit lane's own tip-owned pair classified above.
  - bash tools/check-abi-freeze.sh
  - cargo check -p vmm_smoke --target x86_64-unknown-none
  - rustfmt +nightly-2026-09-02 --edition 2021 on own files
