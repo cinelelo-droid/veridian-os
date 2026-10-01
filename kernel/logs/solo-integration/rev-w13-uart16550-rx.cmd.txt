@@ -165,3 +165,23 @@ GATES:
   (:635 vs :664 - wave-side libveridian syscalls.rs growth,
   verified 664 on wave tip). The w13 lane's other 10 pins green;
   the fused 3970 stage_span literals green.
+=== PR-159 CI classification (post-push, 2026-10-01T03:26Z) ===
+  16 passed incl. abi-freeze / abi-gates-pins / freeze-guard and
+  every check + crate-tests job. Two reds, both classified:
+  - host-suite: 7812/433. Diffed test-for-test vs the local
+    7815/430 run: identical failure set; +3 are sibling
+    lane-boundary pins (r_rev_w1_dma_unmap_tcg
+    lane_touches_zero_production_bytes, r_rev_w1_linux_guest_kvm
+    lane_range_has_zero_production_or_abi_drift,
+    r_rev_w3_linux_guest_r2 lane_grammar_and_zero_production_
+    rederived) red only under the runner's shallow checkout.
+    r_rev_w13_uart16550_rx fails in CI = exactly the five
+    defect_* pins, nothing else. Every recent PR shows the
+    same host red (host workflow exits 1 on the suite's
+    integrator-owned drift classes).
+  - tcg-boot-smoke: byte-identical signature to the
+    wave1/integration push run 36804256080 on the base tip -
+    guest boots, UART claimed, then timeout with the same
+    missing shell markers (veridian> / ls headers / ps rows /
+    wait/run lines). Preexisting wave-side red, not this lane;
+    PRs #155 (impl) and #158 (corr) carry the same failure.
