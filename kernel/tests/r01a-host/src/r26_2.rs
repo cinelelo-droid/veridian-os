@@ -393,7 +393,7 @@ mod tests {
         for token in [
             "anchor_base:400", "anchor_base:408", "anchor_base:416",
             "stage_span:SlotSpan{base:342,limit:400,}",
-            "stage_span:SlotSpan{base:3888,limit:3964,}" /* Re-aim (merge-w12-virtio-net union): stage_span 3960->3964 — net+pit-rtc union demand 76 */ /* Re-aim (w9-native-halt-console): 3952 -> 3954 */ /* Re-aim (merge-corr-w11-hpet-ioapic): 3954 -> 3956 — hpet/ioapic/insn staged slots */,
+            "stage_span:SlotSpan{base:3888,limit:3969,}" /* Re-aim (w13-self-ipi): stage_span 3964->3969 -- ICR decode legs + census .bss demand 81 */ /* Re-aim (merge-w12-virtio-net union): stage_span 3960->3964 — net+pit-rtc union demand 76 */ /* Re-aim (w9-native-halt-console): 3952 -> 3954 */ /* Re-aim (merge-corr-w11-hpet-ioapic): 3954 -> 3956 — hpet/ioapic/insn staged slots */,
             "stage_span:SlotSpan{base:465,limit:490,}",
         ] {
             assert!(src.contains(token), "table window drifted: {token}");
