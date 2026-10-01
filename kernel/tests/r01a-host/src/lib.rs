@@ -16906,49 +16906,6 @@ pub mod r_w14_virtio_blk_e2e;
 // successor_admits hatch. /* Re-aim (rev-w14-virtio-blk-e2e):
 // this lane's END decl */
 pub mod r_rev_w14_virtio_blk_e2e;
-
-// --- w14-virtio-blk-e2e: the honest end-to-end virtio-blk datapath
-// -- the guest's virtio_blk driver binds after pci-hostbridge
-// enumeration, configures the split-ring requestq (driver-set
-// desc/avail/used GPAs through QUEUE_* writes + QUEUE_ENABLE), and
-// submits real reads/writes the merged spec 5.2 model serves against
-// the leg's scratch image (zero-fill where unwritten, write-back +
-// FLUSH honored, `0x55AA` MBR tail + VERIDIAN-W11-PTVBLK tag +
-// `veridian-w11-scratch` serial verbatim). The lane adds the w14
-// census ledger (W14BlkCensus: doorbell maps/kicks, decoded request
-// buckets, sectors r/w, status bytes, door decisions, staged-script
-// wire bytes), the `w14 done:` census line, and the W14_SCRIPT
-// staged feed through the uart16550 `queue_staged` producer (the
-// w13 single-shot `queue_input` producer count stays exactly 1).
-// Pin file kernel/tests/r01a-host/src/r_w14_virtio_blk_e2e.rs; ADR
-// docs/adr/W14_VIRTIO_BLK_E2E.md; lane doc
-// docs/tracku/W14_VIRTIO_BLK_E2E.md; sidecar
-// kernel/logs/solo-integration/w14-virtio-blk-e2e.cmd.txt. Decl at
-// END -- every prior END-reaching reader carries the
-// successor_admits hatch. /* Re-aim (w14-virtio-blk-e2e):
-// this lane's END decl */
-pub mod r_w14_virtio_blk_e2e;
-
-// --- rev-w14-virtio-blk-e2e: the hostile independent review of
-// w14-virtio-blk-e2e (PR #180) -- REVISE 0c/1M/0m/3n. The model
-// side re-derives SOUND (zero new device-model bytes; the merged
-// w11 VirtioBlk honors notify, chain walk, direction gates,
-// status byte, FLUSH, IOERR-as-completion, EVENT_IDX
-// suppression -- all re-driven host-side), but the carrier
-// evidence log was never committed (`.gitignore`'s `*.log` keeps
-// it out; the lane's own carrier_log_verbatim panics on a clean
-// checkout), the census carries two structurally dead fields
-// (wsec, other), the EVENT_IDX suppression is claimed but
-// unpinned, and the "12 tests all driving" + unchanged-surface
-// claims overstate what the pins assert. Pin file
-// kernel/tests/r01a-host/src/r_rev_w14_virtio_blk_e2e.rs; review
-// doc docs/reviews/REVIEW_W14_VIRTIO_BLK_E2E.md; sidecar
-// kernel/logs/solo-integration/rev-w14-virtio-blk-e2e.cmd.txt.
-// Decl at END -- every prior END-reaching reader carries the
-// successor_admits hatch. /* Re-aim (rev-w14-virtio-blk-e2e):
-// this lane's END decl */
-pub mod r_rev_w14_virtio_blk_e2e;
-
 // --- corr-w14-virtio-blk-e2e: the corrective lane closing all
 // four findings of `rev-w14-virtio-blk-e2e` (PR #181) -- the
 // carrier log regenerated on this tree and committed behind the
