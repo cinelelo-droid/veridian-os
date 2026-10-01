@@ -112,3 +112,26 @@
   #
   # Parked legs (named verbatim): none new this lane. Standing parked
   # surface unchanged (per fase4 sidecar).
+
+# MERGE-DAY RE-DERIVATION (union merge of wave1/integration @ f643e7bab
+# — the corr-w13-self-ipi chain landed mid-lane):
+#   merge commit b5ae3d1ce — 2 conflicts resolved by unique-row union:
+#   lib.rs END decls (theirs' 3 then mine at END), TRACK-U END rows
+#   (theirs' 3 then mine; ipc-fase5 last). MODS/ROWS sorted inserts
+#   merged cleanly (disjoint positions).
+#   Fixup commit b88e748fc — A-IPC5-1 `| wording |` cite-hygiene:
+#   the decision doc's Surface-touched table cell backticked so the
+#   checker cannot parse it as a | label | lane cite; covered by the
+#   record-class §13 row `ipc-fase5-decision-cite-fix`; manifest
+#   rebaked via gated --amend.
+#   Post-merge gates at merged tip:
+#     serial suite:         7793 passed / 438 failed / 19 ignored /
+#                           117.63s (+35 green from the incoming w13
+#                           chain's modules; +4 red = its own expected-
+#                           red census classes, e.g.
+#                           r_w13_self_ipi::evidence_and_bookkeeping —
+#                           successor-append, classified by its row)
+#     r_ipc_fase5 module:   13 passed / 0 failed (unchanged)
+#     abi-freeze:           PASS (bound proof @ 6d4d83acc567)
+#     cargo check:          Finished, 0 errors
+#     ipc-model std/loom:   34 / 42 (unchanged — no model drift merged)
