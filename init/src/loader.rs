@@ -2414,11 +2414,11 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // union re-measured on the built ELF — demand 82 (77
         // PT_LOAD + 4 stack + DDENV), band 3888..3970 inside the
         // same fence headroom (3970..4096).
-        // Re-aim (merge-w13-guest-oom union): net + pit-rtc + self-ipi
-        // device legs + the guest-oom carrier legs live in one ELF —
-        // union demand = base 76 + 3 (guest-oom PT_LOAD growth) + 5
-        // (self-ipi PT_LOAD growth) = 84 (79 PT_LOAD + 4 stack +
-        // DDENV), band 3888..3972 inside the same fence headroom.
+        // Re-aim (corr-w13-guest-oom): re-tensed to the code's own
+        // union-2 measure -- demand 82 (77 PT_LOAD + 4 stack +
+        // DDENV), band 3888..3970 inside the same fence headroom
+        // (3970..4096). The first-merge estimate this comment used
+        // to carry is superseded by the union-2 re-measure above.
         stage_span: SlotSpan {
             base: 3888,
             limit: 3970,

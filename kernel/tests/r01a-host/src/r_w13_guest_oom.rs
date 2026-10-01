@@ -16,7 +16,7 @@
 //! designed-starvation panic, not a leak: zero `ept violation` lines
 //! in the 210,921-line log (the consumer commits every guest page
 //! eagerly at plan time; no demand-paging path exists to leak), and
-//! the 2,386 bounded `retype_into_slot: untyped failure` lines all
+//! the 2,385 bounded `retype_into_slot: untyped failure` lines all
 //! end ~line 5140 (staging probe-walk, sources 25/26, watermarks
 //! exhausted -- 186k lines before the panic).
 //!

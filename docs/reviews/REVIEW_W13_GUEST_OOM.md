@@ -233,3 +233,33 @@ justified; the kernel/src + shared/ touches are individually
 disclosed and necessary. The defects are all in the record, not
 the mechanism - but in this codebase family the record IS the
 deliverable, and its evidence chain must close.
+
+## Corrective addendum (corr-w13-guest-oom)
+
+Appended by the corrective lane `corr/w13-guest-oom` (branched
+off the review head `3db3eb33f`, fused with
+`wave1/integration`). The findings above stand byte-verbatim;
+each is closed by a record or documentation fix and re-derived
+by the corr pin file
+(`kernel/tests/r01a-host/src/r_corr_w13_guest_oom.rs`). Lane
+doc: `docs/tracku/W13_GUEST_OOM_CORR.md`. The GUEST_RAM_FLOOR
+fix itself was verified sound and is untouched -- this leg is
+record/doc honesty plus the tail characterization.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W13GO-REV-1 | CLOSED | `kernel/logs/w13-guest-oom/carrier-release.host-smp1-m768.cmd.txt` regenerated honestly: `iter1_log_sha256=` now carries the committed log's real sha256 `6ee62d34...`, `iter1_terminal_marker=absent` matches the marker's real 0 hits (with the runner's `marker_misses=1` + `exit_status=1` semantics), `command=` carries `/tmp/w13-oom-run6` matching the lane sidecar, and `timestamp_start`/`timestamp_end` differ. Wall-clock bounds the live session never recorded are declared `-- bound:` annotations, not fabricated -- nothing claims values the artifact cannot back. |
+| F-W13GO-REV-2 | CLOSED | The tail is named verbatim in `docs/tracku/W13_GUEST_OOM.md`, `docs/adr/W13_GUEST_OOM.md`, `kernel/logs/solo-integration/w13-guest-oom.cmd.txt` and the TRACK-U row: the `w4 guest halt after exits=` print is the HALT arm's census waypoint (it runs `w9_halt_census` and `continue`s under `halt_streak >= 48` / `VCPU_RUN_EXIT_SHUTDOWN` / `MAX_CONSUMER_EXITS` / wall bounds); the real tail is `[#PF-EMERG]` -> `[USERFAULT] ... parking thread 7 as Faulted` (zero `w9 halt: rip=` census lines; the runner's terminal marker never emitted). "designed HLT-exit stop" purged everywhere. |
+| F-W13GO-REV-3 | CLOSED | `docs/tracku/W13_GUEST_OOM.md` names `reason=0x1e` as the I/O instruction exit class -- 31,105 exits recounted live, `qual >> 16` decodes the port: 29,929 COM1 0x3F8..0x3FF, 1,114 PCI-config 0xCF8..0xCFF, 42 RTC 0x70/0x71, 20 tail probes. EPT is reason 0x30. "EPT-violation exits" and the "~11k at gpa 0x3f8xxxx" framing are gone. |
+| F-W13GO-REV-4 | CLOSED | Literals healed to the artifact's own counts: 164,434 (real `wc -l`) in the lane sidecar, the TRACK-U `| w13-guest-oom |` row and the lane doc; the lane pin header carries 2,385 `untyped failure` lines; the ADR footnote re-tensed (the w13-self-ipi log directory was absent at the recorded base and landed on `wave1/integration` at the union base `02672b72b`); the sidecar's tail line is labelled "Run tail" not "Terminal:". |
+| F-W13GO-REV-5 | CLOSED | `init/src/loader.rs`: the last `// Re-aim` comment above `stage_span: SlotSpan {` re-tensed to the code's own union-2 measure -- demand 82 (77 PT_LOAD + 4 stack + DDENV), band 3888..3970. The stale 84/3972 first-merge estimate is gone. |
+| F-W13GO-REV-6 | CLOSED | The ~4.2k-diff-line rustfmt/comment-dash reflow riding commit `885c07049`'s ~20 semantic lines (cap/space.rs 2,471, syscall/mod.rs 1,276, vm.rs 487, vmx.rs 8, shared/src/syscall_abi.rs 32) is disclosed in `docs/tracku/W13_GUEST_OOM.md` (`Kernel-diff shape (disclosure, corr-w13-guest-oom)`) and the lane sidecar. |
+
+Defect pins: all six `defect_*_w13go_rev*` flip green with zero
+edits to `kernel/tests/r01a-host/src/r_rev_w13_guest_oom.rs`
+and zero edits to the findings above. Sibling drift newly
+expected-red at this head, classified in the sidecar and not
+chased: the usual rows/LoC literals predating this lane's END
+row (`r_rev_w13_guest_oom` ledger-row literals and any
+`rows ==`/`loc ==` pins on peer lanes) -- the last-row/last-mod
+asserts are covered by the `successor_admits` hatches.

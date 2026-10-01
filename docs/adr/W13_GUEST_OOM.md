@@ -18,8 +18,10 @@ and parked at ~248s guest-time on:
 ```
 
 (`kernel/logs/w13-self-ipi/carrier-release.host-smp1-m512.log`
-lines 155,069 / 190,449 / 191,220 -- the lane directory is absent on
-`wave1/integration`; the log rides the fused blob at `06e1b4f11`.)
+lines 155,069 / 190,449 / 191,220 -- the lane directory was absent
+at the recorded base `00a3772a8` and landed on `wave1/integration`
+at the union base `02672b72b`; the log rides the fused merge's
+w13-self-ipi commit `06e1b4f11`.)
 
 The work order's classes decomposed against the log's own census:
 
@@ -149,11 +151,17 @@ made silently; both were root-caused in the log before fixing
   (`BIOS-e820: [mem 0x0000000000100000-0x000000000fffffff] usable`);
   the guest's own census is `222196K/261756K available` -- ~217 MiB
   managed vs. the 16.3 MiB that starved the m512 run.
-- Canonical run terminates on the carrier's designed HLT-exit
-  stop: `w4 guest halt after exits=31760`, last guest line
-  `Freeing unused kernel image (initmem) memory: 2636K` at
-  867.456 s guest-time -- ~600 s of stream past the former panic,
-  no deadlock recurrence.
+- Canonical run's real tail: the guest boots through all of
+  kernel init to the first HLT -- a census waypoint, not a
+  designed stop (the halt arm prints `w4 guest halt after
+  exits=31760`, calls `w9_halt_census`, and `continue`s). The
+  census call then faults at the documented stack hazard --
+  `[#PF-EMERG] cr2=0x7ffffffeb430` -> `[USERFAULT] ring-3 fault,
+  no fault_handler -- parking thread 7 as Faulted`; zero `w9
+  halt: rip=` census lines ever landed, and the runner's terminal
+  marker never emitted. Last guest line `Freeing unused kernel
+  image (initmem) memory: 2636K` at 867.456 s guest-time -- ~600
+  s of stream past the former panic, no deadlock recurrence.
 - The assistant's declared 96 MiB grant is unchanged and now a
   proper subset of the 288 MiB pool (`ASSISTANT_WEIGHT_BYTES`
   byte-identical; `<=` holds).

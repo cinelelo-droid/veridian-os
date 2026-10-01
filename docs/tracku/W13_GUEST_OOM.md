@@ -101,17 +101,30 @@ Neither is a cap bump on the guest itself: (1) relocates a test
 window that was only ever valid in a hole, (2) grows the VMM's own
 interval bookkeeping to the plan's real shape.
 
-## Post-fix run -- DONE, no named park
+## Post-fix run -- DONE; tail is the census waypoint + USERFAULT park
 
 Canonical log
 `kernel/logs/w13-guest-oom/carrier-release.host-smp1-m768.log`
-(164,430 lines; command sidecar
-`kernel/logs/solo-integration/w13-guest-oom.cmd.txt`).
-The guest boots through all of kernel init and halts on the
-consumer's designed HLT-exit stop -- `w4 guest halt after
-exits=31760` -- with no `System is deadlocked on memory` anywhere
-in the stream, ~600 s of guest stream past the former 248 s panic
-point. Guest-visible memory census, verbatim:
+(164,434 lines; command sidecar
+`kernel/logs/solo-integration/w13-guest-oom.cmd.txt`; run record
+`kernel/logs/w13-guest-oom/carrier-release.host-smp1-m768.cmd.txt`
+-- regenerated honestly under corr-w13-guest-oom).
+The guest boots through all of kernel init and reaches the first
+HLT. The consumer's halt arm is a census waypoint, not a designed
+stop: it prints `w4 guest halt after exits=31760`, calls
+`w9_halt_census`, and `continue`s -- the leg's real bounds are
+the 48-exit halt streak, VCPU_RUN_EXIT_SHUTDOWN,
+MAX_CONSUMER_EXITS, or the runner's wall bound. No `System is
+deadlocked on memory` anywhere in the stream, ~600 s of guest
+stream past the former 248 s panic point. The committed tail is
+then the documented `w9_halt_census` stack hazard firing: the
+census call faults on a user WRITE at stack-proximate
+`cr2=0x7ffffffeb430` (`[#PF-EMERG]`) and escalates to
+`[USERFAULT] ring-3 fault, no fault_handler -- parking thread 7
+as Faulted` -- the designed `w9 halt: rip=` census lines never
+landed (0 hits), and the runner's terminal marker
+`[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT` never
+emitted. Guest-visible memory census, verbatim:
 
 ```
 L 11,636:  [guest] [    0.000000] BIOS-e820: [mem 0x0000000000100000-0x000000000fffffff] usable
@@ -131,7 +144,8 @@ BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 [ INFO]: bootloader/src/main.rs@104: [BOOT] Loading kernel...
 ```
 
-Tail (last lines, verbatim -- the carrier's designed halt):
+Tail (last lines, verbatim -- the halt waypoint, then the
+USERFAULT park of thread 7):
 
 ```
 [guest] [  867.456102] Freeing unused kernel image (initmem) memory: 2636K
@@ -152,9 +166,26 @@ L 5,240:  [vmm_smoke] w4 guest zeros=858 (+121x2MiB) frames in 1 windows
 L 5,243:  [vmm_smoke] w4 gmem committed: kernel+initrd+zeros+authored
 ```
 
-The heavy `[HYP] VM-exit reason=0x1e` traffic (~11k EPT-violation
-exits at gpa ~= 0x3f8xxxx-0x3fdxxxx) is the consumer's designed
-fault-and-service path -- every exit is serviced and the guest
-re-enters; guest-time keeps advancing through init. Not a leak:
-the gmem interval census stayed inside the raised bound.
+The heavy `[HYP] VM-exit reason=0x1e` traffic is the guest's own
+port traffic, not a fault path: 0x1e is the I/O instruction exit
+class (EPT violation is reason 0x30 -- 0 hits verbatim), the live
+count is 31,105 exits, and the qualification field carries the
+port, not a gpa -- 29,929 on the COM1 register file 0x3f8..0x3ff
+(port 0x3F8 serial writes + 0x3FD LSR polls), 1,114 on the
+CF8/CFC PCI-config door, 42 on RTC ports 0x70/0x71, and a
+20-exit tail on the other 8250 probe ports + misc. Every exit is
+serviced and the guest re-enters; guest-time keeps advancing
+through init. Not a leak: the gmem interval census stayed inside
+the raised bound.
+
+## Kernel-diff shape (disclosure, corr-w13-guest-oom)
+
+The lane's kernel/src commit `885c07049` carries ~4.2k diff lines
+of rustfmt/comment-dash reflow across `cap/space.rs` (2,471),
+`syscall/mod.rs` (1,276) and `vm.rs` (487) around ~20 semantic
+lines (the probe-and-stop carve, the two gated prints, the
+`MAX_GMEM_MAPPINGS` raise) -- disclosed so the reflow is not read
+as semantic surface. The SYS_CALL body-sha drift it caused is
+re-baked in the abi-freeze amendment (sec.13 row) and the
+`r_class*`/`r_class2*` re-aims to `5a2762cf98eb04bf`.
 

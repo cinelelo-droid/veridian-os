@@ -26,15 +26,20 @@ VERDICT:   DONE -- the `Kernel panic - not syncing: System is
            `MAX_GMEM_MAPPINGS` 64 -> 192 (the floored plan needs
            ~121 disjoint 2MiB leaf intervals + ~50 extents;
            SYS_GMEM_MAP now prints `OutOfMemory(kind)` verbatim).
-           Canonical log (164,430 lines): guest runs ~600 s of
+           Canonical log (164,434 lines): guest runs ~600 s of
            stream past the former 248 s panic -- e820
            `0x100000-0xfffffff` usable, `Memory:
-           222196K/261756K available` -- to the carrier's designed
-           HLT-exit stop `[vmm_smoke] w4 guest halt after
-           exits=31760` at 867.456 s guest-time. No deadlock line
-           anywhere; no `agent-mem pool carve stopped` (full
-           72/72 carve on the canonical host). Zero fabricated
-           tail lines.
+           222196K/261756K available` -- to the first-HLT census
+           waypoint `[vmm_smoke] w4 guest halt after exits=31760`
+           at 867.456 s guest-time, then the tail the record now
+           names (corr-w13-guest-oom): the `w9_halt_census` call
+           faults on a stack-proximate write (`[#PF-EMERG]
+           cr2=0x7ffffffeb430`) and the leg parks thread 7 --
+           `[USERFAULT] ring-3 fault, no fault_handler -- parking
+           thread 7 as Faulted`. Zero `w9 halt: rip=` census
+           lines; the runner's terminal marker never emitted.
+           No deadlock line anywhere; no `agent-mem pool carve
+           stopped` (full 72/72 carve on the canonical host).
 
 SCOPE
  - vmm_smoke/src/boot/consumer.rs: `GUEST_RAM_FLOOR = 256 MiB`,
@@ -82,7 +87,7 @@ SCOPE
    relocation, end-to-end budget/cap census, zero-run census
    re-derived (858 + 121 = 979 caps / 62,810 pages), canonical-log
    verbatim needles incl. no-deadlock + no-partial-carve +
-   designed-halt, follow-on-hole source pins, sidecar/docs
+   census-waypoint tail, follow-on-hole source pins, sidecar/docs
    needles, abi-freeze amendment, lane bookkeeping.
  - kernel/tests/r01a-host/src/lib.rs: sorted MODS insert before
    `r_w13_pic_8259`, sorted ROWS insert before
@@ -90,7 +95,16 @@ SCOPE
  - TRACK-U-NATIVE-USERLAND.md: END row | w13-guest-oom | ...
    (row census 565 -> 566).
  - kernel/logs/w13-guest-oom/carrier-release.host-smp1-m768.log:
-   canonical log artifact (164,430 lines).
+   canonical log artifact (164,434 lines); its run record
+   (carrier-release.host-smp1-m768.cmd.txt) was regenerated
+   honestly under corr-w13-guest-oom (sha 6ee62d34, marker
+   absent/misses=1, run-root run6, bounded timestamps).
+ - kernel/src diff shape (disclosed under corr-w13-guest-oom):
+   commit 885c07049 carries ~4.2k diff lines of rustfmt/
+   comment-dash reflow across cap/space.rs (2,471),
+   syscall/mod.rs (1,276) and vm.rs (487) around ~20 semantic
+   lines -- the SYS_CALL body-sha drift it caused is re-baked
+   in the abi-freeze amendment + the r_class* re-aims.
  - docs/ring0/ABI-FREEZE-1.0.md + conformance/abi-freeze-1.0.
    manifest.txt: sec.13 amendment row + re-bake for the frozen
    const move; `bash tools/check-abi-freeze.sh` PASS.
@@ -107,7 +121,10 @@ GATES
 EVIDENCE (verbatim tails)
  - Head/tail + census literals: docs/tracku/W13_GUEST_OOM.md
    (the lane doc quotes the canonical log verbatim).
- - Terminal: `[vmm_smoke] w4 guest halt after exits=31760` --
-   last guest line `[  867.456102] Freeing unused kernel image
-   (initmem) memory: 2636K` -- no panic, no OOM, guest stream
-   ~600 s past the former 248 s deadlock point.
+ - Run tail (the runner's terminal marker `[vmm_smoke] exiting;
+   teardown via SYS_PROCESS_EXIT` never landed):
+   `[vmm_smoke] w4 guest halt after exits=31760` -> `[#PF-EMERG]
+   cr2=0x7ffffffeb430` -> `[USERFAULT] ... parking thread 7 as
+   Faulted` -- last guest line `[  867.456102] Freeing unused
+   kernel image (initmem) memory: 2636K` -- no panic, no OOM,
+   guest stream ~600 s past the former 248 s deadlock point.

@@ -11544,6 +11544,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w11_virtio_blk", /* Re-aim (corr-w11-virtio-blk): corr pin mod admitted sorted */
         "r_corr_w12_pit_rtc",    /* Re-aim (corr-w12-pit-rtc): corr pin mod admitted sorted */
         "r_corr_w12_virtio_net", /* Re-aim (corr-w12-virtio-net): corr pin mod admitted sorted */
+        "r_corr_w13_guest_oom", /* Re-aim (corr-w13-guest-oom): corr pin mod admitted sorted */
         "r_corr_w13_pic_8259", /* Re-aim (corr-w13-pic-8259): corr pin mod admitted sorted */
         "r_corr_w13_self_ipi", /* Re-aim (corr-w13-self-ipi): corr pin mod admitted sorted */
         "r_corr_w13_uart16550_rx", /* Re-aim (corr-w13-uart16550-rx): corr pin mod admitted sorted */
@@ -12334,6 +12335,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w1-reclaim-thread |",
         "| corr-w1-vmx-exec-kvm |", /* Re-aim (merge-w1-vmx-exec-kvm): corr ledger row admitted sorted */
         "| corr-w10-ddenv-effective-scope |", /* Re-aim (corr-w10-ddenv-effective-scope): corr ledger row admitted sorted */
+        "| corr-w13-guest-oom |", /* Re-aim (corr-w13-guest-oom): corr ledger row admitted sorted */
         "| corr-w13-self-ipi |", /* Re-aim (corr-w13-self-ipi): corr ledger row admitted sorted */
         "| corr-w13-uart16550-rx |", /* Re-aim (corr-w13-uart16550-rx): corr ledger row admitted sorted */
         "| corr-w2-choreo-pool-headroom |", /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */
@@ -16434,3 +16436,26 @@ pub mod r_w13_guest_oom;
 // END -- every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_rev_w13_guest_oom;
+
+// Lane `corr-w13-guest-oom` -- the corrective leg closing all six
+// findings of hostile review `rev-w13-guest-oom` (REVISE
+// 0c/1M/2m/3n, docs/reviews/REVIEW_W13_GUEST_OOM.md, review PR
+// #166 of impl lane PR #162, reviewed at fused head `39137806d`).
+// Branched off the rev head `3db3eb33f`, fused with
+// `wave1/integration` (already an ancestor at `02672b72b`). The
+// GUEST_RAM_FLOOR fix itself stood; the corr work is record and
+// doc honesty: the committed run record regenerated to pair with
+// the committed log (sha `6ee62d34`, marker `absent`, run6, real
+// timestamp bounds), the tail named verbatim (halt print = census
+// waypoint + continue; `[#PF-EMERG]` -> `[USERFAULT]` parking
+// thread 7), `reason=0x1e` named as the I/O instruction class
+// (31,105 exits; COM1 0x3F8 dominates), the record literals
+// healed (164,434 / 2,385 / re-tensed ADR footnote / honest tail
+// label), the stale stage_span Re-aim comment re-tensed to
+// 82/3970, and the ~4.2k-line rustfmt reflow riding `885c07049`
+// disclosed. Corr doc `docs/tracku/W13_GUEST_OOM_CORR.md`; pins
+// kernel/tests/r01a-host/src/r_corr_w13_guest_oom.rs; sidecar
+// kernel/logs/solo-integration/corr-w13-guest-oom.cmd.txt. Decl
+// at END -- every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_corr_w13_guest_oom;
