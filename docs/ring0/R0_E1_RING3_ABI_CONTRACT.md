@@ -1109,8 +1109,19 @@ changes — the phase aligns text with mechanics already committed
   node, and ONE contended node — even one the walk would itself skip
   (dying or foreign-bound) — aborts the whole selection. A failed
   scan delivers nothing: the blocking caller queues itself, the
-  nonblocking doors take `SYS_ERR_IPC_WOULDBLOCK`, the fastpath falls
-  back to the slowpath — never a silent FIFO degrade. The
+  nonblocking doors take `SYS_ERR_IPC_WOULD_BLOCK`, fastpath leg 1
+  returns 0 to the slowpath, and the REPLY_RECV chained leg's miss
+  arm parks the server (`BlockedOnReceive` + `push_recv`) -- it does
+  not fall back. A contended scan is indistinguishable from an empty
+  queue at EVERY consult: the abort propagates as `None` into the
+  same arm an empty queue takes, so already-queued live peers stay
+  stranded while the caller parks. `push_send`/`push_recv` enqueue
+  only -- neither drains the opposite queue -- so an endpoint can
+  hold LIVE waiters on both queues at once, a state the FIFO path
+  cannot produce. Nothing re-drives the stranded rendezvous:
+  progress requires a new arrival on the endpoint or a parked
+  waiter's own R15 deadline firing -- never a silent FIFO
+  degrade. The
   `effective_priority` values compared are read per-node at different
   instants and recompute only on the closed D4 event set (bounded
   staleness, D8), and donation is priority-only — `SchedContext`
@@ -1154,8 +1165,13 @@ changes — the phase aligns text with mechanics already committed
   live waiter as the canonical representative of "a deliverable
   waiter"; selection order and priorities are deliberately
   unmodelled, and every invariant is stated over the wait lifecycle,
-  not the selection index. The assumption is now written in
-  `kernel/tests/ipc-model`'s faithfulness map (IPC Fase 6).
+  not the selection index. The try_lock-abort outcome -- a caller
+  parked while already-queued live peers stay stranded on the
+  opposite queue -- is a production state the model likewise never
+  enumerates; it is recorded as the unmodelled edge in `model.rs`'s
+  `## Selection order` note and in the dispositions above. The
+  assumption is now written in `kernel/tests/ipc-model`'s
+  faithfulness map (IPC Fase 6).
 
 ### Amendment rule
 

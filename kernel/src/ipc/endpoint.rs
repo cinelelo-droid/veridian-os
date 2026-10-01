@@ -801,6 +801,12 @@ impl IpcEndpoint {
     /// TCB field. A space-level checked op consults the candidate's
     /// declared receive window BEFORE the real pop, inside the same
     /// `CAP_SPACE` hold, so a refused window never moves the receiver.
+    /// Under `pi-inheritance-order` the candidate is the ordered pick
+    /// via the same abortable `select_recv_ordered` scan -- a contended
+    /// node anywhere aborts the consult to `None` even with live
+    /// receivers queued, so the window veto silently skips that
+    /// attempt (the commit-leg `WindowRefused` recheck backstops the
+    /// window rule).
     pub(crate) fn peek_recv_candidate(&self) -> Option<usize> {
         #[cfg(feature = "pi-inheritance-order")]
         {
@@ -839,7 +845,11 @@ impl IpcEndpoint {
     /// `pop_send` would choose next — the first deliverable sender —
     /// used by a receiver's window-fit loop to skip (and wake with
     /// `SYS_ERR_IPC_NO_RECV_SLOTS`) the senders its declared window
-    /// cannot hold before the real receive pops one.
+    /// cannot hold before the real receive pops one. Under
+    /// `pi-inheritance-order` the candidate is the ordered pick via
+    /// the same abortable `select_send_ordered` scan -- a contended
+    /// node anywhere aborts the consult to `None` even with live
+    /// senders queued.
     pub(crate) fn peek_send_candidate(&self) -> Option<usize> {
         #[cfg(feature = "pi-inheritance-order")]
         {

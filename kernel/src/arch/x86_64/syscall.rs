@@ -832,7 +832,9 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         // C2-D5 (feature `pi-inheritance-order`): the next client is
         // selected by effective priority (FIFO tie-break), not the FIFO
         // head. Best-effort (IPC Fase 6): a contended node aborts the
-        // O(n) scan and the leg falls back like every fastpath miss.
+        // O(n) scan and the leg parks the server like an empty queue
+        // (BlockedOnReceive + push_recv + return 1) -- no slowpath
+        // fallback on this arm.
         let next_client_idx = match {
             #[cfg(feature = "pi-inheritance-order")]
             {

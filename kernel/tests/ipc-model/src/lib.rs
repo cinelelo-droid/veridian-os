@@ -62,7 +62,10 @@
 //! per-instance flags, deposit-commit, purge — never over which waiter
 //! the selection picked, so ordered delivery introduces no transition
 //! this model does not already enumerate. Priorities are likewise
-//! unmodelled.
+//! unmodelled. The try_lock-abort outcome -- a caller parked while
+//! live opposite-side peers stay queued on both endpoint queues -- is
+//! likewise unmodelled: the bind arms fire only when `first_live_*`
+//! returns `None` (see `model.rs` ## Selection order).
 //!
 //! Later phases extend this file (new states, new actions, new
 //! invariants) — see ADR §Decisão item 6.

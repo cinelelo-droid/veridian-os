@@ -7,8 +7,12 @@
 //! is a single O(queue-length) `try_lock` walk that ANY contended node
 //! aborts whole -- even a node the walk would itself skip -- so a
 //! contended attempt delivers nothing (blocking caller queues itself,
-//! NB doors take `SYS_ERR_IPC_WOULDBLOCK`, fastpath falls back to the
-//! slowpath): never a silent FIFO degrade. The compared
+//! NB doors take `SYS_ERR_IPC_WOULD_BLOCK`, fastpath leg-1 returns 0
+//! to the slowpath while the chained REPLY_RECV leg parks the
+//! server): never a silent FIFO degrade. A contended scan reads as an
+//! empty queue at every consult -- already-queued live peers stay
+//! stranded (both queues can hold live waiters) until a new arrival
+//! or a parked waiter's own R15 deadline. The compared
 //! `effective_priority` values are per-node instant reads recomputed
 //! only on the closed D4 event set (bounded staleness, D8), and
 //! donation is priority-only -- `SchedContext` stays the sole CPU-time
@@ -115,7 +119,7 @@ mod tests {
             "for_in0..MAX_THREADS",
             "abortsthewholeselection",
             // failure modes defer, never degrade silently to FIFO.
-            "SYS_ERR_IPC_WOULDBLOCK",
+            "SYS_ERR_IPC_WOULD_BLOCK",
             "asilentFIFOdegrade",
             // observed-at-different-instants effective priorities.
             "boundedstaleness",
@@ -218,8 +222,8 @@ mod tests {
     }
 
     /// Both fastpath C2-D5 comments carry the same best-effort
-    /// qualifier -- a contended scan returns 0 / falls back like
-    /// every fastpath miss.
+    /// qualifier -- a contended scan returns 0 on leg 1 / parks the
+    /// server on the chained REPLY_RECV leg.
     #[test]
     fn anchors_fastpath_ordered_select_comments() {
         let s = flat(&read_anchor(FASTPATH));
@@ -227,8 +231,8 @@ mod tests {
             // send-side select: abort -> `return 0` like every miss.
             "acontendednodeabortstheO(n)scan",
             "andthelegreturns0likeeveryfastpathmiss",
-            // reply-side select: same abort, worded as fall-back.
-            "O(n)scanandthelegfallsbacklikeeveryfastpathmiss",
+            // reply-side select: same abort; the miss arm parks.
+            "andthelegparkstheserverlikeanemptyqueue",
         ] {
             assert!(s.contains(anchor), "syscall.rs fastpath lost {anchor}");
         }
@@ -275,7 +279,7 @@ mod tests {
         for anchor in [
             "##Selectionorder",
             "Unmodelledbydesign(IPCFase6)",
-            "mechanicsaddnonewstateor",
+            "addsnonewstateortransitionfortheSELECTIONINDEX",
         ] {
             assert!(m.contains(anchor), "ipc-model model.rs lost {anchor}");
         }
