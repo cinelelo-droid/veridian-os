@@ -11867,6 +11867,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w11_virtio_blk", /* Re-aim (rev-w11-virtio-blk): review pin mod admitted sorted */
         "r_rev_w12_virtio_net", /* Re-aim (rev-w12-virtio-net): review pin mod admitted sorted */
         "r_rev_w13_guest_oom", /* Re-aim (rev-w13-guest-oom): review pin mod admitted sorted */
+        "r_rev_w13_pci_hostbridge", /* Re-aim (rev-w13-pci-hostbridge): review pin mod admitted sorted */
         "r_rev_w13_pic_8259", /* Re-aim (rev-w13-pic-8259): review pin mod admitted sorted */
         "r_rev_w13_self_ipi", /* Re-aim (rev-w13-self-ipi): review pin mod admitted sorted */
         "r_rev_w13_uart16550_rx", /* Re-aim (rev-w13-uart16550-rx): review pin mod admitted sorted */
@@ -12718,6 +12719,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w13-guest-oom |",      /* Re-aim (w13-guest-oom): lane ledger row admitted sorted */
         "| w13-guest-oom-rev |", /* Re-aim (rev-w13-guest-oom): review ledger row admitted sorted */
         "| w13-pci-hostbridge |", /* Re-aim (w13-pci-hostbridge): lane ledger row admitted sorted */
+        "| w13-pci-hostbridge-rev |", /* Re-aim (rev-w13-pci-hostbridge): review ledger row admitted sorted */
         "| w13-pic-8259 |", /* Re-aim (w13-pic-8259): lane ledger row admitted sorted */
         "| w13-pic-8259-corr |", /* Re-aim (corr-w13-pic-8259): corr ledger row admitted sorted */
         "| w13-pic-8259-rev |", /* Re-aim (rev-w13-pic-8259): review ledger row admitted sorted */
@@ -16536,3 +16538,21 @@ pub mod r_rev_w13_virtio_rng;
 // Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_corr_w13_virtio_rng;
+
+// --- rev-w13-pci-hostbridge: the hostile independent review of
+// w13-pci-hostbridge (PR #172 -> wave1/integration; impl head
+// 9327730cd, reviewed at the fused head -- impl tip merged with
+// origin/wave1/integration 1f2194da0 carrying corr-w13-virtio-rng).
+// Verdict REVISE -- 0c/1M/0m/2n: the mechanism claims all re-derive
+// (CF8 latch decode, byte-lane merges, straddle partition, the
+// 82441FX image + RO ledger, type-1 acceptance + fatal absence +
+// verbatim census in the carrier log, parked surface named, honest
+// sidecar pairing, zero kernel/src bytes), but the fuse dropped the
+// rng's cfg path (PciFunc has no dev-4 arm; W12PciDev::Rng is a dead
+// variant), the corr image's subsys pair fell away unacknowledged,
+// and the model's malformed ledger is write-only. Review doc
+// docs/reviews/REVIEW_W13_PCI_HOSTBRIDGE.md; sidecar
+// kernel/logs/solo-integration/rev-w13-pci-hostbridge.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_rev_w13_pci_hostbridge;

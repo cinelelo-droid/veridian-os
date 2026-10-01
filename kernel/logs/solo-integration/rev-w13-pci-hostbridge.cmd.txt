@@ -1,0 +1,144 @@
+TIMESTAMP: 2026-10-01 (UTC)
+RUNNER: devin session (worktree lane, solo integration)
+REPO: /home/ubuntu/repos/veridian-os-rev-w13-pci
+  (worktree of /home/ubuntu/repos/veridian-os)
+BRANCH: rev/w13-pci-hostbridge
+BASE: impl head origin/feat/w13-pci-hostbridge @9327730cd,
+  FUSED with origin/wave1/integration @1f2194da0
+  (corr-w13-virtio-rng tip) -- merge 7d841584a
+PR: base wave1/integration, title "rev-w13-pci-hostbridge: xN"
+
+VERDICT: REVISE -- 0c/1M/0m/2n.
+Every lane claim re-derived against committed artifacts
+(zero trust): log acceptance/absence, census counters +
+semantics, CF8 latch + straddle + RO/RW behavior, parked
+surface naming, evidence pairing, zero kernel/src bytes --
+ALL HOLD. The defect is at the fuse: impl's model collided
+with corr-w13-virtio-rng's already-merged 00:00.0 model.
+
+FINDINGS:
+- F-W13PHB-REV-1 (M): dev-4 virtio-rng cfg-unreachable in the
+  fused tree -- PciFunc has no rng arm (route() -> Absent),
+  W12PciDev::Rng never constructed (dead variant); regression
+  vs the wave tip where rng enumerated. Pin
+  defect_m_w13phb_rev1_rng_dev4_cfg_unreachable.
+- F-W13PHB-REV-2 (n): corr's merged host-bridge image surface
+  dropped unacknowledged -- subsys pair 0x1AF4/0x1100 at 0x2C
+  (+ IRQ 0xFF + 0x40.. PMC writables) reads zero in impl's
+  image. Pin defect_n_w13phb_rev2_corr_surface_dropped.
+- F-W13PHB-REV-3 (n): PciHostBridge::malformed write-only
+  ledger -- malformed() never called; census mal= rides the
+  leg-level counter. Pin
+  defect_n_w13phb_rev3_dead_malformed_ledger.
+
+MERGE RESOLUTION (OURS-additive, both sides sorted):
+- vmm_smoke/src/boot/pcihost.rs (add/add): impl's 370-line
+  model kept (Result API + census + RO/malformed ledgers);
+  corr's additive consts appended verbatim (HOST_CFG_BYTES,
+  HOST_VENDOR/DEVICE/REV/CLASS, HOST_SUBSYS_*, HOST_DEVNO,
+  HOST_SLOT) so sibling pin r_corr_w13_virtio_rng compiles.
+- vmm_smoke/src/linux_leg.rs (7 conflicts): use-decl,
+  w11_cfg_decode signature (ours &PciCf8), instance decls,
+  write + read dispatch -> OURS (impl's byte-lane partition);
+  mount block + census block -> UNION (impl's w13_host/w13_pci
+  + theirs' rng mount + both census prints).
+- vmm_smoke/src/boot/mod.rs: deduped auto-merged double
+  `pub mod pcihost;`.
+- TRACK-U-NATIVE-USERLAND.md: union (impl row + 3 rng rows).
+- kernel/tests/r01a-host/src/lib.rs: union (4 decl blocks).
+- r_corr_w13_virtio_rng.rs: Option-API sites re-aimed
+  .ok()/.unwrap() tagged `Re-aim (rev-w13-pci-hostbridge)` --
+  25 sites; its VALUE asserts left untouched (divergences are
+  the collision evidence, red by design).
+
+FUSION STATE NOTES:
+- rng device still mounts + serves its BAR path; its PCI cfg
+  path is dead (F-1). `cargo check` emits
+  `variant Rng is never constructed` -- collision evidence.
+- The fused tree's guest-visible claim (PCI enumeration)
+  still holds: the host bridge answers 00:00.0.
+
+EXPECTED-RED (sibling drift + collision, classified, not
+chased):
+- NEW at this head (green at 1f2194da0):
+  * r_corr_w13_virtio_rng::corr_rev1_host_bridge_armed_same_decode
+    -- pins corr's `dev == 0`/`HOST_SLOT` arm shape; impl's
+    decode has no such arm (F-1 evidence).
+  * r_corr_w13_virtio_rng::corr_rev1_host_bridge_behavioral --
+    pins corr's image surface (subsys pair, IRQ 0xFF, 0x40..
+    writables, Option API) against impl's image (F-2 evidence).
+  * r_w13_virtio_rng::leg_wiring_and_source_anchors -- pins
+    `W12PciDev::Rng` construction; dead in the fused tree
+    (F-1 evidence).
+  * r_rev_w13_virtio_rng::pci_tail_evidence_rederived -- red
+    at 1f2194da0 already (corr classified it); red now for a
+    different reason: impl's decode window lacks the
+    W11/W12/W13_PCI_DEVNO needle arms.
+- PRE-EXISTING at base 1f2194da0 (integrator-owned census
+  drift class, ~430 pins): every `assert_eq!(rows, ...)` and
+  users/loc literal staled by the fused +1 row and the lane
+  history; END-row position asserts (r_w13_self_ipi,
+  r_rev_w13_self_ipi) naming earlier tips; stage_span 3970
+  literals staled by corr's 3971 band; impl's own
+  r_w13_pci_hostbridge::evidence_and_bookkeeping rows literal
+  (self-classified in impl's sidecar).
+- MY defect pins (expected-red by design):
+  defect_m_w13phb_rev1_rng_dev4_cfg_unreachable,
+  defect_n_w13phb_rev2_corr_surface_dropped,
+  defect_n_w13phb_rev3_dead_malformed_ledger.
+
+GATES
+- cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<repo> \
+    cargo test --manifest-path <repo>/kernel/tests/r01a-host/
+    Cargo.toml --lib   (serial)
+- bash tools/check-abi-freeze.sh (PASS expected -- zero
+  kernel/src + shared/ bytes)
+- cargo check -p vmm_smoke --target x86_64-unknown-none
+- rustfmt --edition 2021 +nightly-2026-09-02 on own new files
+- US-ASCII on all new content
+
+VERBATIM TAILS
+
+-- pins (own 10 green + 3 defect expected-red; filtered):
+   test result: FAILED. 10 passed; 3 failed; 0 ignored;
+   0 measured; 8362 filtered out -- the 3 failures are
+   exactly the expected-red defect pins:
+   defect_m_w13phb_rev1_rng_dev4_cfg_unreachable,
+   defect_n_w13phb_rev2_corr_surface_dropped,
+   defect_n_w13phb_rev3_dead_malformed_ledger.
+
+-- serial suite (cd /tmp, --test-threads=1):
+   test result: FAILED. 8124 passed; 232 failed; 19 ignored;
+   finished in 68.59s -- the failure set is the classified
+   classes only: my 3 defect pins, the 3 newly-red sibling
+   collision pins (r_corr_w13_virtio_rng::corr_rev1_host_bridge_
+   {armed_same_decode,behavioral}, r_w13_virtio_rng::
+   leg_wiring_and_source_anchors), impl's own stale-literal
+   r_w13_pci_hostbridge::evidence_and_bookkeeping
+   (self-classified in impl's sidecar), the ~225
+   census-drift + poison-cascade pins pre-existing at base
+   (the corr tip reported ~432 in the same class).
+
+-- abi-freeze:
+   PASS (bound proof @ 0752d69abb40) (amendment-backed
+   drift): 28 drifted row(s) covered by 2 new marker(s)
+   PASS: no manifest-touching commits since latest gated
+   manifest commit 0752d69abb40 -- provenance walk empty
+   PASS: frozen surface identical to committed manifest
+   (regen provenance verified)
+
+-- vmm_smoke check:
+   Checking vmm_smoke v0.1.0 (vmm_smoke)
+   warning: variant `Rng` is never constructed
+     --> vmm_smoke/src/linux_leg.rs:1022:5
+   Finished `dev` profile -- 10 warnings incl. the dead
+   Rng variant (the F-1 collision evidence).
+
+-- rustfmt:
+   rustfmt +nightly-2026-09-02 --edition 2021
+   kernel/tests/r01a-host/src/r_rev_w13_pci_hostbridge.rs
+   (clean; no diff).
+
+-- US-ASCII: LC_ALL=C grep '[^ -~]' clean on all three
+   new files.
