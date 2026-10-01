@@ -2462,9 +2462,15 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // + DDENV), band 3888..3977 inside the same fence headroom
         // (3977..4096; the echo leg's rodata lands inside the page
         // the merge-corr aim already provisioned).
+        // Re-aim (w14-console-echo, 2): the echo leg fused over the
+        // blk-e2e union grew the agent.ld-linked ELF one more
+        // PT_LOAD page -- re-measured demand on the built union ELF
+        // at the merged tip: 90 (81 PT_LOAD + 8 stack + DDENV), band
+        // 3888..3978 inside the same fence headroom (3978..4096; the
+        // earlier 89/3977 read a stale pre-fuse target/vmm_smoke.elf).
         stage_span: SlotSpan {
             base: 3888,
-            limit: 3977,
+            limit: 3978,
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,
