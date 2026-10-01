@@ -61,8 +61,8 @@ mod tests {
             .expect("SYS_REPLY_RECV arm gone");
         let body = &sys[region..];
         for (needle, count) in [
-            ("letrx_out_ptr=frame.r14;", 4), /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms through shared reply_envelope/reply_leg machinery */
-            ("returnSYS_ERR_IPC_COPYOUT;", 4), /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms through shared reply_envelope/reply_leg machinery */
+            ("letrx_out_ptr=frame.r14;", 4) /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms through shared reply_envelope/reply_leg machinery */ ,
+            ("returnSYS_ERR_IPC_COPYOUT;", 4) /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms through shared reply_envelope/reply_leg machinery */ ,
         ] {
             assert_eq!(
                 body.matches(needle).count(),

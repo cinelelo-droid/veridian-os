@@ -166,7 +166,7 @@ mod tests {
         }
         assert_eq!(
             (structs, enums, reprs, fns, statics),
-            (19, 4, 17, 25, 0), /* Re-aim (spawn-runv): +DdenvArgs struct/repr, +2 contract codec fns, +2 DdenvArgs accessors */
+            (19, 4, 17, 25, 0) /* Re-aim (spawn-runv): +DdenvArgs struct/repr, +2 contract codec fns, +2 DdenvArgs accessors */ ,
             "wire-source unenumerated surface drifted — re-derive F-EVID-1-2"
         );
         // The kernel ABI twin's own surface census is unchanged
@@ -177,7 +177,7 @@ mod tests {
         // ORPHANED_MSI_ROUTES` (kernel-internal; §13-recorded).
         assert_eq!(
             (count_decl(&kabi, "pub fn"), count_decl(&kabi, "pub static")),
-            (6, 2), /* Re-aim (merge-corr-w9-native-halt-console): exp-irq chain carried +1 — drain_pending_irq_deliveries */
+            (6, 2) /* Re-aim (merge-corr-w9-native-halt-console): exp-irq chain carried +1 — drain_pending_irq_deliveries */ ,
             "kernel ABI twin fn/static surface drifted"
         );
         let sabi = read_anchor("shared/src/syscall_abi.rs");

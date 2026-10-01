@@ -1,0 +1,113 @@
+TIMESTAMP: 2026-09-30T23:50Z
+RUNNER:    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+           --cpu host --smp 1 --memory 768 --release
+           --run-root /tmp/w13-oom-run6
+           --log kernel/logs/w13-guest-oom/carrier-release.host-smp1-m768.log
+BASE:      origin/wave1/integration 00a3772a8 (sweep/w13-post-merge
+           fused tip -- serial suite green 8131/0/19 at the order).
+BRANCH:    feat/w13-guest-oom
+COMMITS:   (see git log feat/w13-guest-oom)
+VERDICT:   DONE -- the `Kernel panic - not syncing: System is
+           deadlocked on memory` park is closed at its real cause.
+           Cause class (a)+(c): `plan_layout` derived `ram_size`
+           solely from the payload footprint (52 MiB, no
+           working-set term), so the guest's e820 advertised 52 MiB
+           and the buddy managed ~16.3 MiB -- a designed-starvation
+           panic, not a leak (zero `ept violation` lines; the
+           2,385 bounded `untyped failure` lines all before
+           ~L5,140). Fix `GUEST_RAM_FLOOR = 256 MiB` provisioned
+           end-to-end (untyped pool 24->72 slots / 96->288 MiB,
+           grant band 208/24 -> 512/72, probe-and-stop kernel
+           carve, --memory 768). The floor surfaced two latent
+           bounds, each root-caused with gated prints and fixed:
+           r30-2 `GPA_BULK_BASE` 0x0400_0000 -> 0x4000_0000 (its
+           unmap-retained `pd[32]` PT pointer refused the
+           zero-huge leaf -- `BadEptMapping`), and
+           `MAX_GMEM_MAPPINGS` 64 -> 192 (the floored plan needs
+           ~121 disjoint 2MiB leaf intervals + ~50 extents;
+           SYS_GMEM_MAP now prints `OutOfMemory(kind)` verbatim).
+           Canonical log (164,430 lines): guest runs ~600 s of
+           stream past the former 248 s panic -- e820
+           `0x100000-0xfffffff` usable, `Memory:
+           222196K/261756K available` -- to the carrier's designed
+           HLT-exit stop `[vmm_smoke] w4 guest halt after
+           exits=31760` at 867.456 s guest-time. No deadlock line
+           anywhere; no `agent-mem pool carve stopped` (full
+           72/72 carve on the canonical host). Zero fabricated
+           tail lines.
+
+SCOPE
+ - vmm_smoke/src/boot/consumer.rs: `GUEST_RAM_FLOOR = 256 MiB`,
+   `ram_size = max(aligned_need, floor)` in `plan_layout`;
+   `PAYLOAD_GRANT_BASE/COUNT` 208/24 -> 512/72.
+ - shared/src/syscall_abi.rs: `AGENT_MEM_UNTYPED_SLOTS`
+   [u64;24] -> [u64;72] -- +1065..1112 (U5-vintage pool territory
+   surveyed vacant since the U11 relocation; fenced by the tmpfs
+   band at 1130) -- FROZEN SURFACE MOVE, abi-freeze sec.13 row +
+   manifest re-baked under `--amend` (PASS).
+ - init/src/loader.rs: pool spec `pools` full 72-index span,
+   `child_base: 512`; `stage_span` 3888..3964 -> 3888..3967
+   (fused-tip ELF demand 79 = 74 PT_LOAD + 4 stack + DDENV).
+ - pm/src/spawn_pool.rs: pool-extension census comments.
+ - kernel/src/cap/space.rs: the agent-mem pool carve is
+   probe-and-stop -- `[CAP] agent-mem pool carve stopped:
+   {n}/72 slots filled` + `break`, never a boot panic on a small
+   host; empty slots still fail closed at the typed stage.
+ - vmm_smoke/src/main.rs: r30-2 `GPA_BULK_BASE` 0x0400_0000 ->
+   0x4000_0000 -- the bulk-window self-test window moved above the
+   floored guest-RAM plan; its unmap leg retains intermediate EPT
+   tables for teardown, so a base inside RAM left `pd[32]` a live
+   PT pointer and the zero-huge leg's 2MiB leaf refused.
+ - vmm_smoke/src/pt_leg.rs: paired comment re-aim to the new base.
+ - kernel/src/vm.rs: `MAX_GMEM_MAPPINGS` 64 -> 192 -- the ~56 MiB
+   plan's "honest cap" sized for pool-contiguous leaves; the
+   floored plan needs ~121 hpa-disjoint 2MiB leaf intervals plus
+   ~50 small/authored/residue extents. `ept.map_leaf` arm now
+   prints `[VMX] map_leaf err={:?} gpa={:#x} hpa={:#x} bits={}`
+   before flattening to `InvalidMapping`.
+ - kernel/src/arch/x86_64/vmx.rs: `map_ps_leaf` PD-collision arm
+   prints `[VMX] pd-ps leaf refused: pd[{}]={:#x} gpa={:#x}`
+   before `BadEptMapping`.
+ - kernel/src/syscall/mod.rs: SYS_GMEM_MAP door print carries the
+   `OutOfMemory(kind)` payload -- `VmmError::as_str()` flattens
+   every OOM arm to `vm backing allocation failed`, hiding the
+   tracker-exhaustion arm from the log.
+ - docs/adr/W13_GUEST_OOM.md (new): root cause (evidence-cited),
+   decision, alternatives rejected, follow-on holes.
+ - docs/tracku/W13_GUEST_OOM.md (new): causal chain + verbatim
+   log evidence + the two surfaced holes + new verbatim tail.
+ - kernel/tests/r01a-host/src/r_w13_guest_oom.rs (new): 12 pins --
+   72-slot pool shape, 288 MiB pool/grant subset, probe-and-stop
+   carve, floored plan_layout + refusal honesty, grant band
+   relocation, end-to-end budget/cap census, zero-run census
+   re-derived (858 + 121 = 979 caps / 62,810 pages), canonical-log
+   verbatim needles incl. no-deadlock + no-partial-carve +
+   designed-halt, follow-on-hole source pins, sidecar/docs
+   needles, abi-freeze amendment, lane bookkeeping.
+ - kernel/tests/r01a-host/src/lib.rs: sorted MODS insert before
+   `r_w13_pic_8259`, sorted ROWS insert before
+   `| w13-pic-8259 |`, `pub mod r_w13_guest_oom;` at END.
+ - TRACK-U-NATIVE-USERLAND.md: END row | w13-guest-oom | ...
+   (row census 565 -> 566).
+ - kernel/logs/w13-guest-oom/carrier-release.host-smp1-m768.log:
+   canonical log artifact (164,430 lines).
+ - docs/ring0/ABI-FREEZE-1.0.md + conformance/abi-freeze-1.0.
+   manifest.txt: sec.13 amendment row + re-bake for the frozen
+   const move; `bash tools/check-abi-freeze.sh` PASS.
+
+GATES
+ - cd /tmp && RUST_MIN_STACK=16777216 \
+   R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+   cargo test --manifest-path \
+   /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml \
+   --lib r_w13_guest_oom
+ - bash tools/check-abi-freeze.sh
+ - cargo check (workspace)
+
+EVIDENCE (verbatim tails)
+ - Head/tail + census literals: docs/tracku/W13_GUEST_OOM.md
+   (the lane doc quotes the canonical log verbatim).
+ - Terminal: `[vmm_smoke] w4 guest halt after exits=31760` --
+   last guest line `[  867.456102] Freeing unused kernel image
+   (initmem) memory: 2636K` -- no panic, no OOM, guest stream
+   ~600 s past the former 248 s deadlock point.

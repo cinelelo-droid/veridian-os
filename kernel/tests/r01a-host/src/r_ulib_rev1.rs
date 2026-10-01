@@ -334,8 +334,8 @@ mod tests {
             ("frame.rdi=pending.message.badge;", 2) /* Re-aim (merge-corr-ipc-fase3) */,
             ("frame.rdi=next_msg.badge;", 1),
             ("rx_frame.rdi=endpoint_cap.badge;", 1),
-            ("delivered.badge=endpoint_cap.badge;", 2), /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */
-            ("tcb.ipc_badge=endpoint_cap.badge;", 4), /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */
+            ("delivered.badge=endpoint_cap.badge;", 2) /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */ ,
+            ("tcb.ipc_badge=endpoint_cap.badge;", 4) /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */ ,
         ] {
             assert_eq!(
                 sys.matches(needle).count(),

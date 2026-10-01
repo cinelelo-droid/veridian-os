@@ -9,13 +9,13 @@
 //! artifacts: kernel/logs/phase2/s8/OWNERSHIP-AUDIT.md.)
 
 use crate::platform::attributes::DeviceCapabilities;
+use crate::platform::broker::ResourceBundle;
 use crate::platform::broker::{
     BrokerError, DeviceBroker, DeviceLifecycle, DriverFactory, DriverRegistry, HardwareSignature,
     PlatformManifest,
 };
 use crate::platform::device_tree::{DeviceId, DeviceType, PlatformDevice};
 use crate::platform::interrupt::{InterruptSource, PciBdf};
-use crate::platform::broker::ResourceBundle;
 
 struct GenericFactory;
 impl<const N: usize> DriverFactory<N> for GenericFactory {

@@ -103,8 +103,8 @@ mod tests {
     /// audited tree, carries the mandated sections + the finding
     /// blocks, and files the honest verdict counts.
     #[test]
-/// Re-aim (a-shared-corr): F-SHARED-1-2 landed, same claim ⇒
-/// `// Re-aim (audit-shared-1):`.
+    /// Re-aim (a-shared-corr): F-SHARED-1-2 landed, same claim ⇒
+    /// `// Re-aim (audit-shared-1):`.
     fn report_present_with_sections_and_verdict() {
         let report = read_anchor(REPORT_MD);
         for needle in [
@@ -128,13 +128,11 @@ mod tests {
     #[test]
     fn ledger_row_at_end_and_sidecar() {
         let ledger = u_ledger();
-        let mut rows: Vec<&str> = ledger
-            .lines()
-            .filter(|l| l.starts_with("| "))
-            .collect();
+        let mut rows: Vec<&str> = ledger.lines().filter(|l| l.starts_with("| ")).collect();
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
-        assert!( last.starts_with("| mm-rev-1 |") || last.starts_with("| a-mm-rev-corr |") || last.starts_with("| mm-rrc-rev-1 |") || last.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ ||
+        assert!(
+            last.starts_with("| mm-rev-1 |") || last.starts_with("| a-mm-rev-corr |") || last.starts_with("| mm-rrc-rev-1 |") || last.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (mm-rev-1) */ ||
             last.starts_with("| audit-shared-1 |") || last.starts_with("| G23 |") ||  last.starts_with("| g22-r2-corr |") || last.starts_with("| G24 |") /* Re-aim (g24) */  // Re-aim (g22-r2-corr)
 // Re-aim (g24)
 // Re-aim (g22-r2-corr)
@@ -262,14 +260,16 @@ mod tests {
                 || last.starts_with("| m-38-2 |") /* Re-aim (m38-2): the amendment lane row lands at END */ || last.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || last.starts_with("| U4 |") || last.starts_with("| wave-4-rev |") || last.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): the U4 row lands at END */ || last.starts_with("| G25 |")
                 || last.starts_with("| m-38-2 |") /* Re-aim (m38-2): the amendment lane row lands at END */ || last.starts_with("| U2 |") /* Re-aim (u2): the U-2 lane row lands at END */ || last.starts_with("| U4 |") || last.starts_with("| wave-4-rev |") || last.starts_with("| U37 |") || last.starts_with("| U38 |") || last.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): the U4 row lands at END */  || last.starts_with("| G27 |") /* Re-aim (g27) */ || last. starts_with("| U39 |") /* Re-aim (u39) */ || last.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || last.starts_with("| a-vfscore-corr |") /* Re-aim (a-vfscore-corr) */
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || last.starts_with("| a-pdpt-corr |") /* Re-aim (pdpt-corr) */ || crate::successor_admits(last.trim()) /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (a-class-rrc-rev-corr) */ /* Re-aim (merge class-rrc) */,
-                "the last U-ledger row is not | audit-shared-1 |: {last}"
+                || last.starts_with("| a-pdpt-corr |") /* Re-aim (pdpt-corr) */ || crate::successor_admits(last.trim()), /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (a-class-rrc-rev-corr) */ /* Re-aim (merge class-rrc) */
+            "the last U-ledger row is not | audit-shared-1 |: {last}"
         );
         // Re-aim (g20): the content census targets this lane's own
         // row — a successor row may sit at END.
-        let mine = *rows.iter().rev()
-// Re-aim (g20): the content census targets this lane's own
-            .find(|l| l.starts_with("| audit-shared-1 |") )
+        let mine = *rows
+            .iter()
+            .rev()
+            // Re-aim (g20): the content census targets this lane's own
+            .find(|l| l.starts_with("| audit-shared-1 |"))
             .expect("audit-shared-1 row missing");
         for m in [
             "audit/shared-1",
@@ -304,7 +304,8 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub mod "))
             .last()
             .expect("no pub mod lines");
-        assert!( last.trim() == "pub mod r_mm_rev1;" || last.trim() == "pub mod r_mm_rrc_rev1;" /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (a-mm-corr) */ /* Re-aim (mm-rev-1) */ ||
+        assert!(
+            last.trim() == "pub mod r_mm_rev1;" || last.trim() == "pub mod r_mm_rrc_rev1;" /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (a-mm-corr) */ /* Re-aim (mm-rev-1) */ ||
             last.trim() == "pub mod r_shared_audit1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g24;" /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */  || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
 // Re-aim (g24)
 // Re-aim (merge class-rev-1)
@@ -468,11 +469,10 @@ mod tests {
                 ||  last.trim() == "pub mod r_u5;" /* Re-aim (a-mm-corr) */ /* Re-aim (u5) */
                 || last.trim() == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || last.trim() == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || last.trim() == "pub mod r_u4;" || last.trim() == "pub mod r_wave4_rev;" ||  last.trim() == "pub mod r_wave4_corr;" /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */ || last.trim() == "pub mod r_g25;" /* Re-aim (g25) */
                 || last.trim() == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || last.trim() == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || last.trim() == "pub mod r_u4;" || last.trim() == "pub mod r_wave4_rev;" || last.trim() == "pub mod r_u37;" || last.trim() == "pub mod r_u38;" || last.trim() == "pub mod r_g26;" || last.trim() == "pub mod r_g27;" /* Re-aim (merge g27) */ /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */ || last.trim() == "pub mod r_g27;" /* Re-aim (g27) */ 
-                 || last.trim() == "pub mod r_u39;" /* Re-aim (u39) */ || last.trim() == "pub mod r_wave5_rev;" /* Re-aim (wave5-rev) */ || last.trim() == "pub mod r_vfscore_corr;" /* Re-aim (a-vfscore-corr) */ || crate::successor_admits(last.trim()) /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (merge class-rrc) */ || last.trim() == "pub mod r_vfscore_rev1;" || last.trim() == "pub mod r_g27;" /* Re-aim (g27) */ ,
+                 || last.trim() == "pub mod r_u39;" /* Re-aim (u39) */ || last.trim() == "pub mod r_wave5_rev;" /* Re-aim (wave5-rev) */ || last.trim() == "pub mod r_vfscore_corr;" /* Re-aim (a-vfscore-corr) */ || crate::successor_admits(last.trim()) /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (merge class-rrc) */ || last.trim() == "pub mod r_vfscore_rev1;" || last.trim() == "pub mod r_g27;", /* Re-aim (g27) */
             // Re-aim (u32): the posparams lane lands at END.
-            "the last lib.rs mod is not r_shared_audit1 or a successor"
-// Re-aim (u32): the posparams lane lands at END.
-         );
+            "the last lib.rs mod is not r_shared_audit1 or a successor" // Re-aim (u32): the posparams lane lands at END.
+        );
     }
 
     /// (iv) Door census — every door shared declares is armed or
@@ -516,40 +516,86 @@ mod tests {
         // Re-aim (w2-sharedframe-d1): +4 armed — SYS_TCB_EXIT_STATUS
         // (80, ADR-0013) joined the census alongside A-D1-1's rows
         // 81-83; the tail above 79 is no longer all-reserved.
-        let armed: [u64; 79] = [ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +1 TCB_EXIT_STATUS +1 VCPU_SREGS */
-            abi::SYS_YIELD, abi::SYS_SEND, abi::SYS_RECV, abi::SYS_RETYPE,
-            abi::SYS_PRINT, abi::SYS_THREAD_ID, abi::SYS_THREAD_ARG0,
-            abi::SYS_CNODE_COPY, abi::SYS_FRAME_MAP, abi::SYS_FRAME_UNMAP,
-            abi::SYS_FRAME_PROTECT, abi::SYS_CSPACE_ROOT_RADIX,
-            abi::SYS_TCB_BIND_CURRENT, abi::SYS_TCB_SET_PRIORITY,
-            abi::SYS_TCB_BIND_THREAD, abi::SYS_TCB_SUSPEND,
-            abi::SYS_TCB_RESUME, abi::SYS_TCB_CONFIGURE, abi::SYS_TCB_START,
-            abi::SYS_TCB_CREATE, abi::SYS_TCB_DELETE, abi::SYS_CNODE_MINT,
-            abi::SYS_CNODE_MOVE, abi::SYS_CNODE_REVOKE, abi::SYS_SIGNAL,
-            abi::SYS_WAIT, abi::SYS_TCB_SET_FAULT_HANDLER,
-            abi::SYS_TCB_FAULT_REPLY, abi::SYS_TCB_FAULT_GET_SNAPSHOT,
-            abi::SYS_VSPACE_CREATE, abi::SYS_VSPACE_MAP_FRAME,
-            abi::SYS_IOPORT_ENABLE, abi::SYS_INTERRUPT_BIND, abi::SYS_CALL,
-            abi::SYS_REPLY_RECV, abi::SYS_POLICY_INJECT, abi::SYS_IRQ_ACK,
-            abi::SYS_TCB_MIGRATE, abi::SYS_SET_AFFINITY,
-            abi::SYS_VSPACE_MAP_ANON, abi::SYS_VIRTIO_SETUP_QUEUE,
-            abi::SYS_VIRTIO_NOTIFY, abi::SYS_VIRTIO_READ_ISR,
-            abi::SYS_VIRTIO_GET_STATUS, abi::SYS_VIRTIO_SET_STATUS,
-            abi::SYS_VIRTIO_DMA_MAP, abi::SYS_VIRTIO_DMA_UNMAP,
-            abi::SYS_VIRTIO_BIND, abi::SYS_VIRTIO_ROUNDTRIP_RESULT,
-            abi::SYS_PROCESS_EXIT, abi::SYS_VM_CREATE, abi::SYS_VCPU_CREATE,
-            abi::SYS_VCPU_RUN, abi::SYS_VCPU_PAUSE, abi::SYS_GMEM_MAP,
-            abi::SYS_GMEM_UNMAP, abi::SYS_VM_INJECT_INTERRUPT,
-            abi::SYS_VM_SET_MSR_INTERCEPT, abi::SYS_VM_SET_IO_INTERCEPT,
-            abi::SYS_VM_DERIVE_GMEM, abi::SYS_DMA_DOMAIN_CREATE,
-            abi::SYS_DMA_DOMAIN_QUIESCE, abi::SYS_DMA_MAP, abi::SYS_DMA_UNMAP,
-            abi::SYS_DMA_ATTACH_DEVICE, abi::SYS_DMA_DETACH_DEVICE,
-            abi::SYS_DMA_DOMAIN_GETFAULT, abi::SYS_DEVICE_CLAIM,
-            abi::SYS_VCPU_REGS, abi::SYS_GMEM_MAP_RANGE,
-            abi::SYS_GMEM_MAP_IOMEM, abi::SYS_DEVICE_CFG,
-            abi::SYS_VCPU_KICK, abi::SYS_INTERRUPT_MSI_BIND,
-            abi::SYS_TCB_EXIT_STATUS, abi::SYS_SHAREDFRAME_DERIVE,
-            abi::SYS_SHAREDFRAME_MAP, abi::SYS_SHAREDFRAME_UNMAP,
+        let armed: [u64; 79] = [
+            /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +1 TCB_EXIT_STATUS +1 VCPU_SREGS */
+            abi::SYS_YIELD,
+            abi::SYS_SEND,
+            abi::SYS_RECV,
+            abi::SYS_RETYPE,
+            abi::SYS_PRINT,
+            abi::SYS_THREAD_ID,
+            abi::SYS_THREAD_ARG0,
+            abi::SYS_CNODE_COPY,
+            abi::SYS_FRAME_MAP,
+            abi::SYS_FRAME_UNMAP,
+            abi::SYS_FRAME_PROTECT,
+            abi::SYS_CSPACE_ROOT_RADIX,
+            abi::SYS_TCB_BIND_CURRENT,
+            abi::SYS_TCB_SET_PRIORITY,
+            abi::SYS_TCB_BIND_THREAD,
+            abi::SYS_TCB_SUSPEND,
+            abi::SYS_TCB_RESUME,
+            abi::SYS_TCB_CONFIGURE,
+            abi::SYS_TCB_START,
+            abi::SYS_TCB_CREATE,
+            abi::SYS_TCB_DELETE,
+            abi::SYS_CNODE_MINT,
+            abi::SYS_CNODE_MOVE,
+            abi::SYS_CNODE_REVOKE,
+            abi::SYS_SIGNAL,
+            abi::SYS_WAIT,
+            abi::SYS_TCB_SET_FAULT_HANDLER,
+            abi::SYS_TCB_FAULT_REPLY,
+            abi::SYS_TCB_FAULT_GET_SNAPSHOT,
+            abi::SYS_VSPACE_CREATE,
+            abi::SYS_VSPACE_MAP_FRAME,
+            abi::SYS_IOPORT_ENABLE,
+            abi::SYS_INTERRUPT_BIND,
+            abi::SYS_CALL,
+            abi::SYS_REPLY_RECV,
+            abi::SYS_POLICY_INJECT,
+            abi::SYS_IRQ_ACK,
+            abi::SYS_TCB_MIGRATE,
+            abi::SYS_SET_AFFINITY,
+            abi::SYS_VSPACE_MAP_ANON,
+            abi::SYS_VIRTIO_SETUP_QUEUE,
+            abi::SYS_VIRTIO_NOTIFY,
+            abi::SYS_VIRTIO_READ_ISR,
+            abi::SYS_VIRTIO_GET_STATUS,
+            abi::SYS_VIRTIO_SET_STATUS,
+            abi::SYS_VIRTIO_DMA_MAP,
+            abi::SYS_VIRTIO_DMA_UNMAP,
+            abi::SYS_VIRTIO_BIND,
+            abi::SYS_VIRTIO_ROUNDTRIP_RESULT,
+            abi::SYS_PROCESS_EXIT,
+            abi::SYS_VM_CREATE,
+            abi::SYS_VCPU_CREATE,
+            abi::SYS_VCPU_RUN,
+            abi::SYS_VCPU_PAUSE,
+            abi::SYS_GMEM_MAP,
+            abi::SYS_GMEM_UNMAP,
+            abi::SYS_VM_INJECT_INTERRUPT,
+            abi::SYS_VM_SET_MSR_INTERCEPT,
+            abi::SYS_VM_SET_IO_INTERCEPT,
+            abi::SYS_VM_DERIVE_GMEM,
+            abi::SYS_DMA_DOMAIN_CREATE,
+            abi::SYS_DMA_DOMAIN_QUIESCE,
+            abi::SYS_DMA_MAP,
+            abi::SYS_DMA_UNMAP,
+            abi::SYS_DMA_ATTACH_DEVICE,
+            abi::SYS_DMA_DETACH_DEVICE,
+            abi::SYS_DMA_DOMAIN_GETFAULT,
+            abi::SYS_DEVICE_CLAIM,
+            abi::SYS_VCPU_REGS,
+            abi::SYS_GMEM_MAP_RANGE,
+            abi::SYS_GMEM_MAP_IOMEM,
+            abi::SYS_DEVICE_CFG,
+            abi::SYS_VCPU_KICK,
+            abi::SYS_INTERRUPT_MSI_BIND,
+            abi::SYS_TCB_EXIT_STATUS,
+            abi::SYS_SHAREDFRAME_DERIVE,
+            abi::SYS_SHAREDFRAME_MAP,
+            abi::SYS_SHAREDFRAME_UNMAP,
             abi::SYS_VCPU_SREGS, /* Re-aim (merge-w2-vcpu-sregs-72): A-30-1 armed door 72 */
         ];
         // Distinct numbers — no two armed names claim the same door.
@@ -650,18 +696,28 @@ mod tests {
         // The arithmetic: the floor IS the lowest armed refusal.
         assert_eq!(abi::SYS_ERR_MSI_KIND_ABSENT, u64::MAX - 18);
         assert_eq!(abi::SYS_ERR_IPC_CANCELLED, u64::MAX - 19);
-        assert_eq!(abi::LAPSE_BAND_FLOOR, abi::SYS_ERR_IPC_REPLY_LOST /* Re-aim (merge-corr-ipc-fase3): floor re-pointed — REPLY_LOST (MAX-26) is the new LAPSE_BAND_FLOOR */ /* Re-aim (corr-ipc-fase2): WOULD_BLOCK renumbered to MAX-25 */ /* Re-aim (ipc-fase2): floor re-points to WOULD_BLOCK (MAX-21) */ /* Re-aim (ipc-fase1) */);
+        assert_eq!(
+            abi::LAPSE_BAND_FLOOR,
+            abi::SYS_ERR_IPC_REPLY_LOST /* Re-aim (merge-corr-ipc-fase3): floor re-pointed — REPLY_LOST (MAX-26) is the new LAPSE_BAND_FLOOR */ /* Re-aim (corr-ipc-fase2): WOULD_BLOCK renumbered to MAX-25 */ /* Re-aim (ipc-fase2): floor re-points to WOULD_BLOCK (MAX-21) */ /* Re-aim (ipc-fase1) */
+        );
         // The floor is NOT SYS_ERR_*-prefixed — refusal-alphabet
         // censuses that iterate the SYS_ERR_* names never count it.
         let sha = read_anchor(SHARED_ABI);
-        assert!(sha.contains("pub const LAPSE_BAND_FLOOR: u64 = SYS_ERR_IPC_NO_RECV_SLOTS;") || sha.contains("pub const LAPSE_BAND_FLOOR: u64 = SYS_ERR_IRQ_BOUND;") || sha.contains("pub const LAPSE_BAND_FLOOR: u64 = SYS_ERR_IPC_REPLY_LOST;") /* Re-aim (merge-corr-ipc-fase2): floor re-pointed to WOULD_BLOCK */); /* Re-aim (merge-exp-irq): floor follows the IRQ band tail */ /* Re-aim (ipc-fase1): floor follows the new lowest armed refusal */
-        assert!(sha.contains("pub const LAPSE_BAND_FLOOR: u64 = SYS_ERR_IPC_REPLY_LOST;")); /* Re-aim (corr-ipc-fase2): floor follows WOULD_BLOCK (MAX-25) */ /* Re-aim (ipc-fase2): floor follows WOULD_BLOCK (MAX-21) */ /* Re-aim (ipc-fase1): floor follows the new lowest armed refusal */
+        assert!(
+            sha.contains("pub const LAPSE_BAND_FLOOR: u64 = SYS_ERR_IPC_NO_RECV_SLOTS;")
+                || sha.contains("pub const LAPSE_BAND_FLOOR: u64 = SYS_ERR_IRQ_BOUND;")
+                || sha.contains("pub const LAPSE_BAND_FLOOR: u64 = SYS_ERR_IPC_REPLY_LOST;") /* Re-aim (merge-corr-ipc-fase2): floor re-pointed to WOULD_BLOCK */
+        ); /* Re-aim (merge-exp-irq): floor follows the IRQ band tail */
+ /* Re-aim (ipc-fase1): floor follows the new lowest armed refusal */
+        assert!(sha.contains("pub const LAPSE_BAND_FLOOR: u64 = SYS_ERR_IPC_REPLY_LOST;")); /* Re-aim (corr-ipc-fase2): floor follows WOULD_BLOCK (MAX-25) */
+ /* Re-aim (ipc-fase2): floor follows WOULD_BLOCK (MAX-21) */
+ /* Re-aim (ipc-fase1): floor follows the new lowest armed refusal */
         assert!(sha.contains("pub const fn is_lapse_word"));
         // The four consumer sites carry the post-fix classifier
         // verbatim — the helper call, never a hand-drawn bound.
         let urt = read_anchor(URT);
         assert_eq!(
-// Re-aim (g21): the fileedit lane's gated verb joined (17).
+            // Re-aim (g21): the fileedit lane's gated verb joined (17).
             urt.matches("if is_lapse_word(w) {").count(),
             2,
             "userland_rt's two pull classifiers lost the canonical floor"
@@ -699,8 +755,12 @@ mod tests {
         assert!(abi::is_lapse_word(abi::SYS_ERR_IPC_CANCELLED));
         assert!(abi::is_lapse_word(u64::MAX));
         assert!(abi::is_lapse_word(abi::SYS_ERR_MSI_KIND_ABSENT));
-        assert!(!abi::is_lapse_word(u64::MAX - 27 /* Re-aim (merge-corr-ipc-fase3): below-floor probe — MAX-26 armed (REPLY_LOST) */ /* Re-aim (corr-ipc-fase2): below-floor probe — MAX-25 armed (WOULD_BLOCK) */ /* Re-aim (merge-exp-irq): MAX-21..24 armed IRQ band */));
-        assert!(!abi::is_lapse_word(u64::MAX - 27 /* Re-aim (merge-corr-ipc-fase3): below-floor probe — MAX-26 armed (REPLY_LOST) */ /* Re-aim (corr-ipc-fase2): band extends to MAX-25 — below-floor starts at 26 */ /* Re-aim (ipc-fase2): MAX-21 is now armed (WOULD_BLOCK) */ /* Re-aim (ipc-fase1): MAX-20 is now armed (NO_RECV_SLOTS) */));
+        assert!(!abi::is_lapse_word(
+            u64::MAX - 27 /* Re-aim (merge-corr-ipc-fase3): below-floor probe — MAX-26 armed (REPLY_LOST) */ /* Re-aim (corr-ipc-fase2): below-floor probe — MAX-25 armed (WOULD_BLOCK) */ /* Re-aim (merge-exp-irq): MAX-21..24 armed IRQ band */
+        ));
+        assert!(!abi::is_lapse_word(
+            u64::MAX - 27 /* Re-aim (merge-corr-ipc-fase3): below-floor probe — MAX-26 armed (REPLY_LOST) */ /* Re-aim (corr-ipc-fase2): band extends to MAX-25 — below-floor starts at 26 */ /* Re-aim (ipc-fase2): MAX-21 is now armed (WOULD_BLOCK) */ /* Re-aim (ipc-fase1): MAX-20 is now armed (NO_RECV_SLOTS) */
+        ));
         assert!(!abi::is_lapse_word(crate::d3_contract::D3_OP_DONE));
     }
 
@@ -716,20 +776,36 @@ mod tests {
         assert_eq!(
             tc::TOOL_VERBS,
             [
-                "ls", "cat", "lookup", "ps", "status", "write", "df", "find",
-                "grep", "wc", "head", "tail", "stat", "file", "mem", "memsearch",
-                "edit", "script", "history", // Re-aim (g23): the history recall verb joined (19)
-// Re-aim (g23)
-// Re-aim (g24)
-                "vars", // Re-aim (g24): the var-table read verb joined (20)
+                "ls",
+                "cat",
+                "lookup",
+                "ps",
+                "status",
+                "write",
+                "df",
+                "find",
+                "grep",
+                "wc",
+                "head",
+                "tail",
+                "stat",
+                "file",
+                "mem",
+                "memsearch",
+                "edit",
+                "script",
+                "history", // Re-aim (g23): the history recall verb joined (19)
+                // Re-aim (g23)
+                // Re-aim (g24)
+                "vars",    // Re-aim (g24): the var-table read verb joined (20)
                 "sysinfo", // Re-aim (g25): the sysinfo read verb joined (21)
-                "search", // Re-aim (g26): the tmpfs-content recall verb joined (22)
-                "diff" // Re-aim (g27): the tmpfs line-diff verb joined (23)
+                "search",  // Re-aim (g26): the tmpfs-content recall verb joined (22)
+                "diff"     // Re-aim (g27): the tmpfs line-diff verb joined (23)
             ]
         );
         assert_eq!(
             tc::TOOL_RUN_VERBS,
-            ["write", "append", "rm", "cp", "mv", "mkdir", "touch", "rmdir", "tee"]  /* Re-aim (u38): sed classifies ReadOnly — `sed -i` is a typed refusal, no run arm */
+            ["write", "append", "rm", "cp", "mv", "mkdir", "touch", "rmdir", "tee"] /* Re-aim (u38): sed classifies ReadOnly — `sed -i` is a typed refusal, no run arm */
         );
         // The two alphabets share exactly one name — `write` —
         // gated verb and direct verb (the documented dual).
@@ -771,7 +847,8 @@ mod tests {
         // Conformance's census names the same 16-verb alphabet.
         let cases = read_anchor(CASES);
         assert!(
-            cases.contains("\"wc\", \"head\", \"tail\", \"stat\", \"file\", \"mem\", \"memsearch\""),
+            cases
+                .contains("\"wc\", \"head\", \"tail\", \"stat\", \"file\", \"mem\", \"memsearch\""),
             "conformance census lost the alphabet tail"
         );
     }
@@ -782,8 +859,8 @@ mod tests {
     #[test]
     fn marshal_round_trips() {
         use crate::{
-            assist_contract as ac, console_contract as cc, d3_contract as d3,
-            spawn_contract as sc, vbridge_contract as vb,
+            assist_contract as ac, console_contract as cc, d3_contract as d3, spawn_contract as sc,
+            vbridge_contract as vb,
         };
         // spawn: `class | payload<<32` / split recovers both.
         for (class, payload) in [
@@ -813,7 +890,10 @@ mod tests {
         assert!(d3::d3_vfs_err_reply(bare));
         let typed = d3::d3_vfs_err(d3::D3_VFS_ERR_TOO_MANY_FILES);
         assert_eq!(d3::d3_vfs_err_code(typed), d3::D3_VFS_ERR_TOO_MANY_FILES);
-        assert!(!d3::d3_vfs_is_err(typed), "a typed err word is DATA per F-D3-A-3");
+        assert!(
+            !d3::d3_vfs_is_err(typed),
+            "a typed err word is DATA per F-D3-A-3"
+        );
         assert!(d3::d3_vfs_err_reply(typed));
         // d3: class|payload val codec round-trips.
         let v = d3::d3_vfs_val(d3::D3_VFS_READ_BULK, 0xAABB_CCDD);
@@ -841,7 +921,7 @@ mod tests {
         // is refused (a hello that never declared a real floor does
         // not negotiate); `(0, 9)`/`(0, 0)` land `None` now.
         assert_eq!(ac::assist_negotiate_version(1, 1), Some(1));
-// Re-aim (a-shared-corr): F-SHARED-1-8 — `client_min == 0`
+        // Re-aim (a-shared-corr): F-SHARED-1-8 — `client_min == 0`
         assert_eq!(ac::assist_negotiate_version(0, 9), None);
         assert_eq!(ac::assist_negotiate_version(0, 0), None);
         let _ = ac::ASSIST_OP_HELLO;
@@ -887,36 +967,67 @@ mod tests {
     #[test]
     fn contract_op_bands_disjoint() {
         use crate::{
-            assist_contract as ac, console_contract as cc, d3_contract as d3,
-            spawn_contract as sc,
+            assist_contract as ac, console_contract as cc, d3_contract as d3, spawn_contract as sc,
         };
         let d3_ops = [
-            d3::D3_OP_HELLO, d3::D3_OP_LOAD_RANGE, d3::D3_OP_CHUNK,
-            d3::D3_OP_STORE_CHUNK, d3::D3_OP_STORE_RANGE, d3::D3_OP_DONE,
-            d3::D3_OP_ACK, d3::D3_OP_ERR, d3::D3_OP_NEXT, d3::D3_OP_CLOSE,
-            d3::D3_VFS_HELLO, d3::D3_VFS_OPEN, d3::D3_VFS_READ,
-            d3::D3_VFS_CLOSE, d3::D3_VFS_LS, d3::D3_VFS_STAT,
-            d3::D3_VFS_SEEK, d3::D3_VFS_CREATE, d3::D3_VFS_WRITE,
-            d3::D3_VFS_DELETE, d3::D3_VFS_READ_BULK,
+            d3::D3_OP_HELLO,
+            d3::D3_OP_LOAD_RANGE,
+            d3::D3_OP_CHUNK,
+            d3::D3_OP_STORE_CHUNK,
+            d3::D3_OP_STORE_RANGE,
+            d3::D3_OP_DONE,
+            d3::D3_OP_ACK,
+            d3::D3_OP_ERR,
+            d3::D3_OP_NEXT,
+            d3::D3_OP_CLOSE,
+            d3::D3_VFS_HELLO,
+            d3::D3_VFS_OPEN,
+            d3::D3_VFS_READ,
+            d3::D3_VFS_CLOSE,
+            d3::D3_VFS_LS,
+            d3::D3_VFS_STAT,
+            d3::D3_VFS_SEEK,
+            d3::D3_VFS_CREATE,
+            d3::D3_VFS_WRITE,
+            d3::D3_VFS_DELETE,
+            d3::D3_VFS_READ_BULK,
         ];
         let assist_ops = [
-            ac::ASSIST_OP_HELLO, ac::ASSIST_OP_PROMPT,
-            ac::ASSIST_OP_PROMPT_CHUNK, ac::ASSIST_OP_PROMPT_COMMIT,
-            ac::ASSIST_OP_NEXT, ac::ASSIST_OP_ABORT, ac::ASSIST_OP_RESET,
+            ac::ASSIST_OP_HELLO,
+            ac::ASSIST_OP_PROMPT,
+            ac::ASSIST_OP_PROMPT_CHUNK,
+            ac::ASSIST_OP_PROMPT_COMMIT,
+            ac::ASSIST_OP_NEXT,
+            ac::ASSIST_OP_ABORT,
+            ac::ASSIST_OP_RESET,
             ac::ASSIST_OP_CLOSE,
         ];
         let console_ops = [
-            cc::CONSOLE_OP_HELLO, cc::CONSOLE_OP_WRITE, cc::CONSOLE_OP_READ,
-            cc::CONSOLE_OP_FLUSH, cc::CONSOLE_OP_CLOSE, cc::CONSOLE_OP_ACK,
-            cc::CONSOLE_OP_ERR, cc::CONSOLE_OP_BYTE, cc::CONSOLE_OP_NONE,
+            cc::CONSOLE_OP_HELLO,
+            cc::CONSOLE_OP_WRITE,
+            cc::CONSOLE_OP_READ,
+            cc::CONSOLE_OP_FLUSH,
+            cc::CONSOLE_OP_CLOSE,
+            cc::CONSOLE_OP_ACK,
+            cc::CONSOLE_OP_ERR,
+            cc::CONSOLE_OP_BYTE,
+            cc::CONSOLE_OP_NONE,
         ];
         let spawn_ops = [
-            sc::SPAWN_OP_HELLO, sc::SPAWN_OP_RUN, sc::SPAWN_OP_LIST,
-            sc::SPAWN_OP_STATUS, sc::SPAWN_OP_NEXT, sc::SPAWN_OP_CLOSE,
-            sc::SPAWN_OP_ACK, sc::SPAWN_OP_ERR, sc::SPAWN_OP_DONE,
-            sc::SPAWN_OP_KILL, sc::SPAWN_OP_BUDGET,
+            sc::SPAWN_OP_HELLO,
+            sc::SPAWN_OP_RUN,
+            sc::SPAWN_OP_LIST,
+            sc::SPAWN_OP_STATUS,
+            sc::SPAWN_OP_NEXT,
+            sc::SPAWN_OP_CLOSE,
+            sc::SPAWN_OP_ACK,
+            sc::SPAWN_OP_ERR,
+            sc::SPAWN_OP_DONE,
+            sc::SPAWN_OP_KILL,
+            sc::SPAWN_OP_BUDGET,
             // Re-aim (spawn-runv): the v3 RUNV/ARG pair joins the band.
-            sc::SPAWN_OP_RUNV, sc::SPAWN_OP_ARG,
+            sc::SPAWN_OP_RUNV,
+            sc::SPAWN_OP_ARG,
         ];
         for op in d3_ops {
             assert!((0x30..=0x4A).contains(&op), "D3 op {op:#x} out of band");
@@ -925,10 +1036,14 @@ mod tests {
             assert!((0x50..=0x5e).contains(&op), "ASSIST op {op:#x} out of band");
         }
         for op in console_ops {
-            assert!((0x60..=0x68).contains(&op), "CONSOLE op {op:#x} out of band");
+            assert!(
+                (0x60..=0x68).contains(&op),
+                "CONSOLE op {op:#x} out of band"
+            );
         }
         for op in spawn_ops {
-            assert!((0x70..=0x7C).contains(&op), "SPAWN op {op:#x} out of band"); // Re-aim (spawn-runv)
+            assert!((0x70..=0x7C).contains(&op), "SPAWN op {op:#x} out of band");
+            // Re-aim (spawn-runv)
         }
         // Cross-band disjointness — no op from one family collides
         // with another family's band.
@@ -1035,7 +1150,12 @@ mod tests {
             let l = line.trim();
             if let Some(rest) = l.strip_prefix("pub const ") {
                 if let Some((name, rhs)) = rest.split_once(": u64 = ") {
-                    let rhs = rhs.split("//").next().unwrap_or("").trim().trim_end_matches(';');
+                    let rhs = rhs
+                        .split("//")
+                        .next()
+                        .unwrap_or("")
+                        .trim()
+                        .trim_end_matches(';');
                     kernel_count += 1;
                     assert_eq!(
                         shared.get(name).map(|s| s.as_str()),
@@ -1053,9 +1173,17 @@ mod tests {
         // no longer counts it — its value stays pinned literal-equal
         // (F-SHARED-1-4) by r_shared_corr's alias-equality asserts
         // and r34_4's value check. Net: 220 − 1 = 219.
-                assert_eq!(kernel_count, 238 /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms — verbatim plan_leg delivery */ /* Re-aim (corr-ipc-fase2): fused-tip union census — 231 + 5 exp-irq kernel twins (SYS_IRQ_CONTROL + IRQ band) */ /* Re-aim (ipc-fase2): +3 — NBSEND/NBRECV/WOULD_BLOCK kernel twins */ /* Re-aim (merge-corr-ipc-fase1): +2 ipc-fase1 twin consts fused */ /* Re-aim (merge-corr-w8-dma-bind-widen): +1 A-D1-12 widen row/const */ /* Re-aim (merge-w7-sf-dma-unbind): +1 A-D1-9 unbind row/const *//* Re-aim (ipc-fase1): +2 — SYS_TCB_SET_IPC_BUFFER + SYS_ERR_IPC_NO_RECV_SLOTS twins */ /* Re-aim (merge-w6-sf-dma-program): +1 dma-program twin */ /* Re-aim (merge-w2-sharedframe-d1+sregs): 218 + 3 sharedframe twin consts */ /* Re-aim (merge-w2-vcpu-sregs-72): +44 — SYS_VCPU_SREGS + 41 sreg ids + ops */ /* Re-aim (merge exit-status-1): +7 */, "kernel twin const count drifted");
-// Re-aim (a-shared-corr): +`LAPSE_BAND_FLOOR` (F-SHARED-1-1)
-                assert_eq!(shared.len(), 292 /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms — verbatim plan_leg delivery */ /* Re-aim (corr-ipc-fase2): fused-tip union census — 285 + 5 exp-irq shared twins */ /* Re-aim (ipc-fase2): +3 — SYS_NBSEND/SYS_NBRECV/SYS_ERR_IPC_WOULD_BLOCK twins */ /* Re-aim (merge-corr-ipc-fase1): +2 ipc-fase1 twin consts fused */ /* Re-aim (merge-corr-w8-dma-bind-widen): +1 A-D1-12 widen row/const */ /* Re-aim (merge-w7-sf-dma-unbind): +1 A-D1-9 unbind row/const *//* Re-aim (ipc-fase1): +2 twin consts */ /* Re-aim (merge-w6-sf-dma-program): +1 twin const */ /* Re-aim (merge-w4-bzimage-consumer): +1 twin const at merged tip */ /* Re-aim (merge-w3-sharedframe-dma-bind): +1 — SYS_SHAREDFRAME_DMA_BIND twin const */ /* Re-aim (w3-sharedframe-2mib): +1 — SHAREDFRAME_MAP_HUGE twin const */ /* Re-aim (merge-w2-sharedframe-d1+sregs): 270 + 3 sharedframe consts */ /* Re-aim (merge-w2-vcpu-sregs-72): +44 sregs consts */ /* Re-aim (merge exit-status-1): +7 — exit-status consts join the superset */, "shared ABI const count drifted");
+        assert_eq!(
+            kernel_count,
+            238, /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms — verbatim plan_leg delivery */ /* Re-aim (corr-ipc-fase2): fused-tip union census — 231 + 5 exp-irq kernel twins (SYS_IRQ_CONTROL + IRQ band) */ /* Re-aim (ipc-fase2): +3 — NBSEND/NBRECV/WOULD_BLOCK kernel twins */ /* Re-aim (merge-corr-ipc-fase1): +2 ipc-fase1 twin consts fused */ /* Re-aim (merge-corr-w8-dma-bind-widen): +1 A-D1-12 widen row/const */ /* Re-aim (merge-w7-sf-dma-unbind): +1 A-D1-9 unbind row/const *//* Re-aim (ipc-fase1): +2 — SYS_TCB_SET_IPC_BUFFER + SYS_ERR_IPC_NO_RECV_SLOTS twins */ /* Re-aim (merge-w6-sf-dma-program): +1 dma-program twin */ /* Re-aim (merge-w2-sharedframe-d1+sregs): 218 + 3 sharedframe twin consts */ /* Re-aim (merge-w2-vcpu-sregs-72): +44 — SYS_VCPU_SREGS + 41 sreg ids + ops */ /* Re-aim (merge exit-status-1): +7 */
+            "kernel twin const count drifted"
+        );
+        // Re-aim (a-shared-corr): +`LAPSE_BAND_FLOOR` (F-SHARED-1-1)
+        assert_eq!(
+            shared.len(),
+            293, /* Re-aim (w13-guest-oom): shared ABI const recount 292 -> 293 -- AGENT_MEM_UNTYPED_SLOTS lane twin */ /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms — verbatim plan_leg delivery */ /* Re-aim (corr-ipc-fase2): fused-tip union census — 285 + 5 exp-irq shared twins */ /* Re-aim (ipc-fase2): +3 — SYS_NBSEND/SYS_NBRECV/SYS_ERR_IPC_WOULD_BLOCK twins */ /* Re-aim (merge-corr-ipc-fase1): +2 ipc-fase1 twin consts fused */ /* Re-aim (merge-corr-w8-dma-bind-widen): +1 A-D1-12 widen row/const */ /* Re-aim (merge-w7-sf-dma-unbind): +1 A-D1-9 unbind row/const *//* Re-aim (ipc-fase1): +2 twin consts */ /* Re-aim (merge-w6-sf-dma-program): +1 twin const */ /* Re-aim (merge-w4-bzimage-consumer): +1 twin const at merged tip */ /* Re-aim (merge-w3-sharedframe-dma-bind): +1 — SYS_SHAREDFRAME_DMA_BIND twin const */ /* Re-aim (w3-sharedframe-2mib): +1 — SHAREDFRAME_MAP_HUGE twin const */ /* Re-aim (merge-w2-sharedframe-d1+sregs): 270 + 3 sharedframe consts */ /* Re-aim (merge-w2-vcpu-sregs-72): +44 sregs consts */ /* Re-aim (merge exit-status-1): +7 — exit-status consts join the superset */
+            "shared ABI const count drifted"
+        );
     }
 
     /// (xiii) Struct contracts + generation discipline — boot-info
@@ -1106,8 +1234,7 @@ mod tests {
         // Generation discipline: claim gen is u32 on both ends.
         let own = read_anchor("kernel/src/platform/ownership.rs");
         assert!(
-            own.contains("claim_generation: u32")
-                || own.contains("-> Option<u32>"),
+            own.contains("claim_generation: u32") || own.contains("-> Option<u32>"),
             "ownership's claim-generation width drifted"
         );
         assert!(
@@ -1118,8 +1245,7 @@ mod tests {
         // unique-forever.
         let tcb = read_anchor("kernel/src/sched/tcb.rs");
         assert!(
-            tcb.contains("NEXT_TID.fetch_add(1,")
-                && tcb.contains("NEXT_GENERATION.fetch_add(1,"),
+            tcb.contains("NEXT_TID.fetch_add(1,") && tcb.contains("NEXT_GENERATION.fetch_add(1,"),
             "the tid/generation allocators lost their monotonic fetch_add"
         );
     }
@@ -1152,8 +1278,7 @@ mod tests {
     #[test]
     fn recount_cells_merged_truth() {
         let root = repo_root().join("kernel/src");
-        let (mut files, mut loc, mut unsafe_n, mut asm_n) =
-            (0usize, 0usize, 0usize, 0usize);
+        let (mut files, mut loc, mut unsafe_n, mut asm_n) = (0usize, 0usize, 0usize, 0usize);
         let mut stack = vec![root];
         while let Some(dir) = stack.pop() {
             for e in std::fs::read_dir(&dir).expect("kernel/src unreadable") {
@@ -1174,12 +1299,17 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-// Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-// Re-aim (a-mm-corr)
             // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-           (248, 160_170 /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,170 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr-iommu kernel legs fused at merged tip */ /* Re-aim (w7-linux-guest-init): +158 kernel/src LoC — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): 160_265 -> 160_153 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */ /* Re-aim (w4-bzimage-consumer): +193 — vmx/vmxrun guest-PDPTR/CR0-write machinery */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */ /* Re-aim (class3-r1-corr): +43 kernel/src LoC */ /* Re-aim (merge class-2-r3): recount at merged tip — class3 149,011 + class2-r3 +111 -> 149,122 */ /* Re-aim (class2-r3-corr): +111 kernel/src LoC 149,011 -> 149,122 */ /* Re-aim (merge class-2): recount at merged tip */ /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */ /* Re-aim (class2-r2-corr): +92 kernel/src LoC 148,868 -> 148,960 */ /* Re-aim (a-class2-corr): +115 kernel/src LoC 148,753 -> 148,868 */ /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */ /* Re-aim (w2-sharedframe-d1): +967 kernel/src LoC */ /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 sharedframe_map huge leg + test_create_frame_2m + abi twins */ /* Re-aim (w7-linux-guest-init): +12 unsafe — vmx.rs/vmxrun.rs linux-guest-init legs */ , 638 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-corr-ipc-fase2): union unsafe twins */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +4 unsafe fused onto integ 633 */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */, 141 /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */) /* Re-aim (w4-bzimage-consumer): +11 unsafe — vmx/vmxrun */ /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,561 */, /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-mm-corr) */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */ /* Re-aim (class3-corr): +18 kernel/src LoC 148,993 -> 149,011 (retained-record + timer-arm edits) */ /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 160_265 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 160_265 -> 160_265 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (ipc-fase1): +5 unsafe */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs */ /* Re-aim (ipc-fase1): +1 file kernel/src/ipc/buffer.rs, +1_131 kernel/src LoC, +5 unsafe — IPC-FASE1 buffer/window/checked-ops/deposit-plan */ /* Re-aim (w9-native-halt-console): +186 kernel/src LoC — vm.rs inject doors + vmxrun 0x4016 consume */ /* Re-aim (w9-native-halt-console): +4 unsafe — vmxrun unsafe vmwrite block */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
-            "kernel/src recount drifted off merged truth"
-// Re-aim (a-class-rrc-rev-corr)
+            // Re-aim (a-mm-corr)
+            // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
+            (
+                248,
+                160_188, /* Re-aim (w13-guest-oom): kernel/src recount 160_170 -> 160_188 -- lane legs vm.rs (MAX_GMEM_MAPPINGS + map_leaf print), vmx.rs (pd-ps refusal print), syscall/mod.rs (OOM payload), cap/space.rs (probe-and-stop carve) */ /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,146 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr-iommu kernel legs fused at merged tip */ /* Re-aim (w7-linux-guest-init): +158 kernel/src LoC — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): 160_265 -> 160_153 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */ /* Re-aim (w4-bzimage-consumer): +193 — vmx/vmxrun guest-PDPTR/CR0-write machinery */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */ /* Re-aim (class3-r1-corr): +43 kernel/src LoC */ /* Re-aim (merge class-2-r3): recount at merged tip — class3 149,011 + class2-r3 +111 -> 149,122 */ /* Re-aim (class2-r3-corr): +111 kernel/src LoC 149,011 -> 149,122 */ /* Re-aim (merge class-2): recount at merged tip */ /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */ /* Re-aim (class2-r2-corr): +92 kernel/src LoC 148,868 -> 148,960 */ /* Re-aim (a-class2-corr): +115 kernel/src LoC 148,753 -> 148,868 */ /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */ /* Re-aim (w2-sharedframe-d1): +967 kernel/src LoC */ /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 sharedframe_map huge leg + test_create_frame_2m + abi twins */ /* Re-aim (w7-linux-guest-init): +12 unsafe — vmx.rs/vmxrun.rs linux-guest-init legs */
+                638, /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-corr-ipc-fase2): union unsafe twins */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +4 unsafe fused onto integ 633 */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */
+                141  /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */
+            ), /* Re-aim (w4-bzimage-consumer): +11 unsafe — vmx/vmxrun */ /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,561 */
+            /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-mm-corr) */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */ /* Re-aim (class3-corr): +18 kernel/src LoC 148,993 -> 149,011 (retained-record + timer-arm edits) */ /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 160_265 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 160_265 -> 160_265 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (ipc-fase1): +5 unsafe */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs */ /* Re-aim (ipc-fase1): +1 file kernel/src/ipc/buffer.rs, +1_131 kernel/src LoC, +5 unsafe — IPC-FASE1 buffer/window/checked-ops/deposit-plan */ /* Re-aim (w9-native-halt-console): +186 kernel/src LoC — vm.rs inject doors + vmxrun 0x4016 consume */ /* Re-aim (w9-native-halt-console): +4 unsafe — vmxrun unsafe vmwrite block */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+            "kernel/src recount drifted off merged truth" // Re-aim (a-class-rrc-rev-corr)
         );
     }
 

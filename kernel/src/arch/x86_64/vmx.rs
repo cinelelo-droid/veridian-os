@@ -12,7 +12,7 @@
 // non-Copy. If someone re-adds `#[derive(Copy)]`, compilation fails with
 // E0204.
 
-use crate::mm::address::{DIRECT_MAP_OFFSET, PAGE_SIZE, PhysAddr};
+use crate::mm::address::{PhysAddr, DIRECT_MAP_OFFSET, PAGE_SIZE};
 use crate::mm::pmm::PMM;
 use core::arch::asm;
 use core::sync::atomic::{AtomicU64, Ordering};
@@ -744,6 +744,12 @@ impl Ept {
                 let pd = self.ensure_table(pdpt, pdpt_i, "ept-pd")?;
                 let pd_table = table_mut(pd);
                 if pd_table[pd_i] & (EPT_READ | EPT_WRITE | EPT_EXEC) != 0 {
+                    crate::serial_println!(
+                        "[VMX] pd-ps leaf refused: pd[{}]={:#x} gpa={:#x}",
+                        pd_i,
+                        pd_table[pd_i],
+                        gpa
+                    );
                     return Err(VmxError::BadEptMapping);
                 }
                 pd_table[pd_i] = hpa.as_u64() | bits | memory_type | EPT_PS;

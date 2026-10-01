@@ -247,12 +247,12 @@ mod tests {
         // they read AUTHORITY, not death; only the registry's
         // init-minted WRITE|REVOKE probe survives.
         for (path, slot, calls) in [
-            (REGISTRY, "REGISTRY_PROBE_TCB_SLOT", 6usize), /* Re-aim (registry-lease): +1 NOTIFY_EXIT verify probe */
+            (REGISTRY, "REGISTRY_PROBE_TCB_SLOT", 6usize) /* Re-aim (registry-lease): +1 NOTIFY_EXIT verify probe */ ,
             /* Re-aim (corr-vfs-reap): F-AVS-1 retired vfs's probe —
              * no confirmed-dead oracle exists for a foreign tid on
              * this wire, so the sweep (and the row) is gone. */
             (TMPFS, "DOMAIN_SERVICE_PROBE_TCB_SLOT", 0),
-            (SPAWN_DOOR, "SPAWN_DOOR_PROBE_TCB_SLOT", 0), /* Re-aim (corr-probe-death-siblings): sweep + stale-binding + HELLO reclaim retired */
+            (SPAWN_DOOR, "SPAWN_DOOR_PROBE_TCB_SLOT", 0) /* Re-aim (corr-probe-death-siblings): sweep + stale-binding + HELLO reclaim retired */ ,
         ] {
             let sf = flat(&read_anchor(path));
             assert_eq!(

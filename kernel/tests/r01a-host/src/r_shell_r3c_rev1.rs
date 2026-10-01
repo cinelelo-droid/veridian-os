@@ -96,8 +96,8 @@ mod tests {
         // `$` check now fails closed on the skipped word itself.
         // Re-aim (a-shell-r3c-corr): ReadOnly → Mutating.
         for s in [
-            "x=$(echo a rm tmp:v)",     // subst RHS re-heads to `rm`
-            "x=$v",                      // var RHS re-heads
+            "x=$(echo a rm tmp:v)", // subst RHS re-heads to `rm`
+            "x=$v",                 // var RHS re-heads
             "x=${v}",
             "x=1 y=$(echo a rm tmp:v)", // later assign carries $
             "x=$v echo",                // census sees echo; runs `rm echo`
@@ -128,9 +128,9 @@ mod tests {
         // ── Covered legs — the check fires where it was placed;
         // these MUST hold before and after any fix.
         for s in [
-            "xargs X=$v echo",        // skipped-$ + a following verb
+            "xargs X=$v echo", // skipped-$ + a following verb
             "xargs X=$v rm tmp:x",
-            "x=$v rm tmp:x",          // as-written verb is seen
+            "x=$v rm tmp:x", // as-written verb is seen
             "x=$(echo a) rm tmp:v",
         ] {
             assert_eq!(
@@ -141,11 +141,7 @@ mod tests {
         }
         // Honest non-$ legs stay ReadOnly (var-table sanction,
         // inner-verb recursion, literal skipped assigns).
-        for s in [
-            "xargs X=1",
-            "xargs X=1 echo ok",
-            "x=1",
-        ] {
+        for s in ["xargs X=1", "xargs X=1 echo ok", "x=1"] {
             assert_eq!(
                 tc::script_gate(s),
                 tc::ScriptGate::ReadOnly,
@@ -240,10 +236,8 @@ mod tests {
 
         // consume seat: si > 0 plumbing + fail-closed shapes.
         assert!(
-            tc_src
-                .contains("for (si, stage) in seg.split(|&b| b == 0x01).enumerate()")
-                && tc_src
-                    .contains("script_stage_class(head, &rest[head_end..], si > 0)"),
+            tc_src.contains("for (si, stage) in seg.split(|&b| b == 0x01).enumerate()")
+                && tc_src.contains("script_stage_class(head, &rest[head_end..], si > 0)"),
             "consume-seat plumbing drifted"
         );
         for s in [
@@ -252,7 +246,7 @@ mod tests {
             "cat tmp:f | xargs trap",
             "cat tmp:f | xargs X=1",
             "cat tmp:f | xargs xargs rm",
-            "xargs X=1 rm tmp:v",      // F-1-1a closure holds
+            "xargs X=1 rm tmp:v", // F-1-1a closure holds
             "xargs X=1 eval rm tmp:v",
         ] {
             assert_eq!(
@@ -263,9 +257,20 @@ mod tests {
         }
 
         // re-entry census — re-derived 8/4/4 (def + calls).
-        assert!(sh.matches("dispatch_line(").count() == 8 || sh.matches("dispatch_line(").count() == 9 /* Re-aim (merge u40): +1 pipeline re-entry */, "dispatch_line census drifted");
-        assert_eq!(sh.matches("dispatch(").count(), 4, "dispatch census drifted");
-        assert_eq!(sh.matches("u36_trap_deliver(").count(), 4, "trap-deliver census drifted");
+        assert!(
+            sh.matches("dispatch_line(").count() == 8 || sh.matches("dispatch_line(").count() == 9, /* Re-aim (merge u40): +1 pipeline re-entry */
+            "dispatch_line census drifted"
+        );
+        assert_eq!(
+            sh.matches("dispatch(").count(),
+            4,
+            "dispatch census drifted"
+        );
+        assert_eq!(
+            sh.matches("u36_trap_deliver(").count(),
+            4,
+            "trap-deliver census drifted"
+        );
         assert_eq!(tc_src.matches("dispatch_line(").count(), 0);
         assert_eq!(tc_src.matches("dispatch(").count(), 0);
 
@@ -349,28 +354,26 @@ mod tests {
             .collect();
         assert!(
             mods.last().map(|l| l.trim()) == Some("pub mod r_shell_r3c_rev1;")
-                || mods.last().map(|l| l.trim()) == Some("pub mod r_shell_r3cc_rev1;") /* Re-aim (shell-r3cc-rev-1) */ || /* Re-aim (shell-ro-gate-rev-1) */ mods.last().map(|l| l.trim()) == Some("pub mod r_shell_ro_gate_rev1;") || mods.last().is_some_and(|l| crate::successor_admits(l.trim())) /* Re-aim (merge u40) */,
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_shell_r3cc_rev1;") /* Re-aim (shell-r3cc-rev-1) */ || /* Re-aim (shell-ro-gate-rev-1) */ mods.last().map(|l| l.trim()) == Some("pub mod r_shell_ro_gate_rev1;") || mods.last().is_some_and(|l| crate::successor_admits(l.trim())), /* Re-aim (merge u40) */
             "own mod is not lib.rs's last"
-        
         );
         assert!(
-            lib.rfind("pub mod r_shell_r3_rev1;").expect("r_shell_r3_rev1 mod missing")
-                < lib.rfind("pub mod r_shell_r3c_rev1;").expect("own mod missing"),
+            lib.rfind("pub mod r_shell_r3_rev1;")
+                .expect("r_shell_r3_rev1 mod missing")
+                < lib
+                    .rfind("pub mod r_shell_r3c_rev1;")
+                    .expect("own mod missing"),
             "r_shell_r3c_rev1 must land AFTER r_shell_r3_rev1"
         );
 
         let ledger = u_ledger();
-        let mut rows: Vec<&str> = ledger
-            .lines()
-            .filter(|l| l.starts_with("| "))
-            .collect();
+        let mut rows: Vec<&str> = ledger.lines().filter(|l| l.starts_with("| ")).collect();
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
         // Re-aim (a-shell-r3c-corr): the corrective appended its own
         // row — own row resolved by prefix, the last row is the
         // corrective's; field-check whichever successor tails own.
-        let own_row = if last.starts_with("| shell-r3c-rev-1 |")
-            {
+        let own_row = if last.starts_with("| shell-r3c-rev-1 |") {
             last
         } else {
             assert!(
@@ -423,13 +426,23 @@ mod tests {
         ] {
             assert!(own_row.contains(m), "| shell-r3c-rev-1 | row missing {m}");
         }
-        for r in ["| shell-r3-rev-1 |", "| a-shell-r3-corr |", "| g22-r3-corr |"] {
+        for r in [
+            "| shell-r3-rev-1 |",
+            "| a-shell-r3-corr |",
+            "| g22-r3-corr |",
+        ] {
             assert!(rows.iter().any(|x| x.starts_with(r)), "{r} ledger row lost");
         }
 
         assert!(anchor_path(SIDECAR).exists(), "sidecar missing");
         let sc = read_anchor(SIDECAR);
-        for m in ["TIMESTAMP:", "BASE:", "BRANCH: rev/shell-r3c", "GATES:", "VERDICT:"] {
+        for m in [
+            "TIMESTAMP:",
+            "BASE:",
+            "BRANCH: rev/shell-r3c",
+            "GATES:",
+            "VERDICT:",
+        ] {
             assert!(sc.contains(m), "sidecar missing `{m}`");
         }
         // The corrective's artifacts stay.
@@ -451,11 +464,14 @@ mod tests {
     #[test]
     fn production_zero_drift() {
         for (f, lines) in [
-            (SHELL, 17_230usize /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */ /* Re-aim (shell-surface-r1-corr): +205 — F-SS-1..5 closures + n-notes */ /* Re-aim (shell-envp-r1): +85 export mark + bind gate */ /* Re-aim (shell-envp-r2): +20 — run name/argv wire gate + u19_list mark */ /* Re-aim (shell-envp): +45 envp staging */ /* Re-aim (pm-wait): +71 — run wait readback + verdict */ /* Re-aim (merge spawn-runv): +18 RUNV merged */) /* Re-aim (tmpfs-exec): +128 — chmod verb + fs_attr + ATTR run gate */ /* Re-aim (merge shellverbs-1): union — class2 +5 SHELL/+5 RUNTIME, shellverbs +19 SHELL/+17 TOOLCALL */ /* Re-aim (a-class2-corr): 16_616 -> 16_621 — SHELL_VARS_MAX pin */ /* Re-aim (shellverbs-r1-corr): F-SV1-1/2/3 */ /* Re-aim (merge u40): +957 */ /* Re-aim (merge shell-r3) */, /* Re-aim (a-shell-r3cc-corr): SCRIPT_RO gate + exec_script_ro */ /* Re-aim (a-shell-ro-gate-corr): +51 for-var restore */ /*  Re-aim (spawn-runv): +18 run→RUNV  */
-
-            (TOOLCALL, 3_660usize) /* Re-aim (merge shellverbs-1): union — class2 +5 SHELL/+5 RUNTIME, shellverbs +19 SHELL/+17 TOOLCALL */ /* Re-aim (shellverbs-r1-corr): F-SV1-1/2/3 */ /* Re-aim (merge g27): +100 diff verb */ /* Re-aim (merge u40): +6 */ /* Re-aim (merge shell-r3) */, /* Re-aim (a-shell-r3cc-corr): RO table + `)`-consume + Mutating installs */
-            (RUNTIME, 3_966usize) /* Re-aim (userland-rt-r1): +18 — F-AURT-2 masked decode + FAULTED census */ /* Re-aim (merge shellverbs-1): union — class2 +5 SHELL/+5 RUNTIME, shellverbs +19 SHELL/+17 TOOLCALL */ /* Re-aim (a-class2-corr): 3_943 -> 3_948 — TOOL_WIN_MAX tie */ /* Re-aim (merge g27): +264 exec_diff */ /* Re-aim (merge shell-r3) */, /* Re-aim (a-shell-r3cc-corr): exec_script_ro leg */
-
+            (
+                SHELL,
+                17_230usize, /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */ /* Re-aim (shell-surface-r1-corr): +205 — F-SS-1..5 closures + n-notes */ /* Re-aim (shell-envp-r1): +85 export mark + bind gate */ /* Re-aim (shell-envp-r2): +20 — run name/argv wire gate + u19_list mark */ /* Re-aim (shell-envp): +45 envp staging */ /* Re-aim (pm-wait): +71 — run wait readback + verdict */ /* Re-aim (merge spawn-runv): +18 RUNV merged */
+            ), /* Re-aim (tmpfs-exec): +128 — chmod verb + fs_attr + ATTR run gate */ /* Re-aim (merge shellverbs-1): union — class2 +5 SHELL/+5 RUNTIME, shellverbs +19 SHELL/+17 TOOLCALL */ /* Re-aim (a-class2-corr): 16_616 -> 16_621 — SHELL_VARS_MAX pin */ /* Re-aim (shellverbs-r1-corr): F-SV1-1/2/3 */ /* Re-aim (merge u40): +957 */ /* Re-aim (merge shell-r3) */
+            /* Re-aim (a-shell-r3cc-corr): SCRIPT_RO gate + exec_script_ro */ /* Re-aim (a-shell-ro-gate-corr): +51 for-var restore */ /*  Re-aim (spawn-runv): +18 run→RUNV  */
+            (TOOLCALL, 3_660usize) /* Re-aim (merge shellverbs-1): union — class2 +5 SHELL/+5 RUNTIME, shellverbs +19 SHELL/+17 TOOLCALL */ /* Re-aim (shellverbs-r1-corr): F-SV1-1/2/3 */ /* Re-aim (merge g27): +100 diff verb */ /* Re-aim (merge u40): +6 */ /* Re-aim (merge shell-r3) */
+            /* Re-aim (a-shell-r3cc-corr): RO table + `)`-consume + Mutating installs */ ,
+            (RUNTIME, 3_966usize) /* Re-aim (userland-rt-r1): +18 — F-AURT-2 masked decode + FAULTED census */ /* Re-aim (merge shellverbs-1): union — class2 +5 SHELL/+5 RUNTIME, shellverbs +19 SHELL/+17 TOOLCALL */ /* Re-aim (a-class2-corr): 3_943 -> 3_948 — TOOL_WIN_MAX tie */ /* Re-aim (merge g27): +264 exec_diff */ /* Re-aim (merge shell-r3) */ /* Re-aim (a-shell-r3cc-corr): exec_script_ro leg */ ,
         ] {
             let src = read_anchor(f);
             assert_eq!(

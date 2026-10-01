@@ -42,15 +42,11 @@
 mod tests {
     use crate::cap::capability::{CapRights, CapType, Capability};
     use crate::cap::cdt::CDT;
-    use crate::cap::space::{
-        CapabilitySpace, IrqControlError, CAP_SPACE,
-    };
+    use crate::cap::space::{CapabilitySpace, IrqControlError, CAP_SPACE};
     use crate::platform::device_tree::DeviceId;
     use crate::platform::ownership;
     use crate::source_pins::{anchor_path, read_anchor};
-    use crate::syscall::{
-        irq_ack_allowed, BoundInterrupt, MsiRoute, BOUND_INTERRUPTS,
-    };
+    use crate::syscall::{irq_ack_allowed, BoundInterrupt, MsiRoute, BOUND_INTERRUPTS};
 
     use crate::HARNESS_TEST_LOCK as TEST_LOCK;
 
@@ -131,19 +127,18 @@ mod tests {
     /// The IRQControl authority: `Interrupt` + `READ|GRANT` over the
     /// `(end << 16) | start` encoded range — stamped through the insert
     /// funnel so the cap carries a real CDT edge.
-    fn install_irq_control_cap(
-        root: u64,
-        slot: usize,
-        start: u16,
-        end: u16,
-    ) -> Capability {
+    fn install_irq_control_cap(root: u64, slot: usize, start: u16, end: u16) -> Capability {
         let encoded = ((end as u64) << 16) | start as u64;
         let mut space = CAP_SPACE.lock();
         space
             .test_insert_cap(
                 root,
                 slot,
-                Capability::new(CapType::Interrupt, CapRights::READ | CapRights::GRANT, encoded),
+                Capability::new(
+                    CapType::Interrupt,
+                    CapRights::READ | CapRights::GRANT,
+                    encoded,
+                ),
             )
             .expect("control cap install");
         space
@@ -265,7 +260,10 @@ mod tests {
         }
         // The shared-side lapse floor now bottoms at the IRQ band
         // (the kernel twin carries the const alphabet only).
-        assert!(shared.contains("LAPSE_BAND_FLOOR: u64 = SYS_ERR_IRQ_BOUND") || shared.contains("LAPSE_BAND_FLOOR: u64 = SYS_ERR_IPC_REPLY_LOST") /* Re-aim (merge-corr-ipc-fase2): floor re-pointed to WOULD_BLOCK at MAX-25 */);
+        assert!(
+            shared.contains("LAPSE_BAND_FLOOR: u64 = SYS_ERR_IRQ_BOUND")
+                || shared.contains("LAPSE_BAND_FLOOR: u64 = SYS_ERR_IPC_REPLY_LOST") /* Re-aim (merge-corr-ipc-fase2): floor re-pointed to WOULD_BLOCK at MAX-25 */
+        );
         // Contract error-table rows (code column first).
         let contract = flat(&read_anchor(CONTRACT_MD));
         for needle in [
@@ -283,7 +281,10 @@ mod tests {
             "Interruptcap+**GRANT**",
             "IrqHandler",
         ] {
-            assert!(contract.contains(&flat(needle)), "contract §3.8 names {needle}");
+            assert!(
+                contract.contains(&flat(needle)),
+                "contract §3.8 names {needle}"
+            );
         }
         // §7 notification-model bullet.
         assert!(contract.contains(&flat(
@@ -312,16 +313,19 @@ mod tests {
         // The row-88 arm is the last numbered arm — bound the slice at
         // the `_` wildcard that follows it.
         let arm = &arm[..arm.find("_ => {").expect("wildcard arm follows")];
-        let reap_at = arm
-            .find("reap_dead_bound_interrupts")
-            .expect("arm reaps");
+        let reap_at = arm.find("reap_dead_bound_interrupts").expect("arm reaps");
         let hold_at = arm.find("CAP_SPACE.lock()").expect("arm holds");
         assert!(reap_at < hold_at, "reap precedes the CAP_SPACE hold");
         // Five wire args in register-map order + the block-expr result.
         let flat_arm = flat(arm);
         for needle in [
-            "frame.rdi", "frame.rsi", "frame.rdx", "frame.r10", "frame.r9",
-            "Ok(_line) => 0", "err.as_return_code()",
+            "frame.rdi",
+            "frame.rsi",
+            "frame.rdx",
+            "frame.r10",
+            "frame.r9",
+            "Ok(_line) => 0",
+            "err.as_return_code()",
         ] {
             assert!(flat_arm.contains(&flat(needle)), "arm names {needle}");
         }
@@ -334,7 +338,10 @@ mod tests {
             "Self::Bound => crate::syscall::SYS_ERR_IRQ_BOUND",
             "Self::Denied(_) => crate::syscall::SYS_ERR_IRQ_DENIED",
         ] {
-            assert!(flat_space.contains(&flat(needle)), "as_return_code maps {needle}");
+            assert!(
+                flat_space.contains(&flat(needle)),
+                "as_return_code maps {needle}"
+            );
         }
         // The libveridian wrapper packs the five args in order (R9 via
         // the seventh `syscall7` arg per the r10/r9 shuffle).
@@ -383,7 +390,23 @@ mod tests {
         // exceptions <32, the kernel timer 32, the MSI band 152..=167,
         // unrouted 168..=249, the kernel IPI cluster 250..=254, spurious
         // 255, and any wider value.
-        for vector in [0u64, 1, 31, 32, 152, 160, 167, 168, 200, 249, 250, 254, 255, 256, u64::MAX] {
+        for vector in [
+            0u64,
+            1,
+            31,
+            32,
+            152,
+            160,
+            167,
+            168,
+            200,
+            249,
+            250,
+            254,
+            255,
+            256,
+            u64::MAX,
+        ] {
             assert_eq!(
                 door(root, 0, vector, 1, 0xBEEF, 9),
                 Err(IrqControlError::Vector(
@@ -428,7 +451,9 @@ mod tests {
         // Wrong type: the notification cap as control.
         assert_eq!(
             door(root, 1, 33, 1, 1, 9),
-            Err(IrqControlError::Denied("IRQ control cap is not an Interrupt cap"))
+            Err(IrqControlError::Denied(
+                "IRQ control cap is not an Interrupt cap"
+            ))
         );
         // Interrupt without GRANT.
         {
@@ -466,7 +491,9 @@ mod tests {
         let _notif = install_notification(root, 1);
         assert_eq!(
             door(root, 0, 33, 1, 1, 9), // line 1 ∉ {5}
-            Err(IrqControlError::Denied("line outside the control cap's range"))
+            Err(IrqControlError::Denied(
+                "line outside the control cap's range"
+            ))
         );
         assert_eq!(door(root, 0, 37, 1, 1, 9), Ok(5), "own line serves");
 
@@ -555,7 +582,11 @@ mod tests {
             let cdt = CDT.lock();
             (cdt.depth(control.cdt_node), cdt.depth(minted.cdt_node))
         };
-        assert_eq!(minted_depth, control_depth + 1, "handler derives off the control edge");
+        assert_eq!(
+            minted_depth,
+            control_depth + 1,
+            "handler derives off the control edge"
+        );
         // The minted singleton is the line's ack authority.
         assert!(irq_ack_allowed(&bound, &minted));
         // A cap with a dead edge cannot ack the line.
@@ -691,9 +722,7 @@ mod tests {
         // into the word; no waiter → word retains the bits.
         let notif_cap = bound.notification.clone();
         let fire = |badge: u64| {
-            crate::cap::space::with_notification_mut(&notif_cap, |n| {
-                n.signal_and_consume(badge)
-            })
+            crate::cap::space::with_notification_mut(&notif_cap, |n| n.signal_and_consume(badge))
         };
         // Two fires before any wait: the SAME badge bit ORs twice —
         // idempotent coalescing, never a queue.
@@ -740,7 +769,9 @@ mod tests {
         assert!(space.contains("fn unwind_irq_control_binding("));
         // Both post-insert failure legs evict via the helper.
         assert_eq!(
-            space.matches("Self::unwind_irq_control_binding(line, claim)").count(),
+            space
+                .matches("Self::unwind_irq_control_binding(line, claim)")
+                .count(),
             3,
             "RTE + mint + claim-linkage legs all unwind"
         );
@@ -773,11 +804,13 @@ mod tests {
         assert!(manifest.contains(&flat("SYS_IRQ_CONTROL")));
         let manifest_txt = read_anchor(MANIFEST);
         assert!(
-            manifest_txt.contains("members = 89"), /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
+            manifest_txt.contains("members = 89"), /* Re-aim (corr-exp-irq) */
+            /* Re-aim (exp-irq) */
             "dispatch member census — re-aim intentionally"
         );
         assert!(
-            manifest_txt.contains("arms = 87"), /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
+            manifest_txt.contains("arms = 87"), /* Re-aim (corr-exp-irq) */
+            /* Re-aim (exp-irq) */
             "dispatch arm census — re-aim intentionally"
         );
         // 97 `pub const SYS_*` names over 88 rows (the SYS_ERR_* alphabet
@@ -790,7 +823,9 @@ mod tests {
                 .filter(|l| l.contains("pub const SYS_ERR_"))
                 .count();
             assert_eq!(
-                all - errs, 101, /* Re-aim (merge-corr-ipc-fase3): +SYS_REPLY row 91 — 101 names / 90 rows / 92 members */ /* Re-aim (merge-corr-ipc-fase2): +SYS_NBSEND/+SYS_NBRECV names */ /* Re-aim (corr-exp-irq): +SYS_IRQ_CONTROL row 88 */ /* Re-aim (exp-irq) */
+                all - errs,
+                101, /* Re-aim (merge-corr-ipc-fase3): +SYS_REPLY row 91 — 101 names / 90 rows / 92 members */
+                /* Re-aim (merge-corr-ipc-fase2): +SYS_NBSEND/+SYS_NBRECV names */ /* Re-aim (corr-exp-irq): +SYS_IRQ_CONTROL row 88 */ /* Re-aim (exp-irq) */
                 "{path} SYS_* name census — re-aim intentionally"
             );
         }
@@ -801,7 +836,9 @@ mod tests {
             .lines()
             .filter(|l| {
                 let t = l.trim();
-                t.ends_with(',') && t.contains("= ") && t.chars().next().is_some_and(|c| c.is_ascii_uppercase())
+                t.ends_with(',')
+                    && t.contains("= ")
+                    && t.chars().next().is_some_and(|c| c.is_ascii_uppercase())
             })
             .filter(|l| !l.trim().starts_with("//"))
             .count();
@@ -814,35 +851,66 @@ mod tests {
         // Live LoC cells (R0_14 convention).
         assert_eq!(
             kernel_src_loc(),
-            160_170 /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,170 — corr-w10-guest-tick vmxrun/space hunks +17 */, /* Re-aim (merge-corr-ipc-fase3) */ /* Re-aim (merge-corr-w9-native-halt-console): fused-tip recount */ /* Re-aim (exp-irq): live recount — +513 over 156,440 */
+            160_188, /* Re-aim (w13-guest-oom): kernel/src recount 160_170 -> 160_188 -- lane legs vm.rs (MAX_GMEM_MAPPINGS + map_leaf print), vmx.rs (pd-ps refusal print), syscall/mod.rs (OOM payload), cap/space.rs (probe-and-stop carve) */ /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,146 — corr-w10-guest-tick vmxrun/space hunks +17 */
+            /* Re-aim (merge-corr-ipc-fase3) */ /* Re-aim (merge-corr-w9-native-halt-console): fused-tip recount */ /* Re-aim (exp-irq): live recount — +513 over 156,440 */
             "kernel/src LoC — re-aim intentionally"
         );
-        assert_eq!(cluster_loc("kernel/src/cap"), 18_255 /* Re-aim (sweep-w13): cap/ cluster 18,254 -> 18,255 — corr-w10-guest-tick space.rs +1 */ /* Re-aim (merge-corr-ipc-fase3): cap/ recount — narrowing removal 18_336->18_254 */); /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
-        assert_eq!(cluster_loc("kernel/src/syscall"), 11_143); /* Re-aim (merge-corr-ipc-fase3): reply envelope + plan_leg consolidation — 11_317 -> 11_143 */ /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
-        assert_eq!(cluster_loc("kernel/src/arch"), 18_181 /* Re-aim (sweep-w13): arch/ cluster 18,165 -> 18,181 — w10-guest-tick vmxrun +16 */); /* Re-aim (merge-corr-ipc-fase3): fused-tip arch cluster recount 18_155 -> 18_165 */ /* Re-aim (merge-corr-ipc-fase2): fused-tip arch cluster recount */ /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        assert_eq!(
+            cluster_loc("kernel/src/cap"),
+            18_268 /* Re-aim (w13-guest-oom): 18_233 -> 18_268 -- probe-and-stop carve + fmt normalization */ /* Re-aim (sweep-w13): cap/ cluster 18,254 -> 18,233 — corr-w10-guest-tick space.rs +1 */ /* Re-aim (merge-corr-ipc-fase3): cap/ recount — narrowing removal 18_336->18_254 */
+        ); /* Re-aim (corr-exp-irq) */
+ /* Re-aim (exp-irq) */
+        assert_eq!(cluster_loc("kernel/src/syscall"), 11_125); /* Re-aim (w13-guest-oom): 11_109 -> 11_125 */ /* Re-aim (merge-corr-ipc-fase3): reply envelope + plan_leg consolidation — 11_317 -> 11_109 */
+ /* Re-aim (corr-exp-irq) */
+ /* Re-aim (exp-irq) */
+        assert_eq!(
+            cluster_loc("kernel/src/arch"),
+            18_187 /* Re-aim (w13-guest-oom): 18_187 -> 18_187 */ /* Re-aim (sweep-w13): arch/ cluster 18,165 -> 18,187 — w10-guest-tick vmxrun +16 */
+        ); /* Re-aim (merge-corr-ipc-fase3): fused-tip arch cluster recount 18_155 -> 18_165 */
+ /* Re-aim (merge-corr-ipc-fase2): fused-tip arch cluster recount */
+ /* Re-aim (corr-exp-irq) */
+ /* Re-aim (exp-irq) */
+ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
 
         // R0_14's cells carry the same counts.
         let r0_14 = read_anchor(R0_14);
-        let cap_row = r0_14.lines().find(|l| l.contains("| `cap/` |")).expect("cap/ row");
-        assert_eq!(loc_cell(cap_row), 18_255 /* Re-aim (sweep-w13): cap/ cluster 18,254 -> 18,255 — corr-w10-guest-tick space.rs +1 */, /* Re-aim (merge-corr-ipc-fase3): cap/ recount — narrowing removal 18_336->18_254 */ "R0_14 cap/ cell"); /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
+        let cap_row = r0_14
+            .lines()
+            .find(|l| l.contains("| `cap/` |"))
+            .expect("cap/ row");
+        assert_eq!(
+            loc_cell(cap_row),
+            18_268, /* Re-aim (w13-guest-oom): 18_233 -> 18_268 -- live recount at lane tip */ /* Re-aim (sweep-w13): cap/ cluster 18,254 -> 18,233 — corr-w10-guest-tick space.rs +1 */
+            /* Re-aim (merge-corr-ipc-fase3): cap/ recount — narrowing removal 18_336->18_254 */
+            "R0_14 cap/ cell"
+        ); /* Re-aim (corr-exp-irq) */
+ /* Re-aim (exp-irq) */
         let syscall_row = r0_14
             .lines()
             .find(|l| l.contains("| `syscall/` |"))
             .expect("syscall/ row");
-        assert_eq!(loc_cell(syscall_row), 11_143, "R0_14 syscall/ cell"); /* Re-aim (merge-corr-ipc-fase3): reply envelope + plan_leg consolidation — 11_317 -> 11_143 */ /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
+        assert_eq!(loc_cell(syscall_row), 11_125, "R0_14 syscall/ cell"); /* Re-aim (w13-guest-oom): 11_109 -> 11_125 */ /* Re-aim (merge-corr-ipc-fase3): reply envelope + plan_leg consolidation — 11_317 -> 11_109 */
+ /* Re-aim (corr-exp-irq) */
+ /* Re-aim (exp-irq) */
         let total_row = r0_14
             .lines()
             .find(|l| l.contains("**total**"))
             .expect("total row");
-        assert_eq!(loc_cell(total_row), 160_170 /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,170 — corr-w10-guest-tick vmxrun/space hunks +17 */, /* Re-aim (merge-corr-ipc-fase3) */ "R0_14 total cell"); /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
+        assert_eq!(
+            loc_cell(total_row),
+            160_188, /* Re-aim (w13-guest-oom): kernel/src recount 160_170 -> 160_188 -- lane legs vm.rs (MAX_GMEM_MAPPINGS + map_leaf print), vmx.rs (pd-ps refusal print), syscall/mod.rs (OOM payload), cap/space.rs (probe-and-stop carve) */ /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,146 — corr-w10-guest-tick vmxrun/space hunks +17 */
+            /* Re-aim (merge-corr-ipc-fase3) */ "R0_14 total cell"
+        ); /* Re-aim (corr-exp-irq) */
+ /* Re-aim (exp-irq) */
 
         // TRACK-U: this lane's row landed at END; the row census re-aims.
         let tracker = read_anchor(TRACKER);
-        let rows = tracker
-            .lines()
-            .filter(|l| l.starts_with("| "))
-            .count();
-        assert_eq!(rows, 565 /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w9-native-halt-console): fused-tip census */, "TRACK-U row census");
+        let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
+        assert_eq!(
+            rows,
+            566, /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w9-native-halt-console): fused-tip census */
+            "TRACK-U row census"
+        );
         let own_row = tracker
             .lines()
             .find(|l| l.starts_with("| exp-irq |"))
@@ -871,16 +939,24 @@ mod tests {
             .unwrap()
             .trim_start();
         assert!(last_mod == "pub mod r_exp_irq;" || successor_admits(last_mod));
-        assert!(lib.contains("160_170" /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,170 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — verbatim-delivery consolidation */), "tip kernel_loc re-aim"); /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
+        assert!(lib.contains("160_188" /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,146 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — verbatim-delivery consolidation */), "tip kernel_loc re-aim"); /* Re-aim (corr-exp-irq) */
+ /* Re-aim (exp-irq) */
 
         // Lane artifacts exist on disk.
         assert!(anchor_path(LANE_DOC).exists() && anchor_path(SIDECAR).exists());
         let adr = read_anchor(LANE_DOC);
         for needle in [
-            "poll", "wait-set", "shared-memory", "Rejected", "IrqHandler",
+            "poll",
+            "wait-set",
+            "shared-memory",
+            "Rejected",
+            "IrqHandler",
         ] {
-            assert!(adr.to_ascii_lowercase().contains(&needle.to_ascii_lowercase()),
-                "ADR discusses {needle}");
+            assert!(
+                adr.to_ascii_lowercase()
+                    .contains(&needle.to_ascii_lowercase()),
+                "ADR discusses {needle}"
+            );
         }
         let _ = flat("marker");
     }

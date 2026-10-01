@@ -62,10 +62,7 @@ mod tests {
         for mark in ["## Carries", "## Carried", "### Carries"] {
             if plan.contains(mark) {
                 let tail = &plan[plan.find(mark).unwrap()..];
-                let end = tail
-                    .find("\n## ")
-                    .map(|i| &tail[..i])
-                    .unwrap_or(tail);
+                let end = tail.find("\n## ").map(|i| &tail[..i]).unwrap_or(tail);
                 return end.to_string();
             }
         }
@@ -124,9 +121,7 @@ mod tests {
                     let bytes = std::fs::read(&p).expect("rs unreadable");
                     loc += bytes.iter().filter(|&&b| b == b'\n').count();
                     for line in bytes.split(|&b| b == b'\n') {
-                        let has = |needle: &[u8]| {
-                            line.windows(needle.len()).any(|w| w == needle)
-                        };
+                        let has = |needle: &[u8]| line.windows(needle.len()).any(|w| w == needle);
                         if has(b"unsafe fn") || has(b"unsafe {") || has(b"unsafe impl") {
                             unsafe_lines += 1;
                         }
@@ -155,19 +150,19 @@ mod tests {
     /// row without a `(Re-dispositioned`/`(Landed`/`(Named` tail or
     /// an explicit in-flight/recorded verdict.
     #[test]
-/// Re-aim (a-arch-corr): the nine F-ARCH-1-1..9 fixes carry
-/// Re-aim (arch-r1-corr): the six F-ARCH-REV-1-1..6 fixes carry
-/// Re-aim (a-boot-corr): the F-BOOT-1-1..12 fixes carry +209 LoC
-/// Re-aim (a-comp-corr): the four F-COMP-1-* fixes carry +126
-/// Re-aim (boot-r1-corr): the F-BOOT-REV-1-1 checked-mul mirror
-/// Re-aim (comp-r1-corr): the three REV-COMP-1 fixes carry +50
-/// Re-aim (ulib-r1-corr-merge): comp-r1-corr +50 →144,149/560; the F-ULIB-REV-1-1..4 dispositions then carry
-/// Re-aim (a-sys-corr): +115 — `syscall/mod.rs` +108, `sched/` +5,
-/// Re-aim (a-ipc-corr): the F-IPC-1-* fixes carry +363
-/// Re-aim (ipc-r1-corr): the F-IPC-REV-1-1 fastpath chained-pick
-/// Re-aim (a-vmm-corr): the F-VMM-1-* fixes carry +325 LoC /
-/// Re-aim (tcb-r1-corr): the demote-arm dying consult +
-/// Re-aim (a-iommu-corr): the F-IOMMU-1-* fixes carry +489 LoC /
+    /// Re-aim (a-arch-corr): the nine F-ARCH-1-1..9 fixes carry
+    /// Re-aim (arch-r1-corr): the six F-ARCH-REV-1-1..6 fixes carry
+    /// Re-aim (a-boot-corr): the F-BOOT-1-1..12 fixes carry +209 LoC
+    /// Re-aim (a-comp-corr): the four F-COMP-1-* fixes carry +126
+    /// Re-aim (boot-r1-corr): the F-BOOT-REV-1-1 checked-mul mirror
+    /// Re-aim (comp-r1-corr): the three REV-COMP-1 fixes carry +50
+    /// Re-aim (ulib-r1-corr-merge): comp-r1-corr +50 →144,149/560; the F-ULIB-REV-1-1..4 dispositions then carry
+    /// Re-aim (a-sys-corr): +115 — `syscall/mod.rs` +108, `sched/` +5,
+    /// Re-aim (a-ipc-corr): the F-IPC-1-* fixes carry +363
+    /// Re-aim (ipc-r1-corr): the F-IPC-REV-1-1 fastpath chained-pick
+    /// Re-aim (a-vmm-corr): the F-VMM-1-* fixes carry +325 LoC /
+    /// Re-aim (tcb-r1-corr): the demote-arm dying consult +
+    /// Re-aim (a-iommu-corr): the F-IOMMU-1-* fixes carry +489 LoC /
     fn every_carries_row_marked() {
         let plan = read_anchor(PLAN);
         let sec = carries_section(&plan);
@@ -177,11 +172,7 @@ mod tests {
             if row.len() < 3 || row[0] == "Carry" {
                 continue;
             }
-            assert!(
-                row_is_marked(row),
-                "unmarked carry row: {}",
-                row[0]
-            );
+            assert!(row_is_marked(row), "unmarked carry row: {}", row[0]);
         }
         // The plan-time set: every row from the ratified table carries
         // the literal re-disposition tail.
@@ -217,7 +208,11 @@ mod tests {
             .into_iter()
             .find(|r| r[0].contains("A-42-1-2"))
             .expect("plan missing the A-42-1-2 row");
-        for s in ["Landed at 42.6", "stale-with-named-tails", "HYPERVISOR_STATE"] {
+        for s in [
+            "Landed at 42.6",
+            "stale-with-named-tails",
+            "HYPERVISOR_STATE",
+        ] {
             assert!(
                 row.iter().any(|c| c.contains(s)),
                 "A-42-1-2 row missing: {s}"
@@ -298,7 +293,10 @@ mod tests {
             "sanctioned",
             "context-register residual",
         ] {
-            assert!(r234.iter().any(|c| c.contains(s)), "A-G1-2/3/4 missing: {s}");
+            assert!(
+                r234.iter().any(|c| c.contains(s)),
+                "A-G1-2/3/4 missing: {s}"
+            );
         }
     }
 
@@ -377,26 +375,26 @@ mod tests {
     #[test]
     fn inventory_counts_rederive_in_pin() {
         let (files, loc, uns, asm) = recount_kernel_src();
-// Re-aim (cnode-r1-corr): +19 comment lines on the three
-// Re-aim (iommu-r1-corr): +66 LoC iommu/ delta (no unsafe/asm)
-// Re-aim (a-lo-corr merge): 246 files / 146,500 — the doc
-// Re-aim (a-pci-corr): +73 kernel/src LoC — 160_265 -> 146,573.
-// Re-aim (a-plat-corr): +74 kernel/src LoC — 146,573 -> 146,647.
-// Re-aim (plat-wire-1): +710 kernel/src LoC — 160_265 -> 147,380 (merged truth).
-// Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
-// Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-// Re-aim (plat-wire-r1-corr)
-// Re-aim (init-r1-corr)
-// Re-aim (cnode-r1-corr): +19 comment lines on the three
-// Re-aim (iommu-r1-corr): +66 LoC iommu/ delta (no unsafe/asm)
-// Re-aim (a-lo-corr merge): 246 files / 146,500 — the doc
-// Re-aim (a-pci-corr): +73 kernel/src LoC — 160_265 -> 146,573.
-// Re-aim (a-plat-corr): +74 kernel/src LoC — 146,573 -> 146,647.
-// Re-aim (plat-wire-1): +710 kernel/src LoC — 160_265 -> 147,380 (merged truth).
-// Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
-// Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-// Re-aim (plat-wire-r1-corr)
-// Re-aim (init-r1-corr)
+        // Re-aim (cnode-r1-corr): +19 comment lines on the three
+        // Re-aim (iommu-r1-corr): +66 LoC iommu/ delta (no unsafe/asm)
+        // Re-aim (a-lo-corr merge): 246 files / 146,500 — the doc
+        // Re-aim (a-pci-corr): +73 kernel/src LoC — 160_265 -> 146,573.
+        // Re-aim (a-plat-corr): +74 kernel/src LoC — 146,573 -> 146,647.
+        // Re-aim (plat-wire-1): +710 kernel/src LoC — 160_265 -> 147,380 (merged truth).
+        // Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
+        // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
+        // Re-aim (plat-wire-r1-corr)
+        // Re-aim (init-r1-corr)
+        // Re-aim (cnode-r1-corr): +19 comment lines on the three
+        // Re-aim (iommu-r1-corr): +66 LoC iommu/ delta (no unsafe/asm)
+        // Re-aim (a-lo-corr merge): 246 files / 146,500 — the doc
+        // Re-aim (a-pci-corr): +73 kernel/src LoC — 160_265 -> 146,573.
+        // Re-aim (a-plat-corr): +74 kernel/src LoC — 146,573 -> 146,647.
+        // Re-aim (plat-wire-1): +710 kernel/src LoC — 160_265 -> 147,380 (merged truth).
+        // Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
+        // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
+        // Re-aim (plat-wire-r1-corr)
+        // Re-aim (init-r1-corr)
         // Re-aim (cnode-r1-corr): +19 comment lines on the three
         // F-CNODE-1-5 registry twins (cap/space) — 145,828 → 145,847;
         // the doc tails gained a cnode-r1-corr recount row each.
@@ -408,10 +406,14 @@ mod tests {
         // Re-aim (plat-wire-1): +710 kernel/src LoC — 160_265 -> 147,380 (merged truth).
         // Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624.
         // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-       const RECOUNT_CELL: usize = 160_170 /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,170 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */  /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr-iommu kernel legs fused at merged tip */ /* Re-aim (w7-linux-guest-init): +158 kernel/src LoC — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-iommu-multi-device): 155,401 -> 155,907 /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): 160_265 -> 160_265 at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */ /* Re-aim (w4-bzimage-consumer): +193 — vmx/vmxrun nested-KVM machinery */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */ /* Re-aim (merge-w2-sharedframe-d1+sregs): recount at merged tip */ /* Re-aim (w1-reclaim-thread): +413 — reclaim thread mechanism */ /* Re-aim (class3-r1-corr): +43 kernel/src LoC */ /* Re-aim (merge class-2-r3): recount at merged tip — class3 149,011 + class2-r3 +111 -> 149,122 */ /* Re-aim (class2-r3-corr): +111 kernel/src LoC 149,011 -> 149,122 */ /* Re-aim (merge class-2): recount at merged tip */ /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */ /* Re-aim (class2-r2-corr): +92 kernel/src LoC 148,868 -> 148,960 */ /* Re-aim (a-class2-corr): +115 kernel/src LoC 148,753 -> 148,868 */ /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc) */ /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,528 */ /* Re-aim (w2-sharedframe-d1): +967 kernel/src LoC */ /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 sharedframe_map huge leg + test_create_frame_2m + abi twins */ ; /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-mm-corr): +271 LoC 147,854 -> 148,125 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ // Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624. // Re-aim (init-r1-corr): +30 kernel/src LoC — 147,854 -> 147,854 /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */ /* Re-aim (cnode-r1-corr) */ /* Re-aim (iommu-r1-corr) */ /* Re-aim (a-lo-corr merge) */ /* Re-aim (a-pci-corr) */ /* Re-aim (a-plat-corr) */ /* Re-aim (plat-wire-1) */ /* Re-aim (a-fp-corr) */ /* Re-aim (class3-corr): +18 kernel/src LoC 148,993 -> 149,011 (retained-record + timer-arm edits) */ /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 160_265 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 160_265 -> 160_265 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (ipc-fase1): +1,131 — ipc/buffer.rs + checked ops + window/sweep/binding machinery */ /* Re-aim (w9-native-halt-console): +186 kernel/src LoC — vm.rs inject doors + vmxrun 0x4016 consume */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
-        const DOC_CELL: &str = "148,125";  /* Re-aim (a-mm-corr) */
-// Re-aim (a-mm-corr)
-// Re-aim (a-mm-corr)
+        const RECOUNT_CELL: usize = 160_188 /* Re-aim (w13-guest-oom): kernel/src recount 160_170 -> 160_188 -- lane legs vm.rs (MAX_GMEM_MAPPINGS + map_leaf print), vmx.rs (pd-ps refusal print), syscall/mod.rs (OOM payload), cap/space.rs (probe-and-stop carve) */ /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,146 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */  /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr-iommu kernel legs fused at merged tip */ /* Re-aim (w7-linux-guest-init): +158 kernel/src LoC — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-iommu-multi-device): 155,401 -> 155,907 /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): 160_265 -> 160_265 at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */ /* Re-aim (w4-bzimage-consumer): +193 — vmx/vmxrun nested-KVM machinery */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */ /* Re-aim (merge-w2-sharedframe-d1+sregs): recount at merged tip */ /* Re-aim (w1-reclaim-thread): +413 — reclaim thread mechanism */ /* Re-aim (class3-r1-corr): +43 kernel/src LoC */ /* Re-aim (merge class-2-r3): recount at merged tip — class3 149,011 + class2-r3 +111 -> 149,122 */ /* Re-aim (class2-r3-corr): +111 kernel/src LoC 149,011 -> 149,122 */ /* Re-aim (merge class-2): recount at merged tip */ /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */ /* Re-aim (class2-r2-corr): +92 kernel/src LoC 148,868 -> 148,960 */ /* Re-aim (a-class2-corr): +115 kernel/src LoC 148,753 -> 148,868 */ /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc) */ /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,528 */ /* Re-aim (w2-sharedframe-d1): +967 kernel/src LoC */ /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 sharedframe_map huge leg + test_create_frame_2m + abi twins */ ; /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */
+ /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */
+ /* Re-aim (a-mm-corr): +271 LoC 147,854 -> 148,125 */
+ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */
+ // Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624. // Re-aim (init-r1-corr): +30 kernel/src LoC — 147,854 -> 147,854 /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */ /* Re-aim (cnode-r1-corr) */ /* Re-aim (iommu-r1-corr) */ /* Re-aim (a-lo-corr merge) */ /* Re-aim (a-pci-corr) */ /* Re-aim (a-plat-corr) */ /* Re-aim (plat-wire-1) */ /* Re-aim (a-fp-corr) */ /* Re-aim (class3-corr): +18 kernel/src LoC 148,993 -> 149,011 (retained-record + timer-arm edits) */ /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 160_265 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 160_265 -> 160_265 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (ipc-fase1): +1,131 — ipc/buffer.rs + checked ops + window/sweep/binding machinery */ /* Re-aim (w9-native-halt-console): +186 kernel/src LoC — vm.rs inject doors + vmxrun 0x4016 consume */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        const DOC_CELL: &str = "148,125"; /* Re-aim (a-mm-corr) */
+        // Re-aim (a-mm-corr)
+        // Re-aim (a-mm-corr)
         // Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs (the
         // per-TCB IPC buffer volatile-access helpers).
         assert_eq!(files, 248, ".rs file count drifted: {files}");
@@ -419,23 +421,37 @@ mod tests {
         // figure -> 145,580.
         // Re-aim (a-cnode-corr): +248 LoC (cap/ delta) → 145,336 on the
         // lane tree; merged truth re-derived below (RECOUNT_CELL).
-        assert_eq!(loc, RECOUNT_CELL, "kernel/src LoC drifted: {loc}"); /* Re-aim (a-tcb-corr) */ /* Re-aim (a-cnode-corr) */
-// Re-aim (a-tcb-corr): +491 LoC / +0 unsafe over the a-vmm-corr
-// Re-aim (a-cnode-corr): +248 LoC (cap/ delta) → 145,336 on the
-// Re-aim (a-tcb-corr): +491 LoC / +0 unsafe over the a-vmm-corr
-// Re-aim (a-cnode-corr): +248 LoC (cap/ delta) → 145,336 on the
-       assert_eq!(uns, /* Re-aim (a-mm-corr) */ /* Re-aim (merge mm-rrc) *//* Re-aim (ipc-fase1): +5 unsafe blocks/fns — buffer volatile access + phys consults */ 638 /* Re-aim (merge-corr-ipc-fase3): verbatim delivery −1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +4 unsafe fused onto integ 633 */ /* Re-aim (merge-corr-ipc-fase1): +5 unsafe — ipc buffer legs */ /* Re-aim (merge-corr-w8-sparse-init-null): 625 -> 628 unioned EFER sites */ /* Re-aim (w7-linux-guest-init): +12 unsafe — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (w8-sparse-init-null): +15 unsafe — w7 legs carried (+12) + w8 compose (+3) */ /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe at merged tip */ /* Re-aim (w4-bzimage-consumer): +11 — vmx/vmxrun nested-KVM machinery */ /* Re-aim (merge-w2-vcpu-sregs-72): +7 unsafe */ /* Re-aim (merge-w1-vmx-exec-kvm): +15 unsafe — VMX_RUN_GATE + deadline */ /* Re-aim (w1-reclaim-thread): +1 — sti block */, "lexical unsafe count drifted: {uns}"); /* Re-aim (merge-corr-w8-dma-bind-widen): +1 unsafe — linux-init vmx legs */ /* Re-aim (w9-native-halt-console): +4 unsafe — vmxrun unsafe vmwrite block */
-// Re-aim (a-mm-corr)
-// Re-aim (a-mm-corr)
-        assert_eq!(asm, /* Re-aim (merge mm-rrc) */ 141 /* Re-aim (merge-w4-bzimage-consumer): +1 asm at merged tip */ /* Re-aim (merge-w1-vmx-exec-kvm): +1 asm! vmxrun */ /* Re-aim (w1-reclaim-thread): +1 — sti */, "asm! count drifted: {asm}");
+        assert_eq!(loc, RECOUNT_CELL, "kernel/src LoC drifted: {loc}"); /* Re-aim (a-tcb-corr) */
+ /* Re-aim (a-cnode-corr) */
+        // Re-aim (a-tcb-corr): +491 LoC / +0 unsafe over the a-vmm-corr
+        // Re-aim (a-cnode-corr): +248 LoC (cap/ delta) → 145,336 on the
+        // Re-aim (a-tcb-corr): +491 LoC / +0 unsafe over the a-vmm-corr
+        // Re-aim (a-cnode-corr): +248 LoC (cap/ delta) → 145,336 on the
+        assert_eq!(
+            uns,
+            /* Re-aim (a-mm-corr) */ /* Re-aim (merge mm-rrc) *//* Re-aim (ipc-fase1): +5 unsafe blocks/fns — buffer volatile access + phys consults */
+            638, /* Re-aim (merge-corr-ipc-fase3): verbatim delivery −1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +4 unsafe fused onto integ 633 */ /* Re-aim (merge-corr-ipc-fase1): +5 unsafe — ipc buffer legs */ /* Re-aim (merge-corr-w8-sparse-init-null): 625 -> 628 unioned EFER sites */ /* Re-aim (w7-linux-guest-init): +12 unsafe — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (w8-sparse-init-null): +15 unsafe — w7 legs carried (+12) + w8 compose (+3) */ /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe at merged tip */ /* Re-aim (w4-bzimage-consumer): +11 — vmx/vmxrun nested-KVM machinery */ /* Re-aim (merge-w2-vcpu-sregs-72): +7 unsafe */ /* Re-aim (merge-w1-vmx-exec-kvm): +15 unsafe — VMX_RUN_GATE + deadline */ /* Re-aim (w1-reclaim-thread): +1 — sti block */
+            "lexical unsafe count drifted: {uns}"
+        ); /* Re-aim (merge-corr-w8-dma-bind-widen): +1 unsafe — linux-init vmx legs */
+ /* Re-aim (w9-native-halt-console): +4 unsafe — vmxrun unsafe vmwrite block */
+        // Re-aim (a-mm-corr)
+        // Re-aim (a-mm-corr)
+        assert_eq!(
+            asm,
+            /* Re-aim (merge mm-rrc) */
+            141, /* Re-aim (merge-w4-bzimage-consumer): +1 asm at merged tip */ /* Re-aim (merge-w1-vmx-exec-kvm): +1 asm! vmxrun */ /* Re-aim (w1-reclaim-thread): +1 — sti */
+            "asm! count drifted: {asm}"
+        );
         for (doc, name) in [
             (read_anchor(UNSAFE_INV), "UNSAFE_INVENTORY"),
             (read_anchor(COMP_INV), "RING0_COMPONENT_INVENTORY"),
             (read_anchor(INVARIANTS), "KERNEL_INVARIANTS"),
         ] {
-            for s in ["42.6", "9495733d", "248", DOC_CELL, /* Re-aim (a-mm-corr) */ "571", "135"] {
-// Re-aim (a-mm-corr)
-// Re-aim (a-mm-corr)
+            for s in [
+                "42.6", "9495733d", "248", DOC_CELL, /* Re-aim (a-mm-corr) */ "571", "135",
+            ] {
+                // Re-aim (a-mm-corr)
+                // Re-aim (a-mm-corr)
                 assert!(doc.contains(s), "{name} refresh row missing: {s}");
             }
         }
@@ -468,7 +484,12 @@ mod tests {
     fn ledger_completeness_42_1_through_42_6() {
         let ledger = ledger();
         for id in [
-            "| 42-plan |", "| 42.1 |", "| 42.2 |", "| 42.3 |", "| 42.4 |", "| 42.5 |",
+            "| 42-plan |",
+            "| 42.1 |",
+            "| 42.2 |",
+            "| 42.3 |",
+            "| 42.4 |",
+            "| 42.5 |",
             "| 42.6 |",
         ] {
             assert!(ledger.contains(id), "ledger missing row {id}");
@@ -525,7 +546,7 @@ mod tests {
         let ledger = ledger();
         let row = ledger
             .lines()
-            .find(|l| l.starts_with("| 42.6 |") )
+            .find(|l| l.starts_with("| 42.6 |"))
             .expect("ledger missing the 42.6 row");
         for s in ["done", "phase42 42.6:", "Re-dispositioned", "r42_6"] {
             assert!(row.contains(s), "the 42.6 ledger row missing: {s}");
@@ -570,9 +591,7 @@ mod tests {
         assert!(find("ASCR witness")
             .iter()
             .any(|c| c.contains("provenance witness, not a MAC")));
-        assert!(find("U13")
-            .iter()
-            .any(|c| c.contains("Recorded bound")));
+        assert!(find("U13").iter().any(|c| c.contains("Recorded bound")));
         assert!(find("G12")
             .iter()
             .any(|c| c.contains("In flight") && c.contains("branch state")));
@@ -580,7 +599,10 @@ mod tests {
             .iter()
             .any(|c| c.contains("28af08bd") && c.contains("carried-into-1.x")));
         // The silicon columns restated verbatim in the tails.
-        assert!(sec.contains("DQ-RM-6"), "silicon-column restatement missing");
+        assert!(
+            sec.contains("DQ-RM-6"),
+            "silicon-column restatement missing"
+        );
         // m-38-2's re-disposition is on the direction note's §3.
         let direction = read_anchor(DIRECTION);
         assert!(

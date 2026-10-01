@@ -103,7 +103,7 @@ mod tests {
         // Dying thread refuses enqueue and keeps clean links.
         THREADS[0].lock().as_mut().unwrap().tcb.dying = true;
         assert_eq!(n.wait(0), None); // wait() marks state then pushes
-        // push_wait refused: the queue is empty, so signal finds no waiter.
+                                     // push_wait refused: the queue is empty, so signal finds no waiter.
         assert_eq!(n.signal_and_consume(0xF), None);
         assert_eq!(links(0), (None, None));
         // The bits accrued; a live waiter consumes them.

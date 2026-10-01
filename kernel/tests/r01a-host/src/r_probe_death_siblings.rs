@@ -391,7 +391,7 @@ mod tests {
         );
         assert_eq!(
             crate::expected_count("pm/src/spawn_pool.rs"),
-            397,
+            400, // Re-aim (w13-guest-oom): 397 -> 400
             "post-retirement spawn_pool LoC cell drifted"
         );
     }

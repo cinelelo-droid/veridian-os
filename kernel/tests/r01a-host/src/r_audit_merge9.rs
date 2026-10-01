@@ -44,15 +44,43 @@ mod tests {
         let r = read_anchor(REPORT);
         for needle in [
             // merges (first-parent order)
-            "8ed1398f", "c8e93ce3", "7ac204e0", "d86691d5", "d5901b7b",
-            "06d74a97", "cfcfe7ba", "0f4cfe4d", "9f0afc4f", "ac044e69",
-            "94b6a622", "d975be2b", "df6bc86a", "21dc66a7", "42014b1b",
-            "a2025ace", "978fe764", "9e69e6fc", "c95b5c18", "312bdd66",
-            "dd7782e0", "5e1594c4", "3f990620", "f92041bf",
+            "8ed1398f",
+            "c8e93ce3",
+            "7ac204e0",
+            "d86691d5",
+            "d5901b7b",
+            "06d74a97",
+            "cfcfe7ba",
+            "0f4cfe4d",
+            "9f0afc4f",
+            "ac044e69",
+            "94b6a622",
+            "d975be2b",
+            "df6bc86a",
+            "21dc66a7",
+            "42014b1b",
+            "a2025ace",
+            "978fe764",
+            "9e69e6fc",
+            "c95b5c18",
+            "312bdd66",
+            "dd7782e0",
+            "5e1594c4",
+            "3f990620",
+            "f92041bf",
             // paired repair/nit commits
-            "d2cd897b", "de5264f2", "c7bd9eaa", "8813e2f7", "5c44ef80",
-            "0a38d615", "9d534138", "1081c241", "4a81f5eb", "5bd6e5b6",
-            "b115732c", "c0acad37",
+            "d2cd897b",
+            "de5264f2",
+            "c7bd9eaa",
+            "8813e2f7",
+            "5c44ef80",
+            "0a38d615",
+            "9d534138",
+            "1081c241",
+            "4a81f5eb",
+            "5bd6e5b6",
+            "b115732c",
+            "c0acad37",
             "0c/0M/0m/0n",
         ] {
             assert!(r.contains(needle), "AUDIT-MERGE-9.md missing {needle}");
@@ -180,7 +208,7 @@ mod tests {
     /// torn-pin repairs in superset form, and zero committed conflict
     /// markers.
     /* Re-aim (audit-merge-9): this pin file itself reads
-       expected_count — the users census re-derives to 80. */
+    expected_count — the users census re-derives to 80. */
     #[test]
     fn merge_unions_verified() {
         // f92041bf + the census chain: r_audit_merge4 carries a single
@@ -228,7 +256,10 @@ mod tests {
             .and_then(|s| s.split(',').next())
             .and_then(|s| s.trim().parse().ok())
             .expect("users census assert missing");
-        assert_eq!(asserted, users, "central-table user census pin != live recount");
+        assert_eq!(
+            asserted, users,
+            "central-table user census pin != live recount"
+        );
 
         // f92041bf's second contested census: r_evid1 carries a single
         // assert at merged truth (re-aimed 52 -> 56 by later merges
@@ -240,7 +271,7 @@ mod tests {
             "terminator census not at merged truth 58"
         );
         /* Re-aim (audit-shell-surface): r_audit_shellsurf joins the
-              terminator carrier set — merged truth 57 -> 58 */
+        terminator carrier set — merged truth 57 -> 58 */
         // Live recount of the same carrier set — the needle is built,
         // not literal, so this pin file does not join the census.
         let needle = "\\n".to_owned() + "    fn ";
@@ -309,7 +340,10 @@ mod tests {
             ("init/src/pm_delegation.rs", 783), // Re-aim (w2-choreo-pool-headroom): +1 — PM_DOMAIN_SPEC.untyped_source,
             ("init/src/runtime.rs", 537), // Re-aim (w2-choreo-pool-headroom): +16 — _from retype variants, // Re-aim (cnode-gates-d1): +1 tcb_cptr param
             ("pm/src/spawn_door.rs", 1_306), // Re-aim (corr-probe-death-siblings): -32 — sweep/probe/reclaim/stale-binding retired // Re-aim (pm-internals-r1-corr): +19 — F-PMINT-2 gate + F-PMINT-8 checked rollback + notify // Re-aim (door-3-l2): -13 — arm_budget stages via shared enumerators
-            ("init/src/loader.rs", 4_751 /* Re-aim (sweep-w13): loader.rs 4,745 -> 4,751 — w10-guest-tick pic domain specs +6 */ /* Re-aim (merge-sweep-w12): +8 loader — w12 virtio-net staged-slot provenance at fused tip */ /* Re-aim (merge-corr-w11-virtio-blk): +3 loader — vblk staged-slot provenance */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 loader — staged slots */ /* Re-aim (w9-native-halt-console): 4,725 -> 4,731 (+6 — stage_span limit 3954 + provenance comments) */) /* Re-aim (merge-w4-bzimage-consumer): loader.rs 4,721 -> 4,725 at merged tip */, // Re-aim (w4-bzimage-consumer): +3 net — payload staging trim // Re-aim (w2-choreo-pool-headroom): +91 — untyped_source + decls + custody RPC door, // Re-aim (pm-register): +9 — bootstrap untyped mint re-derived to R|W|G
+            (
+                "init/src/loader.rs",
+                4_760, /* Re-aim (w13-guest-oom): +9 loader live recount at lane tip */ /* Re-aim (w13-guest-oom): 4,751 -> 4,760 */ /* Re-aim (sweep-w13): loader.rs 4,745 -> 4,751 — w10-guest-tick pic domain specs +6 */ /* Re-aim (merge-sweep-w12): +8 loader — w12 virtio-net staged-slot provenance at fused tip */ /* Re-aim (merge-corr-w11-virtio-blk): +3 loader — vblk staged-slot provenance */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 loader — staged slots */ /* Re-aim (w9-native-halt-console): 4,725 -> 4,731 (+6 — stage_span limit 3954 + provenance comments) */
+            ), /* Re-aim (merge-w4-bzimage-consumer): loader.rs 4,721 -> 4,725 at merged tip */ // Re-aim (w4-bzimage-consumer): +3 net — payload staging trim // Re-aim (w2-choreo-pool-headroom): +91 — untyped_source + decls + custody RPC door, // Re-aim (pm-register): +9 — bootstrap untyped mint re-derived to R|W|G
         ] {
             assert_eq!(crate::expected_count(path), want, "{path} cell drifted");
             assert_eq!(

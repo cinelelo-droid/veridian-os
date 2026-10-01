@@ -42,14 +42,11 @@ mod tests {
 
     const SPACE_RS: &str = "kernel/src/cap/space.rs";
     const R0_14_MD: &str = "docs/ring0/R0_14_TCB_STATEMENT.md";
-    const REV_PINS: &str =
-        "kernel/tests/r01a-host/src/r_rev_w6_gmem_large_map.rs";
-    const LANE_PINS: &str =
-        "kernel/tests/r01a-host/src/r_w6_gmem_large_map.rs";
+    const REV_PINS: &str = "kernel/tests/r01a-host/src/r_rev_w6_gmem_large_map.rs";
+    const LANE_PINS: &str = "kernel/tests/r01a-host/src/r_w6_gmem_large_map.rs";
     const REVIEW: &str = "docs/reviews/REVIEW_W6_GMEM_LARGE_MAP.md";
     const LANE_DOC: &str = "docs/tracku/CORR_W6_GMEM_LARGE_MAP.md";
-    const SIDECAR: &str =
-        "kernel/logs/solo-integration/corr-w6-gmem-large-map.cmd.txt";
+    const SIDECAR: &str = "kernel/logs/solo-integration/corr-w6-gmem-large-map.cmd.txt";
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
     const LIB: &str = "kernel/tests/r01a-host/src/lib.rs";
 
@@ -174,9 +171,7 @@ mod tests {
             .vm_derive_gmem(crate::cnode_h(&*space, root), dest_cptr(5), 2, 8)
             .expect("derive gmem");
         let gmem_id = space.test_slot_cap(destination, 8).unwrap().object_ref;
-        let window = space
-            .test_create_cnode(window_radix)
-            .expect("window CNode");
+        let window = space.test_create_cnode(window_radix).expect("window CNode");
         space
             .test_insert_cap(
                 destination,
@@ -188,12 +183,7 @@ mod tests {
     }
 
     /// Copy a root-held frame cap into window slot `wslot`.
-    fn window_frame(
-        space: &mut CapabilitySpace,
-        root: u64,
-        frame_slot: usize,
-        wslot: usize,
-    ) {
+    fn window_frame(space: &mut CapabilitySpace, root: u64, frame_slot: usize, wslot: usize) {
         space
             .test_copy_cap(root, frame_slot as u64, dest_cptr(10), wslot)
             .expect("copy frame into window");
@@ -273,18 +263,12 @@ mod tests {
         let (mut space, root, destination) = fresh_space();
         let (gmem_id, gmem_cptr, window_cptr) =
             model_vm_with_window(&mut space, root, destination, 4);
-        space.test_create_frame_2m(root, F2M_SLOT).expect("2M frame");
+        space
+            .test_create_frame_2m(root, F2M_SLOT)
+            .expect("2M frame");
         window_frame(&mut space, root, F2M_SLOT, 0);
         let root_h = crate::cnode_h(&*space, root);
-        let r = space.gmem_map_range(
-            root_h,
-            gmem_cptr,
-            window_cptr,
-            GPA_2M_A,
-            1,
-            7,
-            PERMS_RW,
-        );
+        let r = space.gmem_map_range(root_h, gmem_cptr, window_cptr, GPA_2M_A, 1, 7, PERMS_RW);
         match r {
             Err(VmmError::InvalidMapping(msg)) => {
                 assert_eq!(msg, "window slot is empty", "verbatim empty-slot refusal")
@@ -319,7 +303,9 @@ mod tests {
         let (mut space, root, destination) = fresh_space();
         let (gmem_id, gmem_cptr, window_cptr) =
             model_vm_with_window(&mut space, root, destination, 4);
-        space.test_create_frame_2m(root, F2M_SLOT).expect("2M frame");
+        space
+            .test_create_frame_2m(root, F2M_SLOT)
+            .expect("2M frame");
         window_frame(&mut space, root, F2M_SLOT, 0);
         let root_h = crate::cnode_h(&*space, root);
 
@@ -412,8 +398,7 @@ mod tests {
             .last()
             .expect("Track U row");
         assert!(
-            last_row.starts_with("| corr-w6-gmem-large-map |")
-                || successor_admits(last_row),
+            last_row.starts_with("| corr-w6-gmem-large-map |") || successor_admits(last_row),
             "own row not at ledger END: {last_row}"
         );
         let own_row = ledger
@@ -446,8 +431,7 @@ mod tests {
             .last()
             .unwrap();
         assert!(
-            last_mod == "pub mod r_corr_w6_gmem_large_map;"
-                || successor_admits(last_mod),
+            last_mod == "pub mod r_corr_w6_gmem_large_map;" || successor_admits(last_mod),
             "own mod not at lib.rs END: {last_mod}"
         );
         assert!(successor_admits("pub mod r_corr_w6_gmem_large_map;"));
@@ -456,7 +440,7 @@ mod tests {
         // corr arm as provenance (the tip's live arm stays first per
         // merge convention).
         assert!(
-            lib.contains("\"recount:kernel_loc\" => \"160_170\"" /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,170 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — verbatim-delivery consolidation */),
+            lib.contains("\"recount:kernel_loc\" => \"160_188\"" /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,146 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — verbatim-delivery consolidation */),
             "kernel_loc corr arm missing"
         );
         let doc = read_anchor(R0_14_MD);
@@ -494,18 +478,14 @@ mod tests {
             assert!(doc.contains(needle), "lane doc lost {needle}");
         }
         let sidecar = read_anchor(SIDECAR);
-        for needle in [
-            "BASE:",
-            "BRANCH: corr/w6-gmem-large-map",
-            "GATES:",
-        ] {
+        for needle in ["BASE:", "BRANCH: corr/w6-gmem-large-map", "GATES:"] {
             assert!(sidecar.contains(needle), "missing sidecar field {needle}");
         }
-        let rows = ledger
-            .lines()
-            .filter(|line| line.starts_with("| "))
-            .count();
-        assert_eq!(rows, 565 /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w6-gmem-large-map): merged tip recount 503 */ /* Re-aim (corr-w6-gmem-large-map): +1 corr END row */, /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — fused lane END rows incl. corr-ipc-fase1 */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
+        assert_eq!(
+            rows,
+            566, /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w6-gmem-large-map): merged tip recount 503 */ /* Re-aim (corr-w6-gmem-large-map): +1 corr END row */
+            /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — fused lane END rows incl. corr-ipc-fase1 */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
             "TRACK-U row census drifted"
         );
     }

@@ -319,12 +319,14 @@ mod tests {
     /// stage_span 3888..3964 carries forward untouched: the lane did
     /// NOT silently edit the grant band (loader.rs identical to the
     /// wave tip on this field - the fused head holds it verbatim).
+    /// Re-aim (w13-guest-oom): the carrier run measured staging
+    /// demand 79 — the band is 3888..3967 now.
     #[test]
     fn stage_span_carries_forward() {
         let loader = flat(&read_anchor(LOADER_RS));
         assert!(
-            loader.contains("base:3888,limit:3964,") || loader.contains("base:3888,limit:3964}"),
-            "stage_span 3888..3964 drifted"
+            loader.contains("base:3888,limit:3967,"),
+            "stage_span 3888..3967 drifted"
         );
     }
 
@@ -355,7 +357,11 @@ mod tests {
         }
         assert!(anchor_path(REVIEW_DOC).exists(), "review doc absent");
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
-        assert_eq!(rows, 565 /* Re-aim (sweep-w13): TRACK-U rows 561 -> 565 — both merged chains admitted at sweep tip */, "TRACK-U row census drifted");
+        assert_eq!(
+            rows,
+            566, /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 561 -> 565 — both merged chains admitted at sweep tip */
+            "TRACK-U row census drifted"
+        );
     }
 
     // === expected-red defect pins (assert the CORRECT state) ===

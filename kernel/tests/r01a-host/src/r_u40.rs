@@ -291,9 +291,7 @@ mod tests {
         }
         for v in ["paste", "fmt", "seq", "yes", "uname"] {
             assert!(
-                !tc.contains(&format!(
-                    "ifhead==b\"{v}\"{{returnScriptClass::Mutating;}}"
-                )),
+                !tc.contains(&format!("ifhead==b\"{v}\"{{returnScriptClass::Mutating;}}")),
                 "{v} must stay ReadOnly"
             );
             // Re-aim (shellverbs-r1-corr): F-SV1-3 — ReadOnly is
@@ -326,7 +324,7 @@ mod tests {
         );
         let shell = read_anchor(SHELL_MAIN);
         assert!(
-            count(&shell, "static mut") == 47 || count(&shell, "static mut") == 48 /* Re-aim (shell-envp-r1): +1 SHELL_VAR_EXPORTED */ /* Re-aim (merge u40): +U40_MKTEMP_CTR */,
+            count(&shell, "static mut") == 47 || count(&shell, "static mut") == 48, /* Re-aim (shell-envp-r1): +1 SHELL_VAR_EXPORTED */ /* Re-aim (merge u40): +U40_MKTEMP_CTR */
             "static mut census drifted — u40 adds exactly one (U40_MKTEMP_CTR)"
         );
     }
@@ -337,12 +335,17 @@ mod tests {
     fn u40_staging_band() {
         let loader = flat(&read_anchor(LOADER));
         assert_eq!(
-            loader.matches("stage_span:SlotSpan{base:1340,limit:1434,}").count(),
+            loader
+                .matches("stage_span:SlotSpan{base:1340,limit:1434,}")
+                .count(),
             1,
             "shell stage span must be [1340,1434) exactly once"
         );
         let pool = read_anchor(SPAWN_POOL);
-        assert!(pool.contains("1340..1434"), "spawn_pool band doc missing 1434");
+        assert!(
+            pool.contains("1340..1434"),
+            "spawn_pool band doc missing 1434"
+        );
         let u5 = read_anchor(U5_SPAWN);
         assert!(
             u5.contains("SHELL_STAGE_LIMIT: u64 = 1434"),
@@ -363,14 +366,12 @@ mod tests {
             .collect();
         let last_mod = mods.last().map(|l| l.trim());
         assert!(
-            last_mod == Some("pub mod r_u40;") || last_mod.is_some_and(|m| crate::successor_admits(m)),
+            last_mod == Some("pub mod r_u40;")
+                || last_mod.is_some_and(|m| crate::successor_admits(m)),
             "the last lib.rs mod is not r_u40: {last_mod:?}"
         );
         let ledger = u_ledger();
-        let mut rows: Vec<&str> = ledger
-            .lines()
-            .filter(|l| l.starts_with("| "))
-            .collect();
+        let mut rows: Vec<&str> = ledger.lines().filter(|l| l.starts_with("| ")).collect();
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
         assert!(
@@ -378,7 +379,11 @@ mod tests {
             "the last U-ledger row is not | U40 |: {last}"
         );
         let last = if !last.starts_with("| U40 |") {
-            rows.iter().rev().find(|r| r.starts_with("| U40 |")).copied().expect("U40 ledger row gone")
+            rows.iter()
+                .rev()
+                .find(|r| r.starts_with("| U40 |"))
+                .copied()
+                .expect("U40 ledger row gone")
         } else {
             last
         };
@@ -393,10 +398,14 @@ mod tests {
         }
         // Ledger history preserved — the prior U row stands.
         assert!(
-            rows.iter().any(|r| r.starts_with("| U39 |") || crate::successor_admits(r.trim())),
+            rows.iter()
+                .any(|r| r.starts_with("| U39 |") || crate::successor_admits(r.trim())),
             "the U39 ledger row vanished — history must be preserved"
         );
-        assert!(anchor_path(REPORT).exists(), "docs/u40-pipeutils.md missing");
+        assert!(
+            anchor_path(REPORT).exists(),
+            "docs/u40-pipeutils.md missing"
+        );
         let md = read_anchor(REPORT);
         for cell in [
             "paste",
@@ -486,21 +495,35 @@ mod tests {
         // 15 SUCCESSORS unions + r_llm_audit1's LAST_OK admit
         // `pub mod r_u40;` with the +1 size re-derived.
         for (f, n) in [
-            ("kernel/tests/r01a-host/src/r_g17.rs", 78) /* Re-aim (merge g27): SUCCESSORS +1 */, /* Re-aim (merge u40): size re-derived at merged tip */ /* Re-aim (u40): size re-derived at merged tip */
-            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 95), /* Re-aim (merge u40): size re-derived at merged tip */ /* Re-aim (u40) */
-            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 88), /* Re-aim (merge u40): size re-derived at merged tip */ /* Re-aim (u40) */
-            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 86), /* Re-aim (merge u40): size re-derived at merged tip */ /* Re-aim (u40) */
-            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 83), /* Re-aim (merge u40): size re-derived at merged tip */ /* Re-aim (u40) */
-            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 82), /* Re-aim (merge u40): size re-derived at merged tip */ /* Re-aim (u40) */
-            ("kernel/tests/r01a-host/src/r_plat_wire2.rs", 74), /* Re-aim (merge u40): size re-derived at merged tip */ /* Re-aim (u40) */
-            ("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs", 73), /* Re-aim (merge u40): size re-derived at merged tip */ /* Re-aim (u40) */
-            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 78), /* Re-aim (merge u40): size re-derived at merged tip */ /* Re-aim (u40) */
-            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 79), /* Re-aim (merge u40): size re-derived at merged tip */ /* Re-aim (u40) */
-            ("kernel/tests/r01a-host/src/r_u22.rs", 77), /* Re-aim (merge u40): size re-derived at merged tip */ /* Re-aim (u40) */
-            ("kernel/tests/r01a-host/src/r_u23.rs", 72), /* Re-aim (merge u40): size re-derived at merged tip */ /* Re-aim (u40) */
-            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 89), /* Re-aim (merge u40): size re-derived at merged tip */ /* Re-aim (u40) */
-            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 91), /* Re-aim (merge u40): size re-derived at merged tip */ /* Re-aim (u40) */
-            ("kernel/tests/r01a-host/src/r_llm_audit1.rs", 69) /* Re-aim (merge g27): LAST_OK +1 (r_g27 row) */, /* Re-aim (u40): size re-derived at merged tip */
+            ("kernel/tests/r01a-host/src/r_g17.rs", 78) /* Re-aim (merge g27): SUCCESSORS +1 */
+            /* Re-aim (merge u40): size re-derived at merged tip */ /* Re-aim (u40): size re-derived at merged tip */ ,
+            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 95) /* Re-aim (merge u40): size re-derived at merged tip */
+            /* Re-aim (u40) */ ,
+            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 88) /* Re-aim (merge u40): size re-derived at merged tip */
+            /* Re-aim (u40) */ ,
+            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 86) /* Re-aim (merge u40): size re-derived at merged tip */
+            /* Re-aim (u40) */ ,
+            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 83) /* Re-aim (merge u40): size re-derived at merged tip */
+            /* Re-aim (u40) */ ,
+            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 82) /* Re-aim (merge u40): size re-derived at merged tip */
+            /* Re-aim (u40) */ ,
+            ("kernel/tests/r01a-host/src/r_plat_wire2.rs", 74) /* Re-aim (merge u40): size re-derived at merged tip */
+            /* Re-aim (u40) */ ,
+            ("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs", 73) /* Re-aim (merge u40): size re-derived at merged tip */
+            /* Re-aim (u40) */ ,
+            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 78) /* Re-aim (merge u40): size re-derived at merged tip */
+            /* Re-aim (u40) */ ,
+            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 79) /* Re-aim (merge u40): size re-derived at merged tip */
+            /* Re-aim (u40) */ ,
+            ("kernel/tests/r01a-host/src/r_u22.rs", 77) /* Re-aim (merge u40): size re-derived at merged tip */
+            /* Re-aim (u40) */ ,
+            ("kernel/tests/r01a-host/src/r_u23.rs", 72) /* Re-aim (merge u40): size re-derived at merged tip */
+            /* Re-aim (u40) */ ,
+            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 89) /* Re-aim (merge u40): size re-derived at merged tip */
+            /* Re-aim (u40) */ ,
+            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 91) /* Re-aim (merge u40): size re-derived at merged tip */
+            /* Re-aim (u40) */ ,
+            ("kernel/tests/r01a-host/src/r_llm_audit1.rs", 69) /* Re-aim (merge g27): LAST_OK +1 (r_g27 row) */ /* Re-aim (u40): size re-derived at merged tip */ ,
         ] {
             let s = read_anchor(f);
             assert!(
@@ -540,12 +563,15 @@ mod tests {
         // LAST_OK grew to include `pub mod r_u40;`.
         let llm = read_anchor("kernel/tests/r01a-host/src/r_llm_audit1.rs");
         assert!(
-            llm.contains(crate::current_value("last_ok:decl")) /* Re-aim (succ-table): exact at merged truth via the central table */,
-            "LAST_OK must carry the lane's member");
+            llm.contains(crate::current_value("last_ok:decl")), /* Re-aim (succ-table): exact at merged truth via the central table */
+            "LAST_OK must carry the lane's member"
+        );
         // The nine-file census re-derived — pw2's cases table and
         // the usize literal mirror.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-        for n in crate::SUCCESSORS_SIZES /* Re-aim (succ-table) */ /* Re-aim (u40): sizes re-derived at merged tip */ /* Re-aim (merge u40) */ {
+        for n in crate::SUCCESSORS_SIZES
+        /* Re-aim (succ-table) */ /* Re-aim (u40): sizes re-derived at merged tip */ /* Re-aim (merge u40) */
+        {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the lane's +1"
@@ -559,7 +585,7 @@ mod tests {
         ] {
             let s = read_anchor(f);
             assert!(
-            s.contains("crate::SUCCESSORS_SIZES_STR") /* Re-aim (succ-table): exact at merged truth via the central table */ /* Re-aim (u40) */ /* Re-aim (merge u40) */ /* Re-aim (merge g27) */,
+                s.contains("crate::SUCCESSORS_SIZES_STR"), /* Re-aim (succ-table): exact at merged truth via the central table */ /* Re-aim (u40) */ /* Re-aim (merge u40) */ /* Re-aim (merge g27) */
                 "{f} string size-table not re-derived"
             );
         }
@@ -588,8 +614,7 @@ mod tests {
     #[test]
     fn u40_kernel_recount() {
         let root = repo_root().join("kernel/src");
-        let (mut files, mut loc, mut unsafe_n, mut asm_n) =
-            (0usize, 0usize, 0usize, 0usize);
+        let (mut files, mut loc, mut unsafe_n, mut asm_n) = (0usize, 0usize, 0usize, 0usize);
         let mut stack = vec![root];
         while let Some(dir) = stack.pop() {
             for e in std::fs::read_dir(&dir).expect("kernel/src unreadable") {
@@ -601,9 +626,7 @@ mod tests {
                     let bytes = std::fs::read(&p).expect("rs unreadable");
                     loc += bytes.iter().filter(|&&b| b == b'\n').count();
                     for line in bytes.split(|&b| b == b'\n') {
-                        let has = |needle: &[u8]| {
-                            line.windows(needle.len()).any(|w| w == needle)
-                        };
+                        let has = |needle: &[u8]| line.windows(needle.len()).any(|w| w == needle);
                         if has(b"unsafe fn") || has(b"unsafe {") || has(b"unsafe impl") {
                             unsafe_n += 1;
                         }
@@ -616,7 +639,13 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-           (248, 160_170 /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,170 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr-iommu kernel legs fused at merged tip */ /* Re-aim (w7-linux-guest-init): +158 kernel/src LoC — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): 160_265 -> 160_153 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */ /* Re-aim (w4-bzimage-consumer): +193 — vmx/vmxrun guest-PDPTR/CR0-write machinery */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */ /* Re-aim (class3-r1-corr): +43 kernel/src LoC */ /* Re-aim (merge class-2-r3): recount at merged tip — class3 149,011 + class2-r3 +111 -> 149,122 */ /* Re-aim (class2-r3-corr): +111 kernel/src LoC 149,011 -> 149,122 */ /* Re-aim (merge class-2): recount at merged tip */ /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */ /* Re-aim (class2-r2-corr): +92 kernel/src LoC 148,868 -> 148,960 */ /* Re-aim (a-class2-corr): +115 kernel/src LoC 148,753 -> 148,868 */ /* Re-aim (w2-sharedframe-d1): +967 kernel/src LoC */ /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 sharedframe_map huge leg + test_create_frame_2m + abi twins */ /* Re-aim (w7-linux-guest-init): +12 unsafe — vmx.rs/vmxrun.rs linux-guest-init legs */ , 638 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-corr-ipc-fase2): union unsafe twins */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +4 unsafe fused onto integ 633 */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */, 141 /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */) /* Re-aim (w4-bzimage-consumer): +11 unsafe — vmx/vmxrun */, /* Re-aim (class3-corr): +18 kernel/src LoC 148,993 -> 149,011 (retained-record + timer-arm edits) */ /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 160_265 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 160_265 -> 160_265 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (ipc-fase1): +5 unsafe */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs */ /* Re-aim (ipc-fase1): +1 file kernel/src/ipc/buffer.rs, +1_131 kernel/src LoC, +5 unsafe — IPC-FASE1 buffer/window/checked-ops/deposit-plan */ /* Re-aim (w9-native-halt-console): +186 kernel/src LoC — vm.rs inject doors + vmxrun 0x4016 consume */ /* Re-aim (w9-native-halt-console): +4 unsafe — vmxrun unsafe vmwrite block */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+            (
+                248,
+                160_188, /* Re-aim (w13-guest-oom): kernel/src recount 160_170 -> 160_188 -- lane legs vm.rs (MAX_GMEM_MAPPINGS + map_leaf print), vmx.rs (pd-ps refusal print), syscall/mod.rs (OOM payload), cap/space.rs (probe-and-stop carve) */ /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,146 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr-iommu kernel legs fused at merged tip */ /* Re-aim (w7-linux-guest-init): +158 kernel/src LoC — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): 160_265 -> 160_153 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */ /* Re-aim (w4-bzimage-consumer): +193 — vmx/vmxrun guest-PDPTR/CR0-write machinery */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */ /* Re-aim (class3-r1-corr): +43 kernel/src LoC */ /* Re-aim (merge class-2-r3): recount at merged tip — class3 149,011 + class2-r3 +111 -> 149,122 */ /* Re-aim (class2-r3-corr): +111 kernel/src LoC 149,011 -> 149,122 */ /* Re-aim (merge class-2): recount at merged tip */ /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */ /* Re-aim (class2-r2-corr): +92 kernel/src LoC 148,868 -> 148,960 */ /* Re-aim (a-class2-corr): +115 kernel/src LoC 148,753 -> 148,868 */ /* Re-aim (w2-sharedframe-d1): +967 kernel/src LoC */ /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 sharedframe_map huge leg + test_create_frame_2m + abi twins */ /* Re-aim (w7-linux-guest-init): +12 unsafe — vmx.rs/vmxrun.rs linux-guest-init legs */
+                638, /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-corr-ipc-fase2): union unsafe twins */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +4 unsafe fused onto integ 633 */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */
+                141  /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */
+            ), /* Re-aim (w4-bzimage-consumer): +11 unsafe — vmx/vmxrun */
+            /* Re-aim (class3-corr): +18 kernel/src LoC 148,993 -> 149,011 (retained-record + timer-arm edits) */ /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 160_265 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 160_265 -> 160_265 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (ipc-fase1): +5 unsafe */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs */ /* Re-aim (ipc-fase1): +1 file kernel/src/ipc/buffer.rs, +1_131 kernel/src LoC, +5 unsafe — IPC-FASE1 buffer/window/checked-ops/deposit-plan */ /* Re-aim (w9-native-halt-console): +186 kernel/src LoC — vm.rs inject doors + vmxrun 0x4016 consume */ /* Re-aim (w9-native-halt-console): +4 unsafe — vmxrun unsafe vmwrite block */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
             "kernel/src recount drifted — re-measure and re-aim"
         );
     }

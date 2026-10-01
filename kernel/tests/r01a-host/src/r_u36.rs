@@ -159,7 +159,7 @@ mod tests {
     fn u36_help_and_census() {
         let f = flat(&read_anchor(SHELL_MAIN));
         assert!(
-            f.contains(crate::current_value("help:tail")) /* Re-aim (succ-table): exact at merged truth via the central table */,
+            f.contains(crate::current_value("help:tail")), /* Re-aim (succ-table): exact at merged truth via the central table */
             "HELP_TEXT census tail missing the final builtins"
         );
         for needle in [
@@ -210,7 +210,7 @@ mod tests {
         );
         let shell = read_anchor(SHELL_MAIN);
         assert!(
-            count(&shell, "static mut") == 47 || count(&shell, "static mut") == 48 /* Re-aim (shell-envp-r1): +1 SHELL_VAR_EXPORTED */ /* Re-aim (merge u40): +U40_MKTEMP_CTR */,
+            count(&shell, "static mut") == 47 || count(&shell, "static mut") == 48, /* Re-aim (shell-envp-r1): +1 SHELL_VAR_EXPORTED */ /* Re-aim (merge u40): +U40_MKTEMP_CTR */
             "static mut census drifted — trap/getopts own exactly five slots"
         );
     }
@@ -221,16 +221,23 @@ mod tests {
     fn u36_staging_band() {
         let loader = flat(&read_anchor(LOADER));
         assert_eq!(
-            loader.matches("stage_span:SlotSpan{base:1340,limit:1431,}" /* Re-aim (u39) */).count() + loader.matches("stage_span:SlotSpan{base:1340,limit:1434,}").count() /* Re-aim (u40) */,
+            loader
+                .matches("stage_span:SlotSpan{base:1340,limit:1431,}" /* Re-aim (u39) */)
+                .count()
+                + loader
+                    .matches("stage_span:SlotSpan{base:1340,limit:1434,}")
+                    .count(), /* Re-aim (u40) */
             1,
             "shell stage span must be [1340,1431) exactly once"
         );
         let pool = read_anchor(SPAWN_POOL);
         assert!(
-            pool.contains(crate::current_value("band:spawn_pool")) /* Re-aim (succ-table): exact at merged truth via the central table */, "spawn_pool band doc not re-aimed");
+            pool.contains(crate::current_value("band:spawn_pool")), /* Re-aim (succ-table): exact at merged truth via the central table */
+            "spawn_pool band doc not re-aimed"
+        );
         let u5 = read_anchor(U5_SPAWN);
         assert!(
-            u5.contains(crate::current_value("limit:shell_stage")) /* Re-aim (succ-table): exact at merged truth via the central table */,
+            u5.contains(crate::current_value("limit:shell_stage")), /* Re-aim (succ-table): exact at merged truth via the central table */
             "u5_spawn band pin not re-aimed"
         );
     }
@@ -248,19 +255,18 @@ mod tests {
             .collect();
         let last_mod = mods.last().map(|l| l.trim());
         assert!(
-            last_mod == Some("pub mod r_u36;") || last_mod == Some("pub mod r_g26;") || last_mod == Some("pub mod r_g27;") /* Re-aim (g27) */ /* Re-aim (g26) */ || crate::successor_admits(last_mod.unwrap_or("")) /* Re-aim (merge class-rrc) */,
+            last_mod == Some("pub mod r_u36;") || last_mod == Some("pub mod r_g26;") || last_mod == Some("pub mod r_g27;") /* Re-aim (g27) */ /* Re-aim (g26) */ || crate::successor_admits(last_mod.unwrap_or("")), /* Re-aim (merge class-rrc) */
             "lib.rs must end on the lane's own module"
         );
         let ledger = u_ledger();
-        let mut rows: Vec<&str> = ledger
-            .lines()
-            .filter(|l| l.starts_with("| "))
-            .collect();
+        let mut rows: Vec<&str> = ledger.lines().filter(|l| l.starts_with("| ")).collect();
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
         assert!(
-            last.starts_with("| U36 |") || last.starts_with("| G24 |") || last.starts_with("| G26 |") || last.starts_with("| G27 |") /* Re-aim (g27) */ /* Re-aim (g26) */ /* Re-aim (g24) */ || crate::successor_admits(last.trim()) /* Re-aim (merge class-rrc) */,/* Re-aim (g24) */
-            "the last U-ledger row is not | U36 |: {last}");
+            last.starts_with("| U36 |") || last.starts_with("| G24 |") || last.starts_with("| G26 |") || last.starts_with("| G27 |") /* Re-aim (g27) */ /* Re-aim (g26) */ /* Re-aim (g24) */ || crate::successor_admits(last.trim()), /* Re-aim (merge class-rrc) */
+            /* Re-aim (g24) */
+            "the last U-ledger row is not | U36 |: {last}"
+        );
         // Re-aim (a-vfscore-r1-corr): successor rows landed below ours
         // — rebind `last` to this lane's own row for the cell asserts
         // (the END assertion above stays unconditional).
@@ -284,12 +290,19 @@ mod tests {
         }
         // Ledger history preserved — the pipe/fmt row stands.
         assert!(
-            rows.iter().any(|r| r.starts_with("| U35 |") || r.starts_with("| G24 |") || crate::successor_admits(r.trim()) /* Re-aim (merge class-rrc) */),/* Re-aim (g24) */
-// Re-aim (g24)
-            "the U35 ledger row vanished — history must be preserved" 
+            rows.iter().any(
+                |r| r.starts_with("| U35 |")
+                    || r.starts_with("| G24 |")
+                    || crate::successor_admits(r.trim()) /* Re-aim (merge class-rrc) */
+            ), /* Re-aim (g24) */
+            // Re-aim (g24)
+            "the U35 ledger row vanished — history must be preserved"
         );
 
-        assert!(anchor_path(REPORT).exists(), "docs/u36-trap-getopts.md missing");
+        assert!(
+            anchor_path(REPORT).exists(),
+            "docs/u36-trap-getopts.md missing"
+        );
         let md = read_anchor(REPORT);
         for cell in [
             "trap",
@@ -302,12 +315,7 @@ mod tests {
             assert!(md.contains(cell), "report missing `{cell}`");
         }
         let sc = read_anchor(SIDECAR);
-        for needle in [
-            "u36",
-            "backend=QEMU-TCG",
-            "qemu_version=",
-            "VERDICT=PASS",
-        ] {
+        for needle in ["u36", "backend=QEMU-TCG", "qemu_version=", "VERDICT=PASS"] {
             assert!(sc.contains(needle), "sidecar missing `{needle}`");
         }
         let runner = read_anchor(RUNNER);
@@ -355,41 +363,55 @@ mod tests {
         // 14 SUCCESSORS unions + r_llm_audit1's LAST_OK admit
         // `pub mod r_u36;` with the +1 size re-derived.
         for (f, n) in [
-// Re-aim (rev class-rrc-rev-c)
-// Re-aim (class-rev-corr-rev-1)
-// Re-aim (rev class-rrc-rev-c)
-// Re-aim (class-rev-corr-rev-1)
-// Re-aim (rev class-rrc-rev-c)
-// Re-aim (class-rev-corr-rev-1)
-// Re-aim (rev class-rrc-rev-c)
-// Re-aim (class-rev-corr-rev-1)
-// Re-aim (rev class-rrc-rev-c)
-// Re-aim (class-rev-corr-rev-1)
-// Re-aim (rev class-rrc-rev-c)
-// Re-aim (rev class-rrc-rev-c)
-// Re-aim (class-rev-corr-rev-1)
-// Re-aim (rev class-rrc-rev-c)
-// Re-aim (class-rev-corr-rev-1)
-// Re-aim (rev class-rrc-rev-c)
-// Re-aim (rev class-rrc-rev-c)
-// Re-aim (class-rev-corr-rev-1)
-// Re-aim (rev class-rrc-rev-c)
-// Re-aim (class-rev-corr-rev-1)
-            ("kernel/tests/r01a-host/src/r_g17.rs", 78) /* Re-aim (merge g27): SUCCESSORS +1 */, /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */ /* Re-aim (g26) */ /* Re-aim (pdpt-corr) */
-            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 95), /* Re-aim (merge u40): size re-derived at merged tip */ /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */ /* Re-aim (pdpt-corr) */
-            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 88), /* Re-aim (merge u40): size re-derived at merged tip */ /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */ /* Re-aim (pdpt-corr) */
-            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 86), /* Re-aim (merge u40): size re-derived at merged tip */ /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */ /* Re-aim (pdpt-corr) */
-            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 83), /* Re-aim (merge u40): size re-derived at merged tip */ /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */ /* Re-aim (pdpt-corr) */
-            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 82), /* Re-aim (merge u40): size re-derived at merged tip */ /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */ /* Re-aim (pdpt-corr) */
-            ("kernel/tests/r01a-host/src/r_plat_wire2.rs", 74), /* Re-aim (merge u40): size re-derived at merged tip */ /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */ /* Re-aim (g25) */ /* Re-aim (pdpt-corr) */
-            ("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs", 73), /* Re-aim (merge u40): size re-derived at merged tip */ /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */ /* Re-aim (g25) */ /* Re-aim (pdpt-corr) */
-            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 78), /* Re-aim (merge u40): size re-derived at merged tip */ /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */ /* Re-aim (pdpt-corr) */
-            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 79), /* Re-aim (merge u40): size re-derived at merged tip */ /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */ /* Re-aim (pdpt-corr) */
-            ("kernel/tests/r01a-host/src/r_u22.rs", 77), /* Re-aim (merge u40): size re-derived at merged tip */ /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */ /* Re-aim (g25) */ /* Re-aim (pdpt-corr) */
-            ("kernel/tests/r01a-host/src/r_u23.rs", 72), /* Re-aim (merge u40): size re-derived at merged tip */ /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */ /* Re-aim (g25) */ /* Re-aim (pdpt-corr) */
-            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 89), /* Re-aim (merge u40): size re-derived at merged tip */ /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */ /* Re-aim (pdpt-corr) */
-            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 91), /* Re-aim (merge u40): size re-derived at merged tip */ /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */ /* Re-aim (pdpt-corr) */
-            ("kernel/tests/r01a-host/src/r_llm_audit1.rs", 69) /* Re-aim (merge g27): LAST_OK +1 (r_g27 row) */ /* Re-aim (merge u40): LAST_OK grew */, /* Re-aim (merge class-rrc) */
+            // Re-aim (rev class-rrc-rev-c)
+            // Re-aim (class-rev-corr-rev-1)
+            // Re-aim (rev class-rrc-rev-c)
+            // Re-aim (class-rev-corr-rev-1)
+            // Re-aim (rev class-rrc-rev-c)
+            // Re-aim (class-rev-corr-rev-1)
+            // Re-aim (rev class-rrc-rev-c)
+            // Re-aim (class-rev-corr-rev-1)
+            // Re-aim (rev class-rrc-rev-c)
+            // Re-aim (class-rev-corr-rev-1)
+            // Re-aim (rev class-rrc-rev-c)
+            // Re-aim (rev class-rrc-rev-c)
+            // Re-aim (class-rev-corr-rev-1)
+            // Re-aim (rev class-rrc-rev-c)
+            // Re-aim (class-rev-corr-rev-1)
+            // Re-aim (rev class-rrc-rev-c)
+            // Re-aim (rev class-rrc-rev-c)
+            // Re-aim (class-rev-corr-rev-1)
+            // Re-aim (rev class-rrc-rev-c)
+            // Re-aim (class-rev-corr-rev-1)
+            ("kernel/tests/r01a-host/src/r_g17.rs", 78) /* Re-aim (merge g27): SUCCESSORS +1 */
+            /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */ /* Re-aim (g26) */ /* Re-aim (pdpt-corr) */ ,
+            ("kernel/tests/r01a-host/src/r_iommu_r1_corr.rs", 95) /* Re-aim (merge u40): size re-derived at merged tip */
+            /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */ /* Re-aim (pdpt-corr) */ ,
+            ("kernel/tests/r01a-host/src/r_lo_rev1.rs", 88) /* Re-aim (merge u40): size re-derived at merged tip */
+            /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */ /* Re-aim (pdpt-corr) */ ,
+            ("kernel/tests/r01a-host/src/r_pci_rev1.rs", 86) /* Re-aim (merge u40): size re-derived at merged tip */
+            /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */ /* Re-aim (pdpt-corr) */ ,
+            ("kernel/tests/r01a-host/src/r_pci_rev1_corr.rs", 83) /* Re-aim (merge u40): size re-derived at merged tip */
+            /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */ /* Re-aim (pdpt-corr) */ ,
+            ("kernel/tests/r01a-host/src/r_plat_rev1.rs", 82) /* Re-aim (merge u40): size re-derived at merged tip */
+            /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */ /* Re-aim (pdpt-corr) */ ,
+            ("kernel/tests/r01a-host/src/r_plat_wire2.rs", 74) /* Re-aim (merge u40): size re-derived at merged tip */
+            /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */ /* Re-aim (g25) */ /* Re-aim (pdpt-corr) */ ,
+            ("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs", 73) /* Re-aim (merge u40): size re-derived at merged tip */
+            /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */ /* Re-aim (g25) */ /* Re-aim (pdpt-corr) */ ,
+            ("kernel/tests/r01a-host/src/r_plat_wire_r1_corr.rs", 78) /* Re-aim (merge u40): size re-derived at merged tip */
+            /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */ /* Re-aim (pdpt-corr) */ ,
+            ("kernel/tests/r01a-host/src/r_plat_wire_rev1.rs", 79) /* Re-aim (merge u40): size re-derived at merged tip */
+            /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */ /* Re-aim (pdpt-corr) */ ,
+            ("kernel/tests/r01a-host/src/r_u22.rs", 77) /* Re-aim (merge u40): size re-derived at merged tip */
+            /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */ /* Re-aim (g25) */ /* Re-aim (pdpt-corr) */ ,
+            ("kernel/tests/r01a-host/src/r_u23.rs", 72) /* Re-aim (merge u40): size re-derived at merged tip */
+            /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */ /* Re-aim (g25) */ /* Re-aim (pdpt-corr) */ ,
+            ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", 89) /* Re-aim (merge u40): size re-derived at merged tip */
+            /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */ /* Re-aim (pdpt-corr) */ ,
+            ("kernel/tests/r01a-host/src/r_urt_rev1.rs", 91) /* Re-aim (merge u40): size re-derived at merged tip */
+            /* Re-aim (merge class-rrc): size re-derived at merged tip */ /* Re-aim (u39) */ /* Re-aim (pdpt-corr) */ ,
+            ("kernel/tests/r01a-host/src/r_llm_audit1.rs", 69) /* Re-aim (merge g27): LAST_OK +1 (r_g27 row) */ /* Re-aim (merge u40): LAST_OK grew */ /* Re-aim (merge class-rrc) */ ,
         ] {
             let s = read_anchor(f);
             assert!(
@@ -431,22 +453,27 @@ mod tests {
         }
         // LAST_OK grew 53 -> 54 in r_llm_audit1.
         let llm = read_anchor("kernel/tests/r01a-host/src/r_llm_audit1.rs");
-// Re-aim (rev class-rrc-rev-c)
+        // Re-aim (rev class-rrc-rev-c)
         assert!(
-            llm.contains(crate::current_value("last_ok:decl")) /* Re-aim (succ-table): exact at merged truth via the central table */);
+            llm.contains(crate::current_value("last_ok:decl")) /* Re-aim (succ-table): exact at merged truth via the central table */
+        );
         // the usize literal mirror.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-// Re-aim (class-rev-corr-rev-1)
-        for n in crate::SUCCESSORS_SIZES /* Re-aim (succ-table) */ /* Re-aim (merge u40): sizes +1 */ /* Re-aim (merge shell-r3) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ { /* Re-aim (class-rev-corr-rev-1) */
+        // Re-aim (class-rev-corr-rev-1)
+        for n in crate::SUCCESSORS_SIZES
+        /* Re-aim (succ-table) */ /* Re-aim (merge u40): sizes +1 */ /* Re-aim (merge shell-r3) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */
+        {
+            /* Re-aim (class-rev-corr-rev-1) */
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table lost the lane's +1"
             );
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
-// Re-aim (class-rev-corr-rev-1)
+        // Re-aim (class-rev-corr-rev-1)
         assert!(
-            c1.contains("crate::SUCCESSORS_SIZES") /* Re-aim (succ-table): exact at merged truth via the central table */);
+            c1.contains("crate::SUCCESSORS_SIZES") /* Re-aim (succ-table): exact at merged truth via the central table */
+        );
         // The string size-table mirrors.
         for f in [
             "kernel/tests/r01a-host/src/r_llm_r1_rev.rs",
@@ -455,7 +482,7 @@ mod tests {
         ] {
             let s = read_anchor(f);
             assert!(
-            s.contains("crate::SUCCESSORS_SIZES_STR") /* Re-aim (succ-table): exact at merged truth via the central table */ /* Re-aim (g24) */ /* Re-aim (g24) */ /* Re-aim (u40) */ /* Re-aim (u40) */ /* Re-aim (u40) */ /* Re-aim (u40) */ /* Re-aim (merge u40) */ /* Re-aim (merge u40) */ /* Re-aim (merge u40) */ /* Re-aim (merge u40) */ /* Re-aim (merge u40) */ /* Re-aim (u39) */ /* Re-aim (u39) */ /* Re-aim (u39) */ /* Re-aim (u39) */ /* Re-aim (u39) */ /* Re-aim (u39) */ /* Re-aim (g26) */ /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc) */ /* Re-aim (merge g27) */ /* Re-aim (pdpt-corr) */ /* Re-aim (pdpt-corr) */ /* Re-aim (pdpt-corr) */ /* Re-aim (pdpt-corr) */ /* Re-aim (pdpt-corr) */ /* Re-aim (pdpt-corr) */ /* Re-aim (a-wave4-corr) */ /* Re-aim (merge shell-r3) */ /* Re-aim (merge shell-r3) */ /* Re-aim (merge shell-r3) */ /* Re-aim (merge shell-r3) */ /* Re-aim (merge shell-r3) */ /* Re-aim (merge shell-r3) */ /* Re-aim (u38) */,
+                s.contains("crate::SUCCESSORS_SIZES_STR"), /* Re-aim (succ-table): exact at merged truth via the central table */ /* Re-aim (g24) */ /* Re-aim (g24) */ /* Re-aim (u40) */ /* Re-aim (u40) */ /* Re-aim (u40) */ /* Re-aim (u40) */ /* Re-aim (merge u40) */ /* Re-aim (merge u40) */ /* Re-aim (merge u40) */ /* Re-aim (merge u40) */ /* Re-aim (merge u40) */ /* Re-aim (u39) */ /* Re-aim (u39) */ /* Re-aim (u39) */ /* Re-aim (u39) */ /* Re-aim (u39) */ /* Re-aim (u39) */ /* Re-aim (g26) */ /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc) */ /* Re-aim (merge g27) */ /* Re-aim (pdpt-corr) */ /* Re-aim (pdpt-corr) */ /* Re-aim (pdpt-corr) */ /* Re-aim (pdpt-corr) */ /* Re-aim (pdpt-corr) */ /* Re-aim (pdpt-corr) */ /* Re-aim (a-wave4-corr) */ /* Re-aim (merge shell-r3) */ /* Re-aim (merge shell-r3) */ /* Re-aim (merge shell-r3) */ /* Re-aim (merge shell-r3) */ /* Re-aim (merge shell-r3) */ /* Re-aim (merge shell-r3) */ /* Re-aim (u38) */
                 "{f} string size-table not re-derived"
             );
         }
@@ -468,8 +495,7 @@ mod tests {
         // 126 files carry `Re-aim (u36)` and no successor lane adds
         // that marker.
         let mut marked = 0usize;
-        let mut dirs =
-            vec![repo_root().join("kernel/tests/r01a-host/src")];
+        let mut dirs = vec![repo_root().join("kernel/tests/r01a-host/src")];
         while let Some(d) = dirs.pop() {
             for e in std::fs::read_dir(&d).expect("src dir unreadable") {
                 let p = e.unwrap().path();
@@ -488,26 +514,26 @@ mod tests {
             "the u36 re-aim wave file census drifted: {marked}"
         );
     }
-// Re-aim (rev class-rrc-rev-c)
-// Re-aim (rev class-rrc-rev-c)
-// Re-aim (rev class-rrc-rev-c)
-// Re-aim (rev class-rrc-rev-c)
-// Re-aim (rev class-rrc-rev-c)
-// Re-aim (rev class-rrc-rev-c)
-// Re-aim (rev class-rrc-rev-c)
-// Re-aim (rev class-rrc-rev-c)
-// Re-aim (rev class-rrc-rev-c)
-// Re-aim (rev class-rrc-rev-c)
-// Re-aim (rev class-rrc-rev-c)
-// Re-aim (rev class-rrc-rev-c)
-// Re-aim (class-rev-corr-rev-1)
-// Re-aim (class-rev-corr-rev-1)
-// Re-aim (class-rev-corr-rev-1)
-// Re-aim (class-rev-corr-rev-1)
-// Re-aim (class-rev-corr-rev-1)
-// Re-aim (class-rev-corr-rev-1)
-// Re-aim (class-rev-corr-rev-1)
-// Re-aim (class-rev-corr-rev-1)
-// Re-aim (class-rev-corr-rev-1)
-// Re-aim (class-rev-corr-rev-1)
+    // Re-aim (rev class-rrc-rev-c)
+    // Re-aim (rev class-rrc-rev-c)
+    // Re-aim (rev class-rrc-rev-c)
+    // Re-aim (rev class-rrc-rev-c)
+    // Re-aim (rev class-rrc-rev-c)
+    // Re-aim (rev class-rrc-rev-c)
+    // Re-aim (rev class-rrc-rev-c)
+    // Re-aim (rev class-rrc-rev-c)
+    // Re-aim (rev class-rrc-rev-c)
+    // Re-aim (rev class-rrc-rev-c)
+    // Re-aim (rev class-rrc-rev-c)
+    // Re-aim (rev class-rrc-rev-c)
+    // Re-aim (class-rev-corr-rev-1)
+    // Re-aim (class-rev-corr-rev-1)
+    // Re-aim (class-rev-corr-rev-1)
+    // Re-aim (class-rev-corr-rev-1)
+    // Re-aim (class-rev-corr-rev-1)
+    // Re-aim (class-rev-corr-rev-1)
+    // Re-aim (class-rev-corr-rev-1)
+    // Re-aim (class-rev-corr-rev-1)
+    // Re-aim (class-rev-corr-rev-1)
+    // Re-aim (class-rev-corr-rev-1)
 }

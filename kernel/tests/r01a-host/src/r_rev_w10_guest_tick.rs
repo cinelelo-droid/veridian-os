@@ -49,16 +49,13 @@ mod tests {
     use crate::source_pins::{read_anchor, repo_root};
     use crate::successor_admits;
     use crate::vmm_boot::consumer::{
-        Lapic, Pit2, LAPIC_BASE_MSR, LAPIC_DCR, LAPIC_ICR, LAPIC_LVTT,
-        LAPIC_SVR, LAPIC_TICKS_PER_EXIT, LAPIC_TMICT, LAPIC_TSCD_MSR,
-        PIT2_TICKS_PER_EXIT,
+        Lapic, Pit2, LAPIC_BASE_MSR, LAPIC_DCR, LAPIC_ICR, LAPIC_LVTT, LAPIC_SVR,
+        LAPIC_TICKS_PER_EXIT, LAPIC_TMICT, LAPIC_TSCD_MSR, PIT2_TICKS_PER_EXIT,
     };
 
-    const LOG: &str =
-        "kernel/logs/w10-guest-tick/carrier-release.host-smp1-m512.log";
+    const LOG: &str = "kernel/logs/w10-guest-tick/carrier-release.host-smp1-m512.log";
     const LANE_DOC: &str = "docs/tracku/W10_GUEST_TICK.md";
-    const LANE_SIDECAR: &str =
-        "kernel/logs/solo-integration/w10-guest-tick.cmd.txt";
+    const LANE_SIDECAR: &str = "kernel/logs/solo-integration/w10-guest-tick.cmd.txt";
     const ADR: &str = "docs/adr/W10_GUEST_TICK.md";
     const LEG_RS: &str = "vmm_smoke/src/linux_leg.rs";
     const VMXRUN_RS: &str = "kernel/src/arch/x86_64/vmxrun.rs";
@@ -67,8 +64,7 @@ mod tests {
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
     const LIB_RS: &str = "kernel/tests/r01a-host/src/lib.rs";
     const REVIEW_DOC: &str = "docs/reviews/REVIEW_W10_GUEST_TICK.md";
-    const REV_SIDECAR: &str =
-        "kernel/logs/solo-integration/rev-w10-guest-tick.cmd.txt";
+    const REV_SIDECAR: &str = "kernel/logs/solo-integration/rev-w10-guest-tick.cmd.txt";
 
     // -- Verified legs (green at this head) ----------------------
 
@@ -114,10 +110,7 @@ mod tests {
     #[test]
     fn rev_inject_census_exactly_seven() {
         let log = read_anchor(LOG);
-        let injects: Vec<&str> = log
-            .lines()
-            .filter(|l| l.contains("w10 inject"))
-            .collect();
+        let injects: Vec<&str> = log.lines().filter(|l| l.contains("w10 inject")).collect();
         assert_eq!(injects.len(), 7, "w10 inject line census drifted");
         let mut last_exit = 0u64;
         for line in &injects {
@@ -141,8 +134,8 @@ mod tests {
     }
 
     /// The kernel/src recount re-derived live at the impl head:
-    /// 248 files / 160,170 LoC / 638 unsafe / 141 asm — the lane's
-    /// `160_170` census arm is true (160_153 + vmxrun +17).
+    /// 248 files / 160,146 LoC / 638 unsafe / 141 asm — the lane's
+    /// `160_188` census arm is true (160_153 + vmxrun +17).
     #[test]
     fn rev_kernel_census_rederived() {
         let mut files = 0usize;
@@ -161,13 +154,8 @@ mod tests {
                     let bytes = std::fs::read(&p).expect("rs unreadable");
                     loc += bytes.iter().filter(|&&b| b == b'\n').count();
                     for line in bytes.split(|&b| b == b'\n') {
-                        let has = |n: &[u8]| {
-                            line.windows(n.len()).any(|w| w == n)
-                        };
-                        if has(b"unsafe fn")
-                            || has(b"unsafe {")
-                            || has(b"unsafe impl")
-                        {
+                        let has = |n: &[u8]| line.windows(n.len()).any(|w| w == n);
+                        if has(b"unsafe fn") || has(b"unsafe {") || has(b"unsafe impl") {
                             unsafe_n += 1;
                         }
                         if has(b"asm!") {
@@ -179,7 +167,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (248, 160_170, 638, 141),
+            (248, 160_188, 638, 141),
             "kernel/src census drifted"
         );
     }
@@ -267,12 +255,7 @@ mod tests {
     #[test]
     fn rev_vmxrun_ty_map_and_door_present() {
         let run = read_anchor(VMXRUN_RS);
-        for needle in [
-            "0x4016",
-            "vector == 2",
-            "vector < 32",
-            "(1u64 << 31)",
-        ] {
+        for needle in ["0x4016", "vector == 2", "vector < 32", "(1u64 << 31)"] {
             assert!(run.contains(needle), "vmxrun.rs missing {needle}");
         }
         // The kernel DOES capture the exit error code and pack it
@@ -295,11 +278,7 @@ mod tests {
             assert!(adr.contains(needle), "ADR missing bound {needle}");
         }
         let side = read_anchor(LANE_SIDECAR);
-        for needle in [
-            "local IPI: TIMEOUT",
-            "154,562",
-            "BOUNDED-ADVANCED",
-        ] {
+        for needle in ["local IPI: TIMEOUT", "154,562", "BOUNDED-ADVANCED"] {
             assert!(side.contains(needle), "sidecar missing {needle}");
         }
     }
@@ -316,12 +295,15 @@ mod tests {
             .last()
             .expect("Track U row");
         assert!(
-            last_row.starts_with("| w10-guest-tick-rev |")
-                || successor_admits(last_row),
+            last_row.starts_with("| w10-guest-tick-rev |") || successor_admits(last_row),
             "rev row not at END: {last_row}"
         );
         let rows = ledger.lines().filter(|l| l.starts_with("| ")).count();
-        assert_eq!(rows, 565 /* Re-aim (sweep-w13): TRACK-U rows 555 -> 565 — both merged chains admitted at sweep tip */, "TRACK-U row census drifted");
+        assert_eq!(
+            rows,
+            566, /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 555 -> 565 — both merged chains admitted at sweep tip */
+            "TRACK-U row census drifted"
+        );
         let lib = read_anchor(LIB_RS);
         let last_mod = lib
             .lines()
@@ -329,19 +311,13 @@ mod tests {
             .last()
             .unwrap();
         assert!(
-            last_mod == "pub mod r_rev_w10_guest_tick;"
-                || successor_admits(last_mod),
+            last_mod == "pub mod r_rev_w10_guest_tick;" || successor_admits(last_mod),
             "rev mod not at END: {last_mod}"
         );
         assert!(successor_admits("pub mod r_rev_w10_guest_tick;"));
         assert!(successor_admits("| w10-guest-tick-rev |"));
         let review = read_anchor(REVIEW_DOC);
-        for needle in [
-            "REVISE",
-            "F-W10GT-REV-1",
-            "F-W10GT-REV-7",
-            "136k",
-        ] {
+        for needle in ["REVISE", "F-W10GT-REV-1", "F-W10GT-REV-7", "136k"] {
             assert!(review.contains(needle), "review doc missing {needle}");
         }
         let rside = read_anchor(REV_SIDECAR);
@@ -464,18 +440,14 @@ mod tests {
         let lib = read_anchor(LIB_RS);
         let mods = |n: &str| lib.find(n).unwrap_or_else(|| panic!("MODS {n}"));
         assert!(
-            mods("\"r_w10_ddenv_effective_scope\"")
-                < mods("\"r_w10_guest_tick\"")
-                && mods("\"r_w10_guest_tick\"")
-                    < mods("\"r_w11_hpet_ioapic\""),
+            mods("\"r_w10_ddenv_effective_scope\"") < mods("\"r_w10_guest_tick\"")
+                && mods("\"r_w10_guest_tick\"") < mods("\"r_w11_hpet_ioapic\""),
             "r_w10_guest_tick MODS admit unsorted"
         );
         let rows = |n: &str| lib.find(n).unwrap_or_else(|| panic!("ROWS {n}"));
         assert!(
-            rows("\"| w10-ddenv-effective-scope |\"")
-                < rows("\"| w10-guest-tick |\"")
-                && rows("\"| w10-guest-tick |\"")
-                    < rows("\"| w11-hpet-ioapic |\""),
+            rows("\"| w10-ddenv-effective-scope |\"") < rows("\"| w10-guest-tick |\"")
+                && rows("\"| w10-guest-tick |\"") < rows("\"| w11-hpet-ioapic |\""),
             "| w10-guest-tick | ROWS admit unsorted"
         );
     }
@@ -543,9 +515,6 @@ mod tests {
         assert!(apic.due(), "precondition: pending+SVR-on is due");
         // Guest globally disables the APIC (bit11 clear).
         apic.write(LAPIC_BASE_MSR, 0xFEE0_0000 | (1 << 10) | (1 << 8));
-        assert!(
-            !apic.due(),
-            "due() still fires with APIC_BASE bit11 clear"
-        );
+        assert!(!apic.due(), "due() still fires with APIC_BASE bit11 clear");
     }
 }

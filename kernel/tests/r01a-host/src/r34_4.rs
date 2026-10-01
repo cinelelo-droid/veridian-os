@@ -159,22 +159,26 @@ mod tests {
     /// DQ-34-5 ledger, disjoint pool: AGENT_MEM_UNTYPED_SLOTS is the
     /// disjoint 4 MiB untyped pool — the original five at 24..28 plus
     /// the G7 extension band 1040..1058 (the r28_1 free run above the
-    /// console objects) — and every qualified use of it inside init
-    /// lives in `provision_zeroed_region` (spawn_agent heaps) or
+    /// console objects) plus the w13 extension 1065..1112 (the
+    /// U5-vintage pool territory, surveyed vacant since U11) — and
+    /// every qualified use of it inside init lives in
+    /// `provision_zeroed_region` (spawn_agent heaps) or
     /// `provision_domain_grant` (domain mem grants) — paths the
     /// ptvblk profile never walks (no agent ELF is staged).
     #[test]
     fn agent_mem_pools_are_disjoint_and_agent_only() {
         let abi = read_anchor(SYSCALL_ABI);
         for token in [
-            "[u64; 24] = [",
+            "[u64; 72] = [", // Re-aim (w13-guest-oom): 24 -> 72
             "24, 25, 26, 27, 28,",
             "1040, 1041",
             "1058,",
+            "1065, 1066,",
+            "1111, 1112,",
         ] {
             assert!(
                 abi.contains(token),
-                "agent-mem pool: 24 disjoint 4 MiB untypeds (24..28 + 1040..1058) — missing {token}"
+                "agent-mem pool: 72 disjoint 4 MiB untypeds (24..28 + 1040..1058 + 1065..1112) — missing {token}"
             );
         }
         let loader = read_anchor(LOADER);
@@ -192,53 +196,50 @@ mod tests {
             // pool consumer.
             "fn stage_domain_payload(",
         ]
-            .iter()
-            .map(|sig| {
-                let start = loader.find(sig).unwrap_or_else(|| panic!("{sig} present"));
-                let tail = &loader[start..];
-                    // a-evid-corr (F-EVID-1-10): indent-aware close —
-                    // items at/inside the signature's own indent, not a
-                    // bare `\nfn ` successor.
-                    let line_start = loader[..start]
-                        .rfind('\n')
-                        .map(|i| i + 1)
-                        .unwrap_or(0);
-                    let indent = loader[line_start..]
-                        .len()
-                        .saturating_sub(loader[line_start..].trim_start().len());
-                    let end = tail[1..]
-                        .match_indices('\n')
-                        .filter_map(|(i, _)| {
-                            let line = tail[i + 2..].lines().next().unwrap_or("");
-                            let s = line.trim_start();
-                            let lead = line.len() - s.len();
-                            (lead <= indent
-                                && !s.is_empty()
-                                && (s.starts_with('}')
-                                    || s.starts_with('#')
-                                    || s.starts_with('/')
-                                    || s.starts_with("fn ")
-                                    || s.starts_with("pub")
-                                    || s.starts_with("impl")
-                                    || s.starts_with("mod ")
-                                    || s.starts_with("struct")
-                                    || s.starts_with("enum")
-                                    || s.starts_with("union")
-                                    || s.starts_with("type ")
-                                    || s.starts_with("static")
-                                    || s.starts_with("trait")
-                                    || s.starts_with("use ")
-                                    || s.starts_with("const")
-                                    || s.starts_with("extern")
-                                    || s.starts_with("async")
-                                    || s.starts_with("unsafe")))
-                            .then_some(i + 1)
-                        })
-                        .next()
-                        .unwrap_or(tail.len());
-                (start, start + end)
-            })
-            .collect();
+        .iter()
+        .map(|sig| {
+            let start = loader.find(sig).unwrap_or_else(|| panic!("{sig} present"));
+            let tail = &loader[start..];
+            // a-evid-corr (F-EVID-1-10): indent-aware close —
+            // items at/inside the signature's own indent, not a
+            // bare `\nfn ` successor.
+            let line_start = loader[..start].rfind('\n').map(|i| i + 1).unwrap_or(0);
+            let indent = loader[line_start..]
+                .len()
+                .saturating_sub(loader[line_start..].trim_start().len());
+            let end = tail[1..]
+                .match_indices('\n')
+                .filter_map(|(i, _)| {
+                    let line = tail[i + 2..].lines().next().unwrap_or("");
+                    let s = line.trim_start();
+                    let lead = line.len() - s.len();
+                    (lead <= indent
+                        && !s.is_empty()
+                        && (s.starts_with('}')
+                            || s.starts_with('#')
+                            || s.starts_with('/')
+                            || s.starts_with("fn ")
+                            || s.starts_with("pub")
+                            || s.starts_with("impl")
+                            || s.starts_with("mod ")
+                            || s.starts_with("struct")
+                            || s.starts_with("enum")
+                            || s.starts_with("union")
+                            || s.starts_with("type ")
+                            || s.starts_with("static")
+                            || s.starts_with("trait")
+                            || s.starts_with("use ")
+                            || s.starts_with("const")
+                            || s.starts_with("extern")
+                            || s.starts_with("async")
+                            || s.starts_with("unsafe")))
+                    .then_some(i + 1)
+                })
+                .next()
+                .unwrap_or(tail.len());
+            (start, start + end)
+        })
+        .collect();
         for (n, (m, _)) in loader
             .match_indices("syscall_abi::AGENT_MEM_UNTYPED_SLOTS")
             .enumerate()

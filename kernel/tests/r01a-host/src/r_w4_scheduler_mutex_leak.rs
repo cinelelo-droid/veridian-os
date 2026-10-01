@@ -51,8 +51,7 @@ mod tests {
 
     const SCHED: &str = "kernel/src/sched/scheduler.rs";
     const LANE_DOC: &str = "docs/tracku/W4_SCHEDULER_MUTEX_LEAK.md";
-    const SIDECAR: &str =
-        "kernel/logs/solo-integration/w4-scheduler-mutex-leak.cmd.txt";
+    const SIDECAR: &str = "kernel/logs/solo-integration/w4-scheduler-mutex-leak.cmd.txt";
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
     const LIB: &str = "kernel/tests/r01a-host/src/lib.rs";
 
@@ -265,9 +264,7 @@ mod tests {
         );
         // No detour: the callee must not defer the arm to an unlocked
         // or asynchronous path (that would hide, not fix, the defect).
-        for bad in [
-            "defer", "workqueue", "spawn(", "queue_arm", "Async",
-        ] {
+        for bad in ["defer", "workqueue", "spawn(", "queue_arm", "Async"] {
             assert!(
                 !body.contains(bad),
                 "schedule_next_timer grew a deferred-arm path ({bad})"
@@ -300,15 +297,11 @@ mod tests {
         let oneshots = s.matches("TimerImpl::set_oneshot(").count();
         let snt = s
             .match_indices("schedule_next_timer(")
-            .filter(|(i, _)| {
-                !s[..*i].lines().last().unwrap_or("").contains("fn ")
-            })
+            .filter(|(i, _)| !s[..*i].lines().last().unwrap_or("").contains("fn "))
             .count();
         let pte = s
             .match_indices("push_timer_event(")
-            .filter(|(i, _)| {
-                !s[..*i].lines().last().unwrap_or("").contains("fn ")
-            })
+            .filter(|(i, _)| !s[..*i].lines().last().unwrap_or("").contains("fn "))
             .count();
         assert_eq!(oneshots, 4, "set_oneshot call-site census drifted");
         assert_eq!(snt, 3, "schedule_next_timer call-site census drifted");
@@ -316,8 +309,8 @@ mod tests {
         // disable/restore pairs stay balanced 1:1.
         let dis = s.matches("disable_interrupts()").count()
             - s.matches("fn disable_interrupts()").count();
-        let rst = s.matches("restore_interrupts(").count()
-            - s.matches("fn restore_interrupts(").count();
+        let rst =
+            s.matches("restore_interrupts(").count() - s.matches("fn restore_interrupts(").count();
         assert_eq!(dis, rst, "disable/restore pairing broke");
         assert!(dis >= 7, "IRQ-atomic window census drifted low");
         // The unconditional `without_interrupts` IPC-opener precedent
@@ -343,8 +336,7 @@ mod tests {
         }
         let es = fn_body(&s, "fn execute_switch(");
         assert!(
-            es.contains("CORE_QUEUES[cpu].lock()")
-                && es.contains("schedule_next_timer(&mut q)"),
+            es.contains("CORE_QUEUES[cpu].lock()") && es.contains("schedule_next_timer(&mut q)"),
             "execute_switch lost its own queue-hold arm region"
         );
     }
@@ -405,8 +397,7 @@ mod tests {
             .last()
             .unwrap();
         assert!(
-            last_mod == "pub mod r_w4_scheduler_mutex_leak;"
-                || successor_admits(last_mod),
+            last_mod == "pub mod r_w4_scheduler_mutex_leak;" || successor_admits(last_mod),
             "own mod not at lib.rs END: {last_mod}"
         );
         assert!(successor_admits("pub mod r_w4_scheduler_mutex_leak;"));
@@ -414,19 +405,18 @@ mod tests {
         // Central recount cell re-based on this head (+37 kernel/src
         // LoC, all in sched/scheduler.rs).
         assert!(
-            lib.contains("\"recount:kernel_loc\" => \"160_170\"" /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,170 — corr-w10-guest-tick vmxrun/space hunks +17 */),
+            lib.contains("\"recount:kernel_loc\" => \"160_188\"" /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,146 — corr-w10-guest-tick vmxrun/space hunks +17 */),
             "central recount cell not re-based to this head"
         );
         let sidecar = read_anchor(SIDECAR);
-        for needle in [
-            "BASE:",
-            "BRANCH: feat/w4-scheduler-mutex-leak",
-            "GATES:",
-        ] {
+        for needle in ["BASE:", "BRANCH: feat/w4-scheduler-mutex-leak", "GATES:"] {
             assert!(sidecar.contains(needle), "missing sidecar field {needle}");
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
-        assert_eq!(rows, 565 /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w5-rights-narrowing): +3 rights-narrowing END rows */ /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (merge-w5-sharedframe-uc-iomem): +3 uc-iomem END rows */ /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): merged-tip census */ /* Re-aim (w4-scheduler-mutex-leak): +1 END row */, /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — fused lane END rows incl. corr-ipc-fase1 */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        assert_eq!(
+            rows,
+            566, /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w5-rights-narrowing): +3 rights-narrowing END rows */ /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (merge-w5-sharedframe-uc-iomem): +3 uc-iomem END rows */ /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): merged-tip census */ /* Re-aim (w4-scheduler-mutex-leak): +1 END row */
+            /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — fused lane END rows incl. corr-ipc-fase1 */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
             "TRACK-U row census drifted"
         );
     }

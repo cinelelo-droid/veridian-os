@@ -2252,12 +2252,15 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // info page maps read-only at 0x6000_0000_0000, the bzImage's
         // file page 0 (its boot-protocol header) at 0x6000_0000_1000.
         // The whole agent-memory pool is the domain's retype band at
-        // 208..232 — the payload stages out of the same pools
+        // 512..584 — the payload stages out of the same pools
         // tail-first, so the granted untypeds carry the staged bytes
         // plus the guest-RAM room honestly; this carrier profile's tar
         // holds no agent ELFs, and the recorded window cost is the
-        // band's whole draw (~11.3 MiB staged + ~45 MiB guest RAM of
-        // the 96 MiB pool on the pinned Alpine pair).
+        // band's whole draw (~11 MiB staged + ~245 MiB guest RAM of
+        // the 288 MiB pool on the pinned Alpine pair). w13-guest-oom:
+        // the band relocated from 208..232 — the child's own machinery
+        // (zero windows 240..243, work slot 244, authored band 245+)
+        // fences any count past 32 at the old base.
         payload: Some(DomainPayload {
             members: &[
                 DomainPayloadMember {
@@ -2275,10 +2278,12 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         }),
         untyped_grants: Some(DomainUntypedGrants {
             pools: &[
-                0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19,
-                20, 21, 22, 23,
+                0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22,
+                23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43,
+                44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61, 62, 63, 64,
+                65, 66, 67, 68, 69, 70, 71,
             ],
-            child_base: 208,
+            child_base: 512,
         }),
         cnode_slot: 250,
         tcb_slot: 251,
@@ -2332,9 +2337,13 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // demand on the union (73 + 3 net legs): demand 76
         // (71 PT_LOAD + 4 stack + DDENV), band 3888..3964 inside
         // the same fence headroom.
+        // Re-aim (w13-guest-oom): the carrier run measured demand 79
+        // (74 PT_LOAD + 4 stack + DDENV — the fused-tip ELF carries
+        // three more PT_LOAD pages) — band 3888..3967 inside the same
+        // fence headroom (3967..4096 stays the radix-top slack).
         stage_span: SlotSpan {
             base: 3888,
-            limit: 3964,
+            limit: 3967,
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,
@@ -3192,8 +3201,7 @@ fn stage_domain_payload(
             // declared grant pools.
             let mut placed = false;
             for &idx in grants.pools.iter().rev() {
-                let Some(&pool) = veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS
-                    .get(idx)
+                let Some(&pool) = veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS.get(idx)
                 else {
                     continue;
                 };
@@ -3330,8 +3338,7 @@ fn stage_domain_payload(
     // the pools (the ADR-0005 accounting model) and the child's copies
     // carry its retype room after the staged draw.
     for (i, &idx) in grants.pools.iter().enumerate() {
-        let Some(&pool) = veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS.get(idx)
-        else {
+        let Some(&pool) = veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS.get(idx) else {
             print("[loader] payload grant pool index out of range\n");
             return PayloadStage::Failed;
         };
@@ -3932,7 +3939,9 @@ pub fn spawn_driver_domain(
                 let resolved_claim = match resolved[i] {
                     Some(r) => r,
                     None => {
-                        print("[loader] claim resolve slot empty — internal mismatch; spawn denied\n");
+                        print(
+                            "[loader] claim resolve slot empty — internal mismatch; spawn denied\n",
+                        );
                         spawn_unwind(spec, stage, claimed + 1, true);
                         return false;
                     }

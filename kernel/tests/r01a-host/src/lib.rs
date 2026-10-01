@@ -111,6 +111,10 @@ pub mod proc_table;
 #[path = "../../../../shared/src/syscall_abi.rs"]
 pub mod syscall_abi;
 
+#[path = "../../../../libveridian/src/ipc.rs"]
+pub mod lv_ipc;
+#[path = "../../../../libveridian/src/syscalls.rs"]
+pub mod lv_syscalls;
 /// Phase 40.3 (F-22-9): libveridian's own sources, mounted verbatim so
 /// the r40_3 wrapper-fidelity pins EXECUTE the real codec/packing code
 /// (`device_claim_target`, `CapType`/`CapRights`/`MessageRegisters`/
@@ -121,10 +125,6 @@ pub mod syscall_abi;
 /// wrappers compile under the host target but are never invoked.
 #[path = "../../../../libveridian/src/types.rs"]
 pub mod types;
-#[path = "../../../../libveridian/src/ipc.rs"]
-pub mod lv_ipc;
-#[path = "../../../../libveridian/src/syscalls.rs"]
-pub mod lv_syscalls;
 
 /// a-vfs2-corr (F-VFS-REV-1-M2): userland_rt's serve-side length-word
 /// bound, mounted verbatim so the r_vfs2_corr battery EXECUTES the
@@ -167,7 +167,11 @@ pub mod boot_info {
             Self {
                 entry_count: 0,
                 _padding: 0,
-                entries: [MemoryRegion { start: 0, size: 0, kind: MemoryRegionKind::Reserved }; MAX_MEMORY_MAP_ENTRIES],
+                entries: [MemoryRegion {
+                    start: 0,
+                    size: 0,
+                    kind: MemoryRegionKind::Reserved,
+                }; MAX_MEMORY_MAP_ENTRIES],
             }
         }
         pub fn regions(&self) -> &[MemoryRegion] {
@@ -205,7 +209,11 @@ impl MemoryMap {
         Self {
             entry_count: 0,
             _padding: 0,
-            entries: [MemoryRegion { start: 0, size: 0, kind: boot_info::MemoryRegionKind::Reserved }; MAX_MEMORY_MAP_ENTRIES],
+            entries: [MemoryRegion {
+                start: 0,
+                size: 0,
+                kind: boot_info::MemoryRegionKind::Reserved,
+            }; MAX_MEMORY_MAP_ENTRIES],
         }
     }
 
@@ -260,10 +268,7 @@ impl<T> Mutex<T> {
         let key = self.monitor_key();
         match self.0.try_lock() {
             Ok(inner) => {
-                crate::order_monitor::before_acquire(
-                    key,
-                    crate::order_monitor::AcqKind::Try,
-                );
+                crate::order_monitor::before_acquire(key, crate::order_monitor::AcqKind::Try);
                 crate::order_monitor::after_acquire(key);
                 Some(MutexGuard { inner, key })
             }
@@ -460,10 +465,7 @@ impl<T: 'static> Once<T> {
     }
     /// Facade for spin::Once::try_call_once — the closure runs under the
     /// slot lock, so a failure leaves the Once uninitialized.
-    pub fn try_call_once<E>(
-        &self,
-        f: impl FnOnce() -> Result<T, E>,
-    ) -> Result<&'static T, E> {
+    pub fn try_call_once<E>(&self, f: impl FnOnce() -> Result<T, E>) -> Result<&'static T, E> {
         let mut guard = self.0.lock();
         if let Some(v) = *guard {
             return Ok(v);
@@ -590,8 +592,7 @@ pub mod mm {
         use std::collections::BTreeMap;
 
         /// Model translations keyed by (vspace_root, vaddr).
-        pub static TRANSLATIONS: Mutex<BTreeMap<(u64, u64), u64>> =
-            Mutex::new(BTreeMap::new());
+        pub static TRANSLATIONS: Mutex<BTreeMap<(u64, u64), u64>> = Mutex::new(BTreeMap::new());
 
         /// A-D1-2 model of PD-PS huge leaves: (vspace_root,
         /// leaf_base_vaddr) -> leaf phys_base. A leaf spans
@@ -627,10 +628,8 @@ pub mod mm {
         /// acquisition a ticket; `EDIT_EVENTS` logs (op, seq) so tests can
         /// order a map against a destroy without instrumenting the lock.
         pub static PAGE_TABLE_EDIT_LOCK: Mutex<()> = Mutex::new(());
-        pub static EDIT_SEQ: core::sync::atomic::AtomicU64 =
-            core::sync::atomic::AtomicU64::new(0);
-        pub static EDIT_EVENTS: Mutex<std::vec::Vec<EditEvent>> =
-            Mutex::new(std::vec::Vec::new());
+        pub static EDIT_SEQ: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+        pub static EDIT_EVENTS: Mutex<std::vec::Vec<EditEvent>> = Mutex::new(std::vec::Vec::new());
 
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
         pub enum EditOp {
@@ -739,15 +738,10 @@ pub mod mm {
         /// generation-exact consult: a live record registers only at its
         /// own incarnation; no record means Destroyed iff a tombstone
         /// `(root, g)` with `g >= generation` exists (gen 0 = any).
-        pub fn vspace_registration_state_at(
-            root: PhysAddr,
-            generation: u64,
-        ) -> VSpaceRegistration {
+        pub fn vspace_registration_state_at(root: PhysAddr, generation: u64) -> VSpaceRegistration {
             {
                 let registry = CREATED_VSPACES.lock();
-                if let Some(entry) =
-                    registry.iter().flatten().find(|entry| entry.root == root)
-                {
+                if let Some(entry) = registry.iter().flatten().find(|entry| entry.root == root) {
                     return if generation == 0 || entry.generation == generation {
                         VSpaceRegistration::Registered
                     } else {
@@ -951,9 +945,7 @@ pub mod mm {
                 {
                     return Err("2 MiB region already mapped");
                 }
-                HUGE_TRANSLATIONS
-                    .lock()
-                    .insert((root, base), phys.as_u64());
+                HUGE_TRANSLATIONS.lock().insert((root, base), phys.as_u64());
                 // The committed PDE is `phys | flags | HUGE_PAGE` —
                 // record the same word under the leaf base.
                 TRANSLATION_FLAGS
@@ -1153,11 +1145,7 @@ pub mod mm {
                     });
                 let (flag_base, phys_raw) = match leaf {
                     Some((base, p)) => (base, p),
-                    None => match TRANSLATIONS
-                        .lock()
-                        .get(&(root, virt.as_u64()))
-                        .copied()
-                    {
+                    None => match TRANSLATIONS.lock().get(&(root, virt.as_u64())).copied() {
                         Some(p) => (virt.as_u64(), p),
                         None => return Ok(ExpectReprotect::Absent),
                     },
@@ -1249,9 +1237,7 @@ pub mod mm {
             // requires its matching tombstone or proceeds untracked.
             let tombstone_gen = {
                 let registry = CREATED_VSPACES.lock();
-                if let Some(entry) =
-                    registry.iter().flatten().find(|entry| entry.root == root)
-                {
+                if let Some(entry) = registry.iter().flatten().find(|entry| entry.root == root) {
                     if generation == 0 {
                         return Err("vspace incarnation required");
                     }
@@ -1331,10 +1317,7 @@ pub mod mm {
                 // the record's own gen captured before removal, else a
                 // fresh mint (strictly newer than any outstanding birth
                 // for this phys).
-                note_vspace_destroyed(
-                    root,
-                    tombstone_gen.unwrap_or_else(next_vspace_generation),
-                );
+                note_vspace_destroyed(root, tombstone_gen.unwrap_or_else(next_vspace_generation));
             }
             Ok(())
         }
@@ -1349,9 +1332,7 @@ pub mod mm {
             generation: u64,
         ) -> Option<u64> {
             let mut registry = CREATED_VSPACES.lock();
-            if let Some(entry) =
-                registry.iter_mut().flatten().find(|e| e.root == root)
-            {
+            if let Some(entry) = registry.iter_mut().flatten().find(|e| e.root == root) {
                 return Some(entry.generation);
             }
             let birth = if generation == 0 {
@@ -1539,14 +1520,14 @@ pub mod acpi {
             pub xsdt_address: Option<u64>,
         }
     }
-    #[path = "../../../../src/acpi/sdt.rs"]
-    pub mod sdt;
-    #[path = "../../../../src/acpi/mcfg.rs"]
-    pub mod mcfg;
     #[path = "../../../../src/acpi/dmar.rs"]
     pub mod dmar;
     #[path = "../../../../src/acpi/ivrs.rs"]
     pub mod ivrs;
+    #[path = "../../../../src/acpi/mcfg.rs"]
+    pub mod mcfg;
+    #[path = "../../../../src/acpi/sdt.rs"]
+    pub mod sdt;
 
     /// Phase 34.1: mirror of `kernel/src/acpi/mod.rs::AcpiTables` — the
     /// production `iommu::smoke`/`discover_into` signatures name it, so
@@ -1642,8 +1623,7 @@ pub mod acpi {
             "phase3 test table exceeds pool sanity cap"
         );
         let leaked: &'static [u8] = Box::leak(bytes.to_vec().into_boxed_slice());
-        let phys =
-            NEXT_TABLE_PHYS.fetch_add(0x10_0000, core::sync::atomic::Ordering::Relaxed);
+        let phys = NEXT_TABLE_PHYS.fetch_add(0x10_0000, core::sync::atomic::Ordering::Relaxed);
         TABLE_POOL
             .lock()
             .expect("host pool poisoned")
@@ -1835,14 +1815,12 @@ pub mod sched {
         /// `tcb.ipc_buffer` IS the frame's reclaim pin.
         pub fn any_ipc_buffer_binding(frame_obj_id: u64) -> bool {
             THREADS.iter().any(|slot| {
-                slot.lock()
-                    .as_ref()
-                    .is_some_and(|entry| {
-                        entry
-                            .tcb
-                            .ipc_buffer
-                            .is_some_and(|binding| binding.frame_ref == frame_obj_id)
-                    })
+                slot.lock().as_ref().is_some_and(|entry| {
+                    entry
+                        .tcb
+                        .ipc_buffer
+                        .is_some_and(|binding| binding.frame_ref == frame_obj_id)
+                })
             })
         }
 
@@ -1935,7 +1913,12 @@ pub mod sched {
                     .ok_or("invalid thread index")?
                     .lock();
                 let entry = entry.as_mut().ok_or("empty thread slot")?;
-                if entry.tcb.active_vcpu.load(core::sync::atomic::Ordering::Acquire) != 0 {
+                if entry
+                    .tcb
+                    .active_vcpu
+                    .load(core::sync::atomic::Ordering::Acquire)
+                    != 0
+                {
                     return Err("thread is running a vCPU");
                 }
                 if let Some(expected_gen) = expected_generation {
@@ -1958,17 +1941,14 @@ pub mod sched {
                         entry.tcb.vspace_root,
                         entry.tcb.vspace_generation,
                     );
-                entry
-                    .tcb
-                    .provisioned_user_stack
-                    .map(|phys| {
-                        (
-                            entry.tcb.vspace_root,
-                            entry.tcb.vspace_generation,
-                            phys,
-                            entry.tcb.provisioned_user_stack_va,
-                        )
-                    })
+                entry.tcb.provisioned_user_stack.map(|phys| {
+                    (
+                        entry.tcb.vspace_root,
+                        entry.tcb.vspace_generation,
+                        phys,
+                        entry.tcb.provisioned_user_stack_va,
+                    )
+                })
             };
             if let Some((vspace_root, vspace_gen, stack_phys, stack_va)) = stack {
                 let registration = if vspace_root == crate::mm::address::PhysAddr::ZERO {
@@ -1981,8 +1961,7 @@ pub mod sched {
                     .push((vspace_root.as_u64(), registration));
                 if registration == crate::mm::vmm::VSpaceRegistration::Registered {
                     if vspace_root != crate::mm::address::PhysAddr::ZERO && stack_va != 0 {
-                        let mut pt =
-                            crate::mm::vmm::PageTableManager::new_for_process(vspace_root);
+                        let mut pt = crate::mm::vmm::PageTableManager::new_for_process(vspace_root);
                         let _ = pt.unmap_page(crate::mm::address::VirtAddr::new(stack_va));
                     }
                     let _ = crate::mm::pmm::PMM.lock().free(stack_phys, 0);
@@ -2350,16 +2329,19 @@ mod tests {
 
     #[test]
     fn address_checked_methods_reject_overflow_and_accept_in_range() {
-        use super::address::{DIRECT_MAP_OFFSET, PhysAddr, VirtAddr};
+        use super::address::{PhysAddr, VirtAddr, DIRECT_MAP_OFFSET};
 
         // PhysAddr stays within the 52-bit physical-address width.
         let p = PhysAddr::new(0x0000_7FFF_FFFF_F000);
-        assert_eq!(p.checked_add(0x1000), Some(PhysAddr::new(0x0000_8000_0000_0000)));
         assert_eq!(
-            p.checked_add(u64::MAX),
-            None
+            p.checked_add(0x1000),
+            Some(PhysAddr::new(0x0000_8000_0000_0000))
         );
-        assert_eq!(PhysAddr::new(0x1000).checked_sub(0x1000), Some(PhysAddr::new(0)));
+        assert_eq!(p.checked_add(u64::MAX), None);
+        assert_eq!(
+            PhysAddr::new(0x1000).checked_sub(0x1000),
+            Some(PhysAddr::new(0))
+        );
         assert_eq!(PhysAddr::new(0x1000).checked_sub(0x2000), None);
 
         // 52-bit ceiling: new PhysAddr is masked, checked_add rejects wrap.
@@ -2377,21 +2359,18 @@ mod tests {
 
         // VirtAddr -> phys: only direct-map addresses translate back.
         let direct = VirtAddr::new(DIRECT_MAP_OFFSET + 0x1000);
-        assert_eq!(
-            direct.checked_to_phys(),
-            Some(PhysAddr::new(0x1000))
-        );
+        assert_eq!(direct.checked_to_phys(), Some(PhysAddr::new(0x1000)));
         let low_canonical = VirtAddr::new(0x1000);
         assert_eq!(low_canonical.checked_to_phys(), None);
 
         // VirtAddr arithmetic: overflow rejected, in-range accepted.
         let v = VirtAddr::new(0x1000);
-        assert_eq!(
-            v.checked_add(0x1000),
-            Some(VirtAddr::new(0x2000))
-        );
+        assert_eq!(v.checked_add(0x1000), Some(VirtAddr::new(0x2000)));
         assert_eq!(v.checked_add(u64::MAX), None);
-        assert_eq!(VirtAddr::new(0x2000).checked_sub(0x1000), Some(VirtAddr::new(0x1000)));
+        assert_eq!(
+            VirtAddr::new(0x2000).checked_sub(0x1000),
+            Some(VirtAddr::new(0x1000))
+        );
         assert_eq!(VirtAddr::new(0x1000).checked_sub(0x2000), None);
     }
 
@@ -2721,7 +2700,11 @@ mod tests {
             let mut caps = sources.clone();
             caps[failure_at] = None;
             assert!(space
-                .deposit_ipc_caps_transactional(space.test_handle_for(CapType::CNode, receiver).unwrap(), &caps, 3)
+                .deposit_ipc_caps_transactional(
+                    space.test_handle_for(CapType::CNode, receiver).unwrap(),
+                    &caps,
+                    3
+                )
                 .is_err());
             assert_eq!(CDT.lock().count(), cdt_before);
             for slot in 16..19 {
@@ -2730,7 +2713,11 @@ mod tests {
         }
 
         let (slots, count) = space
-            .deposit_ipc_caps_transactional(space.test_handle_for(CapType::CNode, receiver).unwrap(), &sources, 3)
+            .deposit_ipc_caps_transactional(
+                space.test_handle_for(CapType::CNode, receiver).unwrap(),
+                &sources,
+                3,
+            )
             .expect("three-cap transaction");
         assert_eq!(count, 3);
         assert_eq!(slots, [16, 17, 18]);
@@ -2747,7 +2734,11 @@ mod tests {
         let cdt_before = CDT.lock().count();
         assert_eq!(
             space
-                .deposit_ipc_caps_transactional(space.test_handle_for(CapType::CNode, receiver).unwrap(), &[None, None, None], 0)
+                .deposit_ipc_caps_transactional(
+                    space.test_handle_for(CapType::CNode, receiver).unwrap(),
+                    &[None, None, None],
+                    0
+                )
                 .expect("zero-cap transfer"),
             ([0; 3], 0)
         );
@@ -2769,10 +2760,17 @@ mod tests {
                 )
                 .expect("sparse occupied receiver slot");
         }
-        let source = space.resolve_ipc_send_caps(&space.test_slot_cap(root, 0).unwrap(), &[3]).unwrap()[0].clone();
+        let source = space
+            .resolve_ipc_send_caps(&space.test_slot_cap(root, 0).unwrap(), &[3])
+            .unwrap()[0]
+            .clone();
         let repeated = [source.clone(), source.clone(), source];
         let (slots, count) = space
-            .deposit_ipc_caps_transactional(space.test_handle_for(CapType::CNode, receiver).unwrap(), &repeated, 3)
+            .deposit_ipc_caps_transactional(
+                space.test_handle_for(CapType::CNode, receiver).unwrap(),
+                &repeated,
+                3,
+            )
             .expect("repeated source transfer");
         assert_eq!((slots, count), ([17, 19, 20], 3));
         let first_node = space.test_slot_cap(receiver, 17).unwrap().cdt_node;
@@ -2819,12 +2817,25 @@ mod tests {
             .unwrap()
             .iter()
             .all(Option::is_none));
-        assert!(space.resolve_ipc_send_caps(&space.test_slot_cap(root, 0).unwrap(), &[3]).unwrap()[0].is_some());
-        assert!(space.resolve_ipc_send_caps(&space.test_slot_cap(root, 0).unwrap(), &[3, 4, 5]).is_ok());
-        assert!(space.resolve_ipc_send_caps(&space.test_slot_cap(root, 0).unwrap(), &[3, 63]).is_err());
-        assert!(space.resolve_ipc_send_caps(&space.test_slot_cap(root, 0).unwrap(), &[3, 6]).is_err());
-        assert!(space.resolve_ipc_send_caps(&space.test_slot_cap(root, 0).unwrap(), &[3, 4, 6]).is_err());
-        assert!(space.resolve_ipc_send_caps(&space.test_slot_cap(root, 0).unwrap(), &[3, 4, 5, 6]).is_err());
+        assert!(space
+            .resolve_ipc_send_caps(&space.test_slot_cap(root, 0).unwrap(), &[3])
+            .unwrap()[0]
+            .is_some());
+        assert!(space
+            .resolve_ipc_send_caps(&space.test_slot_cap(root, 0).unwrap(), &[3, 4, 5])
+            .is_ok());
+        assert!(space
+            .resolve_ipc_send_caps(&space.test_slot_cap(root, 0).unwrap(), &[3, 63])
+            .is_err());
+        assert!(space
+            .resolve_ipc_send_caps(&space.test_slot_cap(root, 0).unwrap(), &[3, 6])
+            .is_err());
+        assert!(space
+            .resolve_ipc_send_caps(&space.test_slot_cap(root, 0).unwrap(), &[3, 4, 6])
+            .is_err());
+        assert!(space
+            .resolve_ipc_send_caps(&space.test_slot_cap(root, 0).unwrap(), &[3, 4, 5, 6])
+            .is_err());
         assert_eq!(CDT.lock().count(), cdt_before);
     }
 
@@ -2839,7 +2850,9 @@ mod tests {
                 Capability::new(CapType::Endpoint, CapRights::READ | CapRights::GRANT, 0xA1),
             )
             .expect("source A");
-        let snapshot = space.resolve_ipc_send_caps(&space.test_slot_cap(root, 0).unwrap(), &[3]).expect("snapshot");
+        let snapshot = space
+            .resolve_ipc_send_caps(&space.test_slot_cap(root, 0).unwrap(), &[3])
+            .expect("snapshot");
         let removed = space.test_remove_cap(root, 3).expect("remove A");
         assert_eq!(removed.object_ref, 0xA1);
         space
@@ -2855,7 +2868,11 @@ mod tests {
             .expect("replace source with B");
 
         let (slots, count) = space
-            .deposit_ipc_caps_transactional(space.test_handle_for(CapType::CNode, receiver).unwrap(), &snapshot, 1)
+            .deposit_ipc_caps_transactional(
+                space.test_handle_for(CapType::CNode, receiver).unwrap(),
+                &snapshot,
+                1,
+            )
             .expect("commit snapshot");
         assert_eq!(count, 1);
         assert_eq!(
@@ -2878,10 +2895,16 @@ mod tests {
                 Capability::new(CapType::Endpoint, CapRights::READ | CapRights::GRANT, 0xA1),
             )
             .expect("source A");
-        let snapshot = space.resolve_ipc_send_caps(&space.test_slot_cap(root, 0).unwrap(), &[3]).expect("snapshot");
+        let snapshot = space
+            .resolve_ipc_send_caps(&space.test_slot_cap(root, 0).unwrap(), &[3])
+            .expect("snapshot");
         space.test_revoke_cap(root, 3).expect("revoke source A");
         assert!(space
-            .deposit_ipc_caps_transactional(space.test_handle_for(CapType::CNode, receiver).unwrap(), &snapshot, 1)
+            .deposit_ipc_caps_transactional(
+                space.test_handle_for(CapType::CNode, receiver).unwrap(),
+                &snapshot,
+                1
+            )
             .is_err());
         assert!(space.test_slot_cap(receiver, 16).is_none());
     }
@@ -2906,9 +2929,15 @@ mod tests {
                 )
                 .expect("occupy receiver slot");
         }
-        let snapshot = space.resolve_ipc_send_caps(&space.test_slot_cap(root, 0).unwrap(), &[3]).expect("snapshot");
+        let snapshot = space
+            .resolve_ipc_send_caps(&space.test_slot_cap(root, 0).unwrap(), &[3])
+            .expect("snapshot");
         assert!(space
-            .deposit_ipc_caps_transactional(space.test_handle_for(CapType::CNode, receiver).unwrap(), &snapshot, 1)
+            .deposit_ipc_caps_transactional(
+                space.test_handle_for(CapType::CNode, receiver).unwrap(),
+                &snapshot,
+                1
+            )
             .is_err());
         assert_eq!(space.test_slot_cap(receiver, 16).unwrap().object_ref, 16);
     }
@@ -2937,14 +2966,25 @@ mod tests {
             )
             .expect("B slot 3");
         assert_eq!(
-            space.resolve_ipc_send_caps(&space.test_slot_cap(root_a, 0).unwrap(), &[3]).unwrap()[0]
+            space
+                .resolve_ipc_send_caps(&space.test_slot_cap(root_a, 0).unwrap(), &[3])
+                .unwrap()[0]
                 .as_ref()
                 .unwrap()
                 .cap_type,
             CapType::Endpoint
         );
         assert_eq!(
-            space.resolve_ipc_send_caps(&Capability::for_object(CapType::CNode, CapRights::ALL, space.test_handle_for(CapType::CNode, root_b).unwrap()), &[3]).unwrap()[0]
+            space
+                .resolve_ipc_send_caps(
+                    &Capability::for_object(
+                        CapType::CNode,
+                        CapRights::ALL,
+                        space.test_handle_for(CapType::CNode, root_b).unwrap()
+                    ),
+                    &[3]
+                )
+                .unwrap()[0]
                 .as_ref()
                 .unwrap()
                 .cap_type,
@@ -3171,8 +3211,14 @@ mod tests {
         // tell the two endpoints apart (NONE would collide).
         let mut ep_a = IpcEndpoint::new();
         let mut ep_b = IpcEndpoint::new();
-        ep_a.set_self_handle(crate::cap::capability::ObjectHandle { id: 0xA, generation: 1 });
-        ep_b.set_self_handle(crate::cap::capability::ObjectHandle { id: 0xB, generation: 1 });
+        ep_a.set_self_handle(crate::cap::capability::ObjectHandle {
+            id: 0xA,
+            generation: 1,
+        });
+        ep_b.set_self_handle(crate::cap::capability::ObjectHandle {
+            id: 0xB,
+            generation: 1,
+        });
 
         // Threads 1 and 2 recv-block on ep_a, in order.
         assert!(matches!(ep_a.receive(1), ReceiveResult::Blocked));
@@ -3194,7 +3240,7 @@ mod tests {
         // end, the queue heals to empty, and NO thread is delivered to a
         // sender on the wrong endpoint.
         assert_eq!(ep_a.pop_recv().map(|p| p.idx), None);
-// Re-aim (a-sch-corr): F-SCH-1-2 resolved — the pop consults
+        // Re-aim (a-sch-corr): F-SCH-1-2 resolved — the pop consults
         assert_eq!(ep_a.recv_head(), None);
 
         // The refusal wrote only ep_a's cursor — thread 1's links are its
@@ -4367,19 +4413,21 @@ mod r02bi1_frozen_topology {
 
         let two = freeze(&[xapic(0, 0), xapic(1, 1)], 0, 4);
         assert_eq!(two.selected_count(), 2);
-        assert_eq!(two.logical_to_apic(LogicalCpuId::try_new(1).unwrap()), Ok(1));
+        assert_eq!(
+            two.logical_to_apic(LogicalCpuId::try_new(1).unwrap()),
+            Ok(1)
+        );
         assert_eq!(
             legacy_bootstrap_compatibility(two),
             LegacyBootstrapCompatibility::Compatible
         );
 
-        let four = freeze(
-            &[xapic(0, 0), xapic(1, 1), xapic(2, 2), xapic(3, 3)],
-            0,
-            4,
-        );
+        let four = freeze(&[xapic(0, 0), xapic(1, 1), xapic(2, 2), xapic(3, 3)], 0, 4);
         assert_eq!(four.selected_mask().bits(), 0xf);
-        assert_eq!(four.apic_to_logical(3), Ok(LogicalCpuId::try_new(3).unwrap()));
+        assert_eq!(
+            four.apic_to_logical(3),
+            Ok(LogicalCpuId::try_new(3).unwrap())
+        );
         assert_eq!(
             legacy_bootstrap_compatibility(four),
             LegacyBootstrapCompatibility::Compatible
@@ -4390,8 +4438,14 @@ mod r02bi1_frozen_topology {
     fn sparse_apic_topology_is_frozen_but_rejected_by_legacy_bootstrap_gate() {
         let frozen = freeze(&[xapic(0, 0), xapic(1, 8), xapic(2, 15)], 0, 4);
         assert_eq!(frozen.epoch(), 1);
-        assert_eq!(frozen.logical_to_apic(LogicalCpuId::try_new(1).unwrap()), Ok(8));
-        assert_eq!(frozen.apic_to_logical(15), Ok(LogicalCpuId::try_new(2).unwrap()));
+        assert_eq!(
+            frozen.logical_to_apic(LogicalCpuId::try_new(1).unwrap()),
+            Ok(8)
+        );
+        assert_eq!(
+            frozen.apic_to_logical(15),
+            Ok(LogicalCpuId::try_new(2).unwrap())
+        );
         assert_eq!(
             legacy_bootstrap_compatibility(frozen),
             LegacyBootstrapCompatibility::Incompatible
@@ -4403,7 +4457,10 @@ mod r02bi1_frozen_topology {
         let frozen = freeze(&[xapic(17, 8), xapic(23, 15)], 8, 4);
         assert_eq!(frozen.logical_to_apic(LogicalCpuId::BSP), Ok(8));
         assert_eq!(frozen.apic_to_logical(8), Ok(LogicalCpuId::BSP));
-        assert_eq!(frozen.apic_to_logical(15), Ok(LogicalCpuId::try_new(1).unwrap()));
+        assert_eq!(
+            frozen.apic_to_logical(15),
+            Ok(LogicalCpuId::try_new(1).unwrap())
+        );
         assert_eq!(
             legacy_bootstrap_compatibility(frozen),
             LegacyBootstrapCompatibility::Incompatible
@@ -4413,7 +4470,10 @@ mod r02bi1_frozen_topology {
     #[test]
     fn fallback_or_incomplete_selection_cannot_be_frozen() {
         let fallback = select_bootstrap_topology(None, 0, CurrentApicMode::XApic, 4, 1);
-        assert_eq!(FrozenCpuTopology::freeze(&fallback), Err(ModelError::EmptyTopology));
+        assert_eq!(
+            FrozenCpuTopology::freeze(&fallback),
+            Err(ModelError::EmptyTopology)
+        );
     }
 }
 
@@ -4444,15 +4504,36 @@ mod r02bi2_bootstrap_slot {
         assert_eq!(offset_of!(ApBootstrapPayload, magic), OFFSET_MAGIC);
         assert_eq!(offset_of!(ApBootstrapPayload, version), OFFSET_VERSION);
         assert_eq!(offset_of!(ApBootstrapPayload, size), OFFSET_SIZE);
-        assert_eq!(offset_of!(ApBootstrapPayload, topology_epoch), OFFSET_TOPOLOGY_EPOCH);
-        assert_eq!(offset_of!(ApBootstrapPayload, attempt_epoch), OFFSET_ATTEMPT_EPOCH);
-        assert_eq!(offset_of!(ApBootstrapPayload, logical_id), OFFSET_LOGICAL_ID);
-        assert_eq!(offset_of!(ApBootstrapPayload, expected_apic_id), OFFSET_EXPECTED_APIC_ID);
+        assert_eq!(
+            offset_of!(ApBootstrapPayload, topology_epoch),
+            OFFSET_TOPOLOGY_EPOCH
+        );
+        assert_eq!(
+            offset_of!(ApBootstrapPayload, attempt_epoch),
+            OFFSET_ATTEMPT_EPOCH
+        );
+        assert_eq!(
+            offset_of!(ApBootstrapPayload, logical_id),
+            OFFSET_LOGICAL_ID
+        );
+        assert_eq!(
+            offset_of!(ApBootstrapPayload, expected_apic_id),
+            OFFSET_EXPECTED_APIC_ID
+        );
         assert_eq!(offset_of!(ApBootstrapPayload, cr3), OFFSET_CR3);
         assert_eq!(offset_of!(ApBootstrapPayload, stack_top), OFFSET_STACK_TOP);
-        assert_eq!(offset_of!(ApBootstrapPayload, rust_entry), OFFSET_RUST_ENTRY);
-        assert_eq!(offset_of!(ApBootstrapPayload, per_cpu_ptr), OFFSET_PER_CPU_PTR);
-        assert_eq!(offset_of!(ApBootstrapPayload, payload_checksum), OFFSET_CHECKSUM);
+        assert_eq!(
+            offset_of!(ApBootstrapPayload, rust_entry),
+            OFFSET_RUST_ENTRY
+        );
+        assert_eq!(
+            offset_of!(ApBootstrapPayload, per_cpu_ptr),
+            OFFSET_PER_CPU_PTR
+        );
+        assert_eq!(
+            offset_of!(ApBootstrapPayload, payload_checksum),
+            OFFSET_CHECKSUM
+        );
         assert_eq!(valid_payload(1).cr3, 0x1_0000_0000);
     }
 
@@ -4487,19 +4568,37 @@ mod r02bi2_bootstrap_slot {
         assert_eq!(control.next_attempt_epoch(), Ok(1));
         unsafe { control.prepare_and_publish(storage.as_mut_ptr(), valid_payload(1)) }.unwrap();
         assert_eq!(control.state(), ApBootstrapState::Published);
-        control.advance_bsp(ApBootstrapState::Published, ApBootstrapState::InitSent).unwrap();
-        control.advance_bsp(ApBootstrapState::InitSent, ApBootstrapState::SipiSent).unwrap();
+        control
+            .advance_bsp(ApBootstrapState::Published, ApBootstrapState::InitSent)
+            .unwrap();
+        control
+            .advance_bsp(ApBootstrapState::InitSent, ApBootstrapState::SipiSent)
+            .unwrap();
         let payload = unsafe { storage.assume_init() };
-        control.observe_ap(
-            &payload,
-            LogicalCpuId::try_new(1).unwrap(),
-            1,
-            payload.cr3,
-            payload.per_cpu_ptr,
-        ).unwrap();
-        control.advance_ap(ApBootstrapState::RustEntered, ApBootstrapState::PerCpuInitialized).unwrap();
-        control.advance_ap(ApBootstrapState::PerCpuInitialized, ApBootstrapState::SchedulerReady).unwrap();
-        control.advance_ap(ApBootstrapState::SchedulerReady, ApBootstrapState::Online).unwrap();
+        control
+            .observe_ap(
+                &payload,
+                LogicalCpuId::try_new(1).unwrap(),
+                1,
+                payload.cr3,
+                payload.per_cpu_ptr,
+            )
+            .unwrap();
+        control
+            .advance_ap(
+                ApBootstrapState::RustEntered,
+                ApBootstrapState::PerCpuInitialized,
+            )
+            .unwrap();
+        control
+            .advance_ap(
+                ApBootstrapState::PerCpuInitialized,
+                ApBootstrapState::SchedulerReady,
+            )
+            .unwrap();
+        control
+            .advance_ap(ApBootstrapState::SchedulerReady, ApBootstrapState::Online)
+            .unwrap();
         assert_eq!(control.state(), ApBootstrapState::Online);
         assert_eq!(control.observed_epoch(), 1);
         assert_eq!(control.next_attempt_epoch(), Ok(2));
@@ -4510,16 +4609,55 @@ mod r02bi2_bootstrap_slot {
         let control = ApBootstrapControl::new();
         let mut storage = MaybeUninit::<ApBootstrapPayload>::uninit();
         unsafe { control.prepare_and_publish(storage.as_mut_ptr(), valid_payload(4)) }.unwrap();
-        control.advance_bsp(ApBootstrapState::Published, ApBootstrapState::InitSent).unwrap();
-        control.advance_bsp(ApBootstrapState::InitSent, ApBootstrapState::SipiSent).unwrap();
+        control
+            .advance_bsp(ApBootstrapState::Published, ApBootstrapState::InitSent)
+            .unwrap();
+        control
+            .advance_bsp(ApBootstrapState::InitSent, ApBootstrapState::SipiSent)
+            .unwrap();
         let payload = unsafe { storage.assume_init() };
         let mut stale = payload;
         stale.attempt_epoch = 3;
         stale.payload_checksum = 0;
-        assert_eq!(control.observe_ap(&stale, LogicalCpuId::try_new(1).unwrap(), 1, payload.cr3, payload.per_cpu_ptr), Err(SlotError::StaleEpoch));
-        assert_eq!(control.observe_ap(&payload, LogicalCpuId::try_new(1).unwrap(), 2, payload.cr3, payload.per_cpu_ptr), Err(SlotError::IdentityMismatch));
-        control.observe_ap(&payload, LogicalCpuId::try_new(1).unwrap(), 1, payload.cr3, payload.per_cpu_ptr).unwrap();
-        assert_eq!(control.observe_ap(&payload, LogicalCpuId::try_new(1).unwrap(), 1, payload.cr3, payload.per_cpu_ptr), Err(SlotError::WrongState));
+        assert_eq!(
+            control.observe_ap(
+                &stale,
+                LogicalCpuId::try_new(1).unwrap(),
+                1,
+                payload.cr3,
+                payload.per_cpu_ptr
+            ),
+            Err(SlotError::StaleEpoch)
+        );
+        assert_eq!(
+            control.observe_ap(
+                &payload,
+                LogicalCpuId::try_new(1).unwrap(),
+                2,
+                payload.cr3,
+                payload.per_cpu_ptr
+            ),
+            Err(SlotError::IdentityMismatch)
+        );
+        control
+            .observe_ap(
+                &payload,
+                LogicalCpuId::try_new(1).unwrap(),
+                1,
+                payload.cr3,
+                payload.per_cpu_ptr,
+            )
+            .unwrap();
+        assert_eq!(
+            control.observe_ap(
+                &payload,
+                LogicalCpuId::try_new(1).unwrap(),
+                1,
+                payload.cr3,
+                payload.per_cpu_ptr
+            ),
+            Err(SlotError::WrongState)
+        );
     }
 
     #[test]
@@ -4527,10 +4665,15 @@ mod r02bi2_bootstrap_slot {
         let control = ApBootstrapControl::new();
         let mut storage = MaybeUninit::<ApBootstrapPayload>::uninit();
         unsafe { control.prepare_and_publish(storage.as_mut_ptr(), valid_payload(1)) }.unwrap();
-        control.advance_bsp(ApBootstrapState::Published, ApBootstrapState::InitSent).unwrap();
+        control
+            .advance_bsp(ApBootstrapState::Published, ApBootstrapState::InitSent)
+            .unwrap();
         control.fail_terminal(9);
         assert_eq!(control.state(), ApBootstrapState::Quarantined);
-        assert_eq!(unsafe { control.prepare_and_publish(storage.as_mut_ptr(), valid_payload(2)) }, Err(SlotError::Terminal));
+        assert_eq!(
+            unsafe { control.prepare_and_publish(storage.as_mut_ptr(), valid_payload(2)) },
+            Err(SlotError::Terminal)
+        );
     }
 }
 
@@ -4555,8 +4698,18 @@ mod r02bi3a_bootstrap_deadline {
                 extended_max: 0x8000_0007,
                 leaf1_edx: 1 << 4,
                 invariant: true,
-                leaf15: Some(CpuidLeaf { eax: 2, ebx: 192, ecx: 25_000_000, edx: 0 }),
-                leaf16: Some(CpuidLeaf { eax: 2400, ebx: 0, ecx: 0, edx: 0 }),
+                leaf15: Some(CpuidLeaf {
+                    eax: 2,
+                    ebx: 192,
+                    ecx: 25_000_000,
+                    edx: 0,
+                }),
+                leaf16: Some(CpuidLeaf {
+                    eax: 2400,
+                    ebx: 0,
+                    ecx: 0,
+                    edx: 0,
+                }),
             }
         }
     }
@@ -4564,10 +4717,30 @@ mod r02bi3a_bootstrap_deadline {
     impl CpuidSource for Fixture {
         fn leaf(&self, leaf: u32) -> Option<CpuidLeaf> {
             match leaf {
-                0 => Some(CpuidLeaf { eax: self.basic_max, ebx: 0, ecx: 0, edx: 0 }),
-                1 if self.basic_max >= 1 => Some(CpuidLeaf { eax: 0, ebx: 0, ecx: 0, edx: self.leaf1_edx }),
-                0x8000_0000 => Some(CpuidLeaf { eax: self.extended_max, ebx: 0, ecx: 0, edx: 0 }),
-                0x8000_0007 if self.extended_max >= 0x8000_0007 => Some(CpuidLeaf { eax: 0, ebx: 0, ecx: 0, edx: if self.invariant { 1 << 8 } else { 0 } }),
+                0 => Some(CpuidLeaf {
+                    eax: self.basic_max,
+                    ebx: 0,
+                    ecx: 0,
+                    edx: 0,
+                }),
+                1 if self.basic_max >= 1 => Some(CpuidLeaf {
+                    eax: 0,
+                    ebx: 0,
+                    ecx: 0,
+                    edx: self.leaf1_edx,
+                }),
+                0x8000_0000 => Some(CpuidLeaf {
+                    eax: self.extended_max,
+                    ebx: 0,
+                    ecx: 0,
+                    edx: 0,
+                }),
+                0x8000_0007 if self.extended_max >= 0x8000_0007 => Some(CpuidLeaf {
+                    eax: 0,
+                    ebx: 0,
+                    ecx: 0,
+                    edx: if self.invariant { 1 << 8 } else { 0 },
+                }),
                 0x15 if self.basic_max >= 0x15 => self.leaf15,
                 0x16 if self.basic_max >= 0x16 => self.leaf16,
                 _ => None,
@@ -4585,35 +4758,71 @@ mod r02bi3a_bootstrap_deadline {
         assert_eq!(BootstrapClock::detect(&absent), Err(ClockError::MissingTsc));
         let mut non_invariant = Fixture::valid();
         non_invariant.invariant = false;
-        assert_eq!(BootstrapClock::detect(&non_invariant), Err(ClockError::MissingInvariantTsc));
+        assert_eq!(
+            BootstrapClock::detect(&non_invariant),
+            Err(ClockError::MissingInvariantTsc)
+        );
         let mut inconsistent = Fixture::valid();
-        inconsistent.leaf16 = Some(CpuidLeaf { eax: 2300, ebx: 0, ecx: 0, edx: 0 });
-        assert_eq!(BootstrapClock::detect(&inconsistent), Err(ClockError::InconsistentFrequency));
+        inconsistent.leaf16 = Some(CpuidLeaf {
+            eax: 2300,
+            ebx: 0,
+            ecx: 0,
+            edx: 0,
+        });
+        assert_eq!(
+            BootstrapClock::detect(&inconsistent),
+            Err(ClockError::InconsistentFrequency)
+        );
     }
 
     #[test]
     fn cpuid_frequency_leaves_reject_zero_and_support_leaf16_fallback() {
         let mut zero_denominator = Fixture::valid();
-        zero_denominator.leaf15 = Some(CpuidLeaf { eax: 0, ebx: 1, ecx: 1, edx: 0 });
-        assert_eq!(BootstrapClock::detect(&zero_denominator), Err(ClockError::ZeroDenominator));
+        zero_denominator.leaf15 = Some(CpuidLeaf {
+            eax: 0,
+            ebx: 1,
+            ecx: 1,
+            edx: 0,
+        });
+        assert_eq!(
+            BootstrapClock::detect(&zero_denominator),
+            Err(ClockError::ZeroDenominator)
+        );
         let mut zero_frequency = Fixture::valid();
         zero_frequency.leaf15 = None;
-        zero_frequency.leaf16 = Some(CpuidLeaf { eax: 0, ebx: 0, ecx: 0, edx: 0 });
-        assert_eq!(BootstrapClock::detect(&zero_frequency), Err(ClockError::InvalidFrequency));
+        zero_frequency.leaf16 = Some(CpuidLeaf {
+            eax: 0,
+            ebx: 0,
+            ecx: 0,
+            edx: 0,
+        });
+        assert_eq!(
+            BootstrapClock::detect(&zero_frequency),
+            Err(ClockError::InvalidFrequency)
+        );
         let mut leaf16_only = Fixture::valid();
         leaf16_only.basic_max = 0x16;
         leaf16_only.leaf15 = None;
-        assert_eq!(BootstrapClock::detect(&leaf16_only).unwrap().frequency_hz(), 2_400_000_000);
+        assert_eq!(
+            BootstrapClock::detect(&leaf16_only).unwrap().frequency_hz(),
+            2_400_000_000
+        );
     }
 
     #[test]
     fn checked_duration_conversion_and_deadline_boundaries_are_explicit() {
         let clock = BootstrapClock::detect(&Fixture::valid()).unwrap();
-        let one_us = clock.deadline_from(BootstrapInstant(100), BootstrapDuration::from_micros(1)).unwrap();
+        let one_us = clock
+            .deadline_from(BootstrapInstant(100), BootstrapDuration::from_micros(1))
+            .unwrap();
         assert_eq!(one_us.end, BootstrapInstant(2500));
-        let ten_ms = clock.deadline_from(BootstrapInstant(0), BootstrapDuration::from_micros(10_000)).unwrap();
+        let ten_ms = clock
+            .deadline_from(BootstrapInstant(0), BootstrapDuration::from_micros(10_000))
+            .unwrap();
         assert_eq!(ten_ms.end, BootstrapInstant(24_000_000));
-        let zero = clock.deadline_from(BootstrapInstant(7), BootstrapDuration::from_micros(0)).unwrap();
+        let zero = clock
+            .deadline_from(BootstrapInstant(7), BootstrapDuration::from_micros(0))
+            .unwrap();
         assert_eq!(zero.end, BootstrapInstant(7));
         assert!(!BootstrapClock::expired_at(one_us, BootstrapInstant(2499)));
         assert!(BootstrapClock::expired_at(one_us, BootstrapInstant(2500)));
@@ -4624,11 +4833,17 @@ mod r02bi3a_bootstrap_deadline {
     fn overflow_and_wraparound_are_rejected_before_a_deadline_is_armed() {
         let clock = BootstrapClock::detect(&Fixture::valid()).unwrap();
         assert_eq!(
-            clock.deadline_from(BootstrapInstant(u64::MAX), BootstrapDuration::from_micros(1)),
+            clock.deadline_from(
+                BootstrapInstant(u64::MAX),
+                BootstrapDuration::from_micros(1)
+            ),
             Err(ClockError::DeadlineOverflow)
         );
         assert_eq!(
-            clock.deadline_from(BootstrapInstant(0), BootstrapDuration::from_micros(u64::MAX)),
+            clock.deadline_from(
+                BootstrapInstant(0),
+                BootstrapDuration::from_micros(u64::MAX)
+            ),
             Err(ClockError::ConversionOverflow)
         );
     }
@@ -4824,7 +5039,10 @@ mod r02bi3af0_hpet_prereq {
         let mut width = base_table();
         width[41] = 17;
         fix_checksum(&mut width);
-        assert_eq!(parse_hpet_table(&width), Err(HpetTableError::InvalidGasBitWidth));
+        assert_eq!(
+            parse_hpet_table(&width),
+            Err(HpetTableError::InvalidGasBitWidth)
+        );
         let mut access = base_table();
         access[43] = 9;
         fix_checksum(&mut access);
@@ -4856,7 +5074,10 @@ mod r02bi3af0_hpet_prereq {
         assert_eq!(bits & HPET_MMIO_PTE_PRESENT, HPET_MMIO_PTE_PRESENT);
         assert_eq!(bits & HPET_MMIO_PTE_WRITABLE, HPET_MMIO_PTE_WRITABLE); // API limitation
         assert_eq!(bits & HPET_MMIO_PTE_NO_CACHE, HPET_MMIO_PTE_NO_CACHE);
-        assert_eq!(bits & HPET_MMIO_PTE_WRITE_THROUGH, HPET_MMIO_PTE_WRITE_THROUGH);
+        assert_eq!(
+            bits & HPET_MMIO_PTE_WRITE_THROUGH,
+            HPET_MMIO_PTE_WRITE_THROUGH
+        );
         assert_eq!(bits & HPET_MMIO_PTE_USER, 0);
     }
 
@@ -4864,18 +5085,17 @@ mod r02bi3af0_hpet_prereq {
     fn capabilities_period_width_and_config_enabled() {
         // period = 0x0452_8E00 fs (~69.84 ns, QEMU-ish), 64-bit, vendor 0x8086, rev 1
         let period: u32 = 0x0452_8E00;
-        let reg = 1u64
-            | (2u64 << 8)
-            | (1u64 << 13)
-            | (0x8086u64 << 16)
-            | ((period as u64) << 32);
+        let reg = 1u64 | (2u64 << 8) | (1u64 << 13) | (0x8086u64 << 16) | ((period as u64) << 32);
         let caps = parse_capabilities(reg).unwrap();
         assert_eq!(caps.counter_period_fs, period);
         assert_eq!(caps.counter_bits, CounterWidth::Bits64);
         assert_eq!(caps.vendor_id, 0x8086);
         assert!(caps.legacy_replacement_capable == false || true); // observed only
 
-        assert_eq!(parse_capabilities(reg & 0xFFFF_FFFF), Err(HpetPrereqError::PeriodZero));
+        assert_eq!(
+            parse_capabilities(reg & 0xFFFF_FFFF),
+            Err(HpetPrereqError::PeriodZero)
+        );
         let huge = reg | (0x7FFF_FFFFu64 << 32);
         assert_eq!(
             parse_capabilities(huge),
@@ -4918,17 +5138,12 @@ mod r02bi3af0_hpet_prereq {
 
     #[test]
     fn fake_counter_and_diagnostic_observation_not_deadline_contract() {
-        let mut fake = FakeHpetCounter::new(
-            100_000,
-            CounterWidth::Bits32,
-            &[100, 100, 150],
-        );
-        let obs = observe_progression_with_step(
-            &mut fake,
-            DIAGNOSTIC_OBSERVATION_READ_BUDGET,
-            |f| f.advance(),
-        )
-        .unwrap();
+        let mut fake = FakeHpetCounter::new(100_000, CounterWidth::Bits32, &[100, 100, 150]);
+        let obs =
+            observe_progression_with_step(&mut fake, DIAGNOSTIC_OBSERVATION_READ_BUDGET, |f| {
+                f.advance()
+            })
+            .unwrap();
         assert!(matches!(
             obs,
             CounterObservation::Progressed { .. } | CounterObservation::ValidWrap { .. }
@@ -5048,7 +5263,7 @@ mod r02bi3af0w_pm_timer_tests {
         bytes[8] = 3; // revision
         bytes[76..80].copy_from_slice(&port.to_le_bytes());
         bytes[91] = 4; // PM_TMR_LEN
-        // Flags: TMR_VAL_EXT clear => 24-bit
+                       // Flags: TMR_VAL_EXT clear => 24-bit
         bytes[112..116].copy_from_slice(&0u32.to_le_bytes());
         fix_checksum(&mut bytes);
         bytes
@@ -5124,7 +5339,13 @@ mod r02bi3af0w_pm_timer_tests {
         assert_eq!(d.address_space, PmTimerAddressSpace::SystemMemory);
         assert_eq!(d.address, 0xFED0_8000);
 
-        for space in [GAS_PCI_CONFIG, GAS_EMBEDDED_CONTROLLER, GAS_SMBUS, GAS_PCC, GAS_FFH] {
+        for space in [
+            GAS_PCI_CONFIG,
+            GAS_EMBEDDED_CONTROLLER,
+            GAS_SMBUS,
+            GAS_PCC,
+            GAS_FFH,
+        ] {
             let mut t = bytes.clone();
             t[208] = space;
             fix_checksum(&mut t);
@@ -5151,7 +5372,12 @@ mod r02bi3af0w_pm_timer_tests {
         );
         assert_eq!(elapsed_ticks(10, 10, PmTimerWidth::Bits32), 0);
         assert!(deadline_after_ticks(0, 0, PmTimerWidth::Bits24).is_err());
-        assert!(deadline_after_ticks(0, PmTimerWidth::Bits24.max_safe_deadline_ticks() + 1, PmTimerWidth::Bits24).is_err());
+        assert!(deadline_after_ticks(
+            0,
+            PmTimerWidth::Bits24.max_safe_deadline_ticks() + 1,
+            PmTimerWidth::Bits24
+        )
+        .is_err());
         let d = deadline_after_ticks(100, 50, PmTimerWidth::Bits24).unwrap();
         assert!(!d.expired_at(149));
         assert!(d.expired_at(150));
@@ -5211,17 +5437,22 @@ mod r02bi3af0w_pm_timer_tests {
     #[test]
     fn properties_no_hpet_write_no_pit_no_tsc_no_poll_deadline() {
         assert!(DIAGNOSTIC_OBSERVATION_READ_BUDGET <= 64);
-        assert!(!PmTimerPrereqState::Uninitialized.can_advance_to(PmTimerPrereqState::WatchdogReady));
+        assert!(
+            !PmTimerPrereqState::Uninitialized.can_advance_to(PmTimerPrereqState::WatchdogReady)
+        );
         // Frequency is architectural constant, not TSC/PIT derived.
-        assert_eq!(FakePmTimer::new(PmTimerWidth::Bits24, &[1]).frequency_hz(), ACPI_PM_TIMER_FREQUENCY_HZ);
+        assert_eq!(
+            FakePmTimer::new(PmTimerWidth::Bits24, &[1]).frequency_hz(),
+            ACPI_PM_TIMER_FREQUENCY_HZ
+        );
     }
 }
 
 #[cfg(test)]
 mod r02bi3af0e_temp_enable {
-    use super::r02bi3af0e_enable::*;
-    use super::r02bi3af0_hpet::CounterWidth;
     use super::fadt::PmTimerWidth;
+    use super::r02bi3af0_hpet::CounterWidth;
+    use super::r02bi3af0e_enable::*;
 
     fn progressing_hpet(config: u64) -> FakeHpetRegs {
         let mut hpet = FakeHpetRegs::new_disabled(CounterWidth::Bits64, 3, config);
@@ -5469,13 +5700,7 @@ mod r02bi3af0e_temp_enable {
         let err = m
             .restore_once_on_fake(&mut hpet, false, HpetEnableError::CounterStalled)
             .unwrap_err();
-        assert_verified_restore_rejection(
-            err,
-            &hpet,
-            m.state,
-            "hpet-counter-stalled",
-            0x08,
-        );
+        assert_verified_restore_rejection(err, &hpet, m.state, "hpet-counter-stalled", 0x08);
         assert_eq!(hpet.config, 0x08);
     }
 
@@ -5550,7 +5775,10 @@ mod r02bi3af0e_temp_enable {
         assert!(m.check_legacy().is_ok());
         // cannot jump to enable without timers/watchdog
         assert!(m.mark_enable_written().is_err());
-        assert_eq!(HpetEnableState::PreInitRejectedNoWrite.as_str(), "PreInitRejectedNoWrite");
+        assert_eq!(
+            HpetEnableState::PreInitRejectedNoWrite.as_str(),
+            "PreInitRejectedNoWrite"
+        );
         assert_eq!(
             HpetEnableState::PreInitRejectedRestored.as_str(),
             "PreInitRejectedRestored"
@@ -5630,7 +5858,10 @@ mod r02bi3af0e_temp_enable {
         });
         let c = classify_post_enable_restore(unproven, op);
         assert!(matches!(c, HpetEnableError::RestoreUnproven { .. }));
-        assert!(!matches!(c, HpetEnableError::RejectedAfterVerifiedRestore { .. }));
+        assert!(!matches!(
+            c,
+            HpetEnableError::RejectedAfterVerifiedRestore { .. }
+        ));
 
         let verified = Err(HpetEnableError::RejectedAfterVerifiedRestore {
             original_reason: "ignored",
@@ -5695,8 +5926,8 @@ mod r02bi3af0e_temp_enable {
 #[cfg(test)]
 mod r02bi3af_tsc_calibration {
     use super::r02bi3a_deadline::*;
-    use super::r02bi3af_calib::*;
     use super::r02bi3af0_hpet::CounterWidth;
+    use super::r02bi3af_calib::*;
 
     #[derive(Clone, Copy)]
     struct Fixture {
@@ -5804,10 +6035,7 @@ mod r02bi3af_tsc_calibration {
             ecx: 1,
             edx: 0,
         });
-        assert_eq!(
-            select_cpuid_frequency(&f),
-            Err(ClockError::ZeroDenominator)
-        );
+        assert_eq!(select_cpuid_frequency(&f), Err(ClockError::ZeroDenominator));
     }
 
     #[test]
@@ -5872,7 +6100,7 @@ mod r02bi3af_tsc_calibration {
         assert_eq!(div_round_nearest_ties_up(10, 5).unwrap(), 2);
         // below half → floor
         assert_eq!(div_round_nearest_ties_up(10, 6).unwrap(), 2); // 1.666 → 2? 10/6=1.666, half=3, 10+3=13/6=2
-        // 7/4 = 1.75 → nearest 2
+                                                                  // 7/4 = 1.75 → nearest 2
         assert_eq!(div_round_nearest_ties_up(7, 4).unwrap(), 2);
         // tie: 5/2 = 2.5 → ties up → 3
         assert_eq!(div_round_nearest_ties_up(5, 2).unwrap(), 3);
@@ -5893,7 +6121,10 @@ mod r02bi3af_tsc_calibration {
     fn sample_frequency_formula_and_bounds() {
         // delta_tsc=10, delta_hpet=1, period=10^7 fs → elapsed 1e7 fs
         // hz = 10 * 1e15 / 1e7 = 1e9
-        assert_eq!(sample_frequency_hz(10, 1, 10_000_000).unwrap(), 1_000_000_000);
+        assert_eq!(
+            sample_frequency_hz(10, 1, 10_000_000).unwrap(),
+            1_000_000_000
+        );
         assert_eq!(
             sample_frequency_hz(0, 1, 10_000_000),
             Err(CalibrationError::TscNoProgress)
@@ -5936,10 +6167,7 @@ mod r02bi3af_tsc_calibration {
     #[test]
     fn tsc_midpoint_and_hpet_delta_wrap() {
         assert_eq!(tsc_midpoint(10, 20).unwrap(), 15);
-        assert_eq!(
-            tsc_midpoint(20, 10),
-            Err(CalibrationError::TscNonmonotonic)
-        );
+        assert_eq!(tsc_midpoint(20, 10), Err(CalibrationError::TscNonmonotonic));
         // 32-bit wrap: prev near max, curr small
         let d = hpet_delta(0xFFFF_FF00, 0x10, CounterWidth::Bits32).unwrap();
         assert!(d > 0);
@@ -5962,8 +6190,13 @@ mod r02bi3af_tsc_calibration {
         m.mark_watchdog_ready().unwrap();
         m.mark_enable_passed().unwrap();
         m.begin_sampling().unwrap();
-        for hz in [1_000_000_000u64, 1_000_000_100, 999_999_900, 1_000_000_050, 999_999_950]
-        {
+        for hz in [
+            1_000_000_000u64,
+            1_000_000_100,
+            999_999_900,
+            1_000_000_050,
+            999_999_950,
+        ] {
             m.push_sample(hz).unwrap();
         }
         let median = m.complete_samples_and_stabilize().unwrap();
@@ -6428,11 +6661,21 @@ mod r02bi3ar2_word {
     #[test]
     fn epoch_boundaries_and_exhaustion() {
         assert_eq!(AttemptEpoch::new(0), None);
-        assert_eq!(AttemptEpoch::new(ATTEMPT_EPOCH_MAX), Some(e(ATTEMPT_EPOCH_MAX)));
+        assert_eq!(
+            AttemptEpoch::new(ATTEMPT_EPOCH_MAX),
+            Some(e(ATTEMPT_EPOCH_MAX))
+        );
         assert_eq!(AttemptEpoch::new(ATTEMPT_EPOCH_MAX + 1), None);
         assert_eq!(e(1).checked_next().unwrap(), e(2));
-        assert_eq!(e(ATTEMPT_EPOCH_MAX - 1).checked_next().unwrap(), e(ATTEMPT_EPOCH_MAX));
-        assert_eq!(e(ATTEMPT_EPOCH_MAX).checked_next(), None, "exhaustion is terminal");
+        assert_eq!(
+            e(ATTEMPT_EPOCH_MAX - 1).checked_next().unwrap(),
+            e(ATTEMPT_EPOCH_MAX)
+        );
+        assert_eq!(
+            e(ATTEMPT_EPOCH_MAX).checked_next(),
+            None,
+            "exhaustion is terminal"
+        );
     }
 
     #[test]
@@ -6483,21 +6726,69 @@ mod r02bi3ar2_word {
     #[test]
     fn transition_tables_exact_per_role() {
         // BSP-owned exactly.
-        assert!(transition_legal(ApBootState::Published, ApBootState::InitSent, OwnerRole::Bsp));
-        assert!(transition_legal(ApBootState::InitSent, ApBootState::SipiSent, OwnerRole::Bsp));
-        assert!(!transition_legal(ApBootState::Published, ApBootState::InitSent, OwnerRole::Ap));
+        assert!(transition_legal(
+            ApBootState::Published,
+            ApBootState::InitSent,
+            OwnerRole::Bsp
+        ));
+        assert!(transition_legal(
+            ApBootState::InitSent,
+            ApBootState::SipiSent,
+            OwnerRole::Bsp
+        ));
+        assert!(!transition_legal(
+            ApBootState::Published,
+            ApBootState::InitSent,
+            OwnerRole::Ap
+        ));
         // AP-owned exactly.
-        assert!(transition_legal(ApBootState::SipiSent, ApBootState::TrampolineEntered, OwnerRole::Ap));
-        assert!(transition_legal(ApBootState::SchedulerReady, ApBootState::OnlineAuthorized, OwnerRole::Ap));
-        assert!(!transition_legal(ApBootState::SchedulerReady, ApBootState::OnlineAuthorized, OwnerRole::Bsp));
+        assert!(transition_legal(
+            ApBootState::SipiSent,
+            ApBootState::TrampolineEntered,
+            OwnerRole::Ap
+        ));
+        assert!(transition_legal(
+            ApBootState::SchedulerReady,
+            ApBootState::OnlineAuthorized,
+            OwnerRole::Ap
+        ));
+        assert!(!transition_legal(
+            ApBootState::SchedulerReady,
+            ApBootState::OnlineAuthorized,
+            OwnerRole::Bsp
+        ));
         // Helper-owned commit chain.
-        assert!(transition_legal(ApBootState::OnlineAuthorized, ApBootState::A1EffectsPublished, OwnerRole::Helper));
-        assert!(transition_legal(ApBootState::A1EffectsPublished, ApBootState::TlbEffectsPublished, OwnerRole::Helper));
-        assert!(transition_legal(ApBootState::TlbEffectsPublished, ApBootState::OnlineCommitted, OwnerRole::Helper));
-        assert!(!transition_legal(ApBootState::OnlineAuthorized, ApBootState::A1EffectsPublished, OwnerRole::Ap));
+        assert!(transition_legal(
+            ApBootState::OnlineAuthorized,
+            ApBootState::A1EffectsPublished,
+            OwnerRole::Helper
+        ));
+        assert!(transition_legal(
+            ApBootState::A1EffectsPublished,
+            ApBootState::TlbEffectsPublished,
+            OwnerRole::Helper
+        ));
+        assert!(transition_legal(
+            ApBootState::TlbEffectsPublished,
+            ApBootState::OnlineCommitted,
+            OwnerRole::Helper
+        ));
+        assert!(!transition_legal(
+            ApBootState::OnlineAuthorized,
+            ApBootState::A1EffectsPublished,
+            OwnerRole::Ap
+        ));
         // Terminal states are never a legal transition source/sink.
-        assert!(!transition_legal(ApBootState::Quarantined, ApBootState::Prepared, OwnerRole::Bsp));
-        assert!(!transition_legal(ApBootState::OnlineCommitted, ApBootState::Prepared, OwnerRole::Helper));
+        assert!(!transition_legal(
+            ApBootState::Quarantined,
+            ApBootState::Prepared,
+            OwnerRole::Bsp
+        ));
+        assert!(!transition_legal(
+            ApBootState::OnlineCommitted,
+            ApBootState::Prepared,
+            OwnerRole::Helper
+        ));
     }
 
     #[test]
@@ -6505,29 +6796,64 @@ mod r02bi3ar2_word {
         let w = EpochStateWord::pack(e(5), ApBootState::SchedulerReady, TerminalCause::None);
         // Stale epoch.
         assert_eq!(
-            classify_advance(w, e(4), ApBootState::SchedulerReady, ApBootState::OnlineAuthorized, OwnerRole::Ap),
+            classify_advance(
+                w,
+                e(4),
+                ApBootState::SchedulerReady,
+                ApBootState::OnlineAuthorized,
+                OwnerRole::Ap
+            ),
             Err(AdvanceRejected::StaleEpoch { observed_epoch: 5 })
         );
         // Wrong state.
         assert_eq!(
-            classify_advance(w, e(5), ApBootState::PerCpuInitialized, ApBootState::SchedulerReady, OwnerRole::Ap),
-            Err(AdvanceRejected::WrongState { observed: ApBootState::SchedulerReady })
+            classify_advance(
+                w,
+                e(5),
+                ApBootState::PerCpuInitialized,
+                ApBootState::SchedulerReady,
+                OwnerRole::Ap
+            ),
+            Err(AdvanceRejected::WrongState {
+                observed: ApBootState::SchedulerReady
+            })
         );
         // Invalid transition (AP cannot do a BSP transition).
         assert_eq!(
-            classify_advance(w, e(5), ApBootState::SchedulerReady, ApBootState::OnlineAuthorized, OwnerRole::Bsp),
+            classify_advance(
+                w,
+                e(5),
+                ApBootState::SchedulerReady,
+                ApBootState::OnlineAuthorized,
+                OwnerRole::Bsp
+            ),
             Err(AdvanceRejected::InvalidTransition)
         );
         // Legal AP advance.
         assert_eq!(
-            classify_advance(w, e(5), ApBootState::SchedulerReady, ApBootState::OnlineAuthorized, OwnerRole::Ap),
+            classify_advance(
+                w,
+                e(5),
+                ApBootState::SchedulerReady,
+                ApBootState::OnlineAuthorized,
+                OwnerRole::Ap
+            ),
             Ok(())
         );
         // Terminal state.
         let t = EpochStateWord::pack(e(5), ApBootState::Quarantined, TerminalCause::Timeout);
         assert_eq!(
-            classify_advance(t, e(5), ApBootState::SchedulerReady, ApBootState::OnlineAuthorized, OwnerRole::Ap),
-            Err(AdvanceRejected::TerminalState { state: ApBootState::Quarantined, cause: TerminalCause::Timeout })
+            classify_advance(
+                t,
+                e(5),
+                ApBootState::SchedulerReady,
+                ApBootState::OnlineAuthorized,
+                OwnerRole::Ap
+            ),
+            Err(AdvanceRejected::TerminalState {
+                state: ApBootState::Quarantined,
+                cause: TerminalCause::Timeout
+            })
         );
     }
 
@@ -6543,19 +6869,25 @@ mod r02bi3ar2_word {
         let at = EpochStateWord::pack(e(5), ApBootState::OnlineAuthorized, TerminalCause::None);
         assert_eq!(
             classify_deadline_step(at, e(5), ApBootState::OnlineAuthorized),
-            DeadlineStep::TargetWon { observed: ApBootState::OnlineAuthorized }
+            DeadlineStep::TargetWon {
+                observed: ApBootState::OnlineAuthorized
+            }
         );
         // Past target -> TargetWon.
         let past = EpochStateWord::pack(e(5), ApBootState::OnlineCommitted, TerminalCause::None);
         assert_eq!(
             classify_deadline_step(past, e(5), ApBootState::OnlineAuthorized),
-            DeadlineStep::TargetWon { observed: ApBootState::OnlineCommitted }
+            DeadlineStep::TargetWon {
+                observed: ApBootState::OnlineCommitted
+            }
         );
         // Terminal -> AlreadyTerminal.
         let term = EpochStateWord::pack(e(5), ApBootState::Quarantined, TerminalCause::Timeout);
         assert_eq!(
             classify_deadline_step(term, e(5), ApBootState::OnlineAuthorized),
-            DeadlineStep::AlreadyTerminal { state: ApBootState::Quarantined }
+            DeadlineStep::AlreadyTerminal {
+                state: ApBootState::Quarantined
+            }
         );
         // Stale -> StaleEpoch.
         assert_eq!(
@@ -6567,41 +6899,89 @@ mod r02bi3ar2_word {
     #[test]
     fn classify_quarantine_only_accepts_active_pre_authorization() {
         // Legal active pre-auth.
-        let active = EpochStateWord::pack(e(3), ApBootState::PerCpuInitialized, TerminalCause::None);
+        let active =
+            EpochStateWord::pack(e(3), ApBootState::PerCpuInitialized, TerminalCause::None);
         assert_eq!(
-            classify_quarantine(active, e(3), ApBootState::PerCpuInitialized, TerminalCause::Timeout),
+            classify_quarantine(
+                active,
+                e(3),
+                ApBootState::PerCpuInitialized,
+                TerminalCause::Timeout
+            ),
             Ok((ApBootState::PerCpuInitialized, TerminalCause::Timeout))
         );
         // Cannot quarantine an authorization/commit state.
         let auth = EpochStateWord::pack(e(3), ApBootState::OnlineAuthorized, TerminalCause::None);
         assert_eq!(
-            classify_quarantine(auth, e(3), ApBootState::OnlineAuthorized, TerminalCause::Timeout),
+            classify_quarantine(
+                auth,
+                e(3),
+                ApBootState::OnlineAuthorized,
+                TerminalCause::Timeout
+            ),
             Err(AdvanceRejected::InvalidTransition)
         );
         // Cannot quarantine committed.
-        let committed = EpochStateWord::pack(e(3), ApBootState::OnlineCommitted, TerminalCause::None);
+        let committed =
+            EpochStateWord::pack(e(3), ApBootState::OnlineCommitted, TerminalCause::None);
         assert_eq!(
-            classify_quarantine(committed, e(3), ApBootState::OnlineCommitted, TerminalCause::Timeout),
+            classify_quarantine(
+                committed,
+                e(3),
+                ApBootState::OnlineCommitted,
+                TerminalCause::Timeout
+            ),
             Err(AdvanceRejected::InvalidTransition)
         );
         // Cannot overwrite an existing terminal.
         let term = EpochStateWord::pack(e(3), ApBootState::Quarantined, TerminalCause::Timeout);
         assert_eq!(
-            classify_quarantine(term, e(3), ApBootState::Quarantined, TerminalCause::PayloadRejected),
-            Err(AdvanceRejected::TerminalState { state: ApBootState::Quarantined, cause: TerminalCause::Timeout })
+            classify_quarantine(
+                term,
+                e(3),
+                ApBootState::Quarantined,
+                TerminalCause::PayloadRejected
+            ),
+            Err(AdvanceRejected::TerminalState {
+                state: ApBootState::Quarantined,
+                cause: TerminalCause::Timeout
+            })
         );
         // Stale epoch.
         assert_eq!(
-            classify_quarantine(active, e(2), ApBootState::PerCpuInitialized, TerminalCause::Timeout),
+            classify_quarantine(
+                active,
+                e(2),
+                ApBootState::PerCpuInitialized,
+                TerminalCause::Timeout
+            ),
             Err(AdvanceRejected::StaleEpoch { observed_epoch: 3 })
         );
     }
 
     #[test]
     fn arbitration_reclassification_bound_is_finite() {
-        assert_eq!(arbitration_reclassification_bound(ApBootState::SipiSent, ApBootState::OnlineAuthorized), 5);
-        assert_eq!(arbitration_reclassification_bound(ApBootState::SchedulerReady, ApBootState::OnlineAuthorized), 1);
-        assert_eq!(arbitration_reclassification_bound(ApBootState::OnlineAuthorized, ApBootState::OnlineAuthorized), 0);
+        assert_eq!(
+            arbitration_reclassification_bound(
+                ApBootState::SipiSent,
+                ApBootState::OnlineAuthorized
+            ),
+            5
+        );
+        assert_eq!(
+            arbitration_reclassification_bound(
+                ApBootState::SchedulerReady,
+                ApBootState::OnlineAuthorized
+            ),
+            1
+        );
+        assert_eq!(
+            arbitration_reclassification_bound(
+                ApBootState::OnlineAuthorized,
+                ApBootState::OnlineAuthorized
+            ),
+            0
+        );
     }
 }
 
@@ -6646,7 +7026,16 @@ mod r02bi3ar2_model {
     }
 
     fn publish_first(ctl: &ApBootstrapControlR2) -> AttemptEpoch {
-        let payload = make_payload(1, 999, LogicalCpuId::try_new(1).unwrap(), 1, 0x1000, 0x2000, 0x3000, 0x4000);
+        let payload = make_payload(
+            1,
+            999,
+            LogicalCpuId::try_new(1).unwrap(),
+            1,
+            0x1000,
+            0x2000,
+            0x3000,
+            0x4000,
+        );
         // SAFETY: test-only; payload points to a stack copy not owned by the
         // trampoline; prepare_and_publish writes it before publishing.
         let raw = core::ptr::addr_of!(payload) as *mut ApBootstrapPayload;
@@ -6670,10 +7059,22 @@ mod r02bi3ar2_model {
         // A control already Published cannot be re-published for the same epoch.
         let ctl = ApBootstrapControlR2::new();
         publish_first(&ctl);
-        let payload = make_payload(1, 999, LogicalCpuId::try_new(1).unwrap(), 1, 0x1000, 0x2000, 0x3000, 0x4000);
+        let payload = make_payload(
+            1,
+            999,
+            LogicalCpuId::try_new(1).unwrap(),
+            1,
+            0x1000,
+            0x2000,
+            0x3000,
+            0x4000,
+        );
         let raw = core::ptr::addr_of!(payload) as *mut ApBootstrapPayload;
         let r = unsafe { ctl.prepare_and_publish(raw, payload) };
-        assert!(r.is_err(), "busy state must reject a second first-attempt publish");
+        assert!(
+            r.is_err(),
+            "busy state must reject a second first-attempt publish"
+        );
     }
 
     #[test]
@@ -6687,14 +7088,27 @@ mod r02bi3ar2_model {
         let out = ctl
             .help_commit_chain(
                 epoch,
-                || { a1.fetch_add(1, Ordering::Relaxed); },
-                || { tlb.fetch_add(1, Ordering::Relaxed); },
+                || {
+                    a1.fetch_add(1, Ordering::Relaxed);
+                },
+                || {
+                    tlb.fetch_add(1, Ordering::Relaxed);
+                },
             )
             .expect("commit ok");
         assert_eq!(out, OnlineCommitOutcome::Committed { epoch });
         assert_eq!(to_state(&ctl), ApBootState::OnlineCommitted);
         // Reuse from OnlineCommitted -> next epoch Prepared.
-        let payload = make_payload(1, 999, LogicalCpuId::try_new(2).unwrap(), 2, 0x1000, 0x2000, 0x3000, 0x5000);
+        let payload = make_payload(
+            1,
+            999,
+            LogicalCpuId::try_new(2).unwrap(),
+            2,
+            0x1000,
+            0x2000,
+            0x3000,
+            0x5000,
+        );
         let raw = core::ptr::addr_of!(payload) as *mut ApBootstrapPayload;
         unsafe { ctl.prepare_and_publish(raw, payload) }.expect("reuse ok");
         assert_eq!(ctl.published_epoch(), e(2), "epoch must advance to 2");
@@ -6706,7 +7120,16 @@ mod r02bi3ar2_model {
         let ctl = ApBootstrapControlR2::new();
         let epoch = publish_first(&ctl);
         drive_to(&ctl, epoch, ApBootState::SchedulerReady);
-        let payload = make_payload(1, 999, LogicalCpuId::try_new(1).unwrap(), 1, 0x1000, 0x2000, 0x3000, 0x4000);
+        let payload = make_payload(
+            1,
+            999,
+            LogicalCpuId::try_new(1).unwrap(),
+            1,
+            0x1000,
+            0x2000,
+            0x3000,
+            0x4000,
+        );
         let raw = core::ptr::addr_of!(payload) as *mut ApBootstrapPayload;
         // Active (not committed) -> Busy.
         assert!(unsafe { ctl.prepare_and_publish(raw, payload) }.is_err());
@@ -6720,9 +7143,13 @@ mod r02bi3ar2_model {
     fn s05_bsp_init_phase_cas_chain() {
         let ctl = ApBootstrapControlR2::new();
         let epoch = publish_first(&ctl);
-        assert!(ctl.advance_bsp(epoch, ApBootState::Published, ApBootState::InitSent).is_ok());
+        assert!(ctl
+            .advance_bsp(epoch, ApBootState::Published, ApBootState::InitSent)
+            .is_ok());
         assert_eq!(to_state(&ctl), ApBootState::InitSent);
-        assert!(ctl.advance_bsp(epoch, ApBootState::InitSent, ApBootState::SipiSent).is_ok());
+        assert!(ctl
+            .advance_bsp(epoch, ApBootState::InitSent, ApBootState::SipiSent)
+            .is_ok());
         assert_eq!(to_state(&ctl), ApBootState::SipiSent);
         // AP cannot perform a BSP transition.
         let r = ctl.advance_ap(epoch, ApBootState::Published, ApBootState::InitSent);
@@ -6750,8 +7177,14 @@ mod r02bi3ar2_model {
         // InitSent (BSP-owned), then attempt BSP->TrampolineEntered (AP-only).
         let ctl2 = ApBootstrapControlR2::new();
         let epoch2 = publish_first(&ctl2);
-        assert!(ctl2.advance_bsp(epoch2, ApBootState::Published, ApBootState::InitSent).is_ok());
-        let r = ctl2.advance_bsp(epoch2, ApBootState::InitSent, ApBootState::TrampolineEntered);
+        assert!(ctl2
+            .advance_bsp(epoch2, ApBootState::Published, ApBootState::InitSent)
+            .is_ok());
+        let r = ctl2.advance_bsp(
+            epoch2,
+            ApBootState::InitSent,
+            ApBootState::TrampolineEntered,
+        );
         assert!(matches!(r, Err(AdvanceRejected::InvalidTransition)));
     }
 
@@ -6762,7 +7195,9 @@ mod r02bi3ar2_model {
         drive_to(&ctl, epoch, ApBootState::OnlineAuthorized);
         // Deadline fires but the AP already reached the SchedulerReady target.
         let r = ctl.arbitrate_deadline_expiry(epoch, ApBootState::SchedulerReady);
-        assert!(matches!(r, DeadlineArbitration::TargetWon { observed } if observed == ApBootState::OnlineAuthorized));
+        assert!(
+            matches!(r, DeadlineArbitration::TargetWon { observed } if observed == ApBootState::OnlineAuthorized)
+        );
         // No terminal was written.
         assert_eq!(to_state(&ctl), ApBootState::OnlineAuthorized);
     }
@@ -6774,7 +7209,12 @@ mod r02bi3ar2_model {
         drive_to(&ctl, epoch, ApBootState::SchedulerReady);
         // Deadline fires while AP is still at SchedulerReady (target OnlineAuthorized).
         let r = ctl.arbitrate_deadline_expiry(epoch, ApBootState::OnlineAuthorized);
-        assert!(matches!(r, DeadlineArbitration::TimeoutWon { previous: ApBootState::SchedulerReady }));
+        assert!(matches!(
+            r,
+            DeadlineArbitration::TimeoutWon {
+                previous: ApBootState::SchedulerReady
+            }
+        ));
         assert_eq!(to_state(&ctl), ApBootState::Quarantined);
         assert_eq!(ctl.terminal_cause(), TerminalCause::Timeout);
     }
@@ -6788,7 +7228,12 @@ mod r02bi3ar2_model {
             .expect("quarantine ok");
         // Already terminal.
         let r = ctl.arbitrate_deadline_expiry(epoch, ApBootState::OnlineAuthorized);
-        assert!(matches!(r, DeadlineArbitration::AlreadyTerminal { state: ApBootState::Quarantined }));
+        assert!(matches!(
+            r,
+            DeadlineArbitration::AlreadyTerminal {
+                state: ApBootState::Quarantined
+            }
+        ));
         // Stale epoch.
         let ctl2 = ApBootstrapControlR2::new();
         let epoch2 = publish_first(&ctl2);
@@ -6802,7 +7247,11 @@ mod r02bi3ar2_model {
         let ctl = ApBootstrapControlR2::new();
         let epoch = publish_first(&ctl);
         drive_to(&ctl, epoch, ApBootState::PerCpuInitialized);
-        let r = ctl.quarantine_active(epoch, ApBootState::PerCpuInitialized, TerminalCause::PayloadRejected);
+        let r = ctl.quarantine_active(
+            epoch,
+            ApBootState::PerCpuInitialized,
+            TerminalCause::PayloadRejected,
+        );
         assert_eq!(r, Ok(ApBootState::Quarantined));
         assert_eq!(ctl.terminal_cause(), TerminalCause::PayloadRejected);
     }
@@ -6818,8 +7267,16 @@ mod r02bi3ar2_model {
         // Commit the chain, then cannot quarantine committed.
         let a1 = AtomicU32::new(0);
         let tlb = AtomicU32::new(0);
-        ctl.help_commit_chain(epoch, || { a1.fetch_add(1, Ordering::Relaxed); }, || { tlb.fetch_add(1, Ordering::Relaxed); })
-            .expect("commit ok");
+        ctl.help_commit_chain(
+            epoch,
+            || {
+                a1.fetch_add(1, Ordering::Relaxed);
+            },
+            || {
+                tlb.fetch_add(1, Ordering::Relaxed);
+            },
+        )
+        .expect("commit ok");
         let r = ctl.quarantine_active(epoch, ApBootState::OnlineCommitted, TerminalCause::Timeout);
         assert!(matches!(r, Err(AdvanceRejected::InvalidTransition)));
     }
@@ -6834,8 +7291,12 @@ mod r02bi3ar2_model {
         let out = ctl
             .help_commit_chain(
                 epoch,
-                || { a1.fetch_add(1, Ordering::Relaxed); },
-                || { tlb.fetch_add(1, Ordering::Relaxed); },
+                || {
+                    a1.fetch_add(1, Ordering::Relaxed);
+                },
+                || {
+                    tlb.fetch_add(1, Ordering::Relaxed);
+                },
             )
             .expect("commit ok");
         assert_eq!(out, OnlineCommitOutcome::Committed { epoch });
@@ -6844,7 +7305,15 @@ mod r02bi3ar2_model {
         assert_eq!(tlb.load(Ordering::Relaxed), 1, "tlb published exactly once");
         // Idempotent: a second helper sees Committed and does not re-run effects.
         let out2 = ctl
-            .help_commit_chain(epoch, || { a1.fetch_add(1, Ordering::Relaxed); }, || { tlb.fetch_add(1, Ordering::Relaxed); })
+            .help_commit_chain(
+                epoch,
+                || {
+                    a1.fetch_add(1, Ordering::Relaxed);
+                },
+                || {
+                    tlb.fetch_add(1, Ordering::Relaxed);
+                },
+            )
             .expect("second commit ok");
         assert_eq!(out2, OnlineCommitOutcome::Committed { epoch });
         assert_eq!(a1.load(Ordering::Relaxed), 1, "effects stayed idempotent");
@@ -6857,18 +7326,41 @@ mod r02bi3ar2_model {
         let epoch = publish_first(&ctl);
         drive_to(&ctl, epoch, ApBootState::SchedulerReady);
         // Terminate before commit -> Quarantined must be detected.
-        ctl.quarantine_active(epoch, ApBootState::SchedulerReady, TerminalCause::InvariantPoison)
-            .expect("quarantine ok");
+        ctl.quarantine_active(
+            epoch,
+            ApBootState::SchedulerReady,
+            TerminalCause::InvariantPoison,
+        )
+        .expect("quarantine ok");
         let a1 = AtomicU32::new(0);
         let tlb = AtomicU32::new(0);
-        let r = ctl.help_commit_chain(epoch, || { a1.fetch_add(1, Ordering::Relaxed); }, || { tlb.fetch_add(1, Ordering::Relaxed); });
-        assert!(matches!(r, Err(AdvanceRejected::TerminalState { state: ApBootState::Quarantined, cause: TerminalCause::InvariantPoison })));
+        let r = ctl.help_commit_chain(
+            epoch,
+            || {
+                a1.fetch_add(1, Ordering::Relaxed);
+            },
+            || {
+                tlb.fetch_add(1, Ordering::Relaxed);
+            },
+        );
+        assert!(matches!(
+            r,
+            Err(AdvanceRejected::TerminalState {
+                state: ApBootState::Quarantined,
+                cause: TerminalCause::InvariantPoison
+            })
+        ));
         // A fresh control at SchedulerReady (not authorized) -> WrongState.
         let ctl2 = ApBootstrapControlR2::new();
         let epoch2 = publish_first(&ctl2);
         drive_to(&ctl2, epoch2, ApBootState::SchedulerReady);
         let r = ctl2.help_commit_chain(epoch2, || {}, || {});
-        assert!(matches!(r, Err(AdvanceRejected::WrongState { observed: ApBootState::SchedulerReady })));
+        assert!(matches!(
+            r,
+            Err(AdvanceRejected::WrongState {
+                observed: ApBootState::SchedulerReady
+            })
+        ));
     }
 
     #[test]
@@ -6878,16 +7370,31 @@ mod r02bi3ar2_model {
         // variant exists, and no raw value decodes to one.
         for raw in 0..=14u32 {
             let s = ApBootState::from_raw(raw).expect("valid R2 state");
-            let expected_terminal = matches!(s, ApBootState::Quarantined | ApBootState::CommitPoisoned);
-            assert_eq!(s.is_terminal(), expected_terminal, "is_terminal matches exact terminal set");
+            let expected_terminal =
+                matches!(s, ApBootState::Quarantined | ApBootState::CommitPoisoned);
+            assert_eq!(
+                s.is_terminal(),
+                expected_terminal,
+                "is_terminal matches exact terminal set"
+            );
         }
-        assert_eq!(ApBootState::from_raw(15), None, "no phantom 15/ Failed variant");
+        assert_eq!(
+            ApBootState::from_raw(15),
+            None,
+            "no phantom 15/ Failed variant"
+        );
         // The legacy raw values for Failed(=10) and Quarantined(=11) now decode to
         // active A1EffectsPublished / TlbEffectsPublished — never a legacy Failed.
         let failed_raw = ApBootState::from_raw(10).unwrap();
         let quar_raw = ApBootState::from_raw(11).unwrap();
-        assert!(!matches!(failed_raw, ApBootState::Quarantined | ApBootState::CommitPoisoned));
-        assert!(!matches!(quar_raw, ApBootState::Quarantined | ApBootState::CommitPoisoned));
+        assert!(!matches!(
+            failed_raw,
+            ApBootState::Quarantined | ApBootState::CommitPoisoned
+        ));
+        assert!(!matches!(
+            quar_raw,
+            ApBootState::Quarantined | ApBootState::CommitPoisoned
+        ));
     }
 
     #[test]
@@ -6899,18 +7406,37 @@ mod r02bi3ar2_model {
         let ctl = ApBootstrapControlR2::new();
         let epoch = publish_first(&ctl);
         drive_to(&ctl, epoch, ApBootState::PerCpuInitialized);
-        let r = ctl.advance_ap(epoch, ApBootState::PerCpuInitialized, ApBootState::SchedulerReady);
+        let r = ctl.advance_ap(
+            epoch,
+            ApBootState::PerCpuInitialized,
+            ApBootState::SchedulerReady,
+        );
         assert_eq!(r, Ok(AdvanceAccepted));
         assert_eq!(to_state(&ctl), ApBootState::SchedulerReady);
-        assert!(!to_state(&ctl).is_terminal(), "ordinary advance never terminal");
+        assert!(
+            !to_state(&ctl).is_terminal(),
+            "ordinary advance never terminal"
+        );
         assert_eq!(ctl.terminal_cause(), TerminalCause::None);
         // The commit chain also never writes a terminal word while progressing.
         let a1 = AtomicU32::new(0);
         let tlb = AtomicU32::new(0);
-        ctl.advance_ap(epoch, ApBootState::SchedulerReady, ApBootState::OnlineAuthorized)
-            .expect("authorize ok");
+        ctl.advance_ap(
+            epoch,
+            ApBootState::SchedulerReady,
+            ApBootState::OnlineAuthorized,
+        )
+        .expect("authorize ok");
         let out = ctl
-            .help_commit_chain(epoch, || { a1.fetch_add(1, Ordering::Relaxed); }, || { tlb.fetch_add(1, Ordering::Relaxed); })
+            .help_commit_chain(
+                epoch,
+                || {
+                    a1.fetch_add(1, Ordering::Relaxed);
+                },
+                || {
+                    tlb.fetch_add(1, Ordering::Relaxed);
+                },
+            )
             .expect("commit ok");
         assert_eq!(out, OnlineCommitOutcome::Committed { epoch });
         assert_eq!(to_state(&ctl), ApBootState::OnlineCommitted);
@@ -6924,7 +7450,10 @@ mod r02bi3ar2_model {
         fn is_success(s: ApBootState) -> bool {
             s == ApBootState::OnlineCommitted
         }
-        assert!(!is_success(ApBootState::OnlineAuthorized), "authorization alone is not Success");
+        assert!(
+            !is_success(ApBootState::OnlineAuthorized),
+            "authorization alone is not Success"
+        );
         assert!(!is_success(ApBootState::A1EffectsPublished));
         assert!(!is_success(ApBootState::TlbEffectsPublished));
         assert!(is_success(ApBootState::OnlineCommitted));
@@ -6958,8 +7487,12 @@ mod r02bi3ar2_model {
                     // rejection remains fatal here.
                     match ctl_ref.help_commit_chain(
                         epoch,
-                        || { a1_ref.fetch_add(1, Ordering::Relaxed); },
-                        || { tlb_ref.fetch_add(1, Ordering::Relaxed); },
+                        || {
+                            a1_ref.fetch_add(1, Ordering::Relaxed);
+                        },
+                        || {
+                            tlb_ref.fetch_add(1, Ordering::Relaxed);
+                        },
                     ) {
                         Ok(out) => {
                             assert_eq!(out, OnlineCommitOutcome::Committed { epoch });
@@ -6976,8 +7509,14 @@ mod r02bi3ar2_model {
         // more, and the word advanced exactly once per CAS to OnlineCommitted.
         let a1c = a1.load(Ordering::Relaxed);
         let t1c = tlb.load(Ordering::Relaxed);
-        assert!(a1c >= 1 && a1c <= 2, "a1 effect ran once per helper, got {a1c}");
-        assert!(t1c >= 1 && t1c <= 2, "tlb effect ran once per helper, got {t1c}");
+        assert!(
+            a1c >= 1 && a1c <= 2,
+            "a1 effect ran once per helper, got {a1c}"
+        );
+        assert!(
+            t1c >= 1 && t1c <= 2,
+            "tlb effect ran once per helper, got {t1c}"
+        );
     }
 
     // --- Real two-threaded races (scenarios 1, 2, 5) ------------------------
@@ -7020,7 +7559,11 @@ mod r02bi3ar2_model {
                 });
             }
         });
-        assert_eq!(wins.load(Ordering::Relaxed), 1, "exactly one thread wins the first publish CAS");
+        assert_eq!(
+            wins.load(Ordering::Relaxed),
+            1,
+            "exactly one thread wins the first publish CAS"
+        );
         assert_eq!(to_state(&ctl), ApBootState::Published);
         assert_eq!(ctl.published_epoch().get(), 1);
     }
@@ -7049,8 +7592,16 @@ mod r02bi3ar2_model {
                 });
             }
         });
-        assert_eq!(rejected.load(Ordering::Relaxed), n, "busy Published slot rejects every re-publish");
-        assert_eq!(ctl.published_epoch(), epoch, "epoch must not advance under contention");
+        assert_eq!(
+            rejected.load(Ordering::Relaxed),
+            n,
+            "busy Published slot rejects every re-publish"
+        );
+        assert_eq!(
+            ctl.published_epoch(),
+            epoch,
+            "epoch must not advance under contention"
+        );
         assert_eq!(to_state(&ctl), ApBootState::Published);
     }
 
@@ -7068,14 +7619,19 @@ mod r02bi3ar2_model {
                 let ctl_ref = &ctl;
                 let wins_ref = &wins;
                 s.spawn(move || {
-                    let r = ctl_ref.advance_bsp(epoch, ApBootState::Published, ApBootState::InitSent);
+                    let r =
+                        ctl_ref.advance_bsp(epoch, ApBootState::Published, ApBootState::InitSent);
                     if r.is_ok() {
                         wins_ref.fetch_add(1, Ordering::Relaxed);
                     }
                 });
             }
         });
-        assert_eq!(wins.load(Ordering::Relaxed), 1, "exactly one BSP advance CAS wins");
+        assert_eq!(
+            wins.load(Ordering::Relaxed),
+            1,
+            "exactly one BSP advance CAS wins"
+        );
         assert_eq!(to_state(&ctl), ApBootState::InitSent);
         assert_eq!(ctl.published_epoch(), epoch);
     }
@@ -7107,7 +7663,8 @@ mod r02bi3ar2_model {
         let huge_micros = u64::MAX / ticks + 1;
         let count = lapic_oneshot_count(huge_micros, ticks);
         assert_eq!(
-            count, u64::MAX,
+            count,
+            u64::MAX,
             "overflow must clamp to u64::MAX, not wrap to a small value"
         );
     }
@@ -7125,16 +7682,12 @@ mod r02bi3ar2_model {
 
         // Mirrors the corrected check in SYS_VSPACE_MAP_FRAME.
         fn validate_vspace_map_frame_vaddr(user_vaddr: u64) -> bool {
-            !(user_vaddr == 0
-                || user_vaddr > USER_CANONICAL_TOP
-                || user_vaddr >= DIRECT_MAP_OFFSET)
+            !(user_vaddr == 0 || user_vaddr > USER_CANONICAL_TOP || user_vaddr >= DIRECT_MAP_OFFSET)
         }
 
         // Mirrors the corrected check in SYS_VSPACE_MAP_ANON.
         fn validate_vspace_map_anon_vaddr(user_vaddr: u64) -> bool {
-            !(user_vaddr == 0
-                || user_vaddr % PAGE_SIZE != 0
-                || user_vaddr > USER_CANONICAL_TOP)
+            !(user_vaddr == 0 || user_vaddr % PAGE_SIZE != 0 || user_vaddr > USER_CANONICAL_TOP)
         }
 
         // Null address must be rejected by both.
@@ -7175,11 +7728,7 @@ mod r02bi3ar2_model {
 
         // Valid indices 0-3 must be accepted.
         for i in 0..CORE_QUEUE_COUNT {
-            assert!(
-                is_valid_cpu_index(i),
-                "cpu_id {} should be valid",
-                i
-            );
+            assert!(is_valid_cpu_index(i), "cpu_id {} should be valid", i);
         }
 
         // Invalid indices >= 4 must be rejected.
@@ -7324,11 +7873,11 @@ pub mod pci {
     // itself is `cfg(any(feature = "virtio", test))` in production so
     // nothing outside test builds ever resolves these.
     #[cfg(test)]
-    #[path = "../../../../src/pci/topology.rs"]
-    pub mod topology;
-    #[cfg(test)]
     #[path = "../../../../src/pci/ecam.rs"]
     pub mod ecam;
+    #[cfg(test)]
+    #[path = "../../../../src/pci/topology.rs"]
+    pub mod topology;
     // Phase 33.1 (P33-R3 / DQ-33-1(a)): the §6.5 capability-chain walk —
     // mounted beside topology/ecam under the same cfg(test) envelope; it
     // reads the shadow-backed `ecam` readers, never real config space.
@@ -7896,18 +8445,18 @@ pub mod r30_2;
 // `vmm_smoke` `boot` module tree mounted host-side and exercised
 // against the real checked-in payloads (bzImage field pins, zero-page
 // field-by-field, GDT decode, ACPI sig/checksum/bounds, entry state).
+pub mod r30_3;
 #[path = "../../../../vmm_smoke/src/boot/mod.rs"]
 pub mod vmm_boot;
-pub mod r30_3;
 
 // ─── Phase 31.1 (p31/1-transport): the phase-spine transport — the
 // `vmm_smoke` `virtio` module tree (GuestMem, split-virtqueue engine,
 // virtio-pci device-model core) mounted host-side and pinned for
 // bounds, chain walking, negotiation ordering, capability layout, and
 // notify-page→queue decode. H-class only; runtime legs are K-parked.
+pub mod r31_1;
 #[path = "../../../../vmm_smoke/src/virtio/mod.rs"]
 pub mod vmm_virtio;
-pub mod r31_1;
 
 // ─── Phase 31.2 (p31/2-hostile): the P31-R8 hostile-input gate —
 // descriptor/chain/avail-ring/indirect/queue-enable/negotiation/status/
@@ -7955,9 +8504,9 @@ pub mod r31_8;
 // `vmm_boot`. r31_5 pins: §3/§5 legality matrix, §5.2 tag rules, the
 // N8 value-level pins (per-op codes + min payloads literal), and the
 // seeded decode+session fuzz leg.
+pub mod r31_5;
 #[path = "../../../../vmm_smoke/src/vb1/mod.rs"]
 pub mod vmm_vb1;
-pub mod r31_5;
 
 // ─── Phase 31.4 (p31/4-vsock): the virtio-vsock device model —
 // `vmm_virtio::vsock` driven through the 31.1 transport on the
@@ -8013,9 +8562,9 @@ pub mod r32_2;
 // whitelist + drop histogram, the BAR mirror's map/unmap ordering and
 // hostile-GPA refusals, the RAM-backed IOAPIC RTE reconstruction and
 // inject→EOI→ACK chain, INV-PT-1 bookkeeping, and the teardown order.
+pub mod r32_3;
 #[path = "../../../../vmm_smoke/src/pt/mod.rs"]
 pub mod vmm_pt;
-pub mod r32_3;
 
 // ─── Phase 32.5 (p32/5-krec): the guest-observation milestone record —
 // r32-k/NOTES.md created (r31-k legs carried verbatim + 32-K1..K-5
@@ -8875,8 +9424,8 @@ pub mod r_contrib3;
 // opaque `t\n` ride + SAVE-only v2 alphabet, own-namespace machinery,
 // the coverage matrix, the D3-pull sentinel-hole shape reproducer,
 // pre-G12 toolcall pins, and the lane row/sidecar conventions.
-pub mod r_g_audit1;
 pub mod r_g1_corr;
+pub mod r_g_audit1;
 
 // ─── Phase 42.3 (p42/3-release): release engineering (H) ───────────────
 // Structural pins over tools/release.sh (the P42-R5 release set —
@@ -9391,8 +9940,8 @@ pub mod r_u16;
 // grant's honest tail (F-VIRT-REV-1-7), the F-VIRT-REV-1-8
 // narrowness note, and the ledger-row position +
 // successor-family whitelist + sidecar fields.
-pub mod r_virt_r1_corr;
 pub mod r_arch_rev1;
+pub mod r_virt_r1_corr;
 
 // Lane `audit-ulib-1` (audit/ulib-1): the fourteenth external
 // adversarial audit — the userland library + agent-user boundary
@@ -10030,8 +10579,8 @@ pub mod r_u22;
 // U-ledger row at END + sidecar + runner shape, and the merged
 // recount cells 246/146,500/570/135.
 pub mod r_g17;
-pub mod r_u24;
 pub mod r_plat_wire2;
+pub mod r_u24;
 // `r_plat_wire2_rev` — plat-wire-2-rev lane pins
 // (review/plat-wire-2-rev): adversarial + fidelity review of the
 // merged plat-wire-2 wholesale MSI-evidence leg.
@@ -10101,8 +10650,8 @@ pub mod r_u26;
 // `run_line_ok` (the shared file is `#[path]`-mounted above);
 // per-finding closed cells pin mechanism + site; ledger-END +
 // branch + sidecar + last-mod cells + merged recount.
-pub mod r_llm_corr1;
 pub mod r_g18;
+pub mod r_llm_corr1;
 
 // Lane `rev/llm-1` (llm-rev-1): the adversarial + fidelity review
 // lane over the merged corr/llm-1 corrective — REVISE, 0c/1M/1m/1n.
@@ -10123,8 +10672,8 @@ pub mod r_g18;
 //   Pins: own row/end/sidecar cells, per-claim verified table,
 //   evasion-census enumerations (call-site counts), finding
 //   cells, re-aims equal-or-greater, merged recount.
-pub mod r_llm_rev1;
 pub mod r_g18_rev1;
+pub mod r_llm_rev1;
 
 // Lane `corr/llm-r1` (llm-r1-corr): the corrective closing the
 // REV-LLM-1 findings — F-LLM-REV-1-1 (M): run_line_ok now
@@ -10163,8 +10712,8 @@ pub mod r_llm_r1_corr;
 // ls multi-operand, exec_line verbatim, help row, runner legs,
 // ledger-END + sidecar + last-mod cells, merged recount
 // 246/147,624/570/135, zero-wire.
-pub mod r_u27;
 pub mod r_g18_r1_corr;
+pub mod r_u27;
 // Lane `rev/llm-r1` (llm-r1-rev): adversarial + fidelity review
 // of the merged llm-r1-corr corrective (40415ac6) — the
 // `run_line_ok` `$(` arm. REVIEW, not correction: every claim
@@ -10335,7 +10884,6 @@ pub mod r_g21;
 
 pub mod r_evid_rev1;
 
-
 pub mod r_fp1_corr;
 
 pub mod r_evid_r1_corr;
@@ -10359,7 +10907,6 @@ pub mod r_evid_r1_corr;
 // `+trunc` + `+N more`. F-6: delete-partial unified on
 // shell-rev-1: the a-shell-corr corrective's adversarial
 // review lane (docs/shell-rev-1.md).
-
 
 // r_init_audit1 — lane `audit/init-1` (audit-init-1, wave 2): the
 // thirty-first external adversarial audit — userland bootstrap +
@@ -10401,7 +10948,6 @@ pub mod r_vfs2_rev1;
 // handler; F-INIT-1-7 sid as u32. Pins are source-level verdicts:
 // counts, census closures, verbatim anchors at cf47d021.
 pub mod r_init_audit1;
-pub mod r_shell_rev1;
 /// Lane `a-init-corr` (corr/init-1) — the audit-init-1 CORRECTIVE:
 /// F-INIT-1-1's four-site cptrs-decay closed by the shared
 /// `decode_cap_transfer_window` helper ridden by all six encoders
@@ -10414,6 +10960,7 @@ pub mod r_shell_rev1;
 /// bound-once. Pins: helper census, refuse surfaces, gate line,
 /// marker emits, ledger-row-END + sidecar fields + own-mod-LAST.
 pub mod r_init_corr1;
+pub mod r_shell_rev1;
 
 /// a-vfs3-corr — the R-VFS2-REV-1-1 CORRECTIVE lane: the F-VFS-1-2
 /// sentinel class survived on vfs_server dirent NAME words
@@ -10426,6 +10973,16 @@ pub mod r_init_corr1;
 /// refusal, file-exists-row-unservable bound, zero client edits.
 pub mod r_vfs3_corr;
 
+pub mod r_g22;
+pub mod r_g22_r1_corr;
+pub mod r_g22_r1_corr_rev1;
+pub mod r_g22_rev1;
+pub mod r_init_r1_corr;
+pub mod r_init_rev1;
+pub mod r_u30;
+pub mod r_u31;
+pub mod r_u32;
+pub mod r_u33;
 /// init-rev-1 — the adversarial REVIEW lane over the merged
 /// a-init-corr corrective (bd6bf7b8): cap-transfer census + helper
 /// boundary, stash panic firing points, fb/pmm checked-adds +
@@ -10474,16 +11031,6 @@ pub mod r_vfs3_corr;
 /// structured echo). findings-filed 0c/0M/0m/2n. REVIEW —
 /// never fix.
 pub mod r_vfs3_rev1;
-pub mod r_init_rev1;
-pub mod r_g22;
-pub mod r_u30;
-pub mod r_g22_rev1;
-pub mod r_g22_r1_corr;
-pub mod r_u33;
-pub mod r_u31;
-pub mod r_g22_r1_corr_rev1;
-pub mod r_u32;
-pub mod r_init_r1_corr;
 
 // u35 lands after r_u34 — printf/tee/xargs pipe-format verbs.
 
@@ -10612,11 +11159,9 @@ pub mod r_u39;
 pub mod r_vfscore_audit1;
 pub mod r_wave5_rev;
 
-
 // `r_vfscore_corr` — the a-vfscore-corr corrective wave: all 20
 // audit-vfscore-1 findings closed (0c/4M/13m/3n -> findings-closed).
 pub mod r_vfscore_corr;
-
 
 // `r_pdpt_corr` — the a-pdpt-corr corrective wave: the PDPT-PS leaf
 // arm mirrored into map_huge_page + the full host walker census, and
@@ -10926,17 +11471,18 @@ pub fn successor_admits(label: &str) -> bool {
         "r_cap_rev1",
         "r_class2_corr",
         "r_class2_corr_rev1", /* Re-aim (class2-corr-rev-1): this lane's mod admitted at END */
-        "r_class2_r2_corr", /* Re-aim (class2-r2-corr): this lane's mod admitted at END */
-        "r_class2_r2_rev1", /* Re-aim (class2-r2-rev-1): this lane's mod admitted at END */
-        "r_class2_r3_corr", /* Re-aim (class2-r3-corr): this lane's mod admitted at END */
-        "r_class3_corr", /* Re-aim (class3-corr): this lane's mod admitted at END */ /* Re-aim (merge class-2-r3): union — class2-r2-rev-1/r3 + class3 admits */
+        "r_class2_r2_corr",   /* Re-aim (class2-r2-corr): this lane's mod admitted at END */
+        "r_class2_r2_rev1",   /* Re-aim (class2-r2-rev-1): this lane's mod admitted at END */
+        "r_class2_r3_corr",   /* Re-aim (class2-r3-corr): this lane's mod admitted at END */
+        "r_class3_corr",      /* Re-aim (class3-corr): this lane's mod admitted at END */
+        /* Re-aim (merge class-2-r3): union — class2-r2-rev-1/r3 + class3 admits */
         "r_class3_r1_corr", /* Re-aim (class3-r1-corr): this lane's mod admitted sorted */
         "r_class3_r1_rev1", /* Re-aim (class3-r1-rev-1): this lane's mod admitted sorted */
         "r_class3_r2_corr", /* Re-aim (class3-r2-corr): this lane's mod admitted sorted */
         "r_class3_r2_rev1", /* Re-aim (class3-r2-rev-1): this lane's mod admitted sorted */
         "r_class3_r3_corr", /* Re-aim (class3-r3-corr): this lane's mod admitted sorted */
         "r_class3_r3_rev1", /* Re-aim (class3-r3-rev-1): this lane's mod admitted sorted */
-        "r_class3_rev1", /* Re-aim (class3-rev-1): this lane's mod admitted at END */
+        "r_class3_rev1",    /* Re-aim (class3-rev-1): this lane's mod admitted at END */
         "r_class_audit1",
         "r_class_audit2",
         "r_class_audit3", /* Re-aim (audit-class-3): class audit mod admitted sorted */
@@ -10950,7 +11496,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_mtcore_r1_corr", /* Re-aim (mtcore-r1-corr): the review corrective's pin file admitted at END */
         "r_mtcore_r1_rev1", /* Re-aim (mtcore-r1-rev-1): the review pin file admitted at END */
         "r_mtcore_r2_corr", /* Re-aim (mtcore-r2-corr): the review-corrective pin file admitted at END */
-        "r_mtcore_rev1", /* Re-aim (mtcore-rev-1): the review pin file admitted at END */
+        "r_mtcore_rev1",    /* Re-aim (mtcore-rev-1): the review pin file admitted at END */
         "r_cnode_audit1",
         "r_cnode_corr",
         "r_cnode_gates",
@@ -10974,7 +11520,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (corr2-echo-gate-defaults): this lane's mod admitted sorted.
         "r_corr2_echo_gate_defaults",
         "r_corr_echo_gate_defaults", /* Re-aim (corr-echo-gate-defaults): this lane's pin mod admitted sorted */
-        "r_corr_exp_irq", /* Re-aim (corr-exp-irq): corr pin mod admitted sorted */
+        "r_corr_exp_irq",            /* Re-aim (corr-exp-irq): corr pin mod admitted sorted */
         "r_corr_ipc_fase0", /* Re-aim (corr-ipc-fase0): this lane's pin mod admitted sorted */
         "r_corr_ipc_fase1", /* Re-aim (corr-ipc-fase1): this lane's pin mod admitted sorted */
         "r_corr_ipc_fase2", /* Re-aim (corr-ipc-fase2): corr pin mod admitted sorted */
@@ -10983,9 +11529,9 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w10_guest_tick", /* Re-aim (corr-w10-guest-tick): corr pin mod admitted sorted */
         "r_corr_w11_hpet_ioapic", /* Re-aim (corr-w11-hpet-ioapic): corr pin mod admitted sorted */
         "r_corr_w11_virtio_blk", /* Re-aim (corr-w11-virtio-blk): corr pin mod admitted sorted */
-        "r_corr_w12_pit_rtc", /* Re-aim (corr-w12-pit-rtc): corr pin mod admitted sorted */
+        "r_corr_w12_pit_rtc",    /* Re-aim (corr-w12-pit-rtc): corr pin mod admitted sorted */
         "r_corr_w12_virtio_net", /* Re-aim (corr-w12-virtio-net): corr pin mod admitted sorted */
-        "r_corr_w13_pic_8259", /* Re-aim (corr-w13-pic-8259): corr pin mod admitted sorted */
+        "r_corr_w13_pic_8259",   /* Re-aim (corr-w13-pic-8259): corr pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
         "r_corr_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): corr pin mod admitted sorted */
@@ -11023,11 +11569,11 @@ pub fn successor_admits(label: &str) -> bool {
         "r_door2_r1_rev1", /* Re-aim (door2-r1-rev-1): this lane's pin mod admitted sorted */
         "r_door2_rev1", /* Re-aim (door2-rev-1): this lane's pin mod admitted sorted */
         "r_door9_corr", /* Re-aim (door9-corr): this lane's pin mod admitted sorted */
-        "r_door_3", /* Re-aim (door-3): this lane's pin mod admitted sorted */
-        "r_door_3_l1", /* Re-aim (door-3-l1): this lane's pin mod admitted sorted */
-        "r_door_3_l2", /* Re-aim (door-3-l2): this lane's pin mod admitted sorted */
-        "r_door_8", /* Re-aim (door-8): this lane's pin mod admitted sorted */
-        "r_door_8_r1", /* Re-aim (door-8-r1): this lane's pin mod admitted sorted */
+        "r_door_3",     /* Re-aim (door-3): this lane's pin mod admitted sorted */
+        "r_door_3_l1",  /* Re-aim (door-3-l1): this lane's pin mod admitted sorted */
+        "r_door_3_l2",  /* Re-aim (door-3-l2): this lane's pin mod admitted sorted */
+        "r_door_8",     /* Re-aim (door-8): this lane's pin mod admitted sorted */
+        "r_door_8_r1",  /* Re-aim (door-8-r1): this lane's pin mod admitted sorted */
         "r_door_contract", /* Re-aim (door-contract): this lane's pin mod admitted sorted */
         "r_echo_bounds", /* Re-aim (echo-bounds): this lane's mod admitted sorted */
         "r_echo_envp_argc0", /* Re-aim (echo-envp-argc0): this lane's mod admitted sorted */
@@ -11039,15 +11585,13 @@ pub fn successor_admits(label: &str) -> bool {
         "r_exit_status_r1_rev1", /* Re-aim (exit-status-r1-rev-1): this lane's mod admitted sorted */
         "r_exit_status_r2_corr", /* Re-aim (exit-status-r2-corr): this lane's mod admitted sorted */
         "r_exit_status_r2_rev1", /* Re-aim (exit-status-r2-rev-1): this lane's mod admitted sorted */
-        "r_exit_status_rev1", /* Re-aim (exit-status-rev-1): this lane's mod admitted sorted */
-
-// Re-aim (merge exit-status-1): END-append union.
+        "r_exit_status_rev1",    /* Re-aim (exit-status-rev-1): this lane's mod admitted sorted */
+        // Re-aim (merge exit-status-1): END-append union.
         "r_exit_status1", /* Re-aim (exit-status-1): this lane's mod admitted at END */
         "r_exit_status_r1_corr", /* Re-aim (exit-status-r1-corr): this lane's mod admitted at END */
-        "r_exp_revoke", /* Re-aim (exp-revoke): this lane's pin mod admitted sorted */
-        "r_exp_irq", /* Re-aim (exp-irq): this lane's mod admitted sorted */
+        "r_exp_revoke",   /* Re-aim (exp-revoke): this lane's pin mod admitted sorted */
+        "r_exp_irq",      /* Re-aim (exp-irq): this lane's mod admitted sorted */
         "r_fabric_hygiene", /* Re-aim (fabric-hygiene): this lane's mod admitted sorted */
-
         "r_fp1",
         "r_fp1_corr",
         "r_fp_rev1",
@@ -11134,7 +11678,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_mem_rev1",
         "r_mm_audit1",
         "r_mm_corr1",
-        "r_mm_rev1", /* Re-aim (merge mm-rrc) */
+        "r_mm_rev1",     /* Re-aim (merge mm-rrc) */
         "r_mm_rrc_rev1", /* Re-aim (merge mm-rrc) */
         "r_pci_audit1",
         "r_pci_corr",
@@ -11151,8 +11695,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_plat_wire_r1_corr",
         "r_plat_wire_rev1",
         "r_post_wavec_corr2_runner",
-        "r_pm_domain", /* Re-aim (pm-domain): this lane's mod admitted sorted */
-        "r_pm_domain_r1", /* Re-aim (pm-domain-r1-corr): this lane's mod admitted sorted */
+        "r_pm_domain",         /* Re-aim (pm-domain): this lane's mod admitted sorted */
+        "r_pm_domain_r1",      /* Re-aim (pm-domain-r1-corr): this lane's mod admitted sorted */
         "r_pm_failure_domain", /* Re-aim (pm-failure-domain): this lane's mod admitted sorted */
         // Re-aim (pm-failure-domain-r1): r1 corrective pin file admitted sorted.
         "r_pm_failure_domain_r1",
@@ -11164,10 +11708,11 @@ pub fn successor_admits(label: &str) -> bool {
         "r_pm_register",
         // Re-aim (pm-register-r1): corrective pin file admitted sorted.
         "r_pm_register_r1",
-        "r_pm_wait", /* Re-aim (pm-wait): this lane's mod admitted sorted */
+        "r_pm_wait",              /* Re-aim (pm-wait): this lane's mod admitted sorted */
         "r_pmint_r1_corr", /* Re-aim (pm-internals-r1-corr): this lane's mod admitted sorted */
         "r_probe_death_siblings", /* Re-aim (corr-probe-death-siblings): this lane's mod admitted sorted */
-        "r_registry_lease", /* Re-aim (registry-lease): this lane's mod admitted sorted */ /* Re-aim (merge registry-lease): MODS union */
+        "r_registry_lease",       /* Re-aim (registry-lease): this lane's mod admitted sorted */
+        /* Re-aim (merge registry-lease): MODS union */
         // Re-aim (registry-lease-r1-corr): corrective pin file admitted sorted.
         "r_registry_lease_r1_corr",
         // Re-aim (registry-lease-r2-corr): r2 corrective pin file admitted sorted.
@@ -11187,14 +11732,13 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_door_8_r1",
         // Re-aim (rev-echo-gate-chain): review pin file admitted sorted.
         "r_rev_echo_gate_chain",
-        "r_rev_exp_irq", /* Re-aim (rev-exp-irq): review pin file admitted sorted */
+        "r_rev_exp_irq",   /* Re-aim (rev-exp-irq): review pin file admitted sorted */
         "r_rev_ipc_fase0", /* Re-aim (rev-ipc-fase0): review pin mod admitted sorted */
         "r_rev_ipc_fase1", /* Re-aim (rev-ipc-fase1): review pin mod admitted sorted */
         "r_rev_ipc_fase2", /* Re-aim (rev-ipc-fase2): review pin mod admitted sorted */
         "r_rev_ipc_fase3", /* Re-aim (rev-ipc-fase3): review pin mod admitted sorted */
         // Re-aim (least-privilege-rev-1): review pin file admitted sorted.
         "r_rev_least_privilege",
-
         // Re-aim (registry-tidpin-r2): r2 corrective pin file admitted sorted.
         "r_registry_tidpin_r2",
         // Re-aim (pm-domain-rev-1): review pin file admitted sorted.
@@ -11224,7 +11768,6 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_registry_lease_r1",
         // Re-aim (registry-tidpin-rev-1): review pin file admitted sorted.
         "r_rev_registry_tidpin",
-
         // Re-aim (rev-shell-envp-1): review pin file admitted sorted.
         "r_rev_shell_envp_1",
         // Re-aim (rev-shell-envp-r1-1): re-review pin file admitted sorted.
@@ -11279,7 +11822,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w3_sharedframe_2mib", /* Re-aim (rev-w3-sharedframe-2mib): review pin mod admitted sorted */
         "r_rev_w3_sharedframe_dma_bind", /* Re-aim (rev-w3-sharedframe-dma-bind): review pin mod admitted sorted */
         "r_rev_w3_sharedframe_protect", /* Re-aim (rev-w3-sharedframe-protect): review pin mod admitted sorted */
-        "r_rev_w3_linux_guest_r2", /* this lane's review pin mod admitted sorted */
+        "r_rev_w3_linux_guest_r2",      /* this lane's review pin mod admitted sorted */
         "r_rev_w4_bzimage_consumer", /* Re-aim (rev-w4-bzimage-consumer): review pin mod admitted sorted */
         "r_rev_w4_scheduler_mutex_leak", /* Re-aim (rev-w4-scheduler-mutex-leak): review pin mod admitted sorted */
         "r_rev_w4_sharedframe_1gib", /* Re-aim (rev-w4-sharedframe-1gib): review pin mod admitted sorted */
@@ -11306,8 +11849,6 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w12_virtio_net", /* Re-aim (rev-w12-virtio-net): review pin mod admitted sorted */
         "r_rev_w13_pic_8259", /* Re-aim (rev-w13-pic-8259): review pin mod admitted sorted */
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
-
-
         "r_s1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_s_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_s_audit2", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -11319,21 +11860,30 @@ pub fn successor_admits(label: &str) -> bool {
         "r_shared_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_shared_rev1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_shell_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
-        "r_shell_envp", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (shell-envp): this lane's mod admitted sorted */
-        "r_shell_envp_r1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (shell-envp-r1): this lane's mod admitted sorted */
-        "r_shell_envp_r2", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (shell-envp-r2): this lane's mod admitted sorted */
-        "r_shell_ps", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (shell-ps): this lane's mod admitted sorted */
-        "r_shell_r3_rev1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge shell-r3) */
-        "r_shell_r3c_rev1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge shell-r3) */
-        "r_shell_r3cc_rev1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge shell-r3) */
+        "r_shell_envp", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        /* Re-aim (shell-envp): this lane's mod admitted sorted */
+        "r_shell_envp_r1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        /* Re-aim (shell-envp-r1): this lane's mod admitted sorted */
+        "r_shell_envp_r2", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        /* Re-aim (shell-envp-r2): this lane's mod admitted sorted */
+        "r_shell_ps", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        /* Re-aim (shell-ps): this lane's mod admitted sorted */
+        "r_shell_r3_rev1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        /* Re-aim (merge shell-r3) */
+        "r_shell_r3c_rev1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        /* Re-aim (merge shell-r3) */
+        "r_shell_r3cc_rev1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        /* Re-aim (merge shell-r3) */
         "r_shell_rev1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
-        "r_shell_ro_gate_rev1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge shell-r3) */
+        "r_shell_ro_gate_rev1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        /* Re-aim (merge shell-r3) */
         // Re-aim (shell-surface-r1-corr): corrective pin file admitted sorted.
         "r_shellsurf_r1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         // Re-aim (shellverbs-r1-corr): corrective pin file admitted at END.
         "r_shellverbs_r1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         // Re-aim (shellverbs-rev-1): review pin file admitted at END.
-        "r_shellverbs_rev1", /* Re-aim (shellverbs-rev-1): MODS admit */ /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_shellverbs_rev1", /* Re-aim (shellverbs-rev-1): MODS admit */
+        /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         // Re-aim (slot-498): M-498-1 fix pin file, sorted slot.
         "r_slot_498", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         // Re-aim (spawn-runv): the RUNV/ARG pin file, sorted slot.
@@ -11342,7 +11892,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_spawn_runv_r1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_succ_table_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_sys_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
-        "r_sys_corr1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_sys_corr1",  /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_sys_r1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_sys_rev1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_tcb_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -11363,8 +11913,10 @@ pub fn successor_admits(label: &str) -> bool {
         "r_tcg_smoke2", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         // Re-aim (tcg-smoke-2-r1): corrective pin file admitted sorted.
         "r_tcg_smoke2_r1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
-        "r_tmpfs_exec", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (tmpfs-exec): this lane's mod admitted sorted */
-        "r_ts2_r2_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (tcg-smoke-2-r2): corrective mod admitted sorted */
+        "r_tmpfs_exec", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        /* Re-aim (tmpfs-exec): this lane's mod admitted sorted */
+        "r_ts2_r2_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        /* Re-aim (tcg-smoke-2-r2): corrective mod admitted sorted */
         "r_u13", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_u14", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_u15", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -11372,7 +11924,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_u17", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_u18", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_u19", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
-        "r_u2", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_u2",  /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_u20", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_u21", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_u22", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -11389,11 +11941,13 @@ pub fn successor_admits(label: &str) -> bool {
         "r_u33", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_u34", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_u35", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
-        "r_u36", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (a-vfscore-r1-corr): second undeclared lane file unioned */
+        "r_u36", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        /* Re-aim (a-vfscore-r1-corr): second undeclared lane file unioned */
         "r_u37", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_u38", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_u39", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
-        "r_u40", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (u40) */
+        "r_u40", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        /* Re-aim (u40) */
         "r_u4", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_u5", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_uart_rx", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -11404,7 +11958,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_ulib_r1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_ulib_rev1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_urt_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
-        "r_urt_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_urt_corr",  /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_urt_r1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_urt_rev1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         // Re-aim (user-elf-args): pin file admitted sorted.
@@ -11422,61 +11976,91 @@ pub fn successor_admits(label: &str) -> bool {
         "r_vfs_rev1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_vfscore_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_vfscore_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
-        "r_vfscore_r1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (a-vfscore-r1-corr): corrective mod admitted at END */
-        "r_vfscore_r1_rev1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (vfscore-r1-rev-1): review mod admitted at END */
-        "r_vfscore_r2_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (vfscore-r2-corr): corrective mod admitted at END */
-        "r_vfscore_rev1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge vfscore-rev) */
+        "r_vfscore_r1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        /* Re-aim (a-vfscore-r1-corr): corrective mod admitted at END */
+        "r_vfscore_r1_rev1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        /* Re-aim (vfscore-r1-rev-1): review mod admitted at END */
+        "r_vfscore_r2_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        /* Re-aim (vfscore-r2-corr): corrective mod admitted at END */
+        "r_vfscore_rev1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        /* Re-aim (merge vfscore-rev) */
         "r_virt_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_virt_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_virt_r1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_virt_rev1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_vmm_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
-        "r_vmm_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
-        "r_vmm_rev1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_vmm_corr",  /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        "r_vmm_rev1",  /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_w10_ddenv_effective_scope", /* Re-aim (w10-ddenv-effective-scope): lane pin mod admitted sorted */
         "r_w10_guest_tick", /* Re-aim (corr-w10-guest-tick): F-W10GT-REV-7 resort — lane pin mod sits between ddenv and hpet */
         "r_w11_hpet_ioapic", /* Re-aim (w11-hpet-ioapic): lane pin mod admitted sorted */
         "r_w11_virtio_blk", /* Re-aim (corr-w11-virtio-blk): lane pin mod admitted — F-W11VB-REV-4 closure */
-        "r_w12_pit_rtc", /* Re-aim (w12-pit-rtc): lane pin mod admitted sorted */
+        "r_w12_pit_rtc",    /* Re-aim (w12-pit-rtc): lane pin mod admitted sorted */
         "r_w12_pit_rtc_rev1", /* Re-aim (rev-w12-pit-rtc): this lane's pin mod admitted sorted */
         "r_w12_virtio_net", /* Re-aim (w12-virtio-net): lane pin mod admitted sorted */
-        "r_w13_pic_8259", /* Re-aim (w13-pic-8259): lane pin mod admitted sorted */
-        "r_w1_dma_unmap_tcg", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-dma-unmap-tcg): this lane's pin mod admitted sorted */
-        "r_w1_linux_guest_kvm", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-linux-guest-kvm): lane pin mod admitted sorted */
+        "r_w13_guest_oom",  /* Re-aim (w13-guest-oom): lane pin mod admitted sorted */
+        "r_w13_pic_8259",   /* Re-aim (w13-pic-8259): lane pin mod admitted sorted */
+        "r_w1_dma_unmap_tcg", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        /* Re-aim (merge-w1-dma-unmap-tcg): this lane's pin mod admitted sorted */
+        "r_w1_linux_guest_kvm", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        /* Re-aim (merge-w1-linux-guest-kvm): lane pin mod admitted sorted */
         // Re-aim (w1-reclaim-thread): this lane's mod admitted sorted.
         "r_w1_reclaim_thread", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
-        "r_w1_vmx_exec_kvm", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-vmx-exec-kvm): lane pin mod admitted sorted */
-        "r_w2_choreo_pool_headroom", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (w2-choreo-pool-headroom): lane pin mod admitted sorted */
-        "r_w2_i3b_kvm_intel", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (w2-i3b-kvm-intel): lane pin mod admitted sorted */
-        "r_w2_sharedframe_d1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (w2-sharedframe-d1): lane pin mod admitted sorted */
-        "r_w2_vcpu_sregs_72", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* this lane's pin mod admitted sorted */
-        "r_w3_sharedframe_2mib", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (w3-sharedframe-2mib): lane pin mod admitted sorted */
-        "r_w3_sharedframe_dma_bind", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (w3-sharedframe-dma-bind): lane pin mod admitted sorted */
-        "r_w3_sharedframe_protect", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (w3-sharedframe-protect): this lane's pin mod admitted sorted */
-        "r_w3_linux_guest_r2", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* this lane's pin mod admitted sorted */
-        "r_w4_bzimage_consumer", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (w4-bzimage-consumer): lane pin mod admitted sorted */
-        "r_w4_scheduler_mutex_leak", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* this lane's pin mod admitted sorted */
-        "r_w4_sharedframe_1gib", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (w4-sharedframe-1gib): lane pin mod admitted sorted */
-        "r_w4_vcpu_sregs_live_write", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* this lane's pin mod admitted sorted */
-        "r_w5_sharedframe_nested", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (w5-sharedframe-nested): lane pin mod admitted sorted */
-        "r_w5_sharedframe_protect_leaf", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (w5-sharedframe-protect-leaf): this lane's pin mod admitted sorted */
-        "r_w5_sharedframe_rights_narrowing", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (w5-sharedframe-rights-narrowing): lane pin mod admitted sorted */
-        "r_w5_sharedframe_uc_iomem", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (w5-sharedframe-uc-iomem): this lane's pin mod admitted sorted */
-        "r_w5_sharedframe_nested", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (w5-sharedframe-nested): lane pin mod admitted sorted */
-        "r_w6_dma_bind_perms", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (w6-dma-bind-perms): lane pin mod admitted sorted */
-        "r_w6_gmem_large_map", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (w6-gmem-large-map): lane pin mod admitted sorted */
-        "r_w6_sf_dma_program", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (w6-sf-dma-program): this lane's pin mod admitted sorted */
-        "r_w7_iommu_multi_device", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (w7-iommu-multi-device): lane pin mod admitted sorted */
+        "r_w1_vmx_exec_kvm", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        /* Re-aim (merge-w1-vmx-exec-kvm): lane pin mod admitted sorted */
+        "r_w2_choreo_pool_headroom", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        /* Re-aim (w2-choreo-pool-headroom): lane pin mod admitted sorted */
+        "r_w2_i3b_kvm_intel", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        /* Re-aim (w2-i3b-kvm-intel): lane pin mod admitted sorted */
+        "r_w2_sharedframe_d1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        /* Re-aim (w2-sharedframe-d1): lane pin mod admitted sorted */
+        "r_w2_vcpu_sregs_72", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        /* this lane's pin mod admitted sorted */
+        "r_w3_sharedframe_2mib", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        /* Re-aim (w3-sharedframe-2mib): lane pin mod admitted sorted */
+        "r_w3_sharedframe_dma_bind", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        /* Re-aim (w3-sharedframe-dma-bind): lane pin mod admitted sorted */
+        "r_w3_sharedframe_protect", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        /* Re-aim (w3-sharedframe-protect): this lane's pin mod admitted sorted */
+        "r_w3_linux_guest_r2", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        /* this lane's pin mod admitted sorted */
+        "r_w4_bzimage_consumer", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        /* Re-aim (w4-bzimage-consumer): lane pin mod admitted sorted */
+        "r_w4_scheduler_mutex_leak", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        /* this lane's pin mod admitted sorted */
+        "r_w4_sharedframe_1gib", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        /* Re-aim (w4-sharedframe-1gib): lane pin mod admitted sorted */
+        "r_w4_vcpu_sregs_live_write", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        /* this lane's pin mod admitted sorted */
+        "r_w5_sharedframe_nested", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        /* Re-aim (w5-sharedframe-nested): lane pin mod admitted sorted */
+        "r_w5_sharedframe_protect_leaf", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        /* Re-aim (w5-sharedframe-protect-leaf): this lane's pin mod admitted sorted */
+        "r_w5_sharedframe_rights_narrowing", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        /* Re-aim (w5-sharedframe-rights-narrowing): lane pin mod admitted sorted */
+        "r_w5_sharedframe_uc_iomem", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        /* Re-aim (w5-sharedframe-uc-iomem): this lane's pin mod admitted sorted */
+        "r_w5_sharedframe_nested", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        /* Re-aim (w5-sharedframe-nested): lane pin mod admitted sorted */
+        "r_w6_dma_bind_perms", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        /* Re-aim (w6-dma-bind-perms): lane pin mod admitted sorted */
+        "r_w6_gmem_large_map", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        /* Re-aim (w6-gmem-large-map): lane pin mod admitted sorted */
+        "r_w6_sf_dma_program", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        /* Re-aim (w6-sf-dma-program): this lane's pin mod admitted sorted */
+        "r_w7_iommu_multi_device", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        /* Re-aim (w7-iommu-multi-device): lane pin mod admitted sorted */
         "r_w7_linux_guest_init", /* Re-aim (merge-corr-w8-dma-bind-widen): w7-linux-guest-init impl admit restored */
-        "r_w7_sf_dma_unbind", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (w7-sf-dma-unbind): this lane's pin mod admitted sorted */
+        "r_w7_sf_dma_unbind", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
+        /* Re-aim (w7-sf-dma-unbind): this lane's pin mod admitted sorted */
         "r_w8_dma_bind_widen", /* Re-aim (w8-dma-bind-widen): lane pin mod admitted sorted */
         "r_w8_sparse_init_null", /* Re-aim (w8-sparse-init-null): this lane's pin mod admitted sorted */
         "r_w9_iommu_nested_shadow", /* Re-aim (w9-iommu-nested-shadow): lane pin mod admitted sorted */
         "r_w9_native_halt_console", /* Re-aim (w9-native-halt-console): this lane's pin mod admitted sorted */
         "r_wave4_corr",
         "r_wave4_corr_rev1", /* Re-aim (wave4-corr-rev1): successor admits */
-        "r_wave4_r2_corr", /* Re-aim (wave4-r2-corr): successor admits */
-        "r_wave4_r2_rev1", /* Re-aim (wave4-r2-rev-1): successor admits */
+        "r_wave4_r2_corr",   /* Re-aim (wave4-r2-corr): successor admits */
+        "r_wave4_r2_rev1",   /* Re-aim (wave4-r2-rev-1): successor admits */
         "r_wave4_rev",
         "r_wave5_rev",
         "r_wave_a_c1", /* Re-aim (wave-a-c1): this lane's mod admitted sorted */
@@ -11613,9 +12197,9 @@ pub fn successor_admits(label: &str) -> bool {
         "| a-sch-corr |",
         "| a-shared-corr |",
         "| a-shell-corr |",
-        "| a-shell-r3-corr |", /* Re-aim (merge shell-r3) */
-        "| a-shell-r3c-corr |", /* Re-aim (merge shell-r3) */
-        "| a-shell-r3cc-corr |", /* Re-aim (merge shell-r3) */
+        "| a-shell-r3-corr |",      /* Re-aim (merge shell-r3) */
+        "| a-shell-r3c-corr |",     /* Re-aim (merge shell-r3) */
+        "| a-shell-r3cc-corr |",    /* Re-aim (merge shell-r3) */
         "| a-shell-ro-gate-corr |", /* Re-aim (merge shell-r3) */
         "| a-sys-corr |",
         "| a-tcb-corr |",
@@ -11691,19 +12275,20 @@ pub fn successor_admits(label: &str) -> bool {
         "| cap-r1-corr |",
         "| cap-rev-1 |",
         "| class-rev-corr-rev-1 |",
-        "| class-rrc-rev-1 |", /* Re-aim (class-rrc-rev-1) */
+        "| class-rrc-rev-1 |",   /* Re-aim (class-rrc-rev-1) */
         "| class2-corr-rev-1 |", /* Re-aim (class2-corr-rev-1): this lane's ledger row admitted at END */
         "| class2-r2-corr |", /* Re-aim (class2-r2-corr): this lane's ledger row admitted at END */
         "| class2-r2-rev-1 |", /* Re-aim (class2-r2-rev-1): this lane's ledger row admitted at END */
-        "| class2-r3-corr |", /* Re-aim (class2-r3-corr): this lane's ledger row admitted at END */
-        "| class3-corr |", /* Re-aim (class3-corr): this lane's ledger row admitted at END */ /* Re-aim (merge class-2-r3): union — class2-r3 + class3 admits */
+        "| class2-r3-corr |",  /* Re-aim (class2-r3-corr): this lane's ledger row admitted at END */
+        "| class3-corr |",     /* Re-aim (class3-corr): this lane's ledger row admitted at END */
+        /* Re-aim (merge class-2-r3): union — class2-r3 + class3 admits */
         "| class3-r1-corr |", /* Re-aim (class3-r1-corr): this lane's ledger row admitted sorted */
         "| class3-r1-rev-1 |", /* Re-aim (class3-r1-rev-1): this lane's ledger row admitted sorted */
-        "| class3-r2-corr |", /* Re-aim (class3-r2-corr): this lane's ledger row admitted sorted */
+        "| class3-r2-corr |",  /* Re-aim (class3-r2-corr): this lane's ledger row admitted sorted */
         "| class3-r2-rev-1 |", /* Re-aim (class3-r2-rev-1): this lane's ledger row admitted sorted */
-        "| class3-r3-corr |", /* Re-aim (class3-r3-corr): this lane's ledger row admitted sorted */
+        "| class3-r3-corr |",  /* Re-aim (class3-r3-corr): this lane's ledger row admitted sorted */
         "| class3-r3-rev-1 |", /* Re-aim (class3-r3-rev-1): this lane's ledger row admitted sorted */
-        "| class3-rev-1 |", /* Re-aim (class3-rev-1): this lane's ledger row admitted at END */
+        "| class3-rev-1 |",    /* Re-aim (class3-rev-1): this lane's ledger row admitted at END */
         "| cnode-gates |",
         "| cnode-gates-d1 |",
         "| cnode-gates-d1-rev-1 |", // Re-aim (cnode-gates-d1-rev-1): this lane's ledger row admitted sorted
@@ -11754,35 +12339,33 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w8-sparse-init-null |", /* Re-aim (corr-w8-sparse-init-null): this lane's ledger row admitted sorted */
         "| corr-w9-iommu-nested-shadow |", /* Re-aim (corr-w9-iommu-nested-shadow): this lane's ledger row admitted sorted */
         "| corr-w9-native-halt-console |", /* Re-aim (corr-w9-native-halt-console): this lane's ledger row admitted sorted */
-        "| door-3 |", /* Re-aim (door-3): this lane's ledger row admitted sorted */
+        "| door-3 |",    /* Re-aim (door-3): this lane's ledger row admitted sorted */
         "| door-3-l1 |", /* Re-aim (door-3-l1): this lane's ledger row admitted sorted */
         "| door-3-l2 |", /* Re-aim (door-3-l2): this lane's ledger row admitted sorted */
         "| door-3-l2-rev |", /* Re-aim (rev-door-3-l2-1): this lane's ledger row admitted sorted */
-        "| door-8 |", /* Re-aim (door-8): this lane's ledger row admitted sorted */
+        "| door-8 |",    /* Re-aim (door-8): this lane's ledger row admitted sorted */
         "| door-8-r1 |", /* Re-aim (door-8-r1): this lane's ledger row admitted sorted */
         "| door-8-r1-rev-1 |", /* Re-aim (door-8-r1-rev-1): this lane's ledger row admitted sorted */
-        "| door-8-rev-1 |", /* Re-aim (door-8-rev-1): this lane's ledger row admitted sorted */
-        "| door-9-corr |", /* Re-aim (door9-corr): this lane's ledger row admitted sorted */
-        "| door1-corr |", /* Re-aim (door1-corr): this lane's ledger row admitted sorted */
-        "| door2-corr |", /* Re-aim (door2-corr): this lane's ledger row admitted sorted */
-        "| door2-r1-corr |", /* Re-aim (door2-r1-corr): this lane's ledger row admitted sorted */
-        "| door2-r1-rev-1 |", /* Re-aim (door2-r1-rev-1): this lane's ledger row admitted sorted */
-        "| door2-rev-1 |", /* Re-aim (door2-rev-1): this lane's ledger row admitted sorted */
-        "| door-contract |", /* Re-aim (door-contract): this lane's ledger row admitted sorted */
+        "| door-8-rev-1 |",    /* Re-aim (door-8-rev-1): this lane's ledger row admitted sorted */
+        "| door-9-corr |",     /* Re-aim (door9-corr): this lane's ledger row admitted sorted */
+        "| door1-corr |",      /* Re-aim (door1-corr): this lane's ledger row admitted sorted */
+        "| door2-corr |",      /* Re-aim (door2-corr): this lane's ledger row admitted sorted */
+        "| door2-r1-corr |",   /* Re-aim (door2-r1-corr): this lane's ledger row admitted sorted */
+        "| door2-r1-rev-1 |",  /* Re-aim (door2-r1-rev-1): this lane's ledger row admitted sorted */
+        "| door2-rev-1 |",     /* Re-aim (door2-rev-1): this lane's ledger row admitted sorted */
+        "| door-contract |",   /* Re-aim (door-contract): this lane's ledger row admitted sorted */
         "| evid-r1-corr |",
         "| evid-rev-1 |",
         "| exit-status-r1-rev-1 |", /* Re-aim (exit-status-r1-rev-1): this lane's ledger row admitted sorted */
         "| exit-status-r2-corr |", /* Re-aim (exit-status-r2-corr): this lane's ledger row admitted sorted */
         "| exit-status-r2-rev-1 |", /* Re-aim (exit-status-r2-rev-1): this lane's ledger row admitted sorted */
         "| exit-status-rev-1 |", /* Re-aim (exit-status-rev-1): this lane's ledger row admitted sorted */
-
-// Re-aim (merge exit-status-1): END-append union.
+        // Re-aim (merge exit-status-1): END-append union.
         "| exit-status-1 |", /* Re-aim (exit-status-1): this lane's ledger row admitted at END */
         "| exit-status-r1-corr |", /* Re-aim (exit-status-r1-corr): this lane's ledger row admitted at END */
-        "| exp-revoke |", /* Re-aim (exp-revoke): this lane's ledger row admitted sorted */
-        "| exp-irq |", /* Re-aim (exp-irq): this lane's ledger row admitted sorted */
+        "| exp-revoke |",          /* Re-aim (exp-revoke): this lane's ledger row admitted sorted */
+        "| exp-irq |",             /* Re-aim (exp-irq): this lane's ledger row admitted sorted */
         "| fabric-hygiene |", /* Re-aim (fabric-hygiene): this lane's ledger row admitted sorted */
-
         "| fp-rev-1 |",
         "| g17-assistant-mutate |",
         "| g18-multitool |",
@@ -11836,17 +12419,17 @@ pub fn successor_admits(label: &str) -> bool {
         "| m-38-2 |",
         "| mem-r1-corr |",
         "| mem-rev-1 |",
-        "| mtcore-r1-corr |", /* Re-aim (mtcore-r1-corr) */
+        "| mtcore-r1-corr |",  /* Re-aim (mtcore-r1-corr) */
         "| mtcore-r1-rev-1 |", /* Re-aim (mtcore-r1-rev-1) */
-        "| mtcore-r2-corr |", /* Re-aim (mtcore-r2-corr) */
+        "| mtcore-r2-corr |",  /* Re-aim (mtcore-r2-corr) */
         "| mtcore-rev-1 |",
         "| pci-r1-corr |",
         "| pci-rev-1 |",
         "| pdpt-rev-1 |",
         "| a-mm-rev-corr |", /* Re-aim (merge mm-rrc) */
         "| a-mm-rrc-corr |", /* Re-aim (merge mm-rrc) */
-        "| mm-rev-1 |", /* Re-aim (merge mm-rrc) */
-        "| mm-rrc-rev-1 |", /* Re-aim (merge mm-rrc) */
+        "| mm-rev-1 |",      /* Re-aim (merge mm-rrc) */
+        "| mm-rrc-rev-1 |",  /* Re-aim (merge mm-rrc) */
         "| plat-rev-1 |",
         "| plat-wire-1 |",
         "| plat-wire-2 |",
@@ -11878,7 +12461,6 @@ pub fn successor_admits(label: &str) -> bool {
         "| pm-register |",
         // Re-aim (pm-register-r1): corrective ledger row admitted sorted.
         "| pm-register-r1 |",
-
         "| pm-wait |", /* Re-aim (pm-wait): this lane's ledger row admitted sorted */
         "| post-wavec-corr2-runner |",
         "| echo-bounds |", /* Re-aim (echo-bounds): this lane's ledger row admitted sorted */
@@ -11926,7 +12508,6 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-shell-envp-r1-1 |",
         // Re-aim (rev-shell-surface-r1): review ledger row admitted sorted.
         "| rev-shell-surface-r1 |",
-
         // Re-aim (rev-tcg-ci-1): review ledger row admitted sorted.
         "| rev-tcg-ci-1 |",
         // Re-aim (rev-tcg-ci-r1): re-review ledger row admitted sorted.
@@ -11962,7 +12543,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-w3-sharedframe-2mib |", /* Re-aim (rev-w3-sharedframe-2mib): review ledger row admitted sorted */
         "| rev-w3-sharedframe-dma-bind |", /* Re-aim (rev-w3-sharedframe-dma-bind): review ledger row admitted sorted */
         "| rev-w3-sharedframe-protect |", /* Re-aim (rev-w3-sharedframe-protect): review ledger row admitted sorted */
-        "| rev-w3-linux-guest-r2 |", /* this lane's review ledger row admitted sorted */
+        "| rev-w3-linux-guest-r2 |",      /* this lane's review ledger row admitted sorted */
         "| rev-w4-bzimage-consumer |", /* Re-aim (rev-w4-bzimage-consumer): review ledger row admitted sorted */
         "| rev-w4-scheduler-mutex-leak |", /* Re-aim (rev-w4-scheduler-mutex-leak): review ledger row admitted sorted */
         "| rev-w4-sharedframe-1gib |", /* Re-aim (rev-w4-sharedframe-1gib): review ledger row admitted sorted */
@@ -11978,7 +12559,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| rev-w6-sf-dma-program |", /* Re-aim (rev-w6-sf-dma-program): review ledger row admitted sorted */
         "| rev-w7-iommu-multi-device |", /* Re-aim (rev-w7-iommu-multi-device): review ledger row admitted sorted */
         "| rev-w7-sf-dma-unbind |", /* Re-aim (rev-w7-sf-dma-unbind): review ledger row admitted sorted */
-            /* Re-aim (rev-w7-sf-dma-unbind): review ledger row admitted sorted */
+        /* Re-aim (rev-w7-sf-dma-unbind): review ledger row admitted sorted */
         "| rev-w7-linux-guest-init |", /* Re-aim (rev-w7-linux-guest-init): review ledger row admitted sorted */
         "| rev-w8-dma-bind-widen |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         "| rev-w8-sparse-init-null |", /* Re-aim (rev-w8-sparse-init-null): review ledger row admitted sorted */
@@ -11991,25 +12572,38 @@ pub fn successor_admits(label: &str) -> bool {
         "| sch-r1-corr |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         "| sch-rev-1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         "| shared-rev-1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
-        "| shell-envp |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (shell-envp): this lane's ledger row admitted sorted */
-        "| shell-envp-r1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (shell-envp-r1): this lane's ledger row admitted sorted */
-        "| shell-envp-r2 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (shell-envp-r2): this lane's ledger row admitted sorted */
-        "| shell-envp-r2-rev |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (rev-shell-envp-r2-1): this lane's ledger row admitted sorted */
-        "| shell-ps |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (shell-ps): this lane's ledger row admitted sorted */
-        "| shell-r3-rev-1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (merge shell-r3) */
-        "| shell-r3c-rev-1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (merge shell-r3) */
-        "| shell-r3cc-rev-1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (merge shell-r3) */
+        "| shell-envp |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        /* Re-aim (shell-envp): this lane's ledger row admitted sorted */
+        "| shell-envp-r1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        /* Re-aim (shell-envp-r1): this lane's ledger row admitted sorted */
+        "| shell-envp-r2 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        /* Re-aim (shell-envp-r2): this lane's ledger row admitted sorted */
+        "| shell-envp-r2-rev |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        /* Re-aim (rev-shell-envp-r2-1): this lane's ledger row admitted sorted */
+        "| shell-ps |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        /* Re-aim (shell-ps): this lane's ledger row admitted sorted */
+        "| shell-r3-rev-1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        /* Re-aim (merge shell-r3) */
+        "| shell-r3c-rev-1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        /* Re-aim (merge shell-r3) */
+        "| shell-r3cc-rev-1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        /* Re-aim (merge shell-r3) */
         "| shell-rev-1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
-        "| shell-ro-gate-rev-1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (merge shell-r3) */
+        "| shell-ro-gate-rev-1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        /* Re-aim (merge shell-r3) */
         // Re-aim (shell-surface-r1-corr): corrective ledger row admitted sorted.
         "| shell-surface-r1-corr |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         // Re-aim (shellverbs-rev-1): review ledger row admitted at END.
-        "| shellverbs-r1-corr |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (shellverbs-r1-corr): lane row admitted */
-        "| shellverbs-rev-1 |", /* Re-aim (shellverbs-rev-1): ROWS admit */ /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
-        "| slot-498 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ // Re-aim (slot-498): M-498-1 fix lane row admitted
+        "| shellverbs-r1-corr |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        /* Re-aim (shellverbs-r1-corr): lane row admitted */
+        "| shellverbs-rev-1 |", /* Re-aim (shellverbs-rev-1): ROWS admit */
+        /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        "| slot-498 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        // Re-aim (slot-498): M-498-1 fix lane row admitted
         // Re-aim (slot-498-rev-1): re-review ledger row admitted sorted.
         "| slot-498-rev-1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
-        "| spawn-runv |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ // Re-aim (spawn-runv): lane ledger row admitted
+        "| spawn-runv |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        // Re-aim (spawn-runv): lane ledger row admitted
         // Re-aim (spawn-runv-r1-corr): this lane's ledger row admitted sorted.
         "| spawn-runv-r1-corr |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         // Re-aim (spawn-runv-r1-rev): this lane's ledger row admitted sorted.
@@ -12033,14 +12627,16 @@ pub fn successor_admits(label: &str) -> bool {
         "| tcg-gate-r1-rev-1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         // Re-aim (tcg-gate-r2): corrective ledger row admitted sorted.
         "| tcg-gate-r2 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
-        "| tcg-gate-rev-1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (tcg-gate-rev-1): review ledger row admitted sorted */
+        "| tcg-gate-rev-1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        /* Re-aim (tcg-gate-rev-1): review ledger row admitted sorted */
         // Re-aim (tcg-smoke-2): this lane's ledger row admitted sorted.
         "| tcg-smoke-2 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         // Re-aim (tcg-smoke-2-r1): corrective ledger row admitted sorted.
         "| tcg-smoke-2-r1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         // Re-aim (tcg-smoke-2-r2): corrective ledger row admitted sorted.
         "| tcg-smoke-2-r2 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
-        "| tmpfs-exec |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (tmpfs-exec): this lane's ledger row admitted sorted */
+        "| tmpfs-exec |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        /* Re-aim (tmpfs-exec): this lane's ledger row admitted sorted */
         "| uart-rx |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         // Re-aim (uart-rx-r1): corrective ledger row admitted sorted.
         "| uart-rx-r1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
@@ -12060,55 +12656,82 @@ pub fn successor_admits(label: &str) -> bool {
         "| virt-r1-corr |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         "| virt-rev-1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         "| vmm-rev-1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
-        "| vfscore-rev-1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (merge vfscore-rev) */
-        "| vfscore-r1-rev-1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (vfscore-r1-rev-1): review row admitted at END */
-        "| vfscore-r2-corr |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (vfscore-r2-corr): corrective row admitted at END */
+        "| vfscore-rev-1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        /* Re-aim (merge vfscore-rev) */
+        "| vfscore-r1-rev-1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        /* Re-aim (vfscore-r1-rev-1): review row admitted at END */
+        "| vfscore-r2-corr |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        /* Re-aim (vfscore-r2-corr): corrective row admitted at END */
         // Re-aim (w1-reclaim-thread): this lane's ledger row admitted sorted.
         "| w1-reclaim-thread |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
-        "| w1-vmx-exec-kvm |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (merge-w1-vmx-exec-kvm): lane ledger row admitted sorted */
+        "| w1-vmx-exec-kvm |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        /* Re-aim (merge-w1-vmx-exec-kvm): lane ledger row admitted sorted */
         "| w10-ddenv-effective-scope |", /* Re-aim (w10-ddenv-effective-scope): lane ledger row admitted sorted */
         "| w10-guest-tick |", /* Re-aim (corr-w10-guest-tick): F-W10GT-REV-7 resort — lane row sits between ddenv and hpet */
         "| w10-guest-tick-corr |", /* Re-aim (corr-w10-guest-tick): corr ledger row admitted sorted */
         "| w10-guest-tick-rev |", /* Re-aim (rev-w10-guest-tick): review ledger row admitted sorted */
-        "| w11-hpet-ioapic |", /* Re-aim (w11-hpet-ioapic): lane ledger row admitted sorted */
+        "| w11-hpet-ioapic |",    /* Re-aim (w11-hpet-ioapic): lane ledger row admitted sorted */
         "| w11-hpet-ioapic-corr |", /* Re-aim (corr-w11-hpet-ioapic): corr ledger row admitted sorted */
         "| w11-hpet-ioapic-rev |", /* Re-aim (rev-w11-hpet-ioapic): review ledger row admitted sorted */
         "| w11-virtio-blk |", /* Re-aim (corr-w11-virtio-blk): lane ledger row admitted — F-W11VB-REV-4 closure */
         "| w11-virtio-blk-corr |", /* Re-aim (corr-w11-virtio-blk): corr ledger row admitted sorted */
         "| w11-virtio-blk-rev |", /* Re-aim (rev-w11-virtio-blk): this lane's ledger row admitted sorted */
-        "| w12-pit-rtc |", /* Re-aim (w12-pit-rtc): lane ledger row admitted sorted */
-        "| w12-pit-rtc-corr |", /* Re-aim (corr-w12-pit-rtc): corr ledger row admitted sorted */
+        "| w12-pit-rtc |",        /* Re-aim (w12-pit-rtc): lane ledger row admitted sorted */
+        "| w12-pit-rtc-corr |",   /* Re-aim (corr-w12-pit-rtc): corr ledger row admitted sorted */
         "| w12-pit-rtc-rev |", /* Re-aim (rev-w12-pit-rtc): this lane's ledger row admitted sorted */
-        "| w12-virtio-net |", /* Re-aim (w12-virtio-net): lane ledger row admitted sorted */
+        "| w12-virtio-net |",  /* Re-aim (w12-virtio-net): lane ledger row admitted sorted */
         "| w12-virtio-net-corr |", /* Re-aim (corr-w12-virtio-net): corr ledger row admitted sorted */
         "| w12-virtio-net-rev |", /* Re-aim (rev-w12-virtio-net): review ledger row admitted sorted */
-        "| w13-pic-8259 |", /* Re-aim (w13-pic-8259): lane ledger row admitted sorted */
-        "| w13-pic-8259-corr |", /* Re-aim (corr-w13-pic-8259): corr ledger row admitted sorted */
-        "| w13-pic-8259-rev |", /* Re-aim (rev-w13-pic-8259): review ledger row admitted sorted */
-        "| w2-choreo-pool-headroom |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-choreo-pool-headroom): lane ledger row admitted sorted */
-        "| w2-i3b-kvm-intel |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-i3b-kvm-intel): lane ledger row admitted sorted */
-        "| w2-sharedframe-d1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-sharedframe-d1): lane ledger row admitted sorted */
-        "| w2-vcpu-sregs-72 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* this lane's ledger row admitted sorted */
-        "| w3-sharedframe-2mib |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w3-sharedframe-2mib): lane ledger row admitted sorted */
-        "| w3-sharedframe-dma-bind |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w3-sharedframe-dma-bind): this lane's ledger row admitted sorted */
-        "| w3-sharedframe-protect |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* this lane's ledger row admitted sorted */
-        "| w3-linux-guest-r2 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* this lane's ledger row admitted sorted */
-        "| w4-bzimage-consumer |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w4-bzimage-consumer): lane ledger row admitted sorted */
-        "| w4-scheduler-mutex-leak |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* this lane's ledger row admitted sorted */
-        "| w4-sharedframe-1gib |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w4-sharedframe-1gib): lane ledger row admitted sorted */
-        "| w4-vcpu-sregs-live-write |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* this lane's ledger row admitted sorted */
-        "| w5-sharedframe-nested |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w5-sharedframe-nested): lane ledger row admitted sorted */
-        "| w5-sharedframe-rights-narrowing |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w5-sharedframe-rights-narrowing): lane ledger row admitted sorted */
-        "| w5-sharedframe-uc-iomem |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w5-sharedframe-uc-iomem): this lane's ledger row admitted sorted */
-        "| w5-sharedframe-protect-leaf |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w5-sharedframe-protect-leaf): this lane's ledger row admitted sorted */
-        "| w5-sharedframe-nested |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w5-sharedframe-nested): lane ledger row admitted sorted */
-        "| w6-dma-bind-perms |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w6-dma-bind-perms): lane ledger row admitted sorted */
-        "| w6-gmem-large-map |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w6-gmem-large-map): lane ledger row admitted sorted */
-        "| w6-sf-dma-program |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w6-sf-dma-program): this lane's ledger row admitted sorted */
-        "| w7-iommu-multi-device |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w7-iommu-multi-device): lane ledger row admitted sorted */
-        "| w7-sf-dma-unbind |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w7-sf-dma-unbind): this lane's ledger row admitted sorted */
+        "| w13-guest-oom |",      /* Re-aim (w13-guest-oom): lane ledger row admitted sorted */
+        "| w13-pic-8259 |",       /* Re-aim (w13-pic-8259): lane ledger row admitted sorted */
+        "| w13-pic-8259-corr |",  /* Re-aim (corr-w13-pic-8259): corr ledger row admitted sorted */
+        "| w13-pic-8259-rev |",   /* Re-aim (rev-w13-pic-8259): review ledger row admitted sorted */
+        "| w2-choreo-pool-headroom |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        /* Re-aim (w2-choreo-pool-headroom): lane ledger row admitted sorted */
+        "| w2-i3b-kvm-intel |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        /* Re-aim (w2-i3b-kvm-intel): lane ledger row admitted sorted */
+        "| w2-sharedframe-d1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        /* Re-aim (w2-sharedframe-d1): lane ledger row admitted sorted */
+        "| w2-vcpu-sregs-72 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        /* this lane's ledger row admitted sorted */
+        "| w3-sharedframe-2mib |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        /* Re-aim (w3-sharedframe-2mib): lane ledger row admitted sorted */
+        "| w3-sharedframe-dma-bind |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        /* Re-aim (w3-sharedframe-dma-bind): this lane's ledger row admitted sorted */
+        "| w3-sharedframe-protect |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        /* this lane's ledger row admitted sorted */
+        "| w3-linux-guest-r2 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        /* this lane's ledger row admitted sorted */
+        "| w4-bzimage-consumer |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        /* Re-aim (w4-bzimage-consumer): lane ledger row admitted sorted */
+        "| w4-scheduler-mutex-leak |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        /* this lane's ledger row admitted sorted */
+        "| w4-sharedframe-1gib |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        /* Re-aim (w4-sharedframe-1gib): lane ledger row admitted sorted */
+        "| w4-vcpu-sregs-live-write |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        /* this lane's ledger row admitted sorted */
+        "| w5-sharedframe-nested |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        /* Re-aim (w5-sharedframe-nested): lane ledger row admitted sorted */
+        "| w5-sharedframe-rights-narrowing |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        /* Re-aim (w5-sharedframe-rights-narrowing): lane ledger row admitted sorted */
+        "| w5-sharedframe-uc-iomem |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        /* Re-aim (w5-sharedframe-uc-iomem): this lane's ledger row admitted sorted */
+        "| w5-sharedframe-protect-leaf |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        /* Re-aim (w5-sharedframe-protect-leaf): this lane's ledger row admitted sorted */
+        "| w5-sharedframe-nested |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        /* Re-aim (w5-sharedframe-nested): lane ledger row admitted sorted */
+        "| w6-dma-bind-perms |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        /* Re-aim (w6-dma-bind-perms): lane ledger row admitted sorted */
+        "| w6-gmem-large-map |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        /* Re-aim (w6-gmem-large-map): lane ledger row admitted sorted */
+        "| w6-sf-dma-program |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        /* Re-aim (w6-sf-dma-program): this lane's ledger row admitted sorted */
+        "| w7-iommu-multi-device |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        /* Re-aim (w7-iommu-multi-device): lane ledger row admitted sorted */
+        "| w7-sf-dma-unbind |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
+        /* Re-aim (w7-sf-dma-unbind): this lane's ledger row admitted sorted */
         "| w7-linux-guest-init |", /* Re-aim (merge-corr-w8-dma-bind-widen): w7-linux-guest-init impl admit restored */
-        "| w8-dma-bind-widen |", /* Re-aim (w8-dma-bind-widen): lane ledger row admitted sorted */
+        "| w8-dma-bind-widen |",   /* Re-aim (w8-dma-bind-widen): lane ledger row admitted sorted */
         "| w8-sparse-init-null |", /* Re-aim (w8-sparse-init-null): this lane's ledger row admitted sorted */
         "| w9-iommu-nested-shadow |", /* Re-aim (w9-iommu-nested-shadow): lane ledger row admitted sorted */
         "| w9-native-halt-console |", /* Re-aim (w9-native-halt-console): this lane's ledger row admitted sorted */
@@ -12206,7 +12829,7 @@ pub fn current_value(key: &str) -> &'static str {
         // u17 help row.
         "help:cmp" => "cmp [-s] <a> <b> - byte compare",
         // kernel/src recount (246, 160_265, 574, 138). /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 160_265 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 160_265 -> 160_265 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 160_265 -> 160_265 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
-        "recount:kernel_loc" => "160_170" /* Re-aim (w10-guest-tick): fused-tip recount — merged tip 160_153 + vmxrun inject ty-encoding +17 */,
+        "recount:kernel_loc" => "160_188" /* Re-aim (w13-guest-oom): live recount — lane legs +37 (vm.rs MAX_GMEM_MAPPINGS/doc, vmx.rs pd-ps print, syscall/mod.rs OOM payload, space.rs probe-and-stop carve) + rustfmt normalization at lane tip */ /* Re-aim (w10-guest-tick): fused-tip recount — merged tip 160_153 + vmxrun inject ty-encoding +17 */,
         "recount:kernel_loc" => "160_153" /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 net -112 (rights-narrowing removal + promoted-case elim) 160_265->160_153 */ /* Re-aim (merge-corr-w10-ddenv-effective-scope): fused-tip recount — wave1 160_265 + ddenv legs */ /* Re-aim (merge-corr-w9-native-halt-console): fused-tip recount — wave1 160_265 + nhc +186 */ /* Re-aim (rev-w9-native-halt-console): census re-derived at merged tip — 160_265 + w9-nhc +186 fused */ /* Re-aim (w9-native-halt-console): +186 kernel/src LoC — inject door (vm.rs pending_vector/staged_inject) + vmxrun 0x4016 consumption + census legs */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr legs at merged tip */ /* Re-aim (merge-w7-sf-dma-unbind): live recount at merged tip — iommu-merge tip 155,562 + dma-unbind chain union (+345) */,
         "recount:kernel_loc" => "160_153" /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 net -112 (rights-narrowing removal + promoted-case elim) 160_265->160_153 */ /* Re-aim (merge-corr-w10-ddenv-effective-scope): census re-derived at merged tip — rev-w10 head 160_265 ∪ wave1/integration tip (exp-irq chain fused); live recount 159,463 / 248 files */,
         "recount:kernel_loc" => "160_153" /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 net -112 (rights-narrowing removal + promoted-case elim) 160_265->160_153 */ /* Re-aim (w10-ddenv-effective-scope): +28 kernel/src LoC at lane head — dma_scope_installable single-source (iommu_wiring +19, space.rs +1, inventory_fill +8) */,
@@ -12255,7 +12878,7 @@ pub fn current_value(key: &str) -> &'static str {
         "recount:kernel_loc" => "160_153" /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 net -112 (rights-narrowing removal + promoted-case elim) 160_265->160_153 */ /* Re-aim (ipc-fase1): +1 file kernel/src/ipc/buffer.rs, +1_131 kernel/src LoC, +5 unsafe — IPC-FASE1 buffer/window/checked-ops/deposit-plan */ /* Re-aim (merge-w6-dma-bind-perms): live recount at corr union tip — gmem tip 155,214 + bind-perms chain union (+187) */ /* Re-aim (corr-w6-gmem-large-map): merged union 155,209 + F-W6GLM-REV-2 doc-block re-aim +5 — live recount at corr head */ /* Re-aim (merge-w6-gmem-large-map): merged union of the A-D1-9 leaf arm with the dma-program chain */,
         "recount:kernel_loc" => "160_153" /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 net -112 (rights-narrowing removal + promoted-case elim) 160_265->160_153 */ /* Re-aim (merge-w7-dma-bind-perms): merged union gmem tip 155,214 + dbp chain +187 -> 155,401 */ /* Re-aim (merge-w6-gmem-large-map): live recount at merged tip */ /* Re-aim (corr-w6-gmem-large-map): merged union 155,209 + F-W6GLM-REV-2 doc-block re-aim +5 — live recount at corr head */,
         "recount:kernel_loc" => "160_153" /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 net -112 (rights-narrowing removal + promoted-case elim) 160_265->160_153 */ /* Re-aim (merge-w6-sf-dma-program): live recount at merged tip — bzimage tip 155,060 + dma-program chain */ /* Re-aim (corr-w4-bzimage-consumer): +468 kernel/src LoC — merged tip union (w4-bzimage-consumer vmxrun/vm/space/cdt legs) + corr F-W4BZ-REV-1/4/5 legs (+21) */ /* Re-aim (corr-w6-sf-dma-program): +140 kernel/src LoC — F-W6DP-REV-1 generation-exact sweep consult + F-W6DP-REV-2 claim-row/SLPT-twin demote narrowing + F-W6DP-REV-3/4 honesty legs */ /* Re-aim (merge-w6-sf-dma-program): live recount at merged tip */ /* Re-aim (w6-sf-dma-program): +579 kernel/src LoC — A-D1-8 door + SLPT twin/drain legs + iommu span-authorize */ /* Re-aim (merge-w5-rights-narrowing): live recount at merged tip */ /* Re-aim (corr-w5-rights-narrowing): +324 kernel/src LoC — merged tip union (A-D1-8 +301) + corr space.rs legs (F-W5RN-REV-1 covering-leaf bound consult + leaf-coverage protect selection) */,
-        "recount:kernel_loc" => "160_170 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w6-sf-dma-program): 160_265 -> 160_265 at merged tip */" /* Re-aim (sweep-w13): corr arm value 160_153 -> 160_170 */ /* Re-aim (corr-w6-sf-dma-program): provenance arm — merged tip union */,
+        "recount:kernel_loc" => "160_188 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w6-sf-dma-program): 160_265 -> 160_265 at merged tip */" /* Re-aim (w13-guest-oom): corr arm value 160_170 -> 160_188 */ /* Re-aim (sweep-w13): corr arm value 160_153 -> 160_188 */ /* Re-aim (corr-w6-sf-dma-program): provenance arm — merged tip union */,
         "recount:kernel_loc" => "160_153" /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 net -112 (rights-narrowing removal + promoted-case elim) 160_265->160_153 */ /* Re-aim (merge-w5-rights-narrowing): live recount at merged tip */ /* Re-aim (corr-w5-rights-narrowing): +324 kernel/src LoC — merged tip union (A-D1-8 +301) + corr space.rs legs (F-W5RN-REV-1 covering-leaf bound consult + leaf-coverage protect selection) */,
 
 
@@ -12352,21 +12975,20 @@ pub fn expected_count(path: &str) -> usize {
         // 1_040 cell wins (its own Re-aim comment trails below).
         "init/src/main.rs" => 466, // Re-aim (w4-bzimage-consumer): +1 — linux_leg::run call // Re-aim (pm-failure-domain): +5 — terminal idle loop becomes pm_delegation::watch_pm() // Re-aim (pm-domain): +8 — pm_delegation mod + spawn_pm call (460 < 4514 wave-a-c2 tip) // Re-aim (spawn-runv): +4 — spawn_driver_domain's args arg wraps the call // Re-aim (wave-a-c5): probes + registry twin -> bootcheck // Re-aim (merge wave-a-c5): 448 + 4 -> 452 merged
 
-
         // door2-r1-rev-1: merged-tip censuses for the reviewed corrective.
         "registry/src/main.rs" => 794, /* Re-aim (corr-registry-2-r1): +114 — member_tid field + eager/lazy binds, janitor_tid gate, F-ARG2-1 arm doc */ /* Re-aim (registry-tidpin): +119 — member field, member decode + tombstone member rule + pin gate */ /* Re-aim (registry-lease): +135 tombstone machinery + NOTIFY_EXIT arm */ /* Re-aim (registry-lease-r1-corr): +29 — R-RL-2 consult-before-drain reorder + R-RL-4 probe precision note */ /* Re-aim (registry-lease-r2-corr): +1 — R-RL2-R2 interleaved-pass doc-header wording */
         "llm_agent/src/main.rs" => 976, // Re-aim (userland-rt-r1): -21 — scoped+membered REGISTER migrated onto register_service_boot_class // Re-aim (registry-tidpin): +11 — member pair on the scoped REGISTER
         "libveridian/src/ipc.rs" => 190, /* Re-aim (registry-tidpin): +32 — REGISTER_MEMBER_NAME_BYTES + member_words */ /* Re-aim (registry-lease): +8 OP_NOTIFY_EXIT const + doc */
 
-// Re-aim (merge wave-a-c4): END-append union.
+        // Re-aim (merge wave-a-c4): END-append union.
         // Re-aim (wave-a-c4): 1035 -> 1040 — provision_bootcheck_authority
         // gained the deliver_bootcheck_choreo sweep call (+5).
         // Re-aim (wave-a-c6): the closing sweep — every init/src cell at
         // final truth (Wave A terminal shape, measured at the c6 base).
-        "init/src/loader.rs" => 4_751 /* Re-aim (sweep-w13): +6 loader — w10-guest-tick DRIVER_DOMAINS pic spec entries at fused tip */ /* Re-aim (merge-sweep-w12): +8 loader — w12 virtio-net staged-slot provenance at fused tip */, /* Re-aim (merge-corr-w11-virtio-blk): +3 loader — vblk staged-slot provenance */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 — hpet/ioapic/insn staged-slot provenance comment */ /* Re-aim (w9-native-halt-console): 4,725 -> 4,731 (+6 — stage_span 3952->3954 + provenance comments for the w9 census growth) */ /* Re-aim (corr-w4-bzimage-consumer): 4,721 -> 4,725 (+4 — F-W4BZ-REV-2 setup_sects 0->4 normalization in stage_domain_payload) */ /* Re-aim (w4-bzimage-consumer): +461 — payload-window staging machinery + spec fields + stage_span re-aim (+458 at first aim, +3 final trim) */ /* Re-aim (corr-w2-choreo-pool-headroom): scoped verbs + gate fns */ /* Re-aim (pm-register): +9 — grant_untyped bootstrap untyped re-derived to R|W|G + provenance comment */ // Re-aim (least-privilege): +19 — ten ALL-mint narrowings + Re-aim provenance comments // Re-aim (door-8-r1): +14 — sync mints ALL→RW + n-DOOR-8-2 comment // Re-aim (slot-498): +11 — doorbell 498→499 + FATAL arms + provenance comment // Re-aim (merge pm-domain): spawn machinery moved to pm_loader.rs
+        "init/src/loader.rs" => 4_760, /* Re-aim (w13-guest-oom): +9 loader live recount at lane tip */ /* Re-aim (w13-guest-oom): +10 loader — grant band 208/24 -> 512/72, stage_span 3964 -> 3967 */ /* Re-aim (sweep-w13): +6 loader — w10-guest-tick DRIVER_DOMAINS pic spec entries at fused tip */ /* Re-aim (merge-sweep-w12): +8 loader — w12 virtio-net staged-slot provenance at fused tip */ /* Re-aim (merge-corr-w11-virtio-blk): +3 loader — vblk staged-slot provenance */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 — hpet/ioapic/insn staged-slot provenance comment */ /* Re-aim (w9-native-halt-console): 4,725 -> 4,731 (+6 — stage_span 3952->3954 + provenance comments for the w9 census growth) */ /* Re-aim (corr-w4-bzimage-consumer): 4,721 -> 4,725 (+4 — F-W4BZ-REV-2 setup_sects 0->4 normalization in stage_domain_payload) */ /* Re-aim (w4-bzimage-consumer): +461 — payload-window staging machinery + spec fields + stage_span re-aim (+458 at first aim, +3 final trim) */ /* Re-aim (corr-w2-choreo-pool-headroom): scoped verbs + gate fns */ /* Re-aim (pm-register): +9 — grant_untyped bootstrap untyped re-derived to R|W|G + provenance comment */ // Re-aim (least-privilege): +19 — ten ALL-mint narrowings + Re-aim provenance comments // Re-aim (door-8-r1): +14 — sync mints ALL→RW + n-DOOR-8-2 comment // Re-aim (slot-498): +11 — doorbell 498→499 + FATAL arms + provenance comment // Re-aim (merge pm-domain): spawn machinery moved to pm_loader.rs
         "init/src/loader/claim_span.rs" => 191,
         "init/src/pm_delegation.rs" => 783, // Re-aim (w4-bzimage-consumer): +2 — spec payload/untyped_grants fields // Re-aim (r3-nits): +2 — R-PFD-R3-2 global first-crossing doc line // Re-aim (pm-failure-domain-r3): +40 — R-PFD-R2-1 presence-proven permanent verdict (SYS_TCB_FAULT_GET_SNAPSHOT oracle replaces the two-pass/one-yield confirm) + R-PFD-R2-2 all refusal prints under budget // Re-aim (pm-failure-domain-r2): +132 — R-PFD-R1-1 refusal classification (PM_PROBE_TCB_SLOT arm + two-pass permanent class) + bounded class-carrying prints // Re-aim (pm-failure-domain-r1): +39 — R-PFD-1 retry-per-yield delete + PM_DELETED handled latch + doc block nits // Re-aim (pm-failure-domain): +143 — PM_TID record + watch_pm/notify_pm_exit watch machinery // Re-aim (pm-domain): delegation-pack builder // Re-aim (pm-domain-r1-corr): +18 — loud pack-build failure + WRITE|GRANT sentinel mint + doc fixes
-        "pm/src/spawn_pool.rs" => 397, // Re-aim (corr-probe-death-siblings): -1 — retired-probe doc rewrite on the reserved slot // Re-aim (pm-domain): init->pm move; Re-aim (door-3-l1): +BUDGET pull-safe const proof // Re-aim (door-3-l2): +25 — shared budget_*_words enumerators // Re-aim (pm-internals-r1-corr): -2 — F-PMINT-9 dead door constants out, F-PMINT-5/6 doc+guard in
+        "pm/src/spawn_pool.rs" => 400, /* Re-aim (w13-guest-oom): +3 — 1065..1112 pool-extension census comments */ // Re-aim (corr-probe-death-siblings): -1 — retired-probe doc rewrite on the reserved slot // Re-aim (pm-domain): init->pm move; Re-aim (door-3-l1): +BUDGET pull-safe const proof // Re-aim (door-3-l2): +25 — shared budget_*_words enumerators // Re-aim (pm-internals-r1-corr): -2 — F-PMINT-9 dead door constants out, F-PMINT-5/6 doc+guard in
         "pm/src/proc_table.rs" => 310, // Re-aim (pm-domain): init->pm move; Re-aim (door-3-l1): +name_field_pull_safe funnel guard // Re-aim (pm-internals-r1-corr): +31 — F-PMINT-2 spawned field + mark_* gates + F-PMINT-7 refusal
         "init/src/runtime.rs" => 537, // Re-aim (pm-failure-domain): +9 — tcb_exit_status wrapper /* Re-aim (cnode-gates-d1): +1 — tcb_migrate gains the tcb_cptr param */
         "pm/src/spawn_door.rs" => 1_306, // Re-aim (corr-probe-death-siblings): -32 — F-AVS-1 sibling sweep/probe/reclaim/stale-binding retirements + refuse-to-reap docs // Re-aim (pm-internals-r1-corr): +19 — F-PMINT-2 op_kill provenance gate + F-PMINT-8 checked rollback delete + lease notify // Re-aim (door-3): +15 — F-DOOR2-3 sentinel-name mint refusal in decode_name + doc // Re-aim (merge pm-domain): init->pm move (1295 at branch + wave-a-c6 doc fix) // Re-aim (pm-wait): +18 — ADR-0013 stale-claim fix + Wave-B3 wait-readback doc paragraph // Re-aim (pm-domain-r1-corr): +2 — N-PM-2 stale door-header/initramfs comment fixes // Re-aim (door-3-l2): -13 — arm_budget stages via shared enumerators
@@ -12483,12 +13105,9 @@ pub mod r_kvcache_corr;
 // conformance/proof surface itself (docs/audit-conformance-1.md).
 pub mod r_conformance_audit1;
 
-
 // a-mtcore-corr — the audit-mtcore-1 corrective: per-finding closure
 // pins over crates/microtensor-core.
 pub mod r_mtcore_corr;
-
-
 
 // `r_kvcache_rev1` — the kvcache-rev-1 adversarial review of
 // a-kvcache-corr (bdf86d48): REVISE 0c/1M/1m/2n — claims verified,
@@ -12499,7 +13118,6 @@ pub mod r_kvcache_rev1;
 // kvcache-rev-1 findings closed (fork logical-prefix mapping, pos_head
 // check ordering, dead-arm docs, F-11 claim).
 pub mod r_kvcache_r1_corr;
-
 
 // a-conf-corr — the audit-conformance-1 corrective: per-finding closure
 // pins over the conformance/evidence machinery (docs/corr/A-CONF-1-CORRECTIVE.md).
@@ -12512,7 +13130,6 @@ pub mod r_kvcache_r1_rev;
 // conf-corr-rev-1 — the adversarial review of the a-conf-corr corrective:
 // findings pins over the proof machinery (docs/reviews/REVIEW-CONF-CORR.md).
 pub mod r_conf_rev;
-
 
 // `r_mtcore_rev1` — the mtcore-rev-1 adversarial review of a-mtcore-corr
 // (306c79d6): REVISE 0c/0M/1m/5n — every claimed mechanism verified,
@@ -12650,7 +13267,6 @@ pub mod r_wave4_r2_rev1;
 pub mod r_conf_r2_rev1;
 // Re-aim (merge class-2): the class-2 chain's four decls (audit2, corr, corr_rev1, r2_corr) append after the conf-r2 review decl at END — every prior END-reaching reader carries the successor_admits hatch.
 
-
 // `r_class_audit2` — audit-class-2, the second class-scoped cycle:
 // C7/C9/C14 made exhaustive, new C15/C16 censused, C1–C13 re-censused on
 // the af8f300f..5697bb55 delta. Verdict findings-filed 0c/0M/2m/5n
@@ -12691,7 +13307,6 @@ pub mod r_shellverbs_rev1;
 // (MKTEMP_X_MAX = u64 nibble width), split div_ceil chunks, consent
 // derived from the single RO verb table.
 pub mod r_shellverbs_r1_corr;
-
 
 // Re-aim (merge audit-merge-3): the audit-merge-3 decl appends after
 // the shellverbs chain's decls at END — every prior END-reaching reader
@@ -13146,8 +13761,8 @@ pub mod r_door_8;
 // doorbell failure arms print FATAL (a dropped choreo program wedges
 // sync-parked drivers on unbounded I2D waits; the bootcheck
 // absent-doorbell skip prints too).
-pub mod r_slot_498;
 pub mod r_rev_registry_tidpin;
+pub mod r_slot_498;
 // Re-aim (door-8-rev-1): rev/door-8-1 — hostile review of corr/door-8
 // (docs/audits/REV-DOOR-8.md, verdict REVISE): the doorbell's
 // CHOREO_DOORBELL_SLOT 498 dual-claims GRANT_STORE_CNODE_SLOTS[0]
@@ -13991,8 +14606,8 @@ pub mod r_corr_w1_reclaim_thread;
 // KVM. Pins at kernel/tests/r01a-host/src/r_w1_vmx_exec_kvm.rs. Decl
 // appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
-pub mod r_w1_vmx_exec_kvm;
 pub mod r_rev_w1_vmx_exec_kvm;
+pub mod r_w1_vmx_exec_kvm;
 
 // Corrective closing rev/w1-vmx-exec-kvm's REVISE findings: VMX_RUN_GATE
 // (BSP-wide serialization over the per-BSP VMX session window) at
@@ -14137,8 +14752,8 @@ pub mod r_corr_w2_choreo_pool_headroom;
 // kernel/logs/solo-integration/w3-sharedframe-2mib.cmd.txt. Decl
 // appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
-pub mod r_w3_sharedframe_2mib;
 pub mod r_rev_w3_sharedframe_2mib;
+pub mod r_w3_sharedframe_2mib;
 // corr-w3-sharedframe-2mib corrective lane — closes the REVISE
 // findings of review PR #47: F-W3SF2M-REV-1 (user-half PD-PS leaf
 // split refusal in map_page_no_flush + model mirror),
@@ -14507,7 +15122,6 @@ pub mod r_rev_w5_sharedframe_uc_iomem;
 // successor_admits hatch.
 pub mod r_corr_w5_sharedframe_uc_iomem;
 
-
 // Lane `w5-sharedframe-protect-leaf` — SYS_SHAREDFRAME_PROTECT acts on
 // leaf installs: the named window page selects by leaf coverage (a
 // 4 KiB install matches its own page; a SHAREDFRAME_MAP_HUGE/_1G
@@ -14653,7 +15267,6 @@ pub mod r_w6_sf_dma_program;
 // successor_admits hatch.
 pub mod r_rev_w6_sf_dma_program;
 
-
 // corr/w6-sf-dma-program — the corrective leg closing REV_W6_SF_DMA_PROGRAM's
 // REVISE 0c/2M/0m/2n (generation-exact sweep consult, protect→DMA-pair
 // narrowing, dormant-residue comment, mirrored test-arm liveness); corr
@@ -14662,8 +15275,6 @@ pub mod r_rev_w6_sf_dma_program;
 // appended at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_corr_w6_sf_dma_program;
-
-
 
 // Lane `ipc-fase0` — IPC Fase 0 of the evolution program: the reduced
 // formal state-machine model (3 threads / 2 endpoints / 1 notification /
@@ -15199,7 +15810,6 @@ pub mod r_rev_exp_irq;
 // kernel/logs/solo-integration/corr-exp-irq.cmd.txt.
 pub mod r_corr_exp_irq;
 
-
 // Lane `corr-w10-ddenv-effective-scope` — the w10-ddenv-effective-scope
 // corrective leg closing rev/w10-ddenv-effective-scope's two nit
 // findings (`docs/reviews/REVIEW_W10_DDENV_EFFECTIVE_SCOPE.md` —
@@ -15343,7 +15953,6 @@ pub mod r_rev_w11_virtio_blk;
 // successor_admits hatch.
 pub mod r_corr_w11_virtio_blk;
 
-
 // `r_ipc_fase3` — lane `ipc-fase3` (IPC Fase 3, REPLY SIMETRICO,
 // ADR-IPC-FASE3): the reply leg carries the send envelope (8 words,
 // 3 caps via the bound IPC buffer — Fase-1 machinery, client window
@@ -15481,7 +16090,6 @@ pub mod r_w12_pit_rtc_rev1;
 // successor_admits hatch.
 pub mod r_corr_w12_pit_rtc;
 
-
 // ─── w12-virtio-net lane: the §5.1 virtio-net device model pins —
 // identity/devcfg surface, feature negotiation, tx/rx packet
 // state machines, routed violations, MSI-X decisions, reset
@@ -15517,8 +16125,6 @@ pub mod r_rev_w12_virtio_net;
 // successor_admits hatch.
 pub mod r_corr_w12_virtio_net;
 
-
-
 // Lane `corr-w10-guest-tick` -- the corrective leg closing all
 // eleven findings of review `rev-w10-guest-tick` (PR #145, REVISE
 // 0c/0M/7m/4n, docs/reviews/REVIEW_W10_GUEST_TICK.md) at
@@ -15540,7 +16146,6 @@ pub mod r_corr_w12_virtio_net;
 // lane doc docs/tracku/W10_GUEST_TICK_CORR.md; sidecar
 // kernel/logs/solo-integration/corr-w10-guest-tick.cmd.txt.
 pub mod r_corr_w10_guest_tick;
-
 
 // Lane `w13-pic-8259` — the dual i8259A PIC pair (master
 // 0x20/0x21, slave 0xA0/0xA1 cascaded on master IR2, ELCR
@@ -15573,7 +16178,6 @@ pub mod r_w13_pic_8259;
 // successor_admits hatch.
 pub mod r_rev_w13_pic_8259;
 
-
 // `r_corr_w13_pic_8259` -- the w13-pic-8259 corrective lane closing
 // all eleven findings of review `rev-w13-pic-8259` (PR #148,
 // REVISE 0c/1M/6m/4n; impl PR #146 @1febfe6a4 reviewed at the
@@ -15590,3 +16194,22 @@ pub mod r_rev_w13_pic_8259;
 // at END -- every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_corr_w13_pic_8259;
+
+// Lane `w13-guest-oom` — the guest-memory deadlock (the boot
+// frontier): the Alpine guest's `Kernel panic - not syncing:
+// System is deadlocked on memory` at ~248s traced to
+// `plan_layout` sizing `ram_size` to the payload footprint alone
+// (52 MiB e820, ~16.3 MiB managed after reservations). The fix:
+// `GUEST_RAM_FLOOR = 256 MiB` under `max(aligned_need, floor)` in
+// `vmm_smoke/boot/consumer.rs`; the agent-mem pool 24 -> 72 slots
+// (`shared/syscall_abi.rs`, +1065..1112 surveyed-vacant
+// territory); the grant band 208 -> 512 (the 240+ machinery
+// fence); the kernel pool carve now probe-and-stop; `loader.rs`
+// `pools: 0..71`, `child_base: 512`, `stage_span` 3888..3967
+// (carrier-measured demand 79).
+// Pins at kernel/tests/r01a-host/src/r_w13_guest_oom.rs; lane
+// docs docs/adr/W13_GUEST_OOM.md + docs/tracku/W13_GUEST_OOM.md;
+// sidecar kernel/logs/solo-integration/w13-guest-oom.cmd.txt.
+// Decl at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_w13_guest_oom;

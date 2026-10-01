@@ -234,8 +234,8 @@ mod tests {
         assert_eq!(
             ddenv_block.matches("ifletSome").count(),
             1, /* Re-aim (spawn-runv): the one gate is the RUNV args
-                  stamp `ifletSome(a)=args{env.args=*a;}` — the
-                  write + map stay outside it */
+               stamp `ifletSome(a)=args{env.args=*a;}` — the
+               write + map stay outside it */
             "DDENV door must not sit inside an Option gate"
         );
         assert!(
@@ -294,8 +294,7 @@ mod tests {
         ));
         assert_eq!(svc_block.matches("cnode_mint(").count(), 7);
         assert!(
-            !svc_block.contains("spec.cnode_slot,0,")
-                && !svc_block.contains("spec.cnode_slot,1,"),
+            !svc_block.contains("spec.cnode_slot,0,") && !svc_block.contains("spec.cnode_slot,1,"),
             "service mints never write the bootstrap pair"
         );
     }
@@ -352,7 +351,7 @@ mod tests {
         // Re-aim (wave-a-c5): the REG_DOOMED_TCB 141 band left the
         // init root — the doomed-probe mints inside the bootcheck
         // domain's own cspace now.
-        let occupied: [(u64, u64, &str); 48] = [
+        let occupied: [(u64, u64, &str); 49] = [
             (0, 51, "bootstrap/aux/echo/test contract band (0..50)"),
             (51, 55, "registry cptrs 51..54"),
             (60, 64, "P8 test band 60..63"),
@@ -385,10 +384,11 @@ mod tests {
             (500, 600, "agent frame-staging floor (FRAME_ALLOC_START=500 + idx*1000 strides)"),
             (643, 652, "assistant domain stride 643..651 (G4: above vfs's real 600..642 stage span)"),
             (704, 832, "assistant staging band 704..831"),
-            (3888, 3954 /* Re-aim (w9-native-halt-console): +2 — w9 census grew the ELF two PT_LOAD pages */, "vmm_smoke staging band 3888..3954 (41-ev relocation — demand 59 outgrew wedged 832..889; w4-bzimage-consumer +5 -> 64; w9-native-halt-console +2 -> 66)"),
+            (3888, 3967 /* Re-aim (w13-guest-oom): 3954 -> 3967 — carrier demand 79 (prior: w9-native-halt-console +2) */, "vmm_smoke staging band 3888..3954 (41-ev relocation — demand 59 outgrew wedged 832..889; w4-bzimage-consumer +5 -> 64; w9-native-halt-console +2 -> 66)"),
             (892, 897, "G7 grant-store CNode band 892..896 (96 MiB grant's overflow stores)"),
             (1000, 1040, "console objects CPTR_CON_* 1000..1039"),
             (1040, 1059, "G7 agent-mem pool extension 1040..1058"),
+            (1065, 1113, "w13-guest-oom agent-mem pool extension 1065..1112 (U5-vintage pool territory, surveyed vacant since U11)"),
             (1200, 1240, "test-registry rodata staging 1200..1239"),
             (1300, 1340, "test-echo rodata staging 1300..1339"),
             (1340, 1425, "shell staging window 1340..1427 (U.20 relocation grown +10 at U.30, +3 at U.33, +1 at U.34 — demand's own edge 79, below the llm floor)"), // Re-aim (u34): demand 87 — supersedes the Re-aim (u33) 1418 cell
@@ -446,9 +446,21 @@ mod tests {
         let occupied: [(u64, u64, &str); 8] = [
             (0, 2, "domain bootstrap self CNode/Untyped"),
             (2, 11, "agent contract band (registry/scratch/EPs/provider)"),
-            (32, 43, "claim windows 32.. (vmm auth / tcg / e1000) + tcg extras 40..42"),
-            (64, 71, "virtio_blk claim window 64..70 (P33 per-page IoMem)"),
-            (71, 73, "virtio_blk sync pair 71/72 (relocated off the grown window)"),
+            (
+                32,
+                43,
+                "claim windows 32.. (vmm auth / tcg / e1000) + tcg extras 40..42",
+            ),
+            (
+                64,
+                71,
+                "virtio_blk claim window 64..70 (P33 per-page IoMem)",
+            ),
+            (
+                71,
+                73,
+                "virtio_blk sync pair 71/72 (relocated off the grown window)",
+            ),
             (73, 74, "DOMAIN_DMA_EVIDENCE_SLOT 73"),
             (256, 289, "LLM windows 256..258 + 272..274 + 288"),
             (320, 321, "broker VirtioDevice slot"),

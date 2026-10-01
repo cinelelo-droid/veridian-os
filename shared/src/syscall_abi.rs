@@ -1471,22 +1471,28 @@ pub struct PolicyRules {
 /// concession. Children get mapped memory, not caps — they cannot unmap,
 /// share, or grow the grant.
 ///
-/// G7 (R-AI-4 profile budget): the assistant's declared grant is 96 MiB,
-/// so the pool is 24 slots — the original 24..28 band plus 1040..1058,
-/// the first free run above the console band (r28_1 init-root audit).
-pub const AGENT_MEM_UNTYPED_SLOTS: [u64; 24] = [
-    24, 25, 26, 27, 28, 1040, 1041, 1042, 1043, 1044, 1045, 1046, 1047, 1048,
-    1049, 1050, 1051, 1052, 1053, 1054, 1055, 1056, 1057, 1058,
+/// G7 (R-AI-4 profile budget): the assistant's declared grant is 96 MiB —
+/// the original 24..28 band plus 1040..1058, the first free run above
+/// the console band (r28_1 init-root audit). w13-guest-oom grew the
+/// pool to 72 slots (288 MiB): the vmm_smoke carrier's guest-RAM floor
+/// (256 MiB) plus the staged payload window cannot ride 24 — the
+/// 1065..1112 block is the U5-vintage pool territory, surveyed vacant
+/// since the U11 relocation to 3760..3888 (pm spawn_pool.rs census).
+pub const AGENT_MEM_UNTYPED_SLOTS: [u64; 72] = [
+    24, 25, 26, 27, 28, 1040, 1041, 1042, 1043, 1044, 1045, 1046, 1047, 1048, 1049, 1050, 1051,
+    1052, 1053, 1054, 1055, 1056, 1057, 1058, 1065, 1066, 1067, 1068, 1069, 1070, 1071, 1072, 1073,
+    1074, 1075, 1076, 1077, 1078, 1079, 1080, 1081, 1082, 1083, 1084, 1085, 1086, 1087, 1088, 1089,
+    1090, 1091, 1092, 1093, 1094, 1095, 1096, 1097, 1098, 1099, 1100, 1101, 1102, 1103, 1104, 1105,
+    1106, 1107, 1108, 1109, 1110, 1111, 1112,
 ];
 /// Bytes each [`AGENT_MEM_UNTYPED_SLOTS`] retype can cover (one
 /// FRAME_UNTYPED_ORDER window, 4 MiB) — a declared domain memory grant
 /// is validated against this pool total.
 pub const AGENT_MEM_SLOT_BYTES: u64 = 4 * 1024 * 1024;
 /// Pool total the ADR-0005 agent-memory untypeds can provision
-/// (24 × 4 MiB) — the audit bound every declared domain grant shares
-/// with the agent heap/staging draws.
-pub const AGENT_MEM_POOL_BYTES: u64 =
-    AGENT_MEM_SLOT_BYTES * AGENT_MEM_UNTYPED_SLOTS.len() as u64;
+/// (72 × 4 MiB = 288 MiB) — the audit bound every declared domain
+/// grant shares with the agent heap/staging draws.
+pub const AGENT_MEM_POOL_BYTES: u64 = AGENT_MEM_SLOT_BYTES * AGENT_MEM_UNTYPED_SLOTS.len() as u64;
 /// Declared weight-staging grant for the `assistant` domain (G4 /
 /// R-AI-4): the loader pre-provisions this zeroed, RW range inside the
 /// child's VSpace before the claim loop — mapped memory, never caps —
@@ -1506,8 +1512,10 @@ pub const ASSISTANT_WEIGHT_BASE: u64 = 0x6000_0000_0000;
 /// for the whole 96 MiB grant) instead of 4 KiB (24,576 nodes ≫
 /// `MAX_CDT_NODES`=2048, the verbatim death at grant page 1783).
 /// Sub-hugepage residue and sub-huge untyped spans stay 4 KiB.
-/// 96 MiB == the ADR-0005 pool total exactly — SmolLM2-135M-Instruct
-/// Q4_0 (91.9 MB) plus its KV/scratch carve fits inside it.
+/// 96 MiB <= the ADR-0005 pool total (288 MiB since w13-guest-oom —
+/// the declared grant is unchanged; the pool now also carries the
+/// vmm carrier's guest RAM) — SmolLM2-135M-Instruct Q4_0 (91.9 MB)
+/// plus its KV/scratch carve fits inside it.
 pub const ASSISTANT_WEIGHT_BYTES: u64 = 96 * 1024 * 1024;
 pub const AGENT_HEAP_BASE: u64 = 0x5000_0000_0000;
 pub const LLM_HEAP_SIZE: u64 = 16 * 1024 * 1024;

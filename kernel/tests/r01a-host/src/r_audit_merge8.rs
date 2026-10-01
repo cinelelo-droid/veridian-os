@@ -39,11 +39,19 @@ mod tests {
         let r = read_anchor(REPORT);
         for needle in [
             // merges (first-parent order)
-            "8791f43a", "08dadbeb", "37c22fef", "daf6a2cf",
-            "44d76cdb", "cf0e4b0e", "8774500a", "9978e328",
-            "09985a02", "a8693ca7",
+            "8791f43a",
+            "08dadbeb",
+            "37c22fef",
+            "daf6a2cf",
+            "44d76cdb",
+            "cf0e4b0e",
+            "8774500a",
+            "9978e328",
+            "09985a02",
+            "a8693ca7",
             // paired repair commits
-            "ffd964bd", "cd0b47b2",
+            "ffd964bd",
+            "cd0b47b2",
             "0c/0M/0m/0n",
         ] {
             assert!(r.contains(needle), "AUDIT-MERGE-8.md missing {needle}");
@@ -179,7 +187,10 @@ mod tests {
             .and_then(|s| s.split(',').next())
             .and_then(|s| s.trim().parse().ok())
             .expect("users census assert missing");
-        assert_eq!(asserted, users, "central-table user census pin != live recount");
+        assert_eq!(
+            asserted, users,
+            "central-table user census pin != live recount"
+        );
 
         // 9978e328: init/src total contested 6070+19 — single assert at
         // merged truth 6089 with both provenance comments.
@@ -193,7 +204,7 @@ mod tests {
         /* Re-aim (cnode-gates-d1): runtime.rs +1 (tcb_cptr param) -> 6130 */
         // Re-aim (r3-nits): +2 -> 6132.
         // Re-aim (pm-register): loader.rs +9 (untyped mint R|W|G) -> 6347.
-        assert!(c6.contains("assert_eq!(total, 6_841," /* Re-aim (sweep-w13): init/src census 6,835 -> 6,841 — w10-guest-tick loader +6 */ /* Re-aim (merge-sweep-w12): init/src recount (+8 loader) at fused tip */ /* Re-aim (merge-corr-w11-virtio-blk): init/src recount (+3 loader) */) /* Re-aim (w9-native-halt-console): init/src recount -> 6_821 */ /* Re-aim (merge-w4-bzimage-consumer): init/src recount -> 6_815 */, "init/src total != 6811"); // Re-aim (corr-w2-choreo-pool-headroom): +98 — scoped RPC door // Re-aim (w2-choreo-pool-headroom): +108
+        assert!(c6.contains("assert_eq!(total, 6_850," /* Re-aim (sweep-w13): init/src census 6,835 -> 6,841 — w10-guest-tick loader +6 */ /* Re-aim (merge-sweep-w12): init/src recount (+8 loader) at fused tip */ /* Re-aim (merge-corr-w11-virtio-blk): init/src recount (+3 loader) */) /* Re-aim (w9-native-halt-console): init/src recount -> 6_821 */ /* Re-aim (merge-w4-bzimage-consumer): init/src recount -> 6_815 */, "init/src total != 6811"); // Re-aim (corr-w2-choreo-pool-headroom): +98 — scoped RPC door // Re-aim (w2-choreo-pool-headroom): +108
         assert!(c6.contains("Re-aim (least-privilege): +19"));
         assert!(c6.contains("Re-aim (pm-failure-domain-r2): +132"));
         // Live recount over the pinned file set.
@@ -216,7 +227,11 @@ mod tests {
         // Re-aim (merge pm-failure-domain-r3): pm_delegation 738->778 -> 6129.
         // Re-aim (cnode-gates-d1): +1 — runtime.rs tcb_cptr param -> 6130.
         // Re-aim (pm-register): loader.rs +9 (untyped mint R|W|G) -> 6347.
-        assert_eq!(total, 6_841 /* Re-aim (sweep-w13): init/src census 6,835 -> 6,841 — w10-guest-tick loader +6 */ /* Re-aim (merge-sweep-w12): init/src recount (+8 loader) at fused tip */ /* Re-aim (merge-corr-w11-virtio-blk): init/src recount (+3 loader) */ /* Re-aim (merge-corr-w11-hpet-ioapic): init/src recount (+3 loader) */ /* Re-aim (w9-native-halt-console): +6 init/src LoC — loader stage_span bump */ /* Re-aim (merge-w4-bzimage-consumer): init/src recount */, "init/src live LoC != merged census"); // Re-aim (corr-w2-choreo-pool-headroom): +98 — scoped RPC door // Re-aim (w2-choreo-pool-headroom): +108
+        assert_eq!(
+            total,
+            6_850, /* Re-aim (w13-guest-oom): init/src recount 6,841 -> 6,850 -- lane legs loader.rs */ /* Re-aim (sweep-w13): init/src census 6,835 -> 6,841 — w10-guest-tick loader +6 */ /* Re-aim (merge-sweep-w12): init/src recount (+8 loader) at fused tip */ /* Re-aim (merge-corr-w11-virtio-blk): init/src recount (+3 loader) */ /* Re-aim (merge-corr-w11-hpet-ioapic): init/src recount (+3 loader) */ /* Re-aim (w9-native-halt-console): +6 init/src LoC — loader stage_span bump */ /* Re-aim (merge-w4-bzimage-consumer): init/src recount */
+            "init/src live LoC != merged census"
+        ); // Re-aim (corr-w2-choreo-pool-headroom): +98 — scoped RPC door // Re-aim (w2-choreo-pool-headroom): +108
 
         // expected_count cells the window re-derived, verified live.
         for (path, want) in [
@@ -224,7 +239,10 @@ mod tests {
             ("init/src/pm_delegation.rs", 783), // Re-aim (w2-choreo-pool-headroom): +1 — PM_DOMAIN_SPEC.untyped_source,
             ("init/src/runtime.rs", 537), // Re-aim (w2-choreo-pool-headroom): +16 — _from retype variants, // Re-aim (cnode-gates-d1): +1 tcb_cptr param
             ("pm/src/spawn_door.rs", 1_306), // Re-aim (corr-probe-death-siblings): -32 — sweep/probe/reclaim/stale-binding retired // Re-aim (pm-internals-r1-corr): +19 — F-PMINT-2 gate + F-PMINT-8 checked rollback + notify // Re-aim (door-3): +15 — F-DOOR2-3 sentinel-name mint refusal // Re-aim (door-3-l2): -13 — arm_budget stages via the shared budget_*_words enumerators
-            ("init/src/loader.rs", 4_751 /* Re-aim (sweep-w13): loader.rs 4,745 -> 4,751 — w10-guest-tick pic domain specs +6 */ /* Re-aim (merge-sweep-w12): +8 loader — w12 virtio-net staged-slot provenance at fused tip */ /* Re-aim (merge-corr-w11-virtio-blk): +3 loader — vblk staged-slot provenance */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 loader — staged slots */ /* Re-aim (w9-native-halt-console): 4,725 -> 4,731 (+6 — stage_span limit 3954 + provenance comments) */) /* Re-aim (merge-w4-bzimage-consumer): loader.rs 4,721 -> 4,725 at merged tip */, // Re-aim (w4-bzimage-consumer): +3 net — payload staging trim // Re-aim (w2-choreo-pool-headroom): +91 — untyped_source + decls + custody RPC door, // Re-aim (pm-register): +9 — bootstrap untyped mint re-derived to R|W|G
+            (
+                "init/src/loader.rs",
+                4_760, /* Re-aim (w13-guest-oom): +9 loader live recount at lane tip */ /* Re-aim (w13-guest-oom): 4,751 -> 4,760 */ /* Re-aim (sweep-w13): loader.rs 4,745 -> 4,751 — w10-guest-tick pic domain specs +6 */ /* Re-aim (merge-sweep-w12): +8 loader — w12 virtio-net staged-slot provenance at fused tip */ /* Re-aim (merge-corr-w11-virtio-blk): +3 loader — vblk staged-slot provenance */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 loader — staged slots */ /* Re-aim (w9-native-halt-console): 4,725 -> 4,731 (+6 — stage_span limit 3954 + provenance comments) */
+            ), /* Re-aim (merge-w4-bzimage-consumer): loader.rs 4,721 -> 4,725 at merged tip */ // Re-aim (w4-bzimage-consumer): +3 net — payload staging trim // Re-aim (w2-choreo-pool-headroom): +91 — untyped_source + decls + custody RPC door, // Re-aim (pm-register): +9 — bootstrap untyped mint re-derived to R|W|G
         ] {
             assert_eq!(crate::expected_count(path), want, "{path} cell drifted");
             assert_eq!(
@@ -267,10 +285,7 @@ mod tests {
         ] {
             let t = read_anchor(f);
             for marker in ["<<<<<<< ", ">>>>>>> ", "||||||| "] {
-                assert!(
-                    !t.contains(marker),
-                    "conflict marker residual in {f}"
-                );
+                assert!(!t.contains(marker), "conflict marker residual in {f}");
             }
         }
         // Disjunct census — ipc-fase2's END-row disjunct fused at

@@ -302,7 +302,7 @@ CSPACE_BOOTSTRAP_UNTYPED_SLOT: u64 = crate::slot_layout::BOOTSTRAP_ROOT_UNTYPED_
 CSPACE_IOPORT_SLOT: u64 = crate::slot_layout::BOOTSTRAP_ROOT_IOPORT_SLOT
 CSPACE_INTERRUPT_SLOT: u64 = crate::slot_layout::BOOTSTRAP_ROOT_INTERRUPT_SLOT
 CSPACE_POLICY_SLOT: u64 = crate::slot_layout::BOOTSTRAP_ROOT_POLICY_SLOT
-AGENT_MEM_UNTYPED_SLOTS: [u64; 24] = [ 24, 25, 26, 27, 28, 1040, 1041, 1042, 1043, 1044, 1045, 1046, 1047, 1048, 1049, 1050, 1051, 1052, 1053, 1054, 1055, 1056, 1057, 1058, ]
+AGENT_MEM_UNTYPED_SLOTS: [u64; 72] = [ 24, 25, 26, 27, 28, 1040, 1041, 1042, 1043, 1044, 1045, 1046, 1047, 1048, 1049, 1050, 1051, 1052, 1053, 1054, 1055, 1056, 1057, 1058, 1065, 1066, 1067, 1068, 1069, 1070, 1071, 1072, 1073, 1074, 1075, 1076, 1077, 1078, 1079, 1080, 1081, 1082, 1083, 1084, 1085, 1086, 1087, 1088, 1089, 1090, 1091, 1092, 1093, 1094, 1095, 1096, 1097, 1098, 1099, 1100, 1101, 1102, 1103, 1104, 1105, 1106, 1107, 1108, 1109, 1110, 1111, 1112, ]
 AGENT_MEM_SLOT_BYTES: u64 = 4 * 1024 * 1024
 AGENT_MEM_POOL_BYTES: u64 = AGENT_MEM_SLOT_BYTES * AGENT_MEM_UNTYPED_SLOTS.len() as u64
 ASSISTANT_WEIGHT_BASE: u64 = 0x6000_0000_0000
@@ -742,19 +742,19 @@ arm SYS_SHAREDFRAME_PROTECT
 arm SYS_SHAREDFRAME_DMA_WIDEN
 arm SYS_IRQ_CONTROL
 body SYS_SEND sha256:2e903b5c5e3977fd
-body SYS_RECV sha256:544d8c1f42eb7169
+body SYS_RECV sha256:1ffb0dc09ee22a61
 body SYS_NBSEND sha256:e948742e0cc86b53
-body SYS_NBRECV sha256:373f4a41ca04b0e7
+body SYS_NBRECV sha256:01b673257af952e9
 body SYS_RETYPE sha256:097cdba7095ee6e5
 body SYS_CNODE_COPY sha256:532caa7d6405bdd4
 body SYS_FRAME_MAP sha256:953e6cf3fa730af1
 body SYS_FRAME_UNMAP sha256:45f36477bf920243
-body SYS_FRAME_PROTECT sha256:9292b7eefa46e7f6
+body SYS_FRAME_PROTECT sha256:4a86f715f9023975
 body SYS_CSPACE_ROOT_RADIX sha256:d322a4818d418c48
-body SYS_TCB_CREATE sha256:9f16557083d53792
+body SYS_TCB_CREATE sha256:9f13b6f62e062e16
 body SYS_PROCESS_EXIT sha256:8f0d1b4bc5517f03
 body SYS_TCB_DELETE sha256:a1d0db84d0da9440
-body SYS_TCB_BIND_CURRENT sha256:366e76de8c0bc684
+body SYS_TCB_BIND_CURRENT sha256:75fe35d4b789207e
 body SYS_TCB_BIND_THREAD sha256:51f6f1ffa96d05ea
 body SYS_TCB_SET_PRIORITY sha256:d74b8265952355b8
 body SYS_TCB_SET_IPC_BUFFER sha256:4d09d99bb8f2bae2
@@ -778,14 +778,14 @@ body SYS_VSPACE_CREATE sha256:121461396c7c0359
 body SYS_VSPACE_MAP_FRAME sha256:087a4538db362e7a
 body SYS_IOPORT_ENABLE sha256:56100962b525ba82
 body SYS_INTERRUPT_BIND sha256:237ea0a7afcaf2cf
-body SYS_CALL sha256:a6abf0b5dc0d6440
-body SYS_REPLY_RECV sha256:17c75bb7da2b0ec9
+body SYS_CALL sha256:5a2762cf98eb04bf
+body SYS_REPLY_RECV sha256:371dd92ad3437fcc
 body SYS_REPLY sha256:a8108d8d80f148ac
 body SYS_POLICY_INJECT sha256:4b749edbb1ba6170
 body SYS_IRQ_ACK sha256:23ccb3ffceaac13d
 body SYS_TCB_MIGRATE sha256:646e06d134b6474d
 body SYS_SET_AFFINITY sha256:bd89a39096ce766f
-body SYS_VSPACE_MAP_ANON sha256:2586d6a45a364528
+body SYS_VSPACE_MAP_ANON sha256:3563fbccb706c982
 body SYS_VIRTIO_SETUP_QUEUE cfg(feature = "virtio") sha256:853d0f02aa69cac6
 body SYS_VIRTIO_NOTIFY cfg(feature = "virtio") sha256:f17a9470dd285a51
 body SYS_VIRTIO_READ_ISR cfg(feature = "virtio") sha256:3e1e511c68d39f94
@@ -798,7 +798,7 @@ body SYS_VIRTIO_ROUNDTRIP_RESULT cfg(all(feature = "virtio", feature = "pci-prog
 body SYS_VM_CREATE sha256:7f7d14b6f7f06817
 body SYS_VCPU_CREATE sha256:78d0c6afd56fb9e4
 body SYS_VM_DERIVE_GMEM sha256:e19c3cd3782ff83e
-body SYS_GMEM_MAP sha256:387b80a0e278472c
+body SYS_GMEM_MAP sha256:ef9f5d4d833d341b
 body SYS_GMEM_MAP_IOMEM sha256:36fe3ee9bd924c8e
 body SYS_GMEM_UNMAP sha256:ff2cd3b17992515a
 body SYS_VM_INJECT_INTERRUPT sha256:a7c993a46f6521a7
@@ -1713,6 +1713,8 @@ corr-w12-pit-rtc-§12-bake (record-class — the merge-sweep(ipc-fase3,wip) §12
 merge-corr-ipc-fase3 (merge-sweep consolidation — the feat/ipc-fase3 impl/rev/corr chain fused onto wave1/integration; fused-tip census + pin re-aims, zero new wire surface) | merge/corr-ipc-fase3 | kernel/src/syscall/mod.rs — no new wire rows beyond the recorded SYS_REPLY (row 91, IPC-FASE3 amendment): the fused dispatch census is arms = 90, members = 92 — dense 0…91 with the union's arms all live and no arm/body row moves (the match keys on const names); the fused body SYS_SEND/SYS_RECV/SYS_CALL/SYS_REPLY/SYS_REPLY_RECV shas record the ipc-fase3 impl's verbatim reply envelope + plan_leg consolidation already named by that amendment. kernel/src/cap/space.rs + kernel/src/arch/x86_64/syscall.rs + kernel/src/sched/ — the ipc-fase3 legs fused at merged tip (kernel-internal, unwatched). kernel/tests/r01a-host/src/lib.rs + docs/ring0/R0_14_TCB_STATEMENT.md + docs/audits/AUDIT-MERGE-4.md + TRACK-U-NATIVE-USERLAND.md + conformance/abi-freeze-1.0.manifest.txt — fused-tip census re-aims + pin re-aims to the merged truth (160_153 kernel/src LoC, 638 unsafe, 11_143 syscall cluster, 16_324 space.rs, reply-leg census re-derived — non-watched). the freeze doc ABI-FREEZE-1.0.md itself — the §12 dispatch-member count re-derived at the fused tip (92 members) + this §13 record row and the doc-hash rows for this amendment | §8 record-class union — zero new wire rows beyond IPC-FASE3's already-recorded row 91: same register maps, same success/refusal shapes, same error alphabet. The fused-tip census is arms = 90, members = 92, SYS_* names 101 over 90 rows — dense 0…91 with no reserved row consumed (67–69 unchanged); every other row's wire shape unchanged
 merge-w10-guest-tick (union — impl/w10-guest-tick fused onto wave1/integration @a7ca99ea6; ABI-neutral lane, record-class bake of the integrator-owned §12 drift) | impl/w10-guest-tick | the freeze doc ABI-FREEZE-1.0.md itself — §12 prose hash drift inherited from the fused tip (89 dispatch arm-pattern members census line + the Re-aim (merge-corr-ipc-fase3) / Re-aim (merge-rev-ipc-fase2) comment chain re-stated at the union — the integrator's last bake predates that §12 restate; every watched source row, dispatch body/arm sha256, match-sites, decision-file hash, and served-row census is byte-identical to the ipc-fase3 bake — docs/ring0/decisions/ untouched, zero SYS_* const/arm/body drift); conformance/abi-freeze-1.0.manifest.txt regenerated via the gated --amend path under this row | §8 record-class — zero wire drift: no const row, no dispatch arm/body, no error value, and no doc table row moves; the bake records only the §12 census-prose restate the fused tip carried unbaked
 corr-w10-guest-tick-§13-bake (record-class — the corr/w10-guest-tick fusion of rev/w10-guest-tick with wave1/integration re-seated merge-w10-guest-tick after merge-corr-ipc-fase3 in §13's table while the committed manifest kept the rev head's order; the corr lane's own work is ABI-neutral) | corr/w10-guest-tick | conformance/abi-freeze-1.0.manifest.txt — the [amendments] member order re-derived at the fused doc's §13 order (identical row set, pure reorder, zero member drift) + the freeze doc ABI-FREEZE-1.0.md itself — this §13 record row and the doc-hash rows for this amendment | §8 record-class — naming the union's already-landed §13 row reorder so the gated manifest catches up: zero new wire rows, zero surface change — the fused-tip census stays arms = 90, members = 92, SYS_* names 101 over 90 rows, dense 0…91, no reserved row consumed (67–69 unchanged)
+w13-guest-oom (guest-memory deadlock — the boot frontier; Kernel panic - not syncing: System is deadlocked on memory at ~248s guest-time traced to plan_layout sizing guest RAM to the payload footprint alone; ADR docs/adr/W13_GUEST_OOM.md) | feat/w13-guest-oom | shared/src/syscall_abi.rs — AGENT_MEM_UNTYPED_SLOTS [u64; 24] → [u64; 72] (24..28 + 1040..1058 + the w13 extension 1065..1112, the U5-vintage pool territory surveyed vacant since U11); AGENT_MEM_POOL_BYTES rides .len() (96 MiB → 288 MiB — the formula row unchanged). kernel/src/cap/space.rs — the agent-mem pool carve is probe-and-stop with a census print + break on order-10 exhaustion (kernel-internal, unwatched). init/src/loader.rs — vmm_smoke untyped_grants pools: 0..71 + child_base: 512 + stage_span 3888..3964 → 3888..3967 (kernel-internal, unwatched). vmm_smoke/src/boot/consumer.rs — GUEST_RAM_FLOOR 256 MiB adjoined, PAYLOAD_GRANT_BASE/PAYLOAD_GRANT_COUNT 208/24 → 512/72, plan_layout rides max(aligned_need, floor) (test-domain, unwatched). docs/tracku/W13_GUEST_OOM.md + kernel/logs/w13-guest-oom/carrier-release.host-smp1-m768.log + kernel/logs/solo-integration/w13-guest-oom.cmd.txt + kernel/tests/r01a-host/src/r_w13_guest_oom.rs + kernel/tests/r01a-host/src/lib.rs wiring + TRACK-U-NATIVE-USERLAND.md END row (non-watched); the freeze doc ABI-FREEZE-1.0.md itself — this §13 record row and the doc-hash rows for this amendment | §8 amendment — the §7 contract-internal wire const's member list moves: the ADR-0005 agent-mem pool is 72 disjoint 4 MiB untypeds (288 MiB) so the vmm carrier's 256 MiB guest-RAM floor plus the staged window honestly fit the declared band; AGENT_MEM_SLOT_BYTES (4 MiB) and ASSISTANT_WEIGHT_BYTES (96 MiB — now a subset of the pool, the declared grant unchanged) are byte-identical, and every served row's wire shape and error alphabet are untouched — the slot-array drift is the whole amendment
+w13-guest-oom-2 (guest-memory deadlock — supplementary record naming the kernel-internal follow-on files the lane's frozen-surface drift covers; ADR docs/adr/W13_GUEST_OOM.md) | feat/w13-guest-oom | kernel/src/syscall/mod.rs — body SYS_RECV + body SYS_NBRECV + body SYS_FRAME_PROTECT + body SYS_TCB_CREATE + body SYS_TCB_BIND_CURRENT + body SYS_CALL + body SYS_REPLY_RECV + body SYS_VSPACE_MAP_ANON sha256 drift (dispatch body sha256 drift only): the lane rustfmt pass reflowed those arm bodies (use-order + let/match join) and the SYS_GMEM_MAP door failure arm prints OutOfMemory(kind) verbatim on the payload leg — wire shape + refusal alphabet byte-identical on every arm. kernel/src/vm.rs — gmem_map_leaf gains an err= census print + MAX_GMEM_MAPPINGS 64 → 192 (kernel-internal, unwatched). kernel/src/arch/x86_64/vmx.rs — a pd-ps leaf refused census print (kernel-internal, unwatched). kernel/src/cap/space.rs — late reflow of the probe-and-stop carve region (kernel-internal, unwatched) | §8 amendment — record-class supplement to the w13-guest-oom row: every served row's wire shape and error alphabet are untouched; the drift is kernel-internal body text (formatting reflow + census prints) plus one kernel-internal capacity const
 
 [decisions docs/ring0/decisions]
 A-23-1-CNODE-REVOKE-DEEP-CDT.md sha256:c45bf9603c277d0e

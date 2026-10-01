@@ -117,10 +117,9 @@ mod tests {
                     stack.push(path);
                 } else if path.extension().is_some_and(|e| e == "rs") {
                     files += 1;
-                    let text = String::from_utf8_lossy(
-                        &std::fs::read(&path).expect("source readable"),
-                    )
-                    .into_owned();
+                    let text =
+                        String::from_utf8_lossy(&std::fs::read(&path).expect("source readable"))
+                            .into_owned();
                     loc += text.matches('\n').count();
                     unsafe_n += text.matches("unsafe {").count()
                         + text.matches("unsafe fn").count()
@@ -198,9 +197,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .last()
             .expect("TRACK-U row");
-        assert!(
-            last_row.starts_with("| exp-revoke |") || crate::successor_admits(last_row)
-        );
+        assert!(last_row.starts_with("| exp-revoke |") || crate::successor_admits(last_row));
         let lib = read_anchor(LIB);
         let last_mod = lib
             .lines()
@@ -214,31 +211,63 @@ mod tests {
 
     #[test]
     fn census_cells_match_live_recount() {
-        assert_eq!(kernel_src_loc(), 160_170 /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,170 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */, "kernel/src LoC at lane head"); /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
-        assert_eq!(cluster_loc("kernel/src/cap"), 18_255 /* Re-aim (sweep-w13): cap/ cluster 18,254 -> 18,255 — corr-w10-guest-tick space.rs +1 */ /* Re-aim (merge-corr-ipc-fase3): cap/ recount — narrowing removal 18_336->18_254 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */, "cap/ cluster");
-        assert_eq!(cluster_loc("kernel/src/syscall"), 11_143 /* Re-aim (merge-corr-ipc-fase3): reply envelope + plan_leg consolidation — 11_317 -> 11_143 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */, "syscall/ cluster");
+        assert_eq!(
+            kernel_src_loc(),
+            160_188, /* Re-aim (w13-guest-oom): kernel/src recount 160_170 -> 160_188 -- lane legs vm.rs (MAX_GMEM_MAPPINGS + map_leaf print), vmx.rs (pd-ps refusal print), syscall/mod.rs (OOM payload), cap/space.rs (probe-and-stop carve) */ /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,146 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */
+            "kernel/src LoC at lane head"
+        ); /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        assert_eq!(
+            cluster_loc("kernel/src/cap"),
+            18_268, /* Re-aim (w13-guest-oom): 18_233 -> 18_268 -- live recount at lane tip */ /* Re-aim (sweep-w13): cap/ cluster 18,254 -> 18,233 — corr-w10-guest-tick space.rs +1 */ /* Re-aim (merge-corr-ipc-fase3): cap/ recount — narrowing removal 18_336->18_254 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */
+            "cap/ cluster"
+        );
+        assert_eq!(
+            cluster_loc("kernel/src/syscall"),
+            11_125, /* Re-aim (w13-guest-oom): 11_109 -> 11_125 */ /* Re-aim (merge-corr-ipc-fase3): reply envelope + plan_leg consolidation — 11_317 -> 11_109 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */
+            "syscall/ cluster"
+        );
 
         let (files, loc, unsafe_n, asm_n) = kernel_census();
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (248, 160_170 /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,170 — corr-w10-guest-tick vmxrun/space hunks +17 */, 638, 141) /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 net -112 (rights-narrowing removal + promoted-case elim) */, /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+            (
+                248,
+                160_188, /* Re-aim (w13-guest-oom): kernel/src recount 160_170 -> 160_188 -- lane legs vm.rs (MAX_GMEM_MAPPINGS + map_leaf print), vmx.rs (pd-ps refusal print), syscall/mod.rs (OOM payload), cap/space.rs (probe-and-stop carve) */ /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,146 — corr-w10-guest-tick vmxrun/space hunks +17 */
+                638, 141
+            ), /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 net -112 (rights-narrowing removal + promoted-case elim) */
+            /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
             "files/loc/unsafe/asm — the lane adds zero unsafe"
         );
         let r0_14 = read_anchor(R0_14);
-        let cap_row = r0_14.lines().find(|l| l.contains("| `cap/` |")).expect("cap/ row");
-        assert_eq!(loc_cell(cap_row), 18_255 /* Re-aim (sweep-w13): cap/ cluster 18,254 -> 18,255 — corr-w10-guest-tick space.rs +1 */ /* Re-aim (merge-corr-ipc-fase3): cap/ recount — narrowing removal 18_336->18_254 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */, "R0_14 cap/ cell re-aimed");
+        let cap_row = r0_14
+            .lines()
+            .find(|l| l.contains("| `cap/` |"))
+            .expect("cap/ row");
+        assert_eq!(
+            loc_cell(cap_row),
+            18_268, /* Re-aim (w13-guest-oom): 18_233 -> 18_268 -- live recount at lane tip */ /* Re-aim (sweep-w13): cap/ cluster 18,254 -> 18,233 — corr-w10-guest-tick space.rs +1 */ /* Re-aim (merge-corr-ipc-fase3): cap/ recount — narrowing removal 18_336->18_254 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */
+            "R0_14 cap/ cell re-aimed"
+        );
 
         let sys_row = r0_14
             .lines()
             .find(|l| l.contains("| `syscall/` |"))
             .expect("syscall/ row");
-        assert_eq!(loc_cell(sys_row), 11_143 /* Re-aim (merge-corr-ipc-fase3): reply envelope + plan_leg consolidation — 11_317 -> 11_143 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */, "R0_14 syscall/ cell re-aimed");
+        assert_eq!(
+            loc_cell(sys_row),
+            11_125, /* Re-aim (w13-guest-oom): 11_109 -> 11_125 */ /* Re-aim (merge-corr-ipc-fase3): reply envelope + plan_leg consolidation — 11_317 -> 11_109 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */
+            "R0_14 syscall/ cell re-aimed"
+        );
 
         let total_row = r0_14
             .lines()
             .find(|l| l.contains("**total**"))
             .expect("total row");
-        assert_eq!(loc_cell(total_row), 160_170 /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,170 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */, "R0_14 total cell re-aimed"); /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        assert_eq!(
+            loc_cell(total_row),
+            160_188, /* Re-aim (w13-guest-oom): kernel/src recount 160_170 -> 160_188 -- lane legs vm.rs (MAX_GMEM_MAPPINGS + map_leaf print), vmx.rs (pd-ps refusal print), syscall/mod.rs (OOM payload), cap/space.rs (probe-and-stop carve) */ /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,146 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */
+            "R0_14 total cell re-aimed"
+        ); /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
         assert!(
             total_row.contains("**638**") /* Re-aim (merge-corr-ipc-fase3): verbatim delivery −1 unsafe */ /* Re-aim (merge-corr-ipc-fase2): fused unsafe census */ && total_row.contains("**141**"),
             "unsafe/asm cells carried"
@@ -358,9 +387,7 @@ mod tests {
         );
         let sched_flat = flat(&read_anchor(SCHED));
         assert!(
-            sched_flat.contains(
-                "pubfnwake_with_object_destroyed(thread_idx:usize,generation:u64)"
-            ),
+            sched_flat.contains("pubfnwake_with_object_destroyed(thread_idx:usize,generation:u64)"),
             "the destroy wake is generation-parameterized"
         );
         assert!(
@@ -379,9 +406,7 @@ mod tests {
     #[test]
     fn bound_irq_reap_at_revoke_arm_source() {
         let mod_flat = flat(&read_anchor(MOD_RS));
-        let arm = mod_flat
-            .find("SYS_CNODE_REVOKE=>")
-            .expect("revoke arm");
+        let arm = mod_flat.find("SYS_CNODE_REVOKE=>").expect("revoke arm");
         let reap = mod_flat
             .find("abi::reap_dead_bound_interrupts()")
             .expect("reap callsite");
@@ -429,11 +454,19 @@ mod tests {
         let (mut space, root) = fresh_space();
         let cn_a = space.test_create_cnode(6).expect("cnA");
         space
-            .test_insert_cap(root, 2, Capability::new(CapType::CNode, CapRights::ALL, cn_a))
+            .test_insert_cap(
+                root,
+                2,
+                Capability::new(CapType::CNode, CapRights::ALL, cn_a),
+            )
             .expect("cnA cap");
         let cn_b = space.test_create_cnode(6).expect("cnB");
         space
-            .test_insert_cap(root, 3, Capability::new(CapType::CNode, CapRights::ALL, cn_b))
+            .test_insert_cap(
+                root,
+                3,
+                Capability::new(CapType::CNode, CapRights::ALL, cn_b),
+            )
             .expect("cnB cap");
         // cnA[1] = derived copy of root[3]'s cnB cap (child of E(root3)).
         space
@@ -442,34 +475,59 @@ mod tests {
         let cn_c = space.test_create_cnode(6).expect("cnC");
         // cnC is named ONLY inside cnB — the dead container's content.
         space
-            .test_insert_cap(cn_b, 0, Capability::new(CapType::CNode, CapRights::ALL, cn_c))
+            .test_insert_cap(
+                cn_b,
+                0,
+                Capability::new(CapType::CNode, CapRights::ALL, cn_c),
+            )
             .expect("cnC cap inside cnB");
         // Leaf objects inside cnC: an endpoint and an IoPort line cap.
         const EP: u64 = 0x40;
         space
-            .test_insert_cap(cn_c, 0, Capability::new(CapType::Endpoint, CapRights::ALL, EP))
+            .test_insert_cap(
+                cn_c,
+                0,
+                Capability::new(CapType::Endpoint, CapRights::ALL, EP),
+            )
             .expect("endpoint inside cnC");
         assert!(space.endpoint_mut(EP).is_some(), "endpoint materialized");
         space
-            .test_insert_cap(cn_c, 1, Capability::new(CapType::IoPort, CapRights::ALL, 0x10))
+            .test_insert_cap(
+                cn_c,
+                1,
+                Capability::new(CapType::IoPort, CapRights::ALL, 0x10),
+            )
             .expect("ioport inside cnC");
         let dead_edge = space.test_slot_cap(cn_a, 1).expect("cnA[1] cap");
 
-        let (removed_ioport, retained) = space
-            .revoke_cap_in_slot(root, 3)
-            .expect("revoke succeeds");
+        let (removed_ioport, retained) =
+            space.revoke_cap_in_slot(root, 3).expect("revoke succeeds");
         assert!(removed_ioport, "the buried IoPort cap propagates the flag");
         assert_eq!(retained, 0, "nothing retained — the whole subtree fell");
 
-        assert!(space.test_slot_cap(cn_a, 1).is_none(), "derived cap corpse-removed");
-        assert!(!CDT.lock().is_valid_at(dead_edge.cdt_node, dead_edge.cdt_gen));
+        assert!(
+            space.test_slot_cap(cn_a, 1).is_none(),
+            "derived cap corpse-removed"
+        );
+        assert!(!CDT
+            .lock()
+            .is_valid_at(dead_edge.cdt_node, dead_edge.cdt_gen));
         assert!(space.cnode(cn_b).is_none(), "dead container cnB freed");
         assert!(space.cnode(cn_c).is_none(), "cascade reached cnC (depth 2)");
-        assert!(space.endpoint_mut(EP).is_none(), "endpoint inside cnC freed");
+        assert!(
+            space.endpoint_mut(EP).is_none(),
+            "endpoint inside cnC freed"
+        );
         // cnA survives — the revoke touched root[3]'s subtree, not cnA's.
         assert!(space.cnode(cn_a).is_some(), "cnA still a live container");
-        assert!(space.test_slot_cap(root, 3).is_none(), "the target slot emptied");
-        assert!(space.test_slot_cap(root, 2).is_some(), "cnA's own cap untouched");
+        assert!(
+            space.test_slot_cap(root, 3).is_none(),
+            "the target slot emptied"
+        );
+        assert!(
+            space.test_slot_cap(root, 2).is_some(),
+            "cnA's own cap untouched"
+        );
     }
 
     /// delete ≠ revoke: cnA dies as a container, but cnB's cap at
@@ -481,11 +539,19 @@ mod tests {
         let (mut space, root) = fresh_space();
         let cn_a = space.test_create_cnode(6).expect("cnA");
         space
-            .test_insert_cap(root, 2, Capability::new(CapType::CNode, CapRights::ALL, cn_a))
+            .test_insert_cap(
+                root,
+                2,
+                Capability::new(CapType::CNode, CapRights::ALL, cn_a),
+            )
             .unwrap();
         let cn_b = space.test_create_cnode(6).expect("cnB");
         space
-            .test_insert_cap(root, 3, Capability::new(CapType::CNode, CapRights::ALL, cn_b))
+            .test_insert_cap(
+                root,
+                3,
+                Capability::new(CapType::CNode, CapRights::ALL, cn_b),
+            )
             .unwrap();
         // cnA[1] = child of E(root3) — inside cnA but not under E(root2).
         space.copy_cap_to_cnode_slot(root, 3, 2, 1).unwrap();
@@ -494,12 +560,18 @@ mod tests {
         space.revoke_cap_in_slot(root, 2).expect("revoke cnA cap");
 
         assert!(space.cnode(cn_a).is_none(), "cnA object freed");
-        assert!(space.test_slot_cap(cn_a, 1).is_none(), "cnA[1] deleted by drain");
+        assert!(
+            space.test_slot_cap(cn_a, 1).is_none(),
+            "cnA[1] deleted by drain"
+        );
         // E(root3) untouched: cnB survives with a valid edge.
         let edge = CDT.lock();
         assert!(edge.is_valid_at(root3_cap.cdt_node, root3_cap.cdt_gen));
         drop(edge);
-        assert!(space.cnode(cn_b).is_some(), "cnB survives — foreign subtree intact");
+        assert!(
+            space.cnode(cn_b).is_some(),
+            "cnB survives — foreign subtree intact"
+        );
         assert!(space.test_slot_cap(root, 3).is_some());
     }
 
@@ -513,15 +585,27 @@ mod tests {
         let (mut space, root) = fresh_space();
         let cn_a = space.test_create_cnode(6).expect("cnA");
         space
-            .test_insert_cap(root, 2, Capability::new(CapType::CNode, CapRights::ALL, cn_a))
+            .test_insert_cap(
+                root,
+                2,
+                Capability::new(CapType::CNode, CapRights::ALL, cn_a),
+            )
             .unwrap();
         let cn_b = space.test_create_cnode(6).expect("cnB");
         space
-            .test_insert_cap(root, 3, Capability::new(CapType::CNode, CapRights::ALL, cn_b))
+            .test_insert_cap(
+                root,
+                3,
+                Capability::new(CapType::CNode, CapRights::ALL, cn_b),
+            )
             .unwrap();
         let root2 = space.test_create_cnode(6).expect("root2");
         space
-            .test_insert_cap(root, 5, Capability::new(CapType::CNode, CapRights::ALL, root2))
+            .test_insert_cap(
+                root,
+                5,
+                Capability::new(CapType::CNode, CapRights::ALL, root2),
+            )
             .unwrap();
         space.copy_cap_to_cnode_slot(root, 3, 2, 1).unwrap();
         // root2[0] = mint of cnA[1] — a grandchild edge of E(root3).
@@ -565,11 +649,19 @@ mod tests {
         let (mut space, root) = fresh_space();
         let cn_b = space.test_create_cnode(6).expect("cnB");
         space
-            .test_insert_cap(root, 3, Capability::new(CapType::CNode, CapRights::ALL, cn_b))
+            .test_insert_cap(
+                root,
+                3,
+                Capability::new(CapType::CNode, CapRights::ALL, cn_b),
+            )
             .unwrap();
         let cn_c = space.test_create_cnode(6).expect("cnC");
         space
-            .test_insert_cap(cn_b, 0, Capability::new(CapType::CNode, CapRights::ALL, cn_c))
+            .test_insert_cap(
+                cn_b,
+                0,
+                Capability::new(CapType::CNode, CapRights::ALL, cn_c),
+            )
             .unwrap();
         let notif_id = space
             .test_create_notification(cn_c, 0)

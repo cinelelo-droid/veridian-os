@@ -17,14 +17,14 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::ddenv::{DDENV_CLASS_GENERIC, Ddenv};
+    use crate::ddenv::{Ddenv, DDENV_CLASS_GENERIC};
     use crate::inventory::{InventoryPage, ResolvedClaim};
     use crate::inventory_fill::fill_inventory_page;
     use crate::platform::device_tree::{DeviceId, DeviceTree};
     use crate::platform::interrupt::PciBdf;
     use crate::platform::iommu_wiring::{
-        DeviceProtection, FirmwareIommuScope, FirmwareIommuUnit, join_iommu_inventory,
-        resolve_protection,
+        join_iommu_inventory, resolve_protection, DeviceProtection, FirmwareIommuScope,
+        FirmwareIommuUnit,
     };
     use crate::source_pins::read_anchor;
 
@@ -133,13 +133,20 @@ mod tests {
         assert_eq!(dev.non_isa_irq_count, 0);
 
         let resolved = page
-            .resolve(CLAIM_NS, CLAIM_RECORD_ID, DDENV_CLASS_GENERIC, CLAIM_CLASS_TAG)
+            .resolve(
+                CLAIM_NS,
+                CLAIM_RECORD_ID,
+                DDENV_CLASS_GENERIC,
+                CLAIM_CLASS_TAG,
+            )
             .expect("the spec's identity tuple resolves");
         match resolved {
             ResolvedClaim::Device { window_len, .. } => {
                 assert_eq!(window_len, 2, "no MMIO/IRQ + dma_scope + handle = 2 slots")
             }
-            ResolvedClaim::Authority { .. } => panic!("a device record never resolves as authority"),
+            ResolvedClaim::Authority { .. } => {
+                panic!("a device record never resolves as authority")
+            }
         }
 
         // Corroboration places exactly what the spec comment names:
@@ -160,8 +167,15 @@ mod tests {
         assert_eq!(d.namespace, CLAIM_NS);
         assert_eq!(d.device_id, CLAIM_RECORD_ID);
         assert_eq!(d.class_tag, CLAIM_CLASS_TAG);
-        assert_eq!(d.dma_authority_slot, CLAIM_BASE_SLOT, "DEVICE_DMA authority @64");
-        assert_eq!(d.handle_slot, CLAIM_BASE_SLOT + 1, "VirtioDevice handle @65");
+        assert_eq!(
+            d.dma_authority_slot, CLAIM_BASE_SLOT,
+            "DEVICE_DMA authority @64"
+        );
+        assert_eq!(
+            d.handle_slot,
+            CLAIM_BASE_SLOT + 1,
+            "VirtioDevice handle @65"
+        );
         assert_eq!(d.claim_generation, 7);
     }
 
@@ -273,11 +287,7 @@ mod tests {
     #[test]
     fn spec_claims_elf_helper_source_pin() {
         let src = flat(&read_anchor(INIT_LOADER));
-        let body = between(
-            &src,
-            "pubfnspec_claims_elf(elf_name:&str)->bool{",
-            "}",
-        );
+        let body = between(&src, "pubfnspec_claims_elf(elf_name:&str)->bool{", "}");
         assert!(
             body.contains("DRIVER_DOMAINS.iter().any(|spec|spec.elf_name==elf_name)"),
             "the helper checks spec-collision against the table"
@@ -321,7 +331,9 @@ mod tests {
             "WARNING: No initramfs",
         ));
         assert!(spawn_loop.contains("archive.find_file(spec.elf_name)"));
-        assert!(spawn_loop.contains("spawn_driver_domain(domain_data,spec,&mutboot_tid,None,Some(&archive),)")); // Re-aim (spawn-runv)
+        assert!(spawn_loop
+            .contains("spawn_driver_domain(domain_data,spec,&mutboot_tid,None,Some(&archive),)"));
+        // Re-aim (spawn-runv)
     }
 
     // ── Slot audit ───────────────────────────────────────────────────
@@ -356,7 +368,7 @@ mod tests {
             (460, 464, "validate-time claim windows"),
             (465, 490, "tcg_driver staging band (to AGENT_MEM_GRANT_SLOT)"),
             (490, 491, "AGENT_MEM_GRANT_SLOT"),
-            (3888, 3954 /* Re-aim (w9-native-halt-console): +2 — w9 census ELF pages */, "vmm_smoke staging band (41-ev relocation — demand 59 outgrew wedged 832..889; w4-bzimage-consumer +5 -> 64; w9 +2 -> 66)"),
+            (3888, 3967 /* Re-aim (w13-guest-oom): 3954 -> 3967 — carrier demand 79 (prior: w9-native-halt-console +2) */, "vmm_smoke staging band (41-ev relocation — demand 59 outgrew wedged 832..889; w4-bzimage-consumer +5 -> 64; w9 +2 -> 66)"),
         ];
         for (lo, hi) in spec_ranges {
             for (o_lo, o_hi, name) in occupied {
@@ -368,8 +380,16 @@ mod tests {
         }
         // And the numbers the audit ran on are the numbers in the table.
         let block = flat(&virtio_blk_spec_block());
-        for token in ["cnode_slot:270", "tcb_slot:271", "anchor_base:416", "stage_span:SlotSpan{base:342,limit:400,}"] {
-            assert!(block.contains(token), "audited value missing from spec: {token}");
+        for token in [
+            "cnode_slot:270",
+            "tcb_slot:271",
+            "anchor_base:416",
+            "stage_span:SlotSpan{base:342,limit:400,}",
+        ] {
+            assert!(
+                block.contains(token),
+                "audited value missing from spec: {token}"
+            );
         }
     }
 
@@ -384,16 +404,21 @@ mod tests {
             "Spawn a driver domain",
         ));
         for token in [
-            "cnode_slot:250", "tcb_slot:251",
-            "cnode_slot:260", "tcb_slot:261",
-            "cnode_slot:270", "tcb_slot:271",
+            "cnode_slot:250",
+            "tcb_slot:251",
+            "cnode_slot:260",
+            "tcb_slot:261",
+            "cnode_slot:270",
+            "tcb_slot:271",
         ] {
             assert!(src.contains(token), "table pair drifted: {token}");
         }
         for token in [
-            "anchor_base:400", "anchor_base:408", "anchor_base:416",
+            "anchor_base:400",
+            "anchor_base:408",
+            "anchor_base:416",
             "stage_span:SlotSpan{base:342,limit:400,}",
-            "stage_span:SlotSpan{base:3888,limit:3964,}" /* Re-aim (merge-w12-virtio-net union): stage_span 3960->3964 — net+pit-rtc union demand 76 */ /* Re-aim (w9-native-halt-console): 3952 -> 3954 */ /* Re-aim (merge-corr-w11-hpet-ioapic): 3954 -> 3956 — hpet/ioapic/insn staged slots */,
+            "stage_span:SlotSpan{base:3888,limit:3967,}", /* Re-aim (w13-guest-oom): 3964 -> 3967 — carrier demand 79 */ /* Re-aim (merge-w12-virtio-net union): stage_span 3960->3964 — net+pit-rtc union demand 76 */ /* Re-aim (w9-native-halt-console): 3952 -> 3954 */ /* Re-aim (merge-corr-w11-hpet-ioapic): 3954 -> 3956 — hpet/ioapic/insn staged slots */
             "stage_span:SlotSpan{base:465,limit:490,}",
         ] {
             assert!(src.contains(token), "table window drifted: {token}");

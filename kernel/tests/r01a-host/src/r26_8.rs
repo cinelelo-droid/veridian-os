@@ -16,15 +16,15 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::ddenv::{DDENV_CLASS_GENERIC, Ddenv};
+    use crate::ddenv::{Ddenv, DDENV_CLASS_GENERIC};
     use crate::inventory::{InventoryPage, ResolvedClaim};
     use crate::inventory_fill::fill_inventory_page;
     use crate::pci::device::Bdf;
     use crate::platform::device_tree::{DeviceId, DeviceTree};
     use crate::platform::interrupt::PciBdf;
     use crate::platform::iommu_wiring::{
-        DeviceProtection, FirmwareIommuScope, FirmwareIommuUnit, join_iommu_inventory,
-        resolve_protection,
+        join_iommu_inventory, resolve_protection, DeviceProtection, FirmwareIommuScope,
+        FirmwareIommuUnit,
     };
     use crate::source_pins::read_anchor;
     use crate::virtio::handoff::entry_index_for_bdf;
@@ -141,13 +141,20 @@ mod tests {
         assert_eq!(dev.non_isa_irq_count, 0);
 
         let resolved = page
-            .resolve(CLAIM_NS, CLAIM_RECORD_ID, DDENV_CLASS_GENERIC, CLAIM_CLASS_TAG)
+            .resolve(
+                CLAIM_NS,
+                CLAIM_RECORD_ID,
+                DDENV_CLASS_GENERIC,
+                CLAIM_CLASS_TAG,
+            )
             .expect("the spec's identity tuple resolves");
         match resolved {
             ResolvedClaim::Device { window_len, .. } => {
                 assert_eq!(window_len, 2, "no MMIO/IRQ + dma_scope + handle = 2 slots")
             }
-            ResolvedClaim::Authority { .. } => panic!("a device record never resolves as authority"),
+            ResolvedClaim::Authority { .. } => {
+                panic!("a device record never resolves as authority")
+            }
         }
 
         // Corroboration places exactly what the spec comment names:
@@ -170,7 +177,10 @@ mod tests {
         assert_eq!(d.class_tag, CLAIM_CLASS_TAG);
         assert_eq!(d.mmio_count, 0);
         assert_eq!(d.irq_count, 0);
-        assert_eq!(d.dma_authority_slot, CLAIM_BASE_SLOT, "DEVICE_DMA authority @32");
+        assert_eq!(
+            d.dma_authority_slot, CLAIM_BASE_SLOT,
+            "DEVICE_DMA authority @32"
+        );
         assert_eq!(d.handle_slot, CLAIM_BASE_SLOT + 1, "device handle @33");
         assert_eq!(d.claim_generation, 7);
     }
@@ -189,10 +199,20 @@ mod tests {
         );
 
         let e1000 = page
-            .resolve(CLAIM_NS, CLAIM_RECORD_ID, DDENV_CLASS_GENERIC, CLAIM_CLASS_TAG)
+            .resolve(
+                CLAIM_NS,
+                CLAIM_RECORD_ID,
+                DDENV_CLASS_GENERIC,
+                CLAIM_CLASS_TAG,
+            )
             .expect("e1000 resolves");
         let blk = page
-            .resolve(CLAIM_NS, BLK_RECORD_ID, DDENV_CLASS_GENERIC, CLAIM_CLASS_TAG)
+            .resolve(
+                CLAIM_NS,
+                BLK_RECORD_ID,
+                DDENV_CLASS_GENERIC,
+                CLAIM_CLASS_TAG,
+            )
             .expect("virtio-blk resolves");
         match (e1000, blk) {
             (
@@ -335,7 +355,7 @@ mod tests {
             (460, 464, "validate-time claim windows"),
             (465, 490, "tcg_driver staging band (to AGENT_MEM_GRANT_SLOT)"),
             (490, 491, "AGENT_MEM_GRANT_SLOT"),
-            (3888, 3954 /* Re-aim (w9-native-halt-console): +2 — w9 census ELF pages */, "vmm_smoke staging band (41-ev relocation — demand 59 outgrew wedged 832..889; w4-bzimage-consumer +5 -> 64; w9 +2 -> 66)"),
+            (3888, 3967 /* Re-aim (w13-guest-oom): 3954 -> 3967 — carrier demand 79 (prior: w9-native-halt-console +2) */, "vmm_smoke staging band (41-ev relocation — demand 59 outgrew wedged 832..889; w4-bzimage-consumer +5 -> 64; w9 +2 -> 66)"),
         ];
         for (lo, hi) in spec_ranges {
             for (o_lo, o_hi, name) in occupied {
@@ -353,7 +373,10 @@ mod tests {
             "anchor_base:445",
             "stage_span:SlotSpan{base:282,limit:300,}",
         ] {
-            assert!(block.contains(token), "audited value missing from spec: {token}");
+            assert!(
+                block.contains(token),
+                "audited value missing from spec: {token}"
+            );
         }
     }
 
@@ -386,7 +409,7 @@ mod tests {
             "anchor_base:445",
             "stage_span:SlotSpan{base:282,limit:300,}",
             "stage_span:SlotSpan{base:342,limit:400,}",
-            "stage_span:SlotSpan{base:3888,limit:3964,}" /* Re-aim (merge-w12-virtio-net union): stage_span 3960->3964 — net+pit-rtc union demand 76 */ /* Re-aim (w9-native-halt-console): 3952 -> 3954 */ /* Re-aim (merge-corr-w11-hpet-ioapic): 3954 -> 3956 — hpet/ioapic/insn staged slots */,
+            "stage_span:SlotSpan{base:3888,limit:3967,}", /* Re-aim (w13-guest-oom): 3964 -> 3967 — carrier demand 79 */ /* Re-aim (merge-w12-virtio-net union): stage_span 3960->3964 — net+pit-rtc union demand 76 */ /* Re-aim (w9-native-halt-console): 3952 -> 3954 */ /* Re-aim (merge-corr-w11-hpet-ioapic): 3954 -> 3956 — hpet/ioapic/insn staged slots */
             "stage_span:SlotSpan{base:465,limit:490,}",
         ] {
             assert!(src.contains(token), "table window drifted: {token}");

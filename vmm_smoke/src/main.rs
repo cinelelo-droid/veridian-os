@@ -1,7 +1,7 @@
-//! Phase 29 (29.4) — `vmm_smoke` bare-payload runner.
+//! Phase 29 (29.4) -- `vmm_smoke` bare-payload runner.
 //!
 //! Exercises the full R0.5 Vm-family path from ring 3 against the
-//! checked-in 16-bit payload blob (P29-R7 — the blob is data, no
+//! checked-in 16-bit payload blob (P29-R7 -- the blob is data, no
 //! assembler dependency):
 //!
 //!   authority → `SYS_VM_CREATE` → `SYS_VM_DERIVE_GMEM` →
@@ -25,54 +25,54 @@
 //! box lands, and the legs below run unmodified there.
 //!
 //! Per DQ-29-4 the `SYS_VCPU_RUN` wire today is RAX=0, RDX=kind,
-//! R8=payload0, R9=payload1 — R8 is NOT guest NRIP yet (that packing is
+//! R8=payload0, R9=payload1 -- R8 is NOT guest NRIP yet (that packing is
 //! the A-29-1 `SYS_VCPU_REGS` amendment, drafted in
 //! `vmm_smoke/A-29-1-DRAFT.md`). Payloads below are printed as `p0`/`p1`.
 
 #![no_std]
 #![no_main]
 
-// Phase 30.3 — the guest-boot artifact builders (`BOOT-SPEC.md`). Pure
+// Phase 30.3 -- the guest-boot artifact builders (`BOOT-SPEC.md`). Pure
 // `no_std` data code, host-pinned by `r30_3`; the door leg above is the
 // TCG evidence, these modules are consumed by the K-phase Linux runner.
-// Dormant here by design — evidence-pinned code, not parked text.
+// Dormant here by design -- evidence-pinned code, not parked text.
 #[allow(dead_code)]
 mod boot;
 
-// Phase 31.5 — the VB1 `vbridge` codec harness: the vmm-side session
+// Phase 31.5 -- the VB1 `vbridge` codec harness: the vmm-side session
 // machine + connector double over the frozen `vbridge_contract` consts
 // (P31-R7; host pins `r31_5` mount the tree). Dormant-compiled like
-// `boot/` — the live wire arrives with the K-phase vsock binding.
+// `boot/` -- the live wire arrives with the K-phase vsock binding.
 #[allow(dead_code)]
 mod vb1;
 
-// Phase 31.1 — the virtio-pci transport + split-virtqueue engine
+// Phase 31.1 -- the virtio-pci transport + split-virtqueue engine
 // (P31-R2..R5). Same discipline as `boot`: pure `no_std` guest-RAM
 // data code, host-pinned by `r31_1`, dormant-compiled here.
 #[allow(dead_code)]
 mod virtio;
 
-// Phase 32.3 — the passthrough device model (P32-R3..R7): cfg shadow
+// Phase 32.3 -- the passthrough device model (P32-R3..R7): cfg shadow
 // over the row-74/75 doors, BAR mirror into guest NPT, RAM-backed
 // IOAPIC chain, INV-PT-1 bookkeeping, teardown orderer. Pure `no_std`
 // data code over the `PtDoor` trait; host-pinned by `r32_3`,
-// dormant-compiled here — the K legs wire the real libveridian shim.
+// dormant-compiled here -- the K legs wire the real libveridian shim.
 #[allow(dead_code)]
 mod pt;
 
-// Phase 32.4 — the TCG leg driver for the pt model: `pt_leg::run`
+// Phase 32.4 -- the TCG leg driver for the pt model: `pt_leg::run`
 // self-detects the pt-armed claim in the DDENV (init `pt` feature,
 // DQ-32-9) and drives the model's verbs through `RealDoor`, the live
 // syscall-door shim. Under non-pt profiles the DDENV has no e1000
-// entry and run() returns without emitting a byte — the non-pt serial
+// entry and run() returns without emitting a byte -- the non-pt serial
 // stream is unchanged. Declared per the 32.4 scope grant (the thin
 // runtime shim lives here as `pt_leg`'s `RealDoor`).
 mod pt_leg;
 
-// W4 (KI-2) — the Linux-bzImage consumer leg: `linux_leg::run`
+// W4 (KI-2) -- the Linux-bzImage consumer leg: `linux_leg::run`
 // self-detects the payload info page init's `stage_domain_payload`
-// mapped (a null magic on every non-carrier profile — the zeroed
-// marker page — so run() returns without a byte and the byte stream
+// mapped (a null magic on every non-carrier profile -- the zeroed
+// marker page -- so run() returns without a byte and the byte stream
 // stays identical). On the carrier profile it commits the staged
 // bzImage + initramfs plus guest zeros into gmem, authors the
 // flat-32 vcpu state, and drives the emulated run loop.
@@ -113,8 +113,8 @@ use libveridian::{
 /// `SYS_DEVICE_CLAIM` on behalf of the spawned driver domain, and the
 /// delivered cap lands at the agreed slot. If the claim/DDENV path is
 /// not present at runtime, the slot is empty and `SYS_VM_CREATE` fails
-/// honestly with `SYS_ERR_VM_DENIED` — there is no fallback grant.
-// F-22-4 (22.4d): SELF_CNODE removed — CPtrs in this smoke client are
+/// honestly with `SYS_ERR_VM_DENIED` -- there is no fallback grant.
+// F-22-4 (22.4d): SELF_CNODE removed -- CPtrs in this smoke client are
 // bare root-CNode slot indices (radix-0 self root).
 const UNTYPED_SLOT: u64 = 1;
 /// Backing frame for guest-physical page `GPA_BLOB` (0x0).
@@ -125,10 +125,10 @@ const VMM_AUTHORITY_SLOT: u64 = 32;
 const VM_CAP_SLOT: u64 = 4;
 const GMEM_CAP_SLOT: u64 = 5;
 const VCPU_CAP_SLOT: u64 = 6;
-/// Root slot of the 30.2 bulk-map window CNode — dropped before exit so
+/// Root slot of the 30.2 bulk-map window CNode -- dropped before exit so
 /// its ~1 Ki frame caps stay outside the destroy pass's candidate bound.
 const WIN_CN_SLOT: u64 = 7;
-/// Never-populated root slot — the 36.1 dead-cap kick leg (36.1).
+/// Never-populated root slot -- the 36.1 dead-cap kick leg (36.1).
 const DEAD_SLOT: u64 = 8;
 
 /// Scratch VA used to stage the blob into its backing frame before the
@@ -137,24 +137,24 @@ const DEAD_SLOT: u64 = 8;
 const STAGE_VADDR: u64 = 0x0000_4000_0000_0000;
 
 /// Guest-physical addresses: blob page at 0, writable scratch page at
-/// 0x1000, and 0x2000 left unmapped on purpose — the payload's load
+/// 0x1000, and 0x2000 left unmapped on purpose -- the payload's load
 /// from [0x2000] is the `VmExit::Npf` leg.
 const GPA_BLOB: u64 = 0x0;
 const GPA_SCRATCH: u64 = 0x1000;
 const GPA_UNMAPPED: u64 = 0x2000;
 
-/// Intercept programming (P29-R6 — the bitmaps are programmed by the
+/// Intercept programming (P29-R6 -- the bitmaps are programmed by the
 /// kernel at control-op time so the K legs run unmodified):
 /// - `OUT` to debug port `0xE9`, 1 byte.
 /// - `MSR_VM_CR` (`0xC0010114`), read + write.
 const DEBUG_IO_PORT: u16 = 0x00e9;
 const GUEST_MSR: u32 = 0xc001_0114;
 
-/// The checked-in bare payload — `vmm_smoke/payload/blob.bin`
+/// The checked-in bare payload -- `vmm_smoke/payload/blob.bin`
 /// (listing: `blob.asm`). 4 KiB, 16-bit real mode, RIP 0.
 const BLOB: &[u8; 4096] = include_bytes!("../payload/blob.bin");
 
-/// Bound on the exit loop — defense against a non-terminating guest;
+/// Bound on the exit loop -- defense against a non-terminating guest;
 /// the blob's `HLT` ends the sequence well inside this limit.
 const MAX_EXITS: u32 = 8;
 
@@ -259,7 +259,7 @@ fn stage_blob(frame_cptr: u64) -> bool {
         return false;
     }
     // SAFETY: the frame is 4 KiB, mapped writable at STAGE_VADDR, and
-    // BLOB is exactly 4 KiB — ranges are disjoint and in bounds.
+    // BLOB is exactly 4 KiB -- ranges are disjoint and in bounds.
     unsafe {
         ptr::copy_nonoverlapping(BLOB.as_ptr(), STAGE_VADDR as *mut u8, BLOB.len());
     }
@@ -275,7 +275,7 @@ pub extern "C" fn _start() -> ! {
     print("\n");
 
     // 1. Carve the two 4 KiB backing frames: GPA 0 (blob) and GPA
-    //    0x1000 (scratch). GPA 0x2000 is deliberately left unmapped —
+    //    0x1000 (scratch). GPA 0x2000 is deliberately left unmapped --
     //    the blob's load from it is the NPF leg.
     if !retype_frame(BLOB_FRAME_SLOT, "blob") || !retype_frame(SCRATCH_FRAME_SLOT, "scratch") {
         process_exit();
@@ -286,7 +286,7 @@ pub extern "C" fn _start() -> ! {
     print("[vmm_smoke] backing frames retyped (GPA 0 + 0x1000)\n");
 
     // 2. Create a Vm under the DDENV-delivered `VM_HOSTING` authority
-    //    cap at `VMM_AUTHORITY_SLOT` (cptr 32 — installed by init's
+    //    cap at `VMM_AUTHORITY_SLOT` (cptr 32 -- installed by init's
     //    `SYS_DEVICE_CLAIM` on this domain's behalf; R0.8 §6 / row 50).
     //    `vm_create` returns the selected backend on success (VMX=1,
     //    SVM=2).
@@ -329,7 +329,7 @@ pub extern "C" fn _start() -> ! {
 
             // ── 4b. A-30-2 (row 73): SYS_GMEM_MAP_RANGE bulk map ──────
             // Mint a second-level CNode from the bootstrap untyped and
-            // fill it with 4 KiB Frame caps until the grant exhausts —
+            // fill it with 4 KiB Frame caps until the grant exhausts --
             // the achieved count IS the DQ-30-6 ceiling evidence on the
             // TCG profile (domain untyped is 4 MiB ⇒ ~1 Ki frames, far
             // below the 32 MiB floor; 128 MiB stays the K-run target).
@@ -339,7 +339,10 @@ pub extern "C" fn _start() -> ! {
                 const TMP_FRAME_SLOT: u64 = 8;
                 const WIN_RADIX_BITS: u64 = 10;
                 const WIN_SLOTS: u64 = 1 << WIN_RADIX_BITS;
-                const GPA_BULK_BASE: u64 = 0x0400_0000; // 64 MiB GPA
+                const GPA_BULK_BASE: u64 = 0x4000_0000; // 1 GiB GPA -- above the
+                // floored guest-RAM plan: the unmap leg retains its
+                // intermediate tables, so a base inside RAM would leave
+                // a live PD slot the zero-huge legs must refuse.
                 let rc =
                     retype(UNTYPED_SLOT, WIN_CN_SLOT, CAP_TYPE_CNODE, WIN_RADIX_BITS, 1);
                 if rc != 0 {
@@ -352,7 +355,7 @@ pub extern "C" fn _start() -> ! {
                 let mut n: u64 = 0;
                 while n < WIN_SLOTS {
                     if retype(UNTYPED_SLOT, TMP_FRAME_SLOT, CAP_TYPE_FRAME, 12, 1) != 0 {
-                        break; // grant exhausted — the real ceiling
+                        break; // grant exhausted -- the real ceiling
                     }
                     if cnode_move(TMP_FRAME_SLOT, WIN_CN_SLOT, n).is_err() {
                         print("[vmm_smoke] r30-2 window cnode_move FAILED\n");
@@ -364,7 +367,7 @@ pub extern "C" fn _start() -> ! {
                 print_u64(n);
                 print("\n");
                 // The bootstrap untyped is MINTED into every driver
-                // domain — one shared object, one shared watermark — so
+                // domain -- one shared object, one shared watermark -- so
                 // a sibling's retypes interleave the frame phys run.
                 // The door commits the contiguous prefix each call;
                 // loop at `slot_base += ret` until the window is covered
@@ -408,14 +411,14 @@ pub extern "C" fn _start() -> ! {
                 }
                 print("\n");
                 // Overlap refusal: the same window over the same GPA
-                // range must fail — the interval tracker refuses it.
+                // range must fail -- the interval tracker refuses it.
                 if gmem_map_range(GMEM_CAP_SLOT, WIN_CN_SLOT, GPA_BULK_BASE, perms, n, 0).is_err()
                 {
                     print("[vmm_smoke] r30-2 overlap refused\n");
                 } else {
                     print("[vmm_smoke] r30-2 overlap NOT refused\n");
                 }
-                // Head + tail + interior unmaps must all succeed —
+                // Head + tail + interior unmaps must all succeed --
                 // interval shrink/split against the bulk-tracked range.
                 let ok_unmaps = gmem_unmap(GMEM_CAP_SLOT, GPA_BULK_BASE).is_ok()
                     && gmem_unmap(GMEM_CAP_SLOT, GPA_BULK_BASE + (mapped - 1) * 0x1000)
@@ -448,7 +451,7 @@ pub extern "C" fn _start() -> ! {
                 IO_INTERCEPT_OUT | (IO_INTERCEPT_SIZE_1 << IO_INTERCEPT_SIZE_SHIFT),
             ) {
                 if e == SYS_ERR_VM_UNSUPPORTED {
-                    // VMX (W1): no I/O-bitmap encodings are provisioned —
+                    // VMX (W1): no I/O-bitmap encodings are provisioned --
                     // the run arm's CPU_BASED_UNCOND_IO_EXITING intercepts
                     // every port access unconditionally, so the refused
                     // door is honest over-coverage of the traversal leg.
@@ -467,7 +470,7 @@ pub extern "C" fn _start() -> ! {
             ) {
                 if e == SYS_ERR_VM_UNSUPPORTED {
                     // VMX (W1): with the MSR-bitmap control unprovisioned,
-                    // every RDMSR/WRMSR exits unconditionally — the refused
+                    // every RDMSR/WRMSR exits unconditionally -- the refused
                     // door is over-covered for the traversal leg.
                     print("[vmm_smoke] set_msr_intercept refused (unconditional-exit posture)\n");
                 } else {
@@ -482,7 +485,7 @@ pub extern "C" fn _start() -> ! {
             // 7. Bounded `SYS_VCPU_RUN` loop (P29-R6). On TCG the first
             //    entry hits the P29-R5 precondition: the profile CPU has
             //    SVM+NP but no NRIP-save, so the kernel returns
-            //    MissingCapability("nrips") -> SYS_ERR_VM_UNSUPPORTED —
+            //    MissingCapability("nrips") -> SYS_ERR_VM_UNSUPPORTED --
             //    the pinned PASS-by-refusal marker below. On the AMD
             //    nested-KVM box these legs run unmodified: each Ok
             //    returns one guest #VMEXIT (kind in RDX, payloads
@@ -492,11 +495,11 @@ pub extern "C" fn _start() -> ! {
             // ── 7a. A-30-1 (row 72): SYS_VCPU_SREGS segment door ─────
             //     The protected-mode-entry program a VMM authors before
             //     first entry. DS base 0x4000 shifts the payload's
-            //     `mov ax,[0x2000]` fault GPA to 0x6000 — the K-leg's
+            //     `mov ax,[0x2000]` fault GPA to 0x6000 -- the K-leg's
             //     guest-observable proof the authored block reached the
             //     real VMCS (untouched fields ride the real-mode create
             //     image). On TCG the writes land on the VMCB save area
-            //     and read back verbatim — the entry itself still
+            //     and read back verbatim -- the entry itself still
             //     refuses nrips below.
             {
                 match vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CS_AR) {
@@ -559,7 +562,7 @@ pub extern "C" fn _start() -> ! {
                 }
                 let mut sregs_out = 0u64;
                 // Refusals: unallocated sreg-id, a row-71 reg-id below
-                // the append point, an unallocated op — all typed
+                // the append point, an unallocated op -- all typed
                 // SYS_ERR_VM_INVALID.
                 match vcpu_sregs(vcpu_cptr, VCPU_SREGS_OP_READ, VCPU_SREG_END, 0, &mut sregs_out)
                 {
@@ -602,13 +605,13 @@ pub extern "C" fn _start() -> ! {
                     Ok(()) => {
                         ran_exits = true;
                         // An entry-consumed kick returns Ok(KICK)
-                        // having dispatched no backend — mirroring the
+                        // having dispatched no backend -- mirroring the
                         // kernel's `entered_backend` predicate, only a
                         // non-KICK exit marks the vCPU entered.
                         vcpu_entered |= exit != VCPU_RUN_EXIT_KICK;
                         named_exit |= exit != VCPU_RUN_EXIT_UNKNOWN;
                         // A-30-1: capture the first paging-violation GPA
-                        // — with the door-authored DS base it must read
+                        // -- with the door-authored DS base it must read
                         // 0x6000, not the flat map's 0x2000.
                         if door_ept_gpa == 0
                             && (exit == VCPU_RUN_EXIT_EPT_VIOLATION
@@ -632,7 +635,7 @@ pub extern "C" fn _start() -> ! {
                         }
                     }
                     Err(SYS_ERR_VM_UNSUPPORTED) => {
-                        // TCG profile refusal — pinned marker for the
+                        // TCG profile refusal -- pinned marker for the
                         // T-class evidence leg (P29-R5/P29-R8).
                         print("[VMM] VCPU_RUN refused: nrips\n");
                         break;
@@ -648,24 +651,24 @@ pub extern "C" fn _start() -> ! {
                 }
             }
             // F-29-06: the matrix marker requires at least one NAMED
-            // exit — a stream of UNKNOWN (e.g. a VMEXIT_INVALID
+            // exit -- a stream of UNKNOWN (e.g. a VMEXIT_INVALID
             // consistency-check refusal on real hardware) is not the
             // recorded matrix and gets its own marker.
             if ran_exits && named_exit {
                 print("[vmm_smoke] guest exit matrix observed (K-class)\n");
             } else if ran_exits {
-                print("[vmm_smoke] guest exits all-UNKNOWN — consistency check?\n");
+                print("[vmm_smoke] guest exits all-UNKNOWN -- consistency check?\n");
             }
 
             // A-30-1 (row 72): the door-authored DS base steered the
-            // blob's `mov ax,[0x2000]` fault GPA — 0x6000 is the
+            // blob's `mov ax,[0x2000]` fault GPA -- 0x6000 is the
             // guest-observable proof the authored block reached the
             // real VMCS (K-class). No exits under TCG → no marker.
             if door_ept_gpa == 0x6000 {
                 print("[vmm_smoke] door-authored ds.base shifted paging-violation gpa to 0x6000\n");
             }
             // Post-run reads surface the synced image on VMX (the
-            // effective entered state — the apply clamps), the VMCB
+            // effective entered state -- the apply clamps), the VMCB
             // twin on SVM.
             for (id, name) in [
                 (VCPU_SREG_DS_BASE, "post ds.base"),
@@ -694,14 +697,14 @@ pub extern "C" fn _start() -> ! {
             // ── W4 (vcpu-sregs-live-write): mid-run door write ─────
             //     The live-write leg, exercised after real entries: the
             //     vCPU is parked mid-program (post-HALT, RIP advanced
-            //     into the blob's zero tail). A door write now — not at
-            //     create time — lands on the staged image and marks the
+            //     into the blob's zero tail). A door write now -- not at
+            //     create time -- lands on the staged image and marks the
             //     field dirty; the next REAL entry's resume arm applies
             //     only the dirty set (a KICK-consume run enters nothing,
             //     so the field rides through both kick runs untouched).
             //     Re-authoring DS base 0x4000 -> 0xc000 here shifts the
             //     zeros-tail `add [bx+si],al` write fault at the
-            //     post-kick entry from gpa 0x4000 to gpa 0xc000 —
+            //     post-kick entry from gpa 0x4000 to gpa 0xc000 --
             //     guest-observable proof the mid-run write reached the
             //     VMCS, not just the staged image.
             if let Err(e) = vcpu_sreg_write(vcpu_cptr, VCPU_SREG_DS_BASE, 0xc000) {
@@ -713,11 +716,11 @@ pub extern "C" fn _start() -> ! {
             }
 
             // ── 7b. A-29-1 (row 71): SYS_VCPU_REGS register door ─────
-            //     The vcpu was created but refused at run — it is parked
+            //     The vcpu was created but refused at run -- it is parked
             //     and the door serves it.  Under DQ-30-1(b) the create
             //     arm already authored the real-mode defaults, so writes
             //     land in the VMCB/frame image and would stick across a
-            //     real entry (K-parked on TCG — never claimed).
+            //     real entry (K-parked on TCG -- never claimed).
             {
                 let mut out = 0u64;
                 match vcpu_reg_write(vcpu_cptr, VCPU_REG_RAX, 0xa1a1) {
@@ -776,7 +779,7 @@ pub extern "C" fn _start() -> ! {
                         print("\n");
                     }
                 }
-                // Refusals: unknown reg-id, NRIP write, unallocated op —
+                // Refusals: unknown reg-id, NRIP write, unallocated op --
                 // all typed SYS_ERR_VM_INVALID.
                 match vcpu_regs(vcpu_cptr, VCPU_REGS_OP_READ, VCPU_REG_END, 0, &mut out) {
                     Err(SYS_ERR_VM_INVALID) => {
@@ -805,7 +808,7 @@ pub extern "C" fn _start() -> ! {
             // ── 7c. `SYS_VM_INJECT_INTERRUPT` callable leg (30.6) ──
             //     Acceptance/ordering evidence only: the door lands the
             //     pending vector on `irq_injection` and the SVM half
-            //     writes VMCB int_vector/V_IRQ (host memory — runs fine
+            //     writes VMCB int_vector/V_IRQ (host memory -- runs fine
             //     under TCG), but its runtime effect is K-parked: a real
             //     vmrun is needed to observe injection.  Discharges the
             //     F-22-9 "not on this leg" wrapper-coverage gap.  The
@@ -827,11 +830,11 @@ pub extern "C" fn _start() -> ! {
                 Ok(()) => { print("[vmm_smoke] vm_inject_interrupt on non-vm NOT refused\n"); },
             }
 
-            // 8. `SYS_VCPU_PAUSE` on the parked vcpu — the marker
+            // 8. `SYS_VCPU_PAUSE` on the parked vcpu -- the marker
             //    reports the leg's real entered posture (the 30.6 leg
             //    authored it never-entered; legs that ran exits print
-            //    `ever_entered=true`) — plus a refused lifecycle op on
-            //    the wrong cap type, then ordered unmaps and exit —
+            //    `ever_entered=true`) -- plus a refused lifecycle op on
+            //    the wrong cap type, then ordered unmaps and exit --
             //    process exit runs the §9 teardown pass and destroys
             //    this CSpace.
             if let Err(e) = vcpu_pause(vcpu_cptr) {
@@ -855,7 +858,7 @@ pub extern "C" fn _start() -> ! {
             // 8a. `SYS_VCPU_KICK` legs (A-36-1, row 76, Phase 36.1):
             //     (a) kick the parked vcpu → the next `SYS_VCPU_RUN`
             //         entry consumes the flag and reports exit class 16
-            //         (KICK) — on TCG the entry consume precedes the SVM
+            //         (KICK) -- on TCG the entry consume precedes the SVM
             //         nrips refusal, so the class is observable here
             //         verbatim;
             //     (b) a repeat kick on a latched flag coalesces to Ok
@@ -910,7 +913,7 @@ pub extern "C" fn _start() -> ! {
                     print_hex(p0);
                     print("\n");
                     // W4: this entry's resume arm applied the mid-run
-                    // DS base write (0x4000 -> 0xc000) — the zeros-tail
+                    // DS base write (0x4000 -> 0xc000) -- the zeros-tail
                     // `add [bx+si],al` fault reads gpa 0xc000, not the
                     // first-entry image's 0x4000.
                     if exit == VCPU_RUN_EXIT_EPT_VIOLATION && p0 == 0xc000 {
@@ -942,7 +945,7 @@ pub extern "C" fn _start() -> ! {
 
             // 8b. `SYS_GMEM_UNMAP` ordering leg (30.6): the two
             //     individually-mapped GPAs unmap in order, and the
-            //     re-unmap of an already-unmapped GPA must refuse — the
+            //     re-unmap of an already-unmapped GPA must refuse -- the
             //     interval tracker rejects a GPA with no mapping.
             match gmem_unmap(gmem_cptr, GPA_BLOB) {
                 Ok(()) => { print("[vmm_smoke] gmem_unmap GPA 0x0 ok\n"); },
@@ -968,12 +971,12 @@ pub extern "C" fn _start() -> ! {
                 }
                 Ok(()) => { print("[vmm_smoke] gmem_unmap re-unmap NOT refused\n"); },
             }
-            let _ = GPA_UNMAPPED; // documentation constant — never mapped
+            let _ = GPA_UNMAPPED; // documentation constant -- never mapped
 
             // 8c. Drop the 30.2 window CNode from the root tree before
             //     exit (30.6): its ~1 Ki live frame caps overflow the
             //     destroy pass's 256-candidate preflight ("cspace
-            //     object overflow") — observed on the first sweep run.
+            //     object overflow") -- observed on the first sweep run.
             //     Revoking the cap is Phase-A unconditional; the orphan
             //     cnode + its frames drain under the R-19-3 sweeps, and
             //     the Vm family then tears down inside the bound.
@@ -989,7 +992,7 @@ pub extern "C" fn _start() -> ! {
                 }
             }
 
-            // 8d. W4 (KI-2) Linux-guest consumer leg — self-detects
+            // 8d. W4 (KI-2) Linux-guest consumer leg -- self-detects
             //     the init-staged payload window (bzImage + initramfs
             //     tar members on the linux-guest-carrier profile; a
             //     zeroed info page everywhere else → silent return).
@@ -999,7 +1002,7 @@ pub extern "C" fn _start() -> ! {
             //     at its end for the destroy-pass bound.
             linux_leg::run(vm_cptr, gmem_cptr, vcpu_cptr);
 
-            // 8e. Phase 32.4 pt leg — fires only when the initramfs
+            // 8e. Phase 32.4 pt leg -- fires only when the initramfs
             //     profile armed the vmm spec's e1000 request (init
             //     feature `pt`): drives the pt model's verbs against
             //     the live claim caps, then the GCP-6 revoke/re-claim
@@ -1010,7 +1013,7 @@ pub extern "C" fn _start() -> ! {
         Err(e) => {
             print("[vmm_smoke] vm_create FAILED ");
             print(describe_err(e));
-            print(" (no VM_HOSTING authority at cptr 32 — DDENV claim path absent)\n");
+            print(" (no VM_HOSTING authority at cptr 32 -- DDENV claim path absent)\n");
         }
     }
 

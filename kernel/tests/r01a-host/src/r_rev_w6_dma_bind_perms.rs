@@ -27,7 +27,7 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::cap::capability::{Capability, CapRights, CapType, ObjectHandle};
+    use crate::cap::capability::{CapRights, CapType, Capability, ObjectHandle};
     use crate::cap::cdt::CDT;
     use crate::cap::space::CapabilitySpace;
     use crate::mm::address::PhysAddr;
@@ -130,11 +130,7 @@ mod tests {
     /// Vm + vCPU + derived GuestMemory through the production cap path
     /// (r30_6 layout): authority 4, vm 5, vcpu 7, gmem 8. The VmHosting
     /// authority cap doubles as the `SYS_DMA_DOMAIN_CREATE` source.
-    fn model_vm_family(
-        space: &mut CapabilitySpace,
-        root: u64,
-        destination: u64,
-    ) -> (u64, u64) {
+    fn model_vm_family(space: &mut CapabilitySpace, root: u64, destination: u64) -> (u64, u64) {
         space
             .test_install_authority_cap(
                 crate::cnode_h(&*space, root),
@@ -261,7 +257,10 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 565 /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (corr-w6-dma-bind-perms): +1 corr END row */ /* Re-aim (merge-w6-dma-bind-perms): +9 union END rows at corr tip */ /* Re-aim (rev-w6-dma-bind-perms): +1 review END row */, /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — fused lane END rows incl. corr-ipc-fase1 */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        assert_eq!(
+            rows,
+            566, /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (corr-w6-dma-bind-perms): +1 corr END row */ /* Re-aim (merge-w6-dma-bind-perms): +9 union END rows at corr tip */ /* Re-aim (rev-w6-dma-bind-perms): +1 review END row */
+            /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — fused lane END rows incl. corr-ipc-fase1 */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
             "TRACK-U `| ` census drifted (+1: this review's END row)"
         );
         let last = tracker
@@ -288,10 +287,7 @@ mod tests {
         );
         for twin in [ABI_RS, SHARED_ABI_RS] {
             let s = flat(&read_anchor(twin));
-            assert!(
-                s.contains("A-D1-10"),
-                "{twin}: amendment note adjoined"
-            );
+            assert!(s.contains("A-D1-10"), "{twin}: amendment note adjoined");
             assert!(
                 s.contains("bind_perms"),
                 "{twin}: row-79 RDX cell must name bind_perms"
@@ -299,7 +295,9 @@ mod tests {
         }
         let lv = flat(&read_anchor(LIBVERIDIAN_RS));
         assert!(
-            lv.contains("pub fn sharedframe_dma_bind( sf_cptr: u64, domain_cptr: u64, bind_perms: u64,"),
+            lv.contains(
+                "pub fn sharedframe_dma_bind( sf_cptr: u64, domain_cptr: u64, bind_perms: u64,"
+            ),
             "libveridian wrapper gains the bind_perms arg"
         );
         assert!(
@@ -386,11 +384,15 @@ mod tests {
         let eff = body
             .find("bound install narrowed to empty domain visibility")
             .expect("empty refusal");
-        let pte = ["vmm.map_page(", "vmm.map_huge_page(", "vmm.map_gigantic_page("]
-            .iter()
-            .filter_map(|n| body.find(n))
-            .min()
-            .expect("pte commit");
+        let pte = [
+            "vmm.map_page(",
+            "vmm.map_huge_page(",
+            "vmm.map_gigantic_page(",
+        ]
+        .iter()
+        .filter_map(|n| body.find(n))
+        .min()
+        .expect("pte commit");
         let record = body
             .find(".add_mapping(target_vspace")
             .expect("frame record");
@@ -578,9 +580,12 @@ mod tests {
                 crate::syscall::FRAME_MAP_WRITE,
             )
             .expect("map");
-        assert!(space.dma_domain_object(dom2_id).unwrap().mappings.iter().any(|m| {
-            m.frame_ref == frame_id && m.perms == DMA_R
-        }));
+        assert!(space
+            .dma_domain_object(dom2_id)
+            .unwrap()
+            .mappings
+            .iter()
+            .any(|m| { m.frame_ref == frame_id && m.perms == DMA_R }));
     }
 
     /// Hostile runtime check 3 — a parent's PROTECT demote narrows a
@@ -598,8 +603,7 @@ mod tests {
 
         // Parent window over the page; child window re-derived off the
         // parent's cap, confined inside its span.
-        let (parent_id, parent_cptr) =
-            derived_window(&mut space, root, destination, gmem_cptr, 9);
+        let (parent_id, parent_cptr) = derived_window(&mut space, root, destination, gmem_cptr, 9);
         space
             .sharedframe_derive(root_h, parent_cptr, 2, 10, GPA_BASE, 1)
             .expect("child derive");
@@ -619,9 +623,12 @@ mod tests {
                 crate::syscall::FRAME_MAP_WRITE,
             )
             .expect("child map");
-        assert!(space.dma_domain_object(dom_id).unwrap().mappings.iter().any(|m| {
-            m.frame_ref == frame_id && m.perms == (DMA_R | DMA_W)
-        }));
+        assert!(space
+            .dma_domain_object(dom_id)
+            .unwrap()
+            .mappings
+            .iter()
+            .any(|m| { m.frame_ref == frame_id && m.perms == (DMA_R | DMA_W) }));
 
         // Demote at the PARENT scope — the descendant consult reaches
         // the child's install and its row narrows R|W → R.
@@ -631,9 +638,12 @@ mod tests {
                 .unwrap(),
             1
         );
-        assert!(space.dma_domain_object(dom_id).unwrap().mappings.iter().any(|m| {
-            m.frame_ref == frame_id && m.perms == DMA_R
-        }));
+        assert!(space
+            .dma_domain_object(dom_id)
+            .unwrap()
+            .mappings
+            .iter()
+            .any(|m| { m.frame_ref == frame_id && m.perms == DMA_R }));
         let child = space.sharedframe_object(child_id).unwrap();
         assert_eq!(
             child
@@ -701,13 +711,22 @@ mod tests {
         // Demote → the W-only row empties: drop + refcount release +
         // record cleared — the ledger never claims stale visibility.
         assert_eq!(
-            space.sharedframe_protect(root_h, sf_cptr, GPA_BASE, 0).unwrap(),
+            space
+                .sharedframe_protect(root_h, sf_cptr, GPA_BASE, 0)
+                .unwrap(),
             1
         );
         assert!(space.dma_domain_object(dom_id).unwrap().mappings.is_empty());
         assert_eq!(space.frame_object(frame_id).unwrap().dma_ref_count(), 0);
         let sf = space.sharedframe_object(sf_id).unwrap();
-        assert!(sf.installed().iter().flatten().next().unwrap().dma.is_none());
+        assert!(sf
+            .installed()
+            .iter()
+            .flatten()
+            .next()
+            .unwrap()
+            .dma
+            .is_none());
     }
 
     /// Census + convention cells re-derived live on the review head:
@@ -718,12 +737,28 @@ mod tests {
     /// sidecar, lane doc, amendment).
     #[test]
     fn census_and_conventions_verified() {
-        let count_loc = |path: &str| -> usize {
-            read_anchor(path).lines().count()
-        };
-       assert_eq!(count_loc(SPACE_RS), 16_325 /* Re-aim (sweep-w13): space.rs 16,324 -> 16,325 — corr-w10-guest-tick hunk +1 */ /* Re-aim (merge-corr-ipc-fase3): space.rs recount — fase3 narrowing removal 16_406->16_324 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr space.rs legs */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w6-dma-bind-perms): dma-program union + F-1/F-2 corrective legs fused */, "space.rs census"); /* Re-aim (ipc-fase1): +343 — IPC-FASE1 window-fit check + deposit plan_leg + binding pin */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
-        assert_eq!(count_loc(LIBVERIDIAN_RS), 2_212 /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-w7-sf-dma-unbind): +39 — unbind binding + reserved_in doc rows */ /* Re-aim (merge-w6-dma-bind-perms): bind_perms arg wrapper carried at merged tip */, "libveridian census"); /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
-        assert_eq!(kernel_src_loc(), 160_170 /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,170 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr-iommu kernel legs fused at merged tip */ /* Re-aim (w7-linux-guest-init): +158 kernel/src LoC — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w6-dma-bind-perms): merged tip recount */, "kernel/src LoC census"); /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w8-dma-bind-widen): +38 libveridian — linux-init chain */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (ipc-fase1): +1 file kernel/src/ipc/buffer.rs, +1_131 kernel/src LoC, +5 unsafe — IPC-FASE1 buffer/window/checked-ops/deposit-plan */ /* Re-aim (w9-native-halt-console): +186 kernel/src LoC — vm.rs inject doors + vmxrun 0x4016 consume */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        let count_loc = |path: &str| -> usize { read_anchor(path).lines().count() };
+        assert_eq!(
+            count_loc(SPACE_RS),
+            16_338, /* Re-aim (w13-guest-oom): space.rs recount 16,325 -> 16,338 -- probe-and-stop carve + fmt-partial-revert */ /* Re-aim (sweep-w13): space.rs 16,324 -> 16,325 — corr-w10-guest-tick hunk +1 */ /* Re-aim (merge-corr-ipc-fase3): space.rs recount — fase3 narrowing removal 16_406->16_324 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr space.rs legs */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w6-dma-bind-perms): dma-program union + F-1/F-2 corrective legs fused */
+            "space.rs census"
+        ); /* Re-aim (ipc-fase1): +343 — IPC-FASE1 window-fit check + deposit plan_leg + binding pin */
+ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        assert_eq!(
+            count_loc(LIBVERIDIAN_RS),
+            2_212, /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-w7-sf-dma-unbind): +39 — unbind binding + reserved_in doc rows */ /* Re-aim (merge-w6-dma-bind-perms): bind_perms arg wrapper carried at merged tip */
+            "libveridian census"
+        ); /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        assert_eq!(
+            kernel_src_loc(),
+            160_188, /* Re-aim (w13-guest-oom): kernel/src recount 160_170 -> 160_188 -- lane legs vm.rs (MAX_GMEM_MAPPINGS + map_leaf print), vmx.rs (pd-ps refusal print), syscall/mod.rs (OOM payload), cap/space.rs (probe-and-stop carve) */ /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,146 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr-iommu kernel legs fused at merged tip */ /* Re-aim (w7-linux-guest-init): +158 kernel/src LoC — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w6-dma-bind-perms): merged tip recount */
+            "kernel/src LoC census"
+        ); /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */
+ /* Re-aim (merge-corr-w8-dma-bind-widen): +38 libveridian — linux-init chain */
+ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */
+ /* Re-aim (ipc-fase1): +1 file kernel/src/ipc/buffer.rs, +1_131 kernel/src LoC, +5 unsafe — IPC-FASE1 buffer/window/checked-ops/deposit-plan */
+ /* Re-aim (w9-native-halt-console): +186 kernel/src LoC — vm.rs inject doors + vmxrun 0x4016 consume */
+ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
         let r14 = read_anchor(R0_14_MD);
         assert!(r14.contains("159,621" /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w7-iommu-multi-device): merged-tip total */ /* Re-aim (w7-linux-guest-init): live head-total */), "R0_14 head-total re-aimed"); /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
         for f in [AMENDMENT, LANE_DOC, LANE_SIDECAR, REVIEW_DOC] {
@@ -796,8 +831,7 @@ mod tests {
     fn defect_n_w6dbp_rev1_amendment_unwound_overclaim() {
         let amendment = read_anchor(AMENDMENT);
         assert!(
-            !amendment.contains("unwound inside the hold")
-                && !amendment.contains("record unwound"),
+            !amendment.contains("unwound inside the hold") && !amendment.contains("record unwound"),
             "F-W6DBP-REV-1: the empty-perms refusal is pre-commit — no \
              frame-side record exists to unwind; reword the clause"
         );

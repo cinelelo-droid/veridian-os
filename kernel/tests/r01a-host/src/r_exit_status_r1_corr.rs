@@ -64,9 +64,7 @@ mod tests {
                 if p.is_dir() {
                     stack.push(p);
                 } else if p.extension().is_some_and(|x| x == "rs") {
-                    out.push(
-                        String::from_utf8_lossy(&std::fs::read(&p).unwrap()).into_owned(),
-                    );
+                    out.push(String::from_utf8_lossy(&std::fs::read(&p).unwrap()).into_owned());
                 }
             }
         }
@@ -124,7 +122,9 @@ mod tests {
         );
         let k_at = door.find("fn op_kill").expect("op_kill gone");
         let kill = &door[k_at..k_at + 6000];
-        let probe_at = kill.find("band_dead_status(band)").expect("kill lost the probe");
+        let probe_at = kill
+            .find("band_dead_status(band)")
+            .expect("kill lost the probe");
         let del_at = kill.find("tcb_delete(band.tcb_slot)").expect("delete gone");
         // The status read that matters is AFTER the delete (the
         // `!pool.is_used` leg also reads the record, earlier); scope
@@ -165,11 +165,12 @@ mod tests {
             ),
             "delete_thread_impl must gain kill_reason"
         );
-        assert!(f.contains("pubfndelete_thread_door("), "delete_thread_door gone");
         assert!(
-            f.contains(
-                "crate::syscall::EXIT_REASON_KERNEL_TEARDOWN"
-            ),
+            f.contains("pubfndelete_thread_door("),
+            "delete_thread_door gone"
+        );
+        assert!(
+            f.contains("crate::syscall::EXIT_REASON_KERNEL_TEARDOWN"),
             "delete_thread must carry KERNEL_TEARDOWN"
         );
         let i = s.find("fn delete_thread_impl").expect("impl gone");
@@ -229,7 +230,9 @@ mod tests {
             f.contains("crate::syscall::EXIT_REASON_FAULT_REPLY_PARK"),
             "fault-reply park must stamp FAULT_REPLY_PARK"
         );
-        let at = s.find("Restart policy: park in Inactive").expect("park arm gone");
+        let at = s
+            .find("Restart policy: park in Inactive")
+            .expect("park arm gone");
         let arm = &s[at..at + 1200];
         assert!(
             arm.contains("record_exit_status") && arm.contains("EXIT_CLASS_KILLED << 32"),
@@ -262,17 +265,21 @@ mod tests {
             0,
             "same-key overwrite leg reappeared — refresh must be first-terminal-wins"
         );
-        let same_key = body.find("slot.0 == thread_idx && slot.1 == generation").unwrap();
+        let same_key = body
+            .find("slot.0 == thread_idx && slot.1 == generation")
+            .unwrap();
         let same_leg = &body[same_key..same_key + 300];
         assert!(
             same_leg.contains("return;") && !same_leg.contains("status_word ="),
-                "same-key leg must early-return without writing"
+            "same-key leg must early-return without writing"
         );
         // Eviction + drop-new legs intact.
         assert!(body.contains("slot.1 != generation"));
         assert!(body.contains("drop the new one"));
         // Self-test proves first-wins.
-        let t = s.find("pub fn exit_status_self_test").expect("self-test gone");
+        let t = s
+            .find("pub fn exit_status_self_test")
+            .expect("self-test gone");
         let tb = &s[t..t + 3000];
         assert!(
             tb.contains("assert_eq!(take_exit_status(T0, 8), Some(1 << 32))"),
@@ -391,11 +398,7 @@ mod tests {
         );
         let at = doc.find("exit-status-r1-corr").unwrap();
         let row = &doc[at..(at + 3000).min(doc.len())];
-        for needle in [
-            "EXIT_REASON_KERNEL_TEARDOWN",
-            "SYS_TCB_DELETE",
-            "ADR-0013",
-        ] {
+        for needle in ["EXIT_REASON_KERNEL_TEARDOWN", "SYS_TCB_DELETE", "ADR-0013"] {
             assert!(row.contains(needle), "§13 row missing `{needle}`");
         }
     }
@@ -406,8 +409,15 @@ mod tests {
         assert!(p.exists(), "docs/corr/EXIT-STATUS-R1-CORRECTIVE.md missing");
         let r = read_anchor(REPORT_MD);
         for needle in [
-            "F-ES1-1", "F-ES1-2", "F-ES1-3", "F-ES1-4", "F-ES1-5", "F-ES1-6",
-            "first-terminal-wins", "band_dead_status", "check-abi-freeze",
+            "F-ES1-1",
+            "F-ES1-2",
+            "F-ES1-3",
+            "F-ES1-4",
+            "F-ES1-5",
+            "F-ES1-6",
+            "first-terminal-wins",
+            "band_dead_status",
+            "check-abi-freeze",
         ] {
             assert!(r.contains(needle), "report lacks {needle}");
         }
@@ -422,8 +432,7 @@ mod tests {
             .last()
             .expect("no ledger rows");
         assert!(
-            last.contains("| exit-status-r1-corr |")
-                || successor_admits("| exit-status-r1-corr |"),
+            last.contains("| exit-status-r1-corr |") || successor_admits("| exit-status-r1-corr |"),
             "exit-status-r1-corr ledger row missing from END"
         );
     }
@@ -448,8 +457,7 @@ mod tests {
             .last()
             .unwrap();
         assert!(
-            last.trim() == "pub mod r_exit_status_r1_corr;"
-                || successor_admits(last.trim()),
+            last.trim() == "pub mod r_exit_status_r1_corr;" || successor_admits(last.trim()),
             "lib.rs END decl must be this lane or an admitted successor: {last:?}"
         );
     }
@@ -482,9 +490,8 @@ mod tests {
             let text = std::fs::read(f).unwrap();
             loc += text.iter().filter(|b| **b == b'\n').count();
             for line in text.split(|b| *b == b'\n') {
-                let hay = |needle: &[u8]| -> bool {
-                    line.windows(needle.len()).any(|w| w == needle)
-                };
+                let hay =
+                    |needle: &[u8]| -> bool { line.windows(needle.len()).any(|w| w == needle) };
                 if hay(b"unsafe fn") || hay(b"unsafe {") || hay(b"unsafe impl") {
                     unsafe_n += 1;
                 }
@@ -495,7 +502,13 @@ mod tests {
         }
         assert_eq!(
             (files.len(), loc, unsafe_n, asm_n),
-           (248, 160_170 /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,170 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr-iommu kernel legs fused at merged tip */ /* Re-aim (w7-linux-guest-init): +158 kernel/src LoC — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): 160_265 -> 160_153 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */ /* Re-aim (w4-bzimage-consumer): +193 — vmx/vmxrun guest-PDPTR/CR0-write machinery */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */ /* Re-aim (exit-status-r1-corr): +89 kernel/src LoC 149,205 -> 149,294 (delete-tail KILLED record, fault-reply park, delete_thread_door, first-terminal-wins) */ /* Re-aim (exit-status-r1-corr): +N kernel/src LoC — re-measured at lane HEAD */ /* Re-aim (w2-sharedframe-d1): +967 kernel/src LoC */ /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 sharedframe_map huge leg + test_create_frame_2m + abi twins */ /* Re-aim (w7-linux-guest-init): +12 unsafe — vmx.rs/vmxrun.rs linux-guest-init legs */ , 638 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-corr-ipc-fase2): union unsafe twins */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +4 unsafe fused onto integ 633 */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */, 141 /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */) /* Re-aim (w4-bzimage-consumer): +11 unsafe — vmx/vmxrun */, /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 160_265 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 160_265 -> 160_265 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (ipc-fase1): +5 unsafe */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs */ /* Re-aim (ipc-fase1): +1 file kernel/src/ipc/buffer.rs, +1_131 kernel/src LoC, +5 unsafe — IPC-FASE1 buffer/window/checked-ops/deposit-plan */ /* Re-aim (w9-native-halt-console): +186 kernel/src LoC — vm.rs inject doors + vmxrun 0x4016 consume */ /* Re-aim (w9-native-halt-console): +4 unsafe — vmxrun unsafe vmwrite block */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+            (
+                248,
+                160_188, /* Re-aim (w13-guest-oom): kernel/src recount 160_170 -> 160_188 -- lane legs vm.rs (MAX_GMEM_MAPPINGS + map_leaf print), vmx.rs (pd-ps refusal print), syscall/mod.rs (OOM payload), cap/space.rs (probe-and-stop carve) */ /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,146 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr-iommu kernel legs fused at merged tip */ /* Re-aim (w7-linux-guest-init): +158 kernel/src LoC — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): 160_265 -> 160_153 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */ /* Re-aim (w4-bzimage-consumer): +193 — vmx/vmxrun guest-PDPTR/CR0-write machinery */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */ /* Re-aim (exit-status-r1-corr): +89 kernel/src LoC 149,205 -> 149,294 (delete-tail KILLED record, fault-reply park, delete_thread_door, first-terminal-wins) */ /* Re-aim (exit-status-r1-corr): +N kernel/src LoC — re-measured at lane HEAD */ /* Re-aim (w2-sharedframe-d1): +967 kernel/src LoC */ /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 sharedframe_map huge leg + test_create_frame_2m + abi twins */ /* Re-aim (w7-linux-guest-init): +12 unsafe — vmx.rs/vmxrun.rs linux-guest-init legs */
+                638, /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-corr-ipc-fase2): union unsafe twins */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +4 unsafe fused onto integ 633 */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */
+                141  /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */
+            ), /* Re-aim (w4-bzimage-consumer): +11 unsafe — vmx/vmxrun */
+            /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 160_265 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 160_265 -> 160_265 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (ipc-fase1): +5 unsafe */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs */ /* Re-aim (ipc-fase1): +1 file kernel/src/ipc/buffer.rs, +1_131 kernel/src LoC, +5 unsafe — IPC-FASE1 buffer/window/checked-ops/deposit-plan */ /* Re-aim (w9-native-halt-console): +186 kernel/src LoC — vm.rs inject doors + vmxrun 0x4016 consume */ /* Re-aim (w9-native-halt-console): +4 unsafe — vmxrun unsafe vmwrite block */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
             "kernel/src recount drifted"
         );
     }

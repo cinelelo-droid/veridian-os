@@ -42,7 +42,10 @@ mod tests {
                         .unwrap()
                         .to_string_lossy()
                         .replace('\\', "/");
-                    out.push((rel, String::from_utf8_lossy(&std::fs::read(&p).unwrap()).into_owned()));
+                    out.push((
+                        rel,
+                        String::from_utf8_lossy(&std::fs::read(&p).unwrap()).into_owned(),
+                    ));
                 }
             }
         }
@@ -69,7 +72,8 @@ mod tests {
         // Zero unchecked forms anywhere in the loader.
         assert_eq!(
             ld.matches("phoff + i * size_of::<Elf64_Phdr>()").count()
-                + ld.matches("ehdr.e_phoff as usize + i * size_of::<Elf64_Phdr>()").count(),
+                + ld.matches("ehdr.e_phoff as usize + i * size_of::<Elf64_Phdr>()")
+                    .count(),
             0,
             "unchecked phdr-offset arithmetic reappeared"
         );
@@ -87,7 +91,8 @@ mod tests {
             "the single shared phdr bound helper must gate all five ELF consumers"
         );
         assert_eq!(
-            ld.matches("checked_add(i.checked_mul(size_of::<Elf64_Phdr>())").count(),
+            ld.matches("checked_add(i.checked_mul(size_of::<Elf64_Phdr>())")
+                .count(),
             5,
             "every phdr iteration keeps checked per-entry arithmetic"
         );
@@ -98,10 +103,22 @@ mod tests {
         let ld = read_anchor(LOADER);
         let i = ld.find("pub fn spawn_agent(").expect("spawn_agent gone");
         let body = &ld[i..(i + 24_000).min(ld.len())];
-        assert!(body.contains("phdr_table_in_bounds"), "staging leg lost the table gate");
-        assert!(body.contains("frame_band_limit"), "staging leg lost the band bound");
-        assert!(body.contains("p_filesz > p_memsz"), "staging leg lost the segment validator");
-        assert!(body.contains("agent_unwind"), "staging leg lost the abort unwind");
+        assert!(
+            body.contains("phdr_table_in_bounds"),
+            "staging leg lost the table gate"
+        );
+        assert!(
+            body.contains("frame_band_limit"),
+            "staging leg lost the band bound"
+        );
+        assert!(
+            body.contains("p_filesz > p_memsz"),
+            "staging leg lost the segment validator"
+        );
+        assert!(
+            body.contains("agent_unwind"),
+            "staging leg lost the abort unwind"
+        );
         assert!(
             ld.matches("VIRTIO_DRIVER_FRAME_END").count() >= 3,
             "virtio-driver frame band weakened"
@@ -113,14 +130,31 @@ mod tests {
     #[test]
     fn f_c3b1_retained_on_partial_destroy() {
         let sched = read_anchor(SCHED);
-        let i = sched.find("fn reap_exited_thread").expect("reap_exited_thread gone");
+        let i = sched
+            .find("fn reap_exited_thread")
+            .expect("reap_exited_thread gone");
         let body = &sched[i..(i + 5200).min(sched.len())];
         // settled-only consume
-        assert!(body.contains("vspace already destroyed"), "settled classification lost");
-        assert!(body.contains("vspace incarnation superseded"), "settled classification lost");
-        assert!(body.contains("vspace incarnation unknown"), "settled classification lost");
-        assert!(body.contains("invalid VSpace root"), "settled classification lost");
-        assert!(body.contains("vspace incarnation required"), "settled classification lost");
+        assert!(
+            body.contains("vspace already destroyed"),
+            "settled classification lost"
+        );
+        assert!(
+            body.contains("vspace incarnation superseded"),
+            "settled classification lost"
+        );
+        assert!(
+            body.contains("vspace incarnation unknown"),
+            "settled classification lost"
+        );
+        assert!(
+            body.contains("invalid VSpace root"),
+            "settled classification lost"
+        );
+        assert!(
+            body.contains("vspace incarnation required"),
+            "settled classification lost"
+        );
         assert!(
             body.contains("RETAINED — partial destroy, bounded"),
             "partial-destroy retention arm gone — record drops silently again"
@@ -160,7 +194,9 @@ mod tests {
     #[test]
     fn f_c3c3_refuse_not_panic() {
         let mt = read_anchor(MICROTENSOR);
-        let i = mt.find("pub fn from_int4_parts").expect("from_int4_parts gone");
+        let i = mt
+            .find("pub fn from_int4_parts")
+            .expect("from_int4_parts gone");
         let body = &mt[i..i + 1800];
         assert!(
             body.contains("-> Option<Self>"),
@@ -200,9 +236,7 @@ mod tests {
         let fill = tmp
             .find("arena[f][..files[f].len as usize].fill(0)")
             .expect("DELETE no longer erases the freed arena span");
-        let clear = tmp
-            .find("files[f].used = false")
-            .expect("DELETE arm moved");
+        let clear = tmp.find("files[f].used = false").expect("DELETE arm moved");
         assert!(
             fill < clear,
             "the arena erase must precede the slot release"
@@ -217,8 +251,14 @@ mod tests {
         assert!(p.exists(), "docs/corr/CLASS3-CORRECTIVE.md missing");
         let r = read_anchor(REPORT_MD);
         for needle in [
-            "F-C3B-1", "F-C3B-2", "F-C3C-1", "F-C3C-2", "F-C3C-3", "F-C3D-1",
-            "phdr_table_in_bounds", "check-abi-freeze",
+            "F-C3B-1",
+            "F-C3B-2",
+            "F-C3C-1",
+            "F-C3C-2",
+            "F-C3C-3",
+            "F-C3D-1",
+            "phdr_table_in_bounds",
+            "check-abi-freeze",
         ] {
             assert!(r.contains(needle), "report lacks {needle}");
         }
@@ -254,10 +294,13 @@ mod tests {
             1,
             "r_class3_corr declared != 1 time"
         );
-        let last_mod = lib.lines().filter(|l| l.starts_with("pub mod ")).last().unwrap();
+        let last_mod = lib
+            .lines()
+            .filter(|l| l.starts_with("pub mod "))
+            .last()
+            .unwrap();
         assert!(
-            last_mod == "pub mod r_class3_corr;"
-                || crate::successor_admits(last_mod),
+            last_mod == "pub mod r_class3_corr;" || crate::successor_admits(last_mod),
             /* Re-aim (merge class-2-r3): later lanes admit via successor_admits; Re-aim (merge wave-a-c1): convergent with the feat-side iterate-all form — kept this one */
             "r_class3_corr is not the END decl"
         );
@@ -279,8 +322,7 @@ mod tests {
     /// DOES touch production — the cell must equal the measured tuple).
     #[test]
     fn recount_cells_corrective_truth() {
-        let (mut files, mut loc, mut unsafe_n, mut asm_n) =
-            (0usize, 0usize, 0usize, 0usize);
+        let (mut files, mut loc, mut unsafe_n, mut asm_n) = (0usize, 0usize, 0usize, 0usize);
         for (_rel, text) in rs_files(SRC_DIR) {
             files += 1;
             loc += text.matches('\n').count();
@@ -291,7 +333,13 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-           (248, 160_170 /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,170 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr-iommu kernel legs fused at merged tip */ /* Re-aim (w7-linux-guest-init): +158 kernel/src LoC — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): 160_265 -> 160_153 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */ /* Re-aim (w4-bzimage-consumer): +193 — vmx/vmxrun guest-PDPTR/CR0-write machinery */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */ /* Re-aim (class3-r1-corr): +43 kernel/src LoC */ /* Re-aim (w2-sharedframe-d1): +967 kernel/src LoC */ /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 sharedframe_map huge leg + test_create_frame_2m + abi twins */ /* Re-aim (w7-linux-guest-init): +12 unsafe — vmx.rs/vmxrun.rs linux-guest-init legs */ , 638 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-corr-ipc-fase2): union unsafe twins */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +4 unsafe fused onto integ 633 */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */, 141 /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */) /* Re-aim (w4-bzimage-consumer): +11 unsafe — vmx/vmxrun */, /* Re-aim (merge class-2-r3): recount at merged tip — class3 149,011 + class2-r3 +111 -> 149,122 */ /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 160_265 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 160_265 -> 160_265 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (ipc-fase1): +5 unsafe */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs */ /* Re-aim (ipc-fase1): +1 file kernel/src/ipc/buffer.rs, +1_131 kernel/src LoC, +5 unsafe — IPC-FASE1 buffer/window/checked-ops/deposit-plan */ /* Re-aim (w9-native-halt-console): +186 kernel/src LoC — vm.rs inject doors + vmxrun 0x4016 consume */ /* Re-aim (w9-native-halt-console): +4 unsafe — vmxrun unsafe vmwrite block */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+            (
+                248,
+                160_188, /* Re-aim (w13-guest-oom): kernel/src recount 160_170 -> 160_188 -- lane legs vm.rs (MAX_GMEM_MAPPINGS + map_leaf print), vmx.rs (pd-ps refusal print), syscall/mod.rs (OOM payload), cap/space.rs (probe-and-stop carve) */ /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,146 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr-iommu kernel legs fused at merged tip */ /* Re-aim (w7-linux-guest-init): +158 kernel/src LoC — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): 160_265 -> 160_153 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */ /* Re-aim (w4-bzimage-consumer): +193 — vmx/vmxrun guest-PDPTR/CR0-write machinery */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */ /* Re-aim (class3-r1-corr): +43 kernel/src LoC */ /* Re-aim (w2-sharedframe-d1): +967 kernel/src LoC */ /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 sharedframe_map huge leg + test_create_frame_2m + abi twins */ /* Re-aim (w7-linux-guest-init): +12 unsafe — vmx.rs/vmxrun.rs linux-guest-init legs */
+                638, /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-corr-ipc-fase2): union unsafe twins */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +4 unsafe fused onto integ 633 */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */
+                141  /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */
+            ), /* Re-aim (w4-bzimage-consumer): +11 unsafe — vmx/vmxrun */
+            /* Re-aim (merge class-2-r3): recount at merged tip — class3 149,011 + class2-r3 +111 -> 149,122 */ /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 160_265 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 160_265 -> 160_265 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (ipc-fase1): +5 unsafe */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs */ /* Re-aim (ipc-fase1): +1 file kernel/src/ipc/buffer.rs, +1_131 kernel/src LoC, +5 unsafe — IPC-FASE1 buffer/window/checked-ops/deposit-plan */ /* Re-aim (w9-native-halt-console): +186 kernel/src LoC — vm.rs inject doors + vmxrun 0x4016 consume */ /* Re-aim (w9-native-halt-console): +4 unsafe — vmxrun unsafe vmwrite block */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
             "kernel/src recount drifted"
         );
     }

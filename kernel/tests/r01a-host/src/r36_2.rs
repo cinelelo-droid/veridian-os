@@ -34,12 +34,12 @@
 #[cfg(test)]
 mod tests {
     use crate::claim_span::{
-        check_window, stage_demand_fits, ClaimSpanRefusal, ReservedSpans,
-        CHILD_CNODE_SLOTS, RESERVED_SPAN_CAP,
+        check_window, stage_demand_fits, ClaimSpanRefusal, ReservedSpans, CHILD_CNODE_SLOTS,
+        RESERVED_SPAN_CAP,
     };
     use crate::slot_layout::{
-        DOMAIN_DMA_EVIDENCE_SLOT, DOMAIN_SERVICE_IRQ_NOTIF_SLOT, DOMAIN_SERVICE_REGISTRY_SLOT,
-        SlotSpan,
+        SlotSpan, DOMAIN_DMA_EVIDENCE_SLOT, DOMAIN_SERVICE_IRQ_NOTIF_SLOT,
+        DOMAIN_SERVICE_REGISTRY_SLOT,
     };
     use crate::source_pins::read_anchor;
 
@@ -168,10 +168,7 @@ mod tests {
         // vmm under pt (no ptvblk third window): span 32..111.
         let reserved = ReservedSpans::build(Some((112, 113)), false, None);
         let vmm_pt = span(32, 111);
-        assert_eq!(
-            check_window(span(32, 33), vmm_pt, &reserved, &[]),
-            Ok(())
-        );
+        assert_eq!(check_window(span(32, 33), vmm_pt, &reserved, &[]), Ok(()));
         assert_eq!(
             check_window(span(40, 111), vmm_pt, &reserved, &[span(32, 33)]),
             Ok(())
@@ -188,8 +185,7 @@ mod tests {
         // vblk: window 64..71 inside span 64..71; sync pair 71/72,
         // evidence DmaDomain pinned at DOMAIN_DMA_EVIDENCE_SLOT (73),
         // service band 96..103 all clear.
-        let reserved =
-            ReservedSpans::build(Some((71, 72)), true, Some(DOMAIN_DMA_EVIDENCE_SLOT));
+        let reserved = ReservedSpans::build(Some((71, 72)), true, Some(DOMAIN_DMA_EVIDENCE_SLOT));
         assert_eq!(
             check_window(span(64, 71), span(64, 71), &reserved, &[]),
             Ok(())
@@ -358,12 +354,7 @@ mod tests {
         );
         // Covers 50 AND overlaps a prior window: reports ReservedSlot.
         assert_eq!(
-            check_window(
-                span(45, 55),
-                span(40, 60),
-                &reserved,
-                &[span(50, 52)]
-            ),
+            check_window(span(45, 55), span(40, 60), &reserved, &[span(50, 52)]),
             Err(ClaimSpanRefusal::ReservedSlot(50))
         );
     }
@@ -430,8 +421,7 @@ mod tests {
         for token in [
             // The relocated vmm staging band (36.2 → 832..890; 41-ev
             // → the root-map free top): real demand 3888..3954. /* Re-aim (w9-native-halt-console): +2 slots */
-
-            "stage_span:SlotSpan{base:3888,limit:3964,}" /* Re-aim (merge-w12-virtio-net union): stage_span 3960->3964 — net+pit-rtc union demand 76 */ /* Re-aim (w9-native-halt-console): 3952 -> 3954 */ /* Re-aim (merge-corr-w11-hpet-ioapic): 3954 -> 3956 — hpet/ioapic/insn staged slots */,
+            "stage_span:SlotSpan{base:3888,limit:3967,}", /* Re-aim (w13-guest-oom): 3964 -> 3967 — carrier demand 79 */ /* Re-aim (merge-w12-virtio-net union): stage_span 3960->3964 — net+pit-rtc union demand 76 */ /* Re-aim (w9-native-halt-console): 3952 -> 3954 */ /* Re-aim (merge-corr-w11-hpet-ioapic): 3954 -> 3956 — hpet/ioapic/insn staged slots */
             // tcg staging 465..489 (real demand 9 slots).
             "stage_span:SlotSpan{base:465,limit:490,}",
             // vblk staging 342..399 (real demand 47 slots).
@@ -564,10 +554,7 @@ mod tests {
             "ReservedSlot(u64)",
             "WindowOverlap",
         ] {
-            assert!(
-                src_plain.contains(token),
-                "refusal enum missing: {token}"
-            );
+            assert!(src_plain.contains(token), "refusal enum missing: {token}");
         }
     }
 
@@ -598,7 +585,9 @@ mod tests {
             .find("stage_demand_fits(spec.stage_span,stage_demand)")
             .expect("stage bound in body");
         // Re-aim (w2-choreo-pool-headroom): the TCB retype draws the spec pool.
-        let first_mint = body.find("retype_tcb_from(spec.untyped_source,spec.tcb_slot)").expect("tcb mint");
+        let first_mint = body
+            .find("retype_tcb_from(spec.untyped_source,spec.tcb_slot)")
+            .expect("tcb mint");
         assert!(
             bound_at < first_mint,
             "the staging bound must precede the first minted object"

@@ -141,7 +141,7 @@ mod tests {
         assert_in_order(
             &prov,
             &[
-                "store_radix>12",            // > 4096-page region refused
+                "store_radix>12", // > 4096-page region refused
                 "returnfalse;",
                 "PROVISION_STORE_NEXT.fetch_add", // cursor consumed
                 "provisionstoreslotsexhausted",   // band exhaustion refuse
@@ -172,7 +172,7 @@ mod tests {
             (450, 460, "choreo slots + VFS_READY_NOTIF"),
             (460, 490, "validate windows + tcg staging band"),
             (490, 500, "AGENT_MEM_GRANT_SLOT + vfs mbx + pt + GRANT_STORE + choreo doorbell 499"), // Re-aim (slot-498): M-498-1 — doorbell moved into 499
-            (3888, 3954 /* Re-aim (w9-native-halt-console): +2 — w9 census ELF pages */, "vmm_smoke staging band (41-ev relocation — demand 59 outgrew wedged 832..889; w4-bzimage-consumer +3 ELF pages -> 62; w4-dbg +2 -> 64; w9 +2 -> 66)"),
+            (3888, 3967 /* Re-aim (w13-guest-oom): 3954 -> 3967 — carrier demand 79 (prior: w9-native-halt-console +2) */, "vmm_smoke staging band (41-ev relocation — demand 59 outgrew wedged 832..889; w4-bzimage-consumer +3 ELF pages -> 62; w4-dbg +2 -> 64; w9 +2 -> 66)"),
         ];
         for (lo, hi, name) in occupied {
             assert!(

@@ -120,13 +120,11 @@ mod tests {
     #[test]
     fn tracker_census_and_ledger_row() {
         let ledger = read_anchor(TRACKER);
-        let rows = ledger
-            .lines()
-            .filter(|line| line.starts_with("| "))
-            .count();
+        let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
             rows,
-           565 /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): +2 exp-revoke chain END rows +1 corr END row */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-iommu-multi-device): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (corr-w4-bzimage-consumer): merged union lifts the census to 497 +1 corr END row */, /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+            566, /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): +2 exp-revoke chain END rows +1 corr END row */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-iommu-multi-device): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (corr-w4-bzimage-consumer): merged union lifts the census to 497 +1 corr END row */
+            /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
             "TRACK-U `| ` census drifted"
         );
         let last_row = ledger
@@ -135,8 +133,7 @@ mod tests {
             .last()
             .expect("Track U row");
         assert!(
-            last_row.starts_with("| rev-w4-bzimage-consumer |")
-                || successor_admits(last_row),
+            last_row.starts_with("| rev-w4-bzimage-consumer |") || successor_admits(last_row),
             "last ledger row is not this review's row or an admit"
         );
     }
@@ -146,18 +143,14 @@ mod tests {
     #[test]
     fn lib_rs_admissions() {
         let lib = read_anchor(LIB);
-        assert_eq!(
-            lib.matches("pub mod r_rev_w4_bzimage_consumer;").count(),
-            1
-        );
+        assert_eq!(lib.matches("pub mod r_rev_w4_bzimage_consumer;").count(), 1);
         let last_mod = lib
             .lines()
             .filter(|line| line.trim_start().starts_with("pub mod "))
             .last()
             .unwrap();
         assert!(
-            last_mod == "pub mod r_rev_w4_bzimage_consumer;"
-                || successor_admits(last_mod),
+            last_mod == "pub mod r_rev_w4_bzimage_consumer;" || successor_admits(last_mod),
             "last mod is not this review's decl or an admit"
         );
         for needle in [
@@ -278,33 +271,37 @@ mod tests {
     fn plan_and_zero_table_rederived() {
         let bytes = payload_bytes();
         let bz = BzImage::parse_prefix(&bytes[..4096], FILE_LEN).unwrap();
-        // 96 MiB grant band — the spec's honest budget.
+        // 288 MiB grant band — the spec's honest budget.
+        // Re-aim (w13-guest-oom): 24 -> 72 pool slots; the plan
+        // answers the 256 MiB working-set floor, not the payload need.
         let free = con::PAYLOAD_GRANT_COUNT * 4 * 1024 * 1024;
         let plan = con::plan_layout(&bz, KERNEL_PAGES, INITRD_LEN, INITRD_PAGES, free)
             .expect("pinned pair fits");
-        assert_eq!(plan.ram_size, 0x3400000, "ram_size");
+        assert_eq!(plan.ram_size, 0x10000000, "ram_size");
         assert_eq!(plan.kernel_end_gpa, 0xADA000, "kernel_end");
-        assert_eq!(plan.initrd_gpa, 0x3200000, "initrd_gpa");
-        assert_eq!(plan.initrd_end_gpa, 0x3400000, "initrd_end");
+        assert_eq!(plan.initrd_gpa, 0xFE00000, "initrd_gpa");
+        assert_eq!(plan.initrd_end_gpa, 0x10000000, "initrd_end");
         assert_eq!(plan.initrd_first_slot, KERNEL_PAGES);
         // Refuses instead of clamping when the band can't pay.
-        assert!(con::plan_layout(&bz, KERNEL_PAGES, INITRD_LEN, INITRD_PAGES, 8 * 1024 * 1024)
-            .is_none());
+        assert!(
+            con::plan_layout(&bz, KERNEL_PAGES, INITRD_LEN, INITRD_PAGES, 8 * 1024 * 1024)
+                .is_none()
+        );
         // Zero runs: the complement of authored+staged, whole runs
         // in 4K units — [0,0x7000),[0xA000,0xF0000),[0xF1000,0x100000),
         // [kernel_end,initrd_gpa),[staged_initrd_end,ram). Re-aim
         // (w8-sparse-init-null): the last run resumes at the STAGED
-        // initrd end (0x32C8000), not the leaf-aligned edge — the pad
-        // is e820-usable RAM and must be EPT-backed (the sparse_init
-        // NULL-deref fix).
+        // initrd end (0xFEC8000 — w13-guest-oom re-aim), not the
+        // leaf-aligned edge — the pad is e820-usable RAM and must be
+        // EPT-backed (the sparse_init NULL-deref fix).
         let (runs, n) = con::zero_runs(&plan);
         assert_eq!(n, 5);
         let expected = [
             (0x0u64, 0x7000u64),
             (0xA000, 0xF0000),
             (0xF1000, 0x100000),
-            (0xADA000, 0x3200000),
-            (0x32C_8000, 0x340_0000),
+            (0xADA000, 0xFE0_0000),    // Re-aim (w13-guest-oom)
+            (0xFEC_8000, 0x1000_0000), // Re-aim (w13-guest-oom)
         ];
         let mut total_pages = 0u64;
         for (i, r) in runs.iter().enumerate().take(n) {
@@ -312,12 +309,17 @@ mod tests {
             assert_eq!(r.gpa + r.pages * 4096, expected[i].1, "run {i} end");
             total_pages += r.pages;
         }
-        // 7 + 230 + 15 + 10_022 + 312 = 10,586 pages of zero coverage.
-        // Re-aim (w8-sparse-init-null): +312 — the initrd tail pad run.
-        assert_eq!(total_pages, 10_586, "total zero-page count");
-        // The serial's `zeros=546 (+19x2MiB)` is the leg's leaf split
+        // 7 + 230 + 15 + 62_246 + 312 = 62,810 pages of zero coverage.
+        // Re-aim (w13-guest-oom): the 256 MiB floor grew the interior
+        // run + the initrd tail pad run.
+        assert_eq!(
+            total_pages, 62_810, /* Re-aim (w13-guest-oom) */
+            "total zero-page count"
+        );
+        // The serial's `zeros=858 (+121x2MiB)` is the leg's leaf split
         // on top: per run, 2MiB-aligned interiors emit huge leaves,
         // the slivers emit 4K leaves. Re-derive it.
+        // Re-aim (w13-guest-oom): 858 + 121 for the floored plan.
         let mut small = 0u64;
         let mut huge = 0u64;
         for r in runs.iter().take(n) {
@@ -332,8 +334,14 @@ mod tests {
                 small += r.pages;
             }
         }
-        assert_eq!(small, 858 /* Re-aim (w8-sparse-init-null): +312 — the pad run is a 4K-leaf sliver */, "4K zero leaves");
-        assert_eq!(huge, 19, "2MiB zero leaves (serial +19x2MiB)");
+        assert_eq!(
+            small, 858, /* Re-aim (w13-guest-oom) */
+            "4K zero leaves"
+        );
+        assert_eq!(
+            huge, 121, /* Re-aim (w13-guest-oom) */
+            "2MiB zero leaves (serial +121x2MiB)"
+        );
     }
 
     /// The authored flat-32 entry state matches the 32-bit entry
@@ -397,8 +405,14 @@ mod tests {
         assert_eq!(con::MEMBER_REC_LEN, 56);
         assert_eq!(con::MEMBER_FIRST_OFF, 48);
         assert_eq!(con::PAYLOAD_WINDOW_SLOT, 200);
-        assert_eq!(con::PAYLOAD_GRANT_BASE, 208);
-        assert_eq!(con::PAYLOAD_GRANT_COUNT, 24);
+        assert_eq!(
+            con::PAYLOAD_GRANT_BASE,
+            512 /* Re-aim (w13-guest-oom) */
+        );
+        assert_eq!(
+            con::PAYLOAD_GRANT_COUNT,
+            72 /* Re-aim (w13-guest-oom) */
+        );
         assert_eq!(con::PAYLOAD_INFO_VADDR, 0x6000_0000_0000);
         assert_eq!(con::PAYLOAD_HDR_VADDR, 0x6000_0000_1000);
         // The info-page producer writes the same record shape
@@ -492,22 +506,21 @@ mod tests {
     #[test]
     fn gmem_map_2mib_leg_surface() {
         let flat_space = flat(&read_anchor(SPACE_RS));
-        for needle in [
-            "FRAME_OBJECT_SIZE_BITS_2M",
-            "map_range_typed",
-            "0x20_0000",
-        ] {
+        for needle in ["FRAME_OBJECT_SIZE_BITS_2M", "map_range_typed", "0x20_0000"] {
             assert!(flat_space.contains(needle), "space.rs lost `{needle}`");
         }
         let flat_vm = flat(&read_anchor(VM_RS));
         assert!(
-            flat_vm.contains("MAX_GMEM_MAPPINGS:usize=64"),
+            flat_vm.contains("MAX_GMEM_MAPPINGS:usize=192") /* Re-aim (w13-guest-oom): 64 -> 192 for the 768MiB guest map */,
             "MAX_GMEM_MAPPINGS raise lost"
         );
         // The leg consumes the door through libveridian's
         // gmem_map_range maximal-prefix contract.
         let lv = read_anchor(LIBVERIDIAN_RS);
-        assert!(lv.contains("pub fn gmem_map_range("), "libveridian lost the door");
+        assert!(
+            lv.contains("pub fn gmem_map_range("),
+            "libveridian lost the door"
+        );
     }
 
     /// F-W4BZ-REV-1 (m, expected-red until corr): the u16 worklist
@@ -539,12 +552,11 @@ mod tests {
     #[test]
     fn defect_n_w4bz_rev2_info_bounds_incomplete() {
         let flat = flat(&read_anchor(CONSUMER_RS));
-        let body_at = flat.find("pubfnparse_info_page(").expect("parse_info_page lost");
+        let body_at = flat
+            .find("pubfnparse_info_page(")
+            .expect("parse_info_page lost");
         let body = &flat[body_at..];
-        let end = body
-            .find("//──")
-            .map(|e| body_at + e)
-            .unwrap_or(flat.len());
+        let end = body.find("//──").map(|e| body_at + e).unwrap_or(flat.len());
         let body = &flat[body_at..end];
         let skip_bounded = body.contains("skip>byte_len")
             || body.contains("skip>page_count*4096")

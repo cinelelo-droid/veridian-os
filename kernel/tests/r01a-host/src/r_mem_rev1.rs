@@ -84,8 +84,12 @@ mod tests {
         assert!(report.contains("**REVISE** — 0 critical / 2 major / 2 minor / 3 notes"));
         assert!(report.contains("`0c/2M/2m/3n`"));
         for id in [
-            "F-MEM-REV-1-1", "F-MEM-REV-1-2", "F-MEM-REV-1-3",
-            "F-MEM-REV-1-4", "F-MEM-REV-1-5", "F-MEM-REV-1-6",
+            "F-MEM-REV-1-1",
+            "F-MEM-REV-1-2",
+            "F-MEM-REV-1-3",
+            "F-MEM-REV-1-4",
+            "F-MEM-REV-1-5",
+            "F-MEM-REV-1-6",
             "F-MEM-REV-1-7",
         ] {
             assert!(report.contains(id), "report missing finding {id}");
@@ -120,8 +124,8 @@ mod tests {
         // (The `///` markers survive flat() — assert each line's
         // fragment rather than spanning the comment break.)
         assert!(
-// Re-aim (mem-r1-corr): F-MEM-REV-1-3 resolved — the refusal
-// Re-aim (mem-r1-corr): F-MEM-REV-1-6 resolved — the
+            // Re-aim (mem-r1-corr): F-MEM-REV-1-3 resolved — the refusal
+            // Re-aim (mem-r1-corr): F-MEM-REV-1-6 resolved — the
             vmm.contains("`Registered`ischecked")
                 && vmm.contains("firstsoarecycledroot")
                 && vmm.contains("islive,notdestroyed"),
@@ -133,7 +137,7 @@ mod tests {
         // now carries `generation` and every consult compares
         // (phys, generation). clear_vspace_tombstone is gone.
         assert!(vmm.contains("pubfnregister_vspace_record("));
-// Re-aim (mem-r1-corr): F-MEM-REV-1-1 resolved — register
+        // Re-aim (mem-r1-corr): F-MEM-REV-1-1 resolved — register
         let reg = &vmm[vmm.find("pubfnregister_vspace_record(").unwrap()..];
         assert!(reg.contains("any(|(r,g)|*r==root&&*g>=generation)"));
         assert!(reg.contains("returnNone"));
@@ -148,8 +152,7 @@ mod tests {
         // The decode source names the recycled-phys threat, then
         // authorizes on a phys-valued is_registered anyway.
         assert!(
-            space.contains("arecycledphyswould")
-                && space.contains("stalebinding'sgrant"),
+            space.contains("arecycledphyswould") && space.contains("stalebinding'sgrant"),
             "decode-source stale-grant comment moved"
         );
         assert!(
@@ -162,7 +165,7 @@ mod tests {
         // Re-aim (mem-r1-corr): the four doors now consult generation-
         // exact (`_at` pairs, phys + incarnation).
         let syscall = flat(&read_anchor(SYSCALL));
-// Re-aim (mem-r1-corr): the four doors now consult generation-
+        // Re-aim (mem-r1-corr): the four doors now consult generation-
         assert!(
             syscall.contains(
                 "!crate::mm::vmm::vspace_is_registered_at(vspace_root,vspace_generation,)"
@@ -176,7 +179,7 @@ mod tests {
         let usercopy = flat(&read_anchor(USERCOPY));
         assert!(usercopy.contains("vspace_registration_state_at(vspace_root,vspace_generation)"));
         let helpers = flat(&read_anchor(HELPERS));
-// Re-aim (mem-r1-corr): F-MEM-REV-1-7 resolved — the discard
+        // Re-aim (mem-r1-corr): F-MEM-REV-1-7 resolved — the discard
         assert!(helpers.contains("vspace_registration_state_at(vspace_root,vspace_generation,)"));
     }
 
@@ -194,16 +197,12 @@ mod tests {
 
         // MAP_FRAME decoded arm: the is_registered gate sits before the
         // with_frame_mut hold that performs the map.
-        let map_arm = arm(
-            &syscall,
-            "SYS_VSPACE_MAP_FRAME =>",
-            "SYS_IOPORT_ENABLE =>",
-        );
+        let map_arm = arm(&syscall, "SYS_VSPACE_MAP_FRAME =>", "SYS_IOPORT_ENABLE =>");
         // Re-aim (mem-r1-corr): F-MEM-REV-1-2 resolved — the gate now
         // sits INSIDE the with_frame_mut closure (CAP_SPACE hold),
         // gated on the decoded arm (`frame.rsi != 0`).
         let gate_pos = map_arm
-// Re-aim (mem-r1-corr): F-MEM-REV-1-2 resolved — the gate now
+            // Re-aim (mem-r1-corr): F-MEM-REV-1-2 resolved — the gate now
             .find("vspace_is_registered(target_vspace)")
             .expect("MAP_FRAME gate moved");
         let hold_pos = map_arm
@@ -219,12 +218,14 @@ mod tests {
         // Re-aim (mem-r1-corr): F-MEM-REV-1-2 resolved — CAP_SPACE is
         // taken BEFORE the consult and held across consult + walk.
         let lock_pos = cfg_arm
-// Re-aim (mem-r1-corr): F-MEM-REV-1-2 resolved — CAP_SPACE is
+            // Re-aim (mem-r1-corr): F-MEM-REV-1-2 resolved — CAP_SPACE is
             .find("CAP_SPACE.lock()")
             .expect("TCB_CONFIGURE CAP_SPACE hold moved");
         let consult_pos = cfg_arm
             .find("vspace_is_registered_at(vspace_root, vspace_generation)")
-            .or_else(|| cfg_arm.find("vspace_is_registered_at(\n                        vspace_root,"))
+            .or_else(|| {
+                cfg_arm.find("vspace_is_registered_at(\n                        vspace_root,")
+            })
             .expect("TCB_CONFIGURE consult moved");
         let walk_pos = cfg_arm
             .find("PageTableManager::new_for_process(vspace_root)")
@@ -246,7 +247,7 @@ mod tests {
         // precedes the consult and is held across consult + unmap +
         // free.
         let lock = rel
-// Re-aim (mem-r1-corr): F-MEM-REV-1-2 resolved — CAP_SPACE
+            // Re-aim (mem-r1-corr): F-MEM-REV-1-2 resolved — CAP_SPACE
             .find("CAP_SPACE.lock()")
             .expect("stack-release CAP_SPACE hold moved");
         let consult = rel
@@ -265,7 +266,7 @@ mod tests {
         let edit_pos = destroy.find("PAGE_TABLE_EDIT_LOCK.lock()").unwrap();
         // Re-aim (mem-r1-corr): tombstone is now (root, generation).
         let tomb_pos = destroy
-// Re-aim (mem-r1-corr): tombstone is now (root, generation).
+            // Re-aim (mem-r1-corr): tombstone is now (root, generation).
             .find("note_vspace_destroyed(root, tombstone_generation")
             .unwrap();
         let free_pos = destroy.find("pmm.lock().free(leaf_phys, 0)").unwrap();
@@ -310,7 +311,10 @@ mod tests {
             .find("returnErr(PmmError::DetectorOffline);")
             .unwrap();
         let bitmap_gate = flat_pmm.find("ifself.alloc_map!=0{").unwrap();
-        assert!(offline < bitmap_gate, "refusal must precede the bitmap gate");
+        assert!(
+            offline < bitmap_gate,
+            "refusal must precede the bitmap gate"
+        );
         // The three disable triggers latch detector_disabled.
         assert!(
             flat_pmm.matches("self.detector_disabled=true;").count() >= 3,
@@ -322,7 +326,7 @@ mod tests {
         // Re-aim (mem-r1-corr): F-MEM-REV-1-7 resolved — trait frees
         // honor the Err now (logged, no silent discard).
         assert!(flat_pmm.contains("ifletErr(err)=self.free(frame.start_address(),0){"));
-// Re-aim (mem-r1-corr): F-MEM-REV-1-7 resolved — trait frees
+        // Re-aim (mem-r1-corr): F-MEM-REV-1-7 resolved — trait frees
         assert!(flat_pmm.contains("ifletErr(err)=self.free(frame.start_address(),order){"));
         assert!(!flat_pmm.contains("let_=self.free("));
     }
@@ -338,14 +342,18 @@ mod tests {
         let vmm = read_anchor(VMM);
         // Re-aim (a-mm-corr): update_vspace_affinity is deleted (F-MM-1-1) — the
         // arm now bounds at the next declaration, DestroyVSpaceReport.
-        let reg = arm(&vmm, "pub fn register_vspace_record", "pub struct DestroyVSpaceReport");
-// Re-aim (a-mm-corr): update_vspace_affinity is deleted (F-MM-1-1) — the
+        let reg = arm(
+            &vmm,
+            "pub fn register_vspace_record",
+            "pub struct DestroyVSpaceReport",
+        );
+        // Re-aim (a-mm-corr): update_vspace_affinity is deleted (F-MM-1-1) — the
         // Re-aim (mem-r1-corr): F-MEM-REV-1-4 resolved — the tombstone
         // is one-way: a `(root, g >= generation)` ring entry refuses
         // registration outright; a re-issued phys registers only as a
         // NEW generation (birth minted when generation == 0).
         assert!(reg.contains("*slot = Some(VSpaceRecord"));
-// Re-aim (mem-r1-corr): F-MEM-REV-1-4 resolved — the tombstone
+        // Re-aim (mem-r1-corr): F-MEM-REV-1-4 resolved — the tombstone
         assert!(reg.contains(".any(|(r, g)| *r == root && *g >= generation)"));
         assert!(!reg.contains("clear_vspace_tombstone"));
         assert!(
@@ -380,26 +388,28 @@ mod tests {
         assert!(tomb_pos < first_free, "tombstone must precede the frees");
         assert!(tomb_pos < err_pos && err_pos < root_free);
         assert_eq!(
-// Re-aim (mem-r1-corr-merge): merged count 143,071.
-// Re-aim (virt-r1-corr-merge): merged recount 143,377
-// Re-aim (arch-r1-corr): arch-r1-corr +139/+2-unsafe →
-// Re-aim (a-boot-corr-merge): a-boot-corr +209/−1-unsafe →
-// Re-aim (a-ulib-corr-merge): a-ulib-corr +245/+1-unsafe →
-// Re-aim (a-comp-corr-merge): a-comp-corr +126/+0-unsafe →
-// Re-aim (boot-r1-corr): boot-r1-corr +3/+0-unsafe →
-// Re-aim (comp-r1-corr): comp-r1-corr +50/+0-unsafe →
-// Re-aim (ulib-r1-corr, merged): comp-r1-corr +50 →144,149
-// Re-aim (a-sys-corr): +115/+0-unsafe → 144,330 / 558 (the
-// Re-aim (a-ipc-corr-merge): a-ipc-corr +430/+2-unsafe over
-// Re-aim (ipc-r1-corr): the F-IPC-REV-1-1 chained-pick
-// Re-aim (a-vmm-corr): +325/+5-unsafe → 145,088 / 564 (the
-// Re-aim (a-cnode-corr): +248 LoC over the a-vmm-corr merge —
-// Re-aim (cnode-r1-corr): +19 comment lines on the F-CNODE-1-5
-// Re-aim (tcb-r1-corr): +86 sched/scheduler (the demote-arm
-// Re-aim (merged): cnode-r1 +19 + tcb-r1-corr +86 → 145,933.
-// Re-aim (a-iommu-corr): the IOMMU corrective's +489 LoC /
-// Re-aim (a-lo-corr merge): -153 object/ +165 elsewhere →
-            destroy.matches("huge leaf in user half (unsupported)").count(),
+            // Re-aim (mem-r1-corr-merge): merged count 143,071.
+            // Re-aim (virt-r1-corr-merge): merged recount 143,377
+            // Re-aim (arch-r1-corr): arch-r1-corr +139/+2-unsafe →
+            // Re-aim (a-boot-corr-merge): a-boot-corr +209/−1-unsafe →
+            // Re-aim (a-ulib-corr-merge): a-ulib-corr +245/+1-unsafe →
+            // Re-aim (a-comp-corr-merge): a-comp-corr +126/+0-unsafe →
+            // Re-aim (boot-r1-corr): boot-r1-corr +3/+0-unsafe →
+            // Re-aim (comp-r1-corr): comp-r1-corr +50/+0-unsafe →
+            // Re-aim (ulib-r1-corr, merged): comp-r1-corr +50 →144,149
+            // Re-aim (a-sys-corr): +115/+0-unsafe → 144,330 / 558 (the
+            // Re-aim (a-ipc-corr-merge): a-ipc-corr +430/+2-unsafe over
+            // Re-aim (ipc-r1-corr): the F-IPC-REV-1-1 chained-pick
+            // Re-aim (a-vmm-corr): +325/+5-unsafe → 145,088 / 564 (the
+            // Re-aim (a-cnode-corr): +248 LoC over the a-vmm-corr merge —
+            // Re-aim (cnode-r1-corr): +19 comment lines on the F-CNODE-1-5
+            // Re-aim (tcb-r1-corr): +86 sched/scheduler (the demote-arm
+            // Re-aim (merged): cnode-r1 +19 + tcb-r1-corr +86 → 145,933.
+            // Re-aim (a-iommu-corr): the IOMMU corrective's +489 LoC /
+            // Re-aim (a-lo-corr merge): -153 object/ +165 elsewhere →
+            destroy
+                .matches("huge leaf in user half (unsupported)")
+                .count(),
             3,
             "the post-tombstone Err-arm census drifted"
         );
@@ -418,9 +428,14 @@ mod tests {
     fn rev1_6_r01e_diagnostic_door_anchors() {
         let sched = read_anchor(SCHED);
         assert!(sched.contains("#[cfg(feature = \"r01e-tcb-pf-diagnostic\")]"));
-        let diag = arm(&sched, "pub fn r01e_trace_tcb", "#[cfg(not(feature = \"r01e-tcb-pf-diagnostic\"))]");
+        let diag = arm(
+            &sched,
+            "pub fn r01e_trace_tcb",
+            "#[cfg(not(feature = \"r01e-tcb-pf-diagnostic\"))]",
+        );
         assert_eq!(
-            diag.matches("PageTableManager::new_for_process(vspace)").count(),
+            diag.matches("PageTableManager::new_for_process(vspace)")
+                .count(),
             2,
             "the diagnostic's stored-root walk drifted"
         );
@@ -448,14 +463,14 @@ mod tests {
         // conflicting merged-HEAD recounts collapse to the one
         // honest cell.
         assert!(r42_6.contains("142,408 LoC / 557 unsafe / 132 asm"));
-// Re-aim (mem-r1-corr): F-MEM-REV-1-7 resolved — the three
+        // Re-aim (mem-r1-corr): F-MEM-REV-1-7 resolved — the three
         assert!(r42_6.contains("collapse to the one honest row"));
 
         let audit = read_anchor(AUDIT_PINS);
         // Re-aim (mem-r1-corr): the F-MEM-1-5 pin was renamed to match
         // what it actually asserts (post-corrective ordering).
         assert!(audit.contains("fn f_mem_1_5_frame_arm_post_corrective_ordering"));
-// Re-aim (mem-r1-corr): the F-MEM-1-5 pin was renamed to match
+        // Re-aim (mem-r1-corr): the F-MEM-1-5 pin was renamed to match
         assert!(audit.contains("Re-aim (cap-r1-corr)"));
         let flat_audit = flat(&audit);
         assert!(
@@ -489,8 +504,10 @@ mod tests {
 
         // Door 1 — UNMAP: per-record tri-state inside with_frame_mut.
         let unmap = arm(&syscall, "SYS_FRAME_UNMAP =>", "SYS_FRAME_PROTECT =>");
-        assert!(unmap.contains("vspace_registration_state_at(
-                        mapping.vspace_root,"));
+        assert!(unmap.contains(
+            "vspace_registration_state_at(
+                        mapping.vspace_root,"
+        ));
         assert!(unmap.contains("VSpaceRegistration::Destroyed"));
         assert!(unmap.contains("VSpaceRegistration::NeverRegistered"));
         assert!(unmap.contains("mapping.vspace_root != crate::mm::vmm::active_pml4()"));
@@ -498,14 +515,16 @@ mod tests {
 
         // Door 2 — PROTECT: tri-state + exemption + expect-verify.
         let protect = arm(&syscall, "SYS_FRAME_PROTECT =>", "SYS_CSPACE_ROOT_RADIX =>");
-        assert!(protect.contains("vspace_registration_state_at(
-                        mapping.vspace_root,"));
+        assert!(protect.contains(
+            "vspace_registration_state_at(
+                        mapping.vspace_root,"
+        ));
         assert!(protect.contains("mapping.vspace_root == crate::mm::vmm::active_pml4()"));
         let flat_protect = flat(protect);
         // Re-aim (a-mm-corr): F-MM-1-8 — the two-hold unmap→map pair
         // is one conditional re-protect under a single edit hold.
         assert!(flat_protect.contains("reprotect_page_expect"));
-// Re-aim (a-mm-corr): F-MM-1-8 — the two-hold unmap→map pair
+        // Re-aim (a-mm-corr): F-MM-1-8 — the two-hold unmap→map pair
         assert!(!flat_protect.contains("vmm.unmap_page_expect(mapped_virt"));
 
         // Door 3 — TCB_CONFIGURE: one gate covering both r10 legs.
@@ -537,8 +556,12 @@ mod tests {
         let consumer = flat(&read_anchor(CONSUMER));
         assert!(consumer.contains("crate::mm::vmm::register_vspace_record(vspace,root_cap.object_handle(),vspace_handle.generation,)"));
         let kloader = flat(&read_anchor(KLOADER));
-        assert!(kloader.contains("register_vspace_record(pml4_frame,cspace_root.object_handle(),0);"));
-        assert!(flat_sys.contains("register_created_vspace(handle.root,caller_root,handle.generation)"));
+        assert!(
+            kloader.contains("register_vspace_record(pml4_frame,cspace_root.object_handle(),0);")
+        );
+        assert!(
+            flat_sys.contains("register_created_vspace(handle.root,caller_root,handle.generation)")
+        );
     }
 
     // ── Verified-good: unmap_page_expect shape ──────────────────────
@@ -553,14 +576,20 @@ mod tests {
         assert!(f.contains("PAGE_TABLE_EDIT_LOCK.lock()"));
         assert!(f.contains("unsafe {"));
         // phys-match before clear at each of the three leaf arms.
-        assert_eq!(f.matches("return Ok(ExpectUnmap::PhysMismatch(phys))").count(), 3);
+        assert_eq!(
+            f.matches("return Ok(ExpectUnmap::PhysMismatch(phys))")
+                .count(),
+            3
+        );
         assert_eq!(f.matches("ExpectUnmap::Unmapped(phys)").count(), 3);
         assert!(f.contains("entries[pdpt_idx] = 0;"));
         assert!(f.contains("entries[pd_idx] = 0;"));
         assert!(f.contains("entries[pt_idx] = 0;"));
         let flat_f = flat(f);
         // PhysMatch precedes clear on every arm (flat order check).
-        let first_mismatch = flat_f.find("returnOk(ExpectUnmap::PhysMismatch(phys))").unwrap();
+        let first_mismatch = flat_f
+            .find("returnOk(ExpectUnmap::PhysMismatch(phys))")
+            .unwrap();
         let first_clear = flat_f.find("pdpt.entries[pdpt_idx]=0;").unwrap();
         assert!(first_mismatch < first_clear);
         // Shootdown inside the same hold.
@@ -588,9 +617,7 @@ mod tests {
             "the copy ordering lock<consult<flag<store broke"
         );
         let flat_body = flat(body);
-        assert!(flat_body.contains(
-            "PageFlags::WRITABLE.bits()|PageFlags::USER.bits()"
-        ));
+        assert!(flat_body.contains("PageFlags::WRITABLE.bits()|PageFlags::USER.bits()"));
         assert!(flat_body.contains("returnErr(UserCopyError::NotWritable);"));
         assert!(flat_body.contains("inspect_page(VirtAddr::new(vaddr))"));
         // The exemption: caller's own running root.
@@ -608,8 +635,8 @@ mod tests {
         ));
         // mark_frames/frames_marked_allocated remain bitmap-gated.
         assert!(pmm.contains("fnmark_frames(&mutself,addr:u64,frames:usize,allocated:bool){ifself.alloc_map==0{return;}"));
-            // finalize_detector early-return arms.
-            assert!(pmm.contains("self.detector_disabled||self.managed_count==0||self.alloc_map!=0"));
+        // finalize_detector early-return arms.
+        assert!(pmm.contains("self.detector_disabled||self.managed_count==0||self.alloc_map!=0"));
         // The re-aimed lenient host test now expects the refusal.
         let host = flat(&read_anchor(PMM_HOST));
         assert!(host.contains("Err(crate::mm_s7a::pmm::PmmError::DetectorOffline)"));
@@ -664,9 +691,7 @@ mod tests {
                     let bytes = std::fs::read(&p).expect("rs unreadable");
                     loc += bytes.iter().filter(|&&b| b == b'\n').count();
                     for line in bytes.split(|&b| b == b'\n') {
-                        let has = |needle: &[u8]| {
-                            line.windows(needle.len()).any(|w| w == needle)
-                        };
+                        let has = |needle: &[u8]| line.windows(needle.len()).any(|w| w == needle);
                         if has(b"unsafe fn") || has(b"unsafe {") || has(b"unsafe impl") {
                             unsafe_lines += 1;
                         }
@@ -739,8 +764,14 @@ mod tests {
         assert_eq!(
             (files, loc, unsafe_lines, asm_lines),
             // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-           (248, 160_170 /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,170 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC / +4 unsafe) fused onto integ 158,670/633 */ /* Re-aim (w9-native-halt-console): +186 kernel/src LoC — vm.rs inject-door consumption + vmxrun 0x4016 + census legs */ /* Re-aim (w9-native-halt-console): +4 unsafe — vmxrun unsafe vmwrite block */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr-iommu kernel legs fused at merged tip */ /* Re-aim (w7-linux-guest-init): +158 kernel/src LoC — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): 160_265 -> 160_153 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */ /* Re-aim (w4-bzimage-consumer): +193 — vmx/vmxrun guest-PDPTR/CR0-write machinery */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */ /* Re-aim (class3-r1-corr): +43 kernel/src LoC */ /* Re-aim (merge class-2-r3): recount at merged tip — class3 149,011 + class2-r3 +111 -> 149,122 */ /* Re-aim (class2-r3-corr): +111 kernel/src LoC 149,011 -> 149,122 */ /* Re-aim (merge class-2): recount at merged tip */ /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */ /* Re-aim (class2-r2-corr): +92 kernel/src LoC 148,868 -> 148,960 */ /* Re-aim (a-class2-corr): +115 kernel/src LoC 148,753 -> 148,868 */ /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */ /* Re-aim (w2-sharedframe-d1): +967 kernel/src LoC */ /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 sharedframe_map huge leg + test_create_frame_2m + abi twins */ /* Re-aim (w7-linux-guest-init): +12 unsafe — vmx.rs/vmxrun.rs linux-guest-init legs */ , 638 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-corr-ipc-fase2): union unsafe twins */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */, 141 /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */) /* Re-aim (w4-bzimage-consumer): +11 unsafe — vmx/vmxrun */ /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,561 */, /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-mm-corr) */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ // Re-aim (a-plat-corr+pci-r1-corr merged): 160_265 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC). Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624. // Re-aim (init-r1-corr): +30 kernel/src LoC — 147,854 -> 147,854 /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */ /* Re-aim (class3-corr): +18 kernel/src LoC 148,993 -> 149,011 (retained-record + timer-arm edits) */ /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 160_265 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 160_265 -> 160_265 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (ipc-fase1): +5 unsafe */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs */ /* Re-aim (ipc-fase1): +1 file kernel/src/ipc/buffer.rs, +1_131 kernel/src LoC, +5 unsafe — IPC-FASE1 buffer/window/checked-ops/deposit-plan */ /* Re-aim (w9-native-halt-console): +186 kernel/src LoC — vm.rs inject doors + vmxrun 0x4016 consume */ /* Re-aim (w9-native-halt-console): +4 unsafe — vmxrun unsafe vmwrite block */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
-                       "the post-a-iommu-corr merged recount cells drifted"
+            (
+                248,
+                160_188, /* Re-aim (w13-guest-oom): kernel/src recount 160_170 -> 160_188 -- lane legs vm.rs (MAX_GMEM_MAPPINGS + map_leaf print), vmx.rs (pd-ps refusal print), syscall/mod.rs (OOM payload), cap/space.rs (probe-and-stop carve) */ /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,146 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC / +4 unsafe) fused onto integ 158,670/633 */ /* Re-aim (w9-native-halt-console): +186 kernel/src LoC — vm.rs inject-door consumption + vmxrun 0x4016 + census legs */ /* Re-aim (w9-native-halt-console): +4 unsafe — vmxrun unsafe vmwrite block */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr-iommu kernel legs fused at merged tip */ /* Re-aim (w7-linux-guest-init): +158 kernel/src LoC — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): 160_265 -> 160_153 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */ /* Re-aim (w4-bzimage-consumer): +193 — vmx/vmxrun guest-PDPTR/CR0-write machinery */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */ /* Re-aim (class3-r1-corr): +43 kernel/src LoC */ /* Re-aim (merge class-2-r3): recount at merged tip — class3 149,011 + class2-r3 +111 -> 149,122 */ /* Re-aim (class2-r3-corr): +111 kernel/src LoC 149,011 -> 149,122 */ /* Re-aim (merge class-2): recount at merged tip */ /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */ /* Re-aim (class2-r2-corr): +92 kernel/src LoC 148,868 -> 148,960 */ /* Re-aim (a-class2-corr): +115 kernel/src LoC 148,753 -> 148,868 */ /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */ /* Re-aim (w2-sharedframe-d1): +967 kernel/src LoC */ /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 sharedframe_map huge leg + test_create_frame_2m + abi twins */ /* Re-aim (w7-linux-guest-init): +12 unsafe — vmx.rs/vmxrun.rs linux-guest-init legs */
+                638, /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-corr-ipc-fase2): union unsafe twins */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */
+                141  /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */
+            ), /* Re-aim (w4-bzimage-consumer): +11 unsafe — vmx/vmxrun */ /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,561 */
+            /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-mm-corr) */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ // Re-aim (a-plat-corr+pci-r1-corr merged): 160_265 -> 146,647 -> 146,670 -> 147,380 (plat-wire-1: +710 kernel/src LoC). Re-aim (plat-wire-r1-corr): +91 kernel/src LoC — 147,380 -> 147,471 — Re-aim (plat-wire-2): +153 kernel/src LoC — 147,471 -> 147,624. // Re-aim (init-r1-corr): +30 kernel/src LoC — 147,854 -> 147,854 /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */ /* Re-aim (class3-corr): +18 kernel/src LoC 148,993 -> 149,011 (retained-record + timer-arm edits) */ /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 160_265 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 160_265 -> 160_265 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (ipc-fase1): +5 unsafe */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs */ /* Re-aim (ipc-fase1): +1 file kernel/src/ipc/buffer.rs, +1_131 kernel/src LoC, +5 unsafe — IPC-FASE1 buffer/window/checked-ops/deposit-plan */ /* Re-aim (w9-native-halt-console): +186 kernel/src LoC — vm.rs inject doors + vmxrun 0x4016 consume */ /* Re-aim (w9-native-halt-console): +4 unsafe — vmxrun unsafe vmwrite block */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+            "the post-a-iommu-corr merged recount cells drifted"
         );
         // The pins carry the same constants.
         let r42_2 = read_anchor(R42_2);
@@ -802,26 +833,27 @@ mod tests {
         assert!(tracker.contains("## U-ledger"));
         let mut rows: Vec<&str> = tracker
             .lines()
-            .filter(|l| l.starts_with("| ") && !l.contains("Step |") )
+            .filter(|l| l.starts_with("| ") && !l.contains("Step |"))
             .collect();
         rows.retain(|l| !l.starts_with("|-"));
         // Re-aim (a-virt-corr-merge): successor lanes may append —
         // position + successor-family whitelist.
         let pos = rows
-// Re-aim (a-virt-corr-merge): successor lanes may append —
+            // Re-aim (a-virt-corr-merge): successor lanes may append —
             .iter()
-            .position(|l| l.starts_with("| mem-rev-1 |") )
+            .position(|l| l.starts_with("| mem-rev-1 |"))
             .expect("the mem-rev-1 ledger row is missing");
 
         assert_eq!(
             rows.iter()
-                .filter(|l| l.starts_with("| mem-rev-1 |") )
+                .filter(|l| l.starts_with("| mem-rev-1 |"))
                 .count(),
             1,
             "mem-rev-1 row duplicated"
         );
         for next_row in &rows[pos + 1..] {
-            assert!( next_row.starts_with("| mm-rev-1 |") || next_row.starts_with("| a-mm-rev-corr |") || next_row.starts_with("| mm-rrc-rev-1 |") || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (mm-rev-1) */ ||
+            assert!(
+                next_row.starts_with("| mm-rev-1 |") || next_row.starts_with("| a-mm-rev-corr |") || next_row.starts_with("| mm-rrc-rev-1 |") || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (mm-rev-1) */ ||
                     // Re-aim (llm-rev-1): the review lane's `| llm-`
                     // family row lands at END — admitted here.
                     // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |`
@@ -966,17 +998,21 @@ mod tests {
 
  || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| U34 |") || next_row.starts_with("| U35 |") || next_row.starts_with("| rev-class-1 |") || next_row.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ || next_row.starts_with("| G24 |") /* Re-aim (merge class-rev-1) */
                 || next_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || next_row.starts_with("| U2 |") || next_row.starts_with("| wave-4-rev |") || next_row.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */ || next_row.starts_with("| G25 |") 
-                || next_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || next_row.starts_with("| U2 |") || next_row.starts_with("| wave-4-rev |") || next_row.starts_with("| U37 |") || next_row.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || crate::successor_admits(next_row.trim()) /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (merge class-rrc) */|| next_row.starts_with("| w7-linux-guest-init |") || next_row.starts_with("| rev-w7-linux-guest-init |") || next_row.starts_with("| corr-w7-linux-guest-init |") || next_row.starts_with("| w8-dma-bind-widen |") || next_row.starts_with("| rev-w8-dma-bind-widen |") || next_row.starts_with("| corr-w8-dma-bind-widen |") || next_row.starts_with("| ipc-fase0 |") || next_row.starts_with("| rev-ipc-fase0 |") || next_row.starts_with("| corr-ipc-fase0 |") /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */,
-                    "an unexpected U-ledger row follows mem-rev-1: {next_row:?}"
-    );
+                || next_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || next_row.starts_with("| U2 |") || next_row.starts_with("| wave-4-rev |") || next_row.starts_with("| U37 |") || next_row.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || crate::successor_admits(next_row.trim()) /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (merge class-rrc) */|| next_row.starts_with("| w7-linux-guest-init |") || next_row.starts_with("| rev-w7-linux-guest-init |") || next_row.starts_with("| corr-w7-linux-guest-init |") || next_row.starts_with("| w8-dma-bind-widen |") || next_row.starts_with("| rev-w8-dma-bind-widen |") || next_row.starts_with("| corr-w8-dma-bind-widen |") || next_row.starts_with("| ipc-fase0 |") || next_row.starts_with("| rev-ipc-fase0 |") || next_row.starts_with("| corr-ipc-fase0 |"), /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */
+                "an unexpected U-ledger row follows mem-rev-1: {next_row:?}"
+            );
         }
         // The sidecar exists and carries its fields.
         let sidecar_path = repo_root().join(SIDECAR);
         assert!(sidecar_path.exists(), "mem-rev-1 sidecar missing");
         let sidecar = std::fs::read_to_string(&sidecar_path).expect("sidecar unreadable");
         for field in [
-            "VERDICT:", "REVISE", "0c/2M/2m/3n", "F-MEM-REV-1-1",
-            "SUITE RESULT:", "ABI FREEZE:",
+            "VERDICT:",
+            "REVISE",
+            "0c/2M/2m/3n",
+            "F-MEM-REV-1-1",
+            "SUITE RESULT:",
+            "ABI FREEZE:",
         ] {
             assert!(sidecar.contains(field), "sidecar missing `{field}`");
         }

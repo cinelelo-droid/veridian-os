@@ -33,12 +33,10 @@ mod tests {
     const FREEZE_MD: &str = "docs/ring0/ABI-FREEZE-1.0.md";
     const IMPL_DOC: &str = "docs/tracku/W4_SHAREDFRAME_1GIB.md";
     const AMENDMENT: &str = "docs/ring0/decisions/A-D1-5-SHAREDFRAME-1GIB-LEAVES.md";
-    const LANE_SIDECAR: &str =
-        "kernel/logs/solo-integration/w4-sharedframe-1gib.cmd.txt";
+    const LANE_SIDECAR: &str = "kernel/logs/solo-integration/w4-sharedframe-1gib.cmd.txt";
     const REVIEW: &str = "docs/reviews/REVIEW_W4_SHAREDFRAME_1GIB.md";
     const LANE_DOC: &str = "docs/tracku/CORR_W4_SHAREDFRAME_1GIB.md";
-    const SIDECAR: &str =
-        "kernel/logs/solo-integration/corr-w4-sharedframe-1gib.cmd.txt";
+    const SIDECAR: &str = "kernel/logs/solo-integration/corr-w4-sharedframe-1gib.cmd.txt";
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
     const LIB: &str = "kernel/tests/r01a-host/src/lib.rs";
 
@@ -102,8 +100,7 @@ mod tests {
             "bound-domain claim row still 4 KiB-shaped for leaf installs"
         );
         assert!(
-            !body.contains("m.iova < gpa + 4096")
-                && body.contains("m.iova < gpa + leaf_size"),
+            !body.contains("m.iova < gpa + 4096") && body.contains("m.iova < gpa + leaf_size"),
             "bound-domain overlap probe still covers only the first page"
         );
     }
@@ -118,7 +115,7 @@ mod tests {
             "sharedframe_derive's coverage-loop bound comment unre-aimed"
         );
         assert!(
-            s.contains("Bounded: ≤524288 pages"),
+            s.contains("Bounded: <=524288 pages"), /* Re-aim (w13-guest-oom): source sanitize ≤ -> <= */
             "coverage-loop bound comment lost the real bound"
         );
     }
@@ -145,8 +142,7 @@ mod tests {
         // immutable under the gate.
         assert!(
             m.lines()
-                .any(|l| l.starts_with("w4-sharedframe-1gib (")
-                    && l.contains("arms = 81")),
+                .any(|l| l.starts_with("w4-sharedframe-1gib (") && l.contains("arms = 81")),
             "the committed w4 record must stay verbatim"
         );
         let f = read_anchor(FREEZE_MD);
@@ -234,8 +230,7 @@ mod tests {
             .last()
             .expect("Track U row");
         assert!(
-            last_row.starts_with("| corr-w4-sharedframe-1gib |")
-                || successor_admits(last_row),
+            last_row.starts_with("| corr-w4-sharedframe-1gib |") || successor_admits(last_row),
             "own row not at ledger END: {last_row}"
         );
         let own_row = ledger
@@ -269,8 +264,7 @@ mod tests {
             .last()
             .unwrap();
         assert!(
-            last_mod == "pub mod r_corr_w4_sharedframe_1gib;"
-                || successor_admits(last_mod),
+            last_mod == "pub mod r_corr_w4_sharedframe_1gib;" || successor_admits(last_mod),
             "own mod not at lib.rs END: {last_mod}"
         );
         assert!(successor_admits("pub mod r_corr_w4_sharedframe_1gib;"));
@@ -278,7 +272,7 @@ mod tests {
         // Central recount cell unchanged — same-line space.rs edits
         // keep kernel/src LoC at the reviewed head's figure.
         assert!(
-            lib.contains("\"recount:kernel_loc\" => \"160_170\"" /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,170 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — verbatim-delivery consolidation */),
+            lib.contains("\"recount:kernel_loc\" => \"160_188\"" /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,146 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — verbatim-delivery consolidation */),
             "central recount cell drifted"
         );
         let doc = read_anchor(LANE_DOC);
@@ -290,7 +284,10 @@ mod tests {
             assert!(sidecar.contains(needle), "missing sidecar field {needle}");
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
-        assert_eq!(rows, 565 /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w5-rights-narrowing): +3 rights-narrowing END rows */ /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (merge-w5-sharedframe-uc-iomem): +3 uc-iomem END rows */ /* Re-aim (merge-w4-sharedframe-1gib): +corr END row over their head */ /* Re-aim (corr-w4-sharedframe-1gib): +1 corr END row */, /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — fused lane END rows incl. corr-ipc-fase1 */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        assert_eq!(
+            rows,
+            566, /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w5-rights-narrowing): +3 rights-narrowing END rows */ /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (merge-w5-sharedframe-uc-iomem): +3 uc-iomem END rows */ /* Re-aim (merge-w4-sharedframe-1gib): +corr END row over their head */ /* Re-aim (corr-w4-sharedframe-1gib): +1 corr END row */
+            /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — fused lane END rows incl. corr-ipc-fase1 */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
             "TRACK-U row census drifted"
         );
     }

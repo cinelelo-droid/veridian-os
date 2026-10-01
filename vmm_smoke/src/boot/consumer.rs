@@ -13,11 +13,13 @@ use super::{ACPI_GPA, GDT_GPA, KERNEL_GPA, ZPAGE_GPA};
 
 /// Child CNode slot the payload window CNode cap lands at.
 pub const PAYLOAD_WINDOW_SLOT: u64 = 200;
-/// First child slot of the untyped grant band.
-pub const PAYLOAD_GRANT_BASE: u64 = 208;
+/// First child slot of the untyped grant band — w13-guest-oom: the
+/// band relocated from 208 (the zero-window/work/authored machinery
+/// at 240+ fences a count larger than 32 at the old base).
+pub const PAYLOAD_GRANT_BASE: u64 = 512;
 /// Untyped caps granted this profile (the whole ADAPTER pool — vmm
 /// spawns first, the assistant's `mem_grant` is behind it).
-pub const PAYLOAD_GRANT_COUNT: u64 = 24;
+pub const PAYLOAD_GRANT_COUNT: u64 = 72;
 /// Read-only info page — `DomainPayloadInfo` image, 4 KiB.
 pub const PAYLOAD_INFO_VADDR: usize = 0x6000_0000_0000;
 /// Read-only file page 0 of member 0 (the bzImage boot-protocol
@@ -139,6 +141,16 @@ pub fn parse_info_page(page: &[u8; 4096]) -> Option<InfoView> {
 /// reach `pref_address + init_size` (and trivially the staged end).
 pub const RAM_ALIGN: u64 = 4 * 1024 * 1024;
 
+/// Guest-RAM floor (256 MiB): the plan must carry the guest's working
+/// set — kernel image + initramfs + page tables + slab + userspace —
+/// not just the staged spans. w13-guest-oom: a plan sized to the
+/// payload `need` alone landed the Alpine guest at 52 MiB e820 RAM
+/// (~16 MiB managed after kernel reservations) and its page allocator
+/// deadlocked at t+248s guest-time; the floor is the honest bound the
+/// 72-slot grant band carries end-to-end (~2722 staged pages + ~750
+/// zero/window/object caps inside 288 MiB of pool room).
+pub const GUEST_RAM_FLOOR: u64 = 256 * 1024 * 1024;
+
 /// The honest RAM plan for this payload pair — derived, not fixed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GpaPlan {
@@ -182,10 +194,13 @@ pub fn plan_layout(
     let kernel_end = KERNEL_GPA as u64 + kernel_pages * 4096;
     let initrd_end_len = initrd_pages * 4096;
     // The kernel's own bound: whichever of preferred-address+init_size
-    // or the staged end is larger; plus the initrd band on top.
+    // or the staged end is larger; plus the initrd band on top. The
+    // working-set floor rides above that: the guest needs room for its
+    // own allocator, not just the committed spans — a plan at the
+    // payload need alone deadlocks its page allocator (w13-guest-oom).
     let need = core::cmp::max(bz.pref_address() + u64::from(bz.init_size()), kernel_end);
     let need = need + initrd_end_len;
-    let ram_size = need.div_ceil(RAM_ALIGN) * RAM_ALIGN;
+    let ram_size = core::cmp::max(need.div_ceil(RAM_ALIGN) * RAM_ALIGN, GUEST_RAM_FLOOR);
     // corr F-W4BZ-REV-6: the flat-32 entry plan only holds for a
     // 64-bit bzImage that loads at KERNEL_GPA — refuse a header that
     // asks otherwise rather than staging it at the wrong gpa.
@@ -646,8 +661,8 @@ pub fn cpuid_result(leaf: u32, _subleaf: u32) -> (u64, u64, u64, u64) {
                 _ => (0, 0, 0, 0),
             }
         }
-        7 => {
 
+        7 => {
             // EBX: FSGSBASE BMI1 BMI2 SMEP — the kernel probes these
             // for the low-level feature word. INVPCID stays out of
             // the advertised word (the carrier has no INVPCID
@@ -704,7 +719,7 @@ pub fn cpuid_result(leaf: u32, _subleaf: u32) -> (u64, u64, u64, u64) {
             (w(0), w(4), w(8), w(12))
         }
         0x8000_0006 => (0, 0, 0x0400_0840, 0), // L2: 1 MB, 8-way, 64B line.
-        0x8000_0007 => (0, 0, 0, 1 << 8), // EDX bit 8 — invariant TSC.
+        0x8000_0007 => (0, 0, 0, 1 << 8),      // EDX bit 8 — invariant TSC.
         0x8000_0008 => (0x0000_3028, 0, 0, 0), // phys 48 / virt 40.
         _ => (0, 0, 0, 0),
     }
@@ -1202,8 +1217,8 @@ pub const TSS_LIMIT: u64 = 0x67;
 pub const MAX_CONSUMER_EXITS: u64 = 4_000_000;
 /// EPT-violation log cap — the first few faults name the wedge.
 pub const MAX_EPT_LOG: u64 = 16;
-/// Consumer-owned root slots above the grant band (window cnode is
-/// 200, grants 208..232 — these stay below/above per ADR-0005).
+/// Consumer-owned root slots (window cnode is 200, the grant band is
+/// 512..584 — these stay below/above per ADR-0005).
 pub const ZERO_WIN_SLOT_BASE: u64 = 240;
 /// Radix-12 zero-window cnodes — three cover ~50 MiB of guest zeros.
 pub const ZERO_WIN_COUNT: u64 = 4;

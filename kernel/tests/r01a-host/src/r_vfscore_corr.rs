@@ -156,7 +156,11 @@ mod tests {
         );
         // Ownership rule documented on MountRegistry::free.
         let mount = read_anchor(MOUNT);
-        let free_doc = between(&mount, "/// Free the mount entry identified", "pub fn free(");
+        let free_doc = between(
+            &mount,
+            "/// Free the mount entry identified",
+            "pub fn free(",
+        );
         assert!(
             free_doc.contains("owned"),
             "MountRegistry::free lost the ownership rule"
@@ -205,8 +209,12 @@ mod tests {
             "Region::contains lost the checked region bound"
         );
         assert!(
-            !between(&read_anchor(MEMORY), "fn contains(&self, addr: u64, size: u32)", "}\n}\n\n//")
-                .contains("wrapping_add"),
+            !between(
+                &read_anchor(MEMORY),
+                "fn contains(&self, addr: u64, size: u32)",
+                "}\n}\n\n//"
+            )
+            .contains("wrapping_add"),
             "Region::contains still wraps"
         );
     }
@@ -268,8 +276,7 @@ mod tests {
         );
         let body = between(&path, "pub fn strip_prefix(", "///");
         assert!(
-            body.contains("self.components().skip(skip)")
-                || body.contains("components().skip("),
+            body.contains("self.components().skip(skip)") || body.contains("components().skip("),
             "strip_prefix lost the component-wise skip"
         );
         assert!(
@@ -283,7 +290,11 @@ mod tests {
     #[test]
     fn f8_unregister_driver_checks_live_handles() {
         let srv = read_anchor(SERVER);
-        let body = between(&srv, "pub fn unregister_driver(", "/// Borrow a driver by id.");
+        let body = between(
+            &srv,
+            "pub fn unregister_driver(",
+            "/// Borrow a driver by id.",
+        );
         assert!(
             body.contains("open_count() > 0"),
             "unregister_driver lost the live-handle check"
@@ -325,12 +336,20 @@ mod tests {
             fd.contains("pub fn set(&mut self, fd: FileDescriptor, entry: FdEntry) -> VfsResult<Option<FdEntry>>"),
             "FdTable::set lost the VfsResult signature"
         );
-        let set_body = between(&fd, "pub fn set(&mut self, fd: FileDescriptor, entry: FdEntry)", "/// Remove the entry at `fd`");
+        let set_body = between(
+            &fd,
+            "pub fn set(&mut self, fd: FileDescriptor, entry: FdEntry)",
+            "/// Remove the entry at `fd`",
+        );
         assert!(
             set_body.contains("VfsError::Busy"),
             "set() no longer refuses busy slots"
         );
-        let close_body = between(&fd, "pub fn close(&mut self, fd: FileDescriptor) -> Option<FdEntry>", "/// Allocate the lowest");
+        let close_body = between(
+            &fd,
+            "pub fn close(&mut self, fd: FileDescriptor) -> Option<FdEntry>",
+            "/// Allocate the lowest",
+        );
         assert!(
             close_body.contains("_ => return None,"),
             "close() lost the catch-all None tail"
@@ -399,7 +418,10 @@ mod tests {
             count(&ipc, "crate::path::validate_path_ref_meta(") >= 7,
             "path-meta bound callers census drifted"
         );
-        assert!(ipc.contains("self.path.validate()?"), "path.validate() skipped");
+        assert!(
+            ipc.contains("self.path.validate()?"),
+            "path.validate() skipped"
+        );
     }
 
     /// (xiii) F-13 — `VfsResultCode::is_ok()` is the closed alphabet
@@ -450,10 +472,7 @@ mod tests {
         // The kind-discriminating i128 math lives in MockFsDriver::seek.
         let seek_body = between(&srv, "pub fn seek(", "pub fn readdir(");
         let fseek = flat(seek_body);
-        assert!(
-            fseek.contains("asi128"),
-            "seek lost the i128 arithmetic"
-        );
+        assert!(fseek.contains("asi128"), "seek lost the i128 arithmetic");
         assert!(
             seek_body.contains("HandleKind::Directory") && seek_body.contains("HandleKind::File"),
             "seek lost the kind discrimination"
@@ -468,22 +487,38 @@ mod tests {
     fn f16_mock_transport_honest() {
         let mt = read_anchor(MOCK_T);
         // Impl markers carry ` {` so they skip the trait decls.
-        let claim_body = between(&mt, "fn send_claim_handle(&mut self, req: &ClaimHandleRequest) -> ClaimHandleResponse {", "fn send_cancel_handle(&mut self");
+        let claim_body = between(
+            &mt,
+            "fn send_claim_handle(&mut self, req: &ClaimHandleRequest) -> ClaimHandleResponse {",
+            "fn send_cancel_handle(&mut self",
+        );
         assert!(
             claim_body.contains("if !has_record {") && claim_body.contains("VfsError::NotFound"),
             "claim_handle no longer refuses unknown delivery_id"
         );
-        let cancel_body = between(&mt, "fn send_cancel_handle(&mut self, req: &CancelHandleRequest) -> CancelHandleResponse {", "fn send_observe_handle_move(");
+        let cancel_body = between(
+            &mt,
+            "fn send_cancel_handle(&mut self, req: &CancelHandleRequest) -> CancelHandleResponse {",
+            "fn send_observe_handle_move(",
+        );
         assert!(
             cancel_body.contains("record.source_pid != req.header.pid"),
             "cancel_handle no longer checks the caller pid"
         );
-        let seek_body = between(&mt, "fn send_seek(&mut self, req: &SeekRequest) -> SeekResponse {", "fn send_stat(");
+        let seek_body = between(
+            &mt,
+            "fn send_seek(&mut self, req: &SeekRequest) -> SeekResponse {",
+            "fn send_stat(",
+        );
         assert!(
             seek_body.contains("MOCK_STAT_SIZE as i128") && seek_body.contains("as i128"),
             "seek lost the size-anchored i128 math"
         );
-        let readdir_body = between(&mt, "fn send_readdir(&mut self, req: &ReadDirRequest) -> ReadDirResponse {", "fn send_create(");
+        let readdir_body = between(
+            &mt,
+            "fn send_readdir(&mut self, req: &ReadDirRequest) -> ReadDirResponse {",
+            "fn send_create(",
+        );
         assert!(
             readdir_body.contains("MOCK_READDIR_DONE"),
             "readdir lost the cursor-consumed EOF"
@@ -494,7 +529,11 @@ mod tests {
             "mock lost the real handle table"
         );
         // ack matches delivery_id AND source identity.
-        let ack_body = between(&mt, "-> AcknowledgeHandleMoveResponse {", "fn send_acknowledge_handle_claim(");
+        let ack_body = between(
+            &mt,
+            "-> AcknowledgeHandleMoveResponse {",
+            "fn send_acknowledge_handle_claim(",
+        );
         assert!(
             ack_body.contains("source_pid") && ack_body.contains("source_handle"),
             "ack_handle_move lost the full-identity match"
@@ -508,7 +547,10 @@ mod tests {
     fn f17_block_write_intent() {
         let bt = read_anchor(BLOCK_T);
         let of = between(&bt, "struct OpenFile {", "}");
-        assert!(of.contains("flags: OpenFlags,"), "OpenFile lost the flags field");
+        assert!(
+            of.contains("flags: OpenFlags,"),
+            "OpenFile lost the flags field"
+        );
         let write_body = between(&bt, "fn send_write(", "fn send_");
         assert!(
             write_body.contains("!open.flags.can_write()"),
@@ -535,14 +577,18 @@ mod tests {
             "read/write lost the bytes bound"
         );
         assert!(
-            cli.contains("rsp.bytes > buffer.len as u64") || cli.contains("rsp.bytes > buffer.len()"),
+            cli.contains("rsp.bytes > buffer.len as u64")
+                || cli.contains("rsp.bytes > buffer.len()"),
             "read/write lost the buffer bound"
         );
         assert!(
             cli.contains("u64::try_from(rsp.offset)"),
             "seek lost the offset bound"
         );
-        assert!(cli.contains("!rsp.handle.is_valid()"), "open lost handle validity");
+        assert!(
+            cli.contains("!rsp.handle.is_valid()"),
+            "open lost handle validity"
+        );
         // delivery_id==0 refused in the client, kept wire-valid.
         assert!(
             cli.contains("delivery_id == 0") || cli.contains("delivery_id.raw() == 0"),
@@ -556,7 +602,10 @@ mod tests {
     #[test]
     fn f19_types_traps() {
         let ty = read_anchor(TYPES);
-        assert!(ty.contains("Self(v & 0x07FF)"), "OpenFlags mask dropped DIRECTORY");
+        assert!(
+            ty.contains("Self(v & 0x07FF)"),
+            "OpenFlags mask dropped DIRECTORY"
+        );
         assert!(
             ty.contains("#[repr(u8)]\npub enum SeekWhence"),
             "SeekWhence lost #[repr(u8)]"
@@ -582,10 +631,7 @@ mod tests {
             !ns.contains(".unwrap_or(self.next_namespace_id)"),
             "namespace mint fell back to reuse"
         );
-        assert!(
-            !mount.contains("wrapping_add(1)"),
-            "mount mint still wraps"
-        );
+        assert!(!mount.contains("wrapping_add(1)"), "mount mint still wraps");
         assert!(
             mount.contains("checked_add(1)") || ns.contains("checked_add(1)"),
             "checked mint missing"
@@ -606,8 +652,10 @@ mod tests {
             "fs_mock doc table dropped the real bounds"
         );
         // Swallowed close stays documented best-effort (disposition).
-        assert!(srv.contains("let _ = driver.close(") || srv.contains("let _ = d.close("),
-            "teardown close shape moved — disposition stale");
+        assert!(
+            srv.contains("let _ = driver.close(") || srv.contains("let _ = d.close("),
+            "teardown close shape moved — disposition stale"
+        );
     }
 
     // ---------------------------------------------------------------
@@ -633,7 +681,10 @@ mod tests {
         ] {
             assert!(report.contains(needle), "report missing `{needle}`");
         }
-        assert!(anchor_path(SIDECAR).exists(), "a_vfscore_corr.cmd.txt missing");
+        assert!(
+            anchor_path(SIDECAR).exists(),
+            "a_vfscore_corr.cmd.txt missing"
+        );
         let sc = read_anchor(SIDECAR);
         for needle in [
             "a-vfscore-corr",
@@ -650,10 +701,7 @@ mod tests {
     #[test]
     fn ledger_row_at_end() {
         let ledger = u_ledger();
-        let mut rows: Vec<&str> = ledger
-            .lines()
-            .filter(|l| l.starts_with("| "))
-            .collect();
+        let mut rows: Vec<&str> = ledger.lines().filter(|l| l.starts_with("| ")).collect();
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
         assert!(
@@ -661,7 +709,7 @@ mod tests {
                 || last.starts_with("| audit-vfscore-1 |")
                 || last.starts_with("| rev-wave5 |")
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || last.starts_with("| a-pdpt-corr |") /* Re-aim (pdpt-corr) */ || crate::successor_admits(last) /* Re-aim (merge class-rrc) */,
+                || last.starts_with("| a-pdpt-corr |") /* Re-aim (pdpt-corr) */ || crate::successor_admits(last), /* Re-aim (merge class-rrc) */
             "the last U-ledger row is not | a-vfscore-corr | or a successor: {last}"
         );
         // Own-row cells — only enforced when the row is this lane's.
@@ -677,7 +725,10 @@ mod tests {
                 "r_vfscore_corr",
                 "a_vfscore_corr.cmd.txt",
             ] {
-                assert!(own.contains(cell), "| a-vfscore-corr | row missing `{cell}`");
+                assert!(
+                    own.contains(cell),
+                    "| a-vfscore-corr | row missing `{cell}`"
+                );
             }
         }
     }
@@ -697,7 +748,7 @@ mod tests {
                 || last.trim() == "pub mod r_vfscore_audit1;"
                 || last.trim() == "pub mod r_wave5_rev;"
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || last.trim()== "pub mod r_pdpt_corr;" /* Re-aim (pdpt-corr) */ || crate::successor_admits(last.trim()) /* Re-aim (merge class-rrc) */ || last.trim() == "pub mod r_wave5_corr;" || last.trim() == "pub mod r_vfscore_rev1;" || last.trim() == "pub mod r_g27;" /* Re-aim (g27) */ ,
+                || last.trim()== "pub mod r_pdpt_corr;" /* Re-aim (pdpt-corr) */ || crate::successor_admits(last.trim()) /* Re-aim (merge class-rrc) */ || last.trim() == "pub mod r_wave5_corr;" || last.trim() == "pub mod r_vfscore_rev1;" || last.trim() == "pub mod r_g27;", /* Re-aim (g27) */
             "the last lib.rs mod is not r_vfscore_corr or a successor (found: {last})"
         );
         assert_eq!(
@@ -727,8 +778,7 @@ mod tests {
     #[test]
     fn recount_cells_merged_truth() {
         let root = repo_root().join("kernel/src");
-        let (mut files, mut loc, mut unsafe_n, mut asm_n) =
-            (0usize, 0usize, 0usize, 0usize);
+        let (mut files, mut loc, mut unsafe_n, mut asm_n) = (0usize, 0usize, 0usize, 0usize);
         let mut stack = vec![root];
         while let Some(dir) = stack.pop() {
             for e in std::fs::read_dir(&dir).expect("kernel/src unreadable") {
@@ -749,7 +799,13 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-           (248, 160_170 /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,170 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr-iommu kernel legs fused at merged tip */ /* Re-aim (w7-linux-guest-init): +158 kernel/src LoC — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): 160_265 -> 160_153 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */ /* Re-aim (w4-bzimage-consumer): +193 — vmx/vmxrun guest-PDPTR/CR0-write machinery */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */ /* Re-aim (class3-r1-corr): +43 kernel/src LoC */ /* Re-aim (merge class-2-r3): recount at merged tip — class3 149,011 + class2-r3 +111 -> 149,122 */ /* Re-aim (class2-r3-corr): +111 kernel/src LoC 149,011 -> 149,122 */ /* Re-aim (merge class-2): recount at merged tip */ /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */ /* Re-aim (class2-r2-corr): +92 kernel/src LoC 148,868 -> 148,960 */ /* Re-aim (a-class2-corr): +115 kernel/src LoC 148,753 -> 148,868 */ /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */ /* Re-aim (w2-sharedframe-d1): +967 kernel/src LoC */ /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 sharedframe_map huge leg + test_create_frame_2m + abi twins */ /* Re-aim (w7-linux-guest-init): +12 unsafe — vmx.rs/vmxrun.rs linux-guest-init legs */ , 638 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-corr-ipc-fase2): union unsafe twins */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +4 unsafe fused onto integ 633 */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */, 141 /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */) /* Re-aim (w4-bzimage-consumer): +11 unsafe — vmx/vmxrun */, /* Re-aim (class3-corr): +18 kernel/src LoC 148,993 -> 149,011 (retained-record + timer-arm edits) */ /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 160_265 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 160_265 -> 160_265 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (ipc-fase1): +5 unsafe */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs */ /* Re-aim (ipc-fase1): +1 file kernel/src/ipc/buffer.rs, +1_131 kernel/src LoC, +5 unsafe — IPC-FASE1 buffer/window/checked-ops/deposit-plan */ /* Re-aim (w9-native-halt-console): +186 kernel/src LoC — vm.rs inject doors + vmxrun 0x4016 consume */ /* Re-aim (w9-native-halt-console): +4 unsafe — vmxrun unsafe vmwrite block */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+            (
+                248,
+                160_188, /* Re-aim (w13-guest-oom): kernel/src recount 160_170 -> 160_188 -- lane legs vm.rs (MAX_GMEM_MAPPINGS + map_leaf print), vmx.rs (pd-ps refusal print), syscall/mod.rs (OOM payload), cap/space.rs (probe-and-stop carve) */ /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,146 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr-iommu kernel legs fused at merged tip */ /* Re-aim (w7-linux-guest-init): +158 kernel/src LoC — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): 160_265 -> 160_153 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */ /* Re-aim (w4-bzimage-consumer): +193 — vmx/vmxrun guest-PDPTR/CR0-write machinery */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */ /* Re-aim (class3-r1-corr): +43 kernel/src LoC */ /* Re-aim (merge class-2-r3): recount at merged tip — class3 149,011 + class2-r3 +111 -> 149,122 */ /* Re-aim (class2-r3-corr): +111 kernel/src LoC 149,011 -> 149,122 */ /* Re-aim (merge class-2): recount at merged tip */ /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */ /* Re-aim (class2-r2-corr): +92 kernel/src LoC 148,868 -> 148,960 */ /* Re-aim (a-class2-corr): +115 kernel/src LoC 148,753 -> 148,868 */ /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */ /* Re-aim (w2-sharedframe-d1): +967 kernel/src LoC */ /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 sharedframe_map huge leg + test_create_frame_2m + abi twins */ /* Re-aim (w7-linux-guest-init): +12 unsafe — vmx.rs/vmxrun.rs linux-guest-init legs */
+                638, /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-corr-ipc-fase2): union unsafe twins */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +4 unsafe fused onto integ 633 */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */
+                141  /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */
+            ), /* Re-aim (w4-bzimage-consumer): +11 unsafe — vmx/vmxrun */
+            /* Re-aim (class3-corr): +18 kernel/src LoC 148,993 -> 149,011 (retained-record + timer-arm edits) */ /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 160_265 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 160_265 -> 160_265 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (ipc-fase1): +5 unsafe */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs */ /* Re-aim (ipc-fase1): +1 file kernel/src/ipc/buffer.rs, +1_131 kernel/src LoC, +5 unsafe — IPC-FASE1 buffer/window/checked-ops/deposit-plan */ /* Re-aim (w9-native-halt-console): +186 kernel/src LoC — vm.rs inject doors + vmxrun 0x4016 consume */ /* Re-aim (w9-native-halt-console): +4 unsafe — vmxrun unsafe vmwrite block */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
             "kernel/src recount drifted — this lane moves zero kernel/src bytes"
         );
     }
