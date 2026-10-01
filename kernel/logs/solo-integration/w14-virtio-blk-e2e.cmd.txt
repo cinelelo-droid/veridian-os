@@ -1,0 +1,142 @@
+TIMESTAMP: 2026-10-01 UTC
+RUNNER:    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --cpu host
+           --smp 1 --memory 768 --release --run-root /tmp/w14-run2
+           --log kernel/logs/w14-virtio-blk-e2e/carrier-release.host-smp1-m768.log
+BASE:      feat/w14-virtio-blk-e2e cut from origin/wave1/integration
+           @f0f833ca6 -- the merged tip carries the w11 blk device +
+           leg wiring (00:02.0 id 0x1042, W11Disk committed scratch
+           image, notify-page + BAR3 arms, w11_service drain through
+           the merged inject door), the w12 net / w13 rng functions,
+           the corr-w13 00:00.0 host bridge (pci_sanity_check lands),
+           the w13 PIC pair + COM1 RX file, and the LDD (buildroot
+           linux 7.1.13) guest payload recipe whose CONFIG_VIRTIO_BLK=y
+           is built-in -- the designed vehicle for this leg.
+BRANCH:    feat/w14-virtio-blk-e2e (lane w14-virtio-blk-e2e)
+COMMITS:   (see git log feat/w14-virtio-blk-e2e)
+VERDICT:   LANDED -- zero new device-model bytes (the merged w11
+           datapath already is the spec-0x10 surface); the lane adds
+           the run ledger (W14BlkCensus + `w14 done:`), the staged
+           probe script (W14_SCRIPT through uart16550::queue_staged),
+           and the host pins proving the real model serves real
+           bytes. Carrier evidence recorded verbatim below.
+RESULT:    carrier-release.host-smp1-m768.log committed verbatim
+           under kernel/logs/w14-virtio-blk-e2e/ (run tails appended
+           below); datapath proven host-side pin-for-pin; guest
+           reach named to its dead-park boundary with the census
+           ledger landed at the halt arm.
+
+SCOPE
+ - vmm_smoke/src/linux_leg.rs:
+   * `struct W14BlkCensus` -- the datapath's run ledger:
+     notify-page maps, doorbell kicks, completed chains + idle
+     polls, per-type request decodes (in/out/flush/getid/other),
+     sectors moved (rsec/wsec), status bytes (ok/ioerr), door
+     decisions (irq = InjectDecision::Inject applied through
+     vm_inject_interrupt; held = Masked/Unmapped/Disabled),
+     named service errors (serr), staged-script bytes (rxq).
+   * `w11_service` gains `cen: &mut W14BlkCensus`; both producers
+     (doorbell arm + per-exit requestq poll) share the one ledger.
+   * `W14_SCRIPT` -- the honest guest-side probe (vda capacity,
+     MBR tail bytes, padded dd write + fsync, readback, markers),
+     queued through `queue_staged` in wire-queue chunks once the
+     same arm gate as w13's script is live (IER.RDAI armed +
+     RTE[4] unmasked); `rxq` counts bytes the wire accepted.
+   * `w14_census_print` -- the `w14 done:` line emitted at teardown
+     AND at the first-halt arm (a dead-parked guest never reaches
+     teardown; the park boundary is where the ledger lands).
+ - vmm_smoke/src/boot/uart16550.rs: `queue_staged(bytes) -> usize`
+   -- the same bounded accept as `queue_input`, named apart so the
+   r_rev_w13_uart16550_rx pin (`queue_input(` producers == 1 in
+   the leg) holds verbatim.
+ - kernel/tests/r01a-host/src/r_w14_virtio_blk_e2e.rs (new, 12
+   tests) + lib.rs x3 admits (sorted MODS insert after
+   `r_w14_userfault_thread7`, sorted ROWS insert after
+   `| w14-userfault-thread7-rev |`, END decl).
+ - docs/adr/W14_VIRTIO_BLK_E2E.md + docs/tracku/W14_VIRTIO_BLK_E2E.md
+   + TRACK-U END row (585->586).
+ - kernel/logs/w14-virtio-blk-e2e/carrier-release.host-smp1-m768.log
+   (committed verbatim evidence; the LDD guest image staged via
+   tools/linux-guest/build.sh -- buildroot-2026.08 sha256-verified,
+   linux 7.1.13, VIRTIO_BLK=y built-in).
+
+BOUNDS
+ - Guest-side virtio_blk bind + /dev/vda PARKED verbatim: the
+   LDD guest dead-parked mid-initcall -- halted rip sits inside
+   pv_native_safe_halt (vmlinux symbol), the boot CPU's idle
+   halt while kernel_init slept on a wait whose tick never
+   arrives (exit-debited interrupts: no exits -> no debits ->
+   no inject -> jiffies frozen; `No irq handler for 0.32/0.48`
+   shows the feeders did deliver on unhandled vectors).
+   virtio_blk_init (initcall6, past the `Serial:` initcall the
+   log ended on) never ran; the guest recurred on HLT and the
+   w9 48-streak bound ended the run cleanly at teardown. The
+   datapath is proven host-side by the datapath pins + the
+   `w14 done:` census landed at the halt arm; rxq=0 is the
+   honest record (console never came up).
+ - Mount / real rootfs PARKED verbatim: W11Disk is a scratch
+   sector store, not a formatted image; `mount` needs a
+   filesystem image no lane has authored -- the `init runs`
+   chain win is the follow-on leg.
+ - Alpine bind impossible: CONFIG_VIRTIO_BLK=m + static-init
+   initramfs (no module loader) -- named park, not fixed.
+ - INTx unwired (w11 bound): MSI-X Inject only;
+   Masked/Unmapped/Disabled complete silently (ISR still sets).
+ - EVENT_IDX negotiated: spec-conformant IRQ suppression applies;
+   census counts delivered/held decisions, never a rate.
+ - Script feed is arm-gated: a guest stalling before /init
+   honestly yields rxq=0 -- the census shows it.
+ - w11/w13 BAR3 + notify bounds carry verbatim (pinned-BAR3 echo,
+   probe-lookalike wedge, one-shot remap, dead eager-map arm,
+   KERNEL_GPA hole -> MemGap).
+ - GET_LIFETIME/DISCARD/WRITE_ZEROES/SECURE_ERASE/ZONED stay
+   routed violations (features not offered) per the w11 ruling.
+
+GATES
+ - cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo>
+   cargo test --manifest-path <repo>/kernel/tests/r01a-host/
+   Cargo.toml --lib
+ - bash tools/check-abi-freeze.sh
+ - cargo check -p vmm_smoke --target x86_64-unknown-none
+ - rustfmt (own files; the tree's pre-existing drift untouched)
+ - US-ASCII on all new content
+ - carrier: tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+   --cpu host --smp 1 --memory 768 --release --run-root /tmp/w14-run
+
+EVIDENCE
+ - device presents + guest reach (verbatim):
+   [vmm_smoke] w11 disk committed sectors=16384
+   [vmm_smoke] w11 virtio-blk present: pci 00:02.0 id 0x1042
+   [vmm_smoke] w12 virtio-net present: pci 00:03.0 id 0x1041
+   [vmm_smoke] w13 virtio-rng present: pci 00:04.0 id 0x1044
+   [guest] [    0.000000] Linux version 7.1.13 (buildroot@buildroot) (x86_64-buildroot-linux-uclibc-gcc.br_real (Buildroot 2026.08) 15.3.0, GNU ld (GNU Binutils) 2.45.1) #1 SMP PREEMPT_DYNAMIC Fri Sep  4 15:16:40 UTC 2026
+   [guest] [  356.080142] PCI: Using configuration type 1 for base access
+   [guest] [  356.080142] PCI: Using host bridge windows from ACPI; if necessary, use "pci=nocrs" and report a bug
+   [guest] [  356.080142] PCI: Using E820 reservations for host bridge windows
+   [guest] [  356.080142] PCI: Using ACPI for IRQ routing
+   [guest] [  356.080142] Serial: 8250/16550 driver, 4 ports, IRQ sharing enabled
+   [guest] [  311.538658] No irq handler for 0.32
+   [guest] [  356.080142] No irq handler for 0.48
+ - park + terminal boundary (verbatim):
+   [vmm_smoke] w4 guest halt after exits=33952
+   [vmm_smoke] w14 done: q_live=0 maps=0 bell=0 chains=0 empty=0 in=0 out=0 flush=0 getid=0 other=0 rsec=0 wsec=0 ok=0 ioerr=0 irq=0 held=0 serr=0 rxq=0 reset=0
+   [vmm_smoke] w9 halt: rip=0xffffffff822b56cf rsp=0xffffffff82c03e80 rflags=0x206 if=1
+   [vmm_smoke] w9 halt: cr0=0x80050033 cr3=0x2c30000 cr4=0x1126f0 efer=0xd01 idt=0xfffffe0000000000+0xfff cs_ar=0xa09b ss_ar=0x1c000
+   [vmm_smoke] w9 halt loop bound: 48 consecutive halt-class exits
+ - tail (verbatim):
+   [vmm_smoke] w13 done: pic_raises=0 pic_injects=0 pic_out=0 pic_spurious=0 pic_imr=0x0
+   [vmm_smoke] w13 done: rx_delivered=0 rbr_reads=1 oe=0 irq_edges=0 inj4=0 armed=0
+   [vmm_smoke] w13 done: rng_present=1 rng_fills=0 rng_bytes=0 rng_needs_reset=0 rng_notify=0
+   [vmm_smoke] w14 done: q_live=0 maps=0 bell=0 chains=0 empty=0 in=0 out=0 flush=0 getid=0 other=0 rsec=0 wsec=0 ok=0 ioerr=0 irq=0 held=0 serr=0 rxq=0 reset=0
+   [SYSCALL] SYS_CNODE_REVOKE: target slot is empty
+   [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+ - no `virtio_blk`/`vda` guest line exists in the log -- none is
+   fabricated; halted rip 0xffffffff822b56cf is inside
+   pv_native_safe_halt (vmlinux symbol table, LDD build tree);
+   virtio_blk_init is __initcall__kmod_virtio_blk__613_1725_...
+   level-6 (device_initcall), past the log's last initcall.
+ - SIBLING DRIFT (integrator-owned expected-red, listed not fixed):
+   sibling TRACK-U row-count + stage_span cells that pin the
+   pre-this-lane END row (585) or the fused-tip loader census are
+   staled by this +1 row's 585->586 -- integrator re-derives at
+   fuse; classified here, not chased.
+

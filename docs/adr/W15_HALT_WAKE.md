@@ -94,10 +94,11 @@ of resuming blindly:
   (same lowest-pin resolution and vector decode as
   `take_pending`; the consume still happens behind the commit).
 - `init/src/loader.rs` carries the lane's provisioning re-aim:
-  the park leg grew the ELF one PT_LOAD page, so the vmm_smoke
-  `stage_span` moves 3888..3976 -> 3888..3977 (demand 89 = 80
-  PT_LOAD + 8 stack + DDENV, measured on the built union ELF),
-  inside the same SPAWN_POOL fence headroom.
+  the park leg over the fused w14-virtio-blk-e2e trio grew the
+  union ELF, so the vmm_smoke `stage_span` moves 3888..3977 ->
+  3888..3989 (demand 101 = 92 PT_LOAD + 8 stack + DDENV,
+  re-measured on the built union ELF at the fused head), inside
+  the same SPAWN_POOL fence headroom.
 
 ## Census
 

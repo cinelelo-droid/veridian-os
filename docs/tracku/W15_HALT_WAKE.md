@@ -75,10 +75,11 @@ hlt` inside `kernel_init`, IF=1, an explicit interrupt wait.
   non-consuming views (lowest-pin resolve + vector decode),
   consuming `take_pending` unchanged behind the commit.
 
-`init/src/loader.rs` (provisioning only): the park leg grew the
-ELF one PT_LOAD page; `stage_span` re-aimed 3888..3976 ->
-3888..3977 (demand 89 = 80 PT_LOAD + 8 stack + DDENV on the
-built union ELF), same fence headroom.
+`init/src/loader.rs` (provisioning only): the park leg over the
+fused w14-virtio-blk-e2e trio; `stage_span` re-aimed 3888..3977
+-> 3888..3989 (demand 101 = 92 PT_LOAD + 8 stack + DDENV
+re-measured on the built union ELF at the fused head), same
+fence headroom.
 
 ## 4. Census + evidence
 

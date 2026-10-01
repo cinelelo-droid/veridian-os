@@ -4,14 +4,24 @@ RUNNER:    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
            --run-root /tmp/w15-halt-wake-run
            --log kernel/logs/w15-halt-wake/carrier-release.host-smp1-m768.log
 BASE:      origin/wave1/integration 62c42561f
-FUSED:     origin/wave1/integration a2cd6314f (heal: nested-diff3
-           marker block + dup TRACK-U rows, TRACK-U=598) -- merged
-           into the lane post-PR; the one contested surface was
-           lib.rs's healed ipc-fase6 END block (the marker text my
-           working tree carried as "content" vs the heal's
-           removal): resolved keeping this lane's decl block
-           verbatim after `pub mod r_corr_ipc_fase6;`. TRACK-U
-           auto-merged clean: 598 + this lane's END row = 599.
+FUSED:     origin/wave1/integration 220ecf982 (blk-e2e trio +
+           heals; TRACK-U=601) -- two fuses landed post-PR.
+           Fuse 1 a2cd6314f: lib.rs ipc-fase6 healed END block
+           contested (marker text my working tree carried vs the
+           heal's removal) -- resolved keeping this lane's decl
+           verbatim. Fuse 2 220ecf982: three contested surfaces
+           -- TRACK-U END rows (union: siblings' 3 + this lane's
+           row = 602), lib.rs END decls (the tip itself carried
+           verbatim-dup `r_w14_virtio_blk_e2e`/`r_rev_w14_virtio_
+           blk_e2e` decls -- integrator debris, deduped to one
+           each, lane decl at END), loader.rs stage_span (union
+           comment chain kept; limit re-measured). linux_leg.rs
+           auto-merged text-clean but the fused w11_service takes
+           a new W14BlkCensus arg -- W15Park gained `blk_cen`
+           bound to the same w14_cen the serviced leg debits
+           (the park's drains accumulate the identical census;
+           no `bell` bump -- doorbell kicks are exit-only events
+           a parked vCPU cannot produce). TRACK-U 601 -> 602.
 BRANCH:    feat/w15-halt-wake
 COMMITS:   (see git log feat/w15-halt-wake)
 VERDICT:   DONE -- halted-vCPU interrupt delivery closed at the
@@ -45,18 +55,22 @@ VERDICT:   DONE -- halted-vCPU interrupt delivery closed at the
            `w15 wake vec= src= entry= polls=` (16-print budget).
            PAUSE keeps the old resume; the 48-bound stays
            verbatim as an unreachable secondary guard.
-           init/src/loader.rs: stage_span re-aimed 3888..3976 ->
-           3888..3977 (the park leg grew the ELF one PT_LOAD
-           page -- demand 89 = 80 PT_LOAD + 8 stack + DDENV on
-           the built union ELF), same fence headroom. lib.rs
+           init/src/loader.rs: stage_span re-aimed 3888..3977 ->
+           3888..3989 (the park leg over the fused
+           w14-virtio-blk-e2e trio -- demand 101 = 92 PT_LOAD +
+           8 stack + DDENV re-measured on the built union ELF at
+           the fused head), same fence headroom. lib.rs
            committed conflict-marker repair: the fused tip
            62c42561f carried unresolved markers at the ipc-fase6
            union (both sides identical but for the side-2
            r_corr_ipc_fase6 decl) -- kept side-2; the crate
            cannot compile otherwise and lib.rs is in-lane scope
-           anyway. Zero kernel/src + shared bytes otherwise;
-           vmm_smoke + init are test-domain/loader surfaces, no
-           freeze surface touched.
+           anyway; the a2cd6314f heal then removed the same
+           debris upstream and 220ecf982 carries verbatim-dup
+           blk-e2e decls deduped on this lane's fuse (each decl
+           lands once). Zero kernel/src + shared bytes
+           otherwise; vmm_smoke + init are test-domain/loader
+           surfaces, no freeze surface touched.
 
 PINS:      kernel/tests/r01a-host/src/r_w15_halt_wake.rs -- 11
            tests: prior-tail dead-park verbatim + order; IF gate
@@ -68,14 +82,17 @@ PINS:      kernel/tests/r01a-host/src/r_w15_halt_wake.rs -- 11
 
 EXPECTED-RED (integrator-owned literal drift, not chased):
            - r_rev_w14_virtio_msix::...stage_span band literal
-             `stage_span:SlotSpan{base:3888,limit:3976,}` -- the
-             union demanded 88 at that head; w15 re-aims to 3977
-             (demand 89). Same class as every prior stage_span
-             re-aim.
+             `stage_span:SlotSpan{base:3888,limit:3976,}` --
+             literal drift across every stage_span re-aim.
+           - r_corr_w14_virtio_blk_e2e::...`limit: 3977,` pin --
+             the sibling's union-head literal; this lane's fuse
+             re-aims to 3989 (demand 101 re-measured on the
+             built union ELF at the fused head).
            - r_w14_virtio_msix::evidence_and_bookkeeping +
              r_w15_initramfs_console::evidence_and_bookkeeping
-             (TRACK-U row census literal 595 -> 596 for this
-             lane's +1 END row).
+             (TRACK-U row census literal 595 -> this head's 602;
+             the blk-e2e trio and heals already moved it past
+             595 before this lane's +1).
            - the ~430-pin census-drift class pre-existing
              (defect_* expected-red, sibling literal staleness:
              stage_span 3975/3970/3969/3971 + 4_874-line pins

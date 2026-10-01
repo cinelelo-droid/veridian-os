@@ -537,6 +537,7 @@ impl<'a> VirtioBlk<'a> {
                             {
                                 return Err(self.fail(BlkError::Payload { source }));
                             }
+                            bytes += n as u64;
                             if soff + n == SECTOR_BYTES as usize
                                 && backend.write(sec, &buf).is_err()
                             {
