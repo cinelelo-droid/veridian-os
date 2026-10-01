@@ -193,6 +193,12 @@ next yield.
 - **`SYS_REPLY` carries no arm** — the reply door never parks; the
   contract's R15 enumeration (SEND/RECV/CALL/REPLY_RECV) is
   complete.
+- **Live corroboration of F-IPC5-REV-1**: CI `tcg-boot-smoke`
+  (PR #161 job 110212115417, identical on this PR) times out 20
+  minutes missing every post-bootcheck shell marker — the wire
+  dies mid-bootcheck exactly where the first bounded IPC waits
+  would run on the garbage clock read. A QEMU boot stalls the
+  same way the defect pin asserts it must.
 
 ## Gates re-run (this review, verbatim)
 

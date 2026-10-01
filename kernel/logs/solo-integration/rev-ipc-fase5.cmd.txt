@@ -139,3 +139,14 @@
 #   build-std config applies and std-vs-build-std core/alloc
 #   duplicates the lang items (E0152) — same constraint the
 #   crate's own docs carry.
+#
+# CI (this PR, and identically on impl PR #161):
+#   tcg-boot-smoke: FAIL — 20-min timeout missing every
+#     post-bootcheck shell marker; the wire dies mid-bootcheck —
+#     live corroboration of F-IPC5-REV-1 (bounded waits on the
+#     garbage clock read). Owned by the corr lane, not fixable
+#     read-only.
+#   host-suite (on #161): FAIL — 7812 passed / 424 failed = the
+#     committed expected-red classes + the SHA-dependent sibling
+#     pins red in the object-less CI checkout (F-IPC5-REV-3's
+#     class, verbatim-confirmed).
