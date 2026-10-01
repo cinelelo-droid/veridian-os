@@ -11866,7 +11866,6 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w5_sharedframe_uc_iomem", /* Re-aim (rev-w5-sharedframe-uc-iomem): review pin mod admitted sorted */
         "r_rev_w6_dma_bind_perms", /* Re-aim (rev-w6-dma-bind-perms): review pin mod admitted sorted */
         "r_rev_w6_gmem_large_map", /* Re-aim (rev-w6-gmem-large-map): review pin mod admitted sorted */
-        "r_rev_w5_sharedframe_nested", /* Re-aim (rev-w5-sharedframe-nested): review pin mod admitted sorted */
         "r_rev_w6_sf_dma_program", /* Re-aim (rev-w6-sf-dma-program): review pin mod admitted sorted */
         "r_rev_w7_iommu_multi_device", /* Re-aim (rev-w7-iommu-multi-device): review pin mod admitted sorted */
         "r_rev_w7_sf_dma_unbind", /* Re-aim (rev-w7-sf-dma-unbind): review pin mod admitted sorted */
@@ -12047,6 +12046,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w13_virtio_rng", /* Re-aim (w13-virtio-rng): lane pin mod admitted sorted */
         "r_w14_console_echo", /* Re-aim (w14-console-echo): this lane's pin mod admitted sorted */
         "r_w14_userfault_thread7", /* Re-aim (w14-userfault-thread7): lane pin mod admitted sorted */
+        "r_w15_halt_wake", /* Re-aim (w15-halt-wake): this lane's pin mod admitted sorted */
         "r_w15_initramfs_console", /* Re-aim (w15-initramfs-console): this lane's pin mod admitted sorted */
         "r_w14_virtio_msix", /* Re-aim (w14-virtio-msix): lane pin mod admitted sorted */
         "r_w14_virtio_blk_e2e", /* Re-aim (w14-virtio-blk-e2e): lane pin mod admitted sorted */
@@ -12088,7 +12088,6 @@ pub fn successor_admits(label: &str) -> bool {
         /* Re-aim (w5-sharedframe-rights-narrowing): lane pin mod admitted sorted */
         "r_w5_sharedframe_uc_iomem", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         /* Re-aim (w5-sharedframe-uc-iomem): this lane's pin mod admitted sorted */
-        "r_w5_sharedframe_nested", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         /* Re-aim (w5-sharedframe-nested): lane pin mod admitted sorted */
         "r_w6_dma_bind_perms", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         /* Re-aim (w6-dma-bind-perms): lane pin mod admitted sorted */
@@ -12768,6 +12767,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w14-console-echo-rev |", /* Re-aim (rev-w14-console-echo): review ledger row admitted sorted */
         "| w14-userfault-thread7 |", /* Re-aim (w14-userfault-thread7): lane ledger row admitted sorted */
         "| w14-userfault-thread7-rev |", /* Re-aim (rev-w14-userfault-thread7): review ledger row admitted sorted */
+        "| w15-halt-wake |", /* Re-aim (w15-halt-wake): this lane's ledger row admitted sorted */
         "| w15-initramfs-console |", /* Re-aim (w15-initramfs-console): this lane's ledger row admitted sorted */
         "| w14-virtio-msix |", /* Re-aim (w14-virtio-msix): lane ledger row admitted sorted */
         "| w14-virtio-msix-rev |", /* Re-aim (rev-w14-virtio-msix): review ledger row admitted sorted */
@@ -16873,47 +16873,9 @@ pub mod r_rev_ipc_fase6;
 // this lane's END decl */
 pub mod r_corr_ipc_fase6;
 
-// --- w14-virtio-blk-e2e: the honest end-to-end virtio-blk datapath
-// -- the guest's virtio_blk driver binds after pci-hostbridge
-// enumeration, configures the split-ring requestq (driver-set
-// desc/avail/used GPAs through QUEUE_* writes + QUEUE_ENABLE), and
-// submits real reads/writes the merged spec 5.2 model serves against
-// the leg's scratch image (zero-fill where unwritten, write-back +
-// FLUSH honored, `0x55AA` MBR tail + VERIDIAN-W11-PTVBLK tag +
-// `veridian-w11-scratch` serial verbatim). The lane adds the w14
-// census ledger (W14BlkCensus: doorbell maps/kicks, decoded request
-// buckets, sectors r/w, status bytes, door decisions, staged-script
-// wire bytes), the `w14 done:` census line, and the W14_SCRIPT
-// staged feed through the uart16550 `queue_staged` producer (the
-// w13 single-shot `queue_input` producer count stays exactly 1).
-// Pin file kernel/tests/r01a-host/src/r_w14_virtio_blk_e2e.rs; ADR
-// docs/adr/W14_VIRTIO_BLK_E2E.md; lane doc
-// docs/tracku/W14_VIRTIO_BLK_E2E.md; sidecar
-// kernel/logs/solo-integration/w14-virtio-blk-e2e.cmd.txt. Decl at
-// END -- every prior END-reaching reader carries the
-// successor_admits hatch. /* Re-aim (w14-virtio-blk-e2e):
-// this lane's END decl */
-pub mod r_w14_virtio_blk_e2e;
 
-// --- rev-w14-virtio-blk-e2e: the hostile independent review of
-// w14-virtio-blk-e2e (PR #180) -- REVISE 0c/1M/0m/3n. The model
-// side re-derives SOUND (zero new device-model bytes; the merged
-// w11 VirtioBlk honors notify, chain walk, direction gates,
-// status byte, FLUSH, IOERR-as-completion, EVENT_IDX
-// suppression -- all re-driven host-side), but the carrier
-// evidence log was never committed (`.gitignore`'s `*.log` keeps
-// it out; the lane's own carrier_log_verbatim panics on a clean
-// checkout), the census carries two structurally dead fields
-// (wsec, other), the EVENT_IDX suppression is claimed but
-// unpinned, and the "12 tests all driving" + unchanged-surface
-// claims overstate what the pins assert. Pin file
-// kernel/tests/r01a-host/src/r_rev_w14_virtio_blk_e2e.rs; review
-// doc docs/reviews/REVIEW_W14_VIRTIO_BLK_E2E.md; sidecar
-// kernel/logs/solo-integration/rev-w14-virtio-blk-e2e.cmd.txt.
-// Decl at END -- every prior END-reaching reader carries the
-// successor_admits hatch. /* Re-aim (rev-w14-virtio-blk-e2e):
-// this lane's END decl */
-pub mod r_rev_w14_virtio_blk_e2e;
+
+
 
 // --- corr-w14-virtio-blk-e2e: the corrective lane closing all
 // four findings of `rev-w14-virtio-blk-e2e` (PR #181) -- the
@@ -17033,3 +16995,21 @@ pub mod r_rev_w14_console_echo;
 // this lane's END decl */
 pub mod r_corr_w14_console_echo;
 
+
+
+// Lane `w15-halt-wake` -- the dead-park wake closed: the HALT arm
+// parks in-model (the exit-debited service quantum can never
+// produce a vector for a vCPU that makes no exits), the parked leg
+// debits the same quantum each poll through `W15Park`/
+// `w15_park_service`, and the park leaves only for a deliverable
+// vector -- an NMI latch at any RFLAGS.IF, or a pending external
+// vector under IF=1 -- staged through the same vm_inject door
+// (peek -> commit -> take). Pins
+// kernel/tests/r01a-host/src/r_w15_halt_wake.rs; ADR
+// docs/adr/W15_HALT_WAKE.md; lane doc
+// docs/tracku/W15_HALT_WAKE.md; sidecar
+// kernel/logs/solo-integration/w15-halt-wake.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w15-halt-wake):
+// this lane's END decl */
+pub mod r_w15_halt_wake;

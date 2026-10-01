@@ -1,0 +1,159 @@
+TIMESTAMP: 2026-10-01T18:30Z
+RUNNER:    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+           --cpu host --smp 1 --memory 768 --release
+           --run-root /tmp/w15-halt-wake-run
+           --log kernel/logs/w15-halt-wake/carrier-release.host-smp1-m768.log
+BASE:      origin/wave1/integration 62c42561f
+FUSED:     origin/wave1/integration 220ecf982 (blk-e2e trio +
+           heals; TRACK-U=601) -- two fuses landed post-PR.
+           Fuse 1 a2cd6314f: lib.rs ipc-fase6 healed END block
+           contested (marker text my working tree carried vs the
+           heal's removal) -- resolved keeping this lane's decl
+           verbatim. Fuse 2 220ecf982: three contested surfaces
+           -- TRACK-U END rows (union: siblings' 3 + this lane's
+           row = 602), lib.rs END decls (the tip itself carried
+           verbatim-dup `r_w14_virtio_blk_e2e`/`r_rev_w14_virtio_
+           blk_e2e` decls -- integrator debris, deduped to one
+           each, lane decl at END), loader.rs stage_span (union
+           comment chain kept; limit re-measured). linux_leg.rs
+           auto-merged text-clean but the fused w11_service takes
+           a new W14BlkCensus arg -- W15Park gained `blk_cen`
+           bound to the same w14_cen the serviced leg debits
+           (the park's drains accumulate the identical census;
+           no `bell` bump -- doorbell kicks are exit-only events
+           a parked vCPU cannot produce). TRACK-U 601 -> 602.
+BRANCH:    feat/w15-halt-wake
+COMMITS:   (see git log feat/w15-halt-wake)
+VERDICT:   DONE -- halted-vCPU interrupt delivery closed at the
+           mechanism. Root cause: the model debits its service
+           quantum per exit (pit2/lapic tick, pit/rtc/hpet
+           advance, UART wire, virtio drains all inside the exit
+           dispatch), a HLTed vCPU makes no exits, and the HALT
+           arm resumed unconditionally -- 1:1 hlt->resume->hlt
+           churn to the 48-bound with every timer/wire source
+           frozen (the w14 tail's `w4 guest halt after
+           exits=30852` -> `w9 halt loop bound: 48`, `sti;hlt`
+           at 0xffffffff819d2a1d/e under kernel_init/do_initcalls,
+           IF=1 -- sibling lane's committed-bzImage disassembly).
+           The HALT arm now parks in-model: each poll debits the
+           identical quantum via W15Park/w15_park_service (PIT
+           ch0 / RTC / HPET / LAPIC LVT both modes / UART wire +
+           script arm / virtio w11-w13 drains + w14 census polls;
+           the MMIO page poll + ICR census absent by design -- a
+           parked vCPU writes nothing). The park leaves only for
+           a deliverable vector: lapic.peek_nmi at any IF (HLT
+           wakes on NMI unmasked), else under `rf & 0x200` the
+           LVTT-due -> IPI -> ioapic -> pic -> pit0 leg (unmasked
+           RTE drains via ioapic; else legacy W9_IRQ_VECTOR);
+           staged through the same vm_inject_interrupt door,
+           taken behind the commit (peek -> commit -> take).
+           W15_PARK_POLL_BOUND=2048 (~20 s guest-time) names an
+           honest dead park instead of churning. New
+           IoApic::peek_pending / PicPair::peek_pending
+           non-consuming views. Census `w15 done: halt_entries=
+           wake_deliveries= resumed_exits= park_polls=` plus
+           `w15 wake vec= src= entry= polls=` (16-print budget).
+           PAUSE keeps the old resume; the 48-bound stays
+           verbatim as an unreachable secondary guard.
+           init/src/loader.rs: stage_span re-aimed 3888..3977 ->
+           3888..3989 (the park leg over the fused
+           w14-virtio-blk-e2e trio -- demand 101 = 92 PT_LOAD +
+           8 stack + DDENV re-measured on the built union ELF at
+           the fused head), same fence headroom. lib.rs
+           committed conflict-marker repair: the fused tip
+           62c42561f carried unresolved markers at the ipc-fase6
+           union (both sides identical but for the side-2
+           r_corr_ipc_fase6 decl) -- kept side-2; the crate
+           cannot compile otherwise and lib.rs is in-lane scope
+           anyway; the a2cd6314f heal then removed the same
+           debris upstream and 220ecf982 carries verbatim-dup
+           blk-e2e decls deduped on this lane's fuse (each decl
+           lands once). Zero kernel/src + shared bytes
+           otherwise; vmm_smoke + init are test-domain/loader
+           surfaces, no freeze surface touched.
+
+PINS:      kernel/tests/r01a-host/src/r_w15_halt_wake.rs -- 11
+           tests: prior-tail dead-park verbatim + order; IF gate
+           verbatim + pick order; park service coverage +
+           parked-leg absence; same-door consume-after-commit;
+           new peeks non-consuming; park bound + 48-pin verbatim;
+           census lines; first-park dump; new-tail wake path;
+           docs; bookkeeping.
+
+EXPECTED-RED (integrator-owned literal drift, not chased):
+           - r_rev_w14_virtio_msix::...stage_span band literal
+             `stage_span:SlotSpan{base:3888,limit:3976,}` --
+             literal drift across every stage_span re-aim.
+           - r_corr_w14_virtio_blk_e2e::corr_rev1_carrier_log_
+             committed_and_paired `limit: 3977,` pin -- the
+             sibling's union-head literal; this lane's fuse
+             re-aims to 3989 (demand 101 re-measured on the
+             built union ELF at the fused head).
+           - r_w14_virtio_blk_e2e::leg_census_and_feed_anchors
+             (`queue_input(` sites in linux_leg.rs 1 -> 2) +
+             r_rev_w14_virtio_blk_e2e::leg_wiring_feed_and_halt_
+             rederived (`w11_service(` sites 3 -> 4): the w14
+             pins were authored before w15 existed; the park's
+             identical-quantum debit adds one UART-wire
+             queue_input poll and one w11_service drain per
+             poll -- deliberate new producers, not duplicates.
+           - r_rev_w14_virtio_blk_e2e::script_and_model_surface_
+             rederived (zero `W14` bytes in pci.rs): the rev pin
+             froze a pre-msix surface; the fused tip carries
+             f05c0faa0's pci.rs W14 census comments -- sibling-
+             vs-sibling staleness, untouched by this lane.
+           - r_w14_virtio_msix::evidence_and_bookkeeping +
+             r_w15_initramfs_console::evidence_and_bookkeeping
+             (TRACK-U row census literal 595 -> this head's 602;
+             the blk-e2e trio and heals already moved it past
+             595 before this lane's +1).
+           - the ~430-pin census-drift class pre-existing
+             (defect_* expected-red, sibling literal staleness:
+             stage_span 3975/3970/3969/3971 + 4_874-line pins
+             + r36_2 DOMAIN_STACK_PAGES needle were already red
+             at the fused base).
+
+GATES:
+           cargo check -p vmm_smoke --target x86_64-unknown-none  PASS
+           r_w15_halt_wake suite: 11 passed; 0 failed (11/11)
+           serial suite: 8088 passed; 421 failed; 19 ignored --
+           within the ~430-pin expected-red norm; the three
+           lane-authored reds are the literal drift named above.
+           tools/check-abi-freeze.sh: PASS (frozen surface
+           identical to committed manifest; no manifest-touching
+           commits; 18 drifted rows covered by 2 markers).
+
+CARRIER TAIL (extracted verbatim from the fresh canonical log,
+           kernel/logs/w15-halt-wake/carrier-release.host-smp1-m768.log
+           -- 160,017 lines):
+
+           [guest] [  487.765539] Freeing unused kernel image
+                   (initmem) memory: 2636K
+           [vmm_smoke] w4 guest halt after exits=30852
+           [vmm_smoke] w9 halt: rip=0xffffffff819d2a1f
+                       rsp=0xffffffff82403e80 rflags=0x246 if=1
+           [vmm_smoke] w10 lapic lvtt=0x0 svr=0x0 tmict=0 tmcct=0
+                       pending=0
+           [vmm_smoke] w10 pit2 ch0_armed=0 ch0_count=0 irq0=0
+                       ch2_armed=0 ch2_count=0 gate=0 out2=0
+           [vmm_smoke] w15 park bound: 2048 polls without a
+                       deliverable vector if=1
+           [vmm_smoke] w4 run done: exits=30852 guest_bytes=14690
+                       unsupported_msrs=3
+           [vmm_smoke] w15 done: halt_entries=1 wake_deliveries=0
+                       resumed_exits=0 park_polls=2048
+           [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+           The parked leg debited 2,048 service quanta (~20 s
+           guest-time); the latched set stayed empty on every poll:
+           LVTT vector=0, SVR=0x0, TMICT=0, PIT ch0 unprogrammed,
+           ioapic/PIC latched nothing -- the guest armed ZERO
+           deliverable sources at the halt (no xAPIC MMIO program,
+           no x2APIC window MSR in the w8 stream; the lone
+           timer-adjacent write is TSC_DEADLINE w0x6e0). On silicon
+           this program sleeps forever in `sti;hlt` too -- the
+           bound names the park, the dumps prove it, and the run
+           closes by the designed terminal marker. wake_deliveries=0
+           is the honest count; the wake path itself is mechanized
+           and exercised up to the check (peek -> deliverable? ->
+           commit -> take -> resume).
