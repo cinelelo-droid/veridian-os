@@ -20,6 +20,8 @@ target-r2-fuzz/
 !kernel/logs/r02bi3ar2/**/*.log
 # W10 guest-tick canonical serial log is the lane evidence.
 !kernel/logs/w10-guest-tick/**/*.log
+# W13 guest-oom canonical carrier log is the lane evidence.
+!kernel/logs/w13-guest-oom/**/*.log
 # R2 KVM build/ESP/OVMF staging under run-root are build outputs, not evidence.
 kernel/logs/r02bi3ar2/**/build-stage/
 kernel/logs/r02bi3ar2/**/esp/
