@@ -2444,12 +2444,24 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // PT_LOAD page -- re-measured demand on the built union
         // ELF: 88 (79 PT_LOAD + 8 stack + DDENV), band 3888..3976
         // inside the same fence headroom (3976..4096).
-        // Re-aim (w14-console-echo): the echo-leg ledger +
-        // census (w14_echo_census line, echo-class gate, the
-        // round-trip line scans) grew the ELF one more PT_LOAD
-        // page -- re-measured demand on the built ELF: 89 (80
-        // PT_LOAD + 8 stack + DDENV), band 3888..3977 inside the
-        // same fence headroom (3977..4096).
+        // Re-aim (corr-w14-virtio-blk-e2e): the union ELF re-measured
+        // one PT_LOAD page over the w14 aim (the merged census/leg
+        // rodata crossed a page boundary at the fused tip) -- demand
+        // 88 (79 PT_LOAD + 8 stack + DDENV), band 3888..3976 inside
+        // the same fence headroom (3976..4096).
+        // Re-aim (merge-corr-w14-virtio-blk-e2e): fusing
+        // corr/ipc-fase6's w14-virtio-msix trio grew the union ELF
+        // one more PT_LOAD page (msix machinery + fused w11_service
+        // door) -- re-measured demand on the built union ELF: 89
+        // (80 PT_LOAD + 8 stack + DDENV), band 3888..3977 inside
+        // the same fence headroom (3977..4096).
+        // Re-aim (w14-console-echo): the echo-leg ledger + census
+        // (w14_echo_census line, echo-class gate, the round-trip
+        // line scans) fused over the blk-e2e union -- re-measured
+        // demand on the built union ELF: 89 (80 PT_LOAD + 8 stack
+        // + DDENV), band 3888..3977 inside the same fence headroom
+        // (3977..4096; the echo leg's rodata lands inside the page
+        // the merge-corr aim already provisioned).
         stage_span: SlotSpan {
             base: 3888,
             limit: 3977,

@@ -1,0 +1,258 @@
+TIMESTAMP: 2026-10-01 UTC
+RUNNER:    worktree lane /home/ubuntu/repos/veridian-os-w14be-corr
+           (corr head branched off rev head 162a44e8d; the rev
+           head already carried wave1/integration tip 8331c706f
+           via the review-start fuse cf0289def -- the fusion was
+           ancestor-clean, no merge needed)
+BASE:      rev/w14-virtio-blk-e2e @162a44e8d (= impl PR #180
+           head 4b6c694b5 + review doc + 4 defect pins)
+BRANCH:    corr/w14-virtio-blk-e2e (lane corr-w14-virtio-blk-e2e)
+COMMITS:   (see git log corr/w14-virtio-blk-e2e)
+PR:        base wave1/integration, title `corr-w14-virtio-blk-e2e: ×4`
+VERDICT:   CLOSED -- all 4 findings of rev-w14-virtio-blk-e2e
+           (docs/reviews/REVIEW_W14_VIRTIO_BLK_E2E.md, REVISE
+           0c/1M/0m/3n) closed; all 4 `defect_*_w14be_rev*` pins
+           flip green with zero edits to
+           kernel/tests/r01a-host/src/r_rev_w14_virtio_blk_e2e.rs
+           and zero edits to the review doc's findings
+           (append-only corrective addendum).
+
+SCOPE
+ - .gitignore: `!kernel/logs/w14-virtio-blk-e2e/**/*.log`
+   negation under the w14 lane block (the blanket `*.log`
+   stays).
+ - kernel/logs/w14-virtio-blk-e2e/carrier-release.host-smp1
+   -m768.log + .cmd.txt: the regenerated pair -- original
+   bytes lived only in the authoring box's /tmp and are
+   gone; the carrier re-ran on this lane's tree (release,
+   smp1, m768) with honest same-record pairing
+   (iter1_terminal_marker, iter1_log_sha256,
+   marker_misses=0, exit_status=0).
+ - init/src/loader.rs: `stage_span` re-aim 3888..3975 ->
+   3888..3977 (re-aim chain: +5 corr lines, +6 msix union
+   lines, +6 merge lines) -- the fused tree's union
+   vmm_smoke stages demand 89 (80 PT_LOAD + 8 stack +
+   1 DDENV; the corr/ipc-fase6 msix trio + fused
+   w11_service door grew it one page past the 88 both
+   lanes measured alone); the spawn denial was observed
+   live on the first corr carrier run. Census arm
+   re-derived 4,893 -> 4,910 in lib.rs through the merge
+   union.
+ - vmm_smoke/src/virtio/blk.rs: REQ_OUT arm accumulates
+   `bytes += n as u64` (OUT: read-from-guest semantics).
+ - vmm_smoke/src/linux_leg.rs: W14BlkCensus doc names the
+   sec_w/req_other semantics; w11_service's Err arm counts
+   `req_other` on FeatureNotNegotiated/UnknownType before
+   returning (the Ok-path `_` arm stays unreachable by
+   construction).
+ - docs/adr/W14_VIRTIO_BLK_E2E.md: req_other Err-arm
+   semantics bullet (unreachable-Ok-arm named).
+ - docs/tracku/W14_VIRTIO_BLK_E2E.md: honest test census
+   (7 drive / 5 anchor), door row scoped, EVENT_IDX claim
+   bound to the corr pin.
+ - kernel/tests/r01a-host/src/r_w14_virtio_blk_e2e.rs:
+   `model_surface_unchanged` -> `model_surface_presence_
+   anchors` (names what it asserts).
+ - kernel/tests/r01a-host/src/r_corr_w14_virtio_blk_e2e.rs
+   (new, 6 tests) + lib.rs x4 admits (sorted MODS insert,
+   sorted ROWS insert, END decl, loader census arm).
+ - docs/reviews/REVIEW_W14_VIRTIO_BLK_E2E.md: append-only
+   corrective addendum (findings byte-stable, each CLOSED).
+ - docs/tracku/W14_CORR_VIRTIO_BLK_E2E.md (lane doc).
+ - TRACK-U-NATIVE-USERLAND.md: +1 END row
+   `| corr-w14-virtio-blk-e2e |` (594->595).
+
+FINDINGS CLOSED
+ - F-W14BE-REV-1 (M) -> defect_m_w14be_rev1_carrier_log_
+   uncommitted GREEN: committed + negated + paired (sha256
+   recomputed host-side).
+ - F-W14BE-REV-2 (n) -> defect_n_w14be_rev2_dead_census_
+   fields GREEN: OUT chain reports bytes==512 AND
+   req_other named-on-the-record (ADR + lane doc carry the
+   unreachable-Ok-arm semantic).
+ - F-W14BE-REV-3 (n) -> defect_n_w14be_rev3_door_coverage_
+   overclaimed GREEN: corr pin file carries `used_event`
+   (EVENT_IDX armed -> irq == None asserted).
+ - F-W14BE-REV-4 (n) -> defect_n_w14be_rev4_pin_claims_
+   overcount GREEN: "all driving the real" gone from the
+   lane doc AND `fn model_surface_unchanged` renamed.
+
+EXPECTED-RED (sibling drift, integrator-owned, listed not chased)
+ - mid-lane fusion (corr/ipc-fase6 + w14-virtio-msix trio
+   merged mid-lane): stage_span literals naming 3976 deepen
+   to 3977 (the msix lanes' own band asserts + demand-88
+   comments -- e.g. r_w14_virtio_msix / r_rev_w14_virtio_msix
+   / r_corr_w14_virtio_msix stage_span and census-arm
+   needles, the 4_899 loader census literal, TRACK-U row
+   literals), and w11_service-shape needles that bind the
+   pre-fusion door text may need integrator re-aim where a
+   sibling pinned the call shape.
+ - r_rev_w14_virtio_blk_e2e::script_and_model_surface_
+   rederived -- its `W14 bytes == 0` model-surface assert
+   is base-red at the wave1 tip itself: the merged
+   w14-virtio-msix lane legitimately carries W14-named
+   census docs in vmm_smoke/src/virtio/pci.rs (6 hits).
+   Frozen review file + sibling-owned surface -- the
+   integrator re-aims; classified not chased.
+ - linux_leg drain-fusion class (the merged msix lane
+   reshaped the shared drain -- all base-red at the
+   wave1 tip itself, before this lane):
+   r_w13_self_ipi::self_delivery_reaches_inject_door
+   (`lapic.take_ipi()` needle gone -- take_ipi_kind()
+   returns (vec, IpiSrc) for MSI attribution),
+   r_rev_w13_virtio_rng::inject_door_and_intx_rederived
+   (`vm_inject_interrupt` inside 2600B of w13_service
+   gone -- every drain now routes through w14_deliver).
+ - stage_span literal class (the union-window / band
+   literals superseded by this lane's 3975 -> 3977 re-aim):
+   r_audit_merge12::merge_unions_verified,
+   r_audit_merge12_w1::merge_unions_verified (both carry
+   `SlotSpan{base:3888,limit:3971}` union literals --
+   already red on 3975, deepened),
+   r_corr_w13_guest_oom::corr_rev5_stage_span_comment_now_live
+   (loader-literal re-derive vs live census),
+   r_rev_w13_guest_oom::defect_n_w13go_rev5_stage_span_
+   comment_stale ("last comment names demand 82 / band
+   3970" -- this lane's comment now names 89 / 3977),
+   r_rev_w13_pic_8259::stage_span_carries_forward,
+   r_rev_w13_self_ipi::stage_span_reaim_and_sibling_literals,
+   r_w12_pit_rtc_rev1::rev_merge_surface_and_stage_span,
+   r_w14_userfault_thread7::stage_span_aimed_to_87
+   (`limit: 3975` literal),
+   r_rev_w14_userfault_thread7::fix_wiring_and_demand_
+   rederived (wiring literal carrying the 3975 band).
+ - row/census literal class: r_rev_w14_userfault_thread7::
+   census_literals_rederived (`rows == 584` literal
+   predates this lane's END row 595 -- pre-existing red
+   deepens only).
+ - Pre-existing red at the rev head otherwise unchanged
+   (~399: merge_unions union windows, evidence_and_
+   bookkeeping / tracker_census row literals, recount_
+   cells classes).
+ - the last-row/last-mod asserts across sibling lanes are
+   covered by the successor_admits hatches (new
+   MODS/ROWS/END admits added sorted, per convention).
+
+GATES
+ - cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo>
+   cargo test --manifest-path <repo>/kernel/tests/r01a-host/
+   Cargo.toml --lib
+ - bash tools/check-abi-freeze.sh (PASS expected -- zero
+   kernel/src + shared/ bytes beyond the loader's +17-line
+   re-aim inside its own fence, no census file moves)
+ - cargo check -p vmm_smoke --target x86_64-unknown-none
+ - rustfmt on own new files (tree drift untouched)
+ - US-ASCII on all new content
+
+VERBATIM TAILS
+
+-- cargo check -p vmm_smoke --target x86_64-unknown-none:
+   Checking vmm_smoke v0.1.0 (vmm_smoke)
+   Finished `dev` profile [unoptimized + debuginfo] target(s)
+   in 16.21s -- clean.
+
+-- abi-freeze:
+   PASS (bound proof @ c6a079d557d3) (amendment-backed drift):
+   18 drifted row(s) covered by 2 new marker(s)
+   PASS: no manifest-touching commits since latest gated
+   manifest commit c6a079d557d3 -- provenance walk empty
+   PASS: frozen surface identical to committed manifest
+   (regen provenance verified)
+
+-- carrier (run 6, this lane's FUSED tree; release smp1
+   m768 -- evidence re-generated post-merge per the
+   carrier-from-final-tree rule):
+   182,687 lines -- LDD guest (Linux 7.1.13) boots past the
+   Alpine park into PCI core init; `w11 virtio-blk present:
+   pci 00:02.0 id 0x1042` + `w11 disk committed sectors=
+   16384`; dead-parks mid-initcall in pv_native_safe_halt
+   (`w4 guest halt after exits=33952`, rip
+   0xffffffff822b56cf, all-zero `w14 done: q_live=0 maps=0
+   bell=0 chains=0 empty=0 in=0 out=0 flush=0 getid=0
+   other=0 rsec=0 wsec=0 ok=0 ioerr=0 irq=0 held=0 serr=0
+   rxq=0 reset=0` census -- the fused union's msix census
+   lines print too: `w14 blk done: cfg=6,0 ...` + `w14
+   done: msi_delivered=0 ...`); -> `w9 halt loop bound: 48
+   consecutive halt-class exits` -> `exiting; teardown via
+   SYS_PROCESS_EXIT`. Record: iter1_terminal_marker=
+   observed, marker_misses=0, exit_status=0,
+   iter1_log_sha256=e603fa1e7f6a189f9bfc4e4da7bf6726c2
+   65ba27b0a1fc2f0f97274a07e7df88 (pairs the committed
+   bytes; regenerated .cmd.txt at 18:45:21 same-second).
+
+-- pins (own 6 + the 4 defect pins + impl/rev re-derivations;
+   filtered `w14_virtio_blk`, post-fusion + fresh carrier):
+   test result: FAILED. 30 passed; 1 failed -- own 6 green
+   and all 4 `defect_*_w14be_rev*` pins flipped green; the
+   impl lane's 12 + the rev lane's 9 green re-derivations
+   stay green; the 1 red is the classified base-drift
+   (script_and_model_surface_rederived, red at the wave1
+   tip itself -- see EXPECTED-RED). Post-merge blast
+   radius re-checked: would_block filter 11/11 green (the
+   TRACK-U dup heal flipped `defect_m_ipc6_rev2_would_
+   block_name_misspelled` green), msix filter 46/48 (2
+   TRACK-U census literals), ipc_fase filter: census
+   literals red, semantic pins green.
+
+-- serial suite (cd /tmp, --test-threads=1), fused tree:
+   test result: FAILED. 8109 passed; 420 failed; 19
+   ignored; finished in 119.87s -- the 420 are the
+   census-drift class (row/user/loc recount literals,
+   merge_unions union-window literals, evidence_and_
+   bookkeeping / tracker_census row-literals -- deepened
+   by this union) + this lane's classified drift
+   (stage_span/band literal re-aims, the pci.rs W14
+   surface drift, the linux_leg drain-fusion needles --
+   all base-red at the wave1 tip or integrator-owned
+   re-aims, classified under EXPECTED-RED above).
+   r_vmm_corr::f_vmm_1_2_inject_delivers_under_the_held_
+   latches failed under the serial order but passes in
+   isolation and the union carries zero kernel/src bytes
+   -- order-sensitive flake, not lane-authored drift.
+   Own 6 + all 4 defect pins green; zero unexpected red
+   in this lane's blast radius.
+
+-- rustfmt +nightly-2026-09-02 --edition 2021 --check on
+   own new file: r_corr_w14_virtio_blk_e2e.rs clean.
+   linux_leg.rs/blk.rs/loader.rs carry only this lane's
+   hunks (no whole-file reformat -- the tree is
+   hand-styled).
+
+-- US-ASCII: r_corr_w14_virtio_blk_e2e.rs +
+   W14_CORR_VIRTIO_BLK_E2E.md verified is_ascii in
+   corr_bookkeeping; authored body lines US-ASCII (the
+   PR-title line carries the lane's count marker per
+   convention).
+
+MERGE-HEAL (corr-owned class, wave1 tip leaks healed in
+ the merge resolution):
+ - lib.rs END decls: the tip committed diff3 markers
+   (`<<<<<<< HEAD`, `>>>>>>>>> Temporary merge branch 2`,
+   `>>>>>>> origin/corr/ipc-fase6`) plus duplicate
+   `pub mod r_ipc_fase6;`/`r_rev_ipc_fase6;` decls --
+   deduped + markers stripped (F-AM11-class).
+ - TRACK-U END rows: the tip committed the ipc-fase6
+   pi-honesty + rev rows TWICE (union kept both sides);
+   the first copies still spelled `SYS_ERR_IPC_WOULDBLOCK`,
+   so `defect_m_ipc6_rev2` (a frozen pin of the ipc-fase6
+   lane, base-red at tip) found the unhealed row. Deduped
+   to the corr-side healed copies -- pin flips green; row
+   census 603 -> 601.
+
+CI CLASSIFICATION
+ - ALL checks FAIL ~2-4s with ZERO steps run (jobs
+   11053047xxxx at 3b75419d5) -- repo-wide Actions
+   outage: every pull_request run on every branch fails
+   identically (host/abi-freeze/tcg-smoke on sibling
+   heads feat/w15-halt-wake 36908572xxx, feat/w14-
+   console-echo 36905660xxx, corr/ipc-fase6 36894929xxx,
+   all since ~16:50Z) and every wave1/integration push
+   run fails the same way (36895042004, 36892042289,
+   36866252989, ...). The earlier PR-event silence was
+   the merge-conflict state suppressing pull_request
+   dispatch (synchronize events dropped while
+   mergeable_state=dirty); the union merge restored
+   dispatch -- runs now fire and die in the outage.
+   Zero kernel/src + shared/ bytes in this diff, so the
+   lane cannot move CI. Not chase-blocked; local gate
+   set above is the gate of record.
