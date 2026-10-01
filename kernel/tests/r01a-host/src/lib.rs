@@ -11554,6 +11554,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w13_uart16550_rx", /* Re-aim (corr-w13-uart16550-rx): corr pin mod admitted sorted */
         "r_corr_w13_virtio_rng", /* Re-aim (corr-w13-virtio-rng): corr pin mod admitted sorted */
         "r_corr_w14_userfault_thread7", /* Re-aim (corr-w14-userfault-thread7): corr pin mod admitted sorted */
+        "r_corr_w14_virtio_blk_e2e", /* Re-aim (corr-w14-virtio-blk-e2e): corr pin mod admitted sorted */
         "r_corr_w14_virtio_msix", /* Re-aim (corr-w14-virtio-msix): corr pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
@@ -11883,8 +11884,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w13_uart16550_rx", /* Re-aim (rev-w13-uart16550-rx): review pin mod admitted sorted */
         "r_rev_w13_virtio_rng", /* Re-aim (rev-w13-virtio-rng): review pin mod admitted sorted */
         "r_rev_w14_userfault_thread7", /* Re-aim (rev-w14-userfault-thread7): review pin mod admitted sorted */
-        "r_rev_w14_virtio_msix", /* Re-aim (rev-w14-virtio-msix): review pin mod admitted sorted */
         "r_rev_w14_virtio_blk_e2e", /* Re-aim (rev-w14-virtio-blk-e2e): review pin mod admitted sorted */
+        "r_rev_w14_virtio_msix", /* Re-aim (rev-w14-virtio-msix): review pin mod admitted sorted */
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
         "r_s1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_s_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -12364,6 +12365,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w13-uart16550-rx |", /* Re-aim (corr-w13-uart16550-rx): corr ledger row admitted sorted */
         "| corr-w13-virtio-rng |", /* Re-aim (corr-w13-virtio-rng): corr ledger row admitted sorted */
         "| corr-w14-userfault-thread7 |", /* Re-aim (corr-w14-userfault-thread7): corr ledger row admitted sorted */
+        "| corr-w14-virtio-blk-e2e |", /* Re-aim (corr-w14-virtio-blk-e2e): corr ledger row admitted sorted */
         "| corr-w14-virtio-msix |", /* Re-aim (corr-w14-virtio-msix): corr ledger row admitted sorted */
         "| corr-w2-choreo-pool-headroom |", /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */
         "| corr-w2-i3b-kvm-intel |", /* Re-aim (corr-w2-i3b-kvm-intel): corr ledger row admitted sorted */
@@ -13040,7 +13042,7 @@ pub fn expected_count(path: &str) -> usize {
         // gained the deliver_bootcheck_choreo sweep call (+5).
         // Re-aim (wave-a-c6): the closing sweep — every init/src cell at
         // final truth (Wave A terminal shape, measured at the c6 base).
-        "init/src/loader.rs" => 4_899 /* Re-aim (w14-virtio-msix): +6 loader -- stage_span 3975 -> 3976 + demand-88 provenance at lane tip */ /* Re-aim (w14-userfault-thread7): +19 loader -- domain_stack_pages helper + vmm 8-page arm + stage_span 3975 live recount at lane tip */ /* Re-aim (merge-corr-w13-virtio-rng union): F-AM12-1 dup arm healed -- merged provenance, live recount 4_874 */ /* Re-aim (w13-virtio-rng): +5 loader -- rng staged-slot provenance comment at fused tip */ /* Re-aim (merge-w13-guest-oom union 2): live recount at fused tip -- 4_874 */ /* Re-aim (rev-w13-uart16550-rx fuse): live recount at fused tip — uart16550+self-ipi union 4,860 (theirs' 4_751 cell ran 100 behind live 4,851; re-derived) */ /* Re-aim (merge-w13-guest-oom union): 4_760 -> 4_861 */ /* Re-aim (w13-guest-oom): +9 loader live recount at lane tip */ /* Re-aim (w13-guest-oom): +10 loader -- grant band 208/24 -> 512/72, stage_span 3964 -> 3967 */ /* Re-aim (sweep-w13): +6 loader — w10-guest-tick DRIVER_DOMAINS pic spec entries at fused tip */ /* Re-aim (merge-sweep-w12): +8 loader — w12 virtio-net staged-slot provenance at fused tip */, /* Re-aim (merge-corr-w11-virtio-blk): +3 loader — vblk staged-slot provenance */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 — hpet/ioapic/insn staged-slot provenance comment */ /* Re-aim (w9-native-halt-console): 4,725 -> 4,731 (+6 — stage_span 3952->3954 + provenance comments for the w9 census growth) */ /* Re-aim (corr-w4-bzimage-consumer): 4,721 -> 4,725 (+4 — F-W4BZ-REV-2 setup_sects 0->4 normalization in stage_domain_payload) */ /* Re-aim (w4-bzimage-consumer): +461 — payload-window staging machinery + spec fields + stage_span re-aim (+458 at first aim, +3 final trim) */ /* Re-aim (corr-w2-choreo-pool-headroom): scoped verbs + gate fns */ /* Re-aim (pm-register): +9 — grant_untyped bootstrap untyped re-derived to R|W|G + provenance comment */ // Re-aim (least-privilege): +19 — ten ALL-mint narrowings + Re-aim provenance comments // Re-aim (door-8-r1): +14 — sync mints ALL→RW + n-DOOR-8-2 comment // Re-aim (slot-498): +11 — doorbell 498→499 + FATAL arms + provenance comment // Re-aim (merge pm-domain): spawn machinery moved to pm_loader.rs
+        "init/src/loader.rs" => 4_910 /* Re-aim (merge-corr-w14-virtio-blk-e2e): +6 loader -- stage_span 3976 -> 3977 (fused-union ELF re-measured demand 89 = 80 PT_LOAD + 8 stack + DDENV) + merge re-aim provenance */ /* Re-aim (merge-corr-w14-virtio-blk-e2e union): live recount at fused tip -- both re-aim provenance blocks kept (msix +6, blk-e2e +5 over 4_893) */ /* Re-aim (w14-virtio-msix): +6 loader -- stage_span 3975 -> 3976 + demand-88 provenance at lane tip */ /* Re-aim (corr-w14-virtio-blk-e2e): +5 loader -- stage_span limit 3975 -> 3976 (union ELF re-measured demand 88 = 79 PT_LOAD + 8 stack + DDENV) + re-aim provenance comment */ /* Re-aim (w14-userfault-thread7): +19 loader -- domain_stack_pages helper + vmm 8-page arm + stage_span 3975 live recount at lane tip */ /* Re-aim (merge-corr-w13-virtio-rng union): F-AM12-1 dup arm healed -- merged provenance, live recount 4_874 */ /* Re-aim (w13-virtio-rng): +5 loader -- rng staged-slot provenance comment at fused tip */ /* Re-aim (merge-w13-guest-oom union 2): live recount at fused tip -- 4_874 */ /* Re-aim (rev-w13-uart16550-rx fuse): live recount at fused tip — uart16550+self-ipi union 4,860 (theirs' 4_751 cell ran 100 behind live 4,851; re-derived) */ /* Re-aim (merge-w13-guest-oom union): 4_760 -> 4_861 */ /* Re-aim (w13-guest-oom): +9 loader live recount at lane tip */ /* Re-aim (w13-guest-oom): +10 loader -- grant band 208/24 -> 512/72, stage_span 3964 -> 3967 */ /* Re-aim (sweep-w13): +6 loader — w10-guest-tick DRIVER_DOMAINS pic spec entries at fused tip */ /* Re-aim (merge-sweep-w12): +8 loader — w12 virtio-net staged-slot provenance at fused tip */, /* Re-aim (merge-corr-w11-virtio-blk): +3 loader — vblk staged-slot provenance */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 — hpet/ioapic/insn staged-slot provenance comment */ /* Re-aim (w9-native-halt-console): 4,725 -> 4,731 (+6 — stage_span 3952->3954 + provenance comments for the w9 census growth) */ /* Re-aim (corr-w4-bzimage-consumer): 4,721 -> 4,725 (+4 — F-W4BZ-REV-2 setup_sects 0->4 normalization in stage_domain_payload) */ /* Re-aim (w4-bzimage-consumer): +461 — payload-window staging machinery + spec fields + stage_span re-aim (+458 at first aim, +3 final trim) */ /* Re-aim (corr-w2-choreo-pool-headroom): scoped verbs + gate fns */ /* Re-aim (pm-register): +9 — grant_untyped bootstrap untyped re-derived to R|W|G + provenance comment */ // Re-aim (least-privilege): +19 — ten ALL-mint narrowings + Re-aim provenance comments // Re-aim (door-8-r1): +14 — sync mints ALL→RW + n-DOOR-8-2 comment // Re-aim (slot-498): +11 — doorbell 498→499 + FATAL arms + provenance comment // Re-aim (merge pm-domain): spawn machinery moved to pm_loader.rs
 
         "init/src/loader/claim_span.rs" => 191,
         "init/src/pm_delegation.rs" => 783, // Re-aim (w4-bzimage-consumer): +2 — spec payload/untyped_grants fields // Re-aim (r3-nits): +2 — R-PFD-R3-2 global first-crossing doc line // Re-aim (pm-failure-domain-r3): +40 — R-PFD-R2-1 presence-proven permanent verdict (SYS_TCB_FAULT_GET_SNAPSHOT oracle replaces the two-pass/one-yield confirm) + R-PFD-R2-2 all refusal prints under budget // Re-aim (pm-failure-domain-r2): +132 — R-PFD-R1-1 refusal classification (PM_PROBE_TCB_SLOT arm + two-pass permanent class) + bounded class-carrying prints // Re-aim (pm-failure-domain-r1): +39 — R-PFD-1 retry-per-yield delete + PM_DELETED handled latch + doc block nits // Re-aim (pm-failure-domain): +143 — PM_TID record + watch_pm/notify_pm_exit watch machinery // Re-aim (pm-domain): delegation-pack builder // Re-aim (pm-domain-r1-corr): +18 — loud pack-build failure + WRITE|GRANT sentinel mint + doc fixes
@@ -16904,3 +16906,63 @@ pub mod r_w14_virtio_blk_e2e;
 // successor_admits hatch. /* Re-aim (rev-w14-virtio-blk-e2e):
 // this lane's END decl */
 pub mod r_rev_w14_virtio_blk_e2e;
+
+// --- w14-virtio-blk-e2e: the honest end-to-end virtio-blk datapath
+// -- the guest's virtio_blk driver binds after pci-hostbridge
+// enumeration, configures the split-ring requestq (driver-set
+// desc/avail/used GPAs through QUEUE_* writes + QUEUE_ENABLE), and
+// submits real reads/writes the merged spec 5.2 model serves against
+// the leg's scratch image (zero-fill where unwritten, write-back +
+// FLUSH honored, `0x55AA` MBR tail + VERIDIAN-W11-PTVBLK tag +
+// `veridian-w11-scratch` serial verbatim). The lane adds the w14
+// census ledger (W14BlkCensus: doorbell maps/kicks, decoded request
+// buckets, sectors r/w, status bytes, door decisions, staged-script
+// wire bytes), the `w14 done:` census line, and the W14_SCRIPT
+// staged feed through the uart16550 `queue_staged` producer (the
+// w13 single-shot `queue_input` producer count stays exactly 1).
+// Pin file kernel/tests/r01a-host/src/r_w14_virtio_blk_e2e.rs; ADR
+// docs/adr/W14_VIRTIO_BLK_E2E.md; lane doc
+// docs/tracku/W14_VIRTIO_BLK_E2E.md; sidecar
+// kernel/logs/solo-integration/w14-virtio-blk-e2e.cmd.txt. Decl at
+// END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w14-virtio-blk-e2e):
+// this lane's END decl */
+pub mod r_w14_virtio_blk_e2e;
+
+// --- rev-w14-virtio-blk-e2e: the hostile independent review of
+// w14-virtio-blk-e2e (PR #180) -- REVISE 0c/1M/0m/3n. The model
+// side re-derives SOUND (zero new device-model bytes; the merged
+// w11 VirtioBlk honors notify, chain walk, direction gates,
+// status byte, FLUSH, IOERR-as-completion, EVENT_IDX
+// suppression -- all re-driven host-side), but the carrier
+// evidence log was never committed (`.gitignore`'s `*.log` keeps
+// it out; the lane's own carrier_log_verbatim panics on a clean
+// checkout), the census carries two structurally dead fields
+// (wsec, other), the EVENT_IDX suppression is claimed but
+// unpinned, and the "12 tests all driving" + unchanged-surface
+// claims overstate what the pins assert. Pin file
+// kernel/tests/r01a-host/src/r_rev_w14_virtio_blk_e2e.rs; review
+// doc docs/reviews/REVIEW_W14_VIRTIO_BLK_E2E.md; sidecar
+// kernel/logs/solo-integration/rev-w14-virtio-blk-e2e.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w14-virtio-blk-e2e):
+// this lane's END decl */
+pub mod r_rev_w14_virtio_blk_e2e;
+
+// --- corr-w14-virtio-blk-e2e: the corrective lane closing all
+// four findings of `rev-w14-virtio-blk-e2e` (PR #181) -- the
+// carrier log regenerated on this tree and committed behind the
+// `.gitignore` lane negation with the run record's sha256 paired,
+// `BlkChain.bytes` now accumulates on REQ_OUT (the field's own
+// "OUT: read" doc) so `sec_w` counts real sectors, `req_other`
+// counts unhandled req_types on the Err arm where the dispatch
+// rejects them, the EVENT_IDX suppression claim is pinned live,
+// and the lane doc scopes the pin census to 7 drive / 5 anchor
+// with `model_surface_unchanged` renamed to what it asserts.
+// Pin file kernel/tests/r01a-host/src/r_corr_w14_virtio_blk_e2e.rs;
+// corr doc docs/tracku/W14_CORR_VIRTIO_BLK_E2E.md; sidecar
+// kernel/logs/solo-integration/corr-w14-virtio-blk-e2e.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w14-virtio-blk-e2e):
+// this lane's END decl */
+pub mod r_corr_w14_virtio_blk_e2e;

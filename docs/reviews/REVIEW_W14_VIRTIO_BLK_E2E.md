@@ -243,3 +243,25 @@ the 400-byte window; script legality + zero model-byte anchors;
 the exit-debited mechanism; run-record honesty; review
 bookkeeping) and the four `defect_*` pins above, expected-red on
 this tree and green when a corr lane lands the named fix.
+
+## Corrective addendum (corr-w14-virtio-blk-e2e)
+
+The corrective lane `corr/w14-virtio-blk-e2e` (branched off this
+review's head `162a44e8d`; the `wave1/integration` tip `8331c706f`
+is already inside via the review-start fuse `cf0289def`) lands
+the fix each defect pin names -- all four `defect_*_w14be_rev*`
+pins assert the correct state and flip green with zero edits to
+this file's findings or the review pin file.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W14BE-REV-1 | CLOSED | `!kernel/logs/w14-virtio-blk-e2e/**/*.log` negation landed in `.gitignore`; the carrier re-ran on the corr tree and `carrier-release.host-smp1-m768.log` is committed with the regenerated `.cmd.txt`'s `iter1_log_sha256` pairing its bytes |
+| F-W14BE-REV-2 | CLOSED | `BlkChain.bytes` accumulates on REQ_OUT in `blk.rs` (the field's own "OUT: read" doc) so `sec_w` counts real sectors; `req_other` counts unhandled req_types on `w11_service`'s Err arm (`FeatureNotNegotiated`/`UnknownType` reject before completing) and the docs name the unreachable Ok `_` arm |
+| F-W14BE-REV-3 | CLOSED | `eventidx_suppression_pinned` in `r_corr_w14_virtio_blk_e2e.rs` negotiates EVENT_IDX on, arms `used_event` past the publish window, and asserts `step.irq == None` with the used ring still posting |
+| F-W14BE-REV-4 | CLOSED | the lane doc scopes "12 tests" to 7 model-driving + 5 leg/evidence anchors; `model_surface_unchanged` renamed `model_surface_presence_anchors` (a presence anchor, not a diff-property) |
+
+Defect pins: `defect_m_w14be_rev1_carrier_log_uncommitted`,
+`defect_n_w14be_rev2_dead_census_fields`,
+`defect_n_w14be_rev3_door_coverage_overclaimed`,
+`defect_n_w14be_rev4_pin_claims_overcount` -- green on the corr
+tree via the artifact fixes above.

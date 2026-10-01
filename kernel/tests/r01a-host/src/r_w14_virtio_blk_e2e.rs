@@ -32,8 +32,10 @@
 //!   staged `W14_SCRIPT` feeds the guest's shell probe through
 //!   `queue_staged` without touching the w13 single-shot producer.
 //! - **evidence** -- the committed carrier log carries the guest's
-//!   `vda`/virtio_blk-class prints and the `w14 done:` line
-//!   verbatim; parked legs name their blocker, never fabricate.
+//!   own prints and the `w14 done:` census line verbatim (the run
+//!   dead-parked before `virtio_blk_init`, so the all-zero ledger
+//!   is the honest record); parked legs name their blocker, never
+//!   fabricate.
 //!
 //! Evidence class K+H -- the carrier leg runs guest instructions end
 //! to end (enumeration -> bind -> queue setup -> sector I/O), the host
@@ -662,11 +664,14 @@ mod tests {
         }
     }
 
-    /// The merged model surface the lane rides is unchanged -- the
+    /// The merged model surface the lane rides carries the spec
+    /// shapes the pins depend on -- a presence anchor over the
     /// split-ring engine, request decode, status byte, doorbell, and
-    /// backend trait are the w11 shapes the census counts.
+    /// backend trait symbols. This pin asserts presence only: the
+    /// "unchanged" diff-property lives in the merge-base..head diff,
+    /// which no host pin can see.
     #[test]
-    fn model_surface_unchanged() {
+    fn model_surface_presence_anchors() {
         let blk = read_anchor(BLK_RS);
         for needle in [
             "pub const REQ_IN",
