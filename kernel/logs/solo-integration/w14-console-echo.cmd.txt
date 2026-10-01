@@ -1,0 +1,119 @@
+LANE:    feat/w14-console-echo (the guest console echo end-to-end leg:
+         host input -> 16550 UART RX/RBR + IRQ4 -> guest read -> TX echo)
+TIMESTAMP: 2026-10-01T18:1524Z (session clock; gate legs ran this stamp)
+BASE:    origin/wave1/integration @ 62c42561f; fused twice at
+         tip -- a2cd6314f (ipc-fase6 leak heal) then 220ecf982
+         (w14-virtio-blk-e2e trio + dedup heals; lib.rs END decl
+         dedup of the base-carried impl+rev dup; loader.rs
+         stage_span provenance unioned, demand re-measured 89
+         unchanged -> band holds 3888..3977) then 6d89fdd6f
+         (audit-merge-13-w1 lane + 3119e1262 heal removing the
+         same impl+rev dup decls this lane had deduped
+         identically).
+BRANCH: feat/w14-console-echo
+WORKTREE: /home/ubuntu/repos/veridian-os-w14-console-echo (/dev/kvm
+         present; QEMU + KVM ran the carrier)
+
+MISSION STATE (verbatim honest)
+ - Input injection is the pinned W13 staged feed -- the same arm,
+   zero new doors: `W13_SCRIPT` = "echo w13-rx\n" queues exactly once
+   when the guest arms IER.RDAI and unmasks RTE[4]; `queue_input` is
+   the leg's only input site and stays bounded at RXQ_CAP=32 with
+   `advance()` pacing one byte per serviced exit.
+ - The echo-leg ledger separates "the guest talked" from "the guest
+   echoed": `w14_tx_echo` counts guest THR bytes only while
+   rx_delivered()>0 AND rbr_reads()>0 (echo class: termios ECHO +
+   reader replies). RX-less kernel console output cannot count.
+ - Round-trip scans on every [guest] line flush (and the tail flush):
+   the script's own token "w13-rx" (the byte stream's round-trip
+   proof) and the init marker "VeridianOS Linux guest init reached".
+ - `w14_echo_census` prints "w14 echo done: rx_in= irq4= inj4= rx_rd=
+   tx_echo= rx_lines= init_seen=" inside the !halt_dumped arm -- AFTER
+   `w9_halt_census(&gmap, vcpu_cptr);`, deliberately past the pinned
+   400-byte latch window -- and again in the end-of-run census block.
+
+PARKED LEGS (named, not fabricated)
+ - getty/shell on ttyS0: the committed initramfs carries a static
+   marker/probe `init` ELF (no getty, no /bin/sh); the guest reaches
+   `Freeing unused kernel image` then parks. Echo evidence is the
+   kernel-console RX leg + whatever termios echo the open console's
+   line discipline emitted.
+ - live-pty: the runner's `-serial stdio` is the veridian host
+   console, not the guest's emulated UART; no host-stdin -> guest-RBR
+   plumbing exists in scope (it would need kernel/src bytes).
+
+SCOPE
+ - vmm_smoke/src/linux_leg.rs: the w14 ledger + census fn + two call
+   sites + the echo-class gate + the line scans (no new doors).
+ - init/src/loader.rs: vmm stage_span 3976 -> 3977 (demand re-measured
+   89 = 80 PT_LOAD + 8 stack + DDENV on the built ELF) + provenance.
+ - kernel/tests/r01a-host/src/r_w14_console_echo.rs (new, 9 tests).
+ - kernel/tests/r01a-host/src/lib.rs: sorted MODS/ROWS admits + END
+   decl; base-carried diff3 conflict block at the END resolved to the
+   theirs-side union (all three ipc-fase6 decls; HEAD side was a
+   strict subset); loader.rs size cell 4_899 -> 4_905 re-aimed.
+ - docs/adr/W14_CONSOLE_ECHO.md, docs/tracku/W14_CONSOLE_ECHO.md.
+ - TRACK-U-NATIVE-USERLAND.md: +1 END row (census 602 -> 603 at
+   tip -- authored 600 -> 601, re-based thrice: heals a2cd6314f
+   + 220ecf982 deduped ipc-fase6/blk-e2e row leaks, then
+   audit-merge-13-w1 appended; all fused ours-additive).
+ - kernel/logs/w14-console-echo/carrier-release.host-smp1-m768.log:
+   fresh canonical log (tail verbatim below).
+ - never_touched: kernel/src/*, shared/src/*, tools/*, payloads
+   (staged from kernel/payloads/linux into target/linux-guest
+   byte-identical), docs/ring0/ABI-FREEZE-1.0.md (byte-immutable; the
+   |||||||-marker defect at its section 13 table is a carried base
+   defect, left verbatim).
+
+GATES: (re-derived at HEAD)
+ $ cargo check -p vmm_smoke --target x86_64-unknown-none
+    Finished dev profile -- clean
+ $ bash tools/check-abi-freeze.sh
+    PASS (frozen surface identical to committed manifest)
+ $ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo>
+    cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml
+    --lib -- r_w14_console_echo
+    test result: ok. 9 passed; 0 failed
+ $ tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --cpu host
+    --smp 1 --memory 768 --release --run-root /tmp/w14-echo-run2
+    --log kernel/logs/w14-console-echo/carrier-release.host-smp1-m768.log
+    RUN_EXIT=0; 160,258-line log; teardown via SYS_PROCESS_EXIT
+ $ rustfmt +nightly-2026-09-02 --edition 2021
+    kernel/tests/r01a-host/src/r_w14_console_echo.rs (own file only)
+
+EXPECTED-RED (integrator-owned, classified not chased):
+ - TRACK-U "| "-row census literals at 594/595 on pins authored before
+   the ipc-fase6 chain's +5 END rows (live 600 pre-lane; 602
+   base post-trio+heals+audit, 603 at tip):
+   r_w14_virtio_msix, r_w15_initramfs_console, r_rev_ipc_fase6,
+   r_rev_w14_virtio_msix, r_audit_merge12_w1.
+ - stage_span needles "3888,limit:3971" / band (3888,3970) on
+   r26_2/r26_8/r27_3/r28_1/r29_5/r36_2/fx_provision -- stale since the
+   w14-userfault/msix bumps (live 3977 at tip); disjointness pins pass
+   on any value, source-contains pins were already red at base.
+ - r_rev_w14_virtio_msix's census_literals_rederived drifts two
+   further literals -- stage_span band 3976 -> 3977 and loader cell
+   4_899 -> 4_905 -- both unreachable past its first assert
+   (rows==594, red at base); classified not re-aimed, same class.
+ - The ~430-pin census-drift class pre-existing integrator-owned
+   (302 pin files red at tip; zero new red attributable to this
+   lane's edits -- every drifting literal sits in a fn already
+   failing at base or in the rows/expected_count stale-literal
+   class).
+
+CANONICAL LOG TAIL (verbatim, this lane's run):
+  159878:[guest] [  454.855282] Freeing unused kernel image (initmem) memory: 2636K
+  159894:[vmm_smoke] w4 guest halt after exits=30852
+  160001:[vmm_smoke] w14 echo done: rx_in=0 irq4=0 inj4=0 rx_rd=2 tx_echo=0 rx_lines=0 init_seen=0
+  160245:[vmm_smoke] w4 run done: exits=30899 guest_bytes=14690 unsupported_msrs=3
+  160249:[vmm_smoke] w13 done: rx_delivered=0 rbr_reads=2 oe=0 irq_edges=0 inj4=0 armed=0
+  160250:[vmm_smoke] w14 echo done: rx_in=0 irq4=0 inj4=0 rx_rd=2 tx_echo=0 rx_lines=0 init_seen=0
+
+RESULT: PARKED-AT-FRONTIER (verbatim honest) -- the guest halts in
+  kernel_init after `Freeing unused kernel image` (the same boot
+  frontier w13/w15 recorded); the RDAI+RTE[4] arm never fires, so
+  the script never queues: rx_in=0 irq4=0 inj4=0 tx_echo=0
+  rx_lines=0 init_seen=0, rx_rd=2 (the 16550 probe reads). The
+  echo mechanism + evidence ledger are real and census'd; the
+  echo itself is kernel-console-RX-only at this frontier, exactly
+  the park the work order names.

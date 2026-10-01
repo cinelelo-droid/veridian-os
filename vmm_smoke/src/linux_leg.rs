@@ -1310,6 +1310,44 @@ fn w13_pci_census(c: &pcihost::PciCensus, ro: u64, mal: u64) {
     print("\n");
 }
 
+// -- W14 (console-echo): the echo-leg census line --------------------
+
+/// W14 (console-echo): the end-to-end echo ledger on one line --
+/// wire->RBR deliveries (RX-byte-in), INTR rising edges and pin-4
+/// injects (IRQ4-raise through both sinks), guest RBR drains
+/// (guest-RX-read), echo-class THR bytes (guest-TX-echo -- a byte
+/// emitted only after wire input both arrived and was drained:
+/// the line discipline's ECHO plus any reader reply), the [guest]
+/// lines carrying the scripted input's own token (the only channel
+/// that string can travel), and the init marker line count.
+/// Printed at the halt waypoint after `w9_halt_census` (this call
+/// sits past the pinned latch window -- the census lands only when
+/// the guest parked mid-boot) and again at the end-of-run census
+/// block.
+fn w14_echo_census(
+    u: &uart16550::Uart16550,
+    inj4: u64,
+    tx_echo: u64,
+    rx_lines: u64,
+    init_seen: u64,
+) {
+    print("[vmm_smoke] w14 echo done: rx_in=");
+    print_u64(u.rx_delivered());
+    print(" irq4=");
+    print_u64(u.irq_edges());
+    print(" inj4=");
+    print_u64(inj4);
+    print(" rx_rd=");
+    print_u64(u.rbr_reads());
+    print(" tx_echo=");
+    print_u64(tx_echo);
+    print(" rx_lines=");
+    print_u64(rx_lines);
+    print(" init_seen=");
+    print_u64(init_seen);
+    print("\n");
+}
+
 // -- W14 (virtio MSI-X): the honest delivery door + census -----------
 
 /// Shadow-sample width: 4 table entries' dwords + 2 PBA dwords --
@@ -2895,6 +2933,15 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w13_irq_asserts = 0u64;
     let mut w13_injects = 0u64;
     let mut w13_script_queued = false;
+    // W14 (console-echo): the echo-leg ledger -- guest THR bytes
+    // emitted once wire input has both arrived and been drained
+    // (the echo class: the line discipline's ECHO plus any reader
+    // reply; RX-less kernel console output does not count), the
+    // [guest] lines carrying the scripted input's own token (the
+    // byte stream's round-trip proof), and the init marker lines.
+    let mut w14_tx_echo = 0u64;
+    let mut w14_rx_lines = 0u64;
+    let mut w14_init_seen = 0u64;
     // The scripted wire input -- `echo` produces a line-discipline
     // echo (bytes verifiably consumed) plus a shell/getty reply when
     // a live one sits on ttyS0; a login prompt echoes the typed name
@@ -3431,7 +3478,31 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                     uart_rx.reg_write(off, p1 as u8)
                                 {
                                     guest_bytes += 1;
+                                    // W14: a THR byte emitted after
+                                    // wire input both arrived and was
+                                    // drained is echo-class TX --
+                                    // ECHO + any reader reply.
+                                    if uart_rx.rx_delivered() > 0
+                                        && uart_rx.rbr_reads() > 0
+                                    {
+                                        w14_tx_echo += 1;
+                                    }
                                     if let Some(n) = uart.feed(byte) {
+                                        // W14: the round-trip scans
+                                        // -- a line carrying the
+                                        // scripted input's token, or
+                                        // the init marker, is the
+                                        // verbatim echo evidence.
+                                        if uart.line(n)
+                                            .contains("w13-rx")
+                                        {
+                                            w14_rx_lines += 1;
+                                        }
+                                        if uart.line(n).contains(
+                                            "VeridianOS Linux guest init reached",
+                                        ) {
+                                            w14_init_seen += 1;
+                                        }
                                         print("[guest] ");
                                         print(uart.line(n));
                                         if !uart.line(n).ends_with('\n') {
@@ -4396,6 +4467,17 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             );
                             w14_census_print(w11_present, &w11_blk, &w14_cen);
                             w9_halt_census(&gmap, vcpu_cptr);
+                            // W14: the echo ledger on the park path
+                            // -- a guest halted before the census
+                            // block still reports what the RX leg
+                            // reached.
+                            w14_echo_census(
+                                &uart_rx,
+                                w13_injects,
+                                w14_tx_echo,
+                                w14_rx_lines,
+                                w14_init_seen,
+                            );
                         }
                         halt_streak += 1;
                         if halt_streak >= 48 {
@@ -4679,6 +4761,18 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         print("[vmm_smoke] w4 exit bound reached\n");
     }
     if uart.pending() > 0 {
+        // W14: the same round-trip scans on the tail flush -- a
+        // prompt or an echoed fragment that never saw its `\n`
+        // lands here.
+        if uart.line(uart.pending()).contains("w13-rx") {
+            w14_rx_lines += 1;
+        }
+        if uart
+            .line(uart.pending())
+            .contains("VeridianOS Linux guest init reached")
+        {
+            w14_init_seen += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -4757,6 +4851,16 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print(" armed=");
     print_u64(w13_script_queued as u64);
     print("\n");
+    // W14 (console-echo) census: the echo leg's end-to-end ledger
+    // -- the same UART counters plus the echo-class TX / token /
+    // init-marker fields the w13 line does not carry.
+    w14_echo_census(
+        &uart_rx,
+        w13_injects,
+        w14_tx_echo,
+        w14_rx_lines,
+        w14_init_seen,
+    );
     // W13 (pci-hostbridge) census: the CF8/CFC mechanism ledger —
     // latch traffic, data-window traffic, the dispatch outcome mix,
     // malformed cycles, and the host bridge's RO-drop count.
