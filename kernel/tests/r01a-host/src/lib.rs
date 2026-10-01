@@ -12053,6 +12053,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w15_halt_wake", /* Re-aim (w15-halt-wake): this lane's pin mod admitted sorted */
         "r_w15_init_runs", /* Re-aim (w15-init-runs): this lane's pin mod admitted sorted */
         "r_w15_initramfs_console", /* Re-aim (w15-initramfs-console): this lane's pin mod admitted sorted */
+        "r_w15_net_bind", /* Re-aim (w15-net-bind): this lane's pin mod admitted sorted */
         "r_w14_virtio_msix", /* Re-aim (w14-virtio-msix): lane pin mod admitted sorted */
         "r_w14_virtio_blk_e2e", /* Re-aim (w14-virtio-blk-e2e): lane pin mod admitted sorted */
         "r_w1_dma_unmap_tcg", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-dma-unmap-tcg): this lane's pin mod admitted sorted */
@@ -12779,6 +12780,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w15-init-runs |", /* Re-aim (w15-init-runs): this lane's ledger row admitted sorted */
         "| w15-init-runs-rev |", /* Re-aim (rev-w15-init-runs): review ledger row admitted sorted */
         "| w15-initramfs-console |", /* Re-aim (w15-initramfs-console): this lane's ledger row admitted sorted */
+        "| w15-net-bind |", /* Re-aim (w15-net-bind): this lane's ledger row admitted sorted */
         "| w14-virtio-msix |", /* Re-aim (w14-virtio-msix): lane ledger row admitted sorted */
         "| w14-virtio-msix-rev |", /* Re-aim (rev-w14-virtio-msix): review ledger row admitted sorted */
         "| w14-virtio-blk-e2e |", /* Re-aim (w14-virtio-blk-e2e): lane ledger row admitted sorted */
@@ -17172,3 +17174,21 @@ pub mod r_rev_w15_init_runs;
 // successor_admits hatch. /* Re-aim (corr-w15-init-runs):
 // this lane's END decl */
 pub mod r_corr_w15_init_runs;
+
+// --- w15-net-bind: the virtio-net driver-bind e2e leg -- the
+// enumerated `pci 00:03.0 id 0x1041` function negotiated to
+// DRIVER_OK, a Tx chain reaching the model door, and an Rx frame
+// delivered into the guest (used-ring + MSI-X door). The leg
+// instruments the net cfg/IO surface (cf8 latch trace, common-cfg
+// write/read trace, the W15NetCensus register-class ledger, the
+// `w15net done:` transcript) and feeds a staged guest script
+// (eth0 up + address + udhcpc + ping); the scripted wire's
+// W15_RX_FRAME arms at the first rxq doorbell. Every parked leg
+// is named verbatim with its bound.
+// Pin file kernel/tests/r01a-host/src/r_w15_net_bind.rs; ADR
+// docs/adr/W15_NET_BIND.md; sidecar
+// kernel/logs/solo-integration/w15-net-bind.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w15-net-bind):
+// this lane's END decl */
+pub mod r_w15_net_bind;
