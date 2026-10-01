@@ -4,6 +4,14 @@ RUNNER:    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
            --run-root /tmp/w15-halt-wake-run
            --log kernel/logs/w15-halt-wake/carrier-release.host-smp1-m768.log
 BASE:      origin/wave1/integration 62c42561f
+FUSED:     origin/wave1/integration a2cd6314f (heal: nested-diff3
+           marker block + dup TRACK-U rows, TRACK-U=598) -- merged
+           into the lane post-PR; the one contested surface was
+           lib.rs's healed ipc-fase6 END block (the marker text my
+           working tree carried as "content" vs the heal's
+           removal): resolved keeping this lane's decl block
+           verbatim after `pub mod r_corr_ipc_fase6;`. TRACK-U
+           auto-merged clean: 598 + this lane's END row = 599.
 BRANCH:    feat/w15-halt-wake
 COMMITS:   (see git log feat/w15-halt-wake)
 VERDICT:   DONE -- halted-vCPU interrupt delivery closed at the
