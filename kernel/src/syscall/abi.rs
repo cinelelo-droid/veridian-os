@@ -520,6 +520,17 @@ pub const SYS_NBRECV: u64 = 90;
 /// blocks: `0` on a committed reply, `SYS_ERR_IPC_NO_RECV_SLOTS` on a
 /// client-window refusal (binding restored), `u64::MAX` on misuse.
 pub const SYS_REPLY: u64 = 91;
+/// IPC-FASE4 (row 92 — ADR-IPC-FASE4, decision B): bind/unbind the
+/// target TCB's bound notification. RDI = tcb CPtr (Tcb+WRITE, bound,
+/// TCB-door isolation — the row-87 door verbatim); RSI = notification
+/// CPtr (Notification+READ), `0` unbinds. The pairing installs
+/// atomically under one `CAP_SPACE -> THREADS[target]` hold
+/// (`Notification.bound_tcb` <-> `Tcb.bound_notification`, generation
+/// re-checked inside); refused while the target is IPC-blocked,
+/// `dying`/`Suspended`, already bound elsewhere, or while the
+/// notification is already bound to another TCB — the binding is 1:1
+/// both directions. RAX = 0 / `u64::MAX`.
+pub const SYS_TCB_BIND_NOTIFICATION: u64 = 92;
 /// Exit-status classes — kernel-assigned at the terminal transition;
 /// userland supplies only the low-32 `code` of `SYS_PROCESS_EXIT`.
 pub const EXIT_CLASS_EXITED: u64 = 1;
@@ -666,6 +677,15 @@ pub const SYS_ERR_IPC_WOULD_BLOCK: u64 = u64::MAX - 25;
 /// suspend) and `SYS_ERR_OBJECT_DESTROYED` (the rendezvous object
 /// died) — here the reply *peer* died.
 pub const SYS_ERR_IPC_REPLY_LOST: u64 = u64::MAX - 26;
+
+// ── IPC-FASE4 (ADR-IPC-FASE4, decision A): typed unbadged-signal ────
+/// `SYS_SIGNAL` on a Notification cap whose `badge == 0` — signals
+/// are authenticated by the cap's own badge (the kernel ORs it, never
+/// a caller-supplied word), and a zero badge can never produce a
+/// distinguishable word, so the call refuses before any state moves.
+/// The cap stays valid for `SYS_WAIT`/mint/bind — only the signal
+/// leg is gated. New `LAPSE_BAND_FLOOR`.
+pub const SYS_ERR_NOTIFICATION_UNBADGED: u64 = u64::MAX - 27;
 // ── R0.5 guest-memory map permission flags (Phase 14.2/A2) ─────────────
 #[allow(dead_code)]
 pub const GMAP_PERM_READ: u64 = 1 << 0;
@@ -1236,11 +1256,12 @@ pub(crate) fn pending_irq_deliveries_dropped() -> u64 {
 /// IF=0 (F-22-12) and the idle/reclaim sites are the guaranteed
 /// all-blocked progress points, so a queued signal always drains.
 ///
-/// Per entry this is the old in-ISR leg verbatim: `signal_and_consume`
-/// under `CAP_SPACE` (`with_notification_mut`), the woken thread's
-/// `notification_bits` + `unblock_thread`, and on a dead notification
-/// the slot eviction + line mask / authored-route orphan — all leaf
-/// runs, never under `BOUND_INTERRUPTS`.
+/// Per entry this is the old in-ISR leg through the shared consult
+/// legs: `signal_notification_word_deliver` under `CAP_SPACE` (the
+/// bound-first `signal_and_consume` consult inside, F-IPC4-REV-2), the
+/// woken thread's `notification_bits` + `unblock_thread`, and on a dead
+/// notification the slot eviction + line mask / authored-route orphan
+/// -- all leaf runs, never under `BOUND_INTERRUPTS`.
 pub fn drain_pending_irq_deliveries() {
     if !PENDING_IRQ_DELIVERY_FLAG.swap(false, core::sync::atomic::Ordering::Acquire) {
         return;
@@ -1254,19 +1275,40 @@ pub fn drain_pending_irq_deliveries() {
     #[cfg(not(target_os = "none"))]
     core::mem::swap(&mut work, &mut *PENDING_IRQ_DELIVERIES.lock());
     for entry in work {
-        // F-20-7: atomic signal+consume (same race as SYS_SIGNAL).
-        let delivered =
-            crate::cap::space::with_notification_mut(&entry.notification, |notif| {
-                notif.signal_and_consume(entry.badge)
-            });
+        // F-20-7 + IPC-FASE4-corr (F-IPC4-REV-2): the bound IRQ source
+        // runs the same bound-consult legs the SYS_SIGNAL door uses --
+        // a bound TCB parked `BlockedOnReceive` on an endpoint is
+        // spliced and armed, not just the wait-queue head. One
+        // CAP_SPACE hold covers consult + splice + pop.
+        let delivered = crate::cap::space::CAP_SPACE
+            .lock()
+            .signal_notification_word_deliver(&entry.notification, entry.badge);
         match delivered {
-            Some(Some((thread_idx, val))) => {
+            Some(crate::cap::space::SignalDelivery::BoundWaiter {
+                thread_idx: bound_idx,
+                word: bound_word,
+            }) => {
+                // The door's BoundWaiter stamp, verbatim: the splice
+                // already ran under the hold; arm the signal-class
+                // wake and disarm the armed deadline.
+                crate::sched::scheduler::with_tcb_mut(bound_idx, |tcb| {
+                    tcb.notification_bits = bound_word;
+                    tcb.ipc_notified = true;
+                    tcb.ipc_deadline = 0;
+                    tcb.ipc_timed_out = false;
+                });
+                crate::sched::scheduler::unblock_thread(bound_idx);
+            }
+            Some(crate::cap::space::SignalDelivery::QueueWaiter {
+                thread_idx,
+                word,
+            }) => {
                 crate::sched::scheduler::with_tcb_mut(thread_idx, |tcb| {
-                    tcb.notification_bits = val
+                    tcb.notification_bits = word
                 });
                 crate::sched::scheduler::unblock_thread(thread_idx);
             }
-            Some(None) => {
+            Some(crate::cap::space::SignalDelivery::Idle) => {
                 // Notification resolved but nothing consumed — the
                 // waiting state was simply absent; delivery is dropped.
             }

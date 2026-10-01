@@ -1226,7 +1226,20 @@ mod d3b {
     /// moved above the grown claim window when P33's per-page IoMem
     /// mint stretched blk's claim span to 64..70).
     const SVC_I2D_SLOT: u64 = 71;
+    /// IPC-FASE4: contract map only — the unbadged pair mint still
+    /// lands at 72; the domain signals via the badged copies.
+    #[allow(dead_code)]
     const SVC_D2I_SLOT: u64 = 72;
+    /// IPC-FASE4 (badge-authenticated signals): the loader mints a
+    /// badged copy of the D2I doorbell at `SVC_D2I_SIG_BASE + i`
+    /// carrying `badge = 1 << i` (the doorbells hold no GRANT —
+    /// door-8-r1 — so each stage word rides its own cap). 73 is
+    /// DOMAIN_DMA_EVIDENCE_SLOT; the window runs 74..77.
+    const SVC_D2I_SIG_BASE: u64 = 74;
+    const SVC_D2I_BLK_LIVE_SLOT: u64 = SVC_D2I_SIG_BASE;
+    const SVC_D2I_LEGS_DONE_SLOT: u64 = SVC_D2I_SIG_BASE + 1;
+    const SVC_D2I_DEATH_OK_SLOT: u64 = SVC_D2I_SIG_BASE + 2;
+    const SVC_D2I_CONTINUITY_OK_SLOT: u64 = SVC_D2I_SIG_BASE + 3;
     /// 27.5: the domain's own-door session rides an in-vspace mailbox
     /// bridged by two minted notifications (DOMAIN_SERVICE_REQ/RSP
     /// slots 100/101). Endpoint queues on this workload decay — the
@@ -1253,13 +1266,18 @@ mod d3b {
         unsafe {
             SVC_REQ_MBX = *req;
         }
-        let _ = signal(SVC_REQ_N, 1);
+        let _ = signal(SVC_REQ_N);
         let _ = wait(SVC_RSP_N);
         unsafe { SVC_RSP_MBX[0] }
     }
+    // IPC-FASE4: word mirrors — delivered via the badged copies.
+    #[allow(dead_code)]
     const SVC_D2I_BLK_LIVE: u64 = 1 << 0;
+    #[allow(dead_code)]
     const SVC_D2I_LEGS_DONE: u64 = 1 << 1;
+    #[allow(dead_code)]
     const SVC_D2I_DEATH_OK: u64 = 1 << 2;
+    #[allow(dead_code)]
     const SVC_D2I_CONTINUITY_OK: u64 = 1 << 3;
     const SVC_I2D_REVOKED: u64 = 1 << 0;
     const SVC_I2D_RECLAIMED: u64 = 1 << 1;
@@ -1527,7 +1545,7 @@ mod d3b {
         unsafe {
             SVC_REQ_MBX = load;
         }
-        let _ = signal(SVC_REQ_N, 1);
+        let _ = signal(SVC_REQ_N);
         loop {
             let _ = wait(SVC_RSP_N);
             let rsp = unsafe { SVC_RSP_MBX };
@@ -1554,7 +1572,7 @@ mod d3b {
                 echo[off + i * 8..off + i * 8 + 8].copy_from_slice(&word.to_le_bytes());
             }
             received += d3::D3_CHUNK_BYTES;
-            let _ = signal(SVC_REQ_N, 1); // consumed — next chunk
+            let _ = signal(SVC_REQ_N); // consumed — next chunk
         }
         if received >= 512 && echo[..512] == pattern[..512] {
             print("[D3] write leg via blk: PASS bytes=512\n");
@@ -1633,7 +1651,7 @@ mod d3b {
     ///     vfs client leg → CONTINUITY_OK.
     /// Never returns.
     fn svc_revoke_leg(s: ServiceSlots, handle_slot: u64) -> ! {
-        let _ = signal(SVC_D2I_SLOT, SVC_D2I_LEGS_DONE);
+        let _ = signal(SVC_D2I_LEGS_DONE_SLOT);
         print("[D3] svc legs done\n");
 
         let mut seen: u64 = 0;
@@ -1667,7 +1685,7 @@ mod d3b {
             print("[D3] FAIL reason=svc-dead-probe-not-err\n");
             park();
         }
-        let _ = signal(SVC_D2I_SLOT, SVC_D2I_DEATH_OK);
+        let _ = signal(SVC_D2I_DEATH_OK_SLOT);
 
         let mut gen2: u64 = 0;
         loop {
@@ -1731,7 +1749,7 @@ mod d3b {
         print("[D3] service continuity resumed gen=");
         print_u64(gen2);
         print("\n");
-        let _ = signal(SVC_D2I_SLOT, SVC_D2I_CONTINUITY_OK);
+        let _ = signal(SVC_D2I_CONTINUITY_OK_SLOT);
         park();
     }
 
@@ -1891,7 +1909,7 @@ mod d3b {
             // releases our vfs leg via VFS_UP (28.5: vfs is a domain
             // peer; the bounded lookup below covers its
             // mount+register).
-            let _ = signal(SVC_D2I_SLOT, SVC_D2I_BLK_LIVE);
+            let _ = signal(SVC_D2I_BLK_LIVE_SLOT);
             let mut seen: u64 = 0;
             while seen & SVC_I2D_VFS_UP == 0 {
                 let got = wait(SVC_I2D_SLOT);
@@ -2282,7 +2300,7 @@ mod d3b {
         unsafe {
             SVC_RSP_MBX = *msg;
         }
-        let _ = signal(SVC_RSP_N, 1);
+        let _ = signal(SVC_RSP_N);
     }
 
     /// Single-word reply variant (ERR/ACK/DONE/D3-class terminators).

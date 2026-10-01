@@ -588,7 +588,7 @@ mod tests {
         let resolve = pos(&tail[guard..], "self.notification_mut(notif_id)") + guard;
         let pack =
             pos(&tail[guard..], "(reason&0xffff_ffff)|((domain_id&0xffff_ffff)<<32)") + guard;
-        let signal = pos(&tail[guard..], "signal_and_consume(word)") + guard;
+        let signal = pos(&tail[guard..], "signal_notification_word_deliver_id(notif_id,word)") + guard; // Re-aim (corr-ipc-fase4): F-IPC4-REV-2 -- the fault leg shares the bound-consult word legs
         assert!(
             guard < resolve && resolve < pack && pack < signal,
             "the signal arm is Option-gated: resolve → word0+label pack → consume"

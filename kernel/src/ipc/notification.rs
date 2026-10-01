@@ -22,6 +22,34 @@ pub struct Notification {
     /// or relocated link fails the comparison and refuses delivery.
     /// `ObjectHandle::NONE` for a not-registry-allocated fixture.
     self_handle: ObjectHandle,
+    /// IPC-FASE4: the bound TCB — `(thread_idx, generation)` installed
+    /// by `SYS_TCB_BIND_NOTIFICATION` under one
+    /// `CAP_SPACE -> THREADS[target]` hold, 1:1 with
+    /// `Tcb.bound_notification`. The signal delivery consult reads it
+    /// first: a bound thread blocked in `BlockedOnReceive` on an
+    /// endpoint is spliced out of that queue and takes the word.
+    bound_tcb: Option<(usize, u64)>,
+}
+
+/// IPC-FASE4-corr (F-IPC4-REV-2): the delivery shape
+/// `signal_and_consume` reached -- one atomic consult+pop under the
+/// caller's CAP_SPACE hold.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SignalConsume {
+    /// The bound consult hit: the bound TCB sits `BlockedOnReceive`
+    /// on `endpoint`. The word is NOT consumed on this leg -- the
+    /// caller splices the waiter out of the endpoint queue
+    /// (`remove_thread`) and takes the word (`take_word`) under the
+    /// same hold, mirroring the door's BoundWaiter arm.
+    BoundWaiter {
+        thread_idx: usize,
+        endpoint: ObjectHandle,
+    },
+    /// The head wait-queue waiter popped -- carries the accumulated
+    /// word verbatim.
+    QueueWaiter { thread_idx: usize, word: u64 },
+    /// Nothing consumable -- the word accrued on the object.
+    Idle,
 }
 
 impl Notification {
@@ -32,6 +60,55 @@ impl Notification {
             head: None,
             tail: None,
             self_handle: ObjectHandle::NONE,
+            bound_tcb: None,
+        }
+    }
+
+    /// IPC-FASE4: bind/unbind the pairing (the kernel side — the TCB
+    /// half is written by the same hold in `bind_notification_to_tcb`).
+    pub fn set_bound_tcb(&mut self, bound: Option<(usize, u64)>) {
+        self.bound_tcb = bound;
+    }
+
+    pub fn bound_tcb(&self) -> Option<(usize, u64)> {
+        self.bound_tcb
+    }
+
+    /// IPC-FASE4 (ADR-IPC-FASE4, decision B.7): the bound-delivery
+    /// consult — returns `(thread_idx, endpoint_handle)` iff the bound
+    /// thread is still the recorded incarnation, currently
+    /// `BlockedOnReceive` on an endpoint with a clean wait flag set
+    /// (no armed cancel/timeout/destroy/reply-loss markers, no reply
+    /// binding, not dying). Called under the caller's `CAP_SPACE` hold;
+    /// takes `THREADS[idx]` for the consult (the legal order). The
+    /// caller splices the thread out of the returned endpoint's queue
+    /// with `remove_thread` — the same identity-gated unlink every
+    /// purge path uses. Any answer that fails a check returns `None`
+    /// and the signal falls through to the wait-queue leg — exactly
+    /// the seL4 consult order.
+    pub fn bound_endpoint_wait(&self) -> Option<(usize, ObjectHandle)> {
+        let (idx, bound_gen) = self.bound_tcb?;
+        let guard = THREADS[idx].lock();
+        let entry = guard.as_ref()?;
+        let t = &entry.tcb;
+        if t.generation != bound_gen
+            || t.state != ThreadState::BlockedOnReceive
+            || t.dying
+            || t.reply_thread.is_some()
+            || t.ipc_timed_out
+            || t.ipc_wait_cancelled
+            || t.ipc_object_destroyed
+            || t.ipc_reply_lost
+            // Pairing symmetry: the TCB half must name THIS
+            // notification — a one-sided `bound_tcb` residue never
+            // delivers.
+            || t.bound_notification != Some(self.self_handle)
+        {
+            return None;
+        }
+        match t.blocked_on {
+            Some(BlockedOn::Endpoint(handle)) => Some((idx, handle)),
+            _ => None,
         }
     }
 
@@ -316,22 +393,55 @@ impl Notification {
         }
     }
 
-    /// F-20-7: atomic signal+consume — OR the bits, pop the head waiter,
-    /// and hand it the accumulated word in ONE operation (the caller
-    /// holds CAP_SPACE for the whole call). The old two-step
-    /// `signal()`-then-`wait()` ran under two separate holds: a second
-    /// signaler could pop another waiter mid-window, leaving the first
-    /// signaler's `wait()` to observe word==0 and re-enqueue a popped
-    /// thread that was about to be unblocked with a 0-bit wake.
-    pub fn signal_and_consume(&mut self, bits: u64) -> Option<(usize, u64)> {
+    /// IPC-FASE4: read-and-clear the accumulated word (the bound
+    /// thread's RECV-entry consult — a pending signal is consumed
+    /// before the thread ever enqueues).
+    pub fn take_word(&mut self) -> Option<u64> {
+        if self.word == 0 {
+            None
+        } else {
+            let w = self.word;
+            self.word = 0;
+            Some(w)
+        }
+    }
+
+    /// F-20-7 + IPC-FASE4-corr (F-IPC4-REV-2): atomic signal+consume --
+    /// OR the bits, then run the bound consult BEFORE the wait-queue
+    /// pop (the same `bound_endpoint_wait` gate list the SYS_SIGNAL
+    /// door runs -- kernel-internal signalers share the consult order,
+    /// there is no second semantics). The bound hit surfaces as a
+    /// `SignalConsume::BoundWaiter` naming the waiter and the endpoint
+    /// it sits in: the word stays accrued and the caller completes the
+    /// splice (`remove_thread` + `take_word`) under its own CAP_SPACE
+    /// hold -- this object cannot reach the endpoint registry itself.
+    /// The old two-step `signal()`-then-`wait()` ran under two
+    /// separate holds: a second signaler could pop another waiter
+    /// mid-window, leaving the first signaler's `wait()` to observe
+    /// word==0 and re-enqueue a popped thread that was about to be
+    /// unblocked with a 0-bit wake.
+    pub fn signal_and_consume(&mut self, bits: u64) -> SignalConsume {
         self.word |= bits;
         if self.word == 0 {
-            return None;
+            return SignalConsume::Idle;
         }
-        let peer = self.pop_wait()?;
-        let word = self.word;
-        self.word = 0;
-        Some((peer.idx, word))
+        if let Some((idx, ep_handle)) = self.bound_endpoint_wait() {
+            return SignalConsume::BoundWaiter {
+                thread_idx: idx,
+                endpoint: ep_handle,
+            };
+        }
+        match self.pop_wait() {
+            Some(peer) => {
+                let word = self.word;
+                self.word = 0;
+                SignalConsume::QueueWaiter {
+                    thread_idx: peer.idx,
+                    word,
+                }
+            }
+            None => SignalConsume::Idle,
+        }
     }
 
     /// Read and clear the notification word if it's non-zero. Otherwise, enqueue the thread.

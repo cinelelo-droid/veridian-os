@@ -14,9 +14,10 @@ use libveridian::syscalls::{
     tcb_create, tcb_start, thread_arg0, thread_id, vspace_map_frame, wait, yield_now,
 };
 use libveridian::types::{
-    CHILD_CSPACE_LLM_WORKER_DONE_NOTIF_SLOT, CHILD_CSPACE_LLM_WORKER_START_NOTIF_BASE_SLOT,
-    CHILD_CSPACE_LLM_WORKER_TCB_BASE_SLOT, CHILD_CSPACE_REGISTRY_SLOT,
-    CHILD_CSPACE_SELF_ENDPOINT_SLOT, LLM_WORKER_COUNT, MAX_EXTRA_CAPS, RecvOutput,
+    CHILD_CSPACE_LLM_WORKER_DONE_NOTIF_SLOT, CHILD_CSPACE_LLM_WORKER_DONE_SIGNAL_BASE_SLOT,
+    CHILD_CSPACE_LLM_WORKER_START_NOTIF_BASE_SLOT, CHILD_CSPACE_LLM_WORKER_TCB_BASE_SLOT,
+    CHILD_CSPACE_REGISTRY_SLOT, CHILD_CSPACE_SELF_ENDPOINT_SLOT, LLM_WORKER_COUNT,
+    MAX_EXTRA_CAPS, RecvOutput,
 };
 
 extern crate alloc;
@@ -392,7 +393,10 @@ extern "C" fn microtensor_worker_entry() -> ! {
         // on a newer generation.
         JOB_DONE_GEN[worker_idx].store(seen_generation, Ordering::Release);
         print("[llm_worker] done\n");
-        let signal_result = signal(CHILD_CSPACE_LLM_WORKER_DONE_NOTIF_SLOT, 1u64 << worker_idx);
+        // IPC-FASE4: worker `w` signals via its own badged copy of
+        // the shared done doorbell (badge = 1 << w) — minted by the
+        // loader at DONE_SIGNAL_BASE + w; the cap holds no GRANT.
+        let signal_result = signal(CHILD_CSPACE_LLM_WORKER_DONE_SIGNAL_BASE_SLOT + worker_idx as u64);
         if signal_result == u64::MAX {
             print("[llm_worker] done signal failed\n");
         }
@@ -630,10 +634,8 @@ fn build_quantized_job<'a>(
 
 fn signal_workers(active: usize) {
     for worker in 0..active {
-        let _ = signal(
-            CHILD_CSPACE_LLM_WORKER_START_NOTIF_BASE_SLOT + worker as u64,
-            1,
-        );
+        // IPC-FASE4: the start doorbell's own mint carries badge 1.
+        let _ = signal(CHILD_CSPACE_LLM_WORKER_START_NOTIF_BASE_SLOT + worker as u64);
     }
 }
 

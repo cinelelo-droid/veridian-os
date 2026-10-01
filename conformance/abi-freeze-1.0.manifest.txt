@@ -113,6 +113,7 @@ SYS_IRQ_CONTROL: u64 = 88
 SYS_NBSEND: u64 = 89
 SYS_NBRECV: u64 = 90
 SYS_REPLY: u64 = 91
+SYS_TCB_BIND_NOTIFICATION: u64 = 92
 EXIT_CLASS_EXITED: u64 = 1
 EXIT_CLASS_KILLED: u64 = 2
 EXIT_CLASS_FAULTED: u64 = 3
@@ -148,7 +149,8 @@ SYS_ERR_IRQ_DENIED: u64 = u64::MAX - 23
 SYS_ERR_IRQ_BOUND: u64 = u64::MAX - 24
 SYS_ERR_IPC_WOULD_BLOCK: u64 = u64::MAX - 25
 SYS_ERR_IPC_REPLY_LOST: u64 = u64::MAX - 26
-LAPSE_BAND_FLOOR: u64 = SYS_ERR_IPC_REPLY_LOST
+SYS_ERR_NOTIFICATION_UNBADGED: u64 = u64::MAX - 27
+LAPSE_BAND_FLOOR: u64 = SYS_ERR_NOTIFICATION_UNBADGED
 GMAP_PERM_READ: u64 = 1 << 0
 GMAP_PERM_WRITE: u64 = 1 << 1
 GMAP_PERM_EXEC: u64 = 1 << 2
@@ -443,6 +445,7 @@ SYS_IRQ_CONTROL: u64 = 88
 SYS_NBSEND: u64 = 89
 SYS_NBRECV: u64 = 90
 SYS_REPLY: u64 = 91
+SYS_TCB_BIND_NOTIFICATION: u64 = 92
 EXIT_CLASS_EXITED: u64 = 1
 EXIT_CLASS_KILLED: u64 = 2
 EXIT_CLASS_FAULTED: u64 = 3
@@ -475,6 +478,7 @@ SYS_ERR_IRQ_DENIED: u64 = u64::MAX - 23
 SYS_ERR_IRQ_BOUND: u64 = u64::MAX - 24
 SYS_ERR_IPC_WOULD_BLOCK: u64 = u64::MAX - 25
 SYS_ERR_IPC_REPLY_LOST: u64 = u64::MAX - 26
+SYS_ERR_NOTIFICATION_UNBADGED: u64 = u64::MAX - 27
 GMAP_PERM_READ: u64 = 1 << 0
 GMAP_PERM_WRITE: u64 = 1 << 1
 GMAP_PERM_EXEC: u64 = 1 << 2
@@ -668,6 +672,7 @@ arm SYS_TCB_BIND_CURRENT
 arm SYS_TCB_BIND_THREAD
 arm SYS_TCB_SET_PRIORITY
 arm SYS_TCB_SET_IPC_BUFFER
+arm SYS_TCB_BIND_NOTIFICATION
 arm SYS_TCB_SUSPEND
 arm SYS_TCB_RESUME
 arm SYS_TCB_CONFIGURE
@@ -742,7 +747,7 @@ arm SYS_SHAREDFRAME_PROTECT
 arm SYS_SHAREDFRAME_DMA_WIDEN
 arm SYS_IRQ_CONTROL
 body SYS_SEND sha256:2e903b5c5e3977fd
-body SYS_RECV sha256:544d8c1f42eb7169
+body SYS_RECV sha256:792e3fd4137cbee3
 body SYS_NBSEND sha256:e948742e0cc86b53
 body SYS_NBRECV sha256:373f4a41ca04b0e7
 body SYS_RETYPE sha256:097cdba7095ee6e5
@@ -758,6 +763,7 @@ body SYS_TCB_BIND_CURRENT sha256:366e76de8c0bc684
 body SYS_TCB_BIND_THREAD sha256:51f6f1ffa96d05ea
 body SYS_TCB_SET_PRIORITY sha256:d74b8265952355b8
 body SYS_TCB_SET_IPC_BUFFER sha256:4d09d99bb8f2bae2
+body SYS_TCB_BIND_NOTIFICATION sha256:7c805fc002507741
 body SYS_TCB_SUSPEND sha256:4db3188dd599a2c7
 body SYS_TCB_RESUME sha256:8fabc8eae109aa17
 body SYS_TCB_CONFIGURE sha256:157fdf9edc137b5b
@@ -769,7 +775,7 @@ body SYS_YIELD sha256:661d418b31787391
 body SYS_CNODE_MINT sha256:e31974b630440383
 body SYS_CNODE_MOVE sha256:5243670b6a42c3da
 body SYS_CNODE_REVOKE sha256:b556e52548c8bd7d
-body SYS_SIGNAL sha256:cf89133b943095c9
+body SYS_SIGNAL sha256:a733003e70fa618c
 body SYS_WAIT sha256:07e73ae9c4b1e325
 body SYS_TCB_SET_FAULT_HANDLER sha256:770b3f85a58019dd
 body SYS_TCB_FAULT_GET_SNAPSHOT sha256:7077b5b99a031282
@@ -777,9 +783,9 @@ body SYS_TCB_FAULT_REPLY sha256:aacf7fbbefabd23f
 body SYS_VSPACE_CREATE sha256:121461396c7c0359
 body SYS_VSPACE_MAP_FRAME sha256:087a4538db362e7a
 body SYS_IOPORT_ENABLE sha256:56100962b525ba82
-body SYS_INTERRUPT_BIND sha256:237ea0a7afcaf2cf
+body SYS_INTERRUPT_BIND sha256:930717b935b00cf2
 body SYS_CALL sha256:a6abf0b5dc0d6440
-body SYS_REPLY_RECV sha256:17c75bb7da2b0ec9
+body SYS_REPLY_RECV sha256:c0713f7c6e811afc
 body SYS_REPLY sha256:a8108d8d80f148ac
 body SYS_POLICY_INJECT sha256:4b749edbb1ba6170
 body SYS_IRQ_ACK sha256:23ccb3ffceaac13d
@@ -843,6 +849,7 @@ tail SYS_TCB_BIND_CURRENT -> u64::MAX
 tail SYS_TCB_BIND_THREAD -> u64::MAX
 tail SYS_TCB_SET_PRIORITY -> u64::MAX
 tail SYS_TCB_SET_IPC_BUFFER -> u64::MAX
+tail SYS_TCB_BIND_NOTIFICATION -> u64::MAX
 tail SYS_TCB_SUSPEND -> u64::MAX
 tail SYS_TCB_RESUME -> u64::MAX
 tail SYS_TCB_START -> u64::MAX
@@ -851,6 +858,7 @@ tail SYS_PRINT -> 0
 tail SYS_YIELD -> 0
 tail SYS_CNODE_MINT -> u64::MAX
 tail SYS_CNODE_MOVE -> u64::MAX
+cfg-block SYS_SIGNAL cfg(feature = "r01c2-smp-migration")
 tail SYS_SIGNAL -> 0
 tail SYS_TCB_SET_FAULT_HANDLER -> 0
 tail SYS_TCB_FAULT_GET_SNAPSHOT -> u64::MAX
@@ -883,8 +891,8 @@ tail SYS_VIRTIO_DMA_UNMAP -> 0
 tail SYS_VIRTIO_BIND -> u64::MAX
 reserved-typed-return SYS_ERR_DMA_UNSUPPORTED
 unknown-return u64::MAX
-arms = 90
-members = 92
+arms = 91
+members = 93
 match-sites = 1
 
 [consts shared/src/d3_contract.rs]
@@ -1369,6 +1377,8 @@ CHILD_CSPACE_READY_NOTIF_SLOT: u64 = 7
 CHILD_CSPACE_MBX_REQ_NOTIF_SLOT: u64 = 8
 CHILD_CSPACE_MBX_RSP_NOTIF_SLOT: u64 = 9
 CHILD_CSPACE_MBX_FRAME_SLOT: u64 = 10
+CHILD_CSPACE_MBX_REQ_ACK_NOTIF_SLOT: u64 = 11
+CHILD_CSPACE_LLM_WORKER_DONE_SIGNAL_BASE_SLOT: u64 = 289
 VFS_MBX_CHILD_VADDR: u64 = 0x0000_7400_0000_0000
 BOOTCHECK_IOPORT_SLOT: u64 = BOOTSTRAP_ROOT_IOPORT_SLOT
 BOOTCHECK_INTERRUPT_SLOT: u64 = BOOTSTRAP_ROOT_INTERRUPT_SLOT
@@ -1629,7 +1639,7 @@ n1_contract.rs | named-absent | — | file does not exist (DQ-40-5); the VB1 FUN
 [doc-hashes docs/ring0/ABI-FREEZE-1.0.md]
 §0 sha256:df3fa0569a40b427
 §1 sha256:7d74b425c04a50c4
-§2 sha256:8893c2b60a4233d5
+§2 sha256:c0dafcacd424140c
 §3-prose sha256:b82ebdf7d1b7f924
 §4-prose sha256:060f7d705afed87b
 §5-prose sha256:9442c82c6055f392
@@ -1639,7 +1649,7 @@ n1_contract.rs | named-absent | — | file does not exist (DQ-40-5); the VB1 FUN
 §9 sha256:4673221798c2cde7
 §10 sha256:cd22b14a819d55ad
 §11 sha256:421e66726ab8df91
-§12 sha256:06ed75f37aa53e08
+§12 sha256:529d0284976412b6
 §13-prose sha256:4738cf46713911dd
 
 [amendments docs/ring0/ABI-FREEZE-1.0.md §13]
@@ -1713,6 +1723,8 @@ corr-w12-pit-rtc-§12-bake (record-class — the merge-sweep(ipc-fase3,wip) §12
 merge-corr-ipc-fase3 (merge-sweep consolidation — the feat/ipc-fase3 impl/rev/corr chain fused onto wave1/integration; fused-tip census + pin re-aims, zero new wire surface) | merge/corr-ipc-fase3 | kernel/src/syscall/mod.rs — no new wire rows beyond the recorded SYS_REPLY (row 91, IPC-FASE3 amendment): the fused dispatch census is arms = 90, members = 92 — dense 0…91 with the union's arms all live and no arm/body row moves (the match keys on const names); the fused body SYS_SEND/SYS_RECV/SYS_CALL/SYS_REPLY/SYS_REPLY_RECV shas record the ipc-fase3 impl's verbatim reply envelope + plan_leg consolidation already named by that amendment. kernel/src/cap/space.rs + kernel/src/arch/x86_64/syscall.rs + kernel/src/sched/ — the ipc-fase3 legs fused at merged tip (kernel-internal, unwatched). kernel/tests/r01a-host/src/lib.rs + docs/ring0/R0_14_TCB_STATEMENT.md + docs/audits/AUDIT-MERGE-4.md + TRACK-U-NATIVE-USERLAND.md + conformance/abi-freeze-1.0.manifest.txt — fused-tip census re-aims + pin re-aims to the merged truth (160_153 kernel/src LoC, 638 unsafe, 11_143 syscall cluster, 16_324 space.rs, reply-leg census re-derived — non-watched). the freeze doc ABI-FREEZE-1.0.md itself — the §12 dispatch-member count re-derived at the fused tip (92 members) + this §13 record row and the doc-hash rows for this amendment | §8 record-class union — zero new wire rows beyond IPC-FASE3's already-recorded row 91: same register maps, same success/refusal shapes, same error alphabet. The fused-tip census is arms = 90, members = 92, SYS_* names 101 over 90 rows — dense 0…91 with no reserved row consumed (67–69 unchanged); every other row's wire shape unchanged
 merge-w10-guest-tick (union — impl/w10-guest-tick fused onto wave1/integration @a7ca99ea6; ABI-neutral lane, record-class bake of the integrator-owned §12 drift) | impl/w10-guest-tick | the freeze doc ABI-FREEZE-1.0.md itself — §12 prose hash drift inherited from the fused tip (89 dispatch arm-pattern members census line + the Re-aim (merge-corr-ipc-fase3) / Re-aim (merge-rev-ipc-fase2) comment chain re-stated at the union — the integrator's last bake predates that §12 restate; every watched source row, dispatch body/arm sha256, match-sites, decision-file hash, and served-row census is byte-identical to the ipc-fase3 bake — docs/ring0/decisions/ untouched, zero SYS_* const/arm/body drift); conformance/abi-freeze-1.0.manifest.txt regenerated via the gated --amend path under this row | §8 record-class — zero wire drift: no const row, no dispatch arm/body, no error value, and no doc table row moves; the bake records only the §12 census-prose restate the fused tip carried unbaked
 corr-w10-guest-tick-§13-bake (record-class — the corr/w10-guest-tick fusion of rev/w10-guest-tick with wave1/integration re-seated merge-w10-guest-tick after merge-corr-ipc-fase3 in §13's table while the committed manifest kept the rev head's order; the corr lane's own work is ABI-neutral) | corr/w10-guest-tick | conformance/abi-freeze-1.0.manifest.txt — the [amendments] member order re-derived at the fused doc's §13 order (identical row set, pure reorder, zero member drift) + the freeze doc ABI-FREEZE-1.0.md itself — this §13 record row and the doc-hash rows for this amendment | §8 record-class — naming the union's already-landed §13 row reorder so the gated manifest catches up: zero new wire rows, zero surface change — the fused-tip census stays arms = 90, members = 92, SYS_* names 101 over 90 rows, dense 0…91, no reserved row consumed (67–69 unchanged)
+ipc-fase4 (IPC Fase 4 — bound notifications + authenticated badge bits; ADR docs/adr/IPC-FASE4.md, decisions SYS_TCB_BIND_NOTIFICATION + SYS_ERR_NOTIFICATION_UNBADGED) | feat/ipc-fase4 | shared/src/syscall_abi.rs + kernel/src/syscall/abi.rs — SYS_TCB_BIND_NOTIFICATION 92 adjoined past row 91's REPLY door (the first free row — 87–91 armed); SYS_ERR_NOTIFICATION_UNBADGED u64::MAX - 27 adjoined under the SYS_ERR_* tail band; shared/src/syscall_abi.rs — LAPSE_BAND_FLOOR's RHS re-pointed SYS_ERR_IPC_REPLY_LOST → SYS_ERR_NOTIFICATION_UNBADGED (the band's new lowest member; literal-equal semantics); the //! register-map rows adjoined (SYS_SIGNAL row re-aimed RSI=ignored + SYS_TCB_BIND_NOTIFICATION row). kernel/src/syscall/mod.rs — the SYS_TCB_BIND_NOTIFICATION dispatch arm adjoined (RDI=tcb cptr, RSI=notification cptr or 0=unbind; RAX=0/u64::MAX) — census arms 90→91, members 92→93; body SYS_SIGNAL sha256 drift: badge==0 refuses SYS_ERR_NOTIFICATION_UNBADGED, the used cap's own badge ORs the word (RSI bits revoked by design), and the bound-TCB consult precedes the wait-queue pop; body SYS_RECV sha256 drift: the pending bound-word consume adjoined at entry + the ipc_notified post-block consume. kernel/src/{cap/space,ipc/notification,sched/{tcb,scheduler},syscall/helpers}.rs — bound_tcb/bound_notification/ipc_notified pairings, the gen-exact bind/unbind doors, the bound consult + endpoint-queue splice + take_ipc_notified consume chain, the notification-destroy/TCB-delete pairing clears (kernel-internal, unwatched). shared/src/slot_layout.rs — CHILD_CSPACE_MBX_REQ_ACK_NOTIF_SLOT 11 + CHILD_CSPACE_LLM_WORKER_DONE_SIGNAL_BASE_SLOT 289 adjoined (child-cspace slot names for the migration's badged signal copies — layout cells, not wire rows). libveridian/src/syscalls.rs — signal drops the bits arg + tcb_bind_notification wrapper (non-watched). docs/ring0/R0_E1_RING3_ABI_CONTRACT.md — row 92 + MAX-27 + the signal-class output contract + the Fase-4 disposition adjoined. docs/adr/IPC-FASE4.md adjoined; the freeze doc ABI-FREEZE-1.0.md — the §2 census cells + §12 member count + this §13 record row and the doc-hash rows for this amendment | §8 amendment — one additive served row at 92 out of the _ arm's previously undeclared space (no reserved row consumed; 67–69 unchanged): the TCB↔notification 1:1 binding door — a signal while the bound TCB is BlockedOnReceive lifts it out of the endpoint queue and delivers the word (signal output: RAX=word, out_sender_tid=u64::MAX, out_badge=word, out_label=0, out_length=1, out_words[0]=word, no caps); SYS_SIGNAL revokes caller-chosen bits by design — the kernel ORs the used capability's own badge, a badge-0 signal cap refuses SYS_ERR_NOTIFICATION_UNBADGED u64::MAX-27 (typed refusal on a shape that previously succeeded); a pending bound word is also consumed at SYS_RECV entry; every other row's wire shape unchanged
+corr-ipc-fase4 (corrective closure of REVIEW_IPC_FASE4's six findings -- REVISE 0c/2M/2m/2n on PR #150; docs/tracku/IPC_FASE4_CORR.md) | corr/ipc-fase4 | kernel/src/syscall/mod.rs -- three dispatch arm bodies (dispatch body sha256 drift only): SYS_TCB_BIND_NOTIFICATION refuses a Suspended target between the dying and blocked_on gates (F-IPC4-REV-4 -- the contract item-21/ADR B.6 claim enforced); SYS_INTERRUPT_BIND refuses badge == 0 with the already-armed SYS_ERR_IRQ_BADGE word (F-IPC4-REV-3 -- the contract item-22/ADR rule-4 refusal SYS_IRQ_CONTROL already carries); SYS_REPLY_RECV consults consume_bound_notification_word at entry under the park's own CAP_SPACE hold on both park legs and consumes take_ipc_notified on both Blocked resume paths (F-IPC4-REV-1 -- the signal-class output still exits RAX=word, SYS_ERR_IPC_COPYOUT on copyout failure). kernel/src/{ipc/notification,cap/space,syscall/abi,arch/x86_64/syscall}.rs -- signal_and_consume returns the SignalConsume class (the bound consult inside the primitive, F-IPC4-REV-2), signal_deliver_legs + signal_notification_word_deliver{,_id} carry the bound-first order to the IRQ drain and the P37 fault leg under one CAP_SPACE hold, the arch fastpath refuses the bound-server park shape (kernel-internal, unwatched). kernel/tests/ipc-model/ -- Action::KernelSignal/Event::KernelSignal + two loom legs (test-domain). the freeze doc ABI-FREEZE-1.0.md itself -- this sec.13 record row and the doc-hash rows for this amendment | sec.8 record-class -- semantic hardening under the ipc-fase4 review corrective: every door's wire contract is unchanged (same args, same success/refusal shapes) -- F-3's refusal word was already contract-claimed (SYS_ERR_IRQ_BADGE, armed at A-EXP-IRQ-1); F-1/F-2 move kernel-internal consult order, not wire shape; census arms = 91, members = 93, SYS_* names 103 over 91 rows -- no row adjoined, none consumed
 
 [decisions docs/ring0/decisions]
 A-23-1-CNODE-REVOKE-DEEP-CDT.md sha256:c45bf9603c277d0e

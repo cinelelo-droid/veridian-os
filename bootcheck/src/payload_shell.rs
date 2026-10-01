@@ -69,8 +69,10 @@ fn shell_wait(notif_cptr: u64) -> u64 {
 
 #[inline(never)]
 #[unsafe(link_section = ".shell.text")]
-fn shell_signal(notif_cptr: u64, bits: u64) -> u64 {
-    shell_syscall(SYS_SIGNAL, notif_cptr, bits, 0, 0, 0)
+fn shell_signal(notif_cptr: u64) -> u64 {
+    // IPC-FASE4: the kernel ORs the cap's own badge — the parent
+    // minted this slot-11 copy with badge 0x1.
+    shell_syscall(SYS_SIGNAL, notif_cptr, 0, 0, 0, 0)
 }
 
 #[inline(never)]
@@ -124,7 +126,7 @@ fn shell_write_char(shell_shmem: *mut SharedBuffer, c: u8) {
     while !shell_shmem_push(shell_c2p, c as u64) {
         shell_yield_now();
     }
-    let _ = shell_signal(11, 0x1);
+    let _ = shell_signal(11);
 }
 
 #[inline(never)]

@@ -231,11 +231,17 @@ fn corr_rev3_isr_defers_the_delivery_leg() {
     let drain_end = abi[drain_at..].find("\n}\n").map(|i| drain_at + i).unwrap();
     let drain = &abi[drain_at..drain_end];
     for needle in [
-        "with_notification_mut",
-        "signal_and_consume",
+        "CAP_SPACE",
+        "signal_notification_word_deliver",
         "with_tcb_mut",
         "unblock_thread",
     ] {
+        // Re-aim (corr-ipc-fase4): F-IPC4-REV-2 -- the drain's
+        // per-entry leg now delivers through the shared bound-consult
+        // word path (`signal_notification_word_deliver` under
+        // CAP_SPACE; `signal_and_consume` lives inside it) instead of
+        // calling `with_notification_mut` + `signal_and_consume`
+        // directly.
         assert!(drain.contains(needle), "drain leg missing {needle}");
     }
     // Drain points: syscall dispatch head, the reclaim thread round,

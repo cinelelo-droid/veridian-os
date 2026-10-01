@@ -1778,6 +1778,14 @@ pub mod sched {
             /// (`SYS_TCB_SET_IPC_BUFFER`) — the declared receive window
             /// + buffered envelope/out-block the checked ops consult.
             pub ipc_buffer: Option<crate::ipc::buffer::IpcBufferBinding>,
+            /// IPC-FASE3 mirror field: a reply-cap loss armed during a
+            /// send the thread could not complete.
+            pub ipc_reply_lost: bool,
+            /// IPC-FASE4 mirror fields: the bound notification pairing
+            /// and the signal-delivery mark that lifts a receiver out
+            /// of an endpoint wait.
+            pub bound_notification: Option<crate::cap::capability::ObjectHandle>,
+            pub ipc_notified: bool,
         }
 
         impl TestTcb {
@@ -1807,6 +1815,9 @@ pub mod sched {
                     ipc_block_seq: 0,
                     pending_send_error: None,
                     ipc_buffer: None,
+                    ipc_reply_lost: false,
+                    bound_notification: None,
+                    ipc_notified: false,
                 }
             }
         }
@@ -10979,6 +10990,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_ipc_fase1", /* Re-aim (corr-ipc-fase1): this lane's pin mod admitted sorted */
         "r_corr_ipc_fase2", /* Re-aim (corr-ipc-fase2): corr pin mod admitted sorted */
         "r_corr_ipc_fase3", /* Re-aim (ipc-fase3-corr): corr pin mod admitted sorted */
+        "r_corr_ipc_fase4", /* Re-aim (corr-ipc-fase4): corr pin mod admitted sorted */
         "r_corr_w10_ddenv_effective_scope", /* Re-aim (corr-w10-ddenv-effective-scope): corr pin mod admitted sorted */
         "r_corr_w10_guest_tick", /* Re-aim (corr-w10-guest-tick): corr pin mod admitted sorted */
         "r_corr_w11_hpet_ioapic", /* Re-aim (corr-w11-hpet-ioapic): corr pin mod admitted sorted */
@@ -11102,6 +11114,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_ipc_fase1", /* Re-aim (ipc-fase1): the buffer+window mod admitted sorted */
         "r_ipc_fase2", /* Re-aim (ipc-fase2): the NB doors mod admitted sorted */
         "r_ipc_fase3", /* Re-aim (ipc-fase3): the symmetric-reply mod admitted sorted */
+        "r_ipc_fase4", /* Re-aim (ipc-fase4): the bound-notifications mod admitted sorted */
         "r_ipc_r1_corr",
         "r_ipc_rev1",
         "r_kvcache_audit1",
@@ -11192,6 +11205,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_ipc_fase1", /* Re-aim (rev-ipc-fase1): review pin mod admitted sorted */
         "r_rev_ipc_fase2", /* Re-aim (rev-ipc-fase2): review pin mod admitted sorted */
         "r_rev_ipc_fase3", /* Re-aim (rev-ipc-fase3): review pin mod admitted sorted */
+        "r_rev_ipc_fase4", /* Re-aim (rev-ipc-fase4): review pin mod admitted sorted */
         // Re-aim (least-privilege-rev-1): review pin file admitted sorted.
         "r_rev_least_privilege",
 
@@ -11813,6 +11827,9 @@ pub fn successor_admits(label: &str) -> bool {
         "| ipc-fase3-corr |", /* Re-aim (ipc-fase3-corr): corr ledger row admitted sorted */
         "| ipc-fase3-reply-symmetric |", /* Re-aim (ipc-fase3): the symmetric-reply lane row admitted sorted */
         "| ipc-fase3-rev |", /* Re-aim (rev-ipc-fase3): review ledger row admitted sorted */
+        "| ipc-fase4-bound-notifications |", /* Re-aim (ipc-fase4): the bound-notifications lane row admitted sorted */
+        "| ipc-fase4-corr |", /* Re-aim (corr-ipc-fase4): corr ledger row admitted sorted */
+        "| ipc-fase4-rev |", /* Re-aim (rev-ipc-fase4): review ledger row admitted sorted */
         "| ipc-r1-corr |",
         "| ipc-rev-1 |",
         "| kvcache-r1-corr |",
@@ -15542,6 +15559,7 @@ pub mod r_corr_w12_virtio_net;
 pub mod r_corr_w10_guest_tick;
 
 
+
 // Lane `w13-pic-8259` — the dual i8259A PIC pair (master
 // 0x20/0x21, slave 0xA0/0xA1 cascaded on master IR2, ELCR
 // 0x4D0/0x4D1), the legacy interrupt front-end w11/w12 named as
@@ -15590,3 +15608,64 @@ pub mod r_rev_w13_pic_8259;
 // at END -- every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_corr_w13_pic_8259;
+
+
+// --- Lane ipc-fase4-bound-notifications (IPC Fase 4): bound
+// notifications + authenticated badge bits — `SYS_TCB_BIND_NOTIFICATION`
+// (row 92) installs the 1:1 TCB<->notification pairing gen-exact;
+// `SYS_SIGNAL` ORs the used capability's badge (badge 0 refuses typed
+// `SYS_ERR_NOTIFICATION_UNBADGED`, the new `LAPSE_BAND_FLOOR`); the
+// bound consult splices a BlockedOnReceive owner out of the endpoint
+// queue and delivers the word (`ipc_notified` + `notification_bits`),
+// `SYS_RECV` entry consumes a pending bound word inside the same hold.
+// Lane doc `docs/tracku/IPC_FASE4.md`; pins `r_ipc_fase4.rs`; sidecar
+// `kernel/logs/solo-integration/ipc-fase4.cmd.txt`. Decl appended at
+// END -- every prior END-reaching reader carries the successor_admits
+// hatch.
+pub mod r_ipc_fase4;
+
+
+// --- Lane rev-ipc-fase4: hostile independent review of
+// ipc-fase4-bound-notifications @099e7e5a4 (PR #150). Verdict
+// REVISE 0c/2M/2m/2n — 6 defect_* expected-red pins asserting the
+// fixed shape (REPLY_RECV consume coverage for the bound splice +
+// entry bound-word consult; kernel-internal signal paths bound-
+// consult; INTERRUPT_BIND badge-0 refusal; Suspended-target bind
+// refusal; lane doc 21-testes; fused-tip census literals) plus
+// verified-sound anchors. Review doc `docs/reviews/REVIEW_IPC_FASE4.md`;
+// pins `r_rev_ipc_fase4.rs`. Sidecar
+// `kernel/logs/solo-integration/rev-ipc-fase4.cmd.txt`. Decl appended at
+// END -- every prior END-reaching reader carries the successor_admits
+// hatch.
+pub mod r_rev_ipc_fase4;
+
+
+// --- Lane corr-ipc-fase4: corrective closure of all six findings of
+// review `rev-ipc-fase4` (REVISE 0c/2M/2m/2n,
+// `docs/reviews/REVIEW_IPC_FASE4.md`, review PR #153 of impl PR #150
+// @`099e7e5a4`). Branched off the review head `c01736686` fused with
+// `wave1/integration` (merge `4c24e70b6`). F-IPC4-REV-1 (M): the
+// `SYS_REPLY_RECV` arm now consults `consume_bound_notification_word`
+// at entry under the park's own CAP_SPACE hold (both legs), resumes
+// consume `take_ipc_notified` after `take_pending_ipc` (both Blocked
+// legs), and the arch fastpath refuses the bound-server park shape
+// outright -- every shape the bound splice can produce carries a
+// consume. F-IPC4-REV-2 (M): `signal_and_consume` returns
+// `SignalConsume` and bound-consults inside the primitive;
+// `signal_deliver_legs` carries the bound-first order for every
+// signaler -- the IRQ drain (`signal_notification_word_deliver`) and
+// the P37 fault leg (`signal_notification_word_deliver_id`) share it,
+// one CAP_SPACE hold covering consult + splice + pop. F-IPC4-REV-3 (m):
+// `SYS_INTERRUPT_BIND` refuses badge 0 with `SYS_ERR_IRQ_BADGE`.
+// F-IPC4-REV-4 (m): the row-92 bind arm refuses `Suspended` targets.
+// F-IPC4-REV-5/-6 (n): lane doc `21 testes`; TRACK-U census literals
+// re-aimed to the review-head recount. ipc-model gained
+// `Action::KernelSignal` + `Event::KernelSignal` (the internal-source
+// class) and loom legs `loom_kernel_signal_shares_the_bound_consult` +
+// `loom_bound_splice_vs_reply_recv_resume_consume`. Lane doc
+// `docs/tracku/IPC_FASE4_CORR.md`; pins `r_corr_ipc_fase4.rs`; sidecar
+// `kernel/logs/solo-integration/corr-ipc-fase4.cmd.txt`. Decl appended
+// at END -- every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_corr_ipc_fase4;
+

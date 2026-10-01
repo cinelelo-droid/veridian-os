@@ -398,6 +398,44 @@ pub(crate) fn write_recv_output_buffered_or(
     )
 }
 
+/// IPC-FASE4 (ADR-IPC-FASE4, decision B.10): the signal-class output —
+/// a bound-notification delivery reports through the same `out_*`
+/// block as a message, distinguishable by `out_sender_tid =
+/// u64::MAX` (a kernel sentinel no sender can produce): `out_badge`
+/// and `out_words[0]` carry the delivered word, `out_label = 0`,
+/// `out_length = 1`, `out_extra_caps_count = 0`.
+pub(crate) fn write_notification_output_buffered_or(
+    ipc_buffer_phys: Option<PhysAddr>,
+    user_ptr: u64,
+    word: u64,
+) -> Result<(), crate::mm::usercopy::UserCopyError> {
+    let mut words = [0u64; crate::ipc::message::MAX_MSG_WORDS];
+    words[0] = word;
+    if let Some(phys) = ipc_buffer_phys {
+        crate::ipc::buffer::write_output(phys, u64::MAX, word, 0, 1, &words, 0, &[0; 3]);
+        return Ok(());
+    }
+    if user_ptr == 0 {
+        return Ok(());
+    }
+    let output = RecvOutput {
+        sender_tid: u64::MAX,
+        label: 0,
+        length: 1,
+        badge: word,
+        words,
+        extra_caps_count: 0,
+        cap_slots: [0; 3],
+    };
+    let bytes = unsafe {
+        core::slice::from_raw_parts(
+            (&output as *const RecvOutput).cast::<u8>(),
+            core::mem::size_of::<RecvOutput>(),
+        )
+    };
+    crate::mm::usercopy::copy_to_user(user_ptr, bytes)
+}
+
 /// IPC-FASE1: same sink decision for the vspace-scoped copyout (the
 /// caller already fetched the receiver's `ipc_buffer` phys in-hold).
 #[allow(clippy::too_many_arguments)]

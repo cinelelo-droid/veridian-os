@@ -417,6 +417,25 @@ pub struct Tcb {
     /// are ignored for it. Released at unbind or thread teardown.
     pub ipc_buffer: Option<crate::ipc::buffer::IpcBufferBinding>,
 
+    /// IPC-FASE4: the bound notification (`SYS_TCB_BIND_NOTIFICATION`).
+    /// While set, a signal on that notification consults this thread
+    /// before the notification's own wait queue — a RECV-blocked bound
+    /// thread is spliced out of the endpoint queue and wakes with the
+    /// signal-class output. Generation-exact: the notification side
+    /// holds `(idx, generation)` and refuses a recycled pairing.
+    /// Survives suspend/resume (it is TCB state, not wait-instance
+    /// state); cleared on unbind, notification destroy, and TCB
+    /// teardown — both halves of the pairing, always under the
+    /// teardown's own hold.
+    pub bound_notification: Option<ObjectHandle>,
+    /// IPC-FASE4: armed when the wake that resumes this thread carried
+    /// a bound-notification word instead of a message — the resumed
+    /// RECV consumes `notification_bits` and reports the signal class
+    /// (`out_sender_tid = u64::MAX`, `out_badge = word`). Wait-instance
+    /// state: consumed on resume, cleared wherever a wait's delivery
+    /// residue is cleared, and never armed while a wait binds.
+    pub ipc_notified: bool,
+
     /// IPC payload registers & badge for blocked threads.
     pub ipc_message: MessageRegisters,
     pub ipc_badge: u64,
@@ -554,6 +573,8 @@ impl Tcb {
             next_blocked: None,
             blocked_on: None,
             ipc_buffer: None,
+            bound_notification: None,
+            ipc_notified: false,
             ipc_message: MessageRegisters::empty(),
             ipc_badge: 0,
             tlb_stale: core::sync::atomic::AtomicBool::new(false),

@@ -9,7 +9,7 @@ use core::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use spin::Mutex;
 
 use crate::ipc::endpoint::IpcEndpoint;
-use crate::ipc::notification::Notification;
+use crate::ipc::notification::{Notification, SignalConsume};
 use crate::mm::address::PhysAddr;
 
 use super::capability::{
@@ -962,6 +962,23 @@ pub(crate) enum IpcCallPop {
 // IPC-FASE3 (ADR-IPC-FASE3): `IpcDepositLeg` removed — the send and
 // reply legs deliver the resident cap verbatim now that the reply-only
 // rights mint is gone; no leg discriminator remains to carry.
+
+/// IPC-FASE4 (ADR-IPC-FASE4, decision B.7): which consumer a
+/// `SYS_SIGNAL` reached — the arm stamps the wake class per variant.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum SignalDelivery {
+    /// The word accumulated with no waiter reached — the signal
+    /// latches for the next `SYS_WAIT`/RECV-entry/bound consult.
+    Idle,
+    /// A notification wait-queue waiter took the accumulated word —
+    /// the standing `notification_bits` + unblock wake (the F-20-7
+    /// delivery shape, badge already OR'd).
+    QueueWaiter { thread_idx: usize, word: u64 },
+    /// The bound TCB was spliced out of an endpoint's RECV queue —
+    /// `notification_bits` + `ipc_notified` + deadline disarm; the
+    /// resumed RECV reports the signal class.
+    BoundWaiter { thread_idx: usize, word: u64 },
+}
 
 pub struct CapabilitySpace {
     cnodes: [RegistrySlot<CNode>; MAX_REGISTRY_CNODES],
@@ -6398,18 +6415,31 @@ impl CapabilitySpace {
             // §4.6 owner notification: word0 (reason) + label (domain hint),
             // no capability slots.
             if let Some(notif_id) = notif_id {
-                if let Some(notif) = self.notification_mut(notif_id) {
+                if self.notification_mut(notif_id).is_some() {
                     // Pack fault reason into low 32 bits and the domain id as a
                     // source hint into the high 32 bits.
                     let word = (reason & 0xffff_ffff) | ((domain_id & 0xffff_ffff) << 32);
-                    // F-20-7: signal_and_consume returns the popped waiter
-                    // WITH its word — the old `signal()` alone unlinked the
-                    // waiter without ever unblocking it (lost wakeup).
-                    if let Some((waiter_idx, val)) = notif.signal_and_consume(word) {
-                        crate::sched::scheduler::with_tcb_mut(waiter_idx, |tcb| {
-                            tcb.notification_bits = val;
-                        });
-                        crate::sched::scheduler::unblock_thread(waiter_idx);
+                    // F-20-7 + IPC-FASE4-corr (F-IPC4-REV-2): the fault
+                    // signal runs the same bound-consult legs the door
+                    // uses -- a bound TCB parked on an endpoint is
+                    // spliced and armed, not just the wait queue.
+                    match self.signal_notification_word_deliver_id(notif_id, word) {
+                        Some(SignalDelivery::BoundWaiter { thread_idx, word }) => {
+                            crate::sched::scheduler::with_tcb_mut(thread_idx, |tcb| {
+                                tcb.notification_bits = word;
+                                tcb.ipc_notified = true;
+                                tcb.ipc_deadline = 0;
+                                tcb.ipc_timed_out = false;
+                            });
+                            crate::sched::scheduler::unblock_thread(thread_idx);
+                        }
+                        Some(SignalDelivery::QueueWaiter { thread_idx, word }) => {
+                            crate::sched::scheduler::with_tcb_mut(thread_idx, |tcb| {
+                                tcb.notification_bits = word;
+                            });
+                            crate::sched::scheduler::unblock_thread(thread_idx);
+                        }
+                        Some(SignalDelivery::Idle) | None => {}
                     }
                 }
             }
@@ -13459,6 +13489,275 @@ impl CapabilitySpace {
         }
     }
 
+    // ── IPC-FASE4 — bound notifications + badge-authenticated signal ───
+
+    /// IPC-FASE4 (ADR-IPC-FASE4, decision B.6): resolve the
+    /// `SYS_TCB_BIND_NOTIFICATION` notification cptr in the TARGET's
+    /// root — the binding is a property of the bound thread, so the
+    /// cap lives in its own cspace (the row-87 door's resolver
+    /// discipline verbatim): `CapType::Notification`, `READ` right,
+    /// generation-exact live object.
+    pub(crate) fn resolve_bound_notification(
+        &self,
+        target_root_id: u64,
+        notif_cptr: u64,
+    ) -> Result<Capability, &'static str> {
+        let cap = self
+            .lookup_slot_cap(target_root_id, notif_cptr)
+            .ok_or("invalid bound notification capability pointer")?;
+        if cap.cap_type != CapType::Notification {
+            return Err("bound capability is not a Notification");
+        }
+        if !cap.has_right(CapRights::READ) {
+            return Err("bound notification requires READ");
+        }
+        if !self.cap_usable(&cap) {
+            return Err("bound notification does not name a live object");
+        }
+        Ok(cap)
+    }
+
+    /// IPC-FASE4 (decision B.6): install the object half of the
+    /// pairing — called under the arm's `CAP_SPACE` hold alongside
+    /// the `THREADS[target]` write of `tcb.bound_notification`.
+    /// The 1:1 cardinality is enforced here generation-exactly: a
+    /// notification already bound to a different incarnation refuses.
+    pub(crate) fn bind_notification_to_tcb(
+        &mut self,
+        notif_id: u64,
+        target_idx: usize,
+        target_gen: u64,
+    ) -> Result<(), &'static str> {
+        let notif = self
+            .notification_mut(notif_id)
+            .ok_or("bound notification object is absent")?;
+        if let Some((idx, bound_gen)) = notif.bound_tcb() {
+            if idx != target_idx || bound_gen != target_gen {
+                return Err("notification is already bound to another TCB");
+            }
+        }
+        notif.set_bound_tcb(Some((target_idx, target_gen)));
+        Ok(())
+    }
+
+    /// The unbind half — clears the object side only when the pairing
+    /// still names this exact incarnation (a recycled pairing is not
+    /// torn down by a stale unbind).
+    pub(crate) fn unbind_notification_of_tcb(
+        &mut self,
+        notif_id: u64,
+        target_idx: usize,
+        target_gen: u64,
+    ) {
+        if let Some(notif) = self.notification_mut(notif_id) {
+            if notif.bound_tcb() == Some((target_idx, target_gen)) {
+                notif.set_bound_tcb(None);
+            }
+        }
+    }
+
+    /// IPC-FASE4 (decision B.11): TCB-teardown sweep — a dying/deleted
+    /// thread's binding is removed from every notification's
+    /// `bound_tcb` still naming this `(idx, generation)` incarnation,
+    /// and the TCB side is cleared under the caller's hold. Suspend
+    /// deliberately does NOT run this: the binding is TCB state that
+    /// outlives a wait, per decision B.11.
+    pub(crate) fn clear_bound_notification_for_thread(
+        &mut self,
+        thread_idx: usize,
+        generation: u64,
+    ) {
+        for slot in self.notifications.iter_mut() {
+            if let Some(notif) = slot.object.as_mut() {
+                if notif.bound_tcb() == Some((thread_idx, generation)) {
+                    notif.set_bound_tcb(None);
+                }
+            }
+        }
+        if let Some(ref mut entry) = *crate::sched::scheduler::THREADS[thread_idx].lock() {
+            entry.tcb.bound_notification = None;
+        }
+    }
+
+    /// IPC-FASE4 (decision B.11): the notification-destroy arm's
+    /// pairing clear — the bound thread's `bound_notification` is
+    /// cleared iff it still names THIS notification's identity and
+    /// the TCB incarnation matches (a recycled pairing is left
+    /// alone). Runs under the destroy hold that drains the waiters.
+    pub(crate) fn clear_bound_pairing_of_notification(&mut self, notif_id: u64) {
+        let bound = self
+            .notification_mut(notif_id)
+            .and_then(|notif| notif.bound_tcb());
+        let Some((idx, bound_gen)) = bound else { return };
+        if let Some(ref mut entry) = *crate::sched::scheduler::THREADS[idx].lock() {
+            if entry.tcb.generation == bound_gen {
+                entry.tcb.bound_notification = None;
+            }
+        }
+    }
+
+    /// IPC-FASE4 (decision B.7): `SYS_SIGNAL`'s delivery consult —
+    /// OR `cap.badge` into the word, then run the shared legs
+    /// (`signal_deliver_legs`): the bound TCB consult first (a
+    /// `BlockedOnReceive` waiter on an endpoint is spliced out by the
+    /// standing `remove_thread` identity machinery and takes the
+    /// word), then the wait-queue pop, else the word accumulates.
+    /// Everything runs under the caller's single `CAP_SPACE` hold —
+    /// the bound consult, the splice, and the pop share it, so no
+    /// interleaving can wedge a delivery between the legs (the F-20-7
+    /// atomicity rule extended to the bound leg).
+    /// `None` = the cap died between the door check and the hold —
+    /// the `with_notification_mut` absent-arm convention.
+    pub(crate) fn signal_notification_deliver(
+        &mut self,
+        cap: &Capability,
+    ) -> Option<SignalDelivery> {
+        if !self.cap_usable(cap) {
+            return None;
+        }
+        let notif_id = cap.object_ref;
+        {
+            let notif = self.notification_mut(notif_id)?;
+            // The door gated badge != 0 — the OR can never leave a
+            // zero word.
+            notif.word |= cap.badge;
+        }
+        self.signal_deliver_legs(notif_id)
+    }
+
+    /// IPC-FASE4-corr (F-IPC4-REV-2): the same legs for a kernel-internal
+    /// signaler carrying a pre-authenticated word -- the IRQ drain's
+    /// bind-time badge (`drain_pending_irq_deliveries`), the P37
+    /// domain-fault word. The bound consult + splice + queue-pop order
+    /// is shared with `signal_notification_deliver`, so an internal
+    /// signal wakes a bound endpoint waiter exactly like the door.
+    /// `None` = the cap died before the hold (the
+    /// `with_notification_mut` absent-arm convention).
+    pub(crate) fn signal_notification_word_deliver(
+        &mut self,
+        cap: &Capability,
+        word: u64,
+    ) -> Option<SignalDelivery> {
+        if !self.cap_usable(cap) {
+            return None;
+        }
+        let notif_id = cap.object_ref;
+        {
+            let notif = self.notification_mut(notif_id)?;
+            // The bind/control doors gate a nonzero word -- the OR can
+            // never leave a zero word.
+            notif.word |= word;
+        }
+        self.signal_deliver_legs(notif_id)
+    }
+
+    /// IPC-FASE4-corr (F-IPC4-REV-2): the same legs by object id -- the
+    /// P37 domain-fault leg already resolved its notification inside
+    /// its own CAP_SPACE hold, so it carries no cap to re-check.
+    pub(crate) fn signal_notification_word_deliver_id(
+        &mut self,
+        notif_id: u64,
+        word: u64,
+    ) -> Option<SignalDelivery> {
+        {
+            let notif = self.notification_mut(notif_id)?;
+            notif.word |= word;
+        }
+        self.signal_deliver_legs(notif_id)
+    }
+
+    /// IPC-FASE4-corr (F-IPC4-REV-2): the shared delivery legs --
+    /// `signal_and_consume` runs the bound consult inside the
+    /// primitive now, so every signaler (the door above, the IRQ
+    /// drain, the P37 leg) shares the bound-first order. The
+    /// `BoundWaiter` arm re-derives the consult before the
+    /// destructive unlink -- the THREADS snapshot inside
+    /// `signal_and_consume` can move under a suspend/cancel mark that
+    /// never takes CAP_SPACE, and `remove_thread` may only unlink a
+    /// still-consultable waiter -- then `take_word` consumes the
+    /// accrued word once. A refused re-consult or splice falls to
+    /// the wait-queue pop, the standing fallback order.
+    fn signal_deliver_legs(&mut self, notif_id: u64) -> Option<SignalDelivery> {
+        match self
+            .notification_mut(notif_id)?
+            .signal_and_consume(0)
+        {
+            SignalConsume::BoundWaiter {
+                thread_idx: idx,
+                endpoint,
+            } => {
+                let live = self
+                    .notification_mut(notif_id)
+                    .and_then(|n| n.bound_endpoint_wait())
+                    .map(|(hit_idx, ep)| hit_idx == idx && ep == endpoint)
+                    .unwrap_or(false);
+                // Bound leg (seL4 consult order): the endpoint splice
+                // is the standing identity-gated unlink -- a torn queue
+                // view refuses and the delivery falls to the queue
+                // leg, never a forced splice.
+                let removed = live
+                    && self
+                        .endpoint_mut(endpoint.id)
+                        .map(|ep| ep.remove_thread(idx))
+                        .unwrap_or(false);
+                if removed {
+                    let word = self
+                        .notification_mut(notif_id)
+                        .and_then(|n| n.take_word())
+                        .unwrap_or(0);
+                    if word != 0 {
+                        return Some(SignalDelivery::BoundWaiter {
+                            thread_idx: idx,
+                            word,
+                        });
+                    }
+                }
+                // The bound waiter could not be spliced -- fall to the
+                // wait-queue pop like the pre-existing order.
+                let notif = self.notification_mut(notif_id)?;
+                match notif.pop_wait() {
+                    Some(peer) => {
+                        let word = notif.word;
+                        notif.word = 0;
+                        Some(SignalDelivery::QueueWaiter {
+                            thread_idx: peer.idx,
+                            word,
+                        })
+                    }
+                    None => Some(SignalDelivery::Idle),
+                }
+            }
+            SignalConsume::QueueWaiter { thread_idx, word } => {
+                Some(SignalDelivery::QueueWaiter { thread_idx, word })
+            }
+            SignalConsume::Idle => Some(SignalDelivery::Idle),
+        }
+    }
+
+    /// IPC-FASE4 (decision B.9): the RECV-entry bound consult — a
+    /// pending word on the thread's bound notification is consumed
+    /// before the thread ever enqueues. Generation-exact pairing
+    /// consult, then `take_word`; the caller reports the signal
+    /// class directly (no `ipc_notified` roundtrip — that flag is
+    /// armed only by the signal-side bound wake).
+    pub(crate) fn consume_bound_notification_word(
+        &mut self,
+        thread_idx: usize,
+    ) -> Option<u64> {
+        let bound = crate::sched::scheduler::THREADS[thread_idx]
+            .lock()
+            .as_ref()
+            .and_then(|entry| entry.tcb.bound_notification)?;
+        // Generation-exact: a destroyed-and-recycled notification slot
+        // is not this thread's pairing — the sweep cleared it, but a
+        // late consult must never take a foreign object's word.
+        if !self.slot_matches_handle(CapType::Notification, bound) {
+            return None;
+        }
+        let notif = self.notification_mut(bound.id)?;
+        notif.take_word()
+    }
+
     /// R-19-2 test helper: read the `ParentRef` of a registry slot.
     #[cfg(test)]
     pub(crate) fn test_slot_parent(&self, cap_type: CapType, id: u64) -> Option<ParentRef> {
@@ -13621,6 +13920,16 @@ fn ipc_deposit_owner_window_phys(
 
 pub(crate) fn remove_thread_from_ipc_queues(thread_idx: usize) {
     CAP_SPACE.lock().remove_thread_from_ipc_queues(thread_idx);
+}
+
+/// IPC-FASE4 (decision B.11): the delete-time pairing sweep — run by
+/// `delete_thread` with NO scheduler locks held (CAP_SPACE ->
+/// THREADS[idx] inside is the legal order). Clears both halves of the
+/// bound-notification pairing for this exact incarnation.
+pub(crate) fn clear_bound_notification_for_thread(thread_idx: usize, generation: u64) {
+    CAP_SPACE
+        .lock()
+        .clear_bound_notification_for_thread(thread_idx, generation);
 }
 
 /// a-sch-corr (F-SCH-1-2a): deferred IPC-timeout purge entry point —
@@ -14863,6 +15172,22 @@ impl CapabilitySpace {
             }
             CapType::Notification => {
                 if let Some(mut notif) = self.notifications[slot_idx].object.take() {
+                    // IPC-FASE4 (decision B.11): clear the bound
+                    // pairing's TCB half before the drain — the
+                    // pairing's object side dies with the take; a
+                    // generation-matched TCB loses its binding rather
+                    // than keeping a handle to a dead object. The TCB
+                    // incarnations the drain wakes are different state
+                    // (wait queue entries), disjoint from `bound_tcb`.
+                    if let Some((bidx, bgen)) = notif.bound_tcb() {
+                        if let Some(ref mut entry) =
+                            *crate::sched::scheduler::THREADS[bidx].lock()
+                        {
+                            if entry.tcb.generation == bgen {
+                                entry.tcb.bound_notification = None;
+                            }
+                        }
+                    }
                     while let Some(peer) = notif.pop_wait() {
                         crate::sched::scheduler::wake_with_object_destroyed(
                             peer.idx,

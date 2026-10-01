@@ -180,6 +180,19 @@ pub const CHILD_CSPACE_MBX_RSP_NOTIF_SLOT: u64 = 9;
 /// page is pre-mapped by the loader at VFS_MBX_CHILD_VADDR —
 /// agent-profile transport, see above).
 pub const CHILD_CSPACE_MBX_FRAME_SLOT: u64 = 10;
+/// IPC-FASE4 (badge-authenticated signals): the second badged copy of
+/// the vfs mailbox request doorbell. Signals now deliver the used
+/// cap's own badge — the `MBX_REQ_POSTED` word (1) rides the
+/// badge-1 mint at CHILD_CSPACE_MBX_REQ_NOTIF_SLOT; the
+/// `MBX_REQ_ACKED` word (2) needs a cap carrying badge 2, which the
+/// loader mints here.
+pub const CHILD_CSPACE_MBX_REQ_ACK_NOTIF_SLOT: u64 = 11;
+/// IPC-FASE4: first slot of the per-worker badged copies of the LLM
+/// workers' shared done-notification. Worker `w` signals
+/// `base + w`, whose cap carries `badge = 1 << w` — the loader
+/// mints `LLM_WORKER_COUNT` copies (the unbadged shared original at
+/// CHILD_CSPACE_LLM_WORKER_DONE_NOTIF_SLOT stays the wait-side cap).
+pub const CHILD_CSPACE_LLM_WORKER_DONE_SIGNAL_BASE_SLOT: u64 = 289;
 /// The vfs-side virtual address of the bridge mailbox page —
 /// agent-profile transport (28.5); the domain path maps no mailbox.
 pub const VFS_MBX_CHILD_VADDR: u64 = 0x0000_7400_0000_0000;

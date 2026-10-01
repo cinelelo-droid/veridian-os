@@ -45,6 +45,7 @@ mod tests {
     use crate::cap::space::{
         CapabilitySpace, IrqControlError, CAP_SPACE,
     };
+    use crate::ipc::notification::SignalConsume;
     use crate::platform::device_tree::DeviceId;
     use crate::platform::ownership;
     use crate::source_pins::{anchor_path, read_anchor};
@@ -697,13 +698,15 @@ mod tests {
         };
         // Two fires before any wait: the SAME badge bit ORs twice —
         // idempotent coalescing, never a queue.
-        assert_eq!(fire(bound.badge), Some(None));
+        // Re-aim (corr-ipc-fase4): F-IPC4-REV-2 -- the consulted
+        // primitive returns the SignalConsume class; no waiter is Idle.
+        assert_eq!(fire(bound.badge), Some(SignalConsume::Idle));
         assert_eq!(
             crate::cap::space::with_notification_mut(&notif_cap, |n| n.word),
             Some(0x10),
             "first fire sets the badge bit"
         );
-        assert_eq!(fire(bound.badge), Some(None));
+        assert_eq!(fire(bound.badge), Some(SignalConsume::Idle));
         assert_eq!(
             crate::cap::space::with_notification_mut(&notif_cap, |n| n.word),
             Some(0x10),
@@ -716,7 +719,9 @@ mod tests {
         // `drain_pending_irq_deliveries` in abi.rs is the delivery site.
         let abi_rs = flat(&read_anchor(ABI_RS));
         assert!(
-            abi_rs.contains(&flat("notif.signal_and_consume(entry.badge)")),
+            abi_rs.contains(&flat(
+                "signal_notification_word_deliver(&entry.notification, entry.badge)",
+            )), /* Re-aim (corr-ipc-fase4): F-IPC4-REV-2 -- the drain delivers through the shared bound-consult word legs (signal_and_consume inside) */
             "the IRQ path ORs the bound badge verbatim"
         );
         let mod_rs = flat(&read_anchor(MOD_RS));

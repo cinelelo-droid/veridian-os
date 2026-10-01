@@ -484,9 +484,38 @@ pub fn tcb_start(tcb_cptr: u64) -> u64 {
 }
 
 /// Signal a notification object.
+///
+/// IPC-FASE4 (badge-authenticated signals): the kernel ORs the
+/// *used capability's own badge* into the notification's word —
+/// callers no longer supply the bits. A signal on a cap whose
+/// `badge == 0` fails with `SYS_ERR_NOTIFICATION_UNBADGED`; mint a
+/// badged sibling (`cnode_mint(..., badge)`) for every distinct
+/// word the domain emits.
 #[inline(always)]
-pub fn signal(notification_cptr: u64, bits: u64) -> u64 {
-    unsafe { syscall(SYS_SIGNAL, notification_cptr, bits, 0, 0, 0) }
+pub fn signal(notification_cptr: u64) -> u64 {
+    unsafe { syscall(SYS_SIGNAL, notification_cptr, 0, 0, 0, 0) }
+}
+
+/// IPC-FASE4 (row 92): bind a notification to a Tcb — while the
+/// bound thread is `BlockedOnReceive` on an endpoint, a signal
+/// splices it out of the endpoint queue and wakes it with the
+/// signal-class output (`out_sender_tid == u64::MAX` is the
+/// signal-vs-message discriminator). Pass `0` as the notification
+/// cptr to unbind. The Tcb cap gates `Tcb + WRITE`; the
+/// notification resolves in the *target* thread's root and gates
+/// `Notification + READ`. Binding is 1:1 in both directions.
+#[inline(always)]
+pub fn tcb_bind_notification(tcb_cptr: u64, notification_cptr: u64) -> u64 {
+    unsafe {
+        syscall(
+            SYS_TCB_BIND_NOTIFICATION,
+            tcb_cptr,
+            notification_cptr,
+            0,
+            0,
+            0,
+        )
+    }
 }
 
 /// Wait for a notification object.

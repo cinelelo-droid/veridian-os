@@ -44,7 +44,8 @@ use libveridian::syscalls::{
     cnode_revoke, decode_cap_transfer_window, print, signal, thread_arg0, wait, yield_now,
 };
 use libveridian::types::{
-    Capability, CapRights, CapType, CHILD_CSPACE_MBX_REQ_NOTIF_SLOT,
+    Capability, CapRights, CapType, CHILD_CSPACE_MBX_REQ_ACK_NOTIF_SLOT,
+    CHILD_CSPACE_MBX_REQ_NOTIF_SLOT,
     CHILD_CSPACE_MBX_RSP_NOTIF_SLOT, CHILD_CSPACE_READY_NOTIF_SLOT,
     CHILD_CSPACE_REGISTRY_SLOT, CHILD_CSPACE_SELF_ENDPOINT_SLOT,
     CHILD_CSPACE_VIRTIO_PROVIDER_TCB_SLOT, MessageRegisters, RecvOutput,
@@ -247,7 +248,8 @@ fn agent_boot() -> ! {
     // the choreo proxy that once consumed it is retired (28.5), so
     // `vfs` stays unpublished on this arm.
     let ready: &mut dyn FnMut() = &mut || {
-        signal(CHILD_CSPACE_READY_NOTIF_SLOT, 1);
+        // IPC-FASE4: the ready mint carries badge 1.
+        signal(CHILD_CSPACE_READY_NOTIF_SLOT);
     };
     mount_and_serve(rd, wr, 8, ready, SLOTS_LEGACY.service_ep)
 }
@@ -1104,7 +1106,11 @@ fn call_deadline(ep: u64, msg: &MessageRegisters, out: &mut RecvOutput) -> u64 {
 // sends decay), so this leg rides the wedge-immune latching transport.
 // The domain arm never touches this transport (28.2).
 
+// IPC-FASE4: word mirrors — delivered via the badged mints; kept
+// for the choreography vocabulary.
+#[allow(dead_code)]
 const MBX_REQ_POSTED: u64 = 1;
+#[allow(dead_code)]
 const MBX_REQ_ACKED: u64 = 2;
 
 fn mbx_post(words: &[u64; 8]) {
@@ -1114,7 +1120,8 @@ fn mbx_post(words: &[u64; 8]) {
             core::ptr::write_volatile(req.add(i), words[i]);
         }
     }
-    signal(CHILD_CSPACE_MBX_REQ_NOTIF_SLOT, MBX_REQ_POSTED);
+    // IPC-FASE4: POSTED (word 1) rides the badge-1 mint.
+    signal(CHILD_CSPACE_MBX_REQ_NOTIF_SLOT);
 }
 
 fn mbx_wait_rsp() -> [u64; 8] {
@@ -1164,7 +1171,8 @@ fn provider_read_range(_ep: u64, lba: u64, count: u64, buf: &mut [u8]) -> VfsRes
             let word = rsp[2 + i];
             buf[off + i * 8..off + i * 8 + 8].copy_from_slice(&word.to_le_bytes());
         }
-        signal(CHILD_CSPACE_MBX_REQ_NOTIF_SLOT, MBX_REQ_ACKED);
+        // IPC-FASE4: ACKED (word 2) rides the badge-2 sibling copy.
+        signal(CHILD_CSPACE_MBX_REQ_ACK_NOTIF_SLOT);
     }
 }
 

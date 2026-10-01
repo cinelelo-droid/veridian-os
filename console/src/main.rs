@@ -66,7 +66,9 @@ const CPTR_RX_TCB: u64 = 34;
 const IRQ4_BADGE: u64 = 1;
 /// Bit the provider sets on REQ_NOTIF@100 once the UART is armed —
 /// main waits for it before registering the service (the published
-/// name is never ahead of a serving door).
+/// name is never ahead of a serving door). IPC-FASE4: the word rides
+/// the mint's badge; kept as the choreography vocabulary mirror.
+#[allow(dead_code)]
 const PROVIDER_READY: u64 = 1;
 
 // ── 16550 UART (COM1 = 0x3F8) ───────────────────────────────────────
@@ -217,7 +219,7 @@ extern "C" fn provider_server() -> ! {
         park();
     }
     print("[CONSOLE] irq4 armed\n");
-    let _ = signal(DOMAIN_SERVICE_REQ_NOTIF_SLOT, PROVIDER_READY);
+    let _ = signal(DOMAIN_SERVICE_REQ_NOTIF_SLOT);
 
     let door = DOMAIN_SERVICE_SELF_ENDPOINT_SLOT;
     let mut out = [0u64; 16];
