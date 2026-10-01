@@ -1,0 +1,97 @@
+# rev-ipc-fase6 sidecar -- gate record for the hostile review lane
+# of impl lane ipc-fase6 (PR #178, head b2f830bfe already fused with
+# origin/wave1/integration, merge-base 8331c706f).
+#
+# Scope: review artifacts only -- docs/reviews/REVIEW_IPC_FASE6.md,
+# kernel/tests/r01a-host/src/r_rev_ipc_fase6.rs (12 tests: 7
+# verified-sound green pins + 5 defect_* expected-red pins asserting
+# the FIXED shape), TRACK-U +1 END row (593 -> 594), lib.rs x3 sorted
+# admits (MODS insert after "r_rev_ipc_fase5", ROWS insert after
+# "| ipc-fase6-pi-honesty |", END decl after `pub mod r_ipc_fase6;`).
+# Zero bytes outside scope; zero production bytes.
+#
+# Verdict: REVISE -- 0c/1M/2m/2n.
+#   F-IPC6-REV-1 (M): the best-effort record understates the abort
+#     consequence -- a contended scan is indistinguishable from an
+#     empty queue at every consult, so live peers queued on the
+#     opposite side are stranded while the caller parks; nothing
+#     re-drives the rendezvous except a new arrival or the parked
+#     waiter's own R15 deadline. Plus the REPLY_RECV chained leg's
+#     miss arm parks (BlockedOnReceive + push_recv + return 1), not
+#     "falls back to the slowpath" as contract + kernel comment say.
+#   F-IPC6-REV-2 (m): SYS_ERR_IPC_WOULDBLOCK misspelling of
+#     SYS_ERR_IPC_WOULD_BLOCK (abi.rs:672 = u64::MAX - 25) on four
+#     surfaces, pinned verbatim by the impl battery.
+#   F-IPC6-REV-3 (m): model.rs ## Selection order overclaims the
+#     try_lock-abort mechanics "add no new state or transition" --
+#     park-despite-live-peer is unenumerated in Model::step.
+#   F-IPC6-REV-4 (n): peek_recv_candidate/peek_send_candidate
+#     docstrings missed the best-effort requalification.
+#   F-IPC6-REV-5 (n): ADR Decisao C cites the faithfulness map's
+#     "pop arm" line; the assumption landed as a dedicated row +
+#     prose note.
+#
+# EXPECTED-RED classification (this head):
+#   - defect_*_ipc6_rev* x5: the five fixed-shape asserts above --
+#     red now, green when a corr lane lands the fixes (disposition
+#     disclosure + leg-2 wording; spelled name on all four carriers;
+#     scoped model note; peek qualifier or ADR-named omission;
+#     corrected ADR cite). The impl pin's verbatim needles
+#     (SYS_ERR_IPC_WOULDBLOCK, the leg-2 "falls back" wording) are
+#     re-aim targets for that lane, not for this one.
+#   - Sibling census literals (assert_eq!(users, N), TRACK-U row
+#     literals, positional END decl asserts) drift red as usual with
+#     a new END row + decl -- pre-existing drift class, classified
+#     here, not chased: the new row/decl add +1 to every census the
+#     sibling pins hardcode. The review pin file carries none of the
+#     census needle strings (concat! keeps the literals out).
+#
+# Gates (verbatim tails appended below):
+#   1) cd /tmp && RUST_MIN_STACK=16777216 \
+#      R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-rev-ipc-fase6 \
+#      cargo test --manifest-path \
+#      /home/ubuntu/repos/veridian-os-rev-ipc-fase6/kernel/tests/r01a-host/Cargo.toml \
+#      --lib
+#   2) bash tools/check-abi-freeze.sh
+#   3) rustfmt +nightly-2026-09-02 --edition 2021 \
+#      kernel/tests/r01a-host/src/r_rev_ipc_fase6.rs
+#
+# --- verbatim tails ---
+#
+# [1] serial suite, full lib (10.13s):
+#     test result: FAILED. 8042 passed; 414 failed; 19 ignored; 0
+#     measured; 0 filtered out; finished in 10.13s
+#     The 414 reds classify: 5 x defect_*_ipc6_rev* (this lane's
+#     expected-red fixed-shape asserts) + sibling census literals
+#     (TRACK-U row counts incl. r_ipc_fase6's own hatch-less
+#     last-decl positional assert, LoC recounts, positional END
+#     pins) + sibling defect_* + PoisonError cascades -- all
+#     pre-existing drift classes. impl sidecar at its head recorded
+#     8007/400; this head adds +1 TRACK-U row +1 END decl, so +14
+#     reds is the expected drift delta (5 defects + census literals
+#     following the new END entries).
+#
+# [1b] module-only tail (r_rev_ipc_fase6):
+#     test result: FAILED. 7 passed; 5 failed; 0 ignored; 0
+#     measured; 8463 filtered out; finished in 0.05s
+#     ok: rev_ipc6_abort_scan_and_none_arms_rederived,
+#         rev_ipc6_cap_space_record_rederived,
+#         rev_ipc6_hard_rt_sweep_rederived,
+#         rev_ipc6_model_note_stated_rederived,
+#         rev_ipc6_kernel_diff_docstring_only_rederived,
+#         rev_ipc6_impl_battery_and_census_hygiene_rederived,
+#         rev_ipc6_bookkeeping
+#     FAILED (expected-red): defect_m_ipc6_rev1,
+#         defect_m_ipc6_rev2, defect_m_ipc6_rev3,
+#         defect_n_ipc6_rev4, defect_n_ipc6_rev5
+#
+# [2] abi-freeze:
+#     PASS (bound proof @ c6a079d557d3) (amendment-backed drift):
+#     18 drifted row(s) covered by 2 new marker(s)
+#     PASS: no manifest-touching commits since latest gated
+#     manifest commit c6a079d557d3 -- provenance walk empty
+#     PASS: frozen surface identical to committed manifest (regen
+#     provenance verified)
+#
+# [3] rustfmt +nightly-2026-09-02 --edition 2021 on the pin file:
+#     clean (no diff).
