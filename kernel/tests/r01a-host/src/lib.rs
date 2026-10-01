@@ -11764,6 +11764,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_ipc_fase3", /* Re-aim (rev-ipc-fase3): review pin mod admitted sorted */
         "r_rev_ipc_fase4", /* Re-aim (rev-ipc-fase4): review pin mod admitted sorted */
         "r_rev_ipc_fase5", /* Re-aim (rev-ipc-fase5): review pin mod admitted sorted */
+        "r_rev_ipc_fase6", /* Re-aim (rev-ipc-fase6): review pin mod admitted sorted */
         // Re-aim (least-privilege-rev-1): review pin file admitted sorted.
         "r_rev_least_privilege",
         // Re-aim (registry-tidpin-r2): r2 corrective pin file admitted sorted.
@@ -12451,6 +12452,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| ipc-fase5-corr |", /* Re-aim (corr-ipc-fase5): corr ledger row admitted sorted */
         "| ipc-fase5-rev |", /* Re-aim (rev-ipc-fase5): review ledger row admitted sorted */
         "| ipc-fase6-pi-honesty |", /* Re-aim (ipc-fase6): the pi-honesty lane row admitted sorted */
+        "| ipc-fase6-rev |", /* Re-aim (rev-ipc-fase6): review ledger row admitted sorted */
         "| ipc-r1-corr |",
         "| ipc-rev-1 |",
         "| kvcache-r1-corr |",
@@ -16814,3 +16816,23 @@ pub mod r_corr_w14_virtio_msix;
 // successor_admits hatch. /* Re-aim (ipc-fase6):
 // this lane's END decl */
 pub mod r_ipc_fase6;
+
+// `r_rev_ipc_fase6` -- lane ipc-fase6-rev: hostile independent
+// review of impl lane ipc-fase6 (`feat/ipc-fase6`, PR #178,
+// head b2f830bfe fused with wave1/integration). Verdict REVISE --
+// 0c/1M/2m/2n: the best-effort record understates the
+// try_lock-abort consequence (a contended scan reads as an empty
+// queue at every consult -- live peers stranded on the opposite
+// queue while the caller parks; the REPLY_RECV leg's miss arm
+// parks, not falls back), the would-block error name misspelled
+// on four surfaces and pinned verbatim, the model's
+// selection-order note overclaims the abort mechanics add no new
+// state, the peek_* docstrings missed the qualifier, the ADR
+// cites the wrong faithfulness-map line. Pins
+// kernel/tests/r01a-host/src/r_rev_ipc_fase6.rs; review doc
+// docs/reviews/REVIEW_IPC_FASE6.md; sidecar
+// kernel/logs/solo-integration/rev-ipc-fase6.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-ipc-fase6):
+// this lane's END decl */
+pub mod r_rev_ipc_fase6;
