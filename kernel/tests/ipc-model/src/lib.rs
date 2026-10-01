@@ -1,13 +1,14 @@
-//! IPC Fase 0 + Fase 1 + Fase 2 + Fase 3 — executable formal model of
-//! the VeridianOS IPC wait lifecycle (ADRs `docs/adr/IPC-FASE0.md`,
-//! `IPC-FASE1.md`, `IPC-FASE2.md`, `IPC-FASE3.md`).
+//! IPC Fase 0 + Fase 1 + Fase 2 + Fase 3 + Fase 5 — executable formal
+//! model of the VeridianOS IPC wait lifecycle (ADRs
+//! `docs/adr/IPC-FASE0.md`, `IPC-FASE1.md`, `IPC-FASE2.md`,
+//! `IPC-FASE3.md`, `IPC-FASE5.md`).
 //!
 //! Reduced configuration (per the program spec): **3 TCB slots** with
 //! index+generation recycling, **2 endpoints**, **1 notification**. The
 //! model is a deterministic transition system: [`Model::enabled`]
 //! enumerates every atomic step a production lock-hold allows and
 //! [`Model::step`] applies one; [`explore`] walks the whole reachable
-//! graph and runs the six standing invariants at every visited state.
+//! graph and runs the eight standing invariants at every visited state.
 //!
 //! ## Faithfulness map (production → model)
 //!
@@ -39,6 +40,12 @@
 //! | `wake_reply_waiters_of` — suspend/delete sweep (Fase 3) | `lose_reply_waiters` inside `Suspend`/`Recycle` |
 //! | the reply leg's torn-pairing discard (Fase 3)    | `ReplyDeliver`'s `!ok` arm        |
 //! | `SYS_ERR_IPC_REPLY_LOST` (Fase 3)                | `flag_reply_lost` + `Event::ReplyLost` + `Erred` |
+//! | `local_ticks`/`sched_now_us` publish + tick (Fase 5) | `Model.now` + `Action::Tick` + `Event::Tick` |
+//! | R15 = absolute instant conversion at arm (Fase 5)  | `Attempt{deadline}` + `Wait.deadline` + `call_deadline` |
+//! | `IPC_TIMEOUT_LAPSED` arm-refuse (Fase 5)           | `Event::BindLapsed` (flag arm, no TimerEvent, no park) |
+//! | drain consult `deadline <= now` (Fase 5)           | `TimerFire`'s deadline gate + `Event::TimerFire{at}` + I10 |
+//! | "never park on a lapsed wait" (Fase 5)             | I11 |
+//! | `SYS_WAIT` refusing R15≠0 (Fase 5)                 | the `deadline.is_none()` gate on `Obj::Notif` attempts |
 //!
 //! The modeled locks are exactly the production order `CAP_SPACE ->
 //! THREADS[i]`: every action names the locks its hold takes; while a

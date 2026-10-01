@@ -596,7 +596,8 @@ fn notify_pm_exit(tid: u64) {
             inout("r12") 0u64 => _,
             inout("r13") 0u64 => _,
             inout("r14") &mut out as *mut libveridian::types::RecvOutput as u64 => _,
-            inout("r15") WATCH_NOTIFY_DEADLINE_US => _,
+            // IPC-FASE5: r15 is an absolute instant on sched_now_us.
+            inout("r15") libveridian::syscalls::ipc_deadline_after(WATCH_NOTIFY_DEADLINE_US) => _,
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)

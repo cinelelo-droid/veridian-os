@@ -93,6 +93,26 @@ pub fn decode_cap_transfer_window(msg: &MessageRegisters, cptrs: &mut [u64; 3]) 
     true
 }
 
+/// IPC-FASE5: the published scheduler clock — `TelemetryData.sched_now_us`,
+/// byte offset 72 of the RO telemetry page (`0x7FFF_FF00_0000`, mapped
+/// into every spawned domain's vspace by the loader). Monotonic µs; every
+/// R15 IPC deadline is an absolute instant on this clock (0 = forever).
+/// Volatile read, never a syscall — same shape as `u40_ticks`'s cpu_ticks
+/// read in the shell.
+#[inline(always)]
+pub fn sched_now_us() -> u64 {
+    unsafe { core::ptr::read_volatile(0x7FFF_FF00_0048u64 as *const u64) }
+}
+
+/// IPC-FASE5: the absolute R15 instant `budget_us` µs from now on the
+/// published scheduler clock — the operand for a bounded IPC wait. Derive
+/// it ONCE outside a retry loop to bound the whole loop (re-derived per
+/// retry is the skew IPC-FASE5 exists to kill).
+#[inline(always)]
+pub fn ipc_deadline_after(budget_us: u64) -> u64 {
+    sched_now_us().saturating_add(budget_us)
+}
+
 /// Send an IPC message to an endpoint.
 ///
 /// Returns the row-1 result verbatim: `0` when the message delivered

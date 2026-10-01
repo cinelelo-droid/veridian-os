@@ -203,8 +203,12 @@ mod tests {
             "BOOT_DOMAIN_TIDS map is 16 entries — the stall bound is 16"
         );
         assert!(
+            /* Re-aim (ipc-fase5): the arm now derives the instant —
+               `ipc_deadline_after(REGISTRY_NOTIFY_DEADLINE_US)`. */
             door.contains("constREGISTRY_NOTIFY_DEADLINE_US:u64=400_000;")
-                && door.contains("inout(\"r15\")REGISTRY_NOTIFY_DEADLINE_US"),
+                && door.contains(
+                    "inout(\"r15\")libveridian::syscalls::ipc_deadline_after(REGISTRY_NOTIFY_DEADLINE_US)"
+                ),
             "notify must stay a 400ms deadline-armed CALL"
         );
         let doc = read_anchor(DOC);

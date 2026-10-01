@@ -75,8 +75,10 @@ mod tests {
             "band pool is 4 — the reap leg is ≤4 per pass"
         );
         assert!(
+            /* Re-aim (ipc-fase5): R15 is now an absolute instant
+               derived at the door via ipc_deadline_after(budget). */
             door.contains("constREGISTRY_NOTIFY_DEADLINE_US:u64=400_000;")
-                && door.contains("inout(\"r15\")REGISTRY_NOTIFY_DEADLINE_US"),
+                && door.contains("inout(\"r15\")libveridian::syscalls::ipc_deadline_after(REGISTRY_NOTIFY_DEADLINE_US)"),
             "notify must stay a 400ms deadline-armed CALL"
         );
         // The corrected per-op bound: KILL = 16+4+1 = ≤21 ≈ 8.4s,

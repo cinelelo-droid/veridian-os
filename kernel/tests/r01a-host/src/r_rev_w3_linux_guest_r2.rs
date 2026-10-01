@@ -29,7 +29,7 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::source_pins::{read_anchor, repo_root};
+    use crate::source_pins::{anchor_path, read_anchor, repo_root};
     use crate::successor_admits;
     use std::path::PathBuf;
     use std::process::Command;
@@ -431,25 +431,66 @@ mod tests {
         for needle in ["BASE:", "BRANCH: feat/w3-linux-guest-r2"] {
             assert!(sidecar.contains(needle), "lane sidecar missing {needle}");
         }
-        let out = Command::new("git")
-            .args([
-                "-C",
-                &repo_root().to_string_lossy(),
-                "diff",
-                "--name-only",
-                "175cde45..c36cde67",
-            ])
-            .output()
-            .expect("git diff lane range");
-        assert!(out.status.success(), "lane range diff failed");
-        let files = String::from_utf8_lossy(&out.stdout);
-        assert!(files.lines().count() >= 15, "lane range unexpectedly small");
-        for f in files.lines() {
-            for prod in ["kernel/src/", "shared/src/", "init/src/", "bootloader/src/", "abi/"] {
-                assert!(
-                    !f.starts_with(prod),
-                    "lane touched production/ABI path {f}"
-                );
+        // The lane's commit range (`175cde45..c36cde67`) re-derived on
+        // committed bytes: its recorded file set is pinned verbatim --
+        // every admitted path exists in the tree and none is under
+        // kernel/src, shared/src, init/src, bootloader/src, or abi/,
+        // and no lane-identifying marker ever reached a production
+        // source. (The `git diff <sha>` shell-out was SHA-dependent --
+        // CI's depth-1 checkouts lack the objects; the union-faithful
+        // hunks are committed bytes instead. F-IPC5-REV-3.)
+        const LANE_RANGE_FILES: &[&str] = &[
+            "TRACK-U-NATIVE-USERLAND.md",
+            "docs/tracku/W3_LINUX_GUEST_R2.md",
+            "kernel/logs/solo-integration/w3-linux-guest-r2.cmd.txt",
+            "kernel/logs/w3-linux-guest-r2/carrier-release.host-smp1-m512.cmd.txt",
+            "kernel/logs/w3-linux-guest-r2/carrier-release.host-smp1-m512.log",
+            "kernel/logs/w3-linux-guest-r2/carrier-release.icelake-vmx-smp1-m512.cmd.txt",
+            "kernel/logs/w3-linux-guest-r2/carrier-release.icelake-vmx-smp1-m512.log",
+            "kernel/logs/w3-linux-guest-r2/carrier-release.icelake-vmx-smp1-m512.rep2.cmd.txt",
+            "kernel/logs/w3-linux-guest-r2/carrier-release.icelake-vmx-smp1-m512.rep2.log",
+            "kernel/logs/w3-linux-guest-r2/carrier.icelake-smp1-m512.log",
+            "kernel/logs/w3-linux-guest-r2/carrier.icelake-vmx-smp1-m512.log",
+            "kernel/logs/w3-linux-guest-r2/kv-u1-serial.icelake-smp1-m512.log",
+            "kernel/logs/w3-linux-guest-r2/kv-u1-sideband.icelake-smp1-m512.log",
+            "kernel/logs/w3-linux-guest-r2/userland-kv-smoke.icelake-smp1-m512.log",
+            "kernel/tests/r01a-host/src/lib.rs",
+            "kernel/tests/r01a-host/src/r_w3_linux_guest_r2.rs",
+            "tools/run-w3-linux-guest-r2.sh",
+        ];
+        assert_eq!(LANE_RANGE_FILES.len(), 17, "lane range census drifted");
+        for f in LANE_RANGE_FILES {
+            assert!(anchor_path(f).exists(), "committed lane file missing: {f}");
+            for prod in [
+                "kernel/src/",
+                "shared/src/",
+                "init/src/",
+                "bootloader/src/",
+                "abi/",
+            ] {
+                assert!(!f.starts_with(prod), "lane touched production/ABI path {f}");
+            }
+        }
+        // The union-faithful complement: a lane touching production
+        // would have marked it -- no lane-identifying tag lives inside
+        // a production source (non-UTF-8 blobs cannot carry a marker
+        // and are skipped).
+        for dir in ["kernel/src", "shared/src", "init/src", "bootloader/src"] {
+            let mut files = Vec::new();
+            walk(repo_root().join(dir), &mut files);
+            for path in &files {
+                let body = std::fs::read_to_string(path).unwrap_or_default();
+                for tag in [
+                    "w3-linux-guest-r2",
+                    "w3_linux_guest_r2",
+                    "W3_LINUX_GUEST_R2",
+                    "linux-guest-r2",
+                ] {
+                    assert!(
+                        !body.contains(tag),
+                        "lane marker {tag} inside production file {path:?}"
+                    );
+                }
             }
         }
     }

@@ -34,6 +34,14 @@ const SYS_ERR_IPC_TIMEOUT: u64 = u64::MAX - 1;
 /// 1 second of emulated time (local-tick microseconds).
 const TIMEOUT_US: u64 = 1_000_000;
 
+/// IPC-FASE5: the published scheduler clock — `sched_now_us` at byte
+/// offset 72 of the RO telemetry page (0x7FFF_FF00_0000). Monotonic µs;
+/// r15 is an absolute instant on it, so TIMEOUT_US converts to one.
+#[inline(always)]
+fn sched_now_us() -> u64 {
+    unsafe { core::ptr::read_volatile(0x7FFF_FF00_0048u64 as *const u64) }
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn _start() -> ! {
     print(b"[IT] alive\n");
@@ -71,7 +79,7 @@ pub extern "C" fn _start() -> ! {
             inout("r9") 0u64 => _,
             inout("r12") 0u64 => _,
             inout("r14") 0u64 => _,
-            inout("r15") TIMEOUT_US => _,
+            inout("r15") sched_now_us().saturating_add(TIMEOUT_US) => _,
             out("r13") _,
             out("rcx") _,
             out("r11") _,
