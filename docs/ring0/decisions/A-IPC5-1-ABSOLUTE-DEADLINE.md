@@ -100,7 +100,7 @@ This lane adds it rather than taking the rename fallback.
 | `SYS_SEND` / `SYS_RECV` / `SYS_CALL` / `SYS_REPLY_RECV` | `R15` semantics | **redefined**: relative µs budget → absolute µs instant on `sched_now_us`; `0` unchanged; lapsed ⇒ immediate `SYS_ERR_IPC_TIMEOUT` |
 | `SYS_NBSEND` / `SYS_NBRECV` | `R15` | **unchanged** — unused; the row itself is the zero-timeout |
 | `SYS_WAIT` | `R15` | **unchanged** — no deadline input; nonzero refused loudly |
-| Error table `MAX-1` | wording | amended: covers both in-wait lapse and at-arm lapse |
+| Error table `MAX-1` | `wording` | amended: covers both in-wait lapse and at-arm lapse |
 
 ## Disposition
 
