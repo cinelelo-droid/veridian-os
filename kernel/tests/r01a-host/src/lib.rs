@@ -10998,6 +10998,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w12_pit_rtc", /* Re-aim (corr-w12-pit-rtc): corr pin mod admitted sorted */
         "r_corr_w12_virtio_net", /* Re-aim (corr-w12-virtio-net): corr pin mod admitted sorted */
         "r_corr_w13_pic_8259", /* Re-aim (corr-w13-pic-8259): corr pin mod admitted sorted */
+        "r_corr_w13_self_ipi", /* Re-aim (corr-w13-self-ipi): corr pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
         "r_corr_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): corr pin mod admitted sorted */
@@ -11320,6 +11321,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w11_virtio_blk", /* Re-aim (rev-w11-virtio-blk): review pin mod admitted sorted */
         "r_rev_w12_virtio_net", /* Re-aim (rev-w12-virtio-net): review pin mod admitted sorted */
         "r_rev_w13_pic_8259", /* Re-aim (rev-w13-pic-8259): review pin mod admitted sorted */
+        "r_rev_w13_self_ipi", /* Re-aim (rev-w13-self-ipi): review pin mod admitted sorted */
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
 
 
@@ -11456,6 +11458,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w12_pit_rtc_rev1", /* Re-aim (rev-w12-pit-rtc): this lane's pin mod admitted sorted */
         "r_w12_virtio_net", /* Re-aim (w12-virtio-net): lane pin mod admitted sorted */
         "r_w13_pic_8259", /* Re-aim (w13-pic-8259): lane pin mod admitted sorted */
+        "r_w13_self_ipi", /* Re-aim (w13-self-ipi): this lane's pin mod admitted sorted */
         "r_w1_dma_unmap_tcg", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-dma-unmap-tcg): this lane's pin mod admitted sorted */
         "r_w1_linux_guest_kvm", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-linux-guest-kvm): lane pin mod admitted sorted */
         // Re-aim (w1-reclaim-thread): this lane's mod admitted sorted.
@@ -11743,6 +11746,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w1-reclaim-thread |",
         "| corr-w1-vmx-exec-kvm |", /* Re-aim (merge-w1-vmx-exec-kvm): corr ledger row admitted sorted */
         "| corr-w10-ddenv-effective-scope |", /* Re-aim (corr-w10-ddenv-effective-scope): corr ledger row admitted sorted */
+        "| corr-w13-self-ipi |", /* Re-aim (corr-w13-self-ipi): corr ledger row admitted sorted */
         "| corr-w2-choreo-pool-headroom |", /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */
         "| corr-w2-i3b-kvm-intel |", /* Re-aim (corr-w2-i3b-kvm-intel): corr ledger row admitted sorted */
         // Re-aim (corr-w2-sharedframe-d1): this lane's ledger row admitted sorted.
@@ -12104,6 +12108,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| w13-pic-8259 |", /* Re-aim (w13-pic-8259): lane ledger row admitted sorted */
         "| w13-pic-8259-corr |", /* Re-aim (corr-w13-pic-8259): corr ledger row admitted sorted */
         "| w13-pic-8259-rev |", /* Re-aim (rev-w13-pic-8259): review ledger row admitted sorted */
+        "| w13-self-ipi |", /* Re-aim (w13-self-ipi): this lane's ledger row admitted sorted */
+        "| w13-self-ipi-rev |", /* Re-aim (rev-w13-self-ipi): review ledger row admitted sorted */
         "| w2-choreo-pool-headroom |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-choreo-pool-headroom): lane ledger row admitted sorted */
         "| w2-i3b-kvm-intel |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-i3b-kvm-intel): lane ledger row admitted sorted */
         "| w2-sharedframe-d1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-sharedframe-d1): lane ledger row admitted sorted */
@@ -15672,6 +15678,69 @@ pub mod r_rev_ipc_fase4;
 pub mod r_corr_ipc_fase4;
 
 
+
+// Lane `w13-self-ipi` — LAPIC ICR write decode + self-IPI delivery:
+// the guest parks `local IPI:TIMEOUT` in `kernel_init_freeable` —
+// the send arrives (`w10 icr v=` fires) but only DM Fixed/NMI latched
+// and the consume dropped it before the inject's outcome was known.
+// `note_icr` gains the full decode (shorthand/dest-mode/DM/level/
+// trigger + named parks for SMI/INIT/SIPI/ExtINT), `mmio_sync` folds
+// ID/LDR/DFR/LINT, and the leg moves to peek -> inject ->
+// consume-on-ok (F-4). ADR docs/adr/W13_SELF_IPI.md; lane doc
+// docs/tracku/W13_SELF_IPI.md; pins
+// kernel/tests/r01a-host/src/r_w13_self_ipi.rs; sidecar
+// kernel/logs/solo-integration/w13-self-ipi.cmd.txt; evidence
+// kernel/logs/w13-self-ipi/. Decl at END — every prior END-reaching
+// reader carries the successor_admits hatch.
+pub mod r_w13_self_ipi;
+
+// `r_rev_w13_self_ipi` — the w13-self-ipi hostile review lane:
+// hostile independent review of PR #152 (LAPIC ICR write decode +
+// self-IPI delivery) at the fused head `623833c1e` (lane head
+// `06e1b4f11` + wave tip `e45c0ca15`). Every lane claim re-derived
+// from the merged source and re-executed against the real
+// `vmm_boot::consumer::Lapic` model; every verbatim log claim
+// checked against the committed 210,921-line carrier log (all
+// true — `local IPI:  ok`, the `w10 icr`/`w13 icr`/`w10 inject
+// vec=0x2` chain, the deadlocked-on-memory panic at ~248 s, the
+// panic-idle two-rip alternation defeating the streak bound).
+// Verdict REVISE — 0c/0M/1m/7n: the ICR latches bypass the
+// APIC software/global enable gates `due()` enforces (m);
+// census `ill` double-counts multi-violation sends (n); a
+// cluster-model send counts `remote` while undecoded (n); ICR
+// read-back drops the hi half + echoes DS (n); the lane doc
+// misdescribes `v=0x88500` (n); the timer latch delivers the
+// drain-time LVTT vector (n); the two named drift fixes carry
+// no pin anchor (n); vec-16..31 IPIs ride the door's ty=3
+// encoding unnamed (n). Review doc
+// docs/reviews/REVIEW_W13_SELF_IPI.md; pins
+// kernel/tests/r01a-host/src/r_rev_w13_self_ipi.rs; sidecar
+// kernel/logs/solo-integration/rev-w13-self-ipi.cmd.txt. Decl
+// at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_rev_w13_self_ipi;
+
+// CORRECTIVE lane `corr-w13-self-ipi` -- closes all eight findings
+// of the hostile review `rev-w13-self-ipi` (REVISE 0c/0M/1m/7n;
+// review doc docs/reviews/REVIEW_W13_SELF_IPI.md, review PR #156 of
+// impl PR #152 @`06e1b4f11`): the ICR latch surface honors the
+// APIC enable gates `due()` enforces (m); the disposition census
+// is a partition -- malformed counts once, cluster-model logical
+// sends count `undecoded` not `remote` (n x2); the x2APIC ICR
+// read-back restores the stored destination half with DS RO-idle
+// (n); the lane doc's `v=0x88500` description re-aimed to
+// shorthand-2/level-0 (n); the timer latch carries the FIRE-time
+// vector (`due_vec` latched in `tick()`) (n); the two named drift
+// fixes anchor in the lane pin (n); the 16..31 IPI -> door ty=3
+// intersection is named in the ADR (n). Pins
+// kernel/tests/r01a-host/src/r_corr_w13_self_ipi.rs; lane doc
+// docs/tracku/W13_SELF_IPI_CORR.md; sidecar
+// kernel/logs/solo-integration/corr-w13-self-ipi.cmd.txt. Decl at
+// END -- every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_corr_w13_self_ipi;
+
+
 // --- Lane ipc-fase5 (IPC Fase 5): timeout with honest semantics —
 // R15 redefined clean to an absolute instant on the published
 // scheduler clock `sched_now_us` (BSP `local_ticks`, RO n-page cell
@@ -15685,4 +15754,5 @@ pub mod r_corr_ipc_fase4;
 // END -- every prior END-reaching reader carries the successor_admits
 // hatch.
 pub mod r_ipc_fase5;
+
 

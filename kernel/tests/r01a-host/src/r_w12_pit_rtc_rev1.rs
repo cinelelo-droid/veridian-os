@@ -121,7 +121,7 @@ mod tests {
         }
         let loader = flat(&read_anchor(LOADER_RS));
         assert!(
-            loader.contains("base:3888,limit:3964," /* Re-aim (merge-sweep-w12): stage_span 3961->3964 — net+pit-rtc union demand 76 */),
+            loader.contains("base:3888,limit:3969," /* Re-aim (w13-self-ipi): stage_span 3964->3969 -- ICR decode legs + census .bss demand 81 */ /* Re-aim (merge-sweep-w12): stage_span 3961->3964 — net+pit-rtc union demand 76 */),
             "stage_span band drifted off 3888..3961"
         );
         // The frozen ABI surface stays byte-pinned: the leg's
