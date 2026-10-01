@@ -1,0 +1,186 @@
+TIMESTAMP: 2026-10-01T12Z (UTC)
+RUNNER:    devin session devin-1897cb24f2af49419c8cf9683021d785
+           (worktree lane of parent devin-d5e58cd3fe8b41a79e2534f1d62100d3)
+BASE:      wave1/integration @ 13364103c (impl PR #173 head
+           132c2f1c6 -- the lane tip already contains the wave tip)
+BRANCH:    rev/w14-userfault-thread7 (no fuse merge needed: the lane
+           head 132c2f1c6 sits on the wave tip; this lane adds
+           review files only)
+COMMITS:   this lane adds: docs/reviews/REVIEW_W14_USERFAULT_THREAD7.md,
+           kernel/tests/r01a-host/src/r_rev_w14_userfault_thread7.rs,
+           kernel/logs/solo-integration/rev-w14-userfault-thread7.cmd.txt;
+           lib.rs END decl + sorted MODS/ROWS admits;
+           TRACK-U END row | w14-userfault-thread7-rev | (583 -> 584).
+           Zero kernel/src + shared/ + vmm_smoke bytes; read-only on
+           production + lane files.
+VERDICT:   REVISE - 0c/0M/1m/3n (F-W14UT-REV-1..4)
+SCOPE:     hostile, read-only; every PR-173 claim re-derived from
+           committed artifacts: line-level census of both carrier
+           logs (164,434 prior / 160,249 new), instruction-level
+           fault-site attribution via a fault-time ELF rebuild
+           (`00a3772a8` -- the wave tip when the prior run was
+           recorded, before oom-fix commit `885c07049`; carrier
+           recipe = agent.ld + code-model=small +
+           max-page-size=4096 release build), kernel-source
+           re-derivation of the park path, a rebuilt union-ELF
+           PT_LOAD re-measure for the demand arithmetic, and live
+           recounts of every census literal the lane pins.
+
+EVIDENCE   kernel/logs/w13-guest-oom/carrier-release.host-smp1-m768.log
+           (164,434 lines exact; :216 `[loader] Spawning driver
+           domain 'vmm_smoke.elf'` -> :218 `[SCHED] Created managed
+           user thread "tcb-child" idx=7`; tail verbatim:
+           `w4 guest halt after exits=31760` -> `[#PF-EMERG]
+           cr2=0x00007ffffffeb430 rip=0x0000000000410092
+           rsp=0x00007ffffffeb408 err=0x0000000000000006` ->
+           `[#PF DEBUG] addr=0x7ffffffeb430 RIP=0x410092 CS=0x23
+           err=0x6` -> `[USERFAULT] ring-3 fault, no fault_handler
+           <U+2014> parking thread 7 as Faulted (vector=14
+           rip=0x410092)`; zero `w9 halt: rip=` lines; zero teardown
+           lines);
+           kernel/logs/w14-userfault-thread7/carrier-release.host-smp1-m768.log
+           (160,249 lines exact; sha256
+           ff245e4c79e21bf39fd25d1029d5e7e1d7c2429189507ced64fa3ac05b2ecdde
+           pairs `iter1_log_sha256` in the run record verbatim; zero
+           `[USERFAULT]`/`[#PF-EMERG]`/`[#PF DEBUG]`/`parking thread`;
+           the 48-streak recounted = the census-triggering 0xc exit
+           at :159891 + 47 follow-on `reason=0xc` exits -> :160241
+           `w9 halt loop bound: 48 consecutive halt-class exits` ->
+           `w4 run done: exits=30899` -> `SYS_CNODE_REVOKE` ->
+           `exiting; teardown via SYS_PROCESS_EXIT` at EOF);
+           kernel/logs/w14-userfault-thread7/carrier-release.host-smp1-m768.cmd.txt
+           (timestamp_start == timestamp_end = 2026-10-01T09:50:17 --
+           runner-shaped honest: tools/run-w3-linux-guest-r2.sh writes
+           both fields post-run in its record block (L444-464);
+           iter1_terminal_marker=observed; marker_misses=0;
+           exit_status=0);
+           init/src/loader.rs (:2095-2111 DOMAIN_STACK_PAGES=4 +
+           domain_stack_pages(spec) -> 8 for vmm_smoke.elf; :3707
+           stage_demand wired; :3796 staging loop wired; :2441-2443
+           stage_span 3888..3975);
+           vmm_smoke/src/linux_leg.rs (:627 fn w9_halt_census; 3
+           vcpu_reg_read before first print :631 `w9 halt: rip=`;
+           :2361 halt_dumped latch; :3774-3784 arm + `halt_streak >=
+           48` bound);
+           kernel/src/arch/x86_64/interrupts.rs (:603 park_faulted
+           print owner; :625 handle_user_fault; :627 `frame.cs & 3
+           != 3` ring-3 gate; :665 `no fault_handler` -> park);
+           shared/src/ddenv.rs (:59 DDENV_MAP_VADDR =
+           0x7FFF_FD00_0000; cr2 - door = 0x2FE_B430 ~= 47.9 MiB);
+           fault-time ELF rebuilt at 00a3772a8: w9_halt_census =
+           0x410072, fault RIP 0x410092 = fn+0x20 =
+           `mov %rdi,0x28(%rsp)` -- the first spill after
+           `sub $0x1000` + `sub $0xca8`; write target rsp+0x28 =
+           0x7ffffffeb430 = cr2 verbatim.
+
+FINDINGS   F-W14UT-REV-1 (m) the 8-page vmm stack bound is
+           prose-only: `domain_stack_pages` returns a bare `8` and
+           the measured-depth tie lives only in the doc comment; the
+           census chain already grew through the 16 KiB provision
+           once, and nothing fails loud when it next grows past 32
+           KiB -- the same USERFAULT class re-parks thread 7,
+           undiagnosed upstream of the root-cause this lane just did.
+           Correct state: a mechanical bound (stack-floor canary /
+           watermark check at run end, or a named depth-pages bound
+           asserted in the census path) OR the unguarded bound named
+           verbatim in the ADR + lane doc.
+           defect pin: defect_m_w14ut_rev1_stack_depth_unguarded.
+           F-W14UT-REV-2 (n) every depth surface (ADR x2, lane doc,
+           sidecar, loader doc comment, TRACK-U row, lib.rs decl
+           comment) says "~19.5 KiB measured"; the committed frame
+           re-derives STACK_TOP - rsp = 0x4BF8 = 19,448 B ~= 19.0 KiB
+           (write target 0x4BD0 = 19,408 B ~= 18.95 KiB). Correct
+           state: the surfaces carry the re-derived figure.
+           defect pin: defect_n_w14ut_rev2_measured_depth_figure.
+           F-W14UT-REV-3 (n) "the first clean carrier completion on
+           this track" is false as written -- w3/w7/w10 carrier logs
+           all end `exiting; teardown via SYS_PROCESS_EXIT` verbatim
+           (w3 :352, w7 :322091, w10 :154562; w10 carrying the
+           w9-census machinery as the "w9 timer" arm). True only
+           scoped to the post-w10 frontier track (w11/w12/w13 all
+           ended short of teardown). Correct state: the claim scoped
+           verbatim or the earlier completions named.
+           defect pin: defect_n_w14ut_rev3_first_completion_overclaim.
+           F-W14UT-REV-4 (n) evidence-precision slips: (a) the ADR's
+           quoted "named frontier" tail transcribes the log's em-dash
+           (U+2014) as `--` -- not byte-verbatim; (b) the door-write
+           exclusion is asserted without the DDENV VA census
+           (0x7FFF_FD00_0000, ~47.9 MiB from cr2). Correct state:
+           byte-verbatim (or named normalization) + the VA census.
+           defect pin: defect_n_w14ut_rev4_evidence_verbatim_precision.
+
+SIBLING DRIFT (listed, not chased -- integrator-owned expected-red
+ at this review head; the pin file joins NO census table, so this
+ lane creates zero sibling re-aims):
+ - The users-census literals `assert_eq!(users, 108)` at
+   r_audit_merge4:394, r_audit_merge10:182, r_audit_merge11:220,
+   r_audit_merge12:212, r_rev_probe_death_siblings:609,
+   r_rev_w13_guest_oom:381 were already red at this tip (live
+   recount 111 -- r_corr_w13_uart16550_rx + r_corr_w13_virtio_rng +
+   r_rev_w13_virtio_rng joined without re-aiming). This lane's pin
+   file reads no census-table token -> live stays 111.
+ - Row-count literals (r_rev_w13_virtio_rng `rows == 577`, the
+   565-class and earlier literals) were already red on the impl
+   lane's 582->583 append; this row (583->584) deepens them only.
+ - stage_span `limit:3971` + `DOMAIN_STACK_PAGES` formula needles
+   (r26_2:421, r26_8:412, r29_5:436, r36_2:425+570, r41_ev:215,
+   r_audit_merge12_w1:192, r_rev_w13_virtio_rng:662/682,
+   r_w12_pit_rtc_rev1:124, r_mm_audit1:488) and loader `4_874`
+   literals (r_w4_bzimage_consumer:644, r_rev_w13_uart16550_rx:446,
+   r_corr_w13_virtio_rng:206) are impl-lane-owned drift (3975/4_893)
+   -- unchanged by this lane.
+ - Hatch-less last-decl asserts (r_conf_corr:176,
+   r_conformance_audit1:175) and the r40_wfix last-row chain were
+   already red on prior END appends; this lane's END decl + row
+   deepen them only.
+ - All four defect_*_w14ut_rev* pins are expected-red here and flip
+   green only on a corr lane's fixes.
+
+GATES:
+=== serial suite (own pins) ===
+  $ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo>
+    cargo test --manifest-path <repo>/kernel/tests/r01a-host/
+    Cargo.toml --lib r_rev_w14_userfault_thread7 -- --test-threads=1
+  running 13 tests
+  test ... census_literals_rederived ... ok
+  test ... exclusions_and_run_record_rederived ... ok
+  test ... fault_site_entry_chain_rederived ... ok
+  test ... fix_wiring_and_demand_rederived ... ok
+  test ... new_tail_evidence_rederived ... ok
+  test ... park_owner_designed_kernel_rederived ... ok
+  test ... prior_tail_evidence_rederived ... ok
+  test ... review_bookkeeping ... ok
+  test ... underrun_arithmetic_rederived ... ok
+  test ... defect_m_w14ut_rev1_stack_depth_unguarded ... FAILED
+    ("the 8-page bound is prose-only - add a mechanical depth bound
+     or name the unguarded bound verbatim" - expected-red)
+  test ... defect_n_w14ut_rev2_measured_depth_figure ... FAILED
+    ("re-derives to ~19.0 KiB (0x4BF8 = 19,448 B), not ~19.5" -
+     expected-red)
+  test ... defect_n_w14ut_rev3_first_completion_overclaim ... FAILED
+    ("scope the 'first completion' claim to the post-w10 frontier
+     track or name the earlier completions" - expected-red)
+  test ... defect_n_w14ut_rev4_evidence_verbatim_precision ... FAILED
+    ("quote the USERFAULT line byte-verbatim (or name the
+     normalization) and carry the DDENV VA census" - expected-red)
+  test result: FAILED. 9 passed; 4 failed -- the four
+    defect_*_w14ut_rev* expected-red pins, verbatim on their named
+    asserts; all 9 green re-derivations pass.
+=== abi-freeze ===
+  $ bash tools/check-abi-freeze.sh
+  PASS (bound proof @ 0752d69abb40) (amendment-backed drift):
+   28 drifted row(s) covered by 2 new marker(s)
+  PASS: no manifest-touching commits since latest gated manifest
+   commit 0752d69abb40 - provenance walk empty
+  PASS: frozen surface identical to committed manifest (regen
+   provenance verified)
+=== cargo check ===
+  $ cargo +nightly-2026-09-02 check -p vmm_smoke
+    --target x86_64-unknown-none
+  Checking vmm_smoke v0.1.0 (<repo>/vmm_smoke)
+  Finished `dev` profile [unoptimized + debuginfo] target(s) in
+   13.86s -- clean.
+=== rustfmt ===
+  $ rustfmt +nightly-2026-09-02 --edition 2021 --check
+    kernel/tests/r01a-host/src/r_rev_w14_userfault_thread7.rs
+  clean after format

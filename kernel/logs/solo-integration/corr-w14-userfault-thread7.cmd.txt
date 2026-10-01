@@ -1,0 +1,160 @@
+TIMESTAMP: 2026-10-01 UTC
+RUNNER:    worktree lane /home/ubuntu/repos/veridian-os-corr-w14ut
+           (corr head branched off rev head 1537fe7cd; the rev
+           head already carried wave1/integration tip 13364103c
+           -- the fusion was ancestor-clean, no merge needed)
+BASE:      rev/w14-userfault-thread7 @1537fe7cd (= impl PR #173
+           head 132c2f1c6 + review doc + 4 defect pins)
+BRANCH:    corr/w14-userfault-thread7 (lane corr-w14-userfault-thread7)
+COMMITS:   (see git log corr/w14-userfault-thread7)
+PR:        base wave1/integration, title `corr-w14-userfault-thread7: ×4`
+VERDICT:   CLOSED -- all 4 findings of rev-w14-userfault-thread7
+           (docs/reviews/REVIEW_W14_USERFAULT_THREAD7.md, REVISE
+           0c/0M/1m/3n) closed; all 4 `defect_*_w14ut_rev*` pins
+           flip green with zero edits to
+           kernel/tests/r01a-host/src/r_rev_w14_userfault_thread7.rs
+           and zero edits to the review doc's findings
+           (append-only corrective addendum).
+
+SCOPE
+ - vmm_smoke/src/linux_leg.rs: `w9_halt_census` gains the F-1
+   mechanical bound -- `DOMAIN_STACK_TOP` = 0x7FFF_FFFF_0000 and
+   `DOMAIN_STACK_BUDGET` = 8 * 4096 mirroring the loader literals
+   (`stack_top`; `domain_stack_pages(vmm_smoke.elf)` = 8 pages =
+   32 KiB), a `core::hint::black_box`'d stack-local probe, and
+   `assert!(live_depth < DOMAIN_STACK_BUDGET)` in the census arm
+   (zero `vcpu_reg_read` additions inside the rev pin's census
+   window).
+ - init/src/loader.rs: `domain_stack_pages` doc comment healed to
+   the re-derived figure (19,448 B / 0x4BF8 ~= 19.0 KiB);
+   line-neutral -- still 4,893 lines (census cell unchanged).
+ - docs/adr/W14_USERFAULT_THREAD7.md: the re-derived figure x3 +
+   the F-1 bound named in Decision + the em-dash (U+2014)
+   normalization named beside the quoted tail + DDENV VA census
+   on the door-write exclusion (0x7FFF_FD00_0000 sits
+   0x2FE_B430 ~= 47.9 MiB below cr2).
+ - docs/tracku/W14_USERFAULT_THREAD7.md: measured-figure heal +
+   the guard bullet in Fix + the "zero vmm_smoke bytes" claim
+   scoped to the impl lane.
+ - kernel/logs/solo-integration/w14-userfault-thread7.cmd.txt:
+   measured-figure heal + the completion claim re-scoped
+   ("the first clean carrier completion on this frontier track
+   -- post-w10", naming w3/w7/w10-guest-tick).
+ - TRACK-U-NATIVE-USERLAND.md: impl row cell re-aimed to the
+   re-derived figure; +1 END row `| corr-w14-userfault-thread7 |`
+   (584->585).
+ - kernel/tests/r01a-host/src/r_corr_w14_userfault_thread7.rs
+   (new, 7 tests) + lib.rs x3 admits (sorted MODS insert after
+   r_corr_w13_virtio_rng, sorted ROWS insert after
+   `| corr-w13-virtio-rng |`, END decl).
+ - docs/reviews/REVIEW_W14_USERFAULT_THREAD7.md: append-only
+   corrective addendum (findings byte-stable, each CLOSED).
+ - docs/tracku/W14_USERFAULT_THREAD7_CORR.md (lane doc).
+
+FINDINGS CLOSED
+ - F-W14UT-REV-1 (m) -> defect_m_w14ut_rev1_stack_depth_unguarded
+   GREEN: the +-2000-byte window at `fn w9_halt_census` now
+   carries the asserted shape (named measured-depth constants +
+   black_box probe + assert); the ADR and the lane doc both name
+   the bound -- both pin paths satisfied.
+ - F-W14UT-REV-2 (n) -> defect_n_w14ut_rev2_measured_depth_
+   figure GREEN: the ADR carries "19.0 KiB" / "0x4BF8" /
+   "19,448"; every other surface healed verbatim.
+ - F-W14UT-REV-3 (n) -> defect_n_w14ut_rev3_first_completion_
+   overclaim GREEN: the sidecar carries "first clean carrier
+   completion on this frontier track" + "post-w10" +
+   "w10-guest-tick" with the earlier completions named.
+ - F-W14UT-REV-4 (n) -> defect_n_w14ut_rev4_evidence_verbatim_
+   precision GREEN: the ADR names the em-dash normalization and
+   carries "DDENV_MAP_VADDR" + "0x7FFF_FD00_0000".
+
+EXPECTED-RED (sibling drift, integrator-owned, listed not chased)
+ - r_rev_w14_userfault_thread7::census_literals_rederived --
+   `rows == 584` literal predates this lane's END row (585).
+ - Pre-existing red at the rev head deepens only (the
+   stage_span/loader-census literal classes named in the rev
+   sidecar): unchanged by this lane beyond the +1 row.
+ - the last-row/last-mod asserts across sibling lanes are
+   covered by the successor_admits hatches (new MODS/ROWS/END
+   admits added sorted, per convention).
+
+GATES
+ - cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo>
+   cargo test --manifest-path <repo>/kernel/tests/r01a-host/
+   Cargo.toml --lib
+ - bash tools/check-abi-freeze.sh (PASS expected -- zero
+   kernel/src + shared/ bytes, no census file moves)
+ - cargo check -p vmm_smoke --target x86_64-unknown-none
+ - rustfmt on own new files (tree drift untouched)
+ - US-ASCII on all new content
+
+VERBATIM TAILS
+
+-- cargo check -p vmm_smoke --target x86_64-unknown-none:
+   Checking vmm_smoke v0.1.0 (vmm_smoke)
+   Finished `dev` profile [unoptimized + debuginfo] target(s)
+   in 13.51s -- clean.
+
+-- abi-freeze:
+   PASS (bound proof @ 0752d69abb40) (amendment-backed drift):
+   28 drifted row(s) covered by 2 new marker(s)
+   PASS: no manifest-touching commits since latest gated
+   manifest commit 0752d69abb40 -- provenance walk empty
+   PASS: frozen surface identical to committed manifest
+   (regen provenance verified)
+
+-- pins (own 7 + the 4 defect pins; filtered
+   `--lib w14_userfault_thread7`):
+   test r_corr_w14_userfault_thread7::tests::
+     corr_rev1_depth_bound_mechanical ... ok
+   test r_corr_w14_userfault_thread7::tests::
+     corr_rev1_depth_bound_arithmetic ... ok
+   test r_corr_w14_userfault_thread7::tests::
+     corr_rev2_measured_figure_healed ... ok
+   test r_corr_w14_userfault_thread7::tests::
+     corr_rev3_completion_claim_scoped ... ok
+   test r_corr_w14_userfault_thread7::tests::
+     corr_rev4_evidence_precision_healed ... ok
+   test r_corr_w14_userfault_thread7::tests::
+     corr_defect_pins_verbatim ... ok
+   test r_corr_w14_userfault_thread7::tests::
+     corr_bookkeeping ... ok
+   test r_rev_w14_userfault_thread7::tests::
+     defect_m_w14ut_rev1_stack_depth_unguarded ... ok
+   test r_rev_w14_userfault_thread7::tests::
+     defect_n_w14ut_rev2_measured_depth_figure ... ok
+   test r_rev_w14_userfault_thread7::tests::
+     defect_n_w14ut_rev3_first_completion_overclaim ... ok
+   test r_rev_w14_userfault_thread7::tests::
+     defect_n_w14ut_rev4_evidence_verbatim_precision ... ok
+   test result: ok -- own 7 + all 4 defect pins green; the
+   impl lane's 11 + the rev lane's 9 green re-derivations
+   stay green.
+
+-- serial suite (cd /tmp, --test-threads=1):
+   test result: FAILED. 8128 passed; 239 failed; 19 ignored;
+   finished in 79.08s -- the 239 are the census-drift class:
+   ~238 pre-existing at this head (merge_unions,
+   evidence_and_bookkeeping / tracker_census row-literal,
+   stage_span/loader-census literal, hatch-less last-decl /
+   last-row classes -- unchanged by this lane beyond the +1
+   END row deepening them) + this lane's 1 newly-red
+   classified pin (r_rev_w14_userfault_thread7::
+   census_literals_rederived -- `rows == 584` literal
+   predates this lane's END row 585). Own 7 + all 4 defect
+   pins green; no unexpected red in this lane's blast
+   radius (zero w14-class, linux_leg, or loader-literal
+   failures beyond the two pre-existing 4_874 cells already
+   red at the rev head).
+
+-- rustfmt +nightly-2026-09-02 --edition 2021 --check on own
+   files: r_corr_w14_userfault_thread7.rs clean after
+   format; linux_leg.rs/loader.rs diffs unchanged vs HEAD
+   (75/73 -- all pre-existing tree drift, zero touching
+   this lane's lines).
+
+-- US-ASCII: r_corr_w14_userfault_thread7.rs +
+   W14_USERFAULT_THREAD7_CORR.md verified is_ascii in
+   corr_bookkeeping; authored body lines US-ASCII (the
+   PR-title line carries the lane's count marker per
+   convention).

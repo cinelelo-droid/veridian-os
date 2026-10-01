@@ -1080,7 +1080,7 @@ fn call_deadline(ep: u64, msg: &MessageRegisters, out: &mut RecvOutput) -> u64 {
             inlateout("r12") cptrs_ptr => cap_slot,
             inout("r13") 0u64 => _,
             inout("r14") out as *mut RecvOutput as u64 => _,
-            inout("r15") IPC_REPLY_TIMEOUT_US => _,
+            inout("r15") libveridian::syscalls::ipc_deadline_after(IPC_REPLY_TIMEOUT_US) => _,
             out("rcx") _,
             out("r11") _,
             options(nostack)

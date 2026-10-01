@@ -625,6 +625,24 @@ fn w11_mmio_service(
 /// which IDT is live (early-IDT stubs live in `.init.text`, the
 /// post-`trap_init` gates in `.text`).
 fn w9_halt_census(gmap: &GpaMap, vcpu_cptr: u64) {
+    // Depth bound (corr-w14-userfault-thread7): this census chain
+    // is the domain's deepest -- the w13 fault frame measured its
+    // live stack depth at STACK_TOP - rsp = 0x4BF8 = 19,448 B. The
+    // stack top and the provisioned budget mirror init's loader
+    // literals (`stack_top` = 0x7FFF_FFFF_0000;
+    // `domain_stack_pages(vmm_smoke.elf)` = 8 pages = 32 KiB).
+    // Assert the live depth at census entry stays inside the
+    // provision so the next census-chain growth trips the named
+    // bound -- a loud `[vmm_smoke] PANIC` + process_exit -- instead
+    // of silently re-underrunning into the same USERFAULT park.
+    const DOMAIN_STACK_TOP: u64 = 0x7FFF_FFFF_0000;
+    const DOMAIN_STACK_BUDGET: u64 = 8 * 4096;
+    let depth_probe = core::hint::black_box(0u64);
+    let live_depth = DOMAIN_STACK_TOP - core::ptr::addr_of!(depth_probe) as u64;
+    assert!(
+        live_depth < DOMAIN_STACK_BUDGET,
+        "w9_halt_census depth bound: census chain overruns the provisioned domain stack"
+    );
     let rip = vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP).unwrap_or(0);
     let rsp = vcpu_reg_read(vcpu_cptr, VCPU_REG_RSP).unwrap_or(0);
     let rflags = vcpu_reg_read(vcpu_cptr, VCPU_REG_RFLAGS).unwrap_or(0);

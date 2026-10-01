@@ -2277,6 +2277,14 @@ pub fn timer_tick(_tick: u64) {
     if let Some(mut q) = CORE_QUEUES[cpu].try_lock() {
         let elapsed = q.last_programmed_delay;
         q.local_ticks += elapsed;
+        // IPC-FASE5: the BSP's `local_ticks` face is the published
+        // scheduler clock — every ABI deadline (R15) is an instant on
+        // it. Single writer (logical cpu 0) at the single mutation
+        // point, so the mirror is `local_ticks` verbatim between ticks
+        // and monotonic by construction.
+        if cpu == 0 {
+            crate::syscall::publish_sched_now_us(q.local_ticks);
+        }
 
         // Awaken expired timers — F-20-1: extracted so the drain is
         // directly drivable by the bringup self-test.
@@ -2432,6 +2440,14 @@ pub fn schedule_next_timer(q: &mut CoreQueue) {
     // an immediate tick to preempt the idle thread and run them.
     if delay == 0 && q.ready_count > 0 {
         delay = 1; // Fire ASAP (1 microsecond)
+    }
+
+    // IPC-FASE5: a fully-idle BSP never masks the LAPIC — the published
+    // scheduler clock (`sched_now_us`) is the BSP `local_ticks` face and
+    // would otherwise freeze while quiet, letting wall-clock drift past
+    // armed ABI deadlines unbounded. The heartbeat bounds the lag.
+    if delay == 0 && crate::mm::tlb::current_cpu_index() == 0 {
+        delay = timer_rearm::IDLE_CLOCK_HEARTBEAT_US;
     }
 
     q.last_programmed_delay = delay;
@@ -2717,10 +2733,20 @@ fn evict_stale_timer_events(q: &mut CoreQueue) {
 
 /// C1 (PLAN-PHASE7 7.4): arm the current thread's IPC-block timeout.
 /// Called by a blocking IPC handler BEFORE block_current when the caller
-/// supplied a non-zero R15 timeout (microseconds). Records the absolute
+/// supplied a non-zero R15 deadline (microseconds). Records the absolute
 /// deadline in the owning core's local-tick domain and enqueues the
 /// timer-queue wake. The timer infrastructure existed but had NO user —
 /// this is its first.
+///
+/// IPC-FASE5: R15 is an ABSOLUTE instant on the published scheduler
+/// clock (`TelemetryData.sched_now_us`, the BSP `local_ticks` face),
+/// not a relative budget. The arm converts it to the remaining µs
+/// against that clock and shifts it into this core's `local_ticks`
+/// domain — epochs never compare, rates are equal. A deadline already
+/// reached (`deadline <= now`) never queues: `ipc_timed_out` is marked
+/// and the caller's consume returns `SYS_ERR_IPC_TIMEOUT` on the same
+/// syscall — `IPC_TIMEOUT_LAPSED` is that leg's evidence, the same
+/// failure shape `IPC_TIMEOUT_REFUSED` already carried.
 ///
 /// F-12 (PLAN-PHASE28 28.3): the push goes through `push_timer_event`,
 /// so an armed deadline re-programs the oneshot even when no scheduler
@@ -2761,7 +2787,7 @@ fn evict_stale_timer_events(q: &mut CoreQueue) {
 static IPC_ARMED_DOORS: Mutex<[Option<(u64, &'static str)>; 128]> =
     Mutex::new([const { None }; 128]);
 
-pub fn arm_ipc_timeout(timeout_us: u64, door: &'static str, ep: u64) -> bool {
+pub fn arm_ipc_timeout(deadline_us: u64, door: &'static str, ep: u64) -> bool {
     let cpu = crate::mm::tlb::current_cpu_index();
     let Some(idx) = current_thread_idx() else { return true };
     // KV-U-1 (W4): the push below can re-program the LAPIC oneshot
@@ -2772,7 +2798,34 @@ pub fn arm_ipc_timeout(timeout_us: u64, door: &'static str, ep: u64) -> bool {
     // lock-held arm site.
     let irq_was_enabled = disable_interrupts();
     let mut q = CORE_QUEUES[cpu].lock();
-    let deadline = q.local_ticks.saturating_add(timeout_us);
+    let now_us = crate::syscall::sched_now_us();
+    let Some(remaining_us) = timer_rearm::deadline_remaining(deadline_us, now_us) else {
+        // IPC-FASE5: the ABI deadline already lapsed — the wait would be
+        // born expired. Same refuse shape as a saturated queue: mark
+        // timed-out so the caller's consume clears IPC leftovers and
+        // returns the typed error. The door op already parked the caller
+        // and linked its wait -- the consume unlinks it and reverts the
+        // stamped state (F-IPC5-REV-2).
+        let vspace = if let Some(entry) = THREADS[idx].lock().as_mut() {
+            entry.tcb.ipc_timed_out = true;
+            entry.tcb.vspace_root
+        } else {
+            PhysAddr::ZERO
+        };
+        drop(q);
+        restore_interrupts(irq_was_enabled);
+        crate::serial_println!(
+            "[SCHED] IPC_TIMEOUT_LAPSED idx={} deadline={} now={} door={} ep={} domain={:#x}",
+            idx,
+            deadline_us,
+            now_us,
+            door,
+            ep,
+            vspace.as_u64()
+        );
+        return false;
+    };
+    let deadline = q.local_ticks.saturating_add(remaining_us);
     let wait_seq = q.next_wait_seq;
     q.next_wait_seq = q.next_wait_seq.wrapping_add(1);
     let pushed = push_timer_event(&mut q, TimerEvent {
@@ -2873,6 +2926,19 @@ pub fn take_ipc_timeout() -> bool {
             // wake wins; the word residue dies with the wait.
             entry.tcb.ipc_notified = false;
             entry.tcb.notification_bits = 0;
+            // IPC-FASE5-corr (F-IPC5-REV-2): a never-armed LAPSED (or
+            // queue-full) bail still carries the BlockedOn{Send,Receive}
+            // stamp the door op wrote before the arm gate. Revert it to
+            // Running so reschedule_current_inner's `state == Running`
+            // gate re-enqueues the caller at the next yield. Gated to
+            // the parked-state residue -- a truly-fired wait is already
+            // Running on its own frame.
+            if matches!(
+                entry.tcb.state,
+                ThreadState::BlockedOnSend | ThreadState::BlockedOnReceive
+            ) {
+                entry.tcb.state = ThreadState::Running;
+            }
         }
     }
     if timed_out {
@@ -2884,6 +2950,12 @@ pub fn take_ipc_timeout() -> bool {
         // queue and truncate the siblings. The consume runs on the
         // resumed caller's own frame, where CAP_SPACE is free and the
         // links are still honest.
+        // IPC-FASE5-corr (F-IPC5-REV-2): a never-armed wait's donation
+        // edge ends in the same critical path -- release it before the
+        // queue purge clears the queue-side bookkeeping, the mark-side
+        // purge's own release-before-purge order.
+        #[cfg(feature = "pi-inheritance")]
+        pi_release_donation(idx);
         crate::cap::space::remove_thread_from_ipc_queues(idx);
     }
     timed_out

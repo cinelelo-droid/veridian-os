@@ -363,7 +363,11 @@ mod tests {
             "the deferred-purge bound moved"
         );
         let tick_start = sched.find("pubfntimer_tick").expect("timer_tick gone");
-        let tick_body = &sched[tick_start..(tick_start + 5000).min(sched.len())];
+        /* Re-aim (ipc-fase5): the published-clock write +
+           LAPSED arm leg inside timer_tick pushed the defer push
+           bound from flat-offset ~4696 to ~4992 — window widened
+           5000 -> 6000, same head-of-fn semantics. */
+        let tick_body = &sched[tick_start..(tick_start + 6000).min(sched.len())];
         assert!(
             tick_body.contains("ifdlen<MAX_DEFERRED_IPC_PURGE"),
             "the defer push bound moved"

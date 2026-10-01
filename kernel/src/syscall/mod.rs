@@ -54,11 +54,20 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
     let syscall_num = frame.rax;
 
-    /// C1 (PLAN-PHASE7 7.4): arm the R15 timeout before a blocking IPC
+    /// C1 (PLAN-PHASE7 7.4): arm the R15 deadline before a blocking IPC
     /// wait; 0 (the pre-C1 contract) blocks forever.
+    ///
+    /// IPC-FASE5: R15 is an ABSOLUTE instant in µs on the published
+    /// scheduler clock (`TelemetryData.sched_now_us`), not a relative
+    /// budget — the arm converts `deadline - sched_now()` into this
+    /// core's `local_ticks` domain. A deadline already reached fails
+    /// the arm: `ipc_timed_out` is marked, `IPC_TIMEOUT_LAPSED` is
+    /// emitted, and the caller returns the typed error on this same
+    /// syscall without ever queueing.
     ///
     /// 28.8 (28-rev F-3): `false` means the arm was refused (the core's
     /// timer queue is at MAX_TIMERS — `IPC_TIMEOUT_REFUSED` was emitted)
+    /// or the deadline already lapsed (`IPC_TIMEOUT_LAPSED`)
     /// and the caller must NOT block: the wait could never lapse, so it
     /// would hang unobservably. The thread is already marked
     /// `ipc_timed_out`; the caller consumes the flag and returns the
@@ -5415,7 +5424,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // (<=7), R8 unbuffered extra-words ptr, R9 caps (<=3), R12
             // unbuffered cptrs (a bound server reads send_words /
             // send_cptrs of its IPC buffer). R13/R14/R15 stay reserved
-            // for the receive leg (out-ptr, timeout).
+            // for the receive leg (out-ptr, deadline).
             let msg = match reply_envelope_msg(frame, server_ipc_buffer, "SYS_REPLY_RECV") {
                 Ok(msg) => msg,
                 Err(word) => return word,

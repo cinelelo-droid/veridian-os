@@ -199,7 +199,9 @@ mod tests {
         for needle in [
             "fnnotify_registry_exit(tid:u64)",
             "REGISTRY_NOTIFY_DEADLINE_US",
-            "inout(\"r15\")REGISTRY_NOTIFY_DEADLINE_US",
+            // Re-aim (ipc-fase5): R15 is now an absolute instant
+            // derived at the door via ipc_deadline_after(budget).
+            "inout(\"r15\")libveridian::syscalls::ipc_deadline_after(REGISTRY_NOTIFY_DEADLINE_US)",
             "OP_NOTIFY_EXIT",
             "revoke_deposits(&out)",
             // Re-aim (corr-probe-death-siblings): sweep_dead_domains

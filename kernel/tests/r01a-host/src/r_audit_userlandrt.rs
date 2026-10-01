@@ -110,7 +110,9 @@ mod tests {
         // (register_service_scoped/boot_class + DoorHello::Rebound +
         // A-AURT-5/6/11 repairs + call-trampoline doc), +18 toolcall
         // (packed-row decode + FAULTED arms + fault census).
-        assert_eq!(crate::expected_count(URT), 1317);
+        // Re-aim (ipc-fase5): +2 lib — absolute-instant derivation
+        // comment at the call_deadline_us r15 leg.
+        assert_eq!(crate::expected_count(URT), 1319);
         assert_eq!(crate::expected_count(TC), 3966);
         assert_eq!(crate::expected_count(D3L), 46);
     }
@@ -216,7 +218,10 @@ mod tests {
         // kernel-clamped extra_words.
         for needle in [
             "inlateout(\"rax\") 33u64 => ret",
-            "inout(\"r15\") timeout_us => _",
+            /* Re-aim (ipc-fase5): R15 carries a derived absolute instant —
+                 `ipc_deadline_after(timeout_us)` computes sched_now +
+                 budget; the raw budget is revoked from the register. */
+            "inout(\"r15\") libveridian::syscalls::ipc_deadline_after(timeout_us) => _",
             "let extra_count = msg.info.length.saturating_sub(1) as u64",
             "decode_cap_transfer_window(msg, &mut cptrs)",
             "out.words[0] = ret",

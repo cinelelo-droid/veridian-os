@@ -77,8 +77,11 @@ fn flat(src: &str) -> String {
 /// legs: t0 binds a recv wait on ep0, t1 pops it (in_flight).
 fn popped_recv() -> Model {
     let mut m = Model::new();
-    m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv });
-    m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Send });
+    /* Re-aim (ipc-fase5): waits are born armed only when the attempt
+       carries a deadline — Some(1) arms, Tick brings now to the
+       instant where TimerFire is enabled. */
+    m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv, deadline: Some(1) });
+    m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Send, deadline: None });
     assert_eq!(m.wait(0).unwrap().state, WaitState::Popped);
     assert_eq!(m.threads[1].in_flight, Some(0));
     m
@@ -88,8 +91,11 @@ fn popped_recv() -> Model {
 /// (pop → revalidate → deposit → commit spawns the reply wait w1).
 fn committed_call() -> Model {
     let mut m = Model::new();
-    m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv });
-    m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Call });
+    m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv, deadline: None });
+    /* Re-aim (ipc-fase5): the spawned reply wait inherits the call's
+       instant via call_deadline — the Call carries Some(1) so the
+       wait is born armed as the pin intends. */
+    m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Call, deadline: Some(1) });
     m.step(Action::Revalidate { wait: 0 });
     m.step(Action::Deposit { wait: 0 });
     m.step(Action::Commit { wait: 0 });
@@ -104,6 +110,7 @@ fn committed_call() -> Model {
 #[test]
 fn corr_f1_mark_in_commit_window_fails_the_recheck() {
     let mut m = popped_recv();
+    m.step(Action::Tick); /* Re-aim (ipc-fase5): now=1 reaches the armed instant */
     assert!(m.is_enabled(&Action::TimerFire { wait: 0 }));
     m.step(Action::TimerFire { wait: 0 });
     let w = m.wait(0).unwrap();
@@ -170,6 +177,7 @@ fn corr_f2_spawned_reply_wait_arms_and_lapses() {
     let mut m = committed_call();
     let rw = m.wait(1).unwrap();
     assert!(rw.armed && !rw.committed && rw.reply);
+    m.step(Action::Tick); /* Re-aim (ipc-fase5): now=1 reaches the armed instant */
     assert!(m.is_enabled(&Action::TimerFire { wait: 1 }));
     m.step(Action::TimerFire { wait: 1 });
     m.step(Action::Consume { wait: 1 });
@@ -184,13 +192,16 @@ fn corr_f2_spawned_reply_wait_arms_and_lapses() {
 #[test]
 fn corr_f2_morphed_reply_wait_arms_and_lapses() {
     let mut m = Model::new();
-    m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Call });
-    m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Recv });
+    /* Re-aim (ipc-fase5): the morphed reply wait keeps the call's
+       instant — Some(1) arms it; Tick reaches the instant. */
+    m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Call, deadline: Some(1) });
+    m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Recv, deadline: None });
     m.step(Action::Revalidate { wait: 0 });
     m.step(Action::Deposit { wait: 0 });
     m.step(Action::Commit { wait: 0 });
     let w = m.wait(0).unwrap();
     assert!(w.reply && w.committed && w.armed);
+    m.step(Action::Tick);
     assert!(m.is_enabled(&Action::TimerFire { wait: 0 }));
     m.step(Action::TimerFire { wait: 0 });
     // The reply delivery's recheck now fails — the flag resolves the
@@ -230,14 +241,14 @@ fn corr_f2_suspended_reply_waiter_cancels() {
 #[test]
 fn corr_f3_marked_waiter_pops_once_and_refuses() {
     let mut m = Model::new();
-    m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv });
+    m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv, deadline: None });
     m.step(Action::TimerFire { wait: 0 });
-    m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Send });
+    m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Send, deadline: None });
     assert_eq!(m.wait(0).unwrap().state, WaitState::Popped);
     m.step(Action::Revalidate { wait: 0 });
     assert_eq!(m.wait(0).unwrap().state, WaitState::Detached);
     m.step(Action::Consume { wait: 0 });
-    m.step(Action::Attempt { t: 2, obj: Obj::Endpoint(0), dir: Dir::Send });
+    m.step(Action::Attempt { t: 2, obj: Obj::Endpoint(0), dir: Dir::Send, deadline: None });
     assert_eq!(m.waits.len(), 2, "the second send binds — no live recv");
 }
 
@@ -247,9 +258,9 @@ fn corr_f3_marked_waiter_pops_once_and_refuses() {
 #[test]
 fn corr_f3_suspended_waiter_pops_and_refuses() {
     let mut m = Model::new();
-    m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv });
+    m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv, deadline: None });
     m.step(Action::Suspend { t: 0 });
-    m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Send });
+    m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Send, deadline: None });
     assert_eq!(m.wait(0).unwrap().state, WaitState::Popped);
     m.step(Action::Revalidate { wait: 0 });
     assert_eq!(m.wait(0).unwrap().state, WaitState::Detached);
@@ -266,8 +277,8 @@ fn corr_f3_suspended_waiter_pops_and_refuses() {
 #[test]
 fn corr_f4_error_wake_resolves_erred() {
     let mut m = Model::new();
-    m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Send });
-    m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Recv });
+    m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Send, deadline: None });
+    m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Recv, deadline: None });
     m.step(Action::Revalidate { wait: 0 });
     m.step(Action::AbortDeposit { wait: 0 });
     let th = &m.threads[0];
@@ -310,7 +321,13 @@ fn corr_defect_pins_flip_green() {
         "TimerFire gate admits the commit window"
     );
     // F-2: spawned reply waits born armed; committed exempt via reply.
-    assert!(model.contains("armed: true"), "reply waits carry a deadline");
+    /* Re-aim (ipc-fase5): armed is computed from the carried instant —
+       `deadline.is_some() && !lapsed` at both the bind and the
+       reply-spawn legs. */
+    assert!(
+        model.contains("armed: deadline.is_some() && !lapsed"),
+        "reply waits carry a deadline"
+    );
     assert!(
         model.contains("!w.committed || w.reply"),
         "the commit consult exempts the reply phase"
@@ -327,7 +344,13 @@ fn corr_defect_pins_flip_green() {
     assert!(model.contains("WaitState::Erred"));
     assert!(!model.contains("p.seq == u64::MAX") && !model.contains("MAX_WAITS || true)"));
     let explore = flat(&read_anchor(EXPLORE_RS));
-    assert!(!explore.contains("u64::MAX"), "explorer's stale-seq arm gone");
+    /* Re-aim (ipc-fase5): the explorer now legitimately carries
+       `u64::MAX` — the far-future deadline domain variant — so the
+       assertion narrows to the stale-seq arm's own shape. */
+    assert!(
+        !explore.contains("seq == u64::MAX"),
+        "explorer's stale-seq arm gone"
+    );
     // The I6 audit consults the commit contract for reply waits.
     assert!(explore.contains("w.caps_installed && !w.committed"));
 }

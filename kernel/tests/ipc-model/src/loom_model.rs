@@ -48,6 +48,11 @@ pub struct Wait {
     /// (`notification_bits`); 0 = not a signal-class delivery
     /// (badges are never 0 past the door).
     pub notif_word: AtomicU64,
+    /// IPC-FASE5 — `ipc_deadline`: the armed instant on the
+    /// published clock (`u64::MAX` = unarmed). NOT the wire
+    /// encoding — this is `deadline = local_ticks + remaining`
+    /// verbatim, the value the drain consults.
+    pub deadline: AtomicU64,
 }
 
 pub struct TcbInner {
@@ -80,6 +85,10 @@ pub struct World {
     /// IPC-FASE4 — the notification object's `bound_tcb` half of the
     /// pairing: `(thread slot, generation at bind)`.
     pub bound_tcb: Mutex<Option<(usize, u64)>>,
+    /// IPC-FASE5 — `sched_now_us`: the published monotonic clock
+    /// (`Model.now`'s loom twin). Monotone by construction — only
+    /// the clock actor `fetch_add`s.
+    pub now: AtomicU64,
 }
 
 /// The modeled send's cap count for the window consult.
@@ -230,8 +239,16 @@ fn bound_signal_word(w: &World, word: u64) -> bool {
 fn timeout(w: &World, t: usize) {
     let seq = {
         let mut th = w.threads[t].lock().unwrap();
+        // IPC-FASE5 — the drain consults the armed INSTANT on the
+        // published clock: `deadline <= now`, not "event drained".
+        // The consult rides inside the THREADS hold exactly like
+        // `drain_expired_timer_events` rechecking `is_bound_here`.
+        let due = th
+            .bound
+            .as_ref()
+            .map(|b| b.deadline.load(Ordering::SeqCst) <= w.now.load(Ordering::SeqCst));
         let b = th.bound.as_ref().map(|b| b.seq);
-        match b.filter(|_| th.blocked) {
+        match b.filter(|_| th.blocked && due == Some(true)) {
             Some(seq) => {
                 th.flag_timeout = Some(seq);
                 th.blocked = false;
@@ -316,6 +333,21 @@ fn audit(w: &World) {
                 assert_eq!(f, bound_seq, "I4: flag names a dead instance");
             }
         }
+        // IPC-FASE5/I10 — a timeout flag may only name an instant the
+        // published clock already reached. `now` is monotone, so a
+        // legal fire stays legal under the audit.
+        if inner.flag_timeout.is_some() {
+            let d = inner
+                .bound
+                .as_ref()
+                .expect("I10: flag without bound")
+                .deadline
+                .load(Ordering::SeqCst);
+            assert!(
+                d <= w.now.load(Ordering::SeqCst),
+                "I10: timeout flag armed before the deadline instant"
+            );
+        }
         if let Some(p) = inner.pending.as_ref() {
             assert_eq!(p.owner_gen, inner.generation, "I2: pending on stale generation");
             assert_eq!(p.committed.load(Ordering::SeqCst), 1);
@@ -361,6 +393,9 @@ fn loom_queue_commit_interleavings_hold_invariants() {
             caps_installed: AtomicU64::new(0),
             committed: AtomicU64::new(0),
             notif_word: AtomicU64::new(0),
+            // IPC-FASE5 — `0` = the armed instant is always due:
+            // existing races keep their always-fireable adversary.
+            deadline: AtomicU64::new(0),
         });
         let w = Arc::new(World {
             threads: vec![Mutex::new(TcbInner {
@@ -377,6 +412,7 @@ fn loom_queue_commit_interleavings_hold_invariants() {
             q: Mutex::new(VecDeque::from([receiver])),
             refused: AtomicU64::new(0),
             bound_tcb: Mutex::new(None),
+            now: AtomicU64::new(0),
         });
         let wd = w.clone();
         let deliverer = thread::spawn(move || deliver(&wd));
@@ -412,6 +448,9 @@ fn loom_window_veto_never_alters_queue() {
             caps_installed: AtomicU64::new(0),
             committed: AtomicU64::new(0),
             notif_word: AtomicU64::new(0),
+            // IPC-FASE5 — `0` = the armed instant is always due:
+            // existing races keep their always-fireable adversary.
+            deadline: AtomicU64::new(0),
         });
         let w = Arc::new(World {
             threads: vec![Mutex::new(TcbInner {
@@ -429,6 +468,7 @@ fn loom_window_veto_never_alters_queue() {
             q: Mutex::new(VecDeque::from([receiver])),
             refused: AtomicU64::new(0),
             bound_tcb: Mutex::new(None),
+            now: AtomicU64::new(0),
         });
         let wd = w.clone();
         let deliverer = thread::spawn(move || deliver(&wd));
@@ -477,6 +517,9 @@ fn loom_nb_poll_is_deliver_or_refuse_atomic() {
             caps_installed: AtomicU64::new(0),
             committed: AtomicU64::new(0),
             notif_word: AtomicU64::new(0),
+            // IPC-FASE5 — `0` = the armed instant is always due:
+            // existing races keep their always-fireable adversary.
+            deadline: AtomicU64::new(0),
         });
         let w = Arc::new(World {
             threads: vec![Mutex::new(TcbInner {
@@ -493,6 +536,7 @@ fn loom_nb_poll_is_deliver_or_refuse_atomic() {
             q: Mutex::new(VecDeque::from([receiver])),
             refused: AtomicU64::new(0),
             bound_tcb: Mutex::new(None),
+            now: AtomicU64::new(0),
         });
         let wd = w.clone();
         let poller1 = thread::spawn(move || nb_deliver(&wd));
@@ -540,6 +584,9 @@ fn loom_bound_signal_vs_queue_interleavings_hold() {
             caps_installed: AtomicU64::new(0),
             committed: AtomicU64::new(0),
             notif_word: AtomicU64::new(0),
+            // IPC-FASE5 — `0` = the armed instant is always due:
+            // existing races keep their always-fireable adversary.
+            deadline: AtomicU64::new(0),
         });
         let w = Arc::new(World {
             threads: vec![Mutex::new(TcbInner {
@@ -556,6 +603,7 @@ fn loom_bound_signal_vs_queue_interleavings_hold() {
             q: Mutex::new(VecDeque::from([receiver])),
             refused: AtomicU64::new(0),
             bound_tcb: Mutex::new(Some((0, 0))),
+            now: AtomicU64::new(0),
         });
         let ws = w.clone();
         let signaller = thread::spawn(move || bound_signal(&ws));
@@ -604,6 +652,9 @@ fn loom_unbind_never_leaves_a_delivery_to_nowhere() {
             caps_installed: AtomicU64::new(0),
             committed: AtomicU64::new(0),
             notif_word: AtomicU64::new(0),
+            // IPC-FASE5 — `0` = the armed instant is always due:
+            // existing races keep their always-fireable adversary.
+            deadline: AtomicU64::new(0),
         });
         let w = Arc::new(World {
             threads: vec![Mutex::new(TcbInner {
@@ -620,6 +671,7 @@ fn loom_unbind_never_leaves_a_delivery_to_nowhere() {
             q: Mutex::new(VecDeque::from([receiver])),
             refused: AtomicU64::new(0),
             bound_tcb: Mutex::new(Some((0, 0))),
+            now: AtomicU64::new(0),
         });
         let ws = w.clone();
         let signaller = thread::spawn(move || bound_signal(&ws));
@@ -660,6 +712,9 @@ fn loom_kernel_signal_shares_the_bound_consult() {
             caps_installed: AtomicU64::new(0),
             committed: AtomicU64::new(0),
             notif_word: AtomicU64::new(0),
+            // IPC-FASE5 — `0` = the armed instant is always due:
+            // existing races keep their always-fireable adversary.
+            deadline: AtomicU64::new(0),
         });
         let w = Arc::new(World {
             threads: vec![Mutex::new(TcbInner {
@@ -676,6 +731,7 @@ fn loom_kernel_signal_shares_the_bound_consult() {
             q: Mutex::new(VecDeque::from([receiver])),
             refused: AtomicU64::new(0),
             bound_tcb: Mutex::new(Some((0, 0))),
+            now: AtomicU64::new(0),
         });
         let ws = w.clone();
         let door = thread::spawn(move || bound_signal_word(&ws, 1));
@@ -719,6 +775,9 @@ fn loom_bound_splice_vs_reply_recv_resume_consume() {
             caps_installed: AtomicU64::new(0),
             committed: AtomicU64::new(0),
             notif_word: AtomicU64::new(0),
+            // IPC-FASE5 — `0` = the armed instant is always due:
+            // existing races keep their always-fireable adversary.
+            deadline: AtomicU64::new(0),
         });
         let w = Arc::new(World {
             threads: vec![Mutex::new(TcbInner {
@@ -735,6 +794,7 @@ fn loom_bound_splice_vs_reply_recv_resume_consume() {
             q: Mutex::new(VecDeque::from([receiver])),
             refused: AtomicU64::new(0),
             bound_tcb: Mutex::new(Some((0, 0))),
+            now: AtomicU64::new(0),
         });
         let ws = w.clone();
         let signaller = thread::spawn(move || bound_signal(&ws));
@@ -758,5 +818,69 @@ fn loom_bound_splice_vs_reply_recv_resume_consume() {
             inner.pending.is_some(),
             "armed `ipc_notified` without pending evidence -- the stranded mark"
         );
+    });
+}
+
+/// IPC-FASE5 — the drain consults the armed INSTANT: a timeout actor
+/// firing at every clock value may only land the flag once
+/// `deadline <= now`. The adversary advances the published clock past
+/// the instant and calls `timeout` at each step; the audit's I10 and
+/// the in-thread assertion run on EVERY loom scheduling.
+#[test]
+fn loom_timeout_fires_only_at_or_after_deadline() {
+    let mut b = loom::model::Builder::new();
+    b.max_threads = 5;
+    b.preemption_bound = Some(4);
+    const DEADLINE: u64 = 2;
+    b.check(|| {
+        let receiver = Arc::new(Wait {
+            owner: 0,
+            seq: 1,
+            owner_gen: 0,
+            state: AtomicU64::new(W_QUEUED),
+            caps_installed: AtomicU64::new(0),
+            committed: AtomicU64::new(0),
+            notif_word: AtomicU64::new(0),
+            deadline: AtomicU64::new(DEADLINE),
+        });
+        let w = Arc::new(World {
+            threads: vec![Mutex::new(TcbInner {
+                generation: 0,
+                bound: Some(receiver.clone()),
+                blocked: true,
+                flag_timeout: None,
+                flag_cancelled: None,
+                pending: None,
+                window: None,
+                bound_notif: false,
+                notified: false,
+            })],
+            q: Mutex::new(VecDeque::from([receiver])),
+            refused: AtomicU64::new(0),
+            bound_tcb: Mutex::new(None),
+            now: AtomicU64::new(0),
+        });
+        let wa = w.clone();
+        // the clock+adversary: advance `now` once per step and fire —
+        // under loom's schedule the fire lands before or after each
+        // advance, covering `now < d`, `now == d`, `now > d`.
+        let adv = thread::spawn(move || {
+            for target in 1..=DEADLINE + 1 {
+                wa.now.store(target, Ordering::SeqCst);
+                timeout(&wa, 0);
+                let th = wa.threads[0].lock().unwrap();
+                if th.flag_timeout.is_some() {
+                    assert!(
+                        wa.now.load(Ordering::SeqCst) >= DEADLINE,
+                        "I10: flag armed while the instant was still future"
+                    );
+                }
+            }
+        });
+        let wc = w.clone();
+        let consumer = thread::spawn(move || consume(&wc, 0));
+        adv.join().unwrap();
+        consumer.join().unwrap();
+        audit(&w);
     });
 }

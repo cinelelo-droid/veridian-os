@@ -56,7 +56,9 @@ mod tests {
             "the once-per-door dedup table is absent"
         );
         assert!(
-            sched.contains("pub fn arm_ipc_timeout(timeout_us: u64, door: &'static str, ep: u64)"),
+            /* Re-aim (ipc-fase5): R15 redefined to an absolute instant —
+               the parameter is `deadline_us`, `timeout_us` revoked. */
+            sched.contains("pub fn arm_ipc_timeout(deadline_us: u64, door: &'static str, ep: u64)"),
             "arm_ipc_timeout does not take the door tag"
         );
         assert!(
@@ -70,6 +72,14 @@ mod tests {
                 "[SCHED] IPC_TIMEOUT_REFUSED idx={} deadline={} door={} ep={} domain={:#x}"
             ),
             "the refused line lacks the attribution"
+        );
+        /* Re-aim (ipc-fase5): the new at-arm LAPSED leg carries the same
+           attribution verbatim — stronger than the lane's original two. */
+        assert!(
+            sched.contains(
+                "[SCHED] IPC_TIMEOUT_LAPSED idx={} deadline={} now={} door={} ep={} domain={:#x}"
+            ),
+            "the lapsed line lacks the attribution"
         );
         assert!(
             sched.contains("entry.tcb.vspace_root"),

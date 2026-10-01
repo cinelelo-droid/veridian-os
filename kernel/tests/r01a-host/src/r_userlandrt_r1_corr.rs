@@ -390,7 +390,7 @@ mod tests {
         // mod may close lib.rs after this one.
         // Live-count keys for every file this lane moved.
         for (path, want) in [
-            ("userland_rt/src/lib.rs", 1_317usize),
+            ("userland_rt/src/lib.rs", 1_319usize /* Re-aim (ipc-fase5): +2 — call_deadline_us r15-leg comment pair */),
             ("userland_rt/src/toolcall.rs", 3_966usize),
             ("llm_agent/src/main.rs", 978usize), /* Re-aim (merge-w13-guest-oom union): llm_agent/main 976 -> 978 at fused tip */
         ] {

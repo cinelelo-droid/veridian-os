@@ -552,9 +552,12 @@ pub const EXIT_REASON_FAULT_REPLY_PARK: u64 = 2;
 // ── C1/C3 (PLAN-PHASE7 7.4): typed IPC errors ──────────────────────────
 //
 // Distinct from u64::MAX (generic error) so callers can distinguish the
-// failure class. R15 carries the caller-supplied IPC timeout in
+// failure class. R15 carries the caller-supplied IPC deadline in
 // MICROSECONDS on the blocking IPC syscalls (SEND / RECV / CALL /
-// REPLY_RECV); 0 (the pre-C1 default) blocks forever. The deadline lives
+// REPLY_RECV) — IPC-FASE5: an ABSOLUTE instant on the published
+// scheduler clock `TelemetryData.sched_now_us` (the BSP `local_ticks`
+// face); 0 (the pre-C1 default) blocks forever, and a deadline already
+// reached expires immediately without queueing. The armed wait lives
 // in the owning core's local-tick domain (microseconds).
 pub const SYS_ERR_IPC_TIMEOUT: u64 = u64::MAX - 1;
 /// C3 copyout-after-commit contract: the receiver's output buffer rejected

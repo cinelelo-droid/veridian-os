@@ -192,8 +192,10 @@ mod tests {
             "BOOT_DOMAIN_TIDS map is 16 entries"
         );
         assert!(
+            /* Re-aim (ipc-fase5): R15 is now an absolute instant
+               derived at the door via ipc_deadline_after(budget). */
             door.contains("constREGISTRY_NOTIFY_DEADLINE_US:u64=400_000;")
-                && door.contains("inout(\"r15\")REGISTRY_NOTIFY_DEADLINE_US"),
+                && door.contains("inout(\"r15\")libveridian::syscalls::ipc_deadline_after(REGISTRY_NOTIFY_DEADLINE_US)"),
             "notify must stay a 400ms deadline-armed CALL"
         );
         // The uncounted notifies the doc's bound omits — the band reap

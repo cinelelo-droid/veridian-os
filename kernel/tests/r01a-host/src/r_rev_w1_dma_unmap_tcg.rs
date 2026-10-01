@@ -14,8 +14,9 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::source_pins::{read_anchor, repo_root};
+    use crate::source_pins::{anchor_path, read_anchor, repo_root};
     use crate::successor_admits;
+    use std::path::PathBuf;
     use std::process::Command;
 
     const AUDIT: &str = "docs/ring0/R0_14_GATE_AUDIT.md";
@@ -29,6 +30,20 @@ mod tests {
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
     const LIB: &str = "kernel/tests/r01a-host/src/lib.rs";
     const LOADER: &str = "init/src/loader.rs";
+
+    /// Recursive walk of a directory returning every file path --
+    /// F-IPC5-REV-3's production-marker sweep walks the production
+    /// trees on committed bytes (no git objects needed).
+    fn walk(dir: PathBuf, out: &mut Vec<PathBuf>) {
+        for entry in std::fs::read_dir(&dir).expect("production dir") {
+            let path = entry.expect("dir entry").path();
+            if path.is_dir() {
+                walk(path, out);
+            } else {
+                out.push(path);
+            }
+        }
+    }
 
     /// The carry row the lane discharges lives verbatim in the audit's
     /// §5 consolidated table and remains `**open**` there — the lane
@@ -232,38 +247,66 @@ mod tests {
         );
     }
 
-    /// Evidence-only scope re-derived at the git surface: every path in
-    /// the diff against the lane's base is docs, committed logs, host
-    /// pins, or the TRACK-U ledger — zero production/tool bytes. (Runs
-    /// on the review head, which adds only same-class artifacts.)
+    /// Evidence-only scope re-derived on committed bytes: the lane's
+    /// recorded range file set (the `83cfef9f...2bb85697e7` union
+    /// enumerated at the rev tip) is pinned verbatim -- every admitted
+    /// path exists in the tree and stays inside docs, committed logs,
+    /// host pins, or the TRACK-U ledger -- and no lane-identifying
+    /// marker ever reached a production source. (The `git diff <sha>`
+    /// shell-out was SHA-dependent -- CI's depth-1 checkouts lack the
+    /// objects; the union-faithful hunks are committed bytes instead.
+    /// F-IPC5-REV-3.)
     #[test]
     fn lane_touches_zero_production_bytes() {
-        let out = Command::new("git")
-            .args([
-                "-C",
-                &repo_root().to_string_lossy(),
-                "diff",
-                "--name-only",
-                // Re-aim (merge-w1-linux-guest-kvm): on the merged
-                // integration head `...HEAD` picks up sibling lanes'
-                // files, so the range pins to this lane's own rev tip
-                // — the property asserted is "the lane touched zero
-                // production bytes", which holds at its tip.
-                "83cfef9f...2bb85697e7",
-            ])
-            .output()
-            .expect("diff name-only");
-        assert!(out.status.success());
-        let paths = String::from_utf8_lossy(&out.stdout);
-        assert!(paths.trim().lines().count() > 0, "diff went vacuous");
-        for path in paths.trim().lines() {
+        const LANE_RANGE_FILES: &[&str] = &[
+            "TRACK-U-NATIVE-USERLAND.md",
+            "docs/reviews/REVIEW-W1-DMA_UNMAP_TCG.md",
+            "docs/tracku/W1_DMA_UNMAP_TCG.md",
+            "kernel/logs/solo-integration/dma-unmap-tcg.cmd.txt",
+            "kernel/logs/solo-integration/rev-w1-dma-unmap-tcg.cmd.txt",
+            "kernel/logs/tcg-dma-unmap/r38-2-pttcg.cmd.txt",
+            "kernel/logs/tcg-dma-unmap/r38-2-pttcg.r1.log",
+            "kernel/logs/tcg-dma-unmap/r38-2-pttcg.r2.log",
+            "kernel/logs/tcg-dma-unmap/r38-2-pttcg.r3.log",
+            "kernel/tests/r01a-host/src/lib.rs",
+            "kernel/tests/r01a-host/src/r_rev_w1_dma_unmap_tcg.rs",
+            "kernel/tests/r01a-host/src/r_w1_dma_unmap_tcg.rs",
+        ];
+        assert_eq!(LANE_RANGE_FILES.len(), 12, "lane range census drifted");
+        for path in LANE_RANGE_FILES {
             assert!(
-                path == "TRACK-U-NATIVE-USERLAND.md"
+                anchor_path(path).exists(),
+                "committed lane file missing: {path}"
+            );
+            assert!(
+                *path == "TRACK-U-NATIVE-USERLAND.md"
                     || path.starts_with("docs/")
                     || path.starts_with("kernel/logs/")
                     || path.starts_with("kernel/tests/r01a-host/"),
                 "production/tool byte touched: {path}"
             );
+        }
+        // The union-faithful complement: a lane touching production
+        // would have marked it -- no lane-identifying tag lives inside
+        // a production source (non-UTF-8 blobs cannot carry a marker
+        // and are skipped).
+        for dir in ["kernel/src", "shared/src", "init/src", "bootloader/src"] {
+            let mut files = Vec::new();
+            walk(repo_root().join(dir), &mut files);
+            for path in &files {
+                let body = std::fs::read_to_string(path).unwrap_or_default();
+                for tag in [
+                    "dma-unmap-tcg",
+                    "dma_unmap_tcg",
+                    "DMA_UNMAP_TCG",
+                    "tcg-dma-unmap",
+                ] {
+                    assert!(
+                        !body.contains(tag),
+                        "lane marker {tag} inside production file {path:?}"
+                    );
+                }
+            }
         }
     }
 

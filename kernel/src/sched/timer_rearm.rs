@@ -45,3 +45,26 @@ pub const fn head_delay(head_deadline: u64, local_ticks: u64) -> u64 {
     let delay = head_deadline.saturating_sub(local_ticks);
     if delay == 0 { 1 } else { delay }
 }
+
+/// IPC Fase 5 — the BSP idle heartbeat (µs). When a BSP scheduler pass
+/// has nothing to pace (`delay == 0`), `schedule_next_timer` arms this
+/// interval instead of masking the LAPIC, so the published scheduler
+/// clock (`TelemetryData.sched_now_us`, the BSP `local_ticks` face)
+/// keeps tracking real time while the machine is quiet. Non-BSP cores
+/// keep the mask — their clocks are never published.
+pub const IDLE_CLOCK_HEARTBEAT_US: u64 = 1_000;
+
+/// IPC Fase 5 — convert an ABI deadline to a remaining budget.
+///
+/// R15 carries an absolute instant in µs on the published scheduler
+/// clock (`sched_now_us`); the per-core `timer_queue` lives in the
+/// owning core's `local_ticks` domain, so the arm subtracts the
+/// published instant first and the per-core epoch never enters the
+/// wire (rates are equal: every core programs µs through the shared
+/// `LAPIC_TICKS_10MS`). `None` = the deadline has already lapsed —
+/// the caller resolves it as an immediate `SYS_ERR_IPC_TIMEOUT`
+/// without queueing a wait.
+pub const fn deadline_remaining(deadline_us: u64, now_us: u64) -> Option<u64> {
+    let remaining = deadline_us.saturating_sub(now_us);
+    if remaining == 0 { None } else { Some(remaining) }
+}
