@@ -180,3 +180,11 @@ VERBATIM TAILS
    corr_bookkeeping; authored body lines US-ASCII (the
    PR-title line carries the lane's count marker per
    convention).
+
+CI CLASSIFICATION
+ - tcg-boot-smoke FAIL (job 110499194971, 2s, no steps) --
+   the repo-wide tcg-boot-smoke outage: every recent
+   wave1/integration head fails identically in ~2-5s
+   (36895042004, 36892042289, 36866252989, ...); zero
+   kernel/src + shared/ bytes in this diff, so the lane
+   cannot move it. Not chase-blocked.
