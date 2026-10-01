@@ -34,6 +34,8 @@ target-r2-fuzz/
 !kernel/logs/w14-console-echo/**/*.log
 # W15 halt-wake canonical carrier log is the lane evidence.
 !kernel/logs/w15-halt-wake/**/*.log
+# W15 syscall-delivery canonical carrier log is the lane evidence.
+!kernel/logs/w15-syscall-delivery/**/*.log
 # R2 KVM build/ESP/OVMF staging under run-root are build outputs, not evidence.
 kernel/logs/r02bi3ar2/**/build-stage/
 kernel/logs/r02bi3ar2/**/esp/

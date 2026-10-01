@@ -3045,6 +3045,33 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // genuinely-resumed exit and lands on `w15_resumed_exits` --
     // the counter's real semantics, not a shadow of deliveries.
     let mut w15_resume_pending = false;
+    // W15 (syscall-delivery): the ring-transition census. The run
+    // door's payload carries no RIP, so each counted exit pays one
+    // VCPU_REG_RIP read; an exit observed in the kernel half
+    // (rip >= 0xffff_8000_0000_0000) after a low-half exit is a
+    // user->kernel crossing (syscall/sysenter/int landings), the
+    // reverse a kernel->user crossing (sysret/iret returns -- the
+    // site records the first user RIP observed after the kernel
+    // span, the "RIP after sysret" evidence). The leg's own
+    // committed injects debit the next kernel entry -- those
+    // crossings are injection landings, not guest-initiated calls.
+    // Counting only starts once a high-half RIP has been seen:
+    // pre-long-mode boot traffic is all low-address and would pad
+    // the tables with boot churn, not syscalls.
+    let mut w15_prev_kernel = false;
+    let mut w15_kernel_seen = false;
+    let mut w15_inj_in_flight = false;
+    let mut w15_sys_entries = 0u64;
+    let mut w15_sys_returns = 0u64;
+    let mut w15_inj_entries = 0u64;
+    // Distinct crossing sites -- each slot is a unique landing RIP
+    // (one LSTAR-programmed entry point is one site; a second site
+    // is a second vector: int 0x80, sysenter, NMI, ...).
+    let mut w15_entry_sites = [0u64; 8];
+    let mut w15_entry_site_n = 0usize;
+    let mut w15_return_sites = [0u64; 8];
+    let mut w15_return_site_n = 0usize;
+    let mut w15_efer_sce_seen = false;
     // W9 (native-halt-console): external-interrupt sampling — host
     // IRQs during guest execution arrive as `ExternalInterrupt` exits
     // (pin-based ext-int exiting is armed in the VMCS for this leg),
@@ -3205,6 +3232,57 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                     w15_resume_pending = false;
                     w15_resumed_exits += 1;
                 }
+                // W15 (syscall-delivery): ring census on the exit's
+                // own RIP -- one door read per counted exit, the
+                // same per-exit price the leg's other instruments
+                // pay.
+                let w15_rip =
+                    vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP).unwrap_or(0);
+                let w15_kernel = w15_rip >= 0xffff_8000_0000_0000;
+                if w15_kernel {
+                    w15_kernel_seen = true;
+                }
+                if w15_kernel_seen && w15_kernel != w15_prev_kernel {
+                    if w15_kernel {
+                        if w15_inj_in_flight {
+                            // The leg committed an inject during the
+                            // previous exit's service -- this kernel
+                            // landing is the injected vector, not a
+                            // guest-initiated call.
+                            w15_inj_entries += 1;
+                        } else {
+                            w15_sys_entries += 1;
+                            if w15_entry_site_n < w15_entry_sites.len()
+                                && !w15_entry_sites[..w15_entry_site_n]
+                                    .contains(&w15_rip)
+                            {
+                                w15_entry_sites[w15_entry_site_n] = w15_rip;
+                                w15_entry_site_n += 1;
+                                print("[vmm_smoke] w15 sys entry rip=");
+                                print_hex(w15_rip);
+                                print(" exits=");
+                                print_u64(exits);
+                                print("\n");
+                            }
+                        }
+                    } else {
+                        w15_sys_returns += 1;
+                        if w15_return_site_n < w15_return_sites.len()
+                            && !w15_return_sites[..w15_return_site_n]
+                                .contains(&w15_rip)
+                        {
+                            w15_return_sites[w15_return_site_n] = w15_rip;
+                            w15_return_site_n += 1;
+                            print("[vmm_smoke] w15 sys ret rip=");
+                            print_hex(w15_rip);
+                            print(" exits=");
+                            print_u64(exits);
+                            print("\n");
+                        }
+                    }
+                    w15_prev_kernel = w15_kernel;
+                }
+                w15_inj_in_flight = false;
                 pit2.tick();
                 // W10: the guest declined x2APIC ("IRQ remapping
                 // doesn't support X2APIC mode") and programs the
@@ -3564,6 +3642,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         let ok =
                             vm_inject_interrupt(vm_cptr, vector).is_ok();
                         if ok {
+                            w15_inj_in_flight = true;
                             // Consume the latch that offered this
                             // vector — the same priority order the
                             // peeks used above. W14: `take_ipi_kind`
@@ -3621,6 +3700,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             if vm_inject_interrupt(vm_cptr, vec).is_err() {
                                 break;
                             }
+                            w15_inj_in_flight = true;
                             // W13: the PIC pair's resolved INT output
                             // drains through the same door — each
                             // latched (line, ICW2+irq) rides
@@ -3637,6 +3717,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 if vm_inject_interrupt(vm_cptr, vec).is_err() {
                                     break;
                                 }
+                                w15_inj_in_flight = true;
                             }
                         }
                     }
@@ -3680,6 +3761,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 {
                                     pit2.take_irq0();
                                     last_irq_inject = exits;
+                                    w15_inj_in_flight = true;
                                 }
                             }
                         }
@@ -4302,6 +4384,17 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         print("[vmm_smoke] w8 efer write failed\n");
                                         break;
                                     }
+                                    // W15 (syscall-delivery): the
+                                    // moment the authored EFER arms
+                                    // SCE -- syscall becomes
+                                    // architecturally live for the
+                                    // guest on the next entry.
+                                    if p1 & 1 != 0 && !w15_efer_sce_seen {
+                                        w15_efer_sce_seen = true;
+                                        print("[vmm_smoke] w15 efer sce armed exits=");
+                                        print_u64(exits);
+                                        print("\n");
+                                    }
                                 }
                                 con::MsrWrite::FsBase => {
                                     fs_base = p1;
@@ -4844,6 +4937,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                     // latch is taken only behind a
                                     // committed inject.
                                     if vm_inject_interrupt(vm_cptr, vec).is_ok() {
+                                        w15_inj_in_flight = true;
                                         match src {
                                             1 => {
                                                 if park.lapic.nmi_from_msi() {
@@ -4988,6 +5082,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             Some(p0 >> 8)
                         };
                         let _ = vm_inject_interrupt(vm_cptr, vec8);
+                        w15_inj_in_flight = true;
                     }
                     VCPU_RUN_EXIT_EXTERNAL_INTERRUPT => {
                         extint_samples += 1;
@@ -5359,6 +5454,24 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w15_resumed_exits);
     print(" park_polls=");
     print_u64(w15_park_polls);
+    print("\n");
+    // W15 (syscall-delivery) census: guest-initiated low->high
+    // crossings (syscall/sysenter entries), high->low crossings
+    // (returns -- the recorded site is the first user RIP after the
+    // kernel span, the sysret-landing evidence), the inject-debited
+    // landings, the EFER.SCE arm flag, and the distinct-site fills.
+    print("[vmm_smoke] w15 sys done: entries=");
+    print_u64(w15_sys_entries);
+    print(" returns=");
+    print_u64(w15_sys_returns);
+    print(" injected=");
+    print_u64(w15_inj_entries);
+    print(" efer_sce=");
+    print_u64(w15_efer_sce_seen as u64);
+    print(" esites=");
+    print_u64(w15_entry_site_n as u64);
+    print(" rsites=");
+    print_u64(w15_return_site_n as u64);
     print("\n");
 
     // ── 8. Teardown — revoke the cap-dense windows so the §9 destroy
