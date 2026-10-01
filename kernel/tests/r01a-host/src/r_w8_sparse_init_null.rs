@@ -218,10 +218,10 @@ mod tests {
         for needle in [
             "let mut pit2 = con::Pit2::new();",
             "pit2.tick();",
-            "pit2.write_mode();",
-            "pit2.write_data(p1);",
+            "pit2.write_mode(p1);", /* Re-aim (sweep-w13): w13 Pit2 API gained the channel arg */
+            "pit2.write_data(1, p1);", /* Re-aim (sweep-w13): w13 Pit2 API gained the channel arg */
             "pit2.write_gate(p1);",
-            "pit2.read()",
+            "pit2.read(1)", /* Re-aim (sweep-w13): w13 Pit2 API gained the channel arg */
             "[vmm_smoke] w8 msr ",
         ] {
             assert!(leg.contains(needle), "linux_leg.rs missing {needle}");
@@ -275,7 +275,7 @@ mod tests {
             assert!(sidecar.contains(needle), "missing sidecar field {needle}");
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
-        assert_eq!(rows, 559 /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */, // Re-aim (corr-w8-sparse-init-null): union tip 524 +1 corr END row /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — fused lane END rows incl. corr-ipc-fase1 */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        assert_eq!(rows, 565 /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */, // Re-aim (corr-w8-sparse-init-null): union tip 524 +1 corr END row /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — fused lane END rows incl. corr-ipc-fase1 */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
             "TRACK-U row census drifted"
         ); /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* this lane's END row */
     }

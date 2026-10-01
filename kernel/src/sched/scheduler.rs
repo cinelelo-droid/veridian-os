@@ -2869,6 +2869,10 @@ pub fn take_ipc_timeout() -> bool {
             entry.tcb.ipc_wait_cancelled = false;
             // IPC-FASE3: and a racing reply-loss arm.
             entry.tcb.ipc_reply_lost = false;
+            // IPC-FASE4: and a racing bound-signal delivery — the error
+            // wake wins; the word residue dies with the wait.
+            entry.tcb.ipc_notified = false;
+            entry.tcb.notification_bits = 0;
         }
     }
     if timed_out {
@@ -2907,6 +2911,9 @@ pub fn take_ipc_object_destroyed() -> bool {
             entry.tcb.ipc_wait_cancelled = false;
             // IPC-FASE3: and a racing reply-loss arm.
             entry.tcb.ipc_reply_lost = false;
+            // IPC-FASE4: and a racing bound-signal delivery.
+            entry.tcb.ipc_notified = false;
+            entry.tcb.notification_bits = 0;
         }
         destroyed
     } else {
@@ -2937,7 +2944,12 @@ pub fn take_ipc_wait_cancelled() -> bool {
             // side included), so cancelling here would clear a
             // committed delivery while its caps stay installed.
             // Consume the stale flag and let the payload stand.
-            if entry.tcb.pending_ipc.is_some() || entry.tcb.reply_thread.is_some() {
+            // IPC-FASE4: `ipc_notified` is commit evidence too — a
+            // bound-signal delivery already resolved the wait.
+            if entry.tcb.pending_ipc.is_some()
+                || entry.tcb.reply_thread.is_some()
+                || entry.tcb.ipc_notified
+            {
                 entry.tcb.ipc_wait_cancelled = false;
                 return false;
             }
@@ -2953,6 +2965,9 @@ pub fn take_ipc_wait_cancelled() -> bool {
             entry.tcb.ipc_object_destroyed = false;
             // IPC-FASE3: and a racing reply-loss arm.
             entry.tcb.ipc_reply_lost = false;
+            // IPC-FASE4: and a racing bound-signal delivery.
+            entry.tcb.ipc_notified = false;
+            entry.tcb.notification_bits = 0;
         }
         cancelled
     } else {
@@ -2988,6 +3003,9 @@ pub fn take_ipc_reply_lost() -> bool {
             entry.tcb.pending_send_error = None;
             entry.tcb.ipc_object_destroyed = false;
             entry.tcb.ipc_wait_cancelled = false;
+            // IPC-FASE4: and a racing bound-signal delivery.
+            entry.tcb.ipc_notified = false;
+            entry.tcb.notification_bits = 0;
         }
         lost
     } else {
@@ -3000,6 +3018,28 @@ pub fn take_ipc_reply_lost() -> bool {
         crate::cap::space::remove_thread_from_ipc_queues(idx);
     }
     lost
+}
+
+/// IPC-FASE4: consume the bound-signal wake flag. `Some(word)` means
+/// the resumed RECV was woken by a signal on its bound notification —
+/// report the signal class (`out_sender_tid = u64::MAX`), not a
+/// message. Like `pending_ipc` it is a *delivery*, not an error
+/// class: it sits outside the error-consume mutual exclusion (each
+/// error consume also clears it), and a consult armed it only on a
+/// wait this same syscall resumed from.
+pub fn take_ipc_notified() -> Option<u64> {
+    let idx = current_thread_idx()?;
+    if let Some(entry) = THREADS[idx].lock().as_mut() {
+        if !entry.tcb.ipc_notified {
+            return None;
+        }
+        entry.tcb.ipc_notified = false;
+        let word = entry.tcb.notification_bits;
+        entry.tcb.notification_bits = 0;
+        Some(word)
+    } else {
+        None
+    }
 }
 
 /// IPC-FASE3: arm the reply-loss wake on every client reply-waiting on
@@ -4078,6 +4118,7 @@ pub fn fault_reply_thread(
                 entry.tcb.pending_ipc = None;
                 entry.tcb.pending_send_error = None;
                 entry.tcb.notification_bits = 0;
+                entry.tcb.ipc_notified = false;
                 entry.tcb.fault_snapshot = None;
                 entry.tcb.state = ThreadState::Inactive;
                 // ADR-0013 / exit-status-r1-corr (F-ES1-2): the park is
@@ -4128,6 +4169,7 @@ pub fn fault_reply_thread(
                 entry.tcb.pending_ipc = None;
                 entry.tcb.pending_send_error = None;
                 entry.tcb.notification_bits = 0;
+                entry.tcb.ipc_notified = false;
                 entry.tcb.fault_snapshot = None;
                 entry.tcb.state = ThreadState::Ready;
                 entry.sched_ctx.replenish(q.local_ticks);
@@ -4177,6 +4219,7 @@ pub fn fault_reply_thread(
                 entry.tcb.pending_ipc = None;
                 entry.tcb.pending_send_error = None;
                 entry.tcb.notification_bits = 0;
+                entry.tcb.ipc_notified = false;
                 entry.tcb.fault_snapshot = None;
                 entry.tcb.state = ThreadState::Ready;
                 entry.sched_ctx.replenish(q.local_ticks);
@@ -4361,6 +4404,14 @@ fn delete_thread_impl(
         &mut bound_tcb_objects,
     );
 
+    // IPC-FASE4 (decision B.11): the dying mark kills the bound
+    // notification pairing too — the thread can never take a bound
+    // signal again, and a suspended thread's binding survives ONLY
+    // while it lives. Cleared under CAP_SPACE (no scheduler locks
+    // held — the same discipline as the purge above), both halves,
+    // generation-exact like the tcb-object sweep.
+    crate::cap::space::clear_bound_notification_for_thread(thread_idx, dead_generation);
+
     loop {
         let (cpu, state) = {
             let thread = THREADS[thread_idx].lock();
@@ -4520,6 +4571,7 @@ fn delete_thread_impl(
         entry.tcb.reply_thread = None;
         entry.tcb.reply_owed = None;
         entry.tcb.notification_bits = 0;
+        entry.tcb.ipc_notified = false;
         entry.tcb.prev_ready = None;
         entry.tcb.next_ready = None;
         entry.tcb.prev_blocked = None;

@@ -321,7 +321,7 @@ mod tests {
             "rev row not at END: {last_row}"
         );
         let rows = ledger.lines().filter(|l| l.starts_with("| ")).count();
-        assert_eq!(rows, 555, "TRACK-U row census drifted");
+        assert_eq!(rows, 565 /* Re-aim (sweep-w13): TRACK-U rows 555 -> 565 — both merged chains admitted at sweep tip */, "TRACK-U row census drifted");
         let lib = read_anchor(LIB_RS);
         let last_mod = lib
             .lines()

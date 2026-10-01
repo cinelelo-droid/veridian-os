@@ -45,6 +45,7 @@ mod tests {
     use crate::cap::space::{
         CapabilitySpace, IrqControlError, CAP_SPACE,
     };
+    use crate::ipc::notification::SignalConsume;
     use crate::platform::device_tree::DeviceId;
     use crate::platform::ownership;
     use crate::source_pins::{anchor_path, read_anchor};
@@ -697,13 +698,15 @@ mod tests {
         };
         // Two fires before any wait: the SAME badge bit ORs twice —
         // idempotent coalescing, never a queue.
-        assert_eq!(fire(bound.badge), Some(None));
+        // Re-aim (corr-ipc-fase4): F-IPC4-REV-2 -- the consulted
+        // primitive returns the SignalConsume class; no waiter is Idle.
+        assert_eq!(fire(bound.badge), Some(SignalConsume::Idle));
         assert_eq!(
             crate::cap::space::with_notification_mut(&notif_cap, |n| n.word),
             Some(0x10),
             "first fire sets the badge bit"
         );
-        assert_eq!(fire(bound.badge), Some(None));
+        assert_eq!(fire(bound.badge), Some(SignalConsume::Idle));
         assert_eq!(
             crate::cap::space::with_notification_mut(&notif_cap, |n| n.word),
             Some(0x10),
@@ -716,7 +719,9 @@ mod tests {
         // `drain_pending_irq_deliveries` in abi.rs is the delivery site.
         let abi_rs = flat(&read_anchor(ABI_RS));
         assert!(
-            abi_rs.contains(&flat("notif.signal_and_consume(entry.badge)")),
+            abi_rs.contains(&flat(
+                "signal_notification_word_deliver(&entry.notification, entry.badge)",
+            )), /* Re-aim (corr-ipc-fase4): F-IPC4-REV-2 -- the drain delivers through the shared bound-consult word legs (signal_and_consume inside) */
             "the IRQ path ORs the bound badge verbatim"
         );
         let mod_rs = flat(&read_anchor(MOD_RS));
@@ -814,17 +819,17 @@ mod tests {
         // Live LoC cells (R0_14 convention).
         assert_eq!(
             kernel_src_loc(),
-            160_153, /* Re-aim (merge-corr-ipc-fase3) */ /* Re-aim (merge-corr-w9-native-halt-console): fused-tip recount */ /* Re-aim (exp-irq): live recount — +513 over 156,440 */
+            160_170 /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,170 — corr-w10-guest-tick vmxrun/space hunks +17 */, /* Re-aim (merge-corr-ipc-fase3) */ /* Re-aim (merge-corr-w9-native-halt-console): fused-tip recount */ /* Re-aim (exp-irq): live recount — +513 over 156,440 */
             "kernel/src LoC — re-aim intentionally"
         );
-        assert_eq!(cluster_loc("kernel/src/cap"), 18_254 /* Re-aim (merge-corr-ipc-fase3): cap/ recount — narrowing removal 18_336->18_254 */); /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
+        assert_eq!(cluster_loc("kernel/src/cap"), 18_255 /* Re-aim (sweep-w13): cap/ cluster 18,254 -> 18,255 — corr-w10-guest-tick space.rs +1 */ /* Re-aim (merge-corr-ipc-fase3): cap/ recount — narrowing removal 18_336->18_254 */); /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
         assert_eq!(cluster_loc("kernel/src/syscall"), 11_143); /* Re-aim (merge-corr-ipc-fase3): reply envelope + plan_leg consolidation — 11_317 -> 11_143 */ /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
-        assert_eq!(cluster_loc("kernel/src/arch"), 18_165); /* Re-aim (merge-corr-ipc-fase3): fused-tip arch cluster recount 18_155 -> 18_165 */ /* Re-aim (merge-corr-ipc-fase2): fused-tip arch cluster recount */ /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        assert_eq!(cluster_loc("kernel/src/arch"), 18_181 /* Re-aim (sweep-w13): arch/ cluster 18,165 -> 18,181 — w10-guest-tick vmxrun +16 */); /* Re-aim (merge-corr-ipc-fase3): fused-tip arch cluster recount 18_155 -> 18_165 */ /* Re-aim (merge-corr-ipc-fase2): fused-tip arch cluster recount */ /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
 
         // R0_14's cells carry the same counts.
         let r0_14 = read_anchor(R0_14);
         let cap_row = r0_14.lines().find(|l| l.contains("| `cap/` |")).expect("cap/ row");
-        assert_eq!(loc_cell(cap_row), 18_254, /* Re-aim (merge-corr-ipc-fase3): cap/ recount — narrowing removal 18_336->18_254 */ "R0_14 cap/ cell"); /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
+        assert_eq!(loc_cell(cap_row), 18_255 /* Re-aim (sweep-w13): cap/ cluster 18,254 -> 18,255 — corr-w10-guest-tick space.rs +1 */, /* Re-aim (merge-corr-ipc-fase3): cap/ recount — narrowing removal 18_336->18_254 */ "R0_14 cap/ cell"); /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
         let syscall_row = r0_14
             .lines()
             .find(|l| l.contains("| `syscall/` |"))
@@ -834,7 +839,7 @@ mod tests {
             .lines()
             .find(|l| l.contains("**total**"))
             .expect("total row");
-        assert_eq!(loc_cell(total_row), 160_153, /* Re-aim (merge-corr-ipc-fase3) */ "R0_14 total cell"); /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
+        assert_eq!(loc_cell(total_row), 160_170 /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,170 — corr-w10-guest-tick vmxrun/space hunks +17 */, /* Re-aim (merge-corr-ipc-fase3) */ "R0_14 total cell"); /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
 
         // TRACK-U: this lane's row landed at END; the row census re-aims.
         let tracker = read_anchor(TRACKER);
@@ -842,7 +847,7 @@ mod tests {
             .lines()
             .filter(|l| l.starts_with("| "))
             .count();
-        assert_eq!(rows, 559 /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w9-native-halt-console): fused-tip census */, "TRACK-U row census");
+        assert_eq!(rows, 565 /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w9-native-halt-console): fused-tip census */, "TRACK-U row census");
         let own_row = tracker
             .lines()
             .find(|l| l.starts_with("| exp-irq |"))
@@ -871,7 +876,7 @@ mod tests {
             .unwrap()
             .trim_start();
         assert!(last_mod == "pub mod r_exp_irq;" || successor_admits(last_mod));
-        assert!(lib.contains("160_153" /* Re-aim (merge-corr-ipc-fase3): live recount — verbatim-delivery consolidation */), "tip kernel_loc re-aim"); /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
+        assert!(lib.contains("160_170" /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,170 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — verbatim-delivery consolidation */), "tip kernel_loc re-aim"); /* Re-aim (corr-exp-irq) */ /* Re-aim (exp-irq) */
 
         // Lane artifacts exist on disk.
         assert!(anchor_path(LANE_DOC).exists() && anchor_path(SIDECAR).exists());

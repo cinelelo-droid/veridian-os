@@ -242,7 +242,7 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 554, /* this lane's END row */
+            rows, 565 /* Re-aim (sweep-w13): TRACK-U rows 554 -> 565 — both merged chains admitted at sweep tip */, /* this lane's END row */
             "TRACK-U row census drifted"
         );
     }

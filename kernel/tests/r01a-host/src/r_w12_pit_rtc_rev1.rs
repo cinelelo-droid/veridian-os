@@ -121,7 +121,7 @@ mod tests {
         }
         let loader = flat(&read_anchor(LOADER_RS));
         assert!(
-            loader.contains("base:3888,limit:3967," /* Re-aim (w13-uart16550-rx): 3964 -> 3967 -- uart16550 model + RX/IRQ4 leg staged slots, union demand 79 */ /* Re-aim (merge-sweep-w12): stage_span 3961->3964 -- net+pit-rtc union demand 76 */),
+            loader.contains("base:3888,limit:3970," /* Re-aim (rev-w13-uart16550-rx fuse): stage_span 3969->3970 -- uart16550 + self-ipi union demand 82 (77 PT_LOAD + 4 stack + DDENV) */ /* Re-aim (w13-uart16550-rx): 3964 -> 3970 -- uart16550 model + RX/IRQ4 leg staged slots, union demand 79 */ /* Re-aim (w13-self-ipi): stage_span 3964->3969 -- ICR decode legs + census .bss demand 81 */  /* Re-aim (merge-sweep-w12): stage_span 3961->3964 -- net+pit-rtc union demand 76 */),
             "stage_span band drifted off 3888..3961"
         );
         // The frozen ABI surface stays byte-pinned: the leg's
@@ -287,14 +287,14 @@ mod tests {
             "ioapic.assert_line(rtc::RTC_IRQ_PIN)",
             "pit.irq0_claimed()",
             "pit::cmd_channel(p1) == 2",
-            "pit2.write_mode()",
+            "pit2.write_mode(p1)", /* Re-aim (sweep-w13): w13 Pit2 API gained the channel arg */
             "pit.write_mode(p1)",
             "pit2.write_gate",
             "rtc.write_index(p1)",
             "rtc.write_data(p1)",
             "pit.write_data(0, p1)",
             "pit.read_data(0)",
-            "pit2.read()",
+            "pit2.read(1)", /* Re-aim (sweep-w13): w13 Pit2 API gained the channel arg */
             "rtc.index_byte()",
             "rtc.read_data()",
             "!hpet.legacy_irq0_claimed()",
@@ -309,8 +309,8 @@ mod tests {
         // Pit2 keeps its pinned minimal surface -- the consumer's
         // proven semantics are untouched by the lane.
         let con = flat(&read_anchor(CONSUMER_RS));
-        assert!(con.contains("pubfnwrite_mode(&mutself){self.armed=true;self.high_next=false;}")
-            || con.contains("pubfnwrite_mode(&mutself){"),
+        assert!(con.contains("pubfnwrite_mode(&mutself,value:u64){")
+            || con.contains("pubfnwrite_mode(&mutself){"), /* Re-aim (sweep-w13): w13 Pit2 gained the channel-select decode — write_mode(&mut self, value: u64) routes sel to ch[] */
             "Pit2::write_mode surface drifted");
         assert!(con.contains("PIT2_TICKS_PER_EXIT"), "Pit2 tick debit gone");
     }
@@ -388,7 +388,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 559 /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */, /* Re-aim (rev-w12-pit-rtc): impl head 551 + this END row */ /* Re-aim (corr-w12-pit-rtc): merged tip 552 + ipc-fase3 chain x3 + corr END row */
+            rows, 565 /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */, /* Re-aim (rev-w12-pit-rtc): impl head 551 + this END row */ /* Re-aim (corr-w12-pit-rtc): merged tip 552 + ipc-fase3 chain x3 + corr END row */
             "TRACK-U `| ` rows drifted"
         );
         assert!(ledger.contains("| w12-pit-rtc |"), "impl lane row gone");

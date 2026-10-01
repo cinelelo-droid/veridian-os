@@ -44,6 +44,10 @@ pub struct Wait {
     /// Set by the deposit leg — the I1 evidence cell.
     pub caps_installed: AtomicU64,
     pub committed: AtomicU64,
+    /// IPC-FASE4 — the notification word a bound signal delivered
+    /// (`notification_bits`); 0 = not a signal-class delivery
+    /// (badges are never 0 past the door).
+    pub notif_word: AtomicU64,
 }
 
 pub struct TcbInner {
@@ -59,6 +63,11 @@ pub struct TcbInner {
     /// reads it under the queue hold — the same shape as
     /// `ipc_recv_window_fits` inside `CAP_SPACE`.
     pub window: Option<u8>,
+    /// IPC-FASE4 — `bound_notification` (the TCB half of the 1:1
+    /// pairing; the object half lives on `World.bound_tcb`).
+    pub bound_notif: bool,
+    /// IPC-FASE4 — `ipc_notified`: the bound-signal delivery mark.
+    pub notified: bool,
 }
 
 pub struct World {
@@ -68,6 +77,9 @@ pub struct World {
     /// IPC-FASE1 — how many sends the window veto refused (the I7
     /// audit counts them; the queue must be untouched by each).
     pub refused: AtomicU64,
+    /// IPC-FASE4 — the notification object's `bound_tcb` half of the
+    /// pairing: `(thread slot, generation at bind)`.
+    pub bound_tcb: Mutex<Option<(usize, u64)>>,
 }
 
 /// The modeled send's cap count for the window consult.
@@ -168,6 +180,51 @@ fn nb_deliver(w: &World) -> u64 {
     NB_DELIVERED
 }
 
+/// IPC-FASE4 — `signal(badge)`'s bound consult: the pairing must
+/// name this exact incarnation, the owner must sit `BlockedOnReceive`
+/// on an endpoint queue with no wake class armed — then the wait is
+/// spliced off the queue and resolves Pending with the word, under
+/// the same queue hold the queue-pop leg would take. Returns whether
+/// the bound leg delivered.
+fn bound_signal(w: &World) -> bool {
+    bound_signal_word(w, 1)
+}
+
+/// IPC-FASE4-corr (F-IPC4-REV-2) -- the bound consult parameterized on
+/// the delivered word: `SYS_SIGNAL`'s cap badge, the IRQ drain's
+/// bind-time badge, and the P37 fault word all enter the identical
+/// legs -- the source differs, the consult/splice does not.
+fn bound_signal_word(w: &World, word: u64) -> bool {
+    let mut q = w.q.lock().unwrap();
+    let Some((t, bound_gen)) = *w.bound_tcb.lock().unwrap() else { return false };
+    let mut th = w.threads[t].lock().unwrap();
+    let ok = th.generation == bound_gen
+        && th.blocked
+        && th.bound_notif
+        && th.bound.is_some()
+        && th.flag_timeout.is_none()
+        && th.flag_cancelled.is_none()
+        && th.pending.is_none();
+    if !ok {
+        return false;
+    }
+    let seq = th.bound.as_ref().unwrap().seq;
+    let Some(pos) = q.iter().position(|x| x.seq == seq) else { return false };
+    let wait = q.remove(pos).unwrap();
+    if wait.state.swap(W_PENDING, Ordering::SeqCst) != W_QUEUED {
+        // unreachable honestly — the consult and splice share the
+        // hold; restore and refuse for the audit's benefit.
+        q.push_back(wait);
+        return false;
+    }
+    wait.committed.store(1, Ordering::SeqCst);
+    wait.notif_word.store(word, Ordering::SeqCst);
+    th.pending = Some(wait);
+    th.notified = true;
+    th.blocked = false;
+    true
+}
+
 /// Timer drain: flag+ready a still-blocked bound wait; the deferred
 /// (object, seq) purge consults the thread's CURRENT binding.
 fn timeout(w: &World, t: usize) {
@@ -230,6 +287,8 @@ fn consume(w: &World, t: usize) {
     th.flag_timeout = None;
     th.flag_cancelled = None;
     th.pending = None;
+    // IPC-FASE4 — the signal-delivery mark clears with every consume.
+    th.notified = false;
     th.bound = None;
 }
 
@@ -261,6 +320,18 @@ fn audit(w: &World) {
             assert_eq!(p.owner_gen, inner.generation, "I2: pending on stale generation");
             assert_eq!(p.committed.load(Ordering::SeqCst), 1);
         }
+        // IPC-FASE4/I9 — the delivery mark always rides a word.
+        if inner.notified {
+            let w = inner
+                .pending
+                .as_ref()
+                .expect("I9: notified without a pending wait");
+            assert_ne!(
+                w.notif_word.load(Ordering::SeqCst),
+                0,
+                "I9: notified wait carries no word"
+            );
+        }
     }
     let q = w.q.lock().unwrap();
     for wait in q.iter() {
@@ -289,6 +360,7 @@ fn loom_queue_commit_interleavings_hold_invariants() {
             state: AtomicU64::new(W_QUEUED),
             caps_installed: AtomicU64::new(0),
             committed: AtomicU64::new(0),
+            notif_word: AtomicU64::new(0),
         });
         let w = Arc::new(World {
             threads: vec![Mutex::new(TcbInner {
@@ -299,9 +371,12 @@ fn loom_queue_commit_interleavings_hold_invariants() {
                 flag_cancelled: None,
                 pending: None,
                 window: None,
+                bound_notif: false,
+                notified: false,
             })],
             q: Mutex::new(VecDeque::from([receiver])),
             refused: AtomicU64::new(0),
+            bound_tcb: Mutex::new(None),
         });
         let wd = w.clone();
         let deliverer = thread::spawn(move || deliver(&wd));
@@ -336,6 +411,7 @@ fn loom_window_veto_never_alters_queue() {
             state: AtomicU64::new(W_QUEUED),
             caps_installed: AtomicU64::new(0),
             committed: AtomicU64::new(0),
+            notif_word: AtomicU64::new(0),
         });
         let w = Arc::new(World {
             threads: vec![Mutex::new(TcbInner {
@@ -347,9 +423,12 @@ fn loom_window_veto_never_alters_queue() {
                 pending: None,
                 // buffered, zero-slot window — every send refuses.
                 window: Some(0),
+                bound_notif: false,
+                notified: false,
             })],
             q: Mutex::new(VecDeque::from([receiver])),
             refused: AtomicU64::new(0),
+            bound_tcb: Mutex::new(None),
         });
         let wd = w.clone();
         let deliverer = thread::spawn(move || deliver(&wd));
@@ -397,6 +476,7 @@ fn loom_nb_poll_is_deliver_or_refuse_atomic() {
             state: AtomicU64::new(W_QUEUED),
             caps_installed: AtomicU64::new(0),
             committed: AtomicU64::new(0),
+            notif_word: AtomicU64::new(0),
         });
         let w = Arc::new(World {
             threads: vec![Mutex::new(TcbInner {
@@ -407,9 +487,12 @@ fn loom_nb_poll_is_deliver_or_refuse_atomic() {
                 flag_cancelled: None,
                 pending: None,
                 window: None,
+                bound_notif: false,
+                notified: false,
             })],
             q: Mutex::new(VecDeque::from([receiver])),
             refused: AtomicU64::new(0),
+            bound_tcb: Mutex::new(None),
         });
         let wd = w.clone();
         let poller1 = thread::spawn(move || nb_deliver(&wd));
@@ -433,6 +516,247 @@ fn loom_nb_poll_is_deliver_or_refuse_atomic() {
         assert!(
             !(o1 == NB_DELIVERED && o2 == NB_DELIVERED),
             "two NB polls delivered off one queued wait"
+        );
+    });
+}
+
+/// IPC-FASE4 — the bound-signal leg under loom: a TCB bound to the
+/// notification, parked on the endpoint queue. The signal's bound
+/// consult races the deliver pipeline and both wake classes; every
+/// scheduling must land the wait exactly once — spliced by the
+/// signal, popped by the deliverer, or resolved by a wake — never
+/// twice, never lost.
+#[test]
+fn loom_bound_signal_vs_queue_interleavings_hold() {
+    let mut b = loom::model::Builder::new();
+    b.max_threads = 7;
+    b.preemption_bound = Some(4);
+    b.check(|| {
+        let receiver = Arc::new(Wait {
+            owner: 0,
+            seq: 1,
+            owner_gen: 0,
+            state: AtomicU64::new(W_QUEUED),
+            caps_installed: AtomicU64::new(0),
+            committed: AtomicU64::new(0),
+            notif_word: AtomicU64::new(0),
+        });
+        let w = Arc::new(World {
+            threads: vec![Mutex::new(TcbInner {
+                generation: 0,
+                bound: Some(receiver.clone()),
+                blocked: true,
+                flag_timeout: None,
+                flag_cancelled: None,
+                pending: None,
+                window: None,
+                bound_notif: true,
+                notified: false,
+            })],
+            q: Mutex::new(VecDeque::from([receiver])),
+            refused: AtomicU64::new(0),
+            bound_tcb: Mutex::new(Some((0, 0))),
+        });
+        let ws = w.clone();
+        let signaller = thread::spawn(move || bound_signal(&ws));
+        let wd = w.clone();
+        let deliverer = thread::spawn(move || deliver(&wd));
+        let wa = w.clone();
+        let adversary = thread::spawn(move || {
+            timeout(&wa, 0);
+            suspend(&wa, 0);
+        });
+        let wc = w.clone();
+        let consumer = thread::spawn(move || consume(&wc, 0));
+        let delivered = signaller.join().unwrap();
+        deliverer.join().unwrap();
+        adversary.join().unwrap();
+        consumer.join().unwrap();
+        audit(&w);
+        // If the bound leg delivered, the wait carries the word and
+        // left the queue; if a wake class won the race, the wait
+        // resolved terminal-by-consume or sits resolved elsewhere —
+        // the invariant audit above is the assertion.
+        if delivered {
+            let inner = w.threads[0].lock().unwrap();
+            assert!(
+                inner.pending.is_some() || !inner.notified,
+                "bound delivery left a mark without evidence"
+            );
+        }
+    });
+}
+
+/// IPC-FASE4 — pairing tear while a bound signal races: the unbind
+/// consults the object half under the same hold; after it, the
+/// consult must refuse (a torn pairing never delivers).
+#[test]
+fn loom_unbind_never_leaves_a_delivery_to_nowhere() {
+    let mut b = loom::model::Builder::new();
+    b.max_threads = 6;
+    b.preemption_bound = Some(4);
+    b.check(|| {
+        let receiver = Arc::new(Wait {
+            owner: 0,
+            seq: 1,
+            owner_gen: 0,
+            state: AtomicU64::new(W_QUEUED),
+            caps_installed: AtomicU64::new(0),
+            committed: AtomicU64::new(0),
+            notif_word: AtomicU64::new(0),
+        });
+        let w = Arc::new(World {
+            threads: vec![Mutex::new(TcbInner {
+                generation: 0,
+                bound: Some(receiver.clone()),
+                blocked: true,
+                flag_timeout: None,
+                flag_cancelled: None,
+                pending: None,
+                window: None,
+                bound_notif: true,
+                notified: false,
+            })],
+            q: Mutex::new(VecDeque::from([receiver])),
+            refused: AtomicU64::new(0),
+            bound_tcb: Mutex::new(Some((0, 0))),
+        });
+        let ws = w.clone();
+        let signaller = thread::spawn(move || bound_signal(&ws));
+        let wu = w.clone();
+        let unbinder = thread::spawn(move || {
+            // SYS_TCB_BIND_NOTIFICATION(notif=0) — tears the object
+            // half first, then the TCB half, under CAP_SPACE (q).
+            let _q = wu.q.lock().unwrap();
+            *wu.bound_tcb.lock().unwrap() = None;
+            wu.threads[0].lock().unwrap().bound_notif = false;
+        });
+        let wc = w.clone();
+        let consumer = thread::spawn(move || consume(&wc, 0));
+        signaller.join().unwrap();
+        unbinder.join().unwrap();
+        consumer.join().unwrap();
+        audit(&w);
+    });
+}
+
+/// IPC-FASE4-corr (F-IPC4-REV-2) -- the kernel-internal signal paths
+/// (the IRQ drain's bind-time badge, the P37 domain-fault word) enter
+/// the same bound consult `SYS_SIGNAL` runs. Two sources race one
+/// pairing: under the same-hold consult at most one may splice the
+/// wait -- the loser finds the owner already unblocked by the winner
+/// and accrues its word only.
+#[test]
+fn loom_kernel_signal_shares_the_bound_consult() {
+    let mut b = loom::model::Builder::new();
+    b.max_threads = 7;
+    b.preemption_bound = Some(4);
+    b.check(|| {
+        let receiver = Arc::new(Wait {
+            owner: 0,
+            seq: 1,
+            owner_gen: 0,
+            state: AtomicU64::new(W_QUEUED),
+            caps_installed: AtomicU64::new(0),
+            committed: AtomicU64::new(0),
+            notif_word: AtomicU64::new(0),
+        });
+        let w = Arc::new(World {
+            threads: vec![Mutex::new(TcbInner {
+                generation: 0,
+                bound: Some(receiver.clone()),
+                blocked: true,
+                flag_timeout: None,
+                flag_cancelled: None,
+                pending: None,
+                window: None,
+                bound_notif: true,
+                notified: false,
+            })],
+            q: Mutex::new(VecDeque::from([receiver])),
+            refused: AtomicU64::new(0),
+            bound_tcb: Mutex::new(Some((0, 0))),
+        });
+        let ws = w.clone();
+        let door = thread::spawn(move || bound_signal_word(&ws, 1));
+        let wk = w.clone();
+        // The IRQ drain / P37 legs call the identical consult -- only
+        // the carried word differs (a bind-time badge, a packed
+        // reason|domain fault word).
+        let irq = thread::spawn(move || bound_signal_word(&wk, 2));
+        let wc = w.clone();
+        let consumer = thread::spawn(move || consume(&wc, 0));
+        let door_hit = door.join().unwrap();
+        let irq_hit = irq.join().unwrap();
+        consumer.join().unwrap();
+        audit(&w);
+        // Same legs, one queue node: at most one source splices -- the
+        // second consult sees the owner already unblocked.
+        assert!(
+            !(door_hit && irq_hit),
+            "two bound-consult sources both spliced one wait"
+        );
+    });
+}
+
+/// IPC-FASE4-corr (F-IPC4-REV-1) -- a REPLY_RECV-parked waiter's resume
+/// now runs the notified-consume on the same take path the queue-leg
+/// resume uses, and its entry consults the bound word before parking.
+/// Both resume consumes race the bound splice: whichever lands first
+/// resolves the mark -- the TCB can never keep `notified` armed without
+/// its pending evidence (F-IPC4-REV-1's stranded-mark shape).
+#[test]
+fn loom_bound_splice_vs_reply_recv_resume_consume() {
+    let mut b = loom::model::Builder::new();
+    b.max_threads = 7;
+    b.preemption_bound = Some(4);
+    b.check(|| {
+        let receiver = Arc::new(Wait {
+            owner: 0,
+            seq: 1,
+            owner_gen: 0,
+            state: AtomicU64::new(W_QUEUED),
+            caps_installed: AtomicU64::new(0),
+            committed: AtomicU64::new(0),
+            notif_word: AtomicU64::new(0),
+        });
+        let w = Arc::new(World {
+            threads: vec![Mutex::new(TcbInner {
+                generation: 0,
+                bound: Some(receiver.clone()),
+                blocked: true,
+                flag_timeout: None,
+                flag_cancelled: None,
+                pending: None,
+                window: None,
+                bound_notif: true,
+                notified: false,
+            })],
+            q: Mutex::new(VecDeque::from([receiver])),
+            refused: AtomicU64::new(0),
+            bound_tcb: Mutex::new(Some((0, 0))),
+        });
+        let ws = w.clone();
+        let signaller = thread::spawn(move || bound_signal(&ws));
+        let wc = w.clone();
+        // Two resume-consume sites: the REPLY_RECV door's resume
+        // (take_ipc_notified) and the blocking door's -- each
+        // resolves the mark exactly once under the THREADS hold.
+        let resume1 = thread::spawn(move || consume(&wc, 0));
+        let wc = w.clone();
+        let resume2 = thread::spawn(move || consume(&wc, 0));
+        signaller.join().unwrap();
+        resume1.join().unwrap();
+        resume2.join().unwrap();
+        audit(&w);
+        // No stranded mark: `notified` survives only while its
+        // pending evidence does -- a consume either saw the word or
+        // left the mark for the next resume site.
+        let inner = w.threads[0].lock().unwrap();
+        assert_eq!(
+            inner.notified,
+            inner.pending.is_some(),
+            "armed `ipc_notified` without pending evidence -- the stranded mark"
         );
     });
 }

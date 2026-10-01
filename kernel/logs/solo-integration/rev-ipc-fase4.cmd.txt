@@ -1,0 +1,118 @@
+# rev-ipc-fase4 — hostile review lane gate log (verbatim tails)
+# Lane: rev/ipc-fase4 at feat/ipc-fase4 tip 099e7e5a4 (PR #150)
+# off wave1/integration (merge-base fc9d5cbb5; fuse merge ac6e5e2ae
+# landed w10-guest-tick + w12-virtio-net mid-lane). Read-only review —
+# findings filed in docs/reviews/REVIEW_IPC_FASE4.md, no production
+# code touched.
+#
+# Verdict: REVISE — 0c/2M/2m/2n
+#   F-IPC4-REV-1 (M): bound-signal splice reaches waiters the consume
+#     never visits — SYS_REPLY_RECV parks BlockedOnReceive +
+#     blocked_on=Endpoint + reply_thread=None (slowpath ~5685/~5923,
+#     fastpath push_recv arch:943) but resumes on take_pending_ipc
+#     only; take_ipc_notified exists once (mod.rs:1248, SYS_RECV) and
+#     the arm has no entry consume_bound_notification_word. Spliced
+#     server exits on garbage message.words[0]; ipc_notified/
+#     notification_bits leak armed (refuses a later legit cancel via
+#     scheduler.rs:2948-53); a second splice overwrites
+#     notification_bits — first word silently lost.
+#   F-IPC4-REV-2 (M): kernel-internal signal paths never bound-consult
+#     — signal_and_consume (notification.rs:395) is queue-only and
+#     serves the IRQ drain (abi.rs:1280) + P37 domain fault
+#     (space.rs:6425): a bound TCB parked on an endpoint is never
+#     spliced/woken by IRQ or fault signals; the word accrues
+#     unreachable — the feature's canonical wake source bypasses the
+#     pairing.
+#   F-IPC4-REV-3 (m): SYS_INTERRUPT_BIND installs frame.rdx ungated
+#     (mod.rs:4584) while contract §3.6 item-22 tail + ADR rule-4 +
+#     TRACK-U row all claim both IRQ doors refuse badge=0 via
+#     SYS_ERR_IRQ_BADGE — badge-0 latches a silently dead binding.
+#   F-IPC4-REV-4 (m): the row-92 arm never gates
+#     state==ThreadState::Suspended — contract §3.6 item 21, ADR B.6
+#     and the model's BindNotif gate (run == Ready) all promise the
+#     refusal; the model can never explore the admitted shape.
+#   F-IPC4-REV-5 (n): docs/tracku/IPC_FASE4.md:29 says "14 testes" —
+#     r_ipc_fase4.rs carries 21 #[test]s.
+#   F-IPC4-REV-6 (n): TRACK-U census literals are pre-fuse
+#     (160_789/16_562) — merge ac6e5e2ae added +17 kernel/src LoC and
+#     +1 space.rs line; review-head recount is 160_806/16_563.
+#
+# Expected-red (BY DESIGN, this lane): the six defect_* pins in
+# r_rev_ipc_fase4 assert the FIXED shape and stay red until a corr
+# leg lands:
+#   defect_m_ipc4_rev1_reply_recv_must_consume_bound_signal
+#   defect_m_ipc4_rev2_internal_signal_paths_must_bound_consult
+#   defect_m_ipc4_rev3_interrupt_bind_must_refuse_zero_badge
+#   defect_m_ipc4_rev4_bind_must_refuse_suspended_target
+#   defect_n_ipc4_rev5_lane_doc_test_count_drift
+#   defect_n_ipc4_rev6_census_literals_must_match_fused_tip
+
+== gate 1: r01a-host module run (this lane's pins) ==
+$ cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-rev-ipc-fase4 \
+    cargo test --manifest-path \
+      /home/ubuntu/repos/veridian-os-rev-ipc-fase4/kernel/tests/r01a-host/Cargo.toml \
+      --lib r_rev_ipc_fase4
+
+running 16 tests
+test r_rev_ipc_fase4::tests::rev_ipc4_row92_and_unbadged_floor_honest ... ok
+test r_rev_ipc_fase4::tests::rev_ipc4_signal_door_badge_gate_and_rsi_dead ... ok
+test r_rev_ipc_fase4::tests::rev_ipc4_bound_consult_first_and_single_consume ... ok
+test r_rev_ipc_fase4::tests::rev_ipc4_consult_gate_list_complete ... ok
+test r_rev_ipc_fase4::tests::rev_ipc4_pairing_cardinality_and_teardown ... ok
+test r_rev_ipc_fase4::tests::rev_ipc4_recv_entry_consume_gen_exact_no_phantom ... ok
+test r_rev_ipc_fase4::tests::rev_ipc4_unbadged_cap_no_collateral_and_irq_badge_source ... ok
+test r_rev_ipc_fase4::tests::rev_ipc4_notified_mark_consume_discipline ... ok
+test r_rev_ipc_fase4::tests::rev_ipc4_model_states_i9_and_loom_legs ... ok
+FAILED (expected-red): defect_m_ipc4_rev1_reply_recv_must_consume_bound_signal
+FAILED (expected-red): defect_m_ipc4_rev2_internal_signal_paths_must_bound_consult
+FAILED (expected-red): defect_m_ipc4_rev3_interrupt_bind_must_refuse_zero_badge
+FAILED (expected-red): defect_m_ipc4_rev4_bind_must_refuse_suspended_target
+FAILED (expected-red): defect_n_ipc4_rev5_lane_doc_test_count_drift
+FAILED (expected-red): defect_n_ipc4_rev6_census_literals_must_match_fused_tip
+Post-sidecar module rerun: test result: FAILED. 10 passed; 6 failed;
+0 ignored; 8119 filtered out — the 6 failures are exactly the
+expected-red defect_* pins above; every verified-sound leg green
+(including rev_ipc4_bookkeeping_and_census once the sidecar exists).
+
+== gate 2: full serial suite ==
+$ cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-rev-ipc-fase4 \
+    cargo test --manifest-path \
+      /home/ubuntu/repos/veridian-os-rev-ipc-fase4/kernel/tests/r01a-host/Cargo.toml \
+      --lib
+test result: FAILED. 7682 passed; 434 failed; 19 ignored; 0 measured;
+0 filtered out; finished in 11.09s
+
+Delta vs the impl lane's post-merge baseline (7673 passed / 427
+failed / 19 ignored at 099e7e5a4): +9 passed, +7 failed, +16 total —
+fully accounted: +10 this lane's verified-sound pins, +6 this lane's
+expected-red defect_* pins, +1 red flip =
+r_ipc_fase4::bookkeeping_lane_row_docs_sidecar_and_sorted_inserts
+("this decl must be the lib.rs END row" @ r_ipc_fase4.rs:808 — the
+standard successor-row convention: a successor lane's END decl flips
+the predecessor's END-pin red; classified, not chased). Every other
+red is the pre-existing baseline set (census drift / revoked-shape /
+TEST_LOCK-poison cascade per the impl lane's own classification —
+no semantic red hiding: r_ipc_fase4's other 20 pins all green).
+
+== gate 3: abi-freeze ==
+$ bash tools/check-abi-freeze.sh
+PASS (bound proof @ ac6e5e2ae222): no surface drift (3 new marker(s) recorded)
+PASS: no manifest-touching commits since latest gated manifest commit ac6e5e2ae222 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+== gate 4: cargo check ==
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+warning: `veridian-kernel` (bin "veridian-kernel") generated 549 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 13.38s
+(0 errors — warnings pre-existing)
+
+== gate 5: ipc-model re-run (read-only; model untouched by this lane) ==
+$ cd /tmp && cargo test --manifest-path <wt>/kernel/tests/ipc-model/Cargo.toml
+test result: ok. 29 passed; 0 failed; 1 ignored; finished in 42.10s
+$ cd /tmp && RUSTFLAGS="--cfg loom" cargo test --manifest-path \
+    <wt>/kernel/tests/ipc-model/Cargo.toml --features loom
+test result: ok. 34 passed; 0 failed; 1 ignored; finished in 358.81s
+(impl's post-merge sidecar claims 29/0/1 std and 34/0/1 loom ~365s —
+reproduced verbatim.)

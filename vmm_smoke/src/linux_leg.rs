@@ -32,7 +32,7 @@
 use crate::boot::consumer as con;
 use crate::boot::zeropage::ZeroPageInputs;
 use crate::boot::{
-    acpi, bzimage::BzImage, gdt, hpet, insn, ioapic_guest, pit, rtc, uart16550, zeropage,
+    acpi, bzimage::BzImage, gdt, hpet, insn, ioapic_guest, pic, pit, rtc, uart16550, zeropage,
 };
 use crate::boot::{ACPI_GPA, CMDLINE_GPA, GDT_GPA, KERNEL_GPA, ZPAGE_GPA};
 use crate::virtio::blk::{self, BlkBackend};
@@ -84,6 +84,12 @@ const STAGE_WR_2M: u64 = 0x0000_4000_0400_0000;
 /// — the ring-3 stack is too tight for a 4KiB local under the census
 /// frames. Single-threaded leg, accessed via `addr_of_mut!`.
 static mut LAPIC_PAGE: [u8; 4096] = [0; 4096];
+
+/// W13: `w9_scan_logbuf`'s scratch — same .bss residency rule as
+/// `LAPIC_PAGE` (the census path's locals overflowed the 16K domain
+/// stack on the fused tip).
+static mut W9_LOGBUF_PAGE: [u8; 4096] = [0; 4096];
+static mut W9_LOGBUF_TEXT: [u8; 3072] = [0; 3072];
 
 // ── W11 (virtio-blk): the guest-visible storage device ──────────────
 //
@@ -765,13 +771,18 @@ fn w9_scan_logbuf(gmap: &GpaMap) {
         b"end Kernel panic - not syncing: A",
         b"Linux version 6",
     ];
-    let mut page = [0u8; 4096];
+    // W13: static scratch — the merged legs' locals put this frame's
+    // ~7K over the domain's 16K stack when the park census fires
+    // (rsp ran off 0x7FFF_FFFE_C000 inside `w9_halt_census`). One
+    // call site, once per run — same shape as `LAPIC_PAGE`.
+    let page = unsafe { &mut *core::ptr::addr_of_mut!(W9_LOGBUF_PAGE) };
+    let text = unsafe { &mut *core::ptr::addr_of_mut!(W9_LOGBUF_TEXT) };
     let mut hits = 0u64;
     for off in (0..0x4000_000u64).step_by(4096) {
         if hits >= 12 {
             break;
         }
-        if gmap.read(off, &mut page) < 4096 {
+        if gmap.read(off, &mut page[..]) < 4096 {
             continue;
         }
         for needle in NEEDLES {
@@ -784,7 +795,6 @@ fn w9_scan_logbuf(gmap: &GpaMap) {
                 print("\n");
                 let start = pos.saturating_sub(256);
                 let end = core::cmp::min(4096, pos + 2560);
-                let mut text = [0u8; 3072];
                 let mut tlen = 0usize;
                 for i in start..end {
                     let b = page[i];
@@ -1116,7 +1126,13 @@ fn w12_cfg_write(
                 // page above blk's; a net-then-blk order would
                 // otherwise orphan net's MSI-X page).
                 *win_len = (*win_len).max(pin_gpa + 0x1000);
-                gmap.set_window(W11_GVA_BASE, *win_len);
+                // The map's own bound also stays stretched over the
+                // LAPIC stub (0xFEE0_0000) — a commit at a lower pin
+                // must not fence `mmio_sync` back out (W13).
+                gmap.set_window(
+                    W11_GVA_BASE,
+                    (*win_len).max(con::LAPIC_STUB_GPA + 0x1000),
+                );
                 print("[vmm_smoke] ");
                 print(tag);
                 print(" bar3 committed gpa=");
@@ -1885,12 +1901,24 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         }
         if w11_win_ok {
             w11_win_len = plan.ram_size;
-            gmap.set_window(W11_GVA_BASE, plan.ram_size);
+            // W13: `GpaMap::read` fences flat reads on `gpa >=
+            // win_len`, but the window aliases every committed page,
+            // not just guest RAM — the LAPIC stub at 0xFEE0_0000 sits
+            // far above `ram_size`, so a `ram_size` bound leaves the
+            // stub unreadable and `mmio_sync` dead. Give the map its
+            // own bound stretched over the stub (the BAR3 commits
+            // already stretch `win_len` past unmapped gaps the same
+            // way); the GuestMem bound stays `ram_size` so device-DMA
+            // validation is unchanged.
+            gmap.set_window(
+                W11_GVA_BASE,
+                w11_win_len.max(con::LAPIC_STUB_GPA + 0x1000),
+            );
             gmap.hole_gpa = w11_hole_gpa;
             print("[vmm_smoke] w11 flat window gva=");
             print_hex(W11_GVA_BASE);
             print(" len=");
-            print_hex(plan.ram_size);
+            print_hex(w11_win_len);
             print("\n");
         }
     }
@@ -2245,6 +2273,15 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut rtc = rtc::Rtc::new();
     let mut w12_pit_edges = 0u64;
     let mut w12_rtc_fires = 0u64;
+    // W13 (pic-8259): the dual i8259A -- master 0x20/0x21 + slave
+    // 0xA0/0xA1 on the IR2 cascade. The legacy front-end between the
+    // device lines and the inject door: the same ch0/IRQ8 edges that
+    // assert IO-APIC pins also raise the pair's IR0/slave-IR0 (both
+    // sinks see the line on silicon; each model's own mask decides
+    // delivery). Resolved vectors drain through `take_pending` under
+    // the identical RFLAGS.IF gate the ioapic `out` latch rides.
+    let mut pic = pic::PicPair::new();
+    let mut w13_pic_injects = 0u64;
     // W11 (hpet-ioapic): the trap-and-emulate MMIO devices -- the
     // IO-APIC at 0xFEC0_0000 and the HPET at 0xFED0_0000 are never
     // guest-mapped, so every guest access EPT-faults into
@@ -2331,6 +2368,35 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                     print(" n=");
                     print_u64(u64::from(icr_seen));
                     print("\n");
+                    // W13 decode census — every send's disposition
+                    // (delivered latch / named park / remote drop /
+                    // unresolved dest / misprogrammed) rides the
+                    // same print budget so the log shows where each
+                    // send went. `und` is the cluster-model logical
+                    // bucket (destination UNRESOLVED on this flat
+                    // model — corr-w13-self-ipi, F-W13SIPI-REV-3).
+                    let t = lapic.icr_tally();
+                    print("[vmm_smoke] w13 icr fx=");
+                    print_u64(u64::from(t.fixed));
+                    print(" lo=");
+                    print_u64(u64::from(t.lowest));
+                    print(" nmi=");
+                    print_u64(u64::from(t.nmi));
+                    print(" smi=");
+                    print_u64(u64::from(t.smi));
+                    print(" init=");
+                    print_u64(u64::from(t.init));
+                    print(" sipi=");
+                    print_u64(u64::from(t.sipi));
+                    print(" ext=");
+                    print_u64(u64::from(t.extint));
+                    print(" rem=");
+                    print_u64(u64::from(t.remote));
+                    print(" und=");
+                    print_u64(u64::from(t.undecoded));
+                    print(" ill=");
+                    print_u64(u64::from(t.illegal));
+                    print("\n");
                 }
                 // W12: the PIT + RTC debit the same quantum -- ch0
                 // edges assert pin 2 and RTC fires pin 8 through the
@@ -2344,9 +2410,14 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                     if !hpet.legacy_irq0_claimed() {
                         for _ in 0..pit_edges {
                             let _ = ioapic.assert_line(pit::PIT_IRQ0_PIN);
+                            // W13: the same edge feeds the PIC's
+                            // master IR0 -- on silicon both
+                            // controllers see the line.
+                            pic.raise_line(pic::PIC_IRQ_PIT);
                         }
                         for _ in 0..rtc_fires {
                             let _ = ioapic.assert_line(rtc::RTC_IRQ_PIN);
+                            pic.raise_line(pic::PIC_IRQ_RTC);
                         }
                     }
                 }
@@ -2357,6 +2428,16 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                     let (fires, n) = hpet.advance(hpet::HPET_TICKS_PER_EXIT);
                     for f in fires.iter().take(n).flatten() {
                         let outcome = ioapic.assert_line(f.pin);
+                        // W13 (corr): the same fire reaches the
+                        // 8259A pair on the legacy wires -- a route
+                        // onto pin 2 carries the IRQ0 line, pin 8
+                        // the IRQ8 line; both drive the PIC's
+                        // inputs on silicon, not only the IO-APIC.
+                        match f.pin {
+                            2 => pic.raise_line(pic::PIC_IRQ_PIT),
+                            8 => pic.raise_line(pic::PIC_IRQ_RTC),
+                            _ => {}
+                        }
                         if w11_mmio_logs < 64 {
                             w11_mmio_logs += 1;
                             print("[vmm_smoke] w11 fire t=");
@@ -2532,14 +2613,19 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                     // peek to pick the vector, take behind the ok, so
                     // an IF-clear window or a refused inject leaves
                     // every latch for the next exit instead of
-                    // dropping the latched edge/IPI/NMI.
-                    let want_vector = if let Some(nmi) = lapic.peek_nmi() {
-                        Some(nmi)
+                    // dropping the latched edge/IPI/NMI. (W13's impl
+                    // names `pending_nmi`/`pending_ipi` read the same
+                    // latches as corr's `peek_*` — both spellings stay
+                    // live because each lane's pin suite anchors one.)
+                    let want_vector = if lapic.pending_nmi() {
+                        lapic.peek_nmi()
                     } else if rf & 0x200 != 0 {
                         if let Some(due) = lapic.peek_due() {
                             Some(due)
                         } else {
-                            lapic.peek_ipi()
+                            let ipi = lapic.pending_ipi();
+                            debug_assert_eq!(ipi, lapic.peek_ipi());
+                            ipi
                         }
                     } else {
                         None
@@ -2589,6 +2675,23 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             }
                             if vm_inject_interrupt(vm_cptr, vec).is_err() {
                                 break;
+                            }
+                            // W13: the PIC pair's resolved INT output
+                            // drains through the same door — each
+                            // latched (line, ICW2+irq) rides
+                            // `vm_inject_interrupt` in FIFO order.
+                            while let Some((irq, vec)) = pic.take_pending() {
+                                w13_pic_injects += 1;
+                                if w13_pic_injects <= 32 {
+                                    print("[vmm_smoke] w13 inj irq=");
+                                    print_u64(u64::from(irq));
+                                    print(" vec=");
+                                    print_hex(u64::from(vec));
+                                    print("\n");
+                                }
+                                if vm_inject_interrupt(vm_cptr, vec).is_err() {
+                                    break;
+                                }
                             }
                         }
                     }
@@ -2733,6 +2836,18 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 rtc.write_index(p1);
                             } else if port == rtc::RTC_DATA_PORT {
                                 rtc.write_data(p1);
+                            } else if port == pic::PIC_MASTER_CMD_PORT {
+                                pic.write_cmd(true, p1);
+                            } else if port == pic::PIC_MASTER_DATA_PORT {
+                                pic.write_data(true, p1);
+                            } else if port == pic::PIC_SLAVE_CMD_PORT {
+                                pic.write_cmd(false, p1);
+                            } else if port == pic::PIC_SLAVE_DATA_PORT {
+                                pic.write_data(false, p1);
+                            } else if port == pic::ELCR0_PORT {
+                                pic.write_elcr(0, p1);
+                            } else if port == pic::ELCR1_PORT {
+                                pic.write_elcr(1, p1);
                             } else if port == PCI_CONFIG_ADDR_PORT {
                                 // PCI mech-1 latch (32-bit only;
                                 // sub-dword writes land as-is —
@@ -2859,6 +2974,18 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 u64::from(rtc.index_byte())
                             } else if port == rtc::RTC_DATA_PORT {
                                 rtc.read_data()
+                            } else if port == pic::PIC_MASTER_CMD_PORT {
+                                pic.read_cmd(true)
+                            } else if port == pic::PIC_MASTER_DATA_PORT {
+                                pic.read_data(true)
+                            } else if port == pic::PIC_SLAVE_CMD_PORT {
+                                pic.read_cmd(false)
+                            } else if port == pic::PIC_SLAVE_DATA_PORT {
+                                pic.read_data(false)
+                            } else if port == pic::ELCR0_PORT {
+                                pic.read_elcr(0)
+                            } else if port == pic::ELCR1_PORT {
+                                pic.read_elcr(1)
                             } else if port == PCI_CONFIG_ADDR_PORT {
                                 u64::from(w11_cf8)
                             } else if (PCI_CONFIG_DATA_PORT
@@ -3641,6 +3768,21 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(if w12_net.transport().needs_reset() { 1 } else { 0 });
     print(" notify_pages=");
     print_u64(u64::from(w12_notify_map.count_ones()));
+    print("\n");
+    // W13 census: the PIC pair's ledger — device-line asserts seen,
+    // vectors actually handed to the inject door, deliveries still
+    // latched (pending or IF-held), spurious IR2 resolves, and the
+    // guest's final mask pair.
+    print("[vmm_smoke] w13 done: pic_raises=");
+    print_u64(pic.raises());
+    print(" pic_injects=");
+    print_u64(w13_pic_injects);
+    print(" pic_out=");
+    print_u64(u64::from(pic.pending_out()));
+    print(" pic_spurious=");
+    print_u64(pic.spurious());
+    print(" pic_imr=");
+    print_hex(u64::from(pic.imr16()));
     print("\n");
     // W13 census: the UART RX datapath -- wire->RBR deliveries, guest
     // drains, overruns, INTR rising edges seen by the door, pin-4

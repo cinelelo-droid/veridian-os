@@ -346,6 +346,55 @@ pub fn check(m: &Model) -> Vec<(&'static str, String)> {
         }
     }
 
+    // ── I9: the TCB↔notification pairing is symmetric and the ─────
+    // signal-delivery mark always rides a word (IPC-FASE4).
+    // `notifs[n].bound_tcb == Some((t, g))` requires the TCB half to
+    // name n back at the same incarnation; `threads[t].bound_notif`
+    // requires the object half to name this exact incarnation — a
+    // one-sided residue is a violated invariant, not a legal shape.
+    for (n, nf) in m.notifs.iter().enumerate() {
+        if let Some((t, g)) = nf.bound_tcb {
+            let th = &m.threads[t];
+            if !(th.occupied && th.generation == g && th.bound_notif == Some(n)) {
+                v.push((
+                    "I9 broken-bound-pairing",
+                    format!(
+                        "notif {} bound to t{} gen {} but TCB says {:?} (gen {}, occupied {})",
+                        n, t, g, th.bound_notif, th.generation, th.occupied
+                    ),
+                ));
+            }
+        }
+    }
+    for (t, th) in m.threads.iter().enumerate() {
+        if let Some(n) = th.bound_notif {
+            if m.notifs[n].bound_tcb != Some((t, th.generation)) {
+                v.push((
+                    "I9 dangling-bound-notif",
+                    format!(
+                        "thread {} bound to notif {} but object half is {:?}",
+                        t, n, m.notifs[n].bound_tcb
+                    ),
+                ));
+            }
+        }
+        // `ipc_notified` is a delivery, not a decoration: it must ride
+        // a pending wait carrying the notification word.
+        if th.notified {
+            let ok = th
+                .pending
+                .and_then(|w| m.wait(w))
+                .map(|w| w.notif_word.is_some())
+                .unwrap_or(false);
+            if !ok {
+                v.push((
+                    "I9 notified-without-word",
+                    format!("thread {} notified but pending {:?} carries no word", t, th.pending),
+                ));
+            }
+        }
+    }
+
     // ── structural sanity (model soundness pins) ────────────────────
     for (id, w) in m.waits.iter().enumerate() {
         let Some(w) = w else { continue };
@@ -551,7 +600,30 @@ mod tests {
                         _ => Some((r() % 2) as u8),
                     },
                 },
-                _ => Action::Signal { notif: (r() % 2) as usize },
+                18 => match r() % 3 {
+                    0 => Action::BindNotif {
+                        t,
+                        notif: (r() % 2) as usize,
+                    },
+                    _ => Action::UnbindNotif { t },
+                },
+                _ => {
+                    if r() % 4 == 0 {
+                        // IPC-FASE4-corr (F-IPC4-REV-2): the
+                        // kernel-internal signal paths (IRQ drain,
+                        // P37 fault) -- a pre-authenticated nonzero
+                        // word through the same consult legs.
+                        Action::KernelSignal {
+                            notif: (r() % 2) as usize,
+                            word: [1u64, 2][(r() % 2) as usize],
+                        }
+                    } else {
+                        Action::Signal {
+                            notif: (r() % 2) as usize,
+                            badge: [0u64, 1, 2][(r() % 3) as usize],
+                        }
+                    }
+                }
             }
         }
         let mut seed = 0x9E3779B9u64;

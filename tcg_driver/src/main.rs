@@ -57,12 +57,33 @@ const HANDLE_SLOT: u64 = 34;
 // notification, retyped from its bootstrap Untyped.
 const IRQ_NOTIF_SLOT: u64 = 40;
 const I2D_NOTIF_SLOT: u64 = 41;
+/// IPC-FASE4: kept for the contract map — the unbadged pair mint
+/// still lands at 42; the domain only signals via the badged
+/// copies below, so nothing reads this cptr here.
+#[allow(dead_code)]
 const D2I_NOTIF_SLOT: u64 = 42;
 
-// Driver→init stage bits.
+// IPC-FASE4 (badge-authenticated signals): the loader mints a badged
+// copy of the D2I doorbell at `D2I_SIGNAL_BASE + i` carrying
+// `badge = 1 << i` — the domain's doorbells hold no GRANT (door-8-r1),
+// so each stage word rides its own cap. The unbadged pair mint at 42
+// stays the wait-side cap only.
+const D2I_SIGNAL_BASE: u64 = 43;
+const D2I_ARMED_SLOT: u64 = D2I_SIGNAL_BASE;      // badge = D2I_ARMED
+const D2I_PHASE_DONE_SLOT: u64 = D2I_SIGNAL_BASE + 1; // badge = D2I_PHASE_DONE
+const D2I_DEATH_OK_SLOT: u64 = D2I_SIGNAL_BASE + 2;   // badge = D2I_DEATH_OK
+const D2I_GEN2_ARMED_SLOT: u64 = D2I_SIGNAL_BASE + 3; // badge = D2I_GEN2_ARMED
+
+// Driver→init stage bits (delivered via the badged copies above).
+// The word consts stay as the choreography vocabulary mirror — the
+// signal caps carry them as badges; nothing calls them by value.
+#[allow(dead_code)]
 const D2I_ARMED: u64 = 1 << 0; // IRQ cap bound, line armed — fire IRQ
+#[allow(dead_code)]
 const D2I_PHASE_DONE: u64 = 1 << 1; // first-generation exercises complete
+#[allow(dead_code)]
 const D2I_DEATH_OK: u64 = 1 << 2; // cap-death observed across the window
+#[allow(dead_code)]
 const D2I_GEN2_ARMED: u64 = 1 << 3; // re-claim caps verified live, re-armed
 
 // Init→driver stage bits.
@@ -267,7 +288,7 @@ extern "C" fn rust_entry() -> ! {
 
     // Init's choreography fires the declared GSI-5 via its QEMU
     // isa-serial at 0x3e8 (IER edge) only after this signal lands.
-    signal(D2I_NOTIF_SLOT, D2I_ARMED);
+    signal(D2I_ARMED_SLOT);
     let badge = wait(IRQ_NOTIF_SLOT);
     if badge != IRQ_BADGE {
         fail("irq notification badge");
@@ -294,7 +315,7 @@ extern "C" fn rust_entry() -> ! {
     }
     print("\n");
 
-    signal(D2I_NOTIF_SLOT, D2I_PHASE_DONE);
+    signal(D2I_PHASE_DONE_SLOT);
 
     // ── Anchor-revoke → cap-death observation ─────────────────────
     let mut i2d_seen: u64 = 0;
@@ -313,7 +334,7 @@ extern "C" fn rust_entry() -> ! {
         fail("cap death unobserved");
     }
     print("[TCG-DRIVER] caps dead\n");
-    signal(D2I_NOTIF_SLOT, D2I_DEATH_OK);
+    signal(D2I_DEATH_OK_SLOT);
 
     // ── Re-claim: init re-issues SYS_DEVICE_CLAIM into the same
     //    window under a fresh anchor; the new generation arrives on
@@ -353,7 +374,7 @@ extern "C" fn rust_entry() -> ! {
         fail("gen2 iomem map");
     }
     print("[TCG-DRIVER] gen2 caps live\n");
-    signal(D2I_NOTIF_SLOT, D2I_GEN2_ARMED);
+    signal(D2I_GEN2_ARMED_SLOT);
 
     let badge2 = wait(IRQ_NOTIF_SLOT);
     if badge2 != IRQ_BADGE {

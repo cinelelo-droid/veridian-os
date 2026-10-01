@@ -264,8 +264,28 @@ pub(crate) fn cnode_revoke(target_cptr: u64) -> u64 {
     unsafe { syscall(SYS_CNODE_REVOKE, target_cptr, 0, 0, 0, 0) }
 }
 
+/// IPC-FASE4 (badge-authenticated signals): SYS_SIGNAL now ORs the
+/// used cap's own badge — a caller wanting `bits` mints a scratch
+/// badged copy into INIT_SIGNAL_SCRATCH_SLOT, signals it, and
+/// revokes it. Init holds ALL-rights originals (GRANT intact), so
+/// the scratch mint always lands. The single consumer is the
+/// boot-time choreo doorbell — serialized by boot order, no lock.
+pub(crate) const INIT_SIGNAL_SCRATCH_SLOT: u64 = 55;
+
 pub(crate) fn sys_signal(notif_cptr: u64, bits: u64) -> u64 {
-    unsafe { syscall(SYS_SIGNAL, notif_cptr, bits, 0, 0, 0) }
+    if cnode_mint(
+        notif_cptr,
+        veridian_shared::slot_layout::BOOTSTRAP_ROOT_SELF_SLOT,
+        INIT_SIGNAL_SCRATCH_SLOT,
+        CAP_RIGHT_READ | CAP_RIGHT_WRITE,
+        bits,
+    ) == u64::MAX
+    {
+        return u64::MAX;
+    }
+    let ret = unsafe { syscall(SYS_SIGNAL, INIT_SIGNAL_SCRATCH_SLOT, 0, 0, 0, 0) };
+    let _ = cnode_revoke(INIT_SIGNAL_SCRATCH_SLOT);
+    ret
 }
 
 pub(crate) fn sys_wait(notif_cptr: u64) -> u64 {

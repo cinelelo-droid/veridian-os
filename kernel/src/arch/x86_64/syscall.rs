@@ -694,6 +694,17 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             return 0;
         }
 
+        // IPC-FASE4-corr (F-IPC4-REV-1): a server bound to a
+        // notification parks here in exactly the shape the
+        // bound-signal consult splices (BlockedOnReceive +
+        // blocked_on Endpoint + no reply link), but this park's
+        // resume carries no bound-signal consume -- the slowpath owns
+        // that class (entry + resume consume). Refuse the park shape
+        // like the buffer gate above.
+        if current_entry.tcb.bound_notification.is_some() {
+            return 0;
+        }
+
         let reply_idx = match current_entry.tcb.reply_owed.take() {
             Some(idx) => idx,
             None => return 0,

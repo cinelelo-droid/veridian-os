@@ -181,13 +181,17 @@ mod tests {
         let vm = read_anchor("kernel/src/vm.rs");
         let gate = vm.find("if result.is_ok() {").expect("is_ok gate missing");
         let block = &vm[gate..];
+        // Re-aim (sweep-w13): corr-w10 reported_exception match inside the gate pushed the
+        // currency records to +708/+758/+807 — window through the gate's closing `}`.
+        let end = block.find("\n        }\n").map_or(block.len(), |i| i + 12);
+        let block = &block[..end];
         for needle in [
             "(*vcpu).last_cpu = Some(cpu);",
             "(*vcpu).ever_entered = true;",
             "record_run_cpu(&*vm, &*gmem, cpu);",
         ] {
             assert!(
-                block[..600].contains(needle),
+                block.contains(needle),
                 "currency record `{needle}` escaped the is_ok gate"
             );
         }
