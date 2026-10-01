@@ -2444,9 +2444,15 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // PT_LOAD page -- re-measured demand on the built union
         // ELF: 88 (79 PT_LOAD + 8 stack + DDENV), band 3888..3976
         // inside the same fence headroom (3976..4096).
+        // Re-aim (w14-console-echo): the echo-leg ledger +
+        // census (w14_echo_census line, echo-class gate, the
+        // round-trip line scans) grew the ELF one more PT_LOAD
+        // page -- re-measured demand on the built ELF: 89 (80
+        // PT_LOAD + 8 stack + DDENV), band 3888..3977 inside the
+        // same fence headroom (3977..4096).
         stage_span: SlotSpan {
             base: 3888,
-            limit: 3976,
+            limit: 3977,
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,
