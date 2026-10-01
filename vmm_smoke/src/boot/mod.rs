@@ -34,6 +34,7 @@ pub mod ioapic_guest;
 pub mod pic;
 pub mod pit;
 pub mod rtc;
+pub mod uart16550;
 pub mod zeropage;
 
 /// Zero page (`struct boot_params`) guest-physical address — RSI at

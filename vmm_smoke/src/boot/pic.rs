@@ -75,6 +75,9 @@ pub const ELCR1_PORT: u16 = 0x4D1;
 pub const PIC_IRQ_PIT: u8 = 0;
 /// The RTC periodic/update line — slave IR0 (global line 8).
 pub const PIC_IRQ_RTC: u8 = 8;
+/// The COM1 UART line — master IR4 (IRQ4 wires to this input in
+/// parallel with the IO-APIC's GSI4 RTE).
+pub const PIC_IRQ_UART: u8 = 4;
 
 const EXPECT_ICW2: u8 = 1;
 const EXPECT_ICW3: u8 = 2;
