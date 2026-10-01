@@ -163,6 +163,24 @@ RESULT
    TRACK-U are pre-existing base unicode (x count
    markers, em-dashes) -- authored lines ASCII-only.
 
+CI CLASSIFICATION
+ - PR #197 tcg-boot-smoke: FAIL (job never started) --
+   "The job was not started because recent account
+   payments have failed or your spending limit needs
+   to be increased" (GitHub Actions billing gate).
+   Repo-wide outage, identical on every concurrent
+   run: feat/w14-console-echo tcg-smoke + host +
+   abi-freeze (36924049289/273/240), the
+   wave1/integration push itself (36923586730), all
+   failing in 3-6 s at 2026-10-01 ~20:42-20:48 UTC.
+   Not a code failure: job logs do not exist
+   (BlobNotFound / "log not found"), the runner never
+   picked the job up. Local gates above stand in for
+   CI: serial host suite + abi-freeze + vmm_smoke
+   check + rustfmt all PASS/verified. Requires the
+   account's Billing & plans setting, not a code
+   change.
+
 DISCIPLINE KEPT
  - r_rev_w15_init_runs.rs: ZERO bytes edited -- the
    defect pins flipped green via real closure only.
