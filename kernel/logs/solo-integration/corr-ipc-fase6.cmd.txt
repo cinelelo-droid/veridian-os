@@ -157,3 +157,16 @@ Gates (verbatim tails appended below):
 
 [4] rustfmt +nightly-2026-09-02 --edition 2021 on the pin file:
     clean (no diff).
+
+CI NOTE (PR #185, first run ~16:49Z): 18/18 checks failed with
+zero-step signatures -- job logs do not exist (BlobNotFound on
+every job_id checked, e.g. 110479196497 check(registry),
+110479195805 abi-freeze), so the jobs never ran. Identical
+profile on the rev PR #182 (17/18, same missing-log signature)
+and impl PR #178 (18/18) at the same base -- the repo-wide
+runner outage those sidecars classified. Unrelated to lane
+content: this branch adds docs + host-test pins + comment-only
+kernel/src edits, and every local gate above was verified green
+on this head. Expected CI outcome once jobs actually run:
+16/18 green + the documented expected-red drift on census pins
++ tcg-boot-smoke chronic red.
