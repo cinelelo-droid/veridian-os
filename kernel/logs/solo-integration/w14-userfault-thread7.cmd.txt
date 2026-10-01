@@ -1,0 +1,151 @@
+TIMESTAMP: 2026-10-01T09:50Z
+RUNNER:    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+           --cpu host --smp 1 --memory 768 --release
+           --run-root /tmp/w14-userfault-run
+           --log kernel/logs/w14-userfault-thread7/carrier-release.host-smp1-m768.log
+BASE:      origin/wave1/integration 13364103c
+BRANCH:    feat/w14-userfault-thread7
+COMMITS:   (see git log feat/w14-userfault-thread7)
+VERDICT:   DONE -- the USERFAULT thread-7 park at the first-HLT
+           census waypoint is closed at its real cause. Decomposed
+           honest: thread 7 is the vmm_smoke domain's bound user
+           thread (`[loader] Spawning driver domain 'vmm_smoke.elf'`
+           L216 -> `[SCHED] Created managed user thread "tcb-child"
+           idx=7` L218) -- not the guest's first userland thread,
+           not a kernel worker. The #PF is a host ring-3 WRITE
+           underrun: err=0x6 (user|write|!present), cr2
+           0x7ffffffeb430 / rsp 0x7ffffffeb408 ~3.0 KiB below the
+           4-page domain-stack floor 0x7ffffffec000 (16 KiB ending
+           0x7fffffff0000). The callee's `sub rsp` crossed the
+           boundary silently; the first spill write faulted inside
+           the `w9_halt_census` entry chain (~19.5 KiB measured
+           depth vs 16 KiB provision) -- the census's first print
+           `w9 halt: rip=` never landed (serial is unbuffered).
+           The park is the kernel's designed no-fault_handler
+           teardown (interrupts.rs handle_user_fault ->
+           park_faulted, F-ARCH-1-4), not a defect. Not the asked
+           classes: zero `ept violation` exits at the tail (extent
+           class ruled out), fault VA is host userland (no guest
+           PF mis-delivery), no door-write arm involved. Fix at the
+           cause: `domain_stack_pages(spec)` provisions 8 pages
+           (32 KiB) for `vmm_smoke.elf`, `DOMAIN_STACK_PAGES`=4 for
+           every other driver domain, wired into BOTH stage_demand
+           and the stack staging loop; vmm `stage_span` 3888..3971
+           -> 3888..3975 (demand 83 -> 87 = 78 PT_LOAD + 8 stack +
+           DDENV) inside the same fence headroom. Zero
+           kernel/src/shared/vmm_smoke bytes. On the fresh
+           canonical run (160,249 lines) the census survives --
+           `w9 halt: rip=` and the full stack scan land after the
+           halt waypoint -- zero USERFAULT/PF-EMERG, and the run
+           closes by design: `w9 halt loop bound: 48 consecutive
+           halt-class exits` -> `w4 run done` -> `exiting;
+           teardown via SYS_PROCESS_EXIT` (terminal marker
+           observed, misses=0).
+
+SCOPE
+ - init/src/loader.rs: `domain_stack_pages(spec)` helper (8 for
+   vmm_smoke.elf, else DOMAIN_STACK_PAGES=4); `stage_demand` and
+   the stack staging loop both call it; vmm_smoke `stage_span`
+   base 3888 limit 3971 -> 3975 with the
+   `Re-aim (w14-userfault-thread7)` comment.
+ - .gitignore: `!kernel/logs/w14-userfault-thread7/**/*.log`
+   negation (canonical log is the lane evidence).
+ - docs/adr/W14_USERFAULT_THREAD7.md (new): cause-class
+   decomposition (thread identity / fault class / park owner),
+   decision, rejected alternatives, parked items.
+ - docs/tracku/W14_USERFAULT_THREAD7.md (new): lane doc + the
+   verbatim evidence chain + new tail.
+ - kernel/tests/r01a-host/src/r_w14_userfault_thread7.rs (new):
+   11 pins -- prior-tail verbatim + order, thread-7 identity,
+   underrun decode (err 0x6 / cr2 vs floor), tail exit census
+   (zero ept violations, no census lines), print-owner +
+   park-semantics pins, scoped provision + two-site wiring,
+   stage_span 87 arithmetic, census-arm-preserved (not hidden),
+   new-tail census-survival, docs, bookkeeping.
+ - kernel/tests/r01a-host/src/lib.rs: sorted MODS insert after
+   `r_w13_virtio_rng`, sorted ROWS insert after
+   `| w13-virtio-rng-rev |`, `pub mod r_w14_userfault_thread7;`
+   at END.
+ - TRACK-U-NATIVE-USERLAND.md: END row | w14-userfault-thread7 |
+   ... (row census 582 -> 583).
+ - kernel/logs/w14-userfault-thread7/carrier-release.host-smp1-m768.log:
+   canonical log artifact.
+
+GATES
+ - cd /tmp && RUST_MIN_STACK=16777216 \
+   R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-w14 \
+   cargo test --manifest-path \
+   /home/ubuntu/repos/veridian-os-w14/kernel/tests/r01a-host/Cargo.toml \
+   --lib r_w14_userfault_thread7
+ - bash tools/check-abi-freeze.sh
+ - cargo check -p vmm_smoke --target x86_64-unknown-none
+ - rustfmt +nightly-2026-09-02 on lane-authored files only.
+
+EVIDENCE (verbatim tails)
+ - PRIOR canonical tail
+   (kernel/logs/w13-guest-oom/carrier-release.host-smp1-m768.log,
+   164,434 lines):
+   `[   867.456102] Freeing unused kernel image (initmem) memory:
+   2636K` -> `[vmm_smoke] w4 guest halt after exits=31760` ->
+   `[#PF-EMERG] cr2=0x00007ffffffeb430 rip=0x0000000000410092
+   rsp=0x00007ffffffeb408 err=0x0000000000000006` ->
+   `[#PF DEBUG] addr=0x7ffffffeb430 RIP=0x410092 CS=0x23 err=0x6
+   RSP=0x7ffffffeb408` -> `[USERFAULT] ring-3 fault, no
+   fault_handler -- parking thread 7 as Faulted (vector=14
+   rip=0x410092)`. Zero `w9 halt: rip=` census lines; the runner's
+   terminal marker never emitted.
+ - NEW canonical tail (this lane's run): see "NEW TAIL" below.
+
+NEW TAIL (the evidence this lane exists to produce)
+ kernel/logs/w14-userfault-thread7/carrier-release.host-smp1-m768.log
+ (160,249 lines; terminal_marker=observed
+ sha256=ff245e4c79e21bf39fd25d1029d5e7e1d7c2429189507ced64fa3ac05b2ecdde,
+ marker misses=0). The guest's stream still ends at the same
+ triple-fault halt class (`VM-exit reason=0xc`), but thread 7 now
+ survives the census and the domain exits by its own designed
+ path -- verbatim:
+
+   [vmm_smoke] w4 guest halt after exits=30852
+   [vmm_smoke] w9 halt: rip=0xffffffff819d2a1f rsp=0xffffffff82403e80 rflags=0x246 if=1
+   [vmm_smoke] w9 halt: cr0=0x80050033 cr3=0x242e000 cr4=0x1126b0 efer=0xd01 idt=0xfffffe0000000000+0xfff cs_ar=0xa09b ss_ar=0x1c000
+   [vmm_smoke] w9 stk+0x0=0xffffffff819d46a9
+   [... the 160-word stack scan completes ...]
+   [vmm_smoke] w9 halt loop bound: 48 consecutive halt-class exits
+   [vmm_smoke] w4 run done: exits=30899 guest_bytes=14690 unsupported_msrs=3
+   [vmm_smoke] w11 done: mmio_logs=48 hpet_fired=0 ioapic_delivered=0 undecoded=0
+   [vmm_smoke] w12 done: pit_edges=0 rtc_fires=0 rtc_seconds=308 pit_claimed=0 present=1 tx_chunks=0 tx_bytes=0 needs_reset=0 notify_pages=0
+   [vmm_smoke] w13 done: pic_raises=0 pic_injects=0 pic_out=0 pic_spurious=0 pic_imr=0x0
+   [vmm_smoke] w13 done: rx_delivered=0 rbr_reads=2 oe=0 irq_edges=0 inj4=0 armed=0
+   [vmm_smoke] w13 done: rng_present=1 rng_fills=0 rng_bytes=0 rng_needs_reset=0 rng_notify=0
+   [SYSCALL] SYS_CNODE_REVOKE: target slot is empty
+   [vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+ Zero [#PF-EMERG], zero [#PF DEBUG], zero [USERFAULT], zero
+ "parking thread" lines in 160,249 lines -- the frontier is
+ CLOSED, not moved: the domain ran past the census waypoint,
+ hit its designed 48-halt bound, printed all done-census lines,
+ and tore down via SYS_PROCESS_EXIT (a run the runner grades as
+ marker-observed, the first clean carrier completion on this
+ track).
+
+EXPECTED-RED (integrator-owned sibling drift -- named, not chased)
+ Verified at this tip -- sibling pins binding the exact literals
+ this lane honestly rewrites:
+ - r36_2.rs:570 and r_mm_audit1.rs:488 --
+   `letstage_demand=elf_pages+DOMAIN_STACK_PAGES+1;` flat formula
+   needles (the preflight now calls domain_stack_pages(spec)).
+ - stage_span `limit:3971` flat needles: r26_2.rs:421,
+   r26_8.rs:412, r29_5.rs:436, r36_2.rs:425 (flat
+   `stage_span:SlotSpan{base:3888,limit:3971,}`), r41_ev.rs:215,
+   r_audit_merge12_w1.rs:192 (`limit: 3971,`),
+   r_rev_w13_virtio_rng.rs:662+682 (flat needle + sibling-band
+   scan), r_w12_pit_rtc_rev1.rs:124 (flat needle).
+ - loader recount `4_874` literals: r_rev_w13_uart16550_rx.rs:446,
+   r_corr_w13_virtio_rng.rs:206.
+ Rows/loc literals on the TRACK-U +1 row (582->583) as usual.
+ The lane-owned loader census arm (lib.rs:13009) is re-aimed by
+ this lane to 4_893 per convention. Zero sibling pin/doc bytes
+ touched; corr lanes own heals.
+
+SIBLING DRIFT
+ None beyond the EXPECTED-RED census literals above.
