@@ -42,18 +42,14 @@
 mod tests {
     use crate::cap::capability::{CapRights, CapType, Capability};
     use crate::cap::cdt::CDT;
-    use crate::cap::space::{
-        CapabilitySpace, RootCspaceProfile, CLAIM_TEST_DEVICE_TREE,
-    };
+    use crate::cap::space::{CapabilitySpace, RootCspaceProfile, CLAIM_TEST_DEVICE_TREE};
     use crate::mm::address::PhysAddr;
     use crate::mm::pmm::PMM;
     use crate::mm::vmm;
     use crate::pci::ecam;
     use crate::platform::attributes::DeviceCapabilities;
-    use crate::platform::device_tree::{
-        DeviceId, DeviceTree, DeviceType, PlatformDevice,
-    };
     use crate::platform::device_tree::AuthorityGrantClass;
+    use crate::platform::device_tree::{DeviceId, DeviceTree, DeviceType, PlatformDevice};
     use crate::platform::interrupt::{InterruptSource, PciBdf};
     use crate::platform::ownership;
     use crate::source_pins::read_anchor;
@@ -243,7 +239,14 @@ mod tests {
         let (mut space, root, caller_cap) = fresh_space();
         install_door_mcfg();
         space
-            .device_claim(&caller_cap, packed(0, pci_claim_id(CLAIMED_BDF)), 0, 10, 0, 30)
+            .device_claim(
+                &caller_cap,
+                packed(0, pci_claim_id(CLAIMED_BDF)),
+                0,
+                10,
+                0,
+                30,
+            )
             .expect("claim succeeds");
         for slot in 10u64..16 {
             if let Some(cap) = space.test_slot_cap(root, slot as usize) {
@@ -262,10 +265,7 @@ mod tests {
     /// Vm + derived GuestMemory under the destination CNode (root slot
     /// 2); authority/vm/gmem at destination slots 4/5/8. Returns
     /// (gmem object id, gmem cptr, destination cnode id).
-    fn model_vm_family(
-        space: &mut CapabilitySpace,
-        root: u64,
-    ) -> (u64, u64, u64) {
+    fn model_vm_family(space: &mut CapabilitySpace, root: u64) -> (u64, u64, u64) {
         let destination = space.test_create_cnode(5).expect("destination CNode");
         space
             .test_insert_cap(
@@ -294,12 +294,7 @@ mod tests {
             )
             .expect("model vm create");
         space
-            .vm_derive_gmem(
-                crate::cnode_h(&*space, root),
-                dest_cptr(5),
-                2,
-                8,
-            )
+            .vm_derive_gmem(crate::cnode_h(&*space, root), dest_cptr(5), 2, 8)
             .expect("derive gmem");
         let gmem_id = space.test_slot_cap(destination, 8).unwrap().object_ref;
         (gmem_id, dest_cptr(8), destination)
@@ -325,7 +320,10 @@ mod tests {
         let gmem = space.gmem_object_mut(gmem_id).expect("gmem object");
         gmem.mappings.clear();
         for m in ivs {
-            gmem.mappings.push(*m).map_err(|_| "interval capacity").unwrap();
+            gmem.mappings
+                .push(*m)
+                .map_err(|_| "interval capacity")
+                .unwrap();
         }
     }
 
@@ -341,7 +339,8 @@ mod tests {
     }
 
     fn pos(hay: &str, needle: &str) -> usize {
-        hay.find(needle).unwrap_or_else(|| panic!("missing `{needle}`"))
+        hay.find(needle)
+            .unwrap_or_else(|| panic!("missing `{needle}`"))
     }
 
     // ── (a) The acceptance leg — claim-minted IoMem backing installs
@@ -381,7 +380,14 @@ mod tests {
         let pt = vmm::PageTableManager::new_for_process(PhysAddr::new(VSPACE_ROOT));
 
         let hpa = space
-            .sharedframe_map(root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), USER_VA, 0, RW_FLAGS)
+            .sharedframe_map(
+                root_h,
+                sf_cptr,
+                PhysAddr::new(VSPACE_ROOT),
+                USER_VA,
+                0,
+                RW_FLAGS,
+            )
             .expect("UC-backed install refused");
         assert_eq!(hpa, CLAIMED_WINDOW_PHYS, "RDX returned the wrong hpa");
         assert_eq!(
@@ -425,8 +431,12 @@ mod tests {
         let _cleanup = ClaimTablesCleanup;
         let (mut space, root, _cap) = fresh_space();
         let (gmem_id, gmem_cptr, destination) = model_vm_family(&mut space, root);
-        let _f4k = space.test_create_frame(root, F4K_SLOT).expect("4 KiB frame");
-        let _f4k_b = space.test_create_frame(root, F4K_SLOT_B).expect("4 KiB frame B");
+        let _f4k = space
+            .test_create_frame(root, F4K_SLOT)
+            .expect("4 KiB frame");
+        let _f4k_b = space
+            .test_create_frame(root, F4K_SLOT_B)
+            .expect("4 KiB frame B");
         let root_h = crate::cnode_h(&*space, root);
         rebuild_intervals(
             &mut space,
@@ -445,7 +455,14 @@ mod tests {
 
         // Page 0 — UC, strong-UC default.
         space
-            .sharedframe_map(root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), USER_VA, 0, RW_FLAGS)
+            .sharedframe_map(
+                root_h,
+                sf_cptr,
+                PhysAddr::new(VSPACE_ROOT),
+                USER_VA,
+                0,
+                RW_FLAGS,
+            )
             .expect("uc install");
         assert_eq!(pte_flags(VSPACE_ROOT, USER_VA), Some(PTE_UC_RW));
 
@@ -455,7 +472,12 @@ mod tests {
         // UC-backed installs).
         space
             .sharedframe_map(
-                root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), USER_VA2, 1, RW_FLAGS | WC,
+                root_h,
+                sf_cptr,
+                PhysAddr::new(VSPACE_ROOT),
+                USER_VA2,
+                1,
+                RW_FLAGS | WC,
             )
             .expect("wb install");
         assert_eq!(pte_flags(VSPACE_ROOT, USER_VA2), Some(PTE_RW));
@@ -516,14 +538,26 @@ mod tests {
         // 4 KiB install: resolves UC but no 12-bit object at the leaf
         // base — the frame-identity refusal.
         assert!(matches!(
-            space.sharedframe_map(root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), USER_VA, 0, RW_FLAGS),
+            space.sharedframe_map(
+                root_h,
+                sf_cptr,
+                PhysAddr::new(VSPACE_ROOT),
+                USER_VA,
+                0,
+                RW_FLAGS
+            ),
             Err(VmmError::InvalidMapping(_))
         ));
         // Huge install: resolves a uniform UC run but no 21-bit object
         // — same refusal class.
         assert!(matches!(
             space.sharedframe_map(
-                root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), VA_HUGE_UC, 0, HUGE_FLAG
+                root_h,
+                sf_cptr,
+                PhysAddr::new(VSPACE_ROOT),
+                VA_HUGE_UC,
+                0,
+                HUGE_FLAG
             ),
             Err(VmmError::InvalidMapping(_))
         ));
@@ -535,7 +569,9 @@ mod tests {
         // Mint the 2 MiB object the chunk names → the huge install
         // lands (granularity = the backing object's size_bits); a 4 KiB
         // install at an interior page still refuses — no 12-bit object.
-        space.test_create_frame_2m(root, F2M_SLOT).expect("2 MiB object");
+        space
+            .test_create_frame_2m(root, F2M_SLOT)
+            .expect("2 MiB object");
         let hpa = space
             .sharedframe_map(
                 root_h,
@@ -550,7 +586,12 @@ mod tests {
         assert_eq!(pte_flags(VSPACE_ROOT, VA_HUGE_UC), Some(PTE_UC_HUGE_RW));
         assert!(matches!(
             space.sharedframe_map(
-                root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), VA_HUGE_UC + HUGE, 512, RW_FLAGS
+                root_h,
+                sf_cptr,
+                PhysAddr::new(VSPACE_ROOT),
+                VA_HUGE_UC + HUGE,
+                512,
+                RW_FLAGS
             ),
             Err(VmmError::InvalidMapping(_))
         ));
@@ -560,19 +601,34 @@ mod tests {
         // vaddr — all refuse before resolution.
         assert!(matches!(
             space.sharedframe_map(
-                root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), USER_VA, 0, abi::FRAME_MAP_EXEC
+                root_h,
+                sf_cptr,
+                PhysAddr::new(VSPACE_ROOT),
+                USER_VA,
+                0,
+                abi::FRAME_MAP_EXEC
             ),
             Err(VmmError::InvalidArgument(_))
         ));
         assert!(matches!(
             space.sharedframe_map(
-                root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), USER_VA, 0, 1 << 5
+                root_h,
+                sf_cptr,
+                PhysAddr::new(VSPACE_ROOT),
+                USER_VA,
+                0,
+                1 << 5
             ),
             Err(VmmError::InvalidArgument(_))
         ));
         assert!(matches!(
             space.sharedframe_map(
-                root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), USER_VA, 2000, RW_FLAGS
+                root_h,
+                sf_cptr,
+                PhysAddr::new(VSPACE_ROOT),
+                USER_VA,
+                2000,
+                RW_FLAGS
             ),
             Err(VmmError::InvalidArgument(_))
         ));
@@ -580,13 +636,23 @@ mod tests {
         // unaligned window position, unaligned huge vaddr.
         assert!(matches!(
             space.sharedframe_map(
-                root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), VA_HUGE_UC, 1, HUGE_FLAG
+                root_h,
+                sf_cptr,
+                PhysAddr::new(VSPACE_ROOT),
+                VA_HUGE_UC,
+                1,
+                HUGE_FLAG
             ),
             Err(VmmError::InvalidArgument(_))
         ));
         assert!(matches!(
             space.sharedframe_map(
-                root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), VA_HUGE_UC + 4096, 0, HUGE_FLAG
+                root_h,
+                sf_cptr,
+                PhysAddr::new(VSPACE_ROOT),
+                VA_HUGE_UC + 4096,
+                0,
+                HUGE_FLAG
             ),
             Err(VmmError::InvalidArgument(_))
         ));
@@ -601,7 +667,9 @@ mod tests {
         let _cleanup = ClaimTablesCleanup;
         let (mut space, root, _cap) = fresh_space();
         let (gmem_id, gmem_cptr, _destination) = model_vm_family(&mut space, root);
-        space.test_create_frame_2m(root, F2M_SLOT).expect("2 MiB object");
+        space
+            .test_create_frame_2m(root, F2M_SLOT)
+            .expect("2 MiB object");
         let root_h = crate::cnode_h(&*space, root);
         // Half RAM, half UC — contiguous hpa run but the class flips
         // at page 256: the uniform-type conjunct refuses.
@@ -622,7 +690,12 @@ mod tests {
 
         assert!(matches!(
             space.sharedframe_map(
-                root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), VA_HUGE_UC, 0, HUGE_FLAG
+                root_h,
+                sf_cptr,
+                PhysAddr::new(VSPACE_ROOT),
+                VA_HUGE_UC,
+                0,
+                HUGE_FLAG
             ),
             Err(VmmError::InvalidMapping(_))
         ));
@@ -661,8 +734,12 @@ mod tests {
         let _cleanup = ClaimTablesCleanup;
         let (mut space, root, _cap) = fresh_space();
         let (gmem_id, gmem_cptr, destination) = model_vm_family(&mut space, root);
-        space.test_create_frame(root, F4K_SLOT).expect("4 KiB frame");
-        space.test_create_frame(root, F4K_SLOT_B).expect("4 KiB frame B");
+        space
+            .test_create_frame(root, F4K_SLOT)
+            .expect("4 KiB frame");
+        space
+            .test_create_frame(root, F4K_SLOT_B)
+            .expect("4 KiB frame B");
         let root_h = crate::cnode_h(&*space, root);
         rebuild_intervals(
             &mut space,
@@ -680,17 +757,31 @@ mod tests {
         vmm::register_vspace(PhysAddr::new(VSPACE_ROOT), root_h);
 
         space
-            .sharedframe_map(root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), USER_VA, 0, RW_FLAGS)
+            .sharedframe_map(
+                root_h,
+                sf_cptr,
+                PhysAddr::new(VSPACE_ROOT),
+                USER_VA,
+                0,
+                RW_FLAGS,
+            )
             .expect("uc install");
         space
             .sharedframe_map(
-                root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), USER_VA2, 1, RW_FLAGS | WC,
+                root_h,
+                sf_cptr,
+                PhysAddr::new(VSPACE_ROOT),
+                USER_VA2,
+                1,
+                RW_FLAGS | WC,
             )
             .expect("uc wc install");
 
         // Page 0 demotes RW→0: strong-UC kept.
         assert_eq!(
-            space.sharedframe_protect(root_h, sf_cptr, GPA_A, 0).expect("demote"),
+            space
+                .sharedframe_protect(root_h, sf_cptr, GPA_A, 0)
+                .expect("demote"),
             1
         );
         assert_eq!(pte_flags(VSPACE_ROOT, USER_VA), Some(PTE_UC_RO));
@@ -728,7 +819,9 @@ mod tests {
         let _cleanup = ClaimTablesCleanup;
         let (mut space, root, _cap) = fresh_space();
         let (gmem_id, gmem_cptr, _destination) = model_vm_family(&mut space, root);
-        space.test_create_frame(root, F4K_SLOT).expect("4 KiB frame");
+        space
+            .test_create_frame(root, F4K_SLOT)
+            .expect("4 KiB frame");
         let root_h = crate::cnode_h(&*space, root);
         rebuild_intervals(&mut space, gmem_id, &[iv(GPA_A, F4K_PHYS, 1, 12, true)]);
         space
@@ -738,7 +831,12 @@ mod tests {
         vmm::register_vspace(PhysAddr::new(VSPACE_ROOT), root_h);
         space
             .sharedframe_map(
-                root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), USER_VA, 0, RW_FLAGS | WC,
+                root_h,
+                sf_cptr,
+                PhysAddr::new(VSPACE_ROOT),
+                USER_VA,
+                0,
+                RW_FLAGS | WC,
             )
             .expect("uc wc install");
         // Demote RW→0 while keeping WC: PAT leaf stays WC.
@@ -757,7 +855,9 @@ mod tests {
         let _cleanup = ClaimTablesCleanup;
         let (mut space, root, _cap) = fresh_space();
         let (gmem_id, gmem_cptr, _destination) = model_vm_family(&mut space, root);
-        space.test_create_frame_2m(root, F2M_SLOT).expect("2 MiB object");
+        space
+            .test_create_frame_2m(root, F2M_SLOT)
+            .expect("2 MiB object");
         let root_h = crate::cnode_h(&*space, root);
         rebuild_intervals(&mut space, gmem_id, &[iv(GPA_A, F2M_PHYS, 512, 21, true)]);
         space
@@ -767,15 +867,25 @@ mod tests {
         vmm::register_vspace(PhysAddr::new(VSPACE_ROOT), root_h);
         space
             .sharedframe_map(
-                root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), VA_HUGE_UC, 0, HUGE_FLAG | RW_FLAGS,
+                root_h,
+                sf_cptr,
+                PhysAddr::new(VSPACE_ROOT),
+                VA_HUGE_UC,
+                0,
+                HUGE_FLAG | RW_FLAGS,
             )
             .expect("huge uc install");
         assert_eq!(
-            space.sharedframe_protect(root_h, sf_cptr, GPA_A, 0).expect("demote"),
+            space
+                .sharedframe_protect(root_h, sf_cptr, GPA_A, 0)
+                .expect("demote"),
             1
         );
         // Recorded word = demoted UC flags + the huge-leaf mark.
-        assert_eq!(pte_flags(VSPACE_ROOT, VA_HUGE_UC), Some(PTE_UC_RO | (1 << 7)));
+        assert_eq!(
+            pte_flags(VSPACE_ROOT, VA_HUGE_UC),
+            Some(PTE_UC_RO | (1 << 7))
+        );
     }
 
     // ── (e) Unmap sweeps UC installs identically.
@@ -789,7 +899,9 @@ mod tests {
         let _cleanup = ClaimTablesCleanup;
         let (mut space, root, _cap) = fresh_space();
         let (gmem_id, gmem_cptr, destination) = model_vm_family(&mut space, root);
-        let f4k = space.test_create_frame(root, F4K_SLOT).expect("4 KiB frame");
+        let f4k = space
+            .test_create_frame(root, F4K_SLOT)
+            .expect("4 KiB frame");
         let root_h = crate::cnode_h(&*space, root);
         rebuild_intervals(&mut space, gmem_id, &[iv(GPA_A, F4K_PHYS, 1, 12, true)]);
         space
@@ -800,7 +912,14 @@ mod tests {
         vmm::register_vspace(PhysAddr::new(VSPACE_ROOT), root_h);
         let pt = vmm::PageTableManager::new_for_process(PhysAddr::new(VSPACE_ROOT));
         space
-            .sharedframe_map(root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), USER_VA, 0, RW_FLAGS)
+            .sharedframe_map(
+                root_h,
+                sf_cptr,
+                PhysAddr::new(VSPACE_ROOT),
+                USER_VA,
+                0,
+                RW_FLAGS,
+            )
             .expect("uc install");
 
         assert_eq!(space.sharedframe_unmap(root_h, sf_cptr).expect("unmap"), 1);
@@ -831,7 +950,7 @@ mod tests {
             "h==first+i*4096&&u==first_uc",
             "windowextentisnotcontiguouslybackedbycommittedcoverage",
             "windowpageisnotbackedbycommittedcoverage",
-            "shared-framewindowisnotcoveredbycommittedguestmemory" /* Re-aim (merge-w5-sharedframe-uc-iomem): A-D1-7 class-blind message */,
+            "shared-framewindowisnotcoveredbycommittedguestmemory", /* Re-aim (merge-w5-sharedframe-uc-iomem): A-D1-7 class-blind message */
             "PageFlags::PAT_LARGE",
             "PageFlags::NO_CACHE",
             "PageFlags::WRITE_THROUGH",
@@ -846,10 +965,7 @@ mod tests {
             "f.size_bits()",
             "FRAME_OBJECT_SIZE_BITS_4K",
         ] {
-            assert!(
-                flat_space.contains(needle),
-                "cap/space.rs lost `{needle}`"
-            );
+            assert!(flat_space.contains(needle), "cap/space.rs lost `{needle}`");
         }
         // Ordering: the frame-identity consult still sits between
         // resolution and the record-capacity gates.
@@ -859,7 +975,10 @@ mod tests {
             &flat_space[s..e]
         };
         let resolve_at = pos(map, "resolve(gpa+i*4096)");
-        let identity_at = pos(map, "f.phys_base().as_u64()==hpa&&f.size_bits()==wanted_size_bits");
+        let identity_at = pos(
+            map,
+            "f.phys_base().as_u64()==hpa&&f.size_bits()==wanted_size_bits",
+        );
         let cap_at = pos(map, "has_install_capacity");
         assert!(resolve_at < identity_at && identity_at < cap_at);
 
@@ -886,11 +1005,11 @@ mod tests {
     #[test]
     fn tracker_census_and_bookkeeping() {
         let ledger = read_anchor(TRACKER);
-        let rows = ledger
-            .lines()
-            .filter(|line| line.starts_with("| "))
-            .count();
-        assert_eq!(rows, 565 /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w5-rights-narrowing): +3 rights-narrowing END rows */ /* Re-aim (corr-w5-sharedframe-uc-iomem): +rev END row, +corr END row, +tip rows at merge */, /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — fused lane END rows incl. corr-ipc-fase1 */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
+        assert_eq!(
+            rows,
+            576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */, /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w5-rights-narrowing): +3 rights-narrowing END rows */ /* Re-aim (corr-w5-sharedframe-uc-iomem): +rev END row, +corr END row, +tip rows at merge */
+            /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — fused lane END rows incl. corr-ipc-fase1 */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
             "TRACK-U `| ` census drifted"
         );
         let last_row = ledger
@@ -898,9 +1017,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .last()
             .expect("Track U row");
-        assert!(
-            last_row.starts_with("| w5-sharedframe-uc-iomem |") || successor_admits(last_row)
-        );
+        assert!(last_row.starts_with("| w5-sharedframe-uc-iomem |") || successor_admits(last_row));
 
         // kernel/src LoC census — +81 lines over the w4 tip (A-D1-7 UC
         // leg + protect per-install leaf flags + PAT_LARGE).
@@ -923,7 +1040,8 @@ mod tests {
         }
         assert_eq!(
             loc,
-           160_170 /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,170 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-corr-w9-native-halt-console): fused-tip recount */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr-iommu kernel legs fused at merged tip */ /* Re-aim (w7-linux-guest-init): +158 kernel/src LoC — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): 160_265 -> 160_153 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */ /* Re-aim (merge-w5-rights-narrowing): live recount at merged tip */ /* Re-aim (w5-sharedframe-rights-narrowing): +301 kernel/src LoC — A-D1-8 narrowing arm + bound ledger */, /* Re-aim (merge-w5-sharedframe-uc-iomem): live recount at merged tip 160_265 -> 160_265 */ /* Re-aim (corr-w5-sharedframe-uc-iomem): merged tip + corr space.rs legs */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (ipc-fase1): +1 file kernel/src/ipc/buffer.rs, +1_131 kernel/src LoC, +5 unsafe — IPC-FASE1 buffer/window/checked-ops/deposit-plan */ /* Re-aim (w9-native-halt-console): +186 kernel/src LoC — vm.rs inject doors + vmxrun 0x4016 consume */
+            161_091 /* Re-aim (merge-w13-guest-oom union): 160_188 -> 161_091 */, /* Re-aim (w13-guest-oom): kernel/src recount 160_170 -> 160_188 -- lane legs vm.rs (MAX_GMEM_MAPPINGS + map_leaf print), vmx.rs (pd-ps refusal print), syscall/mod.rs (OOM payload), cap/space.rs (probe-and-stop carve) */ /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,146 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-corr-w9-native-halt-console): fused-tip recount */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr-iommu kernel legs fused at merged tip */ /* Re-aim (w7-linux-guest-init): +158 kernel/src LoC — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): 160_265 -> 160_153 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */ /* Re-aim (merge-w5-rights-narrowing): live recount at merged tip */ /* Re-aim (w5-sharedframe-rights-narrowing): +301 kernel/src LoC — A-D1-8 narrowing arm + bound ledger */
+            /* Re-aim (merge-w5-sharedframe-uc-iomem): live recount at merged tip 160_265 -> 160_265 */ /* Re-aim (corr-w5-sharedframe-uc-iomem): merged tip + corr space.rs legs */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (ipc-fase1): +1 file kernel/src/ipc/buffer.rs, +1_131 kernel/src LoC, +5 unsafe — IPC-FASE1 buffer/window/checked-ops/deposit-plan */ /* Re-aim (w9-native-halt-console): +186 kernel/src LoC — vm.rs inject doors + vmxrun 0x4016 consume */
             "kernel/src LoC census drifted"
         );
 
@@ -951,8 +1069,7 @@ mod tests {
             .last()
             .unwrap();
         assert!(
-            last_mod == "pub mod r_w5_sharedframe_uc_iomem;"
-                || successor_admits(last_mod),
+            last_mod == "pub mod r_w5_sharedframe_uc_iomem;" || successor_admits(last_mod),
             "the lane mod decl is not at lib.rs END: {last_mod}"
         );
 

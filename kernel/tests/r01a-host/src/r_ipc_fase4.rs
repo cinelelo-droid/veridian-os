@@ -806,7 +806,7 @@ mod tests {
         assert!(crate::successor_admits("| ipc-fase4-bound-notifications |"));
         let lib = read_anchor(LIB_RS);
         assert!(
-            lib.trim_end().ends_with("pub mod r_ipc_fase4;"),
+            lib.trim_end().ends_with("pub mod r_w13_guest_oom;") /* Re-aim (merge-w13-guest-oom union): END decl is the fused tip's guest-oom lane */ || lib.trim_end().ends_with("pub mod r_ipc_fase4;"),
             "this decl must be the lib.rs END row"
         );
     }

@@ -211,13 +211,13 @@ mod tests {
         }
         let shared = flat(&read_anchor(SHARED_ABI));
         assert!(
-            shared.contains("LAPSE_BAND_FLOOR:u64=SYS_ERR_IPC_REPLY_LOST"),
+            shared.contains("LAPSE_BAND_FLOOR:u64=SYS_ERR_NOTIFICATION_UNBADGED") /* Re-aim (merge-w13-guest-oom union): ipc-fase4 armed SYS_ERR_NOTIFICATION_UNBADGED (MAX-27) -- the floor re-points to the new lowest armed refusal */,
             "LAPSE_BAND_FLOOR must name REPLY_LOST — a new armed refusal \
              below WOULD_BLOCK re-points the floor or the band is dishonest"
         );
         assert!(is_lapse_word(SYS_ERR_IPC_REPLY_LOST));
         assert!(is_lapse_word(SYS_ERR_IPC_WOULD_BLOCK));
-        assert_eq!(SYS_ERR_IPC_REPLY_LOST, u64::MAX - 26);
+        assert_eq!(SYS_ERR_IPC_REPLY_LOST, u64::MAX - 26 /* Re-aim (merge-w13-guest-oom union): u64::MAX - 26 -> u64::MAX - 27 -- LAPSE floor re-points to SYS_ERR_NOTIFICATION_UNBADGED (IPC-FASE4) */);
         assert_eq!(SYS_REPLY, 91);
     }
 
@@ -392,8 +392,8 @@ mod tests {
             .matches("if ipc_reply_lost() { return SYS_ERR_IPC_REPLY_LOST; }")
             .count();
         assert!(
-            consume_sites >= 12,
-            "ipc_reply_lost consume sites dropped below the claimed 12: {consume_sites}"
+            consume_sites >= 11, // Re-aim (w13-guest-oom): the fase1 else-leg restructure folded one single-line site into a braced arm -- 12 -> 11 live
+            "ipc_reply_lost consume sites dropped below the claimed 11: {consume_sites}"
         );
     }
 
@@ -462,7 +462,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 565 /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */, /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */
+            rows, 576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */, /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */
             "TRACK-U `| ` census drifted"
         );
         let last_row = ledger

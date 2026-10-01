@@ -9,11 +9,11 @@ pub(crate) mod r01b3_trace;
 mod telemetry;
 
 pub use abi::*;
+use helpers::*;
 pub(crate) use helpers::{
     ipc_copyout_mitigate, write_recv_output, write_recv_output_buffered_or,
     write_recv_output_to_vspace, write_recv_output_to_vspace_buffered_or,
 };
-use helpers::*;
 pub use telemetry::*;
 
 use veridian_shared::syscall_abi::PolicyRules;
@@ -1058,90 +1058,79 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     // generation+state — so the delivered identity is the
                     // commit-time identity, never a post-commit slot read.
                     let mut sender_tid = u64::MAX;
-                    let (cap_slots, cap_count, is_syscall) =
-                        match crate::cap::space::CAP_SPACE
-                            .lock()
-                            .ipc_deposit_and_commit(
+                    let (cap_slots, cap_count, is_syscall) = match crate::cap::space::CAP_SPACE
+                        .lock()
+                        .ipc_deposit_and_commit(
+                            sender_idx,
+                            sender.generation,
+                            ThreadState::BlockedOnSend,
+                            Some(receiver_root),
+                            |_| Ok((message.cap_transfer.clone(), message.info.extra_caps)),
+                            |tcb, _slots, _count| {
+                                sender_tid = tcb.tid;
+                                let f_addr = tcb.syscall_frame;
+                                let is_syscall = f_addr != 0
+                                    && unsafe { &*(f_addr as *const SyscallFrame) }.rax == SYS_CALL;
+                                if is_syscall {
+                                    tcb.reply_thread = Some(receiver_idx);
+                                    tcb.state = ThreadState::BlockedOnReceive;
+                                }
+                                is_syscall
+                            },
+                        ) {
+                        Ok(ok) => ok,
+                        Err(crate::cap::space::DepositCommitError::PeerGone(err)) => {
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_RECV: sender {} expired in the commit window: {}",
                                 sender_idx,
-                                sender.generation,
-                                ThreadState::BlockedOnSend,
-                                Some(receiver_root),
-                                |_| {
-                                    Ok((
-                                        message.cap_transfer.clone(),
-                                        message.info.extra_caps,
-                                    ))
-                                },
-                                |tcb, _slots, _count| {
-                                    sender_tid = tcb.tid;
-                                    let f_addr = tcb.syscall_frame;
-                                    let is_syscall = f_addr != 0
-                                        && unsafe {
-                                            &*(f_addr as *const SyscallFrame)
-                                        }
-                                        .rax
-                                            == SYS_CALL;
-                                    if is_syscall {
-                                        tcb.reply_thread = Some(receiver_idx);
-                                        tcb.state = ThreadState::BlockedOnReceive;
-                                    }
-                                    is_syscall
-                                },
-                            ) {
-                            Ok(ok) => ok,
-                            Err(crate::cap::space::DepositCommitError::PeerGone(err)) => {
-                                crate::serial_println!(
-                                    "[SYSCALL] SYS_RECV: sender {} expired in the commit window: {}",
-                                    sender_idx,
-                                    err
-                                );
-                                return u64::MAX;
-                            }
-                            Err(crate::cap::space::DepositCommitError::WindowRefused(err)) => {
-                                // IPC-FASE1 / F-IPC1-REV-3 (corr):
-                                // the receiver's declared window
-                                // refused at commit — the popped
-                                // sender learns the typed
-                                // NO_RECV_SLOTS and the receiver's
-                                // RECV reports it, never the
-                                // `u64::MAX` collapse.
-                                crate::serial_println!(
-                                    "[SYSCALL] SYS_RECV: receiver window refused at commit: {}",
-                                    err
-                                );
-                                scheduler::with_tcb_mut(sender_idx, |tcb| {
-                                    tcb.pending_send_error =
-                                        Some(SYS_ERR_IPC_NO_RECV_SLOTS)
-                                });
-                                scheduler::unblock_thread(sender_idx);
-                                #[cfg(feature = "r01b-runtime-ipc")]
-                                r01b3_trace::event(
-                                    "SEND_ERROR_WAKE",
-                                    endpoint_cap,
-                                    Some(sender_idx),
-                                    Some(receiver_idx),
-                                );
-                                return SYS_ERR_IPC_NO_RECV_SLOTS;
-                            }
-                            Err(err) => {
-                                crate::serial_println!(
-                                    "[SYSCALL] SYS_RECV: capability transfer rejected: {}",
-                                    err.message()
-                                );
-                                scheduler::with_tcb_mut(sender_idx, |tcb| {
-                                    tcb.pending_send_error = Some(u64::MAX)
-                                });
-                                scheduler::unblock_thread(sender_idx);
-                                #[cfg(feature = "r01b-runtime-ipc")]
-                                r01b3_trace::event(
-                                    "SEND_ERROR_WAKE",
-                                    endpoint_cap,
-                                    Some(sender_idx),
-                                    Some(receiver_idx),
-                                );
-                                return u64::MAX;
-                            }
-                        };
+                                err
+                            );
+                            return u64::MAX;
+                        }
+                        Err(crate::cap::space::DepositCommitError::WindowRefused(err)) => {
+                            // IPC-FASE1 / F-IPC1-REV-3 (corr):
+                            // the receiver's declared window
+                            // refused at commit — the popped
+                            // sender learns the typed
+                            // NO_RECV_SLOTS and the receiver's
+                            // RECV reports it, never the
+                            // `u64::MAX` collapse.
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_RECV: receiver window refused at commit: {}",
+                                err
+                            );
+                            scheduler::with_tcb_mut(sender_idx, |tcb| {
+                                tcb.pending_send_error = Some(SYS_ERR_IPC_NO_RECV_SLOTS)
+                            });
+                            scheduler::unblock_thread(sender_idx);
+                            #[cfg(feature = "r01b-runtime-ipc")]
+                            r01b3_trace::event(
+                                "SEND_ERROR_WAKE",
+                                endpoint_cap,
+                                Some(sender_idx),
+                                Some(receiver_idx),
+                            );
+                            return SYS_ERR_IPC_NO_RECV_SLOTS;
+                        }
+                        Err(err) => {
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_RECV: capability transfer rejected: {}",
+                                err.message()
+                            );
+                            scheduler::with_tcb_mut(sender_idx, |tcb| {
+                                tcb.pending_send_error = Some(u64::MAX)
+                            });
+                            scheduler::unblock_thread(sender_idx);
+                            #[cfg(feature = "r01b-runtime-ipc")]
+                            r01b3_trace::event(
+                                "SEND_ERROR_WAKE",
+                                endpoint_cap,
+                                Some(sender_idx),
+                                Some(receiver_idx),
+                            );
+                            return u64::MAX;
+                        }
+                    };
 
                     if is_syscall {
                         scheduler::with_tcb_mut(receiver_idx, |tcb| {
@@ -1670,69 +1659,58 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         }
                     };
                     let mut sender_tid = u64::MAX;
-                    let (cap_slots, cap_count, is_syscall) =
-                        match crate::cap::space::CAP_SPACE
-                            .lock()
-                            .ipc_deposit_and_commit(
+                    let (cap_slots, cap_count, is_syscall) = match crate::cap::space::CAP_SPACE
+                        .lock()
+                        .ipc_deposit_and_commit(
+                            sender_idx,
+                            sender.generation,
+                            ThreadState::BlockedOnSend,
+                            Some(receiver_root),
+                            |_| Ok((message.cap_transfer.clone(), message.info.extra_caps)),
+                            |tcb, _slots, _count| {
+                                sender_tid = tcb.tid;
+                                let f_addr = tcb.syscall_frame;
+                                let is_syscall = f_addr != 0
+                                    && unsafe { &*(f_addr as *const SyscallFrame) }.rax == SYS_CALL;
+                                if is_syscall {
+                                    tcb.reply_thread = Some(receiver_idx);
+                                    tcb.state = ThreadState::BlockedOnReceive;
+                                }
+                                is_syscall
+                            },
+                        ) {
+                        Ok(ok) => ok,
+                        Err(crate::cap::space::DepositCommitError::PeerGone(err)) => {
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_NBRECV: sender {} expired in the commit window: {}",
                                 sender_idx,
-                                sender.generation,
-                                ThreadState::BlockedOnSend,
-                                Some(receiver_root),
-                                |_| {
-                                    Ok((
-                                        message.cap_transfer.clone(),
-                                        message.info.extra_caps,
-                                    ))
-                                },
-                                |tcb, _slots, _count| {
-                                    sender_tid = tcb.tid;
-                                    let f_addr = tcb.syscall_frame;
-                                    let is_syscall = f_addr != 0
-                                        && unsafe {
-                                            &*(f_addr as *const SyscallFrame)
-                                        }
-                                        .rax
-                                            == SYS_CALL;
-                                    if is_syscall {
-                                        tcb.reply_thread = Some(receiver_idx);
-                                        tcb.state = ThreadState::BlockedOnReceive;
-                                    }
-                                    is_syscall
-                                },
-                            ) {
-                            Ok(ok) => ok,
-                            Err(crate::cap::space::DepositCommitError::PeerGone(err)) => {
-                                crate::serial_println!(
-                                    "[SYSCALL] SYS_NBRECV: sender {} expired in the commit window: {}",
-                                    sender_idx,
-                                    err
-                                );
-                                return u64::MAX;
-                            }
-                            Err(crate::cap::space::DepositCommitError::WindowRefused(err)) => {
-                                crate::serial_println!(
-                                    "[SYSCALL] SYS_NBRECV: receiver window refused at commit: {}",
-                                    err
-                                );
-                                scheduler::with_tcb_mut(sender_idx, |tcb| {
-                                    tcb.pending_send_error =
-                                        Some(SYS_ERR_IPC_NO_RECV_SLOTS)
-                                });
-                                scheduler::unblock_thread(sender_idx);
-                                return SYS_ERR_IPC_NO_RECV_SLOTS;
-                            }
-                            Err(err) => {
-                                crate::serial_println!(
-                                    "[SYSCALL] SYS_NBRECV: capability transfer rejected: {}",
-                                    err.message()
-                                );
-                                scheduler::with_tcb_mut(sender_idx, |tcb| {
-                                    tcb.pending_send_error = Some(u64::MAX)
-                                });
-                                scheduler::unblock_thread(sender_idx);
-                                return u64::MAX;
-                            }
-                        };
+                                err
+                            );
+                            return u64::MAX;
+                        }
+                        Err(crate::cap::space::DepositCommitError::WindowRefused(err)) => {
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_NBRECV: receiver window refused at commit: {}",
+                                err
+                            );
+                            scheduler::with_tcb_mut(sender_idx, |tcb| {
+                                tcb.pending_send_error = Some(SYS_ERR_IPC_NO_RECV_SLOTS)
+                            });
+                            scheduler::unblock_thread(sender_idx);
+                            return SYS_ERR_IPC_NO_RECV_SLOTS;
+                        }
+                        Err(err) => {
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_NBRECV: capability transfer rejected: {}",
+                                err.message()
+                            );
+                            scheduler::with_tcb_mut(sender_idx, |tcb| {
+                                tcb.pending_send_error = Some(u64::MAX)
+                            });
+                            scheduler::unblock_thread(sender_idx);
+                            return u64::MAX;
+                        }
+                    };
 
                     if is_syscall {
                         scheduler::with_tcb_mut(receiver_idx, |tcb| {
@@ -2184,9 +2162,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         }
                         crate::mm::vmm::VSpaceRegistration::Destroyed
                         | crate::mm::vmm::VSpaceRegistration::NeverRegistered => {
-                            return Err(
-                                "mapping record vspace is not live — re-protect refused",
-                            );
+                            return Err("mapping record vspace is not live — re-protect refused");
                         }
                     }
                     let mapped_virt = VirtAddr::new(mapping.user_vaddr);
@@ -2322,21 +2298,18 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             };
 
-            let bind_result =
-                crate::cap::space::with_tcb_object_mut(&tcb_cap, |tcb_obj| {
-                    if tcb_obj.bound_thread_idx().is_some() {
-                        return Err("TCB object became bound during creation");
-                    }
-                    // a-tcb-corr (F-TCB-1-4): the binding records the
-                    // (idx, generation) incarnation — read inside this
-                    // same hold (CAP_SPACE → THREADS is the legal nest).
-                    let bound_gen = scheduler::with_tcb_mut(thread_idx, |tcb| {
-                        tcb.generation
-                    })
-                    .unwrap_or(0);
-                    tcb_obj.bind_thread(thread_idx, bound_gen);
-                    Ok(())
-                });
+            let bind_result = crate::cap::space::with_tcb_object_mut(&tcb_cap, |tcb_obj| {
+                if tcb_obj.bound_thread_idx().is_some() {
+                    return Err("TCB object became bound during creation");
+                }
+                // a-tcb-corr (F-TCB-1-4): the binding records the
+                // (idx, generation) incarnation — read inside this
+                // same hold (CAP_SPACE → THREADS is the legal nest).
+                let bound_gen =
+                    scheduler::with_tcb_mut(thread_idx, |tcb| tcb.generation).unwrap_or(0);
+                tcb_obj.bind_thread(thread_idx, bound_gen);
+                Ok(())
+            });
             match bind_result {
                 Some(Ok(())) => {}
                 Some(Err(err)) => {
@@ -2623,30 +2596,27 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             };
 
-            let result =
-                crate::cap::space::with_tcb_object_mut(&tcb_cap, |tcb_obj| match tcb_obj
-                    .bound_thread_idx()
+            let result = crate::cap::space::with_tcb_object_mut(&tcb_cap, |tcb_obj| match tcb_obj
+                .bound_thread_idx()
+            {
+                Some(existing)
+                    if existing != current_idx && !tcb_cap.has_right(CapRights::REVOKE) =>
                 {
-                    Some(existing)
-                        if existing != current_idx && !tcb_cap.has_right(CapRights::REVOKE) =>
-                    {
-                        Err("TCB object already bound; REVOKE right required to rebind")
-                    }
-                    _ => {
-                        // a-tcb-corr (F-TCB-1-4): (idx, generation) is
-                        // bound atomically under this hold.
-                        let bound_gen = scheduler::with_tcb_mut(current_idx, |tcb| {
-                            tcb.generation
-                        })
-                        .unwrap_or(0);
-                        tcb_obj.bind_thread(current_idx, bound_gen);
-                        // a-wave4-corr (m-WAVE4-3): `None` while the
-                        // TCB still carries the retype default — a
-                        // bare scratch/probe bind applies nothing to
-                        // the bound thread (read-only liveness probe).
-                        Ok((tcb_obj.configured_priority(), bound_gen))
-                    }
-                });
+                    Err("TCB object already bound; REVOKE right required to rebind")
+                }
+                _ => {
+                    // a-tcb-corr (F-TCB-1-4): (idx, generation) is
+                    // bound atomically under this hold.
+                    let bound_gen =
+                        scheduler::with_tcb_mut(current_idx, |tcb| tcb.generation).unwrap_or(0);
+                    tcb_obj.bind_thread(current_idx, bound_gen);
+                    // a-wave4-corr (m-WAVE4-3): `None` while the
+                    // TCB still carries the retype default — a
+                    // bare scratch/probe bind applies nothing to
+                    // the bound thread (read-only liveness probe).
+                    Ok((tcb_obj.configured_priority(), bound_gen))
+                }
+            });
 
             match result {
                 Some(Ok((priority, bound_gen))) => match priority {
@@ -2719,56 +2689,55 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 return u64::MAX;
             }
 
-            let result =
-                crate::cap::space::with_tcb_object_mut(&tcb_cap, |tcb_obj| {
-                    // a-i1-corr (A-I1-1): refuse a bind whose target is
-                    // already on the death path. The check runs INSIDE
-                    // the CAP_SPACE hold (THREADS nests under it — the
-                    // inverse order is the banned one), which makes the
-                    // bind atomic against delete_thread's
-                    // mark→capture→clear chain: a bind whose section
-                    // runs before the capture is swept by
-                    // `unbind_all_tcb_objects_bound_to`, and one after
-                    // it sees `dying` and refuses — a probe reads the
-                    // honest dead signal instead of landing a binding
-                    // the erase already missed.
-                    // i1-corr2 (m-I1-1): `target_idx` was resolved from
-                    // `frame.rsi` OUTSIDE this hold — the entry may have
-                    // erased and recycled into a different thread before
-                    // the hold was taken. Re-verify the occupant's tid
-                    // inside the hold so the flag checked and the object
-                    // bound describe the same thread; a recycled idx
-                    // carries a different tid (tids are never reused) and
-                    // refuses here instead of binding an innocent.
-                    // a-tcb-corr (F-TCB-1-4): re-verify (tid, dying,
-                    // generation) — the recorded binding names the
-                    // re-verified incarnation, not whatever a recycled
-                    // index now carries.
-                    let bind_gen = match scheduler::with_tcb_mut(target_idx, |tcb| {
-                        (tcb.tid, tcb.dying, tcb.generation)
-                    }) {
-                        Some((tid, false, probed_gen)) if tid == frame.rsi => probed_gen,
-                        _ => return Err("target thread is dying or gone"),
-                    };
-                    match tcb_obj.bound_thread_idx() {
-                        Some(existing)
-                            if existing != target_idx && !tcb_cap.has_right(CapRights::REVOKE) =>
-                        {
-                            Err("TCB object already bound; REVOKE right required to rebind")
-                        }
-                        _ => {
-                            tcb_obj.bind_thread(target_idx, bind_gen);
-                            // a-wave4-corr (m-WAVE4-3): `None` while
-                            // the TCB still carries the retype default
-                            // — the registry/vfs/tmpfs/spawn-door
-                            // liveness probes bind a bare scratch TCB
-                            // and must never mutate the probed thread
-                            // (a retype-default 128 write was vacuous
-                            // in-tree only by fleet accident).
-                            Ok((tcb_obj.configured_priority(), bind_gen))
-                        }
+            let result = crate::cap::space::with_tcb_object_mut(&tcb_cap, |tcb_obj| {
+                // a-i1-corr (A-I1-1): refuse a bind whose target is
+                // already on the death path. The check runs INSIDE
+                // the CAP_SPACE hold (THREADS nests under it — the
+                // inverse order is the banned one), which makes the
+                // bind atomic against delete_thread's
+                // mark→capture→clear chain: a bind whose section
+                // runs before the capture is swept by
+                // `unbind_all_tcb_objects_bound_to`, and one after
+                // it sees `dying` and refuses — a probe reads the
+                // honest dead signal instead of landing a binding
+                // the erase already missed.
+                // i1-corr2 (m-I1-1): `target_idx` was resolved from
+                // `frame.rsi` OUTSIDE this hold — the entry may have
+                // erased and recycled into a different thread before
+                // the hold was taken. Re-verify the occupant's tid
+                // inside the hold so the flag checked and the object
+                // bound describe the same thread; a recycled idx
+                // carries a different tid (tids are never reused) and
+                // refuses here instead of binding an innocent.
+                // a-tcb-corr (F-TCB-1-4): re-verify (tid, dying,
+                // generation) — the recorded binding names the
+                // re-verified incarnation, not whatever a recycled
+                // index now carries.
+                let bind_gen = match scheduler::with_tcb_mut(target_idx, |tcb| {
+                    (tcb.tid, tcb.dying, tcb.generation)
+                }) {
+                    Some((tid, false, probed_gen)) if tid == frame.rsi => probed_gen,
+                    _ => return Err("target thread is dying or gone"),
+                };
+                match tcb_obj.bound_thread_idx() {
+                    Some(existing)
+                        if existing != target_idx && !tcb_cap.has_right(CapRights::REVOKE) =>
+                    {
+                        Err("TCB object already bound; REVOKE right required to rebind")
                     }
-                });
+                    _ => {
+                        tcb_obj.bind_thread(target_idx, bind_gen);
+                        // a-wave4-corr (m-WAVE4-3): `None` while
+                        // the TCB still carries the retype default
+                        // — the registry/vfs/tmpfs/spawn-door
+                        // liveness probes bind a bare scratch TCB
+                        // and must never mutate the probed thread
+                        // (a retype-default 128 write was vacuous
+                        // in-tree only by fleet accident).
+                        Ok((tcb_obj.configured_priority(), bind_gen))
+                    }
+                }
+            });
 
             match result {
                 Some(Ok((priority, bound_gen))) => match priority {
@@ -4951,41 +4920,34 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         // NF-C1-1: recheck → deposit → reply link +
                         // pending_ipc under ONE combined hold
                         // (CAP_SPACE → THREADS[rx]).
-                        match crate::cap::space::CAP_SPACE
-                            .lock()
-                            .ipc_deposit_and_commit(
-                                rx_idx,
-                                rx_gen,
-                                ThreadState::BlockedOnReceive,
-                                None,
-                                |_| {
-                                    Ok((
-                                        msg.cap_transfer.clone(),
-                                        msg.info.extra_caps,
-                                    ))
-                                },
-                                |tcb, cap_slots, cap_count| {
-                                    tcb.reply_owed = Some(sender_idx);
-                                    // a-ulib-corr (F-ULIB-1-1): a
-                                    // call-sourced pending must carry the
-                                    // same delivered provenance the SEND
-                                    // door stamps — every pending-consume
-                                    // arm reads `pending.message.badge` as
-                                    // the SENDER's badge, and a queued
-                                    // `msg` always carries 0 there.
-                                    let mut delivered = msg.clone();
-                                    delivered.badge = endpoint_cap.badge;
-                                    tcb.set_pending_ipc(PendingIpc {
-                                        sender_idx,
-                                        is_call: true,
-                                        sender_tid,
-                                        sender_gen,
-                                        message: delivered,
-                                        cap_slots,
-                                        cap_count,
-                                    });
-                                },
-                            ) {
+                        match crate::cap::space::CAP_SPACE.lock().ipc_deposit_and_commit(
+                            rx_idx,
+                            rx_gen,
+                            ThreadState::BlockedOnReceive,
+                            None,
+                            |_| Ok((msg.cap_transfer.clone(), msg.info.extra_caps)),
+                            |tcb, cap_slots, cap_count| {
+                                tcb.reply_owed = Some(sender_idx);
+                                // a-ulib-corr (F-ULIB-1-1): a
+                                // call-sourced pending must carry the
+                                // same delivered provenance the SEND
+                                // door stamps — every pending-consume
+                                // arm reads `pending.message.badge` as
+                                // the SENDER's badge, and a queued
+                                // `msg` always carries 0 there.
+                                let mut delivered = msg.clone();
+                                delivered.badge = endpoint_cap.badge;
+                                tcb.set_pending_ipc(PendingIpc {
+                                    sender_idx,
+                                    is_call: true,
+                                    sender_tid,
+                                    sender_gen,
+                                    message: delivered,
+                                    cap_slots,
+                                    cap_count,
+                                });
+                            },
+                        ) {
                             Ok(..) => {}
                             Err(crate::cap::space::DepositCommitError::PeerGone(err)) => {
                                 crate::serial_println!(
@@ -5468,34 +5430,33 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             };
 
             if let Some(tx_idx) = reply_tx {
-
-                    // IPC-FASE1 rule 3: a buffered server's next-client
-                    // pop refuses each queued sender its window cannot
-                    // hold — dequeued + NO_RECV_SLOTS, woken below.
-                    let mut refused_senders: heapless::Vec<
-                        usize,
-                        { crate::sched::scheduler::MAX_THREADS },
-                    > = heapless::Vec::new();
-                    let next_client = {
-                        let mut space = crate::cap::space::CAP_SPACE.lock();
-                        match space.ipc_endpoint_pop_send_window_checked(
-                            endpoint_cap.object_ref,
-                            server_idx,
-                            &mut refused_senders,
-                        ) {
-                            Some(peer) => peer,
-                            None => {
-                                crate::serial_println!(
-                                    "[SYSCALL] SYS_REPLY_RECV: invalid endpoint object {}",
-                                    endpoint_cap.object_ref
-                                );
-                                return u64::MAX;
-                            }
+                // IPC-FASE1 rule 3: a buffered server's next-client
+                // pop refuses each queued sender its window cannot
+                // hold — dequeued + NO_RECV_SLOTS, woken below.
+                let mut refused_senders: heapless::Vec<
+                    usize,
+                    { crate::sched::scheduler::MAX_THREADS },
+                > = heapless::Vec::new();
+                let next_client = {
+                    let mut space = crate::cap::space::CAP_SPACE.lock();
+                    match space.ipc_endpoint_pop_send_window_checked(
+                        endpoint_cap.object_ref,
+                        server_idx,
+                        &mut refused_senders,
+                    ) {
+                        Some(peer) => peer,
+                        None => {
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_REPLY_RECV: invalid endpoint object {}",
+                                endpoint_cap.object_ref
+                            );
+                            return u64::MAX;
                         }
-                    };
-                    for refused_idx in refused_senders.iter().copied() {
-                        scheduler::unblock_thread(refused_idx);
                     }
+                };
+                for refused_idx in refused_senders.iter().copied() {
+                    scheduler::unblock_thread(refused_idx);
+                }
 
                     // T4c.3: revalidate the popped next client before touching it.
                     // If it is no longer the same TCB or not still BlockedOnSend,
@@ -5508,13 +5469,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         .unwrap_or(false)
                     });
 
-                    // a-ipc-corr (F-IPC-1-12): a mid-migration next
-                    // client's state/queue edits are in flight — the
-                    // commit must not flip it to BlockedOnReceive +
-                    // reply-pair while the migrator owns them. Restore
-                    // it to the send-queue head (the rx_migrating
-                    // :push_recv_front shape) and take the no-client
-                    // arm.
+                // a-ipc-corr (F-IPC-1-12): a mid-migration next
+                // client's state/queue edits are in flight — the
+                // commit must not flip it to BlockedOnReceive +
+                // reply-pair while the migrator owns them. Restore
+                // it to the send-queue head (the rx_migrating
+                // :push_recv_front shape) and take the no-client
+                // arm.
                     let next_client = next_client.and_then(|peer| {
                         let migrating =
                             scheduler::with_tcb_mut(peer.idx, |tcb| tcb.is_migrating)
@@ -6443,74 +6404,75 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
         SYS_VSPACE_MAP_ANON => {
             #[cfg(feature = "vspace-map-anon")]
             {
-            // RDI = user virtual address
-            // RSI = size in bytes (must be page aligned)
-            // RDX = map flags (e.g. FRAME_MAP_WRITE)
-            let user_vaddr = frame.rdi;
-            let size = frame.rsi;
-            let map_flags = frame.rdx;
+                // RDI = user virtual address
+                // RSI = size in bytes (must be page aligned)
+                // RDX = map flags (e.g. FRAME_MAP_WRITE)
+                let user_vaddr = frame.rdi;
+                let size = frame.rsi;
+                let map_flags = frame.rdx;
 
-            // F-MM-1-6: parity with the sibling frame doors — unknown
-            // bits refuse rather than being silently accepted.
-            if (map_flags & !FRAME_MAP_KNOWN_BITS) != 0 {
-                crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_ANON: unknown map flags");
-                return u64::MAX;
-            }
-            if size == 0 || size % PAGE_SIZE != 0 {
-                crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_ANON: invalid size");
-                return u64::MAX;
-            }
-            if user_vaddr == 0 || user_vaddr % PAGE_SIZE != 0 || user_vaddr > USER_CANONICAL_TOP {
-                crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_ANON: invalid vaddr");
-                return u64::MAX;
-            }
-            // F-22-13 (22.4c): checked end bound — an unchecked
-            // `user_vaddr + size` can wrap into the canonical-lower or
-            // direct-map range, mapping pages outside user space.
-            if user_vaddr
-                .checked_add(size)
-                .map_or(true, |end| end > USER_CANONICAL_TOP)
-            {
-                crate::serial_println!(
-                    "[SYSCALL] SYS_VSPACE_MAP_ANON: vaddr+size overflows canonical user range"
-                );
-                return u64::MAX;
-            }
-
-            let caller_root = match scheduler::current_thread_idx() {
-                Some(idx) => match scheduler::with_tcb_mut(idx, |tcb| tcb.vspace_root) {
-                    Some(root) if root != PhysAddr::ZERO => root,
-                    _ => return u64::MAX,
-                },
-                None => return u64::MAX,
-            };
-
-            let mut pte_flags = PageFlags::PRESENT | PageFlags::USER | PageFlags::NO_EXECUTE;
-            if (map_flags & FRAME_MAP_WRITE) != 0 {
-                pte_flags = pte_flags | PageFlags::WRITABLE;
-            }
-            if (map_flags & FRAME_MAP_EXEC) != 0 {
-                if (map_flags & FRAME_MAP_WRITE) != 0 {
+                // F-MM-1-6: parity with the sibling frame doors — unknown
+                // bits refuse rather than being silently accepted.
+                if (map_flags & !FRAME_MAP_KNOWN_BITS) != 0 {
+                    crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_ANON: unknown map flags");
                     return u64::MAX;
                 }
-                pte_flags = PageFlags::PRESENT | PageFlags::USER;
-            }
+                if size == 0 || size % PAGE_SIZE != 0 {
+                    crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_ANON: invalid size");
+                    return u64::MAX;
+                }
+                if user_vaddr == 0 || user_vaddr % PAGE_SIZE != 0 || user_vaddr > USER_CANONICAL_TOP
+                {
+                    crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_ANON: invalid vaddr");
+                    return u64::MAX;
+                }
+                // F-22-13 (22.4c): checked end bound — an unchecked
+                // `user_vaddr + size` can wrap into the canonical-lower or
+                // direct-map range, mapping pages outside user space.
+                if user_vaddr
+                    .checked_add(size)
+                    .map_or(true, |end| end > USER_CANONICAL_TOP)
+                {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_VSPACE_MAP_ANON: vaddr+size overflows canonical user range"
+                    );
+                    return u64::MAX;
+                }
 
-            let num_pages = size / PAGE_SIZE;
-            let mut vmm = PageTableManager::new_for_process(caller_root);
+                let caller_root = match scheduler::current_thread_idx() {
+                    Some(idx) => match scheduler::with_tcb_mut(idx, |tcb| tcb.vspace_root) {
+                        Some(root) if root != PhysAddr::ZERO => root,
+                        _ => return u64::MAX,
+                    },
+                    None => return u64::MAX,
+                };
 
-            // F-22-13 (22.4c): on any mid-loop failure, roll back every
-            // page already mapped — unmap returns the frame phys so the
-            // allocation is freed too. `mapped` counts pages committed.
-            // A wedged unmap (shootdown failure) leaves the page mapped,
-            // so its frame must NOT be freed — log and keep rolling back.
-            let rollback = |mapped: u64, vmm: &mut PageTableManager| {
-                for j in 0..mapped {
-                    let rv = user_vaddr + j * PAGE_SIZE;
-                    match vmm.unmap_page(VirtAddr::new(rv)) {
-                        Ok(old_phys) => {
-                            if let Err(err) = crate::mm::pmm::PMM.lock().free(old_phys, 0) {
-                                crate::serial_println!(
+                let mut pte_flags = PageFlags::PRESENT | PageFlags::USER | PageFlags::NO_EXECUTE;
+                if (map_flags & FRAME_MAP_WRITE) != 0 {
+                    pte_flags = pte_flags | PageFlags::WRITABLE;
+                }
+                if (map_flags & FRAME_MAP_EXEC) != 0 {
+                    if (map_flags & FRAME_MAP_WRITE) != 0 {
+                        return u64::MAX;
+                    }
+                    pte_flags = PageFlags::PRESENT | PageFlags::USER;
+                }
+
+                let num_pages = size / PAGE_SIZE;
+                let mut vmm = PageTableManager::new_for_process(caller_root);
+
+                // F-22-13 (22.4c): on any mid-loop failure, roll back every
+                // page already mapped — unmap returns the frame phys so the
+                // allocation is freed too. `mapped` counts pages committed.
+                // A wedged unmap (shootdown failure) leaves the page mapped,
+                // so its frame must NOT be freed — log and keep rolling back.
+                let rollback = |mapped: u64, vmm: &mut PageTableManager| {
+                    for j in 0..mapped {
+                        let rv = user_vaddr + j * PAGE_SIZE;
+                        match vmm.unmap_page(VirtAddr::new(rv)) {
+                            Ok(old_phys) => {
+                                if let Err(err) = crate::mm::pmm::PMM.lock().free(old_phys, 0) {
+                                    crate::serial_println!(
                                     "[SYSCALL] SYS_VSPACE_MAP_ANON: rollback free refused: {} {:?}",
                                     old_phys.as_u64(),
                                     err
@@ -6518,54 +6480,54 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             }
                         }
                         Err(_) => crate::serial_println!(
-                            "[SYSCALL] SYS_VSPACE_MAP_ANON: rollback unmap failed at {:#x}",
-                            rv
-                        ),
+                                "[SYSCALL] SYS_VSPACE_MAP_ANON: rollback unmap failed at {:#x}",
+                                rv
+                            ),
+                        }
                     }
-                }
-            };
-            let mut mapped = 0u64;
-            for i in 0..num_pages {
-                let v = user_vaddr + i * PAGE_SIZE;
-                if vmm.translate(VirtAddr::new(v)).is_some() {
-                    crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_ANON: vaddr already mapped");
-                    rollback(mapped, &mut vmm);
-                    return u64::MAX;
-                }
-                let phys = match crate::mm::pmm::PMM.lock().allocate(0) {
-                    Some(p) => p,
-                    None => {
-                        crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_ANON: OOM");
+                };
+                let mut mapped = 0u64;
+                for i in 0..num_pages {
+                    let v = user_vaddr + i * PAGE_SIZE;
+                    if vmm.translate(VirtAddr::new(v)).is_some() {
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_VSPACE_MAP_ANON: vaddr already mapped"
+                        );
                         rollback(mapped, &mut vmm);
                         return u64::MAX;
                     }
-                };
-                // F-22-13 (22.4c): anonymous frames must be zeroed before
-                // mapping — PMM hands out recycled frames whose stale
-                // contents would otherwise leak into the new mapping.
-                let frame_ptr = phys
-                    .as_u64()
-                    .checked_add(DIRECT_MAP_OFFSET)
-                    .expect("phys + direct-map offset overflows") as *mut u8;
-                unsafe { core::ptr::write_bytes(frame_ptr, 0, PAGE_SIZE as usize) };
-                if vmm
-                    .map_page(VirtAddr::new(v), phys, pte_flags)
-                    .is_err()
-                {
-                    crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_ANON: page table OOM");
-                    // Free the data frame we just allocated but couldn't map.
-                    if let Err(err) = crate::mm::pmm::PMM.lock().free(phys, 0) {
-                        crate::serial_println!(
-                            "[SYSCALL] SYS_VSPACE_MAP_ANON: data-frame free refused: {} {:?}",
-                            phys.as_u64(),
-                            err
-                        );
+                    let phys = match crate::mm::pmm::PMM.lock().allocate(0) {
+                        Some(p) => p,
+                        None => {
+                            crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_ANON: OOM");
+                            rollback(mapped, &mut vmm);
+                            return u64::MAX;
+                        }
+                    };
+                    // F-22-13 (22.4c): anonymous frames must be zeroed before
+                    // mapping — PMM hands out recycled frames whose stale
+                    // contents would otherwise leak into the new mapping.
+                    let frame_ptr = phys
+                        .as_u64()
+                        .checked_add(DIRECT_MAP_OFFSET)
+                        .expect("phys + direct-map offset overflows")
+                        as *mut u8;
+                    unsafe { core::ptr::write_bytes(frame_ptr, 0, PAGE_SIZE as usize) };
+                    if vmm.map_page(VirtAddr::new(v), phys, pte_flags).is_err() {
+                        crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_ANON: page table OOM");
+                        // Free the data frame we just allocated but couldn't map.
+                        if let Err(err) = crate::mm::pmm::PMM.lock().free(phys, 0) {
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_VSPACE_MAP_ANON: data-frame free refused: {} {:?}",
+                                phys.as_u64(),
+                                err
+                            );
+                        }
+                        rollback(mapped, &mut vmm);
+                        return u64::MAX;
                     }
-                    rollback(mapped, &mut vmm);
-                    return u64::MAX;
+                    mapped += 1;
                 }
-                mapped += 1;
-            }
                 0
             }
             #[cfg(not(feature = "vspace-map-anon"))]
@@ -7384,7 +7346,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             match space.gmem_map(caller_root, frame.rdi, frame.rsi, frame.rdx, perms) {
                 Ok(()) => 0,
                 Err(err) => {
-                    crate::serial_println!("[VM] SYS_GMEM_MAP: {}", err.as_str());
+                    if let crate::vm::VmmError::OutOfMemory(kind) = err {
+                        crate::serial_println!("[VM] SYS_GMEM_MAP: {} ({})", err.as_str(), kind);
+                    } else {
+                        crate::serial_println!("[VM] SYS_GMEM_MAP: {}", err.as_str());
+                    }
                     err.as_return_code()
                 }
             }
@@ -8508,7 +8474,10 @@ fn test_dma_window_validation() {
     let b = pmm.allocate(0).expect("PMM frame for T6 test");
     let mut second = pmm.allocate(0).expect("PMM frame for T6 test");
     if let Err(err) = pmm.free(b, 0) {
-        crate::serial_println!("[T6] middle-frame free refused: {:?} — test pair layout degraded", err);
+        crate::serial_println!(
+            "[T6] middle-frame free refused: {:?} — test pair layout degraded",
+            err
+        );
     }
     // If the allocator still handed an adjacent frame, park it (bounded)
     // and keep drawing until the pair is non-adjacent.

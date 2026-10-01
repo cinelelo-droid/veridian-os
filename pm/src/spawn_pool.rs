@@ -40,8 +40,9 @@
 //!   * `1065..1129` — the U5-vintage pool territory: freed by the U11
 //!     relocation, briefly the shell's stage span at `1065..1128`
 //!     (a-urt-corr), then surveyed vacant again when U.20's demand
-//!     65 didn't fit and the shell moved to `1340..1409`; the tmpfs
-//!     band at `1130..1199` beside it is untouched);
+//!     65 didn't fit and the shell moved to `1340..1409`; w13-guest-oom
+//!     claimed `1065..1112` of it for the agent-mem pool extension
+//!     (the tmpfs band at `1130..1199` beside it is untouched);
 //!   * `3760 + i*32` — program `i`'s band: `+0` child root-CNode cap,
 //!     `+1` child TCB cap, `+2` the declared anchor base (unconsumed —
 //!     claims-free specs mint no anchors, the field keeps the spec
@@ -118,8 +119,10 @@ pub const SPAWN_DOOR_PROBE_TCB_SLOT: u64 = 944;
 /// the shell's U8-vintage staging window (3700..3760 — vacated
 /// again at U.20 and returned to the free span). The old territory
 /// `1065..1129` was re-surveyed for the shell's U.20 window and
-/// stays vacant (a slot short of the demand — the 1340..1409 band
-/// above the transient rodata windows owns it; the window is now
+/// stayed vacant until w13-guest-oom claimed `1065..1112` for the
+/// agent-mem pool extension (a slot short of the demand — the
+/// 1340..1409 band above the transient rodata windows owns it; the
+/// window is now
 /// 1340..1423 at U.35's demand 83, then
 /// 1340..1424 at the g23+g22-r2-corr merged demand 84, then
 /// 1340..1425 at U.36's trap/getopts demand 85, then

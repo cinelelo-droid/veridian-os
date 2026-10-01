@@ -333,8 +333,8 @@ mod tests {
 
         // A non-mergeable commit on the same full tracker still fails
         // closed — the probe gpa sits past the (cap-sized) singles run.
-        space.test_create_frame(root, 200).expect("overflow frame");
-        let overflow = space.gmem_map(root_h, gmem_cptr, 200, 0x400_0000, 1);
+        space.test_create_frame(root, 232).expect("overflow frame");
+        let overflow = space.gmem_map(root_h, gmem_cptr, 232, 0x400_0000, 1);
         assert!(matches!(overflow, Err(VmmError::OutOfMemory(_))), "overflow commit returned {:?}", overflow);
     }
 

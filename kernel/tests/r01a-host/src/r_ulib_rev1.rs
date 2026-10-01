@@ -102,7 +102,7 @@ mod tests {
         // success word0 over a stale RecvOutput.
         assert_eq!(
             body.matches("returnSYS_ERR_IPC_COPYOUT;").count(),
-            4, /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms through shared reply_envelope/reply_leg machinery */
+            8, /* Re-aim (merge-w13-guest-oom union): 4 -> 8 -- ipc-fase4 typed copyout/consume legs unioned at merged tip */ /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms through shared reply_envelope/reply_leg machinery */
             "a reply_recv arm lost its typed copyout propagation"
         );
         assert!(
@@ -115,7 +115,7 @@ mod tests {
         // sites + the six reply_recv legs.
         assert_eq!(
             sys.matches("returnSYS_ERR_IPC_COPYOUT;").count(),
-            7, /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms — verbatim plan_leg delivery */
+            13, /* Re-aim (merge-w13-guest-oom union): 7 -> 13 -- ipc-fase4 typed copyout/consume legs unioned at merged tip */ /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms — verbatim plan_leg delivery */
             "the typed copyout propagation census drifted"
         );
         assert!(
@@ -334,8 +334,8 @@ mod tests {
             ("frame.rdi=pending.message.badge;", 2) /* Re-aim (merge-corr-ipc-fase3) */,
             ("frame.rdi=next_msg.badge;", 1),
             ("rx_frame.rdi=endpoint_cap.badge;", 1),
-            ("delivered.badge=endpoint_cap.badge;", 2), /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */
-            ("tcb.ipc_badge=endpoint_cap.badge;", 4), /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */
+            ("delivered.badge=endpoint_cap.badge;", 2) /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */ ,
+            ("tcb.ipc_badge=endpoint_cap.badge;", 4) /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */ ,
         ] {
             assert_eq!(
                 sys.matches(needle).count(),

@@ -17,9 +17,7 @@
 #[cfg(test)]
 mod tests {
     use crate::source_pins::read_anchor;
-    use crate::syscall_abi::{
-        AGENT_MEM_POOL_BYTES, ASSISTANT_WEIGHT_BASE, ASSISTANT_WEIGHT_BYTES,
-    };
+    use crate::syscall_abi::{AGENT_MEM_POOL_BYTES, ASSISTANT_WEIGHT_BASE, ASSISTANT_WEIGHT_BYTES};
 
     const SHARED_ABI: &str = "shared/src/syscall_abi.rs";
     const KERNEL_ABI: &str = "kernel/src/syscall/abi.rs";
@@ -75,18 +73,17 @@ mod tests {
         );
         // The mint gate accepts exactly the two frame granularities.
         let space = flat(&read_anchor(KERNEL_SPACE));
-        let frame_arm = between(
-            &space,
-            "CapType::Frame=>{",
-            "CapType::IoMem=>{",
-        );
+        let frame_arm = between(&space, "CapType::Frame=>{", "CapType::IoMem=>{");
         for token in [
             "object_size_bits!=FRAME_OBJECT_SIZE_BITS_4K",
             "object_size_bits!=crate::syscall::FRAME_OBJECT_SIZE_BITS_2M",
             "size_bits12,21or30",
             "object_size_bits!=crate::syscall::FRAME_OBJECT_SIZE_BITS_1G", // Re-aim (w4-sharedframe-1gib): 1G class joins the Frame retype arm
         ] {
-            assert!(frame_arm.contains(token), "retype Frame arm missing {token}");
+            assert!(
+                frame_arm.contains(token),
+                "retype Frame arm missing {token}"
+            );
         }
         // The runtime mint verb exists and mints count=1 at size 21.
         let rt = flat(&read_anchor(INIT_RUNTIME));
@@ -109,7 +106,7 @@ mod tests {
         let map = between(&vmm, "fnmap_huge_page(", "fnretry_vspace_shootdown(");
         for token in [
             "PageFlags::WRITABLE",
-            "panic!", // W^X
+            "panic!",               // W^X
             "HUGE_PAGE_SIZE-1)!=0", // both addrs 2 MiB-aligned
             "alloc_zeroed_table",
             "pte_present(pd.entries[pd_idx])",
@@ -124,7 +121,10 @@ mod tests {
         // discipline as map_page.
         let lock = map.find("PAGE_TABLE_EDIT_LOCK.lock()");
         let flush = map.find("flush_vspace_invalidations_batched");
-        assert!(lock.is_some() && lock < flush, "edit lock orders the shootdown");
+        assert!(
+            lock.is_some() && lock < flush,
+            "edit lock orders the shootdown"
+        );
 
         let unmap = between(&vmm, "fnunmap_page_no_flush(", "///Unmapasingle4KiBpage.");
         for token in [
@@ -157,11 +157,7 @@ mod tests {
         let src = read_anchor(KERNEL_MOD);
         let flat_src = flat(&src);
         // FRAME_MAP arm.
-        let map = flat(&between(
-            &src,
-            "SYS_FRAME_MAP => {",
-            "SYS_FRAME_UNMAP => {",
-        ));
+        let map = flat(&between(&src, "SYS_FRAME_MAP => {", "SYS_FRAME_UNMAP => {"));
         for token in [
             "FRAME_OBJECT_SIZE_BITS_2M",
             "hugeframemapsonlyata2MiB-alignedwindow",
@@ -359,7 +355,10 @@ mod tests {
             "cnode_move(frame_slot,store_slot,n)",
             "p+=span;",
         ] {
-            assert!(zr.contains(token), "provision_zeroed_region missing {token}");
+            assert!(
+                zr.contains(token),
+                "provision_zeroed_region missing {token}"
+            );
         }
         // The huge zero scratch is a disjoint 2 MiB-aligned vaddr — the
         // 4 KiB scratch's PDE permanently hosts a PT, never a leaf.
@@ -367,13 +366,15 @@ mod tests {
         assert_eq!(0x7000_0200_0000u64 % (2 * 1024 * 1024), 0);
     }
 
-    /// The spec's declared grant is the ruled 96 MiB — the whole
-    /// ADR-0005 pool — and the spec itself re-derives it from the
-    /// shared consts (never a literal).
+    /// The spec's declared grant is the ruled 96 MiB — inside the
+    /// ADR-0005 pool (288 MiB since w13-guest-oom; the grant no longer
+    /// saturates the pool, only the budget it declared) — and the
+    /// spec itself re-derives it from the shared consts (never a
+    /// literal).
     #[test]
     fn declared_grant_is_pool_sized() {
         assert_eq!(ASSISTANT_WEIGHT_BYTES, 96 * 1024 * 1024);
-        assert_eq!(ASSISTANT_WEIGHT_BYTES, AGENT_MEM_POOL_BYTES);
+        assert!(ASSISTANT_WEIGHT_BYTES <= AGENT_MEM_POOL_BYTES);
         assert_eq!(ASSISTANT_WEIGHT_BYTES % (2 * 1024 * 1024), 0);
         let src = flat(&read_anchor(INIT_LOADER));
         assert!(src.contains(
@@ -418,7 +419,11 @@ mod tests {
         ] {
             assert!(src.contains(token), "bpe carve layout missing {token}");
         }
-        for stale in ["vocab*8+vocab*4+merges_n*16", "blob_end+vocab*8,vocab", "blob_end+vocab*12,merges_n"] {
+        for stale in [
+            "vocab*8+vocab*4+merges_n*16",
+            "blob_end+vocab*8,vocab",
+            "blob_end+vocab*12,merges_n",
+        ] {
             assert!(!src.contains(stale), "stale 8B-slice carve offset {stale}");
         }
     }

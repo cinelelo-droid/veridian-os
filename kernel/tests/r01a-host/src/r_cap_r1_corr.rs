@@ -89,7 +89,7 @@ mod tests {
 
     /// Build a CSpace with a root self cap and a live `Endpoint` object
     /// at slot 10 (resident cap carries `ALL`, i.e. GRANT).
-    fn cspace_with_endpoint() -> (CapabilitySpace, crate::cap::capability::ObjectHandle) {
+    fn cspace_with_endpoint() -> (Box<CapabilitySpace>, crate::cap::capability::ObjectHandle) {
         const EMPTY: CapabilitySpace = CapabilitySpace::new();
         let mut space = Box::new(EMPTY);
         let root = space.test_create_cnode(6).expect("root CNode");
@@ -106,7 +106,10 @@ mod tests {
         let root_handle = space
             .test_handle_for(CapType::CNode, root)
             .expect("root handle");
-        (*space, root_handle)
+        // Re-aim (merge-w13-guest-oom): the merged union's +50KiB registry
+        // growth pushed the 4MiB struct's by-value return copy past the
+        // test-thread stack -- carry the box through instead.
+        (space, root_handle)
     }
 
     // ── F-CAP-REV-1-1: resident-GRANT ordering + deliverability ──────

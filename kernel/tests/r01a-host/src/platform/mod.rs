@@ -44,12 +44,12 @@ pub mod provenance;
 pub mod query;
 #[path = "../../../../src/platform/relation.rs"]
 pub mod relation;
+/// Sandbox synthetic adapters (test-only; not part of the kernel image).
+pub mod synthetic;
 #[path = "../../../../src/platform/topology.rs"]
 pub mod topology;
 #[path = "../../../../src/platform/validation.rs"]
 pub mod validation;
-/// Sandbox synthetic adapters (test-only; not part of the kernel image).
-pub mod synthetic;
 
 // Re-export surface identical to kernel/src/platform/mod.rs
 pub use builder::PlatformGraphBuilder;
@@ -58,12 +58,12 @@ pub use device_tree::{
     AuthorityGrantClass, AuthorityRecord, DeviceId, DeviceResources, DeviceScope, DeviceTree,
     DeviceType, IommuIrState, IommuUnit, IommuUnitId, IrAttachDeny, MmioWindow, PlatformDevice,
 };
-pub use ownership::OwnershipRecord;
 pub use error::{PlatformError, Result};
 pub use graph::{NodeIter, PlatformGraph, RelationIter};
 pub use id::{node_capacity_is_representable, GraphId, NodeId, MAX_REPRESENTABLE_NODE_SLOTS};
 pub use interrupt::{InterruptRouter, InterruptSource, PciBdf, Route, Vector};
 pub use node::{NodeKind, PlatformNode, SemanticKey, SemanticNode};
+pub use ownership::OwnershipRecord;
 pub use provenance::{FirmwareSource, Provenance};
 pub use query::FinalizedGraphView;
 pub use relation::{Relation, RelationKind};

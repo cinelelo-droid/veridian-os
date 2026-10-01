@@ -343,7 +343,7 @@ mod tests {
             &arm,
             &[
                 "register_blk(s);",
-                "signal(SVC_D2I_SLOT,SVC_D2I_BLK_LIVE)",
+                "signal(SVC_D2I_BLK_LIVE_SLOT)", /* Re-aim (merge-w13-guest-oom union): ipc-fase4 badge-authenticated signals -- each stage word rides its own badged slot */
                 "SVC_I2D_VFS_UP",
                 "vfs_client_leg(s);",
                 "svc_revoke_leg(s,handle_slot);",
@@ -369,19 +369,19 @@ mod tests {
         assert_in_order(
             &body,
             &[
-                "signal(SVC_D2I_SLOT,SVC_D2I_LEGS_DONE)",
+                "signal(SVC_D2I_LEGS_DONE_SLOT)", /* Re-aim (merge-w13-guest-oom union): ipc-fase4 badge-authenticated signals -- each stage word rides its own badged slot */
                 "SVC_I2D_REVOKED",
                 "virtio_get_status(handle_slot)",
                 "[D3]svcprobe:claimhandledead",
                 "door_probe(s)",
                 "dead-windowdoorERR:PASS",
-                "signal(SVC_D2I_SLOT,SVC_D2I_DEATH_OK)",
+                "signal(SVC_D2I_DEATH_OK_SLOT)", /* Re-aim (merge-w13-guest-oom union): ipc-fase4 badge-authenticated signals -- each stage word rides its own badged slot */
                 "SVC_I2D_RECLAIMED",
                 "[D3]svcprobe:gen-2handlelive",
                 "[D3]svcprobe:gen-2doorPASS",
                 "vfs_client_leg(s)",
                 "[D3]servicecontinuityresumedgen=",
-                "signal(SVC_D2I_SLOT,SVC_D2I_CONTINUITY_OK)",
+                "signal(SVC_D2I_CONTINUITY_OK_SLOT)", /* Re-aim (merge-w13-guest-oom union): ipc-fase4 badge-authenticated signals -- each stage word rides its own badged slot */
             ],
         );
         // REQUESTER_EP (a vestigial save/restore binding) is dead

@@ -332,7 +332,7 @@ mod tests {
         // Re-aim (sch-r1-corr): the consume refuses on a committed
         // install — the flag clears but the payload stands.
         assert!(
-            tb.contains("ifentry.tcb.pending_ipc.is_some()||entry.tcb.reply_thread.is_some(){entry.tcb.ipc_wait_cancelled=false;returnfalse;}"),
+            tb.contains("ifentry.tcb.pending_ipc.is_some()||entry.tcb.reply_thread.is_some()||entry.tcb.ipc_notified{entry.tcb.ipc_wait_cancelled=false;returnfalse;}" /* Re-aim (merge-w13-guest-oom union): ipc-fase4 -- ipc_notified is commit evidence too (bound-signal delivery outranks the cancel) */),
             "the committed-state refuse arm moved — F-SCH-REV-1-4 regressed"
         );
         assert!(

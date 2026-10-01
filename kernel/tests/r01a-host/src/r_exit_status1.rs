@@ -57,10 +57,7 @@ mod tests {
                 "EXIT_CLASS_FAULTED: u64 = 3",
                 "EXIT_REASON_TCB_DELETE: u64 = 0",
             ] {
-                assert!(
-                    src.contains(needle),
-                    "{path} missing `{needle}`"
-                );
+                assert!(src.contains(needle), "{path} missing `{needle}`");
             }
         }
     }
@@ -131,7 +128,10 @@ mod tests {
         let kbody = &m[kd..kd + 4000];
         let del = kbody.find("delete_thread").unwrap();
         let rec = kbody.find("record_exit_status").unwrap();
-        assert!(del < rec, "TCB_DELETE must record after delete_thread settles");
+        assert!(
+            del < rec,
+            "TCB_DELETE must record after delete_thread settles"
+        );
     }
 
     // ── (ii) forge-resistance ──────────────────────────────────────
@@ -161,16 +161,18 @@ mod tests {
                 if p.is_dir() {
                     stack.push(p);
                 } else if p.extension().is_some_and(|x| x == "rs") {
-                    let t = String::from_utf8_lossy(&std::fs::read(&p).unwrap())
-                        .into_owned();
-                    let c: String =
-                        t.chars().filter(|c| !c.is_whitespace()).collect();
+                    let t = String::from_utf8_lossy(&std::fs::read(&p).unwrap()).into_owned();
+                    let c: String = t.chars().filter(|c| !c.is_whitespace()).collect();
                     killed_sites += c.matches("EXIT_CLASS_KILLED<<32").count();
                     faulted_sites += c.matches("EXIT_CLASS_FAULTED<<32").count();
                 }
             }
         }
-        assert_eq!(killed_sites, 4 /* Re-aim (exit-status-r1-corr): TCB_DELETE arm + erase tail + fault-reply park; Re-aim (exit-status-r2-corr): tail -> in-erase hold; Re-aim (class3-r3-corr): +1 — the reaper arm stamps too (R-CLASS3-R2-3) */, "KILLED<<32 write sites drifted");
+        assert_eq!(
+            killed_sites,
+            4, /* Re-aim (exit-status-r1-corr): TCB_DELETE arm + erase tail + fault-reply park; Re-aim (exit-status-r2-corr): tail -> in-erase hold; Re-aim (class3-r3-corr): +1 — the reaper arm stamps too (R-CLASS3-R2-3) */
+            "KILLED<<32 write sites drifted"
+        );
         assert_eq!(faulted_sites, 1, "FAULTED<<32 write sites drifted");
     }
 
@@ -204,8 +206,7 @@ mod tests {
         // pop-style: extract the word, reset the slot to the
         // (usize::MAX, 0, 0) empty sentinel, return the word.
         assert!(
-            compact.contains("*slot=(usize::MAX,0,0)")
-                && compact.contains("returnSome(word)"),
+            compact.contains("*slot=(usize::MAX,0,0)") && compact.contains("returnSome(word)"),
             "take_exit_status must pop the record (clear + return)"
         );
     }
@@ -270,12 +271,15 @@ mod tests {
         let body = &s[at..at + 3000];
         let compact: String = body.chars().filter(|c| !c.is_whitespace()).collect();
         for needle in [
-            "take_exit_status(",  // pop checks
+            "take_exit_status(", // pop checks
             "record_exit_status(",
         ] {
             assert!(compact.contains(needle), "self-test missing {needle}");
         }
-        assert!(body.contains("usize::MAX"), "self-test must exercise the sentinel");
+        assert!(
+            body.contains("usize::MAX"),
+            "self-test must exercise the sentinel"
+        );
         assert!(body.contains("[B012]"), "self-test must print its marker");
         let main = read_anchor(MAIN);
         assert!(
@@ -324,7 +328,9 @@ mod tests {
         let sweep = &door[sweep_at..sweep_at + 900];
         assert!(
             sweep.find("band_dead_status(band)").unwrap()
-                < sweep.find("reap_dead_band(pool, index, band, status)").unwrap(),
+                < sweep
+                    .find("reap_dead_band(pool, index, band, status)")
+                    .unwrap(),
             "the sweep must consult the record before reap's delete"
         );
         let pt = read_anchor(PROC_TABLE);
@@ -359,8 +365,7 @@ mod tests {
         }
         let doc = read_anchor(FREEZE_DOC);
         assert!(
-            doc.contains("exit-status-1")
-                && doc.contains("ADR-0013"),
+            doc.contains("exit-status-1") && doc.contains("ADR-0013"),
             "§13 must carry the exit-status-1 amendment row"
         );
     }
@@ -379,8 +384,7 @@ mod tests {
             .last()
             .unwrap();
         assert!(
-            last.trim() == "pub mod r_exit_status1;"
-                || successor_admits(last.trim()),
+            last.trim() == "pub mod r_exit_status1;" || successor_admits(last.trim()),
             "lib.rs END decl must be this lane or a admitted successor: {last:?}"
         );
     }
@@ -396,10 +400,7 @@ mod tests {
     #[test]
     fn ledger_row_and_sidecar_present() {
         let track = read_anchor(TRACK_U);
-        let rows: Vec<&str> = track
-            .lines()
-            .filter(|l| l.starts_with("| "))
-            .collect();
+        let rows: Vec<&str> = track.lines().filter(|l| l.starts_with("| ")).collect();
         let mine = rows
             .iter()
             .filter(|r| r.starts_with("| exit-status-1 |"))
@@ -407,14 +408,10 @@ mod tests {
         assert_eq!(mine, 1, "exactly one exit-status-1 ledger row");
         let last_row = rows.last().unwrap();
         assert!(
-            last_row.starts_with("| exit-status-1 |")
-                || successor_admits(last_row),
+            last_row.starts_with("| exit-status-1 |") || successor_admits(last_row),
             "lane row must sit at END or admit a successor"
         );
-        assert!(
-            anchor_path(SIDECAR).exists(),
-            "sidecar missing: {SIDECAR}"
-        );
+        assert!(anchor_path(SIDECAR).exists(), "sidecar missing: {SIDECAR}");
     }
 
     /// kernel/src recount — this lane DID touch production; the cell
@@ -440,9 +437,8 @@ mod tests {
             let text = std::fs::read(f).unwrap();
             loc += text.iter().filter(|b| **b == b'\n').count();
             for line in text.split(|b| *b == b'\n') {
-                let hay = |needle: &[u8]| -> bool {
-                    line.windows(needle.len()).any(|w| w == needle)
-                };
+                let hay =
+                    |needle: &[u8]| -> bool { line.windows(needle.len()).any(|w| w == needle) };
                 if hay(b"unsafe fn") || hay(b"unsafe {") || hay(b"unsafe impl") {
                     unsafe_n += 1;
                 }
@@ -453,7 +449,13 @@ mod tests {
         }
         assert_eq!(
             (files.len(), loc, unsafe_n, asm_n),
-           (248, 160_170 /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,170 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr-iommu kernel legs fused at merged tip */ /* Re-aim (w7-linux-guest-init): +158 kernel/src LoC — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): 160_265 -> 160_153 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */ /* Re-aim (w4-bzimage-consumer): +193 — vmx/vmxrun guest-PDPTR/CR0-write machinery */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */ /* Re-aim (exit-status-r1-corr): +89 kernel/src LoC 149,205 -> 149,294 (delete-tail KILLED record, fault-reply park, delete_thread_door, first-terminal-wins) */ /* Re-aim (w2-sharedframe-d1): +967 kernel/src LoC */ /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 sharedframe_map huge leg + test_create_frame_2m + abi twins */ /* Re-aim (w7-linux-guest-init): +12 unsafe — vmx.rs/vmxrun.rs linux-guest-init legs */ , 638 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-corr-ipc-fase2): union unsafe twins */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +4 unsafe fused onto integ 633 */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */, 141 /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */) /* Re-aim (w4-bzimage-consumer): +11 unsafe — vmx/vmxrun */, /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 160_265 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 160_265 -> 160_265 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (ipc-fase1): +5 unsafe */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs */ /* Re-aim (ipc-fase1): +1 file kernel/src/ipc/buffer.rs, +1_131 kernel/src LoC, +5 unsafe — IPC-FASE1 buffer/window/checked-ops/deposit-plan */ /* Re-aim (w9-native-halt-console): +186 kernel/src LoC — vm.rs inject doors + vmxrun 0x4016 consume */ /* Re-aim (w9-native-halt-console): +4 unsafe — vmxrun unsafe vmwrite block */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+            (
+                248,
+                161_091 /* Re-aim (merge-w13-guest-oom union): 160_188 -> 161_091 */, /* Re-aim (w13-guest-oom): kernel/src recount 160_170 -> 160_188 -- lane legs vm.rs (MAX_GMEM_MAPPINGS + map_leaf print), vmx.rs (pd-ps refusal print), syscall/mod.rs (OOM payload), cap/space.rs (probe-and-stop carve) */ /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,146 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr-iommu kernel legs fused at merged tip */ /* Re-aim (w7-linux-guest-init): +158 kernel/src LoC — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): 160_265 -> 160_153 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */ /* Re-aim (w4-bzimage-consumer): +193 — vmx/vmxrun guest-PDPTR/CR0-write machinery */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */ /* Re-aim (exit-status-r1-corr): +89 kernel/src LoC 149,205 -> 149,294 (delete-tail KILLED record, fault-reply park, delete_thread_door, first-terminal-wins) */ /* Re-aim (w2-sharedframe-d1): +967 kernel/src LoC */ /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 sharedframe_map huge leg + test_create_frame_2m + abi twins */ /* Re-aim (w7-linux-guest-init): +12 unsafe — vmx.rs/vmxrun.rs linux-guest-init legs */
+                639 /* Re-aim (merge-w13-guest-oom union): 638 -> 639 */, /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-corr-ipc-fase2): union unsafe twins */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +4 unsafe fused onto integ 633 */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */
+                141  /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */
+            ), /* Re-aim (w4-bzimage-consumer): +11 unsafe — vmx/vmxrun */
+            /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 160_265 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 160_265 -> 160_265 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (ipc-fase1): +5 unsafe */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs */ /* Re-aim (ipc-fase1): +1 file kernel/src/ipc/buffer.rs, +1_131 kernel/src LoC, +5 unsafe — IPC-FASE1 buffer/window/checked-ops/deposit-plan */ /* Re-aim (w9-native-halt-console): +186 kernel/src LoC — vm.rs inject doors + vmxrun 0x4016 consume */ /* Re-aim (w9-native-halt-console): +4 unsafe — vmxrun unsafe vmwrite block */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
             "kernel/src recount drifted (exit-status-1 measured truth)"
         );
     }

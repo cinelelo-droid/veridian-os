@@ -67,7 +67,7 @@ mod tests {
         // legs shifted the wrapper +21 — the cited line is now :635. /* Re-aim (ipc-fase2): NB arms grew mod.rs — :635 */
         assert_eq!(
             line + 1,
-            635, /* Re-aim (ipc-fase2) */
+            664, /* Re-aim (merge-w13-guest-oom union): ipc-fase4 grew syscalls.rs -- wrapper at :664 */ /* Re-aim (ipc-fase2) */
             "virtio_dma_unmap drifted off the cited line :635"
         );
     }
@@ -91,8 +91,12 @@ mod tests {
         ] {
             assert!(src.contains(needle), "the ev leg drifted: {needle}");
         }
-        let unmap_at = src.find("virtio_dma_unmap(handle, PT_LIVE_VADDR, PT_LIVE_LEN)").unwrap();
-        let remap_at = src.find("virtio_dma_unmap(handle, PT_EV_STALE_IOVA, PT_LIVE_LEN)").unwrap();
+        let unmap_at = src
+            .find("virtio_dma_unmap(handle, PT_LIVE_VADDR, PT_LIVE_LEN)")
+            .unwrap();
+        let remap_at = src
+            .find("virtio_dma_unmap(handle, PT_EV_STALE_IOVA, PT_LIVE_LEN)")
+            .unwrap();
         assert!(
             unmap_at < remap_at,
             "the arc's unmap must precede its re-claim and edge legs"
@@ -208,7 +212,7 @@ mod tests {
         // info + authored frames); the relocation mechanism itself is
         // unchanged.
         assert!(
-            src.contains("base: 3888,") && src.contains("limit: 3970," /* Re-aim (rev-w13-uart16550-rx fuse): stage_span 3969->3970 -- uart16550 + self-ipi union demand 82 (77 PT_LOAD + 4 stack + DDENV) */ /* Re-aim (w13-uart16550-rx): stage_span 3964->3970 -- uart16550 model + RX/IRQ4 leg staged slots, union demand 79 */ /* Re-aim (w13-self-ipi): stage_span 3964->3969 -- ICR decode legs + census .bss demand 81 */  /* Re-aim (merge-w12-virtio-net union): stage_span 3960->3964 -- net+pit-rtc union demand 76 */) /* Re-aim (merge-corr-w11-virtio-blk): stage_span 3956->3960 (+4 vblk legs) */ /* Re-aim (w9-native-halt-console): 3952 -> 3954 */ /* Re-aim (merge-corr-w11-hpet-ioapic): 3954 -> 3956 -- hpet/ioapic/insn staged slots */,
+            src.contains("base: 3888,") && src.contains("limit: 3970," /* Re-aim (merge-w13-guest-oom union): stage_span fused-tip re-measure on the built union ELF -- demand 82 band 3888..3970 */ /* Re-aim (rev-w13-uart16550-rx fuse): stage_span 3969->3970 -- uart16550 + self-ipi union demand 82 (77 PT_LOAD + 4 stack + DDENV) */ /* Re-aim (w13-uart16550-rx): stage_span 3964->3970 -- uart16550 model + RX/IRQ4 leg staged slots, union demand 79 */ /* Re-aim (w13-self-ipi): stage_span 3964->3969 -- ICR decode legs + census .bss demand 81 */  /* Re-aim (merge-w12-virtio-net union): stage_span 3960->3964 -- net+pit-rtc union demand 76 */) /* Re-aim (merge-corr-w11-virtio-blk): stage_span 3956->3960 (+4 vblk legs) */ /* Re-aim (w9-native-halt-console): 3952 -> 3954 */ /* Re-aim (merge-corr-w11-hpet-ioapic): 3954 -> 3956 -- hpet/ioapic/insn staged slots */,
             "the vmm stage_span relocation drifted"
         );
         assert!(
@@ -259,7 +263,10 @@ mod tests {
             "iterations",
             "staging_obstruction",
         ] {
-            assert!(sidecar.contains(needle), "the sidecar field is absent: {needle}");
+            assert!(
+                sidecar.contains(needle),
+                "the sidecar field is absent: {needle}"
+            );
         }
         let plan = read_anchor(PLAN);
         let ledger = plan
@@ -271,7 +278,7 @@ mod tests {
             .expect("sign-off missing");
         let row = ledger
             .lines()
-            .find(|l| l.starts_with("| 41-ev |") )
+            .find(|l| l.starts_with("| 41-ev |"))
             .expect("ledger missing the 41-ev row");
         assert!(
             row.contains("done") && row.contains("phase41 41-ev:"),

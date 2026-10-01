@@ -123,7 +123,13 @@ mod tests {
         let mut free = [0usize; 6];
         let mut rcs = [0u16; 6];
         let mut cache = MultiSeqKvCache::new_with_ref_counts(
-            cfg, &mut keys, &mut values, &mut table, &mut states, &mut free, &mut rcs,
+            cfg,
+            &mut keys,
+            &mut values,
+            &mut table,
+            &mut states,
+            &mut free,
+            &mut rcs,
         )
         .expect("multi construct");
 
@@ -144,7 +150,9 @@ mod tests {
             cache.sequence_is_active(fab0).map(|_| ()),
             cache.sequence_len(fab0).map(|_| ()),
             cache.sequence_pos_head(fab0).map(|_| ()),
-            cache.push_full_token(fab0, &[1.0, 1.0], &[1.0, 1.0]).map(|_| ()),
+            cache
+                .push_full_token(fab0, &[1.0, 1.0], &[1.0, 1.0])
+                .map(|_| ()),
             cache.get_key(fab0, 0, 0, 0).map(|_| ()),
             cache.get_value(fab0, 0, 0, 0).map(|_| ()),
             cache.end_sequence(fab0).map(|_| ()),
@@ -167,7 +175,9 @@ mod tests {
         for got in [
             cache.sequence_is_active(fab_end).map(|_| ()),
             cache.sequence_len(fab_end).map(|_| ()),
-            cache.push_full_token(fab_end, &[1.0, 1.0], &[1.0, 1.0]).map(|_| ()),
+            cache
+                .push_full_token(fab_end, &[1.0, 1.0], &[1.0, 1.0])
+                .map(|_| ()),
             cache.fork_sequence_prefix(fab_end, 1, 2).map(|_| ()),
         ] {
             assert_eq!(
@@ -269,7 +279,10 @@ mod tests {
         let mint = fork
             .find("self.sequence_states[tid]=SequenceState{active:true,len_tokens:prefix_tokens,")
             .expect("target mint moved");
-        assert!(mutation < mint, "the target mint no longer follows mutation");
+        assert!(
+            mutation < mint,
+            "the target mint no longer follows mutation"
+        );
     }
 
     /// The earlier closures still work end-to-end on the live API:
@@ -289,7 +302,13 @@ mod tests {
         let mut free = [0usize; 6];
         let mut rcs = [0u16; 6];
         let mut cache = MultiSeqKvCache::new_with_ref_counts(
-            cfg, &mut keys, &mut values, &mut table, &mut states, &mut free, &mut rcs,
+            cfg,
+            &mut keys,
+            &mut values,
+            &mut table,
+            &mut states,
+            &mut free,
+            &mut rcs,
         )
         .expect("multi construct");
         let s0 = cache.start_sequence(0).expect("start seq0");
@@ -328,7 +347,13 @@ mod tests {
         let mut free = [0usize; 4];
         let mut rcs = [0u16; 4];
         let mut cache = MultiSeqKvCache::new_with_ref_counts(
-            cfg, &mut keys, &mut values, &mut table, &mut states, &mut free, &mut rcs,
+            cfg,
+            &mut keys,
+            &mut values,
+            &mut table,
+            &mut states,
+            &mut free,
+            &mut rcs,
         )
         .expect("multi construct");
         let s0 = cache.start_sequence(0).expect("start seq0");
@@ -337,7 +362,9 @@ mod tests {
                 .push_full_token(s0, &[i as f32, i as f32], &[i as f32, i as f32])
                 .expect("seq0 push");
         }
-        let s1 = cache.fork_sequence_prefix(s0, 1, 4).expect("share fork mints");
+        let s1 = cache
+            .fork_sequence_prefix(s0, 1, 4)
+            .expect("share fork mints");
         assert_eq!(cache.block_ref_count(3), Ok(2), "block shared at ref 2");
         assert_eq!(
             cache.push_full_token(s0, &[4.0, 4.0], &[4.0, 4.0]),
@@ -380,7 +407,9 @@ mod tests {
         // Sentinel refusal kept; raw-entry bound added before the
         // product — the wrap class dies at the raw check.
         assert!(
-            l2p.contains("ifphysical_block_index==usize::MAX{returnErr(KvCacheError::BlockOutOfRange);}"),
+            l2p.contains(
+                "ifphysical_block_index==usize::MAX{returnErr(KvCacheError::BlockOutOfRange);}"
+            ),
             "l2p lost its usize::MAX refusal"
         );
         assert!(
@@ -440,20 +469,22 @@ mod tests {
             "a wrapping_add generation bump survived"
         );
         assert_eq!(
-            count(&multi, "generation.checked_add(1).ok_or(KvCacheError::InvariantViolation)?"),
+            count(
+                &multi,
+                "generation.checked_add(1).ok_or(KvCacheError::InvariantViolation)?"
+            ),
             3,
             "not all three generation bumps are checked_add"
         );
         // The sentinel still refuses fabricated zero epochs.
         assert!(
-            multi.contains("ifsequence_id.generation==0{returnErr(KvCacheError::InvalidSequence);}"),
+            multi
+                .contains("ifsequence_id.generation==0{returnErr(KvCacheError::InvalidSequence);}"),
             "gen-0 sentinel gone — revisit R-2-2's collision"
         );
         // end_sequence refuses the horizon BEFORE clear_sequence
         // mutates anything.
-        let end_start = multi
-            .find("pubfnend_sequence(")
-            .expect("end_sequence gone");
+        let end_start = multi.find("pubfnend_sequence(").expect("end_sequence gone");
         let end_end = multi
             .find("pubfnclear_sequence(")
             .expect("clear_sequence gone");
@@ -554,23 +585,14 @@ mod tests {
             "crate attrs regressed"
         );
         for f in [
-            KV_ERROR,
-            KV_LIB,
-            KV_LAYOUT,
-            KV_RING,
-            KV_PAGED,
-            KV_MULTI,
-            KV_PLANNER,
-            KV_STORAGE,
-            KV_ADAPTER,
-            KV_SMOKE,
-            KV_ENTRY,
+            KV_ERROR, KV_LIB, KV_LAYOUT, KV_RING, KV_PAGED, KV_MULTI, KV_PLANNER, KV_STORAGE,
+            KV_ADAPTER, KV_SMOKE, KV_ENTRY,
         ] {
             let src = flat(&read_anchor(f));
             for cast in [
-                "asusize", "asu8", "asu16", "asu32", "asu64", "asu128", "asi8", "asi16",
-                "asi32", "asi64", "asi128", "asisize", "asf32", "asf64", "aschar", "asbool",
-                "as*", "as<", "asSelf", "asdyn",
+                "asusize", "asu8", "asu16", "asu32", "asu64", "asu128", "asi8", "asi16", "asi32",
+                "asi64", "asi128", "asisize", "asf32", "asf64", "aschar", "asbool", "as*", "as<",
+                "asSelf", "asdyn",
             ] {
                 assert_eq!(count(&src, cast), 0, "`as` cast appeared in {f}: {cast}");
             }
@@ -649,7 +671,10 @@ mod tests {
                 "r_kvcache_r2_rev1",
                 "kvcache-r2-rev-1.cmd.txt",
             ] {
-                assert!(own.contains(cell), "| kvcache-r2-rev-1 | row missing `{cell}`");
+                assert!(
+                    own.contains(cell),
+                    "| kvcache-r2-rev-1 | row missing `{cell}`"
+                );
             }
         }
     }
@@ -751,8 +776,7 @@ mod tests {
     #[test]
     fn kernel_src_recount_unchanged() {
         let root = repo_root().join("kernel/src");
-        let (mut files, mut loc, mut unsafe_n, mut asm_n) =
-            (0usize, 0usize, 0usize, 0usize);
+        let (mut files, mut loc, mut unsafe_n, mut asm_n) = (0usize, 0usize, 0usize, 0usize);
         let mut stack = vec![root];
         while let Some(dir) = stack.pop() {
             for e in std::fs::read_dir(&dir).expect("kernel/src unreadable") {
@@ -773,7 +797,13 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-           (248, 160_170 /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,170 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr-iommu kernel legs fused at merged tip */ /* Re-aim (w7-linux-guest-init): +158 kernel/src LoC — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): 160_265 -> 160_153 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */ /* Re-aim (w4-bzimage-consumer): +193 — vmx/vmxrun guest-PDPTR/CR0-write machinery */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */ /* Re-aim (class3-r1-corr): +43 kernel/src LoC */ /* Re-aim (merge class-2-r3): recount at merged tip — class3 149,011 + class2-r3 +111 -> 149,122 */ /* Re-aim (class2-r3-corr): +111 kernel/src LoC 149,011 -> 149,122 */ /* Re-aim (merge class-2): recount at merged tip */ /* Re-aim (merge wave4-r2): +33 kernel/src LoC */ /* Re-aim (w2-sharedframe-d1): +967 kernel/src LoC */ /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 sharedframe_map huge leg + test_create_frame_2m + abi twins */ /* Re-aim (w7-linux-guest-init): +12 unsafe — vmx.rs/vmxrun.rs linux-guest-init legs */ , 638 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-corr-ipc-fase2): union unsafe twins */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +4 unsafe fused onto integ 633 */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */, 141 /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */) /* Re-aim (w4-bzimage-consumer): +11 unsafe — vmx/vmxrun */, /* Re-aim (class3-corr): +18 kernel/src LoC 148,993 -> 149,011 (retained-record + timer-arm edits) */ /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 160_265 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 160_265 -> 160_265 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (ipc-fase1): +5 unsafe */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs */ /* Re-aim (ipc-fase1): +1 file kernel/src/ipc/buffer.rs, +1_131 kernel/src LoC, +5 unsafe — IPC-FASE1 buffer/window/checked-ops/deposit-plan */ /* Re-aim (w9-native-halt-console): +186 kernel/src LoC — vm.rs inject doors + vmxrun 0x4016 consume */ /* Re-aim (w9-native-halt-console): +4 unsafe — vmxrun unsafe vmwrite block */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+            (
+                248,
+                161_091 /* Re-aim (merge-w13-guest-oom union): 160_188 -> 161_091 */, /* Re-aim (w13-guest-oom): kernel/src recount 160_170 -> 160_188 -- lane legs vm.rs (MAX_GMEM_MAPPINGS + map_leaf print), vmx.rs (pd-ps refusal print), syscall/mod.rs (OOM payload), cap/space.rs (probe-and-stop carve) */ /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,146 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr-iommu kernel legs fused at merged tip */ /* Re-aim (w7-linux-guest-init): +158 kernel/src LoC — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): 160_265 -> 160_153 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */ /* Re-aim (w4-bzimage-consumer): +193 — vmx/vmxrun guest-PDPTR/CR0-write machinery */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */ /* Re-aim (class3-r1-corr): +43 kernel/src LoC */ /* Re-aim (merge class-2-r3): recount at merged tip — class3 149,011 + class2-r3 +111 -> 149,122 */ /* Re-aim (class2-r3-corr): +111 kernel/src LoC 149,011 -> 149,122 */ /* Re-aim (merge class-2): recount at merged tip */ /* Re-aim (merge wave4-r2): +33 kernel/src LoC */ /* Re-aim (w2-sharedframe-d1): +967 kernel/src LoC */ /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 sharedframe_map huge leg + test_create_frame_2m + abi twins */ /* Re-aim (w7-linux-guest-init): +12 unsafe — vmx.rs/vmxrun.rs linux-guest-init legs */
+                639 /* Re-aim (merge-w13-guest-oom union): 638 -> 639 */, /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-corr-ipc-fase2): union unsafe twins */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +4 unsafe fused onto integ 633 */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */
+                141  /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */
+            ), /* Re-aim (w4-bzimage-consumer): +11 unsafe — vmx/vmxrun */
+            /* Re-aim (class3-corr): +18 kernel/src LoC 148,993 -> 149,011 (retained-record + timer-arm edits) */ /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 160_265 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 160_265 -> 160_265 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (ipc-fase1): +5 unsafe */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs */ /* Re-aim (ipc-fase1): +1 file kernel/src/ipc/buffer.rs, +1_131 kernel/src LoC, +5 unsafe — IPC-FASE1 buffer/window/checked-ops/deposit-plan */ /* Re-aim (w9-native-halt-console): +186 kernel/src LoC — vm.rs inject doors + vmxrun 0x4016 consume */ /* Re-aim (w9-native-halt-console): +4 unsafe — vmxrun unsafe vmwrite block */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
             "kernel/src recount drifted — this lane moves zero kernel/src bytes"
         );
     }

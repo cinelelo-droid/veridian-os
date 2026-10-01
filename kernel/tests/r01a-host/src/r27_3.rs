@@ -59,7 +59,11 @@ mod tests {
     /// The `spec.service` mint block inside `spawn_driver_domain`.
     fn service_mint_block() -> String {
         let src = read_anchor(INIT_LOADER);
-        flat(&between(&src, "if let Some(service) = &spec.service {", "// 8. Start."))
+        flat(&between(
+            &src,
+            "if let Some(service) = &spec.service {",
+            "// 8. Start.",
+        ))
     }
 
     // ── Contract constants ─────────────────────────────────────────
@@ -136,9 +140,17 @@ mod tests {
         let occupied: [(u64, u64, &str); 9] = [
             (0, 2, "domain bootstrap self CNode/Untyped"),
             (2, 6, "agent scratch/self-EP/provider/client slots"),
-            (32, 35, "tcg_driver claim window (32..34) + vmm/e1000 base 32"),
+            (
+                32,
+                35,
+                "tcg_driver claim window (32..34) + vmm/e1000 base 32",
+            ),
             (40, 43, "tcg_driver IRQ notif + sync pair"),
-            (64, 71, "virtio_blk claim window 64..70 (P33 per-page IoMem mint)"),
+            (
+                64,
+                71,
+                "virtio_blk claim window 64..70 (P33 per-page IoMem mint)",
+            ),
             (256, 259, "LLM worker TCB window (3 wide)"),
             (272, 275, "LLM worker start-notif window (3 wide)"),
             (288, 289, "LLM done notification"),
@@ -160,7 +172,10 @@ mod tests {
             "P26-R8: does a `DRIVER_DOMAINS` spec claim",
         ));
         for token in ["base_slot:32", "base_slot:64"] {
-            assert!(table.contains(token), "declared claim base drifted: {token}");
+            assert!(
+                table.contains(token),
+                "declared claim base drifted: {token}"
+            );
         }
         assert!(
             table.contains("CHILD_CSPACE_VMM_AUTHORITY_SLOTasu16"),
@@ -218,7 +233,10 @@ mod tests {
             "provider_tcb_slot:u64",
             "client_endpoint_slot:u64",
         ] {
-            assert!(spec_struct.contains(token), "DomainServiceSpec missing {token}");
+            assert!(
+                spec_struct.contains(token),
+                "DomainServiceSpec missing {token}"
+            );
         }
         let domain_spec = between(&src, "pubstructDriverDomainSpec{", "}");
         assert!(
@@ -268,18 +286,25 @@ mod tests {
         // (4) client endpoint — retyped then minted RW|GRANT (27.5: the
         // D3 HELLO deposits it into the provider; IPC cap transfer
         // requires GRANT on the source, so RW alone wedged the chain).
-        assert!(block.contains("retype_endpoint_from(spec.untyped_source,service.client_endpoint_slot)") /* Re-aim (w2-choreo-pool-headroom): retypes draw the spec-declared pool */);
+        assert!(
+            block
+                .contains("retype_endpoint_from(spec.untyped_source,service.client_endpoint_slot)") /* Re-aim (w2-choreo-pool-headroom): retypes draw the spec-declared pool */
+        );
         let client_ep = between(&block, "service.client_endpoint_slot,", "u64::MAX");
         assert!(client_ep.contains("DOMAIN_SERVICE_CLIENT_ENDPOINT_SLOT"));
         assert!(client_ep.contains("CapRights::RW.0|libveridian::types::CapRights::GRANT.0"));
         // (5)/(6) the doorbell pair — notifications retyped then
         // minted RW at 100/101. Re-aim (least-privilege): ALL→RW —
         // drivers signal req / wait rsp, no other verb exists.
-        assert!(block.contains("retype_notification_from(spec.untyped_source,service.req_notif_slot)"));
+        assert!(
+            block.contains("retype_notification_from(spec.untyped_source,service.req_notif_slot)")
+        );
         let req_n = between(&block, "service.req_notif_slot,", "u64::MAX");
         assert!(req_n.contains("DOMAIN_SERVICE_REQ_NOTIF_SLOT"));
         assert!(req_n.contains("CapRights::RW.0"));
-        assert!(block.contains("retype_notification_from(spec.untyped_source,service.rsp_notif_slot)"));
+        assert!(
+            block.contains("retype_notification_from(spec.untyped_source,service.rsp_notif_slot)")
+        );
         let rsp_n = between(&block, "service.rsp_notif_slot,", "u64::MAX");
         assert!(rsp_n.contains("DOMAIN_SERVICE_RSP_NOTIF_SLOT"));
         assert!(rsp_n.contains("CapRights::RW.0"));
@@ -287,7 +312,9 @@ mod tests {
         // (least-privilege): bind gates WRITE, wait gates READ); the
         // driver binds the claim window's Interrupt cap to it when
         // 27.6 authored a line, otherwise it sits inert.
-        assert!(block.contains("retype_notification_from(spec.untyped_source,service.irq_notif_slot)"));
+        assert!(
+            block.contains("retype_notification_from(spec.untyped_source,service.irq_notif_slot)")
+        );
         let irq_n = between(&block, "service.irq_notif_slot,", "u64::MAX");
         assert!(irq_n.contains("DOMAIN_SERVICE_IRQ_NOTIF_SLOT"));
         assert!(irq_n.contains("CapRights::RW.0"));
@@ -316,7 +343,11 @@ mod tests {
     #[test]
     fn service_mint_ordering_source_pin() {
         let src = flat(&read_anchor(INIT_LOADER));
-        let spawn = between(&src, "pubfnspawn_driver_domain", "driverdomainspawnedsuccessfully");
+        let spawn = between(
+            &src,
+            "pubfnspawn_driver_domain",
+            "driverdomainspawnedsuccessfully",
+        );
         let sync_idx = spawn
             .find("ifletSome(sync)=spec.sync{")
             .expect("sync install precedes service mint");
@@ -381,7 +412,7 @@ mod tests {
             (445, 450, "e1000 anchor window"),
             (450, 454, "24.6b choreography + uart slots"),
             (460, 465, "validate claim windows + tcg staging tail"),
-            (3888, 3954 /* Re-aim (w9-native-halt-console): +2 — w9 census grew the ELF two PT_LOAD pages */, "vmm_smoke staging band (41-ev relocation — demand 59 outgrew wedged 832..889; w4-bzimage-consumer +5 -> 64; w9 +2 -> 66)"),
+            (3888, 3970 /* Re-aim (merge-w13-guest-oom union 2): 3972 -> 3970 -- fused-tip re-measure demand 82 */  /* Re-aim (w13-guest-oom /* Re-aim (merge-w13-guest-oom union): 3967 -> 3972 — union demand 84 (base 76 + 3 guest-oom + 5 self-ipi) */): 3954 -> 3967 — carrier demand 79 (prior: w9-native-halt-console +2) */, "vmm_smoke staging band (41-ev relocation — demand 59 outgrew wedged 832..889; w4-bzimage-consumer +5 -> 64; w9 +2 -> 66)"),
         ];
         for (lo, hi) in svc_ranges {
             for (o_lo, o_hi, name) in occupied {
@@ -401,7 +432,10 @@ mod tests {
             "rsp_notif_slot:276",
             "irq_notif_slot:277",
         ] {
-            assert!(block.contains(token), "audited value missing from spec: {token}");
+            assert!(
+                block.contains(token),
+                "audited value missing from spec: {token}"
+            );
         }
     }
 }

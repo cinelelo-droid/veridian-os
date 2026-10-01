@@ -152,7 +152,7 @@ mod tests {
         let resolve_at = pos(arm, "scheduler::thread_idx_by_tid(frame.rsi)");
         let hold_at = pos(arm, "with_tcb_object_mut(&tcb_cap");
         let check_at = pos(arm, "with_tcb_mut(target_idx, |tcb| {
-                        (tcb.tid, tcb.dying, tcb.generation)");
+                    (tcb.tid, tcb.dying, tcb.generation)");
         let tid_at = pos(arm, "tid == frame.rsi");
         let bind_at = pos(arm, "tcb_obj.bind_thread(target_idx, bind_gen)");
         assert!(

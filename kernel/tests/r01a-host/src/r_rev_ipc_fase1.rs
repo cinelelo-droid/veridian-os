@@ -725,7 +725,8 @@ mod tests {
         let shared = flat(&read_anchor(SHARED_ABI));
         assert!(
             shared.contains("LAPSE_BAND_FLOOR:u64=SYS_ERR_IPC_REPLY_LOST")
-                || shared.contains("LAPSE_BAND_FLOOR:u64=u64::MAX-25"), /* Re-aim (merge-corr-ipc-fase2): floor re-points to WOULD_BLOCK — renumbered to MAX-25 at corr */
+                || shared.contains("LAPSE_BAND_FLOOR:u64=SYS_ERR_NOTIFICATION_UNBADGED")
+                || shared.contains("LAPSE_BAND_FLOOR:u64=u64::MAX-25"), /* Re-aim (merge-w13-guest-oom union): ipc-fase4 armed SYS_ERR_NOTIFICATION_UNBADGED (MAX-27) -- the floor re-points to the new lowest armed refusal */ /* Re-aim (merge-corr-ipc-fase2): floor re-points to WOULD_BLOCK — renumbered to MAX-25 at corr */
             "the error-band floor tracks the new member"
         );
         let manifest = flat(&read_anchor(MANIFEST));

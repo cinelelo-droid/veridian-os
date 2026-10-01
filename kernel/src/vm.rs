@@ -1,4 +1,4 @@
-//! # Vm — R0.5 capability-mediated virtualization object model (Phase 14)
+//! # Vm -- R0.5 capability-mediated virtualization object model (Phase 14)
 //!
 //! Implements the ratified-amended R0.5 common virtualization ABI
 //! (`docs/ring0/R0_5_COMMON_VIRTUALIZATION_ABI.md`, verdict §7.4, commit
@@ -6,12 +6,12 @@
 //! capabilities (`CapType::Vm`/`Vcpu`/`GuestMemory`, syscalls 50–59).
 //!
 //! This module is **unconditional**: the object model and syscalls exist on
-//! every profile (WORKORDER-PHASE14 §0.10). Object creation fails closed —
-//! with a typed [`VmmError`] — when no `hypervisor-*` backend feature is
+//! every profile (WORKORDER-PHASE14 §0.10). Object creation fails closed --
+//! with a typed [`VmmError`] -- when no `hypervisor-*` backend feature is
 //! compiled or the CPU probe rejects the hardware. Backend entry/exit stays
 //! behind the existing `hypervisor-*` feature flags.
 //!
-//! ## Named decision A1-D1 — the `SYS_VM_CREATE` authority predicate
+//! ## Named decision A1-D1 -- the `SYS_VM_CREATE` authority predicate
 //!
 //! R0.5 §1.4 requires "a device capability with `vmm` right" / "a
 //! `DmaDomain`/`Device`-family grant naming the virtualization feature"
@@ -21,12 +21,12 @@
 //! **authority cap**: the predicate is now a `CapType::Authority` cap
 //! (type 18) carrying `WRITE` whose `object_ref` grant class is
 //! `VM_HOSTING` (1), with a valid CDT node. The kernel issues it only
-//! through `SYS_DEVICE_CLAIM` on the inventory's virtualization record —
+//! through `SYS_DEVICE_CLAIM` on the inventory's virtualization record --
 //! mint-once per claim generation, generation-exact, non-delegable,
 //! fixed `R|W` rights. `VirtioDevice` is a pure device handle again;
 //! the retired `VM_AUTHORITY_TAG` overload (a tagged `VirtioDevice` cap
 //! naming an entry of a kernel `VM_AUTHORITIES` table, consumed on
-//! create) no longer exists — the claim's anchor-revoke cascade is the
+//! create) no longer exists -- the claim's anchor-revoke cascade is the
 //! kill path, so the cap itself needs no live/consumed registry.
 //!
 //! ## §9 fields landed here (used by A3/A4)
@@ -53,10 +53,10 @@ pub const MAX_VCPUS_PER_VM: usize = 16;
 /// §2.1: max MSR intercept records per `Vm` / `Vcpu` (A2).
 pub const MAX_MSR_INTERCEPTS: usize = 16;
 /// §2.1: max I/O intercept records per `Vm` / `Vcpu` (A2).
-/// 31.8 / DQ-31-1(a): raised 16→64 — an internal `heapless::Vec` bound;
+/// 31.8 / DQ-31-1(a): raised 16→64 -- an internal `heapless::Vec` bound;
 /// the only behavior edge is the refuse-when-full boundary.
 pub const MAX_IO_INTERCEPTS: usize = 64;
-/// §2.3: max tracked mapping *intervals* per `GuestMemory` —
+/// §2.3: max tracked mapping *intervals* per `GuestMemory` --
 /// A-30-2/DQ-30-5(a): the tracker is extent-compact (one entry per
 /// contiguous gpa→hpa run), so this bounds extents, not pages. An
 /// interior `unmap_4k` split consumes one extra slot. 31.8 / N6: a
@@ -65,18 +65,24 @@ pub const MAX_IO_INTERCEPTS: usize = 64;
 /// that bridges two intervals fuses all three and frees one), so bulk
 /// mapping pressure does not fill the tracker.
 /// Re-aim (W4 KI-2): the gmem window a domain can reasonably fill for
-/// a real guest grows past 16 extents — the bzImage consumer stages
+/// a real guest grows past 16 extents -- the bzImage consumer stages
 /// low-RAM artifacts, the kernel image, the zeroed init gap, and the
 /// initrd through one window CNode whose backing phys is pool-drawn
 /// (each pool boundary and authored frame splits an interval).
 /// 64 extents is the honest cap for a ~56 MiB guest RAM.
-pub const MAX_GMEM_MAPPINGS: usize = 64;
+/// Re-aim (w13-guest-oom): the 256 MiB floored plan commits 121 2 MiB
+/// zero leaves -- each minted from a different 4 MiB pool's watermark,
+/// so pool boundaries split almost every leaf into its own interval --
+/// plus ~50 small/authored/self-test-residue extents and the
+/// interior-split margin. 192 covers the pool's whole huge-leaf draw
+/// (<= 144) with the small-commit tail.
+pub const MAX_GMEM_MAPPINGS: usize = 192;
 
 /// F-VMM-1-1: the architectural guest-physical bound the NPT/EPT index
-/// machinery names — only the low 48 bits of a gpa reach the walk, so a
+/// machinery names -- only the low 48 bits of a gpa reach the walk, so a
 /// gpa at or above it aliases the low guest-physical space. The bound
-/// is checked everywhere a gpa enters the chain — each door body, the
-/// record layer below, and both backend walkers — and the high bits
+/// is checked everywhere a gpa enters the chain -- each door body, the
+/// record layer below, and both backend walkers -- and the high bits
 /// are NEVER masked: presence above the bound is a caller bug or
 /// hostile input and answers the typed `InvalidGpa` refusal.
 pub const GUEST_PHYS_LIMIT: u64 = 1u64 << 48;
@@ -90,7 +96,7 @@ pub fn gpa_within_limit(gpa: u64) -> Result<(), VmmError> {
 }
 
 /// F-VMM-1-1 canonical range bound: refuse a `[gpa, gpa + len)` whose
-/// last byte index reaches or passes [`GUEST_PHYS_LIMIT`] —
+/// last byte index reaches or passes [`GUEST_PHYS_LIMIT`] --
 /// `(gpa + len - 1) < 2^48` must hold. Callers refuse `len == 0`
 /// upstream; a zero length here still refuses a base at the limit.
 pub fn gpa_range_within_limit(gpa: u64, len: u64) -> Result<(), VmmError> {
@@ -100,7 +106,7 @@ pub fn gpa_range_within_limit(gpa: u64, len: u64) -> Result<(), VmmError> {
     }
 }
 
-/// The hardware backend a `Vm` is bound to — selected at creation from
+/// The hardware backend a `Vm` is bound to -- selected at creation from
 /// CPUID, never switched (§1.1). `Vmx`/`Svm` are also the `SYS_VM_CREATE`
 /// success return encoding.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -138,7 +144,7 @@ pub enum VmmError {
     /// The presented cap is not a `VM_HOSTING` `Authority` cap with
     /// `WRITE` and a valid CDT node (R0.8 §6 / R0_E1 row 50).
     NoAuthority,
-    /// The `VM_HOSTING` grant already produced a live `Vm` — §1.1's
+    /// The `VM_HOSTING` grant already produced a live `Vm` -- §1.1's
     /// "at most one `Vm` per VMM component instance": the grant's
     /// single-`Vm` budget is consumed while that `Vm` exists (the
     /// claim's exclusive generation keeps at most one grant live).
@@ -154,7 +160,7 @@ pub enum VmmError {
     ProbeFailed(&'static str),
     /// A `backend_hint` other than auto/VMX/SVM was supplied.
     InvalidHint,
-    /// The resolved cap's CDT node is invalid (revoked subtree) — every
+    /// The resolved cap's CDT node is invalid (revoked subtree) -- every
     /// Vm-family op revalidates the node at entry (§9.4/§9.8.5).
     CdtInvalid,
     /// A registry table is full.
@@ -184,7 +190,7 @@ pub enum VmmError {
     /// A mapping already exists or no mapping exists for unmap.
     InvalidMapping(&'static str),
     /// A required hardware capability bit is absent on the probed
-    /// backend — e.g. the `nrips` (next-RIP save) gate on the SVM run
+    /// backend -- e.g. the `nrips` (next-RIP save) gate on the SVM run
     /// arm (P29-R5). The payload names the capability verbatim so the
     /// serial log and the host pins see the same token.
     MissingCapability(&'static str),
@@ -233,7 +239,7 @@ impl VmmError {
         }
     }
 
-    /// Stable log token — the no-broad-fmt rule prints this, never `{:?}`
+    /// Stable log token -- the no-broad-fmt rule prints this, never `{:?}`
     /// of a backend payload.
     pub const fn as_str(self) -> &'static str {
         match self {
@@ -278,7 +284,7 @@ pub enum VmLifecycle {
     TearingDown,
 }
 
-/// §9.4 run-state — the sole authority on "a CPU is inside this vCPU".
+/// §9.4 run-state -- the sole authority on "a CPU is inside this vCPU".
 /// `runner` is a thread index (object-level identity, never a CPtr).
 #[allow(dead_code)] // Entered is constructed by the 14.3 run path
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -320,7 +326,7 @@ pub struct IrqInjectionState {
 #[allow(dead_code)] // payload fields are consumed by A2–A4
 #[derive(Debug)]
 pub enum VmBackendState {
-    /// Host-test model object — never installed by the syscall path.
+    /// Host-test model object -- never installed by the syscall path.
     ModelOnly,
     #[cfg(feature = "hypervisor-vmx")]
     Vmx {
@@ -339,14 +345,14 @@ pub enum VmBackendState {
     },
 }
 
-/// Vcpu-level backend payload: the execution context page (§1.2 —
+/// Vcpu-level backend payload: the execution context page (§1.2 --
 /// `Vmcs`/`VmxRegion` for VMX, `VmcbPage` for SVM) plus the SVM ASID.
 #[allow(dead_code)] // payload fields are consumed by A3/A4
 #[derive(Debug)]
 pub enum VcpuBackendState {
-    /// Host-test model object — never installed by the syscall path.
+    /// Host-test model object -- never installed by the syscall path.
     /// `regs` is the door-visible register image (A-29-1, row 71): the
-    /// honest seam the host pins exercise — real backends keep the same
+    /// honest seam the host pins exercise -- real backends keep the same
     /// image split across `SvmExitFrame` and the VMCB save area.
     /// `sregs` is the A-30-1 (row 72) segment image.
     ModelOnly {
@@ -357,7 +363,7 @@ pub enum VcpuBackendState {
     Vmx {
         vmcs: crate::arch::x86_64::vmx::Vmcs,
         /// W4 (KI-2): the `SYS_VCPU_REGS` door image for the real VMX
-        /// arm — VMX has no VMCS-resident GPR state, so the 15 GPRs
+        /// arm -- VMX has no VMCS-resident GPR state, so the 15 GPRs
         /// ride a `VmExitFrame`-layout block the entry stub restores
         /// wholesale at every vmlaunch/vmresume, and the three
         /// VMCS-resident fields (`rip`/`rsp`/`rflags`) mirror through
@@ -369,18 +375,18 @@ pub enum VcpuBackendState {
         vmcb: crate::arch::x86_64::svm::VmcbPage,
         asid: u32,
         /// Guest GPR frame persisted across `svm_vmrun_stub` entries
-        /// (P29-R6) — the register file the VMM reads and writes through
+        /// (P29-R6) -- the register file the VMM reads and writes through
         /// the A-29-1 `SYS_VCPU_REGS` door.
         frame: crate::arch::x86_64::svm::SvmExitFrame,
     },
 }
 
 /// Guest-memory backend payload: the kernel-provisioned second-level
-/// root + table tracker (§1.3/§9.2 — `Ept` or `Npt`, never user Untyped).
+/// root + table tracker (§1.3/§9.2 -- `Ept` or `Npt`, never user Untyped).
 #[allow(dead_code)] // payload fields are consumed by A2/A4
 #[derive(Debug)]
 pub enum GmemBackendState {
-    /// Host-test model object — never installed by the syscall path.
+    /// Host-test model object -- never installed by the syscall path.
     ModelOnly,
     #[cfg(feature = "hypervisor-vmx")]
     Vmx { ept: crate::arch::x86_64::vmx::Ept },
@@ -438,7 +444,7 @@ pub enum VmExit {
     NestedPagingFailure,
     Debug,
     Pause,
-    /// A-36-1 (DQ-36-2(a)): the run observed a `SYS_VCPU_KICK` — parked
+    /// A-36-1 (DQ-36-2(a)): the run observed a `SYS_VCPU_KICK` -- parked
     /// consume at entry, or the resident-IPI exit fold on SVM.
     Kick,
     Unknown { raw: u64 },
@@ -508,7 +514,7 @@ pub struct VcpuRunContext {
     pub gmem: *mut GuestMemoryObject,
 }
 
-/// §1.1 `Vm` — one per VMM component instance.
+/// §1.1 `Vm` -- one per VMM component instance.
 #[allow(dead_code)] // several fields are consumed by A2–A4 paths
 pub struct VmObject {
     /// Bound backend, fixed at creation.
@@ -516,14 +522,14 @@ pub struct VmObject {
     /// §1.1 lifecycle state.
     pub lifecycle: VmLifecycle,
     /// Owned vCPU table: `vcpu_table[i]` is a `vcpus` registry id
-    /// (object-level identity, ADR-0001 — never a CPtr).
+    /// (object-level identity, ADR-0001 -- never a CPtr).
     pub vcpu_table: [Option<u64>; MAX_VCPUS_PER_VM],
     /// The one-per-`Vm` `GuestMemory` object id (§1.1).
     pub gmem_id: u64,
-    /// A-13-2: accumulated run-CPU history — OR'd at each successful
+    /// A-13-2: accumulated run-CPU history -- OR'd at each successful
     /// `run()` entry; the §9.5 guest-root flush set.
     pub run_cpu_mask: AtomicU64,
-    /// The producing `Authority` cap's packed CDT identity —
+    /// The producing `Authority` cap's packed CDT identity --
     /// `cdt_node << 32 | cdt_gen`, the generation-exact claim-instance
     /// identity of the `VM_HOSTING` grant this `Vm` was created under
     /// (R0.8 §6; §1.1 `cap` row). `SYS_VM_CREATE` refuses a second live
@@ -539,7 +545,7 @@ pub struct VmObject {
     pub backend_state: VmBackendState,
 }
 
-/// §1.2 `Vcpu` — the unit of execution, never shared across `Vm`s.
+/// §1.2 `Vcpu` -- the unit of execution, never shared across `Vm`s.
 #[allow(dead_code)] // latch/last_cpu/ever_entered consumed by A3/A4
 pub struct VcpuObject {
     /// Owning `Vm` object id (the `Vm` owns this table entry).
@@ -548,10 +554,10 @@ pub struct VcpuObject {
     pub table_slot: usize,
     /// §9.4 object lock: `dying` latch + `run_state`.
     pub latch: Mutex<VcpuLatch>,
-    /// §9.6 currency: the CPU this vCPU most recently entered on — the
+    /// §9.6 currency: the CPU this vCPU most recently entered on -- the
     /// `vmclear` target. (`run_cpu_mask` on the `Vm` records history.)
     pub last_cpu: Option<u8>,
-    /// Whether this vCPU ever entered guest mode — the §9.6
+    /// Whether this vCPU ever entered guest mode -- the §9.6
     /// vmclear-iff-ran rule (a never-run vCPU's VMCS is never current).
     pub ever_entered: bool,
     /// §2.1 staged MSR intercepts for VMX (applied at vmlaunch in 14.3).
@@ -560,7 +566,7 @@ pub struct VcpuObject {
     pub staged_io_intercepts: heapless::Vec<(u16, u8), MAX_IO_INTERCEPTS>,
     /// §2.4 staged interrupt vector for VMX (applied at vmlaunch in 14.3).
     pub staged_inject: Option<u8>,
-    /// The last run exit's `(vector, error_code)` — the next entry's
+    /// The last run exit's `(vector, error_code)` -- the next entry's
     /// intr-info pairs the code (F-W10GT-REV-3).
     pub reported_exception: Option<(u8, Option<u32>)>,
     /// §9.4 pause marker: set by `Vcpu::pause`; consumed by the next `run`.
@@ -568,17 +574,17 @@ pub struct VcpuObject {
     /// the vCPU entry (real hardware execution is host-gated in A3).
     pub pause_pending: bool,
     /// A-36-1 (DQ-36-1(a)) kick flag: set by `VcpuObject::kick`, consumed
-    /// by the next `run` — at entry for a parked vCPU, at the SVM exit
+    /// by the next `run` -- at entry for a parked vCPU, at the SVM exit
     /// fold for a resident one (the kick IPI forces the in-flight
     /// `vmrun` out through the armed INTR intercept). Atomic because the
-    /// door never spins on `latch` — `run` holds it across the whole
+    /// door never spins on `latch` -- `run` holds it across the whole
     /// in-flight span, so a latch-taking kick could never observe
     /// `Entered` and would instead spin-hold `CAP_SPACE` system-wide.
     pub kick_pending: AtomicBool,
     /// A-36-1 resident mirror: the logical cpu this vCPU is currently
     /// `Entered` on (`VCPU_RESIDENT_NONE` while `Parked`). Written under
     /// the latch by `run` at entry/exit, read lock-free by the kick door
-    /// to target the resident IPI — the latch itself cannot serve the
+    /// to target the resident IPI -- the latch itself cannot serve the
     /// door (see `kick_pending`).
     pub resident_cpu: AtomicU8,
     /// Lock-free mirror of `latch.dying`, stored at every latch write so
@@ -591,7 +597,7 @@ pub struct VcpuObject {
 /// A-36-1: `resident_cpu` sentinel for "no in-flight run".
 pub const VCPU_RESIDENT_NONE: u8 = u8::MAX;
 
-/// §2.3 guest-memory mapping record — A-30-2 interval-compact form
+/// §2.3 guest-memory mapping record -- A-30-2 interval-compact form
 /// (DQ-30-5(a)): one entry per contiguous gpa interval backed by a
 /// physically contiguous hpa run under uniform `perms`.
 /// `SYS_GMEM_MAP` commits the `len_pages == 1` case;
@@ -599,7 +605,7 @@ pub const VCPU_RESIDENT_NONE: u8 = u8::MAX;
 ///
 /// The §9 teardown consumer (`unmap_frame_translations` in cap::space)
 /// needs a frame→gpa reverse lookup per dying `FrameObject`: under the
-/// interval form it resolves by hpa-range match — `phys_base ∈
+/// interval form it resolves by hpa-range match -- `phys_base ∈
 /// [hpa_base, hpa_end)` ⇒ `gpa = gpa_base + phys − hpa_base`. Frame
 /// objects ↔ physical pages are bijective under the allocator's
 /// disjoint carve, so the map-time hpa snapshot identifies the
@@ -614,30 +620,30 @@ pub struct GmemMapping {
     /// Interval length in 4 KiB pages.
     pub len_pages: u32,
     /// A-38-1: the leaf granularity every page of the interval is
-    /// backed by — 12 (PT), 21 (PD-PS), or 30 (PDPTE-PS). A
+    /// backed by -- 12 (PT), 21 (PD-PS), or 30 (PDPTE-PS). A
     /// `granule_bits > 12` interval's bases stay leaf-aligned and its
     /// length a whole number of leaves; `unmap_4k` removes the
     /// covering leaf whole, never a page slice of it. Part of the
-    /// coalesce predicate — leaves of different sizes never fuse.
+    /// coalesce predicate -- leaves of different sizes never fuse.
     pub granule_bits: u8,
     /// `GMAP_PERM_*` mask.
     pub perms: u8,
-    /// A-32-1 (row 74): the interval's leaf memory type — `true` marks
+    /// A-32-1 (row 74): the interval's leaf memory type -- `true` marks
     /// a claim-minted IoMem page mapped **uncacheable** (NPT PWT|PCD /
     /// EPT MT=UC); `false` is ordinary write-back guest RAM. Part of
-    /// the coalesce predicate — a UC commit never merges with WB
+    /// the coalesce predicate -- a UC commit never merges with WB
     /// neighbors.
     pub uc: bool,
 }
 
 impl GmemMapping {
-    /// One past the last gpa — cannot overflow for a committed entry
+    /// One past the last gpa -- cannot overflow for a committed entry
     /// (`map_range` overflow-checks `gpa_base + len·4KiB` before push).
     pub const fn gpa_end(&self) -> u64 {
         self.gpa_base + self.len_pages as u64 * 4096
     }
 
-    /// One past the last hpa — same committed-entry invariant.
+    /// One past the last hpa -- same committed-entry invariant.
     pub const fn hpa_end(&self) -> u64 {
         self.hpa_base + self.len_pages as u64 * 4096
     }
@@ -647,7 +653,7 @@ impl GmemMapping {
         gpa >= self.gpa_base && gpa < self.gpa_end()
     }
 
-    /// True iff `hpa` lies inside `[hpa_base, hpa_end)` — the
+    /// True iff `hpa` lies inside `[hpa_base, hpa_end)` -- the
     /// frame-death consult key (a dying `FrameObject`'s `phys_base`).
     pub const fn covers_hpa(&self, hpa: u64) -> bool {
         hpa >= self.hpa_base && hpa < self.hpa_end()
@@ -655,7 +661,7 @@ impl GmemMapping {
 }
 
 /// r30_2 host-pin seam (`cfg(test)` only): when the counter is below a
-/// `ModelOnly` `map_range`'s page count the call reports failure — the
+/// `ModelOnly` `map_range`'s page count the call reports failure -- the
 /// production `unmap_range_reverse` then runs under the host suite and
 /// `GMEM_UNWIND_TRACE` records each per-page unmap gpa in call order.
 #[cfg(test)]
@@ -668,7 +674,7 @@ fn gmem_unwind_trace(gpa: u64) {
 }
 
 /// r32_1 host-pin seam (`cfg(test)` only): each `ModelOnly`
-/// `backend_map_range` commit pushes the leaf parameters — the model
+/// `backend_map_range` commit pushes the leaf parameters -- the model
 /// PTE the tests assert the UC bit and perms on (the real NPT/EPT PTE
 /// is host-gated behind `hypervisor-*`; H-class evidence reads this
 /// record instead).
@@ -680,7 +686,7 @@ pub struct GmemBackendMapRecord {
     pub len_bytes: u64,
     pub perms: u8,
     /// A-38-1: the leaf granularity the commit installed (12 / 21 /
-    /// 30) — the leaf-shape evidence the r38_1 pins read.
+    /// 30) -- the leaf-shape evidence the r38_1 pins read.
     pub granule_bits: u8,
     pub uc: bool,
 }
@@ -706,14 +712,14 @@ fn gmem_backend_trace(
     });
 }
 
-/// §1.3 `GuestMemory` — the `Vm`-owned guest-physical address space.
+/// §1.3 `GuestMemory` -- the `Vm`-owned guest-physical address space.
 /// Created inside `SYS_VM_CREATE`; its cap is produced only by
 /// `SYS_VM_DERIVE_GMEM` as a CDT child of the `Vm` cap.
 #[allow(dead_code)] // backend_state is consumed by A2/A4
 pub struct GuestMemoryObject {
     /// Owning `Vm` object id.
     pub vm_id: u64,
-    /// §2.3 tracked mappings — A-30-2 interval-compact [`GmemMapping`]
+    /// §2.3 tracked mappings -- A-30-2 interval-compact [`GmemMapping`]
     /// extents (see its doc). Kept in sync with the backend tables on
     /// every map/unmap; a tracker-divergent failure is refused before
     /// the backend write, never after.
@@ -727,9 +733,9 @@ pub struct GuestMemoryObject {
 }
 
 impl GuestMemoryObject {
-    /// §2.3 `GuestMemory::map(gpa, hpa, perms)` — one 4 KiB page;
+    /// §2.3 `GuestMemory::map(gpa, hpa, perms)` -- one 4 KiB page;
     /// the `len_pages == 1` case of [`Self::map_range`]. The backing
-    /// frame's object id is not stored — teardown re-derives the gpa
+    /// frame's object id is not stored -- teardown re-derives the gpa
     /// from the hpa snapshot (see [`GmemMapping`]).
     /// The root pointer (EPTP/N_CR3) is NOT written here; run time installs it.
     pub fn map_4k(&mut self, gpa: u64, hpa: PhysAddr, perms: u8) -> Result<(), VmmError> {
@@ -737,16 +743,16 @@ impl GuestMemoryObject {
     }
 
     /// A-38-1 leaf-floor constant: every pre-38 path maps 4 KiB
-    /// leaves — the argument `map_range`/`unmap_4k` pass where the
+    /// leaves -- the argument `map_range`/`unmap_4k` pass where the
     /// leaf shape is not the caller's choice.
     const GRANULE_4K: u8 = 12;
 
-    /// A-32-1 (row 74), A-38-1: `SYS_GMEM_MAP_IOMEM` — one
+    /// A-32-1 (row 74), A-38-1: `SYS_GMEM_MAP_IOMEM` -- one
     /// claim-minted IoMem chunk committed as a **UC leaf** of the
     /// object's own granularity (`size_bits ∈ {12,21,30}` → PT /
     /// PD-PS / PDPTE-PS). Identical gates to [`Self::map_4k`] plus
     /// the ratified EXEC refusal and the both-ends leaf-alignment
-    /// gate — a misaligned request fails typed, never silently splits
+    /// gate -- a misaligned request fails typed, never silently splits
     /// the leaf; the cap/ownership/exclusivity gates live in
     /// `cap::space::gmem_map_iomem` (P32-R7).
     pub fn map_iomem(
@@ -771,14 +777,14 @@ impl GuestMemoryObject {
         self.map_range_typed(gpa, hpa, 1 << (size_bits - 12), perms, true, size_bits)
     }
 
-    /// §2.3 `SYS_GMEM_MAP_RANGE` (A-30-2, row 73) — map `pages`
+    /// §2.3 `SYS_GMEM_MAP_RANGE` (A-30-2, row 73) -- map `pages`
     /// contiguous 4 KiB translations `gpa_base + i·4KiB → hpa_base +
     /// i·4KiB` under uniform `perms`, committing ONE tracker interval.
     ///
     /// Atomicity: every check (alignment, arithmetic overflow, perms
     /// once up front, range-overlap refusal, tracker capacity) runs
     /// before any backend write. A mid-map backend failure unwinds the
-    /// range in map-reverse order — the backend does not report its
+    /// range in map-reverse order -- the backend does not report its
     /// partial-mapped prefix, so the unwind sweeps the whole range and
     /// `unmap_4k` on a never-mapped tail page is a harmless `BadMapping`
     /// (`map_4k_inner` writes each PTE unconditionally, so a tail PTE
@@ -795,8 +801,8 @@ impl GuestMemoryObject {
     }
 
     /// A-D1-9 (row 73 large-frame arm): commit ONE whole WB leaf of
-    /// `size_bits` granularity (`{21,30}` — PD-PS / PDPTE-PS) as a
-    /// single tracker interval — the door's one-interval-per-call
+    /// `size_bits` granularity (`{21,30}` -- PD-PS / PDPTE-PS) as a
+    /// single tracker interval -- the door's one-interval-per-call
     /// discipline, leaf-shaped. The both-ends leaf-alignment gate is
     /// `map_iomem`'s verbatim: a misaligned request fails typed,
     /// never silently splits the leaf. The committed interval carries
@@ -821,9 +827,9 @@ impl GuestMemoryObject {
         self.map_range_typed(gpa, hpa, 1 << (size_bits - 12), perms, false, size_bits)
     }
 
-    /// The `map_range` walk with an explicit leaf memory type —
+    /// The `map_range` walk with an explicit leaf memory type --
     /// `uc = true` commits a write-back-disabled leaf (A-32-1 IoMem)
-    /// — and an explicit leaf granularity (`granule_bits = 12` for
+    /// -- and an explicit leaf granularity (`granule_bits = 12` for
     /// every pre-38 caller; A-38-1 IoMem chunks pass the object's
     /// own `size_bits`). Every check and the coalesce predicate below
     /// run on the same rules; `uc`/`granule_bits` only widen the
@@ -845,15 +851,15 @@ impl GuestMemoryObject {
         if pages == 0 || pages > u32::MAX as u64 {
             return Err(VmmError::InvalidArgument("map range page count"));
         }
-        let len_bytes = pages * 4096; // pages ≤ u32::MAX — cannot overflow
+        let len_bytes = pages * 4096; // pages <= u32::MAX -- cannot overflow
         if gpa_base.checked_add(len_bytes).is_none()
             || hpa_base.as_u64().checked_add(len_bytes).is_none()
         {
             return Err(VmmError::InvalidGpa);
         }
         // F-VMM-1-1 belt at the record layer: the walk only names the
-        // low 48 bits, so a base at/above the limit — or a range whose
-        // END crosses it — would alias the low guest-physical space.
+        // low 48 bits, so a base at/above the limit -- or a range whose
+        // END crosses it -- would alias the low guest-physical space.
         if gpa_base >= GUEST_PHYS_LIMIT || gpa_base + len_bytes > GUEST_PHYS_LIMIT {
             return Err(VmmError::InvalidGpa);
         }
@@ -874,13 +880,13 @@ impl GuestMemoryObject {
             return Err(VmmError::InvalidMapping("gpa range overlaps a mapped interval"));
         }
         // 31.8 / N6 interval coalescing: a commit that abuts a live
-        // interval on BOTH axes — gpa-adjacent AND hpa-adjacent, same
-        // perms — merges into it in place instead of consuming a slot;
+        // interval on BOTH axes -- gpa-adjacent AND hpa-adjacent, same
+        // perms -- merges into it in place instead of consuming a slot;
         // a commit that lands between two such intervals fuses all
         // three into one and frees the absorbed slot. Shrinks the
         // exhaustion surface a later interior `unmap_4k` split needs a
         // free slot under. The merge is committed only after the
-        // backend walk below succeeds — the tracker still never
+        // backend walk below succeeds -- the tracker still never
         // diverges from the tables.
         let new_hpa_end = hpa_base.as_u64() + len_bytes;
         let left = self.mappings.iter().position(|iv| {
@@ -896,7 +902,7 @@ impl GuestMemoryObject {
                 && iv.gpa_base == new_gpa_end
                 && iv.hpa_base == new_hpa_end
         });
-        // `len_pages` is u32 — a merge that would not fit falls back to
+        // `len_pages` is u32 -- a merge that would not fit falls back to
         // the separate-interval path below.
         let merged_len = match (left, right) {
             (Some(l), Some(r)) => {
@@ -909,7 +915,7 @@ impl GuestMemoryObject {
             (None, None) => 0,
         };
         let coalesce = merged_len != 0 && merged_len <= u32::MAX as u64;
-        // Tracker-capacity preflight BEFORE the backend walk — a full
+        // Tracker-capacity preflight BEFORE the backend walk -- a full
         // tracker here must fail closed rather than strand backend PTEs
         // the list cannot see (the §9 teardown consult reads this list).
         // A coalescing commit consumes no slot (a bridge merge frees
@@ -921,7 +927,7 @@ impl GuestMemoryObject {
         if let Err(err) =
             self.backend_map_range(gpa_base, hpa_base, len_bytes, perms, uc, granule_bits)
         {
-            // The unwind's own residue is secondary to the map failure —
+            // The unwind's own residue is secondary to the map failure --
             // `unmap_range_reverse` logs and names any stranded leaves;
             // the caller still sees the primary error.
             if self
@@ -1020,9 +1026,9 @@ impl GuestMemoryObject {
 
     /// Backend dispatch for [`Self::map_range`]/[`Self::map_iomem`]:
     /// one contiguous `len_bytes` run on the bound second-level table
-    /// at `granule_bits` leaf granularity — 12 walks 4 KiB pages, 21 /
+    /// at `granule_bits` leaf granularity -- 12 walks 4 KiB pages, 21 /
     /// 30 install a single PS leaf (A-38-1: `len_bytes` is then exactly
-    /// one leaf). `uc` selects the leaf memory type (A-32-1 —
+    /// one leaf). `uc` selects the leaf memory type (A-32-1 --
     /// uncacheable for claim-minted IoMem; write-back otherwise).
     fn backend_map_range(
         &mut self,
@@ -1063,7 +1069,16 @@ impl GuestMemoryObject {
                         .map_err(|_| VmmError::InvalidMapping("ept map_range_4k failed"))
                 } else {
                     ept.map_leaf(gpa_base, hpa_base, granule_bits, perms)
-                        .map_err(|_| VmmError::InvalidMapping("ept map_leaf failed"))
+                        .map_err(|e| {
+                            crate::serial_println!(
+                                "[VMX] map_leaf err={:?} gpa={:#x} hpa={:#x} bits={}",
+                                e,
+                                gpa_base,
+                                hpa_base.as_u64(),
+                                granule_bits
+                            );
+                            VmmError::InvalidMapping("ept map_leaf failed")
+                        })
                 }
             }
             #[cfg(feature = "hypervisor-svm")]
@@ -1086,18 +1101,18 @@ impl GuestMemoryObject {
     }
 
     /// Best-effort per-page unmap of `[gpa_base, gpa_base +
-    /// pages·4KiB)` in map-REVERSE order — the `map_range` failure
+    /// pages·4KiB)` in map-REVERSE order -- the `map_range` failure
     /// unwind. `unmap_4k` on a never-mapped tail page returns the
-    /// not-mapped class (`BadMapping`/`BadEptMapping`) — that refusal is
+    /// not-mapped class (`BadMapping`/`BadEptMapping`) -- that refusal is
     /// the expected answer for the unmapped tail and is discarded.
-    /// F-VMM-1-3: ANY other backend error is residue — a stranded leaf
-    /// the never-committed tracker cannot see — so the sweep counts and
+    /// F-VMM-1-3: ANY other backend error is residue -- a stranded leaf
+    /// the never-committed tracker cannot see -- so the sweep counts and
     /// names it: every residue page is serial-logged with its class,
     /// and a non-empty residue returns the typed `InvalidMapping`
     /// naming the stranded leaves. The sweep is bounded by the window
-    /// CNode's radix (≤ 4096 pages) and never recurses.
+    /// CNode's radix (<= 4096 pages) and never recurses.
     ///
-    /// A-D1-9: the sweep unit is the commit's own `granule_bits` — a
+    /// A-D1-9: the sweep unit is the commit's own `granule_bits` -- a
     /// granule-12 range unwinds per 4 KiB page as before, a
     /// granule-{21,30} commit unwinds per PS leaf, so a 262144-page
     /// leaf failure costs one `unmap_leaf` call, not a 262144-call
@@ -1169,36 +1184,36 @@ impl GuestMemoryObject {
         Ok(())
     }
 
-    /// §2.3 `GuestMemory::unmap(gpa)` — remove the leaf covering
+    /// §2.3 `GuestMemory::unmap(gpa)` -- remove the leaf covering
     /// `gpa`. A-38-1: the removal unit is the interval's own leaf
-    /// granularity — a 4 KiB page for `granule_bits = 12`, a whole
+    /// granularity -- a 4 KiB page for `granule_bits = 12`, a whole
     /// PD-PS / PDPTE-PS leaf for the IoMem chunk granules (leaves are
     /// atomic; there is no "4 KiB of a 2 MiB leaf"). Interval-compact
     /// tracker: an interior removal splits the extent into two
-    /// entries, consuming one extra slot — a tracker at capacity
+    /// entries, consuming one extra slot -- a tracker at capacity
     /// refuses BEFORE the backend walk so the list never diverges
     /// from the backend tables.
     ///
-    /// 31.8 / N6 — the interior-on-full refusal is *transient* (the
+    /// 31.8 / N6 -- the interior-on-full refusal is *transient* (the
     /// leaf stays live, the tracker is untouched), and its consumer set
     /// is exactly two:
-    /// - `SYS_GMEM_UNMAP` (`gmem_unmap`) — the caller sees `Err` and may
+    /// - `SYS_GMEM_UNMAP` (`gmem_unmap`) -- the caller sees `Err` and may
     ///   retry once a slot frees;
-    /// - `unmap_frame_translations` (frame death in `cap::space`) — a
+    /// - `unmap_frame_translations` (frame death in `cap::space`) -- a
     ///   failed consult retains the dying frame fail-closed: a bounded
     ///   leak, never a free under a live leaf. The retained frame is
     ///   re-driven by the orphan sweep and drains as soon as a slot
-    ///   frees — via a coalesced `map_range`, a whole-interval unmap
+    ///   frees -- via a coalesced `map_range`, a whole-interval unmap
     ///   (boundary shrinks never need a slot), or the GuestMemory's own
     ///   teardown, which retires the tracker wholesale.
     /// Residual: a GuestMemory whose tracker stays saturated keeps the
-    /// frame retained until its own death — bounded, never unsafe.
+    /// frame retained until its own death -- bounded, never unsafe.
     pub fn unmap_4k(&mut self, gpa: u64) -> Result<(), VmmError> {
         if (gpa & 0xfff) != 0 {
             return Err(VmmError::InvalidGpa);
         }
         // F-VMM-1-1: unmap/consult paths bound the caller's gpa
-        // identically — a gpa at the limit aliases the low space.
+        // identically -- a gpa at the limit aliases the low space.
         gpa_within_limit(gpa)?;
         let pos = self
             .mappings
@@ -1206,7 +1221,7 @@ impl GuestMemoryObject {
             .position(|iv| iv.covers_gpa(gpa))
             .ok_or(VmmError::InvalidMapping("no mapping for gpa"))?;
         let iv = self.mappings[pos];
-        // A-38-1: removal happens in the interval's leaf units — the
+        // A-38-1: removal happens in the interval's leaf units -- the
         // interval's bases stay leaf-aligned (map-side gate), so the
         // leaf covering `gpa` sits wholly inside the interval.
         let leaf_len = 1u64 << iv.granule_bits;
@@ -1215,7 +1230,9 @@ impl GuestMemoryObject {
         let leaf_end = leaf_base + leaf_len;
         let interior = leaf_base != iv.gpa_base && leaf_end != iv.gpa_end();
         if interior && self.mappings.is_full() {
-            return Err(VmmError::OutOfMemory("gmem mapping tracker (split needs a slot)"));
+            return Err(VmmError::OutOfMemory(
+                "gmem mapping tracker (split needs a slot)",
+            ));
         }
 
         match &mut self.backend_state {
@@ -1272,13 +1289,13 @@ impl GuestMemoryObject {
                 uc: iv.uc,
             };
             self.mappings[pos].len_pages = left_pages;
-            // Preflighted above — the insert cannot run out of slots.
+            // Preflighted above -- the insert cannot run out of slots.
             let _ = self.mappings.insert(pos + 1, right);
         }
         Ok(())
     }
 
-    /// §9.5 `GuestMemory::teardown` — issue the guest-TLB flush for the
+    /// §9.5 `GuestMemory::teardown` -- issue the guest-TLB flush for the
     /// retired root on the run-CPU history mask.  The mask is accumulated
     /// in `flush_cpu_mask` at every `run()` entry.  Real VMX/SVM flush
     /// instructions are host-gated in A4; the broadcast simplification is
@@ -1327,13 +1344,13 @@ pub const fn gmap_perms_from_bits(bits: u64) -> Result<u8, VmmError> {
 }
 
 impl VmObject {
-    /// §2.4 `Vm::inject_interrupt(vector)` — deliver a virtual interrupt.
+    /// §2.4 `Vm::inject_interrupt(vector)` -- deliver a virtual interrupt.
     /// Sets the abstract `irq_injection` latch and applies the backend field
     /// where the control page is memory-mapped (SVM) or staged for the run
     /// entry (VMX / ModelOnly).
     ///
     /// F-VMM-1-2 latch contract: `pending_vector` is Vm-level state the
-    /// run arm consumes non-atomically under its own vCPU latch — this
+    /// run arm consumes non-atomically under its own vCPU latch -- this
     /// write is only safe while the caller holds EVERY populated vCPU's
     /// latch of this `Vm` (`cap::space::vm_inject_interrupt`), so no run
     /// arm can interleave a read→arm→clear against it.
@@ -1344,7 +1361,7 @@ impl VmObject {
 
     /// §2.4 inject, per-vCPU backend half: SVM writes `VMCB_CONTROL_INT_CTL`
     /// and the `int_vector` field directly; VMX/ModelOnly stage for run.
-    /// F-VMM-1-2: call only while the caller holds THIS vCPU's latch —
+    /// F-VMM-1-2: call only while the caller holds THIS vCPU's latch --
     /// the SVM arm writes live control fields that the hardware owns
     /// while a run is in flight.
     pub fn inject_interrupt_vcpu(vcpu: &mut VcpuObject, vector: u8) -> Result<(), VmmError> {
@@ -1446,7 +1463,7 @@ impl VmObject {
         }
         // Fail-closed: decide backend support before mutating model state.
         // Phase 29: SVM programs the Vm-owned IOPM bits at call time. The
-        // IOPM is per-port and direction-blind — the IN/OUT flag narrows
+        // IOPM is per-port and direction-blind -- the IN/OUT flag narrows
         // which *exits the VMM cares about*, the hardware still traps
         // both directions (the restriction is recorded in svm.rs).
         match &mut self.backend_state {
@@ -1495,7 +1512,7 @@ impl VcpuObject {
         )
     }
 
-    /// §9.4 `Vcpu::run` — exact entry sequence and run/pause state machine.
+    /// §9.4 `Vcpu::run` -- exact entry sequence and run/pause state machine.
     ///
     /// # Safety
     /// `vcpu`, `vm`, and `gmem` must point to pinned, live objects.  The
@@ -1517,7 +1534,7 @@ impl VcpuObject {
 
         // A-36-1: `entered_backend` distinguishes a backend arm actually
         // dispatched (§9.5 currency written on `Ok`) from a kick consumed
-        // at entry — the latter reports `Kick` having run no guest, so no
+        // at entry -- the latter reports `Kick` having run no guest, so no
         // currency is written (the same rule a refused arm follows).
         let mut entered_backend = false;
         let result = (|| -> Result<VmExit, VmmError> {
@@ -1537,7 +1554,7 @@ impl VcpuObject {
             latch.run_state = VcpuRunState::Entered { cpu, runner };
             // A-36-1: publish the resident cpu for the kick door, then
             // consume a kick latched while `Parked` (or racing into the
-            // entry window) — the run reports `Kick` with no backend
+            // entry window) -- the run reports `Kick` with no backend
             // entry. A kick latched mid-flight is instead consumed at
             // the backend's own consume point (the SVM exit fold).
             unsafe { (*vcpu).resident_cpu.store(cpu, Ordering::Release) };
@@ -1556,7 +1573,7 @@ impl VcpuObject {
                         unsafe { (*vcpu).pause_pending = false; }
                         return Ok(VmExit::Pause);
                     }
-                    // A-36-1: `kick` after `pause` — a kick that raced the
+                    // A-36-1: `kick` after `pause` -- a kick that raced the
                     // entry window (latched between the generic consume
                     // above and this arm) is consumed here.
                     if unsafe { (*vcpu).kick_pending.swap(false, Ordering::AcqRel) } {
@@ -1610,7 +1627,7 @@ impl VcpuObject {
                 }
                 #[cfg(feature = "hypervisor-vmx")]
                 VcpuBackendState::Vmx { vmcs, regs } => {
-                    // W1 (vmx-exec-kvm): the arm executes —
+                    // W1 (vmx-exec-kvm): the arm executes --
                     // `vmxrun::vcpu_run` runs the vmlaunch/vmresume
                     // cycle and decodes through the 41.2 contract.
                     // The pre-W1 arm was the typed refusal
@@ -1630,7 +1647,7 @@ impl VcpuObject {
         })();
 
         // §9.5/A-13-2 and §9.6: currency records (`last_cpu`, `ever_entered`,
-        // the run-CPU history mask) describe a *successful* entry only — a
+        // the run-CPU history mask) describe a *successful* entry only -- a
         // refused or unsupported arm must not fabricate currency that
         // `detach()` would later read as a live VMCS/VMCB.  The `Entered`
         // latch above already covered the whole in-flight span; these
@@ -1647,7 +1664,7 @@ impl VcpuObject {
                     _ => None,
                 };
                 // A-36-1: an entry-consumed kick returns
-                // `Ok(VmExit::Kick)` — §9.5 currency stays unwritten.
+                // `Ok(VmExit::Kick)` -- §9.5 currency stays unwritten.
                 if entered_backend {
                     (*vcpu).last_cpu = Some(cpu);
                     (*vcpu).ever_entered = true;
@@ -1662,7 +1679,7 @@ impl VcpuObject {
         result
     }
 
-    /// §9.4 `Vcpu::pause` — set the vCPU's pause marker.  For SVM this
+    /// §9.4 `Vcpu::pause` -- set the vCPU's pause marker.  For SVM this
     /// additionally sets the HLT intercept in the VMCB; for VMX/ModelOnly
     /// the pause is staged for the next `run` entry (real VMCS `vmwrite`
     /// requires a loaded session and is host-gated in A3).
@@ -1690,24 +1707,24 @@ impl VcpuObject {
         }
     }
 
-    /// A-36-1 `SYS_VCPU_KICK` (row 76) — the async vCPU interrupt door
+    /// A-36-1 `SYS_VCPU_KICK` (row 76) -- the async vCPU interrupt door
     /// (DQ-36-1(a)): latch the kick flag; when the vCPU is resident on a
     /// cpu, post the resident-kick IPI so the armed INTR intercept
     /// forces the in-flight `vmrun` out through the SVM exit fold
     /// (`vmrun` itself is never touched). A parked vCPU consumes the
     /// flag at its next run entry. Either way the consuming run reports
-    /// `VmExit::Kick` — never a host-vector `ExternalInterrupt`
+    /// `VmExit::Kick` -- never a host-vector `ExternalInterrupt`
     /// (DQ-36-2(a)).
     ///
     /// Never spins on the vCPU latch: `run` holds it across the whole
     /// in-flight `vmrun`, so the flag + `resident_cpu` mirror are
-    /// atomic. The latch is `try_lock`'d only for the dying refusal —
+    /// atomic. The latch is `try_lock`'d only for the dying refusal --
     /// a contended latch falls back to the `dying_mirror` atomic, so an
     /// in-flight run still takes the flag and a teardown still refuses. Returns on latch+IPI, never on the exit (P36-R2); a
     /// second kick on a latched flag coalesces to `Ok`.
     ///
     /// # Safety
-    /// `vcpu` must point to a pinned, live `VcpuObject` — the door
+    /// `vcpu` must point to a pinned, live `VcpuObject` -- the door
     /// resolves the cap under `CAP_SPACE` before calling; the IPI
     /// target is the `resident_cpu` mirror, only ever a published
     /// logical cpu.
@@ -1724,7 +1741,7 @@ impl VcpuObject {
         let resident = v.resident_cpu.load(Ordering::Acquire);
         if resident != VCPU_RESIDENT_NONE {
             // Only an SVM `vmrun` can be in flight (VMX vmlaunch is
-            // host-gated in A3, ModelOnly never leaves the arm) — gate
+            // host-gated in A3, ModelOnly never leaves the arm) -- gate
             // the IPI on the backend so host builds, which have no
             // `smp` module, still compile the door.
             #[cfg(feature = "hypervisor-svm")]
@@ -1740,7 +1757,7 @@ impl VcpuObject {
         Ok(())
     }
 
-    /// §9.6 `Vcpu::detach` — per-vCPU hardware teardown.  The caller has
+    /// §9.6 `Vcpu::detach` -- per-vCPU hardware teardown.  The caller has
     /// already set the dying latch and verified the vCPU is `Parked`.  This
     /// method runs any required `vmclear`/VMCB retirement on the vCPU's
     /// `last_cpu`; if the backend is not implemented or the target CPU is
@@ -1769,7 +1786,7 @@ impl VcpuObject {
         // §9.6: the vmclear/VMCB retirement must run on `last_cpu`.  In
         // A4, cross-CPU remote execution is not implemented, so any
         // `last_cpu != current_cpu` is quarantined and logged.
-        // F-VMM-1-4: compare in usize — never truncate a raw APIC-ID
+        // F-VMM-1-4: compare in usize -- never truncate a raw APIC-ID
         // index to u8 for the quarantine check.
         let current_cpu = crate::mm::tlb::current_cpu_index();
         if last_cpu as usize != current_cpu {
@@ -1797,7 +1814,7 @@ impl VcpuObject {
             }
             #[cfg(feature = "hypervisor-svm")]
             VcpuBackendState::Svm { .. } => {
-                // §9.6 SVM: there is no "clear current VMCB" instruction —
+                // §9.6 SVM: there is no "clear current VMCB" instruction --
                 // a `Parked` vCPU has already returned through `vmexit` on
                 // this CPU, so its VMCB page is not current and is freed
                 // directly.  The ASID's stale translations are retired by
@@ -1824,7 +1841,7 @@ pub struct BackendProbe {
 
 /// §2.1 `Vm::create(backend_hint)`: select the backend from CPUID (the
 /// `hypervisor::probe_auto` vendor dispatch), probe capabilities, and
-/// fail if the feature is locked/disabled by firmware — VMX reads
+/// fail if the feature is locked/disabled by firmware -- VMX reads
 /// `IA32_FEATURE_CONTROL` (read-only; the enable write belongs to the
 /// §9.6 session), SVM reads `MSR_VM_CR`. The returned probe carries the
 /// full capability record the provisioning step needs. Fail-closed: no
@@ -1855,7 +1872,7 @@ pub fn probe_backend(hint: u64) -> Result<BackendProbe, VmmError> {
                             _ => VmmError::ProbeFailed("vmx capability probe"),
                         }
                     })?;
-                    // §2.1 "fail if locked/disabled" — read-only firmware
+                    // §2.1 "fail if locked/disabled" -- read-only firmware
                     // gate check (FEATURE_CONTROL lock without VMXON).
                     crate::arch::x86_64::vmx::check_vmx_feature_control()
                         .map_err(|_| VmmError::DisabledByFirmware)?;
@@ -1934,7 +1951,7 @@ pub fn probe_backend(hint: u64) -> Result<BackendProbe, VmmError> {
 /// Provision the `Vm`-level backend payload from a successful probe.
 /// `ModelOnly` is never produced here: a `BackendProbe` can only exist
 /// in-kernel when the matching backend feature is compiled (the probe
-/// itself fails otherwise) — host tests construct `ModelOnly` directly.
+/// itself fails otherwise) -- host tests construct `ModelOnly` directly.
 /// A2/A4 grow this (intercept bitmaps, teardown hooks).
 pub(crate) fn provision_vm_state(probe: &BackendProbe) -> Result<VmBackendState, VmmError> {
     match probe.backend {
@@ -1969,7 +1986,7 @@ pub(crate) fn provision_vm_state(probe: &BackendProbe) -> Result<VmBackendState,
     }
 }
 
-/// Provision the `GuestMemory` root — the kernel-owned `Ept`/`Npt` page
+/// Provision the `GuestMemory` root -- the kernel-owned `Ept`/`Npt` page
 /// table (§9.2: never user Untyped). Allocates PMM pages; failure leaves
 /// no object behind. Same `ModelOnly` note as [`provision_vm_state`].
 pub(crate) fn provision_gmem_state(probe: &BackendProbe) -> Result<GmemBackendState, VmmError> {
@@ -1999,7 +2016,7 @@ pub(crate) fn provision_gmem_state(probe: &BackendProbe) -> Result<GmemBackendSt
 }
 
 /// Provision a `Vcpu` execution context from its owning `Vm`'s stored
-/// backend state — `Vmcs` (VMX, keyed by the probed revision id) or
+/// backend state -- `Vmcs` (VMX, keyed by the probed revision id) or
 /// `VmcbPage` + ASID (SVM, ASIDs allocated from the `Vm`'s pool).
 pub(crate) fn provision_vcpu_state(vm: &mut VmObject) -> Result<VcpuBackendState, VmmError> {
     match &mut vm.backend_state {
@@ -2022,8 +2039,8 @@ pub(crate) fn provision_vcpu_state(vm: &mut VmObject) -> Result<VcpuBackendState
                 .set_asid(asid)
                 .map_err(|_| VmmError::ProbeFailed("vmcb asid"))?;
             // DQ-30-1(b): the cold-boot guest state (real mode,
-            // `RIP=0`, `EFER.SVME` armed — the 29.7 fix) is authored at
-            // vcpu-create, not at first entry — door writes
+            // `RIP=0`, `EFER.SVME` armed -- the 29.7 fix) is authored at
+            // vcpu-create, not at first entry -- door writes
             // (`SYS_VCPU_REGS`) before the first `SYS_VCPU_RUN` stick,
             // and `VCPU_RUN` never touches guest state.
             vmcb
@@ -2050,11 +2067,11 @@ pub(crate) fn provision_vcpu_state(vm: &mut VmObject) -> Result<VcpuBackendState
 }
 
 /// OR `cpu` into the `Vm`'s A-13-2 run-CPU history mask and the
-/// `GuestMemory`'s §9.5 flush set — called by the §9.4 run entry while
+/// `GuestMemory`'s §9.5 flush set -- called by the §9.4 run entry while
 /// the runner holds the vCPU latch.
 #[allow(dead_code)] // wired by the 14.3 run-entry path
 pub fn record_run_cpu(vm: &VmObject, gmem: &GuestMemoryObject, cpu: u8) {
-    // F-VMM-1-4 belt: the u64 masks name only 64 CPUs — the SYS_VCPU_RUN
+    // F-VMM-1-4 belt: the u64 masks name only 64 CPUs -- the SYS_VCPU_RUN
     // door's typed bound makes `cpu >= 64` unreachable; `1u64 << 64`
     // would panic in debug and mis-shift in release, so refuse to
     // record rather than fabricate a wrong-cpu bit.
@@ -2075,11 +2092,11 @@ pub fn run_cpu_history(vm: &VmObject) -> u64 {
 
 // ─── Phase 29 (P29-R5/R6): the Ring-3 `SYS_VCPU_RUN` SVM arm ───────────
 //
-// One `svm_vmrun_stub` entry per run, one total translation — every SVM
+// One `svm_vmrun_stub` entry per run, one total translation -- every SVM
 // `EXITCODE` maps to exactly one `VmExit` (unmapped codes →
 // `Unknown{raw}`; the table never panics and never silently resumes).
 // The `VM_SVM_EXIT_*` constants are numeric twins of `svm.rs`'s private
-// `SVM_EXIT_*` table — svm.rs is not host-mountable, so `r29_4` pins the
+// `SVM_EXIT_*` table -- svm.rs is not host-mountable, so `r29_4` pins the
 // literals against svm.rs's source to keep the two tables in lockstep.
 
 /// Twin of `svm.rs::SVM_EXIT_CPUID`.
@@ -2094,7 +2111,7 @@ pub const VM_SVM_EXIT_MSR: u64 = 0x07c;
 pub const VM_SVM_EXIT_SHUTDOWN: u64 = 0x07f;
 /// Twin of `svm.rs::SVM_EXIT_NPF`.
 pub const VM_SVM_EXIT_NPF: u64 = 0x400;
-/// Twin of `svm.rs::SVM_EXIT_INVALID` — the `vmrun` consistency-check
+/// Twin of `svm.rs::SVM_EXIT_INVALID` -- the `vmrun` consistency-check
 /// refusal sentinel. Falls through to `Unknown{raw}` in the table; the
 /// named constant exists for the pin test and the K-leg log.
 #[allow(dead_code)]
@@ -2112,30 +2129,30 @@ pub const VM_SVM_EXIT_VINTR: u64 = 0x64;
 
 /// The #VMEXIT record `svm_vmrun_stub` left in the VMCB (plus the exit
 /// frame's guest GPRs), projected into a plain struct so the
-/// translation is host-testable — `svm.rs` cannot mount under
+/// translation is host-testable -- `svm.rs` cannot mount under
 /// `r01a-host`.
 #[derive(Debug, Clone, Copy)]
 #[allow(dead_code)] // `exitintinfo`/`rip`/`nrip` ride the record for the K legs
 pub struct SvmExitRecord {
     /// `VMCB_CONTROL_EXITCODE`.
     pub exitcode: u64,
-    /// `VMCB_CONTROL_EXITINFO1` — IOIO attributes / MSR direction /
+    /// `VMCB_CONTROL_EXITINFO1` -- IOIO attributes / MSR direction /
     /// exception error code / NPF fault bits.
     pub exitinfo1: u64,
-    /// `VMCB_CONTROL_EXITINFO2` — fault GPA for `Npf`.
+    /// `VMCB_CONTROL_EXITINFO2` -- fault GPA for `Npf`.
     pub exitinfo2: u64,
     /// `VMCB_CONTROL_EXITINTINFO`.
     pub exitintinfo: u64,
-    /// `VMCB_SAVE_RIP` — guest RIP at the exit.
+    /// `VMCB_SAVE_RIP` -- guest RIP at the exit.
     pub rip: u64,
-    /// `VMCB_CONTROL_NRIP` — valid only because the run arm gates on
+    /// `VMCB_CONTROL_NRIP` -- valid only because the run arm gates on
     /// `caps.features.nrips` first (P29-R5).
     pub nrip: u64,
     /// Guest `RAX` (read from the VMCB save area, not the frame).
     pub rax: u64,
-    /// Guest `RCX` — the MSR index for `EXIT_MSR`.
+    /// Guest `RCX` -- the MSR index for `EXIT_MSR`.
     pub rcx: u64,
-    /// Guest `RDX` — the high half of a `WRMSR` value.
+    /// Guest `RDX` -- the high half of a `WRMSR` value.
     pub rdx: u64,
     /// Host LAPIC vector resolved for `EXIT_INTR`, or the delivered
     /// virtual vector for `EXIT_VINTR`; `0` when nothing was pending.
@@ -2144,7 +2161,7 @@ pub struct SvmExitRecord {
 
 /// The single, total SVM `EXITCODE` → `VmExit` mapping (P29-R6). Every
 /// code maps to exactly one variant; an unmapped or malformed record
-/// becomes `Unknown{raw}` — never a panic, never a silent resume.
+/// becomes `Unknown{raw}` -- never a panic, never a silent resume.
 pub fn svm_exitcode_to_vmexit(record: &SvmExitRecord) -> VmExit {
     match record.exitcode {
         VM_SVM_EXIT_CPUID => VmExit::Cpuid {
@@ -2161,7 +2178,7 @@ pub fn svm_exitcode_to_vmexit(record: &SvmExitRecord) -> VmExit {
                 2 => 2,
                 4 => 4,
                 // A malformed attribute word is reported as `Unknown`
-                // carrying it verbatim — the table never invents a size.
+                // carrying it verbatim -- the table never invents a size.
                 _ => return VmExit::Unknown { raw: info },
             };
             let port = ((info >> 16) & 0xffff) as u16;
@@ -2226,7 +2243,7 @@ pub fn svm_exitcode_to_vmexit(record: &SvmExitRecord) -> VmExit {
                 },
             }
         }
-        // `VM_SVM_EXIT_INVALID` (a VMCB consistency failure — a kernel
+        // `VM_SVM_EXIT_INVALID` (a VMCB consistency failure -- a kernel
         // programming bug, not a guest instruction) and every
         // unallocated code both land here, carrying the raw code.
         other => VmExit::Unknown { raw: other },
@@ -2237,27 +2254,27 @@ pub fn svm_exitcode_to_vmexit(record: &SvmExitRecord) -> VmExit {
 //
 // The `r29_4` shape verbatim on the other vendor: `VM_VMX_EXIT_REASON_*`
 // twin consts + `VmxExitRecord` + a total `vmx_exit_reason_to_vmexit`,
-// mirroring the SVM decode's shape exactly — the same venue, so the
+// mirroring the SVM decode's shape exactly -- the same venue, so the
 // contract stays singular. The model is the Intel column's named
-// placeholder (DQ-41-2): it proves decode-contract parity only — every
+// placeholder (DQ-41-2): it proves decode-contract parity only -- every
 // exit reason the VMX mechanism can raise maps totally into the shared
 // `VmExit` taxonomy with the same field semantics `svm_exitcode_to_vmexit`
-// pins — plus descriptor/intercept/leaf coverage parity host-side. The
+// pins -- plus descriptor/intercept/leaf coverage parity host-side. The
 // bound is written here verbatim so a reader cannot over-read it: the
 // model never proves VMX executes, never proves a vmlaunch,
 // never substitutes for the K-Intel column.
 //
-// `handle_vmexit` stays the unwired skeleton (DQ-41-5(b)) — the model is
+// `handle_vmexit` stays the unwired skeleton (DQ-41-5(b)) -- the model is
 // the contract the K-Intel carrier plugs into, never a dispatched path.
 // Zero ABI consumption (P41-R2): the model only *produces* the frozen
 // 16-variant `VmExit`; a real VMX reason with no honest variant lands
-// `Unknown{raw}` carrying the raw word — never a panic, never a silent
+// `Unknown{raw}` carrying the raw word -- never a panic, never a silent
 // resume, never an invented variant. A reason that cannot map into the
 // taxonomy honestly is a parity-gap row, not a new variant.
 //
 // The `VM_VMX_EXIT_REASON_*` constants are numeric twins of `vmx.rs`'s
 // private `EXIT_REASON_*` table plus the un-named reasons the
-// provisioned control surface can raise (the 41.1 census §4(h) set) —
+// provisioned control surface can raise (the 41.1 census §4(h) set) --
 // vmx.rs is not host-mountable, so `r41_2` pins the literals against
 // vmx.rs's source to keep the two tables in lockstep.
 
@@ -2286,39 +2303,39 @@ pub const VM_VMX_EXIT_REASON_EXCEPTION_OR_NMI: u64 = 0;
 /// A physical host interrupt arrived during guest execution (reason 1).
 #[allow(dead_code)] // host-pinned + K-Intel carrier only
 pub const VM_VMX_EXIT_REASON_EXTERNAL_INTERRUPT: u64 = 1;
-/// Triple fault (reason 2) — the SVM `EXIT_SHUTDOWN` twin.
+/// Triple fault (reason 2) -- the SVM `EXIT_SHUTDOWN` twin.
 #[allow(dead_code)] // host-pinned + K-Intel carrier only
 pub const VM_VMX_EXIT_REASON_TRIPLE_FAULT: u64 = 2;
-/// CR access (reason 28) — masked 0 in the provisioned controls today;
+/// CR access (reason 28) -- masked 0 in the provisioned controls today;
 /// the expressible alphabet names it, the decode honestly leaves it,
 /// twin of the SVM table's unmapped CR window.
 #[allow(dead_code)]
 pub const VM_VMX_EXIT_REASON_CR_ACCESS: u64 = 28;
-/// VM-entry failure — invalid guest state (reason 33; `reason` bit 31
+/// VM-entry failure -- invalid guest state (reason 33; `reason` bit 31
 /// is set on the full word). A launch error, never a guest exit.
 #[allow(dead_code)]
 pub const VM_VMX_EXIT_REASON_ENTRY_FAILURE_GUEST_STATE: u64 = 33;
-/// VM-entry failure — MSR load (reason 34; `reason` bit 31 set).
+/// VM-entry failure -- MSR load (reason 34; `reason` bit 31 set).
 #[allow(dead_code)]
 pub const VM_VMX_EXIT_REASON_ENTRY_FAILURE_MSR_LOAD: u64 = 34;
-/// VM-entry failure — machine-check during entry (reason 41).
+/// VM-entry failure -- machine-check during entry (reason 41).
 #[allow(dead_code)]
 pub const VM_VMX_EXIT_REASON_ENTRY_FAILURE_MACHINE_CHECK: u64 = 41;
-/// EPT misconfiguration (reason 49) — an EPT programming error: a
+/// EPT misconfiguration (reason 49) -- an EPT programming error: a
 /// kernel bug, never a guest access, twin of `VM_SVM_EXIT_INVALID`'s
 /// verdict. Falls through to `Unknown{raw}` in the table; the named
 /// constant exists for the pin test and the K-Intel log.
 #[allow(dead_code)]
 pub const VM_VMX_EXIT_REASON_EPT_MISCONFIG: u64 = 49;
-/// VMX-preemption-timer expiry (reason 52) — the w9 lane's periodic
+/// VMX-preemption-timer expiry (reason 52) -- the w9 lane's periodic
 /// sample exit: an async interrupt-class exit, never an executed
 /// instruction, so the exit-instruction-length field carries no
 /// reliable value and `exit_advances_rip` excludes it.
 pub const VM_VMX_EXIT_REASON_PREEMPTION_TIMER: u64 = 52;
 
 /// The #VMEXIT record `vmexit_stub`'s carrier reads from the VMCS (plus
-/// the `VmExitFrame`'s guest GPRs — VMX never saves GPRs in the VMCS),
-/// projected into a plain struct so the translation is host-testable —
+/// the `VmExitFrame`'s guest GPRs -- VMX never saves GPRs in the VMCS),
+/// projected into a plain struct so the translation is host-testable --
 /// `vmx.rs` cannot mount under `r01a-host`. Field sources are named
 /// verbatim to their VMCS_RO/GUEST encodings; `Option` fields carry the
 /// census's "field not decodable on VMX yet" verdict (PG-41-1-8/9): the
@@ -2327,53 +2344,53 @@ pub const VM_VMX_EXIT_REASON_PREEMPTION_TIMER: u64 = 52;
 #[derive(Debug, Clone, Copy)]
 #[allow(dead_code)] // `reason`/`instruction_len`/`guest_rip` ride for the K legs
 pub struct VmxExitRecord {
-    /// `VMCS_RO_VM_EXIT_REASON` (0x4402) — the full word, entry-failure
+    /// `VMCS_RO_VM_EXIT_REASON` (0x4402) -- the full word, entry-failure
     /// flag at bit 31 included.
     pub reason: u64,
-    /// `reason & 0xffff` — the basic exit reason the table dispatches on.
+    /// `reason & 0xffff` -- the basic exit reason the table dispatches on.
     pub basic_reason: u64,
-    /// `VMCS_RO_EXIT_QUALIFICATION` (0x6400) — I/O port/size/direction,
+    /// `VMCS_RO_EXIT_QUALIFICATION` (0x6400) -- I/O port/size/direction,
     /// EPT access bits + guest-linear validity, CR-access fields.
     pub qualification: u64,
-    /// `VMCS_RO_VM_EXIT_INSTRUCTION_LEN` (0x440c) — the post-exit length
+    /// `VMCS_RO_VM_EXIT_INSTRUCTION_LEN` (0x440c) -- the post-exit length
     /// the advance-rip arithmetic consumes (the NRIP twin).
     pub instruction_len: u64,
-    /// `VMCS_GUEST_RIP` (0x681e) — guest RIP at the exit.
+    /// `VMCS_GUEST_RIP` (0x681e) -- guest RIP at the exit.
     pub guest_rip: u64,
-    /// `VMCS_RO_GUEST_PHYSICAL_ADDRESS` (0x2400) — the fault GPA for
+    /// `VMCS_RO_GUEST_PHYSICAL_ADDRESS` (0x2400) -- the fault GPA for
     /// `EptViolation`.
     pub guest_physical_address: u64,
-    /// `VMCS_RO_VM_EXIT_INTERRUPTION_INFO` (0x4404) — `None` records
+    /// `VMCS_RO_VM_EXIT_INTERRUPTION_INFO` (0x4404) -- `None` records
     /// PG-41-1-8 verbatim: the encoding is not provisioned in `vmx.rs`
     /// yet, so the reason-0 exception/NMI split is not decodable on
     /// VMX yet.
     pub interruption_info: Option<u64>,
-    /// `VMCS_RO_VM_EXIT_INTERRUPTION_ERROR_CODE` (0x4406) — the error
+    /// `VMCS_RO_VM_EXIT_INTERRUPTION_ERROR_CODE` (0x4406) -- the error
     /// word the reason-0 exception split consumes when the info word's
     /// bit 11 says the CPU delivered one; `None` until the encoding
     /// lands (same absence class as `interruption_info`).
     pub interruption_error_code: Option<u64>,
-    /// `VMCS_RO_GUEST_LINEAR_ADDRESS` (0x640a) — `None` records
+    /// `VMCS_RO_GUEST_LINEAR_ADDRESS` (0x640a) -- `None` records
     /// PG-41-1-9 verbatim: `EptViolation.gva` stays `None` until the
     /// encoding lands, even when qualification bit 7 marks it valid.
     pub guest_linear_address: Option<u64>,
-    /// Guest `RAX` (the `VmExitFrame` slot) — CPUID leaf / the I/O-OUT
+    /// Guest `RAX` (the `VmExitFrame` slot) -- CPUID leaf / the I/O-OUT
     /// value / a WRMSR's low half.
     pub rax: u64,
-    /// Guest `RCX` — CPUID subleaf / the MSR index.
+    /// Guest `RCX` -- CPUID subleaf / the MSR index.
     pub rcx: u64,
-    /// Guest `RDX` — a WRMSR's high half.
+    /// Guest `RDX` -- a WRMSR's high half.
     pub rdx: u64,
     /// Host LAPIC vector resolved for an external-interrupt exit (the
-    /// line the carrier stub parked), or `0` when nothing was pending —
+    /// line the carrier stub parked), or `0` when nothing was pending --
     /// twin of `SvmExitRecord::vector`.
     pub vector: u8,
 }
 
-/// The single, total VMX basic-reason → `VmExit` mapping — the twin of
+/// The single, total VMX basic-reason → `VmExit` mapping -- the twin of
 /// `svm_exitcode_to_vmexit` (P41-R4/DQ-41-5). Every reason maps to
 /// exactly one variant; an unmapped, masked-off, launch-failure, or
-/// malformed record becomes `Unknown{raw}` — never a panic, never a
+/// malformed record becomes `Unknown{raw}` -- never a panic, never a
 /// silent resume, never an invented variant.
 #[allow(dead_code)] // the K-Intel carrier wires this; r41_2 pins it host-side
 pub fn vmx_exit_reason_to_vmexit(record: &VmxExitRecord) -> VmExit {
@@ -2387,14 +2404,14 @@ pub fn vmx_exit_reason_to_vmexit(record: &VmxExitRecord) -> VmExit {
             let qual = record.qualification;
             // I/O qualification word (Intel SDM): access size one-hot at
             // bits [2:0] (0→1B, 1→2B, 3→4B), bit 3 = IN (clear means
-            // OUT), port at [31:16] — the layout `io_width`/`io_port`/
+            // OUT), port at [31:16] -- the layout `io_width`/`io_port`/
             // `io_is_input` decode in vmx.rs.
             let size = match qual & 0x7 {
                 0 => 1u8,
                 1 => 2,
                 3 => 4,
                 // A malformed size field is reported as `Unknown`
-                // carrying the word verbatim — the table never invents
+                // carrying the word verbatim -- the table never invents
                 // a size (twin of the SVM IOIO verdict).
                 _ => return VmExit::Unknown { raw: qual },
             };
@@ -2412,7 +2429,7 @@ pub fn vmx_exit_reason_to_vmexit(record: &VmxExitRecord) -> VmExit {
         }
         VM_VMX_EXIT_REASON_RDMSR | VM_VMX_EXIT_REASON_WRMSR => {
             // The MSR index lives in guest RCX; a write's value is
-            // guest RDX:RAX — the reason bit is the direction (twin of
+            // guest RDX:RAX -- the reason bit is the direction (twin of
             // the SVM exitinfo1 bit-0 rule).
             let write = record.basic_reason == VM_VMX_EXIT_REASON_WRMSR;
             VmExit::Msr {
@@ -2451,7 +2468,7 @@ pub fn vmx_exit_reason_to_vmexit(record: &VmxExitRecord) -> VmExit {
         }
         VM_VMX_EXIT_REASON_EXCEPTION_OR_NMI => {
             // The exception/NMI split needs the exit-interruption-info
-            // word; `None` carries the PG-41-1-8 verdict — the encoding
+            // word; `None` carries the PG-41-1-8 verdict -- the encoding
             // is not provisioned, so the row reports the reason verbatim
             // instead of inventing a vector.
             let Some(info) = record.interruption_info else {
@@ -2467,12 +2484,12 @@ pub fn vmx_exit_reason_to_vmexit(record: &VmxExitRecord) -> VmExit {
                 // External interrupt delivered through the exception
                 // exit class.
                 0 => VmExit::ExternalInterrupt { vector },
-                // NMI — the fixed-vector twin of `VM_SVM_EXIT_NMI`.
+                // NMI -- the fixed-vector twin of `VM_SVM_EXIT_NMI`.
                 2 => VmExit::ExternalInterrupt { vector: 2 },
                 // Hardware/software exception classes carry the vector;
                 // the error code rides the 0x4406 word when info bit 11
                 // says the CPU delivered one (`None` while the encoding
-                // is unprovisioned — the not-decodable verdict).
+                // is unprovisioned -- the not-decodable verdict).
                 3 | 4 | 5 | 6 => VmExit::Exception {
                     vector,
                     error_code: if (info & (1 << 11)) != 0 {
@@ -2481,7 +2498,7 @@ pub fn vmx_exit_reason_to_vmexit(record: &VmxExitRecord) -> VmExit {
                         None
                     },
                 },
-                // Reserved types — report the word verbatim.
+                // Reserved types -- report the word verbatim.
                 _ => VmExit::Unknown { raw: info },
             }
         }
@@ -2498,15 +2515,15 @@ pub fn vmx_exit_reason_to_vmexit(record: &VmxExitRecord) -> VmExit {
         VM_VMX_EXIT_REASON_PREEMPTION_TIMER => VmExit::Timer,
         // Everything else lands here carrying the full `reason` word:
         // the masked-off CR-access window (28), the vmentry-failure
-        // triple (33/34/41 — a launch error, never a guest exit), the
-        // EPT-misconfig row (49 — an EPT programming error the taxonomy
+        // triple (33/34/41 -- a launch error, never a guest exit), the
+        // EPT-misconfig row (49 -- an EPT programming error the taxonomy
         // honestly calls a kernel bug, twin of `VM_SVM_EXIT_INVALID`'s
         // verdict), and every unallocated code the VMCS could report.
         _ => VmExit::Unknown { raw: record.reason },
     }
 }
 
-/// Fold an `SvmError` into the `VmmError` taxonomy for the run arm —
+/// Fold an `SvmError` into the `VmmError` taxonomy for the run arm --
 /// capability gaps keep their name; everything else is a probe failure.
 #[cfg(feature = "hypervisor-svm")]
 fn svm_err_to_vmm(err: crate::arch::x86_64::svm::SvmError) -> VmmError {
@@ -2523,7 +2540,7 @@ fn svm_err_to_vmm(err: crate::arch::x86_64::svm::SvmError) -> VmmError {
 
 /// Phase 29 (P29-R5/R6): the SVM arm of `VcpuObject::run`, split out so
 /// the capability gates are auditable in isolation. The NRIPS/NP gates
-/// fire BEFORE any guest state or VMCB control field is touched — a
+/// fire BEFORE any guest state or VMCB control field is touched -- a
 /// refused entry returns the typed `MissingCapability` error and writes
 /// no currency records (§9.5).
 ///
@@ -2531,7 +2548,7 @@ fn svm_err_to_vmm(err: crate::arch::x86_64::svm::SvmError) -> VmmError {
 /// `GuestMemory` NPT root, the pending `V_IRQ` window, one
 /// `svm_vmrun_stub` entry under masked host interrupts, and the closed
 /// exit-code translation. It executes unmodified the first session the
-/// AMD nested-KVM box exists (K-pending — box provisioning user-owned).
+/// AMD nested-KVM box exists (K-pending -- box provisioning user-owned).
 #[cfg(feature = "hypervisor-svm")]
 fn svm_vcpu_run(
     vcpu: *mut VcpuObject,
@@ -2546,7 +2563,7 @@ fn svm_vcpu_run(
 
     // P29-R5: typed capability refusals BEFORE any guest state is
     // touched. TCG's `qemu64,+svm,+npt` profile CPU advertises svm+npt
-    // but not nrip-save (DQ-29-1) — the second gate is what fires on the
+    // but not nrip-save (DQ-29-1) -- the second gate is what fires on the
     // T-class refusal leg.
     let (caps, iopm_pa, msrpm_pa) = match unsafe { &(*vm).backend_state } {
         VmBackendState::Svm { caps, maps, .. } => (*caps, maps.iopm_phys(), maps.msrpm_phys()),
@@ -2570,7 +2587,7 @@ fn svm_vcpu_run(
     let hsave_pa = svm::ensure_bsp_host_svm().map_err(svm_err_to_vmm)?;
 
     // DQ-30-1(b): the cold-boot guest state was authored at vcpu-create
-    // (`provision_vcpu_state`) — `VCPU_RUN` never touches guest state,
+    // (`provision_vcpu_state`) -- `VCPU_RUN` never touches guest state,
     // so a VMM's `SYS_VCPU_REGS` program survives entry and accumulated
     // state is never reset.
     //
@@ -2580,7 +2597,7 @@ fn svm_vcpu_run(
     // the next entry without touching host translations.
     vmcb.set_intercepts_basic().map_err(svm_err_to_vmm)?;
     // DQ-29-8: arm INTR/NMI so a host tick exits as
-    // `VmExit::ExternalInterrupt{vector}` with the LAPIC vector —
+    // `VmExit::ExternalInterrupt{vector}` with the LAPIC vector --
     // `Timer` stays reserved for Phase 36.
     vmcb.set_intr_intercepts().map_err(svm_err_to_vmm)?;
     vmcb.set_iopm_base(iopm_pa).map_err(svm_err_to_vmm)?;
@@ -2603,7 +2620,7 @@ fn svm_vcpu_run(
     };
     vmcb.set_int_vector(vector).map_err(svm_err_to_vmm)?;
     vmcb.set_int_control(ctl).map_err(svm_err_to_vmm)?;
-    // §9.4/F-VMM-1-5: consume the pause marker — whether a pending
+    // §9.4/F-VMM-1-5: consume the pause marker -- whether a pending
     // pause was honored at this entry decides the exit fold below: an
     // HLT exit after a consumed pause reports `VmExit::Pause` (backend
     // parity with the ModelOnly arm), an unpaused HLT stays `Halt`.
@@ -2612,8 +2629,8 @@ fn svm_vcpu_run(
     vmcb.set_guest_rax(frame.rax).map_err(svm_err_to_vmm)?;
 
     // One vmrun per SYS_VCPU_RUN (P29-R6). Host interrupts stay masked
-    // across the entry so a preempting tick parks in the LAPIC IRR —
-    // its vector is readable below — then dispatches normally once the
+    // across the entry so a preempting tick parks in the LAPIC IRR --
+    // its vector is readable below -- then dispatches normally once the
     // guard drops (DQ-29-8: `ExternalInterrupt`, never `Timer`).
     let (_stub_status, lapic_vector) = crate::arch::x86_64::interrupts::without_interrupts(|| {
         let status = unsafe { svm::svm_vmrun_stub(vmcb.phys(), hsave_pa, frame) };
@@ -2643,13 +2660,13 @@ fn svm_vcpu_run(
         vector,
     };
     if raw_exitcode == VM_SVM_EXIT_VINTR {
-        // The pending virtual interrupt was consumed by hardware — drop
+        // The pending virtual interrupt was consumed by hardware -- drop
         // V_IRQ so the next entry does not re-inject it.
         let _ = vmcb.set_int_vector(0);
         let _ = vmcb.set_int_control(0);
     }
     // A-36-1 (DQ-36-1(a)/DQ-36-2(a)): a kick latched mid-flight forced
-    // this exit through the armed INTR intercept — consume the flag and
+    // this exit through the armed INTR intercept -- consume the flag and
     // report `Kick` BEFORE the exit-code fold, so the run never reports
     // the kick IPI as a host-vector `ExternalInterrupt`.
     if unsafe { (*vcpu).kick_pending.swap(false, Ordering::AcqRel) } {
@@ -2657,7 +2674,7 @@ fn svm_vcpu_run(
     }
     // F-VMM-1-5: a guest HLT reached with a pause consumed at this
     // entry is the `VmExit::Pause` the door contract pairs with
-    // `SYS_VCPU_PAUSE` — the SVM fold now reports it (the ModelOnly
+    // `SYS_VCPU_PAUSE` -- the SVM fold now reports it (the ModelOnly
     // arm always did); an unpaused HLT stays `Halt`.
     if raw_exitcode == VM_SVM_EXIT_HLT && pause_consumed {
         return Ok(VmExit::Pause);
@@ -2668,21 +2685,21 @@ fn svm_vcpu_run(
 // ─── Phase 30.1 (A-29-1, row 71): the SYS_VCPU_REGS register door ────
 //
 // A scalar read/write door over the guest register image the kernel
-// already holds — the 15 `SvmExitFrame` GPRs, the VMCB-held
+// already holds -- the 15 `SvmExitFrame` GPRs, the VMCB-held
 // `RSP`/`RIP`/`RFLAGS`, and read-only `NRIP` (P30-R4 / DQ-30-2: no user
 // pointer crosses the boundary).  The door is a pure field accessor:
 // it never touches §9.5 currency records, never latches for run, and
-// never authors state at entry — under DQ-30-1(b) the real-mode
+// never authors state at entry -- under DQ-30-1(b) the real-mode
 // defaults are installed at vcpu-create, so a VMM's pre-entry register
 // program survives the first `SYS_VCPU_RUN`.
 
-/// One slot per allocated reg-id — `VCPU_REG_END` ids.
+/// One slot per allocated reg-id -- `VCPU_REG_END` ids.
 pub const VCPU_REG_IMAGE_LEN: usize = crate::syscall::VCPU_REG_END as usize;
 
-/// The ModelOnly image's create-time `RFLAGS` — the honest mirror of
+/// The ModelOnly image's create-time `RFLAGS` -- the honest mirror of
 /// the SVM arm's create-time real-mode defaults (DQ-30-1(b)).  The
 /// svm.rs-side constant (`GUEST_RFLAGS_RESERVED`) is module-private, so
-/// vm.rs carries the twin literal — r30_1 pins them equal.
+/// vm.rs carries the twin literal -- r30_1 pins them equal.
 pub const VM_GUEST_RFLAGS_RESERVED: u64 = 1 << 1;
 
 /// The ModelOnly register image installed at `provision_vcpu_state`
@@ -2694,7 +2711,7 @@ pub const fn model_reg_image() -> [u64; VCPU_REG_IMAGE_LEN] {
 }
 
 /// A-29-1: the closed reg-id space.  Discriminants are the ABI
-/// `VCPU_REG_*` values — the decode is total over `0..VCPU_REG_END` and
+/// `VCPU_REG_*` values -- the decode is total over `0..VCPU_REG_END` and
 /// closed-extensible (A-30-1's sreg block appends at `VCPU_REG_END`
 /// without renumbering).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -2716,18 +2733,18 @@ pub enum VcpuReg {
     R13 = crate::syscall::VCPU_REG_R13,
     R14 = crate::syscall::VCPU_REG_R14,
     R15 = crate::syscall::VCPU_REG_R15,
-    /// `RSP` — architecturally a GPR, but VMCB-held (the exit frame
+    /// `RSP` -- architecturally a GPR, but VMCB-held (the exit frame
     /// carries the other 15).
     Rsp = crate::syscall::VCPU_REG_RSP,
     Rip = crate::syscall::VCPU_REG_RIP,
     Rflags = crate::syscall::VCPU_REG_RFLAGS,
-    /// `NRIP` — the VMCB next-RIP field; read-only at the door.
+    /// `NRIP` -- the VMCB next-RIP field; read-only at the door.
     Nrip = crate::syscall::VCPU_REG_NRIP,
 }
 
 impl VcpuReg {
     /// The whole allocated space, indexed by id:
-    /// `ALL[i].as_u64() == i` — the space is dense by construction.
+    /// `ALL[i].as_u64() == i` -- the space is dense by construction.
     pub const ALL: [VcpuReg; VCPU_REG_IMAGE_LEN] = [
         Self::Rax,
         Self::Rbx,
@@ -2750,7 +2767,7 @@ impl VcpuReg {
         Self::Nrip,
     ];
 
-    /// Decode an ABI reg-id; `None` at and above `VCPU_REG_END` — the
+    /// Decode an ABI reg-id; `None` at and above `VCPU_REG_END` -- the
     /// door reports those as `SYS_ERR_VM_INVALID`.
     pub const fn from_u64(id: u64) -> Option<Self> {
         if id >= crate::syscall::VCPU_REG_END {
@@ -2759,44 +2776,44 @@ impl VcpuReg {
         Some(Self::ALL[id as usize])
     }
 
-    /// The ABI id of this register — equal to the discriminant.
+    /// The ABI id of this register -- equal to the discriminant.
     pub const fn as_u64(self) -> u64 {
         self as u64
     }
 }
 
-/// W4 (KI-2): the VMX register-door image — the `SYS_VCPU_REGS`
+/// W4 (KI-2): the VMX register-door image -- the `SYS_VCPU_REGS`
 /// door's guest register file on the real-VMX arm. The 15 GPRs live
 /// in a `VmExitFrame`-layout block because the launch/resume stubs
 /// restore that block wholesale and VMX keeps no VMCS-resident GPR
 /// state; the three VMCS-resident fields (`rip`, `rsp`, `rflags`)
-/// mirror the last-applied state — the run arm writes the trio into
+/// mirror the last-applied state -- the run arm writes the trio into
 /// the VMCS before every entry and reads the post-exit truth back.
 /// `VcpuReg::Nrip` reads answer the parked `rip`: the arm's
 /// `advance_guest_rip` already folded the consumed instruction in, so
 /// the post-exit RIP IS the next instruction.
 ///
-/// Door writes land in the image and apply at the next entry — the
+/// Door writes land in the image and apply at the next entry -- the
 /// whole image is always written (the post-exit sync keeps it equal
 /// to hardware truth, so an unconditional write is equivalent to a
 /// dirty-tracked one without the bitmap).
 #[cfg(feature = "hypervisor-vmx")]
 #[derive(Debug)]
 pub struct VmxRegsImage {
-    /// The 15 guest GPRs in `VmExitFrame` layout — the entry stubs
+    /// The 15 guest GPRs in `VmExitFrame` layout -- the entry stubs
     /// load this block verbatim, so every entry restores all 15.
     pub frame: crate::arch::x86_64::vmx::VmExitFrame,
-    /// Door-visible guest RIP — applied to `GUEST_RIP` at entry.
+    /// Door-visible guest RIP -- applied to `GUEST_RIP` at entry.
     pub rip: u64,
-    /// Door-visible guest RSP — applied to `GUEST_RSP` at entry.
+    /// Door-visible guest RSP -- applied to `GUEST_RSP` at entry.
     pub rsp: u64,
-    /// Door-visible RFLAGS — applied to `GUEST_RFLAGS` at entry.
+    /// Door-visible RFLAGS -- applied to `GUEST_RFLAGS` at entry.
     pub rflags: u64,
 }
 
 #[cfg(feature = "hypervisor-vmx")]
 impl VmxRegsImage {
-    /// The create image — the literal-zero entry posture the W1 arm
+    /// The create image -- the literal-zero entry posture the W1 arm
     /// launched with (zero GPRs, `RIP = RSP = 0`, reserved-bit
     /// RFLAGS), so a vCPU that never saw a door write enters exactly
     /// as before.
@@ -2809,7 +2826,7 @@ impl VmxRegsImage {
         }
     }
 
-    /// One door read — `Nrip` answers the parked RIP (the run arm's
+    /// One door read -- `Nrip` answers the parked RIP (the run arm's
     /// post-exit advance already made it the next instruction).
     pub fn get(&self, reg: VcpuReg) -> u64 {
         match reg {
@@ -2835,7 +2852,7 @@ impl VmxRegsImage {
         }
     }
 
-    /// One door write — the 15 GPRs land in the restore block; the
+    /// One door write -- the 15 GPRs land in the restore block; the
     /// VMCS-resident trio is applied to the loaded VMCS at the next
     /// entry. `Nrip` is typed read-only at the door before dispatch.
     pub fn set(&mut self, reg: VcpuReg, value: u64) {
@@ -2865,15 +2882,15 @@ impl VmxRegsImage {
     }
 }
 
-/// One slot per allocated sreg-id — `VCPU_SREG_END − VCPU_REG_END`.
+/// One slot per allocated sreg-id -- `VCPU_SREG_END − VCPU_REG_END`.
 pub const VCPU_SREG_IMAGE_LEN: usize =
     (crate::syscall::VCPU_SREG_END - crate::syscall::VCPU_REG_END) as usize;
 
-/// A-30-1 (row 72): the guest-segment door image — the 40 authored
+/// A-30-1 (row 72): the guest-segment door image -- the 40 authored
 /// `VCPU_SREG_*` fields indexed `sreg_id − VCPU_REG_END`, plus a dirty
 /// bitmap recording which fields the door wrote since the last apply.
 /// ModelOnly keeps one as its honest backend state; the VMX backend
-/// keeps the same image on its `Vmcs` — the run arm writes the full
+/// keeps the same image on its `Vmcs` -- the run arm writes the full
 /// image at first entry and only the dirty set on resumes, then
 /// syncs it back post-exit (SVM has no image: the door lands on the
 /// VMCB save area, which IS the guest state).
@@ -2883,7 +2900,7 @@ pub struct VcpuSregImage {
     dirty: u64,
 }
 
-/// The image's create-time access-rights words — the real-mode
+/// The image's create-time access-rights words -- the real-mode
 /// segment profile the VMX arm authors verbatim (and the door's
 /// canonical AR domain): data R/W-accessed, code exec/read-accessed,
 /// a present 32-bit busy TSS, and the unusable marker (bit16) that is
@@ -2896,7 +2913,7 @@ pub const SREG_AR_UNUSABLE: u64 = 1 << 16;
 impl VcpuSregImage {
     /// The real-mode create image: selectors and bases 0, 64 KiB
     /// limits, the AR profile above, GDTR/IDTR base 0 limit 0xffff.
-    /// `cr0`/`cr4` arrive pre-clamped by the caller — the VMX arm
+    /// `cr0`/`cr4` arrive pre-clamped by the caller -- the VMX arm
     /// computes them through the CR0/CR4 fixed windows; ModelOnly
     /// passes the profile's canonical literals (`SREG_CR0_NE`,
     /// `SREG_CR4_REAL_MODE`).
@@ -2934,12 +2951,12 @@ impl VcpuSregImage {
         Self { fields, dirty: 0 }
     }
 
-    /// Door read — `idx` is `sreg_id − VCPU_REG_END`.
+    /// Door read -- `idx` is `sreg_id − VCPU_REG_END`.
     pub fn get(&self, idx: usize) -> u64 {
         self.fields[idx]
     }
 
-    /// Door write — marks the field dirty until the next apply.
+    /// Door write -- marks the field dirty until the next apply.
     pub fn set(&mut self, idx: usize, value: u64) {
         self.fields[idx] = value;
         self.dirty |= 1 << idx;
@@ -2950,17 +2967,17 @@ impl VcpuSregImage {
         self.dirty
     }
 
-    /// Number of dirty fields — the apply marker's count.
+    /// Number of dirty fields -- the apply marker's count.
     pub fn dirty_count(&self) -> u32 {
         self.dirty.count_ones()
     }
 
-    /// Every field applied — the post-configure posture.
+    /// Every field applied -- the post-configure posture.
     pub fn clear_dirty(&mut self) {
         self.dirty = 0;
     }
 
-    /// Post-exit sync — the effective entered field lands verbatim
+    /// Post-exit sync -- the effective entered field lands verbatim
     /// (dirty bits untouched: an authored field awaiting the next
     /// entry stays authored).
     pub fn sync(&mut self, idx: usize, value: u64) {
@@ -2968,20 +2985,20 @@ impl VcpuSregImage {
     }
 }
 
-/// The ModelOnly sreg image's authored CR0/CR4 — the canonical
+/// The ModelOnly sreg image's authored CR0/CR4 -- the canonical
 /// real-mode profile on the standard fixed window: `CR0.NE` set, PE/PG
 /// clear (the unrestricted-guest clamp the VMX arm computes), CR4 0.
 pub const SREG_CR0_NE: u64 = 1 << 5;
 pub const SREG_CR4_REAL_MODE: u64 = 0;
 
 /// The ModelOnly sreg image installed at `provision_vcpu_state`
-/// (vcpu-create) — the real-mode profile above.
+/// (vcpu-create) -- the real-mode profile above.
 pub const fn model_sreg_image() -> VcpuSregImage {
     VcpuSregImage::new(SREG_CR0_NE, SREG_CR4_REAL_MODE)
 }
 
 /// A-30-1 (row 72): the closed sreg-id space. Discriminants are the
-/// ABI `VCPU_SREG_*` values — the decode is total over
+/// ABI `VCPU_SREG_*` values -- the decode is total over
 /// `VCPU_REG_END..VCPU_SREG_END`, the closed-extensible block A-30-1
 /// appended at the row-71 space's end without renumbering.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -3030,7 +3047,7 @@ pub enum VcpuSreg {
 }
 
 impl VcpuSreg {
-    /// The whole allocated space, indexed `sreg_id − VCPU_REG_END` —
+    /// The whole allocated space, indexed `sreg_id − VCPU_REG_END` --
     /// `ALL[i].as_u64() == VCPU_REG_END + i`, dense by construction.
     pub const ALL: [VcpuSreg; VCPU_SREG_IMAGE_LEN] = [
         Self::EsSel,
@@ -3076,7 +3093,7 @@ impl VcpuSreg {
     ];
 
     /// Decode an ABI sreg-id; `None` outside `VCPU_REG_END..VCPU_SREG_END`
-    /// — the door reports those as `SYS_ERR_VM_INVALID` (ids below the
+    /// -- the door reports those as `SYS_ERR_VM_INVALID` (ids below the
     /// append point name row-71 registers, never sregs).
     pub const fn from_u64(id: u64) -> Option<Self> {
         if id < crate::syscall::VCPU_REG_END || id >= crate::syscall::VCPU_SREG_END {
@@ -3085,12 +3102,12 @@ impl VcpuSreg {
         Some(Self::ALL[(id - crate::syscall::VCPU_REG_END) as usize])
     }
 
-    /// The ABI id of this field — equal to the discriminant.
+    /// The ABI id of this field -- equal to the discriminant.
     pub const fn as_u64(self) -> u64 {
         self as u64
     }
 
-    /// The image index — `as_u64() − VCPU_REG_END`.
+    /// The image index -- `as_u64() − VCPU_REG_END`.
     pub const fn index(self) -> usize {
         (self.as_u64() - crate::syscall::VCPU_REG_END) as usize
     }
@@ -3125,7 +3142,7 @@ impl VcpuObject {
                     Ok(0)
                 }
             }
-            // Ops 2/3 name the register — `reg_id` is ignored.
+            // Ops 2/3 name the register -- `reg_id` is ignored.
             a::VCPU_REGS_OP_SET_RIP => {
                 vcpu.reg_write(VcpuReg::Rip, value)?;
                 Ok(0)
@@ -3135,7 +3152,7 @@ impl VcpuObject {
         }
     }
 
-    /// One door read — ModelOnly serves its image; SVM reads the
+    /// One door read -- ModelOnly serves its image; SVM reads the
     /// `SvmExitFrame` GPRs and the VMCB save area (`RSP`/`RIP`/`RFLAGS`/
     /// `NRIP`).
     fn reg_read(&mut self, reg: VcpuReg) -> Result<u64, VmmError> {
@@ -3178,10 +3195,10 @@ impl VcpuObject {
         }
     }
 
-    /// One door write — `NRIP` refuses typed-invalid before dispatch
+    /// One door write -- `NRIP` refuses typed-invalid before dispatch
     /// (the hardware field is informative, not authored).  SVM writes
     /// land in `frame` for the 15 GPRs (the run arm pushes `frame.rax`
-    /// into the VMCB at each entry — door writes ride that load) and in
+    /// into the VMCB at each entry -- door writes ride that load) and in
     /// the VMCB save area for `RSP`/`RIP`/`RFLAGS`.
     fn reg_write(&mut self, reg: VcpuReg, value: u64) -> Result<(), VmmError> {
         if reg == VcpuReg::Nrip {
@@ -3243,7 +3260,7 @@ impl VcpuObject {
     /// refused), so the segment state is stable for the whole op.
     /// Returns the read value for `VCPU_SREGS_OP_READ`, `0` for
     /// `VCPU_SREGS_OP_WRITE`; every other op or sreg-id is
-    /// typed-invalid. Ids below `VCPU_REG_END` name row-71 registers —
+    /// typed-invalid. Ids below `VCPU_REG_END` name row-71 registers --
     /// they are `InvalidArgument` here too, not an alias.
     ///
     /// # Safety
@@ -3272,7 +3289,7 @@ impl VcpuObject {
         }
     }
 
-    /// One sreg door read — ModelOnly serves its image; SVM reads the
+    /// One sreg door read -- ModelOnly serves its image; SVM reads the
     /// VMCB save area (`attrib` packed back into the door's
     /// access-rights domain); VMX reads the `Vmcs`'s staged image (the
     /// authored program pre-entry, the synced post-exit state after).
@@ -3290,10 +3307,10 @@ impl VcpuObject {
         }
     }
 
-    /// One sreg door write — ModelOnly stores the authored field; SVM
+    /// One sreg door write -- ModelOnly stores the authored field; SVM
     /// writes the VMCB save area (`*_AR` translated to `attrib`,
     /// bit16 unusable dropped); VMX stores the authored field in the
-    /// `Vmcs`'s staged image and marks it dirty — the run arm applies
+    /// `Vmcs`'s staged image and marks it dirty -- the run arm applies
     /// the dirty set to the VMCS at the next entry.
     fn sreg_write(&mut self, sreg: VcpuSreg, value: u64) -> Result<(), VmmError> {
         match &mut self.backend_state {

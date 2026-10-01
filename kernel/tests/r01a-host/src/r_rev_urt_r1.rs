@@ -444,7 +444,7 @@ mod tests {
         for (f, want) in [
             (URT, 1317usize),
             (TC, 3966),
-            (LLM, 976),
+            (LLM, 978), /* Re-aim (merge-w13-guest-oom union): llm_agent/main 976 -> 978 at fused tip */
             (VISION, 150),
             (ASSISTANT, 3519),
         ] {

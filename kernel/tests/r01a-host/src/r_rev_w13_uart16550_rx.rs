@@ -435,7 +435,7 @@ mod tests {
     fn census_literals_rederived() {
         let ledger = read_anchor(TRACKER);
         let rows = ledger.lines().filter(|l| l.starts_with("| ")).count();
-        assert_eq!(rows, 574, "TRACK-U row census at this head");
+        assert_eq!(rows, 576, /* Re-aim (merge-w13-guest-oom union 2): 574 -> 576 -- +1 corr + +1 guest-oom END rows at union tip */ "TRACK-U row census at this head");
         let loader = read_anchor(LOADER_RS);
         assert!(
             flat(&loader).contains("stage_span:SlotSpan{base:3888,limit:3970,}"),
@@ -443,7 +443,7 @@ mod tests {
         );
         assert_eq!(
             crate::expected_count("init/src/loader.rs"),
-            4_860,
+            4_874, /* Re-aim (merge-w13-guest-oom union 2): loader recount 4_860 -> 4_874 at union tip */
             "loader census cell at fused tip"
         );
         // The lane's six sibling stage_span pins carry the fused

@@ -1,13 +1,13 @@
 //! Stable footprint contracts (type-level size_of only; no stack materialization
 //! of large graphs).
 
-use core::mem::size_of;
 use crate::platform::canonical::{CanonicalRelation, CanonicalSnapshot};
 use crate::platform::graph::{NodeIter, PlatformGraph, RelationIter};
 use crate::platform::node::PlatformNode;
 use crate::platform::query::FinalizedGraphView;
 use crate::platform::relation::Relation;
 use crate::platform::{GraphId, NodeId};
+use core::mem::size_of;
 
 #[test]
 fn fixed_handle_footprints() {
