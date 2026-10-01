@@ -93,3 +93,19 @@
 
       0 errors; the 550 warnings are the standing feature-gated
       dead-code set (unchanged from base).
+
+## Post-merge notes
+
+  - Fuse with `origin/wave1/integration` @8331c706f (w15-initramfs
+    + rev/corr-w13-pci-hostbridge window): TRACK-U +4 END rows ->
+    593 live, lib.rs 4 END-decl blocks unioned with this lane's decl
+    kept last (newest), kernel/src recount unchanged 161_249 --
+    incoming merges carried zero kernel/src bytes. r_ipc_fase6
+    pins re-verified 8/8 green on the fused tree.
+  - Org CI outage window ~12:59-13:25Z: every workflow on every ref
+    (base pushes, sibling lanes, this PR's host/abi-freeze/tcg-smoke
+    matrices) failed in 2-5s with zero steps executed -- runner-side
+    startup failure, repo-wide, unrelated to lane content (zero
+    .github/ bytes in this diff). tcg-boot-smoke was already the
+    documented chronic base failure (22m-class real runs) before the
+    outage window began.
