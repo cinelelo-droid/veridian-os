@@ -1,0 +1,169 @@
+TIMESTAMP: 2026-10-01 (UTC)
+RUNNER: devin session (worktree lane, solo integration)
+REPO: /home/ubuntu/repos/veridian-os-rev-w14-virtio-msix
+  (worktree of /home/ubuntu/repos/veridian-os)
+BRANCH: rev/w14-virtio-msix
+BASE: impl head origin/feat/w14-virtio-msix @f05c0faa0,
+  FUSED with origin/wave1/integration @8331c706f
+  (corr-w13-pci-hostbridge tip, carrying w15-initramfs-console)
+  -- merge 5eac65741 + resolution f9d4c532f
+PR: base wave1/integration, title "rev-w14-virtio-msix: xN"
+
+VERDICT: REVISE -- 0c/1M/1m/2n.
+Every lane claim re-derived against committed artifacts
+(zero trust): the 0xFEE0_0000 window + data + address decode
+(the real MSI field map on the xAPIC path), the one-bucket
+disposition partition, w14_deliver as the sole IRQ door for
+all four service loops, msi_delivered=0 honest against a
+guest that never programmed the functions, the MSI-X cap
+chain / BIR / BAR sizing, verbatim evidence pairing, zero
+kernel/src + shared/ bytes -- ALL HOLD. The defects are
+decode-fidelity and census-edge issues inside the new sink.
+
+FINDINGS:
+- F-W14MSIX-REV-1 (M): the redirection-hint bit (addr & 0x8)
+  resolves IcrDest::Bsp unconditionally -- the destination
+  set is never decoded. RH selects lowest-priority WITHIN
+  the decoded set; an RH=1 message whose set excludes the
+  BSP (physical dest8 != BSP, or a flat-logical mask missing
+  the BSP bit) latches locally instead of counting remote --
+  silent misdelivery + miscounted bucket. The shared
+  dest_targeted decoder sits one arm away unused. Pin
+  defect_m_w14msix_rev1_rh_bypasses_dest_set.
+- F-W14MSIX-REV-2 (m): the x2APIC widened-DestID read is off
+  by a nibble -- `addr[59:36]` claimed as DestID[31:8] ("VT-d
+  compat-MSI layout") vs the kernel-programmed form
+  (DestID[31:8] at addr_hi[31:8] = addr[63:40], addr_hi[7:0]
+  reserved, DestID[7:0] at addr[19:12] -- Linux
+  x86_msi_msg_addr_hi). Drops DestID[31:28] and folds the
+  reserved byte into the destination. Latent on the lone-BSP
+  id-0 model (nonzero DestID still remotes), but a real wrong
+  field map: addr_hi 0x8000_0000 latches onto the BSP;
+  addr_hi[7:0] set counts Remote instead of Bsp. Pin
+  defect_m_w14msix_rev2_x2apic_dest_field_map.
+- F-W14MSIX-REV-3 (n): W14Msix derives Default -- vec_last:
+  [u16;5] seeds [0;5], colliding with valid table index 0; a
+  first-assignment of index 0 before the first w14_poll
+  silently escapes vec_prog (0 == 0 is no transition; latent
+  on this leg). Correct: seed MSIX_VECTOR_NONE. Pin
+  defect_n_w14msix_rev3_vec_last_seed.
+- F-W14MSIX-REV-4 (n): msi_delivered attributes only the ipi
+  latch (take_ipi_kind/IpiSrc::Msi) -- the NMI leg has no
+  producer flag: an MSI dm=4 delivery latches nmi_pending and
+  drains through take_nmi uncounted. Correct: NMI-leg
+  producer attribution at the drain, or the field renamed to
+  name the exclusion. Pin
+  defect_n_w14msix_rev4_nmi_src_unattributed.
+
+MERGE RESOLUTION (OURS-additive, both sides unioned):
+- TRACK-U-NATIVE-USERLAND.md: union (impl w14-virtio-msix row
+  + incoming w15-initramfs-console + w13-pci-hostbridge
+  rev/corr rows; own rev row appended at END).
+- kernel/tests/r01a-host/src/lib.rs: union (MODS/ROWS sorted
+  lists + END decl blocks kept from both sides; own 3 admits
+  appended/inserted sorted).
+- vmm_smoke/src/linux_leg.rs (the one substantive collision):
+  wave1's byte-lane CFC write/read partition won the arms;
+  impl's w14_* census inserts re-seated at the virtio slots
+  (blk 0 / net 1 / rng 3 -- rng behind `3 if w13_present`
+  now that the host bridge owns slot 2); w14_poll wired on
+  the serviced-exit path; drain's IpiSrc::Msi consume kept.
+- r_w15_initramfs_console.rs / r_corr_w13_pci_hostbridge.rs:
+  wave1's versions verbatim.
+
+EXPECTED-RED (classified, not chased):
+- MY defect pins (expected-red by design, each asserts the
+  CORRECT state and flips green when a corr lane fixes it):
+  defect_m_w14msix_rev1_rh_bypasses_dest_set,
+  defect_m_w14msix_rev2_x2apic_dest_field_map,
+  defect_n_w14msix_rev3_vec_last_seed,
+  defect_n_w14msix_rev4_nmi_src_unattributed.
+- NEW at this head: none beyond the 4 defect pins -- the
+  serial fail sets at f9d4c532f and at lane head diff to
+  exactly +4 (the defects). The impl lane's own
+  r_w14_virtio_msix::evidence_and_bookkeeping was already
+  red at baseline (its census literal staled by the fused
+  history, not by my +1 row). The central `users` recount
+  +1 -- this pin file joins the expected_count table --
+  re-aim marks at the 8 sites (r_audit_merge4,
+  r_audit_merge10, r_audit_merge11, r_audit_merge12,
+  r_audit_merge13, r_audit_merge14,
+  r_rev_probe_death_siblings, r_rev_w13_guest_oom).
+- PRE-EXISTING at base (integrator-owned census-drift class,
+  measured 413 pins at f9d4c532f): rows/users/loc/stage_span
+  literals staled by the fused history; END-row position
+  asserts on earlier lane tips.
+
+GATES
+- cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<repo> \
+    cargo test --manifest-path <repo>/kernel/tests/r01a-host/
+    Cargo.toml --lib   (serial)
+- bash tools/check-abi-freeze.sh (PASS expected -- zero
+  kernel/src + shared/ bytes)
+- cargo check -p vmm_smoke --target x86_64-unknown-none
+- rustfmt --edition 2021 +nightly-2026-09-02 on own new files
+- US-ASCII on all new content
+
+VERBATIM TAILS
+
+serial suite @ lane head:
+  cd /tmp && RUST_MIN_STACK=16777216 \
+  R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-rev-w14-virtio-msix \
+  cargo +nightly-2026-09-02 test \
+  --manifest-path /home/ubuntu/repos/veridian-os-rev-w14-virtio-msix/\
+kernel/tests/r01a-host/Cargo.toml --lib
+  test result: FAILED. 8048 passed; 417 failed; 19 ignored;
+  0 measured; 0 filtered out; finished in 9.11s
+
+serial suite @ baseline f9d4c532f (same commands):
+  test result: FAILED. 8038 passed; 413 failed; 19 ignored;
+  0 measured; 0 filtered out; finished in 9.43s
+
+fail-set diff (baseline -> lane head): exactly +4, all mine:
+  r_rev_w14_virtio_msix::tests::
+    defect_m_w14msix_rev1_rh_bypasses_dest_set
+    defect_m_w14msix_rev2_x2apic_dest_field_map
+    defect_n_w14msix_rev3_vec_last_seed
+    defect_n_w14msix_rev4_nmi_src_unattributed
+
+filtered run of this pin file (14 tests):
+  10 passed; 4 failed -- the failed 4 are the defect_* pins
+  above, each asserting the CORRECT state (expected-red).
+
+abi-freeze:
+  bash tools/check-abi-freeze.sh -> exit 0
+  PASS: all 4 manifest-touching transition(s) since latest
+  gated manifest commit 0752d69abb40 are amendment-covered
+  PASS: frozen surface identical to committed manifest
+  (regen provenance verified)
+  (one FAIL line for an amendment wording-marker resolution
+  is pre-existing and non-fatal -- the run exits 0 with the
+  identical frozen surface)
+
+vmm_smoke:
+  cargo +nightly-2026-09-02 check -p vmm_smoke
+  --target x86_64-unknown-none -> Finished `dev` profile
+
+rustfmt:
+  rustfmt +nightly-2026-09-02 --edition 2021 --check
+  kernel/tests/r01a-host/src/r_rev_w14_virtio_msix.rs
+  -> clean
+
+US-ASCII:
+  LC_ALL=C grep '[^ -~]' on authored files -> clean
+  (the only non-ASCII in the diff is the `x` multiplication
+  sign inside the TRACK-U title cell, per lane convention)
+
+CI CLASSIFICATION
+- 8048 passed / 417 failed at lane head vs 8038 / 413 at
+  fused baseline: net +10 green (new re-derived pins) and
+  +4 red, all four being the intended expected-red defect
+  pins. Zero new collateral failures -- every other red in
+  the suite is the pre-existing integrator-owned
+  census-drift class (rows/users/loc/stage_span literals
+  staled by fused history; END-row asserts on earlier tips),
+  identical set at baseline and head.
+- abi-freeze PASS; vmm_smoke check clean; rustfmt clean;
+  US-ASCII clean. No kernel/src or shared/ bytes touched;
+  no production code touched.

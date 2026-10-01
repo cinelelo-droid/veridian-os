@@ -11879,6 +11879,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w13_uart16550_rx", /* Re-aim (rev-w13-uart16550-rx): review pin mod admitted sorted */
         "r_rev_w13_virtio_rng", /* Re-aim (rev-w13-virtio-rng): review pin mod admitted sorted */
         "r_rev_w14_userfault_thread7", /* Re-aim (rev-w14-userfault-thread7): review pin mod admitted sorted */
+        "r_rev_w14_virtio_msix", /* Re-aim (rev-w14-virtio-msix): review pin mod admitted sorted */
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
         "r_s1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_s_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -12749,6 +12750,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w14-userfault-thread7-rev |", /* Re-aim (rev-w14-userfault-thread7): review ledger row admitted sorted */
         "| w15-initramfs-console |", /* Re-aim (w15-initramfs-console): this lane's ledger row admitted sorted */
         "| w14-virtio-msix |", /* Re-aim (w14-virtio-msix): lane ledger row admitted sorted */
+        "| w14-virtio-msix-rev |", /* Re-aim (rev-w14-virtio-msix): review ledger row admitted sorted */
         "| w2-choreo-pool-headroom |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-choreo-pool-headroom): lane ledger row admitted sorted */
         "| w2-i3b-kvm-intel |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-i3b-kvm-intel): lane ledger row admitted sorted */
         "| w2-sharedframe-d1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-sharedframe-d1): lane ledger row admitted sorted */
@@ -16747,3 +16749,26 @@ pub mod r_corr_w13_pci_hostbridge;
 // successor_admits hatch. /* Re-aim (w14-virtio-msix): this lane's
 // END decl */
 pub mod r_w14_virtio_msix;
+
+// --- rev-w14-virtio-msix: the hostile independent review of
+// w14-virtio-msix (PR #179 -> wave1/integration; impl head
+// f05c0faa0, reviewed at the fused head -- impl tip merged with
+// origin/wave1/integration 8331c706f carrying the
+// corr-w13-pci-hostbridge union + w15-initramfs-console; merge
+// 5eac65741 + resolution f9d4c532f). Verdict REVISE -- 0c/1M/1m/2n:
+// every lane claim re-derives (the 0xFEE0_0000 window/data/address
+// decode on the xAPIC path, the one-bucket disposition partition,
+// w14_deliver as the sole IRQ door for all four service loops,
+// msi_delivered=0 honest against an unprogrammed guest, the cap
+// chain/BIR/BAR sizing, verbatim log pairing, zero kernel/src
+// bytes), but the sink's RH arm bypasses destination-set decode
+// entirely (a real misdelivery path), the x2APIC widened-DestID
+// field is read off by a nibble (latent on the id-0 model), and
+// two census edges (the vec_last seed, the NMI-leg attribution
+// gap) under-honest the ledger. Review doc
+// docs/reviews/REVIEW_W14_VIRTIO_MSIX.md; sidecar
+// kernel/logs/solo-integration/rev-w14-virtio-msix.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w14-virtio-msix): this
+// lane's END decl */
+pub mod r_rev_w14_virtio_msix;

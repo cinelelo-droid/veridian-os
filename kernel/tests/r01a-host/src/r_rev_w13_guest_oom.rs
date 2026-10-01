@@ -378,7 +378,7 @@ mod tests {
         }
         // Union state was 107; this lane's pin file carries the four
         // census strings and so joins the table itself -> 108.
-        assert_eq!(users, 108, "central-table users at fused head + this file");
+        assert_eq!(users, 109, "central-table users at fused head + this file"); // Re-aim (rev-w14-virtio-msix): -> 109. (absorbed: users, 108)
     }
 
     /// The CI claims are in-scope and honest: host.yml's
