@@ -36,7 +36,7 @@
 //!    a GRANT-bearing source — a WRITE-only sentinel makes the probe
 //!    unseeable and every child mint fail.
 
-use crate::loader::{spawn_driver_domain, DriverDomainSpec};
+use crate::loader::{spawn_driver_domain, DriverDomainSpec, DOMAIN_STACK_PAGES};
 use crate::runtime::*;
 use crate::tar::TarArchive;
 use veridian_shared::pm_pack::*;
@@ -97,6 +97,7 @@ const PM_DOMAIN_SPEC: DriverDomainSpec = DriverDomainSpec {
     anchor_base: PM_ANCHOR_BASE,
     stage_span: PM_STAGE_SPAN,
     grant_untyped: true,
+    stack_pages: DOMAIN_STACK_PAGES,
     untyped_source: CPTR_BOOTSTRAP_UNTYPED,
     requests: &[],
     claim_span: SlotSpan::EMPTY,

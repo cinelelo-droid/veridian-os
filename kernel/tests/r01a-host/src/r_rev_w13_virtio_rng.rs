@@ -659,7 +659,7 @@ mod tests {
         assert_eq!(rows, 577, "TRACK-U row census at this head");
         let loader = read_anchor(LOADER_RS);
         assert!(
-            flat(&loader).contains("stage_span:SlotSpan{base:3888,limit:3971,}"),
+            flat(&loader).contains("stage_span:SlotSpan{base:3888,limit:3983,}") /* Re-aim (w14-vmm-stack): stage_span 3971->3983 -- vmm stack 4->16 pages (VMM_DOMAIN_STACK_PAGES), demand 95 */,
             "union demand-83 stage_span"
         );
         assert_eq!(

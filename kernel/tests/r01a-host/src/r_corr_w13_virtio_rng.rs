@@ -203,7 +203,7 @@ mod tests {
         );
         assert_eq!(
             crate::expected_count("init/src/loader.rs"),
-            4_874, /* Re-aim (merge-corr-w13-virtio-rng union): live recount of merged loader.rs = 4_874 */
+            4_910, /* Re-aim (merge-corr-w13-virtio-rng union): live recount of merged loader.rs = 4_874 */
             "the loader literal re-derives against the live census"
         );
         let sidecar = read_anchor(SIDECAR_LANE);

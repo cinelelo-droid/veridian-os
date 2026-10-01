@@ -240,7 +240,10 @@ mod tests {
         let before = &loader[..code_at];
         let last_ream = before.rfind("// Re-aim").expect("a re-aim comment");
         let tail_comment = &before[last_ream..];
-        assert!(tail_comment.contains("82") && tail_comment.contains("3970"));
+        // Re-aim (w14-vmm-stack): the live re-aim comment now names the
+        // stack growth (demand 95, band 3888..3983); the guest-oom
+        // numbers it checked (82/3970) moved down the chain.
+        assert!(tail_comment.contains("111") && tail_comment.contains("3983"));
         assert!(!tail_comment.contains("84") && !tail_comment.contains("3972"));
         // The comment's numbers are the code's own: parse the
         // struct literal beneath it.
@@ -257,7 +260,7 @@ mod tests {
             .and_then(|s| s.split(',').next())
             .and_then(|s| s.trim().parse::<u32>().ok())
             .expect("limit field");
-        assert_eq!((base, limit), (3888, 3970));
+        assert_eq!((base, limit), (3888, 3983) /* Re-aim (w14-vmm-stack): vmm stack 4->16 pages, demand 95 */);
     }
 
     /// F-W13GO-REV-6 (n): the rustfmt reflow riding the semantic

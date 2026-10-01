@@ -1982,6 +1982,16 @@ pub struct DriverDomainSpec {
     /// independently of `payload`; a vmm consumer takes both (payload
     /// bytes staged out of the same band).
     pub untyped_grants: Option<DomainUntypedGrants>,
+    /// W14 (vmm-stack): this domain's stack size in pages. The spawn
+    /// provisions exactly this many zeroed stack pages below the fixed
+    /// `0x7FFF_FFFF_0000` top, and the stage-demand preflight counts
+    /// them. Every domain carries [`DOMAIN_STACK_PAGES`] (4) except the
+    /// vmm — its halt census faulted 0x4BD0 (~19 KiB) below the top on
+    /// the 4-page provision (the committed w13-guest-oom carrier's
+    /// `[#PF-EMERG] cr2=0x7FFF_FFFE_B430`), so it declares
+    /// [`VMM_DOMAIN_STACK_PAGES`] (16 = 64 KiB, ~45 KiB margin over
+    /// the deepest observed write).
+    pub stack_pages: u64,
 }
 
 /// G4 (R-AI-4): a spec-declared memory grant — a page-aligned, zeroed,
@@ -2094,7 +2104,18 @@ fn mem_grant_in_band(grant: &DomainMemGrant) -> bool {
 
 /// Stack pages every driver domain's spawn provisions (36.2: named so
 /// the stage-demand preflight and the staging loop share the constant).
-const DOMAIN_STACK_PAGES: u64 = 4;
+pub(crate) const DOMAIN_STACK_PAGES: u64 = 4;
+
+/// W14 (vmm-stack): the vmm domain's stack, sized from the committed
+/// fault evidence — `kernel/logs/w13-guest-oom/carrier-release.host-smp1-m768.log`
+/// parks thread 7 on a stack-proximate user write at
+/// `cr2=0x7FFF_FFFE_B430` = 0x4BD0 (19,408 B ≈ 19 KiB) below the
+/// fixed top, past the 4-page (16 KiB) provision. 16 pages = 64 KiB
+/// leaves 0xB430 (~45 KiB) over the deepest observed write — the
+/// census faulted early in its walk (the first write past the guard),
+/// so the unmeasured tail (160-word stack walk + 256-vector IDT scan
+/// through the 4-level `w9_walk` read path) rides the margin.
+const VMM_DOMAIN_STACK_PAGES: u64 = 16;
 
 /// U.3 (R-U-2): the platform claim mints its caps at the declared
 /// `claim_span` base — `IoPort` at `base`, the singleton `Interrupt`
@@ -2419,11 +2440,17 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // re-measured demand on the built union ELF: 83 (78
         // PT_LOAD + 4 stack + DDENV), band 3888..3971 inside the
         // same fence headroom (3971..4096).
+        // Re-aim (w14-vmm-stack): the stack grows 4 -> 16 pages
+        // (VMM_DOMAIN_STACK_PAGES — the halt-census overflow is the
+        // committed w13-guest-oom bound), so the demand is
+        // 78 PT_LOAD + 16 stack + DDENV = 95, band 3888..3983
+        // inside the same fence headroom (3983..4096, 113 slots).
         stage_span: SlotSpan {
             base: 3888,
-            limit: 3971,
+            limit: 3983,
         },
         grant_untyped: true,
+        stack_pages: VMM_DOMAIN_STACK_PAGES,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,
         claim_span: VMM_CLAIM_SPAN,
         reserved_slot: None,
@@ -2524,6 +2551,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
             limit: 490,
         },
         grant_untyped: true,
+        stack_pages: DOMAIN_STACK_PAGES,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,
         // The TCG test-device claim window is IoMem@32 + Interrupt@33
         // + handle@34 → [32,35). The driver additionally retypes its
@@ -2597,6 +2625,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
             limit: 400,
         },
         grant_untyped: true,
+        stack_pages: DOMAIN_STACK_PAGES,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,
         // The grown 0x1800 claim window under P33's per-page mint is
         // 64..70 (5 IoMem pages + DEVICE_DMA authority + handle — no
@@ -2719,6 +2748,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
             limit: 300,
         },
         grant_untyped: true,
+        stack_pages: DOMAIN_STACK_PAGES,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,
         // The stub claims the same e1000 record the vmm does → its
         // resolved window is the record's full extent at base 32
@@ -2784,6 +2814,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
             limit: 832,
         },
         grant_untyped: true,
+        stack_pages: DOMAIN_STACK_PAGES,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,
         // Claims-free (`requests = &[]`) — no claim territory declared.
         claim_span: SlotSpan::EMPTY,
@@ -2845,6 +2876,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
             limit: 643,
         },
         grant_untyped: true,
+        stack_pages: DOMAIN_STACK_PAGES,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,
         // Claims-free (`requests = &[]`) — no claim territory declared.
         claim_span: SlotSpan::EMPTY,
@@ -2896,6 +2928,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
             limit: 934,
         },
         grant_untyped: true,
+        stack_pages: DOMAIN_STACK_PAGES,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,
         // The platform claim IS the claim territory: IoPort@32 +
         // Interrupt@33 inside the declared span, defended by the same
@@ -2958,6 +2991,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
             limit: 1199,
         },
         grant_untyped: true,
+        stack_pages: DOMAIN_STACK_PAGES,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,
         // Claims-free (`requests = &[]`) — no claim territory declared.
         claim_span: SlotSpan::EMPTY,
@@ -3069,6 +3103,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
             limit: 1434,
         },
         grant_untyped: true,
+        stack_pages: DOMAIN_STACK_PAGES,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,
         // Claims-free (`requests = &[]`) — no claim territory declared.
         claim_span: SlotSpan::EMPTY,
@@ -3125,6 +3160,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
             limit: 987,
         },
         grant_untyped: true,
+        stack_pages: DOMAIN_STACK_PAGES,
         // w2-choreo-pool-headroom: the choreo domain's whole
         // untyped-backed budget (spawn machinery + slot-1 mint +
         // doorbell) draws from the reserved FRAME pool, not the shared
@@ -3685,7 +3721,7 @@ pub fn spawn_driver_domain(
         print("[loader] Invalid program header offset\n");
         return false;
     };
-    let stage_demand = elf_pages + DOMAIN_STACK_PAGES + 1;
+    let stage_demand = elf_pages + spec.stack_pages + 1;
     if !claim_span::stage_demand_fits(spec.stage_span, stage_demand) {
         print("[loader] staging demand ");
         tcg_print_u64(stage_demand);
@@ -3774,7 +3810,7 @@ pub fn spawn_driver_domain(
         spawn_unwind(spec, spec.stage_span.base, 0, false);
         return false;
     }
-    let stack_pages = DOMAIN_STACK_PAGES;
+    let stack_pages = spec.stack_pages;
     let stack_top = 0x7FFF_FFFF_0000;
     let stack_start = stack_top - stack_pages * 4096;
     let domain_tid = tcb_create(spec.tcb_slot, DDENV_MAP_VADDR);

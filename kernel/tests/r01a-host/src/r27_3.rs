@@ -53,7 +53,9 @@ mod tests {
         // Byte-sliced — non-ASCII spec comments shift the byte count,
         // keep slack well past the service block's last field (36.2:
         // the contract fields grew the block past +2900).
-        src[start..elf_idx + 3400].to_string()
+        // Re-aim (w14-vmm-stack): the stack_pages field grew every spec
+        // literal one line — the byte window widens to keep the slack.
+        src[start..elf_idx + 3600].to_string()
     }
 
     /// The `spec.service` mint block inside `spawn_driver_domain`.
@@ -412,7 +414,7 @@ mod tests {
             (445, 450, "e1000 anchor window"),
             (450, 454, "24.6b choreography + uart slots"),
             (460, 465, "validate claim windows + tcg staging tail"),
-            (3888, 3970 /* Re-aim (merge-w13-guest-oom union 2): 3972 -> 3970 -- fused-tip re-measure demand 82 */  /* Re-aim (w13-guest-oom /* Re-aim (merge-w13-guest-oom union): 3967 -> 3972 — union demand 84 (base 76 + 3 guest-oom + 5 self-ipi) */): 3954 -> 3967 — carrier demand 79 (prior: w9-native-halt-console +2) */, "vmm_smoke staging band (41-ev relocation — demand 59 outgrew wedged 832..889; w4-bzimage-consumer +5 -> 64; w9 +2 -> 66)"),
+            (3888, 3983 /* Re-aim (merge-w13-guest-oom union 2): 3972 -> 3970 -- fused-tip re-measure demand 82 */  /* Re-aim (w13-guest-oom /* Re-aim (merge-w13-guest-oom union): 3967 -> 3972 — union demand 84 (base 76 + 3 guest-oom + 5 self-ipi) */): 3954 -> 3967 — carrier demand 79 (prior: w9-native-halt-console +2) */, "vmm_smoke staging band (41-ev relocation — demand 59 outgrew wedged 832..889; w4-bzimage-consumer +5 -> 64; w9 +2 -> 66)"), /* Re-aim (w14-vmm-stack): 3971 -> 3983 -- vmm stack 4->16 pages, demand 95 */
         ];
         for (lo, hi) in svc_ranges {
             for (o_lo, o_hi, name) in occupied {

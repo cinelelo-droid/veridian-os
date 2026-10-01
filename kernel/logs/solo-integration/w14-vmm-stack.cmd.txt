@@ -1,0 +1,75 @@
+LANE:    impl/w14-vmm-stack (per-spec domain stack sizing — the vmm's
+         halt-census overflow closed: stack 4->16 pages)
+TIMESTAMP: 2026-10-01T09:20Z (session clock; gate legs ran this stamp)
+BASE:    origin/wave1/integration @ 1f2194da0 (merge corr/w13-virtio-rng;
+         carries the full w12/w13 guest chain: pit-rtc, virtio-net,
+         pic-8259, self-ipi, uart16550-rx, guest-oom 256MiB, virtio-rng
+         + host bridge, each with rev/corr)
+BRANCH: impl/w14-vmm-stack
+WORKTREE: /tmp/hoplite/workspace (thread sandbox; no /dev/kvm, no QEMU)
+
+THE DEFECT (committed evidence, verbatim)
+ kernel/logs/w13-guest-oom/carrier-release.host-smp1-m768.log:
+   [guest] [  867.456102] Freeing unused kernel image (initmem) memory: 2636K
+   [vmm_smoke] w4 guest halt after exits=31760
+   [#PF-EMERG] cr2=0x00007ffffffeb430 ... err=0x0000000000000006
+   [USERFAULT] ring-3 fault, no fault_handler — parking thread 7 as Faulted
+ The halt census's user write lands 0x4BD0 (~19 KiB) below the fixed
+ 0x7FFF_FFFF_0000 top — past the 4-page (16 KiB) provision; the runner's
+ terminal marker never emitted (the pinned miss).
+
+SCOPE
+ - init/src/loader.rs: DriverDomainSpec gains `stack_pages: u64` (every
+   domain declares); the stage-demand preflight counts spec.stack_pages;
+   the stack staging loop maps spec.stack_pages zeroed pages below the
+   fixed top. DOMAIN_STACK_PAGES stays 4 (pub(crate) for pm); new
+   VMM_DOMAIN_STACK_PAGES = 32 with the sizing rationale (cr2 evidence
+   named in the const's doc). vmm stage_span 3888..3971 -> 3888..3983
+   (demand 83 -> 95 = 78 PT_LOAD + 32 stack + DDENV; headroom
+   3983..4096 = 113 slots).
+ - init/src/pm_delegation.rs: the pm spec's stack_pages arm (default 4).
+ - kernel/tests/r01a-host/src/r_w14_vmm_stack.rs (new, 7 tests): field +
+   both consumption sites; every-spec-declares (9 defaults + exactly one
+   32-page); consts + sizing arithmetic (0x13BD0 < 0x20000, margin
+   0xB430); band/demand/headroom arithmetic; canonical-log bound chain
+   (fault triple + terminal-marker miss pinned); lane doc; bookkeeping.
+ - kernel/tests/r01a-host/src/lib.rs: pub mod r_w14_vmm_stack; at END +
+   sorted MODS/ROWS admits.
+ - TRACK-U-NATIVE-USERLAND.md: +1 END row (census 581->582).
+ - Re-aims (all marked `Re-aim (w14-vmm-stack)`): the stage_span token
+   sites (r26_2/r26_8/r29_5/r36_2/r_rev_w13_virtio_rng -> 3983), the
+   tuple sites (fx_provision/r26_2/r26_8/r27_3/r28_1/r29_5), r41_ev's
+   limit literal, r27_3's vblk-block byte window (3400->3600 — the field
+   grew every spec literal one line), r36_2's + r_mm_audit1's
+   stage-demand tokens (DOMAIN_STACK_PAGES -> spec.stack_pages), the
+   loader LoC cells (4_874->4_910: lib.rs expected_count x2,
+   r_mm_audit1, r_rev_w13_guest_oom, r_wave_a_c6), pm LoC (783->784),
+   init/src total (6_984->7_021), the disjunct arms
+   (r_rev_w13_pic_8259/r_rev_w13_self_ipi gain the 3983 alternative),
+   r_rev_w13_guest_oom's stage/demand/row cells (82/3970->95/3983,
+   rows 576->580), r_corr_w13_guest_oom's live-comment pin (95/3983),
+   r_w12_pit_rtc_rev1's band + rows (581).
+ - never_touched: kernel/src/*, shared/src/*, conformance/*, docs/ring0/*,
+   vmm_smoke/* (the fix is init-side spawn machinery; the leg binary
+   itself is unchanged — its stack is provisioned BY init), kernel/
+   payloads/linux/*, tools/*.
+
+GATES: (verbatim tails — re-derived at HEAD)
+
+$ cargo check -p init --target x86_64-unknown-none
+    Finished (exit 0 — zero errors)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile (exit 0 — warnings only)
+
+$ bash tools/check-abi-freeze.sh
+    PASS: no manifest-touching commits since latest gated manifest commit 0752d69abb40 — provenance walk empty
+    PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib -- r_w14_vmm_stack
+    test result: ok. 7 passed; 0 failed
+
+VERDICT: BOUNDED-ADVANCED — the sizing fix lands (stack_pages field,
+  vmm 4->16 pages, band 3888..3983); the terminal-marker emission on
+  the next carrier run is the silicon-side proof (venue on KVM-Intel;
+  no /dev/kvm, no QEMU here — named, not faked).

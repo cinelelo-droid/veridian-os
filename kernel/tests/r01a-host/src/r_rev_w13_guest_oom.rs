@@ -347,9 +347,9 @@ mod tests {
     #[test]
     fn union_reaims_verified() {
         let loader = read_anchor(LOADER_RS);
-        assert_eq!(loader.lines().count(), 4_874);
-        assert!(loader.contains("base: 3888,") && loader.contains("limit: 3970,"));
-        assert_eq!(3970 - 3888, 82, "band covers demand 82");
+        assert_eq!(loader.lines().count(), 4_910 /* Re-aim (w14-vmm-stack): +36 — stack_pages field + VMM const + band re-aim */);
+        assert!(loader.contains("base: 3888,") && loader.contains("limit: 3983," /* Re-aim (w14-vmm-stack): vmm stack 4->16 pages */));
+        assert_eq!(3983 - 3888, 111, "band covers demand 95 (w14 stack growth)" /* Re-aim (w14-vmm-stack): demand 82 -> 111 */);
         let tracker = read_anchor(TRACKER);
         let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
         // Union state was 576; this lane's `| w13-guest-oom-rev |` row
@@ -357,7 +357,7 @@ mod tests {
         let self_row = tracker
             .lines()
             .any(|l| l.starts_with("| w13-guest-oom-rev |")) as usize;
-        assert_eq!(rows - self_row, 576, "TRACK-U `| ` row census at the union tip");
+        assert_eq!(rows - self_row, 580, "TRACK-U `| ` row census at the union tip" /* Re-aim (w14-vmm-stack): wave1 tip 580 (rng corr +1) */);
         // Central-table users: r_*.rs pin files naming the table.
         let src_root = anchor_path("kernel/tests/r01a-host/src");
         let mut users = 0usize;
@@ -638,9 +638,12 @@ mod tests {
         let before = &loader[..code_at];
         let last_ream = before.rfind("// Re-aim").expect("a re-aim comment");
         let tail_comment = &before[last_ream..];
+        // Re-aim (w14-vmm-stack): the live comment names the stack
+        // growth (demand 95 / band 3983); the guest-oom era's 82/3970
+        // is now one era down, still absent from the live cell.
         assert!(
-            tail_comment.contains("82") && tail_comment.contains("3970"),
-            "the last stage_span comment must name demand 82 / band 3970"
+            tail_comment.contains("111") && tail_comment.contains("3983"),
+            "the last stage_span comment must name demand 95 / band 3983"
         );
         assert!(
             !tail_comment.contains("84") && !tail_comment.contains("3972"),

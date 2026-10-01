@@ -325,7 +325,7 @@ mod tests {
     fn stage_span_carries_forward() {
         let loader = flat(&read_anchor(LOADER_RS));
         assert!(
-            (loader.contains("base:3888,limit:3970," /* Re-aim (merge-w13-guest-oom union 2): 3972 -> 3970 -- fused-tip re-measure demand 82 */) /* Re-aim (merge-w13-guest-oom union): union demand 84 -- 3967 -> 3972 */ || loader.contains("base:3888,limit:3967,")),
+            (loader.contains("base:3888,limit:3983," /* Re-aim (w14-vmm-stack): vmm stack 4->16 pages */) || loader.contains("base:3888,limit:3970," /* Re-aim (merge-w13-guest-oom union 2): 3972 -> 3970 -- fused-tip re-measure demand 82 */) /* Re-aim (merge-w13-guest-oom union): union demand 84 -- 3967 -> 3972 */ || loader.contains("base:3888,limit:3967,")),
             "stage_span 3888..3967 drifted"
         );
     }

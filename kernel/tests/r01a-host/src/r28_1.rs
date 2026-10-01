@@ -384,7 +384,7 @@ mod tests {
             (500, 600, "agent frame-staging floor (FRAME_ALLOC_START=500 + idx*1000 strides)"),
             (643, 652, "assistant domain stride 643..651 (G4: above vfs's real 600..642 stage span)"),
             (704, 832, "assistant staging band 704..831"),
-            (3888, 3970 /* Re-aim (merge-w13-guest-oom union 2): 3972 -> 3970 -- fused-tip re-measure demand 82 */  /* Re-aim (w13-guest-oom /* Re-aim (merge-w13-guest-oom union): 3967 -> 3972 — union demand 84 (base 76 + 3 guest-oom + 5 self-ipi) */): 3954 -> 3967 — carrier demand 79 (prior: w9-native-halt-console +2) */, "vmm_smoke staging band 3888..3954 (41-ev relocation — demand 59 outgrew wedged 832..889; w4-bzimage-consumer +5 -> 64; w9-native-halt-console +2 -> 66)"),
+            (3888, 3983 /* Re-aim (merge-w13-guest-oom union 2): 3972 -> 3970 -- fused-tip re-measure demand 82 */  /* Re-aim (w13-guest-oom /* Re-aim (merge-w13-guest-oom union): 3967 -> 3972 — union demand 84 (base 76 + 3 guest-oom + 5 self-ipi) */): 3954 -> 3967 — carrier demand 79 (prior: w9-native-halt-console +2) */, "vmm_smoke staging band 3888..3954 (41-ev relocation — demand 59 outgrew wedged 832..889; w4-bzimage-consumer +5 -> 64; w9-native-halt-console +2 -> 66)"), /* Re-aim (w14-vmm-stack): 3971 -> 3983 -- vmm stack 4->16 pages, demand 95 */
             (892, 897, "G7 grant-store CNode band 892..896 (96 MiB grant's overflow stores)"),
             (1000, 1040, "console objects CPTR_CON_* 1000..1039"),
             (1040, 1059, "G7 agent-mem pool extension 1040..1058"),
