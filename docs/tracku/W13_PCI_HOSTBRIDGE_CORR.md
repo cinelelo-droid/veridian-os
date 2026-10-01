@@ -91,12 +91,16 @@ is now observable, so the two ledgers cannot drift silently.
 
 ## Expected-red (integrator-owned, classified not chased)
 
-- `r_rev_w13_pci_hostbridge`'s green carrier-log pins
-  (`log_type1_accepted_fatal_absent`, the census-literal +
-  extract pins) assert the OLD carrier log's verbatim surface --
-  the honest re-run adds `pci 0000:00:04.0` enumeration, the
-  `rng=` census field, and shifted line counts, so they flip red
-  by design on the fresh log.
+- `r_rev_w13_pci_hostbridge`'s green carrier-log pins assert the
+  OLD artifact's verbatim surface and flip red by design on the
+  fresh log: `log_type1_accepted_fatal_absent` (type-1 acceptance
+  moved :112456 -> :114990; 182,386 lines not 160,221),
+  `census_line_verbatim_and_counters` (the mid-run census is now
+  `rng=5`-carrying at :182361 with rescaled counters), and
+  `evidence_extracts_pair_verbatim` (every extract anchor shifted).
+  `missing_pieces_parked_verbatim` stays green -- `pci 0000:` is
+  still 0 hits log-wide and the doc/ADR/sidecar needles are
+  untouched.
 - `r_corr_w13_virtio_rng`'s
   `corr_rev1_host_bridge_armed_same_decode` asserts the dropped
   arm's flat-decode shape (`pci_slot==pcihost::HOST_SLOT` x2,
