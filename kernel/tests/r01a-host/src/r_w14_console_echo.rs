@@ -4,19 +4,24 @@
 //! SAME arm, zero new injection doors) into the emulated 16550's
 //! RBR, INTR rising edges raise IO-APIC pin 4 and the PIC twin,
 //! the inject drain lands them in the guest, and the guest's TX
-//! after a drain is echo-class (the line discipline's ECHO plus
-//! any reader reply). The w14 ledger counts wire->RBR deliveries,
+//! after a drain is echo-class (post-drain TX: the line
+//! discipline's ECHO plus any reader reply, plus post-input
+//! printk once the gate has opened -- disclosed, not
+//! echo-verified). The w14 ledger counts wire->RBR deliveries,
 //! IRQ4 edges and injects, guest RBR drains, echo-class THR bytes,
-//! the [guest] lines carrying the script's own token, and the
-//! init marker; `w14_echo_census` prints at the halt waypoint
-//! (past the pinned latch window) and at the end-of-run census
-//! block.
+//! the [guest] lines carrying either staged script's own token,
+//! and the init marker; `w14_echo_census` prints at the halt
+//! waypoint (past the pinned latch window) and at the end-of-run
+//! census block.
 //!
-//! Parked legs (named verbatim, not fabricated): the committed
-//! initramfs init is a static marker/probe ELF -- no getty/shell
-//! -- so the guest console leg parks at the boot frontier; the
-//! live-pty leg is parked because the runner's `-serial stdio` is
-//! the veridian host console, not the guest's emulated UART.
+//! Parked legs (named verbatim, not fabricated): the staged
+//! initramfs (target/linux-guest/initramfs.cpio, the LDD buildroot
+//! payload the carrier boots) has a shell-script /init that execs
+//! /bin/sh on /dev/console -- a getty-class reader exists but is
+//! never reached (kernel_init halts pre-init-exec: temporal, not
+//! structural); the live-pty leg is parked because the runner's
+//! `-serial stdio` is the veridian host console, not the guest's
+//! emulated UART.
 
 #[cfg(test)]
 mod tests {
@@ -61,7 +66,8 @@ mod tests {
     }
 
     /// The leg's echo-class gate: a THR byte counts as echo ONLY
-    /// after wire input both arrived and was drained. Kernel console
+    /// after wire input both arrived and was drained (post-drain
+    /// TX -- the gate opens and does not close). Kernel console
     /// output with zero input delivered is RX-less -- the gate
     /// keeps it out of `w14_tx_echo`.
     #[test]
@@ -157,7 +163,7 @@ mod tests {
             "w14_rx_lines += 1;",
             "w14_init_seen += 1;",
             "\"w13-rx\"",
-            "VeridianOS Linux guest init reached",
+            "veridian-ldd guest: /init reached", // Re-aim (corr-w14-console-echo): F-W14CE-REV-2 -- the leg now scans the staged payload's real init marker
             "[vmm_smoke] w14 echo done: rx_in=",
             " irq4=",
             " inj4=",
