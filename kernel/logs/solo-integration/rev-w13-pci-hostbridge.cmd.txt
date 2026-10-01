@@ -142,3 +142,17 @@ VERBATIM TAILS
 
 -- US-ASCII: LC_ALL=C grep '[^ -~]' clean on all three
    new files.
+
+CI CLASSIFICATION (PR #174, tcg-boot-smoke)
+- Failed identically to the base: qemu timeout
+  (mode: claimed); MISSING veridian>/ls/ps/run markers;
+  wire ends at "[uart] claimed by 19" / U3WIRE.
+- The same job fails on EVERY recent run of every branch:
+  wave1/integration tip 1f2194da (run 36836774710 --
+  identical missing-marker set), 13364103, impl head
+  9327730c, feat/w14-userfault-thread7, impl/w12-virtio-net,
+  corr/w13-virtio-rng, corr/ipc-fase5 -- 15/15 consecutive
+  failures over the last ~3h. Repo-wide boot-path outage
+  predating this lane; zero production bytes in this diff,
+  so not attributable to the review lane. Recorded, not
+  chased.
