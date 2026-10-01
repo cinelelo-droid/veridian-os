@@ -1276,7 +1276,40 @@ fn w11_cfg_read(
     w12_cfg_read(&W12PciDev::Blk(dev), off, size, shadow, written, probe)
 }
 
-<<<<<<< HEAD
+/// W13 (pci-hostbridge): the mechanism census line — latch and
+/// data-window traffic each direction, the dispatch outcome mix, and
+/// the malformed/read-only-drop counts. Printed at the halt waypoint
+/// ahead of `w9_halt_census` (which overflows the domain stack at
+/// this bound — the pci evidence must land first) and again at the
+/// end-of-run census block.
+fn w13_pci_census(c: &pcihost::PciCensus, ro: u64, mal: u64) {
+    print("[vmm_smoke] w13 pci done: cf8_wr=");
+    print_u64(c.latch_writes);
+    print(" cf8_rd=");
+    print_u64(c.latch_reads);
+    print(" cfc_wr=");
+    print_u64(c.data_writes);
+    print(" cfc_rd=");
+    print_u64(c.data_reads);
+    print(" hb=");
+    print_u64(c.host);
+    print(" blk=");
+    print_u64(c.blk);
+    print(" net=");
+    print_u64(c.net);
+    print(" rng=");
+    print_u64(c.rng);
+    print(" absent=");
+    print_u64(c.absent);
+    print(" dis=");
+    print_u64(c.disabled);
+    print(" mal=");
+    print_u64(mal);
+    print(" ro=");
+    print_u64(ro);
+    print("\n");
+}
+
 // -- W14 (virtio MSI-X): the honest delivery door + census -----------
 
 /// Shadow-sample width: 4 table entries' dwords + 2 PBA dwords --
@@ -1486,43 +1519,6 @@ fn w14_msix_done(tag: &str, c: &W14Msix) {
     print("\n");
 }
 
-||||||| e42c2a603
-=======
-/// W13 (pci-hostbridge): the mechanism census line — latch and
-/// data-window traffic each direction, the dispatch outcome mix, and
-/// the malformed/read-only-drop counts. Printed at the halt waypoint
-/// ahead of `w9_halt_census` (which overflows the domain stack at
-/// this bound — the pci evidence must land first) and again at the
-/// end-of-run census block.
-fn w13_pci_census(c: &pcihost::PciCensus, ro: u64, mal: u64) {
-    print("[vmm_smoke] w13 pci done: cf8_wr=");
-    print_u64(c.latch_writes);
-    print(" cf8_rd=");
-    print_u64(c.latch_reads);
-    print(" cfc_wr=");
-    print_u64(c.data_writes);
-    print(" cfc_rd=");
-    print_u64(c.data_reads);
-    print(" hb=");
-    print_u64(c.host);
-    print(" blk=");
-    print_u64(c.blk);
-    print(" net=");
-    print_u64(c.net);
-    print(" rng=");
-    print_u64(c.rng);
-    print(" absent=");
-    print_u64(c.absent);
-    print(" dis=");
-    print_u64(c.disabled);
-    print(" mal=");
-    print_u64(mal);
-    print(" ro=");
-    print_u64(ro);
-    print("\n");
-}
-
->>>>>>> origin/wave1/integration
 /// W11: drain the requestq — one `service` step per avail chain, IRQ
 /// decisions delivered through the W14 LAPIC message sink. Called on
 /// the doorbell NPF and polled every exit (kicks are advisory under
@@ -3329,162 +3325,6 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             } else if (PCI_CONFIG_ADDR_PORT..PCI_CONFIG_DATA_PORT + 4)
                                 .contains(&port)
                             {
-<<<<<<< HEAD
-                                let (pci_slot, off) = w11_cfg_decode(w11_cf8, port);
-                                if pci_slot == 0 && w11_present {
-                                    w14_blk.cfg_wr += 1;
-                                    w14_cfg_field(
-                                        &mut w14_blk,
-                                        off,
-                                        con::io_size(p0) as u8,
-                                        p1 as u32,
-                                    );
-                                    w11_cfg_write(
-                                        &mut w11_blk,
-                                        gmem_cptr,
-                                        &mut cur,
-                                        &mut slot,
-                                        off,
-                                        con::io_size(p0) as u8,
-                                        p1 as u32,
-                                        plan.ram_size,
-                                        &mut w11_bar3_shadow,
-                                        &mut w11_bar3_written,
-                                        &mut w11_bar3_probe,
-                                        &mut w11_bar3_gpa,
-                                        &mut w11_bar3_log,
-                                        &mut w11_win_len,
-                                        &mut gmap,
-                                    );
-                                } else if pci_slot == 1 && w12_present {
-                                    w14_net.cfg_wr += 1;
-                                    w14_cfg_field(
-                                        &mut w14_net,
-                                        off,
-                                        con::io_size(p0) as u8,
-                                        p1 as u32,
-                                    );
-                                    w12_cfg_write(
-                                        &mut W12PciDev::Net(&mut w12_net),
-                                        "w12",
-                                        plan.ram_size + W12_BAR3_PIN_OFF,
-                                        gmem_cptr,
-                                        &mut cur,
-                                        &mut slot,
-                                        off,
-                                        con::io_size(p0) as u8,
-                                        p1 as u32,
-                                        &mut w12_bar3_shadow,
-                                        &mut w12_bar3_written,
-                                        &mut w12_bar3_probe,
-                                        &mut w12_bar3_gpa,
-                                        &mut w12_bar3_log,
-                                        &mut w11_win_len,
-                                        &mut gmap,
-                                    );
-                                } else if pci_slot == 2 && w13_present {
-                                    w14_rng.cfg_wr += 1;
-                                    w14_cfg_field(
-                                        &mut w14_rng,
-                                        off,
-                                        con::io_size(p0) as u8,
-                                        p1 as u32,
-                                    );
-                                    w12_cfg_write(
-                                        &mut W12PciDev::Rng(&mut w13_rng),
-                                        "w13",
-                                        plan.ram_size + W13_BAR3_PIN_OFF,
-                                        gmem_cptr,
-                                        &mut cur,
-                                        &mut slot,
-                                        off,
-                                        con::io_size(p0) as u8,
-                                        p1 as u32,
-                                        &mut w13_bar3_shadow,
-                                        &mut w13_bar3_written,
-                                        &mut w13_bar3_probe,
-                                        &mut w13_bar3_gpa,
-                                        &mut w13_bar3_log,
-                                        &mut w11_win_len,
-                                        &mut gmap,
-                                    );
-                                } else if pci_slot == pcihost::HOST_SLOT {
-                                    // The host bridge's own image --
-                                    // same decode arm, never a second
-                                    // config path.
-                                    pci_host.cfg_write(
-                                        off,
-                                        con::io_size(p0) as u8,
-                                        p1 as u32,
-                                    );
-||||||| e42c2a603
-                                let (pci_slot, off) = w11_cfg_decode(w11_cf8, port);
-                                if pci_slot == 0 && w11_present {
-                                    w11_cfg_write(
-                                        &mut w11_blk,
-                                        gmem_cptr,
-                                        &mut cur,
-                                        &mut slot,
-                                        off,
-                                        con::io_size(p0) as u8,
-                                        p1 as u32,
-                                        plan.ram_size,
-                                        &mut w11_bar3_shadow,
-                                        &mut w11_bar3_written,
-                                        &mut w11_bar3_probe,
-                                        &mut w11_bar3_gpa,
-                                        &mut w11_bar3_log,
-                                        &mut w11_win_len,
-                                        &mut gmap,
-                                    );
-                                } else if pci_slot == 1 && w12_present {
-                                    w12_cfg_write(
-                                        &mut W12PciDev::Net(&mut w12_net),
-                                        "w12",
-                                        plan.ram_size + W12_BAR3_PIN_OFF,
-                                        gmem_cptr,
-                                        &mut cur,
-                                        &mut slot,
-                                        off,
-                                        con::io_size(p0) as u8,
-                                        p1 as u32,
-                                        &mut w12_bar3_shadow,
-                                        &mut w12_bar3_written,
-                                        &mut w12_bar3_probe,
-                                        &mut w12_bar3_gpa,
-                                        &mut w12_bar3_log,
-                                        &mut w11_win_len,
-                                        &mut gmap,
-                                    );
-                                } else if pci_slot == 2 && w13_present {
-                                    w12_cfg_write(
-                                        &mut W12PciDev::Rng(&mut w13_rng),
-                                        "w13",
-                                        plan.ram_size + W13_BAR3_PIN_OFF,
-                                        gmem_cptr,
-                                        &mut cur,
-                                        &mut slot,
-                                        off,
-                                        con::io_size(p0) as u8,
-                                        p1 as u32,
-                                        &mut w13_bar3_shadow,
-                                        &mut w13_bar3_written,
-                                        &mut w13_bar3_probe,
-                                        &mut w13_bar3_gpa,
-                                        &mut w13_bar3_log,
-                                        &mut w11_win_len,
-                                        &mut gmap,
-                                    );
-                                } else if pci_slot == pcihost::HOST_SLOT {
-                                    // The host bridge's own image --
-                                    // same decode arm, never a second
-                                    // config path.
-                                    pci_host.cfg_write(
-                                        off,
-                                        con::io_size(p0) as u8,
-                                        p1 as u32,
-                                    );
-=======
                                 // W13 (pci-hostbridge): the honest
                                 // mech-1 transaction — the access's
                                 // byte lanes partition between the
@@ -3514,6 +3354,13 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                     match pci_slot {
                                         0 if w11_present => {
                                             w13_pci.blk += 1;
+                                            w14_blk.cfg_wr += 1;
+                                            w14_cfg_field(
+                                                &mut w14_blk,
+                                                off,
+                                                cfc_n,
+                                                val,
+                                            );
                                             w11_cfg_write(
                                                 &mut w11_blk,
                                                 gmem_cptr,
@@ -3534,6 +3381,13 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         1 if w12_present => {
                                             w13_pci.net += 1;
+                                            w14_net.cfg_wr += 1;
+                                            w14_cfg_field(
+                                                &mut w14_net,
+                                                off,
+                                                cfc_n,
+                                                val,
+                                            );
                                             w12_cfg_write(
                                                 &mut W12PciDev::Net(&mut w12_net),
                                                 "w12",
@@ -3561,6 +3415,13 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         3 if w13_present => {
                                             w13_pci.rng += 1;
+                                            w14_rng.cfg_wr += 1;
+                                            w14_cfg_field(
+                                                &mut w14_rng,
+                                                off,
+                                                cfc_n,
+                                                val,
+                                            );
                                             w12_cfg_write(
                                                 &mut W12PciDev::Rng(&mut w13_rng),
                                                 "w13",
@@ -3588,7 +3449,6 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                             }
                                         }
                                     }
->>>>>>> origin/wave1/integration
                                 }
                             } else {
                                 // Device I/O BARs — each model's own
@@ -3705,86 +3565,6 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             } else if (PCI_CONFIG_ADDR_PORT..PCI_CONFIG_DATA_PORT + 4)
                                 .contains(&port)
                             {
-<<<<<<< HEAD
-                                let (pci_slot, off) = w11_cfg_decode(w11_cf8, port);
-                                if pci_slot == 0 && w11_present {
-                                    w14_blk.cfg_rd += 1;
-                                    w11_cfg_read(
-                                        &mut w11_blk,
-                                        off,
-                                        con::io_size(p0) as u8,
-                                        w11_bar3_shadow,
-                                        w11_bar3_written,
-                                        w11_bar3_probe,
-                                    )
-                                } else if pci_slot == 1 && w12_present {
-                                    w14_net.cfg_rd += 1;
-                                    w12_cfg_read(
-                                        &W12PciDev::Net(&mut w12_net),
-                                        off,
-                                        con::io_size(p0) as u8,
-                                        w12_bar3_shadow,
-                                        w12_bar3_written,
-                                        w12_bar3_probe,
-                                    )
-                                } else if pci_slot == 2 && w13_present {
-                                    w14_rng.cfg_rd += 1;
-                                    w12_cfg_read(
-                                        &W12PciDev::Rng(&mut w13_rng),
-                                        off,
-                                        con::io_size(p0) as u8,
-                                        w13_bar3_shadow,
-                                        w13_bar3_written,
-                                        w13_bar3_probe,
-                                    )
-                                } else if pci_slot == pcihost::HOST_SLOT {
-                                    // 00:00.0 host bridge: the
-                                    // i440FX-class identity header.
-                                    match pci_host.cfg_read(off, con::io_size(p0) as u8) {
-                                        Some(v) => u64::from(v),
-                                        None => con::bus_in_default(con::io_size(p0)),
-                                    }
-                                } else {
-                                    con::bus_in_default(con::io_size(p0))
-||||||| e42c2a603
-                                let (pci_slot, off) = w11_cfg_decode(w11_cf8, port);
-                                if pci_slot == 0 && w11_present {
-                                    w11_cfg_read(
-                                        &mut w11_blk,
-                                        off,
-                                        con::io_size(p0) as u8,
-                                        w11_bar3_shadow,
-                                        w11_bar3_written,
-                                        w11_bar3_probe,
-                                    )
-                                } else if pci_slot == 1 && w12_present {
-                                    w12_cfg_read(
-                                        &W12PciDev::Net(&mut w12_net),
-                                        off,
-                                        con::io_size(p0) as u8,
-                                        w12_bar3_shadow,
-                                        w12_bar3_written,
-                                        w12_bar3_probe,
-                                    )
-                                } else if pci_slot == 2 && w13_present {
-                                    w12_cfg_read(
-                                        &W12PciDev::Rng(&mut w13_rng),
-                                        off,
-                                        con::io_size(p0) as u8,
-                                        w13_bar3_shadow,
-                                        w13_bar3_written,
-                                        w13_bar3_probe,
-                                    )
-                                } else if pci_slot == pcihost::HOST_SLOT {
-                                    // 00:00.0 host bridge: the
-                                    // i440FX-class identity header.
-                                    match pci_host.cfg_read(off, con::io_size(p0) as u8) {
-                                        Some(v) => u64::from(v),
-                                        None => con::bus_in_default(con::io_size(p0)),
-                                    }
-                                } else {
-                                    con::bus_in_default(con::io_size(p0))
-=======
                                 // W13 (pci-hostbridge): the same lane
                                 // partition as the write side — CF8
                                 // lanes answer from the latch, CFC
@@ -3802,7 +3582,6 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                     );
                                     w13_pci.latch_reads += 1;
                                     lanes += n;
->>>>>>> origin/wave1/integration
                                 }
                                 let cfc_port = port.max(PCI_CONFIG_DATA_PORT);
                                 let cfc_n = (u64::from(port) + u64::from(size))
@@ -3815,6 +3594,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                     let w = match pci_slot {
                                         0 if w11_present => {
                                             w13_pci.blk += 1;
+                                            w14_blk.cfg_rd += 1;
                                             w11_cfg_read(
                                                 &mut w11_blk,
                                                 off,
@@ -3826,6 +3606,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         1 if w12_present => {
                                             w13_pci.net += 1;
+                                            w14_net.cfg_rd += 1;
                                             w12_cfg_read(
                                                 &W12PciDev::Net(&mut w12_net),
                                                 off,
@@ -3847,6 +3628,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         3 if w13_present => {
                                             w13_pci.rng += 1;
+                                            w14_rng.cfg_rd += 1;
                                             w12_cfg_read(
                                                 &W12PciDev::Rng(&mut w13_rng),
                                                 off,
