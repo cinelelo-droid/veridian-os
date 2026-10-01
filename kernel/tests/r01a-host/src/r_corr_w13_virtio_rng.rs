@@ -108,40 +108,40 @@ mod tests {
     #[test]
     fn corr_rev1_host_bridge_behavioral() {
         let mut h = PciHostBridge::new();
-        assert_eq!(h.cfg_read(0x00, 4), Some(0x1237_8086));
-        assert_eq!(h.cfg_read(0x00, 2), Some(u32::from(pcihost::HOST_VENDOR)));
-        assert_eq!(h.cfg_read(0x02, 2), Some(u32::from(pcihost::HOST_DEVICE)));
-        assert_eq!(h.cfg_read(0x08, 4), Some(0x0600_0002));
-        assert_eq!(h.cfg_read(0x0B, 1), Some(0x06), "HOST_BRIDGE class byte");
-        assert_eq!(h.cfg_read(0x2C, 4), Some(0x1100_1AF4));
-        assert_eq!(h.cfg_read(0x3C, 4), Some(0x0000_00FF), "INTx unwired");
+        assert_eq!(h.cfg_read(0x00, 4).ok(), Some(0x1237_8086)); /* Re-aim (rev-w13-pci-hostbridge): .ok() -- the fused model returns Result. */
+        assert_eq!(h.cfg_read(0x00, 2).ok(), Some(u32::from(pcihost::HOST_VENDOR))); /* Re-aim (rev-w13-pci-hostbridge): .ok() -- the fused model returns Result. */
+        assert_eq!(h.cfg_read(0x02, 2).ok(), Some(u32::from(pcihost::HOST_DEVICE))); /* Re-aim (rev-w13-pci-hostbridge): .ok() -- the fused model returns Result. */
+        assert_eq!(h.cfg_read(0x08, 4).ok(), Some(0x0600_0002)); /* Re-aim (rev-w13-pci-hostbridge): .ok() -- the fused model returns Result. */
+        assert_eq!(h.cfg_read(0x0B, 1).ok(), Some(0x06), "HOST_BRIDGE class byte"); /* Re-aim (rev-w13-pci-hostbridge): .ok() -- the fused model returns Result. */
+        assert_eq!(h.cfg_read(0x2C, 4).ok(), Some(0x1100_1AF4)); /* Re-aim (rev-w13-pci-hostbridge): .ok() -- the fused model returns Result. */
+        assert_eq!(h.cfg_read(0x3C, 4).ok(), Some(0x0000_00FF), "INTx unwired"); /* Re-aim (rev-w13-pci-hostbridge): .ok() -- the fused model returns Result. */
         for bar in [0x10u16, 0x14, 0x18, 0x1C, 0x20, 0x24, 0x30] {
-            assert_eq!(h.cfg_read(bar, 4), Some(0), "no BAR/ROM windows");
+            assert_eq!(h.cfg_read(bar, 4).ok(), Some(0), "no BAR/ROM windows"); /* Re-aim (rev-w13-pci-hostbridge): .ok() -- the fused model returns Result. */
         }
         // COMMAND + cache-line/latency + PMC block land verbatim.
-        h.cfg_write(0x04, 2, 0x0007);
-        assert_eq!(h.cfg_read(0x04, 2), Some(0x0007));
-        h.cfg_write(0x0C, 4, 0xFFFF_FFFF);
-        assert_eq!(h.cfg_read(0x0C, 4), Some(0x0000_FFFF));
-        h.cfg_write(0x40, 4, 0xDEAD_BEEF);
-        assert_eq!(h.cfg_read(0x40, 4), Some(0xDEAD_BEEF));
+        h.cfg_write(0x04, 2, 0x0007).unwrap(); /* Re-aim (rev-w13-pci-hostbridge): .unwrap() -- the fused model returns Result. */
+        assert_eq!(h.cfg_read(0x04, 2).ok(), Some(0x0007)); /* Re-aim (rev-w13-pci-hostbridge): .ok() -- the fused model returns Result. */
+        h.cfg_write(0x0C, 4, 0xFFFF_FFFF).unwrap(); /* Re-aim (rev-w13-pci-hostbridge): .unwrap() -- the fused model returns Result. */
+        assert_eq!(h.cfg_read(0x0C, 4).ok(), Some(0x0000_FFFF)); /* Re-aim (rev-w13-pci-hostbridge): .ok() -- the fused model returns Result. */
+        h.cfg_write(0x40, 4, 0xDEAD_BEEF).unwrap(); /* Re-aim (rev-w13-pci-hostbridge): .unwrap() -- the fused model returns Result. */
+        assert_eq!(h.cfg_read(0x40, 4).ok(), Some(0xDEAD_BEEF)); /* Re-aim (rev-w13-pci-hostbridge): .ok() -- the fused model returns Result. */
         // Identity cells are read-only: vendor/device/class/subsys
         // and the INTx pair never take a write.
-        h.cfg_write(0x00, 4, 0xFFFF_FFFF);
-        assert_eq!(h.cfg_read(0x00, 4), Some(0x1237_8086));
-        h.cfg_write(0x08, 4, 0xFFFF_FFFF);
-        assert_eq!(h.cfg_read(0x08, 4), Some(0x0600_0002));
-        h.cfg_write(0x2C, 4, 0xFFFF_FFFF);
-        assert_eq!(h.cfg_read(0x2C, 4), Some(0x1100_1AF4));
-        h.cfg_write(0x3C, 4, 0xFFFF_FFFF);
-        assert_eq!(h.cfg_read(0x3C, 4), Some(0x0000_00FF));
+        h.cfg_write(0x00, 4, 0xFFFF_FFFF).unwrap(); /* Re-aim (rev-w13-pci-hostbridge): .unwrap() -- the fused model returns Result. */
+        assert_eq!(h.cfg_read(0x00, 4).ok(), Some(0x1237_8086)); /* Re-aim (rev-w13-pci-hostbridge): .ok() -- the fused model returns Result. */
+        h.cfg_write(0x08, 4, 0xFFFF_FFFF).unwrap(); /* Re-aim (rev-w13-pci-hostbridge): .unwrap() -- the fused model returns Result. */
+        assert_eq!(h.cfg_read(0x08, 4).ok(), Some(0x0600_0002)); /* Re-aim (rev-w13-pci-hostbridge): .ok() -- the fused model returns Result. */
+        h.cfg_write(0x2C, 4, 0xFFFF_FFFF).unwrap(); /* Re-aim (rev-w13-pci-hostbridge): .unwrap() -- the fused model returns Result. */
+        assert_eq!(h.cfg_read(0x2C, 4).ok(), Some(0x1100_1AF4)); /* Re-aim (rev-w13-pci-hostbridge): .ok() -- the fused model returns Result. */
+        h.cfg_write(0x3C, 4, 0xFFFF_FFFF).unwrap(); /* Re-aim (rev-w13-pci-hostbridge): .unwrap() -- the fused model returns Result. */
+        assert_eq!(h.cfg_read(0x3C, 4).ok(), Some(0x0000_00FF)); /* Re-aim (rev-w13-pci-hostbridge): .ok() -- the fused model returns Result. */
         // An unaligned in-bounds read still answers from the image
         // (the CFC data port serves byte granularities); only
         // malformed sizes / overruns dead-bus to the caller's
         // default.
-        assert_eq!(h.cfg_read(0x03, 1), Some(0x12), "device-id hi byte");
-        assert_eq!(h.cfg_read(0xFD, 4), None);
-        assert_eq!(h.cfg_read(0x00, 3), None);
+        assert_eq!(h.cfg_read(0x03, 1).ok(), Some(0x12), "device-id hi byte"); /* Re-aim (rev-w13-pci-hostbridge): .ok() -- the fused model returns Result. */
+        assert_eq!(h.cfg_read(0xFD, 4).ok(), None); /* Re-aim (rev-w13-pci-hostbridge): .ok() -- the fused model returns Result. */
+        assert_eq!(h.cfg_read(0x00, 3).ok(), None); /* Re-aim (rev-w13-pci-hostbridge): .ok() -- the fused model returns Result. */
     }
 
     /// The consts the decode + the header agree on: dev 0, slot 3,

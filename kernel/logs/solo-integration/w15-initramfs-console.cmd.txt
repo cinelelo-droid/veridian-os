@@ -1,0 +1,63 @@
+LANE:    impl/w15-initramfs-console (the /init-silence root-cause — the
+         committed initramfs had zero device nodes; /dev/console added,
+         init bytes byte-identical)
+TIMESTAMP: 2026-10-01T11:10Z (session clock; gate legs ran this stamp)
+BASE:    origin/wave1/integration @ 13364103c (merge audit/merge-12)
+BRANCH: impl/w15-initramfs-console
+WORKTREE: /tmp/hoplite/workspace (thread sandbox; no /dev/kvm, no QEMU)
+
+THE DEFECT (offline evidence, all committed artifacts)
+ - The canonical logs' guest tail ends at
+   "[  867.456102] Freeing unused kernel image (initmem) memory: 2636K"
+   and the halt census shows the idle loop. Disassembly of the
+   committed bzImage's .text (piggy.gz -> vmlinux ELF64; sections
+   parsed; no kallsyms decode needed) pins the halt pair:
+   0xffffffff819d2a1d sti / 0xffffffff819d2a1e hlt = safe_halt,
+   IF=1 — the idle pair; five .init.text frames on the stack are
+   the kernel_init chain parked at the halt.
+ - kernel/payloads/linux/initramfs.cpio parses (newc 070701) to
+   exactly one member: init, 0100755, 817,088 B, static ELF64
+   (OSABI GNU, entry 0x401780, no PT_INTERP), whose strings carry
+   "VeridianOS Linux guest init reached". ZERO device nodes.
+ - kernel_init -> console_on_rootfs (init/main.c) opens
+   /dev/console; absent, the static init's stdio has nothing to
+   bind: the marker never prints, the kernel idles in safe_halt.
+   No "unable to open an initial console" warning in the logs
+   (bootconsole handoff masks it); no marker — the exact silence.
+
+SCOPE
+ - kernel/payloads/linux/initramfs.cpio: rebuilt — roster init
+   (byte-identical 817,088 B) + dev (040755) + dev/console
+   (020600, char 5:1) + dev/null (020666, char 1:3) + dev/ttyS0
+   (020600, char 4:64) + TRAILER. 817,664 -> 817,808 bytes.
+ - kernel/tests/r01a-host/src/r_w15_initramfs_console.rs (new,
+   6 tests): the pins EXECUTE the real payload (in-test newc
+   parse): roster, node geometries, init byte-length + ELF64
+   identity (OSABI GNU, entry 0x401780) + marker string, defect
+   chain vs the canonical log (marker absent, console-warning
+   absent), lane doc, bookkeeping.
+ - kernel/tests/r01a-host/src/lib.rs: sorted MODS/ROWS admits + END
+   decl (pub mod r_w15_initramfs_console;).
+ - docs/tracku/W15_INITRAMFS_CONSOLE.md (lane doc).
+ - TRACK-U-NATIVE-USERLAND.md: +1 END row (census 582->583).
+ - never_touched: kernel/src/*, shared/src/*, vmm_smoke/*,
+   tools/*, kernel/payloads/linux/bzImage (byte-identical; the
+   vmlinux decompression + disassembly ran on a /tmp copy), all
+   other payloads.
+
+GATES: (re-derived at HEAD)
+ $ bash tools/check-abi-freeze.sh
+    PASS (frozen surface identical to committed manifest)
+ $ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo>
+    cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml
+    --lib -- r_w15_initramfs_console
+    test result: ok. 6 passed; 0 failed
+ (full-suite delta vs base classified in the push commit message;
+  zero new failures vs the base wave1 tip set)
+
+VERDICT: BOUNDED-ADVANCED — the payload defect is closed offline and
+  the pins execute the real artifact; the K leg (the marker
+  "VeridianOS Linux guest init reached" printing on the next
+  carrier run, after kernel_init execs /init with /dev/console
+  open) is the silicon-side proof — parked, named, not faked (no
+  /dev/kvm, no QEMU here).
