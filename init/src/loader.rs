@@ -2455,14 +2455,14 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // door) -- re-measured demand on the built union ELF: 89
         // (80 PT_LOAD + 8 stack + DDENV), band 3888..3977 inside
         // the same fence headroom (3977..4096).
-        // Re-aim (merge-feat-w15-halt-wake): union of the
-        // console-echo re-aim (89) and the halt-wake re-aim (101) --
-        // the park leg's wider band 3888..3989 contains the union
-        // ELF's demand and stays inside the fence headroom
+        // Re-aim (merge-feat-w15-init-runs): union of the
+        // halt-wake band (3888..3989, demand 101) and the
+        // init-runs lane's census-arm growth (+1 PT_LOAD page) --
+        // wider band 3888..3989 kept, inside fence headroom
         // (3989..4096).
         stage_span: SlotSpan {
             base: 3888,
-            limit: 3989,
+            limit: 3989, // Re-aim (merge-feat-w15-init-runs): wider band contains union ELF demand (halt-wake 101 > init-runs 90), inside fence 3989..4096
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,

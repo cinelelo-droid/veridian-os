@@ -34,6 +34,8 @@ target-r2-fuzz/
 !kernel/logs/w14-console-echo/**/*.log
 # W15 halt-wake canonical carrier log is the lane evidence.
 !kernel/logs/w15-halt-wake/**/*.log
+# W15 init-runs canonical carrier log is the lane evidence.
+!kernel/logs/w15-init-runs/**
 # R2 KVM build/ESP/OVMF staging under run-root are build outputs, not evidence.
 kernel/logs/r02bi3ar2/**/build-stage/
 kernel/logs/r02bi3ar2/**/esp/
@@ -78,14 +80,12 @@ kernel/logs/r24-6b/**/ovmf/
 
 # Phase 26 doomed-client evidence serial logs (wedge fix proof).
 !kernel/logs/r26-a1/**/*.log
-# run-root build/staging outputs are not evidence.
 kernel/logs/r26-a1/**/esp/
 kernel/logs/r26-a1/**/ovmf/
 kernel/logs/r26-a1/**/target/
 
 # Phase 26.7 milestone TCG evidence serial logs (claim-model driver domain).
 !kernel/logs/r26-7/**/*.log
-# run-root build/staging outputs are not evidence.
 kernel/logs/r26-7/**/build-stage/
 kernel/logs/r26-7/**/esp/
 kernel/logs/r26-7/**/ovmf/
@@ -94,7 +94,6 @@ kernel/logs/r26-7/**/target/
 
 # Phase 27.1 intake evidence serial logs (milestone under IR disposition).
 !kernel/logs/r27-1/**/*.log
-# run-root build/staging outputs are not evidence.
 kernel/logs/r27-1/**/build-stage/
 kernel/logs/r27-1/**/esp/
 kernel/logs/r27-1/**/ovmf/
@@ -111,7 +110,6 @@ kernel/logs/r28-6/**/target/
 
 # Phase 36.3 evidence serial logs are tracked (SYS_INTERRUPT_MSI_BIND TCG proof).
 !kernel/logs/r36-3/**/*.log
-# run-root build/staging outputs are not evidence.
 kernel/logs/r36-3/**/build-stage/
 kernel/logs/r36-3/**/esp/
 kernel/logs/r36-3/**/ovmf/
@@ -119,7 +117,6 @@ kernel/logs/r36-3/**/disks/
 
 # Phase 36.4 evidence serial logs are tracked (vmm MSI/MSI-X passthrough TCG proof).
 !kernel/logs/r36-4/**/*.log
-# run-root build/staging outputs are not evidence.
 kernel/logs/r36-4/**/build-stage/
 kernel/logs/r36-4/**/esp/
 kernel/logs/r36-4/**/ovmf/
@@ -127,7 +124,6 @@ kernel/logs/r36-4/**/disks/
 
 # Phase 39.4 removal T-half TCG evidence serial logs are tracked (kept-mechanism non-regression proof).
 !kernel/logs/r39-4-tcg/**/*.log
-# run-root build/staging outputs are not evidence.
 kernel/logs/r39-4-tcg/**/build-stage/
 kernel/logs/r39-4-tcg/**/esp/
 kernel/logs/r39-4-tcg/**/ovmf/
@@ -135,7 +131,6 @@ kernel/logs/r39-4-tcg/**/disks/
 
 # Phase 39.2-corr evidence serial logs are tracked (SLPT-retention TCG non-regression proof).
 !kernel/logs/p39-corr-2/**/*.log
-# run-root build/staging outputs are not evidence.
 kernel/logs/p39-corr-2/**/build-stage/
 kernel/logs/p39-corr-2/**/esp/
 kernel/logs/p39-corr-2/**/ovmf/
@@ -148,7 +143,6 @@ kernel/logs/p39-corr-2/**/disks/
 # a-d3-corr u12 bulkread TCG evidence (arena-bound wedge — named bound; gate legs pass).
 !kernel/logs/solo-integration/u12-d3corr/**/*.log
 !kernel/logs/solo-integration/u12-d3corr/**/*.log.gz
-# run-root build/staging outputs are not evidence.
 kernel/logs/solo-integration/u12-d3corr/**/build-stage/
 kernel/logs/solo-integration/u12-d3corr/**/esp/
 kernel/logs/solo-integration/u12-d3corr/**/ovmf/
@@ -182,7 +176,6 @@ kernel/logs/w2-i3b-kvm-intel/**/target/
 
 # W8 sparse-init-null carrier evidence serial log (committed by the corr lane — F-W8SIN-REV-1).
 !kernel/logs/w8-sparse-init-null/**/*.log
-# run-root build/staging outputs are not evidence.
 kernel/logs/w8-sparse-init-null/**/build-stage/
 kernel/logs/w8-sparse-init-null/**/esp/
 kernel/logs/w8-sparse-init-null/**/ovmf/
@@ -192,7 +185,6 @@ kernel/logs/w8-sparse-init-null/**/target/
 
 # W9 native-halt-console carrier evidence serial log (committed by the corr lane — F-NHC-REV-1).
 !kernel/logs/w9-native-halt-console/**/*.log
-# run-root build/staging outputs are not evidence.
 kernel/logs/w9-native-halt-console/**/build-stage/
 kernel/logs/w9-native-halt-console/**/esp/
 kernel/logs/w9-native-halt-console/**/ovmf/
@@ -202,7 +194,6 @@ kernel/logs/w9-native-halt-console/**/target/
 
 # W11 hpet-ioapic carrier evidence serial log (the impl lane commits it — same class as corr-w9's F-NHC-REV-1).
 !kernel/logs/w11-hpet-ioapic/**/*.log
-# run-root build/staging outputs are not evidence.
 kernel/logs/w11-hpet-ioapic/**/build-stage/
 kernel/logs/w11-hpet-ioapic/**/esp/
 kernel/logs/w11-hpet-ioapic/**/ovmf/
@@ -212,7 +203,6 @@ kernel/logs/w11-hpet-ioapic/**/target/
 
 # W11 virtio-blk carrier evidence serial log (device-present / probe-bound leg).
 !kernel/logs/w11-virtio-blk/**/*.log
-# run-root build/staging outputs are not evidence.
 kernel/logs/w11-virtio-blk/**/build-stage/
 kernel/logs/w11-virtio-blk/**/esp/
 kernel/logs/w11-virtio-blk/**/ovmf/
@@ -222,7 +212,6 @@ kernel/logs/w11-virtio-blk/**/target/
 
 # W12 pit-rtc carrier evidence serial log (the impl lane commits it — same class as the w11 blocks).
 !kernel/logs/w12-pit-rtc/**/*.log
-# run-root build/staging outputs are not evidence.
 kernel/logs/w12-pit-rtc/**/build-stage/
 kernel/logs/w12-pit-rtc/**/esp/
 kernel/logs/w12-pit-rtc/**/ovmf/
@@ -232,7 +221,6 @@ kernel/logs/w12-pit-rtc/**/target/
 
 # W12 virtio-net carrier evidence serial log (device-present / probe-bound leg).
 !kernel/logs/w12-virtio-net/**/*.log
-# run-root build/staging outputs are not evidence.
 kernel/logs/w12-virtio-net/**/build-stage/
 kernel/logs/w12-virtio-net/**/esp/
 kernel/logs/w12-virtio-net/**/ovmf/
@@ -242,7 +230,6 @@ kernel/logs/w12-virtio-net/**/target/
 
 # W13 uart16550-rx carrier evidence serial log (the impl lane commits it — same class as the w11/w12 blocks).
 !kernel/logs/w13-uart16550-rx/**/*.log
-# run-root build/staging outputs are not evidence.
 kernel/logs/w13-uart16550-rx/**/build-stage/
 kernel/logs/w13-uart16550-rx/**/esp/
 kernel/logs/w13-uart16550-rx/**/ovmf/
@@ -252,7 +239,6 @@ kernel/logs/w13-uart16550-rx/**/target/
 
 # W13 self-IPI carrier evidence serial log (ICR-decode / local-IPI-ok leg).
 !kernel/logs/w13-self-ipi/**/*.log
-# run-root build/staging outputs are not evidence.
 kernel/logs/w13-self-ipi/**/build-stage/
 kernel/logs/w13-self-ipi/**/esp/
 kernel/logs/w13-self-ipi/**/ovmf/
@@ -262,7 +248,6 @@ kernel/logs/w13-self-ipi/**/target/
 
 # W13 pic-8259 carrier evidence serial log (the impl lane commits it — same class as the w11/w12 blocks).
 !kernel/logs/w13-pic-8259/**/*.log
-# run-root build/staging outputs are not evidence.
 kernel/logs/w13-pic-8259/**/build-stage/
 kernel/logs/w13-pic-8259/**/esp/
 kernel/logs/w13-pic-8259/**/ovmf/
@@ -272,7 +257,6 @@ kernel/logs/w13-pic-8259/**/target/
 
 # W13 virtio-rng carrier evidence serial log (the impl lane commits it -- same class as the w11/w12 blocks).
 !kernel/logs/w13-virtio-rng/**/*.log
-# run-root build/staging outputs are not evidence.
 kernel/logs/w13-virtio-rng/**/build-stage/
 kernel/logs/w13-virtio-rng/**/esp/
 kernel/logs/w13-virtio-rng/**/ovmf/
