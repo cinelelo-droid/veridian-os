@@ -15675,7 +15675,6 @@ pub mod r_rev_ipc_fase4;
 // successor_admits hatch.
 pub mod r_corr_ipc_fase4;
 
-||||||| 00a3772a8
 
 // Lane `w13-self-ipi` — LAPIC ICR write decode + self-IPI delivery:
 // the guest parks `local IPI:TIMEOUT` in `kernel_init_freeable` —
