@@ -10916,6 +10916,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_merge9", /* Re-aim (audit-merge-9): this lane's mod admitted sorted */
         "r_audit_merge10", /* Re-aim (audit-merge-10): this lane's mod admitted sorted */
         "r_audit_merge11", /* Re-aim (audit-merge-11): this lane's mod admitted sorted */
+        "r_audit_merge11_w1", /* Re-aim (audit-merge-11-w1): this lane's mod admitted sorted */
         "r_audit_merge12", /* Re-aim (audit-merge-12): this lane's mod admitted sorted */
         "r_audit_merge13", /* Re-aim (audit-merge-13): this lane's mod admitted sorted */
         "r_audit_merge14", /* Re-aim (audit-merge-14): this lane's mod admitted sorted */
@@ -11682,6 +11683,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-merge-9 |", /* Re-aim (audit-merge-9): this lane's row admitted sorted */
         "| audit-merge-10 |", /* Re-aim (audit-merge-10): this lane's row admitted sorted */
         "| audit-merge-11 |", /* Re-aim (audit-merge-11): this lane's row admitted sorted */
+        "| audit-merge-11-w1 |", /* Re-aim (audit-merge-11-w1): this lane's row admitted sorted */
         "| audit-merge-12 |", /* Re-aim (audit-merge-12): this lane's row admitted sorted */
         "| audit-merge-13 |", /* Re-aim (audit-merge-13): this lane's row admitted sorted */
         "| audit-merge-14 |", /* Re-aim (audit-merge-14): this lane's row admitted sorted */
@@ -15741,6 +15743,29 @@ pub mod r_rev_w13_self_ipi;
 pub mod r_corr_w13_self_ipi;
 
 
+
+// `r_audit_merge11_w1` — lane audit-merge-11 (wave1 line): the
+// first-parent merge-fidelity audit over `74bd22af..f643e7bab` —
+// the entire integrator window since audit-merge-10 (104 first-
+// parent merges + 82 non-merge commits; w1 suffix disambiguates
+// the parion-line audit-merge-11 artifacts). Verdict 0c/1M/9m/1n:
+// named batch a6cb4437c..f643e7bab byte-faithful end to end except
+// F-AM11-1 (M) — f643e7bab committed two diff3 base-marker lines
+// `||||||| 00a3772a8` (TRACK-U:947 + lib.rs:15678), the lib.rs one
+// a bare file-scope line that leaves this crate unparseable at tip
+// — UNHEALED, corr-class owns the fix; six committed-marker events
+// and three dropped admits across the older epochs all healed
+// in-window (the F-AM10 pattern). Report
+// docs/audits/AUDIT-MERGE-11-W1.md; pins
+// kernel/tests/r01a-host/src/r_audit_merge11_w1.rs; sidecar
+// kernel/logs/solo-integration/audit-merge-11-w1.cmd.txt. Decl at
+// END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (audit-merge-11-w1): this
+// lane's END decl */
+pub mod r_audit_merge11_w1;
+
+
+
 // --- Lane ipc-fase5 (IPC Fase 5): timeout with honest semantics —
 // R15 redefined clean to an absolute instant on the published
 // scheduler clock `sched_now_us` (BSP `local_ticks`, RO n-page cell
@@ -15754,5 +15779,6 @@ pub mod r_corr_w13_self_ipi;
 // END -- every prior END-reaching reader carries the successor_admits
 // hatch.
 pub mod r_ipc_fase5;
+
 
 
