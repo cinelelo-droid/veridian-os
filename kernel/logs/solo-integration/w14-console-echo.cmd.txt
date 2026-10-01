@@ -127,3 +127,26 @@ RESULT: PARKED-AT-FRONTIER (verbatim honest) -- the guest halts in
   echo mechanism + evidence ledger are real and census'd; the
   echo itself is kernel-console-RX-only at this frontier, exactly
   the park the work order names.
+
+X2 CORRECTION (follow-up, merged tip): stage_span limit 3977 -> 3978
+  + loader size cell 4_917 -> 4_923. Root cause: the x1 fuse measured
+  PT_LOAD on a STALE pre-fuse target/vmm_smoke.elf (80 pages/demand
+  89); the fused echo+blk-e2e union ELF built with the carrier's
+  agent.ld RUSTFLAGS is 81 pages (demand 90), so the merged band
+  3888..3977 under-aimed by one page and would deny the next carrier
+  staging run. EXPECTED-RED (integrator-owned census literals, do not
+  re-aim): r_audit_merge13_w1 (limit:3977 assert ~line 234),
+  r_corr_w14_virtio_blk_e2e (~line 370), r_rev_w14_console_echo
+  (diff3_heal_and_live_cells_rederived ~line 325) -- each asserts the
+  live "limit: 3977," needle inside a currently-green fn, flips red
+  on the re-aim, heals via the next integrator recount pass. No
+  TRACK-U row (heal-class fix, no new lane row).
+
+X2 FUSE (w15-halt-wake trio, 8ae09eb31): theirs' band 3888..3989
+  (claimed union demand 101) kept -- wider aim contains this fuse's
+  re-measured union demand 90 (81 PT_LOAD agent.ld-linked + 8 stack +
+  DDENV); under-aim denies, over-aim is safe inside the 4096 fence.
+  Provenance chain kept verbatim (x1, x2, merge-feat-w15). Re-aims:
+  loader size cell 4_923 -> 4_928, own rows literal 605 -> 608
+  (feat 606 + rev + corr END rows). Same expected-red census class
+  (sibling needles at older limits already red).

@@ -2455,6 +2455,23 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // door) -- re-measured demand on the built union ELF: 89
         // (80 PT_LOAD + 8 stack + DDENV), band 3888..3977 inside
         // the same fence headroom (3977..4096).
+        // Re-aim (w14-console-echo): the echo-leg ledger + census
+        // (w14_echo_census line, echo-class gate, the round-trip
+        // line scans) fused over the blk-e2e union -- re-measured
+        // demand on the built union ELF: 89 (80 PT_LOAD + 8 stack
+        // + DDENV), band 3888..3977 inside the same fence headroom
+        // (3977..4096; the echo leg's rodata lands inside the page
+        // the merge-corr aim already provisioned).
+        // Re-aim (w14-console-echo, 2): the echo leg fused over the
+        // blk-e2e union grew the agent.ld-linked ELF one more
+        // PT_LOAD page -- re-measured demand on the built union ELF
+        // at the merged tip: 90 (81 PT_LOAD + 8 stack + DDENV), band
+        // 3888..3978 inside the same fence headroom (3978..4096; the
+        // earlier 89/3977 read a stale pre-fuse target/vmm_smoke.elf).
+        // Re-aim (merge-feat-w15-halt-wake): union of the
+        // console-echo re-aim (89) and the halt-wake re-aim (101) --
+        // the park leg's wider band 3888..3989 contains the union
+        // ELF's demand and stays inside the fence headroom
         // Re-aim (merge-feat-w15-init-runs): union of the
         // halt-wake band (3888..3989, demand 101) and the
         // init-runs lane's census-arm growth (+1 PT_LOAD page) --
