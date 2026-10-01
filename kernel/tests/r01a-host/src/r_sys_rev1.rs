@@ -62,7 +62,7 @@ mod tests {
         let body = &sys[region..];
         for (needle, count) in [
             ("letrx_out_ptr=frame.r14;", 4) /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms through shared reply_envelope/reply_leg machinery */ ,
-            ("returnSYS_ERR_IPC_COPYOUT;", 4) /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms through shared reply_envelope/reply_leg machinery */ ,
+            ("returnSYS_ERR_IPC_COPYOUT;", 8) /* Re-aim (merge-w13-guest-oom union): 4 -> 8 -- ipc-fase4 typed copyout/consume legs unioned at merged tip */ /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms through shared reply_envelope/reply_leg machinery */ ,
         ] {
             assert_eq!(
                 body.matches(needle).count(),
@@ -72,7 +72,7 @@ mod tests {
         }
         assert_eq!(
             sys.matches("returnSYS_ERR_IPC_COPYOUT;").count(),
-            7 /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms — verbatim plan_leg delivery */,
+            13  /* Re-aim (merge-w13-guest-oom union): 7 -> 13 -- ipc-fase4 typed copyout/consume legs unioned at merged tip *//* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms — verbatim plan_leg delivery */,
             "the file-wide typed propagation census drifted (2 RECV + 6 consume)"
         );
         assert_eq!(

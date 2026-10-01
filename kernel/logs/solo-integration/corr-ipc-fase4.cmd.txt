@@ -1,0 +1,192 @@
+TIMESTAMP: 2026-09-30T23Z (UTC)
+RUNNER:    devin session devin-6d4962507aef484399b3da6a5dd900da
+BASE:      rev/ipc-fase4 head c01736686 (fused with
+           wave1/integration -- merge commit 4c24e70b6, OURS-additive
+           conflicts kept both)
+BRANCH     corr/ipc-fase4
+COMMITS    this lane adds: kernel/src/{ipc/notification,cap/space,
+           syscall/abi,syscall/mod,arch/x86_64/syscall}.rs corrective
+           fixes, kernel/tests/ipc-model/{model,explore,lib,
+           loom_model}.rs KernelSignal class + two loom legs,
+           kernel/tests/r01a-host/src/r_corr_ipc_fase4.rs,
+           docs/tracku/IPC_FASE4_CORR.md, this sidecar; lib.rs
+           END decl + sorted MODS/ROWS admits; TRACK-U END row
+           | ipc-fase4-corr | + bound-notifications row census
+           re-aim + IPC_FASE4.md:29 count re-aim; lane-pin
+           re-aims in r20_f20_7/r_ipc_fase0/r_rev_ipc_fase0/
+           r_exp_irq/r_door_8/p37_rev/r37_3/r_corr_exp_irq;
+           corrective addendum in docs/reviews/REVIEW_IPC_FASE4.md
+           (append-only); ABI-FREEZE-1.0.md sec.13 record row +
+           manifest rebake
+VERDICT:   CLOSED - all 6 findings of rev-ipc-fase4
+           (F-IPC4-REV-1..6) closed; every defect_*_ipc4_rev*
+           pin green with zero edits to the review file or the
+           review doc's findings
+SCOPE      kernel/src + ipc-model + docs/pins -- fase-4 machinery
+           unchanged (same gen+ipc_block_seq splice, one queue per
+           waiter, no wait-sets, same-hold consult order); ABI
+           surface: three dispatch arm bodies drifted, covered by
+           the sec.13 record-class amendment row corr-ipc-fase4
+           (semantic hardening, wire contract unchanged)
+FINDINGS   F-1 (M): SYS_REPLY_RECV entry consults
+           consume_bound_notification_word on both park legs under
+           the same CAP_SPACE hold; both Blocked resumes consume
+           take_ipc_notified after take_pending_ipc; arch fastpath
+           refuses the bound-server park shape outright
+           F-2 (M): signal_and_consume returns SignalConsume and
+           runs bound_endpoint_wait inside the primitive;
+           signal_deliver_legs carries the bound-first order to the
+           IRQ drain (signal_notification_word_deliver) and the P37
+           fault leg (signal_notification_word_deliver_id) under one
+           CAP_SPACE hold -- same legs, no second semantics
+           F-3 (m): SYS_INTERRUPT_BIND refuses badge == 0 with
+           SYS_ERR_IRQ_BADGE before the CDT-edge check and the
+           BOUND_INTERRUPTS install leg
+           F-4 (m): the row-92 bind arm refuses
+           state == ThreadState::Suspended between the dying and
+           blocked_on gates
+           F-5 (n): docs/tracku/IPC_FASE4.md:29 re-aimed to
+           "21 testes"
+           F-6 (n): TRACK-U ipc-fase4-bound-notifications row census
+           literals re-aimed verbatim to the review-head recount
+           160_806/16_563
+
+# corr-ipc-fase4 sidecar -- gate commands + verbatim tails
+# PR base: wave1/integration, title `corr-ipc-fase4: xN`.
+
+== gate 1: full serial r01a-host suite ==
+$ cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+    cargo test --manifest-path \
+      /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml \
+      --lib -- --test-threads=1
+
+Verbatim tail:
+
+test r_corr_ipc_fase4::tests::corr_bookkeeping ... ok
+test r_corr_ipc_fase4::tests::corr_defect_pins_verbatim ... ok
+test r_corr_ipc_fase4::tests::corr_rev1_entry_consume_delivers_pending_word ... ok
+test r_corr_ipc_fase4::tests::corr_rev1_reply_recv_consumes_bound_signal ... ok
+test r_corr_ipc_fase4::tests::corr_rev2_internal_signals_bound_consult ... ok
+test r_corr_ipc_fase4::tests::corr_rev2_signal_and_consume_consults_bound_first ... ok
+test r_corr_ipc_fase4::tests::corr_rev2_word_source_splices_bound_waiter ... ok
+test r_corr_ipc_fase4::tests::corr_rev3_interrupt_bind_refuses_zero_badge ... ok
+test r_corr_ipc_fase4::tests::corr_rev4_bind_refuses_suspended_target ... ok
+test r_corr_ipc_fase4::tests::corr_rev5_lane_doc_test_count ... ok
+test r_corr_ipc_fase4::tests::corr_rev6_census_literals_reaim ... ok
+test r_rev_ipc_fase4::tests::defect_m_ipc4_rev1_reply_recv_must_consume_bound_signal ... ok
+test r_rev_ipc_fase4::tests::defect_m_ipc4_rev2_internal_signal_paths_must_bound_consult ... ok
+test r_rev_ipc_fase4::tests::defect_m_ipc4_rev3_interrupt_bind_must_refuse_zero_badge ... ok
+test r_rev_ipc_fase4::tests::defect_m_ipc4_rev4_bind_must_refuse_suspended_target ... ok
+test r_rev_ipc_fase4::tests::defect_n_ipc4_rev5_lane_doc_test_count_drift ... ok
+test r_rev_ipc_fase4::tests::defect_n_ipc4_rev6_census_literals_must_match_fused_tip ... ok
+
+All 6 defect_*_ipc4_rev* pins flipped red -> green; the 9 verified-sound
+rev_ipc4_* pins held green (bookkeeping carries the expected census
+red below); this lane's 10 corr pins green.
+
+test result: FAILED. 7747 passed; 432 failed; 19 ignored; 0 measured;
+0 filtered out; finished in 100.51s
+
+Sibling drift classification (the 432 -- none owned by this lane):
+
+- `r_rev_ipc_fase4::rev_ipc4_bookkeeping_and_census` -- TRACK-U `| `
+  row census pinned 564 at the review head; the fused tip carries 568
+  (three post-review lane merges + this lane's END row). Same
+  integrator-owned expected-red class as
+  `r_rev_w13_pic_8259::review_evidence_and_bookkeeping` (561 at that
+  tip). Documented, not chased (zero-edit rule on the rev file).
+- ~160 `tracker_census`/`evidence_and_bookkeeping`/`recount_cells*`/
+  `kernel_recount*` pins -- sibling lane census literals drifted by the
+  fuse (kernel/src 161_084 LoC at this tip, TRACK-U 568 rows, MODS/
+  ROWS admits) -- the standing drift class every corr lane lists.
+- `defect_*` pins of OTHER open reviews (rev-w3sp, rev-w5sn, rev-vfs-*
+  etc.) -- expected-red until their own corr lanes land; several also
+  fail in isolation at base (verified: the asserted literals are absent
+  at HEAD -- pre-existing impl-lane/fuse drift, e.g.
+  `r_ipc_audit1::f_ipc_1_8_cancel_consume_lacks_unlink` whose pinned
+  cancel-gate text the ipc-fase4 impl rewrote, `r_door_8_r1`'s two-arg
+  `signal(slot, word)` pin vs the impl's one-arg migration).
+- Order-sensitive functional pins that pass in isolation at this tip
+  (r_exp_irq functional set, w3/w4/w5 sharedframe legs): shared
+  THREADS/registry fixtures leak between tests under --test-threads=1;
+  the same hazard pattern predates this lane (their source asserts are
+  satisfied -- verified isolated green at this tip).
+- Impl-lane census drift in IPC-family pins (`LAPSE_BAND_FLOOR` now
+  names SYS_ERR_NOTIFICATION_UNBADGED at MAX-27 -- `r_exp_irq`'s
+  register_map/census_cells + `r_corr_exp_irq::corr_rev1` +
+  `r_corr_ipc_fase2`/`r_rev_ipc_fase2` floor pins pin the old floor;
+  `abi.rs` `all-errs` is 102 at HEAD, unchanged by this lane;
+  dispatch members 93 unchanged).
+
+This lane's own new-breakage ledger (re-aimed, all green in-run):
+- `r20_f20_7.rs`, `r_ipc_fase0.rs`, `r_rev_ipc_fase0.rs` -- the
+  signal_and_consume Option-shape asserts re-aimed to SignalConsume
+  class literals (the enum is forced: BoundWaiter must carry the
+  endpoint handle for the same-hold splice).
+- `r_exp_irq.rs`, `r_door_8.rs` -- drain source anchors re-aimed
+  `notif.signal_and_consume(entry.badge)` ->
+  `signal_notification_word_deliver(&entry.notification, entry.badge)`
+  (same claim: the IRQ path ORs the bound badge -- now through the
+  shared bound-consult legs).
+- `p37_rev.rs`, `r37_3.rs` -- P37 arm anchor re-aimed to
+  `signal_notification_word_deliver_id(notif_id,word)`; ordering
+  guard < resolve < pack < signal preserved.
+- `r_corr_exp_irq.rs` -- drain-leg needle set re-aimed to
+  {CAP_SPACE, signal_notification_word_deliver, with_tcb_mut,
+  unblock_thread} (the consult+pop moved inside space.rs).
+Every re-aim carries `/* Re-aim (corr-ipc-fase4): ... */`.
+
+== gate 2: abi freeze ==
+$ bash tools/check-abi-freeze.sh
+
+Initial verdict: FAIL -- 3 dispatch `body` sha256 rows drifted
+(SYS_TCB_BIND_NOTIFICATION, SYS_INTERRUPT_BIND, SYS_REPLY_RECV).
+Remedied per the gated path: sec.13 record-class amendment row
+`corr-ipc-fase4` appended to docs/ring0/ABI-FREEZE-1.0.md naming the
+three drifted arm bodies + the unwatched internals, then
+`python3 tools/freeze_manifest.py --amend -o
+conformance/abi-freeze-1.0.manifest.txt` (PASS (amendment-backed
+drift): 6 drifted row(s) covered by 1 new marker(s) -- the 3 bodies +
+2 doc-hash rows + the [amendments] member).
+
+Verbatim tail after the bake:
+
+PASS (bound proof @ ac6e5e2ae222): no surface drift (3 new marker(s) recorded)
+PASS: no manifest-touching commits since latest gated manifest commit ac6e5e2ae222 -- provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+== gate 3: kernel compile ==
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+
+Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.95s
+(550 warnings -- all pre-existing cfg/deprecation classes; zero errors.)
+
+== gate 4: ipc-model ==
+$ cd /tmp && cargo test --manifest-path \
+    /home/ubuntu/repos/veridian-os/kernel/tests/ipc-model/Cargo.toml
+
+test result: ok. 29 passed; 0 failed; 1 ignored; finished in 42.10s
+
+== gate 5: loom ==
+$ cd /tmp && RUSTFLAGS="--cfg loom" cargo test --manifest-path \
+    /home/ubuntu/repos/veridian-os/kernel/tests/ipc-model/Cargo.toml \
+    --features loom
+
+test result: ok. 36 passed; 0 failed; 1 ignored; finished in 510s
+(incl. the two new legs loom_kernel_signal_shares_the_bound_consult +
+loom_bound_splice_vs_reply_recv_resume_consume). NOTE: must run from
+/tmp -- the crate dir's build-std config collides with loom's std deps
+(duplicate lang item).
+
+== notes ==
+
+- corr_bookkeeping asserts this sidecar exists -- the file is the pin's
+  own fixture; the serial-suite tail above is the post-sidecar run.
+- Re-aim convention applied on every own-admit literal:
+  `/* Re-aim (corr-ipc-fase4): ... */`.
+- US-ASCII enforced on authored lines (em-dash/section-sign/arrows
+  stripped on added lines only; pinned pre-existing unicode verbatim).
+- Census at corr tip: kernel/src 161_084 LoC / 248 files,
+  cap/space.rs 16_650, `unsafe {` 567, asm! 141, `pub const SYS_` 129
+  per twin, dispatch members 93, TRACK-U `| ` rows 568.

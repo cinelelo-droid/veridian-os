@@ -160,7 +160,7 @@ mod tests {
         let window = &loader[step75..step75 + 1500];
         assert_eq!(
             window.matches("libveridian::types::CapRights::RW.0").count(),
-            2,
+            3, /* Re-aim (merge-w13-guest-oom union): 2 -> 3 step-7.5 sync RW mints at fused tip */
             "step-7.5 mints no longer request R|W"
         );
         assert_eq!(

@@ -70,10 +70,10 @@ does not have to re-litigate them.
   is served; re-aimed at A-D1-3 — row 79 is served; re-aimed at
   A-D1-4 — row 78 is served, §13.)
 - **0 reserved-unknown rows.** The `_` arm returning `u64::MAX` serves
-  only numbers outside the declared set (≥92 and any /* Re-aim (ipc-fase3): row 91 armed — the `_` floor follows */
-  undeclared number; rows 78–91 were served-armed by A-D1-4,
+  only numbers outside the declared set (≥93 and any /* Re-aim (ipc-fase4): row 92 armed — the `_` floor follows */
+  undeclared number; rows 78–92 were served-armed by A-D1-4,
   A-D1-3, ADR-0013, A-D1-1, A-D1-8, A-D1-9, A-D1-12,
-  IPC-FASE1, A-EXP-IRQ-1, IPC-FASE2 and IPC-FASE3, §13).
+  IPC-FASE1, A-EXP-IRQ-1, IPC-FASE2, IPC-FASE3 and IPC-FASE4, §13).
 - **1 named-not-consumed slot** — recorded in its slot, not
   allocated: **A-37-1 `SYS_DMA_DOMAIN_SET_NOTIFY` @67** (name parked per
   DQ-37-2(a); `notification` field `None` everywhere). A parked name
@@ -83,12 +83,12 @@ does not have to re-litigate them.
 - **0 dead rows.** Implemented-but-unserved rows are frozen honestly
   (§10).
 
-Const twin: **101 `pub const SYS_*` names over 90 rows** — the /* Re-aim (ipc-fase3): `SYS_REPLY` adjoined on armed row 91 */
+Const twin: **103 `pub const SYS_*` names over 91 rows** — the /* Re-aim (ipc-fase4): `SYS_TCB_BIND_NOTIFICATION` + `SYS_ERR_NOTIFICATION_UNBADGED` adjoined on armed row 92 */
 `SYS_DEVICE_RESERVED_*` aliases dual-name rows 71–79 beside their
 served names (row 79's alias names `SYS_SHAREDFRAME_DMA_BIND`'s
 row; deliberate allocation history — `abi_gates` asserts twin
 parity). /* Re-aim (merge-rev-ipc-fase2): union census at merged tip */
-**92 dispatch arm-pattern members** in the frozen `match` (amended at
+**93 dispatch arm-pattern members** in the frozen `match` (amended at
 a-shared-corr — the 72/78/79 reserved-door alternation arm; at
 A-D1-1 — the three SharedFrame door arms; at a-30-1 — the
 `SYS_VCPU_SREGS` arm adjoined and the alternation re-aimed; at
@@ -101,8 +101,9 @@ A-D1-12 — the `SYS_SHAREDFRAME_DMA_WIDEN` arm adjoined; at
 IPC-FASE1 — the `SYS_TCB_SET_IPC_BUFFER` arm adjoined; at /* Re-aim (merge-rev-ipc-fase2): union census at merged tip */
 A-EXP-IRQ-1 — the `SYS_IRQ_CONTROL` arm adjoined; at
 IPC-FASE2 — the `SYS_NBSEND`/`SYS_NBRECV` arms adjoined; at
-IPC-FASE3 — the `SYS_REPLY` arm adjoined, §13).
-**92 dispatch arm-pattern members** in the frozen `match` (amended at
+IPC-FASE3 — the `SYS_REPLY` arm adjoined; at IPC-FASE4 —
+the `SYS_TCB_BIND_NOTIFICATION` arm adjoined, §13).
+**93 dispatch arm-pattern members** in the frozen `match` (amended at
 a-shared-corr — the reserved-door alternation arm; at A-D1-1 — the
 three SharedFrame door arms; at a-30-1 — the `SYS_VCPU_SREGS` arm
 adjoined and the alternation re-aimed; at A-D1-4 — the
@@ -114,7 +115,8 @@ at A-D1-9 — the
 `SYS_TCB_SET_IPC_BUFFER` arm adjoined; at A-EXP-IRQ-1 — the
 `SYS_IRQ_CONTROL` arm adjoined; at IPC-FASE2 — the
 `SYS_NBSEND`/`SYS_NBRECV` arms adjoined; at IPC-FASE3 — the
-`SYS_REPLY` arm adjoined, §13).
+`SYS_REPLY` arm adjoined; at IPC-FASE4 — the
+`SYS_TCB_BIND_NOTIFICATION` arm adjoined, §13).
 
 Lineage of the twin census (recorded cells, §13): at the a-30-1
 boundary — **87 `pub const SYS_*` names over 80 rows** /
@@ -148,7 +150,12 @@ armed — `SYS_NBSEND`/`SYS_NBRECV` non-blocking IPC doors, past row
 names over 90 rows** / **92 dispatch arm-pattern members** (row 91
 armed — `SYS_REPLY` standalone reply leg, symmetric reply envelope,
 `SYS_ERR_IPC_REPLY_LOST` `u64::MAX-26` + `LAPSE_BAND_FLOOR` re-point
-on both twins); the current set above —
+on both twins); at the /* Re-aim (ipc-fase4): row 92 armed */
+IPC-FASE4 boundary — **103 `pub const SYS_*` names over 91 rows** /
+**93 dispatch arm-pattern members** (row 92 armed —
+`SYS_TCB_BIND_NOTIFICATION` bound-notification bind/unbind door,
+`SYS_ERR_NOTIFICATION_UNBADGED` `u64::MAX-27` +
+`LAPSE_BAND_FLOOR` re-point on both twins); the current set above —
 each amended census replaces its predecessor.
 
 ## 3. Per-row freeze table
@@ -478,7 +485,7 @@ wrappers agree). §3 pins the true shape.
 ## 12. Reproduction (for the 40.4 guard)
 
 The frozen set is machine-derived: enumerate the dispatch `match`
-arm-pattern members in `kernel/src/syscall/mod.rs` (92 members), /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */ /* Re-aim (merge-rev-ipc-fase2): union census at merged tip */
+arm-pattern members in `kernel/src/syscall/mod.rs` (93 members), /* Re-aim (ipc-fase4): row 92 arm adjoined */ /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */ /* Re-aim (merge-rev-ipc-fase2): union census at merged tip */
 cross-check the const twins (`shared/src/syscall_abi.rs` ≡
 `kernel/src/syscall/abi.rs` under `abi_gates`), classify each row
 implemented / reserved-typed / reserved-unknown by its return shape,
@@ -582,6 +589,8 @@ change, then regenerates the committed manifest as its own bookkeeping.
 
 | merge-w10-guest-tick (union — `impl/w10-guest-tick` fused onto `wave1/integration` @`a7ca99ea6`; ABI-neutral lane, record-class bake of the integrator-owned §12 drift) | impl/w10-guest-tick | the freeze doc `ABI-FREEZE-1.0.md` itself — §12 prose hash drift inherited from the fused tip (`89 dispatch arm-pattern members` census line + the `Re-aim (merge-corr-ipc-fase3)` / `Re-aim (merge-rev-ipc-fase2)` comment chain re-stated at the union — the integrator's last bake predates that §12 restate; every watched source row, dispatch `body`/`arm` sha256, `match-sites`, decision-file hash, and served-row census is byte-identical to the ipc-fase3 bake — `docs/ring0/decisions/` untouched, zero `SYS_*` const/arm/body drift); `conformance/abi-freeze-1.0.manifest.txt` regenerated via the gated `--amend` path under this row | **§8 record-class** — zero wire drift: no const row, no dispatch arm/body, no error value, and no doc table row moves; the bake records only the §12 census-prose restate the fused tip carried unbaked |
 | corr-w10-guest-tick-§13-bake (record-class — the `corr/w10-guest-tick` fusion of `rev/w10-guest-tick` with `wave1/integration` re-seated `merge-w10-guest-tick` after `merge-corr-ipc-fase3` in §13's table while the committed manifest kept the rev head's order; the corr lane's own work is ABI-neutral) | corr/w10-guest-tick | `conformance/abi-freeze-1.0.manifest.txt` — the `[amendments]` member order re-derived at the fused doc's §13 order (identical row set, pure reorder, zero member drift) + the freeze doc `ABI-FREEZE-1.0.md` itself — this §13 record row and the doc-hash rows for this amendment | **§8 record-class** — naming the union's already-landed §13 row reorder so the gated manifest catches up: zero new wire rows, zero surface change — the fused-tip census stays `arms = 90`, `members = 92`, `SYS_*` names `101` over `90` rows, dense `0…91`, no reserved row consumed (67–69 unchanged) |
+| ipc-fase4 (IPC Fase 4 — bound notifications + authenticated badge bits; ADR `docs/adr/IPC-FASE4.md`, decisions `SYS_TCB_BIND_NOTIFICATION` + `SYS_ERR_NOTIFICATION_UNBADGED`) | feat/ipc-fase4 | `shared/src/syscall_abi.rs` + `kernel/src/syscall/abi.rs` — `SYS_TCB_BIND_NOTIFICATION` `92` adjoined past row 91's REPLY door (the first free row — 87–91 armed); `SYS_ERR_NOTIFICATION_UNBADGED` `u64::MAX - 27` adjoined under the `SYS_ERR_*` tail band; `shared/src/syscall_abi.rs` — `LAPSE_BAND_FLOOR`'s RHS re-pointed `SYS_ERR_IPC_REPLY_LOST` → `SYS_ERR_NOTIFICATION_UNBADGED` (the band's new lowest member; literal-equal semantics); the `//!` register-map rows adjoined (`SYS_SIGNAL` row re-aimed `RSI=ignored` + `SYS_TCB_BIND_NOTIFICATION` row). `kernel/src/syscall/mod.rs` — the `SYS_TCB_BIND_NOTIFICATION` dispatch arm adjoined (RDI=tcb cptr, RSI=notification cptr or 0=unbind; RAX=0/`u64::MAX`) — census `arms` 90→91, `members` 92→93; `body SYS_SIGNAL` sha256 drift: badge==0 refuses `SYS_ERR_NOTIFICATION_UNBADGED`, the used cap's own badge ORs the word (RSI bits revoked by design), and the bound-TCB consult precedes the wait-queue pop; `body SYS_RECV` sha256 drift: the pending bound-word consume adjoined at entry + the `ipc_notified` post-block consume. `kernel/src/{cap/space,ipc/notification,sched/{tcb,scheduler},syscall/helpers}.rs` — `bound_tcb`/`bound_notification`/`ipc_notified` pairings, the gen-exact bind/unbind doors, the bound consult + endpoint-queue splice + `take_ipc_notified` consume chain, the notification-destroy/TCB-delete pairing clears (kernel-internal, unwatched). `shared/src/slot_layout.rs` — `CHILD_CSPACE_MBX_REQ_ACK_NOTIF_SLOT` `11` + `CHILD_CSPACE_LLM_WORKER_DONE_SIGNAL_BASE_SLOT` `289` adjoined (child-cspace slot names for the migration's badged signal copies — layout cells, not wire rows). `libveridian/src/syscalls.rs` — `signal` drops the bits arg + `tcb_bind_notification` wrapper (non-watched). `docs/ring0/R0_E1_RING3_ABI_CONTRACT.md` — row 92 + `MAX-27` + the signal-class output contract + the Fase-4 disposition adjoined. `docs/adr/IPC-FASE4.md` adjoined; the freeze doc `ABI-FREEZE-1.0.md` — the §2 census cells + §12 member count + this §13 record row and the doc-hash rows for this amendment | **§8 amendment** — one additive served row at 92 out of the `_` arm's previously undeclared space (no reserved row consumed; 67–69 unchanged): the TCB↔notification 1:1 binding door — a signal while the bound TCB is `BlockedOnReceive` lifts it out of the endpoint queue and delivers the word (signal output: `RAX=word`, `out_sender_tid=u64::MAX`, `out_badge=word`, `out_label=0`, `out_length=1`, `out_words[0]=word`, no caps); `SYS_SIGNAL` revokes caller-chosen bits by design — the kernel ORs the used capability's own badge, a badge-0 signal cap refuses `SYS_ERR_NOTIFICATION_UNBADGED` `u64::MAX-27` (typed refusal on a shape that previously succeeded); a pending bound word is also consumed at `SYS_RECV` entry; every other row's wire shape unchanged |
+| corr-ipc-fase4 (corrective closure of REVIEW_IPC_FASE4's six findings -- REVISE 0c/2M/2m/2n on PR #150; `docs/tracku/IPC_FASE4_CORR.md`) | corr/ipc-fase4 | `kernel/src/syscall/mod.rs` -- three dispatch arm bodies (dispatch `body` sha256 drift only): `SYS_TCB_BIND_NOTIFICATION` refuses a `Suspended` target between the dying and blocked_on gates (F-IPC4-REV-4 -- the contract item-21/ADR B.6 claim enforced); `SYS_INTERRUPT_BIND` refuses `badge == 0` with the already-armed `SYS_ERR_IRQ_BADGE` word (F-IPC4-REV-3 -- the contract item-22/ADR rule-4 refusal `SYS_IRQ_CONTROL` already carries); `SYS_REPLY_RECV` consults `consume_bound_notification_word` at entry under the park's own CAP_SPACE hold on both park legs and consumes `take_ipc_notified` on both Blocked resume paths (F-IPC4-REV-1 -- the signal-class output still exits `RAX=word`, `SYS_ERR_IPC_COPYOUT` on copyout failure). `kernel/src/{ipc/notification,cap/space,syscall/abi,arch/x86_64/syscall}.rs` -- `signal_and_consume` returns the `SignalConsume` class (the bound consult inside the primitive, F-IPC4-REV-2), `signal_deliver_legs` + `signal_notification_word_deliver{,_id}` carry the bound-first order to the IRQ drain and the P37 fault leg under one CAP_SPACE hold, the arch fastpath refuses the bound-server park shape (kernel-internal, unwatched). `kernel/tests/ipc-model/` -- `Action::KernelSignal`/`Event::KernelSignal` + two loom legs (test-domain). the freeze doc `ABI-FREEZE-1.0.md` itself -- this sec.13 record row and the doc-hash rows for this amendment | **sec.8 record-class** -- semantic hardening under the ipc-fase4 review corrective: every door's wire contract is unchanged (same args, same success/refusal shapes) -- F-3's refusal word was already contract-claimed (`SYS_ERR_IRQ_BADGE`, armed at A-EXP-IRQ-1); F-1/F-2 move kernel-internal consult order, not wire shape; census `arms = 91`, `members = 93`, `SYS_*` names `103` over `91` rows -- no row adjoined, none consumed |
 
 | w13-guest-oom (guest-memory deadlock — the boot frontier; `Kernel panic - not syncing: System is deadlocked on memory` at ~248s guest-time traced to `plan_layout` sizing guest RAM to the payload footprint alone; ADR `docs/adr/W13_GUEST_OOM.md`) | feat/w13-guest-oom | `shared/src/syscall_abi.rs` — `AGENT_MEM_UNTYPED_SLOTS` `[u64; 24]` → `[u64; 72]` (24..28 + 1040..1058 + the w13 extension 1065..1112, the U5-vintage pool territory surveyed vacant since U11); `AGENT_MEM_POOL_BYTES` rides `.len()` (96 MiB → 288 MiB — the formula row unchanged). `kernel/src/cap/space.rs` — the agent-mem pool carve is probe-and-stop with a census print + `break` on order-10 exhaustion (kernel-internal, unwatched). `init/src/loader.rs` — vmm_smoke `untyped_grants` `pools: 0..71` + `child_base: 512` + `stage_span` `3888..3964` → `3888..3967` (kernel-internal, unwatched). `vmm_smoke/src/boot/consumer.rs` — `GUEST_RAM_FLOOR` `256 MiB` adjoined, `PAYLOAD_GRANT_BASE`/`PAYLOAD_GRANT_COUNT` `208`/`24` → `512`/`72`, `plan_layout` rides `max(aligned_need, floor)` (test-domain, unwatched). `docs/tracku/W13_GUEST_OOM.md` + `kernel/logs/w13-guest-oom/carrier-release.host-smp1-m768.log` + `kernel/logs/solo-integration/w13-guest-oom.cmd.txt` + `kernel/tests/r01a-host/src/r_w13_guest_oom.rs` + `kernel/tests/r01a-host/src/lib.rs` wiring + `TRACK-U-NATIVE-USERLAND.md` END row (non-watched); the freeze doc `ABI-FREEZE-1.0.md` itself — this §13 record row and the doc-hash rows for this amendment | **§8 amendment** — the §7 contract-internal wire const's member list moves: the ADR-0005 agent-mem pool is 72 disjoint 4 MiB untypeds (288 MiB) so the vmm carrier's 256 MiB guest-RAM floor plus the staged window honestly fit the declared band; `AGENT_MEM_SLOT_BYTES` (4 MiB) and `ASSISTANT_WEIGHT_BYTES` (96 MiB — now a subset of the pool, the declared grant unchanged) are byte-identical, and every served row's wire shape and error alphabet are untouched — the slot-array drift is the whole amendment |
 | w13-guest-oom-2 (guest-memory deadlock — supplementary record naming the kernel-internal follow-on files the lane's frozen-surface drift covers; ADR docs/adr/W13_GUEST_OOM.md) | feat/w13-guest-oom | `kernel/src/syscall/mod.rs` — `body SYS_RECV` + `body SYS_NBRECV` + `body SYS_FRAME_PROTECT` + `body SYS_TCB_CREATE` + `body SYS_TCB_BIND_CURRENT` + `body SYS_CALL` + `body SYS_REPLY_RECV` + `body SYS_VSPACE_MAP_ANON` sha256 drift (dispatch `body` sha256 drift only): the lane rustfmt pass reflowed those arm bodies (use-order + let/match join) and the `SYS_GMEM_MAP` door failure arm prints `OutOfMemory(kind)` verbatim on the payload leg — wire shape + refusal alphabet byte-identical on every arm. `kernel/src/vm.rs` — `gmem_map_leaf` gains an `err=` census print + `MAX_GMEM_MAPPINGS` `64` → `192` (kernel-internal, unwatched). `kernel/src/arch/x86_64/vmx.rs` — a `pd-ps leaf refused` census print (kernel-internal, unwatched). `kernel/src/cap/space.rs` — late reflow of the probe-and-stop carve region (kernel-internal, unwatched) | §8 amendment — record-class supplement to the w13-guest-oom row: every served row's wire shape and error alphabet are untouched; the drift is kernel-internal body text (formatting reflow + census prints) plus one kernel-internal capacity const |

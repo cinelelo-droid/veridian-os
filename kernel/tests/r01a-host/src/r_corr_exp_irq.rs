@@ -123,7 +123,7 @@ fn corr_rev1_renumber_row_88_and_band() {
         }
     }
     assert!(
-        shared.contains("pub const LAPSE_BAND_FLOOR: u64 = SYS_ERR_IPC_REPLY_LOST;"), /* Re-aim (corr-ipc-fase2): WOULD_BLOCK renumbered to MAX-25 bottoms the union */
+        shared.contains("pub const LAPSE_BAND_FLOOR: u64 = SYS_ERR_NOTIFICATION_UNBADGED;"), /* Re-aim (corr-ipc-fase2): WOULD_BLOCK renumbered to MAX-25 bottoms the union */
         "the shared floor names the lowest armed refusal"
     );
     // Row 87 on the wire is the IPC-FASE1 union's row, not ours.
@@ -231,11 +231,17 @@ fn corr_rev3_isr_defers_the_delivery_leg() {
     let drain_end = abi[drain_at..].find("\n}\n").map(|i| drain_at + i).unwrap();
     let drain = &abi[drain_at..drain_end];
     for needle in [
-        "with_notification_mut",
-        "signal_and_consume",
+        "CAP_SPACE",
+        "signal_notification_word_deliver",
         "with_tcb_mut",
         "unblock_thread",
     ] {
+        // Re-aim (corr-ipc-fase4): F-IPC4-REV-2 -- the drain's
+        // per-entry leg now delivers through the shared bound-consult
+        // word path (`signal_notification_word_deliver` under
+        // CAP_SPACE; `signal_and_consume` lives inside it) instead of
+        // calling `with_notification_mut` + `signal_and_consume`
+        // directly.
         assert!(drain.contains(needle), "drain leg missing {needle}");
     }
     // Drain points: syscall dispatch head, the reclaim thread round,

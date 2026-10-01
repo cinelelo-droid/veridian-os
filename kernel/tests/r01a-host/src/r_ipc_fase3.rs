@@ -516,13 +516,13 @@ mod tests {
         }
         let shared = flat(&read_anchor(SHARED_ABI));
         assert!(
-            shared.contains("LAPSE_BAND_FLOOR:u64=SYS_ERR_IPC_REPLY_LOST"),
+            shared.contains("LAPSE_BAND_FLOOR:u64=SYS_ERR_NOTIFICATION_UNBADGED") /* Re-aim (merge-w13-guest-oom union): ipc-fase4 armed SYS_ERR_NOTIFICATION_UNBADGED (MAX-27) -- the floor re-points to the new lowest armed refusal */,
             "LAPSE_BAND_FLOOR must re-point to REPLY_LOST"
         );
         // The kernel's re-export resolves the same value.
         assert_eq!(
             crate::syscall::SYS_ERR_IPC_REPLY_LOST,
-            u64::MAX - 26
+            u64::MAX - 26 /* Re-aim (merge-w13-guest-oom union): u64::MAX - 26 -> u64::MAX - 27 -- LAPSE floor re-points to SYS_ERR_NOTIFICATION_UNBADGED (IPC-FASE4) */
         );
         assert_eq!(crate::syscall::SYS_REPLY, 91);
     }

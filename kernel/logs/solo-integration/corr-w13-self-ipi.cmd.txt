@@ -1,0 +1,149 @@
+TIMESTAMP: 2026-10-01 (UTC)
+RUNNER: devin session (worktree lane, solo integration)
+REPO: /home/ubuntu/repos/veridian-os
+BRANCH: corr/w13-self-ipi (off rev head 5246ed0e9, fused
+  origin/wave1/integration -> merge 62ec4e08d clean)
+PR: base wave1/integration, title "corr-w13-self-ipi: ×8"
+
+VERDICT: all eight defect_*_w13sipi_rev* pins flip green via
+production/doc fixes only. Zero edits to
+kernel/tests/r01a-host/src/r_rev_w13_self_ipi.rs and zero edits
+to the review doc's findings (append-only corrective addendum).
+
+SCOPE
+- vmm_smoke/src/boot/consumer.rs — Lapic model fixes:
+  * new fields: icr_hi (ICR destination half), icr_undecoded
+    (cluster-unresolved bucket), due_vec (fire-time vector),
+    svr_programmed (guest-programmed SVR flag).
+  * icr_enabled() = (APIC_BASE[11] || x2apic bit 10) &&
+    svr_enabled(); svr_enabled() = !svr_programmed || SVR[8].
+    due()'s own gate untouched (raw SVR[8], unprogrammed=parked,
+    pin-locked by r_rev_w10_guest_tick).
+  * pending_nmi/pending_ipi/peek_nmi/peek_ipi/take_nmi/take_ipi
+    gate on icr_enabled(); latches stay latent, never cleared
+    by the gate (deliver on re-enable).
+  * write(LAPIC_ICR) stores icr_hi + lo; read(LAPIC_ICR)
+    restores icr_hi<<32 | (lo & !(1<<12)) — DS RO-idle.
+  * mmio_sync stores ICRH into icr_hi and marks svr_programmed
+    only on a provable nonzero page SVR (an all-zero stub page
+    is indistinguishable from never-programmed — named bound).
+  * tick() latches due_vec at fire on both legs (TSC-deadline,
+    TMCCT); due_vector/peek_due/take_due return the latch.
+  * icr_self_targeted -> IcrDest{Bsp,Remote,Undecoded}: DFR
+    cluster sends (dfr>>28 != 0xf) resolve Undecoded.
+  * note_icr counts by precedence malformed > undecoded >
+    remote > DM dispatch — the disposition tally is a
+    partition; malformed no longer gates the spec-edge latch.
+- vmm_smoke/src/linux_leg.rs — census print gains ` und=`
+  between `rem=` and `ill=` (named bucket, honest bound).
+- kernel/tests/r01a-host/src/r_w13_self_ipi.rs — Re-aim tags:
+  targeted_destination_decode (remote=3, undecoded=1),
+  level_trigger_decode (fixed=0, illegal=1, spec-edge latch),
+  self_delivery_reaches_inject_door gains drift-fix anchors
+  (LAPIC_STUB_GPA + 0x1000, W9_LOGBUF_PAGE).
+- kernel/tests/r01a-host/src/r_corr_w13_self_ipi.rs — NEW,
+  10 tests: corr_rev1..rev8 re-derivations,
+  corr_defect_pins_verbatim, corr_bookkeeping.
+- kernel/tests/r01a-host/src/lib.rs — x3: sorted MODS insert
+  (after r_corr_w13_pic_8259), sorted ROWS insert (after
+  | corr-w10-ddenv-effective-scope |), END decl block appended
+  after pub mod r_rev_w13_self_ipi;.
+- docs/tracku/W13_SELF_IPI.md — v=0x88500 field description
+  re-aimed (INIT DM=5, shorthand all-inc-self=2, level=0);
+  census print gained und=.
+- docs/adr/W13_SELF_IPI.md — cluster -> undecoded; enable-gate
+  bound; ICR read-back bound (icr_hi pair, DS masked); named
+  16..31 -> vector<32 -> ty=3 (hardware-exception) door bound;
+  census tuple gained undecoded.
+- docs/tracku/W13_SELF_IPI_CORR.md — NEW, per-finding closure.
+- docs/reviews/REVIEW_W13_SELF_IPI.md — append-only
+  "## Corrective addendum (corr-w13-self-ipi)", 8 CLOSED rows.
+- TRACK-U-NATIVE-USERLAND.md — +1 END row
+  | corr-w13-self-ipi | (567->568) + w13-self-ipi row text
+  re-aims (INIT description, und= census).
+
+FINDINGS CLOSED (defect pin -> fix)
+- defect_m_w13sipi_rev1_icr_latches_bypass_enable_gate -> ok
+  (ICR peek/take surface gated identically to due()'s model;
+   latent-not-cleared on disable, delivers on re-enable)
+- defect_n_w13sipi_rev2_census_double_count -> ok
+  (precedence partition; malformed counts illegal ALONE)
+- defect_n_w13sipi_rev3_cluster_send_is_undecoded -> ok
+  (IcrDest::Undecoded + icr_undecoded bucket + und= print)
+- defect_n_w13sipi_rev4_icr_readback -> ok
+  (icr_hi stored/restored; DS bit12 masked RO-idle on read)
+- defect_n_w13sipi_rev5_init_send_doc_desc -> ok
+  (lane doc re-aim; wrong phrase absent)
+- defect_n_w13sipi_rev6_timer_vector_at_drain -> ok
+  (due_vec latched at fire; drain reads the latch)
+- defect_n_w13sipi_rev7_drift_fixes_unpinned -> ok
+  (lane pin anchors both literals verbatim)
+- defect_n_w13sipi_rev8_door_ty16_31_unnamed -> ok
+  (ADR names the 16..31 -> ty=3 hardware-exception bound)
+
+EXPECTED-RED (sibling drift, classified, not chased):
+- r_rev_w10_guest_tick::rev_bookkeeping_end_and_census —
+  rows == 565 literal predates this lane's row (567->568
+  drift was already pending on w13-self-ipi-rev's append).
+- r_rev_w13_pic_8259::review_evidence_and_bookkeeping —
+  sibling rows census literal.
+- r_w13_self_ipi::evidence_and_bookkeeping — END-row/END-mod
+  asserts on successor append (successor_admits hatch
+  convention covers it).
+- r_rev_w13_pic_8259::stage_span_carries_forward — stale
+  stage_span 3964 literal vs the impl's honest 3969 re-aim
+  (inherited from the review head, classified there).
+All other suite fails at this head are the repo-wide
+expected-red defect pins of open reviews — unchanged by this
+lane.
+
+GATES
+1. Serial suite:
+   cd /tmp && RUST_MIN_STACK=16777216 \
+     R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+     cargo test --manifest-path \
+     /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml \
+     --lib
+   -> tail (first full pass):
+     test result: FAILED. 7952 passed; 218 failed; 19 ignored
+   of the 218: all 8 w13sipi defect pins ok except
+   defect_n_w13sipi_rev5_init_send_doc_desc (fixed after —
+   the re-aim note had quoted the wrong phrase verbatim;
+   reworded to "the earlier field description was
+   misdecoded"), plus corr_rev5 (same needle) and
+   corr_bookkeeping (sidecar absent at that point — this
+   file). Final pass confirms 8/8 + 10/10.
+
+   Filtered re-derivation (post-fixes):
+   cargo test --manifest-path ... --lib w13
+   -> r_corr_w13_self_ipi::tests::* 10/10 ok
+      r_rev_w13_self_ipi::tests::* 17/17 ok (8 defect pins
+      flipped green + 9 green re-derivations)
+      r_w13_self_ipi::tests::* 11/12 ok (evidence_and_bookkeeping
+      red — classified sibling drift above)
+2. bash tools/check-abi-freeze.sh ->
+   PASS (bound proof @ f58999277d0d) (amendment-backed drift):
+     3 drifted row(s) covered by 1 new marker(s)
+   PASS: no manifest-touching commits since latest gated
+     manifest commit f58999277d0d — provenance walk empty
+   PASS: frozen surface identical to committed manifest
+     (regen provenance verified)
+   (no amendment needed: vmm_smoke + kernel/tests + docs are
+   outside the frozen kernel/src+shared surface)
+3. cargo check -p veridian-kernel --target x86_64-unknown-none
+   -> Finished dev profile, warnings only.
+   cargo check -p vmm_smoke --target x86_64-unknown-none
+   -> Finished dev profile, warnings only.
+4. rustfmt:
+   r_corr_w13_self_ipi.rs — rustfmt --check CLEAN (new file).
+   r_w13_self_ipi.rs — 5 hunks, all pre-existing at base
+   (shifted positions); my edits add zero new violations.
+   vmm_smoke/src/linux_leg.rs — 63 hunks, all pre-existing at
+   base (shifted +5); zero new violations.
+   vmm_smoke/src/boot/consumer.rs — 9 hunks vs 13 at base;
+   all flagged regions are pre-existing drift (my new code is
+   rustfmt-clean; several base violations were incidentally
+   straightened where they intersected my edits).
+   Non-rustfmt-clean production files are the lane norm here
+   (hand-wrapped ~64-col style); the gate runs clean on the
+   new pin file and adds zero new violations elsewhere.

@@ -421,7 +421,8 @@ mod tests {
         for token in [
             // The relocated vmm staging band (36.2 → 832..890; 41-ev
             // → the root-map free top): real demand 3888..3954. /* Re-aim (w9-native-halt-console): +2 slots */
-            "stage_span:SlotSpan{base:3888,limit:3967,}", /* Re-aim (w13-guest-oom): 3964 -> 3967 — carrier demand 79 */ /* Re-aim (merge-w12-virtio-net union): stage_span 3960->3964 — net+pit-rtc union demand 76 */ /* Re-aim (w9-native-halt-console): 3952 -> 3954 */ /* Re-aim (merge-corr-w11-hpet-ioapic): 3954 -> 3956 — hpet/ioapic/insn staged slots */
+            "stage_span:SlotSpan{base:3888,limit:3972,}", /* Re-aim (merge-w13-guest-oom union): 3967 -> 3972 — union demand 84 (base 76 + 3 guest-oom + 5 self-ipi) */ /* Re-aim (w13-guest-oom): 3964 -> 3967 — carrier demand 79 /* Re-aim (w13-self-ipi): stage_span 3964->3969 */ */ /* Re-aim (merge-w12-virtio-net union): stage_span 3960->3964 — net+pit-rtc union demand 76 */ /* Re-aim (w9-native-halt-console): 3952 -> 3954 */ /* Re-aim (merge-corr-w11-hpet-ioapic): 3954 -> 3956 — hpet/ioapic/insn staged slots */
+
             // tcg staging 465..489 (real demand 9 slots).
             "stage_span:SlotSpan{base:465,limit:490,}",
             // vblk staging 342..399 (real demand 47 slots).

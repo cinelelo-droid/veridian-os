@@ -1203,7 +1203,9 @@ pub fn spawn_agent(
                 libveridian::types::CHILD_CSPACE_READY_NOTIF_SLOT,
                 // Re-aim (least-privilege): vfs only signals it.
                 libveridian::types::CapRights::WRITE.0,
-                0,
+                // IPC-FASE4: the sole word is 1 — pre-badged (the
+                // WRITE-only copy holds no GRANT).
+                1,
             ) == u64::MAX
         {
             print("[loader] Failed to inject vfs ready notif\n");
@@ -1241,7 +1243,20 @@ pub fn spawn_agent(
                 libveridian::types::CHILD_CSPACE_MBX_REQ_NOTIF_SLOT,
                 // Re-aim (least-privilege): vfs only signals it.
                 libveridian::types::CapRights::WRITE.0,
-                0,
+                // IPC-FASE4: the POSTED word (1) rides this copy.
+                1,
+            ) == u64::MAX
+            || cnode_mint(
+                VFS_MBX_REQ_NOTIF,
+                cnode_slot,
+                libveridian::types::CHILD_CSPACE_MBX_REQ_ACK_NOTIF_SLOT,
+                // Re-aim (least-privilege): vfs only signals it.
+                libveridian::types::CapRights::WRITE.0,
+                // IPC-FASE4: the ACKED word (2) rides this copy of
+                // the SAME doorbell — a signal on a GRANT-less cap
+                // cannot be re-badged in-domain, so the second word
+                // gets its own mint off the request original.
+                2,
             ) == u64::MAX
             || crate::runtime::retype_notification(VFS_MBX_RSP_NOTIF) == u64::MAX
             || cnode_mint(
@@ -1301,7 +1316,9 @@ pub fn spawn_agent(
                 cnode_slot,
                 child_notif_slot,
                 libveridian::types::CapRights::RW.0,
-                0,
+                // IPC-FASE4: the sole signal word on a worker's own
+                // start doorbell is 1 — pre-badged.
+                1,
             ) == u64::MAX
             {
                 print("[loader] Failed to inject LLM worker notification\n");
@@ -1328,6 +1345,25 @@ pub fn spawn_agent(
             print("[loader] Failed to inject LLM done notification\n");
             agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, false);
             return;
+        }
+        // IPC-FASE4: workers signal `1 << worker_idx` on the shared
+        // done doorbell — one badged copy per worker at the
+        // DONE_SIGNAL_BASE window (the unbadged shared original
+        // stays the wait-side cap; the copies hold no GRANT so the
+        // worker cannot re-badge).
+        for worker in 0..libveridian::types::LLM_WORKER_COUNT as u64 {
+            if cnode_mint(
+                done_notif_root_slot,
+                cnode_slot,
+                libveridian::types::CHILD_CSPACE_LLM_WORKER_DONE_SIGNAL_BASE_SLOT + worker,
+                libveridian::types::CapRights::WRITE.0,
+                1u64 << worker,
+            ) == u64::MAX
+            {
+                print("[loader] Failed to inject LLM done signal copy\n");
+                agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, false);
+                return;
+            }
         }
     }
 
@@ -1743,6 +1779,17 @@ pub struct DomainDeviceRequest {
 /// `child_i2d_slot`/`child_d2i_slot` before the domain starts. The
 /// child slot numbers are part of the domain's contract surface — the
 /// ELF codes against them.
+///
+/// IPC-FASE4 (badge-authenticated signals): a `SYS_SIGNAL` delivers
+/// the used cap's own badge — a domain emitting `N` distinct
+/// signal words needs `N` badged copies of the D2I cap. The door-8-r1
+/// hardening mints the doorbells without GRANT, so the domain cannot
+/// mint them itself: the loader installs them here at
+/// `child_d2i_signal_base + i`, each carrying `badge = 1 << i` (the
+/// domains' signal-word sets are the `1 << i` families by
+/// construction). The unbadged pair mint at `child_d2i_slot` is kept
+/// — an unbadged cap stays valid for wait/mint/bind, only signal is
+/// refused.
 #[derive(Clone, Copy)]
 pub struct DomainSyncNotifs {
     /// Init-root slot holding init's cap on the init→driver
@@ -1755,6 +1802,12 @@ pub struct DomainSyncNotifs {
     pub init_d2i_slot: u64,
     /// Child CNode slot the driver's D2I cap lands at.
     pub child_d2i_slot: u64,
+    /// First child-CNode slot of the badged D2I signal-copy window —
+    /// `child_d2i_signal_base + i` holds the cap with `badge = 1 << i`.
+    pub child_d2i_signal_base: u64,
+    /// Number of badged copies minted at the window (0 for domains
+    /// that never signal their D2I).
+    pub child_d2i_signal_count: u8,
 }
 
 /// Phase 27.3 (P27-R5 / DQ-27-1(a)): optional domain-service plumbing —
@@ -2147,6 +2200,12 @@ const VMM_SYNC: Option<DomainSyncNotifs> = Some(DomainSyncNotifs {
     child_i2d_slot: 112,
     init_d2i_slot: PT_D2I_SLOT,
     child_d2i_slot: 113,
+    // IPC-FASE4: the pt leg emits PT_D2I_{LEGS_DONE,DEATH_OK,GEN2_OK}
+    // (1<<0..2) — badged signal copies at 133..135, inside the
+    // 127..135 leg band's free notches, below the ptgpu claim
+    // windows (136+) and clear of every named leg slot.
+    child_d2i_signal_base: 133,
+    child_d2i_signal_count: 3,
 });
 #[cfg(not(feature = "pt"))]
 const VMM_SYNC: Option<DomainSyncNotifs> = None;
@@ -2337,13 +2396,19 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // demand on the union (73 + 3 net legs): demand 76
         // (71 PT_LOAD + 4 stack + DDENV), band 3888..3964 inside
         // the same fence headroom.
-        // Re-aim (w13-guest-oom): the carrier run measured demand 79
-        // (74 PT_LOAD + 4 stack + DDENV — the fused-tip ELF carries
-        // three more PT_LOAD pages) — band 3888..3967 inside the same
-        // fence headroom (3967..4096 stays the radix-top slack).
+        // Re-aim (w13-self-ipi): the LAPIC ICR decode (both-halves
+        // destination set + delivery-mode dispatch + inject peeks)
+        // plus the census scan buffers' .bss residency grew the ELF
+        // five more PT_LOAD pages on the fused tip — demand 81,
+        // band 3888..3969 inside the same fence headroom.
+        // Re-aim (merge-w13-guest-oom union): net + pit-rtc + self-ipi
+        // device legs + the guest-oom carrier legs live in one ELF —
+        // union demand = base 76 + 3 (guest-oom PT_LOAD growth) + 5
+        // (self-ipi PT_LOAD growth) = 84 (79 PT_LOAD + 4 stack +
+        // DDENV), band 3888..3972 inside the same fence headroom.
         stage_span: SlotSpan {
             base: 3888,
-            limit: 3967,
+            limit: 3972,
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,
@@ -2467,11 +2532,15 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // 24.6b: the revoke/re-claim choreography channel — I2D@41,
         // D2I@42 in the child's CNode (the driver retypes its own IRQ
         // notification at 40; the claim window owns 32..35).
+        // IPC-FASE4: badged D2I signal copies at 43..46 — the driver
+        // emits D2I_{ARMED,PHASE_DONE,DEATH_OK,GEN2_ARMED} (1<<0..3).
         sync: Some(DomainSyncNotifs {
             init_i2d_slot: TCG_I2D_SLOT,
             child_i2d_slot: 41,
             init_d2i_slot: TCG_D2I_SLOT,
             child_d2i_slot: 42,
+            child_d2i_signal_base: 43,
+            child_d2i_signal_count: 4,
         }),
         service: None,
         mem_grant: None,
@@ -2549,6 +2618,11 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
             child_i2d_slot: 71,
             init_d2i_slot: SVC_D2I_SLOT,
             child_d2i_slot: 72,
+            // IPC-FASE4: badged D2I signal copies at 74..77 — the
+            // driver emits SVC_D2I_{BLK_LIVE,LEGS_DONE,DEATH_OK,
+            // CONTINUITY_OK} (1<<0..3); 73 is DOMAIN_DMA_EVIDENCE_SLOT.
+            child_d2i_signal_base: 74,
+            child_d2i_signal_count: 4,
         }),
         // 27.3 (P27-R5): the `blk` service plumbing — the loader mints
         // the registry-EP copy, service endpoint, provider TCB, and
@@ -4050,6 +4124,11 @@ pub fn spawn_driver_domain(
     //      IPC-deposit its sync caps — both doors gate GRANT on the
     //      resident cap — so the door-8 holder census is enforced by
     //      rights, not by unexercised restraint.
+    //      IPC-FASE4: a signal now delivers the used cap's own badge,
+    //      so the spec additionally declares a window of badged D2I
+    //      copies (`child_d2i_signal_base + i` carrying `1 << i`) —
+    //      minted from init's GRANT-bearing original since the
+    //      domain's RW pair cannot re-badge itself.
     if let Some(sync) = spec.sync {
         if retype_notification_from(spec.untyped_source, sync.init_i2d_slot) == u64::MAX
             || retype_notification_from(spec.untyped_source, sync.init_d2i_slot) == u64::MAX
@@ -4071,6 +4150,24 @@ pub fn spawn_driver_domain(
             print("[loader] failed to install sync notifications\n");
             spawn_unwind(spec, stage + 1, claimed, true);
             return false;
+        }
+        // IPC-FASE4: the badged D2I signal-copy window — one RW mint
+        // per distinct `1 << i` word the domain emits, each carrying
+        // that word as its badge. The domain's own doorbells hold no
+        // GRANT (door-8-r1), so the copies can only come from here.
+        for i in 0..sync.child_d2i_signal_count as u64 {
+            if cnode_mint(
+                sync.init_d2i_slot,
+                spec.cnode_slot,
+                sync.child_d2i_signal_base + i,
+                libveridian::types::CapRights::RW.0,
+                1u64 << i,
+            ) == u64::MAX
+            {
+                print("[loader] failed to install d2i signal copies\n");
+                spawn_unwind(spec, stage + 1, claimed, true);
+                return false;
+            }
         }
     }
 
@@ -4234,6 +4331,10 @@ pub fn spawn_driver_domain(
         // notifications minted ALL into the domain band. They are the
         // pre-registration session's transport (latching bits ride out
         // any timing skew — nothing waits on an endpoint queue).
+        // IPC-FASE4: the only signal word either doorbell ever carries
+        // is 1 (provider-ready / request-posted / reply-consumed), so
+        // both mints arrive pre-badged — the caps hold no GRANT and
+        // cannot be re-badged in-domain.
         if retype_notification_from(spec.untyped_source, service.req_notif_slot) == u64::MAX
             || cnode_mint(
                 service.req_notif_slot,
@@ -4241,7 +4342,7 @@ pub fn spawn_driver_domain(
                 veridian_shared::slot_layout::DOMAIN_SERVICE_REQ_NOTIF_SLOT,
                 // Re-aim (least-privilege): drivers signal it.
                 libveridian::types::CapRights::RW.0,
-                0,
+                1,
             ) == u64::MAX
             || retype_notification_from(spec.untyped_source, service.rsp_notif_slot) == u64::MAX
             || cnode_mint(
@@ -4250,7 +4351,7 @@ pub fn spawn_driver_domain(
                 veridian_shared::slot_layout::DOMAIN_SERVICE_RSP_NOTIF_SLOT,
                 // Re-aim (least-privilege): drivers wait on it.
                 libveridian::types::CapRights::RW.0,
-                0,
+                1,
             ) == u64::MAX
             // 27.5/27.6 IRQ leg target — bound by the driver only when
             // the claim window delivered an Interrupt cap. 28.7/F-10:

@@ -236,7 +236,7 @@ mod tests {
             "fnforeign_op_thread()->!",
             "DOMAIN_SERVICE_RSP_NOTIF_SLOT",
             "wait(DOMAIN_SERVICE_RSP_NOTIF_SLOT)",
-            "signal(DOMAIN_SERVICE_REQ_NOTIF_SLOT,1)",
+            "signal(DOMAIN_SERVICE_REQ_NOTIF_SLOT)", /* Re-aim (merge-w13-guest-oom union): ipc-fase4 dropped the two-arg signal(slot,word) form -- client wakes the door with the one-arg badged-slot call */
             "FOREIGN_REQ",
             "call_words(self.provider_ep,&[d3::D3_OP_CLOSE",
             "self.foreign_spawned=true",

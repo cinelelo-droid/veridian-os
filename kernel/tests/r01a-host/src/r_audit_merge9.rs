@@ -266,9 +266,9 @@ mod tests {
         // with the unioned Re-aim chain).
         let ev = read_anchor("kernel/tests/r01a-host/src/r_evid1.rs");
         assert_eq!(
-            ev.matches("assert_eq!(files, 58").count(),
+            ev.matches("assert_eq!(files, 59").count(),
             1,
-            "terminator census not at merged truth 58"
+            "terminator census not at merged truth 59"
         );
         /* Re-aim (audit-shell-surface): r_audit_shellsurf joins the
         terminator carrier set — merged truth 57 -> 58 */
@@ -300,7 +300,7 @@ mod tests {
         // + rev-shell-envp-r2-1 carriers).
         // Re-aim (shell-surface-r1-corr): held at 58 — the corr pin
         // file does not carry the pattern literal.
-        assert_eq!(files, 58, "fn_body terminator-pattern live recount drifted");
+        assert_eq!(files, 59 /* Re-aim (merge-w13-guest-oom union): terminator census 58 -> 59 (ipc-fase4 pin file) */, "fn_body terminator-pattern live recount drifted");
 
         // init/src total: bind r_wave_a_c6's asserted literal to a live
         // recount (6347 at tip after the pm-register +9).
@@ -338,11 +338,11 @@ mod tests {
         for (path, want) in [
             ("init/src/main.rs", 466usize),
             ("init/src/pm_delegation.rs", 783), // Re-aim (w2-choreo-pool-headroom): +1 — PM_DOMAIN_SPEC.untyped_source,
-            ("init/src/runtime.rs", 537), // Re-aim (w2-choreo-pool-headroom): +16 — _from retype variants, // Re-aim (cnode-gates-d1): +1 tcb_cptr param
+            ("init/src/runtime.rs", 557 /* Re-aim (merge-w13-guest-oom union): runtime.rs 537 -> 557 at fused tip (ipc-fase4 bound-consult legs) */), // Re-aim (w2-choreo-pool-headroom): +16 — _from retype variants, // Re-aim (cnode-gates-d1): +1 tcb_cptr param
             ("pm/src/spawn_door.rs", 1_306), // Re-aim (corr-probe-death-siblings): -32 — sweep/probe/reclaim/stale-binding retired // Re-aim (pm-internals-r1-corr): +19 — F-PMINT-2 gate + F-PMINT-8 checked rollback + notify // Re-aim (door-3-l2): -13 — arm_budget stages via shared enumerators
             (
                 "init/src/loader.rs",
-                4_760, /* Re-aim (w13-guest-oom): +9 loader live recount at lane tip */ /* Re-aim (w13-guest-oom): 4,751 -> 4,760 */ /* Re-aim (sweep-w13): loader.rs 4,745 -> 4,751 — w10-guest-tick pic domain specs +6 */ /* Re-aim (merge-sweep-w12): +8 loader — w12 virtio-net staged-slot provenance at fused tip */ /* Re-aim (merge-corr-w11-virtio-blk): +3 loader — vblk staged-slot provenance */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 loader — staged slots */ /* Re-aim (w9-native-halt-console): 4,725 -> 4,731 (+6 — stage_span limit 3954 + provenance comments) */
+                4_861 /* Re-aim (merge-w13-guest-oom union): 4_760 -> 4_861 */, /* Re-aim (w13-guest-oom): +9 loader live recount at lane tip */ /* Re-aim (w13-guest-oom): 4,751 -> 4,760 */ /* Re-aim (sweep-w13): loader.rs 4,745 -> 4,751 — w10-guest-tick pic domain specs +6 */ /* Re-aim (merge-sweep-w12): +8 loader — w12 virtio-net staged-slot provenance at fused tip */ /* Re-aim (merge-corr-w11-virtio-blk): +3 loader — vblk staged-slot provenance */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 loader — staged slots */ /* Re-aim (w9-native-halt-console): 4,725 -> 4,731 (+6 — stage_span limit 3954 + provenance comments) */
             ), /* Re-aim (merge-w4-bzimage-consumer): loader.rs 4,721 -> 4,725 at merged tip */ // Re-aim (w4-bzimage-consumer): +3 net — payload staging trim // Re-aim (w2-choreo-pool-headroom): +91 — untyped_source + decls + custody RPC door, // Re-aim (pm-register): +9 — bootstrap untyped mint re-derived to R|W|G
         ] {
             assert_eq!(crate::expected_count(path), want, "{path} cell drifted");

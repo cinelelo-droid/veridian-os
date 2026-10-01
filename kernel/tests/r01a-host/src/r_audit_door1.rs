@@ -277,14 +277,14 @@ mod tests {
                 794, /* Re-aim (corr-registry-2-r1): +114 — member_tid + janitor gate + F-ARG2-1 arm doc */ /* Re-aim (registry-tidpin): +119 — member field, member decode + tombstone member rule + pin gate */
             ), /* Re-aim (registry-lease): +135 — tombstone machinery + NOTIFY_EXIT arm + doc header */
             /* Re-aim (door2-r1-corr): +33 scope field + badge gate */ /* Re-aim (registry-lease-r1-corr): +29 — R-RL-2 consult-before-drain reorder + R-RL-4 probe precision */ /* Re-aim (registry-lease-r2-corr): +1 — R-RL2-R2 interleaved-pass doc-header wording */ /* Re-aim (merge pm-domain): r1/r2 corr doc rows ride the move */
-            ("vfs_server/src/main.rs", 1215) /* Re-aim (merge audit-door-1): +5 class-3 F-C3C-2 */
+            ("vfs_server/src/main.rs", 1223) /* Re-aim (merge-w13-guest-oom union): 1215 -> 1223 at fused tip */ /* Re-aim (merge audit-door-1): +5 class-3 F-C3C-2 */
             /* Re-aim (corr-vfs-reap): -26 — F-AVS-1 sweep retired + F-AVS-2/3 */ ,
             (
                 "tmpfs/src/main.rs",
                 763, /* Re-aim (corr-probe-death-siblings): -43 — F-AVS-1 sibling HELLO sweep + probe arming retired */
             ), /* Re-aim (tmpfs-exec): +63 — attrs field + ATTR arm */
             /* Re-aim (class3-r1-corr): +7 R-CLASS3-2 truncate scrub */ /* Re-aim (merge audit-door-1): +7 class-3 F-C3B-2 */ /* Re-aim (door2-corr): +15 F-DOOR-4 tombstone gate */
-            ("console/src/main.rs", 543),
+            ("console/src/main.rs", 545), /* Re-aim (merge-w13-guest-oom union): console 543 -> 545 at fused tip */
             ("assistant/src/main.rs", 3519) /* Re-aim (userland-rt-r1): -8 — the door loop's revoke/request legs ride the shared helpers (A-AURT-12) */ ,
             (
                 "userland_rt/src/lib.rs",
@@ -305,7 +305,7 @@ mod tests {
             ("shared/src/console_contract.rs", 334),
             (
                 "llm_agent/src/main.rs",
-                976, /* Re-aim (userland-rt-r1): -21 — membered claim onto register_service_boot_class */ /* Re-aim (registry-tidpin): +11 — member pair on the scoped REGISTER */
+                978 /* Re-aim (merge-w13-guest-oom union): llm 976 -> 978 at fused tip */, /* Re-aim (userland-rt-r1): -21 — membered claim onto register_service_boot_class */ /* Re-aim (registry-tidpin): +11 — member pair on the scoped REGISTER */
             ), /* Re-aim (door2-r1-corr): +35 scope word + recv-class split + unmap */
             /* Re-aim (merge audit-door-1): +6 class-3 F-C3C-3 */ /* Re-aim (door2-corr): +58 F-DOOR-5 sender-shape gate */
             (
@@ -317,7 +317,7 @@ mod tests {
                 190, /* Re-aim (registry-tidpin): +32 — REGISTER_MEMBER_NAME_BYTES + member_words */
             ), /* Re-aim (registry-lease): +8 OP_NOTIFY_EXIT const + doc */
             /* Re-aim (door2-r1-corr): +13 REGISTER_SCOPE_BOOT_CLASS */
-            ("libveridian/src/types.rs", 193),
+            ("libveridian/src/types.rs", 194), /* Re-aim (merge-w13-guest-oom union): types 193 -> 194 at fused tip */
             (
                 "init/src/main.rs",
                 crate::expected_count("init/src/main.rs"),

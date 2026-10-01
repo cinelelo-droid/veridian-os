@@ -80,13 +80,13 @@ mod tests {
         // The fix: each arm's Err leg returns the typed refusal.
         assert_eq!(
             body.matches("returnSYS_ERR_IPC_COPYOUT;").count(),
-            4, /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */
+            8, /* Re-aim (merge-w13-guest-oom union): 4 -> 8 -- ipc-fase4 typed copyout/consume legs unioned at merged tip */ /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */
             "a reply_recv arm lost its typed copyout propagation"
         );
         // Whole-file census: 2 SYS_RECV legs + 6 reply_recv arms.
         assert_eq!(
             sys.matches("returnSYS_ERR_IPC_COPYOUT;").count(),
-            7 /* Re-aim (merge-corr-ipc-fase3): reply arms consolidated — fase-3 envelope sharing */ /* Re-aim (ipc-fase2): +1 — NBRECV typed copyout leg */,
+            13  /* Re-aim (merge-w13-guest-oom union): 7 -> 13 -- ipc-fase4 typed copyout/consume legs unioned at merged tip *//* Re-aim (merge-corr-ipc-fase3): reply arms consolidated — fase-3 envelope sharing */ /* Re-aim (ipc-fase2): +1 — NBRECV typed copyout leg */,
             "the typed copyout propagation census drifted"
         );
         // The log-and-return shape sits inside each Err leg — log

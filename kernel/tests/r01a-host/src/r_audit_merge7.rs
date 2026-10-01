@@ -176,9 +176,9 @@ mod tests {
             let t = read_anchor(f);
             for marker in ["<<<<<<< ", ">>>>>>> ", "||||||| "] {
                 assert!(
-                    !t.contains(marker),
+                    !t.lines().any(|l| l.starts_with(marker)),
                     "conflict marker residual in {f}"
-                );
+                ); /* Re-aim (merge-w13-guest-oom union): line-anchored per audit-merge-11-w1 -- upstream's :953 audit row cites `||||||| 00a3772a8` in backtick prose */
             }
         }
         // The window's lane docs and sidecars all landed.

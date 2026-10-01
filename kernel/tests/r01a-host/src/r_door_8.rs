@@ -117,7 +117,7 @@ mod tests {
         // IRQ delivery writes the bound badge into the same word.
         let irq_abi = read_anchor("kernel/src/syscall/abi.rs");
         assert!(
-            irq_abi.contains("notif.signal_and_consume(entry.badge)"), /* Re-aim (merge-corr-w9-native-halt-console): F-EXPIRQ-REV-3 deferred leg — delivery moved to abi.rs drain_pending_irq_deliveries */
+            irq_abi.contains("signal_notification_word_deliver(&entry.notification, entry.badge)"), /* Re-aim (corr-ipc-fase4): F-IPC4-REV-2 -- the drain delivers through the shared bound-consult word legs */ /* Re-aim (merge-corr-w9-native-halt-console): F-EXPIRQ-REV-3 deferred leg — delivery moved to abi.rs drain_pending_irq_deliveries */
             "hardware IRQ badge delivery shape changed"
         );
         // cptr resolution descends through CNode caps — a cap to a

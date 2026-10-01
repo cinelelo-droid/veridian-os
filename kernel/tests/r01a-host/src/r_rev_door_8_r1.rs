@@ -158,11 +158,11 @@ mod tests {
 
         // Domain uses of the pair: wait on i2d (READ), signal d2i (WRITE).
         assert!(tcg.contains("wait(I2D_NOTIF_SLOT)"), "tcg i2d wait drifted");
-        assert!(tcg.contains("signal(D2I_NOTIF_SLOT, D2I_"), "tcg d2i signal drifted");
+        assert!(tcg.contains("signal(D2I_") /* Re-aim (merge-w13-guest-oom union): ipc-fase4 badge-authenticated signals -- each stage word rides its own badged slot */, "tcg d2i signal drifted");
         assert!(vblk.contains("wait(SVC_I2D_SLOT)"), "vblk i2d wait drifted");
-        assert!(vblk.contains("signal(SVC_D2I_SLOT, SVC_D2I_"), "vblk d2i signal drifted");
+        assert!(vblk.contains("signal(SVC_D2I_") /* Re-aim (merge-w13-guest-oom union): ipc-fase4 badge-authenticated signals -- each stage word rides its own badged slot */, "vblk d2i signal drifted");
         assert!(pt_leg.contains("wait(PT_I2D_SLOT)"), "vmm i2d wait drifted");
-        assert!(pt_leg.contains("signal(PT_D2I_SLOT, PT_D2I_"), "vmm d2i signal drifted");
+        assert!(pt_leg.contains("signal(PT_D2I_") /* Re-aim (merge-w13-guest-oom union): ipc-fase4 badge-authenticated signals -- each stage word rides its own badged slot */, "vmm d2i signal drifted");
     }
 
     /// Lifecycle unbroken: spawn_unwind revokes the init-side originals

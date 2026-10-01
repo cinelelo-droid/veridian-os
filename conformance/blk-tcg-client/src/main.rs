@@ -199,7 +199,7 @@ impl DoorLink {
         }
         // Post the request (notification bits latch — a signal ahead
         // of the sibling's wait is never lost) and await its reply.
-        let _ = signal(DOMAIN_SERVICE_RSP_NOTIF_SLOT, 1);
+        let _ = signal(DOMAIN_SERVICE_RSP_NOTIF_SLOT);
         await_foreign_reply()
     }
 }
@@ -230,7 +230,7 @@ extern "C" fn foreign_op_thread() -> ! {
         unsafe {
             FOREIGN_REPLY = word;
         }
-        let _ = signal(DOMAIN_SERVICE_REQ_NOTIF_SLOT, 1);
+        let _ = signal(DOMAIN_SERVICE_REQ_NOTIF_SLOT);
     }
 }
 

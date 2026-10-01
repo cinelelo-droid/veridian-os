@@ -167,7 +167,7 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (248, 160_188, 638, 141),
+            (248, 161_091 /* Re-aim (merge-w13-guest-oom union): 160_188 -> 161_091 */, 639 /* Re-aim (merge-w13-guest-oom union): 638 -> 639 */, 141),
             "kernel/src census drifted"
         );
     }
@@ -209,7 +209,7 @@ mod tests {
         apic3.write(LAPIC_ICR, (4 << 8) | (3 << 18));
         assert_eq!(apic3.take_nmi(), None, "all-but-self delivered");
         // Targeted flat-logical dest bit0 set → fixed IPI staged.
-        apic3.write(LAPIC_ICR, (0 << 8) | 0x40 | (1u64 << 56));
+        apic3.write(LAPIC_ICR, (0 << 8) | 0x40 | (1 << 11) | (1u64 << 56)); /* Re-aim (merge-w13-guest-oom union): corr-w13-self-ipi exact-match dest decode -- the targeted send carries icrl bit11 (flat-logical) honestly */
         assert_eq!(apic3.take_ipi(), Some(0x40), "targeted IPI vector");
     }
 
@@ -301,7 +301,7 @@ mod tests {
         let rows = ledger.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
             rows,
-            566, /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 555 -> 565 — both merged chains admitted at sweep tip */
+            573 /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */, /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 555 -> 565 — both merged chains admitted at sweep tip */
             "TRACK-U row census drifted"
         );
         let lib = read_anchor(LIB_RS);

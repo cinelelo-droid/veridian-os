@@ -331,8 +331,44 @@ pub(crate) fn cnode_revoke(target_cptr: u64) -> u64 {
     unsafe { syscall(SYS_CNODE_REVOKE, target_cptr, 0, 0, 0, 0) }
 }
 
+/// IPC-FASE4 (badge-authenticated signals): SYS_SIGNAL now ORs the
+/// used cap's own badge — a caller wanting `bits` mints a scratch
+/// badged copy into BOOTCHECK_SIGNAL_SCRATCH_SLOT, signals it, and
+/// revokes it. Every bootcheck cap that feeds this door is an
+/// in-domain retype or a copy of an init ALL-rights original, so
+/// GRANT is always present. The spinlock serializes the shared
+/// scratch across the domain's threads (gauntlet legs, choreo
+/// workers, keyboard/aux threads).
+pub(crate) const BOOTCHECK_SIGNAL_SCRATCH_SLOT: u64 = 2040;
+static SIGNAL_SCRATCH_LOCK: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
+
 pub(crate) fn sys_signal(notif_cptr: u64, bits: u64) -> u64 {
-    unsafe { syscall(SYS_SIGNAL, notif_cptr, bits, 0, 0, 0) }
+    while SIGNAL_SCRATCH_LOCK
+        .compare_exchange(
+            0,
+            1,
+            core::sync::atomic::Ordering::Acquire,
+            core::sync::atomic::Ordering::Relaxed,
+        )
+        .is_err()
+    {
+        yield_now();
+    }
+    let mut ret = u64::MAX;
+    if cnode_mint(
+        notif_cptr,
+        veridian_shared::slot_layout::BOOTSTRAP_ROOT_SELF_SLOT,
+        BOOTCHECK_SIGNAL_SCRATCH_SLOT,
+        CAP_RIGHT_READ | CAP_RIGHT_WRITE,
+        bits,
+    ) != u64::MAX
+    {
+        ret = unsafe { syscall(SYS_SIGNAL, BOOTCHECK_SIGNAL_SCRATCH_SLOT, 0, 0, 0, 0) };
+        let _ = cnode_revoke(BOOTCHECK_SIGNAL_SCRATCH_SLOT);
+    }
+    SIGNAL_SCRATCH_LOCK.store(0, core::sync::atomic::Ordering::Release);
+    ret
 }
 
 pub(crate) fn sys_wait(notif_cptr: u64) -> u64 {

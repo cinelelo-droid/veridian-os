@@ -11,7 +11,7 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::ipc::notification::Notification;
+    use crate::ipc::notification::{Notification, SignalConsume};
     use crate::sched::scheduler::{TestTcb, ThreadEntry, THREADS};
     use crate::sched::tcb::ThreadState;
 
@@ -57,14 +57,29 @@ mod tests {
         assert_eq!(state(1), Some(ThreadState::BlockedOnNotification));
 
         // First signal: pops head waiter 0 and hands it the merged word.
-        assert_eq!(n.signal_and_consume(0b101), Some((0, 0b101)));
+        assert_eq!(
+            n.signal_and_consume(0b101),
+            // Re-aim (corr-ipc-fase4): F-IPC4-REV-2 -- the consulted
+            // primitive returns the SignalConsume class, not a bare
+            // Option; a queue pop is QueueWaiter.
+            SignalConsume::QueueWaiter {
+                thread_idx: 0,
+                word: 0b101
+            }
+        );
 
         // Second signal (the interleaving that used to re-enqueue W):
         // queue still holds waiter 1 — it is popped with its own word.
-        assert_eq!(n.signal_and_consume(0b010), Some((1, 0b010)));
+        assert_eq!(
+            n.signal_and_consume(0b010),
+            SignalConsume::QueueWaiter {
+                thread_idx: 1,
+                word: 0b010
+            }
+        );
 
         // Third signal with an empty queue: bits accrue, no waiter.
-        assert_eq!(n.signal_and_consume(0b1000), None);
+        assert_eq!(n.signal_and_consume(0b1000), SignalConsume::Idle);
         assert_eq!(n.wait(2), Some(0b1000));
 
         // Neither popped waiter retained queue links.
@@ -84,10 +99,16 @@ mod tests {
         assert_eq!(n.wait(0), None);
         // signal(0) sets no bits — the waiter stays queued.
         assert_eq!(n.signal(0), None);
-        assert_eq!(n.signal_and_consume(0), None);
+        assert_eq!(n.signal_and_consume(0), SignalConsume::Idle);
         assert_eq!(state(0), Some(ThreadState::BlockedOnNotification));
         // A real signal delivers it.
-        assert_eq!(n.signal_and_consume(1), Some((0, 1)));
+        assert_eq!(
+            n.signal_and_consume(1),
+            SignalConsume::QueueWaiter {
+                thread_idx: 0,
+                word: 1
+            }
+        );
     }
 
     /// T2 parity: a dying waiter is never enqueued and never delivered.
@@ -103,8 +124,8 @@ mod tests {
         // Dying thread refuses enqueue and keeps clean links.
         THREADS[0].lock().as_mut().unwrap().tcb.dying = true;
         assert_eq!(n.wait(0), None); // wait() marks state then pushes
-                                     // push_wait refused: the queue is empty, so signal finds no waiter.
-        assert_eq!(n.signal_and_consume(0xF), None);
+        // push_wait refused: the queue is empty, so signal finds no waiter.
+        assert_eq!(n.signal_and_consume(0xF), SignalConsume::Idle);
         assert_eq!(links(0), (None, None));
         // The bits accrued; a live waiter consumes them.
         assert_eq!(n.wait(1), Some(0xF));
@@ -114,7 +135,13 @@ mod tests {
         assert_eq!(n2.wait(1), None);
         assert_eq!(n2.wait(2), None);
         THREADS[1].lock().as_mut().unwrap().tcb.dying = true;
-        assert_eq!(n2.signal_and_consume(0xA), Some((2, 0xA)));
+        assert_eq!(
+            n2.signal_and_consume(0xA),
+            SignalConsume::QueueWaiter {
+                thread_idx: 2,
+                word: 0xA
+            }
+        );
         // The dying thread was unlinked as a side effect.
         assert_eq!(links(1), (None, None));
         assert_eq!(links(2), (None, None));

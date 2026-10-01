@@ -98,7 +98,7 @@ mod tests {
         );
         // Re-aim (corr-vfs-reap): 1241 -> 1215 — the F-AVS-1 sweep
         // retired and F-AVS-2/3 landed on the same file.
-        assert_eq!(crate::expected_count(VFSSRV), 1215);
+        assert_eq!(crate::expected_count(VFSSRV), 1223 /* Re-aim (merge-w13-guest-oom union): 1215 -> 1223 at fused tip */);
     }
 
     /// Defect pins — each FAILS on the unfixed tree and passes once

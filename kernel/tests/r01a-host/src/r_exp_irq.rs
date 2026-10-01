@@ -42,7 +42,10 @@
 mod tests {
     use crate::cap::capability::{CapRights, CapType, Capability};
     use crate::cap::cdt::CDT;
-    use crate::cap::space::{CapabilitySpace, IrqControlError, CAP_SPACE};
+    use crate::cap::space::{
+        CapabilitySpace, IrqControlError, CAP_SPACE,
+    };
+    use crate::ipc::notification::SignalConsume;
     use crate::platform::device_tree::DeviceId;
     use crate::platform::ownership;
     use crate::source_pins::{anchor_path, read_anchor};
@@ -262,7 +265,8 @@ mod tests {
         // (the kernel twin carries the const alphabet only).
         assert!(
             shared.contains("LAPSE_BAND_FLOOR: u64 = SYS_ERR_IRQ_BOUND")
-                || shared.contains("LAPSE_BAND_FLOOR: u64 = SYS_ERR_IPC_REPLY_LOST") /* Re-aim (merge-corr-ipc-fase2): floor re-pointed to WOULD_BLOCK at MAX-25 */
+                || shared.contains("LAPSE_BAND_FLOOR: u64 = SYS_ERR_NOTIFICATION_UNBADGED")
+                || shared.contains("LAPSE_BAND_FLOOR: u64 = SYS_ERR_IPC_REPLY_LOST") /* Re-aim (merge-w13-guest-oom union): ipc-fase4 armed SYS_ERR_NOTIFICATION_UNBADGED (MAX-27) -- the floor re-points to the new lowest armed refusal */ /* Re-aim (merge-corr-ipc-fase2): floor re-pointed to WOULD_BLOCK at MAX-25 */
         );
         // Contract error-table rows (code column first).
         let contract = flat(&read_anchor(CONTRACT_MD));
@@ -271,7 +275,7 @@ mod tests {
             "`MAX-22`|`SYS_ERR_IRQ_BADGE`",
             "`MAX-23`|`SYS_ERR_IRQ_DENIED`",
             "`MAX-24`|`SYS_ERR_IRQ_BOUND`",
-            "`u64::MAX-27`andbelow", /* Re-aim (merge-corr-ipc-fase2): free band starts MAX-26 — WOULD_BLOCK owns MAX-25 */
+            "`u64::MAX-28`andbelow", /* Re-aim (merge-w13-guest-oom union): free band starts MAX-28 -- UNBADGED owns MAX-27 (ipc-fase4) */ /* Re-aim (merge-corr-ipc-fase2): free band starts MAX-26 — WOULD_BLOCK owns MAX-25 */
         ] {
             assert!(contract.contains(&flat(needle)), "contract names {needle}");
         }
@@ -293,9 +297,9 @@ mod tests {
         let freeze = flat(&read_anchor(FREEZE_MD));
         for needle in [
             "SYS_IRQ_CONTROL` (A-EXP-IRQ-1)",
-            "101 `pub const SYS_*` names over 90 rows", /* Re-aim (merge-corr-ipc-fase3): +SYS_REPLY row 91 — 101 names / 90 rows / 92 members */
-            "92 dispatch arm-pattern members", /* Re-aim (merge-corr-ipc-fase3): +SYS_REPLY row 91 — 101 names / 90 rows / 92 members */
-            "(92 members)", /* Re-aim (merge-corr-ipc-fase3): +SYS_REPLY row 91 — 101 names / 90 rows / 92 members */
+            "103 `pub const SYS_*` names over 91 rows", /* Re-aim (merge-w13-guest-oom union): freeze-doc count counts name rows verbatim -> 103 */ /* Re-aim (merge-w13-guest-oom union): +SYS_TCB_BIND_NOTIFICATION row 92 — 102 names / 91 rows / 93 members (ipc-fase4) */
+            "93 dispatch arm-pattern members", /* Re-aim (merge-w13-guest-oom union): +SYS_TCB_BIND_NOTIFICATION row 92 — 102 names / 91 rows / 93 members (ipc-fase4) */
+            "(93 members)", /* Re-aim (merge-w13-guest-oom union): +SYS_TCB_BIND_NOTIFICATION row 92 — 102 names / 91 rows / 93 members (ipc-fase4) */
             "exp-irq",
         ] {
             assert!(freeze.contains(&flat(needle)), "freeze doc names {needle}");
@@ -726,13 +730,15 @@ mod tests {
         };
         // Two fires before any wait: the SAME badge bit ORs twice —
         // idempotent coalescing, never a queue.
-        assert_eq!(fire(bound.badge), Some(None));
+        // Re-aim (corr-ipc-fase4): F-IPC4-REV-2 -- the consulted
+        // primitive returns the SignalConsume class; no waiter is Idle.
+        assert_eq!(fire(bound.badge), Some(SignalConsume::Idle));
         assert_eq!(
             crate::cap::space::with_notification_mut(&notif_cap, |n| n.word),
             Some(0x10),
             "first fire sets the badge bit"
         );
-        assert_eq!(fire(bound.badge), Some(None));
+        assert_eq!(fire(bound.badge), Some(SignalConsume::Idle));
         assert_eq!(
             crate::cap::space::with_notification_mut(&notif_cap, |n| n.word),
             Some(0x10),
@@ -745,7 +751,9 @@ mod tests {
         // `drain_pending_irq_deliveries` in abi.rs is the delivery site.
         let abi_rs = flat(&read_anchor(ABI_RS));
         assert!(
-            abi_rs.contains(&flat("notif.signal_and_consume(entry.badge)")),
+            abi_rs.contains(&flat(
+                "signal_notification_word_deliver(&entry.notification, entry.badge)",
+            )), /* Re-aim (corr-ipc-fase4): F-IPC4-REV-2 -- the drain delivers through the shared bound-consult word legs (signal_and_consume inside) */
             "the IRQ path ORs the bound badge verbatim"
         );
         let mod_rs = flat(&read_anchor(MOD_RS));
@@ -824,7 +832,7 @@ mod tests {
                 .count();
             assert_eq!(
                 all - errs,
-                101, /* Re-aim (merge-corr-ipc-fase3): +SYS_REPLY row 91 — 101 names / 90 rows / 92 members */
+                102, /* Re-aim (merge-w13-guest-oom union): +1 SYS_TCB_BIND_NOTIFICATION twin */ /* Re-aim (merge-corr-ipc-fase3): +SYS_REPLY row 91 — 101 names / 90 rows / 92 members */
                 /* Re-aim (merge-corr-ipc-fase2): +SYS_NBSEND/+SYS_NBRECV names */ /* Re-aim (corr-exp-irq): +SYS_IRQ_CONTROL row 88 */ /* Re-aim (exp-irq) */
                 "{path} SYS_* name census — re-aim intentionally"
             );
@@ -851,21 +859,21 @@ mod tests {
         // Live LoC cells (R0_14 convention).
         assert_eq!(
             kernel_src_loc(),
-            160_188, /* Re-aim (w13-guest-oom): kernel/src recount 160_170 -> 160_188 -- lane legs vm.rs (MAX_GMEM_MAPPINGS + map_leaf print), vmx.rs (pd-ps refusal print), syscall/mod.rs (OOM payload), cap/space.rs (probe-and-stop carve) */ /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,146 — corr-w10-guest-tick vmxrun/space hunks +17 */
+            161_091 /* Re-aim (merge-w13-guest-oom union): 160_188 -> 161_091 */, /* Re-aim (w13-guest-oom): kernel/src recount 160_170 -> 160_188 -- lane legs vm.rs (MAX_GMEM_MAPPINGS + map_leaf print), vmx.rs (pd-ps refusal print), syscall/mod.rs (OOM payload), cap/space.rs (probe-and-stop carve) */ /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,146 — corr-w10-guest-tick vmxrun/space hunks +17 */
             /* Re-aim (merge-corr-ipc-fase3) */ /* Re-aim (merge-corr-w9-native-halt-console): fused-tip recount */ /* Re-aim (exp-irq): live recount — +513 over 156,440 */
             "kernel/src LoC — re-aim intentionally"
         );
         assert_eq!(
             cluster_loc("kernel/src/cap"),
-            18_268 /* Re-aim (w13-guest-oom): 18_233 -> 18_268 -- probe-and-stop carve + fmt normalization */ /* Re-aim (sweep-w13): cap/ cluster 18,254 -> 18,233 — corr-w10-guest-tick space.rs +1 */ /* Re-aim (merge-corr-ipc-fase3): cap/ recount — narrowing removal 18_336->18_254 */
+            18_593 /* Re-aim (merge-w13-guest-oom union): 18_268 -> 18_593 -- ipc-fase4 space.rs badged-signal machinery */ /* Re-aim (w13-guest-oom): 18_233 -> 18_268 -- probe-and-stop carve + fmt normalization */ /* Re-aim (sweep-w13): cap/ cluster 18,254 -> 18,233 — corr-w10-guest-tick space.rs +1 */ /* Re-aim (merge-corr-ipc-fase3): cap/ recount — narrowing removal 18_336->18_254 */
         ); /* Re-aim (corr-exp-irq) */
  /* Re-aim (exp-irq) */
-        assert_eq!(cluster_loc("kernel/src/syscall"), 11_125); /* Re-aim (w13-guest-oom): 11_109 -> 11_125 */ /* Re-aim (merge-corr-ipc-fase3): reply envelope + plan_leg consolidation — 11_317 -> 11_109 */
+        assert_eq!(cluster_loc("kernel/src/syscall"), 11_509); /* Re-aim (merge-w13-guest-oom union): 11_125 -> 11_509 -- ipc-fase4 dispatch + notification legs */ /* Re-aim (w13-guest-oom): 11_109 -> 11_125 */ /* Re-aim (merge-corr-ipc-fase3): reply envelope + plan_leg consolidation — 11_317 -> 11_109 */
  /* Re-aim (corr-exp-irq) */
  /* Re-aim (exp-irq) */
         assert_eq!(
             cluster_loc("kernel/src/arch"),
-            18_187 /* Re-aim (w13-guest-oom): 18_187 -> 18_187 */ /* Re-aim (sweep-w13): arch/ cluster 18,165 -> 18,187 — w10-guest-tick vmxrun +16 */
+            18_198 /* Re-aim (merge-w13-guest-oom union): 18_187 -> 18_198 -- ipc-fase4 arch vmx legs */ /* Re-aim (w13-guest-oom): 18_187 -> 18_187 */ /* Re-aim (sweep-w13): arch/ cluster 18,165 -> 18,187 — w10-guest-tick vmxrun +16 */
         ); /* Re-aim (merge-corr-ipc-fase3): fused-tip arch cluster recount 18_155 -> 18_165 */
  /* Re-aim (merge-corr-ipc-fase2): fused-tip arch cluster recount */
  /* Re-aim (corr-exp-irq) */
@@ -880,7 +888,7 @@ mod tests {
             .expect("cap/ row");
         assert_eq!(
             loc_cell(cap_row),
-            18_268, /* Re-aim (w13-guest-oom): 18_233 -> 18_268 -- live recount at lane tip */ /* Re-aim (sweep-w13): cap/ cluster 18,254 -> 18,233 — corr-w10-guest-tick space.rs +1 */
+            18_593, /* Re-aim (merge-w13-guest-oom union): 18_268 -> 18_593 -- ipc-fase4 space.rs badged-signal machinery */ /* Re-aim (w13-guest-oom): 18_233 -> 18_268 -- live recount at lane tip */ /* Re-aim (sweep-w13): cap/ cluster 18,254 -> 18,233 — corr-w10-guest-tick space.rs +1 */
             /* Re-aim (merge-corr-ipc-fase3): cap/ recount — narrowing removal 18_336->18_254 */
             "R0_14 cap/ cell"
         ); /* Re-aim (corr-exp-irq) */
@@ -889,7 +897,7 @@ mod tests {
             .lines()
             .find(|l| l.contains("| `syscall/` |"))
             .expect("syscall/ row");
-        assert_eq!(loc_cell(syscall_row), 11_125, "R0_14 syscall/ cell"); /* Re-aim (w13-guest-oom): 11_109 -> 11_125 */ /* Re-aim (merge-corr-ipc-fase3): reply envelope + plan_leg consolidation — 11_317 -> 11_109 */
+        assert_eq!(loc_cell(syscall_row), 11_509, /* Re-aim (merge-w13-guest-oom union): 11_125 -> 11_509 -- ipc-fase4 dispatch + notification legs */ "R0_14 syscall/ cell"); /* Re-aim (w13-guest-oom): 11_109 -> 11_125 */ /* Re-aim (merge-corr-ipc-fase3): reply envelope + plan_leg consolidation — 11_317 -> 11_109 */
  /* Re-aim (corr-exp-irq) */
  /* Re-aim (exp-irq) */
         let total_row = r0_14
@@ -898,7 +906,7 @@ mod tests {
             .expect("total row");
         assert_eq!(
             loc_cell(total_row),
-            160_188, /* Re-aim (w13-guest-oom): kernel/src recount 160_170 -> 160_188 -- lane legs vm.rs (MAX_GMEM_MAPPINGS + map_leaf print), vmx.rs (pd-ps refusal print), syscall/mod.rs (OOM payload), cap/space.rs (probe-and-stop carve) */ /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,146 — corr-w10-guest-tick vmxrun/space hunks +17 */
+            161_091 /* Re-aim (merge-w13-guest-oom union): 160_188 -> 161_091 */, /* Re-aim (w13-guest-oom): kernel/src recount 160_170 -> 160_188 -- lane legs vm.rs (MAX_GMEM_MAPPINGS + map_leaf print), vmx.rs (pd-ps refusal print), syscall/mod.rs (OOM payload), cap/space.rs (probe-and-stop carve) */ /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,146 — corr-w10-guest-tick vmxrun/space hunks +17 */
             /* Re-aim (merge-corr-ipc-fase3) */ "R0_14 total cell"
         ); /* Re-aim (corr-exp-irq) */
  /* Re-aim (exp-irq) */
@@ -908,7 +916,7 @@ mod tests {
         let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
             rows,
-            566, /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w9-native-halt-console): fused-tip census */
+            573 /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */, /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w9-native-halt-console): fused-tip census */
             "TRACK-U row census"
         );
         let own_row = tracker

@@ -947,27 +947,60 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 usize,
                 { crate::sched::scheduler::MAX_THREADS },
             > = heapless::Vec::new();
+            let mut bound_word: Option<u64> = None;
             let (result, sender) = {
                 let mut space = crate::cap::space::CAP_SPACE.lock();
-                match space.ipc_endpoint_recv_window_checked(
-                    endpoint_cap.object_ref,
-                    receiver_idx,
-                    &mut refused_senders,
-                ) {
-                    Some(result) => {
-                        let sender = space
-                            .endpoint_mut(endpoint_cap.object_ref)
-                            .and_then(|ep| ep.take_last_received());
-                        (result, sender)
-                    }
-                    None => {
-                        crate::serial_println!(
-                            "[SYSCALL] SYS_RECV: invalid endpoint object {}",
-                            endpoint_cap.object_ref
-                        );
-                        return u64::MAX;
+                // IPC-FASE4 (B.9): the bound-notification consult is
+                // the receive's first leg under the same hold — a
+                // signal cannot slip between it and the queue-bind
+                // below (which also stamps `BlockedOnReceive` before
+                // the hold releases, so a racing signal's own bound
+                // consult always sees a complete waiter).
+                bound_word = space.consume_bound_notification_word(receiver_idx);
+                if bound_word.is_some() {
+                    (None, None)
+                } else {
+                    match space.ipc_endpoint_recv_window_checked(
+                        endpoint_cap.object_ref,
+                        receiver_idx,
+                        &mut refused_senders,
+                    ) {
+                        Some(result) => {
+                            let sender = space
+                                .endpoint_mut(endpoint_cap.object_ref)
+                                .and_then(|ep| ep.take_last_received());
+                            (Some(result), sender)
+                        }
+                        None => {
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_RECV: invalid endpoint object {}",
+                                endpoint_cap.object_ref
+                            );
+                            return u64::MAX;
+                        }
                     }
                 }
+            };
+            // IPC-FASE4 (B.10): a pending bound word delivers the
+            // signal-class output without ever enqueueing.
+            if let Some(word) = bound_word {
+                let recv_buffer = scheduler::with_tcb_mut(receiver_idx, |t| {
+                    t.ipc_buffer.map(|b| b.phys)
+                })
+                .flatten();
+                if let Err(err) =
+                    write_notification_output_buffered_or(recv_buffer, out_ptr, word)
+                {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_RECV: bound signal copyout failed: {}",
+                        err
+                    );
+                    return SYS_ERR_IPC_COPYOUT;
+                }
+                return word;
+            }
+            let Some(result) = result else {
+                return u64::MAX;
             };
             for refused_idx in refused_senders.iter().copied() {
                 scheduler::unblock_thread(refused_idx);
@@ -1196,6 +1229,29 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         None,
                         Some(resumed_idx),
                     );
+                    // IPC-FASE4 (B.10): a bound-signal wake delivers
+                    // the signal-class output — consulted before the
+                    // message consume (the classes are mutually
+                    // exclusive by construction; the order is
+                    // explicit).
+                    if let Some(word) = scheduler::take_ipc_notified() {
+                        let recv_buffer = scheduler::with_tcb_mut(resumed_idx, |t| {
+                            t.ipc_buffer.map(|b| b.phys)
+                        })
+                        .flatten();
+                        if let Err(err) = write_notification_output_buffered_or(
+                            recv_buffer,
+                            out_ptr,
+                            word,
+                        ) {
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_RECV: bound signal copyout failed: {}",
+                                err
+                            );
+                            return SYS_ERR_IPC_COPYOUT;
+                        }
+                        return word;
+                    }
                     let Some(pending) = pending else {
                         // Woken up without pending IPC. Might be fastpath direct copy
                         // or other valid wake up. Preserve the frame.
@@ -2861,6 +2917,111 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             }
         }
+        SYS_TCB_BIND_NOTIFICATION => {
+            // IPC-FASE4 (ADR-IPC-FASE4, decision B). RDI = tcb CPtr,
+            // RSI = notification CPtr (Notification+READ, resolved in
+            // the TARGET's root — the row-87 door's register/cap
+            // discipline verbatim), 0 unbinds.
+            let tcb_cap = match lookup_typed_cptr(frame.rdi, CapType::Tcb, CapRights::WRITE) {
+                Ok(cap) => cap,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_BIND_NOTIFICATION: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let caller_root = match current_cspace_root() {
+                Ok(root) => root.object_handle(),
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_BIND_NOTIFICATION: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let (target_idx, target_gen) = match bound_tcb_thread_idx(&tcb_cap) {
+                Ok(pair) => pair,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_BIND_NOTIFICATION: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let target_root = match thread_cspace_root_handle(target_idx, Some(target_gen)) {
+                Ok(root) => root,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_BIND_NOTIFICATION: {}", err);
+                    return u64::MAX;
+                }
+            };
+            if let Err(err) = ensure_tcb_target_isolation(caller_root, target_root, &tcb_cap) {
+                crate::serial_println!("[SYSCALL] SYS_TCB_BIND_NOTIFICATION: {}", err);
+                return u64::MAX;
+            }
+
+            let outcome = {
+                let mut space = crate::cap::space::CAP_SPACE.lock();
+                // Transactional install: the TCB gates and the
+                // generation are re-checked inside this one
+                // CAP_SPACE -> THREADS[target] hold (bind while
+                // IPC-blocked refused — the row-87 precedent); the
+                // notification cap resolves in the target's own root.
+                match scheduler::with_tcb_mut(target_idx, |tcb| {
+                    if tcb.generation != target_gen {
+                        return Err("target TCB generation moved");
+                    }
+                    if tcb.dying {
+                        return Err("cannot bind a notification to a dying thread");
+                    }
+                    // IPC-FASE4-corr (F-IPC4-REV-4): contract sec.3.6
+                    // item 21, ADR B.6 and the model's `run == Ready`
+                    // BindNotif gate all refuse a Suspended target --
+                    // the bind arm enforces it too.
+                    if tcb.state == ThreadState::Suspended {
+                        return Err("cannot bind a notification to a suspended thread");
+                    }
+                    if tcb.blocked_on.is_some() {
+                        return Err(
+                            "cannot bind a notification while the target is IPC-blocked"
+                        );
+                    }
+                    if frame.rsi == 0 {
+                        // Unbind: clear both halves of whatever pairing
+                        // the TCB still names (generation-exact on the
+                        // object side — a recycled pairing is left).
+                        let bound = core::mem::replace(&mut tcb.bound_notification, None);
+                        if let Some(handle) = bound {
+                            space.unbind_notification_of_tcb(
+                                handle.id,
+                                target_idx,
+                                target_gen,
+                            );
+                        }
+                        return Ok(());
+                    }
+                    let notif_cap =
+                        space.resolve_bound_notification(target_root.id, frame.rsi)?;
+                    // 1:1 both directions: a TCB bound elsewhere
+                    // refuses a rebind — unbind first.
+                    if tcb.bound_notification.is_some() {
+                        return Err("target TCB is already bound to a notification");
+                    }
+                    space.bind_notification_to_tcb(
+                        notif_cap.object_ref,
+                        target_idx,
+                        target_gen,
+                    )?;
+                    tcb.bound_notification = Some(notif_cap.object_handle());
+                    Ok(())
+                }) {
+                    Some(result) => result,
+                    None => Err("target TCB slot is gone"),
+                }
+            };
+            match outcome {
+                Ok(()) => 0,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_TCB_BIND_NOTIFICATION: {}", err);
+                    u64::MAX
+                }
+            }
+        }
         SYS_TCB_SUSPEND => {
             // RDI = TCB CPtr (bound target)
             let tcb_cap = match lookup_typed_cptr(frame.rdi, CapType::Tcb, CapRights::WRITE) {
@@ -3481,8 +3642,12 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             result
         }
         SYS_SIGNAL => {
-            // RDI = notification CPtr
-            // RSI = bits to signal
+            // IPC-FASE4 (ADR-IPC-FASE4, decision A): signals are
+            // authenticated — the kernel ORs the used capability's own
+            // `badge` into the word; RSI is ignored (was: caller bits).
+            // A badge-0 cap can never produce a distinguishable word,
+            // so the call refuses BEFORE any state moves; the cap
+            // stays valid for WAIT/mint/bind.
             let notif_cap =
                 match lookup_typed_cptr(frame.rdi, CapType::Notification, CapRights::WRITE) {
                     Ok(cap) => cap,
@@ -3491,30 +3656,70 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         return u64::MAX;
                     }
                 };
-            let bits = frame.rsi;
+            if notif_cap.badge == 0 {
+                crate::serial_println!(
+                    "[SYSCALL] SYS_SIGNAL: unbadged notification capability"
+                );
+                return SYS_ERR_NOTIFICATION_UNBADGED;
+            }
 
-            // F-20-7: signal+consume under ONE CAP_SPACE hold — a second
-            // signaler can no longer interleave between the pop and the
-            // word read and re-enqueue a popped waiter with a 0-bit wake.
-            let delivered =
-                match crate::cap::space::with_notification_mut(&notif_cap, |notif| {
-                    notif.signal_and_consume(bits)
-                }) {
-                    Some(w) => w,
-                    None => {
-                        crate::serial_println!("[SYSCALL] SYS_SIGNAL: invalid notification object");
-                        return u64::MAX;
-                    }
-                };
+            // F-20-7 + B.7: OR + bound-consult + endpoint-splice +
+            // wait-queue pop under ONE CAP_SPACE hold — no interleaving
+            // can wedge a delivery between the legs.
+            let delivered = match crate::cap::space::CAP_SPACE
+                .lock()
+                .signal_notification_deliver(&notif_cap)
+            {
+                Some(delivery) => delivery,
+                None => {
+                    crate::serial_println!("[SYSCALL] SYS_SIGNAL: invalid notification object");
+                    return u64::MAX;
+                }
+            };
 
             #[cfg(feature = "r01c2-smp-migration")]
-            scheduler::r01c2_note_notification_signal(delivered.map(|(idx, _)| idx));
-
-            if let Some((thread_idx, val)) = delivered {
-                scheduler::with_tcb_mut(thread_idx, |tcb| tcb.notification_bits = val);
-                scheduler::unblock_thread(thread_idx);
+            {
+                let idx = match delivered {
+                    crate::cap::space::SignalDelivery::QueueWaiter { thread_idx, .. }
+                    | crate::cap::space::SignalDelivery::BoundWaiter { thread_idx, .. } => {
+                        Some(thread_idx)
+                    }
+                    crate::cap::space::SignalDelivery::Idle => None,
+                };
+                scheduler::r01c2_note_notification_signal(idx);
             }
-            0
+
+            match delivered {
+                crate::cap::space::SignalDelivery::Idle => 0,
+                crate::cap::space::SignalDelivery::QueueWaiter {
+                    thread_idx,
+                    word,
+                } => {
+                    scheduler::with_tcb_mut(thread_idx, |tcb| {
+                        tcb.notification_bits = word;
+                    });
+                    scheduler::unblock_thread(thread_idx);
+                    0
+                }
+                crate::cap::space::SignalDelivery::BoundWaiter {
+                    thread_idx,
+                    word,
+                } => {
+                    // B.7: the splice out of the endpoint queue already
+                    // ran under the hold (remove_thread cleared
+                    // blocked_on + the links); arm the signal-class
+                    // wake and disarm the armed deadline — the wait
+                    // resolved to a delivery, not an error.
+                    scheduler::with_tcb_mut(thread_idx, |tcb| {
+                        tcb.notification_bits = word;
+                        tcb.ipc_notified = true;
+                        tcb.ipc_deadline = 0;
+                        tcb.ipc_timed_out = false;
+                    });
+                    scheduler::unblock_thread(thread_idx);
+                    0
+                }
+            }
         }
         SYS_WAIT => {
             // RDI = notification CPtr
@@ -4350,6 +4555,17 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 return u64::MAX;
             }
             let badge = frame.rdx;
+            // IPC-FASE4-corr (F-IPC4-REV-3): the door refuses a
+            // badge-0 bind with the typed error -- contract sec.3.6 item
+            // 22, ADR rule 4 and TRACK-U all claim
+            // `SYS_ERR_IRQ_BADGE`; a badge-0 binding could never
+            // deliver (the OR latches nothing).
+            if badge == 0 {
+                crate::serial_println!(
+                    "[SYSCALL] SYS_INTERRUPT_BIND: badge 0 cannot deliver -- refused"
+                );
+                return SYS_ERR_IRQ_BADGE;
+            }
 
             // 24.8b/F-2: a binding Interrupt cap must carry a live CDT
             // edge — an edgeless cap is un-revokable, so binding it
@@ -5260,285 +5476,329 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 // it to the send-queue head (the rx_migrating
                 // :push_recv_front shape) and take the no-client
                 // arm.
-                let next_client = next_client.and_then(|peer| {
-                    let migrating =
-                        scheduler::with_tcb_mut(peer.idx, |tcb| tcb.is_migrating).unwrap_or(false);
-                    if migrating {
-                        let _ = crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
-                            ep.push_send_front(peer.idx)
-                        });
-                        None
-                    } else {
-                        Some(peer)
-                    }
-                });
-
-                if let Some(crate::ipc::endpoint::PoppedPeer {
-                    idx: next_idx,
-                    generation: next_gen,
-                }) = next_client
-                {
-                    // NF-C1-1 + T9: under ONE combined hold
-                    // (CAP_SPACE → THREADS[next]) — recheck the chained
-                    // client, read its queued message, deposit its caps
-                    // into the server's CSpace, and commit the reply-wait
-                    // state. The deposit target is the current thread's
-                    // root, fetched before taking CAP_SPACE.
-                    let server_root = match thread_cspace_root_handle(server_idx, None) {
-                        Ok(root) => root,
-                        Err(err) => {
-                            crate::serial_println!(
-                                "[SYSCALL] SYS_REPLY_RECV: chained cap deposit rejected: {}",
-                                err
+                    let next_client = next_client.and_then(|peer| {
+                        let migrating =
+                            scheduler::with_tcb_mut(peer.idx, |tcb| tcb.is_migrating)
+                                .unwrap_or(false);
+                        if migrating {
+                            let _ = crate::cap::space::with_endpoint_mut(&endpoint_cap,
+                                |ep| ep.push_send_front(peer.idx),
                             );
-                            let _ = crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
-                                ep.push_send_front(next_idx)
-                            });
-                            scheduler::unblock_thread(tx_idx);
-                            return u64::MAX;
+                            None
+                        } else {
+                            Some(peer)
                         }
-                    };
-                    let mut next_tid = 0u64;
-                    let mut next_msg = MessageRegisters::empty();
-                    let mut next_is_syscall = false;
-                    match crate::cap::space::CAP_SPACE.lock().ipc_deposit_and_commit(
-                        next_idx,
-                        next_gen,
-                        ThreadState::BlockedOnSend,
-                        Some(server_root),
-                        |tcb| {
-                            next_tid = tcb.tid;
-                            next_msg = MessageRegisters {
-                                info: tcb.ipc_message.info,
-                                words: tcb.ipc_message.words,
-                                // a-ulib-corr (F-ULIB-1-1): the
-                                // queued message's badge field is
-                                // always 0 — the sender's
-                                // committed badge lives in
-                                // `ipc_badge`, stamped by the send
-                                // door at queue time.
-                                badge: tcb.ipc_badge,
-                                cap_transfer: [
-                                    tcb.ipc_message.cap_transfer[0].clone(),
-                                    tcb.ipc_message.cap_transfer[1].clone(),
-                                    tcb.ipc_message.cap_transfer[2].clone(),
-                                ],
-                            };
-                            next_is_syscall = if tcb.syscall_frame != 0 {
-                                let f = unsafe { &*(tcb.syscall_frame as *const SyscallFrame) };
-                                f.rax == SYS_CALL
-                            } else {
-                                false
-                            };
-                            Ok((next_msg.cap_transfer.clone(), next_msg.info.extra_caps))
-                        },
-                        |tcb, _slots, _count| {
-                            let is_syscall = if tcb.syscall_frame != 0 {
-                                let f = unsafe { &*(tcb.syscall_frame as *const SyscallFrame) };
-                                f.rax == SYS_CALL
-                            } else {
-                                false
-                            };
-                            if is_syscall {
-                                tcb.state = ThreadState::BlockedOnReceive;
-                                // PLAN-PHASE10 10.1: pair the
-                                // caller-side reply link (T4c.3).
-                                tcb.reply_thread = Some(server_idx);
+                    });
+
+                    if let Some(crate::ipc::endpoint::PoppedPeer {
+                        idx: next_idx,
+                        generation: next_gen,
+                    }) = next_client
+                    {
+                        // NF-C1-1 + T9: under ONE combined hold
+                        // (CAP_SPACE → THREADS[next]) — recheck the chained
+                        // client, read its queued message, deposit its caps
+                        // into the server's CSpace, and commit the reply-wait
+                        // state. The deposit target is the current thread's
+                        // root, fetched before taking CAP_SPACE.
+                        let server_root = match thread_cspace_root_handle(server_idx, None) {
+                            Ok(root) => root,
+                            Err(err) => {
+                                crate::serial_println!(
+                                    "[SYSCALL] SYS_REPLY_RECV: chained cap deposit rejected: {}",
+                                    err
+                                );
+                                let _ = crate::cap::space::with_endpoint_mut(&endpoint_cap,
+                                    |ep| ep.push_send_front(next_idx),
+                                );
+                                scheduler::unblock_thread(tx_idx);
+                                return u64::MAX;
                             }
-                        },
-                    ) {
-                        Ok((cap_slots, cap_count, ())) => {
-                            // ulib-r1-corr (F-ULIB-REV-1-1): the
-                            // committed peers' bookkeeping runs
-                            // before the copyout — the sibling
-                            // order (SYS_RECV unblocks the sender
-                            // before write_recv_output) — so a
-                            // typed copyout refusal below can
-                            // return without stranding them.
-                            if next_is_syscall {
+                        };
+                        let mut next_tid = 0u64;
+                        let mut next_msg = MessageRegisters::empty();
+                        let mut next_is_syscall = false;
+                        match crate::cap::space::CAP_SPACE
+                            .lock()
+                            .ipc_deposit_and_commit(
+                                next_idx,
+                                next_gen,
+                                ThreadState::BlockedOnSend,
+                                Some(server_root),
+                                |tcb| {
+                                    next_tid = tcb.tid;
+                                    next_msg = MessageRegisters {
+                                        info: tcb.ipc_message.info,
+                                        words: tcb.ipc_message.words,
+                                        // a-ulib-corr (F-ULIB-1-1): the
+                                        // queued message's badge field is
+                                        // always 0 — the sender's
+                                        // committed badge lives in
+                                        // `ipc_badge`, stamped by the send
+                                        // door at queue time.
+                                        badge: tcb.ipc_badge,
+                                        cap_transfer: [
+                                            tcb.ipc_message.cap_transfer[0].clone(),
+                                            tcb.ipc_message.cap_transfer[1].clone(),
+                                            tcb.ipc_message.cap_transfer[2].clone(),
+                                        ],
+                                    };
+                                    next_is_syscall = if tcb.syscall_frame != 0 {
+                                        let f = unsafe {
+                                            &*(tcb.syscall_frame as *const SyscallFrame)
+                                        };
+                                        f.rax == SYS_CALL
+                                    } else {
+                                        false
+                                    };
+                                    Ok((
+                                        next_msg.cap_transfer.clone(),
+                                        next_msg.info.extra_caps,
+                                    ))
+                                },
+                                |tcb, _slots, _count| {
+                                    let is_syscall = if tcb.syscall_frame != 0 {
+                                        let f = unsafe {
+                                            &*(tcb.syscall_frame as *const SyscallFrame)
+                                        };
+                                        f.rax == SYS_CALL
+                                    } else {
+                                        false
+                                    };
+                                    if is_syscall {
+                                        tcb.state = ThreadState::BlockedOnReceive;
+                                        // PLAN-PHASE10 10.1: pair the
+                                        // caller-side reply link (T4c.3).
+                                        tcb.reply_thread = Some(server_idx);
+                                    }
+                                },
+                            ) {
+                            Ok((cap_slots, cap_count, ())) => {
+                                // ulib-r1-corr (F-ULIB-REV-1-1): the
+                                // committed peers' bookkeeping runs
+                                // before the copyout — the sibling
+                                // order (SYS_RECV unblocks the sender
+                                // before write_recv_output) — so a
+                                // typed copyout refusal below can
+                                // return without stranding them.
+                                if next_is_syscall {
+                                    scheduler::with_tcb_mut(server_idx, |tcb| {
+                                        tcb.reply_owed = Some(next_idx)
+                                    });
+                                    // C2-D3 (feature `pi-inheritance`): the
+                                    // chained client now reply-waits on the
+                                    // server — publish the donation. (Note:
+                                    // this arm predates the 10.1 caller-side
+                                    // pairing; the donation edge is recorded
+                                    // explicitly and does not depend on it.)
+                                    #[cfg(feature = "pi-inheritance")]
+                                    scheduler::pi_note_reply_wait(next_idx, server_idx);
+                                } else {
+                                    scheduler::unblock_thread(next_idx);
+                                }
+                                scheduler::unblock_thread(tx_idx);
+
+                                let rx_out_ptr = frame.r14;
+                                if server_ipc_buffer_phys.is_some() || rx_out_ptr != 0 {
+                                    if let Err(err) = write_recv_output_buffered_or(
+                                        server_ipc_buffer_phys,
+                                        rx_out_ptr, next_tid, &next_msg, &cap_slots, cap_count,
+                                    ) {
+                                        crate::serial_println!(
+                                            "[SYSCALL] SYS_REPLY_RECV chained copy_to_user failed: {}",
+                                            err
+                                        );
+                                        // ulib-r1-corr (F-ULIB-REV-1-1):
+                                        // the sibling arms' typed
+                                        // refusal — never a success
+                                        // word0 over an unwritten
+                                        // RecvOutput.
+                                        ipc_copyout_mitigate(frame, &next_msg, cap_count, &cap_slots);
+                                        return SYS_ERR_IPC_COPYOUT;
+                                    }
+                                }
+
+                                frame.rdx = next_msg.info.label;
+                                frame.rsi = next_tid;
+                                frame.rdi = next_msg.badge;
+                                frame.r8 = if next_msg.info.length > 1 { 1 } else { 0 };
+                                frame.r9 = cap_count as u64;
+                                if cap_count > 0 {
+                                    frame.r12 = cap_slots[0];
+                                } else {
+                                    frame.r12 = 0;
+                                }
+
+                                next_msg.words[0]
+                            }
+                            Err(crate::cap::space::DepositCommitError::PeerGone(err)) => {
+                                crate::serial_println!(
+                                    "[SYSCALL] SYS_REPLY_RECV: chained client {} expired before commit; dropping chain: {}",
+                                    next_idx,
+                                    err
+                                );
+                                scheduler::unblock_thread(tx_idx);
+                                u64::MAX
+                            }
+                            Err(err) => {
+                                crate::serial_println!(
+                                    "[SYSCALL] SYS_REPLY_RECV: chained cap deposit rejected: {}",
+                                    err.message()
+                                );
+                                let _ = crate::cap::space::with_endpoint_mut(&endpoint_cap,
+                                    |ep| ep.push_send_front(next_idx),
+                                );
+                                scheduler::unblock_thread(tx_idx);
+                                return u64::MAX;
+                            }
+                        }
+                    } else {
+                        // IPC-FASE4-corr (F-IPC4-REV-1): the entry
+                        // bound-word consult shares the CAP_SPACE hold
+                        // with the park's queue-bind -- the SYS_RECV
+                        // :959 ordering: a pending bound word resolves
+                        // the signal class and the park never binds,
+                        // so no signal can slip between the consult
+                        // and the queue push.
+                        let bound_word = {
+                            let mut space = crate::cap::space::CAP_SPACE.lock();
+                            let word = space.consume_bound_notification_word(server_idx);
+                            if word.is_none() {
                                 scheduler::with_tcb_mut(server_idx, |tcb| {
-                                    tcb.reply_owed = Some(next_idx)
+                                    tcb.state = ThreadState::BlockedOnReceive;
                                 });
-                                // C2-D3 (feature `pi-inheritance`): the
-                                // chained client now reply-waits on the
-                                // server — publish the donation. (Note:
-                                // this arm predates the 10.1 caller-side
-                                // pairing; the donation edge is recorded
-                                // explicitly and does not depend on it.)
-                                #[cfg(feature = "pi-inheritance")]
-                                scheduler::pi_note_reply_wait(next_idx, server_idx);
-                            } else {
-                                scheduler::unblock_thread(next_idx);
+                                if space.cap_usable(&endpoint_cap) {
+                                    if let Some(ep) =
+                                        space.endpoint_mut(endpoint_cap.object_ref)
+                                    {
+                                        ep.push_recv(server_idx);
+                                    }
+                                }
                             }
+                            word
+                        };
+                        if let Some(word) = bound_word {
+                            // B.10 signal-class output -- the reply leg
+                            // already committed, so the client unblocks
+                            // identically; the server resolves with the
+                            // signal word, never a bound wait.
                             scheduler::unblock_thread(tx_idx);
+                            if let Err(err) = write_notification_output_buffered_or(
+                                server_ipc_buffer_phys,
+                                frame.r14,
+                                word,
+                            ) {
+                                crate::serial_println!(
+                                    "[SYSCALL] SYS_REPLY_RECV: bound signal copyout failed: {}",
+                                    err
+                                );
+                                return SYS_ERR_IPC_COPYOUT;
+                            }
+                            return word;
+                        }
+
+                        scheduler::unblock_thread(tx_idx);
+                        if !arm_ipc_timeout_from_frame(frame, syscall_num) { ipc_timed_out(); return SYS_ERR_IPC_TIMEOUT; } scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; } if ipc_wait_cancelled() { return SYS_ERR_IPC_CANCELLED; } if ipc_reply_lost() { return SYS_ERR_IPC_REPLY_LOST; }
+                        // a-ulib-corr (F-ULIB-1-3): the wake must consume
+                        // the pending install — a producer that deposited
+                        // while we were queued committed its message under
+                        // the same hold, so word0 comes from the message,
+                        // never from the raw frame register (which still
+                        // carries SYS_REPLY_RECV itself).
+                        let resumed_idx = match scheduler::current_thread_idx() {
+                            Some(idx) => idx,
+                            None => return u64::MAX,
+                        };
+                        let pending =
+                            scheduler::with_tcb_mut(resumed_idx, |tcb| tcb.take_pending_ipc())
+                                .flatten();
+                        // IPC-FASE4-corr (F-IPC4-REV-1): the bound-signal
+                        // wake resolves the signal class -- consumed here
+                        // like SYS_RECV :1248 so a spliced server never
+                        // exits on the raw frame fallback with
+                        // ipc_notified/notification_bits left armed for
+                        // its next unrelated wait.
+                        if let Some(word) = scheduler::take_ipc_notified() {
+                            if let Err(err) = write_notification_output_buffered_or(
+                                server_ipc_buffer_phys,
+                                frame.r14,
+                                word,
+                            ) {
+                                crate::serial_println!(
+                                    "[SYSCALL] SYS_REPLY_RECV: bound signal copyout failed: {}",
+                                    err
+                                );
+                                return SYS_ERR_IPC_COPYOUT;
+                            }
+                            return word;
+                        }
+                        if let Some(pending) = pending {
+                            // 28.8 (28-rev F-1): pair iff the pending's
+                            // deposit-time class carries reply
+                            // capability — the producer's live frame
+                            // is never consulted.
+                            pair_pending_call(&pending, resumed_idx);
+                            // A pending_ipc producer was running when it
+                            // deposited — a delivered send never blocks,
+                            // and a queued sender is woken by the Received
+                            // arm that pops it. There is no waiter to
+                            // unblock here.
+                            let cap_slots = pending.cap_slots;
+                            let cap_count = pending.cap_count;
+                            let sender_tid = pending.sender_tid;
 
                             let rx_out_ptr = frame.r14;
                             if server_ipc_buffer_phys.is_some() || rx_out_ptr != 0 {
                                 if let Err(err) = write_recv_output_buffered_or(
                                     server_ipc_buffer_phys,
                                     rx_out_ptr,
-                                    next_tid,
-                                    &next_msg,
+                                    sender_tid,
+                                    &pending.message,
                                     &cap_slots,
                                     cap_count,
                                 ) {
                                     crate::serial_println!(
-                                        "[SYSCALL] SYS_REPLY_RECV chained copy_to_user failed: {}",
+                                        "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: {}",
                                         err
                                     );
                                     // ulib-r1-corr (F-ULIB-REV-1-1):
-                                    // the sibling arms' typed
-                                    // refusal — never a success
-                                    // word0 over an unwritten
-                                    // RecvOutput.
-                                    ipc_copyout_mitigate(frame, &next_msg, cap_count, &cap_slots);
+                                    // the sibling arms' typed refusal
+                                    // — never a success word0 over an
+                                    // unwritten RecvOutput.
+                                    ipc_copyout_mitigate(
+                                        frame, &pending.message, cap_count, &cap_slots,
+                                    );
                                     return SYS_ERR_IPC_COPYOUT;
                                 }
                             }
 
-                            frame.rdx = next_msg.info.label;
-                            frame.rsi = next_tid;
-                            frame.rdi = next_msg.badge;
-                            frame.r8 = if next_msg.info.length > 1 { 1 } else { 0 };
+                            frame.rdx = pending.message.info.label;
+                            frame.rsi = sender_tid;
+                            // a-ulib-corr (F-ULIB-1-1): the SENDER's
+                            // committed badge — the value the send door
+                            // stamped at deposit — never the receiver's
+                            // own cap badge.
+                            frame.rdi = pending.message.badge;
+                            frame.r8 = if pending.message.info.length > 1 {
+                                1
+                            } else {
+                                0
+                            };
                             frame.r9 = cap_count as u64;
                             if cap_count > 0 {
                                 frame.r12 = cap_slots[0];
                             } else {
                                 frame.r12 = 0;
                             }
-
-                            next_msg.words[0]
-                        }
-                        Err(crate::cap::space::DepositCommitError::PeerGone(err)) => {
-                            crate::serial_println!(
-                                    "[SYSCALL] SYS_REPLY_RECV: chained client {} expired before commit; dropping chain: {}",
-                                    next_idx,
-                                    err
-                                );
-                            scheduler::unblock_thread(tx_idx);
-                            u64::MAX
-                        }
-                        Err(err) => {
-                            crate::serial_println!(
-                                "[SYSCALL] SYS_REPLY_RECV: chained cap deposit rejected: {}",
-                                err.message()
-                            );
-                            let _ = crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
-                                ep.push_send_front(next_idx)
-                            });
-                            scheduler::unblock_thread(tx_idx);
-                            return u64::MAX;
-                        }
-                    }
-                } else {
-                    scheduler::with_tcb_mut(server_idx, |tcb| {
-                        tcb.state = ThreadState::BlockedOnReceive;
-                    });
-                    crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
-                        ep.push_recv(server_idx);
-                    });
-
-                    scheduler::unblock_thread(tx_idx);
-                    if !arm_ipc_timeout_from_frame(frame, syscall_num) {
-                        ipc_timed_out();
-                        return SYS_ERR_IPC_TIMEOUT;
-                    }
-                    scheduler::block_current(ThreadState::BlockedOnReceive);
-                    if ipc_timed_out() {
-                        return SYS_ERR_IPC_TIMEOUT;
-                    }
-                    if ipc_object_destroyed() {
-                        return SYS_ERR_OBJECT_DESTROYED;
-                    }
-                    if ipc_wait_cancelled() {
-                        return SYS_ERR_IPC_CANCELLED;
-                    }
-                    if ipc_reply_lost() {
-                        return SYS_ERR_IPC_REPLY_LOST;
-                    }
-                    // a-ulib-corr (F-ULIB-1-3): the wake must consume
-                    // the pending install — a producer that deposited
-                    // while we were queued committed its message under
-                    // the same hold, so word0 comes from the message,
-                    // never from the raw frame register (which still
-                    // carries SYS_REPLY_RECV itself).
-                    let resumed_idx = match scheduler::current_thread_idx() {
-                        Some(idx) => idx,
-                        None => return u64::MAX,
-                    };
-                    let pending =
-                        scheduler::with_tcb_mut(resumed_idx, |tcb| tcb.take_pending_ipc())
-                            .flatten();
-                    if let Some(pending) = pending {
-                        // 28.8 (28-rev F-1): pair iff the pending's
-                        // deposit-time class carries reply
-                        // capability — the producer's live frame
-                        // is never consulted.
-                        pair_pending_call(&pending, resumed_idx);
-                        // A pending_ipc producer was running when it
-                        // deposited — a delivered send never blocks,
-                        // and a queued sender is woken by the Received
-                        // arm that pops it. There is no waiter to
-                        // unblock here.
-                        let cap_slots = pending.cap_slots;
-                        let cap_count = pending.cap_count;
-                        let sender_tid = pending.sender_tid;
-
-                        let rx_out_ptr = frame.r14;
-                        if server_ipc_buffer_phys.is_some() || rx_out_ptr != 0 {
-                            if let Err(err) = write_recv_output_buffered_or(
-                                server_ipc_buffer_phys,
-                                rx_out_ptr,
-                                sender_tid,
-                                &pending.message,
-                                &cap_slots,
-                                cap_count,
-                            ) {
-                                crate::serial_println!(
-                                    "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: {}",
-                                    err
-                                );
-                                // ulib-r1-corr (F-ULIB-REV-1-1):
-                                // the sibling arms' typed refusal
-                                // — never a success word0 over an
-                                // unwritten RecvOutput.
-                                ipc_copyout_mitigate(
-                                    frame,
-                                    &pending.message,
-                                    cap_count,
-                                    &cap_slots,
-                                );
-                                return SYS_ERR_IPC_COPYOUT;
-                            }
-                        }
-
-                        frame.rdx = pending.message.info.label;
-                        frame.rsi = sender_tid;
-                        // a-ulib-corr (F-ULIB-1-1): the SENDER's
-                        // committed badge — the value the send door
-                        // stamped at deposit — never the receiver's
-                        // own cap badge.
-                        frame.rdi = pending.message.badge;
-                        frame.r8 = if pending.message.info.length > 1 {
-                            1
+                            pending.message.words[0]
                         } else {
-                            0
-                        };
-                        frame.r9 = cap_count as u64;
-                        if cap_count > 0 {
-                            frame.r12 = cap_slots[0];
-                        } else {
-                            frame.r12 = 0;
+                            // A frame-completed delivery wrote the wake
+                            // result directly into the frame — return what
+                            // the frame carries (the sibling arms do the
+                            // same).
+                            unsafe { core::ptr::read_volatile(&frame.rax) }
                         }
-                        pending.message.words[0]
-                    } else {
-                        // A frame-completed delivery wrote the wake
-                        // result directly into the frame — return what
-                        // the frame carries (the sibling arms do the
-                        // same).
-                        unsafe { core::ptr::read_volatile(&frame.rax) }
                     }
-                }
             } else {
                 // IPC-FASE1 rule 3: a buffered server's receive
                 // refuses each queued sender its window cannot hold.
@@ -5546,16 +5806,41 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     usize,
                     { crate::sched::scheduler::MAX_THREADS },
                 > = heapless::Vec::new();
+                // IPC-FASE4-corr (F-IPC4-REV-1): the entry
+                // bound-word consult is the receive's first leg
+                // under the same hold -- the SYS_RECV :959 ordering.
+                let mut bound_word: Option<u64> = None;
                 let result = {
                     let mut space = crate::cap::space::CAP_SPACE.lock();
-                    space.ipc_endpoint_recv_window_checked(
-                        endpoint_cap.object_ref,
-                        server_idx,
-                        &mut refused_senders,
-                    )
+                    bound_word = space.consume_bound_notification_word(server_idx);
+                    if bound_word.is_some() {
+                        None
+                    } else {
+                        space.ipc_endpoint_recv_window_checked(
+                            endpoint_cap.object_ref,
+                            server_idx,
+                            &mut refused_senders,
+                        )
+                    }
                 };
                 for refused_idx in refused_senders.iter().copied() {
                     scheduler::unblock_thread(refused_idx);
+                }
+                if let Some(word) = bound_word {
+                    // B.10 signal-class output -- a pending bound word
+                    // resolves the syscall before any park.
+                    if let Err(err) = write_notification_output_buffered_or(
+                        server_ipc_buffer_phys,
+                        frame.r14,
+                        word,
+                    ) {
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_REPLY_RECV: bound signal copyout failed: {}",
+                            err
+                        );
+                        return SYS_ERR_IPC_COPYOUT;
+                    }
+                    return word;
                 }
                 match result {
                     Some(ReceiveResult::Received {
@@ -5704,6 +5989,25 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         let pending =
                             scheduler::with_tcb_mut(resumed_idx, |tcb| tcb.take_pending_ipc())
                                 .flatten();
+                        // IPC-FASE4-corr (F-IPC4-REV-1): the bound-signal
+                        // wake resolves the signal class -- consumed here
+                        // like SYS_RECV :1248 so a spliced server never
+                        // exits on the raw frame fallback with
+                        // ipc_notified/notification_bits left armed.
+                        if let Some(word) = scheduler::take_ipc_notified() {
+                            if let Err(err) = write_notification_output_buffered_or(
+                                server_ipc_buffer_phys,
+                                frame.r14,
+                                word,
+                            ) {
+                                crate::serial_println!(
+                                    "[SYSCALL] SYS_REPLY_RECV: bound signal copyout failed: {}",
+                                    err
+                                );
+                                return SYS_ERR_IPC_COPYOUT;
+                            }
+                            return word;
+                        }
                         if let Some(pending) = pending {
                             // 28.8 (28-rev F-1): pair iff the pending's
                             // deposit-time class carries reply capability —

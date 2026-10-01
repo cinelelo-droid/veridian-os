@@ -60,8 +60,10 @@ fn shmem_srv_wait(notif_cptr: u64) -> u64 {
 
 #[inline(never)]
 #[unsafe(link_section = ".shmem_srv.text")]
-fn shmem_srv_signal(notif_cptr: u64, bits: u64) -> u64 {
-    shmem_srv_syscall(SYS_SIGNAL, notif_cptr, bits, 0, 0, 0)
+fn shmem_srv_signal(notif_cptr: u64) -> u64 {
+    // IPC-FASE4: the kernel ORs the cap's own badge — the parent
+    // minted this slot-11 copy with badge 0x1234.
+    shmem_srv_syscall(SYS_SIGNAL, notif_cptr, 0, 0, 0, 0)
 }
 
 #[inline(never)]
@@ -93,8 +95,8 @@ fn shmem_server_main() -> ! {
         }
 
         // Signal parent back
-        // SHMEM_NOTIF_C2P_SLOT = 11
-        let _ = shmem_srv_signal(11, 0x1234);
+        // SHMEM_NOTIF_C2P_SLOT = 11 — badged 0x1234 at the mint.
+        let _ = shmem_srv_signal(11);
     }
 }
 

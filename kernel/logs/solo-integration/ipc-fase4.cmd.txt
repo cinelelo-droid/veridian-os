@@ -1,0 +1,98 @@
+# Lane ipc-fase4-bound-notifications — gate log
+# TIMESTAMP: 2026-09-30 (UTC, session window)
+# RUNNER:    devin worktree lane impl-ipc-fase4 @ /home/ubuntu/repos/veridian-os
+# BASE:      origin/wave1-integration @ 543a394fd
+# BRANCH:    feat/ipc-fase4
+# COMMITS:   4dcbaed4b (single lane commit)
+# SCOPE:     kernel/src/{cap/space.rs,ipc/notification.rs,sched/{tcb,scheduler}.rs,
+#            syscall/{abi,helpers,mod}.rs}; shared/src/{syscall_abi,slot_layout}.rs;
+#            libveridian; all userland signal() callers; ipc-model (model+explore+loom);
+#            r01a-host r_ipc_fase4 + lib.rs admits; docs/{adr,tracku,ring0};
+#            conformance manifest; TRACK-U END row; this sidecar.
+# Worktree: /home/ubuntu/repos/veridian-os  Branch: feat/ipc-fase4
+# Base: origin/wave1/integration
+#
+# Canonical gates (same 5 as fase3, no kani gate):
+#
+#   1. cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+#        cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+#   2. bash tools/check-abi-freeze.sh            (run at repo root)
+#   3. cargo check -p veridian-kernel --target x86_64-unknown-none
+#        (from repo root; build-std toolchain pinned by rust-toolchain.toml)
+#   4. cd /tmp && cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/ipc-model/Cargo.toml
+#   5. cd /tmp && RUSTFLAGS="--cfg loom" cargo test --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/ipc-model/Cargo.toml --features loom
+#
+# ------------------------------------------------------------------
+# RESULTS (verbatim tails):
+#
+# [gate 4 — ipc-model, std]
+#   test result: ok. 29 passed; 0 failed; 1 ignored
+#
+# [gate 5 — ipc-model, loom]
+#   test result: ok. 34 passed; 0 failed; 1 ignored; finished in ~356s
+#   (loom_bound_signal_vs_queue_interleavings_hold is the long leg)
+#
+# [gate 2 — abi-freeze]  PASS (amendment + manifest rebake; record row ipc-fase4)
+#
+# [gate 3 — cargo check -p veridian-kernel --target x86_64-unknown-none]
+#   Finished — 0 errors (warnings only, all pre-existing)
+#
+# [gate 1 — r01a-host full suite]  SEE BELOW
+#
+# Module pin: r_ipc_fase4 — 21 tests (14 green run; final count below).
+#
+# EXPECTED-RED CLASSIFICATION (all anticipated, none chased):
+#   (a) mechanical census drift — kernel/src recount live 160_789 LoC /
+#       248 files vs pinned; cap/space.rs 16_562; TRACK-U `| ` rows 557
+#       vs 556 (+1 = this lane's END row); SYS_* names 129; dispatch
+#       member/cell pins; sibling-lane END-position asserts.
+#   (b) semantic shapes revoked by this phase —
+#       `signal(cptr, bits)` two-arg caller-bit shape; `LAPSE_BAND_FLOOR`
+#       re-pointed to SYS_ERR_NOTIFICATION_UNBADGED; notification
+#       `signal()` OR-from-RSI path.
+#   (c) TEST_LOCK poison victims downstream of (b) panics — verified
+#       standalone-green.
+#
+# FINAL GATE OUTPUTS:
+#   <filled at push time>
+#   r_ipc_fase4 module: 21 passed / 0 failed / 0 ignored / 8011 filtered
+#   full suite:         7574 passed / 439 failed / 19 ignored / 10.99s
+#   abi-freeze: PASS (amendment-backed drift 2 rows / 1 marker; frozen surface
+#                     identical to committed manifest, provenance walk empty)
+#   cargo check: Finished dev profile, 0 errors (549 warnings, all pre-existing)
+#
+# NOTABLE RED VERDICTS (checked individually):
+#   r_ipc_audit1::f_ipc_1_8_cancel_consume_lacks_unlink — REVOKED SHAPE:
+#     the cancel-consume outrank guard verbatim substring gained
+#     `|| entry.tcb.ipc_notified` (a notified waiter carries commit
+#     evidence — the bound word is deposited, so the wait outranks
+#     cancellation like pending_ipc/reply_thread). Semantics extended,
+#     never weakened; Re-aim belongs to a corr lane.
+#   r_cnode_gates::ipc_doors_and_deposit_gates — PRE-EXISTING RED at lane
+#     head: pin asserts `delivered[index] = Some(cap.clone())` inside
+#     `deposit_ipc_caps_reply_transactional`, but that fn is a 372-char
+#     delegator since IPC-FASE3; the verbatim line lives in
+#     `deposit_ipc_caps_plan_leg`. Untouched by this lane (diff verified).
+#   r_ipc_rev1::rev1_f_ipc_1_10_1_11_noncall_gate_and_dead_arm —
+#     PRE-EXISTING RED at lane head: merge-note census cells
+#     (`if tx_frame.rax != SYS_CALL` count 0 vs 1 etc.) drifted by earlier
+#     waves; those lines are unchanged by this lane's diff.
+#   All sibling-lane bookkeeping/census pins (r_ipc_fase{0..3},
+#   r_corr_ipc_fase*, r_rev_ipc_fase*, tracker census, END-row asserts)
+#   red by the standing successor-admits drift class.
+#
+# MERGE-DAY RE-DERIVATION (union merge of wave1/integration @ fc9d5cbb —
+# w10-guest-tick + w12-virtio-net chains landed mid-lane):
+#   merge commit ac6e5e2ae — 4 conflicts resolved by unique-row union:
+#   lib.rs END decls (theirs then mine at END), TRACK-U END rows
+#   (theirs then mine; ipc-fase3-corr deduped to the merged 21-testes
+#   truth), ABI-FREEZE §13 (theirs then mine), manifest rebaked via
+#   the gated --amend path.
+#   Post-merge gates at merged tip:
+#     r_ipc_fase4 module: 21 passed / 0 failed / 8098 filtered
+#     full suite:         7673 passed / 427 failed / 19 ignored / 12.30s
+#     abi-freeze:         PASS (24 drifted rows covered by 1 marker,
+#                         bound proof @4dcbaed4b, provenance walk empty)
+#     cargo check:        Finished, 0 errors
+#     ipc-model std:      29 passed / 0 failed / 1 ignored / 37.26s
+#     ipc-model loom:     34 passed / 0 failed / 1 ignored / 365.05s

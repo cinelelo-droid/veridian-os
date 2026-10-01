@@ -132,8 +132,10 @@ fn console_srv_wait(notif_cptr: u64) -> u64 {
 
 #[inline(never)]
 #[unsafe(link_section = ".console_srv.text")]
-fn console_srv_signal(notif_cptr: u64, bits: u64) -> u64 {
-    console_srv_syscall(SYS_SIGNAL, notif_cptr, bits, 0, 0, 0)
+fn console_srv_signal(notif_cptr: u64) -> u64 {
+    // IPC-FASE4: the kernel ORs the cap's own badge — the parent
+    // minted this slot-11 copy with badge 0x1.
+    console_srv_syscall(SYS_SIGNAL, notif_cptr, 0, 0, 0, 0)
 }
 
 #[inline(never)]
@@ -387,7 +389,7 @@ fn console_server_main() -> ! {
         }
 
         if signaled_shell {
-            let _ = console_srv_signal(11, 0x1);
+            let _ = console_srv_signal(11);
         }
 
         while let Some(c_val) = con_shmem_pop(shell_c2p) {

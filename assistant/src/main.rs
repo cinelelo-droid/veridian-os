@@ -1837,7 +1837,7 @@ fn mbx_call(req: &[u64; 8]) -> u64 {
     unsafe {
         SVC_REQ_MBX = *req;
     }
-    let _ = signal(SVC_REQ_N, 1);
+    let _ = signal(SVC_REQ_N);
     let _ = wait(SVC_RSP_N);
     unsafe { SVC_RSP_MBX[0] }
 }
@@ -3487,14 +3487,14 @@ extern "C" fn provider_server() -> ! {
                 SVC_RSP_MBX =
                     [assist_reply(ac::ASSIST_OP_ACK, 0), 0, 0, 0, 0, 0, 0, 0];
             }
-            let _ = signal(SVC_RSP_N, 1);
+            let _ = signal(SVC_RSP_N);
             break;
         }
         let reply = dispatch(MBX_TID, &req);
         unsafe {
             SVC_RSP_MBX = [reply, 0, 0, 0, 0, 0, 0, 0];
         }
-        let _ = signal(SVC_RSP_N, 1);
+        let _ = signal(SVC_RSP_N);
     }
 
     // ── Phase B: the registered door, forever — reply-bound ──

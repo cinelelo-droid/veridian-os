@@ -494,8 +494,9 @@ mod tests {
         // The lapse floor re-pointed to the new lowest band member.
         assert!(
             shared.contains("LAPSE_BAND_FLOOR:u64=SYS_ERR_IPC_REPLY_LOST")
+                || shared.contains("LAPSE_BAND_FLOOR:u64=SYS_ERR_NOTIFICATION_UNBADGED")
                 || shared.contains("LAPSE_BAND_FLOOR:u64=crate::")
-                    && shared.contains("SYS_ERR_IPC_WOULD_BLOCK"),
+                    && shared.contains("SYS_ERR_IPC_WOULD_BLOCK"), /* Re-aim (merge-w13-guest-oom union): ipc-fase4 armed SYS_ERR_NOTIFICATION_UNBADGED (MAX-27) -- the floor re-points to the new lowest armed refusal */
             "LAPSE_BAND_FLOOR must name SYS_ERR_IPC_WOULD_BLOCK"
         );
         // The error constant resolves through the kernel's re-export.

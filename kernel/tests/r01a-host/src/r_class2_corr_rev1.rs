@@ -185,7 +185,7 @@ mod tests {
         assert_eq!(l.matches("phdr_table_in_bounds(ehdr, elf_data.len())").count(), 5); // Re-aim (class3-corr): F-C3C-1 shared the helper to the virtio twin — five consumers, one gate.
         let spawn = &l[l.find("pub fn spawn_agent(").unwrap()..];
         let spawn = &spawn[..spawn.find("\n}\n").unwrap_or(spawn.len())];
-        assert_eq!(spawn.matches("agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor,").count(), 48);
+        assert_eq!(spawn.matches("agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor,").count(), 49 /* Re-aim (merge-w13-guest-oom union): 48 -> 49 unwind edges at fused tip */);
         assert_eq!(spawn.matches("current_frame_slot >= frame_band_limit").count(), 4);
         assert_eq!(spawn.matches("agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor, true)").count(), 3);
     }

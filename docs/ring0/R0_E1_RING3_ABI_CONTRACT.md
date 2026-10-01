@@ -111,15 +111,17 @@ error in the reserved band `u64::MAX-1 ..= u64::MAX-26`: /* Re-aim (ipc-fase3): 
 | `MAX-23` | `SYS_ERR_IRQ_DENIED` | `SYS_IRQ_CONTROL`: cap/authority/registry refusal — control cap not an Interrupt cap or missing GRANT, dead CDT edge, `line` outside the control cap's encoded range, notification cap wrong type or missing WRITE, occupied `out_slot`, registry/dedupe failure, or IOAPIC RTE programming failure. |
 | `MAX-24` | `SYS_ERR_IRQ_BOUND` | `SYS_IRQ_CONTROL`: the line is already bound — `BOUND_INTERRUPTS` holds a non-MSI binding on `line = vector - 32`. |
 | `MAX-25` | `SYS_ERR_IPC_WOULD_BLOCK` | IPC Fase 2 (ADR-IPC-FASE2): a `SYS_NBSEND`/`SYS_NBRECV` non-blocking poll found no deliverable peer — the caller was never queued, stamped, or armed. **Distinct from `SYS_ERR_IPC_TIMEOUT`** (which implies a blocked wait was dequeued); a would-block resolution is the poll's normal empty-queue answer, not a wake class. Renumbered `MAX-21` → `MAX-25` at corr-ipc-fase2 — `MAX-21..24` is the fused `SYS_ERR_IRQ_*` band (F-IPC2-REV-1). |
-| `MAX-26` | `SYS_ERR_IPC_REPLY_LOST` | IPC Fase 3 (ADR-IPC-FASE3): the caller's reply debt died before a reply was committed — the server was suspended, deleted, torn down by `SYS_PROCESS_EXIT` or `SYS_TCB_FAULT_REPLY`, or its reply channel died to a fault teardown while the client sat in `BlockedOnReply`. The client wakes with this code on its `SYS_CALL` resume path — **distinct from `SYS_ERR_IPC_CANCELLED`** (the caller's own wait revoked by suspend) **and `SYS_ERR_OBJECT_DESTROYED`** (the rendezvous object died): here the *reply peer* died. New `LAPSE_BAND_FLOOR`. |
+| `MAX-26` | `SYS_ERR_IPC_REPLY_LOST` | IPC Fase 3 (ADR-IPC-FASE3): the caller's reply debt died before a reply was committed — the server was suspended, deleted, torn down by `SYS_PROCESS_EXIT` or `SYS_TCB_FAULT_REPLY`, or its reply channel died to a fault teardown while the client sat in `BlockedOnReply`. The client wakes with this code on its `SYS_CALL` resume path — **distinct from `SYS_ERR_IPC_CANCELLED`** (the caller's own wait revoked by suspend) **and `SYS_ERR_OBJECT_DESTROYED`** (the rendezvous object died): here the *reply peer* died. |
+| `MAX-27` | `SYS_ERR_NOTIFICATION_UNBADGED` | IPC Fase 4 (ADR-IPC-FASE4): `SYS_SIGNAL` on a Notification cap whose `badge == 0` — signals are authenticated by the cap's badge, and a zero badge can never produce a distinguishable word, so the call refuses before any state moves. The cap stays valid for `SYS_WAIT`/mint/bind — only the signal leg is gated. New `LAPSE_BAND_FLOOR`. |
 
-`u64::MAX-27` and below are **free/reserved** — not allocated. New error /* Re-aim (ipc-fase3): REPLY_LOST armed at MAX-26 */
+`u64::MAX-28` and below are **free/reserved** — not allocated. New error /* Re-aim (ipc-fase4): UNBADGED armed at MAX-27 */
 codes are ABI amendments (R-22-2 / A-20-1 discipline): they require
 architect review, never a silent allocation. The `SYS_ERR_IPC_CANCELLED`
 row was allocated by a-sch-corr (A-SCH-1-1); `SYS_ERR_IPC_NO_RECV_SLOTS`
 by IPC Fase 1 (ADR `docs/adr/IPC-FASE1.md`); `SYS_ERR_IPC_WOULD_BLOCK`
 by IPC Fase 2 (ADR `docs/adr/IPC-FASE2.md`); `SYS_ERR_IPC_REPLY_LOST`
-by IPC Fase 3 (ADR `docs/adr/IPC-FASE3.md`). The `SYS_ERR_DEVICE_*` band
+by IPC Fase 3 (ADR `docs/adr/IPC-FASE3.md`); `SYS_ERR_NOTIFICATION_UNBADGED`
+by IPC Fase 4 (ADR `docs/adr/IPC-FASE4.md`). The `SYS_ERR_DEVICE_*` band
 was allocated by Phase 23.3 (ADR-0011); the `SYS_ERR_MSI_*` band by
 Phase 36 (A-36-2 — the kernel and shared twins carry it since Phase
 36.3); the `SYS_ERR_IRQ_*` band by A-EXP-IRQ-1.
@@ -159,7 +161,7 @@ listed.
 | 21 | `SYS_CNODE_MINT` | RDI=src_cptr, RSI=dest_cnode_cptr, RDX=dest_slot, R10=new_rights, R8=badge | 0 | src: non-Null + GRANT; dest: CNode+WRITE; slot empty; `new_rights` masked by source rights; badge semantics per §7. **Ownership gate (R0.8 §1.4):** device-resource caps mint only within the owning root's CSpace; `Authority` caps non-delegable |
 | 22 | `SYS_CNODE_MOVE` | RDI=src_cptr, RSI=dest_cnode_cptr, RDX=dest_slot | 0 | src: non-Null + GRANT; dest: CNode+WRITE; slot empty; source slot cleared. **Ownership gate (R0.8 §1.4):** same as COPY/MINT — device-resource caps stay inside the owning root's CSpace; `Authority` caps non-delegable |
 | 23 | `SYS_CNODE_REVOKE` | RDI=tgt_cptr | 0 or `SYS_ERR_RECLAIM_RETAINED` | target: any valid cptr in caller's root; CDT subtree invalidated; authority removed first, reclaim best-effort |
-| 24 | `SYS_SIGNAL` | RDI=notif_cptr, RSI=bits | 0 | Notification+WRITE |
+| 24 | `SYS_SIGNAL` | RDI=notif_cptr, RSI=**ignored** (IPC Fase 4 — the word the kernel ORs is the *cap's own `badge`*, never a caller-supplied value) | 0; `SYS_ERR_NOTIFICATION_UNBADGED` when `badge == 0` | Notification+WRITE + `badge != 0` |
 | 25 | `SYS_WAIT` | RDI=notif_cptr | pending word (consume-and-clear); blocks if zero; **no timeout** | Notification+READ |
 | 26 | `SYS_TCB_SET_FAULT_HANDLER` | RDI=tcb_cptr, RSI=ep_cptr | 0 | Tcb+WRITE, bound, isolation; Endpoint+WRITE; stored cap is generation-exact and revalidated per use |
 | 27 | `SYS_TCB_FAULT_REPLY` | RDI=tcb_cptr, RSI=action, RDX/R10/R8/R9/R12 per action | 0 | Tcb+WRITE, bound, isolation; see §6 |
@@ -248,7 +250,8 @@ door claims the same refusal class as 67–69; the `u64::MAX` tail
 owns only genuinely undeclared numbers). Row 88 is armed —
 `SYS_IRQ_CONTROL` claims it (A-EXP-IRQ-1), declared at the merged tip /* Re-aim (corr-ipc-fase2): the sibling lane's reservation landed */;
 row 91 is armed — `SYS_REPLY` claims it (IPC Fase 3, ADR
-`docs/adr/IPC-FASE3.md`).
+`docs/adr/IPC-FASE3.md`); row 92 is armed — `SYS_TCB_BIND_NOTIFICATION`
+claims it (IPC Fase 4, ADR `docs/adr/IPC-FASE4.md`). /* Re-aim (ipc-fase4): row 92 armed */
 
 ### 3.6 Explicit register-deviation list (vs the base RDI/RSI/RDX/R10/R8 pattern)
 
@@ -354,6 +357,37 @@ matrix, and GCP-6 indeterminate-revoke behavior are contract, not options.
     slowpath; replies carrying extra words or caps resolve on the
     slowpath on row 34 too (the REPLY_RECV fastpath stays gated to
     `R10`=`R9`=`R15`=0, serving word0+label replies only). /* Re-aim (ipc-fase3): row 91 armed; fastpath bound honest */
+21. `SYS_TCB_BIND_NOTIFICATION` (row 92, IPC Fase 4): `RDI=tcb_cptr`
+    (Tcb+WRITE, bound, isolation — the `SYS_TCB_SET_IPC_BUFFER` door
+    verbatim), `RSI=notif_cptr` (Notification+READ; `0` = unbind).
+    Binds the target thread to the notification 1:1 — the pairing
+    installs atomically under one `CAP_SPACE -> THREADS[target]` hold
+    (`Notification.bound_tcb` ↔ `Tcb.bound_notification`), refused
+    (`u64::MAX`) while the target has a live `blocked_on`, is `dying`/
+    `Suspended`, is already bound to another notification, or the
+    notification is already bound to another thread. Unbind clears
+    both sides when the pairing still matches. Refusals are `u64::MAX`,
+    not typed — same class as the SET_IPC_BUFFER door.
+22. **Signal delivery into a RECV-blocked bound thread** (IPC Fase 4):
+    when a `SYS_SIGNAL` consult finds the notification's `bound_tcb`
+    thread blocked in `BlockedOnReceive` on an endpoint (generation +
+    `blocked_on` identity + `reply_thread.is_none()` + clean wait
+    flags all rechecked under the same `CAP_SPACE` hold as the word
+    OR), the thread is spliced out of that endpoint's queue by the
+    standing `remove_thread` identity machinery and wakes with the
+    **signal-class output**: `RAX`=word, `out_sender_tid = u64::MAX`
+    (no thread sent it), `out_badge`=word, `out_label`=0,
+    `out_length`=1, `out_words[0]`=word, `out_extra_caps_count`=0.
+    The sender-tid `u64::MAX` sentinel is the receiver's
+    signal-vs-message discriminator. The bound consult runs before
+    the notification's own wait-queue pop; a runnable, send-blocked,
+    reply-bound, or suspended bound thread is skipped and the signal
+    falls through to the queue/accumulate path. A pending bound word
+    is also consumed at `SYS_RECV` entry — the call returns the
+    signal-class output without ever enqueueing.
+    `SYS_INTERRUPT_BIND`/`SYS_IRQ_CONTROL` badge handling is unchanged
+    (badge nonzero at bind, `SYS_ERR_IRQ_BADGE` on 0 — decision A
+    rule 4's IRQ clause was already satisfied). /* Re-aim (ipc-fase4): bound notifications + authenticated badge bits */
 
 ## 4. Capability object types and rights
 
@@ -502,16 +536,30 @@ Three syscalls + the exception-delivery path
 
 ## 7. Notification model
 
-- **`SYS_SIGNAL(notif, bits)`** — Notification+WRITE. `word |= bits`;
-  if the accumulated word is non-zero and a waiter is queued, the head
-  waiter receives the entire accumulated word and the word is cleared
-  (atomic signal-and-consume, one `CAP_SPACE` hold — a signal wakes at
-  most **one** waiter). A `bits=0` signal is a no-op wake-wise.
+- **`SYS_SIGNAL(notif)`** — Notification+WRITE **with `badge != 0`**
+  (IPC Fase 4): the kernel ORs the cap's `badge` into `word`; RSI is
+  ignored. A `badge == 0` cap fails `SYS_ERR_NOTIFICATION_UNBADGED`
+  (`MAX-27`) before any state moves — signal bits are *authenticated*
+  (they prove which cap fired), not caller-supplied. If the
+  accumulated word is non-zero and a waiter is queued — or the
+  notification's bound thread is `BlockedOnReceive` on an endpoint —
+  exactly one waiter receives the entire accumulated word and the
+  word is cleared (atomic signal-and-consume, one `CAP_SPACE` hold —
+  a signal wakes at most **one** waiter). The bound-thread consult
+  runs first (item 22); the wait-queue pop is the fallback leg.
 - **`SYS_WAIT(notif)`** — Notification+READ. If `word≠0`, returns it and
   clears it (non-blocking consume). Otherwise blocks in
   `BlockedOnNotification` until a signal delivers the accumulated word
   via RAX. **No timeout parameter** (no R15). Wake-by-destroy returns
   `SYS_ERR_OBJECT_DESTROYED`.
+- **`SYS_TCB_BIND_NOTIFICATION(tcb, notif)`** (row 92) — Tcb+WRITE
+  bound+isolation target, Notification+READ (or 0 to unbind). A bound
+  thread that blocks in `SYS_RECV` stays sensitive to signals: a
+  signal delivered while it is queued on the endpoint removes it and
+  reports the signal class on the `RecvOutput` (item 22). The binding
+  survives suspend/resume (a cancelled wait re-arms on the next RECV);
+  TCB delete and notification destroy clear both halves of the
+  pairing under their standing teardown holds.
 - **`SYS_INTERRUPT_BIND(irq_cap, notif_cap, badge)`** — Interrupt+READ,
   Notification+WRITE, badge in RDX. Binds the IRQ named by the cap's
   range start to the notification. The binding retains the **full
@@ -538,9 +586,12 @@ Three syscalls + the exception-delivery path
   slot** — edge semantics (a delivery consumed, the binding ready to
   fire again); the singleton rule is verbatim (A-36-2).
 - Driver-facing signalers: IRQ bindings (badge bits) and any
-  Notification+WRITE holder. `SYS_SIGNAL` never wakes
-  endpoint-blocked threads; `SYS_SEND` never wakes
-  notification-blocked threads — the two wait classes are disjoint.
+  Notification+WRITE holder with `badge != 0`. `SYS_SIGNAL` wakes an
+  endpoint-RECV-blocked thread **only** through the bound-notification
+  pairing (item 22 — IPC Fase 4); it never wakes a send-blocked,
+  reply-bound, or non-bound endpoint waiter; `SYS_SEND` never wakes
+  notification-blocked threads — outside the bound pairing the two
+  wait classes stay disjoint.
 
 ## 8. Capability lifecycle (Ring-3 view)
 
