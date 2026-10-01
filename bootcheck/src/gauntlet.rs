@@ -1361,7 +1361,7 @@ fn reg_doomed_client_entry() -> ! {
             inout("r12") 0u64 => _,
             inout("r13") 0u64 => _,
             inout("r14") &mut out as *mut RecvOutput as u64 => _,
-            inout("r15") 50_000u64 => _, // IPC deadline (us) — fires mid reply-wait
+            inout("r15") libveridian::syscalls::ipc_deadline_after(50_000u64) => _, // IPC deadline (us) — fires mid reply-wait
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
@@ -1405,7 +1405,7 @@ fn reg_lookup_call(out: &mut RecvOutput, timeout_us: u64) -> u64 {
             inout("r12") 0u64 => _,
             inout("r13") 0u64 => _,
             inout("r14") out as *mut RecvOutput as u64 => _,
-            inout("r15") timeout_us => _,
+            inout("r15") libveridian::syscalls::ipc_deadline_after(timeout_us) => _,
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)

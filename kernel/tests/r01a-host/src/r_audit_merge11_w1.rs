@@ -227,7 +227,7 @@ mod tests {
 
         // Uncontested census cells hold at merged truth.
         for (path, want) in [
-            ("pm/src/spawn_door.rs", 1_306),
+            ("pm/src/spawn_door.rs", 1_307 /* Re-aim (ipc-fase5): +1 — r15 instant derivation */),
             ("pm/src/spawn_pool.rs", 400), /* Re-aim (merge-w13-guest-oom union): spawn_pool 397 -> 400 at fused tip */
             ("registry/src/main.rs", 794),
             ("user/echo/src/main.rs", 149),
@@ -239,7 +239,7 @@ mod tests {
         // walks 550->571 across the named batch; +1 this lane.
         let rows = track.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
-            rows, 576, /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): TRACK-U rows 572 -> 573 (+1 ipc-fase4 chain END row at fused tip) */ /* Re-aim (audit-merge-11-w1): +1 END row -> 572 */
+            rows, 581 /* Re-aim (merge-corr-ipc-fase5): fused-tip rows recount — 573 ∪ w13-guest-oom union 576 */, /* Re-aim (ipc-fase5): +1 END row -> 573 */ /* Re-aim (audit-merge-11-w1): +1 END row -> 572 */
             "TRACK-U |-row census drifted"
         );
 
@@ -261,7 +261,7 @@ mod tests {
             .sum();
         assert_eq!(
             total,
-            6_984, /* Re-aim (merge-w13-guest-oom union 2): 6_971 -> 6_984 -- loader union recount +13 */ /* Re-aim (merge-w13-guest-oom union): 6_961 -> 6_971 -- w13-guest-oom chain fused */ /* Re-aim (audit-merge-11-w1): init/src live recount at fused tip (asserted literal 6,841 drifted +120 by ipc-fase4/w13-self-ipi growth -- expected-red drift, classified not chased) */
+            6_985 /* Re-aim (merge-corr-ipc-fase5): fused-tip init/src recount — 6_962 ∪ w13 union 6_984 */, /* Re-aim (ipc-fase5): +1 — pm_delegation r15-leg comment line */ /* Re-aim (merge-w13-guest-oom union 2): 6_971 -> 6_984 */ /* Re-aim (audit-merge-11-w1): init/src live recount at fused tip (asserted literal 6,841 drifted +120 by ipc-fase4/w13-self-ipi growth -- expected-red drift, classified not chased) */
             "init/src live LoC recount drifted"
         );
 

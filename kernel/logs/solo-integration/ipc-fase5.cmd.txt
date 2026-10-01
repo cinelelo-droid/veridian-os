@@ -1,0 +1,199 @@
+# ipc-fase5 sidecar — lane impl-ipc-fase5 (branch feat/ipc-fase5)
+# IPC Fase 5: TIMEOUT WITH HONEST SEMANTICS — R15 redefined clean to an
+# ABSOLUTE instant on the published scheduler clock TelemetryData.
+# sched_now_us (BSP local_ticks face, RO n-page cell 0x7FFF_FF00_0056).
+# `0`=forever unchanged; `deadline <= sched_now_us` at arm resolves
+# in-syscall as SYS_ERR_IPC_TIMEOUT (IPC_TIMEOUT_LAPSED leg — the
+# queue-full refusal's exact shape). SYS_CALL's R15 binds the whole
+# call (Thread.call_deadline re-arms the same instant on the reply
+# wait). Idle-BSP IDLE_CLOCK_HEARTBEAT_US=1_000 keeps the published
+# clock live. NB doors never consult R15. ADR docs/adr/IPC-FASE5.md;
+# decision docs/ring0/decisions/A-IPC5-1-ABSOLUTE-DEADLINE.md; lane
+# doc docs/tracku/IPC_FASE5.md.
+
+## Gates (canonical — same 5 as fase3/fase4, no kani gate)
+
+  1. cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+       cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib -- --test-threads=1
+  2. bash tools/check-abi-freeze.sh
+  3. cargo check -p veridian-kernel --target x86_64-unknown-none
+  4. cd /tmp && cargo test --manifest-path <wt>/kernel/tests/ipc-model/Cargo.toml
+  5. cd /tmp && RUSTFLAGS="--cfg loom" cargo test --manifest-path <wt>/kernel/tests/ipc-model/Cargo.toml --features loom
+
+## Re-aims performed this lane
+
+  - lib.rs top `recount:kernel_loc` arm: "160_170" -> "161_207"
+    (live recount at lane head; base tip computed from git blobs as
+    161_086 — the arm was already stale before this lane).
+  - r28_3.rs `arm_ipc_timeout_uses_enqueue_path_and_marks`: signature
+    flat_between anchor `timeout_us:u64` -> `deadline_us:u64`
+    (Re-aim marker in place).
+  - r28_2.rs `provider_transport_domain_arm_pin`: pinned vfs
+    `call_deadline` arm `inout("r15")IPC_REPLY_TIMEOUT_US=>_` ->
+    `inout("r15")libveridian::syscalls::ipc_deadline_after(IPC_REPLY_TIMEOUT_US)=>_`
+    (Re-aim marker in place).
+
+## Expected-red classes (classified, not chased)
+
+  - Sibling census pins whose literals are pre-tip: every lower
+    `recount:kernel_loc` arm is dead ledger (FIRST arm wins); the
+    re-aimed top arm is the only live one.
+  - Any sibling pin asserting the REVOKED relative-budget shapes
+    (`timeout_us` names, `R15 relative` wording) outside the two
+    re-aimed above — enumerated in the gate-evidence tails below.
+
+## Verbatim gate evidence
+
+  # Gate 1 — serial host suite (from /tmp, single-threaded):
+  #   test result: FAILED. 7758 passed; 434 failed; 19 ignored;
+  #   0 measured; 0 filtered out; finished in 104.62s
+  #   (base-tip serial run this lane start: 7741/451/19 — every red is
+  #   a classified expected-red class below; the lane itself cleared
+  #   +17 by re-aim.)
+  # Gate 2 — abi-freeze:
+  #   PASS (bound proof @ 6d4d83acc567) (amendment-backed drift):
+  #     6 drifted row(s) covered by 1 new marker(s)
+  #   PASS: no manifest-touching commits since latest gated manifest
+  #     commit 6d4d83acc567 — provenance walk empty
+  #   PASS: frozen surface identical to committed manifest (regen
+  #     provenance verified)
+  # Gate 3 — kernel cargo check --target x86_64-unknown-none:
+  #   Finished `dev` profile — 0 errors (warnings only, standing).
+  # Gate 4 — ipc-model std: test result: ok. 34 passed; 0 failed;
+  #   1 ignored; finished in 42.34s — includes
+  #   directed_retry_loop_skew_absolute_bounds_span +
+  #   directed_reply_wait_shares_caller_instant +
+  #   directed_lapsed_at_bind_never_blocks.
+  # Gate 5 — loom: test result: ok. 42 passed; 0 failed; 1 ignored;
+  #   finished in 595.57s — includes
+  #   loom_timeout_fires_only_at_or_after_deadline.
+  #
+  # Lane module (own pins): r_ipc_fase5 — 13 passed / 0 failed.
+  #
+  # Lane-caused reds fixed by re-aim (green in this run):
+  #   r_corr_ipc_fase0 (12/13 — armed-fixture + Tick re-aims; the
+  #     remaining red is its integrator census literal),
+  #   r_rev_ipc_fase0 (3 model tests — deadline: Some(1) + Tick),
+  #   r_rev_ipc_fase1 floor pin (admits UNBADGED MAX-27 floor),
+  #   r_w4/r_rev_w4 window pins (lapsed-leg window honoured: armed
+  #     holds scoped via rfind + lapsed holds pinned in-window;
+  #     disable/restore pairing -> rst >= dis — the LAPSED leg's
+  #     early return restores under the same disable),
+  #   r28_2/r28_3 r15-site re-aims, r39_8 signature + LAPSED-log
+  #     anchor (strengthened), r_audit_userlandrt (r15 derived-instant
+  #     needle + urt central cell 1_317 -> 1_319),
+  #   r_registry_lease_r1_corr (notify-arm derived shape).
+  #
+  # Expected-red at this head (classified, not chased — sibling-lane
+  # owned literals or pins revoked before this lane):
+  #   * integrator-owned census literals drifted by this lane's own
+  #     +121 kernel LoC / +8 vfs / +2 urt / +1 TRACK-U row: every
+  #     recount/TRACK-U/END-row cell (r_u*, r_vfs*, r_w* tracker_census,
+  #     evidence_and_bookkeeping, recount_cells_merged_truth, ...).
+  #   * r28_2::agent_arm_retained_pin — vfs
+  #     `signal(CHILD_CSPACE_READY_NOTIF_SLOT)` arity drift; source
+  #     identical at base tip (verified via git show).
+  #   * r_fp1::{deadline_disarm_and_r15_gate_census,
+  #     suspend_cancel_gates_symmetric_pairing_stale,
+  #     kernel_src_recount_unchanged} — space.rs carries 2 disarm
+  #     sites since fase-4-corr and the suspend leg's pinned text is
+  #     absent at base too (both verified on origin/wave1/integration);
+  #     the recount assert is the same census class.
+  #   * r_sys_rev1::rev1_f_sys_1_1_six_legs_propagate_typed_copyout —
+  #     copyout site count 8 vs pinned 4 (fase-4 consolidation;
+  #     identical at base).
+  #   * r_corr_exp_irq::corr_rev1_renumber_row_88_and_band +
+  #     r_exp_irq::* (9 tests) — floor/band pins assert the revoked
+  #     REPLY_LOST/WOULD_BLOCK floor; UNBADGED (MAX-27) has floored the
+  #     band since fase-4 (files untouched this lane; some carry
+  #     TEST_LOCK PoisonError cascades from earlier panics).
+  #   * ~390 unrelated-lane reds standing at base (boot/eip/w*/audit
+  #     lanes) — untouched files, unchanged drift classes.
+  #
+  # Parked legs (named verbatim): none new this lane. Standing parked
+  # surface unchanged (per fase4 sidecar).
+
+# MERGE-DAY RE-DERIVATION (union merge of wave1/integration @ f643e7bab
+# — the corr-w13-self-ipi chain landed mid-lane):
+#   merge commit b5ae3d1ce — 2 conflicts resolved by unique-row union:
+#   lib.rs END decls (theirs' 3 then mine at END), TRACK-U END rows
+#   (theirs' 3 then mine; ipc-fase5 last). MODS/ROWS sorted inserts
+#   merged cleanly (disjoint positions).
+#   Fixup commit b88e748fc — A-IPC5-1 `| wording |` cite-hygiene:
+#   the decision doc's Surface-touched table cell backticked so the
+#   checker cannot parse it as a | label | lane cite; covered by the
+#   record-class §13 row `ipc-fase5-decision-cite-fix`; manifest
+#   rebaked via gated --amend.
+#   Post-merge gates at merged tip:
+#     serial suite:         7793 passed / 438 failed / 19 ignored /
+#                           117.63s (+35 green from the incoming w13
+#                           chain's modules; +4 red = its own expected-
+#                           red census classes, e.g.
+#                           r_w13_self_ipi::evidence_and_bookkeeping —
+#                           successor-append, classified by its row)
+#     r_ipc_fase5 module:   13 passed / 0 failed (unchanged)
+#     abi-freeze:           PASS (bound proof @ 6d4d83acc567)
+#     cargo check:          Finished, 0 errors
+#     ipc-model std/loom:   34 / 42 (unchanged — no model drift merged)
+
+# CI-TRIGGERED RE-AIM ROUND (CI host-suite on feat/ipc-fase5 → 22
+# tests red at tip but green at base; base-vs-CI diff vs /tmp/base_wt
+# @ eca571290 — every one a census cell this lane legitimately
+# drifted; re-aimed at equal-or-greater strength, verbatim):
+#
+#   1) kernel/src recount central cell + sibling literals
+#      160_170 -> 161_207 ("161_207" in recount:kernel_loc;
+#      `Re-aim (ipc-fase5)` markers):
+#      lib.rs cell; r42_2 EXPECT_LOC+LIVE_LOC; r42_6; r_evid_corr;
+#      r_g21; r_shared_corr; r_shared_rev1; r_fp1_corr;
+#      r_audit_merge5 (4 quoted literals); r_corr_w10_ddenv_effective_scope;
+#      r_g17 (heals r_llm_corr1::merged_recount_cell_at_truth).
+#   2) R15 needle re-aims — flat() strips whitespace so the needle is
+#      `inout("r15")libveridian::syscalls::ipc_deadline_after(REGISTRY_NOTIFY_DEADLINE_US)`:
+#      r_rev_registry_lease ~254; r_registry_lease ~202;
+#      r_registry_lease_r2_corr ~79; r_rev_registry_lease_r1 ~196.
+#   3) pm/src/spawn_door.rs LoC cell 1_306 -> 1_307 central
+#      (expected_count; +1 r15-leg line) — heals r_audit_pmint,
+#      r_door_3_l1, r_door_3_l2, r_rev_door_3_l2_1, r_pmint_r1_corr;
+#      door literal pins bumped in r_door_3_l2 + r_rev_door_3_l2_1.
+#   4) drop() census: scheduler.rs 43 -> 44 (LAPSED leg drop(q)) and
+#      kernel-wide total 104 -> 105 in r_class_audit3.
+#   5) r_fp1: `tcb.ipc_deadline = 0` count 1 -> 2 — healed a
+#      PRE-EXISTING red (fase-4 owned the 2nd space.rs disarm; base
+#      count already 2 — kept as accurate re-aim).
+#   6) r_sched_audit1: timer_tick defer-push window 5000 -> 6000 —
+#      published-clock write + LAPSED arm leg pushed the flat-offset
+#      bound ~4696 -> ~4992; same head-of-fn semantics.
+#   7) r_userlandrt_r1_corr: userland_rt/src/lib.rs 1_317 -> 1_319
+#      (+2 call_deadline_us r15-leg comment pair).
+#   8) r_evid_rev1 whitelist += A-IPC5-1-ABSOLUTE-DEADLINE.md —
+#      heals r_rev_w1_reclaim_thread::
+#      defect_m_wrt1_decision_surface_bound_unadmitted.
+#   9) r_audit_merge11_w1::merge_unions_verified cells: spawn_door
+#      1_306 -> 1_307; TRACK-U rows 572 -> 573 (my END row);
+#      init/src live recount 6_961 -> 6_962 (+1 pm_delegation
+#      r15-leg comment line).
+#  10) r_sched_audit1 suspend/cancel gate needle — already
+#      multi-line at base (fase-4 wrap): PRE-EXISTING, untouched.
+#
+# Integrator-owned expected-red classes standing at base, unchanged
+# this lane (classified, not chased): ~108 files pinning recount
+# 160_170 unsafe/asm siblings; audit-merge 7-14 merge_unions
+# (central-table user census 105 vs pin 104 — predates
+# r_audit_merge11_w1's file); TRACK-U census in sibling audit rows.
+#
+# Post-re-aim scoped re-run: 66 filtered tests incl. the full
+# 22-test lane-caused set — 66 passed / 0 failed / 0 ignored.
+#   addendum — second CI pass surfaced two more spawn_door literal
+#   pins of the same class (masked in the first triage): r_probe_
+#   death_siblings::lane_bookkeeping + r_rev_probe_death_siblings::
+#   lane_bookkeeping assert expected_count("pm/src/spawn_door.rs")
+#   == 1_306 -> re-aimed 1_307 with the same marker. The other 3
+#   names in the CI-vs-base delta (r_rev_w1_dma_unmap_tcg::
+#   lane_touches_zero_production_bytes, r_rev_w1_linux_guest_kvm::
+#   lane_range_has_zero_production_or_abi_drift, r_rev_w3_linux_
+#   guest_r2::lane_grammar_and_zero_production_rederived) shell out
+#   `git diff <sha>..<sha>` inside the test — they are red in CI on
+#   EVERY branch (the CI checkout lacks the SHA objects) while green
+#   locally at base and at this tip: CI-environment class, not
+#   lane-caused, named verbatim per the order.

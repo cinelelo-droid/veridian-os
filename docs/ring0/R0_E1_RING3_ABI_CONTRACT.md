@@ -39,7 +39,7 @@ Entry is the `syscall` instruction; the kernel reads a saved
 | R12 | arg7 (extended) |
 | R13 | **reserved — ignored (pass 0)** (was the receive-window input on CALL/REPLY_RECV; removed F-22-2, Phase 22.4e — the kernel never consumes it and stores 0 into the woken peer's frame) |
 | R14 | IPC receive `RecvOutput` pointer (SYS_RECV / SYS_CALL / SYS_REPLY_RECV) |
-| R15 | IPC timeout/deadline in **microseconds** on the blocking IPC syscalls (SEND, RECV, CALL, REPLY_RECV); `0` = block forever |
+| R15 | IPC deadline in **microseconds** — an **absolute instant** on the published scheduler clock `TelemetryData.sched_now_us` (IPC Fase 5; was a relative per-arm budget before) — on the blocking IPC syscalls (SEND, RECV, CALL, REPLY_RECV); `0` = block forever (unchanged sentinel); a deadline already reached expires **immediately** as `SYS_ERR_IPC_TIMEOUT` without queueing |
 
 Rules:
 
@@ -86,7 +86,7 @@ error in the reserved band `u64::MAX-1 ..= u64::MAX-26`: /* Re-aim (ipc-fase3): 
 | Value | Name | Semantics |
 |---|---|---|
 | `u64::MAX` | *(generic)* | Unspecified failure: invalid cptr/type/rights, bad argument, object state, OOM, or any failure without a narrower code. Also the return for an unknown syscall number (any number not in the table below). |
-| `MAX-1` | `SYS_ERR_IPC_TIMEOUT` | The R15 deadline fired while blocked on SEND / RECV / CALL / REPLY_RECV. The blocked operation did not complete; the caller was dequeued. |
+| `MAX-1` | `SYS_ERR_IPC_TIMEOUT` | The R15 deadline fired while blocked on SEND / RECV / CALL / REPLY_RECV — or was **already reached at arm time** (`deadline ≤ sched_now_us`): the caller then returns the typed error on the same syscall without ever queueing (IPC Fase 5). The blocked operation did not complete; the caller was dequeued. |
 | `MAX-2` | `SYS_ERR_IPC_COPYOUT` | Copyout-after-commit failure: the message (and any transferred caps) already committed; the receiver's `RecvOutput` buffer rejected the copy. **The message is lost; deposited caps REMAIN in the receiver's CSpace.** |
 | `MAX-3` | `SYS_ERR_VM_UNSUPPORTED` | VM-family operation requires a backend/feature this build/host lacks (also: unimplemented `vmlaunch`/`vmrun` paths). |
 | `MAX-4` | `SYS_ERR_VM_DENIED` | VM-family authority failure: missing/insufficient rights, wrong cap type, dead/recycled/authority-less cap, CDT ancestry rejection, cap-space/registry denial. |
@@ -138,8 +138,8 @@ listed.
 | # | Name | Args (in) | Returns | Auth |
 |---|---|---|---|---|
 | 0 | `SYS_YIELD` | — | 0 | none |
-| 1 | `SYS_SEND` | RDI=ep, RSI=word0, RDX=label, R10=extra_words(0..7), R8=extra_ptr (**deprecated with bound IPC buffer** — envelope read from `send_words`), R9=extra_caps(0..3), R12=cptrs_ptr (**deprecated ibid.** — `send_cptrs`), R15=timeout | 0 on delivered; `SYS_ERR_IPC_NO_RECV_SLOTS` when the head receiver's declared window cannot hold the caps (Fase 1); on block: 0 or wake-time `SYS_ERR_IPC_TIMEOUT` / `SYS_ERR_OBJECT_DESTROYED` / send error | Endpoint+WRITE; each transferred cap needs GRANT. **Ownership gate (R0.8 §1.4):** a device-resource cap deposits only into the CSpace of its OwningRoot (receiver root == OwningRoot); `Authority` caps never transfer — reject is fail-closed `u64::MAX` before commit, no partial deposit |
-| 2 | `SYS_RECV` | RDI=ep, RDX=**reserved — ignored (pass 0)**, **R14=out_ptr** (ignored when the TCB has a bound IPC buffer — output goes to `out_*`, Fase 1), R15=timeout | word0; `RecvOutput` copyout → R14 buffer or bound buffer; IPC_TIMEOUT / IPC_COPYOUT / OBJECT_DESTROYED | Endpoint+READ |
+| 1 | `SYS_SEND` | RDI=ep, RSI=word0, RDX=label, R10=extra_words(0..7), R8=extra_ptr (**deprecated with bound IPC buffer** — envelope read from `send_words`), R9=extra_caps(0..3), R12=cptrs_ptr (**deprecated ibid.** — `send_cptrs`), R15=deadline | 0 on delivered; `SYS_ERR_IPC_NO_RECV_SLOTS` when the head receiver's declared window cannot hold the caps (Fase 1); on block: 0 or wake-time `SYS_ERR_IPC_TIMEOUT` / `SYS_ERR_OBJECT_DESTROYED` / send error | Endpoint+WRITE; each transferred cap needs GRANT. **Ownership gate (R0.8 §1.4):** a device-resource cap deposits only into the CSpace of its OwningRoot (receiver root == OwningRoot); `Authority` caps never transfer — reject is fail-closed `u64::MAX` before commit, no partial deposit |
+| 2 | `SYS_RECV` | RDI=ep, RDX=**reserved — ignored (pass 0)**, **R14=out_ptr** (ignored when the TCB has a bound IPC buffer — output goes to `out_*`, Fase 1), R15=deadline | word0; `RecvOutput` copyout → R14 buffer or bound buffer; IPC_TIMEOUT / IPC_COPYOUT / OBJECT_DESTROYED | Endpoint+READ |
 | 3 | `SYS_RETYPE` | RDI=ut_cptr, RSI=dest_slot (**root-CNode slot index**, not a walked cptr), RDX=obj_type, R10=size_bits, R8=count | 0 | Untyped+WRITE; dest slot must be empty; type gates per §7. **Ownership gate (R0.8 §1.3):** retype→IoMem over a range intersecting a *declared* device MMIO window requires the caller's root to own the device under a live claim generation — otherwise `u64::MAX`; undeclared foreign ranges unaffected |
 | 4 | `SYS_PRINT` | RDI=str_ptr, RSI=len (≤4096) | 0 | none (debug) |
 | 5 | `SYS_THREAD_ID` | — | caller tid | none |
@@ -170,8 +170,8 @@ listed.
 | 30 | `SYS_VSPACE_MAP_FRAME` | RDI=frame_cptr, RSI=vspace_phys(0=self), RDX=vaddr, R10=flags | 0 | Frame **or** IoMem + WRITE; RAM→Frame only, non-RAM→IoMem only; cross-root needs REVOKE; vspace must be caller's or owned/TCB-authorized; W^X; `FRAME_MAP_WC` only affects non-RAM. **READ is not separately gated** — x86-64 has no user-write-only page (WRITE implies architectural readability); see §4 note |
 | 31 | `SYS_IOPORT_ENABLE` | RDI=tcb_cptr, RSI=ioport_cptr | 0 | Tcb+WRITE + isolation; IoPort+READ; installs the cap's port range on the target TCB (max 4 ranges, idempotent) |
 | 32 | `SYS_INTERRUPT_BIND` | RDI=interrupt_cptr, RSI=notif_cptr, RDX=badge | 0 | Interrupt+READ; Notification+WRITE. **Singleton requirement (R0.8 §5):** the cap's IRQ range must be exactly one line (start==end) — a multi-line range fails closed `u64::MAX`; subdivide by `SYS_CNODE_MINT` first. IRQ = the singleton line; fails if IRQ already bound or registry full (16) |
-| 33 | `SYS_CALL` | SEND regs (R8/R12 deprecated with bound buffer, same as row 1) + R14=out_ptr, R15=timeout (R13 **reserved — ignored (pass 0)**) | reply word0; RDX=reply label, R9=cap count, R12=cap slot0; `SYS_ERR_IPC_NO_RECV_SLOTS` when the head receiver's window cannot hold the caps — the client never enters the reply wait (Fase 1); IPC_TIMEOUT / OBJECT_DESTROYED / IPC_COPYOUT | Endpoint+WRITE; GRANT per transferred cap. **Ownership gate (R0.8 §1.4):** identical to row 1 — device-resource caps deposit only into the OwningRoot's CSpace; `Authority` caps never transfer |
-| 34 | `SYS_REPLY_RECV` | RDI=ep, **reply envelope = SYS_SEND verbatim** (IPC Fase 3): RSI=reply word0, RDX=reply label, R10=extra_words(0..7), R8=extra_ptr (unbuffered only — a buffered caller's words come from `send_words`), R9=reply_caps(0..3), R12=cptrs_ptr (unbuffered only — `send_cptrs` when buffered), R14=out_ptr (ignored with bound buffer — output goes to `out_*`), R15=timeout | next client's word0; wake: RDI=badge, RSI=sender_tid, RDX=label, R8≠0 iff extra words, R9=cap count, R12=cap slot0; copyout → R14 | Endpoint+READ; GRANT per reply cap. **Ownership gate (R0.8 §1.4):** identical to row 1 — reply device-resource caps deposit only into the OwningRoot's CSpace; `Authority` caps never transfer. **Fase 3:** reply caps deliver **verbatim** — no WRITE-narrow mint; a server that wants to hand less derives a reduced cap first |
+| 33 | `SYS_CALL` | SEND regs (R8/R12 deprecated with bound buffer, same as row 1) + R14=out_ptr, R15=deadline (R13 **reserved — ignored (pass 0)**) | reply word0; RDX=reply label, R9=cap count, R12=cap slot0; `SYS_ERR_IPC_NO_RECV_SLOTS` when the head receiver's window cannot hold the caps — the client never enters the reply wait (Fase 1); IPC_TIMEOUT / OBJECT_DESTROYED / IPC_COPYOUT | Endpoint+WRITE; GRANT per transferred cap. **Ownership gate (R0.8 §1.4):** identical to row 1 — device-resource caps deposit only into the OwningRoot's CSpace; `Authority` caps never transfer |
+| 34 | `SYS_REPLY_RECV` | RDI=ep, **reply envelope = SYS_SEND verbatim** (IPC Fase 3): RSI=reply word0, RDX=reply label, R10=extra_words(0..7), R8=extra_ptr (unbuffered only — a buffered caller's words come from `send_words`), R9=reply_caps(0..3), R12=cptrs_ptr (unbuffered only — `send_cptrs` when buffered), R14=out_ptr (ignored with bound buffer — output goes to `out_*`), R15=deadline | next client's word0; wake: RDI=badge, RSI=sender_tid, RDX=label, R8≠0 iff extra words, R9=cap count, R12=cap slot0; copyout → R14 | Endpoint+READ; GRANT per reply cap. **Ownership gate (R0.8 §1.4):** identical to row 1 — reply device-resource caps deposit only into the OwningRoot's CSpace; `Authority` caps never transfer. **Fase 3:** reply caps deliver **verbatim** — no WRITE-narrow mint; a server that wants to hand less derives a reduced cap first |
 | 35 | `SYS_POLICY_INJECT` | RDI=policy_cptr, RSI=user ptr to `PolicyRules`, RDX=tcb_cptr | 0 | Policy+WRITE; Tcb+WRITE, bound, isolation; `rules.target_tid` must equal the cap-bound tid (checked, never the lookup key); `new_period≠0`, `new_budget≤new_period` |
 | 36 | `SYS_IRQ_ACK` | RDI=interrupt_cptr | 0 | Interrupt+READ; unmasks the bound IRQ. **Singleton requirement (R0.8 §5):** same as row 32 — multi-line range caps fail closed |
 | 37 | `SYS_TCB_MIGRATE` | RDI=policy_cptr, RSI=target_tid, RDX=target_cpu, R10=tcb_cptr | 0 | Policy+WRITE; Tcb+WRITE, bound, isolation; `target_tid` must equal the cap-bound tid (checked, never the lookup key); target cpu live |
@@ -256,7 +256,7 @@ claims it (IPC Fase 4, ADR `docs/adr/IPC-FASE4.md`). /* Re-aim (ipc-fase4): row 
 ### 3.6 Explicit register-deviation list (vs the base RDI/RSI/RDX/R10/R8 pattern)
 
 1. `SYS_RECV` output pointer is **R14**, not RSI. (The stale `RSI=out_buf_ptr` note in `shared/src/syscall_abi.rs`'s doc table and the `SYS_RECV` arm comment in `kernel/src/syscall/mod.rs` are corrected — R14 is authoritative.)
-2. `R15` = IPC deadline in µs on SEND/RECV/CALL/REPLY_RECV (`0`=forever). `SYS_WAIT` has **no** timeout input. `SYS_NBSEND`/`SYS_NBRECV` leave R15 **unused** — the row itself is the zero-timeout (IPC Fase 2).
+2. `R15` = IPC deadline on SEND/RECV/CALL/REPLY_RECV — **IPC Fase 5: an absolute instant in µs on the published scheduler clock `TelemetryData.sched_now_us`** (the BSP `local_ticks` face, byte offset 72 of the 80-byte repr(C) struct, RO on the n page at **`0x7FFF_FF00_0048`**): `0`=forever; `deadline ≤ sched_now_us` at arm time resolves the call immediately as `SYS_ERR_IPC_TIMEOUT` without queueing; a `SYS_CALL`'s single R15 binds the whole call (send leg + reply wait share the instant). `SYS_WAIT` has **no** deadline input. `SYS_NBSEND`/`SYS_NBRECV` leave R15 **unused** — the row itself is the zero-timeout (IPC Fase 2).
 3. The receive-window inputs — `SYS_RECV` **RDX**, `SYS_CALL` **R13** — are **reserved — ignored (pass 0)** (F-22-2, Phase 22.4e): the window was validated and stored on the TCB but never consumed by delivery; the field, both stores, and the validation are removed. The kernel stores **0** into the woken peer's frame R13 rather than echoing the caller's value. `SYS_REPLY_RECV`'s R8 left the reserved set at IPC Fase 3 — it is the reply envelope's extra-words pointer for an unbuffered caller (item 17). /* Re-aim (ipc-fase3): R8 reallocated to the reply envelope */
 4. `SYS_CALL` reply delivery reports like `SYS_RECV`: RAX=word0, RDX=label, RSI=server tid, RDI=0 (a reply carries no badge), R8≠0 iff the reply carried extra words, R9=cap count, R12=first deposited cap slot (0 when none), R13=R14=0. Extra reply words land verbatim in the client's `RecvOutput`/`out_*` (`out_words[1..]`) — ADR-0010's words-only rejection is revoked by IPC Fase 3. /* Re-aim (ipc-fase3): reply envelope is the send envelope */
 5. `SYS_TCB_FAULT_GET_SNAPSHOT` copies out to **RSI** (pointer to `FaultSnapshotAbi`); all other arg regs must be 0.
@@ -1045,6 +1045,49 @@ envelope verbatim and the reply leg stops minting rights down.
   `flag_reply_lost` channel + `Event::ReplyLost` on `Suspend`/
   `Recycle` arms, consumed to `Erred` in the flag order; invariants
   I1–I8 all unweakened.
+### Recorded dispositions (IPC Fase 5 — absolute deadline `sched_now_us`)
+
+- **The clock is the scheduler's own.** `TelemetryData.sched_now_us`
+  (AtomicU64, byte offset 72 of the 80-byte struct -- userland reads it
+  RO at `0x7FFF_FF00_0048`; appended -- existing field offsets
+  unchanged) publishes
+  the BSP `CoreQueue.local_ticks` face: written by the single writer
+  (logical cpu 0) at the single `local_ticks` mutation point, so the
+  mirror is the BSP clock verbatim between ticks and monotonic by
+  construction. It is literally the same clock every IPC wait already
+  arms in (`TimerEvent.deadline`, `ipc_deadline`). A fully-idle BSP
+  arms a 1 ms heartbeat (`IDLE_CLOCK_HEARTBEAT_US`) instead of masking
+  the LAPIC so the face's lag stays bounded; non-BSP cores keep the
+  mask. TSC was evaluated and rejected (CPUID 0x15/0x16 absent under
+  the TCG profile, no retained frequency, no cross-core sync claim) —
+  `docs/adr/IPC-FASE5.md` Decisão A.
+- **R15 redefined, not flagged.** On SEND/RECV/CALL/REPLY_RECV the
+  register is an absolute instant on `sched_now_us`: `0` = forever
+  (unchanged sentinel), `deadline ≤ sched_now_us` = immediate
+  `SYS_ERR_IPC_TIMEOUT` at arm time with no wait queued — the same
+  typed value and consume path a mid-block lapse or a refused arm
+  takes, no new error. `SYS_CALL`'s R15 binds the whole call — the
+  reply leg's re-arm discounts elapsed time, so the per-leg budget
+  restart (the retry-skew this phase kills) dies by construction.
+- **Queue domain stays per-core.** `arm_ipc_timeout` converts
+  `remaining = deadline − sched_now()` and arms at
+  `local_ticks + remaining`; epochs across cores never compare, and
+  rates are equal (shared `LAPIC_TICKS_10MS`). On the BSP the armed
+  local deadline is the user's instant verbatim.
+- **No regression pins.** `SYS_NBSEND`/`SYS_NBRECV` still never
+  consult R15; `SYS_WAIT` still refuses R15≠0; the fastpath and
+  reserved-arg gates are untouched. Every in-tree timeout call site
+  derives the instant once at the door
+  (`libveridian::ipc_deadline_after`), so the wire shape is the only
+  thing that changed — `u64` in, µs out.
+- **Model obligation (Fase-0 rule):** `Model.now` + `Action::Tick`,
+  `Wait.deadline` (the armed instant), `TimerFire` gated on
+  `deadline ≤ now`, a lapsed-at-bind leg that resolves with the
+  timeout flag and no queue link, invariants I10/I11, and the
+  retry-loop-skew interleaving the phase was named for — a shared
+  absolute deadline bounds the retry chain while re-derived budgets
+  double its span. Loom `now`/`deadline` twin + kani field.
+
 ### Amendment rule
 
 New syscall numbers, new error codes, and new cap types are ABI

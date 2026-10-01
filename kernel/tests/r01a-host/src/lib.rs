@@ -11539,6 +11539,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_ipc_fase2", /* Re-aim (corr-ipc-fase2): corr pin mod admitted sorted */
         "r_corr_ipc_fase3", /* Re-aim (ipc-fase3-corr): corr pin mod admitted sorted */
         "r_corr_ipc_fase4", /* Re-aim (corr-ipc-fase4): corr pin mod admitted sorted */
+        "r_corr_ipc_fase5", /* Re-aim (corr-ipc-fase5): corr pin mod admitted sorted */
         "r_corr_w10_ddenv_effective_scope", /* Re-aim (corr-w10-ddenv-effective-scope): corr pin mod admitted sorted */
         "r_corr_w10_guest_tick", /* Re-aim (corr-w10-guest-tick): corr pin mod admitted sorted */
         "r_corr_w11_hpet_ioapic", /* Re-aim (corr-w11-hpet-ioapic): corr pin mod admitted sorted */
@@ -11546,6 +11547,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w12_pit_rtc",    /* Re-aim (corr-w12-pit-rtc): corr pin mod admitted sorted */
         "r_corr_w12_virtio_net", /* Re-aim (corr-w12-virtio-net): corr pin mod admitted sorted */
         "r_corr_w13_guest_oom", /* Re-aim (corr-w13-guest-oom): corr pin mod admitted sorted */
+        "r_corr_w13_pci_hostbridge", /* Re-aim (corr-w13-pci-hostbridge): corr pin mod admitted sorted */
         "r_corr_w13_pic_8259", /* Re-aim (corr-w13-pic-8259): corr pin mod admitted sorted */
         "r_corr_w13_self_ipi", /* Re-aim (corr-w13-self-ipi): corr pin mod admitted sorted */
         "r_corr_w13_uart16550_rx", /* Re-aim (corr-w13-uart16550-rx): corr pin mod admitted sorted */
@@ -11666,6 +11668,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_ipc_fase2", /* Re-aim (ipc-fase2): the NB doors mod admitted sorted */
         "r_ipc_fase3", /* Re-aim (ipc-fase3): the symmetric-reply mod admitted sorted */
         "r_ipc_fase4", /* Re-aim (ipc-fase4): the bound-notifications mod admitted sorted */
+        "r_ipc_fase5", /* Re-aim (ipc-fase5): the absolute-deadline mod admitted sorted */
         "r_ipc_r1_corr",
         "r_ipc_rev1",
         "r_kvcache_audit1",
@@ -11758,6 +11761,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_ipc_fase2", /* Re-aim (rev-ipc-fase2): review pin mod admitted sorted */
         "r_rev_ipc_fase3", /* Re-aim (rev-ipc-fase3): review pin mod admitted sorted */
         "r_rev_ipc_fase4", /* Re-aim (rev-ipc-fase4): review pin mod admitted sorted */
+        "r_rev_ipc_fase5", /* Re-aim (rev-ipc-fase5): review pin mod admitted sorted */
         // Re-aim (least-privilege-rev-1): review pin file admitted sorted.
         "r_rev_least_privilege",
         // Re-aim (registry-tidpin-r2): r2 corrective pin file admitted sorted.
@@ -11869,6 +11873,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w11_virtio_blk", /* Re-aim (rev-w11-virtio-blk): review pin mod admitted sorted */
         "r_rev_w12_virtio_net", /* Re-aim (rev-w12-virtio-net): review pin mod admitted sorted */
         "r_rev_w13_guest_oom", /* Re-aim (rev-w13-guest-oom): review pin mod admitted sorted */
+        "r_rev_w13_pci_hostbridge", /* Re-aim (rev-w13-pci-hostbridge): review pin mod admitted sorted */
         "r_rev_w13_pic_8259", /* Re-aim (rev-w13-pic-8259): review pin mod admitted sorted */
         "r_rev_w13_self_ipi", /* Re-aim (rev-w13-self-ipi): review pin mod admitted sorted */
         "r_rev_w13_uart16550_rx", /* Re-aim (rev-w13-uart16550-rx): review pin mod admitted sorted */
@@ -12025,12 +12030,14 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w12_pit_rtc_rev1", /* Re-aim (rev-w12-pit-rtc): this lane's pin mod admitted sorted */
         "r_w12_virtio_net", /* Re-aim (w12-virtio-net): lane pin mod admitted sorted */
         "r_w13_guest_oom",  /* Re-aim (w13-guest-oom): lane pin mod admitted sorted */
+        "r_w13_pci_hostbridge", /* Re-aim (w13-pci-hostbridge): lane pin mod admitted sorted */
         "r_w13_pic_8259", /* Re-aim (w13-pic-8259): lane pin mod admitted sorted */
         "r_w13_self_ipi", /* Re-aim (w13-self-ipi): this lane's pin mod admitted sorted */
         "r_w13_uart16550_rx", /* Re-aim (w13-uart16550-rx): lane pin mod admitted sorted */
         "r_w13_virtio_rng", /* Re-aim (w13-virtio-rng): lane pin mod admitted sorted */
         "r_w14_userfault_thread7", /* Re-aim (w14-userfault-thread7): lane pin mod admitted sorted */
         "r_w14_virtio_msix", /* Re-aim (w14-virtio-msix): lane pin mod admitted sorted */
+        "r_w15_initramfs_console", /* Re-aim (w15-initramfs-console): this lane's pin mod admitted sorted */
         "r_w1_dma_unmap_tcg", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-dma-unmap-tcg): this lane's pin mod admitted sorted */
         "r_w1_linux_guest_kvm", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-linux-guest-kvm): lane pin mod admitted sorted */
         // Re-aim (w1-reclaim-thread): this lane's mod admitted sorted.
@@ -12345,6 +12352,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w1-vmx-exec-kvm |", /* Re-aim (merge-w1-vmx-exec-kvm): corr ledger row admitted sorted */
         "| corr-w10-ddenv-effective-scope |", /* Re-aim (corr-w10-ddenv-effective-scope): corr ledger row admitted sorted */
         "| corr-w13-guest-oom |", /* Re-aim (corr-w13-guest-oom): corr ledger row admitted sorted */
+        "| corr-w13-pci-hostbridge |", /* Re-aim (corr-w13-pci-hostbridge): corr ledger row admitted sorted */
         "| corr-w13-self-ipi |", /* Re-aim (corr-w13-self-ipi): corr ledger row admitted sorted */
         "| corr-w13-uart16550-rx |", /* Re-aim (corr-w13-uart16550-rx): corr ledger row admitted sorted */
         "| corr-w13-virtio-rng |", /* Re-aim (corr-w13-virtio-rng): corr ledger row admitted sorted */
@@ -12435,6 +12443,9 @@ pub fn successor_admits(label: &str) -> bool {
         "| ipc-fase4-bound-notifications |", /* Re-aim (ipc-fase4): the bound-notifications lane row admitted sorted */
         "| ipc-fase4-corr |", /* Re-aim (corr-ipc-fase4): corr ledger row admitted sorted */
         "| ipc-fase4-rev |", /* Re-aim (rev-ipc-fase4): review ledger row admitted sorted */
+        "| ipc-fase5-absolute-deadline |", /* Re-aim (ipc-fase5): the absolute-deadline lane row admitted sorted */
+        "| ipc-fase5-corr |", /* Re-aim (corr-ipc-fase5): corr ledger row admitted sorted */
+        "| ipc-fase5-rev |", /* Re-aim (rev-ipc-fase5): review ledger row admitted sorted */
         "| ipc-r1-corr |",
         "| ipc-rev-1 |",
         "| kvcache-r1-corr |",
@@ -12723,6 +12734,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| w12-virtio-net-rev |", /* Re-aim (rev-w12-virtio-net): review ledger row admitted sorted */
         "| w13-guest-oom |",      /* Re-aim (w13-guest-oom): lane ledger row admitted sorted */
         "| w13-guest-oom-rev |", /* Re-aim (rev-w13-guest-oom): review ledger row admitted sorted */
+        "| w13-pci-hostbridge |", /* Re-aim (w13-pci-hostbridge): lane ledger row admitted sorted */
+        "| w13-pci-hostbridge-rev |", /* Re-aim (rev-w13-pci-hostbridge): review ledger row admitted sorted */
         "| w13-pic-8259 |", /* Re-aim (w13-pic-8259): lane ledger row admitted sorted */
         "| w13-pic-8259-corr |", /* Re-aim (corr-w13-pic-8259): corr ledger row admitted sorted */
         "| w13-pic-8259-rev |", /* Re-aim (rev-w13-pic-8259): review ledger row admitted sorted */
@@ -12735,6 +12748,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w14-userfault-thread7 |", /* Re-aim (w14-userfault-thread7): lane ledger row admitted sorted */
         "| w14-userfault-thread7-rev |", /* Re-aim (rev-w14-userfault-thread7): review ledger row admitted sorted */
         "| w14-virtio-msix |", /* Re-aim (w14-virtio-msix): lane ledger row admitted sorted */
+        "| w15-initramfs-console |", /* Re-aim (w15-initramfs-console): this lane's ledger row admitted sorted */
         "| w2-choreo-pool-headroom |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-choreo-pool-headroom): lane ledger row admitted sorted */
         "| w2-i3b-kvm-intel |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-i3b-kvm-intel): lane ledger row admitted sorted */
         "| w2-sharedframe-d1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-sharedframe-d1): lane ledger row admitted sorted */
@@ -12856,7 +12870,7 @@ pub fn current_value(key: &str) -> &'static str {
         // u17 help row.
         "help:cmp" => "cmp [-s] <a> <b> - byte compare",
         // kernel/src recount (246, 160_265, 574, 138). /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 160_265 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 160_265 -> 160_265 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 160_265 -> 160_265 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
-        "recount:kernel_loc" => "161_091" /* Re-aim (merge-w13-guest-oom union): kernel/src recount 160_188 -> 161_091 at fused tip */ /* Re-aim (w13-guest-oom): live recount — lane legs +37 (vm.rs MAX_GMEM_MAPPINGS/doc, vmx.rs pd-ps print, syscall/mod.rs OOM payload, space.rs probe-and-stop carve) + rustfmt normalization at lane tip */ /* Re-aim (w10-guest-tick): fused-tip recount — merged tip 160_153 + vmxrun inject ty-encoding +17 */,
+        "recount:kernel_loc" => "161_233", /* Re-aim (merge-corr-ipc-fase5): live recount at fused tip — corr-ipc-fase5 161_207 fused with w13-guest-oom union 161_091 */ /* Re-aim (ipc-fase5): live recount at lane head — wave1 tip 161_086 + fase5 kernel legs +121 (scheduler arm/publish, timer_rearm deadline_remaining+heartbeat, telemetry page cell, syscall doc rows); 248 files / 641 unsafe / 141 asm */ /* Re-aim (merge-w13-guest-oom union): kernel/src recount 160_188 -> 161_091 at fused tip */ /* Re-aim (w13-guest-oom): live recount — lane legs +37 (vm.rs MAX_GMEM_MAPPINGS/doc, vmx.rs pd-ps print, syscall/mod.rs OOM payload, space.rs probe-and-stop carve) + rustfmt normalization at lane tip */ /* Re-aim (w10-guest-tick): fused-tip recount — merged tip 160_153 + vmxrun inject ty-encoding +17 */
         "recount:kernel_loc" => "160_153" /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 net -112 (rights-narrowing removal + promoted-case elim) 160_265->160_153 */ /* Re-aim (merge-corr-w10-ddenv-effective-scope): fused-tip recount — wave1 160_265 + ddenv legs */ /* Re-aim (merge-corr-w9-native-halt-console): fused-tip recount — wave1 160_265 + nhc +186 */ /* Re-aim (rev-w9-native-halt-console): census re-derived at merged tip — 160_265 + w9-nhc +186 fused */ /* Re-aim (w9-native-halt-console): +186 kernel/src LoC — inject door (vm.rs pending_vector/staged_inject) + vmxrun 0x4016 consumption + census legs */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr legs at merged tip */ /* Re-aim (merge-w7-sf-dma-unbind): live recount at merged tip — iommu-merge tip 155,562 + dma-unbind chain union (+345) */,
         "recount:kernel_loc" => "160_153" /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 net -112 (rights-narrowing removal + promoted-case elim) 160_265->160_153 */ /* Re-aim (merge-corr-w10-ddenv-effective-scope): census re-derived at merged tip — rev-w10 head 160_265 ∪ wave1/integration tip (exp-irq chain fused); live recount 159,463 / 248 files */,
         "recount:kernel_loc" => "160_153" /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 net -112 (rights-narrowing removal + promoted-case elim) 160_265->160_153 */ /* Re-aim (w10-ddenv-effective-scope): +28 kernel/src LoC at lane head — dma_scope_installable single-source (iommu_wiring +19, space.rs +1, inventory_fill +8) */,
@@ -13019,7 +13033,7 @@ pub fn expected_count(path: &str) -> usize {
         "pm/src/spawn_pool.rs" => 400, /* Re-aim (w13-guest-oom): +3 — 1065..1112 pool-extension census comments */ // Re-aim (corr-probe-death-siblings): -1 — retired-probe doc rewrite on the reserved slot // Re-aim (pm-domain): init->pm move; Re-aim (door-3-l1): +BUDGET pull-safe const proof // Re-aim (door-3-l2): +25 — shared budget_*_words enumerators // Re-aim (pm-internals-r1-corr): -2 — F-PMINT-9 dead door constants out, F-PMINT-5/6 doc+guard in
         "pm/src/proc_table.rs" => 310, // Re-aim (pm-domain): init->pm move; Re-aim (door-3-l1): +name_field_pull_safe funnel guard // Re-aim (pm-internals-r1-corr): +31 — F-PMINT-2 spawned field + mark_* gates + F-PMINT-7 refusal
         "init/src/runtime.rs" => 557 /* Re-aim (merge-w13-guest-oom union): 537 -> 557 */, // Re-aim (pm-failure-domain): +9 — tcb_exit_status wrapper /* Re-aim (cnode-gates-d1): +1 — tcb_migrate gains the tcb_cptr param */
-        "pm/src/spawn_door.rs" => 1_306, // Re-aim (corr-probe-death-siblings): -32 — F-AVS-1 sibling sweep/probe/reclaim/stale-binding retirements + refuse-to-reap docs // Re-aim (pm-internals-r1-corr): +19 — F-PMINT-2 op_kill provenance gate + F-PMINT-8 checked rollback delete + lease notify // Re-aim (door-3): +15 — F-DOOR2-3 sentinel-name mint refusal in decode_name + doc // Re-aim (merge pm-domain): init->pm move (1295 at branch + wave-a-c6 doc fix) // Re-aim (pm-wait): +18 — ADR-0013 stale-claim fix + Wave-B3 wait-readback doc paragraph // Re-aim (pm-domain-r1-corr): +2 — N-PM-2 stale door-header/initramfs comment fixes // Re-aim (door-3-l2): -13 — arm_budget stages via shared enumerators
+        "pm/src/spawn_door.rs" => 1_307, // Re-aim (ipc-fase5): +1 — r15 leg derives the instant via ipc_deadline_after // Re-aim (corr-probe-death-siblings): -32 — F-AVS-1 sibling sweep/probe/reclaim/stale-binding retirements + refuse-to-reap docs // Re-aim (pm-internals-r1-corr): +19 — F-PMINT-2 op_kill provenance gate + F-PMINT-8 checked rollback delete + lease notify // Re-aim (door-3): +15 — F-DOOR2-3 sentinel-name mint refusal in decode_name + doc // Re-aim (merge pm-domain): init->pm move (1295 at branch + wave-a-c6 doc fix) // Re-aim (pm-wait): +18 — ADR-0013 stale-claim fix + Wave-B3 wait-readback doc paragraph // Re-aim (pm-domain-r1-corr): +2 — N-PM-2 stale door-header/initramfs comment fixes // Re-aim (door-3-l2): -13 — arm_budget stages via shared enumerators
         "init/src/tar.rs" => 113, // Re-aim (merge pm-domain): pack/tar helpers for the delegation frames
         // Re-aim (audit-pm-internals): new census keys — the pm/src
         // census pins every extracted module's LoC.
@@ -13030,7 +13044,7 @@ pub fn expected_count(path: &str) -> usize {
         "pm/src/tar.rs" => 113,
         // Re-aim (audit-userland-rt): new census keys — the
         // userland_rt/src module census pins every file's LoC.
-        "userland_rt/src/lib.rs" => 1_317, // Re-aim (userland-rt-r1): +75 — F-AURT-1/3/4 + A-AURT-5/6/11
+        "userland_rt/src/lib.rs" => 1_319, // Re-aim (userland-rt-r1): +75 — F-AURT-1/3/4 + A-AURT-5/6/11 // Re-aim (ipc-fase5): +2 — absolute-instant derivation comment at the call_deadline_us r15 leg
         "userland_rt/src/d3_len.rs" => 46,
         "shell/src/main.rs" => 17_230, /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */ /* Re-aim (audit-merge-12): new census key — shell/src/main.rs LoC joins the central table at merged truth */
         // Re-aim (audit-vfs-server): new census key — the
@@ -16286,6 +16300,7 @@ pub mod r_rev_ipc_fase4;
 pub mod r_corr_ipc_fase4;
 
 
+
 // Lane `w13-self-ipi` — LAPIC ICR write decode + self-IPI delivery:
 // the guest parks `local IPI:TIMEOUT` in `kernel_init_freeable` —
 // the send arrives (`w10 icr v=` fires) but only DM Fixed/NMI latched
@@ -16346,6 +16361,7 @@ pub mod r_rev_w13_self_ipi;
 // END -- every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_corr_w13_self_ipi;
+
 
 
 // `r_audit_merge11_w1` — lane audit-merge-11 (wave1 line): the
@@ -16418,6 +16434,59 @@ pub mod r_corr_w13_uart16550_rx;
 
 
 
+
+// --- Lane ipc-fase5 (IPC Fase 5): timeout with honest semantics —
+// R15 redefined clean to an absolute instant on the published
+// scheduler clock `sched_now_us` (BSP `local_ticks`, RO n-page cell
+// 0x7FFF_FF00_0048); `0` = forever unchanged; `deadline <= now` at
+// arm time is the `IPC_TIMEOUT_LAPSED` leg — `SYS_ERR_IPC_TIMEOUT`
+// same-syscall, never parked; SYS_CALL's R15 binds the whole call;
+// idle-BSP `IDLE_CLOCK_HEARTBEAT_US` keeps the clock live; NB doors
+// never consult R15. ADR `docs/adr/IPC-FASE5.md`; lane doc
+// `docs/tracku/IPC_FASE5.md`; pins `r_ipc_fase5.rs`; sidecar
+// `kernel/logs/solo-integration/ipc-fase5.cmd.txt`. Decl appended at
+// END -- every prior END-reaching reader carries the successor_admits
+// hatch.
+pub mod r_ipc_fase5;
+
+
+
+// --- Lane rev-ipc-fase5 (IPC Fase 5 hostile review): read-only on
+// production + lane files — the review doc, the defect_*_ipc5_rev*
+// expected-red pins asserting FIXED shapes, the rev_* green pins
+// re-deriving verified-sound shapes, the TRACK-U END row, and this
+// decl are the whole lane footprint. Review doc
+// `docs/reviews/REVIEW_IPC_FASE5.md`; pins `r_rev_ipc_fase5.rs`;
+// sidecar `kernel/logs/solo-integration/rev-ipc-fase5.cmd.txt`.
+// Decl appended at END -- every prior END-reaching reader carries
+// the successor_admits hatch.
+pub mod r_rev_ipc_fase5;
+
+
+
+// --- Lane corr-ipc-fase5 (IPC Fase 5 corrective): closes all four
+// findings of hostile review `rev-ipc-fase5` (1c/1M/0m/2n,
+// `docs/reviews/REVIEW_IPC_FASE5.md`, review PR #164 of impl lane
+// PR #161 @`2769cf23d`) at `corr/ipc-fase5` branched off the rev
+// head `c4d6aa792` fused with `origin/wave1/integration` (merge
+// `a0363eefe`). The published-clock read literal is
+// `0x7FFF_FF00_0048` in every live carrier (byte 72,
+// offset_of!-verified) and the contract names it -- the committed
+// sec.13 `ipc-fase5` record keeps its `offset 56` claim verbatim
+// (immutable under the gate; the `corr-ipc-fase5` errata row carries
+// the corrected surface); the lapsed-bail consume reverts the
+// parked-state stamp to `Running` and releases the donation edge
+// before the queue purge; the three sibling rev pins are re-pinned
+// on committed bytes (no `git diff <sha>`); the lane doc + TRACK-U
+// name the pin's real 13 tests. Pins at
+// `kernel/tests/r01a-host/src/r_corr_ipc_fase5.rs`; lane doc
+// `docs/tracku/IPC_FASE5_CORR.md`; sidecar
+// `kernel/logs/solo-integration/corr-ipc-fase5.cmd.txt`. Decl
+// appended at END -- every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_corr_ipc_fase5;
+
+
 // Lane `w13-guest-oom` — the guest-memory-deadlock boot frontier:
 // the Alpine guest's `Kernel panic - not syncing: System is
 // deadlocked on memory` at ~248 s guest-time traced to
@@ -16475,6 +16544,23 @@ pub mod r_rev_w13_guest_oom;
 // at END -- every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_corr_w13_guest_oom;
+
+// Lane `w13-pci-hostbridge` -- the honest PCI config mechanism-1
+// surface: `PciCf8` (the byte-windowed 0xCF8 CONFIG_ADDRESS latch),
+// `PciCf8::route` (enable-gated bus-0 dispatch), `PciHostBridge`
+// (the i440FX 82441FX PMC at 00:00.0 satisfying BOTH of the guest's
+// pci_sanity_check predicates), and `PciCensus` -- the fused I/O
+// arms partition each access's lanes between the latch and data
+// windows so the guest's pci_direct_probe enumerates the virtio
+// functions (rev-w13-virtio-rng F-1's missing 00:00.0 arm, since
+// corr-w13-virtio-rng was unmerged at base). Pins at
+// kernel/tests/r01a-host/src/r_w13_pci_hostbridge.rs; lane doc
+// docs/tracku/W13_PCI_HOSTBRIDGE.md; ADR
+// docs/adr/W13_PCI_HOSTBRIDGE.md; sidecar
+// kernel/logs/solo-integration/w13-pci-hostbridge.cmd.txt. Decl
+// at END -- every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_w13_pci_hostbridge;
 
 // Lane `w13-virtio-rng` -- the virtio-rng guest-entropy device
 // (spec 5.5) beside the merged w11 blk/w12 net functions on the
@@ -16603,6 +16689,47 @@ pub mod r_rev_w14_userfault_thread7;
 // successor_admits hatch. /* Re-aim (corr-w14-userfault-thread7):
 // this lane's END decl */
 pub mod r_corr_w14_userfault_thread7;
+
+// Lane `w15-initramfs-console` — the /init-silence root-cause closed
+// offline: the committed initramfs carried init (817,088 B, static
+// ELF64) and ZERO device nodes, so kernel_init idled (safe_halt
+// sti;hlt @0xffffffff819d2a1e — disassembly-confirmed on the
+// committed bzImage) with no /dev/console for init to open. Fix:
+// the cpio gains /dev + /dev/console (char 5:1) + /dev/null (1:3)
+// + /dev/ttyS0 (4:64), init bytes byte-identical. Pins EXECUTE the
+// real payload (newc parse in-test) at
+// kernel/tests/r01a-host/src/r_w15_initramfs_console.rs. Decl at END.
+pub mod r_w15_initramfs_console;
+
+// --- rev-w13-pci-hostbridge: the hostile independent review of
+// w13-pci-hostbridge (PR #172 -> wave1/integration; impl head
+// 9327730cd, reviewed at the fused head -- impl tip merged with
+// origin/wave1/integration 1f2194da0 carrying corr-w13-virtio-rng).
+// Verdict REVISE -- 0c/1M/0m/2n: the mechanism claims all re-derive
+// (CF8 latch decode, byte-lane merges, straddle partition, the
+// 82441FX image + RO ledger, type-1 acceptance + fatal absence +
+// verbatim census in the carrier log, parked surface named, honest
+// sidecar pairing, zero kernel/src bytes), but the fuse dropped the
+// rng's cfg path (PciFunc has no dev-4 arm; W12PciDev::Rng is a dead
+// variant), the corr image's subsys pair fell away unacknowledged,
+// and the model's malformed ledger is write-only. Review doc
+// docs/reviews/REVIEW_W13_PCI_HOSTBRIDGE.md; sidecar
+// kernel/logs/solo-integration/rev-w13-pci-hostbridge.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_rev_w13_pci_hostbridge;
+
+// corr/w13-pci-hostbridge -- closes all three findings of
+// rev-w13-pci-hostbridge (REVIEW_W13_PCI_HOSTBRIDGE.md, REVISE
+// 0c/1M/0m/2n): dev-4 virtio-rng re-armed through the single
+// PciCf8 route table (PciFunc::VirtioRng + slot-3 decode + both
+// CFC dispatches construct W12PciDev::Rng), the fused host-bridge
+// image surface restored (subsys 0x1AF4/0x1100 at 0x2C, IRQ line
+// 0xFF at 0x3C) with the dropped 0x40.. PMC writables acknowledged
+// in the corr doc, and the model's malformed ledger consumed by
+// the census's mal= field. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
+pub mod r_corr_w13_pci_hostbridge;
 
 // `r_w14_virtio_msix` -- lane w14-virtio-msix: the virtio MSI-X
 // end-to-end delivery path. The virtio functions' MSI-X claims were

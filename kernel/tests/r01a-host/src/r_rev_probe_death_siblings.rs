@@ -531,7 +531,7 @@ mod tests {
         assert!(successor_admits("pub mod r_probe_death_siblings;"));
         assert_eq!(
             crate::expected_count("pm/src/spawn_door.rs"),
-            1_306,
+            1_307, /* Re-aim (ipc-fase5): +1 — r15 instant derivation leg */
             "post-retirement spawn_door LoC cell drifted"
         );
         assert_eq!(

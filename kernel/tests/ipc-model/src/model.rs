@@ -47,6 +47,11 @@ pub const MAX_RECYCLES: u8 = 2;
 /// DFS depth bound — longest honest trace is far under it.
 pub const MAX_DEPTH: usize = 80;
 
+/// IPC-FASE5 — the model clock bound: `Action::Tick` advances
+/// `Model.now` only while `now < MAX_NOW` (the deadline domain
+/// `now+1` keeps every armed instant inside it).
+pub const MAX_NOW: u64 = 6;
+
 /// IPC-FASE1 — `SYS_ERR_IPC_NO_RECV_SLOTS` (the decision-A error).
 pub const ERR_NO_RECV_SLOTS: u64 = u64::MAX - 20;
 /// IPC-FASE1 — the reply leg's nominal cap count for the caller-window
@@ -150,7 +155,14 @@ pub struct Wait {
     /// The intrusive node is physically on `on`'s queue.
     pub linked: bool,
     /// Deadline armed at bind (`arm_ipc_timeout`/`ipc_deadline`).
+    /// IPC-FASE5: `false` when a TimerEvent was never queued — the
+    /// lapsed-at-bind leg refuses the arm instead.
     pub armed: bool,
+    /// IPC-FASE5 — `ipc_deadline`'s semantic content: the absolute
+    /// instant on `Model.now` the caller's R15 named (`None` =
+    /// forever, the wire `0`). Disarmed waits clear `armed`, never
+    /// this field — the record keeps the instant it was armed with.
+    pub deadline: Option<u64>,
     /// Caps this delivery carries (deposit count; 0 for notif waits).
     pub caps: u8,
     /// This wait is the caller's queue-less reply wait.
@@ -250,6 +262,11 @@ pub struct Thread {
     /// word (`notification_bits` rides the pending wait's
     /// `notif_word`). Cleared by every consume and by recycle.
     pub notified: bool,
+    /// IPC-FASE5 — the absolute deadline instant the thread's
+    /// in-flight `SYS_CALL` carried (`frame.r15`). Consumed by the
+    /// reply-wait spawn: the reply leg re-arms the SAME instant — a
+    /// call's single R15 binds the whole call.
+    pub call_deadline: Option<u64>,
 }
 
 impl Thread {
@@ -273,6 +290,7 @@ impl Thread {
             window: None,
             bound_notif: None,
             notified: false,
+            call_deadline: None,
         }
     }
 }
@@ -316,7 +334,7 @@ pub enum Event {
     Commit { wait: WaitId, gen_at_commit: u64 },
     Unblock { wait: WaitId },
     Consume { wait: WaitId, resolution: WaitState },
-    TimerFire { wait: WaitId, seq: Seq },
+    TimerFire { wait: WaitId, seq: Seq, at: u64 },
     PurgeArm { wait: WaitId, on: Obj, seq: Seq },
     PurgeHit { wait: WaitId, on: Obj, seq: Seq },
     PurgeStale { on: Obj, seq: Seq, found: Option<Seq> },
@@ -383,13 +401,38 @@ pub enum Event {
     /// `flag_reply_lost` is armed and its deadline disarmed; a Blocked
     /// owner unblocks, a Suspended one resolves at resume.
     ReplyLost { wait: WaitId, server: Tid },
+    /// IPC-FASE5 — `Action::Tick` landed: `Model.now` reached `now`.
+    Tick { now: u64 },
+    /// IPC-FASE5 — `IPC_TIMEOUT_LAPSED`'s model form: the wait bound
+    /// + linked (`ep.receive` pushed first), then the arm consult
+    /// found `deadline <= now` — no TimerEvent was queued, the owner
+    /// never Blocked, and `flag_timeout` resolves the consume
+    /// in-syscall exactly like the queue-full refusal.
+    BindLapsed {
+        wait: WaitId,
+        owner: Tid,
+        deadline: u64,
+        at: u64,
+    },
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Action {
     /// A syscall entry on `t` — resolves to enqueue-or-match inside
     /// `step` exactly like `send`/`receive`/`wait`/`call`.
-    Attempt { t: Tid, obj: Obj, dir: Dir },
+    /// IPC-FASE5: `deadline` is the R15 input — `None` = forever (the
+    /// wire `0`); `Some(instant)` = the absolute `Model.now` instant
+    /// the caller armed. `SYS_WAIT` refuses `Some(_)` — `is_enabled`
+    /// admits only `None` on the notification door.
+    Attempt {
+        t: Tid,
+        obj: Obj,
+        dir: Dir,
+        deadline: Option<u64>,
+    },
+    /// IPC-FASE5 — the published clock advances one tick (`now += 1`).
+    /// Interposes everywhere — real time passes inside every hold.
+    Tick,
     /// Commit-window entry: the T4c recheck under the combined hold.
     Revalidate { wait: WaitId },
     /// `deposit_ipc_caps_leg` inside the hold.
@@ -469,7 +512,20 @@ pub struct Model {
     pub unlinks: Vec<Tid>,
     pub hold: Option<Hold>,
     pub attempts: u8,
+    /// IPC-FASE5 — the published scheduler clock (`sched_now_us`'s
+    /// model form): monotone, advanced only by `Action::Tick`.
+    pub now: u64,
     pub log: Vec<Event>,
+}
+
+/// IPC-FASE5 — the R15 input domain the explorer enumerates on the
+/// endpoint doors: `None` = forever (the wire `0`); `0`/`now` = the
+/// lapsed class (`deadline <= now` at arm time — the boundary `now`
+/// itself lands lapsed); `now+1` = the near-future reach-by-one-Tick
+/// instant; `u64::MAX` = far-future never-in-bound. Every wired
+/// deadline the reduced config can need is one of these.
+pub fn deadline_domain(now: u64) -> [Option<u64>; 5] {
+    [None, Some(0), Some(now), Some(now + 1), Some(u64::MAX)]
 }
 
 /// Lock set an action's hold takes: CAP_SPACE plus zero or more
@@ -506,6 +562,7 @@ impl Model {
             unlinks: Vec::new(),
             hold: None,
             attempts: 0,
+            now: 0,
             log: Vec::new(),
         }
     }
@@ -556,6 +613,9 @@ impl Model {
             Action::Attempt { t, .. } | Action::NbAttempt { t, .. } => {
                 Locks::NONE.cs().t(t)
             }
+            // IPC-FASE5 — the clock interposes everywhere: real time
+            // passes inside every hold, so Tick takes no locks.
+            Action::Tick => Locks::NONE,
             Action::Revalidate { wait } => match self.wait(wait) {
                 Some(w) => Locks::NONE.cs().t(w.owner),
                 None => Locks::NONE.cs(),
@@ -680,7 +740,17 @@ impl Model {
     /// explored states through both forms.
     pub fn is_enabled(&self, a: &Action) -> bool {
         let pre = match *a {
-            Action::Attempt { t, obj, dir } => {
+            Action::Attempt { t, obj, dir, deadline } => {
+                // IPC-FASE5 — the R15 domain: the notification door
+                // (`SYS_WAIT`) refuses every nonzero R15; the endpoint
+                // doors take the deadline domain.
+                let deadline_ok = match obj {
+                    Obj::Notif(_) => deadline.is_none(),
+                    Obj::Endpoint(_) => deadline_domain(self.now).contains(&deadline),
+                };
+                if !deadline_ok {
+                    return false;
+                }
                 if t >= N_THREADS
                     || match obj {
                         Obj::Endpoint(e) => e >= N_ENDPOINTS,
@@ -737,6 +807,7 @@ impl Model {
                     }
                 }
             }
+            Action::Tick => self.now < MAX_NOW,
             Action::NbAttempt { t, obj, dir } => {
                 // IPC-FASE2 — endpoint doors only (Send/Recv): there is
                 // no SYS_NBCALL/SYS_NBWAIT.
@@ -838,6 +909,11 @@ impl Model {
                         w.state,
                         WaitState::Queued | WaitState::Popped | WaitState::Detached
                     ) && w.armed
+                        // IPC-FASE5 — the drain consults the armed
+                        // INSTANT: a TimerEvent fires only once the
+                        // published clock reached the deadline
+                        // (`deadline <= now` — the event's own time).
+                        && w.deadline.is_some_and(|d| d <= self.now)
                         && (!w.committed || w.reply)
                         && !w.marked_timeout
                         && self.threads[w.owner].run == RunState::Blocked
@@ -1011,7 +1087,14 @@ impl Model {
                                 && self.first_live_send_recv(e).is_none(),
                         };
                         if !will_bind || self.waits.len() < MAX_WAITS {
-                            push(Action::Attempt { t, obj: Obj::Endpoint(e), dir });
+                            for deadline in deadline_domain(self.now) {
+                                push(Action::Attempt {
+                                    t,
+                                    obj: Obj::Endpoint(e),
+                                    dir,
+                                    deadline,
+                                });
+                            }
                         }
                         // IPC-FASE2 — the non-blocking doors: same
                         // consults, but the no-peer arm resolves
@@ -1043,7 +1126,14 @@ impl Model {
                     // delivers + spawns the reply wait — one extra
                     // record either way.
                     if self.waits.len() < MAX_WAITS {
-                        push(Action::Attempt { t, obj: Obj::Endpoint(e), dir: Dir::Call });
+                        for deadline in deadline_domain(self.now) {
+                            push(Action::Attempt {
+                                t,
+                                obj: Obj::Endpoint(e),
+                                dir: Dir::Call,
+                                deadline,
+                            });
+                        }
                     }
                 }
                 for n in 0..N_NOTIFS {
@@ -1052,7 +1142,14 @@ impl Model {
                     }
                     let will_bind = self.notifs[n].word == 0;
                     if !will_bind || self.waits.len() < MAX_WAITS {
-                        push(Action::Attempt { t, obj: Obj::Notif(n), dir: Dir::Wait });
+                        // IPC-FASE5 — `SYS_WAIT` refuses R15≠0: the
+                        // wait door carries no deadline input.
+                        push(Action::Attempt {
+                            t,
+                            obj: Obj::Notif(n),
+                            dir: Dir::Wait,
+                            deadline: None,
+                        });
                     }
                 }
             }
@@ -1137,6 +1234,10 @@ impl Model {
                 // consult.
                 WaitState::Queued | WaitState::Popped | WaitState::Detached => {
                     if w.armed
+                        // IPC-FASE5 — the drain consults the armed
+                        // INSTANT: a TimerEvent fires only once the
+                        // published clock reached the deadline.
+                        && w.deadline.is_some_and(|d| d <= self.now)
                         && (!w.committed || w.reply)
                         && !w.marked_timeout
                         && self.threads[w.owner].run == RunState::Blocked
@@ -1236,6 +1337,10 @@ impl Model {
                 }
             }
         }
+        // IPC-FASE5 — the clock may advance whenever time remains.
+        if self.now < MAX_NOW {
+            push(Action::Tick);
+        }
         if self.hold.is_none() {
             for n in 0..N_NOTIFS {
                 if self.notifs[n].alive {
@@ -1296,7 +1401,13 @@ impl Model {
     /// Apply one enabled action. Caller must pass an `enabled()` entry.
     pub fn step(&mut self, a: Action) {
         match a {
-            Action::Attempt { t, obj, dir } => self.attempt(t, obj, dir),
+            Action::Attempt {
+                t,
+                obj,
+                dir,
+                deadline,
+            } => self.attempt(t, obj, dir, deadline),
+            Action::Tick => self.tick(),
             Action::NbAttempt { t, obj, dir } => self.nb_attempt(t, obj, dir),
             Action::Revalidate { wait } => self.revalidate(wait),
             Action::Deposit { wait } => self.deposit(wait),
@@ -1406,10 +1517,27 @@ impl Model {
         self.queue_mut(on, dir).retain(|id| *id != wait);
     }
 
+    /// IPC-FASE5 — `Action::Tick`: the published clock advances one
+    /// tick. The transition touches no object state — deadlines are
+    /// consulted against `now` at arm and fire time only.
+    fn tick(&mut self) {
+        self.now += 1;
+        self.log.push(Event::Tick { now: self.now });
+    }
+
     /// `send`/`receive`/`wait`/`call`: enqueue a new wait or match a
     /// peer's. The pop arm skips dead links exactly like production.
-    fn attempt(&mut self, t: Tid, obj: Obj, dir: Dir) {
+    /// IPC-FASE5: `deadline` is the caller's R15 instant — `None` =
+    /// forever; a `Some(_)` already `<= now` lapses at arm time (the
+    /// wait links, no TimerEvent queues, `flag_timeout` resolves the
+    /// consume in-syscall — production's `IPC_TIMEOUT_LAPSED` leg).
+    fn attempt(&mut self, t: Tid, obj: Obj, dir: Dir, deadline: Option<u64>) {
         self.attempts += 1;
+        if dir == Dir::Call {
+            // The caller's absolute instant rides the syscall — the
+            // reply-wait spawn consumes it (shared-deadline leg).
+            self.threads[t].call_deadline = deadline;
+        }
         match (obj, dir) {
             (Obj::Endpoint(e), Dir::Send | Dir::Call) => {
                 // match a blocked receiver first — but ONLY after the
@@ -1445,6 +1573,7 @@ impl Model {
                             state: WaitState::Erred,
                             linked: false,
                             armed: false,
+                            deadline: None,
                             caps: 0,
                             reply: false,
                             is_call: dir == Dir::Call,
@@ -1470,7 +1599,7 @@ impl Model {
                     }
                 } else {
                     let is_call = dir == Dir::Call;
-                    self.bind(t, obj, Dir::Send, 2, true, is_call);
+                    self.bind(t, obj, Dir::Send, 2, deadline, is_call);
                 }
             }
             (Obj::Endpoint(e), Dir::Recv) => {
@@ -1497,6 +1626,7 @@ impl Model {
                             state: WaitState::Delivered,
                             linked: false,
                             armed: false,
+                            deadline: None,
                             caps: 0,
                             reply: false,
                             is_call: false,
@@ -1548,7 +1678,7 @@ impl Model {
                 if let Some(w) = self.first_live_send_recv(e) {
                     self.pop_wait(w, t);
                 } else {
-                    self.bind(t, obj, Dir::Recv, 0, true, false);
+                    self.bind(t, obj, Dir::Recv, 0, deadline, false);
                 }
             }
             (Obj::Notif(n), Dir::Wait) => {
@@ -1569,6 +1699,7 @@ impl Model {
                         state: WaitState::Delivered,
                         linked: false,
                         armed: false,
+                        deadline: None,
                         caps: 0,
                         reply: false,
                         is_call: false,
@@ -1588,7 +1719,7 @@ impl Model {
                         resolution: WaitState::Delivered,
                     });
                 } else {
-                    self.bind(t, obj, Dir::Wait, 0, false, false);
+                    self.bind(t, obj, Dir::Wait, 0, None, false);
                 }
             }
             _ => unreachable!("attempt dir/object mismatch"),
@@ -1677,6 +1808,7 @@ impl Model {
             state: WaitState::Erred,
             linked: false,
             armed: false,
+            deadline: None,
             caps: 0,
             reply: false,
             is_call: dir == Dir::Call,
@@ -1695,8 +1827,23 @@ impl Model {
 
     /// Bind+push a fresh wait — `prepare_waiter` + push under CAP_SPACE:
     /// the per-instance seq bump, the `blocked_on` binding, and the
-    /// stale-flag clear all happen here.
-    fn bind(&mut self, t: Tid, on: Obj, dir: Dir, caps: u8, armed: bool, is_call: bool) {
+    /// stale-flag clear all happen here. IPC-FASE5: `deadline` is the
+    /// caller's absolute instant — `None` = forever, `Some(d)` with
+    /// `d <= now` is the LAPSED arm: the node still links (`ep.receive`
+    /// pushed before the arm consult) but no TimerEvent is queued, the
+    /// owner never leaves `Ready`, and `flag_timeout` resolves the
+    /// consume inside the same syscall — production's
+    /// `IPC_TIMEOUT_LAPSED` leg, the queue-full refusal's exact shape.
+    fn bind(
+        &mut self,
+        t: Tid,
+        on: Obj,
+        dir: Dir,
+        caps: u8,
+        deadline: Option<u64>,
+        is_call: bool,
+    ) {
+        let lapsed = deadline.is_some_and(|d| d <= self.now);
         let th = &mut self.threads[t];
         th.block_seq += 1;
         let seq = th.block_seq;
@@ -1706,7 +1853,14 @@ impl Model {
         th.flag_cancelled = None;
         th.flag_reply_lost = None;
         th.pending_err = None;
-        th.run = RunState::Blocked;
+        th.run = if lapsed {
+            RunState::Ready
+        } else {
+            RunState::Blocked
+        };
+        if lapsed {
+            th.flag_timeout = Some(seq);
+        }
         let id = self.waits.len();
         th.bound_wait = Some(id);
         self.waits.push(Some(Wait {
@@ -1717,7 +1871,8 @@ impl Model {
             dir,
             state: WaitState::Queued,
             linked: true,
-            armed,
+            armed: deadline.is_some() && !lapsed,
+            deadline,
             caps,
             reply: false,
             is_call,
@@ -1728,12 +1883,20 @@ impl Model {
             installed_on: None,
             committed: false,
             gen_at_commit: None,
-            marked_timeout: false,
+            marked_timeout: lapsed,
             copyout_ok: None,
             notif_word: None,
         }));
         self.queue_mut(on, dir).push(id);
         self.log.push(Event::Bind { wait: id, owner: t, on, dir, seq });
+        if lapsed {
+            self.log.push(Event::BindLapsed {
+                wait: id,
+                owner: t,
+                deadline: deadline.unwrap(),
+                at: self.now,
+            });
+        }
     }
 
     /// `pop_*` — splice dead links off the head, then remove the first
@@ -1912,6 +2075,14 @@ impl Model {
             }
             if spawn_reply_wait {
                 let caller = peer;
+                // IPC-FASE5 — the reply leg re-arms the caller's SAME
+                // absolute instant (the call's R15 binds the whole
+                // call): `deadline = call_deadline`, and an instant
+                // that already lapsed mid-flight is the arm-time
+                // LAPSED leg — flag on the caller, no blocked park,
+                // the consume resolves IPC_TIMEOUT in-syscall.
+                let deadline = self.threads[caller].call_deadline;
+                let lapsed = deadline.is_some_and(|d| d <= self.now);
                 let seq = self.threads[caller].block_seq + 1;
                 self.threads[caller].block_seq = seq;
                 let id = self.waits.len();
@@ -1923,7 +2094,8 @@ impl Model {
                     dir: Dir::Wait,
                     state: WaitState::Detached,
                     linked: false,
-                    armed: true,
+                    armed: deadline.is_some() && !lapsed,
+                    deadline,
                     caps: 0,
                     reply: true,
                     is_call: false,
@@ -1936,13 +2108,25 @@ impl Model {
                     // `reply_deliver`, still ahead of it.
                     committed: false,
                     gen_at_commit: Some(gen_at_commit),
-                    marked_timeout: false,
+                    marked_timeout: lapsed,
                     copyout_ok: None,
                     notif_word: None,
                 }));
                 let ct = &mut self.threads[caller];
-                ct.run = RunState::Blocked;
+                if lapsed {
+                    ct.flag_timeout = Some(seq);
+                    ct.run = RunState::Ready;
+                    self.log.push(Event::BindLapsed {
+                        wait: id,
+                        owner: caller,
+                        deadline: deadline.unwrap(),
+                        at: self.now,
+                    });
+                } else {
+                    ct.run = RunState::Blocked;
+                }
                 ct.bound_wait = Some(id);
+                ct.call_deadline = None;
                 self.threads[owner].reply_owed = Some(caller);
                 self.log.push(Event::ReplySpawn { call: w, reply_wait: id });
             }
@@ -2025,6 +2209,8 @@ impl Model {
         // IPC-FASE4: the signal-delivery mark clears with the consume
         // — a delivered word (`pending`) or any wake class takes it.
         th.notified = false;
+        // IPC-FASE5: the attempt-scoped instant dies with the wait.
+        th.call_deadline = None;
         th.bound_wait = None;
         if resolution == WaitState::Delivered {
             if let Some(wm) = self.wait_mut(w) {
@@ -2057,7 +2243,11 @@ impl Model {
             });
             self.log.push(Event::PurgeArm { wait: w, on: wait.on, seq: wait.seq });
         }
-        self.log.push(Event::TimerFire { wait: w, seq: wait.seq });
+        self.log.push(Event::TimerFire {
+            wait: w,
+            seq: wait.seq,
+            at: self.now,
+        });
     }
 
     /// Fire one deferred purge — applies only while the thread's
@@ -2198,6 +2388,8 @@ impl Model {
         th.pending_err = None;
         th.reply_owed = None;
         th.in_flight = None;
+        // IPC-FASE5: the attempt-scoped instant dies with the slot.
+        th.call_deadline = None;
         // IPC-FASE4: the delete sweep clears BOTH pairing halves — the
         // TCB's `bound_notification` and the notification's
         // `bound_tcb` when it still names this incarnation
@@ -2441,7 +2633,8 @@ mod smoke {
         let acts = m.enabled();
         // the fresh surface is entry doors only — IPC-FASE4 adds the
         // bind arm of row 92 to it (a Ready unpaired thread may bind);
-        // UnbindNotif stays closed until a pairing exists.
+        // UnbindNotif stays closed until a pairing exists. IPC-FASE5:
+        // the clock may also Tick at any time.
         assert!(acts.iter().all(|a| matches!(
             a,
             Action::Attempt { .. }
@@ -2451,14 +2644,25 @@ mod smoke {
                 | Action::KernelSignal { .. }
                 | Action::SetWindow { .. }
                 | Action::BindNotif { .. }
+                | Action::Tick
         )));
     }
 
     #[test]
     fn simple_rendezvous_delivers() {
         let mut m = Model::new();
-        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv });
-        m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Send });
+        m.step(Action::Attempt {
+                t: 0,
+                obj: Obj::Endpoint(0),
+                dir: Dir::Recv,
+                deadline: None,
+            });
+        m.step(Action::Attempt {
+                t: 1,
+                obj: Obj::Endpoint(0),
+                dir: Dir::Send,
+                deadline: None,
+            });
         // receiver's wait got popped by the send.
         assert_eq!(m.wait(0).unwrap().state, WaitState::Popped);
         m.step(Action::Revalidate { wait: 0 });
@@ -2480,10 +2684,20 @@ mod smoke {
     fn directed_veto_before_timeout_receiver_unmoved() {
         let mut m = Model::new();
         m.step(Action::SetWindow { t: 0, window: Some(0) });
-        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv });
+        m.step(Action::Attempt {
+                t: 0,
+                obj: Obj::Endpoint(0),
+                dir: Dir::Recv,
+                deadline: Some(1),
+            });
         assert_eq!(m.wait(0).unwrap().state, WaitState::Queued);
         // the veto: sender's 2 caps vs window 0 → refused, no pop.
-        m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Send });
+        m.step(Action::Attempt {
+                t: 1,
+                obj: Obj::Endpoint(0),
+                dir: Dir::Send,
+                deadline: None,
+            });
         assert!(matches!(
             m.log.last(),
             Some(Event::WindowRefused { wait: 0, receiver: 0, queue_len: 1, receiver_caps: 0 })
@@ -2494,6 +2708,7 @@ mod smoke {
         assert_eq!(m.wait(1).unwrap().state, WaitState::Erred);
         assert_eq!(m.threads[0].caps, 0);
         // the armed receiver's timeout then proceeds untouched.
+        m.step(Action::Tick);
         m.step(Action::TimerFire { wait: 0 });
         m.step(Action::FirePurge { idx: 0 });
         assert!(!m.wait(0).unwrap().linked);
@@ -2503,8 +2718,18 @@ mod smoke {
         m.step(Action::SetWindow { t: 0, window: Some(1) });
         // window 1 < 2 still refuses; unbind instead.
         m.step(Action::SetWindow { t: 0, window: None });
-        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv });
-        m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Send });
+        m.step(Action::Attempt {
+                t: 0,
+                obj: Obj::Endpoint(0),
+                dir: Dir::Recv,
+                deadline: None,
+            });
+        m.step(Action::Attempt {
+                t: 1,
+                obj: Obj::Endpoint(0),
+                dir: Dir::Send,
+                deadline: None,
+            });
         assert_eq!(m.wait(2).unwrap().state, WaitState::Popped);
     }
 
@@ -2516,11 +2741,24 @@ mod smoke {
     fn directed_timeout_then_veto_dead_candidate_still_vetoes() {
         let mut m = Model::new();
         m.step(Action::SetWindow { t: 0, window: Some(0) });
-        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv });
+        // IPC-FASE5: the armed receiver carries instant now+1 — one
+        // Tick lands the published clock on it, then the drain fires.
+        m.step(Action::Attempt {
+                t: 0,
+                obj: Obj::Endpoint(0),
+                dir: Dir::Recv,
+                deadline: Some(1),
+            });
+        m.step(Action::Tick);
         m.step(Action::TimerFire { wait: 0 });
         // the mark landed, the node still heads the queue — the veto
         // consults it (the purge is deferred, the consume not run).
-        m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Send });
+        m.step(Action::Attempt {
+                t: 1,
+                obj: Obj::Endpoint(0),
+                dir: Dir::Send,
+                deadline: None,
+            });
         assert!(matches!(
             m.log.last(),
             Some(Event::WindowRefused { wait: 0, .. })
@@ -2528,7 +2766,12 @@ mod smoke {
         m.step(Action::FirePurge { idx: 0 });
         assert!(!m.wait(0).unwrap().linked);
         // now the queue is empty — a retry binds as a blocked send.
-        m.step(Action::Attempt { t: 2, obj: Obj::Endpoint(0), dir: Dir::Send });
+        m.step(Action::Attempt {
+                t: 2,
+                obj: Obj::Endpoint(0),
+                dir: Dir::Send,
+                deadline: None,
+            });
         assert_eq!(m.wait(2).unwrap().state, WaitState::Queued);
         assert_eq!(m.threads[2].run, RunState::Blocked);
     }
@@ -2539,10 +2782,20 @@ mod smoke {
     #[test]
     fn directed_recv_sweep_wakes_refused_sender_receiver_blocks() {
         let mut m = Model::new();
-        m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Send });
+        m.step(Action::Attempt {
+                t: 1,
+                obj: Obj::Endpoint(0),
+                dir: Dir::Send,
+                deadline: None,
+            });
         assert_eq!(m.wait(0).unwrap().state, WaitState::Queued); // sender parked
         m.step(Action::SetWindow { t: 0, window: Some(0) });
-        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv });
+        m.step(Action::Attempt {
+                t: 0,
+                obj: Obj::Endpoint(0),
+                dir: Dir::Recv,
+                deadline: None,
+            });
         // the sender was swept out with the typed error…
         assert_eq!(m.wait(0).unwrap().state, WaitState::Pending);
         assert_eq!(m.threads[1].pending_err, Some(ERR_NO_RECV_SLOTS));
@@ -2566,8 +2819,18 @@ mod smoke {
         let mut m = Model::new();
         // client binds a small window, calls; server is blocked in recv.
         m.step(Action::SetWindow { t: 0, window: Some(0) });
-        m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Recv });
-        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Call });
+        m.step(Action::Attempt {
+                t: 1,
+                obj: Obj::Endpoint(0),
+                dir: Dir::Recv,
+                deadline: None,
+            });
+        m.step(Action::Attempt {
+                t: 0,
+                obj: Obj::Endpoint(0),
+                dir: Dir::Call,
+                deadline: None,
+            });
         // the call delivered (call's own caps fit? caps=2 > window 0 —
         // the CALL's own delivery consults the RECEIVER's window, not
         // the caller's: receiver 1 is unbuffered → fits).
@@ -2596,8 +2859,18 @@ mod smoke {
     /// `threads[1].reply_owed == Some(0)`.
     fn call_pair() -> (Model, WaitId) {
         let mut m = Model::new();
-        m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Recv });
-        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Call });
+        m.step(Action::Attempt {
+                t: 1,
+                obj: Obj::Endpoint(0),
+                dir: Dir::Recv,
+                deadline: None,
+            });
+        m.step(Action::Attempt {
+                t: 0,
+                obj: Obj::Endpoint(0),
+                dir: Dir::Call,
+                deadline: None,
+            });
         assert_eq!(m.wait(0).unwrap().state, WaitState::Popped);
         m.step(Action::Revalidate { wait: 0 });
         m.step(Action::Deposit { wait: 0 });
@@ -2736,7 +3009,12 @@ mod smoke {
     #[test]
     fn directed_nb_send_delivers_through() {
         let mut m = Model::new();
-        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv });
+        m.step(Action::Attempt {
+                t: 0,
+                obj: Obj::Endpoint(0),
+                dir: Dir::Recv,
+                deadline: None,
+            });
         assert_eq!(m.wait(0).unwrap().state, WaitState::Queued);
         m.step(Action::NbAttempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Send });
         assert_eq!(m.wait(0).unwrap().state, WaitState::Popped);
@@ -2758,7 +3036,12 @@ mod smoke {
     #[test]
     fn directed_nb_recv_pops_queued_sender() {
         let mut m = Model::new();
-        m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Send });
+        m.step(Action::Attempt {
+                t: 1,
+                obj: Obj::Endpoint(0),
+                dir: Dir::Send,
+                deadline: None,
+            });
         assert_eq!(m.wait(0).unwrap().state, WaitState::Queued);
         m.step(Action::NbAttempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv });
         assert_eq!(m.wait(0).unwrap().state, WaitState::Popped);
@@ -2779,7 +3062,12 @@ mod smoke {
     fn directed_nb_send_window_veto_identical() {
         let mut m = Model::new();
         m.step(Action::SetWindow { t: 0, window: Some(0) });
-        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv });
+        m.step(Action::Attempt {
+                t: 0,
+                obj: Obj::Endpoint(0),
+                dir: Dir::Recv,
+                deadline: None,
+            });
         m.step(Action::NbAttempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Send });
         assert!(matches!(
             m.log.last(),
@@ -2798,7 +3086,12 @@ mod smoke {
     #[test]
     fn directed_nb_recv_sweep_then_would_block() {
         let mut m = Model::new();
-        m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Send });
+        m.step(Action::Attempt {
+                t: 1,
+                obj: Obj::Endpoint(0),
+                dir: Dir::Send,
+                deadline: None,
+            });
         m.step(Action::SetWindow { t: 0, window: Some(0) });
         m.step(Action::NbAttempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv });
         // swept sender parked-error'd exactly like RECV's sweep…
@@ -2847,7 +3140,12 @@ mod smoke {
         m.step(Action::NbAttempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv });
         assert_eq!(m.wait(0).unwrap().state, WaitState::Erred);
         // a send parks…
-        m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Send });
+        m.step(Action::Attempt {
+                t: 1,
+                obj: Obj::Endpoint(0),
+                dir: Dir::Send,
+                deadline: None,
+            });
         assert_eq!(m.wait(1).unwrap().state, WaitState::Queued);
         // …and the SAME caller polls again — now it delivers.
         m.step(Action::NbAttempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv });
@@ -2906,7 +3204,12 @@ mod smoke {
     fn directed_bound_signal_splices_endpoint_waiter() {
         let mut m = Model::new();
         m.step(Action::BindNotif { t: 0, notif: 0 });
-        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv });
+        m.step(Action::Attempt {
+                t: 0,
+                obj: Obj::Endpoint(0),
+                dir: Dir::Recv,
+                deadline: None,
+            });
         let w = 0;
         assert_eq!(m.wait(w).unwrap().state, WaitState::Queued);
         assert_eq!(m.threads[0].run, RunState::Blocked);
@@ -2943,7 +3246,12 @@ mod smoke {
         let mut m = Model::new();
         m.step(Action::BindNotif { t: 0, notif: 0 });
         // t1 waits on the notification itself (Dir::Wait).
-        m.step(Action::Attempt { t: 1, obj: Obj::Notif(0), dir: Dir::Wait });
+        m.step(Action::Attempt {
+                t: 1,
+                obj: Obj::Notif(0),
+                dir: Dir::Wait,
+                deadline: None,
+            });
         let w = 0;
         assert_eq!(m.wait(w).unwrap().state, WaitState::Queued);
         m.step(Action::Signal { notif: 0, badge: 2 });
@@ -2966,7 +3274,12 @@ mod smoke {
     fn directed_unbadged_signal_refuses_with_no_effect() {
         let mut m = Model::new();
         m.step(Action::BindNotif { t: 0, notif: 0 });
-        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv });
+        m.step(Action::Attempt {
+                t: 0,
+                obj: Obj::Endpoint(0),
+                dir: Dir::Recv,
+                deadline: None,
+            });
         m.step(Action::Signal { notif: 0, badge: 0 });
         assert!(matches!(
             m.log.last(),
@@ -2992,10 +3305,20 @@ mod smoke {
         m.step(Action::Signal { notif: 0, badge: 6 });
         assert_eq!(m.notifs[0].word, 6);
         // a sender parks on the endpoint…
-        m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Send });
+        m.step(Action::Attempt {
+                t: 1,
+                obj: Obj::Endpoint(0),
+                dir: Dir::Send,
+                deadline: None,
+            });
         assert_eq!(m.wait(0).unwrap().state, WaitState::Queued);
         // …and t0's RECV consumes the word instead of popping it.
-        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv });
+        m.step(Action::Attempt {
+                t: 0,
+                obj: Obj::Endpoint(0),
+                dir: Dir::Recv,
+                deadline: None,
+            });
         assert!(m
             .log
             .iter()
@@ -3018,7 +3341,12 @@ mod smoke {
     fn directed_unbind_then_signal_falls_to_queue_leg() {
         let mut m = Model::new();
         m.step(Action::BindNotif { t: 0, notif: 0 });
-        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv });
+        m.step(Action::Attempt {
+                t: 0,
+                obj: Obj::Endpoint(0),
+                dir: Dir::Recv,
+                deadline: None,
+            });
         m.step(Action::Suspend { t: 0 });
         m.step(Action::UnlinkWaiter { t: 0 });
         m.step(Action::Consume { wait: 0 });
@@ -3032,7 +3360,12 @@ mod smoke {
             Some(Event::UnbindNotif { t: 0, notif: 0 })
         ));
         // re-park; now the signal has no bound consult to hit.
-        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv });
+        m.step(Action::Attempt {
+                t: 0,
+                obj: Obj::Endpoint(0),
+                dir: Dir::Recv,
+                deadline: None,
+            });
         m.step(Action::Signal { notif: 0, badge: 1 });
         // word accrues — the wait queue is empty and nothing bound.
         assert_eq!(m.notifs[0].word, 1);
@@ -3048,7 +3381,12 @@ mod smoke {
     fn directed_suspended_bound_tcb_keeps_pairing_signal_accrues() {
         let mut m = Model::new();
         m.step(Action::BindNotif { t: 0, notif: 0 });
-        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv });
+        m.step(Action::Attempt {
+                t: 0,
+                obj: Obj::Endpoint(0),
+                dir: Dir::Recv,
+                deadline: None,
+            });
         m.step(Action::Suspend { t: 0 });
         m.step(Action::UnlinkWaiter { t: 0 });
         assert_eq!(m.threads[0].run, RunState::Suspended);
@@ -3078,7 +3416,12 @@ mod smoke {
         assert_eq!(m.notifs[0].bound_tcb, None);
         assert!(!m.threads[0].notified);
         // a stale signal cannot deliver to the new incarnation.
-        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv });
+        m.step(Action::Attempt {
+                t: 0,
+                obj: Obj::Endpoint(0),
+                dir: Dir::Recv,
+                deadline: None,
+            });
         m.step(Action::Signal { notif: 0, badge: 1 });
         assert_eq!(m.notifs[0].word, 1); // accrues — no bound consult
         assert!(crate::explore::check(&m).is_empty());
@@ -3095,5 +3438,197 @@ mod smoke {
         assert_eq!(m.notifs[0].bound_tcb, None);
         m.step(Action::DestroyComplete { obj: Obj::Notif(0) });
         assert!(crate::explore::check(&m).is_empty());
+    }
+
+    // ── IPC-FASE5 — absolute-deadline semantics ─────────────────────
+
+    /// A deadline already in the past at arm time is the LAPSED leg:
+    /// the node still links (`ep.receive` pushed before the arm
+    /// consult) but no TimerEvent is queued, the owner never leaves
+    /// Ready, and `flag_timeout` resolves the consume inside the same
+    /// syscall — the queue-full refusal's exact shape.
+    #[test]
+    fn directed_lapsed_at_bind_never_blocks() {
+        let mut m = Model::new();
+        // `deadline: Some(0)` is lapsed at every `now >= 0` — the
+        // wire's "deadline 0" is a real instant, not "forever".
+        m.step(Action::Attempt {
+            t: 0,
+            obj: Obj::Endpoint(0),
+            dir: Dir::Recv,
+            deadline: Some(0),
+        });
+        let w = m.wait(0).unwrap();
+        assert_eq!(w.deadline, Some(0));
+        assert!(!w.armed); // no TimerEvent was ever queued
+        assert!(w.linked); // the node did push — ep.receive ran first
+        assert!(w.marked_timeout);
+        assert_eq!(m.threads[0].run, RunState::Ready); // never parked
+        assert!(m.threads[0].flag_timeout.is_some());
+        assert!(m.log.iter().any(|ev| matches!(
+            ev,
+            Event::BindLapsed {
+                wait: 0,
+                deadline: 0,
+                at: 0,
+                ..
+            }
+        )));
+        // The consume is the same-syscall resolution: unlink + the
+        // typed timeout — production's `ipc_timed_out()` + return.
+        m.step(Action::Consume { wait: 0 });
+        assert_eq!(m.wait(0).unwrap().state, WaitState::TimedOut);
+        assert_eq!(m.threads[0].bound_wait, None);
+        assert!(crate::explore::check(&m).is_empty());
+    }
+
+    /// The `deadline <= now` gate cuts both ways: a Tick short of the
+    /// armed instant cannot fire the wait (I10), and the boundary
+    /// `deadline == now` itself fires (<= semantics).
+    #[test]
+    fn directed_timer_fires_only_at_or_after_deadline() {
+        let mut m = Model::new();
+        m.step(Action::Attempt {
+            t: 0,
+            obj: Obj::Endpoint(0),
+            dir: Dir::Recv,
+            deadline: Some(2),
+        });
+        // now=0 < 2: TimerFire is not even enabled — the event queue
+        // heads on a LATER event, exactly like `schedule_next_timer`
+        // consulting `evt.deadline > q.local_ticks`.
+        assert!(!m.is_enabled(&Action::TimerFire { wait: 0 }));
+        m.step(Action::Tick); // now=1 < 2
+        assert!(!m.is_enabled(&Action::TimerFire { wait: 0 }));
+        m.step(Action::Tick); // now=2 == deadline: the boundary fires
+        assert!(m.is_enabled(&Action::TimerFire { wait: 0 }));
+        m.step(Action::TimerFire { wait: 0 });
+        assert!(matches!(
+            m.log.last(),
+            Some(Event::TimerFire { wait: 0, at: 2, .. })
+        ));
+        m.step(Action::Consume { wait: 0 });
+        assert_eq!(m.wait(0).unwrap().state, WaitState::TimedOut);
+        assert!(crate::explore::check(&m).is_empty());
+    }
+
+    /// The reply leg re-arms the caller's SAME absolute instant: a
+    /// call armed at `now+1` spawns a reply wait whose deadline is
+    /// that instant verbatim — the call's single R15 binds both legs.
+    #[test]
+    fn directed_reply_wait_shares_caller_instant() {
+        let mut m = Model::new();
+        m.step(Action::Attempt {
+            t: 1,
+            obj: Obj::Endpoint(0),
+            dir: Dir::Recv,
+            deadline: None,
+        });
+        m.step(Action::Attempt {
+            t: 0,
+            obj: Obj::Endpoint(0),
+            dir: Dir::Call,
+            deadline: Some(1),
+        });
+        // drive the commit — reply wait spawns for the caller.
+        m.step(Action::Revalidate { wait: 0 });
+        m.step(Action::Deposit { wait: 0 });
+        m.step(Action::Commit { wait: 0 });
+        let rw = m.log.iter().find_map(|ev| match ev {
+            Event::ReplySpawn { reply_wait, .. } => Some(*reply_wait),
+            _ => None,
+        });
+        let rw = rw.expect("reply wait spawned");
+        let w = m.wait(rw).unwrap();
+        assert!(w.reply);
+        assert_eq!(w.deadline, Some(1)); // the SAME instant, verbatim
+        assert!(w.armed);
+        // fire it: one Tick lands the clock on the shared instant.
+        m.step(Action::Tick);
+        m.step(Action::TimerFire { wait: rw });
+        m.step(Action::Consume { wait: rw });
+        assert_eq!(m.wait(rw).unwrap().state, WaitState::TimedOut);
+        assert!(crate::explore::check(&m).is_empty());
+    }
+
+    /// THE motivating interleaving — "retry-loop skew". A relative
+    /// budget re-derived per retry hands every attempt a fresh
+    /// interval; an absolute instant bounds the retry chain's whole
+    /// span. Two threads race the same window: t0 retries carrying
+    /// the SAME absolute instant and its retry never parks; t1
+    /// re-derives (now+1 at bind) and buys a second full interval.
+    #[test]
+    fn directed_retry_loop_skew_absolute_bounds_span() {
+        let mut m = Model::new();
+        // ── absolute chain (t0): deadline 1 armed at now=0 ─────────
+        m.step(Action::Attempt {
+            t: 0,
+            obj: Obj::Endpoint(0),
+            dir: Dir::Recv,
+            deadline: Some(1),
+        });
+        m.step(Action::Tick); // now=1 — the instant lands
+        m.step(Action::TimerFire { wait: 0 });
+        m.step(Action::Consume { wait: 0 });
+        assert_eq!(m.wait(0).unwrap().state, WaitState::TimedOut);
+        // The retry carries the SAME absolute instant (the caller's
+        // loop re-reads `sched_now_us` + a fixed budget would only
+        // re-derive `now+1` — an absolute retry keeps its instant).
+        // At now=1 the deadline is already lapsed: BindLapsed, and
+        // t0 never leaves Ready — the chain's span is bounded by
+        // the ORIGINAL instant, not N × interval.
+        m.step(Action::Attempt {
+            t: 0,
+            obj: Obj::Endpoint(0),
+            dir: Dir::Recv,
+            deadline: Some(1),
+        });
+        let w1 = m.wait(1).unwrap();
+        assert!(!w1.armed);
+        assert!(w1.marked_timeout);
+        assert_eq!(m.threads[0].run, RunState::Ready);
+        m.step(Action::Consume { wait: 1 });
+        assert_eq!(m.wait(1).unwrap().state, WaitState::TimedOut);
+
+        // ── re-derived chain (t1): relative budget at now=1 ────────
+        // The old field's shape: each retry re-derives `now+budget`,
+        // so the second attempt waits ANOTHER full interval — it
+        // fires at now=2, a whole tick past the absolute chain's end.
+        m.step(Action::Attempt {
+            t: 1,
+            obj: Obj::Endpoint(0),
+            dir: Dir::Recv,
+            deadline: Some(2), // re-derived now(1)+budget(1)
+        });
+        assert!(m.wait(2).unwrap().armed);
+        assert_eq!(m.threads[1].run, RunState::Blocked); // parked again
+        m.step(Action::Tick); // now=2 — the second interval elapses
+        m.step(Action::TimerFire { wait: 2 });
+        m.step(Action::Consume { wait: 2 });
+        assert_eq!(m.wait(2).unwrap().state, WaitState::TimedOut);
+        // The skew, stated: the re-derived chain still waited while
+        // the absolute chain's retry had already resolved in-syscall.
+        assert!(crate::explore::check(&m).is_empty());
+    }
+
+    /// `SYS_WAIT` refuses R15≠0: the notif door admits no deadline —
+    /// the explorer's domain gate and the wire contract agree.
+    #[test]
+    fn directed_wait_door_refuses_deadline() {
+        let m = Model::new();
+        let a = Action::Attempt {
+            t: 0,
+            obj: Obj::Notif(0),
+            dir: Dir::Wait,
+            deadline: Some(1),
+        };
+        assert!(!m.is_enabled(&a));
+        // `None` (the wire 0) remains the only admissible R15 form.
+        assert!(m.is_enabled(&Action::Attempt {
+            t: 0,
+            obj: Obj::Notif(0),
+            dir: Dir::Wait,
+            deadline: None,
+        }));
     }
 }

@@ -15,10 +15,9 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::source_pins::{read_anchor, repo_root};
+    use crate::source_pins::{anchor_path, read_anchor, repo_root};
     use crate::successor_admits;
     use std::path::PathBuf;
-    use std::process::Command;
 
     const DOC: &str = "docs/tracku/W1_LINUX_GUEST_KVM.md";
     const RUNNER: &str = "tools/run-qemu-linux-kvm.sh";
@@ -233,28 +232,84 @@ mod tests {
     }
 
     /// The lane's own commit range (`83cfef9f..a6e8f6a7`) touches no
-    /// production source: zero kernel/src, shared/src, init/src,
-    /// bootloader/src, and zero ABI files.
+    /// production source -- its recorded file set is pinned verbatim on
+    /// committed bytes: every admitted path exists in the tree and none
+    /// is under kernel/src, shared/src, init/src, bootloader/src, or
+    /// abi/, and no lane-identifying marker ever reached a production
+    /// source. (The `git diff <sha>` shell-out was SHA-dependent --
+    /// CI's depth-1 checkouts lack the objects; the union-faithful
+    /// hunks are committed bytes instead. F-IPC5-REV-3.)
     #[test]
     fn lane_range_has_zero_production_or_abi_drift() {
-        let out = Command::new("git")
-            .args([
-                "-C",
-                &repo_root().to_string_lossy(),
-                "diff",
-                "--name-only",
-                "83cfef9f..a6e8f6a7",
-            ])
-            .output()
-            .expect("git diff lane range");
-        assert!(out.status.success(), "lane range diff failed");
-        let files = String::from_utf8_lossy(&out.stdout);
-        for f in files.lines() {
-            for prod in ["kernel/src/", "shared/src/", "init/src/", "bootloader/src/", "abi/"] {
-                assert!(
-                    !f.starts_with(prod),
-                    "lane touched production/ABI path {f}"
-                );
+        const LANE_RANGE_FILES: &[&str] = &[
+            "TRACK-U-NATIVE-USERLAND.md",
+            "docs/tracku/W1_LINUX_GUEST_KVM.md",
+            "kernel/logs/kvm-linux-guest/build-run.log",
+            "kernel/logs/kvm-linux-guest/hypervisor-probe.kvm-intel.log",
+            "kernel/logs/kvm-linux-guest/linux-guest-carrier-m512.tcg.log",
+            "kernel/logs/kvm-linux-guest/linux-guest-carrier-release.tcg.log",
+            "kernel/logs/kvm-linux-guest/linux-guest-carrier-smp1-m512.kvm-intel.log",
+            "kernel/logs/kvm-linux-guest/linux-guest-carrier-smp1.kvm-intel.log",
+            "kernel/logs/kvm-linux-guest/linux-guest-carrier.kvm-intel.log",
+            "kernel/logs/kvm-linux-guest/linux-guest-carrier.tcg.log",
+            "kernel/logs/kvm-linux-guest/userland-kv-smoke-long.kvm-intel.log",
+            "kernel/logs/kvm-linux-guest/userland-kv-smoke.kvm-intel.log",
+            "kernel/logs/solo-integration/linux-guest-kvm.cmd.txt",
+            "kernel/tests/r01a-host/src/lib.rs",
+            "kernel/tests/r01a-host/src/r_audit_merge10.rs",
+            "kernel/tests/r01a-host/src/r_audit_merge11.rs",
+            "kernel/tests/r01a-host/src/r_audit_merge12.rs",
+            "kernel/tests/r01a-host/src/r_audit_merge13.rs",
+            "kernel/tests/r01a-host/src/r_audit_merge14.rs",
+            "kernel/tests/r01a-host/src/r_corr2_echo_gate_defaults.rs",
+            "kernel/tests/r01a-host/src/r_corr_echo_gate_defaults.rs",
+            "kernel/tests/r01a-host/src/r_echo_bounds.rs",
+            "kernel/tests/r01a-host/src/r_echo_envp_argc0.rs",
+            "kernel/tests/r01a-host/src/r_echo_readback_r1.rs",
+            "kernel/tests/r01a-host/src/r_rev2_corr_echo_gate_defaults.rs",
+            "kernel/tests/r01a-host/src/r_rev_echo_gate_chain.rs",
+            "kernel/tests/r01a-host/src/r_rev_probe_death_siblings.rs",
+            "kernel/tests/r01a-host/src/r_rev_registry_2_r1.rs",
+            "kernel/tests/r01a-host/src/r_rev_tcg_echo_readback_1.rs",
+            "kernel/tests/r01a-host/src/r_rev_ts2_r3.rs",
+            "kernel/tests/r01a-host/src/r_rev_user_elf_args.rs",
+            "kernel/tests/r01a-host/src/r_rev_vfs_reap.rs",
+            "kernel/tests/r01a-host/src/r_w1_linux_guest_kvm.rs",
+            "tools/run-qemu-linux-kvm.sh",
+        ];
+        assert_eq!(LANE_RANGE_FILES.len(), 34, "lane range census drifted");
+        for f in LANE_RANGE_FILES {
+            assert!(anchor_path(f).exists(), "committed lane file missing: {f}");
+            for prod in [
+                "kernel/src/",
+                "shared/src/",
+                "init/src/",
+                "bootloader/src/",
+                "abi/",
+            ] {
+                assert!(!f.starts_with(prod), "lane touched production/ABI path {f}");
+            }
+        }
+        // The union-faithful complement: a lane touching production
+        // would have marked it -- no lane-identifying tag lives inside
+        // a production source (non-UTF-8 blobs cannot carry a marker
+        // and are skipped).
+        for dir in ["kernel/src", "shared/src", "init/src", "bootloader/src"] {
+            let mut files = Vec::new();
+            walk(repo_root().join(dir), &mut files);
+            for path in &files {
+                let body = std::fs::read_to_string(path).unwrap_or_default();
+                for tag in [
+                    "linux-guest-kvm",
+                    "linux_guest_kvm",
+                    "LINUX_GUEST_KVM",
+                    "kvm-linux-guest",
+                ] {
+                    assert!(
+                        !body.contains(tag),
+                        "lane marker {tag} inside production file {path:?}"
+                    );
+                }
             }
         }
     }

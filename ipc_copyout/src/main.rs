@@ -91,6 +91,19 @@ const PHASE_TIMEOUT_US: u64 = 10_000_000;
 /// Child timeout for the 9.2 arm (unchanged).
 const CHILD_TIMEOUT_US: u64 = 5_000_000;
 
+/// IPC-FASE5: the published scheduler clock — `sched_now_us` at byte
+/// offset 72 of the RO telemetry page (0x7FFF_FF00_0000). Monotonic µs;
+/// r15 is an absolute instant on it, so a µs budget converts here.
+#[inline(always)]
+fn sched_now_us() -> u64 {
+    unsafe { core::ptr::read_volatile(0x7FFF_FF00_0048u64 as *const u64) }
+}
+
+#[inline(always)]
+fn deadline_after(budget_us: u64) -> u64 {
+    sched_now_us().saturating_add(budget_us)
+}
+
 /// Yield counts: the parent calls at 8; C2 sends at 24 — inside the child's
 /// 64-yield processing window (single-CPU round-robin among equals).
 const PARENT_SPIN_YIELDS: u64 = 8;
@@ -377,7 +390,7 @@ pub extern "C" fn child_sender() -> ! {
             inout("r8") 0u64 => _,
             inout("r9") 0u64 => _,
             inout("r12") 0u64 => _,
-            inout("r15") PHASE_TIMEOUT_US => _,
+            inout("r15") deadline_after(PHASE_TIMEOUT_US) => _,
             out("r13") _,
             out("r14") _,
             out("rcx") _,
@@ -416,7 +429,7 @@ fn reply_recv(ep: u64, reply_word0: u64, recv_out_ptr: u64, timeout_us: u64) -> 
             inout("r9") 0u64 => _,
             inout("r12") 0u64 => _,
             inout("r14") recv_out_ptr => _,
-            inout("r15") timeout_us => _,
+            inout("r15") deadline_after(timeout_us) => _,
             out("r13") _,
             out("rcx") _,
             out("r11") _,
@@ -443,7 +456,7 @@ fn call_ep(ep: u64, word0: u64, timeout_us: u64) -> u64 {
             inout("r12") 0u64 => _,
             inout("r13") 0u64 => _,
             inout("r14") 0u64 => _,
-            inout("r15") timeout_us => _,
+            inout("r15") deadline_after(timeout_us) => _,
             out("rcx") _,
             out("r11") _,
             options(nostack)
