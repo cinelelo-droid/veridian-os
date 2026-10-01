@@ -36,12 +36,14 @@ addendum).
   `0xffffffff822b56cf`, all-zero `w14 done:` census -- the
   honest record of a guest that never bound the device).
   Run-side discovery the re-aim names: the fused tree's union
-  vmm_smoke stages demand 88 (79 PT_LOAD + 8 stack + 1 DDENV),
-  one over the w14 aim -- `stage_span`'s declared band
-  re-aimed `3888..3975 -> 3888..3976` inside the same fence
-  headroom (`init/src/loader.rs`, census arm re-derived
-  4,893 -> 4,898). Without it the leg's spawn is denied and no
-  carrier log can exist on this tree.
+  vmm_smoke stages demand 89 (80 PT_LOAD + 8 stack + 1 DDENV --
+  fusing corr/ipc-fase6's w14-virtio-msix trio and the shared
+  w11_service door grew the ELF one page past the 88 both lanes
+  measured alone) -- `stage_span`'s declared band re-aimed
+  `3888..3975 -> 3888..3977` inside the same fence headroom
+  (`init/src/loader.rs`, census arm re-derived 4,893 -> 4,910
+  through the merge union). Without it the leg's spawn is
+  denied and no carrier log can exist on this tree.
 - **F-W14BE-REV-2 (n) -- both census fields are live or
   named.** (a) `wsec`: `vmm_smoke/src/virtio/blk.rs`'s REQ_OUT
   arm now accumulates `bytes += n as u64` per completed data
@@ -83,10 +85,14 @@ addendum).
   doc's findings are byte-stable under the append-only
   corrective addendum (four CLOSED rows).
 - `vmm_smoke` is test-domain: zero `kernel/src` + `shared/`
-  bytes. `init/src/loader.rs` moved exactly +5 lines -- the
-  re-aim comment chain -- and the one `limit:` literal
-  (4,893 -> 4,898 line census re-derived in lib.rs).
+  bytes. `init/src/loader.rs` moved +17 lines net at the
+  fused tip (+5 lane re-aim chain, +6 fused msix chain, +6
+  merge-corr provenance + fused-union band `3888..3977`)
+  and the one `limit:` literal (4,893 -> 4,910 line census
+  re-derived in lib.rs).
 - The carrier evidence is regenerated, not fabricated: fresh
   log + fresh same-record pairing (`iter1_terminal_marker`,
-  `iter1_log_sha256`, `marker_misses=0`, `exit_status=0`).
+  `iter1_log_sha256`, `marker_misses=0`, `exit_status=0`),
+  re-run on the fused tree so the record pairs the exact
+  committed bytes.
 - US-ASCII on every authored line.

@@ -1,4 +1,4 @@
-timestamp_start=2026-10-01T17:30:05+00:00
+timestamp_start=2026-10-01T18:45:21+00:00
 mode=linux-guest-carrier
 features=r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor
 smp=1
@@ -9,10 +9,10 @@ backend=nested-VMX-KVM-Intel
 carrier_cpu=host
 host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
 cpu_model=Intel(R) Xeon(R) Platinum 8375C CPU @ 2.90GHz
-load_avg= 17:30:05 up  2:05,  0 users,  load average: 1.12, 1.17, 1.32
-command=qemu-system-x86_64 -accel kvm -cpu host -m 768M -smp 1 -serial stdio -no-reboot -no-shutdown -drive format=raw,file=fat:rw:/tmp/w14be-corr-run5/esp -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/w14be-corr-run5/ovmf/OVMF_VARS-w3lgr2.fd -display none
+load_avg= 18:45:21 up  3:20,  0 users,  load average: 2.01, 2.12, 1.96
+command=qemu-system-x86_64 -accel kvm -cpu host -m 768M -smp 1 -serial stdio -no-reboot -no-shutdown -drive format=raw,file=fat:rw:/tmp/w14be-corr-fuse/esp -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/w14be-corr-fuse/ovmf/OVMF_VARS-w3lgr2.fd -display none
 iter1_terminal_marker=observed
-iter1_log_sha256=c171fdbec291a953b309c9a7c7b28623f5f5f810333ef3b667350bd10d0bf201
-timestamp_end=2026-10-01T17:30:05+00:00
+iter1_log_sha256=e603fa1e7f6a189f9bfc4e4da7bf6726c265ba27b0a1fc2f0f97274a07e7df88
+timestamp_end=2026-10-01T18:45:21+00:00
 marker_misses=0
 exit_status=0

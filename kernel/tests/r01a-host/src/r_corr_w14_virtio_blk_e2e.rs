@@ -361,15 +361,16 @@ mod tests {
         );
         // The run only spawned because the declared span covers the
         // union ELF's re-measured demand: the fused tree's vmm_smoke
-        // stages 79 PT_LOAD pages + 8 stack + DDENV = 88 slots, one
-        // over the w14 aim -- the corr lane re-aimed the band to
-        // 3888..3976 inside the same fence headroom.
+        // stages 80 PT_LOAD pages + 8 stack + DDENV = 89 slots (the
+        // corr/ipc-fase6 msix trio + the fused w11_service door grew
+        // it one page over the w14 aim) -- the lane re-aimed the
+        // band to 3888..3977 inside the same fence headroom.
         let loader = read_anchor(LOADER_RS);
         assert!(
-            loader.contains("limit: 3976,"),
+            loader.contains("limit: 3977,"),
             "stage_span re-aimed to the measured demand"
         );
-        assert!(88 <= 3976 - 3888, "demand 88 fits the re-aimed span");
+        assert!(89 <= 3977 - 3888, "demand 89 fits the re-aimed span");
     }
 
     // === F-2 (n): both census fields are live ===
