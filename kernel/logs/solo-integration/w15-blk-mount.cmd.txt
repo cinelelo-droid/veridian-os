@@ -135,3 +135,25 @@ RESULT
    bus`/`pci bus 0000` all 0-hit; `virtio-pci` is NOT pinned
    absent -- it appears once at `[PHASE4] virtio-pci device not
    present: SKIP`).
+
+CI CLASSIFICATION
+ - PR #198: all 18 checks FAIL pre-runner (tcg-boot-smoke
+   110600839817, abi-gates-pins 110600839513, freeze-guard,
+   abi-freeze, host-suite, every check(...) leg) -- every job
+   reports `steps: 0`, durations 3-15 s, `log not found` /
+   null check-run output. GitHub Actions billing-gate outage:
+   the job was never dispatched to a runner.
+ - Repo-wide, identical on every concurrent run: the
+   wave1/integration pushes fail the same way (36925213478
+   4s, 36924931981 5s, 36924800519 4s, 36923586730 3s,
+   36922458327 4s, 36921220803 4s, all 2026-10-01
+   ~20:23-20:56 UTC); my own runs 36931282622 /
+   36931282607 / 36931282435 / 36931201373 (4-15 s).
+   Same outage the corr-w15-init-runs lane classified at
+   ~20:42-20:48 UTC -- still active at push time.
+ - Not a code failure: no job log exists anywhere (no step
+   ran; BlobNotFound / "log not found"). Local gates above
+   stand in for CI: serial host suite + abi-freeze +
+   veridian-kernel/vmm_smoke checks + rustfmt all verified.
+   Requires the account's Billing & plans setting, not a
+   code change.
