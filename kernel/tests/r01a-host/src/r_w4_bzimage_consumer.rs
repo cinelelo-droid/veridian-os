@@ -52,7 +52,7 @@ mod tests {
     /// The pinned payload pair (checked-in bytes — the pins re-derive
     /// the lengths rather than hard-coding them into the plan tests).
     const FILE_LEN: u64 = 10_342_208;
-    const INITRD_LEN: u64 = 817_664;
+    const INITRD_LEN: u64 = 817_808; /* Re-aim (w15-initramfs-console): the cpio gains the /dev node roster (init bytes byte-identical) */
     /// Alpine linux-virt 6.6.14 header facts (read once at parse and
     /// pinned): setup_sects 29 → protected offset 0x3C00; the staged
     /// member drops exactly that prefix.
