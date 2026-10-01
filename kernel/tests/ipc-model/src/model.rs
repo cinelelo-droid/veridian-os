@@ -28,6 +28,15 @@
 //! stamped with the `seq` (`ipc_block_seq`) of the wait instance that
 //! set them — so a stale flag landing on a later wait is detectable,
 //! never silently correct.
+//!
+//! ## Selection order
+//!
+//! Unmodelled by design (IPC Fase 6): the pop consult picks the first
+//! live waiter — the canonical representative of "a deliverable
+//! waiter". `pi-inheritance-order`'s highest-effective-priority pick
+//! and its try_lock-abort best-effort mechanics add no new state or
+//! transition; every invariant is stated over the wait lifecycle, not
+//! the selection index.
 
 /// Threads (TCB slots) in the reduced config.
 pub const N_THREADS: usize = 3;

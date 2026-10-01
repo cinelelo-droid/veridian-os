@@ -650,8 +650,14 @@ Feature-gated surface in this contract: `virtio` (40–48),
 under it), `iommu-program` (45 real DMA map + 46 real unmap),
 `vspace-map-anon` (39),
 `r01b-runtime-ipc` (fault-injection test arm inside SYS_SEND —
-test-only, never contractual), `pi-inheritance` (scheduling donation,
-invisible to the syscall contract).
+test-only, never contractual), `pi-inheritance` (scheduling donation —
+internal bookkeeping, invisible to the syscall contract itself),
+`pi-inheritance-order` (implies `pi-inheritance`; **observable** —
+delivery selects by effective priority, FIFO among equals — but
+**best-effort**: an O(queue-length) `try_lock` scan per delivery
+attempt that any contended node aborts; the miss defers, never
+silently degrades to FIFO — IPC Fase 6). Neither PI gate is in the
+default profile.
 
 ### Stability classification (R-22-1)
 
@@ -1087,6 +1093,69 @@ envelope verbatim and the reply leg stops minting rights down.
   retry-loop-skew interleaving the phase was named for — a shared
   absolute deadline bounds the retry chain while re-derived budgets
   double its span. Loom `now`/`deadline` twin + kani field.
+
+### Recorded dispositions (IPC Fase 6 — priority-inheritance honesty + `CAP_SPACE` decision record)
+
+Doc-heavy, code-light: no row, error, bit, feature, or semantic
+changes — the phase aligns text with mechanics already committed
+(`docs/adr/IPC-FASE6.md`).
+
+- **PI delivery order is observable but best-effort.** Under feature
+  `pi-inheritance-order` (non-default; implies `pi-inheritance`),
+  delivery selection picks the live waiter with the highest
+  `effective_priority`, FIFO among equals (C2-D5) — the queues stay
+  FIFO-linked. The guarantee holds per successful scan only: the scan
+  is a single `for _ in 0..MAX_THREADS` walk that `try_lock`s every
+  node, and ONE contended node — even one the walk would itself skip
+  (dying or foreign-bound) — aborts the whole selection. A failed
+  scan delivers nothing: the blocking caller queues itself, the
+  nonblocking doors take `SYS_ERR_IPC_WOULDBLOCK`, the fastpath falls
+  back to the slowpath — never a silent FIFO degrade. The
+  `effective_priority` values compared are read per-node at different
+  instants and recompute only on the closed D4 event set (bounded
+  staleness, D8), and donation is priority-only — `SchedContext`
+  stays the sole CPU-time authority (D6), so a donated-but-exhausted
+  server still cannot run. In the default build delivery is the FIFO
+  head as before.
+- **"Head" reads as the delivery-selection candidate.** Everywhere
+  the recorded text names the queue head for delivery purposes —
+  "head receiver" in the `MAX-20` cells and the Fase-1/Fase-2
+  dispositions, "head sender" in the Fase-2 legs — it names the FIFO
+  head in the default build and the ordered pick under
+  `pi-inheritance-order`. The Fase-1 veto rule is unchanged in shape:
+  the selected candidate's window is consulted inside the delivery
+  hold and a candidate whose window cannot hold the sender's caps
+  stays queued while the sender takes `SYS_ERR_IPC_NO_RECV_SLOTS` —
+  the veto never descends the queue hunting for a fit; ordered
+  delivery may unlink a mid-queue receiver while the earlier
+  receivers remain queued (no dequeue cascade).
+- **No real-time guarantee exists anywhere in this contract.** A
+  deadline (R15, absolute instant — IPC Fase 5) bounds the WAIT,
+  never the wake order, delivery order, or service time; scheduling
+  is priority-hint best-effort. The phase's audit found no sentence
+  implying a hard bound — and none is added.
+- **`CAP_SPACE` decomposition — the recorded decision NOT to do it.**
+  `CAP_SPACE` is one global `spin::Mutex<CapabilitySpace>`: every
+  capability operation and every IPC door's consult→pop→deposit→
+  commit run under it (SYS_SEND takes it twice — the consult-pop
+  hold, then the combined `CAP_SPACE -> THREADS[receiver]` commit
+  hold). On SMP every cross-core IPC-with-caps serializes on this
+  single mutex; accepted at `CORE_QUEUE_COUNT = 4` because the hold
+  and the contender set are both bounded. Decomposition
+  (per-CNode/per-endpoint locks or a read-side scheme) is GATED on
+  the Fase-0 model first verifying a formal lock order for it — the
+  model reproduces `CAP_SPACE -> THREADS[i]` verbatim and the
+  Fase-0 rule covers lock topology, not only states. If MCS-style
+  scheduling contexts (CPU-time authority as a separate object,
+  beyond the per-TCB `SchedContext` of `sched/sc.rs`) are ever
+  wanted, that is a separate ADR — named here, not written.
+- **Model obligation (Fase-0 rule):** none — zero new states,
+  actions, or invariants. The model's pop consult selects the first
+  live waiter as the canonical representative of "a deliverable
+  waiter"; selection order and priorities are deliberately
+  unmodelled, and every invariant is stated over the wait lifecycle,
+  not the selection index. The assumption is now written in
+  `kernel/tests/ipc-model`'s faithfulness map (IPC Fase 6).
 
 ### Amendment rule
 

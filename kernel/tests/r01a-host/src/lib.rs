@@ -11670,6 +11670,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_ipc_fase3", /* Re-aim (ipc-fase3): the symmetric-reply mod admitted sorted */
         "r_ipc_fase4", /* Re-aim (ipc-fase4): the bound-notifications mod admitted sorted */
         "r_ipc_fase5", /* Re-aim (ipc-fase5): the absolute-deadline mod admitted sorted */
+        "r_ipc_fase6", /* Re-aim (ipc-fase6): the pi-honesty mod admitted sorted */
         "r_ipc_r1_corr",
         "r_ipc_rev1",
         "r_kvcache_audit1",
@@ -12449,6 +12450,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| ipc-fase5-absolute-deadline |", /* Re-aim (ipc-fase5): the absolute-deadline lane row admitted sorted */
         "| ipc-fase5-corr |", /* Re-aim (corr-ipc-fase5): corr ledger row admitted sorted */
         "| ipc-fase5-rev |", /* Re-aim (rev-ipc-fase5): review ledger row admitted sorted */
+        "| ipc-fase6-pi-honesty |", /* Re-aim (ipc-fase6): the pi-honesty lane row admitted sorted */
         "| ipc-r1-corr |",
         "| ipc-rev-1 |",
         "| kvcache-r1-corr |",
@@ -12874,7 +12876,7 @@ pub fn current_value(key: &str) -> &'static str {
         // u17 help row.
         "help:cmp" => "cmp [-s] <a> <b> - byte compare",
         // kernel/src recount (246, 160_265, 574, 138). /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 160_265 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 160_265 -> 160_265 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 160_265 -> 160_265 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
-        "recount:kernel_loc" => "161_233", /* Re-aim (merge-corr-ipc-fase5): live recount at fused tip — corr-ipc-fase5 161_207 fused with w13-guest-oom union 161_091 */ /* Re-aim (ipc-fase5): live recount at lane head — wave1 tip 161_086 + fase5 kernel legs +121 (scheduler arm/publish, timer_rearm deadline_remaining+heartbeat, telemetry page cell, syscall doc rows); 248 files / 641 unsafe / 141 asm */ /* Re-aim (merge-w13-guest-oom union): kernel/src recount 160_188 -> 161_091 at fused tip */ /* Re-aim (w13-guest-oom): live recount — lane legs +37 (vm.rs MAX_GMEM_MAPPINGS/doc, vmx.rs pd-ps print, syscall/mod.rs OOM payload, space.rs probe-and-stop carve) + rustfmt normalization at lane tip */ /* Re-aim (w10-guest-tick): fused-tip recount — merged tip 160_153 + vmxrun inject ty-encoding +17 */
+        "recount:kernel_loc" => "161_249", /* Re-aim (ipc-fase6): live recount at lane head -- 161_233 + fase6 docstring legs +16 (endpoint select_max_effective/pop_send/pop_recv best-effort qualifiers + syscall.rs C2-D5 fastpath comments); 248 files */ /* Re-aim (merge-corr-ipc-fase5): live recount at fused tip — corr-ipc-fase5 161_207 fused with w13-guest-oom union 161_091 */ /* Re-aim (ipc-fase5): live recount at lane head — wave1 tip 161_086 + fase5 kernel legs +121 (scheduler arm/publish, timer_rearm deadline_remaining+heartbeat, telemetry page cell, syscall doc rows); 248 files / 641 unsafe / 141 asm */ /* Re-aim (merge-w13-guest-oom union): kernel/src recount 160_188 -> 161_091 at fused tip */ /* Re-aim (w13-guest-oom): live recount — lane legs +37 (vm.rs MAX_GMEM_MAPPINGS/doc, vmx.rs pd-ps print, syscall/mod.rs OOM payload, space.rs probe-and-stop carve) + rustfmt normalization at lane tip */ /* Re-aim (w10-guest-tick): fused-tip recount — merged tip 160_153 + vmxrun inject ty-encoding +17 */
         "recount:kernel_loc" => "160_153" /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 net -112 (rights-narrowing removal + promoted-case elim) 160_265->160_153 */ /* Re-aim (merge-corr-w10-ddenv-effective-scope): fused-tip recount — wave1 160_265 + ddenv legs */ /* Re-aim (merge-corr-w9-native-halt-console): fused-tip recount — wave1 160_265 + nhc +186 */ /* Re-aim (rev-w9-native-halt-console): census re-derived at merged tip — 160_265 + w9-nhc +186 fused */ /* Re-aim (w9-native-halt-console): +186 kernel/src LoC — inject door (vm.rs pending_vector/staged_inject) + vmxrun 0x4016 consumption + census legs */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr legs at merged tip */ /* Re-aim (merge-w7-sf-dma-unbind): live recount at merged tip — iommu-merge tip 155,562 + dma-unbind chain union (+345) */,
         "recount:kernel_loc" => "160_153" /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 net -112 (rights-narrowing removal + promoted-case elim) 160_265->160_153 */ /* Re-aim (merge-corr-w10-ddenv-effective-scope): census re-derived at merged tip — rev-w10 head 160_265 ∪ wave1/integration tip (exp-irq chain fused); live recount 159,463 / 248 files */,
         "recount:kernel_loc" => "160_153" /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 net -112 (rights-narrowing removal + promoted-case elim) 160_265->160_153 */ /* Re-aim (w10-ddenv-effective-scope): +28 kernel/src LoC at lane head — dma_scope_installable single-source (iommu_wiring +19, space.rs +1, inventory_fill +8) */,
@@ -16792,3 +16794,23 @@ pub mod r_rev_w14_virtio_msix;
 // successor_admits hatch. /* Re-aim (corr-w14-virtio-msix): this
 // lane's END decl */
 pub mod r_corr_w14_virtio_msix;
+
+// `r_ipc_fase6` -- lane ipc-fase6: IPC Fase 6 (doc-heavy, code-light)
+// -- priority-inheritance honesty + the CAP_SPACE decomposition
+// decision record. `pi-inheritance-order` is now documented
+// best-effort everywhere it is observable: an O(queue-length)
+// try_lock scan that any contended node aborts whole (even one the
+// walk would skip), per-node instant `effective_priority` reads with
+// bounded staleness (D4/D8), priority-only donation (D6,
+// SchedContext sole CPU-time authority), never a silent FIFO
+// degrade; the contract carries no hard-RT promise anywhere (audit
+// recorded). The CAP_SPACE no-decomposition decision is recorded
+// with its model-first revisit gate; MCS-style scheduling contexts
+// named for a separate ADR. Kernel/src edits are docstring-only.
+// ADR docs/adr/IPC-FASE6.md; contract Fase-6 dispositions; lane doc
+// docs/tracku/IPC_FASE6.md; sidecar
+// kernel/logs/solo-integration/ipc-fase6.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (ipc-fase6):
+// this lane's END decl */
+pub mod r_ipc_fase6;

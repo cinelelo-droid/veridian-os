@@ -307,6 +307,15 @@ impl IpcEndpoint {
     /// `THREADS[a] ⇄ THREADS[b]` cycle. Every read below is `try_lock` —
     /// contention fails the selection (`None`) and the caller falls back
     /// to the slowpath, matching the six neighbouring fastpath sites.
+    ///
+    /// Best-effort (IPC Fase 6): the walk is O(queue length) — one
+    /// `try_lock` per node — and a single contended node aborts the
+    /// whole selection, even a node it would itself skip. The
+    /// `effective_priority` values compared are read per-node at
+    /// different instants and recompute only on the closed D4 event
+    /// set, so a successful pick orders over observed, possibly
+    /// bounded-stale values — a scheduling hint, never a real-time
+    /// guarantee.
     #[cfg(feature = "pi-inheritance-order")]
     fn select_max_effective(head: Option<usize>, self_handle: ObjectHandle) -> Option<usize> {
         let mut best: Option<(usize, u8)> = None;
@@ -411,6 +420,8 @@ impl IpcEndpoint {
         // C2-D5 (feature `pi-inheritance-order`): delivery selection picks
         // the highest-effective live waiter (FIFO tie-break); the queue
         // stays FIFO-linked and removal reuses remove_from_queue.
+        // Best-effort (IPC Fase 6): a contended node anywhere in the O(n)
+        // scan fails this pop outright — never a silent FIFO degrade.
         #[cfg(feature = "pi-inheritance-order")]
         {
             let idx = Self::select_max_effective(self.send_head, self.self_handle)?;
@@ -640,6 +651,8 @@ impl IpcEndpoint {
         // C2-D5 (feature `pi-inheritance-order`): delivery selection picks
         // the highest-effective live receiver (FIFO tie-break); the queue
         // stays FIFO-linked and removal reuses remove_from_queue.
+        // Best-effort (IPC Fase 6): a contended node anywhere in the O(n)
+        // scan fails this pop outright — never a silent FIFO degrade.
         #[cfg(feature = "pi-inheritance-order")]
         {
             let idx = Self::select_max_effective(self.recv_head, self.self_handle)?;
