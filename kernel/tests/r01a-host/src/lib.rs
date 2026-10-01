@@ -11209,6 +11209,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_ipc_fase2", /* Re-aim (rev-ipc-fase2): review pin mod admitted sorted */
         "r_rev_ipc_fase3", /* Re-aim (rev-ipc-fase3): review pin mod admitted sorted */
         "r_rev_ipc_fase4", /* Re-aim (rev-ipc-fase4): review pin mod admitted sorted */
+        "r_rev_ipc_fase5", /* Re-aim (rev-ipc-fase5): review pin mod admitted sorted */
         // Re-aim (least-privilege-rev-1): review pin file admitted sorted.
         "r_rev_least_privilege",
 
@@ -11838,6 +11839,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| ipc-fase4-corr |", /* Re-aim (corr-ipc-fase4): corr ledger row admitted sorted */
         "| ipc-fase4-rev |", /* Re-aim (rev-ipc-fase4): review ledger row admitted sorted */
         "| ipc-fase5-absolute-deadline |", /* Re-aim (ipc-fase5): the absolute-deadline lane row admitted sorted */
+        "| ipc-fase5-rev |", /* Re-aim (rev-ipc-fase5): review ledger row admitted sorted */
         "| ipc-r1-corr |",
         "| ipc-rev-1 |",
         "| kvcache-r1-corr |",
@@ -15779,6 +15781,19 @@ pub mod r_audit_merge11_w1;
 // END -- every prior END-reaching reader carries the successor_admits
 // hatch.
 pub mod r_ipc_fase5;
+
+
+
+// --- Lane rev-ipc-fase5 (IPC Fase 5 hostile review): read-only on
+// production + lane files — the review doc, the defect_*_ipc5_rev*
+// expected-red pins asserting FIXED shapes, the rev_* green pins
+// re-deriving verified-sound shapes, the TRACK-U END row, and this
+// decl are the whole lane footprint. Review doc
+// `docs/reviews/REVIEW_IPC_FASE5.md`; pins `r_rev_ipc_fase5.rs`;
+// sidecar `kernel/logs/solo-integration/rev-ipc-fase5.cmd.txt`.
+// Decl appended at END -- every prior END-reaching reader carries
+// the successor_admits hatch.
+pub mod r_rev_ipc_fase5;
 
 
 

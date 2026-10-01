@@ -1,0 +1,141 @@
+# rev-ipc-fase5 — hostile review lane gate log (verbatim tails)
+# Lane: rev/ipc-fase5 at feat/ipc-fase5 tip 2769cf23d (PR #161)
+# fused with wave1/integration (merge-base eca571290). Read-only
+# review — findings filed in docs/reviews/REVIEW_IPC_FASE5.md, no
+# production or lane-file bytes touched.
+#
+# Verdict: REVISE — 1c/1M/0m/2n
+#   F-IPC5-REV-1 (c): the published-clock read literal
+#     0x7FFF_FF00_0056 reads byte 0x56=86 of the telemetry frame —
+#     unaligned and past the 80-byte repr(C) TelemetryData, whose
+#     sched_now_us sits at byte 72 (0x48; offset_of!-verified:
+#     ctx@0/syscall@8/pf@16/ticks@24/cores[4]@32..64/online@64/
+#     now@72). Docs' own claim "offset 56" would land inside
+#     context_switches_cores[3]. Sites: libveridian::syscalls:104
+#     (the ipc_deadline_after base), ipc_copyout:99, ipc_timeout:42,
+#     ADR:71, lane doc:14, decision:41, manifest §13:1728 — and the
+#     lane's own pin asserts the literal verbatim. The contract
+#     never names the numeric address — the propagation channel.
+#     Consequence: userland sched_now_us() returns frame-tail
+#     garbage (≈0 under the tested shape) → ipc_deadline_after(b)
+#     ≈ b → the relative budget the redefinition removes leaks back
+#     onto the wire → deadline_remaining → LAPSED → every bounded
+#     IPC call returns SYS_ERR_IPC_TIMEOUT instantly (or, on tail
+#     ≥ now, never fires).
+#   F-IPC5-REV-2 (M): the LAPSED arm bail never reverts
+#     tcb.state = BlockedOn{Send,Receive}. ep.send/ep.receive stamp
+#     the parked state + queue links + blocked_on (endpoint.rs:1266/
+#     :1296, prepare_waiter :104-118) BEFORE arm_ipc_timeout_from_
+#     frame runs; take_ipc_timeout (sched:2900) purges flags +
+#     links + blocked_on (remove_thread_from_ipc_queues :2934) but
+#     never state; reschedule_current_inner's state==Running gate
+#     (:2011) then refuses re-enqueue — the never-parked caller is
+#     silently descheduled at next yield, with no waiter record to
+#     wake it. Same bail shape pre-existed on timer-queue-full
+#     REFUSED; Fase 5 makes it reachable on every deadline≤now
+#     call — the advertised first-class path. The arm's own comment
+#     "no wait is ever linked" is false — a wait IS linked by then
+#     (the consume unlinks it). Sub-residue: pi_donated_to edge on
+#     the delivered CALL's reply-wait leg survives the consume too
+#     (pi-inheritance, non-default).
+#   F-IPC5-REV-3 (n): three sibling review pins shell
+#     Command::new("git") diff <sha>..<sha> — r_rev_w1_dma_unmap_tcg
+#     :241, r_rev_w1_linux_guest_kvm :240, r_rev_w3_linux_guest_r2
+#     :434. SHA-dependent claim verified true (objects resolve in
+#     this full clone; absent in object-less CI checkouts) — but
+#     the guarded merge-fidelity property is pinnable on committed
+#     tree bytes without git.
+#   F-IPC5-REV-4 (n): docs/tracku/IPC_FASE5.md "11 testes" +
+#     TRACK-U row "11 tests" — r_ipc_fase5.rs carries 13 #[test]s.
+#
+# Expected-red (BY DESIGN, this lane): the four defect_*_ipc5_rev*
+# pins in r_rev_ipc_fase5.rs assert FIXED shapes — green asserts
+# the exact wrong literal the defect pin expects gone.
+#
+# Re-aims (this lane, this commit):
+#   TRACK-U-NATIVE-USERLAND.md: +1 END row `| ipc-fase5-rev |`
+#     (`| ` census 573 → 574).
+#   kernel/tests/r01a-host/src/lib.rs: ×3 — sorted MODS insert
+#     `r_rev_ipc_fase5` after `r_rev_ipc_fase4`; sorted ROWS insert
+#     `| ipc-fase5-rev |` after `| ipc-fase5-absolute-deadline |`;
+#     END decl `pub mod r_rev_ipc_fase5;` after `r_ipc_fase5`.
+#   docs/reviews/REVIEW_IPC_FASE5.md: new review doc.
+#   kernel/tests/r01a-host/src/r_rev_ipc_fase5.rs: new pin file
+#     (11 tests: 4 defect expected-red + 7 verified-sound/bookkeeping).
+#   kernel/logs/solo-integration/rev-ipc-fase5.cmd.txt: this file.
+#
+# Verified-not-findings (re-derived at this head):
+#   single `local_ticks +=` site (:2279), publish adjoined under
+#   cpu==0 in the same q hold (monotonic by construction); RO map
+#   PRESENT|USER|NO_EXECUTE (no WRITABLE); init_telemetry_page
+#   precedes first spawn (reader-0 unreachable); r15==0 forever
+#   short-circuit pre-arm; deadline_remaining boundary d==now→None
+#   verified functionally on the real mounted module; error class
+#   SYS_ERR_IPC_TIMEOUT=u64::MAX-1 on both twins, no second class;
+#   zero `timeout_us`/now+r15 in kernel/src; every inout("r15")
+#   tree-wide is 0u64 or call-site-derived (incl. the 5 payload
+#   files the lane sweep skipped); SYS_CALL r15 binds whole call
+#   (frame re-read on reply leg); SYS_NBSEND/SYS_NBRECV arms carry
+#   zero frame.r15; SYS_WAIT refuses r15!=0 loudly (serial+MAX);
+#   fastpath diverts r15!=0 → 0 on both legs (:423/:678);
+#   ipc_deadline uniform local-domain, timer_event_live keys on
+#   (deadline,wait_seq); consume clears flags/links/blocked_on/
+#   reply_thread/pending_ipc; model+loom+kani surface complete
+#   (Model.now/Tick/Wait.deadline/deadline_domain/BindLapsed/
+#   d<=now gates ×4/I10/I11/reply_wait_shares_caller_instant/
+#   retry_loop_skew/wait_door_refuses/loom twin/kani gate;
+#   consume-side unlink fidelity); §3.6 item + Fase-5
+#   dispositions + §13 manifest row; abi-freeze PASS; census
+#   248 files / 161_207 LoC / 641 unsafe / 141 asm (space.rs
+#   16_650, "+" honest); saturating arithmetic honest on both
+#   derivation points (~584k-yr u64-µs ceiling unnamed —
+#   observation, not filed).
+#
+# GATES (verbatim tails):
+#
+# $ cd /tmp && RUST_MIN_STACK=16777216 \
+#     R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+#     cargo test --manifest-path \
+#     /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml \
+#     --lib -- --test-threads=1
+#   test result: FAILED. 7820 passed; 427 failed; 19 ignored;
+#     0 measured; 0 filtered out; finished in 95.44s
+#   — the 427 = the committed expected-red classes tree-wide
+#   (sibling defect_* pins unclosed by their corr lanes + sibling
+#   census/bookkeeping drift pins + own 4 defect_*_ipc5_rev*);
+#   own rev_ipc5_* pins all 7 green, own defect_*_ipc5_rev* pins
+#   exactly 4 red:
+#     r_rev_ipc_fase5::tests::defect_c_ipc5_rev1_published_clock_address_must_be_0x48 ... FAILED
+#     r_rev_ipc_fase5::tests::defect_m_ipc5_rev2_lapsed_bail_must_revert_parked_state ... FAILED
+#     r_rev_ipc_fase5::tests::defect_n_ipc5_rev3_sibling_pins_must_not_shell_git_diff ... FAILED
+#     r_rev_ipc_fase5::tests::defect_n_ipc5_rev4_lane_test_count_drift ... FAILED
+#   scoped own-pin run (non-serial, filter `rev_ipc5`):
+#   test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured;
+#     8259 filtered out; finished in 0.11s
+#
+# $ bash tools/check-abi-freeze.sh
+#   PASS (bound proof @ b88e748fcbfd) (amendment-backed drift):
+#     1 drifted row(s) covered by 1 new marker(s)
+#   PASS: no manifest-touching commits since latest gated manifest
+#     commit b88e748fcbfd — provenance walk empty
+#   PASS: frozen surface identical to committed manifest (regen
+#     provenance verified)
+#
+# $ cargo check -p veridian-kernel --target x86_64-unknown-none
+#   Finished `dev` profile [unoptimized + debuginfo] target(s)
+#     in 18.08s — clean (warnings pre-existing)
+#
+# $ cargo test --manifest-path kernel/tests/ipc-model/Cargo.toml
+#   test result: ok. 34 passed; 0 failed; 1 ignored; 0 measured;
+#     0 filtered out; finished in 40.47s
+#
+# $ cd /tmp && RUSTFLAGS="--cfg loom" cargo test --manifest-path \
+#     /home/ubuntu/repos/veridian-os/kernel/tests/ipc-model/Cargo.toml \
+#     --features loom
+#   test result: ok. 42 passed; 0 failed; 1 ignored; 0 measured;
+#     0 filtered out; finished in 527.55s
+#   — note: the loom leg must run with CWD outside the repo
+#   (cd /tmp, as recorded): from the repo root the kernel's
+#   build-std config applies and std-vs-build-std core/alloc
+#   duplicates the lang items (E0152) — same constraint the
+#   crate's own docs carry.
