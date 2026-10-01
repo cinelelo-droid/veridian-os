@@ -35,11 +35,11 @@ const SYS_ERR_IPC_TIMEOUT: u64 = u64::MAX - 1;
 const TIMEOUT_US: u64 = 1_000_000;
 
 /// IPC-FASE5: the published scheduler clock — `sched_now_us` at byte
-/// offset 56 of the RO telemetry page (0x7FFF_FF00_0000). Monotonic µs;
+/// offset 72 of the RO telemetry page (0x7FFF_FF00_0000). Monotonic µs;
 /// r15 is an absolute instant on it, so TIMEOUT_US converts to one.
 #[inline(always)]
 fn sched_now_us() -> u64 {
-    unsafe { core::ptr::read_volatile(0x7FFF_FF00_0056u64 as *const u64) }
+    unsafe { core::ptr::read_volatile(0x7FFF_FF00_0048u64 as *const u64) }
 }
 
 #[unsafe(no_mangle)]

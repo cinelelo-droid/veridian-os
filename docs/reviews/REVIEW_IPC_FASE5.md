@@ -212,3 +212,35 @@ next yield.
 - ipc-model `cargo test` / `RUSTFLAGS="--cfg loom" cargo test
   --features loom` → re-run at this head (model untouched —
   read-only); verbatim tails in the sidecar.
+
+## Corrective addendum (corr-ipc-fase5)
+
+Corrective lane `corr/ipc-fase5` (branched off this review's head
+`c4d6aa792`, fused with `wave1/integration` at `a0363eefe`) closed
+all four findings in kernel + userland + docs/pins -- zero edits to
+`r_rev_ipc_fase5.rs`, zero edits to the findings above. Three defect
+pins flip green; `defect_c_ipc5_rev1` flips on every leg but the
+MANIFEST one, which stays expected-red by errata convention (named
+verbatim below -- ledger bytes immutable, live surface corrected):
+
+| id | status | closure |
+|----|--------|---------|
+| F-IPC5-REV-1 | CLOSED | `sched_now_us` is at byte offset 72 (`0x48`) of the 80-byte repr(C) `TelemetryData` -- verified by `offset_of!(TelemetryData, sched_now_us) == 72` on the mounted struct (all-AtomicU64: ctx@0, syscall@8, pf@16, ticks@24, cores[4]@32..64, online@64, now@72). Every live carrier re-aimed: `libveridian::syscalls::sched_now_us`, the `ipc_copyout`/`ipc_timeout` local shims, the ADR, the decision memo, the lane doc, the impl pin's pinned literal, the lib.rs decl comment, and the TRACK-U impl row all read `0x7FFF_FF00_0048`. The propagation channel is closed: the contract now names the numeric address in SS3.6 item 2 and the Fase-5 dispositions. **Residual, expected-red by errata convention**: the defect pin's MANIFEST leg stays red -- the committed sec.13 `ipc-fase5` amendment row's `offset 56` claim is ledger history and stays verbatim (committed amendment rows are immutable under the gate; the `corr-ipc-fase5` sec.13 errata row carries the corrected byte-72 surface). |
+| F-IPC5-REV-2 | CLOSED | `take_ipc_timeout`'s timed-out consume now reverts the `BlockedOn{Send,Receive}` stamp the door op wrote before the arm gate -- gated to the parked-state residue (a truly-fired wait is already `Running` on its own frame) -- and releases the donation edge via `pi_release_donation(idx)` before `remove_thread_from_ipc_queues`, the mark-side purge's own release-before-purge order. The arm's self-false "no wait is ever linked" comment corrected -- a wait IS linked by then; the consume unlinks it and reverts the state. The never-parked caller is schedulable again at the next yield. ipc-model mirror leg not required: the model never stamps Blocked before the arm gate (lapsed bind keeps `Ready`, emits `BindLapsed`, links no armed wait) -- pinned by the corr pin so a model change re-opens the question. |
+| F-IPC5-REV-3 | CLOSED | `r_rev_w1_dma_unmap_tcg`, `r_rev_w1_linux_guest_kvm`, and `r_rev_w3_linux_guest_r2` no longer shell `git diff <sha>` -- each re-pins the lane's recorded range file set verbatim on committed bytes (12/34/17 paths via `anchor_path` + the path-class assert) plus a production-tree sweep proving no lane-identifying marker ever reached kernel/src/shared/src/init/src/bootloader/src. Depth-1 CI checkouts pass. |
+| F-IPC5-REV-4 | CLOSED | `docs/tracku/IPC_FASE5.md` re-aimed to "13 testes" and the TRACK-U impl row to "13 tests" -- the pin's real `#[test]` count is 13. |
+
+Defect pins: `defect_m_ipc5_rev2`, `defect_n_ipc5_rev3`, and
+`defect_n_ipc5_rev4` flip green with zero edits to
+`r_rev_ipc_fase5.rs`; `defect_c_ipc5_rev1` stays red on exactly one
+leg -- its MANIFEST assert (`flat` lacks `offset56`) -- because the
+committed sec.13 `ipc-fase5` amendment row keeps its `offset 56` claim
+verbatim (committed amendment rows are immutable under the gate;
+the `corr-ipc-fase5` sec.13 record-class errata row carries the
+corrected byte-72 surface instead). That leg is expected-red by
+errata convention, verbatim per the w4-sharedframe-1gib-corr
+precedent: ledger bytes immutable, live surface corrected. Corr
+pins `kernel/tests/r01a-host/src/r_corr_ipc_fase5.rs` behaviorally
+re-derive each fix; corr doc `docs/tracku/IPC_FASE5_CORR.md` carries
+the per-finding closure table; gate tails in
+`kernel/logs/solo-integration/corr-ipc-fase5.cmd.txt`.

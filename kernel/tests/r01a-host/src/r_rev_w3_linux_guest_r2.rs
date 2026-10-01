@@ -23,13 +23,13 @@
 //! mechanism vs the un-discriminated nested-lock wedge class (m), the
 //! "no domain-side bzImage consumer exists" over-absolute wording (n,
 //! `vmm_smoke::boot` exists unwired), the sideband's asserted
-//! before-the-stall temporal bound (n — no timestamps in-file), and
-//! the stale suite verbatim tail (n — 6998/39 recorded, 6999/38
+//! before-the-stall temporal bound (n -- no timestamps in-file), and
+//! the stale suite verbatim tail (n -- 6998/39 recorded, 6999/38
 //! reproduced). They stay red on this head until a corrective lands.
 
 #[cfg(test)]
 mod tests {
-    use crate::source_pins::{read_anchor, repo_root};
+    use crate::source_pins::{anchor_path, read_anchor, repo_root};
     use crate::successor_admits;
     use std::path::PathBuf;
     use std::process::Command;
@@ -130,12 +130,12 @@ mod tests {
         // no TCG surface on the carrier path
         assert!(
             !runner.contains("-accel tcg"),
-            "runner gained a TCG surface — parked legs must stay KVM-scoped"
+            "runner gained a TCG surface -- parked legs must stay KVM-scoped"
         );
     }
 
     /// Ran-class evidence re-derived independently: ALL THREE release
-    /// serials carry the same ordered VMCS chain — probe → VMXON →
+    /// serials carry the same ordered VMCS chain -- probe -> VMXON ->
     /// VMCS controls/host/guest → vmlaunch → the six named exits in
     /// order (CPUID, IO, MSR-R, MSR-W, EPT@0x6000, HALT) → matrix
     /// marker → sregs/refusal band → inject/pause/kick matrix →
@@ -185,7 +185,7 @@ mod tests {
     }
 
     /// Rep coverage + per-rep cmd.txt sidecars re-derived: exactly
-    /// three carrier sidecars — icelake+vmx ×2 + host ×1 — each
+    /// three carrier sidecars -- icelake+vmx x2 + host x1 -- each
     /// recording `backend=nested-VMX-KVM-Intel`, the verbatim
     /// `carrier_cpu=` string, `iter1_terminal_marker=observed`,
     /// `marker_misses=0`, `exit_status=0`; and each recorded
@@ -256,11 +256,11 @@ mod tests {
 
     /// Parked-class evidence re-derived: the debug icelake+vmx serial
     /// ends at the third timer-debug tick followed by the timeout
-    /// kill line (`terminating on signal 15`) — no vmlaunch, no
+    /// kill line (`terminating on signal 15`) -- no vmlaunch, no
     /// teardown marker; the kv-smoke serials show the same park
     /// shape (`Scheduler started`, no kv-smoke pass line). The
     /// no-`+vmx` carrier fails closed at the explicit HYP probe with
-    /// `UnsupportedCpu` — env-gate, not a kernel failure.
+    /// `UnsupportedCpu` -- env-gate, not a kernel failure.
     #[test]
     fn parked_legs_rederived() {
         let dbg = read_anchor(LOG_DBG_VMX);
@@ -269,7 +269,7 @@ mod tests {
         assert!(dbg.contains("[TIMER DEBUG] cpu=0 tick=3"));
         assert!(!dbg.contains("[HYP] VM-entry vmlaunch"));
         assert!(!dbg.contains("[vmm_smoke] exiting; teardown"));
-        // the stall precedes vmm_smoke dispatch — no domain print at all
+        // the stall precedes vmm_smoke dispatch -- no domain print at all
         assert!(!dbg.contains("[vmm_smoke]"), "debug serial shows vmm_smoke output");
         let kv_serial = read_anchor(LOG_KV_SERIAL);
         assert!(kv_serial.contains("[SCHED] Scheduler started"));
@@ -289,13 +289,13 @@ mod tests {
     }
 
     /// KV-U-1 mechanism anchors verified at source (the defect itself
-    /// is kernel-src — named + bounded, not fixed):
+    /// is kernel-src -- named + bounded, not fixed):
     /// - the failed-`try_lock` else-branch re-arms `set_oneshot(10)`;
     /// - `schedule_next_timer` arms `delay = 1` whenever idle-with-
     ///   ready-threads (`local_ticks=0` + `last_programmed_delay=1`
-    ///   assert exactly one successful arm — start()'s);
+    ///   assert exactly one successful arm -- start()'s);
     /// - `rollback_expired_migrations` runs unconditionally on every
-    ///   tick AFTER the else-branch — the sustained-handler cost that
+    ///   tick AFTER the else-branch -- the sustained-handler cost that
     ///   matches the ~100% BSP claim;
     /// - nested blocking locks on the armed paths bound the wedge
     ///   class: `rollback_timed_out_migration` takes a blocking
@@ -321,19 +321,19 @@ mod tests {
         let irq = read_anchor(IRQ_RS);
         assert!(
             irq.contains("CORE_QUEUES[cpu_id].lock()"),
-            "#NM handler's blocking CORE_QUEUES acquire gone — wedge class changed"
+            "#NM handler's blocking CORE_QUEUES acquire gone -- wedge class changed"
         );
     }
 
     /// Parked `/init` bound clauses re-derived at source: (a) the
     /// runner stages `vmm_smoke.elf bzImage initramfs.cpio` into one
-    /// tar — bzImage+initramfs.cpio are inert members (no consumer
+    /// tar -- bzImage+initramfs.cpio are inert members (no consumer
     /// runs them on the carrier leg); (b) the r30-2 gmem window is a
     /// radix-10 cnode filled to grant exhaustion (960 frames committed
-    /// ≈ 3.75 MiB) — under any plausible bzImage (~14 MiB claimed);
+    /// ~= 3.75 MiB) -- under any plausible bzImage (~14 MiB claimed);
     /// (c) `mod boot;` IS declared in vmm_smoke (the Phase-30.3
     /// bzImage parser/builders exist) but is never invoked at
-    /// runtime — the accurate bound is "no consumer wired on this
+    /// runtime -- the accurate bound is "no consumer wired on this
     /// leg", which the finding below re-words.
     #[test]
     fn parked_init_bound_clauses_rederived() {
@@ -344,12 +344,12 @@ mod tests {
         let smoke = read_anchor(SMOKE_RS);
         for needle in [
             "const WIN_RADIX_BITS: u64 = 10;",
-            "break; // grant exhausted — the real ceiling",
+            "break; // grant exhausted -- the real ceiling",
             "include_bytes!(\"../payload/blob.bin\")",
         ] {
             assert!(smoke.contains(needle), "vmm_smoke missing {needle}");
         }
-        // the window's committed size — 960 frames ≈ 3.75 MiB —
+        // the window's committed size -- 960 frames ~= 3.75 MiB --
         // is under the claimed bzImage size either way
         let rel = read_anchor(LOG_REL1);
         assert!(rel.contains("r30-2 window frames=960"));
@@ -362,14 +362,14 @@ mod tests {
         let invocations = smoke.matches("boot::").count();
         assert_eq!(
             invocations, 0,
-            "vmm_smoke::boot gained a runtime call — the parked /init bound moved"
+            "vmm_smoke::boot gained a runtime call -- the parked /init bound moved"
         );
     }
 
     /// Evidence-class honesty re-derived: the doc's ran/parked labels
     /// match the committed captures (release serials ran, debug
     /// serials parked), the sideband is a uniform TPM-TIS reject
-    /// stream (an early-boot burst class — the temporal bound on it
+    /// stream (an early-boot burst class -- the temporal bound on it
     /// is the F-4 nit), and every sha256 asserted in the sidecars
     /// recomputes over the committed file it names.
     #[test]
@@ -378,11 +378,11 @@ mod tests {
         assert!(sideband.len() > 1_000_000);
         assert!(sideband.contains("Invalid read at addr 0xFED40000"));
         assert!(sideband.contains("reason: rejected"));
-        // the committed capture carries guest_errors only — zero int
+        // the committed capture carries guest_errors only -- zero int
         // records, zero phase markers (the temporal claim is F-4);
         // its exact composition: 50,004 reads + 2 writes at the TPM-TIS
         // base + 4 reads at +0x14/+0x30 (the doc's '50,006 Invalid read
-        // at 0xFED40000' folds the 2 writes into the read count — F-4)
+        // at 0xFED40000' folds the 2 writes into the read count -- F-4)
         let non_reject_lines = sideband
             .lines()
             .filter(|l| {
@@ -392,7 +392,7 @@ mod tests {
             .count();
         assert_eq!(
             non_reject_lines, 0,
-            "sideband carries non-reject lines — content class changed"
+            "sideband carries non-reject lines -- content class changed"
         );
         assert_eq!(
             sideband.lines().count(),
@@ -431,35 +431,76 @@ mod tests {
         for needle in ["BASE:", "BRANCH: feat/w3-linux-guest-r2"] {
             assert!(sidecar.contains(needle), "lane sidecar missing {needle}");
         }
-        let out = Command::new("git")
-            .args([
-                "-C",
-                &repo_root().to_string_lossy(),
-                "diff",
-                "--name-only",
-                "175cde45..c36cde67",
-            ])
-            .output()
-            .expect("git diff lane range");
-        assert!(out.status.success(), "lane range diff failed");
-        let files = String::from_utf8_lossy(&out.stdout);
-        assert!(files.lines().count() >= 15, "lane range unexpectedly small");
-        for f in files.lines() {
-            for prod in ["kernel/src/", "shared/src/", "init/src/", "bootloader/src/", "abi/"] {
-                assert!(
-                    !f.starts_with(prod),
-                    "lane touched production/ABI path {f}"
-                );
+        // The lane's commit range (`175cde45..c36cde67`) re-derived on
+        // committed bytes: its recorded file set is pinned verbatim --
+        // every admitted path exists in the tree and none is under
+        // kernel/src, shared/src, init/src, bootloader/src, or abi/,
+        // and no lane-identifying marker ever reached a production
+        // source. (The `git diff <sha>` shell-out was SHA-dependent --
+        // CI's depth-1 checkouts lack the objects; the union-faithful
+        // hunks are committed bytes instead. F-IPC5-REV-3.)
+        const LANE_RANGE_FILES: &[&str] = &[
+            "TRACK-U-NATIVE-USERLAND.md",
+            "docs/tracku/W3_LINUX_GUEST_R2.md",
+            "kernel/logs/solo-integration/w3-linux-guest-r2.cmd.txt",
+            "kernel/logs/w3-linux-guest-r2/carrier-release.host-smp1-m512.cmd.txt",
+            "kernel/logs/w3-linux-guest-r2/carrier-release.host-smp1-m512.log",
+            "kernel/logs/w3-linux-guest-r2/carrier-release.icelake-vmx-smp1-m512.cmd.txt",
+            "kernel/logs/w3-linux-guest-r2/carrier-release.icelake-vmx-smp1-m512.log",
+            "kernel/logs/w3-linux-guest-r2/carrier-release.icelake-vmx-smp1-m512.rep2.cmd.txt",
+            "kernel/logs/w3-linux-guest-r2/carrier-release.icelake-vmx-smp1-m512.rep2.log",
+            "kernel/logs/w3-linux-guest-r2/carrier.icelake-smp1-m512.log",
+            "kernel/logs/w3-linux-guest-r2/carrier.icelake-vmx-smp1-m512.log",
+            "kernel/logs/w3-linux-guest-r2/kv-u1-serial.icelake-smp1-m512.log",
+            "kernel/logs/w3-linux-guest-r2/kv-u1-sideband.icelake-smp1-m512.log",
+            "kernel/logs/w3-linux-guest-r2/userland-kv-smoke.icelake-smp1-m512.log",
+            "kernel/tests/r01a-host/src/lib.rs",
+            "kernel/tests/r01a-host/src/r_w3_linux_guest_r2.rs",
+            "tools/run-w3-linux-guest-r2.sh",
+        ];
+        assert_eq!(LANE_RANGE_FILES.len(), 17, "lane range census drifted");
+        for f in LANE_RANGE_FILES {
+            assert!(anchor_path(f).exists(), "committed lane file missing: {f}");
+            for prod in [
+                "kernel/src/",
+                "shared/src/",
+                "init/src/",
+                "bootloader/src/",
+                "abi/",
+            ] {
+                assert!(!f.starts_with(prod), "lane touched production/ABI path {f}");
+            }
+        }
+        // The union-faithful complement: a lane touching production
+        // would have marked it -- no lane-identifying tag lives inside
+        // a production source (non-UTF-8 blobs cannot carry a marker
+        // and are skipped).
+        for dir in ["kernel/src", "shared/src", "init/src", "bootloader/src"] {
+            let mut files = Vec::new();
+            walk(repo_root().join(dir), &mut files);
+            for path in &files {
+                let body = std::fs::read_to_string(path).unwrap_or_default();
+                for tag in [
+                    "w3-linux-guest-r2",
+                    "w3_linux_guest_r2",
+                    "W3_LINUX_GUEST_R2",
+                    "linux-guest-r2",
+                ] {
+                    assert!(
+                        !body.contains(tag),
+                        "lane marker {tag} inside production file {path:?}"
+                    );
+                }
             }
         }
     }
 
     /// F-W3-LINUX-GUEST-R2-1 (expected-red, m): the KV-U-1 section
-    /// asserts gdb attach-point data — `ready_count=3`,
+    /// asserts gdb attach-point data -- `ready_count=3`,
     /// `current=Some(0)`, `local_ticks=0`, `last_programmed_delay=1`,
     /// "BSP sits ~100 % inside timer_tick → rollback_expired_
     /// migrations", "post-`start()` `loop { hlt }` breakpoint never
-    /// hits" — with no committed transcript under
+    /// hits" -- with no committed transcript under
     /// `kernel/logs/w3-linux-guest-r2/` (same class as
     /// F-W1-LINUX-GUEST_KVM-1's uncommitted sideband). Fixed shape:
     /// a committed attach transcript (any file under the lane's
@@ -495,13 +536,13 @@ mod tests {
             transcript_committed || qualified,
             "F-W3-LINUX-GUEST-R2-1: the KV-U-1 gdb attach data (queue \
              state, ~100%-in-timer_tick, hlt-loop breakpoint) is \
-             asserted with no committed transcript — commit it or mark \
+             asserted with no committed transcript -- commit it or mark \
              it uncommitted (transcript_committed={transcript_committed})"
         );
     }
 
     /// F-W3-LINUX-GUEST-R2-2 (expected-red, m): the mechanism is
-    /// over-named — "leaked `CORE_QUEUES[0]` spin-mutex held from
+    /// over-named -- "leaked `CORE_QUEUES[0]` spin-mutex held from
     /// before/at the first armed ~1 µs tick (leaked guard on a dead
     /// context)" claims a dead-context leak the committed evidence
     /// does not discriminate. The asserted observables establish only
@@ -511,7 +552,7 @@ mod tests {
     /// `rollback_timed_out_migration`'s blocking
     /// `CORE_QUEUES[source_cpu].lock()` at :1241 reachable from IRQ
     /// context, or the #NM handler's documented self-deadlock) is a
-    /// LIVE spin producing identical observables — and mere preemption
+    /// LIVE spin producing identical observables -- and mere preemption
     /// starvation cannot produce the sustained storm (the holder runs
     /// between handler completions and drops the guard), so the
     /// evidence argues for a wedge, not a dead context, and the
@@ -542,7 +583,7 @@ mod tests {
         assert!(
             bounded,
             "F-W3-LINUX-GUEST-R2-2: KV-U-1 is still narrated as a \
-             'leaked guard on a dead context' — committed evidence \
+             'leaked guard on a dead context' -- committed evidence \
              establishes a continuously-held queue, not which holder \
              state (wedged-on-nested-lock is a live spin, not a dead \
              context); bound the mechanism or commit the discriminator"
@@ -550,7 +591,7 @@ mod tests {
     }
 
     /// F-W3-LINUX-GUEST-R2-3 (expected-red, n): "no domain-side
-    /// bzImage consumer exists" is over-absolute — `vmm_smoke::boot`
+    /// bzImage consumer exists" is over-absolute -- `vmm_smoke::boot`
     /// (bzimage.rs + zeropage/gdt/acpi/entry builders, Phase 30.3) is
     /// compiled into the carrier crate (`mod boot;` at main.rs:40)
     /// and exercised by the r30_3 host pin; it is simply never invoked
@@ -576,18 +617,18 @@ mod tests {
         assert!(
             qualified,
             "F-W3-LINUX-GUEST-R2-3: 'no domain-side bzImage consumer \
-             exists' ignores the compiled-in `vmm_smoke::boot` parser — \
+             exists' ignores the compiled-in `vmm_smoke::boot` parser -- \
              bound it to the carrier leg's wiring"
         );
     }
 
     /// F-W3-LINUX-GUEST-R2-4 (expected-red, n): the sideband's
     /// temporal bound AND its read count are asserted, not evidenced
-    /// — the committed capture is 50,010 uniform reject lines
+    /// -- the committed capture is 50,010 uniform reject lines
     /// (50,004 reads + 2 writes at the TPM-TIS base + 4 reads at
     /// +0x14/+0x30) with no timestamps and zero int records, so the
     /// doc's "50,006 `Invalid read at addr 0xFED40000`" and its
-    /// "ceases before the stall — during the stall, zero
+    /// "ceases before the stall -- during the stall, zero
     /// guest_errors/int activity" both run slightly past the file.
     /// Fixed shape: the doc bounds the claim to the committed
     /// content (early-boot burst class + exact composition), or
@@ -609,7 +650,7 @@ mod tests {
         assert!(
             bounded,
             "F-W3-LINUX-GUEST-R2-4: the sideband's before-the-stall \
-             boundary is asserted over a timestamp-free capture — \
+             boundary is asserted over a timestamp-free capture -- \
              bound the claim or commit a marked capture"
         );
     }
@@ -617,7 +658,7 @@ mod tests {
     /// F-W3-LINUX-GUEST-R2-5 (expected-red, n): the lane sidecar's
     /// verbatim suite tail reads "6998 passed; 39 failed" while a
     /// reproduction on the identical tip produces "6999 passed;
-    /// 38 failed" — every red is the declared census-drift class, so
+    /// 38 failed" -- every red is the declared census-drift class, so
     /// the substance holds, but the recorded tail is stale by one.
     /// Fixed shape: the sidecar carries the reproduced tail (or a
     /// re-run note naming the drift).
@@ -630,7 +671,7 @@ mod tests {
         assert!(
             !stale || renoted,
             "F-W3-LINUX-GUEST-R2-5: sidecar records 6998/39; the \
-             identical tip reproduces 6999/38 — correct the verbatim \
+             identical tip reproduces 6999/38 -- correct the verbatim \
              tail or annotate it stale"
         );
     }
@@ -673,6 +714,6 @@ mod tests {
             assert!(sidecar.contains(needle), "missing sidecar field {needle}");
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
-       assert_eq!(rows, 565 /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w5-rights-narrowing): +3 rights-narrowing END rows */ /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (merge-w5-sharedframe-uc-iomem): +3 uc-iomem END rows */ /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): merged-tip census */ /* this review's END row */, "TRACK-U row census drifted"); /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+       assert_eq!(rows, 565 /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 -- w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) -- TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip -- impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr -- live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 -- this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w5-rights-narrowing): +3 rights-narrowing END rows */ /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (merge-w5-sharedframe-uc-iomem): +3 uc-iomem END rows */ /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): merged-tip census */ /* this review's END row */, "TRACK-U row census drifted"); /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip -- ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (w9-native-halt-console): +1 -- this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
     }
 }

@@ -15,10 +15,9 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::source_pins::{read_anchor, repo_root};
+    use crate::source_pins::{anchor_path, read_anchor, repo_root};
     use crate::successor_admits;
     use std::path::PathBuf;
-    use std::process::Command;
 
     const DOC: &str = "docs/tracku/W1_LINUX_GUEST_KVM.md";
     const RUNNER: &str = "tools/run-qemu-linux-kvm.sh";
@@ -55,7 +54,7 @@ mod tests {
     }
 
     /// Every claimed marker appears verbatim in the committed evidence
-    /// logs — the mission's hard check. Also pins the negative claim:
+    /// logs -- the mission's hard check. Also pins the negative claim:
     /// the `/init` guest marker is absent from every serial capture
     /// (it is only in the build validation log's expected-outputs note
     /// and the authored overlay), matching the parked verdict.
@@ -136,7 +135,7 @@ mod tests {
             assert!(build.contains(needle), "build log missing {needle}");
         }
         // the /init marker: present in the authored overlay, absent from
-        // every committed serial — the lane's parked claim is honest.
+        // every committed serial -- the lane's parked claim is honest.
         assert!(read_anchor(INIT_SRC)
             .contains("veridian-ldd guest: /init reached"));
         for serial in committed_log_files() {
@@ -154,7 +153,7 @@ mod tests {
 
     /// The parked roster is honest: every carried leg is individually
     /// present in the doc's verdict table with
-    /// `authored-run-ready-parked` — none silently skipped.
+    /// `authored-run-ready-parked` -- none silently skipped.
     #[test]
     fn parked_roster_each_leg_recorded() {
         let doc = read_anchor(DOC);
@@ -168,7 +167,7 @@ mod tests {
         assert_eq!(
             doc.matches("authored-run-ready-parked").count() >= 12,
             true,
-            "parked rows collapsed — each leg must carry its own parked row"
+            "parked rows collapsed -- each leg must carry its own parked row"
         );
         assert!(doc.contains("VMX vmlaunch is host-gated in A3"));
         // the run-arm floor is a typed refusal in-tree, not a doc claim
@@ -199,7 +198,7 @@ mod tests {
             );
         }
         // the bound the panic arm enforces is the legacy spin-pause
-        // deadline, not a wall-clock budget — kernel-bound by construction
+        // deadline, not a wall-clock budget -- kernel-bound by construction
         let smp = read_anchor(SMP);
         assert!(smp.contains("LegacyBootstrapDeadline::new(50_000_000)") /* Re-aim (merge-w1-vmx-exec-kvm): deadline widened by vmx lane fix */);
     }
@@ -228,44 +227,100 @@ mod tests {
         }
         assert!(
             !runner.contains("-accel tcg"),
-            "runner gained a TCG surface — the TCG control path must stay manual"
+            "runner gained a TCG surface -- the TCG control path must stay manual"
         );
     }
 
     /// The lane's own commit range (`83cfef9f..a6e8f6a7`) touches no
-    /// production source: zero kernel/src, shared/src, init/src,
-    /// bootloader/src, and zero ABI files.
+    /// production source -- its recorded file set is pinned verbatim on
+    /// committed bytes: every admitted path exists in the tree and none
+    /// is under kernel/src, shared/src, init/src, bootloader/src, or
+    /// abi/, and no lane-identifying marker ever reached a production
+    /// source. (The `git diff <sha>` shell-out was SHA-dependent --
+    /// CI's depth-1 checkouts lack the objects; the union-faithful
+    /// hunks are committed bytes instead. F-IPC5-REV-3.)
     #[test]
     fn lane_range_has_zero_production_or_abi_drift() {
-        let out = Command::new("git")
-            .args([
-                "-C",
-                &repo_root().to_string_lossy(),
-                "diff",
-                "--name-only",
-                "83cfef9f..a6e8f6a7",
-            ])
-            .output()
-            .expect("git diff lane range");
-        assert!(out.status.success(), "lane range diff failed");
-        let files = String::from_utf8_lossy(&out.stdout);
-        for f in files.lines() {
-            for prod in ["kernel/src/", "shared/src/", "init/src/", "bootloader/src/", "abi/"] {
-                assert!(
-                    !f.starts_with(prod),
-                    "lane touched production/ABI path {f}"
-                );
+        const LANE_RANGE_FILES: &[&str] = &[
+            "TRACK-U-NATIVE-USERLAND.md",
+            "docs/tracku/W1_LINUX_GUEST_KVM.md",
+            "kernel/logs/kvm-linux-guest/build-run.log",
+            "kernel/logs/kvm-linux-guest/hypervisor-probe.kvm-intel.log",
+            "kernel/logs/kvm-linux-guest/linux-guest-carrier-m512.tcg.log",
+            "kernel/logs/kvm-linux-guest/linux-guest-carrier-release.tcg.log",
+            "kernel/logs/kvm-linux-guest/linux-guest-carrier-smp1-m512.kvm-intel.log",
+            "kernel/logs/kvm-linux-guest/linux-guest-carrier-smp1.kvm-intel.log",
+            "kernel/logs/kvm-linux-guest/linux-guest-carrier.kvm-intel.log",
+            "kernel/logs/kvm-linux-guest/linux-guest-carrier.tcg.log",
+            "kernel/logs/kvm-linux-guest/userland-kv-smoke-long.kvm-intel.log",
+            "kernel/logs/kvm-linux-guest/userland-kv-smoke.kvm-intel.log",
+            "kernel/logs/solo-integration/linux-guest-kvm.cmd.txt",
+            "kernel/tests/r01a-host/src/lib.rs",
+            "kernel/tests/r01a-host/src/r_audit_merge10.rs",
+            "kernel/tests/r01a-host/src/r_audit_merge11.rs",
+            "kernel/tests/r01a-host/src/r_audit_merge12.rs",
+            "kernel/tests/r01a-host/src/r_audit_merge13.rs",
+            "kernel/tests/r01a-host/src/r_audit_merge14.rs",
+            "kernel/tests/r01a-host/src/r_corr2_echo_gate_defaults.rs",
+            "kernel/tests/r01a-host/src/r_corr_echo_gate_defaults.rs",
+            "kernel/tests/r01a-host/src/r_echo_bounds.rs",
+            "kernel/tests/r01a-host/src/r_echo_envp_argc0.rs",
+            "kernel/tests/r01a-host/src/r_echo_readback_r1.rs",
+            "kernel/tests/r01a-host/src/r_rev2_corr_echo_gate_defaults.rs",
+            "kernel/tests/r01a-host/src/r_rev_echo_gate_chain.rs",
+            "kernel/tests/r01a-host/src/r_rev_probe_death_siblings.rs",
+            "kernel/tests/r01a-host/src/r_rev_registry_2_r1.rs",
+            "kernel/tests/r01a-host/src/r_rev_tcg_echo_readback_1.rs",
+            "kernel/tests/r01a-host/src/r_rev_ts2_r3.rs",
+            "kernel/tests/r01a-host/src/r_rev_user_elf_args.rs",
+            "kernel/tests/r01a-host/src/r_rev_vfs_reap.rs",
+            "kernel/tests/r01a-host/src/r_w1_linux_guest_kvm.rs",
+            "tools/run-qemu-linux-kvm.sh",
+        ];
+        assert_eq!(LANE_RANGE_FILES.len(), 34, "lane range census drifted");
+        for f in LANE_RANGE_FILES {
+            assert!(anchor_path(f).exists(), "committed lane file missing: {f}");
+            for prod in [
+                "kernel/src/",
+                "shared/src/",
+                "init/src/",
+                "bootloader/src/",
+                "abi/",
+            ] {
+                assert!(!f.starts_with(prod), "lane touched production/ABI path {f}");
+            }
+        }
+        // The union-faithful complement: a lane touching production
+        // would have marked it -- no lane-identifying tag lives inside
+        // a production source (non-UTF-8 blobs cannot carry a marker
+        // and are skipped).
+        for dir in ["kernel/src", "shared/src", "init/src", "bootloader/src"] {
+            let mut files = Vec::new();
+            walk(repo_root().join(dir), &mut files);
+            for path in &files {
+                let body = std::fs::read_to_string(path).unwrap_or_default();
+                for tag in [
+                    "linux-guest-kvm",
+                    "linux_guest_kvm",
+                    "LINUX_GUEST_KVM",
+                    "kvm-linux-guest",
+                ] {
+                    assert!(
+                        !body.contains(tag),
+                        "lane marker {tag} inside production file {path:?}"
+                    );
+                }
             }
         }
     }
 
     /// F-W1-LINUX_GUEST_KVM-1 (expected-red, m): three uncommitted
-    /// evidence claims presented as committed — (a) the `-d
+    /// evidence claims presented as committed -- (a) the `-d
     /// int,guest_errors` sideband (`0xFED40000`, ~833/s "for the whole
     /// window") asserted verbatim in doc :99-103 / lane sidecar
     /// :48-49 / TRACK-U row, with no committed capture under the
     /// lane's own evidence dir (a prior lane's r26-2/qemu-dbg.log
-    /// carries the same reject stream for ITS run — corroborated
+    /// carries the same reject stream for ITS run -- corroborated
     /// class, not this run's evidence); (b) the bzImage/initramfs
     /// sha256 pair inside E1's "Validation tail" quote, absent from
     /// build-run.log's real tail; (c) the kv-smoke TCG-control serial.
@@ -319,7 +374,7 @@ mod tests {
             (sideband_committed && sha_committed) || qualified,
             "F-W1-LINUX_GUEST_KVM-1: the 0xFED40000 sideband and the E1 \
              sha256 pair are asserted as evidence with no committed \
-             capture — commit them or mark them uncommitted \
+             capture -- commit them or mark them uncommitted \
              (sideband_committed={sideband_committed}, \
              sha_committed={sha_committed})"
         );
@@ -328,7 +383,7 @@ mod tests {
     /// F-W1-LINUX_GUEST_KVM-2 (expected-red, m): the doc files KV-SMP-1
     /// as an environment finding, but its own committed serial shows
     /// AP1 completing stages 17–19 + `OnlinePublished` after the
-    /// "terminal" panic — the legacy 100k-spin deadline fired on a
+    /// "terminal" panic -- the legacy 100k-spin deadline fired on a
     /// progressing AP (kernel deadline-policy marginal, not pure
     /// environment). Fixed shape: the doc names the kernel-bound
     /// mechanism in the KV-SMP-1 finding.
@@ -387,7 +442,7 @@ mod tests {
     }
 
     /// F-W1-LINUX_GUEST_KVM-4 (expected-red, n): the committed
-    /// `linux-guest-carrier.tcg.log` — a different, earlier denial
+    /// `linux-guest-carrier.tcg.log` -- a different, earlier denial
     /// shape (`0 devices + 0 authority records` →
     /// `request does not resolve against inventory; spawn denied`) —
     /// is never narrated in the doc. Fixed shape: the doc names the
@@ -447,7 +502,7 @@ mod tests {
             assert!(sidecar.contains(needle), "missing sidecar field {needle}");
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
-       assert_eq!(rows, 565 /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */, "TRACK-U row census drifted"); /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+       assert_eq!(rows, 565 /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 -- w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) -- TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip -- impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr -- live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 -- this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */, "TRACK-U row census drifted"); /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip -- ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (w9-native-halt-console): +1 -- this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
         
     }
 }

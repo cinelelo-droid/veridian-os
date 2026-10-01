@@ -256,7 +256,7 @@ claims it (IPC Fase 4, ADR `docs/adr/IPC-FASE4.md`). /* Re-aim (ipc-fase4): row 
 ### 3.6 Explicit register-deviation list (vs the base RDI/RSI/RDX/R10/R8 pattern)
 
 1. `SYS_RECV` output pointer is **R14**, not RSI. (The stale `RSI=out_buf_ptr` note in `shared/src/syscall_abi.rs`'s doc table and the `SYS_RECV` arm comment in `kernel/src/syscall/mod.rs` are corrected — R14 is authoritative.)
-2. `R15` = IPC deadline on SEND/RECV/CALL/REPLY_RECV — **IPC Fase 5: an absolute instant in µs on the published scheduler clock `TelemetryData.sched_now_us`** (the BSP `local_ticks` face, RO on the n page): `0`=forever; `deadline ≤ sched_now_us` at arm time resolves the call immediately as `SYS_ERR_IPC_TIMEOUT` without queueing; a `SYS_CALL`'s single R15 binds the whole call (send leg + reply wait share the instant). `SYS_WAIT` has **no** deadline input. `SYS_NBSEND`/`SYS_NBRECV` leave R15 **unused** — the row itself is the zero-timeout (IPC Fase 2).
+2. `R15` = IPC deadline on SEND/RECV/CALL/REPLY_RECV — **IPC Fase 5: an absolute instant in µs on the published scheduler clock `TelemetryData.sched_now_us`** (the BSP `local_ticks` face, byte offset 72 of the 80-byte repr(C) struct, RO on the n page at **`0x7FFF_FF00_0048`**): `0`=forever; `deadline ≤ sched_now_us` at arm time resolves the call immediately as `SYS_ERR_IPC_TIMEOUT` without queueing; a `SYS_CALL`'s single R15 binds the whole call (send leg + reply wait share the instant). `SYS_WAIT` has **no** deadline input. `SYS_NBSEND`/`SYS_NBRECV` leave R15 **unused** — the row itself is the zero-timeout (IPC Fase 2).
 3. The receive-window inputs — `SYS_RECV` **RDX**, `SYS_CALL` **R13** — are **reserved — ignored (pass 0)** (F-22-2, Phase 22.4e): the window was validated and stored on the TCB but never consumed by delivery; the field, both stores, and the validation are removed. The kernel stores **0** into the woken peer's frame R13 rather than echoing the caller's value. `SYS_REPLY_RECV`'s R8 left the reserved set at IPC Fase 3 — it is the reply envelope's extra-words pointer for an unbuffered caller (item 17). /* Re-aim (ipc-fase3): R8 reallocated to the reply envelope */
 4. `SYS_CALL` reply delivery reports like `SYS_RECV`: RAX=word0, RDX=label, RSI=server tid, RDI=0 (a reply carries no badge), R8≠0 iff the reply carried extra words, R9=cap count, R12=first deposited cap slot (0 when none), R13=R14=0. Extra reply words land verbatim in the client's `RecvOutput`/`out_*` (`out_words[1..]`) — ADR-0010's words-only rejection is revoked by IPC Fase 3. /* Re-aim (ipc-fase3): reply envelope is the send envelope */
 5. `SYS_TCB_FAULT_GET_SNAPSHOT` copies out to **RSI** (pointer to `FaultSnapshotAbi`); all other arg regs must be 0.
@@ -1048,7 +1048,9 @@ envelope verbatim and the reply leg stops minting rights down.
 ### Recorded dispositions (IPC Fase 5 — absolute deadline `sched_now_us`)
 
 - **The clock is the scheduler's own.** `TelemetryData.sched_now_us`
-  (AtomicU64, appended — existing field offsets unchanged) publishes
+  (AtomicU64, byte offset 72 of the 80-byte struct -- userland reads it
+  RO at `0x7FFF_FF00_0048`; appended -- existing field offsets
+  unchanged) publishes
   the BSP `CoreQueue.local_ticks` face: written by the single writer
   (logical cpu 0) at the single `local_ticks` mutation point, so the
   mirror is the BSP clock verbatim between ticks and monotonic by

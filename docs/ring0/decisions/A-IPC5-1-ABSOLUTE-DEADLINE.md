@@ -38,7 +38,7 @@ This lane adds it rather than taking the rename fallback.
    `local_ticks` face, published by `publish_sched_now_us` adjoined to
    the single `local_ticks` mutation under `cpu == 0` in
    `kernel/src/sched/scheduler.rs`, readable RO at
-   `0x7FFF_FF00_0056`. TSC rejected: frequency-varying, not the base
+   `0x7FFF_FF00_0048`. TSC rejected: frequency-varying, not the base
    the wait machinery uses, and a wire-visible "instant" must be on
    the same base the kernel arms — `local_ticks` is that base.
 2. **Unit:** microseconds — unchanged from the relative form; the

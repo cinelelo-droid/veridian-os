@@ -1,5 +1,5 @@
 //! Independent hostile review pins for `feat/w1-dma-unmap-tcg` @1f8eb1b2
-//! (PR #23 into `wave1/integration`) — a read-only adversarial pass over
+//! (PR #23 into `wave1/integration`) -- a read-only adversarial pass over
 //! the evidence-only TCG lane. Verified-good pins re-derive: the §5
 //! carry row verbatim in the audit, the ordered ev-arc marker chain in
 //! all three committed serials, the verbatim downstream doorbell wedge
@@ -14,8 +14,9 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::source_pins::{read_anchor, repo_root};
+    use crate::source_pins::{anchor_path, read_anchor, repo_root};
     use crate::successor_admits;
+    use std::path::PathBuf;
     use std::process::Command;
 
     const AUDIT: &str = "docs/ring0/R0_14_GATE_AUDIT.md";
@@ -30,8 +31,22 @@ mod tests {
     const LIB: &str = "kernel/tests/r01a-host/src/lib.rs";
     const LOADER: &str = "init/src/loader.rs";
 
+    /// Recursive walk of a directory returning every file path --
+    /// F-IPC5-REV-3's production-marker sweep walks the production
+    /// trees on committed bytes (no git objects needed).
+    fn walk(dir: PathBuf, out: &mut Vec<PathBuf>) {
+        for entry in std::fs::read_dir(&dir).expect("production dir") {
+            let path = entry.expect("dir entry").path();
+            if path.is_dir() {
+                walk(path, out);
+            } else {
+                out.push(path);
+            }
+        }
+    }
+
     /// The carry row the lane discharges lives verbatim in the audit's
-    /// §5 consolidated table and remains `**open**` there — the lane
+    /// sec.5 consolidated table and remains `**open**` there -- the lane
     /// quotes it, never launders it (the integrator owns the table).
     #[test]
     fn carry_row_verbatim_and_unlaundered() {
@@ -46,7 +61,7 @@ mod tests {
     }
 
     /// The claimed bounds reproduce verbatim AND in order in every
-    /// committed iteration — independently re-derived against the
+    /// committed iteration -- independently re-derived against the
     /// serial, not trusted from the lane's pin.
     #[test]
     fn ev_arc_markers_ordered_in_all_serials() {
@@ -69,9 +84,9 @@ mod tests {
         }
     }
 
-    /// The downstream wedge is real and verbatim — the slot-499
+    /// The downstream wedge is real and verbatim -- the slot-499
     /// Notification retype into a `free=0` pool followed by the
-    /// `[init-choreo] FATAL` — and every marker the runner records as
+    /// `[init-choreo] FATAL` -- and every marker the runner records as
     /// missing is genuinely absent from the serials. The leg's bounds
     /// land strictly before the FATAL in every iteration, so the wedge
     /// is downstream of this lane, not inside it.
@@ -111,9 +126,9 @@ mod tests {
         }
     }
 
-    /// The runner sidecar's fields reproduce — TCG backend, the claimed
+    /// The runner sidecar's fields reproduce -- TCG backend, the claimed
     /// flags, designed-timeout exits, broken chains, and `exit_status=0`
-    /// — and the recorded per-iteration sha256 digests plus the
+    /// -- and the recorded per-iteration sha256 digests plus the
     /// line-cited verbatim extractions re-derive byte-exact against the
     /// committed logs.
     #[test]
@@ -228,42 +243,70 @@ mod tests {
         }
         assert!(
             hits.contains("tcg-dma-unmap"),
-            "the sweep went vacuous — the lane's own logs no longer match"
+            "the sweep went vacuous -- the lane's own logs no longer match"
         );
     }
 
-    /// Evidence-only scope re-derived at the git surface: every path in
-    /// the diff against the lane's base is docs, committed logs, host
-    /// pins, or the TRACK-U ledger — zero production/tool bytes. (Runs
-    /// on the review head, which adds only same-class artifacts.)
+    /// Evidence-only scope re-derived on committed bytes: the lane's
+    /// recorded range file set (the `83cfef9f...2bb85697e7` union
+    /// enumerated at the rev tip) is pinned verbatim -- every admitted
+    /// path exists in the tree and stays inside docs, committed logs,
+    /// host pins, or the TRACK-U ledger -- and no lane-identifying
+    /// marker ever reached a production source. (The `git diff <sha>`
+    /// shell-out was SHA-dependent -- CI's depth-1 checkouts lack the
+    /// objects; the union-faithful hunks are committed bytes instead.
+    /// F-IPC5-REV-3.)
     #[test]
     fn lane_touches_zero_production_bytes() {
-        let out = Command::new("git")
-            .args([
-                "-C",
-                &repo_root().to_string_lossy(),
-                "diff",
-                "--name-only",
-                // Re-aim (merge-w1-linux-guest-kvm): on the merged
-                // integration head `...HEAD` picks up sibling lanes'
-                // files, so the range pins to this lane's own rev tip
-                // — the property asserted is "the lane touched zero
-                // production bytes", which holds at its tip.
-                "83cfef9f...2bb85697e7",
-            ])
-            .output()
-            .expect("diff name-only");
-        assert!(out.status.success());
-        let paths = String::from_utf8_lossy(&out.stdout);
-        assert!(paths.trim().lines().count() > 0, "diff went vacuous");
-        for path in paths.trim().lines() {
+        const LANE_RANGE_FILES: &[&str] = &[
+            "TRACK-U-NATIVE-USERLAND.md",
+            "docs/reviews/REVIEW-W1-DMA_UNMAP_TCG.md",
+            "docs/tracku/W1_DMA_UNMAP_TCG.md",
+            "kernel/logs/solo-integration/dma-unmap-tcg.cmd.txt",
+            "kernel/logs/solo-integration/rev-w1-dma-unmap-tcg.cmd.txt",
+            "kernel/logs/tcg-dma-unmap/r38-2-pttcg.cmd.txt",
+            "kernel/logs/tcg-dma-unmap/r38-2-pttcg.r1.log",
+            "kernel/logs/tcg-dma-unmap/r38-2-pttcg.r2.log",
+            "kernel/logs/tcg-dma-unmap/r38-2-pttcg.r3.log",
+            "kernel/tests/r01a-host/src/lib.rs",
+            "kernel/tests/r01a-host/src/r_rev_w1_dma_unmap_tcg.rs",
+            "kernel/tests/r01a-host/src/r_w1_dma_unmap_tcg.rs",
+        ];
+        assert_eq!(LANE_RANGE_FILES.len(), 12, "lane range census drifted");
+        for path in LANE_RANGE_FILES {
             assert!(
-                path == "TRACK-U-NATIVE-USERLAND.md"
+                anchor_path(path).exists(),
+                "committed lane file missing: {path}"
+            );
+            assert!(
+                *path == "TRACK-U-NATIVE-USERLAND.md"
                     || path.starts_with("docs/")
                     || path.starts_with("kernel/logs/")
                     || path.starts_with("kernel/tests/r01a-host/"),
                 "production/tool byte touched: {path}"
             );
+        }
+        // The union-faithful complement: a lane touching production
+        // would have marked it -- no lane-identifying tag lives inside
+        // a production source (non-UTF-8 blobs cannot carry a marker
+        // and are skipped).
+        for dir in ["kernel/src", "shared/src", "init/src", "bootloader/src"] {
+            let mut files = Vec::new();
+            walk(repo_root().join(dir), &mut files);
+            for path in &files {
+                let body = std::fs::read_to_string(path).unwrap_or_default();
+                for tag in [
+                    "dma-unmap-tcg",
+                    "dma_unmap_tcg",
+                    "DMA_UNMAP_TCG",
+                    "tcg-dma-unmap",
+                ] {
+                    assert!(
+                        !body.contains(tag),
+                        "lane marker {tag} inside production file {path:?}"
+                    );
+                }
+            }
         }
     }
 
@@ -317,14 +360,14 @@ mod tests {
                 .iter()
                 .any(|needle| doc.contains(needle) || sidecar.contains(needle)),
             "F-W1-DMA_UNMAP_TCG-1: neither doc nor sidecar names the \
-             498→499 bump — the =499 attribution still compresses \
+             498->499 bump -- the =499 attribution still compresses \
              ce06c7ec and d85ef415"
         );
     }
 
     /// F-W1-DMA_UNMAP_TCG-2 (n, expected-red): the committed runner
     /// cmd.txt's `note=` field is canned r38-2b/ptgpu milestone prose
-    /// emitted by the runner itself — verbatim tool output, but
+    /// emitted by the runner itself -- verbatim tool output, but
     /// indistinguishable from lane-authored prose to a cold reader.
     /// Fixed shape: the lane doc or sidecar carries a clause
     /// disclosing the field's boilerplate provenance.
@@ -333,7 +376,7 @@ mod tests {
         let cmd = read_anchor(&format!("{LOG_CELL}/r38-2-pttcg.cmd.txt"));
         assert!(
             cmd.contains("note=") && cmd.contains("ptgpu"),
-            "the runner note field vanished — the audit went vacuous"
+            "the runner note field vanished -- the audit went vacuous"
         );
         let doc = read_anchor(DOC);
         let sidecar = read_anchor(SIDECAR);
@@ -344,7 +387,7 @@ mod tests {
         );
     }
 
-    /// Review bookkeeping: this review's own artifacts — the review doc
+    /// Review bookkeeping: this review's own artifacts -- the review doc
     /// carrying the SOUND verdict and both finding IDs, the review
     /// sidecar's fields, the END lib.rs decl and END TRACK-U row (each
     /// with the successor_admits hatch), and the +1 row census.
@@ -388,7 +431,7 @@ mod tests {
             .expect("review row");
         assert!(own_row.contains("SOUND"));
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
-       assert_eq!(rows, 565 /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */, "TRACK-U row census drifted"); /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+       assert_eq!(rows, 565 /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 -- w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) -- TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip -- impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr -- live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 -- this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */, "TRACK-U row census drifted"); /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip -- ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (w9-native-halt-console): +1 -- this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
         
     }
 }

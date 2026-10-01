@@ -68,7 +68,7 @@ vivem neste domínio — publicar a face do BSP não introduz um relógio
 novo, torna **observável** o que já decide os timeouts.
 
 1. **`TelemetryData.sched_now_us: AtomicU64`** (n page, RO para todos
-   os domínios, offset 56 — appended; os offsets dos campos
+   os domínios, offset 72 — appended; os offsets dos campos
    existentes não mudam). Único escritor: a queue do BSP (logical cpu
    0) no único ponto de mutação de `local_ticks` — o mirror é
    `local_ticks` do BSP **verbatim** entre ticks, por construção.

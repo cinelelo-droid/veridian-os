@@ -11,7 +11,7 @@ Programa: "**Preferência**" = **deadline absoluto num relógio monotônico defi
 
 ## Decisões do ADR (adr/IPC-FASE5.md)
 
-1. **Fonte do relógio:** `TelemetryData.sched_now_us` — a face BSP do `local_ticks` por core (µs monotônico desde o arm BSP), publicada em cada mutação de `local_ticks` por `publish_sched_now_us` sob `cpu == 0`, RO na n-page em `0x7FFF_FF00_0056`. TSC rejeitado (frequência variável, não invariante, sem base comum com o scheduler).
+1. **Fonte do relógio:** `TelemetryData.sched_now_us` — a face BSP do `local_ticks` por core (µs monotônico desde o arm BSP), publicada em cada mutação de `local_ticks` por `publish_sched_now_us` sob `cpu == 0`, RO na n-page em `0x7FFF_FF00_0048`. TSC rejeitado (frequência variável, não invariante, sem base comum com o scheduler).
 2. **Unidade:** µs — inalterada; a célula da n-page e o campo de TCB `ipc_deadline` falam µs.
 3. **`R15 = 0` = block-forever** — sentinela inalterada (curto-circuito `frame.r15 == 0 ||` no `arm_ipc_timeout_from_frame`, antes de qualquer consulta ao relógio).
 4. **`deadline ≤ sched_now_us` no arm → `SYS_ERR_IPC_TIMEOUT` imediato** — NÃO é erro novo. O caller volta do *mesmo* syscall com o erro tipado; nunca parqueia; nenhum TimerEvent é enfileirado. A perna é `IPC_TIMEOUT_LAPSED` — a forma exata da recusa de fila-cheia `IPC_TIMEOUT_REFUSED`.
@@ -28,7 +28,7 @@ Programa: "**Preferência**" = **deadline absoluto num relógio monotônico defi
 - `kernel/src/sched/scheduler.rs` — `arm_ipc_timeout(deadline_us,…)` + perna LAPSED + conversão `deadline_remaining` + `publish` adjoined à mutação de `local_ticks` + heartbeat idle-BSP.
 - `kernel/src/sched/timer_rearm.rs` — `deadline_remaining(d, now)` + `IDLE_CLOCK_HEARTBEAT_US`.
 - `kernel/src/syscall/mod.rs` — `arm_ipc_timeout_from_frame` doc + ~14 call sites arm-gated (shape inalterada).
-- `shared/src/syscall_abi.rs` — `TelemetryData.sched_now_us` field (byte 56).
+- `shared/src/syscall_abi.rs` — `TelemetryData.sched_now_us` field (byte 72).
 - `libveridian/src/syscalls.rs` — `sched_now_us` + `ipc_deadline_after`.
 - `userland_rt/src/lib.rs`, `pm/src/spawn_door.rs`, `init/src/pm_delegation.rs`, `bootcheck/src/gauntlet.rs`, `vfs_server/src/main.rs`, `crates/virtio-blk-driver/src/main.rs`, `ipc_copyout/src/main.rs`, `ipc_timeout/src/main.rs` — migração dos sites `inout("r15")` a instantes derivados.
 - `docs/ring0/R0_E1_RING3_ABI_CONTRACT.md` — R15 register cell, §3.6 item 2, `MAX-1` error row, dispositions Fase-5.
@@ -42,6 +42,6 @@ Programa: "**Preferência**" = **deadline absoluto num relógio monotônico defi
 ## Testes
 
 - **ipc-model:** 34 std + 42 loom, incl. `directed_retry_loop_skew_absolute_bounds_span`, `directed_lapsed_at_bind_never_blocks`, `directed_timer_fires_only_at_or_after_deadline`, `directed_reply_wait_shares_caller_instant`, `directed_wait_door_refuses_deadline`, `loom_timeout_fires_only_at_or_after_deadline`.
-- **r_ipc_fase5 (host):** 11 testes — functional legs (`deadline_remaining` partition, heartbeat const), anchors kernel/contract/freeze/model/twins, bookkeeping.
+- **r_ipc_fase5 (host):** 13 testes — functional legs (`deadline_remaining` partition, heartbeat const), anchors kernel/contract/freeze/model/twins, bookkeeping. /* Re-aim (corr-ipc-fase5): 11 -> 13 */
 - **Re-aims em irmãos:** r28_3 (signature), r28_2 (vfs arm derivado).
 - **Expected-red:** census pins de siblings cujos literais de censo são pré-tip — classificados no sidecar, não perseguidos.

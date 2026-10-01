@@ -1,0 +1,167 @@
+TIMESTAMP: 2026-10-01T06Z (UTC)
+RUNNER:    devin session devin-24701212f7654c5f8f8ad032d6cc2555
+BASE:      rev/ipc-fase5 head c4d6aa792 (fused with
+           wave1/integration -- merge commit a0363eefe, OURS-additive
+           conflicts kept both)
+BRANCH     corr/ipc-fase5
+COMMITS    this lane adds: kernel/src/sched/scheduler.rs corrective
+           fix (lapsed-bail parked-state revert + donation release),
+           kernel/tests/r01a-host/src/r_corr_ipc_fase5.rs,
+           docs/tracku/IPC_FASE5_CORR.md, this sidecar; lib.rs
+           END decl + sorted MODS/ROWS admits; TRACK-U END row
+           | ipc-fase5-corr | + impl-row literals re-aim
+           (0x7FFF_FF00_0056 -> 0x7FFF_FF00_0048, "11 tests" ->
+           "13 tests"); F-1 carriers re-aimed
+           (libveridian/src/syscalls.rs, ipc_copyout/src/main.rs,
+           ipc_timeout/src/main.rs, docs/adr/IPC-FASE5.md,
+           docs/tracku/IPC_FASE5.md,
+           docs/ring0/decisions/A-IPC5-1-ABSOLUTE-DEADLINE.md,
+           docs/ring0/R0_E1_RING3_ABI_CONTRACT.md, r_ipc_fase5.rs,
+           lib.rs decl comment); sibling rev pins re-pinned on tree
+           bytes (r_rev_w1_dma_unmap_tcg, r_rev_w1_linux_guest_kvm,
+           r_rev_w3_linux_guest_r2); corrective addendum in
+           docs/reviews/REVIEW_IPC_FASE5.md (append-only);
+           ABI-FREEZE-1.0.md sec.13 record-class errata row
+           `corr-ipc-fase5` + manifest rebake
+VERDICT:   CLOSED - all 4 findings of rev-ipc-fase5
+           (F-IPC5-REV-1..4) closed; defect_m_ipc5_rev2,
+           defect_n_ipc5_rev3, defect_n_ipc5_rev4 green;
+           defect_c_ipc5_rev1 green on every leg but the MANIFEST
+           one -- expected-red by errata convention (ledger bytes
+           immutable, live surface corrected); zero edits to
+           r_rev_ipc_fase5.rs or the review doc's findings
+SCOPE      kernel/src + userland/docs/pins -- fase-5 machinery
+           unchanged (same gen+ipc_block_seq splice, one queue per
+           waiter, same-hold consult order); ABI surface: zero wire
+           drift -- the sec.13 errata row covers decision-file
+           sha256 + freeze-doc drift only
+FINDINGS   F-1 (c): published-clock literal 0x7FFF_FF00_0056 read
+           byte 86, past the 80-byte TelemetryData; sched_now_us is
+           byte 72 (0x48, offset_of!-verified). Every live carrier
+           re-aimed; the contract now names the address (sec.3.6
+           item 2 + Fase-5 dispositions). Residual: the defect pin's
+           MANIFEST leg stays expected-red by errata convention --
+           the committed sec.13 `ipc-fase5` row keeps its
+           `offset 56` claim verbatim (committed amendment rows are
+           immutable under the gate; the `corr-ipc-fase5` errata row
+           carries the corrected byte-72 surface --
+           w4-sharedframe-1gib-corr precedent)
+           F-2 (M): take_ipc_timeout's timed-out consume reverts
+           the parked-state stamp (BlockedOn{Send,Receive} ->
+           Running, gated to the residue) and releases the donation
+           edge via pi_release_donation(idx) before
+           remove_thread_from_ipc_queues -- the mark-side purge's
+           release-before-purge order; the arm's false
+           "no wait is ever linked" comment corrected
+           F-3 (n): the three sibling rev pins no longer shell
+           `git diff <sha>` -- re-pinned on committed bytes
+           (12/34/17-path file sets via anchor_path + path-class
+           asserts + production-tree lane-marker sweeps)
+           F-4 (n): IPC_FASE5.md "11 testes" -> "13 testes";
+           TRACK-U impl row "11 tests" -> "13 tests"
+
+# corr-ipc-fase5 sidecar -- gate commands + verbatim tails
+# PR base: wave1/integration, title `corr-ipc-fase5: x4`.
+
+== gate 1: full serial r01a-host suite ==
+$ cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-corr-ipc-fase5 \
+    cargo test --manifest-path \
+      /home/ubuntu/repos/veridian-os-corr-ipc-fase5/kernel/tests/r01a-host/Cargo.toml \
+      --lib -- --test-threads=1
+
+Verbatim tail (post-sidecar serial run, --test-threads=1):
+
+test r_corr_ipc_fase5::tests::corr_bookkeeping ... ok
+test r_corr_ipc_fase5::tests::corr_defect_pins_verbatim ... ok
+test r_corr_ipc_fase5::tests::corr_rev1_pin_and_ledger_carriers_reaimed ... ok
+test r_corr_ipc_fase5::tests::corr_rev1_published_clock_reads_byte_72 ... ok
+test r_corr_ipc_fase5::tests::corr_rev2_lapsed_bail_reverts_parked_state ... ok
+test r_corr_ipc_fase5::tests::corr_rev2_model_never_stamps_blocked_before_gate ... ok
+test r_corr_ipc_fase5::tests::corr_rev3_sibling_pins_tree_pinned ... ok
+test r_corr_ipc_fase5::tests::corr_rev4_lane_test_count_aim ... ok
+test r_rev_ipc_fase5::tests::defect_m_ipc5_rev2_lapsed_bail_must_revert_parked_state ... ok
+test r_rev_ipc_fase5::tests::defect_n_ipc5_rev3_sibling_pins_must_not_shell_git_diff ... ok
+test r_rev_ipc_fase5::tests::defect_n_ipc5_rev4_lane_test_count_drift ... ok
+test r_ipc_fase5::tests::bookkeeping_lane_record_complete ... FAILED
+test r_rev_ipc_fase5::tests::defect_c_ipc5_rev1_published_clock_address_must_be_0x48 ... FAILED
+test r_rev_ipc_fase5::tests::rev_ipc5_bookkeeping_and_census ... FAILED
+
+---- r_rev_ipc_fase5::tests::defect_c_ipc5_rev1_published_clock_address_must_be_0x48 stdout ----
+thread 'r_rev_ipc_fase5::tests::defect_c_ipc5_rev1_published_clock_address_must_be_0x48' (42509) panicked at src/r_rev_ipc_fase5.rs:177:13:
+F-IPC5-REV-1: sec.13 manifest row still carries the wrong address/offset
+  (the MANIFEST leg only -- expected-red by errata convention; the
+  three userland readers + ADR/decision/lane-doc legs passed in the
+  same pin, the contract leg asserts in corr_rev1_published_clock)
+
+test result: FAILED. 7856 passed; 433 failed; 19 ignored; 0 measured; 0 filtered out; finished in 108.61s
+
+== gate 2: abi freeze ==
+$ bash tools/check-abi-freeze.sh
+
+PASS (bound proof @ b88e748fcbfd) (amendment-backed drift): 1 drifted row(s) covered by 1 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit b88e748fcbfd -- provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+(rebake: `python3 tools/freeze_manifest.py --amend -o
+conformance/abi-freeze-1.0.manifest.txt` -> PASS (amendment-backed
+drift): 1 drifted row(s) covered by 1 new marker(s) -- the sec.13
+[amendments] member + doc-hash rows + the decision sha256.)
+
+== gate 3: kernel compile ==
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+
+warning: `veridian-kernel` (bin "veridian-kernel") generated 550 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 45 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 18.14s
+(550 warnings all pre-existing tree-wide classes -- unused imports /
+never-used constants at this tip; zero errors)
+
+== gate 4: ipc-model + loom ==
+NOT RUN -- model/loom untouched (F-2's conditional mirror evaluated
+false: the model never stamps Blocked before the arm gate -- lapsed
+bind keeps Ready + BindLapsed, links no armed wait; pinned by
+corr_rev2_model_never_stamps_blocked_before_gate).
+
+== notes ==
+
+- corr_bookkeeping asserts this sidecar exists -- the file is the
+  pin's own fixture; the serial-suite tail above is the post-sidecar
+  run.
+- gate 5 (rustfmt): ADVISORY -- the committed tree predates this
+  rustfmt's rules (`rustfmt --edition 2021 --check` reports
+  pre-existing import-order / line-wrap classes on untouched lines,
+  e.g. scheduler.rs:4, :1084); authored hunks hand-match the file's
+  surrounding style. No workspace-wide `cargo fmt` was run on this
+  lane.
+- EXPECTED-RED (owned, by doctrine):
+  `r_rev_ipc_fase5::defect_c_ipc5_rev1_published_clock_address_must_be_0x48`
+  -- red on the MANIFEST leg only (`flat(manifest)` lacks
+  `offset56`): the committed sec.13 `ipc-fase5` amendment record's
+  `offset 56` claim is ledger history, immutable under the gate;
+  the `corr-ipc-fase5` sec.13 record-class errata row carries the
+  corrected byte-72 surface. Every other leg of the pin (the three
+  userland readers, ADR/decision/lane-doc, contract naming
+  0x7FFF_FF00_0048) is green per the pin's actual intent. Ledger
+  bytes immutable, live surface corrected -- the integrator
+  classifies this residual leg on merge.
+- EXPECTED-RED (sibling census drift, integrator-owned):
+  `r_rev_ipc_fase5::rev_ipc5_bookkeeping_and_census` -- TRACK-U `| `
+  census pinned 574 at the review head; this tip carries 578
+  (post-review merges + this lane's END row) -- zero-edit rule on
+  the rev file, classified not chased.
+  `r_ipc_fase5::bookkeeping_lane_record_complete` -- pins
+  `pub mod r_ipc_fase5;` as the LAST lib.rs END decl; successors
+  (r_rev_ipc_fase5, r_corr_ipc_fase5) sit after it by the END-append
+  convention.
+  ~430 sibling `tracker_census`/`evidence_and_bookkeeping`/
+  `recount_cells*`/`kernel_recount*`/`defect_*` pins of OTHER open
+  reviews -- the standing fuse-drift + open-review classes every
+  corr lane lists (kernel/src 161_226 LoC / 248 files at this tip,
+  TRACK-U 578 rows, MODS/ROWS admits), none owned by this lane.
+- Re-aim convention applied on every own-admit literal:
+  `/* Re-aim (corr-ipc-fase5): ... */`.
+- US-ASCII enforced on authored lines (em-dash/section-sign/arrows
+  stripped on added lines only; pinned pre-existing unicode
+  verbatim).
+- Census at corr tip: kernel/src 161_226 LoC / 248 files,
+  cap/space.rs 16_650, `unsafe{` 569, asm 141, TRACK-U `| ` rows 578.

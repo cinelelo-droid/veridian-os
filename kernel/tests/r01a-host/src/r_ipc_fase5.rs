@@ -2,7 +2,8 @@
 //! SEMANTICS. R15 is redefined clean — from a *relative* µs budget the
 //! contract mislabelled "deadline" to an **absolute instant** on the
 //! published scheduler clock `TelemetryData.sched_now_us` (the BSP
-//! `local_ticks` face, RO on the n page at `0x7FFF_FF00_0056`).
+//! `local_ticks` face, RO on the n page at `0x7FFF_FF00_0048` --
+//! corr-ipc-fase5 re-aim: sched_now_us is byte 72).
 //! `0` = block forever (unchanged sentinel); a deadline already reached
 //! at arm time (`deadline <= sched_now_us`) is the new `IPC_TIMEOUT_LAPSED`
 //! leg — `SYS_ERR_IPC_TIMEOUT` on the same syscall, the caller never
@@ -34,7 +35,7 @@
 //!   * clock plumbing anchors: `telemetry.rs` `sched_now_us` static +
 //!     publish + reader, `TelemetryData.sched_now_us` field, the
 //!     libveridian `sched_now_us`/`ipc_deadline_after` helpers at
-//!     `0x7FFF_FF00_0056`, and the sweep pin: every surviving
+//!     `0x7FFF_FF00_0048`, and the sweep pin: every surviving
 //!     `inout("r15")` carries a derived instant or `0u64` — no raw
 //!     budget survives;
 //!   * contract anchors: the R15 register cell's absolute-instant
@@ -257,7 +258,8 @@ mod tests {
 
     /// The n-page clock cell + reader: `sched_now_us` static,
     /// `publish_sched_now_us` single-writer, the `sched_now_us`
-    /// reader, and the `TelemetryData` field at byte 56.
+    /// reader, and the `TelemetryData` field at byte 72 (corr-ipc-fase5
+    /// re-aim).
     #[test]
     fn anchors_telemetry_page_and_reader() {
         let tel = flat(&read_anchor(TELEMETRY));
@@ -274,13 +276,14 @@ mod tests {
             "TelemetryData lost the sched_now_us field"
         );
         // the reader's byte offset is pinned by the field order —
-        // libveridian reads 0x7FFF_FF00_0056 verbatim.
+        // libveridian reads 0x7FFF_FF00_0048 verbatim.
+        // Re-aim (corr-ipc-fase5): sched_now_us is byte 72.
         let lib = flat(&read_anchor(LIBVERIDIAN));
         assert_in_order(
             &lib,
             &[
                 "pubfnsched_now_us(",
-                "0x7FFF_FF00_0056u64",
+                "0x7FFF_FF00_0048u64",
                 "pubfnipc_deadline_after(",
             ],
         );

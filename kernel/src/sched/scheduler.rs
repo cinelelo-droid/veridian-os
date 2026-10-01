@@ -2803,7 +2803,9 @@ pub fn arm_ipc_timeout(deadline_us: u64, door: &'static str, ep: u64) -> bool {
         // IPC-FASE5: the ABI deadline already lapsed — the wait would be
         // born expired. Same refuse shape as a saturated queue: mark
         // timed-out so the caller's consume clears IPC leftovers and
-        // returns the typed error; no wait is ever linked.
+        // returns the typed error. The door op already parked the caller
+        // and linked its wait -- the consume unlinks it and reverts the
+        // stamped state (F-IPC5-REV-2).
         let vspace = if let Some(entry) = THREADS[idx].lock().as_mut() {
             entry.tcb.ipc_timed_out = true;
             entry.tcb.vspace_root
@@ -2924,6 +2926,19 @@ pub fn take_ipc_timeout() -> bool {
             // wake wins; the word residue dies with the wait.
             entry.tcb.ipc_notified = false;
             entry.tcb.notification_bits = 0;
+            // IPC-FASE5-corr (F-IPC5-REV-2): a never-armed LAPSED (or
+            // queue-full) bail still carries the BlockedOn{Send,Receive}
+            // stamp the door op wrote before the arm gate. Revert it to
+            // Running so reschedule_current_inner's `state == Running`
+            // gate re-enqueues the caller at the next yield. Gated to
+            // the parked-state residue -- a truly-fired wait is already
+            // Running on its own frame.
+            if matches!(
+                entry.tcb.state,
+                ThreadState::BlockedOnSend | ThreadState::BlockedOnReceive
+            ) {
+                entry.tcb.state = ThreadState::Running;
+            }
         }
     }
     if timed_out {
@@ -2935,6 +2950,12 @@ pub fn take_ipc_timeout() -> bool {
         // queue and truncate the siblings. The consume runs on the
         // resumed caller's own frame, where CAP_SPACE is free and the
         // links are still honest.
+        // IPC-FASE5-corr (F-IPC5-REV-2): a never-armed wait's donation
+        // edge ends in the same critical path -- release it before the
+        // queue purge clears the queue-side bookkeeping, the mark-side
+        // purge's own release-before-purge order.
+        #[cfg(feature = "pi-inheritance")]
+        pi_release_donation(idx);
         crate::cap::space::remove_thread_from_ipc_queues(idx);
     }
     timed_out

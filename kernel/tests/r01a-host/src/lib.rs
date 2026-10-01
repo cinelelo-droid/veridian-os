@@ -10992,6 +10992,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_ipc_fase2", /* Re-aim (corr-ipc-fase2): corr pin mod admitted sorted */
         "r_corr_ipc_fase3", /* Re-aim (ipc-fase3-corr): corr pin mod admitted sorted */
         "r_corr_ipc_fase4", /* Re-aim (corr-ipc-fase4): corr pin mod admitted sorted */
+        "r_corr_ipc_fase5", /* Re-aim (corr-ipc-fase5): corr pin mod admitted sorted */
         "r_corr_w10_ddenv_effective_scope", /* Re-aim (corr-w10-ddenv-effective-scope): corr pin mod admitted sorted */
         "r_corr_w10_guest_tick", /* Re-aim (corr-w10-guest-tick): corr pin mod admitted sorted */
         "r_corr_w11_hpet_ioapic", /* Re-aim (corr-w11-hpet-ioapic): corr pin mod admitted sorted */
@@ -11843,6 +11844,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| ipc-fase4-corr |", /* Re-aim (corr-ipc-fase4): corr ledger row admitted sorted */
         "| ipc-fase4-rev |", /* Re-aim (rev-ipc-fase4): review ledger row admitted sorted */
         "| ipc-fase5-absolute-deadline |", /* Re-aim (ipc-fase5): the absolute-deadline lane row admitted sorted */
+        "| ipc-fase5-corr |", /* Re-aim (corr-ipc-fase5): corr ledger row admitted sorted */
         "| ipc-fase5-rev |", /* Re-aim (rev-ipc-fase5): review ledger row admitted sorted */
         "| ipc-r1-corr |",
         "| ipc-rev-1 |",
@@ -15827,7 +15829,7 @@ pub mod r_corr_w13_uart16550_rx;
 // --- Lane ipc-fase5 (IPC Fase 5): timeout with honest semantics —
 // R15 redefined clean to an absolute instant on the published
 // scheduler clock `sched_now_us` (BSP `local_ticks`, RO n-page cell
-// 0x7FFF_FF00_0056); `0` = forever unchanged; `deadline <= now` at
+// 0x7FFF_FF00_0048); `0` = forever unchanged; `deadline <= now` at
 // arm time is the `IPC_TIMEOUT_LAPSED` leg — `SYS_ERR_IPC_TIMEOUT`
 // same-syscall, never parked; SYS_CALL's R15 binds the whole call;
 // idle-BSP `IDLE_CLOCK_HEARTBEAT_US` keeps the clock live; NB doors
@@ -15853,3 +15855,24 @@ pub mod r_rev_ipc_fase5;
 
 
 
+// --- Lane corr-ipc-fase5 (IPC Fase 5 corrective): closes all four
+// findings of hostile review `rev-ipc-fase5` (1c/1M/0m/2n,
+// `docs/reviews/REVIEW_IPC_FASE5.md`, review PR #164 of impl lane
+// PR #161 @`2769cf23d`) at `corr/ipc-fase5` branched off the rev
+// head `c4d6aa792` fused with `origin/wave1/integration` (merge
+// `a0363eefe`). The published-clock read literal is
+// `0x7FFF_FF00_0048` in every live carrier (byte 72,
+// offset_of!-verified) and the contract names it -- the committed
+// sec.13 `ipc-fase5` record keeps its `offset 56` claim verbatim
+// (immutable under the gate; the `corr-ipc-fase5` errata row carries
+// the corrected surface); the lapsed-bail consume reverts the
+// parked-state stamp to `Running` and releases the donation edge
+// before the queue purge; the three sibling rev pins are re-pinned
+// on committed bytes (no `git diff <sha>`); the lane doc + TRACK-U
+// name the pin's real 13 tests. Pins at
+// `kernel/tests/r01a-host/src/r_corr_ipc_fase5.rs`; lane doc
+// `docs/tracku/IPC_FASE5_CORR.md`; sidecar
+// `kernel/logs/solo-integration/corr-ipc-fase5.cmd.txt`. Decl
+// appended at END -- every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_corr_ipc_fase5;
