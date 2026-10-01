@@ -254,3 +254,27 @@ or disclose the bound in the docs/comment.
 | F-W14CE-REV-3 | n | token scan covers only the w13 script's token; w14 script tokens ride the same wire uncounted |
 | F-W14CE-REV-4 | n | `.gitignore` `!kernel/logs/w14-console-echo/**` negation absent |
 | F-W14CE-REV-5 | n | `tx_echo` = post-drain TX wholesale, not echo-verified |
+
+## Corrective addendum (corr-w14-console-echo)
+
+The corrective lane `corr/w14-console-echo` (branched off this
+review's head `a4a4335bc`; the `wave1/integration` tip `220ecf982`
+is already inside via the review-start fuse `b8563d097`) lands the
+fix each defect pin names -- all five `defect_*_w14ce_rev*` pins
+assert the correct state and flip green with zero edits to this
+file's findings or the review pin file.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W14CE-REV-1 | CLOSED | the ADR + lane doc now name the staged payload `target/linux-guest/initramfs.cpio` (the LDD buildroot cpio `tools/run-w3-linux-guest-r2.sh` copies into the boot tar) and its real init shape (`/init` banners `veridian-ldd guest: /init reached`, then `exec /bin/sh` on `/dev/console` = ttyS0); the park is re-framed temporal (kernel_init halts pre-init-exec), not structural; the lib.rs END comment and the impl sidecar carry the same correction |
+| F-W14CE-REV-2 | CLOSED | `init_seen` re-needled to `veridian-ldd guest: /init reached` -- the marker the staged payload's `/init` actually emits -- on both scan sites (line flush + tail flush); the impl pin's needle list re-aimed (tagged) to the same string |
+| F-W14CE-REV-3 | CLOSED | `rx_lines` now scans every staged script's token: `w13-rx` plus `W14_SCRIPT`'s `w14-probe`/`w14dd`/`w14-done` on both flush sites |
+| F-W14CE-REV-4 | CLOSED | `.gitignore` gained `!kernel/logs/w14-console-echo/**/*.log` under the w14 lane block (after the blanket `*.log`, matching the sibling lanes) |
+| F-W14CE-REV-5 | CLOSED | `w14_tx_echo` keeps its pinned field name (the committed log's seven-field census line stays verbatim) and discloses the bound on every surface -- leg comments, census doc comment, ADR, lane doc, impl sidecar + impl pin header: post-drain TX whose gate never closes once open, post-input printk counts, not echo-verified |
+
+Defect pins: `defect_m_w14ce_rev1_initramfs_payload_conflation`,
+`defect_n_w14ce_rev2_init_marker_dead`,
+`defect_n_w14ce_rev3_token_scan_partial`,
+`defect_n_w14ce_rev4_gitignore_negation_absent`,
+`defect_n_w14ce_rev5_echo_gate_semantics` -- green on the corr
+tree via the artifact fixes above.

@@ -21,23 +21,32 @@ MISSION STATE (verbatim honest)
    the leg's only input site and stays bounded at RXQ_CAP=32 with
    `advance()` pacing one byte per serviced exit.
  - The echo-leg ledger separates "the guest talked" from "the guest
-   echoed": `w14_tx_echo` counts guest THR bytes only while
-   rx_delivered()>0 AND rbr_reads()>0 (echo class: termios ECHO +
-   reader replies). RX-less kernel console output cannot count.
+   echoed": `w14_tx_echo` counts guest THR bytes once
+   rx_delivered()>0 AND rbr_reads()>0 first holds (echo class:
+   termios ECHO + reader replies) -- a post-drain TX count whose
+   gate never closes once open, so post-input printk bytes count
+   too; disclosed, not echo-verified. RX-less kernel console
+   output cannot count.
  - Round-trip scans on every [guest] line flush (and the tail flush):
-   the script's own token "w13-rx" (the byte stream's round-trip
-   proof) and the init marker "VeridianOS Linux guest init reached".
+   the staged scripts' own tokens -- "w13-rx" plus W14_SCRIPT's
+   "w14-probe"/"w14dd"/"w14-done" (the byte stream's round-trip
+   proof) -- and the staged payload's init marker
+   "veridian-ldd guest: /init reached".
  - `w14_echo_census` prints "w14 echo done: rx_in= irq4= inj4= rx_rd=
    tx_echo= rx_lines= init_seen=" inside the !halt_dumped arm -- AFTER
    `w9_halt_census(&gmap, vcpu_cptr);`, deliberately past the pinned
    400-byte latch window -- and again in the end-of-run census block.
 
 PARKED LEGS (named, not fabricated)
- - getty/shell on ttyS0: the committed initramfs carries a static
-   marker/probe `init` ELF (no getty, no /bin/sh); the guest reaches
-   `Freeing unused kernel image` then parks. Echo evidence is the
-   kernel-console RX leg + whatever termios echo the open console's
-   line discipline emitted.
+ - getty/shell on ttyS0: the payload the carrier boots is
+   target/linux-guest/initramfs.cpio (the LDD buildroot initramfs
+   the runner stages) whose /init shell script execs /bin/sh on
+   /dev/console -- a getty-class reader exists but is never
+   reached: the guest halts in kernel_init after `Freeing unused
+   kernel image`, before init execs (temporal park, not
+   structural). Echo evidence is the kernel-console RX leg +
+   whatever termios echo the open console's line discipline
+   emitted.
  - live-pty: the runner's `-serial stdio` is the veridian host
    console, not the guest's emulated UART; no host-stdin -> guest-RBR
    plumbing exists in scope (it would need kernel/src bytes).
@@ -60,8 +69,9 @@ SCOPE
  - kernel/logs/w14-console-echo/carrier-release.host-smp1-m768.log:
    fresh canonical log (tail verbatim below).
  - never_touched: kernel/src/*, shared/src/*, tools/*, payloads
-   (staged from kernel/payloads/linux into target/linux-guest
-   byte-identical), docs/ring0/ABI-FREEZE-1.0.md (byte-immutable; the
+   (the runner stages target/linux-guest/initramfs.cpio -- the
+   LDD buildroot output -- into the boot tar), docs/ring0/
+   ABI-FREEZE-1.0.md (byte-immutable; the
    |||||||-marker defect at its section 13 table is a carried base
    defect, left verbatim).
 

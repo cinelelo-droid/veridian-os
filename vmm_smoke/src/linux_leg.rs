@@ -1316,10 +1316,12 @@ fn w13_pci_census(c: &pcihost::PciCensus, ro: u64, mal: u64) {
 /// wire->RBR deliveries (RX-byte-in), INTR rising edges and pin-4
 /// injects (IRQ4-raise through both sinks), guest RBR drains
 /// (guest-RX-read), echo-class THR bytes (guest-TX-echo -- a byte
-/// emitted only after wire input both arrived and was drained:
-/// the line discipline's ECHO plus any reader reply), the [guest]
-/// lines carrying the scripted input's own token (the only channel
-/// that string can travel), and the init marker line count.
+/// emitted once wire input both arrived and was drained: post-drain
+/// TX covering the line discipline's ECHO plus any reader reply and
+/// post-input printk once the gate has opened -- the gate does not
+/// close; disclosed, not echo-verified), the [guest] lines carrying
+/// either staged script's own token, and the staged payload's init
+/// marker line count.
 /// Printed at the halt waypoint after `w9_halt_census` (this call
 /// sits past the pinned latch window -- the census lands only when
 /// the guest parked mid-boot) and again at the end-of-run census
@@ -2935,10 +2937,13 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w13_script_queued = false;
     // W14 (console-echo): the echo-leg ledger -- guest THR bytes
     // emitted once wire input has both arrived and been drained
-    // (the echo class: the line discipline's ECHO plus any reader
-    // reply; RX-less kernel console output does not count), the
-    // [guest] lines carrying the scripted input's own token (the
-    // byte stream's round-trip proof), and the init marker lines.
+    // (post-drain TX: the gate opens on the first deliver+drain and
+    // never closes, so the class is the line discipline's ECHO +
+    // any reader reply + later post-input printk -- disclosed, not
+    // echo-verified; RX-less kernel console output still cannot
+    // count), the [guest] lines carrying either staged script's
+    // own token (the byte stream's round-trip proof), and the
+    // staged payload's init marker lines.
     let mut w14_tx_echo = 0u64;
     let mut w14_rx_lines = 0u64;
     let mut w14_init_seen = 0u64;
@@ -3480,8 +3485,12 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                     guest_bytes += 1;
                                     // W14: a THR byte emitted after
                                     // wire input both arrived and was
-                                    // drained is echo-class TX --
-                                    // ECHO + any reader reply.
+                                    // drained is post-drain TX --
+                                    // echo-class (ECHO + any reader
+                                    // reply) but not echo-verified:
+                                    // the gate never closes once
+                                    // open, so post-input printk
+                                    // bytes count too.
                                     if uart_rx.rx_delivered() > 0
                                         && uart_rx.rbr_reads() > 0
                                     {
@@ -3489,17 +3498,24 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                     }
                                     if let Some(n) = uart.feed(byte) {
                                         // W14: the round-trip scans
-                                        // -- a line carrying the
-                                        // scripted input's token, or
-                                        // the init marker, is the
-                                        // verbatim echo evidence.
+                                        // -- a line carrying either
+                                        // staged script's token, or
+                                        // the staged init's marker,
+                                        // is the verbatim echo
+                                        // evidence.
                                         if uart.line(n)
                                             .contains("w13-rx")
+                                            || uart.line(n)
+                                                .contains("w14-probe")
+                                            || uart.line(n)
+                                                .contains("w14dd")
+                                            || uart.line(n)
+                                                .contains("w14-done")
                                         {
                                             w14_rx_lines += 1;
                                         }
                                         if uart.line(n).contains(
-                                            "VeridianOS Linux guest init reached",
+                                            "veridian-ldd guest: /init reached",
                                         ) {
                                             w14_init_seen += 1;
                                         }
@@ -4764,12 +4780,16 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         // W14: the same round-trip scans on the tail flush -- a
         // prompt or an echoed fragment that never saw its `\n`
         // lands here.
-        if uart.line(uart.pending()).contains("w13-rx") {
+        if uart.line(uart.pending()).contains("w13-rx")
+            || uart.line(uart.pending()).contains("w14-probe")
+            || uart.line(uart.pending()).contains("w14dd")
+            || uart.line(uart.pending()).contains("w14-done")
+        {
             w14_rx_lines += 1;
         }
         if uart
             .line(uart.pending())
-            .contains("VeridianOS Linux guest init reached")
+            .contains("veridian-ldd guest: /init reached")
         {
             w14_init_seen += 1;
         }

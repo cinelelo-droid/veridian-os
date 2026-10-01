@@ -10,15 +10,21 @@ writes back -> host sees the echo.
 - `vmm_smoke/src/linux_leg.rs` -- the echo-leg ledger +
   `w14_echo_census` (one census line, two call sites):
 
-  - `w14_tx_echo` -- guest THR bytes emitted while
-    `uart_rx.rx_delivered() > 0 && uart_rx.rbr_reads() > 0`: the
-    echo class (termios ECHO + any reader reply). RX-less kernel
-    console output does not count.
-  - `w14_rx_lines` -- `[guest]` lines carrying the scripted
-    input's own token `w13-rx` (round-trip proof), scanned on the
-    line flush AND the end-of-leg tail flush.
+  - `w14_tx_echo` -- guest THR bytes emitted once
+    `uart_rx.rx_delivered() > 0 && uart_rx.rbr_reads() > 0`
+    first holds: post-drain TX -- the echo class (termios ECHO
+    + any reader reply) plus post-input printk output, since
+    the gate never closes once open. Disclosed bound: the
+    field is not echo-verified; RX-less kernel console output
+    still cannot count.
+  - `w14_rx_lines` -- `[guest]` lines carrying a staged
+    script's own token -- `w13-rx`, or `W14_SCRIPT`'s
+    `w14-probe`/`w14dd`/`w14-done` (both scripts ride the
+    same wire) -- scanned on the line flush AND the
+    end-of-leg tail flush.
   - `w14_init_seen` -- `[guest]` lines carrying
-    `VeridianOS Linux guest init reached` (the init marker).
+    `veridian-ldd guest: /init reached` -- the init marker
+    the staged payload's `/init` actually prints.
   - `w14 echo done: rx_in= irq4= inj4= rx_rd= tx_echo= rx_lines=
     init_seen=` printed inside the `!halt_dumped` arm just after
     `w9_halt_census(&gmap, vcpu_cptr);` (past the pinned 400-byte
@@ -31,13 +37,21 @@ writes back -> host sees the echo.
 
 ## Parked legs (verbatim)
 
-- **getty/shell on ttyS0** -- the committed initramfs
-  (`kernel/payloads/linux/initramfs.cpio`) carries a static
-  marker/probe `init` ELF; there is no getty or `/bin/sh` in it.
-  The guest reaches `Freeing unused kernel image` then halts in
-  `kernel_init` -- the echo leg therefore reports the boot-frontier
-  census (kernel-console RX only) plus whatever termios-level echo
-  the line discipline produced while the console was open.
+- **getty/shell on ttyS0** -- the payload the carrier actually
+  boots is `target/linux-guest/initramfs.cpio` (the LDD buildroot
+  initramfs `tools/run-w3-linux-guest-r2.sh` stages into the boot
+  tar), not the w15 marker-ELF payload previously cited here.
+  That payload's `/init` is a shell script that banners
+  `veridian-ldd guest: /init reached` on `/dev/console` and then
+  `exec /bin/sh` on `/dev/console`; with `console=ttyS0,115200`
+  last on the cmdline, `/dev/console` IS the guest UART, so a
+  getty-class interactive shell sits on ttyS0 in the booted
+  payload. The park is temporal, not structural: the guest halts
+  in `kernel_init` before `init` execs (at `Freeing unused
+  kernel image`), so the shell is never reached -- the echo leg
+  therefore reports the boot-frontier census (kernel-console RX
+  only) plus whatever termios-level echo the line discipline
+  produced while the console was open.
 - **live-pty** -- the runner's `-serial stdio` is the veridian
   host console, not the guest's emulated UART; no host-stdin ->
   guest-RBR plumbing exists in scope (it would need `kernel/src`

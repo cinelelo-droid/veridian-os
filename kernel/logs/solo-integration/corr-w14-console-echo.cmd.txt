@@ -1,0 +1,186 @@
+TIMESTAMP: 2026-10-01 UTC
+RUNNER:    worktree lane /home/ubuntu/repos/veridian-os-corr-w14-console-echo
+           (corr head branched off rev head a4a4335bc; the rev
+           head already carried wave1/integration tip 220ecf982
+           via the review-start fuse b8563d097 -- the fusion was
+           ancestor-clean, no merge needed)
+BASE:      rev/w14-console-echo @a4a4335bc (= impl PR #187 head
+           + wave1 tip fuse + review doc + 5 defect pins)
+BRANCH:    corr/w14-console-echo (lane corr-w14-console-echo)
+COMMITS:   (see git log corr/w14-console-echo)
+PR:        base wave1/integration, title `corr-w14-console-echo: ×5`
+VERDICT:   CLOSED -- all 5 findings of rev-w14-console-echo
+           (docs/reviews/REVIEW_W14_CONSOLE_ECHO.md, REVISE
+           0c/1M/0m/4n) closed; all 5 `defect_*_w14ce_rev*` pins
+           flip green with zero edits to
+           kernel/tests/r01a-host/src/r_rev_w14_console_echo.rs
+           and zero edits to the review doc's findings
+           (append-only corrective addendum).
+
+SCOPE
+ - vmm_smoke/src/linux_leg.rs (test-domain): on BOTH scan sites
+   (the per-line flush AND the end-of-leg tail flush) the init
+   needle re-aims to `veridian-ldd guest: /init reached` (the
+   staged payload's real banner) and the token scan widens to
+   `w13-rx` || `w14-probe` || `w14dd` || `w14-done` -- every
+   staged script's own token. Ledger doc + census fn doc + THR
+   gate comment disclose the w14_tx_echo bound: post-drain TX,
+   the gate opens on the first deliver+drain and never closes
+   (post-input printk counts), not echo-verified. Field names
+   and the seven-field census shape are byte-stable (the
+   committed log's census line is pinned verbatim; the log is
+   NOT regenerated).
+ - .gitignore: `!kernel/logs/w14-console-echo/**/*.log` negation
+   under the w14 lane block, after the blanket `*.log`
+   (last-match-wins; the sibling convention).
+ - docs/adr/W14_CONSOLE_ECHO.md + docs/tracku/W14_CONSOLE_ECHO.md:
+   the payload the carrier boots is named honestly --
+   `target/linux-guest/initramfs.cpio` (the LDD buildroot cpio
+   tools/run-w3-linux-guest-r2.sh stages into the boot tar), its
+   `/init` is a shell script that banners `veridian-ldd guest:
+   /init reached` then `exec /bin/sh` on /dev/console (ttyS0
+   under the last-console= cmdline -- a getty-class reader that
+   exists but is never REACHED); the park is re-framed temporal
+   (kernel_init halts pre-init-exec), not structural; the echo
+   gate's post-drain bound disclosed; the token scan scope
+   corrected.
+ - kernel/tests/r01a-host/src/r_w14_console_echo.rs: the needle
+   list re-aims to `veridian-ldd guest: /init reached` (tagged
+   Re-aim (corr-w14-console-echo)); header doc corrected to the
+   staged payload + temporal park + post-drain disclosure.
+ - kernel/tests/r01a-host/src/r_corr_w14_console_echo.rs
+   (new, 7 tests) + lib.rs x3 admits (sorted MODS insert after
+   `r_corr_w13_virtio_rng`, sorted ROWS insert after
+   `| corr-w13-virtio-rng |`, END decl + lane comment) + the
+   impl lane's END comment corrected to the staged-payload /
+   temporal-park truth.
+ - docs/reviews/REVIEW_W14_CONSOLE_ECHO.md: append-only
+   corrective addendum (findings byte-stable, each CLOSED).
+ - docs/tracku/CORR_W14_CONSOLE_ECHO.md (lane doc).
+ - kernel/logs/solo-integration/w14-console-echo.cmd.txt: the
+   impl sidecar's MISSION STATE + SCOPE corrected (staged payload
+   named, token scan + post-drain bound + marker wording).
+ - TRACK-U-NATIVE-USERLAND.md: +1 END row
+   `| corr-w14-console-echo |` (603->604).
+ - never_touched: kernel/src/*, shared/src/*, tools/*,
+   docs/ring0/ABI-FREEZE-1.0.md (byte-immutable), the review pin
+   file, the review doc's findings, the committed carrier log
+   (its pinned census line stays verbatim), the impl lane's
+   TRACK-U row (append-only ledger).
+
+FINDINGS CLOSED
+ - F-W14CE-REV-1 (M) -> defect_m_w14ce_rev1_initramfs_payload_
+   conflation GREEN: both docs name `target/linux-guest/
+   initramfs.cpio` AND `exec /bin/sh`; the park re-framed
+   temporal; the lib.rs END comment + impl sidecar corrected.
+ - F-W14CE-REV-2 (n) -> defect_n_w14ce_rev2_init_marker_dead
+   GREEN: the leg scans `veridian-ldd guest: /init reached` on
+   both sites (the `init_seen=` field name survives -- the
+   committed log census line is pinned verbatim).
+ - F-W14CE-REV-3 (n) -> defect_n_w14ce_rev3_token_scan_partial
+   GREEN: the leg's scan needles cover `w14-probe`/`w14dd`/
+   `w14-done` alongside `w13-rx` on both flush sites.
+ - F-W14CE-REV-4 (n) -> defect_n_w14ce_rev4_gitignore_negation_
+   absent GREEN: `!kernel/logs/w14-console-echo/**/*.log` in
+   .gitignore.
+ - F-W14CE-REV-5 (n) -> defect_n_w14ce_rev5_echo_gate_semantics
+   GREEN: `post-drain`/`not echo-verified`/`post-input printk`
+   disclosure on leg comments, census doc, ADR, lane doc, impl
+   sidecar + impl pin header (the field name stays pinned).
+
+EXPECTED-RED (sibling drift, integrator-owned, listed not chased)
+ - baseline-vs-final `^test .* FAILED$` diff: the ONLY list
+   movement is this lane's -- the five `defect_*_w14ce_rev*`
+   pins left the red set (429 -> 425) and
+   `corr_bookkeeping` appeared transiently until this sidecar
+   existed (green at HEAD). Zero other rows moved.
+ - row/census literal class deepens on the +1 TRACK-U row
+   (603 -> 604): e.g. r_corr_w12_pit_rtc::corr_bookkeeping's
+   `rows == 576`-class literal, the sibling `evidence_and_
+   bookkeeping`/`tracker_census` row-count literals --
+   pre-existing red deepening only; the integrator re-aims.
+ - mid-lane fusion (audit-merge-13-w1 landed on
+   wave1/integration @6d89fdd6f): fused ours-additive --
+   TRACK-U union-append (this lane's 3 rows + the audit row,
+   604 -> 605), lib.rs END union (this lane's 3 decl blocks +
+   `pub mod r_audit_merge13_w1;`) and the shared deduped
+   blk-e2e block resolved empty both sides. Two inherited
+   reds arrive with the merge, both tip-owned:
+   r_audit_merge13_w1::merge_unions_verified (its pinned
+   `rows == 602` literal -- the census-literal drift class
+   this lane's +1 row already names) and
+   r_audit_merge13_w1::defect_m_am13_2_stale_row_kept (the
+   audit's own red-by-design defect pin; F-AM13-2 is UNHEALED
+   at tip and this union preserves the tip's TRACK-U rows
+   verbatim -- the corr lane that owns F-AM13-2 heals it).
+ - the last-row/last-mod asserts across sibling lanes are
+   covered by the successor_admits hatches (new MODS/ROWS/END
+   admits added sorted, per convention).
+ - Pre-existing red at the rev head otherwise unchanged
+   (~420: merge_unions union windows, stage_span literals,
+   tracker_census row literals, recount_cells classes).
+
+GATES (re-derived at HEAD)
+ - serial suite (canonical):
+     cd /tmp && RUST_MIN_STACK=16777216 \
+       R01A_HOST_REPO_ROOT=/home/ubuntu/repos/
+       veridian-os-corr-w14-console-echo \
+       cargo test --manifest-path <repo>/kernel/tests/
+       r01a-host/Cargo.toml --lib
+   baseline (pre-edit, this tree's parent state):
+     8121 passed; 429 failed; 19 ignored
+   final (this lane):
+     8133 passed; 424 failed; 19 ignored
+   movement = +12 green net (7 new corr tests green + the 5
+   defect pins flipped; assert-list diff shows ONLY the five
+   defect pins leaving the red set -- zero new reds).
+   post-fusion (audit-merge-13-w1 union, HEAD):
+     8137 passed; 426 failed; 19 ignored -- the +2 reds are
+     the audit lane's own tip-owned pair classified above.
+ - bash tools/check-abi-freeze.sh
+ - cargo check -p vmm_smoke --target x86_64-unknown-none
+ - rustfmt +nightly-2026-09-02 --edition 2021 on own files
+   (tree drift untouched)
+ - US-ASCII on all authored lines (pin file + corr doc pinned
+   is_ascii; authored-lines audit on every touched file --
+   the pre-existing non-ASCII bytes in linux_leg.rs / lib.rs /
+   .gitignore / TRACK-U title cells are base-carried)
+
+VERBATIM TAILS
+
+-- serial suite (canonical invocation):
+   test result: FAILED. 8133 passed; 424 failed; 19 ignored; 0
+   measured; 0 filtered out; finished in 11.31s
+   (the ~420-strong pre-existing expected-red set is
+   integrator-owned; this lane's own + rev pins all green --
+   all 5 `defect_*_w14ce_rev*` flipped; the impl lane's
+   `evidence_and_bookkeeping` stays red on its pinned
+   `rows == 602` literal -- the census-literal drift class)
+
+-- cargo check -p vmm_smoke --target x86_64-unknown-none:
+   Checking vmm_smoke v0.1.0 (vmm_smoke)
+   Finished `dev` profile [unoptimized + debuginfo] target(s)
+   in 12.74s -- clean.
+
+-- abi-freeze:
+   PASS (bound proof @ c6a079d557d3) (amendment-backed drift):
+   18 drifted row(s) covered by 2 new marker(s)
+   PASS: no manifest-touching commits since latest gated
+   manifest commit c6a079d557d3 -- provenance walk empty
+   PASS: frozen surface identical to committed manifest
+   (regen provenance verified)
+
+-- rustfmt +nightly-2026-09-02 --edition 2021 --check on
+   r_corr_w14_console_echo.rs + r_w14_console_echo.rs:
+   clean (no diff).
+
+RESULT: CLOSED -- 5/5 findings; all defect pins green; zero
+review-file/review-findings edits; own+rev pins green;
+abi-freeze PASS; cargo check clean; rustfmt clean; US-ASCII
+authored lines. CI CLASSIFICATION: repo-wide GitHub Actions
+outage -- every workflow (tcg-smoke, abi-freeze, host) dies in
+~4s with "the job was not started because recent account
+payments have failed or your spending limit needs to be
+increased" (e.g. wave1/integration push run 36921220803, this
+PR's run 36921536726) -- not lane-owned; integrator-owned
+expected-red census drift listed above; zero other movement.

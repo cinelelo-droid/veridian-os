@@ -11554,6 +11554,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w13_self_ipi", /* Re-aim (corr-w13-self-ipi): corr pin mod admitted sorted */
         "r_corr_w13_uart16550_rx", /* Re-aim (corr-w13-uart16550-rx): corr pin mod admitted sorted */
         "r_corr_w13_virtio_rng", /* Re-aim (corr-w13-virtio-rng): corr pin mod admitted sorted */
+        "r_corr_w14_console_echo", /* Re-aim (corr-w14-console-echo): corr pin mod admitted sorted */
         "r_corr_w14_userfault_thread7", /* Re-aim (corr-w14-userfault-thread7): corr pin mod admitted sorted */
         "r_corr_w14_virtio_blk_e2e", /* Re-aim (corr-w14-virtio-blk-e2e): corr pin mod admitted sorted */
         "r_corr_w14_virtio_msix", /* Re-aim (corr-w14-virtio-msix): corr pin mod admitted sorted */
@@ -12368,6 +12369,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w13-self-ipi |", /* Re-aim (corr-w13-self-ipi): corr ledger row admitted sorted */
         "| corr-w13-uart16550-rx |", /* Re-aim (corr-w13-uart16550-rx): corr ledger row admitted sorted */
         "| corr-w13-virtio-rng |", /* Re-aim (corr-w13-virtio-rng): corr ledger row admitted sorted */
+        "| corr-w14-console-echo |", /* Re-aim (corr-w14-console-echo): corr ledger row admitted sorted */
         "| corr-w14-userfault-thread7 |", /* Re-aim (corr-w14-userfault-thread7): corr ledger row admitted sorted */
         "| corr-w14-virtio-blk-e2e |", /* Re-aim (corr-w14-virtio-blk-e2e): corr ledger row admitted sorted */
         "| corr-w14-virtio-msix |", /* Re-aim (corr-w14-virtio-msix): corr ledger row admitted sorted */
@@ -16964,10 +16966,13 @@ pub mod r_audit_merge13_w1;
 // reply), the [guest] lines carrying the script's own token, and
 // the init marker; `w14_echo_census` prints at the halt waypoint
 // (past the pinned latch window) and the end-of-run census block.
-// The getty/shell leg parks verbatim at the boot frontier -- the
-// committed initramfs init is a marker/probe ELF, not a shell;
-// the live-pty leg is parked verbatim (host -serial stdio is the
-// veridian console, not the guest's emulated UART).
+// The getty/shell leg parks at the boot frontier -- the staged
+// initramfs (target/linux-guest/initramfs.cpio, the LDD buildroot
+// payload the runner boots) has a shell-script /init that execs
+// /bin/sh on /dev/console; the park is temporal (kernel_init
+// halts before init execs), not structural; the live-pty leg is
+// parked verbatim (host -serial stdio is the veridian console,
+// not the guest's emulated UART).
 // `vmm_smoke` + docs/pins only -- zero kernel/src bytes. ADR
 // docs/adr/W14_CONSOLE_ECHO.md; lane doc
 // docs/tracku/W14_CONSOLE_ECHO.md; sidecar
@@ -17000,3 +17005,31 @@ pub mod r_w14_console_echo;
 // successor_admits hatch. /* Re-aim (rev-w14-console-echo):
 // this lane's END decl */
 pub mod r_rev_w14_console_echo;
+
+
+
+// `r_corr_w14_console_echo` -- lane corr-w14-console-echo: the
+// corrective leg closing all five findings of the hostile review
+// `rev-w14-console-echo` (verdict REVISE 0c/1M/0m/4n). Branched
+// off the review head `a4a4335bc` (already carrying the
+// wave1/integration tip `220ecf982` via the review-start fuse
+// `b8563d097`). Closures: the docs name the staged payload
+// `target/linux-guest/initramfs.cpio` (the LDD buildroot cpio the
+// runner stages) and its real init shape (a shell script that
+// execs /bin/sh on /dev/console -- the park re-framed temporal,
+// not structural); `init_seen` re-needled to the staged payload's
+// real marker `veridian-ldd guest: /init reached`; `rx_lines`
+// scans both staged scripts' tokens (`w13-rx` plus W14_SCRIPT's
+// `w14-probe`/`w14dd`/`w14-done`); `.gitignore` gained the
+// `!kernel/logs/w14-console-echo/**/*.log` negation; `w14_tx_echo`
+// discloses its post-drain-TX bound on every surface. All five
+// `defect_*_w14ce_rev*` pins green via the artifact fixes --
+// zero edits to the review pin file or the review findings (the
+// corrective addendum marks each CLOSED). Lane doc
+// docs/tracku/CORR_W14_CONSOLE_ECHO.md; sidecar
+// kernel/logs/solo-integration/corr-w14-console-echo.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w14-console-echo):
+// this lane's END decl */
+pub mod r_corr_w14_console_echo;
+
