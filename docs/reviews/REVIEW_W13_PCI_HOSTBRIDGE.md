@@ -160,3 +160,33 @@ edits to this file or this doc: add `PciFunc::VirtioRng` +
 cfg dispatch a `W12PciDev::Rng` construction, restore (or
 explicitly name the drop of) the subsys pair, and consume or drop
 the model's `malformed` ledger.
+
+## Corrective addendum (corr-w13-pci-hostbridge)
+
+Appended by the corrective lane `corr/w13-pci-hostbridge`
+(branched off the review head `2cd8fa113`, fused with the
+`wave1/integration` tip `13364103c` at merge `e9d800825`). The
+findings above stand byte-verbatim; each is closed by a
+production or documentation fix and re-derived by the corr pin
+file (`kernel/tests/r01a-host/src/r_corr_w13_pci_hostbridge.rs`).
+Lane doc: `docs/tracku/W13_PCI_HOSTBRIDGE_CORR.md`.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W13PHB-REV-1 | CLOSED | `PciFunc::VirtioRng` + `DEV_VIRTIO_RNG = 4` join `route()`'s single table in `vmm_smoke/src/boot/pcihost.rs` (the host bridge's 00:00.0 arm and the rng's 00:04.0 arm coexist as match rows -- one decode owner per slot); `w11_cfg_decode` maps the arm to slot 3 and both CFC dispatches construct `W12PciDev::Rng(&mut w13_rng)` behind `3 if w13_present` with `w13_pci.rng` counting -- the rng is cfg-served again and `PciCensus` gains `pub rng`. |
+| F-W13PHB-REV-2 | CLOSED | The fused reset image carries the QEMU-shaped subsys pair `0x1AF4`/`0x1100` at 0x2C..0x30 (RO, writes drop + count) and IRQ line `0xFF` at 0x3C. The corr image's `0x40..` PMC writable block stays dropped and is acknowledged + documented verbatim in `docs/tracku/W13_PCI_HOSTBRIDGE_CORR.md` (impl's pinned RO tail wins the collision). |
+| F-W13PHB-REV-3 | CLOSED | `PciHostBridge::malformed` is consumed: `w13_pci_census` takes `w13_host.malformed()` as a third argument at both call sites and prints it as `mal=`. The leg-level `w13_pci.malformed` lane keeps counting Err returns at the dispatch; the model's write-side ledger is now observable. |
+
+Defect pins: all three `defect_*_w13phb_rev*` flip green with
+zero edits to `kernel/tests/r01a-host/src/r_rev_w13_pci_hostbridge.rs`
+and zero edits to the findings above. Sibling pins newly
+expected-red at this head, classified in the corr sidecar and
+not chased: the rev file's green carrier-log pins assert the
+pre-rng-arm log verbatim (the honest re-run carries `pci
+0000:00:04.0` enumeration, an `rng=` census field, and shifted
+line/sha256 anchors), `r_corr_w13_virtio_rng`'s
+`corr_rev1_host_bridge_armed_same_decode` asserts the dropped
+flat-decode arm shape, and
+`r_w13_pci_hostbridge::evidence_and_bookkeeping` was re-aimed
+tagged to the union row census. The ~430-pin census-drift class
+stays pre-existing and integrator-owned per convention.

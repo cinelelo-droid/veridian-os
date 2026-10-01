@@ -21,10 +21,10 @@
 //!     `route()` maps the latched enable/bus/dev/func plus a
 //!     CFC-window lane offset to the dispatch.
 //!   * `PciFunc` -- the mounted topology: 00:00.0 host bridge,
-//!     00:02.0 virtio-blk, 00:03.0 virtio-net (the corr-w13-virtio-rng
-//!     lane's virtio-rng joins at 00:04.0 behind the same table --
-//!     its 00:00.0 arm was not merged at this lane's base, so the
-//!     bridge is implemented here per the w11 arm convention).
+//!     00:02.0 virtio-blk, 00:03.0 virtio-net, 00:04.0 virtio-rng
+//!     (the corr-w13-virtio-rng lane's function, re-armed here
+//!     through the same `route()` table -- one decode owner per
+//!     function slot).
 //!   * `PciHostBridge` -- the i440FX 82441FX PMC identity
 //!     (0x8086:0x1237 rev 02, class 0x06 "host bridge") -- one
 //!     function satisfies both `pci_sanity_check` predicates the
@@ -59,7 +59,10 @@ pub const DEV_HOST_BRIDGE: u8 = 0;
 pub const DEV_VIRTIO_BLK: u8 = 2;
 /// virtio-net's device number (00:03.0) -- `W12_PCI_DEVNO`.
 pub const DEV_VIRTIO_NET: u8 = 3;
-// corr-w13-virtio-rng: virtio-rng joins at dev 4 (00:04.0).
+/// virtio-rng's device number (00:04.0) -- `W13_PCI_DEVNO`. The
+/// corr-w13-virtio-rng lane's dev-4 arm, carried into this table by
+/// corr-w13-pci-hostbridge (rev F-1).
+pub const DEV_VIRTIO_RNG: u8 = 4;
 
 /// One mounted function's slot in the dispatch table.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -70,6 +73,8 @@ pub enum PciFunc {
     VirtioBlk,
     /// The w12 virtio-net device at 00:03.0.
     VirtioNet,
+    /// The w13 virtio-rng device at 00:04.0.
+    VirtioRng,
 }
 
 /// Where a CFC-window access routes.
@@ -191,6 +196,7 @@ impl PciCf8 {
             DEV_HOST_BRIDGE => PciRoute::Function(PciFunc::HostBridge, off),
             DEV_VIRTIO_BLK => PciRoute::Function(PciFunc::VirtioBlk, off),
             DEV_VIRTIO_NET => PciRoute::Function(PciFunc::VirtioNet, off),
+            DEV_VIRTIO_RNG => PciRoute::Function(PciFunc::VirtioRng, off),
             _ => PciRoute::Absent,
         }
     }
@@ -249,7 +255,10 @@ pub struct PciHostBridge {
 impl PciHostBridge {
     /// The reset image: the 82441FX identity dword, revision 02,
     /// class 0x06 (host bridge), single-function header, no BARs, no
-    /// caps pointer, no interrupt routing.
+    /// caps pointer, the QEMU-shaped subsystem pair the fused
+    /// corr-w13-virtio-rng image carried at 0x2C, and the
+    /// INTx-unwired line byte `0xFF` (pin 0x00 -- this model has no
+    /// legacy interrupt route).
     #[must_use]
     pub fn new() -> Self {
         let mut cfg = [0u8; CFG_SPACE_BYTES];
@@ -257,6 +266,9 @@ impl PciHostBridge {
         cfg[0x02..0x04].copy_from_slice(&HB_DEVICE.to_le_bytes());
         cfg[0x08] = HB_REVISION;
         cfg[CFG_CLASS_BYTE] = HB_CLASS_BYTE;
+        cfg[0x2C..0x2E].copy_from_slice(&HOST_SUBSYS_VENDOR.to_le_bytes());
+        cfg[0x2E..0x30].copy_from_slice(&HOST_SUBSYS_ID.to_le_bytes());
+        cfg[CFG_IRQ_LINE] = 0xFF;
         Self {
             cfg,
             malformed: 0,
@@ -361,6 +373,8 @@ pub struct PciCensus {
     pub blk: u64,
     /// Data cycles that hit virtio-net.
     pub net: u64,
+    /// Data cycles that hit virtio-rng.
+    pub rng: u64,
     /// Data cycles at an enabled-but-unmounted bus/dev/func.
     pub absent: u64,
     /// Data cycles while the latch's enable bit was clear.
@@ -391,10 +405,10 @@ pub const HOST_DEVICE: u16 = HB_DEVICE;
 pub const HOST_REV: u8 = HB_REVISION;
 /// The `PCI_CLASS_DEVICE` word for a host bridge (0x0600).
 pub const HOST_CLASS: u16 = 0x0600;
-/// Subsystem vendor on the dropped model's image (the QEMU shape --
-/// this lane's reset image does not program the pair).
+/// Subsystem vendor on the fused image (the QEMU shape --
+/// corr-w13-pci-hostbridge restored the dropped pair at 0x2C).
 pub const HOST_SUBSYS_VENDOR: u16 = 0x1AF4;
-/// Subsystem device id on the dropped model's image.
+/// Subsystem device id on the fused image.
 pub const HOST_SUBSYS_ID: u16 = 0x1100;
 /// The mechanism-1 `dev` field the function answers (00:00.0 --
 /// same slot [`DEV_HOST_BRIDGE`] mounts).

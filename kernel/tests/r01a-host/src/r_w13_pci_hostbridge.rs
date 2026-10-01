@@ -229,8 +229,8 @@ mod tests {
 
     /// The guest's enumeration shape: `pci_sanity_check` scans devfn
     /// 0..255 on bus 0 and reads vendor/class per function -- the
-    /// mounted topology answers at exactly 00:00.0, 00:02.0, 00:03.0
-    /// in dev order and every other devfn reads Absent.
+    /// mounted topology answers at exactly 00:00.0, 00:02.0, 00:03.0,
+    /// 00:04.0 in dev order and every other devfn reads Absent.
     #[test]
     fn guest_scan_enumerates_topology_in_dev_order() {
         let mut cf8 = PciCf8::new();
@@ -241,7 +241,12 @@ mod tests {
                 found.push(dev);
             }
         }
-        assert_eq!(found, vec![0, 2, 3], "host bridge, blk, net in order");
+        /* Re-aim (corr-w13-pci-hostbridge): dev 4 re-armed, rng joins */
+        assert_eq!(
+            found,
+            vec![0, 2, 3, 4],
+            "host bridge, blk, net, rng in order"
+        );
         // Reads at each found slot resolve its identity bytes.
         cf8.write(0, 4, addr(0, 0, 0, 0));
         assert!(matches!(
@@ -260,13 +265,14 @@ mod tests {
         assert_eq!(c.data_writes, 0);
         assert_eq!(c.data_reads, 0);
         assert_eq!(
-            c.host + c.blk + c.net + c.absent + c.disabled + c.malformed,
+            /* Re-aim (corr-w13-pci-hostbridge): rng counter field added */
+            c.host + c.blk + c.net + c.rng + c.absent + c.disabled + c.malformed,
             0
         );
     }
 
     /// The leg's wiring: latch/data arms partition ports, the decode
-    /// shim routes all three functions, the census line and its
+    /// shim routes all four functions, the census line and its
     /// halt-waypoint + end-of-run prints, and the sibling-pin needles
     /// that must survive verbatim.
     #[test]
@@ -284,7 +290,8 @@ mod tests {
             "w13_pci.latch_reads += 1",
             "w13_pci.data_writes += 1",
             "w13_pci.data_reads += 1",
-            "w13_pci_census(&w13_pci, w13_host.ro_writes())",
+            /* Re-aim (corr-w13-pci-hostbridge): census consumes malformed() */
+            "w13_pci_census(&w13_pci, w13_host.ro_writes(), w13_host.malformed())",
             "[vmm_smoke] w13 pci done: cf8_wr=",
             "w13 pci host-bridge present: pci 00:00.0 id 0x1237",
             // The sibling-pin surfaces that must survive verbatim.
@@ -393,7 +400,7 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 579, /* Re-aim (w13-pci-hostbridge): +1 lane END row at tip */
+            rows, /* Re-aim (corr-w13-pci-hostbridge): union merge + END row */ 585,
             "TRACK-U row census drifted"
         );
     }

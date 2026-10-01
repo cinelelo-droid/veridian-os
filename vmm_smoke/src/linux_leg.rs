@@ -998,14 +998,15 @@ impl BlkBackend for W11Disk {
 /// outcome (absent function or a disabled latch — dead-bus traffic
 /// passes through to the caller's default, and the caller counts the
 /// census class). Slot 0 is the w11 blk device at 00:02.0, slot 1 the
-/// w12 net device at 00:03.0, slot 2 the w13 host bridge at 00:00.0 —
-/// the decode names ALL our functions so the cfg helpers below serve
-/// any of them.
+/// w12 net device at 00:03.0, slot 2 the w13 host bridge at 00:00.0,
+/// slot 3 the w13 rng device at 00:04.0 -- the decode names ALL our
+/// functions so the cfg helpers below serve any of them.
 fn w11_cfg_decode(cf8: &pcihost::PciCf8, port: u16) -> (usize, u16) {
     match cf8.route(port - PCI_CONFIG_DATA_PORT) {
         pcihost::PciRoute::Function(pcihost::PciFunc::VirtioBlk, off) => (0, off),
         pcihost::PciRoute::Function(pcihost::PciFunc::VirtioNet, off) => (1, off),
         pcihost::PciRoute::Function(pcihost::PciFunc::HostBridge, off) => (2, off),
+        pcihost::PciRoute::Function(pcihost::PciFunc::VirtioRng, off) => (3, off),
         _ => (usize::MAX, 0),
     }
 }
@@ -1018,7 +1019,7 @@ enum W12PciDev<'a, 'b> {
     Blk(&'a mut blk::VirtioBlk<'b>),
     /// The w12 net device at slot 1.
     Net(&'a mut net::VirtioNet<'b>),
-    /// The w13 rng device at slot 2.
+    /// The w13 rng device at slot 3.
     Rng(&'a mut rng::VirtioRng<'b>),
 }
 
@@ -1263,7 +1264,7 @@ fn w11_cfg_read(
 /// ahead of `w9_halt_census` (which overflows the domain stack at
 /// this bound — the pci evidence must land first) and again at the
 /// end-of-run census block.
-fn w13_pci_census(c: &pcihost::PciCensus, ro: u64) {
+fn w13_pci_census(c: &pcihost::PciCensus, ro: u64, mal: u64) {
     print("[vmm_smoke] w13 pci done: cf8_wr=");
     print_u64(c.latch_writes);
     print(" cf8_rd=");
@@ -1278,12 +1279,14 @@ fn w13_pci_census(c: &pcihost::PciCensus, ro: u64) {
     print_u64(c.blk);
     print(" net=");
     print_u64(c.net);
+    print(" rng=");
+    print_u64(c.rng);
     print(" absent=");
     print_u64(c.absent);
     print(" dis=");
     print_u64(c.disabled);
     print(" mal=");
-    print_u64(c.malformed);
+    print_u64(mal);
     print(" ro=");
     print_u64(ro);
     print("\n");
@@ -2186,9 +2189,10 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // pcihost topology at dev 4 on merge).
     let mut w13_host = pcihost::PciHostBridge::new();
     // The leg's slot names stay the sibling-pin surface; the pcihost
-    // topology table must agree with them (the w13 rng joins at dev 4).
+    // topology table must agree with them (the w13 rng mounts dev 4).
     debug_assert!(u64::from(pcihost::DEV_VIRTIO_BLK) == W11_PCI_DEVNO);
     debug_assert!(u64::from(pcihost::DEV_VIRTIO_NET) == W12_PCI_DEVNO);
+    debug_assert!(u64::from(pcihost::DEV_VIRTIO_RNG) == W13_PCI_DEVNO);
     let mut w13_pci = pcihost::PciCensus::default();
     print("[vmm_smoke] w13 pci host-bridge present: pci 00:00.0 id 0x1237\n");
 
@@ -3142,6 +3146,27 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                                 w13_pci.malformed += 1;
                                             }
                                         }
+                                        3 if w13_present => {
+                                            w13_pci.rng += 1;
+                                            w12_cfg_write(
+                                                &mut W12PciDev::Rng(&mut w13_rng),
+                                                "w13",
+                                                plan.ram_size + W13_BAR3_PIN_OFF,
+                                                gmem_cptr,
+                                                &mut cur,
+                                                &mut slot,
+                                                off,
+                                                cfc_n,
+                                                val,
+                                                &mut w13_bar3_shadow,
+                                                &mut w13_bar3_written,
+                                                &mut w13_bar3_probe,
+                                                &mut w13_bar3_gpa,
+                                                &mut w13_bar3_log,
+                                                &mut w11_win_len,
+                                                &mut gmap,
+                                            );
+                                        }
                                         _ => {
                                             if w11_cf8.enabled() {
                                                 w13_pci.absent += 1;
@@ -3324,6 +3349,17 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                                     con::bus_in_default(u64::from(cfc_n))
                                                 }
                                             }
+                                        }
+                                        3 if w13_present => {
+                                            w13_pci.rng += 1;
+                                            w12_cfg_read(
+                                                &W12PciDev::Rng(&mut w13_rng),
+                                                off,
+                                                cfc_n,
+                                                w13_bar3_shadow,
+                                                w13_bar3_written,
+                                                w13_bar3_probe,
+                                            )
                                         }
                                         _ => {
                                             if w11_cf8.enabled() {
@@ -3871,7 +3907,11 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             // overflows the domain stack at this
                             // bound and the mechanism evidence must
                             // reach the log first.
-                            w13_pci_census(&w13_pci, w13_host.ro_writes());
+                            w13_pci_census(
+                                &w13_pci,
+                                w13_host.ro_writes(),
+                                w13_host.malformed(),
+                            );
                             w9_halt_census(&gmap, vcpu_cptr);
                         }
                         halt_streak += 1;
@@ -4237,7 +4277,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // W13 (pci-hostbridge) census: the CF8/CFC mechanism ledger —
     // latch traffic, data-window traffic, the dispatch outcome mix,
     // malformed cycles, and the host bridge's RO-drop count.
-    w13_pci_census(&w13_pci, w13_host.ro_writes());
+    w13_pci_census(&w13_pci, w13_host.ro_writes(), w13_host.malformed());
     // W13 census: the virtio-rng leg -- presented flag, backend fill
     // calls and bytes produced (the deterministic source's ledger --
     // NON-CRYPTOGRAPHIC, named in the ADR), latched reset, doorbell

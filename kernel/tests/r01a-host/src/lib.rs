@@ -11546,6 +11546,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w12_pit_rtc",    /* Re-aim (corr-w12-pit-rtc): corr pin mod admitted sorted */
         "r_corr_w12_virtio_net", /* Re-aim (corr-w12-virtio-net): corr pin mod admitted sorted */
         "r_corr_w13_guest_oom", /* Re-aim (corr-w13-guest-oom): corr pin mod admitted sorted */
+        "r_corr_w13_pci_hostbridge", /* Re-aim (corr-w13-pci-hostbridge): corr pin mod admitted sorted */
         "r_corr_w13_pic_8259", /* Re-aim (corr-w13-pic-8259): corr pin mod admitted sorted */
         "r_corr_w13_self_ipi", /* Re-aim (corr-w13-self-ipi): corr pin mod admitted sorted */
         "r_corr_w13_uart16550_rx", /* Re-aim (corr-w13-uart16550-rx): corr pin mod admitted sorted */
@@ -12343,6 +12344,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w1-vmx-exec-kvm |", /* Re-aim (merge-w1-vmx-exec-kvm): corr ledger row admitted sorted */
         "| corr-w10-ddenv-effective-scope |", /* Re-aim (corr-w10-ddenv-effective-scope): corr ledger row admitted sorted */
         "| corr-w13-guest-oom |", /* Re-aim (corr-w13-guest-oom): corr ledger row admitted sorted */
+        "| corr-w13-pci-hostbridge |", /* Re-aim (corr-w13-pci-hostbridge): corr ledger row admitted sorted */
         "| corr-w13-self-ipi |", /* Re-aim (corr-w13-self-ipi): corr ledger row admitted sorted */
         "| corr-w13-uart16550-rx |", /* Re-aim (corr-w13-uart16550-rx): corr ledger row admitted sorted */
         "| corr-w13-virtio-rng |", /* Re-aim (corr-w13-virtio-rng): corr ledger row admitted sorted */
@@ -16581,3 +16583,15 @@ pub mod r_audit_merge12_w1;
 // Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_rev_w13_pci_hostbridge;
+
+// corr/w13-pci-hostbridge -- closes all three findings of
+// rev-w13-pci-hostbridge (REVIEW_W13_PCI_HOSTBRIDGE.md, REVISE
+// 0c/1M/0m/2n): dev-4 virtio-rng re-armed through the single
+// PciCf8 route table (PciFunc::VirtioRng + slot-3 decode + both
+// CFC dispatches construct W12PciDev::Rng), the fused host-bridge
+// image surface restored (subsys 0x1AF4/0x1100 at 0x2C, IRQ line
+// 0xFF at 0x3C) with the dropped 0x40.. PMC writables acknowledged
+// in the corr doc, and the model's malformed ledger consumed by
+// the census's mal= field. Decl at END -- every prior END-reaching
+// reader carries the successor_admits hatch.
+pub mod r_corr_w13_pci_hostbridge;
