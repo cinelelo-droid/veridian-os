@@ -46,13 +46,17 @@ exists (exec's hand-off succeeded). All field offsets are
 BTF-measured from this exact bzImage and pinned in the code as
 provenance comments.
 
-### stage_span re-aim 3888..3976 -> 3888..3977
+### stage_span re-aim 3888..3977 -> 3888..3978
 
-The census arms grew the vmm_smoke ELF one PT_LOAD page (measured
-staging demand 89 = 80 PT_LOAD + 8 stack + DDENV). The declared
-`stage_span` is re-aimed in place under the `SPAWN_POOL_LIMIT`
-fence, same re-aim convention the prior lanes used -- the comment
-carries the measured arithmetic and the lane name.
+The census arms + the pid-1 probe grew the vmm_smoke ELF one
+PT_LOAD page over the w14-virtio-blk-e2e fused tip (measured
+staging demand 90 = 81 PT_LOAD + 8 stack + DDENV; the lane was
+cut from 62c42561f at demand 89 and rebased onto 220ecf982,
+which had already re-aimed to 3977 for its own demand 89 -- the
+re-aim moved with the union). The declared `stage_span` is
+re-aimed in place under the `SPAWN_POOL_LIMIT` fence, same
+re-aim convention the prior lanes used -- the comment carries
+the measured arithmetic and the lane name.
 
 ## The measured blocker and the `rodata=off` decision
 

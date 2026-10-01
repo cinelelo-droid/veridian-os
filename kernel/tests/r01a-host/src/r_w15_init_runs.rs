@@ -31,10 +31,10 @@
 //! barrier's GP drain belongs to the IRQ-delivery frontier -- zero
 //! interrupts the whole boot).
 //!
-//! The staging-span growth is lane-owed: the census arms grew the
-//! ELF one PT_LOAD page -- `stage_span` re-aimed `3888..3976` ->
-//! `3888..3977` (demand 89 = 80 PT_LOAD + 8 stack + DDENV), same
-//! fence headroom.
+//! The staging-span growth is lane-owed: the census arms + the
+//! pid-1 probe grew the ELF one PT_LOAD page -- `stage_span`
+//! re-aimed `3888..3977` -> `3888..3978` (demand 90 = 81 PT_LOAD
+//! + 8 stack + DDENV), same fence headroom.
 
 #[cfg(test)]
 mod tests {
@@ -206,13 +206,13 @@ mod tests {
     }
 
     /// The staging-span re-aim this lane owes: demand 89 = 80
-    /// PT_LOAD + 8 stack + DDENV needs limit 3977.
+    /// PT_LOAD + 8 stack + DDENV needs limit 3978.
     #[test]
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER);
         assert!(
-            loader.contains("base: 3888,\n            limit: 3977,"),
-            "stage_span must be re-aimed to 3888..3977"
+            loader.contains("base: 3888,\n            limit: 3978,"),
+            "stage_span must be re-aimed to 3888..3978"
         );
         assert!(
             loader.contains("Re-aim (w15-init-runs)"),
@@ -261,7 +261,7 @@ mod tests {
             assert!(doc.contains(needle), "lane doc missing {needle}");
         }
         let adr = read_anchor(ADR);
-        for needle in ["Decision", "kernel_init", "stage_span", "3888..3977"] {
+        for needle in ["Decision", "kernel_init", "stage_span", "3888..3978"] {
             assert!(adr.contains(needle), "ADR missing {needle}");
         }
     }
@@ -306,7 +306,8 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 601, /* Re-aim (w15-init-runs): TRACK-U +1 END row at lane tip */
+            rows,
+            602, /* Re-aim (w15-init-runs): TRACK-U +1 END row at lane tip (rebased onto 220ecf982: base 601 + this row) */
             "TRACK-U row census drifted"
         );
     }
