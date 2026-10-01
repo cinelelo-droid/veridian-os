@@ -1,0 +1,167 @@
+TIMESTAMP: 2026-10-01T02Z (UTC)
+RUNNER:    devin session devin-b4393d1935ea41018b44808ea26ad1cf
+           (worktree lane of parent devin-d5e58cd3fe8b41a79e2534f1d62100d3)
+BASE:      wave1/integration @ f643e7bab (impl PR #155 head
+           bb71fc24f)
+BRANCH:    rev/w13-uart16550-rx (fused at local merge 3c683793a:
+           lane head bb71fc24f + wave1/integration f643e7bab -
+           conflict files resolved OURS-additive; zero kernel/src +
+           shared/ bytes from the lane's own commit)
+COMMITS:   this lane adds: docs/reviews/REVIEW_W13_UART16550_RX.md,
+           kernel/tests/r01a-host/src/r_rev_w13_uart16550_rx.rs,
+           kernel/logs/solo-integration/rev-w13-uart16550-rx.cmd.txt;
+           lib.rs END decl + sorted MODS/ROWS admits;
+           TRACK-U END row | w13-uart16550-rx-rev | (572 -> 573);
+           fuse-time re-aims folded in: loader.rs stage_span
+           3964->3970 (union demand 82 measured: 77 PT_LOAD + 4 stack
+           + DDENV), six sibling stage_span literals, linux_leg
+           census split (w13_pic_injects for PIC drains vs
+           w13_injects for pin-4 ioapic injects only), lib.rs +
+           r_w4_bzimage_consumer loader cells 4_751->4_860 (live
+           recount at fused tip)
+VERDICT:   REVISE - 0c/0M/1m/4n (F-W13URX-REV-1..5)
+SCOPE:     hostile, read-only on production + lane files; every
+           PR-155 claim re-derived from the fused head; every
+           behavioral claim re-driven against the real
+           vmm_boot::uart16550::Uart16550 + ioapic_guest::IoApic
+           models mounted host-side; every verbatim log claim
+           grepped against the committed 188,422-line carrier log.
+
+EVIDENCE   vmm_smoke/src/boot/uart16550.rs (:140-373 the full file -
+           8-register file, RXQ_CAP=32 queue, advance() one byte per
+           call, drop-new OE reports-then-clears, pending_iid RLS>RDA
+           under enables, refresh_irq OUT2 level + edge latch,
+           reg_read/reg_write dispatch incl. DLAB steering; the
+           mcr latch is the one unmasked store - F-1);
+           vmm_smoke/src/linux_leg.rs (:2284 w13_pic_injects PIC
+           drains, :2304-2312 uart_rx + w13_injects + W13_SCRIPT,
+           :2469-2484 advance/edge/assert_line(UART_IRQ_PIN) + w13
+           irq4 out= census, :2490-2504 arm gate +
+           queue_input(W13_SCRIPT) once-latch, :2667 pin==4 gate for
+           w13_injects, :2684 w13_pic_injects drain, :2759/2964
+           reg_write/reg_read dispatch 0x3F8..=0x3FF with THR feed
+           preserved, :3776-3803 w13 done: pic/uart census prints);
+           vmm_smoke/src/boot/consumer.rs (:271 uart_in fixed-reply -
+           pinned by r_w4:343-345, unrouted since this lane - F-4);
+           init/src/loader.rs (:2394-2411 stage_span base:3888
+           limit:3970 + union re-aim comment);
+           kernel/tests/r01a-host/src/r_w13_uart16550_rx.rs (11
+           #[test], all real drives - none vacuous);
+           kernel/logs/w13-uart16550-rx/carrier-release.host-smp1-
+           m512.log (188,422 lines exact; L15798 Command line;
+           L20174 earlycon: uart0 at I/O port 0x3f8; L79178/79734
+           legacy console [ttyS0] enabled @181.581501;
+           L80350/80956 bootconsole [uart0] disabled @185.347194;
+           L188237 Serial: 8250/16550 driver, 4 ports, IRQ sharing
+           enabled @202.038921; L188418 w4 guest halt after
+           exits=35185; L188422 USERFAULT tail; ZERO w13
+           census/armed/inj lines, ZERO login:/shell evidence -
+           parked claims honest by absence).
+
+FINDINGS   F-W13URX-REV-1 (m) MCR read-back 8-bit vs silicon 5-bit
+           (`reg_write(4)` stores unmasked; `out 0x3FC,0xFF` reads
+           0xFF not 0x1F);
+           F-W13URX-REV-2 (n) doc's "pin 4's source replaces this
+           door's RTE route" is the wrong mechanism - IRQ4 wires to
+           BOTH sinks (8259 IR4 + GSI4); the fused leg's PIT/RTC
+           twin-raise (`pic.raise_line(pic::PIC_IRQ_PIT)` /
+           `pic::PIC_IRQ_RTC`); PIC pair is live at this fused tip
+           and pin 4 is the only device line not reaching it - a
+           PIC-mode guest (RTE4 masked + IMR IR4 unmasked) never
+           gets IRQ4;
+           F-W13URX-REV-3 (n) lane's `expected_count` 4_756 re-aim
+           left r_w4_bzimage_consumer's 4_745 literal red at the
+           lane's OWN tip, unlisted in SIBLING DRIFT (the section
+           names sharedframe family + r_w12_pit_rtc_rev1 twice);
+           F-W13URX-REV-4 (n) con::uart_in/UART_LSR_READY pinned-
+           but-unrouted - r_w4:343-345 still asserts the fixed reply
+           as if it described live COM1 reads; docs name the OLD
+           role, not the surviving dead surface;
+           F-W13URX-REV-5 (n) `w13 irq4 out=` ordinals diverge from
+           the hpet block's enum-order mapping (uart DeliverNow=2
+           PendLatch=3 MaskedDrop=4 Coalesced=5 vs enum/hpet
+           Coalesced=2 MaskedDrop=3 PendLatch=4).
+
+SIBLING DRIFT (listed, not chased -- integrator-owned expected-red
+ at this review head):
+ - r_w13_uart16550_rx::evidence_and_bookkeeping `rows == 563`
+   literal predates this lane's row append (573 at head); its
+   last-row/last-mod asserts stay green via the successor_admits
+   hatches (this lane's admits are sorted + END).
+ - r40_wfix last-row assert has no w13-family prefix in its
+   104-prefix admit list - red since w13-family rows first landed
+   at END, still red on this row.
+ - r_rev_w13_pic_8259 / r_rev_w10_guest_tick rows-census literals
+   predate this row.
+ - All five defect_*_w13urx_rev* pins are expected-red here and
+   flip green only on the corr lane's fixes.
+
+GATES:
+=== serial suite (own pins) ===
+  $ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo>
+    cargo test --manifest-path <repo>/kernel/tests/r01a-host/
+    Cargo.toml --lib r_rev_w13_uart16550_rx -- --test-threads=1
+  running 16 tests
+  test ... merge_surface_and_anchors ... ok
+  test ... rbr_drain_oe_semantics_rederived ... ok
+  test ... ier_iir_dlab_gating_rederived ... ok
+  test ... intr_level_out2_edge_rederived ... ok
+  test ... irq4_door_end_to_end_rederived ... ok
+  test ... leg_wiring_single_door_rederived ... ok
+  test ... scripted_input_honesty_rederived ... ok
+  test ... carrier_log_verbatim_rederived ... ok
+  test ... parked_claims_honest_rederived ... ok
+  test ... census_literals_rederived ... ok
+  test ... review_bookkeeping ... ok
+  test ... defect_m_w13urx_rev1_mcr_5bit_readback ... FAILED
+    (left: 255 right: 31 - the unmasked 8-bit store, expected-red)
+  test ... defect_n_w13urx_rev2_pic_ir4_parallel_sink ... FAILED
+    ("pin 4 must twin-raise the PIC IR4 input beside the ioapic
+     assert" - single-sink today, expected-red)
+  test ... defect_n_w13urx_rev3_orphaned_w4_loader_cell ... FAILED
+    ("sidecar SIBLING DRIFT must name the orphaned w4 loader cell" -
+     unlisted today, expected-red)
+  test ... defect_n_w13urx_rev4_uart_in_dead_route_unnamed ... FAILED
+    ("the surviving pinned-but-dead uart_in surface must be removed
+     or named" - unrouted + unnamed today, expected-red)
+  test ... defect_n_w13urx_rev5_census_out_enum_order ... FAILED
+    ("uart out= numbering must follow the enum order
+     (Coalesced=2)" - divergent ordinals today, expected-red)
+  test result: FAILED. 11 passed; 5 failed -- the five defect_*_w13urx_rev*
+    expected-red pins, verbatim on their named asserts; all 11 green
+    re-derivations pass.
+=== abi-freeze ===
+  $ bash tools/check-abi-freeze.sh
+  PASS: all 3 manifest-touching transition(s) since latest gated
+   manifest commit f58999277d0d are amendment-covered
+  PASS: frozen surface identical to committed manifest (regen
+   provenance verified)
+=== cargo check ===
+  $ cargo check -p veridian-kernel -p vmm_smoke --target
+    x86_64-unknown-none
+  Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.36s
+  (warnings only; zero errors)
+=== rustfmt ===
+  $ rustfmt --edition 2021 --check kernel/tests/r01a-host/src/
+    r_rev_w13_uart16550_rx.rs
+  clean
+=== full suite ===
+  $ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo>
+    cargo test --manifest-path <repo>/kernel/tests/r01a-host/
+    Cargo.toml --lib -- --test-threads=1
+  test result: FAILED. 7815 passed; 430 failed; 19 ignored
+  (430 = sibling census/literal drift classes + this lane's five
+  expected-red defect pins + the impl's own rows==563 literal;
+  r_rev_w13_uart16550_rx fails are exactly the five defect_* pins)
+=== sibling spot-check ===
+  $ cargo test --lib -- r_w13_uart16550_rx r_w4_bzimage_consumer
+    r26_2 r26_8 r29_5 r36_2 r41_ev r_w12_pit_rtc_rev1
+    --test-threads=1
+  97 passed / 5 failed -- all five sibling census/cited-line
+  literal drift (classified above): r_w13_uart16550_rx
+  evidence_and_bookkeeping (563 literal), r_w12_pit_rtc_rev1 +
+  r_w4_bzimage_consumer row census (565 literals),
+  r_corr_w4_bzimage_consumer LoC census, r41_ev cited-line
+  (:635 vs :664 - wave-side libveridian syscalls.rs growth,
+  verified 664 on wave tip). The w13 lane's other 10 pins green;
+  the fused 3970 stage_span literals green.
