@@ -2096,6 +2096,20 @@ fn mem_grant_in_band(grant: &DomainMemGrant) -> bool {
 /// the stage-demand preflight and the staging loop share the constant).
 const DOMAIN_STACK_PAGES: u64 = 4;
 
+/// w14-userfault-thread7: the vmm carrier's halt-arm census call chain
+/// (consumer loop -> w9_halt_census -> door/gmap/print legs) measured
+/// 19,448 B (0x4BF8 ~= 19.0 KiB) at the first guest HLT on the
+/// w13 canonical run -- thread 7's ring-3 write landed ~3.0 KiB
+/// below the 4-page floor (0x7ffffffeb430 < 0x7ffffffec000).
+/// 8 pages (32 KiB) bounds it; every other driver domain keeps 4.
+fn domain_stack_pages(spec: &DriverDomainSpec) -> u64 {
+    if spec.elf_name == "vmm_smoke.elf" {
+        8
+    } else {
+        DOMAIN_STACK_PAGES
+    }
+}
+
 /// U.3 (R-U-2): the platform claim mints its caps at the declared
 /// `claim_span` base — `IoPort` at `base`, the singleton `Interrupt`
 /// at `base + 1`. The claim territory is exactly two slots.
@@ -2419,9 +2433,14 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // re-measured demand on the built union ELF: 83 (78
         // PT_LOAD + 4 stack + DDENV), band 3888..3971 inside the
         // same fence headroom (3971..4096).
+        // Re-aim (w14-userfault-thread7): the domain stack grows
+        // 4 -> 8 pages for the halt-arm census depth (thread-7
+        // USERFAULT park root cause) -- demand 87 (78 PT_LOAD +
+        // 8 stack + DDENV), band 3888..3975 inside the same fence
+        // headroom (3975..4096).
         stage_span: SlotSpan {
             base: 3888,
-            limit: 3971,
+            limit: 3975,
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,
@@ -3685,7 +3704,7 @@ pub fn spawn_driver_domain(
         print("[loader] Invalid program header offset\n");
         return false;
     };
-    let stage_demand = elf_pages + DOMAIN_STACK_PAGES + 1;
+    let stage_demand = elf_pages + domain_stack_pages(spec) + 1;
     if !claim_span::stage_demand_fits(spec.stage_span, stage_demand) {
         print("[loader] staging demand ");
         tcg_print_u64(stage_demand);
@@ -3774,7 +3793,7 @@ pub fn spawn_driver_domain(
         spawn_unwind(spec, spec.stage_span.base, 0, false);
         return false;
     }
-    let stack_pages = DOMAIN_STACK_PAGES;
+    let stack_pages = domain_stack_pages(spec);
     let stack_top = 0x7FFF_FFFF_0000;
     let stack_start = stack_top - stack_pages * 4096;
     let domain_tid = tcb_create(spec.tcb_slot, DDENV_MAP_VADDR);
