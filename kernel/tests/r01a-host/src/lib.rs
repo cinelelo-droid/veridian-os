@@ -11884,6 +11884,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w13_self_ipi", /* Re-aim (rev-w13-self-ipi): review pin mod admitted sorted */
         "r_rev_w13_uart16550_rx", /* Re-aim (rev-w13-uart16550-rx): review pin mod admitted sorted */
         "r_rev_w13_virtio_rng", /* Re-aim (rev-w13-virtio-rng): review pin mod admitted sorted */
+        "r_rev_w14_console_echo", /* Re-aim (rev-w14-console-echo): review pin mod admitted sorted */
         "r_rev_w14_userfault_thread7", /* Re-aim (rev-w14-userfault-thread7): review pin mod admitted sorted */
         "r_rev_w14_virtio_blk_e2e", /* Re-aim (rev-w14-virtio-blk-e2e): review pin mod admitted sorted */
         "r_rev_w14_virtio_msix", /* Re-aim (rev-w14-virtio-msix): review pin mod admitted sorted */
@@ -12762,6 +12763,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w13-virtio-rng |", /* Re-aim (w13-virtio-rng): lane ledger row admitted sorted */
         "| w13-virtio-rng-rev |", /* Re-aim (rev-w13-virtio-rng): review ledger row admitted sorted */
         "| w14-console-echo |", /* Re-aim (w14-console-echo): this lane's ledger row admitted sorted */
+        "| w14-console-echo-rev |", /* Re-aim (rev-w14-console-echo): review ledger row admitted sorted */
         "| w14-userfault-thread7 |", /* Re-aim (w14-userfault-thread7): lane ledger row admitted sorted */
         "| w14-userfault-thread7-rev |", /* Re-aim (rev-w14-userfault-thread7): review ledger row admitted sorted */
         "| w15-initramfs-console |", /* Re-aim (w15-initramfs-console): this lane's ledger row admitted sorted */
@@ -16974,3 +16976,27 @@ pub mod r_audit_merge13_w1;
 // successor_admits hatch. /* Re-aim (w14-console-echo):
 // this lane's END decl */
 pub mod r_w14_console_echo;
+
+
+// `r_rev_w14_console_echo` -- lane rev-w14-console-echo: the
+// hostile independent review of `feat/w14-console-echo` (PR
+// #187), verdict REVISE 0c/1M/0m/4n -- the mechanism claims
+// re-derived SOUND against committed artifacts (frontier park at
+// the w15-pinned `sti;hlt` site `0xffffffff819d2a1e` post-
+// `initmem`, honest all-zero RX census, same-arm zero-door input
+// arm with RXQ_CAP=32 and one byte per serviced exit, the
+// seven-field `w14_echo_census` at both call sites past the
+// pinned latch window, `-serial stdio` pty park, a REAL leaked
+// diff3 block healed at this END on the impl base, live
+// stage_span/loader cells, sha-paired committed carrier log,
+// zero kernel/src + shared bytes); findings: initramfs payload
+// conflation (the carrier boots the LDD buildroot cpio whose
+// /init execs /bin/sh -- not the cited w15 marker ELF), dead
+// init_seen marker, w13-only token scan, missing .gitignore
+// negation, tx_echo measuring post-drain TX --
+// docs/reviews/REVIEW_W14_CONSOLE_ECHO.md; sidecar
+// kernel/logs/solo-integration/rev-w14-console-echo.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w14-console-echo):
+// this lane's END decl */
+pub mod r_rev_w14_console_echo;
