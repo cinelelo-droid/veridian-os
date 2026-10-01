@@ -321,7 +321,7 @@ mod tests {
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
             rows,
-            602, /* Re-aim (w14-console-echo): +1 lane END row at tip (601 post blk-e2e trio + dedup heal + this row, two mid-flight fuses) */
+            603, /* Re-aim (w14-console-echo): +1 lane END row at tip (602 post audit-merge-13-w1 + this row, three mid-flight fuses) */
             "TRACK-U row census drifted"
         );
     }

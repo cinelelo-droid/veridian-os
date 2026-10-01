@@ -1,0 +1,106 @@
+TIMESTAMP: 2026-10-01T20:30:00Z
+BASE: 220ecf982 (origin/wave1/integration tip; audit/merge-13 branched here)
+BRANCH: audit/merge-13 (wave1 line; artifacts w1-suffixed vs parion audit-merge-13)
+VERDICT: 1c/0M/3m/3n
+WINDOW: 13364103c..220ecf982 first-parent -- 13 merges (e42c2a603,
+  f0f833ca6, 3d53c9965, 8331c706f, 37c27cfd7, 500444370, 4e4304e14,
+  420087e3b, 6b94a2922, 62c42561f, d19826bdc, 3476ee59d, aee2da1f8)
+  + 1 re-aim (dc99d9c09) + 3 heals (a2cd6314f, e762c62c9, 220ecf982)
+SCOPE: docs/audits/AUDIT-MERGE-13-W1.md +
+  kernel/tests/r01a-host/src/r_audit_merge13_w1.rs + lib.rs admits
+  (MODS/ROWS sorted inserts + END decl, Re-aim (audit-merge-13-w1) x3)
+  + TRACK-U-NATIVE-USERLAND.md +1 END row (| audit-merge-13-w1 |)
+  + this sidecar. Zero bytes to kernel/src, shared/, vmm_smoke, init/.
+
+GATES:
+
+# Gate 1 -- serial suite (r01a-host --lib)
+#
+#   cd /tmp && RUST_MIN_STACK=16777216 \
+#     R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-audit-merge-13 \
+#     cargo test --manifest-path \
+#     /home/ubuntu/repos/veridian-os-audit-merge-13/kernel/tests/r01a-host/Cargo.toml \
+#     --lib
+#
+#   BLOCKED AT BASE -- F-AM13-1: the audited tip cannot compile this
+#   crate. aee2da1f8 committed duplicate END `pub mod` decls; verbatim:
+#
+#   error[E0428]: the name `r_w14_virtio_blk_e2e` is defined multiple times
+#        --> src/lib.rs:16932:1
+#         |
+#   16890 | pub mod r_w14_virtio_blk_e2e;
+#         | ----------------------------- previous definition of the module `r_w14_virtio_blk_e2e` here
+#   ...
+#   16932 | pub mod r_w14_virtio_blk_e2e;
+#
+#   error[E0428]: the name `r_rev_w14_virtio_blk_e2e` is defined multiple times
+#        --> src/lib.rs:16952:1
+#         |
+#   16910 | pub mod r_rev_w14_virtio_blk_e2e;
+#         | --------------------------------- previous definition of the module `r_rev_w14_virtio_blk_e2e` here
+#   ...
+#   16952 | pub mod r_rev_w14_virtio_blk_e2e;
+#
+#   SCRATCH VERIFICATION (crate copy at /tmp/am13-work with only the
+#   two duplicate decl lines removed; R01A_HOST_REPO_ROOT still points
+#   at the real audited tree so every anchor reads merged truth):
+#
+#   running 6 tests
+#   test r_audit_merge13_w1::tests::merge_survival_table ... ok
+#   test r_audit_merge13_w1::tests::window_lanes_admitted ... ok
+#   test r_audit_merge13_w1::tests::merge_unions_verified ... ok
+#   test r_audit_merge13_w1::tests::lane_bookkeeping ... ok
+#   test r_audit_merge13_w1::tests::defect_c_am13_1_dup_end_decls ... FAILED
+#     (EXPECTED-RED: asserts the healed state -- exactly one
+#     `pub mod r_w14_virtio_blk_e2e;` + one `pub mod r_rev_w14_virtio_blk_e2e;`
+#     in the REAL lib.rs; live count is 2 each, the committed
+#     duplicates. Flips green on the corr-class heal.)
+#   test r_audit_merge13_w1::tests::defect_m_am13_2_stale_row_kept ... FAILED
+#     (EXPECTED-RED: asserts the surviving | ipc-fase6-pi-honesty |
+#     row spells `SYS_ERR_IPC_WOULD_BLOCK`; live row carries the stale
+#     `SYS_ERR_IPC_WOULDBLOCK` copy both heals kept. Flips green on
+#     the integrator's survivor-choice heal.)
+#   test result: 4 passed; 2 failed (both EXPECTED-RED); 8548 filtered out
+#
+#   Note: the scratch dedup removed ONLY the two extra `pub mod` lines
+#   to permit compilation; all pin assertions still evaluate the real
+#   audited files (defect pins correctly stay red against them).
+#
+# Gate 2 -- abi-freeze
+#
+#   bash tools/check-abi-freeze.sh
+#   PASS (bound proof @ c6a079d557d3) (amendment-backed drift): 18 drifted row(s) covered by 2 new marker(s)
+#   PASS: no manifest-touching commits since latest gated manifest commit c6a079d557d3 -- provenance walk empty
+#   PASS: frozen surface identical to committed manifest (regen provenance verified)
+#
+# Gate 3 -- vmm_smoke compile check
+#
+#   cargo check -p vmm_smoke --target x86_64-unknown-none
+#   Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.08s
+#
+# Gate 4 -- rustfmt (own file only)
+#
+#   rustfmt +nightly-2026-09-02 --edition 2021 \
+#     kernel/tests/r01a-host/src/r_audit_merge13_w1.rs
+#   exit 0, clean
+#
+# Live recounts bound by the pins:
+#   wc -l init/src/loader.rs = 4910  (== expected_count arm 4_910)
+#   grep -c "^| " TRACK-U-NATIVE-USERLAND.md = 602  (582 + 19 - 4 + 1)
+#   stage_span {base: 3888, limit: 3977} live at init/src/loader.rs:2459-2461
+
+EXPECTED-RED (integrator-owned):
+#   defect_c_am13_1_dup_end_decls -- F-AM13-1 (c): aee2da1f8 dup END
+#     decls (r_w14_virtio_blk_e2e, r_rev_w14_virtio_blk_e2e x2); heal =
+#     delete the second block of each pair, keep the first.
+#   defect_m_am13_2_stale_row_kept -- F-AM13-2 (m): heals' position-
+#     based dedup twice kept the stale SYS_ERR_IPC_WOULDBLOCK copy of
+#     the ipc-fase6-pi-honesty row; heal = restore the WOULD_BLOCK
+#     text F-IPC6-REV-2 minted.
+#   Sibling-census drift classes owned by integrator convention
+#     (carried faithfully, not chase-healed): users 111->114 (this
+#     lane's pin joins central-table helpers), TRACK-U rows 601->602,
+#     init/src recount 7021, recount:kernel_loc live cell 161_249 vs
+#     tip blob recount 161_352 (per-lane frozen-cell basis; n-AM13-2),
+#     w14-virtio-blk-e2e impl-row stale re-aim literal (585->586 vs
+#     real 588->589; n-AM13-1).

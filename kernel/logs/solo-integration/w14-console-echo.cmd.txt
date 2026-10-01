@@ -6,7 +6,10 @@ BASE:    origin/wave1/integration @ 62c42561f; fused twice at
          (w14-virtio-blk-e2e trio + dedup heals; lib.rs END decl
          dedup of the base-carried impl+rev dup; loader.rs
          stage_span provenance unioned, demand re-measured 89
-         unchanged -> band holds 3888..3977).
+         unchanged -> band holds 3888..3977) then 6d89fdd6f
+         (audit-merge-13-w1 lane + 3119e1262 heal removing the
+         same impl+rev dup decls this lane had deduped
+         identically).
 BRANCH: feat/w14-console-echo
 WORKTREE: /home/ubuntu/repos/veridian-os-w14-console-echo (/dev/kvm
          present; QEMU + KVM ran the carrier)
@@ -50,11 +53,10 @@ SCOPE
    theirs-side union (all three ipc-fase6 decls; HEAD side was a
    strict subset); loader.rs size cell 4_899 -> 4_905 re-aimed.
  - docs/adr/W14_CONSOLE_ECHO.md, docs/tracku/W14_CONSOLE_ECHO.md.
- - TRACK-U-NATIVE-USERLAND.md: +1 END row (census 601 -> 602 at
-   tip -- authored 600 -> 601, re-based twice: a2cd6314f heal
-   deduped two dup ipc-fase6 rows, then the w14-virtio-blk-e2e
-   trio + 220ecf982 dedup heal landed 598 -> 601; both fused
-   ours-additive).
+ - TRACK-U-NATIVE-USERLAND.md: +1 END row (census 602 -> 603 at
+   tip -- authored 600 -> 601, re-based thrice: heals a2cd6314f
+   + 220ecf982 deduped ipc-fase6/blk-e2e row leaks, then
+   audit-merge-13-w1 appended; all fused ours-additive).
  - kernel/logs/w14-console-echo/carrier-release.host-smp1-m768.log:
    fresh canonical log (tail verbatim below).
  - never_touched: kernel/src/*, shared/src/*, tools/*, payloads
@@ -81,8 +83,8 @@ GATES: (re-derived at HEAD)
 
 EXPECTED-RED (integrator-owned, classified not chased):
  - TRACK-U "| "-row census literals at 594/595 on pins authored before
-   the ipc-fase6 chain's +5 END rows (live 600 pre-lane; 601
-   base post-trio+heals, 602 at tip):
+   the ipc-fase6 chain's +5 END rows (live 600 pre-lane; 602
+   base post-trio+heals+audit, 603 at tip):
    r_w14_virtio_msix, r_w15_initramfs_console, r_rev_ipc_fase6,
    r_rev_w14_virtio_msix, r_audit_merge12_w1.
  - stage_span needles "3888,limit:3971" / band (3888,3970) on
