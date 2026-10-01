@@ -1,7 +1,9 @@
 LANE:    feat/w14-console-echo (the guest console echo end-to-end leg:
          host input -> 16550 UART RX/RBR + IRQ4 -> guest read -> TX echo)
 TIMESTAMP: 2026-10-01T18:1524Z (session clock; gate legs ran this stamp)
-BASE:    origin/wave1/integration @ 62c42561f
+BASE:    origin/wave1/integration @ 62c42561f; fused at tip
+         over a2cd6314f (heal: nested-diff3 marker block + dup
+         TRACK-U rows from the corr/ipc-fase6 fusion leak)
 BRANCH: feat/w14-console-echo
 WORKTREE: /home/ubuntu/repos/veridian-os-w14-console-echo (/dev/kvm
          present; QEMU + KVM ran the carrier)
@@ -45,7 +47,9 @@ SCOPE
    theirs-side union (all three ipc-fase6 decls; HEAD side was a
    strict subset); loader.rs size cell 4_899 -> 4_905 re-aimed.
  - docs/adr/W14_CONSOLE_ECHO.md, docs/tracku/W14_CONSOLE_ECHO.md.
- - TRACK-U-NATIVE-USERLAND.md: +1 END row (census 600 -> 601).
+ - TRACK-U-NATIVE-USERLAND.md: +1 END row (census 598 -> 599 at
+   tip -- authored 600 -> 601, then fused ours-additive over the
+   a2cd6314f heal that deduped two dup ipc-fase6 rows).
  - kernel/logs/w14-console-echo/carrier-release.host-smp1-m768.log:
    fresh canonical log (tail verbatim below).
  - never_touched: kernel/src/*, shared/src/*, tools/*, payloads
@@ -72,7 +76,8 @@ GATES: (re-derived at HEAD)
 
 EXPECTED-RED (integrator-owned, classified not chased):
  - TRACK-U "| "-row census literals at 594/595 on pins authored before
-   the ipc-fase6 chain's +5 END rows (live 600 pre-lane, 601 at tip):
+   the ipc-fase6 chain's +5 END rows (live 600 pre-lane; 598 base
+   after the heal dedup, 599 at tip):
    r_w14_virtio_msix, r_w15_initramfs_console, r_rev_ipc_fase6,
    r_rev_w14_virtio_msix, r_audit_merge12_w1.
  - stage_span needles "3888,limit:3971" / band (3888,3970) on
