@@ -360,3 +360,17 @@ The r01a-host serial suite cannot build at `f643e7bab` -- F-AM11-1's
 consequence, not this lane's; this lane's pins are verified in the
 healed-shape environment and are expected-green once the two marker lines
 are removed.
+
+## Adjacent tip-state evidence (out of audit grammar scope)
+
+CI on this lane's PR: `tcg-boot-smoke` BOOT-FAILs with probe markers
+(ls/ps/run) unanswered for 300s after the u4 shell prompt -- the same
+job's check-run on the base tip `f643e7bab` is identically
+`completed/failure` (the merge commit's only recorded run), so it is
+base-carried, not lane-introduced (this lane adds zero production
+bytes). A functional readiness wedge of that shape is rev-lane subject
+matter, not a merge-fidelity defect; recorded here so the tip state is
+on the ledger. `host-suite` and `abi-gates-pins` fail by construction
+at the tip -- both build r01a-host, which F-AM11-1 leaves unparseable;
+all other lane CI legs (14 `check`/`crate-tests`/`abi-freeze`/
+`freeze-guard`) pass.
