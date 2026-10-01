@@ -44,7 +44,14 @@ the proof (host pins + carrier evidence). Zero `kernel/src` +
   the datapath's run ledger: notify-page `maps`, doorbell `bell`,
   `chains`/`empty` (completions vs idle polls), per-type decode
   buckets (`in`/`out`/`flush`/`getid`/`other`), sectors moved
-  (`rsec`/`wsec`), status bytes (`ok`/`ioerr`), door decisions
+  (`rsec`/`wsec` -- `wsec` rides `BlkChain.bytes`, which the model
+  accumulates on OUT as bytes read from the guest, so sectors
+  written are real accounting), status bytes (`ok`/`ioerr`),
+  `req_other` counted where unhandled req_types actually surface:
+  the dispatch rejects them (`FeatureNotNegotiated`/`UnknownType`)
+  before a chain completes, so `w11_service`'s Err arm counts them
+  and the Ok-path `_` arm stays unreachable by construction; door
+  decisions
   (`irq` = injects applied; `held` = Masked/Unmapped/Disabled),
   named service errors (`serr`), staged-script bytes accepted
   (`rxq`), and the NEEDS_RESET latch (`reset`). `w11_service`
@@ -86,8 +93,10 @@ the proof (host pins + carrier evidence). Zero `kernel/src` +
 
 ## 3. Host pins -- `kernel/tests/r01a-host/src/r_w14_virtio_blk_e2e.rs`
 
-12 tests, all driving the real `VirtioBlk` + `GuestMem` + queue
-engine with a host-side `LegDisk` replicating `W11Disk` semantics:
+12 tests: 7 drive the real `VirtioBlk` + `GuestMem` + queue engine
+end-to-end with a host-side `LegDisk` replicating `W11Disk`
+semantics; 5 anchor the leg/evidence surface (the doc-side table
+marks each anchor `*`).
 
 | test | binds |
 | --- | --- |
@@ -96,13 +105,13 @@ engine with a host-side `LegDisk` replicating `W11Disk` semantics:
 | `unwritten_sectors_read_zero_filled` | a sector past the authored prefix reads all-zeros + `S_OK` |
 | `write_flush_readback_roundtrip` | REQ_OUT of probe bytes to sector 9 + REQ_FLUSH + REQ_IN returns the same bytes; `flushed` counted |
 | `getid_serves_leg_serial` | REQ_GET_ID fills 20B `veridian-w11-scratch` + zero pad |
-| `completions_post_used_ring_and_door_decides` | used ring posts `{id,len}`; armed MSI-X entry -> `Inject{addr,data}`; masked entry -> `Masked`; EVENT_IDX suppresses the spec-conformant second kick |
+| `completions_post_used_ring_and_door_decides` | used ring posts `{id,len}`; armed MSI-X entry -> `Inject{addr,data}`; masked entry -> `Masked` (EVENT_IDX suppression is bound separately by the corr lane's `eventidx_suppression_pinned`) |
 | `backend_failure_is_ioerr_completion` | a failing backend writes `S_IOERR` and completes -- an outcome, never a violation |
-| `leg_census_and_feed_anchors` | the leg's census struct/print, both `w11_service` call sites, the arm gate, `queue_staged`, and exactly one `queue_input(` producer (the w13 pin survives verbatim) |
-| `script_is_real_guest_work` | `W14_SCRIPT` is real shell (vda size, dd r/w + fsync, readback, `w14-done`) -- no fabricated prints |
-| `model_surface_unchanged` | `blk.rs`/`pci.rs`/`queue.rs` carry zero w14 edits -- the merged datapath stands |
-| `carrier_log_verbatim` | the committed log: `w11 virtio-blk present`, `w11 disk committed sectors=16384`, the `w14 done:` census, `Linux version 7.1.13`, and a terminal boundary -- teardown marker or the guest park marker |
-| `evidence_and_bookkeeping` | TRACK-U END row, lib.rs END decl, sidecar fields, doc paths |
+| `leg_census_and_feed_anchors` * | the leg's census struct/print, both `w11_service` call sites, the arm gate, `queue_staged`, and exactly one `queue_input(` producer (the w13 pin survives verbatim) |
+| `script_is_real_guest_work` * | `W14_SCRIPT` is real shell (vda size, dd r/w + fsync, readback, `w14-done`) -- no fabricated prints |
+| `model_surface_presence_anchors` * | the spec surface symbols the pins depend on are present in `blk.rs` (a presence anchor -- the "unchanged" diff-property lives in the merge-base diff, not this pin) |
+| `carrier_log_verbatim` * | the committed log: `w11 virtio-blk present`, `w11 disk committed sectors=16384`, the `w14 done:` census, `Linux version 7.1.13`, and a terminal boundary -- teardown marker or the guest park marker |
+| `evidence_and_bookkeeping` * | TRACK-U END row, lib.rs END decl, sidecar fields, doc paths |
 
 ## 4. Carrier evidence -- `kernel/logs/w14-virtio-blk-e2e/carrier-release.host-smp1-m768.log`
 

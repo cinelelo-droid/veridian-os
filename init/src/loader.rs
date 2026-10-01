@@ -2438,9 +2438,14 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // USERFAULT park root cause) -- demand 87 (78 PT_LOAD +
         // 8 stack + DDENV), band 3888..3975 inside the same fence
         // headroom (3975..4096).
+        // Re-aim (corr-w14-virtio-blk-e2e): the union ELF re-measured
+        // one PT_LOAD page over the w14 aim (the merged census/leg
+        // rodata crossed a page boundary at the fused tip) -- demand
+        // 88 (79 PT_LOAD + 8 stack + DDENV), band 3888..3976 inside
+        // the same fence headroom (3976..4096).
         stage_span: SlotSpan {
             base: 3888,
-            limit: 3975,
+            limit: 3976,
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,

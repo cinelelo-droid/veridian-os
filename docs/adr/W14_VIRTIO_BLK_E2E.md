@@ -183,5 +183,8 @@ mounting a real rootfs.
   plumbing's named bounds, unchanged by this lane.
 - **`GET_LIFETIME`/`DISCARD`/`WRITE_ZEROES`/`SECURE_ERASE`/
   `ZONED`** stay routed violations (features not offered) per the
-  w11 ruling -- `other` in the census counts decode hits on
-  unhandled type values before the engine rejects them.
+  w11 ruling -- `req_other` in the census counts them where they
+  actually surface: the dispatch's `FeatureNotNegotiated`/
+  `UnknownType` rejection lands on `w11_service`'s Err arm, so the
+  field is live there; the Ok-path `_` arm is unreachable by
+  construction (a structurally dead arm, kept as belt).

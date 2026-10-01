@@ -1314,9 +1314,16 @@ fn w13_pci_census(c: &pcihost::PciCensus, ro: u64, mal: u64) {
 /// per stage the mission names. `maps`/`bell` are the notify-door
 /// arm + kicks; `chains`/`empty` the used-ring completions and idle
 /// polls; the `req_*`/`sec_*`/`s_*` buckets decode every chain's
-/// type, sectors moved, and status byte; `irq_*` the door decisions
-/// applied; `serr` named engine errors; `rxq` the staged probe
-/// script's accepted wire bytes. Printed verbatim at teardown.
+/// type, sectors moved, and status byte (`sec_w` rides
+/// `BlkChain.bytes`, which the model accumulates on OUT as bytes
+/// read from the guest -- sectors written are real accounting;
+/// `req_other` counts unhandled req_types where they actually
+/// surface: the dispatch's `FeatureNotNegotiated`/`UnknownType`
+/// rejection lands on `w11_service`'s Err arm, so the Ok-path `_`
+/// arm stays unreachable by construction); `irq_*` the door
+/// decisions applied; `serr` named engine errors; `rxq` the staged
+/// probe script's accepted wire bytes. Printed verbatim at
+/// teardown.
 struct W14BlkCensus {
     maps: u64,
     bell: u64,
@@ -1491,7 +1498,16 @@ fn w11_service(
                     print("[vmm_smoke] w11 svc err\n");
                 }
                 cen.serr += 1;
-                let _ = e;
+                // The dispatch rejects unhandled req_types (features
+                // never offered -> FeatureNotNegotiated; unassigned
+                // type space -> UnknownType) before a chain
+                // completes -- `req_other` counts them here, on the
+                // arm where they actually surface.
+                if matches!(e, blk::BlkError::FeatureNotNegotiated { .. })
+                    || matches!(e, blk::BlkError::UnknownType { .. })
+                {
+                    cen.req_other += 1;
+                }
                 return;
             }
         }
