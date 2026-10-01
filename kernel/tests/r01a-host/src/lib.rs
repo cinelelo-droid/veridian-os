@@ -11000,6 +11000,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w12_virtio_net", /* Re-aim (corr-w12-virtio-net): corr pin mod admitted sorted */
         "r_corr_w13_pic_8259", /* Re-aim (corr-w13-pic-8259): corr pin mod admitted sorted */
         "r_corr_w13_self_ipi", /* Re-aim (corr-w13-self-ipi): corr pin mod admitted sorted */
+        "r_corr_w13_uart16550_rx", /* Re-aim (corr-w13-uart16550-rx): corr pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
         "r_corr_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): corr pin mod admitted sorted */
@@ -11750,6 +11751,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w1-vmx-exec-kvm |", /* Re-aim (merge-w1-vmx-exec-kvm): corr ledger row admitted sorted */
         "| corr-w10-ddenv-effective-scope |", /* Re-aim (corr-w10-ddenv-effective-scope): corr ledger row admitted sorted */
         "| corr-w13-self-ipi |", /* Re-aim (corr-w13-self-ipi): corr ledger row admitted sorted */
+        "| corr-w13-uart16550-rx |", /* Re-aim (corr-w13-uart16550-rx): corr ledger row admitted sorted */
         "| corr-w2-choreo-pool-headroom |", /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */
         "| corr-w2-i3b-kvm-intel |", /* Re-aim (corr-w2-i3b-kvm-intel): corr ledger row admitted sorted */
         // Re-aim (corr-w2-sharedframe-d1): this lane's ledger row admitted sorted.
@@ -15796,5 +15798,20 @@ pub mod r_w13_uart16550_rx;
 // END -- every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_rev_w13_uart16550_rx;
+
+// Lane `corr-w13-uart16550-rx` -- the corrective lane closing all
+// five findings of hostile review `rev-w13-uart16550-rx` (0c/0M/
+// 1m/4n, docs/reviews/REVIEW_W13_UART16550_RX.md): MCR masked to
+// the silicon 5 bits, IRQ4 twin-raises the master 8259 IR4 beside
+// the ioapic GSI4 assert, the orphaned r_w4 loader cell healed and
+// named in the lane sidecar, the dead con::uart_in surface
+// removed, and the `w13 irq4 out=` census realigned to IoOutcome
+// declaration order. Pins at
+// kernel/tests/r01a-host/src/r_corr_w13_uart16550_rx.rs; lane doc
+// docs/tracku/W13_UART16550_RX_CORR.md; sidecar
+// kernel/logs/solo-integration/corr-w13-uart16550-rx.cmd.txt. Decl
+// at END -- every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_corr_w13_uart16550_rx;
 
 

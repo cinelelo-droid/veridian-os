@@ -10,8 +10,9 @@
 //! Register-file scope: the full 8-register file decodes here --
 //! RBR/THR at +0 (DLAB -> DLL), IER/DLM at +1, IIR read / FCR write
 //! at +2, LCR at +3 (bit 7 = DLAB gates the divisor latch), MCR at
-//! +4 (bit 4 LOOP parked, bit 3 OUT2 gates the interrupt output like
-//! the PC-AT tri-state), LSR at +5 (DR/OE real, THRE/TEMT always
+//! +4 (a 5-bit latch -- DTR/RTS/OUT1/OUT2/LOOP; bit 4 LOOP parked,
+//! bit 3 OUT2 gates the interrupt output like the PC-AT tri-state,
+//! bits 5..7 read 0), LSR at +5 (DR/OE real, THRE/TEMT always
 //! high -- the TX sink drains instantly, same bound the TX leg
 //! carried), MSR at +6 (the wired-high pin image `0xB0`: CTS|DSR|
 //! DCD, delta bits zero), SCR at +7 (the scratch probe byte -- the
@@ -33,9 +34,12 @@
 //! the shared IO-APIC model, the same door the HPET/PIT/RTC legs
 //! use; a level-programmed RTE re-delivery past the first assert
 //! parks on the EOI leg the ioapic's IRR model names (w10's scope).
-//! The w13-pic-8259 chain owns the PIC IRQ-line input separately --
-//! when that binding lands, pin 4's source replaces this door's
-//! RTE route (named follow-up input).
+//! On silicon the IRQ4 line wires to BOTH interrupt sinks in
+//! parallel -- the master 8259's IR4 input and the IO-APIC's GSI4
+//! RTE -- so the leg's edge twin-raises `pic::PIC_IRQ_UART` beside
+//! `assert_line(UART_IRQ_PIN)`, the same convention the merged
+//! PIT/RTC device lines follow; a PIC-mode guest (RTE[4] masked,
+//! IMR IR4 unmasked) receives the interrupt through the 8259 pair.
 //!
 //! Input source: a bounded host-side wire queue -- the leg queues a
 //! scripted byte stream once the guest's IRQ4 path is masked-ready
@@ -64,6 +68,9 @@ pub const MCR_LOOP: u8 = 0x10;
 /// MCR bit 3 -- OUT2: gates the part's interrupt output on the
 /// PC-AT wiring (INTR tri-states while clear).
 pub const MCR_OUT2: u8 = 0x08;
+/// MCR latch mask -- the register is 5 bits on silicon
+/// (DTR/RTS/OUT1/OUT2/LOOP); bits 5..7 drop on write and read 0.
+pub const MCR_MASK: u8 = 0x1F;
 
 /// IER bit 0 -- received-data-available interrupt enable.
 pub const IER_RDAI: u8 = 0x01;
@@ -358,7 +365,7 @@ impl Uart16550 {
                 None
             }
             4 => {
-                self.mcr = v;
+                self.mcr = v & MCR_MASK;
                 None
             }
             7 => {

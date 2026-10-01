@@ -115,3 +115,13 @@ SIBLING DRIFT (listed, not chased -- integrator-owned expected-red
  - My stage_span re-aim (3964->3967) verified green via
    r_w12_pit_rtc_rev1::rev_merge_surface_and_stage_span -- the
    sibling literals I moved were updated in place.
+ - r_w4_bzimage_consumer::w4_lane_grammar (loader census
+   cell): the lane's `expected_count("init/src/loader.rs")` re-aim
+   to 4_756 left this sibling pin's assert literal at 4_745 -- RED
+   at the lane's OWN tip, and this SIBLING DRIFT section failed to
+   name it (orphan flagged by rev-w13-uart16550-rx F-W13URX-REV-3).
+   Healed at the rev-lane fuse: the cell and the r_w4 assert both
+   carry 4_860 at the corr head (live recount: theirs' 4_751 ran
+   100 behind live 4,851; uart16550+self-ipi union re-derived).
+   corr-w13-uart16550-rx names the orphan here per the review's
+   correct state.

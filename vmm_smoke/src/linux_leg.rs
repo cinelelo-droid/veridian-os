@@ -2463,21 +2463,25 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                 // (LSR.OE, new byte lost). A rising INTR edge asserts
                 // IO-APIC pin 4 -- the same merged door the
                 // HPET/PIT/RTC legs ride; the RTE's mask/level/vector
-                // policy stays inside the shared model. The
-                // w13-pic-8259 PIC-pin binding is the named
-                // follow-up input (master 8259 IR4 on ISA wiring).
+                // policy stays inside the shared model. On silicon
+                // the IRQ4 line also wires the master 8259's IR4
+                // input in parallel, so the same edge twin-raises the
+                // PIC like the PIT/RTC lines (corr-w13-uart16550-rx --
+                // a PIC-mode guest with RTE[4] masked still receives
+                // IRQ4 through the pair).
                 uart_rx.advance();
                 if uart_rx.take_irq_edge() {
                     let out = ioapic.assert_line(uart16550::UART_IRQ_PIN);
+                    pic.raise_line(pic::PIC_IRQ_UART);
                     w13_irq_asserts += 1;
                     if w13_irq_asserts <= 16 {
                         print("[vmm_smoke] w13 irq4 out=");
                         print_u64(match out {
                             ioapic_guest::IoOutcome::Inject { .. } => 1,
-                            ioapic_guest::IoOutcome::DeliverNow { .. } => 2,
-                            ioapic_guest::IoOutcome::PendLatch { .. } => 3,
-                            ioapic_guest::IoOutcome::MaskedDrop { .. } => 4,
-                            ioapic_guest::IoOutcome::Coalesced { .. } => 5,
+                            ioapic_guest::IoOutcome::Coalesced { .. } => 2,
+                            ioapic_guest::IoOutcome::MaskedDrop { .. } => 3,
+                            ioapic_guest::IoOutcome::PendLatch { .. } => 4,
+                            ioapic_guest::IoOutcome::DeliverNow { .. } => 5,
                             _ => 6,
                         });
                         print("\n");

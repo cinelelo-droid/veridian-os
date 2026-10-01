@@ -191,3 +191,33 @@ assert (no w13-family prefix in its 104-prefix admit list - red
 since the w13-family rows landed at END), and the
 `r_rev_w13_pic_8259`/`r_rev_w10_guest_tick` rows-census literals
 predating this row.
+
+## Corrective addendum (corr-w13-uart16550-rx)
+
+Appended by the corrective lane `corr/w13-uart16550-rx` (branched
+off the review head `10946ba6c`, fused with `wave1/integration`).
+The findings above stand byte-verbatim; each is closed by a
+production or documentation fix and re-derived by the corr pin
+file
+(`kernel/tests/r01a-host/src/r_corr_w13_uart16550_rx.rs`). Lane
+doc: `docs/tracku/W13_UART16550_RX_CORR.md`.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W13URX-REV-1 | CLOSED | `vmm_smoke/src/boot/uart16550.rs`: `reg_write(4)` stores `v & MCR_MASK` (`MCR_MASK: u8 = 0x1F` -- the silicon MCR's five defined bits DTR/RTS/OUT1/OUT2/LOOP); bits 5..7 read 0, `out 0x3FC, 0xFF` reads back 0x1F. |
+| F-W13URX-REV-2 | CLOSED | `vmm_smoke/src/linux_leg.rs` + `vmm_smoke/src/boot/pic.rs`: the UART edge twin-raises `pic.raise_line(pic::PIC_IRQ_UART)` (new `PIC_IRQ_UART: u8 = 4`) beside `ioapic.assert_line(UART_IRQ_PIN)` -- the parallel-sink wiring silicon puts on IRQ4 (master 8259 IR4 + IO-APIC GSI4), the PIT/RTC convention. Lane doc + ADR re-worded from the "replaces this door's RTE route" follow-up framing to the parallel-sink truth; behavioral re-derivation delivers `(4, 0x24)` on the pair's INT. |
+| F-W13URX-REV-3 | CLOSED | `kernel/tests/r01a-host/src/r_w4_bzimage_consumer.rs` healed to `4_860` at the fused tip (re-aim tag `rev-w13-uart16550-rx fuse`, matching the live `init/src/loader.rs` recount); `kernel/logs/solo-integration/w13-uart16550-rx.cmd.txt` SIBLING DRIFT now names `r_w4_bzimage_consumer`. |
+| F-W13URX-REV-4 | CLOSED | `vmm_smoke/src/boot/consumer.rs`: the dead `pub fn uart_in` + `UART_LSR_READY` surface removed -- the COM1 `in` dispatch routes every 0x3F8..=0x3FF offset through `uart_rx.reg_read`; `r_w4_bzimage_consumer`'s asserts re-aimed onto the model's own register file (LSR 0x60, RBR 0) with the corr re-aim tag. |
+| F-W13URX-REV-5 | CLOSED | `vmm_smoke/src/linux_leg.rs`: the `w13 irq4 out=` census maps IoOutcome in declaration order like the hpet `w11 fire` block -- Inject=1, Coalesced=2, MaskedDrop=3, PendLatch=4, DeliverNow=5, catch-all 6. |
+
+Defect pins: all five `defect_*_w13urx_rev*` flip green with zero
+edits to `kernel/tests/r01a-host/src/r_rev_w13_uart16550_rx.rs`
+and zero edits to the findings above. Sibling drift newly
+expected-red at this head, classified in the sidecar and not
+chased: `r_rev_w13_uart16550_rx::census_literals_rederived`
+(`rows == 574` literal predates this lane's END row),
+`r_w13_uart16550_rx::evidence_and_bookkeeping` (`rows ==
+563` literal predates this lane's END row), and
+`r_w4_bzimage_consumer::w4_lane_grammar` (`rows == 565`, same
+class) -- the last-row/last-mod asserts are covered by the
+`successor_admits` hatches.
