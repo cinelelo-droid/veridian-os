@@ -141,3 +141,14 @@ VERBATIM TAILS
    test r_rev_w13_pci_hostbridge::tests::defect_m_w13phb_rev1_rng_dev4_cfg_unreachable ... ok
    test r_rev_w13_pci_hostbridge::tests::defect_n_w13phb_rev2_corr_surface_dropped ... ok
    test r_rev_w13_pci_hostbridge::tests::defect_n_w13phb_rev3_dead_malformed_ledger ... ok
+
+CI CLASSIFICATION (PR #177, tcg-boot-smoke job 110372303867)
+- Failed identically to the classified repo-wide outage: qemu
+  timeout (mode: claimed); MISSING veridian>/ls/ps/run/spawned
+  markers; wire ends at "[uart] claimed by 19" / U3WIRE / U --
+  byte-identical signature to the rev sidecar's 15/15 census
+  (base tip 1f2194da run 36836774710 and every sibling lane).
+- This diff has zero kernel/src + shared bytes; tcg-boot-smoke
+  boots the kernel+userland shell and never enters the vmm
+  carrier this lane edits. Not attributable; recorded, not
+  chased.
