@@ -11465,6 +11465,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_merge12", /* Re-aim (audit-merge-12): this lane's mod admitted sorted */
         "r_audit_merge12_w1", /* Re-aim (audit-merge-12-w1): this lane's mod admitted sorted */
         "r_audit_merge13", /* Re-aim (audit-merge-13): this lane's mod admitted sorted */
+        "r_audit_merge13_w1", /* Re-aim (audit-merge-13-w1): this lane's mod admitted sorted */
         "r_audit_merge14", /* Re-aim (audit-merge-14): this lane's mod admitted sorted */
         "r_audit_pmint", /* Re-aim (audit-pm-internals): this lane's mod admitted sorted */
         "r_audit_registry2", /* Re-aim (audit-registry-2): this lane's mod admitted sorted */
@@ -12296,6 +12297,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-merge-12 |", /* Re-aim (audit-merge-12): this lane's row admitted sorted */
         "| audit-merge-12-w1 |", /* Re-aim (audit-merge-12-w1): this lane's row admitted sorted */
         "| audit-merge-13 |", /* Re-aim (audit-merge-13): this lane's row admitted sorted */
+        "| audit-merge-13-w1 |", /* Re-aim (audit-merge-13-w1): this lane's row admitted sorted */
         "| audit-merge-14 |", /* Re-aim (audit-merge-14): this lane's row admitted sorted */
         "| audit-mm-1 |",
         "| audit-pci-1 |",
@@ -16923,3 +16925,22 @@ pub mod r_rev_w14_virtio_blk_e2e;
 // successor_admits hatch. /* Re-aim (corr-w14-virtio-blk-e2e):
 // this lane's END decl */
 pub mod r_corr_w14_virtio_blk_e2e;
+
+// --- audit-merge-13-w1: the wave1-line first-parent
+// merge-fidelity audit of `13364103c..220ecf982` (13 merges + 1
+// re-aim + 3 heals since audit-merge-12-w1). Verdict 1c/0M/3m/3n:
+// zero drops on every contested union; F-AM13-1 (c) -- aee2da1f8
+// committed duplicate END decls (r_w14_virtio_blk_e2e +
+// r_rev_w14_virtio_blk_e2e x2) leaving E0428 at the window tip,
+// UNHEALED; F-AM13-2 (m) -- position-based dedup twice kept the
+// stale WOULDBLOCK ledger copy over the healed WOULD_BLOCK one;
+// F-AM13-3 (m) -- 62c42561f committed a nested-diff3 marker block +
+// dup pair, healed a2cd6314f; F-AM13-4 (m) -- aee2da1f8 re-dup'd
+// TRACK-U rows, healed exactly by e762c62c9 + 220ecf982.
+// Report docs/audits/AUDIT-MERGE-13-W1.md; pin file
+// kernel/tests/r01a-host/src/r_audit_merge13_w1.rs; sidecar
+// kernel/logs/solo-integration/audit-merge-13-w1.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (audit-merge-13-w1): this
+// lane's END decl */
+pub mod r_audit_merge13_w1;
