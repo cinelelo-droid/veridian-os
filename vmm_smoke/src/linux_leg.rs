@@ -39,7 +39,7 @@ use crate::boot::{ACPI_GPA, CMDLINE_GPA, GDT_GPA, KERNEL_GPA, ZPAGE_GPA};
 use crate::virtio::blk::{self, BlkBackend};
 use crate::virtio::guestmem::GuestMem;
 use crate::virtio::net::{self, NetBackend};
-use crate::virtio::pci::{InjectDecision, VirtioPciError};
+use crate::virtio::pci::{InjectDecision, VirtioPciDevice, VirtioPciError};
 use crate::virtio::rng::{self, RngBackend};
 use crate::virtio::queue::ValidatedDesc;
 use crate::{print, print_hex, print_u64};
@@ -1289,17 +1289,227 @@ fn w11_cfg_read(
     w12_cfg_read(&W12PciDev::Blk(dev), off, size, shadow, written, probe)
 }
 
+// -- W14 (virtio MSI-X): the honest delivery door + census -----------
+
+/// Shadow-sample width: 4 table entries' dwords + 2 PBA dwords --
+/// covers every function on this leg (nvec = NQ+1 <= 3).
+const W14_SHADOW_DWORDS: usize = 18;
+
+/// W14 per-function census -- the MSI-X delivery chain's ledger:
+/// config-space traffic through the PciCf8 arm (rd/wr, BAR
+/// probe/commit dwords, MSI-X cap writes), common-cfg vector
+/// assignments observed on the io surface, the poll-diffed table/PBA
+/// write tally (BAR3 is committed RAM -- a guest store exits nowhere,
+/// so the diff IS the write evidence), the model's own table-read /
+/// PBA ledger, per-decision outcomes, and the dispositions the
+/// LAPIC message sink returned for the offered writes.
+#[derive(Default)]
+struct W14Msix {
+    cfg_rd: u64,
+    cfg_wr: u64,
+    bar_probe: u64,
+    bar_commit: u64,
+    capwr: u64,
+    vec_prog: u64,
+    vec_last: [u16; 5],
+    en: u64,
+    fm: u64,
+    shadow: [u32; W14_SHADOW_DWORDS],
+    shadow_armed: bool,
+    tbl_wr: u64,
+    tbl_rd: u64,
+    pba_set: u64,
+    inj: u64,
+    masked: u64,
+    unmapped: u64,
+    disabled: u64,
+    msi_lat: u64,
+    msi_na: u64,
+    msi_rm: u64,
+    msi_ud: u64,
+    msi_il: u64,
+    msi_pk: u64,
+}
+
+/// W14: hand one service step's IRQ decision to the door -- an
+/// `Inject{addr,data}` is the device's DMA write into the local-APIC
+/// window, routed through `Lapic::msi_write` (destination +
+/// delivery-mode decode, the IF-gated latch the drain consumes) --
+/// replacing the pre-W14 `vm_inject_interrupt(data as u8)` that
+/// ignored the message's address entirely. The non-inject outcomes
+/// are named dispositions, never silent drops.
+fn w14_deliver(lapic: &mut con::Lapic, c: &mut W14Msix, irq: Option<InjectDecision>) {
+    match irq {
+        Some(InjectDecision::Inject { addr, data }) => {
+            c.inj += 1;
+            match lapic.msi_write(addr, data) {
+                con::MsiOutcome::Latched => c.msi_lat += 1,
+                con::MsiOutcome::NonApic => c.msi_na += 1,
+                con::MsiOutcome::Remote => c.msi_rm += 1,
+                con::MsiOutcome::Undecoded => c.msi_ud += 1,
+                con::MsiOutcome::Illegal => c.msi_il += 1,
+                con::MsiOutcome::Parked => c.msi_pk += 1,
+            }
+        }
+        Some(InjectDecision::Masked) => c.masked += 1,
+        Some(InjectDecision::Unmapped) => c.unmapped += 1,
+        Some(InjectDecision::Disabled) => c.disabled += 1,
+        None => {}
+    }
+}
+
+/// W14: classify one CFC write's config-space offset for the census --
+/// BAR dwords split probe (the all-address-bits sizing write) from
+/// commit; writes starting inside the MSI-X cap span count `capwr`.
+/// Sub-dword-offset writes land in neither bucket (a coarse traffic
+/// gauge -- the honest BAR3 commits still carry their own prints).
+fn w14_cfg_field(c: &mut W14Msix, off: u16, size: u8, v: u32) {
+    if (0x10..0x28).contains(&off) && off % 4 == 0 {
+        if size == 4 && v == u32::MAX {
+            c.bar_probe += 1;
+        } else {
+            c.bar_commit += 1;
+        }
+    }
+    let cap = crate::virtio::pci::CAP_MSIX_OFF;
+    if (cap..cap + 12).contains(&usize::from(off)) {
+        c.capwr += 1;
+    }
+}
+
+/// W14: per-exit poll of one function's MSI-X surface -- diff the
+/// pinned BAR3 page's table + PBA against the shadow (guest table
+/// stores land in mapped RAM with no exit -- the diff is the only
+/// honest wr census), snapshot the common-cfg vector assignments and
+/// the model's own table-read/PBA counters. Gated on the BAR's
+/// commit -- before assignment the pin frame is not live.
+fn w14_poll<const NQ: usize>(
+    tp: &VirtioPciDevice<'_, NQ>,
+    win_len: u64,
+    c: &mut W14Msix,
+) {
+    c.en = tp.msix_enabled() as u64;
+    c.fm = tp.msix_function_masked() as u64;
+    // Vector-assignment census: transitions of a stored vector to a
+    // non-NONE value (the common-cfg fields are io-surface writes
+    // the model stores; the poll observes them).
+    let mut vecs = [crate::virtio::pci::MSIX_VECTOR_NONE; 5];
+    vecs[0] = tp.msix_config_vector();
+    for (q, slot) in vecs.iter_mut().skip(1).enumerate() {
+        if q < NQ.min(4) {
+            *slot = tp
+                .queue(q as u16)
+                .map(|s| s.msix_vector())
+                .unwrap_or(crate::virtio::pci::MSIX_VECTOR_NONE);
+        }
+    }
+    for (i, v) in vecs.iter().enumerate() {
+        if *v != c.vec_last[i] {
+            if *v != crate::virtio::pci::MSIX_VECTOR_NONE {
+                c.vec_prog += 1;
+            }
+            c.vec_last[i] = *v;
+        }
+    }
+    let (rd, pba) = tp.msix_census();
+    c.tbl_rd = rd;
+    c.pba_set = pba;
+    if tp.msix_bar_base() == 0 {
+        return; // BAR3 unassigned -- the pin page is not live
+    }
+    let mem = unsafe {
+        core::slice::from_raw_parts_mut(W11_GVA_BASE as *mut u8, win_len as usize)
+    };
+    let mem = GuestMem::new(mem);
+    let mut sample = [0u32; W14_SHADOW_DWORDS];
+    for v in 0..(NQ + 1).min(4) {
+        for w in 0..4 {
+            let g = tp.msix_table_gpa() + (v * 16 + w * 4) as u64;
+            sample[v * 4 + w] = mem.read_obj_unaligned::<u32>(g).unwrap_or(0);
+        }
+    }
+    let pba = tp.msix_pba_gpa();
+    sample[16] = mem.read_obj_unaligned::<u32>(pba).unwrap_or(0);
+    sample[17] = mem.read_obj_unaligned::<u32>(pba + 4).unwrap_or(0);
+    if c.shadow_armed {
+        for (i, s) in sample.iter().enumerate() {
+            if *s != c.shadow[i] {
+                c.tbl_wr += 1;
+            }
+        }
+    }
+    c.shadow = sample;
+    c.shadow_armed = true;
+}
+
+/// W14: one census line per virtio function -- every ledger field,
+/// run-total.
+fn w14_msix_done(tag: &str, c: &W14Msix) {
+    print("[vmm_smoke] w14 ");
+    print(tag);
+    print(" done: cfg=");
+    print_u64(c.cfg_rd);
+    print(",");
+    print_u64(c.cfg_wr);
+    print(" bar=");
+    print_u64(c.bar_probe);
+    print(",");
+    print_u64(c.bar_commit);
+    print(" capwr=");
+    print_u64(c.capwr);
+    print(" en=");
+    print_u64(c.en);
+    print(" fm=");
+    print_u64(c.fm);
+    print(" vec=");
+    print_hex(u64::from(c.vec_last[0]));
+    print(",");
+    print_hex(u64::from(c.vec_last[1]));
+    print(",");
+    print_hex(u64::from(c.vec_last[2]));
+    print(" vprog=");
+    print_u64(c.vec_prog);
+    print(" tblwr=");
+    print_u64(c.tbl_wr);
+    print(" tblrd=");
+    print_u64(c.tbl_rd);
+    print(" pba=");
+    print_u64(c.pba_set);
+    print(" dec=");
+    print_u64(c.inj);
+    print(",");
+    print_u64(c.masked);
+    print(",");
+    print_u64(c.unmapped);
+    print(",");
+    print_u64(c.disabled);
+    print(" msi=");
+    print_u64(c.msi_lat);
+    print(",");
+    print_u64(c.msi_na);
+    print(",");
+    print_u64(c.msi_rm);
+    print(",");
+    print_u64(c.msi_ud);
+    print(",");
+    print_u64(c.msi_il);
+    print(",");
+    print_u64(c.msi_pk);
+    print("\n");
+}
+
 /// W11: drain the requestq — one `service` step per avail chain, IRQ
-/// decisions applied through the inject door. Called on the doorbell
-/// NPF and polled every exit (kicks are advisory under this harness:
-/// an exit-driven service can only stall if a kick is missed, and the
-/// poll makes that unreachable).
+/// decisions delivered through the W14 LAPIC message sink. Called on
+/// the doorbell NPF and polled every exit (kicks are advisory under
+/// this harness: an exit-driven service can only stall if a kick is
+/// missed, and the poll makes that unreachable).
 fn w11_service(
     dev: &mut blk::VirtioBlk,
     disk: &mut W11Disk,
     scratch: &mut [Option<ValidatedDesc>],
     win_len: u64,
-    vm_cptr: u64,
+    lapic: &mut con::Lapic,
+    msix: &mut W14Msix,
     log: &mut u64,
 ) {
     let mem =
@@ -1309,12 +1519,10 @@ fn w11_service(
         match dev.service(&mut mem, disk, scratch) {
             Ok(step) => {
                 // INTx is not wired on this VMM (ADR bound) — only an
-                // armed MSI-X entry produces a delivery; Masked/
-                // Unmapped/Disabled complete the chain silently per
-                // spec (ISR bit still set).
-                if let Some(InjectDecision::Inject { data, .. }) = step.irq {
-                    let _ = vm_inject_interrupt(vm_cptr, data as u8);
-                }
+                // armed MSI-X entry produces a delivery; the message
+                // rides the LAPIC's DMA-write sink, Masked/Unmapped/
+                // Disabled are named census dispositions.
+                w14_deliver(lapic, msix, step.irq);
                 if step.chain.is_none() {
                     return;
                 }
@@ -1391,7 +1599,8 @@ fn w12_service(
     wire: &mut W12Wire,
     scratch: &mut [Option<ValidatedDesc>],
     win_len: u64,
-    vm_cptr: u64,
+    lapic: &mut con::Lapic,
+    msix: &mut W14Msix,
     log: &mut u64,
 ) {
     let mem =
@@ -1400,9 +1609,7 @@ fn w12_service(
     loop {
         match dev.service_tx(&mut mem, wire, scratch) {
             Ok(step) => {
-                if let Some(InjectDecision::Inject { data, .. }) = step.irq {
-                    let _ = vm_inject_interrupt(vm_cptr, data as u8);
-                }
+                w14_deliver(lapic, msix, step.irq);
                 if step.chain.is_none() {
                     return;
                 }
@@ -1446,7 +1653,8 @@ fn w12_service_rx(
     wire: &mut W12Wire,
     scratch: &mut [Option<ValidatedDesc>],
     win_len: u64,
-    vm_cptr: u64,
+    lapic: &mut con::Lapic,
+    msix: &mut W14Msix,
     log: &mut u64,
 ) {
     let mem =
@@ -1455,9 +1663,7 @@ fn w12_service_rx(
     loop {
         match dev.service_rx(&mut mem, wire, scratch) {
             Ok(step) => {
-                if let Some(InjectDecision::Inject { data, .. }) = step.irq {
-                    let _ = vm_inject_interrupt(vm_cptr, data as u8);
-                }
+                w14_deliver(lapic, msix, step.irq);
                 if step.chain.is_none() {
                     return;
                 }
@@ -1537,7 +1743,8 @@ fn w13_service(
     entropy: &mut W13Entropy,
     scratch: &mut [Option<ValidatedDesc>],
     win_len: u64,
-    vm_cptr: u64,
+    lapic: &mut con::Lapic,
+    msix: &mut W14Msix,
     log: &mut u64,
 ) {
     let mem =
@@ -1546,9 +1753,7 @@ fn w13_service(
     loop {
         match dev.service(&mut mem, entropy, scratch) {
             Ok(step) => {
-                if let Some(InjectDecision::Inject { data, .. }) = step.irq {
-                    let _ = vm_inject_interrupt(vm_cptr, data as u8);
-                }
+                w14_deliver(lapic, msix, step.irq);
                 if step.chain.is_none() {
                     return;
                 }
@@ -2209,6 +2414,13 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         print("[vmm_smoke] w13 virtio-rng NOT presented (bound)\n");
     }
 
+    // W14 (virtio MSI-X): per-function delivery-chain census + the
+    // count of MSI-sourced vectors the LAPIC drain consumed.
+    let mut w14_blk = W14Msix::default();
+    let mut w14_net = W14Msix::default();
+    let mut w14_rng = W14Msix::default();
+    let mut w14_msi_inj = 0u64;
+
     // W9 (native-halt-console): writer trap on the rb-alloc count
     // page (gpa 0x25ab000 holds VA 0x825ab7bc). The only static
     // store — `movl $0x40` inside early_cpu_init — lands then is
@@ -2698,7 +2910,8 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         &mut w11_disk,
                         &mut w11_scratch,
                         w11_win_len,
-                        vm_cptr,
+                        &mut lapic,
+                        &mut w14_blk,
                         &mut w11_svc_log,
                     );
                 }
@@ -2716,7 +2929,8 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         &mut w12_wire,
                         &mut w12_scratch,
                         w11_win_len,
-                        vm_cptr,
+                        &mut lapic,
+                        &mut w14_net,
                         &mut w12_svc_log,
                     );
                 }
@@ -2733,9 +2947,25 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         &mut w13_entropy,
                         &mut w13_scratch,
                         w11_win_len,
-                        vm_cptr,
+                        &mut lapic,
+                        &mut w14_rng,
                         &mut w13_svc_log,
                     );
+                }
+                // W14 (virtio MSI-X): per-exit census poll -- the
+                // pinned BAR3 pages are guest RAM, so table/PBA
+                // writes land without an exit; the poll-diff is the
+                // honest write evidence (vector fields are sampled
+                // every exit -- the common-cfg io writes leave no
+                // observable gap).
+                if w11_present {
+                    w14_poll(w11_blk.transport(), w11_win_len, &mut w14_blk);
+                }
+                if w12_present {
+                    w14_poll(w12_net.transport(), w11_win_len, &mut w14_net);
+                }
+                if w13_present {
+                    w14_poll(w13_rng.transport(), w11_win_len, &mut w14_rng);
                 }
                 // W9 (native-halt-console): edge watch on the rb-alloc
                 // count global — sample on every exit (the timer arm
@@ -2833,13 +3063,18 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         if ok {
                             // Consume the latch that offered this
                             // vector — the same priority order the
-                            // peeks used above.
+                            // peeks used above. W14: `take_ipi_kind`
+                            // reports the latch's producer so
+                            // MSI-sourced vectors count separately
+                            // from ICR self-IPIs.
                             if lapic.peek_nmi().is_some() {
                                 let _ = lapic.take_nmi();
                             } else if lapic.due() {
                                 let _ = lapic.take_due();
-                            } else {
-                                let _ = lapic.take_ipi();
+                            } else if let Some((_, src)) = lapic.take_ipi_kind() {
+                                if src == con::IpiSrc::Msi {
+                                    w14_msi_inj += 1;
+                                }
                             }
                             last_irq_inject = exits;
                         }
@@ -3056,6 +3291,13 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             {
                                 let (pci_slot, off) = w11_cfg_decode(w11_cf8, port);
                                 if pci_slot == 0 && w11_present {
+                                    w14_blk.cfg_wr += 1;
+                                    w14_cfg_field(
+                                        &mut w14_blk,
+                                        off,
+                                        con::io_size(p0) as u8,
+                                        p1 as u32,
+                                    );
                                     w11_cfg_write(
                                         &mut w11_blk,
                                         gmem_cptr,
@@ -3074,6 +3316,13 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         &mut gmap,
                                     );
                                 } else if pci_slot == 1 && w12_present {
+                                    w14_net.cfg_wr += 1;
+                                    w14_cfg_field(
+                                        &mut w14_net,
+                                        off,
+                                        con::io_size(p0) as u8,
+                                        p1 as u32,
+                                    );
                                     w12_cfg_write(
                                         &mut W12PciDev::Net(&mut w12_net),
                                         "w12",
@@ -3093,6 +3342,13 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         &mut gmap,
                                     );
                                 } else if pci_slot == 2 && w13_present {
+                                    w14_rng.cfg_wr += 1;
+                                    w14_cfg_field(
+                                        &mut w14_rng,
+                                        off,
+                                        con::io_size(p0) as u8,
+                                        p1 as u32,
+                                    );
                                     w12_cfg_write(
                                         &mut W12PciDev::Rng(&mut w13_rng),
                                         "w13",
@@ -3241,6 +3497,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             {
                                 let (pci_slot, off) = w11_cfg_decode(w11_cf8, port);
                                 if pci_slot == 0 && w11_present {
+                                    w14_blk.cfg_rd += 1;
                                     w11_cfg_read(
                                         &mut w11_blk,
                                         off,
@@ -3250,6 +3507,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         w11_bar3_probe,
                                     )
                                 } else if pci_slot == 1 && w12_present {
+                                    w14_net.cfg_rd += 1;
                                     w12_cfg_read(
                                         &W12PciDev::Net(&mut w12_net),
                                         off,
@@ -3259,6 +3517,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         w12_bar3_probe,
                                     )
                                 } else if pci_slot == 2 && w13_present {
+                                    w14_rng.cfg_rd += 1;
                                     w12_cfg_read(
                                         &W12PciDev::Rng(&mut w13_rng),
                                         off,
@@ -3568,7 +3827,8 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 &mut w11_disk,
                                 &mut w11_scratch,
                                 w11_win_len,
-                                vm_cptr,
+                                &mut lapic,
+                                &mut w14_blk,
                                 &mut w11_svc_log,
                             );
                             continue;
@@ -3654,7 +3914,8 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                     &mut w12_wire,
                                     &mut w12_scratch,
                                     w11_win_len,
-                                    vm_cptr,
+                                    &mut lapic,
+                                    &mut w14_net,
                                     &mut w12_svc_log,
                                 );
                             } else {
@@ -3667,7 +3928,8 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                     &mut w12_wire,
                                     &mut w12_scratch,
                                     w11_win_len,
-                                    vm_cptr,
+                                    &mut lapic,
+                                    &mut w14_net,
                                     &mut w12_svc_log,
                                 );
                             }
@@ -3736,7 +3998,8 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 &mut w13_entropy,
                                 &mut w13_scratch,
                                 w11_win_len,
-                                vm_cptr,
+                                &mut lapic,
+                                &mut w14_rng,
                                 &mut w13_svc_log,
                             );
                             continue;
@@ -4174,6 +4437,31 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     });
     print(" rng_notify=");
     print_u64(if w13_notify_gpa != 0 { 1 } else { 0 });
+    print("\n");
+
+    // W14 (virtio MSI-X): per-function delivery-chain census -- every
+    // ledger field as run-totals, one line per presented function;
+    // the lapic-sink line is the message-write door's own tally.
+    w14_msix_done("blk", &w14_blk);
+    w14_msix_done("net", &w14_net);
+    w14_msix_done("rng", &w14_rng);
+    let mt = lapic.msi_tally();
+    print("[vmm_smoke] w14 done: msi_delivered=");
+    print_u64(w14_msi_inj);
+    print(" msi_seen=");
+    print_u64(u64::from(mt.seen));
+    print(" latched=");
+    print_u64(u64::from(mt.latched));
+    print(" nonapic=");
+    print_u64(u64::from(mt.nonapic));
+    print(" remote=");
+    print_u64(u64::from(mt.remote));
+    print(" undec=");
+    print_u64(u64::from(mt.undecoded));
+    print(" illegal=");
+    print_u64(u64::from(mt.illegal));
+    print(" parked=");
+    print_u64(u64::from(mt.parked));
     print("\n");
 
     // ── 8. Teardown — revoke the cap-dense windows so the §9 destroy
