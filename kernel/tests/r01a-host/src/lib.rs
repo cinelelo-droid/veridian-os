@@ -10986,6 +10986,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w12_pit_rtc", /* Re-aim (corr-w12-pit-rtc): corr pin mod admitted sorted */
         "r_corr_w12_virtio_net", /* Re-aim (corr-w12-virtio-net): corr pin mod admitted sorted */
         "r_corr_w13_pic_8259", /* Re-aim (corr-w13-pic-8259): corr pin mod admitted sorted */
+        "r_corr_w13_self_ipi", /* Re-aim (corr-w13-self-ipi): corr pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
         "r_corr_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): corr pin mod admitted sorted */
@@ -11730,6 +11731,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w1-reclaim-thread |",
         "| corr-w1-vmx-exec-kvm |", /* Re-aim (merge-w1-vmx-exec-kvm): corr ledger row admitted sorted */
         "| corr-w10-ddenv-effective-scope |", /* Re-aim (corr-w10-ddenv-effective-scope): corr ledger row admitted sorted */
+        "| corr-w13-self-ipi |", /* Re-aim (corr-w13-self-ipi): corr ledger row admitted sorted */
         "| corr-w2-choreo-pool-headroom |", /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */
         "| corr-w2-i3b-kvm-intel |", /* Re-aim (corr-w2-i3b-kvm-intel): corr ledger row admitted sorted */
         // Re-aim (corr-w2-sharedframe-d1): this lane's ledger row admitted sorted.
@@ -15635,3 +15637,23 @@ pub mod r_w13_self_ipi;
 // at END — every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_rev_w13_self_ipi;
+
+// CORRECTIVE lane `corr-w13-self-ipi` -- closes all eight findings
+// of the hostile review `rev-w13-self-ipi` (REVISE 0c/0M/1m/7n;
+// review doc docs/reviews/REVIEW_W13_SELF_IPI.md, review PR #156 of
+// impl PR #152 @`06e1b4f11`): the ICR latch surface honors the
+// APIC enable gates `due()` enforces (m); the disposition census
+// is a partition -- malformed counts once, cluster-model logical
+// sends count `undecoded` not `remote` (n x2); the x2APIC ICR
+// read-back restores the stored destination half with DS RO-idle
+// (n); the lane doc's `v=0x88500` description re-aimed to
+// shorthand-2/level-0 (n); the timer latch carries the FIRE-time
+// vector (`due_vec` latched in `tick()`) (n); the two named drift
+// fixes anchor in the lane pin (n); the 16..31 IPI -> door ty=3
+// intersection is named in the ADR (n). Pins
+// kernel/tests/r01a-host/src/r_corr_w13_self_ipi.rs; lane doc
+// docs/tracku/W13_SELF_IPI_CORR.md; sidecar
+// kernel/logs/solo-integration/corr-w13-self-ipi.cmd.txt. Decl at
+// END -- every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_corr_w13_self_ipi;

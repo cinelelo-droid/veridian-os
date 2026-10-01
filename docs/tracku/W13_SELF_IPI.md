@@ -22,8 +22,11 @@ routes its latched sends through the same injection door.
 - The guest streams past `kernel_init_freeable` -- the
   `rcu_end_inkernel_boot`/`irq_work` self-IPI park is gone; the
   run reaches `Run /init`-territory work (see "new park" below).
-- INIT/SIPI decodes park honestly: `w10 icr v=0x88500 n=1`
-  (INIT-assert, shorthand self -- SMP machinery, named parked).
+- INIT/SIPI decodes park honestly: `w10 icr v=0x88500 n=1` --
+  an INIT send (DM=5) with shorthand all-including-self (2),
+  level=0 deassert shape, trigger=1 (SMP machinery, named
+  parked). Re-aim (corr-w13-self-ipi): the earlier field
+  description was misdecoded (F-W13SIPI-REV-5).
 
 ## As built
 
@@ -36,9 +39,11 @@ routes its latched sends through the same injection door.
    the delivery mode matches: 0|1 (fixed / lowest-priority) latch
    `ipi`, 2 SMI park, 4 NMI latch, 5 INIT park, 6 SIPI park (no
    APs -- BSP only), 7 ExtINT park, 3 reserved illegal; vector<16
-   and level-triggered non-INIT shapes illegal-counted. A per-mode
-   census rides `w13 icr fx= lo= nmi= smi= init= sipi= ext= rem=
-   ill=`.
+   and level-triggered non-INIT shapes illegal-counted (each
+   malformed send counts `ill` exactly once -- the tally is a
+   partition). A per-mode census rides `w13 icr fx= lo= nmi= smi=
+   init= sipi= ext= rem= und= ill=` (`und` is the unresolved
+   cluster-model logical bucket -- corr-w13-self-ipi).
 2. **F-4 ordering, same invariant the corr lane lands on IRQ
    legs.** `linux_leg.rs` gains `enum LapicInject { Nmi,
    Timer(u8), Ipi(u8) }` -- the inject site *peeks*
@@ -76,8 +81,10 @@ routes its latched sends through the same injection door.
   level-triggered non-INIT shapes count toward `ill` (asserted
   bound, not silently accepted).
 - **Logical/cluster destination decode** is honest-but-thin: the
-  model has no LDR/DMF cluster machinery; a targeted send counts
-  when the dest byte's BSP bit is set. Named bound.
+  model has no LDR/DMF cluster machinery; a flat-model targeted
+  send counts when the dest byte's BSP bit is set, and a
+  cluster-model logical send counts `und` (destination
+  unresolved), never `rem`. Named bound.
 - **New park point (verbatim):** `Kernel panic - not syncing:
   System is deadlocked on memory` -- the guest's own OOM killer
   fires inside `call_usermodehelper_exec_async`/`kworker` (seen at

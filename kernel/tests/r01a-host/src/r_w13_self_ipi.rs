@@ -167,11 +167,17 @@ mod tests {
         assert_eq!(l.icr_tally().remote, 3);
         l.write(con::LAPIC_ICR, icr(0xe0, 0, true, 0, 0, 0, 0x02));
         assert_eq!(l.icr_tally().fixed, 3);
-        // Cluster model (DFR bits 31:28 = 0) parks the logical
-        // decode: the send resolves remote.
+        // Cluster model (DFR bits 31:28 = 0) leaves the logical
+        // decode UNRESOLVED on this flat model: the send counts
+        // `undecoded`, never `remote`.
+        // Re-aim (corr-w13-self-ipi): cluster sends are a named
+        // undecoded disposition, not remote (F-W13SIPI-REV-3) --
+        // remote stays 3, undecoded takes the send.
         l.write(con::LAPIC_DFR, 0x0000_0000);
         l.write(con::LAPIC_ICR, icr(0xe0, 0, true, 0, 0, 0, 0x02));
-        assert_eq!(l.icr_tally().remote, 4);
+        let t = l.icr_tally();
+        assert_eq!(t.remote, 3);
+        assert_eq!(t.undecoded, 1);
     }
 
     /// Delivery modes: Fixed and LowestPriority both deliver the
@@ -224,11 +230,18 @@ mod tests {
     fn level_trigger_decode() {
         let mut l = Lapic::new();
         // Fixed + trigger=1: delivered edge (spec ignores the bit)
-        // but counted as misprogrammed.
+        // and counted as misprogrammed -- the census is a
+        // partition, so it lands in `illegal` ALONE, but the
+        // spec-edge delivery still latches the vector.
+        // Re-aim (corr-w13-self-ipi): the malformed count no
+        // longer double-books `fixed` (F-W13SIPI-REV-2); the
+        // spec-edge latch is asserted instead.
         l.write(con::LAPIC_ICR, icr(0xe0, 0, false, 0, 1, 1, 0));
         let t = l.icr_tally();
-        assert_eq!(t.fixed, 1);
+        assert_eq!(t.fixed, 0);
         assert_eq!(t.illegal, 1);
+        assert_eq!(l.pending_ipi(), Some(0xe0));
+        l.take_ipi();
         // INIT assert level=1/trigger=1: the legal level send --
         // parked (no live reset) but NOT counted illegal.
         l.write(con::LAPIC_ICR, icr(0, 5, false, 1, 1, 1, 0));
@@ -307,6 +320,18 @@ mod tests {
         for needle in ["0x4016", "vector == 2", "vector < 32"] {
             assert!(run.contains(needle), "vmxrun.rs missing {needle}");
         }
+        // Re-aim (corr-w13-self-ipi): pin anchors for the two
+        // named fused-tip drift fixes (F-W13SIPI-REV-7) -- the
+        // flat-window bound stretched over the stub page and the
+        // w9 census locals moved to .bss statics.
+        assert!(
+            leg.contains("LAPIC_STUB_GPA + 0x1000"),
+            "the stub-covering gmap bound fix is gone"
+        );
+        assert!(
+            leg.contains("W9_LOGBUF_PAGE"),
+            "the w9 census .bss statics fix is gone"
+        );
     }
 
     /// Parked decodes are named -- in code (the tally fields), in the

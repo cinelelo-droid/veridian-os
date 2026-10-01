@@ -261,3 +261,32 @@ sidecar (`r_rev_w13_pic_8259`'s `stage_span 3888..3964` literal -
 the impl's honest 3969 re-aim postdates it - and
 `r_w13_self_ipi`'s END-row/END-mod asserts once this lane's row
 and decl land).
+
+## Corrective addendum (corr-w13-self-ipi)
+
+Appended by the corrective lane `corr/w13-self-ipi` (branched off
+the review head `5246ed0e9`, fused with `wave1/integration`). The
+findings above stand byte-verbatim; each is closed by a production
+or documentation fix and re-derived by the corr pin file
+(`kernel/tests/r01a-host/src/r_corr_w13_self_ipi.rs`). Lane doc:
+`docs/tracku/W13_SELF_IPI_CORR.md`.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W13SIPI-REV-1 | CLOSED | `vmm_smoke/src/boot/consumer.rs`: `pending_nmi`/`pending_ipi`/`peek_nmi`/`peek_ipi`/`take_nmi`/`take_ipi` now gate on `icr_enabled()` = (`IA32_APIC_BASE` bit 11 or the x2APIC bit the guest paired it with) AND the guest's programmed `SVR` bit 8. A disabled unit offers nothing on the peek/take surface; the latch stays latent (never cleared) and delivers on re-enable. The SVR leg keys on a *programmed* SVR -- `svr_programmed` set by an explicit MSR write or a provable nonzero stub-page value; the never-programmed fixture window reads live, matching how every pinned `Lapic::new()` drive treats the unit. `due()` keeps its stricter raw-SVR read (silicon reset shape), pin-locked by `rev_lapic_model_verified_legs`. |
+| F-W13SIPI-REV-2 | CLOSED | `note_icr` counts by defined precedence -- malformed (`illegal`) preempts every other bucket; then undecoded destination; then remote; then the DM dispatch. One send, one bucket: the per-disposition tally is a partition (`sum == seen`). The `illegal` count does not gate delivery -- a trigger-level non-INIT send still latches per spec-edge; vector<16 / reserved DM remain unlatchable. |
+| F-W13SIPI-REV-3 | CLOSED | `icr_self_targeted` now returns `IcrDest { Bsp, Remote, Undecoded }`: a DFR-cluster logical send (`dfr >> 28 != 0xf`) resolves `Undecoded` and counts the new `icr_undecoded` bucket (leg print `und=`), never `remote`. The ADR's "counted as parked" is re-aimed to the named counter. |
+| F-W13SIPI-REV-4 | CLOSED | `write(LAPIC_ICR)` stores the destination half in `icr_hi` (the MMIO ICRH fold stores it likewise); `read(LAPIC_ICR)` restores `icr_hi << 32 | (lo & !(1 << 12))` -- the pair round-trips and delivery-status bit 12 is masked RO-idle, never echoed. |
+| F-W13SIPI-REV-5 | CLOSED | `docs/tracku/W13_SELF_IPI.md` re-aimed: `v=0x88500` is described as an INIT send (DM=5) with shorthand all-including-self (2), level=0 deassert shape, trigger=1. The parked disposition was right; the field description now matches the decode. |
+| F-W13SIPI-REV-6 | CLOSED | `tick()` latches `due_vec` at fire time on both legs (TSC-deadline comparator and TMCCT debit); `due_vector`/`peek_due`/`take_due` return the latched vector. A post-fire LVTT reprogram no longer moves a pending fire. |
+| F-W13SIPI-REV-7 | CLOSED | The lane pin (`r_w13_self_ipi.rs`, `self_delivery_reaches_inject_door`) now anchors both drift fixes verbatim: `leg.contains("LAPIC_STUB_GPA + 0x1000")` and `leg.contains("W9_LOGBUF_PAGE")`. A revert trips the pin. |
+| F-W13SIPI-REV-8 | CLOSED | `docs/adr/W13_SELF_IPI.md` gains a named bound: vectors 16..31 admitted on Fixed/LowestPriority sends ride the door's `vector < 32` -> ty=3 (hardware-exception) encoding; silicon would deliver them as normal interrupts; the guest's real IPI traffic sits >= 32. |
+
+Defect pins: all eight `defect_*_w13sipi_rev*` flip green with
+zero edits to `kernel/tests/r01a-host/src/r_rev_w13_self_ipi.rs`
+and zero edits to the findings table above. Sibling drift newly
+expected-red at this head, classified in the sidecar and not
+chased: `r_rev_w10_guest_tick::rev_bookkeeping_end_and_census`
+(its `rows == 565` literal predates this row), `r_w13_self_ipi`'s
+END-row/END-mod asserts (successor append -- the
+`successor_admits` hatch convention covers it).

@@ -2350,8 +2350,11 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                     print("\n");
                     // W13 decode census — every send's disposition
                     // (delivered latch / named park / remote drop /
-                    // misprogrammed) rides the same print budget so
-                    // the log shows where each send went.
+                    // unresolved dest / misprogrammed) rides the
+                    // same print budget so the log shows where each
+                    // send went. `und` is the cluster-model logical
+                    // bucket (destination UNRESOLVED on this flat
+                    // model — corr-w13-self-ipi, F-W13SIPI-REV-3).
                     let t = lapic.icr_tally();
                     print("[vmm_smoke] w13 icr fx=");
                     print_u64(u64::from(t.fixed));
@@ -2369,6 +2372,8 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                     print_u64(u64::from(t.extint));
                     print(" rem=");
                     print_u64(u64::from(t.remote));
+                    print(" und=");
+                    print_u64(u64::from(t.undecoded));
                     print(" ill=");
                     print_u64(u64::from(t.illegal));
                     print("\n");

@@ -73,7 +73,10 @@ one function, both interfaces:
     early boot) falls back to the flat bit-0 convention the w10 run
     proved the selftest relies on (`dest8 & 1`); the fallback is
     named, not hidden. Cluster-model logical sends are a named
-    bound -- counted as parked, not decoded.
+    bound -- counted `undecoded` (the destination set is
+    UNRESOLVED on this flat model and may well carry the BSP's
+    cluster bit), never `remote`. Re-aim (corr-w13-self-ipi):
+    was "counted as parked" with no counter (F-W13SIPI-REV-3).
   - `dest8 == 0` (empty mask) is counted dropped -- the w10
     `|| icrh == 0` clause let a send to nobody land on self.
 - **Delivery modes.**
@@ -104,7 +107,34 @@ one function, both interfaces:
   are send edges; Fixed/NMI/INIT-deassert are spec-edge). Level
   (trigger=1) applies only to INIT-assert -- decoded into the record,
   modeled as the named park above. Trigger=1 on non-INIT sends is a
-  misprogrammed shape: delivered as spec-ignored edge but counted.
+  misprogrammed shape: delivered as spec-ignored edge but counted
+  `illegal` -- and ONLY there: the disposition tally is a
+  partition (malformed > undecoded > remote > mode dispatch;
+  re-aim corr-w13-self-ipi, F-W13SIPI-REV-2).
+- **Enable gates on the ICR surface.** The latch peeks/takes
+  honor the enables `due()` enforces on the timer latch:
+  `IA32_APIC_BASE` bit 11 -- or the x2APIC bit the guest paired
+  it with (an EN=0/EXTD=1 store is a silicon-illegal combination
+  the model carries verbatim but reads as live for the ICR door)
+  -- plus the guest's *programmed* `SVR` bit 8. The SVR leg keys
+  on the guest's own program (an explicit MSR write, or a nonzero
+  stub-page value the poller can prove; an all-zero page is
+  indistinguishable from never-programmed): the never-programmed
+  fixture window reads live, an explicit disable closes the
+  surface without clearing the latch. Re-aim
+  (corr-w13-self-ipi, F-W13SIPI-REV-1).
+- **ICR read-back.** The 0x830 store keeps both halves (lo in the
+  reg file, hi in `icr_hi`); a read restores `icr_hi << 32 | lo`
+  with delivery-status bit 12 masked RO-idle -- stored, never
+  echoed (corr-w13-self-ipi, F-W13SIPI-REV-4).
+- **Vectors 16..31 on the inject door.** The decode admits
+  Fixed/LowestPriority IPI vectors 16..31 (only vector < 16 is
+  the hw programming error); the shared `vm_inject_interrupt`
+  door encodes `vector < 32` as ty=3 -- the hardware-exception
+  class -- while silicon would deliver a 16..31 IPI as a normal
+  interrupt. The intersection is named here: on this model those
+  vectors ride ty=3; the guest's real IPI traffic sits at >=32.
+  Re-aim (corr-w13-self-ipi, F-W13SIPI-REV-8).
 - **Consume ordering (F-4).** The leg's want_vector chain moves to
   peek -> inject -> consume-on-ok: `lapic.due()`/`peek_ipi()`/
   `nmi_pending()` decide the vector; `vm_inject_interrupt` runs;
@@ -116,10 +146,12 @@ one function, both interfaces:
   the calls move behind the commit leg, they are not renamed.
 - **Census.** `icr_tally()` exposes
   `(seen, fixed, lowest, nmi, parked_smi/init/sipi/extint, remote,
-  illegal, last)`; the leg prints a `w13 icr` decode line (mode +
-  disposition) beside the existing `w10 icr v=` line -- the serial
-  evidence now shows *which* delivery mode each send carried and
-  where it went, not just that a send arrived.
+  undecoded, illegal, last)`; the leg prints a `w13 icr` decode
+  line (mode + disposition) beside the existing `w10 icr v=` line
+  -- the serial evidence now shows *which* delivery mode each
+  send carried and where it went, not just that a send arrived.
+  The tally is a partition: every send lands in exactly one
+  bucket (corr-w13-self-ipi, F-W13SIPI-REV-2).
 
 ### 2. Carried bounds (unchanged, named)
 
@@ -134,7 +166,9 @@ one function, both interfaces:
   in-service bit to retire; `local IPI:TIMEOUT` does not depend on
   EOI delivery.
 - **Delivery-status bit (ICR.12).** Always reads idle -- the model
-  has no in-flight state to report.
+  has no in-flight state to report; the mask is applied on read
+  (the stored bit is kept verbatim, never echoed).
+  Re-aim (corr-w13-self-ipi, F-W13SIPI-REV-4).
 
 ### 3. Parked items (named, not dropped silently)
 
@@ -144,8 +178,9 @@ one function, both interfaces:
 - SMI -- no SMM model.
 - ExtINT delivery -- needs the i8259 PIC vector path (PIC is
   log-only); the LINT-wiring state is read, the delivery parked.
-- Cluster-model logical destination decode -- flat model only; DFR
-  cluster sends are counted parked.
+- Cluster-model logical destination decode -- flat model only;
+  DFR cluster sends count `undecoded` (unresolved destination),
+  never `remote` (re-aim corr-w13-self-ipi, F-W13SIPI-REV-3).
 - x2APIC logical cluster/mask formula -- the guest declines x2APIC
   (`IRQ remapping doesn't support X2APIC mode`), so the xAPIC flat
   path is the live one; the x2APIC MSR write to `LAPIC_ICR` shares
