@@ -11,7 +11,7 @@
 //! The w15 census arms instrument the honest frontier: a
 //! kernel-high discriminator (`0xFFFF_8000_0000_0000`) gates
 //! userspace counting (early-boot low RIPs are the decompressor, not
-//! ring 3), an init-band counter `[0x40_0000, 0x4B_6000)` covers the
+//! ring 3), an init-band counter `[0x40_0000, 0x4B_8000)` covers the
 //! ELF's PT_LOAD extent, and first/last user-RIP latches record the
 //! crossing if it ever happens. The pid-1 probe (`w15_pid1_census`)
 //! reads the guest's task list off the exported `init_task`
@@ -175,7 +175,7 @@ mod tests {
             "w15_last_user_rip",
             "w15_post_streak",
             "0xFFFF_8000_0000_0000",
-            "0x40_0000..0x4B_6000",
+            "0x40_0000..0x4B_8000", /* Re-aim (corr-w15-init-runs): 0x4B_6000 -> 0x4B_8000, the band widened to the page-rounded PT_LOAD extent (F-2) */
             "[vmm_smoke] w15 userspace: rip=",
             "[vmm_smoke] w15 post-userspace bound: ",
             "[vmm_smoke] w15 done: kernel_hi=",
@@ -307,7 +307,7 @@ mod tests {
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
             rows,
-            602, /* Re-aim (w15-init-runs): TRACK-U +1 END row at lane tip (rebased onto 220ecf982: base 601 + this row) */
+            605, /* Re-aim (corr-w15-init-runs): 602 -> 605 (audit-merge-13-w1 + rev-w15-init-runs + this corr END row fused) */
             "TRACK-U row census drifted"
         );
     }

@@ -31,9 +31,9 @@ VERDICT:  BOUNDED-ADVANCED -- the kernel_init -> userspace
         `Run /init as init process` + first ring-3 exits
         (`w15 userspace: rip=0x402f02`, inside init's PT_LOAD
         band), init's first user-stack demand fault
-        (`CR2=0x7ffe65d09ff8` = rsp-8) enters `error_entry` on
+        (`CR2=0x7ffdcebf7ff8` = rsp-8) enters `error_entry` on
         a stack the #DF dump shows as the USER VA
-        `0x7ffe65d0a000` -> #DF -> `Fatal exception in
+        `0x7ffdcebf8000` -> #DF -> `Fatal exception in
         interrupt` panic. That is the first exception delivery
         the guest ever made; the TSS/IST/cpu_entry_area path
         misdelivers and is parked verbatim as the next lane's
@@ -50,7 +50,7 @@ SCOPE
    pt_regs `cs == 0x33` userspace verdict); census arms
    `w15_kernel_hi` (>= 0xFFFF_8000_0000_0000 discriminator),
    `w15_user_exits`, `w15_init_exits` (init band
-   [0x40_0000, 0x4B_6000) = the ELF's PT_LOAD extent),
+   [0x40_0000, 0x4B_8000) covers the ELF's PT_LOAD extent),
    `w15_first_user_rip`/`w15_last_user_rip` latches,
    `w15_post_streak` (8192-kernel-exit post-userspace bound --
    the panic spin alternates RIPs and evades the tight-loop

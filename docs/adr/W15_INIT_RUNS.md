@@ -26,11 +26,13 @@ Userspace counting is gated on RIP >= `0xFFFF_8000_0000_0000`
 first -- the guest's early boot ran decompressor code at low RIPs
 in ring 0 and earlycon prints make spurious low exits; only after
 the kernel-linear top is seen does a low-RIP exit mean ring 3.
-The init band `[0x40_0000, 0x4B_6000)` is sized to the committed
-init ELF's PT_LOAD extent (entry `0x401780` is inside it) rather
-than the whole userspace range -- a narrower, falsifiable
-"init ran" signal than "any userspace ran". First/last RIP
-latches record the exact crossing point on first entry.
+The init band `[0x40_0000, 0x4B_8000)` covers the committed
+init ELF's PT_LOAD extent (the extent ends `0x4b7268`; the bound
+is the extent rounded up to a page; entry `0x401780` is inside
+it) rather than the whole userspace range -- a narrower,
+falsifiable "init ran" signal than "any userspace ran".
+First/last RIP latches record the exact crossing point on first
+entry.
 
 ### The pid-1 park probe (task-struct census)
 
@@ -93,12 +95,12 @@ pretends the barrier completed.
   (`tmict` latched, `pending` never sets; `pit_edges=0`,
   `ioapic_delivered=0`, `hpet_fired=0` for the whole run).
   `rodata=off` routes around; the underlying IRQ-delivery gap
-  stays parked for that lane. Verbatim stack, probe run:
-  `pid1: state=0x2 on_cpu=0x0 stack=0xffffc90000008000
-  sp=0xffffc9000000bd48`; chain `schedule -> schedule_timeout ->
-  wait_for_completion(0x824c87c8) -> rcu_barrier(0x8113fca5)
-  -> kernel_init(0x819d51bb callsite) -> kthread runner
-  (0x8105038f) -> fork tail (0x810026bb)`; `ptregs cs=0x0`.
+  stays parked for that lane. Probe-run stack -- asserted,
+  not re-derivable (the probe log is not committed): `pid1:
+  state=0x2 on_cpu=0x0`, `ptregs cs=0x0`; the resolved frame
+  chain `schedule -> schedule_timeout -> wait_for_completion ->
+  rcu_barrier -> kernel_init -> kthread runner -> fork tail`
+  names the park site off the image's `__ksymtab`/`.orc_unwind`.
 - **First-userspace evidence instrument** -- kept the
   `cs == 0x33` stack-top pt_regs check; on the probe park it read
   `cs=0x0 ip=0x0` (kernel-thread skeleton frame, exec never
@@ -109,9 +111,9 @@ pretends the barrier completed.
   -- `rodata=off` worked: `Run /init as init process` printed and
   ring 3 ran (`w15 userspace: rip=0x402f02`, then `0x401f85`,
   `0x401fe6`, ... inside the init ELF). init's first user-stack
-  demand fault (`CR2=0x7ffe65d09ff8` = `rsp-8`, an ordinary
+  demand fault (`CR2=0x7ffdcebf7ff8` = `rsp-8`, an ordinary
   missing-page push) never returns: the #DF dump shows
-  `RSP=0x7ffe65d0a000` -- a **user** VA -- inside `error_entry`,
+  `RSP=0x7ffdcebf8000` -- a **user** VA -- inside `error_entry`,
   meaning the CPU entered the #PF handler on a stack that wasn't
   the mapped kernel/entry stack (TSS.RSP0 or the PTI
   `cpu_entry_area` IST trampoline delivered a user VA, or the
@@ -122,7 +124,7 @@ pretends the barrier completed.
   and misdelivers; which side (guest TSS contents vs VMM-visible
   entry path) is the sibling lane's forensic. Verbatim guest
   dump: `PID: 1 Comm: init`, `RIP: error_entry+0x17`,
-  `CR2=0x7ffe65d09ff8`, trace `asm_exc_page_fault -> error_entry
+  `CR2=0x7ffdcebf7ff8`, trace `asm_exc_page_fault -> error_entry
   -> <#DF>`. Parked verbatim.
 - **Post-userspace bound** -- the panic's serial-flush spin
   alternates RIPs, evading the w9 tight-loop bound; the run adds

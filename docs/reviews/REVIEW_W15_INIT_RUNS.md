@@ -268,3 +268,27 @@ Review files only: this doc,
 sorted MODS/ROWS admits), TRACK-U `| w15-init-runs-rev |` END
 row, `kernel/logs/solo-integration/rev-w15-init-runs.cmd.txt`.
 Zero bytes outside scope.
+
+## Corrective addendum (corr-w15-init-runs)
+
+The corrective lane `corr/w15-init-runs` (branched off this
+review's head `a12049c01`, fused with the `wave1/integration`
+tip `6d89fdd6f` OURS-additive) lands the fix each defect pin
+names -- all five `defect_*_w15ir_rev*` pins assert the correct
+state and flip green with zero edits to this file's findings or
+the review pin file.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W15IR-REV-1 | CLOSED | every doc-side crash literal now quotes the committed dump `0x7ffdcebf8000`/`0x7ffdcebf7ff8` -- the pre-rebase draw has zero hits in the ADR, lane doc, impl sidecar and TRACK-U; this row's own finding text is scoped (names the `0x7ffe..` family) rather than re-quoted |
+| F-W15IR-REV-2 | CLOSED | the init band widened to `[0x40_0000, 0x4B_8000)` -- the ELF's PT_LOAD extent ends `0x4b7268` and the bound is the extent rounded up to a page; leg literal, impl pin arm (tagged re-aim), ADR, lane doc, sidecar and TRACK-U all carry `0x4B_8000`; `r_corr_w15_init_runs` re-parses the committed cpio's phdrs to prove coverage |
+| F-W15IR-REV-3 | CLOSED | scoped honestly: no probe log is committed and a rerun cannot re-derive ASLR-drawn addresses, so the ADR drops the verbatim `sp`/callsite literals and flags the stack asserted-not-re-derivable; the lane doc carries the same provenance note; the semantic park claim (state=0x2, on_cpu=0, ptregs cs=0x0, named frames) survives |
+| F-W15IR-REV-4 | CLOSED | the census RIP read is `if let Ok(rip15) = vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP)` -- a failed read skips the classification arms (exit still counted, nothing classified); `unwrap_or(0)` is gone, rip=0 is never synthesized |
+| F-W15IR-REV-5 | CLOSED | the frame walk is gated `while on_cpu == 0` and the code names the switch-out staleness in the comment; the `unwrap_or(u64::MAX)` on the `on_cpu` read also lands under the gate |
+
+Defect pins: `defect_m_w15ir_rev1_stale_crash_addresses`,
+`defect_m_w15ir_rev2_init_band_covers_full_extent`,
+`defect_n_w15ir_rev3_probe_park_evidence_committed`,
+`defect_n_w15ir_rev4_rip_read_error_skips_census`,
+`defect_n_w15ir_rev5_running_sp_scan_gated` -- green on the corr
+tree via the artifact fixes above.

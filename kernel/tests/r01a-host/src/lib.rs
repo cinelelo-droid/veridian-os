@@ -11559,6 +11559,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w14_virtio_blk_e2e", /* Re-aim (corr-w14-virtio-blk-e2e): corr pin mod admitted sorted */
         "r_corr_w14_virtio_msix", /* Re-aim (corr-w14-virtio-msix): corr pin mod admitted sorted */
         "r_corr_w15_halt_wake", /* Re-aim (corr-w15-halt-wake): corr pin mod admitted sorted */
+        "r_corr_w15_init_runs", /* Re-aim (corr-w15-init-runs): corr pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
         "r_corr_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): corr pin mod admitted sorted */
@@ -12377,6 +12378,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w14-virtio-blk-e2e |", /* Re-aim (corr-w14-virtio-blk-e2e): corr ledger row admitted sorted */
         "| corr-w14-virtio-msix |", /* Re-aim (corr-w14-virtio-msix): corr ledger row admitted sorted */
         "| corr-w15-halt-wake |", /* Re-aim (corr-w15-halt-wake): corr ledger row admitted sorted */
+        "| corr-w15-init-runs |", /* Re-aim (corr-w15-init-runs): corr ledger row admitted sorted */
         "| corr-w2-choreo-pool-headroom |", /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */
         "| corr-w2-i3b-kvm-intel |", /* Re-aim (corr-w2-i3b-kvm-intel): corr ledger row admitted sorted */
         // Re-aim (corr-w2-sharedframe-d1): this lane's ledger row admitted sorted.
@@ -16884,9 +16886,25 @@ pub mod r_rev_ipc_fase6;
 pub mod r_corr_ipc_fase6;
 
 
-
-
-
+// --- rev-w14-virtio-blk-e2e: the hostile independent review of
+// w14-virtio-blk-e2e (PR #180) -- REVISE 0c/1M/0m/3n. The model
+// side re-derives SOUND (zero new device-model bytes; the merged
+// w11 VirtioBlk honors notify, chain walk, direction gates,
+// status byte, FLUSH, IOERR-as-completion, EVENT_IDX
+// suppression -- all re-driven host-side), but the carrier
+// evidence log was never committed (`.gitignore`'s `*.log` keeps
+// it out; the lane's own carrier_log_verbatim panics on a clean
+// checkout), the census carries two structurally dead fields
+// (wsec, other), the EVENT_IDX suppression is claimed but
+// unpinned, and the "12 tests all driving" + unchanged-surface
+// claims overstate what the pins assert. Pin file
+// kernel/tests/r01a-host/src/r_rev_w14_virtio_blk_e2e.rs; review
+// doc docs/reviews/REVIEW_W14_VIRTIO_BLK_E2E.md; sidecar
+// kernel/logs/solo-integration/rev-w14-virtio-blk-e2e.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w14-virtio-blk-e2e):
+// this lane's END decl */
+pub mod r_rev_w14_virtio_blk_e2e;
 // --- w14-virtio-blk-e2e: the honest end-to-end virtio-blk datapath
 // -- the guest's virtio_blk driver binds after pci-hostbridge
 // enumeration, configures the split-ring requestq (driver-set
@@ -16908,26 +16926,6 @@ pub mod r_corr_ipc_fase6;
 // successor_admits hatch. /* Re-aim (w14-virtio-blk-e2e):
 // this lane's END decl */
 pub mod r_w14_virtio_blk_e2e;
-
-// --- rev-w14-virtio-blk-e2e: the hostile independent review of
-// w14-virtio-blk-e2e (PR #180) -- REVISE 0c/1M/0m/3n. The model
-// side re-derives SOUND (zero new device-model bytes; the merged
-// w11 VirtioBlk honors notify, chain walk, direction gates,
-// status byte, FLUSH, IOERR-as-completion, EVENT_IDX
-// suppression -- all re-driven host-side), but the carrier
-// evidence log was never committed (`.gitignore`'s `*.log` keeps
-// it out; the lane's own carrier_log_verbatim panics on a clean
-// checkout), the census carries two structurally dead fields
-// (wsec, other), the EVENT_IDX suppression is claimed but
-// unpinned, and the "12 tests all driving" + unchanged-surface
-// claims overstate what the pins assert. Pin file
-// kernel/tests/r01a-host/src/r_rev_w14_virtio_blk_e2e.rs; review
-// doc docs/reviews/REVIEW_W14_VIRTIO_BLK_E2E.md; sidecar
-// kernel/logs/solo-integration/rev-w14-virtio-blk-e2e.cmd.txt.
-// Decl at END -- every prior END-reaching reader carries the
-// successor_admits hatch. /* Re-aim (rev-w14-virtio-blk-e2e):
-// this lane's END decl */
-pub mod r_rev_w14_virtio_blk_e2e;
 
 // --- corr-w14-virtio-blk-e2e: the corrective lane closing all
 // four findings of `rev-w14-virtio-blk-e2e` (PR #181) -- the
@@ -17104,8 +17102,6 @@ pub mod r_rev_w15_halt_wake;
 // successor_admits hatch. /* Re-aim (corr-w15-halt-wake):
 // this lane's END decl */
 pub mod r_corr_w15_halt_wake;
-
-
 // `r_w15_init_runs` -- lane w15-init-runs: the flagship e2e leg --
 // the Alpine guest's initramfs `/init` execs as the first real
 // userspace process. The committed cpio already carries
@@ -17155,3 +17151,26 @@ pub mod r_w15_init_runs;
 // successor_admits hatch. /* Re-aim (rev-w15-init-runs):
 // this lane's END decl */
 pub mod r_rev_w15_init_runs;
+
+// Lane corr-w15-init-runs: corrective pass closing all five
+// findings of rev-w15-init-runs (REVISE 0c/0M/2m/3n on impl PR
+// #189 / review PR #193). F-1: every doc-side crash literal now
+// quotes the committed dump values 0x7ffdcebf8000/0x7ffdcebf7ff8
+// (the pre-rebase draw is gone from ADR, lane doc, sidecar and
+// TRACK-U; the review row's finding text is scoped, not
+// re-quoted). F-2: the init band widened to [0x40_0000, 0x4B_8000)
+// -- the page-rounded bound covers the ELF's whole PT_LOAD
+// extent (ends 0x4b7268). F-3: the probe-run park is scoped
+// asserted-not-re-derivable (no probe log is committed; the
+// ASLR-drawn verbatim numbers are dropped, the frame names
+// stay). F-4: the census RIP read is `if let Ok(rip15)` -- a
+// failed read skips the classification arms, it never
+// synthesizes rip=0 into the user bucket. F-5: the frame walk
+// is gated `on_cpu == 0` and names the switch-out staleness.
+// Pin file kernel/tests/r01a-host/src/r_corr_w15_init_runs.rs;
+// corr doc docs/tracku/W15_CORR_INIT_RUNS.md; sidecar
+// kernel/logs/solo-integration/corr-w15-init-runs.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w15-init-runs):
+// this lane's END decl */
+pub mod r_corr_w15_init_runs;
