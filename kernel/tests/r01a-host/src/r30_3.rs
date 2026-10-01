@@ -465,7 +465,7 @@ mod tests {
     #[test]
     fn initrd_placement_rule() {
         let initrd_len = initrd().len() as u64;
-        assert_eq!(initrd_len, 817_664, "checked-in initramfs.cpio size");
+        assert_eq!(initrd_len, 817_808, "checked-in initramfs.cpio size" /* Re-aim (w15-initramfs-console): 817_664 -> 817_808 — the cpio gains the /dev node roster (init bytes byte-identical) */);
         let gpa = boot::initrd_gpa(RAM_SIZE, initrd_len).unwrap();
         assert_eq!(gpa, 0x07F3_8000, "top-of-RAM 4K-aligned down");
         // Fits the payload's bound, clears the kernel image, and the
