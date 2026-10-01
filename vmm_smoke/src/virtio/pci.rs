@@ -36,6 +36,7 @@
 // and under `crate::vmm_virtio` in the host pin suite.
 use super::guestmem::{GuestMem, MemError};
 use super::queue::{AvailChain, QueueFeatures, QueueLayout, SplitQueue, ValidatedDesc, VirtqError};
+use core::cell::Cell;
 
 /// virtio PCI vendor id.
 pub const PCI_VENDOR_VIRTIO: u16 = 0x1AF4;
@@ -346,6 +347,13 @@ impl QueueSlot {
             engine: None,
         }
     }
+
+    /// The queue's programmed MSI-X vector -- `MSIX_VECTOR_NONE`
+    /// until the driver assigns one (W14: the leg's vector-
+    /// assignment census reads it).
+    pub fn msix_vector(&self) -> u16 {
+        self.msix_vector
+    }
 }
 
 /// The virtio-pci device-model core. `NQ` is the queue count; device
@@ -379,6 +387,12 @@ pub struct VirtioPciDevice<'a, const NQ: usize> {
     isr: u8,
     device_cfg: &'a [u8],
     ram_len: u64,
+    /// W14 census: MSI-X table-entry reads the model performed
+    /// (one per `msix_decide` consult -- the honest read side of
+    /// the RAM-backed table) and PBA bits latched on masked
+    /// decisions. `Cell` because the table read runs under `&self`.
+    msix_tbl_rd: Cell<u64>,
+    msix_pba_set: Cell<u64>,
 }
 
 impl<'a, const NQ: usize> VirtioPciDevice<'a, NQ> {
@@ -503,6 +517,8 @@ impl<'a, const NQ: usize> VirtioPciDevice<'a, NQ> {
             isr: 0,
             device_cfg,
             ram_len,
+            msix_tbl_rd: Cell::new(0),
+            msix_pba_set: Cell::new(0),
         }
     }
 
@@ -1276,12 +1292,14 @@ impl<'a, const NQ: usize> VirtioPciDevice<'a, NQ> {
     // ── MSI-X (P31-R3 — lazy, RAM-backed, mask-aware) ───────────────
 
     /// Read MSI-X table entry `vector` from guest RAM —
-    /// `{addr, data, ctrl}`.
+    /// `{addr, data, ctrl}`. W14: counted -- this is the device's
+    /// own read of the table, the rd side of the leg's census.
     pub fn msix_table_entry(
         &self,
         mem: &GuestMem,
         vector: u16,
     ) -> Result<(u64, u32, u32), VirtioPciError> {
+        self.msix_tbl_rd.set(self.msix_tbl_rd.get() + 1);
         let gpa = self.msix_table_gpa() + u64::from(vector) * 16;
         let lo = mem
             .read_obj_unaligned::<u32>(gpa)
@@ -1299,7 +1317,9 @@ impl<'a, const NQ: usize> VirtioPciDevice<'a, NQ> {
     }
 
     /// Set a PBA bit in guest RAM (masked-injection record).
+    /// W14: counted -- the masked-injection ledger.
     fn set_pba_bit(&self, mem: &mut GuestMem, vector: u16) -> Result<(), VirtioPciError> {
+        self.msix_pba_set.set(self.msix_pba_set.get() + 1);
         let gpa = self.msix_pba_gpa() + u64::from(vector) / 8;
         let cur = mem
             .read_obj_unaligned::<u8>(gpa)
@@ -1371,6 +1391,18 @@ impl<'a, const NQ: usize> VirtioPciDevice<'a, NQ> {
     ) -> Result<InjectDecision, VirtioPciError> {
         self.isr |= ISR_CONFIG;
         self.msix_decide(mem, self.msix_config_vector)
+    }
+
+    /// The config-change MSI-X vector -- `MSIX_VECTOR_NONE` until
+    /// the driver assigns one (W14 vector-assignment census).
+    pub fn msix_config_vector(&self) -> u16 {
+        self.msix_config_vector
+    }
+
+    /// W14 model-side census: `(table-entry reads, PBA latches)` --
+    /// the rd side of the table and the masked-injection record.
+    pub fn msix_census(&self) -> (u64, u64) {
+        (self.msix_tbl_rd.get(), self.msix_pba_set.get())
     }
 }
 

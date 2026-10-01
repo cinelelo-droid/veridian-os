@@ -1,7 +1,7 @@
-//! IPC Fase 0 + Fase 1 + Fase 2 + Fase 3 + Fase 5 — executable formal
-//! model of the VeridianOS IPC wait lifecycle (ADRs
+//! IPC Fase 0 + Fase 1 + Fase 2 + Fase 3 + Fase 4 + Fase 5 + Fase 6 —
+//! executable formal model of the VeridianOS IPC wait lifecycle (ADRs
 //! `docs/adr/IPC-FASE0.md`, `IPC-FASE1.md`, `IPC-FASE2.md`,
-//! `IPC-FASE3.md`, `IPC-FASE5.md`).
+//! `IPC-FASE3.md`, `IPC-FASE4.md`, `IPC-FASE5.md`, `IPC-FASE6.md`).
 //!
 //! Reduced configuration (per the program spec): **3 TCB slots** with
 //! index+generation recycling, **2 endpoints**, **1 notification**. The
@@ -46,12 +46,26 @@
 //! | drain consult `deadline <= now` (Fase 5)           | `TimerFire`'s deadline gate + `Event::TimerFire{at}` + I10 |
 //! | "never park on a lapsed wait" (Fase 5)             | I11 |
 //! | `SYS_WAIT` refusing R15≠0 (Fase 5)                 | the `deadline.is_none()` gate on `Obj::Notif` attempts |
+//! | ordered delivery under `pi-inheritance-order` (Fase 6) | unmodelled — see below |
 //!
 //! The modeled locks are exactly the production order `CAP_SPACE ->
 //! THREADS[i]`: every action names the locks its hold takes; while a
 //! multi-step hold (commit window, destroy drain) is open, only
 //! actions whose lock set is disjoint may interpose — the same
 //! freedom the real scheduler has.
+//!
+//! Selection order is deliberately unmodelled (IPC Fase 6): the pop
+//! arm names the FIRST live waiter as the canonical representative of
+//! "a deliverable waiter". Under `pi-inheritance-order` production may
+//! deliver any live waiter (by `effective_priority`), but every
+//! invariant quantifies over the wait lifecycle — binding, generation,
+//! per-instance flags, deposit-commit, purge — never over which waiter
+//! the selection picked, so ordered delivery introduces no transition
+//! this model does not already enumerate. Priorities are likewise
+//! unmodelled. The try_lock-abort outcome -- a caller parked while
+//! live opposite-side peers stay queued on both endpoint queues -- is
+//! likewise unmodelled: the bind arms fire only when `first_live_*`
+//! returns `None` (see `model.rs` ## Selection order).
 //!
 //! Later phases extend this file (new states, new actions, new
 //! invariants) — see ADR §Decisão item 6.

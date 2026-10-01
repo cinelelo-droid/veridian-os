@@ -307,6 +307,15 @@ impl IpcEndpoint {
     /// `THREADS[a] ⇄ THREADS[b]` cycle. Every read below is `try_lock` —
     /// contention fails the selection (`None`) and the caller falls back
     /// to the slowpath, matching the six neighbouring fastpath sites.
+    ///
+    /// Best-effort (IPC Fase 6): the walk is O(queue length) — one
+    /// `try_lock` per node — and a single contended node aborts the
+    /// whole selection, even a node it would itself skip. The
+    /// `effective_priority` values compared are read per-node at
+    /// different instants and recompute only on the closed D4 event
+    /// set, so a successful pick orders over observed, possibly
+    /// bounded-stale values — a scheduling hint, never a real-time
+    /// guarantee.
     #[cfg(feature = "pi-inheritance-order")]
     fn select_max_effective(head: Option<usize>, self_handle: ObjectHandle) -> Option<usize> {
         let mut best: Option<(usize, u8)> = None;
@@ -411,6 +420,8 @@ impl IpcEndpoint {
         // C2-D5 (feature `pi-inheritance-order`): delivery selection picks
         // the highest-effective live waiter (FIFO tie-break); the queue
         // stays FIFO-linked and removal reuses remove_from_queue.
+        // Best-effort (IPC Fase 6): a contended node anywhere in the O(n)
+        // scan fails this pop outright — never a silent FIFO degrade.
         #[cfg(feature = "pi-inheritance-order")]
         {
             let idx = Self::select_max_effective(self.send_head, self.self_handle)?;
@@ -640,6 +651,8 @@ impl IpcEndpoint {
         // C2-D5 (feature `pi-inheritance-order`): delivery selection picks
         // the highest-effective live receiver (FIFO tie-break); the queue
         // stays FIFO-linked and removal reuses remove_from_queue.
+        // Best-effort (IPC Fase 6): a contended node anywhere in the O(n)
+        // scan fails this pop outright — never a silent FIFO degrade.
         #[cfg(feature = "pi-inheritance-order")]
         {
             let idx = Self::select_max_effective(self.recv_head, self.self_handle)?;
@@ -788,6 +801,12 @@ impl IpcEndpoint {
     /// TCB field. A space-level checked op consults the candidate's
     /// declared receive window BEFORE the real pop, inside the same
     /// `CAP_SPACE` hold, so a refused window never moves the receiver.
+    /// Under `pi-inheritance-order` the candidate is the ordered pick
+    /// via the same abortable `select_recv_ordered` scan -- a contended
+    /// node anywhere aborts the consult to `None` even with live
+    /// receivers queued, so the window veto silently skips that
+    /// attempt (the commit-leg `WindowRefused` recheck backstops the
+    /// window rule).
     pub(crate) fn peek_recv_candidate(&self) -> Option<usize> {
         #[cfg(feature = "pi-inheritance-order")]
         {
@@ -826,7 +845,11 @@ impl IpcEndpoint {
     /// `pop_send` would choose next — the first deliverable sender —
     /// used by a receiver's window-fit loop to skip (and wake with
     /// `SYS_ERR_IPC_NO_RECV_SLOTS`) the senders its declared window
-    /// cannot hold before the real receive pops one.
+    /// cannot hold before the real receive pops one. Under
+    /// `pi-inheritance-order` the candidate is the ordered pick via
+    /// the same abortable `select_send_ordered` scan -- a contended
+    /// node anywhere aborts the consult to `None` even with live
+    /// senders queued.
     pub(crate) fn peek_send_candidate(&self) -> Option<usize> {
         #[cfg(feature = "pi-inheritance-order")]
         {

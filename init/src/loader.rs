@@ -2438,6 +2438,12 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // USERFAULT park root cause) -- demand 87 (78 PT_LOAD +
         // 8 stack + DDENV), band 3888..3975 inside the same fence
         // headroom (3975..4096).
+        // Re-aim (w14-virtio-msix): the LAPIC MSI-write sink +
+        // leg census (W14Msix poll-diff, cfg-field classification,
+        // deliver funnel, done lines) grew the ELF one more
+        // PT_LOAD page -- re-measured demand on the built union
+        // ELF: 88 (79 PT_LOAD + 8 stack + DDENV), band 3888..3976
+        // inside the same fence headroom (3976..4096).
         // Re-aim (corr-w14-virtio-blk-e2e): the union ELF re-measured
         // one PT_LOAD page over the w14 aim (the merged census/leg
         // rodata crossed a page boundary at the fused tip) -- demand

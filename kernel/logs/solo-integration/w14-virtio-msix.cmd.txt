@@ -1,0 +1,160 @@
+TIMESTAMP: 2026-10-01T13:05Z
+RUNNER:   tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+        --cpu host --smp 1 --memory 768 --release
+        --run-root /tmp/w14-msix-run
+        --log kernel/logs/w14-virtio-msix/carrier-release.host-smp1-m768.log
+BASE:    origin/wave1/integration e42c2a603
+BRANCH:   feat/w14-virtio-msix
+COMMITS:  (see git log feat/w14-virtio-msix)
+VERDICT:  DONE -- the virtio MSI-X delivery path is closed
+        honest end-to-end. The merged models already carried
+        the surface (cap 0x11 at 0x40, table/PBA out of BAR3,
+        InjectDecision outcomes, BAR3 pin pages in the flat
+        window); the unclosed leg was delivery -- every service
+        loop injected `data as u8` verbatim with `addr`
+        ignored. `con::Lapic` gained `msi_write(addr, data)`
+        -> MsiOutcome -- the DMA-write window
+        `addr[31:20]==0xFEE` decode over the shared
+        `dest_targeted` physical/logical arms, partition census
+        (nonapic / illegal / undecoded / remote / parked /
+        latched; DM=6 SIPI illegal for MSI, level-trigger on
+        non-INIT malformed), the latch latent under a disabled
+        unit per F-W13SIPI-REV-1 -- plus `take_ipi_kind()`
+        reporting `IpiSrc::{Icr,Msi}` so the drain counts MSI
+        vectors apart from ICR self-IPIs. The leg gained the
+        `W14Msix` per-function census (cfg rd/wr, BAR
+        probe/commit, cap writes, vector-assignment
+        transitions, poll-diffed table/PBA writes -- the
+        pinned BAR3 page is committed guest RAM so the diff is
+        the honest wr evidence -- the model's own
+        msix_tbl_rd/msix_pba_set ledger, decision outcomes,
+        sink dispositions), `w14_deliver` routing every
+        `Inject{addr,data}` through the sink, `w14_poll` on
+        every serviced exit, and the `w14 <dev> done:` +
+        `w14 done: msi_delivered=` census lines. Guest
+        `pci 0000:`-class bind prints parked verbatim --
+        virtio binds depend on the guest .config/drivers
+        (virtio-pci built-in in the shipped bzImage) and init
+        reaching do_initcalls; not fabricatable.
+
+SCOPE
+ - vmm_smoke/src/boot/consumer.rs: `MsiOutcome`, `MsiTally`,
+  `IpiSrc`, `msi_write`, `msi_tally`, `take_ipi_kind`,
+  `ipi_from_msi` + `msi_*` counters, `dest_targeted` extracted
+  from `icr_self_targeted` (physical/logical decode unchanged,
+  shared by both surfaces).
+ - vmm_smoke/src/virtio/pci.rs: `QueueSlot::msix_vector()`,
+  `msix_config_vector()`, `msix_census()` + `msix_tbl_rd`/
+  `msix_pba_set` Cell counters.
+ - vmm_smoke/src/linux_leg.rs: `W14Msix` census, `w14_deliver`,
+  `w14_poll`, `w14_cfg_field`, `w14_msix_done`; service fns take
+  `lapic` + census in place of `vm_cptr` (7 call sites); cfg-arm
+  bumps at the 6 dispatch arms; `take_ipi_kind` at the drain;
+  `w14 <dev> done:` / `w14 done:` lines.
+ - .gitignore: `!kernel/logs/w14-virtio-msix/**/*.log` negation.
+ - docs/adr/W14_VIRTIO_MSIX.md (new): mechanism decision,
+  alternatives, parked items.
+ - docs/tracku/W14_VIRTIO_MSIX.md (new): lane doc + evidence
+  verbatim.
+ - kernel/tests/r01a-host/src/r_w14_virtio_msix.rs (new): 15
+  pins -- cap chain + BIR/table-size, BAR probe sizing, table
+  roundtrip + model census, masked->PBA, decision gating,
+  vector fields, sink partition + attribution + latent +
+  x2APIC forms, raise-to-sink end-to-end, leg wiring anchors,
+  docs, bookkeeping.
+ - kernel/tests/r01a-host/src/lib.rs: sorted MODS insert after
+  `r_w14_userfault_thread7`, sorted ROWS insert after
+  `| w14-userfault-thread7-rev |`, `pub mod
+  r_w14_virtio_msix;` at END.
+ - TRACK-U-NATIVE-USERLAND.md: END row | w14-virtio-msix |
+  (row census 585 -> 586).
+ - kernel/logs/w14-virtio-msix/carrier-release.host-smp1-m768.log:
+  canonical log artifact.
+
+GATES
+ - cd /tmp && RUST_MIN_STACK=16777216 \
+  R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-w14-virtio-msix \
+  cargo test --manifest-path \
+  /home/ubuntu/repos/veridian-os-w14-virtio-msix/kernel/tests/r01a-host/Cargo.toml \
+  --lib r_w14_virtio_msix
+ - bash tools/check-abi-freeze.sh
+ - cargo check -p vmm_smoke --target x86_64-unknown-none
+ - rustfmt +nightly-2026-09-02 on lane-authored files only.
+
+EXPECTED-RED (integrator-owned census drift -- classified, never
+chased). Serial suite at lane tip: 8137 passed / 245 failed /
+19 ignored; own pins 15/15 green; every failure is a
+census-literal or source-anchor drift class (no semantic
+regressions in the touched domains -- the r_vmm_corr
+PoisonError is the shared-mutex cascade, not a Lapic break).
+
+ Attributable to this lane:
+ - stage_span 3888..3975 -> 3888..3976 (demand 87 -> 88, one
+   more PT_LOAD page): `r_w14_userfault_thread7::
+   stage_span_aimed_to_87`, `r_rev_w14_userfault_thread7::
+   census_literals_rederived` + `fix_wiring_and_demand_
+   rederived`, `r_rev_w13_self_ipi::
+   stage_span_reaim_and_sibling_literals`; loader.rs LOC cell
+   re-derived 4_893 -> 4_899 by this lane.
+ - `lapic.take_ipi()` drain anchor -> `take_ipi_kind()` (the
+   IpiSrc surface the lane exists to count):
+   `r_w13_self_ipi::self_delivery_reaches_inject_door`,
+   `r_rev_w13_self_ipi::delivery_same_door_f4_ordering`,
+   `r_w12_virtio_net::evidence_and_bookkeeping`.
+ - `vm_inject_interrupt` inject-arm anchor -> `w14_deliver`
+   (the honest MSI door replaces the `data as u8` inject the
+   rev pinned as the merged state):
+   `r_rev_w13_virtio_rng::inject_door_and_intx_rederived`.
+ - TRACK-U `| ` row literals (this lane's END row 585 -> 586;
+   every stale rows literal deepens one notch) and w13-row-
+   not-END asserts (`r_w13_self_ipi::evidence_and_bookkeeping`
+   class), lib.rs END/last-decl cells.
+
+ Pre-existing expected-red this lane did not cause (verified on
+ the merge base): `r_rev_w13_virtio_rng::
+ pci_tail_evidence_rederived` (dev-0/HOST_SLOT arm landed with
+ the pci-hostbridge corr), stage_span literals pinned at
+ 3952..3967 bands (`r_rev_w13_pic_8259`,
+ `r_w12_pit_rtc_rev1`, `r_rev_w13_guest_oom`), rows==574/576/
+ 577/584 census literals, source-size census cells.
+
+RESULT
+ - own pins: 15/15 green (r_w14_virtio_msix, 8386 filtered)
+ - abi-freeze: PASS (67 manifest-touching transitions all
+   amendment-covered; frozen surface identical)
+ - vmm_smoke check: cargo check -p vmm_smoke --target
+   x86_64-unknown-none clean (15.94s)
+ - rustfmt: pin file formatted; consumer/pci/leg additions
+   fmt-clean (diff counts identical to merge-base: 7/0/75)
+
+NEW TAIL (the evidence this lane exists to produce)
+ kernel/logs/w14-virtio-msix/carrier-release.host-smp1-m768.log
+ (160,253 lines; terminal_marker=observed
+ sha256=f6e25a7e95c632ad73fb23ce6ab4774ae9fa38baa167c704c96afca3e99649fc,
+ marker misses=0). The guest's stream still ends at the same
+ triple-fault halt class (`VM-exit reason=0xc`), and the run now
+ closes by design with every w14 census line landing -- honest
+ zeros end-to-end: the guest enumerated bus 0 (the leg's own
+ census prints the three functions present: blk 00:02.0 id
+ 0x1042, net 00:03.0 id 0x1041, rng 00:04.0 id 0x1044; cfg reads
+ 5/4/4 reach the dispatch arms), then never programmed BARs or
+ MSI-X vectors -- the virtio binds depend on guest
+ .config/drivers not fabricatable on this track, parked
+ verbatim. Verbatim:
+
+   [vmm_smoke] w4 run done: exits=30899 guest_bytes=14690 unsupported_msrs=3
+   [vmm_smoke] w11 done: mmio_logs=48 hpet_fired=0 ioapic_delivered=0 undecoded=0
+   [vmm_smoke] w12 done: pit_edges=0 rtc_fires=0 rtc_seconds=308 pit_claimed=0 present=1 tx_chunks=0 tx_bytes=0 needs_reset=0 notify_pages=0
+   [vmm_smoke] w13 done: pic_raises=0 pic_injects=0 pic_out=0 pic_spurious=0 pic_imr=0x0
+   [vmm_smoke] w13 done: rx_delivered=0 rbr_reads=2 oe=0 irq_edges=0 inj4=0 armed=0
+   [vmm_smoke] w13 done: rng_present=1 rng_fills=0 rng_bytes=0 rng_needs_reset=0 rng_notify=0
+   [vmm_smoke] w14 blk done: cfg=5,0 bar=0,0 capwr=0 en=0 fm=0 vec=0xffff,0xffff,0xffff vprog=0 tblwr=0 tblrd=0 pba=0 dec=0,0,0,0 msi=0,0,0,0,0,0
+   [vmm_smoke] w14 net done: cfg=4,0 bar=0,0 capwr=0 en=0 fm=0 vec=0xffff,0xffff,0xffff vprog=0 tblwr=0 tblrd=0 pba=0 dec=0,0,0,0 msi=0,0,0,0,0,0
+   [vmm_smoke] w14 rng done: cfg=4,0 bar=0,0 capwr=0 en=0 fm=0 vec=0xffff,0xffff,0xffff vprog=0 tblwr=0 tblrd=0 pba=0 dec=0,0,0,0 msi=0,0,0,0,0,0
+   [vmm_smoke] w14 done: msi_delivered=0 msi_seen=0 latched=0 nonapic=0 remote=0 undec=0 illegal=0 parked=0
+
+ The only `virtio` strings in the log are the four lines above's
+ host-side census (w11/w12/w13 `virtio-* present: pci 00:0x.0`)
+ and `[PHASE4] virtio-pci device not present: SKIP` -- no guest
+ `pci 0000:`-class bind prints exist on this track to quote.
+
