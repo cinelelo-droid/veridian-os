@@ -11879,6 +11879,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w13_uart16550_rx", /* Re-aim (rev-w13-uart16550-rx): review pin mod admitted sorted */
         "r_rev_w13_virtio_rng", /* Re-aim (rev-w13-virtio-rng): review pin mod admitted sorted */
         "r_rev_w14_userfault_thread7", /* Re-aim (rev-w14-userfault-thread7): review pin mod admitted sorted */
+        "r_rev_w14_virtio_blk_e2e", /* Re-aim (rev-w14-virtio-blk-e2e): review pin mod admitted sorted */
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
         "r_s1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_s_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -12748,6 +12749,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w14-userfault-thread7 |", /* Re-aim (w14-userfault-thread7): lane ledger row admitted sorted */
         "| w14-userfault-thread7-rev |", /* Re-aim (rev-w14-userfault-thread7): review ledger row admitted sorted */
         "| w14-virtio-blk-e2e |", /* Re-aim (w14-virtio-blk-e2e): lane ledger row admitted sorted */
+        "| w14-virtio-blk-e2e-rev |", /* Re-aim (rev-w14-virtio-blk-e2e): review ledger row admitted sorted */
         "| w15-initramfs-console |", /* Re-aim (w15-initramfs-console): this lane's ledger row admitted sorted */
         "| w2-choreo-pool-headroom |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-choreo-pool-headroom): lane ledger row admitted sorted */
         "| w2-i3b-kvm-intel |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-i3b-kvm-intel): lane ledger row admitted sorted */
@@ -16752,3 +16754,23 @@ pub mod r_corr_w13_pci_hostbridge;
 // successor_admits hatch. /* Re-aim (w14-virtio-blk-e2e):
 // this lane's END decl */
 pub mod r_w14_virtio_blk_e2e;
+
+// --- rev-w14-virtio-blk-e2e: the hostile independent review of
+// w14-virtio-blk-e2e (PR #180) -- REVISE 0c/1M/0m/3n. The model
+// side re-derives SOUND (zero new device-model bytes; the merged
+// w11 VirtioBlk honors notify, chain walk, direction gates,
+// status byte, FLUSH, IOERR-as-completion, EVENT_IDX
+// suppression -- all re-driven host-side), but the carrier
+// evidence log was never committed (`.gitignore`'s `*.log` keeps
+// it out; the lane's own carrier_log_verbatim panics on a clean
+// checkout), the census carries two structurally dead fields
+// (wsec, other), the EVENT_IDX suppression is claimed but
+// unpinned, and the "12 tests all driving" + unchanged-surface
+// claims overstate what the pins assert. Pin file
+// kernel/tests/r01a-host/src/r_rev_w14_virtio_blk_e2e.rs; review
+// doc docs/reviews/REVIEW_W14_VIRTIO_BLK_E2E.md; sidecar
+// kernel/logs/solo-integration/rev-w14-virtio-blk-e2e.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w14-virtio-blk-e2e):
+// this lane's END decl */
+pub mod r_rev_w14_virtio_blk_e2e;
