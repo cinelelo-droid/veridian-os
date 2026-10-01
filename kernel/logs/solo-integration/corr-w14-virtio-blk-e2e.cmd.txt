@@ -240,9 +240,19 @@ MERGE-HEAL (corr-owned class, wave1 tip leaks healed in
    census 603 -> 601.
 
 CI CLASSIFICATION
- - tcg-boot-smoke FAIL (job 110499194971, 2s, no steps) --
-   the repo-wide tcg-boot-smoke outage: every recent
-   wave1/integration head fails identically in ~2-5s
-   (36895042004, 36892042289, 36866252989, ...); zero
-   kernel/src + shared/ bytes in this diff, so the lane
-   cannot move it. Not chase-blocked.
+ - ALL checks FAIL ~2-4s with ZERO steps run (jobs
+   11053047xxxx at 3b75419d5) -- repo-wide Actions
+   outage: every pull_request run on every branch fails
+   identically (host/abi-freeze/tcg-smoke on sibling
+   heads feat/w15-halt-wake 36908572xxx, feat/w14-
+   console-echo 36905660xxx, corr/ipc-fase6 36894929xxx,
+   all since ~16:50Z) and every wave1/integration push
+   run fails the same way (36895042004, 36892042289,
+   36866252989, ...). The earlier PR-event silence was
+   the merge-conflict state suppressing pull_request
+   dispatch (synchronize events dropped while
+   mergeable_state=dirty); the union merge restored
+   dispatch -- runs now fire and die in the outage.
+   Zero kernel/src + shared/ bytes in this diff, so the
+   lane cannot move CI. Not chase-blocked; local gate
+   set above is the gate of record.
