@@ -251,8 +251,10 @@ mod tests {
     fn report_coverage_and_deadline() {
         let f = flat(&read_anchor(SPAWN_DOOR));
         // Deadline arm: SYS_CALL carries r15 = REGISTRY_NOTIFY_DEADLINE_US.
+        /* Re-aim (ipc-fase5): R15 is now an absolute instant derived at
+           the door — the arm is ipc_deadline_after(budget). */
         assert!(
-            f.contains("inout(\"r15\")REGISTRY_NOTIFY_DEADLINE_US"),
+            f.contains("inout(\"r15\")libveridian::syscalls::ipc_deadline_after(REGISTRY_NOTIFY_DEADLINE_US)"),
             "notify must be deadline-armed"
         );
         // Deposit surface swept unconditionally after the call.

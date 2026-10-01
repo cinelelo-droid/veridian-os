@@ -227,7 +227,7 @@ mod tests {
 
         // Uncontested census cells hold at merged truth.
         for (path, want) in [
-            ("pm/src/spawn_door.rs", 1_306),
+            ("pm/src/spawn_door.rs", 1_307 /* Re-aim (ipc-fase5): +1 — r15 instant derivation */),
             ("pm/src/spawn_pool.rs", 397),
             ("registry/src/main.rs", 794),
             ("user/echo/src/main.rs", 149),
@@ -239,7 +239,7 @@ mod tests {
         // walks 550->571 across the named batch; +1 this lane.
         let rows = track.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
-            rows, 572, /* Re-aim (audit-merge-11-w1): +1 END row -> 572 */
+            rows, 573, /* Re-aim (ipc-fase5): +1 END row -> 573 */ /* Re-aim (audit-merge-11-w1): +1 END row -> 572 */
             "TRACK-U |-row census drifted"
         );
 
@@ -261,7 +261,7 @@ mod tests {
             .sum();
         assert_eq!(
             total,
-            6_961, /* Re-aim (audit-merge-11-w1): init/src live recount at fused tip (asserted literal 6,841 drifted +120 by ipc-fase4/w13-self-ipi growth -- expected-red drift, classified not chased) */
+            6_962, /* Re-aim (ipc-fase5): +1 — pm_delegation r15-leg comment line */ /* Re-aim (audit-merge-11-w1): init/src live recount at fused tip (asserted literal 6,841 drifted +120 by ipc-fase4/w13-self-ipi growth -- expected-red drift, classified not chased) */
             "init/src live LoC recount drifted"
         );
 

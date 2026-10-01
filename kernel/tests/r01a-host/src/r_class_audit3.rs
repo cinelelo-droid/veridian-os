@@ -260,7 +260,7 @@ mod tests {
             ("kernel/src/cap/space.rs", 10),
             ("kernel/src/iommu/mod.rs", 1),
             ("kernel/src/sched/pi_selftest.rs", 1),
-            ("kernel/src/sched/scheduler.rs", 43 /* Re-aim (merge-corr-ipc-fase3) */),
+            ("kernel/src/sched/scheduler.rs", 44 /* Re-aim (ipc-fase5): +1 — LAPSED leg drop(q) */ /* Re-aim (merge-corr-ipc-fase3) */),
             ("kernel/src/platform/broker/broker.rs", 3),
             ("kernel/src/syscall/mod.rs", 9 /* Re-aim (corr-exp-irq): -1 — the dead-notif sweep leg moved to abi.rs drain_pending_irq_deliveries */),
             ("kernel/src/syscall/abi.rs", 1 /* Re-aim (corr-exp-irq): +1 — drop(registry) in the deferred sweep */),
@@ -287,7 +287,7 @@ mod tests {
             seen.is_empty(),
             "new drop() callsites outside the pinned set: {seen:?}"
         );
-        assert_eq!(total, 104 /* Re-aim (merge-corr-ipc-fase3): +1 — reply_leg/discard helper drop */ /* Re-aim (ipc-fase1): +1 — arch fastpath entry-lock drop before phys-address copy */, "kernel drop() census drifted");
+        assert_eq!(total, 105 /* Re-aim (ipc-fase5): +1 — LAPSED leg drop(q) */ /* Re-aim (merge-corr-ipc-fase3): +1 — reply_leg/discard helper drop */ /* Re-aim (ipc-fase1): +1 — arch fastpath entry-lock drop before phys-address copy */, "kernel drop() census drifted");
     }
 
     /// (v) The conformant families' mitigations stay in place: post-hold

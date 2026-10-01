@@ -128,7 +128,7 @@ mod tests {
     /// fused-tip recounts.
     #[test]
     fn corr_merged_tip_census() {
-        assert_eq!(crate::current_value("recount:kernel_loc"), "160_170" /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,170 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 net -112 (rights-narrowing removal + promoted-case elim) */);
+        assert_eq!(crate::current_value("recount:kernel_loc"), "161_207" /* Re-aim (ipc-fase5): kernel/src recount at lane tip */ /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,170 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 net -112 (rights-narrowing removal + promoted-case elim) */);
         let r014 = read_anchor("docs/ring0/R0_14_TCB_STATEMENT.md");
         for val in [
             "fused-tip recount 18,336",

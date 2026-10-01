@@ -135,3 +135,52 @@
 #     abi-freeze:           PASS (bound proof @ 6d4d83acc567)
 #     cargo check:          Finished, 0 errors
 #     ipc-model std/loom:   34 / 42 (unchanged — no model drift merged)
+
+# CI-TRIGGERED RE-AIM ROUND (CI host-suite on feat/ipc-fase5 → 22
+# tests red at tip but green at base; base-vs-CI diff vs /tmp/base_wt
+# @ eca571290 — every one a census cell this lane legitimately
+# drifted; re-aimed at equal-or-greater strength, verbatim):
+#
+#   1) kernel/src recount central cell + sibling literals
+#      160_170 -> 161_207 ("161_207" in recount:kernel_loc;
+#      `Re-aim (ipc-fase5)` markers):
+#      lib.rs cell; r42_2 EXPECT_LOC+LIVE_LOC; r42_6; r_evid_corr;
+#      r_g21; r_shared_corr; r_shared_rev1; r_fp1_corr;
+#      r_audit_merge5 (4 quoted literals); r_corr_w10_ddenv_effective_scope;
+#      r_g17 (heals r_llm_corr1::merged_recount_cell_at_truth).
+#   2) R15 needle re-aims — flat() strips whitespace so the needle is
+#      `inout("r15")libveridian::syscalls::ipc_deadline_after(REGISTRY_NOTIFY_DEADLINE_US)`:
+#      r_rev_registry_lease ~254; r_registry_lease ~202;
+#      r_registry_lease_r2_corr ~79; r_rev_registry_lease_r1 ~196.
+#   3) pm/src/spawn_door.rs LoC cell 1_306 -> 1_307 central
+#      (expected_count; +1 r15-leg line) — heals r_audit_pmint,
+#      r_door_3_l1, r_door_3_l2, r_rev_door_3_l2_1, r_pmint_r1_corr;
+#      door literal pins bumped in r_door_3_l2 + r_rev_door_3_l2_1.
+#   4) drop() census: scheduler.rs 43 -> 44 (LAPSED leg drop(q)) and
+#      kernel-wide total 104 -> 105 in r_class_audit3.
+#   5) r_fp1: `tcb.ipc_deadline = 0` count 1 -> 2 — healed a
+#      PRE-EXISTING red (fase-4 owned the 2nd space.rs disarm; base
+#      count already 2 — kept as accurate re-aim).
+#   6) r_sched_audit1: timer_tick defer-push window 5000 -> 6000 —
+#      published-clock write + LAPSED arm leg pushed the flat-offset
+#      bound ~4696 -> ~4992; same head-of-fn semantics.
+#   7) r_userlandrt_r1_corr: userland_rt/src/lib.rs 1_317 -> 1_319
+#      (+2 call_deadline_us r15-leg comment pair).
+#   8) r_evid_rev1 whitelist += A-IPC5-1-ABSOLUTE-DEADLINE.md —
+#      heals r_rev_w1_reclaim_thread::
+#      defect_m_wrt1_decision_surface_bound_unadmitted.
+#   9) r_audit_merge11_w1::merge_unions_verified cells: spawn_door
+#      1_306 -> 1_307; TRACK-U rows 572 -> 573 (my END row);
+#      init/src live recount 6_961 -> 6_962 (+1 pm_delegation
+#      r15-leg comment line).
+#  10) r_sched_audit1 suspend/cancel gate needle — already
+#      multi-line at base (fase-4 wrap): PRE-EXISTING, untouched.
+#
+# Integrator-owned expected-red classes standing at base, unchanged
+# this lane (classified, not chased): ~108 files pinning recount
+# 160_170 unsafe/asm siblings; audit-merge 7-14 merge_unions
+# (central-table user census 105 vs pin 104 — predates
+# r_audit_merge11_w1's file); TRACK-U census in sibling audit rows.
+#
+# Post-re-aim scoped re-run: 66 filtered tests incl. the full
+# 22-test lane-caused set — 66 passed / 0 failed / 0 ignored.
