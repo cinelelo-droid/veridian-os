@@ -12020,6 +12020,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w12_pit_rtc_rev1", /* Re-aim (rev-w12-pit-rtc): this lane's pin mod admitted sorted */
         "r_w12_virtio_net", /* Re-aim (w12-virtio-net): lane pin mod admitted sorted */
         "r_w13_guest_oom",  /* Re-aim (w13-guest-oom): lane pin mod admitted sorted */
+        "r_w13_pci_hostbridge", /* Re-aim (w13-pci-hostbridge): lane pin mod admitted sorted */
         "r_w13_pic_8259", /* Re-aim (w13-pic-8259): lane pin mod admitted sorted */
         "r_w13_self_ipi", /* Re-aim (w13-self-ipi): this lane's pin mod admitted sorted */
         "r_w13_uart16550_rx", /* Re-aim (w13-uart16550-rx): lane pin mod admitted sorted */
@@ -12712,6 +12713,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w12-virtio-net-rev |", /* Re-aim (rev-w12-virtio-net): review ledger row admitted sorted */
         "| w13-guest-oom |",      /* Re-aim (w13-guest-oom): lane ledger row admitted sorted */
         "| w13-guest-oom-rev |", /* Re-aim (rev-w13-guest-oom): review ledger row admitted sorted */
+        "| w13-pci-hostbridge |", /* Re-aim (w13-pci-hostbridge): lane ledger row admitted sorted */
         "| w13-pic-8259 |", /* Re-aim (w13-pic-8259): lane ledger row admitted sorted */
         "| w13-pic-8259-corr |", /* Re-aim (corr-w13-pic-8259): corr ledger row admitted sorted */
         "| w13-pic-8259-rev |", /* Re-aim (rev-w13-pic-8259): review ledger row admitted sorted */
@@ -16459,3 +16461,20 @@ pub mod r_rev_w13_guest_oom;
 // at END -- every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_corr_w13_guest_oom;
+
+// Lane `w13-pci-hostbridge` -- the honest PCI config mechanism-1
+// surface: `PciCf8` (the byte-windowed 0xCF8 CONFIG_ADDRESS latch),
+// `PciCf8::route` (enable-gated bus-0 dispatch), `PciHostBridge`
+// (the i440FX 82441FX PMC at 00:00.0 satisfying BOTH of the guest's
+// pci_sanity_check predicates), and `PciCensus` -- the fused I/O
+// arms partition each access's lanes between the latch and data
+// windows so the guest's pci_direct_probe enumerates the virtio
+// functions (rev-w13-virtio-rng F-1's missing 00:00.0 arm, since
+// corr-w13-virtio-rng was unmerged at base). Pins at
+// kernel/tests/r01a-host/src/r_w13_pci_hostbridge.rs; lane doc
+// docs/tracku/W13_PCI_HOSTBRIDGE.md; ADR
+// docs/adr/W13_PCI_HOSTBRIDGE.md; sidecar
+// kernel/logs/solo-integration/w13-pci-hostbridge.cmd.txt. Decl
+// at END -- every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_w13_pci_hostbridge;
