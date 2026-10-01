@@ -40,6 +40,7 @@ use crate::virtio::blk::{self, BlkBackend};
 use crate::virtio::guestmem::GuestMem;
 use crate::virtio::net::{self, NetBackend};
 use crate::virtio::pci::{InjectDecision, VirtioPciError};
+use crate::virtio::rng::{self, RngBackend};
 use crate::virtio::queue::ValidatedDesc;
 use crate::{print, print_hex, print_u64};
 use libveridian::syscalls::{
@@ -106,8 +107,10 @@ static mut W9_LOGBUF_TEXT: [u8; 3072] = [0; 3072];
 //     syscall-free and keeps the window itself permanently live.
 //   - the PCI host bridge: no MCFG is staged, so the guest uses
 //     mechanism-1 CF8/CFCh; the device sits at bus 0 dev 2 fn 0 (the
-//     QEMU virtio-blk-pci topology slot) and every other slot decodes
-//     to the dead-bus default.
+//     QEMU virtio-blk-pci topology slot), the platform host bridge
+//     answers 00:00.0 (pcihost's i440FX-class header, added by
+//     corr-w13-virtio-rng), and every other slot decodes to the
+//     dead-bus default.
 //   - the generated scratch disk: grant-band 2 MiB frames at
 //     W11_DISK_VA, zero + `0x55AA` MBR signature + an ASCII tag —
 //     provenance documented in the ADR (a scratch device for the
@@ -139,6 +142,12 @@ const W12_BAR3_PIN_OFF: u64 = 0x1000;
 /// W12: net's notify BAR length — `NET_NQ` doorbell pages strided by
 /// `NOTIFY_MULTIPLIER` (rxq page + txq page).
 const W12_NOTIFY_LEN: u64 = 0x2000;
+/// W13 (virtio-rng): our rng device's `dev` field (00:04.0 -- the next
+/// virtio-pci function slot after net's).
+const W13_PCI_DEVNO: u64 = 4;
+/// W13: the rng device pins its internal BAR3 page one page above
+/// net's -- the flat window extends `pin + 0x1000` to cover it.
+const W13_BAR3_PIN_OFF: u64 = 0x2000;
 /// BAR3's field range inside cfg space (offset of BAR3's low dword).
 const CFG_BAR3_LO: u16 = 0x1C;
 
@@ -989,26 +998,45 @@ impl BlkBackend for W11Disk {
 /// outcome (absent function or a disabled latch — dead-bus traffic
 /// passes through to the caller's default, and the caller counts the
 /// census class). Slot 0 is the w11 blk device at 00:02.0, slot 1 the
-/// w12 net device at 00:03.0, slot 2 the w13 host bridge at 00:00.0 —
-/// the decode names ALL our functions so the cfg helpers below serve
-/// any of them.
+/// w12 net device at 00:03.0, slot 2 the w13 rng device at 00:04.0,
+/// slot 3 the platform host bridge at 00:00.0 — the decode names ALL
+/// four functions so the cfg helpers below serve any of them
+/// (corr-w13-virtio-rng's arm fused into the byte-windowed latch
+/// model: `cf8` is the `PciCf8` latch, not a raw dword).
 fn w11_cfg_decode(cf8: &pcihost::PciCf8, port: u16) -> (usize, u16) {
-    match cf8.route(port - PCI_CONFIG_DATA_PORT) {
-        pcihost::PciRoute::Function(pcihost::PciFunc::VirtioBlk, off) => (0, off),
-        pcihost::PciRoute::Function(pcihost::PciFunc::VirtioNet, off) => (1, off),
-        pcihost::PciRoute::Function(pcihost::PciFunc::HostBridge, off) => (2, off),
-        _ => (usize::MAX, 0),
-    }
+    let off = cf8.reg() + (port - PCI_CONFIG_DATA_PORT);
+    let valid = cf8.enabled() && cf8.bus() == 0 && cf8.func() == 0;
+    let dev = u32::from(cf8.dev());
+    let slot = if !valid {
+        usize::MAX
+    } else if dev == 0 {
+        // 00:00.0 -- the platform host bridge: without this arm the
+        // guest's pci_sanity_check finds no HOST_BRIDGE/VGA class and
+        // no Intel/Compaq vendor on bus 0, raw_pci_ops stays NULL, and
+        // every virtio function is permanently guest-invisible.
+        pcihost::HOST_SLOT
+    } else if dev == W11_PCI_DEVNO as u32 {
+        0
+    } else if dev == W12_PCI_DEVNO as u32 {
+        1
+    } else if dev == W13_PCI_DEVNO as u32 {
+        2
+    } else {
+        usize::MAX
+    };
+    (slot, off)
 }
 
-/// W12 (virtio-net): one device-agnostic view over the two virtio-pci
-/// models — the cfg/BAR machinery serves either through this lens
-/// (the same shape the `Mmio` enum gives the w11 MMIO service).
+/// W12 (virtio-net): one device-agnostic view over the virtio-pci
+/// models -- the cfg/BAR machinery serves any of them through this
+/// lens (the same shape the `Mmio` enum gives the w11 MMIO service).
 enum W12PciDev<'a, 'b> {
     /// The w11 blk device at slot 0.
     Blk(&'a mut blk::VirtioBlk<'b>),
     /// The w12 net device at slot 1.
     Net(&'a mut net::VirtioNet<'b>),
+    /// The w13 rng device at slot 2.
+    Rng(&'a mut rng::VirtioRng<'b>),
 }
 
 impl W12PciDev<'_, '_> {
@@ -1017,6 +1045,7 @@ impl W12PciDev<'_, '_> {
         match self {
             Self::Blk(d) => d.cfg_read(off, size),
             Self::Net(d) => d.cfg_read(off, size),
+            Self::Rng(d) => d.cfg_read(off, size),
         }
     }
 
@@ -1025,6 +1054,7 @@ impl W12PciDev<'_, '_> {
         match self {
             Self::Blk(d) => d.cfg_write(off, size, val),
             Self::Net(d) => d.cfg_write(off, size, val),
+            Self::Rng(d) => d.cfg_write(off, size, val),
         }
     }
 }
@@ -1250,7 +1280,7 @@ fn w11_cfg_read(
 /// ahead of `w9_halt_census` (which overflows the domain stack at
 /// this bound — the pci evidence must land first) and again at the
 /// end-of-run census block.
-fn w13_pci_census(c: &pcihost::PciCensus, ro: u64) {
+fn w13_pci_census(c: &pcihost::PciCensus, host: &pcihost::PciHostBridge) {
     print("[vmm_smoke] w13 pci done: cf8_wr=");
     print_u64(c.latch_writes);
     print(" cf8_rd=");
@@ -1265,14 +1295,16 @@ fn w13_pci_census(c: &pcihost::PciCensus, ro: u64) {
     print_u64(c.blk);
     print(" net=");
     print_u64(c.net);
+    print(" rng=");
+    print_u64(c.rng);
     print(" absent=");
     print_u64(c.absent);
     print(" dis=");
     print_u64(c.disabled);
     print(" mal=");
-    print_u64(c.malformed);
+    print_u64(host.malformed());
     print(" ro=");
-    print_u64(ro);
+    print_u64(host.ro_writes());
     print("\n");
 }
 
@@ -1468,6 +1500,98 @@ fn w12_service_rx(
                 if *log < 16 {
                     *log += 1;
                     print("[vmm_smoke] w12 svc err\n");
+                }
+                let _ = e;
+                return;
+            }
+        }
+    }
+}
+
+// -- W13 (virtio-rng): leg-side entropy + dispatch glue ---------------
+
+/// W13: the seed `W13Entropy` is keyed off -- a named constant, so the
+/// byte stream is deterministic run-over-run. NON-CRYPTOGRAPHIC by
+/// construction (xorshift64* is a PRNG, not an entropy source); the
+/// ADR and lane doc name this verbatim -- no hardware-entropy claim.
+const W13_RNG_SEED: u64 = 0x5713_5EED_D11C_E47E;
+
+/// The rng leg's entropy backend -- a seeded xorshift64* generator:
+/// `fill` always delivers `dst.len()` bytes (an in-memory PRNG never
+/// starves) and bumps the fill/byte census counters. Deterministic
+/// and non-cryptographic, named verbatim in the ADR -- a real entropy
+/// feed is the parked leg; what this lane grows is the virtio
+/// control surface, not an entropy claim.
+struct W13Entropy {
+    s: u64,
+    fills: u64,
+    bytes: u64,
+}
+
+impl RngBackend for W13Entropy {
+    fn fill(&mut self, dst: &mut [u8]) -> usize {
+        for chunk in dst.chunks_mut(8) {
+            // xorshift64* (Vigna): star multiply on the shifted state.
+            let mut x = self.s;
+            x ^= x >> 12;
+            x ^= x << 25;
+            x ^= x >> 27;
+            self.s = x;
+            let v = x.wrapping_mul(0x2545_F491_4F6C_DD1D).to_le_bytes();
+            chunk.copy_from_slice(&v[..chunk.len()]);
+        }
+        self.fills += 1;
+        self.bytes += dst.len() as u64;
+        dst.len()
+    }
+}
+
+/// W13: drain the requestq -- one `service` step per avail chain, IRQ
+/// decisions applied through the inject door (blk's convention:
+/// called on the doorbell NPF and polled every serviced exit -- kicks
+/// are advisory under this harness, the poll makes a missed kick
+/// unreachable). A latched NEEDS_RESET gates the caller's poll.
+fn w13_service(
+    dev: &mut rng::VirtioRng,
+    entropy: &mut W13Entropy,
+    scratch: &mut [Option<ValidatedDesc>],
+    win_len: u64,
+    vm_cptr: u64,
+    log: &mut u64,
+) {
+    let mem =
+        unsafe { core::slice::from_raw_parts_mut(W11_GVA_BASE as *mut u8, win_len as usize) };
+    let mut mem = GuestMem::new(mem);
+    loop {
+        match dev.service(&mut mem, entropy, scratch) {
+            Ok(step) => {
+                if let Some(InjectDecision::Inject { data, .. }) = step.irq {
+                    let _ = vm_inject_interrupt(vm_cptr, data as u8);
+                }
+                if step.chain.is_none() {
+                    return;
+                }
+                if *log < 16 {
+                    *log += 1;
+                    let c = step.chain.unwrap_or(rng::RngChain {
+                        head: 0,
+                        descs: 0,
+                        qid: rng::Q_REQ,
+                        bytes: 0,
+                    });
+                    print("[vmm_smoke] w13 rng head=");
+                    print_u64(u64::from(c.head));
+                    print(" descs=");
+                    print_u64(c.descs as u64);
+                    print(" bytes=");
+                    print_u64(c.bytes);
+                    print("\n");
+                }
+            }
+            Err(e) => {
+                if *log < 16 {
+                    *log += 1;
+                    print("[vmm_smoke] w13 svc err\n");
                 }
                 let _ = e;
                 return;
@@ -1997,8 +2121,12 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let w11_present = w11_disk_ok && w11_win_len != 0;
     // W13 (pci-hostbridge): the honest CF8 CONFIG_ADDRESS latch --
     // byte-windowed sub-dword semantics, routed through the
-    // `w11_cfg_decode` shim into `PciCf8::route`.
+    // `w11_cfg_decode` shim into `PciCf8`'s fields.
     let mut w11_cf8 = pcihost::PciCf8::new();
+    // CORR-W13VR (F-W13VR-REV-1): the 00:00.0 platform host bridge --
+    // chipset fabric, presented unconditionally (the virtio arms gate
+    // on the flat window; this function does not belong to them).
+    let mut pci_host = pcihost::PciHostBridge::new();
     // BAR3 (MSI-X) leg state: the guest-written base is shadowed
     // bit-faithfully for cfg read-back; the *internal* base stays
     // pinned at ram_size (one extra page covers it in the window).
@@ -2066,26 +2194,62 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         print("[vmm_smoke] w12 virtio-net NOT presented (bound)\n");
     }
 
-    // -- W13 (pci-hostbridge): the 00:00.0 host bridge ---------------
+    // -- W13 (virtio-rng): the guest-visible entropy device ----------
+    // The sec 5.5 model on the same transport/window -- presented only
+    // when the flat window committed (the model needs no image: spec
+    // sec 5.5.1 defines no cfg and no feature bits). Otherwise bus 0
+    // dev 4 fn 0 decodes dead -- honest, never a fake.
+    static W13_CFG: rng::RngDeviceCfg = rng::RngDeviceCfg::new();
+    let mut w13_rng = rng::VirtioRng::new(&W13_CFG, W11_QMAX, plan.ram_size);
+    if w11_hole_gpa != u64::MAX {
+        // Same hole ruling as blk/net: descs overlapping the scratch
+        // cover fail routed, never serve stand-in bytes.
+        w13_rng.set_mem_gap(w11_hole_gpa, w11_hole_gpa + 4096);
+    }
+    let w13_present = w11_win_len != 0;
+    let mut w13_entropy = W13Entropy {
+        s: W13_RNG_SEED,
+        fills: 0,
+        bytes: 0,
+    };
+    // Rng's own BAR3 leg state -- pinned one page above net's so the
+    // three MSI-X pages never alias inside the flat window.
+    let mut w13_bar3_shadow = 0u32;
+    let mut w13_bar3_written = false;
+    let mut w13_bar3_probe = false;
+    let mut w13_bar3_gpa = 0u64;
+    let mut w13_bar3_log = 0u64;
+    // Notify-BAR leg state: one doorbell page (the single requestq),
+    // gmem-mapped lazily on first NPF -- blk's single-cursor scheme.
+    let mut w13_notify_gpa = 0u64;
+    let mut w13_notify_log = 0u64;
+    let mut w13_svc_log = 0u64;
+    let mut w13_scratch = [None::<ValidatedDesc>; { W11_QMAX as usize + 8 }];
+    if w13_present {
+        print("[vmm_smoke] w13 virtio-rng present: pci 00:04.0 id 0x1044\n");
+    } else {
+        print("[vmm_smoke] w13 virtio-rng NOT presented (bound)\n");
+    }
+
+    // -- W13 (pci-hostbridge): census over the 00:00.0 bridge ---------
     // The guest's `pci_sanity_check` (the scan behind
     // `pci_direct_probe`) requires a host-bridge class -- or an
     // Intel/Compaq vendor or a VGA class -- at some bus-0 devfn
     // before it installs `raw_pci_ops` at all; without 00:00.0 the
     // probe declared "No config space access function" and every
     // virtio function stayed guest-invisible (rev-w13-virtio-rng
-    // F-1). The model carries the i440FX 82441FX PMC identity
-    // (0x8086:0x1237) which satisfies BOTH the class and the vendor
-    // predicates. The corr-w13-virtio-rng lane's minimal 00:00.0 arm
-    // was in flight but unmerged at this lane's base, so the bridge
-    // mounts here per the w11 arm convention (its rng joins the
-    // pcihost topology at dev 4 on merge).
-    let mut w13_host = pcihost::PciHostBridge::new();
+    // F-1). The corr lane's i440FX 82441FX PMC model (0x8086:0x1237)
+    // satisfies BOTH the class and the vendor predicates; this lane's
+    // `PciCf8` latch + lane-partitioned CFC dispatch is the honest
+    // mechanism the probe's traffic rides.
     // The leg's slot names stay the sibling-pin surface; the pcihost
-    // topology table must agree with them (the w13 rng joins at dev 4).
+    // topology table must agree with them.
     debug_assert!(u64::from(pcihost::DEV_VIRTIO_BLK) == W11_PCI_DEVNO);
     debug_assert!(u64::from(pcihost::DEV_VIRTIO_NET) == W12_PCI_DEVNO);
+    debug_assert!(u64::from(pcihost::DEV_VIRTIO_RNG) == W13_PCI_DEVNO);
     let mut w13_pci = pcihost::PciCensus::default();
     print("[vmm_smoke] w13 pci host-bridge present: pci 00:00.0 id 0x1237\n");
+
 
     // W9 (native-halt-console): writer trap on the rb-alloc count
     // page (gpa 0x25ab000 holds VA 0x825ab7bc). The only static
@@ -2598,6 +2762,23 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         &mut w12_svc_log,
                     );
                 }
+                // W13 (virtio-rng): requestq poll -- same advisory-
+                // doorbell ruling as blk/net: a missed kick can never
+                // stall a fill. Gated on the queue being enabled and
+                // the device not latched NEEDS_RESET.
+                if w13_present
+                    && w13_rng.transport().queue_engine(rng::Q_REQ).is_some()
+                    && !w13_rng.transport().needs_reset()
+                {
+                    w13_service(
+                        &mut w13_rng,
+                        &mut w13_entropy,
+                        &mut w13_scratch,
+                        w11_win_len,
+                        vm_cptr,
+                        &mut w13_svc_log,
+                    );
+                }
                 // W9 (native-halt-console): edge watch on the rb-alloc
                 // count global — sample on every exit (the timer arm
                 // starves during exception storms). The setter's
@@ -2935,60 +3116,76 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 if cfc_n != 0 {
                                     w13_pci.data_writes += 1;
                                     let (pci_slot, off) = w11_cfg_decode(&w11_cf8, cfc_port);
-                                    match pci_slot {
-                                        0 if w11_present => {
-                                            w13_pci.blk += 1;
-                                            w11_cfg_write(
-                                                &mut w11_blk,
-                                                gmem_cptr,
-                                                &mut cur,
-                                                &mut slot,
-                                                off,
-                                                cfc_n,
-                                                val,
-                                                plan.ram_size,
-                                                &mut w11_bar3_shadow,
-                                                &mut w11_bar3_written,
-                                                &mut w11_bar3_probe,
-                                                &mut w11_bar3_gpa,
-                                                &mut w11_bar3_log,
-                                                &mut w11_win_len,
-                                                &mut gmap,
-                                            );
-                                        }
-                                        1 if w12_present => {
-                                            w13_pci.net += 1;
-                                            w12_cfg_write(
-                                                &mut W12PciDev::Net(&mut w12_net),
-                                                "w12",
-                                                plan.ram_size + W12_BAR3_PIN_OFF,
-                                                gmem_cptr,
-                                                &mut cur,
-                                                &mut slot,
-                                                off,
-                                                cfc_n,
-                                                val,
-                                                &mut w12_bar3_shadow,
-                                                &mut w12_bar3_written,
-                                                &mut w12_bar3_probe,
-                                                &mut w12_bar3_gpa,
-                                                &mut w12_bar3_log,
-                                                &mut w11_win_len,
-                                                &mut gmap,
-                                            );
-                                        }
-                                        2 => {
-                                            w13_pci.host += 1;
-                                            if w13_host.cfg_write(off, cfc_n, val).is_err() {
-                                                w13_pci.malformed += 1;
-                                            }
-                                        }
-                                        _ => {
-                                            if w11_cf8.enabled() {
-                                                w13_pci.absent += 1;
-                                            } else {
-                                                w13_pci.disabled += 1;
-                                            }
+                                    if pci_slot == 0 && w11_present {
+                                        w13_pci.blk += 1;
+                                        w11_cfg_write(
+                                            &mut w11_blk,
+                                            gmem_cptr,
+                                            &mut cur,
+                                            &mut slot,
+                                            off,
+                                            cfc_n,
+                                            val,
+                                            plan.ram_size,
+                                            &mut w11_bar3_shadow,
+                                            &mut w11_bar3_written,
+                                            &mut w11_bar3_probe,
+                                            &mut w11_bar3_gpa,
+                                            &mut w11_bar3_log,
+                                            &mut w11_win_len,
+                                            &mut gmap,
+                                        );
+                                    } else if pci_slot == 1 && w12_present {
+                                        w13_pci.net += 1;
+                                        w12_cfg_write(
+                                            &mut W12PciDev::Net(&mut w12_net),
+                                            "w12",
+                                            plan.ram_size + W12_BAR3_PIN_OFF,
+                                            gmem_cptr,
+                                            &mut cur,
+                                            &mut slot,
+                                            off,
+                                            cfc_n,
+                                            val,
+                                            &mut w12_bar3_shadow,
+                                            &mut w12_bar3_written,
+                                            &mut w12_bar3_probe,
+                                            &mut w12_bar3_gpa,
+                                            &mut w12_bar3_log,
+                                            &mut w11_win_len,
+                                            &mut gmap,
+                                        );
+                                    } else if pci_slot == 2 && w13_present {
+                                        w13_pci.rng += 1;
+                                        w12_cfg_write(
+                                            &mut W12PciDev::Rng(&mut w13_rng),
+                                            "w13",
+                                            plan.ram_size + W13_BAR3_PIN_OFF,
+                                            gmem_cptr,
+                                            &mut cur,
+                                            &mut slot,
+                                            off,
+                                            cfc_n,
+                                            val,
+                                            &mut w13_bar3_shadow,
+                                            &mut w13_bar3_written,
+                                            &mut w13_bar3_probe,
+                                            &mut w13_bar3_gpa,
+                                            &mut w13_bar3_log,
+                                            &mut w11_win_len,
+                                            &mut gmap,
+                                        );
+                                    } else if pci_slot == pcihost::HOST_SLOT {
+                                        w13_pci.host += 1;
+                                        // The host bridge's own image --
+                                        // same decode arm, never a second
+                                        // config path.
+                                        pci_host.cfg_write(off, cfc_n, val);
+                                    } else {
+                                        if w11_cf8.enabled() {
+                                            w13_pci.absent += 1;
+                                        } else {
+                                            w13_pci.disabled += 1;
                                         }
                                     }
                                 }
@@ -3004,6 +3201,12 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 };
                                 let net_hit = !blk_hit && w12_present && {
                                     let iob = w12_net.transport().io_bar_base();
+                                    iob != 0
+                                        && u64::from(port).wrapping_sub(u64::from(iob))
+                                            < 0x100
+                                };
+                                let rng_hit = !blk_hit && !net_hit && w13_present && {
+                                    let iob = w13_rng.transport().io_bar_base();
                                     iob != 0
                                         && u64::from(port).wrapping_sub(u64::from(iob))
                                             < 0x100
@@ -3033,6 +3236,22 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         if w12_svc_log < 16 {
                                             w12_svc_log += 1;
                                             print("[vmm_smoke] w12 io_write err ");
+                                            print_hex(u64::from(port));
+                                            print(" <- ");
+                                            print_hex(p1);
+                                            print("\n");
+                                        }
+                                        let _ = e;
+                                    }
+                                } else if rng_hit {
+                                    if let Err(e) = w13_rng.io_write(
+                                        port,
+                                        con::io_size(p0) as u8,
+                                        p1 as u32,
+                                    ) {
+                                        if w13_svc_log < 16 {
+                                            w13_svc_log += 1;
+                                            print("[vmm_smoke] w13 io_write err ");
                                             print_hex(u64::from(port));
                                             print(" <- ");
                                             print_hex(p1);
@@ -3111,47 +3330,51 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 if cfc_n != 0 {
                                     w13_pci.data_reads += 1;
                                     let (pci_slot, off) = w11_cfg_decode(&w11_cf8, cfc_port);
-                                    let w = match pci_slot {
-                                        0 if w11_present => {
-                                            w13_pci.blk += 1;
-                                            w11_cfg_read(
-                                                &mut w11_blk,
-                                                off,
-                                                cfc_n,
-                                                w11_bar3_shadow,
-                                                w11_bar3_written,
-                                                w11_bar3_probe,
-                                            )
+                                    let w = if pci_slot == 0 && w11_present {
+                                        w13_pci.blk += 1;
+                                        w11_cfg_read(
+                                            &mut w11_blk,
+                                            off,
+                                            cfc_n,
+                                            w11_bar3_shadow,
+                                            w11_bar3_written,
+                                            w11_bar3_probe,
+                                        )
+                                    } else if pci_slot == 1 && w12_present {
+                                        w13_pci.net += 1;
+                                        w12_cfg_read(
+                                            &W12PciDev::Net(&mut w12_net),
+                                            off,
+                                            cfc_n,
+                                            w12_bar3_shadow,
+                                            w12_bar3_written,
+                                            w12_bar3_probe,
+                                        )
+                                    } else if pci_slot == 2 && w13_present {
+                                        w13_pci.rng += 1;
+                                        w12_cfg_read(
+                                            &W12PciDev::Rng(&mut w13_rng),
+                                            off,
+                                            cfc_n,
+                                            w13_bar3_shadow,
+                                            w13_bar3_written,
+                                            w13_bar3_probe,
+                                        )
+                                    } else if pci_slot == pcihost::HOST_SLOT {
+                                        w13_pci.host += 1;
+                                        // 00:00.0 host bridge: the
+                                        // i440FX-class identity header.
+                                        match pci_host.cfg_read(off, cfc_n) {
+                                            Some(w) => u64::from(w),
+                                            None => con::bus_in_default(u64::from(cfc_n)),
                                         }
-                                        1 if w12_present => {
-                                            w13_pci.net += 1;
-                                            w12_cfg_read(
-                                                &W12PciDev::Net(&mut w12_net),
-                                                off,
-                                                cfc_n,
-                                                w12_bar3_shadow,
-                                                w12_bar3_written,
-                                                w12_bar3_probe,
-                                            )
+                                    } else {
+                                        if w11_cf8.enabled() {
+                                            w13_pci.absent += 1;
+                                        } else {
+                                            w13_pci.disabled += 1;
                                         }
-                                        2 => {
-                                            w13_pci.host += 1;
-                                            match w13_host.cfg_read(off, cfc_n) {
-                                                Ok(w) => u64::from(w),
-                                                Err(_) => {
-                                                    w13_pci.malformed += 1;
-                                                    con::bus_in_default(u64::from(cfc_n))
-                                                }
-                                            }
-                                        }
-                                        _ => {
-                                            if w11_cf8.enabled() {
-                                                w13_pci.absent += 1;
-                                            } else {
-                                                w13_pci.disabled += 1;
-                                            }
-                                            con::bus_in_default(u64::from(cfc_n))
-                                        }
+                                        con::bus_in_default(u64::from(cfc_n))
                                     };
                                     v |= w << (u64::from(lanes) * 8);
                                     lanes += cfc_n;
@@ -3185,6 +3408,12 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         && u64::from(port).wrapping_sub(u64::from(iob))
                                             < 0x100
                                 };
+                                let rng_hit = !blk_hit && !net_hit && w13_present && {
+                                    let iob = w13_rng.transport().io_bar_base();
+                                    iob != 0
+                                        && u64::from(port).wrapping_sub(u64::from(iob))
+                                            < 0x100
+                                };
                                 if blk_hit {
                                     match w11_blk.io_read(
                                         port,
@@ -3212,6 +3441,23 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                             if w12_svc_log < 16 {
                                                 w12_svc_log += 1;
                                                 print("[vmm_smoke] w12 io_read err ");
+                                                print_hex(u64::from(port));
+                                                print("\n");
+                                            }
+                                            let _ = e;
+                                            con::bus_in_default(con::io_size(p0))
+                                        }
+                                    }
+                                } else if rng_hit {
+                                    match w13_rng.io_read(
+                                        port,
+                                        con::io_size(p0) as u8,
+                                    ) {
+                                        Ok(v) => u64::from(v),
+                                        Err(e) => {
+                                            if w13_svc_log < 16 {
+                                                w13_svc_log += 1;
+                                                print("[vmm_smoke] w13 io_read err ");
                                                 print_hex(u64::from(port));
                                                 print("\n");
                                             }
@@ -3559,6 +3805,75 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             }
                             continue;
                         }
+                        // W13 (virtio-rng): the notify BAR's page -- one
+                        // doorbell (the single requestq), gmem-mapped
+                        // lazily on first NPF, blk's single-cursor
+                        // scheme, same bounded map-failure bound. The
+                        // doorbell drains the requestq right after.
+                        let nb3 = if w13_present {
+                            w13_rng.transport().notify_bar_base()
+                        } else {
+                            0
+                        };
+                        if w13_present && nb3 != 0 && (p0 & !0xFFF) == nb3 {
+                            if w13_notify_gpa != nb3 {
+                                if cur.frame(slot)
+                                    && gmem_map(
+                                        gmem_cptr,
+                                        slot,
+                                        nb3,
+                                        GMAP_PERM_READ | GMAP_PERM_WRITE,
+                                    )
+                                    .is_ok()
+                                {
+                                    w13_notify_gpa = nb3;
+                                    slot += 1;
+                                    print("[vmm_smoke] w13 notify page gmem gpa=");
+                                    print_hex(nb3);
+                                    print("\n");
+                                } else {
+                                    if w13_notify_log < 8 {
+                                        w13_notify_log += 1;
+                                        print("[vmm_smoke] w13 notify map failed gpa=");
+                                        print_hex(nb3);
+                                        print("\n");
+                                    }
+                                    if w13_notify_log >= 8 {
+                                        print("[vmm_smoke] w13 notify map bound\n");
+                                        break;
+                                    }
+                                    continue;
+                                }
+                            }
+                            w13_service(
+                                &mut w13_rng,
+                                &mut w13_entropy,
+                                &mut w13_scratch,
+                                w11_win_len,
+                                vm_cptr,
+                                &mut w13_svc_log,
+                            );
+                            continue;
+                        }
+                        // Same dead-arm bound as blk/net's BAR3 NPF
+                        // guard -- named in the ADR, unreachable by
+                        // construction.
+                        if w13_present
+                            && w13_bar3_gpa != 0
+                            && (p0 & !0xFFF) == w13_bar3_gpa
+                        {
+                            if w13_bar3_log < 8 {
+                                w13_bar3_log += 1;
+                                print("[vmm_smoke] w13 bar3 npf gpa=");
+                                print_hex(p0);
+                                print(" (eager map failed)\n");
+                            }
+                            if w13_bar3_log >= 8 {
+                                print("[vmm_smoke] w13 bar3 npf bound\n");
+                                break;
+                            }
+                            continue;
+                        }
                         if !serviced {
                             if p0 != ept_repeat_gpa {
                                 ept_repeat_gpa = p0;
@@ -3598,7 +3913,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             // overflows the domain stack at this
                             // bound and the mechanism evidence must
                             // reach the log first.
-                            w13_pci_census(&w13_pci, w13_host.ro_writes());
+                            w13_pci_census(&w13_pci, &pci_host);
                             w9_halt_census(&gmap, vcpu_cptr);
                         }
                         halt_streak += 1;
@@ -3961,10 +4276,29 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print(" armed=");
     print_u64(w13_script_queued as u64);
     print("\n");
+    // W13 census: the virtio-rng leg -- presented flag, backend fill
+    // calls and bytes produced (the deterministic source's ledger --
+    // NON-CRYPTOGRAPHIC, named in the ADR), latched reset, doorbell
+    // page armed.
+    print("[vmm_smoke] w13 done: rng_present=");
+    print_u64(if w13_present { 1 } else { 0 });
+    print(" rng_fills=");
+    print_u64(w13_entropy.fills);
+    print(" rng_bytes=");
+    print_u64(w13_entropy.bytes);
+    print(" rng_needs_reset=");
+    print_u64(if w13_rng.transport().needs_reset() {
+        1
+    } else {
+        0
+    });
+    print(" rng_notify=");
+    print_u64(if w13_notify_gpa != 0 { 1 } else { 0 });
+    print("\n");
     // W13 (pci-hostbridge) census: the CF8/CFC mechanism ledger —
     // latch traffic, data-window traffic, the dispatch outcome mix,
-    // malformed cycles, and the host bridge's RO-drop count.
-    w13_pci_census(&w13_pci, w13_host.ro_writes());
+    // and the host bridge's malformed/RO-drop counts.
+    w13_pci_census(&w13_pci, &pci_host);
 
     // ── 8. Teardown — revoke the cap-dense windows so the §9 destroy
     //       pass stays inside its candidate bound (the 30.6 shape 8c

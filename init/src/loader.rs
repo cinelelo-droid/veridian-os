@@ -2414,14 +2414,14 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // union re-measured on the built ELF — demand 82 (77
         // PT_LOAD + 4 stack + DDENV), band 3888..3970 inside the
         // same fence headroom (3970..4096).
-        // Re-aim (corr-w13-guest-oom): re-tensed to the code's own
-        // union-2 measure -- demand 82 (77 PT_LOAD + 4 stack +
-        // DDENV), band 3888..3970 inside the same fence headroom
-        // (3970..4096). The first-merge estimate this comment used
-        // to carry is superseded by the union-2 re-measure above.
+        // Re-aim (w13-virtio-rng): the virtio-rng device model +
+        // leg wiring grew the ELF one more staged page --
+        // re-measured demand on the built union ELF: 83 (78
+        // PT_LOAD + 4 stack + DDENV), band 3888..3971 inside the
+        // same fence headroom (3971..4096).
         stage_span: SlotSpan {
             base: 3888,
-            limit: 3970,
+            limit: 3971,
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,

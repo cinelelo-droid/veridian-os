@@ -44,12 +44,15 @@ Scope: `vmm_smoke` only -- zero `kernel/src`/`shared/` bytes.
 ## 2. Overlap note (corr-w13-virtio-rng)
 
 The work order flags corr-w13-virtio-rng as in flight adding a
-minimal 00:00.0 arm in `w11_cfg_decode`. Verified at lane start:
-its arm is NOT merged at `e169cca0f`, so the 00:00.0 bridge is
-implemented here per the w11 arm convention -- inside the honest
-`PciCf8::route` table, not as a bolt-on arm. When corr lands, its
-rng device joins the topology at dev 4 (`00:04.0`); the merge is
-mechanical (add `DEV_VIRTIO_RNG = 4` + one match arm).
+minimal 00:00.0 arm in `w11_cfg_decode`. At lane start its arm was
+NOT merged at `e169cca0f`; it then merged mid-lane before the PR
+updated. Per the order's fuse clause this lane BUILT ON IT: corr's
+`PciHostBridge` model (i440FX 82441FX image + `cfg_read`/`cfg_write`
+Option surface + `writable()` map + `dev == 0 -> HOST_SLOT` arm)
+stays verbatim, and this lane's mechanism types (`PciCf8`,
+`PciRoute`, `PciFunc`, `PciCensus`) fuse around it -- the malformed
+and RO-drop ledgers moved inside the model. The rng mounts slot 2
+at 00:04.0 (`W12PciDev::Rng`) and the census gains `rng=`.
 
 ## 3. Mechanism semantics implemented
 
@@ -66,54 +69,55 @@ mechanical (add `DEV_VIRTIO_RNG = 4` + one match arm).
   `0xFFFFFFFF` per spec).
 - **Straddling**: an `outl`/`inl` starting at 0xCF9/0xCFB
   partitions lanes between latch and data windows honestly.
-- **Host bridge image**: vendor/device RO at 0x00; revision 02 at
-  0x08; class 0x06 at 0x0B; header 0x00 at 0x0E. Writable:
-  PCI_COMMAND `0x0407`, CLS 0x0C, latency 0x0D, IRQ-line 0x3C.
-  Writes to RO lanes drop and count; malformed sizes/ranges err
-  and count (reads err to the leg's malformed counter -- the
-  model's `malformed()` reflects write-side errors since
-  `cfg_read` is `&self`).
+- **Host bridge image** (the corr model, verbatim): 0x8086/0x1237
+  RO at 0x00; revision 02 at 0x08; class 0x0600 at 0x0A; QEMU
+  subsys 0x1AF4:0x1100 at 0x2C; INTx-unwired pair at 0x3C/0x3D.
+  Writable: COMMAND 0x04-0x05, CLS/latency 0x0C-0x0D, the PMC
+  block 0x40..; every other cell is RO. Writes dropping at least
+  one RO lane count once; malformed sizes/ranges reject and count
+  on both directions.
 
 ## 4. Guest evidence (canonical carrier log)
 
 Run: `tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
 --cpu host --smp 1 --memory 768 --release --run-root
-/tmp/w13-pci-run1 --log kernel/logs/w13-pci-hostbridge/
+/tmp/w13-pci-run2 --log kernel/logs/w13-pci-hostbridge/
 carrier-release.host-smp1-m768.log`.
 
 Canonical log `kernel/logs/w13-pci-hostbridge/
-carrier-release.host-smp1-m768.log` (160,221 lines). The same
-guest image that died at `pci_sanity_check` under
-`PCI: Fatal: No config space access function found` /
-`PCI: System does not support PCI` now accepts the mechanism
-and enumerates bus 0:
+carrier-release.host-smp1-m768.log` (160,251 lines) -- the
+fused re-run after corr landed mid-lane. The same guest image
+that died at `pci_sanity_check` under `PCI: Fatal: No config
+space access function found` / `PCI: System does not support
+PCI` now accepts the mechanism and enumerates ALL FOUR bus-0
+functions including the rng at 00:04.0:
 
 ```
-5253  [vmm_smoke] w11 virtio-blk present: pci 00:02.0 id 0x1042
-5254  [vmm_smoke] w12 virtio-net present: pci 00:03.0 id 0x1041
-5255  [vmm_smoke] w13 pci host-bridge present: pci 00:00.0 id 0x1237
-112456 [guest] [  289.771264] PCI: Using configuration type 1 for base access
-122781 [guest] [  289.771264] PCI: Using host bridge windows from ACPI; if necessary, use "pci=nocrs" and report a bug
-123492 [guest] [  289.771264] PCI: Using E820 reservations for host bridge windows
-127859 [guest] [  289.771264] PCI: Using ACPI for IRQ routing
-139786 [guest] [  289.771264] PCI: CLS 0 bytes, default 64
-159865 [vmm_smoke] w13 pci done: cf8_wr=52 cf8_rd=2 cfc_wr=0 cfc_rd=49 hb=8 blk=5 net=4 absent=32 dis=0 mal=0 ro=0
-160214 [vmm_smoke] w4 run done: exits=30893 guest_bytes=14690 unsupported_msrs=3
-160219 [vmm_smoke] w13 pci done: cf8_wr=52 cf8_rd=2 cfc_wr=0 cfc_rd=49 hb=8 blk=5 net=4 absent=32 dis=0 mal=0 ro=0
+5251  [vmm_smoke] w11 virtio-blk present: pci 00:02.0 id 0x1042
+5252  [vmm_smoke] w12 virtio-net present: pci 00:03.0 id 0x1041
+5253  [vmm_smoke] w13 virtio-rng present: pci 00:04.0 id 0x1044
+5254  [vmm_smoke] w13 pci host-bridge present: pci 00:00.0 id 0x1237
+112485 [guest] [  286.076890] PCI: Using configuration type 1 for base access
+127888 [guest] [  286.076890] PCI: Using ACPI for IRQ routing
+139815 [guest] [  286.076890] PCI: CLS 0 bytes, default 64
+159894 [vmm_smoke] w13 pci done: cf8_wr=55 cf8_rd=2 cfc_wr=0 cfc_rd=52 hb=8 blk=5 net=4 rng=4 absent=31 dis=0 mal=0 ro=0
+160243 [vmm_smoke] w4 run done: exits=30899 guest_bytes=14690 unsupported_msrs=3
+160249 [vmm_smoke] w13 pci done: cf8_wr=55 cf8_rd=2 cfc_wr=0 cfc_rd=52 hb=8 blk=5 net=4 rng=4 absent=31 dis=0 mal=0 ro=0
 ```
 
 Reading the census: `pci_sanity_check` passed -- `PCI: Using
 configuration type 1 for base access` replaced the former
 `PCI: Fatal:` + `PCI: System does not support PCI` pair, and
 neither string appears anywhere in this log. The guest's
-devfn scan of bus 0 dispatched 49 config reads through CFC:
-pci 0000:00:00.0 (the 00:00.0 host bridge) answered 8
-accesses, pci 0000:00:02.0 (00:02.0 virtio-blk) 5,
-pci 0000:00:03.0 (00:03.0 virtio-net) 4, and 32 accesses hit
-Absent slots returning 0xFF fill / 0xFFFFFFFF -- the whole
-32-slot space was walked. `cf8_rd=2` is the sanity read-back
-pair (`outb(0x01,0xCFB)` lane strobe + `inl(0xCF8)`); `mal=0`
-and `ro=0` mean the guest's traffic was all well-formed.
+devfn scan of bus 0 dispatched 52 config reads through CFC:
+pci 0000:00:00.0 (the host bridge) answered 8 accesses,
+pci 0000:00:02.0 (virtio-blk) 5, pci 0000:00:03.0
+(virtio-net) 4, pci 0000:00:04.0 (virtio-rng) 4, and 31
+accesses hit Absent slots returning 0xFF fill / 0xFFFFFFFF
+-- the whole 32-slot space was walked. `cf8_rd=2`
+is the sanity read-back pair (`outb(0x01,0xCFB)` lane strobe
++ `inl(0xCF8)`); `mal=0` and `ro=0` mean the guest's traffic
+was all well-formed.
 After IRQ routing the boot proceeds through the identical
 init sequence as the reference run (VFS/NET/TCP lines in
 lockstep), ending at the same `Freeing unused kernel image

@@ -12,27 +12,30 @@
 //!     dev(15:11)/func(10:8)/reg masked 0xFC; sub-dword writes merge
 //!     lanes; reads window with a 0xFF dead fill), `PciCf8::route`
 //!     (enable-gated bus-0 dispatch to the mounted topology --
-//!     Function(off)/Absent/Disabled), `PciHostBridge` (the i440FX
-//!     82441FX PMC identity 0x8086:0x1237 rev 02, class byte 0x06 --
-//!     one function satisfying BOTH pci_sanity_check predicates),
-//!     and `PciCensus` (the leg's per-cycle evidence counters).
+//!     Function(off)/Absent/Disabled), `PciHostBridge` (the
+//!     corr-w13-virtio-rng lane's i440FX 82441FX PMC identity
+//!     0x8086:0x1237 rev 02, class 0x0600 -- one function satisfying
+//!     BOTH pci_sanity_check predicates -- now carrying malformed
+//!     and RO-drop ledgers), and `PciCensus` (the leg's per-cycle
+//!     evidence counters).
 //!   * `vmm_smoke/src/linux_leg.rs` -- the fused I/O-exit dispatch
 //!     partitions each access's byte lanes between the CF8 latch
 //!     window (0xCF8..0xCFC) and the CFC data window (0xCFC..0xD00);
-//!     lanes past 0xCFF drop/0xFF dead. `w11_cfg_decode` is now a
-//!     shim over `PciCf8::route` returning the slot table the w11/w12
-//!     cfg helpers index (0 blk, 1 net, 2 host bridge).
+//!     lanes past 0xCFF drop/0xFF dead. `w11_cfg_decode` re-homed
+//!     over `&PciCf8` returns the slot table the w11/w12 cfg helpers
+//!     index (0 blk, 1 net, 2 rng, 3=`pcihost::HOST_SLOT` host
+//!     bridge).
 //!
-//! The corr-w13-virtio-rng lane's minimal 00:00.0 arm was in flight
-//! but unmerged at this lane's base; the bridge is implemented here
-//! per the w11 arm convention (its rng joins the pcihost topology at
-//! dev 4 on merge).
+//! The corr-w13-virtio-rng lane's 00:00.0 arm merged mid-lane; this
+//! lane built on it per the work order's fuse clause -- the model
+//! stays theirs, the mechanism types are this lane's; the rng rides
+//! slot 2 at 00:04.0.
 
 #[cfg(test)]
 mod tests {
     use crate::source_pins::read_anchor;
     use crate::successor_admits;
-    use crate::vmm_boot::pcihost::{self, PciCf8, PciCfgError, PciFunc, PciHostBridge, PciRoute};
+    use crate::vmm_boot::pcihost::{self, PciCf8, PciFunc, PciHostBridge, PciRoute};
 
     const PCIHOST_RS: &str = "vmm_smoke/src/boot/pcihost.rs";
     const LEG_RS: &str = "vmm_smoke/src/linux_leg.rs";
@@ -115,6 +118,11 @@ mod tests {
             cf8.route(0),
             PciRoute::Function(PciFunc::VirtioNet, 0x04)
         ));
+        cf8.write(0, 4, addr(0, 4, 0, 0x00));
+        assert!(matches!(
+            cf8.route(0),
+            PciRoute::Function(PciFunc::VirtioRng, 0)
+        ));
         // Absent slots: devs with no function, func != 0, bus != 0.
         for (bus, dev, func) in [(0, 1, 0), (0, 31, 0), (0, 2, 1), (1, 2, 0)] {
             cf8.write(0, 4, addr(bus, dev, func, 0));
@@ -147,90 +155,89 @@ mod tests {
     }
 
     /// The host bridge's reset identity answers BOTH
-    /// pci_sanity_check predicates: class byte 0x06 (host bridge)
-    /// and the Intel vendor 0x8086, with the i440FX device id and
-    /// revision 02.
+    /// pci_sanity_check predicates: class word 0x0600 (host bridge)
+    /// and the Intel vendor 0x8086, with the i440FX device id,
+    /// revision 02, the QEMU subsystem pair, and the INTx-unwired
+    /// line/pin bytes (the corr lane's image, verbatim).
     #[test]
     fn host_bridge_identity_satisfies_sanity() {
         let hb = PciHostBridge::new();
         assert_eq!(hb.cfg_read(0x00, 4).unwrap(), 0x1237_8086);
         assert_eq!(hb.cfg_read(0x00, 2).unwrap(), 0x8086, "Intel vendor");
-        assert_eq!(hb.cfg_read(0x0B, 1).unwrap(), 0x06, "host-bridge class");
+        assert_eq!(hb.cfg_read(0x0A, 2).unwrap(), 0x0600, "host-bridge class");
         assert_eq!(hb.cfg_read(0x08, 1).unwrap(), 0x02, "revision");
         assert_eq!(hb.cfg_read(0x0E, 1).unwrap(), 0x00, "single-fn header");
+        assert_eq!(hb.cfg_read(0x2C, 4).unwrap(), 0x1100_1AF4, "QEMU subsys");
+        assert_eq!(hb.cfg_read(0x3C, 1).unwrap(), 0xFF, "IRQ line unconnected");
+        assert_eq!(hb.cfg_read(0x3D, 1).unwrap(), 0x00, "IRQ pin none");
     }
 
-    /// RO vs RW lanes: PCI_COMMAND's IO/MEM/BME + INTx-disable latch,
-    /// the rest of that dword drops; vendor/device/revision are RO;
-    /// CLS/latency/IRQ-line bytes latch fully; BARs are RO; a write
-    /// that touches at least one fully-RO lane counts once.
+    /// RO vs RW lanes (the corr model's writable surface): COMMAND
+    /// (0x04-0x05), the cache-line/latency pair (0x0C-0x0D), and the
+    /// PMC block (0x40..) latch verbatim; every other cell is RO and
+    /// the write drops per PCI convention -- a call that dropped at
+    /// least one RO lane counts once toward `ro_writes`.
     #[test]
     fn host_bridge_ro_vs_rw_matrix() {
         let mut hb = PciHostBridge::new();
-        // PCI_COMMAND word: writable 0x0407, the rest drops -- the
-        // ro ledger counts lanes whose mask is zero, and every
-        // command byte carries some writable bits.
-        hb.cfg_write(0x04, 2, 0xFFFF).unwrap();
-        assert_eq!(hb.cfg_read(0x04, 2).unwrap(), 0x0007 | (1 << 10));
-        assert_eq!(hb.ro_writes(), 0, "partial-mask lanes latch, not drop");
+        // The writable cells latch verbatim.
+        hb.cfg_write(0x04, 2, 0xFFFF);
+        assert_eq!(hb.cfg_read(0x04, 2).unwrap(), 0xFFFF);
+        hb.cfg_write(0x0C, 1, 0x08);
+        assert_eq!(hb.cfg_read(0x0C, 1).unwrap(), 0x08);
+        hb.cfg_write(0x40, 4, 0xDEAD_BEEF);
+        assert_eq!(hb.cfg_read(0x40, 4).unwrap(), 0xDEAD_BEEF);
+        assert_eq!(hb.ro_writes(), 0, "writable lanes never count");
         // The ID fields are read-only end to end.
-        hb.cfg_write(0x00, 4, 0xFFFF_FFFF).unwrap();
+        hb.cfg_write(0x00, 4, 0xFFFF_FFFF);
         assert_eq!(hb.cfg_read(0x00, 4).unwrap(), 0x1237_8086);
         assert_eq!(hb.ro_writes(), 1);
         // BAR0 is read-only zero on this function.
-        hb.cfg_write(0x10, 4, 0xDEAD_BEEF).unwrap();
+        hb.cfg_write(0x10, 4, 0xDEAD_BEEF);
         assert_eq!(hb.cfg_read(0x10, 4).unwrap(), 0);
         assert_eq!(hb.ro_writes(), 2);
-        // CLS + latency + IRQ-line latch fully.
-        hb.cfg_write(0x0C, 1, 0x08).unwrap();
-        hb.cfg_write(0x0D, 1, 0x20).unwrap();
-        hb.cfg_write(0x3C, 1, 0x0B).unwrap();
-        assert_eq!(hb.cfg_read(0x0C, 1).unwrap(), 0x08);
-        assert_eq!(hb.cfg_read(0x0D, 1).unwrap(), 0x20);
-        assert_eq!(hb.cfg_read(0x3C, 1).unwrap(), 0x0B);
-        assert_eq!(hb.ro_writes(), 2, "full-writable lanes do not count");
-        // A fully-writable byte write leaves the RO ledger alone.
-        hb.cfg_write(0x0C, 1, 0x10).unwrap();
-        assert_eq!(hb.cfg_read(0x0C, 1).unwrap(), 0x10);
-        assert_eq!(hb.ro_writes(), 2);
+        // The INTx pair is RO on this model (INTx unwired).
+        hb.cfg_write(0x3C, 1, 0x0B);
+        assert_eq!(hb.cfg_read(0x3C, 1).unwrap(), 0xFF, "IRQ line RO");
+        assert_eq!(hb.ro_writes(), 3);
+        // A mixed write drops only the RO lanes -- partial writes
+        // land verbatim on the writable cells and count once.
+        hb.cfg_write(0x04, 4, 0xFFFF_FFFF);
+        assert_eq!(hb.cfg_read(0x04, 4).unwrap(), 0x0000_FFFF);
+        assert_eq!(hb.ro_writes(), 4);
         assert_eq!(hb.malformed(), 0);
     }
 
     /// Malformed access classes count: sizes outside {1,2,4} and
-    /// ranges leaving the 256-byte config space error and bump the
-    /// malformed ledger; in-range odd offsets are honest.
+    /// ranges leaving the 256-byte config space answer `None`/drop
+    /// and bump the malformed ledger on BOTH directions; in-range
+    /// odd offsets are honest.
     #[test]
     fn host_bridge_malformed_accesses_counted() {
         let mut hb = PciHostBridge::new();
-        assert_eq!(
-            hb.cfg_read(0x00, 3),
-            Err(PciCfgError::BadAccessSize { size: 3 })
-        );
-        assert_eq!(
-            hb.cfg_write(0x00, 8, 0),
-            Err(PciCfgError::BadAccessSize { size: 8 })
-        );
-        assert_eq!(hb.malformed(), 1, "cfg_write counts its own errors");
-        // Reads error identically but cannot mutate -- the leg's
-        // census counts the Err at its own malformed lane.
-        assert_eq!(
-            hb.cfg_read(0xFE, 4),
-            Err(PciCfgError::OffsetOutOfRange { offset: 0xFE })
-        );
-        assert_eq!(
-            hb.cfg_write(0xFC, 4, 0xFFFF_FFFF),
-            Ok(()),
-            "the last dword is in range"
-        );
+        assert_eq!(hb.cfg_read(0x00, 3), None);
         assert_eq!(hb.malformed(), 1);
-        assert_eq!(hb.cfg_read(0xFC, 4).unwrap(), 0, "RO tail unchanged");
-        assert_eq!(hb.ro_writes(), 1);
+        hb.cfg_write(0x00, 8, 0);
+        assert_eq!(hb.malformed(), 2);
+        assert_eq!(hb.cfg_read(0xFE, 4), None);
+        assert_eq!(hb.malformed(), 3);
+        hb.cfg_write(0xFC, 4, 0xFFFF_FFFF);
+        assert_eq!(hb.malformed(), 3, "the last dword is in range");
+        assert_eq!(
+            hb.cfg_read(0xFC, 4).unwrap(),
+            0xFFFF_FFFF,
+            "0xFC sits in the writable PMC block"
+        );
+        assert_eq!(hb.ro_writes(), 0, "no RO lane was touched");
+        // A read landing exactly on the boundary is honest.
+        assert!(hb.cfg_read(0xFF, 1).is_some());
+        assert_eq!(hb.malformed(), 3);
     }
 
     /// The guest's enumeration shape: `pci_sanity_check` scans devfn
     /// 0..255 on bus 0 and reads vendor/class per function -- the
-    /// mounted topology answers at exactly 00:00.0, 00:02.0, 00:03.0
-    /// in dev order and every other devfn reads Absent.
+    /// mounted topology answers at exactly 00:00.0, 00:02.0, 00:03.0,
+    /// 00:04.0 in dev order and every other devfn reads Absent.
     #[test]
     fn guest_scan_enumerates_topology_in_dev_order() {
         let mut cf8 = PciCf8::new();
@@ -241,7 +248,11 @@ mod tests {
                 found.push(dev);
             }
         }
-        assert_eq!(found, vec![0, 2, 3], "host bridge, blk, net in order");
+        assert_eq!(
+            found,
+            vec![0, 2, 3, 4],
+            "host bridge, blk, net, rng in order"
+        );
         // Reads at each found slot resolve its identity bytes.
         cf8.write(0, 4, addr(0, 0, 0, 0));
         assert!(matches!(
@@ -259,10 +270,7 @@ mod tests {
         assert_eq!(c.latch_reads, 0);
         assert_eq!(c.data_writes, 0);
         assert_eq!(c.data_reads, 0);
-        assert_eq!(
-            c.host + c.blk + c.net + c.absent + c.disabled + c.malformed,
-            0
-        );
+        assert_eq!(c.host + c.blk + c.net + c.rng + c.absent + c.disabled, 0);
     }
 
     /// The leg's wiring: latch/data arms partition ports, the decode
@@ -278,13 +286,16 @@ mod tests {
             "w11_cfg_decode(&w11_cf8",
             "w11_cf8.write(",
             "w11_cf8.read(",
-            "w13_host.cfg_write(off, cfc_n, val)",
-            "w13_host.cfg_read(off, cfc_n)",
+            "pci_host.cfg_write(off, cfc_n, val)",
+            "pci_host.cfg_read(off, cfc_n)",
+            "let mut pci_host = pcihost::PciHostBridge::new()",
             "w13_pci.latch_writes += 1",
             "w13_pci.latch_reads += 1",
             "w13_pci.data_writes += 1",
             "w13_pci.data_reads += 1",
-            "w13_pci_census(&w13_pci, w13_host.ro_writes())",
+            "w13_pci.rng += 1",
+            "w13_pci_census(&w13_pci, &pci_host)",
+            "pci_slot == pcihost::HOST_SLOT",
             "[vmm_smoke] w13 pci done: cf8_wr=",
             "w13 pci host-bridge present: pci 00:00.0 id 0x1237",
             // The sibling-pin surfaces that must survive verbatim.
@@ -293,7 +304,11 @@ mod tests {
             "PCI_CONFIG_DATA_PORT",
             "W11_PCI_DEVNO",
             "W12_PCI_DEVNO",
+            "W13_PCI_DEVNO",
             "u64::from(pcihost::DEV_VIRTIO_BLK) == W11_PCI_DEVNO",
+            "u64::from(pcihost::DEV_VIRTIO_RNG) == W13_PCI_DEVNO",
+            "W12PciDev::Rng(&mut w13_rng)",
+            "dev == 0",
         ] {
             assert!(leg.contains(needle), "linux_leg.rs missing {needle}");
         }
@@ -312,12 +327,13 @@ mod tests {
             "DEV_HOST_BRIDGE",
             "DEV_VIRTIO_BLK",
             "DEV_VIRTIO_NET",
-            "HB_VENDOR",
-            "HB_DEVICE",
-            "HB_CLASS_BYTE",
-            "COMMAND_WRITABLE",
+            "DEV_VIRTIO_RNG",
+            "HOST_VENDOR",
+            "HOST_DEVICE",
+            "HOST_CLASS",
+            "HOST_SLOT",
+            "fn writable",
             "fn route",
-            "fn lane_mask",
             "PciRoute::Absent",
             "PciRoute::Disabled",
         ] {
@@ -393,7 +409,7 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 579, /* Re-aim (w13-pci-hostbridge): +1 lane END row at tip */
+            rows, 583, /* Re-aim (w13-pci-hostbridge): +1 lane END row at fused tip */
             "TRACK-U row census drifted"
         );
     }
