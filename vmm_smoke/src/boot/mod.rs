@@ -32,6 +32,7 @@ pub mod hpet;
 pub mod insn;
 pub mod ioapic_guest;
 pub mod pic;
+pub mod pcihost;
 pub mod pit;
 pub mod rtc;
 pub mod uart16550;
