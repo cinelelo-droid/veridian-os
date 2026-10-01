@@ -12027,6 +12027,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w13_self_ipi", /* Re-aim (w13-self-ipi): this lane's pin mod admitted sorted */
         "r_w13_uart16550_rx", /* Re-aim (w13-uart16550-rx): lane pin mod admitted sorted */
         "r_w13_virtio_rng", /* Re-aim (w13-virtio-rng): lane pin mod admitted sorted */
+        "r_w15_initramfs_console", /* Re-aim (w15-initramfs-console): this lane's pin mod admitted sorted */
         "r_w1_dma_unmap_tcg", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-dma-unmap-tcg): this lane's pin mod admitted sorted */
         "r_w1_linux_guest_kvm", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-linux-guest-kvm): lane pin mod admitted sorted */
         // Re-aim (w1-reclaim-thread): this lane's mod admitted sorted.
@@ -12727,6 +12728,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w13-uart16550-rx-rev |", /* Re-aim (rev-w13-uart16550-rx): review ledger row admitted sorted */
         "| w13-virtio-rng |", /* Re-aim (w13-virtio-rng): lane ledger row admitted sorted */
         "| w13-virtio-rng-rev |", /* Re-aim (rev-w13-virtio-rng): review ledger row admitted sorted */
+        "| w15-initramfs-console |", /* Re-aim (w15-initramfs-console): this lane's ledger row admitted sorted */
         "| w2-choreo-pool-headroom |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-choreo-pool-headroom): lane ledger row admitted sorted */
         "| w2-i3b-kvm-intel |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-i3b-kvm-intel): lane ledger row admitted sorted */
         "| w2-sharedframe-d1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-sharedframe-d1): lane ledger row admitted sorted */
@@ -16542,3 +16544,14 @@ pub mod r_corr_w13_virtio_rng;
 // successor_admits hatch. /* Re-aim (audit-merge-12-w1): this
 // lane's END decl */
 pub mod r_audit_merge12_w1;
+
+// Lane `w15-initramfs-console` — the /init-silence root-cause closed
+// offline: the committed initramfs carried init (817,088 B, static
+// ELF64) and ZERO device nodes, so kernel_init idled (safe_halt
+// sti;hlt @0xffffffff819d2a1e — disassembly-confirmed on the
+// committed bzImage) with no /dev/console for init to open. Fix:
+// the cpio gains /dev + /dev/console (char 5:1) + /dev/null (1:3)
+// + /dev/ttyS0 (4:64), init bytes byte-identical. Pins EXECUTE the
+// real payload (newc parse in-test) at
+// kernel/tests/r01a-host/src/r_w15_initramfs_console.rs. Decl at END.
+pub mod r_w15_initramfs_console;

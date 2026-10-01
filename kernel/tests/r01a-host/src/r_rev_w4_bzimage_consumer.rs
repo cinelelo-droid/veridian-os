@@ -98,7 +98,7 @@ mod tests {
     const FILE_LEN: u64 = 10_342_208;
     const STAGED_LEN: u64 = FILE_LEN - SKIP; // 10_326_848
     const KERNEL_PAGES: u64 = STAGED_LEN.div_ceil(4096); // 2_522
-    const INITRD_LEN: u64 = 817_664;
+    const INITRD_LEN: u64 = 817_808; /* Re-aim (w15-initramfs-console): the cpio gains the /dev node roster (init bytes byte-identical) */
     const INITRD_PAGES: u64 = INITRD_LEN.div_ceil(4096); // 200
 
     fn flat(src: &str) -> String {

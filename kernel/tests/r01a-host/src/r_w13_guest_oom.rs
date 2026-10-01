@@ -85,7 +85,7 @@ mod tests {
     /// The pinned payload pair (checked-in bytes -- the plan pins
     /// re-derive lengths rather than hard-coding them).
     const FILE_LEN: u64 = 10_342_208;
-    const INITRD_LEN: u64 = 817_664;
+    const INITRD_LEN: u64 = 817_808; /* Re-aim (w15-initramfs-console): the cpio gains the /dev node roster (init bytes byte-identical) */
     const KERNEL_PAGES: u64 = 2522; // ceil((FILE_LEN - 0x3C00) / 4096)
     const INITRD_PAGES: u64 = 200; // ceil(INITRD_LEN / 4096)
     /// The lane's derived plan (the 256 MiB floor over the 52 MiB

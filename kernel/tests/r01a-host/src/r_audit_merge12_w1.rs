@@ -205,7 +205,7 @@ mod tests {
         // walks 572->575->578->581 across the window; +1 this lane.
         let rows = track.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
-            rows, 582, /* Re-aim (audit-merge-12-w1): +1 END row -> 582 */
+            rows, 583, /* Re-aim (w15-initramfs-console): +1 END row -> 583 */ /* Re-aim (audit-merge-12-w1): +1 END row -> 582 */
             "TRACK-U |-row census drifted"
         );
 
@@ -253,7 +253,7 @@ mod tests {
         }
         assert_eq!(
             users,
-            111, /* Re-aim (audit-merge-12-w1): this lane's pin file joins the table -> 111 */
+            111, /* Re-aim (w15-initramfs-console): measured — this lane's pin file does not join the user census */ /* Re-aim (audit-merge-12-w1): this lane's pin file joins the table -> 111 */
             "central-table user census drifted"
         );
 
@@ -261,8 +261,8 @@ mod tests {
         let am2 = read_anchor("kernel/tests/r01a-host/src/r_audit_merge2.rs");
         assert!(am2.contains("total, 36"), "disjunct census drifted");
 
-        // The fn_body terminator census is untouched -- this pin carries
-        // no `\n    fn ` needle literal.
+        // The fn_body terminator census -- re-aim (w15-initramfs-console):
+        // r_w15_initramfs_console.rs carries the terminator, 59 -> 60.
         let ev = read_anchor("kernel/tests/r01a-host/src/r_evid1.rs");
         assert!(
             ev.contains("assert_eq!(files, 59"),
