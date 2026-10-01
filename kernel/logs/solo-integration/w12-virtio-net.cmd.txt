@@ -1,0 +1,65 @@
+LANE:    impl/w12-virtio-net (virtio-net §5.1 device model for the guest —
+         the networking item of the OS-utilizável list)
+TIMESTAMP: 2026-10-01T08:10Z (session clock; gate legs ran this stamp)
+BASE:    origin/wave1/integration @ 149f2e06b (merge-sweep w11-virtio-blk:
+         suite 7913/1; carries NHC + hpet-ioapic rev/corr + virtio-blk
+         impl/rev/corr)
+BRANCH: impl/w12-virtio-net
+WORKTREE: /tmp/hoplite/workspace (thread sandbox; no /dev/kvm, no QEMU)
+
+SCOPE
+ - vmm_smoke/src/virtio/net.rs (new, forbid(unsafe_code), no_std, no
+   alloc, 572 lines): the §5.1 net model on the existing 31.1 transport
+   + split-virtqueue engine — NET_PCI_ID 0x1041, class 0x02_00_00, two
+   queues (RX q0 / TX q1; CTRL_VQ unoffered, no controlq), §5.1.4 cfg
+   image (mac live, status zero), NET_FEATURES = VIRTIO_NET_F_MAC only,
+   §5.1.6 header framing (12-byte zero header on RX fill, skipped on TX
+   emit), 8 KiB push_rx FIFO with typed RxPendingFull, NetSink egress
+   trait, named NetError battery + DEVICE_NEEDS_RESET on routed
+   violations, well-formed races complete silently.
+ - vmm_smoke/src/virtio/mod.rs: pub mod net + doc bullet.
+ - kernel/tests/r01a-host/src/r_w12_virtio_net.rs (new, 15 tests, built
+   on the r31_2 host surface like r_w11_virtio_blk): identity/devcfg,
+   feature set + FeaturesRejected, RX fill/partial-drain/idle-both-ways,
+   TX header-strip/idle, direction ×2 + short-chain ×2 + engine
+   passthrough + staging-full violations, MSI-X Inject/Masked (vector
+   programmed before queue enable), reset recovery (drops staged
+   ingress, re-serves).
+ - kernel/tests/r01a-host/src/lib.rs: pub mod r_w12_virtio_net; at END
+   + sorted MODS/ROWS admits.
+ - TRACK-U-NATIVE-USERLAND.md: +1 END row (census 550->551).
+ - docs/tracku/W12_VIRTIO_NET.md + docs/adr/W12_VIRTIO_NET.md (new).
+ - never_touched: shared/src/syscall_abi.rs, kernel/src/syscall/abi.rs,
+   kernel/src/syscall/mod.rs, kernel/src/arch/*, kernel/src/vm.rs,
+   conformance/abi-freeze-1.0.manifest.txt, docs/ring0/*,
+   kernel/payloads/linux/*, tools/run-w3-linux-guest-r2.sh,
+   vmm_smoke/src/linux_leg.rs (no leg wiring — the model is
+   device-present host-side; leg mounting rides the K lane once the
+   tick bound opens PCI enumeration).
+
+K LEG (parked, blocker verbatim): the guest needs the timer tick to
+ advance past delay calibration into PCI bus enumeration before any
+ virtio_net/eth0 probe line can exist — w12-guest-clock's scope (pushed,
+ not yet merged into wave1). The device-model half is proven host-side;
+ nothing guest-visible is fabricated. No /dev/kvm and no QEMU on this
+ box either way (named, not faked).
+
+GATES: (verbatim tails — re-derived at HEAD)
+
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib -- r_w12_virtio_net
+    test result: ok. 15 passed; 0 failed
+
+$ bash tools/check-abi-freeze.sh
+    PASS: no manifest-touching commits since latest gated manifest commit 4a50e814587b — provenance walk empty
+    PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+$ cargo check -p vmm_smoke
+    Finished (exit 0 — zero errors)
+
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile (exit 0 — warnings only)
+
+VERDICT: BOUNDED-ADVANCED — the §5.1 device model is complete and
+  host-proven (15/15 pins); the guest eth0/DHCP probe is parked on the
+  tick bound (w12-guest-clock's scope) with its blocker named verbatim;
+  nothing guest-visible is fabricated.

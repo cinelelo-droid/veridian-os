@@ -32,6 +32,11 @@
 //!   feature-gated field is zero), IN/OUT/FLUSH/GET_ID over the
 //!   engine, and the [`blk::BlkBackend`] trait the K leg binds to the
 //!   generated scratch disk.
+//! - [`net`] — the virtio-net device model (w12-virtio-net; spec
+//!   §5.1): receiveq + transmitq, the §5.1.4 cfg image (`mac` live,
+//!   `status` zero), §5.1.6 header framing over the engine, and the
+//!   [`net::NetSink`] egress trait the K leg binds to a pcap-tap
+//!   recorder.
 //!
 //! No `alloc`, no `unsafe`, no guest instruction executed — evidence
 //! class H only (host pins `r31_1`/`r31_3`/`r31_4`/`r_w11_virtio_blk`);
@@ -39,6 +44,7 @@
 //! `kernel/logs/w11-virtio-blk/`.
 
 pub mod blk;
+pub mod net;
 pub mod console;
 pub mod guestmem;
 pub mod pci;
