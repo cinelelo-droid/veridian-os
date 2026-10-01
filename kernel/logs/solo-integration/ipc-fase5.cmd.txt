@@ -184,3 +184,16 @@
 #
 # Post-re-aim scoped re-run: 66 filtered tests incl. the full
 # 22-test lane-caused set — 66 passed / 0 failed / 0 ignored.
+#   addendum — second CI pass surfaced two more spawn_door literal
+#   pins of the same class (masked in the first triage): r_probe_
+#   death_siblings::lane_bookkeeping + r_rev_probe_death_siblings::
+#   lane_bookkeeping assert expected_count("pm/src/spawn_door.rs")
+#   == 1_306 -> re-aimed 1_307 with the same marker. The other 3
+#   names in the CI-vs-base delta (r_rev_w1_dma_unmap_tcg::
+#   lane_touches_zero_production_bytes, r_rev_w1_linux_guest_kvm::
+#   lane_range_has_zero_production_or_abi_drift, r_rev_w3_linux_
+#   guest_r2::lane_grammar_and_zero_production_rederived) shell out
+#   `git diff <sha>..<sha>` inside the test — they are red in CI on
+#   EVERY branch (the CI checkout lacks the SHA objects) while green
+#   locally at base and at this tip: CI-environment class, not
+#   lane-caused, named verbatim per the order.
