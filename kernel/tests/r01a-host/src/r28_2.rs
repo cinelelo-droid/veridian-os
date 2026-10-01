@@ -457,7 +457,7 @@ mod tests {
                 "mbx_call([D3_OP_HELLO",
                 "provider_read_range(",
                 "provider_write_range(",
-                "signal(CHILD_CSPACE_READY_NOTIF_SLOT,1)",
+                "signal(CHILD_CSPACE_READY_NOTIF_SLOT)", /* Re-aim (merge-w13-guest-oom union): ipc-fase4 badge-authenticated signals -- each stage word rides its own badged slot */
                 "mount_and_serve(rd,wr,8,ready,SLOTS_LEGACY.service_ep)",
             ],
         );

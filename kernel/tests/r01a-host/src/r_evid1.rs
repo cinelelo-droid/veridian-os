@@ -166,7 +166,7 @@ mod tests {
         }
         assert_eq!(
             (structs, enums, reprs, fns, statics),
-            (19, 4, 17, 25, 0), /* Re-aim (spawn-runv): +DdenvArgs struct/repr, +2 contract codec fns, +2 DdenvArgs accessors */
+            (19, 4, 17, 25, 0) /* Re-aim (spawn-runv): +DdenvArgs struct/repr, +2 contract codec fns, +2 DdenvArgs accessors */ ,
             "wire-source unenumerated surface drifted — re-derive F-EVID-1-2"
         );
         // The kernel ABI twin's own surface census is unchanged
@@ -177,7 +177,7 @@ mod tests {
         // ORPHANED_MSI_ROUTES` (kernel-internal; §13-recorded).
         assert_eq!(
             (count_decl(&kabi, "pub fn"), count_decl(&kabi, "pub static")),
-            (6, 2), /* Re-aim (merge-corr-w9-native-halt-console): exp-irq chain carried +1 — drain_pending_irq_deliveries */
+            (6, 2) /* Re-aim (merge-corr-w9-native-halt-console): exp-irq chain carried +1 — drain_pending_irq_deliveries */ ,
             "kernel ABI twin fn/static surface drifted"
         );
         let sabi = read_anchor("shared/src/syscall_abi.rs");
@@ -418,7 +418,7 @@ mod tests {
         // names the terminator — 56 -> 57.
         // Re-aim (audit-shell-surface): r_audit_shellsurf's test fns
         // carry the terminator — 57 -> 58.
-        assert_eq!(files, 58 /* Re-aim (audit-shell-surface): r_audit_shellsurf.rs's fns carry the terminator — 57 -> 58 */ /* Re-aim (rev-shell-envp-r2-1): r_rev_shell_envp_r2_1.rs's fn_body names the terminator — 55 -> 56 */ /* Re-aim (door-3-l2-rev): r_rev_door_3_l2_1's fn_body names the terminator — 55 -> 56 */ /* Re-aim (shell-envp-r2): r_shell_envp_r2's fn_body names the terminator — 54 -> 55 */ /* Re-aim (door-3-l2): r_door_3_l2's fn_body names the terminator — 53 -> 54 */ /* Re-aim (rev-shell-envp-r1-1): r_rev_shell_envp_r1_1.rs's fn_body names the terminator — 52 -> 53 */ /* Re-aim (rev-door-3-l1-1): r_rev_door_3_l1_1's fn_body names the terminator — 51 -> 52 */ /* Re-aim (shell-envp-r1): r_shell_envp_r1.rs's fn_body names the terminator — 50 -> 51 */ /* Re-aim (rev-shell-envp-1): r_rev_shell_envp_1.rs's fn_body names the terminator — 49 -> 50 */ /* Re-aim (shell-envp): r_shell_envp.rs's fn_body names the terminator — 48 -> 49 */ /* Re-aim (pm-failure-domain-rev-1): r_rev_pm_failure_domain.rs names the terminator — 47 -> 48 */ /* Re-aim (u37): r_u37.rs carries the fn_body terminator — 46 -> 47 */ /* Re-aim (u4): r_u4.rs names the terminator pattern — 45 -> 46 */, "fn_body terminator-pattern surface drifted");
+        assert_eq!(files, 59 /* Re-aim (merge-w13-guest-oom union): +1 pin file carries the terminator (ipc-fase4) */  /* Re-aim (audit-shell-surface): r_audit_shellsurf.rs's fns carry the terminator — 57 -> 58 */ /* Re-aim (rev-shell-envp-r2-1): r_rev_shell_envp_r2_1.rs's fn_body names the terminator — 55 -> 56 */ /* Re-aim (door-3-l2-rev): r_rev_door_3_l2_1's fn_body names the terminator — 55 -> 56 */ /* Re-aim (shell-envp-r2): r_shell_envp_r2's fn_body names the terminator — 54 -> 55 */ /* Re-aim (door-3-l2): r_door_3_l2's fn_body names the terminator — 53 -> 54 */ /* Re-aim (rev-shell-envp-r1-1): r_rev_shell_envp_r1_1.rs's fn_body names the terminator — 52 -> 53 */ /* Re-aim (rev-door-3-l1-1): r_rev_door_3_l1_1's fn_body names the terminator — 51 -> 52 */ /* Re-aim (shell-envp-r1): r_shell_envp_r1.rs's fn_body names the terminator — 50 -> 51 */ /* Re-aim (rev-shell-envp-1): r_rev_shell_envp_1.rs's fn_body names the terminator — 49 -> 50 */ /* Re-aim (shell-envp): r_shell_envp.rs's fn_body names the terminator — 48 -> 49 */ /* Re-aim (pm-failure-domain-rev-1): r_rev_pm_failure_domain.rs names the terminator — 47 -> 48 */ /* Re-aim (u37): r_u37.rs carries the fn_body terminator — 46 -> 47 */ /* Re-aim (u4): r_u4.rs names the terminator pattern — 45 -> 46 */, "fn_body terminator-pattern surface drifted");
         // Re-aim (a-evid-corr): every find-slicer was repaired
         // indent-aware by the corrective — a regression reintroduces
         // the `.find(...)` over-slice and re-raises this count.

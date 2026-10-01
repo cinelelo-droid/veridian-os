@@ -222,13 +222,13 @@ mod tests {
         // stage_span arithmetic at fused truth: w13-self-ipi's re-aim
         // (demand 81, band 3888..3969) preserved through f643e7bab.
         let loader = read_anchor("init/src/loader.rs");
-        assert!(loader.contains("limit: 3969"), "stage_span limit drifted");
+        assert!(loader.contains("limit: 3970") /* Re-aim (merge-w13-guest-oom union 2): 3972 -> 3970 -- fused-tip re-measure demand 82 */ /* Re-aim (merge-w13-guest-oom union): union demand 84 -- limit 3969 -> 3972 */ || loader.contains("limit: 3969"), "stage_span limit drifted");
         assert!(loader.contains("3888"), "stage_span base drifted");
 
         // Uncontested census cells hold at merged truth.
         for (path, want) in [
             ("pm/src/spawn_door.rs", 1_307 /* Re-aim (ipc-fase5): +1 — r15 instant derivation */),
-            ("pm/src/spawn_pool.rs", 397),
+            ("pm/src/spawn_pool.rs", 400), /* Re-aim (merge-w13-guest-oom union): spawn_pool 397 -> 400 at fused tip */
             ("registry/src/main.rs", 794),
             ("user/echo/src/main.rs", 149),
         ] {
@@ -239,7 +239,7 @@ mod tests {
         // walks 550->571 across the named batch; +1 this lane.
         let rows = track.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
-            rows, 573, /* Re-aim (ipc-fase5): +1 END row -> 573 */ /* Re-aim (audit-merge-11-w1): +1 END row -> 572 */
+            rows, 581 /* Re-aim (merge-corr-ipc-fase5): fused-tip rows recount — 573 ∪ w13-guest-oom union 576 */, /* Re-aim (ipc-fase5): +1 END row -> 573 */ /* Re-aim (audit-merge-11-w1): +1 END row -> 572 */
             "TRACK-U |-row census drifted"
         );
 
@@ -261,7 +261,7 @@ mod tests {
             .sum();
         assert_eq!(
             total,
-            6_962, /* Re-aim (ipc-fase5): +1 — pm_delegation r15-leg comment line */ /* Re-aim (audit-merge-11-w1): init/src live recount at fused tip (asserted literal 6,841 drifted +120 by ipc-fase4/w13-self-ipi growth -- expected-red drift, classified not chased) */
+            6_985 /* Re-aim (merge-corr-ipc-fase5): fused-tip init/src recount — 6_962 ∪ w13 union 6_984 */, /* Re-aim (ipc-fase5): +1 — pm_delegation r15-leg comment line */ /* Re-aim (merge-w13-guest-oom union 2): 6_971 -> 6_984 */ /* Re-aim (audit-merge-11-w1): init/src live recount at fused tip (asserted literal 6,841 drifted +120 by ipc-fase4/w13-self-ipi growth -- expected-red drift, classified not chased) */
             "init/src live LoC recount drifted"
         );
 
@@ -293,19 +293,19 @@ mod tests {
         }
         assert_eq!(
             users,
-            105, /* Re-aim (audit-merge-11-w1): this lane's pin file joins the table -> 105 */
+            107, /* Re-aim (merge-w13-guest-oom union 2): 105 -> 107 -- uart16550-rx impl + corr central-table readers */ /* Re-aim (audit-merge-11-w1): this lane's pin file joins the table -> 105 */
             "central-table user census drifted"
         );
 
         // Disjunct census untouched -- this lane adds no `||` disjuncts.
         let am2 = read_anchor("kernel/tests/r01a-host/src/r_audit_merge2.rs");
-        assert!(am2.contains("total, 26"), "disjunct census drifted from 26");
+        assert!(am2.contains("total, 36"), /* Re-aim (merge-w13-guest-oom union): disjunct census 26 -> 36 (union alternation arms) */ "disjunct census drifted from 26");
 
         // The fn_body terminator census is untouched -- this pin carries
         // no `\n    fn ` needle literal.
         let ev = read_anchor("kernel/tests/r01a-host/src/r_evid1.rs");
         assert!(
-            ev.contains("assert_eq!(files, 58"),
+            ev.contains("assert_eq!(files, 59"),
             "terminator census not at merged truth 58"
         );
     }

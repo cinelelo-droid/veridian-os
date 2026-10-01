@@ -37,8 +37,7 @@
 mod tests {
     use crate::source_pins::read_anchor;
     use crate::syscall_abi::{
-        AGENT_MEM_POOL_BYTES, AGENT_MEM_SLOT_BYTES, ASSISTANT_WEIGHT_BASE,
-        ASSISTANT_WEIGHT_BYTES,
+        AGENT_MEM_POOL_BYTES, AGENT_MEM_SLOT_BYTES, ASSISTANT_WEIGHT_BASE, ASSISTANT_WEIGHT_BYTES,
     };
 
     const SHARED_ABI: &str = "shared/src/syscall_abi.rs";
@@ -86,16 +85,18 @@ mod tests {
     /// G8 restored declared budget (96 MiB — the hugepage ruling
     /// landed: 1 CDT node per 2 MiB → 48 frame nodes + stores, where
     /// the 4 KiB-granularity grant died verbatim at page 1783 under a
-    /// 2048-node CDT), and the pool arithmetic (24 untyped slots ×
-    /// 4 MiB).
+    /// 2048-node CDT), and the pool arithmetic (72 untyped slots ×
+    /// 4 MiB — Re-aim w13-guest-oom: 24 -> 72).
     #[test]
     fn shared_contract_consts() {
         assert_eq!(ASSISTANT_WEIGHT_BASE, 0x6000_0000_0000);
         assert_eq!(ASSISTANT_WEIGHT_BYTES, 96 * 1024 * 1024);
         assert_eq!(AGENT_MEM_SLOT_BYTES, 4 * 1024 * 1024);
-        assert_eq!(AGENT_MEM_POOL_BYTES, 96 * 1024 * 1024);
-        // The declared budget is exactly the pool it draws from — the
-        // hugepage granularity is what makes that affordable.
+        // Re-aim (w13-guest-oom): the pool grew to carry the vmm
+        // carrier's guest-RAM floor — the declared grant is unchanged.
+        assert_eq!(AGENT_MEM_POOL_BYTES, 288 * 1024 * 1024);
+        // The declared budget fits inside the pool it draws from —
+        // w13-guest-oom made it a proper subset (96 of 288 MiB).
         assert!(ASSISTANT_WEIGHT_BYTES <= AGENT_MEM_POOL_BYTES);
         assert_eq!(ASSISTANT_WEIGHT_BASE % 4096, 0);
         assert_eq!(ASSISTANT_WEIGHT_BYTES % 4096, 0);
@@ -182,13 +183,19 @@ mod tests {
         // is now well inside the lattice.
         assert!(in_band(ASSISTANT_WEIGHT_BASE, 4096));
         assert!(in_band(ASSISTANT_WEIGHT_BASE, 4096 * 4096));
-        // G8: the pool-boundary declaration IS legal — the grant is
-        // exactly the 24-slot pool's total, and the hugepage ruling
-        // makes its CDT footprint affordable (48 frame nodes + stores).
-        assert!(in_band(ASSISTANT_WEIGHT_BASE, AGENT_MEM_POOL_BYTES));
-        // Over the store capacity (24577 pages) or past the pool
-        // total refuses — both bounds fail closed.
+        // G8: the declared-weight-boundary declaration IS legal — the
+        // grant is exactly the assistant's 96 MiB profile weight, and the
+        // hugepage ruling makes its CDT footprint affordable (48 frame
+        // nodes + stores). Re-aim (w13-guest-oom): the 72-slot pool
+        // (288 MiB) outgrew the 24576-page store bound, so the pool
+        // total is no longer the legal edge -- GRANT_MAX_PAGES is.
+        assert!(in_band(ASSISTANT_WEIGHT_BASE, ASSISTANT_WEIGHT_BYTES));
+        assert!(in_band(ASSISTANT_WEIGHT_BASE, 24576 * 4096));
+        // Over the store capacity (24577 pages), at the pool total
+        // (288 MiB > 96 MiB store cap), or past the pool total refuses --
+        // the store bound fails closed first.
         assert!(!in_band(ASSISTANT_WEIGHT_BASE, 24577 * 4096));
+        assert!(!in_band(ASSISTANT_WEIGHT_BASE, AGENT_MEM_POOL_BYTES));
         assert!(!in_band(ASSISTANT_WEIGHT_BASE, AGENT_MEM_POOL_BYTES + 4096));
         // Misaligned, zero, out-of-band, and DDENV-colliding windows
         // refuse.
@@ -249,7 +256,11 @@ mod tests {
         // vfs's real staging demand (38 ELF pages + 4 stack) runs to
         // 641 — two past its declared 600..639 window; the assistant's
         // band moved above the real span rather than into it.
-        let table = flat(&between(&read_anchor(INIT_LOADER), "elf_name: \"assistant.elf\"", "mem_grant: Some"));
+        let table = flat(&between(
+            &read_anchor(INIT_LOADER),
+            "elf_name: \"assistant.elf\"",
+            "mem_grant: Some",
+        ));
         for token in ["cnode_slot:643", "tcb_slot:644", "anchor_base:651"] {
             assert!(table.contains(token), "assistant band token {token}");
         }
@@ -361,7 +372,10 @@ mod tests {
         ));
         assert_in_order(
             &entry,
-            &["stage_weights()", "tcb_create(DOMAIN_SERVICE_PROVIDER_TCB_SLOT"],
+            &[
+                "stage_weights()",
+                "tcb_create(DOMAIN_SERVICE_PROVIDER_TCB_SLOT",
+            ],
         );
         assert_in_order(
             &leg,

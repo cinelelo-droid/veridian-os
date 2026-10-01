@@ -213,7 +213,7 @@ mod tests {
         );
         // Re-aim (pm-internals-r1-corr): pool -2 (F-PMINT-9 dead
         // constants), door +19 (F-PMINT-2 gate + F-PMINT-8 rollback).
-        assert_eq!(crate::expected_count(POOL), 397); // Re-aim (corr-probe-death-siblings): -1 — retired-probe doc rewrites
+        assert_eq!(crate::expected_count(POOL), 400 /* Re-aim (w13-guest-oom): +3 pool census comments */); // Re-aim (corr-probe-death-siblings): -1 — retired-probe doc rewrites
         assert_eq!(crate::expected_count(DOOR), 1_307); // Re-aim (ipc-fase5): +1 — r15 instant derivation leg // Re-aim (corr-probe-death-siblings): -32 — sweep/probe/reclaim/stale-binding retired
     }
 

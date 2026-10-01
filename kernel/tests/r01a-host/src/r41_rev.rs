@@ -69,7 +69,7 @@ mod tests {
         let ledger = ledger();
         let row = ledger
             .lines()
-            .find(|l| l.starts_with("| 41-rev |") )
+            .find(|l| l.starts_with("| 41-rev |"))
             .expect("ledger missing the 41-rev row");
         for needle in [
             "SOUND",
@@ -111,7 +111,7 @@ mod tests {
         let ledger = ledger();
         let row = ledger
             .lines()
-            .find(|l| l.starts_with("| 41-rev |") )
+            .find(|l| l.starts_with("| 41-rev |"))
             .expect("ledger missing the 41-rev row");
         assert!(
             report.contains("0c/0M/1m/3n") && row.contains("0c/0M/1m/3n"),

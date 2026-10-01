@@ -33,7 +33,7 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::cap::capability::{Capability, CapRights, CapType};
+    use crate::cap::capability::{CapRights, CapType, Capability};
     use crate::cap::cdt::CDT;
     use crate::cap::space::CapabilitySpace;
     use crate::mm::address::{PhysAddr, VirtAddr};
@@ -96,9 +96,7 @@ mod tests {
     /// a-evid-corr terminator (a bare next-line slicer over-runs
     /// `pub fn`/`pub(crate) fn` successors).
     fn fn_body<'a>(src: &'a str, sig: &str) -> &'a str {
-        let start = src
-            .find(sig)
-            .unwrap_or_else(|| panic!("{sig} missing"));
+        let start = src.find(sig).unwrap_or_else(|| panic!("{sig} missing"));
         let tail = &src[start..];
         let line_start = src[..start].rfind('\n').map(|i| i + 1).unwrap_or(0);
         let indent = src[line_start..]
@@ -165,11 +163,7 @@ mod tests {
 
     /// Vm + vCPU + derived GuestMemory through the production cap path
     /// (r30_6 layout): authority 4, vm 5, vcpu 7, gmem 8.
-    fn model_vm_family(
-        space: &mut CapabilitySpace,
-        root: u64,
-        destination: u64,
-    ) -> (u64, u64) {
+    fn model_vm_family(space: &mut CapabilitySpace, root: u64, destination: u64) -> (u64, u64) {
         space
             .test_install_authority_cap(
                 crate::cnode_h(&*space, root),
@@ -225,7 +219,10 @@ mod tests {
         let gmem = space.gmem_object_mut(gmem_id).expect("gmem object");
         gmem.mappings.clear();
         for iv in ivs {
-            gmem.mappings.push(*iv).map_err(|_| "interval capacity").unwrap();
+            gmem.mappings
+                .push(*iv)
+                .map_err(|_| "interval capacity")
+                .unwrap();
         }
     }
 
@@ -246,11 +243,16 @@ mod tests {
     #[test]
     fn tracker_census() {
         let ledger = read_anchor(TRACKER);
-        let rows = ledger
-            .lines()
-            .filter(|line| line.starts_with("| "))
-            .count();
-       assert_eq!(rows, 565 /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w5-rights-narrowing): +3 rights-narrowing END rows */ /* Re-aim (merge-w5-sharedframe-uc-iomem): +3 uc-iomem END rows */ /* Re-aim (merge-w4-sharedframe-1gib): +corr END row over their head */ /* Re-aim (corr-w4-sharedframe-1gib): +1 corr END row */, "TRACK-U `| ` census drifted"); /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
+        assert_eq!(
+            rows,
+            576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */, /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w5-rights-narrowing): +3 rights-narrowing END rows */ /* Re-aim (merge-w5-sharedframe-uc-iomem): +3 uc-iomem END rows */ /* Re-aim (merge-w4-sharedframe-1gib): +corr END row over their head */ /* Re-aim (corr-w4-sharedframe-1gib): +1 corr END row */
+            "TRACK-U `| ` census drifted"
+        ); /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */
+ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */
+ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */
+ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */
+ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
         let last = ledger
             .lines()
             .filter(|line| line.starts_with("| "))
@@ -331,7 +333,12 @@ mod tests {
             assert!(
                 space
                     .sharedframe_map(
-                        root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), VA_1G_A, 0, flags
+                        root_h,
+                        sf_cptr,
+                        PhysAddr::new(VSPACE_ROOT),
+                        VA_1G_A,
+                        0,
+                        flags
                     )
                     .is_err(),
                 "map_flags {flags:#x} accepted"
@@ -362,7 +369,12 @@ mod tests {
         assert!(
             space
                 .sharedframe_map(
-                    root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), VA_1G_A, 1, GIG_FLAG
+                    root_h,
+                    sf_cptr,
+                    PhysAddr::new(VSPACE_ROOT),
+                    VA_1G_A,
+                    1,
+                    GIG_FLAG
                 )
                 .is_err(),
             "misaligned gpa accepted"
@@ -371,7 +383,12 @@ mod tests {
         assert!(
             space
                 .sharedframe_map(
-                    root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), VA_1G_A + 0x1000, 0, GIG_FLAG
+                    root_h,
+                    sf_cptr,
+                    PhysAddr::new(VSPACE_ROOT),
+                    VA_1G_A + 0x1000,
+                    0,
+                    GIG_FLAG
                 )
                 .is_err(),
             "misaligned vaddr accepted"
@@ -383,7 +400,12 @@ mod tests {
         assert!(
             space
                 .sharedframe_map(
-                    root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), VA_1G_A, 262145, GIG_FLAG
+                    root_h,
+                    sf_cptr,
+                    PhysAddr::new(VSPACE_ROOT),
+                    VA_1G_A,
+                    262145,
+                    GIG_FLAG
                 )
                 .is_err(),
             "out-of-window extent accepted"
@@ -395,7 +417,12 @@ mod tests {
         assert!(
             space
                 .sharedframe_map(
-                    root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), VA_1G_B, 0, GIG_FLAG
+                    root_h,
+                    sf_cptr,
+                    PhysAddr::new(VSPACE_ROOT),
+                    VA_1G_B,
+                    0,
+                    GIG_FLAG
                 )
                 .is_ok(),
             "uniform UC-backed extent refused"
@@ -407,7 +434,12 @@ mod tests {
         assert!(
             space
                 .sharedframe_map(
-                    root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), VA_1G_A, 0, GIG_FLAG
+                    root_h,
+                    sf_cptr,
+                    PhysAddr::new(VSPACE_ROOT),
+                    VA_1G_A,
+                    0,
+                    GIG_FLAG
                 )
                 .is_err(),
             "holed extent accepted"
@@ -420,13 +452,23 @@ mod tests {
             gmem_id,
             &[
                 iv(GPA_A, F1G_PHYS_A, 131072, false),
-                iv(GPA_A + 131072 * 4096, F1G_PHYS_A + 0x300_0000, 131072, false),
+                iv(
+                    GPA_A + 131072 * 4096,
+                    F1G_PHYS_A + 0x300_0000,
+                    131072,
+                    false,
+                ),
             ],
         );
         assert!(
             space
                 .sharedframe_map(
-                    root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), VA_1G_A, 0, GIG_FLAG
+                    root_h,
+                    sf_cptr,
+                    PhysAddr::new(VSPACE_ROOT),
+                    VA_1G_A,
+                    0,
+                    GIG_FLAG
                 )
                 .is_err(),
             "non-contiguous extent accepted"
@@ -442,18 +484,32 @@ mod tests {
         assert!(
             space
                 .sharedframe_map(
-                    root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), VA_1G_A, 0, GIG_FLAG
+                    root_h,
+                    sf_cptr,
+                    PhysAddr::new(VSPACE_ROOT),
+                    VA_1G_A,
+                    0,
+                    GIG_FLAG
                 )
                 .is_err(),
             "2 MiB-backed extent accepted for the gigantic leg"
         );
         // A contiguous extent with NO live frame object at its base
         // refuses the same way.
-        rebuild_intervals(&mut space, gmem_id, &[iv(GPA_A, 0x1_8000_0000, 262144, false)]);
+        rebuild_intervals(
+            &mut space,
+            gmem_id,
+            &[iv(GPA_A, 0x1_8000_0000, 262144, false)],
+        );
         assert!(
             space
                 .sharedframe_map(
-                    root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), VA_1G_A, 0, GIG_FLAG
+                    root_h,
+                    sf_cptr,
+                    PhysAddr::new(VSPACE_ROOT),
+                    VA_1G_A,
+                    0,
+                    GIG_FLAG
                 )
                 .is_err(),
             "frame-less extent accepted for the gigantic leg"
@@ -491,7 +547,12 @@ mod tests {
 
         let hpa = space
             .sharedframe_map(
-                root_h, dest_cptr(9), PhysAddr::new(VSPACE_ROOT), VA_1G_A, 0, GIG_FLAG,
+                root_h,
+                dest_cptr(9),
+                PhysAddr::new(VSPACE_ROOT),
+                VA_1G_A,
+                0,
+                GIG_FLAG,
             )
             .expect("gigantic install");
         assert_eq!(hpa, F1G_PHYS_A);
@@ -513,7 +574,12 @@ mod tests {
         assert!(
             space
                 .sharedframe_map(
-                    root_h, dest_cptr(9), PhysAddr::new(VSPACE_ROOT), VA_1G_A, 0, GIG_FLAG,
+                    root_h,
+                    dest_cptr(9),
+                    PhysAddr::new(VSPACE_ROOT),
+                    VA_1G_A,
+                    0,
+                    GIG_FLAG,
                 )
                 .is_err(),
             "gigantic leaf collision accepted"
@@ -526,10 +592,7 @@ mod tests {
             1
         );
         assert_eq!(pt.translate(VirtAddr::new(VA_1G_A)), None);
-        assert_eq!(
-            pt.translate(VirtAddr::new(VA_1G_A + GIG - 4096)),
-            None
-        );
+        assert_eq!(pt.translate(VirtAddr::new(VA_1G_A + GIG - 4096)), None);
         assert_eq!(space.test_sharedframe_install_count(sf_id), 0);
         let frame = space.frame_object(frame_a).expect("frame");
         assert!(frame.mappings().iter().flatten().next().is_none());
@@ -554,14 +617,24 @@ mod tests {
         for va in [VA_1G_A, VA_1G_B, VA_1G_C, VA_1G_D] {
             space
                 .sharedframe_map(
-                    root_h, dest_cptr(9), PhysAddr::new(VSPACE_ROOT), va, 0, GIG_FLAG,
+                    root_h,
+                    dest_cptr(9),
+                    PhysAddr::new(VSPACE_ROOT),
+                    va,
+                    0,
+                    GIG_FLAG,
                 )
                 .expect("install");
         }
         assert!(
             space
                 .sharedframe_map(
-                    root_h, dest_cptr(9), PhysAddr::new(VSPACE_ROOT), VA_1G_E, 0, GIG_FLAG,
+                    root_h,
+                    dest_cptr(9),
+                    PhysAddr::new(VSPACE_ROOT),
+                    VA_1G_E,
+                    0,
+                    GIG_FLAG,
                 )
                 .is_err(),
             "fifth mapping accepted past MAX_MAPPINGS"
@@ -603,9 +676,7 @@ mod tests {
         let refuse = gig
             .find("1 GiB region already mapped")
             .expect("present-PDPTE refuse");
-        let write = gig
-            .find("pdpt.entries[pdpt_idx] =")
-            .expect("leaf write");
+        let write = gig.find("pdpt.entries[pdpt_idx] =").expect("leaf write");
         assert!(refuse < write, "leaf write precedes the present check");
         // Unwind: the add_mapping failure arm unmaps the leaf; the
         // bound-domain plant arm unmaps AND removes the frame record;
@@ -691,7 +762,12 @@ mod tests {
         let mut pt = vmm::PageTableManager::new_for_process(PhysAddr::new(VSPACE_ROOT));
         space
             .sharedframe_map(
-                root_h, dest_cptr(9), PhysAddr::new(VSPACE_ROOT), VA_1G_A, 0, GIG_FLAG,
+                root_h,
+                dest_cptr(9),
+                PhysAddr::new(VSPACE_ROOT),
+                VA_1G_A,
+                0,
+                GIG_FLAG,
             )
             .expect("gigantic install");
         let interior = VA_1G_A + 0x4000;
@@ -721,7 +797,9 @@ mod tests {
     fn frame_doors_gated_retype_and_fixtures() {
         let m = read_anchor(MOD_RS);
         assert!(
-            m.matches("size_bits() != FRAME_OBJECT_SIZE_BITS_4K").count() >= 3,
+            m.matches("size_bits() != FRAME_OBJECT_SIZE_BITS_4K")
+                .count()
+                >= 3,
             "a frame door lost the 4 KiB gate"
         );
         let s = read_anchor(SPACE_RS);
@@ -784,7 +862,12 @@ mod tests {
             assert!(m.contains(needle), "manifest missing `{needle}`");
         }
         let f = flat(&read_anchor(FREEZE_MD));
-        for needle in ["w4-sharedframe-1gib", "A-D1-5", "SHAREDFRAME_MAP_1G", "map_flags"] {
+        for needle in [
+            "w4-sharedframe-1gib",
+            "A-D1-5",
+            "SHAREDFRAME_MAP_1G",
+            "map_flags",
+        ] {
             assert!(f.contains(needle), "freeze doc missing `{needle}`");
         }
         let a = read_anchor(AMENDMENT);
@@ -824,7 +907,14 @@ mod tests {
                 }
             }
         }
-       assert_eq!(loc, 160_170 /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,170 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr-iommu kernel legs fused at merged tip */ /* Re-aim (w7-linux-guest-init): +158 kernel/src LoC — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): 160_265 -> 160_153 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */ /* Re-aim (merge-w5-rights-narrowing): live recount at merged tip */ /* Re-aim (w5-sharedframe-rights-narrowing): +301 kernel/src LoC — A-D1-8 narrowing arm + bound ledger */ /* Re-aim (merge-w4-sharedframe-1gib): +37 scheduler.rs rode in at merged tip */, "kernel/src LoC census drifted"); /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (ipc-fase1): +1 file kernel/src/ipc/buffer.rs, +1_131 kernel/src LoC, +5 unsafe — IPC-FASE1 buffer/window/checked-ops/deposit-plan */ /* Re-aim (w9-native-halt-console): +186 kernel/src LoC — vm.rs inject doors + vmxrun 0x4016 consume */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        assert_eq!(
+            loc,
+            161_091 /* Re-aim (merge-w13-guest-oom union): 160_188 -> 161_091 */, /* Re-aim (w13-guest-oom): kernel/src recount 160_170 -> 160_188 -- lane legs vm.rs (MAX_GMEM_MAPPINGS + map_leaf print), vmx.rs (pd-ps refusal print), syscall/mod.rs (OOM payload), cap/space.rs (probe-and-stop carve) */ /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,146 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr-iommu kernel legs fused at merged tip */ /* Re-aim (w7-linux-guest-init): +158 kernel/src LoC — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): 160_265 -> 160_153 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */ /* Re-aim (merge-w5-rights-narrowing): live recount at merged tip */ /* Re-aim (w5-sharedframe-rights-narrowing): +301 kernel/src LoC — A-D1-8 narrowing arm + bound ledger */ /* Re-aim (merge-w4-sharedframe-1gib): +37 scheduler.rs rode in at merged tip */
+            "kernel/src LoC census drifted"
+        ); /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */
+ /* Re-aim (ipc-fase1): +1 file kernel/src/ipc/buffer.rs, +1_131 kernel/src LoC, +5 unsafe — IPC-FASE1 buffer/window/checked-ops/deposit-plan */
+ /* Re-aim (w9-native-halt-console): +186 kernel/src LoC — vm.rs inject doors + vmxrun 0x4016 consume */
+ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
         let s = read_anchor(SPACE_RS);
         assert_eq!(
             s.matches("CapRights::ALL").count(),
@@ -832,7 +922,11 @@ mod tests {
             "space.rs CapRights::ALL census drifted"
         );
         let lv = read_anchor(LIBVERIDIAN_RS);
-        assert_eq!(lv.lines().count(), 2_212 /* Re-aim (merge-corr-w8-dma-bind-widen): +38 libveridian — linux-init chain */ /* Re-aim (merge-w7-sf-dma-unbind): +39 — unbind binding + reserved_in doc rows */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w6-sf-dma-program): +41 wrappers */, "libveridian LoC drifted"); /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        assert_eq!(
+            lv.lines().count(),
+            2_241 /* Re-aim (merge-w13-guest-oom union): 2_212 -> 2_241 */, /* Re-aim (merge-corr-w8-dma-bind-widen): +38 libveridian — linux-init chain */ /* Re-aim (merge-w7-sf-dma-unbind): +39 — unbind binding + reserved_in doc rows */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w6-sf-dma-program): +41 wrappers */
+            "libveridian LoC drifted"
+        ); /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
     }
 
     /// F-W4SF1G-REV-1 (n, expected-red): a bound-domain install plants
@@ -999,11 +1093,16 @@ mod tests {
         for needle in ["BASE:", "BRANCH: rev/w4-sharedframe-1gib", "GATES:"] {
             assert!(sidecar.contains(needle), "missing sidecar field {needle}");
         }
-        let rows = ledger
-            .lines()
-            .filter(|line| line.starts_with("| "))
-            .count();
-       assert_eq!(rows, 565 /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w5-rights-narrowing): +3 rights-narrowing END rows */ /* Re-aim (merge-w5-sharedframe-uc-iomem): +3 uc-iomem END rows */ /* Re-aim (merge-w4-sharedframe-1gib): +corr END row over their head */ /* Re-aim (corr-w4-sharedframe-1gib): +1 corr END row */, "TRACK-U row census drifted"); /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
+        assert_eq!(
+            rows,
+            576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */, /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w5-rights-narrowing): +3 rights-narrowing END rows */ /* Re-aim (merge-w5-sharedframe-uc-iomem): +3 uc-iomem END rows */ /* Re-aim (merge-w4-sharedframe-1gib): +corr END row over their head */ /* Re-aim (corr-w4-sharedframe-1gib): +1 corr END row */
+            "TRACK-U row census drifted"
+        ); /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */
+ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */
+ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */
+ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */
+ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
         let _ = VmmError::InvalidArgument;
     }
 }

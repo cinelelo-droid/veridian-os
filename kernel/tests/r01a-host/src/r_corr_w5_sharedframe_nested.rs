@@ -23,12 +23,12 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::cap::capability::{Capability, CapRights, CapType};
+    use crate::cap::capability::{CapRights, CapType, Capability};
     use crate::cap::cdt::CDT;
     use crate::cap::space::CapabilitySpace;
     use crate::mm::address::PhysAddr;
-    use crate::platform::device_tree::AuthorityGrantClass;
     use crate::mm::vmm;
+    use crate::platform::device_tree::AuthorityGrantClass;
     use crate::source_pins::{anchor_path, read_anchor};
     use crate::successor_admits;
     use crate::vm::{GmemBackendState, VmBackendState, VmmBackend, VmmError};
@@ -42,8 +42,7 @@ mod tests {
     const IMPL_DOC: &str = "docs/tracku/W5_SHAREDFRAME_NESTED.md";
     const REVIEW: &str = "docs/reviews/REVIEW_W5_SHAREDFRAME_NESTED.md";
     const LANE_DOC: &str = "docs/tracku/CORR_W5_SHAREDFRAME_NESTED.md";
-    const SIDECAR: &str =
-        "kernel/logs/solo-integration/corr-w5-sharedframe-nested.cmd.txt";
+    const SIDECAR: &str = "kernel/logs/solo-integration/corr-w5-sharedframe-nested.cmd.txt";
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
     const LIB: &str = "kernel/tests/r01a-host/src/lib.rs";
 
@@ -90,11 +89,7 @@ mod tests {
 
     /// Same Vm-family fixture the lane pins use: authority 4, vm 5,
     /// vcpu 7, gmem cap at destination slot 8.
-    fn model_vm_family(
-        space: &mut CapabilitySpace,
-        root: u64,
-        destination: u64,
-    ) -> (u64, u64) {
+    fn model_vm_family(space: &mut CapabilitySpace, root: u64, destination: u64) -> (u64, u64) {
         space
             .test_install_authority_cap(
                 crate::cnode_h(&*space, root),
@@ -143,7 +138,8 @@ mod tests {
     }
 
     fn pos(hay: &str, needle: &str) -> usize {
-        hay.find(needle).unwrap_or_else(|| panic!("missing `{needle}`"))
+        hay.find(needle)
+            .unwrap_or_else(|| panic!("missing `{needle}`"))
     }
 
     /// Slice a function body by signature needle -> the next item at
@@ -357,7 +353,9 @@ mod tests {
             "src_cptr lookup miss lost its CapSpace verdict"
         );
         assert!(
-            body[lookup..].find(".ok_or(VmmError::GmemNotFound)").is_none(),
+            body[lookup..]
+                .find(".ok_or(VmmError::GmemNotFound)")
+                .is_none(),
             "src_cptr lookup miss still reports GmemNotFound"
         );
         // Behavioral: a source cptr naming an empty slot is a cap-space
@@ -398,8 +396,7 @@ mod tests {
             "amendment still claims PROTECT mints reduced children"
         );
         assert!(
-            fa.contains(&flat("never writes `cap.rights`"))
-                && fa.contains(&flat("named residual")),
+            fa.contains(&flat("never writes `cap.rights`")) && fa.contains(&flat("named residual")),
             "amendment lost the corrected inheritance rule"
         );
         let doc = read_anchor(IMPL_DOC);
@@ -411,8 +408,7 @@ mod tests {
             "lane doc still claims PROTECT yields reduced children"
         );
         assert!(
-            fd.contains(&flat("never writes `cap.rights`"))
-                && fd.contains(&flat("named residual")),
+            fd.contains(&flat("never writes `cap.rights`")) && fd.contains(&flat("named residual")),
             "lane doc lost the corrected inheritance rule"
         );
     }
@@ -448,8 +444,7 @@ mod tests {
             .last()
             .expect("Track U row");
         assert!(
-            last_row.starts_with("| corr-w5-sharedframe-nested |")
-                || successor_admits(last_row),
+            last_row.starts_with("| corr-w5-sharedframe-nested |") || successor_admits(last_row),
             "own row not at ledger END: {last_row}"
         );
         let own_row = ledger
@@ -482,8 +477,7 @@ mod tests {
             .last()
             .unwrap();
         assert!(
-            last_mod == "pub mod r_corr_w5_sharedframe_nested;"
-                || successor_admits(last_mod),
+            last_mod == "pub mod r_corr_w5_sharedframe_nested;" || successor_admits(last_mod),
             "own mod not at lib.rs END: {last_mod}"
         );
         assert!(successor_admits("pub mod r_corr_w5_sharedframe_nested;"));
@@ -491,7 +485,7 @@ mod tests {
         // Central recount cell unchanged — line-neutral space.rs edits
         // keep kernel/src LoC at the reviewed head's figure.
         assert!(
-            lib.contains("\"recount:kernel_loc\" => \"160_170\"" /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,170 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — verbatim-delivery consolidation */),
+            lib.contains("\"recount:kernel_loc\" => \"161_091\" /* Re-aim (merge-w13-guest-oom union): kernel/src recount 160_188 -> 161_091 at fused tip */" /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,146 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — verbatim-delivery consolidation */),
             "central recount cell drifted"
         );
         let doc = read_anchor(LANE_DOC);
@@ -503,7 +497,10 @@ mod tests {
             assert!(sidecar.contains(needle), "missing sidecar field {needle}");
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
-        assert_eq!(rows, 565 /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w5-rights-narrowing): +3 rights-narrowing END rows */ /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (corr-w5-sharedframe-nested): +1 corr END row */, /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — fused lane END rows incl. corr-ipc-fase1 */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        assert_eq!(
+            rows,
+            576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */, /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w5-rights-narrowing): +3 rights-narrowing END rows */ /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (corr-w5-sharedframe-nested): +1 corr END row */
+            /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — fused lane END rows incl. corr-ipc-fase1 */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
             "TRACK-U row census drifted"
         );
     }

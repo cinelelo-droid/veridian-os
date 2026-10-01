@@ -188,7 +188,7 @@ mod tests {
         assert_eq!(apic.peek_nmi(), Some(2), "peek must not consume");
         assert_eq!(apic.take_nmi(), Some(2), "take after peek");
         assert_eq!(apic.peek_nmi(), None, "take consumed");
-        apic.write(LAPIC_ICR, (0 << 8) | 0x40 | (1u64 << 56));
+        apic.write(LAPIC_ICR, (0 << 8) | 0x40 | (1 << 11) | (1u64 << 56)); /* Re-aim (merge-w13-guest-oom union): corr-w13-self-ipi exact-match dest decode -- the targeted send carries icrl bit11 (flat-logical) honestly */
         assert_eq!(apic.peek_ipi(), Some(0x40));
         assert_eq!(apic.peek_ipi(), Some(0x40), "peek_ipi consumed");
         let mut apic2 = Lapic::new();

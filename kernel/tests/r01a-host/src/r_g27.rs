@@ -100,10 +100,7 @@ mod tests {
     fn top_fn_body<'a>(src: &'a str, sig: &str) -> &'a str {
         let start = src.find(sig).unwrap_or_else(|| panic!("{sig} missing"));
         let tail = &src[start..];
-        let end = tail[1..]
-            .find("\n}")
-            .map(|i| 1 + i)
-            .unwrap_or(tail.len());
+        let end = tail[1..].find("\n}").map(|i| 1 + i).unwrap_or(tail.len());
         &tail[..end]
     }
 
@@ -170,16 +167,12 @@ mod tests {
         assert_eq!(tc::DIFF_SYNC_MAX, 16);
         assert_eq!(tc::TOOL_DIFF_NONE, b"no diff\n".as_slice());
         assert_eq!(tc::TOOL_REFUSED_NS, b"refused ns".as_slice());
-        assert_eq!(
-            tc::TOOL_REFUSED_BAD_SCOPE,
-            b"refused bad-scope".as_slice()
-        );
+        assert_eq!(tc::TOOL_REFUSED_BAD_SCOPE, b"refused bad-scope".as_slice());
         // The tag-window arithmetic — `diff|` + `tmp:` + a maximal
         // 32B dirent name + `|` + `tmp:` + a maximal 32B name fits
         // the inner bound by construction.
         assert!(
-            tc::TOOL_DIFF_PREFIX.len() + 4 + 32 + 1 + 4 + 32
-                <= tc::TOOL_TAG_INNER_MAX,
+            tc::TOOL_DIFF_PREFIX.len() + 4 + 32 + 1 + 4 + 32 <= tc::TOOL_TAG_INNER_MAX,
             "a maximal diff tag can exceed the tag window"
         );
         // The row/byte budgets are the recall arm's verbatim — the
@@ -234,20 +227,14 @@ mod tests {
             tc::parse_emission(b"[[tool:diff||tmp:x]]"),
             (
                 0,
-                tc::ToolParse::Call(tc::ToolCall::Diff {
-                    a: "",
-                    b: "tmp:x",
-                })
+                tc::ToolParse::Call(tc::ToolCall::Diff { a: "", b: "tmp:x" })
             )
         );
         assert_eq!(
             tc::parse_emission(b"[[tool:diff|tmp:a|]]"),
             (
                 0,
-                tc::ToolParse::Call(tc::ToolCall::Diff {
-                    a: "tmp:a",
-                    b: "",
-                })
+                tc::ToolParse::Call(tc::ToolCall::Diff { a: "tmp:a", b: "" })
             )
         );
         assert_eq!(
@@ -351,10 +338,7 @@ mod tests {
             f.contains("||verb==b\"diff\""),
             "diff left the depth-0 line exclusion"
         );
-        assert!(
-            f.contains("\"diff\""),
-            "diff left the verb alphabets"
-        );
+        assert!(f.contains("\"diff\""), "diff left the verb alphabets");
     }
 
     /// (iv) The repair snaps mint the same call — `diif`/`difff`
@@ -374,9 +358,7 @@ mod tests {
             text.extend_from_slice(raw);
             text.extend_from_slice(b"|tmp:a|tmp:b]]");
             match repair_step(&text, 0, &mut s) {
-                tc::SeqRepair::Call {
-                    call, repaired, ..
-                } => {
+                tc::SeqRepair::Call { call, repaired, .. } => {
                     assert_eq!(
                         call,
                         tc::ToolCall::Diff {
@@ -397,9 +379,7 @@ mod tests {
         // A clean `diff` span is byte-verbatim — the ladder
         // never touches it.
         match repair_step(b"[[tool:diff|tmp:a|tmp:b]]", 0, &mut s) {
-            tc::SeqRepair::Call {
-                call, repaired, ..
-            } => {
+            tc::SeqRepair::Call { call, repaired, .. } => {
                 assert_eq!(
                     call,
                     tc::ToolCall::Diff {
@@ -519,10 +499,7 @@ mod tests {
         let dr = flat(top_fn_body(&u, "fn diff_row("));
         assert_in_order(
             &dr,
-            &[
-                "line.len().min(tc::SEARCH_LINE_MAX)",
-                "*n+want>bound",
-            ],
+            &["line.len().min(tc::SEARCH_LINE_MAX)", "*n+want>bound"],
         );
         // The line splitter drops a cut window's partial tail —
         // unprobed content is never a diff row.
@@ -698,10 +675,7 @@ mod tests {
     #[test]
     fn ledger_row_report_and_sidecar() {
         let ledger = u_ledger();
-        let mut rows: Vec<&str> = ledger
-            .lines()
-            .filter(|l| l.starts_with("| "))
-            .collect();
+        let mut rows: Vec<&str> = ledger.lines().filter(|l| l.starts_with("| ")).collect();
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
         assert!(
@@ -812,13 +786,10 @@ mod tests {
             .collect();
         let last = mods.last().map(|l| l.trim());
         assert!(
-            last == Some("pub mod r_g27;")
-                || crate::successor_admits(last.unwrap_or("")),
+            last == Some("pub mod r_g27;") || crate::successor_admits(last.unwrap_or("")),
             "neither r_g27 nor a prior END mod is the last pub mod of lib.rs"
         );
-        let prior = lib
-            .rfind("pub mod r_g26;")
-            .expect("r_g26 mod missing");
+        let prior = lib.rfind("pub mod r_g26;").expect("r_g26 mod missing");
         let mine = lib.rfind("pub mod r_g27;").expect("r_g27 mod missing");
         assert!(prior < mine);
         assert_eq!(
@@ -842,10 +813,9 @@ mod tests {
                 continue;
             }
             let s = std::fs::read_to_string(&p).expect("pin file unreadable");
-            let admits_mod = s.contains("\"pub mod r_vfscore_rev1;\"")
-                || s.contains("\"pub mod r_g26;\"");
-            let admits_row = s.contains("\"| vfscore-rev-1 |\"")
-                || s.contains("\"| G26 |\"");
+            let admits_mod =
+                s.contains("\"pub mod r_vfscore_rev1;\"") || s.contains("\"pub mod r_g26;\"");
+            let admits_row = s.contains("\"| vfscore-rev-1 |\"") || s.contains("\"| G26 |\"");
             if admits_mod {
                 mod_files += 1;
                 assert!(
@@ -880,7 +850,9 @@ mod tests {
         // re-derived at this head VERBATIM.
         let pw2 = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
         // Re-aim (g27): sizes re-derived at merged tip (frozen unions).
-        for n in crate::SUCCESSORS_SIZES /* Re-aim (succ-table) */ /* Re-aim (merge g27): re-derived at merged tip */ {
+        for n in crate::SUCCESSORS_SIZES
+        /* Re-aim (succ-table) */ /* Re-aim (merge g27): re-derived at merged tip */
+        {
             assert!(
                 pw2.contains(&format!("{n})")),
                 "r_plat_wire2_rev size table drifted off merged truth"
@@ -888,7 +860,7 @@ mod tests {
         }
         let c1 = read_anchor("kernel/tests/r01a-host/src/r_llm_corr1.rs");
         assert!(
-            c1.contains("crate::SUCCESSORS_SIZES") /* Re-aim (succ-table): exact at merged truth via the central table */ /* Re-aim (merge g27) */,
+            c1.contains("crate::SUCCESSORS_SIZES"), /* Re-aim (succ-table): exact at merged truth via the central table */ /* Re-aim (merge g27) */
             "r_llm_corr1 size table drifted off merged truth"
         );
         // The string size-table mirrors.
@@ -899,7 +871,7 @@ mod tests {
         ] {
             let s = read_anchor(f);
             assert!(
-                s.contains("crate::SUCCESSORS_SIZES") /* Re-aim (merge g27) */ /* Re-aim (succ-table): mechanism check */,
+                s.contains("crate::SUCCESSORS_SIZES"), /* Re-aim (merge g27) */ /* Re-aim (succ-table): mechanism check */
                 "{f} string size-table drifted off merged truth"
             );
         }
@@ -907,17 +879,15 @@ mod tests {
         // derived at this head — r_urt_audit1's cells carry the
         // real `wc -l` counts + the marker.
         let ua = read_anchor("kernel/tests/r01a-host/src/r_urt_audit1.rs");
-        assert!(ua.contains("Re-aim (g27)"), "r_urt_audit1 missing Re-aim (g27)");
+        assert!(
+            ua.contains("Re-aim (g27)"),
+            "r_urt_audit1 missing Re-aim (g27)"
+        );
         let real_toolcall = read_anchor(URT).lines().count();
         let real_astool = read_anchor(TOOLCALL).lines().count();
         let real_ask = read_anchor(ASK).lines().count();
         let real_shell = read_anchor(SHELL).lines().count();
-        assert!(
-            real_toolcall > 2880
-                && real_astool > 2212
-                && real_ask > 769
-                && real_shell > 11100
-        );
+        assert!(real_toolcall > 2880 && real_astool > 2212 && real_ask > 769 && real_shell > 11100);
         for cell in [
             format!("(TOOLCALL, {real_toolcall}usize)"),
             format!("(ASTOOL, {real_astool})"),
@@ -937,8 +907,7 @@ mod tests {
     #[test]
     fn recount_cells_merged_truth() {
         let root = repo_root().join("kernel/src");
-        let (mut files, mut loc, mut unsafe_n, mut asm_n) =
-            (0usize, 0usize, 0usize, 0usize);
+        let (mut files, mut loc, mut unsafe_n, mut asm_n) = (0usize, 0usize, 0usize, 0usize);
         let mut stack = vec![root];
         while let Some(dir) = stack.pop() {
             for e in std::fs::read_dir(&dir).expect("kernel/src unreadable") {
@@ -959,7 +928,13 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-           (248, 160_170 /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,170 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr-iommu kernel legs fused at merged tip */ /* Re-aim (w7-linux-guest-init): +158 kernel/src LoC — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): 160_265 -> 160_153 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */ /* Re-aim (w4-bzimage-consumer): +193 — vmx/vmxrun guest-PDPTR/CR0-write machinery */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */ /* Re-aim (class3-r1-corr): +43 kernel/src LoC */ /* Re-aim (merge class-2-r3): recount at merged tip — class3 149,011 + class2-r3 +111 -> 149,122 */ /* Re-aim (class2-r3-corr): +111 kernel/src LoC 149,011 -> 149,122 */ /* Re-aim (merge class-2): recount at merged tip */ /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */ /* Re-aim (class2-r2-corr): +92 kernel/src LoC 148,868 -> 148,960 */ /* Re-aim (a-class2-corr): +115 kernel/src LoC 148,753 -> 148,868 */ /* Re-aim (w2-sharedframe-d1): +967 kernel/src LoC */ /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 sharedframe_map huge leg + test_create_frame_2m + abi twins */ /* Re-aim (w7-linux-guest-init): +12 unsafe — vmx.rs/vmxrun.rs linux-guest-init legs */ , 638 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-corr-ipc-fase2): union unsafe twins */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +4 unsafe fused onto integ 633 */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */, 141 /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */) /* Re-aim (w4-bzimage-consumer): +11 unsafe — vmx/vmxrun */, /* Re-aim (g27): recount at this head — zero kernel/src drift */ /* Re-aim (class3-corr): +18 kernel/src LoC 148,993 -> 149,011 (retained-record + timer-arm edits) */ /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 160_265 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 160_265 -> 160_265 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (ipc-fase1): +5 unsafe */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs */ /* Re-aim (ipc-fase1): +1 file kernel/src/ipc/buffer.rs, +1_131 kernel/src LoC, +5 unsafe — IPC-FASE1 buffer/window/checked-ops/deposit-plan */ /* Re-aim (w9-native-halt-console): +186 kernel/src LoC — vm.rs inject doors + vmxrun 0x4016 consume */ /* Re-aim (w9-native-halt-console): +4 unsafe — vmxrun unsafe vmwrite block */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+            (
+                248,
+                161_091 /* Re-aim (merge-w13-guest-oom union): 160_188 -> 161_091 */, /* Re-aim (w13-guest-oom): kernel/src recount 160_170 -> 160_188 -- lane legs vm.rs (MAX_GMEM_MAPPINGS + map_leaf print), vmx.rs (pd-ps refusal print), syscall/mod.rs (OOM payload), cap/space.rs (probe-and-stop carve) */ /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,146 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr-iommu kernel legs fused at merged tip */ /* Re-aim (w7-linux-guest-init): +158 kernel/src LoC — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): 160_265 -> 160_153 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */ /* Re-aim (w4-bzimage-consumer): +193 — vmx/vmxrun guest-PDPTR/CR0-write machinery */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */ /* Re-aim (class3-r1-corr): +43 kernel/src LoC */ /* Re-aim (merge class-2-r3): recount at merged tip — class3 149,011 + class2-r3 +111 -> 149,122 */ /* Re-aim (class2-r3-corr): +111 kernel/src LoC 149,011 -> 149,122 */ /* Re-aim (merge class-2): recount at merged tip */ /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */ /* Re-aim (class2-r2-corr): +92 kernel/src LoC 148,868 -> 148,960 */ /* Re-aim (a-class2-corr): +115 kernel/src LoC 148,753 -> 148,868 */ /* Re-aim (w2-sharedframe-d1): +967 kernel/src LoC */ /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 sharedframe_map huge leg + test_create_frame_2m + abi twins */ /* Re-aim (w7-linux-guest-init): +12 unsafe — vmx.rs/vmxrun.rs linux-guest-init legs */
+                639 /* Re-aim (merge-w13-guest-oom union): 638 -> 639 */, /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-corr-ipc-fase2): union unsafe twins */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +4 unsafe fused onto integ 633 */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */
+                141  /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */
+            ), /* Re-aim (w4-bzimage-consumer): +11 unsafe — vmx/vmxrun */
+            /* Re-aim (g27): recount at this head — zero kernel/src drift */ /* Re-aim (class3-corr): +18 kernel/src LoC 148,993 -> 149,011 (retained-record + timer-arm edits) */ /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 160_265 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 160_265 -> 160_265 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (ipc-fase1): +5 unsafe */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs */ /* Re-aim (ipc-fase1): +1 file kernel/src/ipc/buffer.rs, +1_131 kernel/src LoC, +5 unsafe — IPC-FASE1 buffer/window/checked-ops/deposit-plan */ /* Re-aim (w9-native-halt-console): +186 kernel/src LoC — vm.rs inject doors + vmxrun 0x4016 consume */ /* Re-aim (w9-native-halt-console): +4 unsafe — vmxrun unsafe vmwrite block */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
             "kernel/src recount drifted off merged truth"
         );
     }

@@ -87,10 +87,7 @@ mod tests {
     /// Slice between two markers.
     fn between<'a>(src: &'a str, start: &str, end: &str) -> &'a str {
         let s = src.find(start).unwrap_or_else(|| panic!("{start} missing"));
-        let e = src[s..]
-            .find(end)
-            .map(|i| s + i)
-            .unwrap_or(src.len());
+        let e = src[s..].find(end).map(|i| s + i).unwrap_or(src.len());
         &src[s..e]
     }
 
@@ -223,10 +220,7 @@ mod tests {
     #[test]
     fn u_ledger_row_at_end() {
         let ledger = u_ledger();
-        let rows: Vec<&str> = ledger
-            .lines()
-            .filter(|l| l.starts_with("| "))
-            .collect();
+        let rows: Vec<&str> = ledger.lines().filter(|l| l.starts_with("| ")).collect();
         let last = rows.last().expect("U-ledger has no rows");
         // Re-aim (llm-rev-1): the review lane's `| llm-` row lands
         // at END after this row.
@@ -332,7 +326,8 @@ mod tests {
         // lanes' mods may sit at END.
         // Re-aims (u27, g18-r1-corr, llm-r1-rev, u28): successor
         // mods land at END — the gate admits the union.
-        assert!( last.trim() == "pub mod r_mm_rev1;" || last.trim() == "pub mod r_mm_rrc_rev1;" /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (g22-r3-corr) */ /* Re-aim (mm-rev-1) */ ||
+        assert!(
+            last.trim() == "pub mod r_mm_rev1;" || last.trim() == "pub mod r_mm_rrc_rev1;" /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (g22-r3-corr) */ /* Re-aim (mm-rev-1) */ ||
             last.trim() == "pub mod r_llm_corr1;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g24;" /* Re-aim (g24) */ /* Re-aim (merge class-rev-1) */  || last.trim() == "pub mod r_g22_r2_corr;" || last.trim() == "pub mod r_g18;" || last.trim() == "pub mod r_llm_corr1;" // Re-aim (g22-r2-corr)
 // Re-aim (g24)
 // Re-aim (merge class-rev-1)
@@ -400,7 +395,7 @@ mod tests {
 
                     // Re-aim (u30): the case lane lands at END — its mod is admitted.
 
-                    
+
                     || last.trim() == "pub mod r_u30;" || last.trim() == "pub mod r_g23;" || last.trim() == "pub mod r_g22_r2_corr;"  // Re-aim (g22-r2-corr)
 // Re-aim (u30): the case lane lands at END — its mod is admitted.
 // Re-aim (g22-r2-corr)
@@ -523,20 +518,17 @@ mod tests {
                 ||  last.trim() == "pub mod r_u5;" /* Re-aim (g22-r3-corr) */ /* Re-aim (u5) */
                 || last.trim() == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || last.trim() == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || last.trim() == "pub mod r_u4;" || last.trim() == "pub mod r_wave4_rev;" ||  last.trim() == "pub mod r_wave4_corr;" /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */ || last.trim() == "pub mod r_g25;" /* Re-aim (g25) */
                 || last.trim() == "pub mod r_m38_2;" /* Re-aim (m38-2): r_m38_2 is the last mod */ || last.trim() == "pub mod r_u2;" /* Re-aim (u2): r_u2 is the last mod */ || last.trim() == "pub mod r_u4;" || last.trim() == "pub mod r_wave4_rev;" || last.trim() == "pub mod r_u37;" || last.trim() == "pub mod r_u38;" || last.trim() == "pub mod r_g26;" || last.trim() == "pub mod r_g27;" /* Re-aim (merge g27) */ /* Re-aim (g26) */ /* Re-aim (u38) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u4): r_u4 is the last mod */ || last.trim() == "pub mod r_g27;" /* Re-aim (g27) */ 
-                 || last.trim() == "pub mod r_u39;" /* Re-aim (u39) */ || last.trim() == "pub mod r_wave5_rev;" /* Re-aim (wave5-rev) */ || last.trim() == "pub mod r_vfscore_corr;" /* Re-aim (a-vfscore-corr) */ || crate::successor_admits(last.trim()) /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (g22-r3-corr) */ /* Re-aim (merge class-rrc) */ || last.trim() == "pub mod r_vfscore_rev1;" || last.trim() == "pub mod r_g27;" /* Re-aim (g27) */  || last.starts_with("| w7-linux-guest-init |") || last.starts_with("| rev-w7-linux-guest-init |") || last.starts_with("| corr-w7-linux-guest-init |") || last.starts_with("| w8-dma-bind-widen |") || last.starts_with("| rev-w8-dma-bind-widen |") || last.starts_with("| corr-w8-dma-bind-widen |") || last.starts_with("| ipc-fase0 |") || last.starts_with("| rev-ipc-fase0 |") || last.starts_with("| corr-ipc-fase0 |") /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */,
+                 || last.trim() == "pub mod r_u39;" /* Re-aim (u39) */ || last.trim() == "pub mod r_wave5_rev;" /* Re-aim (wave5-rev) */ || last.trim() == "pub mod r_vfscore_corr;" /* Re-aim (a-vfscore-corr) */ || crate::successor_admits(last.trim()) /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (g22-r3-corr) */ /* Re-aim (merge class-rrc) */ || last.trim() == "pub mod r_vfscore_rev1;" || last.trim() == "pub mod r_g27;" /* Re-aim (g27) */  || last.starts_with("| w7-linux-guest-init |") || last.starts_with("| rev-w7-linux-guest-init |") || last.starts_with("| corr-w7-linux-guest-init |") || last.starts_with("| w8-dma-bind-widen |") || last.starts_with("| rev-w8-dma-bind-widen |") || last.starts_with("| corr-w8-dma-bind-widen |") || last.starts_with("| ipc-fase0 |") || last.starts_with("| rev-ipc-fase0 |") || last.starts_with("| corr-ipc-fase0 |"), /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */
             // Re-aim (u32): the posparams lane lands at END.
-            "r_llm_corr1 or a successor must be lib.rs's last mod decl: {last}"
-// Re-aim (u32): the posparams lane lands at END.
+            "r_llm_corr1 or a successor must be lib.rs's last mod decl: {last}" // Re-aim (u32): the posparams lane lands at END.
         );
         // Re-aim (architect merge): the audit mod precedes the corr
         // mod — positional, not adjacency (U-wave mods sit between).
         let audit_pos = lib
-// Re-aim (architect merge): the audit mod precedes the corr
+            // Re-aim (architect merge): the audit mod precedes the corr
             .find("pub mod r_llm_audit1;")
             .expect("audit mod missing");
-        let corr_pos = lib
-            .find("pub mod r_llm_corr1;")
-            .expect("corr mod missing");
+        let corr_pos = lib.find("pub mod r_llm_corr1;").expect("corr mod missing");
         assert!(audit_pos < corr_pos, "corr mod must follow audit mod");
     }
 
@@ -571,10 +563,7 @@ mod tests {
             "ls;ls;ls;ls;ls;ls;ls;ls",
             "ls #rm tmp:a",
         ] {
-            assert!(
-                tc::run_line_ok(line),
-                "whitelisted line refused: {line}"
-            );
+            assert!(tc::run_line_ok(line), "whitelisted line refused: {line}");
         }
         for line in [
             // Re-aim (llm-r2-corr): F-LLM-R1-REV-3 RESOLVED — the
@@ -584,7 +573,7 @@ mod tests {
             // inside dispatch, and the gate now names the bound
             // at gate time.
             "ls | ls | ls | ls | ls | ls | ls",
-// Re-aim (llm-r2-corr): F-LLM-R1-REV-3 RESOLVED — the
+            // Re-aim (llm-r2-corr): F-LLM-R1-REV-3 RESOLVED — the
             "rm tmp:a | wc",
             // The F-LLM-1-11 reproducer — a `;` tail reaches `run`.
             "rm tmp:x; run /bin/x",
@@ -606,10 +595,7 @@ mod tests {
             "ls;ls;ls;ls;ls;ls;ls;ls;ls",
             "ls|ls|ls|ls|ls|ls|ls|ls|ls",
         ] {
-            assert!(
-                !tc::run_line_ok(line),
-                "unlisted head admitted: {line}"
-            );
+            assert!(!tc::run_line_ok(line), "unlisted head admitted: {line}");
         }
     }
 
@@ -688,10 +674,7 @@ mod tests {
                 "scratch.scores.len()<kv.capacity_tokens()",
                 "scratch.ff.len()<cfg.hidden",
             ] {
-                assert!(
-                    src.contains(field),
-                    "{path}: gate field `{field}` missing"
-                );
+                assert!(src.contains(field), "{path}: gate field `{field}` missing");
             }
             // The gate sits BEFORE the first scratch use — the
             // copy/matvec legs can't run on an under-capacity field.
@@ -708,7 +691,13 @@ mod tests {
         // the panic class a pub-surface call could otherwise hit.
         let gguf = flat(&read_anchor(GGUF_MODEL));
         assert!(gguf.contains("ifdst.len()<k{returnErr(DecodeError::BufferTooSmall);}"));
-        assert_in_order(&gguf, &["ifdst.len()<k{returnErr(DecodeError::BufferTooSmall);}", "copy_from_slice"]);
+        assert_in_order(
+            &gguf,
+            &[
+                "ifdst.len()<k{returnErr(DecodeError::BufferTooSmall);}",
+                "copy_from_slice",
+            ],
+        );
     }
 
     /// Both engines bound `scores` by the same variable —
@@ -721,7 +710,8 @@ mod tests {
         for path in [GGUF_MODEL, STUB] {
             let src = flat(&read_anchor(path));
             assert_eq!(
-                src.matches("scratch.scores.len()<kv.capacity_tokens()").count(),
+                src.matches("scratch.scores.len()<kv.capacity_tokens()")
+                    .count(),
                 1,
                 "{path}: the shared bound variable moved"
             );
@@ -746,7 +736,9 @@ mod tests {
     #[test]
     fn f_llm_1_12_seek_echo_compared_exactly() {
         let src = flat(&read_anchor(ASSISTANT));
-        assert!(src.contains("if(r>>32)!=off{print(\"[ASSIST]seekechodrift\\n\");returnErr(D3_VFS_ERR_IO);}"));
+        assert!(src.contains(
+            "if(r>>32)!=off{print(\"[ASSIST]seekechodrift\\n\");returnErr(D3_VFS_ERR_IO);}"
+        ));
         // The arm sits after the ACK decode and before the bulk
         // pull loop.
         assert_in_order(
@@ -773,7 +765,15 @@ mod tests {
     fn f_llm_1_13_bind_gates_gtypes_and_dst_bound() {
         let ggml = flat(&read_anchor(GGML));
         assert!(ggml.contains("fnhas_row_dequant"));
-        for gt in ["Self::F32", "Self::F16", "Self::Q4_0", "Self::Q4_1", "Self::Q5_0", "Self::Q5_1", "Self::Q8_0"] {
+        for gt in [
+            "Self::F32",
+            "Self::F16",
+            "Self::Q4_0",
+            "Self::Q4_1",
+            "Self::Q5_0",
+            "Self::Q5_1",
+            "Self::Q8_0",
+        ] {
             assert!(ggml.contains(gt), "ggml has_row_dequant missing {gt}");
         }
         let gguf_flat = flat(&read_anchor(GGUF_MODEL));
@@ -815,8 +815,10 @@ mod tests {
             "an unbounded `pos as f32` cast survived in gguf_model"
         );
         let stub = flat(&read_anchor(STUB));
-        assert!(stub.contains("posasf64*freq"),
-            "stub still narrows the position to f32");
+        assert!(
+            stub.contains("posasf64*freq"),
+            "stub still narrows the position to f32"
+        );
         // Host model: the f64 promotion is lossless where f32
         // aliased — positions 2^24+2..2^53 stay distinct.
         let a = (1u64 << 24) as f64;
@@ -908,7 +910,10 @@ mod tests {
         }
         // The verbatim write on the consent line is gone — the
         // escaped path is the only leg propose takes.
-        let propose = fn_body(&shell, "fnpropose(&mutself,line:&[u8])->toolcall::GateVerdict{");
+        let propose = fn_body(
+            &shell,
+            "fnpropose(&mutself,line:&[u8])->toolcall::GateVerdict{",
+        );
         assert!(
             !propose.contains("con_write(self.con,line)"),
             "propose still writes the raw line"
@@ -921,7 +926,10 @@ mod tests {
             let (wide, bytes): (usize, [u8; 4]) = if (0x20..=0x7e).contains(&b) {
                 (1, [b, 0, 0, 0])
             } else {
-                (4, [b'\\', b'x', HEX[(b >> 4) as usize], HEX[(b & 0xf) as usize]])
+                (
+                    4,
+                    [b'\\', b'x', HEX[(b >> 4) as usize], HEX[(b & 0xf) as usize]],
+                )
             };
             esc[en..en + wide].copy_from_slice(&bytes[..wide]);
             en += wide;
@@ -942,15 +950,19 @@ mod tests {
         // The lane touched only userland/shared/test files — the
         // kernel/src census is unchanged at merged truth.
         let g17 = read_anchor("kernel/tests/r01a-host/src/r_g17.rs");
-// Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-// Re-aim (a-class-rrc-rev-corr)
-// Re-aim (a-class-rrc-rev-corr)
-// Re-aim (a-class-rev-corr)
-// Re-aim (a-class-corr)
-            // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
-            assert!(
-            g17.contains(crate::current_value("recount:kernel_loc")) /* Re-aim (succ-table): exact at merged truth via the central table */ /* Re-aim (u37) */ /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc) */ /* Re-aim (pdpt-corr) */ /* Re-aim (wave4-r2-corr) */ /* Re-aim (merge mm-rrc) */, "recount cell not at merged truth");
- /* Re-aim (a-class2-corr) */ /* Re-aim (class2-r2-corr) */ /* Re-aim (class2-r3-corr) */ /* Re-aim (merge class-2) */ /* Re-aim (merge class-2-r3) */ /* Re-aim (merge succ-table) */
+        // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
+        // Re-aim (a-class-rrc-rev-corr)
+        // Re-aim (a-class-rrc-rev-corr)
+        // Re-aim (a-class-rev-corr)
+        // Re-aim (a-class-corr)
+        // Re-aim (a-fp-corr): kernel/src LoC moved by the corrective — merged truth re-derived.
+        assert!(
+            g17.contains(crate::current_value("recount:kernel_loc")), /* Re-aim (succ-table): exact at merged truth via the central table */
+            /* Re-aim (u37) */ /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc) */ /* Re-aim (pdpt-corr) */ /* Re-aim (wave4-r2-corr) */ /* Re-aim (merge mm-rrc) */
+            "recount cell not at merged truth"
+        );
+        /* Re-aim (a-class2-corr) */ /* Re-aim (class2-r2-corr) */ /* Re-aim (class2-r3-corr) */
+        /* Re-aim (merge class-2) */ /* Re-aim (merge class-2-r3) */ /* Re-aim (merge succ-table) */
     }
 
     /// Successor-whitelist fallout: every union the lane lands
@@ -990,8 +1002,8 @@ mod tests {
         ] {
             let src = read_anchor(path);
             assert!(
-            src.contains("| a-"), /* Re-aim (g22-r3-corr) */
-// Re-aim (g22-r3-corr)
+                src.contains("| a-"), /* Re-aim (g22-r3-corr) */
+                // Re-aim (g22-r3-corr)
                 "{path}: the `| a-` family is not whitelisted"
             );
         }
@@ -1027,29 +1039,32 @@ mod tests {
         // Re-aim (llm-r2-corr): +r_llm_r2_corr landed in every
         // union — each case size grew +1 again (equal-or-greater).
         let rev = read_anchor("kernel/tests/r01a-host/src/r_plat_wire2_rev.rs");
-// Re-aim (architect merge): merged union sizes (+r_u26 also
-// Re-aim (llm-rev-1): +r_llm_rev1 landed in every union —
-// Re-aim (g18-rev-1): every union admitted `r_g18_rev1` —
-// Re-aim (llm-r1-corr): +r_llm_r1_corr landed in every
-// Re-aim (u27): +r_u27 landed in every union — each case
-// Re-aim (g18-r1-corr): every union admitted `r_g18_r1_corr`
-// Re-aim (llm-r1-rev): +r_llm_r1_rev landed in every
-// Re-aim (llm-r2-corr): +r_llm_r2_corr landed in every
-// Re-aim (a-vfs-corr): `r_vfs_corr1` landed in every union —
-// Re-aim (vfs-rev-1): `r_vfs_rev1` landed in every union —
-// Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
-// Re-aim (a-vfs3-corr): the corrective lane lands at END.
-// Re-aim (class-rev-corr-rev-1)
-// Re-aim (g22-r3-corr)
-// Re-aim (g22-r2-corr-rev-2)
+        // Re-aim (architect merge): merged union sizes (+r_u26 also
+        // Re-aim (llm-rev-1): +r_llm_rev1 landed in every union —
+        // Re-aim (g18-rev-1): every union admitted `r_g18_rev1` —
+        // Re-aim (llm-r1-corr): +r_llm_r1_corr landed in every
+        // Re-aim (u27): +r_u27 landed in every union — each case
+        // Re-aim (g18-r1-corr): every union admitted `r_g18_r1_corr`
+        // Re-aim (llm-r1-rev): +r_llm_r1_rev landed in every
+        // Re-aim (llm-r2-corr): +r_llm_r2_corr landed in every
+        // Re-aim (a-vfs-corr): `r_vfs_corr1` landed in every union —
+        // Re-aim (vfs-rev-1): `r_vfs_rev1` landed in every union —
+        // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
+        // Re-aim (a-vfs3-corr): the corrective lane lands at END.
+        // Re-aim (class-rev-corr-rev-1)
+        // Re-aim (g22-r3-corr)
+        // Re-aim (g22-r2-corr-rev-2)
         // Re-aim (a-vfs-corr): `r_vfs_corr1` landed in every union —
         // the table's nine counts each grew +1 again.
         // Re-aim (vfs-rev-1): `r_vfs_rev1` landed in every union —
         // the table's nine counts each grew +1 again.
         // Re-aim (evid-rev-1): SUCCESSORS unions grew +1 again — sizes re-derived.
         // Re-aim (a-vfs3-corr): the corrective lane lands at END.
-        for n in crate::SUCCESSORS_SIZES /* Re-aim (succ-table) */ /* Re-aim (merge u40): sizes +1 */ /* Re-aim (merge shell-r3) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37): sizes re-derived +1 */ /* Re-aim (g22-r3-corr) */ { // Re-aim (g22-r2-corr-rev-2): sizes re-derived +2 /* Re-aim (class-rev-corr-rev-1) */
-        // Re-aim (audit-mm-1): every union grew +1 vs the shared-corr table.
+        for n in crate::SUCCESSORS_SIZES
+        /* Re-aim (succ-table) */ /* Re-aim (merge u40): sizes +1 */ /* Re-aim (merge shell-r3) */ /* Re-aim (pdpt-corr) */ /* Re-aim (u39) */ /* Re-aim (u37): sizes re-derived +1 */ /* Re-aim (g22-r3-corr) */
+        {
+            // Re-aim (g22-r2-corr-rev-2): sizes re-derived +2 /* Re-aim (class-rev-corr-rev-1) */
+            // Re-aim (audit-mm-1): every union grew +1 vs the shared-corr table.
             assert!(
                 rev.contains(&format!("{n})")),
                 "the union case table lost a re-aimed size"

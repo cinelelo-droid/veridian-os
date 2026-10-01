@@ -434,7 +434,7 @@ mod tests {
             ("kernel/tests/r01a-host/src/r_u29.rs", "Re-aim (u34)"),
             ("kernel/tests/r01a-host/src/r_u30.rs", "Re-aim (u34)"),
             ("kernel/tests/r01a-host/src/r_urt_r1_corr.rs", "Re-aim (u34)"),
-            ("kernel/tests/r01a-host/src/u5_spawn.rs", "1434"), /* Re-aim (u39) */ /* Re-aim (u40) */
+            ("kernel/tests/r01a-host/src/u5_spawn.rs", "1434") /* Re-aim (u39) */ /* Re-aim (u40) */ ,
         ] {
             let src = read_anchor(file);
             assert!(src.contains(needle), "{file} missing `{needle}`");

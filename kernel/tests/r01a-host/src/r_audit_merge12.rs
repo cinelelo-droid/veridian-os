@@ -53,12 +53,26 @@ mod tests {
         let r = read_anchor(REPORT);
         for needle in [
             // merges (first-parent order)
-            "326b2d55", "007d8510", "44db32c0", "fa48eb71", "13e356b5",
+            "326b2d55",
+            "007d8510",
+            "44db32c0",
+            "fa48eb71",
+            "13e356b5",
             // janitorial/re-aim commits
-            "69a66bac", "38d8c985", "1c5a97d1", "14542dba", "42c65dfd",
-            "538cadf5", "fef54920", "0ec1ac02",
+            "69a66bac",
+            "38d8c985",
+            "1c5a97d1",
+            "14542dba",
+            "42c65dfd",
+            "538cadf5",
+            "fef54920",
+            "0ec1ac02",
             // lane tips
-            "f1f7e68e", "2b725d8f", "cee4d651", "98b4b8b8", "ed7b5006",
+            "f1f7e68e",
+            "2b725d8f",
+            "cee4d651",
+            "98b4b8b8",
+            "ed7b5006",
             "0c/0M/4m/1n",
         ] {
             assert!(r.contains(needle), "AUDIT-MERGE-12.md missing {needle}");
@@ -141,7 +155,7 @@ mod tests {
     /// live, every committed union collapsed to single asserts, TRACK-U
     /// row growth, and the disjunct census.
     /* Re-aim (audit-merge-12): this pin file itself reads
-       expected_count — the users census re-derives to 92. */
+    expected_count — the users census re-derives to 92. */
     #[test]
     fn merge_unions_verified() {
         // The `users` contested census chain: fused in-merge at merged
@@ -191,8 +205,11 @@ mod tests {
             .and_then(|s| s.split(',').next())
             .and_then(|s| s.trim().parse().ok())
             .expect("users census assert missing");
-        assert_eq!(asserted, users, "central-table user census pin != live recount");
-        assert_eq!(users, 104, "central-table user census drifted"); // Re-aim chain preserved; // Re-aim (audit-merge-14): -> 99. (absorbed: users, 98) absorbed cells (absorbed: users, 88 users, 89 users, 90 users, 91 users, 92 users, 93 users, 94 users, 95). // Re-aim (audit-merge-11): kept. // Re-aim (audit-merge-12): kept. // Re-aim (rev-tcg-smoke-2-r2): needle cells updated. // Re-aim (rev-ts2-r3): kept. // Re-aim (audit-registry-2): kept. // Re-aim (rev-vfs-reap): kept. // Re-aim (user-elf-args): -> 96. // Re-aim (audit-merge-12): this lane's pin file joins the table -> 92. // Re-aim (audit-registry-2): r_audit_registry2 joins -> 94. // Re-aim (audit-merge-13): -> 97. (absorbed: users, 96) // Re-aim (corr-probe-death-siblings): -> 98. (absorbed: users, 97) // Re-aim (rev-probe-death-siblings): -> 100. (absorbed: users, 99) // Re-aim (rev-registry-2-r1): -> 101. (absorbed: users, 100) // Re-aim (rev-user-elf-args): -> 102. (absorbed: users, 101)
+        assert_eq!(
+            asserted, users,
+            "central-table user census pin != live recount"
+        );
+        assert_eq!(users, 108, "central-table user census drifted"); // Re-aim chain preserved; // Re-aim (audit-merge-14): -> 99. (absorbed: users, 98) absorbed cells (absorbed: users, 88 users, 89 users, 90 users, 91 users, 92 users, 93 users, 94 users, 95). // Re-aim (audit-merge-11): kept. // Re-aim (audit-merge-12): kept. // Re-aim (rev-tcg-smoke-2-r2): needle cells updated. // Re-aim (rev-ts2-r3): kept. // Re-aim (audit-registry-2): kept. // Re-aim (rev-vfs-reap): kept. // Re-aim (user-elf-args): -> 96. // Re-aim (audit-merge-12): this lane's pin file joins the table -> 92. // Re-aim (audit-registry-2): r_audit_registry2 joins -> 94. // Re-aim (audit-merge-13): -> 97. (absorbed: users, 96) // Re-aim (corr-probe-death-siblings): -> 98. (absorbed: users, 97) // Re-aim (rev-probe-death-siblings): -> 100. (absorbed: users, 99) // Re-aim (rev-registry-2-r1): -> 101. (absorbed: users, 100) // Re-aim (rev-user-elf-args): -> 102. (absorbed: users, 101) // Re-aim (merge-w13-guest-oom union): -> 105. (absorbed: users, 104) // Re-aim (rev-w13-guest-oom): -> 108. (absorbed: users, 107)
 
         // The r_evid1 terminator census: held at 58 through this window
         // — the union-splice lanes' pin files carry built (not literal)
@@ -200,9 +217,9 @@ mod tests {
         // it. Single assert at live truth.
         let ev = read_anchor("kernel/tests/r01a-host/src/r_evid1.rs");
         assert_eq!(
-            ev.matches("assert_eq!(files, 58").count(),
+            ev.matches("assert_eq!(files, 59").count(),
             1,
-            "terminator census not at merged truth 58"
+            "terminator census not at merged truth 59"
         );
         assert!(ev.contains("Re-aim (audit-shell-surface)"));
         // Live recount of the carrier set — the needle is built, not
@@ -228,7 +245,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(files, 58, "fn_body terminator-pattern live recount drifted");
+        assert_eq!(files, 59 /* Re-aim (merge-w13-guest-oom union): terminator census 58 -> 59 (ipc-fase4 pin file) */, "fn_body terminator-pattern live recount drifted");
 
         // init/src total: bind r_wave_a_c6's asserted literal to a live
         // recount (6347 — unchanged this window).
@@ -267,13 +284,17 @@ mod tests {
         for (path, want) in [
             ("init/src/main.rs", 466usize),
             ("init/src/pm_delegation.rs", 783),
-            ("init/src/runtime.rs", 537),
+            ("init/src/runtime.rs", 557 /* Re-aim (merge-w13-guest-oom union): runtime.rs 537 -> 557 at fused tip (ipc-fase4 bound-consult legs) */),
             ("pm/src/spawn_door.rs", 1_306), // Re-aim (corr-probe-death-siblings): -32 — sweep/probe/reclaim/stale-binding retired
-            ("init/src/loader.rs", 4_751 /* Re-aim (sweep-w13): loader.rs 4,745 -> 4,751 — w10-guest-tick pic domain specs +6 */ /* Re-aim (merge-sweep-w12): +8 loader — w12 virtio-net staged-slot provenance at fused tip */ /* Re-aim (merge-corr-w11-virtio-blk): +3 loader — vblk staged-slot provenance */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 loader — staged slots */ /* Re-aim (w9-native-halt-console): 4,725 -> 4,731 (+6 — stage_span limit 3954 + provenance comments) */) /* Re-aim (merge-w4-bzimage-consumer): loader.rs 4,721 -> 4,725 at merged tip */, // Re-aim (w4-bzimage-consumer): +3 net — payload staging trim
+            (
+                "init/src/loader.rs",
+                4_874 /* Re-aim (merge-w13-guest-oom union 2): 4_861 -> 4_874 -- fused-tip loader recount */ /* Re-aim (merge-w13-guest-oom union): 4_760 -> 4_861 */, /* Re-aim (w13-guest-oom): +9 loader live recount at lane tip */ /* Re-aim (w13-guest-oom): 4,751 -> 4,760 */ /* Re-aim (sweep-w13): loader.rs 4,745 -> 4,751 — w10-guest-tick pic domain specs +6 */ /* Re-aim (merge-sweep-w12): +8 loader — w12 virtio-net staged-slot provenance at fused tip */ /* Re-aim (merge-corr-w11-virtio-blk): +3 loader — vblk staged-slot provenance */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 loader — staged slots */ /* Re-aim (w9-native-halt-console): 4,725 -> 4,731 (+6 — stage_span limit 3954 + provenance comments) */
+            ), /* Re-aim (merge-w4-bzimage-consumer): loader.rs 4,721 -> 4,725 at merged tip */
+            // Re-aim (w4-bzimage-consumer): +3 net — payload staging trim
             ("userland_rt/src/lib.rs", 1_317),
             ("userland_rt/src/toolcall.rs", 3_966),
-            ("shell/src/main.rs", 17_230) /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */,
-            ("llm_agent/src/main.rs", 976),
+            ("shell/src/main.rs", 17_230) /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */ ,
+            ("llm_agent/src/main.rs", 978 /* Re-aim (merge-w13-guest-oom union): llm 976 -> 978 at fused tip */),
         ] {
             assert_eq!(crate::expected_count(path), want, "{path} cell drifted");
             assert_eq!(
@@ -295,8 +316,7 @@ mod tests {
             "r_audit_merge10 users double-assert union regressed"
         );
         assert_eq!(
-            am10
-                .matches("assert!(rd3.contains(\".contains(\\\"users,")
+            am10.matches("assert!(rd3.contains(\".contains(\\\"users,")
                 .count(),
             1,
             "r_audit_merge10 rd3-needle double-assert union regressed"
@@ -307,7 +327,7 @@ mod tests {
             "r_audit_merge10 TRACK-U census double-assert union regressed"
         );
         let rd3 = read_anchor("kernel/tests/r01a-host/src/r_rev_door_3_l1_1.rs");
-        assert!(rd3.contains(".contains(\"users, 104\")")); // Re-aim (audit-merge-11): absorbed needle 90. Re-aim (audit-merge-12): -> 93. Re-aim (rev-tcg-smoke-2-r2): needle cells updated. Re-aim (audit-registry-2): -> 95. Re-aim (user-elf-args): -> 96. Re-aim (audit-merge-13): -> 97. Re-aim (audit-merge-14): -> 99. (absorbed: users, 98) // Re-aim (rev-probe-death-siblings): -> 100. (absorbed needle: users, 99) // Re-aim (rev-registry-2-r1): -> 101. (absorbed needle: users, 100) // Re-aim (rev-user-elf-args): -> 102. (absorbed needle: users, 101)
+        assert!(rd3.contains(".contains(\"users, 107\")")); // Re-aim (audit-merge-11): absorbed needle 90. Re-aim (audit-merge-12): -> 93. Re-aim (rev-tcg-smoke-2-r2): needle cells updated. Re-aim (audit-registry-2): -> 95. Re-aim (user-elf-args): -> 96. Re-aim (audit-merge-13): -> 97. Re-aim (audit-merge-14): -> 99. (absorbed: users, 98) // Re-aim (rev-probe-death-siblings): -> 100. (absorbed needle: users, 99) // Re-aim (rev-registry-2-r1): -> 101. (absorbed needle: users, 100) // Re-aim (rev-user-elf-args): -> 102. (absorbed needle: users, 101) // Re-aim (merge-w13-guest-oom union): -> 105. (absorbed needle: users, 104)
         assert!(rd3.contains(".contains(\"users, 96\")")); // Re-aim (corr-probe-death-siblings): absorbed needle -> 96. (absorbed: .contains("users, 95")) // Re-aim (audit-merge-11): absorbed needle 90. Re-aim (audit-merge-12): -> 93. Re-aim (audit-registry-2): -> 95.
         assert!(rd3.contains("Re-aim (audit-pm-internals)"));
         assert!(rd3.contains("Re-aim (pm-internals-r1-corr)"));
@@ -337,7 +357,9 @@ mod tests {
         // tail surviving.
         let corr = read_anchor("kernel/tests/r01a-host/src/r_userlandrt_r1_corr.rs");
         assert!(corr.contains("led.find(\"| userland-rt-r1 |\")"));
-        assert!(corr.contains("assert!(successors >= 1, \"userland-rt-r1 row lost its successors\");"));
+        assert!(
+            corr.contains("assert!(successors >= 1, \"userland-rt-r1 row lost its successors\");")
+        );
         assert!(corr.contains("last == Some(\"pub mod r_userlandrt_r1_corr;\")"));
         assert!(corr.contains("crate::successor_admits(l)"));
         for torn in [
@@ -384,7 +406,7 @@ mod tests {
             REPORT,
         ] {
             let t = read_anchor(f);
-                        for marker in ["<<<<<<< ", ">>>>>>> ", "||||||| "] {
+            for marker in ["<<<<<<< ", ">>>>>>> ", "||||||| "] {
                 assert!(
                     !t.lines().any(|l| l.starts_with(marker)),
                     "conflict marker residual in {f}"
@@ -392,18 +414,19 @@ mod tests {
             }
         }
         let track = read_anchor(TRACKER);
-        let rows = track
-            .lines()
-            .filter(|l| l.starts_with("| "))
-            .count();
-        assert_eq!(rows, 565 /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-ipc-fase2): fused-tip census at merged tip */, "TRACK-U |-row census drifted");
- // Re-aim (audit-merge-14): +1 END row -> 428. (absorbed: rows, 472) // Re-aim chain preserved; absorbed cells (absorbed: rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472). // Re-aim (audit-merge-11): kept. // Re-aim (audit-merge-12): kept. // Re-aim (rev-tcg-smoke-2-r2): needle cells updated. // Re-aim (rev-ts2-r3): kept. // Re-aim (audit-registry-2): kept. // Re-aim (rev-vfs-reap): kept. // Re-aim (user-elf-args): -> 425. // Re-aim (audit-merge-12): this lane's END row -> 418; merge -> 419. // Re-aim (audit-registry-2): +1 -> 420. // Re-aim (rev-ts2-r3): +1 -> 423. // Re-aim (rev-vfs-reap): +1 -> 424. // : +1 -> 425. // Re-aim (corr-probe-death-siblings): -> 427. (absorbed: rows, 472) // Re-aim (rev-probe-death-siblings): -> 429. (absorbed: rows, 472) // Re-aim (rev-registry-2-r1): -> 430. (absorbed: rows, 472) // Re-aim (rev-user-elf-args): -> 431. (absorbed: rows, 472) // Re-aim (tcg-echo-readback): live -> 432. // Re-aim (rev-tcg-echo-readback-1): 432 -> 433. // Re-aim (corr-echo-gate-defaults): -> 439. // Re-aim (rev2-corr-echo-gate-defaults): -> 440.
+        let rows = track.lines().filter(|l| l.starts_with("| ")).count();
+        assert_eq!(
+            rows,
+            576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */, /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-ipc-fase2): fused-tip census at merged tip */
+            "TRACK-U |-row census drifted"
+        );
+        // Re-aim (audit-merge-14): +1 END row -> 428. (absorbed: rows, 472) // Re-aim chain preserved; absorbed cells (absorbed: rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472). // Re-aim (audit-merge-11): kept. // Re-aim (audit-merge-12): kept. // Re-aim (rev-tcg-smoke-2-r2): needle cells updated. // Re-aim (rev-ts2-r3): kept. // Re-aim (audit-registry-2): kept. // Re-aim (rev-vfs-reap): kept. // Re-aim (user-elf-args): -> 425. // Re-aim (audit-merge-12): this lane's END row -> 418; merge -> 419. // Re-aim (audit-registry-2): +1 -> 420. // Re-aim (rev-ts2-r3): +1 -> 423. // Re-aim (rev-vfs-reap): +1 -> 424. // : +1 -> 425. // Re-aim (corr-probe-death-siblings): -> 427. (absorbed: rows, 472) // Re-aim (rev-probe-death-siblings): -> 429. (absorbed: rows, 472) // Re-aim (rev-registry-2-r1): -> 430. (absorbed: rows, 472) // Re-aim (rev-user-elf-args): -> 431. (absorbed: rows, 472) // Re-aim (tcg-echo-readback): live -> 432. // Re-aim (rev-tcg-echo-readback-1): 432 -> 433. // Re-aim (corr-echo-gate-defaults): -> 439. // Re-aim (rev2-corr-echo-gate-defaults): -> 440.
         // (absorbed: rows, 525 /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */ /* Re-aim (merge-w2-vcpu-sregs-72): +2 END rows */ /* Re-aim (w2-vcpu-sregs-72): +1 END row */ /* Re-aim (merge-w1-vmx-exec-kvm): +3 END rows */ /* Re-aim (merge-w1-reclaim-thread): +3 END rows */ /* Re-aim (merge-w1-linux-guest-kvm): +2 END rows */ /* Re-aim (corr2-echo-gate-defaults): +1 END row */, "TRACK-U |-row census drifted"); // Re-aim (audit-merge-14): +1 END row -> 428. (absorbed: rows, 472) // Re-aim chain preserved; absorbed cells (absorbed: rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472). // Re-aim (audit-merge-11): kept. // Re-aim (audit-merge-12): kept. // Re-aim (rev-tcg-smoke-2-r2): needle cells updated. // Re-aim (rev-ts2-r3): kept. // Re-aim (audit-registry-2): kept. // Re-aim (rev-vfs-reap): kept. // Re-aim (user-elf-args): -> 425. // Re-aim (audit-merge-12): this lane's END row -> 418; merge -> 419. // Re-aim (audit-registry-2): +1 -> 420. // Re-aim (rev-ts2-r3): +1 -> 423. // Re-aim (rev-vfs-reap): +1 -> 424. // : +1 -> 425. // Re-aim (corr-probe-death-siblings): -> 427. (absorbed: rows, 472) // Re-aim (rev-probe-death-siblings): -> 429. (absorbed: rows, 472) // Re-aim (rev-registry-2-r1): -> 430. (absorbed: rows, 472) // Re-aim (rev-user-elf-args): -> 431. (absorbed: rows, 472) // Re-aim (tcg-echo-readback): live -> 432. // Re-aim (rev-tcg-echo-readback-1): 432 -> 433. // Re-aim (corr-echo-gate-defaults): -> 439. // Re-aim (rev2-corr-echo-gate-defaults): -> 440. /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ // Re-aim (merge-corr-ipc-fase1): absorbed cells carried (absorbed: rows, 516 /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ ) (absorbed: rows, 511 /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ ) // Re-aim (merge-corr-ipc-fase1): absorbed needle cell (absorbed: rows, 516 /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row *//* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */ /* Re-aim (merge-w2-vcpu-sregs-72): +2 END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */ /* Re-aim (merge-w2-vcpu-sregs-72): +2 END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */  )
         // (absorbed: rows, 516 /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */)
         // (absorbed: rows, 516 /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */ /* Re-aim (merge-w2-vcpu-sregs-72): +2 END rows */)
         // (absorbed: rows, 511 /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */)
         // (absorbed: rows, 511 /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */ /* Re-aim (merge-w2-vcpu-sregs-72): +2 END rows */)
-         // Re-aim (audit-merge-14): +1 END row -> 428. (absorbed: rows, 518 /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */) // Re-aim chain preserved; absorbed cells (absorbed: rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472). // Re-aim (audit-merge-11): kept. // Re-aim (audit-merge-12): kept. // Re-aim (rev-tcg-smoke-2-r2): needle cells updated. // Re-aim (rev-ts2-r3): kept. // Re-aim (audit-registry-2): kept. // Re-aim (rev-vfs-reap): kept. // Re-aim (user-elf-args): -> 425. // Re-aim (audit-merge-12): this lane's END row -> 418; merge -> 419. // Re-aim (audit-registry-2): +1 -> 420. // Re-aim (rev-ts2-r3): +1 -> 423. // Re-aim (rev-vfs-reap): +1 -> 424. // : +1 -> 425. // Re-aim (corr-probe-death-siblings): -> 427. (absorbed: rows, 472) // Re-aim (rev-probe-death-siblings): -> 429. (absorbed: rows, 472) // Re-aim (rev-registry-2-r1): -> 430. (absorbed: rows, 472) // Re-aim (rev-user-elf-args): -> 431. (absorbed: rows, 472) // Re-aim (tcg-echo-readback): live -> 432. // Re-aim (rev-tcg-echo-readback-1): 432 -> 433. // Re-aim (corr-echo-gate-defaults): -> 439. // Re-aim (rev2-corr-echo-gate-defaults): -> 440.
+        // Re-aim (audit-merge-14): +1 END row -> 428. (absorbed: rows, 518 /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */) // Re-aim chain preserved; absorbed cells (absorbed: rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472). // Re-aim (audit-merge-11): kept. // Re-aim (audit-merge-12): kept. // Re-aim (rev-tcg-smoke-2-r2): needle cells updated. // Re-aim (rev-ts2-r3): kept. // Re-aim (audit-registry-2): kept. // Re-aim (rev-vfs-reap): kept. // Re-aim (user-elf-args): -> 425. // Re-aim (audit-merge-12): this lane's END row -> 418; merge -> 419. // Re-aim (audit-registry-2): +1 -> 420. // Re-aim (rev-ts2-r3): +1 -> 423. // Re-aim (rev-vfs-reap): +1 -> 424. // : +1 -> 425. // Re-aim (corr-probe-death-siblings): -> 427. (absorbed: rows, 472) // Re-aim (rev-probe-death-siblings): -> 429. (absorbed: rows, 472) // Re-aim (rev-registry-2-r1): -> 430. (absorbed: rows, 472) // Re-aim (rev-user-elf-args): -> 431. (absorbed: rows, 472) // Re-aim (tcg-echo-readback): live -> 432. // Re-aim (rev-tcg-echo-readback-1): 432 -> 433. // Re-aim (corr-echo-gate-defaults): -> 439. // Re-aim (rev2-corr-echo-gate-defaults): -> 440.
 
         // Disjunct-admission census untouched at 17 — this lane adds no
         // `||`-joined disjuncts.

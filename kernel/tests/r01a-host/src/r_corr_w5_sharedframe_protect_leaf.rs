@@ -23,14 +23,11 @@ mod tests {
     use crate::HARNESS_TEST_LOCK as TEST_LOCK;
 
     const R0_14_MD: &str = "docs/ring0/R0_14_TCB_STATEMENT.md";
-    const REV_PINS: &str =
-        "kernel/tests/r01a-host/src/r_rev_w5_sharedframe_protect_leaf.rs";
-    const LANE_PINS: &str =
-        "kernel/tests/r01a-host/src/r_w5_sharedframe_protect_leaf.rs";
+    const REV_PINS: &str = "kernel/tests/r01a-host/src/r_rev_w5_sharedframe_protect_leaf.rs";
+    const LANE_PINS: &str = "kernel/tests/r01a-host/src/r_w5_sharedframe_protect_leaf.rs";
     const REVIEW: &str = "docs/reviews/REVIEW_W5_SHAREDFRAME_PROTECT_LEAF.md";
     const LANE_DOC: &str = "docs/tracku/CORR_W5_SHAREDFRAME_PROTECT_LEAF.md";
-    const SIDECAR: &str =
-        "kernel/logs/solo-integration/corr-w5-sharedframe-protect-leaf.cmd.txt";
+    const SIDECAR: &str = "kernel/logs/solo-integration/corr-w5-sharedframe-protect-leaf.cmd.txt";
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
     const LIB: &str = "kernel/tests/r01a-host/src/lib.rs";
 
@@ -110,9 +107,7 @@ mod tests {
     /// or inside the signature's own indent — same convention the
     /// r_corr_w5_sharedframe_nested sibling carries.
     fn fn_body<'a>(src: &'a str, sig: &str) -> &'a str {
-        let start = src
-            .find(sig)
-            .unwrap_or_else(|| panic!("{sig} missing"));
+        let start = src.find(sig).unwrap_or_else(|| panic!("{sig} missing"));
         let tail = &src[start..];
         let line_start = src[..start].rfind('\n').map(|i| i + 1).unwrap_or(0);
         let indent = src[line_start..]
@@ -164,7 +159,8 @@ mod tests {
         let total = totals[0];
         let live = kernel_src_loc();
         assert_eq!(
-            loc_cell(total) as usize, live,
+            loc_cell(total) as usize,
+            live,
             "F-W5PL-REV-1: R0_14 total row != live recount ({live})"
         );
         assert!(
@@ -244,20 +240,12 @@ mod tests {
             .insert((root, VA_EXACT), PTE_RW);
 
         let mut pt = vmm::PageTableManager::new_for_process(PhysAddr::new(root));
-        let ro = vmm::PageFlags::PRESENT
-            | vmm::PageFlags::USER
-            | vmm::PageFlags::NO_EXECUTE;
+        let ro = vmm::PageFlags::PRESENT | vmm::PageFlags::USER | vmm::PageFlags::NO_EXECUTE;
         // Interior page of the leaf: leaf-first order re-flags at the
         // leaf base and returns the leaf's phys.
         assert_eq!(
-            pt.reprotect_page_expect(
-                VirtAddr::new(interior),
-                PhysAddr::new(LEAF_PHYS),
-                ro,
-            ),
-            Ok(vmm::ExpectReprotect::Reprotected(PhysAddr::new(
-                LEAF_PHYS
-            )))
+            pt.reprotect_page_expect(VirtAddr::new(interior), PhysAddr::new(LEAF_PHYS), ro,),
+            Ok(vmm::ExpectReprotect::Reprotected(PhysAddr::new(LEAF_PHYS)))
         );
         assert_eq!(
             vmm::TRANSLATION_FLAGS.lock().get(&(root, VA_LEAF)).copied(),
@@ -265,7 +253,10 @@ mod tests {
             "leaf-base flag word not demoted"
         );
         assert_eq!(
-            vmm::TRANSLATION_FLAGS.lock().get(&(root, interior)).copied(),
+            vmm::TRANSLATION_FLAGS
+                .lock()
+                .get(&(root, interior))
+                .copied(),
             Some(PTE_RW),
             "stale exact row must stay untouched"
         );
@@ -281,7 +272,10 @@ mod tests {
             )))
         );
         assert_eq!(
-            vmm::TRANSLATION_FLAGS.lock().get(&(root, VA_EXACT)).copied(),
+            vmm::TRANSLATION_FLAGS
+                .lock()
+                .get(&(root, VA_EXACT))
+                .copied(),
             Some(PTE_RO),
             "exact-row flag word not demoted"
         );
@@ -384,16 +378,17 @@ mod tests {
             .last()
             .unwrap();
         assert!(
-            last_mod == "pub mod r_corr_w5_sharedframe_protect_leaf;"
-                || successor_admits(last_mod),
+            last_mod == "pub mod r_corr_w5_sharedframe_protect_leaf;" || successor_admits(last_mod),
             "own mod not at lib.rs END: {last_mod}"
         );
-        assert!(successor_admits("pub mod r_corr_w5_sharedframe_protect_leaf;"));
+        assert!(successor_admits(
+            "pub mod r_corr_w5_sharedframe_protect_leaf;"
+        ));
         assert!(successor_admits("| corr-w5-sharedframe-protect-leaf |"));
         // Central recount cell carries the merged head — the corr
         // itself moves 0 kernel/src LoC.
         assert!(
-            lib.contains("\"recount:kernel_loc\" => \"160_170\"" /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,170 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — verbatim-delivery consolidation */),
+            lib.contains("\"recount:kernel_loc\" => \"161_091\" /* Re-aim (merge-w13-guest-oom union): kernel/src recount 160_188 -> 161_091 at fused tip */" /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,146 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — verbatim-delivery consolidation */),
             "central recount cell drifted"
         );
         let doc = read_anchor(LANE_DOC);
@@ -401,14 +396,18 @@ mod tests {
             assert!(doc.contains(needle), "lane doc lost {needle}");
         }
         let sidecar = read_anchor(SIDECAR);
-        for needle in ["BASE:", "BRANCH: corr/w5-sharedframe-protect-leaf", "GATES:"] {
+        for needle in [
+            "BASE:",
+            "BRANCH: corr/w5-sharedframe-protect-leaf",
+            "GATES:",
+        ] {
             assert!(sidecar.contains(needle), "missing sidecar field {needle}");
         }
-        let rows = ledger
-            .lines()
-            .filter(|line| line.starts_with("| "))
-            .count();
-        assert_eq!(rows, 565 /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w5-rights-narrowing): +3 rights-narrowing END rows */ /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (corr-w5-sharedframe-protect-leaf): +1 corr END row */, /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — fused lane END rows incl. corr-ipc-fase1 */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
+        assert_eq!(
+            rows,
+            576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */, /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w5-rights-narrowing): +3 rights-narrowing END rows */ /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (corr-w5-sharedframe-protect-leaf): +1 corr END row */
+            /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — fused lane END rows incl. corr-ipc-fase1 */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
             "TRACK-U row census drifted"
         );
     }

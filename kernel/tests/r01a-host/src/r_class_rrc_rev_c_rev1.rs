@@ -23,8 +23,7 @@ mod tests {
     // Re-aim (a-class-rrc-rev-c-corr): the corrective report is
     // pinned alongside the review reports it closes.
     const CORR2_MD: &str = "docs/a-class-rrc-rev-c-corr.md";
-    const SIDECAR2: &str =
-        "kernel/logs/solo-integration/a-class-rrc-rev-c-corr.cmd.txt";
+    const SIDECAR2: &str = "kernel/logs/solo-integration/a-class-rrc-rev-c-corr.cmd.txt";
     const TRACK_U: &str = "TRACK-U-NATIVE-USERLAND.md";
     const SIDECAR: &str = "kernel/logs/solo-integration/class-rrc-rev-c-rev-1.cmd.txt";
     const LIB_RS: &str = "kernel/tests/r01a-host/src/lib.rs";
@@ -124,7 +123,10 @@ mod tests {
         let loop_ = body
             .find("for idx in 0..scheduler::MAX_THREADS")
             .expect("thread loop gone");
-        assert!(hold < loop_, "CAP_SPACE hold no longer precedes the sweep loop");
+        assert!(
+            hold < loop_,
+            "CAP_SPACE hold no longer precedes the sweep loop"
+        );
         for n in [
             "scheduler::with_tcb_mut(idx, |tcb|",
             "space.cap_usable(&root_cap)",
@@ -134,7 +136,11 @@ mod tests {
         ] {
             assert!(body.contains(n), "single-hold sweep missing `{n}`");
         }
-        for n in ["attempt", "IOPORT_RECOMPUTE_ATTEMPTS", "ioport_mutation_epoch"] {
+        for n in [
+            "attempt",
+            "IOPORT_RECOMPUTE_ATTEMPTS",
+            "ioport_mutation_epoch",
+        ] {
             assert!(
                 !body.contains(n),
                 "retry/epoch residue `{n}` survived inside the sweep"
@@ -250,14 +256,18 @@ mod tests {
         // Inside the ONE closure: generation, root identity, coverage,
         // then the grant write — in that order.
         let seg = &arm[write..];
-        let g = seg.find("tcb.generation != target_gen").expect("gen revalidation gone");
+        let g = seg
+            .find("tcb.generation != target_gen")
+            .expect("gen revalidation gone");
         let r = seg
             .find("tcb.cspace_root.as_ref().map(|cap| cap.object_handle())")
             .expect("root revalidation gone");
         let c = seg
             .find("ioport_ranges_for_root(target_root.id)")
             .expect("coverage check gone");
-        let w = seg.find("grant_io_range(tcb, start, end)").expect("grant write gone");
+        let w = seg
+            .find("grant_io_range(tcb, start, end)")
+            .expect("grant write gone");
         assert!(
             g < r && r < c && c < w,
             "fused in-hold order gen<root<coverage<write broken"
@@ -404,7 +414,7 @@ mod tests {
         );
         assert_eq!(
             space.matches("report.removed_ioport = true;").count(),
-            4 /* Re-aim (exp-revoke): +2 — the F-EXP-REV-1 contents drain and the cascade sweep flag buried IoPort deaths */,
+            4, /* Re-aim (exp-revoke): +2 — the F-EXP-REV-1 contents drain and the cascade sweep flag buried IoPort deaths */
             "removed_ioport flag census drifted"
         );
         let tree = space
@@ -451,7 +461,7 @@ mod tests {
         // Re-aim (a-class-rrc-rev-c-corr): the corrective row now
         // terminates the ledger; the review row stays in the census.
         assert!(
-            last.starts_with("| a-class-rrc-rev-c-corr |") || crate::successor_admits(last) /* Re-aim (merge class-rrc) */,
+            last.starts_with("| a-class-rrc-rev-c-corr |") || crate::successor_admits(last), /* Re-aim (merge class-rrc) */
             "a-class-rrc-rev-c-corr row not last: {last}"
         );
         assert_eq!(
@@ -468,25 +478,45 @@ mod tests {
             "| class-rrc-rev-1 |", /* Re-aim (class-rrc-rev-1) */
             "| a-class-rrc-rev-corr |",
             "| rev-class-rrc-rev-c |",
-       ] {
+        ] {
             assert!(
                 led.lines().any(|l| l.starts_with(r)),
                 "prior ledger row `{r}` vanished"
             );
         }
         let sc = read_anchor(SIDECAR);
-        for n in ["test result: ok.", "PASS: frozen surface identical", "Finished `dev` profile"] {
+        for n in [
+            "test result: ok.",
+            "PASS: frozen surface identical",
+            "Finished `dev` profile",
+        ] {
             assert!(sc.contains(n), "sidecar missing `{n}`");
         }
         // Re-aim (a-class-rrc-rev-c-corr): the corrective sidecar is
         // pinned present with the same gate-tail contract.
         let sc2 = read_anchor(SIDECAR2);
-        for n in ["test result: ok.", "PASS: frozen surface identical", "Finished `dev` profile"] {
+        for n in [
+            "test result: ok.",
+            "PASS: frozen surface identical",
+            "Finished `dev` profile",
+        ] {
             assert!(sc2.contains(n), "corr sidecar missing `{n}`");
         }
         let lib = read_anchor(LIB_RS);
-        let last_mod = lib.lines().filter(|l| l.starts_with("pub mod ") || l.starts_with("| rev-class-rrc-rev-c |") || l.starts_with("| a-class-rrc-rev-c-corr |") /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */).last().unwrap();
-        assert!(last_mod == "pub mod r_class_rrc_rev_c_rev1;" || crate::successor_admits(last_mod) /* Re-aim (merge class-rrc) */);
+        let last_mod = lib
+            .lines()
+            .filter(
+                |l| {
+                    l.starts_with("pub mod ")
+                        || l.starts_with("| rev-class-rrc-rev-c |")
+                        || l.starts_with("| a-class-rrc-rev-c-corr |")
+                }, /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */
+            )
+            .last()
+            .unwrap();
+        assert!(
+            last_mod == "pub mod r_class_rrc_rev_c_rev1;" || crate::successor_admits(last_mod) /* Re-aim (merge class-rrc) */
+        );
     }
 
     /// (xii) Re-aim census — this lane's markers meet the floor and
@@ -524,12 +554,27 @@ mod tests {
                 }
             }
         }
-        assert!(corr2 >= 1, "a-class-rrc-rev-c-corr re-aim census under-counted: {corr2}");
-        assert!(mine >= 1, "rev class-rrc-rev-c re-aim census under-counted: {mine}");
-        assert!(rrc_corr >= 227, "a-class-rrc-rev-corr markers regressed: {rrc_corr}");
-        assert!(rrc_rev >= 373, "class-rrc-rev-1 markers regressed: {rrc_rev}");
+        assert!(
+            corr2 >= 1,
+            "a-class-rrc-rev-c-corr re-aim census under-counted: {corr2}"
+        );
+        assert!(
+            mine >= 1,
+            "rev class-rrc-rev-c re-aim census under-counted: {mine}"
+        );
+        assert!(
+            rrc_corr >= 227,
+            "a-class-rrc-rev-corr markers regressed: {rrc_corr}"
+        );
+        assert!(
+            rrc_rev >= 373,
+            "class-rrc-rev-1 markers regressed: {rrc_rev}"
+        );
         assert!(rrc >= 271, "a-class-rrc-corr markers regressed: {rrc}");
-        assert!(crcr >= 434, "class-rev-corr-rev-1 markers regressed: {crcr}");
+        assert!(
+            crcr >= 434,
+            "class-rev-corr-rev-1 markers regressed: {crcr}"
+        );
         assert!(prior >= 241, "a-class-rev-corr markers regressed: {prior}");
     }
 
@@ -557,7 +602,16 @@ mod tests {
                 }
             }
         }
-       assert_eq!((files, loc, unsafe_n, asm_n), (248, 160_170 /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,170 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr-iommu kernel legs fused at merged tip */ /* Re-aim (w7-linux-guest-init): +158 kernel/src LoC — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): 160_265 -> 160_153 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */ /* Re-aim (w4-bzimage-consumer): +193 — vmx/vmxrun guest-PDPTR/CR0-write machinery */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */ /* Re-aim (merge-w2-sharedframe-d1+sregs): recount at merged tip */ /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 sharedframe_map huge leg + test_create_frame_2m + abi twins */ /* Re-aim (w7-linux-guest-init): +12 unsafe — vmx.rs/vmxrun.rs linux-guest-init legs */, 638 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-corr-ipc-fase2): union unsafe twins */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +4 unsafe fused onto integ 633 */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */, 141 /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */) /* Re-aim (w4-bzimage-consumer): +11 unsafe — vmx/vmxrun */, /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (ipc-fase1): +5 unsafe */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs */ /* Re-aim (ipc-fase1): +1 file kernel/src/ipc/buffer.rs, +1_131 kernel/src LoC, +5 unsafe — IPC-FASE1 buffer/window/checked-ops/deposit-plan */ /* Re-aim (w9-native-halt-console): +186 kernel/src LoC — vm.rs inject doors + vmxrun 0x4016 consume */ /* Re-aim (w9-native-halt-console): +4 unsafe — vmxrun unsafe vmwrite block */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
-            "kernel/src recount drifted: {files}/{loc}/{unsafe_n}/{asm_n}");
+        assert_eq!(
+            (files, loc, unsafe_n, asm_n),
+            (
+                248,
+                161_091 /* Re-aim (merge-w13-guest-oom union): 160_188 -> 161_091 */, /* Re-aim (w13-guest-oom): kernel/src recount 160_170 -> 160_188 -- lane legs vm.rs (MAX_GMEM_MAPPINGS + map_leaf print), vmx.rs (pd-ps refusal print), syscall/mod.rs (OOM payload), cap/space.rs (probe-and-stop carve) */ /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,146 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr-iommu kernel legs fused at merged tip */ /* Re-aim (w7-linux-guest-init): +158 kernel/src LoC — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): 160_265 -> 160_153 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */ /* Re-aim (w4-bzimage-consumer): +193 — vmx/vmxrun guest-PDPTR/CR0-write machinery */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */ /* Re-aim (merge-w2-sharedframe-d1+sregs): recount at merged tip */ /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 sharedframe_map huge leg + test_create_frame_2m + abi twins */ /* Re-aim (w7-linux-guest-init): +12 unsafe — vmx.rs/vmxrun.rs linux-guest-init legs */
+                639 /* Re-aim (merge-w13-guest-oom union): 638 -> 639 */, /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-corr-ipc-fase2): union unsafe twins */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +4 unsafe fused onto integ 633 */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */
+                141  /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */
+            ), /* Re-aim (w4-bzimage-consumer): +11 unsafe — vmx/vmxrun */
+            /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (ipc-fase1): +5 unsafe */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs */ /* Re-aim (ipc-fase1): +1 file kernel/src/ipc/buffer.rs, +1_131 kernel/src LoC, +5 unsafe — IPC-FASE1 buffer/window/checked-ops/deposit-plan */ /* Re-aim (w9-native-halt-console): +186 kernel/src LoC — vm.rs inject doors + vmxrun 0x4016 consume */ /* Re-aim (w9-native-halt-console): +4 unsafe — vmxrun unsafe vmwrite block */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+            "kernel/src recount drifted: {files}/{loc}/{unsafe_n}/{asm_n}"
+        );
     }
 }

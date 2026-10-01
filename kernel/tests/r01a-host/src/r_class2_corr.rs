@@ -46,7 +46,7 @@ mod tests {
         let spawn = &l[l.find("pub fn spawn_agent(").unwrap()..];
         let spawn = &spawn[..spawn.find("\n}\n").unwrap_or(spawn.len())];
         let n = spawn.matches("agent_unwind(agent_idx, agent_kind, current_frame_slot, store_floor,").count();
-        assert_eq!(n, 48, "spawn_agent failure edges must all unwind");
+        assert_eq!(n, 49 /* Re-aim (merge-w13-guest-oom union): 48 -> 49 unwind edges at fused tip */, "spawn_agent failure edges must all unwind");
         // Band edge present in every page-staging loop.
         let band = spawn.matches("current_frame_slot >= frame_band_limit").count();
         assert_eq!(band, 4, "band consumption edge missing on {band} loops");

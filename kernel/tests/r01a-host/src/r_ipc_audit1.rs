@@ -624,7 +624,7 @@ mod tests {
         );
         // The outrank guard is present.
         assert!(cancel_body.contains(
-            "ifentry.tcb.pending_ipc.is_some()||entry.tcb.reply_thread.is_some(){entry.tcb.ipc_wait_cancelled=false;returnfalse;}"
+            "ifentry.tcb.pending_ipc.is_some()||entry.tcb.reply_thread.is_some()||entry.tcb.ipc_notified{entry.tcb.ipc_wait_cancelled=false;returnfalse;}" /* Re-aim (merge-w13-guest-oom union): ipc-fase4 -- ipc_notified is commit evidence too (bound-signal delivery outranks the cancel) */
         ));
     }
 

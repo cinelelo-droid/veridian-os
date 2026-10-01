@@ -160,7 +160,7 @@ mod tests {
         );
         assert_eq!(
             crate::expected_count("init/src/loader.rs"),
-            4_860,
+            4_874, /* Re-aim (merge-w13-guest-oom union 2): loader recount 4_860 -> 4_874 at union tip */
             "the loader literal re-derives against the live census"
         );
         let sidecar = read_anchor(SIDECAR_LANE);

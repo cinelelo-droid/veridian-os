@@ -26,13 +26,23 @@ mod tests {
     const IOMMU: &str = "kernel/src/iommu/mod.rs";
     const ABI_RS: &str = "kernel/src/syscall/abi.rs";
 
-    const SCOPE: [&str; 12] = [ /* Re-aim (wave-a-c2): the payload twins
-                                   moved init/src -> bootcheck/src — the
-                                   dir joins the scope so the censuses
-                                   keep covering the moved code (u64::MAX
-                                   stays 338+6 over init+bootcheck). */
-        "kernel/src", "shared", "shell", "userland_rt", "init", "vfs_server",
-        "tmpfs", "llm_agent", "registry", "vision_agent", "bootcheck",
+    const SCOPE: [&str; 12] = [
+        /* Re-aim (wave-a-c2): the payload twins
+        moved init/src -> bootcheck/src — the
+        dir joins the scope so the censuses
+        keep covering the moved code (u64::MAX
+        stays 338+6 over init+bootcheck). */
+        "kernel/src",
+        "shared",
+        "shell",
+        "userland_rt",
+        "init",
+        "vfs_server",
+        "tmpfs",
+        "llm_agent",
+        "registry",
+        "vision_agent",
+        "bootcheck",
         // Re-aim (pm-domain): the door's u64::MAX sites travel
         // init -> pm — pm joins the scope so the census still covers
         // the moved code (pm/src also carries the new loader/pack).
@@ -76,17 +86,31 @@ mod tests {
     fn report_present_with_sections_and_verdict() {
         let r = read_anchor(REPORT_MD);
         for n in [
-            "5697bb55", "findings-filed", "0c/0M/2m/5n", "audit/class-2",
-            "## Scope", "## Method", "## Class census", "## Findings",
-            "## Verified-consistent", "## Limits", "## Gates",
+            "5697bb55",
+            "findings-filed",
+            "0c/0M/2m/5n",
+            "audit/class-2",
+            "## Scope",
+            "## Method",
+            "## Class census",
+            "## Findings",
+            "## Verified-consistent",
+            "## Limits",
+            "## Gates",
         ] {
             assert!(r.contains(n), "report missing `{n}`");
         }
         for c in 1..=16 {
-            assert!(r.contains(&format!("### C{c} ")), "report missing class C{c}");
+            assert!(
+                r.contains(&format!("### C{c} ")),
+                "report missing class C{c}"
+            );
         }
         for f in 1..=7 {
-            assert!(r.contains(&format!("### F-CLASS-2-{f} ")), "report missing F-CLASS-2-{f}");
+            assert!(
+                r.contains(&format!("### F-CLASS-2-{f} ")),
+                "report missing F-CLASS-2-{f}"
+            );
         }
         assert!(!r.contains("F-CLASS-2-8"), "finding count drifted past 7");
         for p in [
@@ -124,20 +148,21 @@ mod tests {
         // doorbell MAX-guard (1) -> 1226 merged.
         // Re-aim (wave-a-c5): parked arm + registry twin moved
         // init -> bootcheck; -4 net vs the 1226 branch value.
-        assert_eq!(count_in(&SCOPE, "u64::MAX"), 1_364 /* Re-aim (corr-exp-irq): +10 — row-88 band renumber + deferred-delivery leg */ /* Re-aim (merge-corr-ipc-fase1): u64::MAX live */ /* Re-aim (merge-corr-w8-dma-bind-widen): +1 C4 — linux-init chain */ /* Re-aim (w7-sf-dma-unbind): +1 — the unbind arm's refusal sentinel *//* Re-aim (ipc-fase1): +16 — NO_RECV_SLOTS twin decls + SET_IPC_BUFFER door u64::MAX fail-closed exits + doc */ /* Re-aim (merge-w6-sf-dma-program): occurrences recount */ /* Re-aim (merge-w6-sf-dma-program): -13 net */ /* Re-aim (merge-w4-bzimage-consumer): -2 net at merged tip */ /* Re-aim (w4-bzimage-consumer): +19 — +17 loader refusal sites + vmxrun.rs guest-PDPTE sentinel pair */ /* Re-aim (w4-bzimage-consumer): +17 — payload staging refusal sites in loader.rs */ /* Re-aim (w2-sharedframe-d1): +8 — door u64::MAX refusals/sentinels */ /* Re-aim (corr-probe-death-siblings): -3 — the retired tmpfs sweep + spawn_door probe arms dropped three `== u64::MAX` sites */ /* Re-aim (pm-internals-r1-corr): +1 — the rollback delete's refusal is `== u64::MAX` tested (F-PMINT-8) */ /* Re-aim (uart-rx-r1): +3 — gauntlet demote failure checks (park_at_ambient, Phase-9, console pre-interaction) */ /* Re-aim (cnode-gates-d1): +6 — SYS_TCB_MIGRATE arm fail-closed u64::MAX exits (d-CG-1 gate) */ /* Re-aim (pm-failure-domain-r3): +1 — the presence oracle's `tcb_fault_get_snapshot(...) != u64::MAX` in the watch */ /* Re-aim (pm-failure-domain-r2): +3 — probe arm `== u64::MAX` x2 at spawn + classify bind `!= u64::MAX` in the watch */ /* Re-aim (pm-failure-domain-r1): +1 — the delete's result is now tested (`!= u64::MAX`) instead of swallowed */ /* Re-aim (pm-failure-domain): +2 — watch live-sentinel poll + runtime wrapper doc */ /* Re-aim (pm-domain): door sites init -> pm (+12 moved in pm/src, pm_loader/pack add 24) */ /* Re-aim (spawn-runv): +1 — spawn_contract's codec test writes a dirty-tail field */, "C4 census drifted"); /* Re-aim (merge-rev-ipc-fase2): union census at merged tip */
-        assert_eq!(count_in(&SCOPE, "u64::MAX"), 1_364 /* Re-aim (corr-exp-irq): +10 — row-88 band renumber + deferred-delivery leg */ /* Re-aim (merge-corr-ipc-fase1): u64::MAX live */ /* Re-aim (merge-corr-w8-dma-bind-widen): +1 C4 — linux-init chain */ /* Re-aim (w7-sf-dma-unbind): +1 — the unbind arm's refusal sentinel */ /* Re-aim (merge-w6-sf-dma-program): occurrences recount */ /* Re-aim (merge-w6-sf-dma-program): -13 net */ /* Re-aim (merge-w4-bzimage-consumer): -2 net at merged tip */ /* Re-aim (w4-bzimage-consumer): +19 — +17 loader refusal sites + vmxrun.rs guest-PDPTE sentinel pair */ /* Re-aim (w4-bzimage-consumer): +17 — payload staging refusal sites in loader.rs */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +8 sharedframe sentinels +1 sregs MAX plumbing */ /* Re-aim (corr-probe-death-siblings): -3 — the retired tmpfs sweep + spawn_door probe arms dropped three `== u64::MAX` sites */ /* Re-aim (pm-internals-r1-corr): +1 — the rollback delete's refusal is `== u64::MAX` tested (F-PMINT-8) */ /* Re-aim (uart-rx-r1): +3 — gauntlet demote failure checks (park_at_ambient, Phase-9, console pre-interaction) */ /* Re-aim (cnode-gates-d1): +6 — SYS_TCB_MIGRATE arm fail-closed u64::MAX exits (d-CG-1 gate) */ /* Re-aim (pm-failure-domain-r3): +1 — the presence oracle's `tcb_fault_get_snapshot(...) != u64::MAX` in the watch */ /* Re-aim (pm-failure-domain-r2): +3 — probe arm `== u64::MAX` x2 at spawn + classify bind `!= u64::MAX` in the watch */ /* Re-aim (pm-failure-domain-r1): +1 — the delete's result is now tested (`!= u64::MAX`) instead of swallowed */ /* Re-aim (pm-failure-domain): +2 — watch live-sentinel poll + runtime wrapper doc */ /* Re-aim (pm-domain): door sites init -> pm (+12 moved in pm/src, pm_loader/pack add 24) */ /* Re-aim (spawn-runv): +1 — spawn_contract's codec test writes a dirty-tail field */, "C4 census drifted");
-        assert_eq!(count_in(&SCOPE, "u64::MAX"), 1_364 /* Re-aim (corr-exp-irq): +10 — row-88 band renumber + deferred-delivery leg */ /* Re-aim (merge-corr-ipc-fase1): u64::MAX live */ /* Re-aim (w7-sf-dma-unbind): +1 — the unbind arm's refusal sentinel */ /* Re-aim (merge-w6-sf-dma-program): occurrences recount */ /* Re-aim (merge-w6-sf-dma-program): -13 net */ /* Re-aim (merge-w4-bzimage-consumer): -2 net at merged tip */ /* Re-aim (w4-bzimage-consumer): +19 — +17 loader refusal sites + vmxrun.rs guest-PDPTE sentinel pair */ /* Re-aim (w4-bzimage-consumer): +17 — payload staging refusal sites in loader.rs */ /* Re-aim (w2-sharedframe-d1): +8 — door u64::MAX refusals/sentinels */ /* Re-aim (corr-probe-death-siblings): -3 — the retired tmpfs sweep + spawn_door probe arms dropped three `== u64::MAX` sites */ /* Re-aim (pm-internals-r1-corr): +1 — the rollback delete's refusal is `== u64::MAX` tested (F-PMINT-8) */ /* Re-aim (uart-rx-r1): +3 — gauntlet demote failure checks (park_at_ambient, Phase-9, console pre-interaction) */ /* Re-aim (cnode-gates-d1): +6 — SYS_TCB_MIGRATE arm fail-closed u64::MAX exits (d-CG-1 gate) */ /* Re-aim (pm-failure-domain-r3): +1 — the presence oracle's `tcb_fault_get_snapshot(...) != u64::MAX` in the watch */ /* Re-aim (pm-failure-domain-r2): +3 — probe arm `== u64::MAX` x2 at spawn + classify bind `!= u64::MAX` in the watch */ /* Re-aim (pm-failure-domain-r1): +1 — the delete's result is now tested (`!= u64::MAX`) instead of swallowed */ /* Re-aim (pm-failure-domain): +2 — watch live-sentinel poll + runtime wrapper doc */ /* Re-aim (pm-domain): door sites init -> pm (+12 moved in pm/src, pm_loader/pack add 24) */ /* Re-aim (spawn-runv): +1 — spawn_contract's codec test writes a dirty-tail field */, "C4 census drifted");
-        assert_eq!(count_in(&SCOPE, "u64::MAX"), 1_364 /* Re-aim (corr-exp-irq): +10 — row-88 band renumber + deferred-delivery leg */ /* Re-aim (merge-corr-ipc-fase1): u64::MAX live */ /* Re-aim (w7-sf-dma-unbind): +1 — the unbind arm's refusal sentinel */ /* Re-aim (merge-w6-sf-dma-program): occurrences recount */ /* Re-aim (merge-w6-sf-dma-program): -13 net */ /* Re-aim (merge-w4-bzimage-consumer): -2 net at merged tip */ /* Re-aim (w4-bzimage-consumer): +19 — +17 loader refusal sites + vmxrun.rs guest-PDPTE sentinel pair */ /* Re-aim (w4-bzimage-consumer): +17 — payload staging refusal sites in loader.rs */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +8 sharedframe sentinels +1 sregs MAX plumbing */ /* Re-aim (corr-probe-death-siblings): -3 — the retired tmpfs sweep + spawn_door probe arms dropped three `== u64::MAX` sites */ /* Re-aim (pm-internals-r1-corr): +1 — the rollback delete's refusal is `== u64::MAX` tested (F-PMINT-8) */ /* Re-aim (uart-rx-r1): +3 — gauntlet demote failure checks (park_at_ambient, Phase-9, console pre-interaction) */ /* Re-aim (cnode-gates-d1): +6 — SYS_TCB_MIGRATE arm fail-closed u64::MAX exits (d-CG-1 gate) */ /* Re-aim (pm-failure-domain-r3): +1 — the presence oracle's `tcb_fault_get_snapshot(...) != u64::MAX` in the watch */ /* Re-aim (pm-failure-domain-r2): +3 — probe arm `== u64::MAX` x2 at spawn + classify bind `!= u64::MAX` in the watch */ /* Re-aim (pm-failure-domain-r1): +1 — the delete's result is now tested (`!= u64::MAX`) instead of swallowed */ /* Re-aim (pm-failure-domain): +2 — watch live-sentinel poll + runtime wrapper doc */ /* Re-aim (pm-domain): door sites init -> pm (+12 moved in pm/src, pm_loader/pack add 24) */ /* Re-aim (spawn-runv): +1 — spawn_contract's codec test writes a dirty-tail field */, "C4 census drifted");
-        assert_eq!(count_in(&SCOPE, "u64::MAX"), 1_364 /* Re-aim (corr-exp-irq): +10 — row-88 band renumber + deferred-delivery leg */ /* Re-aim (merge-corr-ipc-fase1): u64::MAX live */ /* Re-aim (ipc-fase1): +16 — NO_RECV_SLOTS twin decls + SET_IPC_BUFFER door u64::MAX fail-closed exits + doc */ /* Re-aim (merge-w6-sf-dma-program): occurrences recount */ /* Re-aim (merge-w6-sf-dma-program): -13 net */ /* Re-aim (merge-w4-bzimage-consumer): -2 net at merged tip */ /* Re-aim (w4-bzimage-consumer): +19 — +17 loader refusal sites + vmxrun.rs guest-PDPTE sentinel pair */ /* Re-aim (w4-bzimage-consumer): +17 — payload staging refusal sites in loader.rs */ /* Re-aim (w2-sharedframe-d1): +8 — door u64::MAX refusals/sentinels */ /* Re-aim (corr-probe-death-siblings): -3 — the retired tmpfs sweep + spawn_door probe arms dropped three `== u64::MAX` sites */ /* Re-aim (pm-internals-r1-corr): +1 — the rollback delete's refusal is `== u64::MAX` tested (F-PMINT-8) */ /* Re-aim (uart-rx-r1): +3 — gauntlet demote failure checks (park_at_ambient, Phase-9, console pre-interaction) */ /* Re-aim (cnode-gates-d1): +6 — SYS_TCB_MIGRATE arm fail-closed u64::MAX exits (d-CG-1 gate) */ /* Re-aim (pm-failure-domain-r3): +1 — the presence oracle's `tcb_fault_get_snapshot(...) != u64::MAX` in the watch */ /* Re-aim (pm-failure-domain-r2): +3 — probe arm `== u64::MAX` x2 at spawn + classify bind `!= u64::MAX` in the watch */ /* Re-aim (pm-failure-domain-r1): +1 — the delete's result is now tested (`!= u64::MAX`) instead of swallowed */ /* Re-aim (pm-failure-domain): +2 — watch live-sentinel poll + runtime wrapper doc */ /* Re-aim (pm-domain): door sites init -> pm (+12 moved in pm/src, pm_loader/pack add 24) */ /* Re-aim (spawn-runv): +1 — spawn_contract's codec test writes a dirty-tail field */, "C4 census drifted");
-        assert_eq!(count_in(&SCOPE, "u64::MAX"), 1_364 /* Re-aim (corr-exp-irq): +10 — row-88 band renumber + deferred-delivery leg */ /* Re-aim (merge-corr-ipc-fase1): u64::MAX live */ /* Re-aim (ipc-fase1): +16 — NO_RECV_SLOTS twin decls + SET_IPC_BUFFER door u64::MAX fail-closed exits */ /* Re-aim (merge-w6-sf-dma-program): occurrences recount */ /* Re-aim (merge-w6-sf-dma-program): -13 net */ /* Re-aim (merge-w4-bzimage-consumer): -2 net at merged tip */ /* Re-aim (w4-bzimage-consumer): +19 — +17 loader refusal sites + vmxrun.rs guest-PDPTE sentinel pair */ /* Re-aim (w4-bzimage-consumer): +17 — payload staging refusal sites in loader.rs */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +8 sharedframe sentinels +1 sregs MAX plumbing */ /* Re-aim (corr-probe-death-siblings): -3 — the retired tmpfs sweep + spawn_door probe arms dropped three `== u64::MAX` sites */ /* Re-aim (pm-internals-r1-corr): +1 — the rollback delete's refusal is `== u64::MAX` tested (F-PMINT-8) */ /* Re-aim (uart-rx-r1): +3 — gauntlet demote failure checks (park_at_ambient, Phase-9, console pre-interaction) */ /* Re-aim (cnode-gates-d1): +6 — SYS_TCB_MIGRATE arm fail-closed u64::MAX exits (d-CG-1 gate) */ /* Re-aim (pm-failure-domain-r3): +1 — the presence oracle's `tcb_fault_get_snapshot(...) != u64::MAX` in the watch */ /* Re-aim (pm-failure-domain-r2): +3 — probe arm `== u64::MAX` x2 at spawn + classify bind `!= u64::MAX` in the watch */ /* Re-aim (pm-failure-domain-r1): +1 — the delete's result is now tested (`!= u64::MAX`) instead of swallowed */ /* Re-aim (pm-failure-domain): +2 — watch live-sentinel poll + runtime wrapper doc */ /* Re-aim (pm-domain): door sites init -> pm (+12 moved in pm/src, pm_loader/pack add 24) */ /* Re-aim (spawn-runv): +1 — spawn_contract's codec test writes a dirty-tail field */, "C4 census drifted");
-
+        assert_eq!(count_in(&SCOPE, "u64::MAX"), 1_387 /* Re-aim (merge-w13-guest-oom union): 1_364 -> 1_387 at fused tip (ipc-fase4 band + w13-self-ipi + w13-guest-oom legs) */ /* Re-aim (corr-exp-irq): +10 — row-88 band renumber + deferred-delivery leg */ /* Re-aim (merge-corr-ipc-fase1): u64::MAX live */ /* Re-aim (merge-corr-w8-dma-bind-widen): +1 C4 — linux-init chain */ /* Re-aim (w7-sf-dma-unbind): +1 — the unbind arm's refusal sentinel *//* Re-aim (ipc-fase1): +16 — NO_RECV_SLOTS twin decls + SET_IPC_BUFFER door u64::MAX fail-closed exits + doc */ /* Re-aim (merge-w6-sf-dma-program): occurrences recount */ /* Re-aim (merge-w6-sf-dma-program): -13 net */ /* Re-aim (merge-w4-bzimage-consumer): -2 net at merged tip */ /* Re-aim (w4-bzimage-consumer): +19 — +17 loader refusal sites + vmxrun.rs guest-PDPTE sentinel pair */ /* Re-aim (w4-bzimage-consumer): +17 — payload staging refusal sites in loader.rs */ /* Re-aim (w2-sharedframe-d1): +8 — door u64::MAX refusals/sentinels */ /* Re-aim (corr-probe-death-siblings): -3 — the retired tmpfs sweep + spawn_door probe arms dropped three `== u64::MAX` sites */ /* Re-aim (pm-internals-r1-corr): +1 — the rollback delete's refusal is `== u64::MAX` tested (F-PMINT-8) */ /* Re-aim (uart-rx-r1): +3 — gauntlet demote failure checks (park_at_ambient, Phase-9, console pre-interaction) */ /* Re-aim (cnode-gates-d1): +6 — SYS_TCB_MIGRATE arm fail-closed u64::MAX exits (d-CG-1 gate) */ /* Re-aim (pm-failure-domain-r3): +1 — the presence oracle's `tcb_fault_get_snapshot(...) != u64::MAX` in the watch */ /* Re-aim (pm-failure-domain-r2): +3 — probe arm `== u64::MAX` x2 at spawn + classify bind `!= u64::MAX` in the watch */ /* Re-aim (pm-failure-domain-r1): +1 — the delete's result is now tested (`!= u64::MAX`) instead of swallowed */ /* Re-aim (pm-failure-domain): +2 — watch live-sentinel poll + runtime wrapper doc */ /* Re-aim (pm-domain): door sites init -> pm (+12 moved in pm/src, pm_loader/pack add 24) */ /* Re-aim (spawn-runv): +1 — spawn_contract's codec test writes a dirty-tail field */, "C4 census drifted"); /* Re-aim (merge-rev-ipc-fase2): union census at merged tip */
+        assert_eq!(count_in(&SCOPE, "u64::MAX"), 1_387 /* Re-aim (merge-w13-guest-oom union): 1_364 -> 1_387 at fused tip (ipc-fase4 band + w13-self-ipi + w13-guest-oom legs) */ /* Re-aim (corr-exp-irq): +10 — row-88 band renumber + deferred-delivery leg */ /* Re-aim (merge-corr-ipc-fase1): u64::MAX live */ /* Re-aim (merge-corr-w8-dma-bind-widen): +1 C4 — linux-init chain */ /* Re-aim (w7-sf-dma-unbind): +1 — the unbind arm's refusal sentinel */ /* Re-aim (merge-w6-sf-dma-program): occurrences recount */ /* Re-aim (merge-w6-sf-dma-program): -13 net */ /* Re-aim (merge-w4-bzimage-consumer): -2 net at merged tip */ /* Re-aim (w4-bzimage-consumer): +19 — +17 loader refusal sites + vmxrun.rs guest-PDPTE sentinel pair */ /* Re-aim (w4-bzimage-consumer): +17 — payload staging refusal sites in loader.rs */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +8 sharedframe sentinels +1 sregs MAX plumbing */ /* Re-aim (corr-probe-death-siblings): -3 — the retired tmpfs sweep + spawn_door probe arms dropped three `== u64::MAX` sites */ /* Re-aim (pm-internals-r1-corr): +1 — the rollback delete's refusal is `== u64::MAX` tested (F-PMINT-8) */ /* Re-aim (uart-rx-r1): +3 — gauntlet demote failure checks (park_at_ambient, Phase-9, console pre-interaction) */ /* Re-aim (cnode-gates-d1): +6 — SYS_TCB_MIGRATE arm fail-closed u64::MAX exits (d-CG-1 gate) */ /* Re-aim (pm-failure-domain-r3): +1 — the presence oracle's `tcb_fault_get_snapshot(...) != u64::MAX` in the watch */ /* Re-aim (pm-failure-domain-r2): +3 — probe arm `== u64::MAX` x2 at spawn + classify bind `!= u64::MAX` in the watch */ /* Re-aim (pm-failure-domain-r1): +1 — the delete's result is now tested (`!= u64::MAX`) instead of swallowed */ /* Re-aim (pm-failure-domain): +2 — watch live-sentinel poll + runtime wrapper doc */ /* Re-aim (pm-domain): door sites init -> pm (+12 moved in pm/src, pm_loader/pack add 24) */ /* Re-aim (spawn-runv): +1 — spawn_contract's codec test writes a dirty-tail field */, "C4 census drifted");
+        assert_eq!(count_in(&SCOPE, "u64::MAX"), 1_387 /* Re-aim (merge-w13-guest-oom union): 1_364 -> 1_387 at fused tip (ipc-fase4 band + w13-self-ipi + w13-guest-oom legs) */ /* Re-aim (corr-exp-irq): +10 — row-88 band renumber + deferred-delivery leg */ /* Re-aim (merge-corr-ipc-fase1): u64::MAX live */ /* Re-aim (w7-sf-dma-unbind): +1 — the unbind arm's refusal sentinel */ /* Re-aim (merge-w6-sf-dma-program): occurrences recount */ /* Re-aim (merge-w6-sf-dma-program): -13 net */ /* Re-aim (merge-w4-bzimage-consumer): -2 net at merged tip */ /* Re-aim (w4-bzimage-consumer): +19 — +17 loader refusal sites + vmxrun.rs guest-PDPTE sentinel pair */ /* Re-aim (w4-bzimage-consumer): +17 — payload staging refusal sites in loader.rs */ /* Re-aim (w2-sharedframe-d1): +8 — door u64::MAX refusals/sentinels */ /* Re-aim (corr-probe-death-siblings): -3 — the retired tmpfs sweep + spawn_door probe arms dropped three `== u64::MAX` sites */ /* Re-aim (pm-internals-r1-corr): +1 — the rollback delete's refusal is `== u64::MAX` tested (F-PMINT-8) */ /* Re-aim (uart-rx-r1): +3 — gauntlet demote failure checks (park_at_ambient, Phase-9, console pre-interaction) */ /* Re-aim (cnode-gates-d1): +6 — SYS_TCB_MIGRATE arm fail-closed u64::MAX exits (d-CG-1 gate) */ /* Re-aim (pm-failure-domain-r3): +1 — the presence oracle's `tcb_fault_get_snapshot(...) != u64::MAX` in the watch */ /* Re-aim (pm-failure-domain-r2): +3 — probe arm `== u64::MAX` x2 at spawn + classify bind `!= u64::MAX` in the watch */ /* Re-aim (pm-failure-domain-r1): +1 — the delete's result is now tested (`!= u64::MAX`) instead of swallowed */ /* Re-aim (pm-failure-domain): +2 — watch live-sentinel poll + runtime wrapper doc */ /* Re-aim (pm-domain): door sites init -> pm (+12 moved in pm/src, pm_loader/pack add 24) */ /* Re-aim (spawn-runv): +1 — spawn_contract's codec test writes a dirty-tail field */, "C4 census drifted");
+        assert_eq!(count_in(&SCOPE, "u64::MAX"), 1_387 /* Re-aim (merge-w13-guest-oom union): 1_364 -> 1_387 at fused tip (ipc-fase4 band + w13-self-ipi + w13-guest-oom legs) */ /* Re-aim (corr-exp-irq): +10 — row-88 band renumber + deferred-delivery leg */ /* Re-aim (merge-corr-ipc-fase1): u64::MAX live */ /* Re-aim (w7-sf-dma-unbind): +1 — the unbind arm's refusal sentinel */ /* Re-aim (merge-w6-sf-dma-program): occurrences recount */ /* Re-aim (merge-w6-sf-dma-program): -13 net */ /* Re-aim (merge-w4-bzimage-consumer): -2 net at merged tip */ /* Re-aim (w4-bzimage-consumer): +19 — +17 loader refusal sites + vmxrun.rs guest-PDPTE sentinel pair */ /* Re-aim (w4-bzimage-consumer): +17 — payload staging refusal sites in loader.rs */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +8 sharedframe sentinels +1 sregs MAX plumbing */ /* Re-aim (corr-probe-death-siblings): -3 — the retired tmpfs sweep + spawn_door probe arms dropped three `== u64::MAX` sites */ /* Re-aim (pm-internals-r1-corr): +1 — the rollback delete's refusal is `== u64::MAX` tested (F-PMINT-8) */ /* Re-aim (uart-rx-r1): +3 — gauntlet demote failure checks (park_at_ambient, Phase-9, console pre-interaction) */ /* Re-aim (cnode-gates-d1): +6 — SYS_TCB_MIGRATE arm fail-closed u64::MAX exits (d-CG-1 gate) */ /* Re-aim (pm-failure-domain-r3): +1 — the presence oracle's `tcb_fault_get_snapshot(...) != u64::MAX` in the watch */ /* Re-aim (pm-failure-domain-r2): +3 — probe arm `== u64::MAX` x2 at spawn + classify bind `!= u64::MAX` in the watch */ /* Re-aim (pm-failure-domain-r1): +1 — the delete's result is now tested (`!= u64::MAX`) instead of swallowed */ /* Re-aim (pm-failure-domain): +2 — watch live-sentinel poll + runtime wrapper doc */ /* Re-aim (pm-domain): door sites init -> pm (+12 moved in pm/src, pm_loader/pack add 24) */ /* Re-aim (spawn-runv): +1 — spawn_contract's codec test writes a dirty-tail field */, "C4 census drifted");
+        assert_eq!(count_in(&SCOPE, "u64::MAX"), 1_387 /* Re-aim (merge-w13-guest-oom union): 1_364 -> 1_387 at fused tip (ipc-fase4 band + w13-self-ipi + w13-guest-oom legs) */ /* Re-aim (corr-exp-irq): +10 — row-88 band renumber + deferred-delivery leg */ /* Re-aim (merge-corr-ipc-fase1): u64::MAX live */ /* Re-aim (ipc-fase1): +16 — NO_RECV_SLOTS twin decls + SET_IPC_BUFFER door u64::MAX fail-closed exits + doc */ /* Re-aim (merge-w6-sf-dma-program): occurrences recount */ /* Re-aim (merge-w6-sf-dma-program): -13 net */ /* Re-aim (merge-w4-bzimage-consumer): -2 net at merged tip */ /* Re-aim (w4-bzimage-consumer): +19 — +17 loader refusal sites + vmxrun.rs guest-PDPTE sentinel pair */ /* Re-aim (w4-bzimage-consumer): +17 — payload staging refusal sites in loader.rs */ /* Re-aim (w2-sharedframe-d1): +8 — door u64::MAX refusals/sentinels */ /* Re-aim (corr-probe-death-siblings): -3 — the retired tmpfs sweep + spawn_door probe arms dropped three `== u64::MAX` sites */ /* Re-aim (pm-internals-r1-corr): +1 — the rollback delete's refusal is `== u64::MAX` tested (F-PMINT-8) */ /* Re-aim (uart-rx-r1): +3 — gauntlet demote failure checks (park_at_ambient, Phase-9, console pre-interaction) */ /* Re-aim (cnode-gates-d1): +6 — SYS_TCB_MIGRATE arm fail-closed u64::MAX exits (d-CG-1 gate) */ /* Re-aim (pm-failure-domain-r3): +1 — the presence oracle's `tcb_fault_get_snapshot(...) != u64::MAX` in the watch */ /* Re-aim (pm-failure-domain-r2): +3 — probe arm `== u64::MAX` x2 at spawn + classify bind `!= u64::MAX` in the watch */ /* Re-aim (pm-failure-domain-r1): +1 — the delete's result is now tested (`!= u64::MAX`) instead of swallowed */ /* Re-aim (pm-failure-domain): +2 — watch live-sentinel poll + runtime wrapper doc */ /* Re-aim (pm-domain): door sites init -> pm (+12 moved in pm/src, pm_loader/pack add 24) */ /* Re-aim (spawn-runv): +1 — spawn_contract's codec test writes a dirty-tail field */, "C4 census drifted");
 
 
         // Re-aim (class3-corr): F-C3C-1 removed the last raw
         // `phoff + i*56` line — `elf_load_pages`' preflight pass now
         // also goes through `checked_add(i.checked_mul(..))`.
         assert_eq!(
-            count_in(&["init"], "phdr_offset = phoff + i * size_of::<Elf64_Phdr>()"),
+            count_in(
+                &["init"],
+                "phdr_offset = phoff + i * size_of::<Elf64_Phdr>()"
+            ),
             0,
             "C9 phdr-loop census drifted"
         );
@@ -201,8 +226,7 @@ mod tests {
             "spawn_agent lost the checked per-entry offset"
         );
         assert!(
-            body.contains("checked_add(p_memsz)")
-                && body.contains("p_filesz > p_memsz"),
+            body.contains("checked_add(p_memsz)") && body.contains("p_filesz > p_memsz"),
             "spawn_agent lost the sibling validator"
         );
         assert!(
@@ -221,7 +245,8 @@ mod tests {
         );
         // The shared table-extent verdict gates all four phdr consumers.
         assert_eq!(
-            l.matches("phdr_table_in_bounds(ehdr, elf_data.len())").count(),
+            l.matches("phdr_table_in_bounds(ehdr, elf_data.len())")
+                .count(),
             5, // Re-aim (class3-corr): F-C3C-1 shared the helper to the virtio twin — five consumers, one gate.
             "phdr_table_in_bounds coverage drifted"
         );
@@ -234,7 +259,10 @@ mod tests {
         // with the door — the validator witness reads pm_loader.rs.
         let pl = read_anchor("pm/src/pm_loader.rs");
         let d = &pl[pl.find("pub(crate) fn elf_demand_pages").unwrap()..];
-        assert!(d.contains("checked_add(phdr.p_memsz)"), "elf_demand_pages lost its validator");
+        assert!(
+            d.contains("checked_add(phdr.p_memsz)"),
+            "elf_demand_pages lost its validator"
+        );
         let dd = &l[l.find("pub fn spawn_driver_domain").unwrap()..];
         assert!(
             dd.contains("stage >= spec.stage_span.limit") && dd.contains("spawn_unwind(spec"),
@@ -257,11 +285,17 @@ mod tests {
         // Re-aim (class2-r3-corr): the sweep gates on `evicted` — order
         // pinned positionally (drop → gate → route arm → quiesce).
         let drop_at = s.find("drop(registry);").expect("sweep drop moved");
-        let gate_at = s[drop_at..].find("if evicted {").map(|i| drop_at + i)
+        let gate_at = s[drop_at..]
+            .find("if evicted {")
+            .map(|i| drop_at + i)
             .expect("evicted gate moved");
-        let route_at = s[gate_at..].find("if let Some(route) = entry.msi {").map(|i| gate_at + i)
+        let route_at = s[gate_at..]
+            .find("if let Some(route) = entry.msi {")
+            .map(|i| gate_at + i)
             .expect("route arm moved");
-        let q_at = s[route_at..].find("quiesce_msi_route(&route)").map(|i| route_at + i)
+        let q_at = s[route_at..]
+            .find("quiesce_msi_route(&route)")
+            .map(|i| route_at + i)
             .expect("quiesce moved");
         assert!(
             drop_at < gate_at && gate_at < route_at && route_at < q_at,
@@ -284,12 +318,11 @@ mod tests {
         // route on the bounded ORPHANED_MSI_ROUTES queue before the
         // quiesce, so release is deferred (not lost) and a try-lock
         // failure is superseded by the drain's unprogram.
-        let park_at = s[route_at..].find("orphan_msi_route(route)").map(|i| route_at + i)
+        let park_at = s[route_at..]
+            .find("orphan_msi_route(route)")
+            .map(|i| route_at + i)
             .expect("sweep park moved");
-        assert!(
-            park_at < q_at,
-            "sweep must park the route before quiescing"
-        );
+        assert!(park_at < q_at, "sweep must park the route before quiescing");
         let io = read_anchor(IOMMU);
         for n in [
             "owner(route.irte_index)",
@@ -297,7 +330,10 @@ mod tests {
             "alloc_stamped()",
             "irte_owner_tag",
         ] {
-            assert!(io.contains(n), "F-CLASS-2-2 owner-generation check missing `{n}`");
+            assert!(
+                io.contains(n),
+                "F-CLASS-2-2 owner-generation check missing `{n}`"
+            );
         }
         let ab = read_anchor(ABI_RS);
         assert!(
@@ -362,13 +398,16 @@ mod tests {
             "MAX_MSG_WORDS-1 baked literal returned"
         );
         assert_eq!(
-            s.matches("crate::ipc::message::MAX_MSG_WORDS - 1\n").count(),
+            s.matches("crate::ipc::message::MAX_MSG_WORDS - 1\n")
+                .count(),
             4, /* Re-aim (merge-corr-ipc-fase3): +1 — SYS_REPLY arm */
             "F-CLASS-2-4 derived refusal drifted"
         );
         assert_eq!(
-            s.matches("if extra_words > crate::ipc::message::MAX_MSG_WORDS - 1 {").count(),
-            4, /* Re-aim (merge-corr-ipc-fase3): +1 — SYS_REPLY arm */ /* Re-aim (ipc-fase2): +1 — SYS_NBSEND arm */
+            s.matches("if extra_words > crate::ipc::message::MAX_MSG_WORDS - 1 {")
+                .count(),
+            4, /* Re-aim (merge-corr-ipc-fase3): +1 — SYS_REPLY arm */
+            /* Re-aim (ipc-fase2): +1 — SYS_NBSEND arm */
             "F-CLASS-1-5 named check regressed"
         );
     }
@@ -402,8 +441,11 @@ mod tests {
     fn f_class_2_6_stale_line_citations() {
         let l = read_anchor(LOADER);
         /* Re-aim (a-class2-corr): the stale cite is gone; the name cite
-           is in. */
-        assert!(!l.contains("the :1115 agent loop"), "loader stale cite returned");
+        is in. */
+        assert!(
+            !l.contains("the :1115 agent loop"),
+            "loader stale cite returned"
+        );
         assert!(
             l.contains("same shape as the `spawn_agent` PT_LOAD loop"),
             "loader name-cite removed"
@@ -433,7 +475,9 @@ mod tests {
         // The slot-walk liveness gate the cite names is still real.
         let gate = c
             .lines()
-            .position(|l| l.contains("if !self.cap_names_live_object(&cap) || !Self::cap_edge_valid(&cap)"))
+            .position(|l| {
+                l.contains("if !self.cap_names_live_object(&cap) || !Self::cap_edge_valid(&cap)")
+            })
             .map(|i| i + 1)
             .expect("slot-walk liveness gate gone");
         assert!(gate > 0, "liveness gate position drifted");
@@ -469,7 +513,8 @@ mod tests {
         assert!(sh.contains("struct ScriptRoGuard(bool);"));
         assert!(sh.contains("impl Drop for ScriptRoGuard {"));
         assert_eq!(
-            sh.matches("u26_refuse(con, \"script\", \": read-only\");").count(),
+            sh.matches("u26_refuse(con, \"script\", \": read-only\");")
+                .count(),
             2,
             "RO refusal drifted"
         );
@@ -477,7 +522,9 @@ mod tests {
         assert!(tc.contains("pub const SCRIPT_RO_VERBS: [&str; 46] = ["));
         assert!(tc.contains("fn script_ro_stage_ok("));
         let rt = read_anchor(TOOLCALL_RT);
-        assert!(rt.contains("fn exec_script_ro(&mut self, lines: &[u8], out: &mut [u8]) -> ExecOut;"));
+        assert!(
+            rt.contains("fn exec_script_ro(&mut self, lines: &[u8], out: &mut [u8]) -> ExecOut;")
+        );
     }
 
     /// (xi) C15 conformant anchors — the fused-hold fixes stay landed.
@@ -489,8 +536,10 @@ mod tests {
         assert!(s.contains("tcb.cspace_root.clone()"));
         assert!(s.contains("cap_usable(&root_cap)"));
         // Gen-tagged revalidations stay.
-        assert!(s.contains("set_thread_priority(current_idx, priority, Some(bound_gen))")
-            || s.contains("Some(target_gen)"));
+        assert!(
+            s.contains("set_thread_priority(current_idx, priority, Some(bound_gen))")
+                || s.contains("Some(target_gen)")
+        );
         assert!(s.contains("destroy_vspace(bound_vspace, bound_generation)"));
     }
 
@@ -506,11 +555,19 @@ mod tests {
         );
         assert_eq!(t.matches("| audit-class-2 |").count(), 1);
         let sc = read_anchor(SIDECAR);
-        for n in ["test result: ok.", "PASS: frozen surface identical", "Finished `dev` profile"] {
+        for n in [
+            "test result: ok.",
+            "PASS: frozen surface identical",
+            "Finished `dev` profile",
+        ] {
             assert!(sc.contains(n), "sidecar missing `{n}`");
         }
         let lib = read_anchor(LIB_RS);
-        let last_mod = lib.lines().filter(|l| l.starts_with("pub mod ")).last().unwrap();
+        let last_mod = lib
+            .lines()
+            .filter(|l| l.starts_with("pub mod "))
+            .last()
+            .unwrap();
         assert!(
             last_mod == "pub mod r_class_audit2;" || crate::successor_admits(last_mod),
             "r_class_audit2 mod not last"
@@ -542,18 +599,39 @@ mod tests {
         // Re-aim (a-class2-corr): measured at the corr tip — the F-CLASS-2-2
         // owner-tag + quiesce check and the F-CLASS-2-3 checked end grew
         // kernel/src by ~115 lines; file/unsafe/asm counts unchanged.
-       assert_eq!((files, loc, unsafe_n, asm_n), (248, 160_170 /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,170 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr-iommu kernel legs fused at merged tip */ /* Re-aim (w7-linux-guest-init): +158 kernel/src LoC — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): 160_265 -> 160_153 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */ /* Re-aim (w4-bzimage-consumer): +193 — vmx/vmxrun guest-PDPTR/CR0-write machinery */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */ /* Re-aim (merge-w2-sharedframe-d1+sregs): recount at merged tip */ /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 sharedframe_map huge leg + test_create_frame_2m + abi twins */ /* Re-aim (w7-linux-guest-init): +12 unsafe — vmx.rs/vmxrun.rs linux-guest-init legs */, 638 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-corr-ipc-fase2): union unsafe twins */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +4 unsafe fused onto integ 633 */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */, 141 /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */) /* Re-aim (w4-bzimage-consumer): +11 unsafe — vmx/vmxrun */, /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (ipc-fase1): +5 unsafe */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs */ /* Re-aim (ipc-fase1): +1 file kernel/src/ipc/buffer.rs, +1_131 kernel/src LoC, +5 unsafe — IPC-FASE1 buffer/window/checked-ops/deposit-plan */ /* Re-aim (w9-native-halt-console): +186 kernel/src LoC — vm.rs inject doors + vmxrun 0x4016 consume */ /* Re-aim (w9-native-halt-console): +4 unsafe — vmxrun unsafe vmwrite block */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
-            "kernel/src recount drifted: {files}/{loc}/{unsafe_n}/{asm_n}");/* Re-aim (class3-corr): +18 kernel/src LoC 148,993 -> 149,011 (retained-record + timer-arm edits) */ /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 160_265 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 160_265 -> 160_265 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
+        assert_eq!(
+            (files, loc, unsafe_n, asm_n),
+            (
+                248,
+                161_091 /* Re-aim (merge-w13-guest-oom union): 160_188 -> 161_091 */, /* Re-aim (w13-guest-oom): kernel/src recount 160_170 -> 160_188 -- lane legs vm.rs (MAX_GMEM_MAPPINGS + map_leaf print), vmx.rs (pd-ps refusal print), syscall/mod.rs (OOM payload), cap/space.rs (probe-and-stop carve) */ /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,146 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr-iommu kernel legs fused at merged tip */ /* Re-aim (w7-linux-guest-init): +158 kernel/src LoC — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): 160_265 -> 160_153 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */ /* Re-aim (w4-bzimage-consumer): +193 — vmx/vmxrun guest-PDPTR/CR0-write machinery */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */ /* Re-aim (merge-w2-sharedframe-d1+sregs): recount at merged tip */ /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 sharedframe_map huge leg + test_create_frame_2m + abi twins */ /* Re-aim (w7-linux-guest-init): +12 unsafe — vmx.rs/vmxrun.rs linux-guest-init legs */
+                639 /* Re-aim (merge-w13-guest-oom union): 638 -> 639 */, /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-corr-ipc-fase2): union unsafe twins */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +4 unsafe fused onto integ 633 */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */
+                141  /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */
+            ), /* Re-aim (w4-bzimage-consumer): +11 unsafe — vmx/vmxrun */
+            /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (ipc-fase1): +5 unsafe */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs */ /* Re-aim (ipc-fase1): +1 file kernel/src/ipc/buffer.rs, +1_131 kernel/src LoC, +5 unsafe — IPC-FASE1 buffer/window/checked-ops/deposit-plan */ /* Re-aim (w9-native-halt-console): +186 kernel/src LoC — vm.rs inject doors + vmxrun 0x4016 consume */ /* Re-aim (w9-native-halt-console): +4 unsafe — vmxrun unsafe vmwrite block */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+            "kernel/src recount drifted: {files}/{loc}/{unsafe_n}/{asm_n}"
+        ); /* Re-aim (class3-corr): +18 kernel/src LoC 148,993 -> 149,011 (retained-record + timer-arm edits) */
+        /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 160_265 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 160_265 -> 160_265 — d-CG-1 tcb_cptr args + isolation */
+        /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
     }
 
     /// (xiv) C9 register-direct stays closed; C11 decode census stays zero.
     #[test]
     fn c9_c11_invariants_hold() {
         let s = read_anchor(SYSCALL);
-        for r in ["rdi", "rsi", "rdx", "r10", "r8", "r9", "r12", "r13", "r14", "r15"] {
-            assert!(!s.contains(&format!("frame.{r} + ")), "C9: raw add on frame.{r}");
+        for r in [
+            "rdi", "rsi", "rdx", "r10", "r8", "r9", "r12", "r13", "r14", "r15",
+        ] {
+            assert!(
+                !s.contains(&format!("frame.{r} + ")),
+                "C9: raw add on frame.{r}"
+            );
         }
-        for n in ["None => root", "unwrap_or(root", "unwrap_or(caller_root", "None => caller_root"] {
+        for n in [
+            "None => root",
+            "unwrap_or(root",
+            "unwrap_or(caller_root",
+            "None => caller_root",
+        ] {
             assert_eq!(count_in(&["kernel/src"], n), 0, "C11: `{n}` appeared");
         }
     }
@@ -564,7 +642,10 @@ mod tests {
         assert!(r.contains("Tally **0c/0M/2m/5n**"));
         assert_eq!(r.matches("| minor |").count(), 2);
         assert_eq!(r.matches("| nit |").count(), 5);
-        assert_eq!(r.matches("| critical |").count() + r.matches("| major |").count(), 0);
+        assert_eq!(
+            r.matches("| critical |").count() + r.matches("| major |").count(),
+            0
+        );
         // Standing-open cites (not refiled) present in the report.
         for id in ["m-I1-2", "F-IOMMU-1-16", "R-INIT-REV-1-1"] {
             assert!(r.contains(id), "report lost standing reference {id}");

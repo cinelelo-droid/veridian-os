@@ -71,7 +71,10 @@ mod tests {
     /// both finding IDs, per-finding mechanism + closure records.
     #[test]
     fn report_present_with_verdict_and_findings() {
-        assert!(anchor_path(REPORT).exists(), "docs/shell-r3-rev-1.md missing");
+        assert!(
+            anchor_path(REPORT).exists(),
+            "docs/shell-r3-rev-1.md missing"
+        );
         let r = read_anchor(REPORT);
         for n in [
             "shell-r3-rev-1",
@@ -103,8 +106,7 @@ mod tests {
     fn reentry_census_complete() {
         let s = read_anchor(SHELL);
         assert!(
-            s.matches("dispatch_line(").count() == 8
-                || s.matches("dispatch_line(").count() == 9, /* Re-aim (merge u40): +1 pipeline re-entry */
+            s.matches("dispatch_line(").count() == 8 || s.matches("dispatch_line(").count() == 9, /* Re-aim (merge u40): +1 pipeline re-entry */
             "dispatch_line site census drifted — enumerate the new re-entry"
         );
         assert_eq!(
@@ -182,9 +184,9 @@ mod tests {
             assert!(f.contains(n), "cmd_xargs needle {n} drifted");
         }
         for n in [
-            "U21_CONSUME: [&[u8]; 21]" /* Re-aim (merge shell-r3) */ /* Re-aim (merge u40) */,
+            "U21_CONSUME: [&[u8]; 21]", /* Re-aim (merge shell-r3) */ /* Re-aim (merge u40) */
             "b\"read\", b\"tee\", b\"xargs\",",
-            "U21_PRODUCE_ONLY: [&[u8]; 35]" /* Re-aim (merge shell-r3) */ /* Re-aim (merge u40) */,
+            "U21_PRODUCE_ONLY: [&[u8]; 35]", /* Re-aim (merge shell-r3) */ /* Re-aim (merge u40) */
             "b\"printf\", b\"trap\",",
         ] {
             assert!(sh.contains(n), "pipe-seat needle {n} drifted");
@@ -193,14 +195,14 @@ mod tests {
         // CLOSED defect shapes — every shape that rode ReadOnly now
         // fails closed Mutating (Re-aim (a-shell-r3-corr)):
         for s in [
-            "xargs X=1 rm tmp:v",          // assign-inner-head re-heading
-            "xargs X=1 eval rm tmp:v",     // …composes with the eval mint
-            "cat tmp:f | xargs echo",      // staged bytes → echo `>` scan
-            "cat tmp:f | xargs history",   // staged bytes → `-c`/`>` arms
-            "cat tmp:f | xargs trap",      // staged bytes → opaque arm
-            "cat tmp:f | xargs X=1",       // staged bytes → verb mint
-            "xargs X=$v echo",             // $-bearing skipped assign
-            "cat tmp:f | xargs xargs rm",  // nested consume-seat
+            "xargs X=1 rm tmp:v",         // assign-inner-head re-heading
+            "xargs X=1 eval rm tmp:v",    // …composes with the eval mint
+            "cat tmp:f | xargs echo",     // staged bytes → echo `>` scan
+            "cat tmp:f | xargs history",  // staged bytes → `-c`/`>` arms
+            "cat tmp:f | xargs trap",     // staged bytes → opaque arm
+            "cat tmp:f | xargs X=1",      // staged bytes → verb mint
+            "xargs X=$v echo",            // $-bearing skipped assign
+            "cat tmp:f | xargs xargs rm", // nested consume-seat
         ] {
             assert!(
                 tc::script_gate(s) == tc::ScriptGate::Mutating,
@@ -224,11 +226,7 @@ mod tests {
         // ReadOnly-side controls — the closure must not over-gate the
         // honest legs (non-consume xargs keeps the inner-verb verdict;
         // assign-only tails stay var-table-sanctioned):
-        for s in [
-            "xargs echo ok",
-            "xargs X=1",
-            "xargs X=1 echo ok",
-        ] {
+        for s in ["xargs echo ok", "xargs X=1", "xargs X=1 echo ok"] {
             assert!(
                 tc::script_gate(s) == tc::ScriptGate::ReadOnly,
                 "F1 honest shape {s} over-gated"
@@ -267,10 +265,7 @@ mod tests {
             !f.contains("let idx = base + k - 1;"),
             "u32_pos raw wrapping add is back"
         );
-        assert!(
-            f.contains("if idx >= argc"),
-            "u32_pos bounds check drifted"
-        );
+        assert!(f.contains("if idx >= argc"), "u32_pos bounds check drifted");
         let g = fn_body(&sh, "fn u32_pos_index(");
         assert!(
             g.contains("saturating_mul(10).saturating_add"),
@@ -279,7 +274,10 @@ mod tests {
         // The unbounded-k callers: `${N}` expansion + `shift` — getopts
         // bounds i ≤ count and does not reach this.
         let e = fn_body(&sh, "fn u19_expand(");
-        assert!(e.contains("u32_pos_index("), "u19_expand positional arm drifted");
+        assert!(
+            e.contains("u32_pos_index("),
+            "u19_expand positional arm drifted"
+        );
     }
 
     /// (v) Trap-arm consent closures that HOLd at review HEAD:
@@ -304,7 +302,10 @@ mod tests {
         }
         assert_eq!(tc::script_gate("trap"), tc::ScriptGate::ReadOnly);
         assert_eq!(tc::script_gate("trap -p"), tc::ScriptGate::ReadOnly);
-        assert_eq!(tc::script_gate("trap rm tmp:x EXIT"), tc::ScriptGate::Mutating);
+        assert_eq!(
+            tc::script_gate("trap rm tmp:x EXIT"),
+            tc::ScriptGate::Mutating
+        );
 
         // The consent display is the verbatim call — the operator
         // consents to the actual script text, not a summary.
@@ -322,8 +323,7 @@ mod tests {
         // (exec_line → exec_vars spans exec_script in between — the
         // whole legs region carries no `u36_trap_deliver` call.)
         assert!(
-            !span_between(&sh, "fn exec_line(", "fn exec_vars(")
-                .contains("u36_trap_deliver"),
+            !span_between(&sh, "fn exec_line(", "fn exec_vars(").contains("u36_trap_deliver"),
             "an exec leg gained trap delivery — consent-display breach"
         );
         assert!(
@@ -401,8 +401,7 @@ mod tests {
         // invariant the iteration relies on.
         let u = fn_body(&sh, "fn u19_unset(");
         assert!(
-            u.contains("names[j] = names[j + 1];")
-                && u.contains("nlens[SHELL_VARS_MAX - 1] = 0"),
+            u.contains("names[j] = names[j + 1];") && u.contains("nlens[SHELL_VARS_MAX - 1] = 0"),
             "u19_unset compaction drifted"
         );
     }
@@ -419,7 +418,10 @@ mod tests {
             "script_head_class(b\"eval\")",
             "xargs eval rm tmp:v",
         ] {
-            assert!(g22.contains(n), "r_g22_r3_corr pin {n} lost — vacuity drift");
+            assert!(
+                g22.contains(n),
+                "r_g22_r3_corr pin {n} lost — vacuity drift"
+            );
         }
         let u36 = read_anchor(R_U36);
         for n in [
@@ -495,33 +497,32 @@ mod tests {
         assert!(
             mods.last().map(|l| l.trim()) == Some("pub mod r_shell_r3_rev1;")
                 || mods.last().map(|l| l.trim()) == Some("pub mod r_shell_r3c_rev1;")
-                || mods.last().map(|l| l.trim()) == Some("pub mod r_shell_r3cc_rev1;") /* Re-aim (shell-r3cc-rev-1) */ || /* Re-aim (shell-ro-gate-rev-1) */ mods.last().map(|l| l.trim()) == Some("pub mod r_shell_ro_gate_rev1;") || mods.last().is_some_and(|l| crate::successor_admits(l.trim())) /* Re-aim (merge u40) */,
+                || mods.last().map(|l| l.trim()) == Some("pub mod r_shell_r3cc_rev1;") /* Re-aim (shell-r3cc-rev-1) */ || /* Re-aim (shell-ro-gate-rev-1) */ mods.last().map(|l| l.trim()) == Some("pub mod r_shell_ro_gate_rev1;") || mods.last().is_some_and(|l| crate::successor_admits(l.trim())), /* Re-aim (merge u40) */
             "own mod is not lib.rs's last"
         );
         assert!(
-            lib.rfind("pub mod r_class_rev1;").expect("r_class_rev1 mod missing")
-                < lib.rfind("pub mod r_shell_r3_rev1;").expect("own mod missing"),
+            lib.rfind("pub mod r_class_rev1;")
+                .expect("r_class_rev1 mod missing")
+                < lib
+                    .rfind("pub mod r_shell_r3_rev1;")
+                    .expect("own mod missing"),
             "r_shell_r3_rev1 must land AFTER r_class_rev1"
         );
 
         let ledger = u_ledger();
-        let mut rows: Vec<&str> = ledger
-            .lines()
-            .filter(|l| l.starts_with("| "))
-            .collect();
+        let mut rows: Vec<&str> = ledger.lines().filter(|l| l.starts_with("| ")).collect();
         rows.retain(|l| !l.starts_with("|-"));
         let last = rows.pop().expect("no U-ledger rows");
         // Re-aim (a-shell-r3-corr): the corrective appended its own row
         // — own row resolved by prefix, the last row is the corrective's.
-        let own = if last.starts_with("| shell-r3-rev-1 |")
-            {
+        let own = if last.starts_with("| shell-r3-rev-1 |") {
             last
         } else {
             assert!(
                 last.starts_with("| a-shell-r3-corr |")
                     || last.starts_with("| shell-r3c-rev-1 |") || last.starts_with("| a-shell-r3c-corr |") /* Re-aim (a-shell-r3c-corr) */ /* Re-aim (shell-r3c-rev-1) */
                 || last.starts_with("| shell-r3cc-rev-1 |") /* Re-aim (shell-r3cc-rev-1) */
-                || last.starts_with("| a-shell-r3cc-corr |") /* Re-aim (a-shell-r3cc-corr) */ || /* Re-aim (shell-ro-gate-rev-1) */ last.starts_with("| shell-ro-gate-rev-1 |") || /* Re-aim (a-shell-ro-gate-corr) */ last.starts_with("| a-shell-ro-gate-corr |") || crate::successor_admits(last.trim()) /* Re-aim (merge shell-r3) */,
+                || last.starts_with("| a-shell-r3cc-corr |") /* Re-aim (a-shell-r3cc-corr) */ || /* Re-aim (shell-ro-gate-rev-1) */ last.starts_with("| shell-ro-gate-rev-1 |") || /* Re-aim (a-shell-ro-gate-corr) */ last.starts_with("| a-shell-ro-gate-corr |") || crate::successor_admits(last.trim()), /* Re-aim (merge shell-r3) */
                 "the last U-ledger row is neither | shell-r3-rev-1 | nor a successor's: {last}"
             );
             // Re-aim (shell-r3c-rev-1): field-check whichever successor
@@ -578,20 +579,34 @@ mod tests {
         ] {
             assert!(own.contains(m), "| shell-r3-rev-1 | row missing {m}");
         }
-        for r in ["| g22-r3-corr |", "| U36 |", "| G24 |", "| G26 |", /* Re-aim (g26) */ "| a-class-rev-corr |" /* Re-aim (g27) */ /* "| G27 |" is the ledger END row — admitted via successor_admits(last) above, not this non-last list */] /* Re-aim (g26) */ {
+        for r in [
+            "| g22-r3-corr |",
+            "| U36 |",
+            "| G24 |",
+            "| G26 |",
+            /* Re-aim (g26) */
+            "| a-class-rev-corr |", /* Re-aim (g27) */ /* "| G27 |" is the ledger END row — admitted via successor_admits(last) above, not this non-last list */
+        ]
+        /* Re-aim (g26) */
+        {
             assert!(rows.iter().any(|x| x.starts_with(r)), "{r} ledger row lost");
         }
 
         assert!(anchor_path(SIDECAR).exists(), "sidecar missing");
         let sc = read_anchor(SIDECAR);
-        for m in ["TIMESTAMP:", "BASE:", "BRANCH: rev/shell-r3", "GATES:", "VERDICT:"] {
+        for m in [
+            "TIMESTAMP:",
+            "BASE:",
+            "BRANCH: rev/shell-r3",
+            "GATES:",
+            "VERDICT:",
+        ] {
             assert!(sc.contains(m), "sidecar missing `{m}`");
         }
         // Re-aim (a-shell-r3-corr): the corrective's report and sidecar.
         let corr_report = repo_root().join("docs/a-shell-r3-corr.md");
         assert!(corr_report.exists(), "a-shell-r3-corr report missing");
-        let corr_sc = repo_root()
-            .join("kernel/logs/solo-integration/a-shell-r3-corr.cmd.txt");
+        let corr_sc = repo_root().join("kernel/logs/solo-integration/a-shell-r3-corr.cmd.txt");
         assert!(corr_sc.exists(), "a-shell-r3-corr sidecar missing");
     }
 
@@ -605,10 +620,14 @@ mod tests {
     #[test]
     fn production_zero_drift() {
         for (f, lines) in [
-            (SHELL, 17_230usize /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */ /* Re-aim (shell-surface-r1-corr): +205 — F-SS-1..5 closures + n-notes */ /* Re-aim (shell-envp-r1): +85 export mark + bind gate */ /* Re-aim (shell-envp-r2): +20 — run name/argv wire gate + u19_list mark */ /* Re-aim (shell-envp): +45 envp staging */ /* Re-aim (pm-wait): +71 — run wait readback + verdict */ /* Re-aim (merge spawn-runv): +18 RUNV merged */) /* Re-aim (tmpfs-exec): +128 — chmod verb + fs_attr + ATTR run gate */ /* Re-aim (merge shellverbs-1): 16_621 +19 */ /* Re-aim (a-class2-corr): 16_616 -> 16_621 — SHELL_VARS_MAX pin */ /* Re-aim (shellverbs-r1-corr): F-SV1-1/2/3 */ /* Re-aim (merge u40): +957 */ /* Re-aim (merge shell-r3) */, /* Re-aim (a-shell-r3cc-corr): SCRIPT_RO gate */ /* Re-aim (a-shell-ro-gate-corr): +51 for-var restore */ /*  Re-aim (spawn-runv): +18 run→RUNV  */
-
-            (TOOLCALL, 3_660usize) /* Re-aim (merge shellverbs-1): union */ /* Re-aim (shellverbs-r1-corr): F-SV1-1/2/3 */ /* Re-aim (merge g27): +100 diff verb */ /* Re-aim (merge u40): +6 */ /* Re-aim (merge shell-r3) */, /* Re-aim (a-shell-r3cc-corr): RO table + `)`-consume */
-            (RUNTIME, 3_966usize) /* Re-aim (userland-rt-r1): +18 — F-AURT-2 masked decode + FAULTED census */ /* Re-aim (merge shellverbs-1): union */ /* Re-aim (a-class2-corr): 3_943 -> 3_948 — TOOL_WIN_MAX tie */ /* Re-aim (merge g27): +264 exec_diff */ /* Re-aim (merge shell-r3) */, /* Re-aim (a-shell-r3cc-corr): exec_script_ro leg */
+            (
+                SHELL,
+                17_230usize, /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */ /* Re-aim (shell-surface-r1-corr): +205 — F-SS-1..5 closures + n-notes */ /* Re-aim (shell-envp-r1): +85 export mark + bind gate */ /* Re-aim (shell-envp-r2): +20 — run name/argv wire gate + u19_list mark */ /* Re-aim (shell-envp): +45 envp staging */ /* Re-aim (pm-wait): +71 — run wait readback + verdict */ /* Re-aim (merge spawn-runv): +18 RUNV merged */
+            ), /* Re-aim (tmpfs-exec): +128 — chmod verb + fs_attr + ATTR run gate */ /* Re-aim (merge shellverbs-1): 16_621 +19 */ /* Re-aim (a-class2-corr): 16_616 -> 16_621 — SHELL_VARS_MAX pin */ /* Re-aim (shellverbs-r1-corr): F-SV1-1/2/3 */ /* Re-aim (merge u40): +957 */ /* Re-aim (merge shell-r3) */
+            /* Re-aim (a-shell-r3cc-corr): SCRIPT_RO gate */ /* Re-aim (a-shell-ro-gate-corr): +51 for-var restore */ /*  Re-aim (spawn-runv): +18 run→RUNV  */
+            (TOOLCALL, 3_660usize) /* Re-aim (merge shellverbs-1): union */ /* Re-aim (shellverbs-r1-corr): F-SV1-1/2/3 */ /* Re-aim (merge g27): +100 diff verb */ /* Re-aim (merge u40): +6 */ /* Re-aim (merge shell-r3) */
+            /* Re-aim (a-shell-r3cc-corr): RO table + `)`-consume */ ,
+            (RUNTIME, 3_966usize) /* Re-aim (userland-rt-r1): +18 — F-AURT-2 masked decode + FAULTED census */ /* Re-aim (merge shellverbs-1): union */ /* Re-aim (a-class2-corr): 3_943 -> 3_948 — TOOL_WIN_MAX tie */ /* Re-aim (merge g27): +264 exec_diff */ /* Re-aim (merge shell-r3) */ /* Re-aim (a-shell-r3cc-corr): exec_script_ro leg */ ,
         ] {
             let src = read_anchor(f);
             assert_eq!(

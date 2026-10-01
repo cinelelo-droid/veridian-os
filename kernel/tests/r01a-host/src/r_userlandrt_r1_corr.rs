@@ -392,7 +392,7 @@ mod tests {
         for (path, want) in [
             ("userland_rt/src/lib.rs", 1_319usize /* Re-aim (ipc-fase5): +2 — call_deadline_us r15-leg comment pair */),
             ("userland_rt/src/toolcall.rs", 3_966usize),
-            ("llm_agent/src/main.rs", 976usize),
+            ("llm_agent/src/main.rs", 978usize), /* Re-aim (merge-w13-guest-oom union): llm_agent/main 976 -> 978 at fused tip */
         ] {
             assert_eq!(
                 crate::expected_count(path),

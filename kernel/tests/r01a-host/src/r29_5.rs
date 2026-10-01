@@ -109,8 +109,8 @@ mod tests {
         // Worker-band bound (Llm arm): last notification slot is
         // 3600 + idx*32 + 3 — in range through idx 15, so it never
         // bites before the frame base does.
-        let worker_bound = (ROOT_SLOTS - 1 - (WORKER_NOTIF_BASE + LLM_WORKER_COUNT))
-            / WORKER_STRIDE;
+        let worker_bound =
+            (ROOT_SLOTS - 1 - (WORKER_NOTIF_BASE + LLM_WORKER_COUNT)) / WORKER_STRIDE;
         assert_eq!(worker_bound, 15);
         assert!(worker_bound > AGENT_MAX_IDX);
         // CNode/TCB/endpoint/scratch strides: last slot 301 + idx*10 —
@@ -148,10 +148,7 @@ mod tests {
         assert_eq!(llm_notif_lo - idx3_base, 132, "notif-band headroom");
         assert_eq!(ROOT_SLOTS - idx3_base, 596, "radix-top headroom");
         // A Llm at any legal idx keeps its own worker bands in range.
-        assert!(
-            WORKER_NOTIF_BASE + AGENT_MAX_IDX * WORKER_STRIDE + LLM_WORKER_COUNT
-                < ROOT_SLOTS
-        );
+        assert!(WORKER_NOTIF_BASE + AGENT_MAX_IDX * WORKER_STRIDE + LLM_WORKER_COUNT < ROOT_SLOTS);
     }
 
     /// F-29-03 (29.7c): the demand-based bound, modeled — the budget is
@@ -325,7 +322,10 @@ mod tests {
             body.contains("letmutstage=spec.stage_span.base;"),
             "staging derives from the spec window"
         );
-        assert!(!body.contains("agent_idx"), "no agent index on the domain path");
+        assert!(
+            !body.contains("agent_idx"),
+            "no agent index on the domain path"
+        );
         assert!(
             !body.contains("FRAME_ALLOC_START"),
             "no agent frame band on the domain path"
@@ -403,7 +403,7 @@ mod tests {
             (600, 643, "vfs staging — real demand 38p+4s+DDENV = 600..642"),
             (643, 652, "assistant pair + service tail + declared anchor"),
             (704, 832, "assistant staging"),
-            (3888, 3954 /* Re-aim (w9-native-halt-console): +2 — w9 census ELF pages */, "vmm_smoke staging (41-ev relocation — demand 59 outgrew wedged 832..889; w4-bzimage-consumer +5 -> 64; w9 +2 -> 66)"),
+            (3888, 3970 /* Re-aim (merge-w13-guest-oom union 2): 3972 -> 3970 -- fused-tip re-measure demand 82 */  /* Re-aim (w13-guest-oom /* Re-aim (merge-w13-guest-oom union): 3967 -> 3972 — union demand 84 (base 76 + 3 guest-oom + 5 self-ipi) */): 3954 -> 3967 — carrier demand 79 (prior: w9-native-halt-console +2) */, "vmm_smoke staging (41-ev relocation — demand 59 outgrew wedged 832..889; w4-bzimage-consumer +5 -> 64; w9 +2 -> 66)"),
             (890, 900, "console pair + service tail + aux + declared anchor (U.3)"),
             (910, 934, "console staging (U.3)"),
             (935, 944, "shell pair + service tail + declared anchor (U.4)"),
@@ -433,7 +433,7 @@ mod tests {
             "stage_span:SlotSpan{base:465,limit:490,}",
             "stage_span:SlotSpan{base:342,limit:400,}",
             "stage_span:SlotSpan{base:282,limit:300,}",
-            "stage_span:SlotSpan{base:3888,limit:3970,}" /* Re-aim (rev-w13-uart16550-rx fuse): stage_span 3969->3970 -- uart16550 + self-ipi union demand 82 (77 PT_LOAD + 4 stack + DDENV) */ /* Re-aim (w13-uart16550-rx): 3964 -> 3970 -- uart16550 model + RX/IRQ4 leg staged slots, union demand 79 */ /* Re-aim (w13-self-ipi): stage_span 3964->3969 -- ICR decode legs + census .bss demand 81 */  /* Re-aim (merge-w12-virtio-net union): stage_span 3960->3964 -- net+pit-rtc union demand 76 */ /* Re-aim (w9-native-halt-console): 3952 -> 3954 */ /* Re-aim (merge-corr-w11-hpet-ioapic): 3954 -> 3956 -- hpet/ioapic/insn staged slots */,
+            "stage_span:SlotSpan{base:3888,limit:3970,}" /* Re-aim (merge-w13-guest-oom union): stage_span fused-tip re-measure on the built union ELF -- demand 82 band 3888..3970 */ /* Re-aim (rev-w13-uart16550-rx fuse): stage_span 3969->3970 -- uart16550 + self-ipi union demand 82 (77 PT_LOAD + 4 stack + DDENV) */ /* Re-aim (w13-uart16550-rx): 3964 -> 3970 -- uart16550 model + RX/IRQ4 leg staged slots, union demand 79 */ /* Re-aim (w13-self-ipi): stage_span 3964->3969 -- ICR decode legs + census .bss demand 81 */  /* Re-aim (merge-w12-virtio-net union): stage_span 3960->3964 -- net+pit-rtc union demand 76 */ /* Re-aim (w9-native-halt-console): 3952 -> 3954 */ /* Re-aim (merge-corr-w11-hpet-ioapic): 3954 -> 3956 -- hpet/ioapic/insn staged slots */,
             "stage_span:SlotSpan{base:704,limit:832,}",
             "anchor_base:400",
             "anchor_base:408",

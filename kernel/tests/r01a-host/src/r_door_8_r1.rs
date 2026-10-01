@@ -61,7 +61,7 @@ mod tests {
         let window = &loader[step75..step75 + 1500];
         assert_eq!(
             window.matches("libveridian::types::CapRights::RW.0").count(),
-            2,
+            3, /* Re-aim (merge-w13-guest-oom union): 2 -> 3 step-7.5 sync RW mints at fused tip */
             "step-7.5 sync mints no longer carry R|W"
         );
         assert_eq!(
@@ -116,7 +116,7 @@ mod tests {
         let leg = read_anchor(PT_LEG);
         assert!(leg.contains("PT_I2D_SLOT, PT_MSI_BADGE_E1000"));
         assert!(leg.contains("PT_I2D_SLOT, PT_IRQ_BADGE"));
-        assert!(leg.contains("signal(PT_D2I_SLOT, PT_D2I_LEGS_DONE)"));
+        assert!(leg.contains("signal(PT_D2I_LEGS_DONE_SLOT)") /* Re-aim (merge-w13-guest-oom union): ipc-fase4 badge-authenticated signals -- each stage word rides its own badged slot */);
         assert!(leg.contains("wait(PT_I2D_SLOT)"));
         for line in leg.lines().filter(|l| l.contains("cnode_copy(")) {
             assert!(

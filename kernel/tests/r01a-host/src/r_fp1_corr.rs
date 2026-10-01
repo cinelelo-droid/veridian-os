@@ -110,7 +110,7 @@ mod tests {
             "tx_frame.r12 = 0;",
             "tx_frame.rdx = frame.rdx;",
             "tx_frame.rax = frame.rsi;",
-            "tx_frame.r8 = 0;" /* Re-aim (merge-corr-ipc-fase3): zeroed envelope stamp — badge rides RSI */,
+            "tx_frame.r8 = 0;", /* Re-aim (merge-corr-ipc-fase3): zeroed envelope stamp — badge rides RSI */
             "tx_frame.r10 = 0;", /* Re-aim (merge-corr-ipc-fase3) */
             "tx_frame.r13 = 0;",
             "tx_frame.r14 = 0;",
@@ -144,8 +144,8 @@ mod tests {
             ("tx_frame.r10 =", 1),
             ("tx_frame.r13 =", 1),
             ("tx_frame.r14 =", 1),
-            ("tx_frame.rsi =", 1), /* Re-aim (merge-corr-ipc-fase3) */
-            ("tx_frame.rdi =", 1), /* Re-aim (merge-corr-ipc-fase3) */
+            ("tx_frame.rsi =", 1) /* Re-aim (merge-corr-ipc-fase3) */ ,
+            ("tx_frame.rdi =", 1) /* Re-aim (merge-corr-ipc-fase3) */ ,
             ("tx_frame.r15 =", 0),
             ("tx_frame.r11 =", 0),
             ("tx_frame.rbx =", 0),
@@ -159,16 +159,16 @@ mod tests {
         }
         // Slowpath census (two identical legs → double the counts):
         for (reg, n) in [
-            ("tx_frame.rax =", 2), /* Re-aim (merge-corr-ipc-fase3) */
-            ("tx_frame.rdx =", 1), /* Re-aim (merge-corr-ipc-fase3) */
-            ("tx_frame.r9 =", 1), /* Re-aim (merge-corr-ipc-fase3) */
-            ("tx_frame.r12 =", 2), /* Re-aim (merge-corr-ipc-fase3) */
-            ("tx_frame.r8 =", 1), /* Re-aim (merge-corr-ipc-fase3) */
-            ("tx_frame.r10 =", 1), /* Re-aim (merge-corr-ipc-fase3) */
-            ("tx_frame.r13 =", 1), /* Re-aim (merge-corr-ipc-fase3) */
-            ("tx_frame.r14 =", 1), /* Re-aim (merge-corr-ipc-fase3) */
-            ("tx_frame.rsi =", 1), /* Re-aim (merge-corr-ipc-fase3) */
-            ("tx_frame.rdi =", 1), /* Re-aim (merge-corr-ipc-fase3) */
+            ("tx_frame.rax =", 2) /* Re-aim (merge-corr-ipc-fase3) */ ,
+            ("tx_frame.rdx =", 1) /* Re-aim (merge-corr-ipc-fase3) */ ,
+            ("tx_frame.r9 =", 1) /* Re-aim (merge-corr-ipc-fase3) */ ,
+            ("tx_frame.r12 =", 2) /* Re-aim (merge-corr-ipc-fase3) */ ,
+            ("tx_frame.r8 =", 1) /* Re-aim (merge-corr-ipc-fase3) */ ,
+            ("tx_frame.r10 =", 1) /* Re-aim (merge-corr-ipc-fase3) */ ,
+            ("tx_frame.r13 =", 1) /* Re-aim (merge-corr-ipc-fase3) */ ,
+            ("tx_frame.r14 =", 1) /* Re-aim (merge-corr-ipc-fase3) */ ,
+            ("tx_frame.rsi =", 1) /* Re-aim (merge-corr-ipc-fase3) */ ,
+            ("tx_frame.rdi =", 1) /* Re-aim (merge-corr-ipc-fase3) */ ,
         ] {
             assert_eq!(
                 count(&slow, reg),
@@ -179,11 +179,11 @@ mod tests {
         // Same write-set shape on both paths (per-register presence):
         for reg in ["r8", "r9", "r10", "r12", "r13", "r14"] {
             assert!(
-// Re-aim (evid-r1-corr): the corrective lane lands at END.
-// Re-aim (a-class-rev-corr)
-// Re-aim (a-class-rev-corr)
-// Re-aim (a-class-corr)
-// Re-aim (a-class-rrc-rev-corr)
+                // Re-aim (evid-r1-corr): the corrective lane lands at END.
+                // Re-aim (a-class-rev-corr)
+                // Re-aim (a-class-rev-corr)
+                // Re-aim (a-class-corr)
+                // Re-aim (a-class-rrc-rev-corr)
                 count(&fast, &format!("tx_frame.{reg} =")) > 0
                     && count(&slow, &format!("tx_frame.{reg} =")) > 0,
                 "parity write lost on {reg}"
@@ -222,11 +222,7 @@ mod tests {
             "\"mov r9, [rsp + 56]\"",
             "\"mov r10, [rsp + 64]\"",
         ] {
-            assert_eq!(
-                count(&src, needle),
-                1,
-                "the resume asm lost {needle}"
-            );
+            assert_eq!(count(&src, needle), 1, "the resume asm lost {needle}");
         }
     }
 
@@ -280,22 +276,14 @@ mod tests {
     #[test]
     fn chained_arm_contract_and_commit() {
         let src = read_anchor(FASTPATH);
-        assert!(src.contains(
-            "|| next_client_entry.tcb.ipc_message.info.length > 1"
-        ));
+        assert!(src.contains("|| next_client_entry.tcb.ipc_message.info.length > 1"));
         // The server frame's zeroed contract writes:
-        for needle in [
-            "frame.r8 = 0;",
-            "frame.r9 = 0;",
-            "frame.r12 = 0;",
-        ] {
+        for needle in ["frame.r8 = 0;", "frame.r9 = 0;", "frame.r12 = 0;"] {
             assert!(src.contains(needle), "server leg lost `{needle}`");
         }
         // The commit runs before the state transition in the chained
         // arm (position-ordered):
-        let commit_pos = src
-            .rfind("fastpath_reply_commit(")
-            .expect("commit missing");
+        let commit_pos = src.rfind("fastpath_reply_commit(").expect("commit missing");
         let tail = &src[commit_pos..];
         assert!(
             tail.contains("next_client_entry.tcb.state"),
@@ -344,8 +332,7 @@ mod tests {
         // The §13 freeze amendment row names the touched surface.
         let freeze = read_anchor(FREEZE_DOC);
         assert!(
-            freeze.contains("a-fp-corr")
-                && freeze.contains("SYS_CNODE_MINT"),
+            freeze.contains("a-fp-corr") && freeze.contains("SYS_CNODE_MINT"),
             "the §13 freeze amendment row is missing"
         );
     }
@@ -364,8 +351,12 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("| "))
             .collect();
         // Re-aim (evid-r1-corr): census own row — a successor's row may be last.
-        let mine = *rows.iter().rev().find(|l| l.starts_with("| a-fp-corr |") ).expect("own ledger row missing");
-// Re-aim (evid-r1-corr): census own row — a successor's row may be last.
+        let mine = *rows
+            .iter()
+            .rev()
+            .find(|l| l.starts_with("| a-fp-corr |"))
+            .expect("own ledger row missing");
+        // Re-aim (evid-r1-corr): census own row — a successor's row may be last.
         for cell in [
             "corr/fp-1",
             "corr fp-1:",
@@ -383,13 +374,7 @@ mod tests {
     #[test]
     fn sidecar_present_and_own_mod_at_lib_end() {
         let sidecar = read_anchor(SIDECAR);
-        for needle in [
-            "a-fp-corr",
-            "RUNNER",
-            "BASE",
-            "VERDICT",
-            "corr/fp-1",
-        ] {
+        for needle in ["a-fp-corr", "RUNNER", "BASE", "VERDICT", "corr/fp-1"] {
             assert!(sidecar.contains(needle), "sidecar missing `{needle}`");
         }
         let lib = read_anchor(LIB_RS);
@@ -399,7 +384,8 @@ mod tests {
             .last()
             .expect("lib.rs has no pub mods");
         // Re-aim (evid-r1-corr): the corrective lane lands at END.
-        assert!( last.trim() == "pub mod r_mm_rev1;" || last.trim() == "pub mod r_mm_rrc_rev1;" /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (g22-r3-corr) */ /* Re-aim (g22-r2-corr-rev-1) */ /* Re-aim (mm-rev-1) */ ||
+        assert!(
+            last.trim() == "pub mod r_mm_rev1;" || last.trim() == "pub mod r_mm_rrc_rev1;" /* Re-aim (mm-rrc-rev-1) */ /* Re-aim (g22-r3-corr) */ /* Re-aim (g22-r2-corr-rev-1) */ /* Re-aim (mm-rev-1) */ ||
             last.trim() == "pub mod r_fp1_corr;" || last.trim() == "/* Re-aim (g23) */ pub mod r_g23;"
 // Re-aim (g23)
  || crate::successor_admits(last.trim()) /* Re-aim (merge shell-r3) */// Re-aim (a-shell-corr): the shell corrective lands at END.
@@ -552,9 +538,8 @@ mod tests {
                  || last.trim() == "pub mod r_u39;" /* Re-aim (u39) */ || last.trim() == "pub mod r_wave5_rev;" /* Re-aim (wave5-rev) */ // Re-aim (g22-r2-corr), // Re-aim (u36)
                         || last.trim() == "pub mod r_vfscore_corr;" /* Re-aim (a-vfscore-corr) */
                 // Re-aim (pdpt-corr): the corrective lands at END.
-                || last.trim() == "pub mod r_pdpt_corr;" /* Re-aim (pdpt-corr) */ || crate::successor_admits(last.trim()) /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (g22-r3-corr) */ /* Re-aim (g22-r2-corr-rev-1) */ /* Re-aim (merge class-rrc) */ || last.trim() == "pub mod r_wave5_corr;" || last.trim() == "pub mod r_vfscore_rev1;" || last.trim() == "pub mod r_g27;" /* Re-aim (g27) */ ,
-            "r_fp1_corr must be the last pub mod of lib.rs (found: {last})"
-// Re-aim (u32): the posparams lane lands at END.
+                || last.trim() == "pub mod r_pdpt_corr;" /* Re-aim (pdpt-corr) */ || crate::successor_admits(last.trim()) /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (rev-class-1) */ /* Re-aim (audit-class-1) */ /* Re-aim (a-mm-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (g22-r3-corr) */ /* Re-aim (g22-r2-corr-rev-1) */ /* Re-aim (merge class-rrc) */ || last.trim() == "pub mod r_wave5_corr;" || last.trim() == "pub mod r_vfscore_rev1;" || last.trim() == "pub mod r_g27;", /* Re-aim (g27) */
+            "r_fp1_corr must be the last pub mod of lib.rs (found: {last})" // Re-aim (u32): the posparams lane lands at END.
         );
     }
 
@@ -645,12 +630,30 @@ mod tests {
         // needles.
         for (file, needle) in [
             ("kernel/tests/r01a-host/src/r28_3.rs", "inside + in_drain"),
-            ("kernel/tests/r01a-host/src/r_ipc_audit1.rs", "lettx_out_ptr=tx_frame.r14;"),
-            ("kernel/tests/r01a-host/src/r_ipc_rev1.rs", "drain q.current"),
-            ("kernel/tests/r01a-host/src/r_sys_corr1.rs", "u32::try_from(frame.r10)"),
-            ("kernel/tests/r01a-host/src/r_sys_r1_corr.rs", "u32::try_from(frame.r10)"),
-            ("kernel/tests/r01a-host/src/r_sys_rev1.rs", "u32::try_from(frame.r10)"),
-            ("kernel/tests/r01a-host/src/r_fp1.rs", "fastpath_reply_leg_writes_full_register_set"),
+            (
+                "kernel/tests/r01a-host/src/r_ipc_audit1.rs",
+                "lettx_out_ptr=tx_frame.r14;",
+            ),
+            (
+                "kernel/tests/r01a-host/src/r_ipc_rev1.rs",
+                "drain q.current",
+            ),
+            (
+                "kernel/tests/r01a-host/src/r_sys_corr1.rs",
+                "u32::try_from(frame.r10)",
+            ),
+            (
+                "kernel/tests/r01a-host/src/r_sys_r1_corr.rs",
+                "u32::try_from(frame.r10)",
+            ),
+            (
+                "kernel/tests/r01a-host/src/r_sys_rev1.rs",
+                "u32::try_from(frame.r10)",
+            ),
+            (
+                "kernel/tests/r01a-host/src/r_fp1.rs",
+                "fastpath_reply_leg_writes_full_register_set",
+            ),
         ] {
             let src = read_anchor(file);
             assert!(
@@ -672,8 +675,8 @@ mod tests {
         ] {
             let src = read_anchor(file);
             assert!(
-            src.contains(crate::current_value("recount:kernel_loc")) /* Re-aim (succ-table): exact at merged truth via the central table */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (a-class-corr) */ /* Re-aim (a-class-corr) */ /* Re-aim (a-class-rrc-rev-corr) */ /* Re-aim (a-wave4-corr) */ /* Re-aim (u4) */ /* Re-aim (pdpt-corr) */ /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc) */ /* Re-aim (wave4-r2-corr) */ /* Re-aim (merge mm-rrc) */,
- /* Re-aim (a-class2-corr) */ /* Re-aim (class2-r2-corr) */ /* Re-aim (class2-r3-corr) */ /* Re-aim (class3-corr) */ /* Re-aim (merge class-2) */ /* Re-aim (merge class-2-r3) */ /* Re-aim (merge succ-table) */
+                src.contains(crate::current_value("recount:kernel_loc")), /* Re-aim (succ-table): exact at merged truth via the central table */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (a-class-corr) */ /* Re-aim (a-class-corr) */ /* Re-aim (a-class-rrc-rev-corr) */ /* Re-aim (a-wave4-corr) */ /* Re-aim (u4) */ /* Re-aim (pdpt-corr) */ /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc) */ /* Re-aim (wave4-r2-corr) */ /* Re-aim (merge mm-rrc) */
+                /* Re-aim (a-class2-corr) */ /* Re-aim (class2-r2-corr) */ /* Re-aim (class2-r3-corr) */ /* Re-aim (class3-corr) */ /* Re-aim (merge class-2) */ /* Re-aim (merge class-2-r3) */ /* Re-aim (merge succ-table) */
                 "{file} recount cell not re-derived"
             );
         }
@@ -720,9 +723,12 @@ mod tests {
         }
         assert_eq!(
             (files, loc),
-           (248, 160_170 /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,170 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr-iommu kernel legs fused at merged tip */ /* Re-aim (w7-linux-guest-init): +158 kernel/src LoC — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): 160_265 -> 160_153 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */ /* Re-aim (w4-bzimage-consumer): +193 — vmx/vmxrun guest-PDPTR/CR0-write machinery */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */ /* Re-aim (class3-r1-corr): +43 kernel/src LoC */ /* Re-aim (merge class-2-r3): recount at merged tip — class3 149,011 + class2-r3 +111 -> 149,122 */ /* Re-aim (class2-r3-corr): +111 kernel/src LoC 149,011 -> 149,122 */ /* Re-aim (merge class-2): recount at merged tip */ /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */ /* Re-aim (class2-r2-corr): +92 kernel/src LoC 148,868 -> 148,960 */ /* Re-aim (a-class2-corr): +115 kernel/src LoC 148,753 -> 148,868 */ /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */ /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,561 */ /* Re-aim (w2-sharedframe-d1): +967 kernel/src LoC */ /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 sharedframe_map huge leg + test_create_frame_2m + abi twins */ ), /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */ /* Re-aim (class3-corr): +18 kernel/src LoC 148,993 -> 149,011 (retained-record + timer-arm edits) */ /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 160_265 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 160_265 -> 160_265 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs */ /* Re-aim (ipc-fase1): +1 file kernel/src/ipc/buffer.rs, +1_131 kernel/src LoC, +5 unsafe — IPC-FASE1 buffer/window/checked-ops/deposit-plan */ /* Re-aim (w9-native-halt-console): +186 kernel/src LoC — vm.rs inject doors + vmxrun 0x4016 consume */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
-            "kernel/src recount drifted — re-derive the merged truth"
-// Re-aim (a-class-rrc-rev-corr)
+            (
+                248,
+                161_091 /* Re-aim (merge-w13-guest-oom union): 160_188 -> 161_091 */ /* Re-aim (w13-guest-oom): kernel/src recount 160_170 -> 160_188 -- lane legs vm.rs (MAX_GMEM_MAPPINGS + map_leaf print), vmx.rs (pd-ps refusal print), syscall/mod.rs (OOM payload), cap/space.rs (probe-and-stop carve) */ /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,146 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr-iommu kernel legs fused at merged tip */ /* Re-aim (w7-linux-guest-init): +158 kernel/src LoC — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): 160_265 -> 160_153 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */ /* Re-aim (w4-bzimage-consumer): +193 — vmx/vmxrun guest-PDPTR/CR0-write machinery */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */ /* Re-aim (class3-r1-corr): +43 kernel/src LoC */ /* Re-aim (merge class-2-r3): recount at merged tip — class3 149,011 + class2-r3 +111 -> 149,122 */ /* Re-aim (class2-r3-corr): +111 kernel/src LoC 149,011 -> 149,122 */ /* Re-aim (merge class-2): recount at merged tip */ /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */ /* Re-aim (class2-r2-corr): +92 kernel/src LoC 148,868 -> 148,960 */ /* Re-aim (a-class2-corr): +115 kernel/src LoC 148,753 -> 148,868 */ /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): recount at merged tip */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */ /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,561 */ /* Re-aim (w2-sharedframe-d1): +967 kernel/src LoC */ /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 sharedframe_map huge leg + test_create_frame_2m + abi twins */
+            ), /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */
+            /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */ /* Re-aim (class3-corr): +18 kernel/src LoC 148,993 -> 149,011 (retained-record + timer-arm edits) */ /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 160_265 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 160_265 -> 160_265 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs */ /* Re-aim (ipc-fase1): +1 file kernel/src/ipc/buffer.rs, +1_131 kernel/src LoC, +5 unsafe — IPC-FASE1 buffer/window/checked-ops/deposit-plan */ /* Re-aim (w9-native-halt-console): +186 kernel/src LoC — vm.rs inject doors + vmxrun 0x4016 consume */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+            "kernel/src recount drifted — re-derive the merged truth" // Re-aim (a-class-rrc-rev-corr)
         );
     }
 }

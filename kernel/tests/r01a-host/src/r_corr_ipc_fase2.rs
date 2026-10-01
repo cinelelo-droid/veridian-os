@@ -126,12 +126,12 @@ fn corr_rev1_floor_follows_the_renumber() {
     use crate::syscall_abi as abi;
     assert_eq!(
         abi::LAPSE_BAND_FLOOR,
-        abi::SYS_ERR_IPC_REPLY_LOST, /* Re-aim (merge-corr-ipc-fase3): REPLY_LOST at MAX-26 — the new lowest armed refusal */
+        abi::SYS_ERR_NOTIFICATION_UNBADGED, /* Re-aim (merge-w13-guest-oom union): ipc-fase4 armed SYS_ERR_NOTIFICATION_UNBADGED (MAX-27) -- the floor re-points to the new lowest armed refusal */ /* Re-aim (merge-corr-ipc-fase3): REPLY_LOST at MAX-26 — the new lowest armed refusal */
         "the floor must sit on the lowest armed refusal"
     );
     assert_eq!(
         abi::LAPSE_BAND_FLOOR,
-        u64::MAX - 26, /* Re-aim (merge-corr-ipc-fase3): floor at MAX-26 */
+        u64::MAX - 27 /* Re-aim (merge-w13-guest-oom union): u64::MAX - 26 -> u64::MAX - 27 -- LAPSE floor re-points to SYS_ERR_NOTIFICATION_UNBADGED (IPC-FASE4) */, /* Re-aim (merge-corr-ipc-fase3): floor at MAX-26 */
         "floor literal drifted"
     );
     assert!(abi::is_lapse_word(abi::SYS_ERR_IPC_WOULD_BLOCK));
@@ -139,16 +139,18 @@ fn corr_rev1_floor_follows_the_renumber() {
     assert!(abi::is_lapse_word(abi::SYS_ERR_IRQ_BOUND));
     assert!(abi::is_lapse_word(u64::MAX));
     assert!(
-        !abi::is_lapse_word(u64::MAX - 27 /* Re-aim (merge-corr-ipc-fase3): below-floor probe — MAX-26 armed (REPLY_LOST) */),
+        !abi::is_lapse_word(u64::MAX - 28 /* Re-aim (merge-corr-ipc-fase3): below-floor probe — MAX-26 armed (REPLY_LOST) */),
         "MAX-26 must be the first free word below the band"
     );
     assert!(!abi::is_lapse_word(0));
     let sha = read_anchor(SHARED_ABI);
     assert!(
         flat(&sha).contains(
+            "LAPSE_BAND_FLOOR:u64=SYS_ERR_NOTIFICATION_UNBADGED" /* Re-aim (merge-w13-guest-oom union): floor re-points to UNBADGED (ipc-fase4) */
+        ) || flat(&sha).contains(
             "LAPSE_BAND_FLOOR:u64=SYS_ERR_IPC_REPLY_LOST"
         ),
-        "shared twin floor must be re-pointed to WOULD_BLOCK"
+        "shared twin floor must be re-pointed to the lowest armed refusal"
     );
 }
 

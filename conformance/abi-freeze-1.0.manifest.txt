@@ -304,7 +304,7 @@ CSPACE_BOOTSTRAP_UNTYPED_SLOT: u64 = crate::slot_layout::BOOTSTRAP_ROOT_UNTYPED_
 CSPACE_IOPORT_SLOT: u64 = crate::slot_layout::BOOTSTRAP_ROOT_IOPORT_SLOT
 CSPACE_INTERRUPT_SLOT: u64 = crate::slot_layout::BOOTSTRAP_ROOT_INTERRUPT_SLOT
 CSPACE_POLICY_SLOT: u64 = crate::slot_layout::BOOTSTRAP_ROOT_POLICY_SLOT
-AGENT_MEM_UNTYPED_SLOTS: [u64; 24] = [ 24, 25, 26, 27, 28, 1040, 1041, 1042, 1043, 1044, 1045, 1046, 1047, 1048, 1049, 1050, 1051, 1052, 1053, 1054, 1055, 1056, 1057, 1058, ]
+AGENT_MEM_UNTYPED_SLOTS: [u64; 72] = [ 24, 25, 26, 27, 28, 1040, 1041, 1042, 1043, 1044, 1045, 1046, 1047, 1048, 1049, 1050, 1051, 1052, 1053, 1054, 1055, 1056, 1057, 1058, 1065, 1066, 1067, 1068, 1069, 1070, 1071, 1072, 1073, 1074, 1075, 1076, 1077, 1078, 1079, 1080, 1081, 1082, 1083, 1084, 1085, 1086, 1087, 1088, 1089, 1090, 1091, 1092, 1093, 1094, 1095, 1096, 1097, 1098, 1099, 1100, 1101, 1102, 1103, 1104, 1105, 1106, 1107, 1108, 1109, 1110, 1111, 1112, ]
 AGENT_MEM_SLOT_BYTES: u64 = 4 * 1024 * 1024
 AGENT_MEM_POOL_BYTES: u64 = AGENT_MEM_SLOT_BYTES * AGENT_MEM_UNTYPED_SLOTS.len() as u64
 ASSISTANT_WEIGHT_BASE: u64 = 0x6000_0000_0000
@@ -747,19 +747,19 @@ arm SYS_SHAREDFRAME_PROTECT
 arm SYS_SHAREDFRAME_DMA_WIDEN
 arm SYS_IRQ_CONTROL
 body SYS_SEND sha256:2e903b5c5e3977fd
-body SYS_RECV sha256:792e3fd4137cbee3
+body SYS_RECV sha256:603059ac9fd78b8c
 body SYS_NBSEND sha256:e948742e0cc86b53
-body SYS_NBRECV sha256:373f4a41ca04b0e7
+body SYS_NBRECV sha256:01b673257af952e9
 body SYS_RETYPE sha256:097cdba7095ee6e5
 body SYS_CNODE_COPY sha256:532caa7d6405bdd4
 body SYS_FRAME_MAP sha256:953e6cf3fa730af1
 body SYS_FRAME_UNMAP sha256:45f36477bf920243
-body SYS_FRAME_PROTECT sha256:9292b7eefa46e7f6
+body SYS_FRAME_PROTECT sha256:4a86f715f9023975
 body SYS_CSPACE_ROOT_RADIX sha256:d322a4818d418c48
-body SYS_TCB_CREATE sha256:9f16557083d53792
+body SYS_TCB_CREATE sha256:9f13b6f62e062e16
 body SYS_PROCESS_EXIT sha256:8f0d1b4bc5517f03
 body SYS_TCB_DELETE sha256:a1d0db84d0da9440
-body SYS_TCB_BIND_CURRENT sha256:366e76de8c0bc684
+body SYS_TCB_BIND_CURRENT sha256:75fe35d4b789207e
 body SYS_TCB_BIND_THREAD sha256:51f6f1ffa96d05ea
 body SYS_TCB_SET_PRIORITY sha256:d74b8265952355b8
 body SYS_TCB_SET_IPC_BUFFER sha256:4d09d99bb8f2bae2
@@ -784,14 +784,14 @@ body SYS_VSPACE_CREATE sha256:121461396c7c0359
 body SYS_VSPACE_MAP_FRAME sha256:087a4538db362e7a
 body SYS_IOPORT_ENABLE sha256:56100962b525ba82
 body SYS_INTERRUPT_BIND sha256:930717b935b00cf2
-body SYS_CALL sha256:a6abf0b5dc0d6440
+body SYS_CALL sha256:5a2762cf98eb04bf
 body SYS_REPLY_RECV sha256:c0713f7c6e811afc
 body SYS_REPLY sha256:a8108d8d80f148ac
 body SYS_POLICY_INJECT sha256:4b749edbb1ba6170
 body SYS_IRQ_ACK sha256:23ccb3ffceaac13d
 body SYS_TCB_MIGRATE sha256:646e06d134b6474d
 body SYS_SET_AFFINITY sha256:bd89a39096ce766f
-body SYS_VSPACE_MAP_ANON sha256:2586d6a45a364528
+body SYS_VSPACE_MAP_ANON sha256:3563fbccb706c982
 body SYS_VIRTIO_SETUP_QUEUE cfg(feature = "virtio") sha256:853d0f02aa69cac6
 body SYS_VIRTIO_NOTIFY cfg(feature = "virtio") sha256:f17a9470dd285a51
 body SYS_VIRTIO_READ_ISR cfg(feature = "virtio") sha256:3e1e511c68d39f94
@@ -804,7 +804,7 @@ body SYS_VIRTIO_ROUNDTRIP_RESULT cfg(all(feature = "virtio", feature = "pci-prog
 body SYS_VM_CREATE sha256:7f7d14b6f7f06817
 body SYS_VCPU_CREATE sha256:78d0c6afd56fb9e4
 body SYS_VM_DERIVE_GMEM sha256:e19c3cd3782ff83e
-body SYS_GMEM_MAP sha256:387b80a0e278472c
+body SYS_GMEM_MAP sha256:ef9f5d4d833d341b
 body SYS_GMEM_MAP_IOMEM sha256:36fe3ee9bd924c8e
 body SYS_GMEM_UNMAP sha256:ff2cd3b17992515a
 body SYS_VM_INJECT_INTERRUPT sha256:a7c993a46f6521a7
@@ -1728,6 +1728,8 @@ corr-ipc-fase4 (corrective closure of REVIEW_IPC_FASE4's six findings -- REVISE 
 ipc-fase5 (IPC Fase 5 — absolute deadline on the published scheduler clock; ADR docs/adr/IPC-FASE5.md, decisões sched_now_us + deadline_remaining + LAPSED arm) | feat/ipc-fase5 | shared/src/syscall_abi.rs — TelemetryData.sched_now_us field adjoined (AtomicU64, offset 56 — the wire struct's field list drift; existing fields byte-identical) + the //! R15 register-map cell + IPC-timeout policy block re-aimed (doc-only on the const rows). kernel/src/syscall/{abi,mod}.rs — doc/comment re-aims to the absolute-deadline semantics (dispatch arm bodies' wire shapes unchanged — the same arm_ipc_timeout_from_frame form at every blocking point; NBSEND/NBRECV never consult R15, SYS_WAIT refuses R15≠0 — unchanged). kernel/src/syscall/telemetry.rs — publish_sched_now_us writer + sched_now_us reader adjoined (kernel-internal channel, unwatched). kernel/src/sched/{scheduler,timer_rearm}.rs — deadline_remaining pure conversion, the BSP publish point, the idle heartbeat, and the IPC_TIMEOUT_LAPSED arm-lapse leg in arm_ipc_timeout (kernel-internal, unwatched). kernel/tests/ipc-model/ — Model.now/Action::Tick/Wait.deadline/TimerFire gate + I10/I11 + retry-loop-skew directed pins + loom/kani twins (test-domain). libveridian/src/syscalls.rs — sched_now_us/ipc_deadline_after helpers; userland_rt/src/lib.rs, pm/src/spawn_door.rs, init/src/pm_delegation.rs, bootcheck/src/gauntlet.rs, vfs_server/src/main.rs, crates/virtio-blk-driver/src/main.rs, ipc_copyout/src/main.rs, ipc_timeout/src/main.rs — every non-zero R15 operand migrated to an absolute instant derived once at the door (non-watched). docs/ring0/R0_E1_RING3_ABI_CONTRACT.md — the R15 register cell, the MAX-1 error row, rows 1/2/33/34 R15 cells, §3.6 item 2, and the Fase-5 disposition adjoined. docs/adr/IPC-FASE5.md adjoined; the freeze doc ABI-FREEZE-1.0.md — the §2 census cells + this §13 record row and the doc-hash rows for this amendment | §8 amendment — semantic redefinition of R15's domain (relative per-arm budget → absolute instant on sched_now_us) + one adjoined n-page field: no new rows, no new errors, no flag bit — same u64 register, same µs unit, 0=forever unchanged; deadline ≤ sched_now_us resolves immediately as SYS_ERR_IPC_TIMEOUT (u64::MAX-1 — already contract-claimed); a SYS_CALL's single R15 binds the whole call (send + reply share the instant — the retry-loop skew dies by construction); every other row's wire shape unchanged, SYS_NBSEND/SYS_NBRECV/SYS_WAIT pin-verbatim
 ipc-fase5-decision-cite-fix (record-class — A-IPC5-1’s wording table cell demoted to a backticked literal so the checker’s lane-label cite parse cannot misread it as a §13 row citation) | feat/ipc-fase5 | docs/ring0/decisions/A-IPC5-1-ABSOLUTE-DEADLINE.md — the Surface-touched table cell wording backticked (content sha256 drift only); the freeze doc ABI-FREEZE-1.0.md — this §13 record row and the doc-hash rows for this amendment | §8 record-class — citation-shape hygiene on the lane’s own decision memo: zero wire change
 corr-ipc-fase5 (record-class errata — the corr/ipc-fase5 corrective closing REVIEW_IPC_FASE5's four findings re-aimed every live carrier of the wrong published-clock literal 0x7FFF_FF00_0056 to the offset_of!-verified byte-72 address 0x7FFF_FF00_0048; filed ahead of the ipc-fase5 record, which stays verbatim — committed amendment rows are immutable under the gate) | corr/ipc-fase5 | docs/ring0/decisions/A-IPC5-1-ABSOLUTE-DEADLINE.md — the RO read-address literal re-aimed 0x7FFF_FF00_0056 -> 0x7FFF_FF00_0048 (content sha256 drift only); the freeze doc ABI-FREEZE-1.0.md — this §13 errata row adjoined and the doc-hash rows for this amendment; conformance/abi-freeze-1.0.manifest.txt regenerated via the gated --amend path under this row | §8 record-class errata — zero wire drift: no const row, no dispatch arm/body, no error value moves; every watched .rs source's extracted surface is byte-identical; the drift is the decision-file sha256 and this doc's §13 rows only. The live surface's correct published-clock address is 0x7FFF_FF00_0048 (sched_now_us at byte offset 72 of the 80-byte repr(C) TelemetryData — offset_of!-verified: ctx@0/syscall@8/pf@16/ticks@24/cores[4]@32..64/online@64/now@72): the ipc-fase5 record's offset 56 claim was the lane's own wrong literal (byte 56 lands inside context_switches_cores[3], and the 0x..._0056 read hit byte 86, past the struct tail); it stays verbatim in the ledger — committed amendment rows are immutable under the gate — while this errata carries the correction. The defect pin's manifest leg (defect_c_ipc5_rev1) stays expected-red by errata convention — ledger bytes immutable, live surface corrected
+w13-guest-oom (guest-memory deadlock — the boot frontier; Kernel panic - not syncing: System is deadlocked on memory at ~248s guest-time traced to plan_layout sizing guest RAM to the payload footprint alone; ADR docs/adr/W13_GUEST_OOM.md) | feat/w13-guest-oom | shared/src/syscall_abi.rs — AGENT_MEM_UNTYPED_SLOTS [u64; 24] → [u64; 72] (24..28 + 1040..1058 + the w13 extension 1065..1112, the U5-vintage pool territory surveyed vacant since U11); AGENT_MEM_POOL_BYTES rides .len() (96 MiB → 288 MiB — the formula row unchanged). kernel/src/cap/space.rs — the agent-mem pool carve is probe-and-stop with a census print + break on order-10 exhaustion (kernel-internal, unwatched). init/src/loader.rs — vmm_smoke untyped_grants pools: 0..71 + child_base: 512 + stage_span 3888..3964 → 3888..3967 (kernel-internal, unwatched). vmm_smoke/src/boot/consumer.rs — GUEST_RAM_FLOOR 256 MiB adjoined, PAYLOAD_GRANT_BASE/PAYLOAD_GRANT_COUNT 208/24 → 512/72, plan_layout rides max(aligned_need, floor) (test-domain, unwatched). docs/tracku/W13_GUEST_OOM.md + kernel/logs/w13-guest-oom/carrier-release.host-smp1-m768.log + kernel/logs/solo-integration/w13-guest-oom.cmd.txt + kernel/tests/r01a-host/src/r_w13_guest_oom.rs + kernel/tests/r01a-host/src/lib.rs wiring + TRACK-U-NATIVE-USERLAND.md END row (non-watched); the freeze doc ABI-FREEZE-1.0.md itself — this §13 record row and the doc-hash rows for this amendment | §8 amendment — the §7 contract-internal wire const's member list moves: the ADR-0005 agent-mem pool is 72 disjoint 4 MiB untypeds (288 MiB) so the vmm carrier's 256 MiB guest-RAM floor plus the staged window honestly fit the declared band; AGENT_MEM_SLOT_BYTES (4 MiB) and ASSISTANT_WEIGHT_BYTES (96 MiB — now a subset of the pool, the declared grant unchanged) are byte-identical, and every served row's wire shape and error alphabet are untouched — the slot-array drift is the whole amendment
+w13-guest-oom-2 (guest-memory deadlock — supplementary record naming the kernel-internal follow-on files the lane's frozen-surface drift covers; ADR docs/adr/W13_GUEST_OOM.md) | feat/w13-guest-oom | kernel/src/syscall/mod.rs — body SYS_RECV + body SYS_NBRECV + body SYS_FRAME_PROTECT + body SYS_TCB_CREATE + body SYS_TCB_BIND_CURRENT + body SYS_CALL + body SYS_REPLY_RECV + body SYS_VSPACE_MAP_ANON sha256 drift (dispatch body sha256 drift only): the lane rustfmt pass reflowed those arm bodies (use-order + let/match join) and the SYS_GMEM_MAP door failure arm prints OutOfMemory(kind) verbatim on the payload leg — wire shape + refusal alphabet byte-identical on every arm. kernel/src/vm.rs — gmem_map_leaf gains an err= census print + MAX_GMEM_MAPPINGS 64 → 192 (kernel-internal, unwatched). kernel/src/arch/x86_64/vmx.rs — a pd-ps leaf refused census print (kernel-internal, unwatched). kernel/src/cap/space.rs — late reflow of the probe-and-stop carve region (kernel-internal, unwatched) | §8 amendment — record-class supplement to the w13-guest-oom row: every served row's wire shape and error alphabet are untouched; the drift is kernel-internal body text (formatting reflow + census prints) plus one kernel-internal capacity const
 
 [decisions docs/ring0/decisions]
 A-23-1-CNODE-REVOKE-DEEP-CDT.md sha256:c45bf9603c277d0e

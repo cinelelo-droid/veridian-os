@@ -9,7 +9,7 @@
 //! Absent arm), and `run` returns without emitting a byte — a
 //! non-carrier byte stream stays byte-identical. On the carrier
 //! profile the window CNode at child slot 200 carries the staged
-//! members and the grant band at 208.. hands this domain its retype
+//! members and the grant band at 512.. hands this domain its retype
 //! budget (the same ADAPTER pools the window staged out of, with the
 //! spent draw already behind the watermark).
 //!
