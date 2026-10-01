@@ -1,0 +1,136 @@
+TIMESTAMP: 2026-10-01T19:10Z
+RUNNER:   tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+        --cpu host --smp 1 --memory 768 --release
+        --run-root /tmp/w15ir-run3
+        --log kernel/logs/w15-init-runs/carrier-release.host-smp1-m768.log
+BASE:    origin/wave1/integration 62c42561f
+BRANCH:   feat/w15-init-runs
+PR-TITLE: w15-init-runs: ×N
+COMMITS:  (see git log feat/w15-init-runs)
+VERDICT:  BOUNDED-ADVANCED -- the kernel_init -> userspace
+        frontier is walked + measured end-to-end and pid 1 ran
+        its first ring-3 instructions inside the init ELF; the
+        run then parks verbatim at the FIRST user->kernel
+        exception delivery, which double-faults at
+        `error_entry+0x17` (the entry stack resolves to a user
+        VA). Two guest-side blockers root-caused: (1) kernel_init
+        slept in `mark_readonly`'s `rcu_barrier()` branch --
+        the barrier's GP drain never posts under a
+        zero-interrupt boot (pit/ioapic/hpet edges all 0);
+        closed honestly by the guest's own `rodata=off` cmdline
+        (`Kernel memory protection disabled.` is the landed
+        proof; the IRQ-delivery gap is the sibling
+        halt-wake lane's parked frontier). (2) after
+        `Run /init as init process` + first ring-3 exits
+        (`w15 userspace: rip=0x402f02`, inside init's PT_LOAD
+        band), init's first user-stack demand fault
+        (`CR2=0x7ffe65d09ff8` = rsp-8) enters `error_entry` on
+        a stack the #DF dump shows as the USER VA
+        `0x7ffe65d0a000` -> #DF -> `Fatal exception in
+        interrupt` panic. That is the first exception delivery
+        the guest ever made; the TSS/IST/cpu_entry_area path
+        misdelivers and is parked verbatim as the next lane's
+        forensic. never_touched: kernel/src, shared/, sibling
+        lanes' census literals.
+
+SCOPE
+ - vmm_smoke/src/linux_leg.rs: `w15_pid1_census` (the park-site
+   probe -- task-list walk off `__ksymtab`-exported
+   `init_task` 0xffffffff8240a900, BTF-measured offsets
+   tasks@1256 pid@1456 __state@24 stack@32 on_cpu@52
+   thread.sp@6936, pt_regs ip@128 cs@136 sp@152 sz168,
+   THREAD_SIZE 0x4000; saved-stack text frames + stack-top
+   pt_regs `cs == 0x33` userspace verdict); census arms
+   `w15_kernel_hi` (>= 0xFFFF_8000_0000_0000 discriminator),
+   `w15_user_exits`, `w15_init_exits` (init band
+   [0x40_0000, 0x4B_6000) = the ELF's PT_LOAD extent),
+   `w15_first_user_rip`/`w15_last_user_rip` latches,
+   `w15_post_streak` (8192-kernel-exit post-userspace bound --
+   the panic spin alternates RIPs and evades the tight-loop
+   bound); call sites at the halt bound + the post-userspace
+   bound; `w15 done:` tail; CMDLINE +
+   `rdinit=/init rodata=off`.
+ - init/src/loader.rs: vmm_smoke `stage_span`
+   3888..3976 -> 3888..3977 (staging demand 89 = 80 PT_LOAD +
+   8 stack + DDENV) + `Re-aim (w15-init-runs)` provenance.
+ - .gitignore: `!kernel/logs/w15-init-runs/**` negation.
+ - docs/adr/W15_INIT_RUNS.md (new): exec-path decisions,
+   rodata=off decision, parked items verbatim.
+ - docs/tracku/W15_INIT_RUNS.md (new): lane doc + evidence
+   verbatim (cpio parse, park sites 1+2, frontier result).
+ - kernel/tests/r01a-host/src/r_w15_init_runs.rs (new): 10
+   pins -- init ELF exec surface (mode/entry/no-PT_INTERP/
+   banner), dev roster, cmdline rdinit+rodata, census arms +
+   post bound, probe geometry, stage_span re-aim, canonical
+   log evidence, docs anchors, gitignore, bookkeeping.
+ - kernel/tests/r01a-host/src/lib.rs: sorted MODS insert
+   before `r_w15_initramfs_console`, sorted ROWS insert
+   before `| w15-initramfs-console |`, `pub mod
+   r_w15_init_runs;` at END + lane comment; the lane-owned
+   `expected_count("init/src/loader.rs")` 4_899 -> 4_905
+   re-aim.
+ - TRACK-U-NATIVE-USERLAND.md: END row | w15-init-runs |
+   (row census 600 -> 601).
+ - kernel/logs/w15-init-runs/carrier-release.host-smp1-m768.log:
+   canonical log artifact.
+
+GATES
+ - cd /tmp && RUST_MIN_STACK=16777216 \
+  R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-w15-init-runs \
+  cargo test --manifest-path \
+  /home/ubuntu/repos/veridian-os-w15-init-runs/kernel/tests/r01a-host/Cargo.toml \
+  --lib r_w15_init_runs
+ - bash tools/check-abi-freeze.sh
+ - cargo check -p vmm_smoke --target x86_64-unknown-none
+ - rustfmt +nightly-2026-09-02 --edition 2021 on lane-authored
+   files only (r_w15_init_runs.rs clean; linux_leg.rs is
+   hand-styled house-wide -- whole-file rustfmt churned
+   sibling lanes' code, reverted; my additions follow the
+   file's own style).
+
+EXPECTED-RED (integrator-owned census drift -- classified, never
+chased). Own pins green; sibling census literals that went stale
+under this lane's edits are the integrator's rebase surface, not
+this lane's semantic regressions.
+
+ Attributable to this lane:
+ - stage_span 3888..3976 -> 3888..3977 (demand 88 -> 89): every
+   pin that literals the 3976 limit or the 88 demand re-derives
+   red (`r_rev_w14_virtio_msix`-class stage_span pins +
+   `r_w14_virtio_msix` demand literals); loader.rs LOC cell
+   re-derived 4_899 -> 4_905 by this lane.
+ - CMDLINE stem grew ` rdinit=/init rodata=off`: sibling pins
+   anchoring the cmdline literal tail `nokaslr\0` re-derive
+   red.
+ - TRACK-U `| ` row literals (this lane's END row 600 -> 601;
+   every stale rows literal deepens one notch) + any
+   last-row/last-mod asserts pinned to ipc-fase6-corr.
+ - linux_leg.rs line/byte census cells in successor lanes
+   re-derive (+212 lines authored).
+
+ Not attributable (pre-existing or environmental):
+ - repo-wide serial-suite reds already classified by sibling
+   lanes (the ~430-class integrator drift; r_vmm_corr
+   PoisonError cascade; runner-outage BlobNotFound zero-step
+   CI signature on sibling PRs).
+
+CANONICAL-LOG TAIL (run-3, verbatim):
+
+[vmm_smoke] w15 post-userspace bound: 8192 kernel exits, last user rip=0x402701
+[vmm_smoke] w15 tasks head=0xffff8880031404e8
+[vmm_smoke] w15 pid1: state=0x0 on_cpu=0x1 stack=0xffffc90000008000 sp=0xffffc9000000bc28
+[vmm_smoke] w15 pid1 ptregs cs=0x33 ip=0x479020 usp=0x7ffdcebf8c18
+[vmm_smoke] w4 run done: exits=39184 guest_bytes=17838 unsupported_msrs=3
+[vmm_smoke] w11 done: mmio_logs=48 hpet_fired=0 ioapic_delivered=0 undecoded=0
+[vmm_smoke] w12 done: pit_edges=0 rtc_fires=0 rtc_seconds=391 pit_claimed=0 present=1 tx_chunks=0 tx_bytes=0 needs_reset=0 notify_pages=0
+[vmm_smoke] w13 done: pic_raises=0 pic_injects=0 pic_out=0 pic_spurious=0 pic_imr=0x0
+[vmm_smoke] w13 done: rx_delivered=0 rbr_reads=2 oe=0 irq_edges=0 inj4=0 armed=0
+[vmm_smoke] w13 pci done: cf8_wr=55 cf8_rd=2 cfc_wr=0 cfc_rd=52 hb=8 blk=5 net=4 rng=4 absent=31 dis=0 mal=0 ro=0
+[vmm_smoke] w13 done: rng_present=1 rng_fills=0 rng_bytes=0 rng_needs_reset=0 rng_notify=0
+[vmm_smoke] w14 blk done: cfg=5,0 bar=0,0 capwr=0 en=0 fm=0 vec=0xffff,0xffff,0xffff vprog=0 tblwr=0 tblrd=0 pba=0 dec=0,0,0,0 msi=0,0,0,0,0,0
+[vmm_smoke] w14 net done: cfg=4,0 bar=0,0 capwr=0 en=0 fm=0 vec=0xffff,0xffff,0xffff vprog=0 tblwr=0 tblrd=0 pba=0 dec=0,0,0,0 msi=0,0,0,0,0,0
+[vmm_smoke] w14 rng done: cfg=4,0 bar=0,0 capwr=0 en=0 fm=0 vec=0xffff,0xffff,0xffff vprog=0 tblwr=0 tblrd=0 pba=0 dec=0,0,0,0 msi=0,0,0,0,0,0
+[vmm_smoke] w14 done: msi_delivered=0 msi_seen=0 latched=0 nonapic=0 remote=0 undec=0 illegal=0 parked=0
+[vmm_smoke] w15 done: kernel_hi=1 user_exits=43 init_exits=43 first_rip=0x402f02 @exit=30950 last_rip=0x402701
+[SYSCALL] SYS_CNODE_REVOKE: target slot is empty
+[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
