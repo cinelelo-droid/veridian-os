@@ -66,6 +66,21 @@ Duas lacunas de honestidade na superfície documental do IPC:
       seguir pode não ser "o de maior prioridade no instante em que a
       operação iniciou": a fila e as prioridades re-observadas mudam
       entre tentativas.
+      **Um scan abortado é indistinguível de fila vazia em TODA
+      consulta** -- o `None` propaga-se para o braço de fila-vazia:
+      o `send()`/`receive()` bloqueante parqueia o caller, as portas
+      NB tomam `WouldBlock`, a leg-1 do fastpath devolve 0 ao
+      slowpath, e a leg encadeada do REPLY_RECV PARQUEIA o servidor
+      (`BlockedOnReceive` + `push_recv` + return 1) -- ali não há
+      fallback nenhum. A consequência do lado do par, registada por
+      inteiro: peers vivos já enfileirados ficam stranded enquanto o
+      caller parqueia -- `push_send`/`push_recv` só enfileiram e
+      nenhum drena a fila oposta, logo um endpoint pode conter
+      waiters VIVOS nas duas filas ao mesmo tempo, um estado que o
+      caminho FIFO não produz. Nada re-dispara o rendezvous stranded:
+      o desbloqueio só vem de uma NOVA chegada ao endpoint (uma
+      consulta nova que ganhe o scan) ou do prazo R15 do próprio
+      waiter estacionado a disparar (`take_ipc_timeout` retira-o).
    b. **As prioridades comparadas são de instantes diferentes e com
       staleness limitado.** `effective_priority` é lida por-nó sob o
       lock desse nó — cada leitura num instante distinto do scan; e o
@@ -123,7 +138,7 @@ Duas lacunas de honestidade na superfície documental do IPC:
    — se alguma vez forem desejados, são um **ADR separado**, ainda não
    escrito; esta fase limita-se a nomear a fronteira.
 
-### Decisão C — nota do modelo (zero estados novos)
+### Decisão C — nota do modelo (selecção não-modelada; aresta de aborto nomeada)
 
 O modelo executável (`kernel/tests/ipc-model/`) não ganha estados,
 acções ou invariantes. O consult de pop modela a escolha como
@@ -132,10 +147,18 @@ entregável": sob `pi-inheritance-order` a produção pode entregar
 qualquer waiter vivo (por `effective_priority`), mas as invariantes
 I1..I11 quantificam sobre o ciclo de vida da wait (binding, geração,
 flags por-instância, deposit-commit, purga), nunca sobre o índice
-escolhido — a entrega ordenada não introduz nenhuma transição que o
-modelo já não enumere. Prioridade e ordem de selecção ficam
-deliberadamente NÃO-modeladas; o pressuposto passa a estar escrito no
-mapa de fidelidade de `lib.rs` (a linha "pop arm") e no header de
+escolhido — para o ÍNDICE de selecção a entrega ordenada não
+introduz nenhuma transição que o modelo já não enumere. A mecânica
+try_lock-abort é uma aresta separada: uma consulta abortada parqueia
+o caller enquanto peers vivos ficam enfileirados na fila oposta --
+park-despite-live-peer, um estado de produção que `Model::step`
+nunca enumera (os braços de bind só disparam quando `first_live_*`
+devolve `None`) -- fica registada como aresta não-modelada na nota
+`## Selection order` de `model.rs`. Prioridade e ordem de selecção
+ficam deliberadamente NÃO-modeladas; o pressuposto passa a estar
+escrito no mapa de fidelidade de `lib.rs` -- a linha dedicada
+`ordered delivery under pi-inheritance-order (Fase 6) | unmodelled`
+mais a nota em prosa por baixo da tabela -- e no header de
 `model.rs`.
 
 ## Sweep de claims (auditoria — cada edição cita a evidência)
@@ -145,6 +168,7 @@ mapa de fidelidade de `lib.rs` (a linha "pop arm") e no header de
 | "`pi-inheritance` (scheduling donation, invisible to the syscall contract)" — e `pi-inheritance-order` ausente | contrato, lista de features gated (~linha 653) | STALE: a feature de ordem muda a ordem observável (D5 ratificou-a exactamente por observável) | entrada repartida: `pi-inheritance` invisível mantém-se (doação é interna); `pi-inheritance-order` nomeada como observável-best-effort |
 | "a head receiver whose window cannot hold..." + "never receiver-skipping" (dispositions Fase 1, linha ~908-911; "head receiver" nas rows 108/141/173 e dispositions Fase 2 ~966-979) | contrato | STALE sob a feature: o candidato consultado é o pick ordenado, não a cabeça FIFO; a entrega pode desligar um receiver mid-queue (os anteriores ficam enfileirados — o "never receiver-skipping" do Fase-1 mantém-se: o veto nunca desce a fila à procura de fit) | secção Fase-6 re-define "head" = candidato de selecção (cabeça FIFO no default; pick ordenado sob a feature) — texto gravado, rows preservadas |
 | "return the LIVE (non-dying) waiter with the highest `effective_priority`" / "picks the highest-effective live waiter (FIFO tie-break)" | `endpoint.rs` (doc de `select_max_effective`, comentários de `pop_send`/`pop_recv`), `syscall.rs` (2 comentários C2-D5) | INCOMPLETO: verdade quando o scan sucede; omite o aborto total sob contenção e a natureza O(n) | comentários qualificados: scan O(n) try_lock; contenção em qualquer nó falha a selecção/o pop — nunca degrade silencioso para FIFO (IPC-FASE6) |
+| "the first deliverable receiver/sender" (docstrings de `peek_recv_candidate`/`peek_send_candidate`) | `endpoint.rs` | INCOMPLETO (omitido no sweep original; apontado na rev e corrigido na corr): sob `pi-inheritance-order` os peeks correm o mesmo scan ordenado abortável e devolvem `None` com candidatos vivos -- o veto de janela salta essa tentativa (o recheck `WindowRefused` no commit cobre a regra) | docstrings qualificados com a aresta abortável |
 | promises de bound temporal/latência/ordem garantida/real-time | contrato inteiro | AUSENTES — a auditoria não encontrou nenhuma (a única menção a latência é a recusa explícita de bound em `SYS_VCPU_KICK`, P36-R2) | nenhuma — registo da auditoria |
 | THREAT_MODEL / KERNEL_INVARIANTS / ROADMAP | `docs/ring0/` | já honestos: "PI paths = compile+review apenas", enablement não-default, "delivery selects ... (FIFO tie-break)" | nenhuma |
 | header `lib.rs` do modelo: "IPC Fase 0 + 1 + 2 + 3 + 5" omite a Fase 4 (cuja superfície — `bound_notif`, `BindNotif` — o modelo já carrega) | `kernel/tests/ipc-model/src/lib.rs` | STALE | header lista Fase 0..6; mapa de fidelidade ganha a linha Fase 6 |

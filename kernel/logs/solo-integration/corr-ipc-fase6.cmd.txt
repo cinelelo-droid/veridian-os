@@ -1,0 +1,159 @@
+TIMESTAMP: 2026-10-01T17Z (UTC)
+RUNNER:    devin session devin-a009fa41f4924dbe9276c5d969937953
+BASE:      rev/ipc-fase6 head 202e32181 (fused with
+           wave1/integration tip dc99d9c09 -- merge commit
+           35c196fbb, union conflicts kept both sides: incoming
+           rows/decls first, the ipc-fase6 pair last)
+BRANCH     corr/ipc-fase6
+PR         base wave1/integration, title "corr-ipc-fase6: x5"
+           (the x in the title is the multiplication sign)
+COMMITS    this lane adds: docs/tracku/IPC_FASE6_CORR.md,
+           kernel/tests/r01a-host/src/r_corr_ipc_fase6.rs (7 tests),
+           this sidecar; corrective addendum appended to
+           docs/reviews/REVIEW_IPC_FASE6.md (append-only, CLOSED
+           count = 5); TRACK-U END row | ipc-fase6-corr | (597 ->
+           598); lib.rs x3 admits (sorted MODS insert after
+           "r_corr_ipc_fase5", sorted ROWS insert before
+           "| ipc-fase6-pi-honesty |", END decl after
+           `pub mod r_rev_ipc_fase6;`); finding fixes on the
+           carriers -- docs/ring0/R0_E1_RING3_ABI_CONTRACT.md
+           (Fase-6 dispositions: stranded-peer disclosure + the
+           REPLY_RECV park wording + the spelled error name),
+           docs/adr/IPC-FASE6.md (Decisao A disclosure, Decisao C
+           scoped note + dedicated faithfulness-map-row cite,
+           sweep table names the peek_* pair), docs/tracku/
+           IPC_FASE6.md (impl row), TRACK-U-NATIVE-USERLAND.md
+           (impl row spelling), kernel/src/arch/x86_64/syscall.rs
+           (leg-2 comment: "parks the server like an empty queue",
+           comment-only), kernel/src/ipc/endpoint.rs (peek_*
+           docstring qualifiers, comment-only),
+           kernel/tests/ipc-model/src/model.rs (## Selection
+           order scoped note), kernel/tests/ipc-model/src/lib.rs
+           (faithfulness note), kernel/tests/r01a-host/src/
+           r_ipc_fase6.rs (header + 3 defective needles re-aimed,
+           test count still 8).
+           Zero bytes to kernel/tests/r01a-host/src/r_rev_ipc_fase6.rs.
+VERDICT:   CLOSED - all 5 findings of rev-ipc-fase6
+           (F-IPC6-REV-1..5, verdict 0c/1M/2m/2n) closed; all 5
+           defect_* pins green at this tip.
+SCOPE:     the pin file + corr doc + this sidecar + review addendum
+           + the carrier files the findings name (contract, ADR,
+           lane doc, TRACK-U impl row, impl pin needles, model.rs
+           note, ipc-model lib.rs note, syscall.rs leg-2 comment,
+           endpoint.rs peek docstrings) + the END-row/decl admits.
+           Doc-phase corr: kernel/src edits are comment-only; zero
+           production bytes.
+
+FINDINGS CLOSED (id -> fix -> defect pin):
+  F-IPC6-REV-1 (M): contract dispositions + ADR Decisao A +
+    lane doc + impl pin header + syscall.rs comment now disclose
+    the stranded-peer consequence verbatim (already-queued live
+    peers on the opposite queue; live waiters on both queues at
+    once; unblocking only via a new arrival or a parked waiter's
+    own R15 deadline) and describe the REPLY_RECV leg-2 miss arm
+    as the park it commits -- defect_m_ipc6_rev1 green.
+  F-IPC6-REV-2 (m): SYS_ERR_IPC_WOULD_BLOCK spelled correctly on
+    all four surfaces (contract, lane doc, TRACK-U impl row, impl
+    pin) -- defect_m_ipc6_rev2 green.
+  F-IPC6-REV-3 (m): model.rs ## Selection order scopes "no new
+    state or transition" to the selection index and names the
+    park-despite-live-peer abort outcome the model never
+    enumerates; ADR Decisao C + ipc-model lib.rs note carry the
+    same scoping -- defect_m_ipc6_rev3 green.
+  F-IPC6-REV-4 (n): peek_* docstrings carry the qualifier (same
+    abortable ordered scan, None despite live candidates,
+    WindowRefused backstop) and the ADR names the pair -- the
+    adr_names arm satisfies defect_n_ipc6_rev4 while the
+    endpoint Best-effort (IPC Fase 6) marker census stays at the
+    pinned 3 (a new marker would redden
+    rev_ipc6_kernel_diff_docstring_only_rederived).
+  F-IPC6-REV-5 (n): ADR Decisao C cites the dedicated
+    faithfulness-map row + prose note, not the "pop arm" line --
+    defect_n_ipc6_rev5 green.
+
+EXPECTED-RED (owned by this lane -- none):
+  all 5 defect_*_ipc6_rev* pins green; corr pins all green.
+
+EXPECTED-RED (sibling drift, integrator-owned, classified not
+chased):
+  - r_rev_ipc_fase6::rev_ipc6_bookkeeping -- pins TRACK-U `| `
+    rows == 594 at the review head; this tip carries 598
+    (post-review merges + this lane's END row). Zero-edit rule on
+    the rev file.
+  - r_ipc_fase6::bookkeeping_lane_record_complete -- pins
+    `pub mod r_ipc_fase6;` as the LAST lib.rs END decl; successors
+    (r_rev_ipc_fase6, r_corr_ipc_fase6) sit after it by the
+    END-append convention. Already red at the rev tip.
+  - ~430 sibling census literals (tracker_census /
+    evidence_and_bookkeeping / recount_cells* / kernel_recount* /
+    positional END asserts) + sibling open-review defect_* pins +
+    PoisonError cascades -- the standing fuse-drift + open-review
+    classes every corr lane lists.
+
+Gates (verbatim tails appended below):
+  1) cd /tmp && RUST_MIN_STACK=16777216 \
+     R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+     cargo test --manifest-path \
+     /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml \
+     --lib
+  2) bash tools/check-abi-freeze.sh
+  3) cargo check -p vmm_smoke --target x86_64-unknown-none
+     (run inside the repo so rust-toolchain.toml picks the
+     pinned nightly-2026-09-02 with the target installed)
+  4) rustfmt +nightly-2026-09-02 --edition 2021 \
+     kernel/tests/r01a-host/src/r_corr_ipc_fase6.rs
+
+--- verbatim tails ---
+
+[1] serial suite, full lib (10.15s, run before the sidecar
+    landed -- corr_bookkeeping's sidecar-existence leg was the
+    only own red; post-sidecar module tail below):
+    test result: FAILED. 8076 passed; 422 failed; 19 ignored; 0
+    measured; 0 filtered out; finished in 10.15s
+    The 422 reds classify per the EXPECTED-RED classes above
+    (sibling census literals incl. rev_ipc6_bookkeeping's
+    rows==594 + r_ipc_fase6's last-decl assert, open-review
+    defect_*, PoisonError cascades). rev sidecar recorded
+    8042/414; this head adds +1 TRACK-U row +1 END decl (+8 reds
+    delta ~= census literals following the new END entries).
+
+[1b] module-only tails:
+    r_corr_ipc_fase6: 7 passed; 0 failed; 8510 filtered out;
+    finished in 0.08s
+      ok: corr_rev1_abort_consequence_disclosed_everywhere,
+          corr_rev2_would_block_name_healed_all_surfaces,
+          corr_rev3_model_note_scoped_and_honest,
+          corr_rev4_peek_docstrings_qualified_and_named,
+          corr_rev5_adr_cites_the_real_map_row,
+          corr_defect_pins_verbatim, corr_bookkeeping
+    r_rev_ipc_fase6: 11 passed; 1 failed; 8505 filtered out;
+    finished in 0.08s
+      ok (all 5 defect pins flipped green):
+          defect_m_ipc6_rev1_abort_consequence_must_be_disclosed,
+          defect_m_ipc6_rev2_would_block_name_misspelled,
+          defect_m_ipc6_rev3_model_note_overclaims_no_new_state,
+          defect_n_ipc6_rev4_peek_docstrings_unqualified,
+          defect_n_ipc6_rev5_adr_cites_wrong_map_line
+      ok (all 6 rederived greens): rev_ipc6_abort_scan_and_none_,
+          cap_space_record_, hard_rt_sweep_, model_note_stated_,
+          kernel_diff_docstring_only_,
+          impl_battery_and_census_hygiene_ _rederived
+      FAILED (expected-red): rev_ipc6_bookkeeping -- TRACK-U `| `
+          census pinned 594 at the review head; this tip carries
+          598 (classified above).
+
+[2] abi-freeze:
+    PASS (bound proof @ c6a079d557d3) (amendment-backed drift):
+    18 drifted row(s) covered by 2 new marker(s)
+    PASS: no manifest-touching commits since latest gated
+    manifest commit c6a079d557d3 -- provenance walk empty
+    PASS: frozen surface identical to committed manifest (regen
+    provenance verified)
+
+[3] vmm_smoke check (pinned nightly, inside repo):
+    Checking vmm_smoke v0.1.0
+    Finished `dev` profile [unoptimized + debuginfo] target(s)
+    in 12.29s
+
+[4] rustfmt +nightly-2026-09-02 --edition 2021 on the pin file:
+    clean (no diff).

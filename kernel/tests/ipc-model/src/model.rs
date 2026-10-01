@@ -32,11 +32,17 @@
 //! ## Selection order
 //!
 //! Unmodelled by design (IPC Fase 6): the pop consult picks the first
-//! live waiter — the canonical representative of "a deliverable
+//! live waiter -- the canonical representative of "a deliverable
 //! waiter". `pi-inheritance-order`'s highest-effective-priority pick
-//! and its try_lock-abort best-effort mechanics add no new state or
-//! transition; every invariant is stated over the wait lifecycle, not
-//! the selection index.
+//! adds no new state or transition for the SELECTION INDEX -- every
+//! invariant is stated over the wait lifecycle, not over which waiter
+//! is chosen. The try_lock-abort best-effort mechanics are a separate
+//! edge: an aborted consult parks the caller while live
+//! opposite-side peers stay queued -- an endpoint can hold live
+//! waiters on both queues at once, a production state `Model::step`
+//! never enumerates (the bind arms fire only when `first_live_*`
+//! returns `None`). Progress there needs a new arrival on the
+//! endpoint or a parked waiter's own R15 deadline.
 
 /// Threads (TCB slots) in the reduced config.
 pub const N_THREADS: usize = 3;

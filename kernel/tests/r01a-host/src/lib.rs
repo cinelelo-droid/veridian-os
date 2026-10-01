@@ -11540,6 +11540,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_ipc_fase3", /* Re-aim (ipc-fase3-corr): corr pin mod admitted sorted */
         "r_corr_ipc_fase4", /* Re-aim (corr-ipc-fase4): corr pin mod admitted sorted */
         "r_corr_ipc_fase5", /* Re-aim (corr-ipc-fase5): corr pin mod admitted sorted */
+        "r_corr_ipc_fase6", /* Re-aim (corr-ipc-fase6): corr pin mod admitted sorted */
         "r_corr_w10_ddenv_effective_scope", /* Re-aim (corr-w10-ddenv-effective-scope): corr pin mod admitted sorted */
         "r_corr_w10_guest_tick", /* Re-aim (corr-w10-guest-tick): corr pin mod admitted sorted */
         "r_corr_w11_hpet_ioapic", /* Re-aim (corr-w11-hpet-ioapic): corr pin mod admitted sorted */
@@ -12451,6 +12452,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| ipc-fase5-absolute-deadline |", /* Re-aim (ipc-fase5): the absolute-deadline lane row admitted sorted */
         "| ipc-fase5-corr |", /* Re-aim (corr-ipc-fase5): corr ledger row admitted sorted */
         "| ipc-fase5-rev |", /* Re-aim (rev-ipc-fase5): review ledger row admitted sorted */
+        "| ipc-fase6-corr |", /* Re-aim (corr-ipc-fase6): corr ledger row admitted sorted */
         "| ipc-fase6-pi-honesty |", /* Re-aim (ipc-fase6): the pi-honesty lane row admitted sorted */
         "| ipc-fase6-rev |", /* Re-aim (rev-ipc-fase6): review ledger row admitted sorted */
         "| ipc-r1-corr |",
@@ -16836,3 +16838,23 @@ pub mod r_ipc_fase6;
 // successor_admits hatch. /* Re-aim (rev-ipc-fase6):
 // this lane's END decl */
 pub mod r_rev_ipc_fase6;
+
+// `r_corr_ipc_fase6` -- lane ipc-fase6-corr: the corrective lane
+// closing all five findings of hostile review `rev-ipc-fase6`
+// (PR #182, verdict REVISE -- 0c/1M/2m/2n). The Fase-6 record now
+// discloses the stranded-peer consequence of a contended ordered
+// scan (live waiters on both queues at once; unblocking via a new
+// arrival or an R15 expiry) and the REPLY_RECV leg-2 miss arm is
+// described as the park it commits; the would-block error name is
+// spelled correctly on all four surfaces; the model's selection
+// note is scoped to the selection index with the abort outcome
+// named as the unmodelled edge; the peek_* docstrings carry the
+// qualifier with the ADR naming the pair; the ADR cites the
+// dedicated faithfulness-map row. Pins
+// kernel/tests/r01a-host/src/r_corr_ipc_fase6.rs; corr doc
+// docs/tracku/IPC_FASE6_CORR.md; sidecar
+// kernel/logs/solo-integration/corr-ipc-fase6.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-ipc-fase6):
+// this lane's END decl */
+pub mod r_corr_ipc_fase6;

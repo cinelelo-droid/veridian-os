@@ -236,3 +236,25 @@ restore + `SYS_ERR_IPC_NO_RECV_SLOTS` on veto-miss, the sidecar's
 honest 8007-pass/400-fail classification + abi-freeze PASS tail +
 post-merge fuse note, and TRACK-U/row/bookkeeping claims (8 tests
 in `r_ipc_fase6.rs`).
+
+## Corrective addendum (corr-ipc-fase6)
+
+All five findings are resolved on `corr/ipc-fase6` by the
+corrective lane -- ledger `docs/tracku/IPC_FASE6_CORR.md`.
+
+| id | status | closure |
+|----|--------|---------|
+| F-IPC6-REV-1 | CLOSED | The Fase-6 dispositions and ADR Decisao A now disclose that a contended scan is indistinguishable from an empty queue at every consult and name the peer-side consequence -- already-queued live peers stay stranded while the caller parks (both endpoint queues can hold live waiters at once; `push_send`/`push_recv` enqueue only, neither drains the opposite queue); progress requires a new arrival on the endpoint or a parked waiter's own R15 deadline. The REPLY_RECV chained leg's miss arm is described as the park it commits (`BlockedOnReceive` + `push_recv` + `return 1`) on every carrier -- contract, ADR, lane doc, impl pin header, and the syscall.rs leg-2 comment (the impl pin's leg-2 needle re-aimed to the parked wording). |
+| F-IPC6-REV-2 | CLOSED | `SYS_ERR_IPC_WOULD_BLOCK` (abi.rs:672 = `u64::MAX - 25`) is spelled correctly on all four surfaces -- the contract dispositions, the lane doc, the TRACK-U impl row, and the impl pin's header + contract anchor needle (re-aimed to the correct spelling). |
+| F-IPC6-REV-3 | CLOSED | `model.rs`'s `## Selection order` scopes the "no new state or transition" claim to the selection index and names the abort outcome -- park-despite-live-peer, both queues holding live waiters -- as the production state `Model::step` never enumerates; the ADR's Decisao C and the ipc-model `lib.rs` faithfulness note carry the same scoping. |
+| F-IPC6-REV-4 | CLOSED | `peek_recv_candidate`/`peek_send_candidate` docstrings carry the qualifier -- under `pi-inheritance-order` they run the same abortable ordered scan and return `None` despite live candidates (the window veto silently skips; the commit-leg `WindowRefused` recheck backstops the window rule) -- and the ADR sweep table now names the pair. |
+| F-IPC6-REV-5 | CLOSED | ADR Decisao C cites the actual artifact -- the dedicated faithfulness-map row `ordered delivery under pi-inheritance-order (Fase 6) | unmodelled` plus the prose note below the table. |
+
+Defect pins: `defect_m_ipc6_rev1_abort_consequence_must_be_disclosed`,
+`defect_m_ipc6_rev2_would_block_name_misspelled`,
+`defect_m_ipc6_rev3_model_note_overclaims_no_new_state`,
+`defect_n_ipc6_rev4_peek_docstrings_unqualified`,
+`defect_n_ipc6_rev5_adr_cites_wrong_map_line` -- all assert the
+correct post-fix state and flip green on this lane with zero
+edits to this file's findings. Verdict carried: REVISE resolved,
+0c/1M/2m/2n all dispositioned.
