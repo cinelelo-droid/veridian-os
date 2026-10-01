@@ -11115,6 +11115,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_ipc_fase2", /* Re-aim (ipc-fase2): the NB doors mod admitted sorted */
         "r_ipc_fase3", /* Re-aim (ipc-fase3): the symmetric-reply mod admitted sorted */
         "r_ipc_fase4", /* Re-aim (ipc-fase4): the bound-notifications mod admitted sorted */
+        "r_ipc_fase5", /* Re-aim (ipc-fase5): the absolute-deadline mod admitted sorted */
         "r_ipc_r1_corr",
         "r_ipc_rev1",
         "r_kvcache_audit1",
@@ -11830,6 +11831,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| ipc-fase4-bound-notifications |", /* Re-aim (ipc-fase4): the bound-notifications lane row admitted sorted */
         "| ipc-fase4-corr |", /* Re-aim (corr-ipc-fase4): corr ledger row admitted sorted */
         "| ipc-fase4-rev |", /* Re-aim (rev-ipc-fase4): review ledger row admitted sorted */
+        "| ipc-fase5-absolute-deadline |", /* Re-aim (ipc-fase5): the absolute-deadline lane row admitted sorted */
         "| ipc-r1-corr |",
         "| ipc-rev-1 |",
         "| kvcache-r1-corr |",
@@ -12223,7 +12225,7 @@ pub fn current_value(key: &str) -> &'static str {
         // u17 help row.
         "help:cmp" => "cmp [-s] <a> <b> - byte compare",
         // kernel/src recount (246, 160_265, 574, 138). /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 160_265 */ /* Re-aim (cnode-gates-d1): +49 — tcb_cptr args + isolation + tid consistency checks on SYS_POLICY_INJECT/SYS_TCB_MIGRATE, 160_265 -> 160_265 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 160_265 -> 160_265 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
-        "recount:kernel_loc" => "160_170" /* Re-aim (w10-guest-tick): fused-tip recount — merged tip 160_153 + vmxrun inject ty-encoding +17 */,
+        "recount:kernel_loc" => "161_207" /* Re-aim (ipc-fase5): live recount at lane head — wave1 tip 161_086 + fase5 kernel legs +121 (scheduler arm/publish, timer_rearm deadline_remaining+heartbeat, telemetry page cell, syscall doc rows); 248 files / 641 unsafe / 141 asm */ /* Re-aim (w10-guest-tick): fused-tip recount — merged tip 160_153 + vmxrun inject ty-encoding +17 */,
         "recount:kernel_loc" => "160_153" /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 net -112 (rights-narrowing removal + promoted-case elim) 160_265->160_153 */ /* Re-aim (merge-corr-w10-ddenv-effective-scope): fused-tip recount — wave1 160_265 + ddenv legs */ /* Re-aim (merge-corr-w9-native-halt-console): fused-tip recount — wave1 160_265 + nhc +186 */ /* Re-aim (rev-w9-native-halt-console): census re-derived at merged tip — 160_265 + w9-nhc +186 fused */ /* Re-aim (w9-native-halt-console): +186 kernel/src LoC — inject door (vm.rs pending_vector/staged_inject) + vmxrun 0x4016 consumption + census legs */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr legs at merged tip */ /* Re-aim (merge-w7-sf-dma-unbind): live recount at merged tip — iommu-merge tip 155,562 + dma-unbind chain union (+345) */,
         "recount:kernel_loc" => "160_153" /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 net -112 (rights-narrowing removal + promoted-case elim) 160_265->160_153 */ /* Re-aim (merge-corr-w10-ddenv-effective-scope): census re-derived at merged tip — rev-w10 head 160_265 ∪ wave1/integration tip (exp-irq chain fused); live recount 159,463 / 248 files */,
         "recount:kernel_loc" => "160_153" /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 net -112 (rights-narrowing removal + promoted-case elim) 160_265->160_153 */ /* Re-aim (w10-ddenv-effective-scope): +28 kernel/src LoC at lane head — dma_scope_installable single-source (iommu_wiring +19, space.rs +1, inventory_fill +8) */,
@@ -12397,7 +12399,7 @@ pub fn expected_count(path: &str) -> usize {
         "pm/src/tar.rs" => 113,
         // Re-aim (audit-userland-rt): new census keys — the
         // userland_rt/src module census pins every file's LoC.
-        "userland_rt/src/lib.rs" => 1_317, // Re-aim (userland-rt-r1): +75 — F-AURT-1/3/4 + A-AURT-5/6/11
+        "userland_rt/src/lib.rs" => 1_319, // Re-aim (userland-rt-r1): +75 — F-AURT-1/3/4 + A-AURT-5/6/11 // Re-aim (ipc-fase5): +2 — absolute-instant derivation comment at the call_deadline_us r15 leg
         "userland_rt/src/d3_len.rs" => 46,
         "shell/src/main.rs" => 17_230, /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */ /* Re-aim (audit-merge-12): new census key — shell/src/main.rs LoC joins the central table at merged truth */
         // Re-aim (audit-vfs-server): new census key — the
@@ -15668,4 +15670,19 @@ pub mod r_rev_ipc_fase4;
 // at END -- every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_corr_ipc_fase4;
+
+
+// --- Lane ipc-fase5 (IPC Fase 5): timeout with honest semantics —
+// R15 redefined clean to an absolute instant on the published
+// scheduler clock `sched_now_us` (BSP `local_ticks`, RO n-page cell
+// 0x7FFF_FF00_0056); `0` = forever unchanged; `deadline <= now` at
+// arm time is the `IPC_TIMEOUT_LAPSED` leg — `SYS_ERR_IPC_TIMEOUT`
+// same-syscall, never parked; SYS_CALL's R15 binds the whole call;
+// idle-BSP `IDLE_CLOCK_HEARTBEAT_US` keeps the clock live; NB doors
+// never consult R15. ADR `docs/adr/IPC-FASE5.md`; lane doc
+// `docs/tracku/IPC_FASE5.md`; pins `r_ipc_fase5.rs`; sidecar
+// `kernel/logs/solo-integration/ipc-fase5.cmd.txt`. Decl appended at
+// END -- every prior END-reaching reader carries the successor_admits
+// hatch.
+pub mod r_ipc_fase5;
 

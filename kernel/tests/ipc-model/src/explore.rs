@@ -3,7 +3,7 @@
 //! Depth-first traversal of the transition graph with state dedup
 //! (push-time: only unseen fingerprints are queued, so the frontier
 //! stores each state once). At every visited state [`check`] runs the
-//! six program invariants plus structural sanity pins; a violation
+//! eight program invariants plus structural sanity pins; a violation
 //! returns the action trace reconstructed from the parent chain as a
 //! reproducible counter-example.
 //!
@@ -31,7 +31,7 @@ pub struct Exploration {
     pub exhausted: bool,
 }
 
-/// Run all six invariants + structural sanity at one state.
+/// Run all eight invariants + structural sanity at one state.
 pub fn check(m: &Model) -> Vec<(&'static str, String)> {
     let mut v: Vec<(&'static str, String)> = Vec::new();
 
@@ -395,9 +395,75 @@ pub fn check(m: &Model) -> Vec<(&'static str, String)> {
         }
     }
 
+    // ── I10: a TimerFire may only land at-or-after the armed instant ─
+    // (IPC-FASE5). The drain consults the published clock: the fire's
+    // own `at` must satisfy `deadline <= at`. An unarmed wait firing,
+    // or a fire ahead of the instant, is the drift the absolute
+    // deadline was chosen to remove — flag it.
+    for e in m.log.iter() {
+        let Event::TimerFire { wait, at, .. } = *e else {
+            continue;
+        };
+        let Some(w) = m.wait(wait) else { continue };
+        match w.deadline {
+            Some(d) if d <= at => {}
+            other => v.push((
+                "I10 timer-fired-early",
+                format!("wait {} fired at {} with deadline {:?}", wait, at, other),
+            )),
+        }
+    }
+
+    // ── I11: a lapsed bind never parks its owner ────────────────────
+    // (IPC-FASE5). `BindLapsed` is the arm-time LAPSED leg: the
+    // deadline must already be due (`deadline <= at`), no TimerEvent
+    // may be queued (`armed == false`), and the owner may never sit
+    // `Blocked` on that wait — it is either mid-syscall (Ready with
+    // `flag_timeout` armed) or already resolved past it. A parked
+    // lapsed wait is the unobservable hang the leg exists to kill.
+    for e in m.log.iter() {
+        let Event::BindLapsed {
+            wait,
+            owner,
+            deadline,
+            at,
+        } = *e
+        else {
+            continue;
+        };
+        let Some(w) = m.wait(wait) else { continue };
+        if w.armed {
+            v.push((
+                "I11 lapsed-wait-armed",
+                format!("wait {} lapsed at bind but carries an armed TimerEvent", wait),
+            ));
+        }
+        if deadline > at {
+            v.push((
+                "I11 lapsed-before-due",
+                format!("wait {} lapsed at {} with future deadline {}", wait, at, deadline),
+            ));
+        }
+        let th = &m.threads[owner];
+        if th.bound_wait == Some(wait) && th.run == RunState::Blocked {
+            v.push((
+                "I11 lapsed-owner-blocked",
+                format!("thread {} blocked on lapsed wait {}", owner, wait),
+            ));
+        }
+    }
+
     // ── structural sanity (model soundness pins) ────────────────────
     for (id, w) in m.waits.iter().enumerate() {
         let Some(w) = w else { continue };
+        // IPC-FASE5: an armed TimerEvent rides an instant — `armed`
+        // may drop for a dead event, but may never exist without one.
+        if w.armed && w.deadline.is_none() {
+            v.push((
+                "S armed-without-instant",
+                format!("wait {} armed but carries no deadline instant", id),
+            ));
+        }
         if matches!(w.state, WaitState::Validated | WaitState::Deposited)
             && m.hold != Some(Hold::Commit { wait: id, peer: w.owner })
         {
@@ -447,6 +513,7 @@ impl Model {
             unlinks: &'a Vec<Tid>,
             hold: &'a Option<Hold>,
             attempts: u8,
+            now: u64,
         }
         let fp = Fp {
             threads: &self.threads,
@@ -457,6 +524,7 @@ impl Model {
             unlinks: &self.unlinks,
             hold: &self.hold,
             attempts: self.attempts,
+            now: self.now,
         };
         let mut h = std::collections::hash_map::DefaultHasher::new();
         fp.hash(&mut h);
@@ -575,7 +643,15 @@ mod tests {
             let t = (r() % (N_THREADS as u64 + 1)) as usize;
             let w = (r() % (wmax + 2)) as usize;
             match r() % 20 {
-                0 => Action::Attempt { t, obj, dir },
+                0 => Action::Attempt {
+                    t,
+                    obj,
+                    dir,
+                    // IPC-FASE5: the full R15 domain — forever, the
+                    // lapsed class, near instants, and far-future.
+                    deadline: [None, Some(0), Some(r() % 4), Some(u64::MAX)]
+                        [(r() % 4) as usize],
+                },
                 19 => Action::NbAttempt { t, obj, dir },
                 1 => Action::Revalidate { wait: w },
                 2 => Action::Deposit { wait: w },
@@ -600,12 +676,13 @@ mod tests {
                         _ => Some((r() % 2) as u8),
                     },
                 },
-                18 => match r() % 3 {
+                18 => match r() % 4 {
                     0 => Action::BindNotif {
                         t,
                         notif: (r() % 2) as usize,
                     },
-                    _ => Action::UnbindNotif { t },
+                    1 => Action::UnbindNotif { t },
+                    _ => Action::Tick,
                 },
                 _ => {
                     if r() % 4 == 0 {

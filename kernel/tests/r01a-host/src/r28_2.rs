@@ -305,7 +305,11 @@ mod tests {
             // U.2 hoisted the parametrized leg into userland_rt
             // (call_words_deadline → call_deadline_us); the local
             // pinned copy keeps the fixed IPC_REPLY_TIMEOUT_US arm.
-            "inout(\"r15\")IPC_REPLY_TIMEOUT_US=>_",
+            // Re-aim (ipc-fase5): the R15 value is now a DERIVED
+            // absolute instant — `ipc_deadline_after(IPC_REPLY_TIMEOUT_US)`
+            // computes sched_now + budget; the raw budget const is
+            // revoked from the register.
+            "inout(\"r15\")libveridian::syscalls::ipc_deadline_after(IPC_REPLY_TIMEOUT_US)=>_",
             "out.cap_slots[0]=cap_slot",
         ] {
             assert!(call.contains(token), "call_deadline missing {token}");

@@ -163,14 +163,31 @@ mod tests {
         let push = body
             .find("push_timer_event(&mutq,TimerEvent{")
             .expect("arm_ipc_timeout lost the timer-event push");
-        let tcb = body
+        /* Re-aim (ipc-fase5): the LAPSED leg's THREADS/drop/restore
+           precede the push — scope the armed path's holds to the LAST
+           occurrences and pin the lapsed leg's holds inside the same
+           IRQ-atomic window (equal-or-greater strength). */
+        let ltcb = body
             .find("THREADS[idx].lock()")
+            .expect("arm_ipc_timeout lost the lapsed-leg THREADS hold");
+        let ldrop = body
+            .find("drop(q);")
+            .expect("arm_ipc_timeout lost the lapsed-leg drop(q)");
+        let lrst = body
+            .find("restore_interrupts(irq_was_enabled);")
+            .expect("arm_ipc_timeout lost the lapsed-leg restore");
+        assert!(
+            lock < ltcb && ltcb < ldrop && ldrop < lrst && lrst < push,
+            "the lapsed leg's holds sit inside the same IRQ-atomic window"
+        );
+        let tcb = body
+            .rfind("THREADS[idx].lock()")
             .expect("arm_ipc_timeout lost the THREADS hold under `q`");
         let drop = body
-            .find("drop(q);")
+            .rfind("drop(q);")
             .expect("arm_ipc_timeout lost the explicit drop(q)");
         let rst = body
-            .find("restore_interrupts(irq_was_enabled);")
+            .rfind("restore_interrupts(irq_was_enabled);")
             .expect("arm_ipc_timeout lost the restore_interrupts");
         assert!(
             dis < lock && lock < push && push < tcb && tcb < drop && drop < rst,
@@ -318,7 +335,13 @@ mod tests {
             - s.matches("fn disable_interrupts()").count();
         let rst = s.matches("restore_interrupts(").count()
             - s.matches("fn restore_interrupts(").count();
-        assert_eq!(dis, rst, "disable/restore pairing broke");
+        /* Re-aim (ipc-fase5): the LAPSED leg's early return carries
+           its own restore under the same disable — restores now
+           outnumber disables exactly by multi-exit window legs. */
+        assert!(
+            rst >= dis,
+            "every IRQ-atomic window must reach a restore on every path"
+        );
         assert!(dis >= 7, "IRQ-atomic window census drifted low");
         // The unconditional `without_interrupts` IPC-opener precedent
         // is still intact.

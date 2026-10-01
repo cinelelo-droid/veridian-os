@@ -455,8 +455,8 @@ mod tests {
     fn rev_model_veto_leaves_receiver_and_queue_untouched() {
         let mut m = Model::new();
         m.step(Action::SetWindow { t: 0, window: Some(0) });
-        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv });
-        m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Send });
+        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv, deadline: None });
+        m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Send, deadline: None });
         assert!(
             m.log.iter().any(|e| matches!(
                 e,
@@ -489,8 +489,8 @@ mod tests {
         // normally (HYBRID — an unbuffered receiver consults no
         // window).
         m.step(Action::SetWindow { t: 0, window: None });
-        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv });
-        m.step(Action::Attempt { t: 2, obj: Obj::Endpoint(0), dir: Dir::Send });
+        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv, deadline: None });
+        m.step(Action::Attempt { t: 2, obj: Obj::Endpoint(0), dir: Dir::Send, deadline: None });
         assert_eq!(m.wait(2).unwrap().state, WaitState::Popped);
     }
 
@@ -502,8 +502,8 @@ mod tests {
     fn rev_model_reply_refusal_keeps_reply_owed_standing() {
         let mut m = Model::new();
         m.step(Action::SetWindow { t: 1, window: Some(0) });
-        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv });
-        m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Call });
+        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv, deadline: None });
+        m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Call, deadline: None });
         // The call's own delivery consults the RECEIVER's window (t0
         // is unbuffered → fits) and pops wait 0; the reply debt is
         // recorded only once the commit leg runs.
@@ -537,9 +537,9 @@ mod tests {
     fn rev_model_recv_sweep_evicts_nonfitting_senders() {
         let mut m = Model::new();
         m.step(Action::SetWindow { t: 2, window: Some(0) });
-        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Send });
-        m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Send });
-        m.step(Action::Attempt { t: 2, obj: Obj::Endpoint(0), dir: Dir::Recv });
+        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Send, deadline: None });
+        m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Send, deadline: None });
+        m.step(Action::Attempt { t: 2, obj: Obj::Endpoint(0), dir: Dir::Recv, deadline: None });
         for t in [0usize, 1] {
             assert_eq!(
                 m.threads[t].pending_err,
@@ -725,7 +725,8 @@ mod tests {
         let shared = flat(&read_anchor(SHARED_ABI));
         assert!(
             shared.contains("LAPSE_BAND_FLOOR:u64=SYS_ERR_IPC_REPLY_LOST")
-                || shared.contains("LAPSE_BAND_FLOOR:u64=u64::MAX-25"), /* Re-aim (merge-corr-ipc-fase2): floor re-points to WOULD_BLOCK — renumbered to MAX-25 at corr */
+                || shared.contains("LAPSE_BAND_FLOOR:u64=u64::MAX-25")
+                || shared.contains("LAPSE_BAND_FLOOR:u64=SYS_ERR_NOTIFICATION_UNBADGED"), /* Re-aim (ipc-fase5): fase-4's UNBADGED (MAX-27) is the true lowest member */
             "the error-band floor tracks the new member"
         );
         let manifest = flat(&read_anchor(MANIFEST));

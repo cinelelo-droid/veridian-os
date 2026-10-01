@@ -34,6 +34,8 @@ fn wait_at(state: WaitState, owner: Tid) -> Wait {
         state,
         linked: true,
         armed: true,
+        // IPC-FASE5 — the armed instant the gate consults.
+        deadline: Some(1),
         caps: 0,
         reply: false,
         is_call: false,
@@ -93,10 +95,15 @@ fn timer_fire_gate_is_identity_keyed() {
     w.armed = kani::any();
     w.committed = kani::any();
     w.marked_timeout = kani::any();
+    // IPC-FASE5 — the instant itself is symbolic: the gate may only
+    // open once the published clock reached it (`deadline <= now`).
+    w.deadline = if kani::any() { Some(kani::any::<u8>() as u64 % 4) } else { None };
     let armed = w.armed;
     let committed = w.committed;
     let marked = w.marked_timeout;
+    let deadline = w.deadline;
     let mut m = model_with_wait(w);
+    m.now = kani::any::<u8>() as u64 % 5;
     let run: u8 = kani::any();
     m.threads[0].run = match run % 3 {
         0 => RunState::Ready,
@@ -111,6 +118,7 @@ fn timer_fire_gate_is_identity_keyed() {
         _ => None,
     };
     let legal = armed
+        && deadline.is_some_and(|d| d <= m.now)
         && !committed
         && !marked
         && m.threads[0].run == RunState::Blocked
@@ -139,6 +147,12 @@ fn bound_thread_cannot_attempt_a_second_wait() {
         1 => Dir::Recv,
         _ => Dir::Call,
     };
-    let a = Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir };
+    let a = Action::Attempt {
+        t: 0,
+        obj: Obj::Endpoint(0),
+        dir,
+        // IPC-FASE5 — forever: the binding gate is deadline-blind.
+        deadline: None,
+    };
     assert_eq!(m.is_enabled(&a), !bound);
 }

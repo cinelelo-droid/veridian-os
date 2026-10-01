@@ -319,7 +319,10 @@ mod tests {
     fn arm_ipc_timeout_uses_enqueue_path_and_marks() {
         let body = flat_between(
             &read_anchor(SCHEDULER),
-            "pubfnarm_ipc_timeout(timeout_us:u64,door:&'staticstr,ep:u64)",
+            // Re-aim (ipc-fase5): R15 redefined to an absolute instant —
+            // the arm parameter is `deadline_us`, the `timeout_us` name
+            // is revoked.
+            "pubfnarm_ipc_timeout(deadline_us:u64,door:&'staticstr,ep:u64)",
             "pubfntake_ipc_timeout",
         );
         assert_in_order(

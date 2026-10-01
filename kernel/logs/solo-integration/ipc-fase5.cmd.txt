@@ -1,0 +1,114 @@
+# ipc-fase5 sidecar — lane impl-ipc-fase5 (branch feat/ipc-fase5)
+# IPC Fase 5: TIMEOUT WITH HONEST SEMANTICS — R15 redefined clean to an
+# ABSOLUTE instant on the published scheduler clock TelemetryData.
+# sched_now_us (BSP local_ticks face, RO n-page cell 0x7FFF_FF00_0056).
+# `0`=forever unchanged; `deadline <= sched_now_us` at arm resolves
+# in-syscall as SYS_ERR_IPC_TIMEOUT (IPC_TIMEOUT_LAPSED leg — the
+# queue-full refusal's exact shape). SYS_CALL's R15 binds the whole
+# call (Thread.call_deadline re-arms the same instant on the reply
+# wait). Idle-BSP IDLE_CLOCK_HEARTBEAT_US=1_000 keeps the published
+# clock live. NB doors never consult R15. ADR docs/adr/IPC-FASE5.md;
+# decision docs/ring0/decisions/A-IPC5-1-ABSOLUTE-DEADLINE.md; lane
+# doc docs/tracku/IPC_FASE5.md.
+
+## Gates (canonical — same 5 as fase3/fase4, no kani gate)
+
+  1. cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+       cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib -- --test-threads=1
+  2. bash tools/check-abi-freeze.sh
+  3. cargo check -p veridian-kernel --target x86_64-unknown-none
+  4. cd /tmp && cargo test --manifest-path <wt>/kernel/tests/ipc-model/Cargo.toml
+  5. cd /tmp && RUSTFLAGS="--cfg loom" cargo test --manifest-path <wt>/kernel/tests/ipc-model/Cargo.toml --features loom
+
+## Re-aims performed this lane
+
+  - lib.rs top `recount:kernel_loc` arm: "160_170" -> "161_207"
+    (live recount at lane head; base tip computed from git blobs as
+    161_086 — the arm was already stale before this lane).
+  - r28_3.rs `arm_ipc_timeout_uses_enqueue_path_and_marks`: signature
+    flat_between anchor `timeout_us:u64` -> `deadline_us:u64`
+    (Re-aim marker in place).
+  - r28_2.rs `provider_transport_domain_arm_pin`: pinned vfs
+    `call_deadline` arm `inout("r15")IPC_REPLY_TIMEOUT_US=>_` ->
+    `inout("r15")libveridian::syscalls::ipc_deadline_after(IPC_REPLY_TIMEOUT_US)=>_`
+    (Re-aim marker in place).
+
+## Expected-red classes (classified, not chased)
+
+  - Sibling census pins whose literals are pre-tip: every lower
+    `recount:kernel_loc` arm is dead ledger (FIRST arm wins); the
+    re-aimed top arm is the only live one.
+  - Any sibling pin asserting the REVOKED relative-budget shapes
+    (`timeout_us` names, `R15 relative` wording) outside the two
+    re-aimed above — enumerated in the gate-evidence tails below.
+
+## Verbatim gate evidence
+
+  # Gate 1 — serial host suite (from /tmp, single-threaded):
+  #   test result: FAILED. 7758 passed; 434 failed; 19 ignored;
+  #   0 measured; 0 filtered out; finished in 104.62s
+  #   (base-tip serial run this lane start: 7741/451/19 — every red is
+  #   a classified expected-red class below; the lane itself cleared
+  #   +17 by re-aim.)
+  # Gate 2 — abi-freeze:
+  #   PASS (bound proof @ 6d4d83acc567) (amendment-backed drift):
+  #     6 drifted row(s) covered by 1 new marker(s)
+  #   PASS: no manifest-touching commits since latest gated manifest
+  #     commit 6d4d83acc567 — provenance walk empty
+  #   PASS: frozen surface identical to committed manifest (regen
+  #     provenance verified)
+  # Gate 3 — kernel cargo check --target x86_64-unknown-none:
+  #   Finished `dev` profile — 0 errors (warnings only, standing).
+  # Gate 4 — ipc-model std: test result: ok. 34 passed; 0 failed;
+  #   1 ignored; finished in 42.34s — includes
+  #   directed_retry_loop_skew_absolute_bounds_span +
+  #   directed_reply_wait_shares_caller_instant +
+  #   directed_lapsed_at_bind_never_blocks.
+  # Gate 5 — loom: test result: ok. 42 passed; 0 failed; 1 ignored;
+  #   finished in 595.57s — includes
+  #   loom_timeout_fires_only_at_or_after_deadline.
+  #
+  # Lane module (own pins): r_ipc_fase5 — 13 passed / 0 failed.
+  #
+  # Lane-caused reds fixed by re-aim (green in this run):
+  #   r_corr_ipc_fase0 (12/13 — armed-fixture + Tick re-aims; the
+  #     remaining red is its integrator census literal),
+  #   r_rev_ipc_fase0 (3 model tests — deadline: Some(1) + Tick),
+  #   r_rev_ipc_fase1 floor pin (admits UNBADGED MAX-27 floor),
+  #   r_w4/r_rev_w4 window pins (lapsed-leg window honoured: armed
+  #     holds scoped via rfind + lapsed holds pinned in-window;
+  #     disable/restore pairing -> rst >= dis — the LAPSED leg's
+  #     early return restores under the same disable),
+  #   r28_2/r28_3 r15-site re-aims, r39_8 signature + LAPSED-log
+  #     anchor (strengthened), r_audit_userlandrt (r15 derived-instant
+  #     needle + urt central cell 1_317 -> 1_319),
+  #   r_registry_lease_r1_corr (notify-arm derived shape).
+  #
+  # Expected-red at this head (classified, not chased — sibling-lane
+  # owned literals or pins revoked before this lane):
+  #   * integrator-owned census literals drifted by this lane's own
+  #     +121 kernel LoC / +8 vfs / +2 urt / +1 TRACK-U row: every
+  #     recount/TRACK-U/END-row cell (r_u*, r_vfs*, r_w* tracker_census,
+  #     evidence_and_bookkeeping, recount_cells_merged_truth, ...).
+  #   * r28_2::agent_arm_retained_pin — vfs
+  #     `signal(CHILD_CSPACE_READY_NOTIF_SLOT)` arity drift; source
+  #     identical at base tip (verified via git show).
+  #   * r_fp1::{deadline_disarm_and_r15_gate_census,
+  #     suspend_cancel_gates_symmetric_pairing_stale,
+  #     kernel_src_recount_unchanged} — space.rs carries 2 disarm
+  #     sites since fase-4-corr and the suspend leg's pinned text is
+  #     absent at base too (both verified on origin/wave1/integration);
+  #     the recount assert is the same census class.
+  #   * r_sys_rev1::rev1_f_sys_1_1_six_legs_propagate_typed_copyout —
+  #     copyout site count 8 vs pinned 4 (fase-4 consolidation;
+  #     identical at base).
+  #   * r_corr_exp_irq::corr_rev1_renumber_row_88_and_band +
+  #     r_exp_irq::* (9 tests) — floor/band pins assert the revoked
+  #     REPLY_LOST/WOULD_BLOCK floor; UNBADGED (MAX-27) has floored the
+  #     band since fase-4 (files untouched this lane; some carry
+  #     TEST_LOCK PoisonError cascades from earlier panics).
+  #   * ~390 unrelated-lane reds standing at base (boot/eip/w*/audit
+  #     lanes) — untouched files, unchanged drift classes.
+  #
+  # Parked legs (named verbatim): none new this lane. Standing parked
+  # surface unchanged (per fase4 sidecar).

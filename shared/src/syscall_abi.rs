@@ -23,7 +23,7 @@
 //! | R9       | arg6 (extended ABI) |
 //! | R12      | arg7 (extended ABI) |
 //! | R14      | IPC `RecvOutput` out-ptr (RECV/CALL/REPLY_RECV) |
-//! | R15      | IPC deadline in µs (SEND/RECV/CALL/REPLY_RECV; 0 = forever) |
+//! | R15      | IPC deadline — absolute instant in µs on `sched_now_us` (SEND/RECV/CALL/REPLY_RECV; 0 = forever; IPC Fase 5) |
 //! | RAX (out)| return value        |
 //!
 //! ## Error Convention
@@ -123,7 +123,7 @@
 //! | `SYS_IRQ_CONTROL` | intr_ctl_cptr | vector | notif_cptr | badge | — | out_slot | — | 0 / SYS_ERR_IRQ_* |
 //! | `SYS_TCB_BIND_NOTIFICATION` | tcb_cptr | notif_cptr (0=unbind) | — | — | — | — | — | 0 / MAX |
 //!
-//! CALL/REPLY_RECV additionally take R14=receive out-ptr and R15=timeout
+//! CALL/REPLY_RECV additionally take R14=receive out-ptr and R15=deadline
 //! (see the convention table); CALL's R13 and REPLY_RECV's R8 are
 //! reserved-ignored. Reserved rows take no args: 67–69
 //! return `SYS_ERR_DMA_UNSUPPORTED`. (Rows 72, 78, 79 armed at
@@ -921,10 +921,16 @@ pub const VM_BACKEND_SVM: u64 = 2;
 //
 // POLICY (pre-R0.12 discipline — ABI/wire change note):
 // * R15 on the blocking IPC syscalls (SEND/RECV/CALL/REPLY_RECV) carries
-//   the timeout in MICROSECONDS; 0 blocks forever (the previous contract).
+//   the deadline in MICROSECONDS — IPC-FASE5: an ABSOLUTE instant on the
+//   published scheduler clock `TelemetryData.sched_now_us` (the BSP
+//   `local_ticks` face); 0 blocks forever (unchanged sentinel), and a
+//   deadline already reached expires immediately as SYS_ERR_IPC_TIMEOUT
+//   without queueing. (Pre-Fase-5 it was a relative per-arm budget —
+//   retry loops accumulated skew because every re-arm restarted it.)
 // * On expiry the caller wakes with SYS_ERR_IPC_TIMEOUT — a typed error,
 //   never an ambiguous success; the one-shot sender-error semantics are
-//   unchanged.
+//   unchanged. A SYS_CALL's R15 binds the WHOLE call — send leg and reply
+//   wait share the one absolute instant (each re-arm discounts elapsed).
 // * C3 copyout-after-commit: if the receiver's output buffer rejects the
 //   copy after the message/caps committed, the message is lost, deposited
 //   caps REMAIN in the receiver's CSpace (no rollback of a committed
@@ -1474,6 +1480,16 @@ pub struct TelemetryData {
     /// this so absent cores (which read as permanently-zero counters) are
     /// never migration targets.
     pub online_cpus: AtomicU64,
+    /// IPC Fase 5 — the published scheduler clock: the BSP queue's
+    /// `local_ticks` face, a monotonic µs count written by the single
+    /// mutation point of that clock (the BSP's `timer_tick` advance).
+    /// Every IPC deadline (R15 on SEND/RECV/CALL/REPLY_RECV) is an
+    /// absolute instant on THIS clock: `0` = block forever,
+    /// `deadline <= sched_now_us` = already lapsed — expires
+    /// immediately as `SYS_ERR_IPC_TIMEOUT` without queueing.
+    /// Advances with BSP scheduler activity; a fully-idle BSP arms a
+    /// 1 ms heartbeat so the face never freezes unboundedly.
+    pub sched_now_us: AtomicU64,
 }
 
 /// Dynamic scheduling policy rules sent by the AI daemon

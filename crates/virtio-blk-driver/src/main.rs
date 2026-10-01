@@ -1377,7 +1377,7 @@ mod d3b {
                     inout("r8") 0u64 => _,
                     inout("r9") 1u64 => _,
                     inout("r12") cptrs.as_ptr() as u64 => _,
-                    inout("r15") IPC_REPLY_TIMEOUT_US => _,
+                    inout("r15") libveridian::syscalls::ipc_deadline_after(IPC_REPLY_TIMEOUT_US) => _,
                     out("r13") _,    // kernel zeroes r13 on IPC delivery
                     out("rcx") _,
                     out("r11") _,
@@ -2418,7 +2418,7 @@ mod d3b {
                     inout("r8") words.as_ptr().add(1) as u64 => _,
                     inout("r9") 0u64 => _,
                     inout("r12") 0u64 => _,
-                    inout("r15") IPC_REPLY_TIMEOUT_US => _,
+                    inout("r15") libveridian::syscalls::ipc_deadline_after(IPC_REPLY_TIMEOUT_US) => _,
                     out("r13") _,    // kernel zeroes r13 on IPC delivery
                     out("rcx") _,
                     out("r11") _,
@@ -2451,7 +2451,7 @@ mod d3b {
                     inout("r8") 0u64 => _,
                     inout("r9") 0u64 => _,
                     inout("r12") 0u64 => _,
-                    inout("r15") IPC_REPLY_TIMEOUT_US => _,
+                    inout("r15") libveridian::syscalls::ipc_deadline_after(IPC_REPLY_TIMEOUT_US) => _,
                     out("r13") _,    // kernel zeroes r13 on IPC delivery
                     out("rcx") _,
                     out("r11") _,
@@ -2535,7 +2535,7 @@ mod d3b {
                 inout("r9") 0u64 => _,
                 inout("r12") 0u64 => _,
                 inout("r14") out.as_mut_ptr() as u64 => _,
-                inout("r15") timeout_us => _,
+                inout("r15") libveridian::syscalls::ipc_deadline_after(timeout_us) => _,
                 out("r13") _,    // kernel zeroes r13 on IPC delivery
                 out("rcx") _,
                 out("r11") _,
@@ -2582,7 +2582,7 @@ mod d3b {
                 inlateout("r12") cptrs_ptr => cap_slot,
                 inout("r13") 0u64 => _,
                 inout("r14") out as *mut RecvOutput as u64 => _,
-                inout("r15") IPC_REPLY_TIMEOUT_US => _,
+                inout("r15") libveridian::syscalls::ipc_deadline_after(IPC_REPLY_TIMEOUT_US) => _,
                 out("rcx") _,
                 out("r11") _,
                 options(nostack)

@@ -276,8 +276,8 @@ mod tests {
     #[test]
     fn rev_model_suspend_mark_lands_mid_window() {
         let mut m = Model::new();
-        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv });
-        m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Send });
+        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv, deadline: None });
+        m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Send, deadline: None });
         assert_eq!(m.wait(0).unwrap().state, WaitState::Popped);
         assert!(
             m.is_enabled(&Action::Suspend { t: 0 }),
@@ -301,9 +301,13 @@ mod tests {
     #[test]
     fn rev_model_timerfire_gate_marks_popped_waits() {
         let mut m = Model::new();
-        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv });
-        m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Send });
+        /* Re-aim (ipc-fase5): waits arm only with a deadline —
+           Some(1) arms; Tick brings now to the instant so the drain
+           may fire it. */
+        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv, deadline: Some(1) });
+        m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Send, deadline: None });
         assert_eq!(m.wait(0).unwrap().state, WaitState::Popped);
+        m.step(Action::Tick);
         assert!(
             m.is_enabled(&Action::TimerFire { wait: 0 }),
             "the commit window is markable — the drain consults the thread"
@@ -323,10 +327,12 @@ mod tests {
     #[test]
     fn rev_model_marked_waiter_is_handed_out_once() {
         let mut m = Model::new();
-        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv });
+        /* Re-aim (ipc-fase5): Some(1) arms; Tick reaches the instant. */
+        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv, deadline: Some(1) });
+        m.step(Action::Tick);
         assert!(m.is_enabled(&Action::TimerFire { wait: 0 }));
         m.step(Action::TimerFire { wait: 0 });
-        m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Send });
+        m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Send, deadline: None });
         assert_eq!(
             m.wait(0).unwrap().state,
             WaitState::Popped,
@@ -337,7 +343,7 @@ mod tests {
         m.step(Action::Consume { wait: 0 });
         // A second send now binds — the doomed peer resolved, nothing
         // live left to pop.
-        m.step(Action::Attempt { t: 2, obj: Obj::Endpoint(0), dir: Dir::Send });
+        m.step(Action::Attempt { t: 2, obj: Obj::Endpoint(0), dir: Dir::Send, deadline: None });
         assert_eq!(m.waits.len(), 2);
     }
 
@@ -348,14 +354,19 @@ mod tests {
     #[test]
     fn rev_model_reply_wait_is_born_armed() {
         let mut m = Model::new();
-        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv });
-        m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Call });
+        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv, deadline: None });
+        /* Re-aim (ipc-fase5): the reply wait inherits the call's
+           instant via call_deadline — Some(1) arms it. */
+        m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Call, deadline: Some(1) });
         m.step(Action::Revalidate { wait: 0 });
         m.step(Action::Deposit { wait: 0 });
         m.step(Action::Commit { wait: 0 });
         assert_eq!(m.waits.len(), 2, "the call spawns one reply wait");
         assert!(m.wait(1).unwrap().armed);
         assert!(!m.wait(1).unwrap().committed);
+        /* Re-aim (ipc-fase5): TimerFire is enabled only once now
+           reaches the instant — Tick to 1. */
+        m.step(Action::Tick);
         assert!(
             m.is_enabled(&Action::TimerFire { wait: 1 }),
             "the reply wait carries a deadline — it can lapse"
@@ -484,9 +495,13 @@ mod tests {
     #[test]
     fn defect_m_ipc0_rev1_timerfire_must_reach_popped_waits() {
         let mut m = Model::new();
-        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv });
-        m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Send });
+        /* Re-aim (ipc-fase5): waits arm only with a deadline —
+           Some(1) arms; Tick brings now to the instant so the drain
+           may fire it. */
+        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv, deadline: Some(1) });
+        m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Send, deadline: None });
         assert_eq!(m.wait(0).unwrap().state, WaitState::Popped);
+        m.step(Action::Tick);
         assert!(
             m.is_enabled(&Action::TimerFire { wait: 0 }),
             "F-IPC0-REV-1: production's drain consults the thread's \
@@ -502,8 +517,10 @@ mod tests {
     #[test]
     fn defect_m_ipc0_rev2_reply_wait_must_arm_a_deadline() {
         let mut m = Model::new();
-        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv });
-        m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Call });
+        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv, deadline: None });
+        /* Re-aim (ipc-fase5): the reply wait inherits the call's
+           instant — Some(1) is what arms it now. */
+        m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Call, deadline: Some(1) });
         m.step(Action::Revalidate { wait: 0 });
         m.step(Action::Deposit { wait: 0 });
         m.step(Action::Commit { wait: 0 });
@@ -522,9 +539,9 @@ mod tests {
     #[test]
     fn defect_m_ipc0_rev3_marked_waiter_must_pop() {
         let mut m = Model::new();
-        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv });
+        m.step(Action::Attempt { t: 0, obj: Obj::Endpoint(0), dir: Dir::Recv, deadline: None });
         m.step(Action::TimerFire { wait: 0 });
-        m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Send });
+        m.step(Action::Attempt { t: 1, obj: Obj::Endpoint(0), dir: Dir::Send, deadline: None });
         assert_eq!(
             m.wait(0).unwrap().state,
             WaitState::Popped,
