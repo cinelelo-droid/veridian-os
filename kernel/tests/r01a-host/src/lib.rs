@@ -11463,6 +11463,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_merge11", /* Re-aim (audit-merge-11): this lane's mod admitted sorted */
         "r_audit_merge11_w1", /* Re-aim (audit-merge-11-w1): this lane's mod admitted sorted */
         "r_audit_merge12", /* Re-aim (audit-merge-12): this lane's mod admitted sorted */
+        "r_audit_merge12_w1", /* Re-aim (audit-merge-12-w1): this lane's mod admitted sorted */
         "r_audit_merge13", /* Re-aim (audit-merge-13): this lane's mod admitted sorted */
         "r_audit_merge14", /* Re-aim (audit-merge-14): this lane's mod admitted sorted */
         "r_audit_pmint", /* Re-aim (audit-pm-internals): this lane's mod admitted sorted */
@@ -12274,6 +12275,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-merge-11 |", /* Re-aim (audit-merge-11): this lane's row admitted sorted */
         "| audit-merge-11-w1 |", /* Re-aim (audit-merge-11-w1): this lane's row admitted sorted */
         "| audit-merge-12 |", /* Re-aim (audit-merge-12): this lane's row admitted sorted */
+        "| audit-merge-12-w1 |", /* Re-aim (audit-merge-12-w1): this lane's row admitted sorted */
         "| audit-merge-13 |", /* Re-aim (audit-merge-13): this lane's row admitted sorted */
         "| audit-merge-14 |", /* Re-aim (audit-merge-14): this lane's row admitted sorted */
         "| audit-mm-1 |",
@@ -16517,3 +16519,27 @@ pub mod r_rev_w13_virtio_rng;
 // Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_corr_w13_virtio_rng;
+
+
+// `r_audit_merge12_w1` -- lane audit-merge-12 (wave1 line): the
+// first-parent merge-fidelity audit over `f643e7bab..1f2194da0` --
+// the whole integrator window since audit-merge-11-w1 (4 first-
+// parent merges + 1 janitorial heal; the -w1 suffix disambiguates
+// the parion-line audit-merge-12 artifacts). Verdict 0c/0M/2m/1n:
+// zero file drops, zero resolve-to-one-side, every contested file
+// union-faithful -- eca571290 TRACK-U+lib.rs auto-merge identical,
+// 1f2194da0's 13 contested files all re-derived (END rows + decls
+// land once each, stage_span 3888+83=3971 consistent, loader
+// recount 4_874 live-true). F-AM12-1 (m): 1f2194da0 committed a
+// duplicate loader census arm in expected_count (the P1 4_874 arm
+// wins correct; the P2 4_865 arm is dead) -- UNHEALED, corr-class
+// owns the one-line heal. F-AM12-2 (m): the inherited
+// F-AM11-1 marker leak healed in-window by 9e67f5425. Report
+// docs/audits/AUDIT-MERGE-12-W1.md; pins
+// kernel/tests/r01a-host/src/r_audit_merge12_w1.rs; lane doc
+// docs/tracku/AUDIT_MERGE_12.md; sidecar
+// kernel/logs/solo-integration/audit-merge-12-w1.cmd.txt. Decl at
+// END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (audit-merge-12-w1): this
+// lane's END decl */
+pub mod r_audit_merge12_w1;
