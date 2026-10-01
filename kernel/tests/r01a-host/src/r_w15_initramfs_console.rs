@@ -201,7 +201,7 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 592, /* Re-aim (merge-corr-w13-pci-hostbridge union): live TRACK-U recount at fused tip -- 592 */
+            rows, 593, /* Re-aim (merge-w14-virtio-msix union): live TRACK-U recount at fused tip -- 593 */
             "TRACK-U row census drifted"
         );
     }
