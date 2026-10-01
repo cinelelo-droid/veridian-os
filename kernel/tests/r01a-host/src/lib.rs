@@ -11324,6 +11324,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w13_pic_8259", /* Re-aim (rev-w13-pic-8259): review pin mod admitted sorted */
         "r_rev_w13_self_ipi", /* Re-aim (rev-w13-self-ipi): review pin mod admitted sorted */
         "r_rev_w13_uart16550_rx", /* Re-aim (rev-w13-uart16550-rx): review pin mod admitted sorted */
+        "r_rev_w13_virtio_rng", /* Re-aim (rev-w13-virtio-rng): review pin mod admitted sorted */
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
 
 
@@ -12118,6 +12119,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w13-uart16550-rx |", /* Re-aim (w13-uart16550-rx): lane ledger row admitted sorted */
         "| w13-uart16550-rx-rev |", /* Re-aim (rev-w13-uart16550-rx): review ledger row admitted sorted */
         "| w13-virtio-rng |", /* Re-aim (w13-virtio-rng): lane ledger row admitted sorted */
+        "| w13-virtio-rng-rev |", /* Re-aim (rev-w13-virtio-rng): review ledger row admitted sorted */
         "| w2-choreo-pool-headroom |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-choreo-pool-headroom): lane ledger row admitted sorted */
         "| w2-i3b-kvm-intel |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-i3b-kvm-intel): lane ledger row admitted sorted */
         "| w2-sharedframe-d1 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */ /* Re-aim (w2-sharedframe-d1): lane ledger row admitted sorted */
@@ -15835,3 +15837,19 @@ pub mod r_corr_w13_uart16550_rx;
 // END -- every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_w13_virtio_rng;
+
+// ─── rev-w13-virtio-rng: the hostile independent review of
+// w13-virtio-rng (PR #165 -> wave1/integration; lane head
+// 5bdada383). Verdict REVISE — 0c/1M/0m/2n: the device model
+// re-derives sound (PCI identity, fill/drain semantics, verbatim
+// xorshift64* entropy, single Inject door, stage_span re-measure
+// verified on the built union ELF), but the guest-bind park
+// narrative is contradicted by the lane's own carrier log — the
+// guest ran pci_direct_probe and failed pci_sanity_check on the
+// unmodeled 00:00.0 host bridge, so no virtio function can ever
+// enumerate — plus a 16-vs-17 pin-count cell and an unlisted
+// sibling-pin orphan. Review doc docs/reviews/REVIEW_W13_VIRTIO_RNG.md;
+// sidecar kernel/logs/solo-integration/rev-w13-virtio-rng.cmd.txt.
+// Decl at END — every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_rev_w13_virtio_rng;
