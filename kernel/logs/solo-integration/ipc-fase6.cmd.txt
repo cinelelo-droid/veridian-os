@@ -1,0 +1,95 @@
+# ipc-fase6 sidecar — lane impl-ipc-fase6 (branch feat/ipc-fase6)
+# IPC Fase 6: PRIORITY-INHERITANCE HONESTY + CAP_SPACE DECISION RECORD
+# (doc-heavy, code-light). `pi-inheritance-order` documented
+# best-effort everywhere observable: O(queue-length) try_lock scan,
+# any contended node aborts the whole selection (even a node the walk
+# would skip); failure defers — never a silent FIFO degrade.
+# effective_priority reads are per-node instants, recomputed only on
+# the closed D4 event set (bounded staleness D8); donation is
+# priority-only (D6, SchedContext sole CPU-time authority). Zero
+# hard-RT promise in the contract — audit recorded. CAP_SPACE
+# no-decomposition recorded with model-first revisit gate; MCS-style
+# scheduling contexts named for a separate ADR. Kernel/src edits are
+# docstring-only. ADR docs/adr/IPC-FASE6.md; lane doc
+# docs/tracku/IPC_FASE6.md.
+
+## Gates (canonical 3 — doc-phase lane, no model/ABI drift)
+
+  1. cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+       cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib -- --test-threads=1
+  2. bash tools/check-abi-freeze.sh
+  3. cargo check -p veridian-kernel --target x86_64-unknown-none
+
+## Re-aims performed this lane
+
+  - lib.rs top `recount:kernel_loc` arm: "161_233" -> "161_249"
+    (live recount at lane head; +16 docstring lines on the two
+    kernel/src comment sites — the claim now matches the text).
+  - lib.rs x3 admits: sorted `"r_ipc_fase6"` into MODS after
+    `"r_ipc_fase5"`, sorted `"| ipc-fase6-pi-honesty |"` into ROWS
+    after the ipc-fase5-rev row, `pub mod r_ipc_fase6;` at END with
+    the successor_admits-hatch comment.
+  - TRACK-U +1 END row (588 -> 589).
+
+## Expected-red classes (classified, not chased)
+
+  - Sibling census pins whose literals are pre-tip: every lower
+    `recount:kernel_loc` arm is dead ledger (FIRST arm wins); the
+    re-aimed top arm is the only live one.
+  - TRACK-U `| ` census literals in sibling pins (e.g.
+    `assert_eq!(rows, 576 ...)` families): this lane's own +1 END row
+    contributes the same drift class as every lane — integrator-owned,
+    re-aimed at fusion.
+  - Positional END-decl pins asserting a different last `pub mod` —
+    this lane's own decl legitimately supersedes (the
+    successor_admits hatch covers END-reaching readers that run
+    through it; pins frozen on an older tail are drift-class).
+  - Every open review's defect_* pins — red repo-wide by design,
+    untouched by a doc lane.
+
+## Verbatim gate evidence
+
+  [1] serial host suite (RUST_MIN_STACK=16777216, --test-threads=1):
+
+      test r_ipc_fase6::tests::anchors_both_pi_gates_off_default ... ok
+      test r_ipc_fase6::tests::anchors_contract_fase6_dispositions ... ok
+      test r_ipc_fase6::tests::anchors_contract_feature_list_pi_order ... ok
+      test r_ipc_fase6::tests::anchors_endpoint_ordered_selection_is_best_effort ... ok
+      test r_ipc_fase6::tests::anchors_fastpath_ordered_select_comments ... ok
+      test r_ipc_fase6::tests::anchors_model_selection_unmodelled ... ok
+      test r_ipc_fase6::tests::bookkeeping_lane_record_complete ... ok
+      test r_ipc_fase6::tests::contract_has_no_hard_rt_promise ... ok
+
+      test result: FAILED. 8007 passed; 400 failed; 19 ignored; 0 measured; 0 filtered out; finished in 87.83s
+
+      The 400 reds resolve to the classes above: TRACK-U `| `
+      census literals (left 589, right 576 and friends), kernel/src
+      recount literals (161091/161234 vs live 161249), positional
+      END-decl asserts (r_ipc_fase1..4 "this decl must be the lib.rs
+      END row", r_ipc_fase5 "must be the LAST decl"), merged-truth /
+      driver-domain span-window census, rev defect_* pins incl.
+      r_rev_ipc_fase5::defect_c_ipc5_rev1_published_clock_address_must_be_0x48
+      (red by the errata doctrine), and PoisonError cascades from
+      panicking siblings under --test-threads=1. Zero content-pin
+      losses on files this lane edited — every r_ipc_fase* failure
+      is bookkeeping-only; contract/model/endpoint anchors in the
+      fase1-5 pins still pass (the preserved "invisible to the
+      syscall contract itself" phrase covers the feature-list edit).
+
+  [2] abi-freeze (tail):
+
+      PASS: all 71 manifest-touching transition(s) since latest gated manifest commit 3bb2feb4a4e3 are amendment-covered
+      PASS: frozen surface identical to committed manifest (regen provenance verified)
+
+      Doc-only lane -- zero ABI surface change, no §13 amendment
+      row needed. (One mid-walk FAIL line at 240cc1078e09 for the
+      ipc-fase5 wording-cite is the known, subsequently-corrected
+      cite-fix pair; the walk closes PASS.)
+
+  [3] kernel check (tail):
+
+      warning: `veridian-kernel` (bin "veridian-kernel") generated 550 warnings
+          Finished `dev` profile [unoptimized + debuginfo] target(s) in 16.86s
+
+      0 errors; the 550 warnings are the standing feature-gated
+      dead-code set (unchanged from base).
