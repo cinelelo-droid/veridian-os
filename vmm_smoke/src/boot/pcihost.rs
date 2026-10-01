@@ -368,3 +368,37 @@ pub struct PciCensus {
     /// Data cycles a function rejected on size/range.
     pub malformed: u64,
 }
+
+// -- Union carry-over (fuse @1f2194da0) ------------------------------
+
+// The integration-merged corr-w13-virtio-rng model's public const
+// surface, kept verbatim by the add/add union: its `PciHostBridge`
+// struct itself is superseded by this lane's (two 00:00.0 models
+// answering one function cannot coexist -- the overlap is the
+// reviewed collision), but the const names carry over so the
+// sibling pin surface still binds. `HOST_SLOT`/`HOST_DEVNO` name
+// the dropped flat-decode arm's wiring; this lane's topology
+// table answers the same function through `PciFunc::HostBridge`.
+
+/// Config-space image size on the dropped model (same 256 bytes).
+pub const HOST_CFG_BYTES: usize = 256;
+/// Vendor id -- Intel (same value as [`HB_VENDOR`]).
+pub const HOST_VENDOR: u16 = HB_VENDOR;
+/// Device id -- the i440FX PMC/Natoma (same value as [`HB_DEVICE`]).
+pub const HOST_DEVICE: u16 = HB_DEVICE;
+/// Revision -- QEMU's i440FX rev byte (same value as
+/// [`HB_REVISION`]).
+pub const HOST_REV: u8 = HB_REVISION;
+/// The `PCI_CLASS_DEVICE` word for a host bridge (0x0600).
+pub const HOST_CLASS: u16 = 0x0600;
+/// Subsystem vendor on the dropped model's image (the QEMU shape --
+/// this lane's reset image does not program the pair).
+pub const HOST_SUBSYS_VENDOR: u16 = 0x1AF4;
+/// Subsystem device id on the dropped model's image.
+pub const HOST_SUBSYS_ID: u16 = 0x1100;
+/// The mechanism-1 `dev` field the function answers (00:00.0 --
+/// same slot [`DEV_HOST_BRIDGE`] mounts).
+pub const HOST_DEVNO: u32 = 0;
+/// The flat-decode slot the dropped model's arm bound (this lane's
+/// decode homes the bridge at slot 2).
+pub const HOST_SLOT: usize = 3;

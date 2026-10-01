@@ -38,11 +38,18 @@
 //!   engine (tx streamed into the backend, rx held until the wire
 //!   has a packet), and the [`net::NetBackend`] trait the K leg
 //!   binds to a null wire.
+//! - [`rng`] -- the virtio-rng device model (w13-virtio-rng; spec
+//!   sec 5.5): one requestq, no cfg image and no device feature bits
+//!   (sec 5.5.1 defines neither), entropy fill of device-writable
+//!   chains over the engine, and the [`rng::RngBackend`] trait the
+//!   K leg binds to a named deterministic source -- never a
+//!   hardware-entropy claim.
 //!
 //! No `alloc`, no `unsafe`, no guest instruction executed — evidence
 //! class H only (host pins `r31_1`/`r31_3`/`r31_4`/`r_w11_virtio_blk`/
-//! `r_w12_virtio_net`); every runtime leg is K-parked or captured
-//! under `kernel/logs/w11-virtio-blk/`/`kernel/logs/w12-virtio-net/`.
+//! `r_w12_virtio_net`/`r_w13_virtio_rng`); every runtime leg is
+//! K-parked or captured under `kernel/logs/w11-virtio-blk/`/
+//! `kernel/logs/w12-virtio-net/`/`kernel/logs/w13-virtio-rng/`.
 
 pub mod blk;
 pub mod console;
@@ -50,4 +57,5 @@ pub mod guestmem;
 pub mod net;
 pub mod pci;
 pub mod queue;
+pub mod rng;
 pub mod vsock;
