@@ -1,0 +1,176 @@
+TIMESTAMP: 2026-10-01 UTC
+RUNNER:    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --cpu host
+           --smp 1 --memory 512 --release --run-root /tmp/w13-run
+           --log kernel/logs/w13-virtio-rng/carrier-release.host-smp1-m512.log
+BASE:      feat/w13-virtio-rng cut from origin/wave1/integration
+           @02672b72b -- the merged tip carries the w9/w10/w11/w12
+           chain: the ioapic_guest merged inject door
+           (assert_line -> IoOutcome -> take_pending drain under
+           RFLAGS.IF -> vm_inject_interrupt), the HPET/PIT/RTC leg
+           wiring the IRQ edge model copies, the w13-pic-8259 PIC
+           pair, the w13-uart16550-rx COM1 RX file, and the
+           w7/w12 carrier that boots the Alpine guest to the
+           initmem park.
+BRANCH:    feat/w13-virtio-rng (lane w13-virtio-rng)
+COMMITS:   (see git log feat/w13-virtio-rng)
+VERDICT:   LANDED -- model + pins proven; carrier parks at the
+           w4-halt frontier before PCI enumeration (the
+           `virtio_rng` probe line is named parked verbatim below --
+           never fabricated).
+RESULT:    carrier-release.host-smp1-m512.log committed verbatim
+           under kernel/logs/w13-virtio-rng/ (run tails appended
+           below); the rng function is VMM-side proven, the guest
+           probe line is parked named.
+
+SCOPE
+ - vmm_smoke/src/virtio/rng.rs (new, pure no_std model): spec 5.5
+   virtio-rng -- PCI id 0x1044 (0x1040+4, non-transitional, the
+   merged net/blk convention; transitional 0x1005 rejected -- this
+   transport is modern-only), class 0xFF_00_00 (unclassified, what
+   QEMU's virtio-rng-pci reports), ONE requestq (queue 0 only --
+   NUM_QUEUES reads 1), spec 5.5.1 verbatim (zero-byte RngDeviceCfg
+   image, DEVICE_CFG cap length 0, no device feature bits --
+   offered = TRANSPORT exactly). Requestq fill/drain: pop one
+   chain, every real desc must be device-writable
+   (DescNotWritable + NEEDS_RESET routed, whole chain checked
+   before a byte moves), fill each span via RngBackend::fill in
+   <=512B stack-bounce chunks, used.len = bytes written, queue's
+   interrupt decision evaluated. Queue-empty idles; malformed
+   chains counted via Transport(Queue(..)), never crashed; backend
+   short-fill completes honestly (used.len = what landed).
+ - vmm_smoke/src/virtio/mod.rs: doc bullet + pub mod rng.
+ - vmm_smoke/src/linux_leg.rs: import rng::{self, RngBackend};
+   W13_PCI_DEVNO=4 + W13_BAR3_PIN_OFF=0x2000 consts; w11_cfg_decode
+   dev-4 -> slot 2 arm; W12PciDev::Rng variant; W13Entropy backend
+   (seeded xorshift64* keyed off named W13_RNG_SEED
+   0x5713_5EED_D11C_E47E -- DETERMINISTIC + NON-CRYPTOGRAPHIC, named
+   verbatim; no /dev/urandom read path exists and none is added;
+   no hardware-entropy claim); w13_service drain loop (one chain
+   per step, InjectDecision::Inject -> vm_inject_interrupt -- the
+   SAME merged door net/blk ride, INTx unwired per the shared
+   bound, never a second path); device at bus 0 dev 4 fn 0
+   presented iff the flat window committed; BAR3 pin at
+   ram_size+0x2000 (one page above net's); blk-style single-cursor
+   notify page lazily gmem-mapped on first NPF; per-exit requestq
+   poll gated on queue_engine(Q_REQ) + !needs_reset; io_read/
+   io_write rng_hit arms; census `w13 done: rng_present=
+   rng_fills= rng_bytes= rng_needs_reset= rng_notify=`.
+ - kernel/tests/r01a-host/src/r_w13_virtio_rng.rs (new, 17 tests)
+   + lib.rs x3 admits (sorted MODS insert between
+   r_w13_uart16550_rx/r_w1_dma_unmap_tcg, sorted ROWS insert
+   between `| w13-uart16550-rx-rev |`/`| w2-choreo-pool-headroom |`,
+   END decl).
+ - docs/adr/W13_VIRTIO_RNG.md + docs/tracku/W13_VIRTIO_RNG.md +
+   TRACK-U END row (575->576) + .gitignore block.
+ - init/src/loader.rs stage_span re-measured on the built union
+   ELF: the rng model + leg wiring grew the ELF one staged page
+   -- demand 83 (78 PT_LOAD + 4 stack + DDENV), band 3888..3970
+   -> 3888..3971 inside the same fence headroom (3971..4096);
+   the six sibling band pins (r26_2/r26_8/r29_5/r36_2/r41_ev/
+   r_w12_pit_rtc_rev1) + the two loader census cells (lib.rs +
+   r_w4_bzimage_consumer) re-aimed with this lane's tag per the
+   standing convention.
+ - kernel/logs/w13-virtio-rng/carrier-release.host-smp1-m512.log
+   (committed verbatim evidence).
+
+BOUNDS
+ - Entropy is deterministic + non-cryptographic: W13Entropy is
+   xorshift64* on a public seed; identical stream every boot.
+   Bytes, not entropy -- a real feed is the named parked leg
+   (backend swap, no model change).
+ - INTx unwired (blk/net bound): MSI-X Inject only;
+   Masked/Unmapped/Disabled complete silently (ISR still sets).
+ - BAR3 probe-lookalike wedge + rewrite-never-remaps + dead
+   `eager map failed` NPF arm -- inherited bounds named verbatim
+   in the ADR.
+ - Guest probe parked twice over: (a) the guest parks at
+   `Calibrating delay loop` first-tick bound BEFORE PCI
+   enumeration runs; (b) Alpine linux-virt builds
+   CONFIG_HW_RANDOM_VIRTIO=m -- even enumerated, no module loader
+   exists to bind it. Named verbatim, never fabricated.
+
+GATES
+ - cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo>
+   cargo test --manifest-path <repo>/kernel/tests/r01a-host/
+   Cargo.toml --lib -- --test-threads=1
+ - bash tools/check-abi-freeze.sh
+ - cargo check -p vmm_smoke --target x86_64-unknown-none
+ - rustfmt (own files; the tree's pre-existing drift untouched)
+ - US-ASCII on all new content
+ - carrier: tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+   --cpu host --smp 1 --memory 512 --release --run-root /tmp/w13-run
+
+EVIDENCE
+ - (verbatim tails appended below)
+ - SIBLING DRIFT (integrator-owned expected-red, listed not fixed):
+   r_w13_uart16550_rx rows==563 literal, r_w12_virtio_net rows==565
+   literal, r_rev_w13_uart16550_rx rows==574 literal all predate
+   this +1 END row (575->576); r_rev_w13_uart16550_rx
+   census_literals_rederived also pins its fused-tip band 3970 +
+   loader cell 4_860 + the six-file 3970 loop -- all staled by this
+   lane's re-measure, integrator re-derives at fuse. The 565-class
+   rows literals (r_w4_bzimage_consumer, r_corr_w4_bzimage_consumer,
+   r_w12_pit_rtc_rev1 et al.) carry the same expected-red row
+   census; r41_ev::wrapper_at_cited_line is pre-existing red at
+   base (libveridian/src/syscalls.rs +29 drift, untouched here).
+
+CI-POSTURE NOTE: vmm_smoke is test-domain -- zero kernel/src or
+shared/ bytes; the frozen syscall surface is untouched (abi-freeze
+must PASS; sec8 amendment + sec13 row only if the frozen surface
+moves -- it does not).
+
+VERBATIM TAILS
+
+-- pins (r_w13_virtio_rng only; serial run):
+   test r_w13_virtio_rng::tests::feature_set_and_negotiation ... ok
+   test r_w13_virtio_rng::tests::identity_and_devcfg ... ok
+   test r_w13_virtio_rng::tests::fill_via_indirect_table ... ok
+   test r_w13_virtio_rng::tests::desc_overlapping_mem_gap_violates ... ok
+   test r_w13_virtio_rng::tests::malformed_chain_is_engine_error ... ok
+   test r_w13_virtio_rng::tests::msix_delivery_decision ... ok
+   test r_w13_virtio_rng::tests::multi_desc_chain_fills_all ... ok
+   test r_w13_virtio_rng::tests::readable_tail_desc_violates ... ok
+   test r_w13_virtio_rng::tests::queue_empty_idles ... ok
+   test r_w13_virtio_rng::tests::readable_desc_violates ... ok
+   test r_w13_virtio_rng::tests::requestq_fill_writes_guest_span ... ok
+   test r_w13_virtio_rng::tests::reset_recovers_after_violation ... ok
+   test r_w13_virtio_rng::tests::adr_names_contract_and_bounds ... ok
+   test r_w13_virtio_rng::tests::unconfigured_queue_violates ... ok
+   test r_w13_virtio_rng::tests::short_fill_completes_partial ... ok
+   test r_w13_virtio_rng::tests::leg_wiring_and_source_anchors ... ok
+   test r_w13_virtio_rng::tests::evidence_and_bookkeeping ... ok
+   test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured;
+   8276 filtered out
+   (re-aimed sibling pins verified green: r26_2/r26_8/r29_5/r36_2/
+   r41_ev band literals + r_w4_bzimage_consumer + lib.rs loader
+   cells at 4_865; full suite: 7843 passed / 431 failed -- the 431
+   are the pre-existing census-drift class at base, listed above)
+
+-- abi-freeze:
+   PASS: all 65 manifest-touching transition(s) since latest gated
+   manifest commit 3bb2feb4a4e3 are amendment-covered
+   PASS: frozen surface identical to committed manifest (regen
+   provenance verified)
+
+-- cargo check -p vmm_smoke --target x86_64-unknown-none:
+   Finished `dev` profile [unoptimized + debuginfo] target(s)
+
+-- carrier (kernel/logs/w13-virtio-rng/carrier-release.host-smp1-m512.log):
+   [loader] Spawning driver domain 'vmm_smoke.elf'...            (:216)
+   [vmm_smoke] w11 virtio-blk present: pci 00:02.0 id 0x1042    (:5148)
+   [vmm_smoke] w12 virtio-net present: pci 00:03.0 id 0x1041    (:5149)
+   [vmm_smoke] w13 virtio-rng present: pci 00:04.0 id 0x1044    (:5150)
+   [guest] [  289.113696] Calibrating delay loop (skipped)      (:67923)
+   [guest] [  289.133687] PCI: System does not support PCI      (:126706)
+   [vmm_smoke] w9 timer park census rip=0xffffffff819ca1c2      (:204877, terminal cadence)
+   -- the `staging demand 83 exceeds declared span` denial on the
+   FIRST run proved the re-measure; the widened 3888..3971 band
+   admitted the union ELF and vmm_smoke spawned clean.
+   -- `w13 done:` census prints at teardown (leg section 8); the
+   guest parks in the w9 timer halt loop first -- identical to the
+   merged w11/w12 logs (no done: lines there either). The
+   virtio_rng guest probe line is PARKED named: `PCI: System does
+   not support PCI` -- the guest's PCI subsystem never enumerates
+   (the mech-1 CF8/CFC bridge answers cfg cycles VMM-side only);
+   CONFIG_HW_RANDOM_VIRTIO=m would need a module loader anyway.
+   Never fabricated: device presence proven VMM-side verbatim.
