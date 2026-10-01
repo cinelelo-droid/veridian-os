@@ -11864,6 +11864,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w11_hpet_ioapic", /* Re-aim (rev-w11-hpet-ioapic): review pin mod admitted sorted */
         "r_rev_w11_virtio_blk", /* Re-aim (rev-w11-virtio-blk): review pin mod admitted sorted */
         "r_rev_w12_virtio_net", /* Re-aim (rev-w12-virtio-net): review pin mod admitted sorted */
+        "r_rev_w13_guest_oom", /* Re-aim (rev-w13-guest-oom): review pin mod admitted sorted */
         "r_rev_w13_pic_8259", /* Re-aim (rev-w13-pic-8259): review pin mod admitted sorted */
         "r_rev_w13_self_ipi", /* Re-aim (rev-w13-self-ipi): review pin mod admitted sorted */
         "r_rev_w13_uart16550_rx", /* Re-aim (rev-w13-uart16550-rx): review pin mod admitted sorted */
@@ -12708,6 +12709,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w12-virtio-net-corr |", /* Re-aim (corr-w12-virtio-net): corr ledger row admitted sorted */
         "| w12-virtio-net-rev |", /* Re-aim (rev-w12-virtio-net): review ledger row admitted sorted */
         "| w13-guest-oom |",      /* Re-aim (w13-guest-oom): lane ledger row admitted sorted */
+        "| w13-guest-oom-rev |", /* Re-aim (rev-w13-guest-oom): review ledger row admitted sorted */
         "| w13-pic-8259 |", /* Re-aim (w13-pic-8259): lane ledger row admitted sorted */
         "| w13-pic-8259-corr |", /* Re-aim (corr-w13-pic-8259): corr ledger row admitted sorted */
         "| w13-pic-8259-rev |", /* Re-aim (rev-w13-pic-8259): review ledger row admitted sorted */
@@ -16414,3 +16416,21 @@ pub mod r_corr_w13_uart16550_rx;
 // END-reaching reader carries the successor_admits hatch. /* Re-aim (w13-guest-oom): this
 // lane's END decl re-landed at the merge-w13-self-ipi union tip */
 pub mod r_w13_guest_oom;
+
+// Lane `rev-w13-guest-oom` -- the hostile independent review of
+// `w13-guest-oom` (PR #162 @`af897e41c`, reviewed at the fused head
+// `39137806d` = lane tip carrying the wave1/integration unions).
+// Verdict REVISE -- 0c/1M/2m/3n (F-W13GO-REV-1..6): the fix is
+// sound (floor wired end-to-end, panic absent, budget closes,
+// union re-aims live-true); the record is not -- the committed
+// run record's sha/marker/run-id never pair with the committed
+// log, the "designed HLT-exit stop" mischaracterizes a census
+// waypoint whose designed census died at the undisclosed
+// USERFAULT tail, and the exit-traffic citation mislabels I/O
+// instruction exits as EPT violations. Review doc
+// docs/reviews/REVIEW_W13_GUEST_OOM.md; pins
+// kernel/tests/r01a-host/src/r_rev_w13_guest_oom.rs; sidecar
+// kernel/logs/solo-integration/rev-w13-guest-oom.cmd.txt. Decl at
+// END -- every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_rev_w13_guest_oom;

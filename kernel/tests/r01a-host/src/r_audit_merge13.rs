@@ -208,7 +208,7 @@ mod tests {
             asserted, users,
             "central-table user census pin != live recount"
         );
-        assert_eq!(users, 107, "central-table user census live recount drifted"); // Re-aim (audit-merge-13): this lane's pin file joins the table -> 96. // Re-aim (corr-probe-death-siblings): -> 98. (absorbed: users, 97) // Re-aim (audit-merge-14): -> 99. (absorbed: users, 98) // Re-aim (rev-probe-death-siblings): -> 100. (absorbed: users, 99) // Re-aim (rev-registry-2-r1): -> 101. (absorbed: users, 100) // Re-aim (rev-user-elf-args): -> 102. (absorbed: users, 101) // Re-aim (merge-w13-guest-oom union): -> 105. (absorbed: users, 104)
+        assert_eq!(users, 108, "central-table user census live recount drifted"); // Re-aim (audit-merge-13): this lane's pin file joins the table -> 96. // Re-aim (corr-probe-death-siblings): -> 98. (absorbed: users, 97) // Re-aim (audit-merge-14): -> 99. (absorbed: users, 98) // Re-aim (rev-probe-death-siblings): -> 100. (absorbed: users, 99) // Re-aim (rev-registry-2-r1): -> 101. (absorbed: users, 100) // Re-aim (rev-user-elf-args): -> 102. (absorbed: users, 101) // Re-aim (merge-w13-guest-oom union): -> 105. (absorbed: users, 104) // Re-aim (rev-w13-guest-oom): -> 108. (absorbed: users, 107)
 
         // The r_evid1 terminator census: held at 58 through this
         // window — the union-splice lanes' pin files carry built (not

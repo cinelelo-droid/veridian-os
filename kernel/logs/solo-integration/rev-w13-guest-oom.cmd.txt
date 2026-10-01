@@ -1,0 +1,167 @@
+TIMESTAMP: 2026-10-01T05Z (UTC)
+RUNNER:    devin session devin-9997775e09154e95b1d483452d841be4
+           (worktree lane of parent devin-d5e58cd3fe8b41a79e2534f1d62100d3)
+BASE:      wave1/integration @ 02672b72b (impl PR #162 head
+           af897e41c; merge-base = base tip -- the lane carries both
+           union merges itself, review head 39137806d = feat tip)
+BRANCH:    rev/w13-guest-oom (cut from origin/feat/w13-guest-oom;
+           zero kernel/src + shared/ bytes from this lane's commit --
+           review doc + own pin file + own sidecar + lib.rs admits +
+           TRACK-U row only)
+COMMITS:   this lane adds: docs/reviews/REVIEW_W13_GUEST_OOM.md,
+           kernel/tests/r01a-host/src/r_rev_w13_guest_oom.rs,
+           kernel/logs/solo-integration/rev-w13-guest-oom.cmd.txt;
+           lib.rs END decl + sorted MODS/ROWS admits;
+           TRACK-U END row | w13-guest-oom-rev | (576 -> 577)
+VERDICT:   REVISE - 0c/1M/2m/3n (F-W13GO-REV-1..6)
+SCOPE:     hostile, read-only on production + lane files; every
+           PR-162 claim re-derived from the fused head; every
+           verbatim log claim grepped against the committed
+           164,434-line m768 carrier log and the committed
+           210,921-line m512 panic log; every arithmetic claim
+           recomputed from the committed payload headers.
+
+EVIDENCE   vmm_smoke/src/boot/consumer.rs (:142 RAM_ALIGN 4MiB,
+           :152 GUEST_RAM_FLOOR 256MiB, :201-203 need=
+           max(pref+init_size,kernel_end)+initrd / ram_size=
+           max(ceil4M(need),floor) -- the only `let ram_size` in
+           the file); shared/src/syscall_abi.rs (:1502-1508
+           [u64;72] = 24..28+1040..1058+1065..1112, :1516
+           POOL_BYTES 288MiB); init/src/loader.rs (:2339-2345
+           pools 0..71 + child_base:512, :2417-2421 stale 84/3972
+           comment -- F-5, :2422-2425 stage_span 3888..3970);
+           vmm_smoke/src/main.rs (:342 GPA_BULK_BASE 0x4000_0000);
+           kernel/src/vm.rs (MAX_GMEM_MAPPINGS 192 + map_leaf err=
+           print); kernel/src/cap/space.rs (carve probe-and-stop);
+           kernel/src/arch/x86_64/vmx.rs (pd-ps leaf refused
+           print); kernel/src/syscall/mod.rs (OutOfMemory door
+           print); vmm_smoke/src/linux_leg.rs (:3433-3456 HALT arm
+           = census waypoint + continue, :3449 halt_streak>=48 the
+           only halt bound, :774-777 the documented w9 stack
+           hazard); tools/run-w3-linux-guest-r2.sh (:334 the real
+           terminal marker `[vmm_smoke] exiting; teardown via
+           SYS_PROCESS_EXIT`, :459-466 marker/sha recording);
+           kernel/logs/w13-guest-oom/carrier-release.host-smp1-
+           m768.log (164,434 lines exact; L11636 e820
+           0x100000-0xfffffff usable; L50180 Memory:
+           222196K/261756K available; L164414 Freeing unused
+           kernel image (initmem) memory: 2636K @867.456102;
+           L164430 w4 guest halt after exits=31760; L164432
+           #PF-EMERG; L164434 USERFAULT parking thread 7 -- last
+           line; 31,105 `VM-exit reason=0x1e` I/O-instruction
+           exits; ZERO deadlocked/ept-violation/carve-stopped/
+           zero-huge-fail/terminal-marker/w9-halt-census lines);
+           kernel/logs/w13-guest-oom/carrier-release.host-smp1-
+           m768.cmd.txt (iter1_log_sha256=064752d9.. does NOT
+           match the committed log's 6ee62d34..; marker=observed
+           + misses=0 + status=0 vs the artifact's marker-absent
+           USERFAULT tail; run5 vs the sidecar's run6;
+           timestamp_start==timestamp_end 01:30:51 -- F-1);
+           kernel/logs/w13-self-ipi/carrier-release.host-smp1-
+           m512.log (210,921 lines; panic at guest-t 248.121705;
+           2,385 untyped-failure lines ALL <=L5140; 0 ept
+           violations -- (a)+(c) inference holds).
+
+FINDINGS   F-W13GO-REV-1 (M): the committed run record never
+           pairs with the committed log -- sha mismatch
+           (064752d9 vs 6ee62d34), marker `observed` vs 0 hits,
+           run5 vs run6, start==end timestamps; a post-hoc
+           regenerated record.
+           F-2 (m): "designed HLT-exit stop" mischaracterizes the
+           tail -- the HALT arm is a census waypoint + continue
+           (bounds: 48-streak/SHUTDOWN/exit cap/wall); the true
+           tail is halt print -> PF-EMERG -> USERFAULT park of
+           thread 7 with zero w9 census lines; undisclosed
+           (sibling rev sidecars name their identical USERFAULT
+           tails).
+           F-3 (m): "~11k EPT-violation exits at gpa ~=
+           0x3f8xxxx-0x3fdxxxx" -- 0x1e is I/O instruction (EPT
+           violation is 0x30), live count 31,105, qual is the
+           port (0x3F8 COM1) not a gpa.
+           F-4 (n): literals -- 164,430->164,434 (wrong figure =
+           the halt print's own line number), pin header
+           2,386->2,385, stale "absent on wave1/integration"
+           footnote + commit-as-"blob", halt print mislabeled
+           "Terminal".
+           F-5 (n): the last stage_span re-aim comment claims
+           84/3972 (merge 0752d69ab estimate) under the union-2
+           re-measure; code + pins hold 82/3970.
+           F-6 (n): ~5k lines of rustfmt reflow across
+           kernel/src/{space,syscall/mod,vm}.rs ride ~20
+           semantic lines undisclosed in doc/sidecar/pins (the
+           SYS_CALL body-sha drift it caused is named only in
+           commit af897e41c).
+
+WHAT HOLDS Root cause evidence-cited and re-derived (need=
+           0x3199000 -> 52MiB on the committed payload); the
+           floor is genuinely end-to-end with zero stale
+           consumers; panic absent + boot reaches 867s vs the
+           former 248s; pool/budget/cap arithmetic closes
+           (858+121=979 caps, 62,810 pages, 288MiB pool,
+           ~4.5k<6,144 CDT); every union re-aim live-true
+           (stage_span 82/3970, loader 4_874, rows 576->577 on
+           this row, users 107); fetch-depth:0 + SYS_CALL sha
+           re-aims honest; kernel/src+shared touches individually
+           disclosed and necessary.
+
+EXPECTED-RED defect_M_w13go_rev1_carrier_record_pairs_log --
+           asserts recorded sha == artifact sha + marker
+           consistency + run-root pairing (red: sha 064752d9 !=
+           6ee62d34).
+           defect_m_w13go_rev2_halt_tail_honestly_recorded --
+           asserts the record names the USERFAULT tail and drops
+           the "designed HLT-exit stop" claim (red: neither doc
+           names it).
+           defect_m_w13go_rev3_io_exits_mislabeled -- asserts the
+           doc names the I/O-instruction class/port and not the
+           EPT-violation mislabel (red: doc carries it).
+           defect_n_w13go_rev4_record_literals -- asserts
+           164,434 + 2,385 + re-tensed ADR footnote (red:
+           164,430/2,386 stand).
+           defect_n_w13go_rev5_stage_span_comment_stale --
+           asserts the last comment names 82/3970 (red: 84/3972).
+           defect_n_w13go_rev6_reflow_undisclosed -- asserts the
+           lane record names the reflow scope (red: only the
+           commit message does).
+
+SIBLING DRIFT Census literals that go stale on this lane's own
+           +1 row are integrator-owned expected-red (merge-sweep
+           re-aims at fusion; observed at this review head):
+           - 130 TRACK-U `| ` census pins assert rows==576 while
+             the ledger reads 577 -- every tracker_census /
+             evidence_and_bookkeeping / census_cells_and_bookkeep-
+             ing / lane_bookkeeping_and_evidence_limits pin that
+             carries a live rows literal (sharedframe family
+             w2..w5, exp_irq, echo_bounds/envp_argc0/readback_r1,
+             ipc_fase*, uart16550 lanes, ...).
+           - 5 successor-position pins: r_ipc_fase1..4
+             bookkeeping_lane_row_docs_sidecar_and_sorted_inserts
+             ("this decl must be the lib.rs END row") displaced by
+             this lane's END decl, and r_w13_self_ipi::
+             evidence_and_bookkeeping ("w13 row is not the END
+             row") displaced by this lane's TRACK-U END row.
+           - 78 mutex-PoisonError cascades: sibling tests in the
+             same modules fail on a poisoned shared lock after
+             their census pin panics first -- collateral of the
+             drift above, not separate failures.
+           - users==107 -> 108 was re-aimed BY this lane (pin
+             file joins the central table; per-lane convention):
+             r_audit_merge{4,10,11,12,13,14} literals now 108
+             with `Re-aim (rev-w13-guest-oom): -> 108.
+             (absorbed: users, 107)` appended -- all six green.
+
+GATES      - cd /tmp && RUST_MIN_STACK=16777216 \
+             R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-rev-w13-guest-oom \
+             cargo test --manifest-path \
+             /home/ubuntu/repos/veridian-os-rev-w13-guest-oom/kernel/tests/r01a-host/Cargo.toml \
+             --lib -- --test-threads=1
+             -> pre-lane baseline 8269/0/19 (103.09s); post-lane
+             8066/219/19 = the 130+5+78 integrator-owned sibling
+             drift listed above + the 6 own defect pins; zero
+             other regressions.
+           - r_rev_w13_guest_oom alone: 10 green PASS, 6 defect_*
+             FAIL verbatim (expected-red).
+           - bash tools/check-abi-freeze.sh -> PASS
+           - cargo check -p vmm_smoke --target x86_64-unknown-none
+             -> clean
+           - rustfmt --check on touched files -> clean
