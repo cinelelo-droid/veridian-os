@@ -16798,50 +16798,6 @@ pub mod r_rev_w14_virtio_msix;
 // successor_admits hatch. /* Re-aim (corr-w14-virtio-msix): this
 // lane's END decl */
 pub mod r_corr_w14_virtio_msix;
-<<<<<<< HEAD
-
-// `r_ipc_fase6` -- lane ipc-fase6: IPC Fase 6 (doc-heavy, code-light)
-// -- priority-inheritance honesty + the CAP_SPACE decomposition
-// decision record. `pi-inheritance-order` is now documented
-// best-effort everywhere it is observable: an O(queue-length)
-// try_lock scan that any contended node aborts whole (even one the
-// walk would skip), per-node instant `effective_priority` reads with
-// bounded staleness (D4/D8), priority-only donation (D6,
-// SchedContext sole CPU-time authority), never a silent FIFO
-// degrade; the contract carries no hard-RT promise anywhere (audit
-// recorded). The CAP_SPACE no-decomposition decision is recorded
-// with its model-first revisit gate; MCS-style scheduling contexts
-// named for a separate ADR. Kernel/src edits are docstring-only.
-// ADR docs/adr/IPC-FASE6.md; contract Fase-6 dispositions; lane doc
-// docs/tracku/IPC_FASE6.md; sidecar
-// kernel/logs/solo-integration/ipc-fase6.cmd.txt.
-// Decl at END -- every prior END-reaching reader carries the
-// successor_admits hatch. /* Re-aim (ipc-fase6):
-// this lane's END decl */
-pub mod r_ipc_fase6;
-
-// `r_rev_ipc_fase6` -- lane ipc-fase6-rev: hostile independent
-// review of impl lane ipc-fase6 (`feat/ipc-fase6`, PR #178,
-// head b2f830bfe fused with wave1/integration). Verdict REVISE --
-// 0c/1M/2m/2n: the best-effort record understates the
-// try_lock-abort consequence (a contended scan reads as an empty
-// queue at every consult -- live peers stranded on the opposite
-// queue while the caller parks; the REPLY_RECV leg's miss arm
-// parks, not falls back), the would-block error name misspelled
-// on four surfaces and pinned verbatim, the model's
-// selection-order note overclaims the abort mechanics add no new
-// state, the peek_* docstrings missed the qualifier, the ADR
-// cites the wrong faithfulness-map line. Pins
-// kernel/tests/r01a-host/src/r_rev_ipc_fase6.rs; review doc
-// docs/reviews/REVIEW_IPC_FASE6.md; sidecar
-// kernel/logs/solo-integration/rev-ipc-fase6.cmd.txt.
-// Decl at END -- every prior END-reaching reader carries the
-// successor_admits hatch. /* Re-aim (rev-ipc-fase6):
-// this lane's END decl */
-pub mod r_rev_ipc_fase6;
-||||||| merged common ancestors
->>>>>>>>> Temporary merge branch 2
-=======
 
 // `r_ipc_fase6` -- lane ipc-fase6: IPC Fase 6 (doc-heavy, code-light)
 // -- priority-inheritance honesty + the CAP_SPACE decomposition
@@ -16902,4 +16858,3 @@ pub mod r_rev_ipc_fase6;
 // successor_admits hatch. /* Re-aim (corr-ipc-fase6):
 // this lane's END decl */
 pub mod r_corr_ipc_fase6;
->>>>>>> origin/corr/ipc-fase6

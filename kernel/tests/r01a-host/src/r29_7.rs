@@ -90,11 +90,15 @@ mod tests {
         // Count the call sites (the `.` prefix excludes the setter's
         // own `fn set_guest_efer(&mut self, …)` definition): the review
         // found 4 correct + 1 wrong; the fix leaves 5 known shapes and
-        // no others.
+        // no others. /* Re-aim (w16-svm-svme-choke): 5 -> 6 armed --
+        // the sreg_write CR-field arm gained `self.set_guest_efer(value)`
+        // (guest-EFER door writes funnel through the SVME choke point,
+        // which now ORs EFER_SVME on every write) */
         let callsites = svm.matches(".set_guest_efer(").count();
         let armed = svm.matches(".set_guest_efer(EFER_SVME)").count()
             + svm.matches(".set_guest_efer(self.msrs.efer|EFER_SVME)").count()
-            + svm.matches(".set_guest_efer(guest_efer)").count(); // host-inherited
+            + svm.matches(".set_guest_efer(guest_efer)").count() // host-inherited
+            + svm.matches(".set_guest_efer(value)").count(); /* Re-aim (w16-svm-svme-choke): the sreg_write funnel arm */
         assert_eq!(
             callsites, armed,
             "a new `set_guest_efer` call site appeared — audit it for \

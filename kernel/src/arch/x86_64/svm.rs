@@ -1120,8 +1120,17 @@ impl VmcbPage {
         self.write_u8(VMCB_SAVE_CPL, value)
     }
 
+    /// The single guest-EFER write choke point (APM Vol 2 §15.5.1):
+    /// VMRUN's guest-state consistency check requires `EFER.SVME = 1`,
+    /// so a VMCB with it clear exits `VMEXIT_INVALID` before the first
+    /// guest instruction. Every guest-EFER writer lands here (cold-boot
+    /// provisioning and the `SYS_VCPU_SREGS` door alike), so the bit
+    /// cannot be authored away — w16 carrier evidence (AMD/SVM): the
+    /// w4 flat-32 authoring door-writes `EFER=0` and every first
+    /// `VMRUN` bounced `SVM_EXIT_INVALID` at rip=0x100000
+    /// (guest_bytes=0) until the tight-loop bound fired.
     pub fn set_guest_efer(&mut self, value: u64) -> Result<(), SvmError> {
-        self.write_u64(VMCB_SAVE_EFER, value)
+        self.write_u64(VMCB_SAVE_EFER, value | EFER_SVME)
     }
 
     pub fn set_guest_rip(&mut self, value: u64) -> Result<(), SvmError> {
@@ -1329,7 +1338,11 @@ impl VmcbPage {
     }
 
     /// The write twin of `sreg_read` — `ar_to_attrib` drops bit16
-    /// (unusable) into the 16-bit VMCB `attrib` packing.
+    /// (unusable) into the 16-bit VMCB `attrib` packing. The CR-field
+    /// arm funnels guest-EFER writes through `set_guest_efer` so the
+    /// SVME choke point applies on this door path too (w16: the flat-32
+    /// authoring door-writes `EFER=0`, and a VMCB with SVME clear bounces
+    /// `VMEXIT_INVALID` before the first guest instruction).
     pub(crate) fn sreg_write(&mut self, idx: usize, value: u64) -> Result<(), SvmError> {
         match idx {
             0..=7 => self.write_u16(SREG_SEG_BLOCKS[idx], value as u16),
@@ -1344,6 +1357,7 @@ impl VmcbPage {
                     self.write_u32(block + 4, value as u32)
                 }
             }
+            39 => self.set_guest_efer(value),
             36..=39 => self.write_u64(SREG_CR_FIELDS[idx - 36], value),
             _ => Err(SvmError::VmcbOffsetOutOfRange(idx)),
         }

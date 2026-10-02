@@ -2250,6 +2250,25 @@ pub fn svm_exitcode_to_vmexit(record: &SvmExitRecord) -> VmExit {
     }
 }
 
+/// W16 (w16-svm-guest-run): the SVM twin of `vmxrun::exit_advances_rip`
+/// -- an intercepted instruction the domain fully emulated must retire,
+/// or the guest re-executes it at the same RIP forever (w16 carrier
+/// evidence, AMD nested-SVM: the flat-32 entry's first CPUID looped 4096
+/// identical exits at rip=0xacbf29 until the w9 tight-loop bound fired).
+/// Advance for the emulated-instruction classes only: CPUID, HLT, IOIO,
+/// MSR. Keep the guest RIP on the event-driven exits (INTR/VINTR/NMI --
+/// no guest instruction retired), the fault classes (NPF and the
+/// exception band -- the faulting instruction must re-run after the VMM
+/// services the GPA or the exception), SHUTDOWN, and every unallocated
+/// code: an unadvanced unknown is the bounded honest loop a caller can
+/// see, never silently skipped guest code.
+pub fn svm_exit_advances_rip(exitcode: u64) -> bool {
+    matches!(
+        exitcode,
+        VM_SVM_EXIT_CPUID | VM_SVM_EXIT_HLT | VM_SVM_EXIT_IOIO | VM_SVM_EXIT_MSR
+    )
+}
+
 // ─── Phase 41.2 (P41-R4, DQ-41-5): the VMX → `VmExit` decode model ───
 //
 // The `r29_4` shape verbatim on the other vendor: `VM_VMX_EXIT_REASON_*`
@@ -2664,6 +2683,14 @@ fn svm_vcpu_run(
         // V_IRQ so the next entry does not re-inject it.
         let _ = vmcb.set_int_vector(0);
         let _ = vmcb.set_int_control(0);
+    }
+    // W16 (w16-svm-guest-run): retire the emulated instruction the SVM
+    // twin of `vmxrun::exit_advances_rip` names -- `RIP := NRIP` (valid
+    // because the arm gates on `caps.features.nrips` first, P29-R5).
+    // Event-driven, fault-class, and unknown exits keep their RIP so the
+    // guest instruction re-runs after the domain services it.
+    if svm_exit_advances_rip(raw_exitcode) {
+        let _ = vmcb.set_guest_rip(record.nrip);
     }
     // A-36-1 (DQ-36-1(a)/DQ-36-2(a)): a kick latched mid-flight forced
     // this exit through the armed INTR intercept -- consume the flag and
