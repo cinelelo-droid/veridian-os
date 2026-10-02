@@ -94,7 +94,14 @@ EXPECTED-RED (drift classes, not regressions):
    unconditional shape the review rejected (F-1); red BY
    DESIGN on this branch. Fipped back only by integrator
    re-aim.
- - TRACK-U `| ` row census drift (rows now 644): sibling
+ - r_rev_w17_inject_starvation::tests::review_bookkeeping --
+   the sibling lane's frozen scope pin asserts zero
+   kernel/src|shared|tools|vmm_smoke bytes after its impl
+   head `794f28019`; this lane's linux_leg.rs fixes make it
+   red on any tree where a leg-touching lane lands after it
+   (red BY DESIGN on merged truth post
+   f86b3ae70/712de5d9f fusion).
+ - TRACK-U `| ` row census drift (rows now 648): sibling
    pins `r_corr_w12_pit_rtc::corr_bookkeeping`,
    `r_rev_w11_hpet_ioapic::rev_tracker_census_and_bookkeeping`,
    `r_rev_w9_native_halt_console::
@@ -104,7 +111,7 @@ EXPECTED-RED (drift classes, not regressions):
    increment of which is this lane's END row.
  - host-suite repo norm: ~418 pins red repo-wide at this
    head (pre-existing class; none of this lane's pins adds
-   to it beyond the two classes above).
+   to it beyond the classes above).
 
 GATES
  - cd /tmp && RUST_MIN_STACK=16777216
@@ -112,16 +119,41 @@ GATES
    <repo>/kernel/tests/r01a-host/Cargo.toml --lib
    -> 8521 passed; 418 failed; 19 ignored (EXPECTED-RED
    above; all 3 defect_*_w17pa_* pins ok, all rev green pins
-   ok, 7/7 r_corr_w17_producer_absence pins ok).
+   ok, 7/7 r_corr_w17_producer_absence pins ok; post-merge
+   w17 subset 44 passed / 2 expected-red).
  - bash tools/check-abi-freeze.sh -> PASS (zero kernel/src
    bytes on this lane).
  - cargo check -p vmm_smoke --target x86_64-unknown-none
-   -> clean.
+   -> clean (re-verified post-fusion: this lane's fixes
+   coexist with the sibling lane's starvation-fix bytes in
+   disjoint regions).
  - rustfmt +nightly-2026-09-02 --edition 2021 --check on
-   touched files -> own files clean; pre-existing lib.rs
-   drift left un-reformatted.
+   touched files -> own files clean; linux_leg.rs carries
+   ~115 pre-existing drift sites (never formatted -- a sweep
+   would churn every lane's pinned needles), my edited
+   regions verified drift-free; pre-existing lib.rs drift
+   left un-reformatted.
  - carrier run: tools/run-w3-linux-guest-r2.sh
    --linux-guest-carrier --cpu host --smp 1 --memory 768
    --release --log
    kernel/logs/corr-w17-producer-absence/
    carrier-release.host-smp1-m768.log
+   -> exit_status=0, marker_misses=0, terminal marker
+   observed, log sha256
+   53f9ebd28afcaf40ff7e334c684b2ad475c31b515365b144610fa2a8180cda28
+   (runner .cmd.txt beside it). Behavioral carrier off the
+   FINAL fused tree (post audit-merge-16 + w17-inject-
+   starvation impl/rev merges): 24 `w17 task pid=N tgid=N`
+   lines -- the split-field print live; `w15 done:
+   halt_entries=8440 wake_deliveries=8191 resumed_exits=8440
+   park_polls=385205 slot_drains=249` -- the sole surviving
+   drain arm drives the census (249) and the resume chain
+   closed (resumed == halted); `w4 run done: exits=14015
+   unsupported_msrs=0`; ZERO `invalid physical` / ioremap
+   WARN lines -- the original stale-RDX wedge class stays
+   absent under the corrected pair shape. The `w17 rodata
+   bound` arm did not reach its WARN bound this run (the
+   sibling lane's starvation fix changes the storm profile);
+   the run completed its program via the w4/w15 census tail.
+   One stale-ELF pre-merge run was discarded mid-flight;
+   this log is the only carrier artifact committed.
