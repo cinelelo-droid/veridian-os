@@ -11980,6 +11980,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w15_init_runs", /* Re-aim (rev-w15-init-runs): review pin mod admitted sorted */
         "r_rev_w15_net_bind", /* Re-aim (rev-w15-net-bind): review pin mod admitted sorted */
         "r_rev_w15_syscall_delivery", /* Re-aim (rev-w15-syscall-delivery): review pin mod admitted sorted */
+        "r_rev_w16_nohz_broadcast", /* Re-aim (rev-w16-nohz-broadcast): review pin mod admitted sorted */
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
         "r_s1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_s_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -12892,6 +12893,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w16-harness-m2 |", /* Re-aim (w16-harness-m2): this lane's ledger row admitted sorted */
         "| w16-hostbridge-regression |", /* Re-aim (w16-hostbridge-regression): this lane's ledger row admitted sorted */
         "| w16-nohz-broadcast |", /* Re-aim (w16-nohz-broadcast): this lane's ledger row admitted sorted */
+        "| w16-nohz-broadcast-rev |", /* Re-aim (rev-w16-nohz-broadcast): review ledger row admitted sorted */
         "| w14-virtio-msix |", /* Re-aim (w14-virtio-msix): lane ledger row admitted sorted */
         "| w14-virtio-msix-rev |", /* Re-aim (rev-w14-virtio-msix): review ledger row admitted sorted */
         "| w14-virtio-blk-e2e |", /* Re-aim (w14-virtio-blk-e2e): lane ledger row admitted sorted */
@@ -17712,3 +17714,30 @@ pub mod r_w16_doc_drift;
 // successor_admits hatch. /* Re-aim (w16-nohz-broadcast):
 // this lane's END decl */
 pub mod r_w16_nohz_broadcast;
+
+
+// `r_rev_w16_nohz_broadcast` -- lane rev-w16-nohz-broadcast:
+// the hostile independent review of w16-nohz-broadcast (PR
+// #214, impl d4f26eda0 merged at 7a6d7aa29). Verdict REVISE --
+// 0c/1M/1m/4n: every committed-log claim re-derives SOUND
+// (bound entry-fail tail verbatim, defer+arm mechanism, the
+// post-fix window exit + 3 EPT + re-hlt + window_exits=2
+// tail, the 5-pair TSCD producer-absence park, sha256-paired
+// logs, the single net-new r41_1 red). Findings: F-1 (M) a
+// vm_inject_interrupt commit unconditionally overwrites a
+// deferred staged_inject latch -- the eat-a-wake class
+// recreated at the commit door; F-2 (m) the window arm
+// certifies ext-int readiness only -- a deferred NMI under
+// blocked-by-NMI loops zero-progress exits; F-3..F-6 (n)
+// fail-open vmread defaults, the 26.6.1 cite naming the
+// semantics section for the 26.3.1.5 check, the superset
+// mask's over-covering comment, and the "retires the boundary
+// instruction" conflation. Pin file
+// kernel/tests/r01a-host/src/r_rev_w16_nohz_broadcast.rs;
+// review doc docs/reviews/REVIEW_W16_NOHZ_BROADCAST.md;
+// sidecar kernel/logs/solo-integration/
+// rev-w16-nohz-broadcast.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w16-nohz-broadcast):
+// this lane's END decl */
+pub mod r_rev_w16_nohz_broadcast;

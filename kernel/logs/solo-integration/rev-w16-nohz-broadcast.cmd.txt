@@ -1,0 +1,152 @@
+TIMESTAMP: 2026-10-02T11Z (UTC)
+RUNNER:    devin session devin-43a63db1795b4cf6a14b9890b2c1a35b
+           (worktree lane of parent devin-d5e58cd3fe8b41a79e2534f1d62100d3)
+BASE:      wave1/integration @ 7a6d7aa29 (the merge commit
+           "Merge feat/w16-nohz-broadcast into wave1 integration",
+           PR #214; impl head d4f26eda0 over f252f4e15 -- this
+           lane branches off the merge = the wave tip)
+BRANCH:    rev/w16-nohz-broadcast (base = merge commit
+           7a6d7aa29; this lane adds review files only)
+COMMITS:   this lane adds: docs/reviews/REVIEW_W16_NOHZ_BROADCAST.md,
+           kernel/tests/r01a-host/src/r_rev_w16_nohz_broadcast.rs,
+           kernel/logs/solo-integration/rev-w16-nohz-broadcast.cmd.txt;
+           lib.rs END decl + sorted MODS admit (after
+           r_rev_w15_syscall_delivery) + ROWS admit after the impl
+           row (pair-adjacent and sorted); TRACK-U END row
+           | w16-nohz-broadcast-rev | (628 -> 629). Zero
+           kernel/src + shared/ + vmm_smoke bytes; read-only on
+           production + lane files.
+VERDICT:   REVISE - 0c/1M/1m/4n (F-W16NB-REV-1..6)
+SCOPE:     hostile, read-only; every PR-214 claim re-derived
+           from committed artifacts: the bound tail verbatim
+           (w15 wake vec=0x20 src=4 entry=1 polls=1 ->
+           VM-exit reason=0x80000021 @rip=0xffffffff822b56cf ->
+           entry-fail image intst=0x1 -> w4 exit 15 p0=0x80000021
+           -> re-hlt reason=0xc @...56ce -> w15 park bound
+           2048/2049 -> halt_entries=2 wake_deliveries=1
+           resumed_exits=1; the unrelated :12068 kick-phase
+           80000021 artifact noted as honest context), the
+           inject mechanism (take pair + staged.or(pending)
+           arbitration, per-type deliverability masks, deferred
+           re-latch BEFORE any fallible vmwrite -- retry-safe,
+           bounded 8-line defer marker, per-entry CPU_BASED
+           bit-2 arm gated on caps.int_window off the proc
+           allowed-1 mask, zero ABI surface), the post-fix tail
+           verbatim (reason=0x7 window exit + w16 irq-window
+           exit census + three EPT at handler text + re-hlt +
+           w16 done: window_exits=2; zero 0x80000021), the
+           producer-absence park (five alternating w8 msr
+           w0x6e0 / w10 inject vec=0xec pairs, lvtt=0x400ec
+           pending=0 with the vacuous-but-present tmict/tmcct,
+           pit2/hpet/rtc/ioapic zeros -- the "no pending
+           deadline" claim IS supported by the latched-state
+           read), the one net-new red (sorted FAILED diff vs
+           base 3aa31a2de: exactly
+           r41_1::interrupt_window_is_svm_shaped, 450->451,
+           zero healed/collateral), zero production bytes, the
+           leg's census wiring (flap guard on 0x8000_0021
+           strictly before the p0==0x7 window arm, bounded
+           prints, done-line field).
+
+EVIDENCE   kernel/logs/w16-nohz-broadcast/carrier-bound-
+           quiet-halt.log committed (182,432 lines, sha256
+           98e2d51c... pairs iter1_log_sha256; marker_misses=0):
+           :182399 w15 wake vec=0x20 src=4 entry=1 polls=1;
+           :182403 reason=0x80000021 qual=0x0
+           rip=0xffffffff822b56cf; :182404 entry-fail image
+           efer=0xd01 entry=0x13fb intst=0x1; :182410 re-hlt
+           reason=0xc @...56ce; :182427 w15 done halt_entries=2
+           wake_deliveries=1 resumed_exits=1 park_polls=2049.
+           carrier-release.host-smp1-m768.log committed
+           (182,432 lines, sha256 9cb716e9...): 8x w16 inject
+           defer vec=0x40 window=true (bounded print exhausted
+           -- the wake's own defer silent); window exits
+           reason=0x7 @:76541 (rip=...83515ef0, census @exits=
+           12951) + :182387 (rip=...822b7249, @exits=34057);
+           wake commit :182383; EPT x3 @...812d885b/885e/888d;
+           re-hlt :182409; :182412 w4 run done exits=34061 (+1
+           vs bound = the window exit counted); :182426 w15
+           done identical; :182428 w16 done window_exits=2;
+           zero 0x80000021. TSCD: arms @99934/102069/102582/
+           147737/148632, deliveries @102062/102576/147730/
+           148625/149335, strict 1:1 alternation; :182370
+           w10 lapic lvtt=0x400ec svr=0x1ff tmict=0 tmcct=0
+           pending=0; :182382 w10 pit2 ch0_armed=0; :182413
+           w11 mmio_logs=48 hpet_fired=0 ioapic_delivered=1;
+           :182414 w12 pit_edges=0 rtc_fires=0. Code anchors:
+           vmxrun.rs:272-367 (take/or, ty table, 0x4824
+           deliverability, defer latch, restore-before-write,
+           W16_DEFER_SEEN bound, caps.int_window RMW on
+           0x4002, 0x4016/0x4018 after arm); vmx.rs:120/
+           364/1173 (const, field, allowed-1 read); vm.rs:
+           1358/1385 (unconditional pending_vector +
+           staged_inject writes); space.rs:11306-11366 (the
+           door); linux_leg.rs:4265-class (flap guard before
+           the window arm, bounded prints, done census).
+           Findings: F-1 (M) the door clobbers a latched defer
+           silently -- both latches rewritten per commit, the
+           producer debited behind is_ok(); F-2 (m) the arm
+           certifies ext-int readiness only -- a deferred NMI
+           under bit3 loops zero-progress window exits to the
+           park bound; F-3 (n) both vmread reads fail open on
+           unwrap_or(0); F-4 (n) docs pin the refusal to SDM
+           26.6.1 -- the check lives in 26.3.1.5; F-5 (n)
+           intst & 0b0111 == 0 is a superset the comment
+           over-covers ("reject every injected event");
+           F-6 (n) "it retires the boundary instruction" fuses
+           the shadowed hlt (exited unretired) with the
+           boundary instruction the exit reports (unexecuted).
+
+GATES:     cd /tmp && RUST_MIN_STACK=16777216
+           R01A_HOST_REPO_ROOT=<repo> cargo test --manifest-path
+           <repo>/kernel/tests/r01a-host/Cargo.toml --lib
+           -- baseline (merge tip 7a6d7aa29): 8336 passed /
+             451 FAILED (expected-red norm);
+           -- this lane: 8345 passed / 457 FAILED; the sorted
+             FAILED diff vs the merge-tip baseline (451) is
+             exactly the 6 defect_*_w16nb_rev* pins
+             (expected-red) -- zero healed, zero collateral,
+             r_w16_nohz_broadcast::* stays green via the
+             successor_admits hatches. Own-pin filtered run:
+             9 passed / 6 FAILED, the failures all named
+             defect pins carrying their correct-state
+             messages.
+           bash tools/check-abi-freeze.sh: PASS (bound proof @
+           c6a079d557d3; amendment-backed drift 18 rows / 2
+           markers; frozen surface identical).
+           cargo check -p vmm_smoke --target x86_64-unknown-none:
+           PASS (nightly-2026-09-02).
+           rustfmt +nightly-2026-09-02 --edition 2021 on
+           r_rev_w16_nohz_broadcast.rs: clean.
+           US-ASCII: review doc + pin file + this sidecar clean;
+           TRACK-U row uses the ledger's own title convention.
+           (The pin file deliberately carries no census-literal
+           strings -- zero sibling re-aims.)
+
+EXPECTED-RED (classified, not chased):
+           - the ~430-pin census-literal drift class pre-existing
+             at tip (row/loc/user recounts, frozen TRACK-U
+             literals, loader arms) -- integrator-owned.
+           - this lane's +1 TRACK-U row keeps the already-red
+             audit rows-count pins (merge10: 576, merge14: 622)
+             in the same expected-red class -- 623 expected
+             behind the hatch for merge14.
+           - `r_w16_nohz_broadcast::*` stays green at this head
+             (the impl's bookkeeping accepts successor rows via
+             successor_admits; its census pins count lane files,
+             and this lane adds only a review pin file).
+           - this file joins no census table (no current_value /
+             expected_count / expected_str_len /
+             SUCCESSORS_SIZES literal) -> zero sibling re-aims.
+           - the 6 `defect_*_w16nb_rev*` pins assert the CORRECT
+             state: red now by construction, green only when a
+             corr lane lands the named fix -- zero downstream
+             edits to review files.
+
+TAIL:      test r_wave5_corr::tests::kernel_src_recount_at_lane_truth ... FAILED
+           test r_wave_a_c6::tests::init_src_file_set_and_loc_final ... FAILED
+           test result: FAILED. 8345 passed; 457 failed; 19 ignored;
+           0 measured; 0 filtered out; finished in ~13s
+           (r_rev_w16_nohz_broadcast filtered run: 9 passed;
+           the 6 defect_*_w16nb_rev* pins failed with their named
+           correct-state messages -- expected-red)
