@@ -12157,6 +12157,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w16_intx_isr", /* Re-aim (w16-intx-isr): this lane's pin mod admitted sorted */
         "r_w16_nohz_broadcast", /* Re-aim (w16-nohz-broadcast): this lane's pin mod admitted sorted */
         "r_w16_unsafe_docs", /* Re-aim (w16-unsafe-docs): this lane's pin mod admitted sorted */
+        "r_w16_pf_delivery", /* Re-aim (w16-pf-delivery): this lane's pin mod admitted sorted */
         "r_w14_virtio_msix", /* Re-aim (w14-virtio-msix): lane pin mod admitted sorted */
         "r_w14_virtio_blk_e2e", /* Re-aim (w14-virtio-blk-e2e): lane pin mod admitted sorted */
         "r_w1_dma_unmap_tcg", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-dma-unmap-tcg): this lane's pin mod admitted sorted */
@@ -12910,6 +12911,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w16-nohz-broadcast |", /* Re-aim (w16-nohz-broadcast): this lane's ledger row admitted sorted */
         "| w16-nohz-broadcast-rev |", /* Re-aim (rev-w16-nohz-broadcast): review ledger row admitted sorted */
         "| w16-unsafe-docs |", /* Re-aim (w16-unsafe-docs): this lane's ledger row admitted sorted */
+        "| w16-pf-delivery |", /* Re-aim (w16-pf-delivery): this lane's ledger row admitted sorted */
         "| w14-virtio-msix |", /* Re-aim (w14-virtio-msix): lane ledger row admitted sorted */
         "| w14-virtio-msix-rev |", /* Re-aim (rev-w14-virtio-msix): review ledger row admitted sorted */
         "| w14-virtio-blk-e2e |", /* Re-aim (w14-virtio-blk-e2e): lane ledger row admitted sorted */
@@ -17695,8 +17697,6 @@ pub mod r_w16_hostbridge_regression;
 // successor_admits hatch. /* Re-aim (w16-doc-drift):
 // this lane's END decl */
 pub mod r_w16_doc_drift;
-
-
 // `r_w16_nohz_broadcast` -- lane w16-nohz-broadcast: the
 // committed wake that died in VM-entry. The guest parked in
 // `pv_native_safe_halt` mid-initcall (`sti; hlt`); the
@@ -17713,12 +17713,8 @@ pub mod r_w16_doc_drift;
 // kernel/tests/r01a-host/src/r_w16_nohz_broadcast.rs; ADR
 // docs/adr/W16_NOHZ_BROADCAST.md; sidecar
 // kernel/logs/solo-integration/w16-nohz-broadcast.cmd.txt.
-// Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* Re-aim (w16-nohz-broadcast):
-// this lane's END decl */
 pub mod r_w16_nohz_broadcast;
-
-
 // `r_rev_w16_nohz_broadcast` -- lane rev-w16-nohz-broadcast:
 // the hostile independent review of w16-nohz-broadcast (PR
 // #214, impl d4f26eda0 merged at 7a6d7aa29). Verdict REVISE --
@@ -17740,12 +17736,8 @@ pub mod r_w16_nohz_broadcast;
 // review doc docs/reviews/REVIEW_W16_NOHZ_BROADCAST.md;
 // sidecar kernel/logs/solo-integration/
 // rev-w16-nohz-broadcast.cmd.txt.
-// Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* Re-aim (rev-w16-nohz-broadcast):
-// this lane's END decl */
 pub mod r_rev_w16_nohz_broadcast;
-
-
 // `r_w16_intx_isr` -- lane w16-intx-isr: the legacy-INTx
 // line-to-guest-ISR chain proven end to end. The nohz sibling
 // fixed the door; this lane owns the producer and the
@@ -17767,11 +17759,8 @@ pub mod r_rev_w16_nohz_broadcast;
 // file kernel/tests/r01a-host/src/r_w16_intx_isr.rs; lane doc
 // docs/tracku/W16_INTX_ISR.md; sidecar
 // kernel/logs/solo-integration/w16-intx-isr.cmd.txt.
-// Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* Re-aim (w16-intx-isr):
-// this lane's END decl */
 pub mod r_w16_intx_isr;
-
 // `r_corr_w16_nohz_broadcast` -- lane corr-w16-nohz-broadcast:
 // the corrective lane closing all six findings of
 // rev-w16-nohz-broadcast (REVIEW_W16_NOHZ_BROADCAST.md, REVISE
@@ -17789,9 +17778,7 @@ pub mod r_w16_intx_isr;
 // kernel/tests/r01a-host/src/r_corr_w16_nohz_broadcast.rs; corr
 // doc docs/tracku/W16_NOHZ_BROADCAST_CORR.md; sidecar
 // kernel/logs/solo-integration/corr-w16-nohz-broadcast.cmd.txt.
-// Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* Re-aim (corr-w16-nohz-broadcast):
-// this lane's END decl */
 pub mod r_corr_w16_nohz_broadcast;
 // successor_admits hatch. /* Re-aim (sweep-w16-census):
 pub mod r_sweep_w16_census;
@@ -17822,9 +17809,7 @@ pub mod r_sweep_w16_census;
 // kernel/logs/solo-integration/rev-w16-intx-isr.cmd.txt.
 // successor_admits hatch. /* Re-aim (rev-w16-intx-isr):
 pub mod r_rev_w16_intx_isr;
-// Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* Re-aim (audit-merge-15-w1):
-// this lane's END decl */
 pub mod r_audit_merge15_w1;
 // `r_corr_w16_intx_isr` -- lane corr-w16-intx-isr: closes all
 // six findings of rev-w16-intx-isr (REVIEW_W16_INTX_ISR.md).
@@ -17861,7 +17846,23 @@ pub mod r_corr_w16_intx_isr;
 // kernel/tests/r01a-host/src/r_w16_unsafe_docs.rs; lane doc
 // docs/tracku/W16_UNSAFE_DOCS.md; sidecar
 // kernel/logs/solo-integration/w16-unsafe-docs.cmd.txt.
-// Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* Re-aim (w16-unsafe-docs):
-// this lane's END decl */
 pub mod r_w16_unsafe_docs;
+// `r_w16_pf_delivery` -- lane w16-pf-delivery: controlled
+// recoverable page-fault delivery into guest userspace end to end
+// under the VMX leg (VM-exit #PF -> inject door -> guest IDT #PF
+// entry with correct CR2 + error code -> guest resolves and
+// continues; no double fault, no triple). Closes four mechanical
+// gaps: the CR2 shadow (`reported_pf_qual` restored inside the
+// interrupts-off entry window), the SDM error-code bit-11 rule
+// (code pinned at commit on the staged head via
+// `staged_inject_code` and carried per-element on
+// `staged_inject_tail: Vec<(u8, Option<u32>), 4>`), the
+// exception-ahead-of-async consume ordering, and the halted-guest
+// block-by-STI swallow (gate keys `last_exit_hlt` since 0x4826
+// reads ACTIVE post-HLT). Pin file
+// kernel/tests/r01a-host/src/r_w16_pf_delivery.rs; lane doc
+// docs/tracku/W16_PF_DELIVERY.md; sidecar
+// kernel/logs/solo-integration/w16-pf-delivery.cmd.txt.
+// successor_admits hatch. /* Re-aim (w16-pf-delivery):
+pub mod r_w16_pf_delivery;

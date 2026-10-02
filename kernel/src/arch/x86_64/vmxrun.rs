@@ -268,10 +268,51 @@ pub(crate) fn vcpu_run(
     // F-W10GT-REV-3 (corr-w10-guest-tick): a reflected exception's
     // error code rides `reported_exception` — intr-info bit 11 marks
     // error-code delivery (HW-exception type only), 0x4018 the write.
+    // W16 (pf-delivery) delivery order: door calls landing in one leg
+    // iteration can outnumber the single head slot, so the tail queue
+    // (`staged_inject_tail`) preserves them -- but an exception reflect
+    // is synchronous to the trapping instruction, while an armed
+    // external interrupt is async. Real hardware takes the exception
+    // first regardless of commit order, so the head promotes any
+    // queued exception ahead of an armed async event.
     let (inject_vector, exc) = unsafe {
         let staged = (*vcpu).staged_inject.take();
+        let mut head_code = if staged.is_some() {
+            (*vcpu).staged_inject_code.take()
+        } else {
+            None
+        };
         let pending = (*vm).irq_injection.pending_vector.take();
-        (staged.or(pending), (*vcpu).reported_exception.take())
+        let mut head = staged.or(pending);
+        if head.is_none() {
+            if let Some(next) = (*vcpu).staged_inject_tail.first().copied() {
+                let _ = (*vcpu).staged_inject_tail.remove(0);
+                head = Some(next.0);
+                head_code = next.1;
+            }
+        }
+        if let Some(h) = head {
+            if h >= 32 {
+                if let Some(pos) = (*vcpu).staged_inject_tail.iter().position(|(v, _)| *v < 32) {
+                    let ahead = (*vcpu).staged_inject_tail.remove(pos);
+                    let _ = (*vcpu).staged_inject_tail.insert(0, (h, None));
+                    head = Some(ahead.0);
+                    head_code = ahead.1;
+                }
+            }
+        }
+        // The error-code pairing survives while its vector is still
+        // queued: `reported_exception` is only consumed when it will
+        // actually be paired this entry -- a queued reflect's code
+        // rides the tail element itself (an interleaved non-Exception
+        // exit clears the report), so a deferred #PF still arrives
+        // with the error-code bit VM-entry requires.
+        let exc = match ((*vcpu).reported_exception, head) {
+            (Some((v, _)), Some(hv)) if v == hv => (*vcpu).reported_exception.take(),
+            _ => None,
+        }
+        .or_else(|| head.map(|hv| (hv, head_code)));
+        (head, exc)
     };
     // W16 (nohz-broadcast): VM-entry rejects a vectoring event while
     // guest interruptibility blocks it -- the rejection is the guest
@@ -305,22 +346,111 @@ pub(crate) fn vcpu_run(
             // here) encodes HW-exception; vector 2 stays NMI (not
             // IF-maskable — a guest parked IF=0 awaiting an ICR
             // self-NMI would deadlock under ext-int staging).
-            let ty = if vector == 2 { 2u64 } else if vector < 32 { 3 } else { 0 };
+            let ty = if vector == 2 {
+                2u64
+            } else if vector < 32 {
+                3
+            } else {
+                0
+            };
             let code = exc.and_then(|(v, c)| if v == vector { c } else { None });
-            // VMCS_GUEST_INTERRUPTIBILITY = 0x4824 (module-private in
-            // vmx.rs); RFLAGS rides the regs image already applied
-            // for this entry.
-            // F-W16NB-REV-3: a failed vmread fails CLOSED -- all-ones
-            // reads every block bit set, so the vector defers and
-            // retries next entry instead of injecting into a
-            // possibly-blocked guest (the defect's own lost-vector
-            // shape).
-            // SAFETY: callee contract -- executing in VMX operation with a current VMCS.
-            let intst = unsafe { vmx::vmread_field(0x4824) }.unwrap_or(u64::MAX);
-            let deliverable = intst & 0b0111 == 0
-                && (ty != 2 || intst & 0b1000 == 0)
-                && (ty != 0 || regs.rflags & 0x200 != 0);
-            if deliverable {
+            // W16 union (merge pf-delivery x corr-nohz-broadcast): three
+            // shapes preserved.
+            //   ext-int: pf's halt-swallow (a halted `sti;hlt` site reads a
+            //     stale block-by-STI shadow that swallows the wake; clear
+            //     it, and only on a good read -- u64::MAX is the
+            //     F-W16NB-REV-3 fail-closed value, never a real shadow to
+            //     clear), then the nohz deliverability gate (clean
+            //     interruptibility + RFLAGS.IF). A running guest's real
+            //     block re-queues on the pf tail for the next consume
+            //     pass (window-exit armed to pull the boundary exit
+            //     forward); a still-blocked halted guest takes the nohz
+            //     staged park instead. Both defer channels are exclusive
+            //     -- a vector never lives in two places.
+            //   NMI: not IF-maskable, but blocked-by-NMI defers -- staged
+            //     UNARMED (the window exit certifies ext-int readiness
+            //     only, F-W16NB-REV-2).
+            //   exceptions: pf's unconditional delivery with the SDM
+            //     26.2.1.3 code pairing (event injection of a hardware
+            //     exception is not interruptibility-blocked; bit11 rides
+            //     `code.is_some()`).
+            if ty == 0 {
+                // VMCS_GUEST_INTERRUPTIBILITY = 0x4824 (module-private in
+                // vmx.rs); RFLAGS rides the regs image already applied.
+                // F-W16NB-REV-3: the read fails CLOSED -- u64::MAX has
+                // every block bit set, so a phantom read defers.
+                let guest_intst = unsafe { vmx::vmread_field(0x4824) }.unwrap_or(u64::MAX);
+                // W16 (pf-delivery): the halted edge comes from the
+                // recorded exit kind -- the VMCS activity field reads
+                // ACTIVE after a HLT exit, so 0x4826 cannot tell a parked
+                // guest.
+                let halted = unsafe { (*vcpu).last_exit_hlt };
+                let mut intst = guest_intst;
+                if halted && guest_intst & 0xf != 0 {
+                    // W16 (pf-delivery) halt-swallow: a halted `sti;hlt`
+                    // site reports a stale block-by-STI shadow that
+                    // swallows the wake -- clear it. Only a real shadow
+                    // clears: u64::MAX is the fail-closed phantom, not a
+                    // block state to lift (acting on it would fabricate
+                    // a deliverable image).
+                    if guest_intst != u64::MAX {
+                        unsafe {
+                            let _ = vmx::vmwrite_field(0x4824, guest_intst & !0xf);
+                        }
+                        intst = guest_intst & !0xf;
+                    }
+                }
+                // corr-nohz deliverability gate (SDM 26.6.1 superset):
+                // clean interruptibility bits + RFLAGS.IF.
+                let deliverable = intst & 0b0111 == 0 && regs.rflags & 0x200 != 0;
+                if deliverable {
+                    ((vector as u64) | (ty << 8) | (1u64 << 31), 0)
+                } else if !halted && guest_intst & 0xf != 0 {
+                    // W16 (pf-delivery): a running guest's real block
+                    // re-queues to the tail -- the consume pass promotes
+                    // it at the next entry, and the window-exit arm pulls
+                    // that boundary exit forward. The tail and the staged
+                    // park are exclusive defer channels -- a vector never
+                    // lives in two places.
+                    unsafe {
+                        let _ = (*vcpu).staged_inject_tail.push((vector, None));
+                    }
+                    deferred_ext = ty == 0 && intst & 0b0100 == 0;
+                    static W16_DEFERRED: core::sync::atomic::AtomicU64 =
+                        core::sync::atomic::AtomicU64::new(0);
+                    let n =
+                        W16_DEFERRED.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+                    if n < 400 {
+                        crate::serial_println!(
+                            "[HYP] w16 def vec={:#x} intst={:#x} hlt={} rip={:#x}",
+                            vector,
+                            intst,
+                            halted as u64,
+                            unsafe { vmx::vmread_field(0x681E) }.unwrap_or(0)
+                        );
+                    }
+                    (0, 0)
+                } else {
+                    // nohz park slot: halted-and-still-blocked (a `cli;hlt`
+                    // class guest), a running guest masked on IF alone, or
+                    // the fail-closed phantom -- stage the vector and arm
+                    // the window on the same SDM rule.
+                    deferred_ext = ty == 0 && intst & 0b0100 == 0;
+                    deferred_vector = Some(vector);
+                    (0, 0)
+                }
+            } else if ty == 2 {
+                // NMI: not IF-maskable, but a blocked-by-NMI shadow defers
+                // -- staged UNARMED (the window exit certifies ext-int
+                // readiness only, F-W16NB-REV-2).
+                let intst = unsafe { vmx::vmread_field(0x4824) }.unwrap_or(u64::MAX);
+                if intst & 0b1111 != 0 {
+                    deferred_vector = Some(vector);
+                    (0, 0)
+                } else {
+                    ((vector as u64) | (ty << 8) | (1u64 << 31), 0)
+                }
+            } else {
                 (
                     (vector as u64)
                         | (ty << 8)
@@ -328,20 +458,6 @@ pub(crate) fn vcpu_run(
                         | (1u64 << 31),
                     code.map_or(0, u64::from),
                 )
-            } else {
-                // F-W16NB-REV-2: the window-exit arm certifies only
-                // ext-int readiness (RFLAGS.IF + no STI/MOV-SS block)
-                // -- arm it for a deferred external interrupt whose
-                // remaining blocker it can actually wake on. An NMI
-                // under blocked-by-NMI, an exception, or an ext-int
-                // under blocked-by-SMI (bit 2 sits in the entry check
-                // but not the window-exit readiness) stays latched
-                // unarmed and retries on the next natural exit; an
-                // armed loop there would run zero-progress exits to
-                // the leg's park bound.
-                deferred_ext = ty == 0 && intst & 0b0100 == 0;
-                deferred_vector = Some(vector);
-                (0, 0)
             }
         }
         None => (0, 0),
@@ -395,15 +511,42 @@ pub(crate) fn vcpu_run(
         vmx::vmwrite_field(0x4018, exc_code)
             .map_err(|e| vmx_err_to_vmm(e, "entry exc error code failed"))?;
     }
+    // W16 (pf-delivery): delivery-side census -- commits print in the
+    // leg but the armed event itself was invisible; name the first 64
+    // events the entry actually writes so a dropped/deferred inject
+    // shows in the record instead of being inferred.
+    if intr_info & (1 << 31) != 0 {
+        static W16_DELIVERED: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+        let n = W16_DELIVERED.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+        if n < 64 {
+            crate::serial_println!(
+                "[HYP] w16 del vec={:#x} ty={} rip={:#x}",
+                intr_info & 0xff,
+                (intr_info >> 8) & 7,
+                unsafe { vmx::vmread_field(0x681E) }.unwrap_or(0)
+            );
+        }
+    }
 
     crate::serial_println!(
         "[HYP] VM-entry {} phys={:#x}",
         if first_entry { "vmlaunch" } else { "vmresume" },
         vmcs.phys().as_u64()
     );
+    // W16 (pf-delivery): the guest CR2 shadow -- CR2 has no VMCS
+    // field, so the register is host-owned for the whole exit->entry
+    // span (the syscall return, the leg's userspace turn, and this
+    // entry path's own fault surface can all clobber it). Restore the
+    // stashed qualification inside the interrupts-off window so the
+    // delivered/re-delivered #PF -- and any in-handler continuation
+    // entry -- lands with guest CR2 intact.
+    let guest_cr2 = unsafe { (*vcpu).reported_pf_qual };
     let status = if first_entry {
         // SAFETY: callee contract -- `vmlaunch_entry` asm entry; `frame` names the live exit image.
         crate::arch::x86_64::interrupts::without_interrupts(|| unsafe {
+            if let Some(cr2) = guest_cr2 {
+                vmx::write_cr2(cr2);
+            }
             vmx::vmlaunch_entry(&regs.frame)
         })
     } else {
@@ -413,6 +556,9 @@ pub(crate) fn vcpu_run(
         // VMCS-resident GPR state.
         // SAFETY: callee contract -- `vmresume_entry` asm entry; `frame` names the live exit image.
         crate::arch::x86_64::interrupts::without_interrupts(|| unsafe {
+            if let Some(cr2) = guest_cr2 {
+                vmx::write_cr2(cr2);
+            }
             vmx::vmresume_entry(&regs.frame)
         })
     };
@@ -424,6 +570,33 @@ pub(crate) fn vcpu_run(
             "[HYP] VM-entry failed phys={:#x} vm_instruction_error={:#x}",
             vmcs.phys().as_u64(),
             error
+        );
+        // W16 (pf-delivery): an invalid-control-field entry failure
+        // (error 7) names a write this run path just made -- dump the
+        // event-delivery + entry-control surfaces so the bad field is
+        // evidence, not a guess.
+        let rd = |f: u64| unsafe { vmx::vmread_field(f) }.unwrap_or(0xffff_ffff_ffff_ffff);
+        crate::serial_println!(
+            "[HYP] entry-fail ctl: ii={:#x} ec={:#x} intst={:#x} act={:#x} pdbg={:#x} proc={:#x} proc2={:#x} bmp={:#x} ent={:#x} ptm={:#x} msl={:#x}",
+            rd(0x4016),
+            rd(0x4018),
+            rd(0x4824),
+            rd(0x4826),
+            rd(0x6322),
+            rd(0x4002),
+            rd(0x401E),
+            rd(0x4004),
+            rd(0x4012),
+            rd(0x482E),
+            rd(0x4014),
+        );
+        crate::serial_println!(
+            "[HYP] entry-fail gst: rip={:#x} rsp={:#x} rfl={:#x} efer={:#x} dbg={:#x}",
+            rd(0x681E),
+            rd(0x681C),
+            rd(0x6820),
+            rd(0x2806),
+            rd(0x2802),
         );
         return Err(VmmError::ProbeFailed("vmx entry failed"));
     }
@@ -626,7 +799,16 @@ pub(crate) fn vcpu_run(
         rdx: frame.rdx,
         vector: 0,
     };
-    Ok(crate::vm::vmx_exit_reason_to_vmexit(&record))
+    // W16 (pf-delivery): a trapped #PF's qualification IS the
+    // faulting linear address -- the value hardware wrote to guest
+    // CR2 at fault time. Shadow it on the vCPU so the next entry can
+    // restore CR2 (host-owned between exits) before the guest's #PF
+    // handler reads it.
+    let exit = crate::vm::vmx_exit_reason_to_vmexit(&record);
+    if let VmExit::Exception { vector: 14, .. } = exit {
+        unsafe { (*vcpu).reported_pf_qual = Some(record.qualification) };
+    }
+    Ok(exit)
 }
 
 /// W9 (native-halt-console): whether a basic exit reason names an

@@ -12,7 +12,29 @@ mount -t proc proc /proc 2>/dev/null || true
 mount -t sysfs sysfs /sys 2>/dev/null || true
 mount -t tmpfs tmpfs /tmp 2>/dev/null || true
 
+# w16-pf-delivery: devtmpfs is optional on this carrier's defconfig
+# boot -- mknod the nodes the lane's evidence writes through so a
+# missing devtmpfs cannot silently eat them.
+[ -c /dev/console ] || mknod /dev/console c 5 1 2>/dev/null || true
+[ -c /dev/ttyS0 ] || mknod /dev/ttyS0 c 4 64 2>/dev/null || true
+[ -c /dev/kmsg ] || mknod /dev/kmsg c 1 11 2>/dev/null || true
+
 echo "veridian-ldd guest: /init reached (tools/linux-guest r38-6)" > /dev/console
+echo "veridian-ldd guest: /init reached (tools/linux-guest r38-6)" > /dev/ttyS0
+echo "veridian-ldd guest: /init reached (tools/linux-guest r38-6)" > /dev/kmsg
+
+# w16-pf-delivery: run the controlled #PF probe only when the loader's
+# cmdline carries `pfprobe` -- other lanes' payloads share this init
+# and must keep their unchanged boot shape.
+if grep -qw pfprobe /proc/cmdline 2>/dev/null && [ -x /usr/bin/pf-probe ]; then
+    echo "veridian-ldd guest: w16 pfprobe cmdline gate hit" > /dev/console
+    echo "veridian-ldd guest: w16 pfprobe cmdline gate hit" > /dev/ttyS0
+    echo "veridian-ldd guest: w16 pfprobe cmdline gate hit" > /dev/kmsg
+    /usr/bin/pf-probe > /dev/console 2>&1
+    echo "veridian-ldd guest: w16 pfprobe rc=$?" > /dev/console
+    echo "veridian-ldd guest: w16 pfprobe rc=$?" > /dev/ttyS0
+    echo "veridian-ldd guest: w16 pfprobe rc=$?" > /dev/kmsg
+fi
 
 exec /bin/sh < /dev/console > /dev/console 2>&1
 

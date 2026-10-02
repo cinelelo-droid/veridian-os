@@ -1,0 +1,177 @@
+TIMESTAMP: 2026-10-02T13:20Z
+RUNNER:    tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+           --cpu host --smp 1 --memory 768 --release --timeout 720
+           --run-root /tmp/w16-run22
+           --log kernel/logs/w16-pf-delivery/carrier-release.host-smp1-m768.log
+           (nested VMX KVM-Intel, /dev/kvm; the canonical log is
+           37,745 lines, sha256
+           b985ebbbb68e15fa0f790d8b5f4d697dff5e3b8db785a8961a7c0b6c175d3158;
+           cmd.txt written alongside by the runner)
+BASE:      origin/wave1/integration e010e66e5 (branch cut clean at
+           the integration tip; no fuse needed)
+BRANCH:    feat/w16-pf-delivery
+PR:        base wave1/integration, title `w16-pf-delivery`
+VERDICT:   DONE -- controlled recoverable page fault in guest
+           USERSPACE delivered end to end: `VM-exit #PF -> inject
+           door -> guest IDT #PF entry with correct CR2 + error
+           code -> guest resolves and CONTINUES`. No `w4 exception
+           vector=0x8` (#DF) and no triple fault in the canonical
+           log. The pf-probe static binary announces each VA on COM1
+           (ioperm+outb -- the guest userspace tty TX path never
+           reaches the leg; named bound below) and the log pairs
+           every announce with its exit qualification:
+             touch va=0x7f1b2b30a000 -> qual=0x7f1b2b30a000 -> touched wr
+             read  va=0x7f1b2b30b000 -> qual=0x7f1b2b30b000 -> touch2
+             touch2 va=0x7f1b2b30c000 -> qual=0x7f1b2b30c000 -> touched wr2
+             -> sink=0 -> continued
+           Ring-3 demand faults everywhere else ride the same door
+           (`w16 pfd ... cpl=3 err=0x14/0x6/0x4` + `w16 inj v=0xe`
+           + `w16 del vec=0xe ty=3` triples, bounded prints).
+CLOSED GAPS (four, all mechanical):
+           (1) CR2 shadow -- CR2 has no VMCS field; the register is
+               host-owned across the whole exit->entry span and the
+               leg's own fault surface clobbered it.
+               `VcpuObject.reported_pf_qual` stashes the exit
+               qualification at decode; the entry arm restores it
+               with `vmx::write_cr2` inside the `without_interrupts`
+               window on both vmlaunch and vmresume.
+           (2) SDM error-code rule -- vectors
+               {8,10,11,12,13,14,17,21} require intr-info bit11 or
+               VM-entry fails `vm_instruction_error=0x7` (observed
+               verbatim on early runs: `ii=0x8000030e ec=0x0`). The
+               code died in two places: the tail carried bare
+               vectors (an interleaved non-Exception exit clears
+               `reported_exception`), and the staged head never
+               captured its code. `staged_inject_tail` is now
+               `heapless::Vec<(u8, Option<u32>), 4>` and
+               `staged_inject_code: Option<u32>` pins the head's
+               code at commit inside `inject_interrupt_vcpu`
+               (both ModelOnly and Vmx doors).
+           (3) Exception ordering -- real hardware takes a queued
+               exception ahead of an armed async event regardless
+               of commit order; the consume path promotes a tail
+               exception (`<32`) in front of an armed ext-int head.
+           (4) Halt swallow -- an ext-int injected at a halted
+               `sti;hlt` site dies in the block-by-STI shadow
+               (0x4824 bit0 persists in the halted VMCS;
+               GUEST_ACTIVITY_STATE 0x4826 reads ACTIVE after the
+               HLT exit so it cannot key the gate). The entry keys
+               on the new `last_exit_hlt` latch and clears intst
+               bits 0..3 before arming -- 255 resumed wakes
+               delivered. A *running* guest's blocking shadow
+               re-queues to the tail (`w16 def` census, bounded
+               400); exceptions/NMIs skip the gate.
+           Census: `w16 del vec=` entry-side (bounded 64),
+           `w16 pfd`/`w16 inj` leg-side (bounded 48),
+           `w16 done: pf_exits=` close.
+PARKED:    (verbatim, next bounds)
+           - Three `reason=0x80000021` invalid-guest-state entry
+             bounces observed (one at `rip=0x1000` early boot, three
+             retries at `rip=0xffffffff81976cb6`); entry-fail image
+             dump captured each; retry recovered and the run
+             completed -- a VM-entry-fail class, not a guest-visible
+             fault escalation.
+           - Userspace tty-path writes (sh prompt, /dev/console
+             echoes, /dev/kmsg) never reached the leg's UART; kernel
+             printk flows fine (`[guest]` lines). The probe sidesteps
+             via ioperm+outb. Bound named for the console lane:
+             8250 TX path vs the model's LSR/THRE handling.
+           - `w15 park bound: 2048 polls without a deliverable
+             vector if=1` fires post-probe -- the idle shell parks
+             (pid1 `sh` blocked in select() on console input); a
+             timer-source gap, not a delivery gap.
+SCOPE:     kernel/src/{vm.rs,arch/x86_64/vmxrun.rs,
+           arch/x86_64/vmx.rs,cap/space.rs} (inject surface, consume
+           ordering, interruptibility gate, CR2 shadow, census) --
+           carrier lanes carry kernel/src precedent (w15 syscall/
+           exception delivery docs); vmm_smoke/src/linux_leg.rs
+           (census + prints + cmdline); tools/linux-guest/{src/
+           pf-probe.c,rootfs-overlay/init,post-build.sh};
+           kernel/tests/r01a-host/src/{lib.rs,r_w16_pf_delivery.rs};
+           docs/tracku/W16_PF_DELIVERY.md; TRACK-U +1 END row;
+           .gitignore +1 negation; this sidecar + committed logs.
+           Zero shared/ + SYS_* surface -> abi-freeze PASS below.
+PINS:      kernel/tests/r01a-host/src/r_w16_pf_delivery.rs --
+           12 tests: vcpu inject surface + space inits; commit-path
+           error-code pairing on both doors; consume ordering +
+           exc merge; SDM bit-11 rule + 0x4016/0x4018 writes;
+           interruptibility gate (halt-clear vs run-defer, ext-int
+           only); entry-side del census; CR2 shadow write/read/
+           restore; leg census + cmdline gate; probe payload +
+           init gate + post-build staging; canonical-log verbatim
+           needles + ordered announce->exit->continue chain + cpl=3
+           reflect triples; honest-absence #DF + present entry-fail
+           images; docs hold mechanism; lane bookkeeping.
+GATES:
+           rustfmt (+nightly-2026-09-02 --edition 2021): authored
+           lines fmt-clean -- pin file clean; vm.rs 33 diffs vs base
+           35 (my hunks absorbed two dirty ones), all remaining on
+           pre-existing lines; vmxrun.rs 10 vs base 11; vmx.rs 10 =
+           base 10; space.rs 159 = base 159; linux_leg.rs 91 = base
+           91; lib.rs dirty at base (integrator-owned). Whole-file
+           rustfmt deliberately NOT run (frozen-pin risk).
+           cargo check -p veridian-kernel --target
+           x86_64-unknown-none  PASS (warnings only, none on
+           authored lines)
+           cargo check -p vmm_smoke --target x86_64-unknown-none
+           PASS
+           bash tools/check-abi-freeze.sh  PASS (bound proof +
+           provenance walk + frozen surface identical)
+           serial --lib suite (cd /tmp && RUST_MIN_STACK=16777216
+           R01A_HOST_REPO_ROOT=<repo> cargo test --manifest-path
+           <repo>/kernel/tests/r01a-host/Cargo.toml --lib):
+           first run 8331 passed / 457 failed -- 3 of them mine
+           (leg/new_log needles quoted `\n` where the carrier log
+           is CRLF on the leg-print lines + sidecar file not yet
+           authored; both fixed). Final run 8334 passed / 454
+           failed / 19 ignored -- all 13 lane pins green; the 454
+           = the standing integration-tip red field, zero failures
+           naming this lane's new surfaces (`staged_inject_tail`,
+           `staged_inject_code`, `last_exit_hlt`,
+           `reported_pf_qual`, the `w16 ` census literals).
+EXPECTED-RED:
+           - `TRACK-U row census drifted` (59 sibling pins): live
+             row count 627 vs frozen 576-class literals -- the
+             +1 this lane adds is integrator-owned drift, listed
+             not fixed.
+           - r41_*/r42_2/r_rev_w15_halt_wake vmx-surface pins:
+             identical to the w15-syscall-delivery sidecar's
+             recorded set (VMCS_CTRL_MSR_BITMAP census, decode
+             symmetry, coverage) -- pre-existing at base.
+           - Remaining reds = the standing integration-tip field
+             (integrator-owned, identical class at base).
+           - No pin names `staged_inject`/`reported_exception`
+             fields besides r41_1's `count == 2` literal, which the
+             two-door head-commit shape preserves verbatim.
+CARRIER TAIL (verbatim from the canonical log
+           kernel/logs/w16-pf-delivery/
+           carrier-release.host-smp1-m768.log):
+
+           [vmm_smoke] w15 userspace: rip=0x40216f @exit=3908
+           [guest] ?vveridian-ldd guest: w16 pfprobe begin
+           [guest] veridian-ldd guest: w16 pfprobe touch
+                   va=0x7f1b2b30a000
+           [HYP] VM-exit reason=0x0 qual=0x7f1b2b30a000
+                   rip=0x401086 -> stop
+           [guest] veridian-ldd guest: w16 pfprobe touched wr
+           [guest] veridian-ldd guest: w16 pfprobe read
+                   va=0x7f1b2b30b000
+           [HYP] VM-exit reason=0x0 qual=0x7f1b2b30b000
+                   rip=0x4010a9 -> stop
+           [guest] veridian-ldd guest: w16 pfprobe touch2
+                   va=0x7f1b2b30c000
+           [HYP] VM-exit reason=0x0 qual=0x7f1b2b30c000
+                   rip=0x4010c4 -> stop
+           [guest] veridian-ldd guest: w16 pfprobe touched wr2
+           [guest] veridian-ldd guest: w16 pfprobe sink=0
+           [guest] veridian-ldd guest: w16 pfprobe continued
+           [vmm_smoke] w15 park bound: 2048 polls without a
+                   deliverable vector if=1
+           [vmm_smoke] w4 run done: exits=4921 guest_bytes=1625
+                   unsupported_msrs=0
+           [vmm_smoke] w15 done: halt_entries=256 wake_deliveries=0
+                   resumed_exits=255 park_polls=2048
+           [vmm_smoke] w15 done: kernel_hi=1 user_exits=958
+                   init_exits=958 first_rip=0x40216f @exit=3908
+                   last_rip=0x479363 exc_lines=16
+           [vmm_smoke] w16 done: pf_exits=232

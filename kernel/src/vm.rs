@@ -574,9 +574,40 @@ pub struct VcpuObject {
     pub staged_io_intercepts: heapless::Vec<(u16, u8), MAX_IO_INTERCEPTS>,
     /// §2.4 staged interrupt vector for VMX (applied at vmlaunch in 14.3).
     pub staged_inject: Option<u8>,
+    /// W16 (pf-delivery): the staged inject's overflow queue. A leg
+    /// iteration can commit more than one door call (the ext-int drain
+    /// followed by an exception reflect, or several IO-APIC lines in
+    /// one drain) -- previously the last writer clobbered the armed
+    /// slot, silently evaporating every earlier event. Committed
+    /// order is preserved: each entry consumes the head, then the
+    /// tail promotes one vector into the slot for the next entry.
+    /// Each element carries the vector's error code when it has one:
+    /// a queued exception reflect outlives `reported_exception`, which
+    /// the next non-Exception exit clears -- but VM-entry still
+    /// requires the error-code bit for vectors like #PF.
+    pub staged_inject_tail: heapless::Vec<(u8, Option<u32>), 4>,
+    /// W16 (pf-delivery): the staged head's error code, captured at
+    /// commit time for the same reason as the tail elements -- an
+    /// interleaved non-Exception exit clears `reported_exception`
+    /// before the armed exception's entry, and a #PF armed without
+    /// its code fails VM-entry outright (instruction error 7).
+    pub staged_inject_code: Option<u32>,
     /// The last run exit's `(vector, error_code)` -- the next entry's
     /// intr-info pairs the code (F-W10GT-REV-3).
     pub reported_exception: Option<(u8, Option<u32>)>,
+    /// W16 (pf-delivery): whether the last run exit was a guest HLT.
+    /// The VMCS activity field cannot tell this -- a HLT *exit* flips
+    /// it back to active -- so the resume-side wake path keys off the
+    /// recorded exit kind instead.
+    pub last_exit_hlt: bool,
+    /// W16 (pf-delivery): the last trapped #PF's exit qualification
+    /// -- the faulting linear address, which is also the guest CR2
+    /// the hardware wrote at fault time. CR2 has no VMCS field, so
+    /// the register is host-owned between exits; the run arm
+    /// restores this value inside the interrupts-off entry window
+    /// so a reflected (or re-delivered) #PF lands the CR2 the
+    /// guest's #PF handler must read.
+    pub reported_pf_qual: Option<u64>,
     /// §9.4 pause marker: set by `Vcpu::pause`; consumed by the next `run`.
     /// For VMX/SVM this also stages an HLT/MTF intercept to be applied at
     /// the vCPU entry (real hardware execution is host-gated in A3).
@@ -1417,10 +1448,24 @@ impl VmObject {
     pub fn inject_interrupt_vcpu(vcpu: &mut VcpuObject, vector: u8) -> Result<(), VmmError> {
         match &mut vcpu.backend_state {
             VcpuBackendState::ModelOnly { .. } => {
+                // W16 union (merge pf-delivery x corr-nohz-broadcast): an
+                // occupied slot still refuses visibly (F-W16NB-REV-1 --
+                // the cap door's occupancy pre-pass refuses before this
+                // arm ever sees it, so the collision class the pf tail
+                // queue absorbed is refused upstream); a free slot
+                // stages the vector WITH its error code paired
+                // (F-pf: `reported_exception` matching the vector rides
+                // `staged_inject_code`, so a queued reflect's code
+                // survives interleaved non-Exception exits).
+                let code = match vcpu.reported_exception {
+                    Some((v, c)) if v == vector => c,
+                    _ => None,
+                };
                 if vcpu.staged_inject.is_some() {
                     return Err(VmmError::InjectOccupied);
                 }
                 vcpu.staged_inject = Some(vector);
+                vcpu.staged_inject_code = code;
                 Ok(())
             }
             #[cfg(feature = "hypervisor-svm")]
@@ -1448,10 +1493,24 @@ impl VmObject {
             // cannot be `vmwrite`-d without a loaded session.
             #[cfg(feature = "hypervisor-vmx")]
             VcpuBackendState::Vmx { .. } => {
+                // W16 union (merge pf-delivery x corr-nohz-broadcast): an
+                // occupied slot still refuses visibly (F-W16NB-REV-1 --
+                // the cap door's occupancy pre-pass refuses before this
+                // arm ever sees it, so the collision class the pf tail
+                // queue absorbed is refused upstream); a free slot
+                // stages the vector WITH its error code paired
+                // (F-pf: `reported_exception` matching the vector rides
+                // `staged_inject_code`, so a queued reflect's code
+                // survives interleaved non-Exception exits).
+                let code = match vcpu.reported_exception {
+                    Some((v, c)) if v == vector => c,
+                    _ => None,
+                };
                 if vcpu.staged_inject.is_some() {
                     return Err(VmmError::InjectOccupied);
                 }
                 vcpu.staged_inject = Some(vector);
+                vcpu.staged_inject_code = code;
                 Ok(())
             }
             #[allow(unreachable_patterns)]
@@ -1734,6 +1793,18 @@ impl VcpuObject {
                     }
                     _ => None,
                 };
+                // W16 (pf-delivery): the wake path on the next entry
+                // distinguishes "guest still running" from "guest
+                // parked in hlt" by the recorded exit kind -- the
+                // VMCS activity field reads active after the HLT
+                // exit itself.
+                (*vcpu).last_exit_hlt = matches!(result, Ok(VmExit::Halt));
+                // W16 (pf-delivery): `reported_pf_qual` is the guest's
+                // CR2 shadow -- it persists across exits (the guest's
+                // CR2 only moves when a #PF rewrites it or the guest
+                // itself writes the register), so the vmxrun decode
+                // site is the field's only writer; the entry arm
+                // restores it verbatim on every resume.
                 // A-36-1: an entry-consumed kick returns
                 // `Ok(VmExit::Kick)` -- §9.5 currency stays unwritten.
                 if entered_backend {
