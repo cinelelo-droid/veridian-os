@@ -18500,7 +18500,6 @@ pub mod r_rev_w18_syscall_census;
 // kernel/logs/solo-integration/audit-merge-19.cmd.txt.
 // successor_admits hatch. /* Re-aim (audit-merge-19):
 pub mod r_audit_merge19;
-pub mod r_rev_w17_userspace_bind;
 // w19-vm-reset-op -- SYS_VM_RESET (row 93): the F-DA-6
 // closure lane. The frozen-ABI amendment adds the kernel
 // reset transaction the ext-reset-correctness proof's
