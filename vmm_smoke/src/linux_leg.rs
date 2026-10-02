@@ -1400,7 +1400,11 @@ fn w15_watchdog_spawn(cur: &mut PoolCursor, vcpu_cptr: u64) -> bool {
 
 fn w15_exc_forensics(gmap: &GpaMap, vcpu_cptr: u64, vector: u64) {
     let sreg = |id: u64| vcpu_sreg_read(vcpu_cptr, id).unwrap_or(0);
-    let rip = vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP).unwrap_or(0);
+    // A failed RIP read skips the whole dump -- rip=0 is never
+    // synthesized into the forensic record.
+    let Ok(rip) = vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP) else {
+        return;
+    };
     let rsp = vcpu_reg_read(vcpu_cptr, VCPU_REG_RSP).unwrap_or(0);
     let rflags = vcpu_reg_read(vcpu_cptr, VCPU_REG_RFLAGS).unwrap_or(0);
     let cr3 = sreg(VCPU_SREG_CR3);
@@ -3635,7 +3639,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // user->kernel crossing (syscall/sysenter/int landings), the
     // reverse a kernel->user crossing (sysret/iret returns -- the
     // site records the first user RIP observed after the kernel
-    // span, the "RIP after sysret" evidence). The leg's own
+    // span, the kernel->user landing evidence). The leg's own
     // committed injects debit the next kernel entry -- those
     // crossings are injection landings, not guest-initiated calls.
     // Counting only starts once a high-half RIP has been seen:
@@ -3654,6 +3658,10 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w15_entry_site_n = 0usize;
     let mut w15_return_sites = [0u64; 8];
     let mut w15_return_site_n = 0usize;
+    // The tables cap at 8 distinct sites: a ninth+ distinct site
+    // counts here instead of dropping silent (`esites`/`rsites`
+    // stay honest caps; the tail rides the close line).
+    let mut w15_site_ovf = 0u64;
     let mut w15_efer_sce_seen = false;
     // W9 (native-halt-console): external-interrupt sampling — host
     // IRQs during guest execution arrive as `ExternalInterrupt` exits
@@ -3858,53 +3866,73 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                 // own RIP -- one door read per counted exit, the
                 // same per-exit price the leg's other instruments
                 // pay.
-                let w15_rip =
-                    vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP).unwrap_or(0);
-                let w15_kernel = w15_rip >= 0xffff_8000_0000_0000;
-                if w15_kernel {
-                    w15_kernel_seen = true;
-                }
-                if w15_kernel_seen && w15_kernel != w15_prev_kernel {
+                // A failed read skips the census arms -- the exit
+                // stays counted but nothing is classified; rip=0 is
+                // never synthesized into the return bucket, and the
+                // inject debit stays armed for the next countable
+                // exit.
+                let w15_rip = vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP);
+                if let Ok(w15_rip) = w15_rip {
+                    let w15_kernel = w15_rip >= 0xffff_8000_0000_0000;
                     if w15_kernel {
-                        if w15_inj_in_flight {
-                            // The leg committed an inject during the
-                            // previous exit's service -- this kernel
-                            // landing is the injected vector, not a
-                            // guest-initiated call.
-                            w15_inj_entries += 1;
+                        w15_kernel_seen = true;
+                    }
+                    if w15_kernel_seen && w15_kernel != w15_prev_kernel {
+                        if w15_kernel {
+                            if w15_inj_in_flight {
+                                // The leg committed an inject during
+                                // the previous exit's service -- this
+                                // kernel landing is the injected
+                                // vector, not a guest-initiated call.
+                                w15_inj_entries += 1;
+                            } else {
+                                w15_sys_entries += 1;
+                                if w15_entry_site_n < w15_entry_sites.len()
+                                    && !w15_entry_sites[..w15_entry_site_n]
+                                        .contains(&w15_rip)
+                                {
+                                    w15_entry_sites[w15_entry_site_n] =
+                                        w15_rip;
+                                    w15_entry_site_n += 1;
+                                    print("[vmm_smoke] w15 sys entry rip=");
+                                    print_hex(w15_rip);
+                                    print(" exits=");
+                                    print_u64(exits);
+                                    print("\n");
+                                } else if w15_entry_site_n
+                                    == w15_entry_sites.len()
+                                    && !w15_entry_sites.contains(&w15_rip)
+                                {
+                                    w15_site_ovf += 1;
+                                }
+                            }
                         } else {
-                            w15_sys_entries += 1;
-                            if w15_entry_site_n < w15_entry_sites.len()
-                                && !w15_entry_sites[..w15_entry_site_n]
+                            w15_sys_returns += 1;
+                            if w15_return_site_n
+                                < w15_return_sites.len()
+                                && !w15_return_sites
+                                    [..w15_return_site_n]
                                     .contains(&w15_rip)
                             {
-                                w15_entry_sites[w15_entry_site_n] = w15_rip;
-                                w15_entry_site_n += 1;
-                                print("[vmm_smoke] w15 sys entry rip=");
+                                w15_return_sites[w15_return_site_n] =
+                                    w15_rip;
+                                w15_return_site_n += 1;
+                                print("[vmm_smoke] w15 sys ret rip=");
                                 print_hex(w15_rip);
                                 print(" exits=");
                                 print_u64(exits);
                                 print("\n");
+                            } else if w15_return_site_n
+                                == w15_return_sites.len()
+                                && !w15_return_sites.contains(&w15_rip)
+                            {
+                                w15_site_ovf += 1;
                             }
                         }
-                    } else {
-                        w15_sys_returns += 1;
-                        if w15_return_site_n < w15_return_sites.len()
-                            && !w15_return_sites[..w15_return_site_n]
-                                .contains(&w15_rip)
-                        {
-                            w15_return_sites[w15_return_site_n] = w15_rip;
-                            w15_return_site_n += 1;
-                            print("[vmm_smoke] w15 sys ret rip=");
-                            print_hex(w15_rip);
-                            print(" exits=");
-                            print_u64(exits);
-                            print("\n");
-                        }
+                        w15_prev_kernel = w15_kernel;
                     }
-                    w15_prev_kernel = w15_kernel;
+                    w15_inj_in_flight = false;
                 }
-                w15_inj_in_flight = false;
                 pit2.tick();
                 // W15 (exception-delivery): progress heartbeat --
                 // every 65536 exits name the live RIP/RSP/CS so a
@@ -3912,18 +3940,21 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                 // halt census only fires on halt exits; a jiffies-
                 // dead busy-wait exits never).
                 if (exits & 0xFFFF) == 0 {
-                    let rip_h = vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP).unwrap_or(0);
-                    let rsp_h = vcpu_reg_read(vcpu_cptr, VCPU_REG_RSP).unwrap_or(0);
-                    let cs_h = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CS_SEL).unwrap_or(0);
-                    print("[vmm_smoke] w15 beat @exit=");
-                    print_u64(exits);
-                    print(" rip=");
-                    print_hex(rip_h);
-                    print(" rsp=");
-                    print_hex(rsp_h);
-                    print(" cs=");
-                    print_hex(cs_h);
-                    print("\n");
+                    // A failed RIP read skips the beat -- rip=0 is
+                    // never printed.
+                    if let Ok(rip_h) = vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP) {
+                        let rsp_h = vcpu_reg_read(vcpu_cptr, VCPU_REG_RSP).unwrap_or(0);
+                        let cs_h = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CS_SEL).unwrap_or(0);
+                        print("[vmm_smoke] w15 beat @exit=");
+                        print_u64(exits);
+                        print(" rip=");
+                        print_hex(rip_h);
+                        print(" rsp=");
+                        print_hex(rsp_h);
+                        print(" cs=");
+                        print_hex(cs_h);
+                        print("\n");
+                    }
                 }
                 // W15 (init-runs): classify the exit's guest RIP --
                 // kernel-high gates the userspace count (see the
@@ -5757,18 +5788,22 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             }
                             if w15_exc_lines < 16 {
                                 w15_exc_lines += 1;
-                                let rip_e = vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP).unwrap_or(0);
-                                let rsp_e = vcpu_reg_read(vcpu_cptr, VCPU_REG_RSP).unwrap_or(0);
-                                let cs_a = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CS_AR).unwrap_or(0);
-                                print("[vmm_smoke] w15 excd v=");
-                                print_hex(p0 & 0xFF);
-                                print(" rip=");
-                                print_hex(rip_e);
-                                print(" rsp=");
-                                print_hex(rsp_e);
-                                print(" cpl=");
-                                print_u64((cs_a >> 5) & 3);
-                                print("\n");
+                                // A failed RIP read skips the
+                                // delivery line's rip field --
+                                // rip=0 is never printed.
+                                if let Ok(rip_e) = vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP) {
+                                    let rsp_e = vcpu_reg_read(vcpu_cptr, VCPU_REG_RSP).unwrap_or(0);
+                                    let cs_a = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CS_AR).unwrap_or(0);
+                                    print("[vmm_smoke] w15 excd v=");
+                                    print_hex(p0 & 0xFF);
+                                    print(" rip=");
+                                    print_hex(rip_e);
+                                    print(" rsp=");
+                                    print_hex(rsp_e);
+                                    print(" cpl=");
+                                    print_u64((cs_a >> 5) & 3);
+                                    print("\n");
+                                }
                             }
                         }
                         if exc_samples <= 64 {
@@ -5828,8 +5863,13 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         } else {
                             Some(p0 >> 8)
                         };
-                        let _ = vm_inject_interrupt(vm_cptr, vec8);
-                        w15_inj_in_flight = true;
+                        // The debit flag sets only behind a
+                        // committed inject -- a rejected reflect
+                        // must not mark the next kernel landing
+                        // (the sibling sites' is_ok() gate).
+                        if vm_inject_interrupt(vm_cptr, vec8).is_ok() {
+                            w15_inj_in_flight = true;
+                        }
                     }
                     VCPU_RUN_EXIT_EXTERNAL_INTERRUPT => {
                         extint_samples += 1;
@@ -6234,8 +6274,9 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // W15 (syscall-delivery) census: guest-initiated low->high
     // crossings (syscall/sysenter entries), high->low crossings
     // (returns -- the recorded site is the first user RIP after the
-    // kernel span, the sysret-landing evidence), the inject-debited
-    // landings, the EFER.SCE arm flag, and the distinct-site fills.
+    // kernel span, the kernel->user landing evidence), the
+    // inject-debited landings, the EFER.SCE arm flag, and the
+    // distinct-site fills (site_ovf counts drops past the caps).
     print("[vmm_smoke] w15 sys done: entries=");
     print_u64(w15_sys_entries);
     print(" returns=");
@@ -6248,6 +6289,8 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w15_entry_site_n as u64);
     print(" rsites=");
     print_u64(w15_return_site_n as u64);
+    print(" site_ovf=");
+    print_u64(w15_site_ovf);
     print("\n");
 
     // ── 8. Teardown — revoke the cap-dense windows so the §9 destroy

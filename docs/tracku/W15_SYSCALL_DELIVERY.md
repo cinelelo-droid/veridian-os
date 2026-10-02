@@ -29,8 +29,9 @@ arm -- swallowed (`unsupported_msrs=3`).
   entry prints `[HYP] VMCS msr swap ok: n=8 armed`.
 - `vmm_smoke/src/linux_leg.rs`: ring census -- per-exit `VCPU_REG_RIP`,
   low->high = entry, high->low = return (site = first user RIP after the
-  kernel span = "RIP after sysret"), committed injects debit the next
-  landing, `w15 efer sce armed` flag, `w15 sys done:` close line.
+  kernel span = the kernel->user landing), committed injects debit the
+  next landing, `w15 efer sce armed` flag, `w15 sys done:` close line
+  (`site_ovf` counts site-table drops past the 8-slot caps).
 - `vmm_smoke/src/boot/consumer.rs`: `MsrWrite::Unsupported` doc records
   the pass-through (arm unchanged -- fallback disposition on a platform
   whose capability fold drops the bitmap bit).

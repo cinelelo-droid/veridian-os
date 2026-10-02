@@ -16,8 +16,12 @@ to vector to its own kernel entry: `EFER.SCE` enables the opcode and
 this lane, every guest `wrmsr` to those indexes exited unconditionally and
 hit the `msr_write_kind` `Unsupported` arm in `vmm_smoke`'s boot consumer --
 swallowed (`unsupported_msrs=3` on the prior frontier), so no authored
-values ever reached hardware and any userspace `syscall` would have
-vectored to `LSTAR=0`.
+values ever reached hardware. The PHYSICAL LSTAR stayed at the host's own
+`syscall_entry` (programmed per-core in `syscall::init_core`), so any
+userspace `syscall` would have dispatched the host's handler in guest
+context -- a confused host entry, not a null-target one. The swap's real
+isolation value is stronger than a dispatch-to-zero: it keeps the host's
+and the guest's LSTAR programs from crossing.
 
 ## Owner decision (ruling, verbatim)
 
@@ -78,12 +82,16 @@ comment records the pass-through reality.
 The run door's payload carries no RIP, so each counted exit pays one
 `VCPU_REG_RIP` door read. A low-half->high-half (`>= 0xffff_8000_0000_0000`)
 transition scores a user->kernel entry; the reverse a return whose recorded
-site is the first user RIP after the kernel span -- the "RIP after sysret"
-evidence. The leg's own committed `vm_inject_interrupt` calls debit the
-next landing (`w15_inj_in_flight`) so injection landings never masquerade
-as guest-initiated calls. Counting begins only after a high-half RIP has
-been seen -- pre-long-mode boot churn stays out of the tables. Closes with
-`w15 sys done: entries= returns= injected= efer_sce= esites= rsites=`.
+site is the first user RIP after the kernel span -- the kernel->user
+landing evidence (any return instruction class, not a SYSRET-specific
+claim; no SYSRET emulation exists in the leg). The leg's own committed
+`vm_inject_interrupt` calls debit the next landing (`w15_inj_in_flight`)
+so injection landings never masquerade as guest-initiated calls. Counting
+begins only after a high-half RIP has been seen -- pre-long-mode boot
+churn stays out of the tables. The site tables cap at 8 distinct sites;
+a ninth+ distinct site counts under `site_ovf` instead of dropping
+silent. Closes with
+`w15 sys done: entries= returns= injected= efer_sce= esites= rsites= site_ovf=`.
 
 ## Outcome on the fresh carrier run
 
