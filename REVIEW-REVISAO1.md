@@ -383,3 +383,22 @@ sidecar `kernel/logs/solo-integration/w16-harness-m2.cmd.txt`.
 
 Still carried forward: **C-1** (root causes A and B), **M-1**, **M-3**,
 **m-1**, **m-2**, **m-3**, **m-4**.
+
+---
+
+## Corrective addendum -- `feat/w16-doc-drift`
+
+M-1, M-3 and m-4 closed -- a normative-doc + tooling corrective with
+zero `kernel/src` or `shared/` wire-surface bytes. Pin file
+`kernel/tests/r01a-host/src/r_w16_doc_drift.rs`; lane doc
+`docs/tracku/W16_DOC_DRIFT.md`; TRACK-U `| w16-doc-drift |` END row;
+sidecar `kernel/logs/solo-integration/w16-doc-drift.cmd.txt`.
+
+| finding | status | closure |
+| --- | --- | --- |
+| M-1 (M) | **Closed** | `docs/ring0/R0_14_BOUNDARY_1.0.md` gains **§9 -- Normative corrective amendments**, an append-only table naming all fifteen post-75 rows (78 `SYS_SHAREDFRAME_PROTECT`, 79 `SYS_SHAREDFRAME_DMA_BIND`, 80 `SYS_TCB_EXIT_STATUS`, 81 `SYS_SHAREDFRAME_DERIVE`, 82 `SYS_SHAREDFRAME_MAP`, 83 `SYS_SHAREDFRAME_UNMAP`, 84 `SYS_SHAREDFRAME_DMA_PROGRAM`, 85 `SYS_SHAREDFRAME_DMA_UNBIND`, 86 `SYS_SHAREDFRAME_DMA_WIDEN`, 87 `SYS_TCB_SET_IPC_BUFFER`, 88 `SYS_IRQ_CONTROL`, 89 `SYS_NBSEND`, 90 `SYS_NBRECV`, 91 `SYS_REPLY`, 92 `SYS_TCB_BIND_NOTIFICATION`) with every dispatch arm verified in `kernel/src/syscall/mod.rs`, plus the alias-pair story (`SYS_DEVICE_RESERVED_78/79` stay declared aliases beside the armed names, the rows 71-77 pattern). S-6's "75-row" and G-12's "reserved-unknown 72/78/79" claims keep their committed prose verbatim under `<!-- Amended (w16-doc-drift, REVISAO1 M-1) -->` markers -- corrective amendment, never a silent rewrite. |
+| M-3 (M) | **Closed** | G-13's TCG unmap->reclaim carry updated in place to **discharged**: the "zero in-tree `virtio_dma_unmap` callers post-39.4" bound was retired at `28af08bde` (41-ev's vmm_smoke `vblk_ev_unmap_reclaim` arc -- `vmm_smoke/src/pt_leg.rs:1195/1216/1224`), the TCG leg landed at w1-dma-unmap-tcg. The §4.3 row's disposition flips open -> discharged. `R0_14_GATE_AUDIT.md` §5 stays the unedited point-in-time snapshot its committed pins bind verbatim. |
+| m-4 (m) | **Closed** | `tools/manifest.py`'s `EXPECTED` was a stale 16-member roster against a 21-member `manifest/userland.toml` -- `bulkread`, `fsbind`, `fsprobe`, `pmprobe`, `echo` were never added, so `check` neither validated nor counted them. Roster grown to 21: `check` now validates the full member set and prints "all 21 expected members declared". |
+
+Still carried forward: **C-1** (root causes A and B), **m-1**, **m-2**,
+**m-3**.

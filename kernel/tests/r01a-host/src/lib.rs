@@ -12145,6 +12145,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w15_initramfs_console", /* Re-aim (w15-initramfs-console): this lane's pin mod admitted sorted */
         "r_w15_net_bind", /* Re-aim (w15-net-bind): this lane's pin mod admitted sorted */
         "r_w15_syscall_delivery", /* Re-aim (w15-syscall-delivery): this lane's pin mod admitted sorted */
+        "r_w16_doc_drift", /* Re-aim (w16-doc-drift): this lane's pin mod admitted sorted */
         "r_w16_harness_m2", /* Re-aim (w16-harness-m2): this lane's pin mod admitted sorted */
         "r_w16_hostbridge_regression", /* Re-aim (w16-hostbridge-regression): this lane's pin mod admitted sorted */
         "r_w14_virtio_msix", /* Re-aim (w14-virtio-msix): lane pin mod admitted sorted */
@@ -12886,6 +12887,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w15-net-bind-rev |", /* Re-aim (rev-w15-net-bind): review ledger row admitted sorted */
         "| w15-syscall-delivery |", /* Re-aim (w15-syscall-delivery): this lane's ledger row admitted sorted */
         "| w15-syscall-delivery-rev |", /* Re-aim (rev-w15-syscall-delivery): review ledger row admitted sorted */
+        "| w16-doc-drift |", /* Re-aim (w16-doc-drift): this lane's ledger row admitted sorted */
         "| w16-harness-m2 |", /* Re-aim (w16-harness-m2): this lane's ledger row admitted sorted */
         "| w16-hostbridge-regression |", /* Re-aim (w16-hostbridge-regression): this lane's ledger row admitted sorted */
         "| w14-virtio-msix |", /* Re-aim (w14-virtio-msix): lane ledger row admitted sorted */
@@ -17668,3 +17670,21 @@ pub mod r_w16_harness_m2;
 // successor_admits hatch. /* Re-aim (w16-hostbridge-regression):
 // this lane's END decl */
 pub mod r_w16_hostbridge_regression;
+
+// w16-doc-drift: closes REVIEW-REVISAO1's M-1, M-3 and m-4 -- a
+// normative-doc + tooling corrective with zero kernel/src or
+// shared/ wire-surface bytes. The boundary contract's §9
+// amendment names all fifteen post-75 manifest rows plus the
+// SYS_DEVICE_RESERVED_* alias-pair story (S-6/G-12 prose kept
+// verbatim under Amended markers); the G-13 cell + its §4.3 row
+// record the unmap->reclaim carry as discharged at 28af08bde
+// (the audit stays the unedited snapshot its committed pins
+// bind); tools/manifest.py's EXPECTED roster grows 16 -> 21 so
+// check validates + counts the full member set. Pin file
+// kernel/tests/r01a-host/src/r_w16_doc_drift.rs; lane doc
+// docs/tracku/W16_DOC_DRIFT.md; sidecar
+// kernel/logs/solo-integration/w16-doc-drift.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w16-doc-drift):
+// this lane's END decl */
+pub mod r_w16_doc_drift;
