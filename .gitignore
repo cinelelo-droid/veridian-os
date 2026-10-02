@@ -306,4 +306,5 @@ kernel/logs/w13-virtio-rng/**/disks/
 kernel/logs/w13-virtio-rng/**/logs/
 kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/deep-interrupt-audit/**/*.log
+!kernel/logs/rev-w18-starve-bound/**/*.log
 !kernel/logs/ext-reset-correctness/**/*.log

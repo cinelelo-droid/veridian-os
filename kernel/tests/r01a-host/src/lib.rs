@@ -12000,6 +12000,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w17_clean_reboot", /* Re-aim (rev-w17-clean-reboot): review pin mod admitted sorted */
         "r_rev_w17_inject_starvation", /* Re-aim (rev-w17-inject-starvation): review pin mod admitted sorted */
         "r_rev_w17_producer_absence", /* Re-aim (rev-w17-producer-absence): review pin mod admitted sorted */
+        "r_rev_w18_starve_bound", /* Re-aim (rev-w18-starve-bound): review pin mod admitted sorted */
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
         "r_s1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_s_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -12955,6 +12956,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w17-inject-starvation-rev |", /* Re-aim (rev-w17-inject-starvation): review ledger row admitted sorted */
         "| w18-starve-bound |", /* Re-aim (w18-starve-bound): this lane's ledger row admitted sorted */
         "| w17-userspace-bind |", /* Re-aim (w17-userspace-bind): this lane's ledger row admitted sorted */
+        "| w18-starve-bound-rev |", /* Re-aim (rev-w18-starve-bound): review ledger row admitted sorted */
         "| w14-virtio-msix |", /* Re-aim (w14-virtio-msix): lane ledger row admitted sorted */
         "| w14-virtio-msix-rev |", /* Re-aim (rev-w14-virtio-msix): review ledger row admitted sorted */
         "| w14-virtio-blk-e2e |", /* Re-aim (w14-virtio-blk-e2e): lane ledger row admitted sorted */
@@ -18315,6 +18317,25 @@ pub mod r_w17_userspace_bind;
 // successor_admits hatch. /* Re-aim (corr-w17-clean-reboot):
 // this lane's END decl */
 pub mod r_corr_w17_clean_reboot;
+// `r_rev_w18_starve_bound` -- lane rev-w18-starve-bound: hostile
+// independent review of feat/w18-starve-bound (PR #240, merged
+// 9efd6aeb0). Verdict REVISE 0c/0M/4m/0n -- artifact-drift
+// provenance airtight (ancestry + census void + 512-refuse storm;
+// single-commit fix excludes partial machinery), merged-truth
+// never-starve mechanism re-derived, F-DA-1 adjudicated (tail-scope
+// -- the exception-scoped invariant survives), canonical + probe
+// censuses verbatim, zero production bytes, 7/7 impl pins green.
+// Four (m): stale verbatim census literals (line count +
+// pre-fix exits figure) in doc/sidecar/TRACK-U/lib.rs, the
+// "only refuse class" enumeration undercounts the occupied
+// pre-pass, the residual boundary omits F-DA-1's proven unbounded
+// tail starvation, and the closing narrative misreads the demote
+// print's exc= field. Report
+// kernel/logs/rev-w18-starve-bound/REVIEW-W18-STARVE-BOUND.md;
+// sidecar kernel/logs/solo-integration/rev-w18-starve-bound.cmd.txt.
+// successor_admits hatch. /* Re-aim (rev-w18-starve-bound):
+// review pin decl at END */
+pub mod r_rev_w18_starve_bound;
 
 // ext-reset-correctness: reset epoch architectural fork and carrier.
 // Decl at END -- every prior END-reaching reader carries the successor_admits hatch.
