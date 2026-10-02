@@ -11550,6 +11550,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_merge15_w1", /* Re-aim (audit-merge-15-w1): this lane's mod admitted sorted */
         "r_audit_merge16_w1", /* Re-aim (audit-merge-16-w1): this lane's mod admitted sorted */
         "r_audit_merge17_w1", /* Re-aim (audit-merge-17-w1): this lane's mod admitted sorted */
+        "r_audit_merge18", /* Re-aim (audit-merge-18): this lane's pin mod admitted sorted */
         "r_audit_pmint", /* Re-aim (audit-pm-internals): this lane's mod admitted sorted */
         "r_audit_registry2", /* Re-aim (audit-registry-2): this lane's mod admitted sorted */
         "r_audit_shellsurf", /* Re-aim (audit-shell-surface): this lane's mod admitted sorted */
@@ -12431,6 +12432,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-merge-15-w1 |", /* Re-aim (audit-merge-15-w1): this lane's row admitted sorted */
         "| audit-merge-16-w1 |", /* Re-aim (audit-merge-16-w1): this lane's row admitted sorted */
         "| audit-merge-17-w1 |", /* Re-aim (audit-merge-17-w1): this lane's row admitted sorted */
+        "| audit-merge-18 |", /* Re-aim (audit-merge-18): this lane's ledger row admitted sorted */
         "| audit-mm-1 |",
         "| audit-pci-1 |",
         "| audit-pm-internals |", /* Re-aim (audit-pm-internals): this lane's ledger row admitted sorted */
@@ -18148,6 +18150,7 @@ pub mod r_corr_w17_producer_absence;
 // frontier + garbage-absence + virtio-census pins. Lane doc
 // docs/tracku/W17_CFG_DECODE_GARBAGE.md; pin file
 // kernel/tests/r01a-host/src/r_w17_cfg_decode_garbage.rs;
+// sidecar /* heal (audit-18): word union-dropped at 5087c9bb0 */
 // kernel/logs/solo-integration/w17-cfg-decode-garbage.cmd.txt.
 // successor_admits hatch. /* Re-aim (w17-cfg-decode-garbage):
 pub mod r_w17_cfg_decode_garbage;
@@ -18234,3 +18237,18 @@ pub mod r_rev_w17_clean_reboot;
 // deep-interrupt-audit: merged interrupt delivery, audit-only.
 // Decl at END -- every prior END-reaching reader carries the successor_admits hatch.
 pub mod r_deep_interrupt_audit;
+
+// `r_audit_merge18` -- lane audit-merge-18: the first-parent
+// merge-fidelity audit over 00321abc6..11f4f700c (7 merges + 2 heal
+// commits; covers the post-audit-17 stragglers 794a0ecaa + 7618c9ba7
+// and the audit-17 merge itself). Verdict 1c/0M/0m/6n -- c-AM18-1:
+// 794a0ecaa committed a second live diff3 block in .gitignore
+// (integrator-healed at 7618c9ba7, verified complete); n-AM18-2:
+// one `// sidecar` comment word union-dropped at 5087c9bb0 (healed
+// in-lane). Report docs/audits/AUDIT-MERGE-18.md; pin
+// kernel/tests/r01a-host/src/r_audit_merge18.rs; sidecar
+// kernel/logs/solo-integration/audit-merge-18.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (audit-merge-18):
+// this lane's END decl */
+pub mod r_audit_merge18;
