@@ -1,0 +1,141 @@
+TIMESTAMP: 2026-10-02T18:44:04Z
+BASE: 11f4f700c (origin/wave1/integration tip; audit/merge-18 branched here)
+BRANCH: audit/merge-18 (wave1 line)
+VERDICT: 1c/0M/0m/6n
+WINDOW: 00321abc6..11f4f700c first-parent -- 7 merges (58183d6ad,
+  5087c9bb0, a8a9741e7, bb51ff1de is a heal not a merge, 7e0538733,
+  cb94c9f57, 11f4f700c; plus the pre-window heal 7618c9ba7 already on
+  the line). Precisely: merges 58183d6ad, 5087c9bb0, a8a9741e7,
+  7e0538733, cb94c9f57, 11f4f700c + heal commits 7618c9ba7
+  (.gitignore union) and bb51ff1de (review_bookkeeping re-aim).
+SCOPE: docs/audits/AUDIT-MERGE-18.md +
+  kernel/tests/r01a-host/src/r_audit_merge18.rs + lib.rs admits
+  (MODS/ROWS sorted inserts + END decl, Re-aim (audit-merge-18) x3)
+  + TRACK-U-NATIVE-USERLAND.md +1 END row (| audit-merge-18 |)
+  + this sidecar + one mechanical merge-artifact heal marked
+  `heal (audit-18)`: n-AM18-2 lib.rs `// sidecar` comment word
+  restored to the cfg-decode END-decl block.
+  Zero bytes to kernel/src, shared/, vmm_smoke, init/.
+
+FINDINGS:
+#   c-AM18-1 (c) -- 794a0ecaa (the corr-w17-producer-absence stage-1
+#     fusion, pre-window of this audit's merge list but inside the
+#     58183d6ad window edge) committed a SECOND live diff3 block in
+#     .gitignore (file lines 61-70): the honest union content wrapped
+#     in conflict framing (`<<<<`-HEAD / `||||`-f86b3ae70 / `====` /
+#     `>>>>`-feat/w17-cfg-decode-garbage), incl. a dedup'd
+#     rev-producer negation pair. The c-AM17-1 class recurring on the
+#     very next contested .gitignore merge -- the union resolver's
+#     missed-second-hunk suspect CONFIRMED. Already healed in-window
+#     by the integrator's own 7618c9ba7 (verified at tip: union minus
+#     marker framing, each of the 7 negation needles exactly once).
+#   n-AM18-2 (n) -- 5087c9bb0's union dropped one `// sidecar`
+#     comment word from the w17-cfg-decode-garbage END-decl block
+#     (P1 had the word, P2 re-wrote the block). Healed in-lane:
+#     restored verbatim + `heal (audit-18)` mark.
+#   n-AM18-3 (n) -- screened marker classes at tip: 1,703 line-start
+#     marker-family serial-data lines under kernel/logs (live carrier
+#     output, the sanctioned WARNING-style class), ABI-FREEZE pinned
+#     base marker `||||||| ee1cbf3a`, fuzz-corpus binaries, narrative
+#     quoting in audit docs.
+#   n-AM18-4 (n) -- every documented in-merge re-aim re-derived
+#     honest: 6 sorted MODS/ROWS admits, the merge-time
+#     `queue_staged( <= 7` re-aim live-honest (tip count = 7), and
+#     heal bb51ff1de's recorded merge pair -- a8a9741e7^1..a8a9741e7
+#     verified to contain ONLY review-bookkeeping bytes.
+#   n-AM18-5 (n) -- three P2-contains-P1 merges verified legitimate
+#     (58183d6ad, 7e0538733, cb94c9f57): the lane branches had fused
+#     wave1/integration into themselves before merging back, so the
+#     merge base B == P1 on the contested files.
+#   n-AM18-6 (n) -- corr-w17-producer-absence two-stage delivery
+#     intact: stage-1 (794a0ecaa) corr content live at tip; stage-2
+#     (11f4f700c) landed the 3 evidence files byte-identical; no
+#     deep-interrupt-audit x producer-rest file overlap.
+#   n-AM18-7 (n) -- integrator-owned census drift -- expected-red
+#     class, not chased (TRACK-U rows 649->654 with this row; users
+#     119->120 with this pin; sibling census literals left stale by
+#     convention).
+
+GATES:
+
+# Gate 1 -- serial suite (r01a-host --lib, filtered to this lane's module)
+#
+#   cd /tmp && RUST_MIN_STACK=16777216 \
+#     R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+#     cargo test --manifest-path \
+#     /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml \
+#     --lib r_audit_merge18::
+#
+#   RUNS AT TIP -- the crate compiles at every commit in this window.
+#   Verbatim tail:
+#
+#   running 6 tests
+#   test r_audit_merge18::tests::heal_c_am18_1_gitignore_markers ... ok
+#   test r_audit_merge18::tests::heal_n_am18_2_sidecar_word_restored ... ok
+#   test r_audit_merge18::tests::lane_bookkeeping ... ok
+#   test r_audit_merge18::tests::merge_survival_table ... ok
+#   test r_audit_merge18::tests::merge_unions_verified ... ok
+#   test r_audit_merge18::tests::window_lanes_admitted ... ok
+#   test result: 6 passed; 0 failed; 9041 filtered out
+#
+# Gate 2 -- abi-freeze
+#
+#   bash tools/check-abi-freeze.sh
+#   PASS (bound proof @ c6a079d557d3) (amendment-backed drift): 18 drifted row(s) covered by 2 new marker(s)
+#   PASS: no manifest-touching commits since latest gated manifest commit c6a079d557d3 -- provenance walk empty
+#   PASS: frozen surface identical to committed manifest (regen provenance verified)
+#
+# Gate 3 -- vmm_smoke compile check
+#
+#   cargo check -p vmm_smoke --target x86_64-unknown-none
+#   Finished `dev` profile [unoptimized + debuginfo] target(s) in 12.90s
+#
+# Gate 4 -- rustfmt (own file only)
+#
+#   rustfmt +nightly-2026-09-02 --edition 2021 \
+#     kernel/tests/r01a-host/src/r_audit_merge18.rs
+#   exit 0, clean
+#
+# Whole-suite FAILED-diff (base 11f4f700c -> lane):
+#   BASE  11f4f700c: 8596 passed; 426 failed; 19 ignored
+#   LANE  audit/merge-18: 8601 passed; 427 failed; 19 ignored
+#   Base-only FAILED lines closed by this lane: none.
+#   Lane-only FAILED lines:
+#       r_audit_merge18::tests::lane_bookkeeping -- fails only in the
+#       pre-sidecar snapshot of this lane (the pin asserts this very
+#       file exists); green once the sidecar lands. Verified: the
+#       filtered re-run after sidecar write passes 6/6.
+#
+# Live recounts bound by the pins:
+#   wc -l init/src/loader.rs == expected_count arm (live-honest)
+#   grep -c "^| " TRACK-U-NATIVE-USERLAND.md = 654 post-merge
+#   (649 base + this row + the 4 window lane rows riding
+#   origin/wave1/integration; 653 at lane-commit time)
+#   loader census arm singleton; init/src census recount = 7_060;
+#   users census = 120 (119 + this pin); MODS members unique;
+#   linux_leg union mechanism asserts green on
+#   kernel/src/vmm/linux_leg.rs (W17R_STARVE_BOUND 512, w17r_pending
+#   latch, RAX/RDX pair :6574/:6594, sole w15_slot_drains arm :7135,
+#   queue_staged( == 7).
+
+EXPECTED-RED (integrator-owned):
+#   None of this lane's own pins are expected-red -- heal_c_am18_1_*
+#   asserts the integrator-healed state committed at 7618c9ba7 and
+#   heal_n_am18_2_* asserts this lane's own in-lane heal (green by
+#   design).
+#   Sibling-census drift classes owned by integrator convention
+#   (carried faithfully, not chase-healed): users 119->120 (this
+#   lane's pin joins the central users census; sibling
+#   assert_eq!(users, 11N) literals left integrator-owned), TRACK-U
+#   rows 649->654 (sibling assert_eq!(rows, 64N) literals -- already
+#   stale pre-lane), unsafe-tuple census literals (588/691 pinned at
+#   cd4ebf7d7, live 590/693 since 712de5d9f -- n-AM17-6 class),
+#   recount:kernel_loc frozen-cell drift (per-lane frozen basis).
+#   Post-merge reds riding the base merge (not lane-caused):
+#   r_w17_cfg_decode_garbage::rdmsr_rdx_zero_verbatim binds
+#   `VCPU_REG_RDX, 0` while base tip linux_leg.rs carries the
+#   `v >> 32` pair shape (stale-authored at 794a0ecaa -- same class
+#   audit-17 recorded; carried); r_audit_merge16_w1 /
+#   r_audit_merge17_w1 merge_unions_verified siblings stale on the
+#   census cells their windows pinned (the same drift classes this
+#   sidecar classifies).
