@@ -1017,6 +1017,7 @@ impl IommuManager {
             if !phys.is_aligned() {
                 return Err(IommuError::AddressOverflow);
             }
+            // SAFETY: `ptr` names the window/frame mapped or bounded above.
             unsafe {
                 let ptr = (phys.as_u64() + DIRECT_MAP_OFFSET) as *mut u8;
                 core::ptr::write_bytes(ptr, 0, bytes);
@@ -2704,6 +2705,7 @@ pub fn release_msi_route(route: &crate::syscall::MsiRoute) -> bool {
 #[cfg(feature = "iommu-program")]
 pub fn quiesce_msi_route(route: &crate::syscall::MsiRoute) {
     #[cfg(target_os = "none")]
+    // SAFETY: the authored slot is bounded against the unit's live IR table before the write.
     unsafe {
         // F-IOMMU-1-16 (audit-iommu-1): bound the authored slot against
         // the unit's live IR table before touching it. The evict is

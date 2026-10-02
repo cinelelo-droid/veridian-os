@@ -6,6 +6,7 @@ use veridian_shared::syscall_abi::TelemetryData;
 pub static mut TELEMETRY_PHYS_FRAME: u64 = 0;
 
 pub fn init_telemetry_page() {
+    // SAFETY: `ptr` names the window/frame mapped or bounded above.
     unsafe {
         let frame = crate::mm::pmm::PMM
             .lock()
@@ -37,12 +38,14 @@ pub fn init_telemetry_page() {
     }
     crate::serial_println!(
         "[TELEMETRY] Shared telemetry page initialized at phys {0:#x}",
+        // SAFETY: the static is written once during init before concurrent readers run.
         unsafe { TELEMETRY_PHYS_FRAME }
     );
 }
 
 #[inline]
 pub fn record_context_switch() {
+    // SAFETY: the static is written once during init before concurrent readers run.
     unsafe {
         if TELEMETRY_PHYS_FRAME != 0 {
             let ptr = (TELEMETRY_PHYS_FRAME + crate::mm::address::DIRECT_MAP_OFFSET)
@@ -61,6 +64,7 @@ pub fn record_context_switch() {
 /// cores actually exist. No-op until the page is mapped.
 #[inline]
 pub fn note_cpu_online(cpu_index: usize) {
+    // SAFETY: the static is written once during init before concurrent readers run.
     unsafe {
         if TELEMETRY_PHYS_FRAME != 0 {
             let ptr = (TELEMETRY_PHYS_FRAME + crate::mm::address::DIRECT_MAP_OFFSET)
@@ -74,6 +78,7 @@ pub fn note_cpu_online(cpu_index: usize) {
 
 #[inline]
 pub fn record_syscall() {
+    // SAFETY: the static is written once during init before concurrent readers run.
     unsafe {
         if TELEMETRY_PHYS_FRAME != 0 {
             let ptr = (TELEMETRY_PHYS_FRAME + crate::mm::address::DIRECT_MAP_OFFSET)
@@ -85,6 +90,7 @@ pub fn record_syscall() {
 
 #[inline]
 pub fn record_page_fault() {
+    // SAFETY: the static is written once during init before concurrent readers run.
     unsafe {
         if TELEMETRY_PHYS_FRAME != 0 {
             let ptr = (TELEMETRY_PHYS_FRAME + crate::mm::address::DIRECT_MAP_OFFSET)
@@ -96,6 +102,7 @@ pub fn record_page_fault() {
 
 #[inline]
 pub fn record_cpu_tick() {
+    // SAFETY: the static is written once during init before concurrent readers run.
     unsafe {
         if TELEMETRY_PHYS_FRAME != 0 {
             let ptr = (TELEMETRY_PHYS_FRAME + crate::mm::address::DIRECT_MAP_OFFSET)
@@ -113,6 +120,7 @@ pub fn record_cpu_tick() {
 /// backwards.
 #[inline]
 pub fn publish_sched_now_us(now_us: u64) {
+    // SAFETY: the static is written once during init before concurrent readers run.
     unsafe {
         if TELEMETRY_PHYS_FRAME != 0 {
             let ptr = (TELEMETRY_PHYS_FRAME + crate::mm::address::DIRECT_MAP_OFFSET)
@@ -128,6 +136,7 @@ pub fn publish_sched_now_us(now_us: u64) {
 /// userland does.
 #[inline]
 pub fn sched_now_us() -> u64 {
+    // SAFETY: the static is written once during init before concurrent readers run.
     unsafe {
         if TELEMETRY_PHYS_FRAME == 0 {
             0

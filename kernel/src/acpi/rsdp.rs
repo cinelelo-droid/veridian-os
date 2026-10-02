@@ -24,6 +24,7 @@ pub fn find(boot_info: &'static BootInfo) -> Result<RsdpInfo, AcpiError> {
 }
 
 fn parse_at(phys: u64) -> Result<RsdpInfo, AcpiError> {
+    // SAFETY: callee contract -- `phys`+`len` span a firmware region in the direct map.
     let base = unsafe { phys_slice(phys, RSDP_V2_MIN_LEN)? };
     if base.get(0..8) != Some(RSDP_SIGNATURE.as_slice()) {
         return Err(AcpiError::InvalidRsdp);
@@ -39,6 +40,7 @@ fn parse_at(phys: u64) -> Result<RsdpInfo, AcpiError> {
         if !(RSDP_V2_MIN_LEN..=MAX_RSDP_LEN).contains(&length) {
             return Err(AcpiError::InvalidRsdp);
         }
+        // SAFETY: callee contract -- `phys`+`len` span a firmware region in the direct map.
         let full = unsafe { phys_slice(phys, length)? };
         if !checksum_ok(full) {
             return Err(AcpiError::InvalidChecksum);
@@ -58,6 +60,7 @@ fn parse_at(phys: u64) -> Result<RsdpInfo, AcpiError> {
 }
 
 fn scan_fallback() -> Option<Result<RsdpInfo, AcpiError>> {
+    // SAFETY: callee contract -- `phys`+`len` span a firmware region in the direct map.
     let ebda_segment = unsafe {
         let bytes = phys_slice(0x40e, 2).ok()?;
         read_u16(bytes, 0)?
@@ -74,6 +77,7 @@ fn scan_fallback() -> Option<Result<RsdpInfo, AcpiError>> {
 fn scan_range(start: u64, end: u64) -> Option<Result<RsdpInfo, AcpiError>> {
     let mut phys = start;
     while phys + RSDP_V1_LEN as u64 <= end {
+        // SAFETY: callee contract -- `phys`+`len` span a firmware region in the direct map.
         if let Ok(bytes) = unsafe { phys_slice(phys, RSDP_V1_LEN) } {
             if bytes.get(0..8) == Some(RSDP_SIGNATURE.as_slice()) {
                 return Some(parse_at(phys));

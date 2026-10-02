@@ -427,6 +427,7 @@ pub(crate) fn write_notification_output_buffered_or(
         extra_caps_count: 0,
         cap_slots: [0; 3],
     };
+    // SAFETY: base+len span the region sized or checked directly above.
     let bytes = unsafe {
         core::slice::from_raw_parts(
             (&output as *const RecvOutput).cast::<u8>(),
@@ -512,6 +513,7 @@ pub(crate) fn write_recv_output(
         cap_slots: *deposited_slots,
     };
 
+    // SAFETY: base+len span the region sized or checked directly above.
     let bytes = unsafe {
         core::slice::from_raw_parts(
             (&output as *const RecvOutput).cast::<u8>(),
@@ -544,6 +546,7 @@ pub(crate) fn write_recv_output_to_vspace(
         cap_slots: *deposited_slots,
     };
 
+    // SAFETY: base+len span the region sized or checked directly above.
     let bytes = unsafe {
         core::slice::from_raw_parts(
             (&output as *const RecvOutput).cast::<u8>(),
@@ -576,6 +579,7 @@ pub(super) fn write_fault_snapshot_output(
         rflags: snapshot.rflags,
     };
 
+    // SAFETY: base+len span the region sized or checked directly above.
     let bytes = unsafe {
         core::slice::from_raw_parts(
             (&output as *const FaultSnapshotAbi).cast::<u8>(),
@@ -606,6 +610,7 @@ pub(super) fn resolve_send_caps(
     }
 
     let mut cptr_buf = [0u64; 3];
+    // SAFETY: base+len span the region sized or checked directly above.
     let bytes = unsafe {
         core::slice::from_raw_parts_mut(
             cptr_buf.as_mut_ptr().cast::<u8>(),

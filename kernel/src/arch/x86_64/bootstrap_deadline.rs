@@ -24,6 +24,7 @@ impl CpuidSource for HardwareCpuid {
         // CPUID is architectural and usable before STI.  Callers first bound
         // optional leaves through leaf 0 / 0x8000_0000.
         #[allow(unused_unsafe)]
+        // SAFETY: CPUID leaf selection is bounded by the max-leaf probe on this path.
         let max = unsafe {
             if leaf & 0x8000_0000 == 0 {
                 core::arch::x86_64::__cpuid(0).eax
@@ -35,6 +36,7 @@ impl CpuidSource for HardwareCpuid {
             return None;
         }
         #[allow(unused_unsafe)]
+        // SAFETY: CPUID leaf selection is bounded by the max-leaf probe on this path.
         let value = unsafe { core::arch::x86_64::__cpuid_count(leaf, 0) };
         Some(CpuidLeaf {
             eax: value.eax,
@@ -314,6 +316,7 @@ pub fn read_ordered_tsc() -> u64 {
     let high: u32;
     // LFENCE orders prior loads before RDTSC and prevents following loads
     // from passing it on the supported x86 profile.
+    // SAFETY: `lfence` -- privileged op; operands/options declare the effects.
     unsafe {
         core::arch::asm!(
             "lfence",

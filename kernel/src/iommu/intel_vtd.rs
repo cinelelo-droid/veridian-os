@@ -460,6 +460,7 @@ fn write_blocked_root_table(
         return Err(IommuError::ProgramGuardFailed);
     }
 
+    // SAFETY: `entries` names the PMM root-table frame; `bus` spans the 256-entry table.
     unsafe {
         let entries = (root.as_u64() + DIRECT_MAP_OFFSET) as *mut u64;
         for bus in 0..=255u8 {
@@ -516,9 +517,11 @@ fn ensure_context_table(
 }
 
 #[cfg(feature = "iommu-program")]
+// SAFETY: contract -- `root`/`entries` name PMM-owned table pages in the direct map.
 unsafe fn write_root_entry(entries: *mut u64, bus: usize, context: PhysAddr) {
     let index = bus * 2;
     let [low, high] = encode_root_entry(context.as_u64());
+    // SAFETY: `entries.add(index)` names the window/frame mapped or bounded above.
     unsafe {
         core::ptr::write_volatile(entries.add(index), low);
         core::ptr::write_volatile(entries.add(index + 1), high);
@@ -679,6 +682,7 @@ fn slpt_iova_limit(aw: u8) -> u64 {
 /// overflow or allocation failure.
 /// (Inside the sealed `iommu-program` exception surface.)
 #[cfg(feature = "iommu-program")]
+// SAFETY: contract -- `root`/`entries` name PMM-owned table pages in the direct map.
 unsafe fn slpt_leaf(
     manager: &mut IommuManager,
     root: PhysAddr,
@@ -711,6 +715,7 @@ unsafe fn slpt_leaf(
 /// teardown can never mint phantom intermediate pages.
 /// (Inside the sealed `iommu-program` exception surface.)
 #[cfg(feature = "iommu-program")]
+// SAFETY: contract -- `root`/`entries` name PMM-owned table pages in the direct map.
 unsafe fn slpt_leaf_existing(root: PhysAddr, iova: u64, aw: u8) -> Option<*mut u64> {
     if iova > slpt_iova_limit(aw) {
         return None;
@@ -744,8 +749,10 @@ fn map_domain_page(
     perms: DmaPerms,
     aw: u8,
 ) -> Result<(), IommuError> {
+    // SAFETY: callee contract -- `slpt_leaf` returns a leaf slot inside PMM-owned table pages.
     let leaf = unsafe { slpt_leaf(manager, root, iova.0, aw)? };
     let entry = encode_slpt_leaf_entry(hpa.0, true, perms.write);
+    // SAFETY: `leaf` names the window/frame mapped or bounded above.
     unsafe { core::ptr::write_volatile(leaf, entry) };
     #[cfg(feature = "storage-d1")]
     crate::serial_println!(
@@ -840,7 +847,9 @@ pub fn unmap_domain_range(
 ) -> Result<(), IommuError> {
     let pages = len / PAGE_SIZE;
     for page in 0..pages {
+        // SAFETY: callee contract -- `slpt_leaf_existing` returns a leaf slot inside PMM-owned table pages.
         if let Some(leaf) = unsafe { slpt_leaf_existing(root, iova.0 + page * PAGE_SIZE, aw) } {
+            // SAFETY: `leaf` names the window/frame mapped or bounded above.
             unsafe { core::ptr::write_volatile(leaf, 0) };
         }
     }
@@ -863,12 +872,14 @@ pub fn read_leaf_pte(root: PhysAddr, iova: u64, aw: u8) -> Result<u64, IommuErro
     let mut table = root.as_u64() + DIRECT_MAP_OFFSET;
     for level in (1..aw_to_level(aw)).rev() {
         let index = slpt_index(iova, level);
+        // SAFETY: `(table as *const u64).add(index)` names the window/frame mapped or bounded above.
         let entry = unsafe { core::ptr::read_volatile((table as *const u64).add(index)) };
         if entry & SLPT_PRESENT == 0 {
             return Ok(0);
         }
         table = slpt_addr(entry) + DIRECT_MAP_OFFSET;
     }
+    // SAFETY: `(table as *const u64).add(slpt_index(iova, 0))` names the window/frame mapped or bounded above.
     Ok(unsafe {
         core::ptr::read_volatile((table as *const u64).add(slpt_index(iova, 0)))
     })
@@ -917,6 +928,7 @@ pub fn program_device_context(
     // longer alias a device on another bus.
     let context = ensure_context_table(manager, unit_index, bdf.bus)?;
 
+    // SAFETY: `root_entries.add(re_index)` names the window/frame mapped or bounded above.
     unsafe {
         // Root Table Entry (16 B) at bdf.bus -> this bus's context table.
         let root_entries = (root.as_u64() + DIRECT_MAP_OFFSET) as *mut u64;
@@ -1173,6 +1185,7 @@ fn qi_submit_sync(
     let head = qi_iqh_index(regs.read32(VT_D_IQH_REG));
     let queue = (invq.queue_base.as_u64() + DIRECT_MAP_OFFSET) as *mut u64;
     let status = (invq.status_base.as_u64() + DIRECT_MAP_OFFSET) as *mut u32;
+    // SAFETY: `status` names the window/frame mapped or bounded above.
     unsafe {
         core::ptr::write_volatile(status, 0);
         for (i, (qw0, qw1)) in descs.iter().enumerate() {
@@ -1194,6 +1207,7 @@ fn qi_submit_sync(
 
     let mut polls = POLL_LIMIT;
     loop {
+        // SAFETY: `status` names the window/frame mapped or bounded above.
         let observed = unsafe { core::ptr::read_volatile(status) };
         if observed == MARKER {
             return Ok(());
@@ -1287,6 +1301,7 @@ pub fn program_device_irte(manager: &mut IommuManager, bdf: Bdf) -> Result<(), I
         .note_sid(sid)
         .map_err(|_| IommuError::CapacityFull)?;
     let [lo, hi] = encode_irte_fixed(sid, IRTE_ATTACH_VECTOR, IRTE_ATTACH_DEST);
+    // SAFETY: `slots.add(index as usize * 2 + 1)` names the window/frame mapped or bounded above.
     unsafe {
         let slots = (base.as_u64() + DIRECT_MAP_OFFSET) as *mut u64;
         // hi (SID/SVT/SQ) first, then lo (P) — a live reader never sees a
@@ -1335,6 +1350,7 @@ pub(crate) fn unprogram_device_irte(
         .ok_or(IommuError::ProgramGuardFailed)?;
     let index = intel_ir::irte_index(sid, table.entries())
         .ok_or(IommuError::ProgramGuardFailed)?;
+    // SAFETY: `slots.add(index as usize * 2)` names the window/frame mapped or bounded above.
     unsafe {
         let slots = (table.base.as_u64() + DIRECT_MAP_OFFSET) as *mut u64;
         // lo (P) first — not-present immediately; then the binding qword.
@@ -1396,6 +1412,7 @@ pub fn program_msi_irte(
         return Err(IommuError::ProgramGuardFailed);
     }
     let [lo, hi] = encode_irte_authored(sid, vector, dest_id);
+    // SAFETY: `slots.add(index as usize * 2 + 1)` names the window/frame mapped or bounded above.
     unsafe {
         let slots = (base.as_u64() + DIRECT_MAP_OFFSET) as *mut u64;
         core::ptr::write_volatile(slots.add(index as usize * 2 + 1), hi);
@@ -1431,6 +1448,7 @@ pub(crate) fn unprogram_msi_irte(
     if index >= table.entries() {
         return Err(IommuError::ProgramGuardFailed);
     }
+    // SAFETY: `slots.add(index as usize * 2)` names the window/frame mapped or bounded above.
     unsafe {
         let slots = (table.base.as_u64() + DIRECT_MAP_OFFSET) as *mut u64;
         core::ptr::write_volatile(slots.add(index as usize * 2), 0);
@@ -1683,6 +1701,7 @@ impl VtdRegs {
             // translation; the local invalidate drops it — cheap and
             // LAPIC-independent (a remote shootdown is not needed: only
             // the mapping core dereferences the window).
+            // SAFETY: `invlpg [{}]` -- privileged op; operands/options declare the effects.
             unsafe {
                 core::arch::asm!(
                     "invlpg [{}]",
@@ -1718,18 +1737,22 @@ impl VtdRegs {
     }
 
     fn read32(&self, offset: u64) -> u32 {
+        // SAFETY: `self.ptr(offset) as *const u32` names the window/frame mapped or bounded above.
         unsafe { core::ptr::read_volatile(self.ptr(offset) as *const u32) }
     }
 
     fn write32(&self, offset: u64, value: u32) {
+        // SAFETY: `self.ptr(offset)` names the window/frame mapped or bounded above.
         unsafe { core::ptr::write_volatile(self.ptr(offset), value) }
     }
 
     fn read64(&self, offset: u64) -> u64 {
+        // SAFETY: `self.ptr(offset) as *const u64` names the window/frame mapped or bounded above.
         unsafe { core::ptr::read_volatile(self.ptr(offset) as *const u64) }
     }
 
     fn write64(&self, offset: u64, value: u64) {
+        // SAFETY: `self.ptr(offset)` names the window/frame mapped or bounded above.
         unsafe { core::ptr::write_volatile(self.ptr(offset), value) }
     }
 }
@@ -1755,6 +1778,7 @@ pub(crate) fn quarantine_device_context(root_table: PhysAddr, source_id: u16) ->
     let bus = (source_id >> 8) as u8;
     let device = ((source_id >> 3) & 0x1f) as u8;
     let function = (source_id & 0x7) as u8;
+    // SAFETY: `root_entries.add(bus as usize * 2)` names the window/frame mapped or bounded above.
     unsafe {
         let root_entries = (root_table.as_u64() + DIRECT_MAP_OFFSET) as *mut u64;
         let re_lo = core::ptr::read_volatile(root_entries.add(bus as usize * 2));

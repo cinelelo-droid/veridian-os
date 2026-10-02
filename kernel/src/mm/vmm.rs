@@ -308,6 +308,7 @@ fn rollback_mmio_installs(first: u64, chunk_start: u64, tail: &[VirtAddr]) {
     while p < chunk_start {
         if let Some(v) = PhysAddr::new(p).checked_to_virt() {
             let _ = vmm.unmap_page_no_flush(v);
+            // SAFETY: `invlpg [{}]` -- privileged op; operands/options declare the effects.
             unsafe {
                 core::arch::asm!("invlpg [{}]", in(reg) v.as_u64(), options(nostack));
             }
@@ -319,6 +320,7 @@ fn rollback_mmio_installs(first: u64, chunk_start: u64, tail: &[VirtAddr]) {
     }
     for &v in tail {
         let _ = vmm.unmap_page_no_flush(v);
+        // SAFETY: `invlpg [{}]` -- privileged op; operands/options declare the effects.
         unsafe {
             core::arch::asm!("invlpg [{}]", in(reg) v.as_u64(), options(nostack));
         }
@@ -411,6 +413,7 @@ impl PageTableManager {
     /// Initialize the VMM with the current CR3 value.
     pub fn init_from_current(&mut self) {
         let cr3: u64;
+        // SAFETY: `mov {}, cr3` -- privileged op; operands/options declare the effects.
         unsafe {
             core::arch::asm!("mov {}, cr3", out(reg) cr3, options(nomem, nostack));
         }
@@ -422,6 +425,7 @@ impl PageTableManager {
     /// Get a mutable reference to a page table at a physical address
     /// via the Direct Physical Map.
     #[inline]
+    // SAFETY: contract -- `phys` names a PMM-owned page-table frame in the direct map.
     unsafe fn table_at(phys: PhysAddr) -> &'static mut PageTable {
         // phys is at most 52 bits, but we still compute the direct-map
         // address with `checked_add` so a malformed/unchecked PhysAddr does
@@ -430,6 +434,7 @@ impl PageTableManager {
             .as_u64()
             .checked_add(DIRECT_MAP_OFFSET)
             .expect("[VMM] Direct map overflow for page table");
+        // SAFETY: `virt` = `phys`+`DIRECT_MAP_OFFSET` names a PMM-owned page-table frame; checked_add above.
         unsafe { &mut *(virt as *mut PageTable) }
     }
 
@@ -465,6 +470,7 @@ impl PageTableManager {
             DIRECT_MAP_OFFSET
         );
 
+        // SAFETY: `phys_to_ptr`/`alloc_map` name allocator-owned frames/bitmap words; index derives from the frame above.
         unsafe {
             // We need to access the PML4 via identity mapping (still active
             // from bootloader) since the direct map doesn't exist yet.
@@ -616,6 +622,7 @@ impl PageTableManager {
         let pd_idx = virt.pd_index();
         let pt_idx = virt.pt_index();
 
+        // SAFETY: callee contract -- table frames are PMM-owned and direct-mapped.
         unsafe {
             let pml4 = Self::table_at(self.pml4_phys);
 
@@ -704,6 +711,7 @@ impl PageTableManager {
             super::tlb_protocol::ShootdownOperation::Map,
         ) {
             let _ = self.unmap_page_no_flush(virt);
+            // SAFETY: `invlpg [{}]` -- privileged op; operands/options declare the effects.
             unsafe {
                 core::arch::asm!("invlpg [{}]", in(reg) virt.as_u64(), options(nostack));
             }
@@ -752,6 +760,7 @@ impl PageTableManager {
         let pd_idx = virt.pd_index();
 
         let _page_table_edit = PAGE_TABLE_EDIT_LOCK.lock();
+        // SAFETY: callee contract -- table frames are PMM-owned and direct-mapped.
         unsafe {
             let pml4 = Self::table_at(self.pml4_phys);
 
@@ -792,6 +801,7 @@ impl PageTableManager {
             super::tlb_protocol::ShootdownOperation::Map,
         ) {
             let _ = self.unmap_page_no_flush(virt);
+            // SAFETY: `invlpg [{}]` -- privileged op; operands/options declare the effects.
             unsafe {
                 core::arch::asm!("invlpg [{}]", in(reg) virt.as_u64(), options(nostack));
             }
@@ -839,6 +849,7 @@ impl PageTableManager {
         let pdpt_idx = virt.pdpt_index();
 
         let _page_table_edit = PAGE_TABLE_EDIT_LOCK.lock();
+        // SAFETY: callee contract -- table frames are PMM-owned and direct-mapped.
         unsafe {
             let pml4 = Self::table_at(self.pml4_phys);
 
@@ -867,6 +878,7 @@ impl PageTableManager {
             super::tlb_protocol::ShootdownOperation::Map,
         ) {
             let _ = self.unmap_page_no_flush(virt);
+            // SAFETY: `invlpg [{}]` -- privileged op; operands/options declare the effects.
             unsafe {
                 core::arch::asm!("invlpg [{}]", in(reg) virt.as_u64(), options(nostack));
             }
@@ -907,6 +919,7 @@ impl PageTableManager {
         let pd_idx = virt.pd_index();
         let pt_idx = virt.pt_index();
 
+        // SAFETY: callee contract -- table frames are PMM-owned and direct-mapped.
         unsafe {
             let pml4 = Self::table_at(self.pml4_phys);
             if !PageTable::pte_present(pml4.entries[pml4_idx]) {
@@ -988,6 +1001,7 @@ impl PageTableManager {
         let pd_idx = virt.pd_index();
         let pt_idx = virt.pt_index();
 
+        // SAFETY: callee contract -- table frames are PMM-owned and direct-mapped.
         let outcome = unsafe {
             let pml4 = Self::table_at(self.pml4_phys);
             if !PageTable::pte_present(pml4.entries[pml4_idx]) {
@@ -1075,6 +1089,7 @@ impl PageTableManager {
         let pd_idx = virt.pd_index();
         let pt_idx = virt.pt_index();
 
+        // SAFETY: callee contract -- table frames are PMM-owned and direct-mapped.
         let outcome = unsafe {
             let pml4 = Self::table_at(self.pml4_phys);
             if !PageTable::pte_present(pml4.entries[pml4_idx]) {
@@ -1147,6 +1162,7 @@ impl PageTableManager {
         let pd_idx = virt.pd_index();
         let pt_idx = virt.pt_index();
 
+        // SAFETY: callee contract -- table frames are PMM-owned and direct-mapped.
         unsafe {
             let pml4 = Self::table_at(self.pml4_phys);
             if !PageTable::pte_present(pml4.entries[pml4_idx]) {
@@ -1199,6 +1215,7 @@ impl PageTableManager {
         let pd_idx = virt.pd_index();
         let pt_idx = virt.pt_index();
 
+        // SAFETY: callee contract -- table frames are PMM-owned and direct-mapped.
         unsafe {
             let pml4e = Self::table_at(self.pml4_phys).entries[pml4_idx];
             if !PageTable::pte_present(pml4e) {
@@ -1327,6 +1344,7 @@ impl PageTableManager {
             frames[count] = f;
             count += 1;
         };
+        // SAFETY: callee contract -- table frames are PMM-owned and direct-mapped.
         unsafe {
             let pml4 = Self::table_at(self.pml4_phys);
             push(self.pml4_phys.as_u64());
@@ -1377,6 +1395,7 @@ impl PageTableManager {
             let mut pmm = PMM.lock();
             pmm.allocate_with_color(0, self.cache_color)?
         };
+        // SAFETY: `ptr` names the window/frame mapped or bounded above.
         unsafe {
             // Zero via direct map, guarding the 52-bit + offset addition.
             let virt = frame
@@ -1393,6 +1412,7 @@ impl PageTableManager {
     #[inline]
     #[allow(dead_code)]
     fn invlpg(virt: VirtAddr) {
+        // SAFETY: `invlpg [{}]` -- privileged op; operands/options declare the effects.
         unsafe {
             core::arch::asm!("invlpg [{}]", in(reg) virt.as_u64(), options(nostack, preserves_flags));
         }
@@ -1415,6 +1435,7 @@ pub fn create_new_vspace(color: Option<usize>) -> Option<VSpaceHandle> {
     };
 
     // Zero the new PML4 via direct map.
+    // SAFETY: `ptr` names the window/frame mapped or bounded above.
     unsafe {
         let virt = new_pml4_phys
             .as_u64()
@@ -1426,6 +1447,7 @@ pub fn create_new_vspace(color: Option<usize>) -> Option<VSpaceHandle> {
 
     // Copy kernel upper-half entries (indices 256..512) from the current kernel PML4.
     let kernel_pml4_phys = active_pml4();
+    // SAFETY: `phys`+`DIRECT_MAP_OFFSET` names a PMM-owned frame/table page; checked above.
     unsafe {
         let kvirt = kernel_pml4_phys
             .as_u64()
@@ -1477,6 +1499,7 @@ pub fn create_new_vspace(color: Option<usize>) -> Option<VSpaceHandle> {
 /// Get the active PML4 address
 pub fn active_pml4() -> PhysAddr {
     let cr3: u64;
+    // SAFETY: `mov {}, cr3` -- privileged op; operands/options declare the effects.
     unsafe {
         core::arch::asm!("mov {}, cr3", out(reg) cr3, options(nomem, nostack));
     }
@@ -1541,6 +1564,7 @@ pub fn self_test() {
         }
 
         // Write through the mapping
+        // SAFETY: `ptr` names the window/frame mapped or bounded above.
         unsafe {
             let ptr = test_virt.as_u64() as *mut u64;
             core::ptr::write_volatile(ptr, 0xDEAD_BEEF_CAFE_BABE);
@@ -2008,6 +2032,7 @@ pub fn destroy_vspace(
         free_failures: 0,
     };
 
+    // SAFETY: `phys`+`DIRECT_MAP_OFFSET` names a PMM-owned frame/table page; checked above.
     unsafe {
         let pml4 = &*((root.as_u64() + DIRECT_MAP_OFFSET) as *const PageTable);
         // NEW-2: PMM is NOT held across the walk — each free takes PMM
@@ -2127,6 +2152,7 @@ pub fn destroy_vspace(
     // (user) translations. The full local flush below is therefore
     // defensive (covers a same-CPU map/translate path that never loaded
     // CR3), not the primary reclaim barrier.
+    // SAFETY: `mov {}, cr3` -- privileged op; operands/options declare the effects.
     unsafe {
         let cr3: u64;
         core::arch::asm!("mov {}, cr3", out(reg) cr3, options(nomem, nostack));

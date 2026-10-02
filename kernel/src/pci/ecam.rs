@@ -239,6 +239,7 @@ fn read_dword_phys(phys: u64) -> Result<u32, PciError> {
     let virt = phys
         .checked_add(DIRECT_MAP_OFFSET)
         .ok_or(PciError::EcamOverflow)?;
+    // SAFETY: `virt as *const u32` names the window/frame mapped or bounded above.
     Ok(unsafe { core::ptr::read_volatile(virt as *const u32) })
 }
 
@@ -248,6 +249,7 @@ fn write_dword_phys(phys: u64, value: u32) -> Result<(), PciError> {
     let virt = phys
         .checked_add(DIRECT_MAP_OFFSET)
         .ok_or(PciError::EcamOverflow)?;
+    // SAFETY: `virt as *mut u32` names the window/frame mapped or bounded above.
     unsafe { core::ptr::write_volatile(virt as *mut u32, value) };
     Ok(())
 }
@@ -339,6 +341,7 @@ fn map_ecam_page(phys: u64) -> Result<(), PciError> {
         .is_err()
         {
             let _ = vmm.unmap_page_no_flush(virt);
+            // SAFETY: `invlpg [{}]` -- privileged op; operands/options declare the effects.
             unsafe {
                 core::arch::asm!("invlpg [{}]", in(reg) virt.as_u64(), options(nostack));
             }

@@ -271,6 +271,7 @@ pub mod mmio {
     #[inline]
     pub fn read_bar8(bar_base_phys: u64, offset: u32, bar_len: u64) -> Result<u8, TransportError> {
         let virt = checked_mmio_addr(bar_base_phys, offset as u64, 1, bar_len)? as *const u8;
+        // SAFETY: `virt` names the window/frame mapped or bounded above.
         Ok(unsafe { core::ptr::read_volatile(virt) })
     }
 
@@ -278,6 +279,7 @@ pub mod mmio {
     #[inline]
     pub fn write_bar8(bar_base_phys: u64, offset: u32, val: u8, bar_len: u64) -> Result<(), TransportError> {
         let virt = checked_mmio_addr(bar_base_phys, offset as u64, 1, bar_len)? as *mut u8;
+        // SAFETY: `virt` names the window/frame mapped or bounded above.
         unsafe { core::ptr::write_volatile(virt, val) };
         Ok(())
     }
@@ -286,6 +288,7 @@ pub mod mmio {
     #[inline]
     pub fn read_bar16(bar_base_phys: u64, offset: u32, bar_len: u64) -> Result<u16, TransportError> {
         let virt = checked_mmio_addr(bar_base_phys, offset as u64, 2, bar_len)? as *const u16;
+        // SAFETY: `virt` names the window/frame mapped or bounded above.
         Ok(unsafe { core::ptr::read_volatile(virt) })
     }
 
@@ -293,6 +296,7 @@ pub mod mmio {
     #[inline]
     pub fn write_bar16(bar_base_phys: u64, offset: u32, val: u16, bar_len: u64) -> Result<(), TransportError> {
         let virt = checked_mmio_addr(bar_base_phys, offset as u64, 2, bar_len)? as *mut u16;
+        // SAFETY: `virt` names the window/frame mapped or bounded above.
         unsafe { core::ptr::write_volatile(virt, val) };
         Ok(())
     }
@@ -301,6 +305,7 @@ pub mod mmio {
     #[inline]
     pub fn read_bar32(bar_base_phys: u64, offset: u32, bar_len: u64) -> Result<u32, TransportError> {
         let virt = checked_mmio_addr(bar_base_phys, offset as u64, 4, bar_len)? as *const u32;
+        // SAFETY: `virt` names the window/frame mapped or bounded above.
         Ok(unsafe { core::ptr::read_volatile(virt) })
     }
 
@@ -308,6 +313,7 @@ pub mod mmio {
     #[inline]
     pub fn write_bar32(bar_base_phys: u64, offset: u32, val: u32, bar_len: u64) -> Result<(), TransportError> {
         let virt = checked_mmio_addr(bar_base_phys, offset as u64, 4, bar_len)? as *mut u32;
+        // SAFETY: `virt` names the window/frame mapped or bounded above.
         unsafe { core::ptr::write_volatile(virt, val) };
         Ok(())
     }
@@ -399,6 +405,7 @@ pub mod mmio {
     /// Notify device that queue `queue_idx` has new available descriptors.
     pub fn notify_queue(notify_bar_base: u64, notify_offset: u64, queue_idx: u16, bar_len: u64) -> Result<(), TransportError> {
         let virt = checked_mmio_addr(notify_bar_base, notify_offset, 2, bar_len)? as *mut u16;
+        // SAFETY: `virt` names the window/frame mapped or bounded above.
         unsafe { core::ptr::write_volatile(virt, queue_idx) };
         Ok(())
     }

@@ -1743,6 +1743,7 @@ fn reclaim_thread_round() -> usize {
 #[cfg(not(test))]
 extern "C" fn reclaim_thread_main() -> ! {
     crate::sched::scheduler::clear_last_switched_out();
+    // SAFETY: `sti` -- privileged op; operands/options declare the effects.
     unsafe {
         core::arch::asm!("sti", options(nomem, nostack));
     }
@@ -2860,6 +2861,7 @@ impl CapabilitySpace {
 
         // Expose a Reserved/MMIO physical region as Untyped at slot 20
         let mut found_reserved = false;
+        // SAFETY: the static is written once during init before concurrent readers run.
         let boot_info = unsafe { crate::BOOT_INFO };
         if let Some(info) = boot_info {
             let regions = info.memory_map.regions();
@@ -14177,6 +14179,7 @@ pub fn bootstrap_untyped_slot() -> u64 {
 }
 
 pub fn is_address_in_usable_ram(phys_addr: u64, size: u64) -> bool {
+    // SAFETY: the static is written once during init before concurrent readers run.
     let boot_info = unsafe { crate::BOOT_INFO };
     if let Some(info) = boot_info {
         let regions = info.memory_map.regions();

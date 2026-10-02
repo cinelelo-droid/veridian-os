@@ -58,6 +58,7 @@ fn test_tcb_creation() {
 
     let mut tcb2 = Tcb::new("kernel_worker");
     let cr3: u64;
+    // SAFETY: `mov {}, cr3` -- privileged op; operands/options declare the effects.
     unsafe {
         core::arch::asm!("mov {}, cr3", out(reg) cr3, options(nomem, nostack));
     }

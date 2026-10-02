@@ -101,6 +101,7 @@ fn buffer_ptr(phys: PhysAddr) -> *const IpcBufferAbi {
 /// the deposit commit takes, per the Fase-1 revalidation rule).
 pub fn read_recv_window(phys: PhysAddr) -> IpcRecvWindow {
     let p = buffer_ptr(phys);
+    // SAFETY: `p` names the IPC buffer page mapped by `buffer_ptr` above.
     unsafe {
         IpcRecvWindow {
             dest_cnode_cptr: core::ptr::read_volatile(core::ptr::addr_of!(
@@ -122,6 +123,7 @@ pub fn read_send_cptrs(phys: PhysAddr, count: usize) -> [u64; IPC_MAX_EXTRA_CAPS
     let mut out = [0u64; IPC_MAX_EXTRA_CAPS];
     for (i, slot) in out.iter_mut().enumerate() {
         if i < count.min(IPC_MAX_EXTRA_CAPS) {
+            // SAFETY: `p` names the IPC buffer page mapped by `buffer_ptr` above.
             *slot = unsafe { core::ptr::read_volatile(core::ptr::addr_of!((*p).send_cptrs[i])) };
         }
     }
@@ -135,6 +137,7 @@ pub fn read_send_words(phys: PhysAddr, extra_words: usize) -> [u64; 7] {
     let mut out = [0u64; 7];
     for (i, slot) in out.iter_mut().enumerate() {
         if i < extra_words.min(7) {
+            // SAFETY: `p` names the IPC buffer page mapped by `buffer_ptr` above.
             *slot = unsafe { core::ptr::read_volatile(core::ptr::addr_of!((*p).send_words[i])) };
         }
     }
@@ -156,6 +159,7 @@ pub fn write_output(
     cap_slots: &[u64; IPC_MAX_EXTRA_CAPS],
 ) {
     let p = buffer_ptr(phys) as *mut IpcBufferAbi;
+    // SAFETY: `p` names the IPC buffer page mapped by `buffer_ptr` above.
     unsafe {
         core::ptr::write_volatile(core::ptr::addr_of_mut!((*p).out_sender_tid), sender_tid);
         core::ptr::write_volatile(core::ptr::addr_of_mut!((*p).out_badge), badge);
@@ -178,6 +182,7 @@ pub fn write_output(
 /// declared window and no stale envelope/output bytes.
 pub fn zero_buffer(phys: PhysAddr) {
     let p = buffer_ptr(phys) as *mut IpcBufferAbi;
+    // SAFETY: `p` names the IPC buffer page mapped by `buffer_ptr` above.
     unsafe {
         core::ptr::write_bytes(p as *mut u8, 0, core::mem::size_of::<IpcBufferAbi>())
     };

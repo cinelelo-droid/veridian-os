@@ -219,6 +219,7 @@ pub(crate) fn phys_to_virt(phys: u64) -> Result<usize, AcpiError> {
 /// F-BOOT-1-11: firmware phys args are bounded to the rounded
 /// direct-map extent — `phys_to_virt`'s checked_add alone stops u64
 /// wrap, not unmapped spans. Out-of-extent requests refuse.
+// SAFETY: contract -- `phys`+`len` span a firmware-resident region inside the direct map.
 pub(crate) unsafe fn phys_slice<'a>(phys: u64, len: usize) -> Result<&'a [u8], AcpiError> {
     let extent = crate::mm::vmm::direct_map_phys_extent();
     let end = phys
@@ -228,6 +229,7 @@ pub(crate) unsafe fn phys_slice<'a>(phys: u64, len: usize) -> Result<&'a [u8], A
         return Err(AcpiError::AddressOverflow);
     }
     let virt = phys_to_virt(phys)?;
+    // SAFETY: base+len span the region sized or checked directly above.
     Ok(unsafe { core::slice::from_raw_parts(virt as *const u8, len) })
 }
 

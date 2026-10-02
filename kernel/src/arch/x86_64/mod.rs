@@ -80,19 +80,24 @@ impl crate::arch::CpuContext for context::SwitchContext {
         )
     }
 
+    // SAFETY: contract -- `old`/`new` name live Thread frames per the switch convention.
     unsafe fn switch_to(old: *mut Self, new: *const Self) {
+        // SAFETY: callee contract -- `old`/`new` name live Thread frames.
         unsafe { context::switch_to(old, new) }
     }
 
     fn init_fpu() {
+        // SAFETY: callee contract -- `state` names a live FpuState under the FPU gate.
         unsafe { context::init_fpu() }
     }
 
     fn fpu_save(state: &mut Self::FpuState) {
+        // SAFETY: callee contract -- `state` names a live FpuState under the FPU gate.
         unsafe { context::fpu_save(state) }
     }
 
     fn fpu_restore(state: &Self::FpuState) {
+        // SAFETY: callee contract -- `state` names a live FpuState under the FPU gate.
         unsafe { context::fpu_restore(state) }
     }
 
@@ -111,6 +116,7 @@ impl crate::arch::Timer for X86Timer {
     }
 
     fn ack() {
+        // SAFETY: callee contract -- LAPIC MMIO window mapped; reg is a LAPIC offset.
         unsafe { smp::lapic_write(0x00B0, 0) }
     }
 
@@ -127,10 +133,12 @@ impl crate::arch::InterruptController for X86InterruptController {
     }
 
     fn enable() {
+        // SAFETY: `sti` -- privileged op; operands/options declare the effects.
         unsafe { core::arch::asm!("sti", options(nomem, nostack)) }
     }
 
     fn disable() {
+        // SAFETY: `cli` -- privileged op; operands/options declare the effects.
         unsafe { core::arch::asm!("cli", options(nomem, nostack)) }
     }
 
@@ -154,6 +162,7 @@ impl crate::arch::ArchLayer for ArchImpl {
 
     fn halt() -> ! {
         loop {
+            // SAFETY: `hlt` -- privileged op; operands/options declare the effects.
             unsafe { core::arch::asm!("hlt", options(nomem, nostack)) }
         }
     }
@@ -165,6 +174,7 @@ pub fn init_pat() {
     // PA4=WC (01), PA5=WT (04), PA6=UC- (07), PA7=UC (00)
     let low = 0x0007_0406u32;
     let high = 0x0007_0401u32;
+    // SAFETY: `wrmsr` -- privileged op; operands/options declare the effects.
     unsafe {
         core::arch::asm!(
             "wrmsr",
@@ -190,6 +200,7 @@ pub fn init() {
     init_pat();
 
     // Initialize FPU for this core
+    // SAFETY: callee contract -- `state` names a live FpuState under the FPU gate.
     unsafe {
         context::init_fpu();
     }
@@ -240,6 +251,7 @@ pub fn init_interrupts() {
     smp::boot_aps();
 
     // Enable interrupts
+    // SAFETY: `sti` -- privileged op; operands/options declare the effects.
     unsafe {
         core::arch::asm!("sti", options(nomem, nostack));
     }

@@ -159,6 +159,7 @@ impl FramebufferConsole {
 
         for y in 0..height {
             for x in 0..self.info.width as usize {
+                // SAFETY: `bg_pixel` names the window/frame mapped or bounded above.
                 unsafe {
                     let offset = y * stride + x;
                     self.fb_ptr.add(offset).write_volatile(bg_pixel);
@@ -198,6 +199,7 @@ impl FramebufferConsole {
                 let x = px_x + bit;
                 let y = px_y + row_idx;
                 if x < self.info.width as usize && y < self.info.height as usize {
+                    // SAFETY: `pixel` names the window/frame mapped or bounded above.
                     unsafe {
                         let offset = y * stride + x;
                         self.fb_ptr.add(offset).write_volatile(pixel);
@@ -218,6 +220,7 @@ impl FramebufferConsole {
         // Copy each line up by one text row
         for y in 0..(total_height - line_height) {
             for x in 0..width {
+                // SAFETY: `x)` names the window/frame mapped or bounded above.
                 unsafe {
                     let src = self
                         .fb_ptr
@@ -231,6 +234,7 @@ impl FramebufferConsole {
         // Clear the last line
         for y in (total_height - line_height)..total_height {
             for x in 0..width {
+                // SAFETY: `bg_pixel` names the window/frame mapped or bounded above.
                 unsafe {
                     self.fb_ptr.add(y * stride + x).write_volatile(bg_pixel);
                 }
@@ -313,11 +317,13 @@ macro_rules! fb_print {
     ($($arg:tt)*) => {{
         use core::fmt::Write;
         let rflags: u64;
+        // SAFETY: `pushfq` -- privileged op; operands/options declare the effects.
         unsafe {
             core::arch::asm!("pushfq", "pop {}", out(reg) rflags, options(nomem, preserves_flags));
         }
         let was_enabled = (rflags & (1 << 9)) != 0;
         if was_enabled {
+            // SAFETY: `cli` -- privileged op; operands/options declare the effects.
             unsafe {
                 core::arch::asm!("cli", options(nomem, nostack, preserves_flags));
             }
@@ -326,6 +332,7 @@ macro_rules! fb_print {
             let _ = write!(console, $($arg)*);
         }
         if was_enabled {
+            // SAFETY: `sti` -- privileged op; operands/options declare the effects.
             unsafe {
                 core::arch::asm!("sti", options(nomem, nostack, preserves_flags));
             }

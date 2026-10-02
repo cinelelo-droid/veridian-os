@@ -22,6 +22,7 @@ pub fn init_core(cpu_id: usize) {
     if cpu_id >= 4 {
         return;
     }
+    // SAFETY: `rdmsr` -- privileged op; operands/options declare the effects.
     unsafe {
         // Enable SCE (System Call Enable) in EFER
         let mut efer_low: u32;
@@ -71,6 +72,7 @@ pub fn init() {
 /// System call entry point (trampoline).
 ///
 /// Preserves registers, switches stack, and calls the Rust dispatcher.
+// SAFETY: naked asm routine -- the asm body is the entire function; register effects are explicit.
 #[unsafe(naked)]
 pub unsafe extern "C" fn syscall_entry() {
     core::arch::naked_asm!(
@@ -304,6 +306,7 @@ pub fn set_kernel_stack(rsp: u64) {
     if cpu >= 4 {
         return;
     }
+    // SAFETY: `CPU_LOCAL` is the per-CPU static table; the `cpu` bound above keeps the index in range.
     unsafe {
         CPU_LOCAL[cpu].kernel_rsp = rsp;
     }
@@ -385,6 +388,7 @@ fn fastpath_reply_commit(
     }
 }
 
+// SAFETY: `no_mangle` -- the symbol name is the asm/firmware entry contract.
 #[unsafe(no_mangle)]
 pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) -> u64 {
     crate::sched::scheduler::clear_last_switched_out();
@@ -558,6 +562,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         current_entry.tcb.context.rsp = frame.user_rsp;
         current_entry.tcb.context.rflags = frame.user_rflags;
         current_entry.tcb.state = ThreadState::BlockedOnReceive;
+        // SAFETY: `LAST_SWITCHED_OUT` indexes the per-CPU static table; bounds on this path keep the index in range.
         unsafe {
             crate::sched::scheduler::LAST_SWITCHED_OUT[cpu] = Some(current_idx);
         }
@@ -600,6 +605,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         // owner record never survives this switch either.
         if q.fpu_owner == Some(current_idx) {
             crate::arch::x86_64::context::clear_ts();
+            // SAFETY: callee contract -- `state` names a live FpuState under the FPU gate.
             unsafe {
                 crate::arch::x86_64::context::fpu_save(&mut current_entry.tcb.fpu_state);
             }
@@ -645,6 +651,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         // caller's out-ptr VA.
         rx_frame.r14 = 0;
 
+        // SAFETY: `CPU_LOCAL[cpu]` indexes the per-CPU static; `cpu` from `current_cpu_index` stays inside the 4-entry table.
         unsafe {
             // Update CPU_LOCAL and TSS with receiver's kernel stack top!
             let rx_kstack = receiver_entry.tcb.kernel_stack_top;
@@ -860,6 +867,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
                 current_entry.tcb.context.rsp = frame.user_rsp;
                 current_entry.tcb.context.rflags = frame.user_rflags;
                 current_entry.tcb.state = ThreadState::BlockedOnReceive;
+                // SAFETY: `LAST_SWITCHED_OUT` indexes the per-CPU static table; bounds on this path keep the index in range.
                 unsafe {
                     crate::sched::scheduler::LAST_SWITCHED_OUT[cpu] = Some(current_idx);
                 }
@@ -901,6 +909,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
                 // THREADS[current] and the queue lock are already held.
                 if q.fpu_owner == Some(current_idx) {
                     crate::arch::x86_64::context::clear_ts();
+                    // SAFETY: callee contract -- `state` names a live FpuState under the FPU gate.
                     unsafe {
                         crate::arch::x86_64::context::fpu_save(
                             &mut current_entry.tcb.fpu_state,
@@ -930,6 +939,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
                     current_entry.tcb.tid,
                 );
 
+                // SAFETY: `CPU_LOCAL[cpu]` indexes the per-CPU static; `cpu` from `current_cpu_index` stays inside the 4-entry table.
                 unsafe {
                     // Update CPU_LOCAL and TSS with client's kernel stack top!
                     let client_kstack = client_entry.tcb.kernel_stack_top;
@@ -1195,6 +1205,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         frame.r12 = 0;
 
         // Server stays Running. Since server is current thread, no kernel stack switch is needed.
+        // SAFETY: `CPU_LOCAL` indexes the per-CPU static table; bounds on this path keep the index in range.
         unsafe {
             CPU_LOCAL[cpu].target_cr3 = current_entry.tcb.vspace_root.as_u64();
             CPU_LOCAL[cpu].target_rsp = frame.user_rsp;

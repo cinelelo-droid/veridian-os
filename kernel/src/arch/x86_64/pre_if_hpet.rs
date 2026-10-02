@@ -603,6 +603,7 @@ mod runtime {
                     .map(|e| e <= self.mapped_span)
                     .unwrap_or(false)
             );
+            // SAFETY: `offset` is bounded by the `mapped_span` check above; `mapped_base` is the mapped HPET window.
             let addr = unsafe { self.mapped_base.as_ptr().add(offset as usize) as *const u64 };
             // SAFETY: see method contract; volatile prevents the compiler from
             // eliding or reordering the MMIO load relative to surrounding code
@@ -620,6 +621,7 @@ mod runtime {
                     .map(|e| e <= self.mapped_span)
                     .unwrap_or(false)
             );
+            // SAFETY: `offset` is bounded by the `mapped_span` check above; `mapped_base` is the mapped HPET window.
             let addr = unsafe { self.mapped_base.as_ptr().add(offset as usize) as *mut u64 };
             // SAFETY: mapped_base is the F.0/F.0E HPET window; callers restrict
             // stores to General Configuration (0x10); BSP pre-IF exclusive; no
@@ -1004,6 +1006,7 @@ mod runtime {
         for i in 0..page_count {
             let phys_u = page_start + i as u64 * 4096;
             let virt_u = HpetMmioGeometry::virt_for_phys(phys_u)?;
+            // SAFETY: `invlpg [{}]` -- privileged op; operands/options declare the effects.
             unsafe {
                 core::arch::asm!(
                     "invlpg [{}]",
