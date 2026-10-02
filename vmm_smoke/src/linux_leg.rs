@@ -1319,6 +1319,138 @@ fn w15_pid1_census(gmap: &GpaMap, vcpu_cptr: u64) {
     }
 }
 
+/// W16 (pf-delivery): the buildroot-anchored task census. The w15
+/// probe's constants are the Alpine image's own (`init_task`
+/// 0xffffffff8240a900 + its field geometry); the buildroot 7.1.13
+/// payload relocates every anchor -- these are measured off the
+/// recipe's own vmlinux (nm `init_task`/`init_stack`, the
+/// INIT_TASK self-pointer chains, `__switch_to_asm`'s `0xc08(%rsi)`
+/// stack swap, `sched_cpu_dying`/`set_task_cpu` field reads):
+///
+///   INIT_TASK 0xffffffff82c0ca00, TASKS 0x528, PID 0x5f0,
+///   STATE 0x18, ON_CPU 0x68, STACK 0x20, COMM 0x7c8,
+///   THREAD_SP 0xc08, THREAD_SIZE 0x4000, PT_REGS 168.
+///
+/// A pre-userspace park never reaches the w15 arm's userspace
+/// crossing, and the Alpine anchor resolves `tasks head=0x0`
+/// garbage under this payload -- so this census walks the whole
+/// list, prints every task (pid/comm/state/on_cpu), and dumps the
+/// blocked chain's kernel-text words for up to four blocked tasks
+/// (pid1 included). A hlt-idle park with a blocked pid1 names the
+/// wait site mechanically: the deepest stack words are the
+/// schedule_out call chain (schedule / io_schedule /
+/// schedule_timeout / wait_for_completion / rcu_wait...).
+fn w16_task_census(gmap: &GpaMap, vcpu_cptr: u64) {
+    const INIT_TASK: u64 = 0xffff_ffff_82c0_ca00;
+    const TASKS: u64 = 0x528;
+    const PID: u64 = 0x5f0;
+    const STATE: u64 = 0x18;
+    const ON_CPU: u64 = 0x68;
+    const STACK: u64 = 0x20;
+    const COMM: u64 = 0x7c8;
+    const THREAD_SP: u64 = 0xc08;
+    const THREAD_SIZE: u64 = 0x4000;
+    const PT_REGS: u64 = 168;
+    let cr3 = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CR3).unwrap_or(0);
+    let sentinel = INIT_TASK + TASKS;
+    let Some(head) = w9_read_lin_u64(gmap, cr3, sentinel) else {
+        print("[vmm_smoke] w16 tasks: init_task.tasks unreadable\n");
+        return;
+    };
+    print("[vmm_smoke] w16 tasks head=");
+    print_hex(head);
+    print("\n");
+    let mut node = head;
+    let mut blocked_dumped = 0u64;
+    for _ in 0..64u8 {
+        if node == sentinel || node < 0xffff_8000_0000_0000 {
+            break;
+        }
+        let task = node.wrapping_sub(TASKS);
+        let Some(pid_w) = w9_read_lin_u64(gmap, cr3, task + PID) else {
+            print("[vmm_smoke] w16 task: page unmapped va=");
+            print_hex(task);
+            print("\n");
+            break;
+        };
+        let pid = pid_w as u32;
+        let state = w9_read_lin_u64(gmap, cr3, task + STATE).unwrap_or(u64::MAX);
+        let on_cpu = w9_read_lin_u64(gmap, cr3, task + ON_CPU).unwrap_or(u64::MAX);
+        let stack = w9_read_lin_u64(gmap, cr3, task + STACK).unwrap_or(0);
+        print("[vmm_smoke] w16 task pid=");
+        print_u64(u64::from(pid));
+        print(" comm=");
+        // comm is TASK_COMM_LEN (16) bytes; bounded print stops at
+        // NUL -- print the raw bytes as hex pairs, one u64 per
+        // register word (8 chars), to stay inside the print
+        // helpers' u64-only contract.
+        for half in 0..2u64 {
+            let w = w9_read_lin_u64(gmap, cr3, task + COMM + half * 8).unwrap_or(0);
+            print_hex(w);
+        }
+        print(" st=");
+        print_hex(state & 0xffff_ffff);
+        print(" oncpu=");
+        print_u64(on_cpu & 0xffff_ffff);
+        print(" stack=");
+        print_hex(stack);
+        print("\n");
+        if pid == 1 && stack != 0 {
+            let stack_top = stack.wrapping_add(THREAD_SIZE);
+            let regs = stack_top.wrapping_sub(PT_REGS);
+            let ip = w9_read_lin_u64(gmap, cr3, regs + 128).unwrap_or(0);
+            let cs = w9_read_lin_u64(gmap, cr3, regs + 136).unwrap_or(0);
+            let usp = w9_read_lin_u64(gmap, cr3, regs + 152).unwrap_or(0);
+            print("[vmm_smoke] w16 pid1 ptregs cs=");
+            print_hex(cs & 0xffff);
+            print(" ip=");
+            print_hex(ip);
+            print(" usp=");
+            print_hex(usp);
+            print("\n");
+        }
+        // The blocked-task walk: a nonzero `__state` means the task
+        // is off the runqueue; its switch-out stack under
+        // thread.sp carries the blocking call chain. Cap the
+        // walkers at four so a run's log stays inside the census
+        // budget.
+        if state & 0xffff_ffff != 0 && stack != 0 && blocked_dumped < 4 {
+            blocked_dumped += 1;
+            let sp = w9_read_lin_u64(gmap, cr3, task + THREAD_SP).unwrap_or(0);
+            print("[vmm_smoke] w16 blk pid=");
+            print_u64(u64::from(pid));
+            print(" sp=");
+            print_hex(sp);
+            print("\n");
+            let stack_top = stack.wrapping_add(THREAD_SIZE);
+            let mut tw = 0u64;
+            let mut i = 0u64;
+            while tw < 48 && i < THREAD_SIZE / 8 {
+                let va = sp.wrapping_add(i * 8);
+                if va >= stack_top {
+                    break;
+                }
+                let Some(w) = w9_read_lin_u64(gmap, cr3, va) else {
+                    break;
+                };
+                if (0xffff_ffff_8100_0000..0xffff_ffff_8300_0000).contains(&w) {
+                    print("[vmm_smoke] w16 blk+");
+                    print_hex(i * 8);
+                    print("=");
+                    print_hex(w);
+                    print("\n");
+                    tw += 1;
+                }
+                i += 1;
+            }
+        }
+        let Some(next) = w9_read_lin_u64(gmap, cr3, node) else {
+            break;
+        };
+        node = next;
+    }
+}
+
 /// W15 (exception-delivery): the one-shot delivery-inputs dump at
 /// the first bitmap-armed exception exit past the userspace
 /// crossing. The w15-init-runs lane parked here: init's first
@@ -1682,7 +1814,20 @@ fn w15_exc_forensics(gmap: &GpaMap, vcpu_cptr: u64, vector: u64) {
 /// and lets kernel_init reach `run_init_process`. The barrier's
 /// own stall is the sibling halt-wake/IRQ-delivery lane's parked
 /// frontier, not a fabrication here.
-const CMDLINE: &[u8] = b"console=ttyS0,115200 earlycon=uart,io,0x3f8,115200 nokaslr rdinit=/init rodata=off\0";
+// W16 (pf-delivery): `pfprobe` arms the overlay init's pf-probe
+// gate (cmdline-token gated so a payload built without the binary
+// or run on a different branch behaves unchanged). `loglevel=3`
+// drops KERN_INFO console writes: every UART character costs a
+// PIO exit pair in this VMM and the INFO stream is the dominant
+// wall-clock of the boot -- KERN_EMERG/ALERT (WARN, oops, panic)
+// still print, and the probe's markers ride /dev/console writes
+// outside printk's loglevel entirely. `nohz=off` pins the periodic
+// LAPIC tick re-arm loop: under NO_HZ the idle stop-tick path needs
+// a broadcast clockevent this platform does not yet register (no
+// HPET/PIT clockevent ever programmed -- lapic/pit2 census all-0),
+// so CPU0 parked deadline-less and pid1's schedule_timeout wheel
+// timer never expired inside serial8250_config_port's msleep.
+const CMDLINE: &[u8] = b"console=ttyS0,115200 earlycon=uart,io,0x3f8,115200 nokaslr rdinit=/init rodata=off pfprobe loglevel=3 nohz=off\0";
 
 /// Per-pool draw cursor over the grant band — the child retypes its
 /// guest-RAM zeros and authored frames from the low pools first (init
@@ -4074,6 +4219,11 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // keeps landing on new text, a parked one recurs.
     let mut extint_samples = 0u64;
     let mut exc_samples = 0u64;
+    // W16 (pf-delivery): the trapped-#PF census -- every guest
+    // page fault now exits (bitmap bit 14); the first 48 print
+    // vector/rip/rsp/cpl/error-code so the delivery chain reads
+    // off the log, and `w16 inj` marks each committed reflect.
+    let mut w16_pf_exits = 0u64;
     let mut extint_ring = [0u64; 4];
     let mut extint_ring_len = 0usize;
     let mut extint_streak = 0u64;
@@ -4391,6 +4541,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                     print_hex(w15_last_user_rip);
                                     print("\n");
                                     w15_pid1_census(&gmap, vcpu_cptr);
+                                    w16_task_census(&gmap, vcpu_cptr);
                                     break;
                                 }
                             }
@@ -6057,6 +6208,12 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             // the site; the stack-top pt_regs carries
                             // the userspace verdict either way.
                             w15_pid1_census(&gmap, vcpu_cptr);
+                            // W16 (pf-delivery): the buildroot
+                            // payload's own anchors -- the Alpine
+                            // probe above resolves garbage under
+                            // this image; this walk names every
+                            // task plus the blocked chains.
+                            w16_task_census(&gmap, vcpu_cptr);
                             // W15 (exception-delivery): the tick
                             // sources at the park -- a hlt-idle
                             // guest starved of jiffies names which
@@ -6155,6 +6312,18 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             let mut polls = 0u64;
                             let mut park_bound = false;
                             loop {
+                                // W16 (pf-delivery): an inject the
+                                // drain already committed rides the
+                                // next entry -- it IS the wake. The
+                                // model-latch pick below cannot see
+                                // it (the drain consumed the latch
+                                // at commit), so a parked guest with
+                                // a staged vector resumes here
+                                // instead of polling the bound dry.
+                                if w15_inj_in_flight {
+                                    w15_resume_pending = true;
+                                    break;
+                                }
                                 w15_park_service(&mut park);
                                 polls += 1;
                                 w15_park_polls += 1;
@@ -6272,6 +6441,12 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 print(" polls without a deliverable vector if=");
                                 print_u64((rf >> 9) & 1);
                                 print("\n");
+                                // W16 (pf-delivery): a dry park
+                                // means no armed source can ever
+                                // wake the guest -- the blocked
+                                // task chain names which wait
+                                // froze.
+                                w16_task_census(&gmap, vcpu_cptr);
                                 break;
                             }
                         }
@@ -6394,12 +6569,47 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         } else {
                             Some(p0 >> 8)
                         };
+                        // W16 (pf-delivery): a vector-14 exit is
+                        // this lane's deliverable -- print the
+                        // trapped site plus the error code the
+                        // kernel re-pairs on the inject door (the
+                        // guest's own CR2 is hardware-preserved
+                        // across the exit, so do_page_fault reads
+                        // the faulting VA verbatim).
+                        if vec8 == 14 {
+                            w16_pf_exits += 1;
+                            if w16_pf_exits <= 48 {
+                                let rip_pf = vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP)
+                                    .unwrap_or(0);
+                                let rsp_pf = vcpu_reg_read(vcpu_cptr, VCPU_REG_RSP)
+                                    .unwrap_or(0);
+                                let cs_pf = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CS_AR)
+                                    .unwrap_or(0);
+                                print("[vmm_smoke] w16 pfd rip=");
+                                print_hex(rip_pf);
+                                print(" rsp=");
+                                print_hex(rsp_pf);
+                                print(" cpl=");
+                                print_u64((cs_pf >> 5) & 3);
+                                print(" err=");
+                                match _err_code {
+                                    Some(e) => print_hex(e),
+                                    None => {
+                                        print("none");
+                                    }
+                                }
+                                print("\n");
+                            }
+                        }
                         // The debit flag sets only behind a
                         // committed inject -- a rejected reflect
                         // must not mark the next kernel landing
                         // (the sibling sites' is_ok() gate).
                         if vm_inject_interrupt(vm_cptr, vec8).is_ok() {
                             w15_inj_in_flight = true;
+                            if vec8 == 14 && w16_pf_exits <= 48 {
+                                print("[vmm_smoke] w16 inj v=0xe\n");
+                            }
                         }
                     }
                     VCPU_RUN_EXIT_EXTERNAL_INTERRUPT => {
@@ -6550,6 +6760,9 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             print(" samples at rip=");
                             print_hex(rip);
                             print("\n");
+                            // W16 (pf-delivery): same blocked-chain
+                            // verdict on the timer-sampler park.
+                            w16_task_census(&gmap, vcpu_cptr);
                             break;
                         }
                     }
@@ -6809,6 +7022,13 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_hex(w15_last_user_rip);
     print(" exc_lines=");
     print_u64(w15_exc_lines);
+    print("\n");
+    // W16 (pf-delivery): the trapped-#PF total -- the run's headline
+    // figure for the lane (deliveries the guest's own #PF handler
+    // consumed; the resolve-and-continue verdict rides the task
+    // census + the guest's continued execution, not this count).
+    print("[vmm_smoke] w16 done: pf_exits=");
+    print_u64(w16_pf_exits);
     print("\n");
 
     // W15 (syscall-delivery) census: guest-initiated low->high

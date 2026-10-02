@@ -1424,16 +1424,22 @@ pub(crate) fn configure_vmcs_execution_controls(caps: VmxCapabilities, ept: &Ept
         // W9 (native-halt-console): exit on the deadly exception set —
         // #UD/#DF/#TS/#NP/#SS/#GP/#AC/#MC/#XM/#VE/#CP — so a guest fault
         // surfaces at its site instead of running unseen through the
-        // guest's own die/oops path to the panic bound. #PF stays
-        // guest-internal (paging churn), #DB/#NM/#OF/#BR/#BP excluded
-        // so intentional traps the guest owns (text_poke's int3,
-        // lazy-FPU #NM, BUG's ud2-needs-die) keep working.
+        // guest's own die/oops path to the panic bound. #DB/#NM/#OF/
+        // #BR/#BP stay excluded so intentional traps the guest owns
+        // (text_poke's int3, lazy-FPU #NM, BUG's ud2-needs-die) keep
+        // working. w16-pf-delivery: #PF joins the trapped set -- the
+        // leg reflects it through the same inject door (error code
+        // re-paired kernel-side from `reported_exception`, guest CR2
+        // hardware-preserved across the exit), so the guest's IDT #PF
+        // entry resolves demand faults instead of the guest running
+        // the fault internally with no exit-side witness.
         const W9_DEADLY_EXCEPTION_BITMAP: u64 = 0x40
             | 0x100
             | 0x400
             | 0x800
             | 0x1000
             | 0x2000
+            | 0x4000
             | 0x20000
             | 0x40000
             | 0x80000
@@ -1944,6 +1950,18 @@ unsafe fn read_cr3() -> u64 {
         asm!("mov {}, cr3", out(reg) value, options(nomem, nostack));
     }
     value
+}
+
+/// W16 (pf-delivery): guest CR2 has no VMCS field — it lives in the
+/// CPU register the host may clobber between an exit and the next
+/// entry. The run arm writes the stashed value inside the
+/// interrupts-off window immediately before `vmlaunch`/`vmresume`,
+/// so a reflected (or re-delivered) #PF lands with the faulting
+/// linear address the exit recorded verbatim.
+pub unsafe fn write_cr2(value: u64) {
+    unsafe {
+        asm!("mov cr2, {}", in(reg) value, options(nostack));
+    }
 }
 
 unsafe fn read_cr4() -> u64 {

@@ -24,6 +24,12 @@ echo "[LDD-POST] cross gcc: $cc"
     "$(dirname "$0")/src/vsock-probe.c"
 echo "[LDD-POST] staged usr/bin/vsock-probe (static)"
 
+# the w16-pf-delivery probe (src/pf-probe.c travels with this script)
+"$cc" -static -O2 -Wall \
+    -o "$TARGET_DIR/usr/bin/pf-probe" \
+    "$(dirname "$0")/src/pf-probe.c"
+echo "[LDD-POST] staged usr/bin/pf-probe (static)"
+
 # optional: a prebuilt static vbridge daemon staged by the caller lands
 # verbatim — absent today (no guest crate exists); the record says so.
 if [[ -x "$(dirname "$0")/vbridge/vbridge" ]]; then
