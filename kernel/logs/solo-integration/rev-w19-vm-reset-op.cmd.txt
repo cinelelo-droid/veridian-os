@@ -1,0 +1,232 @@
+TIMESTAMP: 2026-10-02 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-rev-w19-vm-reset-op
+           (rev lane branched off origin/wave1/integration @
+           50da743d9d5f8b470ba5aece93f03fe4f3093829 = the impl
+           merge-bake -- the reviewed tip itself, per lane brief)
+BASE:      wave1/integration @50da743d9 (branch point = review tip)
+BRANCH:    rev/w19-vm-reset-op (lane rev-w19-vm-reset-op)
+COMMITS:   (see git log rev/w19-vm-reset-op)
+PR:        base wave1/integration, hostile review of PR #252
+           feat/w19-vm-reset-op (impl commit
+           13b421ac1d6cab0e22d7f8e0975e017632bc6e30 over
+           adb70063d75a4a8834f5c8a9b1de9f7a51da4069; lane merge
+           54bb5e0fd89bc50fe04b01d607da3108b9805b05)
+VERDICT:   REVISE -- 0c/0M/2m/1n + one integrator-window defect
+           healed in-lane. Every substantive claim re-derives
+           SOUND: WRITE gate + valid-CDT door, all-parked guard
+           refusing entered/dying/kicked/active-vCPU with zero
+           mutation, slot-order latch accumulation
+           CAP_SPACE -> vCPU latch -> VMX_RUN_GATE,
+           generation-first checked_add + commit-last
+           all-or-nothing core over pending_vector, staged
+           head/code/tail/age, reported_exception,
+           reported_pf_qual, last_exit_hlt, and the backend
+           surface (VMX 0x4016/0x4018 + 0x4002 bit2; SVM
+           int_vector/V_IRQ) with residue provably dead at the
+           next entry; RAX=0/RDX=generation; census honest and
+           printed; defect_da6's arm is real; the w17r leg
+           commit rides the op; the committed carrier log's
+           reqs=0 bound is verbatim-honest; the deep-audit
+           re-aim is source-bound (extracted body inside impl
+           VmObject, quotient re-close, NMI witness dead).
+           Findings: F-W19VMR-REV-1 (m), F-W19VMR-REV-2 (m),
+           F-W19VMR-REV-3 (n), F-W19VMR-REV-4 (m,
+           integrator-window; healed). Gates: host suite
+           own-pins green + expected-red defect pins + paired
+           base/HEAD FAILED-list diff = exactly the defect set;
+           tools/check-abi-freeze.sh PASS; cargo check
+           vmm_smoke (x86_64-unknown-none) clean; rustfmt own
+           file clean.
+
+SCOPE (hostile review lane -- read-only on production/lane)
+  feat/w19-vm-reset-op (PR #252): SYS_VM_RESET (ABI row 93),
+  the F-DA-6 closure -- a guest-visible "reset the delivery
+  epoch" operation on a Vm that drops every staged/pending
+  injection surface all-or-nothing and bumps boot_generation,
+  exercised by the w17r userspace-bind leg.
+
+CLAIMS HUNTED (each re-derived independently)
+  C-1. Door = WRITE gate + valid CDT + the guard refuses every
+     live class (entered/dying/kicked/active) BEFORE any
+     mutation. VERIFIED at cap/space.rs vm_reset (~11458):
+     the parked scan runs over vcpu descriptors before the
+     latch list is built; no state is touched on the busy path.
+  C-2. Lock order CAP_SPACE -> per-vCPU latches -> VMX_RUN_GATE
+     is deadlock-safe against the documented downstream order.
+     VERIFIED: vm_reset takes CAP_SPACE (held by the dispatch
+     arm), accumulates each vCPU's latch into `latched`
+     (heapless::Vec cap MAX_VCPUS_PER_VM=16), then takes
+     VMX_RUN_GATE inside reset_entry_surface -- the same
+     nesting direction as vmxrun's documented order; no
+     reverse-order acquire exists.
+     NOTE (charged F-2): the door doc's clause-3 sentence "no
+     latch is held across another latch's acquire" is FALSE as
+     written -- every accumulated vCPU latch is held across the
+     next acquire and across the whole transaction. The
+     ordering is sound; the doc sentence is wrong.
+  C-3. Generation-first, commit-last all-or-nothing core.
+     VERIFIED at vm.rs reset_delivery_epoch (1837-1880):
+     boot_generation.checked_add(1) FIRST (refuses
+     VmGenerationExhausted before any write), then every
+     surface cleared, self.boot_generation = next LAST.
+     Clear set: pending_vector.take(), staged_inject(.take()),
+     staged_inject_code, staged_inject_tail.clear(),
+     staged_inject_age=0, reported_exception.take(),
+     reported_pf_qual.take(), last_exit_hlt=false, plus
+     backend surface via reset_entry_surface (VMX: 0x4016=0,
+     0x4018=0, 0x4002 &= !0b100; SVM: int_vector=0, V_IRQ off).
+     Residue is dead: the entry arm rewrites 0x4016/0x4018
+     unconditionally and re-derives the window bit per entry.
+  C-4. Dispatch returns RAX=0, RDX=generation on Ok; refusal
+     alphabet intact. VERIFIED at syscall/mod.rs 8341-8361:
+     CAP_SPACE.lock() held, frame.rdx = generation on Ok.
+     as_return_code: VmBusy/VmNotFound/VcpuDying all map to
+     SYS_ERR_VM_INVALID; VmGenerationExhausted ->
+     SYS_ERR_VM_DENIED.
+     NOTE (charged F-1): VmBusy sharing INVALID with the
+     permanent-refusal family makes the leg's defer arm
+     (defers on bare INVALID) wedge forever on a Vm carrying a
+     quarantined dying vCPU (free_vcpu keeps dying parked,
+     16491-16499) or a dead Vm -- reachable, not theoretical.
+  C-5. Census is honest and printed: gen= total= pend= head=
+     code= tail= age= exc= pfq= hlt= backend= berr= fields
+     present in the committed canonical log; reqs=0 bound is
+     verbatim-honest (the leg's probe phase never issues the
+     syscall against a running guest).
+  C-6. ABI/manifest twins: kernel abi.rs:545 +
+     shared/syscall_abi.rs:901 SYS_VM_RESET=93, register-map
+     row, libveridian dispatch site, manifest arm/body rows
+     (body sha256:44fdbcfe1d58597f), section-13 records
+     (w19-vm-reset-op + merge-w19-vm-reset-op fused-drift
+     record), boundary cells (104 names / 92 arms / 94 members /
+     _ floor >=94) consistent.
+  C-7. defect_da6 flip: r_deep_interrupt_audit's
+     defect_da6_reset_discards_prior_epoch_delivery_state is
+     GREEN at tip (the audit's extracted VmObject now carries
+     reset_delivery_epoch, so the pin's corrected-state
+     assertion holds).
+  C-8. w17r commit path rides the op: leg defers on
+     w15_inj_in_flight, drops on w17r_commit >= W17R_MAX_RESETS,
+     calls vm_reset, defers on transient failure, refuses on
+     permanent, and only inside Ok runs rebuild +
+     author_vcpu_entry + w17r_pending=false in that order.
+  C-9. Merge scope: 13b421ac1's parent-pair diff
+     (54bb5e0fd^1..54bb5e0fd) touches only the 19-file lane
+     whitelist (impl doc, canonical log + carrier, TRACK-U row,
+     lib.rs admits, pin file, linux_leg instrumentation,
+     audit re-aim, manifest/abi rows); zero stray production
+     bytes.
+
+HOSTILE ANGLES HUNTED (each refuted or charged)
+  - Partial-mutation wedge on guard refusal: refuted (C-1).
+  - Lock-order inversion deadlock: refuted (C-2; doc charged).
+  - Generation wrap to an already-used epoch: refuted
+    (checked_add before any write, C-3).
+  - Injection residue post-reset (deferred/staged/reported or
+    backend-armed window): refuted (C-3) -- every modeled
+    surface is cleared or rewritten on the next entry.
+  - NMI witness survival: dead -- the old-epoch NMI evidence
+    cannot be re-observed through a post-reset door commit.
+  - Census lying about pending survivors / fabricated log:
+    refuted (C-5, verbatim).
+  - Leg committing without the op or after refusal: refuted
+    (C-8; op-gated ordering pinned).
+  - AP caller shape: charged (F-3) -- a non-BSP syscall path
+    would take all-fail backend clears (berr=N); doc names
+    neither the BSP requirement nor a cpu guard.
+  - Audit re-aim honesty: VERIFIED source-bound -- the
+    extracted body sits inside the same `impl VmObject` the
+    quotient walks; re-close 3518 states on the audit's own
+    base model, NMI witness dead, exhaustion refuses
+    image-identical.
+
+FINDINGS
+  F-W19VMR-REV-1 (m): VmBusy conflates with the
+    permanent-refusal wire family. as_return_code maps VmBusy,
+    VmNotFound and VcpuDying all to SYS_ERR_VM_INVALID, and the
+    leg defers on bare INVALID -- so a Vm whose state is
+    permanently busy (a quarantined dying vCPU kept parked by
+    free_vcpu, or a dead Vm) makes w17r_pending defer forever;
+    W17R_MAX_RESETS bounds commits, not defers. Corrected
+    state: a distinct busy wire class (or the leg distinguishes
+    transient from permanent INVALID).
+  F-W19VMR-REV-2 (m): doc clause 3's "no latch is held across
+    another latch's acquire" is false -- the `latched` Vec
+    holds every vCPU latch through the whole transaction and
+    across the VMX_RUN_GATE acquire. Corrected state: the doc
+    describes the real nesting (the ordering itself is sound).
+  F-W19VMR-REV-3 (n): the non-BSP caller shape is un-named --
+    an AP-issued SYS_VM_RESET takes all-fail backend clears
+    (berr=N) and no doc sentence names the BSP requirement and
+    no code guard rejects it. Corrected state: name it in the
+    doc or guard it in code.
+  F-W19VMR-REV-4 (m, integrator-window): merge tip 50da743d9
+    did not compile -- duplicate `pub mod` END decls
+    (r_w18_syscall_census unioned at 435b32a2d;
+    r_rev_w17_userspace_bind unioned at 54bb5e0fd). Healed
+    in-lane as a bookkeeping admit (the tip otherwise cannot
+    compile, so the serial suite cannot run at all);
+    uniqueness pin GREEN post-heal. Loudly disclosed: this is
+    the integrator window's defect, not subject-lane authored
+    content.
+
+EXPECTED-RED CLASSIFICATION
+  Lane-attributable (assert the corrected state, red until corr):
+    defect_m_w19vmr_rev1_busy_conflates_permanent_refusal
+    defect_m_w19vmr_rev2_lock_order_doc_false
+    defect_n_w19vmr_rev3_ap_caller_shape_unnamed
+  Healed in-lane (asserts the healed state, GREEN at head):
+    defect_m_w19vmr_rev4_end_decl_uniqueness
+  Integrator-owned drift (not chased): sibling-lane drift in the
+    generated audit model (the deep-audit quotient literal 3518
+    vs the union's extracted production code at tip, red in
+    green_reachable_symbolic_graph_closure /
+    reset_projection_preserves_the_existing_graph_invariants)
+    and the ext-reset census flips are inherited from the tip,
+    not authored here. The paired-diff gate bounds this lane's
+    red to exactly the three defect pins.
+
+GATES
+  1. serial host suite (run from /tmp):
+       cd /tmp && RUST_MIN_STACK=16777216 \
+         R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-rev-w19-vm-reset-op \
+         cargo test --manifest-path \
+         /home/ubuntu/repos/veridian-os-rev-w19-vm-reset-op/kernel/tests/r01a-host/Cargo.toml \
+         --lib
+     Paired attribution: the base run executes on a scratch
+     worktree at 50da743d9 WITH the same duplicate-decl
+     dedupe applied uncommitted (the tip does not compile
+     otherwise -- the healed defect is integrator-window, so
+     the honest baseline is tip+heal). Base run: 8668 passed /
+     457 FAILED; HEAD run: 8678 passed / 460 FAILED -- the
+     sorted FAILED-name diff adds exactly:
+       > defect_m_w19vmr_rev1_busy_conflates_permanent_refusal
+       > defect_m_w19vmr_rev2_lock_order_doc_false
+       > defect_n_w19vmr_rev3_ap_caller_shape_unnamed
+     Own-pins gate (module filter r_rev_w19_vm_reset_op::):
+     all re-derivations + bookkeeping GREEN; the same 3
+     defect_* FAILED -- the expected-red shape.
+  2. tools/check-abi-freeze.sh -- PASS (frozen surface
+     identical to committed manifest; provenance walk over 73
+     manifest-touching transitions clean -- every drifted row
+     amendment-covered; one pre-existing unresolved-evidence
+     note inside 240cc1078e09, still PASS-covered).
+  3. cargo check -p vmm_smoke --target x86_64-unknown-none --
+     clean (nightly-2026-09-02; pre-existing core
+     future-incompat note only).
+  4. rustfmt own pin file only (nightly-2026-09-02,
+     edition 2021); workspace untouched.
+
+DISCLOSURE (in-lane heal)
+  The reviewed tip cannot compile: duplicate `pub mod` END
+  decls left by the integrator window (audit-merge-19's heal
+  re-added a marked decl beside a surviving bare one at
+  435b32a2d; the w19 merge union kept both r_rev_w17_
+  userspace_bind variants at 54bb5e0fd). A review lane is
+  read-only on production and lane files, but the admit set
+  includes lib.rs -- and without the heal NO gate can run at
+  all. Precedent: audit-merge-19's own in-lane `heal
+  (audit-19)` marks. The heal is confined to lib.rs comment/
+  decl lines, marked `heal (rev-w19-vm-reset-op)`, pinned by
+  defect_m_w19vmr_rev4_end_decl_uniqueness (green at head),
+  and disclosed here and in the review doc.
