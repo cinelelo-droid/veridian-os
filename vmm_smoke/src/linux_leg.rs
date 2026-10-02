@@ -1627,6 +1627,270 @@ fn w16_task_census(gmap: &GpaMap, vcpu_cptr: u64) {
     }
 }
 
+/// W18 (syscall-census): the in-flight frame census state. A guest
+/// SYSCALL never VM-exits -- LSTAR enters the guest kernel
+/// in-guest -- so the only window into a live syscall is the
+/// stack-top pt_regs of the running task at each kernel-mode exit:
+/// `regs = (rsp | 0x3fff) + 1 - 168`, `cs&0xffff == 0x33` names a
+/// user frame, `orig_ax`@120 the nr, di/si/dx/r10 the args, and
+/// `ax`@80 the entry rax (== nr while blocked; a staged return
+/// value once the kernel writes it). Slots key on the stack-top
+/// VA -- one task's frame per slot; a slot whose (nr, ip) changes
+/// between samples completed the previous frame; the slots still
+/// live at a bound are the parked set the frame walk names
+/// verbatim. Coverage stays honest: a syscall that enters and
+/// returns inside one exit window never appears, so the census
+/// claims only what the samples caught.
+struct W18Census {
+    samples: u64,
+    // [key, nr, ip, di, si, dx, ax_last, hits, flags(bit0=err
+    // staged on this frame)] -- one live frame per stack top.
+    slots: [[u64; 9]; 24],
+    slot_n: usize,
+    slot_ovf: u64,
+    nr_seen: [u64; 512],
+    nr_done: [u64; 512],
+    nr_err: [u64; 512],
+    // The first staged errno-band ax a live frame carried --
+    // [nr, ip, ax, exits]; first_ret[0] == u64::MAX means none.
+    first_ret: [u64; 4],
+}
+
+/// W18 (syscall-census): one frame sample at a kernel-mode exit.
+/// Reads the running task's stack-top pt_regs under the exit's own
+/// CR3; a 0x33 cs with nr < 450 and user-range ip/sp admits the
+/// frame (boot/kernel-thread stacks fail the selector check). A
+/// new (nr, ip) at a slot finalizes the old frame into `nr_done`;
+/// the first occurrence of each nr prints its verbatim entry frame
+/// so the log carries (rip, args) for every syscall issued.
+fn w18_frame_sample(
+    gmap: &GpaMap,
+    cr3: u64,
+    rsp: u64,
+    exits: u64,
+    c: &mut W18Census,
+) {
+    const PT_REGS: u64 = 168;
+    let top = (rsp | 0x3fff).wrapping_add(1);
+    let regs = top.wrapping_sub(PT_REGS);
+    let Some(cs) = w9_read_lin_u64(gmap, cr3, regs + 136) else {
+        return;
+    };
+    if cs & 0xffff != 0x33 {
+        return;
+    }
+    let Some(nr) = w9_read_lin_u64(gmap, cr3, regs + 120) else {
+        return;
+    };
+    let ip = w9_read_lin_u64(gmap, cr3, regs + 128).unwrap_or(0);
+    let usp = w9_read_lin_u64(gmap, cr3, regs + 152).unwrap_or(0);
+    if nr >= 450 || ip >= 0x8000_0000_0000 || usp >= 0x8000_0000_0000 {
+        return;
+    }
+    let ax = w9_read_lin_u64(gmap, cr3, regs + 80).unwrap_or(0);
+    let di = w9_read_lin_u64(gmap, cr3, regs + 112).unwrap_or(0);
+    let si = w9_read_lin_u64(gmap, cr3, regs + 104).unwrap_or(0);
+    let dx = w9_read_lin_u64(gmap, cr3, regs + 96).unwrap_or(0);
+    let r10 = w9_read_lin_u64(gmap, cr3, regs + 56).unwrap_or(0);
+    c.samples += 1;
+    let mut hit = usize::MAX;
+    for s in 0..c.slot_n {
+        if c.slots[s][0] == top {
+            hit = s;
+            break;
+        }
+    }
+    let s = if hit != usize::MAX {
+        hit
+    } else if c.slot_n < c.slots.len() {
+        let s = c.slot_n;
+        c.slot_n += 1;
+        c.slots[s] = [top, u64::MAX, 0, 0, 0, 0, 0, 0, 0];
+        s
+    } else {
+        c.slot_ovf += 1;
+        return;
+    };
+    if c.slots[s][1] != nr || c.slots[s][2] != ip {
+        // The previous frame at this stack top completed -- its
+        // last ax already staged an error return if the exits
+        // caught one.
+        if c.slots[s][1] != u64::MAX {
+            c.nr_done[c.slots[s][1] as usize] += 1;
+        }
+        if c.nr_seen[nr as usize] == 0 {
+            print("[vmm_smoke] w18 new nr=");
+            print_u64(nr);
+            print(" ip=");
+            print_hex(ip);
+            print(" di=");
+            print_hex(di);
+            print(" si=");
+            print_hex(si);
+            print(" dx=");
+            print_hex(dx);
+            print(" r10=");
+            print_hex(r10);
+            print(" @exit=");
+            print_u64(exits);
+            print("\n");
+        }
+        c.nr_seen[nr as usize] += 1;
+        c.slots[s][1] = nr;
+        c.slots[s][2] = ip;
+        c.slots[s][3] = di;
+        c.slots[s][4] = si;
+        c.slots[s][5] = dx;
+        c.slots[s][7] = 0;
+        c.slots[s][8] = 0;
+    }
+    c.slots[s][6] = ax;
+    c.slots[s][7] += 1;
+    // An ax in the errno band on a live frame is the kernel's
+    // staged return -- the "what we returned" column the brief
+    // asks for, counted once per frame.
+    if ax >= 0xFFFF_FFFF_FFFF_F001 && c.slots[s][8] & 1 == 0 {
+        c.slots[s][8] |= 1;
+        c.nr_err[nr as usize] += 1;
+        if c.first_ret[0] == u64::MAX {
+            c.first_ret = [nr, ip, ax, exits];
+        }
+    }
+}
+
+/// W18 (syscall-census): the live-slot dump at a bound or at run
+/// end -- every stack top still carrying its last sampled frame.
+fn w18_slots_live(slots: &[[u64; 9]; 24], slot_n: usize) {
+    for s in 0..slot_n.min(8) {
+        let f = &slots[s];
+        if f[1] == u64::MAX {
+            continue;
+        }
+        print("[vmm_smoke] w18 live nr=");
+        print_u64(f[1]);
+        print(" ip=");
+        print_hex(f[2]);
+        print(" di=");
+        print_hex(f[3]);
+        print(" si=");
+        print_hex(f[4]);
+        print(" dx=");
+        print_hex(f[5]);
+        print(" ax=");
+        print_hex(f[6]);
+        print(" hits=");
+        print_u64(f[7]);
+        print("\n");
+    }
+    if slot_n > 8 {
+        print("[vmm_smoke] w18 live: ");
+        print_u64(slot_n as u64 - 8);
+        print(" more slots truncated\n");
+    }
+}
+
+/// W18 (syscall-census): the parked-frame walk at a census bound.
+/// The exit sampler only sees tasks caught running inside a
+/// syscall; a BLOCKED task's live syscall lives on its own kernel
+/// stack top, so this walks the task list (the w15 Alpine anchors)
+/// and prints every task whose stack-top pt_regs carries a user
+/// frame -- pid1's parked (nr, rip, args) is the frontier the
+/// brief asks for verbatim: which nr init waits inside, and what
+/// the run has returned to it so far (ax == nr means no return
+/// staged; a value in the errno band means a return is forming).
+fn w18_frame_walk(gmap: &GpaMap, vcpu_cptr: u64) {
+    const INIT_TASK: u64 = 0xffff_ffff_8240_a900;
+    const TASKS: u64 = 1256;
+    const PID: u64 = 1456;
+    const STACK: u64 = 32;
+    const ON_CPU: u64 = 52;
+    const COMM: u64 = 2016;
+    const THREAD_SIZE: u64 = 0x4000;
+    const PT_REGS: u64 = 168;
+    let cr3 = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CR3).unwrap_or(0);
+    let sentinel = INIT_TASK + TASKS;
+    let Some(head) = w9_read_lin_u64(gmap, cr3, sentinel) else {
+        print("[vmm_smoke] w18 walk: init_task.tasks unreadable\n");
+        return;
+    };
+    let mut node = head;
+    let mut tasks = 0u64;
+    let mut user_frames = 0u64;
+    for _ in 0..24u8 {
+        if node == sentinel || node < 0xffff_8000_0000_0000 {
+            break;
+        }
+        let task = node.wrapping_sub(TASKS);
+        let Some(pid_w) = w9_read_lin_u64(gmap, cr3, task + PID) else {
+            print("[vmm_smoke] w18 walk: task page unmapped va=");
+            print_hex(task);
+            print("\n");
+            break;
+        };
+        tasks += 1;
+        let pid = pid_w as u32;
+        let stack = w9_read_lin_u64(gmap, cr3, task + STACK).unwrap_or(0);
+        if stack != 0 {
+            let regs = stack
+                .wrapping_add(THREAD_SIZE)
+                .wrapping_sub(PT_REGS);
+            let cs = w9_read_lin_u64(gmap, cr3, regs + 136).unwrap_or(0);
+            if cs & 0xffff == 0x33 {
+                user_frames += 1;
+                let on_cpu =
+                    w9_read_lin_u64(gmap, cr3, task + ON_CPU).unwrap_or(0);
+                let oax =
+                    w9_read_lin_u64(gmap, cr3, regs + 120).unwrap_or(u64::MAX);
+                let ip = w9_read_lin_u64(gmap, cr3, regs + 128).unwrap_or(0);
+                let ax = w9_read_lin_u64(gmap, cr3, regs + 80).unwrap_or(0);
+                let di = w9_read_lin_u64(gmap, cr3, regs + 112).unwrap_or(0);
+                let si = w9_read_lin_u64(gmap, cr3, regs + 104).unwrap_or(0);
+                let dx = w9_read_lin_u64(gmap, cr3, regs + 96).unwrap_or(0);
+                let r10 = w9_read_lin_u64(gmap, cr3, regs + 56).unwrap_or(0);
+                let usp = w9_read_lin_u64(gmap, cr3, regs + 152).unwrap_or(0);
+                print("[vmm_smoke] w18 frame pid=");
+                print_u64(u64::from(pid));
+                print(" comm=");
+                // comm is TASK_COMM_LEN (16) bytes -- the same
+                // bounded hex-pair print w16_task_census uses.
+                for half in 0..2u64 {
+                    let w = w9_read_lin_u64(gmap, cr3, task + COMM + half * 8)
+                        .unwrap_or(0);
+                    print_hex(w);
+                }
+                print(" nr=");
+                print_u64(oax);
+                print(" ip=");
+                print_hex(ip);
+                print(" ax=");
+                print_hex(ax);
+                print(" di=");
+                print_hex(di);
+                print(" si=");
+                print_hex(si);
+                print(" dx=");
+                print_hex(dx);
+                print(" r10=");
+                print_hex(r10);
+                print(" usp=");
+                print_hex(usp);
+                print(" oncpu=");
+                print_u64(on_cpu & 0xffff_ffff);
+                print("\n");
+            }
+        }
+        let Some(next) = w9_read_lin_u64(gmap, cr3, node) else {
+            break;
+        };
+        node = next;
+    }
+    print("[vmm_smoke] w18 walk done: tasks=");
+    print_u64(tasks);
+    print(" user_frames=");
+    print_u64(user_frames);
+    print("\n");
+}
+
 /// W15 (exception-delivery): the one-shot delivery-inputs dump at
 /// the first bitmap-armed exception exit past the userspace
 /// crossing. The w15-init-runs lane parked here: init's first
@@ -4675,6 +4939,21 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // stay honest caps; the tail rides the close line).
     let mut w15_site_ovf = 0u64;
     let mut w15_efer_sce_seen = false;
+    // W18 (syscall-census): the in-flight frame census -- see the
+    // struct's comment for the honest-coverage rules. The leg
+    // samples every kernel-mode exit (post-boot kernel threads
+    // fail the 0x33 check anyway), so init's earliest syscalls
+    // land in the table too.
+    let mut w18 = W18Census {
+        samples: 0,
+        slots: [[0; 9]; 24],
+        slot_n: 0,
+        slot_ovf: 0,
+        nr_seen: [0; 512],
+        nr_done: [0; 512],
+        nr_err: [0; 512],
+        first_ret: [u64::MAX; 4],
+    };
     // W9 (native-halt-console): external-interrupt sampling — host
     // IRQs during guest execution arrive as `ExternalInterrupt` exits
     // (pin-based ext-int exiting is armed in the VMCS for this leg),
@@ -5273,6 +5552,22 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                     if let Ok(rip15) = vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP) {
                         if rip15 >= 0xFFFF_8000_0000_0000 {
                             w15_kernel_hi = true;
+                            // W18 (syscall-census): the running
+                            // task's stack-top pt_regs at this
+                            // kernel-mode exit -- the only window
+                            // into a live guest syscall. A failed
+                            // RSP/CR3 read just skips the sample.
+                            if let Ok(rsp18) =
+                                vcpu_reg_read(vcpu_cptr, VCPU_REG_RSP)
+                            {
+                                if let Ok(cr318) =
+                                    vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CR3)
+                                {
+                                    w18_frame_sample(
+                                        &gmap, cr318, rsp18, exits, &mut w18,
+                                    );
+                                }
+                            }
                             if w15_first_user_rip != u64::MAX {
                                 w15_post_streak += 1;
                                 if w15_post_streak >= 8192 {
@@ -5283,6 +5578,11 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                     print("\n");
                                     w15_pid1_census(&gmap, vcpu_cptr);
                                     w16_task_census(&gmap, vcpu_cptr);
+                                    // W18: every task's parked
+                                    // frame verbatim -- pid1's is
+                                    // the frontier syscall.
+                                    w18_frame_walk(&gmap, vcpu_cptr);
+                                    w18_slots_live(&w18.slots, w18.slot_n);
                                     break;
                                 }
                             }
@@ -7342,6 +7642,12 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             // this image; this walk names every
                             // task plus the blocked chains.
                             w16_task_census(&gmap, vcpu_cptr);
+                            // W18 (syscall-census): the parked
+                            // frames at the halt bound -- the same
+                            // verbatim (nr, rip, args) set the
+                            // post-userspace bound prints.
+                            w18_frame_walk(&gmap, vcpu_cptr);
+                            w18_slots_live(&w18.slots, w18.slot_n);
                             // W15 (exception-delivery): the tick
                             // sources at the park -- a hlt-idle
                             // guest starved of jiffies names which
@@ -8524,6 +8830,54 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print(" drain=");
     print_u64(w17r_drain);
     print("\n");
+
+    // W18 (syscall-census) census: the exit-sampled frame ledger --
+    // samples, slots, per-nr seen/done/err, the first staged
+    // errno-band return a live frame carried (nr=MAX means none
+    // was caught between samples), and the live-slot dump.
+    print("[vmm_smoke] w18 done: samples=");
+    print_u64(w18.samples);
+    print(" slots=");
+    print_u64(w18.slot_n as u64);
+    print(" ovf=");
+    print_u64(w18.slot_ovf);
+    print("\n");
+    let mut w18_nr_lines = 0u64;
+    let mut w18_nr_trunc = 0u64;
+    for nr in 0..w18.nr_seen.len() {
+        if w18.nr_seen[nr] == 0 && w18.nr_done[nr] == 0 {
+            continue;
+        }
+        if w18_nr_lines >= 48 {
+            w18_nr_trunc += 1;
+            continue;
+        }
+        w18_nr_lines += 1;
+        print("[vmm_smoke] w18 nr=");
+        print_u64(nr as u64);
+        print(" seen=");
+        print_u64(w18.nr_seen[nr]);
+        print(" done=");
+        print_u64(w18.nr_done[nr]);
+        print(" err=");
+        print_u64(w18.nr_err[nr]);
+        print("\n");
+    }
+    if w18_nr_trunc != 0 {
+        print("[vmm_smoke] w18 done: ");
+        print_u64(w18_nr_trunc);
+        print(" nr lines truncated\n");
+    }
+    print("[vmm_smoke] w18 first-ret nr=");
+    print_u64(w18.first_ret[0]);
+    print(" ip=");
+    print_hex(w18.first_ret[1]);
+    print(" ax=");
+    print_hex(w18.first_ret[2]);
+    print(" @exit=");
+    print_u64(w18.first_ret[3]);
+    print("\n");
+    w18_slots_live(&w18.slots, w18.slot_n);
 
     // ── 8. Teardown — revoke the cap-dense windows so the §9 destroy
     //       pass stays inside its candidate bound (the 30.6 shape 8c

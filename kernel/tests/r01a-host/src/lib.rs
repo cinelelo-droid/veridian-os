@@ -12182,6 +12182,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w17_inject_starvation", /* Re-aim (w17-inject-starvation): this lane's pin mod admitted sorted */
         "r_w18_starve_bound", /* Re-aim (w18-starve-bound): this lane's pin mod admitted sorted */
         "r_w17_userspace_bind", /* Re-aim (w17-userspace-bind): this lane's pin mod admitted sorted */
+        "r_w18_syscall_census", /* Re-aim (w18-syscall-census): this lane's pin mod admitted sorted */
         "r_w14_virtio_msix", /* Re-aim (w14-virtio-msix): lane pin mod admitted sorted */
         "r_w14_virtio_blk_e2e", /* Re-aim (w14-virtio-blk-e2e): lane pin mod admitted sorted */
         "r_w1_dma_unmap_tcg", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-dma-unmap-tcg): this lane's pin mod admitted sorted */
@@ -12961,6 +12962,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w17-userspace-bind |", /* Re-aim (w17-userspace-bind): this lane's ledger row admitted sorted */
         "| w18-starve-bound-rev |", /* Re-aim (rev-w18-starve-bound): review ledger row admitted sorted */
         "| w17-userspace-bind-rev |", /* Re-aim (rev-w17-userspace-bind): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w18-syscall-census |", /* Re-aim (w18-syscall-census): this lane's ledger row admitted sorted */
         "| w14-virtio-msix |", /* Re-aim (w14-virtio-msix): lane ledger row admitted sorted */
         "| w14-virtio-msix-rev |", /* Re-aim (rev-w14-virtio-msix): review ledger row admitted sorted */
         "| w14-virtio-blk-e2e |", /* Re-aim (w14-virtio-blk-e2e): lane ledger row admitted sorted */
@@ -18387,6 +18389,19 @@ pub mod r_corr_w18_starve_bound;
 // REVIEW-W17-USERSPACE-BIND.md; pin file
 // kernel/tests/r01a-host/src/r_rev_w17_userspace_bind.rs;
 // kernel/logs/solo-integration/rev-w17-userspace-bind.cmd.txt.
-// Decl at END -- the successor_admits hatch. /* Re-aim
 // (rev-w17-userspace-bind): this lane's END decl */
 pub mod r_rev_w17_userspace_bind;
+// `r_w18_syscall_census` -- lane w18-syscall-census: the guest
+// userspace syscall census e2e. A guest SYSCALL never VM-exits,
+// so the leg reads the running task's stack-top pt_regs at every
+// kernel-mode exit (cs==0x33, orig_ax<450 admits) into the
+// W18Census slot table -- (nr,ip) transitions count completions,
+// errno-band ax stages the returned value, per-nr first-use
+// prints carry (rip, args) verbatim -- and w18_frame_walk prints
+// every task's parked frame at each census bound; pid1's parked
+// (nr, rip, args) is the honest frontier. Pin file
+// kernel/tests/r01a-host/src/r_w18_syscall_census.rs; lane doc
+// docs/tracku/W18_SYSCALL_CENSUS.md; sidecar
+// kernel/logs/solo-integration/w18-syscall-census.cmd.txt.
+// successor_admits hatch. /* Re-aim (w18-syscall-census):
+pub mod r_w18_syscall_census;

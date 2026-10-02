@@ -1,0 +1,139 @@
+TIMESTAMP: 2026-10-02 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os
+           (lane head branched off origin/wave1/integration tip
+           8afd2f86b -- audit-merge-18 merged)
+BASE:      wave1/integration @8afd2f86b
+BRANCH:    feat/w18-syscall-census (lane w18-syscall-census)
+COMMITS:   (see git log feat/w18-syscall-census)
+PR:        base wave1/integration, title
+           `w18-syscall-census: guest userspace syscall census --
+           pid1 parks in clock_nanosleep`
+VERDICT:   PASS -- census executed end-to-end; the frontier is
+           named, not a vmm-side syscall gap: the only user frame
+           at the bound is pid1 in nr=230 clock_nanosleep
+           (in-flight: ax=-38 is the entry PUSH_AND_CLEAR_REGS
+           default, not a returned error; park chain verifies the
+           live hrtimer freezable wait). Its completion is bound
+           to the guest TSC-deadline clockevent -- tick-delivery
+           territory owned by the w16-intx/w17-producer lanes;
+           inject machinery reserved. Zero staged-error returns
+           observed (w18 first-ret never set).
+CARRIER:   tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+           --cpu host --smp 1 --memory 768 --release
+           --run-root /tmp/w18-census
+           --log kernel/logs/w18-syscall-census/
+           carrier-release.host-smp1-m768.log
+           (nested VMX KVM-Intel, /dev/kvm; canonical log 67,236
+           lines, sha256
+           ff003e87e94eead305af302a4dece2f4d071907bfdadcabf743ff91cdd4cf1bb)
+
+SCOPE (instrumentation + census lane)
+  Mission: instrument the guest syscall path end-to-end (nr +
+  args + return for every ring-3 SYSCALL), correlate with the
+  Alpine initramfs /init, and name the first
+  unmodeled/mishandled one -- or prove init completes its set.
+  Fix only if the first boundary is a small in-lane stub/shape;
+  [DECISAO]-grade surfaces get named and stop at evidence.
+
+INSTRUMENT (no SYSCALL VM-exit exists)
+  A guest `syscall` insn moves CPL 3->0 with no exit; the leg
+  reads task frames instead:
+  * w18_frame_sample -- every kernel-mode exit, running task's
+    stack-top pt_regs (rsp|0x3fff top, 168B frame): cs&0xffff
+    ==0x33 + nr<450 + ring-3 ip/usp admits; 24-slot table keyed
+    on stack top; (nr,ip) transitions count completions;
+    errno-band ax stamps first_ret (nr,ip,ax,exit); first-seen
+    nr prints args verbatim.
+  * w18_frame_walk -- at each census bound: Alpine-anchored
+    init_task list walk (<=24 tasks), prints every task whose
+    stack-top frame is a user frame (pid, comm hex, nr, ip, ax,
+    di/si/dx/r10, usp, on_cpu) -- the blocked-task complement.
+  * w18_slots_live -- slot table dump at bounds + tail.
+  * tail census: `w18 done: samples=.. slots=.. ovf=..`, per-nr
+    `w18 nr=.. seen=.. done=.. err=..`, `w18 first-ret`.
+
+CENSUS (verbatim from canonical log)
+  * userspace reached: w15 done: kernel_hi=1 user_exits=68
+    init_exits=68 first_rip=0x401780 @exit=3987 -- 0x401780 is
+    the init ELF entry; all 68 exits in the init band.
+  * bound: w15 post-userspace bound: 8192 kernel exits, last
+    user rip=0x40ef69.
+  * walk: w18 frame pid=1 comm=0x74696e690x0 nr=230
+    ip=0x445d0e ax=0xffffffffffffffda di=0x0 si=0x0
+    dx=0x7ffcb63c2010 r10=0x7ffcb63c2010 usp=0x7ffcb63c1fc0
+    oncpu=0 ; w18 walk done: tasks=24 user_frames=1.
+  * sampler: w18 done: samples=0 slots=0 ovf=0 (pid1 blocked
+    throughout -- running-task sampler sees idle/swapper stacks,
+    consistent).
+  * no staged error: w18 first-ret nr=MAX (never set).
+  * pid1 park: state=0x2001 (TASK_INTERRUPTIBLE|TASK_FREEZABLE)
+    sp=0xffffc9000000bc38; chain names the live dispatch:
+    stk+0x318=0x81a000ea (entry -> do_syscall_64), +0x210=
+    0x819ce1a0 (retval-store return site), +0x1d0=0x8116f66e
+    (cltq after call ->nsleep), +0x30=0x819e4f9d (schedule
+    leaf).
+  * guest decode (extracted vmlinux): x64 sys_call_table[230] =
+    0xffffffff8116f590 = __x64_sys_clock_nanosleep (real fn, not
+    sys_ni 0x81002750); the callee at 0x819ef100 is the retpoline
+    into posix_clock->nsleep (hrtimer); args match pt_regs reads
+    (di@0x70=0 CLOCK_REALTIME, si@0x68=0 flags, dx@0x60=req,
+    r10@0x38=rem).
+  * payload correlation: /init = static glibc ELF64; main = 3x
+    puts banner + sleep(10) loop; the syscall site 0x445d0c is
+    __internal_syscall_cancel's generic stub (nr from 0x10(%rbp)
+    -> rax, syscall at 0x445d0c, return 0x445d0e).
+
+BOUNDARY (named, not chased)
+  nr=230 clock_nanosleep parked in the guest's own freezable
+  hrtimer wait; its completion needs the guest's clockevent.
+  Guest runs the LAPIC TSC-deadline comparator (LVTT=0x400ec at
+  the bound, vec 0xec unmasked): 53 `w8 msr w0x6e0` arms through
+  ~exit 4015 then NOHZ-idle (the 10s expiry armed); model anchors
+  tsc_accum to the armed deadline and fires ~1 serviced exit
+  later (consumer.rs); 15 printed `w10 inject vec=0xec ok=1`
+  (print cap 16 -- later deliveries are census-only). Wake
+  cadence delivered 8191x (vec30; guest rejects them,
+  noirq=10). All other interrupt sources silent: ioapic_delivered
+  =0, pit_edges=0, rtc_fires=0, hpet_fired=0, pic_*=0. Whether
+  the sleep expiry lands inside the bound window is guest-time /
+  tick-delivery-model cadence -- w16-intx / w17-producer lanes;
+  inject machinery reserved (deep-audit corrective). NO in-lane
+  fix: the first frontier is not a syscall the leg serves.
+  Guest-console side note: init's puts never reached the UART
+  (guest_bytes=1510; [guest] output dies ~7.7s guest-time) --
+  serial leg, not the syscall frontier.
+
+GATES
+  cd /tmp && RUST_MIN_STACK=16777216
+  R01A_HOST_REPO_ROOT=<repo> cargo test --manifest-path
+  <repo>/kernel/tests/r01a-host/Cargo.toml --lib
+    -- own pins r_w18_syscall_census 7/7 green (suite-net red is
+       the integrator-owned drift class per convention).
+  bash tools/check-abi-freeze.sh -- PASS (zero kernel/src diff).
+  cargo check -p vmm_smoke --target x86_64-unknown-none -- PASS.
+  cargo check -p veridian-kernel --target x86_64-unknown-none -- PASS.
+  rustfmt +nightly-2026-09-02 --edition 2021 on touched files
+    (own hunks only -- whole-file rustfmt on linux_leg.rs drifts
+    ~800 lines of unrelated code; conformed lines kept).
+
+EXPECTED-RED (enumerated, not chased -- integrator-owned drift)
+  * r_rev_w16_unsafe_docs::tests::bookkeeping -- the review
+    lane's frozen "no docs/tracku byte touched" assert goes red
+    on any feature branch whose deliverable is a lane doc; trips
+    on docs/tracku/W18_SYSCALL_CENSUS.md verbatim.
+  * Sibling pins literal-counting lines/cells in files this lane
+    touches (TRACK-U row census, lib.rs decl census) drift per
+    the standing class; sibling pins on untouched files keep
+    their pre-existing drift (defect_* class red repo-wide).
+  * Host-suite failures beyond the own-pin module are the
+    integrator-owned norm, unchanged by this lane (vmm_smoke is
+    test-domain only).
+
+FOLLOW-UP BOUND (named, not chased here)
+  If a later lane extends the sleep window or the tick-delivery
+  lanes land, the sampler arm re-checks pid1's frame for the
+  clock_nanosleep return (and the sleep(10) loop's next
+  iterations) -- the instrument already counts completions via
+  (nr,ip) transitions and stages any errno-band ax into
+  first_ret. The guest clockevent frontier (TSC-deadline armed,
+  NOHZ-idle deliveries) is owned by the tick/inject lanes.
