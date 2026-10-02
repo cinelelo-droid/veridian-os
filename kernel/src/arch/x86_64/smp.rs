@@ -2490,7 +2490,7 @@ pub unsafe fn send_ipi_to_logical(
 // SAFETY: contract -- LAPIC MMIO window mapped at init; `reg` is a 16-byte-aligned LAPIC offset.
 pub unsafe fn lapic_write(reg: u32, value: u32) {
     let lapic = (0xFEE00000 + DIRECT_MAP_OFFSET) as *mut u32;
-    // SAFETY: `value` names the window/frame mapped or bounded above.
+    // SAFETY: `lapic` is the direct-mapped LAPIC window at 0xFEE00000; `reg` is the contract-bounded register offset, so `reg / 4` stays inside its 4KiB page.
     unsafe {
         lapic.add(reg as usize / 4).write_volatile(value);
     }
@@ -2500,7 +2500,7 @@ pub unsafe fn lapic_write(reg: u32, value: u32) {
 // SAFETY: contract -- LAPIC MMIO window mapped at init; `reg` is a 16-byte-aligned LAPIC offset.
 pub unsafe fn lapic_read(reg: u32) -> u32 {
     let lapic = (0xFEE00000 + DIRECT_MAP_OFFSET) as *const u32;
-    // SAFETY: `4)` names the window/frame mapped or bounded above.
+    // SAFETY: `lapic` is the direct-mapped LAPIC window at 0xFEE00000; `reg` is the contract-bounded register offset, so `reg / 4` stays inside its 4KiB page.
     unsafe { lapic.add(reg as usize / 4).read_volatile() }
 }
 

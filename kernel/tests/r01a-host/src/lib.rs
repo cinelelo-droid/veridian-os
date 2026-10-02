@@ -11647,6 +11647,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w15_syscall_delivery", /* Re-aim (corr-w15-syscall-delivery): corr pin mod admitted sorted */
         "r_corr_w16_intx_isr", /* Re-aim (corr-w16-intx-isr): corr pin mod admitted sorted */
         "r_corr_w16_nohz_broadcast", /* Re-aim (corr-w16-nohz-broadcast): corr pin mod admitted sorted */
+        "r_corr_w16_unsafe_docs", /* Re-aim (corr-w16-unsafe-docs): corr pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
         "r_corr_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): corr pin mod admitted sorted */
@@ -12493,6 +12494,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w15-syscall-delivery |", /* Re-aim (corr-w15-syscall-delivery): corr ledger row admitted sorted */
         "| corr-w16-intx-isr |", /* Re-aim (corr-w16-intx-isr): corr ledger row admitted sorted */
         "| corr-w16-nohz-broadcast |", /* Re-aim (corr-w16-nohz-broadcast): corr ledger row admitted sorted */
+        "| corr-w16-unsafe-docs |", /* Re-aim (corr-w16-unsafe-docs): corr ledger row admitted sorted */
         "| corr-w2-choreo-pool-headroom |", /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */
         "| corr-w2-i3b-kvm-intel |", /* Re-aim (corr-w2-i3b-kvm-intel): corr ledger row admitted sorted */
         // Re-aim (corr-w2-sharedframe-d1): this lane's ledger row admitted sorted.
@@ -17897,3 +17899,25 @@ pub mod r_w16_pf_delivery;
 // successor_admits hatch. /* Re-aim (rev-w16-unsafe-docs):
 // this lane's END decl */
 pub mod r_rev_w16_unsafe_docs;
+
+// `r_corr_w16_unsafe_docs` -- lane corr-w16-unsafe-docs: the
+// corrective leg closing all four findings of
+// `rev-w16-unsafe-docs` (REVIEW_W16_UNSAFE_DOCS.md, verdict
+// REVISE -- 0c/0M/2m/2n). Comment-text and doc corrections
+// only: the two pmm.rs comments now name the real bounds (the
+// `0..10` cap + `cache_type == 0` break; `__kernel_end` as a
+// linker symbol referenced by address only), the six
+// template-fill subjects rewritten with real ones (LAPIC window
+// + register offsets, the PMM-owned frames), the main.rs:342
+// row honestly `uncovered` with the census cells corrected
+// (66/568/634 + 1 uncovered), and the +5 drift attributed to
+// `unsafe {` blocks only. The impl pin's stale doc-cell
+// literals carry Re-aim tags. Zero review-file edits; the four
+// `defect_*_unsafedoc_*` pins flip green. Pin file
+// kernel/tests/r01a-host/src/r_corr_w16_unsafe_docs.rs; corr
+// doc docs/tracku/W16_UNSAFE_DOCS_CORR.md; sidecar
+// kernel/logs/solo-integration/corr-w16-unsafe-docs.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w16-unsafe-docs):
+// this lane's END decl */
+pub mod r_corr_w16_unsafe_docs;

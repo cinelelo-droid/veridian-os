@@ -265,3 +265,25 @@ Defect pins: `defect_m_unsafedoc_rev1_guard_mechanisms_exist`,
 `defect_n_unsafedoc_rev3_main342_documented_row`,
 `defect_n_unsafedoc_rev4_drift_class_wording` -- red now, green
 on the healed state.
+
+## Corrective addendum (corr-w16-unsafe-docs)
+
+The corrective lane `corr/w16-unsafe-docs` (branched off
+`wave1/integration` tip `f31191a52`, which carries the merged
+rev-w16-unsafe-docs review) lands the fix each defect pin names
+-- all four `defect_*_unsafedoc_*` pins assert the correct state
+and flip green with zero edits to this file's findings or the
+review pin file.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W16UD-REV-1 | CLOSED | `pmm.rs:254` no longer asserts the nonexistent max-leaf probe; the marker names the real bounds verbatim from the code (`i` under the literal `0..10` cap + the `cache_type == 0` early break). `pmm.rs:360` no longer claims `__kernel_end` is "written once during init"; the marker names the linker-symbol address-only reference (the pointer is never dereferenced) |
+| F-W16UD-REV-2 | CLOSED | all six template-fill subjects rewritten with real ones: `smp.rs:2493`/`smp.rs:2503` name the direct-mapped LAPIC window at 0xFEE00000 plus the contract-bounded `reg` offset; `svm.rs:1759` names the nonzero page-aligned `base` probed just above plus the constant `0x100..0x270` ISR/IRR offsets; `tlb.rs:170` and `tlb.rs:288` name the constant-`LAPIC_BASE` window plus the constant `0x20 / 4` / `0x300 / 4`-`0x310 / 4` register offsets; `tlb.rs:742` names `frame_a`/`frame_b` as the PMM-owned frames allocated just above |
+| F-W16UD-REV-3 | CLOSED | the `main.rs:342` row is honestly reclassified `uncovered` (the :340 marker covers :341; a code line intervenes) rather than covered by a new marker -- a new marker would break the frozen 586-marker census; the derived cells are corrected to 66 pre-existing / 568 lane (567 marker-adjacent + `amd_vi.rs:279` via the lane contract at :263) / 634 strict total + 1 uncovered, and the impl pin's stale literals are re-aimed with `Re-aim (corr-w16-unsafe-docs)` tags |
+| F-W16UD-REV-4 | CLOSED | doc section 3 now attributes the +5 sweep drift correctly: +5 `unsafe {` blocks (vmxrun +4, cap/space +1 via the `latched.iter().any(..)` closure block), zero new `unsafe fn` |
+
+Defect pins: `defect_m_unsafedoc_rev1_guard_mechanisms_exist`,
+`defect_m_unsafedoc_rev2_marker_subjects_real`,
+`defect_n_unsafedoc_rev3_main342_documented_row`,
+`defect_n_unsafedoc_rev4_drift_class_wording` -- green on the
+corr tree via the artifact fixes above.

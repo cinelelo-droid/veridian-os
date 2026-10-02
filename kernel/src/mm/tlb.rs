@@ -167,7 +167,7 @@ static R01D_TEST_WITHHOLD_CPU: AtomicU64 = AtomicU64::new(u64::MAX);
 
 /// Read the raw hardware APIC identity; it is never an array index.
 pub fn current_apic_id() -> u32 {
-    // SAFETY: `4)` names the window/frame mapped or bounded above.
+    // SAFETY: `lapic` is the direct-mapped LAPIC window at the constant `LAPIC_BASE`; `0x20 / 4` is the constant APIC ID register offset inside its 4KiB page.
     unsafe {
         let lapic = (LAPIC_BASE + crate::mm::address::DIRECT_MAP_OFFSET) as *const u32;
         let id_reg = lapic.add(0x20 / 4).read_volatile();
@@ -285,7 +285,7 @@ pub fn vspace_recorded_live(root: PhysAddr) -> bool {
 // SAFETY: contract -- `apic_id`/`logical` names a live AP; LAPIC window mapped.
 unsafe fn send_tlb_shootdown_ipi_apic(apic_id: u8) {
     let lapic = (LAPIC_BASE + crate::mm::address::DIRECT_MAP_OFFSET) as *mut u32;
-    // SAFETY: `4)` names the window/frame mapped or bounded above.
+    // SAFETY: `lapic` is the direct-mapped LAPIC window at the constant `LAPIC_BASE`; the `0x300 / 4`/`0x310 / 4` ICR register offsets are constants inside its 4KiB page.
     unsafe {
         while lapic.add(0x300 / 4).read_volatile() & (1 << 12) != 0 {}
         lapic.add(0x310 / 4).write_volatile((apic_id as u32) << 24);
@@ -739,7 +739,7 @@ pub fn run_r01d_runtime_smoke() {
         .lock()
         .allocate(0)
         .expect("[R01D] frame B allocation");
-    // SAFETY: `0xA11C_E001_A11C_E001` names the window/frame mapped or bounded above.
+    // SAFETY: `frame_a`/`frame_b` are PMM-owned frames allocated just above; the writes hit their direct-map pages.
     unsafe {
         ((frame_a.as_u64() + DIRECT_MAP_OFFSET) as *mut u64).write_volatile(0xA11C_E001_A11C_E001);
         ((frame_b.as_u64() + DIRECT_MAP_OFFSET) as *mut u64).write_volatile(0xB22D_E002_B22D_E002);
