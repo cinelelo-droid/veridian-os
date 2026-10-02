@@ -18,8 +18,11 @@ VERDICT:  BOUNDED-ADVANCED -- stage (a) closes YES (the recipe's
         PCI cfg ledger closes `cfc_wr=0` -- zero config writes, BARs
         never assigned, `io=0,0` and every common-cfg class zero;
         the identical `cfc_wr=0` holds on the committed Alpine
-        carrier, so the bound is the platform's ACPI host-bridge
-        windows, not the driver or the device. (ii) the guest then
+        carrier; the log records `PCI: Using host bridge windows
+        from ACPI` (windows consumed) and the park precedes any
+        cfg write, so host-bridge window usability is untested --
+        the bound is the pre-write-phase park, not the driver or
+        the device. (ii) the guest then
         dead-parked mid-initcall at `Serial: 8250/16550 driver, 4
         ports` (`w4 guest halt after exits=33856`, `user_exits=0`)
         -- the same `pv_native_safe_halt`-class bound
@@ -52,7 +55,7 @@ SCOPE
  - docs/adr/W15_NET_BIND.md (new): staged (a)-(d) decisions,
    measured run, parked bounds verbatim.
  - docs/tracku/W15_NET_BIND.md (new): lane doc + evidence verbatim.
- - kernel/tests/r01a-host/src/r_w15_net_bind.rs (new): 9 tests --
+ - kernel/tests/r01a-host/src/r_w15_net_bind.rs (new): 10 tests --
    DRIVER_OK negotiation, tx chain to the door, rx delivery with
    used-ring + Inject decision, hold-until-armed, source anchors,
    stage-(a) config pin, committed-log verbatim, bookkeeping.
@@ -131,7 +134,9 @@ lane's semantic regressions.
    -- inside the merge-feat-w15-init-runs band 3888..3989 (demand
    101), no stage_span re-aim needed; any sibling pin that literals
    vmm_smoke byte extent may re-derive red on ELF size.
- - linux_leg.rs LOC growth (+~330 lines): any sibling pin that
+ - linux_leg.rs LOC growth (+422 insertions / -28 deletions vs
+   branch base, re-derived `git diff --numstat 892c9e006..904c2ec15
+   -- vmm_smoke/src/linux_leg.rs`): any sibling pin that
    literals the file's line count re-derives red.
 
 CI CLASSIFICATION: repo CI is dead account-wide (GitHub Actions

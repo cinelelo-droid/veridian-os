@@ -74,7 +74,7 @@ All edits are `vmm_smoke/src/linux_leg.rs` (test-domain; zero
 
 ## 3. Host pins -- `kernel/tests/r01a-host/src/r_w15_net_bind.rs`
 
-Nine tests (all green post-artifacts):
+Ten tests (all green post-artifacts):
 
 - `negotiation_reaches_driver_ok` -- the spec 3.1.1 sequence on the real
   `VirtioNet`: offered mask, `0x0F` status readback, `features_ok`,
@@ -120,10 +120,10 @@ Verbatim evidence:
 [vmm_smoke] w15 cf8 wr v=0x80001800 n=4            (dev3 -- the net)
 ... 24 bounded latch prints across the BDF sweep ...
 [vmm_smoke] w15 cfg rd off=0 n=4 v=0x10411af4      (vendor:device)
-[vmm_smoke] w15 cfg rd off=10 n=2 v=0x200          (BAR0 u16)
+[vmm_smoke] w15 cfg rd off=10 n=2 v=0x200          (0x0A class-code word: net/eth)
 [vmm_smoke] w15 cfg rd off=0 n=2 v=0x1af4          (vendor)
 [vmm_smoke] w15 cfg rd off=2 n=2 v=0x1041          (device)
-[vmm_smoke] w15 cfg rd off=14 n=1 v=0x0
+[vmm_smoke] w15 cfg rd off=14 n=1 v=0x0            (0x0E header-type byte)
 [guest] [  201.681498] Serial: 8250/16550 driver, 4 ports, IRQ sharing enabled
 [vmm_smoke] w4 guest halt after exits=33856
 [vmm_smoke] w13 pci done: cf8_wr=87 cf8_rd=2 cfc_wr=0 cfc_rd=84 hb=9 blk=6 net=5 rng=5 absent=59 dis=0 mal=0 ro=0
@@ -139,9 +139,12 @@ Verbatim evidence:
   function (the five `w15 cfg rd` reads above, `net=5`) but the run
   records `cfc_wr=0` -- zero config-space writes, so BARs are never
   assigned; `io=0,0` and every common-cfg class counter is zero.
-  The identical `cfc_wr=0` holds on the committed Alpine carrier --
-  the bound is the platform's ACPI host-bridge windows (`PCI: Using
-  host bridge windows from ACPI`), not the driver or the model.
+  The identical `cfc_wr=0` holds on the committed Alpine carrier,
+  and the log records `PCI: Using host bridge windows from ACPI`
+  -- windows consumed, not absent; the park in (ii) precedes any
+  cfg write on ANY function, so `cfc_wr=0` is explained by the
+  pre-write-phase park and host-bridge window usability is
+  untested on this run -- not the driver or the model.
   (ii) The guest then dead-parked mid-initcall at `Serial: 8250/16550
   driver, 4 ports` -- the same `pv_native_safe_halt`-class bound
   w14-virtio-blk-e2e named (kernel_init's wait needs a tick;

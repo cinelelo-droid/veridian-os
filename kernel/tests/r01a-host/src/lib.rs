@@ -11561,6 +11561,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w15_exception_delivery", /* Re-aim (corr-w15-exception-delivery): corr pin mod admitted sorted */
         "r_corr_w15_halt_wake", /* Re-aim (corr-w15-halt-wake): corr pin mod admitted sorted */
         "r_corr_w15_init_runs", /* Re-aim (corr-w15-init-runs): corr pin mod admitted sorted */
+        "r_corr_w15_net_bind", /* Re-aim (corr-w15-net-bind): corr pin mod admitted sorted */
         "r_corr_w15_syscall_delivery", /* Re-aim (corr-w15-syscall-delivery): corr pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
@@ -12390,6 +12391,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w15-exception-delivery |", /* Re-aim (corr-w15-exception-delivery): corr ledger row admitted sorted */
         "| corr-w15-halt-wake |", /* Re-aim (corr-w15-halt-wake): corr ledger row admitted sorted */
         "| corr-w15-init-runs |", /* Re-aim (corr-w15-init-runs): corr ledger row admitted sorted */
+        "| corr-w15-net-bind |", /* Re-aim (corr-w15-net-bind): corr ledger row admitted sorted */
         "| corr-w15-syscall-delivery |", /* Re-aim (corr-w15-syscall-delivery): corr ledger row admitted sorted */
         "| corr-w2-choreo-pool-headroom |", /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */
         "| corr-w2-i3b-kvm-intel |", /* Re-aim (corr-w2-i3b-kvm-intel): corr ledger row admitted sorted */
@@ -17458,3 +17460,26 @@ pub mod r_w15_net_bind;
 // successor_admits hatch. /* Re-aim (rev-w15-net-bind):
 // this lane's END decl */
 pub mod r_rev_w15_net_bind;
+
+// corr-w15-net-bind: the corrective lane closing all four
+// F-W15NB-REV-* findings with zero edits to the rev pin file.
+// F-1 (m): the committed transcript's decimal `off=10`/`off=14`
+// (0x0A class-code / 0x0E header-type -- an ID-only probe) are
+// quoted verbatim in the ADR + lane doc and the real registers
+// named; the `(BAR0 u16)` annotation and the hex-rewritten
+// `off=0x10`/`off=0x14` forms are gone from every named surface.
+// F-2 (m): bound (i) re-scoped to the committed log -- windows
+// consumed (`PCI: Using host bridge windows from ACPI` + the
+// E820 fallback), then the mid-initcall `Serial: 8250` park
+// before ANY cfg write on ANY function; `cfc_wr=0` explained by
+// the pre-write-phase park, window usability untested. F-3 (n):
+// the test count re-derived -- ten `#[test]`s on the lane doc,
+// impl sidecar, and impl TRACK-U row. F-4 (n): the sidecar's
+// EXPECTED-RED LOC figure re-derived to the live +422/-28.
+// Pin file kernel/tests/r01a-host/src/r_corr_w15_net_bind.rs;
+// corr doc docs/tracku/W15_NET_BIND_CORR.md; sidecar
+// kernel/logs/solo-integration/corr-w15-net-bind.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w15-net-bind):
+// this lane's END decl */
+pub mod r_corr_w15_net_bind;
