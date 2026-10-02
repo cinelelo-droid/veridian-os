@@ -368,3 +368,29 @@ lib.rs x3 admits (sorted MODS insert before
 row -- pair-adjacent and sorted -- END decl with the
 successor_admits hatch), sidecar
 `kernel/logs/solo-integration/rev-w15-blk-mount.cmd.txt`.
+
+## Corrective addendum (corr-w15-blk-mount)
+
+The corrective lane `corr/w15-blk-mount` (branched off this
+review's head `df2188721`, fused with the `wave1/integration`
+tip `f252f4e15` -- union-merge; the rev head was already merged,
+the fuse brought the w15-net-bind impl/rev rows in ahead) lands
+the fix each defect pin names -- all five
+`defect_*_w15bm_rev*` pins assert the correct state and flip
+green with zero edits to this file's findings or the review
+pin file.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W15BM-REV-1 | CLOSED | `w15_blk_line_hit` now matches only bounded forms -- `virtio_blk`, `virtio-pci`, and the `vda` family as `vda:`/`vda1`/`/dev/vda` (the same forms the lane's own absence proof pins); the enumeration-ordered `virtioN` names are dropped entirely since they cannot attribute a line to the blk function |
+| F-W15BM-REV-2 | CLOSED | the lane doc now states the attribution instead of hedging: every conf1-door exit RIP is guest kernel text (`rip=0xffffffff8*`, 109/109), the 0xCFB/0xCFE burst is the `pci_check_type1` sanity signature, the presence-walk burst sits in `pci_direct_*` text, and the guest printed `PCI: Using configuration type 1 for base access` |
+| F-W15BM-REV-3 | CLOSED | the lane doc + ADR scope `resets` to observed transitions into 0 and name the invisible case (a write-0-at-0, including a first-write reset, is indistinguishable from untouched; `bits` covers every nonzero state) -- the "is visible" overclaim is gone from both files |
+| F-W15BM-REV-4 | CLOSED | the impl sidecar now states the asymmetry verbatim: `w15 blk:` is gated on `w11_present`, and unlike the sibling census lines (which print unconditionally -- presence feeds only the `q_live` field) it is elided entirely when the device is absent |
+| F-W15BM-REV-5 | CLOSED | the section-2 excerpt block now shows the run-end block in the committed log's own order: `w13 pci done` -> `w14 done: q_live` -> `w15 blk:` -> `w14 blk done:` |
+
+Defect pins: `defect_n_w15bm_rev1_vlines_tokens_bounded`,
+`defect_n_w15bm_rev2_ovmf_hedge_resolved`,
+`defect_n_w15bm_rev3_resets_visibility_scoped`,
+`defect_n_w15bm_rev4_sibling_gating_parity`,
+`defect_n_w15bm_rev5_excerpt_log_order` -- green on the corr
+tree via the artifact fixes above.

@@ -11558,6 +11558,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w14_userfault_thread7", /* Re-aim (corr-w14-userfault-thread7): corr pin mod admitted sorted */
         "r_corr_w14_virtio_blk_e2e", /* Re-aim (corr-w14-virtio-blk-e2e): corr pin mod admitted sorted */
         "r_corr_w14_virtio_msix", /* Re-aim (corr-w14-virtio-msix): corr pin mod admitted sorted */
+        "r_corr_w15_blk_mount", /* Re-aim (corr-w15-blk-mount): corr pin mod admitted sorted */
         "r_corr_w15_exception_delivery", /* Re-aim (corr-w15-exception-delivery): corr pin mod admitted sorted */
         "r_corr_w15_halt_wake", /* Re-aim (corr-w15-halt-wake): corr pin mod admitted sorted */
         "r_corr_w15_init_runs", /* Re-aim (corr-w15-init-runs): corr pin mod admitted sorted */
@@ -12387,6 +12388,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w14-userfault-thread7 |", /* Re-aim (corr-w14-userfault-thread7): corr ledger row admitted sorted */
         "| corr-w14-virtio-blk-e2e |", /* Re-aim (corr-w14-virtio-blk-e2e): corr ledger row admitted sorted */
         "| corr-w14-virtio-msix |", /* Re-aim (corr-w14-virtio-msix): corr ledger row admitted sorted */
+        "| corr-w15-blk-mount |", /* Re-aim (corr-w15-blk-mount): corr ledger row admitted sorted */
         "| corr-w15-exception-delivery |", /* Re-aim (corr-w15-exception-delivery): corr ledger row admitted sorted */
         "| corr-w15-halt-wake |", /* Re-aim (corr-w15-halt-wake): corr ledger row admitted sorted */
         "| corr-w15-init-runs |", /* Re-aim (corr-w15-init-runs): corr ledger row admitted sorted */
@@ -17458,3 +17460,30 @@ pub mod r_w15_net_bind;
 // successor_admits hatch. /* Re-aim (rev-w15-net-bind):
 // this lane's END decl */
 pub mod r_rev_w15_net_bind;
+
+
+// `r_corr_w15_blk_mount` -- lane corr-w15-blk-mount: the
+// corrective lane closing all five findings of hostile review
+// `rev-w15-blk-mount` (docs/reviews/REVIEW_W15_BLK_MOUNT.md --
+// REVISE 0c/0M/0m/5n, review of impl lane feat/w15-blk-mount).
+// Branched off rev head `df2188721`, fused with
+// `wave1/integration` tip `f252f4e15` (union-merge; the rev
+// head was already merged). F-W15BM-REV-1 (n): the vlines
+// token set is now bounded (`vda:`/`vda1`/`/dev/vda`;
+// enumeration-ordered virtioN names dropped). F-2 (n): the
+// OVMF hedge replaced by the committed-RIP attribution +
+// the guest's own type-1 print. F-3 (n): `resets` scoped to
+// observed transitions into 0 (a write-0-at-0 is invisible),
+// the "is visible" overclaim gone from lane doc + ADR. F-4
+// (n): the impl sidecar states the gating asymmetry
+// (`w15 blk:` elided when absent; siblings print
+// unconditionally). F-5 (n): the section-2 excerpt follows
+// the committed log's own order. Zero edits to
+// r_rev_w15_blk_mount.rs; the review doc's findings stay
+// byte-stable under an append-only corrective addendum.
+// Lane doc docs/tracku/W15_BLK_MOUNT_CORR.md; sidecar
+// kernel/logs/solo-integration/corr-w15-blk-mount.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w15-blk-mount):
+// this lane's END decl */
+pub mod r_corr_w15_blk_mount;

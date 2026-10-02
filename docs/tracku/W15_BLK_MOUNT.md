@@ -20,13 +20,17 @@ ledger answers the question chains-only accounting could not:
 - `st`/`bits` -- final status and the OR-accumulated observed
   statuses (`bits == 0` = never probed; `0x3` = ACK|DRIVER then
   stalled; `0xF` = transport bound).
-- `trans`/`resets` -- status transitions and reset writes (a
-  probe that fails visibly instead of silently).
+- `trans`/`resets` -- status transitions and observed
+  transitions into 0; a write of 0 while the byte is already
+  0 (including a first-write reset) produces no transition
+  and is invisible to the census -- indistinguishable from
+  untouched. `bits` covers every nonzero state.
 - `fok`/`facc`/`offered` -- FEATURES_OK latch, guest-accepted
   and host-offered feature bitmaps.
 - `vlines` -- guest serial lines carrying the virtio-blk
-  evidence tokens (`virtio_blk`, `virtio-pci`, `virtio0..2`,
-  `vda`).
+  evidence tokens, in the bounded forms the lane's own
+  absence proof pins (`virtio_blk`, `virtio-pci`, `vda:`,
+  `vda1`, `/dev/vda`).
 
 `w15_blk_bind_print` emits the `w15 blk:` line at both census
 sites (halt-arm + run-end), gated on device presence -- a
@@ -54,9 +58,9 @@ walk, the blk boundary numbers landed:
 
 ```
 [vmm_smoke] w13 pci done: cf8_wr=55 cf8_rd=2 cfc_wr=0 cfc_rd=52 hb=8 blk=5 net=4 rng=4 absent=31 dis=0 mal=0 ro=0
-[vmm_smoke] w14 blk done: cfg=5,0 bar=0,0 capwr=0 en=0 fm=0 vec=0xffff,0xffff,0xffff vprog=0 tblwr=0 tblrd=0 pba=0 dec=0,0,0,0 msi=0,0,0,0,0,0
-[vmm_smoke] w15 blk: st=0x0 bits=0x0 trans=0 resets=0 fok=0 facc=0x0 offered=0x130000200 vlines=0
 [vmm_smoke] w14 done: q_live=0 maps=0 bell=0 chains=0 empty=0 in=0 out=0 flush=0 getid=0 other=0 rsec=0 wsec=0 ok=0 ioerr=0 irq=0 held=0 serr=0 rxq=0 reset=0
+[vmm_smoke] w15 blk: st=0x0 bits=0x0 trans=0 resets=0 fok=0 facc=0x0 offered=0x130000200 vlines=0
+[vmm_smoke] w14 blk done: cfg=5,0 bar=0,0 capwr=0 en=0 fm=0 vec=0xffff,0xffff,0xffff vprog=0 tblwr=0 tblrd=0 pba=0 dec=0,0,0,0 msi=0,0,0,0,0,0
 ```
 
 Reading it:
@@ -96,9 +100,14 @@ the virtio functions at all.
   default 64`) show subsystem init ran; the absence of a
   `PCI host bridge to bus` claim plus the read-only conf1
   walk is consistent with enumeration never completing to a
-  claimable device. Whether the five blk reads are OVMF
-  preboot or the guest's own probe walk, the zero-write
-  verdict is identical.
+  claimable device. The five blk reads are provably the
+  guest's own probe walk: every conf1-door exit in the
+  committed log carries a guest-kernel-text RIP
+  (`rip=0xffffffff8*`, 109/109), the early 0xCFB-write /
+  0xCFE-read burst is the `pci_check_type1` sanity
+  signature, the presence-walk burst's RIPs sit in
+  `pci_direct_*` text, and the guest itself printed
+  `PCI: Using configuration type 1 for base access`.
 - **Bound B -- virtio_blk absence (downstream of A).** The
   committed Alpine 6.6.14-0-virt vmlinux carries the virtio
   core (`virtqueue`, `vring`, `virtio_dev_probe`) and the
