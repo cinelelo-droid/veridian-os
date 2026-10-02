@@ -11658,6 +11658,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w17_producer_absence", /* Re-aim (corr-w17-producer-absence): corr pin mod admitted sorted */
         "r_corr_w18_starve_bound", /* Re-aim (corr-w18-starve-bound): corr pin mod admitted sorted */
         "r_corr_w18_syscall_census", /* Re-aim (corr-w18-syscall-census): corr pin mod admitted sorted */
+        "r_corr_w19_vm_reset_op", /* Re-aim (corr-w19-vm-reset-op): corr pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
         "r_corr_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): corr pin mod admitted sorted */
@@ -12537,6 +12538,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w17-producer-absence |", /* Re-aim (corr-w17-producer-absence): corr ledger row admitted sorted */
         "| corr-w18-starve-bound |", /* Re-aim (corr-w18-starve-bound): corr ledger row admitted sorted */
         "| corr-w18-syscall-census |", /* Re-aim (corr-w18-syscall-census): corr ledger row admitted sorted */
+        "| corr-w19-vm-reset-op |", /* Re-aim (corr-w19-vm-reset-op): corr ledger row admitted sorted */
         "| corr-w2-choreo-pool-headroom |", /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */ /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */
         "| corr-w2-i3b-kvm-intel |", /* Re-aim (corr-w2-i3b-kvm-intel): corr ledger row admitted sorted */
         // Re-aim (corr-w2-sharedframe-d1): this lane's ledger row admitted sorted.
@@ -18632,3 +18634,24 @@ pub mod r_rev_w19_vm_reset_op;
 // successor_admits hatch. /* Re-aim (rev-w19-reset-trampoline):
 // this lane's END decl */
 pub mod r_rev_w19_reset_trampoline;
+// `r_corr_w19_vm_reset_op` -- lane corr-w19-vm-reset-op:
+// the corrective lane closing all four findings of
+// rev-w19-vm-reset-op (verdict REVISE 0c/0M/2m/1n + one
+// integrator-window defect healed in-lane) on the
+// w19-vm-reset-op SYS_VM_RESET door machinery: the leg's
+// INVALID defer is now bounded (W17R_MAX_RESET_DEFERS=64 --
+// the wire class conflates transient VmBusy with the op's
+// permanent refusals, so a permanently-unrunnable Vm drops
+// as refused instead of wedging w17r_pending forever); the
+// impl doc's clause 3 states the true latch hold-sets
+// (CAP_SPACE -> slot-order `latched` accumulation ->
+// VMX_RUN_GATE under the held set); the doc's clause 7 names
+// the non-BSP all-fail berr shape; the healed END decls are
+// re-verified singleton. The three defect_*_w19vmr_rev1..3
+// pins flip green with zero review-file and zero
+// review-finding edits (append-only addendum); rev4 stays
+// green. Corr doc docs/tracku/CORR_W19_VM_RESET_OP.md; pin
+// file kernel/tests/r01a-host/src/r_corr_w19_vm_reset_op.rs;
+// kernel/logs/solo-integration/corr-w19-vm-reset-op.cmd.txt.
+// successor_admits hatch. /* Re-aim (corr-w19-vm-reset-op):
+pub mod r_corr_w19_vm_reset_op;

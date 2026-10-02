@@ -313,3 +313,28 @@ expected-red set (`r_ext_reset_correctness` x2 flips,
 superseded by design, the linux_leg commit-block needle pins
 superseded by the op) re-derives as classified in the impl
 sidecar.
+
+## Corrective addendum (corr-w19-vm-reset-op)
+
+All four findings are addressed on `corr/w19-vm-reset-op`
+(branched off the `wave1/integration` tip carrying this
+review's merge). Finding text above is unchanged; each row
+names where the correction landed.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W19VMR-REV-1 | CLOSED | the leg's INVALID defer is now bounded -- `Err(e) if e == SYS_ERR_VM_INVALID && w17r_defer < W17R_MAX_RESET_DEFERS` (64 passes) in `vmm_smoke/src/linux_leg.rs`: the wire class still conflates transient `VmBusy` with the op's permanent refusals (distinguishing them at the wire would take a new `SYS_ERR_*` word or a second output channel -- DECISAO-grade ABI, not taken per the narrowest-fix preference), so past the bound the latched request falls into the shared refusal arm, counts `w17r_refused`, and drops uncommitted instead of wedging `w17r_pending` forever. The conflation is named in the arm comment, the bound const's comment, and the impl doc (clause 2 + the leg-wiring paragraph). |
+| F-W19VMR-REV-2 | CLOSED | clause 3 of `docs/tracku/W19_VM_RESET_OP.md` now states the true partial order and hold sets: `CAP_SPACE` held for the whole op -> each vCPU `latch` acquired in `vcpu_table` slot order while every earlier latch is held in `latched`, all held through `reset_delivery_epoch` and the backend clears -> `VMX_RUN_GATE` inside `reset_entry_surface` under `CAP_SPACE` plus every held latch (downstream `BSP_HOST`/`LAST_VMEXIT` -> PMM/SERIAL per vmxrun.rs). The false "No latch is held across another latch's acquire" sentence is gone. |
+| F-W19VMR-REV-3 | CLOSED | the doc's new clause 7 names the non-BSP caller shape: a `SYS_VM_RESET` dispatched on an AP commits the transaction with every VMX backend clear refused `NonBootstrapCpu` (`berr=N`), and the residue is provably dead because the run arm is BSP-only (`cpu != 0` refuses in `vmxrun::vcpu_run`) and the entry path rewrites 0x4016/0x4018 and recomputes the 0x4002 window bit at every entry. |
+| F-W19VMR-REV-4 | CLOSED | verified at the merged tip: `kernel/tests/r01a-host/src/lib.rs` carries exactly one `pub mod` per name (the in-lane heal holds); the corr pin re-asserts the singleton counts on the healed pairs plus this lane's own decl. |
+
+Defect pins: `defect_m_w19vmr_rev1_busy_conflates_permanent_refusal`,
+`defect_m_w19vmr_rev2_lock_order_doc_false`, and
+`defect_n_w19vmr_rev3_ap_caller_shape_unnamed` assert the
+corrected state and flip green on this branch with zero edits to
+`r_rev_w19_vm_reset_op.rs`; `defect_m_w19vmr_rev4_end_decl_uniqueness`
+stays green (the heal predates this lane). The impl lane's own
+frozen needles stay green: every leg/door/doc literal the impl
+and review green pins assert survives verbatim. Sibling
+census/TRACK-U literal drift stays integrator-owned
+expected-red, classified in the corr sidecar.
