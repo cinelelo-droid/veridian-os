@@ -66,22 +66,32 @@ mod tests {
         let leg = read_anchor(LEG_RS);
         let i = leg.find("fn w11_cfg_decode").expect("decode fn");
         let window = &leg[i..i + 1400];
+        // Re-aim (w16-hostbridge-regression): the pci-hostbridge
+        // fuse rewrote the decode -- `dev == 0` no longer appears
+        // literally; the arm stands as the route() table's
+        // DEV_HOST_BRIDGE entry plus this map's HostBridge slot.
         assert!(
-            window.contains("dev == 0") || flat(window).contains("dev==0"),
-            "the dev-0 host-bridge arm must sit inside the decode window"
+            flat(window).contains("PciFunc::HostBridge,off)=>(2,off)"),
+            "the host-bridge arm must sit inside the decode window"
+        );
+        assert_eq!(pcihost::DEV_HOST_BRIDGE, 0, "dev 0 is the bridge");
+        let host_src = read_anchor(PCIHOST_RS);
+        assert!(
+            flat(&host_src)
+                .contains("DEV_HOST_BRIDGE=>PciRoute::Function(PciFunc::HostBridge,off)"),
+            "route() arms dev 0 to the host bridge"
         );
         let legf = flat(&leg);
-        assert!(
-            legf.contains("pci_slot==pcihost::HOST_SLOT"),
-            "the dispatch arms must bind the host-bridge slot"
-        );
+        // Re-aim (w16-hostbridge-regression): the fused dispatches
+        // serve the bridge at leg slot 2 -- `w13_pci.host += 1`
+        // bumps once in each of the read and write arms.
         assert_eq!(
-            legf.matches("pci_slot==pcihost::HOST_SLOT").count(),
+            legf.matches("w13_pci.host+=1").count(),
             2,
             "both the read and the write dispatch serve the bridge"
         );
         assert!(
-            legf.contains("letmutpci_host=pcihost::PciHostBridge::new()"),
+            legf.contains("letmutw13_host=pcihost::PciHostBridge::new()"),
             "the leg instantiates the bridge model"
         );
         let names_bound = |src: &str| {
@@ -101,10 +111,15 @@ mod tests {
     /// guest's `pci_sanity_check` hunts -- Intel vendor, i440FX
     /// device, rev 0x02, HOST_BRIDGE class, the QEMU-shaped subsystem
     /// pair, INTx unwired (line 0xFF / pin 0), BARs + ROM + cap
-    /// pointer hardwired 0. Writable cells land (COMMAND,
-    /// cache-line/latency, the 0x40+ PMC block); the identity cells
-    /// drop writes per PCI convention; malformed sizes and offsets
-    /// past the image dead-bus.
+    /// pointer hardwired 0. Writable cells land (the COMMAND mask,
+    /// the cache-line/latency pair, the IRQ-line byte); the 0x40+
+    /// PMC block drops as read-only per the fused
+    /// `pci_default_write_config` surface -- impl's pinned RO tail
+    /// won the writable-surface collision (Re-aim
+    /// (w16-hostbridge-regression): ruling verbatim in the
+    /// pci-hostbridge corr doc); the identity cells drop writes per
+    /// PCI convention; malformed sizes and offsets past the image
+    /// dead-bus.
     #[test]
     fn corr_rev1_host_bridge_behavioral() {
         let mut h = PciHostBridge::new();
@@ -118,13 +133,24 @@ mod tests {
         for bar in [0x10u16, 0x14, 0x18, 0x1C, 0x20, 0x24, 0x30] {
             assert_eq!(h.cfg_read(bar, 4).ok(), Some(0), "no BAR/ROM windows"); /* Re-aim (rev-w13-pci-hostbridge): .ok() -- the fused model returns Result. */
         }
-        // COMMAND + cache-line/latency + PMC block land verbatim.
+        // COMMAND mask + cache-line/latency land verbatim; the
+        // 0x40 PMC block drops (Re-aim (w16-hostbridge-regression)).
         h.cfg_write(0x04, 2, 0x0007).unwrap(); /* Re-aim (rev-w13-pci-hostbridge): .unwrap() -- the fused model returns Result. */
         assert_eq!(h.cfg_read(0x04, 2).ok(), Some(0x0007)); /* Re-aim (rev-w13-pci-hostbridge): .ok() -- the fused model returns Result. */
         h.cfg_write(0x0C, 4, 0xFFFF_FFFF).unwrap(); /* Re-aim (rev-w13-pci-hostbridge): .unwrap() -- the fused model returns Result. */
         assert_eq!(h.cfg_read(0x0C, 4).ok(), Some(0x0000_FFFF)); /* Re-aim (rev-w13-pci-hostbridge): .ok() -- the fused model returns Result. */
+        let ro_before = h.ro_writes(); /* Re-aim (w16-hostbridge-regression): the 0x40+ PMC lanes are read-only on the fused surface. */
         h.cfg_write(0x40, 4, 0xDEAD_BEEF).unwrap(); /* Re-aim (rev-w13-pci-hostbridge): .unwrap() -- the fused model returns Result. */
-        assert_eq!(h.cfg_read(0x40, 4).ok(), Some(0xDEAD_BEEF)); /* Re-aim (rev-w13-pci-hostbridge): .ok() -- the fused model returns Result. */
+        assert_eq!(
+            h.cfg_read(0x40, 4).ok(),
+            Some(0),
+            "the 0x40 PMC lanes are read-only on the fused surface"
+        ); /* Re-aim (w16-hostbridge-regression): the write drops -- read-back is 0 per the pinned RO tail. */
+        assert_eq!(
+            h.ro_writes(),
+            ro_before + 1,
+            "the dropped 0x40 write counts once"
+        );
         // Identity cells are read-only: vendor/device/class/subsys
         // and the INTx pair never take a write.
         h.cfg_write(0x00, 4, 0xFFFF_FFFF).unwrap(); /* Re-aim (rev-w13-pci-hostbridge): .unwrap() -- the fused model returns Result. */

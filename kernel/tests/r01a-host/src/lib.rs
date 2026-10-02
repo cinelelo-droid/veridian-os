@@ -12066,6 +12066,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w15_initramfs_console", /* Re-aim (w15-initramfs-console): this lane's pin mod admitted sorted */
         "r_w15_net_bind", /* Re-aim (w15-net-bind): this lane's pin mod admitted sorted */
         "r_w15_syscall_delivery", /* Re-aim (w15-syscall-delivery): this lane's pin mod admitted sorted */
+        "r_w16_hostbridge_regression", /* Re-aim (w16-hostbridge-regression): this lane's pin mod admitted sorted */
         "r_w14_virtio_msix", /* Re-aim (w14-virtio-msix): lane pin mod admitted sorted */
         "r_w14_virtio_blk_e2e", /* Re-aim (w14-virtio-blk-e2e): lane pin mod admitted sorted */
         "r_w1_dma_unmap_tcg", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-dma-unmap-tcg): this lane's pin mod admitted sorted */
@@ -12805,6 +12806,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w15-net-bind-rev |", /* Re-aim (rev-w15-net-bind): review ledger row admitted sorted */
         "| w15-syscall-delivery |", /* Re-aim (w15-syscall-delivery): this lane's ledger row admitted sorted */
         "| w15-syscall-delivery-rev |", /* Re-aim (rev-w15-syscall-delivery): review ledger row admitted sorted */
+        "| w16-hostbridge-regression |", /* Re-aim (w16-hostbridge-regression): this lane's ledger row admitted sorted */
         "| w14-virtio-msix |", /* Re-aim (w14-virtio-msix): lane ledger row admitted sorted */
         "| w14-virtio-msix-rev |", /* Re-aim (rev-w14-virtio-msix): review ledger row admitted sorted */
         "| w14-virtio-blk-e2e |", /* Re-aim (w14-virtio-blk-e2e): lane ledger row admitted sorted */
@@ -17536,3 +17538,25 @@ pub mod r_corr_w15_net_bind;
 // successor_admits hatch. /* Re-aim (audit-merge-14-w1):
 // this lane's END decl */
 pub mod r_audit_merge14_w1;
+
+// w16-hostbridge-regression: the drift root-cause lane on
+// `r_corr_w13_virtio_rng::corr_rev1_host_bridge_behavioral` --
+// the fused `PciHostBridge` keeps the QEMU
+// `pci_default_write_config` writable set and drops the corr
+// image's 0x40.. PMC block as read-only (the reviewed, pinned
+// surface; "impl's pinned RO tail wins the collision"),
+// while the pin's stale literal asserted the superseded
+// corr-w13-virtio-rng model's `a >= 0x40` writability. Red
+// merge: `7d841584a` (rev/w13-pci-hostbridge fusing
+// integration@1f2194da0); landed at wave1/integration via
+// `8331c706f`. The arm still fires (route() dev 0 ->
+// PciFunc::HostBridge, decode slot 2, both CFC dispatches,
+// census consumes ro_writes/malformed) -- drift re-aim, not a
+// production fix. Pin file
+// kernel/tests/r01a-host/src/r_w16_hostbridge_regression.rs;
+// lane doc docs/tracku/W16_HOSTBRIDGE_REGRESSION.md; sidecar
+// kernel/logs/solo-integration/w16-hostbridge-regression.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w16-hostbridge-regression):
+// this lane's END decl */
+pub mod r_w16_hostbridge_regression;

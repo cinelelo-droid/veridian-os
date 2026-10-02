@@ -1,0 +1,167 @@
+TIMESTAMP: 2026-10-02 UTC
+RUNNER:    worktree lane /home/ubuntu/repos/veridian-os-w16
+           (feat/w16-hostbridge-regression branched off
+           origin/wave1-integration tip 489bfea0b -- brief's pin
+           @2aa77279f moved two merges meanwhile; evidence
+           re-derived at the live tip)
+BASE:      origin/wave1/integration @489bfea0b
+BRANCH:    feat/w16-hostbridge-regression (lane w16-hostbridge-regression)
+COMMITS:   (see git log feat/w16-hostbridge-regression)
+PR:        base wave1/integration, title `w16-hostbridge-regression:
+           drift re-aim x2`
+VERDICT:   DRIFT -- the red
+           `r_corr_w13_virtio_rng::corr_rev1_host_bridge_behavioral`
+           pin asserted the superseded corr-w13-virtio-rng model's
+           `a >= 0x40` writable PMC block; the fused, reviewed,
+           pinned surface (QEMU `pci_default_write_config`
+           writable set) drops those lanes as read-only. The arm
+           never stopped firing. Re-aimed to merged truth; zero
+           production bytes.
+
+RED-MERGE ATTRIBUTION
+ - 79a28404a corr-w13-virtio-rng: `PciHostBridge::writable` =
+    `0x04..=0x05 | 0x0C..=0x0D | a >= 0x40` -- the 0x40.. PMC
+    block writable; the pin green.
+ - 9327730cd w13-pci-hostbridge impl: pcihost.rs rewritten --
+    `lane_mask` = COMMAND mask + CLS + latency + IRQ line only;
+    0x40.. drops + counts ro_writes.
+ - 7d841584a "Merge origin/wave1/integration@1f2194da0 into
+    rev/w13-pci-hostbridge": THE RED MERGE -- unioned the
+    re-aimed (Result API) pin with the narrowed model; the
+    0x40 read-back has answered Some(0) since.
+ - 8331c706f "Merge corr/w13-pci-hostbridge into wave1
+    integration" (TRACK-U=592): carried the red to integration.
+ - Sibling pin same fuse/class:
+    `corr_rev1_host_bridge_armed_same_decode` (:69) -- the honest
+    `w11_cfg_decode` rewrite removed its `dev == 0` /
+    `pci_slot==pcihost::HOST_SLOT` / `let mut pci_host` needles;
+    re-aimed to the fused-shape equivalents.
+
+EVIDENCE (verbatim)
+ - Pre-lane tip panic (serial suite, this worktree base):
+    thread 'r_corr_w13_virtio_rng::tests::corr_rev1_host_bridge_behavioral' panicked at src/r_corr_w13_virtio_rng.rs:127:9:
+    assertion `left == right` failed
+      left: Some(0)
+     right: Some(3735928559)
+   same module also red: corr_rev1_host_bridge_armed_same_decode
+   (:69 decode-window needle), corr_rev3_orphaned_corr_cell_named
+   (:221 loader literal 4_874 vs live 4_949).
+ - The arm still fires (linux_leg.rs at tip):
+    w11_cfg_decode arm -- `PciFunc::HostBridge, off) => (2, off)`
+    (:1856); both CFC dispatches bump `w13_pci.host += 1` and
+    serve `w13_host` (:5197 write, :5420 read); census consumes
+    `w13_host.ro_writes()` + `w13_host.malformed()` (:6026-27,
+    :6725).
+ - The collision was reviewed + ruled (verbatim):
+    REVIEW_W13_PCI_HOSTBRIDGE.md F-W13PHB-REV-2 CLOSED: "The corr
+    image's `0x40..` PMC writable block stays dropped and is
+    acknowledged + documented verbatim in
+    `docs/tracku/W13_PCI_HOSTBRIDGE_CORR.md` (impl's pinned RO
+    tail wins the collision)."
+    W13_PCI_HOSTBRIDGE_CORR.md: "a `0x40..` writable block would
+    break that pinned contract -- two pinned writable surfaces
+    cannot both hold."
+    Frozen green pin
+    `r_corr_w13_pci_hostbridge::corr_rev2_fused_surface_carried`
+    asserts ro_writes==1 on an RO-surface write + the doc
+    acknowledgment -- restoring 0x40.. writability would falsify
+    it.
+
+SCOPE
+ - kernel/tests/r01a-host/src/r_corr_w13_virtio_rng.rs: re-aimed
+   asserts + doc wording in the two F-1 pins only, each tagged
+   `Re-aim (w16-hostbridge-regression)`. Zero edits to any other
+   test body; the defect-pins-verbatim census stays intact.
+ - kernel/tests/r01a-host/src/r_w16_hostbridge_regression.rs (new,
+   5 tests) + lib.rs x3 admits (sorted MODS insert after
+   `r_w15_syscall_delivery`, sorted ROWS insert after
+   `| w15-syscall-delivery-rev |`, END decl with the lane comment).
+ - docs/tracku/W16_HOSTBRIDGE_REGRESSION.md (lane record).
+ - TRACK-U-NATIVE-USERLAND.md: +1 END row
+   `| w16-hostbridge-regression |` (623->624).
+ - kernel/logs/solo-integration/w16-hostbridge-regression.cmd.txt
+   (this sidecar).
+ - ZERO kernel/src, shared/, tools/, and vmm_smoke bytes.
+
+PINS
+ - arm_still_fires_merged_truth -- route() dev-0 arm + dev scan
+   {0,2,3,4} + decode slot-2 map + both `w13_pci.host` bumps +
+   `w13_host` read/write dispatches + census ledger consumption.
+ - merged_writable_surface_rederived -- the QEMU writable set on
+   the model: COMMAND mask 0x0407, CLS/LAT + IRQ line land,
+   identity RO, the 0x40.. PMC block + 0xFC tail drop + count.
+ - collision_ruling_verbatim -- review doc F-2 CLOSED wording +
+   corr doc's 0x40/PMC acknowledgment + `lane_mask` + the w16
+   re-aim tag census on the corr pin.
+ - sibling_census_drift_named_unchased -- the loader-literal red
+   named under EXPECTED-RED, still pinned stale per doctrine.
+ - w16_bookkeeping -- lib.rs decl/MODS/ROWS, successor_admits,
+   TRACK-U row count == 1, sidecar + lane doc sections.
+
+EXPECTED-RED (sibling drift, integrator-owned, listed not chased)
+ - `r_corr_w13_virtio_rng::corr_rev3_orphaned_corr_cell_named` --
+   loader.rs census literal pinned 4_874, live 4_949 at this
+   lane's tip; the arm is re-aimed by whoever changes loader.rs
+   (lane-owned rule), and this lane touches zero loader bytes.
+ - Row/census literal class (deepened by this lane's +1 END row,
+   623->624): the ~430-class census/tracker literals drift as
+   ever (TRACK-U `| ` counts, kernel-src LoC cells,
+   expected-count literals, positional END pins).
+ - `successor_admits`-adjacent "last row/last decl" assertions in
+   sibling pin files (the hatch covers prefix admits; absolute
+   last-position asserts are integrator-owned).
+ - This lane's own +1 END row / END decl / new pin file stales
+   the same literal classes it always has -- classified, not
+   chased.
+
+GATES
+ - serial suite (canonical invocation, from /tmp):
+     cd /tmp && RUST_MIN_STACK=16777216 \
+       R01A_HOST_REPO_ROOT=<repo> \
+       cargo test --manifest-path \
+       <repo>/kernel/tests/r01a-host/Cargo.toml --lib
+   lane run (this branch): "test result: FAILED. 8315 passed;
+   448 failed; 19 ignored" -- exit 101.
+   base run (origin/wave1/integration @489bfea0b, detached
+   worktree): "test result: FAILED. 8308 passed; 450 failed; 19
+   ignored" -- exit 101.
+   Failure-set diff (sorted `test ... FAILED` lines, comm -23/-13):
+     only at base (fixed by this lane):
+       r_corr_w13_virtio_rng::tests::corr_rev1_host_bridge_armed_same_decode
+       r_corr_w13_virtio_rng::tests::corr_rev1_host_bridge_behavioral
+     only in lane run (new red): (empty)
+   The remaining 448 failures are byte-identical to base -- the
+   classified EXPECTED-RED census classes (tracker_census,
+   kernel_src_zero_drift recounts, merge_unions_verified,
+   u2N_lib_end_and_recount positional-END pins, stage_span
+   literals, corr_rev3 loader literals).
+   Lane module verbatim (this branch):
+     test r_w16_hostbridge_regression::tests::arm_still_fires_merged_truth ... ok
+     test r_w16_hostbridge_regression::tests::collision_ruling_verbatim ... ok
+     test r_w16_hostbridge_regression::tests::merged_writable_surface_rederived ... ok
+     test r_w16_hostbridge_regression::tests::sibling_census_drift_named_unchased ... ok
+     test r_w16_hostbridge_regression::tests::w16_bookkeeping ... ok
+     test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 8777 filtered out
+   Corr module verbatim (this branch): 6 passed, 1 failed -- the
+   failure is only `corr_rev3_orphaned_corr_cell_named`
+   (`left: 4949 right: 4874`, EXPECTED-RED above).
+ - `bash tools/check-abi-freeze.sh`:
+     PASS (bound proof @ c6a079d557d3) (amendment-backed drift): 18 drifted row(s) covered by 2 new marker(s)
+     PASS: no manifest-touching commits since latest gated manifest commit c6a079d557d3 -- provenance walk empty
+     PASS: frozen surface identical to committed manifest (regen provenance verified)
+ - `cargo check -p vmm_smoke --target x86_64-unknown-none`:
+     Checking vmm_smoke v0.1.0 (<repo>/vmm_smoke)
+     Finished `dev` profile [unoptimized + debuginfo] target(s) in 13.28s
+   (clean; the only note is the toolchain's own core future-incompat
+   warning, present on every lane)
+ - rustfmt (nightly-2026-09-02, --edition 2021, touched files
+   only -- `cargo fmt` is never run on this tree):
+     r_w16_hostbridge_regression.rs: formatted, --check 0 hunks.
+     r_corr_w13_virtio_rng.rs: --check = 1 hunk, byte-identical
+       to the base file's pre-existing drift hunk (the rev-w13
+       re-aimed assert lines ~:124); my lines rewrapped to
+       rustfmt form, zero new drift.
+     lib.rs: --check shows the file's pre-existing comment-
+       alignment/blank-line drift across all lanes' admits; zero
+       diff hunks touch any w16 line (all appear as unchanged
+       context).
