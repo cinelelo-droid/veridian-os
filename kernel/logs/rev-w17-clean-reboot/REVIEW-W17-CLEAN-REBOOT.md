@@ -334,3 +334,25 @@ inserts + TRACK-U `| w17-clean-reboot-rev |` END row + sidecar
 `kernel/logs/solo-integration/rev-w17-clean-reboot.cmd.txt` +
 `.gitignore` negation for this directory's `*.log`. Zero
 production/lane bytes.
+
+## Corrective addendum (corr-w17-clean-reboot)
+
+All three findings are addressed on `corr/w17-clean-reboot`
+(branched off this review's merge). Finding text above is
+unchanged; each row names where the correction landed.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W17CR-REV-1 | CLOSED | the commit arm now runs a bounded drain before the restage: `author_vcpu_entry` writes regs/sregs only, so kernel-side inject parks (`staged_inject` / `staged_inject_tail` / `pending_vector`) are drained into the pre-reset boot they belong to -- IF=1 is seeded in the about-to-be-discarded image and at most `W17R_DRAIN_EXITS` (8) `vcpu_run` entries each consume one head slot. Best-effort by construction: the ABI exposes no inject clear and no occupancy read whose probe is not itself a destructive commit, so a park that outlives the bound crosses the re-author, and `w17r_drain` counts drive entries rather than claiming occupancy gone. The defer arm is rescoped to what it is -- a leg-local ordering gate on `w15_inj_in_flight` -- and the block comment says so. |
+| F-W17CR-REV-2 | CLOSED | the `| w17-clean-reboot |` TRACK-U row now reads the committed log's figures: probe skip :12147, five accepted `w16 inj v=0xe` reflects, starve bound :39694, `exits=5090`. |
+| F-W17CR-REV-3 | CLOSED | the gate was pure loss: `inject_demotable` / `inject_pending_demotable` (merged, pinned green by `demote_fix_live_at_merge_tip`) admit the #PF reflect over a parked 0x40, so the wedge's precondition is dead while the gate permanently dropped the probe's accepted-arm coverage on the densest inject profile. The gate and the `w17r_payload_armed` helper are removed; `vm_inject_interrupt(vm_cptr, 0x40)` runs unconditionally on every profile, verified wedge-free on the carrier re-run (the corr sidecar records it). |
+
+Defect pins: `defect_m_w17cr_rev1_defer_is_one_exit_not_drain`,
+`defect_m_w17cr_rev2_tracker_row_stale_figures`, and
+`defect_n_w17cr_rev3_probe_gate_dead_protection` assert the
+corrected state and flip green on this branch with zero edits
+to `r_rev_w17_clean_reboot.rs`. The green
+`mechanism_verbatim_at_merge_tip` pin goes expected-red by
+design -- it asserts the dropped gate's tokens verbatim in
+`main.rs`; that drift is integrator-owned and classified in
+the corr sidecar.

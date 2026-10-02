@@ -568,6 +568,16 @@ const W17_RODATA_WARN_BOUND: u64 = 2048;
 /// QEMU timeout.
 const W17R_STARVE_BOUND: u64 = 512;
 const W17R_MAX_RESETS: u64 = 2;
+/// F-W17CR-REV-1 (corr-w17-clean-reboot): the reset commit's drain
+/// budget -- `vcpu_run` drive entries the commit spends clearing
+/// kernel-side inject parks into the pre-reset boot before the
+/// re-author discards it. Each consume pass lands at most one head
+/// slot; head + pending latch + the 4-deep tail bound the park to
+/// six vectors, so 8 covers the queue with slack for exits that
+/// consume nothing. A park that outlives the bound crosses the
+/// re-author -- the census counts drive entries, never a claimed
+/// drain.
+const W17R_DRAIN_EXITS: u64 = 8;
 /// A kbd pulse command (0xF0..=0xFF written to 0x64) with bit0
 /// clear asserts the reset line; a nonzero value at 0xCF9 is the
 /// chipset reset-control write (on silicon the port belongs to the
@@ -4690,6 +4700,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w17r_triple = 0u64;
     let mut w17r_commit = 0u64;
     let mut w17r_defer = 0u64;
+    let mut w17r_drain = 0u64;
     let mut w17r_pending = false;
     let mut w17r_cf9_shadow = 0u8;
     let mut w17r_req_log = 0u64;
@@ -4704,14 +4715,22 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     }
     while exits < con::MAX_CONSUMER_EXITS {
         // W17 (clean-reboot): commit a latched reset request once
-        // the inject door is free -- a committed-but-undelivered
-        // vector belongs to the vCPU state the commit replaces, so
-        // the door drains on a counted exit first. The commit
-        // re-stages the authored pages, resets the legacy models,
-        // clears the leg's segment shadows, and re-authors the
-        // entry state; past the bound the doors go dead (the
-        // latched request drops uncommitted -- the honest bound
-        // for a reboot the model already granted once).
+        // the leg's own inject commits have had one entry to run
+        // -- `w15_inj_in_flight` is a leg-local flag cleared on
+        // every counted exit's RIP read, so the defer orders only
+        // leg-side door commits against the re-author and says
+        // nothing about kernel-side parks. The commit's bounded
+        // drain (inside) then clears `staged_inject` /
+        // `staged_inject_tail` / `pending_vector` parks into the
+        // boot that produced them -- best-effort because the door
+        // exposes no clear or occupancy read on this ABI, so a
+        // park that outlives the bound crosses the re-author.
+        // The commit re-stages the authored pages, resets the
+        // legacy models, clears the leg's segment shadows, and
+        // re-authors the entry state; past the bound the doors go
+        // dead (the latched request drops uncommitted -- the
+        // honest bound for a reboot the model already granted
+        // once).
         if w17r_pending {
             if w15_inj_in_flight {
                 w17r_defer += 1;
@@ -4724,6 +4743,46 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                 print(" @exits=");
                 print_u64(exits);
                 print("\n");
+                // F-W17CR-REV-1 (corr-w17-clean-reboot):
+                // `author_vcpu_entry` writes the regs/sregs image
+                // only -- kernel-side inject latches
+                // (`staged_inject`, `staged_inject_tail`,
+                // `pending_vector`) are door state it never
+                // touches, so a vector parked there would survive
+                // the commit into the re-authored boot. Drain
+                // them into the pre-reset run they belong to:
+                // seed IF=1 in the about-to-be-discarded image so
+                // an ext-int head is deliverable at the first
+                // clean interruptibility shadow, then drive at
+                // most `W17R_DRAIN_EXITS` entries -- each consume
+                // pass lands at most one head slot. A park that
+                // outlives the bound crosses the re-author; the
+                // ABI exposes no inject clear and no occupancy
+                // read whose probe is not itself a destructive
+                // commit, so `w17r_drain` counts drive entries
+                // rather than claiming occupancy gone.
+                let pre_rfl = vcpu_reg_read(vcpu_cptr, VCPU_REG_RFLAGS)
+                    .unwrap_or(0);
+                if pre_rfl & 0x200 == 0 {
+                    let _ = vcpu_reg_write(
+                        vcpu_cptr,
+                        VCPU_REG_RFLAGS,
+                        pre_rfl | 0x200,
+                    );
+                }
+                let mut drain_n = 0u64;
+                while drain_n < W17R_DRAIN_EXITS {
+                    let mut d_exit = 0u64;
+                    let mut d_p0 = 0u64;
+                    let mut d_p1 = 0u64;
+                    if vcpu_run(vcpu_cptr, &mut d_exit, &mut d_p0, &mut d_p1)
+                        .is_err()
+                    {
+                        break;
+                    }
+                    drain_n += 1;
+                }
+                w17r_drain += drain_n;
                 // The five authored slots are deterministic:
                 // +0 zpage, +1 cmdline, +2 gdt, +3 acpi, +4 lapic
                 // stub. With the flat window live the rewrite goes
@@ -8148,6 +8207,8 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w17r_script_off as u64);
     print("/");
     print_u64(W17_SCRIPT.len() as u64);
+    print(" drain=");
+    print_u64(w17r_drain);
     print("\n");
 
     // ── 8. Teardown — revoke the cap-dense windows so the §9 destroy
@@ -8168,21 +8229,6 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
 /// p0=0x1c CR-access unknowns), so the state the next `vmresume`
 /// enters with is auditable in the leg log. Reads are best-effort:
 /// a refused slot prints 0 rather than aborting the dump.
-/// W17 (clean-reboot): the linux-carrier payload's own presence
-/// test -- the info page the loader authors before spawn parses
-/// with at least the kernel+initrd members staged. Every other
-/// payload profile leaves the page zeroed (or absent), so this
-/// stays false there. main.rs's contract-probe gate rides it so
-/// the accepted arm only skips where a real linux payload is
-/// staged. Lives past `pub fn run` so the w4 consumer pin's
-/// run-before-probe ordering stays literal.
-pub fn w17r_payload_armed() -> bool {
-    let info_page = unsafe { &*(con::PAYLOAD_INFO_VADDR as *const [u8; 4096]) };
-    con::parse_info_page(info_page)
-        .map(|info| info.member_count >= 2)
-        .unwrap_or(false)
-}
-
 fn dump_guest_state(vcpu_cptr: u64) {
     let sreg = |id: u64| vcpu_sreg_read(vcpu_cptr, id).unwrap_or(0);
     let reg = |id: u64| vcpu_reg_read(vcpu_cptr, id).unwrap_or(0);

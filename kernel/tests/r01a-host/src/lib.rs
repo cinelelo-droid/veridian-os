@@ -11651,6 +11651,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w16_nohz_broadcast", /* Re-aim (corr-w16-nohz-broadcast): corr pin mod admitted sorted */
         "r_corr_w16_unsafe_docs", /* Re-aim (corr-w16-unsafe-docs): corr pin mod admitted sorted */
         "r_corr_w16_pf_delivery", /* Re-aim (corr-w16-pf-delivery): corr pin mod admitted sorted */
+        "r_corr_w17_clean_reboot", /* Re-aim (corr-w17-clean-reboot): corr pin mod admitted sorted */
         "r_corr_w17_producer_absence", /* Re-aim (corr-w17-producer-absence): corr pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
@@ -12512,6 +12513,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w16-unsafe-docs |", /* Re-aim (corr-w16-unsafe-docs): corr ledger row admitted sorted */
         "| corr-w2-choreo-pool-headroom |", /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */
         "| corr-w16-pf-delivery |", /* Re-aim (corr-w16-pf-delivery): corr ledger row admitted sorted */
+        "| corr-w17-clean-reboot |", /* Re-aim (corr-w17-clean-reboot): corr ledger row admitted sorted */
         "| corr-w17-producer-absence |", /* Re-aim (corr-w17-producer-absence): corr ledger row admitted sorted */
         "| corr-w2-choreo-pool-headroom |", /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */ /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */
         "| corr-w2-i3b-kvm-intel |", /* Re-aim (corr-w2-i3b-kvm-intel): corr ledger row admitted sorted */
@@ -18228,3 +18230,31 @@ pub mod r_rev_w17_cfg_decode_garbage;
 // successor_admits hatch. /* Re-aim (rev-w17-clean-reboot):
 // this lane's END decl */
 pub mod r_rev_w17_clean_reboot;
+
+// `r_corr_w17_clean_reboot` -- lane corr-w17-clean-reboot: the
+// corrective lane closing the three findings of
+// rev-w17-clean-reboot (kernel/logs/rev-w17-clean-reboot/
+// REVIEW-W17-CLEAN-REBOOT.md, REVISE 0c/0M/2m/1n). F-1 (m): the
+// commit arm now runs a bounded drain -- seed IF=1 in the
+// discarded image and drive at most W17R_DRAIN_EXITS=8 vcpu_run
+// entries, each landing at most one kernel-side head slot
+// (staged_inject / staged_inject_tail / pending_vector) into the
+// pre-reset boot; best-effort because the ABI has no inject
+// clear and no non-destructive occupancy read -- `w17r_drain`
+// counts drive entries, never a claimed drain. F-2 (m): the
+// TRACK-U row reads the committed figures (:12147 / five /
+// :39694 / exits=5090). F-3 (n): the probe-skip gate was pure
+// loss -- the demote machinery pins the wedge precondition
+// dead, so the gate and its helper are removed and the
+// contract probe's accepted arm is unconditional again,
+// verified wedge-free on the carrier re-run. Frozen review pin
+// `mechanism_verbatim_at_merge_tip` goes expected-red by design
+// (it asserts the dropped gate's tokens); the impl lane's
+// `probe_skip_gate_verbatim` + `docs_hold_mechanism` are
+// re-aimed to the restored state. Pin file
+// kernel/tests/r01a-host/src/r_corr_w17_clean_reboot.rs; sidecar
+// kernel/logs/solo-integration/corr-w17-clean-reboot.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w17-clean-reboot):
+// this lane's END decl */
+pub mod r_corr_w17_clean_reboot;
