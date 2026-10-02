@@ -251,3 +251,25 @@ inserts + TRACK-U `| w17-producer-absence-rev |` END row +
 sidecar `kernel/logs/solo-integration/rev-w17-producer-absence
 .cmd.txt` + `.gitignore` negation for this directory's
 `*.log`. Zero production/lane bytes.
+
+## Corrective addendum (corr-w17-producer-absence)
+
+All four findings are addressed on `corr/w17-producer-absence`
+(branched off `wave1/integration` tip `32c9bcca8`, review head
+`1e82f48c8` fused in). Finding text above is unchanged; each
+row names where the correction landed.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W17PA-REV-1 | CLOSED | rdmsr reply writes the EDX:EAX pair -- `VCPU_REG_RAX = v & 0xffff_ffff`, `VCPU_REG_RDX = v >> 32` (linux_leg.rs rdmsr arm); unmodeled MSRs still read EDX=0, the model's 64-bit replies (ICR pair, TSCD, apic_base, fs/gs shadows) keep their high half. |
+| F-W17PA-REV-2 | CLOSED | the w16-pf loop-head `w15_inj_in_flight` duplicate is deleted; the surviving post-service arm is the sole in-flight check in the park loop and owns resume + `w15_slot_drains += 1` + `halt_streak = 0`. |
+| F-W17PA-REV-3 | CLOSED | `w17 task pid=` prints `pid=<low32> tgid=<high32>` decoded at print time; the `w17 t` correlation prefix prints the low word. |
+| F-W17PA-REV-4 | CLOSED | the surviving arm's comment names the single-ownership contract (`w15_resume_pending` idempotent -- a second arm shadows, not double-resumes) and the refusal census's true site (the refusing `vm_inject_interrupt` callsites in the serviced-exit chain). |
+
+Defect pins: `defect_m_w17pa_rev1_rdx_reply_shape`,
+`defect_m_w17pa_rev2_park_drain_single_arm`, and
+`defect_n_w17pa_rev3_task_pid_fields` assert the corrected
+state and flip green on this branch with zero edits to
+`r_rev_w17_producer_absence.rs`. F-W17PA-REV-4 carried no pin
+-- its contract is written down in the code comment per this
+finding's "correct state".

@@ -61,9 +61,15 @@ the ioremap WARNs forever (ud2 at 0xffffffff81205f43,
 printk deferring means zero serial output, an invisible wedge.
 
 Fix (leg-side, test-domain): after every RAX rdmsr reply the
-leg now writes `VCPU_REG_RDX = 0` -- `rdmsr` lands EDX:EAX, so
-a benign-zero answer must be a real zero, not a stale high
-dword. With `base == 0` the guest's own `continue` skips the
+leg writes the full EDX:EAX pair -- `VCPU_REG_RAX =
+v & 0xffff_ffff`, `VCPU_REG_RDX = v >> 32` -- `rdmsr` lands
+EDX:EAX, so a benign-zero answer is a real zero pair, not a
+stale high dword, and the model's own 64-bit replies (the ICR
+pair, TSCD, apic_base, the fs/gs shadows) keep their high
+half. (corr-w17-producer-absence F-W17PA-REV-1: the first
+revision cleared `VCPU_REG_RDX = 0` unconditionally, which
+truncated those replies -- the pair shape is the correct
+form.) With `base == 0` the guest's own `continue` skips the
 table and the WARN never runs.
 
 ## Root cause 2 (the park itself): the door slot could never drain
@@ -114,10 +120,12 @@ the next lane's fork.
 
 - `w17_halt_probe(gmap, vcpu_cptr, ioapic)`: unmasked/nonzero
   ioapic RTE lines (`w17 ioapic: p<N>=v<hex>/<e|l><m|u>
-  d<hex>`), the guest task walk (`w17 task pid=/comm=/state=/
-  sp=`) and up to 96 text-range stack words per blocked task
-  (`w17 t<pid> stk+<off>=<word>`). Fired at the first
-  VCPU_RUN_EXIT_HALT park and at the rodata bound.
+  d<hex>`), the guest task walk (`w17 task pid=/tgid=/comm=/
+  state=/sp=` -- pid/tgid decoded out of the packed
+  `(tgid << 32) | pid` field) and up to 96 text-range stack
+  words per blocked task (`w17 t<pid> stk+<off>=<word>`).
+  Fired at the first VCPU_RUN_EXIT_HALT park and at the
+  rodata bound.
 - `w17_warn_exits` + `w17 wstk+` dump: third occurrence of the
   uncore WARN site dumps the live kernel stack (names the
   ioremap caller verbatim) -- diagnostic for the pre-fix wedge.
@@ -131,9 +139,9 @@ the next lane's fork.
 
 - Zero `kernel/src`/`shared/` bytes -- vmm_smoke is
   test-domain.
-- Real mechanisms only: the RDX write matches the model's own
-  benign-zero reply contract; the slot drain rides the existing
-  door, the existing pick order, and the existing
+- Real mechanisms only: the rdmsr reply writes the EDX:EAX
+  pair the model's u64 replies describe; the slot drain rides
+  the existing door, the existing pick order, and the existing
   resume/census arms -- no vector is fabricated and no latch is
   eaten.
 - The ioapic/pic peek + take-after-commit union and the

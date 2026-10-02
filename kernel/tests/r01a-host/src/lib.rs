@@ -11650,6 +11650,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w16_nohz_broadcast", /* Re-aim (corr-w16-nohz-broadcast): corr pin mod admitted sorted */
         "r_corr_w16_unsafe_docs", /* Re-aim (corr-w16-unsafe-docs): corr pin mod admitted sorted */
         "r_corr_w16_pf_delivery", /* Re-aim (corr-w16-pf-delivery): corr pin mod admitted sorted */
+        "r_corr_w17_producer_absence", /* Re-aim (corr-w17-producer-absence): corr pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
         "r_corr_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): corr pin mod admitted sorted */
@@ -12505,6 +12506,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w16-unsafe-docs |", /* Re-aim (corr-w16-unsafe-docs): corr ledger row admitted sorted */
         "| corr-w2-choreo-pool-headroom |", /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */
         "| corr-w16-pf-delivery |", /* Re-aim (corr-w16-pf-delivery): corr ledger row admitted sorted */
+        "| corr-w17-producer-absence |", /* Re-aim (corr-w17-producer-absence): corr ledger row admitted sorted */
         "| corr-w2-choreo-pool-headroom |", /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */ /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */
         "| corr-w2-i3b-kvm-intel |", /* Re-aim (corr-w2-i3b-kvm-intel): corr ledger row admitted sorted */
         // Re-aim (corr-w2-sharedframe-d1): this lane's ledger row admitted sorted.
@@ -18094,3 +18096,29 @@ pub mod r_rev_w17_inject_starvation;
 // kernel/logs/solo-integration/rev-w17-producer-absence.cmd.txt.
 // successor_admits hatch. /* Re-aim (rev-w17-producer-absence):
 pub mod r_rev_w17_producer_absence;
+
+// `r_corr_w17_producer_absence` -- lane corr-w17-producer-absence:
+// the corrective leg closing all four findings of
+// `rev-w17-producer-absence` (kernel/logs/
+// rev-w17-producer-absence/REVIEW-W17-PRODUCER-ABSENCE.md,
+// REVISE 0c/0M/2m/2n). F-1 (m): the rdmsr reply writes the
+// EDX:EAX pair (`VCPU_REG_RAX = v & 0xffff_ffff`,
+// `VCPU_REG_RDX = v >> 32`) instead of an unconditional RDX
+// clear that truncated the model's own 64-bit replies (ICR
+// pair, TSCD, apic_base, fs/gs shadows). F-2 (m): the park
+// loop carries exactly ONE in-flight arm -- the w16-pf
+// loop-head duplicate is deleted; the surviving arm (post
+// service-debit, pre pick) owns resume + `w15_slot_drains` +
+// `halt_streak = 0`. F-3 (n): `w17 task pid=` prints the
+// decoded low word beside a named `tgid=` high word. F-4 (n):
+// the arm's comment names the single-ownership contract
+// (idempotent resume latch) and the refusal census's true
+// site. Zero review-file edits; the three
+// `defect_*_w17pa_rev*` pins flip green. Pin file
+// kernel/tests/r01a-host/src/r_corr_w17_producer_absence.rs;
+// corr doc docs/tracku/W17_PRODUCER_ABSENCE_CORR.md; sidecar
+// kernel/logs/solo-integration/corr-w17-producer-absence.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w17-producer-absence):
+// this lane's END decl */
+pub mod r_corr_w17_producer_absence;

@@ -57,7 +57,11 @@ mod tests {
         let leg = read_anchor(LINUX_LEG);
         for needle in [
             "rdmsr lands EDX:EAX",
-            "if vcpu_reg_write(vcpu_cptr, VCPU_REG_RDX, 0).is_err() {",
+            // Re-aim (merge corr-w17-producer-absence): F-W17PA-REV-1
+            // corrected the reply shape -- real 64-bit replies write
+            // v>>32; only unmodeled MSRs read EDX=0. The stale-RDX
+            // fix stands under the pair shape.
+            "if vcpu_reg_write(vcpu_cptr, VCPU_REG_RDX, v >> 32).is_err() {",
             "stale_rdx << 32",
         ] {
             assert!(leg.contains(needle), "linux_leg.rs lost {needle}");
