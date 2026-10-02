@@ -1,0 +1,119 @@
+TIMESTAMP: 2026-10-02 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-corr-deep-audit
+           (corr head branched off origin/wave1/integration tip
+           2971f6f29 -- the corr-w17-clean-reboot merge, so the
+           defect pins ride this tree)
+BASE:      wave1/integration @2971f6f29
+BRANCH:    corr/deep-interrupt-audit (lane corr-deep-audit)
+COMMITS:   (see git log corr/deep-interrupt-audit)
+PR:        base wave1/integration, title `corr-deep-audit: x3`
+VERDICT:   CLOSED -- the tail-shape cluster (F-DA-1, F-DA-2,
+           F-DA-5) of kernel/logs/deep-interrupt-audit/
+           DEEP-AUDIT-INTERRUPT-DELIVERY.md (REVISE 0c/4M/2m/4n,
+           merged @cb94c9f57) closed; the three `defect_da*`
+           pins flip green with zero edits to
+           kernel/tests/r01a-host/src/r_deep_interrupt_audit.rs
+           and zero edits to the audit doc's findings
+           (append-only corrective addendum: 3 CLOSED rows).
+
+SCOPE
+ - kernel/src/arch/x86_64/vmxrun.rs (consume path):
+   * F-DA-1 rotate: between the pending-latch restore and the
+     empty-head promote, a head taken from the staged slot at
+     age 0 -- or a latched pending head (always the newest
+     successful commit; doors refuse behind an occupied slot)
+     -- appends at the tail end while the tail's front takes
+     the entry. Reparked heads (age > 0) and <32 heads exempt.
+   * F-DA-2 requeue: a blocked retry re-inserts at index 0
+     (the slot a tail-origin head just vacated); the push arm
+     survives on the empty-tail case (frozen review needle
+     `staged_inject_tail.push((vector, None)).is_err()`
+     preserved). Full-tail evict drops the last element --
+     the rotate path's own fresh commit, the youngest -- with
+     a `w17 tail drop` census line, then re-takes index 0.
+   * F-DA-2 starve demote: a demoted parked head re-inserts
+     at index 0 (it predates every queued element -- the tail
+     froze while it parked); empty tail still pushes.
+   * F-DA-5: `w17 tail drop vec={:#x} n={}` and
+     `w17 starve drop vec={:#x} n={}` aggregate census lines
+     on each eighth loss (`n % 8 == 0`, printing `n + 1`).
+ - kernel/src/vm.rs (door-side demote, ModelOnly + Vmx arms):
+   * F-DA-2: `let demote_ok = if vcpu.staged_inject_age > 0`
+     picks insert-front (reparked = selected oldest) vs
+     append (fresh commit = tail's true end).
+   * F-DA-5: `w17 demote drop vec={:#x} n={}` aggregate
+     census on each eighth loss, both arms.
+ - Zero vmm_smoke / shared / space.rs / linux_leg bytes.
+ - Zero edits to kernel/tests/r01a-host/src/
+   r_deep_interrupt_audit.rs and to the audit doc's findings
+   (append-only `## Corrective addendum (corr-deep-audit)`).
+ - F-DA-3 / F-DA-4 / F-DA-6 untouched -- reserved lanes.
+
+EVIDENCE
+ - kernel/logs/corr-deep-audit/scenarios.host.txt: the
+   audit's own symbolic model (rustc-compiled verbatim source
+   slices) exits clean on all ten scenarios -- starvation /
+   fifo / drop_log drivers plus admit / symmetry / ownership /
+   priority_pending / age / gate_relatch mechanism probes and
+   the reachable-graph closure (3317 canonical states /
+   802110 transitions / 8 occupancy cells / tails 0..4).
+ - Serial-suite delta vs base 2971f6f29: exactly
+   defect_da1 + defect_da2 + defect_da5 flip red -> green;
+   zero previously-green pins regress (431 -> 428 expected-red
+   count, all three accounted for by this lane).
+
+GATES
+ - serial suite:
+     cd /tmp && RUST_MIN_STACK=16777216 \
+       R01A_HOST_REPO_ROOT=<repo> \
+       cargo test --manifest-path \
+       <repo>/kernel/tests/r01a-host/Cargo.toml --lib
+     -> 8620 passed / 428 failed (expected-red baseline
+        minus this lane's three closures) / 19 ignored
+ - bash tools/check-abi-freeze.sh -> PASS
+ - cargo check -p vmm_smoke --target x86_64-unknown-none
+     -> clean
+ - rustfmt +nightly-2026-09-02 --edition 2021 --check on the
+   lane's own files; vmxrun.rs/vm.rs/lib.rs carry the file's
+   hand-wrapped style (60 pre-existing rustfmt diffs on base,
+   unchanged in count by this lane)
+
+EXPECTED-RED (classified, not chased)
+ - r_deep_interrupt_audit: defect_da3_halt_swallow...,
+   defect_da4_reflection_is_local..., defect_da6_reset_... --
+   reserved findings, open by design.
+ - TRACK-U row-count / kernel-src LoC literal pins -- row +
+   line additions re-aim those literals at their next lane.
+ - Sibling census literals (users / disjunct counts) --
+   integrator-owned drift per lane convention.
+ - Frozen review pins asserting mechanisms this lane
+   intentionally restructured (e.g. any pin counting the old
+   demote push shape) -- reviewed drift, each re-aimed only
+   where a sibling impl pin allows the tag.
+
+POST-MERGE (origin/wave1/integration @4652a1706 merged in,
+merge commit e742c2b14; conflicts resolved as END-admit
+unions -- TRACK-U row kept at END after the five incoming
+lane rows, lib.rs END decl block kept at END after the five
+incoming decls, .gitignore union of negations)
+ - Re-verified on the merged tree: serial suite 8661 passed /
+   438 failed / 19 ignored; all 8 corr pins green; defect
+   pins exactly da1+da2+da5 green, da3/da4/da6 red.
+ - New-failure set vs 431-failure base (7 pins, each
+   integrator-owned expected-red, not merge breakage):
+   * r_rev_w15_blk_mount / r_rev_w15_exception_delivery /
+     r_rev_w15_init_runs / r_rev_w15_net_bind /
+     r_rev_w16_nohz_broadcast `zero_production_bytes*` (x5):
+     assert `git diff merge-base..HEAD -- kernel/src` empty --
+     red by design on any lane carrying production bytes.
+   * r_ext_reset_correctness
+     `reset_projection_preserves_the_existing_graph_invariants`:
+     verbatim pre-fix closure literal `3518 canonical states;
+     851248 transitions`; the rotate path removes the livelock
+     equivalence classes (post-fix closure 3317/808744, still
+     tails 0..4 / 8 cells; the pin's own probe then reports
+     seven original scenarios green). Verbatim-literal drift.
+   * r_rev_w16_unsafe_docs `bookkeeping`: reviewed-lane-byte
+     guard trips on this lane's own new file
+     docs/tracku/CORR_DEEP_AUDIT.md -- red on any lane adding
+     ledger docs.

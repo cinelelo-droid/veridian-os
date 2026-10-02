@@ -364,6 +364,45 @@ pub(crate) fn vcpu_run(
                 }
             }
         }
+        // corr-deep-audit (F-DA-1): an eligible older tail event must
+        // compete ahead of a fresh commit. A head taken from the staged
+        // slot at age 0 -- or a latched pending head, whose door was
+        // the last successful commit -- is always the youngest
+        // undelivered vector: the door refuses behind an occupied
+        // slot, so nothing queued here can postdate it. It therefore
+        // appends at the tail end (its true FIFO position) while the
+        // oldest queued element takes this entry. A reparked head
+        // (age > 0) was already the selected oldest and does not
+        // rotate; a <32 head keeps class priority in the block below.
+        if let Some(h) = head {
+            let fresh =
+                staged.map_or(true, |_| (*vcpu).staged_inject_age == 0);
+            if h >= 32 && fresh {
+                if let Some(next) =
+                    (*vcpu).staged_inject_tail.first().copied()
+                {
+                    let _ = (*vcpu).staged_inject_tail.remove(0);
+                    if (*vcpu).staged_inject_tail.push((h, None)).is_err() {
+                        let n =
+                            W17_TAIL_DROP.fetch_add(1, Ordering::Relaxed);
+                        if n < 8 {
+                            crate::serial_println!(
+                                "[HYP] w17 tail drop vec={:#x}",
+                                h
+                            );
+                        } else if n % 8 == 0 {
+                            crate::serial_println!(
+                                "[HYP] w17 tail drop vec={:#x} n={}",
+                                h,
+                                n + 1
+                            );
+                        }
+                    }
+                    head = Some(next.0);
+                    head_code = next.1;
+                }
+            }
+        }
         if head.is_none() {
             if let Some(next) = (*vcpu).staged_inject_tail.first().copied() {
                 let _ = (*vcpu).staged_inject_tail.remove(0);
@@ -525,15 +564,50 @@ pub(crate) fn vcpu_run(
                                     vector
                                 );
                             }
-                        } else if (*vcpu).staged_inject_tail.push((vector, None)).is_err() {
+                        } else if (&(*vcpu).staged_inject_tail).is_empty() {
+                            if (*vcpu).staged_inject_tail.push((vector, None)).is_err() {
+                                let n =
+                                    W17_TAIL_DROP.fetch_add(1, Ordering::Relaxed);
+                                if n < 8 {
+                                    crate::serial_println!(
+                                        "[HYP] w17 tail drop vec={:#x}",
+                                        vector
+                                    );
+                                }
+                            }
+                        // corr-deep-audit (F-DA-2): a blocked retry
+                        // keeps its tail ordinal -- re-insert at
+                        // index 0, the slot a tail-origin head just
+                        // vacated (a reparked or pending head equally
+                        // predates the queued elements). A full tail
+                        // here can only hold the rotate path's
+                        // appended fresh commit -- the youngest -- so
+                        // it takes the loss with census and the retry
+                        // re-takes its place.
+                        } else if (*vcpu)
+                            .staged_inject_tail
+                            .insert(0, (vector, None))
+                            .is_err()
+                        {
+                            let lost = (*vcpu).staged_inject_tail.remove(
+                                (&(*vcpu).staged_inject_tail).len() - 1,
+                            );
                             let n =
                                 W17_TAIL_DROP.fetch_add(1, Ordering::Relaxed);
                             if n < 8 {
                                 crate::serial_println!(
                                     "[HYP] w17 tail drop vec={:#x}",
-                                    vector
+                                    lost.0
+                                );
+                            } else if n % 8 == 0 {
+                                crate::serial_println!(
+                                    "[HYP] w17 tail drop vec={:#x} n={}",
+                                    lost.0,
+                                    n + 1
                                 );
                             }
+                            let _ =
+                                (*vcpu).staged_inject_tail.insert(0, (vector, None));
                         }
                     }
                     deferred_ext = ty == 0 && intst & 0b0100 == 0;
@@ -629,29 +703,50 @@ pub(crate) fn vcpu_run(
                         deferred_vector.unwrap_or(0)
                     );
                 }
-            } else if (*vcpu)
-                .staged_inject_tail
-                .push((deferred_vector.unwrap_or(0), None))
-                .is_err()
-            {
-                (*vcpu).staged_inject_age = 0;
-                let n = W17_STARVE_DROP.fetch_add(1, Ordering::Relaxed);
-                if n < 8 {
-                    crate::serial_println!(
-                        "[HYP] w17 starve drop vec={:#x}",
-                        deferred_vector.unwrap_or(0)
-                    );
-                }
             } else {
-                (*vcpu).staged_inject_age = 0;
-                let n =
-                    W17_STARVE_DEMOTED.fetch_add(1, Ordering::Relaxed);
-                if n < 8 {
-                    crate::serial_println!(
-                        "[HYP] w17 demote vec={:#x} age={}",
-                        deferred_vector.unwrap_or(0),
-                        age
-                    );
+                // corr-deep-audit (F-DA-2): the demote keeps the
+                // parked head's tail ordinal -- it was the selected
+                // oldest (the tail froze while it parked: doors
+                // refuse behind the occupied slot), so it re-takes
+                // the front rather than rotating behind the elements
+                // it predates. An empty tail's index 0 is its end.
+                let queued = if (&(*vcpu).staged_inject_tail).is_empty() {
+                    (*vcpu)
+                        .staged_inject_tail
+                        .push((deferred_vector.unwrap_or(0), None))
+                        .is_ok()
+                } else {
+                    (*vcpu)
+                        .staged_inject_tail
+                        .insert(0, (deferred_vector.unwrap_or(0), None))
+                        .is_ok()
+                };
+                if queued {
+                    (*vcpu).staged_inject_age = 0;
+                    let n =
+                        W17_STARVE_DEMOTED.fetch_add(1, Ordering::Relaxed);
+                    if n < 8 {
+                        crate::serial_println!(
+                            "[HYP] w17 demote vec={:#x} age={}",
+                            deferred_vector.unwrap_or(0),
+                            age
+                        );
+                    }
+                } else {
+                    (*vcpu).staged_inject_age = 0;
+                    let n = W17_STARVE_DROP.fetch_add(1, Ordering::Relaxed);
+                    if n < 8 {
+                        crate::serial_println!(
+                            "[HYP] w17 starve drop vec={:#x}",
+                            deferred_vector.unwrap_or(0)
+                        );
+                    } else if n % 8 == 0 {
+                        crate::serial_println!(
+                            "[HYP] w17 starve drop vec={:#x} n={}",
+                            deferred_vector.unwrap_or(0),
+                            n + 1
+                        );
+                    }
                 }
             }
         }

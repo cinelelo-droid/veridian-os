@@ -1,0 +1,21 @@
+=== starvation ===
+[status=0]
+=== fifo ===
+[status=0]
+=== drop_log ===
+[status=0]
+=== admit ===
+[status=0]
+=== symmetry ===
+[status=0]
+=== ownership ===
+[status=0]
+=== priority_pending ===
+[status=0]
+=== age ===
+[status=0]
+=== gate_relatch ===
+[status=0]
+=== graph ===
+graph closure: 3317 canonical states; 802110 transitions; 8 occupancy cells; tail lengths 0..4
+[status=0]

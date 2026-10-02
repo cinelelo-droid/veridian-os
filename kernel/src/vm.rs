@@ -1547,14 +1547,34 @@ impl VmObject {
                         } else {
                             let demoted =
                                 (staged, vcpu.staged_inject_code.take());
-                            if vcpu.staged_inject_tail.push(demoted).is_err()
-                            {
+                            // corr-deep-audit (F-DA-2): the demote
+                            // keeps the parked head's tail ordinal --
+                            // age > 0 marks the selected oldest (it
+                            // predates every queued element), so it
+                            // re-takes the front; a fresh commit at
+                            // age 0 appends at the end, its true
+                            // position.
+                            let demote_ok = if vcpu.staged_inject_age > 0 {
+                                vcpu
+                                    .staged_inject_tail
+                                    .insert(0, demoted)
+                                    .is_ok()
+                            } else {
+                                vcpu.staged_inject_tail.push(demoted).is_ok()
+                            };
+                            if !demote_ok {
                                 let n = W17_DEMOTE_DROP
                                     .fetch_add(1, Ordering::Relaxed);
                                 if n < 8 {
                                     crate::serial_println!(
                                         "[HYP] w17 demote drop vec={:#x}",
                                         staged
+                                    );
+                                } else if n % 8 == 0 {
+                                    crate::serial_println!(
+                                        "[HYP] w17 demote drop vec={:#x} n={}",
+                                        staged,
+                                        n + 1
                                     );
                                 }
                             } else {
@@ -1663,14 +1683,34 @@ impl VmObject {
                         } else {
                             let demoted =
                                 (staged, vcpu.staged_inject_code.take());
-                            if vcpu.staged_inject_tail.push(demoted).is_err()
-                            {
+                            // corr-deep-audit (F-DA-2): the demote
+                            // keeps the parked head's tail ordinal --
+                            // age > 0 marks the selected oldest (it
+                            // predates every queued element), so it
+                            // re-takes the front; a fresh commit at
+                            // age 0 appends at the end, its true
+                            // position.
+                            let demote_ok = if vcpu.staged_inject_age > 0 {
+                                vcpu
+                                    .staged_inject_tail
+                                    .insert(0, demoted)
+                                    .is_ok()
+                            } else {
+                                vcpu.staged_inject_tail.push(demoted).is_ok()
+                            };
+                            if !demote_ok {
                                 let n = W17_DEMOTE_DROP
                                     .fetch_add(1, Ordering::Relaxed);
                                 if n < 8 {
                                     crate::serial_println!(
                                         "[HYP] w17 demote drop vec={:#x}",
                                         staged
+                                    );
+                                } else if n % 8 == 0 {
+                                    crate::serial_println!(
+                                        "[HYP] w17 demote drop vec={:#x} n={}",
+                                        staged,
+                                        n + 1
                                     );
                                 }
                             } else {
