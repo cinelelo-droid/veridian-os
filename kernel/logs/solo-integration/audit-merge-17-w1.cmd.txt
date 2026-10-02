@@ -95,7 +95,10 @@ GATES:
 #
 # Live recounts bound by the pins:
 #   wc -l init/src/loader.rs == expected_count arm (live-honest)
-#   grep -c "^| " TRACK-U-NATIVE-USERLAND.md = 648 (647 healed + this row)
+#   grep -c "^| " TRACK-U-NATIVE-USERLAND.md = 649 post-merge
+#   (647 healed + this row + the w17-cfg-decode-garbage END row
+#   riding origin/wave1/integration merged into this branch;
+#   648 at lane-commit time)
 #   loader census arm singleton; init/src census recount = 7_060;
 #   users census = 119 (118 + this pin); MODS members unique;
 #   starvation-union mechanism asserts green on kernel/src/vm.rs +

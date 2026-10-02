@@ -261,11 +261,13 @@ mod tests {
 
         // Live recount. TRACK-U `| `-row census: 641 at 810017c3d ->
         // 648 at window tip (+6 lane rows +1 duplicate key); this
-        // lane's m-AM17-2 heal nets -1 and its own row lands +1 ->
-        // 648 on this branch.
+        // lane's m-AM17-2 heal nets -1 and its own row lands +1;
+        // the wave1/integration merge into this branch adds the
+        // w17-cfg-decode-garbage END row -> 649.
         let rows = track.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
-            rows, 648, /* Re-aim (audit-merge-17-w1): healed 647 + this lane's END row */
+            rows,
+            649, /* Re-aim (audit-merge-17-w1): healed 647 + this lane's END row + the cfg-decode row riding the base merge */
             "TRACK-U |-row census drifted"
         );
 
