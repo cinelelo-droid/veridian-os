@@ -36,10 +36,14 @@ pub const FADT_LEN: usize = 276;
 pub const MADT_FIXED_LEN: usize = 44;
 /// Processor Local x2APIC record (type 9) — 16 bytes.
 pub const X2APIC_ENTRY_LEN: usize = 16;
+/// Processor Local APIC record (type 0) -- 8 bytes.
+pub const MADT_LAPIC_ENTRY_LEN: usize = 8;
 /// DSDT body — `ScopeOp PkgLength \_SB_` (empty scope): 7 bytes.
 pub const DSDT_AML: [u8; 7] = [0x10, 0x06, 0x5C, 0x5F, 0x53, 0x42, 0x5F];
 pub const DSDT_LEN: usize = SDT_HEADER_LEN + DSDT_AML.len();
 
+/// MADT entry type for a Processor Local APIC.
+pub const MADT_TYPE_LOCAL_APIC: u8 = 0;
 /// MADT entry type for a Processor Local x2APIC.
 pub const MADT_TYPE_LOCAL_X2APIC: u8 = 9;
 /// MADT entry type for an I/O APIC.
@@ -168,20 +172,41 @@ pub fn emit_fadt(out: &mut [u8; FADT_LEN], dsdt_gpa: u64) {
     out[9] = checksum(out);
 }
 
-/// MADT (rev 3 — first revision carrying the x2APIC subtable): LAPIC
-/// address field conventional, `flags`=0 (no PCAT dual-8259), one
-/// Local-x2APIC record per id in `x2apic_ids` (`{type 9, len 16,
-/// reserved, x2apic_id, flags=enabled, acpi_uid}`), then the w11
-/// device records: type-1 I/O APIC `{IOAPIC_ID, IOAPIC_ADDR, gsi 0}`
-/// and the type-2 ISO `{bus 0, IRQ0 -> GSI2, flags 0}`. `out` must
-/// hold at least `MADT_FIXED_LEN + X2APIC_ENTRY_LEN * ids.len() +
-/// MADT_IOAPIC_ENTRY_LEN + MADT_ISO_ENTRY_LEN`; returns the table
-/// length.
-pub fn emit_madt(out: &mut [u8], x2apic_ids: &[u32]) -> usize {
-    let len = MADT_FIXED_LEN
-        + X2APIC_ENTRY_LEN * x2apic_ids.len()
+/// The emitted record length for one APIC id: a type-0 Local-APIC
+/// record for ids that fit the 8-bit APIC ID field -- the QEMU
+/// convention -- and a type-9 Local-x2APIC record only for ids that
+/// cannot appear in a type-0 (w15-exception-delivery: a type-9-only
+/// table hands the guest no LAPIC record at all; with x2APIC
+/// unusable under the no-IRQ-remap hypervisor shape the guest's
+/// `setup_local_APIC` collapses and no tick source is ever armed).
+pub fn madt_entry_len(id: u32) -> usize {
+    if id <= 0xFE {
+        MADT_LAPIC_ENTRY_LEN
+    } else {
+        X2APIC_ENTRY_LEN
+    }
+}
+
+/// The whole MADT length for `x2apic_ids` -- shared by the in-place
+/// emitter and `emit_all`'s slot computation.
+pub fn madt_len(x2apic_ids: &[u32]) -> usize {
+    MADT_FIXED_LEN
+        + x2apic_ids.iter().map(|id| madt_entry_len(*id)).sum::<usize>()
         + MADT_IOAPIC_ENTRY_LEN
-        + MADT_ISO_ENTRY_LEN;
+        + MADT_ISO_ENTRY_LEN
+}
+
+/// MADT (rev 3 — first revision carrying the x2APIC subtable): LAPIC
+/// address field conventional, `flags`=PCAT_COMPAT, one per-id
+/// record -- type-0 Local APIC `{type 0, len 8, acpi_uid, apic_id,
+/// flags=enabled}` when the id fits 8 bits, else the type-9
+/// Local-x2APIC `{type 9, len 16, reserved, x2apic_id,
+/// flags=enabled, acpi_uid}` -- then the w11 device records: type-1
+/// I/O APIC `{IOAPIC_ID, IOAPIC_ADDR, gsi 0}` and the type-2 ISO
+/// `{bus 0, IRQ0 -> GSI2, flags 0}`. `out` must hold at least
+/// `madt_len(x2apic_ids)`; returns the table length.
+pub fn emit_madt(out: &mut [u8], x2apic_ids: &[u32]) -> usize {
+    let len = madt_len(x2apic_ids);
     let t = &mut out[..len];
     t.fill(0);
     sdt_header(t, *b"APIC", len as u32, 3);
@@ -195,18 +220,32 @@ pub fn emit_madt(out: &mut [u8], x2apic_ids: &[u32]) -> usize {
     // ever armed, and jiffies never advances (calibrate_delay park).
     // The I/O APIC record below is a device record, not a mode flip
     // (w11).
-    for (i, id) in x2apic_ids.iter().enumerate() {
-        let off = MADT_FIXED_LEN + i * X2APIC_ENTRY_LEN;
-        t[off] = MADT_TYPE_LOCAL_X2APIC;
-        t[off + 1] = X2APIC_ENTRY_LEN as u8;
-        // [off+2..off+4] reserved = 0
-        put_u32(t, off + 4, *id);
-        put_u32(t, off + 8, X2APIC_ENABLED);
-        put_u32(t, off + 12, *id); // acpi_processor_uid = x2apic_id
+    let mut off = MADT_FIXED_LEN;
+    for id in x2apic_ids.iter() {
+        if *id <= 0xFE {
+            // Type-0 Processor Local APIC `{uid, apic_id, flags}` --
+            // the record `generic_processor_info` registers the BSP
+            // LAPIC from; a table of only type-9s leaves the xAPIC
+            // fallback with no record at all.
+            t[off] = MADT_TYPE_LOCAL_APIC;
+            t[off + 1] = MADT_LAPIC_ENTRY_LEN as u8;
+            t[off + 2] = *id as u8; // acpi_processor_uid
+            t[off + 3] = *id as u8; // apic_id
+            put_u32(t, off + 4, X2APIC_ENABLED);
+            off += MADT_LAPIC_ENTRY_LEN;
+        } else {
+            t[off] = MADT_TYPE_LOCAL_X2APIC;
+            t[off + 1] = X2APIC_ENTRY_LEN as u8;
+            // [off+2..off+4] reserved = 0
+            put_u32(t, off + 4, *id);
+            put_u32(t, off + 8, X2APIC_ENABLED);
+            put_u32(t, off + 12, *id); // acpi_processor_uid = x2apic_id
+            off += X2APIC_ENTRY_LEN;
+        }
     }
     // w11 -- I/O APIC record {id, reserved, address, gsi_base}: the
     // part at 0xFEC0_0000 owns GSIs 0..23.
-    let io = MADT_FIXED_LEN + X2APIC_ENTRY_LEN * x2apic_ids.len();
+    let io = off;
     t[io] = MADT_TYPE_IO_APIC;
     t[io + 1] = MADT_IOAPIC_ENTRY_LEN as u8;
     t[io + 2] = IOAPIC_ID;
@@ -332,8 +371,7 @@ pub fn emit_all(
     image[0x200..0x200 + FADT_LEN].copy_from_slice(&fadt);
 
     // MADT in place — header length tracks `n`, not the slot.
-    let madt_len =
-        MADT_FIXED_LEN + X2APIC_ENTRY_LEN * n + MADT_IOAPIC_ENTRY_LEN + MADT_ISO_ENTRY_LEN;
+    let madt_len = madt_len(x2apic_ids);
     emit_madt(&mut image[0x400..0x400 + madt_len], x2apic_ids);
 
     let mut dsdt = [0u8; DSDT_LEN];

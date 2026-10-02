@@ -2477,6 +2477,23 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // init-runs lane's census-arm growth (+1 PT_LOAD page) --
         // wider band 3888..3989 kept, inside fence headroom
         // (3989..4096).
+        // Re-aim (w15-exception-delivery): the userspace-frontier
+        // census + pid-1 probe + the delivery-inputs forensic dump
+        // grew the union ELF two PT_LOAD pages -- re-measured
+        // demand on the built union ELF: 91 (82 PT_LOAD + 8 stack
+        // + DDENV), band 3888..3979 inside the same fence headroom
+        // (3979..4096).
+        // Re-aim (w15-exception-delivery watchdog): the kick-watchdog
+        // twin + timed-recv grew the union ELF one more PT_LOAD page
+        // -- re-measured demand on the built union ELF: 92 (83
+        // PT_LOAD + 8 stack + DDENV), band 3888..3980 inside the
+        // same fence headroom (3980..4096).
+        // Re-aim (merge-feat-w15-exception-delivery): union of the
+        // init-runs band (3888..3989, demand 101) and this lane's
+        // growth over the fused tree (+1 PT_LOAD page to 84) --
+        // re-measured demand on the built union ELF: 93 (84
+        // PT_LOAD + 8 stack + DDENV); the wider band 3888..3989
+        // still contains it, inside fence headroom (3989..4096).
         stage_span: SlotSpan {
             base: 3888,
             limit: 3989, // Re-aim (merge-feat-w15-init-runs): wider band contains union ELF demand (halt-wake 101 > init-runs 90), inside fence 3989..4096
