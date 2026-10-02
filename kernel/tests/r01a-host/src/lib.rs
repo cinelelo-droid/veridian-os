@@ -12053,6 +12053,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w15_halt_wake", /* Re-aim (w15-halt-wake): this lane's pin mod admitted sorted */
         "r_w15_init_runs", /* Re-aim (w15-init-runs): this lane's pin mod admitted sorted */
         "r_w15_initramfs_console", /* Re-aim (w15-initramfs-console): this lane's pin mod admitted sorted */
+        "r_w15_syscall_delivery", /* Re-aim (w15-syscall-delivery): this lane's pin mod admitted sorted */
         "r_w14_virtio_msix", /* Re-aim (w14-virtio-msix): lane pin mod admitted sorted */
         "r_w14_virtio_blk_e2e", /* Re-aim (w14-virtio-blk-e2e): lane pin mod admitted sorted */
         "r_w1_dma_unmap_tcg", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-dma-unmap-tcg): this lane's pin mod admitted sorted */
@@ -12779,6 +12780,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w15-init-runs |", /* Re-aim (w15-init-runs): this lane's ledger row admitted sorted */
         "| w15-init-runs-rev |", /* Re-aim (rev-w15-init-runs): review ledger row admitted sorted */
         "| w15-initramfs-console |", /* Re-aim (w15-initramfs-console): this lane's ledger row admitted sorted */
+        "| w15-syscall-delivery |", /* Re-aim (w15-syscall-delivery): this lane's ledger row admitted sorted */
         "| w14-virtio-msix |", /* Re-aim (w14-virtio-msix): lane ledger row admitted sorted */
         "| w14-virtio-msix-rev |", /* Re-aim (rev-w14-virtio-msix): review ledger row admitted sorted */
         "| w14-virtio-blk-e2e |", /* Re-aim (w14-virtio-blk-e2e): lane ledger row admitted sorted */
@@ -17172,3 +17174,20 @@ pub mod r_rev_w15_init_runs;
 // successor_admits hatch. /* Re-aim (corr-w15-init-runs):
 // this lane's END decl */
 pub mod r_corr_w15_init_runs;
+
+// Lane `w15-syscall-delivery` -- guest syscall delivery (SYSCALL/MSR
+// path): the guest's syscall MSRs are kernel-owned -- saved and
+// restored by hardware on each VM exit/entry through the per-VMCS
+// MSR bitmap + load/store swap lists (the standard KVM approach,
+// owner ruling). Zero new VCPU_SREG_* rows; the 8 swap indexes stop
+// producing VmExit::Msr exits at all (unsupported_msrs 3->0) while
+// EFER stays door-managed. Guest boots through initcalls to the
+// Serial-8250 region then dead-parks on a tick source the model
+// doesn't generate -- parked verbatim. Pins
+// kernel/tests/r01a-host/src/r_w15_syscall_delivery.rs; ADR
+// docs/adr/W15_SYSCALL_DELIVERY.md; sidecar
+// kernel/logs/solo-integration/w15-syscall-delivery.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w15-syscall-delivery):
+// this lane's END decl */
+pub mod r_w15_syscall_delivery;
