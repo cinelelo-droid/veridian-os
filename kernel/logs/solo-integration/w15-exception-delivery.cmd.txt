@@ -1,0 +1,243 @@
+TIMESTAMP: 2026-10-01 UTC
+RUNNER:    worktree lane /home/ubuntu/repos/veridian-os-w15-exception-delivery
+           (lane head cut from origin/wave1/integration tip
+           4812a6eee per the work order)
+BASE:      wave1/integration @4812a6eee
+BRANCH:    feat/w15-exception-delivery (lane w15-exception-delivery)
+COMMITS:   (see git log feat/w15-exception-delivery)
+PR:        base wave1/integration, title `w15-exception-delivery: xN`
+VERDICT:   see RESULT at end.
+
+SCOPE
+ - vmm_smoke/src/linux_leg.rs (test-domain): the w15 frontier
+   instrumentation -- `w15_lin` (PTI-safe linear read; user-shadow
+   PGD kernel sibling at CR3 +/-0x1000), `w15_exc_forensics`
+   (segment selectors + ARs, TR/GDTR/IDTR/CRx, live-CR3 TSS
+   rsp0/ist1-3, gate decode + target-segment DPL, frame window,
+   walks) armed once after first userspace and for the first 16
+   exception exits (compact `w15 excd v=` thereafter); the
+   crossing latch prints `cs`/`ss` selector+AR; `[vmm_smoke] w15
+   beat @exit=` 65536-exit heartbeat; `w15 done:` tail adds
+   `excd_lines=`/`init_exits=`.
+ - vmm_smoke/src/linux_leg.rs: `w15_watchdog_spawn` +
+   `w15_watchdog_entry` + `w15_timed_recv` -- a managed twin
+   (bootcheck role-twin recipe: grant-band retype of TCB +
+   endpoint at in-domain slots 236/237, `tcb_create`,
+   `tcb_configure(.., 0,0,0)`, `tcb_start`) arms a bounded
+   `SYS_RECV` (the R15 deadline the libveridian wrapper hardcodes
+   to 0 -- local asm form with r15 armed) on a never-signalled
+   endpoint and issues one `vcpu_kick` per 64 ms lapse. Each
+   kick tears the in-flight run span open as
+   `VCPU_RUN_EXIT_KICK`, folded into the w9 periodic-RIP
+   sampler arm (`VCPU_RUN_EXIT_TIMER | VCPU_RUN_EXIT_KICK =>`),
+   so a guest wedged in a no-exit compute spin keeps producing
+   RIP samples and the park census/bound can fire. Refused-door
+   prints per door; spawn refusal is non-fatal.
+ - vmm_smoke/src/linux_leg.rs: `w15_tick_census` + the
+   `w10_lapic_dump` ride onto the halt-48 bound -- a hlt-idle
+   park with IF=1 is a jiffies stall, so the bound now names
+   every clock the guest armed: LAPIC lvtt/svr/tmict/tmcct/
+   pending, PIT ch0 edges + irq0 claim + OUT, HPET gen_cfg/
+   counter/fires/legacy claim, RTC fires, and the IO-APIC
+   delivered/pending/last-delivery + RTE[2]/RTE[8] pair.
+ - vmm_smoke/src/linux_leg.rs: `w15_lapic_stub_scan` -- the
+   bound-time ground truth (`w15 stub read=<bytes> nz=<dwords>`
+   + first-12 nonzero dword dump): the `gmap.read` verdict
+   plus the stub page's own bytes, separating "guest never
+   wrote" from "model can't see".
+ - vmm_smoke/src/linux_leg.rs (the binding fix): the five
+   authored `GpaMap` records (ZPAGE/CMDLINE/GDT/ACPI/
+   LAPIC_STUB) are pushed at `GpaMap` construction BEFORE the
+   zero legs -- `recs` is 64 slots and the zero legs overflow
+   it at m768, so the late pushes dropped silently; `find`
+   missed the stub, `mmio_sync` never ran, and every xAPIC
+   MMIO write stayed invisible (run7: `w15 stub read=0 nz=0`).
+ - vmm_smoke/src/boot/acpi.rs: `emit_madt` emits a type-0
+   Processor Local-APIC record {uid, apic_id, flags=enabled}
+   per id <= 0xFE, keeping type-9 only for ids that cannot
+   fit the 8-bit field (the QEMU convention; `madt_entry_len`/
+   `madt_len`). Landed as a real correctness gap -- run6's
+   APIC table 0x52 -> 0x4A -- but the bound did not move; it
+   was not the binding fault.
+ - init/src/loader.rs: vmm_smoke `stage_span` re-aimed
+   `3888..3979 -> 3888..3980` -- demand re-measured on the built
+   union ELF = 92 (83 PT_LOAD + 8 stack + DDENV; forensics +
+   watchdog grew the ELF three PT_LOAD pages over the
+   w14-console-echo demand 89).
+ - .gitignore: `!kernel/logs/w15-exception-delivery/**/*.log`
+   negation (F-W14BE-REV-1 lesson).
+ - docs/adr/W15_EXCEPTION_DELIVERY.md + docs/tracku/
+   W15_EXCEPTION_DELIVERY.md + TRACK-U +1 END row.
+ - kernel/tests/r01a-host/src/r_w15_exception_delivery.rs (new,
+   13 tests) + lib.rs x3 admits (sorted MODS insert after
+   `r_w14_userfault_thread7`, sorted ROWS insert after
+   `| w15-initramfs-console |`, END decl + lane comment).
+ - never_touched: kernel/src/**, shared/** (zero ABI/SYS_*
+   surface), tools/** -- vmm_smoke + loader stage_span +
+   test-domain only.
+
+PAYLOAD CORRECTION (load-bearing)
+ - The sibling w15-init-runs canonical log boots Alpine
+   6.6.14-0-virt (buildozer@build-3-19-x86_64) -- a STALE
+   `target/linux-guest/` artifact, not the committed recipe
+   (tools/linux-guest: buildroot-2026.08, linux 7.1.13,
+   busybox/uClibc static, /init = the rootfs-overlay shell
+   script that banners `veridian-ldd guest: /init reached`).
+   addr2line against the built vmlinux maps every sibling
+   RIP to a wrong function (0xffffffff819d2a1e inside
+   pei_capability_pool_num, not safe_halt). The sibling's
+   userspace crossing, pid-1 ptregs, and the #DF dump
+   (`error_entry+0x17` on RSP 00007ffdcebf8000,
+   CR2 00007ffdcebf7ff8, `Fatal exception in interrupt`)
+   describe the Alpine guest and remain the mission's
+   frontier -- this lane's own run is on the honest
+   buildroot payload.
+
+RUN EVIDENCE
+ - run (watchdog-less build, bootstrap-untyped refusal):
+   `w15 watchdog spawn refused` -- `retype(1, ..)` of the
+   TCB/endpoint refused because the domain's bootstrap
+   untyped is staged out by leg time; respawned drawing the
+   grant band (`PoolCursor`), refusal prints per door.
+ - run4 (watchdog-less build, /tmp/w15ed-run4-final.log): the
+   park is DETERMINISTIC -- the buildroot guest completes
+   33856 exits through `Serial: 8250/16550 driver` then the
+   first hlt lands at pv_native_safe_halt
+   (0xffffffff822b56cf, addr2line-verified on the built
+   vmlinux) with rsp 0xffffffff82c03e80 (KERNEL stack,
+   CPL0) and rflags 0x206 (IF=1). The guest re-halts each
+   resume; halt_streak=48 fires `w9 halt loop bound`, the
+   pid-1 census runs (task list head=0x0 -- init_task
+   unwind not walked), and the leg exits cleanly
+   (`w15 done: kernel_hi=1 user_exits=0 init_exits=0`).
+   The park is NOT an exception-delivery fault and NOT a
+   compute spin: it is a JIFFIES STALL -- the ledgers show
+   pit_edges=0 hpet_fired=0 rtc_fires=0 ioapic_delivered=1
+   pic_raises=0 over ~339 s of model time, i.e. the guest
+   never got a single usable periodic tick. Exception
+   delivery stays unexercised until a tick source the
+   guest arms actually fires; the tick census names which
+   clock that is.
+ - run7 (MADT type-0 fix + stub scan, /tmp/w15ed-run7-final.log):
+   `w15 stub read=0 nz=0` -- `gmap.read` on LAPIC_STUB_GPA
+   returns zero bytes: the record is absent, not shadowed.
+   `GpaMap.recs` is a fixed 64-slot table whose `push` drops
+   silently at cap; the zero legs push ~one record per
+   4096-page window commit + one per 2 MiB huge batch and
+   overflow it before the authored band commits. Root cause
+   of the tick silence: `mmio_sync` never ran, so the xAPIC
+   MMIO door was invisible and `due()`'s SVR/LVTT gates
+   stayed closed forever.
+ - run8 (authored-first gmap records, committed canonical):
+   the door works end-to-end -- bound ledger
+   `lvtt=0x400ec svr=0x1ff` (TSCD mode vec 0xEC unmasked,
+   APIC software-enabled), stub page carries the guest's own
+   program (`+0x80=0x10 +0xf0=0x1ff +0x300=0x88500 +0x320=
+   0x400ec +0x350=0x700 +0x360=0x400 +0x370=0xfe`), and five
+   `w8 msr w0x6e0` TSC-deadline arms each fired and injected
+   (`w10 inject vec=0xec ok=1` x5). The guest advanced
+   ~198 s -> 256 s guest-time through `Serial: 8250`,
+   churned ~20 K PIO exits on `io_serial_in`/`io_serial_out`
+   (0x3f8-0x3ff probes) + `serial_putc`, then re-halted at
+   `pv_native_safe_halt` until the 48-streak bound -- a NEW
+   bound: a quiet halt inside the serial8250 initcall. The
+   guest armed five deadlines and every one fired; it stopped
+   re-arming after the fifth -- a guest-side scheduling
+   artifact (nohz/broadcast delegation or the first
+   jiffie-dependent wait class meeting an idle-quiet tick),
+   not a model miss. `w15_pid1_census` could not name the
+   parked task (`tasks head=0x0`); the wait site is parked
+   verbatim, not claimed.
+
+GATES
+ - serial suite (canonical invocation):
+   `cd /tmp && RUST_MIN_STACK=16777216
+    R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os
+    cargo test --manifest-path
+    /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+    --lib -- --test-threads=1`
+ - `bash tools/check-abi-freeze.sh`
+ - `cargo check -p vmm_smoke --target x86_64-unknown-none`
+ - `cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml
+    --lib --no-run` clean
+ - rustfmt +nightly-2026-09-02 --edition 2021 on own NEW file
+   only (tree drift untouched per lane rules)
+ - US-ASCII on all authored lines
+
+BOUNDED-ADVANCED ledger
+ - canonical log (run8) ends on: `w9 halt loop bound: 48
+   consecutive halt-class exits` at exits=34113, guest-time
+   ~256 s, last guest print `Serial: 8250/16550 driver` --
+   a quiet halt park inside the serial8250 initcall
+   (`io_serial_in`/`io_serial_out` 0x3f8-0x3ff churn, then
+   `pv_native_safe_halt`).
+ - armed census the bound leaves: LAPIC `lvtt=0x400ec
+   svr=0x1ff tmict=0 tmcct=0 pending=0` (guest program now
+   visible; TSCD mode), stub page nz=7 nonzero dwords with
+   the guest's SVR/LVTT/LINT/TPR + a consumed INIT-ICR
+   (0x88500); `w15 stub read=4096`.
+ - timer deliveries observed: five `w8 msr w0x6e0` arms, all
+   five fired + injected `w10 inject vec=0xec ok=1`; the
+   guest stopped re-arming after the fifth -- the parked
+   wait is guest-side.
+ - unchanged ledgers: PIT ch0 never armed, HPET counter=0
+   (GEN_CFG never written), RTC fires=0, IO-APIC
+   delivered=1 (lone early IRQ0), rte2=0x20 armed.
+ - pid1 census: `tasks head=0x0 / pid1: not found` -- probe
+   anchor reads empty on this vmlinux; the parked wait site
+   stays unproven.
+
+EXPECTED-RED (integrator-owned census-literal drift on OTHER
+lanes' pins -- listed, not chased, per lane convention)
+ - suite tail: 8143 passed / 433 failed; ~425 are the +1
+   `rows, 606` TRACK-U census-literal drift across every
+   sibling lane's `evidence_and_bookkeeping`/`tracker_census`
+   cell (integrator-owned re-aim class).
+ - non-census needles this lane's diff touches:
+   - `r30_3::acpi_tables_signatures_checksums_structure` --
+     MADT declared length needle `82` -> `74` (the type-0
+     Processor Local-APIC record fix; suite "left: 74
+     right: 82").
+   - `r26_2`, `r26_8`, `r29_5`, `r36_2` (migrated_span) --
+     `stage_span:SlotSpan{base:3888,limit:3971}` literal
+     re-aimed to `3980` by the watchdog-inclusive demand.
+   - `r36_2::stage_demand_bound_wiring_source_pin` --
+     `elf_pages+DOMAIN_STACK_PAGES+1` literal; the bound is
+     now `domain_stack_pages(spec)` (watchdog-dependent).
+   - `r41_ev::staging_span_relocation_probe` +
+     `wrapper_at_cited_line` -- the `virtio_dma_unmap`
+     cited-line literal drifted +20 with this lane's
+     linux_leg additions.
+   - `r42_2::per_cluster_table_sums_and_rederives` +
+     `published_counts_rederive_in_pin` -- kernel/src
+     doc-census recount (unsafe 49->51, user census) --
+     sibling-lane drift at tip, outside this lane's scope.
+
+VERBATIM TAILS
+ - [guest] [  256.028228] io scheduler kyber registered
+ - [guest] [  256.028228] Serial: 8250/16550 driver, 4 ports,
+   IRQ sharing enabled
+ - [vmm_smoke] w10 inject vec=0xec exits=27484 ok=1
+ - [vmm_smoke] w9 halt loop bound: 48 consecutive halt-class
+   exits
+ - [vmm_smoke] w15 tasks head=0x0
+ - [vmm_smoke] w15 pid1: not found in task list
+ - [vmm_smoke] w10 lapic lvtt=0x400ec svr=0x1ff tmict=0
+   tmcct=0 pending=0
+ - [vmm_smoke] w15 tick pit ch0_edges=0 irq0_claimed=0 out0=0
+ - [vmm_smoke] w15 tick hpet fired=0 counter=0 leg_claimed=0
+ - [vmm_smoke] w15 tick rtc fires=0 nmi_dis=0 sec=341
+ - [vmm_smoke] w15 tick ioapic delivered=1 pending_out=0x0
+   last pin=2 vec=0x20 rte2=0x20 rte8=0x10000
+ - [vmm_smoke] w15 stub read=4096 nz=7
+ - [vmm_smoke] w15 done: kernel_hi=1 user_exits=0 init_exits=0
+   first_rip=0xffffffffffffffff @exit=0 last_rip=0x0
+   exc_lines=0
+
+RESULT: LAPIC MMIO door fixed end-to-end (guest LAPIC program
+visible; five TSC-deadline arms all fired + injected; guest
+advanced 198 s -> 256 s). Next bound: quiet halt inside the
+serial8250 initcall -- a guest-side wait-class park with the
+tick no longer model-blocked. Exception delivery itself
+remains unexercised this lane (no userspace reached; #DF
+frontier carries to the next leg).

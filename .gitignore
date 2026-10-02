@@ -32,6 +32,8 @@ target-r2-fuzz/
 !kernel/logs/w14-virtio-msix/**/*.log
 # W14 console-echo canonical carrier log is the lane evidence.
 !kernel/logs/w14-console-echo/**/*.log
+# W15 exception-delivery canonical carrier log is the lane evidence.
+!kernel/logs/w15-exception-delivery/**/*.log
 # R2 KVM build/ESP/OVMF staging under run-root are build outputs, not evidence.
 kernel/logs/r02bi3ar2/**/build-stage/
 kernel/logs/r02bi3ar2/**/esp/

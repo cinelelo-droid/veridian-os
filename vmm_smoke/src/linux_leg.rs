@@ -45,18 +45,22 @@ use crate::virtio::queue::ValidatedDesc;
 use crate::{print, print_hex, print_u64};
 use libveridian::syscalls::{
     cnode_move, cnode_revoke, frame_unmap, gmem_map, gmem_map_range, gmem_unmap, retype,
+    sched_now_us, tcb_configure, tcb_create, tcb_start, thread_arg0, vcpu_kick,
     vcpu_reg_read, vcpu_reg_write, vcpu_run, vcpu_sreg_read, vcpu_sreg_write,
     vm_inject_interrupt, vspace_map_frame,
 };
 use libveridian::{
-    CAP_TYPE_CNODE, CAP_TYPE_FRAME, FRAME_MAP_WRITE, GMAP_PERM_EXEC, GMAP_PERM_READ,
-    GMAP_PERM_WRITE, VCPU_REG_R10, VCPU_REG_R11, VCPU_REG_R12, VCPU_REG_R13, VCPU_REG_R14,
+    types::RecvOutput, CAP_TYPE_CNODE, CAP_TYPE_FRAME, FRAME_MAP_WRITE, GMAP_PERM_EXEC,
+    GMAP_PERM_READ,
+    GMAP_PERM_WRITE, CAP_TYPE_ENDPOINT, CAP_TYPE_TCB, ENDPOINT_SIZE_BITS, TCB_SIZE_BITS,
+    SYS_RECV, VCPU_REG_R10, VCPU_REG_R11, VCPU_REG_R12, VCPU_REG_R13, VCPU_REG_R14,
     VCPU_REG_R15, VCPU_REG_R8, VCPU_REG_R9, VCPU_REG_RAX, VCPU_REG_RBP, VCPU_REG_RBX,
     VCPU_REG_RCX, VCPU_REG_RDI, VCPU_REG_RDX, VCPU_REG_RFLAGS, VCPU_REG_RIP, VCPU_REG_RSI,
     VCPU_REG_RSP, VCPU_RUN_EXIT_CPUID, VCPU_RUN_EXIT_EPT_VIOLATION, VCPU_RUN_EXIT_EXCEPTION,
     VCPU_RUN_EXIT_EXTERNAL_INTERRUPT, VCPU_RUN_EXIT_HALT, VCPU_RUN_EXIT_INVALID_INSTRUCTION,
     VCPU_RUN_EXIT_IO, VCPU_RUN_EXIT_MSR, VCPU_RUN_EXIT_NPF, VCPU_RUN_EXIT_PAUSE,
-    VCPU_RUN_EXIT_SHUTDOWN, VCPU_RUN_EXIT_TIMER, VCPU_RUN_EXIT_UNKNOWN, VCPU_SREG_CR0,
+    VCPU_RUN_EXIT_KICK, VCPU_RUN_EXIT_SHUTDOWN, VCPU_RUN_EXIT_TIMER, VCPU_RUN_EXIT_UNKNOWN,
+    VCPU_SREG_CR0,
     VCPU_SREG_CR3, VCPU_SREG_CR4,
     VCPU_SREG_CS_AR, VCPU_SREG_CS_BASE, VCPU_SREG_CS_LIMIT, VCPU_SREG_CS_SEL,
     VCPU_SREG_DS_AR, VCPU_SREG_DS_BASE, VCPU_SREG_DS_LIMIT, VCPU_SREG_DS_SEL, VCPU_SREG_EFER,
@@ -406,6 +410,85 @@ fn w10_lapic_dump(gmap: &GpaMap, lapic: &con::Lapic, pit2: &con::Pit2) {
     print("\n");
 }
 
+/// W15 (exception-delivery): the tick-source census at the park
+/// bound. A hlt-idle park with IF=1 means the guest waits on
+/// jiffies; this names every clock the guest armed (or never
+/// touched): PIT ch0 edges/claim, HPET gen_cfg + comparator fires,
+/// RTC periodic fires, and the IO-APIC RTE pair the legacy routes
+/// carry (pin2 = IRQ0 ISO, pin8 = RTC).
+/// W15: the LAPIC stub page itself at the bound -- the window/read
+/// verdict (bytes copied) plus a nonzero-dword scan. A nonzero page
+/// with zero LAPIC regs names a model door; an all-zero page names
+/// the guest's own program path.
+fn w15_lapic_stub_scan(gmap: &GpaMap) {
+    let page = unsafe { &mut *core::ptr::addr_of_mut!(LAPIC_PAGE) };
+    page.fill(0);
+    let got = gmap.read(con::LAPIC_STUB_GPA, page);
+    let mut total = 0u64;
+    for i in (0..4096).step_by(4) {
+        let v = u32::from_le_bytes([page[i], page[i + 1], page[i + 2], page[i + 3]]);
+        if v == 0 {
+            continue;
+        }
+        if total < 12 {
+            print("[vmm_smoke] w15 stub +");
+            print_hex(i as u64);
+            print("=");
+            print_hex(u64::from(v));
+            print("\n");
+        }
+        total += 1;
+    }
+    print("[vmm_smoke] w15 stub read=");
+    print_u64(got as u64);
+    print(" nz=");
+    print_u64(total);
+    print("\n");
+}
+
+fn w15_tick_census(
+    pit: &pit::Pit,
+    rtc: &rtc::Rtc,
+    hpet: &hpet::Hpet,
+    ioapic: &ioapic_guest::IoApic,
+) {
+    print("[vmm_smoke] w15 tick pit ch0_edges=");
+    print_u64(pit.ch0_edges());
+    print(" irq0_claimed=");
+    print_u64(pit.irq0_claimed() as u64);
+    print(" out0=");
+    print_u64(pit.out(0) as u64);
+    print("\n");
+    print("[vmm_smoke] w15 tick hpet fired=");
+    print_u64(hpet.fired());
+    print(" counter=");
+    print_u64(hpet.counter());
+    print(" leg_claimed=");
+    print_u64(hpet.legacy_irq0_claimed() as u64);
+    print("\n");
+    print("[vmm_smoke] w15 tick rtc fires=");
+    print_u64(rtc.irq_fires());
+    print(" nmi_dis=");
+    print_u64(rtc.nmi_disabled() as u64);
+    print(" sec=");
+    print_u64(rtc.seconds_elapsed());
+    print("\n");
+    print("[vmm_smoke] w15 tick ioapic delivered=");
+    print_u64(ioapic.delivered());
+    print(" pending_out=");
+    print_hex(u64::from(ioapic.pending_out()));
+    let (pin, vec) = ioapic.last_delivery();
+    print(" last pin=");
+    print_u64(u64::from(pin));
+    print(" vec=");
+    print_hex(u64::from(vec));
+    print(" rte2=");
+    print_hex(ioapic.rte(2));
+    print(" rte8=");
+    print_hex(ioapic.rte(8));
+    print("\n");
+}
+
 // -- W11 (hpet-ioapic): trap-and-emulate MMIO service -------------
 //
 // The IO-APIC (`ioapic_guest::IOAPIC_GPA`) and HPET
@@ -514,6 +597,7 @@ fn w11_mmio_service(
     ioapic: &mut ioapic_guest::IoApic,
     logs: &mut u64,
     undecoded: &mut u64,
+    hpet_log: &mut u64,
 ) -> bool {
     let is_hpet = (hpet::HPET_GPA..hpet::HPET_GPA + hpet::HPET_WINDOW).contains(&gpa);
     let off = if is_hpet {
@@ -521,6 +605,17 @@ fn w11_mmio_service(
     } else {
         gpa - ioapic_guest::IOAPIC_GPA
     };
+    // W15 (exception-delivery): the HPET program trace -- every
+    // non-counter-window access names the register the guest
+    // touched so a bailed `hpet_enable` shows its last door. The
+    // 0xf0 counter window is skipped: `hpet_counting` polls it in
+    // a TSC-bounded loop and would flood the bounded print.
+    if is_hpet && !(0xf0..0xf8).contains(&off) && *hpet_log < 64 {
+        *hpet_log += 1;
+        print("[vmm_smoke] w15 hpet off=");
+        print_hex(off);
+        print("\n");
+    }
     let (buf, have) = w11_fetch_insn(gmap, vcpu_cptr);
     let rip = vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP).unwrap_or(0);
     let Some(dec) = insn::decode(&buf, have) else {
@@ -847,12 +942,480 @@ fn w9_scan_logbuf(gmap: &GpaMap) {
     }
 }
 
+/// W15 (init-runs): the pid-1 (kernel_init) park probe -- walks
+/// the guest's task list off the exported `init_task` anchor,
+/// names pid 1's blocked stack via the saved `thread.sp`, and
+/// reads the `pt_regs` frame at the stack top for the userspace
+/// verdict (`cs == 0x33` => a user-mode frame exists; its `ip` is
+/// the init binary's own program counter).
+///
+/// Field offsets are this bzImage's exact layout, measured off
+/// its `.BTF` (task_struct: `__state`@24, `stack`@32,
+/// `on_cpu`@52, `tasks`@1256, `pid`@1456, `comm`@2016,
+/// `thread`@6912 + `thread_struct.sp`@24 = 6936; `pt_regs`:
+/// `ip`@128, `cs`@136, `sp`@152, size 168; THREAD_SIZE 0x4000).
+/// `init_task` is the committed image's `__ksymtab` value; the
+/// run's own CR3 walk (`w9_walk`/`w9_read_lin_u64`) resolves
+/// every address, so slab-allocated tasks and any vmap'd stack
+/// translate honestly.
+fn w15_pid1_census(gmap: &GpaMap, vcpu_cptr: u64) {
+    const INIT_TASK: u64 = 0xffff_ffff_8240_a900;
+    const TASKS: u64 = 1256;
+    const PID: u64 = 1456;
+    const STATE: u64 = 24;
+    const STACK: u64 = 32;
+    const ON_CPU: u64 = 52;
+    const THREAD_SP: u64 = 6912 + 24;
+    const THREAD_SIZE: u64 = 0x4000;
+    const PT_REGS: u64 = 168;
+    let cr3 = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CR3).unwrap_or(0);
+    let sentinel = INIT_TASK + TASKS;
+    let Some(head) = w9_read_lin_u64(gmap, cr3, sentinel) else {
+        print("[vmm_smoke] w15 pid1: init_task.tasks unreadable\n");
+        return;
+    };
+    print("[vmm_smoke] w15 tasks head=");
+    print_hex(head);
+    print("\n");
+    let mut node = head;
+    let mut found = false;
+    for _ in 0..16u8 {
+        if node == sentinel || node < 0xffff_8000_0000_0000 {
+            break;
+        }
+        let task = node.wrapping_sub(TASKS);
+        let Some(pid_w) = w9_read_lin_u64(gmap, cr3, task + PID) else {
+            print("[vmm_smoke] w15 pid1: task page unmapped va=");
+            print_hex(task);
+            print("\n");
+            break;
+        };
+        if pid_w as u32 == 1 {
+            found = true;
+            let state = w9_read_lin_u64(gmap, cr3, task + STATE).unwrap_or(u64::MAX);
+            let on_cpu = w9_read_lin_u64(gmap, cr3, task + ON_CPU).unwrap_or(u64::MAX);
+            let stack = w9_read_lin_u64(gmap, cr3, task + STACK).unwrap_or(0);
+            let sp = w9_read_lin_u64(gmap, cr3, task + THREAD_SP).unwrap_or(0);
+            print("[vmm_smoke] w15 pid1: state=");
+            print_hex(state & 0xffff_ffff);
+            print(" on_cpu=");
+            print_hex(on_cpu & 0xffff_ffff);
+            print(" stack=");
+            print_hex(stack);
+            print(" sp=");
+            print_hex(sp);
+            print("\n");
+            // The blocked task's saved stack -- text-range words
+            // in [sp, stack+THREAD_SIZE) are the live+dead call
+            // frames; the deepest is the park site.
+            let mut tw = 0u64;
+            let mut i = 0u64;
+            let stack_top = stack.wrapping_add(THREAD_SIZE);
+            while tw < 48 && i < THREAD_SIZE / 8 {
+                let va = sp.wrapping_add(i * 8);
+                if stack != 0 && va >= stack_top {
+                    break;
+                }
+                let Some(w) = w9_read_lin_u64(gmap, cr3, va) else {
+                    break;
+                };
+                if (0xffff_ffff_8100_0000..0xffff_ffff_8300_0000).contains(&w) {
+                    print("[vmm_smoke] w15 p1 stk+");
+                    print_hex(i * 8);
+                    print("=");
+                    print_hex(w);
+                    print("\n");
+                    tw += 1;
+                }
+                i += 1;
+            }
+            if stack != 0 {
+                // userspace verdict: a 0x33 cs at the stack-top
+                // pt_regs means the exec'd frame exists.
+                let regs = stack_top.wrapping_sub(PT_REGS);
+                let ip = w9_read_lin_u64(gmap, cr3, regs + 128).unwrap_or(0);
+                let cs = w9_read_lin_u64(gmap, cr3, regs + 136).unwrap_or(0);
+                let usp = w9_read_lin_u64(gmap, cr3, regs + 152).unwrap_or(0);
+                print("[vmm_smoke] w15 pid1 ptregs cs=");
+                print_hex(cs & 0xffff);
+                print(" ip=");
+                print_hex(ip);
+                print(" usp=");
+                print_hex(usp);
+                print("\n");
+            }
+            break;
+        }
+        let Some(next) = w9_read_lin_u64(gmap, cr3, node) else {
+            break;
+        };
+        node = next;
+    }
+    if !found {
+        print("[vmm_smoke] w15 pid1: not found in task list\n");
+    }
+}
+
+/// W15 (exception-delivery): the one-shot delivery-inputs dump at
+/// the first bitmap-armed exception exit past the userspace
+/// crossing. The w15-init-runs lane parked here: init's first
+/// user-stack demand fault double-faulted with the #DF frame
+/// recording error_entry running on the USER stack -- the entry
+/// stack resolved user-side. This dump names every input the
+/// ring-3 -> ring-0 delivery consumed so the verdict reads off the
+/// log rather than theory:
+///
+/// - live CS/SS/TR selector + access rights -- CS.ar bits 6:5 are
+///   the CPL the CPU used; if the #PF delivery had transitioned
+///   ring-3 -> ring-0 the exit would carry CPL0.
+/// - GDTR/IDTR/CR3 -- the tables the gate + stack reads walk.
+/// - the TSS image the switch consults (rsp0@+4, ist1..3@+36/+44/
+///   +52) read under the live CR3 -- a zero or user-VA rsp0 says
+///   the switch source is the authored/empty TSS, not the guest's.
+/// - the exiting vector's gate and the #PF gate decoded
+///   (offset/ist/type/dpl/selector) plus the target code segment's
+///   own DPL off GDTR -- a same-privilege delivery happens iff the
+///   target code descriptor reads DPL >= CPL.
+/// - a 6-word window at the exiting RSP -- the stack the failed
+///   delivery pushed to (its top page is the nested #PF's CR2).
+///
+/// Address reads use `w15_lin`: at the exit the live CR3 is the
+/// user-shadow PGD (PTI on -- the dump's own CR3 is the user
+/// table), so kernel VAs (rodata GDT/IDT) do not resolve under
+/// it. The kernel PGD and its user-shadow copy occupy a 2-page
+/// allocation (sibling at +/-0x1000), so the helper tries the live
+/// table then both candidates and an unmapped print names which
+/// reads could not resolve at all.
+fn w15_lin(gmap: &GpaMap, cr3: u64, va: u64) -> Option<u64> {
+    w9_read_lin_u64(gmap, cr3, va)
+        .or_else(|| w9_read_lin_u64(gmap, cr3.wrapping_sub(0x1000), va))
+        .or_else(|| w9_read_lin_u64(gmap, cr3.wrapping_add(0x1000), va))
+}
+
+// -- W15 watchdog twin ------------------------------------------------
+// A guest wedged in a no-exit compute spin is invisible to every
+// exit-armed census: the leg never leaves `vcpu_run`, so the carrier
+// park at `pv_native_safe_halt` (hlt exit, resume, then minutes of zero
+// exits at 100% CPU) left no named bound. The managed twin below arms a
+// bounded receive on a never-signalled endpoint and issues one
+// `vcpu_kick` per lapse -- the kick tears the in-flight run span open and
+// surfaces as `VCPU_RUN_EXIT_KICK`, which the leg folds into the w9
+// periodic sampler, so a spinning guest keeps producing RIP samples and
+// the park census/bound can fire on kicks exactly like preemption-timer
+// expiries.
+const W15_WATCHDOG_TCB_SLOT: u64 = 236;
+const W15_WATCHDOG_EP_SLOT: u64 = 237;
+const W15_WATCHDOG_PERIOD_US: u64 = 64_000;
+
+/// `SYS_RECV` with the R15 deadline armed (the libveridian wrapper
+/// hardcodes r15=0 = block forever). Row-1 result verbatim --
+/// `SYS_ERR_IPC_TIMEOUT` on lapse is the healthy cadence.
+#[inline(always)]
+fn w15_timed_recv(endpoint: u64, out: &mut RecvOutput, deadline: u64) -> u64 {
+    let mut word0: u64;
+    let mut _badge: u64;
+    let mut _tid: u64;
+    let mut _label: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_RECV => word0,
+            inout("rdi") endpoint => _badge,
+            inout("rsi") 0u64 => _tid,
+            inout("rdx") 0u64 => _label,
+            inout("r10") 0u64 => _,
+            inout("r8") 0u64 => _,
+            inout("r9") 0u64 => _,
+            inout("r12") 0u64 => _,
+            inout("r14") out as *mut RecvOutput as u64 => _,
+            inout("r15") deadline => _,
+            out("r13") _,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    out.words[0] = word0;
+    word0
+}
+
+/// The watchdog twin's entry -- `thread_arg0` carries the vcpu cptr; the
+/// deadline receive sits on the fixed in-domain endpoint slot. The loop
+/// is silent: UART print is leg-owned, and a kick is the whole cadence.
+fn w15_watchdog_entry() -> ! {
+    let vcpu = thread_arg0();
+    let mut out = RecvOutput::new();
+    loop {
+        let deadline = sched_now_us().saturating_add(W15_WATCHDOG_PERIOD_US);
+        let _ = w15_timed_recv(W15_WATCHDOG_EP_SLOT, &mut out, deadline);
+        let _ = vcpu_kick(vcpu);
+    }
+}
+
+/// Spawn the watchdog twin. Same managed-thread recipe as bootcheck's
+/// role twins: retype a TCB + endpoint (the grant band -- the domain's
+/// bootstrap untyped is staged-out by the time the leg runs),
+/// `tcb_create` with the vcpu cptr as arg0, configure inheriting this
+/// vspace/cspace, start. Prints the first refused door on failure.
+fn w15_watchdog_spawn(cur: &mut PoolCursor, vcpu_cptr: u64) -> bool {
+    if !cur.object(W15_WATCHDOG_TCB_SLOT, CAP_TYPE_TCB, TCB_SIZE_BITS as u64) {
+        print("[vmm_smoke] w15 watchdog tcb retype refused\n");
+        return false;
+    }
+    if !cur.object(W15_WATCHDOG_EP_SLOT, CAP_TYPE_ENDPOINT, ENDPOINT_SIZE_BITS as u64) {
+        print("[vmm_smoke] w15 watchdog ep retype refused\n");
+        return false;
+    }
+    if tcb_create(W15_WATCHDOG_TCB_SLOT, vcpu_cptr) == u64::MAX {
+        print("[vmm_smoke] w15 watchdog tcb_create refused\n");
+        return false;
+    }
+    if tcb_configure(
+        W15_WATCHDOG_TCB_SLOT,
+        w15_watchdog_entry as *const () as u64,
+        0,
+        0,
+        0,
+    ) == u64::MAX
+    {
+        print("[vmm_smoke] w15 watchdog tcb_configure refused\n");
+        return false;
+    }
+    if tcb_start(W15_WATCHDOG_TCB_SLOT) == u64::MAX {
+        print("[vmm_smoke] w15 watchdog tcb_start refused\n");
+        return false;
+    }
+    true
+}
+
+fn w15_exc_forensics(gmap: &GpaMap, vcpu_cptr: u64, vector: u64) {
+    let sreg = |id: u64| vcpu_sreg_read(vcpu_cptr, id).unwrap_or(0);
+    let rip = vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP).unwrap_or(0);
+    let rsp = vcpu_reg_read(vcpu_cptr, VCPU_REG_RSP).unwrap_or(0);
+    let rflags = vcpu_reg_read(vcpu_cptr, VCPU_REG_RFLAGS).unwrap_or(0);
+    let cr3 = sreg(VCPU_SREG_CR3);
+    let cs_sel = sreg(VCPU_SREG_CS_SEL);
+    let cs_ar = sreg(VCPU_SREG_CS_AR);
+    let ss_sel = sreg(VCPU_SREG_SS_SEL);
+    let ss_ar = sreg(VCPU_SREG_SS_AR);
+    print("[vmm_smoke] w15 excd vec=");
+    print_hex(vector);
+    print(" rip=");
+    print_hex(rip);
+    print(" rsp=");
+    print_hex(rsp);
+    print(" fl=");
+    print_hex(rflags);
+    print(" cs=");
+    print_hex(cs_sel);
+    print("/");
+    print_hex(cs_ar);
+    print(" ss=");
+    print_hex(ss_sel);
+    print("/");
+    print_hex(ss_ar);
+    print("\n");
+    let tr_sel = sreg(VCPU_SREG_TR_SEL);
+    let tr_base = sreg(VCPU_SREG_TR_BASE);
+    let tr_limit = sreg(VCPU_SREG_TR_LIMIT);
+    let tr_ar = sreg(VCPU_SREG_TR_AR);
+    let gdtr_b = sreg(VCPU_SREG_GDTR_BASE);
+    let idtr_b = sreg(VCPU_SREG_IDTR_BASE);
+    let idtr_l = sreg(VCPU_SREG_IDTR_LIMIT);
+    let cr0 = sreg(VCPU_SREG_CR0);
+    let cr4 = sreg(VCPU_SREG_CR4);
+    let efer = sreg(VCPU_SREG_EFER);
+    print("[vmm_smoke] w15 excd tr=");
+    print_hex(tr_sel);
+    print("/");
+    print_hex(tr_base);
+    print("+");
+    print_hex(tr_limit);
+    print(" ar=");
+    print_hex(tr_ar);
+    print(" gdt=");
+    print_hex(gdtr_b);
+    print(" idt=");
+    print_hex(idtr_b);
+    print("+");
+    print_hex(idtr_l);
+    print(" cr0=");
+    print_hex(cr0);
+    print(" cr4=");
+    print_hex(cr4);
+    print(" efer=");
+    print_hex(efer);
+    print("\n");
+    // The TSS the stack switch reads (64-bit layout: rsp0@4,
+    // ist1@36, ist2@44, ist3@52) -- under the LIVE cr3, so the
+    // cpu_entry_area copy PTI exposes is the one observed.
+    for (tag, off) in [
+        ("rsp0", 4u64),
+        ("ist1", 36u64),
+        ("ist2", 44u64),
+        ("ist3", 52u64),
+    ] {
+        match w15_lin(gmap, cr3, tr_base.wrapping_add(off)) {
+            Some(w) => {
+                print("[vmm_smoke] w15 tss ");
+                print(tag);
+                print("=");
+                print_hex(w);
+                print("\n");
+            }
+            None => {
+                print("[vmm_smoke] w15 tss ");
+                print(tag);
+                print("=unmapped\n");
+            }
+        }
+    }
+    // Gate decode for the exiting vector and the #PF gate: the
+    // 16-byte entry carries offset/ist/type/dpl/target selector;
+    // the selector's own descriptor off GDTR carries the code
+    // segment DPL the privilege check consumes.
+    for vec in [vector, 14u64] {
+        let ga = idtr_b.wrapping_add(vec * 16);
+        let lo = w15_lin(gmap, cr3, ga);
+        let hi = w15_lin(gmap, cr3, ga.wrapping_add(8));
+        match (lo, hi) {
+            (Some(l), Some(h)) => {
+                let off = (l & 0xffff) | (((l >> 48) & 0xffff) << 16) | ((h & 0xffff_ffff) << 32);
+                let sel = (l >> 16) & 0xffff;
+                let ist = (l >> 32) & 7;
+                let ty = (l >> 40) & 0xf;
+                let dpl = (l >> 45) & 3;
+                let p = (l >> 47) & 1;
+                print("[vmm_smoke] w15 gate");
+                print_u64(vec);
+                print(" off=");
+                print_hex(off);
+                print(" sel=");
+                print_hex(sel);
+                print(" ist=");
+                print_u64(ist);
+                print(" ty=");
+                print_hex(ty);
+                print(" dpl=");
+                print_u64(dpl);
+                print(" p=");
+                print_u64(p);
+                match w15_lin(gmap, cr3, gdtr_b.wrapping_add(sel & 0xfff8)) {
+                    Some(d) => {
+                        print(" tgty=");
+                        print_hex((d >> 40) & 0xf);
+                        print(" tgdpl=");
+                        print_u64((d >> 45) & 3);
+                    }
+                    None => {
+                        print(" tg=?");
+                    }
+                }
+                print("\n");
+            }
+            _ => {
+                print("[vmm_smoke] w15 gate");
+                print_u64(vec);
+                print(" unmapped\n");
+            }
+        }
+    }
+    // The privilege question is decided by the descriptors, not by
+    // the selectors: decode the live CS/TR entries off GDTR so a
+    // sel=0x33 whose backing descriptor is DPL-0 (or vice versa)
+    // names itself, and decode TR's descriptor base/limit the same
+    // way -- the stack-switch TSS is whatever TR resolves to.
+    for (tag, sel) in [("cs", cs_sel), ("tr", tr_sel)] {
+        match w15_lin(gmap, cr3, gdtr_b.wrapping_add(sel & 0xfff8)) {
+            Some(d) => {
+                print("[vmm_smoke] w15 gdt ");
+                print(tag);
+                print(" ty=");
+                print_hex((d >> 40) & 0xf);
+                print(" dpl=");
+                print_u64((d >> 45) & 3);
+                if tag == "tr" {
+                    // 16-byte system descriptor: base is
+                    // [63..24]@lowword's bits 16-39 joined to
+                    // bits 32-63 of the second word.
+                    let lo_b = ((d >> 16) & 0x00ff_ffff) | ((d >> 32) & 0xff00_0000);
+                    match w15_lin(gmap, cr3, gdtr_b.wrapping_add(sel & 0xfff8).wrapping_add(8)) {
+                        Some(dh) => {
+                            print(" base=");
+                            print_hex(lo_b | (dh & 0xffff_ffff) << 32);
+                        }
+                        None => {
+                            print(" base=?");
+                        }
+                    }
+                }
+                print("\n");
+            }
+            None => {
+                print("[vmm_smoke] w15 gdt ");
+                print(tag);
+                print(" unmapped\n");
+            }
+        }
+    }
+    // The stack the failed delivery pushed to: an 8-word window at
+    // the exiting RSP -- the delivery's own pushed frame (ss/rsp/
+    // rflags/cs/rip for a transitioned entry) sits just above it,
+    // and the unmapped top page is the nested fault's CR2 class.
+    for i in 0..8u64 {
+        match w9_read_lin_u64(gmap, cr3, rsp.wrapping_add(i * 8)) {
+            Some(w) => {
+                print("[vmm_smoke] w15 fr+");
+                print_hex(i * 8);
+                print("=");
+                print_hex(w);
+                print("\n");
+            }
+            None => {
+                print("[vmm_smoke] w15 fr+");
+                print_hex(i * 8);
+                print("=unmapped\n");
+            }
+        }
+    }
+    // And the faulting user-stack page's own translation -- the
+    // demand-miss page the whole chain starts from.
+    for va in [rsp.wrapping_sub(0x8), rsp.wrapping_sub(0x1000)] {
+        match w9_walk(gmap, cr3, va) {
+            Some(gpa) => {
+                print("[vmm_smoke] w15 walk ");
+                print_hex(va);
+                print("->");
+                print_hex(gpa);
+                print("\n");
+            }
+            None => {
+                print("[vmm_smoke] w15 walk ");
+                print_hex(va);
+                print("->unmapped\n");
+            }
+        }
+    }
+}
+
 /// (the first honest evidence bytes) + the initrd `/init`.
 
 /// The guest cmdline — serial console + `earlycon` (the first honest
 /// evidence bytes: Alpine 6.6 carries no legacy earlyprintk driver,
-/// so the earlyprintk leg never produces a byte) + the initrd `/init`.
-const CMDLINE: &[u8] = b"console=ttyS0,115200 earlycon=uart,io,0x3f8,115200 nokaslr\0";
+/// so the earlyprintk leg never produces a byte) + the initrd `/init`
+/// (explicit `rdinit=` -- the kernel's default is already `/init`,
+/// so the flag names the exec target rather than changing it) +
+/// `rodata=off` -- `mark_readonly`'s `rodata_enabled` branch leads
+/// `rcu_barrier()` before `mark_rodata_ro()` (6.6 init/main.c), and
+/// the barrier's completion never posts under this guest's
+/// interrupt-less run (census: pit/ioapic/hpet edges all 0 across
+/// the whole boot) -- the guest param disables kernel rodata
+/// hardening entirely, prints its own
+/// `Kernel memory protection disabled.` line as the landed-proof,
+/// and lets kernel_init reach `run_init_process`. The barrier's
+/// own stall is the sibling halt-wake/IRQ-delivery lane's parked
+/// frontier, not a fabrication here.
+const CMDLINE: &[u8] = b"console=ttyS0,115200 earlycon=uart,io,0x3f8,115200 nokaslr rdinit=/init rodata=off\0";
 
 /// Per-pool draw cursor over the grant band — the child retypes its
 /// guest-RAM zeros and authored frames from the low pools first (init
@@ -2090,6 +2653,20 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let perms_rwx = perms_rw | GMAP_PERM_EXEC;
     let (runs, nruns) = con::zero_runs(&plan);
     let mut gmap = GpaMap::new();
+    // The authored pages claim `recs` FIRST: the zero legs push
+    // one record per ~4096-page window commit, and for a 768 MiB
+    // guest that count alone overflows the table's 64-slot budget --
+    // the late pushes used to drop silently, so `find` missed
+    // LAPIC_STUB_GPA and `gmap.read`/`write` at the stub returned
+    // 0 forever (mmio_sync dead, the tick census all-zero).
+    // Pushing here costs nothing -- the GPAs are carve-outs that no
+    // zero run covers, and the records only gate `read`/`write`;
+    // the frames land in section 5 as before.
+    gmap.push(ZPAGE_GPA as u64, 1, con::AUTHORED_SLOT_BASE, 1);
+    gmap.push(CMDLINE_GPA as u64, 1, con::AUTHORED_SLOT_BASE + 1, 1);
+    gmap.push(GDT_GPA as u64, 1, con::AUTHORED_SLOT_BASE + 2, 1);
+    gmap.push(ACPI_GPA as u64, 1, con::AUTHORED_SLOT_BASE + 3, 1);
+    gmap.push(con::LAPIC_STUB_GPA, 1, con::AUTHORED_SLOT_BASE + 4, 1);
     // W11 (virtio-blk): flat-window install state. Frames are mapped
     // into the window AT MINT TIME — once a cap moves into its
     // radix-12 window cnode, an index-0 position shares its cptr
@@ -2388,13 +2965,9 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         w11_win_ok = false;
     }
     slot += 1;
-    // W9 census: the authored band — flat slots, so the cptr is the
-    // slot itself.
-    gmap.push(ZPAGE_GPA as u64, 1, con::AUTHORED_SLOT_BASE, 1);
-    gmap.push(CMDLINE_GPA as u64, 1, con::AUTHORED_SLOT_BASE + 1, 1);
-    gmap.push(GDT_GPA as u64, 1, con::AUTHORED_SLOT_BASE + 2, 1);
-    gmap.push(ACPI_GPA as u64, 1, con::AUTHORED_SLOT_BASE + 3, 1);
-    gmap.push(con::LAPIC_STUB_GPA, 1, con::AUTHORED_SLOT_BASE + 4, 1);
+    // W9 census: the authored band's `gmap` records went in before
+    // the zero legs (section 3 head) -- the flat slot cptr is the
+    // slot itself either way.
     print("[vmm_smoke] w4 gmem committed: kernel+initrd+zeros+authored\n");
 
     // ── W11 (virtio-blk): flat window, scratch disk, device ─────────
@@ -2881,6 +3454,32 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // model is absent). timer_interrupt → do_timer → jiffies++.
     const W9_IRQ_VECTOR: u64 = 0x30;
     let mut timer_dumped = false;
+    // W15 (init-runs): the userspace frontier census. A low RIP is
+    // only ring-3 once the kernel's own text is seen executing
+    // (early boot runs decompressor code at low RIPs in ring 0), so
+    // `w15_kernel_hi` latches the first kernel-text exit and only
+    // then do low RIPs count as userspace. The init band
+    // [0x40_0000, 0x4B_6000) covers the staged init ELF's
+    // PT_LOAD extent (entry 0x401780); exits inside it are init
+    // itself executing. first/last latches record the crossing.
+    let mut w15_kernel_hi = false;
+    let mut w15_user_exits = 0u64;
+    let mut w15_init_exits = 0u64;
+    let mut w15_first_user_rip = u64::MAX;
+    let mut w15_first_user_exit = 0u64;
+    let mut w15_last_user_rip = 0u64;
+    // Post-userspace kernel-churn bound: once ring-3 has run, a long
+    // run of kernel-RIP exits with no further userspace is a kernel
+    // monopolizing (the panic/serial-flush spin -- it alternates
+    // RIPs so the tight-loop bound can't see it). 8192 is far above
+    // any legit post-init kernel burst at this guest's serial rate.
+    let mut w15_post_streak = 0u64;
+    // W15 (exception-delivery): the delivery census -- one deep
+    // forensic dump at the first armed exception exit past the
+    // userspace crossing, then a compact per-delivery line for the
+    // first 16 (vector, exiting rip/rsp, live CPL out of CS.ar).
+    let mut w15_exc_dumped = false;
+    let mut w15_exc_lines = 0u64;
     // W8 (sparse-init-null): the 8254 ch2 counter the guest's
     // `pit_calibrate_tsc` polls — one tick per serviced exit at the
     // service-latency rate (see `Pit2`).
@@ -2925,6 +3524,9 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w11_mmio_logs = 0u64;
     let mut w11_undecoded = 0u64;
     let mut w11_injects = 0u64;
+    // W15 (exception-delivery): the bounded HPET program trace
+    // inside `w11_mmio_service` (counter-window accesses skipped).
+    let mut w15_hpet_log = 0u64;
     // W13 (uart16550-rx): the COM1 register file -- RBR drain /
     // LSR.DR+OE / IER gating / IIR INT-ID decode / the INTR line
     // (OUT2-gated) that edge-syncs onto IO-APIC pin 4, plus the
@@ -2963,6 +3565,14 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     const W14_SCRIPT: &[u8] = b"echo w14-probe\ncat /sys/block/vda/size\ndd if=/dev/vda bs=1 skip=510 count=2|od -A n -t x1\necho w14dd|dd of=/dev/vda bs=512 seek=9 count=1 conv=sync,fsync\ndd if=/dev/vda bs=512 skip=9 count=1|od -A n -t x1|head -1\nsync\necho w14-done\n";
     let mut w14_script_off = 0usize;
 
+    // W15 (exception-delivery): arm the kick watchdog BEFORE the run
+    // loop so a no-exit guest spin still surfaces samples. Failure is
+    // non-fatal -- the leg runs without it exactly like the sibling did.
+    if w15_watchdog_spawn(&mut cur, vcpu_cptr) {
+        print("[vmm_smoke] w15 watchdog armed\n");
+    } else {
+        print("[vmm_smoke] w15 watchdog spawn refused\n");
+    }
     while exits < con::MAX_CONSUMER_EXITS {
         let mut exit = 0u64;
         let mut p0 = 0u64;
@@ -2985,6 +3595,85 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                 }
                 exits += 1;
                 pit2.tick();
+                // W15 (exception-delivery): progress heartbeat --
+                // every 65536 exits name the live RIP/RSP/CS so a
+                // guest wedged mid-boot shows WHERE it spins (the
+                // halt census only fires on halt exits; a jiffies-
+                // dead busy-wait exits never).
+                if (exits & 0xFFFF) == 0 {
+                    let rip_h = vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP).unwrap_or(0);
+                    let rsp_h = vcpu_reg_read(vcpu_cptr, VCPU_REG_RSP).unwrap_or(0);
+                    let cs_h = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CS_SEL).unwrap_or(0);
+                    print("[vmm_smoke] w15 beat @exit=");
+                    print_u64(exits);
+                    print(" rip=");
+                    print_hex(rip_h);
+                    print(" rsp=");
+                    print_hex(rsp_h);
+                    print(" cs=");
+                    print_hex(cs_h);
+                    print("\n");
+                }
+                // W15 (init-runs): classify the exit's guest RIP --
+                // kernel-high gates the userspace count (see the
+                // census decls); the init band is the ELF's own
+                // PT_LOAD extent; post-userspace kernel streaks
+                // bound the panic spin the tight-loop bound can't
+                // see (it alternates RIPs).
+                {
+                    let rip15 = vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP).unwrap_or(0);
+                    if rip15 >= 0xFFFF_8000_0000_0000 {
+                        w15_kernel_hi = true;
+                        if w15_first_user_rip != u64::MAX {
+                            w15_post_streak += 1;
+                            if w15_post_streak >= 8192 {
+                                print("[vmm_smoke] w15 post-userspace bound: ");
+                                print_u64(w15_post_streak);
+                                print(" kernel exits, last user rip=");
+                                print_hex(w15_last_user_rip);
+                                print("\n");
+                                w15_pid1_census(&gmap, vcpu_cptr);
+                                break;
+                            }
+                        }
+                    } else if w15_kernel_hi {
+                        w15_post_streak = 0;
+                        w15_user_exits += 1;
+                        if w15_first_user_rip == u64::MAX {
+                            w15_first_user_rip = rip15;
+                            w15_first_user_exit = exits;
+                            print("[vmm_smoke] w15 userspace: rip=");
+                            print_hex(rip15);
+                            print(" @exit=");
+                            print_u64(exits);
+                            // W15 (exception-delivery): the crossing's
+                            // own privilege state -- a low RIP is only
+                            // ring-3 evidence when CS.ar's DPL is 3;
+                            // selector+AR travel with the print so the
+                            // delivery-inputs read at the first armed
+                            // exit can be compared (the #DF forensics
+                            // show what the DELIVERY saw; this shows
+                            // what the RUN carried).
+                            let cs15 = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CS_SEL).unwrap_or(0);
+                            let ar15 = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CS_AR).unwrap_or(0);
+                            let ss15 = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_SS_SEL).unwrap_or(0);
+                            let sar15 = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_SS_AR).unwrap_or(0);
+                            print(" cs=");
+                            print_hex(cs15);
+                            print("/");
+                            print_hex(ar15);
+                            print(" ss=");
+                            print_hex(ss15);
+                            print("/");
+                            print_hex(sar15);
+                            print("\n");
+                        }
+                        w15_last_user_rip = rip15;
+                        if (0x40_0000..0x4B_6000).contains(&rip15) {
+                            w15_init_exits += 1;
+                        }
+                    }
+                }
                 // W10: the guest declined x2APIC ("IRQ remapping
                 // doesn't support X2APIC mode") and programs the
                 // LAPIC through the 0xFEE0_0000 MMIO stub page —
@@ -4157,6 +4846,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 &mut ioapic,
                                 &mut w11_mmio_logs,
                                 &mut w11_undecoded,
+                                &mut w15_hpet_log,
                             );
                             if serviced {
                                 ept_repeat_gpa = u64::MAX;
@@ -4500,6 +5190,20 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             print("[vmm_smoke] w9 halt loop bound: ");
                             print_u64(halt_streak);
                             print(" consecutive halt-class exits\n");
+                            // W15 (init-runs): pid-1's park state at
+                            // the bound -- the blocked stack names
+                            // the site; the stack-top pt_regs carries
+                            // the userspace verdict either way.
+                            w15_pid1_census(&gmap, vcpu_cptr);
+                            // W15 (exception-delivery): the tick
+                            // sources at the park -- a hlt-idle
+                            // guest starved of jiffies names which
+                            // clock the guest armed and our model
+                            // never fired (lvtt/svr/tmict/tmcct,
+                            // ch0, hpet/rtc program, rte dump).
+                            w10_lapic_dump(&gmap, &lapic, &pit2);
+                            w15_tick_census(&pit, &rtc, &hpet, &ioapic);
+                            w15_lapic_stub_scan(&gmap);
                             break;
                         }
                         continue;
@@ -4529,6 +5233,34 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         // fatal fault names itself (the tight-loop
                         // bound then fires on the retry stream).
                         exc_samples += 1;
+                        // W15 (exception-delivery): the frontier
+                        // census -- the first armed exception exit
+                        // past the userspace crossing names every
+                        // input the ring-3 -> ring-0 delivery
+                        // consumed (live CPL, the TSS the stack
+                        // switch read, the gate decode); the compact
+                        // per-delivery line rides the first 16.
+                        if w15_first_user_rip != u64::MAX {
+                            if !w15_exc_dumped {
+                                w15_exc_dumped = true;
+                                w15_exc_forensics(&gmap, vcpu_cptr, p0 & 0xFF);
+                            }
+                            if w15_exc_lines < 16 {
+                                w15_exc_lines += 1;
+                                let rip_e = vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP).unwrap_or(0);
+                                let rsp_e = vcpu_reg_read(vcpu_cptr, VCPU_REG_RSP).unwrap_or(0);
+                                let cs_a = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CS_AR).unwrap_or(0);
+                                print("[vmm_smoke] w15 excd v=");
+                                print_hex(p0 & 0xFF);
+                                print(" rip=");
+                                print_hex(rip_e);
+                                print(" rsp=");
+                                print_hex(rsp_e);
+                                print(" cpl=");
+                                print_u64((cs_a >> 5) & 3);
+                                print("\n");
+                            }
+                        }
                         if exc_samples <= 64 {
                             let rip = vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP).unwrap_or(0);
                             print("[vmm_smoke] w4 exception vector=");
@@ -4645,7 +5377,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             break;
                         }
                     }
-                    VCPU_RUN_EXIT_TIMER => {
+                    VCPU_RUN_EXIT_TIMER | VCPU_RUN_EXIT_KICK => {
                         // W9 (native-halt-console): each preemption-timer
                         // expiry is one guest-RIP sample. A running guest
                         // keeps landing on new text; a parked one recurs
@@ -4935,6 +5667,24 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(u64::from(mt.illegal));
     print(" parked=");
     print_u64(u64::from(mt.parked));
+    print("\n");
+    // W15 (init-runs): the frontier tail -- kernel-high seen?
+    // userspace/init exits? first/last user RIP. `first_rip` stays
+    // u64::MAX when no ring-3 exit ever landed.
+    print("[vmm_smoke] w15 done: kernel_hi=");
+    print_u64(w15_kernel_hi as u64);
+    print(" user_exits=");
+    print_u64(w15_user_exits);
+    print(" init_exits=");
+    print_u64(w15_init_exits);
+    print(" first_rip=");
+    print_hex(w15_first_user_rip);
+    print(" @exit=");
+    print_u64(w15_first_user_exit);
+    print(" last_rip=");
+    print_hex(w15_last_user_rip);
+    print(" exc_lines=");
+    print_u64(w15_exc_lines);
     print("\n");
 
     // ── 8. Teardown — revoke the cap-dense windows so the §9 destroy

@@ -2462,9 +2462,20 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // + DDENV), band 3888..3977 inside the same fence headroom
         // (3977..4096; the echo leg's rodata lands inside the page
         // the merge-corr aim already provisioned).
+        // Re-aim (w15-exception-delivery): the userspace-frontier
+        // census + pid-1 probe + the delivery-inputs forensic dump
+        // grew the union ELF two PT_LOAD pages -- re-measured
+        // demand on the built union ELF: 91 (82 PT_LOAD + 8 stack
+        // + DDENV), band 3888..3979 inside the same fence headroom
+        // (3979..4096).
+        // Re-aim (w15-exception-delivery watchdog): the kick-watchdog
+        // twin + timed-recv grew the union ELF one more PT_LOAD page
+        // -- re-measured demand on the built union ELF: 92 (83
+        // PT_LOAD + 8 stack + DDENV), band 3888..3980 inside the
+        // same fence headroom (3980..4096).
         stage_span: SlotSpan {
             base: 3888,
-            limit: 3977,
+            limit: 3980,
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,
