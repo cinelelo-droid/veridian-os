@@ -29,8 +29,8 @@ mod tests {
     use crate::dma_domain::DmaDomainError;
     use crate::iommu::intel_caps::VtdUnitCaps;
     use crate::iommu::{
-        DmaDomain, DmaDomainId, DmaDomainState, DmaPerms, FlMapping, Gpa, Gva,
-        IommuBackendKind, IommuError, IommuManager, IommuUnit,
+        DmaDomain, DmaDomainId, DmaDomainState, DmaPerms, FlMapping, Gpa, Gva, IommuBackendKind,
+        IommuError, IommuManager, IommuUnit,
     };
     use crate::mm::address::PhysAddr;
     use crate::mm::vmm;
@@ -56,8 +56,7 @@ mod tests {
     const CONTRACT_MD: &str = "docs/ring0/R0_E1_RING3_ABI_CONTRACT.md";
     const TCB_MD: &str = "docs/ring0/R0_14_TCB_STATEMENT.md";
     const LANE_DOC: &str = "docs/tracku/W9_IOMMU_NESTED_SHADOW.md";
-    const SIDECAR: &str =
-        "kernel/logs/solo-integration/w9-iommu-nested-shadow.cmd.txt";
+    const SIDECAR: &str = "kernel/logs/solo-integration/w9-iommu-nested-shadow.cmd.txt";
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
     const LIB: &str = "kernel/tests/r01a-host/src/lib.rs";
     const MANIFEST: &str = "conformance/abi-freeze-1.0.manifest.txt";
@@ -140,11 +139,7 @@ mod tests {
         2 | (slot << 6)
     }
 
-    fn model_vm_family(
-        space: &mut CapabilitySpace,
-        root: u64,
-        destination: u64,
-    ) -> (u64, u64) {
+    fn model_vm_family(space: &mut CapabilitySpace, root: u64, destination: u64) -> (u64, u64) {
         space
             .test_install_authority_cap(
                 crate::cnode_h(&*space, root),
@@ -259,12 +254,7 @@ mod tests {
     /// Register `bdf` as a VirtioDevice and install its READ cap into
     /// `destination` slot `slot` — the `SYS_DMA_ATTACH_DEVICE`@64
     /// selector convention the w6/w7 pin family carries.
-    fn device_cap(
-        space: &mut CapabilitySpace,
-        destination: u64,
-        slot: u64,
-        bdf: Bdf,
-    ) -> u64 {
+    fn device_cap(space: &mut CapabilitySpace, destination: u64, slot: u64, bdf: Bdf) -> u64 {
         let mut dev = create_mock_device();
         dev.bdf = bdf;
         let handle = register_device(
@@ -309,10 +299,8 @@ mod tests {
     fn covering_unit(nested: bool) -> IommuUnit {
         let mut unit = IommuUnit::new(IommuBackendKind::IntelVtd, 0, 0xFED9_0000, false);
         unit.add_scope_device(DEV_BDF);
-        unit.intel_caps = crate::iommu::intel_caps::probe(
-            UNIT_CAP,
-            if nested { ECAP_NESTED } else { ECAP_BASE },
-        );
+        unit.intel_caps =
+            crate::iommu::intel_caps::probe(UNIT_CAP, if nested { ECAP_NESTED } else { ECAP_BASE });
         unit
     }
 
@@ -333,12 +321,12 @@ mod tests {
     #[test]
     fn tracker_census() {
         let ledger = read_anchor(TRACKER);
-        let rows = ledger
-            .lines()
-            .filter(|line| line.starts_with("| "))
-            .count();
+        let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */, /* Re-aim (w9-iommu-nested-shadow): +1 lane END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */
+            /* Re-aim (w9-iommu-nested-shadow): +1 lane END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
             "TRACK-U `| ` census drifted (+1: this lane's END row)"
         );
         let last_row = ledger
@@ -346,9 +334,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .last()
             .expect("Track U row");
-        assert!(
-            last_row.starts_with("| w9-iommu-nested-shadow |") || successor_admits(last_row)
-        );
+        assert!(last_row.starts_with("| w9-iommu-nested-shadow |") || successor_admits(last_row));
     }
 
     /// (b) The `map_fl` gate battery on a local manager — `map_iova`'s
@@ -359,7 +345,10 @@ mod tests {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let _f = FlFixture::setup();
         let did = DmaDomainId(1);
-        let rw = DmaPerms { read: true, write: true };
+        let rw = DmaPerms {
+            read: true,
+            write: true,
+        };
 
         // Bounds — unaligned gva refuses before any state consult.
         let mut manager = IommuManager::new();
@@ -412,10 +401,9 @@ mod tests {
 
         // Bound authority covering the span — the record plants.
         use crate::platform::broker::authority::{
-            DmaBufferKind, DmaDomainAuthority, DmaDomainGeneration,
-            DmaDomainId as BrokerDomainId, DmaDomainToken, DmaPermissions,
-            DeviceAttachmentGeneration, DeviceAttachmentId, DeviceAttachmentToken,
-            DeviceIdentity, MemoryDomainId,
+            DeviceAttachmentGeneration, DeviceAttachmentId, DeviceAttachmentToken, DeviceIdentity,
+            DmaBufferKind, DmaDomainAuthority, DmaDomainGeneration, DmaDomainId as BrokerDomainId,
+            DmaDomainToken, DmaPermissions, MemoryDomainId,
         };
         let domain_token = DmaDomainToken::new(
             BrokerDomainId::new(u64::from(did.0)).expect("nonzero domain id"),
@@ -439,7 +427,10 @@ mod tests {
             .add_range(
                 GPA_BASE,
                 5 * 4096,
-                DmaPermissions { read: true, write: true },
+                DmaPermissions {
+                    read: true,
+                    write: true,
+                },
                 DmaBufferKind::Pinned,
             )
             .expect("authority range");
@@ -559,7 +550,10 @@ mod tests {
                 gva: Gva(USER_VA),
                 gpa: Gpa(GPA_BASE),
                 len: 4096,
-                perms: DmaPerms { read: true, write: false },
+                perms: DmaPerms {
+                    read: true,
+                    write: false
+                },
             }
         );
 
@@ -569,7 +563,10 @@ mod tests {
             space.sharedframe_dma_program(root_h, sf_cptr, dev_cptr, 0),
             Ok(1)
         );
-        assert_eq!(crate::iommu::test_fl_mappings(DmaDomainId(BOUND_DID)).len(), 1);
+        assert_eq!(
+            crate::iommu::test_fl_mappings(DmaDomainId(BOUND_DID)).len(),
+            1
+        );
     }
 
     /// (c′) Coverage without the first-level arm takes the
@@ -603,7 +600,10 @@ mod tests {
                 Gva(USER_VA),
                 Gpa(GPA_BASE),
                 4096,
-                DmaPerms { read: true, write: false },
+                DmaPerms {
+                    read: true,
+                    write: false
+                },
             ),
             Err(IommuError::UnsupportedIommu)
         ));
@@ -650,12 +650,12 @@ mod tests {
         space
             .sharedframe_map(root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), USER_VA, 0, 0)
             .expect("install");
-        assert_eq!(crate::iommu::test_fl_mappings(DmaDomainId(BOUND_DID)).len(), 1);
-
         assert_eq!(
-            space.sharedframe_dma_unbind(root_h, sf_cptr, 0, 0),
-            Ok(1)
+            crate::iommu::test_fl_mappings(DmaDomainId(BOUND_DID)).len(),
+            1
         );
+
+        assert_eq!(space.sharedframe_dma_unbind(root_h, sf_cptr, 0, 0), Ok(1));
         assert!(crate::iommu::test_fl_mappings(DmaDomainId(BOUND_DID)).is_empty());
         assert_eq!(
             space
@@ -692,16 +692,15 @@ mod tests {
         space
             .sharedframe_map(root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), USER_VA, 0, 0)
             .expect("install");
-        assert_eq!(crate::iommu::test_fl_mappings(DmaDomainId(BOUND_DID)).len(), 1);
+        assert_eq!(
+            crate::iommu::test_fl_mappings(DmaDomainId(BOUND_DID)).len(),
+            1
+        );
 
         assert_eq!(space.sharedframe_unmap(root_h, sf_cptr), Ok(1));
         assert!(crate::iommu::test_fl_mappings(DmaDomainId(BOUND_DID)).is_empty());
         assert_eq!(space.frame_object(frame_id).unwrap().dma_ref_count(), 0);
-        assert!(space
-            .dma_domain_object(dom_id)
-            .unwrap()
-            .mappings
-            .is_empty());
+        assert!(space.dma_domain_object(dom_id).unwrap().mappings.is_empty());
     }
 
     /// (d3) A protect narrow re-plants the FL twin at the narrowed
@@ -739,7 +738,13 @@ mod tests {
             .expect("writable install");
         let fl = crate::iommu::test_fl_mappings(DmaDomainId(BOUND_DID));
         assert_eq!(fl.len(), 1);
-        assert_eq!(fl[0].perms, DmaPerms { read: true, write: true });
+        assert_eq!(
+            fl[0].perms,
+            DmaPerms {
+                read: true,
+                write: true
+            }
+        );
 
         assert_eq!(
             space.sharedframe_protect(root_h, sf_cptr, GPA_BASE, 0),
@@ -753,7 +758,10 @@ mod tests {
                 gva: Gva(USER_VA),
                 gpa: Gpa(GPA_BASE),
                 len: 4096,
-                perms: DmaPerms { read: true, write: false },
+                perms: DmaPerms {
+                    read: true,
+                    write: false
+                },
             }
         );
     }
@@ -773,8 +781,7 @@ mod tests {
             let (_gmem_id, gmem_cptr) = model_vm_family(&mut space, root, destination);
             backed_gmem_pages(&mut space, root, gmem_cptr, 10, 5);
             let root_h = crate::cnode_h(&*space, root);
-            let (sf_id, sf_cptr) =
-                derived_window(&mut space, root, destination, gmem_cptr, 9, 5);
+            let (sf_id, sf_cptr) = derived_window(&mut space, root, destination, gmem_cptr, 9, 5);
             let (dom_id, dom_cptr, _dh) = minted_domain(&mut space, root, destination, 10);
             space
                 .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0)
@@ -790,7 +797,10 @@ mod tests {
                     Gva(0x2000 + page * 0x1000),
                     Gpa(GPA_BASE + page * 0x1000),
                     4096,
-                    DmaPerms { read: true, write: false },
+                    DmaPerms {
+                        read: true,
+                        write: false,
+                    },
                 )
                 .expect("pre-fill");
             }
@@ -799,14 +809,7 @@ mod tests {
                 .expect("program");
             vmm::register_vspace(PhysAddr::new(VSPACE_ROOT), root_h);
             assert!(matches!(
-                space.sharedframe_map(
-                    root_h,
-                    sf_cptr,
-                    PhysAddr::new(VSPACE_ROOT),
-                    USER_VA,
-                    4,
-                    0
-                ),
+                space.sharedframe_map(root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), USER_VA, 4, 0),
                 Err(VmmError::InvalidMapping(_))
             ));
             assert_eq!(space.test_sharedframe_install_count(sf_id), 0);
@@ -814,11 +817,7 @@ mod tests {
                 crate::iommu::test_fl_mappings(DmaDomainId(BOUND_DID)).len(),
                 4
             );
-            assert!(space
-                .dma_domain_object(dom_id)
-                .unwrap()
-                .mappings
-                .is_empty());
+            assert!(space.dma_domain_object(dom_id).unwrap().mappings.is_empty());
         }
 
         // Authority gap: the bound authority covers the first window
@@ -830,8 +829,7 @@ mod tests {
             let (_gmem_id, gmem_cptr) = model_vm_family(&mut space, root, destination);
             backed_gmem_pages(&mut space, root, gmem_cptr, 10, 2);
             let root_h = crate::cnode_h(&*space, root);
-            let (sf_id, sf_cptr) =
-                derived_window(&mut space, root, destination, gmem_cptr, 9, 2);
+            let (sf_id, sf_cptr) = derived_window(&mut space, root, destination, gmem_cptr, 9, 2);
             let (dom_id, dom_cptr, _dh) = minted_domain(&mut space, root, destination, 10);
             space
                 .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0)
@@ -847,16 +845,12 @@ mod tests {
             space
                 .sharedframe_map(root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), USER_VA, 0, 0)
                 .expect("first-page install");
-            assert_eq!(crate::iommu::test_fl_mappings(DmaDomainId(BOUND_DID)).len(), 1);
+            assert_eq!(
+                crate::iommu::test_fl_mappings(DmaDomainId(BOUND_DID)).len(),
+                1
+            );
             assert!(matches!(
-                space.sharedframe_map(
-                    root_h,
-                    sf_cptr,
-                    PhysAddr::new(VSPACE_ROOT),
-                    USER_VA2,
-                    1,
-                    0
-                ),
+                space.sharedframe_map(root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), USER_VA2, 1, 0),
                 Err(VmmError::InvalidMapping(_))
             ));
             assert_eq!(space.test_sharedframe_install_count(sf_id), 1);
@@ -944,10 +938,7 @@ mod tests {
             assert!(contract.contains(needle), "contract missing {needle}");
         }
         let tcb = read_anchor(TCB_MD);
-        for needle in [
-            "16,660",
-            "155,935",
-        ] {
+        for needle in ["16,660", "155,935"] {
             assert!(tcb.contains(needle), "R0_14 census missing {needle}");
         }
         let lib = read_anchor(LIB);
@@ -956,9 +947,7 @@ mod tests {
             .filter(|line| line.trim_start().starts_with("pub mod "))
             .last()
             .unwrap();
-        assert!(
-            last_mod == "pub mod r_w9_iommu_nested_shadow;" || successor_admits(last_mod)
-        );
+        assert!(last_mod == "pub mod r_w9_iommu_nested_shadow;" || successor_admits(last_mod));
         let sidecar = read_anchor(SIDECAR);
         for needle in ["BASE:", "BRANCH: impl/w9-iommu-nested-shadow", "GATES:"] {
             assert!(sidecar.contains(needle), "missing sidecar field {needle}");

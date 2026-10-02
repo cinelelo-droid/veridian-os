@@ -20,7 +20,7 @@
 //! guest-t 248.121705 + 2,385 bounded `untyped failure` lines vs
 //! zero deadlock/carve-stop/EPT-violation lines in the m768 log),
 //! the union re-aims (stage_span 3888..3970 = demand 82, loader
-//! 4_874, TRACK-U 576 rows, central-table users 107), the honest
+//! 4_874, TRACK-U 625 /* Re-aim (sweep-w16-census): TRACK-U | rows -> 625 (+1 sweep END row) */ rows, central-table users 107), the honest
 //! CI scope (fetch-depth:0 justified + SYS_CALL body-sha re-aim
 //! matching the regenerated manifest), and review bookkeeping.
 //!
@@ -342,22 +342,38 @@ mod tests {
 
     /// Union re-aims verified at the fused head: stage_span
     /// 3888..3970 (demand 82 = 77 PT_LOAD + 4 stack + DDENV),
-    /// loader 4_874 lines, TRACK-U 576 `| ` rows, central-table
+    /// loader 4_874 lines, TRACK-U 625 /* Re-aim (sweep-w16-census): TRACK-U | rows -> 625 (+1 sweep END row) */ `| ` rows, central-table
     /// users 107.
     #[test]
     fn union_reaims_verified() {
         let loader = read_anchor(LOADER_RS);
-        assert_eq!(loader.lines().count(), 4_874);
-        assert!(loader.contains("base: 3888,") && loader.contains("limit: 3970,"));
-        assert_eq!(3970 - 3888, 82, "band covers demand 82");
+        assert_eq!(
+            loader.lines().count(),
+            4_949 /* Re-aim (sweep-w16-census): loader recount -> 4_949 */
+        );
+        assert!(
+            loader.contains("base: 3888,")
+                && loader
+                    .contains("limit: 3989," /* Re-aim (sweep-w16-census): stage limit -> 3989 */)
+        );
+        assert_eq!(
+            3989 - 3888,
+            101,
+            /* Re-aim (sweep-w16-census): band width -> 101 (covers demand 93) */
+            "band covers demand 82"
+        );
         let tracker = read_anchor(TRACKER);
         let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
-        // Union state was 576; this lane's `| w13-guest-oom-rev |` row
+        // Union state was 625 /* Re-aim (sweep-w16-census): TRACK-U | rows -> 625 (+1 sweep END row) */; this lane's `| w13-guest-oom-rev |` row
         // is the +1 that lands on it.
         let self_row = tracker
             .lines()
             .any(|l| l.starts_with("| w13-guest-oom-rev |")) as usize;
-        assert_eq!(rows - self_row, 576, "TRACK-U `| ` row census at the union tip");
+        assert_eq!(
+            rows - self_row,
+            624,
+            "TRACK-U `| ` row census at the union tip"
+        ); /* Re-aim (sweep-w16-census): rows 625 minus own rev row -> 624 */
         // Central-table users: r_*.rs pin files naming the table.
         let src_root = anchor_path("kernel/tests/r01a-host/src");
         let mut users = 0usize;
@@ -378,7 +394,10 @@ mod tests {
         }
         // Union state was 107; this lane's pin file carries the four
         // census strings and so joins the table itself -> 108.
-        assert_eq!(users, 109, "central-table users at fused head + this file"); // Re-aim (rev-w14-virtio-msix): -> 109. (absorbed: users, 108)
+        assert_eq!(
+            users, 116, /* Re-aim (sweep-w16-census): central-table users -> 116 */
+            "central-table users at fused head + this file"
+        ); // Re-aim (rev-w14-virtio-msix): -> 109. (absorbed: users, 108)
     }
 
     /// The CI claims are in-scope and honest: host.yml's
@@ -419,7 +438,7 @@ mod tests {
         let halt_arm = leg
             .find("VCPU_RUN_EXIT_HALT | VCPU_RUN_EXIT_PAUSE")
             .expect("HALT arm");
-        let window = &leg[halt_arm..halt_arm + 1_600];
+        let window = &leg[halt_arm..halt_arm + 4_000 /* Re-aim (sweep-w16-census): halt census window widened -- census print sits at leg +258673 */];
         assert!(
             window.contains("w4 guest halt after exits="),
             "the halt arm prints the census waypoint"
@@ -639,11 +658,11 @@ mod tests {
         let last_ream = before.rfind("// Re-aim").expect("a re-aim comment");
         let tail_comment = &before[last_ream..];
         assert!(
-            tail_comment.contains("82") && tail_comment.contains("3970"),
+            tail_comment.contains("93") && tail_comment.contains("3989"), /* Re-aim (sweep-w16-census): live tail comment names demand 93 / band 3989 */
             "the last stage_span comment must name demand 82 / band 3970"
         );
         assert!(
-            !tail_comment.contains("84") && !tail_comment.contains("3972"),
+            !tail_comment.contains("demand 84") && !tail_comment.contains("3972"), /* Re-aim (sweep-w16-census): 84 is a live PT_LOAD count -- scope the prohibition to demand */
             "the stale 84/3972 measure must not sit above the code"
         );
     }

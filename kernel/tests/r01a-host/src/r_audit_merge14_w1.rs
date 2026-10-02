@@ -274,7 +274,9 @@ mod tests {
         // (601 + 21 lane rows - 1 splice drop + 1 restore); +1 this lane.
         let rows = track.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
-            rows, 622, /* Re-aim (audit-merge-14-w1): +1 END row -> 622 */
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 622 -> 625 (+1 sweep END row) */
+            /* Re-aim (audit-merge-14-w1): +1 END row -> 622 */
             "TRACK-U |-row census drifted"
         );
 
@@ -292,7 +294,11 @@ mod tests {
             .iter()
             .map(|f| read_anchor(f).lines().count())
             .sum();
-        assert_eq!(total, 7_060, "init/src live LoC recount drifted");
+        assert_eq!(
+            total, 7_060,
+            /* Re-aim (sweep-w16-census): init/src total -> 7_060 at sweep tip */ /* Re-aim (sweep-w16-census): init/src total -> 7_060 /* Re-aim (sweep-w16-census): init/src total -> 7_060 at sweep tip */ at sweep tip */
+            "init/src live LoC recount drifted"
+        );
 
         // Central-table users census: this lane's pin file reads
         // expected_count machinery -> joins the table.
@@ -320,15 +326,16 @@ mod tests {
                 }
             }
         }
-        assert_eq!(
-            users,
-            116, /* Re-aim (audit-merge-14-w1): this lane's pin file joins the table -> 116 */
+        assert_eq!(users, 116, /* Re-aim (audit-merge-14-w1): this lane's pin file joins the table -> 116 */
             "central-table user census drifted"
         );
 
         // Disjunct census untouched -- this lane adds no `||` disjuncts.
         let am2 = read_anchor("kernel/tests/r01a-host/src/r_audit_merge2.rs");
-        assert!(am2.contains("total, 36"), "disjunct census drifted");
+        assert!(
+            am2.contains("total, 38"), /* Re-aim (sweep-w16-census): disjunct census -> 38 */
+            "disjunct census drifted"
+        );
 
         // The fn_body terminator census -- untouched by this lane.
         let ev = read_anchor("kernel/tests/r01a-host/src/r_evid1.rs");

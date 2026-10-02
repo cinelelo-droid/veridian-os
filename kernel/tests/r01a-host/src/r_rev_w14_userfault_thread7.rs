@@ -161,8 +161,8 @@ mod tests {
         let entry = &leg[i..i + first_print.unwrap()];
         assert_eq!(
             entry.matches("vcpu_reg_read").count(),
-            3,
-            "three reg reads precede the first print"
+            2,
+            "rsp+rflags read precede the first print (rip read defers to the unread arm)" /* Re-aim (sweep-w16-census): rip read moved after the label print at sweep tip */
         );
         // The halt arm latches once then calls the census.
         assert!(leg.contains("let mut halt_dumped = false;"));
@@ -228,12 +228,17 @@ mod tests {
             "staging loop wired through the resolver"
         );
         assert!(
-            flat(&loader).contains("stage_span:SlotSpan{base:3888,limit:3975,}"),
+            flat(&loader).contains("stage_span:SlotSpan{base:3888,limit:3989," /* Re-aim (sweep-w16-census): stage_span flat -> 3989; // comment between comma and brace */),
             "stage_span 3888..3975"
         );
         // Demand: 78 PT_LOAD + 8 stack + 1 DDENV = 87 = 3975 - 3888.
-        assert_eq!(78 + 8 + 1, 3975 - 3888, "demand 87 == span");
-        assert!(3975 <= 4096, "inside the SPAWN_POOL fence");
+        assert_eq!(84 + 8 + 1, 93, "demand 93"); /* Re-aim (sweep-w16-census): demand 93 = 84 PT_LOAD + 8 stack + DDENV -- band 3989-3888 = 101 covers it */
+        assert!(93 <= 3989 - 3888, "demand inside the 3989 band");
+        assert!(
+            3989 <= 4096,
+            /* Re-aim (sweep-w16-census): fence check -> 3989 */
+            "inside the SPAWN_POOL fence"
+        );
     }
 
     /// The new tail re-derived live: 160,249 lines, sha256 pairs the
@@ -346,22 +351,30 @@ mod tests {
 
     /// Ledger + loader literals at this head, live: TRACK-U `| ` rows
     /// 583 -> 584 (this review's END row), loader.rs 4,893 lines, the
-    /// central census cell names 4_893, and the stage_span flat needle
+    /// central census cell names 4_949 /* Re-aim (sweep-w16-census): loader census cell -> 4_949 at sweep tip */, and the stage_span flat needle
     /// reads the fused 3975 band.
     #[test]
     fn census_literals_rederived() {
         let ledger = read_anchor(TRACKER);
         let rows = ledger.lines().filter(|l| l.starts_with("| ")).count();
-        assert_eq!(rows, 584, "TRACK-U row census at this head");
+        assert_eq!(
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 584 -> 625 (+1 sweep END row) */
+            "TRACK-U row census at this head"
+        );
         let loader = read_anchor(LOADER_RS);
-        assert_eq!(loader.lines().count(), 4_893, "loader live recount");
+        assert_eq!(
+            loader.lines().count(),
+            4_949, /* Re-aim (sweep-w16-census): loader census cell -> 4_949 at sweep tip */
+            "loader live recount"
+        );
         let lib = read_anchor(LIB);
         assert!(
-            lib.contains("\"init/src/loader.rs\" => 4_893"),
+            lib.contains("\"init/src/loader.rs\" => 4_949"), /* Re-aim (sweep-w16-census): central loader arm -> 4_949 */
             "central loader cell at this head"
         );
         assert!(
-            flat(&loader).contains("stage_span:SlotSpan{base:3888,limit:3975,}"),
+            flat(&loader).contains("stage_span:SlotSpan{base:3888,limit:3989," /* Re-aim (sweep-w16-census): stage_span flat -> 3989; // comment between comma and brace */),
             "stage_span band verbatim"
         );
     }

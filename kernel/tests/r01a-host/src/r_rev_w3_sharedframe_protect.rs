@@ -52,7 +52,7 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::cap::capability::{Capability, CapRights, CapType};
+    use crate::cap::capability::{CapRights, CapType, Capability};
     use crate::cap::cdt::CDT;
     use crate::cap::space::CapabilitySpace;
     use crate::mm::address::{PhysAddr, VirtAddr};
@@ -123,11 +123,7 @@ mod tests {
         2 | (slot << 6)
     }
 
-    fn model_vm_family(
-        space: &mut CapabilitySpace,
-        root: u64,
-        destination: u64,
-    ) -> (u64, u64) {
+    fn model_vm_family(space: &mut CapabilitySpace, root: u64, destination: u64) -> (u64, u64) {
         space
             .test_install_authority_cap(
                 crate::cnode_h(&*space, root),
@@ -187,22 +183,11 @@ mod tests {
 
     /// The same wired-up fixture every leg needs: sf at destination
     /// slot 9 over a one-page backed gmem window at `GPA_BASE`.
-    fn wired_window(
-        space: &mut CapabilitySpace,
-        root: u64,
-        destination: u64,
-    ) -> (u64, u64) {
+    fn wired_window(space: &mut CapabilitySpace, root: u64, destination: u64) -> (u64, u64) {
         let (_gmem_id, gmem_cptr) = model_vm_family(space, root, destination);
         backed_gmem(space, root, gmem_cptr);
         space
-            .sharedframe_derive(
-                crate::cnode_h(&*space, root),
-                gmem_cptr,
-                2,
-                9,
-                GPA_BASE,
-                1,
-            )
+            .sharedframe_derive(crate::cnode_h(&*space, root), gmem_cptr, 2, 9, GPA_BASE, 1)
             .expect("derive");
         let sf_id = space.test_slot_cap(destination, 9).unwrap().object_ref;
         (sf_id, dest_cptr(9))
@@ -216,11 +201,12 @@ mod tests {
     #[test]
     fn tracker_census_and_ledger_row() {
         let ledger = read_anchor(TRACKER);
-        let rows = ledger
-            .lines()
-            .filter(|line| line.starts_with("| "))
-            .count();
-        assert_eq!(rows, 576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (corr-w3-sharedframe-protect): +1 corr END row */, /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — fused lane END rows incl. corr-ipc-fase1 */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* +1 END row over the lane head's 460 */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
+        assert_eq!(
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (corr-w3-sharedframe-protect): +1 corr END row */
+            /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — fused lane END rows incl. corr-ipc-fase1 */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* +1 END row over the lane head's 460 */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
             /* +1 END row over the lane head's 460 */
             "TRACK-U `| ` census drifted"
         );
@@ -230,8 +216,7 @@ mod tests {
             .last()
             .expect("Track U row");
         assert!(
-            last_row.starts_with("| rev-w3-sharedframe-protect |")
-                || successor_admits(last_row),
+            last_row.starts_with("| rev-w3-sharedframe-protect |") || successor_admits(last_row),
             "last ledger row is not this review's row or an admit"
         );
     }
@@ -251,8 +236,7 @@ mod tests {
             .last()
             .unwrap();
         assert!(
-            last_mod == "pub mod r_rev_w3_sharedframe_protect;"
-                || successor_admits(last_mod),
+            last_mod == "pub mod r_rev_w3_sharedframe_protect;" || successor_admits(last_mod),
             "last mod is not this review's decl or an admit"
         );
         for needle in [
@@ -298,12 +282,7 @@ mod tests {
             Err(VmmError::InvalidArgument(_))
         ));
         assert!(matches!(
-            space.sharedframe_protect(
-                root_h,
-                sf_cptr,
-                GPA_BASE,
-                crate::syscall::FRAME_MAP_EXEC,
-            ),
+            space.sharedframe_protect(root_h, sf_cptr, GPA_BASE, crate::syscall::FRAME_MAP_EXEC,),
             Err(VmmError::InvalidArgument(_))
         ));
         // A Frame cptr (not SharedFrame) refuses CapSpace.
@@ -316,22 +295,10 @@ mod tests {
         // refusal is total — leaf and BOTH records untouched.
         vmm::register_vspace(PhysAddr::new(VSPACE_ROOT), root_h);
         space
-            .sharedframe_map(
-                root_h,
-                sf_cptr,
-                PhysAddr::new(VSPACE_ROOT),
-                USER_VA,
-                0,
-                0,
-            )
+            .sharedframe_map(root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), USER_VA, 0, 0)
             .expect("ro install");
         assert!(matches!(
-            space.sharedframe_protect(
-                root_h,
-                sf_cptr,
-                GPA_BASE,
-                crate::syscall::FRAME_MAP_WRITE,
-            ),
+            space.sharedframe_protect(root_h, sf_cptr, GPA_BASE, crate::syscall::FRAME_MAP_WRITE,),
             Err(VmmError::InvalidArgument(_))
         ));
         assert_eq!(pte_flags(VSPACE_ROOT, USER_VA), Some(PTE_RO));
@@ -393,12 +360,7 @@ mod tests {
         // whole call refuses InvalidArgument — and the gate fires
         // BEFORE any mutation (neither leaf's flags moved).
         assert!(matches!(
-            space.sharedframe_protect(
-                root_h,
-                sf_cptr,
-                GPA_BASE,
-                crate::syscall::FRAME_MAP_WC,
-            ),
+            space.sharedframe_protect(root_h, sf_cptr, GPA_BASE, crate::syscall::FRAME_MAP_WC,),
             Err(VmmError::InvalidArgument(_))
         ));
         assert_eq!(pte_flags(VSPACE_ROOT, USER_VA), Some(PTE_RW));
@@ -537,7 +499,7 @@ mod tests {
                 USER_VA3,
                 0,
                 0, /* Re-aim (merge-w4-bzimage-consumer): narrowed bound is RO —
-                      a second WRITE install correctly refuses per A-D1-8 */
+                   a second WRITE install correctly refuses per A-D1-8 */
             )
             .expect("A second install root1");
         assert_eq!(space.test_sharedframe_install_count(sf_a_id), 3);
@@ -545,9 +507,7 @@ mod tests {
         pt.map_page(
             VirtAddr::new(USER_VA3),
             PhysAddr::new(FOREIGN_PHYS),
-            vmm::PageFlags::PRESENT
-                | vmm::PageFlags::USER
-                | vmm::PageFlags::NO_EXECUTE,
+            vmm::PageFlags::PRESENT | vmm::PageFlags::USER | vmm::PageFlags::NO_EXECUTE,
         )
         .expect("foreign rebind");
         assert_eq!(
@@ -680,9 +640,7 @@ mod tests {
         let r1 = read_anchor(R40_1);
         let r3 = read_anchor(R40_3);
         assert!(
-            !r2.contains("72/78/79")
-                && !r1.contains("72, 78, 79")
-                && !r3.contains("78/79"),
+            !r2.contains("72/78/79") && !r1.contains("72, 78, 79") && !r3.contains("78/79"),
             "F-W3SP-REV-3: reserved-typed narration still names the \
              armed row 78 (comment drift, needs corr)"
         );
@@ -774,8 +732,7 @@ mod tests {
         );
         let lv = read_anchor(LIBVERIDIAN_RS);
         assert!(
-            lv.contains("pub fn sharedframe_protect(")
-                && lv.contains("SYS_SHAREDFRAME_PROTECT"),
+            lv.contains("pub fn sharedframe_protect(") && lv.contains("SYS_SHAREDFRAME_PROTECT"),
             "libveridian lost the wrapper"
         );
     }

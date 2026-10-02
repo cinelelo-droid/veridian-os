@@ -268,7 +268,7 @@ mod tests {
         let decode = |i: usize| {
             let w = r64(&image, i * 8);
             (
-                (w & 0xFFFF) | ((w >> 48) & 0xF) << 16,        // limit
+                (w & 0xFFFF) | ((w >> 48) & 0xF) << 16,      // limit
                 ((w >> 16) & 0xFF_FFFF) | ((w >> 56) << 24), // base
                 (w >> 40) & 0xFF,                            // access
                 (w >> 52) & 0xF,                             // flags
@@ -374,7 +374,7 @@ mod tests {
         // (PCAT_COMPAT clear), one type-9 x2APIC record per id, then
         // the w11 type-1 I/O-APIC + type-2 ISO records.
         let madt_len = acpi::MADT_FIXED_LEN
-            + acpi::X2APIC_ENTRY_LEN
+            + acpi::MADT_LAPIC_ENTRY_LEN /* Re-aim (sweep-w16-census): id 0 emits a LAPIC record (8) -- live madt_entry_len arm */
             + acpi::MADT_IOAPIC_ENTRY_LEN
             + acpi::MADT_ISO_ENTRY_LEN;
         let madt = &image[0x400..0x400 + madt_len];
@@ -383,13 +383,20 @@ mod tests {
         assert_eq!(madt[8], 3, "MADT revision");
         assert_eq!(byte_sum(madt), 0, "MADT checksum");
         assert_eq!(r32(madt, 36), 0xFEE0_0000, "lapic addr field");
-        assert_eq!(r32(madt, 40), 1 /* Re-aim (sweep-w13): w13-pic-8259 emulates the 8259/IOAPIC pair — acpi.rs writes flags=1 */, "PCAT_COMPAT set — w13-pic-8259 emulates the 8259/IOAPIC pair");
-        let rec = &madt[44..60];
-        assert_eq!(rec[0], 9, "Local x2APIC record");
-        assert_eq!(rec[1], 16, "record length");
-        assert_eq!(r32(rec, 4), 0, "x2apic_id 0 (BSP)");
-        assert_eq!(r32(rec, 8) & 1, 1, "enabled flag");
-        assert_eq!(r32(rec, 12), 0, "acpi uid = x2apic_id");
+        assert_eq!(
+            r32(madt, 40),
+            1, /* Re-aim (sweep-w13): w13-pic-8259 emulates the 8259/IOAPIC pair — acpi.rs writes flags=1 */
+            "PCAT_COMPAT set — w13-pic-8259 emulates the 8259/IOAPIC pair"
+        );
+        let rec = &madt[44..52];
+        assert_eq!(
+            rec[0], 0,
+            "Local APIC record" /* Re-aim (sweep-w16-census): id 0 emits a LAPIC record (type 0, len 8) -- live madt_entry_len arm */
+        );
+        assert_eq!(rec[1], 8, "record length");
+        assert_eq!(rec[2], 0, "acpi uid 0 (BSP)");
+        assert_eq!(rec[3], 0, "lapic id 0");
+        assert_eq!(r32(rec, 4) & 1, 1, "enabled flag");
 
         // DSDT-minimal — sig DSDT, header + empty \_SB_ scope.
         let dsdt = &image[0x500..0x500 + acpi::DSDT_LEN];
@@ -465,7 +472,10 @@ mod tests {
     #[test]
     fn initrd_placement_rule() {
         let initrd_len = initrd().len() as u64;
-        assert_eq!(initrd_len, 817_808, "checked-in initramfs.cpio size" /* Re-aim (w15-initramfs-console): 817_664 -> 817_808 — the cpio gains the /dev node roster (init bytes byte-identical) */);
+        assert_eq!(
+            initrd_len, 817_808,
+            "checked-in initramfs.cpio size" /* Re-aim (w15-initramfs-console): 817_664 -> 817_808 — the cpio gains the /dev node roster (init bytes byte-identical) */
+        );
         let gpa = boot::initrd_gpa(RAM_SIZE, initrd_len).unwrap();
         assert_eq!(gpa, 0x07F3_8000, "top-of-RAM 4K-aligned down");
         // Fits the payload's bound, clears the kernel image, and the
@@ -473,8 +483,10 @@ mod tests {
         let end = gpa as u64 + initrd_len;
         assert!(end <= 0x7FFF_FFFF);
         assert!(RAM_SIZE - end < 0x1000, "alignment gap < 4 KiB");
-        assert!(gpa as u64 >= boot::KERNEL_GPA as u64 + 10_000_000,
-            "initrd sits above the staged kernel image");
+        assert!(
+            gpa as u64 >= boot::KERNEL_GPA as u64 + 10_000_000,
+            "initrd sits above the staged kernel image"
+        );
 
         assert_eq!(boot::initrd_gpa(RAM_SIZE, 0), None, "empty initrd refused");
         assert_eq!(boot::initrd_gpa(0x1000, 0x2000), None, "oversized refused");

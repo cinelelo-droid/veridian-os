@@ -54,13 +54,9 @@ mod tests {
     use crate::cap::capability::{CapRights, CapType, Capability};
     use crate::cap::cdt::CDT;
     use crate::cap::space::{CapabilitySpace, DepositCommitError};
-    use crate::ipc::buffer::{
-        test_clear_ipc_buffers, test_register_ipc_buffer, IpcBufferBinding,
-    };
+    use crate::ipc::buffer::{test_clear_ipc_buffers, test_register_ipc_buffer, IpcBufferBinding};
     use crate::mm::address::PhysAddr;
-    use crate::sched::scheduler::{
-        TestTcb, ThreadEntry, CURRENT_THREAD_IDX, THREADS,
-    };
+    use crate::sched::scheduler::{TestTcb, ThreadEntry, CURRENT_THREAD_IDX, THREADS};
     use crate::sched::tcb::ThreadState;
     use crate::source_pins::{read_anchor, repo_root};
     use crate::HARNESS_TEST_LOCK as TEST_LOCK;
@@ -103,7 +99,9 @@ mod tests {
     }
 
     fn install(idx: usize) {
-        *THREADS[idx].lock() = Some(ThreadEntry { tcb: TestTcb::new() });
+        *THREADS[idx].lock() = Some(ThreadEntry {
+            tcb: TestTcb::new(),
+        });
     }
 
     fn write(idx: usize, f: impl FnOnce(&mut TestTcb)) {
@@ -113,11 +111,7 @@ mod tests {
 
     /// A window-bearing buffer: `slot_count` declared slots from
     /// `first_slot` inside the receiver's dest CNode at `DEST_CPTR`.
-    fn mk_windowed_buffer(
-        dest_cptr: u64,
-        first_slot: u64,
-        slot_count: u64,
-    ) -> Box<IpcBufferAbi> {
+    fn mk_windowed_buffer(dest_cptr: u64, first_slot: u64, slot_count: u64) -> Box<IpcBufferAbi> {
         Box::new(IpcBufferAbi {
             send_words: [0; 7],
             send_cptrs: [0; 3],
@@ -189,10 +183,7 @@ mod tests {
         let caps = space
             .resolve_ipc_send_caps(&root_cap, &[EP_SLOT as u64])
             .expect("resolve requires GRANT on the resident cap");
-        let resident_rights = caps[0]
-            .as_ref()
-            .expect("resolved cap")
-            .rights;
+        let resident_rights = caps[0].as_ref().expect("resolved cap").rights;
         assert!(resident_rights.contains(CapRights::GRANT));
 
         let (slots, count) = space
@@ -265,11 +256,8 @@ mod tests {
             .test_handle_for(CapType::CNode, root)
             .expect("root handle");
         let ep_cap = space.test_slot_cap(root, EP_SLOT).expect("ep cap");
-        let grantless = Capability::for_object(
-            CapType::Endpoint,
-            CapRights::RW,
-            ep_cap.object_handle(),
-        );
+        let grantless =
+            Capability::for_object(CapType::Endpoint, CapRights::RW, ep_cap.object_handle());
         let caps: [Option<Capability>; 3] = [Some(grantless), None, None];
         assert_eq!(
             space.deposit_ipc_caps_reply_transactional(root_handle, &caps, 1),
@@ -461,11 +449,7 @@ mod tests {
         write(0, |t| {
             t.state = ThreadState::Ready; // no longer reply-blocked
             t.generation = 5;
-            t.cspace_root = Some(Capability::new(
-                CapType::CNode,
-                CapRights::ALL,
-                root,
-            ));
+            t.cspace_root = Some(Capability::new(CapType::CNode, CapRights::ALL, root));
         });
         match space.ipc_reply_deposit_and_commit(
             0,
@@ -516,7 +500,7 @@ mod tests {
         }
         let shared = flat(&read_anchor(SHARED_ABI));
         assert!(
-            shared.contains("LAPSE_BAND_FLOOR:u64=SYS_ERR_NOTIFICATION_UNBADGED") /* Re-aim (merge-w13-guest-oom union): ipc-fase4 armed SYS_ERR_NOTIFICATION_UNBADGED (MAX-27) -- the floor re-points to the new lowest armed refusal */,
+            shared.contains("LAPSE_BAND_FLOOR:u64=SYS_ERR_NOTIFICATION_UNBADGED"), /* Re-aim (merge-w13-guest-oom union): ipc-fase4 armed SYS_ERR_NOTIFICATION_UNBADGED (MAX-27) -- the floor re-points to the new lowest armed refusal */
             "LAPSE_BAND_FLOOR must re-point to REPLY_LOST"
         );
         // The kernel's re-export resolves the same value.
@@ -562,8 +546,16 @@ mod tests {
             "the ipc_reply_lost consume chain lost sites: {sites}"
         );
         // The client's resume carries the symmetric reply stamp.
-        for anchor in ["tx_frame.rax=msg.words[0]", "tx_frame.rsi=server_tid", "tx_frame.rdi=0", "tx_frame.r9=cap_count"] {
-            assert!(m.contains(anchor), "reply commit stamp anchor lost: {anchor}");
+        for anchor in [
+            "tx_frame.rax=msg.words[0]",
+            "tx_frame.rsi=server_tid",
+            "tx_frame.rdi=0",
+            "tx_frame.r9=cap_count",
+        ] {
+            assert!(
+                m.contains(anchor),
+                "reply commit stamp anchor lost: {anchor}"
+            );
         }
     }
 
@@ -583,7 +575,11 @@ mod tests {
         }
         // The sweep is wired into the lifecycle doors (delete's is
         // post-hold — the function body spans the purge machinery).
-        for site in ["fnsuspend_thread(", "fnfault_reply_thread(", "fnmark_dying_commit_pending_exit("] {
+        for site in [
+            "fnsuspend_thread(",
+            "fnfault_reply_thread(",
+            "fnmark_dying_commit_pending_exit(",
+        ] {
             let start = sched.find(site).unwrap_or_else(|| panic!("{site} gone"));
             let body = &sched[start..(start + 9000).min(sched.len())];
             assert!(
@@ -591,9 +587,7 @@ mod tests {
                 "{site} lost its reply-waiter sweep"
             );
         }
-        let delete_at = sched
-            .find("fndelete_thread(")
-            .expect("delete_thread gone");
+        let delete_at = sched.find("fndelete_thread(").expect("delete_thread gone");
         assert!(
             sched[delete_at..(delete_at + 20000).min(sched.len())]
                 .contains("wake_reply_waiters_of"),
@@ -707,10 +701,7 @@ mod tests {
     fn anchors_freeze_amendment_and_manifest() {
         let freeze = read_anchor(FREEZE);
         for needle in ["SYS_REPLY", "SYS_ERR_IPC_REPLY_LOST", "ipc-fase3"] {
-            assert!(
-                freeze.contains(needle),
-                "freeze doc missing: {needle}"
-            );
+            assert!(freeze.contains(needle), "freeze doc missing: {needle}");
         }
     }
 
@@ -762,7 +753,8 @@ mod tests {
         let lib = read_anchor(LIB_RS);
         assert!(
             lib.trim_end().ends_with("pub mod r_ipc_fase3;")
-            || lib.trim_end().ends_with("pub mod r_corr_ipc_fase3;") || lib.trim_end().ends_with("pub mod r_w12_pit_rtc;") || lib.trim_end().ends_with("pub mod r_w12_pit_rtc_rev1;") || lib.trim_end().ends_with("pub mod r_corr_w12_pit_rtc;") || lib.trim_end().ends_with("pub mod r_w12_virtio_net;") || lib.trim_end().ends_with("pub mod r_rev_w12_virtio_net;") || lib.trim_end().ends_with("pub mod r_corr_w12_virtio_net;") /* Re-aim (merge-sweep-w12): w12 chain decls admit (pit-rtc + virtio-net) */ || lib.trim_end().ends_with("pub mod r_w10_guest_tick;") || lib.trim_end().ends_with("pub mod r_rev_w10_guest_tick;") || lib.trim_end().ends_with("pub mod r_corr_w10_guest_tick;") || lib.trim_end().ends_with("pub mod r_w13_pic_8259;") || lib.trim_end().ends_with("pub mod r_rev_w13_pic_8259;") || lib.trim_end().ends_with("pub mod r_corr_w13_pic_8259;") || lib.trim_end().ends_with("pub mod r_w13_guest_oom;") /* Re-aim (w13-guest-oom): lane decl is the END row */ /* Re-aim (sweep-w13): w10-guest-tick + w13-pic-8259 chain decls admit */, /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */
+            || lib.trim_end().ends_with("pub mod r_corr_ipc_fase3;") || lib.trim_end().ends_with("pub mod r_w12_pit_rtc;") || lib.trim_end().ends_with("pub mod r_w12_pit_rtc_rev1;") || lib.trim_end().ends_with("pub mod r_corr_w12_pit_rtc;") || lib.trim_end().ends_with("pub mod r_w12_virtio_net;") || lib.trim_end().ends_with("pub mod r_rev_w12_virtio_net;") || lib.trim_end().ends_with("pub mod r_corr_w12_virtio_net;") /* Re-aim (merge-sweep-w12): w12 chain decls admit (pit-rtc + virtio-net) */ || lib.trim_end().ends_with("pub mod r_w10_guest_tick;") || lib.trim_end().ends_with("pub mod r_rev_w10_guest_tick;") || lib.trim_end().ends_with("pub mod r_corr_w10_guest_tick;") || lib.trim_end().ends_with("pub mod r_w13_pic_8259;") || lib.trim_end().ends_with("pub mod r_rev_w13_pic_8259;") || lib.trim_end().ends_with("pub mod r_corr_w13_pic_8259;") || lib.trim_end().ends_with("pub mod r_w13_guest_oom;") /* Re-aim (w13-guest-oom): lane decl is the END row */ /* Re-aim (sweep-w13): w10-guest-tick + w13-pic-8259 chain decls admit */ || lib.trim_end().ends_with("pub mod r_sweep_w16_census;"), /* Re-aim (sweep-w16-census): this lane's END decl admitted */
+            /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */
             "this decl must be the lib.rs END row"
         );
     }

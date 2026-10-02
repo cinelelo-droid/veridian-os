@@ -44,9 +44,9 @@ mod tests {
     fn rev1_f_sch_1_1_recorded_level_unconditional() {
         let tcb = flat(&read_anchor(TCB));
         assert!(
-// Re-aim (sch-r1-corr): the cursor gate + refuse-and-scan
-// Re-aim (sch-r1-corr): the consume refuses on a committed
-// Re-aim (sch-r1-corr): admit the `| sch` corrective lane —
+            // Re-aim (sch-r1-corr): the cursor gate + refuse-and-scan
+            // Re-aim (sch-r1-corr): the consume refuses on a committed
+            // Re-aim (sch-r1-corr): admit the `| sch` corrective lane —
             tcb.contains("pubready_pri:u8,"),
             "ready_pri moved or was removed"
         );
@@ -67,11 +67,15 @@ mod tests {
             !rm_body.contains("entry.tcb.priorityasusize"),
             "removal consults live priority — F-SCH-1-1 regressed"
         );
-        let sp = sched.find("pubfnset_thread_priority").expect("set_thread_priority gone");
+        let sp = sched
+            .find("pubfnset_thread_priority")
+            .expect("set_thread_priority gone");
         let sp_body = &sched[sp..(sp + 2600).min(sched.len())];
         assert!(
             sp_body.find("entry.tcb.priority=new_priority;").unwrap()
-                < sp_body.find("remove_from_ready_queues_inner(&mutq,thread_idx);").unwrap(),
+                < sp_body
+                    .find("remove_from_ready_queues_inner(&mutq,thread_idx);")
+                    .unwrap(),
             "set_thread_priority order changed — re-derive F-SCH-1-1"
         );
     }
@@ -86,8 +90,8 @@ mod tests {
         // tuple now carries the `ipc_block_seq` wait instance captured
         // at mark time alongside the object binding.
         for needle in [
-// Re-aim (sch-r1-corr): F-SCH-REV-1-6 resolved — every purge
-// Re-aim (sch-r1-corr): the expected-vs-live gate now keys the
+            // Re-aim (sch-r1-corr): F-SCH-REV-1-6 resolved — every purge
+            // Re-aim (sch-r1-corr): the expected-vs-live gate now keys the
             "pubdeferred_ipc_purge:[(usize,Option<BlockedOn>,u64);MAX_DEFERRED_IPC_PURGE]",
             "letmutipc_timeouts:[(usize,Option<BlockedOn>,u64);8]=[(0,None,0);8];",
             "letmutpurge_backlog:[(usize,Option<BlockedOn>,u64);MAX_DEFERRED_IPC_PURGE+8]",
@@ -96,16 +100,21 @@ mod tests {
         ] {
             assert!(sched.contains(needle), "identity anchor `{needle}` moved");
         }
-        for take in ["pubfntake_ipc_timeout()->bool", "pubfntake_ipc_object_destroyed()->bool"] {
+        for take in [
+            "pubfntake_ipc_timeout()->bool",
+            "pubfntake_ipc_object_destroyed()->bool",
+        ] {
             let ts = sched.find(take).expect("consume fn gone");
-            let body = &sched[ts..(ts + 1800).min(sched.len())];
+            let body = &sched[ts..(ts + 2300 /* Re-aim (sweep-w16-census): take_ipc_timeout unlink at flat +2116 -- window widened */).min(sched.len())];
             assert!(
                 body.contains("crate::cap::space::remove_thread_from_ipc_queues(idx);"),
                 "{take} lost the consume-side unlink"
             );
         }
         let space = flat(&read_anchor(SPACE));
-        let ps = space.find("fnpurge_ipc_waiter").expect("purge_ipc_waiter gone");
+        let ps = space
+            .find("fnpurge_ipc_waiter")
+            .expect("purge_ipc_waiter gone");
         let pb = &space[ps..(ps + 1600).min(space.len())];
         // Re-aim (sch-r1-corr): the expected-vs-live gate now keys the
         // (binding, wait-instance) pair — F-SCH-REV-1-6 resolved.
@@ -133,7 +142,9 @@ mod tests {
     fn rev1_pop_refusal_and_minors_hold() {
         let ep = flat(&read_anchor(EP));
         assert!(
-            ep.matches("self.is_bound_here(entry.tcb.blocked_on)").count() >= 6,
+            ep.matches("self.is_bound_here(entry.tcb.blocked_on)")
+                .count()
+                >= 6,
             "an is_bound_here consult is missing"
         );
         assert!(
@@ -144,26 +155,46 @@ mod tests {
         // refused node's links.
         let pop = ep.find("pubfnpop_send(&mutself)").expect("pop_send gone");
         let pb = &ep[pop..(pop + 3600).min(ep.len())];
-        let rs = pb.find("if!bound_here{ifletSome").expect("cursor-shed arm missing");
+        let rs = pb
+            .find("if!bound_here{ifletSome")
+            .expect("cursor-shed arm missing");
         let arm = &pb[rs..rs + 400];
-        let arm = &arm[..arm.find("continue;").expect("the refuse arm lost its continue")];
-        assert!(!arm.contains("entry.tcb.prev_blocked=None;"), "refuse arm clears foreign links");
-        assert!(!arm.contains("entry.tcb.blocked_on=None;"), "refuse arm clears foreign binding");
+        let arm = &arm[..arm
+            .find("continue;")
+            .expect("the refuse arm lost its continue")];
+        assert!(
+            !arm.contains("entry.tcb.prev_blocked=None;"),
+            "refuse arm clears foreign links"
+        );
+        assert!(
+            !arm.contains("entry.tcb.blocked_on=None;"),
+            "refuse arm clears foreign binding"
+        );
 
         let sched = flat(&read_anchor(SCHED));
         for gate in ["pubfncommit_pending_ipc", "pubfncommit_reply_link"] {
             let gs = sched.find(gate).expect("commit gate gone");
             let body = &sched[gs..(gs + 1200).min(sched.len())];
-            assert!(body.contains("entry.tcb.ipc_deadline=0;"), "{gate} lost the disarm");
+            assert!(
+                body.contains("entry.tcb.ipc_deadline=0;"),
+                "{gate} lost the disarm"
+            );
         }
         let space = flat(&read_anchor(SPACE));
-        let ds = space.find("fnipc_deposit_and_commit").expect("deposit+commit gone");
+        let ds = space
+            .find("fnipc_deposit_and_commit")
+            .expect("deposit+commit gone");
         let db = &space[ds..(ds + 5200).min(space.len())]; /* Re-aim (ipc-fase1): window-fit check ahead of the disarm pushes it past the 2800-char slice */
-        assert!(db.contains("tcb.ipc_deadline=0;"), "deposit+commit lost the disarm");
+        assert!(
+            db.contains("tcb.ipc_deadline=0;"),
+            "deposit+commit lost the disarm"
+        );
         // delete-before-consume.
         // Re-aim (class3-r1-corr): conditional incumbent-probe erase;
         // refusal still early-returns ahead of the keyed consume.
-        let rs2 = sched.find("fnreap_exited_thread").expect("reap_exited_thread gone");
+        let rs2 = sched
+            .find("fnreap_exited_thread")
+            .expect("reap_exited_thread gone");
         let rb2 = &sched[rs2..(rs2 + 4000).min(sched.len())];
         assert!(
             rb2.find("matchdelete_thread_reaping(thread_idx,Some(thread_generation)){Ok(())|Err(\"threadnotfound\")=>{}Err(_)=>return,}").unwrap()
@@ -171,20 +202,38 @@ mod tests {
             "reap order changed — re-derive F-SCH-1-4"
         );
         // suspend arms cancel on IPC blocks; typed error on the wire.
-        let ss = sched.find("pubfnsuspend_thread").expect("suspend_thread gone");
+        let ss = sched
+            .find("pubfnsuspend_thread")
+            .expect("suspend_thread gone");
         let sb = &sched[ss..(ss + 5200).min(sched.len())];
-        assert!(sb.contains("entry.tcb.ipc_wait_cancelled=true;"), "suspend lost the cancel arm");
+        assert!(
+            sb.contains("entry.tcb.ipc_wait_cancelled=true;"),
+            "suspend lost the cancel arm"
+        );
         let sys = flat(&read_anchor(SYS));
         assert!(
-            sys.matches("ifipc_wait_cancelled(){returnSYS_ERR_IPC_CANCELLED;}").count() >= 10,
+            sys.matches("ifipc_wait_cancelled(){returnSYS_ERR_IPC_CANCELLED;}")
+                .count()
+                >= 10,
             "a blocked arm lost the typed cancel"
         );
-        assert!(sys.contains("ep.push_recv_front(rx_idx);"), "front requeue moved");
-        assert!(!sys.contains("ep.push_recv(rx_idx);"), "tail requeue survives");
+        assert!(
+            sys.contains("ep.push_recv_front(rx_idx);"),
+            "front requeue moved"
+        );
+        assert!(
+            !sys.contains("ep.push_recv(rx_idx);"),
+            "tail requeue survives"
+        );
         // usize::MAX sentinel at record + sweep.
-        let rec = sched.find("pubfnrecord_pending_exit").expect("record_pending_exit gone");
+        let rec = sched
+            .find("pubfnrecord_pending_exit")
+            .expect("record_pending_exit gone");
         let recb = &sched[rec..(rec + 500).min(sched.len())];
-        assert!(recb.contains("ifslot.0==usize::MAX"), "sentinel regressed to idx-0");
+        assert!(
+            recb.contains("ifslot.0==usize::MAX"),
+            "sentinel regressed to idx-0"
+        );
         assert!(sched.contains("slot.0!=usize::MAX"), "sweep sentinel moved");
     }
 
@@ -236,22 +285,28 @@ mod tests {
         );
         // remove_from_queue's neighbour splice now consults identity
         // before each neighbour write — the second-order arm.
-        let rq = ep.find("fnremove_from_queue").expect("remove_from_queue gone");
+        let rq = ep
+            .find("fnremove_from_queue")
+            .expect("remove_from_queue gone");
         let rq_end = ep[rq + 1..]
             .find("pubfnremove_thread")
             .map(|e| rq + 1 + e)
             .expect("remove_from_queue's end moved");
         let rqb = &ep[rq..rq_end];
         assert!(
-            rqb.matches("ifentry.tcb.blocked_on==Some(BlockedOn::Endpoint(self_handle)){").count()
+            rqb.matches("ifentry.tcb.blocked_on==Some(BlockedOn::Endpoint(self_handle)){")
+                .count()
                 >= 2,
             "remove_from_queue lost a neighbour bound consult — F-SCH-REV-1-1 regressed"
         );
         // Same second-order consult on the notification queue.
-        let nrm = notif.find("pubfnremove_thread").expect("remove_thread gone");
+        let nrm = notif
+            .find("pubfnremove_thread")
+            .expect("remove_thread gone");
         let nrb = &notif[nrm..(nrm + 3200).min(notif.len())];
         assert!(
-            nrb.matches("ifentry.tcb.blocked_on==Some(BlockedOn::Notification(self.self_handle)){").count()
+            nrb.matches("ifentry.tcb.blocked_on==Some(BlockedOn::Notification(self.self_handle)){")
+                .count()
                 >= 2,
             "notification remove_thread lost a neighbour bound consult"
         );
@@ -340,7 +395,9 @@ mod tests {
             "the cancel consume no longer clears pending — re-derive F-SCH-REV-1-4"
         );
         // The suspend arm consults committed state before arming.
-        let ss2 = sched.find("pubfnsuspend_thread").expect("suspend_thread gone");
+        let ss2 = sched
+            .find("pubfnsuspend_thread")
+            .expect("suspend_thread gone");
         let sb2 = &sched[ss2..(ss2 + 5200).min(sched.len())];
         assert!(
             sb2.contains("ifentry.tcb.pending_ipc.is_none()&&entry.tcb.reply_thread.is_none(){entry.tcb.ipc_wait_cancelled=true;}"),
@@ -349,7 +406,9 @@ mod tests {
         // The commit leg's disarm is deadline-only — no cancel-flag
         // consult in the leg.
         let space = flat(&read_anchor(SPACE));
-        let ls = space.find("fnipc_deposit_commit_leg").expect("deposit leg gone");
+        let ls = space
+            .find("fnipc_deposit_commit_leg")
+            .expect("deposit leg gone");
         let lb = &space[ls..(ls + 3600).min(space.len())];
         assert!(
             lb.contains("tcb.ipc_deadline=0;"),
@@ -388,7 +447,9 @@ mod tests {
             "the purge callsite lost the wait-instance arg"
         );
         let space = flat(&read_anchor(SPACE));
-        let ps = space.find("fnpurge_ipc_waiter").expect("purge_ipc_waiter gone");
+        let ps = space
+            .find("fnpurge_ipc_waiter")
+            .expect("purge_ipc_waiter gone");
         let pb = &space[ps..(ps + 1600).min(space.len())];
         assert!(
             pb.contains("iflive!=Some((Some(expected),expected_seq)){return;}"),
@@ -407,7 +468,9 @@ mod tests {
         );
         let ep = flat(&read_anchor(EP));
         assert!(
-            ep.contains("entry.tcb.ipc_block_seq=entry.tcb.ipc_block_seq.wrapping_add(1);") && flat(&read_anchor(NOTIF)).contains("entry.tcb.ipc_block_seq=entry.tcb.ipc_block_seq.wrapping_add(1);")
+            ep.contains("entry.tcb.ipc_block_seq=entry.tcb.ipc_block_seq.wrapping_add(1);")
+                && flat(&read_anchor(NOTIF))
+                    .contains("entry.tcb.ipc_block_seq=entry.tcb.ipc_block_seq.wrapping_add(1);")
         );
     }
 
@@ -425,16 +488,16 @@ mod tests {
             "the reviewed merge/pin-fix commits moved"
         );
         for id in [
-            "F-SCH-REV-1-1", "F-SCH-REV-1-2", "F-SCH-REV-1-3",
-            "F-SCH-REV-1-4", "F-SCH-REV-1-5", "F-SCH-REV-1-6",
+            "F-SCH-REV-1-1",
+            "F-SCH-REV-1-2",
+            "F-SCH-REV-1-3",
+            "F-SCH-REV-1-4",
+            "F-SCH-REV-1-5",
+            "F-SCH-REV-1-6",
         ] {
             assert!(report.contains(id), "finding {id} missing from the report");
         }
-        for section in [
-            "## Findings",
-            "## Per-fix verdicts",
-            "## Evidence record",
-        ] {
+        for section in ["## Findings", "## Per-fix verdicts", "## Evidence record"] {
             assert!(report.contains(section), "report missing `{section}`");
         }
         let report_flat = flat(&report);
@@ -443,7 +506,15 @@ mod tests {
             "the review-lane convention line moved"
         );
         // Per-fix dispositions all present.
-        for fix in ["F-SCH-1-1", "F-SCH-1-2", "F-SCH-1-3", "F-SCH-1-4", "A-SCH-1-1", "A-SCH-1-2", "A-SCH-1-3"] {
+        for fix in [
+            "F-SCH-1-1",
+            "F-SCH-1-2",
+            "F-SCH-1-3",
+            "F-SCH-1-4",
+            "A-SCH-1-1",
+            "A-SCH-1-2",
+            "A-SCH-1-3",
+        ] {
             assert!(report.contains(fix), "report missing disposition for {fix}");
         }
     }
@@ -461,12 +532,13 @@ mod tests {
             .collect();
         let pos = rows
             .iter()
-            .position(|l| l.starts_with("| sch-rev-1 |") )
+            .position(|l| l.starts_with("| sch-rev-1 |"))
             .expect("the sch-rev-1 ledger row is missing");
         for next_row in &rows[pos + 1..] {
             // Re-aim (sch-r1-corr): admit the `| sch` corrective lane —
             // the review's own corrective follows this row.
-            assert!( next_row.starts_with("| mm-rev-1 |") || next_row.starts_with("| a-mm-rev-corr |") || next_row.starts_with("| mm-rrc-rev-1 |") || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (mm-rev-1) */ || crate::successor_admits(next_row.trim()) /* Re-aim (merge shell-r3) */ ||
+            assert!(
+                next_row.starts_with("| mm-rev-1 |") || next_row.starts_with("| a-mm-rev-corr |") || next_row.starts_with("| mm-rrc-rev-1 |") || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (mm-rrc-rev-1) */ || next_row.starts_with("| a-mm-rrc-corr |") /* Re-aim (a-mm-rrc-corr) */ /* Re-aim (a-mm-rev-corr) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (mm-rev-1) */ || crate::successor_admits(next_row.trim()) /* Re-aim (merge shell-r3) */ ||
                     // Re-aim (llm-rev-1): the review lane's `| llm-`
                     // family row lands at END — admitted here.
                     // Re-aim (shared-rev-1): the review lane's `| shared-rev-1 |`
@@ -611,9 +683,9 @@ mod tests {
 
  || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| U34 |") || next_row.starts_with("| U35 |") || next_row.starts_with("| rev-class-1 |") || next_row.starts_with("| a-class-rev-corr |") /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ || next_row.starts_with("| G24 |") /* Re-aim (merge class-rev-1) */
                 || next_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || next_row.starts_with("| U2 |") || next_row.starts_with("| wave-4-rev |") || next_row.starts_with("| a-wave4-corr |") /* Re-aim (a-wave4-corr) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */ || next_row.starts_with("| G25 |") 
-                || next_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || next_row.starts_with("| U2 |") || next_row.starts_with("| wave-4-rev |") || next_row.starts_with("| U37 |") || next_row.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || crate::successor_admits(next_row.trim()) /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (merge class-rrc) */|| next_row.starts_with("| w7-linux-guest-init |") || next_row.starts_with("| rev-w7-linux-guest-init |") || next_row.starts_with("| corr-w7-linux-guest-init |") || next_row.starts_with("| w8-dma-bind-widen |") || next_row.starts_with("| rev-w8-dma-bind-widen |") || next_row.starts_with("| corr-w8-dma-bind-widen |") || next_row.starts_with("| ipc-fase0 |") || next_row.starts_with("| rev-ipc-fase0 |") || next_row.starts_with("| corr-ipc-fase0 |") /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */,
-                    "an unexpected U-ledger row follows sch-rev-1: {next_row:?}"
-    );
+                || next_row.starts_with("| m-38-2") /* Re-aim (m38-2): the amendment lane row lands at END */ || next_row.starts_with("| U2 |") || next_row.starts_with("| wave-4-rev |") || next_row.starts_with("| U37 |") || next_row.starts_with("| G26 |") /* Re-aim (g26) */ /* Re-aim (u37) */ /* Re-aim (wave4-rev) */ /* Re-aim (u2): the U-2 lane row lands at END */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| rev-wave5 |") /* Re-aim (wave5-rev) */ || crate::successor_admits(next_row.trim()) /* Re-aim (a-class-rrc-corr) */ /* Re-aim (class-rev-corr-rev-1) */ /* Re-aim (a-class-rev-corr) */ /* Re-aim (rev-class-1) */ /* Re-aim (a-class-rrc-rev-c-corr) */ /* Re-aim (rev class-rrc-rev-c) */ /* Re-aim (class-rrc-rev-1) */ /* Re-aim (merge class-rev-1) */ /* Re-aim (merge class-rrc) */|| next_row.starts_with("| w7-linux-guest-init |") || next_row.starts_with("| rev-w7-linux-guest-init |") || next_row.starts_with("| corr-w7-linux-guest-init |") || next_row.starts_with("| w8-dma-bind-widen |") || next_row.starts_with("| rev-w8-dma-bind-widen |") || next_row.starts_with("| corr-w8-dma-bind-widen |") || next_row.starts_with("| ipc-fase0 |") || next_row.starts_with("| rev-ipc-fase0 |") || next_row.starts_with("| corr-ipc-fase0 |"), /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */
+                "an unexpected U-ledger row follows sch-rev-1: {next_row:?}"
+            );
         }
         let row = rows[pos];
         assert!(row.contains("REV-SCH-1.md"), "the row lost its report link");

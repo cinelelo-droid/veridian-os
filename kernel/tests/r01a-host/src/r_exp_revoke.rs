@@ -213,17 +213,21 @@ mod tests {
     fn census_cells_match_live_recount() {
         assert_eq!(
             kernel_src_loc(),
-            161_091 /* Re-aim (merge-w13-guest-oom union): 160_188 -> 161_091 */, /* Re-aim (w13-guest-oom): kernel/src recount 160_170 -> 160_188 -- lane legs vm.rs (MAX_GMEM_MAPPINGS + map_leaf print), vmx.rs (pd-ps refusal print), syscall/mod.rs (OOM payload), cap/space.rs (probe-and-stop carve) */ /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,146 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */
+            161_421, /* Re-aim (sweep-w16-census): kernel/src LoC -> 161_421 at sweep tip */
+            /* Re-aim (merge-w13-guest-oom union): 160_188 -> 161_421 /* Re-aim (sweep-w16-census): kernel/src LoC -> 161_421 at sweep tip */ */
+            /* Re-aim (w13-guest-oom): kernel/src recount 160_170 -> 160_188 -- lane legs vm.rs (MAX_GMEM_MAPPINGS + map_leaf print), vmx.rs (pd-ps refusal print), syscall/mod.rs (OOM payload), cap/space.rs (probe-and-stop carve) */ /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,146 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */
             "kernel/src LoC at lane head"
         ); /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
         assert_eq!(
             cluster_loc("kernel/src/cap"),
-            18_593, /* Re-aim (merge-w13-guest-oom union): 18_268 -> 18_593 -- ipc-fase4 space.rs badged-signal machinery */ /* Re-aim (w13-guest-oom): 18_233 -> 18_268 -- live recount at lane tip */ /* Re-aim (sweep-w13): cap/ cluster 18,254 -> 18,233 — corr-w10-guest-tick space.rs +1 */ /* Re-aim (merge-corr-ipc-fase3): cap/ recount — narrowing removal 18_336->18_254 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */
+            18_593, /* Re-aim (merge-w13-guest-oom union): 18_268 -> 18_593 -- ipc-fase4 space.rs badged-signal machinery */
+            /* Re-aim (w13-guest-oom): 18_233 -> 18_268 -- live recount at lane tip */ /* Re-aim (sweep-w13): cap/ cluster 18,254 -> 18,233 — corr-w10-guest-tick space.rs +1 */ /* Re-aim (merge-corr-ipc-fase3): cap/ recount — narrowing removal 18_336->18_254 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */
             "cap/ cluster"
         );
         assert_eq!(
             cluster_loc("kernel/src/syscall"),
-            11_509, /* Re-aim (merge-w13-guest-oom union): syscall/ 11_125 -> 11_509 -- ipc-fase4 dispatch + notification legs */ /* Re-aim (w13-guest-oom): 11_109 -> 11_125 */ /* Re-aim (merge-corr-ipc-fase3): reply envelope + plan_leg consolidation — 11_317 -> 11_109 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */
+            11_556, /* Re-aim (sweep-w16-census): kernel/src/syscall cluster -> 11_556 at sweep tip */
+            /* Re-aim (merge-w13-guest-oom union): syscall/ 11_125 -> 11_509 -- ipc-fase4 dispatch + notification legs */ /* Re-aim (w13-guest-oom): 11_109 -> 11_125 */ /* Re-aim (merge-corr-ipc-fase3): reply envelope + plan_leg consolidation — 11_317 -> 11_109 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */
             "syscall/ cluster"
         );
 
@@ -232,8 +236,12 @@ mod tests {
             (files, loc, unsafe_n, asm_n),
             (
                 248,
-                161_091 /* Re-aim (merge-w13-guest-oom union): 160_188 -> 161_091 */, /* Re-aim (w13-guest-oom): kernel/src recount 160_170 -> 160_188 -- lane legs vm.rs (MAX_GMEM_MAPPINGS + map_leaf print), vmx.rs (pd-ps refusal print), syscall/mod.rs (OOM payload), cap/space.rs (probe-and-stop carve) */ /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,146 — corr-w10-guest-tick vmxrun/space hunks +17 */
-                639 /* Re-aim (merge-w13-guest-oom union): 638 -> 639 */, 141
+                161_421, /* Re-aim (sweep-w16-census): kernel/src LoC -> 161_421 at sweep tip */
+                /* Re-aim (merge-w13-guest-oom union): 160_188 -> 161_421 /* Re-aim (sweep-w16-census): kernel/src LoC -> 161_421 at sweep tip */ */
+                /* Re-aim (w13-guest-oom): kernel/src recount 160_170 -> 160_188 -- lane legs vm.rs (MAX_GMEM_MAPPINGS + map_leaf print), vmx.rs (pd-ps refusal print), syscall/mod.rs (OOM payload), cap/space.rs (probe-and-stop carve) */ /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,146 — corr-w10-guest-tick vmxrun/space hunks +17 */
+                645, /* Re-aim (sweep-w16-census): kernel/src unsafe -> 645 */
+                /* Re-aim (merge-w13-guest-oom union): 638 -> 639 */
+                141
             ), /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 net -112 (rights-narrowing removal + promoted-case elim) */
             /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
             "files/loc/unsafe/asm — the lane adds zero unsafe"
@@ -245,7 +253,8 @@ mod tests {
             .expect("cap/ row");
         assert_eq!(
             loc_cell(cap_row),
-            18_593, /* Re-aim (merge-w13-guest-oom union): 18_268 -> 18_593 -- ipc-fase4 space.rs badged-signal machinery */ /* Re-aim (w13-guest-oom): 18_233 -> 18_268 -- live recount at lane tip */ /* Re-aim (sweep-w13): cap/ cluster 18,254 -> 18,233 — corr-w10-guest-tick space.rs +1 */ /* Re-aim (merge-corr-ipc-fase3): cap/ recount — narrowing removal 18_336->18_254 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */
+            18_593, /* Re-aim (merge-w13-guest-oom union): 18_268 -> 18_593 -- ipc-fase4 space.rs badged-signal machinery */
+            /* Re-aim (w13-guest-oom): 18_233 -> 18_268 -- live recount at lane tip */ /* Re-aim (sweep-w13): cap/ cluster 18,254 -> 18,233 — corr-w10-guest-tick space.rs +1 */ /* Re-aim (merge-corr-ipc-fase3): cap/ recount — narrowing removal 18_336->18_254 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */
             "R0_14 cap/ cell re-aimed"
         );
 
@@ -255,7 +264,8 @@ mod tests {
             .expect("syscall/ row");
         assert_eq!(
             loc_cell(sys_row),
-            11_509, /* Re-aim (merge-w13-guest-oom union): 11_125 -> 11_509 -- ipc-fase4 legs */ /* Re-aim (w13-guest-oom): 11_109 -> 11_125 */ /* Re-aim (merge-corr-ipc-fase3): reply envelope + plan_leg consolidation — 11_317 -> 11_109 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */
+            11_556, /* Re-aim (sweep-w16-census): kernel/src/syscall cluster -> 11_556 at sweep tip */
+            /* Re-aim (merge-w13-guest-oom union): 11_125 -> 11_509 -- ipc-fase4 legs */ /* Re-aim (w13-guest-oom): 11_109 -> 11_125 */ /* Re-aim (merge-corr-ipc-fase3): reply envelope + plan_leg consolidation — 11_317 -> 11_109 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */
             "R0_14 syscall/ cell re-aimed"
         );
 
@@ -265,11 +275,13 @@ mod tests {
             .expect("total row");
         assert_eq!(
             loc_cell(total_row),
-            161_091 /* Re-aim (merge-w13-guest-oom union): 160_188 -> 161_091 */, /* Re-aim (w13-guest-oom): kernel/src recount 160_170 -> 160_188 -- lane legs vm.rs (MAX_GMEM_MAPPINGS + map_leaf print), vmx.rs (pd-ps refusal print), syscall/mod.rs (OOM payload), cap/space.rs (probe-and-stop carve) */ /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,146 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */
+            161_421, /* Re-aim (sweep-w16-census): kernel/src LoC -> 161_421 at sweep tip */
+            /* Re-aim (merge-w13-guest-oom union): 160_188 -> 161_421 /* Re-aim (sweep-w16-census): kernel/src LoC -> 161_421 at sweep tip */ */
+            /* Re-aim (w13-guest-oom): kernel/src recount 160_170 -> 160_188 -- lane legs vm.rs (MAX_GMEM_MAPPINGS + map_leaf print), vmx.rs (pd-ps refusal print), syscall/mod.rs (OOM payload), cap/space.rs (probe-and-stop carve) */ /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,146 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */
             "R0_14 total cell re-aimed"
         ); /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
         assert!(
-            total_row.contains("**639**") /* Re-aim (merge-w13-guest-oom union): unsafe 638 -> 639 at fused tip */ /* Re-aim (merge-corr-ipc-fase3): verbatim delivery -1 unsafe */ /* Re-aim (merge-corr-ipc-fase2): fused unsafe census */ && total_row.contains("**141**"),
+            total_row.contains("**645**") /* Re-aim (sweep-w16-census): R0_14 total unsafe -> 645 */ /* Re-aim (merge-w13-guest-oom union): unsafe 638 -> 639 at fused tip */ /* Re-aim (merge-corr-ipc-fase3): verbatim delivery -1 unsafe */ /* Re-aim (merge-corr-ipc-fase2): fused unsafe census */ && total_row.contains("**141**"),
             "unsafe/asm cells carried"
         );
     }

@@ -118,10 +118,14 @@ mod tests {
         // Re-aim (r3-nits): +2 — R-PFD-R3-2 doc line in pm_delegation.
         // Re-aim (pm-register): +9 — grant_untyped bootstrap untyped
         // re-derived to R|W|G + provenance comment in loader.rs.
-        assert_eq!(total, 6_984, /* Re-aim (merge-w13-guest-oom union 2): 6_971 -> 6_984 -- loader union recount +13 */ /* Re-aim (merge-w13-guest-oom union): 6_850 -> 6_971 */ /* Re-aim (w13-guest-oom): init/src recount 6,841 -> 6,850 -- lane legs loader.rs (grant band 72 slots + probe-and-stop carve) */ /* Re-aim (sweep-w13): init/src census 6,835 -> 6,841 — w10-guest-tick loader +6 */ /* Re-aim (merge-sweep-w12): init/src recount (+8 loader) at fused tip */ /* Re-aim (merge-corr-w11-virtio-blk): init/src recount (+3 loader) */ /* Re-aim (merge-corr-w11-hpet-ioapic): init/src recount (+3 loader) */ "init/src total LoC drifted ({total})") /* Re-aim (w9-native-halt-console): init/src recount */ /* Re-aim (merge-w4-bzimage-consumer): init/src recount */; // Re-aim (w4-bzimage-consumer): +3 — loader staging trim // Re-aim (corr-w2-choreo-pool-headroom): +98 — loader.rs scoped RPC door + unwind + literal cross-ref // Re-aim (w2-choreo-pool-headroom): +108 — loader +35 (untyped_source field + routing), runtime +16 (_from retype variants), pm_delegation +1 // Re-aim (cnode-gates-d1): +1 — tcb_migrate gains the tcb_cptr param
-        // Re-aim (w4-bzimage-consumer): +461 — loader payload-window staging + stage_span re-aim comment
-        // staging (PayloadSkip/PayloadStage machinery), pm_delegation
-        // payload-arm door, init main tar-handoff call.
+        assert_eq!(total, 7_060, /* Re-aim (sweep-w16-census): init/src total -> 7_060 at sweep tip */ /* Re-aim (merge-w13-guest-oom union 2): 6_971 -> 7_060 /* Re-aim (sweep-w16-census): init/src total -> 7_060 at sweep tip */ -- loader union recount +13 */ /* Re-aim (merge-w13-guest-oom union): 6_850 -> 6_971 */ /* Re-aim (w13-guest-oom): init/src recount 6,841 -> 6,850 -- lane legs loader.rs (grant band 72 slots + probe-and-stop carve) */ /* Re-aim (sweep-w13): init/src census 6,835 -> 6,841 — w10-guest-tick loader +6 */ /* Re-aim (merge-sweep-w12): init/src recount (+8 loader) at fused tip */ /* Re-aim (merge-corr-w11-virtio-blk): init/src recount (+3 loader) */ /* Re-aim (merge-corr-w11-hpet-ioapic): init/src recount (+3 loader) */
+            "init/src total LoC drifted ({total})"
+        ) /* Re-aim (w9-native-halt-console): init/src recount */
+        /* Re-aim (merge-w4-bzimage-consumer): init/src recount */
+        ; // Re-aim (w4-bzimage-consumer): +3 — loader staging trim // Re-aim (corr-w2-choreo-pool-headroom): +98 — loader.rs scoped RPC door + unwind + literal cross-ref // Re-aim (w2-choreo-pool-headroom): +108 — loader +35 (untyped_source field + routing), runtime +16 (_from retype variants), pm_delegation +1 // Re-aim (cnode-gates-d1): +1 — tcb_migrate gains the tcb_cptr param
+          // Re-aim (w4-bzimage-consumer): +461 — loader payload-window staging + stage_span re-aim comment
+          // staging (PayloadSkip/PayloadStage machinery), pm_delegation
+          // payload-arm door, init main tar-handoff call.
         assert!(
             !repo_root().join("init/src/registry_srv.rs").exists(),
             "init/src/registry_srv.rs resurrected"
@@ -317,8 +321,7 @@ mod tests {
             .last()
             .expect("no mod decls");
         assert!(
-            last_mod.trim() == "pub mod r_wave_a_c6;"
-                || successor_admits(last_mod.trim()),
+            last_mod.trim() == "pub mod r_wave_a_c6;" || successor_admits(last_mod.trim()),
             "lib.rs END decl is not r_wave_a_c6"
         );
         assert!(

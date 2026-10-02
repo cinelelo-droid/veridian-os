@@ -31,14 +31,14 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::cap::capability::{Capability, CapRights, CapType, ObjectHandle};
+    use crate::cap::capability::{CapRights, CapType, Capability, ObjectHandle};
     use crate::cap::cdt::CDT;
     use crate::cap::space::CapabilitySpace;
     use crate::dma_domain::DmaDomainError;
     use crate::mm::address::PhysAddr;
+    use crate::mm::vmm;
     use crate::pci::device::Bdf;
     use crate::platform::device_tree::AuthorityGrantClass;
-    use crate::mm::vmm;
     use crate::source_pins::read_anchor;
     use crate::successor_admits;
     use crate::virtio::handoff::register_device;
@@ -55,8 +55,7 @@ mod tests {
     const SHARED_ABI_RS: &str = "shared/src/syscall_abi.rs";
     const LIBVERIDIAN_RS: &str = "libveridian/src/syscalls.rs";
     const FREEZE_MD: &str = "docs/ring0/ABI-FREEZE-1.0.md";
-    const AMENDMENT: &str =
-        "docs/ring0/decisions/A-D1-9-SHAREDFRAME-DMA-UNBIND.md";
+    const AMENDMENT: &str = "docs/ring0/decisions/A-D1-9-SHAREDFRAME-DMA-UNBIND.md";
     const LANE_DOC: &str = "docs/tracku/W7_SF_DMA_UNBIND.md";
     const SIDECAR: &str = "kernel/logs/solo-integration/w7-sf-dma-unbind.cmd.txt";
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
@@ -120,11 +119,7 @@ mod tests {
     /// Vm + vCPU + derived GuestMemory through the production cap path
     /// (r30_6 layout): authority 4, vm 5, vcpu 7, gmem 8. The VmHosting
     /// authority cap doubles as the `SYS_DMA_DOMAIN_CREATE` source.
-    fn model_vm_family(
-        space: &mut CapabilitySpace,
-        root: u64,
-        destination: u64,
-    ) -> (u64, u64) {
+    fn model_vm_family(space: &mut CapabilitySpace, root: u64, destination: u64) -> (u64, u64) {
         space
             .test_install_authority_cap(
                 crate::cnode_h(&*space, root),
@@ -158,11 +153,7 @@ mod tests {
     /// A two-page backed gmem: `FRAME_SLOT` at `GPA_BASE` and a second
     /// frame at root slot 3 committed at `GPA_BASE + 0x1000` — the
     /// two-install fixtures' coverage.
-    fn backed_gmem_two_pages(
-        space: &mut CapabilitySpace,
-        root: u64,
-        gmem_cptr: u64,
-    ) -> (u64, u64) {
+    fn backed_gmem_two_pages(space: &mut CapabilitySpace, root: u64, gmem_cptr: u64) -> (u64, u64) {
         let f0 = backed_gmem(space, root, gmem_cptr);
         let f1 = space.test_create_frame(root, 3).expect("backing frame 2");
         space
@@ -189,7 +180,14 @@ mod tests {
     ) -> (u64, u64) {
         let root_h = crate::cnode_h(&*space, root);
         space
-            .sharedframe_derive(root_h, gmem_cptr, 2, slot as usize, GPA_BASE, len_pages as u64)
+            .sharedframe_derive(
+                root_h,
+                gmem_cptr,
+                2,
+                slot as usize,
+                GPA_BASE,
+                len_pages as u64,
+            )
             .expect("sharedframe derive");
         let sf_id = space
             .test_slot_cap(destination, slot as usize)
@@ -270,11 +268,7 @@ mod tests {
     /// + READ -> active handoff entry -> bdf. The unbind door itself
     /// takes no device arg — the fixture only serves the program leg
     /// the drain is measured against.
-    fn device_cap(
-        space: &mut CapabilitySpace,
-        destination: u64,
-        slot: u64,
-    ) -> u64 {
+    fn device_cap(space: &mut CapabilitySpace, destination: u64, slot: u64) -> u64 {
         let mut dev = create_mock_device();
         dev.bdf = DEV_BDF;
         let handle = register_device(
@@ -323,11 +317,12 @@ mod tests {
     #[test]
     fn tracker_census() {
         let ledger = read_anchor(TRACKER);
-        let rows = ledger
-            .lines()
-            .filter(|line| line.starts_with("| "))
-            .count();
-        assert_eq!(rows, 576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (corr-w7-sf-dma-unbind): +1 corr END row */ /* Re-aim (merge-corr-w7-sf-dma-unbind): +6 union END rows at corr tip */ /* Re-aim (rev-w7-sf-dma-unbind): +1 review END row */ /* Re-aim (w7-sf-dma-unbind): +1 END row */, /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — fused lane END rows incl. corr-ipc-fase1 */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
+        assert_eq!(
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (corr-w7-sf-dma-unbind): +1 corr END row */ /* Re-aim (merge-corr-w7-sf-dma-unbind): +6 union END rows at corr tip */ /* Re-aim (rev-w7-sf-dma-unbind): +1 review END row */ /* Re-aim (w7-sf-dma-unbind): +1 END row */
+            /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — fused lane END rows incl. corr-ipc-fase1 */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
             "TRACK-U `| ` census drifted (+1: this lane's END row)"
         );
         let last_row = ledger
@@ -335,9 +330,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .last()
             .expect("Track U row");
-        assert!(
-            last_row.starts_with("| w7-sf-dma-unbind |") || successor_admits(last_row)
-        );
+        assert!(last_row.starts_with("| w7-sf-dma-unbind |") || successor_admits(last_row));
     }
 
     /// (b) The door's cap-side refusal shapes, verbatim from the
@@ -358,17 +351,26 @@ mod tests {
 
         // Reserved arg must be zero.
         assert!(matches!(
-            space.sharedframe_dma_unbind(root_h, sf_cptr, 1, 0 /* Re-aim (corr-w7-sf-dma-unbind): +reserved_in arg */),
+            space.sharedframe_dma_unbind(
+                root_h, sf_cptr, 1, 0 /* Re-aim (corr-w7-sf-dma-unbind): +reserved_in arg */
+            ),
             Err(DmaDomainError::InvalidArgument(_))
         ));
         // Missing sf cap.
         assert!(matches!(
-            space.sharedframe_dma_unbind(root_h, dest_cptr(30), 0, 0 /* Re-aim (corr-w7-sf-dma-unbind): +reserved_in arg */),
+            space.sharedframe_dma_unbind(
+                root_h,
+                dest_cptr(30),
+                0,
+                0 /* Re-aim (corr-w7-sf-dma-unbind): +reserved_in arg */
+            ),
             Err(DmaDomainError::CapSpace(_))
         ));
         // Wrong-type sf cap (gmem cap at destination slot 8).
         assert!(matches!(
-            space.sharedframe_dma_unbind(root_h, gmem_cptr, 0, 0 /* Re-aim (corr-w7-sf-dma-unbind): +reserved_in arg */),
+            space.sharedframe_dma_unbind(
+                root_h, gmem_cptr, 0, 0 /* Re-aim (corr-w7-sf-dma-unbind): +reserved_in arg */
+            ),
             Err(DmaDomainError::CapSpace(_))
         ));
         // READ-only sf cap refuses.
@@ -379,22 +381,34 @@ mod tests {
             .test_insert_cap(destination, 12, ro_sf)
             .expect("read-only sf cap");
         assert!(matches!(
-            space.sharedframe_dma_unbind(root_h, dest_cptr(12), 0, 0 /* Re-aim (corr-w7-sf-dma-unbind): +reserved_in arg */),
+            space.sharedframe_dma_unbind(
+                root_h,
+                dest_cptr(12),
+                0,
+                0 /* Re-aim (corr-w7-sf-dma-unbind): +reserved_in arg */
+            ),
             Err(DmaDomainError::CapSpace(_))
         ));
         // Unbound window refuses InvalidState.
         assert!(matches!(
-            space.sharedframe_dma_unbind(root_h, sf_cptr, 0, 0 /* Re-aim (corr-w7-sf-dma-unbind): +reserved_in arg */),
+            space.sharedframe_dma_unbind(
+                root_h, sf_cptr, 0, 0 /* Re-aim (corr-w7-sf-dma-unbind): +reserved_in arg */
+            ),
             Err(DmaDomainError::InvalidState(_))
         ));
 
         // Bound but unstamped -> UnsupportedBackend (attach precedes
         // unbind; a never-attached domain has no SLPT to drain).
         space
-            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)
+            .sharedframe_dma_bind(
+                root_h, sf_cptr, dom_cptr,
+                0, /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */
+            )
             .expect("bind");
         assert!(matches!(
-            space.sharedframe_dma_unbind(root_h, sf_cptr, 0, 0 /* Re-aim (corr-w7-sf-dma-unbind): +reserved_in arg */),
+            space.sharedframe_dma_unbind(
+                root_h, sf_cptr, 0, 0 /* Re-aim (corr-w7-sf-dma-unbind): +reserved_in arg */
+            ),
             Err(DmaDomainError::UnsupportedBackend(_))
         ));
         stamped(&mut space, dom_id);
@@ -403,7 +417,9 @@ mod tests {
         space.dma_domain_object_mut(dom_id).unwrap().lifecycle =
             crate::dma_domain::DmaDomainLifecycle::Quiescing;
         assert!(matches!(
-            space.sharedframe_dma_unbind(root_h, sf_cptr, 0, 0 /* Re-aim (corr-w7-sf-dma-unbind): +reserved_in arg */),
+            space.sharedframe_dma_unbind(
+                root_h, sf_cptr, 0, 0 /* Re-aim (corr-w7-sf-dma-unbind): +reserved_in arg */
+            ),
             Err(DmaDomainError::InvalidState(_))
         ));
         space.dma_domain_object_mut(dom_id).unwrap().lifecycle =
@@ -413,7 +429,9 @@ mod tests {
         // slot no longer matches the recorded handle.
         space.test_free_dma_domain(dom_id);
         assert!(matches!(
-            space.sharedframe_dma_unbind(root_h, sf_cptr, 0, 0 /* Re-aim (corr-w7-sf-dma-unbind): +reserved_in arg */),
+            space.sharedframe_dma_unbind(
+                root_h, sf_cptr, 0, 0 /* Re-aim (corr-w7-sf-dma-unbind): +reserved_in arg */
+            ),
             Err(DmaDomainError::InvalidState(_))
         ));
     }
@@ -434,7 +452,10 @@ mod tests {
         let (sf_id, sf_cptr) = derived_window(&mut space, root, destination, gmem_cptr, 9);
         let (dom_id, dom_cptr, _dh) = minted_domain(&mut space, root, destination, 10);
         space
-            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)
+            .sharedframe_dma_bind(
+                root_h, sf_cptr, dom_cptr,
+                0, /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */
+            )
             .expect("bind");
         vmm::register_vspace(PhysAddr::new(VSPACE_ROOT), root_h);
         space
@@ -448,12 +469,20 @@ mod tests {
             Ok(1)
         );
         assert_eq!(
-            space.sharedframe_object(sf_id).unwrap().dma_programmed_device(),
+            space
+                .sharedframe_object(sf_id)
+                .unwrap()
+                .dma_programmed_device(),
             Some(DEV_PACKED)
         );
 
         // The unbind drains the twin stand-in and clears the proof.
-        assert_eq!(space.sharedframe_dma_unbind(root_h, sf_cptr, 0, 0 /* Re-aim (corr-w7-sf-dma-unbind): +reserved_in arg */), Ok(1));
+        assert_eq!(
+            space.sharedframe_dma_unbind(
+                root_h, sf_cptr, 0, 0 /* Re-aim (corr-w7-sf-dma-unbind): +reserved_in arg */
+            ),
+            Ok(1)
+        );
         let sf = space.sharedframe_object(sf_id).expect("sharedframe");
         assert_eq!(sf.dma_programmed_device(), None);
         assert_eq!(sf.dma_binding().map(|h| h.id), Some(dom_id));
@@ -475,7 +504,12 @@ mod tests {
             .all(|install| install.dma.is_some()));
 
         // Idempotent: the unprogrammed window drains nothing.
-        assert_eq!(space.sharedframe_dma_unbind(root_h, sf_cptr, 0, 0 /* Re-aim (corr-w7-sf-dma-unbind): +reserved_in arg */), Ok(0));
+        assert_eq!(
+            space.sharedframe_dma_unbind(
+                root_h, sf_cptr, 0, 0 /* Re-aim (corr-w7-sf-dma-unbind): +reserved_in arg */
+            ),
+            Ok(0)
+        );
     }
 
     /// (d) F-IOMMU-1-3 re-arms by the unbind: a stamped bound domain
@@ -490,11 +524,13 @@ mod tests {
         let (_gmem_id, gmem_cptr) = model_vm_family(&mut space, root, destination);
         let _frames = backed_gmem_two_pages(&mut space, root, gmem_cptr);
         let root_h = crate::cnode_h(&*space, root);
-        let (sf_id, sf_cptr) =
-            derived_window_len(&mut space, root, destination, gmem_cptr, 9, 2);
+        let (sf_id, sf_cptr) = derived_window_len(&mut space, root, destination, gmem_cptr, 9, 2);
         let (dom_id, dom_cptr, _dh) = minted_domain(&mut space, root, destination, 10);
         space
-            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)
+            .sharedframe_dma_bind(
+                root_h, sf_cptr, dom_cptr,
+                0, /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */
+            )
             .expect("bind");
         stamped(&mut space, dom_id);
         let dev_cptr = device_cap(&mut space, destination, 11);
@@ -515,7 +551,12 @@ mod tests {
         // row spans the leaf's whole DMA-visible span, so the
         // downstream overlap probe is the discriminant: it only
         // answers once the consult is satisfied again).
-        assert_eq!(space.sharedframe_dma_unbind(root_h, sf_cptr, 0, 0 /* Re-aim (corr-w7-sf-dma-unbind): +reserved_in arg */), Ok(1));
+        assert_eq!(
+            space.sharedframe_dma_unbind(
+                root_h, sf_cptr, 0, 0 /* Re-aim (corr-w7-sf-dma-unbind): +reserved_in arg */
+            ),
+            Ok(1)
+        );
         match space.sharedframe_map(
             root_h,
             sf_cptr,
@@ -554,9 +595,17 @@ mod tests {
 
         // The unbind/program cycle is repeatable — a second unbind
         // drains both surviving claim tuples and clears the proof.
-        assert_eq!(space.sharedframe_dma_unbind(root_h, sf_cptr, 0, 0 /* Re-aim (corr-w7-sf-dma-unbind): +reserved_in arg */), Ok(2));
         assert_eq!(
-            space.sharedframe_object(sf_id).unwrap().dma_programmed_device(),
+            space.sharedframe_dma_unbind(
+                root_h, sf_cptr, 0, 0 /* Re-aim (corr-w7-sf-dma-unbind): +reserved_in arg */
+            ),
+            Ok(2)
+        );
+        assert_eq!(
+            space
+                .sharedframe_object(sf_id)
+                .unwrap()
+                .dma_programmed_device(),
             None
         );
     }
@@ -576,14 +625,26 @@ mod tests {
         let (sf_id, sf_cptr) = derived_window(&mut space, root, destination, gmem_cptr, 9);
         let (dom_id, dom_cptr, _dh) = minted_domain(&mut space, root, destination, 10);
         space
-            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)
+            .sharedframe_dma_bind(
+                root_h, sf_cptr, dom_cptr,
+                0, /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */
+            )
             .expect("bind");
         stamped(&mut space, dom_id);
         // Never programmed: Ok(0), nothing cleared (the proof was
         // never armed), the window stays bound.
-        assert_eq!(space.sharedframe_dma_unbind(root_h, sf_cptr, 0, 0 /* Re-aim (corr-w7-sf-dma-unbind): +reserved_in arg */), Ok(0));
         assert_eq!(
-            space.sharedframe_object(sf_id).unwrap().dma_binding().map(|h| h.id),
+            space.sharedframe_dma_unbind(
+                root_h, sf_cptr, 0, 0 /* Re-aim (corr-w7-sf-dma-unbind): +reserved_in arg */
+            ),
+            Ok(0)
+        );
+        assert_eq!(
+            space
+                .sharedframe_object(sf_id)
+                .unwrap()
+                .dma_binding()
+                .map(|h| h.id),
             Some(dom_id)
         );
     }
@@ -601,10 +662,7 @@ mod tests {
             }
         }
         let shared = read_anchor(SHARED_ABI_RS);
-        for needle in [
-            "`SYS_SHAREDFRAME_DMA_UNBIND` | sf_cptr | 0",
-            "A-D1-9:",
-        ] {
+        for needle in ["`SYS_SHAREDFRAME_DMA_UNBIND` | sf_cptr | 0", "A-D1-9:"] {
             assert!(shared.contains(needle), "shared abi lost `{needle}`");
         }
         let disp = flat(&read_anchor(MOD_RS));
@@ -623,7 +681,7 @@ mod tests {
         let flat_space = flat(&space);
         for needle in [
             "pub(crate)fnsharedframe_dma_unbind(",
-            "dma_programmed_devices:[Option<u32>;" /* Re-aim (merge-w7-sf-dma-unbind): A-D1-11 array field */,
+            "dma_programmed_devices:[Option<u32>;", /* Re-aim (merge-w7-sf-dma-unbind): A-D1-11 array field */
             "fndma_programmed_device(",
             "fnmark_dma_programmed(",
             "fnclear_dma_programmed(",
@@ -670,7 +728,7 @@ mod tests {
         }
         let manifest = read_anchor(MANIFEST);
         for needle in [
-            "arms = 85", /* Re-aim (merge-corr-w8-dma-bind-widen): +1 widen arm */
+            "arms = 85",    /* Re-aim (merge-corr-w8-dma-bind-widen): +1 widen arm */
             "members = 87", /* Re-aim (merge-corr-w8-dma-bind-widen): +1 widen member */
             "SYS_SHAREDFRAME_DMA_UNBIND",
             "w7-sf-dma-unbind",
@@ -683,9 +741,7 @@ mod tests {
             .filter(|line| line.trim_start().starts_with("pub mod "))
             .last()
             .unwrap();
-        assert!(
-            last_mod == "pub mod r_w7_sf_dma_unbind;" || successor_admits(last_mod)
-        );
+        assert!(last_mod == "pub mod r_w7_sf_dma_unbind;" || successor_admits(last_mod));
         let sidecar = read_anchor(SIDECAR);
         for needle in ["BASE:", "BRANCH: feat/w7-sf-dma-unbind", "GATES:"] {
             assert!(sidecar.contains(needle), "missing sidecar field {needle}");

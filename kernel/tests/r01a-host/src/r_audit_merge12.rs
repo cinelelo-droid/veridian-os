@@ -209,7 +209,9 @@ mod tests {
             asserted, users,
             "central-table user census pin != live recount"
         );
-        assert_eq!(users, 109, "central-table user census drifted"); // Re-aim chain preserved; // Re-aim (audit-merge-14): -> 99. (absorbed: users, 98) absorbed cells (absorbed: users, 88 users, 89 users, 90 users, 91 users, 92 users, 93 users, 94 users, 95). // Re-aim (audit-merge-11): kept. // Re-aim (audit-merge-12): kept. // Re-aim (rev-tcg-smoke-2-r2): needle cells updated. // Re-aim (rev-ts2-r3): kept. // Re-aim (audit-registry-2): kept. // Re-aim (rev-vfs-reap): kept. // Re-aim (user-elf-args): -> 96. // Re-aim (audit-merge-12): this lane's pin file joins the table -> 92. // Re-aim (audit-registry-2): r_audit_registry2 joins -> 94. // Re-aim (audit-merge-13): -> 97. (absorbed: users, 96) // Re-aim (corr-probe-death-siblings): -> 98. (absorbed: users, 97) // Re-aim (rev-probe-death-siblings): -> 100. (absorbed: users, 99) // Re-aim (rev-registry-2-r1): -> 101. (absorbed: users, 100) // Re-aim (rev-user-elf-args): -> 102. (absorbed: users, 101) // Re-aim (merge-w13-guest-oom union): -> 105. (absorbed: users, 104) // Re-aim (rev-w13-guest-oom): -> 108. (absorbed: users, 107) // Re-aim (rev-w14-virtio-msix): -> 109. (absorbed: users, 108)
+        assert_eq!(users, 116, /* Re-aim (sweep-w16-census): central-table users -> 116 at sweep tip */
+            "central-table user census drifted"
+        ); // Re-aim chain preserved; // Re-aim (audit-merge-14): -> 99. (absorbed: users, 98) absorbed cells (absorbed: users, 88 users, 89 users, 90 users, 91 users, 92 users, 93 users, 94 users, 95). // Re-aim (audit-merge-11): kept. // Re-aim (audit-merge-12): kept. // Re-aim (rev-tcg-smoke-2-r2): needle cells updated. // Re-aim (rev-ts2-r3): kept. // Re-aim (audit-registry-2): kept. // Re-aim (rev-vfs-reap): kept. // Re-aim (user-elf-args): -> 96. // Re-aim (audit-merge-12): this lane's pin file joins the table -> 92. // Re-aim (audit-registry-2): r_audit_registry2 joins -> 94. // Re-aim (audit-merge-13): -> 97. (absorbed: users, 96) // Re-aim (corr-probe-death-siblings): -> 98. (absorbed: users, 97) // Re-aim (rev-probe-death-siblings): -> 100. (absorbed: users, 99) // Re-aim (rev-registry-2-r1): -> 101. (absorbed: users, 100) // Re-aim (rev-user-elf-args): -> 102. (absorbed: users, 101) // Re-aim (merge-w13-guest-oom union): -> 105. (absorbed: users, 104) // Re-aim (rev-w13-guest-oom): -> 108. (absorbed: users, 107) // Re-aim (rev-w14-virtio-msix): -> 109. (absorbed: users, 108)
 
         // The r_evid1 terminator census: held at 58 through this window
         // — the union-splice lanes' pin files carry built (not literal)
@@ -245,7 +247,11 @@ mod tests {
                 }
             }
         }
-        assert_eq!(files, 59 /* Re-aim (merge-w13-guest-oom union): terminator census 58 -> 59 (ipc-fase4 pin file) */, "fn_body terminator-pattern live recount drifted");
+        assert_eq!(
+            files,
+            59, /* Re-aim (merge-w13-guest-oom union): terminator census 58 -> 59 (ipc-fase4 pin file) */
+            "fn_body terminator-pattern live recount drifted"
+        );
 
         // init/src total: bind r_wave_a_c6's asserted literal to a live
         // recount (6347 — unchanged this window).
@@ -283,18 +289,33 @@ mod tests {
         // corr/userland-rt-r1 lane re-derived and the rev lanes held.
         for (path, want) in [
             ("init/src/main.rs", 466usize),
-            ("init/src/pm_delegation.rs", 783),
-            ("init/src/runtime.rs", 557 /* Re-aim (merge-w13-guest-oom union): runtime.rs 537 -> 557 at fused tip (ipc-fase4 bound-consult legs) */),
-            ("pm/src/spawn_door.rs", 1_306), // Re-aim (corr-probe-death-siblings): -32 — sweep/probe/reclaim/stale-binding retired
+            (
+                "init/src/pm_delegation.rs",
+                784, /* Re-aim (sweep-w16-census): pm_delegation recount -> 784 at sweep tip */
+            ),
+            (
+                "init/src/runtime.rs",
+                557, /* Re-aim (merge-w13-guest-oom union): runtime.rs 537 -> 557 at fused tip (ipc-fase4 bound-consult legs) */
+            ),
+            (
+                "pm/src/spawn_door.rs",
+                1_307, /* Re-aim (sweep-w16-census): spawn_door recount -> 1_307 at sweep tip */
+            ), // Re-aim (corr-probe-death-siblings): -32 — sweep/probe/reclaim/stale-binding retired
             (
                 "init/src/loader.rs",
-                4_874 /* Re-aim (merge-w13-guest-oom union 2): 4_861 -> 4_874 -- fused-tip loader recount */ /* Re-aim (merge-w13-guest-oom union): 4_760 -> 4_861 */, /* Re-aim (w13-guest-oom): +9 loader live recount at lane tip */ /* Re-aim (w13-guest-oom): 4,751 -> 4,760 */ /* Re-aim (sweep-w13): loader.rs 4,745 -> 4,751 — w10-guest-tick pic domain specs +6 */ /* Re-aim (merge-sweep-w12): +8 loader — w12 virtio-net staged-slot provenance at fused tip */ /* Re-aim (merge-corr-w11-virtio-blk): +3 loader — vblk staged-slot provenance */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 loader — staged slots */ /* Re-aim (w9-native-halt-console): 4,725 -> 4,731 (+6 — stage_span limit 3954 + provenance comments) */
+                4_949  /* Re-aim (sweep-w16-census): loader recount -> 4_949 */ /* Re-aim (merge-w13-guest-oom union 2): 4_861 -> 4_949 /* Re-aim (sweep-w16-census): loader recount -> 4_949 */ -- fused-tip loader recount */ /* Re-aim (merge-w13-guest-oom union): 4_760 -> 4_861 */, /* Re-aim (w13-guest-oom): +9 loader live recount at lane tip */ /* Re-aim (w13-guest-oom): 4,751 -> 4,760 */ /* Re-aim (sweep-w13): loader.rs 4,745 -> 4,751 — w10-guest-tick pic domain specs +6 */ /* Re-aim (merge-sweep-w12): +8 loader — w12 virtio-net staged-slot provenance at fused tip */ /* Re-aim (merge-corr-w11-virtio-blk): +3 loader — vblk staged-slot provenance */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 loader — staged slots */ /* Re-aim (w9-native-halt-console): 4,725 -> 4,731 (+6 — stage_span limit 3954 + provenance comments) */
             ), /* Re-aim (merge-w4-bzimage-consumer): loader.rs 4,721 -> 4,725 at merged tip */
             // Re-aim (w4-bzimage-consumer): +3 net — payload staging trim
-            ("userland_rt/src/lib.rs", 1_317),
+            (
+                "userland_rt/src/lib.rs",
+                1_319, /* Re-aim (sweep-w16-census): userland_rt lib.rs recount -> 1_319 */
+            ),
             ("userland_rt/src/toolcall.rs", 3_966),
-            ("shell/src/main.rs", 17_230) /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */ ,
-            ("llm_agent/src/main.rs", 978 /* Re-aim (merge-w13-guest-oom union): llm 976 -> 978 at fused tip */),
+            ("shell/src/main.rs", 17_230), /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */
+            (
+                "llm_agent/src/main.rs",
+                978, /* Re-aim (merge-w13-guest-oom union): llm 976 -> 978 at fused tip */
+            ),
         ] {
             assert_eq!(crate::expected_count(path), want, "{path} cell drifted");
             assert_eq!(
@@ -345,7 +366,9 @@ mod tests {
                 "r_audit_door2 dup census row for {key} regressed"
             );
         }
-        assert!(ad2.contains("(\"userland_rt/src/lib.rs\", 1317)"));
+        assert!(
+            ad2.contains("(\"userland_rt/src/lib.rs\", 1319)") /* Re-aim (sweep-w16-census): door2 ulrt cell -> 1319 at sweep tip */
+        );
         assert!(ad2.contains("(\"shell/src/main.rs\", 17230 /* Re-aim (echo-envp-argc0): +18 shell `run --bare` + +32 echo `--envp`/argc0 arms */"));
 
         // F-AM12-3/4 repair: fa48eb71 and 13e356b5 each committed a
@@ -417,7 +440,8 @@ mod tests {
         let rows = track.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
             rows,
-            576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */, /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-ipc-fase2): fused-tip census at merged tip */
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows -> 625 */ /* Re-aim (merge-w13-guest-oom union 2): 573 -> 625 /* Re-aim (sweep-w16-census): TRACK-U | rows -> 625 */ -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */
+            /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-ipc-fase2): fused-tip census at merged tip */
             "TRACK-U |-row census drifted"
         );
         // Re-aim (audit-merge-14): +1 END row -> 428. (absorbed: rows, 472) // Re-aim chain preserved; absorbed cells (absorbed: rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472 rows, 472). // Re-aim (audit-merge-11): kept. // Re-aim (audit-merge-12): kept. // Re-aim (rev-tcg-smoke-2-r2): needle cells updated. // Re-aim (rev-ts2-r3): kept. // Re-aim (audit-registry-2): kept. // Re-aim (rev-vfs-reap): kept. // Re-aim (user-elf-args): -> 425. // Re-aim (audit-merge-12): this lane's END row -> 418; merge -> 419. // Re-aim (audit-registry-2): +1 -> 420. // Re-aim (rev-ts2-r3): +1 -> 423. // Re-aim (rev-vfs-reap): +1 -> 424. // : +1 -> 425. // Re-aim (corr-probe-death-siblings): -> 427. (absorbed: rows, 472) // Re-aim (rev-probe-death-siblings): -> 429. (absorbed: rows, 472) // Re-aim (rev-registry-2-r1): -> 430. (absorbed: rows, 472) // Re-aim (rev-user-elf-args): -> 431. (absorbed: rows, 472) // Re-aim (tcg-echo-readback): live -> 432. // Re-aim (rev-tcg-echo-readback-1): 432 -> 433. // Re-aim (corr-echo-gate-defaults): -> 439. // Re-aim (rev2-corr-echo-gate-defaults): -> 440.

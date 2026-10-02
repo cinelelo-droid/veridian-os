@@ -37,7 +37,7 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::cap::capability::{Capability, CapRights, CapType, ObjectHandle};
+    use crate::cap::capability::{CapRights, CapType, Capability, ObjectHandle};
     use crate::cap::cdt::CDT;
     use crate::cap::space::CapabilitySpace;
     use crate::dma_domain::DmaDomainError;
@@ -59,8 +59,7 @@ mod tests {
     const REVIEW_DOC: &str = "docs/reviews/REVIEW_W7_IOMMU_MULTI_DEVICE.md";
     const REV_PIN: &str = "kernel/tests/r01a-host/src/r_rev_w7_iommu_multi_device.rs";
     const LANE_DOC: &str = "docs/tracku/CORR_W7_IOMMU_MULTI_DEVICE.md";
-    const SIDECAR: &str =
-        "kernel/logs/solo-integration/corr-w7-iommu-multi-device.cmd.txt";
+    const SIDECAR: &str = "kernel/logs/solo-integration/corr-w7-iommu-multi-device.cmd.txt";
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
     const LIB: &str = "kernel/tests/r01a-host/src/lib.rs";
     const R0_14: &str = "docs/ring0/R0_14_TCB_STATEMENT.md";
@@ -169,11 +168,7 @@ mod tests {
         2 | (slot << 6)
     }
 
-    fn model_vm_family(
-        space: &mut CapabilitySpace,
-        root: u64,
-        destination: u64,
-    ) -> (u64, u64) {
+    fn model_vm_family(space: &mut CapabilitySpace, root: u64, destination: u64) -> (u64, u64) {
         space
             .test_install_authority_cap(
                 crate::cnode_h(&*space, root),
@@ -265,12 +260,7 @@ mod tests {
 
     /// A VirtioDevice registered + its READ cap installed into
     /// `destination` slot `slot` (the lane's fixture shape).
-    fn device_cap(
-        space: &mut CapabilitySpace,
-        destination: u64,
-        slot: u64,
-        bdf: Bdf,
-    ) -> u64 {
+    fn device_cap(space: &mut CapabilitySpace, destination: u64, slot: u64, bdf: Bdf) -> u64 {
         let mut dev = create_mock_device();
         dev.bdf = bdf;
         let handle = register_device(
@@ -390,8 +380,7 @@ mod tests {
     #[test]
     fn f2_table_full_set_mints_whole() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let (mut space, root_h, destination, sf_id, sf_cptr, dev_cptr, _dom_id) =
-            bound_fixture();
+        let (mut space, root_h, destination, sf_id, sf_cptr, dev_cptr, _dom_id) = bound_fixture();
         stamp_member(DEV_BDF, DID_A);
         device_cap(&mut space, destination, 15, DEV2_BDF);
         stamp_member(DEV2_BDF, DID_A);
@@ -422,8 +411,7 @@ mod tests {
     #[test]
     fn f3_unstamped_anchor_refuses() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let (mut space, root_h, destination, sf_id, sf_cptr, dev_cptr, _dom_id) =
-            bound_fixture();
+        let (mut space, root_h, destination, sf_id, sf_cptr, dev_cptr, _dom_id) = bound_fixture();
         // Member stamped, anchor not — the anchor consult refuses first.
         device_cap(&mut space, destination, 15, DEV2_BDF);
         stamp_member(DEV2_BDF, DID_A);
@@ -442,8 +430,7 @@ mod tests {
     #[test]
     fn f3_other_did_anchor_refuses_then_restamp() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let (mut space, root_h, _destination, sf_id, sf_cptr, dev_cptr, _dom_id) =
-            bound_fixture();
+        let (mut space, root_h, _destination, sf_id, sf_cptr, dev_cptr, _dom_id) = bound_fixture();
         stamp_member(DEV_BDF, DID_B);
         assert!(matches!(
             space.sharedframe_dma_program(root_h, sf_cptr, dev_cptr, 0),
@@ -496,11 +483,15 @@ mod tests {
             .find("the re-plant runs through the first still-assigned")
             .expect("narrow-leg comment");
         let region = &s[at..at + 4000];
-        let leg_at = region.find("for member in members.iter().flatten()").unwrap();
+        let leg_at = region
+            .find("for member in members.iter().flatten()")
+            .unwrap();
         assert!(region[leg_at..leg_at + 2200].contains("PermissionDenied"));
         // F-2 + F-3's region: the model sweep → the record commit.
         let at = s.find("A-D1-11's set sweep, modeled").unwrap();
-        let end = s[at..].find("mark_dma_programmed(&packed_devices)").unwrap();
+        let end = s[at..]
+            .find("mark_dma_programmed(&packed_devices)")
+            .unwrap();
         let region = &s[at..at + end];
         assert!(region.contains("exceeds the program record bound"));
         let stripped: String = region
@@ -544,15 +535,16 @@ mod tests {
             assert!(doc.contains(needle), "lane doc missing {needle}");
         }
         let sidecar = read_anchor(SIDECAR);
-        for needle in [
-            "BASE:",
-            "BRANCH: corr/w7-iommu-multi-device",
-            "GATES:",
-        ] {
+        for needle in ["BASE:", "BRANCH: corr/w7-iommu-multi-device", "GATES:"] {
             assert!(sidecar.contains(needle), "missing sidecar field {needle}");
         }
         let tcb = read_anchor(R0_14);
-        for needle in ["16,660" /* Re-aim (merge-corr-w7-iommu-multi-device): merged-tip cap census */, "158,670" /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w7-iommu-multi-device): merged-tip total */, "corr-w7-iommu-multi-device"] {
+        for needle in [
+            "16,660",  /* Re-aim (merge-corr-w7-iommu-multi-device): merged-tip cap census */
+            "158,670", /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */
+            /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w7-iommu-multi-device): merged-tip total */
+            "corr-w7-iommu-multi-device",
+        ] {
             assert!(tcb.contains(needle), "R0_14 missing {needle}");
         }
         let lib = read_anchor(LIB);
@@ -564,8 +556,7 @@ mod tests {
             .last()
             .unwrap();
         assert!(
-            last_mod == "pub mod r_corr_w7_iommu_multi_device;"
-                || successor_admits(last_mod),
+            last_mod == "pub mod r_corr_w7_iommu_multi_device;" || successor_admits(last_mod),
             "the corr mod decl is not at lib.rs END: {last_mod}"
         );
         let tracker = read_anchor(TRACKER);
@@ -575,8 +566,7 @@ mod tests {
             .last()
             .expect("Track U row");
         assert!(
-            last_row.starts_with("| corr-w7-iommu-multi-device |")
-                || successor_admits(last_row),
+            last_row.starts_with("| corr-w7-iommu-multi-device |") || successor_admits(last_row),
             "own row not at ledger END: {last_row}"
         );
         for path in [REVIEW_DOC, LANE_DOC, SIDECAR, REV_PIN] {
@@ -593,11 +583,12 @@ mod tests {
     #[test]
     fn tracker_census() {
         let ledger = read_anchor(TRACKER);
-        let rows = ledger
-            .lines()
-            .filter(|line| line.starts_with("| "))
-            .count();
-        assert_eq!(rows, 576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): merged-tip ledger census */, /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — fused lane END rows incl. corr-ipc-fase1 */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
+        assert_eq!(
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): merged-tip ledger census */
+            /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — fused lane END rows incl. corr-ipc-fase1 */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
             "TRACK-U `| ` census drifted (+1: this lane's END row)"
         );
         for needle in [
@@ -612,7 +603,6 @@ mod tests {
             "| ipc-fase0 |", /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */
             "| rev-ipc-fase0 |", /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */
             "| corr-ipc-fase0 |", /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */
-            
             "correction landed via corr-w7-iommu-multi-device",
         ] {
             assert!(ledger.contains(needle), "ledger missing {needle}");

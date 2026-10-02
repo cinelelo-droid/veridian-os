@@ -34,8 +34,7 @@ mod tests {
     const REVIEW_DOC: &str = "docs/reviews/REV_W2_I3B_KVM_INTEL.md";
     const CORR_DOC: &str = "docs/tracku/CORR_W2_I3B_KVM_INTEL.md";
     const REV_PIN: &str = "kernel/tests/r01a-host/src/r_rev_w2_i3b_kvm_intel.rs";
-    const SIDECAR: &str =
-        "kernel/logs/solo-integration/corr-w2-i3b-kvm-intel.cmd.txt";
+    const SIDECAR: &str = "kernel/logs/solo-integration/corr-w2-i3b-kvm-intel.cmd.txt";
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
     const LIB: &str = "kernel/tests/r01a-host/src/lib.rs";
 
@@ -173,8 +172,7 @@ mod tests {
             "nostorm leg carries a panic"
         );
         let side = read_anchor(&format!("{CORR_ROOT}/selftest-nostorm/run01.cmd.txt"));
-        assert!(side
-            .contains("features=r02b-i3ar2-linearizable,bringup-self-tests"));
+        assert!(side.contains("features=r02b-i3ar2-linearizable,bringup-self-tests"));
         assert!(!side.contains("r01s-alloc-storm"));
     }
 
@@ -183,16 +181,14 @@ mod tests {
     /// F-MEM-REV-1-1 fail-closed incarnation gate refuses a
     /// `create_new_vspace` root that no spawn path registered. This is
     /// preexisting on the hardened tree (the hardening postdates the
-     /// last A1-PASS serial by ~11 days) and was masked on every prior
+    /// last A1-PASS serial by ~11 days) and was masked on every prior
     /// `bringup-self-tests` leg by the member-5 panic. Non-fatal by
     /// design (print-and-continue); pinned verbatim so the next lane
     /// sees it classified, not new.
     #[test]
     fn surfaced_a1_wedge_disclosed() {
         let log = read_anchor(&format!("{CORR_ROOT}/selftest-storm/run01.log"));
-        assert!(log.contains(
-            "[A1] vspace destroy: FAIL reason=vspace incarnation unknown"
-        ));
+        assert!(log.contains("[A1] vspace destroy: FAIL reason=vspace incarnation unknown"));
         let doc = read_anchor(CORR_DOC);
         assert!(
             doc.contains("vspace incarnation unknown"),
@@ -206,9 +202,7 @@ mod tests {
     #[test]
     fn f2_envgate_verify_provenance_labeled() {
         for smp in ["smp2", "smp4"] {
-            let verify = read_anchor(&format!(
-                "{LOG_ROOT}/env-gate/{smp}-run01.verify.txt"
-            ));
+            let verify = read_anchor(&format!("{LOG_ROOT}/env-gate/{smp}-run01.verify.txt"));
             assert!(
                 verify.contains("provenance: hand-authored"),
                 "{smp} env-gate verify.txt lost the provenance label"
@@ -230,9 +224,7 @@ mod tests {
     fn f3_esp_dir_reuse_disclosed() {
         for (dir, runs) in [("smp4", 5), ("storm-smp4", 5)] {
             for rep in 1..=runs {
-                let side = read_anchor(&format!(
-                    "{LOG_ROOT}/{dir}/run{rep:02}.cmd.txt"
-                ));
+                let side = read_anchor(&format!("{LOG_ROOT}/{dir}/run{rep:02}.cmd.txt"));
                 assert!(
                     side.contains("note=esp-dir-name-reuse"),
                     "{dir}/run{rep:02} cmd.txt lost the reuse note"
@@ -290,8 +282,7 @@ mod tests {
             .last()
             .unwrap();
         assert!(
-            last_row.starts_with("| corr-w2-i3b-kvm-intel |")
-                || successor_admits(last_row),
+            last_row.starts_with("| corr-w2-i3b-kvm-intel |") || successor_admits(last_row),
             "own row not at ledger END: {last_row}"
         );
         let own_row = ledger
@@ -299,12 +290,15 @@ mod tests {
             .find(|l| l.starts_with("| corr-w2-i3b-kvm-intel |"))
             .expect("corr row");
         assert!(
-            own_row.contains("create_minimal_root_cspace")
-                || own_row.contains("Minimal"),
+            own_row.contains("create_minimal_root_cspace") || own_row.contains("Minimal"),
             "corr row lost the fix name"
         );
         let rows = ledger.lines().filter(|l| l.starts_with("| ")).count();
-        assert_eq!(rows, 576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (corr-w2-i3b-kvm-intel): +1 END row */ /* Re-aim (merge-corr-w2-i3b): union +2 w2-vcpu-sregs-72 rows */, /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — fused lane END rows incl. corr-ipc-fase1 */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        assert_eq!(
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (corr-w2-i3b-kvm-intel): +1 END row */ /* Re-aim (merge-corr-w2-i3b): union +2 w2-vcpu-sregs-72 rows */
+            /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — fused lane END rows incl. corr-ipc-fase1 */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
             "TRACK-U row census drifted"
         );
 

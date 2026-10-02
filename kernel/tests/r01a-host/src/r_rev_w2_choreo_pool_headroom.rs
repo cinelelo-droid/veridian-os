@@ -81,7 +81,9 @@ mod tests {
             "reserve pool escaped to another spec"
         );
         assert_eq!(
-            loader.matches("untyped_source: CPTR_BOOTSTRAP_UNTYPED").count(),
+            loader
+                .matches("untyped_source: CPTR_BOOTSTRAP_UNTYPED")
+                .count(),
             9,
             "a non-choreo domain's decl drifted"
         );
@@ -110,7 +112,10 @@ mod tests {
             "retype_endpoint_from(untyped_source,CHOREO_RPC_SLOT)",
             "retype_tcb_from(untyped_source,CHOREO_RPC_TCB)",
         ] {
-            assert!(dflat.contains(needle), "deliver leg dropped the pool: {needle}");
+            assert!(
+                dflat.contains(needle),
+                "deliver leg dropped the pool: {needle}"
+            );
         }
         // Re-aim (corr-w2-choreo-pool-headroom): the scoped gate fns the
         // corr inserted between the doorbell arm and the verb loop carry a
@@ -147,8 +152,13 @@ mod tests {
         // The revoke is inside the `present` arm — reached on every
         // landed-probe path, not just a caller's cleanup.
         let fbody = flat(body);
-        let idx = fbody.find("cnode_revoke(BOOTCHECK_PROBE_SCRATCH_SLOT)").unwrap();
-        assert!(fbody[..idx].contains("ifpresent{"), "revoke moved off the present arm");
+        let idx = fbody
+            .find("cnode_revoke(BOOTCHECK_PROBE_SCRATCH_SLOT)")
+            .unwrap();
+        assert!(
+            fbody[..idx].contains("ifpresent{"),
+            "revoke moved off the present arm"
+        );
         // The `false` path plants nothing; the planted path always
         // revokes — there is no exit that returns with the cap held.
         assert!(fbody.matches("cnode_revoke").count() >= 1);
@@ -164,7 +174,10 @@ mod tests {
         let dbody = deliver_body(&loader);
         let dflat = flat(dbody);
         // The cnode_move leg is gone — custody stays init-side.
-        assert!(!dflat.contains("cnode_move("), "anchor move-leg resurrected");
+        assert!(
+            !dflat.contains("cnode_move("),
+            "anchor move-leg resurrected"
+        );
         // Endpoint → WRITE mint → server TCB, all before the doorbell
         // copy+signal so a pending program never hits an unserved door.
         for needle in [
@@ -202,7 +215,9 @@ mod tests {
         // The drain band stays a local SYS_CNODE_REVOKE (pre-arm drain
         // fires on any slot; routing it through the door would need a
         // reachable endpoint the drain's callers can't assume).
-        let rv = choreo.find("fn cnode_revoke(slot: u64) -> u64").expect("revoke shim gone");
+        let rv = choreo
+            .find("fn cnode_revoke(slot: u64) -> u64")
+            .expect("revoke shim gone");
         let rvf = flat(&choreo[rv..rv + 700]);
         assert!(rvf.contains("sys_cnode_revoke(slot)"));
     }
@@ -229,8 +244,12 @@ mod tests {
         // free=0 FATAL in every committed iteration.
         for iter in 1..=3 {
             assert!(wedge.contains(&format!("iter{iter}_marker_chains=broken")));
-            assert!(wedge.contains(&format!("iter{iter}_INITPT_marker_missing=[init-pt] choreo up")));
-            let log = read_anchor(&format!("kernel/logs/tcg-dma-unmap/r38-2-pttcg.r{iter}.log"));
+            assert!(wedge.contains(&format!(
+                "iter{iter}_INITPT_marker_missing=[init-pt] choreo up"
+            )));
+            let log = read_anchor(&format!(
+                "kernel/logs/tcg-dma-unmap/r38-2-pttcg.r{iter}.log"
+            ));
             assert!(log.contains("[init-choreo] FATAL: doorbell retype failed"));
         }
         // The post-fix serial carries the real ordered chain — the
@@ -242,7 +261,10 @@ mod tests {
         for iter in 1..=3 {
             let log = read_anchor(&format!("{LOG_CELL}/r38-2-pttcg.r{iter}.log"));
             assert!(!log.contains("FATAL: doorbell retype failed"));
-            assert!(!log.contains("CLAIM_INVALID"), "iter{iter} still hits the profile gate");
+            assert!(
+                !log.contains("CLAIM_INVALID"),
+                "iter{iter} still hits the profile gate"
+            );
             let mut cursor = 0usize;
             for needle in [
                 "[init-pt] choreo thread started",
@@ -373,7 +395,16 @@ mod tests {
             .expect("review row missing");
         assert!(own_row.contains("rev/w2-choreo-pool-headroom"));
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
-       assert_eq!(rows, 576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* +1 — this lane's END row */, "TRACK-U row census drifted"); /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        assert_eq!(
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* +1 — this lane's END row */
+            "TRACK-U row census drifted"
+        ); /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */
+        /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */
+        /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */
+        /* Re-aim (w9-native-halt-console): +1 — this lane's END row */
+        /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
         let _ = read_anchor(REVIEW_DOC);
         let _ = read_anchor(SIDECAR);
         let _ = repo_root();

@@ -28,7 +28,7 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::cap::capability::{Capability, CapRights, CapType, ObjectHandle};
+    use crate::cap::capability::{CapRights, CapType, Capability, ObjectHandle};
     use crate::cap::cdt::CDT;
     use crate::cap::space::CapabilitySpace;
     use crate::mm::address::PhysAddr;
@@ -45,13 +45,11 @@ mod tests {
     const ABI_RS: &str = "kernel/src/syscall/abi.rs";
     const SHARED_ABI_RS: &str = "shared/src/syscall_abi.rs";
     const LIBVERIDIAN_RS: &str = "libveridian/src/syscalls.rs";
-    const AMENDMENT: &str =
-        "docs/ring0/decisions/A-D1-12-SHAREDFRAME-DMA-WIDEN.md";
+    const AMENDMENT: &str = "docs/ring0/decisions/A-D1-12-SHAREDFRAME-DMA-WIDEN.md";
     const LANE_DOC: &str = "docs/tracku/W8_DMA_BIND_WIDEN.md";
     const LANE_PINS: &str = "kernel/tests/r01a-host/src/r_w8_dma_bind_widen.rs";
     const REVIEW_DOC: &str = "docs/reviews/REVIEW_W8_DMA_BIND_WIDEN.md";
-    const SIDECAR: &str =
-        "kernel/logs/solo-integration/rev-w8-dma-bind-widen.cmd.txt";
+    const SIDECAR: &str = "kernel/logs/solo-integration/rev-w8-dma-bind-widen.cmd.txt";
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
     const LIB: &str = "kernel/tests/r01a-host/src/lib.rs";
     const MANIFEST: &str = "conformance/abi-freeze-1.0.manifest.txt";
@@ -94,11 +92,7 @@ mod tests {
 
     /// Vm + vCPU + derived GuestMemory through the production cap
     /// path: authority 4, vm 5, vcpu 7, gmem 8.
-    fn model_vm_family(
-        space: &mut CapabilitySpace,
-        root: u64,
-        destination: u64,
-    ) -> (u64, u64) {
+    fn model_vm_family(space: &mut CapabilitySpace, root: u64, destination: u64) -> (u64, u64) {
         space
             .test_install_authority_cap(
                 crate::cnode_h(&*space, root),
@@ -230,8 +224,7 @@ mod tests {
         // Out-of-mask perms → InvalidArgument before the binding is
         // consulted (proved by running it against an unbound window
         // too — the mask refusal wins).
-        let (sf2_id, sf2_cptr) =
-            derived_window(&mut space, root, destination, gmem_cptr, 11);
+        let (sf2_id, sf2_cptr) = derived_window(&mut space, root, destination, gmem_cptr, 11);
         let _ = sf2_id;
         for bad in [4u64, 8, u64::MAX] {
             assert!(matches!(
@@ -285,10 +278,7 @@ mod tests {
         space
             .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0)
             .expect("bind 0");
-        assert_eq!(
-            space.sharedframe_dma_widen(root_h, sf_cptr, 0, 0),
-            Ok(0)
-        );
+        assert_eq!(space.sharedframe_dma_widen(root_h, sf_cptr, 0, 0), Ok(0));
         assert_eq!(
             space.sharedframe_dma_widen(root_h, sf_cptr, (DMA_R | DMA_W) as u64, 0),
             Ok(0)
@@ -301,8 +291,7 @@ mod tests {
         }
 
         // Disjoint words refuse: R-bound window widened to W drops R.
-        let (sf2_id, sf2_cptr) =
-            derived_window(&mut space, root, destination, gmem_cptr, 11);
+        let (sf2_id, sf2_cptr) = derived_window(&mut space, root, destination, gmem_cptr, 11);
         let (_d2, dom2_cptr) = minted_domain(&mut space, root, destination, 12);
         space
             .sharedframe_dma_bind(root_h, sf2_cptr, dom2_cptr, DMA_R as u64)
@@ -357,9 +346,12 @@ mod tests {
             .expect("map");
         // R ceiling plants the row at R even though the install
         // carries W.
-        assert!(space.dma_domain_object(dom_id).unwrap().mappings.iter().any(|m| {
-            m.iova == GPA_BASE && m.frame_ref == frame_id && m.perms == DMA_R
-        }));
+        assert!(space
+            .dma_domain_object(dom_id)
+            .unwrap()
+            .mappings
+            .iter()
+            .any(|m| { m.iova == GPA_BASE && m.frame_ref == frame_id && m.perms == DMA_R }));
         // Row-79 re-bind to R|W still refuses — widening is row 86.
         assert!(matches!(
             space.sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, (DMA_R | DMA_W) as u64),
@@ -376,9 +368,14 @@ mod tests {
         );
         // Ledger row and install record moved in lockstep — same
         // tuple, widened perms word.
-        assert!(space.dma_domain_object(dom_id).unwrap().mappings.iter().any(|m| {
-            m.iova == GPA_BASE && m.frame_ref == frame_id && m.perms == (DMA_R | DMA_W)
-        }));
+        assert!(space
+            .dma_domain_object(dom_id)
+            .unwrap()
+            .mappings
+            .iter()
+            .any(|m| {
+                m.iova == GPA_BASE && m.frame_ref == frame_id && m.perms == (DMA_R | DMA_W)
+            }));
         let dma = space
             .sharedframe_object(sf_id)
             .unwrap()
@@ -428,9 +425,12 @@ mod tests {
             space.sharedframe_object(sf_id).unwrap().dma_bind_perms(),
             DMA_R | DMA_W
         );
-        assert!(space.dma_domain_object(dom_id).unwrap().mappings.iter().any(|m| {
-            m.iova == GPA_BASE && m.frame_ref == frame_id && m.perms == DMA_R
-        }));
+        assert!(space
+            .dma_domain_object(dom_id)
+            .unwrap()
+            .mappings
+            .iter()
+            .any(|m| { m.iova == GPA_BASE && m.frame_ref == frame_id && m.perms == DMA_R }));
     }
 
     /// (e) Widen → demote → release re-executed end-to-end: the
@@ -468,10 +468,18 @@ mod tests {
         );
         // Demote W → R under the widened ceiling: the row narrows to
         // the install's own post-demote rights.
-        assert_eq!(space.sharedframe_protect(root_h, sf_cptr, GPA_BASE, 0).unwrap(), 1);
-        assert!(space.dma_domain_object(dom_id).unwrap().mappings.iter().any(|m| {
-            m.iova == GPA_BASE && m.frame_ref == frame_id && m.perms == DMA_R
-        }));
+        assert_eq!(
+            space
+                .sharedframe_protect(root_h, sf_cptr, GPA_BASE, 0)
+                .unwrap(),
+            1
+        );
+        assert!(space
+            .dma_domain_object(dom_id)
+            .unwrap()
+            .mappings
+            .iter()
+            .any(|m| { m.iova == GPA_BASE && m.frame_ref == frame_id && m.perms == DMA_R }));
         // Release still matches the (moved) tuple exactly.
         assert_eq!(space.frame_object(frame_id).unwrap().dma_ref_count(), 1);
         assert_eq!(space.sharedframe_unmap(root_h, sf_cptr).unwrap(), 1);
@@ -493,18 +501,27 @@ mod tests {
             .expect("widen door");
         let door = &space_rs[at..(at + 22000).min(space_rs.len())];
         // Battery before mask before reserved before binding consult.
-        let cap_gate = door.find(&flat("shared-frame dma widen requires WRITE")).unwrap();
+        let cap_gate = door
+            .find(&flat("shared-frame dma widen requires WRITE"))
+            .unwrap();
         let cdt_gate = door.find(&flat("cdt_node == CDT_NODE_NONE")).unwrap();
-        let live_gate = door.find(&flat("shared-frame cap names a dead object")).unwrap();
+        let live_gate = door
+            .find(&flat("shared-frame cap names a dead object"))
+            .unwrap();
         let mask_gate = door.find(&flat("perms outside the DMA_PERM mask")).unwrap();
         let reserved_gate = door.find(&flat("reserved arg must be zero")).unwrap();
         let binding_gate = door.find(&flat("window is not dma-bound")).unwrap();
-        let domain_gate = door.find(&flat("bound dma domain is dead or recycled")).unwrap();
+        let domain_gate = door
+            .find(&flat("bound dma domain is dead or recycled"))
+            .unwrap();
         let lifecycle_gate = door.find(&flat("not in a mappable lifecycle")).unwrap();
         assert!(
-            cap_gate < cdt_gate && cdt_gate < live_gate
-                && live_gate < mask_gate && mask_gate < reserved_gate
-                && reserved_gate < binding_gate && binding_gate < domain_gate
+            cap_gate < cdt_gate
+                && cdt_gate < live_gate
+                && live_gate < mask_gate
+                && mask_gate < reserved_gate
+                && reserved_gate < binding_gate
+                && binding_gate < domain_gate
                 && domain_gate < lifecycle_gate,
             "widen gate ordering drifted"
         );
@@ -528,18 +545,21 @@ mod tests {
         // Twin legs gated on the found row + discriminated replant.
         assert!(
             door.contains(&flat("if row_found"))
-                && door.contains(&flat(
-                    "Err(crate::iommu::IommuError::PermissionDenied)",
-                ))
+                && door.contains(&flat("Err(crate::iommu::IommuError::PermissionDenied)",))
                 && door.contains(&flat("unmap_domain_iova")),
             "SLPT-twin drain/replant shape drifted"
         );
         // The install record re-stamp precedes the ledger consult.
         let rec = door
-            .find(&flat("update_install_dma_perms(m, m.map_flags, new_row_perms)"))
+            .find(&flat(
+                "update_install_dma_perms(m, m.map_flags, new_row_perms)",
+            ))
             .unwrap();
         let ledger = door.find(&flat("find(|row| **row == old_row)")).unwrap();
-        assert!(rec < ledger, "install record must re-stamp before the row consult");
+        assert!(
+            rec < ledger,
+            "install record must re-stamp before the row consult"
+        );
 
         let mod_rs = flat(&read_anchor(MOD_RS));
         // Dispatch arm passes frame.rdx in and writes it out on Ok.
@@ -589,16 +609,26 @@ mod tests {
             .filter(|l| l.trim_start().starts_with("pub const SYS_"))
             .filter(|l| !l.contains("SYS_ERR_"))
             .count();
-         /* Re-aim (corr-w8-dma-bind-widen) */
-         /* Re-aim (corr-w8-dma-bind-widen) */
-                assert_eq!(names, 102 /* Re-aim (merge-w13-guest-oom union): +SYS_TCB_BIND_NOTIFICATION row 92 */ /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms — verbatim plan_leg delivery */ /* Re-aim (merge-corr-ipc-fase2): fused-tip census — 98 + 2 NBSEND/NBRECV names */ /* Re-aim (ipc-fase2): +2 — NBSEND/NBRECV */ /* Re-aim (merge-corr-ipc-fase1): +1 SYS_TCB_SET_IPC_BUFFER */ /* Re-aim (merge-exp-irq): +1 SYS_IRQ_CONTROL */, "SYS_* name census drifted"); /* Re-aim (corr-w8-dma-bind-widen) */
-let shared = read_anchor(SHARED_ABI_RS);
+        /* Re-aim (corr-w8-dma-bind-widen) */
+        /* Re-aim (corr-w8-dma-bind-widen) */
+        assert_eq!(
+            names,
+            102, /* Re-aim (merge-w13-guest-oom union): +SYS_TCB_BIND_NOTIFICATION row 92 */
+            /* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms — verbatim plan_leg delivery */ /* Re-aim (merge-corr-ipc-fase2): fused-tip census — 98 + 2 NBSEND/NBRECV names */ /* Re-aim (ipc-fase2): +2 — NBSEND/NBRECV */ /* Re-aim (merge-corr-ipc-fase1): +1 SYS_TCB_SET_IPC_BUFFER */ /* Re-aim (merge-exp-irq): +1 SYS_IRQ_CONTROL */
+            "SYS_* name census drifted"
+        ); /* Re-aim (corr-w8-dma-bind-widen) */
+        let shared = read_anchor(SHARED_ABI_RS);
         let shared_names = shared
             .lines()
             .filter(|l| l.trim_start().starts_with("pub const SYS_"))
             .filter(|l| !l.contains("SYS_ERR_"))
             .count();
-                        assert_eq!(shared_names, 102 /* Re-aim (merge-w13-guest-oom union): +1 SYS_TCB_BIND_NOTIFICATION twin *//* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms — verbatim plan_leg delivery */ /* Re-aim (merge-corr-ipc-fase2): fused-tip census — 98 + 2 NBSEND/NBRECV shared twins */ /* Re-aim (ipc-fase2): +2 */ /* Re-aim (merge-corr-ipc-fase1): +1 SET_IPC_BUFFER twin */ /* Re-aim (merge-exp-irq): +1 SYS_IRQ_CONTROL twin */, "shared twin SYS_* census drifted"); /* Re-aim (corr-w8-dma-bind-widen) */
+        assert_eq!(
+            shared_names,
+            102, /* Re-aim (merge-w13-guest-oom union): +1 SYS_TCB_BIND_NOTIFICATION twin *//* Re-aim (merge-corr-ipc-fase3): fase-3 consolidated the reply_recv arms — verbatim plan_leg delivery */
+            /* Re-aim (merge-corr-ipc-fase2): fused-tip census — 98 + 2 NBSEND/NBRECV shared twins */ /* Re-aim (ipc-fase2): +2 */ /* Re-aim (merge-corr-ipc-fase1): +1 SET_IPC_BUFFER twin */ /* Re-aim (merge-exp-irq): +1 SYS_IRQ_CONTROL twin */
+            "shared twin SYS_* census drifted"
+        ); /* Re-aim (corr-w8-dma-bind-widen) */
         // The lane's own pin module must pin the door's end-to-end
         // contract (it does — re-executed green on this head).
         let lane = read_anchor(LANE_PINS);
@@ -675,19 +705,22 @@ let shared = read_anchor(SHARED_ABI_RS);
     #[test]
     fn tracker_census_and_bookkeeping() {
         let ledger = read_anchor(TRACKER);
-        let rows = ledger
-            .lines()
-            .filter(|line| line.starts_with("| "))
-            .count();
-        assert_eq!(rows, 576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): +3 sparse-init END rows */ /* Re-aim (merge-corr-w8-dma-bind-widen): +3 widen-chain END rows */, "TRACK-U `| ` census drifted"); /* Re-aim (corr-w8-dma-bind-widen): union tip 518 +1 corr END row */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
+        assert_eq!(
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): +3 sparse-init END rows */ /* Re-aim (merge-corr-w8-dma-bind-widen): +3 widen-chain END rows */
+            "TRACK-U `| ` census drifted"
+        ); /* Re-aim (corr-w8-dma-bind-widen): union tip 518 +1 corr END row */
+        /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */
+        /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
         let last_row = ledger
             .lines()
             .filter(|line| line.starts_with("| "))
             .last()
             .expect("TRACK-U row");
         assert!(
-            last_row.starts_with("| rev-w8-dma-bind-widen |")
-                || successor_admits(last_row),
+            last_row.starts_with("| rev-w8-dma-bind-widen |") || successor_admits(last_row),
             "own row not at ledger END: {last_row}"
         );
         let lib = read_anchor(LIB);
@@ -705,15 +738,11 @@ let shared = read_anchor(SHARED_ABI_RS);
             .last()
             .unwrap();
         assert!(
-            last_mod == "pub mod r_rev_w8_dma_bind_widen;"
-                || successor_admits(last_mod),
+            last_mod == "pub mod r_rev_w8_dma_bind_widen;" || successor_admits(last_mod),
             "the review mod decl is not at lib.rs END: {last_mod}"
         );
         for path in [REVIEW_DOC, SIDECAR, AMENDMENT, LANE_DOC] {
-            assert!(
-                anchor_path(path).exists(),
-                "missing {path}"
-            );
+            assert!(anchor_path(path).exists(), "missing {path}");
         }
     }
 }

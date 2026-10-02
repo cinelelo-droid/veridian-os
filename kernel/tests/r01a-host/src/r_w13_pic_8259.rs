@@ -115,7 +115,7 @@ mod tests {
         assert_eq!(p.read_data(true), 0xFF);
         p.write_cmd(true, 0x11); // re-open init
         assert_eq!(p.read_data(true), 0); // IMR cleared by ICW1
-        // Finish the sequence; the pair is deliverable again.
+                                          // Finish the sequence; the pair is deliverable again.
         p.write_data(true, 0x30);
         p.write_data(true, 0x04);
         p.write_data(true, 0x01);
@@ -448,6 +448,11 @@ mod tests {
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         /* Re-aim (corr-w13-pic-8259): 560 -> 562, the rev + corr
          * END rows landed since this literal froze. */
-        assert_eq!(rows, 576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 562 -> 565 — both merged chains admitted at sweep tip */, "TRACK-U row census drifted");
+        assert_eq!(
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 562 -> 565 — both merged chains admitted at sweep tip */
+            "TRACK-U row census drifted"
+        );
     }
 }

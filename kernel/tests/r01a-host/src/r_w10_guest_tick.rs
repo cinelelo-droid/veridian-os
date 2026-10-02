@@ -51,10 +51,8 @@ mod tests {
     const VMXRUN_RS: &str = "kernel/src/arch/x86_64/vmxrun.rs";
     const LEG_RS: &str = "vmm_smoke/src/linux_leg.rs";
     const CONSUMER_RS: &str = "vmm_smoke/src/boot/consumer.rs";
-    const LOG: &str =
-        "kernel/logs/w10-guest-tick/carrier-release.host-smp1-m512.log";
-    const SIDECAR: &str =
-        "kernel/logs/solo-integration/w10-guest-tick.cmd.txt";
+    const LOG: &str = "kernel/logs/w10-guest-tick/carrier-release.host-smp1-m512.log";
+    const SIDECAR: &str = "kernel/logs/solo-integration/w10-guest-tick.cmd.txt";
     const LANE_DOC: &str = "docs/tracku/W10_GUEST_TICK.md";
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
     const LIB: &str = "kernel/tests/r01a-host/src/lib.rs";
@@ -217,32 +215,24 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .last()
             .expect("Track U row");
-        assert!(
-            last_row.starts_with("| w10-guest-tick |")
-                || successor_admits(last_row)
-        );
+        assert!(last_row.starts_with("| w10-guest-tick |") || successor_admits(last_row));
         let lib = read_anchor(LIB);
         let last_mod = lib
             .lines()
             .filter(|line| line.trim_start().starts_with("pub mod "))
             .last()
             .unwrap();
-        assert!(
-            last_mod == "pub mod r_w10_guest_tick;"
-                || successor_admits(last_mod)
-        );
+        assert!(last_mod == "pub mod r_w10_guest_tick;" || successor_admits(last_mod));
         let sidecar = read_anchor(SIDECAR);
-        for needle in [
-            "BASE:",
-            "impl/w10-guest-tick",
-            "GATES",
-            "BOUNDED-ADVANCED",
-        ] {
+        for needle in ["BASE:", "impl/w10-guest-tick", "GATES", "BOUNDED-ADVANCED"] {
             assert!(sidecar.contains(needle), "missing sidecar field {needle}");
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 554 -> 565 — both merged chains admitted at sweep tip */, /* this lane's END row */
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 554 -> 565 — both merged chains admitted at sweep tip */
+            /* this lane's END row */
             "TRACK-U row census drifted"
         );
     }

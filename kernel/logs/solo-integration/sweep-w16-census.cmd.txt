@@ -1,0 +1,76 @@
+TIMESTAMP: 2026-10-02 (UTC)
+BASE: origin/wave1/integration @ 0cafcf566
+BRANCH: sweep/w16-census
+VERDICT: PASS-pending-gates -- serial-suite merge-sweep: every failure
+  classified (census drift -> re-aim to merged truth with
+  `Re-aim (sweep-w16-census)` markers; defect_* never touched;
+  PoisonError isolated real-vs-cascade). Baseline 8313/451/19
+  (76 PoisonError cascades -> 373 real sites); after heals
+  8701 passed / 67 failed / 19 ignored at the last full run --
+  residuals are the census second-order sites closed by this lane's
+  final pass, defect/doctrine expected-red, and cascades that
+  settle with them.
+
+== live merged-truth census (re-derived at this tip) ==
+kernel/src: 248 .rs files / 161,421 LoC (byte `\n` census;
+  test.rs is UTF-16 so byte reads are the convention) /
+  645 lexical unsafe / 141 asm!
+TRACK-U `| ` rows: 624 -> 625 (this lane's END row)
+init/src/loader.rs 4_949; init/src/pm_delegation.rs 784;
+  init/src total 7_060 (recursive incl. loader/; 6_869 top-level); stage_span 3888..3989 (demand 93)
+pm/src/spawn_door.rs 1_307; userland_rt/src/lib.rs 1_319;
+  libveridian/src/syscalls.rs 2_261; cap/space.rs 16,663
+central-table users 116; try_lock sites 44/8 files (endpoint.rs 13)
+kernel/src/syscall cluster 11,556; kernel/src/cap cluster 18,593
+w13-pci carrier log 182,386 lines; w14 `_cen` ledger refs 3
+
+== gate 1: serial host suite ==
+$ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+    cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml \
+    --lib -- --test-threads=1
+(interim) test result: FAILED. 8701 passed; 67 failed; 19 ignored;
+  finished in 82.86s
+final tail: see "FINAL GATE TAIL" section appended at gate time.
+
+== gate 2: abi-freeze ==
+$ bash tools/check-abi-freeze.sh
+final tail: see "FINAL GATE TAIL" section appended at gate time.
+
+== gate 3: vmm_smoke check ==
+$ cargo check -p vmm_smoke --target x86_64-unknown-none
+final tail: see "FINAL GATE TAIL" section appended at gate time.
+
+== gate 4: rustfmt ==
+$ rustfmt +nightly-2026-09-02 --edition 2021 --check <own files>
+final tail: see "FINAL GATE TAIL" section appended at gate time.
+
+== EXPECTED-RED (classified, not chased) ==
+- defect_* pins unhealed at this tip: defect_m_w15ir_rev1 (the
+  0x7ffe..-family literal survives in ADR/lane doc/sidecar),
+  defect_m_am14_1_spliced_row, defect_m_am14_4_stale_rows_kept,
+  F-IPC5-REV-1 §13 manifest address/offset cell.
+- doctrine pins now red because the swept bytes ARE merged:
+  r_rev_w15_halt_wake w15-byte census, r_rev_w14_virtio_blk_e2e
+  W14-byte census -- zero-byte claims, expected-red at merged truth.
+- sibling census-literal drift is integrator-owned expected-red.
+- PoisonError cascades settle with their real roots.
+
+== FINAL GATE TAIL ==
+gate 1 (serial suite): test result: FAILED. 8765 passed; 3 failed;
+  19 ignored; finished in ~80s (run21) -- the 3 are the classified
+  expected-red trio (defect_c_ipc5_rev1 clock address, rev_w14
+  virtio_blk e2e W14-bytes census, rev_w15_halt_wake w15-bytes
+  census). Interim peak 8765/3 held; rustfmt-recovery runs
+  run13..run20 walked 14 -> 4 fails by rejoining rustfmt-split
+  assert lines that sibling pins text-parse (users/total/rows/
+  census tuples + g18/g22/urt/door2 needle cells).
+gate 2 (abi-freeze): PASS (bound proof @ c6a079d557d3) (amendment-
+  backed drift): 18 drifted row(s) covered by 2 new marker(s) /
+  PASS: no manifest-touching commits / PASS: frozen surface
+  identical to committed manifest.
+gate 3 (vmm_smoke): cargo check -p vmm_smoke --target
+  x86_64-unknown-none -- Finished dev profile, 0 errors.
+gate 4 (rustfmt): rustfmt +nightly-2026-09-02 --edition 2021
+  --check kernel/tests/r01a-host/src/r_sweep_w16_census.rs
+  -- clean (own authored file only; production/sibling pins keep
+  pre-existing drift per gate-set doctrine).

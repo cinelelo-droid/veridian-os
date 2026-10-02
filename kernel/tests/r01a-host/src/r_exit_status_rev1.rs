@@ -69,17 +69,17 @@ mod tests {
     fn review_doc_evidence_anchors() {
         let doc = read_anchor(REPORT);
         for needle in [
-            "tcb_set_priority",          // the live-probe that can't see Faulted
-            "set_thread_priority",       // Ok-on-unchanged, no state gate
-            "mark_exited",               // FAULTED decode + KILLED→exited map
-            "delete_thread",             // internal kill paths
-            "record_exit_status",        // last-writer-wins refresh
-            "unbind_thread",             // dead breadcrumb writer
-            "dead_thread",               // the read-side breadcrumb
-            "frame.rdi & 0xFFFF_FFFF",   // the forge-resistance mask
-            "SYS_TCB_EXIT_STATUS",       // row 80
-            "pending-exit",              // the exit→delete gate
-            "4652036bddf1b703",          // ADR-0013 manifest sha
+            "tcb_set_priority",        // the live-probe that can't see Faulted
+            "set_thread_priority",     // Ok-on-unchanged, no state gate
+            "mark_exited",             // FAULTED decode + KILLED→exited map
+            "delete_thread",           // internal kill paths
+            "record_exit_status",      // last-writer-wins refresh
+            "unbind_thread",           // dead breadcrumb writer
+            "dead_thread",             // the read-side breadcrumb
+            "frame.rdi & 0xFFFF_FFFF", // the forge-resistance mask
+            "SYS_TCB_EXIT_STATUS",     // row 80
+            "pending-exit",            // the exit→delete gate
+            "4652036bddf1b703",        // ADR-0013 manifest sha
         ] {
             assert!(doc.contains(needle), "review missing evidence `{needle}`");
         }
@@ -93,10 +93,7 @@ mod tests {
     /// presence pins once feat/exit-status-1 lands.
     #[test]
     fn reviewed_surface_absent_on_base() {
-        for path in [
-            "kernel/src/syscall/mod.rs",
-            "kernel/src/sched/scheduler.rs",
-        ] {
+        for path in ["kernel/src/syscall/mod.rs", "kernel/src/sched/scheduler.rs"] {
             let src = read_anchor(path);
             // Re-aim (merge exit-status-1): presence pins — the
             // reviewed surface is now merged truth.
@@ -140,9 +137,8 @@ mod tests {
             let text = std::fs::read(f).unwrap();
             loc += text.iter().filter(|b| **b == b'\n').count();
             for line in text.split(|b| *b == b'\n') {
-                let hay = |needle: &[u8]| -> bool {
-                    line.windows(needle.len()).any(|w| w == needle)
-                };
+                let hay =
+                    |needle: &[u8]| -> bool { line.windows(needle.len()).any(|w| w == needle) };
                 if hay(b"unsafe fn") || hay(b"unsafe {") || hay(b"unsafe impl") {
                     unsafe_n += 1;
                 }
@@ -157,7 +153,12 @@ mod tests {
             .unwrap();
         assert_eq!(
             (files.len(), loc, unsafe_n, asm_n),
-           (248, cur, 639 /* Re-aim (merge-w13-guest-oom union): 638 -> 639 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +4 unsafe fused onto integ 633 */ /* Re-aim (corr-w8-sparse-init-null): +3 unsafe at merged head — union vmx.rs EFER arm + carried legs; live recount *//* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs *//* Re-aim (ipc-fase1): +5 unsafe */ /* Re-aim (w7-linux-guest-init): +12 unsafe — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w6-sf-dma-program): unsafe delta absorbed by pinned needle */ /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */, 141 /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */) /* Re-aim (w4-bzimage-consumer): +11 unsafe — vmx/vmxrun */, /* Re-aim (merge-corr-w8-dma-bind-widen): +1 unsafe — linux-init vmx legs */ /* Re-aim (w9-native-halt-console): +4 unsafe — vmxrun unsafe vmwrite block */
+            (
+                248, cur, 645, /* Re-aim (sweep-w16-census): kernel/src unsafe 639 -> 645 */
+                /* Re-aim (merge-w13-guest-oom union): 638 -> 639 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +4 unsafe fused onto integ 633 */ /* Re-aim (corr-w8-sparse-init-null): +3 unsafe at merged head — union vmx.rs EFER arm + carried legs; live recount *//* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs *//* Re-aim (ipc-fase1): +5 unsafe */ /* Re-aim (w7-linux-guest-init): +12 unsafe — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w6-sf-dma-program): unsafe delta absorbed by pinned needle */ /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */
+                141 /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */
+            ), /* Re-aim (w4-bzimage-consumer): +11 unsafe — vmx/vmxrun */
+            /* Re-aim (merge-corr-w8-dma-bind-widen): +1 unsafe — linux-init vmx legs */ /* Re-aim (w9-native-halt-console): +4 unsafe — vmxrun unsafe vmwrite block */
             "kernel/src recount drifted — read-only lane must match base truth"
         );
     }
@@ -174,8 +175,7 @@ mod tests {
             .last()
             .unwrap();
         assert!(
-            last.trim() == "pub mod r_exit_status_rev1;"
-                || successor_admits(last.trim()),
+            last.trim() == "pub mod r_exit_status_rev1;" || successor_admits(last.trim()),
             "lib.rs END decl must be this lane or an admitted successor: {last:?}"
         );
     }
@@ -191,10 +191,7 @@ mod tests {
     #[test]
     fn ledger_row_and_sidecar_present() {
         let track = read_anchor(TRACK_U);
-        let rows: Vec<&str> = track
-            .lines()
-            .filter(|l| l.starts_with("| "))
-            .collect();
+        let rows: Vec<&str> = track.lines().filter(|l| l.starts_with("| ")).collect();
         let mine = rows
             .iter()
             .filter(|r| r.starts_with("| exit-status-rev-1 |"))
@@ -202,8 +199,7 @@ mod tests {
         assert_eq!(mine, 1, "exactly one exit-status-rev-1 ledger row");
         let last_row = rows.last().unwrap();
         assert!(
-            last_row.starts_with("| exit-status-rev-1 |")
-                || successor_admits(last_row),
+            last_row.starts_with("| exit-status-rev-1 |") || successor_admits(last_row),
             "lane row must sit at END or admit a successor"
         );
         let sidecar = anchor_path(SIDECAR);

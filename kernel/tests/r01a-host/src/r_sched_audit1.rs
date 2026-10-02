@@ -117,15 +117,22 @@ mod tests {
     fn findings_carry_all_fields() {
         let report = read_anchor(REPORT_MD);
         for fid in [
-            "F-SCH-1-1", "F-SCH-1-2", "F-SCH-1-3", "F-SCH-1-4",
-            "A-SCH-1-1", "A-SCH-1-2", "A-SCH-1-3",
+            "F-SCH-1-1",
+            "F-SCH-1-2",
+            "F-SCH-1-3",
+            "F-SCH-1-4",
+            "A-SCH-1-1",
+            "A-SCH-1-2",
+            "A-SCH-1-3",
         ] {
             let start = report
                 .find(&format!("#### {fid}"))
                 .unwrap_or_else(|| panic!("report missing finding {fid}"));
             let body = &report[start..];
             let end = body.find("\n#### ").map(|e| start + e).unwrap_or(
-                body.find("\n## C.").map(|e| start + e).unwrap_or(report.len()),
+                body.find("\n## C.")
+                    .map(|e| start + e)
+                    .unwrap_or(report.len()),
             );
             let entry = &report[start..end.min(report.len())];
             for field in [
@@ -225,12 +232,19 @@ mod tests {
         }
         impl Model {
             fn new() -> Self {
-                Self { head: [NONE; 8], tail: [NONE; 8], nodes: vec![] }
+                Self {
+                    head: [NONE; 8],
+                    tail: [NONE; 8],
+                    nodes: vec![],
+                }
             }
             fn add(&mut self) -> usize {
                 self.nodes.push(Node {
-                    prev: NONE, next: NONE, pri: 0,
-                    insert_level: NONE, ready: false,
+                    prev: NONE,
+                    next: NONE,
+                    pri: 0,
+                    insert_level: NONE,
+                    ready: false,
                 });
                 self.nodes.len() - 1
             }
@@ -317,7 +331,11 @@ mod tests {
         assert_eq!((m.head[p], m.tail[p]), (t, t));
         m.set_priority(t, q);
         // The vacated level is repaired — no stale head/tail residue.
-        assert_eq!((m.head[p], m.tail[p]), (NONE, NONE), "old-level head/tail must clear");
+        assert_eq!(
+            (m.head[p], m.tail[p]),
+            (NONE, NONE),
+            "old-level head/tail must clear"
+        );
         assert_eq!(m.walk(q), vec![t], "T lands only in its new level");
         // A later member pushed at the vacated level queues at the
         // repaired head — it cannot chain behind a detached node.
@@ -364,9 +382,9 @@ mod tests {
         );
         let tick_start = sched.find("pubfntimer_tick").expect("timer_tick gone");
         /* Re-aim (ipc-fase5): the published-clock write +
-           LAPSED arm leg inside timer_tick pushed the defer push
-           bound from flat-offset ~4696 to ~4992 — window widened
-           5000 -> 6000, same head-of-fn semantics. */
+        LAPSED arm leg inside timer_tick pushed the defer push
+        bound from flat-offset ~4696 to ~4992 — window widened
+        5000 -> 6000, same head-of-fn semantics. */
         let tick_body = &sched[tick_start..(tick_start + 6000).min(sched.len())];
         assert!(
             tick_body.contains("ifdlen<MAX_DEFERRED_IPC_PURGE"),
@@ -387,7 +405,7 @@ mod tests {
         let take_start = sched
             .find("pubfntake_ipc_timeout()->bool")
             .expect("take_ipc_timeout gone");
-        let take_body = &sched[take_start..(take_start + 1800).min(sched.len())];
+        let take_body = &sched[take_start..(take_start + 2300 /* Re-aim (sweep-w16-census): take_ipc_timeout unlink at flat +2116 -- window widened */).min(sched.len())];
         for cleared in [
             "entry.tcb.ipc_timed_out=false;",
             "entry.tcb.ipc_deadline=0;",
@@ -421,7 +439,9 @@ mod tests {
         // delivering — the dying-only triple gained the bound check.
         let ep = flat(&read_anchor(EP));
         assert!(
-            ep.matches("self.is_bound_here(entry.tcb.blocked_on)").count() >= 6,
+            ep.matches("self.is_bound_here(entry.tcb.blocked_on)")
+                .count()
+                >= 6,
             "a pop path lost its bound consult (send+recv+locked)"
         );
         assert!(
@@ -442,7 +462,9 @@ mod tests {
             space.contains("fnremove_thread_from_ipc_queues"),
             "the IPC-queue purge entry moved"
         );
-        let purge_start = space.find("fnpurge_ipc_waiter").expect("purge_ipc_waiter gone");
+        let purge_start = space
+            .find("fnpurge_ipc_waiter")
+            .expect("purge_ipc_waiter gone");
         let purge_body = &space[purge_start..(purge_start + 1600).min(space.len())];
         // Re-aim (sch-r1-corr): F-SCH-REV-1-6 resolved — the expected-vs
         // -live gate now also keys the `ipc_block_seq` wait instance, so
@@ -484,12 +506,26 @@ mod tests {
         const EP_E: usize = 0;
         const EP_F: usize = 1;
         let mut nodes = vec![
-            WNode { ..Default::default() }, // P
-            WNode { ..Default::default() }, // W
-            WNode { ..Default::default() }, // N
+            WNode {
+                ..Default::default()
+            }, // P
+            WNode {
+                ..Default::default()
+            }, // W
+            WNode {
+                ..Default::default()
+            }, // N
         ];
-        let mut e = WQueue { head: NONE, tail: NONE, id: EP_E };
-        let mut f = WQueue { head: NONE, tail: NONE, id: EP_F };
+        let mut e = WQueue {
+            head: NONE,
+            tail: NONE,
+            id: EP_E,
+        };
+        let mut f = WQueue {
+            head: NONE,
+            tail: NONE,
+            id: EP_F,
+        };
         fn push(q: &mut WQueue, nodes: &mut [WNode], i: usize) {
             // dying -> refuse (kernel parity)
             if nodes[i].dying {
@@ -601,9 +637,17 @@ mod tests {
         // A send on E pops P, then reaches W — refused: W is never
         // delivered on E's behalf.
         assert_eq!(pop(&mut e, &mut nodes), Some(0));
-        assert_eq!(pop(&mut e, &mut nodes), None, "the stale link refuses delivery");
+        assert_eq!(
+            pop(&mut e, &mut nodes),
+            None,
+            "the stale link refuses delivery"
+        );
         // W's live links are untouched — F's queue is intact.
-        assert_eq!(walk(&f, &nodes), vec![1], "W's F-links survived the refusal");
+        assert_eq!(
+            walk(&f, &nodes),
+            vec![1],
+            "W's F-links survived the refusal"
+        );
         assert_eq!(nodes[1].bound_ep, Some(EP_F));
         // N's links are left alone (never spliced wrongly).
         assert_eq!(nodes[2].bound_ep, Some(EP_E));
@@ -613,7 +657,11 @@ mod tests {
         nodes[2].bound_ep = None;
         push(&mut f, &mut nodes, 2);
         assert!(purge(&mut f, &mut nodes, 1));
-        assert_eq!(walk(&f, &nodes), vec![2], "the purge unlinks exactly its target");
+        assert_eq!(
+            walk(&f, &nodes),
+            vec![2],
+            "the purge unlinks exactly its target"
+        );
     }
 
     /// F-SCH-1-3 — the consume-side precedence: a committed
@@ -750,7 +798,9 @@ mod tests {
         // The refusal gates restore the committed flag — the zombie
         // stays dying, matching the sweep's dead side.
         assert_eq!(
-            sched.matches("dead_generation&&was_dying)||pending_exit_committed_for(thread_idx").count(),
+            sched
+                .matches("dead_generation&&was_dying)||pending_exit_committed_for(thread_idx")
+                .count(),
             6,
             "the three committed-flag restores moved"
         );
@@ -809,7 +859,9 @@ mod tests {
         // Every blocked arm checks the cancel flag after the
         // destroyed check — the typed return wins consume order.
         assert!(
-            sys.matches("ifipc_wait_cancelled(){returnSYS_ERR_IPC_CANCELLED;}").count() >= 10,
+            sys.matches("ifipc_wait_cancelled(){returnSYS_ERR_IPC_CANCELLED;}")
+                .count()
+                >= 10,
             "a blocked arm lost the typed cancel check"
         );
         // And the recv arm's pending-or-fallback shape is verbatim.
@@ -925,8 +977,7 @@ mod tests {
         // Steal validity: Ready + !migrating + affinity.
         assert!(
             sched.contains("entry.tcb.state==ThreadState::Ready&&entry.tcb.is_migrating==false")
-                || sched.contains("state==ThreadState::Ready")
-                    && sched.contains("is_migrating"),
+                || sched.contains("state==ThreadState::Ready") && sched.contains("is_migrating"),
             "the steal-validity gate moved"
         );
         // The reaper sweep runs on every syscall entry.
@@ -1007,7 +1058,10 @@ mod tests {
             "migration/SMP",
             "suspend/resume",
         ] {
-            assert!(report.contains(needle), "coverage matrix missing `{needle}`");
+            assert!(
+                report.contains(needle),
+                "coverage matrix missing `{needle}`"
+            );
         }
     }
 
@@ -1024,7 +1078,7 @@ mod tests {
             .collect();
         let pos = rows
             .iter()
-            .position(|l| l.starts_with("| audit-sched-1 |") )
+            .position(|l| l.starts_with("| audit-sched-1 |"))
             .expect("the audit-sched-1 ledger row is missing");
         // Re-aimed post-mem-rev-1: the `| mem-` lane family appended at END — family whitelist widened.
         for next_row in &rows[pos + 1..] {
@@ -1056,7 +1110,7 @@ mod tests {
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (u31): the eval lane lands at END.
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 || next_row.starts_with("| U31 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */ || next_row.starts_with("| G27 |") /* Re-aim (g27) */ 
                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 // Re-aim (init-r1-corr): the init-r1 corrective lane lands at END.
-                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| U34 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| U35 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */ || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| w7-linux-guest-init |") || next_row.starts_with("| rev-w7-linux-guest-init |") || next_row.starts_with("| corr-w7-linux-guest-init |") || next_row.starts_with("| w8-dma-bind-widen |") || next_row.starts_with("| rev-w8-dma-bind-widen |") || next_row.starts_with("| corr-w8-dma-bind-widen |") || next_row.starts_with("| ipc-fase0 |") || next_row.starts_with("| rev-ipc-fase0 |") || next_row.starts_with("| corr-ipc-fase0 |") /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */,
+                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| U34 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| init-r1-corr |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */  || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| U35 |") || next_row.starts_with("| G23") || next_row.starts_with("| G24 |") /* Re-aim (g24) */ || next_row.starts_with("| G26 |") /* Re-aim (g26) */ || next_row.starts_with("| G27 |") /* Re-aim (g27) */ || next_row.starts_with("| w7-linux-guest-init |") || next_row.starts_with("| rev-w7-linux-guest-init |") || next_row.starts_with("| corr-w7-linux-guest-init |") || next_row.starts_with("| w8-dma-bind-widen |") || next_row.starts_with("| rev-w8-dma-bind-widen |") || next_row.starts_with("| corr-w8-dma-bind-widen |") || next_row.starts_with("| ipc-fase0 |") || next_row.starts_with("| rev-ipc-fase0 |") || next_row.starts_with("| corr-ipc-fase0 |"), /* Re-aim (merge-corr-w8-dma-bind-widen): merged lane rows admitted */
                 "an unexpected U-ledger row follows audit-sched-1: {next_row:?}"
             );
         }

@@ -122,7 +122,9 @@ mod tests {
     /// The whole dispatch match arm from `arm_sig` to the next
     /// same-indent `SYS_` arm — the per-door honest slice.
     fn match_arm<'a>(src: &'a str, arm_sig: &str) -> &'a str {
-        let start = src.find(arm_sig).unwrap_or_else(|| panic!("missing `{arm_sig}`"));
+        let start = src
+            .find(arm_sig)
+            .unwrap_or_else(|| panic!("missing `{arm_sig}`"));
         let rest = &src[start..];
         let end = rest[arm_sig.len()..]
             .find("\n        SYS_")
@@ -263,11 +265,7 @@ mod tests {
     #[test]
     fn anchors_telemetry_page_and_reader() {
         let tel = flat(&read_anchor(TELEMETRY));
-        for anchor in [
-            "sched_now_us",
-            "publish_sched_now_us",
-            "pubfnsched_now_us(",
-        ] {
+        for anchor in ["sched_now_us", "publish_sched_now_us", "pubfnsched_now_us("] {
             assert!(tel.contains(anchor), "telemetry.rs lost {anchor}");
         }
         let abi = flat(&read_anchor(SHARED_ABI));
@@ -287,7 +285,10 @@ mod tests {
                 "pubfnipc_deadline_after(",
             ],
         );
-        assert!(lib.contains("read_volatile"), "sched_now_us must read volatile");
+        assert!(
+            lib.contains("read_volatile"),
+            "sched_now_us must read volatile"
+        );
     }
 
     /// Every blocking IPC park is deadline-gated: the `r15 == 0`
@@ -342,11 +343,17 @@ mod tests {
     /// const or arithmetic expression rides R15 anymore.
     #[test]
     fn anchors_userland_every_r15_is_derived_or_zero() {
-        for path in [LIBVERIDIAN, VFS_MAIN, "userland_rt/src/lib.rs",
-                     "pm/src/spawn_door.rs", "init/src/pm_delegation.rs",
-                     "bootcheck/src/gauntlet.rs", "ipc_copyout/src/main.rs",
-                     "ipc_timeout/src/main.rs",
-                     "crates/virtio-blk-driver/src/main.rs"] {
+        for path in [
+            LIBVERIDIAN,
+            VFS_MAIN,
+            "userland_rt/src/lib.rs",
+            "pm/src/spawn_door.rs",
+            "init/src/pm_delegation.rs",
+            "bootcheck/src/gauntlet.rs",
+            "ipc_copyout/src/main.rs",
+            "ipc_timeout/src/main.rs",
+            "crates/virtio-blk-driver/src/main.rs",
+        ] {
             let src = read_anchor(path);
             for line in src.lines() {
                 let l = line.trim();
@@ -485,12 +492,7 @@ mod tests {
     #[test]
     fn bookkeeping_lane_record_complete() {
         let adr = read_anchor(ADR);
-        for anchor in [
-            "sched_now_us",
-            "absolute",
-            "IPC_TIMEOUT_LAPSED",
-            "Decisão",
-        ] {
+        for anchor in ["sched_now_us", "absolute", "IPC_TIMEOUT_LAPSED", "Decisão"] {
             assert!(adr.contains(anchor), "ADR lost {anchor}");
         }
         let doc = read_anchor(LANEDOC);
@@ -503,7 +505,8 @@ mod tests {
         let _sidecar = read_anchor(SIDECAR);
         let lib = read_anchor(LIB_RS);
         assert!(
-            lib.trim_end().ends_with("pub mod r_ipc_fase5;"),
+            lib.trim_end().ends_with("pub mod r_ipc_fase5;")
+                || lib.trim_end().ends_with("pub mod r_sweep_w16_census;"), /* Re-aim (sweep-w16-census): this lane's END decl admitted */
             "r_ipc_fase5 must be the LAST decl at lib.rs END"
         );
         assert!(crate::successor_admits("pub mod r_ipc_fase5;"));

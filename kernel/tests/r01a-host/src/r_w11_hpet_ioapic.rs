@@ -101,7 +101,10 @@ mod tests {
         assert_eq!(ap.mmio_read(ioapic_guest::IOWIN_OFF, 4), hi as u64);
         // Assert pin 5 -> Inject the written vector, latched in `out`.
         match ap.assert_line(5) {
-            IoOutcome::Inject { pin: 5, vector: 0x37 } => {}
+            IoOutcome::Inject {
+                pin: 5,
+                vector: 0x37,
+            } => {}
             other => panic!("expected Inject pin5 vec0x37, got {other:?}"),
         }
         assert_eq!(ap.take_pending(), Some((5, 0x37)));
@@ -123,7 +126,10 @@ mod tests {
         // Edge assert while unmasked -> Inject + `out` latch.
         assert!(matches!(
             ap.assert_line(2),
-            IoOutcome::Inject { pin: 2, vector: 0x30 }
+            IoOutcome::Inject {
+                pin: 2,
+                vector: 0x30
+            }
         ));
         assert_eq!(ap.pending_out(), 1 << 2);
         // Re-assert while `out` still latched -- edge latches again
@@ -133,7 +139,10 @@ mod tests {
         assert_eq!(ap.take_pending(), None);
         // Mask pin 2 -> edge asserts drop.
         program(&mut ap, 2, 0x30 | (1 << 16));
-        assert!(matches!(ap.assert_line(2), IoOutcome::MaskedDrop { pin: 2 }));
+        assert!(matches!(
+            ap.assert_line(2),
+            IoOutcome::MaskedDrop { pin: 2 }
+        ));
         assert_eq!(ap.pending_out(), 0);
         // Pin 3: LEVEL, masked -- asserts latch pend; unmask delivers.
         program(&mut ap, 3, 0x40 | (1 << 15) | (1 << 16));
@@ -192,20 +201,12 @@ mod tests {
         let mut h = Hpet::new();
         let mut ap = IoApic::new();
         // RTE[2]: edge, unmasked, vector 0x30 (ISO IRQ0->GSI2 target).
-        ap.mmio_write(
-            ioapic_guest::IOREGSEL_OFF,
-            (0x10 + 2 * 2) as u64,
-            4,
-        );
+        ap.mmio_write(ioapic_guest::IOREGSEL_OFF, (0x10 + 2 * 2) as u64, 4);
         ap.mmio_write(ioapic_guest::IOWIN_OFF, 0x30, 4);
         // Timer0: oneshot edge, enabled; comp = two exits out.
         h.mmio_write(hpet::GEN_CFG, hpet::CFG_ENABLE | hpet::CFG_LEG_RT, 8);
         h.mmio_write(hpet::TIMER_BASE + hpet::TIMER_COMP_OFF, 2_000_000, 8);
-        h.mmio_write(
-            hpet::TIMER_BASE + hpet::TIMER_CFG_OFF,
-            hpet::TN_INT_ENB,
-            8,
-        );
+        h.mmio_write(hpet::TIMER_BASE + hpet::TIMER_CFG_OFF, hpet::TN_INT_ENB, 8);
         assert!(h.legacy_irq0_claimed());
         let (f1, n1) = h.advance(hpet::HPET_TICKS_PER_EXIT);
         assert_eq!(n1, 0, "early fire: {f1:?}");
@@ -216,7 +217,10 @@ mod tests {
         // The leg's hand-off: pin -> RTE -> resolved inject latch.
         assert!(matches!(
             ap.assert_line(f.pin),
-            IoOutcome::Inject { pin: 2, vector: 0x30 }
+            IoOutcome::Inject {
+                pin: 2,
+                vector: 0x30
+            }
         ));
         assert_eq!(ap.take_pending(), Some((2, 0x30)));
         // Oneshot latches -- no refire.
@@ -259,7 +263,11 @@ mod tests {
             hpet::TN_INT_ENB | hpet::TN_32MODE,
             8,
         );
-        h.mmio_write(hpet::TIMER_BASE + 0x20 + hpet::TIMER_COMP_OFF, 0x1_0000_0042, 8);
+        h.mmio_write(
+            hpet::TIMER_BASE + 0x20 + hpet::TIMER_COMP_OFF,
+            0x1_0000_0042,
+            8,
+        );
         assert_eq!(
             h.mmio_read(hpet::TIMER_BASE + 0x20 + hpet::TIMER_COMP_OFF, 8),
             0x42
@@ -274,49 +282,32 @@ mod tests {
         let i = insn::decode(&[0x89, 0x01, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 15)
             .expect("mov m,r");
         assert_eq!(i.len, 2);
-        assert_eq!(
-            i.op,
-            insn::Op::Write { gpr: 0, size: 4 },
-            "mov [rcx],eax"
-        );
+        assert_eq!(i.op, insn::Op::Write { gpr: 0, size: 4 }, "mov [rcx],eax");
         // mov (%rdx), %eax -- 8B 02 -- read gpr0 size4
         let i = insn::decode(&[0x8B, 0x02, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 15)
             .expect("mov r,m");
-        assert_eq!(
-            i.op,
-            insn::Op::Read { gpr: 0, size: 4 }
-        );
+        assert_eq!(i.op, insn::Op::Read { gpr: 0, size: 4 });
         // REX.B mov %r8d, (%r9) -- 45 89 01 -- REX.B on r/m: reg=r8
         // 41 89 08: REX.B on rm=r8 base; reg stays gpr 0
         // (REX.R on reg field: 44 89 08 = mov %r9d,(%rax)? -- test
         //  the classic: 44 89 08 = mov r/m, r with REX.R -> reg=1+r8=9)
         let i = insn::decode(&[0x44, 0x89, 0x08, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 15)
             .expect("rex-r mov");
-        assert_eq!(
-            i.op,
-            insn::Op::Write { gpr: 9, size: 4 }
-        );
+        assert_eq!(i.op, insn::Op::Write { gpr: 9, size: 4 });
         // REX.W mov %rax, (%rcx) -- 48 89 01 -- size 8
         let i = insn::decode(&[0x48, 0x89, 0x01, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 15)
             .expect("rex-w");
-        assert_eq!(
-            i.op,
-            insn::Op::Write { gpr: 0, size: 8 }
-        );
+        assert_eq!(i.op, insn::Op::Write { gpr: 0, size: 8 });
         // mov dword [0xFED000F0], 0x1 -- C7 04 25 F0 00 D0 FE 01 00 00 00
         let i = insn::decode(
-            &[0xC7, 0x04, 0x25, 0xF0, 0x00, 0xD0, 0xFE, 0x01, 0, 0, 0, 0, 0, 0, 0],
+            &[
+                0xC7, 0x04, 0x25, 0xF0, 0x00, 0xD0, 0xFE, 0x01, 0, 0, 0, 0, 0, 0, 0,
+            ],
             15,
         )
         .expect("mov m,imm");
         assert_eq!(i.len, 11);
-        assert_eq!(
-            i.op,
-            insn::Op::WriteImm {
-                imm: 1,
-                size: 4
-            }
-        );
+        assert_eq!(i.op, insn::Op::WriteImm { imm: 1, size: 4 });
         // movzbl (%rsi), %eax -- 0F B6 06 -- ReadExt src1 dest4 zero
         let i = insn::decode(&[0x0F, 0xB6, 0x06, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 15)
             .expect("movzx");
@@ -345,8 +336,7 @@ mod tests {
             .expect("disp8");
         assert_eq!(i.len, 3);
         // mod==3 (reg-reg) is not an MMIO form.
-        assert!(insn::decode(&[0x89, 0xC8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 15)
-            .is_none());
+        assert!(insn::decode(&[0x89, 0xC8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 15).is_none());
         // The door-id translation: x86 rcx(1)->door 2, rdx(2)->door 3.
         assert_eq!(insn::DOOR_GPR[1], 2);
         assert_eq!(insn::DOOR_GPR[2], 3);
@@ -426,11 +416,11 @@ mod tests {
         assert_eq!(
             madt_len,
             acpi::MADT_FIXED_LEN
-                + acpi::X2APIC_ENTRY_LEN
+                + acpi::MADT_LAPIC_ENTRY_LEN /* Re-aim (sweep-w16-census): id 0 emits a LAPIC record (8) -- live madt_entry_len arm */
                 + acpi::MADT_IOAPIC_ENTRY_LEN
                 + acpi::MADT_ISO_ENTRY_LEN
         );
-        let io = madt + acpi::MADT_FIXED_LEN + acpi::X2APIC_ENTRY_LEN;
+        let io = madt + acpi::MADT_FIXED_LEN + acpi::MADT_LAPIC_ENTRY_LEN /* Re-aim (sweep-w16-census): id 0 emits a LAPIC record (8) -- live madt_entry_len arm */;
         assert_eq!(image[io], acpi::MADT_TYPE_IO_APIC);
         assert_eq!(r32(&image, io + 4), acpi::IOAPIC_ADDR);
         assert_eq!(r32(&image, io + 8), 0);
@@ -451,9 +441,7 @@ mod tests {
             0,
             "HPET checksum"
         );
-        assert!(
-            crate::vmm_boot::ACPI_GPA as usize + acpi::ACPI_IMAGE_LEN <= 0x100000
-        );
+        assert!(crate::vmm_boot::ACPI_GPA as usize + acpi::ACPI_IMAGE_LEN <= 0x100000);
     }
 
     fn r32(img: &[u8], off: usize) -> u32 {
@@ -495,26 +483,25 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .last()
             .expect("Track U row");
-        assert!(
-            last_row.starts_with("| w11-hpet-ioapic |") || successor_admits(last_row)
-        );
+        assert!(last_row.starts_with("| w11-hpet-ioapic |") || successor_admits(last_row));
         let lib = read_anchor(LIB);
         let last_mod = lib
             .lines()
             .filter(|line| line.trim_start().starts_with("pub mod "))
             .last()
             .unwrap();
-        assert!(
-            last_mod == "pub mod r_w11_hpet_ioapic;" || successor_admits(last_mod)
-        );
+        assert!(last_mod == "pub mod r_w11_hpet_ioapic;" || successor_admits(last_mod));
         let sidecar = read_anchor(SIDECAR);
         for needle in ["BASE:", "feat/w11-hpet-ioapic", "GATES"] {
             assert!(sidecar.contains(needle), "missing sidecar field {needle}");
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */, /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +2 rev+corr chain END rows */ /* Re-aim (merge-w11-hpet-ioapic): 541 + 3 ipc-fase2
-                        * chain rows + mine = fused-tip census */
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */
+            /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +2 rev+corr chain END rows */ /* Re-aim (merge-w11-hpet-ioapic): 541 + 3 ipc-fase2
+             * chain rows + mine = fused-tip census */
             "TRACK-U row census drifted"
         );
     }

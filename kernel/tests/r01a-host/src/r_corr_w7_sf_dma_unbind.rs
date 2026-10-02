@@ -32,7 +32,7 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::cap::capability::{Capability, CapRights, CapType, ObjectHandle};
+    use crate::cap::capability::{CapRights, CapType, Capability, ObjectHandle};
     use crate::cap::cdt::CDT;
     use crate::cap::space::CapabilitySpace;
     use crate::dma_domain::{DmaDomainError, DMA_PERM_READ};
@@ -137,11 +137,7 @@ mod tests {
         2 | (slot << 6)
     }
 
-    fn model_vm_family(
-        space: &mut CapabilitySpace,
-        root: u64,
-        destination: u64,
-    ) -> (u64, u64) {
+    fn model_vm_family(space: &mut CapabilitySpace, root: u64, destination: u64) -> (u64, u64) {
         space
             .test_install_authority_cap(
                 crate::cnode_h(&*space, root),
@@ -236,11 +232,7 @@ mod tests {
 
     /// The fixture device — the program leg the drain is measured
     /// against; unbind takes no device selector.
-    fn device_cap(
-        space: &mut CapabilitySpace,
-        destination: u64,
-        slot: u64,
-    ) -> u64 {
+    fn device_cap(space: &mut CapabilitySpace, destination: u64, slot: u64) -> u64 {
         let mut dev = create_mock_device();
         dev.bdf = DEV_BDF;
         let handle = register_device(
@@ -296,23 +288,21 @@ mod tests {
             "F-W7DU-REV-1 fixed shape: dispatch threads frame.rdx"
         );
         assert!(
-            !disp.contains(
-                "space.sharedframe_dma_unbind( caller_root, frame.rdi, frame.rsi, )"
-            ),
+            !disp.contains("space.sharedframe_dma_unbind( caller_root, frame.rdi, frame.rsi, )"),
             "the bare 3-arg call shape is gone"
         );
         assert!(disp.contains("frame.rdx = drained;"), "count-out leg kept");
         let space = flat(&read_anchor(SPACE_RS));
-        for needle in [
-            "reserved_in: u64,",
-            "reserved != 0 || reserved_in != 0",
-        ] {
+        for needle in ["reserved_in: u64,", "reserved != 0 || reserved_in != 0"] {
             assert!(space.contains(needle), "space.rs missing {needle}");
         }
         // Both gated arms carry the doubled refusal — the production
         // arm and the cfg(test) mirror (the parked arm carries no
         // consult).
-        let body = flat(fn_body(&read_anchor(SPACE_RS), "fn sharedframe_dma_unbind("));
+        let body = flat(fn_body(
+            &read_anchor(SPACE_RS),
+            "fn sharedframe_dma_unbind(",
+        ));
         assert_eq!(
             body.matches("reserved != 0 || reserved_in != 0").count(),
             2,
@@ -363,10 +353,7 @@ mod tests {
             .dma_programmed_device()
             .is_some());
         // 0/0 drains the live claim and clears the proof.
-        assert_eq!(
-            space.sharedframe_dma_unbind(root_h, sf_cptr, 0, 0),
-            Ok(1)
-        );
+        assert_eq!(space.sharedframe_dma_unbind(root_h, sf_cptr, 0, 0), Ok(1));
         assert_eq!(
             space
                 .sharedframe_object(sf_id)
@@ -434,11 +421,7 @@ mod tests {
         space
             .dma_domain_unmap(root_h, dom_cptr, GPA_BASE, 4096)
             .expect("domain unmap retires the claim row");
-        assert!(space
-            .dma_domain_object(dom_id)
-            .unwrap()
-            .mappings
-            .is_empty());
+        assert!(space.dma_domain_object(dom_id).unwrap().mappings.is_empty());
         assert_eq!(space.frame_object(frame_id).unwrap().dma_ref_count(), 0);
         // The stale window-side tuple stands — unbind is not unmap —
         // but it counts nothing: production's `Ok(None)` shape.
@@ -463,10 +446,7 @@ mod tests {
                 .dma_programmed_device(),
             None
         );
-        assert_eq!(
-            space.sharedframe_dma_unbind(root_h, sf_cptr, 0, 0),
-            Ok(0)
-        );
+        assert_eq!(space.sharedframe_dma_unbind(root_h, sf_cptr, 0, 0), Ok(0));
     }
 
     /// F-2 — positive leg: a live claim row still counts — the ledger
@@ -494,10 +474,7 @@ mod tests {
             space.sharedframe_dma_program(root_h, sf_cptr, dev_cptr, 0),
             Ok(1)
         );
-        assert_eq!(
-            space.sharedframe_dma_unbind(root_h, sf_cptr, 0, 0),
-            Ok(1)
-        );
+        assert_eq!(space.sharedframe_dma_unbind(root_h, sf_cptr, 0, 0), Ok(1));
         // The ledger row itself survives unbind — drain-by-record is
         // the SLPT twin's lifecycle, not the claim's.
         let domain = space.dma_domain_object(dom_id).expect("domain");
@@ -530,9 +507,7 @@ mod tests {
         // F-1's asserted fixed shape holds on the dispatch arm.
         let disp = flat(&read_anchor(MOD_RS));
         assert!(
-            !disp.contains(
-                "space.sharedframe_dma_unbind( caller_root, frame.rdi, frame.rsi, )"
-            ),
+            !disp.contains("space.sharedframe_dma_unbind( caller_root, frame.rdi, frame.rsi, )"),
             "defect_n_w7du_rev1 needle re-derived green"
         );
         // F-2's asserted fixed shape is behavioral — re-executed
@@ -568,7 +543,11 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */, /* Re-aim (corr-w7-sf-dma-unbind): union tip recount (509 +1 corr END row) */ /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — fused lane END rows incl. corr-ipc-fase1 */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        assert_eq!(
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */
+            /* Re-aim (corr-w7-sf-dma-unbind): union tip recount (509 +1 corr END row) */ /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — fused lane END rows incl. corr-ipc-fase1 */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
             "TRACK-U `| ` census drifted (+1: this lane's END row)"
         );
         let last_row = tracker
@@ -654,7 +633,12 @@ mod tests {
             assert!(doc.contains(needle), "lane doc missing {needle}");
         }
         let sidecar = read_anchor(SIDECAR);
-        for needle in ["BASE:", "BRANCH: corr/w7-sf-dma-unbind", "VERDICT: CLOSED", "GATES:"] {
+        for needle in [
+            "BASE:",
+            "BRANCH: corr/w7-sf-dma-unbind",
+            "VERDICT: CLOSED",
+            "GATES:",
+        ] {
             assert!(sidecar.contains(needle), "sidecar missing {needle}");
         }
     }

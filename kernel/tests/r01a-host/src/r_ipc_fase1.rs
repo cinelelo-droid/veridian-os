@@ -45,15 +45,12 @@ mod tests {
     use crate::cap::capability::{CapRights, CapType, Capability};
     use crate::cap::cdt::CDT;
     use crate::cap::space::{CapabilitySpace, IpcCallPop, IpcSendOutcome};
-    use crate::ipc::buffer::{
-        test_clear_ipc_buffers, test_register_ipc_buffer, IpcBufferBinding,
-    };
+    use crate::ipc::buffer::{test_clear_ipc_buffers, test_register_ipc_buffer, IpcBufferBinding};
     use crate::ipc::endpoint::ReceiveResult;
     use crate::ipc::message::{MessageInfo, MessageRegisters};
     use crate::mm::address::PhysAddr;
     use crate::sched::scheduler::{
-        any_ipc_buffer_binding, TestTcb, ThreadEntry,
-        CURRENT_THREAD_IDX, THREADS,
+        any_ipc_buffer_binding, TestTcb, ThreadEntry, CURRENT_THREAD_IDX, THREADS,
     };
     use crate::sched::tcb::{BlockedOn, ThreadState};
     use crate::source_pins::{read_anchor, repo_root};
@@ -96,7 +93,9 @@ mod tests {
     }
 
     fn install(idx: usize) {
-        *THREADS[idx].lock() = Some(ThreadEntry { tcb: TestTcb::new() });
+        *THREADS[idx].lock() = Some(ThreadEntry {
+            tcb: TestTcb::new(),
+        });
     }
 
     fn read<R>(idx: usize, f: impl FnOnce(&TestTcb) -> R) -> R {
@@ -254,7 +253,9 @@ mod tests {
             .ipc_endpoint_send_window_checked(ep, 1, msg_with_caps(1), 0)
             .expect("endpoint live")
         {
-            IpcSendOutcome::Delivered { receiver_idx, peer, .. } => {
+            IpcSendOutcome::Delivered {
+                receiver_idx, peer, ..
+            } => {
                 assert_eq!(receiver_idx, 0);
                 assert_eq!(peer.map(|p| p.idx), Some(0));
             }
@@ -308,7 +309,10 @@ mod tests {
         bind(2, 0xF02, 0xB000_2000, &buf, root);
         // Sender 0 carries a cap (refused); sender 1 carries none.
         assert!(matches!(
-            space.endpoint_mut(ep).expect("ep").send(0, msg_with_caps(1), 0),
+            space
+                .endpoint_mut(ep)
+                .expect("ep")
+                .send(0, msg_with_caps(1), 0),
             crate::ipc::endpoint::SendResult::Blocked
         ));
         assert!(matches!(
@@ -353,7 +357,10 @@ mod tests {
         }
         let (mut space, _root, _dest, ep) = space_with_endpoint();
         assert!(matches!(
-            space.endpoint_mut(ep).expect("ep").send(0, msg_with_caps(1), 0),
+            space
+                .endpoint_mut(ep)
+                .expect("ep")
+                .send(0, msg_with_caps(1), 0),
             crate::ipc::endpoint::SendResult::Blocked
         ));
         let mut refused: heapless::Vec<usize, { crate::sched::scheduler::MAX_THREADS }> =
@@ -398,7 +405,10 @@ mod tests {
             Some(0),
             "the refused call never moves the receiver"
         );
-        match space.ipc_endpoint_call_pop_checked(ep, 0).expect("endpoint live") {
+        match space
+            .ipc_endpoint_call_pop_checked(ep, 0)
+            .expect("endpoint live")
+        {
             IpcCallPop::Popped(peer) => assert_eq!(peer.idx, 0),
             _ => panic!("a cap-free call still delivers"),
         }
@@ -432,7 +442,10 @@ mod tests {
         // Dead dest CNode cptr — slot 62 never held a cap.
         let buf3 = mk_windowed_buffer(62, 0, 1);
         bind(0, 0xF04, 0xB000_4000, &buf3, root);
-        assert!(!space.ipc_recv_window_fits(0, 1), "unresolvable dest refuses");
+        assert!(
+            !space.ipc_recv_window_fits(0, 1),
+            "unresolvable dest refuses"
+        );
         // A buffered receiver with no CSpace root refuses outright.
         write(0, |t| t.cspace_root = None);
         assert!(!space.ipc_recv_window_fits(0, 1));
@@ -730,10 +743,7 @@ mod tests {
         assert!(shared.contains("recv_slot_count") && shared.contains("out_cap_slots"));
         assert_eq!(core::mem::size_of::<IpcBufferAbi>(), 512);
         // The error constant resolves through the kernel's re-export.
-        assert_eq!(
-            crate::syscall::SYS_ERR_IPC_NO_RECV_SLOTS,
-            u64::MAX - 20
-        );
+        assert_eq!(crate::syscall::SYS_ERR_IPC_NO_RECV_SLOTS, u64::MAX - 20);
     }
 
     #[test]
@@ -830,7 +840,7 @@ mod tests {
         assert!(crate::successor_admits("| ipc-fase1 | feat/ipc-fase1 |"));
         let lib = read_anchor(LIB_RS);
         assert!(
-            (lib.trim_end().ends_with("pub mod r_ipc_fase1;") || lib.trim_end().ends_with("pub mod r_corr_ipc_fase1;") || lib.trim_end().ends_with("pub mod r_w9_native_halt_console;") || lib.trim_end().ends_with("pub mod r_rev_w9_native_halt_console;") || lib.trim_end().ends_with("pub mod r_corr_w9_native_halt_console;") || lib.trim_end().ends_with("pub mod r_rev_ipc_fase2;") || lib.trim_end().ends_with("pub mod r_corr_ipc_fase2;") || lib.trim_end().ends_with("pub mod r_w11_hpet_ioapic;") || lib.trim_end().ends_with("pub mod r_rev_w11_hpet_ioapic;") || lib.trim_end().ends_with("pub mod r_corr_w11_hpet_ioapic;") || lib.trim_end().ends_with("pub mod r_w11_virtio_blk;") || lib.trim_end().ends_with("pub mod r_rev_w11_virtio_blk;") || lib.trim_end().ends_with("pub mod r_corr_w11_virtio_blk;") || lib.trim_end().ends_with("pub mod r_ipc_fase3;") || lib.trim_end().ends_with("pub mod r_rev_ipc_fase3;") || lib.trim_end().ends_with("pub mod r_corr_ipc_fase3;") || lib.trim_end().ends_with("pub mod r_w12_pit_rtc;") || lib.trim_end().ends_with("pub mod r_w12_pit_rtc_rev1;") || lib.trim_end().ends_with("pub mod r_corr_w12_pit_rtc;") || lib.trim_end().ends_with("pub mod r_w12_virtio_net;") || lib.trim_end().ends_with("pub mod r_rev_w12_virtio_net;") || lib.trim_end().ends_with("pub mod r_corr_w12_virtio_net;") /* Re-aim (merge-sweep-w12): w12 chain decls admit (pit-rtc + virtio-net) */ || lib.trim_end().ends_with("pub mod r_w10_guest_tick;") || lib.trim_end().ends_with("pub mod r_rev_w10_guest_tick;") || lib.trim_end().ends_with("pub mod r_corr_w10_guest_tick;") || lib.trim_end().ends_with("pub mod r_w13_pic_8259;") || lib.trim_end().ends_with("pub mod r_rev_w13_pic_8259;") || lib.trim_end().ends_with("pub mod r_corr_w13_pic_8259;") || lib.trim_end().ends_with("pub mod r_w13_guest_oom;") /* Re-aim (w13-guest-oom): lane decl is the END row */ /* Re-aim (sweep-w13): w10-guest-tick + w13-pic-8259 chain decls admit */ /* Re-aim (merge-corr-ipc-fase3): ipc-fase3 chain decls admit */ /* Re-aim (merge-corr-w11-virtio-blk): vblk chain decls admit */ /* Re-aim (merge-corr-w11-hpet-ioapic): hpet chain decls admit */ /* Re-aim (merge-corr-ipc-fase2): ipc-fase2 chain decls admit */) /* Re-aim (merge-corr-ipc-fase1): corr decl is the END row post-merge */ /* Re-aim (merge-w9-native-halt-console): rev decl is the END row post-merge */,
+            (lib.trim_end().ends_with("pub mod r_ipc_fase1;") || lib.trim_end().ends_with("pub mod r_corr_ipc_fase1;") || lib.trim_end().ends_with("pub mod r_w9_native_halt_console;") || lib.trim_end().ends_with("pub mod r_rev_w9_native_halt_console;") || lib.trim_end().ends_with("pub mod r_corr_w9_native_halt_console;") || lib.trim_end().ends_with("pub mod r_rev_ipc_fase2;") || lib.trim_end().ends_with("pub mod r_corr_ipc_fase2;") || lib.trim_end().ends_with("pub mod r_w11_hpet_ioapic;") || lib.trim_end().ends_with("pub mod r_rev_w11_hpet_ioapic;") || lib.trim_end().ends_with("pub mod r_corr_w11_hpet_ioapic;") || lib.trim_end().ends_with("pub mod r_w11_virtio_blk;") || lib.trim_end().ends_with("pub mod r_rev_w11_virtio_blk;") || lib.trim_end().ends_with("pub mod r_corr_w11_virtio_blk;") || lib.trim_end().ends_with("pub mod r_ipc_fase3;") || lib.trim_end().ends_with("pub mod r_rev_ipc_fase3;") || lib.trim_end().ends_with("pub mod r_corr_ipc_fase3;") || lib.trim_end().ends_with("pub mod r_w12_pit_rtc;") || lib.trim_end().ends_with("pub mod r_w12_pit_rtc_rev1;") || lib.trim_end().ends_with("pub mod r_corr_w12_pit_rtc;") || lib.trim_end().ends_with("pub mod r_w12_virtio_net;") || lib.trim_end().ends_with("pub mod r_rev_w12_virtio_net;") || lib.trim_end().ends_with("pub mod r_corr_w12_virtio_net;") /* Re-aim (merge-sweep-w12): w12 chain decls admit (pit-rtc + virtio-net) */ || lib.trim_end().ends_with("pub mod r_w10_guest_tick;") || lib.trim_end().ends_with("pub mod r_rev_w10_guest_tick;") || lib.trim_end().ends_with("pub mod r_corr_w10_guest_tick;") || lib.trim_end().ends_with("pub mod r_w13_pic_8259;") || lib.trim_end().ends_with("pub mod r_rev_w13_pic_8259;") || lib.trim_end().ends_with("pub mod r_corr_w13_pic_8259;") || lib.trim_end().ends_with("pub mod r_w13_guest_oom;") /* Re-aim (w13-guest-oom): lane decl is the END row */ /* Re-aim (sweep-w13): w10-guest-tick + w13-pic-8259 chain decls admit */ /* Re-aim (merge-corr-ipc-fase3): ipc-fase3 chain decls admit */ /* Re-aim (merge-corr-w11-virtio-blk): vblk chain decls admit */ /* Re-aim (merge-corr-w11-hpet-ioapic): hpet chain decls admit */ /* Re-aim (merge-corr-ipc-fase2): ipc-fase2 chain decls admit */) /* Re-aim (merge-corr-ipc-fase1): corr decl is the END row post-merge */ /* Re-aim (merge-w9-native-halt-console): rev decl is the END row post-merge */ || lib.trim_end().ends_with("pub mod r_sweep_w16_census;"), /* Re-aim (sweep-w16-census): this lane's END decl admitted */
             "this decl must be the lib.rs END row"
         );
     }

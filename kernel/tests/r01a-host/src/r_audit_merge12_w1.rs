@@ -189,11 +189,17 @@ mod tests {
         // guest-oom's superseded 82 -- base + demand = limit.
         let loader = read_anchor("init/src/loader.rs");
         assert!(loader.contains("base: 3888,"), "stage_span base drifted");
-        assert!(loader.contains("limit: 3971,"), "stage_span limit drifted");
+        assert!(
+            loader.contains("limit: 3989," /* Re-aim (sweep-w16-census): stage limit -> 3989 */),
+            "stage_span limit drifted"
+        );
 
         // Uncontested census cells hold at merged truth.
         for (path, want) in [
-            ("pm/src/spawn_door.rs", 1_306),
+            (
+                "pm/src/spawn_door.rs",
+                1307usize, /* Re-aim (sweep-w16-census): spawn_door recount -> 1_307 */
+            ),
             ("pm/src/spawn_pool.rs", 400),
             ("registry/src/main.rs", 794),
             ("user/echo/src/main.rs", 149),
@@ -205,7 +211,8 @@ mod tests {
         // walks 572->575->578->581 across the window; +1 this lane.
         let rows = track.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
-            rows, 595, /* Re-aim (merge-corr-w14-virtio-msix union): live TRACK-U recount at fused tip -- 595 */ /* Re-aim (audit-merge-12-w1): +1 END row -> 582 */
+            rows, 625, /* Re-aim (sweep-w16-census): TRACK-U | rows -> 625 */
+            /* Re-aim (merge-corr-w14-virtio-msix union): live TRACK-U recount at fused tip -- 625 /* Re-aim (sweep-w16-census): TRACK-U | rows -> 625 */ */ /* Re-aim (audit-merge-12-w1): +1 END row -> 582 */
             "TRACK-U |-row census drifted"
         );
 
@@ -223,7 +230,11 @@ mod tests {
             .iter()
             .map(|f| read_anchor(f).lines().count())
             .sum();
-        assert_eq!(total, 6_984, "init/src live LoC recount drifted");
+        assert_eq!(
+            total, 7_060,
+            /* Re-aim (sweep-w16-census): init/src total -> 7_060 at sweep tip */
+            "init/src live LoC recount drifted"
+        );
 
         // Central-table users census: this lane's pin file reads
         // expected_count/read_anchor machinery -> 111.
@@ -252,14 +263,17 @@ mod tests {
             }
         }
         assert_eq!(
-            users,
-            111, /* Re-aim (w15-initramfs-console): measured — this lane's pin file does not join the user census */ /* Re-aim (audit-merge-12-w1): this lane's pin file joins the table -> 111 */
+            users, 116, /* Re-aim (sweep-w16-census): central-table users -> 116 */
+            /* Re-aim (w15-initramfs-console): measured — this lane's pin file does not join the user census */ /* Re-aim (audit-merge-12-w1): this lane's pin file joins the table -> 111 */
             "central-table user census drifted"
         );
 
         // Disjunct census untouched -- this lane adds no `||` disjuncts.
         let am2 = read_anchor("kernel/tests/r01a-host/src/r_audit_merge2.rs");
-        assert!(am2.contains("total, 36"), "disjunct census drifted");
+        assert!(
+            am2.contains("total, 38"), /* Re-aim (sweep-w16-census): disjunct census -> 38 */
+            "disjunct census drifted"
+        );
 
         // The fn_body terminator census -- re-aim (w15-initramfs-console):
         // r_w15_initramfs_console.rs carries the terminator, 59 -> 60.

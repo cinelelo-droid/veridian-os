@@ -231,7 +231,10 @@ mod tests {
         // 80 PT_LOAD + 8 stack + DDENV over base 3888 -> limit 3977.
         let loader = read_anchor("init/src/loader.rs");
         assert!(loader.contains("base: 3888,"), "stage_span base drifted");
-        assert!(loader.contains("limit: 3977,"), "stage_span limit drifted");
+        assert!(
+            loader.contains("limit: 3989," /* Re-aim (sweep-w16-census): stage limit -> 3989 */),
+            "stage_span limit drifted"
+        );
 
         // The loader census arm is live-honest at tip (4_910 == wc -l).
         let live = loader.lines().count();
@@ -245,7 +248,9 @@ mod tests {
         // (582 + 19 lane rows - 4 healed dups); +1 this lane.
         let rows = track.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
-            rows, 602, /* Re-aim (audit-merge-13-w1): +1 END row -> 602 */
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 602 -> 625 (+1 sweep END row) */
+            /* Re-aim (audit-merge-13-w1): +1 END row -> 602 */
             "TRACK-U |-row census drifted"
         );
 
@@ -263,7 +268,11 @@ mod tests {
             .iter()
             .map(|f| read_anchor(f).lines().count())
             .sum();
-        assert_eq!(total, 7_021, "init/src live LoC recount drifted");
+        assert_eq!(
+            total, 7_060,
+            /* Re-aim (sweep-w16-census): init/src total -> 7_060 at sweep tip */ /* Re-aim (sweep-w16-census): init/src total -> 7_060 /* Re-aim (sweep-w16-census): init/src total -> 7_060 at sweep tip */ at sweep tip */
+            "init/src live LoC recount drifted"
+        );
 
         // Central-table users census: this lane's pin file reads
         // expected_count machinery -> joins the table.
@@ -292,14 +301,17 @@ mod tests {
             }
         }
         assert_eq!(
-            users,
-            114, /* Re-aim (audit-merge-13-w1): this lane's pin file joins the table -> 114 */
+            users, 116, /* Re-aim (sweep-w16-census): central-table users -> 116 */
+            /* Re-aim (audit-merge-13-w1): this lane's pin file joins the table -> 114 */
             "central-table user census drifted"
         );
 
         // Disjunct census untouched -- this lane adds no `||` disjuncts.
         let am2 = read_anchor("kernel/tests/r01a-host/src/r_audit_merge2.rs");
-        assert!(am2.contains("total, 36"), "disjunct census drifted");
+        assert!(
+            am2.contains("total, 38"), /* Re-aim (sweep-w16-census): disjunct census -> 38 */
+            "disjunct census drifted"
+        );
 
         // The fn_body terminator census -- untouched by this lane.
         let ev = read_anchor("kernel/tests/r01a-host/src/r_evid1.rs");

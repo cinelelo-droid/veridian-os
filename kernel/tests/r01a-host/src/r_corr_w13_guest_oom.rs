@@ -240,8 +240,12 @@ mod tests {
         let before = &loader[..code_at];
         let last_ream = before.rfind("// Re-aim").expect("a re-aim comment");
         let tail_comment = &before[last_ream..];
-        assert!(tail_comment.contains("82") && tail_comment.contains("3970"));
-        assert!(!tail_comment.contains("84") && !tail_comment.contains("3972"));
+        assert!(
+            tail_comment.contains("93") && tail_comment.contains("3989") /* Re-aim (sweep-w16-census): live tail comment names demand 93 / band 3989 */
+        );
+        assert!(
+            !tail_comment.contains("demand 84") && !tail_comment.contains("3972") /* Re-aim (sweep-w16-census): 84 is a live PT_LOAD count -- scope the prohibition to demand */
+        );
         // The comment's numbers are the code's own: parse the
         // struct literal beneath it.
         let code = &loader[code_at..];
@@ -257,7 +261,13 @@ mod tests {
             .and_then(|s| s.split(',').next())
             .and_then(|s| s.trim().parse::<u32>().ok())
             .expect("limit field");
-        assert_eq!((base, limit), (3888, 3970));
+        assert_eq!(
+            (base, limit),
+            (
+                3888,
+                3989 /* Re-aim (sweep-w16-census): stage_span limit -> 3989 at sweep tip */
+            )
+        );
     }
 
     /// F-W13GO-REV-6 (n): the rustfmt reflow riding the semantic

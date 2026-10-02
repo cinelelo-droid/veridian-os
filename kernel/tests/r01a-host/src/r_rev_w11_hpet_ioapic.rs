@@ -42,14 +42,11 @@ mod tests {
     const HPET_RS: &str = "vmm_smoke/src/boot/hpet.rs";
     const INSN_RS: &str = "vmm_smoke/src/boot/insn.rs";
     const LEG_RS: &str = "vmm_smoke/src/linux_leg.rs";
-    const LANE_SIDECAR: &str =
-        "kernel/logs/solo-integration/w11-hpet-ioapic.cmd.txt";
-    const LOG: &str =
-        "kernel/logs/w11-hpet-ioapic/carrier-release.host-smp1-m512.log";
+    const LANE_SIDECAR: &str = "kernel/logs/solo-integration/w11-hpet-ioapic.cmd.txt";
+    const LOG: &str = "kernel/logs/w11-hpet-ioapic/carrier-release.host-smp1-m512.log";
     const GITIGNORE: &str = ".gitignore";
     const REVIEW_DOC: &str = "docs/reviews/REVIEW_W11_HPET_IOAPIC.md";
-    const SIDECAR: &str =
-        "kernel/logs/solo-integration/rev-w11-hpet-ioapic.cmd.txt";
+    const SIDECAR: &str = "kernel/logs/solo-integration/rev-w11-hpet-ioapic.cmd.txt";
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
     const LIB_RS: &str = "kernel/tests/r01a-host/src/lib.rs";
 
@@ -101,7 +98,10 @@ mod tests {
         prog(&mut ap, 9, 0x51);
         assert!(matches!(
             ap.assert_line(9),
-            IoOutcome::Inject { pin: 9, vector: 0x51 }
+            IoOutcome::Inject {
+                pin: 9,
+                vector: 0x51
+            }
         ));
         assert_eq!(ap.take_pending(), Some((9, 0x51)));
         assert_eq!(ap.take_pending(), None);
@@ -145,7 +145,10 @@ mod tests {
         assert_eq!((f.timer, f.pin), (0, 2));
         assert!(matches!(
             ap.assert_line(f.pin),
-            IoOutcome::Inject { pin: 2, vector: 0x30 }
+            IoOutcome::Inject {
+                pin: 2,
+                vector: 0x30
+            }
         ));
     }
 
@@ -208,7 +211,9 @@ mod tests {
     #[test]
     fn rev_acpi_tables_byte_consistent() {
         let sum0 = |img: &[u8], off: usize, len: usize| {
-            img[off..off + len].iter().fold(0u8, |a, b| a.wrapping_add(*b))
+            img[off..off + len]
+                .iter()
+                .fold(0u8, |a, b| a.wrapping_add(*b))
         };
         let mut image = [0u8; acpi::ACPI_IMAGE_LEN];
         let layout = acpi::emit_all(&mut image, 0xF0000, &[0]).expect("emit");
@@ -233,16 +238,15 @@ mod tests {
         // the type-1 record names 0xFEC0_0000/gsi0, the type-2 ISO
         // names IRQ0 -> GSI2; checksum closes.
         let madt = layout.madt as usize - base;
-        let madt_len =
-            u32::from_le_bytes(image[madt + 4..madt + 8].try_into().unwrap()) as usize;
+        let madt_len = u32::from_le_bytes(image[madt + 4..madt + 8].try_into().unwrap()) as usize;
         assert_eq!(
             madt_len,
             acpi::MADT_FIXED_LEN
-                + acpi::X2APIC_ENTRY_LEN
+                + acpi::MADT_LAPIC_ENTRY_LEN /* Re-aim (sweep-w16-census): id 0 emits a LAPIC record (8) -- live madt_entry_len arm */
                 + acpi::MADT_IOAPIC_ENTRY_LEN
                 + acpi::MADT_ISO_ENTRY_LEN
         );
-        let io = madt + acpi::MADT_FIXED_LEN + acpi::X2APIC_ENTRY_LEN;
+        let io = madt + acpi::MADT_FIXED_LEN + acpi::MADT_LAPIC_ENTRY_LEN /* Re-aim (sweep-w16-census): io-apic record follows the LAPIC record (8) */;
         assert_eq!(image[io], acpi::MADT_TYPE_IO_APIC);
         assert_eq!(
             u32::from_le_bytes(image[io + 4..io + 8].try_into().unwrap()),
@@ -291,7 +295,12 @@ mod tests {
             .expect("movzx");
         assert_eq!(
             i.op,
-            insn::Op::ReadExt { gpr: 0, src_size: 1, dest_size: 4, sign: false }
+            insn::Op::ReadExt {
+                gpr: 0,
+                src_size: 1,
+                dest_size: 4,
+                sign: false
+            }
         );
         // movw -- 66 89 -- size2.
         let i = insn::decode(&[0x66, 0x89, 0x0A, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 15)
@@ -299,8 +308,7 @@ mod tests {
         assert_eq!(i.op, insn::Op::Write { gpr: 1, size: 2 });
         // Reject: two-byte junk outside the MMIO subset.
         assert!(
-            insn::decode(&[0x0F, 0xFF, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 15)
-                .is_none(),
+            insn::decode(&[0x0F, 0xFF, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], 15).is_none(),
             "ud-adjacent form decoded"
         );
         // The guest-register -> door ABI mapping is right for the
@@ -344,12 +352,12 @@ mod tests {
     #[test]
     fn rev_tracker_census_and_bookkeeping() {
         let ledger = read_anchor(TRACKER);
-        let rows = ledger
-            .lines()
-            .filter(|line| line.starts_with("| "))
-            .count();
+        let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */, /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +1 corr END row */ /* Re-aim (rev-w11-hpet-ioapic): impl head 545 + this END row */
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */
+            /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +1 corr END row */ /* Re-aim (rev-w11-hpet-ioapic): impl head 545 + this END row */
             "TRACK-U `| ` rows drifted"
         );
         assert!(
@@ -357,8 +365,7 @@ mod tests {
                 .trim_end()
                 .lines()
                 .last()
-                .is_some_and(|l| l.starts_with("| w11-hpet-ioapic-rev |")
-                    || successor_admits(l)),
+                .is_some_and(|l| l.starts_with("| w11-hpet-ioapic-rev |") || successor_admits(l)),
             "rev END row missing at TRACK-U tail"
         );
         assert!(successor_admits("pub mod r_rev_w11_hpet_ioapic;"));
@@ -379,12 +386,7 @@ mod tests {
             assert!(sd.contains(needle), "rev sidecar missing {needle}");
         }
         let doc = read_anchor(REVIEW_DOC);
-        for needle in [
-            "F-W11HI-REV-1",
-            "F-W11HI-REV-2",
-            "F-W11HI-REV-3",
-            "REVISE",
-        ] {
+        for needle in ["F-W11HI-REV-1", "F-W11HI-REV-2", "F-W11HI-REV-3", "REVISE"] {
             assert!(doc.contains(needle), "review doc missing {needle}");
         }
     }

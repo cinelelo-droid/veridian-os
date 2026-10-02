@@ -29,8 +29,7 @@ mod tests {
     const LANE_DOC: &str = "docs/tracku/W1_RECLAIM_THREAD.md";
     const REVIEW: &str = "docs/reviews/REVIEW-W1-RECLAIM_THREAD.md";
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
-    const SIDECAR: &str =
-        "kernel/logs/solo-integration/corr-w1-reclaim-thread.cmd.txt";
+    const SIDECAR: &str = "kernel/logs/solo-integration/corr-w1-reclaim-thread.cmd.txt";
     const LIB: &str = "kernel/tests/r01a-host/src/lib.rs";
 
     fn flat(src: &str) -> String {
@@ -41,14 +40,9 @@ mod tests {
     /// column-0 `fn ` decl or EOF) — same convention as the r_rev_*
     /// siblings.
     fn fn_body<'a>(src: &'a str, decl: &str) -> &'a str {
-        let start = src
-            .find(decl)
-            .unwrap_or_else(|| panic!("{decl:?} missing"));
+        let start = src.find(decl).unwrap_or_else(|| panic!("{decl:?} missing"));
         let rest = &src[start..];
-        let end = rest[1..]
-            .find("\nfn ")
-            .map(|i| i + 1)
-            .unwrap_or(rest.len());
+        let end = rest[1..].find("\nfn ").map(|i| i + 1).unwrap_or(rest.len());
         &rest[..end]
     }
 
@@ -83,7 +77,11 @@ mod tests {
     fn f2_rollback_is_real() {
         let src = read_anchor(SPACE_RS);
         let unclaim = flat(fn_body(&src, "fn unclaim_reclaim("));
-        for needle in ["CLAIMED_RECLAIM.lock()", "swap_remove(pos)", "mark_orphan_work()"] {
+        for needle in [
+            "CLAIMED_RECLAIM.lock()",
+            "swap_remove(pos)",
+            "mark_orphan_work()",
+        ] {
             assert!(
                 unclaim.contains(needle),
                 "unclaim_reclaim missing {needle} — not a real roll-back"
@@ -95,7 +93,9 @@ mod tests {
             "claim_reclaim_batch's push-fail arm does not roll back"
         );
         assert_eq!(
-            batch.matches("enqueue_pending_reclaim(handle,reason)").count(),
+            batch
+                .matches("enqueue_pending_reclaim(handle,reason)")
+                .count(),
             1,
             "the inert AlreadyQueued re-enqueue is still armed"
         );
@@ -171,9 +171,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .last()
             .expect("Track U row");
-        assert!(
-            last_row.starts_with("| corr-w1-reclaim-thread |") || successor_admits(last_row)
-        );
+        assert!(last_row.starts_with("| corr-w1-reclaim-thread |") || successor_admits(last_row));
         let lib = read_anchor(LIB);
         assert!(lib.contains("\"r_corr_w1_reclaim_thread\","));
         assert!(lib.contains("\"| corr-w1-reclaim-thread |\","));
@@ -182,9 +180,7 @@ mod tests {
             .filter(|line| line.trim_start().starts_with("pub mod "))
             .last()
             .unwrap();
-        assert!(
-            last_mod == "pub mod r_corr_w1_reclaim_thread;" || successor_admits(last_mod)
-        );
+        assert!(last_mod == "pub mod r_corr_w1_reclaim_thread;" || successor_admits(last_mod));
         assert!(successor_admits("pub mod r_corr_w1_reclaim_thread;"));
         assert!(successor_admits("| corr-w1-reclaim-thread |"));
         let sidecar = read_anchor(SIDECAR);
@@ -192,7 +188,11 @@ mod tests {
             assert!(sidecar.contains(needle), "missing sidecar field {needle}");
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
-        assert_eq!(rows, 576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */, /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — 526 exp-revoke tip + fused lane END rows incl. corr-ipc-fase1 */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        assert_eq!(
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */
+            /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — 526 exp-revoke tip + fused lane END rows incl. corr-ipc-fase1 */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
             "TRACK-U row census drifted"
         );
     }

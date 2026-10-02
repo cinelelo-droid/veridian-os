@@ -25,7 +25,7 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::cap::capability::{Capability, CapRights, CapType, ObjectHandle};
+    use crate::cap::capability::{CapRights, CapType, Capability, ObjectHandle};
     use crate::cap::cdt::CDT;
     use crate::cap::space::CapabilitySpace;
     use crate::mm::address::PhysAddr;
@@ -216,8 +216,7 @@ mod tests {
     fn f1_amendment_clause_carries_real_ordering() {
         let amendment = read_anchor(AMENDMENT);
         assert!(
-            !amendment.contains("unwound inside the hold")
-                && !amendment.contains("record unwound"),
+            !amendment.contains("unwound inside the hold") && !amendment.contains("record unwound"),
             "F-W6DBP-REV-1: overclaim text still present"
         );
         for needle in [
@@ -320,10 +319,18 @@ mod tests {
                 crate::syscall::FRAME_MAP_WRITE,
             )
             .expect("map");
-        assert_eq!(space.sharedframe_protect(root_h, sf_cptr, GPA_BASE, 0).unwrap(), 1);
-        assert!(space.dma_domain_object(dom_id).unwrap().mappings.iter().any(|m| {
-            m.iova == GPA_BASE && m.frame_ref == frame_id && m.perms == DMA_R
-        }));
+        assert_eq!(
+            space
+                .sharedframe_protect(root_h, sf_cptr, GPA_BASE, 0)
+                .unwrap(),
+            1
+        );
+        assert!(space
+            .dma_domain_object(dom_id)
+            .unwrap()
+            .mappings
+            .iter()
+            .any(|m| { m.iova == GPA_BASE && m.frame_ref == frame_id && m.perms == DMA_R }));
         let sf = space.sharedframe_object(sf_id).unwrap();
         let install = sf.installed().iter().flatten().next().unwrap();
         assert_eq!(install.dma.unwrap().mapping.perms, DMA_R);
@@ -352,10 +359,26 @@ mod tests {
             )
             .expect("map");
         assert_eq!(space.frame_object(frame_id).unwrap().dma_ref_count(), 2);
-        assert_eq!(space.sharedframe_protect(root_h, sf2_cptr, GPA_BASE, 0).unwrap(), 1);
-        assert!(space.dma_domain_object(dom2_id).unwrap().mappings.is_empty());
+        assert_eq!(
+            space
+                .sharedframe_protect(root_h, sf2_cptr, GPA_BASE, 0)
+                .unwrap(),
+            1
+        );
+        assert!(space
+            .dma_domain_object(dom2_id)
+            .unwrap()
+            .mappings
+            .is_empty());
         let sf2 = space.sharedframe_object(sf2_id).unwrap();
-        assert!(sf2.installed().iter().flatten().next().unwrap().dma.is_none());
+        assert!(sf2
+            .installed()
+            .iter()
+            .flatten()
+            .next()
+            .unwrap()
+            .dma
+            .is_none());
         assert_eq!(space.frame_object(frame_id).unwrap().dma_ref_count(), 1);
     }
 
@@ -379,8 +402,7 @@ mod tests {
         // F-1's asserted fixed shape holds on the amendment text.
         let amendment = read_anchor(AMENDMENT);
         assert!(
-            !amendment.contains("unwound inside the hold")
-                && !amendment.contains("record unwound"),
+            !amendment.contains("unwound inside the hold") && !amendment.contains("record unwound"),
             "defect_n_w6dbp_rev1 needle re-derived green"
         );
         // F-2's asserted fixed shape holds on the merged space.rs.
@@ -424,7 +446,11 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */, /* Re-aim (corr-w6-dma-bind-perms): union tip recount (wave1 504 +3 lane END rows) */ /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — fused lane END rows incl. corr-ipc-fase1 */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        assert_eq!(
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */
+            /* Re-aim (corr-w6-dma-bind-perms): union tip recount (wave1 504 +3 lane END rows) */ /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — fused lane END rows incl. corr-ipc-fase1 */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
             "TRACK-U `| ` census drifted (+1: this lane's END row)"
         );
         let last_row = tracker
@@ -508,7 +534,12 @@ mod tests {
             assert!(doc.contains(needle), "lane doc missing {needle}");
         }
         let sidecar = read_anchor(SIDECAR);
-        for needle in ["BASE:", "BRANCH: corr/w6-dma-bind-perms", "VERDICT: CLOSED", "GATES:"] {
+        for needle in [
+            "BASE:",
+            "BRANCH: corr/w6-dma-bind-perms",
+            "VERDICT: CLOSED",
+            "GATES:",
+        ] {
             assert!(sidecar.contains(needle), "sidecar missing {needle}");
         }
     }

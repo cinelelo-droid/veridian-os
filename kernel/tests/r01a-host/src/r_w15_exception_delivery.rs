@@ -336,7 +336,8 @@ mod tests {
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
             rows,
-            612, /* Re-aim (w15-exception-delivery): TRACK-U +1 END row fused at live tip (wave1/integration 611 + this row) */
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 612 -> 625 (+1 sweep END row) */
+            /* Re-aim (w15-exception-delivery): TRACK-U +1 END row fused at live tip (wave1/integration 611 + this row) */
             "TRACK-U row census drifted"
         );
     }

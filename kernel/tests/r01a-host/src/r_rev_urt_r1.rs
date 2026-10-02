@@ -85,14 +85,9 @@ mod tests {
     /// Slice a `fn name(` body out of a source blob (to the next
     /// column-0 `fn ` decl or EOF).
     fn fn_body<'a>(src: &'a str, decl: &str) -> &'a str {
-        let start = src
-            .find(decl)
-            .unwrap_or_else(|| panic!("{decl:?} missing"));
+        let start = src.find(decl).unwrap_or_else(|| panic!("{decl:?} missing"));
         let rest = &src[start..];
-        let end = rest[1..]
-            .find("\nfn ")
-            .map(|i| i + 1)
-            .unwrap_or(rest.len());
+        let end = rest[1..].find("\nfn ").map(|i| i + 1).unwrap_or(rest.len());
         &rest[..end]
     }
 
@@ -120,15 +115,11 @@ mod tests {
             let mut files: Vec<_> = std::fs::read_dir(repo_root().join(dir))
                 .unwrap_or_else(|e| panic!("{dir} unreadable: {e}"))
                 .filter_map(|e| e.ok())
-                .filter(|e| {
-                    e.file_name().to_string_lossy().ends_with(".rs")
-                })
+                .filter(|e| e.file_name().to_string_lossy().ends_with(".rs"))
                 .collect();
             files.sort_by_key(|e| e.file_name());
             for e in files {
-                out.push_str(
-                    &std::fs::read_to_string(e.path()).expect("userland source"),
-                );
+                out.push_str(&std::fs::read_to_string(e.path()).expect("userland source"));
                 out.push('\n');
             }
         }
@@ -197,8 +188,7 @@ mod tests {
             "llm membered claim not on the helper"
         );
         assert!(
-            !llm.contains("reg_msg.words[5]")
-                && !llm.contains("reg_msg.info.length = 8;"),
+            !llm.contains("reg_msg.words[5]") && !llm.contains("reg_msg.info.length = 8;"),
             "llm still hand-rolls the scoped frame"
         );
         let vis = read_anchor(VISION);
@@ -209,8 +199,7 @@ mod tests {
             "vision self-claim not on the helper"
         );
         assert!(
-            !vis.contains("reg_msg.words[5]")
-                && !vis.contains("reg_msg.info.length = 6;"),
+            !vis.contains("reg_msg.words[5]") && !vis.contains("reg_msg.info.length = 6;"),
             "vision still hand-rolls the scoped frame"
         );
         // Remaining hand-rolled REGISTER sites stay unscoped.
@@ -244,7 +233,10 @@ mod tests {
             "BAD_REQUEST — member on an unscoped row",
             "BAD_REQUEST — half-declared member",
         ] {
-            assert!(reg.contains(needle), "registry decode arm missing: {needle}");
+            assert!(
+                reg.contains(needle),
+                "registry decode arm missing: {needle}"
+            );
         }
     }
 
@@ -332,14 +324,12 @@ mod tests {
         );
         // Kernel seeds rsp ≡0 mod16: STACK_TOP is page-aligned and
         // the validate gate enforces `raw_rsp & 0xF == 0`.
-        let helpers =
-            read_anchor("kernel/src/syscall/helpers.rs");
+        let helpers = read_anchor("kernel/src/syscall/helpers.rs");
         assert!(
             helpers.contains("raw_rsp & 0xF"),
             "kernel stack-top alignment gate missing"
         );
-        let consumer =
-            read_anchor("kernel/src/component/consumer.rs");
+        let consumer = read_anchor("kernel/src/component/consumer.rs");
         assert!(
             consumer.contains("0x7FFF_FFFF_F000"),
             "STACK_TOP seed moved off the aligned page"
@@ -356,8 +346,7 @@ mod tests {
         );
         // The enum is distinguishable by adopters (PartialEq).
         assert!(
-            urt.contains("pub enum DoorHello")
-                && urt.contains("DoorHello::Bound"),
+            urt.contains("pub enum DoorHello") && urt.contains("DoorHello::Bound"),
             "DoorHello surface drifted"
         );
     }
@@ -415,7 +404,7 @@ mod tests {
         // post-merge row remains.
         let d2 = read_anchor(DOOR2_CENSUS);
         assert_eq!(
-            d2.matches("\"userland_rt/src/lib.rs\", 1317").count(),
+            d2.matches("\"userland_rt/src/lib.rs\", 1319" /* Re-aim (sweep-w16-census): door2 urt cell -> 1319 */).count(),
             1,
             "the userland_rt census row count in r_audit_door2 drifted"
         );
@@ -427,9 +416,7 @@ mod tests {
             d3.contains("ifout.extra_caps_count>0{returnout.cap_slots[0];}"),
             "n-RURT-5 flipped — the shared-substring needle moved"
         );
-        let corr = read_anchor(
-            "kernel/tests/r01a-host/src/r_userlandrt_r1_corr.rs",
-        );
+        let corr = read_anchor("kernel/tests/r01a-host/src/r_userlandrt_r1_corr.rs");
         assert!(
             flat(&corr).contains("ifout.extra_caps_count>0{returnout.cap_slots[0];}")
                 || corr.contains("extra_caps_count > 0"),
@@ -442,7 +429,7 @@ mod tests {
     #[test]
     fn merged_truth_census_cells() {
         for (f, want) in [
-            (URT, 1317usize),
+            (URT, 1319usize), /* Re-aim (sweep-w16-census): userland_rt lib.rs recount -> 1_319 */
             (TC, 3966),
             (LLM, 978), /* Re-aim (merge-w13-guest-oom union): llm_agent/main 976 -> 978 at fused tip */
             (VISION, 150),
@@ -471,26 +458,18 @@ mod tests {
             .map(|l| l.trim())
             .unwrap_or("");
         assert!(
-            last_decl == "pub mod r_rev_urt_r1;"
-                || successor_admits(last_decl),
+            last_decl == "pub mod r_rev_urt_r1;" || successor_admits(last_decl),
             "r_rev_urt_r1 must be the END decl or a successor"
         );
         let tr = read_anchor(TRACKER);
         let last = tr.trim_end().lines().last().expect("ledger empty");
         assert!(
-            last.starts_with("| rev-userland-rt-r1 |")
-                || successor_admits(last),
+            last.starts_with("| rev-userland-rt-r1 |") || successor_admits(last),
             "rev-userland-rt-r1 must be the ledger END row"
         );
         let rev = read_anchor(REVIEW);
         for needle in [
-            "SOUND",
-            "n-RURT-1",
-            "n-RURT-2",
-            "n-RURT-3",
-            "n-RURT-4",
-            "n-RURT-5",
-            "007d8510",
+            "SOUND", "n-RURT-1", "n-RURT-2", "n-RURT-3", "n-RURT-4", "n-RURT-5", "007d8510",
         ] {
             assert!(rev.contains(needle), "review missing {needle:?}");
         }

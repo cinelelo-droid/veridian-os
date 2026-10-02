@@ -21,12 +21,12 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::cap::capability::{Capability, CapRights, CapType, ObjectHandle};
+    use crate::cap::capability::{CapRights, CapType, Capability, ObjectHandle};
     use crate::cap::cdt::CDT;
     use crate::cap::space::CapabilitySpace;
     use crate::mm::address::PhysAddr;
-    use crate::platform::device_tree::AuthorityGrantClass;
     use crate::mm::vmm;
+    use crate::platform::device_tree::AuthorityGrantClass;
     use crate::source_pins::read_anchor;
     use crate::successor_admits;
     use crate::vm::{GmemBackendState, VmBackendState, VmmBackend, VmmError};
@@ -87,11 +87,7 @@ mod tests {
     /// Vm + vCPU + derived GuestMemory through the production cap path
     /// (r30_6 layout): authority 4, vm 5, vcpu 7, gmem 8. The VmHosting
     /// authority cap doubles as the `SYS_DMA_DOMAIN_CREATE` source.
-    fn model_vm_family(
-        space: &mut CapabilitySpace,
-        root: u64,
-        destination: u64,
-    ) -> (u64, u64) {
+    fn model_vm_family(space: &mut CapabilitySpace, root: u64, destination: u64) -> (u64, u64) {
         space
             .test_install_authority_cap(
                 crate::cnode_h(&*space, root),
@@ -197,11 +193,12 @@ mod tests {
     #[test]
     fn tracker_census() {
         let ledger = read_anchor(TRACKER);
-        let rows = ledger
-            .lines()
-            .filter(|line| line.starts_with("| "))
-            .count();
-        assert_eq!(rows, 576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (corr-w3-sharedframe-dma-bind): +1 corr END row */, /* Re-aim (rev-w3-sharedframe-dma-bind): +1 END row */ /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — fused lane END rows incl. corr-ipc-fase1 */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
+        assert_eq!(
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (corr-w3-sharedframe-dma-bind): +1 corr END row */
+            /* Re-aim (rev-w3-sharedframe-dma-bind): +1 END row */ /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — fused lane END rows incl. corr-ipc-fase1 */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
             "TRACK-U `| ` census drifted (+1: this lane's END row)"
         );
         let last_row = ledger
@@ -209,9 +206,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .last()
             .expect("Track U row");
-        assert!(
-            last_row.starts_with("| w3-sharedframe-dma-bind |") || successor_admits(last_row)
-        );
+        assert!(last_row.starts_with("| w3-sharedframe-dma-bind |") || successor_admits(last_row));
     }
 
     /// (b) The bind door records the binding generation-exact and the
@@ -227,12 +222,14 @@ mod tests {
         backed_gmem(&mut space, root, gmem_cptr);
         let root_h = crate::cnode_h(&*space, root);
         let (sf_id, sf_cptr) = derived_window(&mut space, root, destination, gmem_cptr, 9);
-        let (dom_id, dom_cptr, dom_handle) =
-            minted_domain(&mut space, root, destination, 10);
+        let (dom_id, dom_cptr, dom_handle) = minted_domain(&mut space, root, destination, 10);
 
         // The door records the binding on the object, generation-exact.
         space
-            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)
+            .sharedframe_dma_bind(
+                root_h, sf_cptr, dom_cptr,
+                0, /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */
+            )
             .expect("bind");
         let sf = space.sharedframe_object(sf_id).expect("sharedframe");
         assert_eq!(sf.dma_binding(), Some(dom_handle));
@@ -240,14 +237,19 @@ mod tests {
 
         // Same-domain re-bind is idempotent.
         space
-            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)
+            .sharedframe_dma_bind(
+                root_h, sf_cptr, dom_cptr,
+                0, /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */
+            )
             .expect("idempotent re-bind");
 
         // A different LIVE domain refuses.
-        let (_dom2_id, dom2_cptr, dom2_handle) =
-            minted_domain(&mut space, root, destination, 11);
+        let (_dom2_id, dom2_cptr, dom2_handle) = minted_domain(&mut space, root, destination, 11);
         assert!(matches!(
-            space.sharedframe_dma_bind(root_h, sf_cptr, dom2_cptr, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */),
+            space.sharedframe_dma_bind(
+                root_h, sf_cptr, dom2_cptr,
+                0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */
+            ),
             Err(VmmError::InvalidMapping(_))
         ));
 
@@ -259,7 +261,12 @@ mod tests {
             .test_insert_cap(destination, 12, ro_sf)
             .expect("read-only sf cap");
         assert!(matches!(
-            space.sharedframe_dma_bind(root_h, dest_cptr(12), dom_cptr, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */),
+            space.sharedframe_dma_bind(
+                root_h,
+                dest_cptr(12),
+                dom_cptr,
+                0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */
+            ),
             Err(VmmError::CapSpace(_))
         ));
         let dom_cap = space.test_slot_cap(destination, 10).unwrap();
@@ -269,26 +276,49 @@ mod tests {
             .test_insert_cap(destination, 13, ro_dom)
             .expect("grant-only domain cap");
         assert!(matches!(
-            space.sharedframe_dma_bind(root_h, sf_cptr, dest_cptr(13), 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */),
+            space.sharedframe_dma_bind(
+                root_h,
+                sf_cptr,
+                dest_cptr(13),
+                0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */
+            ),
             Err(VmmError::CapSpace(_))
         ));
         // A non-domain cap refuses (frame cap at root slot FRAME_SLOT).
         assert!(matches!(
-            space.sharedframe_dma_bind(root_h, sf_cptr, FRAME_SLOT as u64, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */),
+            space.sharedframe_dma_bind(
+                root_h,
+                sf_cptr,
+                FRAME_SLOT as u64,
+                0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */
+            ),
             Err(VmmError::CapSpace(_))
         ));
         // A non-sharedframe cap refuses (gmem at destination slot 8).
         assert!(matches!(
-            space.sharedframe_dma_bind(root_h, gmem_cptr, dom_cptr, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */),
+            space.sharedframe_dma_bind(
+                root_h, gmem_cptr, dom_cptr,
+                0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */
+            ),
             Err(VmmError::CapSpace(_))
         ));
         // Unresolvable cptrs refuse.
         assert!(matches!(
-            space.sharedframe_dma_bind(root_h, dest_cptr(20), dom_cptr, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */),
+            space.sharedframe_dma_bind(
+                root_h,
+                dest_cptr(20),
+                dom_cptr,
+                0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */
+            ),
             Err(VmmError::CapSpace(_))
         ));
         assert!(matches!(
-            space.sharedframe_dma_bind(root_h, sf_cptr, dest_cptr(21), 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */),
+            space.sharedframe_dma_bind(
+                root_h,
+                sf_cptr,
+                dest_cptr(21),
+                0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */
+            ),
             Err(VmmError::CapSpace(_))
         ));
 
@@ -296,7 +326,10 @@ mod tests {
         // to a live domain replaces it.
         space.test_free_dma_domain(dom_id);
         space
-            .sharedframe_dma_bind(root_h, sf_cptr, dom2_cptr, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)
+            .sharedframe_dma_bind(
+                root_h, sf_cptr, dom2_cptr,
+                0, /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */
+            )
             .expect("re-bind onto live domain after stale");
         let sf = space.sharedframe_object(sf_id).expect("sharedframe");
         assert_eq!(sf.dma_binding(), Some(dom2_handle));
@@ -319,7 +352,10 @@ mod tests {
             .sharedframe_map(root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), USER_VA, 0, 0)
             .expect("install before bind");
         assert!(matches!(
-            space.sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */),
+            space.sharedframe_dma_bind(
+                root_h, sf_cptr, dom_cptr,
+                0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */
+            ),
             Err(VmmError::InvalidMapping(_))
         ));
     }
@@ -338,7 +374,10 @@ mod tests {
         let (sf_id, sf_cptr) = derived_window(&mut space, root, destination, gmem_cptr, 9);
         let (dom_id, dom_cptr, dom_handle) = minted_domain(&mut space, root, destination, 10);
         space
-            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)
+            .sharedframe_dma_bind(
+                root_h, sf_cptr, dom_cptr,
+                0, /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */
+            )
             .expect("bind");
         vmm::register_vspace(PhysAddr::new(VSPACE_ROOT), root_h);
 
@@ -385,7 +424,14 @@ mod tests {
         assert!(space.dma_domain_object(dom_id).unwrap().mappings.is_empty());
         assert_eq!(space.frame_object(frame_id).unwrap().dma_ref_count(), 0);
         let sf = space.sharedframe_object(sf_id).unwrap();
-        assert!(sf.installed().iter().flatten().next().unwrap().dma.is_none());
+        assert!(sf
+            .installed()
+            .iter()
+            .flatten()
+            .next()
+            .unwrap()
+            .dma
+            .is_none());
     }
 
     /// (d) The unmap sweep releases the domain row and the refcount —
@@ -401,7 +447,10 @@ mod tests {
         let (_sf_id, sf_cptr) = derived_window(&mut space, root, destination, gmem_cptr, 9);
         let (dom_id, dom_cptr, _dh) = minted_domain(&mut space, root, destination, 10);
         space
-            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)
+            .sharedframe_dma_bind(
+                root_h, sf_cptr, dom_cptr,
+                0, /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */
+            )
             .expect("bind");
         vmm::register_vspace(PhysAddr::new(VSPACE_ROOT), root_h);
         space
@@ -432,7 +481,10 @@ mod tests {
         let (sf_id, sf_cptr) = derived_window(&mut space, root, destination, gmem_cptr, 9);
         let (dom_id, dom_cptr, _dh) = minted_domain(&mut space, root, destination, 10);
         space
-            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)
+            .sharedframe_dma_bind(
+                root_h, sf_cptr, dom_cptr,
+                0, /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */
+            )
             .expect("bind");
         vmm::register_vspace(PhysAddr::new(VSPACE_ROOT), root_h);
         space
@@ -466,7 +518,10 @@ mod tests {
         let (sf_id, sf_cptr) = derived_window(&mut space, root, destination, gmem_cptr, 9);
         let (dom_id, dom_cptr, _dh) = minted_domain(&mut space, root, destination, 10);
         space
-            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)
+            .sharedframe_dma_bind(
+                root_h, sf_cptr, dom_cptr,
+                0, /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */
+            )
             .expect("bind");
         vmm::register_vspace(PhysAddr::new(VSPACE_ROOT), root_h);
         let pt = || {
@@ -487,31 +542,21 @@ mod tests {
             })
             .unwrap();
         assert!(matches!(
-            space.sharedframe_map(
-                root_h,
-                sf_cptr,
-                PhysAddr::new(VSPACE_ROOT),
-                USER_VA,
-                0,
-                0
-            ),
+            space.sharedframe_map(root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), USER_VA, 0, 0),
             Err(VmmError::InvalidMapping(_))
         ));
         assert_eq!(pt(), None);
-        space.dma_domain_object_mut(dom_id).unwrap().mappings.clear();
+        space
+            .dma_domain_object_mut(dom_id)
+            .unwrap()
+            .mappings
+            .clear();
 
         // Quiescing domain refuses.
         space.dma_domain_object_mut(dom_id).unwrap().lifecycle =
             crate::dma_domain::DmaDomainLifecycle::Quiescing;
         assert!(matches!(
-            space.sharedframe_map(
-                root_h,
-                sf_cptr,
-                PhysAddr::new(VSPACE_ROOT),
-                USER_VA,
-                0,
-                0
-            ),
+            space.sharedframe_map(root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), USER_VA, 0, 0),
             Err(VmmError::InvalidMapping(_))
         ));
         space.dma_domain_object_mut(dom_id).unwrap().lifecycle =
@@ -521,14 +566,7 @@ mod tests {
         // domain diverges claim ledger from hardware tables).
         space.dma_domain_object_mut(dom_id).unwrap().iommu_domain = Some(3);
         assert!(matches!(
-            space.sharedframe_map(
-                root_h,
-                sf_cptr,
-                PhysAddr::new(VSPACE_ROOT),
-                USER_VA,
-                0,
-                0
-            ),
+            space.sharedframe_map(root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), USER_VA, 0, 0),
             Err(VmmError::InvalidMapping(_))
         ));
         space.dma_domain_object_mut(dom_id).unwrap().iommu_domain = None;
@@ -536,14 +574,7 @@ mod tests {
         // A dead bound domain refuses.
         space.test_free_dma_domain(dom_id);
         assert!(matches!(
-            space.sharedframe_map(
-                root_h,
-                sf_cptr,
-                PhysAddr::new(VSPACE_ROOT),
-                USER_VA,
-                0,
-                0
-            ),
+            space.sharedframe_map(root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), USER_VA, 0, 0),
             Err(VmmError::InvalidMapping(_))
         ));
         assert_eq!(pt(), None);
@@ -564,7 +595,10 @@ mod tests {
         let (sf_id, sf_cptr) = derived_window(&mut space, root, destination, gmem_cptr, 9);
         let (dom_id, dom_cptr, _dh) = minted_domain(&mut space, root, destination, 10);
         space
-            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)
+            .sharedframe_dma_bind(
+                root_h, sf_cptr, dom_cptr,
+                0, /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */
+            )
             .expect("bind");
         vmm::register_vspace(PhysAddr::new(VSPACE_ROOT), root_h);
         space
@@ -670,11 +704,7 @@ mod tests {
             assert!(decision.contains(needle), "amendment missing {needle}");
         }
         let manifest = read_anchor(MANIFEST);
-        for needle in [
-            "arms = 82",
-            "members = 84",
-            "SYS_SHAREDFRAME_DMA_BIND",
-        ] {
+        for needle in ["arms = 82", "members = 84", "SYS_SHAREDFRAME_DMA_BIND"] {
             assert!(manifest.contains(needle), "manifest missing {needle}");
         }
         let lib = read_anchor(LIB);
@@ -683,9 +713,7 @@ mod tests {
             .filter(|line| line.trim_start().starts_with("pub mod "))
             .last()
             .unwrap();
-        assert!(
-            last_mod == "pub mod r_w3_sharedframe_dma_bind;" || successor_admits(last_mod)
-        );
+        assert!(last_mod == "pub mod r_w3_sharedframe_dma_bind;" || successor_admits(last_mod));
         let sidecar = read_anchor(SIDECAR);
         for needle in ["BASE:", "BRANCH: feat/w3-sharedframe-dma-bind", "GATES:"] {
             assert!(sidecar.contains(needle), "missing sidecar field {needle}");

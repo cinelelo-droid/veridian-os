@@ -114,7 +114,7 @@ mod tests {
             "defect_n_w10d_rev2_sidecar_names_disposition_pin",
             "space.rs +1, inventory_fill +8",
             "m38_2_ddenv_dispositions_hold",
-            "rows, 576", /* Re-aim (merge-w13-guest-oom union): TRACK-U `| ` rows 566 -> 573 at fused tip */ /* Re-aim (sweep-w13): sibling census literal drifted at fused tip (559 -> 565) */ /* Re-aim (merge-sweep-w12): sibling census literal drifted at fused tip (553 -> 559) */ /* vblk-fused */
+            "rows, 625" /* Re-aim (sweep-w16-census): TRACK-U | rows -> 625 (+1 sweep END row) */, /* Re-aim (merge-w13-guest-oom union): TRACK-U `| ` rows 566 -> 573 at fused tip */ /* Re-aim (sweep-w13): sibling census literal drifted at fused tip (559 -> 565) */ /* Re-aim (merge-sweep-w12): sibling census literal drifted at fused tip (553 -> 559) */ /* vblk-fused */
         ] {
             assert!(rev.contains(needle), "the review file drifted: {needle}");
         }
@@ -129,13 +129,16 @@ mod tests {
     /// fused-tip recounts.
     #[test]
     fn corr_merged_tip_census() {
-        assert_eq!(crate::current_value("recount:kernel_loc"), "161_234 /* Re-aim (merge-corr-ipc-fase5): fused-tip recount — 161_207 ∪ w13 union 161_091 */" /* Re-aim (merge-corr-ipc-fase5): fused-tip recount */ /* Re-aim (ipc-fase5): kernel/src recount at lane tip */ /* Re-aim (merge-w13-guest-oom union): kernel/src recount 160_188 -> 161_091 at fused tip */ /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,170 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 net -112 (rights-narrowing removal + promoted-case elim) */);
+        assert_eq!(
+            crate::current_value("recount:kernel_loc"),
+            "161_421" /* Re-aim (sweep-w16-census): kernel_loc arm -> 161_421 at sweep tip */ /* Re-aim (sweep-w16-census): kernel_loc arm -> 161_421 at sweep tip */ /* Re-aim (merge-corr-ipc-fase5): fused-tip recount */ /* Re-aim (ipc-fase5): kernel/src recount at lane tip */ /* Re-aim (merge-w13-guest-oom union): kernel/src recount 160_188 -> 161_091 at fused tip */ /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,170 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 net -112 (rights-narrowing removal + promoted-case elim) */
+        );
         let r014 = read_anchor("docs/ring0/R0_14_TCB_STATEMENT.md");
         for val in [
-            "fused-tip recount 18,336",
-            "fused-tip recount 920",
-            "fused-tip recount 42,671",
-            "fused-tip recount 159,463",
+            "18,363",  /* Re-aim (sweep-w16-census): arch cell -> live recount */
+            "920",     /* Re-aim (sweep-w16-census): loader cell -> live recount */
+            "42,671",  /* Re-aim (sweep-w16-census): platform cell */
+            "161,421", /* Re-aim (sweep-w16-census): total cell */
         ] {
             assert!(
                 r014.contains(val),
@@ -158,7 +161,8 @@ mod tests {
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
             rows,
-            576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */, /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */ /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */
+            /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */
             /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */
             "TRACK-U `| ` rows (union + corr END row)"
         );

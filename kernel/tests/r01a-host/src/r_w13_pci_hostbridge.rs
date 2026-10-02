@@ -400,7 +400,9 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, /* Re-aim (corr-w13-pci-hostbridge): union merge + END row */ 591,
+            rows,
+            /* Re-aim (corr-w13-pci-hostbridge): union merge + END row */
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 591 -> 625 (+1 sweep END row) */
             "TRACK-U row census drifted"
         );
     }

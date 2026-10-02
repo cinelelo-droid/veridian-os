@@ -28,8 +28,7 @@ mod tests {
     const MAIN_RS: &str = "kernel/src/main.rs";
     const RUNNER: &str = "tools/run-w2-i3b-kvm.sh";
     const LANE_DOC: &str = "docs/tracku/W2_I3B_KVM_INTEL.md";
-    const SIDECAR: &str =
-        "kernel/logs/solo-integration/w2-i3b-kvm-intel.cmd.txt";
+    const SIDECAR: &str = "kernel/logs/solo-integration/w2-i3b-kvm-intel.cmd.txt";
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
     const LIB: &str = "kernel/tests/r01a-host/src/lib.rs";
     const LOG_ROOT: &str = "kernel/logs/w2-i3b-kvm-intel";
@@ -56,12 +55,8 @@ mod tests {
     fn multiap_serials_carry_quadruple_and_mask() {
         for (dir, aps, mask) in [("smp2", 1u32, "mask=0x3"), ("smp4", 3u32, "mask=0xf")] {
             for rep in 1..=5 {
-                let log = read_anchor(&format!(
-                    "{LOG_ROOT}/{dir}/run{rep:02}.log"
-                ));
-                let final_line = format!(
-                    "[R02BI3AR2] final online mask {mask} expected_aps={aps}"
-                );
+                let log = read_anchor(&format!("{LOG_ROOT}/{dir}/run{rep:02}.log"));
+                let final_line = format!("[R02BI3AR2] final online mask {mask} expected_aps={aps}");
                 assert!(
                     log.contains(&final_line),
                     "{dir}/run{rep:02} missing {final_line}"
@@ -81,12 +76,11 @@ mod tests {
                         "AP deadline honored",
                     ] {
                         let needle = format!("logical_id={ap} ");
-                        let span = log[pos..].find(marker).unwrap_or_else(|| {
-                            panic!("{dir}/run{rep:02} AP{ap} missing {marker}")
-                        });
+                        let span = log[pos..]
+                            .find(marker)
+                            .unwrap_or_else(|| panic!("{dir}/run{rep:02} AP{ap} missing {marker}"));
                         let region_start = pos + span;
-                        let line_end =
-                            log[region_start..].find('\n').unwrap_or(0) + region_start;
+                        let line_end = log[region_start..].find('\n').unwrap_or(0) + region_start;
                         assert!(
                             log[pos..=line_end].contains(&needle),
                             "{dir}/run{rep:02} {marker} not for logical_id={ap}"
@@ -100,13 +94,9 @@ mod tests {
                 );
                 // HPET-calibrated source: the F.0E transaction ran and
                 // restored before first INIT.
-                assert!(log.contains(
-                    "frequency source selected source=hpet-calibrated"
-                ));
+                assert!(log.contains("frequency source selected source=hpet-calibrated"));
                 assert!(log.contains("HPET configuration restore verified"));
-                let verify = read_anchor(&format!(
-                    "{LOG_ROOT}/{dir}/run{rep:02}.verify.txt"
-                ));
+                let verify = read_anchor(&format!("{LOG_ROOT}/{dir}/run{rep:02}.verify.txt"));
                 assert!(verify.contains("PASS: R2 Success"));
             }
         }
@@ -118,9 +108,7 @@ mod tests {
     #[test]
     fn storm_serials_carry_verdict_and_disclosed_panic() {
         for rep in 1..=5 {
-            let log = read_anchor(&format!(
-                "{LOG_ROOT}/storm-smp4/run{rep:02}.log"
-            ));
+            let log = read_anchor(&format!("{LOG_ROOT}/storm-smp4/run{rep:02}.log"));
             for needle in [
                 "[R01S] alloc storm: PASS cpus=4 claims=32 all distinct",
                 "[R02BI3AR2] final online mask mask=0xf expected_aps=3",
@@ -130,17 +118,13 @@ mod tests {
             }
             // d-W2I3B-2 verbatim — the suite panic lands AFTER the storm
             // verdict on every rep.
-            let verdict_idx = log
-                .find("[R01S] alloc storm: PASS")
-                .expect("storm verdict");
+            let verdict_idx = log.find("[R01S] alloc storm: PASS").expect("storm verdict");
             let panic_idx = log
                 .find("self-test CSpace root allocation: \"failed to allocate bootstrap untyped memory\"")
                 .expect("d-W2I3B-2 panic verbatim");
             assert!(verdict_idx < panic_idx);
             assert!(log.contains("kernel/src/syscall/mod.rs:7519"));
-            let verify = read_anchor(&format!(
-                "{LOG_ROOT}/storm-smp4/run{rep:02}.verify.txt"
-            ));
+            let verify = read_anchor(&format!("{LOG_ROOT}/storm-smp4/run{rep:02}.verify.txt"));
             assert!(verify.contains("FAIL: forbidden: KERNEL PANIC"));
             assert!(verify.contains("claims=32 all distinct"));
         }
@@ -151,8 +135,7 @@ mod tests {
     #[test]
     fn env_gate_serials_carry_zerodenominator_verbatim() {
         for smp in ["smp2", "smp4"] {
-            let log =
-                read_anchor(&format!("{LOG_ROOT}/env-gate/{smp}-run01.log"));
+            let log = read_anchor(&format!("{LOG_ROOT}/env-gate/{smp}-run01.log"));
             for needle in [
                 "calibration rejected reason=ZeroDenominator restore=none",
                 "bootstrap clock unavailable error=ZeroDenominator",
@@ -162,9 +145,7 @@ mod tests {
             }
             assert!(!log.contains("AP Online arbitration won"));
             assert!(!log.contains("KERNEL PANIC"));
-            let verify = read_anchor(&format!(
-                "{LOG_ROOT}/env-gate/{smp}-run01.verify.txt"
-            ));
+            let verify = read_anchor(&format!("{LOG_ROOT}/env-gate/{smp}-run01.verify.txt"));
             assert!(verify.contains("env-gated-canonical-carrier"));
         }
     }
@@ -193,17 +174,13 @@ mod tests {
         assert!(runner.contains("vmx"));
         for (dir, n) in [("smp2", 5), ("smp4", 5), ("storm-smp4", 5)] {
             for rep in 1..=n {
-                let side = read_anchor(&format!(
-                    "{LOG_ROOT}/{dir}/run{rep:02}.cmd.txt"
-                ));
+                let side = read_anchor(&format!("{LOG_ROOT}/{dir}/run{rep:02}.cmd.txt"));
                 assert!(side.contains("backend=nested-VMX-KVM-Intel"));
                 assert!(side.contains("carrier_cpu=Icelake-Server-v5,+invtsc"));
             }
         }
         for smp in ["smp2", "smp4"] {
-            let side = read_anchor(&format!(
-                "{LOG_ROOT}/env-gate/{smp}-run01.cmd.txt"
-            ));
+            let side = read_anchor(&format!("{LOG_ROOT}/env-gate/{smp}-run01.cmd.txt"));
             assert!(side.contains("carrier_cpu=host,migratable=off"));
         }
         let doc = read_anchor(LANE_DOC);
@@ -242,6 +219,13 @@ mod tests {
             assert!(sidecar.contains(needle), "missing sidecar field {needle}");
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
-       assert_eq!(rows, 576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (w2-i3b-kvm-intel): +1 END row */, "TRACK-U row census drifted"); /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        assert_eq!(
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (w2-i3b-kvm-intel): +1 END row */
+            "TRACK-U row census drifted"
+        ); /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */
+        /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */
+        /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
     }
 }

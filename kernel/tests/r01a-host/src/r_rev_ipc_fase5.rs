@@ -134,10 +134,7 @@ mod tests {
             .unwrap_or_else(|| panic!("anchor lost: {start_marker}"));
         let rest = &src[start..];
         let end = if end_marker.is_empty() {
-            rest[1..]
-                .find("fn ")
-                .map(|i| i + 1)
-                .unwrap_or(rest.len())
+            rest[1..].find("fn ").map(|i| i + 1).unwrap_or(rest.len())
         } else {
             rest.find(end_marker).unwrap_or(rest.len())
         };
@@ -203,10 +200,13 @@ mod tests {
     #[test]
     fn defect_m_ipc5_rev2_lapsed_bail_must_revert_parked_state() {
         let sched = flat(&read_anchor(SCHED));
-        let consume = hunk(&sched, "pubfntake_ipc_timeout(", "pubfntake_ipc_object_destroyed(");
+        let consume = hunk(
+            &sched,
+            "pubfntake_ipc_timeout(",
+            "pubfntake_ipc_object_destroyed(",
+        );
         assert!(
-            consume.contains("state=ThreadState::Running")
-                || consume.contains("tcb.state=Running"),
+            consume.contains("state=ThreadState::Running") || consume.contains("tcb.state=Running"),
             "F-IPC5-REV-2: the timeout consume still never reverts \
              tcb.state — a lapsed arm leaves BlockedOn{{Send,Receive}} \
              on a Running thread and the next reschedule drops it \
@@ -285,9 +285,7 @@ mod tests {
             "local_ticks must have exactly one mutation site"
         );
         assert!(
-            sched.contains(
-                "ifcpu==0{crate::syscall::publish_sched_now_us(q.local_ticks);}"
-            ),
+            sched.contains("ifcpu==0{crate::syscall::publish_sched_now_us(q.local_ticks);}"),
             "the publish must ride the mutation inside the cpu==0 gate"
         );
         // The idle-BSP heartbeat.
@@ -327,9 +325,8 @@ mod tests {
         // RO to userland.
         let loader = flat(&read_anchor(LOADER));
         assert!(
-            loader.contains(
-                "letpte_flags=PageFlags::PRESENT|PageFlags::USER|PageFlags::NO_EXECUTE;"
-            ),
+            loader
+                .contains("letpte_flags=PageFlags::PRESENT|PageFlags::USER|PageFlags::NO_EXECUTE;"),
             "the telemetry page must map read-only to userland"
         );
     }
@@ -363,9 +360,7 @@ mod tests {
         }
         // The LAPSED leg precedes wait_seq — no TimerEvent can exist
         // for a lapsed deadline.
-        let lapsed_at = body
-            .find("IPC_TIMEOUT_LAPSED")
-            .expect("lapsed leg gone");
+        let lapsed_at = body.find("IPC_TIMEOUT_LAPSED").expect("lapsed leg gone");
         let seq_at = body.find("letwait_seq").expect("wait_seq stamp gone");
         assert!(
             lapsed_at < seq_at,
@@ -403,7 +398,8 @@ mod tests {
         ] {
             let src = flat(&read_anchor(path));
             assert!(
-                !src.contains("timeout_us") && !src.contains("now_us+frame.r15")
+                !src.contains("timeout_us")
+                    && !src.contains("now_us+frame.r15")
                     && !src.contains("local_ticks+frame.r15")
                     && !src.contains("sched_now_us()+"),
                 "{what}: relative-budget residue survived"
@@ -471,7 +467,11 @@ mod tests {
     #[test]
     fn rev_ipc5_uniform_deadline_domain_and_consume() {
         let sched = flat(&read_anchor(SCHED));
-        let consume = hunk(&sched, "pubfntake_ipc_timeout(", "pubfntake_ipc_object_destroyed(");
+        let consume = hunk(
+            &sched,
+            "pubfntake_ipc_timeout(",
+            "pubfntake_ipc_object_destroyed(",
+        );
         for anchor in [
             "entry.tcb.ipc_timed_out=false",
             "entry.tcb.ipc_deadline=0",
@@ -602,12 +602,11 @@ mod tests {
         assert!(decision.contains("sched_now_us"));
 
         let ledger = read_anchor(TRACKER);
-        let rows = ledger
-            .lines()
-            .filter(|line| line.starts_with("| "))
-            .count();
+        let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 574, /* Re-aim (rev-ipc-fase5): +1 this review's END row */
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 574 -> 625 (+1 sweep END row) */
+            /* Re-aim (rev-ipc-fase5): +1 this review's END row */
             "TRACK-U `| ` census drifted"
         );
         let last_row = ledger
@@ -616,8 +615,7 @@ mod tests {
             .last()
             .expect("TRACK-U row");
         assert!(
-            last_row.starts_with("| ipc-fase5-rev |")
-                || successor_admits(last_row),
+            last_row.starts_with("| ipc-fase5-rev |") || successor_admits(last_row),
             "own row not at ledger END: {last_row}"
         );
         let lib = read_anchor(LIB);

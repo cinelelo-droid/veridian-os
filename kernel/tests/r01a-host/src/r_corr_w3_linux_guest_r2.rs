@@ -47,10 +47,8 @@ mod tests {
     const REVIEW_DOC: &str = "docs/reviews/REVIEW_W3_LINUX_GUEST_R2.md";
     const LOGDIR: &str = "kernel/logs/w3-linux-guest-r2";
     const TRAIL: &str = "kernel/logs/w3-linux-guest-r2/kv-u1-gdb.txt";
-    const LANE_SIDECAR: &str =
-        "kernel/logs/solo-integration/w3-linux-guest-r2.cmd.txt";
-    const SIDECAR: &str =
-        "kernel/logs/solo-integration/corr-w3-linux-guest-r2.cmd.txt";
+    const LANE_SIDECAR: &str = "kernel/logs/solo-integration/w3-linux-guest-r2.cmd.txt";
+    const SIDECAR: &str = "kernel/logs/solo-integration/corr-w3-linux-guest-r2.cmd.txt";
     const REV_PIN: &str = "kernel/tests/r01a-host/src/r_rev_w3_linux_guest_r2.rs";
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
     const LIB: &str = "kernel/tests/r01a-host/src/lib.rs";
@@ -96,9 +94,7 @@ mod tests {
                 continue;
             }
             if let Ok(body) = std::fs::read_to_string(path) {
-                if body.contains("ready_count")
-                    || body.contains("last_programmed_delay")
-                {
+                if body.contains("ready_count") || body.contains("last_programmed_delay") {
                     transcript_committed = true;
                 }
             }
@@ -197,10 +193,7 @@ mod tests {
             sidecar.contains("6998 passed; 39 failed"),
             "stale record annotation lost"
         );
-        assert!(
-            sidecar.contains("stale"),
-            "stale-drift annotation missing"
-        );
+        assert!(sidecar.contains("stale"), "stale-drift annotation missing");
     }
 
     /// The review doc carries the corrective addendum naming this lane
@@ -292,8 +285,7 @@ mod tests {
         .any(|q| doc.contains(q));
         assert!(bounded4, "defect_n_w3lgr2_4 shape not met");
         // defect_n_w3lgr2_5 shape.
-        let renoted =
-            sidecar.contains("6999 passed") || sidecar.contains("38 failed");
+        let renoted = sidecar.contains("6999 passed") || sidecar.contains("38 failed");
         assert!(renoted, "defect_n_w3lgr2_5 shape not met");
 
         let lib = read_anchor(LIB);
@@ -303,8 +295,7 @@ mod tests {
             .last()
             .unwrap();
         assert!(
-            last_mod == "pub mod r_corr_w3_linux_guest_r2;"
-                || successor_admits(last_mod),
+            last_mod == "pub mod r_corr_w3_linux_guest_r2;" || successor_admits(last_mod),
             "own mod not at lib.rs END: {last_mod}"
         );
         assert!(lib.contains("\"r_corr_w3_linux_guest_r2\","));
@@ -316,8 +307,7 @@ mod tests {
             .last()
             .unwrap();
         assert!(
-            last_row.starts_with("| corr-w3-linux-guest-r2 |")
-                || successor_admits(last_row),
+            last_row.starts_with("| corr-w3-linux-guest-r2 |") || successor_admits(last_row),
             "own row not at ledger END: {last_row}"
         );
         let own_row = ledger
@@ -329,16 +319,16 @@ mod tests {
             "corr row lost the closure names"
         );
         let rows = ledger.lines().filter(|l| l.starts_with("| ")).count();
-        assert_eq!(rows, 576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w5-rights-narrowing): +3 rights-narrowing END rows */ /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (merge-w5-sharedframe-uc-iomem): +3 uc-iomem END rows */ /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): merged-tip census */ /* Re-aim (corr-w3-linux-guest-r2): +1 END row */, /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — fused lane END rows incl. corr-ipc-fase1 */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        assert_eq!(
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w5-rights-narrowing): +3 rights-narrowing END rows */ /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (merge-w5-sharedframe-uc-iomem): +3 uc-iomem END rows */ /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): merged-tip census */ /* Re-aim (corr-w3-linux-guest-r2): +1 END row */
+            /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — fused lane END rows incl. corr-ipc-fase1 */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
             "TRACK-U row census drifted"
         );
 
         let side = read_anchor(SIDECAR);
-        for needle in [
-            "BASE:",
-            "BRANCH: corr/w3-linux-guest-r2",
-            "GATES:",
-        ] {
+        for needle in ["BASE:", "BRANCH: corr/w3-linux-guest-r2", "GATES:"] {
             assert!(side.contains(needle), "missing sidecar field {needle}");
         }
     }

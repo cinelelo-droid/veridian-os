@@ -104,14 +104,7 @@ mod tests {
     /// 3888..3961 (demand 73) the row claims.
     #[test]
     fn rev_merge_surface_and_stage_span() {
-        for rel in [
-            PIT_RS,
-            RTC_RS,
-            MOD_RS,
-            LANE_DOC,
-            LANE_PIN,
-            SIDECAR,
-        ] {
+        for rel in [PIT_RS, RTC_RS, MOD_RS, LANE_DOC, LANE_PIN, SIDECAR] {
             assert!(anchor_path(rel).exists(), "{rel} absent");
             let src = read_anchor(rel);
             for m in ["<<<<<<<", ">>>>>>>", "|||||||"] {
@@ -121,7 +114,7 @@ mod tests {
         }
         let loader = flat(&read_anchor(LOADER_RS));
         assert!(
-            loader.contains("base:3888,limit:3971," /* Re-aim (w13-virtio-rng): stage_span 3970->3971 -- rng model + leg wiring union demand 83 (78 PT_LOAD + 4 stack + DDENV) *//* Re-aim (rev-w13-uart16550-rx fuse): stage_span 3969->3970 -- uart16550 + self-ipi union demand 82 (77 PT_LOAD + 4 stack + DDENV) */ /* Re-aim (w13-uart16550-rx): 3964 -> 3970 -- uart16550 model + RX/IRQ4 leg staged slots, union demand 79 */ /* Re-aim (w13-self-ipi): stage_span 3964->3969 -- ICR decode legs + census .bss demand 81 */  /* Re-aim (merge-sweep-w12): stage_span 3961->3964 -- net+pit-rtc union demand 76 */),
+            loader.contains("base:3888,limit:3989," /* Re-aim (sweep-w16-census): union band -> 3989 (demand 93) */ /* Re-aim (w13-virtio-rng): stage_span 3970->3971 -- rng model + leg wiring union demand 83 (78 PT_LOAD + 4 stack + DDENV) *//* Re-aim (rev-w13-uart16550-rx fuse): stage_span 3969->3970 -- uart16550 + self-ipi union demand 82 (77 PT_LOAD + 4 stack + DDENV) */ /* Re-aim (w13-uart16550-rx): 3964 -> 3970 -- uart16550 model + RX/IRQ4 leg staged slots, union demand 79 */ /* Re-aim (w13-self-ipi): stage_span 3964->3969 -- ICR decode legs + census .bss demand 81 */  /* Re-aim (merge-sweep-w12): stage_span 3961->3964 -- net+pit-rtc union demand 76 */),
             "stage_span band drifted off 3888..3961"
         );
         // The frozen ABI surface stays byte-pinned: the leg's
@@ -208,7 +201,10 @@ mod tests {
         assert_eq!(p.advance(300), 1);
         assert!(matches!(
             ap.assert_line(pit::PIT_IRQ0_PIN),
-            IoOutcome::Inject { pin: 2, vector: 0x30 }
+            IoOutcome::Inject {
+                pin: 2,
+                vector: 0x30
+            }
         ));
         assert_eq!(ap.take_pending(), Some((2, 0x30)));
     }
@@ -309,9 +305,11 @@ mod tests {
         // Pit2 keeps its pinned minimal surface -- the consumer's
         // proven semantics are untouched by the lane.
         let con = flat(&read_anchor(CONSUMER_RS));
-        assert!(con.contains("pubfnwrite_mode(&mutself,value:u64){")
-            || con.contains("pubfnwrite_mode(&mutself){"), /* Re-aim (sweep-w13): w13 Pit2 gained the channel-select decode — write_mode(&mut self, value: u64) routes sel to ch[] */
-            "Pit2::write_mode surface drifted");
+        assert!(
+            con.contains("pubfnwrite_mode(&mutself,value:u64){")
+                || con.contains("pubfnwrite_mode(&mutself){"), /* Re-aim (sweep-w13): w13 Pit2 gained the channel-select decode — write_mode(&mut self, value: u64) routes sel to ch[] */
+            "Pit2::write_mode surface drifted"
+        );
         assert!(con.contains("PIT2_TICKS_PER_EXIT"), "Pit2 tick debit gone");
     }
 
@@ -383,12 +381,12 @@ mod tests {
     #[test]
     fn rev_tracker_census_and_bookkeeping() {
         let ledger = read_anchor(TRACKER);
-        let rows = ledger
-            .lines()
-            .filter(|line| line.starts_with("| "))
-            .count();
+        let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */, /* Re-aim (rev-w12-pit-rtc): impl head 551 + this END row */ /* Re-aim (corr-w12-pit-rtc): merged tip 552 + ipc-fase3 chain x3 + corr END row */
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */
+            /* Re-aim (rev-w12-pit-rtc): impl head 551 + this END row */ /* Re-aim (corr-w12-pit-rtc): merged tip 552 + ipc-fase3 chain x3 + corr END row */
             "TRACK-U `| ` rows drifted"
         );
         assert!(ledger.contains("| w12-pit-rtc |"), "impl lane row gone");
@@ -397,8 +395,7 @@ mod tests {
                 .trim_end()
                 .lines()
                 .last()
-                .is_some_and(|l| l.starts_with("| w12-pit-rtc-rev |")
-                    || successor_admits(l)),
+                .is_some_and(|l| l.starts_with("| w12-pit-rtc-rev |") || successor_admits(l)),
             "rev END row missing at TRACK-U tail"
         );
         // Self-admission duty for this review lane's own names.

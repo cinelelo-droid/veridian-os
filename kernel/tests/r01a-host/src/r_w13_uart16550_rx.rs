@@ -59,11 +59,7 @@ mod tests {
         assert_eq!(u.reg_read(5) & uart16550::LSR_DR, uart16550::LSR_DR);
         assert_eq!(u.reg_read(5) & uart16550::LSR_THRE, uart16550::LSR_THRE);
         assert_eq!(u.reg_read(0), b'a', "RBR returns the wire byte");
-        assert_eq!(
-            u.reg_read(5) & uart16550::LSR_DR,
-            0,
-            "the drain cleared DR"
-        );
+        assert_eq!(u.reg_read(5) & uart16550::LSR_DR, 0, "the drain cleared DR");
         // 'b' is still on the wire until the next service tick.
         assert_eq!(u.reg_read(5) & uart16550::LSR_DR, 0);
         u.advance();
@@ -190,7 +186,10 @@ mod tests {
         assert!(u.take_irq_edge());
         assert!(matches!(
             ap.assert_line(uart16550::UART_IRQ_PIN),
-            IoOutcome::Inject { pin: 4, vector: 0x34 }
+            IoOutcome::Inject {
+                pin: 4,
+                vector: 0x34
+            }
         ));
         assert_eq!(ap.take_pending(), Some((4, 0x34)));
         assert_eq!(ap.take_pending(), None);
@@ -221,7 +220,10 @@ mod tests {
             if u.take_irq_edge() {
                 assert!(matches!(
                     ap.assert_line(uart16550::UART_IRQ_PIN),
-                    IoOutcome::Inject { pin: 4, vector: 0x34 }
+                    IoOutcome::Inject {
+                        pin: 4,
+                        vector: 0x34
+                    }
                 ));
             }
             while let Some((pin, _vec)) = ap.take_pending() {
@@ -339,20 +341,14 @@ mod tests {
             "parked",
             "echo w13-rx",
         ] {
-            assert!(adr.contains(needle), "W13_UART16550_RX.md ADR missing {needle}");
+            assert!(
+                adr.contains(needle),
+                "W13_UART16550_RX.md ADR missing {needle}"
+            );
         }
         let doc = read_anchor(LANE_DOC);
         for needle in [
-            "0x3F8",
-            "RBR",
-            "LSR",
-            "IIR",
-            "IRQ4",
-            "pin 4",
-            "overrun",
-            "parked",
-            "advance",
-            "script",
+            "0x3F8", "RBR", "LSR", "IIR", "IRQ4", "pin 4", "overrun", "parked", "advance", "script",
         ] {
             assert!(doc.contains(needle), "W13_UART16550_RX.md missing {needle}");
         }
@@ -368,25 +364,23 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .last()
             .expect("Track U row");
-        assert!(
-            last_row.starts_with("| w13-uart16550-rx |") || successor_admits(last_row)
-        );
+        assert!(last_row.starts_with("| w13-uart16550-rx |") || successor_admits(last_row));
         let lib = read_anchor(LIB);
         let last_mod = lib
             .lines()
             .filter(|line| line.trim_start().starts_with("pub mod "))
             .last()
             .unwrap();
-        assert!(
-            last_mod == "pub mod r_w13_uart16550_rx;" || successor_admits(last_mod)
-        );
+        assert!(last_mod == "pub mod r_w13_uart16550_rx;" || successor_admits(last_mod));
         let sidecar = read_anchor(SIDECAR);
         for needle in ["BASE:", "feat/w13-uart16550-rx", "GATES", "RESULT"] {
             assert!(sidecar.contains(needle), "missing sidecar field {needle}");
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 576, /* Re-aim (merge-w13-guest-oom union 2): 563 -> 576 -- +1 corr + +1 rev + +1 guest-oom END rows at union tip */ /* Re-aim (w13-uart16550-rx): +1 lane END row at tip */
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            /* Re-aim (merge-w13-guest-oom union 2): 563 -> 576 -- +1 corr + +1 rev + +1 guest-oom END rows at union tip */ /* Re-aim (w13-uart16550-rx): +1 lane END row at tip */
             "TRACK-U row census drifted"
         );
     }

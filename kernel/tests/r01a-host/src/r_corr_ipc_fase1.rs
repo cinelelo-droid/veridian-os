@@ -104,13 +104,19 @@ fn corr_rev1_owner_window_carried_into_the_leg() {
         "the owner-window resolver exists"
     );
     assert!(
-        space.matches("ipc_deposit_owner_window_phys(deposit_root.is_some())")
+        space
+            .matches("ipc_deposit_owner_window_phys(deposit_root.is_some())")
             .count()
             >= 2,
         "both wrappers resolve the owner's window"
     );
     assert!(
-        space.contains("current_thread_idx()") && space.contains("with_tcb_mut(idx,|t|{t.ipc_buffer.map(|b|b.phys)})".replace(' ', "").as_str()),
+        space.contains("current_thread_idx()")
+            && space.contains(
+                "with_tcb_mut(idx,|t|{t.ipc_buffer.map(|b|b.phys)})"
+                    .replace(' ', "")
+                    .as_str()
+            ),
         "the resolver reads the OWNER's (current thread's) binding"
     );
     assert!(
@@ -283,8 +289,13 @@ fn review_addendum_records_closure() {
     for needle in [
         "Corrective",
         "corr-ipc-fase1",
-        "F-IPC1-REV-1", "F-IPC1-REV-2", "F-IPC1-REV-3", "F-IPC1-REV-4",
-        "F-IPC1-REV-5", "F-IPC1-REV-6", "F-IPC1-REV-7",
+        "F-IPC1-REV-1",
+        "F-IPC1-REV-2",
+        "F-IPC1-REV-3",
+        "F-IPC1-REV-4",
+        "F-IPC1-REV-5",
+        "F-IPC1-REV-6",
+        "F-IPC1-REV-7",
         "Closed",
     ] {
         assert!(doc.contains(needle), "review addendum missing {needle}");
@@ -301,7 +312,10 @@ fn tracker_census() {
         .filter(|line| line.starts_with("| "))
         .count();
     assert_eq!(
-        rows, 576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-exp-revoke): merged-tip ledger census re-derived first-hand */, /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        rows,
+        625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+        /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-exp-revoke): merged-tip ledger census re-derived first-hand */
+        /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
         "TRACK-U `| ` census drifted"
     );
     let last_row = tracker
@@ -340,8 +354,14 @@ fn evidence_and_bookkeeping() {
         );
     }
     let lib = read_anchor(LIB);
-    assert!(lib.contains("\"r_corr_ipc_fase1\""), "MODS missing the corr pin mod");
-    assert!(lib.contains("\"| corr-ipc-fase1 |\""), "ROWS missing the corr ledger admit");
+    assert!(
+        lib.contains("\"r_corr_ipc_fase1\""),
+        "MODS missing the corr pin mod"
+    );
+    assert!(
+        lib.contains("\"| corr-ipc-fase1 |\""),
+        "ROWS missing the corr ledger admit"
+    );
     let last_mod = lib
         .lines()
         .filter(|line| line.trim_start().starts_with("pub mod "))

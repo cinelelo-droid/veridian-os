@@ -50,8 +50,8 @@ mod tests {
     use crate::successor_admits;
     use crate::vmm_virtio::guestmem::GuestMem;
     use crate::vmm_virtio::net::{
-        self as vn, NetBackend, NetDeviceCfg, NetError, VirtioNet, LEG_MAC, NET_CFG_LEN, NET_HDR_LEN,
-        NET_PCI_ID, Q_RX, Q_TX, VIRTIO_NET_F_MAC, VIRTIO_NET_F_STATUS,
+        self as vn, NetBackend, NetDeviceCfg, NetError, VirtioNet, LEG_MAC, NET_CFG_LEN,
+        NET_HDR_LEN, NET_PCI_ID, Q_RX, Q_TX, VIRTIO_NET_F_MAC, VIRTIO_NET_F_STATUS,
     };
     use crate::vmm_virtio::pci::{self as vpci, InjectDecision, VirtioPciError};
     use crate::vmm_virtio::queue::{self as vq, ValidatedDesc};
@@ -145,12 +145,7 @@ mod tests {
         .unwrap();
     }
 
-    fn iow(
-        c: &mut VirtioNet<'static>,
-        reg: u16,
-        size: u8,
-        v: u32,
-    ) -> Result<(), VirtioPciError> {
+    fn iow(c: &mut VirtioNet<'static>, reg: u16, size: u8, v: u32) -> Result<(), VirtioPciError> {
         c.io_write(IO_BASE + reg, size, v)
     }
 
@@ -352,7 +347,10 @@ mod tests {
                 "devcfg mac byte {i} must be the leg MAC"
             );
         }
-        assert_eq!(ior(&mut c, d, 4) & 0xFFFF, u32::from(LEG_MAC[0]) | u32::from(LEG_MAC[1]) << 8);
+        assert_eq!(
+            ior(&mut c, d, 4) & 0xFFFF,
+            u32::from(LEG_MAC[0]) | u32::from(LEG_MAC[1]) << 8
+        );
         // status = 0 — LINK_DOWN is the honest register state.
         assert_eq!(ior(&mut c, d + 6, 2), 0);
         // Past the region end: defined zeros, straddle keeps lanes.
@@ -404,8 +402,7 @@ mod tests {
         .unwrap_err();
         assert_eq!(e, VirtioPciError::FeaturesRejected);
         assert_eq!(
-            ior(&mut c, vpci::REG_DEVICE_STATUS as u16, 1)
-                & u32::from(vpci::STATUS_FEATURES_OK),
+            ior(&mut c, vpci::REG_DEVICE_STATUS as u16, 1) & u32::from(vpci::STATUS_FEATURES_OK),
             0
         );
         assert_clean(&c);
@@ -554,7 +551,8 @@ mod tests {
         iow(&mut c, vpci::REG_QUEUE_ENABLE as u16, 2, 1).unwrap();
         put_msix_entry(&mut m, MSIX_BASE, 1, 0xFEE0_0000, 0x42, 0);
         // MSI-X enable + PCI_COMMAND.MEM.
-        c.cfg_write(vpci::CAP_MSIX_OFF as u16 + 2, 2, 0x8000).unwrap();
+        c.cfg_write(vpci::CAP_MSIX_OFF as u16 + 2, 2, 0x8000)
+            .unwrap();
 
         let mut sc = scratch();
         post_tx(&mut m, G1, 0, 1, NET_HDR_LEN, &[(DATA2, 32)]);
@@ -711,15 +709,7 @@ mod tests {
         let (mut c, mut m, mut w) = armed_net();
         let mut sc = scratch();
         put_nethdr(&mut m, HDR, 0, 0);
-        put_gdesc(
-            &mut m,
-            G1,
-            0,
-            HDR,
-            NET_HDR_LEN,
-            vq::VIRTQ_DESC_F_WRITE,
-            0,
-        );
+        put_gdesc(&mut m, G1, 0, HDR, NET_HDR_LEN, vq::VIRTQ_DESC_F_WRITE, 0);
         post_avail(&mut m, G1, 0, 0, 1);
         let e = bell(&mut c, &mut m, &mut w, Q_TX, &mut sc).unwrap_err();
         expect_nr(&c, e, NetError::TxDescNotReadable { index: 0 });
@@ -843,7 +833,15 @@ mod tests {
     fn malformed_chain_is_engine_error() {
         let (mut c, mut m, mut w) = armed_net();
         let mut sc = scratch();
-        put_gdesc(&mut m, G1, 0, HDR, NET_HDR_LEN, vq::VIRTQ_DESC_F_NEXT, 0xFFFF);
+        put_gdesc(
+            &mut m,
+            G1,
+            0,
+            HDR,
+            NET_HDR_LEN,
+            vq::VIRTQ_DESC_F_NEXT,
+            0xFFFF,
+        );
         post_avail(&mut m, G1, 0, 0, 1);
         let e = bell(&mut c, &mut m, &mut w, Q_TX, &mut sc).unwrap_err();
         match e {
@@ -965,7 +963,10 @@ mod tests {
             "eff[i]=pin[i]",
             "bytes[i]=sh[i]",
         ] {
-            assert!(!flat_leg.contains(gone), "misindexed splice reappeared: {gone}");
+            assert!(
+                !flat_leg.contains(gone),
+                "misindexed splice reappeared: {gone}"
+            );
         }
         let module = read_anchor(MOD_RS);
         assert!(module.contains("pub mod net;"), "virtio/mod.rs missing net");
@@ -1049,6 +1050,11 @@ mod tests {
         }
         assert!(anchor_path(LANE_DOC).exists(), "lane doc absent");
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
-        assert_eq!(rows, 576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */, "TRACK-U row census drifted");
+        assert_eq!(
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */
+            "TRACK-U row census drifted"
+        );
     }
 }

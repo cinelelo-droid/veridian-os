@@ -43,22 +43,16 @@ mod tests {
         "kernel/logs/w3-linux-guest-r2/carrier-release.icelake-vmx-smp1-m512.log";
     const LOG_REL2: &str =
         "kernel/logs/w3-linux-guest-r2/carrier-release.icelake-vmx-smp1-m512.rep2.log";
-    const LOG_HOST: &str =
-        "kernel/logs/w3-linux-guest-r2/carrier-release.host-smp1-m512.log";
-    const LOG_DBG_VMX: &str =
-        "kernel/logs/w3-linux-guest-r2/carrier.icelake-vmx-smp1-m512.log";
-    const LOG_DBG_NOVMX: &str =
-        "kernel/logs/w3-linux-guest-r2/carrier.icelake-smp1-m512.log";
-    const LOG_KV_SERIAL: &str =
-        "kernel/logs/w3-linux-guest-r2/kv-u1-serial.icelake-smp1-m512.log";
+    const LOG_HOST: &str = "kernel/logs/w3-linux-guest-r2/carrier-release.host-smp1-m512.log";
+    const LOG_DBG_VMX: &str = "kernel/logs/w3-linux-guest-r2/carrier.icelake-vmx-smp1-m512.log";
+    const LOG_DBG_NOVMX: &str = "kernel/logs/w3-linux-guest-r2/carrier.icelake-smp1-m512.log";
+    const LOG_KV_SERIAL: &str = "kernel/logs/w3-linux-guest-r2/kv-u1-serial.icelake-smp1-m512.log";
     const LOG_KV_SIDEBAND: &str =
         "kernel/logs/w3-linux-guest-r2/kv-u1-sideband.icelake-smp1-m512.log";
     const LOG_KV_SMOKE: &str =
         "kernel/logs/w3-linux-guest-r2/userland-kv-smoke.icelake-smp1-m512.log";
-    const LANE_SIDECAR: &str =
-        "kernel/logs/solo-integration/w3-linux-guest-r2.cmd.txt";
-    const REV_SIDECAR: &str =
-        "kernel/logs/solo-integration/rev-w3-linux-guest-r2.cmd.txt";
+    const LANE_SIDECAR: &str = "kernel/logs/solo-integration/w3-linux-guest-r2.cmd.txt";
+    const REV_SIDECAR: &str = "kernel/logs/solo-integration/rev-w3-linux-guest-r2.cmd.txt";
     const LANE_DOC: &str = "docs/tracku/W3_LINUX_GUEST_R2.md";
     const REVIEW_DOC: &str = "docs/reviews/REVIEW_W3_LINUX_GUEST_R2.md";
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
@@ -270,7 +264,10 @@ mod tests {
         assert!(!dbg.contains("[HYP] VM-entry vmlaunch"));
         assert!(!dbg.contains("[vmm_smoke] exiting; teardown"));
         // the stall precedes vmm_smoke dispatch — no domain print at all
-        assert!(!dbg.contains("[vmm_smoke]"), "debug serial shows vmm_smoke output");
+        assert!(
+            !dbg.contains("[vmm_smoke]"),
+            "debug serial shows vmm_smoke output"
+        );
         let kv_serial = read_anchor(LOG_KV_SERIAL);
         assert!(kv_serial.contains("[SCHED] Scheduler started"));
         assert!(kv_serial.contains("terminating on signal 15"));
@@ -338,9 +335,8 @@ mod tests {
     #[test]
     fn parked_init_bound_clauses_rederived() {
         let runner = read_anchor(RUNNER);
-        assert!(runner.contains(
-            "tar --format=ustar -cf initramfs.tar vmm_smoke.elf bzImage initramfs.cpio"
-        ));
+        assert!(runner
+            .contains("tar --format=ustar -cf initramfs.tar vmm_smoke.elf bzImage initramfs.cpio"));
         let smoke = read_anchor(SMOKE_RS);
         for needle in [
             "const WIN_RADIX_BITS: u64 = 10;",
@@ -355,9 +351,7 @@ mod tests {
         assert!(rel.contains("r30-2 window frames=960"));
         // bzImage parser exists compiled-in but is dead on this leg —
         // zero `boot::` call sites in the runtime flow
-        let mod_decl = smoke
-            .lines()
-            .any(|l| l.trim() == "mod boot;");
+        let mod_decl = smoke.lines().any(|l| l.trim() == "mod boot;");
         assert!(mod_decl, "vmm_smoke no longer declares `mod boot;`");
         let invocations = smoke.matches("boot::").count();
         assert_eq!(
@@ -420,9 +414,7 @@ mod tests {
             .filter(|line| line.trim_start().starts_with("pub mod "))
             .last()
             .unwrap();
-        assert!(
-            last_mod == "pub mod r_w3_linux_guest_r2;" || successor_admits(last_mod)
-        );
+        assert!(last_mod == "pub mod r_w3_linux_guest_r2;" || successor_admits(last_mod));
         let ledger = read_anchor(TRACKER);
         assert!(ledger
             .lines()
@@ -666,8 +658,7 @@ mod tests {
     fn defect_n_w3lgr2_5_suite_verbatim_stale() {
         let sidecar = read_anchor(LANE_SIDECAR);
         let stale = sidecar.contains("6998 passed; 39 failed");
-        let renoted =
-            sidecar.contains("6999 passed") || sidecar.contains("38 failed");
+        let renoted = sidecar.contains("6999 passed") || sidecar.contains("38 failed");
         assert!(
             !stale || renoted,
             "F-W3-LINUX-GUEST-R2-5: sidecar records 6998/39; the \
@@ -689,18 +680,14 @@ mod tests {
             .filter(|line| line.trim_start().starts_with("pub mod "))
             .last()
             .unwrap();
-        assert!(
-            last_mod == "pub mod r_rev_w3_linux_guest_r2;" || successor_admits(last_mod)
-        );
+        assert!(last_mod == "pub mod r_rev_w3_linux_guest_r2;" || successor_admits(last_mod));
         let ledger = read_anchor(TRACKER);
         let last_row = ledger
             .lines()
             .filter(|line| line.starts_with("| "))
             .last()
             .unwrap();
-        assert!(
-            last_row.starts_with("| rev-w3-linux-guest-r2 |") || successor_admits(last_row)
-        );
+        assert!(last_row.starts_with("| rev-w3-linux-guest-r2 |") || successor_admits(last_row));
         assert!(successor_admits("pub mod r_rev_w3_linux_guest_r2;"));
         assert!(successor_admits("| rev-w3-linux-guest-r2 |"));
         let own_row = ledger
@@ -714,6 +701,13 @@ mod tests {
             assert!(sidecar.contains(needle), "missing sidecar field {needle}");
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
-       assert_eq!(rows, 576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w5-rights-narrowing): +3 rights-narrowing END rows */ /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (merge-w5-sharedframe-uc-iomem): +3 uc-iomem END rows */ /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): merged-tip census */ /* this review's END row */, "TRACK-U row census drifted"); /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        assert_eq!(
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w5-rights-narrowing): +3 rights-narrowing END rows */ /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (merge-w5-sharedframe-uc-iomem): +3 uc-iomem END rows */ /* Re-aim (merge-w4-sharedframe-1gib): +3 1gib END rows */ /* Re-aim (merge-w4-scheduler-mutex-leak): +3 ledger rows */ /* Re-aim (merge-w3-linux-guest-r2): merged-tip census */ /* this review's END row */
+            "TRACK-U row census drifted"
+        ); /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */
+        /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */
+        /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
     }
 }

@@ -202,7 +202,10 @@ mod tests {
         // stays on Pit2.
         let pit_src = flat(&read_anchor(PIT_RS));
         let leg = flat(&read_anchor(LEG_RS));
-        assert!(!pit_src.contains("pubfnwrite_gate"), "write_gate still defined");
+        assert!(
+            !pit_src.contains("pubfnwrite_gate"),
+            "write_gate still defined"
+        );
         assert!(leg.contains("pit2.write_gate"), "Pit2 gate leg gone");
         assert!(!leg.contains("pit.write_gate("), "model gate still wired");
     }
@@ -338,12 +341,12 @@ mod tests {
         assert!(anchor_path(CORR_DOC).exists(), "corr lane doc absent");
         assert!(anchor_path(SIDECAR).exists(), "corr sidecar absent");
         // Census at the merged tip: 556 `| ` rows.
-        let rows = ledger
-            .lines()
-            .filter(|line| line.starts_with("| "))
-            .count();
+        let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */, /* Re-aim (corr-w12-pit-rtc): merged tip + this END row */
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */
+            /* Re-aim (corr-w12-pit-rtc): merged tip + this END row */
             "TRACK-U `| ` rows drifted"
         );
     }

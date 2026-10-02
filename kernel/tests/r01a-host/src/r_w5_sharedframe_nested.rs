@@ -21,12 +21,12 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::cap::capability::{Capability, CapRights, CapType};
+    use crate::cap::capability::{CapRights, CapType, Capability};
     use crate::cap::cdt::CDT;
     use crate::cap::space::CapabilitySpace;
     use crate::mm::address::PhysAddr;
-    use crate::platform::device_tree::AuthorityGrantClass;
     use crate::mm::vmm;
+    use crate::platform::device_tree::AuthorityGrantClass;
     use crate::source_pins::read_anchor;
     use crate::successor_admits;
     use crate::vm::{GmemBackendState, GmemMapping, VmBackendState, VmmBackend, VmmError};
@@ -101,11 +101,7 @@ mod tests {
 
     /// Vm + vCPU + derived GuestMemory through the production cap path
     /// (r30_6 layout): authority 4, vm 5, vcpu 7, gmem 8.
-    fn model_vm_family(
-        space: &mut CapabilitySpace,
-        root: u64,
-        destination: u64,
-    ) -> (u64, u64) {
+    fn model_vm_family(space: &mut CapabilitySpace, root: u64, destination: u64) -> (u64, u64) {
         space
             .test_install_authority_cap(
                 crate::cnode_h(&*space, root),
@@ -159,7 +155,10 @@ mod tests {
         let gmem = space.gmem_object_mut(gmem_id).expect("gmem object");
         gmem.mappings.clear();
         for iv in ivs {
-            gmem.mappings.push(*iv).map_err(|_| "interval capacity").unwrap();
+            gmem.mappings
+                .push(*iv)
+                .map_err(|_| "interval capacity")
+                .unwrap();
         }
     }
 
@@ -179,7 +178,8 @@ mod tests {
     }
 
     fn pos(hay: &str, needle: &str) -> usize {
-        hay.find(needle).unwrap_or_else(|| panic!("missing `{needle}`"))
+        hay.find(needle)
+            .unwrap_or_else(|| panic!("missing `{needle}`"))
     }
 
     /// (a) TRACK-U `| ` census on this branch: 483 rows (480 base +
@@ -187,19 +187,23 @@ mod tests {
     #[test]
     fn tracker_census() {
         let ledger = read_anchor(TRACKER);
-        let rows = ledger
-            .lines()
-            .filter(|line| line.starts_with("| "))
-            .count();
-       assert_eq!(rows, 576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w5-rights-narrowing): +3 rights-narrowing END rows */ /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (corr-w5-sharedframe-nested): +1 corr END row */ /* Re-aim (rev-w5-sharedframe-nested): +1 END row */ /* Re-aim (w5-sharedframe-nested): +1 END row over the 480-row base */, "TRACK-U `| ` census drifted"); /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
+        assert_eq!(
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w5-rights-narrowing): +3 rights-narrowing END rows */ /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (corr-w5-sharedframe-nested): +1 corr END row */ /* Re-aim (rev-w5-sharedframe-nested): +1 END row */ /* Re-aim (w5-sharedframe-nested): +1 END row over the 480-row base */
+            "TRACK-U `| ` census drifted"
+        ); /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */
+        /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */
+        /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */
+        /* Re-aim (w9-native-halt-console): +1 — this lane's END row */
+        /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
         let last_row = ledger
             .lines()
             .filter(|line| line.starts_with("| "))
             .last()
             .expect("Track U row");
-        assert!(
-            last_row.starts_with("| w5-sharedframe-nested |") || successor_admits(last_row)
-        );
+        assert!(last_row.starts_with("| w5-sharedframe-nested |") || successor_admits(last_row));
     }
 
     /// (b) A GRANT-held window is a legal derive source: the child
@@ -231,14 +235,7 @@ mod tests {
 
         // W2: nested derive — window as source. Interior sub-window.
         space
-            .sharedframe_derive(
-                root_h,
-                root_cptr(9),
-                0,
-                10,
-                GPA_BASE + 2 * 4096,
-                4,
-            )
+            .sharedframe_derive(root_h, root_cptr(9), 0, 10, GPA_BASE + 2 * 4096, 4)
             .expect("derive nested window");
         let w2_cap = space.test_slot_cap(root, 10).expect("W2 cap");
         assert_eq!(w2_cap.cap_type, CapType::SharedFrame);
@@ -288,8 +285,7 @@ mod tests {
         ));
         // Past the parent's end — tail crosses gpa_end.
         assert!(matches!(
-            space
-                .sharedframe_derive(root_h, root_cptr(9), 0, 10, GPA_BASE + 5 * 4096, 3),
+            space.sharedframe_derive(root_h, root_cptr(9), 0, 10, GPA_BASE + 5 * 4096, 3),
             Err(VmmError::InvalidMapping(_))
         ));
         // Boundary-equal: the whole parent span re-delegated.
@@ -503,8 +499,14 @@ mod tests {
         // Revoke the parent window cap — the whole descendant chain
         // is swept; the gmem cap is untouched.
         space.test_revoke_cap(root, 9).expect("revoke W1");
-        assert!(space.test_slot_cap(root, 10).is_none(), "W2 survived W1's revoke");
-        assert!(space.test_slot_cap(root, 11).is_none(), "W3 survived W1's revoke");
+        assert!(
+            space.test_slot_cap(root, 10).is_none(),
+            "W2 survived W1's revoke"
+        );
+        assert!(
+            space.test_slot_cap(root, 11).is_none(),
+            "W3 survived W1's revoke"
+        );
         let gmem_cap = space
             .test_slot_cap(destination, 8)
             .expect("gmem cap must stay live");
@@ -539,8 +541,14 @@ mod tests {
             .expect("derive W2");
 
         space.test_revoke_cap(root, 7).expect("revoke gmem cap");
-        assert!(space.test_slot_cap(root, 9).is_none(), "W1 survived gmem revoke");
-        assert!(space.test_slot_cap(root, 10).is_none(), "W2 survived gmem revoke");
+        assert!(
+            space.test_slot_cap(root, 9).is_none(),
+            "W1 survived gmem revoke"
+        );
+        assert!(
+            space.test_slot_cap(root, 10).is_none(),
+            "W2 survived gmem revoke"
+        );
     }
 
     /// (b) A nested window drives the ordinary map/unmap doors against
@@ -625,24 +633,24 @@ mod tests {
             "derive_cdt_node(src_cap.cdt_node,src_cap.cdt_gen)",
             "created_cap_rights(CapType::SharedFrame,src_cap.rights)",
         ] {
-            assert!(
-                flat_space.contains(needle),
-                "cap/space.rs lost `{needle}`"
-            );
+            assert!(flat_space.contains(needle), "cap/space.rs lost `{needle}`");
         }
         // The confinement gate precedes the committed-coverage loop.
-        let confine = pos(&flat_space, "nestedshared-framewindowescapestheparentwindow'sspan");
-        let coverage = pos(&flat_space, "shared-framewindowisnotcoveredbycommittedguestmemory" /* Re-aim (merge-w5-sharedframe-uc-iomem): A-D1-7 class-blind message */);
+        let confine = pos(
+            &flat_space,
+            "nestedshared-framewindowescapestheparentwindow'sspan",
+        );
+        let coverage = pos(
+            &flat_space,
+            "shared-framewindowisnotcoveredbycommittedguestmemory", /* Re-aim (merge-w5-sharedframe-uc-iomem): A-D1-7 class-blind message */
+        );
         assert!(
             confine < coverage,
             "confinement must gate before coverage (out-of-span is a \
              delegation violation, not a hole)"
         );
         let abi = read_anchor(ABI_RS);
-        for needle in [
-            "pub const SYS_SHAREDFRAME_DERIVE: u64 = 81;",
-            "A-D1-6",
-        ] {
+        for needle in ["pub const SYS_SHAREDFRAME_DERIVE: u64 = 81;", "A-D1-6"] {
             assert!(abi.contains(needle), "kernel abi.rs lost `{needle}`");
         }
         let shared = read_anchor(SHARED_ABI_RS);
@@ -693,10 +701,7 @@ mod tests {
         }
         let freeze = read_anchor(FREEZE_MD);
         let f = flat(&freeze);
-        for needle in [
-            "w5-sharedframe-nested(A-D1-6",
-            "feat/w5-sharedframe-nested",
-        ] {
+        for needle in ["w5-sharedframe-nested(A-D1-6", "feat/w5-sharedframe-nested"] {
             assert!(f.contains(needle), "freeze doc missing `{needle}`");
         }
         let m = read_anchor(MANIFEST);
@@ -724,18 +729,14 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .last()
             .expect("Track U row");
-        assert!(
-            last_row.starts_with("| w5-sharedframe-nested |") || successor_admits(last_row)
-        );
+        assert!(last_row.starts_with("| w5-sharedframe-nested |") || successor_admits(last_row));
         let lib = read_anchor(LIB);
         let last_mod = lib
             .lines()
             .filter(|line| line.trim_start().starts_with("pub mod "))
             .last()
             .unwrap();
-        assert!(
-            last_mod == "pub mod r_w5_sharedframe_nested;" || successor_admits(last_mod)
-        );
+        assert!(last_mod == "pub mod r_w5_sharedframe_nested;" || successor_admits(last_mod));
         let sidecar = read_anchor(SIDECAR);
         for needle in ["BASE:", "BRANCH: feat/w5-sharedframe-nested", "GATES:"] {
             assert!(sidecar.contains(needle), "missing sidecar field {needle}");

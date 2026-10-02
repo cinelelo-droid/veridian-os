@@ -61,11 +61,9 @@ mod tests {
     const ABI_RS: &str = "kernel/src/syscall/abi.rs";
     const MOD_RS: &str = "kernel/src/syscall/mod.rs";
     const SPACE_RS: &str = "kernel/src/cap/space.rs";
-    const LANE_SIDECAR: &str =
-        "kernel/logs/solo-integration/exp-irq.cmd.txt";
+    const LANE_SIDECAR: &str = "kernel/logs/solo-integration/exp-irq.cmd.txt";
     const REVIEW_DOC: &str = "docs/reviews/REVIEW_EXP_IRQ.md";
-    const SIDECAR: &str =
-        "kernel/logs/solo-integration/rev-exp-irq.cmd.txt";
+    const SIDECAR: &str = "kernel/logs/solo-integration/rev-exp-irq.cmd.txt";
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
     const LIB: &str = "kernel/tests/r01a-host/src/lib.rs";
 
@@ -128,21 +126,13 @@ mod tests {
     #[test]
     fn defect_m_expirq_rev2_handler_edge_reaped() {
         let abi = read_anchor(ABI_RS);
-        let bound = flat(section(
-            &abi,
-            "pub struct BoundInterrupt",
-            "\n}",
-        ));
+        let bound = flat(section(&abi, "pub struct BoundInterrupt", "\n}"));
         assert!(
             bound.contains("handler"),
             "F-EXPIRQ-REV-2: BoundInterrupt records no handler edge — \
              reap can never see the minted IrqHandler die"
         );
-        let reap = flat(section(
-            &abi,
-            "pub fn reap_dead_bound_interrupts",
-            "\n}",
-        ));
+        let reap = flat(section(&abi, "pub fn reap_dead_bound_interrupts", "\n}"));
         assert!(
             reap.contains("handler"),
             "F-EXPIRQ-REV-2: reap_dead_bound_interrupts does not \
@@ -158,11 +148,7 @@ mod tests {
     #[test]
     fn defect_m_expirq_rev3_isr_takes_cap_space() {
         let src = read_anchor(MOD_RS);
-        let body = flat(section(
-            &src,
-            "pub fn trigger_hardware_interrupt",
-            "\n}\n",
-        ));
+        let body = flat(section(&src, "pub fn trigger_hardware_interrupt", "\n}\n"));
         assert!(
             !body.contains("with_notification_mut"),
             "F-EXPIRQ-REV-3: hardirq path still takes CAP_SPACE via \
@@ -197,14 +183,9 @@ mod tests {
     #[test]
     fn defect_n_expirq_rev5_unwind_leaves_rte() {
         let src = read_anchor(SPACE_RS);
-        let body = flat(section(
-            &src,
-            "fn unwind_irq_control_binding",
-            "\n    }\n",
-        ));
+        let body = flat(section(&src, "fn unwind_irq_control_binding", "\n    }\n"));
         assert!(
-            body.contains("configure_irq_shaped")
-                || body.contains("unreachable!"),
+            body.contains("configure_irq_shaped") || body.contains("unreachable!"),
             "F-EXPIRQ-REV-5: unwind evicts the binding but neither \
              reverts the RTE program leg nor marks itself unreachable"
         );
@@ -216,12 +197,12 @@ mod tests {
     #[test]
     fn tracker_census_and_bookkeeping() {
         let ledger = read_anchor(TRACKER);
-        let rows = ledger
-            .lines()
-            .filter(|line| line.starts_with("| "))
-            .count();
+        let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */, /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (rev-exp-irq): +1 review END row at merged tip */
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */
+            /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (rev-exp-irq): +1 review END row at merged tip */
             "TRACK-U `| ` census drifted"
         );
         let last_row = ledger
@@ -230,8 +211,7 @@ mod tests {
             .last()
             .expect("TRACK-U row");
         assert!(
-            last_row.starts_with("| rev-exp-irq |")
-                || successor_admits(last_row),
+            last_row.starts_with("| rev-exp-irq |") || successor_admits(last_row),
             "own row not at ledger END: {last_row}"
         );
         let lib = read_anchor(LIB);

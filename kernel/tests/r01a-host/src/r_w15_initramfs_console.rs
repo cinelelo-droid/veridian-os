@@ -27,8 +27,7 @@ mod tests {
     const SIDECAR: &str = "kernel/logs/solo-integration/w15-initramfs-console.cmd.txt";
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
     const LIB: &str = "kernel/tests/r01a-host/src/lib.rs";
-    const CANON_LOG: &str =
-        "kernel/logs/w13-guest-oom/carrier-release.host-smp1-m768.log";
+    const CANON_LOG: &str = "kernel/logs/w13-guest-oom/carrier-release.host-smp1-m768.log";
 
     /// Parse the newc archive (uncompressed; the kernel accepts
     /// concatenated archives — this parser walks to the trailer).
@@ -77,7 +76,14 @@ mod tests {
         names.sort();
         assert_eq!(
             names,
-            vec!["TRAILER!!!", "dev", "dev/console", "dev/null", "dev/ttyS0", "init"],
+            vec![
+                "TRAILER!!!",
+                "dev",
+                "dev/console",
+                "dev/null",
+                "dev/ttyS0",
+                "init"
+            ],
             "payload roster drifted"
         );
     }
@@ -115,7 +121,11 @@ mod tests {
         assert_eq!(init.5[4], 2, "ELF64 class");
         assert_eq!(init.5[7], 3, "ELF OSABI GNU (glibc static)");
         // The entry point the carrier boots init at (pinned).
-        assert_eq!(&init.5[0x18..0x20], &0x401780u64.to_le_bytes(), "entry 0x401780");
+        assert_eq!(
+            &init.5[0x18..0x20],
+            &0x401780u64.to_le_bytes(),
+            "entry 0x401780"
+        );
         // The marker string lives in the binary (the /init evidence
         // line every carrier run hunts).
         let needle = b"VeridianOS Linux guest init reached";
@@ -177,18 +187,14 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .last()
             .expect("Track U row");
-        assert!(
-            last_row.starts_with("| w15-initramfs-console |") || successor_admits(last_row)
-        );
+        assert!(last_row.starts_with("| w15-initramfs-console |") || successor_admits(last_row));
         let lib = read_anchor(LIB);
         let last_mod = lib
             .lines()
             .filter(|line| line.trim_start().starts_with("pub mod "))
             .last()
             .unwrap();
-        assert!(
-            last_mod == "pub mod r_w15_initramfs_console;" || successor_admits(last_mod)
-        );
+        assert!(last_mod == "pub mod r_w15_initramfs_console;" || successor_admits(last_mod));
         let sidecar = read_anchor(SIDECAR);
         for needle in [
             "BASE:",
@@ -201,7 +207,9 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 595, /* Re-aim (merge-corr-w14-virtio-msix union): live TRACK-U recount at fused tip -- 595 */
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 595 -> 625 (+1 sweep END row) */
+            /* Re-aim (merge-corr-w14-virtio-msix union): live TRACK-U recount at fused tip -- 595 */
             "TRACK-U row census drifted"
         );
     }
