@@ -1,9 +1,9 @@
-Audited base: a8a9741e7afdd9166f7bc3f48b40c3f4e195d866
+Audited base: bb51ff1de57c447b075130624ce16afb556967d6
 
 Host baseline (clean detached audited base):
-test result: FAILED. 8581 passed; 418 failed; 19 ignored; 0 measured; 0 filtered out; finished in 36.94s
+test result: FAILED. 8582 passed; 417 failed; 19 ignored; 0 measured; 0 filtered out; finished in 31.28s
 Host final:
-test result: FAILED. 8590 passed; 424 failed; 19 ignored; 0 measured; 0 filtered out; finished in 38.08s
+test result: FAILED. 8591 passed; 423 failed; 19 ignored; 0 measured; 0 filtered out; finished in 31.92s
 Failure-list comparison:
 comm -23: empty
 comm -13: exactly defect_da1 through defect_da6
