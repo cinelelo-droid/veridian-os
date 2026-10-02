@@ -1,0 +1,108 @@
+LANE:     rev-w17-userspace-bind
+TIMESTAMP: 2026-10-02T19:40Z
+RUNNER:   read-only hostile review -- no carrier re-run
+        (canonical artifact re-derived in place):
+        kernel/logs/w17-userspace-bind/carrier-release.host-smp1-m768.log
+        sha256 1a03f5bba2e7003f261d8135390349176a0d4ce43a60bc57ca7ff8a829f8d460
+        95,179 lines -- verified
+BASE:     origin/wave1/integration 29173d78c (merge tip: lane
+        acb2fecc9 over 58183d6ad, first parent 8afd2f86b)
+BRANCH:   rev/w17-userspace-bind
+PR-TITLE: rev-w17-userspace-bind: hostile review -- SOUND
+        0c/0M/0m/3n (merge END-admit union comment drop,
+        arch-default ACPI attribution, uncommitted held-trace)
+COMMITS:  (see git log rev/w17-userspace-bind)
+VERDICT:  SOUND -- 0c/0M/0m/3n. The five brief claims all
+        re-derive from merged code + committed artifacts:
+        C-1 DSDT_AML hand-decoded AML (Scope/Device PkgLengths
+        self-consistent, PNP0A03, _UID/_BBN/_SEG=0, five honest
+        _CRS windows + EndTag, _PRT absent == CFG_IRQ_PIN=0, no
+        MCFG); pre-fix zero-pci_dev proven by cfc_wr=0 on TWO
+        committed pre-fix carriers (w18-starve-bound,
+        w17-clean-reboot) vs cfc_wr=109 blk=237 post-fix.
+        C-2 serviced-site pick pending_ipi>peek_due inside the
+        IF gate, consume take_ipi_kind>take_due -- consistent
+        on the single-slot Lapic::ipi latch (due waits one
+        window; starvation direction right); park site's pinned
+        due-first order untouched; deep-audit pins presence not
+        order -- no pinned invariant violated. C-3 canonical
+        sha256 + 95,179 lines + verbatim chain + census tails
+        (tr-capped transcripts, full ledger counts).
+        C-4 rng unset (fragment + upstream x86_64_defconfig both
+        lack CONFIG_HW_RANDOM_VIRTIO), net qpgm=105 qen=0
+        txk=0 rxk=0, isr=0. C-5 zero kernel/src + shared bytes;
+        the claimed 10 expected-reds are exactly the observed
+        lane-attributable set (2 DSDT-empty flips + 7 census
+        literals + 1 recount); all extra suite fails inspected
+        are pre-existing integrator-owned drift.
+        never_touched: kernel/src/, shared/, vmm_smoke/,
+        lane files, sibling pins.
+
+NOTES (recorded, not charged)
+ - N-1: the merge's END-admit union dropped two comment lines
+   on the audit-merge-18 decl block + two blank separator
+   lines (integrator-owned; the lane predates those decls).
+   n-AM18-2 union-loss class; zero pin collateral. Pin binds
+   the surviving singleton + the drop's verbatim shape.
+ - N-2: "With CONFIG_ACPI=y in the guest fragment" -- the
+   fragment carries no CONFIG_ACPI line; ACPI is the x86
+   def_bool y arch default. Substance verified (the
+   pci_acpi_init path is what the log shows); attribution
+   imprecise.
+ - N-3: the "w17 door ipi held if=0 x4" trace is an
+   uncommitted probe run (lane sidecar cites /tmp/w17-run4) --
+   same accepted evidence class as w18-starve-bound's
+   occupancy probe. Zero such prints in the committed
+   canonical (next-window delivery); print_hex emits 0x
+   itself so the 0x0x20 row quote is verbatim-shaped.
+
+EXPECTED-RED (classified, not chased)
+ - Lane-caused at merge tip (exactly the reviewed lane's 10,
+   verified): r_w15_blk_mount::dsdt_empty_scope_pinned +
+   r_rev_w15_blk_mount::dsdt_empty_scope_stub (7-byte stub
+   flips by design); census-literal drifts
+   r_w15_blk_mount::w15_bind_census_wired,
+   r_rev_w15_blk_mount::census_wiring_rederived
+   (w15_blk_bind_print 2->3),
+   r_corr_w13_pci_hostbridge::corr_rev3_malformed_ledger_
+   consumed, r_w16_hostbridge_regression::arm_still_fires_
+   merged_truth (w13_host.malformed()/ro_writes() 2->3),
+   r_rev_w14_virtio_blk_e2e::leg_wiring_feed_and_halt_
+   rederived (w14_census_print 2->3),
+   r_rev_w15_net_bind::wire_and_script_machinery_rederived,
+   r_w15_net_bind::census_dispatch_and_done_anchors
+   (w15net_done 2->3); recount
+   r_audit_merge17_w1::merge_unions_verified (TRACK-U rows
+   649->650).
+ - This lane's own adds (+1 TRACK-U row, lib.rs admits, pin
+   file with zero census-table strings -> users unpinned):
+   the same row-count/census-literal pins re-drift, same
+   integrator-owned class.
+ - Pre-existing integrator-owned drift observed at the base
+   (not attributable to either lane): TRACK-U row-count
+   literals (625->656/657), kernel/src w15-byte pins,
+   vmm_smoke w14-byte pins, loader-literal census drift.
+
+GATES
+ - cd /tmp && RUST_MIN_STACK=16777216 \
+  R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+  cargo test --manifest-path \
+  /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml \
+  --lib
+ - bash tools/check-abi-freeze.sh
+ - cargo check -p vmm_smoke --target x86_64-unknown-none
+ - rustfmt +nightly-2026-09-02 --edition 2021 (own file only)
+
+DELIVERABLES
+ - kernel/logs/rev-w17-userspace-bind/REVIEW-W17-USERSPACE-BIND.md
+ - kernel/tests/r01a-host/src/r_rev_w17_userspace_bind.rs (x10:
+   4 green re-derivation pins + 3 n_* current-truth pins +
+   bookkeeping)
+ - lib.rs x3 (sorted MODS insert after
+   r_rev_w17_producer_absence + sorted ROWS insert after
+   | w17-userspace-bind | + END decl append)
+ - TRACK-U-NATIVE-USERLAND.md +1 END row
+   | w17-userspace-bind-rev |
+ - .gitignore negation
+   !kernel/logs/rev-w17-userspace-bind/**/*.log
+ - this sidecar
