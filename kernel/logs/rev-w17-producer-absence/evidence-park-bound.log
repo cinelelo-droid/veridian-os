@@ -1,0 +1,30 @@
+[VM] SYS_VM_INJECT_INTERRUPT: interrupt inject slot occupied
+[VM] SYS_VM_INJECT_INTERRUPT: interrupt inject slot occupied
+[VM] SYS_VM_INJECT_INTERRUPT: interrupt inject slot occupied
+[VM] SYS_VM_INJECT_INTERRUPT: interrupt inject slot occupied
+[VM] SYS_VM_INJECT_INTERRUPT: interrupt inject slot occupied
+[VM] SYS_VM_INJECT_INTERRUPT: interrupt inject slot occupied
+[VM] SYS_VM_INJECT_INTERRUPT: interrupt inject slot occupied
+[vmm_smoke] w15 park bound: 2048 polls without a deliverable vector if=1
+[vmm_smoke] w4 run done: exits=29697 guest_bytes=14146 unsupported_msrs=0
+[vmm_smoke] w11 done: mmio_logs=48 hpet_fired=0 ioapic_delivered=0 undecoded=0
+[vmm_smoke] w12 done: pit_edges=0 rtc_fires=0 rtc_seconds=317 pit_claimed=0 present=1 tx_chunks=0 tx_bytes=0 needs_reset=0 notify_pages=0
+[vmm_smoke] w13 done: pic_raises=1 pic_injects=0 pic_out=0 pic_spurious=0 pic_imr=0x0
+[vmm_smoke] w13 done: rx_delivered=0 rbr_reads=1 oe=0 irq_edges=0 inj4=0 armed=0
+[vmm_smoke] w14 echo done: rx_in=0 irq4=0 inj4=0 rx_rd=1 tx_echo=0 rx_lines=0 init_seen=0
+[vmm_smoke] w13 pci done: cf8_wr=87 cf8_rd=2 cfc_wr=0 cfc_rd=84 hb=9 blk=6 net=5 rng=5 absent=59 dis=0 mal=0 ro=0
+[vmm_smoke] w13 done: rng_present=1 rng_fills=0 rng_bytes=0 rng_needs_reset=0 rng_notify=0
+[vmm_smoke] w14 done: q_live=0 maps=0 bell=0 chains=0 empty=0 in=0 out=0 flush=0 getid=0 other=0 rsec=0 wsec=0 ok=0 ioerr=0 irq=0 held=0 serr=0 rxq=0 reset=0
+[vmm_smoke] w15 blk: st=0x0 bits=0x0 trans=0 resets=0 fok=0 facc=0x0 offered=0x130000200 vlines=0
+[vmm_smoke] w14 blk done: cfg=6,0 bar=0,0 capwr=0 en=0 fm=0 vec=0xffff,0xffff,0xffff vprog=0 tblwr=0 tblrd=0 pba=0 dec=0,0,0,0 msi=0,0,0,0,0,0
+[vmm_smoke] w14 net done: cfg=5,0 bar=0,0 capwr=0 en=0 fm=0 vec=0xffff,0xffff,0xffff vprog=0 tblwr=0 tblrd=0 pba=0 dec=0,0,0,0 msi=0,0,0,0,0,0
+[vmm_smoke] w14 rng done: cfg=5,0 bar=0,0 capwr=0 en=0 fm=0 vec=0xffff,0xffff,0xffff vprog=0 tblwr=0 tblrd=0 pba=0 dec=0,0,0,0 msi=0,0,0,0,0,0
+[vmm_smoke] w14 done: msi_delivered=0 msi_seen=0 latched=0 nonapic=0 remote=0 undec=0 illegal=0 parked=0
+[vmm_smoke] w15 done: halt_entries=1 wake_deliveries=0 resumed_exits=0 park_polls=2048
+[vmm_smoke] w15 done: kernel_hi=1 user_exits=0 init_exits=0 first_rip=0xffffffffffffffff @exit=0 last_rip=0x0 exc_lines=0
+[vmm_smoke] w16 done: window_exits=1
+[vmm_smoke] w16intx done: io_raise=13 io_out=4 io_dlv=0 pic_raise=1 pic_dlv=0 pic_out=0 pic_eoi=0 inj=0 vec30=11 defer=0 entered=0 lapic_eoi=0 iir_rd=1 deassert=0 noirq=10 wake=0 credit=2000
+[vmm_smoke] w15 sys done: entries=1 returns=0 injected=0 efer_sce=1 esites=1 rsites=0 site_ovf=0
+[vmm_smoke] w15net done: cfg=5,0 io=0,0 dfeat=0 acc=0 st=0 dok=0 fok=0 qpgm=0 qen=0 vecw=0 isr=0 dcfg=0 txk=0 rxk=0 rxp=0 txc=0 txb=0 arm=0 rxf=0 rxb=0 used=0 irq=0 held=0 serr=0 scq=0 nrst=0
+[SYSCALL] SYS_CNODE_REVOKE: target slot is empty
+[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
