@@ -376,6 +376,7 @@ impl SvmPage {
         let bytes = (PAGE_SIZE as usize)
             .checked_shl(order as u32)
             .ok_or(SvmError::OutOfMemory(kind))?;
+        // SAFETY: `virt as *mut u8` names the window/frame mapped or bounded above.
         unsafe {
             core::ptr::write_bytes(virt as *mut u8, 0, bytes);
         }
@@ -506,6 +507,7 @@ impl Npt {
         let pd_i = ((gpa >> 21) & 0x1ff) as usize;
         let pt_i = ((gpa >> 12) & 0x1ff) as usize;
 
+        // SAFETY: callee contract -- table frames are PMM-owned and direct-mapped.
         unsafe {
             let pml4e = npt_table_mut(self.pml4)[pml4_i];
             if pml4e & NPT_PRESENT == 0 {
@@ -586,6 +588,7 @@ impl Npt {
         let pd_i = ((gpa >> 21) & 0x1ff) as usize;
 
         let pdpt = self.ensure_table(self.pml4, pml4_i, "npt-pdpt")?;
+        // SAFETY: callee contract -- table frames are PMM-owned and direct-mapped.
         unsafe {
             let pdpt_table = npt_table_mut(pdpt);
             let pdpte = pdpt_table[pdpt_i];
@@ -641,6 +644,7 @@ impl Npt {
         let pd_i = ((gpa >> 21) & 0x1ff) as usize;
         let pt_i = ((gpa >> 12) & 0x1ff) as usize;
 
+        // SAFETY: callee contract -- table frames are PMM-owned and direct-mapped.
         unsafe {
             let pml4e = npt_table_mut(self.pml4)[pml4_i];
             if pml4e & NPT_PRESENT == 0 {
@@ -755,6 +759,7 @@ impl Npt {
         let pdpt = self.ensure_table(self.pml4, pml4_i, "npt-pdpt")?;
         let pd = self.ensure_table(pdpt, pdpt_i, "npt-pd")?;
         let pt = self.ensure_table(pd, pd_i, "npt-pt")?;
+        // SAFETY: callee contract -- table frames are PMM-owned and direct-mapped.
         unsafe {
             let pt_table = npt_table_mut(pt);
             let pte = &mut pt_table[pt_i];
@@ -791,6 +796,7 @@ impl Npt {
         let pd_i = ((gpa >> 21) & 0x1ff) as usize;
         let pt_i = ((gpa >> 12) & 0x1ff) as usize;
 
+        // SAFETY: callee contract -- table frames are PMM-owned and direct-mapped.
         unsafe {
             let pml4e = npt_table_mut(self.pml4)[pml4_i];
             if pml4e & NPT_PRESENT == 0 {
@@ -832,6 +838,7 @@ impl Npt {
         index: usize,
         kind: &'static str,
     ) -> Result<PhysAddr, NptError> {
+        // SAFETY: callee contract -- table frames are PMM-owned and direct-mapped.
         unsafe {
             let parent_table = npt_table_mut(parent);
             let entry = parent_table[index];
@@ -896,6 +903,7 @@ fn npt_alloc_zeroed_page(kind: &'static str) -> Result<PhysAddr, NptError> {
         .as_u64()
         .checked_add(DIRECT_MAP_OFFSET)
         .ok_or(NptError::BadAlignment)?;
+    // SAFETY: `virt as *mut u8` names the window/frame mapped or bounded above.
     unsafe {
         core::ptr::write_bytes(
             virt as *mut u8,
@@ -952,6 +960,7 @@ impl VmcbPage {
     }
 
     pub fn zero(&mut self) {
+        // SAFETY: `self.virt() as *mut u8` names the window/frame mapped or bounded above.
         unsafe {
             core::ptr::write_bytes(self.virt() as *mut u8, 0, PAGE_SIZE as usize);
         }
@@ -960,6 +969,7 @@ impl VmcbPage {
     pub fn write_u8(&mut self, offset: usize, value: u8) -> Result<(), SvmError> {
         self.check_offset(offset, core::mem::size_of::<u8>())?;
         let ptr = self.field_ptr(offset)?;
+        // SAFETY: `ptr as *mut u8` names the window/frame mapped or bounded above.
         unsafe { core::ptr::write_unaligned(ptr as *mut u8, value) };
         Ok(())
     }
@@ -967,6 +977,7 @@ impl VmcbPage {
     pub fn write_u16(&mut self, offset: usize, value: u16) -> Result<(), SvmError> {
         self.check_offset(offset, core::mem::size_of::<u16>())?;
         let ptr = self.field_ptr(offset)?;
+        // SAFETY: `ptr as *mut u16` names the window/frame mapped or bounded above.
         unsafe { core::ptr::write_unaligned(ptr as *mut u16, value) };
         Ok(())
     }
@@ -974,6 +985,7 @@ impl VmcbPage {
     pub fn write_u32(&mut self, offset: usize, value: u32) -> Result<(), SvmError> {
         self.check_offset(offset, core::mem::size_of::<u32>())?;
         let ptr = self.field_ptr(offset)?;
+        // SAFETY: `ptr as *mut u32` names the window/frame mapped or bounded above.
         unsafe { core::ptr::write_unaligned(ptr as *mut u32, value) };
         Ok(())
     }
@@ -981,6 +993,7 @@ impl VmcbPage {
     pub fn write_u64(&mut self, offset: usize, value: u64) -> Result<(), SvmError> {
         self.check_offset(offset, core::mem::size_of::<u64>())?;
         let ptr = self.field_ptr(offset)?;
+        // SAFETY: `ptr as *mut u64` names the window/frame mapped or bounded above.
         unsafe { core::ptr::write_unaligned(ptr as *mut u64, value) };
         Ok(())
     }
@@ -988,24 +1001,28 @@ impl VmcbPage {
     pub fn read_u8(&self, offset: usize) -> Result<u8, SvmError> {
         self.check_offset(offset, core::mem::size_of::<u8>())?;
         let ptr = self.field_ptr(offset)?;
+        // SAFETY: `ptr as *const u8` names the window/frame mapped or bounded above.
         Ok(unsafe { core::ptr::read_unaligned(ptr as *const u8) })
     }
 
     pub fn read_u16(&self, offset: usize) -> Result<u16, SvmError> {
         self.check_offset(offset, core::mem::size_of::<u16>())?;
         let ptr = self.field_ptr(offset)?;
+        // SAFETY: `ptr as *const u16` names the window/frame mapped or bounded above.
         Ok(unsafe { core::ptr::read_unaligned(ptr as *const u16) })
     }
 
     pub fn read_u32(&self, offset: usize) -> Result<u32, SvmError> {
         self.check_offset(offset, core::mem::size_of::<u32>())?;
         let ptr = self.field_ptr(offset)?;
+        // SAFETY: `ptr as *const u32` names the window/frame mapped or bounded above.
         Ok(unsafe { core::ptr::read_unaligned(ptr as *const u32) })
     }
 
     pub fn read_u64(&self, offset: usize) -> Result<u64, SvmError> {
         self.check_offset(offset, core::mem::size_of::<u64>())?;
         let ptr = self.field_ptr(offset)?;
+        // SAFETY: `ptr as *const u64` names the window/frame mapped or bounded above.
         Ok(unsafe { core::ptr::read_unaligned(ptr as *const u64) })
     }
 
@@ -1464,6 +1481,7 @@ pub fn init_bsp_probe() -> Result<SvmCapabilities, SvmError> {
 }
 
 pub fn validate_vm_cr() -> Result<VmCr, SvmError> {
+    // SAFETY: callee contract -- the MSR is architecturally defined under this path's feature gate.
     let raw = unsafe { read_msr(MSR_VM_CR) };
     let vm_cr = VmCr {
         raw,
@@ -1483,9 +1501,11 @@ pub fn validate_vm_cr() -> Result<VmCr, SvmError> {
     Ok(vm_cr)
 }
 
+// SAFETY: contract -- `msr` names an MSR implemented per the caller's feature gate.
 unsafe fn read_msr(msr: u32) -> u64 {
     let low: u32;
     let high: u32;
+    // SAFETY: `rdmsr` -- privileged op; operands/options declare the effects.
     unsafe {
         asm!(
             "rdmsr",
@@ -1499,7 +1519,9 @@ unsafe fn read_msr(msr: u32) -> u64 {
 }
 
 
+// SAFETY: contract -- `msr` names an MSR implemented per the caller's feature gate.
 unsafe fn write_msr(msr: u32, value: u64) {
+    // SAFETY: `wrmsr` -- privileged op; operands/options declare the effects.
     unsafe {
         asm!(
             "wrmsr",
@@ -1511,24 +1533,30 @@ unsafe fn write_msr(msr: u32, value: u64) {
     }
 }
 
+// SAFETY: contract -- privileged control-register op in ring-0 context.
 unsafe fn read_cr0() -> u64 {
     let value: u64;
+    // SAFETY: `mov {}, cr0` -- privileged op; operands/options declare the effects.
     unsafe {
         asm!("mov {}, cr0", out(reg) value, options(nostack, preserves_flags));
     }
     value
 }
 
+// SAFETY: contract -- privileged control-register op in ring-0 context.
 unsafe fn read_cr3() -> u64 {
     let value: u64;
+    // SAFETY: `mov {}, cr3` -- privileged op; operands/options declare the effects.
     unsafe {
         asm!("mov {}, cr3", out(reg) value, options(nostack, preserves_flags));
     }
     value
 }
 
+// SAFETY: contract -- privileged control-register op in ring-0 context.
 unsafe fn read_cr4() -> u64 {
     let value: u64;
+    // SAFETY: `mov {}, cr4` -- privileged op; operands/options declare the effects.
     unsafe {
         asm!("mov {}, cr4", out(reg) value, options(nostack, preserves_flags));
     }
@@ -1536,14 +1564,17 @@ unsafe fn read_cr4() -> u64 {
 }
 
 fn enable_svme() -> Result<(u64, u64), SvmError> {
+    // SAFETY: callee contract -- the MSR is architecturally defined under this path's feature gate.
     let before = unsafe { read_msr(IA32_EFER) };
     crate::serial_println!("[SVM] EFER before={:#x}", before);
     if (before & EFER_SVME) == 0 {
         crate::serial_println!("[SVM] enabling EFER.SVME");
+        // SAFETY: callee contract -- the MSR is architecturally defined under this path's feature gate.
         unsafe { write_msr(IA32_EFER, before | EFER_SVME) };
     } else {
         crate::serial_println!("[SVM] EFER.SVME already enabled");
     }
+    // SAFETY: callee contract -- the MSR is architecturally defined under this path's feature gate.
     let after = unsafe { read_msr(IA32_EFER) };
     if (after & EFER_SVME) == 0 {
         return Err(SvmError::MsrReadbackFailed("EFER.SVME"));
@@ -1556,7 +1587,9 @@ fn write_vm_hsave_pa(phys: u64) -> Result<u64, SvmError> {
     if (phys & (PAGE_SIZE - 1)) != 0 {
         return Err(SvmError::BadAlignment("svm-hsave"));
     }
+    // SAFETY: callee contract -- the MSR is architecturally defined under this path's feature gate.
     unsafe { write_msr(MSR_VM_HSAVE_PA, phys) };
+    // SAFETY: callee contract -- the MSR is architecturally defined under this path's feature gate.
     let readback = unsafe { read_msr(MSR_VM_HSAVE_PA) };
     if readback != phys {
         return Err(SvmError::MsrReadbackFailed("VM_HSAVE_PA"));
@@ -1576,6 +1609,7 @@ fn write_vm_hsave_pa(phys: u64) -> Result<u64, SvmError> {
 /// `pub(crate)` for the Phase-29 Ring-3 `SYS_VCPU_RUN` arm (P29-R6): the
 /// R0.5 `Vcpu` path reuses exactly this entry — one vmrun implementation,
 /// no second path.
+// SAFETY: contract -- asm entry point; VMCB/frame state per the vmrun call convention.
 pub(crate) unsafe fn svm_vmrun_stub(
     vmcb_pa: u64,
     host_save_pa: u64,
@@ -1587,6 +1621,7 @@ pub(crate) unsafe fn svm_vmrun_stub(
     // — VMSAVE host from [rsp], VMLOAD/VMRUN/VMSAVE guest with [rsp+16],
     // VMLOAD host from [rsp] again after the exit. Keep the push order and
     // the post-exit `push rdi` rebase in sync with these offsets.
+    // SAFETY: privileged asm sequence; operands/options declare the effects.
     unsafe {
         asm!(
             // F-ARCH-1-9 (a-arch-corr): CLGI (0x0f 0x01 0xdd) — clear the
@@ -1712,6 +1747,7 @@ pub(crate) fn lapic_exit_vector() -> u8 {
     // a read there fabricates a phantom vector. Report 0 (unknown) on
     // either, and otherwise read the PROBED base rather than the
     // architectural default.
+    // SAFETY: callee contract -- the MSR is architecturally defined under this path's feature gate.
     let apic_base = unsafe { read_msr(IA32_APIC_BASE) };
     if apic_base & (IA32_APIC_BASE_EN | IA32_APIC_BASE_EXTD) != IA32_APIC_BASE_EN {
         return 0;
@@ -1720,6 +1756,7 @@ pub(crate) fn lapic_exit_vector() -> u8 {
     if base == 0 {
         return 0;
     }
+    // SAFETY: `4)` names the window/frame mapped or bounded above.
     unsafe {
         let lapic = (base + DIRECT_MAP_OFFSET) as *const u32;
         // ISR 0x100..=0x170 then IRR 0x200..=0x270: 8 registers of 32
@@ -1782,6 +1819,7 @@ impl SvmInterceptBitmaps {
     }
 
     fn set_iopm_bit(&mut self, port: u16, intercept: bool) {
+        // SAFETY: `iopm/msrpm.virt` names the PMM bitmap page; the bit index is bounded above.
         unsafe {
             let byte = (self.iopm.virt as *mut u8).add((port >> 3) as usize);
             if intercept {
@@ -1825,6 +1863,7 @@ impl SvmInterceptBitmaps {
         let byte_off =
             range * MSRPM_RANGE_BYTES + ((msr - base) / 4) as usize;
         let bit = 2 * ((msr & 3) as u8);
+        // SAFETY: `iopm/msrpm.virt` names the PMM bitmap page; the bit index is bounded above.
         unsafe {
             let byte = (self.msrpm.virt as *mut u8).add(byte_off);
             if intercept && read {

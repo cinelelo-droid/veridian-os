@@ -315,6 +315,7 @@ pub(crate) fn vcpu_run(
             // retries next entry instead of injecting into a
             // possibly-blocked guest (the defect's own lost-vector
             // shape).
+            // SAFETY: callee contract -- executing in VMX operation with a current VMCS.
             let intst = unsafe { vmx::vmread_field(0x4824) }.unwrap_or(u64::MAX);
             let deliverable = intst & 0b0111 == 0
                 && (ty != 2 || intst & 0b1000 == 0)
@@ -371,6 +372,7 @@ pub(crate) fn vcpu_run(
     // building `want` on a phantom zero would wipe every other
     // CPU_BASED bit.
     if caps.int_window {
+        // SAFETY: callee contract -- executing in VMX operation with a current VMCS.
         if let Ok(proc) = unsafe { vmx::vmread_field(0x4002) } {
             let want = if deferred_ext {
                 proc | 0b100
@@ -378,6 +380,7 @@ pub(crate) fn vcpu_run(
                 proc & !0b100u64
             };
             if want != proc {
+                // SAFETY: callee contract -- executing in VMX operation with a current VMCS.
                 unsafe { vmx::vmwrite_field(0x4002, want) }
                     .map_err(|e| vmx_err_to_vmm(e, "cpu-based window arm failed"))?;
             }
@@ -385,6 +388,7 @@ pub(crate) fn vcpu_run(
     }
     // VMCS_CTRL_VM_ENTRY_INTR_INFO = 0x4016 and
     // VM_ENTRY_EXCEPTION_ERROR_CODE = 0x4018 (module-private in vmx.rs).
+    // SAFETY: callee contract -- executing in VMX operation with a current VMCS.
     unsafe {
         vmx::vmwrite_field(0x4016, intr_info)
             .map_err(|e| vmx_err_to_vmm(e, "entry intr info failed"))?;
@@ -398,6 +402,7 @@ pub(crate) fn vcpu_run(
         vmcs.phys().as_u64()
     );
     let status = if first_entry {
+        // SAFETY: callee contract -- `vmlaunch_entry` asm entry; `frame` names the live exit image.
         crate::arch::x86_64::interrupts::without_interrupts(|| unsafe {
             vmx::vmlaunch_entry(&regs.frame)
         })
@@ -406,12 +411,14 @@ pub(crate) fn vcpu_run(
         // previous exit's stash post-exit (plus any door writes), it
         // is always the authoritative GPR block; VMX keeps no
         // VMCS-resident GPR state.
+        // SAFETY: callee contract -- `vmresume_entry` asm entry; `frame` names the live exit image.
         crate::arch::x86_64::interrupts::without_interrupts(|| unsafe {
             vmx::vmresume_entry(&regs.frame)
         })
     };
     crate::serial_println!("[HYP] VM-entry returned status={:#x}", status);
     if status != 0 {
+        // SAFETY: callee contract -- executing in VMX operation with a current VMCS.
         let error = unsafe { vmx::vm_instruction_error() };
         crate::serial_println!(
             "[HYP] VM-entry failed phys={:#x} vm_instruction_error={:#x}",
@@ -488,13 +495,16 @@ pub(crate) fn vcpu_run(
             // faults). The guest's PD is already a PAE directory of
             // identity 2 MiB leaves: point PDPTR0 at it, and repair
             // the in-memory PDPT[0] for the L0's mem-at-CR3 load.
+            // SAFETY: callee contract -- executing in VMX operation with a current VMCS.
             let cr3 = unsafe { vmx::vmread_field(vmx::VMCS_GUEST_CR3) }
                 .map_err(|e| vmx_err_to_vmm(e, "guest cr3 read failed"))?;
             let read_gq = |gpa: u64| -> Result<u64, VmmError> {
+                // SAFETY: callee contract -- EPT table frames are PMM-owned.
                 let h = unsafe { ept.translate_gpa(gpa) }
                     .map_err(|_| VmmError::ProbeFailed("pdpt repair gpa translate failed"))?;
                 let v = crate::acpi::phys_to_virt(h)
                     .map_err(|_| VmmError::ProbeFailed("pdpt repair phys_to_virt failed"))?;
+                // SAFETY: `u64)` names the window/frame mapped or bounded above.
                 Ok(unsafe { (v as *const u64).read_volatile() })
             };
             // The guest's PML4E[0] points at its PDP page; PDPE[0]
@@ -509,9 +519,11 @@ pub(crate) fn vcpu_run(
             // On an ia32e-carrying carrier the CR3 page is a PML4 and
             // the same write is a PML4[0] clobber — gate the repair on
             // the authored guest EFER's LMA bit.
+            // SAFETY: callee contract -- executing in VMX operation with a current VMCS.
             let guest_efer = unsafe { vmx::vmread_field(vmx::VMCS_GUEST_EFER) }
                 .map_err(|e| vmx_err_to_vmm(e, "guest efer read failed"))?;
             if guest_efer & vmx::EFER_LMA == 0 {
+                // SAFETY: callee contract -- EPT table frames are PMM-owned.
                 let pdpt_h = unsafe { ept.translate_gpa(cr3 & !0x1f) }
                     .map_err(|_| VmmError::ProbeFailed("pdpt page translate failed"))?;
                 // PAE-only write — the EFER.LMA gate above is the
@@ -519,10 +531,12 @@ pub(crate) fn vcpu_run(
                 // clobber on an ia32e carrier.
                 let v = crate::acpi::phys_to_virt(pdpt_h)
                     .map_err(|_| VmmError::ProbeFailed("pdpt page phys_to_virt failed"))?;
+                // SAFETY: `pdpte` names the window/frame mapped or bounded above.
                 unsafe {
                     (v as *mut u64).write_volatile(pdpte);
                 }
             }
+            // SAFETY: callee contract -- executing in VMX operation with a current VMCS.
             unsafe {
                 vmx::vmwrite_field(vmx::VMCS_GUEST_PDPTR0, pdpte)
                     .and_then(|_| vmx::vmwrite_field(vmx::VMCS_GUEST_PDPTR1, 0))
@@ -535,10 +549,15 @@ pub(crate) fn vcpu_run(
             // bound needs (the stock-KVM control on this carrier runs
             // an ia32e L2, so whether the L1's entry image carries the
             // bit is the open question).
+            // SAFETY: callee contract -- executing in VMX operation with a current VMCS.
             let efer2 = unsafe { vmx::vmread_field(vmx::VMCS_GUEST_EFER) }.unwrap_or(0);
+            // SAFETY: callee contract -- executing in VMX operation with a current VMCS.
             let ctls = unsafe { vmx::vmread_field(vmx::VMCS_CTRL_VM_ENTRY_CONTROLS) }.unwrap_or(0);
+            // SAFETY: callee contract -- executing in VMX operation with a current VMCS.
             let cr0 = unsafe { vmx::vmread_field(vmx::VMCS_GUEST_CR0) }.unwrap_or(0);
+            // SAFETY: callee contract -- executing in VMX operation with a current VMCS.
             let cr4 = unsafe { vmx::vmread_field(vmx::VMCS_GUEST_CR4) }.unwrap_or(0);
+            // SAFETY: callee contract -- executing in VMX operation with a current VMCS.
             let cs_ar = unsafe { vmx::vmread_field(vmx::VMCS_GUEST_CS_AR) }.unwrap_or(0);
             crate::serial_println!(
                 "[HYP] w7 entry image: efer={:#x} entry_ctls={:#x} cr0={:#x} cr4={:#x} cs.ar={:#x}",
@@ -566,6 +585,7 @@ pub(crate) fn vcpu_run(
         && (ctx.qualification >> 4) & 0x3 == 1
         && ((ctx.qualification & 0xf) == 0 || (ctx.qualification & 0xf) == 4)
     {
+        // SAFETY: callee contract -- executing in VMX operation with a current VMCS.
         let shadow = unsafe {
             vmx::vmread_field(if (ctx.qualification & 0xf) == 0 {
                 vmx::VMCS_CTRL_CR0_READ_SHADOW

@@ -77,12 +77,14 @@ pub fn discover_tables(
 }
 
 pub fn read_descriptor(phys: u64) -> Result<SdtDescriptor, AcpiError> {
+    // SAFETY: callee contract -- `phys`+`len` span a firmware region in the direct map.
     let header = unsafe { phys_slice(phys, SDT_HEADER_LEN)? };
     let signature = Signature::from_slice(&header[0..4]).ok_or(AcpiError::InvalidSdt)?;
     let length = read_u32(header, 4).ok_or(AcpiError::InvalidSdt)?;
     if length as usize > MAX_SDT_LEN || (length as usize) < SDT_HEADER_LEN {
         return Err(AcpiError::InvalidSdt);
     }
+    // SAFETY: callee contract -- `phys`+`len` span a firmware region in the direct map.
     let full = unsafe { phys_slice(phys, length as usize)? };
     if !checksum_ok(full) {
         return Err(AcpiError::InvalidChecksum);
@@ -97,6 +99,7 @@ pub fn read_descriptor(phys: u64) -> Result<SdtDescriptor, AcpiError> {
 }
 
 pub fn table_bytes(desc: &SdtDescriptor) -> Result<&'static [u8], AcpiError> {
+    // SAFETY: callee contract -- `phys`+`len` span a firmware region in the direct map.
     unsafe { phys_slice(desc.phys, desc.length as usize) }
 }
 

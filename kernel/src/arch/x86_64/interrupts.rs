@@ -150,6 +150,7 @@ pub extern "C" fn invalid_opcode_handler(frame: &InterruptFrame) {
     for i in -8i64..24i64 {
         let addr = rsp_aligned.wrapping_add((i * 8) as u64);
         if addr >= 0xffff_8000_0000_0000 {
+            // SAFETY: the canonical higher-half check above bounds the debug read.
             let val = unsafe { *(addr as *const u64) };
             let marker = if addr == frame.rsp { "=>" } else { "  " };
             crate::serial_println!("{} {:#018x}: {:#018x}", marker, addr, val);
@@ -174,6 +175,7 @@ pub extern "C" fn device_not_available_handler(_frame: &InterruptFrame) {
         // Cannot determine the core-local queue — just clear FPU state
         // and return. This is safe because no thread ownership tracking
         // can be done without a valid core index.
+        // SAFETY: `fninit` -- privileged op; operands/options declare the effects.
         unsafe {
             core::arch::asm!("fninit", options(nomem, nostack));
         }
@@ -187,6 +189,7 @@ pub extern "C" fn device_not_available_handler(_frame: &InterruptFrame) {
             // Save state of the last thread that used the FPU on this core
             if let Some(last_idx) = last_owner {
                 let _ = crate::sched::scheduler::with_tcb_mut(last_idx, |tcb| {
+                    // SAFETY: callee contract -- `state` names a live FpuState under the FPU gate.
                     unsafe { crate::arch::x86_64::context::fpu_save(&mut tcb.fpu_state) };
                 });
             }
@@ -194,9 +197,11 @@ pub extern "C" fn device_not_available_handler(_frame: &InterruptFrame) {
             // Restore or initialize state for the current thread
             let _ = crate::sched::scheduler::with_tcb_mut(current_idx, |tcb| {
                 if tcb.fpu_init {
+                    // SAFETY: callee contract -- `state` names a live FpuState under the FPU gate.
                     unsafe { crate::arch::x86_64::context::fpu_restore(&tcb.fpu_state) };
                 } else {
                     // Reset FPU to default state
+                    // SAFETY: `fninit` -- privileged op; operands/options declare the effects.
                     unsafe {
                         core::arch::asm!("fninit", options(nomem, nostack));
 
@@ -212,6 +217,7 @@ pub extern "C" fn device_not_available_handler(_frame: &InterruptFrame) {
         }
     } else {
         // Thread-less execution (e.g. idle loop) touched FPU
+        // SAFETY: `fninit` -- privileged op; operands/options declare the effects.
         unsafe {
             core::arch::asm!("fninit", options(nomem, nostack));
         }
@@ -311,6 +317,7 @@ fn usercopy_redirect_target(cpu: usize, rip: u64) -> Option<u64> {
     if cpu >= 4 {
         return None;
     }
+    // SAFETY: `&raw` takes the address of the live static/table object only.
     let locals = unsafe { &*(&raw const crate::arch::x86_64::syscall::CPU_LOCAL) };
     for cl in locals.iter() {
         if cl.usercopy_recover_rip != 0
@@ -331,10 +338,12 @@ pub fn usercopy_recovery_self_test() {
     if cpu >= 4 {
         return;
     }
+    // SAFETY: `CPU_LOCAL` is the per-CPU static table; the `cpu` bound above keeps the index in range.
     let (saved_r, saved_s, saved_e) = unsafe {
         let cl = &mut crate::arch::x86_64::syscall::CPU_LOCAL[cpu];
         (cl.usercopy_recover_rip, cl.usercopy_start_rip, cl.usercopy_end_rip)
     };
+    // SAFETY: `CPU_LOCAL` is the per-CPU static table; the `cpu` bound above keeps the index in range.
     unsafe {
         let cl = &mut crate::arch::x86_64::syscall::CPU_LOCAL[cpu];
         cl.usercopy_recover_rip = 0x1000;
@@ -351,8 +360,10 @@ pub fn usercopy_recovery_self_test() {
     // (b) armed window, RIP at the copy -> redirected to the recovery label
     assert_eq!(usercopy_redirect_target(cpu, 0x2800), Some(0x1000));
     // disarmed -> never redirect
+    // SAFETY: `CPU_LOCAL` indexes the per-CPU static table; bounds on this path keep the index in range.
     unsafe { crate::arch::x86_64::syscall::CPU_LOCAL[cpu].usercopy_recover_rip = 0 };
     assert_eq!(usercopy_redirect_target(cpu, 0x2800), None);
+    // SAFETY: `CPU_LOCAL` indexes the per-CPU static table; bounds on this path keep the index in range.
     unsafe {
         let cl = &mut crate::arch::x86_64::syscall::CPU_LOCAL[cpu];
         cl.usercopy_recover_rip = saved_r;
@@ -383,6 +394,7 @@ pub extern "C" fn general_protection_handler(frame: &InterruptFrame) {
         if let Some(recover_rip) =
             usercopy_redirect_target(crate::mm::tlb::current_cpu_index(), frame.rip)
         {
+            // SAFETY: `mutable_frame` aliases the live handler `frame` this path owns.
             unsafe {
                 let mutable_frame = frame as *const InterruptFrame as *mut InterruptFrame;
                 (*mutable_frame).rip = recover_rip;
@@ -412,6 +424,7 @@ pub extern "C" fn general_protection_handler(frame: &InterruptFrame) {
     for i in -8..24 {
         let addr = rsp_aligned.wrapping_add((i * 8) as u64);
         if addr >= 0xffff_8000_0000_0000 {
+            // SAFETY: the canonical higher-half check above bounds the debug read.
             let val = unsafe { *(addr as *const u64) };
             let marker = if addr == frame.rsp { "=>" } else { "  " };
             crate::serial_println!("{} {:#018x}: {:#018x}", marker, addr, val);
@@ -425,6 +438,7 @@ pub extern "C" fn general_protection_handler(frame: &InterruptFrame) {
 pub extern "C" fn page_fault_handler(frame: &InterruptFrame) {
     // CR2 contains the faulting virtual address
     let faulting_address: u64;
+    // SAFETY: `mov {}, cr2` -- privileged op; operands/options declare the effects.
     unsafe {
         core::arch::asm!("mov {}, cr2", out(reg) faulting_address, options(nomem, nostack));
     }
@@ -463,6 +477,7 @@ pub extern "C" fn page_fault_handler(frame: &InterruptFrame) {
         if let Some(recover_rip) =
             usercopy_redirect_target(crate::mm::tlb::current_cpu_index(), frame.rip)
         {
+            // SAFETY: `mutable_frame` aliases the live handler `frame` this path owns.
             unsafe {
                 let mutable_frame = frame as *const InterruptFrame as *mut InterruptFrame;
                 (*mutable_frame).rip = recover_rip;
@@ -490,6 +505,7 @@ pub extern "C" fn page_fault_handler(frame: &InterruptFrame) {
     let ifetch = if error & 16 != 0 { " [I-FETCH]" } else { "" };
 
     let cr3_val: u64;
+    // SAFETY: `mov {}, cr3` -- privileged op; operands/options declare the effects.
     unsafe {
         core::arch::asm!("mov {}, cr3", out(reg) cr3_val, options(nomem, nostack));
     }
@@ -516,6 +532,7 @@ pub extern "C" fn page_fault_handler(frame: &InterruptFrame) {
     for i in -8..24 {
         let addr = rsp_aligned.wrapping_add((i * 8) as u64);
         if addr >= 0xffff_8000_0000_0000 {
+            // SAFETY: the canonical higher-half check above bounds the debug read.
             let val = unsafe { *(addr as *const u64) };
             let marker = if addr == frame.rsp { "=>" } else { "  " };
             crate::serial_println!("{} {:#018x}: {:#018x}", marker, addr, val);
@@ -779,6 +796,7 @@ fn handle_user_fault(frame: &InterruptFrame, fault_addr: u64) -> bool {
 #[inline]
 pub fn interrupts_enabled() -> bool {
     let rflags: u64;
+    // SAFETY: `pushfq` -- privileged op; operands/options declare the effects.
     unsafe {
         core::arch::asm!("pushfq", "pop {}", out(reg) rflags, options(nomem, preserves_flags));
     }
@@ -793,12 +811,14 @@ where
 {
     let was_enabled = interrupts_enabled();
     if was_enabled {
+        // SAFETY: `cli` -- privileged op; operands/options declare the effects.
         unsafe {
             core::arch::asm!("cli", options(nomem, nostack, preserves_flags));
         }
     }
     let result = f();
     if was_enabled {
+        // SAFETY: `sti` -- privileged op; operands/options declare the effects.
         unsafe {
             core::arch::asm!("sti", options(nomem, nostack, preserves_flags));
         }
@@ -810,6 +830,7 @@ where
 /// Uses `hlt` to put the processor into a low-power state between interrupts.
 pub fn halt_loop() -> ! {
     loop {
+        // SAFETY: `cli; hlt` -- privileged op; operands/options declare the effects.
         unsafe {
             core::arch::asm!("cli; hlt", options(nomem, nostack));
         }

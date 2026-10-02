@@ -163,6 +163,7 @@ pub fn load_elf(
     let header_ptr = elf_data.as_ptr() as *const Elf64Ehdr;
     // Use read_unaligned: the ELF buffer is byte-sliced and may not satisfy
     // the 8-byte alignment required for the C structs (D14/unsafe).
+    // SAFETY: `header_ptr` names the window/frame mapped or bounded above.
     let header = unsafe { core::ptr::read_unaligned(header_ptr) };
 
     // Check magic number "\x7FELF"
@@ -227,7 +228,9 @@ pub fn load_elf(
             return None;
         }
 
+        // SAFETY: `entry_start` is bounded by the out-of-bounds check above; stays inside `elf_data`.
         let phdr_ptr = unsafe { elf_data.as_ptr().add(entry_start) as *const Elf64Phdr };
+        // SAFETY: `phdr_ptr` names the window/frame mapped or bounded above.
         let phdr = unsafe { core::ptr::read_unaligned(phdr_ptr) };
 
         if phdr.p_type == PT_LOAD {
@@ -347,6 +350,7 @@ pub fn load_elf(
                         .as_u64()
                         .checked_add(crate::mm::address::DIRECT_MAP_OFFSET)?
                         as *mut u8;
+                    // SAFETY: `direct_ptr` names the window/frame mapped or bounded above.
                     unsafe {
                         core::ptr::write_bytes(direct_ptr, 0, PAGE_SIZE as usize);
                     }
@@ -387,6 +391,7 @@ pub fn load_elf(
                         .as_u64()
                         .checked_add(crate::mm::address::DIRECT_MAP_OFFSET)?
                         as *mut u8;
+                    // SAFETY: `src` names the window/frame mapped or bounded above.
                     unsafe {
                         let dst = direct_vaddr.add(page_offset);
                         let src = elf_data.as_ptr().add(file_offset as usize);

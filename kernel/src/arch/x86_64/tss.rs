@@ -88,6 +88,7 @@ pub fn init_core(cpu_id: usize) {
     if cpu_id >= 4 {
         return;
     }
+    // SAFETY: `CORE_TSS` is the per-CPU static table; the `cpu_id` bound above keeps the index in range.
     unsafe {
         let tss = &mut CORE_TSS[cpu_id];
 
@@ -113,6 +114,7 @@ pub fn init_core(cpu_id: usize) {
 
 /// Get the address of the TSS for a specific CPU core.
 pub fn tss_ptr_core(cpu_id: usize) -> *const TaskStateSegment {
+    // SAFETY: `CORE_TSS` indexes the per-CPU static table; bounds on this path keep the index in range.
     unsafe { &CORE_TSS[cpu_id.min(3)] as *const TaskStateSegment }
 }
 
@@ -120,6 +122,7 @@ pub fn tss_ptr_core(cpu_id: usize) -> *const TaskStateSegment {
 pub fn enable_io_port(port: u16) {
     let cpu = crate::mm::tlb::current_cpu_index();
     if cpu < 4 {
+        // SAFETY: `CORE_TSS` is the per-CPU static table; the `cpu` bound above keeps the index in range.
         unsafe {
             CORE_TSS[cpu].enable_port(port);
         }
@@ -130,6 +133,7 @@ pub fn enable_io_port(port: u16) {
 pub fn reset_io_ports() {
     let cpu = crate::mm::tlb::current_cpu_index();
     if cpu < 4 {
+        // SAFETY: `CORE_TSS` is the per-CPU static table; the `cpu` bound above keeps the index in range.
         unsafe {
             CORE_TSS[cpu].reset_iopb();
         }
@@ -140,6 +144,7 @@ pub fn reset_io_ports() {
 pub fn set_rsp0(rsp: u64) {
     let cpu = crate::mm::tlb::current_cpu_index();
     if cpu < 4 {
+        // SAFETY: `CORE_TSS` is the per-CPU static table; the `cpu` bound above keeps the index in range.
         unsafe {
             CORE_TSS[cpu].rsp[0] = rsp;
         }

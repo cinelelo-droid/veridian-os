@@ -414,6 +414,7 @@ pub fn normalize(madt: &Madt, bsp_apic_id: u32) -> Result<PlatformTopology, Madt
 #[cfg(target_arch = "x86_64")]
 #[allow(unused_unsafe)] // Host targets require these intrinsics to be unsafe; the freestanding target does not.
 pub fn current_bsp_apic_id() -> u32 {
+    // SAFETY: CPUID leaf selection is bounded by the max-leaf probe on this path.
     unsafe {
         let max_basic = core::arch::x86_64::__cpuid(0).eax;
         if max_basic >= 0x1f {

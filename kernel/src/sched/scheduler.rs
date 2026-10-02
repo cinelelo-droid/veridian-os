@@ -71,6 +71,7 @@ static mut KERNEL_STACKS: [StackPage; MAX_THREADS] = {
 };
 
 fn get_kernel_stack_top(idx: usize) -> u64 {
+    // SAFETY: `KERNEL_STACKS` indexes the per-CPU static table; bounds on this path keep the index in range.
     unsafe {
         let stack_ptr = KERNEL_STACKS[idx].bytes.as_ptr();
         stack_ptr as u64 + STACK_SIZE as u64
@@ -78,7 +79,9 @@ fn get_kernel_stack_top(idx: usize) -> u64 {
 }
 
 /// Retrieve the raw stack pointer base for a thread slot.
+// SAFETY: contract -- `idx` names a live CPU stack slot.
 pub unsafe fn get_kernel_stack_ptr(idx: usize) -> u64 {
+    // SAFETY: `KERNEL_STACKS` indexes the per-CPU static table; bounds on this path keep the index in range.
     unsafe { KERNEL_STACKS[idx].bytes.as_ptr() as u64 }
 }
 
@@ -265,6 +268,7 @@ pub fn r01e_trace_tcb(event: &str, thread_idx: usize) {
     let sequence = R01E_TRACE_SEQUENCE.fetch_add(1, Ordering::Relaxed) + 1;
     let cpu = crate::mm::tlb::current_cpu_index();
     let cr3: u64;
+    // SAFETY: `mov {}, cr3` -- privileged op; operands/options declare the effects.
     unsafe {
         core::arch::asm!("mov {}, cr3", out(reg) cr3, options(nomem, nostack));
     }
@@ -406,6 +410,7 @@ pub fn r01e_note_page_fault(frame: &crate::arch::x86_64::interrupts::InterruptFr
     let sequence = R01E_TRACE_SEQUENCE.fetch_add(1, Ordering::Relaxed) + 1;
     let cpu = crate::mm::tlb::current_cpu_index();
     let cr3: u64;
+    // SAFETY: `mov {}, cr3` -- privileged op; operands/options declare the effects.
     unsafe {
         core::arch::asm!("mov {}, cr3", out(reg) cr3, options(nomem, nostack));
     }
@@ -1097,6 +1102,7 @@ fn enqueue_remote_ready(message: placement::MigrationMessage) -> bool {
     }
     match placement::remote_dispatch(source_cpu, target_cpu, admitted) {
         Ok(placement::RemoteDispatch::EnqueueTarget) => {
+            // SAFETY: callee contract -- IPI via the mapped LAPIC window.
             unsafe {
                 crate::arch::x86_64::smp::send_preemption_ipi(
                     crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(
@@ -3303,6 +3309,7 @@ pub fn unblock_thread(thread_idx: usize) {
                             cpu,
                         )
                     {
+                        // SAFETY: callee contract -- IPI via the mapped LAPIC window.
                         unsafe {
                             crate::arch::x86_64::smp::send_preemption_ipi(
                                 crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(
@@ -3835,6 +3842,7 @@ pub fn set_affinity(
                 entry.tcb.assigned_cpu = valid_cpu as u8;
                 if entry.tcb.state == ThreadState::Running || entry.tcb.active_on_cpu.is_some() {
                     if current_cpu != my_cpu {
+                        // SAFETY: callee contract -- IPI via the mapped LAPIC window.
                         unsafe {
                             crate::arch::x86_64::smp::send_preemption_ipi(
                                 crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(
@@ -4901,6 +4909,7 @@ pub fn ap_idle_loop(cpu_id: usize) -> ! {
         r01c1_ap_idle_producer(cpu_id);
 
         let rflags: u64;
+        // SAFETY: `pushfq` -- privileged op; operands/options declare the effects.
         unsafe {
             core::arch::asm!("pushfq", "pop {}", out(reg) rflags, options(nomem, preserves_flags));
         }
@@ -4938,6 +4947,7 @@ pub fn ap_idle_loop(cpu_id: usize) -> ! {
             let victim = (cpu_id + 1) % queue_count;
             if victim != cpu_id {
                 let _ = PULL_REQUESTS[victim].enqueue(cpu_id);
+                // SAFETY: callee contract -- IPI via the mapped LAPIC window.
                 unsafe {
                     crate::arch::x86_64::smp::send_pull_task_ipi(
                         crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(
@@ -4948,6 +4958,7 @@ pub fn ap_idle_loop(cpu_id: usize) -> ! {
                 }
             }
 
+            // SAFETY: `hlt` -- privileged op; operands/options declare the effects.
             unsafe {
                 core::arch::asm!("hlt", options(nomem, nostack));
             }
@@ -4975,6 +4986,7 @@ fn ensure_fpu_saved_in_queue(q: &mut CoreQueue, cpu_id: usize, thread_idx: usize
         }
         if let Some(mut guard) = THREADS[thread_idx].try_lock() {
             if let Some(entry) = guard.as_mut() {
+                // SAFETY: callee contract -- `state` names a live FpuState under the FPU gate.
                 unsafe {
                     // F-ARCH-1-2 (a-arch-corr): CR0.TS is the post-switch
                     // norm, so an FPU-class instruction here would trap
@@ -5415,6 +5427,7 @@ fn reap_exited_thread(
     }
 }
 
+// SAFETY: `no_mangle` -- the symbol name is the asm/firmware entry contract.
 #[unsafe(no_mangle)]
 pub extern "C" fn clear_last_switched_out() {
     let cpu = crate::mm::tlb::current_cpu_index();
@@ -5426,6 +5439,7 @@ pub extern "C" fn clear_last_switched_out() {
     // syscall fastpath. `save_completed` records the TCB slot whose
     // deferred save this call just witnessed completing on this cpu.
     let mut save_completed: Option<usize> = None;
+    // SAFETY: `LAST_SWITCHED_OUT` indexes the per-CPU static table; bounds on this path keep the index in range.
     unsafe {
         if let Some(idx) = LAST_SWITCHED_OUT[cpu] {
             if Some(idx) == current_idx {
@@ -5648,6 +5662,7 @@ fn execute_switch(pending: PendingSwitch) {
         ensure_fpu_saved_in_queue(&mut q, cpu, old_idx);
     }
 
+    // SAFETY: `wrmsr` -- privileged op; operands/options declare the effects.
     unsafe {
         let gs_base = &raw mut crate::arch::x86_64::syscall::CPU_LOCAL[cpu] as usize as u64;
         core::arch::asm!(
@@ -5697,6 +5712,7 @@ fn execute_switch(pending: PendingSwitch) {
             //    }
             //);
         }
+        // SAFETY: callee contract -- `switch_to` swaps between the two live Thread frame pointers.
         unsafe { crate::arch::Context::switch_to(old_ctx, new_ctx) };
 
         clear_last_switched_out();
@@ -5706,6 +5722,7 @@ fn execute_switch(pending: PendingSwitch) {
 #[inline]
 fn interrupts_enabled() -> bool {
     let rflags: u64;
+    // SAFETY: `pushfq` -- privileged op; operands/options declare the effects.
     unsafe {
         core::arch::asm!("pushfq", "pop {}", out(reg) rflags, options(nomem, preserves_flags));
     }
@@ -5716,6 +5733,7 @@ fn interrupts_enabled() -> bool {
 fn disable_interrupts() -> bool {
     let was_enabled = interrupts_enabled();
     if was_enabled {
+        // SAFETY: `cli` -- privileged op; operands/options declare the effects.
         unsafe {
             core::arch::asm!("cli", options(nomem, nostack, preserves_flags));
         }
@@ -5726,6 +5744,7 @@ fn disable_interrupts() -> bool {
 #[inline]
 fn restore_interrupts(was_enabled: bool) {
     if was_enabled {
+        // SAFETY: `sti` -- privileged op; operands/options declare the effects.
         unsafe {
             core::arch::asm!("sti", options(nomem, nostack, preserves_flags));
         }

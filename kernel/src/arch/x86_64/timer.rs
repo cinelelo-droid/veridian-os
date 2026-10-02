@@ -24,7 +24,9 @@ pub static TICKS: AtomicU64 = AtomicU64::new(0);
 
 /// Write a byte to an I/O port.
 #[inline]
+// SAFETY: contract -- `port`/`val` name an implemented I/O port; ring-0 op on declared operands.
 unsafe fn outb(port: u16, val: u8) {
+    // SAFETY: `out dx, al` -- privileged op; operands/options declare the effects.
     unsafe {
         core::arch::asm!("out dx, al", in("dx") port, in("al") val, options(nomem, nostack));
     }
@@ -32,6 +34,7 @@ unsafe fn outb(port: u16, val: u8) {
 
 /// Initialize the PIT Channel 0 in rate generator mode.
 pub fn init() {
+    // SAFETY: callee contract -- `port` names an implemented I/O port.
     unsafe {
         // Command: Channel 0, lo/hi byte, rate generator mode (mode 2)
         outb(PIT_COMMAND, 0x34);
@@ -77,6 +80,7 @@ pub fn timer_tick() {
     crate::syscall::record_cpu_tick();
 
     // Acknowledge the interrupt on the Local APIC.
+    // SAFETY: `lapic` names the LAPIC MMIO window (0xFEE0_0000 + direct map); 0xB0 is the EOI register.
     unsafe {
         let lapic = (0xFEE00000u64 + crate::mm::address::DIRECT_MAP_OFFSET) as *mut u32;
         lapic.add(0xB0 / 4).write_volatile(0);

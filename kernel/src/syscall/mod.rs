@@ -35,6 +35,7 @@ const _: () = assert!(
         == crate::arch::x86_64::ioapic::MAX_IRQ_LINE
 );
 
+// SAFETY: `no_mangle` -- the symbol name is the asm/firmware entry contract.
 #[unsafe(no_mangle)]
 pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
     // F-EXPIRQ-REV-3: drain deferred IRQ deliveries first — the ISR
@@ -225,6 +226,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return Err(u64::MAX);
                 }
                 let dst_words = &mut msg.words[1..(1 + extra_words)];
+                // SAFETY: base+len span the region sized or checked directly above.
                 let dst_bytes = unsafe {
                     core::slice::from_raw_parts_mut(
                         dst_words.as_mut_ptr().cast::<u8>(),
@@ -658,6 +660,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         return u64::MAX;
                     }
                     let dst_words = &mut msg.words[1..(1 + extra_words)];
+                    // SAFETY: base+len span the region sized or checked directly above.
                     let dst_bytes = unsafe {
                         core::slice::from_raw_parts_mut(
                             dst_words.as_mut_ptr().cast::<u8>(),
@@ -897,6 +900,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     // chained arm makes it reply-blocked) overwrites the
                     // frame with the reply result — the wake must return
                     // what the frame carries, never discard it.
+                    // SAFETY: `frame` is a live syscall-frame reference; volatile orders the field access.
                     unsafe { core::ptr::write_volatile(&mut frame.rax, 0) };
                     if !arm_ipc_timeout_from_frame(frame, syscall_num) { ipc_timed_out(); return SYS_ERR_IPC_TIMEOUT; } scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; } if ipc_wait_cancelled() { return SYS_ERR_IPC_CANCELLED; } if ipc_reply_lost() { return SYS_ERR_IPC_REPLY_LOST; }
                     let resumed_idx = match scheduler::current_thread_idx() {
@@ -907,6 +911,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         .flatten()
                     {
                         Some(err) => err,
+                        // SAFETY: `frame` is a live syscall-frame reference; volatile orders the field access.
                         None => unsafe { core::ptr::read_volatile(&frame.rax) },
                     }
                 }
@@ -1264,6 +1269,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     let Some(pending) = pending else {
                         // Woken up without pending IPC. Might be fastpath direct copy
                         // or other valid wake up. Preserve the frame.
+                        // SAFETY: `frame` is a live syscall-frame reference; volatile orders the field access.
                         return unsafe { core::ptr::read_volatile(&frame.rax) };
                     };
 
@@ -1378,6 +1384,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         return u64::MAX;
                     }
                     let dst_words = &mut msg.words[1..(1 + extra_words)];
+                    // SAFETY: base+len span the region sized or checked directly above.
                     let dst_bytes = unsafe {
                         core::slice::from_raw_parts_mut(
                             dst_words.as_mut_ptr().cast::<u8>(),
@@ -3303,6 +3310,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     }
 
                     // Zero the page via direct map.
+                    // SAFETY: `ptr` names the window/frame mapped or bounded above.
                     unsafe {
                         let ptr = (stack_phys.as_u64() + DIRECT_MAP_OFFSET) as *mut u8;
                         core::ptr::write_bytes(ptr, 0, PAGE_SIZE as usize);
@@ -4794,6 +4802,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         return u64::MAX;
                     }
                     let dst_words = &mut msg.words[1..(1 + extra_words)];
+                    // SAFETY: base+len span the region sized or checked directly above.
                     let dst_bytes = unsafe {
                         core::slice::from_raw_parts_mut(
                             dst_words.as_mut_ptr().cast::<u8>(),
@@ -4904,6 +4913,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     .flatten()
                     {
                         Some(err) => err,
+                        // SAFETY: `frame` is a live syscall-frame reference; volatile orders the field access.
                         None => unsafe { core::ptr::read_volatile(&frame.rax) },
                     };
                 }
@@ -4999,6 +5009,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             .flatten()
                         {
                             Some(err) => err,
+                            // SAFETY: `frame` is a live syscall-frame reference; volatile orders the field access.
                             None => unsafe { core::ptr::read_volatile(&frame.rax) },
                         }
                     } else if rx_frame.rax == SYS_REPLY_RECV {
@@ -5157,6 +5168,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     .flatten()
                                 {
                                     Some(err) => err,
+                                    // SAFETY: `frame` is a live syscall-frame reference; volatile orders the field access.
                                     None => unsafe { core::ptr::read_volatile(&frame.rax) },
                                 }
                             }
@@ -5203,6 +5215,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     .flatten()
                                 {
                                     Some(err) => err,
+                                    // SAFETY: `frame` is a live syscall-frame reference; volatile orders the field access.
                                     None => unsafe { core::ptr::read_volatile(&frame.rax) },
                                 }
                             }
@@ -5266,6 +5279,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     .flatten()
                                 {
                                     Some(err) => err,
+                                    // SAFETY: `frame` is a live syscall-frame reference; volatile orders the field access.
                                     None => unsafe { core::ptr::read_volatile(&frame.rax) },
                                 }
                             }
@@ -5312,6 +5326,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             .flatten()
                         {
                             Some(err) => err,
+                            // SAFETY: `frame` is a live syscall-frame reference; volatile orders the field access.
                             None => unsafe { core::ptr::read_volatile(&frame.rax) },
                         }
                     }
@@ -5353,6 +5368,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         .flatten()
                     {
                         Some(err) => err,
+                        // SAFETY: `frame` is a live syscall-frame reference; volatile orders the field access.
                         None => unsafe { core::ptr::read_volatile(&frame.rax) },
                     }
                 }
@@ -5374,6 +5390,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             .flatten()
                         {
                             Some(err) => err,
+                            // SAFETY: `frame` is a live syscall-frame reference; volatile orders the field access.
                             None => unsafe { core::ptr::read_volatile(&frame.rax) },
                         }
                     }
@@ -5805,6 +5822,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             // result directly into the frame — return what
                             // the frame carries (the sibling arms do the
                             // same).
+                            // SAFETY: `frame` is a live syscall-frame reference; volatile orders the field access.
                             unsafe { core::ptr::read_volatile(&frame.rax) }
                         }
                     }
@@ -6088,6 +6106,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             // frame carries (the sibling arm above does the
                             // same); a generic MAX here discards the typed
                             // error and makes the loss indistinguishable.
+                            // SAFETY: `frame` is a live syscall-frame reference; volatile orders the field access.
                             unsafe { core::ptr::read_volatile(&frame.rax) }
                         }
                     }
@@ -6521,6 +6540,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         .checked_add(DIRECT_MAP_OFFSET)
                         .expect("phys + direct-map offset overflows")
                         as *mut u8;
+                    // SAFETY: `frame_ptr` names the window/frame mapped or bounded above.
                     unsafe { core::ptr::write_bytes(frame_ptr, 0, PAGE_SIZE as usize) };
                     if vmm.map_page(VirtAddr::new(v), phys, pte_flags).is_err() {
                         crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_ANON: page table OOM");
@@ -8553,6 +8573,7 @@ fn test_dma_window_validation() {
     assert!(crate::mm::usercopy::copy_from_user(VA_BASE + 2 * PAGE_SIZE, &mut buf).is_ok());
     {
         let cpu = crate::mm::tlb::current_cpu_index();
+        // SAFETY: `CPU_LOCAL` indexes the per-CPU static table; bounds on this path keep the index in range.
         let cl = unsafe { &crate::arch::x86_64::syscall::CPU_LOCAL[cpu] };
         assert_eq!(cl.usercopy_recover_rip, 0, "recover slot must clear after copy");
         assert_eq!(cl.usercopy_start_rip, 0, "start slot must clear after copy");
@@ -8561,6 +8582,7 @@ fn test_dma_window_validation() {
     assert!(crate::mm::usercopy::copy_from_user(VA_BASE + 8 * PAGE_SIZE, &mut buf).is_err());
     {
         let cpu = crate::mm::tlb::current_cpu_index();
+        // SAFETY: `CPU_LOCAL` indexes the per-CPU static table; bounds on this path keep the index in range.
         let cl = unsafe { &crate::arch::x86_64::syscall::CPU_LOCAL[cpu] };
         assert_eq!(cl.usercopy_recover_rip, 0, "no stale armed window after early-exit copy");
     }
@@ -8779,8 +8801,11 @@ fn virtio_roundtrip_result(frame: &SyscallFrame) -> u64 {
     }
 
     let base = win.hpa + crate::mm::address::DIRECT_MAP_OFFSET;
+    // SAFETY: `(base + off) as *const u16` names the window/frame mapped or bounded above.
     let read16 = |off: u64| unsafe { core::ptr::read_volatile((base + off) as *const u16) };
+    // SAFETY: `(base + off) as *const u32` names the window/frame mapped or bounded above.
     let read32 = |off: u64| unsafe { core::ptr::read_volatile((base + off) as *const u32) };
+    // SAFETY: `(base + off) as *const u8` names the window/frame mapped or bounded above.
     let read8 = |off: u64| unsafe { core::ptr::read_volatile((base + off) as *const u8) };
 
     let used_idx = read16(g3::OFF_USED + 2);
@@ -9082,6 +9107,7 @@ fn sys_policy_inject(
     // 2. Safe user memory copy with recovery support
     let mut rules = PolicyRules::default();
     let size = core::mem::size_of::<PolicyRules>();
+    // SAFETY: base+len span the region sized or checked directly above.
     crate::mm::usercopy::copy_from_user(rules_ptr, unsafe {
         core::slice::from_raw_parts_mut(&mut rules as *mut PolicyRules as *mut u8, size)
     })

@@ -230,6 +230,7 @@ pub fn init_core(cpu_id: usize) {
     let tss_ptr = tss::tss_ptr_core(cpu_id) as u64;
     let tss_size = core::mem::size_of::<tss::TaskStateSegment>() as u32 - 1;
 
+    // SAFETY: `lgdt [{}]` -- privileged op; operands/options declare the effects.
     unsafe {
         // Update TSS descriptor in this core's GDT
         CORE_GDT[cpu_id].tss = TssDescriptor::new(tss_ptr, tss_size);

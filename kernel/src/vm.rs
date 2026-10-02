@@ -1878,6 +1878,7 @@ impl VcpuObject {
                 // `vmclear_instruction` is a real instruction and may fail
                 // with an invalid-operand condition; in A4, on failure we
                 // quarantine and continue rather than panic.
+                // SAFETY: callee contract -- caller is in VMX operation; `phys` names the VMCS region.
                 unsafe {
                     crate::arch::x86_64::vmx::vmclear_instruction(vmcs.phys().as_u64())
                         .map_err(|_| "VMX vmclear failed")
@@ -2704,6 +2705,7 @@ fn svm_vcpu_run(
     // its vector is readable below -- then dispatches normally once the
     // guard drops (DQ-29-8: `ExternalInterrupt`, never `Timer`).
     let (_stub_status, lapic_vector) = crate::arch::x86_64::interrupts::without_interrupts(|| {
+        // SAFETY: callee contract -- `svm_vmrun_stub` asm entry; VMCB/frame state per the vmrun call convention.
         let status = unsafe { svm::svm_vmrun_stub(vmcb.phys(), hsave_pa, frame) };
         (status, svm::lapic_exit_vector())
     });

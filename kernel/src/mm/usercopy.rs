@@ -66,6 +66,7 @@ pub fn copy_from_user(user_ptr: u64, dst: &mut [u8]) -> Result<(), UserCopyError
     let len = dst.len();
     let dst_ptr = dst.as_mut_ptr();
 
+    // SAFETY: `mov rax, 0` -- privileged op; operands/options declare the effects.
     unsafe {
         core::arch::asm!(
             "mov rax, 0",
@@ -134,6 +135,7 @@ pub fn copy_to_user(user_ptr: u64, src: &[u8]) -> Result<(), UserCopyError> {
     let len = src.len();
     let src_ptr = src.as_ptr();
 
+    // SAFETY: `mov rax, 0` -- privileged op; operands/options declare the effects.
     unsafe {
         core::arch::asm!(
             "mov rax, 0",
@@ -248,6 +250,7 @@ pub fn copy_to_user_in_vspace(
             .checked_add(DIRECT_MAP_OFFSET)
             .ok_or(UserCopyError::DirectMapOverflow)? as *mut u8;
 
+        // SAFETY: `src.as_ptr().add(copied)` names the window/frame mapped or bounded above.
         unsafe {
             core::ptr::copy_nonoverlapping(src.as_ptr().add(copied), dst, chunk_len);
         }

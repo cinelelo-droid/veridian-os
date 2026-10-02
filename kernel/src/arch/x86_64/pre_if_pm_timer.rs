@@ -397,6 +397,7 @@ mod runtime {
         // F.0W performs a single 32-bit read and never writes the port.
         // Ownership is BSP pre-IF exclusive; lifetime is the frozen descriptor.
         let value: u32;
+        // SAFETY: `inl %dx, %eax` -- privileged op; operands/options declare the effects.
         unsafe {
             // AT&T: inl %dx, %eax — 32-bit I/O read from firmware PM_TMR port.
             core::arch::asm!(

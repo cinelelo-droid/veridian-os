@@ -158,6 +158,7 @@ pub fn configure_irq_shaped(
     let low_value = vector as u32 | mask_bit | trigger_bit | polarity_bit;
     let high_value = (shape.dest as u32) << 24;
 
+    // SAFETY: callee contract -- `ioapic` names the mapped IO-APIC window.
     unsafe {
         crate::arch::x86_64::interrupts::without_interrupts(|| {
             let _guard = IOAPIC_LOCK.lock();
@@ -176,6 +177,7 @@ pub fn mask(irq: u16) -> Result<(), &'static str> {
     let irq = u8::try_from(irq).map_err(|_| "ioapic: IRQ line out of range")?;
     let ioapic = ioapic_virt_base();
     let low_reg = IOREDTBL_BASE + 2 * irq;
+    // SAFETY: callee contract -- `ioapic` names the mapped IO-APIC window.
     unsafe {
         crate::arch::x86_64::interrupts::without_interrupts(|| {
             let _guard = IOAPIC_LOCK.lock();
@@ -194,6 +196,7 @@ pub fn unmask(irq: u16) -> Result<(), &'static str> {
     let irq = u8::try_from(irq).map_err(|_| "ioapic: IRQ line out of range")?;
     let ioapic = ioapic_virt_base();
     let low_reg = IOREDTBL_BASE + 2 * irq;
+    // SAFETY: callee contract -- `ioapic` names the mapped IO-APIC window.
     unsafe {
         crate::arch::x86_64::interrupts::without_interrupts(|| {
             let _guard = IOAPIC_LOCK.lock();

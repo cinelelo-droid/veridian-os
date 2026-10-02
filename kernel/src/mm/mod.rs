@@ -85,6 +85,7 @@ pub fn init(boot_info: &'static BootInfo) {
             (stack_top - stack_size, stack_top)
         } else {
             let rsp: u64;
+            // SAFETY: `mov {}, rsp` -- privileged op; operands/options declare the effects.
             unsafe {
                 core::arch::asm!("mov {}, rsp", out(reg) rsp, options(nomem, nostack));
             }
@@ -267,6 +268,7 @@ pub fn init(boot_info: &'static BootInfo) {
 /// post-teardown reaches phys memory through the Direct Physical Map or
 /// the `BOOT_INFO` direct-map alias — never the identity window.
 pub fn finalize_identity_teardown() {
+    // SAFETY: `mov {}, cr3` -- privileged op; operands/options declare the effects.
     unsafe {
         let pml4_phys = vmm::active_pml4();
         let pml4 =

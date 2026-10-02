@@ -12156,6 +12156,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w16_hostbridge_regression", /* Re-aim (w16-hostbridge-regression): this lane's pin mod admitted sorted */
         "r_w16_intx_isr", /* Re-aim (w16-intx-isr): this lane's pin mod admitted sorted */
         "r_w16_nohz_broadcast", /* Re-aim (w16-nohz-broadcast): this lane's pin mod admitted sorted */
+        "r_w16_unsafe_docs", /* Re-aim (w16-unsafe-docs): this lane's pin mod admitted sorted */
         "r_w14_virtio_msix", /* Re-aim (w14-virtio-msix): lane pin mod admitted sorted */
         "r_w14_virtio_blk_e2e", /* Re-aim (w14-virtio-blk-e2e): lane pin mod admitted sorted */
         "r_w1_dma_unmap_tcg", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-dma-unmap-tcg): this lane's pin mod admitted sorted */
@@ -12908,6 +12909,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w16-intx-isr-rev |", /* Re-aim (rev-w16-intx-isr): review ledger row admitted sorted */
         "| w16-nohz-broadcast |", /* Re-aim (w16-nohz-broadcast): this lane's ledger row admitted sorted */
         "| w16-nohz-broadcast-rev |", /* Re-aim (rev-w16-nohz-broadcast): review ledger row admitted sorted */
+        "| w16-unsafe-docs |", /* Re-aim (w16-unsafe-docs): this lane's ledger row admitted sorted */
         "| w14-virtio-msix |", /* Re-aim (w14-virtio-msix): lane ledger row admitted sorted */
         "| w14-virtio-msix-rev |", /* Re-aim (rev-w14-virtio-msix): review ledger row admitted sorted */
         "| w14-virtio-blk-e2e |", /* Re-aim (w14-virtio-blk-e2e): lane ledger row admitted sorted */
@@ -17846,3 +17848,20 @@ pub mod r_audit_merge15_w1;
 // kernel/logs/solo-integration/corr-w16-intx-isr.cmd.txt.
 // successor_admits hatch. /* Re-aim (corr-w16-intx-isr):
 pub mod r_corr_w16_intx_isr;
+// `r_w16_unsafe_docs` -- lane w16-unsafe-docs: closes REVISAO1's
+// **m-3** debt class, the unsystematized SAFETY-comment inventory
+// over `kernel/src`'s unsafe surface. 680 keyword-position sites
+// (578 `unsafe {}` + 71 `unsafe fn` + 8 `unsafe extern "C" fn` +
+// 3 `unsafe extern "C" {}` + 1 `unsafe impl` + 19 `#[unsafe(...)]`
+// attrs); 635 documented at HEAD (68 pre-existing + 567 covered by
+// this lane's 559 `// SAFETY:` comment lines, each naming a
+// mechanically derivable adjacent guard), 45 DEFERRED across six
+// files where the invariant needs author knowledge. Zero mechanism
+// bytes -- comment lines only. Pin file
+// kernel/tests/r01a-host/src/r_w16_unsafe_docs.rs; lane doc
+// docs/tracku/W16_UNSAFE_DOCS.md; sidecar
+// kernel/logs/solo-integration/w16-unsafe-docs.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w16-unsafe-docs):
+// this lane's END decl */
+pub mod r_w16_unsafe_docs;

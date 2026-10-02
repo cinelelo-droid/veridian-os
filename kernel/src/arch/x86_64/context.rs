@@ -54,6 +54,7 @@ impl SwitchContext {
         let frame_size = 7 * 8; // 6 callee-saved + 1 return address
         let rsp = stack_top - frame_size;
 
+        // SAFETY: `rsp` = `stack_top` - `frame_size` bounds the writes inside the caller's stack window.
         unsafe {
             let stack = rsp as *mut u64;
             *stack.add(0) = 0; // rbx
@@ -112,6 +113,7 @@ impl SwitchContext {
         let frame_size = 15 * 8;
         let rsp = stack_top - frame_size;
 
+        // SAFETY: `rsp` = `stack_top` - `frame_size` bounds the writes inside the caller's stack window.
         unsafe {
             let stack = rsp as *mut u64;
             // Switch frame (popped by switch_to)
@@ -146,6 +148,7 @@ impl SwitchContext {
     }
 }
 
+// SAFETY: naked asm routine -- the asm body is the entire function; register effects are explicit.
 #[unsafe(naked)]
 pub unsafe extern "C" fn new_user_thread_trampoline() {
     core::arch::naked_asm!(
@@ -199,6 +202,7 @@ pub unsafe extern "C" fn new_user_thread_trampoline() {
 /// entry will correctly swap it with KERNEL_GS_BASE (which holds `&CPU_LOCAL`).
 /// We do NOT use `swapgs` here because that would move `&CPU_LOCAL` out of
 /// KERNEL_GS_BASE, breaking the first syscall entry.
+// SAFETY: naked asm routine -- the asm body is the entire function; register effects are explicit.
 #[unsafe(naked)]
 pub unsafe extern "C" fn user_mode_trampoline() {
     core::arch::naked_asm!(
@@ -213,6 +217,7 @@ pub unsafe extern "C" fn user_mode_trampoline() {
     );
 }
 
+// SAFETY: naked asm routine -- the asm body is the entire function; register effects are explicit.
 #[unsafe(naked)]
 pub unsafe extern "C" fn fastpath_resume_trampoline() {
     core::arch::naked_asm!(
@@ -320,10 +325,12 @@ pub unsafe extern "C" fn switch_to(old: *mut SwitchContext, new: *const SwitchCo
 }
 
 /// Initialize FPU control registers for the current core.
+// SAFETY: contract -- ring-0 FPU bring-up; privileged reg ops declared inline.
 pub unsafe fn init_fpu() {
     let mut cr0: u64;
     let mut cr4: u64;
 
+    // SAFETY: `mov {}, cr0` -- privileged op; operands/options declare the effects.
     unsafe {
         // Read CR0
         core::arch::asm!("mov {}, cr0", out(reg) cr0);
@@ -368,7 +375,9 @@ pub unsafe fn init_fpu() {
 }
 
 #[inline]
+// SAFETY: contract -- reads CR4/CPUID under the feature probes in the body.
 unsafe fn xsave_enabled_mask() -> Option<u64> {
+    // SAFETY: `mov {}, cr4` -- privileged op; operands/options declare the effects.
     unsafe {
         let res = core::arch::x86_64::__cpuid(1);
         let xsave_supported = (res.ecx & (1 << 26)) != 0;
@@ -388,7 +397,9 @@ unsafe fn xsave_enabled_mask() -> Option<u64> {
 
 /// Save FPU state to buffer.
 #[inline]
+// SAFETY: contract -- `state` names a live FpuState save area under the FPU gate.
 pub unsafe fn fpu_save(state: &mut FpuState) {
+    // SAFETY: `xsave64 [{}]` -- privileged op; operands/options declare the effects.
     unsafe {
         if let Some(mask) = xsave_enabled_mask() {
             core::arch::asm!(
@@ -405,7 +416,9 @@ pub unsafe fn fpu_save(state: &mut FpuState) {
 
 /// Restore FPU state from buffer.
 #[inline]
+// SAFETY: contract -- `state` names a live FpuState save area under the FPU gate.
 pub unsafe fn fpu_restore(state: &FpuState) {
+    // SAFETY: `xrstor64 [{}]` -- privileged op; operands/options declare the effects.
     unsafe {
         if let Some(mask) = xsave_enabled_mask() {
             core::arch::asm!(
@@ -423,6 +436,7 @@ pub unsafe fn fpu_restore(state: &FpuState) {
 /// Clear CR0.TS bit.
 #[inline]
 pub fn clear_ts() {
+    // SAFETY: `clts` -- privileged op; operands/options declare the effects.
     unsafe {
         core::arch::asm!("clts", options(nomem, nostack));
     }
@@ -434,6 +448,7 @@ pub fn clear_ts() {
 /// is not claimed.
 #[inline]
 pub fn set_ts() {
+    // SAFETY: `mov rax, cr0` -- privileged op; operands/options declare the effects.
     unsafe {
         core::arch::asm!(
             "mov rax, cr0",

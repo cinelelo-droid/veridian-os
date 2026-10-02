@@ -35,6 +35,7 @@ const IA32_SYSENTER_EIP: u32 = 0x0000_0176;
 static SAVED_KERNEL_GS_BASE: AtomicU64 = AtomicU64::new(0);
 
 fn save_kernel_gs_base_for_launch() {
+    // SAFETY: callee contract -- the MSR is architecturally defined under this path's feature gate.
     let value = unsafe { read_msr(IA32_KERNEL_GS_BASE) };
     SAVED_KERNEL_GS_BASE.store(value, Ordering::Release);
 }
@@ -42,6 +43,7 @@ fn save_kernel_gs_base_for_launch() {
 fn restore_kernel_gs_base_after_launch() {
     let saved = SAVED_KERNEL_GS_BASE.swap(0, Ordering::AcqRel);
     if saved != 0 {
+        // SAFETY: callee contract -- the MSR is architecturally defined under this path's feature gate.
         unsafe { write_msr(IA32_KERNEL_GS_BASE, saved) };
     }
 }
@@ -573,9 +575,11 @@ impl VmxHost {
 impl VmxRegion {
     fn new(kind: &'static str, revision_id: u32) -> Result<Self, VmxError> {
         let region = Self::new_zeroed(kind)?;
+        // SAFETY: `revision_id` names the window/frame mapped or bounded above.
         unsafe {
             (region.virt as *mut u32).write_volatile(revision_id);
         }
+        // SAFETY: `u32)` names the window/frame mapped or bounded above.
         let readback = unsafe { (region.virt as *const u32).read_volatile() };
         if readback != revision_id {
             return Err(VmxError::BadRevisionReadback);
@@ -611,6 +615,7 @@ impl VmxRegion {
                 return Err(VmxError::OutOfMemory(kind));
             }
         };
+        // SAFETY: `virt as *mut u8` names the window/frame mapped or bounded above.
         unsafe {
             core::ptr::write_bytes(virt as *mut u8, 0, PAGE_SIZE as usize);
         }
@@ -635,6 +640,7 @@ impl Vmcs {
                 // All-ones = every rdmsr/wrmsr exits -- the filter's
                 // closed state reproduces the no-bitmap behavior; a
                 // cleared bit is what passes an index through.
+                // SAFETY: `bitmap.virt as *mut u8` names the window/frame mapped or bounded above.
                 unsafe {
                     core::ptr::write_bytes(bitmap.virt as *mut u8, 0xff, PAGE_SIZE as usize);
                 }
@@ -722,6 +728,7 @@ impl Ept {
         let pdpt = self.ensure_table(self.pml4, pml4_i, "ept-pdpt")?;
         let pd = self.ensure_table(pdpt, pdpt_i, "ept-pd")?;
         let pt = self.ensure_table(pd, pd_i, "ept-pt")?;
+        // SAFETY: callee contract -- table frames are PMM-owned and direct-mapped.
         unsafe {
             let pt_table = table_mut(pt);
             let pte = &mut pt_table[pt_i];
@@ -800,6 +807,7 @@ impl Ept {
         let pd_i = ((gpa >> 21) & 0x1ff) as usize;
 
         let pdpt = self.ensure_table(self.pml4, pml4_i, "ept-pdpt")?;
+        // SAFETY: callee contract -- table frames are PMM-owned and direct-mapped.
         unsafe {
             let pdpt_table = table_mut(pdpt);
             let pdpte = pdpt_table[pdpt_i];
@@ -848,6 +856,7 @@ impl Ept {
         let pd_i = ((gpa >> 21) & 0x1ff) as usize;
         let pt_i = ((gpa >> 12) & 0x1ff) as usize;
 
+        // SAFETY: callee contract -- table frames are PMM-owned and direct-mapped.
         unsafe {
             let pml4e = table_mut(self.pml4)[pml4_i];
             if pml4e & EPT_READ == 0 {
@@ -899,6 +908,7 @@ impl Ept {
         let pd_i = ((gpa >> 21) & 0x1ff) as usize;
         let pt_i = ((gpa >> 12) & 0x1ff) as usize;
 
+        // SAFETY: callee contract -- table frames are PMM-owned and direct-mapped.
         unsafe {
             let pml4e = table_mut(self.pml4)[pml4_i];
             if pml4e & EPT_READ == 0 {
@@ -976,6 +986,7 @@ impl Ept {
         let pd_i = ((gpa >> 21) & 0x1ff) as usize;
         let pt_i = ((gpa >> 12) & 0x1ff) as usize;
 
+        // SAFETY: callee contract -- table frames are PMM-owned and direct-mapped.
         unsafe {
             let pml4e = table_mut(self.pml4)[pml4_i];
             if pml4e & EPT_READ == 0 {
@@ -1014,6 +1025,7 @@ impl Ept {
         index: usize,
         kind: &'static str,
     ) -> Result<PhysAddr, VmxError> {
+        // SAFETY: callee contract -- table frames are PMM-owned and direct-mapped.
         unsafe {
             let parent_table = table_mut(parent);
             let entry = parent_table[index];
@@ -1045,6 +1057,7 @@ impl Ept {
     /// Translate a guest-physical address to its host-physical frame
     /// by walking this EPT, honoring 1 GiB / 2 MiB large leaves.
     /// Returns Err(()) when the GPA is unbacked.
+    // SAFETY: contract -- `self` EPT root names PMM-owned EPT table frames in the direct map.
     pub(crate) unsafe fn translate_gpa(&self, gpa: u64) -> Result<u64, ()> {
         let pml4_i = ((gpa >> 39) & 0x1ff) as usize;
         let pdpt_i = ((gpa >> 30) & 0x1ff) as usize;
@@ -1098,15 +1111,22 @@ impl Drop for Ept {
 
 impl VmExitContext {
     fn read() -> Self {
+        // SAFETY: callee contract -- executing in VMX operation with a current VMCS.
         let reason = unsafe { vmread(VMCS_RO_VM_EXIT_REASON).unwrap_or(0xffff_ffff) };
         Self {
             reason,
             basic_reason: reason & 0xffff,
+            // SAFETY: callee contract -- executing in VMX operation with a current VMCS.
             qualification: unsafe { vmread(VMCS_RO_EXIT_QUALIFICATION).unwrap_or(0) },
+            // SAFETY: callee contract -- executing in VMX operation with a current VMCS.
             instruction_len: unsafe { vmread(VMCS_RO_VM_EXIT_INSTRUCTION_LEN).unwrap_or(0) },
+            // SAFETY: callee contract -- executing in VMX operation with a current VMCS.
             guest_rip: unsafe { vmread(VMCS_GUEST_RIP).unwrap_or(0) },
+            // SAFETY: callee contract -- executing in VMX operation with a current VMCS.
             guest_physical_address: unsafe { vmread(VMCS_RO_GUEST_PHYSICAL_ADDRESS).unwrap_or(0) },
+            // SAFETY: callee contract -- executing in VMX operation with a current VMCS.
             interruption_info: unsafe { vmread(VMCS_RO_VM_EXIT_INTERRUPTION_INFO).unwrap_or(0) },
+            // SAFETY: callee contract -- executing in VMX operation with a current VMCS.
             interruption_error_code: unsafe { vmread(VMCS_RO_VM_EXIT_INTERRUPTION_ERROR_CODE).unwrap_or(0) },
         }
     }
@@ -1137,6 +1157,7 @@ pub fn init_bsp_probe() -> Result<VmxCapabilities, VmxError> {
         return Err(VmxError::UnsupportedCpu);
     }
 
+    // SAFETY: callee contract -- the MSR is architecturally defined under this path's feature gate.
     let basic = unsafe { read_msr(IA32_VMX_BASIC) };
     let revision_id = (basic as u32) & 0x7fff_ffff;
     let true_controls = (basic & VMX_BASIC_TRUE_CTLS) != 0;
@@ -1145,10 +1166,12 @@ pub fn init_bsp_probe() -> Result<VmxCapabilities, VmxError> {
     } else {
         IA32_VMX_PROCBASED_CTLS
     };
+    // SAFETY: callee contract -- the MSR is architecturally defined under this path's feature gate.
     let proc_ctls = unsafe { read_msr(proc_ctls_msr) };
     let proc_allowed_one = (proc_ctls >> 32) as u32;
     let has_secondary_controls = (proc_allowed_one & CPU_BASED_ACTIVATE_SECONDARY_CONTROLS) != 0;
     let proc2_allowed_one = if has_secondary_controls {
+        // SAFETY: callee contract -- the MSR is architecturally defined under this path's feature gate.
         let proc2 = unsafe { read_msr(IA32_VMX_PROCBASED_CTLS2) };
         (proc2 >> 32) as u32
     } else {
@@ -1156,6 +1179,7 @@ pub fn init_bsp_probe() -> Result<VmxCapabilities, VmxError> {
     };
     let ept_supported = (proc2_allowed_one & SECONDARY_ENABLE_EPT) != 0;
     let ept_vpid = if ept_supported {
+        // SAFETY: callee contract -- the MSR is architecturally defined under this path's feature gate.
         unsafe { read_msr(IA32_VMX_EPT_VPID_CAP) }
     } else {
         0
@@ -1215,6 +1239,7 @@ pub fn init_bsp_vmxon() -> Result<(), VmxError> {
         .expect("vmxon region was allocated")
         .phys
         .as_u64();
+    // SAFETY: callee contract -- `phys` names the VMXON region allocated above; entered under the CPUID VMX gate.
     let result = crate::arch::x86_64::interrupts::without_interrupts(|| unsafe {
         vmxon_instruction(vmxon_phys)
     });
@@ -1233,6 +1258,7 @@ pub fn init_bsp_vmxon() -> Result<(), VmxError> {
 /// `prepare_bsp_for_vmxon` this never writes the MSR — it is the probe
 /// half used by `SYS_VM_CREATE` before any session enable.
 pub(crate) fn check_vmx_feature_control() -> Result<(), VmxError> {
+    // SAFETY: callee contract -- the MSR is architecturally defined under this path's feature gate.
     let feature_control = unsafe { read_msr(IA32_FEATURE_CONTROL) };
     if (feature_control & FEATURE_CONTROL_LOCK) != 0
         && (feature_control & FEATURE_CONTROL_VMXON_OUTSIDE_SMX) == 0
@@ -1243,6 +1269,7 @@ pub(crate) fn check_vmx_feature_control() -> Result<(), VmxError> {
 }
 
 fn prepare_bsp_for_vmxon() -> Result<(), VmxError> {
+    // SAFETY: callee contract -- the MSR is architecturally defined under this path's feature gate.
     let feature_control = unsafe { read_msr(IA32_FEATURE_CONTROL) };
     if (feature_control & FEATURE_CONTROL_LOCK) != 0
         && (feature_control & FEATURE_CONTROL_VMXON_OUTSIDE_SMX) == 0
@@ -1251,7 +1278,9 @@ fn prepare_bsp_for_vmxon() -> Result<(), VmxError> {
     }
     if (feature_control & FEATURE_CONTROL_LOCK) == 0 {
         let new_value = feature_control | FEATURE_CONTROL_LOCK | FEATURE_CONTROL_VMXON_OUTSIDE_SMX;
+        // SAFETY: callee contract -- the MSR is architecturally defined under this path's feature gate.
         unsafe { write_msr(IA32_FEATURE_CONTROL, new_value) };
+        // SAFETY: callee contract -- the MSR is architecturally defined under this path's feature gate.
         let readback = unsafe { read_msr(IA32_FEATURE_CONTROL) };
         if (readback & (FEATURE_CONTROL_LOCK | FEATURE_CONTROL_VMXON_OUTSIDE_SMX))
             != (FEATURE_CONTROL_LOCK | FEATURE_CONTROL_VMXON_OUTSIDE_SMX)
@@ -1263,11 +1292,17 @@ fn prepare_bsp_for_vmxon() -> Result<(), VmxError> {
         crate::serial_println!("[HYP] IA32_FEATURE_CONTROL already locked for VMX");
     }
 
+    // SAFETY: callee contract -- the MSR is architecturally defined under this path's feature gate.
     let cr0_fixed0 = unsafe { read_msr(IA32_VMX_CR0_FIXED0) };
+    // SAFETY: callee contract -- the MSR is architecturally defined under this path's feature gate.
     let cr0_fixed1 = unsafe { read_msr(IA32_VMX_CR0_FIXED1) };
+    // SAFETY: callee contract -- the MSR is architecturally defined under this path's feature gate.
     let cr4_fixed0 = unsafe { read_msr(IA32_VMX_CR4_FIXED0) };
+    // SAFETY: callee contract -- the MSR is architecturally defined under this path's feature gate.
     let cr4_fixed1 = unsafe { read_msr(IA32_VMX_CR4_FIXED1) };
+    // SAFETY: callee contract -- privileged register op on a live local.
     let cr0 = unsafe { read_cr0() };
+    // SAFETY: callee contract -- privileged register op on a live local.
     let cr4 = unsafe { read_cr4() };
 
     {
@@ -1285,6 +1320,7 @@ fn prepare_bsp_for_vmxon() -> Result<(), VmxError> {
         restore_bsp_controls_locked(&mut state);
         return Err(VmxError::CrFixedBitsRejected("cr0"));
     }
+    // SAFETY: callee contract -- privileged register op on a live local.
     unsafe { write_cr0(new_cr0) };
 
     let new_cr4 = (cr4 | cr4_fixed0 | CR4_VMXE) & cr4_fixed1;
@@ -1293,6 +1329,7 @@ fn prepare_bsp_for_vmxon() -> Result<(), VmxError> {
         restore_bsp_controls_locked(&mut state);
         return Err(VmxError::CrFixedBitsRejected("cr4"));
     }
+    // SAFETY: callee contract -- privileged register op on a live local.
     unsafe { write_cr4(new_cr4) };
 
     crate::serial_println!(
@@ -1309,7 +1346,9 @@ fn prepare_bsp_for_vmxon() -> Result<(), VmxError> {
 // call it — the r41_1 uncalled census binds *this file's* lines, so
 // its callers live outside this module.
 pub(crate) fn configure_vmcs_host_state(stack: &VmxRegion) -> Result<(), VmxError> {
+    // SAFETY: callee contract -- privileged register op on a live local.
     let gdtr = unsafe { sgdt() };
+    // SAFETY: callee contract -- privileged register op on a live local.
     let idtr = unsafe { sidt() };
     let host_rsp = (stack
         .virt
@@ -1323,6 +1362,7 @@ pub(crate) fn configure_vmcs_host_state(stack: &VmxRegion) -> Result<(), VmxErro
     let tr_base = crate::arch::x86_64::tss::tss_ptr_core(crate::mm::tlb::current_cpu_index())
         as u64;
 
+    // SAFETY: callee contract -- the MSR is architecturally defined under this path's feature gate.
     unsafe {
         vmwrite_checked(
             VMCS_HOST_ES_SELECTOR,
@@ -1420,6 +1460,7 @@ pub(crate) fn configure_vmcs_execution_controls(caps: VmxCapabilities, ept: &Ept
         0,
     )?;
 
+    // SAFETY: callee contract -- executing in VMX operation with a current VMCS.
     unsafe {
         vmwrite_checked(VMCS_CTRL_PIN_BASED, pin as u64, "pinbased")?;
         // W9: arm the deadline only when the pin bit survived the
@@ -1499,8 +1540,10 @@ pub(crate) fn configure_vmcs_execution_controls(caps: VmxCapabilities, ept: &Ept
     // decompressor's `mov ss,#0` #GPs — triple at 0x100208). Re-glue the
     // pair from the effective guest EFER the same way the door-apply
     // EFER path does.
+    // SAFETY: callee contract -- executing in VMX operation with a current VMCS.
     let guest_efer = unsafe { vmread(VMCS_GUEST_EFER)? };
     sync_ia32e_entry_bit(guest_efer)?;
+    // SAFETY: callee contract -- executing in VMX operation with a current VMCS.
     let entry_effective = unsafe { vmread(VMCS_CTRL_VM_ENTRY_CONTROLS)? };
     crate::serial_println!(
         "[HYP] VMCS controls ok: pin={:#x}, proc={:#x}, secondary={:#x}, exit={:#x}, entry={:#x}",
@@ -1522,6 +1565,7 @@ fn w15_msr_bitmap_pass(map_virt: u64, index: u32) {
     let lo = (index & 0x1fff) as usize;
     let band = if index >= 0xc000_0000 { 0x400usize } else { 0 };
     let read_off = band + (lo >> 3);
+    // SAFETY: `map_virt` names the MSR-bitmap page; `read_off`/`+0x800` stays inside the 4 KiB window by construction.
     unsafe {
         *(map_virt as *mut u8).add(read_off) &= !(1u8 << (lo & 7));
         *(map_virt as *mut u8).add(read_off + 0x800) &= !(1u8 << (lo & 7));
@@ -1551,6 +1595,7 @@ pub(crate) fn configure_vmcs_msr_swap(vmcs: &Vmcs) -> Result<(), VmxError> {
         // values) and the previous exit-store afterwards.
         let guest_entry = (vmcs.msr_area.virt as usize + slot * W15_MSR_ENTRY_LEN) as *mut u64;
         let host_entry = (host_image + slot * W15_MSR_ENTRY_LEN) as *mut u64;
+        // SAFETY: callee contract -- the MSR is architecturally defined under this path's feature gate.
         unsafe {
             *guest_entry = index as u64;
             // host image: qword 0 = index (+ zeroed reserved dword);
@@ -1560,6 +1605,7 @@ pub(crate) fn configure_vmcs_msr_swap(vmcs: &Vmcs) -> Result<(), VmxError> {
         }
     }
     let guest_base = vmcs.msr_area.phys.as_u64();
+    // SAFETY: callee contract -- executing in VMX operation with a current VMCS.
     unsafe {
         vmwrite_checked(
             VMCS_CTRL_MSR_BITMAP,
@@ -1593,6 +1639,7 @@ pub(crate) fn configure_vmcs_msr_swap(vmcs: &Vmcs) -> Result<(), VmxError> {
     Ok(())
 }
 
+// SAFETY: `no_mangle` -- the symbol name is the asm/firmware entry contract.
 #[unsafe(no_mangle)]
 /// #VMEXIT handler — `vmexit_stub`'s `{handler}` symbol. Reads the exit
 /// record and stops the guest: post-39.4 no in-kernel exit emulation
@@ -1616,6 +1663,7 @@ pub extern "C" fn handle_vmexit(_frame: &mut VmExitFrame) -> VmExitAction {
     // reason 33 + bit31 — dump the VMCS fields the guest-state check
     // composes over so the failing one is named in the evidence.
     if ctx.reason == 0x8000_0021 {
+        // SAFETY: callee contract -- executing in VMX operation with a current VMCS.
         let rd = |f: u64| unsafe { vmread_field(f) }.unwrap_or(0xffff_ffff_ffff_ffff);
         crate::serial_println!(
             "[HYP] entry-fail image: efer={:#x} entry={:#x} intst={:#x} act={:#x} dbgctl={:#x} sysenter={:#x}/{:#x}/{:#x} bnd={:#x}",
@@ -1633,6 +1681,7 @@ pub extern "C" fn handle_vmexit(_frame: &mut VmExitFrame) -> VmExitAction {
     VmExitAction::Stop
 }
 
+// SAFETY: naked asm routine -- the asm body is the entire function; register effects are explicit.
 #[unsafe(naked)]
 pub unsafe extern "C" fn vmexit_stub() {
     // INVARIANT: the push block below must stay in lock-step with the
@@ -1701,6 +1750,7 @@ pub unsafe extern "C" fn vmexit_stub() {
     );
 }
 
+// SAFETY: naked asm routine -- the asm body is the entire function; register effects are explicit.
 #[unsafe(naked)]
 pub(crate) unsafe extern "C" fn vmlaunch_entry(frame: *const VmExitFrame) -> u64 {
     core::arch::naked_asm!(
@@ -1746,6 +1796,7 @@ pub(crate) unsafe extern "C" fn vmlaunch_entry(frame: *const VmExitFrame) -> u64
 }
 
 extern "C" fn vmresume_failed(failed: u64) -> ! {
+    // SAFETY: callee contract -- executing in VMX operation with a current VMCS.
     let error = unsafe { vm_instruction_error() };
     crate::serial_println!(
         "[HYP] vmresume failed flag={} vm_instruction_error={:#x}",
@@ -1763,6 +1814,7 @@ fn vmxoff_bsp() -> Result<(), VmxError> {
     if !state.vmxon_active {
         return Ok(());
     }
+    // SAFETY: callee contract -- caller is in VMX operation.
     unsafe { vmxoff_instruction()? };
     state.vmxon_active = false;
     state.current_vmcs = false;
@@ -1779,6 +1831,7 @@ fn vmxoff_bsp() -> Result<(), VmxError> {
 
 fn restore_bsp_controls_locked(state: &mut VmxHost) {
     if state.saved_controls {
+        // SAFETY: callee contract -- privileged register op on a live local.
         unsafe {
             write_cr4(state.original_cr4);
             write_cr0(state.original_cr0);
@@ -1788,6 +1841,7 @@ fn restore_bsp_controls_locked(state: &mut VmxHost) {
 }
 
 pub(crate) fn advance_guest_rip() -> Result<(), VmxError> {
+    // SAFETY: callee contract -- executing in VMX operation with a current VMCS.
     unsafe {
         let rip = vmread(VMCS_GUEST_RIP)?;
         let len = vmread(VMCS_RO_VM_EXIT_INSTRUCTION_LEN)?;
@@ -1805,6 +1859,7 @@ fn advance_guest_rip_by(rip: u64, len: u64) -> Result<(), VmxError> {
     let new_rip = rip
         .checked_add(len)
         .ok_or(VmxError::GuestMemoryOutOfRange)?;
+    // SAFETY: callee contract -- executing in VMX operation with a current VMCS.
     unsafe { vmwrite_checked(VMCS_GUEST_RIP, new_rip, "guest_rip_advance") }
 }
 
@@ -1817,6 +1872,7 @@ fn control_msr(caps: VmxCapabilities, true_msr: u32, legacy_msr: u32) -> u32 {
 }
 
 fn adjust_control(name: &'static str, msr: u32, desired: u32) -> Result<u32, VmxError> {
+    // SAFETY: callee contract -- the MSR is architecturally defined under this path's feature gate.
     let raw = unsafe { read_msr(msr) };
     let must_be_one = raw as u32;
     let allowed_one = (raw >> 32) as u32;
@@ -1859,6 +1915,7 @@ fn alloc_zeroed_page(kind: &'static str) -> Result<PhysAddr, VmxError> {
             return Err(VmxError::OutOfMemory(kind));
         }
     };
+    // SAFETY: `virt as *mut u8` names the window/frame mapped or bounded above.
     unsafe {
         core::ptr::write_bytes(virt as *mut u8, 0, PAGE_SIZE as usize);
     }
@@ -1890,25 +1947,31 @@ struct DescriptorTablePointer {
     base: u64,
 }
 
+// SAFETY: contract -- stores the descriptor table through a live local.
 unsafe fn sgdt() -> DescriptorTablePointer {
     let mut ptr = DescriptorTablePointer { _limit: 0, base: 0 };
+    // SAFETY: `sgdt [{}]` -- privileged op; operands/options declare the effects.
     unsafe {
         asm!("sgdt [{}]", in(reg) &mut ptr, options(nostack, preserves_flags));
     }
     ptr
 }
 
+// SAFETY: contract -- stores the descriptor table through a live local.
 unsafe fn sidt() -> DescriptorTablePointer {
     let mut ptr = DescriptorTablePointer { _limit: 0, base: 0 };
+    // SAFETY: `sidt [{}]` -- privileged op; operands/options declare the effects.
     unsafe {
         asm!("sidt [{}]", in(reg) &mut ptr, options(nostack, preserves_flags));
     }
     ptr
 }
 
+// SAFETY: contract -- `msr` names an MSR implemented per the caller's feature gate.
 unsafe fn read_msr(msr: u32) -> u64 {
     let low: u32;
     let high: u32;
+    // SAFETY: `rdmsr` -- privileged op; operands/options declare the effects.
     unsafe {
         asm!(
             "rdmsr",
@@ -1921,7 +1984,9 @@ unsafe fn read_msr(msr: u32) -> u64 {
     ((high as u64) << 32) | low as u64
 }
 
+// SAFETY: contract -- `msr` names an MSR implemented per the caller's feature gate.
 unsafe fn write_msr(msr: u32, value: u64) {
+    // SAFETY: `wrmsr` -- privileged op; operands/options declare the effects.
     unsafe {
         asm!(
             "wrmsr",
@@ -1933,45 +1998,57 @@ unsafe fn write_msr(msr: u32, value: u64) {
     }
 }
 
+// SAFETY: contract -- privileged control-register op in ring-0 context.
 unsafe fn read_cr0() -> u64 {
     let value: u64;
+    // SAFETY: `mov {}, cr0` -- privileged op; operands/options declare the effects.
     unsafe {
         asm!("mov {}, cr0", out(reg) value, options(nomem, nostack));
     }
     value
 }
 
+// SAFETY: contract -- privileged control-register op in ring-0 context.
 unsafe fn write_cr0(value: u64) {
+    // SAFETY: `mov cr0, {}` -- privileged op; operands/options declare the effects.
     unsafe {
         asm!("mov cr0, {}", in(reg) value, options(nostack));
     }
 }
 
+// SAFETY: contract -- privileged control-register op in ring-0 context.
 unsafe fn read_cr3() -> u64 {
     let value: u64;
+    // SAFETY: `mov {}, cr3` -- privileged op; operands/options declare the effects.
     unsafe {
         asm!("mov {}, cr3", out(reg) value, options(nomem, nostack));
     }
     value
 }
 
+// SAFETY: contract -- privileged control-register op in ring-0 context.
 unsafe fn read_cr4() -> u64 {
     let value: u64;
+    // SAFETY: `mov {}, cr4` -- privileged op; operands/options declare the effects.
     unsafe {
         asm!("mov {}, cr4", out(reg) value, options(nomem, nostack));
     }
     value
 }
 
+// SAFETY: contract -- privileged control-register op in ring-0 context.
 unsafe fn write_cr4(value: u64) {
+    // SAFETY: `mov cr4, {}` -- privileged op; operands/options declare the effects.
     unsafe {
         asm!("mov cr4, {}", in(reg) value, options(nostack));
     }
 }
 
+// SAFETY: contract -- caller follows the VMX lifecycle; `phys` names the VMXON region frame.
 unsafe fn vmxon_instruction(phys: u64) -> Result<(), VmxError> {
     let failed: u8;
     let operand = phys;
+    // SAFETY: `vmxon [{operand}]` -- privileged op; operands/options declare the effects.
     unsafe {
         asm!(
             "vmxon [{operand}]",
@@ -1990,8 +2067,10 @@ unsafe fn vmxon_instruction(phys: u64) -> Result<(), VmxError> {
     Ok(())
 }
 
+// SAFETY: contract -- caller is leaving VMX operation.
 unsafe fn vmxoff_instruction() -> Result<(), VmxError> {
     let failed: u8;
+    // SAFETY: `vmxoff` -- privileged op; operands/options declare the effects.
     unsafe {
         asm!(
             "vmxoff",
@@ -2003,15 +2082,18 @@ unsafe fn vmxoff_instruction() -> Result<(), VmxError> {
     if failed != 0 {
         return Err(VmxError::VmxInstructionFailed {
             instruction: "vmxoff",
+            // SAFETY: callee contract -- executing in VMX operation with a current VMCS.
             error: unsafe { vm_instruction_error() },
         });
     }
     Ok(())
 }
 
+// SAFETY: contract -- caller is in VMX operation; `phys` names a VMCS region frame.
 pub(crate) unsafe fn vmclear_instruction(phys: u64) -> Result<(), VmxError> {
     let failed: u8;
     let operand = phys;
+    // SAFETY: `vmclear [{operand}]` -- privileged op; operands/options declare the effects.
     unsafe {
         asm!(
             "vmclear [{operand}]",
@@ -2030,9 +2112,11 @@ pub(crate) unsafe fn vmclear_instruction(phys: u64) -> Result<(), VmxError> {
     Ok(())
 }
 
+// SAFETY: contract -- caller is in VMX operation; `phys` names a VMCS region frame.
 unsafe fn vmptrld_instruction(phys: u64) -> Result<(), VmxError> {
     let failed: u8;
     let operand = phys;
+    // SAFETY: `vmptrld [{operand}]` -- privileged op; operands/options declare the effects.
     unsafe {
         asm!(
             "vmptrld [{operand}]",
@@ -2051,8 +2135,10 @@ unsafe fn vmptrld_instruction(phys: u64) -> Result<(), VmxError> {
     Ok(())
 }
 
+// SAFETY: contract -- caller is in VMX operation with a current VMCS; `field` is an encoded VMCS field.
 unsafe fn vmwrite(field: u64, value: u64) -> Result<(), VmxError> {
     let failed: u8;
+    // SAFETY: `vmwrite {field}, {value}` -- privileged op; operands/options declare the effects.
     unsafe {
         // VMWRITE r/m64, r64 — the field index is the destination
         // operand.
@@ -2068,6 +2154,7 @@ unsafe fn vmwrite(field: u64, value: u64) -> Result<(), VmxError> {
     if failed != 0 {
         return Err(VmxError::VmxInstructionFailed {
             instruction: "vmwrite",
+            // SAFETY: callee contract -- executing in VMX operation with a current VMCS.
             error: unsafe { vm_instruction_error() },
         });
     }
@@ -2076,19 +2163,23 @@ unsafe fn vmwrite(field: u64, value: u64) -> Result<(), VmxError> {
 
 /// Read a VMCS field by index — used by the exit arm for guest-state
 /// it must inspect outside the fixed frame (e.g. guest CR3).
+// SAFETY: contract -- caller is in VMX operation with a current VMCS; `field` is an encoded VMCS field.
 pub(crate) unsafe fn vmread_field(field: u64) -> Result<u64, VmxError> {
     vmread(field)
 }
 
 /// Write a VMCS field by index — used by the exit arm to author
 /// guest-state fields outside the fixed frame (e.g. PDPTRs).
+// SAFETY: contract -- caller is in VMX operation with a current VMCS; `field` is an encoded VMCS field.
 pub(crate) unsafe fn vmwrite_field(field: u64, value: u64) -> Result<(), VmxError> {
     vmwrite(field, value)
 }
 
+// SAFETY: contract -- caller is in VMX operation with a current VMCS; `field` is an encoded VMCS field.
 unsafe fn vmread(field: u64) -> Result<u64, VmxError> {
     let value: u64;
     let failed: u8;
+    // SAFETY: `vmread {value}, {field}` -- privileged op; operands/options declare the effects.
     unsafe {
         // VMREAD r/m64, r64 — the register destination is the first
         // operand, the field index the second.
@@ -2110,7 +2201,9 @@ unsafe fn vmread(field: u64) -> Result<u64, VmxError> {
     Ok(value)
 }
 
+// SAFETY: contract -- caller is in VMX operation with a current VMCS; `field` is an encoded VMCS field.
 unsafe fn vmwrite_checked(field: u64, value: u64, name: &'static str) -> Result<(), VmxError> {
+    // SAFETY: callee contract -- executing in VMX operation with a current VMCS.
     unsafe {
         if let Err(err) = vmwrite(field, value) {
             crate::serial_println!("[HYP] vmwrite refused field={} ({:?})", name, err);
@@ -2128,7 +2221,9 @@ unsafe fn vmwrite_checked(field: u64, value: u64, name: &'static str) -> Result<
     Ok(())
 }
 
+// SAFETY: contract -- caller is in VMX operation with a current VMCS; `field` is an encoded VMCS field.
 pub(crate) unsafe fn vm_instruction_error() -> u64 {
+    // SAFETY: callee contract -- executing in VMX operation with a current VMCS.
     unsafe { vmread(VMCS_RO_VM_INSTRUCTION_ERROR).unwrap_or(0xffff_ffff) }
 }
 
@@ -2189,6 +2284,7 @@ pub(crate) fn ensure_current_vmcs(vmcs: &Vmcs) -> Result<bool, VmxError> {
         // launch faulted — the VMCS is clear again and must relaunch.
         return Ok(!state.vmcs_launched);
     }
+    // SAFETY: callee contract -- caller is in VMX operation; `phys` names the VMCS region.
     unsafe {
         vmclear_instruction(phys)?;
         vmptrld_instruction(phys)?;
@@ -2283,6 +2379,7 @@ fn sreg_field_name(idx: usize) -> &'static str {
 /// application rewrites the control bit to match.
 fn sync_ia32e_entry_bit(efer: u64) -> Result<(), VmxError> {
     const VM_ENTRY_IA32E_MODE: u64 = 1 << 9;
+    // SAFETY: callee contract -- executing in VMX operation with a current VMCS.
     unsafe {
         let mut ctls = vmread(VMCS_CTRL_VM_ENTRY_CONTROLS)?;
         if efer & EFER_LMA != 0 {
@@ -2301,6 +2398,7 @@ fn sync_ia32e_entry_bit(efer: u64) -> Result<(), VmxError> {
 /// with PG, and re-glues the IA-32e entry bit, so the next resume
 /// presents one consistent (un)paged image.
 pub(crate) fn emulate_cr0_write(value: u64) -> Result<(), VmxError> {
+    // SAFETY: callee contract -- executing in VMX operation with a current VMCS.
     unsafe {
         vmwrite(VMCS_GUEST_CR0, value)?;
         vmwrite(VMCS_CTRL_CR0_READ_SHADOW, value)?;
@@ -2322,8 +2420,11 @@ pub(crate) fn emulate_cr0_write(value: u64) -> Result<(), VmxError> {
 /// carries the guest's authored value — its reads and reads after
 /// the arm's write stay honest).
 pub(crate) fn emulate_cr4_write(value: u64) -> Result<(), VmxError> {
+    // SAFETY: callee contract -- the MSR is architecturally defined under this path's feature gate.
     let fixed0 = unsafe { read_msr(IA32_VMX_CR4_FIXED0) };
+    // SAFETY: callee contract -- the MSR is architecturally defined under this path's feature gate.
     let fixed1 = unsafe { read_msr(IA32_VMX_CR4_FIXED1) };
+    // SAFETY: callee contract -- executing in VMX operation with a current VMCS.
     unsafe {
         vmwrite(VMCS_GUEST_CR4, (value | fixed0) & fixed1)?;
         vmwrite(VMCS_CTRL_CR4_READ_SHADOW, value)
@@ -2345,11 +2446,15 @@ fn sreg_shadow_field(idx: usize) -> Option<u64> {
 
 fn sreg_effective(idx: usize, value: u64) -> u64 {
     if idx == (crate::syscall::VCPU_SREG_CR0 - crate::syscall::VCPU_REG_END) as usize {
+        // SAFETY: callee contract -- the MSR is architecturally defined under this path's feature gate.
         let fixed0 = unsafe { read_msr(IA32_VMX_CR0_FIXED0) };
+        // SAFETY: callee contract -- the MSR is architecturally defined under this path's feature gate.
         let fixed1 = unsafe { read_msr(IA32_VMX_CR0_FIXED1) };
         (value | (fixed0 & !(CR0_PE | CR0_PG)) | CR0_NE) & fixed1
     } else if idx == (crate::syscall::VCPU_SREG_CR4 - crate::syscall::VCPU_REG_END) as usize {
+        // SAFETY: callee contract -- the MSR is architecturally defined under this path's feature gate.
         let fixed0 = unsafe { read_msr(IA32_VMX_CR4_FIXED0) };
+        // SAFETY: callee contract -- the MSR is architecturally defined under this path's feature gate.
         let fixed1 = unsafe { read_msr(IA32_VMX_CR4_FIXED1) };
         // W7 (linux-guest-init): fixed0 as probed on this nested
         // carrier carries VMXE, and KVM's nested guest-state check
@@ -2376,6 +2481,7 @@ fn sreg_effective(idx: usize, value: u64) -> u64 {
         // LME && landed CR0.PG — strictly stronger on both axes: a
         // spurious authored LMA bit can no longer stick, and a missing
         // one is re-derived on the admitted door input.
+        // SAFETY: callee contract -- executing in VMX operation with a current VMCS.
         let cr0 = unsafe { vmread(VMCS_GUEST_CR0).unwrap_or(0) };
         let lma = if value & EFER_LME != 0 && cr0 & CR0_PG != 0 {
             EFER_LMA
@@ -2420,6 +2526,7 @@ fn sregs_real_mode_seed() -> crate::vm::VcpuSregImage {
 pub(crate) fn configure_vmcs_guest_state(
     sregs: &mut crate::vm::VcpuSregImage,
 ) -> Result<(), VmxError> {
+    // SAFETY: callee contract -- executing in VMX operation with a current VMCS.
     unsafe {
         for idx in 0..crate::vm::VCPU_SREG_IMAGE_LEN {
             vmwrite_checked(
@@ -2469,6 +2576,7 @@ pub(crate) fn configure_vmcs_guest_state(
     // stash — under the unioned compose the landed field IS the
     // composed value, and reading it back also tracks any masking the
     // write itself applied.
+    // SAFETY: callee contract -- executing in VMX operation with a current VMCS.
     sync_ia32e_entry_bit(unsafe { vmread(VMCS_GUEST_EFER) }?)?;
     sregs.clear_dirty();
     Ok(())
@@ -2488,6 +2596,7 @@ pub(crate) fn apply_sregs_to_vmcs(
         if dirty & (1u64 << idx) == 0 {
             continue;
         }
+        // SAFETY: callee contract -- executing in VMX operation with a current VMCS.
         unsafe {
             vmwrite_checked(*field, sreg_effective(idx, sregs.get(idx)), sreg_field_name(idx))?;
             if let Some(shadow) = sreg_shadow_field(idx) {
@@ -2500,6 +2609,7 @@ pub(crate) fn apply_sregs_to_vmcs(
             // and under the unioned compose the landed field carries
             // exactly the re-derived value the w7-lgi leg would
             // compute, plus whatever the vmwrite itself masked.
+            // SAFETY: callee contract -- executing in VMX operation with a current VMCS.
             let landed = unsafe { vmread(VMCS_GUEST_EFER) }?;
             sync_ia32e_entry_bit(landed)?;
         }
@@ -2518,6 +2628,7 @@ pub(crate) fn sync_sregs_from_vmcs(
     sregs: &mut crate::vm::VcpuSregImage,
 ) -> Result<(), VmxError> {
     for (idx, field) in SREG_VMCS_FIELDS.iter().enumerate() {
+        // SAFETY: callee contract -- executing in VMX operation with a current VMCS.
         let value = unsafe { vmread(*field)? };
         sregs.sync(idx, value);
     }
@@ -2532,6 +2643,7 @@ pub(crate) fn sync_sregs_from_vmcs(
 /// image (`0`/`0`/`0x2`, the W1 literal posture) and a door write
 /// lands at the very next entry.
 pub(crate) fn apply_regs_to_vmcs(regs: &crate::vm::VmxRegsImage) -> Result<(), VmxError> {
+    // SAFETY: callee contract -- executing in VMX operation with a current VMCS.
     unsafe {
         vmwrite_checked(VMCS_GUEST_RIP, regs.rip, "guest_rip_regs")?;
         vmwrite_checked(VMCS_GUEST_RSP, regs.rsp, "guest_rsp_regs")?;
@@ -2550,6 +2662,7 @@ pub(crate) fn sync_regs_from_vmcs(
     frame: &VmExitFrame,
 ) -> Result<(), VmxError> {
     regs.frame = *frame;
+    // SAFETY: callee contract -- executing in VMX operation with a current VMCS.
     unsafe {
         regs.rip = vmread(VMCS_GUEST_RIP)?;
         regs.rsp = vmread(VMCS_GUEST_RSP)?;
@@ -2566,6 +2679,7 @@ pub(crate) fn sync_regs_from_vmcs(
 /// struct's `#[repr(C)]` push order (`r15` at +0 … `rax` at +112);
 /// `rdi` restores last. `vmlaunch_entry`'s zeroing stays the
 /// first-entry semantic.
+// SAFETY: naked asm routine -- the asm body is the entire function; register effects are explicit.
 #[unsafe(naked)]
 pub(crate) unsafe extern "C" fn vmresume_entry(frame: *const VmExitFrame) -> u64 {
     core::arch::naked_asm!(

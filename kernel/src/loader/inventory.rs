@@ -34,6 +34,7 @@ pub fn publish(vspace: &mut PageTableManager) {
         .as_u64()
         .checked_add(DIRECT_MAP_OFFSET)
         .expect("[INVENTORY] frame direct-map overflow") as *mut InventoryPage;
+    // SAFETY: `page_ptr` names the window/frame mapped or bounded above.
     unsafe {
         core::ptr::write(page_ptr, page);
     }

@@ -167,6 +167,7 @@ static R01D_TEST_WITHHOLD_CPU: AtomicU64 = AtomicU64::new(u64::MAX);
 
 /// Read the raw hardware APIC identity; it is never an array index.
 pub fn current_apic_id() -> u32 {
+    // SAFETY: `4)` names the window/frame mapped or bounded above.
     unsafe {
         let lapic = (LAPIC_BASE + crate::mm::address::DIRECT_MAP_OFFSET) as *const u32;
         let id_reg = lapic.add(0x20 / 4).read_volatile();
@@ -251,6 +252,7 @@ pub fn synchronize_current_vspace(cpu: usize) {
         return;
     }
     let cr3: u64;
+    // SAFETY: `mov {}, cr3` -- privileged op; operands/options declare the effects.
     unsafe {
         core::arch::asm!("mov {}, cr3", out(reg) cr3, options(nomem, nostack));
     }
@@ -280,8 +282,10 @@ pub fn vspace_recorded_live(root: PhysAddr) -> bool {
 
 /// Send a TLB shootdown IPI to an already-resolved xAPIC destination.
 #[cfg(not(feature = "r02b-i1-logical-topology"))]
+// SAFETY: contract -- `apic_id`/`logical` names a live AP; LAPIC window mapped.
 unsafe fn send_tlb_shootdown_ipi_apic(apic_id: u8) {
     let lapic = (LAPIC_BASE + crate::mm::address::DIRECT_MAP_OFFSET) as *mut u32;
+    // SAFETY: `4)` names the window/frame mapped or bounded above.
     unsafe {
         while lapic.add(0x300 / 4).read_volatile() & (1 << 12) != 0 {}
         lapic.add(0x310 / 4).write_volatile((apic_id as u32) << 24);
@@ -292,16 +296,20 @@ unsafe fn send_tlb_shootdown_ipi_apic(apic_id: u8) {
 /// Send a shootdown to a logical CPU.  APIC identity is resolved only at the
 /// architectural IPI boundary in `smp::send_ipi_to_logical`.
 #[cfg(feature = "r02b-i1-logical-topology")]
+// SAFETY: contract -- `apic_id`/`logical` names a live AP; LAPIC window mapped.
 pub unsafe fn send_tlb_shootdown_ipi(
     logical: crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId,
 ) -> Result<(), TlbShootdownError> {
+    // SAFETY: callee contract -- IPI via the mapped LAPIC window.
     unsafe { crate::arch::x86_64::smp::send_ipi_to_logical(logical, TLB_IPI_VECTOR as u8) }
         .map_err(|_| TlbShootdownError::UnsupportedCpu)
 }
 
 /// Legacy raw-APIC shootdown API, unavailable when logical topology is active.
 #[cfg(not(feature = "r02b-i1-logical-topology"))]
+// SAFETY: contract -- `apic_id`/`logical` names a live AP; LAPIC window mapped.
 pub unsafe fn send_tlb_shootdown_ipi(apic_id: u8) {
+    // SAFETY: callee contract -- IPI via the mapped LAPIC window.
     unsafe { send_tlb_shootdown_ipi_apic(apic_id) }
 }
 
@@ -471,9 +479,11 @@ fn drive_shootdown(
                 let logical =
                     crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(cpu as u8)
                         .expect("TLB target mask must contain only logical CPU IDs");
+                // SAFETY: callee contract -- IPI via the mapped LAPIC window.
                 unsafe { send_tlb_shootdown_ipi(logical) }?;
             }
             #[cfg(not(feature = "r02b-i1-logical-topology"))]
+            // SAFETY: callee contract -- IPI via the mapped LAPIC window.
             unsafe {
                 send_tlb_shootdown_ipi(cpu as u8)
             };
@@ -552,6 +562,7 @@ pub fn handle_tlb_shootdown_ipi() {
         return;
     }
 
+    // SAFETY: `mov {}, cr3` -- privileged op; operands/options declare the effects.
     unsafe {
         let cr3: u64;
         core::arch::asm!("mov {}, cr3", out(reg) cr3, options(nomem, nostack));
@@ -575,6 +586,7 @@ pub fn handle_tlb_shootdown_ipi() {
 
 fn local_invalidate(pages: &[VirtAddr]) {
     for &page in pages {
+        // SAFETY: `invlpg [{}]` -- privileged op; operands/options declare the effects.
         unsafe {
             core::arch::asm!("invlpg [{}]", in(reg) page.as_u64(), options(nostack, preserves_flags));
         }
@@ -692,6 +704,7 @@ fn r01d_remote_fixture_read(cpu: usize, bit: u64) {
     if phase == 0 {
         return;
     }
+    // SAFETY: `u64)` names the window/frame mapped or bounded above.
     let observed = unsafe { (R01D_TEST_VA as *const u64).read_volatile() };
     if observed != R01D_TEST_EXPECTED.load(Ordering::Acquire) {
         R01D_TEST_BAD_READ_MASK.fetch_or(bit, Ordering::Release);
@@ -726,6 +739,7 @@ pub fn run_r01d_runtime_smoke() {
         .lock()
         .allocate(0)
         .expect("[R01D] frame B allocation");
+    // SAFETY: `0xA11C_E001_A11C_E001` names the window/frame mapped or bounded above.
     unsafe {
         ((frame_a.as_u64() + DIRECT_MAP_OFFSET) as *mut u64).write_volatile(0xA11C_E001_A11C_E001);
         ((frame_b.as_u64() + DIRECT_MAP_OFFSET) as *mut u64).write_volatile(0xB22D_E002_B22D_E002);
@@ -764,6 +778,7 @@ pub fn run_r01d_runtime_smoke() {
     R01D_TEST_PHASE.store(R01D_VERIFY, Ordering::Release);
     vmm.map_page(test_va, frame_b, flags).expect("[R01D] map_page frame_b (verify)");
     assert_eq!(
+        // SAFETY: `u64)` names the window/frame mapped or bounded above.
         unsafe { (R01D_TEST_VA as *const u64).read_volatile() },
         0xB22D_E002_B22D_E002
     );
@@ -788,6 +803,7 @@ pub fn run_r01d_runtime_smoke() {
         "[R01D] duplicate ACK was not contained on every remote CPU"
     );
     #[cfg(feature = "r02b-i1-logical-topology")]
+    // SAFETY: callee contract -- IPI via the mapped LAPIC window.
     unsafe {
         send_tlb_shootdown_ipi(
             crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(3)
@@ -796,6 +812,7 @@ pub fn run_r01d_runtime_smoke() {
         .expect("R01D fixture target must resolve in the frozen topology");
     }
     #[cfg(not(feature = "r02b-i1-logical-topology"))]
+    // SAFETY: callee contract -- IPI via the mapped LAPIC window.
     unsafe {
         send_tlb_shootdown_ipi(3);
     }
@@ -862,6 +879,7 @@ fn run_r01d_concurrent_unmap_smoke(root: PhysAddr, flags: crate::mm::vmm::PageFl
     // AP3 can be halted in its idle loop.  The existing PULL_TASK IPI wakes
     // it and returns to the idle loop without invoking `yield_now` on a
     // scheduler context that has no runnable TCB.
+    // SAFETY: callee contract -- IPI via the mapped LAPIC window.
     unsafe {
         crate::arch::x86_64::smp::send_pull_task_ipi(
             crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(3)

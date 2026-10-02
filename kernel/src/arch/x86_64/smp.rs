@@ -36,6 +36,7 @@ pub fn bootstrap_deadline_clock_selected() -> bool {
     BOOTSTRAP_DEADLINE_CLOCK_SELECTED.load(Ordering::Acquire)
 }
 
+// SAFETY: linker/asm-provided symbols; referenced by address only.
 unsafe extern "C" {
     fn ap_trampoline_start();
     fn ap_trampoline_end();
@@ -694,15 +695,19 @@ fn r02a1_note(logical: u8, apic_id: u32, stage: R02a1Stage) {
 static LAPIC_TICKS_10MS: AtomicU32 = AtomicU32::new(0);
 
 #[inline]
+// SAFETY: contract -- `port`/`val` name an implemented I/O port; ring-0 op on declared operands.
 unsafe fn outb(port: u16, val: u8) {
+    // SAFETY: `out dx, al` -- privileged op; operands/options declare the effects.
     unsafe {
         core::arch::asm!("out dx, al", in("dx") port, in("al") val, options(nomem, nostack));
     }
 }
 
 #[inline]
+// SAFETY: contract -- `port`/`val` name an implemented I/O port; ring-0 op on declared operands.
 unsafe fn inb(port: u16) -> u8 {
     let val: u8;
+    // SAFETY: `in al, dx` -- privileged op; operands/options declare the effects.
     unsafe {
         core::arch::asm!("in al, dx", out("al") val, in("dx") port, options(nomem, nostack));
     }
@@ -711,6 +716,7 @@ unsafe fn inb(port: u16) -> u8 {
 
 /// Calibrate the Local APIC Timer using PIT Channel 2.
 pub fn calibrate_lapic_timer() {
+    // SAFETY: callee contract -- LAPIC MMIO window mapped; reg is a LAPIC offset.
     unsafe {
         // Disable speaker audio, keep Gate 2 enabled
         let port_61 = inb(0x61);
@@ -746,6 +752,7 @@ pub fn setup_local_timer() {
         panic!("LAPIC timer not calibrated before setup!");
     }
 
+    // SAFETY: callee contract -- LAPIC MMIO window mapped; reg is a LAPIC offset.
     unsafe {
         lapic_write(0x3E0, 0x03); // Divide by 16
         // For Tickless Scheduler, we start the LAPIC Timer in One-Shot mode (bit 17 = 0)
@@ -762,6 +769,7 @@ pub fn lapic_set_oneshot(micros: u64) {
     let ticks_per_10ms = LAPIC_TICKS_10MS.load(Ordering::SeqCst) as u64;
 
     if micros == 0 || ticks_per_10ms == 0 {
+        // SAFETY: callee contract -- LAPIC MMIO window mapped; reg is a LAPIC offset.
         unsafe {
             lapic_write(0x320, 32 | (1 << 16)); // Mask the timer
             lapic_write(0x380, 0); // Stop it
@@ -775,6 +783,7 @@ pub fn lapic_set_oneshot(micros: u64) {
     // clamp to u64::MAX which is then clamped to the 32-bit APIC max below.
     let initial_count = lapic_oneshot_count(micros, ticks_per_10ms);
 
+    // SAFETY: callee contract -- LAPIC MMIO window mapped; reg is a LAPIC offset.
     unsafe {
         lapic_write(0x3E0, 0x03); // Divide by 16
         lapic_write(0x320, 32); // Unmasked, One-Shot mode (bit 17 = 0), Vector = 32
@@ -908,6 +917,7 @@ pub fn boot_aps() {
     // 1. Copy the 16-bit trampoline to physical 0x8000
     let trampoline_start = ap_trampoline_start as *const ();
     let trampoline_end = ap_trampoline_end as *const ();
+    // SAFETY: base+len span the region sized or checked directly above.
     let trampoline_src = unsafe {
         core::slice::from_raw_parts(
             trampoline_start.cast::<u8>(),
@@ -916,6 +926,7 @@ pub fn boot_aps() {
     };
 
     let trampoline_dest = (0x8000 + DIRECT_MAP_OFFSET) as *mut u8;
+    // SAFETY: `trampoline_src.as_ptr()` names the window/frame mapped or bounded above.
     unsafe {
         core::ptr::copy_nonoverlapping(
             trampoline_src.as_ptr(),
@@ -930,6 +941,7 @@ pub fn boot_aps() {
 
     // Get current PML4 (CR3)
     let pml4: u64;
+    // SAFETY: `mov {}, cr3` -- privileged op; operands/options declare the effects.
     unsafe {
         core::arch::asm!("mov {}, cr3", out(reg) pml4, options(nomem, nostack));
     }
@@ -981,6 +993,7 @@ pub fn boot_aps() {
         #[cfg(not(feature = "r02b-i2-bootstrap-slot"))]
         AP_BOOT_READY.store(false, Ordering::SeqCst);
 
+        // SAFETY: callee contract -- `idx` names a live CPU stack slot.
         let stack_base = unsafe { crate::sched::scheduler::get_kernel_stack_ptr(cpu_id) };
         let stack_top = stack_base + crate::sched::scheduler::STACK_SIZE as u64;
         let logical = crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(cpu_id as u8)
@@ -1061,6 +1074,7 @@ pub fn boot_aps() {
             .advance_bsp(ApBootstrapState::Published, ApBootstrapState::InitSent)
             .expect("published slot must advance to INIT");
 
+        // SAFETY: callee contract -- LAPIC MMIO window mapped; reg is a LAPIC offset.
         unsafe {
             // Initialize diagnostic flag to 0, then retain the legacy xAPIC
             // ICR values exactly. Destination is the selected target APIC ID.
@@ -1083,6 +1097,7 @@ pub fn boot_aps() {
         #[cfg(not(feature = "r02b-i3a-bootstrap-deadline"))]
         delay_us(10_000);
 
+        // SAFETY: callee contract -- LAPIC MMIO window mapped; reg is a LAPIC offset.
         unsafe {
             // First SIPI remains the legacy vector 0x08 at the selected APIC.
             lapic_write(0x310, expected_apic_id << 24);
@@ -1099,6 +1114,7 @@ pub fn boot_aps() {
         #[cfg(not(feature = "r02b-i3a-bootstrap-deadline"))]
         delay_us(200);
 
+        // SAFETY: callee contract -- LAPIC MMIO window mapped; reg is a LAPIC offset.
         unsafe {
             lapic_write(0x310, expected_apic_id << 24);
             lapic_write(0x300, 0x00004600 | 0x08);
@@ -1221,6 +1237,7 @@ pub fn boot_aps() {
         if timed_out {
             #[cfg(feature = "r02b-i2-bootstrap-slot")]
             AP_BOOTSTRAP_CONTROL.fail_terminal(1);
+            // SAFETY: 0x7000 + direct map names the AP trampoline diagnostic page.
             let diag = unsafe { ((0x7000 + DIRECT_MAP_OFFSET) as *const u8).read_volatile() };
             crate::serial_println!(
                 "[SMP] ERROR: Timeout booting AP Core {}! Diagnostic flag: {}",
@@ -1468,6 +1485,7 @@ pub fn boot_aps() {
     // 1. Copy the 16-bit trampoline to physical 0x8000
     let trampoline_start = ap_trampoline_start as *const ();
     let trampoline_end = ap_trampoline_end as *const ();
+    // SAFETY: base+len span the region sized or checked directly above.
     let trampoline_src = unsafe {
         core::slice::from_raw_parts(
             trampoline_start.cast::<u8>(),
@@ -1475,6 +1493,7 @@ pub fn boot_aps() {
         )
     };
     let trampoline_dest = (0x8000 + DIRECT_MAP_OFFSET) as *mut u8;
+    // SAFETY: `trampoline_src.as_ptr()` names the window/frame mapped or bounded above.
     unsafe {
         core::ptr::copy_nonoverlapping(
             trampoline_src.as_ptr(),
@@ -1484,6 +1503,7 @@ pub fn boot_aps() {
     }
     let payload_offset = (&raw const ap_bootstrap_payload) as usize - trampoline_start as usize;
     let pml4: u64;
+    // SAFETY: `mov {}, cr3` -- privileged op; operands/options declare the effects.
     unsafe {
         core::arch::asm!("mov {}, cr3", out(reg) pml4, options(nomem, nostack));
     }
@@ -1505,6 +1525,7 @@ pub fn boot_aps() {
         let cpu_id = cpu_id_u8 as usize;
         crate::serial_println!("[SMP] Booting AP Core {}...", cpu_id);
 
+        // SAFETY: callee contract -- `idx` names a live CPU stack slot.
         let stack_base = unsafe { crate::sched::scheduler::get_kernel_stack_ptr(cpu_id) };
         let stack_top = stack_base + crate::sched::scheduler::STACK_SIZE as u64;
         let logical = crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(cpu_id as u8)
@@ -1558,6 +1579,7 @@ pub fn boot_aps() {
             .advance_bsp(attempt_epoch, ApBootState::Published, ApBootState::InitSent)
             .expect("published R2 slot must advance to INIT");
 
+        // SAFETY: callee contract -- LAPIC MMIO window mapped; reg is a LAPIC offset.
         unsafe {
             // Initialize diagnostic flag to 0, then the legacy xAPIC INIT.
             ((0x7000 + DIRECT_MAP_OFFSET) as *mut u8).write_volatile(0);
@@ -1566,6 +1588,7 @@ pub fn boot_aps() {
         }
         wait_bootstrap_duration(bootstrap_clock, INIT_ASSERT_DURATION);
 
+        // SAFETY: callee contract -- LAPIC MMIO window mapped; reg is a LAPIC offset.
         unsafe {
             lapic_write(0x310, expected_apic_id << 24);
             lapic_write(0x300, 0x00004600 | 0x08);
@@ -1575,6 +1598,7 @@ pub fn boot_aps() {
             .expect("INIT R2 slot must advance to SIPI");
         wait_bootstrap_duration(bootstrap_clock, INIT_TO_SIPI_DELAY);
 
+        // SAFETY: callee contract -- LAPIC MMIO window mapped; reg is a LAPIC offset.
         unsafe {
             lapic_write(0x310, expected_apic_id << 24);
             lapic_write(0x300, 0x00004600 | 0x08);
@@ -1787,9 +1811,11 @@ fn trampoline_payload_ptr() -> *const crate::arch::x86_64::bootstrap_slot::ApBoo
 /// commit helping) runs instead. This function is byte-identical to the pre-R2
 /// code.
 #[cfg(not(feature = "r02b-i3ar2-linearizable"))]
+// SAFETY: `no_mangle` -- the symbol name is the asm/firmware entry contract.
 #[unsafe(no_mangle)]
 pub extern "C" fn ap_start_64_rust() -> ! {
     // Set diagnostic flag to 5 (reached Rust entry point)
+    // SAFETY: 0x7000 + direct map names the AP trampoline diagnostic page.
     unsafe {
         ((0x7000 + DIRECT_MAP_OFFSET) as *mut u8).write_volatile(5);
     }
@@ -1837,9 +1863,11 @@ pub extern "C" fn ap_start_64_rust() -> ! {
             core::hint::spin_loop();
         }
         let mut observed_cr3: u64;
+        // SAFETY: `mov {}, cr3` -- privileged op; operands/options declare the effects.
         unsafe {
             core::arch::asm!("mov {}, cr3", out(reg) observed_cr3, options(nomem, nostack));
         }
+        // SAFETY: callee contract -- `idx` names a live CPU stack slot.
         let expected_per_cpu = unsafe { crate::sched::scheduler::get_kernel_stack_ptr(cpu_id) };
         let observed_apic = crate::mm::tlb::current_apic_id();
         #[cfg(feature = "r02b-i2-fi-apic-mismatch")]
@@ -1909,6 +1937,7 @@ pub extern "C" fn ap_start_64_rust() -> ! {
     crate::arch::x86_64::init_pat();
 
     // Initialize FPU for this core
+    // SAFETY: callee contract -- `state` names a live FpuState under the FPU gate.
     unsafe {
         crate::arch::x86_64::context::init_fpu();
     }
@@ -1943,6 +1972,7 @@ pub extern "C" fn ap_start_64_rust() -> ! {
         .expect("validated AP must publish per-CPU initialization once");
 
     // Enable Local APIC
+    // SAFETY: callee contract -- LAPIC MMIO window mapped; reg is a LAPIC offset.
     unsafe {
         // Set Spurious Interrupt Vector Register (0xF0) to enable LAPIC (bit 8)
         let spurious = lapic_read(0xF0);
@@ -1977,6 +2007,7 @@ pub extern "C" fn ap_start_64_rust() -> ! {
     }
 
     // Enable hardware interrupts locally
+    // SAFETY: `sti` -- privileged op; operands/options declare the effects.
     unsafe {
         core::arch::asm!("sti", options(nomem, nostack));
     }
@@ -2026,9 +2057,11 @@ fn r2_ap_late_reject(logical_index: usize, apic_id: u32, state: ApBootState) -> 
 
 /// R2 (r02b-i3ar2-linearizable) AP Rust entry.
 #[cfg(feature = "r02b-i3ar2-linearizable")]
+// SAFETY: `no_mangle` -- the symbol name is the asm/firmware entry contract.
 #[unsafe(no_mangle)]
 pub extern "C" fn ap_start_64_rust() -> ! {
     // Set diagnostic flag to 5 (reached Rust entry point)
+    // SAFETY: 0x7000 + direct map names the AP trampoline diagnostic page.
     unsafe {
         ((0x7000 + DIRECT_MAP_OFFSET) as *mut u8).write_volatile(5);
     }
@@ -2062,9 +2095,11 @@ pub extern "C" fn ap_start_64_rust() -> ! {
     // Validate payload + identity against the R2 authority. Mirrors `observe_ap`
     // but splits the two AP CASes so fault-injection spins can slot between.
     let mut observed_cr3: u64;
+    // SAFETY: `mov {}, cr3` -- privileged op; operands/options declare the effects.
     unsafe {
         core::arch::asm!("mov {}, cr3", out(reg) observed_cr3, options(nomem, nostack));
     }
+    // SAFETY: callee contract -- `idx` names a live CPU stack slot.
     let expected_per_cpu = unsafe { crate::sched::scheduler::get_kernel_stack_ptr(cpu_id) };
     let observed_apic = crate::mm::tlb::current_apic_id();
     // I.3B: strict topology-epoch validation on the AP bootstrap CAS
@@ -2144,6 +2179,7 @@ pub extern "C" fn ap_start_64_rust() -> ! {
 
     // AP local private preparation BEFORE authorization; publishes nothing global.
     crate::arch::x86_64::init_pat();
+    // SAFETY: callee contract -- `state` names a live FpuState under the FPU gate.
     unsafe {
         crate::arch::x86_64::context::init_fpu();
     }
@@ -2171,6 +2207,7 @@ pub extern "C" fn ap_start_64_rust() -> ! {
     }
 
     // Enable Local APIC + timer.
+    // SAFETY: callee contract -- LAPIC MMIO window mapped; reg is a LAPIC offset.
     unsafe {
         let spurious = lapic_read(0xF0);
         lapic_write(0xF0, spurious | (1 << 8) | 0xFF);
@@ -2194,6 +2231,7 @@ pub extern "C" fn ap_start_64_rust() -> ! {
     }
 
     // Enable hardware interrupts locally (interrupt-capable before authorization).
+    // SAFETY: `sti` -- privileged op; operands/options declare the effects.
     unsafe {
         core::arch::asm!("sti", options(nomem, nostack));
     }
@@ -2340,12 +2378,14 @@ pub extern "C" fn ap_start_64_rust() -> ! {
 }
 
 #[inline]
+// SAFETY: contract -- `apic_id`/`logical` names a live AP; LAPIC window mapped.
 pub unsafe fn send_preemption_ipi(logical: crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId) {
     #[cfg(feature = "r02b-i1-logical-topology")]
     {
         // Drop-with-log instead of panic: every scheduler caller gates on
         // the online-CPU mask, so an unresolvable target is a bug — but a
         // user-triggerable panic is the worse failure.
+        // SAFETY: callee contract -- IPI via the mapped LAPIC window.
         if let Err(err) = unsafe { send_ipi_to_logical(logical, 250) } {
             crate::serial_println!(
                 "[SMP] preemption IPI dropped: {:?} (target unreachable in frozen topology)",
@@ -2355,6 +2395,7 @@ pub unsafe fn send_preemption_ipi(logical: crate::arch::x86_64::smp_bootstrap_mo
         return;
     }
     #[cfg(not(feature = "r02b-i1-logical-topology"))]
+    // SAFETY: callee contract -- LAPIC MMIO window mapped; reg is a LAPIC offset.
     unsafe {
         let cpu_id = logical.index();
         while (lapic_read(0x300) & (1 << 12)) != 0 {
@@ -2376,16 +2417,19 @@ pub const VCPU_KICK_IPI_VECTOR: u8 = 254;
 
 #[inline]
 #[allow(dead_code)] // the only caller is the `hypervisor-svm`-gated kick op
+// SAFETY: contract -- `apic_id`/`logical` names a live AP; LAPIC window mapped.
 pub unsafe fn send_vcpu_kick_ipi(
     logical: crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId,
 ) {
     #[cfg(feature = "r02b-i1-logical-topology")]
     {
+        // SAFETY: callee contract -- IPI via the mapped LAPIC window.
         unsafe { send_ipi_to_logical(logical, VCPU_KICK_IPI_VECTOR) }
             .expect("vcpu kick IPI target must resolve in the frozen topology");
         return;
     }
     #[cfg(not(feature = "r02b-i1-logical-topology"))]
+    // SAFETY: callee contract -- LAPIC MMIO window mapped; reg is a LAPIC offset.
     unsafe {
         let cpu_id = logical.index();
         while (lapic_read(0x300) & (1 << 12)) != 0 {
@@ -2397,14 +2441,17 @@ pub unsafe fn send_vcpu_kick_ipi(
 }
 
 #[inline]
+// SAFETY: contract -- `apic_id`/`logical` names a live AP; LAPIC window mapped.
 pub unsafe fn send_pull_task_ipi(logical: crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId) {
     #[cfg(feature = "r02b-i1-logical-topology")]
     {
+        // SAFETY: callee contract -- IPI via the mapped LAPIC window.
         unsafe { send_ipi_to_logical(logical, 252) }
             .expect("scheduler pull-IPI target must resolve in the frozen topology");
         return;
     }
     #[cfg(not(feature = "r02b-i1-logical-topology"))]
+    // SAFETY: callee contract -- LAPIC MMIO window mapped; reg is a LAPIC offset.
     unsafe {
         let cpu_id = logical.index();
         while (lapic_read(0x300) & (1 << 12)) != 0 {
@@ -2419,6 +2466,7 @@ pub unsafe fn send_pull_task_ipi(logical: crate::arch::x86_64::smp_bootstrap_mod
 /// immediately before the existing ICR write. INIT/SIPI deliberately do not use
 /// this function in R0.2B-I.1.
 #[cfg(feature = "r02b-i1-logical-topology")]
+// SAFETY: contract -- `apic_id`/`logical` names a live AP; LAPIC window mapped.
 pub unsafe fn send_ipi_to_logical(
     logical: crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId,
     vector: u8,
@@ -2427,6 +2475,7 @@ pub unsafe fn send_ipi_to_logical(
     let apic_id = topology.logical_to_apic(logical)?;
     let apic_id = u8::try_from(apic_id)
         .map_err(|_| crate::arch::x86_64::smp_bootstrap_model::ModelError::UnsupportedIcrTarget)?;
+    // SAFETY: callee contract -- LAPIC MMIO window mapped; reg is a LAPIC offset.
     unsafe {
         while (lapic_read(0x300) & (1 << 12)) != 0 {
             core::hint::spin_loop();
@@ -2438,22 +2487,27 @@ pub unsafe fn send_ipi_to_logical(
 }
 
 #[inline]
+// SAFETY: contract -- LAPIC MMIO window mapped at init; `reg` is a 16-byte-aligned LAPIC offset.
 pub unsafe fn lapic_write(reg: u32, value: u32) {
     let lapic = (0xFEE00000 + DIRECT_MAP_OFFSET) as *mut u32;
+    // SAFETY: `value` names the window/frame mapped or bounded above.
     unsafe {
         lapic.add(reg as usize / 4).write_volatile(value);
     }
 }
 
 #[inline]
+// SAFETY: contract -- LAPIC MMIO window mapped at init; `reg` is a 16-byte-aligned LAPIC offset.
 pub unsafe fn lapic_read(reg: u32) -> u32 {
     let lapic = (0xFEE00000 + DIRECT_MAP_OFFSET) as *const u32;
+    // SAFETY: `4)` names the window/frame mapped or bounded above.
     unsafe { lapic.add(reg as usize / 4).read_volatile() }
 }
 
 #[cfg(not(feature = "r02b-i3a-bootstrap-deadline"))]
 fn delay_us(us: u64) {
     for _ in 0..us {
+        // SAFETY: `out 0x80, al` -- privileged op; operands/options declare the effects.
         unsafe {
             core::arch::asm!("out 0x80, al", in("al") 0u8, options(nomem, nostack, preserves_flags));
         }

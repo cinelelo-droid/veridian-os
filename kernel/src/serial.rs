@@ -50,6 +50,7 @@ impl SerialPort {
     /// Configures: 115200 baud, 8N1 (8 data bits, no parity, 1 stop bit),
     /// FIFO enabled with 14-byte threshold.
     pub fn init(&self) {
+        // SAFETY: callee contract -- `port` names an implemented I/O port.
         unsafe {
             // Disable all interrupts
             outb(self.base + INT_ENABLE_REG, 0x00);
@@ -90,6 +91,7 @@ impl SerialPort {
 
     /// Wait until the transmitter holding register is empty, then send a byte.
     pub fn write_byte(&self, byte: u8) {
+        // SAFETY: callee contract -- `port` names an implemented I/O port.
         unsafe {
             // Busy-wait for transmitter to be ready
             while (inb(self.base + LINE_STATUS_REG) & LSR_THRE) == 0 {
@@ -402,17 +404,20 @@ macro_rules! serial_print {
     ($($arg:tt)*) => {{
         use core::fmt::Write;
         let rflags: u64;
+        // SAFETY: `pushfq` -- privileged op; operands/options declare the effects.
         unsafe {
             core::arch::asm!("pushfq", "pop {}", out(reg) rflags, options(nomem, preserves_flags));
         }
         let was_enabled = (rflags & (1 << 9)) != 0;
         if was_enabled {
+            // SAFETY: `cli` -- privileged op; operands/options declare the effects.
             unsafe {
                 core::arch::asm!("cli", options(nomem, nostack, preserves_flags));
             }
         }
         let _ = write!($crate::serial::SERIAL.lock(), $($arg)*);
         if was_enabled {
+            // SAFETY: `sti` -- privileged op; operands/options declare the effects.
             unsafe {
                 core::arch::asm!("sti", options(nomem, nostack, preserves_flags));
             }

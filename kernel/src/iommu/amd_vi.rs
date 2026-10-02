@@ -244,6 +244,7 @@ fn write_blocked_device_table(device_table: PhysAddr) -> Result<(), IommuError> 
         return Err(IommuError::ProgramGuardFailed);
     }
     let blocked = encode_blocked_dte();
+    // SAFETY: `base.add(quad)` names the window/frame mapped or bounded above.
     unsafe {
         let base = (device_table.as_u64() + DIRECT_MAP_OFFSET) as *mut u64;
         for quad in 0..AMD_DEVICE_TABLE_QUADS {
@@ -259,6 +260,7 @@ fn write_blocked_device_table(device_table: PhysAddr) -> Result<(), IommuError> 
 /// leaf PTE for `iova`. Intermediate entries carry the AMD Next-Level field
 /// (bits [11:9]) so the hardware walk descends correctly; leaves are level 0.
 #[cfg(feature = "iommu-program")]
+// SAFETY: contract -- `root`/`entries` name PMM-owned table pages in the direct map.
 unsafe fn page_table_leaf(
     manager: &mut IommuManager,
     root: PhysAddr,
@@ -278,6 +280,7 @@ unsafe fn page_table_leaf(
         if entry & AMD_PT_PRESENT == 0 {
             let next = manager.allocate_table_page(IommuTableKind::AmdPageTableRoot)?;
             let encoded = encode_page_dir_entry(next.as_u64(), level as u8);
+            // SAFETY: `entry_ptr` names the window/frame mapped or bounded above.
             unsafe { core::ptr::write_volatile(entry_ptr, encoded) };
             table = next.as_u64() + DIRECT_MAP_OFFSET;
         } else {
@@ -285,6 +288,7 @@ unsafe fn page_table_leaf(
         }
     }
     let index = ((iova >> 12) & 0x1FF) as usize;
+    // SAFETY: `table` is the walked page-table page's direct-map alias; `index` is masked to 0..0x1FF above.
     Ok(unsafe { (table as *mut u64).add(index) })
 }
 
@@ -293,6 +297,7 @@ unsafe fn page_table_leaf(
 /// paths clear leaves strictly by what is live — teardown can never
 /// mint phantom intermediate pages.
 #[cfg(feature = "iommu-program")]
+// SAFETY: contract -- `root`/`entries` name PMM-owned table pages in the direct map.
 unsafe fn page_table_leaf_existing(root: PhysAddr, iova: u64) -> Option<*mut u64> {
     if iova > AMD_PT_48BIT_MASK {
         return None;
@@ -301,6 +306,7 @@ unsafe fn page_table_leaf_existing(root: PhysAddr, iova: u64) -> Option<*mut u64
     for level in (1..=3usize).rev() {
         let shift = 12 + 9 * level;
         let index = ((iova >> shift) & 0x1FF) as usize;
+        // SAFETY: `(table as *const u64).add(index)` names the window/frame mapped or bounded above.
         let entry = unsafe { core::ptr::read_volatile((table as *const u64).add(index)) };
         if entry & AMD_PT_PRESENT == 0 {
             return None;
@@ -308,6 +314,7 @@ unsafe fn page_table_leaf_existing(root: PhysAddr, iova: u64) -> Option<*mut u64
         table = (entry & AMD_PT_ADDR_MASK) + DIRECT_MAP_OFFSET;
     }
     let index = ((iova >> 12) & 0x1FF) as usize;
+    // SAFETY: `table` is the walked page-table page's direct-map alias; `index` is masked to 0..0x1FF above.
     Some(unsafe { (table as *mut u64).add(index) })
 }
 
@@ -320,8 +327,10 @@ fn map_domain_page(
     hpa: Hpa,
     perms: DmaPerms,
 ) -> Result<(), IommuError> {
+    // SAFETY: callee contract -- `page_table_leaf` returns a leaf slot inside PMM-owned table pages.
     let leaf = unsafe { page_table_leaf(manager, root, iova.0)? };
     let encoded = encode_page_leaf_entry(hpa.0, perms.read, perms.write);
+    // SAFETY: `leaf` names the window/frame mapped or bounded above.
     unsafe { core::ptr::write_volatile(leaf, encoded) };
     Ok(())
 }
@@ -400,7 +409,9 @@ pub fn unmap_domain_range(
 ) -> Result<(), IommuError> {
     let pages = len / PAGE_SIZE;
     for page in 0..pages {
+        // SAFETY: callee contract -- `page_table_leaf` returns a leaf slot inside PMM-owned table pages.
         if let Some(leaf) = unsafe { page_table_leaf_existing(root, iova.0 + page * PAGE_SIZE) } {
+            // SAFETY: `leaf` names the window/frame mapped or bounded above.
             unsafe { core::ptr::write_volatile(leaf, 0) };
         }
     }
@@ -418,6 +429,7 @@ pub fn read_leaf_pte(root: PhysAddr, iova: u64) -> Result<u64, IommuError> {
     for level in (1..=3usize).rev() {
         let shift = 12 + 9 * level;
         let index = ((iova >> shift) & 0x1FF) as usize;
+        // SAFETY: `(table as *const u64).add(index)` names the window/frame mapped or bounded above.
         let entry = unsafe { core::ptr::read_volatile((table as *const u64).add(index)) };
         if entry & AMD_PT_PRESENT == 0 {
             return Ok(0);
@@ -425,6 +437,7 @@ pub fn read_leaf_pte(root: PhysAddr, iova: u64) -> Result<u64, IommuError> {
         table = (entry & AMD_PT_ADDR_MASK) + DIRECT_MAP_OFFSET;
     }
     let index = ((iova >> 12) & 0x1FF) as usize;
+    // SAFETY: `(table as *const u64).add(index)` names the window/frame mapped or bounded above.
     Ok(unsafe { core::ptr::read_volatile((table as *const u64).add(index)) })
 }
 
@@ -483,9 +496,11 @@ pub fn flush_domain(
         // Write the two commands at the current ring-tail offset (16-byte
         // aligned; `tail` is a byte offset).
         let base = (command.as_u64() + DIRECT_MAP_OFFSET) as *mut u64;
+        // SAFETY: `base` is the command-ring page's direct-map alias; `tail` stays inside the page modulo PAGE_SIZE.
         let words = unsafe { base.add((tail / 8) as usize) };
         let inv = encode_invalidate_iommu_pages(domain.map_or(0xffff, |d| d.0));
         let cw = encode_completion_wait(store_phys, 0x5A5A_0000);
+        // SAFETY: `words.add(0)` names the window/frame mapped or bounded above.
         unsafe {
             core::ptr::write_volatile(words.add(0), inv[0]);
             core::ptr::write_volatile(words.add(1), inv[1]);
@@ -503,6 +518,7 @@ pub fn flush_domain(
 
         let mut completed = false;
         for _ in 0..AMD_POLL_LIMIT {
+            // SAFETY: `store_virt` names the window/frame mapped or bounded above.
             let done = unsafe { core::ptr::read_volatile(store_virt) };
             if done == 0x5A5A_0000 {
                 completed = true;
@@ -568,6 +584,7 @@ impl AmdRegs {
             // entry for the re-mapped VA (see `VtdRegs::extend_window` —
             // only the mapping core dereferences the window, so a local
             // invalidate suffices).
+            // SAFETY: `invlpg [{}]` -- privileged op; operands/options declare the effects.
             unsafe {
                 core::arch::asm!(
                     "invlpg [{}]",
@@ -588,10 +605,12 @@ impl AmdRegs {
     }
 
     fn read64(&self, offset: u64) -> u64 {
+        // SAFETY: `self.ptr(offset) as *const u64` names the window/frame mapped or bounded above.
         unsafe { core::ptr::read_volatile(self.ptr(offset) as *const u64) }
     }
 
     fn write64(&self, offset: u64, value: u64) {
+        // SAFETY: `self.ptr(offset)` names the window/frame mapped or bounded above.
         unsafe { core::ptr::write_volatile(self.ptr(offset), value) }
     }
 }

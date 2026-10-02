@@ -63,6 +63,7 @@ fn map_user_stack(
             .checked_add(DIRECT_MAP_OFFSET)
             .expect("[LOADER] user stack frame direct-map overflow")
             as *mut u8;
+        // SAFETY: `frame_ptr` names the window/frame mapped or bounded above.
         unsafe {
             core::ptr::write_bytes(frame_ptr, 0, PAGE_SIZE as usize);
         }
@@ -100,6 +101,7 @@ pub fn spawn_user_process(
         .checked_add(crate::mm::address::DIRECT_MAP_OFFSET)
         .expect("[LOADER] PML4 direct-map overflow")
         as *mut u8;
+    // SAFETY: `direct_pml4` names the window/frame mapped or bounded above.
     unsafe {
         core::ptr::write_bytes(direct_pml4, 0, PAGE_SIZE as usize);
     }
@@ -115,6 +117,7 @@ pub fn spawn_user_process(
     // Copy the top half of the PML4 (entries 256-511)
     #[cfg(feature = "r01c1-diagnose")]
     serial_println!("[R01C1] pml4 copy begin");
+    // SAFETY: `src` names the window/frame mapped or bounded above.
     unsafe {
         let src = current_pml4_direct.add(256 * 8) as *const u64;
         let dst = direct_pml4.add(256 * 8) as *mut u64;
@@ -147,6 +150,7 @@ pub fn spawn_user_process(
     // telemetry page must never be executable in ANY vspace; init's
     // own loader map carried PRESENT|USER while create_new_vspace's
     // arm (vmm.rs) already armed NO_EXECUTE.
+    // SAFETY: the static is written once during init before concurrent readers run.
     let telemetry_phys = unsafe { crate::syscall::TELEMETRY_PHYS_FRAME };
     let telemetry_user_va = TELEMETRY_USER_VA;
     let pte_flags =

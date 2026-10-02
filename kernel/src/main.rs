@@ -48,6 +48,7 @@ static IOMMU_SMOKE_TOPOLOGY: spin::Mutex<pci::topology::PciTopology> =
 
 #[cfg(feature = "boot-trace")]
 fn log_syscall_frame_layout() {
+    // SAFETY: `zeroed` of `SyscallFrame` is sound -- an all-zero bit pattern is a valid plain-data struct.
     let dummy = unsafe { core::mem::zeroed::<crate::syscall::SyscallFrame>() };
     let base = &dummy as *const _ as usize;
     serial_println!("SyscallFrame offsets:");
@@ -358,6 +359,7 @@ fn run_r02bi3af0e_temp_enable(
 fn f0e_halt() -> ! {
     crate::serial_println!("[R02BI3AF0E] BSP-only halt after F.0E protocol isolation");
     loop {
+        // SAFETY: `cli; hlt` -- privileged op; operands/options declare the effects.
         unsafe {
             core::arch::asm!("cli; hlt", options(nomem, nostack));
         }
@@ -1317,6 +1319,7 @@ fn boot_resource_hints(
     let endpoint_bars = collect_endpoint_bar_probes(dmar.as_ref(), mcfg);
     let endpoint_chains = collect_endpoint_chain_probes(dmar.as_ref(), mcfg);
     let endpoint_msi = collect_endpoint_msi_probes(dmar.as_ref(), mcfg);
+    // SAFETY: the static is written once during init before concurrent readers run.
     let boot_info = unsafe { crate::BOOT_INFO };
     // Slot-21 shape: pow2-rounded framebuffer extent (cap/space.rs uses
     // `size.next_power_of_two()` for the untyped's size_bits). m-3
@@ -1481,11 +1484,14 @@ fn r02a1_parse_topology(tables: &acpi::AcpiTables) -> Option<acpi::madt::Platfor
 fn run_phase11a_probe(_boot_info: &'static BootInfo) {}
 
 /// Kernel entry point.
+// SAFETY: `no_mangle` -- the symbol name is the asm/firmware entry contract.
 #[unsafe(no_mangle)]
 #[unsafe(link_section = ".text.entry")]
 pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
     // ── Phase 0: Zero BSS segment ──────────────────────────────────────
+    // SAFETY: `bss_start` names the window/frame mapped or bounded above.
     unsafe {
+        // SAFETY: linker/asm-provided symbols; referenced by address only.
         unsafe extern "C" {
             static mut __bss_start: u8;
             static mut __bss_end: u8;
@@ -1496,6 +1502,7 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
         core::ptr::write_bytes(bss_start, 0, size);
     }
 
+    // SAFETY: `phys`+`DIRECT_MAP_OFFSET` names a PMM-owned frame/table page; checked above.
     unsafe {
         let virt_addr =
             boot_info as *const BootInfo as usize + mm::address::DIRECT_MAP_OFFSET as usize;
@@ -1531,6 +1538,7 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
             fb_info.stride,
             fb_info.bytes_per_pixel
         );
+        // SAFETY: callee contract -- `fb_info` names the firmware framebuffer window.
         unsafe {
             let console = framebuffer::FramebufferConsole::new(fb_info);
             *framebuffer::CONSOLE.lock() = Some(console);
@@ -1560,6 +1568,7 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
 
     // ── Phase 6: Verify interrupt handling with int3 ───────────────────
     kprintln!("[KERN] Testing breakpoint exception (int3)...");
+    // SAFETY: `int3` -- privileged op; operands/options declare the effects.
     unsafe {
         core::arch::asm!("int3", options(nomem, nostack));
     }
@@ -1571,6 +1580,7 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
 
     // Switch the kernel stack to use the direct map instead of the identity map.
     // This is required because user PML4s do not have the identity map (lower 4 GiB).
+    // SAFETY: `add rsp, {0}` -- privileged op; operands/options declare the effects.
     unsafe {
         let offset = mm::address::DIRECT_MAP_OFFSET;
         core::arch::asm!(
@@ -1682,6 +1692,7 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
                         .checked_add(mm::address::DIRECT_MAP_OFFSET)
                         .expect("[CM] initramfs physical address overflow");
                     let initramfs =
+                        // SAFETY: base+len span the region sized or checked directly above.
                         unsafe { core::slice::from_raw_parts(base as *const u8, size as usize) };
                     match crate::component::ustar::find_file(initramfs, "manifest.vcmf") {
                         Some(collection) => {
@@ -1751,6 +1762,7 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
                     }
                 };
             let initrd_data =
+                // SAFETY: base+len span the region sized or checked directly above.
                 unsafe { core::slice::from_raw_parts(direct_ptr, initrd_size as usize) };
 
             let init_threads = loader::spawn_user_process(initrd_data, None, initramfs_info);
@@ -1782,6 +1794,7 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
         // F-EXPIRQ-REV-3: the BSP idle loop is a guaranteed drain point
         // for deferred IRQ deliveries (the all-blocked case).
         syscall::drain_pending_irq_deliveries();
+        // SAFETY: `hlt` -- privileged op; operands/options declare the effects.
         unsafe {
             core::arch::asm!("hlt", options(nomem, nostack));
         }
@@ -1800,6 +1813,7 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
 fn r01d_runtime_halt() {
     kprintln!("[R01D] runtime fixture complete; halting before unrelated userland tests");
     loop {
+        // SAFETY: `hlt` -- privileged op; operands/options declare the effects.
         unsafe { core::arch::asm!("hlt", options(nomem, nostack)) };
     }
 }

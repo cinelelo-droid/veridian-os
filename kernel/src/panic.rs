@@ -11,6 +11,7 @@ use core::panic::PanicInfo;
 #[panic_handler]
 fn panic(info: &PanicInfo) -> ! {
     // Disable interrupts immediately to prevent further damage
+    // SAFETY: `cli` -- privileged op; operands/options declare the effects.
     unsafe {
         core::arch::asm!("cli", options(nomem, nostack));
     }
@@ -47,6 +48,7 @@ fn panic(info: &PanicInfo) -> ! {
 
     // Halt loop — CPU idles until physical reset
     loop {
+        // SAFETY: `hlt` -- privileged op; operands/options declare the effects.
         unsafe {
             core::arch::asm!("hlt", options(nomem, nostack));
         }

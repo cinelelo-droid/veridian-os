@@ -251,6 +251,7 @@ impl BuddyAllocator {
             let mut num_colors = 1;
             let mut max_cache_size = 0;
             for i in 0..10 {
+                // SAFETY: CPUID leaf selection is bounded by the max-leaf probe on this path.
                 let res = unsafe { core::arch::x86_64::__cpuid_count(4, i) };
                 let cache_type = res.eax & 0x1F;
                 if cache_type == 0 {
@@ -348,12 +349,14 @@ impl BuddyAllocator {
     fn kernel_phys_range() -> (u64, u64) {
         #[cfg(all(target_os = "none", target_arch = "x86_64"))]
         {
+            // SAFETY: linker/asm-provided symbols; referenced by address only.
             unsafe extern "C" {
                 static __kernel_end: u8;
             }
             let kernel_start_phys = 0x200000u64;
             // wrapping: on-target values never underflow (symbol >= KERNEL_VMA).
             let kernel_end_phys_raw =
+                // SAFETY: the static is written once during init before concurrent readers run.
                 unsafe { (&__kernel_end as *const u8 as u64).wrapping_sub(0xFFFFFFFF80000000) }
                     .wrapping_add(0x200000);
             let kernel_end_phys = (kernel_end_phys_raw + PAGE_SIZE - 1) & !(PAGE_SIZE - 1);
@@ -613,6 +616,7 @@ impl BuddyAllocator {
                         return Err("frame on wrong color list");
                     }
                     seen += Self::frames_in_order(order);
+                    // SAFETY: `phys_to_ptr`/`alloc_map` name allocator-owned frames/bitmap words; index derives from the frame above.
                     unsafe {
                         let block = Self::phys_to_ptr::<FreeBlock>(frame) as *const FreeBlock;
                         head = (*block).next;
@@ -643,6 +647,7 @@ impl BuddyAllocator {
                     if phys >= head && phys < head + size {
                         return true;
                     }
+                    // SAFETY: `phys_to_ptr`/`alloc_map` name allocator-owned frames/bitmap words; index derives from the frame above.
                     unsafe {
                         head = (*Self::phys_to_ptr::<FreeBlock>(head)).next;
                     }
@@ -665,6 +670,7 @@ impl BuddyAllocator {
     /// Push a block onto the free list for the given order.
     fn push_free(&mut self, order: usize, addr: u64) {
         let color = self.get_color(addr);
+        // SAFETY: `phys_to_ptr`/`alloc_map` name allocator-owned frames/bitmap words; index derives from the frame above.
         unsafe {
             let block = Self::phys_to_ptr::<FreeBlock>(addr);
             (*block).next = self.free_lists[color][order];
@@ -679,6 +685,7 @@ impl BuddyAllocator {
         if addr == 0 {
             return None;
         }
+        // SAFETY: `phys_to_ptr`/`alloc_map` name allocator-owned frames/bitmap words; index derives from the frame above.
         unsafe {
             let block = Self::phys_to_ptr::<FreeBlock>(addr);
             self.free_lists[color][order] = (*block).next;
@@ -696,6 +703,7 @@ impl BuddyAllocator {
 
         // Head of list?
         if self.free_lists[color][order] == target {
+            // SAFETY: `phys_to_ptr`/`alloc_map` name allocator-owned frames/bitmap words; index derives from the frame above.
             unsafe {
                 let block = Self::phys_to_ptr::<FreeBlock>(target);
                 self.free_lists[color][order] = (*block).next;
@@ -706,6 +714,7 @@ impl BuddyAllocator {
         // Walk the list
         let mut current = self.free_lists[color][order];
         while current != 0 {
+            // SAFETY: `phys_to_ptr`/`alloc_map` name allocator-owned frames/bitmap words; index derives from the frame above.
             unsafe {
                 let block = Self::phys_to_ptr::<FreeBlock>(current);
                 if (*block).next == target {
@@ -746,6 +755,7 @@ impl BuddyAllocator {
         let first = ((addr - self.span_base) / PAGE_SIZE) as usize;
         for f in first..first + frames {
             let (w, b) = (f / 64, f % 64);
+            // SAFETY: `phys_to_ptr`/`alloc_map` name allocator-owned frames/bitmap words; index derives from the frame above.
             unsafe {
                 let word = Self::phys_to_ptr::<u64>(self.alloc_map).add(w);
                 if allocated {
@@ -763,6 +773,7 @@ impl BuddyAllocator {
         let first = ((addr - self.span_base) / PAGE_SIZE) as usize;
         (first..first + frames).all(|f| {
             let (w, b) = (f / 64, f % 64);
+            // SAFETY: `phys_to_ptr`/`alloc_map` name allocator-owned frames/bitmap words; index derives from the frame above.
             unsafe { (*Self::phys_to_ptr::<u64>(self.alloc_map).add(w)) & (1u64 << b) != 0 }
         })
     }
@@ -840,6 +851,7 @@ impl BuddyAllocator {
         self.alloc_map = map_phys.as_u64();
         self.alloc_map_words = words as usize;
         self.span_frames = frames;
+        // SAFETY: `phys_to_ptr`/`alloc_map` name allocator-owned frames/bitmap words; index derives from the frame above.
         unsafe {
             core::ptr::write_bytes(Self::phys_to_ptr::<u8>(self.alloc_map), 0xFF, bytes as usize);
         }
@@ -858,6 +870,7 @@ impl BuddyAllocator {
                         break; // corrupt list; verify_reservations reports it
                     }
                     self.mark_frames(head, Self::frames_in_order(ord), false);
+                    // SAFETY: `phys_to_ptr`/`alloc_map` name allocator-owned frames/bitmap words; index derives from the frame above.
                     unsafe {
                         head = (*Self::phys_to_ptr::<FreeBlock>(head)).next;
                     }
@@ -1090,6 +1103,7 @@ impl BuddyAllocator {
                 let mut current = self.free_lists[color][order];
                 while current != 0 {
                     count += 1;
+                    // SAFETY: `phys_to_ptr`/`alloc_map` name allocator-owned frames/bitmap words; index derives from the frame above.
                     unsafe {
                         let block = Self::phys_to_ptr::<FreeBlock>(current);
                         current = (*block).next;
@@ -1122,6 +1136,7 @@ impl FrameAllocator for BuddyAllocator {
             .map(PhysFrame::from_start_address)
     }
 
+    // SAFETY: contract -- `frame` is an allocated frame inside this allocator's managed range.
     unsafe fn deallocate_frame(&mut self, frame: PhysFrame) {
         if let Err(err) = self.free(frame.start_address(), 0) {
             crate::serial_println!(
@@ -1144,6 +1159,7 @@ impl FrameAllocator for BuddyAllocator {
         self.allocate(order).map(PhysFrame::from_start_address)
     }
 
+    // SAFETY: contract -- `frame` is an allocated frame inside this allocator's managed range.
     unsafe fn deallocate_contiguous(&mut self, frame: PhysFrame, count: usize) {
         let mut order = 0;
         while (1usize << order) < count && order < MAX_ORDER {

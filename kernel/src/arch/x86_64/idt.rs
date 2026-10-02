@@ -61,6 +61,7 @@ static mut IDT: [IdtEntry; IDT_ENTRIES] = [IdtEntry::missing(); IDT_ENTRIES];
 
 macro_rules! isr_no_error {
     ($name:ident, $vector:expr) => {
+        // SAFETY: `naked` -- the asm body is the whole routine; register effects are explicit.
         #[unsafe(naked)]
         extern "C" fn $name() {
             core::arch::naked_asm!(
@@ -76,6 +77,7 @@ macro_rules! isr_no_error {
 
 macro_rules! isr_with_error {
     ($name:ident, $vector:expr) => {
+        // SAFETY: `naked` -- the asm body is the whole routine; register effects are explicit.
         #[unsafe(naked)]
         extern "C" fn $name() {
             core::arch::naked_asm!(
@@ -88,6 +90,7 @@ macro_rules! isr_with_error {
     };
 }
 
+// SAFETY: `naked` -- the asm body is the whole routine; register effects are explicit.
 #[unsafe(naked)]
 extern "C" fn isr_common_stub() {
     core::arch::naked_asm!(
@@ -186,6 +189,7 @@ extern "C" fn interrupt_dispatch(frame: &super::interrupts::InterruptFrame) {
             // 1..=119 — inside the RTE index bound — so this cannot fail).
             let _ = super::ioapic::mask(u16::from(irq));
             crate::syscall::trigger_hardware_interrupt(irq);
+            // SAFETY: `lapic` names the LAPIC MMIO window (0xFEE0_0000 + direct map); 0xB0 is the EOI register.
             unsafe {
                 // Send EOI to Local APIC
                 let lapic = (0xFEE00000u64 + crate::mm::address::DIRECT_MAP_OFFSET) as *mut u32;
@@ -198,6 +202,7 @@ extern "C" fn interrupt_dispatch(frame: &super::interrupts::InterruptFrame) {
         // `SYS_IRQ_ACK` on the minted cap.
         152..=167 => {
             crate::syscall::trigger_hardware_interrupt(frame.vector as u8);
+            // SAFETY: `lapic` names the LAPIC MMIO window (0xFEE0_0000 + direct map); 0xB0 is the EOI register.
             unsafe {
                 // Send EOI to Local APIC
                 let lapic = (0xFEE00000u64 + crate::mm::address::DIRECT_MAP_OFFSET) as *mut u32;
@@ -206,6 +211,7 @@ extern "C" fn interrupt_dispatch(frame: &super::interrupts::InterruptFrame) {
         }
         250 => {
             // Preemption IPI
+            // SAFETY: `lapic` names the LAPIC MMIO window (0xFEE0_0000 + direct map); 0xB0 is the EOI register.
             unsafe {
                 // Send EOI to APIC
                 let lapic = (0xFEE00000u64 + crate::mm::address::DIRECT_MAP_OFFSET) as *mut u32;
@@ -217,6 +223,7 @@ extern "C" fn interrupt_dispatch(frame: &super::interrupts::InterruptFrame) {
         251 => {
             // Acknowledge the published TLB request after local invalidation.
             crate::mm::tlb::handle_tlb_shootdown_ipi();
+            // SAFETY: `lapic` names the LAPIC MMIO window (0xFEE0_0000 + direct map); 0xB0 is the EOI register.
             unsafe {
                 // Send EOI to APIC
                 let lapic = (0xFEE00000u64 + crate::mm::address::DIRECT_MAP_OFFSET) as *mut u32;
@@ -225,6 +232,7 @@ extern "C" fn interrupt_dispatch(frame: &super::interrupts::InterruptFrame) {
         }
         252 => {
             // Work-Stealing PULL_TASK IPI
+            // SAFETY: `lapic` names the LAPIC MMIO window (0xFEE0_0000 + direct map); 0xB0 is the EOI register.
             unsafe {
                 // Send EOI to APIC
                 let lapic = (0xFEE00000u64 + crate::mm::address::DIRECT_MAP_OFFSET) as *mut u32;
@@ -244,6 +252,7 @@ extern "C" fn interrupt_dispatch(frame: &super::interrupts::InterruptFrame) {
             {
                 crate::serial_println!("[IOMMU][VT-d] parked-irte delivery observed");
             }
+            // SAFETY: `lapic` names the LAPIC MMIO window (0xFEE0_0000 + direct map); 0xB0 is the EOI register.
             unsafe {
                 // Send EOI to APIC
                 let lapic = (0xFEE00000u64 + crate::mm::address::DIRECT_MAP_OFFSET) as *mut u32;
@@ -254,6 +263,7 @@ extern "C" fn interrupt_dispatch(frame: &super::interrupts::InterruptFrame) {
             // A-36-1 vCPU resident-kick IPI: the in-flight `vmrun` was
             // already forced out by the armed INTR intercept and the
             // exit fold consumed `kick_pending` — only EOI is owed here.
+            // SAFETY: `lapic` names the LAPIC MMIO window (0xFEE0_0000 + direct map); 0xB0 is the EOI register.
             unsafe {
                 // Send EOI to APIC
                 let lapic = (0xFEE00000u64 + crate::mm::address::DIRECT_MAP_OFFSET) as *mut u32;
@@ -449,6 +459,7 @@ isr_no_error!(isr_254, 254);
 
 /// Initialize and load the IDT.
 pub fn init() {
+    // SAFETY: `IDT` indexes the per-CPU static table; bounds on this path keep the index in range.
     unsafe {
         let set = |idx: usize, handler: extern "C" fn(), ist: u8| {
             IDT[idx] = IdtEntry::new(handler as u64, gdt::KERNEL_CS, ist, GATE_INTERRUPT);
@@ -536,6 +547,7 @@ pub fn init() {
 
 /// Load the IDT into the CPU's IDTR register.
 pub fn load() {
+    // SAFETY: `lidt [{}]` -- privileged op; operands/options declare the effects.
     unsafe {
         let idt_ptr = IdtPointer {
             limit: (core::mem::size_of::<[IdtEntry; IDT_ENTRIES]>() - 1) as u16,
