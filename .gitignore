@@ -58,16 +58,12 @@ target-r2-fuzz/
 !kernel/logs/w17-inject-starvation/**/*.log
 # W17 inject-starvation hostile-review evidence dir is the lane evidence.
 !kernel/logs/rev-w17-inject-starvation/**/*.log
-<<<<<<< HEAD
 # rev-w17-producer-absence verbatim evidence slices are the review evidence.
 !kernel/logs/rev-w17-producer-absence/**/*.log
 # corr-w17-producer-absence canonical carrier log is the lane evidence.
 !kernel/logs/corr-w17-producer-absence/**/*.log
-||||||| f86b3ae70
-=======
 # W17 cfg-decode-garbage canonical carrier log is the lane evidence.
 !kernel/logs/w17-cfg-decode-garbage/**/*.log
->>>>>>> origin/feat/w17-cfg-decode-garbage
 # R2 KVM build/ESP/OVMF staging under run-root are build outputs, not evidence.
 kernel/logs/r02bi3ar2/**/build-stage/
 kernel/logs/r02bi3ar2/**/esp/
