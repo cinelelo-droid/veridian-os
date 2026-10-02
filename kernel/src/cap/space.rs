@@ -7486,6 +7486,7 @@ impl CapabilitySpace {
             staged_inject: None,
             staged_inject_tail: heapless::Vec::new(),
             staged_inject_code: None,
+            staged_inject_age: 0,
             last_exit_hlt: false,
             reported_exception: None,
             reported_pf_qual: None,
@@ -11369,20 +11370,44 @@ impl CapabilitySpace {
         // checked under the same latch hold and BEFORE any write, so
         // the commit stays atomic: an occupied slot anywhere refuses
         // the whole door visibly and the caller keeps its source.
+        // W17 (inject-starvation): the exception-priority rule also
+        // covers the Vm-level latch -- a pending ext-int (>=32)
+        // admits an exception-class commit (<32). The commit skips
+        // the latch write (the ext-int keeps its place) and stages
+        // on the vCPU path; the run arm's `staged.or(pending)`
+        // consume then takes the exception first and queues the
+        // pending ext-int behind it -- the observed w17 carrier
+        // livelock's second half (a LAPIC tick always latched at
+        // #UD commit time, refusing every reflect).
+        let pending_demotable = self
+            .vm_object(vm_id)
+            .map(|vm| vm.inject_pending_demotable(vector))
+            .unwrap_or(false);
         let occupied = self
             .vm_object(vm_id)
-            .map(|vm| vm.irq_injection.pending_vector.is_some())
+            .map(|vm| {
+                vm.irq_injection.pending_vector.is_some()
+                    && !pending_demotable
+            })
             .unwrap_or(false)
             || latched.iter().any(|(vcpu_ptr, _latch)| unsafe {
+                // W17 (inject-starvation): exception priority -- an
+                // exception-class commit (vector <32) passes a staged
+                // ext-int head, which it demotes to the tail inside
+                // `inject_interrupt_vcpu`; every other occupancy
+                // still refuses visibly (F-W16NB-REV-1).
                 vm::VmObject::inject_occupied(&**vcpu_ptr)
+                    && !vm::VmObject::inject_demotable(&**vcpu_ptr, vector)
             });
         if occupied {
             return Err(VmmError::InjectOccupied);
         }
 
-        self.vm_object_mut(vm_id)
-            .ok_or(VmmError::VmNotFound)?
-            .inject_interrupt(vector)?;
+        if !pending_demotable {
+            self.vm_object_mut(vm_id)
+                .ok_or(VmmError::VmNotFound)?
+                .inject_interrupt(vector)?;
+        }
 
         for (vcpu_ptr, _latch) in latched.iter_mut() {
             let vcpu = unsafe { &mut **vcpu_ptr };

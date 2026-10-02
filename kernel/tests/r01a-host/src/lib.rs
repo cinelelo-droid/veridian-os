@@ -12164,6 +12164,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w16_nohz_broadcast", /* Re-aim (w16-nohz-broadcast): this lane's pin mod admitted sorted */
         "r_w16_unsafe_docs", /* Re-aim (w16-unsafe-docs): this lane's pin mod admitted sorted */
         "r_w16_pf_delivery", /* Re-aim (w16-pf-delivery): this lane's pin mod admitted sorted */
+        "r_w17_inject_starvation", /* Re-aim (w17-inject-starvation): this lane's pin mod admitted sorted */
         "r_w14_virtio_msix", /* Re-aim (w14-virtio-msix): lane pin mod admitted sorted */
         "r_w14_virtio_blk_e2e", /* Re-aim (w14-virtio-blk-e2e): lane pin mod admitted sorted */
         "r_w1_dma_unmap_tcg", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-dma-unmap-tcg): this lane's pin mod admitted sorted */
@@ -12925,6 +12926,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w16-pf-delivery |", /* Re-aim (w16-pf-delivery): this lane's ledger row admitted sorted */
         "| w16-unsafe-docs-rev |", /* Re-aim (rev-w16-unsafe-docs): review ledger row admitted sorted */
         "| w16-pf-delivery-rev |", /* Re-aim (rev-w16-pf-delivery): review ledger row admitted sorted */
+        "| w17-inject-starvation |", /* Re-aim (w17-inject-starvation): this lane's ledger row admitted sorted */
         "| w14-virtio-msix |", /* Re-aim (w14-virtio-msix): lane ledger row admitted sorted */
         "| w14-virtio-msix-rev |", /* Re-aim (rev-w14-virtio-msix): review ledger row admitted sorted */
         "| w14-virtio-blk-e2e |", /* Re-aim (w14-virtio-blk-e2e): lane ledger row admitted sorted */
@@ -17961,7 +17963,6 @@ pub mod r_w17_producer_absence;
 // kernel/logs/solo-integration/rev-w16-pf-delivery.cmd.txt.
 // successor_admits hatch. /* Re-aim (rev-w16-pf-delivery):
 pub mod r_rev_w16_pf_delivery;
-
 // `r_corr_w16_unsafe_docs` -- lane corr-w16-unsafe-docs: the
 // corrective leg closing all four findings of
 // `rev-w16-unsafe-docs` (REVIEW_W16_UNSAFE_DOCS.md, verdict
@@ -17979,9 +17980,7 @@ pub mod r_rev_w16_pf_delivery;
 // kernel/tests/r01a-host/src/r_corr_w16_unsafe_docs.rs; corr
 // doc docs/tracku/W16_UNSAFE_DOCS_CORR.md; sidecar
 // kernel/logs/solo-integration/corr-w16-unsafe-docs.cmd.txt.
-// Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* Re-aim (corr-w16-unsafe-docs):
-// this lane's END decl */
 pub mod r_corr_w16_unsafe_docs;
 // `r_corr_w16_pf_delivery` -- lane corr-w16-pf-delivery: closes
 // the leg/doc/findings-class findings of rev-w16-pf-delivery
@@ -18012,5 +18011,27 @@ pub mod r_corr_w16_pf_delivery;
 // docs/audits/AUDIT-MERGE-16-W1.md; sidecar
 // kernel/logs/solo-integration/audit-merge-16-w1.cmd.txt.
 // successor_admits hatch. /* Re-aim (audit-merge-16-w1):
-// this lane's END decl */
 pub mod r_audit_merge16_w1;
+// `r_w17_inject_starvation` -- lane w17-inject-starvation: the
+// corrective lane closing the inject-slot starvation livelock the
+// w17-virtio-bind-probe lane caught on hardware -- a deferred
+// ext-int parked the single staged_inject slot forever, so every
+// SYS_VM_INJECT_INTERRUPT refused InjectOccupied and the
+// mandatory #UD reflect (the ioremap WARN's ud2) could never
+// stage; 40k+ identical WRMSR/exc exit pairs, zero progress.
+// Fixes, all in kernel/src: exception priority -- an
+// exception-class commit demotes a parked ext-int head to
+// staged_inject_tail through the door (inject_demotable admits
+// only vector<32 over a >=32 head); a starvation bound
+// (staged_inject_age, W17_STAGED_INJECT_MAX_PARK=32 consume
+// passes) demotes a parked vector that never lands; the
+// `staged.or(pending)` consume no longer eats a latched door
+// commit (same-vector shadow rides; a different pending queues
+// or restores the latch); the fail-closed 0x4824 phantom is
+// named in census and correctly never arms the window; every
+// silent full-tail push counts. Pin file
+// kernel/tests/r01a-host/src/r_w17_inject_starvation.rs; lane doc
+// docs/tracku/W17_INJECT_STARVATION.md; sidecar
+// kernel/logs/solo-integration/w17-inject-starvation.cmd.txt.
+// successor_admits hatch. /* Re-aim (w17-inject-starvation):
+pub mod r_w17_inject_starvation;
