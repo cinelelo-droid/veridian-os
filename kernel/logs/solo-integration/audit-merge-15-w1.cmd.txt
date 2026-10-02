@@ -1,0 +1,95 @@
+TIMESTAMP: 2026-10-02T12:30:00Z
+BASE: 448dd1d83 (origin/wave1/integration tip; audit/merge-15 branched here)
+BRANCH: audit/merge-15 (wave1 line; artifacts w1-suffixed vs parion audit-merge-15)
+VERDICT: 0c/0M/2m/3n
+WINDOW: f252f4e15..448dd1d83 first-parent -- 12 merges (2aa77279f,
+  24236cb80, 489bfea0b, cea3a2094, ec03c3a5a, e010e66e5, 3aa31a2de,
+  7a6d7aa29, 07dbf3ab8, fafe59f70, a3c05eddd, 448dd1d83) + 1 heal
+  (0cafcf566) + 1 lane-side fusion inside w16-harness-m2's P2
+  (cb6b51be4, verified honest: own-row re-aim + own-sidecar refresh)
+SCOPE: docs/audits/AUDIT-MERGE-15-W1.md +
+  kernel/tests/r01a-host/src/r_audit_merge15_w1.rs + lib.rs admits
+  (MODS/ROWS sorted inserts + END decl, Re-aim (audit-merge-15-w1) x3)
+  + TRACK-U-NATIVE-USERLAND.md +1 END row (| audit-merge-15-w1 |)
+  + this sidecar + two janitorial dedup heals (F-AM15-1 TRACK-U row
+  surplus -2 lines; F-AM15-2 lib.rs MODS block surplus -10 lines).
+  Zero bytes to kernel/src, shared/, vmm_smoke, init/.
+
+FINDINGS:
+#   F-AM15-1 (m) -- 448dd1d83 duplicate-key union emitted the
+#     | audit-merge-14-w1 | TRACK-U row thrice (P1-text x2 at :1011/:1019
+#     + P2 sanitized variant x1 at :1020); +2 surplus rows (634 vs
+#     union-correct 632) + stale 0x7ffe..-family literal revival
+#     flipping sweep's doc_cells_at_sweep_truth pin red.
+#     HEALED in-lane: one sanitized copy at the chronological position.
+#   F-AM15-2 (m) -- same merge, same class: 4-entry MODS block
+#     (r_w14_virtio_msix / r_w14_virtio_blk_e2e / r_w1_dma_unmap_tcg /
+#     r_w1_linux_guest_kvm) emitted x3 (P1-shape x2 + P2 reflowed x1).
+#     HEALED in-lane: B-identical single block kept, 579 unique members.
+#   n-AM15-1 (n) -- screened marker classes, zero real markers at tip.
+#   n-AM15-2 (n) -- census-cell drift: kernel_loc arm 161_421 vs live
+#     161_620 (+199); sweep-era rows==625 / users literals stale.
+#   n-AM15-3 (n) -- inherited unsorted MODS/ROWS pairs + inherited ROWS
+#     dup pair (w5-sharedframe-nested x2) + r_urt_rev1 comment-text decl
+#     false positive; carried, not introduced.
+
+GATES:
+
+# Gate 1 -- serial suite (r01a-host --lib, filtered to this lane's module)
+#
+#   cd /tmp && RUST_MIN_STACK=16777216 \
+#     R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-audit-m15 \
+#     cargo test --manifest-path \
+#     /home/ubuntu/repos/veridian-os-audit-m15/kernel/tests/r01a-host/Cargo.toml \
+#     --lib r_audit_merge15_w1::
+#
+#   RUNS AT TIP -- the crate compiles at every commit in this window.
+#   Verbatim tail:
+#
+#   running 6 tests
+#   test r_audit_merge15_w1::tests::merge_survival_table ... ok
+#   test r_audit_merge15_w1::tests::window_lanes_admitted ... ok
+#   test r_audit_merge15_w1::tests::merge_unions_verified ... ok
+#   test r_audit_merge15_w1::tests::heal_m_am15_1_dup_row_deduped ... ok
+#   test r_audit_merge15_w1::tests::heal_m_am15_2_mods_block_deduped ... ok
+#   test r_audit_merge15_w1::tests::lane_bookkeeping ... ok
+#   test result: 6 passed; 0 failed; 8844 filtered out
+#
+# Gate 2 -- abi-freeze
+#
+#   bash tools/check-abi-freeze.sh
+#   PASS (bound proof @ c6a079d557d3) (amendment-backed drift): 18 drifted row(s) covered by 2 new marker(s)
+#   PASS: no manifest-touching commits since latest gated manifest commit c6a079d557d3 -- provenance walk empty
+#   PASS: frozen surface identical to committed manifest (regen provenance verified)
+#
+# Gate 3 -- vmm_smoke compile check
+#
+#   cargo check -p vmm_smoke --target x86_64-unknown-none
+#   Finished `dev` profile [unoptimized + debuginfo] target(s) in 18.90s
+#
+# Gate 4 -- rustfmt (own file only)
+#
+#   rustfmt +nightly-2026-09-02 --edition 2021 \
+#     kernel/tests/r01a-host/src/r_audit_merge15_w1.rs
+#   exit 0, clean
+#
+# Live recounts bound by the pins:
+#   wc -l init/src/loader.rs = 4949  (== expected_count arm 4_949)
+#   grep -c "^| " TRACK-U-NATIVE-USERLAND.md = 633 (632 healed + this row)
+#   loader census arm singleton; init/src census recount = 7_060;
+#   users census = 117 (116 + this pin); MODS members = 579 unique;
+#   semantic-union drain asserts green on vmm_smoke/src/linux_leg.rs
+#   :4935-5010 (door guard + peek-pick + take-after-commit in both
+#   ioapic and PIC loops; no take precedes an inject)
+
+EXPECTED-RED (integrator-owned):
+#   None of this lane's own pins are expected-red -- both heal_m_am15_*
+#   pins assert the healed state this lane committed (green by design).
+#   Sibling-census drift classes owned by integrator convention
+#   (carried faithfully, not chase-healed): users 116->117 (this lane's
+#   pin joins central-table helpers; sibling assert_eq!(users, 116)
+#   literals at r_audit_merge4/10/11/12/13/14/14_w1 left
+#   integrator-owned), TRACK-U rows 632->633 (sibling
+#   assert_eq!(rows, 625) literals -- already stale pre-lane vs the
+#   healed 632), recount:kernel_loc live arm 161_421 vs tip recount
+#   161_620 (+199 over window; per-lane frozen-cell basis, n-AM15-2).
