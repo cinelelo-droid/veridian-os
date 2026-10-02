@@ -12155,6 +12155,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w15_initramfs_console", /* Re-aim (w15-initramfs-console): this lane's pin mod admitted sorted */
         "r_w15_net_bind",          /* Re-aim (w15-net-bind): this lane's pin mod admitted sorted */
         "r_w15_syscall_delivery", /* Re-aim (w15-syscall-delivery): this lane's pin mod admitted sorted */
+        "r_w17_clean_reboot", /* Re-aim (w17-clean-reboot): this lane's pin mod admitted sorted */
         "r_w17_producer_absence", /* Re-aim (w17-producer-absence): this lane's pin mod admitted sorted */
         "r_w16_doc_drift", /* Re-aim (w16-doc-drift): this lane's pin mod admitted sorted */
         "r_w16_harness_m2", /* Re-aim (w16-harness-m2): this lane's pin mod admitted sorted */
@@ -12911,6 +12912,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w15-net-bind-rev |", /* Re-aim (rev-w15-net-bind): review ledger row admitted sorted */
         "| w15-syscall-delivery |", /* Re-aim (w15-syscall-delivery): this lane's ledger row admitted sorted */
         "| w15-syscall-delivery-rev |", /* Re-aim (rev-w15-syscall-delivery): review ledger row admitted sorted */
+        "| w17-clean-reboot |", /* Re-aim (w17-clean-reboot): this lane's ledger row admitted sorted */
         "| w17-producer-absence |", /* Re-aim (w17-producer-absence): this lane's ledger row admitted sorted */
         "| w16-doc-drift |", /* Re-aim (w16-doc-drift): this lane's ledger row admitted sorted */
         "| w16-harness-m2 |", /* Re-aim (w16-harness-m2): this lane's ledger row admitted sorted */
@@ -18004,3 +18006,24 @@ pub mod r_corr_w16_unsafe_docs;
 // kernel/logs/solo-integration/corr-w16-pf-delivery.cmd.txt.
 // successor_admits hatch. /* Re-aim (corr-w16-pf-delivery):
 pub mod r_corr_w16_pf_delivery;
+// `r_w17_clean_reboot` -- lane w17-clean-reboot: the guest
+// reset path mapped and armed end-to-end (8042 pulse at 0x64,
+// PCI reset-control at 0xCF9, triple-fault SHUTDOWN) with a
+// top-of-loop commit that restages the authored pages,
+// reconstructs the legacy models, and re-authors the flat-32
+// entry. A base regression is unblocked in-leg: the contract
+// probe's `vm_inject_interrupt(vm_cptr, 0x40)` parks
+// `staged_inject` across the IF=0 early boot and starves every
+// #PF reflect on this base, so the accepted arm is skipped on
+// the linux-carrier profile. The honest bound is verbatim:
+// `w17r starve bound` closes the run at 512 refused reflects
+// on one rip (the F-W16XI occupied-slot class, assigned to
+// w17-inject-starvation) with `w17r done: reqs=0` -- no guest
+// reset path is reached on this base. Pin file
+// kernel/tests/r01a-host/src/r_w17_clean_reboot.rs; lane doc
+// docs/tracku/W17_CLEAN_REBOOT.md; sidecar
+// kernel/logs/solo-integration/w17-clean-reboot.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w17-clean-reboot):
+// this lane's END decl */
+pub mod r_w17_clean_reboot;

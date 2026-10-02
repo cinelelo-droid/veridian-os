@@ -1,0 +1,191 @@
+LANE:     w17-clean-reboot
+TIMESTAMP: 2026-10-02T16:48Z
+RUNNER:   tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+        --cpu host --smp 1 --memory 768 --release
+        --run-root /tmp/w17run5
+        --log kernel/logs/w17-clean-reboot/carrier-release.host-smp1-m768.log
+BASE:     origin/wave1/integration 32c9bcca8 (lane base;
+        corr-w16-pf-delivery merged -- bit 14 of
+        W9_DEADLY_EXCEPTION_BITMAP exits #PF to the VMM, so
+        copy_bootdata's universal physmap+0x7000 fault needs a
+        reflect through vm_inject_interrupt every boot)
+BRANCH:   feat/w17-clean-reboot
+PR-TITLE: w17-clean-reboot: reset doors armed + commit machinery,
+        probe wedge fixed in-leg, starve bound names the honest stop
+COMMITS:  (see git log feat/w17-clean-reboot)
+VERDICT:  ARMED + HONEST-BOUND -- every reset door the image's
+        native_machine_emergency_restart chain can take is armed
+        leg-side (8042 pulse at 0x64, PCI reset-control at 0xCF9,
+        triple-fault SHUTDOWN) with a defer-aware top-of-loop
+        commit (restage authored slots, reconstruct legacy models,
+        re-author the flat-32 entry, re-feed the W17 script).
+        A base regression was root-caused and unblocked in-leg:
+        the contract probe's accepted vm_inject_interrupt(0x40)
+        parks staged_inject across the IF=0 early boot and, with
+        the w16-pf-delivery bitmap, starves the universal
+        copy_bootdata #PF reflect -- a guaranteed livelock at
+        ~exit 21 on every run; the probe's accepted arm is now
+        skipped when the linux payload's info page parses
+        (member_count>=2), every other profile keeps it. The
+        honest bound stands verbatim: the guest boots into real
+        kernel init (earlycon live ~8s) then recurs into the
+        F-W16XI class -- the guest's own LVTT TSC-deadline inject
+        (vec=0xec) holds the door while a write-#PF reflect
+        starves at rip=0xffffffff822ac270; W17R_STARVE_BOUND=512
+        closes the run with census instead of the 300s QEMU
+        timeout. w17r done: reqs=0 -- no reset request reaches a
+        door on this base; documented, not faked.
+        never_touched: kernel/src/, shared/, ABI doors.
+
+SCOPE
+ - vmm_smoke/src/main.rs (test-domain only):
+   * the 7c contract probe's accepted arm is gated on the
+     payload info page parsing with member_count>=2 -- skipped
+     on the linux-carrier profile (where it would park
+     staged_inject across the whole IF=0 early boot and starve
+     every #PF reflect), kept verbatim on every other profile;
+     the refused arm runs unconditionally after the gate.
+ - vmm_smoke/src/linux_leg.rs (test-domain only):
+   * reset doors: `W17R_KBD_PORT=0x64` write arm
+     (v>=0xF0 && v&1==0) + status-read arm returning 0x04 so
+     kb_wait's IBF poll exits first read; `W17R_CF9_PORT=0xCF9`
+     write arm (v!=0) + w17r_cf9_shadow read-back; triple-fault
+     arm in the SHUTDOWN exit. All latch w17r_pending + print
+     `w17r reset req <door>` + per-door census.
+   * commit machinery: top-of-loop `if w17r_pending` -- defers
+     while w15_inj_in_flight (w17r_defer), drops the latch at
+     w17r_commit >= W17R_MAX_RESETS(2), else restages the five
+     authored guest slots via the W11 window or
+     w17_restage_frame, reconstructs uart/pit/pic/hpet/ioapic/
+     lapic/cf8/host trackers, clears segment shadows + BAR3/
+     notify trackers + bound streaks + starve state, resets
+     w17r_script_off, and re-authors via author_vcpu_entry
+     (moved verbatim out of section 6).
+   * w17r_reserve_payload: e820 RESERVED entries (idx 2,3)
+     over the bzImage/initrd spans in the boot-1 zeropage
+     closure -- a second boot's own memory census keeps them.
+   * W17_SCRIPT (echo w17-reboot / reboot -f / sysrq fallback /
+     miss markers) fed through the uart RX path after the w15
+     script completes with RDAI armed + pin2 unmasked.
+   * W17R_STARVE_BOUND=512: refused-inject counter at one
+     unchanged rip closes the run (`w17r starve bound:`)
+     instead of riding MAX_CONSUMER_EXITS into timeout.
+   * `w17r done:` census tail: reqs/kbd/cf9/triple/commit/
+     defer/pending/script.
+ - .gitignore: `!kernel/logs/w17-clean-reboot/**/*.log`
+   negation (canonical carrier log is the lane evidence).
+ - docs/tracku/W17_CLEAN_REBOOT.md (new): reset-path map +
+   mechanism + named bounds.
+ - kernel/tests/r01a-host/src/r_w17_clean_reboot.rs (new):
+   7 tests.
+ - kernel/tests/r01a-host/src/lib.rs: sorted MODS insert before
+   `r_w17_producer_absence`, sorted ROWS insert before the
+   w17-producer-absence row, `pub mod r_w17_clean_reboot;` at
+   END.
+ - TRACK-U-NATIVE-USERLAND.md: END row | w17-clean-reboot |.
+ - kernel/logs/w17-clean-reboot/carrier-release.host-smp1-m768.log:
+   canonical run (39,719 lines; sha256
+   df5d6becf414c2b4fabda2b69f7955d213972225b22bc93fb2dc2b3757afa8cd).
+
+BOUNDS (named verbatim, not chased)
+ - The reset chain, mapped: BOOT_ACPI (noop, HW-reduced FADT)
+   -> BOOT_KBD (kb_wait + outb(0xfe,0x64)) -> BOOT_ACPI ->
+   BOOT_EFI -> BOOT_BIOS -> BOOT_CF9_SAFE (0xCF9) ->
+   BOOT_TRIPLE (idt_invalidate + int3 -> SHUTDOWN exit). All
+   three guest-visible doors are armed; INIT/SIPI never reach
+   the leg on this base (no AP startup traffic in the carrier).
+ - The honest bound: `w17r starve bound: 512 refused injects
+   rip=0xffffffff822ac270 vec=14` -- the guest's own vec=0xec
+   LVTT TSC-deadline inject occupies staged_inject while a
+   write-#PF reflect (CR2 0x4dc45d err=0x2) needs the door.
+   The queue-side fix (refusal pre-pass consulting the staged
+   tail) is w17-inject-starvation's kernel-side domain --
+   zero kernel/src bytes here per the brief's stop rule.
+ - reqs=0 is the honest census: the doors are armed but no
+   guest reset path runs before the starve bound. Per the
+   brief: "reset requested + vector delivered + clean
+   termination" is the bound only when the model cannot
+   re-enter boot -- here the guest itself never reaches a
+   door, which the census says verbatim.
+
+FINDINGS (verbatim tails, canonical log)
+ - probe gate firing (the wedge's fix):
+   `[vmm_smoke] vm_inject_interrupt probe skipped (w4 payload armed)` :12147
+ - early #PF reflects deliver cleanly (the fix's promise):
+   `[vmm_smoke] w16 inj v=0xe` :12487 :12978 :12987 :22551 :22559
+ - guest reaches real kernel init:
+   `[guest] [    0.000000] earlycon: uart0 at I/O port 0x3f8 (options '115200')` :21904
+   `[guest] [    0.000000] printk: legacy bootconsole [uart0] enabled` :22497
+   (`[guest]` lines run to ~8.07s boot-time; the repeating
+   `No irq handler for 0.48` tick lines end at :28854)
+ - the starve storm (F-W16XI class, verbatim):
+   `[HYP] VM-exit reason=0x0 qual=0x4dc45d rip=0xffffffff822ac270 -> stop`
+   `[vmm_smoke] w4 exception vector=0xe rip=0xffffffff822ac270`
+   `[vmm_smoke] w16 pfd rip=0xffffffff822ac270 rsp=0xffffc9000015bd78 cpl=0 err=0x2`
+   `[VM] SYS_VM_INJECT_INTERRUPT: interrupt inject slot occupied`
+   `[vmm_smoke] w16 ref v=0xe`
+ - bound close + census tails:
+   `[vmm_smoke] w17r starve bound: 512 refused injects rip=0xffffffff822ac270 vec=14` :39694
+   `[vmm_smoke] w4 run done: exits=5090 guest_bytes=1338 unsupported_msrs=0` :39696
+   `[vmm_smoke] w16intx done: io_raise=12 io_out=0 io_dlv=0 pic_raise=0 pic_dlv=0 pic_out=0 pic_eoi=0 inj=0 vec30=12 defer=512 entered=0 lapic_eoi=0 iir_rd=2 deassert=0 noirq=10 wake=0 credit=0`
+   `[vmm_smoke] w17r done: reqs=0 kbd=0 cf9=0 triple=0 commit=0 defer=0 pending=0 script=0/90` :39717
+   `[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT` :39719
+
+GATES
+ - cd /tmp && RUST_MIN_STACK=16777216 \
+  R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-w17-clean-reboot \
+  cargo test --manifest-path \
+  /home/ubuntu/repos/veridian-os-w17-clean-reboot/kernel/tests/r01a-host/Cargo.toml \
+  --lib
+ - bash tools/check-abi-freeze.sh
+ - cargo check -p vmm_smoke --target x86_64-unknown-none
+ - rustfmt +nightly-2026-09-02 --edition 2021 on lane-authored
+   files (r_w17_clean_reboot.rs clean; linux_leg.rs own hunks
+   follow the file's hand-wrapped style, whole-file rustfmt not
+   run -- 768-line pre-existing drift).
+
+RESULT: ARMED + HONEST-BOUND (see VERDICT). Canonical log
+committed verbatim + gitignore-negated; mechanism+census pins
+green; TRACK-U +1 END row; lib.rs x3 admits landed sorted.
+
+EXPECTED-RED (integrator-owned census drift -- classified, never
+chased). Base 32c9bcca8 worktree --lib run vs lane tip run:
+expected ~460-class red at base, identical sets except this
+lane's own pins flipping green. One net new red (named below),
+zero collateral.
+
+ Attributable to this lane (verified against base):
+ - ~430-class sibling census literals that literal linux_leg.rs
+   extents/lines or row counts (TRACK-U +1, MODS/ROWS +1,
+   END +1 decl, linux_leg +N lines net) -- already red at base,
+   unchanged in kind by this lane.
+ - `r_rev_w14_console_echo::same_arm_zero_doors_and_pacing_
+   rederived` -- literals `queue_staged(` sites in linux_leg.rs
+   <= 5; the w17 reboot-driver feed is two new staged sites
+   (park drain + serviced exit) through the same single door,
+   now 7 total. Integrator re-aim: lift the cap 5 -> 7 (or gate
+   the w17 sites). The w15 literal callsites
+   (`queue_staged(&W15_SCRIPT`, `queue_staged(&p.w15_script`)
+   stay verbatim.
+ - Any sibling pin literal-counting linux_leg loop bodies, the
+   main.rs probe section, or exit-arm text -- the door arms,
+   commit block, starve bound and probe gate are new text
+   inside the same sites.
+
+ Already red at base, unchanged by this lane:
+ - `r41_1::interrupt_window_is_svm_shaped` (pre-existing flip).
+ - `r_rev_w15_halt_wake::zero_production_bytes` (kernel/src
+   still carries zero bytes from this lane; vmm_smoke-only).
+ - `r_rev_w16_*` defect pins owned by w17-inject-starvation
+   (entry-bounce re-latch, tail-full drops, tail-blind
+   occupancy) stay red by assignment.
+ - tcg-boot-smoke chronically red (pre-existing, unrelated).
+
+ Other:
+ - vmm_smoke ELF: +census +print sites; demand inside the
+   pinned band, no stage_span re-aim needed (the stage_span
+   pins are already red at base for pre-existing drift).
+
+CI CLASSIFICATION: repo CI is dead account-wide (GitHub Actions
+billing outage -- pre-existing across lanes); gates were run
+locally per house convention. Not attributable to this lane.
