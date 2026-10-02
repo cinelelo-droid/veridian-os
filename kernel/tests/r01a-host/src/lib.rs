@@ -11547,6 +11547,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_merge13_w1", /* Re-aim (audit-merge-13-w1): this lane's mod admitted sorted */
         "r_audit_merge14", /* Re-aim (audit-merge-14): this lane's mod admitted sorted */
         "r_audit_merge14_w1", /* Re-aim (audit-merge-14-w1): this lane's mod admitted sorted */
+        "r_audit_merge15_w1", /* Re-aim (audit-merge-15-w1): this lane's mod admitted sorted */
         "r_audit_pmint", /* Re-aim (audit-pm-internals): this lane's mod admitted sorted */
         "r_audit_registry2", /* Re-aim (audit-registry-2): this lane's mod admitted sorted */
         "r_audit_shellsurf", /* Re-aim (audit-shell-surface): this lane's mod admitted sorted */
@@ -12157,16 +12158,6 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w14_virtio_blk_e2e", /* Re-aim (w14-virtio-blk-e2e): lane pin mod admitted sorted */
         "r_w1_dma_unmap_tcg", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-dma-unmap-tcg): this lane's pin mod admitted sorted */
         "r_w1_linux_guest_kvm", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-linux-guest-kvm): lane pin mod admitted sorted */
-        "r_w14_virtio_msix", /* Re-aim (w14-virtio-msix): lane pin mod admitted sorted */
-        "r_w14_virtio_blk_e2e", /* Re-aim (w14-virtio-blk-e2e): lane pin mod admitted sorted */
-        "r_w1_dma_unmap_tcg", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-dma-unmap-tcg): this lane's pin mod admitted sorted */
-        "r_w1_linux_guest_kvm", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-linux-guest-kvm): lane pin mod admitted sorted */
-        "r_w14_virtio_msix",      /* Re-aim (w14-virtio-msix): lane pin mod admitted sorted */
-        "r_w14_virtio_blk_e2e",   /* Re-aim (w14-virtio-blk-e2e): lane pin mod admitted sorted */
-        "r_w1_dma_unmap_tcg", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
-        /* Re-aim (merge-w1-dma-unmap-tcg): this lane's pin mod admitted sorted */
-        "r_w1_linux_guest_kvm", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
-        /* Re-aim (merge-w1-linux-guest-kvm): lane pin mod admitted sorted */
         // Re-aim (w1-reclaim-thread): this lane's mod admitted sorted.
         "r_w1_reclaim_thread", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_w1_vmx_exec_kvm", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -12417,6 +12408,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-merge-13-w1 |", /* Re-aim (audit-merge-13-w1): this lane's row admitted sorted */
         "| audit-merge-14 |", /* Re-aim (audit-merge-14): this lane's row admitted sorted */
         "| audit-merge-14-w1 |", /* Re-aim (audit-merge-14-w1): this lane's row admitted sorted */
+        "| audit-merge-15-w1 |", /* Re-aim (audit-merge-15-w1): this lane's row admitted sorted */
         "| audit-mm-1 |",
         "| audit-pci-1 |",
         "| audit-pm-internals |", /* Re-aim (audit-pm-internals): this lane's ledger row admitted sorted */
@@ -17800,3 +17792,7 @@ pub mod r_corr_w16_nohz_broadcast;
 // successor_admits hatch. /* Re-aim (sweep-w16-census):
 // this lane's END decl */
 pub mod r_sweep_w16_census;
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (audit-merge-15-w1):
+// this lane's END decl */
+pub mod r_audit_merge15_w1;
