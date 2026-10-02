@@ -1,35 +1,42 @@
-Host baseline (clean detached 58183d6add7c5fde431084eac11a782c6ea2d4a5):
-test result: FAILED. 8565 passed; 416 failed; 19 ignored; 0 measured; 0 filtered out; finished in 21.63s
+Audited base: 5087c9bb0fa4151711c2b69527cf92a82b99c574
+
+Host baseline (clean detached audited base):
+test result: FAILED. 8571 passed; 417 failed; 19 ignored; 0 measured; 0 filtered out; finished in 38.97s
 Host final:
-test result: FAILED. 8573 passed; 422 failed; 19 ignored; 0 measured; 0 filtered out; finished in 23.27s
+test result: FAILED. 8580 passed; 423 failed; 19 ignored; 0 measured; 0 filtered out; finished in 40.04s
+Failure-list comparison:
+comm -23: empty
+comm -13: exactly defect_da1 through defect_da6
+
 Own source-slice pins:
 graph closure: 3518 canonical states; 844212 transitions; 8 occupancy cells; tail lengths 0..4
-test result: FAILED. 9 passed; 5 failed; 0 ignored; 0 measured; 9000 filtered out; finished in 1.61s
-ABI guard:
+test result: FAILED. 9 passed; 6 failed; 0 ignored; 0 measured; 9007 filtered out; finished in 1.56s
+
+ABI guard at base and HEAD: exit 0
 PASS: frozen surface identical to committed manifest (regen provenance verified)
-vmm_smoke target check:
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s
-veridian-kernel target check:
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.11s
-Clippy baseline = final (comparison of error records):
-error: right-hand side of `&&` operator has no effect
-error: this comparison involving the minimum or maximum element for this type contains a case that is always true or always false
-error: this loop never actually loops
-error: this loop never actually loops
-error: this comparison involving the minimum or maximum element for this type contains a case that is always true or always false
-error: this comparison involving the minimum or maximum element for this type contains a case that is always true or always false
-error: could not compile `r01a-host-invariants` (lib test) due to 6 previous errors; 2942 warnings emitted
-rustfmt own pins: exit 0
-git diff --check: exit 0
-earlier TRACK-U bytes unchanged: exit 0
-production diff vs audited base: exit 0
-Historical ABI diagnostic on pristine BASE (command exits 0):
+Both also emit the same historical non-fatal provenance diagnostic:
 FAIL (regen provenance @ 240cc1078e09): amendment marker(s) cite evidence that does not resolve:
   decision A-IPC5-1-ABSOLUTE-DEADLINE.md: | wording |
-New Class C drift from required audit END row:
----- r_audit_merge17_w1::tests::merge_unions_verified stdout ----
 
-thread 'r_audit_merge17_w1::tests::merge_unions_verified' (131288) panicked at src/r_audit_merge17_w1.rs:268:9:
-assertion `left == right` failed: TRACK-U |-row census drifted
-  left: 650
- right: 649
+vmm_smoke target check: exit 0
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.95s
+veridian-kernel target check: exit 0
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.12s
+
+Clippy baseline = final:
+6 denied diagnostics; 2942 warnings; no diagnostic in r_deep_interrupt_audit.rs.
+The six error records are identical in the clean-base and audit logs.
+shared/src/sched_gate.rs:21 redundant_comparisons
+kernel/src/mm/pmm.rs:219 absurd_extreme_comparisons
+r41_ev.rs:292 and r42_rev.rs:155 never_loop
+r_v_audit1.rs:340 and r_v1_corr.rs:218 absurd_extreme_comparisons
+
+rustfmt own pins: exit 0
+US-ASCII authored artifacts: exit 0
+git diff --check: exit 0
+production diff versus audited base: exit 0
+
+Hosted tcg-boot-smoke evidence at the prior audit head:
+job 110947338441 had runner_id=0 and no steps. Its check annotation says the
+job was not started because recent account payments failed or the spending
+limit must be increased. This is not an audit-code test result.

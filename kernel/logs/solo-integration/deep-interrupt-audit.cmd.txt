@@ -1,124 +1,72 @@
-TIMESTAMP: 2026-10-02T16:59:40Z
+TIMESTAMP: 2026-10-02T17:30:21Z
 RUNNER: /home/ubuntu/repos/veridian-os
 BRANCH: audit/deep-interrupt-delivery
-BASE: wave1/integration @58183d6add7c5fde431084eac11a782c6ea2d4a5
+BASE: wave1/integration @5087c9bb0fa4151711c2b69527cf92a82b99c574
 INITIAL SNAPSHOT: f86b3ae7022539f31dbfa991e2830ec34f8851c4
 PR BASE: wave1/integration
 COMMITS: deep-interrupt-audit: pin merged delivery counterexamples
          deep-interrupt-audit: refresh evidence at merged integration head
          deep-interrupt-audit: retain audit after bookkeeping union
-         deep-interrupt-audit: merge integration bookkeeping
          deep-interrupt-audit: finalize merged audit evidence
-VERDICT: REVISE -- 0C / 3M / 2m / 4n
-SCOPE: merged guest interrupt state machine, NOT a per-lane review.
+         deep-interrupt-audit: pin reboot epoch contamination
+VERDICT: REVISE -- 0C / 4M / 2m / 4n
+SCOPE: merged guest interrupt state machine, not a per-lane review.
        kernel/src/vm.rs + arch/x86_64/vmxrun.rs + cap/space.rs;
        vmm_smoke/src/linux_leg.rs, all read-only.
 
-DELIVERABLES
-  kernel/logs/deep-interrupt-audit/DEEP-AUDIT-INTERRUPT-DELIVERY.md
-  kernel/tests/r01a-host/src/r_deep_interrupt_audit.rs
-  lib.rs x3 admits (sorted MODS, sorted ROWS, END declaration)
-  TRACK-U END row, this sidecar, gitignore audit log negation
-  source-slice runner build outputs under ignored target/, not committed
-
-FINDINGS / FIXED-STATE PINS (five expected red until corrections)
+FINDINGS / FIXED-STATE PINS (six expected red until corrections)
   F-DA-1 M defect_da1_older_tail_cannot_starve_behind_new_commits
   F-DA-2 m defect_da2_running_defer_preserves_tail_fifo
   F-DA-3 M defect_da3_halt_swallow_preserves_active_nmi_block
   F-DA-4 M defect_da4_reflection_is_local_to_faulting_vcpu
   F-DA-5 m defect_da5_ninth_drop_is_census_visible
+  F-DA-6 M defect_da6_reset_discards_prior_epoch_delivery_state
 
-GATES
-  INITIAL BASELINE measured BEFORE lib admits or TRACK-U append (f86b3ae70):
-    cd /tmp && RUST_MIN_STACK=16777216 \
-      R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
-      cargo test --manifest-path \
-      /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
-    FAILED: 8532 passed; 415 failed; 19 ignored.
-  FINAL BASELINE measured on a clean detached worktree at 58183d6ad:
-    cd /tmp && RUST_MIN_STACK=16777216 \
-      R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-deep-base \
-      cargo test --manifest-path \
-      /home/ubuntu/repos/veridian-os-deep-base/kernel/tests/r01a-host/Cargo.toml --lib
-    test result: FAILED. 8565 passed; 416 failed; 19 ignored; 0 measured;
-    0 filtered out; finished in 21.63s
-  Final full suite, same command/cwd:
-    test result: FAILED. 8573 passed; 422 failed; 19 ignored; 0 measured;
-    0 filtered out; finished in 23.27s
-  New module, append --lib r_deep_interrupt_audit -- --nocapture:
-    9 passed; 5 failed; 0 ignored. EXACTLY the five fixed-state defects.
-    All nine green pins pass, including reachable symbolic graph closure.
-    test result: FAILED. 9 passed; 5 failed; 0 ignored; 0 measured;
-    9000 filtered out; finished in 1.61s
+FINAL GATES
+  Neutral cwd: /tmp; RUST_MIN_STACK=16777216 throughout host commands.
+  R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-deep-base cargo test
+    --manifest-path /home/ubuntu/repos/veridian-os-deep-base/kernel/tests/r01a-host/Cargo.toml --lib
+  Clean detached base host suite:
+    FAILED: 8571 passed; 417 failed; 19 ignored.
+  R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os cargo test
+    --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+  Audit HEAD host suite:
+    FAILED: 8580 passed; 423 failed; 19 ignored.
+  Sorted failure-list delta:
+    no baseline failure disappeared; exactly the six defect_da* pins added.
+  Targeted module:
+    Same audit command plus r_deep_interrupt_audit -- --nocapture.
+    9 passed; 6 failed; 0 ignored. All green pins pass; exactly the six
+    fixed-state defect pins fail against the uncorrected merged source.
     graph closure: 3518 canonical states; 844212 transitions;
-    8 occupancy cells; tail lengths 0..4
-  Sorted baseline/final failure lists:
-    kernel/logs/deep-interrupt-audit/host-baseline.failures.log (416)
-    kernel/logs/deep-interrupt-audit/host-final.failures.log (422)
-    comm -23: empty (no baseline failure disappeared).
-    comm -13: five defect_da* names plus one frozen sibling row census:
-    r_audit_merge17_w1::tests::merge_unions_verified (650 rows vs 649).
-    The required END row causes this integrator-owned Class C drift.
-  Own verbatim outcomes: kernel/logs/deep-interrupt-audit/own-pins.log
-  bash tools/check-abi-freeze.sh: exit 0
-    PASS: frozen surface identical to committed manifest (regen provenance verified)
-    Pristine BASE additionally emits this historical diagnostic (exit 0);
-    current HEAD has no FAIL diagnostic:
-    FAIL (regen provenance @ 240cc1078e09): amendment marker(s) cite evidence that does not resolve:
-      decision A-IPC5-1-ABSOLUTE-DEADLINE.md: | wording |
-  cargo check -p vmm_smoke --target x86_64-unknown-none: exit 0
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s
-  cargo check -p veridian-kernel --target x86_64-unknown-none: exit 0
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.11s
-  graph closure: 3518 canonical states; 844212 transitions;
     8 occupancy cells; tail lengths 0..4.
-  rustfmt --edition 2021 --check kernel/tests/r01a-host/src/r_deep_interrupt_audit.rs:
-    exit 0; no global cargo fmt; lib.rs diff is only x3 admissions.
+  bash tools/check-abi-freeze.sh: exit 0 at base and HEAD.
+  cargo check -p vmm_smoke --target x86_64-unknown-none: exit 0.
+  cargo check -p veridian-kernel --target x86_64-unknown-none: exit 0.
   cargo clippy --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --tests:
-    neutral cwd; FAILED with 6 denies and 2942 warnings. No diagnostic for
-    r_deep_interrupt_audit.rs. Verified SAME 6 errors/2942 warnings on an
-    isolated detached worktree at exact BASE, not inferred from locations.
-    shared/src/sched_gate.rs:21 redundant_comparisons;
-    kernel/src/mm/pmm.rs:219 absurd_extreme_comparisons;
-    r41_ev.rs:292 and r42_rev.rs:155 never_loop;
-    r_v_audit1.rs:340 and r_v1_corr.rs:218 absurd_extreme_comparisons.
-    Audit lane leaves those baseline failures intact.
-  git diff --check: exit 0.
-  cmp BASE:TRACK-U to HEAD ledger minus final row: exit 0.
-  git diff --quiet BASE -- kernel/src vmm_smoke/src shared: exit 0.
+    base and HEAD both fail with the same 6 denied diagnostics and 2942
+    warnings; no diagnostic names the audit module.
+  rustfmt --edition 2021 --check r_deep_interrupt_audit.rs: exit 0.
+  ASCII, git diff --check, and production-scope diff: exit 0.
 
-EXPECTED-RED
-  Class A: all five new defect_da* tests above assert the FIXED state.
-           No production fix, no should_panic, no ignores.
-  Class B: 416 measured CURRENT baseline failures; frozen review defects and existing
-           lane/count drift are not corrected by an audit lane.
-  Class C: one new frozen sibling TRACK-U +1 literal, integrator-owned:
-    r_audit_merge17_w1::tests::merge_unions_verified, TRACK-U census 650 != 649.
-    No literal re-aim or sibling pin edit; all nine own green tests pass.
-  Every unexpected green-pin or build failure must be resolved before PR.
+EXPECTED-RED CLASSIFICATION
+  Class A: six new defect_da* tests assert corrected states. No production
+           fix, should_panic annotation, or ignored test.
+  Class B: 417 failures measured at the current clean base remain intact.
+  Class C: no new sibling failure. The failure-list delta is exactly Class A.
 
 DISCIPLINE
-  ASCII authored artifacts. No production changes. No prior ledger rows or
-  review findings rewritten. ModelOnly is host-only; global VMX gate makes
-  the proposed concurrent pending-take/restore interleaving unreachable.
-  Exact serial cross-vCPU fault-broadcast trace remains F-DA-4.
-  No carrier execution claimed; tests execute source with hardware stubs.
-  Rebase onto current integration resolved only adjacent lib.rs END declares
-  and TRACK-U END rows. Both prior rows/declares preserved, ours at END.
-  Kernel scope files are byte-identical to initial snapshot. The producer
-  delta was re-read (MSR pair + pid printing + sole post-service in-flight
-  arm). Peek/take and one-per-pass guards unchanged; no finding reversed.
-  Final bookkeeping union 7618c9ba7: zero changes in all four audited scope
-  files vs 00321abc6. Retained cfg-decode END row/declares and log negation.
-  Final merge-audit union 58183d6ad: all audited scope files still unchanged;
-  inherited merge-audit row/declares preserved, audit entries last.
+  The audit extends the core transition graph with clean-reboot controller
+  state and an epoch boundary. The reset union waits only for the producer's
+  in-flight bit; it does not clear kernel pending, staged, tail, age, or
+  reflection state. F-DA-6 pins the reachable old-tail/new-epoch sequence.
+  The three audited kernel files remain byte-identical to the earlier merged
+  snapshot. linux_leg changed at the clean-reboot union and was re-audited.
+  The branch changes no kernel/src, vmm_smoke/src, or shared production byte
+  versus the audited base. Prior END rows/declarations remain, audit entries
+  are last, and prior ledger findings are not rewritten.
 
 HOSTED CI
-  tcg-boot-smoke did not start: runner_id=0, steps=[], failure in 1 second.
-  PR job: https://github.com/cinelelo-droid/veridian-os/actions/runs/37036798801/job/110936884390
-  Base job: https://github.com/cinelelo-droid/veridian-os/actions/runs/37036716801/job/110936616674
-  Verified both check-run annotations via GitHub API:
-  "The job was not started because recent account payments have failed or your
-  spending limit needs to be increased. Please check the 'Billing & plans'
-  section in your settings"
-  not run -- gated on repository-owner GitHub billing/spending limit.
+  Prior job 110947338441 did not allocate a runner because GitHub reported
+  account billing/spending-limit failure. Local source-slice, target, ABI,
+  format, and diff evidence above is the available audit result.

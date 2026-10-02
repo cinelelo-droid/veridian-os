@@ -49,7 +49,19 @@ mod tests {
             let vm = source("kernel/src/vm.rs");
             let run = source("kernel/src/arch/x86_64/vmxrun.rs");
             let cap = source("kernel/src/cap/space.rs");
+            let leg = source("vmm_smoke/src/linux_leg.rs");
             let mut code = PRELUDE.to_owned();
+            let reset = function(&leg, "if w17r_pending {");
+            let author = function(&leg, "fn author_vcpu_entry(");
+            let reset_preserves_delivery = reset.contains("if w15_inj_in_flight")
+                && !reset.contains("staged_inject_tail")
+                && !reset.contains("staged_inject =")
+                && !reset.contains("pending_vector")
+                && !author.contains("staged_inject_tail")
+                && !author.contains("pending_vector");
+            code.push_str(&format!(
+                "const RESET_PRESERVES_DELIVERY:bool={reset_preserves_delivery};\n"
+            ));
             code.push_str(between(&run, "const W17_STAGED_INJECT_MAX_PARK:", "pub(crate) fn vcpu_run"));
             code.push_str("impl VmObject {\n");
             for name in [
@@ -276,6 +288,18 @@ fn main() {
             let after=LOG.lock().unwrap().iter().filter(|s|s.contains("tail drop")).count();
             assert_eq!(after-before,9,"every lost vector must leave census evidence including ninth drop");
         }
+        "reset_epoch"=> {
+            let mut s=System::new(1);
+            s.door(48).unwrap();
+            assert!(!s.step(0,1,0x200).armed());
+            assert_eq!(&*s.cpus[0].staged_inject_tail,&[(48,None)]);
+            let inject_in_flight=false;
+            let reset_pending=true;
+            let mut epoch=0;
+            if reset_pending && !inject_in_flight && RESET_PRESERVES_DELIVERY {epoch+=1;}
+            assert_eq!(epoch,1);
+            assert!(s.cpus[0].staged_inject_tail.is_empty(),"reset epoch 1 retained vector 48 from epoch 0");
+        }
         "admit"=> {
             for model in [false,true] {for old in 0..=255 {for new in 0..=255 {
                 let mut c=VcpuObject::new(model); c.staged_inject=Some(old);
@@ -393,6 +417,11 @@ fn main() {
     }
 
     #[test]
+    fn defect_da6_reset_discards_prior_epoch_delivery_state() {
+        scenario("reset_epoch");
+    }
+
+    #[test]
     fn green_exhaustive_door_admission_and_refusal() {
         scenario("admit");
     }
@@ -476,7 +505,7 @@ fn main() {
     #[test]
     fn green_audit_bookkeeping_and_ascii() {
         let report = source("kernel/logs/deep-interrupt-audit/DEEP-AUDIT-INTERRUPT-DELIVERY.md");
-        for id in ["F-DA-1", "F-DA-2", "F-DA-3", "F-DA-4", "F-DA-5"] {
+        for id in ["F-DA-1", "F-DA-2", "F-DA-3", "F-DA-4", "F-DA-5", "F-DA-6"] {
             assert!(report.contains(id));
         }
         let lib = source("kernel/tests/r01a-host/src/lib.rs");

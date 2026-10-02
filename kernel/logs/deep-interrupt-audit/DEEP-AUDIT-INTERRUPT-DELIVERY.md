@@ -1,7 +1,7 @@
 # Deep audit of merged interrupt delivery
 
 Lane: deep-interrupt-audit. Base: wave1/integration at
-58183d6add7c5fde431084eac11a782c6ea2d4a5. Audit-only; no production edits.
+5087c9bb0fa4151711c2b69527cf92a82b99c574. Audit-only; no production edits.
 
 The initial graph was built at f86b3ae7022539f31dbfa991e2830ec34f8851c4.
 Integration advanced during the audit. All three kernel scope files are
@@ -9,17 +9,20 @@ byte-identical across those bases. The linux_leg delta was re-read: EDX:EAX
 MSR reply and task print fixes, and removal of the duplicate park-loop
 in-flight arm. The remaining post-service arm still resumes a committed
 occupant before source pick. No consume/peek/take or one-per-pass predicate
-changed; all five exact counterexamples remain reachable. This branch was
-rebased, and final source pins and gates rerun, on the newer merged base.
-The bookkeeping unions at 7618c9ba7 and 58183d6ad add cfg-decode and
-merge-audit evidence. All four audited scope files are byte-identical to
-00321abc6. END rows and declarations were unioned with the audit entries
-last, and gates rerun against the final merged base.
+changed; all five exact counterexamples remain reachable. The final
+w17-clean-reboot union changes linux_leg again: its original producer
+ordering still holds, but the new reset transition creates F-DA-6. The
+three audited kernel files remain byte-identical to 00321abc6. This branch
+was rebased, and final source pins and gates rerun, on the newer merged base.
+The cfg-decode, merge-audit, and clean-reboot END rows and declarations were
+unioned with the audit entries last.
 All line references below refer to that immutable base.
 
 ## State graph (constructed before defect classification)
 
-State is `(P, H, C, T, A, R, Q, L, I, F, D, W, E)`:
+Core state is `(P, H, C, T, A, R, Q, L, I, F, D, W, E)`. The final
+clean-reboot union adds host-controller state `(U, X, G)`: reset pending,
+inject in flight, and guest epoch.
 
 - P: Vm pending_vector, empty or vector. This is NOT per-vCPU.
 - H/C: this vCPU's staged vector and optional u32 error code.
@@ -61,6 +64,14 @@ reachable. No hardware execution is claimed by a source transition pin.
 | entry fail 1 | status!=0, E armed | H=selected, C=paired code, A=0; return Err |
 | entry fail 2 | exit reason bit31, E armed | same relatch; skip RIP advance, decode Unknown |
 | normal fold | run result Ok | replace R from Exception else clear; L=(public result is Halt); preserve Q unless new #PF |
+| reset defer | U=true, X=true | retain U; count defer; core delivery state unchanged |
+| reset commit | U=true, X=false, reset count below bound | advance G and reset guest registers/devices; preserve P/H/C/T/A/R/Q |
+
+The VM core closure below remains the finite quotient for one epoch. Reset
+does not change a core transition; it creates a symmetric next-epoch copy.
+Tagging queued events with their source epoch exposes F-DA-6: a G=0 tail
+entry survives into G=1. No inflated two-copy count is reported as core
+closure.
 
 VMX takes VMX_RUN_GATE before consumption and rejects cpu!=0 before that
 gate (vmxrun.rs:205-219). The syscall drops CAP_SPACE before run; the door
@@ -99,16 +110,16 @@ push, and age push. FIFO delivery and fairness require separate obligations
 and do not follow from this ownership induction.
 
 The drain clears its in-flight debit after a counted exit with readable RIP,
-not after a kernel delivery acknowledgement (linux_leg.rs:4612-4679). LAPIC
+not after a kernel delivery acknowledgement (linux_leg.rs:4876-4995). LAPIC
 picks precede IOAPIC, then PIC, then PIT fallback; each successful pick takes
 its source only after door Ok. Exceptions may issue a later mandatory reflect
 through the same door. MSI goes through Lapic::msi_write, not a second inject
-path (linux_leg.rs:2505-2522, 5143-5303, 5375-5397, 6693-6859, 7158-7170).
+path (linux_leg.rs:2690-2709, 5474-5637, 7104-7272, 7379-7594).
 These source-preserving rules do not imply an older kernel tail drains.
 
-## Verdict: REVISE -- 0C / 3M / 2m / 4n
+## Verdict: REVISE -- 0C / 4M / 2m / 4n
 
-Five reachable defects have five ordinary expected-red fixed-state tests.
+Six reachable defects have six ordinary expected-red fixed-state tests.
 No should_panic/ignore annotations, no production corrections. Reported
 traces are executable source-transition counterexamples, not claimed carrier
 observations. The older per-lane SOUND verdict did not test these traces.
@@ -116,7 +127,7 @@ observations. The older per-lane SOUND verdict did not test these traces.
 ### F-DA-1 (M): a deliverable tail vector can starve forever
 
 Sources: vmxrun.rs:302-309, 366-372; vm.rs:1590-1601, 1696-1712;
-space.rs:11386-11418; linux_leg.rs:4618-4678, 5143-5199, 5234-5304.
+space.rs:11386-11418; linux_leg.rs:4876-4995, 5474-5525, 5569-5637.
 
 Exact reachable sequence (A=0x30, B=0x31, one vCPU):
 
@@ -171,7 +182,7 @@ next deliverable event is A. Current source gives B.
 ### F-DA-3 (M): halt-swallow clears a live NMI mask
 
 Sources: vmxrun.rs:458-491 (clear `guest_intst & !0xf`), 567-585 (NMI
-deliverability); vm.rs:2002 (L latch); linux_leg.rs:5143-5146, 6728-6734
+deliverability); vm.rs:2002 (L latch); linux_leg.rs:5474-5480, 7150-7158
 (NMI can be picked at either IF).
 
 Exact reachable sequence:
@@ -205,7 +216,7 @@ Sources: space.rs:11349-11363, 11414-11418 (all-live-vCPU commit);
 vm.rs:1520-1523, 1625-1628 (code drawn from EACH vCPU's own report),
 1987-1995 (report is local to the exiting vCPU); vmxrun.rs:389-396,
 588-594 (head-code pairing and required-error-code bit11);
-linux_leg.rs:7113-7164 (fault reflected using the Vm door).
+linux_leg.rs:7379-7594 (fault reflected using the Vm door).
 
 Exact reachable sequence (two LIVE vCPUs in one VM, both previously entered
 in protected mode and runnable sequentially on BSP):
@@ -261,6 +272,41 @@ same suppression applies to the other two actual drop sites. Fixed-state
 pin: `defect_da5_ninth_drop_is_census_visible` verifies nine counter debits
 AND demands nine loss-outcome records; current source emits eight.
 
+### F-DA-6 (M): clean reboot retains prior-epoch delivery state
+
+Sources: linux_leg.rs:4705-4722 (reset waits only for the host in-flight
+bit), 4808-4874 (models and register image reset), 4876-4995 (one counted
+exit clears the in-flight bit); vmxrun.rs:366-372, 501-539 (blocked external
+event moves to T); vm.rs:3548-3685 (register and sreg writes do not clear
+delivery state).
+
+Exact reachable sequence:
+
+1. Old guest epoch G=0 has IF=1 and an active instruction shadow I=1. Door
+   commit external A, then enter VMX. Consume cannot arm A and appends it to
+   T. P/H are empty.
+2. The guest executes OUT to the reset port before clearing the shadow. That
+   counted exit clears X (`w15_inj_in_flight=false`) and latches U=true.
+3. At the next loop top U=true and X=false, so clean reboot commits. It
+   recreates legacy models and rewrites the vCPU register/sreg image, but no
+   operation clears P, H/C, T/A, R/Q, or `last_exit_hlt`. Epoch advances to
+   G=1 with T=[A from G=0].
+4. A later entry promotes A. It either remains parked during early IF=0 or
+   is eventually delivered to the new guest after IF becomes set. The new
+   device models cannot own this old event.
+
+The reset comment's "inject door is free" condition covers only X, which
+means one VM run occurred. It is not an emptiness check for the kernel's
+staged head or tail. Fixed obligation: a committed reset must atomically
+discard prior-epoch P/H/C/T/A/R/Q/L state, or use an epoch barrier that
+prevents those events from entering the re-authored guest. Fixed-state pin:
+`defect_da6_reset_discards_prior_epoch_delivery_state` executes the blocked
+commit and consume slices, then a source-bound reset projection, and requires
+an empty tail. The reset projection binds the current reset guard and the
+absence of delivery mutations in the reset block and register author. A
+correction adding a reset API must re-derive that projection; this pin does
+not claim to execute the complete hardware-dependent reboot block.
+
 ## Held properties, invalid literal claims, and notes
 
 | requested invariant | merged-truth result / proof |
@@ -275,6 +321,7 @@ AND demands nine loss-outcome records; current source emits eight.
 | 8 backend symmetry | Actual ModelOnly/VMX commit bodies are identical in refusal, demote, dedupe, code and age state transitions; pins compare both. ModelOnly RUN does not drain T, but is host-only: N-DA-1. |
 | 9 halt state / phantom | `last_exit_hlt` is derived from public Ok(Halt), not 0x4826. MAX is never cleared and never arms event or window. HLT mask precision fails F-DA-3; Pause/Unknown public folds are N-DA-4. |
 | 10 multi-vCPU | No reachable concurrent VMX take/restore race: global run gate + BSP-only arm. The Vm P is shared, but serialized siblings coalesce the surviving pending event or retain it when full. Broadcast synchronous reflection leaks via H1 independently: F-DA-4. |
+| 11 reset epoch | Fails F-DA-6. X=false proves a committed inject was consumed by one run; it does not prove that run delivered or discarded H/T. Register re-authoring preserves kernel delivery queues. |
 
 ### N-DA-1 (n): ModelOnly tail is a host-model dead letter
 
@@ -365,8 +412,8 @@ does not invent new production paths to manufacture defects.
 
 Gate counts, baseline comparison, commands and expected-red classification
 are recorded in `kernel/logs/solo-integration/deep-interrupt-audit.cmd.txt`.
-The required END row also trips the newly merged merge-17 audit's frozen
-649-row census (actual650). This is classified as integrator-owned Class C
-bookkeeping drift; its pin remains unchanged and all nine own greens pass.
+The clean current base has 417 failures. The final branch retains every one
+and adds exactly the six defect_da* failures; all nine own greens pass.
+There is no additional sibling failure in the current-base comparison.
 Only the new pin module, its three lib.rs admits, this report, sidecar,
 TRACK-U END row, gitignore negation and audit evidence may differ from base.
