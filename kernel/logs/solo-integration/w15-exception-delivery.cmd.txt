@@ -201,29 +201,37 @@ BOUNDED-ADVANCED ledger
 
 EXPECTED-RED (integrator-owned census-literal drift on OTHER
 lanes' pins -- listed, not chased, per lane convention)
- - suite tail: 8143 passed / 433 failed; ~425 are the +1
-   `rows, 606` TRACK-U census-literal drift across every
-   sibling lane's `evidence_and_bookkeeping`/`tracker_census`
-   cell (integrator-owned re-aim class).
+ - fused suite tail: 8199 passed / 440 failed (post-fuse);
+   ~425 are the +1 `rows, 612` TRACK-U census-literal drift
+   across every sibling lane's `evidence_and_bookkeeping`/
+   `tracker_census` cell (integrator-owned re-aim class).
  - non-census needles this lane's diff touches:
    - `r30_3::acpi_tables_signatures_checksums_structure` --
      MADT declared length needle `82` -> `74` (the type-0
      Processor Local-APIC record fix; suite "left: 74
      right: 82").
    - `r26_2`, `r26_8`, `r29_5`, `r36_2` (migrated_span) --
-     `stage_span:SlotSpan{base:3888,limit:3971}` literal
-     re-aimed to `3980` by the watchdog-inclusive demand.
+     `stage_span:SlotSpan{base:3888,limit:3971}` literal;
+     the fused live band is `3888..3989`.
    - `r36_2::stage_demand_bound_wiring_source_pin` --
      `elf_pages+DOMAIN_STACK_PAGES+1` literal; the bound is
-     now `domain_stack_pages(spec)` (watchdog-dependent).
+     `domain_stack_pages(spec)` (watchdog-dependent).
    - `r41_ev::staging_span_relocation_probe` +
      `wrapper_at_cited_line` -- the `virtio_dma_unmap`
      cited-line literal drifted +20 with this lane's
      linux_leg additions.
-   - `r42_2::per_cluster_table_sums_and_rederives` +
-     `published_counts_rederive_in_pin` -- kernel/src
-     doc-census recount (unsafe 49->51, user census) --
-     sibling-lane drift at tip, outside this lane's scope.
+   - `r42_2` doc-census recounts + kernel/src LoC census
+     cells (161261 vs pinned 161234, spawn_door 1307 vs
+     1306) -- sibling-lane drift at tip, outside scope.
+
+CI STATUS
+ - `tcg-boot-smoke` on PR #202: failed in ~4 s pre-runner --
+   the repo-wide Actions billing outage (every concurrent run
+   incl. wave1/integration pushes + sibling lanes'
+   abi-freeze/host/tcg-smoke fails identically in 3-5 s;
+   corr-w15-init-runs sidecar documents the same class at
+   commit 69c52973d). Not diff-attributable; local gates
+   all PASS.
 
 VERBATIM TAILS
  - [guest] [  256.028228] io scheduler kyber registered
