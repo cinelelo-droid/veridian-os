@@ -2555,15 +2555,18 @@ fn w15_blk_bind_poll<const NQ: usize>(
 }
 
 /// W15 (blk-mount): the guest-line token set -- the bind evidence
-/// forms a 6.6 driver would print (the pci-enable line, the
-/// virtio-device name, the driver claim, the block-device name).
+/// forms a 6.6 driver would print, in the bounded forms the
+/// lane's own absence proof pins: the driver claim
+/// (`virtio_blk`/`virtio-pci`) and the "vda" block-device name
+/// (`vda:`/`vda1`/`/dev/vda`). The enumeration-ordered virtioN
+/// names cannot attribute a line to the blk function, and a bare
+/// vda substring would hit `drvdata` / any `*vda*` path.
 fn w15_blk_line_hit(line: &str) -> bool {
     line.contains("virtio_blk")
         || line.contains("virtio-pci")
-        || line.contains("virtio0")
-        || line.contains("virtio1")
-        || line.contains("virtio2")
-        || line.contains("vda")
+        || line.contains("vda:")
+        || line.contains("vda1")
+        || line.contains("/dev/vda")
 }
 
 /// W15 (blk-mount): one line per run on the blk function -- the live

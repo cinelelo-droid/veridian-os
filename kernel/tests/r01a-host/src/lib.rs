@@ -11546,6 +11546,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_merge13", /* Re-aim (audit-merge-13): this lane's mod admitted sorted */
         "r_audit_merge13_w1", /* Re-aim (audit-merge-13-w1): this lane's mod admitted sorted */
         "r_audit_merge14", /* Re-aim (audit-merge-14): this lane's mod admitted sorted */
+        "r_audit_merge14_w1", /* Re-aim (audit-merge-14-w1): this lane's mod admitted sorted */
         "r_audit_pmint", /* Re-aim (audit-pm-internals): this lane's mod admitted sorted */
         "r_audit_registry2", /* Re-aim (audit-registry-2): this lane's mod admitted sorted */
         "r_audit_shellsurf", /* Re-aim (audit-shell-surface): this lane's mod admitted sorted */
@@ -11637,9 +11638,11 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w14_userfault_thread7", /* Re-aim (corr-w14-userfault-thread7): corr pin mod admitted sorted */
         "r_corr_w14_virtio_blk_e2e", /* Re-aim (corr-w14-virtio-blk-e2e): corr pin mod admitted sorted */
         "r_corr_w14_virtio_msix", /* Re-aim (corr-w14-virtio-msix): corr pin mod admitted sorted */
+        "r_corr_w15_blk_mount", /* Re-aim (corr-w15-blk-mount): corr pin mod admitted sorted */
         "r_corr_w15_exception_delivery", /* Re-aim (corr-w15-exception-delivery): corr pin mod admitted sorted */
         "r_corr_w15_halt_wake", /* Re-aim (corr-w15-halt-wake): corr pin mod admitted sorted */
         "r_corr_w15_init_runs", /* Re-aim (corr-w15-init-runs): corr pin mod admitted sorted */
+        "r_corr_w15_net_bind", /* Re-aim (corr-w15-net-bind): corr pin mod admitted sorted */
         "r_corr_w15_syscall_delivery", /* Re-aim (corr-w15-syscall-delivery): corr pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
@@ -12396,6 +12399,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-merge-13 |", /* Re-aim (audit-merge-13): this lane's row admitted sorted */
         "| audit-merge-13-w1 |", /* Re-aim (audit-merge-13-w1): this lane's row admitted sorted */
         "| audit-merge-14 |", /* Re-aim (audit-merge-14): this lane's row admitted sorted */
+        "| audit-merge-14-w1 |", /* Re-aim (audit-merge-14-w1): this lane's row admitted sorted */
         "| audit-mm-1 |",
         "| audit-pci-1 |",
         "| audit-pm-internals |", /* Re-aim (audit-pm-internals): this lane's ledger row admitted sorted */
@@ -12467,9 +12471,11 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w14-userfault-thread7 |", /* Re-aim (corr-w14-userfault-thread7): corr ledger row admitted sorted */
         "| corr-w14-virtio-blk-e2e |", /* Re-aim (corr-w14-virtio-blk-e2e): corr ledger row admitted sorted */
         "| corr-w14-virtio-msix |", /* Re-aim (corr-w14-virtio-msix): corr ledger row admitted sorted */
+        "| corr-w15-blk-mount |", /* Re-aim (corr-w15-blk-mount): corr ledger row admitted sorted */
         "| corr-w15-exception-delivery |", /* Re-aim (corr-w15-exception-delivery): corr ledger row admitted sorted */
         "| corr-w15-halt-wake |", /* Re-aim (corr-w15-halt-wake): corr ledger row admitted sorted */
         "| corr-w15-init-runs |", /* Re-aim (corr-w15-init-runs): corr ledger row admitted sorted */
+        "| corr-w15-net-bind |", /* Re-aim (corr-w15-net-bind): corr ledger row admitted sorted */
         "| corr-w15-syscall-delivery |", /* Re-aim (corr-w15-syscall-delivery): corr ledger row admitted sorted */
         "| corr-w2-choreo-pool-headroom |", /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */
         "| corr-w2-i3b-kvm-intel |", /* Re-aim (corr-w2-i3b-kvm-intel): corr ledger row admitted sorted */
@@ -17539,6 +17545,78 @@ pub mod r_w15_net_bind;
 // successor_admits hatch. /* Re-aim (rev-w15-net-bind):
 // this lane's END decl */
 pub mod r_rev_w15_net_bind;
+
+
+// `r_corr_w15_blk_mount` -- lane corr-w15-blk-mount: the
+// corrective lane closing all five findings of hostile review
+// `rev-w15-blk-mount` (docs/reviews/REVIEW_W15_BLK_MOUNT.md --
+// REVISE 0c/0M/0m/5n, review of impl lane feat/w15-blk-mount).
+// Branched off rev head `df2188721`, fused with
+// `wave1/integration` tip `f252f4e15` (union-merge; the rev
+// head was already merged). F-W15BM-REV-1 (n): the vlines
+// token set is now bounded (`vda:`/`vda1`/`/dev/vda`;
+// enumeration-ordered virtioN names dropped). F-2 (n): the
+// OVMF hedge replaced by the committed-RIP attribution +
+// the guest's own type-1 print. F-3 (n): `resets` scoped to
+// observed transitions into 0 (a write-0-at-0 is invisible),
+// the "is visible" overclaim gone from lane doc + ADR. F-4
+// (n): the impl sidecar states the gating asymmetry
+// (`w15 blk:` elided when absent; siblings print
+// unconditionally). F-5 (n): the section-2 excerpt follows
+// the committed log's own order. Zero edits to
+// r_rev_w15_blk_mount.rs; the review doc's findings stay
+// byte-stable under an append-only corrective addendum.
+// Lane doc docs/tracku/W15_BLK_MOUNT_CORR.md; sidecar
+// kernel/logs/solo-integration/corr-w15-blk-mount.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w15-blk-mount):
+// this lane's END decl */
+pub mod r_corr_w15_blk_mount;
+
+// corr-w15-net-bind: the corrective lane closing all four
+// F-W15NB-REV-* findings with zero edits to the rev pin file.
+// F-1 (m): the committed transcript's decimal `off=10`/`off=14`
+// (0x0A class-code / 0x0E header-type -- an ID-only probe) are
+// quoted verbatim in the ADR + lane doc and the real registers
+// named; the `(BAR0 u16)` annotation and the hex-rewritten
+// `off=0x10`/`off=0x14` forms are gone from every named surface.
+// F-2 (m): bound (i) re-scoped to the committed log -- windows
+// consumed (`PCI: Using host bridge windows from ACPI` + the
+// E820 fallback), then the mid-initcall `Serial: 8250` park
+// before ANY cfg write on ANY function; `cfc_wr=0` explained by
+// the pre-write-phase park, window usability untested. F-3 (n):
+// the test count re-derived -- ten `#[test]`s on the lane doc,
+// impl sidecar, and impl TRACK-U row. F-4 (n): the sidecar's
+// EXPECTED-RED LOC figure re-derived to the live +422/-28.
+// Pin file kernel/tests/r01a-host/src/r_corr_w15_net_bind.rs;
+// corr doc docs/tracku/W15_NET_BIND_CORR.md; sidecar
+// kernel/logs/solo-integration/corr-w15-net-bind.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w15-net-bind):
+// this lane's END decl */
+pub mod r_corr_w15_net_bind;
+
+
+// `r_audit_merge14_w1` -- lane audit-merge-14 (wave1 line,
+// `audit/merge-14`): the first-parent merge-fidelity audit over
+// `220ecf982..f252f4e15` -- 19 merges + 3 heals on
+// wave1/integration. Verdict **0c/0M/4m/3n**: zero file drops,
+// zero dropped rows/decls/admits at any merge; the window opens by
+// healing F-AM13-1 (E0428 dup END decls, `3119e1262`) and F-AM13-2
+// (`SYS_ERR_IPC_WOULD_BLOCK` restored, `ad7ff56fa`). Findings:
+// F-AM14-1 (m) `dd2c2d6bc` union-spliced the `| audit-merge-13-w1 |`
+// row at its own `|||||||` literal + dropped the w14-console-echo
+// row line (restored `4812a6eee`; splice unhealed); F-AM14-2 (m)
+// `ab436d34f` committed a 4-line diff3 block in linux_leg.rs
+// (healed `5b30bafb3`); F-AM14-3 (m) same merge committed a 3-arm
+// `init/src/loader.rs =>` census dup (healed `892c9e006`);
+// F-AM14-4 (m) `fe8a76349` kept 3 stale TRACK-U rows over corr-healed
+// copies (unhealed). Report docs/audits/AUDIT-MERGE-14-W1.md; sidecar
+// kernel/logs/solo-integration/audit-merge-14-w1.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (audit-merge-14-w1):
+// this lane's END decl */
+pub mod r_audit_merge14_w1;
 
 
 // `r_w16_harness_m2` -- lane w16-harness-m2: closes REVIEW-REVISAO1's

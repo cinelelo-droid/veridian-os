@@ -1,14 +1,18 @@
 TIMESTAMP: 2026-10-02T09Z (UTC)
 RUNNER:    devin session devin-3f02c0c2fa83493fadf14caea24a03a0
            (worktree lane of parent devin-d5e58cd3fe8b41a79e2534f1d62100d3)
-BASE:      wave1/integration @ 2aa77279f (branch point == tip;
-           worktree /home/ubuntu/repos/veridian-os-w16-harness-m2)
+BASE:      wave1/integration @ 2aa77279f (branch point), fused
+           to tip 0cafcf566 (union merge -- corr-w15-blk-mount,
+           corr-w15-net-bind, audit-merge-14-w1 + the F-AM14-4
+           heal unioned in ahead; worktree
+           /home/ubuntu/repos/veridian-os-w16-harness-m2)
 BRANCH:    feat/w16-harness-m2
 COMMITS:   this lane adds: kernel/tests/r01a-host/src/r_w16_harness_m2.rs,
            docs/tracku/W16_HARNESS_M2.md,
            kernel/logs/solo-integration/w16-harness-m2.cmd.txt;
            lib.rs END decl + sorted MODS admit + sorted ROWS admit;
-           TRACK-U END row | w16-harness-m2 | (621 -> 622).
+           TRACK-U END row | w16-harness-m2 | (624 -> 625 at the
+           fused head).
            Edited: kernel/tests/r01a-host/Cargo.toml (dep promotion),
            kernel/tests/r01a-host/src/lib.rs (shadow sched mirrors +
            unblock_thread arm + enum variant + the three admits),
@@ -18,9 +22,11 @@ COMMITS:   this lane adds: kernel/tests/r01a-host/src/r_w16_harness_m2.rs,
            addendum). Zero kernel/src + shared/ + vmm_smoke bytes.
 VERDICT:   CLOSED -- REVIEW-REVISAO1 M-2 remediated: the documented
            bare `cargo test` compiles the lib target and runs the
-           suite (8,770 tests observed, 8,291 passed / 460 failed /
-           19 ignored -- the standing expected-red figure, matching
-           the review's own E1b measurement of 460).
+           suite (8,789 tests at the fused head, 8,319 passed / 451
+           failed / 19 ignored; the branch-point figure was 8,770 /
+           8,291 / 460 / 19 matching the review's own E1b count of
+           460 -- the corr lanes healed 9 defect pins in the fuse
+           window).
 SCOPE:     REVIEW-REVISAO1 M-2 ("the gate command as documented does
            not compile") plus one post-review regression in the same
            class. At this lane's head the documented bare command
@@ -56,22 +62,24 @@ SCOPE:     REVIEW-REVISAO1 M-2 ("the gate command as documented does
            the r_contrib verbatim substring intact.
            Not in scope: REVIEW-REVISAO1's C-1/M-1/M-3/m-1..m-4 stay
            carried forward (named verbatim in the addendum).
-FINDINGS:  zero new defects found in this lane's footprint; the four
-           r_rev_w15_net_bind defect_* reds at this head are that
-           review's by-design expected-red asserting the still-open
-           impl-lane mislabels (untouched by this lane -- this lane's
-           one-line gate adds no forbidden needles).
+FINDINGS:  zero new defects found in this lane's footprint. (The
+           four r_rev_w15_net_bind defect_* pins, red at the branch
+           point asserting the open impl-lane mislabels, were healed
+           by corr-w15-net-bind in the fuse window -- untouched by
+           this lane; this lane's one-line gate adds no forbidden
+           needles.)
 GATES:     cd /tmp && RUST_MIN_STACK=16777216 cargo test
            --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml
-           -- BARE command (the M-2 gate itself): compiled lib +
-           lib-test targets, ran 8,770 tests, 8,291 passed / 460
-           FAILED / 19 ignored. The single this-lane red was
-           r_w16_harness_m2::tests::m2_bookkeeping pending this
-           sidecar file (healed on commit; pin re-run green).
+           -- BARE command (the M-2 gate itself) at the fused
+           head 0cafcf566: compiled lib + lib-test targets, ran
+           8,789 tests, 8,319 passed / 451 FAILED / 19 ignored
+           (pre-fuse figure 8,770 / 8,291 / 460 / 19; the corr
+           lanes healed 9 defect pins in the window). All six
+           this-lane pins green at the fused head.
            cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=
            <repo> cargo test --manifest-path <repo>/kernel/tests/
-           r01a-host/Cargo.toml --lib -- identical figure (8,291 /
-           460 / 19; the same lib-test binary).
+           r01a-host/Cargo.toml --lib -- identical figure (8,319 /
+           451 / 19; the same lib-test binary).
            bash tools/check-abi-freeze.sh: PASS (bound proof @
            c6a079d557d3; amendment-backed drift 18 rows / 2
            markers; frozen surface identical).
@@ -92,9 +100,16 @@ EXPECTED-RED (classified, not chased):
              positional pins) -- integrator-owned.
            - this lane's +1 TRACK-U row stales
              r_rev_w15_net_bind::bookkeeping_rederived's
-             `rows == 617` literal (622 now) -- the class the rev
-             lane's own sidecar pre-classified ("+1 TRACK-U row
-             stales ... all expected drift, integrator-owned").
+             `rows == 617` literal and r_audit_merge14_w1::
+             merge_unions_verified's `rows == 622` literal (625
+             at the fused head; +1 of the +3 window drift is
+             mine) -- the class the rev lane's own sidecar
+             pre-classified ("+1 TRACK-U row stales ... all
+             expected drift, integrator-owned").
+           - the four defect_*_w15nb_rev* + five defect_*_w15bm_*
+             pins flipped green in the window (corr lanes fused
+             ahead) -- not this lane's work, noted for the
+             figure's -9 delta.
            - m2_bookkeeping red in the pre-sidecar run only;
              green once this file lands.
            - r_rev_w15_net_bind defect_*_w15nb_rev* x4 stay red by

@@ -30,16 +30,20 @@ the virtio spec defines:
   (ACK|DRIVER, no FEATURES_OK) means the transport probed and
   stalled at negotiation. `bits == 0xF` means the transport
   bound and the park is function-driver side.
-- `trans`/`resets` -- status transitions and write-to-zero
-  resets (a probe that writes `0` on failure is visible, not
-  silent).
+- `trans`/`resets` -- status transitions and observed
+  transitions into 0; a write of `0` while the byte is
+  already 0 -- including a first-write reset -- produces no
+  transition and is invisible to the census (the
+  write-0-at-0 case is indistinguishable from untouched;
+  `bits` covers every nonzero state).
 - `fok`/`facc`/`offered` -- the FEATURES_OK latch, the
   guest-accepted feature bitmap, and the host-offered bitmap
   (an offer made and never accepted is a real datapoint).
 - `vlines` -- guest serial lines carrying virtio-blk evidence
-  tokens (`virtio_blk`, `virtio-pci`, `virtio0..2`, `vda`), so
-  the guest's own probe prints count where silence would
-  otherwise be ambiguous.
+  tokens in the bounded forms the lane's own absence proof
+  pins (`virtio_blk`, `virtio-pci`, `vda:`, `vda1`,
+  `/dev/vda`), so the guest's own probe prints count where
+  silence would otherwise be ambiguous.
 
 The poll samples on the same cadence as the sibling MSI-X
 census (per serviced exit + park service quantum), so status

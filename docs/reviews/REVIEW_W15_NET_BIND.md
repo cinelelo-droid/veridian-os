@@ -212,3 +212,26 @@ Review files only: this doc,
 sorted MODS/ROWS admits), TRACK-U `| w15-net-bind-rev |` END row,
 `kernel/logs/solo-integration/rev-w15-net-bind.cmd.txt`. Zero
 bytes outside scope.
+
+## Corrective addendum (corr-w15-net-bind)
+
+The corrective lane `corr/w15-net-bind` (branched off this
+review's head `45ce35383`, fused with the `wave1/integration`
+tip `f252f4e15` -- the rev head was already merged, so the
+branch fast-forwards) lands the fix each defect pin names --
+all four `defect_*_w15nb_rev*` pins assert the correct state
+and flip green with zero edits to this file's findings or the
+review pin file.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W15NB-REV-1 | CLOSED | the ADR quotes the committed transcript's decimal offsets verbatim (`off=10 n=2 v=0x200` = cfg byte 0x0A, the class-code word: class 0x02 network / subclass 0x00 ethernet; `off=14 n=1 v=0x0` = 0x0E, the header-type byte) and names the probe ID-only (vendor:device dword, class word, vendor word, device word, header byte); the lane doc's annotation now names the same registers; the hex-rewritten offset forms and the BAR-field label are gone from the ADR, lane doc, impl sidecar, impl pins, and the impl TRACK-U row |
+| F-W15NB-REV-2 | CLOSED | bound (i) re-scoped on all three named surfaces to what the committed log proves: `PCI: Using host bridge windows from ACPI` records windows consumed (plus the E820-reservations fallback), then the mid-initcall `Serial: 8250` park preceded ANY config-space write on ANY function -- `cfc_wr=0` is explained by the pre-write-phase park and host-bridge window usability is untested on this run |
+| F-W15NB-REV-3 | CLOSED | the impl pin file's ten `#[test]` fns re-counted; the nine-count literal corrected to ten on the lane doc (S.3), the impl sidecar (SCOPE), and the impl TRACK-U row's pin cell |
+| F-W15NB-REV-4 | CLOSED | the sidecar's EXPECTED-RED note re-derives the figure from `git diff --numstat 892c9e006..904c2ec15 -- vmm_smoke/src/linux_leg.rs` = +422 insertions / -28 deletions (the live re-derivation; the review's +423/-29 was off by one on each side) |
+
+Defect pins: `defect_m_w15nb_rev1_cfg_offsets_verbatim`,
+`defect_m_w15nb_rev2_acpi_window_scoped`,
+`defect_n_w15nb_rev3_test_count_rederived`,
+`defect_n_w15nb_rev4_loc_figure_rederived` -- green on the
+corr tree via the artifact fixes above.

@@ -48,8 +48,9 @@ SCOPE
    shared bytes):
    * `struct W15BlkBind` + `w15_blk_bind_poll` (status-byte
      transition ledger: last/bits/trans/resets) +
-     `w15_blk_line_hit` (guest-line token census: virtio_blk /
-     virtio-pci / virtio0..2 / vda -> vlines) +
+     `w15_blk_line_hit` (guest-line token census, bounded
+     forms: virtio_blk / virtio-pci / vda: / vda1 / /dev/vda
+     -> vlines) +
      `w15_blk_bind_print` (`[vmm_smoke] w15 blk: st=.. bits=..
      trans=.. resets=.. fok=.. facc=.. offered=.. vlines=..`).
    * Wiring: `blk_bind: &'a mut W15BlkBind` on W15Park; park
@@ -57,7 +58,11 @@ SCOPE
      beside `w14_cen`; per-exit poll beside the w11 block;
      vlines counted at both guest-line flush sites; census
      printed at both census sites (halt-arm + run-end), gated
-     on `w11_present` like the sibling.
+     on `w11_present`; the sibling census lines print
+     unconditionally at both sites (device presence feeds
+     only the `q_live` field inside the sibling's own line)
+     -- the `w15 blk:` line is the only one elided entirely
+     when the device is absent.
  - kernel/tests/r01a-host/src/r_w15_blk_mount.rs (new, 10 tests)
    + lib.rs x3 admits (sorted MODS insert before
    `r_w15_halt_wake`, sorted ROWS insert before
