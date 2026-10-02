@@ -363,3 +363,23 @@ lane adds exactly three files and changes no existing byte.
 
 Carried forward for a corrective lane: **C-1** (root causes A and B),
 **M-1**, **M-2**, **M-3**, **m-1**, **m-2**, **m-3**, **m-4**.
+
+---
+
+## Corrective addendum — `feat/w16-harness-m2`
+
+M-2 closed. At this lane's head the documented command carried **six**
+errors — the review's five plus a sixth that landed post-review:
+`r_w15_net_bind`'s `mod tests` lacked the `#[cfg(test)]` gate its
+siblings carry, so the non-test lib build reached the cfg-gated
+`r31_2::host` (E0432). Pin file
+`kernel/tests/r01a-host/src/r_w16_harness_m2.rs` (6 tests); lane doc
+`docs/tracku/W16_HARNESS_M2.md`; TRACK-U `| w16-harness-m2 |` END row;
+sidecar `kernel/logs/solo-integration/w16-harness-m2.cmd.txt`.
+
+| finding | status | closure |
+| --- | --- | --- |
+| M-2 (M) | **Closed** | Cause A: `veridian-ipc-model` promoted to `[dependencies]` in `kernel/tests/r01a-host/Cargo.toml` — `pub mod r_corr_ipc_fase0` is a non-cfg module the non-test lib target compiles, so the dep is real, not dev. Cause B: the shadow `sched` grew `ThreadState::BlockedOnReclaim` (+ its `unblock_thread` arm), `clear_last_switched_out`, `block_current_unless`, and `create_kernel_thread` as host mirrors. Sixth error: `#[cfg(test)]` restored on `r_w15_net_bind`'s `mod tests`. CONTRIBUTING §Run now documents the `--lib` invocation every lane records, beside the bare command — which compiles and runs the same suite again. |
+
+Still carried forward: **C-1** (root causes A and B), **M-1**, **M-3**,
+**m-1**, **m-2**, **m-3**, **m-4**.

@@ -53,13 +53,16 @@ OVMF, and the host tools the doc lists.
 The host suite is the pin library for source and contract truth:
 
 ```sh
-cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml
+cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib
 ```
 
 Run it from a neutral cwd (`/tmp` — an in-workspace cwd hits an E0152
 duplicate-lang-item error); `RUST_MIN_STACK` is required by the deep
 recursion tests. `R01A_HOST_REPO_ROOT` points a copied harness back at
-the real tree if needed.
+the real tree if needed. `--lib` selects the pin-library test binary —
+the invocation every lane records; the bare command (no flag) also
+compiles and runs the same suite, with any workspace targets Cargo
+adds on top.
 
 Evidence runners live in `tools/run-*-tcg.sh`: bash scripts that build
 the image, spawn QEMU under TCG with a fixed device topology, drive a
