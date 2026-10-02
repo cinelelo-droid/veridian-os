@@ -79,7 +79,9 @@ whose `/init` is `tools/linux-guest/rootfs-overlay/init` --
   are pushed at `GpaMap` construction, BEFORE the zero legs.
   `recs` is 64 slots and the zero legs overflow it (~one record
   per 4096-page window commit + one per 2 MiB huge batch over
-  ~150 K zero pages at m768), so the late pushes dropped
+  the 61,532-page zero fill of the 256 MiB plan -- the log's own
+  `zeros=604 (+119x2MiB)` census over `ram=0x10000000`; m768 is
+  the host flag, not the guest's), so the late pushes dropped
   silently -- `find` missed LAPIC_STUB_GPA, `gmap.read`/`write`
   returned 0, `mmio_sync` never ran, and every xAPIC MMIO
   register `setup_local_APIC` wrote stayed invisible (the
@@ -129,8 +131,10 @@ user-side (dump: `w15 fr+`, `w15 walk`).
 ## Root cause (two deterministic runs)
 
 run4 (pre-watchdog) and run5 (armed) park at the IDENTICAL bound:
-the guest completes 33,856 exits through
-`Serial: 8250/16550 driver`, hlt's at `pv_native_safe_halt`
+the committed run completes 34,113 exits (earlier probe counts
+uncommitted) through
+`Serial: 8250/16550 driver`, hlt's at the halt RIP resolved
+offline to `pv_native_safe_halt`
 (kernel stack, CPL0, rflags=0x206 IF=1), and re-halts forever --
 a JIFFIES STALL, not an exception delivery and not a compute
 spin (the kick-fed sampler sees `if=0` on the rare returns, the
@@ -161,8 +165,9 @@ bound did not move.
 Binding cause (run7's `w15 stub read=0 nz=0` verdict):
 `GpaMap.recs` is a fixed 64-slot table whose `push` drops
 silently at the cap. The zero legs push ~one record per
-4096-page window commit plus one per 2 MiB huge batch -- a
-768 MiB guest's zero fill overflows the table before the
+4096-page window commit plus one per 2 MiB huge batch -- the
+256 MiB guest plan's 61,532-page zero fill overflows the table
+before the
 authored band commits, so the LAPIC_STUB record never entered.
 `find` missed -> `read`/`write` at the stub returned 0 ->
 `mmio_sync` never ran -> the SVR/LVTT/DFR/LDR writes
@@ -185,14 +190,30 @@ TRACK-U row.
   consecutive halt-class exits` at exits=34113, guest-time
   ~256 s, last guest print `Serial: 8250/16550 driver` -- a
   quiet halt park inside the serial8250 initcall
-  (`io_serial_in`/`io_serial_out` on 0x3f8-0x3ff, then
-  `pv_native_safe_halt`). LAPIC door proven live:
+  (0x3f8-0x3ff PIO churn, then the halt site resolved offline
+  to `pv_native_safe_halt` -- symbol names uncommitted). LAPIC door proven live:
   `lvtt=0x400ec svr=0x1ff`, stub page nz=7 (`w15 stub
   read=4096`), five `w8 msr w0x6e0` arms all fired + injected
-  (`w10 inject vec=0xec ok=1`). The guest stopped re-arming
+  (`w10 inject vec=0xec exits=N ok=1`). The guest stopped re-arming
   after the fifth deadline -- the parked wait is guest-side
   (nohz/broadcast delegation or a jiffie-dependent wait class
   meeting an idle-quiet tick); `w15_pid1_census` could not
   name it (`tasks head=0x0`). Exception delivery stays
   unexercised this lane -- no userspace reached; the #DF
   frontier carries to the next leg.
+
+## Disclosures (corr-w15-exception-delivery)
+
+- Fuse heal (F-W15ED-REV-2): the `wave1/integration` tip this
+  lane fused carried committed merge-conflict markers inside
+  `linux_leg.rs` (the `w15 done:` census block, merge
+  `ab436d34f`) -- the base did not parse. The union heal kept
+  both census prints; no line-text was dropped.
+- Unhandled-vector class (F-W15ED-REV-4): the nine
+  `No irq handler for 0.48` guest prints are the leg's W9
+  cadence fallback direct-injecting ISA IRQ0 vector 0x30 =
+  decimal 48 when `ioapic.assert_line(2)` resolves no route at
+  a cadence fire -- a door `ioapic delivered=1` never tallies.
+  The guest registered no handler on the legacy-PIT vector
+  space; `w15 tick w9inj vec=0x30 n=` now counts the door at
+  the bound.

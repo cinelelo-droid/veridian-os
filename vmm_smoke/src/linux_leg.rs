@@ -174,6 +174,10 @@ struct GpaRec {
 struct GpaMap {
     recs: [GpaRec; 64],
     len: usize,
+    /// Pushes past `recs` capacity land here instead of vanishing
+    /// silently -- reported on the `w4 gmem` census line so the next
+    /// overflow announces itself (corr-w15-exception-delivery).
+    dropped: u64,
     /// W11 (virtio-blk): the flat VA window over the same frames —
     /// `win_base + gpa` aliases page `gpa` for every recorded range.
     /// `win_len` is the covered GPA span (0 = absent → the legacy
@@ -197,6 +201,7 @@ impl GpaMap {
                 cap_pages: 0,
             }; 64],
             len: 0,
+            dropped: 0,
             win_base: 0,
             win_len: 0,
             hole_gpa: u64::MAX,
@@ -221,6 +226,8 @@ impl GpaMap {
                 cap_pages,
             };
             self.len += 1;
+        } else {
+            self.dropped += 1;
         }
     }
 
@@ -3183,6 +3190,14 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // the zero legs (section 3 head) -- the flat slot cptr is the
     // slot itself either way.
     print("[vmm_smoke] w4 gmem committed: kernel+initrd+zeros+authored\n");
+    // corr-w15-exception-delivery (F-W15ED-REV-1): the record count
+    // the silent-drop class hid -- every push past `recs` capacity
+    // now lands in `dropped` instead of shadowing a door.
+    print("[vmm_smoke] w4 gmem recs=");
+    print_u64(gmap.len as u64);
+    print(" dropped=");
+    print_u64(gmap.dropped);
+    print("\n");
 
     // ── W11 (virtio-blk): flat window, scratch disk, device ─────────
     // (a) Flat VA window aliasing every committed guest-RAM cap at
@@ -3651,6 +3666,10 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w15_sys_entries = 0u64;
     let mut w15_sys_returns = 0u64;
     let mut w15_inj_entries = 0u64;
+    // corr-w15-exception-delivery (F-W15ED-REV-4): the W9 cadence's
+    // direct-inject 0x30 door the `ioapic delivered` ledger cannot
+    // see (the guest prints it `No irq handler for 0.48`).
+    let mut w15_vec30_injects = 0u64;
     // Distinct crossing sites -- each slot is a unique landing RIP
     // (one LSTAR-programmed entry point is one site; a second site
     // is a second vector: int 0x80, sysenter, NMI, ...).
@@ -4479,6 +4498,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                     pit2.take_irq0();
                                     last_irq_inject = exits;
                                     w15_inj_in_flight = true;
+                                    w15_vec30_injects += 1;
                                 }
                             }
                         }
@@ -5550,6 +5570,17 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             w10_lapic_dump(&gmap, &lapic, &pit2);
                             w15_tick_census(&pit, &rtc, &hpet, &ioapic);
                             w15_lapic_stub_scan(&gmap);
+                            // corr-w15-exception-delivery
+                            // (F-W15ED-REV-4): name the
+                            // unhandled-vector class the ioapic
+                            // ledger misses -- W9 cadence
+                            // direct-injects of the PIT clockevent
+                            // vector 0x30 (guest `No irq handler
+                            // for 0.48`; `delivered` tallies only
+                            // the rte2 out-latch route).
+                            print("[vmm_smoke] w15 tick w9inj vec=0x30 n=");
+                            print_u64(w15_vec30_injects);
+                            print("\n");
                             break;
                         }
                         // W15 (halt-wake): a HLTed vCPU makes no

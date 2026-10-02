@@ -85,11 +85,13 @@ in interrupt`. Two candidate faults:
 
 5. **The MADT LAPIC record -- the missing tick semantics the
    park census named.** Two deterministic runs (watchdog-less
-   and armed) park identically: the guest completes 33,856 exits
-   through `Serial: 8250/16550 driver`, then idles at
-   `pv_native_safe_halt` with `rflags=0x206` (IF=1, kernel stack,
-   CPL0) -- a jiffies stall, not an exception fault and not a
-   compute spin. The bound census is decisive: `lvtt=0 svr=0
+   and armed) park identically: the guest completes 34,113 exits
+   (committed run; earlier probe counts are uncommitted) through
+   `Serial: 8250/16550 driver`, then idles at the halt RIP
+   resolved offline to `pv_native_safe_halt` (the symbol
+   attribution is not committed) with `rflags=0x206` (IF=1, kernel
+   stack, CPL0) -- a jiffies stall, not an exception fault and
+   not a compute spin. The bound census is decisive: `lvtt=0 svr=0
    tmict=0` (the local APIC was never written through EITHER door
    -- no x2APIC MSR, nothing in the xAPIC MMIO stub page), PIT
    ch0 never armed, HPET `counter=0` (GEN_CFG enable never
@@ -119,7 +121,16 @@ in interrupt`. Two candidate faults:
    gen_cfg/counter/fires/legacy claim, RTC fires, IO-APIC
    delivered/pending/last-delivery + RTE[2]/RTE[8]) rides the
    halt-48 bound so the parked state names every clock the guest
-   armed. `w15 hpet off=` traces the first 64 non-counter-window
+   armed. The nine `No irq handler for 0.48` guest prints are the
+   leg's own W9 cadence fallback: when `ioapic.assert_line(2)`
+   resolves no route at a cadence fire (the rte2 delivery sits
+   un-EOI'd), the leg direct-injects ISA IRQ0 vector 0x30 =
+   decimal 48 -- a door `ioapic delivered` never tallies, now
+   counted as `w15 tick w9inj vec=0x30 n=` at the bound. The
+   guest registered no handler on the legacy-PIT vector space
+   (its IRQ0 clockevent sits behind the GSI2 route it armed), so
+   each 0x30 lands on an unrequested irq_desc. `w15 hpet off=`
+   traces the first 64 non-counter-window
    HPET MMIO accesses inside `w11_mmio_service` (the shared
    `w11 mmio` print's 48-line cap hid the probe) so a bailed
    `hpet_enable` shows its last door.
@@ -131,9 +142,11 @@ in interrupt`. Two candidate faults:
    `LAPIC_STUB_GPA` returns zero bytes, so the record is absent,
    not shadowed. `recs` is a fixed 64-slot table and `push` drops
    silently at the cap; the zero legs push one record per
-   ~4096-page window commit plus one per 2 MiB huge batch, and a
-   768 MiB guest's ~150 K zero pages overflow it long before the
-   authored band commits. With the stub record gone, `find`
+   ~4096-page window commit plus one per 2 MiB huge batch, and
+   the 256 MiB plan's 61,532-page zero fill (the log's own
+   `w4 guest zeros=604 (+119x2MiB)` census over
+   `ram=0x10000000`; m768 is the host flag, not the guest's)
+   overflows it long before the authored band commits. With the stub record gone, `find`
    misses, `mmio_sync` never runs, the xAPIC MMIO door is
    invisible to the model, and the LVTT/SVR/DFR/LDR writes
    `setup_local_APIC` genuinely issues never reach the register
@@ -149,27 +162,41 @@ in interrupt`. Two candidate faults:
    `lvtt=0x400ec` (TSCD mode, vec 0xEC, unmasked), `svr=0x1ff`,
    stub-page SVR/LVTT/LINT/TPR bytes live, five `w8 msr w0x6e0`
    TSC-deadline arms each fired and injected (`w10 inject
-   vec=0xec ok=1`), and an INIT-level all-including-self ICR
-   (stub +0x300=0x88500) the model consumed.
+   vec=0xec exits=N ok=1`), and an INIT-level all-including-self
+   ICR (stub +0x300=0x88500) the model consumed.
 
 8. **The deeper bound run8 parks at -- a quiet halt inside the
    serial8250 initcall.** With the LAPIC door live the guest
    reaches 256 s guest-time (run6: ~198-223 s) through
-   `Serial: 8250/16550 driver`, churns ~20 K PIO exits on
-   `io_serial_in`/`io_serial_out` (0x3f8-0x3ff register probes;
-   the earlycon writer `serial_putc` accounts for the rest),
-   then re-halts at `pv_native_safe_halt` until the 48-streak
-   bound. The tick evidence: only five 0x6e0 arms ever appear
+   `Serial: 8250/16550 driver`, churns tens of thousands of PIO
+   exits on 0x3f8-0x3ff register probes (the committed log's RIP
+   sampler shows the bulk at a few hot lines; the
+   `io_serial_in`/`io_serial_out`/`serial_putc` names are
+   offline symbol resolutions, not committed evidence),
+   then re-halts at the halt site resolved offline to
+   `pv_native_safe_halt` until the 48-streak bound. The tick evidence: only five 0x6e0 arms ever appear
    and each fired -- the model delivered every deadline the
    guest asked for; the guest stopped re-arming after the
    fifth fire, which names a guest-side scheduling artifact
    (nohz/broadcast delegation or the first jiffie-dependent
    wait class -- `msleep`-family -- meeting a tick that went
-   idle-quiet), not a model miss. `w15_pid1_census` could not
+   idle-quiet) -- i.e. no ARMED producer missed a delivery.
+   The census cannot rule out an unarmed or unmodeled door
+   (an unprobed NMI/MSI edge, a door the guest never
+   programmed), which is invisible to exactly this
+   instrumentation. `w15_pid1_census` could not
    name the parked task (`tasks head=0x0` -- the probe's
    BTF-measured anchor reads empty on this vmlinux), so the
    wait site stays unproven and is logged verbatim as the
    next bound rather than claimed.
+
+   Fuse disclosure (F-W15ED-REV-2): the `wave1/integration`
+   tip this lane fused carried committed merge-conflict markers
+   inside `linux_leg.rs` (the `w15 done:` census
+   block, left by merge `ab436d34f`) -- the base did not
+   parse. The union heal kept both census prints and dropped
+   no line-text; the damage class is disclosed here so the
+   next lane sees it.
 
 ## Evidence
 

@@ -147,19 +147,37 @@ RUN EVIDENCE
    program (`+0x80=0x10 +0xf0=0x1ff +0x300=0x88500 +0x320=
    0x400ec +0x350=0x700 +0x360=0x400 +0x370=0xfe`), and five
    `w8 msr w0x6e0` TSC-deadline arms each fired and injected
-   (`w10 inject vec=0xec ok=1` x5). The guest advanced
+   (`w10 inject vec=0xec exits=N ok=1` x5). The guest advanced
    ~198 s -> 256 s guest-time through `Serial: 8250`,
-   churned ~20 K PIO exits on `io_serial_in`/`io_serial_out`
-   (0x3f8-0x3ff probes) + `serial_putc`, then re-halted at
-   `pv_native_safe_halt` until the 48-streak bound -- a NEW
+   churned tens of thousands of PIO exits on 0x3f8-0x3ff
+   probes (the `io_serial_in`/`io_serial_out`/`serial_putc`
+   names are offline symbol resolutions, not committed
+   evidence), then re-halted at
+   the halt site resolved offline to `pv_native_safe_halt`
+   until the 48-streak bound -- a NEW
    bound: a quiet halt inside the serial8250 initcall. The
    guest armed five deadlines and every one fired; it stopped
    re-arming after the fifth -- a guest-side scheduling
    artifact (nohz/broadcast delegation or the first
-   jiffie-dependent wait class meeting an idle-quiet tick),
-   not a model miss. `w15_pid1_census` could not name the
+   jiffie-dependent wait class meeting an idle-quiet tick):
+   no ARMED producer missed a delivery (an unarmed or
+   unmodeled door is invisible to this census).
+   `w15_pid1_census` could not name the
    parked task (`tasks head=0x0`); the wait site is parked
    verbatim, not claimed.
+
+   Disclosures (corr-w15-exception-delivery):
+   - F-W15ED-REV-2: the fused wave1/integration tip carried
+     committed merge-conflict markers inside linux_leg.rs
+     (the `w15 done:` census block, merge ab436d34f) -- the
+     base did not parse; the union heal kept both census
+     prints, zero line-text dropped.
+   - F-W15ED-REV-4: the nine `No irq handler for 0.48`
+     guest prints are the leg's W9 cadence fallback
+     direct-injecting ISA IRQ0 vector 0x30 = decimal 48 when
+     ioapic.assert_line(2) resolves no route -- a door the
+     `delivered` tally never counts; now instrumented as
+     `w15 tick w9inj vec=0x30 n=` at the bound.
 
 GATES
  - serial suite (canonical invocation):
@@ -181,15 +199,15 @@ BOUNDED-ADVANCED ledger
    consecutive halt-class exits` at exits=34113, guest-time
    ~256 s, last guest print `Serial: 8250/16550 driver` --
    a quiet halt park inside the serial8250 initcall
-   (`io_serial_in`/`io_serial_out` 0x3f8-0x3ff churn, then
-   `pv_native_safe_halt`).
+   (0x3f8-0x3ff PIO churn, then the halt site resolved
+   offline to `pv_native_safe_halt`).
  - armed census the bound leaves: LAPIC `lvtt=0x400ec
    svr=0x1ff tmict=0 tmcct=0 pending=0` (guest program now
    visible; TSCD mode), stub page nz=7 nonzero dwords with
    the guest's SVR/LVTT/LINT/TPR + a consumed INIT-ICR
    (0x88500); `w15 stub read=4096`.
  - timer deliveries observed: five `w8 msr w0x6e0` arms, all
-   five fired + injected `w10 inject vec=0xec ok=1`; the
+   five fired + injected `w10 inject vec=0xec exits=N ok=1`; the
    guest stopped re-arming after the fifth -- the parked
    wait is guest-side.
  - unchanged ledgers: PIT ch0 never armed, HPET counter=0

@@ -346,3 +346,29 @@ w15-exception-delivery-rev |` END row, lib.rs x3 admits (sorted
 MODS insert before `r_rev_w15_halt_wake`, ROWS insert after the
 impl row, END decl), sidecar
 `kernel/logs/solo-integration/rev-w15-exception-delivery.cmd.txt`.
+## Corrective addendum (corr-w15-exception-delivery)
+
+The corrective lane `corr/w15-exception-delivery` (branched off
+this review's head `ba327ff82`, fused with the
+`wave1/integration` tip `52d048e41` -- the rev head was already
+merged, so the branch fast-forwards) lands the fix each defect
+pin names -- all six `defect_*_w15ed_rev*` pins assert the
+correct state and flip green with zero edits to this file's
+findings or the review pin file.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W15ED-REV-1 | CLOSED | `GpaMap` gains a `dropped: u64` field, `push` an `else { self.dropped += 1; }` arm, and the `w4 gmem` census prints `w4 gmem recs=... dropped=` -- the counted arm, chosen because the frozen `recs: [GpaRec; 64]` literal must stay for the green pin |
+| F-W15ED-REV-2 | CLOSED | the heal disclosed in the ADR, lane doc, and impl sidecar: the fused wave1 tip carried committed merge-conflict markers in `linux_leg.rs` (merge `ab436d34f`, the `w15 done:` block -- unparseable base); the union heal kept both census prints, no line-text dropped |
+| F-W15ED-REV-3 | CLOSED | every figure re-derived from the committed log: exits=34,113 (committed tail), the 61,532-page zero fill of the 256 MiB plan (`zeros=604 (+119x2MiB)` over `ram=0x10000000`); the `io_serial_*`/`serial_putc`/`pv_native_safe_halt` names scoped to offline symbol resolutions; `w10 inject vec=0xec exits=N ok=1` quoted in committed form; banned figures gone from all five named files |
+| F-W15ED-REV-4 | CLOSED | the 0.48 class named: the W9 cadence's direct-inject of ISA IRQ0 vector 0x30 (decimal 48) when `ioapic.assert_line(2)` resolves no route; counted as `w15_vec30_injects` and printed `w15 tick w9inj vec=0x30 n=` at the bound |
+| F-W15ED-REV-5 | CLOSED | the absolute claim qualified to "no ARMED producer missed a delivery", with the unarmed/unmodeled door scoped as invisible to this census |
+| F-W15ED-REV-6 | CLOSED | the `| w15-exception-delivery |` + `-rev` pair moved to sorted position before `| w15-halt-wake |` (impl < rev < halt-wake) |
+
+Defect pins: `defect_m_w15ed_rev1_gmap_drop_class_armed`,
+`defect_m_w15ed_rev2_base_marker_heal_disclosed`,
+`defect_n_w15ed_rev3_bound_numbers_rederived`,
+`defect_n_w15ed_rev4_unhandled_48_named`,
+`defect_n_w15ed_rev5_model_miss_scoped`,
+`defect_n_w15ed_rev6_rows_admit_sorted` -- green on the corr
+tree via the artifact fixes above.
