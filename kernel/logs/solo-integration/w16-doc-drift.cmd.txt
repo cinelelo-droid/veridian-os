@@ -1,0 +1,117 @@
+TIMESTAMP: 2026-10-02T10Z (UTC)
+RUNNER:    devin session devin-f3a20248103242b3bf90350e3f0d367e
+           (worktree lane of parent devin-d5e58cd3fe8b41a79e2534f1d62100d3)
+BASE:      wave1/integration @ e010e66e5 (branch point = tip; no
+           fuse needed -- worktree
+           /home/ubuntu/repos/veridian-os-w16-doc-drift)
+BRANCH:    feat/w16-doc-drift
+COMMITS:   this lane adds: kernel/tests/r01a-host/src/r_w16_doc_drift.rs,
+           docs/tracku/W16_DOC_DRIFT.md,
+           kernel/logs/solo-integration/w16-doc-drift.cmd.txt;
+           lib.rs END decl + sorted MODS admit + sorted ROWS admit;
+           TRACK-U END row | w16-doc-drift | (626 -> 627).
+           Edited: docs/ring0/R0_14_BOUNDARY_1.0.md (S-6 + G-12
+           Amended markers, G-13 cell discharged clause, two §4.3
+           row cells, §9 Normative corrective amendments appended),
+           tools/manifest.py (EXPECTED 16 -> 21), REVIEW-REVISAO1.md
+           (append-only corrective addendum). Zero kernel/src +
+           shared/ + init/src + bootloader/src + vmm_smoke bytes.
+VERDICT:   CLOSED -- REVIEW-REVISAO1 M-1, M-3 and m-4 remediated as
+           a normative-doc + tooling corrective: the boundary
+           contract's §9 amendment names all fifteen post-75
+           manifest rows with the SYS_DEVICE_RESERVED_* alias-pair
+           story (frozen claims amended, never silently rewritten);
+           G-13's unmap->reclaim carry is recorded discharged at
+           28af08bde with the audit left the unedited snapshot its
+           pins bind; manifest.py's EXPECTED roster covers all 21
+           live members and `check` re-derives "all 21 expected
+           members declared" (exit 0).
+SCOPE:     REVIEW-REVISAO1's M-1 + M-3 + m-4 only.
+           (a) M-1 -- S-6's "75-row frozen ABI ... reserved-unknown
+           78, 79" and G-12's "reserved-unknown 72/78/79" predate
+           the wave arming rows 78-92 (each row with a
+           kernel/src/syscall/mod.rs dispatch arm; the
+           machine-derived manifest is the authority). Closure is
+           append-only per the amendment discipline: §9 -- Normative
+           corrective amendments lands AMD-1 enumerating all
+           fifteen rows (78 SYS_SHAREDFRAME_PROTECT, 79
+           SYS_SHAREDFRAME_DMA_BIND, 80 SYS_TCB_EXIT_STATUS, 81
+           SYS_SHAREDFRAME_DERIVE, 82 SYS_SHAREDFRAME_MAP, 83
+           SYS_SHAREDFRAME_UNMAP, 84 SYS_SHAREDFRAME_DMA_PROGRAM,
+           85 SYS_SHAREDFRAME_DMA_UNBIND, 86
+           SYS_SHAREDFRAME_DMA_WIDEN, 87 SYS_TCB_SET_IPC_BUFFER, 88
+           SYS_IRQ_CONTROL, 89 SYS_NBSEND, 90 SYS_NBRECV, 91
+           SYS_REPLY, 92 SYS_TCB_BIND_NOTIFICATION) plus the
+           alias-pair story (SYS_DEVICE_RESERVED_78/79 stay
+           declared aliases at the same rows, the rows 71-77
+           pattern). S-6 + G-12 keep committed prose verbatim under
+           <!-- Amended (w16-doc-drift, REVISAO1 M-1) --> markers;
+           §4.3's reserved-rows cell notes 78/79 armed.
+           (b) M-3 -- the G-13 cell's "zero in-tree
+           `virtio_dma_unmap` callers post-39.4" bound was retired
+           at 28af08bde (phase41 41-ev's vmm_smoke
+           vblk_ev_unmap_reclaim arc; pt_leg.rs:1195/1216/1224),
+           nine days before the review's HEAD; the TCG leg landed
+           at w1-dma-unmap-tcg. The live cell + its §4.3 row now
+           record discharged in place; R0_14_GATE_AUDIT.md stays
+           the unedited point-in-time snapshot (r42_6 doctrine +
+           the committed w1/rev-w1 verbatim pins).
+           (c) m-4 -- EXPECTED was a stale 16-member table against
+           a 21-member manifest/userland.toml: bulkread, fsbind,
+           fsprobe, pmprobe, echo were never added, so `check`
+           neither validated their kind/run/elf pairing nor counted
+           them. Fixed the tool: roster grown to 21, `members`
+           emits 21 rows, `check` prints "all 21 expected members
+           declared" (exit 0, re-run this lane).
+           Not in scope: REVIEW-REVISAO1's C-1/m-1/m-2/m-3 stay
+           carried forward (named verbatim in the addendum).
+FINDINGS:  zero new defects found in this lane's footprint. One
+           adjacent observation, noted in the lane doc's frontier
+           section not chased: S-2's "18 members at HEAD"
+           enumeration predates `echo` -- the same stale-count
+           class as m-4 on a doc surface the review did not flag.
+GATES:     cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=
+           <repo> cargo test --manifest-path <repo>/kernel/tests/
+           r01a-host/Cargo.toml --lib -- 8,799 tests, 8,329 passed /
+           451 FAILED / 19 ignored (12.36s). The five this-lane
+           pins green post-sidecar (doc_drift_bookkeeping red in
+           the pre-sidecar run only).
+           python3 tools/manifest.py check: "manifest.py:
+           manifest/userland.toml parses; all 21 expected members
+           declared", exit 0. `members` emits 21 rows.
+           bash tools/check-abi-freeze.sh: PASS (bound proof @
+           c6a079d557d3; amendment-backed drift 18 rows / 2
+           markers; frozen surface identical -- zero shared/ bytes
+           touched).
+           cargo check -p vmm_smoke --target x86_64-unknown-none:
+           PASS (nightly-2026-09-02, 12.95s).
+           rustfmt +nightly-2026-09-02 --edition 2021 --check on
+           r_w16_doc_drift.rs: clean. lib.rs authored hunks
+           fmt-shaped by hand (whole-file fmt is a per-lane no-op;
+           none of the 44 --check-flagged lines are this lane's).
+           US-ASCII: pin file + lane doc + addendum + TRACK-U row
+           + this sidecar clean; authored boundary-doc fragments
+           use `--`/`->` (`->`, `–` remain only inside committed
+           verbatim cells); audit doc zero bytes.
+EXPECTED-RED (classified, not chased):
+           - the ~450-pin census-literal drift class standing at
+             tip (TRACK-U row literals like r_w1_dma_unmap_tcg's
+             `rows == 576`, recount cells, END-decl positional
+             pins) -- integrator-owned; this lane's +1 row
+             (626 -> 627) extends the same class.
+           - r_w16_harness_m2::m2_bookkeeping "row is not at END" --
+             sibling END-row assert without the successor_admits
+             hatch, already red at the branch point (the
+             w16-hostbridge-regression END row landed ahead); not
+             staled by this lane.
+           - the four defect_*_w15nb_rev* + defect_*_w15bm_* pins,
+             defect-pin classes red by design -- untouched.
+           - doc_drift_bookkeeping red in the pre-sidecar run only;
+             green once this file lands.
+           - this file joins no census table -> zero sibling
+             re-aims.
+EVIDENCE:  kernel/tests/r01a-host/src/r_w16_doc_drift.rs (5 tests),
+           docs/tracku/W16_DOC_DRIFT.md,
+           REVIEW-REVISAO1.md `## Corrective addendum --
+           feat/w16-doc-drift` (M-1/M-3/m-4 Closed rows),
+           TRACK-U-NATIVE-USERLAND.md END row, this sidecar.

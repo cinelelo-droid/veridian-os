@@ -51,6 +51,11 @@ EXPECTED = {
     "fetch": "program",
     "ask": "program",
     "bench": "program",
+    "bulkread": "program",
+    "fsbind": "program",
+    "fsprobe": "program",
+    "pmprobe": "program",
+    "echo": "program",
 }
 
 
