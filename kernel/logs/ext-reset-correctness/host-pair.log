@@ -1,0 +1,7 @@
+BASE=29173d78c6eac54f71b2e3fca28782b29f42299c
+test result: FAILED. 8608 passed; 436 failed; 19 ignored; 0 measured; 0 filtered out; finished in 27.72s
+HEAD=feat/ext-reset-correctness
+test result: FAILED. 8613 passed; 436 failed; 19 ignored; 0 measured; 0 filtered out; finished in 28.46s
+failure_list_diff:
+8c7f7222490a4e06f63ac8f1a415e0cc0933d06799fa77c1ad4a856159cd6235  /home/ubuntu/.devin-files/ext-reset-base-failures.txt
+8c7f7222490a4e06f63ac8f1a415e0cc0933d06799fa77c1ad4a856159cd6235  /home/ubuntu/.devin-files/ext-reset-head-failures.txt

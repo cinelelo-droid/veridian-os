@@ -11713,6 +11713,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_exit_status_r1_corr", /* Re-aim (exit-status-r1-corr): this lane's mod admitted at END */
         "r_exp_revoke",   /* Re-aim (exp-revoke): this lane's pin mod admitted sorted */
         "r_exp_irq",      /* Re-aim (exp-irq): this lane's mod admitted sorted */
+        "r_ext_reset_correctness", /* Re-aim (ext-reset-correctness): sorted module admit */
         "r_fabric_hygiene", /* Re-aim (fabric-hygiene): this lane's mod admitted sorted */
         "r_fp1",
         "r_fp1_corr",
@@ -12571,6 +12572,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| exit-status-r1-corr |", /* Re-aim (exit-status-r1-corr): this lane's ledger row admitted at END */
         "| exp-revoke |",          /* Re-aim (exp-revoke): this lane's ledger row admitted sorted */
         "| exp-irq |",             /* Re-aim (exp-irq): this lane's ledger row admitted sorted */
+        "| ext-reset-correctness |", /* Re-aim (ext-reset-correctness): sorted row admit */
         "| fabric-hygiene |", /* Re-aim (fabric-hygiene): this lane's ledger row admitted sorted */
         "| fp-rev-1 |",
         "| g17-assistant-mutate |",
@@ -18283,3 +18285,7 @@ pub mod r_audit_merge18;
 // Decl at END -- the successor_admits hatch. /* Re-aim
 // (w17-userspace-bind): this lane's END decl */
 pub mod r_w17_userspace_bind;
+
+// ext-reset-correctness: reset epoch architectural fork and carrier.
+// Decl at END -- every prior END-reaching reader carries the successor_admits hatch.
+pub mod r_ext_reset_correctness;
