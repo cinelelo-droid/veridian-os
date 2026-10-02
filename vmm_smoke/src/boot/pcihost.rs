@@ -111,6 +111,12 @@ impl PciCf8 {
         Self { raw: 0 }
     }
 
+    /// Power-on reset: the latched dword returns to the reset
+    /// value (enable clear -- dead bus).
+    pub fn reset(&mut self) {
+        self.raw = 0;
+    }
+
     /// The latched dword.
     #[must_use]
     pub fn raw(&self) -> u32 {

@@ -200,7 +200,7 @@ mod tests {
             );
         }
         assert!(
-            leg.matches("queue_staged(").count() <= 5, /* Re-aim (sweep-w16-census): queue_staged sites -> 5 at sweep tip */
+            leg.matches("queue_staged(").count() <= 7, /* Re-aim (sweep-w16-census): queue_staged sites -> 5 at sweep tip */ /* Re-aim (merge w17-clean-reboot): w17r staged-feed sites -> 7 */
             "staged feed is the same single door, not a new producer"
         );
         assert!(uart.contains("pub const RXQ_CAP: usize = 32"));

@@ -12160,6 +12160,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w15_initramfs_console", /* Re-aim (w15-initramfs-console): this lane's pin mod admitted sorted */
         "r_w15_net_bind",          /* Re-aim (w15-net-bind): this lane's pin mod admitted sorted */
         "r_w15_syscall_delivery", /* Re-aim (w15-syscall-delivery): this lane's pin mod admitted sorted */
+        "r_w17_clean_reboot", /* Re-aim (w17-clean-reboot): this lane's pin mod admitted sorted */
         "r_w17_producer_absence", /* Re-aim (w17-producer-absence): this lane's pin mod admitted sorted */
         "r_w16_doc_drift", /* Re-aim (w16-doc-drift): this lane's pin mod admitted sorted */
         "r_w16_harness_m2", /* Re-aim (w16-harness-m2): this lane's pin mod admitted sorted */
@@ -12921,6 +12922,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w15-net-bind-rev |", /* Re-aim (rev-w15-net-bind): review ledger row admitted sorted */
         "| w15-syscall-delivery |", /* Re-aim (w15-syscall-delivery): this lane's ledger row admitted sorted */
         "| w15-syscall-delivery-rev |", /* Re-aim (rev-w15-syscall-delivery): review ledger row admitted sorted */
+        "| w17-clean-reboot |", /* Re-aim (w17-clean-reboot): this lane's ledger row admitted sorted */
         "| w17-producer-absence |", /* Re-aim (w17-producer-absence): this lane's ledger row admitted sorted */
         "| w17-producer-absence-rev |", /* Re-aim (rev-w17-producer-absence): review ledger row admitted sorted */
         "| w16-doc-drift |", /* Re-aim (w16-doc-drift): this lane's ledger row admitted sorted */
@@ -18100,7 +18102,6 @@ pub mod r_rev_w17_inject_starvation;
 // kernel/logs/solo-integration/rev-w17-producer-absence.cmd.txt.
 // successor_admits hatch. /* Re-aim (rev-w17-producer-absence):
 pub mod r_rev_w17_producer_absence;
-
 // `r_corr_w17_producer_absence` -- lane corr-w17-producer-absence:
 // the corrective leg closing all four findings of
 // `rev-w17-producer-absence` (kernel/logs/
@@ -18141,11 +18142,9 @@ pub mod r_corr_w17_producer_absence;
 // frontier + garbage-absence + virtio-census pins. Lane doc
 // docs/tracku/W17_CFG_DECODE_GARBAGE.md; pin file
 // kernel/tests/r01a-host/src/r_w17_cfg_decode_garbage.rs;
-// sidecar
 // kernel/logs/solo-integration/w17-cfg-decode-garbage.cmd.txt.
 // successor_admits hatch. /* Re-aim (w17-cfg-decode-garbage):
 pub mod r_w17_cfg_decode_garbage;
-
 // `r_audit_merge17_w1` -- lane audit-merge-17 (wave1 line): the
 // first-parent merge-fidelity audit over 810017c3d..00321abc6
 // (6 merges + 1 heal commit). Verdict 1c/0M/1m/5n -- c-AM17-1
@@ -18154,7 +18153,24 @@ pub mod r_w17_cfg_decode_garbage;
 // `heal (audit-17)` marks. Report docs/audits/AUDIT-MERGE-17-W1.md;
 // pin kernel/tests/r01a-host/src/r_audit_merge17_w1.rs; sidecar
 // kernel/logs/solo-integration/audit-merge-17-w1.cmd.txt.
-// Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* Re-aim (audit-merge-17-w1):
-// this lane's END decl */
 pub mod r_audit_merge17_w1;
+// `r_w17_clean_reboot` -- lane w17-clean-reboot: the guest
+// reset path mapped and armed end-to-end (8042 pulse at 0x64,
+// PCI reset-control at 0xCF9, triple-fault SHUTDOWN) with a
+// top-of-loop commit that restages the authored pages,
+// reconstructs the legacy models, and re-authors the flat-32
+// entry. A base regression is unblocked in-leg: the contract
+// probe's `vm_inject_interrupt(vm_cptr, 0x40)` parks
+// `staged_inject` across the IF=0 early boot and starves every
+// #PF reflect on this base, so the accepted arm is skipped on
+// the linux-carrier profile. The honest bound is verbatim:
+// `w17r starve bound` closes the run at 512 refused reflects
+// on one rip (the F-W16XI occupied-slot class, assigned to
+// w17-inject-starvation) with `w17r done: reqs=0` -- no guest
+// reset path is reached on this base. Pin file
+// kernel/tests/r01a-host/src/r_w17_clean_reboot.rs; lane doc
+// docs/tracku/W17_CLEAN_REBOOT.md; sidecar
+// kernel/logs/solo-integration/w17-clean-reboot.cmd.txt.
+// successor_admits hatch. /* Re-aim (w17-clean-reboot):
+pub mod r_w17_clean_reboot;
