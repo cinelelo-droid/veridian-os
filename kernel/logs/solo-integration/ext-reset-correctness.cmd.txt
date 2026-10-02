@@ -1,6 +1,6 @@
-TIMESTAMP=2026-10-02T19:14:49Z
+TIMESTAMP=2026-10-02T19:40:37Z
 RUNNER=Linux x86_64; nested-VMX-KVM-Intel; Intel Xeon Platinum 8375C
-BASE=29173d78c6eac54f71b2e3fca28782b29f42299c
+BASE=ab4bb929c03c049a1c768a2c4e3b175de455837b
 ORIGINAL_BASE=11f4f700c71dc898f638db442cd7908fa586b4e8
 BRANCH=feat/ext-reset-correctness
 COMMITS=lane diff over BASE; final commit identity is recorded by the PR
@@ -9,18 +9,19 @@ SCOPE=guest reset trigger/archive tool; proof plan; decision pins; bookkeeping
 never_touched=kernel/src; shared; libveridian; vmm_smoke/src; immutable deep audit pins
 COORDINATION=Sibling session read allowed; direct message returned HTTP 403 Forbidden
 GATES=kernel/workspace/vmm checks PASS; manifest PASS; ABI freeze PASS; focused rustfmt PASS; bash -n PASS; diff --check PASS; authored ASCII PASS
-HOST_BASELINE=8608 passed; 436 failed; 19 ignored
-HOST_HEAD=8613 passed; 436 failed; 19 ignored
-EXPECTED_RED=436 identical failure names at BASE and HEAD; includes unchanged review defects and census drift; no newly-red names
-FAILURE_LIST_SHA256=8c7f7222490a4e06f63ac8f1a415e0cc0933d06799fa77c1ad4a856159cd6235 (both lists)
+HOST_BASELINE=8625 passed; 438 failed; 19 ignored
+HOST_HEAD=8624 passed; 444 failed; 19 ignored
+EXPECTED_RED=438 baseline names plus six scope assertions: four old audit-only checks classify this lane's requested tools/ guest trigger as production; one old docs audit check classifies this lane's requested doc as reviewed-lane drift; one review-bookkeeping check sees the requested tools file through HEAD-relative git diff. The exact six names are in host-pair.log. No behavioral failure class was added.
+FAILURE_LIST_SHA256=base 471781019e5c0601506997ac505c27a031c42bfe7cafffe6ffcccc2e45adcb12; head fce3c2ada3638b6cbb72f1da45533254435423ec74c98812a636a47face10391
 LIB_FORMAT=11 preexisting rustfmt hunks at BASE and HEAD; normalized reports identical; own pin file rustfmt PASS
 OWN_PINS=5 passed; 0 failed
-GRAPH=3518 canonical states; 851248 transitions; 7036 added current/candidate reset edges; 8 occupancy cells; tail lengths 0..4
+GRAPH=3518 canonical states; 851248 transitions; 7036 added current/candidate reset edges; 8 occupancy cells; tail lengths 0..4; bounded-drain NMI survivor green
 ORIGINAL_BEHAVIORAL_SCENARIOS=admit symmetry ownership priority_pending age gate_relatch graph -- all green
-IMMUTABLE_F_DA_6=still red: reset epoch 1 retained vector 48 from epoch 0
-CARRIER=real SysRq-C panic and Rebooting in 1 seconds.. reached; 4096-exit bound at rip=0x9a03b; selected door NONE; reqs=0 kbd=0 cf9=0 triple=0 commit=0 defer=0 pending=0
+IMMUTABLE_F_DA_6=still red; its body has no reset transition and is byte-identical
+CARRIER=real SysRq-C panic and Rebooting in 1 seconds.. reached; 4096-exit bound at rip=0x9a03b; selected door NONE; reqs=0 kbd=0 cf9=0 triple=0 commit=0 defer=0 pending=0 drain=0
 CARRIER_RECORD=terminal_marker observed; marker_misses=0; exit_status=0; one early boot; no second boot claim
-RAW_CARRIER_SHA256=8904293afec5ab34278a79d753366235f64bba4bee6fc49a77f4d0d00a222d55
+RAW_CARRIER_SHA256=e0f9b5844ffff321b01f41f9cbe678d9d6feaaefcb6ce33c3969be75656e52b1
+HOSTED_CI=PR and integration tcg-smoke jobs ran zero steps; GitHub annotation says account payment failed or spending limit must be increased; ci-gate.log
 LOG_ENCODING=affected raw logs use reversible ASCII byte escapes; raw/encoded digests in ASCII-PROVENANCE.log
 STOCK_INITRAMFS=restored after the final carrier; custom archive retained separately
 
@@ -29,7 +30,7 @@ COMMANDS:
  bash tools/linux-guest/build.sh --jobs 8 --timeout 5400
  bash tools/build-ext-reset-initramfs.sh target/linux-guest/buildroot-2026.08/output/build/linux-7.1.13 target/linux-guest/ext-reset-initramfs.cpio
  cp target/linux-guest/ext-reset-initramfs.cpio target/linux-guest/initramfs.cpio
- bash tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --cpu host --smp 1 --memory 768 --release --timeout 3600 --run-root /home/ubuntu/.devin-files/ext-reset-carrier --log kernel/logs/ext-reset-correctness/carrier-release.host-smp1-m768.log
+ bash tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --cpu host --smp 1 --memory 768 --release --timeout 3600 --run-root /home/ubuntu/.devin-files/ext-reset-carrier-final --log kernel/logs/ext-reset-correctness/carrier-release.host-smp1-m768.log
  cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<tree> cargo test --manifest-path <tree>/kernel/tests/r01a-host/Cargo.toml --lib
  cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<HEAD> cargo test --manifest-path <HEAD>/kernel/tests/r01a-host/Cargo.toml --lib r_ext_reset_correctness -- --nocapture
  cargo check -p veridian-kernel --target x86_64-unknown-none

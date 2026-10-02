@@ -94,7 +94,11 @@ mod tests {
     #[test]
     fn current_reset_commit_has_no_kernel_reset_operation() {
         let leg = source("vmm_smoke/src/linux_leg.rs");
-        let reset = function(&leg, "if w17r_pending {");
+        let reset = function(&leg, "if w17r_pending {")
+            .lines()
+            .filter(|line| !line.trim_start().starts_with("//"))
+            .collect::<Vec<_>>()
+            .join("\n");
         for field in [
             "pending_vector",
             "staged_inject",
@@ -182,8 +186,12 @@ mod tests {
         let mut generator = audit
             .replacen("#[cfg(test)]", "", 1)
             .replace(
+                "let reset = function(&leg, \"if w17r_pending {\");",
+                "let reset = function(&leg, \"if w17r_pending {\").lines().filter(|line| !line.trim_start().starts_with(\"//\")).collect::<Vec<_>>().join(\"\\n\");",
+            )
+            .replace(
                 "code.push_str(SCENARIOS);",
-                "code.push_str(&SCENARIOS.replace(\"tails.insert(c.staged_inject_tail.len());\", RESET_EDGES));",
+                "code.push_str(between(&leg, \"const W17R_DRAIN_EXITS:\", \";\")); code.push_str(\";\\n\"); code.push_str(&SCENARIOS.replace(\"tails.insert(c.staged_inject_tail.len());\", RESET_EDGES).replace(\"\\\"reset_epoch\\\"=> {\", RESET_WITNESS));",
             )
             .replace("target/deep-interrupt-audit-host", "target/ext-reset-audit-host");
         let end = generator.rfind("\n}").unwrap();
@@ -222,6 +230,18 @@ mod tests {
     }
 
     const RESET_EXTENSION: &str = r###"
+const RESET_WITNESS:&str=r##"
+        "bounded_drain"=> {
+            let mut s=System::new(1);s.door(2).unwrap();
+            assert_eq!(s.step(0,0,0x200).vector(),Some(2));
+            s.door(2).unwrap();
+            for _ in 0..W17R_DRAIN_EXITS {assert!(!s.step(0,8,0x200).armed());}
+            assert_eq!(s.cpus[0].staged_inject,Some(2));
+            let mut rebooted=System {vm:s.vm.clone(),cpus:s.cpus.clone()};
+            assert_eq!(rebooted.step(0,0,0x200).vector(),Some(2));
+        }
+        "reset_epoch"=> {
+"##;
 const RESET_EDGES:&str=r##"
         tails.insert(c.staged_inject_tail.len());
         assert!(RESET_PRESERVES_DELIVERY);
@@ -245,10 +265,12 @@ pub fn reset_proof() {
     for name in ["admit","symmetry","ownership","priority_pending","age","gate_relatch","graph"] {
         scenario(name);
     }
+    scenario("bounded_drain");
     let defect=Command::new(engine()).arg("reset_epoch").output().unwrap();
     assert!(!defect.status.success());
     assert!(String::from_utf8_lossy(&defect.stderr).contains("reset epoch 1 retained vector 48 from epoch 0"));
-    println!("reset graph: 7036 extra edges; current identity reset retains old event; candidate empty cut; seven original scenarios green; immutable F-DA-6 still red");
+    println!("reset graph: 7036 extra edges; post-drain identity cut retains old event; candidate empty cut; seven original scenarios green; immutable F-DA-6 still red");
+    println!("bounded drain: source budget entries with IF=1 and active NMI blocking retain staged vector 2; post-cut consume delivers 2");
 }
 "###;
 

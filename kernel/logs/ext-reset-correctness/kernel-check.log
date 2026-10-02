@@ -5470,6 +5470,6 @@ warning: methods `broker_token` and `bind_iommu_did` are never used
 
 For more information about this error, try `rustc --explain E0133`.
 warning: `veridian-kernel` (bin "veridian-kernel") generated 551 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 45 suggestions)
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.11s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.23s
 warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
 note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`

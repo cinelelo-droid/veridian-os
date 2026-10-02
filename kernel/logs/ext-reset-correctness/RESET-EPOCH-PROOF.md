@@ -12,35 +12,59 @@ stop rather than assigning reset semantics to an unrelated register write.
 
 ## Source-bound current transition
 
-The final tree is based on integration `29173d78c`. The kernel delivery and
+The final tree is based on integration `ab4bb929c`. The kernel delivery and
 shared ABI sources are unchanged from the requested `11f4f700c` snapshot;
-the producer/ACPI additions were incorporated before the final carrier and
-paired host gates.
+the producer/ACPI additions and corr-clean-reboot's bounded drain were
+incorporated before the final carrier and paired host gates.
 
 The deep-audit engine closes 3,518 canonical delivery states over 844,212
 transitions. Add `(G, R, X)` to each state, where `G` is the boot epoch, `R` is
 the VMM reset latch, and `X` is the producer's injection-in-flight flag. The
-merged reset edge is:
+reset cut, after the bounded producer drain, is:
 
 ```text
 (S, G, R=1, X=0) -> (S, G+1, R=0, X=0)
 ```
 
-`S` is byte-for-byte the same delivery tuple. The reset block and
-`author_vcpu_entry` contain no mutation of `pending_vector`, `staged_inject`,
+`S` is the delivery tuple left by that drain. The subsequent model rebuild and
+`author_vcpu_entry` contain no kernel-side clear of `pending_vector`, `staged_inject`,
 `staged_inject_tail`, `staged_inject_age`, `reported_exception`,
 `reported_pf_qual`, or `last_exit_hlt`. Therefore the extended graph projects
 onto the original closed graph without adding a structural state, while the
 ghost origin of every occupant can remain `G`. Any original path that consumes
 that occupant after the edge is an old-epoch delivery in `G+1`.
 
-The exact F-DA-6 witness remains:
+The original pre-drain F-DA-6 witness at `29173d78c` was:
 
 ```text
 door(48) -> blocked consume -> tail=[48@G]
 reset request -> X clears -> reset commit -> tail=[48@G], epoch=G+1
 unblocked consume -> inject 48@G into guest epoch G+1
 ```
+
+Integration `2971f6f29` adds IF=1 seeding and at most
+`W17R_DRAIN_EXITS=8` ordinary `vcpu_run` entries before the cut. This can
+consume the original external-vector witness in the discarded boot. It has
+no occupancy check, atomic clear, or epoch rejection. The whole transaction
+is therefore a bounded sequence of existing entry transitions followed by
+the identity cut; it is not itself an identity transition.
+
+The refreshed source-bound witness uses NMI blocking, which IF=1 cannot clear:
+
+```text
+door(2) -> consume arms NMI -> active NMI handler, intst=8, no HLT
+door(2) -> second NMI head=2@G
+reset request -> X clears -> seed IF=1
+eight CPUID-style exits without IRET: consume intst=8 -> head=2@G, age=8
+model rebuild + register/segment authoring -> head=2@G, epoch=G+1
+later new-boot IRET clears NMI blocking -> consume intst=0 -> inject 2@G
+```
+
+The pin reads the actual drain budget from producer source. It executes
+every blocked consume and the post-cut consume through the extracted VMX
+body. The eight non-HLT exits neither clear NMI blocking nor reach the
+park-age limit of 32. No post-cut door supplies a replacement event.
+This is a source-model counterexample, not an observed carrier reset.
 
 ## Why the committed defect pin cannot turn green
 
@@ -59,19 +83,27 @@ The pin was not edited.
 The new pin compiles the existing audit generator without modifying the
 committed audit file. It retains its balanced production-source extraction,
 canonical renaming, BFS, admission, consume, defer, and both relatch bodies.
-At every reachable state it adds the current identity reset edge and a
+At every reachable state it adds the current identity cut and a
 candidate full-clear edge. The epoch is a ghost coordinate: translation of
 every epoch by the same amount leaves this structural quotient unchanged.
 
 The closure remains **3,518 canonical states**, now with **851,248 transitions**
 including **7,036 extra reset edges**. All eight occupancy cells and tail
 lengths 0..4 remain covered. The seven original behavioral scenarios remain
-green; the immutable F-DA-6 scenario still fails with its original old-vector
-message. The source graph projects PF qualification and backend entry-event
+green; the new bounded-drain scenario is also green. In the generated copy,
+full-line comments are excluded from the reset-source detector because the
+new drain comments name kernel fields without clearing them. The original
+F-DA-6 body is unchanged and still fails at its old-vector assertion in this
+copy. The committed audit module is byte-identical; its legacy detector now
+sees those comment tokens and fails earlier at the epoch assertion.
+The source graph projects PF qualification and backend entry-event
 metadata away; the supplementary candidate test covers those surfaces,
 error codes, a second vCPU, entered-vCPU refusal, and generation exhaustion.
 
-This validates the decision plan and the identity-reset counterexample. It
+The reset cuts over all structural states are an overapproximation of cuts
+reachable after the bounded drain. The explicit NMI trace supplies a reachable
+surviving occupant; the universal candidate-clear check holds on the larger set.
+This validates the decision plan and the surviving-occupant counterexample. It
 does not substitute a modeled candidate transition for a production fix.
 
 ## Decision fork

@@ -3,12 +3,12 @@
 CONFIG_PROC_FS=y
 CONFIG_PROC_SYSCTL=y
 CONFIG_MAGIC_SYSRQ=y
+CONFIG_PANIC_TIMEOUT=0
 [ext-reset] trigger_sysrq=1 init=/home/ubuntu/repos/veridian-os/target/ext-reset-initramfs/init output=target/linux-guest/ext-reset-initramfs.cpio
-7f86eecf03fbc7e9b4169b4959ae11d9fa25f767edf0134a34654a8814022032  /home/ubuntu/repos/veridian-os/target/ext-reset-initramfs/init
-c17f435b06c590021a001026e734ed76f06d8889f3803dd7155109d83fc4f921  target/linux-guest/ext-reset-initramfs.cpio
+ab9c53bd41968a5249854cb6c5c6830f3abd99ddd16998f38968b4c71077af9c  /home/ubuntu/repos/veridian-os/target/ext-reset-initramfs/init
+a1fe7b630bc902aac8f0571f3729d1888c03ee79d69f9ae9ee2d651bee7c4f12  target/linux-guest/ext-reset-initramfs.cpio
 20 blocks
 dev
 dev/console
 proc
 init
-CONFIG_PANIC_TIMEOUT=0

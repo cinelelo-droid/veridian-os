@@ -26,6 +26,6 @@ warning: profiles for the non root package will be ignored, specify profiles at 
 package:   /home/ubuntu/repos/veridian-os/crates/e1000-claim-stub/Cargo.toml
 workspace: /home/ubuntu/repos/veridian-os/Cargo.toml
     Checking vmm_smoke v0.1.0 (/home/ubuntu/repos/veridian-os/vmm_smoke)
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.75s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.04s
 warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
 note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`

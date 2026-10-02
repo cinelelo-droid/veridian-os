@@ -10590,7 +10590,6 @@ warning: method `inject_pending` is never used
 
 For more information about this error, try `rustc --explain E0133`.
 warning: `veridian-kernel` (bin "veridian-kernel") generated 1069 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 63 suggestions)
-    Checking vmm_smoke v0.1.0 (/home/ubuntu/repos/veridian-os/vmm_smoke)
 warning: use of deprecated method `core::panic::PanicInfo::<'a>::payload`: this never returns anything useful
    --> init/src/main.rs:459:29
     |
@@ -10611,5 +10610,6 @@ warning: variant `Bytes` is never constructed
      = note: `PayloadSkip` has a derived impl for the trait `Clone`, but this is intentionally ignored during dead code analysis
      = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
 
+    Checking vmm_smoke v0.1.0 (/home/ubuntu/repos/veridian-os/vmm_smoke)
 warning: `init` (bin "init") generated 2 warnings
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.67s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.17s

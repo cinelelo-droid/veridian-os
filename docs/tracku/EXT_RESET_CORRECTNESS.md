@@ -13,6 +13,12 @@ safe reset boundary. `kernel/logs/ext-reset-correctness/RESET-EPOCH-PROOF.md`
 contains the source-bound counterexample, the immutable-pin contradiction,
 three design choices, and the recommended atomic VM reset contract.
 
+The final integration includes corr-clean-reboot's IF=1 seed and bounded
+eight-entry drain. That reduces stale parks but does not establish an epoch
+cut. A source-executed NMI-blocked witness survives the actual drain budget;
+the recommended VM-wide transaction remains necessary. Kernel and ABI bytes
+are unchanged in this lane.
+
 The real SysRq-C carrier reached its panic and reboot timeout. It then stopped
 at `RIP=0x9a03b` after 4,096 repeated exits, before any reset door request:
 `reqs=0`, `commit=0`, one early boot. The verbatim bound and payload hashes are
