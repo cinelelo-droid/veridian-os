@@ -1,12 +1,14 @@
 TIMESTAMP: 2026-10-02T16:59:40Z
 RUNNER: /home/ubuntu/repos/veridian-os
 BRANCH: audit/deep-interrupt-delivery
-BASE: wave1/integration @7618c9ba756d8c5e1c46850a4630c486e0e3b05f
+BASE: wave1/integration @58183d6add7c5fde431084eac11a782c6ea2d4a5
 INITIAL SNAPSHOT: f86b3ae7022539f31dbfa991e2830ec34f8851c4
 PR BASE: wave1/integration
 COMMITS: deep-interrupt-audit: pin merged delivery counterexamples
          deep-interrupt-audit: refresh evidence at merged integration head
          deep-interrupt-audit: retain audit after bookkeeping union
+         deep-interrupt-audit: merge integration bookkeeping
+         deep-interrupt-audit: finalize merged audit evidence
 VERDICT: REVISE -- 0C / 3M / 2m / 4n
 SCOPE: merged guest interrupt state machine, NOT a per-lane review.
        kernel/src/vm.rs + arch/x86_64/vmxrun.rs + cap/space.rs;
@@ -33,39 +35,41 @@ GATES
       cargo test --manifest-path \
       /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
     FAILED: 8532 passed; 415 failed; 19 ignored.
-  FINAL BASELINE measured on a clean detached worktree at 7618c9ba7:
+  FINAL BASELINE measured on a clean detached worktree at 58183d6ad:
     cd /tmp && RUST_MIN_STACK=16777216 \
       R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-deep-base \
       cargo test --manifest-path \
       /home/ubuntu/repos/veridian-os-deep-base/kernel/tests/r01a-host/Cargo.toml --lib
-    test result: FAILED. 8558 passed; 417 failed; 19 ignored; 0 measured;
-    0 filtered out; finished in 20.46s
+    test result: FAILED. 8565 passed; 416 failed; 19 ignored; 0 measured;
+    0 filtered out; finished in 21.63s
   Final full suite, same command/cwd:
-    test result: FAILED. 8567 passed; 422 failed; 19 ignored; 0 measured;
-    0 filtered out; finished in 21.37s
+    test result: FAILED. 8573 passed; 422 failed; 19 ignored; 0 measured;
+    0 filtered out; finished in 23.27s
   New module, append --lib r_deep_interrupt_audit -- --nocapture:
     9 passed; 5 failed; 0 ignored. EXACTLY the five fixed-state defects.
     All nine green pins pass, including reachable symbolic graph closure.
     test result: FAILED. 9 passed; 5 failed; 0 ignored; 0 measured;
-    8994 filtered out; finished in 1.62s
+    9000 filtered out; finished in 1.61s
     graph closure: 3518 canonical states; 844212 transitions;
     8 occupancy cells; tail lengths 0..4
   Sorted baseline/final failure lists:
-    kernel/logs/deep-interrupt-audit/host-baseline.failures.log (417)
+    kernel/logs/deep-interrupt-audit/host-baseline.failures.log (416)
     kernel/logs/deep-interrupt-audit/host-final.failures.log (422)
     comm -23: empty (no baseline failure disappeared).
-    comm -13: ONLY the five defect_da* names listed above.
-    No new sibling admission/census failure: zero Class C delta.
+    comm -13: five defect_da* names plus one frozen sibling row census:
+    r_audit_merge17_w1::tests::merge_unions_verified (650 rows vs 649).
+    The required END row causes this integrator-owned Class C drift.
   Own verbatim outcomes: kernel/logs/deep-interrupt-audit/own-pins.log
   bash tools/check-abi-freeze.sh: exit 0
     PASS: frozen surface identical to committed manifest (regen provenance verified)
-    Historical diagnostic also reproduced on pristine BASE (exit 0):
+    Pristine BASE additionally emits this historical diagnostic (exit 0);
+    current HEAD has no FAIL diagnostic:
     FAIL (regen provenance @ 240cc1078e09): amendment marker(s) cite evidence that does not resolve:
       decision A-IPC5-1-ABSOLUTE-DEADLINE.md: | wording |
   cargo check -p vmm_smoke --target x86_64-unknown-none: exit 0
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.11s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s
   cargo check -p veridian-kernel --target x86_64-unknown-none: exit 0
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.12s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.11s
   graph closure: 3518 canonical states; 844212 transitions;
     8 occupancy cells; tail lengths 0..4.
   rustfmt --edition 2021 --check kernel/tests/r01a-host/src/r_deep_interrupt_audit.rs:
@@ -86,9 +90,11 @@ GATES
 EXPECTED-RED
   Class A: all five new defect_da* tests above assert the FIXED state.
            No production fix, no should_panic, no ignores.
-  Class B: 417 measured CURRENT baseline failures; frozen review defects and existing
+  Class B: 416 measured CURRENT baseline failures; frozen review defects and existing
            lane/count drift are not corrected by an audit lane.
-  Class C: no additional sibling +1 admission/ledger census failures here.
+  Class C: one new frozen sibling TRACK-U +1 literal, integrator-owned:
+    r_audit_merge17_w1::tests::merge_unions_verified, TRACK-U census 650 != 649.
+    No literal re-aim or sibling pin edit; all nine own green tests pass.
   Every unexpected green-pin or build failure must be resolved before PR.
 
 DISCIPLINE
@@ -104,6 +110,8 @@ DISCIPLINE
   arm). Peek/take and one-per-pass guards unchanged; no finding reversed.
   Final bookkeeping union 7618c9ba7: zero changes in all four audited scope
   files vs 00321abc6. Retained cfg-decode END row/declares and log negation.
+  Final merge-audit union 58183d6ad: all audited scope files still unchanged;
+  inherited merge-audit row/declares preserved, audit entries last.
 
 HOSTED CI
   tcg-boot-smoke did not start: runner_id=0, steps=[], failure in 1 second.

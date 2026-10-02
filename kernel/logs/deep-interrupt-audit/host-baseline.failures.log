@@ -16,7 +16,6 @@
     r_audit_merge15_w1::tests::merge_unions_verified
     r_audit_merge16_w1::tests::heal_n_am16_3_doc_cells_remapped
     r_audit_merge16_w1::tests::merge_unions_verified
-    r_audit_merge16_w1::tests::window_lanes_admitted
     r_audit_merge4::tests::central_table_at_merged_truth
     r_audit_merge4::tests::marker_provenance
     r_audit_merge8::tests::merge_unions_verified

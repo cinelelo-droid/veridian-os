@@ -1,20 +1,16 @@
-Host baseline (clean detached 7618c9ba756d8c5e1c46850a4630c486e0e3b05f):
-test result: FAILED. 8558 passed; 417 failed; 19 ignored; 0 measured; 0 filtered out; finished in 20.46s
+Host baseline (clean detached 58183d6add7c5fde431084eac11a782c6ea2d4a5):
+test result: FAILED. 8565 passed; 416 failed; 19 ignored; 0 measured; 0 filtered out; finished in 21.63s
 Host final:
-test result: FAILED. 8567 passed; 422 failed; 19 ignored; 0 measured; 0 filtered out; finished in 21.37s
+test result: FAILED. 8573 passed; 422 failed; 19 ignored; 0 measured; 0 filtered out; finished in 23.27s
 Own source-slice pins:
 graph closure: 3518 canonical states; 844212 transitions; 8 occupancy cells; tail lengths 0..4
-test result: FAILED. 9 passed; 5 failed; 0 ignored; 0 measured; 8994 filtered out; finished in 1.62s
+test result: FAILED. 9 passed; 5 failed; 0 ignored; 0 measured; 9000 filtered out; finished in 1.61s
 ABI guard:
-FAIL (regen provenance @ 240cc1078e09): amendment marker(s) cite evidence that does not resolve:
-  decision A-IPC5-1-ABSOLUTE-DEADLINE.md: | wording |
---
-PASS: all 71 manifest-touching transition(s) since latest gated manifest commit 3bb2feb4a4e3 are amendment-covered
 PASS: frozen surface identical to committed manifest (regen provenance verified)
 vmm_smoke target check:
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.11s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s
 veridian-kernel target check:
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.12s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.11s
 Clippy baseline = final (comparison of error records):
 error: right-hand side of `&&` operator has no effect
 error: this comparison involving the minimum or maximum element for this type contains a case that is always true or always false
@@ -30,3 +26,10 @@ production diff vs audited base: exit 0
 Historical ABI diagnostic on pristine BASE (command exits 0):
 FAIL (regen provenance @ 240cc1078e09): amendment marker(s) cite evidence that does not resolve:
   decision A-IPC5-1-ABSOLUTE-DEADLINE.md: | wording |
+New Class C drift from required audit END row:
+---- r_audit_merge17_w1::tests::merge_unions_verified stdout ----
+
+thread 'r_audit_merge17_w1::tests::merge_unions_verified' (131288) panicked at src/r_audit_merge17_w1.rs:268:9:
+assertion `left == right` failed: TRACK-U |-row census drifted
+  left: 650
+ right: 649
