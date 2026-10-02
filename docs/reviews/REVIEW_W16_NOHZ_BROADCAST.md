@@ -357,3 +357,29 @@ MODS insert after `r_rev_w15_syscall_delivery`, ROWS insert
 after the `| w16-nohz-broadcast |` impl row, END decl with
 the successor_admits hatch), sidecar
 `kernel/logs/solo-integration/rev-w16-nohz-broadcast.cmd.txt`.
+
+## Corrective addendum (corr-w16-nohz-broadcast)
+
+The corrective lane `corr/w16-nohz-broadcast` (branched off the
+review merge `07dbf3ab8`, the `wave1/integration` tip carrying
+this review) lands the fix each defect pin names -- all six
+`defect_*_w16nb_rev*` pins assert the correct state and flip
+green with zero edits to this file's findings or the review pin
+file.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W16NB-REV-1 | CLOSED | `cap::space::vm_inject_interrupt` runs a pure occupancy pre-pass under the held latches before any write (`irq_injection.pending_vector.is_some()` at the Vm plus `VmObject::inject_occupied` per latched vCPU -- `staged_inject.is_some()` on VMX/ModelOnly, `V_IRQ` armed in the VMCB on SVM via new `VmcbPage::read_int_control`); an occupied slot anywhere refuses the whole door `Err(VmmError::InjectOccupied)` -> `SYS_ERR_VM_INVALID`, and every arm (`inject_interrupt`, `inject_interrupt_vcpu` x3 backends) refuses on occupancy as the second line -- the commit stays atomic, no partial write, and the leg keeps its source (both drains converted pop-then-commit to peek/commit/`take_pending`) |
+| F-W16NB-REV-2 | CLOSED | the CPU_BASED bit-2 arm keys on `deferred_ext = ty == 0 && intst & 0b0100 == 0` -- only a deferred external interrupt not blocked-by-SMI arms the window (the exit certifies exactly that readiness); a deferred NMI under blocked-by-NMI, an exception, or an ext-int under blocked-by-SMI stays latched unarmed and retries on the next natural exit; the RMW now also clears the bit when no qualifying defer waits |
+| F-W16NB-REV-3 | CLOSED | both reads fail closed: `vmread_field(0x4824)` defaults `u64::MAX` (every block bit set -> the superset mask defers, never injects into a possibly-blocked guest), and the `0x4002` read is `if let Ok(proc)` -- a failed controls read skips the RMW instead of writing a phantom-zero `want` |
+| F-W16NB-REV-4 | CLOSED | the lane doc, the ADR, and the vmxrun comment now cite the guest non-register-state checks at SDM Vol.3C 26.3.1.5 for the entry refusal; 26.6.1 stays for the interruptibility-state field's semantics |
+| F-W16NB-REV-5 | CLOSED | `intst & 0b0111 == 0` kept and now named the intentional superset of the 26.3.1.5 table that it is (an over-block defers a boundary, never loses); the "reject every injected event" over-claim is gone and the per-type bullets are stated at the site |
+| F-W16NB-REV-6 | CLOSED | the ADR separates the two instructions: the shadowed `hlt` exited UNRETIRED (why bit 0 persisted into the `intst=0x1` image) while the boundary instruction the window exit reports at has not executed (the exit is taken at the boundary); the block cleared on the intervening `jmp __x86_return_thunk`'s retirement |
+
+Defect pins: `defect_m_w16nb_rev1_commit_clobbers_deferred`,
+`defect_m_w16nb_rev2_window_arm_ext_int_only`,
+`defect_n_w16nb_rev3_vmread_defaults_fail_closed`,
+`defect_n_w16nb_rev4_sdm_cite_checks_section`,
+`defect_n_w16nb_rev5_mask_typed_or_scoped`,
+`defect_n_w16nb_rev6_boundary_instruction_wording` -- green on
+the corr tree via the artifact fixes above.

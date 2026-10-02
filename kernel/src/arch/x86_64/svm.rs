@@ -1055,6 +1055,12 @@ impl VmcbPage {
         self.write_u32(VMCB_CONTROL_INT_CTL, value)
     }
 
+    /// Read `INT_CTL` back -- V_IRQ (bit 8) still armed is the inject
+    /// door's occupied slot (F-W16NB-REV-1).
+    pub fn read_int_control(&self) -> Result<u32, SvmError> {
+        self.read_u32(VMCB_CONTROL_INT_CTL)
+    }
+
     /// `int_vector` at VMCB control offset `0x64` (R0.5 §2.4).
     pub fn set_int_vector(&mut self, vector: u32) -> Result<(), SvmError> {
         self.write_u32(0x64, vector)
