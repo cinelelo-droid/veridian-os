@@ -12003,6 +12003,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w17_producer_absence", /* Re-aim (rev-w17-producer-absence): review pin mod admitted sorted */
         "r_rev_w18_starve_bound", /* Re-aim (rev-w18-starve-bound): review pin mod admitted sorted */
         "r_rev_w17_userspace_bind", /* Re-aim (rev-w17-userspace-bind): review pin mod admitted sorted */
+        "r_rev_w18_syscall_census", /* Re-aim (rev-w18-syscall-census): review pin mod admitted sorted */
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
         "r_s1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_s_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -12963,6 +12964,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w18-starve-bound-rev |", /* Re-aim (rev-w18-starve-bound): review ledger row admitted sorted */
         "| w17-userspace-bind-rev |", /* Re-aim (rev-w17-userspace-bind): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w18-syscall-census |", /* Re-aim (w18-syscall-census): this lane's ledger row admitted sorted */
+        "| w18-syscall-census-rev |", /* Re-aim (rev-w18-syscall-census): this lane's ledger row admitted sorted */
         "| w14-virtio-msix |", /* Re-aim (w14-virtio-msix): lane ledger row admitted sorted */
         "| w14-virtio-msix-rev |", /* Re-aim (rev-w14-virtio-msix): review ledger row admitted sorted */
         "| w14-virtio-blk-e2e |", /* Re-aim (w14-virtio-blk-e2e): lane ledger row admitted sorted */
@@ -18405,3 +18407,25 @@ pub mod r_rev_w17_userspace_bind;
 // kernel/logs/solo-integration/w18-syscall-census.cmd.txt.
 // successor_admits hatch. /* Re-aim (w18-syscall-census):
 pub mod r_w18_syscall_census;
+// `r_rev_w18_syscall_census` -- lane rev-w18-syscall-census: the
+// hostile independent review of the impl lane's w18
+// syscall-census row (PR #248, merged 4652a1706). Verdict REVISE
+// 0c/0M/1m/2n -- every substantive claim re-derives SOUND
+// byte-for-byte on the extracted vmlinux (entry_SYSCALL_64 ax=-38
+// stamp, orig_ax=nr, post-dispatch store 0x819ce1a0, table[230]
+// real __x64_sys_clock_nanosleep, bound $0x1c6=453, every
+// idtentry class sanitizing orig_ax to -1), samples=0 slots=0
+// honest, the walk's 24-task/1-user-frame census verbatim, the
+// lvtt=0x400ec TSC-deadline boundary + consumer.rs tsc_accum
+// anchor verified, zero kernel/src/shared bytes in the subject
+// merge pair, 7/7 impl pins green. Findings: F-W18SC-REV-1 (m)
+// the first_ret/nr_err errno-band arm counts the in-flight -38
+// entry stamp as a staged error return; F-W18SC-REV-2 (n) nr<450
+// admit drops verified nrs 450-453; F-W18SC-REV-3 (n) tasks=24
+// equals the 0..24u8 walk cap. Review doc
+// kernel/logs/rev-w18-syscall-census/REVIEW-W18-SYSCALL-CENSUS.md;
+// pin file kernel/tests/r01a-host/src/r_rev_w18_syscall_census.rs;
+// sidecar kernel/logs/solo-integration/rev-w18-syscall-census.cmd.txt.
+// successor_admits hatch. /* Re-aim (rev-w18-syscall-census):
+// review pin decl at END */
+pub mod r_rev_w18_syscall_census;
