@@ -202,6 +202,12 @@ pub enum VmmError {
     /// runner does not inspect scheduler state for single-entry exclusion;
     /// the latch itself is the authority.
     VcpuNotParked,
+    /// An interrupt-inject slot is occupied: a prior commit (or a run
+    /// arm's deferred re-latch) has not been consumed by an entry yet.
+    /// Visible refusal -- the caller keeps its source and retries; a
+    /// commit can never overwrite a latched vector silently
+    /// (F-W16NB-REV-1).
+    InjectOccupied,
 }
 
 impl VmmError {
@@ -235,7 +241,8 @@ impl VmmError {
             | Self::InvalidVector
             | Self::InvalidMapping(_)
             | Self::VcpuDying
-            | Self::VcpuNotParked => syscall::SYS_ERR_VM_INVALID,
+            | Self::VcpuNotParked
+            | Self::InjectOccupied => syscall::SYS_ERR_VM_INVALID,
         }
     }
 
@@ -268,6 +275,7 @@ impl VmmError {
             Self::UnsupportedBackendFeature(s) => s,
             Self::VcpuDying => "vcpu is dying",
             Self::VcpuNotParked => "vcpu is not parked",
+            Self::InjectOccupied => "interrupt inject slot occupied",
         }
     }
 }
@@ -1354,9 +1362,47 @@ impl VmObject {
     /// write is only safe while the caller holds EVERY populated vCPU's
     /// latch of this `Vm` (`cap::space::vm_inject_interrupt`), so no run
     /// arm can interleave a read→arm→clear against it.
+    ///
+    /// F-W16NB-REV-1 (corr-w16-nohz-broadcast): the latch is
+    /// single-deep -- an occupied slot is refused visibly instead of
+    /// overwritten, so a deferred or not-yet-consumed vector is never
+    /// silently destroyed by the next commit.
     pub fn inject_interrupt(&mut self, vector: u8) -> Result<(), VmmError> {
+        if self.irq_injection.pending_vector.is_some() {
+            return Err(VmmError::InjectOccupied);
+        }
         self.irq_injection.pending_vector = Some(vector);
         Ok(())
+    }
+
+    /// Whether the Vm-level inject latch still holds an un-consumed
+    /// vector -- the door's occupancy pass reads it under the same latch
+    /// hold before writing anything (F-W16NB-REV-1).
+    pub fn inject_pending(&self) -> bool {
+        self.irq_injection.pending_vector.is_some()
+    }
+
+    /// Whether THIS vCPU's backend inject slot is occupied --
+    /// `staged_inject` for VMX/ModelOnly (a deferred vector parks here
+    /// across entries while its block persists), the VMCB `V_IRQ` arm
+    /// for SVM. A failed VMCB read counts as occupied (fail closed).
+    /// F-W16NB-REV-1: read under the vCPU's own latch only.
+    pub fn inject_occupied(vcpu: &VcpuObject) -> bool {
+        match &vcpu.backend_state {
+            VcpuBackendState::ModelOnly { .. } => vcpu.staged_inject.is_some(),
+            #[cfg(feature = "hypervisor-svm")]
+            VcpuBackendState::Svm { vmcb, .. } => {
+                let v_irq = 1u32 << 8;
+                vmcb
+                    .read_int_control()
+                    .map(|ctl| ctl & v_irq != 0)
+                    .unwrap_or(true)
+            }
+            #[cfg(feature = "hypervisor-vmx")]
+            VcpuBackendState::Vmx { .. } => vcpu.staged_inject.is_some(),
+            #[allow(unreachable_patterns)]
+            _ => false,
+        }
     }
 
     /// §2.4 inject, per-vCPU backend half: SVM writes `VMCB_CONTROL_INT_CTL`
@@ -1364,17 +1410,36 @@ impl VmObject {
     /// F-VMM-1-2: call only while the caller holds THIS vCPU's latch --
     /// the SVM arm writes live control fields that the hardware owns
     /// while a run is in flight.
+    /// F-W16NB-REV-1 (corr-w16-nohz-broadcast): every arm refuses on an
+    /// occupied slot -- an un-consumed `staged_inject` (the VMX defer's
+    /// park slot) or a `V_IRQ` still armed in the VMCB -- instead of
+    /// silently clobbering it; the caller keeps its source and retries.
     pub fn inject_interrupt_vcpu(vcpu: &mut VcpuObject, vector: u8) -> Result<(), VmmError> {
         match &mut vcpu.backend_state {
-            VcpuBackendState::ModelOnly { .. } => { vcpu.staged_inject = Some(vector); Ok(()) }
+            VcpuBackendState::ModelOnly { .. } => {
+                if vcpu.staged_inject.is_some() {
+                    return Err(VmmError::InjectOccupied);
+                }
+                vcpu.staged_inject = Some(vector);
+                Ok(())
+            }
             #[cfg(feature = "hypervisor-svm")]
             VcpuBackendState::Svm { vmcb, .. } => {
                 // Vector goes to the dedicated `int_vector` field; INT_CTL
                 // only carries V_IRQ (bit 8).  INT_CTL[7:0] is V_TPR, not
-                // the vector (R0.5 §2.4).
+                // the vector (R0.5 2.4). A still-armed V_IRQ is the SVM
+                // arm's occupied slot; a failed read counts as occupied
+                // (fail closed rather than clobber on a phantom free).
+                let v_irq = 1u32 << 8;
+                let armed = vmcb
+                    .read_int_control()
+                    .map(|ctl| ctl & v_irq != 0)
+                    .unwrap_or(true);
+                if armed {
+                    return Err(VmmError::InjectOccupied);
+                }
                 vmcb.set_int_vector(vector as u32)
                     .map_err(|_| VmmError::InvalidVector)?;
-                let v_irq = 1u32 << 8;
                 vmcb.set_int_control(v_irq)
                     .map_err(|_| VmmError::InvalidVector)?;
                 Ok(())
@@ -1382,7 +1447,13 @@ impl VmObject {
             // VMCS entry-intr-info is written at vmlaunch (A3); the VMCS
             // cannot be `vmwrite`-d without a loaded session.
             #[cfg(feature = "hypervisor-vmx")]
-            VcpuBackendState::Vmx { .. } => { vcpu.staged_inject = Some(vector); Ok(()) }
+            VcpuBackendState::Vmx { .. } => {
+                if vcpu.staged_inject.is_some() {
+                    return Err(VmmError::InjectOccupied);
+                }
+                vcpu.staged_inject = Some(vector);
+                Ok(())
+            }
             #[allow(unreachable_patterns)]
             _ => Err(VmmError::BackendNotCompiled("no vcpu backend compiled")),
         }

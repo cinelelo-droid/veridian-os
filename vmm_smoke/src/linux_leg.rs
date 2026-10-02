@@ -4941,9 +4941,15 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                     // one). While the door is still in flight the
                     // drain only peeks, so a latched take cannot be
                     // eaten by a refused entry.
+                    // corr-w16-nohz-broadcast (F-W16NB-REV-1): the door
+                    // now refuses visibly while an inject slot is
+                    // occupied -- pop-then-commit would drop the popped
+                    // vector on a refusal. Peek to pick, `take_pending`
+                    // only behind a committed inject -- the same
+                    // consume-after-commit rule the LAPIC pick rides.
                     if rf & 0x200 != 0 {
                         if !w15_inj_in_flight {
-                            while let Some((pin, vec)) = ioapic.take_pending() {
+                            while let Some((pin, vec)) = ioapic.peek_pending() {
                                 w11_injects += 1;
                                 w16_injects += 1;
                                 if pin == uart16550::UART_IRQ_PIN {
@@ -4962,15 +4968,18 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 if vm_inject_interrupt(vm_cptr, vec).is_err() {
                                     break;
                                 }
+                                let _ = ioapic.take_pending();
                                 w15_inj_in_flight = true;
                                 break;
                             }
                             // W13: the PIC pair's resolved INT output
                             // drains through the same door — each
                             // latched (line, ICW2+irq) rides
-                            // `vm_inject_interrupt` in FIFO order.
+                            // `vm_inject_interrupt` in FIFO order; the
+                            // leg rides its own pass so ioapic work
+                            // cannot starve it.
                             if !w15_inj_in_flight {
-                                while let Some((irq, vec)) = pic.take_pending() {
+                                while let Some((irq, vec)) = pic.peek_pending() {
                                     w13_pic_injects += 1;
                                     w16_injects += 1;
                                     if irq == pic::PIC_IRQ_PIT {
@@ -4986,6 +4995,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                     if vm_inject_interrupt(vm_cptr, vec).is_err() {
                                         break;
                                     }
+                                    let _ = pic.take_pending();
                                     w15_inj_in_flight = true;
                                     break;
                                 }

@@ -54,9 +54,10 @@ interruptibility `blocked-by-STI` (VMCS 0x4824 bit 0) until the
 *next instruction retires* -- under `sti; hlt` that shadow covers
 the whole halt. The committed `vm_inject_interrupt` staged the
 vector; `vmxrun::vcpu_run` `take()`d it into VM-entry interrupt-
-info (`ty=0` external for vec>=32), and VM-entry refused:
-SDM Vol.3C 26.6.1 rejects a vectoring event while the guest-state
-interruptibility check blocks it. `reason=0x80000021` (VM-entry
+info (`ty=0` external for vec>=32), and VM-entry refused: the
+guest non-register-state checks at SDM Vol.3C 26.3.1.5 reject a
+vectoring event while interruptibility blocks it (26.6.1 defines
+the field's semantics). `reason=0x80000021` (VM-entry
 failure, nested guest-state check), the image verbatim:
 `intst=0x1`.
 
@@ -99,19 +100,28 @@ window opens, the deferred vector lands.
    exit instead of dying in the entry-fail image).
 2. `vcpu_run`'s inject block now pre-checks deliverability before
    writing `VM_ENTRY_INTR_INFO` (0x4016): interruptibility[2:0]
-   clear for every type, `blocked-by-NMI` (bit 3) clear for NMI,
+   clear for every type (an intentional superset of the 26.3.1.5
+   table -- a defer only delays, never loses), `blocked-by-NMI`
+   (bit 3) clear for NMI,
    `RFLAGS.IF` set for external interrupts. An undeliverable
    inject is re-latched on `staged_inject` (and `reported_exception`
    restored), no entry event is written, and CPU_BASED bit 2 is
-   armed; a deliverable entry clears the bit. The arm is
+   armed only while a deferred EXTERNAL interrupt waits (the exit
+   certifies exactly ext-int readiness -- corr-w16-nohz-broadcast
+   F-W16NB-REV-2); a deliverable entry clears the bit. The arm is
    per-entry because `configure_vmcs_execution_controls` rewrites
    the field every run. Bounded marker `[HYP] w16 inject defer
    vec=.. window=..` (first 8, `W16_DEFER_SEEN` counter).
 3. Leg census only (vmm_smoke is test-domain, zero `kernel/src`
    semantics there): the reason-7 window exit surfaces through
    the existing `VmExit::Unknown` map as `p0=0x7` and is counted
-   like any real exit -- it retires the boundary instruction the
-   shadow covered; `[vmm_smoke] w16 irq-window exit @exits=`
+   like any real exit. The two instructions are distinct: the
+   shadowed `hlt` exited UNRETIRED -- that non-retirement is why
+   bit 0 survived into the `intst=0x1` entry-fail -- and the
+   boundary instruction the window exit reports at has not
+   executed (the exit is taken at the boundary); the block cleared
+   on the intervening `jmp __x86_return_thunk`'s retirement.
+   `[vmm_smoke] w16 irq-window exit @exits=`
    bounded at 16 verbatim lines, `w16 done: window_exits=` tail.
 
 ## Consequences

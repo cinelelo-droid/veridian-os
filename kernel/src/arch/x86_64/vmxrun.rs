@@ -274,22 +274,27 @@ pub(crate) fn vcpu_run(
         (staged.or(pending), (*vcpu).reported_exception.take())
     };
     // W16 (nohz-broadcast): VM-entry rejects a vectoring event while
-    // guest interruptibility blocks it (SDM Vol.3C 26.6.1) -- every
-    // committed wake into the parked guest's `sti; hlt` shadow was a
+    // guest interruptibility blocks it -- the rejection is the guest
+    // non-register-state check at SDM Vol.3C 26.3.1.5 (26.6.1 defines
+    // the interruptibility-state field's semantics). Every committed
+    // wake into the parked guest's `sti; hlt` shadow was a
     // reason-0x8000_0021 entry-fail, the `take()` above dropped the
     // vector, and the halt re-armed: the lane's verbatim bound. The
     // door now keeps an undeliverable inject staged instead -- no
     // entry event is written, and CPU_BASED bit 2 (the
     // interrupt-window exit) is armed so the vCPU exits at its first
     // interruptible boundary; the next entry then carries the vector
-    // through the same single inject path. Deliverability by type:
-    // the STI / MOV-SS / SMI block bits (interruptibility[2:0])
-    // reject every injected event, blocking-by-NMI (bit 3) rejects
-    // only a second NMI, and an external interrupt additionally
-    // needs RFLAGS.IF. A platform folding the window bit off keeps
-    // the staged latch -- the vector then waits at the next
-    // deliverable exit rather than dying in the entry-fail image.
+    // through the same single inject path. Deliverability per the
+    // 26.3.1.5 bullets: an external interrupt needs bits[1:0] clear
+    // plus RFLAGS.IF, an NMI needs bits 1 and 3 clear, a hardware
+    // exception needs no bits; the mask `intst & 0b0111 == 0` applies
+    // bits[2:0] to every type as an intentional superset -- an
+    // over-block only defers the vector a boundary, never loses it.
+    // A platform folding the window bit off keeps the staged latch --
+    // the vector then waits at the next deliverable exit rather than
+    // dying in the entry-fail image.
     let mut deferred_vector = None;
+    let mut deferred_ext = false;
     let (intr_info, exc_code) = match inject_vector {
         Some(vector) => {
             // Bits[10:8] carry the VM-entry event type: 0 external,
@@ -305,7 +310,12 @@ pub(crate) fn vcpu_run(
             // VMCS_GUEST_INTERRUPTIBILITY = 0x4824 (module-private in
             // vmx.rs); RFLAGS rides the regs image already applied
             // for this entry.
-            let intst = unsafe { vmx::vmread_field(0x4824) }.unwrap_or(0);
+            // F-W16NB-REV-3: a failed vmread fails CLOSED -- all-ones
+            // reads every block bit set, so the vector defers and
+            // retries next entry instead of injecting into a
+            // possibly-blocked guest (the defect's own lost-vector
+            // shape).
+            let intst = unsafe { vmx::vmread_field(0x4824) }.unwrap_or(u64::MAX);
             let deliverable = intst & 0b0111 == 0
                 && (ty != 2 || intst & 0b1000 == 0)
                 && (ty != 0 || regs.rflags & 0x200 != 0);
@@ -318,6 +328,17 @@ pub(crate) fn vcpu_run(
                     code.map_or(0, u64::from),
                 )
             } else {
+                // F-W16NB-REV-2: the window-exit arm certifies only
+                // ext-int readiness (RFLAGS.IF + no STI/MOV-SS block)
+                // -- arm it for a deferred external interrupt whose
+                // remaining blocker it can actually wake on. An NMI
+                // under blocked-by-NMI, an exception, or an ext-int
+                // under blocked-by-SMI (bit 2 sits in the entry check
+                // but not the window-exit readiness) stays latched
+                // unarmed and retries on the next natural exit; an
+                // armed loop there would run zero-progress exits to
+                // the leg's park bound.
+                deferred_ext = ty == 0 && intst & 0b0100 == 0;
                 deferred_vector = Some(vector);
                 (0, 0)
             }
@@ -342,19 +363,24 @@ pub(crate) fn vcpu_run(
     }
     // VMCS_CTRL_CPU_BASED = 0x4002; the interrupt-window arm lives in
     // bit 2. `configure_vmcs_execution_controls` rewrote the field
-    // this run, so the arm is per-entry: set while a vector is
-    // deferred, clear otherwise. The capability fold decides whether
-    // the bit is writable at all.
+    // this run, so the arm is per-entry: set only while a deferred
+    // EXTERNAL interrupt waits (F-W16NB-REV-2 -- the exit certifies
+    // exactly ext-int readiness), clear otherwise. The capability
+    // fold decides whether the bit is writable at all.
+    // F-W16NB-REV-3: a failed controls read skips the RMW entirely --
+    // building `want` on a phantom zero would wipe every other
+    // CPU_BASED bit.
     if caps.int_window {
-        let proc = unsafe { vmx::vmread_field(0x4002) }.unwrap_or(0);
-        let want = if deferred_vector.is_some() {
-            proc | 0b100
-        } else {
-            proc & !0b100u64
-        };
-        if want != proc {
-            unsafe { vmx::vmwrite_field(0x4002, want) }
-                .map_err(|e| vmx_err_to_vmm(e, "cpu-based window arm failed"))?;
+        if let Ok(proc) = unsafe { vmx::vmread_field(0x4002) } {
+            let want = if deferred_ext {
+                proc | 0b100
+            } else {
+                proc & !0b100u64
+            };
+            if want != proc {
+                unsafe { vmx::vmwrite_field(0x4002, want) }
+                    .map_err(|e| vmx_err_to_vmm(e, "cpu-based window arm failed"))?;
+            }
         }
     }
     // VMCS_CTRL_VM_ENTRY_INTR_INFO = 0x4016 and

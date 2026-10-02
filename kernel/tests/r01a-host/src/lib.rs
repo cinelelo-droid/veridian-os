@@ -11644,6 +11644,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w15_init_runs", /* Re-aim (corr-w15-init-runs): corr pin mod admitted sorted */
         "r_corr_w15_net_bind", /* Re-aim (corr-w15-net-bind): corr pin mod admitted sorted */
         "r_corr_w15_syscall_delivery", /* Re-aim (corr-w15-syscall-delivery): corr pin mod admitted sorted */
+        "r_corr_w16_nohz_broadcast", /* Re-aim (corr-w16-nohz-broadcast): corr pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
         "r_corr_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): corr pin mod admitted sorted */
@@ -12482,6 +12483,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w15-init-runs |", /* Re-aim (corr-w15-init-runs): corr ledger row admitted sorted */
         "| corr-w15-net-bind |", /* Re-aim (corr-w15-net-bind): corr ledger row admitted sorted */
         "| corr-w15-syscall-delivery |", /* Re-aim (corr-w15-syscall-delivery): corr ledger row admitted sorted */
+        "| corr-w16-nohz-broadcast |", /* Re-aim (corr-w16-nohz-broadcast): corr ledger row admitted sorted */
         "| corr-w2-choreo-pool-headroom |", /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */
         "| corr-w2-i3b-kvm-intel |", /* Re-aim (corr-w2-i3b-kvm-intel): corr ledger row admitted sorted */
         // Re-aim (corr-w2-sharedframe-d1): this lane's ledger row admitted sorted.
@@ -17770,3 +17772,26 @@ pub mod r_rev_w16_nohz_broadcast;
 // successor_admits hatch. /* Re-aim (w16-intx-isr):
 // this lane's END decl */
 pub mod r_w16_intx_isr;
+
+
+// `r_corr_w16_nohz_broadcast` -- lane corr-w16-nohz-broadcast:
+// the corrective lane closing all six findings of
+// rev-w16-nohz-broadcast (REVIEW_W16_NOHZ_BROADCAST.md, REVISE
+// 0c/1M/1m/4n, review PR #215 merged at 07dbf3ab8). F-1 (M): the
+// door now runs a pure occupancy pre-pass under the held latches
+// before any write and every arm refuses
+// Err(VmmError::InjectOccupied) on an occupied slot -- the leg
+// keeps its source (peek/commit/take drains). F-2 (m): the
+// CPU_BASED bit-2 arm is conditioned on `deferred_ext` (ty==0 and
+// not blocked-by-SMI) -- a deferred NMI stays latched unarmed.
+// F-3..F-6 (n): fail-closed vmread defaults (u64::MAX intst /
+// skipped RMW on the proc read), the 26.3.1.5 checks-section cite,
+// the superset mask named as such, and the shadowed-hlt /
+// boundary-instruction conflation separated. Pin file
+// kernel/tests/r01a-host/src/r_corr_w16_nohz_broadcast.rs; corr
+// doc docs/tracku/W16_NOHZ_BROADCAST_CORR.md; sidecar
+// kernel/logs/solo-integration/corr-w16-nohz-broadcast.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w16-nohz-broadcast):
+// this lane's END decl */
+pub mod r_corr_w16_nohz_broadcast;

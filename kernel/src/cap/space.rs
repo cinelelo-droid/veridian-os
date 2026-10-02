@@ -11354,6 +11354,26 @@ impl CapabilitySpace {
             }
         }
 
+        // F-W16NB-REV-1 (corr-w16-nohz-broadcast): a commit must not
+        // clobber a latched vector -- a run arm's deferral parks an
+        // undeliverable vector in `staged_inject` for as many entries
+        // as the block persists, and an unconditional overwrite
+        // destroys it after the leg already debited its source (the
+        // eat-a-wake class recreated at the commit door). Occupancy is
+        // checked under the same latch hold and BEFORE any write, so
+        // the commit stays atomic: an occupied slot anywhere refuses
+        // the whole door visibly and the caller keeps its source.
+        let occupied = self
+            .vm_object(vm_id)
+            .map(|vm| vm.irq_injection.pending_vector.is_some())
+            .unwrap_or(false)
+            || latched.iter().any(|(vcpu_ptr, _latch)| unsafe {
+                vm::VmObject::inject_occupied(&**vcpu_ptr)
+            });
+        if occupied {
+            return Err(VmmError::InjectOccupied);
+        }
+
         self.vm_object_mut(vm_id)
             .ok_or(VmmError::VmNotFound)?
             .inject_interrupt(vector)?;

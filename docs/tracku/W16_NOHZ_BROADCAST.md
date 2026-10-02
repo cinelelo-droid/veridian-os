@@ -7,7 +7,9 @@ exits in): a timer vector came due, the wake committed through
 `vm_inject_interrupt`, and VM-entry refused the vectoring event --
 `reason=0x80000021`, `intst=0x1` (blocked-by-STI) -- while the
 `take()` had already consumed it. Root-caused and closed at the
-mechanism: `vcpu_run` now pre-checks deliverability per SDM 26.6.1,
+mechanism: `vcpu_run` now pre-checks deliverability per the SDM
+26.3.1.5 guest non-register-state checks (the interruptibility-state
+field's semantics live at 26.6.1),
 keeps an undeliverable inject staged, and arms CPU_BASED bit 2
 (interrupt-window exiting) so the vCPU exits at its first
 interruptible boundary and the next entry carries the vector
@@ -53,7 +55,9 @@ The pre-fix bound tail is preserved at
 - `vcpu_run`'s `staged_inject.take()` consumed the vector and
   wrote `VM_ENTRY_INTR_INFO` (`ty=0` external). VM-entry rejects a
   vectoring event while the guest-state interruptibility check
-  blocks it (SDM Vol.3C 26.6.1): `reason=0x80000021`, image
+  blocks it -- the rejection is the non-register-state check at
+  SDM Vol.3C 26.3.1.5 (26.6.1 defines the field):
+  `reason=0x80000021`, image
   `intst=0x1`. The refused vector was already consumed -- lost,
   not retried. Re-entry `hlt` exits again; every later attempt
   loses the same way; the park bound is the honest name.
@@ -100,8 +104,11 @@ The pre-fix bound tail is preserved at
 
 `vmm_smoke/src/linux_leg.rs` (test-domain only, zero kernel/src
 semantics): the reason-7 window exit surfaces via
-`VmExit::Unknown` as `p0=0x7`; counted like any real exit (it
-retires the boundary instruction the shadow covered) in
+`VmExit::Unknown` as `p0=0x7`; counted like any real exit (the
+shadowed `hlt` exited unretired -- that is why bit 0 survived into
+the `intst=0x1` entry-fail -- and the boundary instruction the
+window exit reports at has not executed; the block cleared on the
+intervening `jmp`'s retirement) in
 `w16_window_exits`;
 `[vmm_smoke] w16 irq-window exit @exits=` bounded at 16 lines
 via `w16_window_log`; `w16 done: window_exits=` census tail
