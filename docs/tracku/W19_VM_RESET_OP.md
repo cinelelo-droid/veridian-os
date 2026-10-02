@@ -47,13 +47,29 @@ dispatch arm, manifest row/arm/body entries). Contract
    `SYS_ERR_VM_INVALID` **with zero mutation** -- the busy
    refusal is typed and retryable, matching the leg's defer
    semantics (the request stays latched for a later pass).
+   The INVALID wire class conflates the transient busy states
+   with the op's permanent refusals (a quarantined `dying`
+   vCPU never un-dies; a dead Vm never resolves), so the leg
+   bounds the defer: past `W17R_MAX_RESET_DEFERS` passes the
+   latched request drops as `w17r_refused` instead of
+   deferring forever (corr-w19-vm-reset-op).
 3. **Lock order (documented, deadlock-safe).**
-   `CAP_SPACE` (the syscall arm's capability-space gate) ->
-   each vCPU's `latch` (slot order, one at a time -- a latch is
-   taken, checked, and held through the transaction, so the
-   guard and the clear are the same hold) -> `VMX_RUN_GATE`
-   (inside the backend clear, the same order `vcpu_run` uses).
-   No latch is held across another latch's acquire.
+   `CAP_SPACE` (the syscall arm's capability-space gate, held
+   for the whole op) -> each vCPU's `latch` in `vcpu_table`
+   slot order: latch `i` is acquired while `CAP_SPACE` and
+   latches `0..i` are held in `latched` -- a latch is taken,
+   checked, and held through the transaction, so the guard
+   and the clear are the same hold -- and every latched
+   guard is held through `reset_delivery_epoch` and the
+   per-vCPU backend clears -> `VMX_RUN_GATE` inside
+   `reset_entry_surface`, acquired under `CAP_SPACE` plus
+   every held latch (the same order `vcpu_run` uses; its own
+   downstream `BSP_HOST`/`LAST_VMEXIT` -> PMM/SERIAL order
+   is documented in vmxrun.rs). The hold set grows
+   monotonically in slot order -- the same discipline every
+   multi-latch sibling (the inject door, `park_preflight`)
+   shares -- so the partial order is consistent and
+   deadlock-free.
 4. **Generation.** `VmObject.boot_generation: u64` increments
    via `checked_add(1)` -- the FIRST fallible step of
    `reset_delivery_epoch`, before any write; every write after
@@ -78,15 +94,31 @@ dispatch arm, manifest row/arm/body entries). Contract
    three fields unconditionally at next entry, so residue is
    dead; the census names the refusal rather than pretending
    the surface is clean). `RAX=0`, `RDX`=new generation.
+7. **Non-BSP callers.** A `SYS_VM_RESET` dispatched on an AP
+   (non-bootstrap processor) commits the transaction with
+   every VMX backend clear refused `NonBootstrapCpu`
+   (`berr=N` in the census): the cells clear and the
+   generation bumps while the hardware entry surfaces keep
+   their old residue. The residue is provably dead -- the
+   run arm is BSP-only (`cpu != 0` refuses in
+   `vmxrun::vcpu_run`) and the entry path rewrites
+   0x4016/0x4018 unconditionally and recomputes the 0x4002
+   window bit at every entry -- so the census names the
+   per-vCPU failures honestly rather than the door guarding
+   the caller's cpu.
 
 `vmm_smoke/src/linux_leg.rs` wires the w17r commit path: a
 latched reset request calls `vm_reset(vm_cptr)`; `Ok(gen)`
 commits (restage + model rebuild + `author_vcpu_entry`, in that
 order -- the VMM commits its model only after the op succeeds),
-`SYS_ERR_VM_INVALID` defers (busy -- retry next pass), any
-other typed refusal drops the request uncommitted
-(`w17r_refused`). The w17r census line carries `refused=` +
-`gen=` cells.
+`SYS_ERR_VM_INVALID` defers bounded by `W17R_MAX_RESET_DEFERS`
+(the wire class conflates transient `VmBusy` with the op's
+permanent refusals -- a quarantined `dying` vCPU or a dead Vm
+can never satisfy the all-parked guard, so an unbounded defer
+would wedge `w17r_pending` forever; past the bound the request
+drops as refused), and any other typed refusal drops it
+uncommitted (`w17r_refused`). The w17r census line carries
+`refused=` + `gen=` cells.
 
 ## F-DA-6 re-aim (authorized scope)
 

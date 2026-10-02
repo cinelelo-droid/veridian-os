@@ -568,6 +568,19 @@ const W17_RODATA_WARN_BOUND: u64 = 2048;
 /// QEMU timeout.
 const W17R_STARVE_BOUND: u64 = 512;
 const W17R_MAX_RESETS: u64 = 2;
+/// corr-w19vmr (F-W19VMR-REV-1): the reset door's busy-defer
+/// budget. `SYS_ERR_VM_INVALID` conflates the transient
+/// `VmBusy` states (a vCPU entered on a runner, a kick in
+/// flight) with the op's permanent refusals (a quarantined
+/// `dying` vCPU never un-dies; a dead Vm never resolves) and
+/// the ABI gives the leg no distinguishing channel -- an
+/// unbounded defer would wedge `w17r_pending` forever on a Vm
+/// that can never satisfy the all-parked guard. Past this many
+/// passes the latched request drops as refused
+/// (`w17r_refused`) instead of deferring again: the transient
+/// states clear within a pass or two, so 64 covers them with
+/// headroom while the permanent ones are counted honestly.
+const W17R_MAX_RESET_DEFERS: u64 = 64;
 /// F-W17CR-REV-1 (corr-w17-clean-reboot): the reset commit's drain
 /// budget -- `vcpu_run` drive entries the commit spends clearing
 /// kernel-side inject parks into the pre-reset boot before the
@@ -5662,7 +5675,15 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                 // -- the same honest bound for a reboot the
                 // model already granted once.
                 match vm_reset(vm_cptr) {
-                    Err(e) if e == SYS_ERR_VM_INVALID => {
+                    // corr-w19vmr (F-W19VMR-REV-1): bound the
+                    // INVALID defer -- the same wire code also
+                    // carries the op's permanent refusals (a
+                    // quarantined `dying` vCPU never un-dies), so
+                    // past `W17R_MAX_RESET_DEFERS` passes the
+                    // request falls into the shared refusal arm
+                    // below and drops counted instead of
+                    // deferring forever.
+                    Err(e) if e == SYS_ERR_VM_INVALID && w17r_defer < W17R_MAX_RESET_DEFERS => {
                         w17r_defer += 1;
                     }
                     Err(e) => {
