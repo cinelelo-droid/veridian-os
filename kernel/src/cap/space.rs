@@ -11410,8 +11410,35 @@ impl CapabilitySpace {
                 .inject_interrupt(vector)?;
         }
 
+        // corr-deep-audit-2 (F-DA-4): a committed vector <32 that at
+        // least one live vCPU reported is a synchronous reflection --
+        // it belongs to the faulting context, not to every latched
+        // vCPU. Stage it on each reporter (each still draws its own
+        // error code inside `inject_interrupt_vcpu`); a sibling that
+        // never faulted keeps its own instruction stream instead of
+        // receiving a code-free copy of the fault. A <32 commit no
+        // vCPU reported -- a host-driven NMI/exception -- keeps the
+        // external broadcast policy, and every >=32 commit is a
+        // broadcast by definition. The shared latch still shadows the
+        // commit for occupancy; the run arms keep it off siblings
+        // that carry no staged copy.
+        let reflection_targeted = vector < 32
+            && latched.iter().any(|(vcpu_ptr, _latch)| unsafe {
+                matches!(
+                    (**vcpu_ptr).reported_exception,
+                    Some((reported, _)) if reported == vector
+                )
+            });
         for (vcpu_ptr, _latch) in latched.iter_mut() {
             let vcpu = unsafe { &mut **vcpu_ptr };
+            if reflection_targeted
+                && !matches!(
+                    vcpu.reported_exception,
+                    Some((reported, _)) if reported == vector
+                )
+            {
+                continue;
+            }
             vm::VmObject::inject_interrupt_vcpu(vcpu, vector)?;
         }
         Ok(())

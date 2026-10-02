@@ -11620,6 +11620,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (corr2-echo-gate-defaults): this lane's mod admitted sorted.
         "r_corr2_echo_gate_defaults",
         "r_corr_deep_audit", /* Re-aim (corr-deep-audit): corr pin mod admitted sorted */
+        "r_corr_deep_audit2", /* Re-aim (corr-deep-audit-2): corr pin mod admitted sorted */
         "r_corr_echo_gate_defaults", /* Re-aim (corr-echo-gate-defaults): this lane's pin mod admitted sorted */
         "r_corr_exp_irq",            /* Re-aim (corr-exp-irq): corr pin mod admitted sorted */
         "r_corr_ipc_fase0", /* Re-aim (corr-ipc-fase0): this lane's pin mod admitted sorted */
@@ -12506,6 +12507,7 @@ pub fn successor_admits(label: &str) -> bool {
         // Re-aim (corr2-echo-gate-defaults): this lane's ledger row admitted sorted.
         "| corr2-echo-gate-defaults |",
         "| corr-deep-audit |", /* Re-aim (corr-deep-audit): corr ledger row admitted sorted */
+        "| corr-deep-audit-2 |", /* Re-aim (corr-deep-audit-2): corr ledger row admitted sorted */
         "| corr-echo-gate-defaults |", /* Re-aim (corr-echo-gate-defaults): this lane's ledger row admitted sorted */
         "| corr-exp-irq |", /* Re-aim (corr-exp-irq): this lane's ledger row admitted sorted */
         "| corr-ipc-fase0 |", /* Re-aim (corr-ipc-fase0): this lane's ledger row admitted sorted */
@@ -18689,3 +18691,25 @@ pub mod r_corr_w19_vm_reset_op; /* heal (audit-20): sidecar + Decl-at-END commen
 // successor_admits hatch. /* Re-aim (audit-merge-20):
 // this lane's END decl */
 pub mod r_audit_merge20;
+
+// `r_corr_deep_audit2` -- lane corr-deep-audit-2: the corrective
+// leg closing the last two open findings of
+// kernel/logs/deep-interrupt-audit/DEEP-AUDIT-INTERRUPT-DELIVERY.md
+// (audit merged @cb94c9f57; the tail-shape cluster closed earlier
+// on corr/deep-interrupt-audit). F-DA-3 (M): the halt-swallow
+// clear now lifts the stale instruction shadows plus the legacy
+// SMI-block bit only -- interruptibility bit3 (blocking-by-NMI)
+// survives the wake until the handler's own IRET. F-DA-4 (M): a
+// synchronous <32 commit that a live vCPU reported stages on the
+// reporters only, and the shared pending latch is owner-keyed at
+// every consume (VMX/SVM/ModelOnly). Both defect_da* pins flip
+// green on the real fix with zero edits to the audit file and an
+// append-only corrective addendum on the report. Corr doc
+// docs/tracku/CORR_DEEP_AUDIT2.md; pin file
+// kernel/tests/r01a-host/src/r_corr_deep_audit2.rs; evidence
+// kernel/logs/corr-deep-audit-2/scenarios.host.txt; sidecar
+// kernel/logs/solo-integration/corr-deep-audit-2.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-deep-audit-2):
+// this lane's END decl */
+pub mod r_corr_deep_audit2;
