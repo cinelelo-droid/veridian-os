@@ -251,7 +251,7 @@ impl BuddyAllocator {
             let mut num_colors = 1;
             let mut max_cache_size = 0;
             for i in 0..10 {
-                // SAFETY: CPUID leaf selection is bounded by the max-leaf probe on this path.
+                // SAFETY: sub-leaf `i` bounded by the literal `0..10` cap + the `cache_type == 0` break.
                 let res = unsafe { core::arch::x86_64::__cpuid_count(4, i) };
                 let cache_type = res.eax & 0x1F;
                 if cache_type == 0 {
@@ -356,7 +356,7 @@ impl BuddyAllocator {
             let kernel_start_phys = 0x200000u64;
             // wrapping: on-target values never underflow (symbol >= KERNEL_VMA).
             let kernel_end_phys_raw =
-                // SAFETY: the static is written once during init before concurrent readers run.
+                // SAFETY: linker-provided symbol referenced by address only; never dereferenced.
                 unsafe { (&__kernel_end as *const u8 as u64).wrapping_sub(0xFFFFFFFF80000000) }
                     .wrapping_add(0x200000);
             let kernel_end_phys = (kernel_end_phys_raw + PAGE_SIZE - 1) & !(PAGE_SIZE - 1);

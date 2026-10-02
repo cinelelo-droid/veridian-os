@@ -1756,7 +1756,7 @@ pub(crate) fn lapic_exit_vector() -> u8 {
     if base == 0 {
         return 0;
     }
-    // SAFETY: `4)` names the window/frame mapped or bounded above.
+    // SAFETY: `base` is the nonzero page-aligned LAPIC base probed just above (xAPIC MMIO enabled), direct-mapped; the `0x100..0x270` ISR/IRR register offsets are constants inside its 4KiB window.
     unsafe {
         let lapic = (base + DIRECT_MAP_OFFSET) as *const u32;
         // ISR 0x100..=0x170 then IRR 0x200..=0x270: 8 registers of 32

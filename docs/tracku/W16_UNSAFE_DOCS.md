@@ -39,15 +39,24 @@ contract comment.
 
 | status | count |
 |---|---|
-| documented pre-lane | 68 |
-| documented by this lane's `// SAFETY:` comments | 567 |
-| **documented total** | **635** |
+| documented pre-lane | 66 |
+| documented by this lane's `// SAFETY:` comments | 568 |
+| **documented total** | **634** |
 | DEFERRED | 45 |
+| uncovered under the adjacency rule | 1 |
 
 The lane wrote 559 `// SAFETY:` comment lines covering 567 sites: each
 comment sits directly above its site's line (above the `#[unsafe(...)]`
 attribute line when a `#[unsafe(naked)]`-style attribute attaches to an
 `unsafe fn`, so one comment covers the attr and the decl together).
+
+The honest split under the adjacency rule (corrected by
+corr-w16-unsafe-docs per review F-W16UD-REV-3): 568 lane-covered sites
+= the 567 marker-adjacent sites plus `kernel/src/iommu/amd_vi.rs:279`,
+which is covered through the lane-written contract at `amd_vi.rs:263`;
+66 pre-existing (36 marker-adjacent + 27 enclosing-fn contracts + 3
+inside-block-span); and one site, `kernel/src/main.rs:342`, is
+uncovered -- the :340 marker covers :341 and a code line intervenes.
 
 Every written comment names a mechanically derivable guard drawn from
 the code itself -- an adjacent bounds/mask/alignment check, a
@@ -63,10 +72,11 @@ insertions only, all `// SAFETY:`.
 The sweep pin `r_sweep_w16_census.rs` counts byte needles --
 `unsafe fn` + `unsafe {` + `unsafe impl` -- over `kernel/src`: 645 at
 its sweep head `0bb1b879`. Against this lane's tree the same needles
-return **650** (+4 `unsafe {` and +1 `unsafe fn` from the vmxrun and
-cap/space legs fused under merge `a3c05eddd` while the sweep was in
-flight; the pin's literal stayed 645 -- a pre-existing integrator-side
-census drift this lane does not chase). Keyword-position census adds
+return **650** (+5 `unsafe {` blocks from the vmxrun (+4) and
+cap/space (+1 -- the `latched.iter().any(..)` closure block) legs fused
+under merge `a3c05eddd` while the sweep was in flight; the drift is
+zero new `unsafe fn`; the pin's literal stayed 645 -- a
+pre-existing integrator-side census drift this lane does not chase). Keyword-position census adds
 the forms the sweep needle cannot see -- `unsafe extern "C" fn`/`{}`
 (11), `#[unsafe(...)]` attrs (19) -- netting 680 = 650 + 11 + 19 (the
 needle's 71 `unsafe fn` and 578 `unsafe {` and 1 `unsafe impl` are
@@ -90,9 +100,10 @@ needs an invariant only the author can supply:
 ## 5. Inventory
 
 All 680 sites, `file:line`, kind, status. `documented` marks a site
-covered by a SAFETY marker at HEAD (68 pre-existing, 567 by this
+covered by a SAFETY marker at HEAD (66 pre-existing, 568 by this
 lane); `DEFERRED` marks a site requiring author knowledge -- no
-comment written.
+comment written; `uncovered` marks the one site with no covering
+marker under the adjacency rule (corrected by corr-w16-unsafe-docs).
 
 | site | kind | status |
 |---|---|---|
@@ -109,7 +120,7 @@ comment written.
 | `kernel/src/main.rs:271` | `unsafe {}` block | documented |
 | `kernel/src/main.rs:295` | `unsafe {}` block | documented |
 | `kernel/src/main.rs:341` | `unsafe {}` block | documented |
-| `kernel/src/main.rs:342` | `unsafe {}` block | documented |
+| `kernel/src/main.rs:342` | `unsafe {}` block | uncovered -- the :340 marker covers :341; a code line intervenes |
 | `kernel/src/main.rs:363` | `unsafe {}` block | documented |
 | `kernel/src/main.rs:387` | `unsafe {}` block | documented |
 | `kernel/src/main.rs:1323` | `unsafe {}` block | documented |
