@@ -11985,6 +11985,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w15_syscall_delivery", /* Re-aim (rev-w15-syscall-delivery): review pin mod admitted sorted */
         "r_rev_w16_intx_isr", /* Re-aim (rev-w16-intx-isr): review pin mod admitted sorted */
         "r_rev_w16_nohz_broadcast", /* Re-aim (rev-w16-nohz-broadcast): review pin mod admitted sorted */
+        "r_rev_w16_pf_delivery", /* Re-aim (rev-w16-pf-delivery): review pin mod admitted sorted */
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
         "r_s1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_s_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -12912,6 +12913,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w16-nohz-broadcast-rev |", /* Re-aim (rev-w16-nohz-broadcast): review ledger row admitted sorted */
         "| w16-unsafe-docs |", /* Re-aim (w16-unsafe-docs): this lane's ledger row admitted sorted */
         "| w16-pf-delivery |", /* Re-aim (w16-pf-delivery): this lane's ledger row admitted sorted */
+        "| w16-pf-delivery-rev |", /* Re-aim (rev-w16-pf-delivery): review ledger row admitted sorted */
         "| w14-virtio-msix |", /* Re-aim (w14-virtio-msix): lane ledger row admitted sorted */
         "| w14-virtio-msix-rev |", /* Re-aim (rev-w14-virtio-msix): review ledger row admitted sorted */
         "| w14-virtio-blk-e2e |", /* Re-aim (w14-virtio-blk-e2e): lane ledger row admitted sorted */
@@ -17866,3 +17868,33 @@ pub mod r_w16_unsafe_docs;
 // kernel/logs/solo-integration/w16-pf-delivery.cmd.txt.
 // successor_admits hatch. /* Re-aim (w16-pf-delivery):
 pub mod r_w16_pf_delivery;
+
+// `r_rev_w16_pf_delivery` -- lane rev-w16-pf-delivery: the
+// hostile independent review of `w16-pf-delivery` (PR #223,
+// semantic-union merge `633a92069`; read-only on production +
+// lane files). Verdict REVISE -- 0c/2M/2m/3n: every committed
+// number re-derives SOUND (sha256 + census tails + the
+// touch/read/touch2/sink/continued chain verbatim; 4
+// `reason=0x80000021` bounces, not three); the four-gap
+// mechanism surface is verbatim at merged truth (CR2 shadow,
+// `staged_inject_code` pairing, `Vec<(u8, Option<u32>), 4>`
+// tail, `*v < 32` promotion, `last_exit_hlt` + u64::MAX
+// fail-closed guard, `InjectOccupied` refusal, bit11 rule).
+// F-W16PF-REV-1 (M): the `w16 inj` literal prints on door
+// REFUSAL at merged truth while the doc/pin/comment describe
+// commits (the canonical log is lane-build output, so its 48
+// lines are lane-build commits). F-W16PF-REV-2 (M): an armed
+// event is silently dropped on an entry bounce (`w16 del
+// vec=0x40` armed :12160 -> bounce `0x80000021` :12162 ->
+// consumed slot never re-latched -> vec=0x40 never delivered
+// again). F-3/F-4 (m): 'Three' undercounts the four bounces;
+// the printed witness-chain claim is bound-exhausted before
+// the probe window. F-5..F-7 (n): tail machinery unexercised
+// (`w16 def`=0) + vestigial code slot, tail-full silent
+// drops under `let _ =`, tail-dup edge the door cannot see.
+// Expected-red `defect_*` pins assert the corrected state;
+// review doc kernel/logs/rev-w16-pf-delivery/
+// REVIEW-W16-PF-DELIVERY.md; sidecar
+// kernel/logs/solo-integration/rev-w16-pf-delivery.cmd.txt.
+// successor_admits hatch. /* Re-aim (rev-w16-pf-delivery):
+pub mod r_rev_w16_pf_delivery;
