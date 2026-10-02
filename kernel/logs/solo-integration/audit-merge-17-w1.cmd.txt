@@ -117,3 +117,10 @@ EXPECTED-RED (integrator-owned):
 #   unsafe-tuple census literals (588/691 pinned at cd4ebf7d7, live
 #   590/693 since 712de5d9f -- n-AM17-6), recount:kernel_loc
 #   frozen-cell drift (per-lane frozen basis).
+#   Post-merge reds riding the base merge (not lane-caused):
+#   r_w17_cfg_decode_garbage::rdmsr_rdx_zero_verbatim binds
+#   `VCPU_REG_RDX, 0` while base tip linux_leg.rs:6190 carries the
+#   `v >> 32` pair shape (stale-authored at 794a0ecaa -- next-window
+#   audit/heal class); r_audit_merge16_w1::merge_unions_verified and
+#   heal_n_am16_3_doc_cells_remapped were red at 00321abc6 already
+#   (the same drift classes this sidecar classifies).
