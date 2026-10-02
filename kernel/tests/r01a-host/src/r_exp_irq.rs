@@ -42,9 +42,7 @@
 mod tests {
     use crate::cap::capability::{CapRights, CapType, Capability};
     use crate::cap::cdt::CDT;
-    use crate::cap::space::{
-        CapabilitySpace, IrqControlError, CAP_SPACE,
-    };
+    use crate::cap::space::{CapabilitySpace, IrqControlError, CAP_SPACE};
     use crate::ipc::notification::SignalConsume;
     use crate::platform::device_tree::DeviceId;
     use crate::platform::ownership;
@@ -297,7 +295,8 @@ mod tests {
         let freeze = flat(&read_anchor(FREEZE_MD));
         for needle in [
             "SYS_IRQ_CONTROL` (A-EXP-IRQ-1)",
-            "103 `pub const SYS_*` names over 91 rows", /* Re-aim (merge-w13-guest-oom union): freeze-doc count counts name rows verbatim -> 103 */ /* Re-aim (merge-w13-guest-oom union): +SYS_TCB_BIND_NOTIFICATION row 92 — 102 names / 91 rows / 93 members (ipc-fase4) */
+            "103 `pub const SYS_*` names over 91 rows", /* Re-aim (merge-w13-guest-oom union): freeze-doc count counts name rows verbatim -> 103 */
+            /* Re-aim (merge-w13-guest-oom union): +SYS_TCB_BIND_NOTIFICATION row 92 — 102 names / 91 rows / 93 members (ipc-fase4) */
             "93 dispatch arm-pattern members", /* Re-aim (merge-w13-guest-oom union): +SYS_TCB_BIND_NOTIFICATION row 92 — 102 names / 91 rows / 93 members (ipc-fase4) */
             "(93 members)", /* Re-aim (merge-w13-guest-oom union): +SYS_TCB_BIND_NOTIFICATION row 92 — 102 names / 91 rows / 93 members (ipc-fase4) */
             "exp-irq",
@@ -832,7 +831,8 @@ mod tests {
                 .count();
             assert_eq!(
                 all - errs,
-                102, /* Re-aim (merge-w13-guest-oom union): +1 SYS_TCB_BIND_NOTIFICATION twin */ /* Re-aim (merge-corr-ipc-fase3): +SYS_REPLY row 91 — 101 names / 90 rows / 92 members */
+                102, /* Re-aim (merge-w13-guest-oom union): +1 SYS_TCB_BIND_NOTIFICATION twin */
+                /* Re-aim (merge-corr-ipc-fase3): +SYS_REPLY row 91 — 101 names / 90 rows / 92 members */
                 /* Re-aim (merge-corr-ipc-fase2): +SYS_NBSEND/+SYS_NBRECV names */ /* Re-aim (corr-exp-irq): +SYS_IRQ_CONTROL row 88 */ /* Re-aim (exp-irq) */
                 "{path} SYS_* name census — re-aim intentionally"
             );
@@ -859,7 +859,9 @@ mod tests {
         // Live LoC cells (R0_14 convention).
         assert_eq!(
             kernel_src_loc(),
-            161_091 /* Re-aim (merge-w13-guest-oom union): 160_188 -> 161_091 */, /* Re-aim (w13-guest-oom): kernel/src recount 160_170 -> 160_188 -- lane legs vm.rs (MAX_GMEM_MAPPINGS + map_leaf print), vmx.rs (pd-ps refusal print), syscall/mod.rs (OOM payload), cap/space.rs (probe-and-stop carve) */ /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,146 — corr-w10-guest-tick vmxrun/space hunks +17 */
+            161_421, /* Re-aim (sweep-w16-census): kernel/src LoC -> 161_421 at sweep tip */
+            /* Re-aim (merge-w13-guest-oom union): 160_188 -> 161_421 /* Re-aim (sweep-w16-census): kernel/src LoC -> 161_421 at sweep tip */ */
+            /* Re-aim (w13-guest-oom): kernel/src recount 160_170 -> 160_188 -- lane legs vm.rs (MAX_GMEM_MAPPINGS + map_leaf print), vmx.rs (pd-ps refusal print), syscall/mod.rs (OOM payload), cap/space.rs (probe-and-stop carve) */ /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,146 — corr-w10-guest-tick vmxrun/space hunks +17 */
             /* Re-aim (merge-corr-ipc-fase3) */ /* Re-aim (merge-corr-w9-native-halt-console): fused-tip recount */ /* Re-aim (exp-irq): live recount — +513 over 156,440 */
             "kernel/src LoC — re-aim intentionally"
         );
@@ -867,18 +869,23 @@ mod tests {
             cluster_loc("kernel/src/cap"),
             18_593 /* Re-aim (merge-w13-guest-oom union): 18_268 -> 18_593 -- ipc-fase4 space.rs badged-signal machinery */ /* Re-aim (w13-guest-oom): 18_233 -> 18_268 -- probe-and-stop carve + fmt normalization */ /* Re-aim (sweep-w13): cap/ cluster 18,254 -> 18,233 — corr-w10-guest-tick space.rs +1 */ /* Re-aim (merge-corr-ipc-fase3): cap/ recount — narrowing removal 18_336->18_254 */
         ); /* Re-aim (corr-exp-irq) */
- /* Re-aim (exp-irq) */
-        assert_eq!(cluster_loc("kernel/src/syscall"), 11_509); /* Re-aim (merge-w13-guest-oom union): 11_125 -> 11_509 -- ipc-fase4 dispatch + notification legs */ /* Re-aim (w13-guest-oom): 11_109 -> 11_125 */ /* Re-aim (merge-corr-ipc-fase3): reply envelope + plan_leg consolidation — 11_317 -> 11_109 */
- /* Re-aim (corr-exp-irq) */
- /* Re-aim (exp-irq) */
+        /* Re-aim (exp-irq) */
+        assert_eq!(
+            cluster_loc("kernel/src/syscall"),
+            11_556 /* Re-aim (sweep-w16-census): kernel/src/syscall cluster -> 11_556 at sweep tip */
+        ); /* Re-aim (merge-w13-guest-oom union): 11_125 -> 11_509 -- ipc-fase4 dispatch + notification legs */
+        /* Re-aim (w13-guest-oom): 11_109 -> 11_125 */
+        /* Re-aim (merge-corr-ipc-fase3): reply envelope + plan_leg consolidation — 11_317 -> 11_109 */
+        /* Re-aim (corr-exp-irq) */
+        /* Re-aim (exp-irq) */
         assert_eq!(
             cluster_loc("kernel/src/arch"),
-            18_198 /* Re-aim (merge-w13-guest-oom union): 18_187 -> 18_198 -- ipc-fase4 arch vmx legs */ /* Re-aim (w13-guest-oom): 18_187 -> 18_187 */ /* Re-aim (sweep-w13): arch/ cluster 18,165 -> 18,187 — w10-guest-tick vmxrun +16 */
+            18_363 /* Re-aim (sweep-w16-census): kernel/src/arch cluster -> 18_363 */ /* Re-aim (merge-w13-guest-oom union): 18_187 -> 18_363 /* Re-aim (sweep-w16-census): kernel/src/arch cluster -> 18_363 */ -- ipc-fase4 arch vmx legs */ /* Re-aim (w13-guest-oom): 18_187 -> 18_187 */ /* Re-aim (sweep-w13): arch/ cluster 18,165 -> 18,187 — w10-guest-tick vmxrun +16 */
         ); /* Re-aim (merge-corr-ipc-fase3): fused-tip arch cluster recount 18_155 -> 18_165 */
- /* Re-aim (merge-corr-ipc-fase2): fused-tip arch cluster recount */
- /* Re-aim (corr-exp-irq) */
- /* Re-aim (exp-irq) */
- /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        /* Re-aim (merge-corr-ipc-fase2): fused-tip arch cluster recount */
+        /* Re-aim (corr-exp-irq) */
+        /* Re-aim (exp-irq) */
+        /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
 
         // R0_14's cells carry the same counts.
         let r0_14 = read_anchor(R0_14);
@@ -888,35 +895,46 @@ mod tests {
             .expect("cap/ row");
         assert_eq!(
             loc_cell(cap_row),
-            18_593, /* Re-aim (merge-w13-guest-oom union): 18_268 -> 18_593 -- ipc-fase4 space.rs badged-signal machinery */ /* Re-aim (w13-guest-oom): 18_233 -> 18_268 -- live recount at lane tip */ /* Re-aim (sweep-w13): cap/ cluster 18,254 -> 18,233 — corr-w10-guest-tick space.rs +1 */
+            18_593, /* Re-aim (merge-w13-guest-oom union): 18_268 -> 18_593 -- ipc-fase4 space.rs badged-signal machinery */
+            /* Re-aim (w13-guest-oom): 18_233 -> 18_268 -- live recount at lane tip */ /* Re-aim (sweep-w13): cap/ cluster 18,254 -> 18,233 — corr-w10-guest-tick space.rs +1 */
             /* Re-aim (merge-corr-ipc-fase3): cap/ recount — narrowing removal 18_336->18_254 */
             "R0_14 cap/ cell"
         ); /* Re-aim (corr-exp-irq) */
- /* Re-aim (exp-irq) */
+        /* Re-aim (exp-irq) */
         let syscall_row = r0_14
             .lines()
             .find(|l| l.contains("| `syscall/` |"))
             .expect("syscall/ row");
-        assert_eq!(loc_cell(syscall_row), 11_509, /* Re-aim (merge-w13-guest-oom union): 11_125 -> 11_509 -- ipc-fase4 dispatch + notification legs */ "R0_14 syscall/ cell"); /* Re-aim (w13-guest-oom): 11_109 -> 11_125 */ /* Re-aim (merge-corr-ipc-fase3): reply envelope + plan_leg consolidation — 11_317 -> 11_109 */
- /* Re-aim (corr-exp-irq) */
- /* Re-aim (exp-irq) */
+        assert_eq!(
+            loc_cell(syscall_row),
+            11_556, /* Re-aim (sweep-w16-census): kernel/src/syscall cluster -> 11_556 at sweep tip */
+            /* Re-aim (merge-w13-guest-oom union): 11_125 -> 11_509 -- ipc-fase4 dispatch + notification legs */
+            "R0_14 syscall/ cell"
+        ); /* Re-aim (w13-guest-oom): 11_109 -> 11_125 */
+        /* Re-aim (merge-corr-ipc-fase3): reply envelope + plan_leg consolidation — 11_317 -> 11_109 */
+        /* Re-aim (corr-exp-irq) */
+        /* Re-aim (exp-irq) */
         let total_row = r0_14
             .lines()
             .find(|l| l.contains("**total**"))
             .expect("total row");
         assert_eq!(
             loc_cell(total_row),
-            161_091 /* Re-aim (merge-w13-guest-oom union): 160_188 -> 161_091 */, /* Re-aim (w13-guest-oom): kernel/src recount 160_170 -> 160_188 -- lane legs vm.rs (MAX_GMEM_MAPPINGS + map_leaf print), vmx.rs (pd-ps refusal print), syscall/mod.rs (OOM payload), cap/space.rs (probe-and-stop carve) */ /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,146 — corr-w10-guest-tick vmxrun/space hunks +17 */
-            /* Re-aim (merge-corr-ipc-fase3) */ "R0_14 total cell"
+            161_421, /* Re-aim (sweep-w16-census): kernel/src LoC -> 161_421 at sweep tip */
+            /* Re-aim (merge-w13-guest-oom union): 160_188 -> 161_421 /* Re-aim (sweep-w16-census): kernel/src LoC -> 161_421 at sweep tip */ */
+            /* Re-aim (w13-guest-oom): kernel/src recount 160_170 -> 160_188 -- lane legs vm.rs (MAX_GMEM_MAPPINGS + map_leaf print), vmx.rs (pd-ps refusal print), syscall/mod.rs (OOM payload), cap/space.rs (probe-and-stop carve) */ /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,146 — corr-w10-guest-tick vmxrun/space hunks +17 */
+            /* Re-aim (merge-corr-ipc-fase3) */
+            "R0_14 total cell"
         ); /* Re-aim (corr-exp-irq) */
- /* Re-aim (exp-irq) */
+        /* Re-aim (exp-irq) */
 
         // TRACK-U: this lane's row landed at END; the row census re-aims.
         let tracker = read_anchor(TRACKER);
         let rows = tracker.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
-            rows,
-            576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */, /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w9-native-halt-console): fused-tip census */
+            rows, 625, /* Re-aim (sweep-w16-census): TRACK-U | rows -> 625 */
+            /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */
+            /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w9-native-halt-console): fused-tip census */
             "TRACK-U row census"
         );
         let own_row = tracker
@@ -948,7 +966,7 @@ mod tests {
             .trim_start();
         assert!(last_mod == "pub mod r_exp_irq;" || successor_admits(last_mod));
         assert!(lib.contains("160_188" /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,146 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — verbatim-delivery consolidation */), "tip kernel_loc re-aim"); /* Re-aim (corr-exp-irq) */
- /* Re-aim (exp-irq) */
+        /* Re-aim (exp-irq) */
 
         // Lane artifacts exist on disk.
         assert!(anchor_path(LANE_DOC).exists() && anchor_path(SIDECAR).exists());

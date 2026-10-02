@@ -136,8 +136,7 @@ mod tests {
         let close = vfs.find("D3_OP_CLOSE if").expect("CLOSE arm gone");
         let arm = &vfs[hello..close];
         assert!(
-            arm.contains("err_marker(w0, \"sessions-full\")")
-                && arm.contains("d3_vfs_err(code)"),
+            arm.contains("err_marker(w0, \"sessions-full\")") && arm.contains("d3_vfs_err(code)"),
             "sessions-full refusal shape drifted"
         );
         assert!(
@@ -189,10 +188,7 @@ mod tests {
         // SYS_TCB_BIND_THREAD's failure surface stays conflated for
         // the caller: a single u64::MAX answers both tid-not-found
         // and authority refusal — the domain cannot split them.
-        for needle in [
-            "SYS_TCB_BIND_THREAD =>",
-            "target tid not found",
-        ] {
+        for needle in ["SYS_TCB_BIND_THREAD =>", "target tid not found"] {
             assert!(kmod.contains(needle), "bind-thread arm drifted: {needle}");
         }
         let loader = read_anchor(LOADER);
@@ -201,7 +197,10 @@ mod tests {
             "CapRights::RW.0",
             "CapRights::GRANT.0",
         ] {
-            assert!(loader.contains(needle), "bootstrap rights ceiling drifted: {needle}");
+            assert!(
+                loader.contains(needle),
+                "bootstrap rights ceiling drifted: {needle}"
+            );
         }
         // The only death read on the wire takes a TCB cptr — a cap
         // that must first be bound to the foreign tid, i.e. the same
@@ -242,10 +241,7 @@ mod tests {
             "F-AVS-2: the >= MAX_FDS guard must precede sess.add_fd — \
              a post-add_fd guard leaks the unreachable token"
         );
-        assert!(
-            guard + close < open + arm.len(),
-            "refuse-arm close drifted"
-        );
+        assert!(guard + close < open + arm.len(), "refuse-arm close drifted");
         assert!(
             arm.contains("d3_vfs_err(D3_VFS_ERR_TOO_MANY_FDS)")
                 && arm.contains("err_marker(op, \"too-many-fds\")"),
@@ -367,7 +363,7 @@ mod tests {
             "!vfssrv.contains(\"tcb_bind_thread(\")",
             "vfssrv.contains(\"fd.0 as u64 >= D3_VFS_MAX_FDS\")",
             "!vfssrv.contains(\"data[base..base + 8]\")",
-            "(VFSSRV), 1223" /* Re-aim (merge-w13-guest-oom union): vfs_server census 1215 -> 1223 at fused tip */,
+            "(VFSSRV), 1223", /* Re-aim (merge-w13-guest-oom union): vfs_server census 1215 -> 1223 at fused tip */
         ] {
             assert!(pins.contains(needle), "re-aimed audit pin lost {needle:?}");
         }
@@ -397,10 +393,11 @@ mod tests {
             "kernel/tests/r01a-host/src/r_audit_merge12.rs",
         ] {
             let src = read_anchor(f);
-           assert!(src.contains("rows, 516 /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ " /* Re-aim (merge-corr-ipc-fase2): needle re-derived at fused tip */), "{f} row census not re-aimed");
+            assert!(src.contains("rows, 516 /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ " /* Re-aim (merge-corr-ipc-fase2): needle re-derived at fused tip */), "{f} row census not re-aimed");
             assert!(src.contains("rows, 516 /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ " /* Re-aim (merge-corr-ipc-fase2): needle re-derived at fused tip */) /* Re-aim (w2-vcpu-sregs-72): needle 451 -> 452 */, "{f} row census not re-aimed");
             assert!(src.contains("rows, 516 /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */") /* Re-aim (merge-corr-ipc-fase2): 508 cell superseded — absorbed into the 516 cell */, "{f} row census not re-aimed");
-            assert!(src.contains("rows, 516 /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */") /* Re-aim (merge-corr-ipc-fase2): 508 cell superseded — absorbed into the 516 cell */ /* Re-aim (w2-vcpu-sregs-72): needle 451 -> 452 */, "{f} row census not re-aimed"); /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */
+            assert!(src.contains("rows, 516 /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */") /* Re-aim (merge-corr-ipc-fase2): 508 cell superseded — absorbed into the 516 cell */ /* Re-aim (w2-vcpu-sregs-72): needle 451 -> 452 */, "{f} row census not re-aimed"); /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */
+            /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */
             assert!(src.contains("rows, 516 /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */"), "{f} row census not re-aimed");
             assert!(src.contains("rows, 516 /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */ /* Re-aim (merge-w2-vcpu-sregs-72): +2 END rows */") /* Re-aim (w2-vcpu-sregs-72): needle 451 -> 452 */, "{f} row census not re-aimed");
             assert!(src.contains("rows, 511 /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */"), "{f} row census not re-aimed");
@@ -412,8 +409,12 @@ mod tests {
         }
         let tr = read_anchor(TRACKER);
         let rows = tr.lines().filter(|l| l.starts_with("| ")).count();
-       assert_eq!(rows, 576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows (452 merged) */ /* Re-aim (w2-sharedframe-d1): +1 END row */ /* Re-aim (merge-w1-vmx-exec-kvm): +3 END rows */ /* Re-aim (merge-w1-reclaim-thread): +3 END rows */ /* Re-aim (merge-w1-linux-guest-kvm): +2 END rows */ /* Re-aim (corr2-echo-gate-defaults): +1 END row */, "TRACK-U |-row live recount drifted"); // Re-aim (audit-merge-13): -> 426. (absorbed: rows, 472) // Re-aim (corr-probe-death-siblings): -> 427. (absorbed: rows, 472) // Re-aim (audit-merge-14): +1 END row -> 428. (absorbed: rows, 472) // Re-aim (rev-probe-death-siblings): -> 429. (absorbed: rows, 472) // Re-aim (rev-registry-2-r1): -> 430. (absorbed: rows, 472) // Re-aim (rev-user-elf-args): -> 431. (absorbed: rows, 472) // Re-aim (tcg-echo-readback): live -> 432. // Re-aim (rev-tcg-echo-readback-1): 432 -> 433. // Re-aim (corr-echo-gate-defaults): -> 439. // Re-aim (rev2-corr-echo-gate-defaults): -> 440. /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ (absorbed: rows, 516 /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row *//* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */ /* Re-aim (merge-w2-vcpu-sregs-72): +2 END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */ /* Re-aim (merge-w2-vcpu-sregs-72): +2 END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */  ) /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
-        
+        assert_eq!(
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows (452 merged) */ /* Re-aim (w2-sharedframe-d1): +1 END row */ /* Re-aim (merge-w1-vmx-exec-kvm): +3 END rows */ /* Re-aim (merge-w1-reclaim-thread): +3 END rows */ /* Re-aim (merge-w1-linux-guest-kvm): +2 END rows */ /* Re-aim (corr2-echo-gate-defaults): +1 END row */
+            "TRACK-U |-row live recount drifted"
+        ); // Re-aim (audit-merge-13): -> 426. (absorbed: rows, 472) // Re-aim (corr-probe-death-siblings): -> 427. (absorbed: rows, 472) // Re-aim (audit-merge-14): +1 END row -> 428. (absorbed: rows, 472) // Re-aim (rev-probe-death-siblings): -> 429. (absorbed: rows, 472) // Re-aim (rev-registry-2-r1): -> 430. (absorbed: rows, 472) // Re-aim (rev-user-elf-args): -> 431. (absorbed: rows, 472) // Re-aim (tcg-echo-readback): live -> 432. // Re-aim (rev-tcg-echo-readback-1): 432 -> 433. // Re-aim (corr-echo-gate-defaults): -> 439. // Re-aim (rev2-corr-echo-gate-defaults): -> 440. /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ (absorbed: rows, 516 /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row *//* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */ /* Re-aim (merge-w2-vcpu-sregs-72): +2 END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */ /* Re-aim (merge-w2-vcpu-sregs-72): +2 END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */  ) /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
     }
 
     /// m-VFSREAP-1 — the A-AVS-14 conflation class stays armed on the
@@ -441,7 +442,11 @@ mod tests {
         // tmpfs release is CLOSE-only — a dead holder's slot leaks.
         assert!(tmpfs.contains("sessions-full"));
         let door = read_anchor(SPAWN_DOOR);
-        for needle in ["SPAWN_DOOR_PROBE_TCB_SLOT", "probe_tcb_armed", "tcb_bind_thread("] {
+        for needle in [
+            "SPAWN_DOOR_PROBE_TCB_SLOT",
+            "probe_tcb_armed",
+            "tcb_bind_thread(",
+        ] {
             assert!(
                 !door.contains(needle),
                 "spawn_door's retired probe surface re-armed (m-VFSREAP-1: {needle})"
@@ -526,7 +531,9 @@ mod tests {
         // Mechanism: on a transport-close failure the client's early
         // `?` skips fd_table.close — the slot stays occupied.
         let client = read_anchor(CLIENT);
-        let close_fn = client.find("pub fn close(&mut self, fd: FileDescriptor)").unwrap();
+        let close_fn = client
+            .find("pub fn close(&mut self, fd: FileDescriptor)")
+            .unwrap();
         let body = &client[close_fn..close_fn + 1200];
         let check = body
             .find("self.check_reply(rid, VfsOpcode::Close, &rsp.header)?;")
@@ -618,8 +625,7 @@ mod tests {
             .last()
             .expect("no ledger rows");
         assert!(
-            last_row.starts_with("| rev-vfs-reap |")
-                || crate::successor_admits(last_row),
+            last_row.starts_with("| rev-vfs-reap |") || crate::successor_admits(last_row),
             "ledger's last row not this lane or a successor: {last_row:?}"
         );
         let sc = read_anchor(SIDECAR);

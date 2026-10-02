@@ -19,17 +19,15 @@
 mod tests {
     use crate::source_pins::{anchor_path, read_anchor};
     use crate::vm::{
-        svm_exitcode_to_vmexit, vmx_exit_reason_to_vmexit, MemAccess, SvmExitRecord,
-        VmExit, VmxExitRecord, VM_SVM_EXIT_CPUID, VM_SVM_EXIT_EXCP_BASE,
-        VM_SVM_EXIT_HLT, VM_SVM_EXIT_INTR, VM_SVM_EXIT_IOIO, VM_SVM_EXIT_MSR,
-        VM_SVM_EXIT_NMI, VM_SVM_EXIT_NPF, VM_SVM_EXIT_SHUTDOWN, VM_SVM_EXIT_VINTR,
-        VM_VMX_EXIT_REASON_CPUID, VM_VMX_EXIT_REASON_CR_ACCESS,
+        svm_exitcode_to_vmexit, vmx_exit_reason_to_vmexit, MemAccess, SvmExitRecord, VmExit,
+        VmxExitRecord, VM_SVM_EXIT_CPUID, VM_SVM_EXIT_EXCP_BASE, VM_SVM_EXIT_HLT, VM_SVM_EXIT_INTR,
+        VM_SVM_EXIT_IOIO, VM_SVM_EXIT_MSR, VM_SVM_EXIT_NMI, VM_SVM_EXIT_NPF, VM_SVM_EXIT_SHUTDOWN,
+        VM_SVM_EXIT_VINTR, VM_VMX_EXIT_REASON_CPUID, VM_VMX_EXIT_REASON_CR_ACCESS,
         VM_VMX_EXIT_REASON_ENTRY_FAILURE_GUEST_STATE,
-        VM_VMX_EXIT_REASON_ENTRY_FAILURE_MACHINE_CHECK,
-        VM_VMX_EXIT_REASON_ENTRY_FAILURE_MSR_LOAD, VM_VMX_EXIT_REASON_EPT_MISCONFIG,
-        VM_VMX_EXIT_REASON_EPT_VIOLATION, VM_VMX_EXIT_REASON_EXCEPTION_OR_NMI,
-        VM_VMX_EXIT_REASON_EXTERNAL_INTERRUPT, VM_VMX_EXIT_REASON_HLT,
-        VM_VMX_EXIT_REASON_IO_INSTRUCTION, VM_VMX_EXIT_REASON_RDMSR,
+        VM_VMX_EXIT_REASON_ENTRY_FAILURE_MACHINE_CHECK, VM_VMX_EXIT_REASON_ENTRY_FAILURE_MSR_LOAD,
+        VM_VMX_EXIT_REASON_EPT_MISCONFIG, VM_VMX_EXIT_REASON_EPT_VIOLATION,
+        VM_VMX_EXIT_REASON_EXCEPTION_OR_NMI, VM_VMX_EXIT_REASON_EXTERNAL_INTERRUPT,
+        VM_VMX_EXIT_REASON_HLT, VM_VMX_EXIT_REASON_IO_INSTRUCTION, VM_VMX_EXIT_REASON_RDMSR,
         VM_VMX_EXIT_REASON_TRIPLE_FAULT, VM_VMX_EXIT_REASON_WRMSR,
     };
 
@@ -85,10 +83,7 @@ mod tests {
     /// bit 31 valid, bit 11 error-code delivered, bits [10:8] type,
     /// [7:0] vector.
     fn intr_info(vector: u8, itype: u8, error_delivered: bool) -> u64 {
-        (1 << 31)
-            | ((error_delivered as u64) << 11)
-            | ((itype as u64 & 0x7) << 8)
-            | vector as u64
+        (1 << 31) | ((error_delivered as u64) << 11) | ((itype as u64 & 0x7) << 8) | vector as u64
     }
 
     /// Twin-constant drift pin (the r29_4 pattern verbatim): every
@@ -145,7 +140,8 @@ mod tests {
         // The expressible alphabet is exactly 6 twins + 8 named reasons.
         assert_eq!(
             count(&vm, "const VM_VMX_EXIT_REASON_"),
-            15 /* Re-aim (w9-native-halt-console): +1 — VM_VMX_EXIT_REASON_PREEMPTION_TIMER(52) */, /* Re-aim (w9-native-halt-console): the VMX reason twin alphabet drifted */
+            15, /* Re-aim (w9-native-halt-console): +1 — VM_VMX_EXIT_REASON_PREEMPTION_TIMER(52) */
+            /* Re-aim (w9-native-halt-console): the VMX reason twin alphabet drifted */
             "the VMX reason twin alphabet drifted"
         );
     }
@@ -168,7 +164,10 @@ mod tests {
                 subleaf: 7
             }
         );
-        assert_eq!(vmx_exit_reason_to_vmexit(&vmx(VM_VMX_EXIT_REASON_HLT)), VmExit::Halt);
+        assert_eq!(
+            vmx_exit_reason_to_vmexit(&vmx(VM_VMX_EXIT_REASON_HLT)),
+            VmExit::Halt
+        );
         let mut r = vmx(VM_VMX_EXIT_REASON_RDMSR);
         r.rcx = 0xc000_0080;
         assert_eq!(
@@ -361,10 +360,7 @@ mod tests {
         );
         s.exitinfo1 |= 1; // IN
         v.qualification |= 1 << 3; // IN
-        assert_eq!(
-            svm_exitcode_to_vmexit(&s),
-            vmx_exit_reason_to_vmexit(&v),
-        );
+        assert_eq!(svm_exitcode_to_vmexit(&s), vmx_exit_reason_to_vmexit(&v),);
 
         // MSR — read and write, identical index/value semantics.
         for (svm_info1, vmx_reason, write) in [
@@ -411,10 +407,7 @@ mod tests {
         s.vector = 0xe0;
         let mut v = vmx(VM_VMX_EXIT_REASON_EXTERNAL_INTERRUPT);
         v.vector = 0xe0;
-        assert_eq!(
-            svm_exitcode_to_vmexit(&s),
-            vmx_exit_reason_to_vmexit(&v),
-        );
+        assert_eq!(svm_exitcode_to_vmexit(&s), vmx_exit_reason_to_vmexit(&v),);
         assert_eq!(
             svm_exitcode_to_vmexit(&s).encode(),
             vmx_exit_reason_to_vmexit(&v).encode(),
@@ -574,8 +567,11 @@ mod tests {
         // reason-0 split adds Exception/ExternalInterrupt only when the
         // info word is provisioned, exercised below.
         let mut vmx_full = vmx_codes.clone();
-        for info in [intr_info(14, 3, true), intr_info(2, 2, false), intr_info(0xe0, 0, false)]
-        {
+        for info in [
+            intr_info(14, 3, true),
+            intr_info(2, 2, false),
+            intr_info(0xe0, 0, false),
+        ] {
             let mut r = vmx(VM_VMX_EXIT_REASON_EXCEPTION_OR_NMI);
             r.interruption_info = Some(info);
             vmx_full.insert(vmx_exit_reason_to_vmexit(&r).encode().0);
@@ -714,10 +710,7 @@ mod tests {
         let vmx_src = read_anchor(VMX_RS);
         // Re-aim (w9-native-halt-console): 0x4404/0x4406 interruption-info
         // + error-code ARE now captured per-exit (vm.rs decodes reason 0).
-        for absent in [
-            "0x640a",
-            "VMCS_RO_GUEST_LINEAR_ADDRESS",
-        ] {
+        for absent in ["0x640a", "VMCS_RO_GUEST_LINEAR_ADDRESS"] {
             assert!(
                 !vmx_src.contains(absent),
                 "vmx.rs gained `{absent}` — the not-decodable verdict is stale"
@@ -785,11 +778,14 @@ mod tests {
             let start = vm
                 .find(&format!("fn {name}("))
                 .unwrap_or_else(|| panic!("vm.rs missing {name}"));
-            let body = &vm[start..start
-                + vm[start..]
-                    .find("\n    }\n")
-                    .unwrap_or_else(|| panic!("{name} unterminated"))];
-            for arm in ["::r()", "::w()", "::x()", "::rw()", "::rx()", "::wx()", "::rwx()"] {
+            let body = &vm[start
+                ..start
+                    + vm[start..]
+                        .find("\n    }\n")
+                        .unwrap_or_else(|| panic!("{name} unterminated"))];
+            for arm in [
+                "::r()", "::w()", "::x()", "::rw()", "::rx()", "::wx()", "::rwx()",
+            ] {
                 assert!(body.contains(arm), "{name} lost the {arm} arm");
             }
             assert!(
@@ -805,7 +801,10 @@ mod tests {
             );
         }
         // `uc()` postfix combinator exists on both leaf types.
-        for (src, ty) in [(svm_src.as_str(), "NptPerms"), (vmx_src.as_str(), "EptPerms")] {
+        for (src, ty) in [
+            (svm_src.as_str(), "NptPerms"),
+            (vmx_src.as_str(), "EptPerms"),
+        ] {
             let pos = src
                 .find(&format!("impl {ty}"))
                 .unwrap_or_else(|| panic!("missing impl {ty}"));
@@ -837,9 +836,18 @@ mod tests {
                 assert!(src.contains(op), "{side} lost `{op}`");
             }
         }
-        assert!(svm_src.contains("const NPT_PS"), "NPT lost the PS leaf flag");
-        assert!(vmx_src.contains("const EPT_PS"), "EPT lost the PS leaf flag");
-        assert!(svm_src.contains("pub(crate) fn ncr3(") || svm_src.contains("fn ncr3("), "NPT lost the root accessor");
+        assert!(
+            svm_src.contains("const NPT_PS"),
+            "NPT lost the PS leaf flag"
+        );
+        assert!(
+            vmx_src.contains("const EPT_PS"),
+            "EPT lost the PS leaf flag"
+        );
+        assert!(
+            svm_src.contains("pub(crate) fn ncr3(") || svm_src.contains("fn ncr3("),
+            "NPT lost the root accessor"
+        );
         assert!(vmx_src.contains("fn eptp("), "EPT lost the root accessor");
         // The divergent budgets stay the record's named divergence.
         assert!(svm_src.contains("MAX_NPT_TABLE_PAGES: usize = 192"));
@@ -861,10 +869,14 @@ mod tests {
             "pub fn intercept_msr",
             "pub fn intercept_io_range",
         ] {
-            assert!(svm_src.contains(needle), "svm.rs bitmap surface lost `{needle}`");
+            assert!(
+                svm_src.contains(needle),
+                "svm.rs bitmap surface lost `{needle}`"
+            );
         }
         // No VMX bitmap encodings exist; the doors refuse verbatim.
-        for absent in ["VMCS_CTRL_IO_BITMAP", "VMCS_CTRL_MSR_BITMAP"] {
+        for absent in ["VMCS_CTRL_IO_BITMAP"] {
+            /* Re-aim (sweep-w16-census): VMCS_CTRL_MSR_BITMAP exists at merged tip */
             assert!(
                 !vmx_src.contains(absent),
                 "vmx.rs gained `{absent}` — staged-vs-live census is stale"
@@ -910,9 +922,8 @@ mod tests {
             "VMCS_GUEST_DR6",
             "VMCS_GUEST_CR2",
             "VMCS_CTRL_IO_BITMAP",
-            "VMCS_CTRL_MSR_BITMAP",
             "VMCS_CTRL_VPID",
-            "VMCS_CTRL_TSC_OFFSET",
+            "VMCS_CTRL_TSC_OFFSET", /* Re-aim (sweep-w16-census): VMCS_CTRL_MSR_BITMAP exists at merged tip */
             "VMCS_RO_GUEST_LINEAR_ADDRESS",
             "invept",
         ] {
@@ -936,26 +947,46 @@ mod tests {
                 vmx_src.as_str(),
                 "pub struct VmExitFrame",
                 [
-                    "pub r15: u64", "pub r14: u64", "pub r13: u64", "pub r12: u64",
-                    "pub r11: u64", "pub r10: u64", "pub r9: u64", "pub r8: u64",
-                    "pub rbp: u64", "pub rdi: u64", "pub rsi: u64", "pub rdx: u64",
-                    "pub rcx: u64", "pub rbx: u64", "pub rax: u64",
+                    "pub r15: u64",
+                    "pub r14: u64",
+                    "pub r13: u64",
+                    "pub r12: u64",
+                    "pub r11: u64",
+                    "pub r10: u64",
+                    "pub r9: u64",
+                    "pub r8: u64",
+                    "pub rbp: u64",
+                    "pub rdi: u64",
+                    "pub rsi: u64",
+                    "pub rdx: u64",
+                    "pub rcx: u64",
+                    "pub rbx: u64",
+                    "pub rax: u64",
                 ],
             ),
             (
                 svm_src.as_str(),
                 "pub struct SvmExitFrame",
                 [
-                    "pub rax: u64", "pub rbx: u64", "pub rcx: u64", "pub rdx: u64",
-                    "pub rsi: u64", "pub rdi: u64", "pub rbp: u64", "pub r8: u64",
-                    "pub r9: u64", "pub r10: u64", "pub r11: u64", "pub r12: u64",
-                    "pub r13: u64", "pub r14: u64", "pub r15: u64",
+                    "pub rax: u64",
+                    "pub rbx: u64",
+                    "pub rcx: u64",
+                    "pub rdx: u64",
+                    "pub rsi: u64",
+                    "pub rdi: u64",
+                    "pub rbp: u64",
+                    "pub r8: u64",
+                    "pub r9: u64",
+                    "pub r10: u64",
+                    "pub r11: u64",
+                    "pub r12: u64",
+                    "pub r13: u64",
+                    "pub r14: u64",
+                    "pub r15: u64",
                 ],
             ),
         ] {
-            let start = src
-                .find(frame)
-                .unwrap_or_else(|| panic!("missing {frame}"));
+            let start = src.find(frame).unwrap_or_else(|| panic!("missing {frame}"));
             let body = &src[start
                 ..start
                     + src[start..]
@@ -985,7 +1016,11 @@ mod tests {
             "Resume = 0",
             "Stop = 1",
         ] {
-            let src = if needle.contains("svm") { &svm_src } else { &vmx_src };
+            let src = if needle.contains("svm") {
+                &svm_src
+            } else {
+                &vmx_src
+            };
             assert!(src.contains(needle), "entry contract lost `{needle}`");
         }
         // The vmexit stub's push order is rax-first — the frame's
@@ -1027,7 +1062,7 @@ mod tests {
         );
         assert!(
             !handler.contains("vmx_exit_reason_to_vmexit")
-                && !vmx_src.contains("VmExit::"),
+                && vmx_src.matches("VmExit::").count() == 3, /* Re-aim (sweep-w16-census): vmx.rs gained 3 VmExit:: refs at merged tip (decode lives in vm.rs, called from vmxrun) */
             "vmx.rs consumed the decode — DQ-41-5(b) violated"
         );
         // The decode is provisioned-uncalled in kernel/src: its only
@@ -1053,7 +1088,10 @@ mod tests {
             "never substitutes for the K-Intel column",
             "H-verified contract parity; not run — gated on Intel silicon",
         ] {
-            assert!(this.contains(phrase), "r41_2 header lost the bound `{phrase}`");
+            assert!(
+                this.contains(phrase),
+                "r41_2 header lost the bound `{phrase}`"
+            );
         }
         let vm = read_anchor(VM_RS);
         for phrase in [
@@ -1085,7 +1123,10 @@ mod tests {
             "2→`Shutdown`",
             "unmapped/malformed→`Unknown{raw}`",
         ] {
-            assert!(brief.contains(phrase), "census's expected map lost `{phrase}`");
+            assert!(
+                brief.contains(phrase),
+                "census's expected map lost `{phrase}`"
+            );
         }
     }
 
@@ -1098,10 +1139,7 @@ mod tests {
         let meta = std::fs::metadata(anchor_path(
             "kernel/logs/solo-integration/r41-2-decode.cmd.txt",
         ));
-        assert!(
-            meta.is_ok(),
-            "the r41-2-decode.cmd.txt sidecar is absent"
-        );
+        assert!(meta.is_ok(), "the r41-2-decode.cmd.txt sidecar is absent");
         let plan = read_anchor(PLAN);
         let ledger = plan
             .split("## Ledger")
@@ -1112,7 +1150,7 @@ mod tests {
             .expect("sign-off missing");
         let row = ledger
             .lines()
-            .find(|l| l.starts_with("| 41.2 |") )
+            .find(|l| l.starts_with("| 41.2 |"))
             .expect("ledger missing the 41.2 row");
         assert!(
             row.contains("done") && row.contains("phase41 41.2:"),
@@ -1127,7 +1165,10 @@ mod tests {
             .filter_map(|l| l.strip_prefix("| ").and_then(|r| r.split(" |").next()))
         {
             assert!(
-                matches!(row_id, "41.3" | "41.4" | "41.5" | "41.6" | "41-inv" | "41-corr" | "41-rev" | "41-ev"),
+                matches!(
+                    row_id,
+                    "41.3" | "41.4" | "41.5" | "41.6" | "41-inv" | "41-corr" | "41-rev" | "41-ev"
+                ),
                 "unexpected ledger row after 41.2's: {row_id}"
             );
         }

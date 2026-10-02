@@ -52,7 +52,7 @@ mod tests {
         assert_eq!(pit::cmd_channel(0xB4), 2); // ch2 lo/hi mode 2
         assert_eq!(pit::cmd_channel(0xB0), 2); // ch2 lo/hi mode 0
         assert_eq!(pit::cmd_channel(0xE0), 3); // read-back cmd
-        // Mode-command with access==0 is the count latch, not an arm.
+                                               // Mode-command with access==0 is the count latch, not an arm.
         let mut p = Pit::new();
         p.write_mode(0x00); // ch0, access field 0 -> count latch
         assert!(!p.irq0_claimed(), "a latch command is not an arm");
@@ -99,8 +99,8 @@ mod tests {
         p.write_data(0, 0x00);
         p.write_data(0, 0x10); // reload 4096
         p.advance(100); // count = 3996 = 0x0F9C
-        // Read-back cmd: bits 5:4 = 0 latch count+status, mask bit1
-        // selects ch0.
+                        // Read-back cmd: bits 5:4 = 0 latch count+status, mask bit1
+                        // selects ch0.
         p.write_mode(0xC0 | 0x02);
         // Status byte first: OUT high (mode 3), loaded -> bit6 0,
         // access 3 << 4, mode 3 << 1.
@@ -129,7 +129,10 @@ mod tests {
         assert_eq!(edges, 1);
         assert!(matches!(
             ap.assert_line(pit::PIT_IRQ0_PIN),
-            IoOutcome::Inject { pin: 2, vector: 0x30 }
+            IoOutcome::Inject {
+                pin: 2,
+                vector: 0x30
+            }
         ));
         assert_eq!(ap.take_pending(), Some((2, 0x30)));
     }
@@ -246,7 +249,7 @@ mod tests {
         assert_eq!(r.read_data(), 0); // wrapped past midnight
         r.write_index(rtc::REG_DOM as u64);
         assert_eq!(r.read_data(), 2); // day advanced
-        // SET freezes the time-of-day.
+                                      // SET freezes the time-of-day.
         r.write_index(rtc::REG_B as u64);
         r.write_data(rtc::REGB_SET as u64 | 0x02);
         let before = r.seconds_elapsed();
@@ -354,7 +357,10 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */, /* Re-aim (w12-pit-rtc): +1 lane END row at tip */ /* Re-aim (corr-w12-pit-rtc): merged tip 551 + ipc-fase3 chain x3 + rev + corr END rows */
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */
+            /* Re-aim (w12-pit-rtc): +1 lane END row at tip */ /* Re-aim (corr-w12-pit-rtc): merged tip 551 + ipc-fase3 chain x3 + rev + corr END rows */
             "TRACK-U row census drifted"
         );
     }

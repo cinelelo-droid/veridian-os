@@ -504,18 +504,22 @@ mod tests {
     fn census_literals_rederived() {
         let ledger = read_anchor(TRACKER);
         let rows = ledger.lines().filter(|l| l.starts_with("| ")).count();
-        assert_eq!(rows, 594, "TRACK-U row census at this head");
+        assert_eq!(
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 594 -> 625 (+1 sweep END row) */
+            "TRACK-U row census at this head"
+        );
         let loader = read_anchor(LOADER_RS);
         assert!(
             loader
                 .split_whitespace()
                 .collect::<String>()
-                .contains("stage_span:SlotSpan{base:3888,limit:3976,}"),
+                .contains("stage_span:SlotSpan{base:3888,limit:3989," /* Re-aim (sweep-w16-census): union band -> 3989; // comment after the comma -- no brace */),
             "union demand-88 stage_span band"
         );
         assert_eq!(
             crate::expected_count("init/src/loader.rs"),
-            4_899,
+            4_949, /* Re-aim (sweep-w16-census): loader census cell -> 4_949 at sweep tip */
             "loader census cell at this head"
         );
         let pin = read_anchor(LANE_PIN);

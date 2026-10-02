@@ -22,7 +22,7 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::cap::capability::{Capability, CapRights, CapType, ObjectHandle};
+    use crate::cap::capability::{CapRights, CapType, Capability, ObjectHandle};
     use crate::cap::cdt::CDT;
     use crate::cap::space::CapabilitySpace;
     use crate::dma_domain::{DmaDomainLifecycle, DMA_PERM_READ, DMA_PERM_WRITE};
@@ -253,9 +253,8 @@ mod tests {
             assert!(disp.contains(needle), "dispatch missing {needle}");
         }
         assert!(
-            !disp.contains(
-                "SYS_DEVICE_RESERVED_78|crate::syscall::abi::SYS_DEVICE_RESERVED_79=>{"
-            ) && !disp.contains("crate::syscall::abi::SYS_DEVICE_RESERVED_78=>{"),
+            !disp.contains("SYS_DEVICE_RESERVED_78|crate::syscall::abi::SYS_DEVICE_RESERVED_79=>{")
+                && !disp.contains("crate::syscall::abi::SYS_DEVICE_RESERVED_78=>{"),
             "the device-reserved alternation survived the arms of 78/79"
         );
         let lv = flat(&read_anchor(LIBVERIDIAN));
@@ -286,7 +285,10 @@ mod tests {
             "iommu_domain.is_some()",
             "bind_dma_domain",
         ] {
-            assert!(fb.contains(needle) || body.contains(needle), "bind door lost {needle}");
+            assert!(
+                fb.contains(needle) || body.contains(needle),
+                "bind door lost {needle}"
+            );
         }
         for needle in [
             "shared-framealreadyboundtoalivedmadomain",
@@ -443,7 +445,10 @@ mod tests {
         let (_sf_id, sf_cptr) = derived_window(&mut space, root, destination, gmem_cptr, 9);
         let (dom1_id, dom1_cptr, dh1) = minted_domain(&mut space, root, destination, 10);
         space
-            .sharedframe_dma_bind(root_h, sf_cptr, dom1_cptr, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)
+            .sharedframe_dma_bind(
+                root_h, sf_cptr, dom1_cptr,
+                0, /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */
+            )
             .expect("bind dom1");
 
         // Kill dom1, mint dom2 into the recycled slot.
@@ -459,12 +464,19 @@ mod tests {
             space.sharedframe_map(root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), USER_VA, 0, 0),
             Err(VmmError::InvalidMapping(_))
         ));
-        assert!(space.dma_domain_object(dom2_id).unwrap().mappings.is_empty());
+        assert!(space
+            .dma_domain_object(dom2_id)
+            .unwrap()
+            .mappings
+            .is_empty());
 
         // Re-bind replaces the stale generation; the next install lands
         // on dom2 — the recycled domain — not the dead one.
         space
-            .sharedframe_dma_bind(root_h, sf_cptr, dom2_cptr, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)
+            .sharedframe_dma_bind(
+                root_h, sf_cptr, dom2_cptr,
+                0, /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */
+            )
             .expect("re-bind dom2");
         space
             .sharedframe_map(root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), USER_VA, 0, 0)
@@ -487,7 +499,10 @@ mod tests {
         let (_sf_id, sf_cptr) = derived_window(&mut space, root, destination, gmem_cptr, 9);
         let (dom_id, dom_cptr, _dh) = minted_domain(&mut space, root, destination, 10);
         space
-            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)
+            .sharedframe_dma_bind(
+                root_h, sf_cptr, dom_cptr,
+                0, /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */
+            )
             .expect("bind");
         vmm::register_vspace(PhysAddr::new(VSPACE_ROOT), root_h);
         space
@@ -528,10 +543,16 @@ mod tests {
         let (d1_id, d1_cptr, _h1) = minted_domain(&mut space, root, destination, 11);
         let (d2_id, d2_cptr, _h2) = minted_domain(&mut space, root, destination, 12);
         space
-            .sharedframe_dma_bind(root_h, sf1_cptr, d1_cptr, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)
+            .sharedframe_dma_bind(
+                root_h, sf1_cptr, d1_cptr,
+                0, /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */
+            )
             .expect("bind w1->d1");
         space
-            .sharedframe_dma_bind(root_h, sf2_cptr, d2_cptr, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)
+            .sharedframe_dma_bind(
+                root_h, sf2_cptr, d2_cptr,
+                0, /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */
+            )
             .expect("bind w2->d2");
         vmm::register_vspace(PhysAddr::new(VSPACE_ROOT), root_h);
         space
@@ -569,7 +590,10 @@ mod tests {
         let (sf_id, sf_cptr) = derived_window(&mut space, root, destination, gmem_cptr, 9);
         let (dom_id, dom_cptr, _dh) = minted_domain(&mut space, root, destination, 10);
         space
-            .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)
+            .sharedframe_dma_bind(
+                root_h, sf_cptr, dom_cptr,
+                0, /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */
+            )
             .expect("bind");
         vmm::register_vspace(PhysAddr::new(VSPACE_ROOT), root_h);
         space
@@ -600,10 +624,16 @@ mod tests {
         let (_w2, sf2_cptr) = derived_window(&mut space, root, destination, gmem_cptr, 10);
         let (dom_id, dom_cptr, _dh) = minted_domain(&mut space, root, destination, 11);
         space
-            .sharedframe_dma_bind(root_h, sf1_cptr, dom_cptr, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)
+            .sharedframe_dma_bind(
+                root_h, sf1_cptr, dom_cptr,
+                0, /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */
+            )
             .expect("bind w1");
         space
-            .sharedframe_dma_bind(root_h, sf2_cptr, dom_cptr, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)
+            .sharedframe_dma_bind(
+                root_h, sf2_cptr, dom_cptr,
+                0, /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */
+            )
             .expect("bind w2");
         vmm::register_vspace(PhysAddr::new(VSPACE_ROOT), root_h);
         space
@@ -643,13 +673,23 @@ mod tests {
             let (_sf_id, sf_cptr) = derived_window(&mut space, root, destination, gmem_cptr, 9);
             let (dom_id, dom_cptr, _dh) = minted_domain(&mut space, root, destination, 10);
             space
-                .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)
+                .sharedframe_dma_bind(
+                    root_h, sf_cptr, dom_cptr,
+                    0, /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */
+                )
                 .expect("bind");
             vmm::register_vspace(PhysAddr::new(VSPACE_ROOT), root_h);
             space
                 .sharedframe_map(root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), USER_VA, 0, 0)
                 .expect("map");
-            space.dma_domain_object(dom_id).unwrap().mappings.iter().next().unwrap().perms
+            space
+                .dma_domain_object(dom_id)
+                .unwrap()
+                .mappings
+                .iter()
+                .next()
+                .unwrap()
+                .perms
         };
         assert!(row_perms & DMA_PERM_READ != 0, "row lost DMA_PERM_READ");
         assert_eq!(
@@ -678,7 +718,10 @@ mod tests {
             let (_sf_id, sf_cptr) = derived_window(&mut space, root, destination, gmem_cptr, 9);
             let (dom_id, dom_cptr, _dh) = minted_domain(&mut space, root, destination, 10);
             space
-                .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0 /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */)
+                .sharedframe_dma_bind(
+                    root_h, sf_cptr, dom_cptr,
+                    0, /* Re-aim (w6-dma-bind-perms): +bind_perms arg — 0 = unrestricted */
+                )
                 .expect("bind");
             vmm::register_vspace(PhysAddr::new(VSPACE_ROOT), root_h);
             space
@@ -776,7 +819,11 @@ mod tests {
             assert!(sidecar.contains(needle), "missing sidecar field {needle}");
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
-        assert_eq!(rows, 576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (corr-w3-sharedframe-dma-bind): +1 corr END row */, /* +1 END row over the lane head's 460 */ /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — fused lane END rows incl. corr-ipc-fase1 */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        assert_eq!(
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (corr-w3-sharedframe-dma-bind): +1 corr END row */
+            /* +1 END row over the lane head's 460 */ /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — fused lane END rows incl. corr-ipc-fase1 */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
             "TRACK-U row census drifted"
         );
     }

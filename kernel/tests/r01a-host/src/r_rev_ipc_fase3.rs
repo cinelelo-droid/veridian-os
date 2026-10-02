@@ -78,10 +78,7 @@ mod tests {
             .unwrap_or_else(|| panic!("anchor lost: {start_marker}"));
         let rest = &src[start..];
         let end = if end_marker.is_empty() {
-            rest[1..]
-                .find("fn ")
-                .map(|i| i + 1)
-                .unwrap_or(rest.len())
+            rest[1..].find("fn ").map(|i| i + 1).unwrap_or(rest.len())
         } else {
             rest.find(end_marker).unwrap_or(rest.len())
         };
@@ -127,7 +124,11 @@ mod tests {
     #[test]
     fn defect_m_ipc3_rev1_directed_leg_must_resolve_reply_lost() {
         let model = read_anchor(MODEL);
-        let test = flat(hunk(&model, "fn directed_reply_discard_on_torn_pairing", ""));
+        let test = flat(hunk(
+            &model,
+            "fn directed_reply_discard_on_torn_pairing",
+            "",
+        ));
         assert!(
             !test.contains("flag_cancelled.is_some()"),
             "F-IPC3-REV-1: the directed leg still expects a cancel arm \
@@ -211,13 +212,16 @@ mod tests {
         }
         let shared = flat(&read_anchor(SHARED_ABI));
         assert!(
-            shared.contains("LAPSE_BAND_FLOOR:u64=SYS_ERR_NOTIFICATION_UNBADGED") /* Re-aim (merge-w13-guest-oom union): ipc-fase4 armed SYS_ERR_NOTIFICATION_UNBADGED (MAX-27) -- the floor re-points to the new lowest armed refusal */,
+            shared.contains("LAPSE_BAND_FLOOR:u64=SYS_ERR_NOTIFICATION_UNBADGED"), /* Re-aim (merge-w13-guest-oom union): ipc-fase4 armed SYS_ERR_NOTIFICATION_UNBADGED (MAX-27) -- the floor re-points to the new lowest armed refusal */
             "LAPSE_BAND_FLOOR must name REPLY_LOST — a new armed refusal \
              below WOULD_BLOCK re-points the floor or the band is dishonest"
         );
         assert!(is_lapse_word(SYS_ERR_IPC_REPLY_LOST));
         assert!(is_lapse_word(SYS_ERR_IPC_WOULD_BLOCK));
-        assert_eq!(SYS_ERR_IPC_REPLY_LOST, u64::MAX - 26 /* Re-aim (merge-w13-guest-oom union): u64::MAX - 26 -> u64::MAX - 27 -- LAPSE floor re-points to SYS_ERR_NOTIFICATION_UNBADGED (IPC-FASE4) */);
+        assert_eq!(
+            SYS_ERR_IPC_REPLY_LOST,
+            u64::MAX - 26 /* Re-aim (merge-w13-guest-oom union): u64::MAX - 26 -> u64::MAX - 27 -- LAPSE floor re-points to SYS_ERR_NOTIFICATION_UNBADGED (IPC-FASE4) */
+        );
         assert_eq!(SYS_REPLY, 91);
     }
 
@@ -236,7 +240,10 @@ mod tests {
             "resolve_send_caps(&root,extra_caps,frame.r12)",
             "msg.cap_transfer=caps;",
         ] {
-            assert!(env.contains(anchor), "reply_envelope_msg anchor lost: {anchor}");
+            assert!(
+                env.contains(anchor),
+                "reply_envelope_msg anchor lost: {anchor}"
+            );
         }
         let arm = hunk(&m, "SYS_REPLY=>{", "SYS_POLICY_INJECT=>{");
         for anchor in [
@@ -249,10 +256,7 @@ mod tests {
         ] {
             assert!(arm.contains(anchor), "SYS_REPLY arm anchor lost: {anchor}");
         }
-        assert!(
-            !arm.contains("block_current"),
-            "SYS_REPLY must never block"
-        );
+        assert!(!arm.contains("block_current"), "SYS_REPLY must never block");
     }
 
     /// The window veto restores the reply target — `reply_owed` is
@@ -265,7 +269,11 @@ mod tests {
             m.contains("DepositCommitError::WindowRefused(err)"),
             "window-refused arm lost"
         );
-        let refused = hunk(&m, "DepositCommitError::WindowRefused(err))=>", "Err(err)=>{");
+        let refused = hunk(
+            &m,
+            "DepositCommitError::WindowRefused(err))=>",
+            "Err(err)=>{",
+        );
         assert!(
             refused.contains("tcb.reply_owed=Some(tx_idx)")
                 && refused.contains("ReplyLeg::Refuse(SYS_ERR_IPC_NO_RECV_SLOTS)"),
@@ -306,10 +314,7 @@ mod tests {
         }
         // Every install is CALL-gated — the pairing is never armed on
         // a non-CALL frame.
-        let installs = [
-            "fnpair_pending_call(",
-            "tcb.reply_thread=Some(",
-        ];
+        let installs = ["fnpair_pending_call(", "tcb.reply_thread=Some("];
         for anchor in installs {
             assert!(m.contains(anchor), "install anchor lost: {anchor}");
         }
@@ -379,9 +384,7 @@ mod tests {
         // this is the production fact the model's suspend diverges
         // from — see defect_m_ipc3_rev1_*).
         assert!(
-            sched.contains(
-                "entry.tcb.pending_ipc.is_none()&&entry.tcb.reply_thread.is_none()"
-            ),
+            sched.contains("entry.tcb.pending_ipc.is_none()&&entry.tcb.reply_thread.is_none()"),
             "suspend gate lost — the reply-bound wait's committed \
              install must keep outranking the cancel arm"
         );
@@ -440,10 +443,7 @@ mod tests {
             assert!(contract.contains(anchor), "contract lost: {anchor}");
         }
         let pin = flat(&read_anchor(LANEPIN));
-        assert!(
-            pin.contains("SYS_REPLY"),
-            "lane pin must anchor row 91"
-        );
+        assert!(pin.contains("SYS_REPLY"), "lane pin must anchor row 91");
         let sidecar = read_anchor(LANE_SIDECAR);
         assert!(
             sidecar.contains("7410 passed; 448 failed"),
@@ -457,12 +457,12 @@ mod tests {
     #[test]
     fn tracker_census_and_bookkeeping() {
         let ledger = read_anchor(TRACKER);
-        let rows = ledger
-            .lines()
-            .filter(|line| line.starts_with("| "))
-            .count();
+        let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */, /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */
+            /* Re-aim (merge-corr-ipc-fase3): fase-3 verbatim reply envelope + plan_leg consolidation */
             "TRACK-U `| ` census drifted"
         );
         let last_row = ledger
@@ -471,8 +471,7 @@ mod tests {
             .last()
             .expect("TRACK-U row");
         assert!(
-            last_row.starts_with("| ipc-fase3-rev |")
-                || successor_admits(last_row),
+            last_row.starts_with("| ipc-fase3-rev |") || successor_admits(last_row),
             "own row not at ledger END: {last_row}"
         );
         let lib = read_anchor(LIB);

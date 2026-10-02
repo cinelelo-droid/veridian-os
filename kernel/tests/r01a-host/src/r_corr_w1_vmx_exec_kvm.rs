@@ -26,12 +26,9 @@ mod tests {
     const LANE_SIDECAR: &str = "kernel/logs/solo-integration/vmx-exec-kvm.cmd.txt";
     const LANE_PIN: &str = "kernel/tests/r01a-host/src/r_w1_vmx_exec_kvm.rs";
     const REVIEW_DOC: &str = "docs/reviews/REVIEW-W1-VMX_EXEC_KVM.md";
-    const CORR_ARM_LOG: &str =
-        "kernel/logs/kvm-vmx-exec/corr-arm/logs/w1-vmx-kvm.log";
-    const PANIC_LOG: &str =
-        "kernel/logs/kvm-vmx-exec/d-w1kvm1-panic/logs/w1-vmx-kvm.log";
-    const SIDECAR: &str =
-        "kernel/logs/solo-integration/corr-w1-vmx-exec-kvm.cmd.txt";
+    const CORR_ARM_LOG: &str = "kernel/logs/kvm-vmx-exec/corr-arm/logs/w1-vmx-kvm.log";
+    const PANIC_LOG: &str = "kernel/logs/kvm-vmx-exec/d-w1kvm1-panic/logs/w1-vmx-kvm.log";
+    const SIDECAR: &str = "kernel/logs/solo-integration/corr-w1-vmx-exec-kvm.cmd.txt";
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
     const LIB: &str = "kernel/tests/r01a-host/src/lib.rs";
 
@@ -47,9 +44,7 @@ mod tests {
             src.contains("static VMX_RUN_GATE: Mutex"),
             "vmxrun.rs lost the BSP-wide run gate"
         );
-        let lock_idx = src
-            .find("VMX_RUN_GATE.lock()")
-            .expect("gate acquisition");
+        let lock_idx = src.find("VMX_RUN_GATE.lock()").expect("gate acquisition");
         // Re-aim (W4 KI-2): the regs door went live — entry/exit now
         // run the image-load and the apply/sync twins, all inside the
         // gate window.
@@ -234,9 +229,16 @@ mod tests {
             .lines()
             .find(|line| line.starts_with("| corr-w1-vmx-exec-kvm |"))
             .expect("corr row");
-        assert!(own_row.contains("VMX_RUN_GATE"), "corr row lost the fix name");
+        assert!(
+            own_row.contains("VMX_RUN_GATE"),
+            "corr row lost the fix name"
+        );
         let doc = read_anchor(REVIEW_DOC);
-        for needle in ["Corrective addendum", "corr-w1-vmx-exec-kvm", "F-W1-vmx-exec-kvm-1"] {
+        for needle in [
+            "Corrective addendum",
+            "corr-w1-vmx-exec-kvm",
+            "F-W1-vmx-exec-kvm-1",
+        ] {
             assert!(doc.contains(needle), "review doc lost {needle}");
         }
         let sidecar = read_anchor(SIDECAR);
@@ -244,7 +246,11 @@ mod tests {
             assert!(sidecar.contains(needle), "missing sidecar field {needle}");
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
-        assert_eq!(rows, 576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */ /* Re-aim (w2-sharedframe-d1): +1 END row */, /* Re-aim (corr-w1-vmx-exec-kvm): +1 END row */ /* Re-aim (merge-w1-vmx-exec-kvm): merged census */ /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — fused lane END rows incl. corr-ipc-fase1 */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        assert_eq!(
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */ /* Re-aim (w2-sharedframe-d1): +1 END row */
+            /* Re-aim (corr-w1-vmx-exec-kvm): +1 END row */ /* Re-aim (merge-w1-vmx-exec-kvm): merged census */ /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — fused lane END rows incl. corr-ipc-fase1 */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
             "TRACK-U row census drifted"
         );
     }

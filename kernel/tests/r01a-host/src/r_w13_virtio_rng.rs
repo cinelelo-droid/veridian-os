@@ -807,7 +807,9 @@ mod tests {
         assert!(anchor_path(LANE_DOC).exists(), "lane doc absent");
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 576, /* Re-aim (w13-virtio-rng): +1 lane END row at tip */
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            /* Re-aim (w13-virtio-rng): +1 lane END row at tip */
             "TRACK-U row census drifted"
         );
     }

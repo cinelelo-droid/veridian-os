@@ -117,16 +117,20 @@ mod tests {
     fn sound_reply_leg_mints_non_channel_inert() {
         let space = read_anchor(SPACE);
         /* Re-aim (merge-corr-ipc-fase3): verbatim delivery — the
-           narrowing helper is gone; the plan leg stages
-           delivered[index] = Some(cap.clone()) after the resident
-           gates, so a verbatim GRANT-bearing reply cap can still not
-           be brokered to a LOOKUP caller without GRANT on its own
-           resolved cap (the send-side resolve gate stands). */
+        narrowing helper is gone; the plan leg stages
+        delivered[index] = Some(cap.clone()) after the resident
+        gates, so a verbatim GRANT-bearing reply cap can still not
+        be brokered to a LOOKUP caller without GRANT on its own
+        resolved cap (the send-side resolve gate stands). */
         assert!(
             !space.contains("fn reply_leg_delivered_cap("),
             "reply_leg_delivered_cap reappeared"
         );
-        let dep = fn_body(&space, /* Re-aim (ipc-fase1): leg split — FreeScan delegator + plan_leg holds all gates */ "fn deposit_ipc_caps_plan_leg(");
+        let dep = fn_body(
+            &space,
+            /* Re-aim (ipc-fase1): leg split — FreeScan delegator + plan_leg holds all gates */
+            "fn deposit_ipc_caps_plan_leg(",
+        );
         assert!(
             dep.contains("delivered[index] = Some(cap.clone())"),
             "verbatim staging arm drifted"
@@ -147,9 +151,7 @@ mod tests {
         let live_pos = dep
             .find("IPC source capability does not name a live object")
             .unwrap();
-        let stage_pos = dep
-            .find("delivered[index] = Some(cap.clone())")
-            .unwrap();
+        let stage_pos = dep.find("delivered[index] = Some(cap.clone())").unwrap();
         assert!(
             null_pos < auth_pos
                 && auth_pos < grant_pos
@@ -214,8 +216,7 @@ mod tests {
         // A rights=0 cap can't leave the receiver's cspace either:
         // mint/copy/deposit all require GRANT on the resident cap.
         assert!(
-            helpers.contains("resolve_source_grantable")
-                || space_grant_gate(),
+            helpers.contains("resolve_source_grantable") || space_grant_gate(),
             "source-GRANT gate for cap delegation drifted"
         );
     }
@@ -260,9 +261,7 @@ mod tests {
         let reg = read_anchor(REGISTRY);
         // 6-tuple row carrying the bound tid.
         assert!(
-            reg.contains(
-                "services: [(ServiceName, u64, u64, bool, [u8; 16], u64); MAX_SERVICES]"
-            ),
+            reg.contains("services: [(ServiceName, u64, u64, bool, [u8; 16], u64); MAX_SERVICES]"),
             "row tuple lost member_tid"
         );
         // Eager bind at REGISTER: live owner or 0.
@@ -396,7 +395,8 @@ mod tests {
             "fn lookup(&mut self, name: &ServiceName, probe_armed: bool) -> Option<(u64, u64, bool, [u8; 16], u64)>",
         );
         assert!(
-            lookup_fn.contains("tcb_bind_thread(REGISTRY_PROBE_TCB_SLOT, self.services[i].2).is_err()")
+            lookup_fn
+                .contains("tcb_bind_thread(REGISTRY_PROBE_TCB_SLOT, self.services[i].2).is_err()")
                 && lookup_fn.contains("self.tombstone(i);"),
             "per-hit dead-owner consult lost from lookup()"
         );
@@ -480,7 +480,16 @@ mod tests {
         }
         let tr = read_anchor(TRACKER);
         let rows = tr.lines().filter(|l| l.starts_with("| ")).count();
-       assert_eq!(rows, 576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */, "TRACK-U row census drifted"); /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        assert_eq!(
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */
+            "TRACK-U row census drifted"
+        ); /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */
+        /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */
+        /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */
+        /* Re-aim (w9-native-halt-console): +1 — this lane's END row */
+        /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
         let am2 = read_anchor("kernel/tests/r01a-host/src/r_audit_merge2.rs");
         assert!(am2.contains("total, 18"), "disjunct census drifted from 18");
     }
@@ -494,7 +503,9 @@ mod tests {
         assert_eq!(
             reg.matches("unwrap_or(0)").count(),
             reg.matches("member_owner(&member).unwrap_or(0)").count()
-                + reg.matches("member_owner(&self.services[i].4).unwrap_or(0)").count(),
+                + reg
+                    .matches("member_owner(&self.services[i].4).unwrap_or(0)")
+                    .count(),
             "a new unbound-member fallback site appeared"
         );
         // The bound tid can never be re-zeroed: no `.5 = 0` write.
@@ -560,8 +571,7 @@ mod tests {
             .find(|l| l.trim_start().starts_with("pub mod "))
             .expect("no pub mod in lib.rs");
         assert!(
-            last_mod.trim() == "pub mod r_rev_registry_2_r1;"
-                || successor_admits(last_mod.trim()),
+            last_mod.trim() == "pub mod r_rev_registry_2_r1;" || successor_admits(last_mod.trim()),
             "r_rev_registry_2_r1 must be the lib.rs END decl or a successor"
         );
         for needle in ["\"r_rev_registry_2_r1\"", "\"| rev-registry-2-r1 |\""] {
@@ -574,7 +584,14 @@ mod tests {
             "rev-registry-2-r1 must be the ledger END row"
         );
         let sc = read_anchor(SIDECAR);
-        for field in ["LANE:", "TIMESTAMP:", "BASE:", "BRANCH:", "VERDICT:", "GATES:"] {
+        for field in [
+            "LANE:",
+            "TIMESTAMP:",
+            "BASE:",
+            "BRANCH:",
+            "VERDICT:",
+            "GATES:",
+        ] {
             assert!(sc.contains(field), "sidecar missing {field}");
         }
         let _ = repo_root();

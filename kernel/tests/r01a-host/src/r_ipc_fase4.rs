@@ -62,9 +62,7 @@
 mod tests {
     use crate::cap::capability::{CapRights, CapType, Capability, ObjectHandle};
     use crate::cap::space::{CapabilitySpace, SignalDelivery};
-    use crate::sched::scheduler::{
-        TestTcb, ThreadEntry, THREADS,
-    };
+    use crate::sched::scheduler::{TestTcb, ThreadEntry, THREADS};
     use crate::sched::tcb::ThreadState;
     use crate::source_pins::{read_anchor, repo_root};
     use crate::HARNESS_TEST_LOCK as TEST_LOCK;
@@ -106,7 +104,9 @@ mod tests {
     }
 
     fn install(idx: usize) {
-        *THREADS[idx].lock() = Some(ThreadEntry { tcb: TestTcb::new() });
+        *THREADS[idx].lock() = Some(ThreadEntry {
+            tcb: TestTcb::new(),
+        });
     }
 
     fn write(idx: usize, f: impl FnOnce(&mut TestTcb)) {
@@ -148,10 +148,7 @@ mod tests {
             .endpoint_mut(ep_id)
             .expect("endpoint absent")
             .receive(idx);
-        assert!(matches!(
-            res,
-            crate::ipc::endpoint::ReceiveResult::Blocked
-        ));
+        assert!(matches!(res, crate::ipc::endpoint::ReceiveResult::Blocked));
     }
 
     /// Install the pairing exactly as the row-92 arm does: the object
@@ -202,7 +199,10 @@ mod tests {
                 // never caller-chosen bits.
                 assert_eq!(word, 0xA5);
             }
-            other => panic!("a parked bound waiter must be BoundWaiter: {:?}", other.map(|_| 0)),
+            other => panic!(
+                "a parked bound waiter must be BoundWaiter: {:?}",
+                other.map(|_| 0)
+            ),
         }
         // The endpoint queue no longer holds the waiter — the identity
         // splice ran inside the same hold.
@@ -212,10 +212,7 @@ mod tests {
             "the bound waiter was spliced out of the recv queue"
         );
         // The word left the object — delivery, not accumulation.
-        assert_eq!(
-            space.notification_mut(notif).expect("notif").word,
-            0
-        );
+        assert_eq!(space.notification_mut(notif).expect("notif").word, 0);
         // The pairing stands (teardown is delete/destroy-only).
         assert_eq!(
             space.notification_mut(notif).expect("notif").bound_tcb(),
@@ -237,7 +234,10 @@ mod tests {
         // t0 is Ready — the consult refuses silently.
         match space.signal_notification_deliver(&badged_cap(&space, root, 0x7)) {
             Some(SignalDelivery::Idle) => {}
-            other => panic!("bound consult must miss an unblocked TCB: {:?}", other.map(|_| 0)),
+            other => panic!(
+                "bound consult must miss an unblocked TCB: {:?}",
+                other.map(|_| 0)
+            ),
         }
         assert_eq!(space.notification_mut(notif).expect("notif").word, 0x7);
         // The queue waiter's leg still works with a live pairing.
@@ -260,7 +260,10 @@ mod tests {
                 assert_eq!(thread_idx, 1);
                 assert_eq!(word, 0x2, "the signal's badge delivers verbatim");
             }
-            other => panic!("queue leg must pop the notification waiter: {:?}", other.map(|_| 0)),
+            other => panic!(
+                "queue leg must pop the notification waiter: {:?}",
+                other.map(|_| 0)
+            ),
         }
     }
 
@@ -303,7 +306,9 @@ mod tests {
         let (mut space, _root, _ep, notif) = space_with_ep_notif();
         let g0 = read(0, |t| t.generation);
         let g1 = read(1, |t| t.generation);
-        space.bind_notification_to_tcb(notif, 0, g0).expect("first bind");
+        space
+            .bind_notification_to_tcb(notif, 0, g0)
+            .expect("first bind");
         assert_eq!(
             space.bind_notification_to_tcb(notif, 1, g1),
             Err("notification is already bound to another TCB"),
@@ -311,7 +316,9 @@ mod tests {
         );
         // The same (idx, bound_gen) re-bind is idempotent — a re-arm of the
         // same incarnation commits.
-        space.bind_notification_to_tcb(notif, 0, g0).expect("idempotent rebind");
+        space
+            .bind_notification_to_tcb(notif, 0, g0)
+            .expect("idempotent rebind");
         // ...but a re-incarnation through a stale pairing refuses too.
         assert_eq!(
             space.bind_notification_to_tcb(notif, 0, g0 + 1),
@@ -362,7 +369,10 @@ mod tests {
         // `unbind_notification_of_tcb`, TCB half cleared beside it.
         space.unbind_notification_of_tcb(notif, 0, bound_gen);
         write(0, |t| t.bound_notification = None);
-        assert_eq!(space.notification_mut(notif).expect("notif").bound_tcb(), None);
+        assert_eq!(
+            space.notification_mut(notif).expect("notif").bound_tcb(),
+            None
+        );
         // Signal now has no bound target — word accrues on the object.
         space.signal_notification_deliver(&badged_cap(&space, root, 0x3));
         assert_eq!(space.notification_mut(notif).expect("notif").word, 0x3);
@@ -383,7 +393,10 @@ mod tests {
         bind_pairing(&mut space, notif, 0, bound_gen);
         space.clear_bound_notification_for_thread(0, bound_gen);
         assert_eq!(read(0, |t| t.bound_notification), None);
-        assert_eq!(space.notification_mut(notif).expect("notif").bound_tcb(), None);
+        assert_eq!(
+            space.notification_mut(notif).expect("notif").bound_tcb(),
+            None
+        );
         // A stale sweep (older generation naming a reused slot) must
         // not tear a live pairing: rebind a NEW incarnation and sweep
         // with the OLD generation — the pairing stands.
@@ -516,7 +529,10 @@ mod tests {
             .is_some());
         // Asymmetry refuses: the TCB half naming a different object
         // is not this notification's pairing.
-        let foreign = ObjectHandle { id: 0xDEAD, generation: 1 };
+        let foreign = ObjectHandle {
+            id: 0xDEAD,
+            generation: 1,
+        };
         write(0, |t| t.bound_notification = Some(foreign));
         assert!(space
             .notification_mut(notif)
@@ -551,10 +567,7 @@ mod tests {
             shared.contains("LAPSE_BAND_FLOOR:u64=SYS_ERR_NOTIFICATION_UNBADGED"),
             "LAPSE_BAND_FLOOR must re-point to NOTIFICATION_UNBADGED"
         );
-        assert_eq!(
-            crate::syscall::SYS_ERR_NOTIFICATION_UNBADGED,
-            u64::MAX - 27
-        );
+        assert_eq!(crate::syscall::SYS_ERR_NOTIFICATION_UNBADGED, u64::MAX - 27);
         assert_eq!(crate::syscall::SYS_TCB_BIND_NOTIFICATION, 92);
     }
 
@@ -673,9 +686,7 @@ mod tests {
             "the ipc_notified consume clears lost sites: {clears}"
         );
         // The delete sweep carries the pairing teardown.
-        let delete_at = sched
-            .find("fndelete_thread(")
-            .expect("delete_thread gone");
+        let delete_at = sched.find("fndelete_thread(").expect("delete_thread gone");
         assert!(
             sched[delete_at..(delete_at + 22000).min(sched.len())]
                 .contains("clear_bound_notification_for_thread"),
@@ -734,10 +745,7 @@ mod tests {
             "SYS_ERR_NOTIFICATION_UNBADGED",
             "ipc-fase4",
         ] {
-            assert!(
-                freeze.contains(needle),
-                "freeze doc missing: {needle}"
-            );
+            assert!(freeze.contains(needle), "freeze doc missing: {needle}");
         }
     }
 
@@ -806,7 +814,7 @@ mod tests {
         assert!(crate::successor_admits("| ipc-fase4-bound-notifications |"));
         let lib = read_anchor(LIB_RS);
         assert!(
-            lib.trim_end().ends_with("pub mod r_w13_guest_oom;") /* Re-aim (merge-w13-guest-oom union): END decl is the fused tip's guest-oom lane */ || lib.trim_end().ends_with("pub mod r_ipc_fase4;"),
+            lib.trim_end().ends_with("pub mod r_w13_guest_oom;") /* Re-aim (merge-w13-guest-oom union): END decl is the fused tip's guest-oom lane */ || lib.trim_end().ends_with("pub mod r_ipc_fase4;") || lib.trim_end().ends_with("pub mod r_sweep_w16_census;"), /* Re-aim (sweep-w16-census): this lane's END decl admitted */
             "this decl must be the lib.rs END row"
         );
     }

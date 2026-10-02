@@ -167,7 +167,14 @@ mod tests {
         }
         assert_eq!(
             (files, loc, unsafe_n, asm_n),
-            (248, 161_091 /* Re-aim (merge-w13-guest-oom union): 160_188 -> 161_091 */, 639 /* Re-aim (merge-w13-guest-oom union): 638 -> 639 */, 141),
+            (
+                248,
+                161_421, /* Re-aim (sweep-w16-census): kernel/src LoC -> 161_421 at sweep tip */
+                /* Re-aim (merge-w13-guest-oom union): 160_188 -> 161_091 */
+                645, /* Re-aim (sweep-w16-census): kernel/src unsafe 639 -> 645 */
+                /* Re-aim (merge-w13-guest-oom union): 638 -> 639 */
+                141
+            ),
             "kernel/src census drifted"
         );
     }
@@ -301,7 +308,9 @@ mod tests {
         let rows = ledger.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
             rows,
-            576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */, /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 555 -> 565 — both merged chains admitted at sweep tip */
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */
+            /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 555 -> 565 — both merged chains admitted at sweep tip */
             "TRACK-U row census drifted"
         );
         let lib = read_anchor(LIB_RS);

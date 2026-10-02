@@ -236,7 +236,7 @@ mod tests {
                 "D3_VFS_ERR_",
                 33, /* Re-aim (corr-vfs-reap): +2 — F-AVS-2 TOO_MANY_FDS import + refuse site */
             ),
-            ("tmpfs/src/main.rs", "D3_VFS_ERR_", 40) /* Re-aim (tmpfs-exec): +5 — ATTR arm arms + PERMISSION import */ ,
+            ("tmpfs/src/main.rs", "D3_VFS_ERR_", 40), /* Re-aim (tmpfs-exec): +5 — ATTR arm arms + PERMISSION import */
             ("assistant/src/main.rs", "ASSIST_ERR_", 70),
             ("console/src/main.rs", "CONSOLE_ERR_", 10),
         ] {
@@ -261,37 +261,37 @@ mod tests {
         for (f, want) in [
             (
                 "pm/src/spawn_door.rs",
-                1306usize, /* Re-aim (corr-probe-death-siblings): -32 — sweep_dead_domains + probe arming + HELLO reclaim + KILL stale-binding retired */ /* Re-aim (pm-internals-r1-corr): +19 — F-PMINT-2 provenance gate + F-PMINT-8 checked rollback delete + lease notify */ /* Re-aim (door-3-l2): -13 — arm_budget stages via the shared budget_*_words enumerators */ /* Re-aim (door-3): +15 — F-DOOR2-3 sentinel-name mint refusal in decode_name + doc */ /* Re-aim (pm-domain-r1-corr): +2 — N-PM-2 stale door-header/initramfs comment rewrites */ /* Re-aim (pm-wait): +18 — ADR-0013 stale-claim fix + Wave-B3 wait-readback doc paragraph */ /* Re-aim (wave-a-c6): +2 — the door-doc stale `sender_loop` claim re-derived (rides the init→pm rename) */ /* Re-aim (merge pm-domain): wave-a-c6 doc fix rides the rename */ /* Re-aim (pm-domain): -17 — arm_spawn_door/door-thread machinery out; entry thread serves */ /* Re-aim (merge door-9): +28 HELLO reserved-word + owner-scoped lapse legs over the 1288 merge-fix tip */ /* Re-aim (merge fix): stray op_run block removed */ /* Re-aim (merge spawn-runv-r1-corr): +25 bound-sender scoping */ /* Re-aim (merge exit-status-r1): +65 — band_dead_status probe + read-before-delete arms */ /* Re-aim (spawn-runv): +237 — ArgStage, RUNV/ARG arms, spawn_named split */
+                1307usize  /* Re-aim (sweep-w16-census): pm/src/spawn_door.rs recount -> 1_307 at sweep tip */, /* Re-aim (corr-probe-death-siblings): -32 — sweep_dead_domains + probe arming + HELLO reclaim + KILL stale-binding retired */ /* Re-aim (pm-internals-r1-corr): +19 — F-PMINT-2 provenance gate + F-PMINT-8 checked rollback delete + lease notify */ /* Re-aim (door-3-l2): -13 — arm_budget stages via the shared budget_*_words enumerators */ /* Re-aim (door-3): +15 — F-DOOR2-3 sentinel-name mint refusal in decode_name + doc */ /* Re-aim (pm-domain-r1-corr): +2 — N-PM-2 stale door-header/initramfs comment rewrites */ /* Re-aim (pm-wait): +18 — ADR-0013 stale-claim fix + Wave-B3 wait-readback doc paragraph */ /* Re-aim (wave-a-c6): +2 — the door-doc stale `sender_loop` claim re-derived (rides the init→pm rename) */ /* Re-aim (merge pm-domain): wave-a-c6 doc fix rides the rename */ /* Re-aim (pm-domain): -17 — arm_spawn_door/door-thread machinery out; entry thread serves */ /* Re-aim (merge door-9): +28 HELLO reserved-word + owner-scoped lapse legs over the 1288 merge-fix tip */ /* Re-aim (merge fix): stray op_run block removed */ /* Re-aim (merge spawn-runv-r1-corr): +25 bound-sender scoping */ /* Re-aim (merge exit-status-r1): +65 — band_dead_status probe + read-before-delete arms */ /* Re-aim (spawn-runv): +237 — ArgStage, RUNV/ARG arms, spawn_named split */
             ), /* Re-aim (registry-lease): +79 — notify_registry_exit + sweep_dead_domains + reap/kill reports */
             /* Re-aim (spawn-runv-r1-corr): +25 — owned_epoch snapshot, sender-scoped non-ARG lapse, epoch-end stage lapses, decode_name tail check */
-            ("bootcheck/src/payload_registry.rs", 384) /* Re-aim (door1-corr): +40 — revoke helpers + refusal/default arms */
-            /* Re-aim (wave-a-c5): moved out of init/src */ /* Re-aim (door9-corr): 1275 -> 1293 — merge-mangle repair (program_preflight body restored, duplicate op_run dropped) + F-DOOR-9 reserved-word check + owner-scoped stage lapse */ ,
+            ("bootcheck/src/payload_registry.rs", 384), /* Re-aim (door1-corr): +40 — revoke helpers + refusal/default arms */
+                                                        /* Re-aim (wave-a-c5): moved out of init/src */ /* Re-aim (door9-corr): 1275 -> 1293 — merge-mangle repair (program_preflight body restored, duplicate op_run dropped) + F-DOOR-9 reserved-word check + owner-scoped stage lapse */
             (
                 "pm/src/proc_table.rs",
                 310, /* Re-aim (pm-internals-r1-corr): +31 — F-PMINT-2 spawned provenance field + mark_* gates + F-PMINT-7 empty-name refusal */ /* Re-aim (merge exit-status-r1): +52 — proc liveness probe + status plumbing */ /* Re-aim (door-3-l1): +28 — name_field_pull_safe funnel guard (L-D3R-1) */
             ),
-            ("pm/src/spawn_pool.rs", 400) /* Re-aim (w13-guest-oom): +3 — 1065..1112 extension census comments */
-            /* Re-aim (pm-internals-r1-corr): -2 — F-PMINT-9 dead door constants out, F-PMINT-5 pm-root doc relabels + F-PMINT-6 used[index] guard in */ /* Re-aim (pm-domain): init->pm move */ /* Re-aim (door-3-l1): +57 — BUDGET pull-word sentinel-free const proof */ /* Re-aim (door-3-l2): +25 — shared budget_*_words enumerators consumed by both arm_budget and the proof */ ,
+            ("pm/src/spawn_pool.rs", 400), /* Re-aim (w13-guest-oom): +3 — 1065..1112 extension census comments */
+                                           /* Re-aim (pm-internals-r1-corr): -2 — F-PMINT-9 dead door constants out, F-PMINT-5 pm-root doc relabels + F-PMINT-6 used[index] guard in */ /* Re-aim (pm-domain): init->pm move */ /* Re-aim (door-3-l1): +57 — BUDGET pull-word sentinel-free const proof */ /* Re-aim (door-3-l2): +25 — shared budget_*_words enumerators consumed by both arm_budget and the proof */
             (
                 "registry/src/main.rs",
                 794, /* Re-aim (corr-registry-2-r1): +114 — member_tid + janitor gate + F-ARG2-1 arm doc */ /* Re-aim (registry-tidpin): +119 — member field, member decode + tombstone member rule + pin gate */
             ), /* Re-aim (registry-lease): +135 — tombstone machinery + NOTIFY_EXIT arm + doc header */
             /* Re-aim (door2-r1-corr): +33 scope field + badge gate */ /* Re-aim (registry-lease-r1-corr): +29 — R-RL-2 consult-before-drain reorder + R-RL-4 probe precision */ /* Re-aim (registry-lease-r2-corr): +1 — R-RL2-R2 interleaved-pass doc-header wording */ /* Re-aim (merge pm-domain): r1/r2 corr doc rows ride the move */
-            ("vfs_server/src/main.rs", 1223) /* Re-aim (merge-w13-guest-oom union): 1215 -> 1223 at fused tip */ /* Re-aim (merge audit-door-1): +5 class-3 F-C3C-2 */
-            /* Re-aim (corr-vfs-reap): -26 — F-AVS-1 sweep retired + F-AVS-2/3 */ ,
+            ("vfs_server/src/main.rs", 1223), /* Re-aim (merge-w13-guest-oom union): 1215 -> 1223 at fused tip */ /* Re-aim (merge audit-door-1): +5 class-3 F-C3C-2 */
+                                              /* Re-aim (corr-vfs-reap): -26 — F-AVS-1 sweep retired + F-AVS-2/3 */
             (
                 "tmpfs/src/main.rs",
                 763, /* Re-aim (corr-probe-death-siblings): -43 — F-AVS-1 sibling HELLO sweep + probe arming retired */
             ), /* Re-aim (tmpfs-exec): +63 — attrs field + ATTR arm */
             /* Re-aim (class3-r1-corr): +7 R-CLASS3-2 truncate scrub */ /* Re-aim (merge audit-door-1): +7 class-3 F-C3B-2 */ /* Re-aim (door2-corr): +15 F-DOOR-4 tombstone gate */
             ("console/src/main.rs", 545), /* Re-aim (merge-w13-guest-oom union): console 543 -> 545 at fused tip */
-            ("assistant/src/main.rs", 3519) /* Re-aim (userland-rt-r1): -8 — the door loop's revoke/request legs ride the shared helpers (A-AURT-12) */ ,
+            ("assistant/src/main.rs", 3519), /* Re-aim (userland-rt-r1): -8 — the door loop's revoke/request legs ride the shared helpers (A-AURT-12) */
             (
                 "userland_rt/src/lib.rs",
-                1317, /* Re-aim (userland-rt-r1): +75 — scoped register helper + DoorHello::Rebound + call-trampoline + nits */ /* Re-aim (door-3): +5 — spawn_pull_word exact-word classifier + doc */ /* Re-aim (door-contract): +244 door server helpers (door_request/door_revoke_deposits/probe legs/DoorEpoch/DoorPull) */
+                1319  /* Re-aim (sweep-w16-census): userland_rt lib.rs recount -> 1_319 */, /* Re-aim (userland-rt-r1): +75 — scoped register helper + DoorHello::Rebound + call-trampoline + nits */ /* Re-aim (door-3): +5 — spawn_pull_word exact-word classifier + doc */ /* Re-aim (door-contract): +244 door server helpers (door_request/door_revoke_deposits/probe legs/DoorEpoch/DoorPull) */
             ), /* Re-aim (spawn-runv): +20 ddenv_args */
             /* Re-aim (pm-wait): +104 — SpawnWait + SPAWN_WAIT_POLLS + spawn_wait bounded STATUS readback */
-            ("userland_rt/src/toolcall.rs", 3966) /* Re-aim (userland-rt-r1): +18 — F-AURT-2 masked decode + FAULTED census */ ,
+            ("userland_rt/src/toolcall.rs", 3966), /* Re-aim (userland-rt-r1): +18 — F-AURT-2 masked decode + FAULTED census */
             ("shared/src/assist_toolcall.rs", 3660),
             (
                 "shared/src/spawn_contract.rs",
@@ -305,7 +305,7 @@ mod tests {
             ("shared/src/console_contract.rs", 334),
             (
                 "llm_agent/src/main.rs",
-                978 /* Re-aim (merge-w13-guest-oom union): llm 976 -> 978 at fused tip */, /* Re-aim (userland-rt-r1): -21 — membered claim onto register_service_boot_class */ /* Re-aim (registry-tidpin): +11 — member pair on the scoped REGISTER */
+                978  /* Re-aim (merge-w13-guest-oom union): llm 976 -> 978 at fused tip */, /* Re-aim (userland-rt-r1): -21 — membered claim onto register_service_boot_class */ /* Re-aim (registry-tidpin): +11 — member pair on the scoped REGISTER */
             ), /* Re-aim (door2-r1-corr): +35 scope word + recv-class split + unmap */
             /* Re-aim (merge audit-door-1): +6 class-3 F-C3C-3 */ /* Re-aim (door2-corr): +58 F-DOOR-5 sender-shape gate */
             (

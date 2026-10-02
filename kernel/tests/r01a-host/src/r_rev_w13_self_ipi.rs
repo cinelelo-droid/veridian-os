@@ -414,7 +414,7 @@ mod tests {
     fn stage_span_reaim_and_sibling_literals() {
         let loader = flat(&read_anchor(LOADER_RS));
         assert!(
-            loader.contains("base:3888,limit:3970," /* Re-aim (merge-w13-guest-oom union 2): 3972 -> 3970 -- fused-tip re-measure demand 82 */) /* Re-aim (merge-w13-guest-oom union): union demand 84 -- limit 3969 -> 3972 */ || loader.contains("base:3888,limit:3969,") || loader.contains("base:3888,limit:3969}"),
+            loader.contains("base:3888,limit:3989," /* Re-aim (sweep-w16-census): union band -> 3989 (demand 93) */ /* Re-aim (merge-w13-guest-oom union 2): 3972 -> 3970 -- fused-tip re-measure demand 82 */ /* Re-aim (sweep-w16-census):  */) /* Re-aim (merge-w13-guest-oom union): union demand 84 -- limit 3969 -> 3972 */ || loader.contains("base:3888,limit:3969,") || loader.contains("base:3888,limit:3969}"),
             "stage_span 3888..3969 drifted"
         );
         assert!(

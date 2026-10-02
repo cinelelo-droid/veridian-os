@@ -77,19 +77,19 @@ mod tests {
     fn review_doc_evidence_anchors() {
         let doc = read_anchor(REPORT);
         for needle in [
-            "band_dead_status",                  // the record-aware probe
-            "delete_thread_door",                // door wrapper w/ TCB_DELETE reason
-            "kill_reason",                       // the impl's new param
-            "first-terminal-wins",               // F-ES1-3 policy
-            "EXIT_REASON_KERNEL_TEARDOWN",       // internal-kill reason
-            "EXIT_REASON_FAULT_REPLY_PARK",      // fault-reply park reason
-            "pop-on-READ",                       // F-ES1-6 authority model
-            "unbind_all_tcb_objects_bound_to",   // breadcrumb sweep before stamp
-            "dead_thread",                       // the read-side breadcrumb
-            "mark_killed",                       // consumes the record's reason
-            "SPAWN_STATE_KILLED",                // F-ES1-5 mapping
-            "pending_exit_committed",            // the reaper/KILLED guard
-            "3b4c64c324da077e",                  // corrected ADR-0013 manifest sha
+            "band_dead_status",                // the record-aware probe
+            "delete_thread_door",              // door wrapper w/ TCB_DELETE reason
+            "kill_reason",                     // the impl's new param
+            "first-terminal-wins",             // F-ES1-3 policy
+            "EXIT_REASON_KERNEL_TEARDOWN",     // internal-kill reason
+            "EXIT_REASON_FAULT_REPLY_PARK",    // fault-reply park reason
+            "pop-on-READ",                     // F-ES1-6 authority model
+            "unbind_all_tcb_objects_bound_to", // breadcrumb sweep before stamp
+            "dead_thread",                     // the read-side breadcrumb
+            "mark_killed",                     // consumes the record's reason
+            "SPAWN_STATE_KILLED",              // F-ES1-5 mapping
+            "pending_exit_committed",          // the reaper/KILLED guard
+            "3b4c64c324da077e",                // corrected ADR-0013 manifest sha
         ] {
             assert!(doc.contains(needle), "review missing evidence `{needle}`");
         }
@@ -104,10 +104,7 @@ mod tests {
     /// once corr/exit-status-1-r1 lands.
     #[test]
     fn corrective_surface_absent_on_base() {
-        for path in [
-            "kernel/src/syscall/mod.rs",
-            "kernel/src/sched/scheduler.rs",
-        ] {
+        for path in ["kernel/src/syscall/mod.rs", "kernel/src/sched/scheduler.rs"] {
             let src = read_anchor(path);
             // Re-aim (merge exit-status-r1): presence pins — the
             // corrective surface is now merged truth.
@@ -168,9 +165,8 @@ mod tests {
             let text = std::fs::read(f).unwrap();
             loc += text.iter().filter(|b| **b == b'\n').count();
             for line in text.split(|b| *b == b'\n') {
-                let hay = |needle: &[u8]| -> bool {
-                    line.windows(needle.len()).any(|w| w == needle)
-                };
+                let hay =
+                    |needle: &[u8]| -> bool { line.windows(needle.len()).any(|w| w == needle) };
                 if hay(b"unsafe fn") || hay(b"unsafe {") || hay(b"unsafe impl") {
                     unsafe_n += 1;
                 }
@@ -185,7 +181,12 @@ mod tests {
             .unwrap();
         assert_eq!(
             (files.len(), loc, unsafe_n, asm_n),
-           (248, cur, 639 /* Re-aim (merge-w13-guest-oom union): 638 -> 639 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +4 unsafe fused onto integ 633 */ /* Re-aim (corr-w8-sparse-init-null): +3 unsafe at merged head — union vmx.rs EFER arm + carried legs; live recount *//* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs *//* Re-aim (ipc-fase1): +5 unsafe */ /* Re-aim (w7-linux-guest-init): +12 unsafe — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w6-sf-dma-program): unsafe delta absorbed by pinned needle */ /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */, 141 /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */) /* Re-aim (w4-bzimage-consumer): +11 unsafe — vmx/vmxrun */, /* Re-aim (merge-corr-w8-dma-bind-widen): +1 unsafe — linux-init vmx legs */ /* Re-aim (w9-native-halt-console): +4 unsafe — vmxrun unsafe vmwrite block */
+            (
+                248, cur, 645, /* Re-aim (sweep-w16-census): kernel/src unsafe 639 -> 645 */
+                /* Re-aim (merge-w13-guest-oom union): 638 -> 639 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +4 unsafe fused onto integ 633 */ /* Re-aim (corr-w8-sparse-init-null): +3 unsafe at merged head — union vmx.rs EFER arm + carried legs; live recount *//* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs *//* Re-aim (ipc-fase1): +5 unsafe */ /* Re-aim (w7-linux-guest-init): +12 unsafe — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w6-sf-dma-program): unsafe delta absorbed by pinned needle */ /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */
+                141 /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */
+            ), /* Re-aim (w4-bzimage-consumer): +11 unsafe — vmx/vmxrun */
+            /* Re-aim (merge-corr-w8-dma-bind-widen): +1 unsafe — linux-init vmx legs */ /* Re-aim (w9-native-halt-console): +4 unsafe — vmxrun unsafe vmwrite block */
             "kernel/src recount drifted — read-only lane must match base truth"
         );
     }
@@ -202,8 +203,7 @@ mod tests {
             .last()
             .unwrap();
         assert!(
-            last.trim() == "pub mod r_exit_status_r1_rev1;"
-                || successor_admits(last.trim()),
+            last.trim() == "pub mod r_exit_status_r1_rev1;" || successor_admits(last.trim()),
             "lib.rs END decl must be this lane or an admitted successor: {last:?}"
         );
     }
@@ -219,10 +219,7 @@ mod tests {
     #[test]
     fn ledger_row_and_sidecar_present() {
         let track = read_anchor(TRACK_U);
-        let rows: Vec<&str> = track
-            .lines()
-            .filter(|l| l.starts_with("| "))
-            .collect();
+        let rows: Vec<&str> = track.lines().filter(|l| l.starts_with("| ")).collect();
         let mine = rows
             .iter()
             .filter(|r| r.starts_with("| exit-status-r1-rev-1 |"))
@@ -230,8 +227,7 @@ mod tests {
         assert_eq!(mine, 1, "exactly one exit-status-r1-rev-1 ledger row");
         let last_row = rows.last().unwrap();
         assert!(
-            last_row.starts_with("| exit-status-r1-rev-1 |")
-                || successor_admits(last_row),
+            last_row.starts_with("| exit-status-r1-rev-1 |") || successor_admits(last_row),
             "lane row must sit at END or admit a successor"
         );
         let sidecar = anchor_path(SIDECAR);

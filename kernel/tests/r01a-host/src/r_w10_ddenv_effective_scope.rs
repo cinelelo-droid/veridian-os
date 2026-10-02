@@ -23,9 +23,7 @@
 mod tests {
     use crate::cap::capability::{CapRights, CapType, Capability};
     use crate::cap::cdt::CDT;
-    use crate::cap::space::{
-        CapabilitySpace, CLAIM_TEST_DEVICE_TREE, RootCspaceProfile,
-    };
+    use crate::cap::space::{CapabilitySpace, RootCspaceProfile, CLAIM_TEST_DEVICE_TREE};
     use crate::ddenv;
     use crate::inventory::{InventoryPage, ResolvedClaim};
     use crate::inventory_fill::fill_inventory_page;
@@ -68,12 +66,11 @@ mod tests {
     #[test]
     fn tracker_census() {
         let ledger = read_anchor(TRACKER);
-        let rows = ledger
-            .lines()
-            .filter(|line| line.starts_with("| "))
-            .count();
+        let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (corr-w10-ddenv-effective-scope): fused-tip census — rev 534 + exp-irq chain 3 + corr END row */ /* Re-aim (w10-ddenv-effective-scope): +1 lane END row */,
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (corr-w10-ddenv-effective-scope): fused-tip census — rev 534 + exp-irq chain 3 + corr END row */ /* Re-aim (w10-ddenv-effective-scope): +1 lane END row */
             "TRACK-U `| ` census drifted (+1: this lane's END row)"
         );
         let last_row = ledger
@@ -112,9 +109,7 @@ mod tests {
     }
 
     fn pci_bdf_packed(bdf: PciBdf) -> u64 {
-        ((bdf.bus() as u64) << 16)
-            | ((bdf.device() as u64) << 11)
-            | ((bdf.function() as u64) << 8)
+        ((bdf.bus() as u64) << 16) | ((bdf.device() as u64) << 11) | ((bdf.function() as u64) << 8)
     }
 
     /// The claim tree for this lane: every `has_dma_scope` verdict —
@@ -169,7 +164,8 @@ mod tests {
             if scoped {
                 dev = dev.with_dma_scope(DeviceScope::platform_namespace(namespace));
             }
-            tree.register_device(dev).expect("platform device registers");
+            tree.register_device(dev)
+                .expect("platform device registers");
         }
         tree.register_iommu(IommuUnit::new(
             IommuUnitId::new(0),
@@ -243,19 +239,23 @@ mod tests {
             _ => panic!(),
         });
         assert_eq!(
-            published(&page, 0, cov).has_dma_scope, 1,
+            published(&page, 0, cov).has_dma_scope,
+            1,
             "covered PCI: declared ∧ covered → effective"
         );
         assert_eq!(
-            published(&page, 0, uncov).has_dma_scope, 0,
+            published(&page, 0, uncov).has_dma_scope,
+            0,
             "uncovered PCI: declared but not covered → not effective"
         );
         assert_eq!(
-            published(&page, 1, 10).has_dma_scope, 1,
+            published(&page, 1, 10).has_dma_scope,
+            1,
             "platform: declared → effective (declaration-gated verbatim)"
         );
         assert_eq!(
-            published(&page, 1, 11).has_dma_scope, 0,
+            published(&page, 1, 11).has_dma_scope,
+            0,
             "platform: no declared scope → no bit, installability notwithstanding"
         );
     }
@@ -386,7 +386,17 @@ mod tests {
         };
         assert_eq!(window_len, 3, "IoMem + authority + handle");
         let mut env = ddenv::Ddenv::new();
-        env.corroborate(0, &page, res, 0, packed_id, ddenv::DDENV_CLASS_GENERIC, 0, BASE, 7);
+        env.corroborate(
+            0,
+            &page,
+            res,
+            0,
+            packed_id,
+            ddenv::DDENV_CLASS_GENERIC,
+            0,
+            BASE,
+            7,
+        );
         let d = &env.devices[0];
         assert_eq!(d.dma_authority_slot, 5, "the authority's real slot");
         assert_eq!(d.handle_slot, 6, "the handle's real slot");
@@ -432,7 +442,17 @@ mod tests {
         };
         assert_eq!(window_len, 2, "IoMem + handle — no authority counted");
         let mut env = ddenv::Ddenv::new();
-        env.corroborate(0, &page, res, 0, packed_id, ddenv::DDENV_CLASS_GENERIC, 0, BASE, 7);
+        env.corroborate(
+            0,
+            &page,
+            res,
+            0,
+            packed_id,
+            ddenv::DDENV_CLASS_GENERIC,
+            0,
+            BASE,
+            7,
+        );
         let d = &env.devices[0];
         assert_eq!(d.dma_authority_slot, ddenv::DDENV_SLOT_NONE);
         assert_eq!(d.handle_slot, 5, "the handle's real slot — no empty tail");
@@ -466,7 +486,10 @@ mod tests {
             .test_slot_cap(target, 6)
             .expect("the platform authority installs");
         assert_eq!(auth.cap_type, CapType::Authority);
-        assert_eq!(auth.object_ref, AuthorityGrantClass::DeviceDma.as_u8() as u64);
+        assert_eq!(
+            auth.object_ref,
+            AuthorityGrantClass::DeviceDma.as_u8() as u64
+        );
 
         let page = filled_page();
         assert_eq!(published(&page, 1, 10).has_dma_scope, 1);
@@ -571,7 +594,10 @@ mod tests {
             "pub const INVENTORY_MAP_VADDR: u64 = 0x0000_7FFF_FE00_0000;",
             "pub has_dma_scope: u8,",
         ] {
-            assert!(inv.contains(needle), "frozen inventory wire drifted: {needle}");
+            assert!(
+                inv.contains(needle),
+                "frozen inventory wire drifted: {needle}"
+            );
         }
         let dv = read_anchor(DDENV);
         for needle in [

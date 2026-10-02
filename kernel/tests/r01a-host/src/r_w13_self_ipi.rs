@@ -33,13 +33,19 @@ mod tests {
     const SIDECAR: &str = "kernel/logs/solo-integration/w13-self-ipi.cmd.txt";
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
     const LIB: &str = "kernel/tests/r01a-host/src/lib.rs";
-    const LOG: &str =
-        "kernel/logs/w13-self-ipi/carrier-release.host-smp1-m512.log";
+    const LOG: &str = "kernel/logs/w13-self-ipi/carrier-release.host-smp1-m512.log";
 
     /// ICR field packing helper -- one 64-bit ICR value the way the
     /// guest's x2APIC MSR write (or ICRH<<32|ICRL MMIO pair) lands.
-    fn icr(vector: u8, dm: u32, logical: bool, level: u32, trigger: u32,
-           shorthand: u32, dest8: u32) -> u64 {
+    fn icr(
+        vector: u8,
+        dm: u32,
+        logical: bool,
+        level: u32,
+        trigger: u32,
+        shorthand: u32,
+        dest8: u32,
+    ) -> u64 {
         (dest8 as u64) << 56
             | u64::from(vector)
             | u64::from(dm) << 8
@@ -104,10 +110,8 @@ mod tests {
         let mut m = Lapic::new();
         let mut page = [0u8; 4096];
         let icrl = icr(0, 4, false, 0, 0, 1, 0) as u32; // self NMI
-        page[con::Lapic::MMIO_ICRL..con::Lapic::MMIO_ICRL + 4]
-            .copy_from_slice(&icrl.to_le_bytes());
-        page[con::Lapic::MMIO_ICRH..con::Lapic::MMIO_ICRH + 4]
-            .copy_from_slice(&0u32.to_le_bytes());
+        page[con::Lapic::MMIO_ICRL..con::Lapic::MMIO_ICRL + 4].copy_from_slice(&icrl.to_le_bytes());
+        page[con::Lapic::MMIO_ICRH..con::Lapic::MMIO_ICRH + 4].copy_from_slice(&0u32.to_le_bytes());
         m.mmio_sync(&page);
         let t = m.icr_tally();
         assert_eq!(t.seen, 1, "MMIO ICRL write did not decode");
@@ -308,7 +312,8 @@ mod tests {
         // Ordering pin: the inject call precedes every take_ commit
         // inside the w13 block -- a latch never dies before the
         // inject commits.
-        let inject_at = leg.find("vm_inject_interrupt(vm_cptr, vector).is_ok()")
+        let inject_at = leg
+            .find("vm_inject_interrupt(vm_cptr, vector).is_ok()")
             .expect("inject site");
         for take in ["lapic.take_nmi()", "lapic.take_due()", "lapic.take_ipi()"] {
             let at = leg.find(take).expect(take);
@@ -352,14 +357,7 @@ mod tests {
             assert!(adr.contains(needle), "ADR missing {needle}");
         }
         let doc = read_anchor(LANE_DOC);
-        for needle in [
-            "local IPI",
-            "SMI",
-            "INIT",
-            "SIPI",
-            "ExtINT",
-            "parked",
-        ] {
+        for needle in ["local IPI", "SMI", "INIT", "SIPI", "ExtINT", "parked"] {
             assert!(doc.contains(needle), "lane doc missing {needle}");
         }
     }
@@ -415,7 +413,7 @@ mod tests {
             .last()
             .expect("TRACK-U row");
         assert!(
-            last_row.starts_with("| w13-guest-oom |") /* Re-aim (merge-w13-guest-oom union): guest-oom END row landed after this lane */ || last_row.starts_with("| w13-self-ipi |"),
+            last_row.starts_with("| w13-guest-oom |") /* Re-aim (merge-w13-guest-oom union): guest-oom END row landed after this lane */ || last_row.starts_with("| w13-self-ipi |") || last_row.starts_with("| sweep-w16-census |"), /* Re-aim (sweep-w16-census): this lane's END row admitted */
             "w13 row is not the END row"
         );
         let lib = read_anchor(LIB);
@@ -424,7 +422,9 @@ mod tests {
             .filter(|line| line.trim_start().starts_with("pub mod "))
             .last()
             .unwrap();
-        assert!(last_mod.trim() == "pub mod r_w13_guest_oom;" /* Re-aim (merge-w13-guest-oom union): END decl is the guest-oom lane at fused tip */ || last_mod.trim() == "pub mod r_w13_self_ipi;");
+        assert!(
+            last_mod.trim() == "pub mod r_w13_guest_oom;" /* Re-aim (merge-w13-guest-oom union): END decl is the guest-oom lane at fused tip */ || last_mod.trim() == "pub mod r_w13_self_ipi;" || last_mod.trim() == "pub mod r_sweep_w16_census;" /* Re-aim (sweep-w16-census): END decl is the sweep lane at merged tip */
+        );
         assert!(successor_admits("pub mod r_w13_self_ipi;"));
         assert!(successor_admits("| w13-self-ipi |"));
     }

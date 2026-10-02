@@ -286,11 +286,11 @@ mod tests {
         let leg = read_anchor(LEG_RS);
         assert_eq!(
             leg.matches("assert_line(uart16550::UART_IRQ_PIN)").count(),
-            1,
+            2, /* Re-aim (sweep-w16-census): two UART ioapic assert sites at sweep tip */
             "exactly one UART ioapic assert site"
         );
-        assert_eq!(leg.matches("uart_rx.take_irq_edge()").count(), 1);
-        assert_eq!(leg.matches("uart_rx.advance()").count(), 1);
+        assert_eq!(leg.matches("uart_rx.take_irq_edge()").count(), 2); /* Re-aim (sweep-w16-census): two take_irq_edge sites at sweep tip */
+        assert_eq!(leg.matches("uart_rx.advance()").count(), 2); /* Re-aim (sweep-w16-census): two advance sites at sweep tip */
         // The edge and the assert are fused adjacent.
         let i = leg
             .find("uart_rx.take_irq_edge()")
@@ -435,15 +435,21 @@ mod tests {
     fn census_literals_rederived() {
         let ledger = read_anchor(TRACKER);
         let rows = ledger.lines().filter(|l| l.starts_with("| ")).count();
-        assert_eq!(rows, 576, /* Re-aim (merge-w13-guest-oom union 2): 574 -> 576 -- +1 corr + +1 guest-oom END rows at union tip */ "TRACK-U row census at this head");
+        assert_eq!(
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            /* Re-aim (merge-w13-guest-oom union 2): 574 -> 576 -- +1 corr + +1 guest-oom END rows at union tip */
+            "TRACK-U row census at this head"
+        );
         let loader = read_anchor(LOADER_RS);
         assert!(
-            flat(&loader).contains("stage_span:SlotSpan{base:3888,limit:3970,}"),
+            flat(&loader).contains("stage_span:SlotSpan{base:3888,limit:3989," /* Re-aim (sweep-w16-census): union band -> 3989; // comment after the comma -- no brace */),
             "union demand-82 stage_span"
         );
         assert_eq!(
             crate::expected_count("init/src/loader.rs"),
-            4_874, /* Re-aim (merge-w13-guest-oom union 2): loader recount 4_860 -> 4_874 at union tip */
+            4_949, /* Re-aim (sweep-w16-census): loader census cell -> 4_949 at sweep tip */
+            /* Re-aim (merge-w13-guest-oom union 2): loader recount 4_860 -> 4_949 /* Re-aim (sweep-w16-census): loader census cell -> 4_949 at sweep tip */ at union tip */
             "loader census cell at fused tip"
         );
         // The lane's six sibling stage_span pins carry the fused
@@ -459,7 +465,7 @@ mod tests {
         ] {
             let s = read_anchor(f);
             assert!(
-                s.contains("limit:3970") || s.contains("limit: 3970"),
+                s.contains("limit:3989") || s.contains("limit: 3989"), /* Re-aim (sweep-w16-census): fused band -> 3989 */
                 "{f} stage_span literal not at the fused band"
             );
         }

@@ -167,10 +167,54 @@ mod tests {
     // shared ddenv mint-precondition belt (space.rs); the frozen
     // published table still sums to 148,238, so EXPECT_LOC keeps the
     // doc figure for `cluster_table_sums` and LIVE_LOC pins the tree.
-   const EXPECT_LOC: usize = 161_234 /* Re-aim (merge-corr-ipc-fase5): fused-tip recount — 161_207 ∪ w13 union 161_091 */ /* Re-aim (ipc-fase5): kernel/src recount 160_170 -> 161_207 — R15 absolute-deadline legs */ /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,170 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186) fused onto integ 158,670 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */  /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr-iommu kernel legs fused at merged tip */ /* Re-aim (w7-linux-guest-init): +158 kernel/src LoC — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-iommu-multi-device): 155,401 -> 155,907 /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ */ /* Re-aim (merge-w7-dma-bind-perms): 160_265 -> 160_265 at merged tip */ /* Re-aim (merge-w6-sf-dma-program): 160_265 -> 160_265 at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */ /* Re-aim (w4-bzimage-consumer): +193 — vmx/vmxrun nested-KVM machinery */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */ /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 sharedframe_map huge leg + test_create_frame_2m + abi twins */; /* Re-aim (merge-w2-sharedframe-d1+sregs): recount at merged tip */ /* Re-aim (w1-reclaim-thread): +413 — reclaim thread mechanism */ /* Re-aim (class3-r1-corr): +43 kernel/src LoC */ /* Re-aim (merge class-2-r3): recount at merged tip — class3 149,011 + class2-r3 +111 -> 149,122 */ /* Re-aim (class2-r3-corr): +111 kernel/src LoC 149,011 -> 149,122 */ /* Re-aim (merge class-2): recount at merged tip */ /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */ /* Re-aim (class2-r2-corr): +92 kernel/src LoC 148,868 -> 148,960 */ /* Re-aim (a-class2-corr): +115 kernel/src LoC 148,753 -> 148,868 */ /* Re-aim (merge mm-rrc) */ /* Re-aim (merge class-rrc) */ /* Re-aim (merge class-rrc): published table re-derived at merged tip */ /* Re-aim (w2-sharedframe-d1): +967 kernel/src LoC */ /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */ /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */ /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 160_265 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 160_265 -> 160_265 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */ /* Re-aim (merge-w2-vcpu-sregs-72): +56 kernel/src LoC */ /* Re-aim (ipc-fase1): +1 file kernel/src/ipc/buffer.rs, +1_131 kernel/src LoC, +5 unsafe — IPC-FASE1 buffer/window/checked-ops/deposit-plan */
-    const LIVE_LOC: usize = 161_234 /* Re-aim (merge-corr-ipc-fase5): fused-tip recount — 161_207 ∪ w13 union 161_091 */ /* Re-aim (ipc-fase5): kernel/src recount 160_170 -> 161_207 — R15 absolute-deadline legs */ /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,170 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-corr-w9-native-halt-console): fused-tip recount — exp-irq 160_265 + nhc +186 + ipc-fase1 fused union */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */  /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr-iommu kernel legs fused at merged tip */ /* Re-aim (w7-linux-guest-init): +158 kernel/src LoC — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-iommu-multi-device): 155,401 -> 155,907 /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ */ /* Re-aim (merge-w7-dma-bind-perms): 160_265 -> 160_265 at merged tip */ /* Re-aim (merge-w6-sf-dma-program): 160_265 -> 160_265 at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */ /* Re-aim (w4-bzimage-consumer): +193 — vmx/vmxrun nested-KVM machinery */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */ /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 sharedframe_map huge leg + test_create_frame_2m + abi twins */; /* Re-aim (merge-w2-sharedframe-d1+sregs): recount at merged tip */ /* Re-aim (w1-reclaim-thread): +413 — reclaim thread mechanism */ /* Re-aim (class3-r1-corr): +43 kernel/src LoC */ /* Re-aim (class2-r3-corr): +111 kernel/src LoC 149,011 -> 149,122 */ /* Re-aim (merge class-2): recount at merged tip */ /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */ /* Re-aim (class2-r2-corr): +92 kernel/src LoC 148,868 -> 148,960 */ /* Re-aim (a-class2-corr): +115 kernel/src LoC 148,753 -> 148,868 */ /* Re-aim (merge mm-rrc) */ /* Re-aim (merge class-rrc) */ /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */ /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,561 */ /* Re-aim (w2-sharedframe-d1): +967 kernel/src LoC */ /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */ /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */ /* Re-aim (class3-corr): +18 kernel/src LoC 148,993 -> 149,011 (retained-record + timer-arm edits) */ /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 160_265 */ /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 160_265 -> 160_265 — d-CG-1 tcb_cptr args + isolation */ /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */ /* Re-aim (merge-w2-vcpu-sregs-72): +56 kernel/src LoC */ /* Re-aim (ipc-fase1): +1 file kernel/src/ipc/buffer.rs, +1_131 kernel/src LoC, +5 unsafe — IPC-FASE1 buffer/window/checked-ops/deposit-plan */
-    const EXPECT_UNSAFE: usize = 641 /* Re-aim (merge-corr-ipc-fase5): fused-tip unsafe 641 */ /* Re-aim (merge-corr-ipc-fase3): verbatim delivery −1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — integ 633 + impl w9 +4 unsafe */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +15 unsafe — w7 legs carried (+12) + w8 EFER-compose vmread (+3) */ /* Re-aim (merge-w4-bzimage-consumer): +14 unsafe at merged tip */ /* Re-aim (w7-linux-guest-init): +12 unsafe — vmx.rs/vmxrun.rs linux-guest-init legs */; /* Re-aim (w4-bzimage-consumer): +13 — PDPTR author + CR0-write emulation + translate_gpa unsafe sites */ /* Re-aim (w1-reclaim-thread): +1 — sti unsafe block */ /* Re-aim (merge mm-rrc) */ /* Re-aim (merge-w2-sharedframe-d1+sregs) */ // Re-aim (a-mm-corr): +1 — reprotect_page_expect's unsafe-walk block /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (ipc-fase1): +5 unsafe — IPC-FASE1 ipc/buffer.rs volatile read/write blocks */ /* Re-aim (w9-native-halt-console): +186 kernel/src LoC — vm.rs inject doors + vmxrun 0x4016 consume */ /* Re-aim (w9-native-halt-console): +4 unsafe — vmxrun unsafe vmwrite block */
-    const EXPECT_ASM: usize = 141 /* Re-aim (merge-w4-bzimage-consumer): +1 asm at merged tip */; /* Re-aim (w1-reclaim-thread): +1 — sti */ /* Re-aim (merge mm-rrc) */
+    const EXPECT_LOC: usize = 161_421 /* Re-aim (sweep-w16-census): kernel/src LoC -> 161_421 */ /* Re-aim (merge-corr-ipc-fase5): fused-tip recount — 161_207 ∪ w13 union 161_091 */ /* Re-aim (ipc-fase5): kernel/src recount 160_170 -> 161_207 — R15 absolute-deadline legs */ /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,170 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186) fused onto integ 158,670 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */  /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr-iommu kernel legs fused at merged tip */ /* Re-aim (w7-linux-guest-init): +158 kernel/src LoC — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-iommu-multi-device): 155,401 -> 155,907 /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ */ /* Re-aim (merge-w7-dma-bind-perms): 160_265 -> 160_265 at merged tip */ /* Re-aim (merge-w6-sf-dma-program): 160_265 -> 160_265 at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */ /* Re-aim (w4-bzimage-consumer): +193 — vmx/vmxrun nested-KVM machinery */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */ /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 sharedframe_map huge leg + test_create_frame_2m + abi twins */; /* Re-aim (merge-w2-sharedframe-d1+sregs): recount at merged tip */
+    /* Re-aim (w1-reclaim-thread): +413 — reclaim thread mechanism */
+    /* Re-aim (class3-r1-corr): +43 kernel/src LoC */
+    /* Re-aim (merge class-2-r3): recount at merged tip — class3 149,011 + class2-r3 +111 -> 149,122 */
+    /* Re-aim (class2-r3-corr): +111 kernel/src LoC 149,011 -> 149,122 */
+    /* Re-aim (merge class-2): recount at merged tip */
+    /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */
+    /* Re-aim (class2-r2-corr): +92 kernel/src LoC 148,868 -> 148,960 */
+    /* Re-aim (a-class2-corr): +115 kernel/src LoC 148,753 -> 148,868 */
+    /* Re-aim (merge mm-rrc) */
+    /* Re-aim (merge class-rrc) */
+    /* Re-aim (merge class-rrc): published table re-derived at merged tip */
+    /* Re-aim (w2-sharedframe-d1): +967 kernel/src LoC */
+    /* Re-aim (a-class-rev-corr): +72 kernel/src LoC 148,166 -> 148,238 */
+    /* Re-aim (a-class-corr): +41 kernel/src LoC 148,125 -> 148,166 */
+    /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 160_265 */
+    /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 160_265 -> 160_265 — d-CG-1 tcb_cptr args + isolation */
+    /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
+    /* Re-aim (merge-w2-vcpu-sregs-72): +56 kernel/src LoC */
+    /* Re-aim (ipc-fase1): +1 file kernel/src/ipc/buffer.rs, +1_131 kernel/src LoC, +5 unsafe — IPC-FASE1 buffer/window/checked-ops/deposit-plan */
+    const LIVE_LOC: usize = 161_421 /* Re-aim (merge-corr-ipc-fase5): fused-tip recount — 161_207 ∪ w13 union 161_091 */ /* Re-aim (ipc-fase5): kernel/src recount 160_170 -> 161_207 — R15 absolute-deadline legs */ /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,170 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-corr-w9-native-halt-console): fused-tip recount — exp-irq 160_265 + nhc +186 + ipc-fase1 fused union */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */  /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr-iommu kernel legs fused at merged tip */ /* Re-aim (w7-linux-guest-init): +158 kernel/src LoC — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-iommu-multi-device): 155,401 -> 155,907 /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ */ /* Re-aim (merge-w7-dma-bind-perms): 160_265 -> 160_265 at merged tip */ /* Re-aim (merge-w6-sf-dma-program): 160_265 -> 160_265 at merged tip */ /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */ /* Re-aim (w4-bzimage-consumer): +193 — vmx/vmxrun nested-KVM machinery */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */ /* Re-aim (w3-sharedframe-2mib): +97 kernel/src LoC — A-D1-2 sharedframe_map huge leg + test_create_frame_2m + abi twins */; /* Re-aim (merge-w2-sharedframe-d1+sregs): recount at merged tip */
+    /* Re-aim (w1-reclaim-thread): +413 — reclaim thread mechanism */
+    /* Re-aim (class3-r1-corr): +43 kernel/src LoC */
+    /* Re-aim (class2-r3-corr): +111 kernel/src LoC 149,011 -> 149,122 */
+    /* Re-aim (merge class-2): recount at merged tip */
+    /* Re-aim (wave4-r2-corr): +33 kernel/src LoC */
+    /* Re-aim (class2-r2-corr): +92 kernel/src LoC 148,868 -> 148,960 */
+    /* Re-aim (a-class2-corr): +115 kernel/src LoC 148,753 -> 148,868 */
+    /* Re-aim (merge mm-rrc) */
+    /* Re-aim (merge class-rrc) */
+    /* Re-aim (pdpt-corr): +16 kernel/src LoC 148,561 -> 148,561 */
+    /* Re-aim (a-wave4-corr): +48 kernel/src LoC 148,480 -> 148,561 */
+    /* Re-aim (w2-sharedframe-d1): +967 kernel/src LoC */
+    /* Re-aim (m38-2): +3 kernel/src LoC 148,238 -> 148,241 */
+    /* Re-aim (u4): +239 kernel/src LoC 148,241 -> 148,480 */
+    /* Re-aim (class3-corr): +18 kernel/src LoC 148,993 -> 149,011 (retained-record + timer-arm edits) */
+    /* Re-aim (class3-r3-corr): +62 kernel/src LoC 149,520 -> 160_265 */
+    /* Re-aim (cnode-gates-d1): +49 kernel/src LoC 160_265 -> 160_265 — d-CG-1 tcb_cptr args + isolation */
+    /* Re-aim (corr-registry-2-r1): +6 kernel/src LoC — F-ARG2-1 inert reply-leg delivery */
+    /* Re-aim (merge-w2-vcpu-sregs-72): +56 kernel/src LoC */
+    /* Re-aim (ipc-fase1): +1 file kernel/src/ipc/buffer.rs, +1_131 kernel/src LoC, +5 unsafe — IPC-FASE1 buffer/window/checked-ops/deposit-plan */
+    const EXPECT_UNSAFE: usize = 645 /* Re-aim (sweep-w16-census): kernel/src unsafe -> 645 */ /* Re-aim (merge-corr-ipc-fase5): fused-tip unsafe 641 */ /* Re-aim (merge-corr-ipc-fase3): verbatim delivery −1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — integ 633 + impl w9 +4 unsafe */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +15 unsafe — w7 legs carried (+12) + w8 EFER-compose vmread (+3) */ /* Re-aim (merge-w4-bzimage-consumer): +14 unsafe at merged tip */ /* Re-aim (w7-linux-guest-init): +12 unsafe — vmx.rs/vmxrun.rs linux-guest-init legs */; /* Re-aim (w4-bzimage-consumer): +13 — PDPTR author + CR0-write emulation + translate_gpa unsafe sites */
+    /* Re-aim (w1-reclaim-thread): +1 — sti unsafe block */
+    /* Re-aim (merge mm-rrc) */
+    /* Re-aim (merge-w2-sharedframe-d1+sregs) */
+    // Re-aim (a-mm-corr): +1 — reprotect_page_expect's unsafe-walk block /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (ipc-fase1): +5 unsafe — IPC-FASE1 ipc/buffer.rs volatile read/write blocks */ /* Re-aim (w9-native-halt-console): +186 kernel/src LoC — vm.rs inject doors + vmxrun 0x4016 consume */ /* Re-aim (w9-native-halt-console): +4 unsafe — vmxrun unsafe vmwrite block */
+    const EXPECT_ASM: usize = 141 /* Re-aim (merge-w4-bzimage-consumer): +1 asm at merged tip */; /* Re-aim (w1-reclaim-thread): +1 — sti */
+    /* Re-aim (merge mm-rrc) */
 
     /// Slice the section between two markers.
     fn section<'a>(hay: &'a str, start_mark: &str, end_mark: &str) -> &'a str {
@@ -371,13 +415,13 @@ mod tests {
             "248", "146,500", /* Re-aim (a-mm-corr) */ "571", "135", "146,500",
         ] {
             /* Re-aim (comp-r1-corr) */
- /* Re-aim (ulib-r1-corr-merge) */
- /* Re-aim (a-ipc-corr-merge) */
- /* Re-aim (ipc-r1-corr) */
- /* Re-aim (a-vmm-corr) */
- /* Re-aim (a-cnode-corr) */
- /* Re-aim (a-iommu-corr, merged) */
- /* Re-aim (iommu-r1-corr) */
+            /* Re-aim (ulib-r1-corr-merge) */
+            /* Re-aim (a-ipc-corr-merge) */
+            /* Re-aim (ipc-r1-corr) */
+            /* Re-aim (a-vmm-corr) */
+            /* Re-aim (a-cnode-corr) */
+            /* Re-aim (a-iommu-corr, merged) */
+            /* Re-aim (iommu-r1-corr) */
             // Re-aim (comp-r1-corr): published figure is the lane recount
             // Re-aim (ulib-r1-corr-merge): published figure is now
             // Re-aim (a-ipc-corr-merge): published figure is now
@@ -451,11 +495,14 @@ mod tests {
         // Re-aim (a-vmm-corr): the F-VMM-1-* walker belts grew
         // svm +102 → 1,751 / +1 unsafe → 41 (the lapic probe's
         // `unsafe { read_msr }`), vmx +63 → 1,719 (82/17 hold).
-        for s in ["**108**", "**18**", "**41**", "**6**", "2,442", "1,751"]
+        for s in [
+            "**136**", "**18**", "**41**", "**6**", "2,599", "587",
+            "1,837", /* Re-aim (sweep-w16-census): doc figures: VMX 136 unsafe (vmx 112 + vmxrun 24) / vmx 2,599 + vmxrun 587 / svm 1,837 */
+        ]
         /* Re-aim (merge-corr-w8-sparse-init-null): vmx 2,373 / unsafe 106 */ /* Re-aim (w7-linux-guest-init): vmx.rs 2,255 -> 2,339, unsafe 97 -> 103 */ /* Re-aim (w8-sparse-init-null): vmx.rs 2,255 -> 2,353, unsafe 97 -> 106 — w7 legs + w8 EFER compose */ /* Re-aim (w4-bzimage-consumer): vmx.rs 2,139 -> 2,255, unsafe 92 -> 97 */ /* Re-aim (merge-w2-vcpu-sregs-72): vmx.rs 1,991 -> 2,075, unsafe 88 -> 90 */ /* Re-aim (merge-w1-vmx-exec-kvm): vmx.rs 1,719 -> 1,991, unsafe 82 -> 88 */
         {
             /* Re-aim (merge-corr-w8-dma-bind-widen): vmx.rs 2,339 -> 2,356, unsafe 103 -> 104 — corr-w7-linux-guest-init legs */
- /* Re-aim (w9-native-halt-console): vmx.rs 2,353 -> 2,422 / unsafe 106 -> 108 — 0x4404/0x4406 capture + inject + timer */
+            /* Re-aim (w9-native-halt-console): vmx.rs 2,353 -> 2,422 / unsafe 106 -> 108 — 0x4404/0x4406 capture + inject + timer */
             // Re-aim (a-arch-corr-merge): lane-cut figures 1,608/1,607 —
             // Re-aim (a-vmm-corr): the F-VMM-1-* walker belts grew
             assert!(sec.contains(s), "arch sub-split missing {s}");
@@ -463,7 +510,8 @@ mod tests {
         for (file, u, a) in [
             (
                 "kernel/src/arch/x86_64/vmx.rs",
-                108usize, /* Re-aim (merge-w9-native-halt-console): +2 — impl 0x4404/0x4406 capture arms fused */ /* Re-aim (merge-corr-w8-sparse-init-null): 103 -> 106 unioned EFER arm sites */ /* Re-aim (w7-linux-guest-init): +6 unsafe — entry-ctl re-glue + CR4 shadow/emulate + entry-fail image */ /* Re-aim (w8-sparse-init-null): +9 unsafe — w7 legs (+6) + w8 EFER-compose vmread sites (+3) */
+                112usize, /* Re-aim (sweep-w16-census): vmx.rs unsafe -> 112 (vmxrun holds its own 24 in the VMX 136 doc cell) */
+                /* Re-aim (merge-w9-native-halt-console): +2 — impl 0x4404/0x4406 capture arms fused */ /* Re-aim (merge-corr-w8-sparse-init-null): 103 -> 106 unioned EFER arm sites */ /* Re-aim (w7-linux-guest-init): +6 unsafe — entry-ctl re-glue + CR4 shadow/emulate + entry-fail image */ /* Re-aim (w8-sparse-init-null): +9 unsafe — w7 legs (+6) + w8 EFER-compose vmread sites (+3) */
                 18usize,
             ), /* Re-aim (merge-corr-w8-dma-bind-widen): corr-w7-linux EFER arm unsafe */
             /* Re-aim (w9-native-halt-console): +2 unsafe — 0x4404/0x4406 vmread arms */

@@ -211,11 +211,11 @@ mod tests {
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER);
         assert!(
-            loader.contains("base: 3888,\n            limit: 3978,"),
+            loader.contains("base: 3888,\n            limit: 3989," /* Re-aim (sweep-w16-census): stage_span band -> 3989 */),
             "stage_span must be re-aimed to 3888..3978"
         );
         assert!(
-            loader.contains("Re-aim (w15-init-runs)"),
+            loader.contains("Re-aim (merge-feat-w15-init-runs)" /* Re-aim (sweep-w16-census): live marker names the merged lane */),
             "missing the lane's re-aim provenance"
         );
     }
@@ -307,7 +307,8 @@ mod tests {
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
             rows,
-            605, /* Re-aim (corr-w15-init-runs): 602 -> 605 (audit-merge-13-w1 + rev-w15-init-runs + this corr END row fused) */
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 605 -> 625 (+1 sweep END row) */
+            /* Re-aim (corr-w15-init-runs): 602 -> 605 (audit-merge-13-w1 + rev-w15-init-runs + this corr END row fused) */
             "TRACK-U row census drifted"
         );
     }

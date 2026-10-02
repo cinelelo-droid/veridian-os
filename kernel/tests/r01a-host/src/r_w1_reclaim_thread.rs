@@ -16,8 +16,8 @@
 mod tests {
     use crate::cap::capability::ObjectHandle;
     use crate::cap::cdt::CDT;
-    use crate::cap::space::{self, CapabilitySpace, EnqueueOutcome, PinReason};
     use crate::cap::space::enqueue_pending_reclaim;
+    use crate::cap::space::{self, CapabilitySpace, EnqueueOutcome, PinReason};
     use crate::mm::pmm::PMM;
     use crate::order_monitor as om;
     use crate::source_pins::read_anchor;
@@ -79,7 +79,9 @@ mod tests {
     }
 
     fn pos(haystack: &str, needle: &str) -> usize {
-        haystack.find(needle).unwrap_or_else(|| panic!("missing {needle}"))
+        haystack
+            .find(needle)
+            .unwrap_or_else(|| panic!("missing {needle}"))
     }
 
     /// THE door pin (host-model): with the thread spawned, the door's
@@ -114,14 +116,14 @@ mod tests {
             1,
             "claim handed to the thread's work queue"
         );
-        assert!(
-            space::test_reclaim_wakeup(),
-            "wakeup flag raised"
-        );
+        assert!(space::test_reclaim_wakeup(), "wakeup flag raised");
         assert_eq!(space::test_reclaim_signals(), 1);
         assert_eq!(CapabilitySpace::claimed_reclaim_len(), 1);
         assert!(
-            space::CAP_SPACE.lock().dma_domain_object(handle.id).is_some(),
+            space::CAP_SPACE
+                .lock()
+                .dma_domain_object(handle.id)
+                .is_some(),
             "body did NOT run on the door path — the domain is still live"
         );
 
@@ -135,7 +137,10 @@ mod tests {
         assert_eq!(space::test_reclaim_work_len(), 0);
         assert_eq!(CapabilitySpace::claimed_reclaim_len(), 0);
         assert!(
-            space::CAP_SPACE.lock().dma_domain_object(handle.id).is_none(),
+            space::CAP_SPACE
+                .lock()
+                .dma_domain_object(handle.id)
+                .is_none(),
             "revalidation freed generation-exactly"
         );
     }
@@ -154,9 +159,8 @@ mod tests {
         let handle = {
             let mut s = space::CAP_SPACE.lock();
             let h = s.test_alloc_dma_domain().expect("alloc domain");
-            s.dma_domain_object_mut(h.id)
-                .expect("domain obj")
-                .lifecycle = crate::dma_domain::DmaDomainLifecycle::Quarantined;
+            s.dma_domain_object_mut(h.id).expect("domain obj").lifecycle =
+                crate::dma_domain::DmaDomainLifecycle::Quarantined;
             h
         };
         assert_eq!(
@@ -231,7 +235,10 @@ mod tests {
         // legitimately frees leftover fixtures from earlier tests.
         // What is pinned: the fail-closed body did not free THIS one.
         assert!(
-            space::CAP_SPACE.lock().dma_domain_object(handle.id).is_some(),
+            space::CAP_SPACE
+                .lock()
+                .dma_domain_object(handle.id)
+                .is_some(),
             "fail-closed body frees nothing"
         );
         assert_eq!(space::test_reclaim_work_len(), 0);
@@ -282,7 +289,10 @@ mod tests {
         assert_eq!(space::test_reclaim_work_len(), 0);
         assert_eq!(space::test_reclaim_signals(), 0);
         assert!(
-            space::CAP_SPACE.lock().dma_domain_object(handle.id).is_some(),
+            space::CAP_SPACE
+                .lock()
+                .dma_domain_object(handle.id)
+                .is_some(),
             "stale entry dropped; the live domain is untouched"
         );
     }
@@ -310,7 +320,10 @@ mod tests {
         assert_eq!(space::test_reclaim_work_len(), 0);
         assert_eq!(space::test_reclaim_signals(), 0);
         assert!(
-            space::CAP_SPACE.lock().dma_domain_object(handle.id).is_none(),
+            space::CAP_SPACE
+                .lock()
+                .dma_domain_object(handle.id)
+                .is_none(),
             "inline drain freed it — the pre-thread fallback is verbatim"
         );
     }
@@ -467,18 +480,14 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .last()
             .expect("Track U row");
-        assert!(
-            last_row.starts_with("| w1-reclaim-thread |") || successor_admits(last_row)
-        );
+        assert!(last_row.starts_with("| w1-reclaim-thread |") || successor_admits(last_row));
         let lib = read_anchor(LIB);
         let last_mod = lib
             .lines()
             .filter(|line| line.trim_start().starts_with("pub mod "))
             .last()
             .unwrap();
-        assert!(
-            last_mod == "pub mod r_w1_reclaim_thread;" || successor_admits(last_mod)
-        );
+        assert!(last_mod == "pub mod r_w1_reclaim_thread;" || successor_admits(last_mod));
         let sidecar = read_anchor(SIDECAR);
         for needle in ["BASE:", "BRANCH: feat/w1-reclaim-thread", "GATES:"] {
             assert!(sidecar.contains(needle), "missing sidecar field {needle}");
@@ -488,7 +497,11 @@ mod tests {
             assert!(doc.contains(needle), "lane doc missing {needle}");
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
-        assert_eq!(rows, 576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */ /* Re-aim (w2-sharedframe-d1): +1 END row */ /* Re-aim (merge-w1-reclaim-thread): merged ledger */, /* +1 END row over corr2-echo-gate-defaults' 441 */ /* Re-aim (rev-w1-reclaim-thread): +1 END row */ /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — 526 exp-revoke tip + fused lane END rows incl. corr-ipc-fase1 */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        assert_eq!(
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): +3 sharedframe +2 sregs END rows */ /* Re-aim (w2-sharedframe-d1): +1 END row */ /* Re-aim (merge-w1-reclaim-thread): merged ledger */
+            /* +1 END row over corr2-echo-gate-defaults' 441 */ /* Re-aim (rev-w1-reclaim-thread): +1 END row */ /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — 526 exp-revoke tip + fused lane END rows incl. corr-ipc-fase1 */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
             "TRACK-U row census drifted"
         );
     }

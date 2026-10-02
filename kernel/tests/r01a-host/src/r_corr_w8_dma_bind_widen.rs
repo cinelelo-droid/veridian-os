@@ -33,7 +33,7 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::cap::capability::{Capability, CapRights, CapType};
+    use crate::cap::capability::{CapRights, CapType, Capability};
     use crate::cap::cdt::CDT;
     use crate::cap::space::CapabilitySpace;
     use crate::mm::address::PhysAddr;
@@ -48,8 +48,7 @@ mod tests {
     const SPACE_RS: &str = "kernel/src/cap/space.rs";
     const REVIEW_DOC: &str = "docs/reviews/REVIEW_W8_DMA_BIND_WIDEN.md";
     const LANE_DOC: &str = "docs/tracku/CORR_W8_DMA_BIND_WIDEN.md";
-    const SIDECAR: &str =
-        "kernel/logs/solo-integration/corr-w8-dma-bind-widen.cmd.txt";
+    const SIDECAR: &str = "kernel/logs/solo-integration/corr-w8-dma-bind-widen.cmd.txt";
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
     const LIB: &str = "kernel/tests/r01a-host/src/lib.rs";
     const R0_14: &str = "docs/ring0/R0_14_TCB_STATEMENT.md";
@@ -124,11 +123,7 @@ mod tests {
 
     /// Vm + vCPU + derived GuestMemory through the production cap
     /// path: authority 4, vm 5, vcpu 7, gmem 8.
-    fn model_vm_family(
-        space: &mut CapabilitySpace,
-        root: u64,
-        destination: u64,
-    ) -> (u64, u64) {
+    fn model_vm_family(space: &mut CapabilitySpace, root: u64, destination: u64) -> (u64, u64) {
         space
             .test_install_authority_cap(
                 crate::cnode_h(&*space, root),
@@ -346,7 +341,8 @@ mod tests {
             .find(|m| m.iova == GPA_BASE && m.frame_ref == frame_id)
             .expect("claim row present");
         assert_eq!(
-            row.perms, DMA_R | DMA_W,
+            row.perms,
+            DMA_R | DMA_W,
             "the moved row carries install_perms & widen_perms"
         );
     }
@@ -364,7 +360,9 @@ mod tests {
             "review defect pin missing"
         );
         assert!(
-            rev.contains("Expected-red") || rev.contains("expected-red") || rev.contains("RED today"),
+            rev.contains("Expected-red")
+                || rev.contains("expected-red")
+                || rev.contains("RED today"),
             "review defect provenance comments preserved verbatim"
         );
         assert!(
@@ -400,7 +398,11 @@ mod tests {
             .lines()
             .filter(|line| line.starts_with("| "))
             .count();
-        assert_eq!(rows, 576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): +3 sparse-init END rows */ /* Re-aim (merge-corr-w8-dma-bind-widen): +3 widen-chain END rows */, /* Re-aim (corr-w8-dma-bind-widen): union tip recount (518 +1 corr END row) */ /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — fused lane END rows incl. corr-ipc-fase1 */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        assert_eq!(
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): +3 sparse-init END rows */ /* Re-aim (merge-corr-w8-dma-bind-widen): +3 widen-chain END rows */
+            /* Re-aim (corr-w8-dma-bind-widen): union tip recount (518 +1 corr END row) */ /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — fused lane END rows incl. corr-ipc-fase1 */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
             "TRACK-U `| ` census drifted (+1: this lane's END row)"
         );
         let last_row = tracker
@@ -486,7 +488,12 @@ mod tests {
             assert!(doc.contains(needle), "lane doc missing {needle}");
         }
         let sidecar = read_anchor(SIDECAR);
-        for needle in ["BASE:", "BRANCH: corr/w8-dma-bind-widen", "VERDICT: CLOSED", "GATES:"] {
+        for needle in [
+            "BASE:",
+            "BRANCH: corr/w8-dma-bind-widen",
+            "VERDICT: CLOSED",
+            "GATES:",
+        ] {
             assert!(sidecar.contains(needle), "sidecar missing {needle}");
         }
         assert!(

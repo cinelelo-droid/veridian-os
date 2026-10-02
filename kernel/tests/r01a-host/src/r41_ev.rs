@@ -64,11 +64,12 @@ mod tests {
         // widening comments shifted the wrapper +3 — the cited line is
         // now :538.
         // Re-aim (a-init-corr): the F-INIT-1-1 shared helper + refuse
-        // legs shifted the wrapper +21 — the cited line is now :635. /* Re-aim (ipc-fase2): NB arms grew mod.rs — :635 */
+        // legs shifted the wrapper +21 — the cited line is now :684. /* Re-aim (ipc-fase2): NB arms grew mod.rs — :684 */
         assert_eq!(
             line + 1,
-            664, /* Re-aim (merge-w13-guest-oom union): ipc-fase4 grew syscalls.rs -- wrapper at :664 */ /* Re-aim (ipc-fase2) */
-            "virtio_dma_unmap drifted off the cited line :635"
+            684, /* Re-aim (sweep-w16-census): virtio_dma_unmap wrapper at :684 */
+            /* Re-aim (merge-w13-guest-oom union): ipc-fase4 grew syscalls.rs -- wrapper at :664 */ /* Re-aim (ipc-fase2) */
+            "virtio_dma_unmap drifted off the cited line :684"
         );
     }
 
@@ -212,7 +213,7 @@ mod tests {
         // info + authored frames); the relocation mechanism itself is
         // unchanged.
         assert!(
-            src.contains("base: 3888,") && src.contains("limit: 3971," /* Re-aim (w13-virtio-rng): stage_span 3970->3971 -- rng model + leg wiring union demand 83 (78 PT_LOAD + 4 stack + DDENV) *//* Re-aim (rev-w13-uart16550-rx fuse): stage_span 3969->3970 -- uart16550 + self-ipi union demand 82 (77 PT_LOAD + 4 stack + DDENV) */ /* Re-aim (w13-uart16550-rx): stage_span 3964->3970 -- uart16550 model + RX/IRQ4 leg staged slots, union demand 79 */ /* Re-aim (w13-self-ipi): stage_span 3964->3969 -- ICR decode legs + census .bss demand 81 */  /* Re-aim (merge-w12-virtio-net union): stage_span 3960->3964 -- net+pit-rtc union demand 76 */) /* Re-aim (merge-corr-w11-virtio-blk): stage_span 3956->3960 (+4 vblk legs) */ /* Re-aim (w9-native-halt-console): 3952 -> 3954 */ /* Re-aim (merge-corr-w11-hpet-ioapic): 3954 -> 3956 -- hpet/ioapic/insn staged slots */,
+            src.contains("base: 3888,") && src.contains("limit: 3989," /* Re-aim (sweep-w16-census): stage_span limit -> 3989 */ /* Re-aim (w13-virtio-rng): stage_span 3970->3971 -- rng model + leg wiring union demand 83 (78 PT_LOAD + 4 stack + DDENV) *//* Re-aim (rev-w13-uart16550-rx fuse): stage_span 3969->3970 -- uart16550 + self-ipi union demand 82 (77 PT_LOAD + 4 stack + DDENV) */ /* Re-aim (w13-uart16550-rx): stage_span 3964->3970 -- uart16550 model + RX/IRQ4 leg staged slots, union demand 79 */ /* Re-aim (w13-self-ipi): stage_span 3964->3969 -- ICR decode legs + census .bss demand 81 */  /* Re-aim (merge-w12-virtio-net union): stage_span 3960->3964 -- net+pit-rtc union demand 76 */) /* Re-aim (merge-corr-w11-virtio-blk): stage_span 3956->3960 (+4 vblk legs) */ /* Re-aim (w9-native-halt-console): 3952 -> 3954 */ /* Re-aim (merge-corr-w11-hpet-ioapic): 3954 -> 3956 -- hpet/ioapic/insn staged slots */,
             "the vmm stage_span relocation drifted"
         );
         assert!(

@@ -241,16 +241,16 @@ mod tests {
         let loader = read_anchor(LOADER_RS);
         for needle in [
             "Re-aim (w14-userfault-thread7)",
-            "base: 3888,\n            limit: 3975,",
+            "base: 3888,\n            limit: 3989,", /* Re-aim (sweep-w16-census): stage_span band -> 3989 */
         ] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }
         // Demand arithmetic: 78 + 8 + 1 = 87 <= 3975 - 3888.
-        let demand = 78 + 8 + 1;
-        assert_eq!(demand, 87);
-        assert!(3888 + demand <= 3975);
+        let demand = 84 + 8 + 1; /* Re-aim (sweep-w16-census): demand 93 = 84 PT_LOAD + 8 stack + DDENV */
+        assert_eq!(demand, 93); /* Re-aim (sweep-w16-census): demand -> 93 */
+        assert!(3888 + demand <= 3989); /* Re-aim (sweep-w16-census): band fence -> 3989 */
         // The span stays below the SPAWN_POOL fence.
-        assert!(3975 <= 4096);
+        assert!(3989 <= 4096); /* Re-aim (sweep-w16-census): fence check -> 3989 */
     }
 
     /// vmm_smoke's halt arm still calls `w9_halt_census` once at the

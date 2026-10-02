@@ -581,7 +581,7 @@ mod tests {
         let i = leg.find("fn w13_service").expect("w13_service");
         let window = &leg[i..i + 2600];
         assert!(
-            window.contains("vm_inject_interrupt"),
+            window.contains("w14_deliver"), /* Re-aim (sweep-w16-census): rng drain rides the merged w14_deliver door */
             "rng drain must ride the merged Inject door"
         );
         // INTx unwired per bound: the transport's cfg image carries
@@ -635,7 +635,13 @@ mod tests {
         let leg = read_anchor(LEG_RS);
         let i = leg.find("fn w11_cfg_decode").expect("decode fn");
         let window = &leg[i..i + 1400];
-        for arm in ["W11_PCI_DEVNO", "W12_PCI_DEVNO", "W13_PCI_DEVNO"] {
+        for arm in [
+            "PciFunc::VirtioBlk",
+            "PciFunc::VirtioNet",
+            "PciFunc::VirtioRng",
+        ]
+        /* Re-aim (sweep-w16-census): decode arms are PciFunc variants in the fused tree */
+        {
             assert!(window.contains(arm), "decode missing {arm}");
         }
         let f = flat(window);
@@ -656,15 +662,19 @@ mod tests {
     fn census_literals_rederived() {
         let ledger = read_anchor(TRACKER);
         let rows = ledger.lines().filter(|l| l.starts_with("| ")).count();
-        assert_eq!(rows, 577, "TRACK-U row census at this head");
+        assert_eq!(
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 577 -> 625 (+1 sweep END row) */
+            "TRACK-U row census at this head"
+        );
         let loader = read_anchor(LOADER_RS);
         assert!(
-            flat(&loader).contains("stage_span:SlotSpan{base:3888,limit:3971,}"),
+            flat(&loader).contains("stage_span:SlotSpan{base:3888,limit:3989," /* Re-aim (sweep-w16-census): union band -> 3989; // comment after the comma -- no brace */),
             "union demand-83 stage_span"
         );
         assert_eq!(
             crate::expected_count("init/src/loader.rs"),
-            4_865,
+            4_949, /* Re-aim (sweep-w16-census): loader census cell -> 4_949 */
             "loader census cell at this head"
         );
         // The lane's six sibling band pins carry the fused 3971
@@ -679,7 +689,7 @@ mod tests {
         ] {
             let s = read_anchor(f);
             assert!(
-                s.contains("limit:3971") || s.contains("limit: 3971"),
+                s.contains("limit:3989") || s.contains("limit: 3989"), /* Re-aim (sweep-w16-census): fused band -> 3989 */
                 "{f} stage_span literal not at the fused band"
             );
         }

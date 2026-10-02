@@ -20,12 +20,12 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::cap::capability::{Capability, CapRights, CapType};
+    use crate::cap::capability::{CapRights, CapType, Capability};
     use crate::cap::cdt::CDT;
     use crate::cap::space::CapabilitySpace;
     use crate::mm::address::PhysAddr;
-    use crate::platform::device_tree::AuthorityGrantClass;
     use crate::mm::vmm;
+    use crate::platform::device_tree::AuthorityGrantClass;
     use crate::source_pins::read_anchor;
     use crate::successor_admits;
     use crate::vm::{GmemBackendState, GmemMapping, VmBackendState, VmmBackend, VmmError};
@@ -111,11 +111,7 @@ mod tests {
 
     /// Vm + vCPU + derived GuestMemory through the production cap path
     /// (r30_6 layout): authority 4, vm 5, vcpu 7, gmem 8.
-    fn model_vm_family(
-        space: &mut CapabilitySpace,
-        root: u64,
-        destination: u64,
-    ) -> (u64, u64) {
+    fn model_vm_family(space: &mut CapabilitySpace, root: u64, destination: u64) -> (u64, u64) {
         space
             .test_install_authority_cap(
                 crate::cnode_h(&*space, root),
@@ -185,7 +181,10 @@ mod tests {
         let gmem = space.gmem_object_mut(gmem_id).expect("gmem object");
         gmem.mappings.clear();
         for iv in ivs {
-            gmem.mappings.push(*iv).map_err(|_| "interval capacity").unwrap();
+            gmem.mappings
+                .push(*iv)
+                .map_err(|_| "interval capacity")
+                .unwrap();
         }
     }
 
@@ -205,7 +204,8 @@ mod tests {
     }
 
     fn pos(hay: &str, needle: &str) -> usize {
-        hay.find(needle).unwrap_or_else(|| panic!("missing `{needle}`"))
+        hay.find(needle)
+            .unwrap_or_else(|| panic!("missing `{needle}`"))
     }
 
     /// (a) TRACK-U `| ` census on this branch: 468 rows (459 base + 1
@@ -213,19 +213,23 @@ mod tests {
     #[test]
     fn tracker_census() {
         let ledger = read_anchor(TRACKER);
-        let rows = ledger
-            .lines()
-            .filter(|line| line.starts_with("| "))
-            .count();
-       assert_eq!(rows, 576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (corr-w3-sharedframe-2mib): +1 END row */ /* Re-aim (rev-w3-sharedframe-2mib): +1 END row */ /* Re-aim (w3-sharedframe-2mib): +1 END row */, "TRACK-U `| ` census drifted"); /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
+        assert_eq!(
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (corr-w3-sharedframe-2mib): +1 END row */ /* Re-aim (rev-w3-sharedframe-2mib): +1 END row */ /* Re-aim (w3-sharedframe-2mib): +1 END row */
+            "TRACK-U `| ` census drifted"
+        ); /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */
+        /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */
+        /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */
+        /* Re-aim (w9-native-halt-console): +1 — this lane's END row */
+        /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
         let last_row = ledger
             .lines()
             .filter(|line| line.starts_with("| "))
             .last()
             .expect("Track U row");
-        assert!(
-            last_row.starts_with("| w3-sharedframe-2mib |") || successor_admits(last_row)
-        );
+        assert!(last_row.starts_with("| w3-sharedframe-2mib |") || successor_admits(last_row));
     }
 
     /// (b) The huge install commits ONE PDE leaf plus the paired
@@ -313,7 +317,12 @@ mod tests {
             .expect("owner unmap");
         assert_eq!(removed, 2);
         assert_eq!(space.test_sharedframe_install_count(sf_id), 0);
-        for va in [VA_HUGE_A, VA_HUGE_B, VA_HUGE_A + 0x80000, VA_HUGE_B + 0x1FF000] {
+        for va in [
+            VA_HUGE_A,
+            VA_HUGE_B,
+            VA_HUGE_A + 0x80000,
+            VA_HUGE_B + 0x1FF000,
+        ] {
             assert_eq!(
                 pt.translate(crate::mm::address::VirtAddr::new(va)),
                 None,
@@ -348,15 +357,12 @@ mod tests {
         vmm::register_vspace(PhysAddr::new(VSPACE_ROOT), root_h);
         let pt = vmm::PageTableManager::new_for_process(PhysAddr::new(VSPACE_ROOT));
         let refuse = |space: &mut CapabilitySpace, va: u64, idx: u64, flags: u64| {
-            let r = space.sharedframe_map(
-                root_h,
-                sf_cptr,
-                PhysAddr::new(VSPACE_ROOT),
-                va,
-                idx,
-                flags,
+            let r =
+                space.sharedframe_map(root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), va, idx, flags);
+            assert!(
+                r.is_err(),
+                "expected refusal at va={va:#x} idx={idx} flags={flags:#x}"
             );
-            assert!(r.is_err(), "expected refusal at va={va:#x} idx={idx} flags={flags:#x}");
             assert_eq!(
                 pt.translate(crate::mm::address::VirtAddr::new(va)),
                 None,
@@ -365,7 +371,12 @@ mod tests {
         };
 
         // EXEC + HUGE — the executable refusal precedes leaf shape.
-        refuse(&mut space, VA_HUGE_A, 0, HUGE_FLAG | crate::syscall::FRAME_MAP_EXEC);
+        refuse(
+            &mut space,
+            VA_HUGE_A,
+            0,
+            HUGE_FLAG | crate::syscall::FRAME_MAP_EXEC,
+        );
         // A bit outside the door's flag alphabet still refuses — bit 3
         // joined the alphabet but bit 4 did not.
         refuse(&mut space, VA_HUGE_A, 0, HUGE_FLAG | (1 << 4));
@@ -380,7 +391,14 @@ mod tests {
         // Unregistered vspace still refuses (frame exists; the
         // registered check fires after the frame lookup).
         assert!(space
-            .sharedframe_map(root_h, sf_cptr, PhysAddr::new(0x0BAD_0000), VA_HUGE_A, 0, HUGE_FLAG)
+            .sharedframe_map(
+                root_h,
+                sf_cptr,
+                PhysAddr::new(0x0BAD_0000),
+                VA_HUGE_A,
+                0,
+                HUGE_FLAG
+            )
             .is_err());
         // A plain (non-huge) install at a 2 MiB frame's phys_base keeps
         // refusing — mid-extent hits on 2 MiB frames stay refused.
@@ -398,7 +416,14 @@ mod tests {
             .expect("derive W2");
         let w2 = dest_cptr(10);
         assert!(matches!(
-            space.sharedframe_map(root_h, w2, PhysAddr::new(VSPACE_ROOT), VA_HUGE_A, 0, HUGE_FLAG),
+            space.sharedframe_map(
+                root_h,
+                w2,
+                PhysAddr::new(VSPACE_ROOT),
+                VA_HUGE_A,
+                0,
+                HUGE_FLAG
+            ),
             Err(VmmError::InvalidMapping(_))
         ));
         assert_eq!(
@@ -437,7 +462,14 @@ mod tests {
             ],
         );
         assert!(matches!(
-            space.sharedframe_map(root_h, w2, PhysAddr::new(VSPACE_ROOT), VA_HUGE_A, 0, HUGE_FLAG),
+            space.sharedframe_map(
+                root_h,
+                w2,
+                PhysAddr::new(VSPACE_ROOT),
+                VA_HUGE_A,
+                0,
+                HUGE_FLAG
+            ),
             Err(VmmError::InvalidMapping(_))
         ));
         assert_eq!(
@@ -456,19 +488,29 @@ mod tests {
             ],
         );
         assert!(matches!(
-            space.sharedframe_map(root_h, w2, PhysAddr::new(VSPACE_ROOT), VA_HUGE_A, 0, HUGE_FLAG),
+            space.sharedframe_map(
+                root_h,
+                w2,
+                PhysAddr::new(VSPACE_ROOT),
+                VA_HUGE_A,
+                0,
+                HUGE_FLAG
+            ),
             Err(VmmError::InvalidMapping(_))
         ));
 
         // Whole-extent UC: page 0 itself resolves to nothing — the
         // not-backed refusal (UC/IoMem-backed extent stays refused).
-        rebuild_intervals(
-            &mut space,
-            gmem_id,
-            &[iv(GPA_B, 0x1_2000_0000, 512, true)],
-        );
+        rebuild_intervals(&mut space, gmem_id, &[iv(GPA_B, 0x1_2000_0000, 512, true)]);
         assert!(matches!(
-            space.sharedframe_map(root_h, w2, PhysAddr::new(VSPACE_ROOT), VA_HUGE_A, 0, HUGE_FLAG),
+            space.sharedframe_map(
+                root_h,
+                w2,
+                PhysAddr::new(VSPACE_ROOT),
+                VA_HUGE_A,
+                0,
+                HUGE_FLAG
+            ),
             Err(VmmError::InvalidMapping(_))
         ));
         assert_eq!(
@@ -508,7 +550,14 @@ mod tests {
             PhysAddr::new(0x1_5000_0000),
         );
         assert!(space
-            .sharedframe_map(root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), VA_HUGE_A, 0, HUGE_FLAG)
+            .sharedframe_map(
+                root_h,
+                sf_cptr,
+                PhysAddr::new(VSPACE_ROOT),
+                VA_HUGE_A,
+                0,
+                HUGE_FLAG
+            )
             .is_err());
         assert_eq!(space.test_sharedframe_install_count(sf_id), 0);
 
@@ -517,7 +566,14 @@ mod tests {
         // hits the door's already-mapped check — the interior
         // translate consult resolves to the leaf.
         space
-            .sharedframe_map(root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), VA_HUGE_B, 512, HUGE_FLAG)
+            .sharedframe_map(
+                root_h,
+                sf_cptr,
+                PhysAddr::new(VSPACE_ROOT),
+                VA_HUGE_B,
+                512,
+                HUGE_FLAG,
+            )
             .expect("huge install");
         assert!(space
             .sharedframe_map(
@@ -562,10 +618,24 @@ mod tests {
         let pt = vmm::PageTableManager::new_for_process(PhysAddr::new(VSPACE_ROOT));
 
         space
-            .sharedframe_map(root_h, dest_cptr(9), PhysAddr::new(VSPACE_ROOT), VA_HUGE_A, 0, HUGE_FLAG)
+            .sharedframe_map(
+                root_h,
+                dest_cptr(9),
+                PhysAddr::new(VSPACE_ROOT),
+                VA_HUGE_A,
+                0,
+                HUGE_FLAG,
+            )
             .expect("huge install");
         space
-            .sharedframe_map(root_h, dest_cptr(10), PhysAddr::new(VSPACE_ROOT), VA_4K, 0, 0)
+            .sharedframe_map(
+                root_h,
+                dest_cptr(10),
+                PhysAddr::new(VSPACE_ROOT),
+                VA_4K,
+                0,
+                0,
+            )
             .expect("4 KiB install");
         assert_eq!(space.test_sharedframe_install_count(sf1), 1);
         assert_eq!(space.test_sharedframe_install_count(sf2), 1);
@@ -591,10 +661,7 @@ mod tests {
         // W2's own sweep still works; unmap consults translate(base)
         // == frame phys_base — the same consult shape for both leaf
         // sizes.
-        assert_eq!(
-            space.sharedframe_unmap(root_h, dest_cptr(10)).unwrap(),
-            1
-        );
+        assert_eq!(space.sharedframe_unmap(root_h, dest_cptr(10)).unwrap(), 1);
     }
 
     /// (b) Record-capacity refusal precedes the PTE commit — a fifth
@@ -621,12 +688,26 @@ mod tests {
         let vas = [0x80_0000u64, 0xA0_0000, 0xC0_0000, 0xE0_0000];
         for va in vas {
             space
-                .sharedframe_map(root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), va, 0, HUGE_FLAG)
+                .sharedframe_map(
+                    root_h,
+                    sf_cptr,
+                    PhysAddr::new(VSPACE_ROOT),
+                    va,
+                    0,
+                    HUGE_FLAG,
+                )
                 .unwrap_or_else(|_| panic!("install at {va:#x}"));
         }
         let full_va = 0x100_0000u64;
         assert!(matches!(
-            space.sharedframe_map(root_h, sf_cptr, PhysAddr::new(VSPACE_ROOT), full_va, 0, HUGE_FLAG),
+            space.sharedframe_map(
+                root_h,
+                sf_cptr,
+                PhysAddr::new(VSPACE_ROOT),
+                full_va,
+                0,
+                HUGE_FLAG
+            ),
             Err(VmmError::InvalidMapping(_))
         ));
         assert_eq!(
@@ -661,10 +742,7 @@ mod tests {
             // plus the committed frame record.
             "frame.remove_mapping_exact(FrameMapping{",
         ] {
-            assert!(
-                flat_space.contains(needle),
-                "cap/space.rs lost `{needle}`"
-            );
+            assert!(flat_space.contains(needle), "cap/space.rs lost `{needle}`");
         }
         let abi = read_anchor(ABI_RS);
         for needle in [
@@ -708,10 +786,7 @@ mod tests {
         // The host model gained the huge-leaf mirror.
         let lib = read_anchor(LIB);
         let flat_lib = flat(&lib);
-        for needle in [
-            "HUGE_TRANSLATIONS",
-            "fnmap_huge_page(",
-        ] {
+        for needle in ["HUGE_TRANSLATIONS", "fnmap_huge_page("] {
             assert!(flat_lib.contains(needle), "host model lost `{needle}`");
         }
         // libveridian's door doc names the flag.
@@ -743,10 +818,7 @@ mod tests {
         }
         let freeze = read_anchor(FREEZE_MD);
         let f = flat(&freeze);
-        for needle in [
-            "w3-sharedframe-2mib(A-D1-2",
-            "feat/w3-sharedframe-2mib",
-        ] {
+        for needle in ["w3-sharedframe-2mib(A-D1-2", "feat/w3-sharedframe-2mib"] {
             assert!(f.contains(needle), "freeze doc missing `{needle}`");
         }
         let m = read_anchor(MANIFEST);
@@ -774,26 +846,27 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .last()
             .expect("Track U row");
-        assert!(
-            last_row.starts_with("| w3-sharedframe-2mib |") || successor_admits(last_row)
-        );
+        assert!(last_row.starts_with("| w3-sharedframe-2mib |") || successor_admits(last_row));
         let lib = read_anchor(LIB);
         let last_mod = lib
             .lines()
             .filter(|line| line.trim_start().starts_with("pub mod "))
             .last()
             .unwrap();
-        assert!(
-            last_mod == "pub mod r_w3_sharedframe_2mib;" || successor_admits(last_mod)
-        );
+        assert!(last_mod == "pub mod r_w3_sharedframe_2mib;" || successor_admits(last_mod));
         let sidecar = read_anchor(SIDECAR);
         for needle in ["BASE:", "BRANCH: feat/w3-sharedframe-2mib", "GATES:"] {
             assert!(sidecar.contains(needle), "missing sidecar field {needle}");
         }
         let doc = read_anchor(LANE_DOC);
-        for needle in ["A-D1-2", "SHAREDFRAME_MAP_HUGE", "Out of scope", "host-model"] {
+        for needle in [
+            "A-D1-2",
+            "SHAREDFRAME_MAP_HUGE",
+            "Out of scope",
+            "host-model",
+        ] {
             assert!(doc.contains(needle), "lane doc missing {needle}");
         }
     }
 }
- /* Re-aim (merge-w4-bzimage-consumer): +MAP_1G */
+/* Re-aim (merge-w4-bzimage-consumer): +MAP_1G */

@@ -128,11 +128,7 @@ mod tests {
         2 | (slot << 6)
     }
 
-    fn model_vm_family(
-        space: &mut CapabilitySpace,
-        root: u64,
-        destination: u64,
-    ) -> (u64, u64) {
+    fn model_vm_family(space: &mut CapabilitySpace, root: u64, destination: u64) -> (u64, u64) {
         space
             .test_install_authority_cap(
                 crate::cnode_h(&*space, root),
@@ -223,12 +219,7 @@ mod tests {
         )
     }
 
-    fn device_cap(
-        space: &mut CapabilitySpace,
-        destination: u64,
-        slot: u64,
-        bdf: Bdf,
-    ) -> u64 {
+    fn device_cap(space: &mut CapabilitySpace, destination: u64, slot: u64, bdf: Bdf) -> u64 {
         let mut dev = create_mock_device();
         dev.bdf = bdf;
         let handle = register_device(
@@ -267,10 +258,8 @@ mod tests {
     fn covering_unit(nested: bool) -> IommuUnit {
         let mut unit = IommuUnit::new(IommuBackendKind::IntelVtd, 0, 0xFED9_0000, false);
         unit.add_scope_device(DEV_BDF);
-        unit.intel_caps = crate::iommu::intel_caps::probe(
-            UNIT_CAP,
-            if nested { ECAP_NESTED } else { ECAP_BASE },
-        );
+        unit.intel_caps =
+            crate::iommu::intel_caps::probe(UNIT_CAP, if nested { ECAP_NESTED } else { ECAP_BASE });
         unit
     }
 
@@ -369,7 +358,9 @@ mod tests {
         // The FL drain+replant leg exists and is gated on the same
         // `row_found` the SL twin uses.
         assert!(
-            flat_widen.contains("crate::iommu::unmap_domain_fl(did,crate::iommu::Gpa(old_row.iova),old_row.len,)"),
+            flat_widen.contains(
+                "crate::iommu::unmap_domain_fl(did,crate::iommu::Gpa(old_row.iova),old_row.len,)"
+            ),
             "widen must drain the shadow record at the pre-widen (gpa,len) tuple"
         );
         assert!(
@@ -385,7 +376,8 @@ mod tests {
         // Perms translate off the widened word, not the stale row.
         assert!(
             flat_widen.contains("read:(new_row_perms&crate::dma_domain::DMA_PERM_READ)!=0")
-                && flat_widen.contains("write:(new_row_perms&crate::dma_domain::DMA_PERM_WRITE)!=0"),
+                && flat_widen
+                    .contains("write:(new_row_perms&crate::dma_domain::DMA_PERM_WRITE)!=0"),
             "the re-planted perms must derive from new_row_perms"
         );
         // Member-discriminating semantics verbatim from the SL leg.
@@ -396,15 +388,9 @@ mod tests {
         // The leg is gated inside the same row_found the SL twin uses
         // — the drain lives between the SL replant loop and the
         // replant counter inside the widen body.
-        let sl_replant = widen
-            .rfind("map_domain_iova")
-            .expect("SL replant leg");
-        let fl_drain = widen
-            .rfind("unmap_domain_fl")
-            .expect("FL drain leg");
-        let counter = widen
-            .rfind("replanted += 1")
-            .expect("replant counter");
+        let sl_replant = widen.rfind("map_domain_iova").expect("SL replant leg");
+        let fl_drain = widen.rfind("unmap_domain_fl").expect("FL drain leg");
+        let counter = widen.rfind("replanted += 1").expect("replant counter");
         assert!(
             sl_replant < fl_drain && fl_drain < counter,
             "the FL drain+replant runs in lockstep inside the same row_found block"
@@ -498,7 +484,7 @@ mod tests {
         // The census literal is integrator-re-aimed to the unioned
         // count (+1 corr END row).
         assert!(
-            rev.contains("rows, 576" /* Re-aim (merge-w13-guest-oom union): sibling census literal 566 -> 573 at fused tip */ /* Re-aim (sweep-w13): sibling census literal drifted at fused tip (559 -> 565) */ /* Re-aim (merge-sweep-w12): sibling census literal drifted at fused tip (553 -> 559) */ /* vblk-fused */), /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+            rev.contains("rows, 625" /* Re-aim (sweep-w16-census): TRACK-U | rows -> 625 (+1 sweep END row) */ /* Re-aim (merge-w13-guest-oom union): sibling census literal 566 -> 573 at fused tip */ /* Re-aim (sweep-w13): sibling census literal drifted at fused tip (559 -> 565) */ /* Re-aim (merge-sweep-w12): sibling census literal drifted at fused tip (553 -> 559) */ /* vblk-fused */), /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
             "integrator-owned census literal re-aimed 527 -> 538 (532 integ + w9 impl + w9 rev rows)" /* Re-aim (merge-w9-native-halt-console): fused */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
         );
     }
@@ -509,11 +495,13 @@ mod tests {
     #[test]
     fn corr_tracker_census() {
         let ledger = read_anchor(TRACKER);
-        let rows = ledger
-            .lines()
-            .filter(|line| line.starts_with("| "))
-            .count();
-        assert_eq!(rows, 576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): +1 impl END row + +1 rev END row */, "TRACK-U `| ` rows (union + corr END row)"); /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
+        assert_eq!(
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): +1 impl END row + +1 rev END row */
+            "TRACK-U `| ` rows (union + corr END row)"
+        ); /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
         assert!(
             ledger.contains("| corr-w9-iommu-nested-shadow |"),
             "the corr END row names this leg"
@@ -547,8 +535,7 @@ mod tests {
             .expect("a pub mod decl")
             .trim();
         assert!(
-            last_mod == "pub mod r_corr_w9_iommu_nested_shadow;"
-                || successor_admits(last_mod),
+            last_mod == "pub mod r_corr_w9_iommu_nested_shadow;" || successor_admits(last_mod),
             "the END decl block carries this pin"
         );
         let ledger = read_anchor(TRACKER);
@@ -557,8 +544,7 @@ mod tests {
             .rfind(|l| l.starts_with("| "))
             .expect("a ledger row");
         assert!(
-            last_row.starts_with("| corr-w9-iommu-nested-shadow |")
-                || successor_admits(last_row),
+            last_row.starts_with("| corr-w9-iommu-nested-shadow |") || successor_admits(last_row),
             "the END row admits this lane"
         );
     }

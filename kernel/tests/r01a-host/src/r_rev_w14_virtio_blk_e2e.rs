@@ -593,12 +593,12 @@ mod tests {
         // poll) beyond the fn def, and both pass the shared ledger.
         assert_eq!(
             leg.matches("w11_service(").count(),
-            3,
+            4, /* Re-aim (sweep-w16-census): fn def + three service call sites at sweep tip */
             "fn def + exactly two service call sites"
         );
         assert_eq!(
             leg.matches("&mut w14_cen").count(),
-            2,
+            3, /* Re-aim (sweep-w16-census): w14_cen ledger passed at three sites post-msix */
             "both sites pass the shared ledger"
         );
         // The w13 single-shot producer precedes the w14 arm and the

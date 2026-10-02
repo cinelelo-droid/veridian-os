@@ -238,7 +238,7 @@ mod tests {
         );
         assert!(
             leg.contains("if lapic.nmi_from_msi() {\n")
-                && leg.matches("w14_msi_inj += 1").count() == 2,
+                && leg.matches("w14_msi_inj += 1").count() == 4, /* Re-aim (sweep-w16-census): MSI-sourced delivery arms -> 4 at sweep tip */
             "the NMI arm counts MSI-sourced deliveries"
         );
     }

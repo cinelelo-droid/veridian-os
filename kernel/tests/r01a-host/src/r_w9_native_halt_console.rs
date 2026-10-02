@@ -49,10 +49,8 @@ mod tests {
     const VM_RS: &str = "kernel/src/vm.rs";
     const LEG_RS: &str = "vmm_smoke/src/linux_leg.rs";
     const CONSUMER_RS: &str = "vmm_smoke/src/boot/consumer.rs";
-    const LOG: &str =
-        "kernel/logs/w9-native-halt-console/carrier-release.host-smp1-m512.log";
-    const SIDECAR: &str =
-        "kernel/logs/solo-integration/w9-native-halt-console.cmd.txt";
+    const LOG: &str = "kernel/logs/w9-native-halt-console/carrier-release.host-smp1-m512.log";
+    const SIDECAR: &str = "kernel/logs/solo-integration/w9-native-halt-console.cmd.txt";
     const LANE_DOC: &str = "docs/tracku/W9_NATIVE_HALT_CONSOLE.md";
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
     const LIB: &str = "kernel/tests/r01a-host/src/lib.rs";
@@ -169,11 +167,7 @@ mod tests {
     #[test]
     fn inject_plumbing_present() {
         let vm = read_anchor(VM_RS);
-        for needle in [
-            "fn inject_interrupt",
-            "pending_vector",
-            "staged_inject",
-        ] {
+        for needle in ["fn inject_interrupt", "pending_vector", "staged_inject"] {
             assert!(vm.contains(needle), "vm.rs missing {needle}");
         }
         let run = read_anchor(VMXRUN_RS);
@@ -233,20 +227,14 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .last()
             .expect("Track U row");
-        assert!(
-            last_row.starts_with("| w9-native-halt-console |")
-                || successor_admits(last_row)
-        );
+        assert!(last_row.starts_with("| w9-native-halt-console |") || successor_admits(last_row));
         let lib = read_anchor(LIB);
         let last_mod = lib
             .lines()
             .filter(|line| line.trim_start().starts_with("pub mod "))
             .last()
             .unwrap();
-        assert!(
-            last_mod == "pub mod r_w9_native_halt_console;"
-                || successor_admits(last_mod)
-        );
+        assert!(last_mod == "pub mod r_w9_native_halt_console;" || successor_admits(last_mod));
         let sidecar = read_anchor(SIDECAR);
         for needle in [
             "BASE:",
@@ -258,7 +246,10 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */, /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-w9-native-halt-console): +1 impl END row + +1 rev END row onto integ 532 (this lane's END row) */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */
+            /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-w9-native-halt-console): +1 impl END row + +1 rev END row onto integ 532 (this lane's END row) */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
             "TRACK-U row census drifted"
         );
     }

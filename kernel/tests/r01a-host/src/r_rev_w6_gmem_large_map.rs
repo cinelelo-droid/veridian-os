@@ -147,9 +147,7 @@ mod tests {
             .vm_derive_gmem(crate::cnode_h(&*space, root), dest_cptr(5), 2, 8)
             .expect("derive gmem");
         let gmem_id = space.test_slot_cap(destination, 8).unwrap().object_ref;
-        let window = space
-            .test_create_cnode(window_radix)
-            .expect("window CNode");
+        let window = space.test_create_cnode(window_radix).expect("window CNode");
         space
             .test_insert_cap(
                 destination,
@@ -161,12 +159,7 @@ mod tests {
     }
 
     /// Copy a root-held frame cap into window slot `wslot`.
-    fn window_frame(
-        space: &mut CapabilitySpace,
-        root: u64,
-        frame_slot: usize,
-        wslot: usize,
-    ) {
+    fn window_frame(space: &mut CapabilitySpace, root: u64, frame_slot: usize, wslot: usize) {
         space
             .test_copy_cap(root, frame_slot as u64, dest_cptr(10), wslot)
             .expect("copy frame into window");
@@ -187,14 +180,24 @@ mod tests {
         // Radix 4 = 16 slots — deliberately smaller than either leaf.
         let (gmem_id, gmem_cptr, window_cptr) =
             model_vm_with_window(&mut space, root, destination, 4);
-        space.test_create_frame_2m(root, F2M_SLOT).expect("2M frame");
-        space.test_create_frame_1g(root, F1G_SLOT).expect("1G frame");
+        space
+            .test_create_frame_2m(root, F2M_SLOT)
+            .expect("2M frame");
+        space
+            .test_create_frame_1g(root, F1G_SLOT)
+            .expect("1G frame");
         window_frame(&mut space, root, F2M_SLOT, 0);
         let root_h = crate::cnode_h(&*space, root);
 
         let ret = space
             .gmem_map_range(
-                root_h, gmem_cptr, window_cptr, GPA_2M_A, HUGE_PAGES, 0, PERMS_RW,
+                root_h,
+                gmem_cptr,
+                window_cptr,
+                GPA_2M_A,
+                HUGE_PAGES,
+                0,
+                PERMS_RW,
             )
             .expect("2M leaf commit");
         assert_eq!(ret, HUGE_PAGES, "RDX = the leaf's whole page count");
@@ -219,7 +222,13 @@ mod tests {
         window_frame(&mut space, root, F1G_SLOT, 1);
         let ret = space
             .gmem_map_range(
-                root_h, gmem_cptr, window_cptr, GPA_1G, GIG_PAGES, 1, PERMS_RW,
+                root_h,
+                gmem_cptr,
+                window_cptr,
+                GPA_1G,
+                GIG_PAGES,
+                1,
+                PERMS_RW,
             )
             .expect("1G leaf commit through a 16-slot window");
         assert_eq!(ret, GIG_PAGES);
@@ -243,24 +252,36 @@ mod tests {
         let (gmem_id, gmem_cptr, window_cptr) =
             model_vm_with_window(&mut space, root, destination, 12);
         space.test_create_frame(root, F4K_SLOT).expect("4K frame");
-        space.test_create_frame_2m(root, F2M_SLOT).expect("2M frame");
+        space
+            .test_create_frame_2m(root, F2M_SLOT)
+            .expect("2M frame");
         let root_h = crate::cnode_h(&*space, root);
 
         // page_count = 0 — the bounds split runs before the arm select.
-        let r = space.gmem_map_range(
-            root_h, gmem_cptr, window_cptr, GPA_2M_A, 0, 0, PERMS_RW,
-        );
+        let r = space.gmem_map_range(root_h, gmem_cptr, window_cptr, GPA_2M_A, 0, 0, PERMS_RW);
         assert!(matches!(r, Err(VmmError::InvalidArgument(_))));
 
         window_frame(&mut space, root, F2M_SLOT, 0);
         // Leaf gates, pre-commit: undersized page_count.
         let r = space.gmem_map_range(
-            root_h, gmem_cptr, window_cptr, GPA_2M_A, HUGE_PAGES - 1, 0, PERMS_RW,
+            root_h,
+            gmem_cptr,
+            window_cptr,
+            GPA_2M_A,
+            HUGE_PAGES - 1,
+            0,
+            PERMS_RW,
         );
         assert!(matches!(r, Err(VmmError::InvalidArgument(_))));
         // Leaf gates: gpa_base not leaf-aligned.
         let r = space.gmem_map_range(
-            root_h, gmem_cptr, window_cptr, GPA_2M_A + 0x1000, HUGE_PAGES, 0, PERMS_RW,
+            root_h,
+            gmem_cptr,
+            window_cptr,
+            GPA_2M_A + 0x1000,
+            HUGE_PAGES,
+            0,
+            PERMS_RW,
         );
         assert!(matches!(r, Err(VmmError::InvalidGpa)));
 
@@ -282,7 +303,13 @@ mod tests {
             .test_mint_cap(root, F2M_SLOT as u64, dest_cptr(11), 0, CapRights::RW, 0)
             .expect("WRITE-only mint into window2");
         let r = space.gmem_map_range(
-            root_h, gmem_cptr, dest_cptr(11), GPA_2M_B, HUGE_PAGES, 0, PERMS_RW,
+            root_h,
+            gmem_cptr,
+            dest_cptr(11),
+            GPA_2M_B,
+            HUGE_PAGES,
+            0,
+            PERMS_RW,
         );
         assert!(
             matches!(r, Err(VmmError::CapSpace(_))),
@@ -295,9 +322,7 @@ mod tests {
         space
             .test_mint_cap(root, 0, dest_cptr(10), 5, CapRights::READ, 0)
             .expect("mint root cnode cap into window slot 5");
-        let r = space.gmem_map_range(
-            root_h, gmem_cptr, window_cptr, GPA_2M_B, 1, 5, PERMS_RW,
-        );
+        let r = space.gmem_map_range(root_h, gmem_cptr, window_cptr, GPA_2M_B, 1, 5, PERMS_RW);
         assert!(
             matches!(r, Err(VmmError::CapSpace(_))),
             "non-Frame head: {r:?}"
@@ -306,9 +331,7 @@ mod tests {
         // The REAL empty-head refusal — `page_count ≤ span` so the
         // walk reaches slot 7 and answers the verbatim string. (The
         // lane pin's F-3 leg never gets here.)
-        let r = space.gmem_map_range(
-            root_h, gmem_cptr, window_cptr, GPA_2M_B, 1, 7, PERMS_RW,
-        );
+        let r = space.gmem_map_range(root_h, gmem_cptr, window_cptr, GPA_2M_B, 1, 7, PERMS_RW);
         match r {
             Err(VmmError::InvalidMapping(msg)) => {
                 assert_eq!(msg, "window slot is empty", "verbatim empty-slot refusal")
@@ -320,9 +343,7 @@ mod tests {
         // head walks into a 2 MiB slot 1.
         window_frame(&mut space, root, F4K_SLOT, 8);
         window_frame(&mut space, root, F2M_SLOT, 9);
-        let r = space.gmem_map_range(
-            root_h, gmem_cptr, window_cptr, GPA_2M_B, 2, 8, PERMS_RW,
-        );
+        let r = space.gmem_map_range(root_h, gmem_cptr, window_cptr, GPA_2M_B, 2, 8, PERMS_RW);
         match r {
             Err(VmmError::InvalidMapping(msg)) => {
                 assert_eq!(msg, "window frame is not 4KiB", "verbatim non-head refusal")
@@ -345,15 +366,25 @@ mod tests {
         let (mut space, root, destination) = fresh_space();
         let (gmem_id, gmem_cptr, window_cptr) =
             model_vm_with_window(&mut space, root, destination, 12);
-        space.test_create_frame_2m(root, F2M_SLOT).expect("2M frame A");
-        space.test_create_frame_2m(root, F2M_SLOT_B).expect("2M frame B");
+        space
+            .test_create_frame_2m(root, F2M_SLOT)
+            .expect("2M frame A");
+        space
+            .test_create_frame_2m(root, F2M_SLOT_B)
+            .expect("2M frame B");
         window_frame(&mut space, root, F2M_SLOT, 0);
         window_frame(&mut space, root, F2M_SLOT_B, 512);
         let root_h = crate::cnode_h(&*space, root);
 
         let ret = space
             .gmem_map_range(
-                root_h, gmem_cptr, window_cptr, GPA_2M_A, HUGE_PAGES, 0, PERMS_RW,
+                root_h,
+                gmem_cptr,
+                window_cptr,
+                GPA_2M_A,
+                HUGE_PAGES,
+                0,
+                PERMS_RW,
             )
             .expect("leaf A");
         assert_eq!(ret, HUGE_PAGES);
@@ -394,8 +425,12 @@ mod tests {
         let (mut space, root, destination) = fresh_space();
         let (gmem_id, gmem_cptr, window_cptr) =
             model_vm_with_window(&mut space, root, destination, 12);
-        space.test_create_frame_2m(root, F2M_SLOT).expect("2M frame A");
-        space.test_create_frame_2m(root, F2M_SLOT_B).expect("2M frame B");
+        space
+            .test_create_frame_2m(root, F2M_SLOT)
+            .expect("2M frame A");
+        space
+            .test_create_frame_2m(root, F2M_SLOT_B)
+            .expect("2M frame B");
         window_frame(&mut space, root, F2M_SLOT, 0);
         window_frame(&mut space, root, F2M_SLOT_B, 512);
         let root_h = crate::cnode_h(&*space, root);
@@ -403,7 +438,13 @@ mod tests {
         vm::GMEM_UNWIND_TRACE.lock().clear();
         vm::GMEM_MAP_RANGE_FAIL_AFTER.store(0, Ordering::Relaxed);
         let outcome = space.gmem_map_range(
-            root_h, gmem_cptr, window_cptr, GPA_2M_A, HUGE_PAGES, 0, PERMS_RW,
+            root_h,
+            gmem_cptr,
+            window_cptr,
+            GPA_2M_A,
+            HUGE_PAGES,
+            0,
+            PERMS_RW,
         );
         vm::GMEM_MAP_RANGE_FAIL_AFTER.store(u64::MAX, Ordering::Relaxed);
         assert!(matches!(outcome, Err(VmmError::InvalidMapping(_))));
@@ -422,7 +463,13 @@ mod tests {
         // Clean fused commit, then leaf-atomic removal.
         space
             .gmem_map_range(
-                root_h, gmem_cptr, window_cptr, GPA_2M_A, HUGE_PAGES, 0, PERMS_RW,
+                root_h,
+                gmem_cptr,
+                window_cptr,
+                GPA_2M_A,
+                HUGE_PAGES,
+                0,
+                PERMS_RW,
             )
             .expect("leaf A");
         space
@@ -451,10 +498,7 @@ mod tests {
         space
             .gmem_unmap(root_h, gmem_cptr, GPA_2M_A + LEAF_2M)
             .expect("unmap remaining leaf");
-        assert_eq!(
-            space.gmem_object(gmem_id).expect("gmem").mappings.len(),
-            0
-        );
+        assert_eq!(space.gmem_object(gmem_id).expect("gmem").mappings.len(), 0);
     }
 
     /// The composition that motivated the lane: a door-committed leaf
@@ -467,12 +511,20 @@ mod tests {
         let (mut space, root, destination) = fresh_space();
         let (gmem_id, gmem_cptr, window_cptr) =
             model_vm_with_window(&mut space, root, destination, 4);
-        space.test_create_frame_2m(root, F2M_SLOT).expect("2M frame");
+        space
+            .test_create_frame_2m(root, F2M_SLOT)
+            .expect("2M frame");
         window_frame(&mut space, root, F2M_SLOT, 0);
         let root_h = crate::cnode_h(&*space, root);
         let ret = space
             .gmem_map_range(
-                root_h, gmem_cptr, window_cptr, GPA_2M_A, HUGE_PAGES, 0, PERMS_RW,
+                root_h,
+                gmem_cptr,
+                window_cptr,
+                GPA_2M_A,
+                HUGE_PAGES,
+                0,
+                PERMS_RW,
             )
             .expect("door leaf commit");
         assert_eq!(ret, HUGE_PAGES);
@@ -527,7 +579,8 @@ mod tests {
         assert!(space_rs.contains("declared page span is smaller than the head frame's leaf"));
         assert!(space_rs.contains("frame mapping across CSpace roots requires REVOKE share right"));
         // Leaf commit dispatches on granule, verbatim 4 KiB refusal kept.
-        assert!(space_rs.contains("gmem.map_leaf(gpa_base, PhysAddr::new(hpa_base), granule_bits, perms)"));
+        assert!(space_rs
+            .contains("gmem.map_leaf(gpa_base, PhysAddr::new(hpa_base), granule_bits, perms)"));
         assert!(space_rs.contains("\"window frame is not 4KiB\""));
 
         // The sweep unit is the commit's own granule.
@@ -632,11 +685,12 @@ mod tests {
     #[test]
     fn tracker_census_and_bookkeeping() {
         let ledger = read_anchor(TRACKER);
-        let rows = ledger
-            .lines()
-            .filter(|line| line.starts_with("| "))
-            .count();
-        assert_eq!(rows, 576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (rev-w6-gmem-large-map): +1 review END row on the lane's 496 */ /* Re-aim (corr-w6-gmem-large-map): merged-tip union recount 503 + corr END row */, /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — fused lane END rows incl. corr-ipc-fase1 */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
+        assert_eq!(
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (rev-w6-gmem-large-map): +1 review END row on the lane's 496 */ /* Re-aim (corr-w6-gmem-large-map): merged-tip union recount 503 + corr END row */
+            /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — fused lane END rows incl. corr-ipc-fase1 */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
             "TRACK-U `| ` census drifted"
         );
         let last_row = ledger
@@ -663,8 +717,7 @@ mod tests {
             .last()
             .unwrap();
         assert!(
-            last_mod == "pub mod r_rev_w6_gmem_large_map;"
-                || successor_admits(last_mod),
+            last_mod == "pub mod r_rev_w6_gmem_large_map;" || successor_admits(last_mod),
             "the review mod decl is not at lib.rs END: {last_mod}"
         );
         for path in [REVIEW_DOC, SIDECAR, AMENDMENT] {

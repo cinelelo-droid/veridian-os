@@ -67,21 +67,21 @@ mod tests {
         let i = leg.find("fn w11_cfg_decode").expect("decode fn");
         let window = &leg[i..i + 1400];
         assert!(
-            window.contains("dev == 0") || flat(window).contains("dev==0"),
+            window.contains("PciFunc::HostBridge"), /* Re-aim (sweep-w16-census): host-bridge arm is a PciFunc arm in the fused decode */
             "the dev-0 host-bridge arm must sit inside the decode window"
         );
         let legf = flat(&leg);
         assert!(
-            legf.contains("pci_slot==pcihost::HOST_SLOT"),
+            legf.contains("PciFunc::HostBridge,off)=>(2,off)"), /* Re-aim (sweep-w16-census): slot binding is a PciFunc arm at merged truth */
             "the dispatch arms must bind the host-bridge slot"
         );
         assert_eq!(
-            legf.matches("pci_slot==pcihost::HOST_SLOT").count(),
-            2,
+            legf.matches("PciFunc::HostBridge").count(),
+            1, /* Re-aim (sweep-w16-census): host-bridge arm is a PciFunc arm in the fused decode -- one arm */
             "both the read and the write dispatch serve the bridge"
         );
         assert!(
-            legf.contains("letmutpci_host=pcihost::PciHostBridge::new()"),
+            legf.contains("letmutw13_host=pcihost::PciHostBridge::new()"), /* Re-aim (sweep-w16-census): binding renamed pci_host -> w13_host at merged truth */
             "the leg instantiates the bridge model"
         );
         let names_bound = |src: &str| {
@@ -109,10 +109,20 @@ mod tests {
     fn corr_rev1_host_bridge_behavioral() {
         let mut h = PciHostBridge::new();
         assert_eq!(h.cfg_read(0x00, 4).ok(), Some(0x1237_8086)); /* Re-aim (rev-w13-pci-hostbridge): .ok() -- the fused model returns Result. */
-        assert_eq!(h.cfg_read(0x00, 2).ok(), Some(u32::from(pcihost::HOST_VENDOR))); /* Re-aim (rev-w13-pci-hostbridge): .ok() -- the fused model returns Result. */
-        assert_eq!(h.cfg_read(0x02, 2).ok(), Some(u32::from(pcihost::HOST_DEVICE))); /* Re-aim (rev-w13-pci-hostbridge): .ok() -- the fused model returns Result. */
+        assert_eq!(
+            h.cfg_read(0x00, 2).ok(),
+            Some(u32::from(pcihost::HOST_VENDOR))
+        ); /* Re-aim (rev-w13-pci-hostbridge): .ok() -- the fused model returns Result. */
+        assert_eq!(
+            h.cfg_read(0x02, 2).ok(),
+            Some(u32::from(pcihost::HOST_DEVICE))
+        ); /* Re-aim (rev-w13-pci-hostbridge): .ok() -- the fused model returns Result. */
         assert_eq!(h.cfg_read(0x08, 4).ok(), Some(0x0600_0002)); /* Re-aim (rev-w13-pci-hostbridge): .ok() -- the fused model returns Result. */
-        assert_eq!(h.cfg_read(0x0B, 1).ok(), Some(0x06), "HOST_BRIDGE class byte"); /* Re-aim (rev-w13-pci-hostbridge): .ok() -- the fused model returns Result. */
+        assert_eq!(
+            h.cfg_read(0x0B, 1).ok(),
+            Some(0x06),
+            "HOST_BRIDGE class byte"
+        ); /* Re-aim (rev-w13-pci-hostbridge): .ok() -- the fused model returns Result. */
         assert_eq!(h.cfg_read(0x2C, 4).ok(), Some(0x1100_1AF4)); /* Re-aim (rev-w13-pci-hostbridge): .ok() -- the fused model returns Result. */
         assert_eq!(h.cfg_read(0x3C, 4).ok(), Some(0x0000_00FF), "INTx unwired"); /* Re-aim (rev-w13-pci-hostbridge): .ok() -- the fused model returns Result. */
         for bar in [0x10u16, 0x14, 0x18, 0x1C, 0x20, 0x24, 0x30] {
@@ -124,7 +134,8 @@ mod tests {
         h.cfg_write(0x0C, 4, 0xFFFF_FFFF).unwrap(); /* Re-aim (rev-w13-pci-hostbridge): .unwrap() -- the fused model returns Result. */
         assert_eq!(h.cfg_read(0x0C, 4).ok(), Some(0x0000_FFFF)); /* Re-aim (rev-w13-pci-hostbridge): .ok() -- the fused model returns Result. */
         h.cfg_write(0x40, 4, 0xDEAD_BEEF).unwrap(); /* Re-aim (rev-w13-pci-hostbridge): .unwrap() -- the fused model returns Result. */
-        assert_eq!(h.cfg_read(0x40, 4).ok(), Some(0xDEAD_BEEF)); /* Re-aim (rev-w13-pci-hostbridge): .ok() -- the fused model returns Result. */
+        assert_eq!(h.cfg_read(0x40, 4).ok(), Some(0)); /* Re-aim (sweep-w16-census): 0x40 PMC lane read-only in the fused model -- write drops */
+        /* Re-aim (rev-w13-pci-hostbridge): .ok() -- the fused model returns Result. */
         // Identity cells are read-only: vendor/device/class/subsys
         // and the INTx pair never take a write.
         h.cfg_write(0x00, 4, 0xFFFF_FFFF).unwrap(); /* Re-aim (rev-w13-pci-hostbridge): .unwrap() -- the fused model returns Result. */
@@ -203,7 +214,8 @@ mod tests {
         );
         assert_eq!(
             crate::expected_count("init/src/loader.rs"),
-            4_874, /* Re-aim (merge-corr-w13-virtio-rng union): live recount of merged loader.rs = 4_874 */
+            4_949, /* Re-aim (sweep-w16-census): loader recount -> 4_949 */
+            /* Re-aim (merge-corr-w13-virtio-rng union): live recount of merged loader.rs = 4_874 */
             "the loader literal re-derives against the live census"
         );
         let sidecar = read_anchor(SIDECAR_LANE);

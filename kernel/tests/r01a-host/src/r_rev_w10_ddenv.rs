@@ -37,9 +37,7 @@
 mod tests {
     use crate::cap::capability::{CapRights, CapType, Capability};
     use crate::cap::cdt::CDT;
-    use crate::cap::space::{
-        CapabilitySpace, CLAIM_TEST_DEVICE_TREE, RootCspaceProfile,
-    };
+    use crate::cap::space::{CapabilitySpace, RootCspaceProfile, CLAIM_TEST_DEVICE_TREE};
     use crate::ddenv;
     use crate::inventory::{InventoryPage, ResolvedClaim};
     use crate::inventory_fill::fill_inventory_page;
@@ -71,13 +69,10 @@ mod tests {
     const AMENDMENT: &str = "docs/ring0/decisions/A-M38-2-DDENV-CORROBORATE-MINT.md";
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
     const LANE_DOC: &str = "docs/tracku/W10_DDENV_EFFECTIVE_SCOPE.md";
-    const LANE_PINS: &str =
-        "kernel/tests/r01a-host/src/r_w10_ddenv_effective_scope.rs";
+    const LANE_PINS: &str = "kernel/tests/r01a-host/src/r_w10_ddenv_effective_scope.rs";
     const REVIEW_DOC: &str = "docs/reviews/REVIEW_W10_DDENV_EFFECTIVE_SCOPE.md";
-    const LANE_SIDECAR: &str =
-        "kernel/logs/solo-integration/w10-ddenv-effective-scope.cmd.txt";
-    const SIDECAR: &str =
-        "kernel/logs/solo-integration/rev-w10-ddenv-effective-scope.cmd.txt";
+    const LANE_SIDECAR: &str = "kernel/logs/solo-integration/w10-ddenv-effective-scope.cmd.txt";
+    const SIDECAR: &str = "kernel/logs/solo-integration/rev-w10-ddenv-effective-scope.cmd.txt";
     const LIB: &str = "kernel/tests/r01a-host/src/lib.rs";
 
     fn flat(src: &str) -> String {
@@ -119,9 +114,7 @@ mod tests {
     }
 
     fn pci_bdf_packed(bdf: PciBdf) -> u64 {
-        ((bdf.bus() as u64) << 16)
-            | ((bdf.device() as u64) << 11)
-            | ((bdf.function() as u64) << 8)
+        ((bdf.bus() as u64) << 16) | ((bdf.device() as u64) << 11) | ((bdf.function() as u64) << 8)
     }
 
     /// The review tree: covered PCI, uncovered PCI, declared-scope
@@ -169,7 +162,8 @@ mod tests {
             if scoped {
                 dev = dev.with_dma_scope(DeviceScope::platform_namespace(namespace));
             }
-            tree.register_device(dev).expect("platform device registers");
+            tree.register_device(dev)
+                .expect("platform device registers");
         }
         tree.register_iommu(IommuUnit::new(
             IommuUnitId::new(7),
@@ -201,10 +195,7 @@ mod tests {
     /// the match the lane replaced by the single-sourced consult:
     /// `Pci → tree.map(resolve_protection) is Covered`,
     /// `Platform → true` unconditionally.
-    fn old_inline_verdict<const N: usize>(
-        tree: Option<&DeviceTree<N>>,
-        id: &DeviceId,
-    ) -> bool {
+    fn old_inline_verdict<const N: usize>(tree: Option<&DeviceTree<N>>, id: &DeviceId) -> bool {
         match id {
             DeviceId::Pci(_) => matches!(
                 tree.map(|tree| resolve_protection(tree, id)),
@@ -216,7 +207,8 @@ mod tests {
 
     /// The NEW verdict exactly as the mint evaluates it.
     fn minted_verdict<const N: usize>(tree: Option<&DeviceTree<N>>, id: &DeviceId) -> bool {
-        tree.map(|tree| dma_scope_installable(tree, id)).unwrap_or(false)
+        tree.map(|tree| dma_scope_installable(tree, id))
+            .unwrap_or(false)
     }
 
     /// `dma_scope_installable` equals the lifted old verdict on every
@@ -251,7 +243,10 @@ mod tests {
         // PCI under tree=None agrees too (both false).
         let no_tree: Option<&DeviceTree<512>> = None;
         for id in [cov_pci(), uncov_pci(), ghost_pci()] {
-            assert_eq!(minted_verdict(no_tree, &id), old_inline_verdict(no_tree, &id));
+            assert_eq!(
+                minted_verdict(no_tree, &id),
+                old_inline_verdict(no_tree, &id)
+            );
             assert!(!minted_verdict(no_tree, &id));
         }
         // The ONLY divergent cell: `(Platform, tree=None)` — the old
@@ -268,7 +263,9 @@ mod tests {
             .find("ok_or(ClaimError::Unknown)?")
             .expect("the Device arm's Unknown early-return");
         let consult = space
-            .find("letdma_covered=tree.map(|tree|dma_scope_installable(tree,&id)).unwrap_or(false);")
+            .find(
+                "letdma_covered=tree.map(|tree|dma_scope_installable(tree,&id)).unwrap_or(false);",
+            )
             .expect("the mint's predicate consult");
         assert!(
             unknown_arm < consult,
@@ -337,8 +334,13 @@ mod tests {
             let dev = tree
                 .device(&match (ns, id) {
                     (0, x) => DeviceId::Pci(
-                        PciBdf::new(0, ((x >> 16) & 0xff) as u8, ((x >> 11) & 0x1f) as u8, ((x >> 8) & 0x7) as u8)
-                            .expect("unpack"),
+                        PciBdf::new(
+                            0,
+                            ((x >> 16) & 0xff) as u8,
+                            ((x >> 11) & 0x1f) as u8,
+                            ((x >> 8) & 0x7) as u8,
+                        )
+                        .expect("unpack"),
                     ),
                     (n, x) => DeviceId::platform(n as u32, x),
                 })
@@ -440,7 +442,9 @@ mod tests {
         let _cleanup = ClaimTablesCleanup;
         let (mut space, root, caller_cap) = fresh_space();
         let (target, cptr) = add_target_root(&mut space, root);
-        let DeviceId::Pci(bdf) = cov_pci() else { panic!() };
+        let DeviceId::Pci(bdf) = cov_pci() else {
+            panic!()
+        };
         let packed_id = pci_bdf_packed(bdf);
         space
             .device_claim(&caller_cap, packed(0, packed_id), cptr, 4, 0, 7)
@@ -452,7 +456,10 @@ mod tests {
         );
         let auth = space.test_slot_cap(target, 5).expect("authority installs");
         assert_eq!(auth.cap_type, CapType::Authority);
-        assert_eq!(auth.object_ref, AuthorityGrantClass::DeviceDma.as_u8() as u64);
+        assert_eq!(
+            auth.object_ref,
+            AuthorityGrantClass::DeviceDma.as_u8() as u64
+        );
         assert_eq!(
             space.test_slot_cap(target, 6).map(|c| c.cap_type),
             Some(CapType::VirtioDevice)
@@ -468,7 +475,17 @@ mod tests {
         };
         assert_eq!(window_len, 3, "IoMem + authority + handle");
         let mut env = ddenv::Ddenv::new();
-        env.corroborate(0, &page, res, 0, packed_id, ddenv::DDENV_CLASS_GENERIC, 0, 4, 7);
+        env.corroborate(
+            0,
+            &page,
+            res,
+            0,
+            packed_id,
+            ddenv::DDENV_CLASS_GENERIC,
+            0,
+            4,
+            7,
+        );
         let d = &env.devices[0];
         assert_eq!(d.dma_authority_slot, 5);
         assert_eq!(d.handle_slot, 6);
@@ -483,7 +500,9 @@ mod tests {
         let _cleanup = ClaimTablesCleanup;
         let (mut space, root, caller_cap) = fresh_space();
         let (target, cptr) = add_target_root(&mut space, root);
-        let DeviceId::Pci(bdf) = uncov_pci() else { panic!() };
+        let DeviceId::Pci(bdf) = uncov_pci() else {
+            panic!()
+        };
         let packed_id = pci_bdf_packed(bdf);
         space
             .device_claim(&caller_cap, packed(0, packed_id), cptr, 4, 0, 7)
@@ -498,7 +517,10 @@ mod tests {
             Some(CapType::VirtioDevice),
             "the handle lands directly after the mmio run"
         );
-        assert!(space.test_slot_cap(target, 6).is_none(), "no authority installed");
+        assert!(
+            space.test_slot_cap(target, 6).is_none(),
+            "no authority installed"
+        );
 
         let page = rev_page();
         assert_eq!(published(&page, 0, packed_id).has_dma_scope, 0);
@@ -510,7 +532,17 @@ mod tests {
         };
         assert_eq!(window_len, 2, "IoMem + handle — no authority counted");
         let mut env = ddenv::Ddenv::new();
-        env.corroborate(0, &page, res, 0, packed_id, ddenv::DDENV_CLASS_GENERIC, 0, 4, 7);
+        env.corroborate(
+            0,
+            &page,
+            res,
+            0,
+            packed_id,
+            ddenv::DDENV_CLASS_GENERIC,
+            0,
+            4,
+            7,
+        );
         let d = &env.devices[0];
         assert_eq!(d.dma_authority_slot, ddenv::DDENV_SLOT_NONE);
         assert_eq!(d.handle_slot, 5, "the handle's REAL slot");
@@ -536,9 +568,14 @@ mod tests {
             space.test_slot_cap(target, 5).map(|c| c.cap_type),
             Some(CapType::Interrupt)
         );
-        let auth = space.test_slot_cap(target, 6).expect("platform authority installs");
+        let auth = space
+            .test_slot_cap(target, 6)
+            .expect("platform authority installs");
         assert_eq!(auth.cap_type, CapType::Authority);
-        assert_eq!(auth.object_ref, AuthorityGrantClass::DeviceDma.as_u8() as u64);
+        assert_eq!(
+            auth.object_ref,
+            AuthorityGrantClass::DeviceDma.as_u8() as u64
+        );
         assert_eq!(
             space.test_slot_cap(target, 7).map(|c| c.cap_type),
             Some(CapType::VirtioDevice)
@@ -755,7 +792,10 @@ mod tests {
     fn defect_n_w10d_rev1_recount_split_attribution() {
         let lib = read_anchor(LIB);
         let side = read_anchor(LANE_SIDECAR);
-        for (what, src) in [("lib.rs recount comment", lib.as_str()), ("impl sidecar", side.as_str())] {
+        for (what, src) in [
+            ("lib.rs recount comment", lib.as_str()),
+            ("impl sidecar", side.as_str()),
+        ] {
             assert!(
                 src.contains("space.rs +1, inventory_fill +8")
                     || src.contains("space.rs +1 / inventory_fill +8")
@@ -775,8 +815,7 @@ mod tests {
     fn defect_n_w10d_rev2_sidecar_names_disposition_pin() {
         let side = read_anchor(LANE_SIDECAR);
         assert!(
-            side.contains("m38_2_ddenv_dispositions_hold")
-                || side.contains("r_wave4_corr_rev1"),
+            side.contains("m38_2_ddenv_dispositions_hold") || side.contains("r_wave4_corr_rev1"),
             "EXPECTED-RED still omits the semantic disposition pin the consumption flips"
         );
         // Counter-check: the pin really does freeze the OLD fill
@@ -795,12 +834,9 @@ mod tests {
     #[test]
     fn rev_tracker_census() {
         let ledger = read_anchor(TRACKER);
-        let rows = ledger
-            .lines()
-            .filter(|line| line.starts_with("| "))
-            .count();
-        assert_eq!(
-            rows, 576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w10-ddenv-effective-scope): fused-tip census */ /* Re-aim (rev-w10-ddenv-effective-scope): +1 review END row */,
+        let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
+        assert_eq!(rows, 625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w10-ddenv-effective-scope): fused-tip census */ /* Re-aim (rev-w10-ddenv-effective-scope): +1 review END row */
             "TRACK-U `| ` census drifted (+1: this review's END row)"
         );
         let last_row = ledger
@@ -809,8 +845,7 @@ mod tests {
             .last()
             .expect("Track U row");
         assert!(
-            last_row.starts_with("| rev-w10-ddenv-effective-scope |")
-                || successor_admits(last_row)
+            last_row.starts_with("| rev-w10-ddenv-effective-scope |") || successor_admits(last_row)
         );
         // The impl lane's END row is intact just above.
         let penultimate = ledger

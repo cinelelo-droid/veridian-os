@@ -42,13 +42,28 @@ mod tests {
         let r = read_anchor(REPORT);
         for needle in [
             // merges (first-parent order)
-            "c804bba9", "9d4c5b67", "92b1b537", "8b5bfd66",
-            "65465c4e", "49efc133", "01ec6098", "2c49c9cb",
-            "31382446", "c62f3172", "656561de", "3a7695c0",
-            "bc303061", "f351455a", "aae15bb9", "1580fe7c",
+            "c804bba9",
+            "9d4c5b67",
+            "92b1b537",
+            "8b5bfd66",
+            "65465c4e",
+            "49efc133",
+            "01ec6098",
+            "2c49c9cb",
+            "31382446",
+            "c62f3172",
+            "656561de",
+            "3a7695c0",
+            "bc303061",
+            "f351455a",
+            "aae15bb9",
+            "1580fe7c",
             // paired repair commits
-            "98e7aa38", "3c4790fa",
-            "0c/0M/2m/0n", "F-AM7-1", "F-AM7-2",
+            "98e7aa38",
+            "3c4790fa",
+            "0c/0M/2m/0n",
+            "F-AM7-1",
+            "F-AM7-2",
         ] {
             assert!(r.contains(needle), "AUDIT-MERGE-7.md missing {needle}");
         }
@@ -130,7 +145,8 @@ mod tests {
         // expected_count repointed post-move (98e7aa38 + later re-aims).
         assert_eq!(
             crate::expected_count("pm/src/spawn_door.rs"),
-            1_306, // Re-aim (corr-probe-death-siblings): -32 — sweep/probe/reclaim/stale-binding retired // Re-aim (door-3): +15 — F-DOOR2-3 sentinel-name mint refusal // Re-aim (door-3-l2): -13 — arm_budget stages via the shared budget_*_words enumerators // Re-aim (pm-internals-r1-corr): +19 — F-PMINT-2 provenance gate + F-PMINT-8 checked rollback + lease notify
+            1_307, /* Re-aim (sweep-w16-census): spawn_door recount -> 1_307 */
+            // Re-aim (corr-probe-death-siblings): -32 — sweep/probe/reclaim/stale-binding retired // Re-aim (door-3): +15 — F-DOOR2-3 sentinel-name mint refusal // Re-aim (door-3-l2): -13 — arm_budget stages via the shared budget_*_words enumerators // Re-aim (pm-internals-r1-corr): +19 — F-PMINT-2 provenance gate + F-PMINT-8 checked rollback + lease notify
             "pm spawn_door LoC cell drifted"
         );
         // shared/src/lib.rs union at 92b1b537: door-contract's mod (P1)

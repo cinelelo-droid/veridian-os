@@ -25,12 +25,12 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::cap::capability::{Capability, CapRights, CapType};
+    use crate::cap::capability::{CapRights, CapType, Capability};
     use crate::cap::cdt::CDT;
     use crate::cap::space::CapabilitySpace;
     use crate::mm::address::PhysAddr;
-    use crate::platform::device_tree::AuthorityGrantClass;
     use crate::mm::vmm;
+    use crate::platform::device_tree::AuthorityGrantClass;
     use crate::source_pins::read_anchor;
     use crate::successor_admits;
     use crate::vm::{GmemBackendState, VmBackendState, VmmBackend, VmmError};
@@ -41,8 +41,7 @@ mod tests {
     const FREEZE_MD: &str = "docs/ring0/ABI-FREEZE-1.0.md";
     const R0_14_MD: &str = "docs/ring0/R0_14_TCB_STATEMENT.md";
     const LANE_DOC: &str = "docs/tracku/W5_SHAREDFRAME_RIGHTS_NARROWING.md";
-    const SIDECAR: &str =
-        "kernel/logs/solo-integration/w5-sharedframe-rights-narrowing.cmd.txt";
+    const SIDECAR: &str = "kernel/logs/solo-integration/w5-sharedframe-rights-narrowing.cmd.txt";
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
     const LIB: &str = "kernel/tests/r01a-host/src/lib.rs";
 
@@ -96,11 +95,7 @@ mod tests {
 
     /// Vm + vCPU + derived GuestMemory through the production cap path
     /// (r30_6 layout): authority 4, vm 5, vcpu 7, gmem 8.
-    fn model_vm_family(
-        space: &mut CapabilitySpace,
-        root: u64,
-        destination: u64,
-    ) -> (u64, u64) {
+    fn model_vm_family(space: &mut CapabilitySpace, root: u64, destination: u64) -> (u64, u64) {
         space
             .test_install_authority_cap(
                 crate::cnode_h(&*space, root),
@@ -152,11 +147,7 @@ mod tests {
     /// The standard lane chain: model vm + one committed page, then
     /// W -> C single-page SharedFrame windows over `GPA_BASE` (dest
     /// slots 9/10), cptrs returned.
-    fn window_chain(
-        space: &mut CapabilitySpace,
-        root: u64,
-        destination: u64,
-    ) -> (u64, u64) {
+    fn window_chain(space: &mut CapabilitySpace, root: u64, destination: u64) -> (u64, u64) {
         let (_gmem_id, gmem_cptr) = model_vm_family(space, root, destination);
         backed_gmem(space, root, gmem_cptr);
         let root_h = crate::cnode_h(&*space, root);
@@ -265,11 +256,17 @@ mod tests {
     #[test]
     fn tracker_census() {
         let ledger = read_anchor(TRACKER);
-        let rows = ledger
-            .lines()
-            .filter(|line| line.starts_with("| "))
-            .count();
-       assert_eq!(rows, 576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (corr-w5-rights-narrowing): +1 corr END row */ /* Re-aim (rev-w5-sharedframe-rights-narrowing): +1 END row */ /* Re-aim (w5-sharedframe-rights-narrowing): +1 lane END row over the 489-row tip */, "TRACK-U `| ` census drifted"); /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
+        assert_eq!(
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w5-sharedframe-protect-leaf): +3 protect-leaf END rows */ /* Re-aim (corr-w5-rights-narrowing): +1 corr END row */ /* Re-aim (rev-w5-sharedframe-rights-narrowing): +1 END row */ /* Re-aim (w5-sharedframe-rights-narrowing): +1 lane END row over the 489-row tip */
+            "TRACK-U `| ` census drifted"
+        ); /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */
+        /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */
+        /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */
+        /* Re-aim (w9-native-halt-console): +1 — this lane's END row */
+        /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
         let last_row = ledger
             .lines()
             .filter(|line| line.starts_with("| "))
@@ -510,14 +507,7 @@ mod tests {
             Err(VmmError::InvalidMapping(_))
         ));
         space
-            .sharedframe_map(
-                root_h,
-                c_cptr,
-                PhysAddr::new(VSPACE_ROOT),
-                USER_VA2,
-                0,
-                0,
-            )
+            .sharedframe_map(root_h, c_cptr, PhysAddr::new(VSPACE_ROOT), USER_VA2, 0, 0)
             .expect("ro reinstall inside the bound");
         assert_eq!(pte_flags(VSPACE_ROOT, USER_VA2), Some(PTE_RO));
     }
@@ -635,11 +625,7 @@ mod tests {
             .test_insert_cap(
                 destination,
                 13,
-                Capability::for_object(
-                    CapType::SharedFrame,
-                    CapRights::READ,
-                    c_handle,
-                ),
+                Capability::for_object(CapType::SharedFrame, CapRights::READ, c_handle),
             )
             .expect("narrower mint");
         vmm::register_vspace(PhysAddr::new(VSPACE_ROOT), root_h);
@@ -716,12 +702,7 @@ mod tests {
         // Widening over the child's recorded 0 refuses — the gate
         // consults the target's own installs, unchanged by the arm.
         assert!(matches!(
-            space.sharedframe_protect(
-                root_h,
-                c_cptr,
-                GPA_BASE,
-                crate::syscall::FRAME_MAP_WRITE,
-            ),
+            space.sharedframe_protect(root_h, c_cptr, GPA_BASE, crate::syscall::FRAME_MAP_WRITE,),
             Err(VmmError::InvalidArgument(_))
         ));
         // Nothing moved: both installs still 0, PTEs still RO, the
@@ -806,12 +787,7 @@ mod tests {
         let root_h = crate::cnode_h(&*space, root);
         vmm::register_vspace(PhysAddr::new(VSPACE_ROOT), root_h);
         assert!(matches!(
-            space.sharedframe_protect(
-                root_h,
-                w_cptr,
-                GPA_BASE,
-                crate::syscall::FRAME_MAP_EXEC,
-            ),
+            space.sharedframe_protect(root_h, w_cptr, GPA_BASE, crate::syscall::FRAME_MAP_EXEC,),
             Err(VmmError::InvalidArgument(_))
         ));
         assert!(matches!(
@@ -929,8 +905,7 @@ mod tests {
             .last()
             .unwrap();
         assert!(
-            last_mod == "pub mod r_w5_sharedframe_rights_narrowing;"
-                || successor_admits(last_mod)
+            last_mod == "pub mod r_w5_sharedframe_rights_narrowing;" || successor_admits(last_mod)
         );
         let sidecar = read_anchor(SIDECAR);
         for needle in [

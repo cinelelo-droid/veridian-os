@@ -138,7 +138,9 @@ mod tests {
         // The family const's own definition names exactly R|W|G|V.
         let fam_line = c
             .lines()
-            .find(|line| line.contains("Self::READ.0 | Self::WRITE.0 | Self::GRANT.0 | Self::REVOKE.0"))
+            .find(|line| {
+                line.contains("Self::READ.0 | Self::WRITE.0 | Self::GRANT.0 | Self::REVOKE.0")
+            })
             .expect("SHARED_FRAME_FAMILY definition lost");
         assert!(
             !fam_line.contains("EXECUTE"),
@@ -188,7 +190,11 @@ mod tests {
     #[test]
     fn ipc_revoke_lift_enforced_in_code() {
         let s = read_anchor(SPACE);
-        let leg = fn_body(&s, /* Re-aim (ipc-fase1): leg split — FreeScan delegator + plan_leg holds all gates */ "fn deposit_ipc_caps_plan_leg(");
+        let leg = fn_body(
+            &s,
+            /* Re-aim (ipc-fase1): leg split — FreeScan delegator + plan_leg holds all gates */
+            "fn deposit_ipc_caps_plan_leg(",
+        );
         assert!(
             leg.contains("CapType::SharedFrame")
                 && leg.contains("SharedFrame IPC transfer across CSpaces requires REVOKE"),
@@ -239,7 +245,7 @@ mod tests {
         let derive = fn_body(&s, "fn sharedframe_derive(");
         for needle in [
             "covers_gpa",
-            "shared-frame window is not covered by committed guest memory" /* Re-aim (merge-w4-bzimage-consumer): wording at merged tip */,
+            "shared-frame window is not covered by committed guest memory", /* Re-aim (merge-w4-bzimage-consumer): wording at merged tip */
             "gpa_range_within_limit",
         ] {
             assert!(derive.contains(needle), "derive lost {needle}");
@@ -255,7 +261,11 @@ mod tests {
             assert!(map.contains(needle), "map lost {needle}");
         }
         let unmap = fn_body(&s, "fn sharedframe_unmap(");
-        for needle in ["CapRights::WRITE", "CapRights::REVOKE", "sweep_shared_installs"] {
+        for needle in [
+            "CapRights::WRITE",
+            "CapRights::REVOKE",
+            "sweep_shared_installs",
+        ] {
             assert!(unmap.contains(needle), "unmap lost {needle}");
         }
     }
@@ -266,7 +276,12 @@ mod tests {
     #[test]
     fn amendment_and_manifest_rebake_verified() {
         let a = read_anchor(AMENDMENT);
-        for needle in ["A-D1-1", "RECORDED", "SharedFrame", "freeze_manifest.py --amend"] {
+        for needle in [
+            "A-D1-1",
+            "RECORDED",
+            "SharedFrame",
+            "freeze_manifest.py --amend",
+        ] {
             assert!(a.contains(needle), "amendment missing `{needle}`");
         }
         let f = flat(&read_anchor(FREEZE_MD));
@@ -279,7 +294,7 @@ mod tests {
             "SYS_SHAREDFRAME_MAP: u64 = 82",
             "SYS_SHAREDFRAME_UNMAP: u64 = 83",
             "A-D1-1-SHAREDFRAME-DELEGATED-WINDOW.md",
-            "arms = 81" /* Re-aim (merge-w2-sharedframe-d1+sregs): sregs 78 + 3 sharedframe arms */,
+            "arms = 81", /* Re-aim (merge-w2-sharedframe-d1+sregs): sregs 78 + 3 sharedframe arms */
             "members = 84",
         ] {
             assert!(m.contains(needle), "manifest missing `{needle}`");
@@ -350,9 +365,7 @@ mod tests {
     fn defect_m_w2sf2_derive_allocates_before_cdt_edge() {
         let s = read_anchor(SPACE);
         let body = fn_body(&s, "fn sharedframe_derive(");
-        let alloc = body
-            .find("alloc_sharedframe")
-            .expect("alloc call missing");
+        let alloc = body.find("alloc_sharedframe").expect("alloc call missing");
         let edge = body
             .find("derive_cdt_node")
             .expect("cdt edge derive missing");
@@ -422,7 +435,11 @@ mod tests {
             assert!(sidecar.contains(needle), "missing sidecar field {needle}");
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
-        assert_eq!(rows, 576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): merged ledger */, /* +1 END row over the lane head's 452 */ /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — fused lane END rows incl. corr-ipc-fase1 */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        assert_eq!(
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (merge-w2-i3b-kvm-intel): +3 i3b END rows */ /* Re-aim (merge-w2-sharedframe-d1+sregs): merged ledger */
+            /* +1 END row over the lane head's 452 */ /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — fused lane END rows incl. corr-ipc-fase1 */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
             "TRACK-U row census drifted"
         );
         let _ = repo_root();

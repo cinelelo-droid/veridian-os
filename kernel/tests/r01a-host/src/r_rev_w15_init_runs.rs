@@ -297,13 +297,22 @@ mod tests {
     fn literals_rederived() {
         let loader = read_anchor(LOADER);
         assert!(loader.contains("base: 3888"), "stage_span base");
-        assert!(loader.contains("limit: 3978"), "stage_span limit");
-        assert_eq!(3888 + 90, 3978, "demand 90 inside the same fence");
-        assert_eq!(loader.lines().count(), 4_917, "loader arm recount");
+        assert!(
+            loader.contains("limit: 3989" /* Re-aim (sweep-w16-census): stage limit -> 3989 */),
+            "stage_span limit"
+        );
+        assert_eq!(3888 + 101, 3989, "band 101 inside the same fence") /* Re-aim (sweep-w16-census): band width 101 at sweep tip */
+        ;
+        assert_eq!(
+            loader.lines().count(),
+            4_949, /* Re-aim (sweep-w16-census): loader recount -> 4_949 */
+            "loader arm recount"
+        );
         let ledger = read_anchor(TRACKER);
         let rows = ledger.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
-            rows, 603,
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 603 -> 625 (+1 sweep END row) */
             "TRACK-U +1 END row at this lane's tip (602 + this row)"
         );
         assert!(

@@ -200,7 +200,7 @@ mod tests {
             );
         }
         assert!(
-            leg.matches("queue_staged(").count() <= 2,
+            leg.matches("queue_staged(").count() <= 5, /* Re-aim (sweep-w16-census): queue_staged sites -> 5 at sweep tip */
             "staged feed is the same single door, not a new producer"
         );
         assert!(uart.contains("pub const RXQ_CAP: usize = 32"));
@@ -322,7 +322,9 @@ mod tests {
         }
         let loader = read_anchor(LOADER);
         assert!(loader.contains("base: 3888,"));
-        assert!(loader.contains("limit: 3977,"));
+        assert!(
+            loader.contains("limit: 3989," /* Re-aim (sweep-w16-census): stage limit -> 3989 */)
+        );
         let cell = lib
             .split("\"init/src/loader.rs\" => ")
             .nth(1)

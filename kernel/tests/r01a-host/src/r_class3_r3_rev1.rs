@@ -155,7 +155,9 @@ mod tests {
         );
         let imp = sched.find("fn delete_thread_impl(").unwrap();
         let tail = &sched[imp..];
-        let cap = tail.find("let erased_vspace = entry.tcb.vspace_root;").unwrap();
+        let cap = tail
+            .find("let erased_vspace = entry.tcb.vspace_root;")
+            .unwrap();
         let none_free = tail.find("*thread = None;").unwrap();
         let gate = tail.find("if !reaping {").unwrap();
         let rel = tail
@@ -198,8 +200,12 @@ mod tests {
         let imp = sched.find("fn delete_thread_impl(").unwrap();
         let tail = &sched[imp..];
         let m = tail.find("match reaping {").expect("match reaping arm");
-        let reaper_stamp = tail[m..].find("true => record_exit_status(").expect("reaper stamp arm");
-        let door_stamp = tail[m..].find("false => record_exit_status(").expect("door stamp arm");
+        let reaper_stamp = tail[m..]
+            .find("true => record_exit_status(")
+            .expect("reaper stamp arm");
+        let door_stamp = tail[m..]
+            .find("false => record_exit_status(")
+            .expect("door stamp arm");
         let erase = tail[m..].find("*thread = None;").expect("the erase moved");
         assert!(
             reaper_stamp < erase && door_stamp < erase,
@@ -214,7 +220,10 @@ mod tests {
         );
         // First-terminal-wins is what makes the stamp safe.
         let rec = sched.find("pub fn record_exit_status(").unwrap();
-        let rec_end = sched[rec..].find("\n}\n").map(|e| rec + e).unwrap_or(sched.len());
+        let rec_end = sched[rec..]
+            .find("\n}\n")
+            .map(|e| rec + e)
+            .unwrap_or(sched.len());
         assert!(
             sched[rec..rec_end].contains("First-terminal-wins")
                 && sched[rec..rec_end].contains("return;"),
@@ -243,7 +252,9 @@ mod tests {
         let sc = read_anchor(SYSCALL);
         let record = sc.find("scheduler::record_pending_exit(").unwrap();
         let destroy = sc.find("destroy_cspace(").unwrap();
-        let commit = sc.find("scheduler::mark_dying_commit_pending_exit(").unwrap();
+        let commit = sc
+            .find("scheduler::mark_dying_commit_pending_exit(")
+            .unwrap();
         let status = sc.find("scheduler::record_exit_status(").unwrap();
         let block = sc.find("block_current(ThreadState::Inactive)").unwrap();
         assert!(
@@ -317,7 +328,9 @@ mod tests {
             .find("let due: [(usize, crate::mm::address::PhysAddr, u64, bool); 8] = {")
             .unwrap();
         let tail = &sched[sweep..];
-        let probe = tail.find("let incumbent = {").expect("incumbent probe gone");
+        let probe = tail
+            .find("let incumbent = {")
+            .expect("incumbent probe gone");
         assert!(
             tail[..probe].contains("for (idx, vspace, vspace_gen, committed) in due.iter()"),
             "committed is no longer read off the snapshot row"
@@ -337,7 +350,7 @@ mod tests {
     fn merged_truth_cells_bind() {
         let lib = read_anchor(LIB_RS);
         assert!(
-            lib.contains("\"recount:kernel_loc\" => \"161_091\"" /* Re-aim (merge-corr-ipc-fase3): live recount — verbatim-delivery consolidation */ /* Re-aim (ipc-fase2): needle re-derived — cell value is the bare live count */ /* Re-aim (w4-bzimage-consumer): +193 — vmx/vmxrun guest-PDPTR/CR0-write machinery */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */) /* Re-aim (merge-w2-sharedframe-d1+sregs): recount at merged tip */ /* Re-aim (w3-sharedframe-2mib): needle 160_265 -> 160_265 */,
+            lib.contains("\"recount:kernel_loc\" => \"161_421\", /* Re-aim (sweep-w16-census): kernel/src recount 161_249 -> 161_421 at sweep tip; 248 files / 645 unsafe / 141 asm */" /* Re-aim (merge-corr-ipc-fase3): live recount — verbatim-delivery consolidation */ /* Re-aim (ipc-fase2): needle re-derived — cell value is the bare live count */ /* Re-aim (w4-bzimage-consumer): +193 — vmx/vmxrun guest-PDPTR/CR0-write machinery */ /* Re-aim (corr-w3-sharedframe-2mib): +13 kernel/src LoC — F-W3SF2M-REV-1 split refusal + door doc re-aim */) /* Re-aim (merge-w2-sharedframe-d1+sregs): recount at merged tip */ /* Re-aim (w3-sharedframe-2mib): needle 160_265 -> 160_265 */,
             "central recount:kernel_loc drifted from 160_153"
         );
         assert!(
@@ -354,7 +367,7 @@ mod tests {
             // is now tested (`!= u64::MAX`) instead of swallowed -> 1253.
 
             read_anchor("kernel/tests/r01a-host/src/r_class_audit2.rs")
-                .contains("count_in(&SCOPE, \"u64::MAX\"), 1_387 /* Re-aim (merge-w13-guest-oom union): 1_364 -> 1_387 at fused tip (ipc-fase4 band + w13-self-ipi + w13-guest-oom legs) */ /* Re-aim (corr-exp-irq): +10 — row-88 band renumber + deferred-delivery leg */"), /* Re-aim (w4-bzimage-consumer): +19 — +17 loader sites + vmxrun PDPTE sentinel pair */ /* Re-aim (merge-w2-choreo-pool-headroom): +10 choreo pool/door MAX plumbing */
+                .contains("count_in(&SCOPE, \"u64::MAX\"), 1_387, /* Re-aim (sweep-w16-census): u64::MAX scope census confirmed 1_387 at sweep tip */"), /* Re-aim (w4-bzimage-consumer): +19 — +17 loader sites + vmxrun PDPTE sentinel pair */ /* Re-aim (merge-w2-choreo-pool-headroom): +10 choreo pool/door MAX plumbing */
             "u64::MAX census cell drifted from 1354 /* Re-aim (ipc-fase2): 1305 -> 1354 — +49 NB arms consts/markers */ /* Re-aim (merge-corr-w8-dma-bind-widen): +1 C4 — linux-init chain */ /* Re-aim (merge-w7-sf-dma-unbind): +1 dma-unbind refusal site */"
         );
         assert!(
@@ -417,8 +430,7 @@ mod tests {
             .find(|l| l.trim_start().starts_with("pub mod "))
             .expect("no pub mod in lib.rs");
         assert!(
-            last_mod.trim() == "pub mod r_class3_r3_rev1;"
-                || successor_admits(last_mod.trim()),
+            last_mod.trim() == "pub mod r_class3_r3_rev1;" || successor_admits(last_mod.trim()),
             "r_class3_r3_rev1 is not the lib.rs END decl"
         );
     }

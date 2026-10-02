@@ -40,19 +40,14 @@ mod tests {
     use crate::source_pins::{anchor_path, read_anchor};
     use crate::successor_admits;
 
-    const LOG: &str =
-        "kernel/logs/w9-native-halt-console/carrier-release.host-smp1-m512.log";
-    const LANE_PINS: &str =
-        "kernel/tests/r01a-host/src/r_w9_native_halt_console.rs";
-    const REV_PIN: &str =
-        "kernel/tests/r01a-host/src/r_rev_w9_native_halt_console.rs";
-    const LANE_SIDECAR: &str =
-        "kernel/logs/solo-integration/w9-native-halt-console.cmd.txt";
+    const LOG: &str = "kernel/logs/w9-native-halt-console/carrier-release.host-smp1-m512.log";
+    const LANE_PINS: &str = "kernel/tests/r01a-host/src/r_w9_native_halt_console.rs";
+    const REV_PIN: &str = "kernel/tests/r01a-host/src/r_rev_w9_native_halt_console.rs";
+    const LANE_SIDECAR: &str = "kernel/logs/solo-integration/w9-native-halt-console.cmd.txt";
     const REVIEW: &str = "docs/reviews/REVIEW_W9_NATIVE_HALT_CONSOLE.md";
     const LANE_DOC: &str = "docs/tracku/W9_NATIVE_HALT_CONSOLE.md";
     const CORR_DOC: &str = "docs/tracku/CORR_W9_NATIVE_HALT_CONSOLE.md";
-    const SIDECAR: &str =
-        "kernel/logs/solo-integration/corr-w9-native-halt-console.cmd.txt";
+    const SIDECAR: &str = "kernel/logs/solo-integration/corr-w9-native-halt-console.cmd.txt";
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
     const GITIGNORE: &str = ".gitignore";
     const LIB: &str = "kernel/tests/r01a-host/src/lib.rs";
@@ -120,9 +115,7 @@ mod tests {
     fn f2_attribution_claims_honest() {
         let sd = read_anchor(LANE_SIDECAR);
         assert!(
-            !sd.contains(
-                "(Plus the carried w7/w8 legs: exit_advances_rip whitelist,"
-            ),
+            !sd.contains("(Plus the carried w7/w8 legs: exit_advances_rip whitelist,"),
             "F-NHC-REV-2: sidecar still calls authored legs 'carried w7/w8'"
         );
         for needle in [
@@ -244,7 +237,10 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .count();
         assert_eq!(
-            rows, 576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */, /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* merged union 537 (integ 535 + w9 impl + rev END rows) +1 corr END row */
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */
+            /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* merged union 537 (integ 535 + w9 impl + rev END rows) +1 corr END row */
             "TRACK-U `| ` census drifted (+1: this lane's END row)"
         );
         let last_row = tracker
@@ -253,8 +249,7 @@ mod tests {
             .last()
             .expect("TRACK-U rows");
         assert!(
-            last_row.starts_with("| corr-w9-native-halt-console |")
-                || successor_admits(last_row),
+            last_row.starts_with("| corr-w9-native-halt-console |") || successor_admits(last_row),
             "TRACK-U END row drifted: {last_row}"
         );
     }
@@ -274,7 +269,10 @@ mod tests {
                 && corr_row.contains("REVIEW_W9_NATIVE_HALT_CONSOLE.md"),
             "corr END row names the branch + review doc"
         );
-        for row_label in ["| w9-native-halt-console |", "| rev-w9-native-halt-console |"] {
+        for row_label in [
+            "| w9-native-halt-console |",
+            "| rev-w9-native-halt-console |",
+        ] {
             let row = tracker
                 .lines()
                 .find(|l| l.starts_with(row_label))
@@ -299,8 +297,7 @@ mod tests {
             .last()
             .expect("lib.rs mod decls");
         assert!(
-            last_mod == "pub mod r_corr_w9_native_halt_console;"
-                || successor_admits(last_mod),
+            last_mod == "pub mod r_corr_w9_native_halt_console;" || successor_admits(last_mod),
             "lib.rs END decl drifted"
         );
         // R0_14 — every pinned figure re-derived against the tree.

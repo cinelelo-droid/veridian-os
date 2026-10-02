@@ -163,7 +163,8 @@ mod tests {
             crate::expected_count("init/src/loader.rs"),
             // Re-aim (corr-w13-virtio-rng): 4_865 -- w13-virtio-rng
             // appended loader arms.
-            4_874, /* Re-aim (merge-corr-w13-virtio-rng union): live recount of merged loader.rs -- guest-oom + rng comments = 4_874 */
+            4_949, /* Re-aim (sweep-w16-census): loader recount -> 4_949 */
+            /* Re-aim (merge-corr-w13-virtio-rng union): live recount of merged loader.rs -- guest-oom + rng comments = 4_874 */
             "the loader literal re-derives against the live census"
         );
         let sidecar = read_anchor(SIDECAR_LANE);

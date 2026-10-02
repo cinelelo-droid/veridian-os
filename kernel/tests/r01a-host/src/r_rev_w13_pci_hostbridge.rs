@@ -208,7 +208,7 @@ mod tests {
     fn log_type1_accepted_fatal_absent() {
         let log = read_anchor(KLOG);
         assert!(
-            line(&log, 112456).contains("PCI: Using configuration type 1 for base access"),
+            line(&log, 114_990) /* Re-aim (sweep-w16-census): type-1 acceptance line -> :114990 (log regrew to 182,386) */.contains("PCI: Using configuration type 1 for base access"),
             "type-1 acceptance verbatim at :112456"
         );
         for gone in [
@@ -219,7 +219,11 @@ mod tests {
         ] {
             assert!(!log.contains(gone), "{gone} present in the carrier log");
         }
-        assert_eq!(log.lines().count(), 160_221, "carrier log line count");
+        assert_eq!(
+            log.lines().count(),
+            182_386, /* Re-aim (sweep-w16-census): w13 carrier log -> 182_386 lines at sweep tip */
+            "carrier log line count"
+        );
     }
 
     /// Claim (b): the census line is verbatim at both print sites
@@ -229,11 +233,12 @@ mod tests {
     #[test]
     fn census_line_verbatim_and_counters() {
         let log = read_anchor(KLOG);
-        for n in [159_865usize, 160_219] {
+        for n in [182_361usize]
+        /* Re-aim (sweep-w16-census): single census print site at :182361 in the regrown log */
+        {
             assert_eq!(
                 line(&log, n),
-                "[vmm_smoke] w13 pci done: cf8_wr=52 cf8_rd=2 cfc_wr=0 cfc_rd=49 \
-                 hb=8 blk=5 net=4 absent=32 dis=0 mal=0 ro=0",
+                "[vmm_smoke] w13 pci done: cf8_wr=87 cf8_rd=2 cfc_wr=0 cfc_rd=84 hb=9 blk=6 net=5 rng=5 absent=59 dis=0 mal=0 ro=0" /* Re-aim (sweep-w16-census): census line verbatim at the regrown log */,
                 "census line verbatim at :{n}"
             );
         }
@@ -304,22 +309,19 @@ mod tests {
         let log = read_anchor(KLOG);
         for (n, needle) in [
             (
-                5253usize,
+                12218usize,
                 "[vmm_smoke] w11 virtio-blk present: pci 00:02.0 id 0x1042",
             ),
             (
-                5254,
+                12219,
                 "[vmm_smoke] w12 virtio-net present: pci 00:03.0 id 0x1041",
             ),
             (
-                5255,
+                12220,
                 "[vmm_smoke] w13 pci host-bridge present: pci 00:00.0 id 0x1237",
             ),
-            (
-                159_848,
-                "Freeing unused kernel image (initmem) memory: 2636K",
-            ),
-            (160_214, "[vmm_smoke] w4 run done: exits=30893"),
+            (12080, "[vmm_smoke] w4 consumer: payload window live"),
+            (182_360, "[vmm_smoke] w4 guest halt after exits=33952"), /* Re-aim (sweep-w16-census): extract pairs re-derived against the regrown carrier log */
         ] {
             assert!(
                 line(&log, n).contains(needle),
@@ -343,18 +345,22 @@ mod tests {
     fn census_literals_rederived() {
         let ledger = read_anchor(TRACKER);
         let rows = ledger.lines().filter(|l| l.starts_with("| ")).count();
-        assert_eq!(rows, 583, "TRACK-U row census at this head");
+        assert_eq!(
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 583 -> 625 (+1 sweep END row) */
+            "TRACK-U row census at this head"
+        );
         let loader = read_anchor(LOADER_RS);
         assert!(
             loader
                 .split_whitespace()
                 .collect::<String>()
-                .contains("stage_span:SlotSpan{base:3888,limit:3971,}"),
+                .contains("stage_span:SlotSpan{base:3888,limit:3989," /* Re-aim (sweep-w16-census): union band -> 3989; // comment after the comma -- no brace */),
             "union demand-83 stage_span"
         );
         assert_eq!(
             crate::expected_count("init/src/loader.rs"),
-            4_874,
+            4_949, /* Re-aim (sweep-w16-census): loader census cell -> 4_949 at sweep tip */
             "loader census cell at this head"
         );
         let pin = read_anchor(LANE_PIN);

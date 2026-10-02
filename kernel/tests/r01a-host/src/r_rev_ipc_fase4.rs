@@ -120,10 +120,7 @@ mod tests {
             .unwrap_or_else(|| panic!("anchor lost: {start_marker}"));
         let rest = &src[start..];
         let end = if end_marker.is_empty() {
-            rest[1..]
-                .find("fn ")
-                .map(|i| i + 1)
-                .unwrap_or(rest.len())
+            rest[1..].find("fn ").map(|i| i + 1).unwrap_or(rest.len())
         } else {
             rest.find(end_marker).unwrap_or(rest.len())
         };
@@ -414,9 +411,7 @@ mod tests {
             assert!(space.contains(anchor), "space.rs anchor lost: {anchor}");
         }
         let sched = flat(&read_anchor(SCHED));
-        let delete_at = sched
-            .find("fndelete_thread(")
-            .expect("delete_thread gone");
+        let delete_at = sched.find("fndelete_thread(").expect("delete_thread gone");
         assert!(
             sched[delete_at..(delete_at + 22000).min(sched.len())]
                 .contains("clear_bound_notification_for_thread"),
@@ -542,7 +537,11 @@ mod tests {
             assert!(model.contains(anchor), "model anchor lost: {anchor}");
         }
         let explore = flat(&read_anchor(EXPLORE));
-        for anchor in ["I9broken-bound-pairing", "I9dangling-bound-notif", "I9notified-without-word"] {
+        for anchor in [
+            "I9broken-bound-pairing",
+            "I9dangling-bound-notif",
+            "I9notified-without-word",
+        ] {
             assert!(explore.contains(anchor), "I9 check lost: {anchor}");
         }
         let loom = read_anchor(LOOM);
@@ -585,12 +584,11 @@ mod tests {
         );
 
         let ledger = read_anchor(TRACKER);
-        let rows = ledger
-            .lines()
-            .filter(|line| line.starts_with("| "))
-            .count();
+        let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 576, /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 564 -> 573 at fused tip */ /* Re-aim (rev-ipc-fase4): +1 this review's END row */
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 564 -> 573 at fused tip */ /* Re-aim (rev-ipc-fase4): +1 this review's END row */
             "TRACK-U `| ` census drifted"
         );
         let last_row = ledger
@@ -599,8 +597,7 @@ mod tests {
             .last()
             .expect("TRACK-U row");
         assert!(
-            last_row.starts_with("| ipc-fase4-rev |")
-                || successor_admits(last_row),
+            last_row.starts_with("| ipc-fase4-rev |") || successor_admits(last_row),
             "own row not at ledger END: {last_row}"
         );
         let lib = read_anchor(LIB);

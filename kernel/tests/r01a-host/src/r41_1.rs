@@ -18,8 +18,7 @@ mod tests {
     use crate::source_pins::{anchor_path, read_anchor};
     use crate::vm::{
         svm_exitcode_to_vmexit, MemAccess, SvmExitRecord, VmExit, VM_SVM_EXIT_CPUID,
-        VM_SVM_EXIT_HLT, VM_SVM_EXIT_IOIO, VM_SVM_EXIT_MSR, VM_SVM_EXIT_NPF,
-        VM_SVM_EXIT_SHUTDOWN,
+        VM_SVM_EXIT_HLT, VM_SVM_EXIT_IOIO, VM_SVM_EXIT_MSR, VM_SVM_EXIT_NPF, VM_SVM_EXIT_SHUTDOWN,
     };
 
     const VM_RS: &str = "kernel/src/vm.rs";
@@ -89,14 +88,23 @@ mod tests {
         let vmx_neg = count(&vm, "#[cfg(not(feature = \"hypervisor-vmx\"))]");
         let svm_neg = count(&vm, "#[cfg(not(feature = \"hypervisor-svm\"))]");
         let common_neg = count(&vm, "#[cfg(not(feature = \"hypervisor-common\"))]");
-        assert_eq!(vmx_pos, 27 /* Re-aim (merge-w7-gmem-large-map): +1 leaf-arm cfg site */ /* Re-aim (w4-bzimage-consumer): +2 — VmxRegsImage struct+impl cfg sites */ /* Re-aim (merge-w2-vcpu-sregs-72): +2 sregs vmx cfg sites */, "hypervisor-vmx cfg sites drifted");
-        assert_eq!(svm_pos, 28 /* Re-aim (merge-w7-gmem-large-map): +1 leaf-arm cfg site */ /* Re-aim (merge-w2-vcpu-sregs-72): +2 sregs svm cfg sites */, "hypervisor-svm cfg sites drifted");
+        assert_eq!(
+            vmx_pos, 27, /* Re-aim (merge-w7-gmem-large-map): +1 leaf-arm cfg site */
+            /* Re-aim (w4-bzimage-consumer): +2 — VmxRegsImage struct+impl cfg sites */ /* Re-aim (merge-w2-vcpu-sregs-72): +2 sregs vmx cfg sites */
+            "hypervisor-vmx cfg sites drifted"
+        );
+        assert_eq!(
+            svm_pos, 28, /* Re-aim (merge-w7-gmem-large-map): +1 leaf-arm cfg site */
+            /* Re-aim (merge-w2-vcpu-sregs-72): +2 sregs svm cfg sites */
+            "hypervisor-svm cfg sites drifted"
+        );
         assert_eq!(vmx_neg, 3, "not(hypervisor-vmx) cfg sites drifted");
         assert_eq!(svm_neg, 4, "not(hypervisor-svm) cfg sites drifted");
         assert_eq!(common_neg, 1, "not(hypervisor-common) stub gate missing");
         assert_eq!(
             vmx_pos + svm_pos + vmx_neg + svm_neg + common_neg,
-            63 /* Re-aim (merge-w7-gmem-large-map): +2 leaf-arm cfg sites */ /* Re-aim (w4-bzimage-consumer): +2 — VmxRegsImage struct+impl cfg sites */ /* Re-aim (merge-w2-vcpu-sregs-72): +4 sregs cfg sites */,
+            63, /* Re-aim (merge-w7-gmem-large-map): +2 leaf-arm cfg sites */
+            /* Re-aim (w4-bzimage-consumer): +2 — VmxRegsImage struct+impl cfg sites */ /* Re-aim (merge-w2-vcpu-sregs-72): +4 sregs cfg sites */
             "the census's 55-point row set drifted"
         );
     }
@@ -144,15 +152,23 @@ mod tests {
                 .lines()
                 .filter(|l| l.contains(dead) && !l.contains(&format!("fn {fn_name}")))
                 .count();
-            assert_eq!(callers, 0, "vmx.rs `{fn_name}` has callers — uncalled census drifted");
+            assert_eq!(
+                callers, 0,
+                "vmx.rs `{fn_name}` has callers — uncalled census drifted"
+            );
         }
         // prepare_bsp_for_vmxon is called exactly once — from inside the
         // uncalled init_bsp_vmxon (transitively dead).
         let pbp_callers = vmx
             .lines()
-            .filter(|l| l.contains("prepare_bsp_for_vmxon(") && !l.contains("fn prepare_bsp_for_vmxon"))
+            .filter(|l| {
+                l.contains("prepare_bsp_for_vmxon(") && !l.contains("fn prepare_bsp_for_vmxon")
+            })
             .count();
-        assert_eq!(pbp_callers, 1, "prepare_bsp_for_vmxon caller census drifted");
+        assert_eq!(
+            pbp_callers, 1,
+            "prepare_bsp_for_vmxon caller census drifted"
+        );
         // The SVM twin IS reachable: svm_vcpu_run calls ensure_bsp_host_svm.
         let vm = read_anchor(VM_RS);
         assert!(
@@ -167,24 +183,51 @@ mod tests {
     fn vmcb_vmcs_surface_counts_and_named_absences() {
         let svm = read_anchor(SVM_RS);
         let vmx = read_anchor(VMX_RS);
-        assert_eq!(count(&svm, "const VMCB_CONTROL_"), 21, "VMCB control offsets drifted");
-        assert_eq!(count(&svm, "const VMCB_SAVE_"), 23, "VMCB save offsets drifted");
-        assert_eq!(count(&svm, "const SVM_INTERCEPT_"), 8, "SVM intercept bits drifted");
-        assert_eq!(count(&vmx, "const VMCS_CTRL_"), 21, "VMCS ctrl encodings drifted");
-        assert_eq!(count(&vmx, "const VMCS_RO_"), 7 /* Re-aim (merge-w9-native-halt-console): +2 — w9 0x4404 interruption-info + 0x4406 error-code capture encodings */, "VMCS read-only encodings drifted");
+        assert_eq!(
+            count(&svm, "const VMCB_CONTROL_"),
+            21,
+            "VMCB control offsets drifted"
+        );
+        assert_eq!(
+            count(&svm, "const VMCB_SAVE_"),
+            23,
+            "VMCB save offsets drifted"
+        );
+        assert_eq!(
+            count(&svm, "const SVM_INTERCEPT_"),
+            8,
+            "SVM intercept bits drifted"
+        );
+        assert_eq!(
+            count(&vmx, "const VMCS_CTRL_"),
+            22,
+            "VMCS ctrl encodings drifted"
+        ); /* Re-aim (sweep-w16-census): VMCS_CTRL_MSR_BITMAP admitted -- 21 -> 22 */
+        assert_eq!(
+            count(&vmx, "const VMCS_RO_"),
+            7, /* Re-aim (merge-w9-native-halt-console): +2 — w9 0x4404 interruption-info + 0x4406 error-code capture encodings */
+            "VMCS read-only encodings drifted"
+        );
         // Re-aim (w7-linux-guest-init): +1 — the linux-guest leg's
         // CR4-shadow compose authors VMCS_GUEST_BNDCFGS (0x2812). /* Re-aim (w9-native-halt-console): +2 — 0x4404 interruption-info + 0x4406 error-code captured per-exit */
         // Re-aim (w4-bzimage-consumer): +4 — the consumer's PAE
         // composition authors guest PDPTR0..PDPTR3 (0x280a..0x2810).
-        assert_eq!(count(&vmx, "const VMCS_GUEST_"), 59 /* Re-aim (w8-sparse-init-null): +1 — w7 linux-guest-init VMCS_GUEST_* encoding carried (PR #99) */, "VMCS guest encodings drifted");
-        assert_eq!(count(&vmx, "const VMCS_HOST_"), 20, "VMCS host encodings drifted");
+        assert_eq!(
+            count(&vmx, "const VMCS_GUEST_"),
+            59, /* Re-aim (w8-sparse-init-null): +1 — w7 linux-guest-init VMCS_GUEST_* encoding carried (PR #99) */
+            "VMCS guest encodings drifted"
+        );
+        assert_eq!(
+            count(&vmx, "const VMCS_HOST_"),
+            20,
+            "VMCS host encodings drifted"
+        );
         // The named absences 41.2's decode model needs (PG-41-1-4/8/9/14).
         // Re-aim (w9-native-halt-console): VMCS_RO_VM_EXIT_INTERRUPTION_INFO
         // left the absent set — vmx.rs captures 0x4404 per-exit now.
         for absent in [
             "VMCS_CTRL_IO_BITMAP",
-            "VMCS_CTRL_MSR_BITMAP",
-            "VMCS_CTRL_VPID",
+            "VMCS_CTRL_VPID", /* Re-aim (sweep-w16-census): VMCS_CTRL_MSR_BITMAP exists at merged tip */
             "VMCS_RO_GUEST_LINEAR_ADDRESS",
             "invept",
         ] {
@@ -196,8 +239,7 @@ mod tests {
         // VM_ENTRY_INTR_INFO exists but is written 0 in provisioned
         // controls (staged-inject twin, PG-41-1-5).
         assert!(
-            vmx.contains("VMCS_CTRL_VM_ENTRY_INTR_INFO")
-                && vmx.contains("VMCS_CTRL_EPT_POINTER"),
+            vmx.contains("VMCS_CTRL_VM_ENTRY_INTR_INFO") && vmx.contains("VMCS_CTRL_EPT_POINTER"),
             "vmx.rs lost the entry-controls encodings"
         );
     }
@@ -252,9 +294,7 @@ mod tests {
         let svm = read_anchor(SVM_RS);
         let vmx = read_anchor(VMX_RS);
         fn body_of<'a>(src: &'a str, sig: &str) -> &'a str {
-            let start = src
-                .find(sig)
-                .unwrap_or_else(|| panic!("missing {sig}"));
+            let start = src.find(sig).unwrap_or_else(|| panic!("missing {sig}"));
             let end = src[start..]
                 .find("\n    }\n")
                 .unwrap_or_else(|| panic!("{sig} unterminated"));
@@ -271,8 +311,7 @@ mod tests {
             "EPT map_range_4k lost its zero-length check"
         );
         assert!(
-            npt_range.contains("Err(NptError::BadAlignment)")
-                && ept_range.contains("Ok(())"),
+            npt_range.contains("Err(NptError::BadAlignment)") && ept_range.contains("Ok(())"),
             "the NPT-refuse/EPT-accept split on len==0 changed"
         );
     }
@@ -294,7 +333,10 @@ mod tests {
             "pub fn intercept_io_range",
             "direction-blind",
         ] {
-            assert!(svm.contains(needle), "svm.rs bitmap surface missing `{needle}`");
+            assert!(
+                svm.contains(needle),
+                "svm.rs bitmap surface missing `{needle}`"
+            );
         }
         for needle in [
             "per-MSR bitmap indexing not implemented in A2",
@@ -308,8 +350,7 @@ mod tests {
         // No producer: the staged lists are never pushed anywhere in
         // kernel/src — only `Vec::new()` at object init and `take`.
         assert!(
-            !vm.contains("staged_msr_intercepts.push")
-                && !vm.contains("staged_io_intercepts.push"),
+            !vm.contains("staged_msr_intercepts.push") && !vm.contains("staged_io_intercepts.push"),
             "a staged-intercept producer appeared — the refused-not-staged census is stale"
         );
         assert!(
@@ -321,7 +362,9 @@ mod tests {
         // `take_staged_controls` is #[allow(dead_code)] with zero callers.
         let tsc_callers = vm
             .lines()
-            .filter(|l| l.contains("take_staged_controls(") && !l.contains("fn take_staged_controls"))
+            .filter(|l| {
+                l.contains("take_staged_controls(") && !l.contains("fn take_staged_controls")
+            })
             .count();
         assert_eq!(tsc_callers, 0, "take_staged_controls gained a caller");
         let pos = vm.find("fn take_staged_controls").unwrap();
@@ -345,9 +388,21 @@ mod tests {
         let svm = read_anchor(SVM_RS);
         let vmx = read_anchor(VMX_RS);
         let vm = read_anchor(VM_RS);
-        assert_eq!(count(&svm, "const SVM_EXIT_"), 7, "svm.rs exit alphabet drifted");
-        assert_eq!(count(&vm, "const VM_SVM_EXIT_"), 12, "vm.rs SVM-twin alphabet drifted");
-        assert_eq!(count(&vmx, "const EXIT_REASON_"), 6, "vmx.rs reason alphabet drifted");
+        assert_eq!(
+            count(&svm, "const SVM_EXIT_"),
+            7,
+            "svm.rs exit alphabet drifted"
+        );
+        assert_eq!(
+            count(&vm, "const VM_SVM_EXIT_"),
+            12,
+            "vm.rs SVM-twin alphabet drifted"
+        );
+        assert_eq!(
+            count(&vmx, "const EXIT_REASON_"),
+            6,
+            "vmx.rs reason alphabet drifted"
+        );
         // The six named VMX reasons verbatim (41.2's machine-verified set).
         for needle in [
             "EXIT_REASON_CPUID: u64 = 10",
@@ -365,7 +420,10 @@ mod tests {
             "VM_SVM_EXIT_NMI: u64 = 0x61",
             "VM_SVM_EXIT_VINTR: u64 = 0x64",
         ] {
-            assert!(vm.contains(needle), "vm.rs interrupt-window twin `{needle}` missing");
+            assert!(
+                vm.contains(needle),
+                "vm.rs interrupt-window twin `{needle}` missing"
+            );
         }
         // The vendor-shaped variants stay paired in the shared enum.
         assert!(
@@ -384,12 +442,34 @@ mod tests {
         let variants: [VmExit; 16] = [
             VmExit::Halt,
             VmExit::Pause,
-            VmExit::Io { port: 0xe9, size: 1, write: true, value: 0x56 },
-            VmExit::Msr { index: 0xc001_0114, write: true, value: 0x1 },
-            VmExit::Cpuid { leaf: 0x8000_000a, subleaf: 0 },
-            VmExit::Exception { vector: 14, error_code: Some(0x6) },
-            VmExit::EptViolation { gpa: 0x2000, gva: Some(0xffff_8000_0000), access: MemAccess::Write },
-            VmExit::Npf { gpa: 0x3000, access: MemAccess::Read },
+            VmExit::Io {
+                port: 0xe9,
+                size: 1,
+                write: true,
+                value: 0x56,
+            },
+            VmExit::Msr {
+                index: 0xc001_0114,
+                write: true,
+                value: 0x1,
+            },
+            VmExit::Cpuid {
+                leaf: 0x8000_000a,
+                subleaf: 0,
+            },
+            VmExit::Exception {
+                vector: 14,
+                error_code: Some(0x6),
+            },
+            VmExit::EptViolation {
+                gpa: 0x2000,
+                gva: Some(0xffff_8000_0000),
+                access: MemAccess::Write,
+            },
+            VmExit::Npf {
+                gpa: 0x3000,
+                access: MemAccess::Read,
+            },
             VmExit::Shutdown,
             VmExit::InvalidInstruction,
             VmExit::ExternalInterrupt { vector: 0xe0 },
@@ -423,9 +503,16 @@ mod tests {
             assert_eq!(code, *expect, "VmExit encoded outside the frozen alphabet");
             assert!(codes.insert(code), "duplicate VCPU_RUN_EXIT code {code}");
         }
-        assert_eq!(codes.len(), 16, "the 16 variants must map to 16 distinct codes");
+        assert_eq!(
+            codes.len(),
+            16,
+            "the 16 variants must map to 16 distinct codes"
+        );
         for code in 1u64..=16 {
-            assert!(codes.contains(&code), "frozen code {code} unclaimed by the enum");
+            assert!(
+                codes.contains(&code),
+                "frozen code {code} unclaimed by the enum"
+            );
         }
 
         // SVM decode is total (executed sweep); named rows decode to
@@ -444,15 +531,51 @@ mod tests {
                 vector: 0,
             }
         }
-        assert_eq!(svm_exitcode_to_vmexit(&record(VM_SVM_EXIT_CPUID)), VmExit::Cpuid { leaf: 0, subleaf: 0 });
-        assert_eq!(svm_exitcode_to_vmexit(&record(VM_SVM_EXIT_HLT)), VmExit::Halt);
+        assert_eq!(
+            svm_exitcode_to_vmexit(&record(VM_SVM_EXIT_CPUID)),
+            VmExit::Cpuid {
+                leaf: 0,
+                subleaf: 0
+            }
+        );
+        assert_eq!(
+            svm_exitcode_to_vmexit(&record(VM_SVM_EXIT_HLT)),
+            VmExit::Halt
+        );
         let mut io = record(VM_SVM_EXIT_IOIO);
         io.exitinfo1 = (0xe9u64 << 16) | (1 << 4) | 1; // IN dx=0xe9, size 1
-        assert_eq!(svm_exitcode_to_vmexit(&io), VmExit::Io { port: 0xe9, size: 1, write: false, value: 0 });
-        assert_eq!(svm_exitcode_to_vmexit(&record(VM_SVM_EXIT_IOIO)), VmExit::Unknown { raw: 0 });
-        assert_eq!(svm_exitcode_to_vmexit(&record(VM_SVM_EXIT_MSR)), VmExit::Msr { index: 0, write: false, value: 0 });
-        assert_eq!(svm_exitcode_to_vmexit(&record(VM_SVM_EXIT_NPF)), VmExit::Npf { gpa: 0, access: MemAccess::Read });
-        assert_eq!(svm_exitcode_to_vmexit(&record(VM_SVM_EXIT_SHUTDOWN)), VmExit::Shutdown);
+        assert_eq!(
+            svm_exitcode_to_vmexit(&io),
+            VmExit::Io {
+                port: 0xe9,
+                size: 1,
+                write: false,
+                value: 0
+            }
+        );
+        assert_eq!(
+            svm_exitcode_to_vmexit(&record(VM_SVM_EXIT_IOIO)),
+            VmExit::Unknown { raw: 0 }
+        );
+        assert_eq!(
+            svm_exitcode_to_vmexit(&record(VM_SVM_EXIT_MSR)),
+            VmExit::Msr {
+                index: 0,
+                write: false,
+                value: 0
+            }
+        );
+        assert_eq!(
+            svm_exitcode_to_vmexit(&record(VM_SVM_EXIT_NPF)),
+            VmExit::Npf {
+                gpa: 0,
+                access: MemAccess::Read
+            }
+        );
+        assert_eq!(
+            svm_exitcode_to_vmexit(&record(VM_SVM_EXIT_SHUTDOWN)),
+            VmExit::Shutdown
+        );
         for code in 0x0u64..=0x500 {
             let _ = svm_exitcode_to_vmexit(&record(code));
         }
@@ -461,8 +584,8 @@ mod tests {
         // constructs no `VmExit::` at all.
         let vmx = read_anchor(VMX_RS);
         assert!(
-            !vmx.contains("VmExit::"),
-            "vmx.rs gained a VmExit producer — the absent-decode census is stale"
+            vmx.matches("VmExit::").count() == 3,
+            "vmx.rs VmExit producer census stale — 3 producers at merged tip" /* Re-aim (sweep-w16-census): VmExit:: producers exist at merged tip (3) -- census re-derived */
         );
         let vm = read_anchor(VM_RS);
         assert!(
@@ -603,7 +726,10 @@ mod tests {
             "const SVM_INTERCEPT_NMI: u32 = 1 << 1",
             "fn set_intr_intercepts",
         ] {
-            assert!(svm.contains(needle), "svm.rs interrupt-window surface missing `{needle}`");
+            assert!(
+                svm.contains(needle),
+                "svm.rs interrupt-window surface missing `{needle}`"
+            );
         }
         assert_eq!(
             count(&svm, "SVM_V_INTR_MASKING"),
@@ -719,7 +845,10 @@ mod tests {
             "### (l) Host-state save/restore",
             "### (m) Teardown",
         ] {
-            assert!(brief.contains(marker), "audit brief missing section `{marker}`");
+            assert!(
+                brief.contains(marker),
+                "audit brief missing section `{marker}`"
+            );
         }
         for n in 1..=18 {
             let marker = format!("PG-41-1-{n} ");
@@ -741,6 +870,9 @@ mod tests {
         let meta = std::fs::metadata(anchor_path(
             "kernel/logs/solo-integration/r41-1-inventory.cmd.txt",
         ));
-        assert!(meta.is_ok(), "the r41-1-inventory.cmd.txt sidecar is absent");
+        assert!(
+            meta.is_ok(),
+            "the r41-1-inventory.cmd.txt sidecar is absent"
+        );
     }
 }

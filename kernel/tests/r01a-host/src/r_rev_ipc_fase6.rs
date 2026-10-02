@@ -561,7 +561,9 @@ mod tests {
         let ledger = read_anchor(TRACKER);
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 594, /* Re-aim (rev-ipc-fase6): +1 this review's END row */
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 594 -> 625 (+1 sweep END row) */
+            /* Re-aim (rev-ipc-fase6): +1 this review's END row */
             "TRACK-U `| ` census drifted"
         );
         let last_row = ledger

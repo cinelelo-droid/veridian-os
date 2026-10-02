@@ -114,7 +114,9 @@ mod tests {
         let door = read_anchor("pm/src/spawn_door.rs"); // Re-aim (pm-domain): init->pm move
         let at = door.find("fn band_dead_status").expect("probe gone");
         assert_eq!(
-            door[at..at + 1600].matches("tcb_exit_status(band.tcb_slot)").count(),
+            door[at..at + 1600]
+                .matches("tcb_exit_status(band.tcb_slot)")
+                .count(),
             2,
             "band_dead_status must consult the record on both legs"
         );
@@ -140,8 +142,7 @@ mod tests {
                 if p.is_dir() {
                     stack.push(p);
                 } else if p.extension().is_some_and(|x| x == "rs") {
-                    let t = String::from_utf8_lossy(&std::fs::read(&p).unwrap())
-                        .into_owned();
+                    let t = String::from_utf8_lossy(&std::fs::read(&p).unwrap()).into_owned();
                     let n = t.matches("record_exit_status(").count();
                     if n > 0 {
                         files_with += 1;
@@ -155,7 +156,8 @@ mod tests {
             "record_exit_status escaped the three enumerated files"
         );
         assert_eq!(total, 12, "record_exit_status site census drifted"); // Re-aim (class3-r3-corr): +1 reaper stamp
-        for (path, n) in [(SCHED, 9usize), (MOD_RS, 2usize), (IRQ, 1usize)] { // Re-aim (class3-r3-corr): scheduler 8 -> 9
+        for (path, n) in [(SCHED, 9usize), (MOD_RS, 2usize), (IRQ, 1usize)] {
+            // Re-aim (class3-r3-corr): scheduler 8 -> 9
             let t = read_anchor(path);
             assert_eq!(
                 t.matches("record_exit_status(").count(),
@@ -175,10 +177,8 @@ mod tests {
                 if p.is_dir() {
                     stack.push(p);
                 } else if p.extension().is_some_and(|x| x == "rs") {
-                    let t = String::from_utf8_lossy(&std::fs::read(&p).unwrap())
-                        .into_owned();
-                    let c: String =
-                        t.chars().filter(|ch| !ch.is_whitespace()).collect();
+                    let t = String::from_utf8_lossy(&std::fs::read(&p).unwrap()).into_owned();
+                    let c: String = t.chars().filter(|ch| !ch.is_whitespace()).collect();
                     killed += c.matches("EXIT_CLASS_KILLED<<32").count();
                     faulted += c.matches("EXIT_CLASS_FAULTED<<32").count();
                 }
@@ -256,7 +256,7 @@ mod tests {
     // ── bookkeeping ──────────────────────────────────────────────
 
     /// kernel/src recount unchanged — the fix is net-zero-LoC, so the
-   /// centralized recount cell still measures (248, cur, 638 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +4 unsafe fused onto integ 633 */ /* Re-aim (corr-w8-sparse-init-null): +3 unsafe at merged head — union vmx.rs EFER arm + carried legs; live recount *//* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs *//* Re-aim (ipc-fase1): +5 unsafe */ /* Re-aim (w7-linux-guest-init): +12 unsafe — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w6-sf-dma-program): unsafe delta absorbed by pinned needle */ /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */, 141 /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */) /* Re-aim (w4-bzimage-consumer): +11 unsafe — vmx/vmxrun */. /* Re-aim (merge-corr-w8-dma-bind-widen): +1 unsafe — linux-init vmx legs */
+    /// centralized recount cell still measures (248, cur, 638 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +4 unsafe fused onto integ 633 */ /* Re-aim (corr-w8-sparse-init-null): +3 unsafe at merged head — union vmx.rs EFER arm + carried legs; live recount *//* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs *//* Re-aim (ipc-fase1): +5 unsafe */ /* Re-aim (w7-linux-guest-init): +12 unsafe — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w6-sf-dma-program): unsafe delta absorbed by pinned needle */ /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */, 141 /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */) /* Re-aim (w4-bzimage-consumer): +11 unsafe — vmx/vmxrun */. /* Re-aim (merge-corr-w8-dma-bind-widen): +1 unsafe — linux-init vmx legs */
     #[test]
     fn recount_cells_unchanged() {
         let src = anchor_path(SRC_DIR);
@@ -277,9 +277,8 @@ mod tests {
             let text = std::fs::read(f).unwrap();
             loc += text.iter().filter(|b| **b == b'\n').count();
             for line in text.split(|b| *b == b'\n') {
-                let hay = |needle: &[u8]| -> bool {
-                    line.windows(needle.len()).any(|w| w == needle)
-                };
+                let hay =
+                    |needle: &[u8]| -> bool { line.windows(needle.len()).any(|w| w == needle) };
                 if hay(b"unsafe fn") || hay(b"unsafe {") || hay(b"unsafe impl") {
                     unsafe_n += 1;
                 }
@@ -295,7 +294,12 @@ mod tests {
             .unwrap();
         assert_eq!(
             (files.len(), loc, unsafe_n, asm_n),
-           (248, cur, 639 /* Re-aim (merge-w13-guest-oom union): 638 -> 639 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +4 unsafe fused onto integ 633 */ /* Re-aim (corr-w8-sparse-init-null): +3 unsafe at merged head — union vmx.rs EFER arm + carried legs; live recount *//* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs *//* Re-aim (ipc-fase1): +5 unsafe */ /* Re-aim (w7-linux-guest-init): +12 unsafe — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w6-sf-dma-program): unsafe delta absorbed by pinned needle */ /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */, 141 /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */) /* Re-aim (w4-bzimage-consumer): +11 unsafe — vmx/vmxrun */, /* Re-aim (merge-corr-w8-dma-bind-widen): +1 unsafe — linux-init vmx legs */ /* Re-aim (w9-native-halt-console): +4 unsafe — vmxrun unsafe vmwrite block */
+            (
+                248, cur, 645, /* Re-aim (sweep-w16-census): kernel/src unsafe 639 -> 645 */
+                /* Re-aim (merge-w13-guest-oom union): 638 -> 639 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +4 unsafe fused onto integ 633 */ /* Re-aim (corr-w8-sparse-init-null): +3 unsafe at merged head — union vmx.rs EFER arm + carried legs; live recount *//* Re-aim (ipc-fase1): +1 file — kernel/src/ipc/buffer.rs *//* Re-aim (ipc-fase1): +5 unsafe */ /* Re-aim (w7-linux-guest-init): +12 unsafe — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w6-sf-dma-program): unsafe delta absorbed by pinned needle */ /* Re-aim (merge-w4-bzimage-consumer): +3 unsafe +1 asm at merged tip */
+                141 /* Re-aim (merge-w4-bzimage-consumer): live recount at merged tip */
+            ), /* Re-aim (w4-bzimage-consumer): +11 unsafe — vmx/vmxrun */
+            /* Re-aim (merge-corr-w8-dma-bind-widen): +1 unsafe — linux-init vmx legs */ /* Re-aim (w9-native-halt-console): +4 unsafe — vmxrun unsafe vmwrite block */
             "kernel/src recount drifted — the corrective must be net-zero"
         );
     }
@@ -315,8 +319,7 @@ mod tests {
             .last()
             .unwrap();
         assert!(
-            last.trim() == "pub mod r_exit_status_r2_corr;"
-                || successor_admits(last.trim()),
+            last.trim() == "pub mod r_exit_status_r2_corr;" || successor_admits(last.trim()),
             "lib.rs END decl must be this lane or an admitted successor: {last:?}"
         );
     }
@@ -331,10 +334,7 @@ mod tests {
     #[test]
     fn ledger_row_and_sidecar_present() {
         let track = read_anchor(TRACK_U);
-        let rows: Vec<&str> = track
-            .lines()
-            .filter(|l| l.starts_with("| "))
-            .collect();
+        let rows: Vec<&str> = track.lines().filter(|l| l.starts_with("| ")).collect();
         let mine = rows
             .iter()
             .filter(|r| r.starts_with("| exit-status-r2-corr |"))
@@ -342,8 +342,7 @@ mod tests {
         assert_eq!(mine, 1, "exactly one exit-status-r2-corr ledger row");
         let last_row = rows.last().unwrap();
         assert!(
-            last_row.starts_with("| exit-status-r2-corr |")
-                || successor_admits(last_row),
+            last_row.starts_with("| exit-status-r2-corr |") || successor_admits(last_row),
             "lane row must sit at END or admit a successor"
         );
         let sidecar = anchor_path(SIDECAR);

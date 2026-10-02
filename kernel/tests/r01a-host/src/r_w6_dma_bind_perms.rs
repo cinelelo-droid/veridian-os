@@ -24,12 +24,12 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::cap::capability::{Capability, CapRights, CapType, ObjectHandle};
+    use crate::cap::capability::{CapRights, CapType, Capability, ObjectHandle};
     use crate::cap::cdt::CDT;
     use crate::cap::space::CapabilitySpace;
     use crate::mm::address::PhysAddr;
-    use crate::platform::device_tree::AuthorityGrantClass;
     use crate::mm::vmm;
+    use crate::platform::device_tree::AuthorityGrantClass;
     use crate::source_pins::{anchor_path, read_anchor};
     use crate::successor_admits;
     use crate::vm::{GmemBackendState, VmBackendState, VmmBackend, VmmError};
@@ -93,11 +93,7 @@ mod tests {
     /// Vm + vCPU + derived GuestMemory through the production cap path
     /// (r30_6 layout): authority 4, vm 5, vcpu 7, gmem 8. The VmHosting
     /// authority cap doubles as the `SYS_DMA_DOMAIN_CREATE` source.
-    fn model_vm_family(
-        space: &mut CapabilitySpace,
-        root: u64,
-        destination: u64,
-    ) -> (u64, u64) {
+    fn model_vm_family(space: &mut CapabilitySpace, root: u64, destination: u64) -> (u64, u64) {
         space
             .test_install_authority_cap(
                 crate::cnode_h(&*space, root),
@@ -149,14 +145,8 @@ mod tests {
     /// A second committed page (slot 2 at `GPA_BASE + 0x1000`) for
     /// tests that bind two windows into one domain — the claim ledger
     /// refuses overlapping iovas, so the windows need distinct gpa.
-    fn backed_gmem_second_page(
-        space: &mut CapabilitySpace,
-        root: u64,
-        gmem_cptr: u64,
-    ) -> u64 {
-        let frame_id = space
-            .test_create_frame(root, 3)
-            .expect("backing frame 2");
+    fn backed_gmem_second_page(space: &mut CapabilitySpace, root: u64, gmem_cptr: u64) -> u64 {
+        let frame_id = space.test_create_frame(root, 3).expect("backing frame 2");
         space
             .gmem_map(
                 crate::cnode_h(&*space, root),
@@ -293,11 +283,12 @@ mod tests {
     #[test]
     fn tracker_census() {
         let ledger = read_anchor(TRACKER);
-        let rows = ledger
-            .lines()
-            .filter(|line| line.starts_with("| "))
-            .count();
-        assert_eq!(rows, 576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (corr-w6-dma-bind-perms): +1 corr END row */ /* Re-aim (merge-w6-dma-bind-perms): +10 union END rows at corr tip */ /* Re-aim (w6-dma-bind-perms): +1 END row */, /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — fused lane END rows incl. corr-ipc-fase1 */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
+        assert_eq!(
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (corr-w6-dma-bind-perms): +1 corr END row */ /* Re-aim (merge-w6-dma-bind-perms): +10 union END rows at corr tip */ /* Re-aim (w6-dma-bind-perms): +1 END row */
+            /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (merge-corr-ipc-fase1): live recount at merged tip — fused lane END rows incl. corr-ipc-fase1 */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
             "TRACK-U `| ` census drifted (+1: this lane's END row)"
         );
         let last_row = ledger
@@ -305,9 +296,7 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .last()
             .expect("Track U row");
-        assert!(
-            last_row.starts_with("| w6-dma-bind-perms |") || successor_admits(last_row)
-        );
+        assert!(last_row.starts_with("| w6-dma-bind-perms |") || successor_admits(last_row));
     }
 
     /// (b) `bind_perms == 0` keeps the A-D1-3 semantics exactly: the
@@ -340,30 +329,55 @@ mod tests {
                 crate::syscall::FRAME_MAP_WRITE,
             )
             .expect("writable map");
-        assert!(space.dma_domain_object(dom_id).unwrap().mappings.iter().any(|m| {
-            m.iova == GPA_BASE && m.frame_ref == frame_id && m.perms == DMA_R | DMA_W
-        }));
+        assert!(space
+            .dma_domain_object(dom_id)
+            .unwrap()
+            .mappings
+            .iter()
+            .any(|m| {
+                m.iova == GPA_BASE && m.frame_ref == frame_id && m.perms == DMA_R | DMA_W
+            }));
 
         // A second window over the second page on the same domain,
         // non-writable install: the unrestricted ceiling still
         // plants R (distinct iovas — the ledger refuses overlap).
-        let (sf2_id, sf2_cptr) =
-            derived_window_at(&mut space, root, destination, gmem_cptr, 11, GPA_BASE + 0x1000);
+        let (sf2_id, sf2_cptr) = derived_window_at(
+            &mut space,
+            root,
+            destination,
+            gmem_cptr,
+            11,
+            GPA_BASE + 0x1000,
+        );
         space
             .sharedframe_dma_bind(root_h, sf2_cptr, dom_cptr, 0)
             .expect("bind 0");
         space
-            .sharedframe_map(root_h, sf2_cptr, PhysAddr::new(VSPACE_ROOT), USER_VA + 0x1000, 0, 0)
+            .sharedframe_map(
+                root_h,
+                sf2_cptr,
+                PhysAddr::new(VSPACE_ROOT),
+                USER_VA + 0x1000,
+                0,
+                0,
+            )
             .expect("read-only map");
         let domain = space.dma_domain_object(dom_id).unwrap();
         assert_eq!(domain.mappings.len(), 2);
         assert!(domain
             .mappings
             .iter()
-            .any(|m| m.iova == GPA_BASE + 0x1000
-                && m.frame_ref == frame2_id
-                && m.perms == DMA_R));
-        assert!(space.sharedframe_object(sf2_id).unwrap().installed().iter().flatten().next().unwrap().dma.is_some());
+            .any(|m| m.iova == GPA_BASE + 0x1000 && m.frame_ref == frame2_id && m.perms == DMA_R));
+        assert!(space
+            .sharedframe_object(sf2_id)
+            .unwrap()
+            .installed()
+            .iter()
+            .flatten()
+            .next()
+            .unwrap()
+            .dma
+            .is_some());
     }
 
     /// (b) A nonzero word narrows the planted row: R-ceiling on a
@@ -394,9 +408,12 @@ mod tests {
                 crate::syscall::FRAME_MAP_WRITE,
             )
             .expect("map");
-        assert!(space.dma_domain_object(dom_id).unwrap().mappings.iter().any(|m| {
-            m.iova == GPA_BASE && m.frame_ref == frame_id && m.perms == DMA_R
-        }));
+        assert!(space
+            .dma_domain_object(dom_id)
+            .unwrap()
+            .mappings
+            .iter()
+            .any(|m| { m.iova == GPA_BASE && m.frame_ref == frame_id && m.perms == DMA_R }));
         let sf = space.sharedframe_object(sf_id).unwrap();
         assert_eq!(sf.dma_bind_perms(), DMA_R);
         let dma = sf.installed().iter().flatten().next().unwrap().dma.unwrap();
@@ -418,9 +435,12 @@ mod tests {
                 crate::syscall::FRAME_MAP_WRITE,
             )
             .expect("map");
-        assert!(space.dma_domain_object(dom_id).unwrap().mappings.iter().any(|m| {
-            m.iova == GPA_BASE && m.frame_ref == frame_id && m.perms == DMA_W
-        }));
+        assert!(space
+            .dma_domain_object(dom_id)
+            .unwrap()
+            .mappings
+            .iter()
+            .any(|m| { m.iova == GPA_BASE && m.frame_ref == frame_id && m.perms == DMA_W }));
         assert_eq!(space.sharedframe_unmap(root_h, sf2_cptr).unwrap(), 1);
 
         // R ceiling over an R install -> still R (the ceiling never
@@ -432,9 +452,12 @@ mod tests {
         space
             .sharedframe_map(root_h, sf3_cptr, PhysAddr::new(VSPACE_ROOT), USER_VA, 0, 0)
             .expect("map");
-        assert!(space.dma_domain_object(dom_id).unwrap().mappings.iter().any(|m| {
-            m.iova == GPA_BASE && m.frame_ref == frame_id && m.perms == DMA_R
-        }));
+        assert!(space
+            .dma_domain_object(dom_id)
+            .unwrap()
+            .mappings
+            .iter()
+            .any(|m| { m.iova == GPA_BASE && m.frame_ref == frame_id && m.perms == DMA_R }));
     }
 
     /// (c) An install the ceiling empties refuses pre-commit —
@@ -501,7 +524,10 @@ mod tests {
             space.sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 1u64 << 5),
             Err(VmmError::InvalidArgument(_))
         ));
-        assert_eq!(space.sharedframe_object(sf_id).unwrap().dma_bind_perms(), DMA_R);
+        assert_eq!(
+            space.sharedframe_object(sf_id).unwrap().dma_bind_perms(),
+            DMA_R
+        );
     }
 
     /// (e) Same-domain re-bind operates on the effective mask
@@ -524,7 +550,10 @@ mod tests {
         space
             .sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0)
             .expect("bind 0");
-        assert_eq!(space.sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0), Ok(()));
+        assert_eq!(
+            space.sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0),
+            Ok(())
+        );
         assert_eq!(
             space.sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, (DMA_R | DMA_W) as u64),
             Ok(())
@@ -553,7 +582,10 @@ mod tests {
         ));
         // An identical effective mask is a no-op even under installs —
         // nothing needs re-stamping.
-        assert_eq!(space.sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0), Ok(()));
+        assert_eq!(
+            space.sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, 0),
+            Ok(())
+        );
         assert_eq!(space.sharedframe_unmap(root_h, sf_cptr).unwrap(), 1);
 
         // Strict subset narrows: unrestricted -> R re-stamps.
@@ -561,7 +593,10 @@ mod tests {
             space.sharedframe_dma_bind(root_h, sf_cptr, dom_cptr, DMA_R as u64),
             Ok(())
         );
-        assert_eq!(space.sharedframe_object(sf_id).unwrap().dma_bind_perms(), DMA_R);
+        assert_eq!(
+            space.sharedframe_object(sf_id).unwrap().dma_bind_perms(),
+            DMA_R
+        );
 
         // Widening refuses — including the implicit-widening bind(0)
         // — and so does the disjoint mask.
@@ -574,7 +609,10 @@ mod tests {
                 "re-bind to {bad:#x} must refuse"
             );
         }
-        assert_eq!(space.sharedframe_object(sf_id).unwrap().dma_bind_perms(), DMA_R);
+        assert_eq!(
+            space.sharedframe_object(sf_id).unwrap().dma_bind_perms(),
+            DMA_R
+        );
 
         // A different LIVE domain still refuses outright.
         assert!(matches!(
@@ -658,9 +696,7 @@ mod tests {
         // The domain-free sweep: quiesce then revoke the domain cap —
         // `free_dma_domain` drains the narrowed row and releases the
         // refcount, symmetric with the unmap/destroy legs.
-        space
-            .dma_domain_quiesce(root_h, dom_cptr)
-            .expect("quiesce");
+        space.dma_domain_quiesce(root_h, dom_cptr).expect("quiesce");
         space
             .test_revoke_cap(destination, 10)
             .expect("revoke domain cap");
@@ -697,13 +733,29 @@ mod tests {
                 crate::syscall::FRAME_MAP_WRITE,
             )
             .expect("map");
-        assert_eq!(space.sharedframe_protect(root_h, sf_cptr, GPA_BASE, 0).unwrap(), 1);
-        assert!(space.dma_domain_object(dom_id).unwrap().mappings.iter().any(|m| {
-            m.iova == GPA_BASE && m.frame_ref == frame_id && m.perms == DMA_R
-        }));
+        assert_eq!(
+            space
+                .sharedframe_protect(root_h, sf_cptr, GPA_BASE, 0)
+                .unwrap(),
+            1
+        );
+        assert!(space
+            .dma_domain_object(dom_id)
+            .unwrap()
+            .mappings
+            .iter()
+            .any(|m| { m.iova == GPA_BASE && m.frame_ref == frame_id && m.perms == DMA_R }));
         let sf = space.sharedframe_object(sf_id).unwrap();
         assert_eq!(
-            sf.installed().iter().flatten().next().unwrap().dma.unwrap().mapping.perms,
+            sf.installed()
+                .iter()
+                .flatten()
+                .next()
+                .unwrap()
+                .dma
+                .unwrap()
+                .mapping
+                .perms,
             DMA_R
         );
         assert_eq!(space.frame_object(frame_id).unwrap().dma_ref_count(), 1);
@@ -728,15 +780,31 @@ mod tests {
             )
             .expect("map");
         assert_eq!(space.frame_object(frame_id).unwrap().dma_ref_count(), 2);
-        assert_eq!(space.sharedframe_protect(root_h, sf2_cptr, GPA_BASE, 0).unwrap(), 1);
-        assert!(space.dma_domain_object(dom2_id).unwrap().mappings.is_empty());
+        assert_eq!(
+            space
+                .sharedframe_protect(root_h, sf2_cptr, GPA_BASE, 0)
+                .unwrap(),
+            1
+        );
+        assert!(space
+            .dma_domain_object(dom2_id)
+            .unwrap()
+            .mappings
+            .is_empty());
         assert_eq!(
             space.dma_domain_object(dom_id).unwrap().mappings.len(),
             1 // the first window's R row survives
         );
         assert_eq!(space.frame_object(frame_id).unwrap().dma_ref_count(), 1);
         let sf2 = space.sharedframe_object(sf2_id).unwrap();
-        assert!(sf2.installed().iter().flatten().next().unwrap().dma.is_none());
+        assert!(sf2
+            .installed()
+            .iter()
+            .flatten()
+            .next()
+            .unwrap()
+            .dma
+            .is_none());
     }
 
     /// (h) Source-shape pins: the row-79 register-map cell and
@@ -762,9 +830,9 @@ mod tests {
             );
         }
         let disp = flat(&read_anchor(MOD_RS));
-        assert!(disp.contains(
-            "space.sharedframe_dma_bind(caller_root,frame.rdi,frame.rsi,frame.rdx)"
-        ));
+        assert!(
+            disp.contains("space.sharedframe_dma_bind(caller_root,frame.rdi,frame.rsi,frame.rdx)")
+        );
         let space = flat(&read_anchor(SPACE_RS));
         for needle in [
             "dma_bind_perms:u8",
@@ -848,9 +916,7 @@ mod tests {
             .filter(|line| line.trim_start().starts_with("pub mod "))
             .last()
             .unwrap();
-        assert!(
-            last_mod == "pub mod r_w6_dma_bind_perms;" || successor_admits(last_mod)
-        );
+        assert!(last_mod == "pub mod r_w6_dma_bind_perms;" || successor_admits(last_mod));
         let sidecar = read_anchor(SIDECAR);
         for needle in ["BASE:", "BRANCH: impl/w6-dma-bind-perms", "GATES:"] {
             assert!(sidecar.contains(needle), "missing sidecar field {needle}");

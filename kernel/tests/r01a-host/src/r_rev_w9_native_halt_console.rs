@@ -41,16 +41,12 @@ mod tests {
     const VMX_RS: &str = "kernel/src/arch/x86_64/vmx.rs";
     const VMXRUN_RS: &str = "kernel/src/arch/x86_64/vmxrun.rs";
     const LEG_RS: &str = "vmm_smoke/src/linux_leg.rs";
-    const LOG: &str =
-        "kernel/logs/w9-native-halt-console/carrier-release.host-smp1-m512.log";
-    const LANE_PINS: &str =
-        "kernel/tests/r01a-host/src/r_w9_native_halt_console.rs";
-    const LANE_SIDECAR: &str =
-        "kernel/logs/solo-integration/w9-native-halt-console.cmd.txt";
+    const LOG: &str = "kernel/logs/w9-native-halt-console/carrier-release.host-smp1-m512.log";
+    const LANE_PINS: &str = "kernel/tests/r01a-host/src/r_w9_native_halt_console.rs";
+    const LANE_SIDECAR: &str = "kernel/logs/solo-integration/w9-native-halt-console.cmd.txt";
     const LANE_DOC: &str = "docs/tracku/W9_NATIVE_HALT_CONSOLE.md";
     const REVIEW_DOC: &str = "docs/reviews/REVIEW_W9_NATIVE_HALT_CONSOLE.md";
-    const SIDECAR: &str =
-        "kernel/logs/solo-integration/rev-w9-native-halt-console.cmd.txt";
+    const SIDECAR: &str = "kernel/logs/solo-integration/rev-w9-native-halt-console.cmd.txt";
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
     const GITIGNORE: &str = ".gitignore";
     const LIB_RS: &str = "kernel/tests/r01a-host/src/lib.rs";
@@ -96,7 +92,8 @@ mod tests {
         let run = read_anchor(VMXRUN_RS);
         for needle in [
             "staged.or(pending)",
-            "let ty = if vector == 2 { 2u64 } else if vector < 32 { 3 } else { 0 };" /* Re-aim (sweep-w13): inject arm now ty-encodes (NMI/HW-exc/ext-int) — valid bit kept */, "| (1u64 << 31),",
+            "let ty = if vector == 2 { 2u64 } else if vector < 32 { 3 } else { 0 };", /* Re-aim (sweep-w13): inject arm now ty-encodes (NMI/HW-exc/ext-int) — valid bit kept */
+            "| (1u64 << 31),",
             "vmx::vmwrite_field(0x4016, intr_info)",
             "interruption_info: Some(ctx.interruption_info)",
             "fn exit_advances_rip(basic_reason: u64) -> bool",
@@ -168,7 +165,10 @@ mod tests {
     #[test]
     fn rev_lane_pins_reference_absent_log() {
         let pins = read_anchor(LANE_PINS);
-        assert!(pins.contains(LOG), "lane pin module lost the LOG anchor name");
+        assert!(
+            pins.contains(LOG),
+            "lane pin module lost the LOG anchor name"
+        );
         assert!(
             anchor_path(LOG).exists(),
             "F-NHC-REV-1 unexpectedly closed — the log appeared; retire \
@@ -193,37 +193,36 @@ mod tests {
     #[test]
     fn rev_tracker_census_and_bookkeeping() {
         let ledger = read_anchor(TRACKER);
-        let rows = ledger
-            .lines()
-            .filter(|line| line.starts_with("| "))
-            .count();
+        let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */, /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-w9-native-halt-console): integ 532 + impl row + rev row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */
+            /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-w9-native-halt-console): integ 532 + impl row + rev row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
             "TRACK-U `| ` rows drifted"
         );
-        assert!(ledger.contains("| w9-native-halt-console |"), "impl row missing");
+        assert!(
+            ledger.contains("| w9-native-halt-console |"),
+            "impl row missing"
+        );
         assert!(
             ledger
                 .trim_end()
                 .lines()
                 .last()
-                .is_some_and(|l| l.starts_with("| rev-w9-native-halt-console |") || crate::successor_admits(l)),
+                .is_some_and(|l| l.starts_with("| rev-w9-native-halt-console |")
+                    || crate::successor_admits(l)),
             "rev lane END row missing"
         );
         assert!(successor_admits("pub mod r_rev_w9_native_halt_console;"));
         assert!(successor_admits("| rev-w9-native-halt-console |"));
         let lib = read_anchor(LIB_RS);
         assert!(
-            lib.trim_end().ends_with("pub mod r_rev_w9_native_halt_console;") || lib.trim_end().ends_with("pub mod r_corr_w9_native_halt_console;") || lib.trim_end().ends_with("pub mod r_rev_ipc_fase2;") || lib.trim_end().ends_with("pub mod r_corr_ipc_fase2;") || lib.trim_end().ends_with("pub mod r_w11_hpet_ioapic;") || lib.trim_end().ends_with("pub mod r_rev_w11_hpet_ioapic;") || lib.trim_end().ends_with("pub mod r_corr_w11_hpet_ioapic;") || lib.trim_end().ends_with("pub mod r_w11_virtio_blk;") || lib.trim_end().ends_with("pub mod r_rev_w11_virtio_blk;") || lib.trim_end().ends_with("pub mod r_corr_w11_virtio_blk;") || lib.trim_end().ends_with("pub mod r_ipc_fase3;") || lib.trim_end().ends_with("pub mod r_rev_ipc_fase3;") || lib.trim_end().ends_with("pub mod r_corr_ipc_fase3;") || lib.trim_end().ends_with("pub mod r_w12_pit_rtc;") || lib.trim_end().ends_with("pub mod r_w12_pit_rtc_rev1;") || lib.trim_end().ends_with("pub mod r_corr_w12_pit_rtc;") || lib.trim_end().ends_with("pub mod r_w12_virtio_net;") || lib.trim_end().ends_with("pub mod r_rev_w12_virtio_net;") || lib.trim_end().ends_with("pub mod r_corr_w12_virtio_net;") || lib.trim_end().ends_with("pub mod r_w10_guest_tick;") || lib.trim_end().ends_with("pub mod r_rev_w10_guest_tick;") || lib.trim_end().ends_with("pub mod r_corr_w10_guest_tick;") || lib.trim_end().ends_with("pub mod r_w13_pic_8259;") || lib.trim_end().ends_with("pub mod r_rev_w13_pic_8259;") || lib.trim_end().ends_with("pub mod r_corr_w13_pic_8259;") || lib.trim_end().ends_with("pub mod r_w13_guest_oom;") /* Re-aim (w13-guest-oom): lane decl is the END row */ /* Re-aim (sweep-w13): w10-guest-tick + w13-pic-8259 chain decls admit */ /* Re-aim (merge-sweep-w12): w12 chain decls admit (pit-rtc + virtio-net) */ /* Re-aim (merge-corr-ipc-fase3): ipc-fase3 chain decls admit */ /* Re-aim (merge-corr-w11-virtio-blk): vblk chain decls admit */ /* Re-aim (merge-corr-w11-hpet-ioapic): hpet chain decls admit */ /* Re-aim (merge-corr-ipc-fase2): ipc-fase2 chain decls admit */,
+            lib.trim_end().ends_with("pub mod r_rev_w9_native_halt_console;") || lib.trim_end().ends_with("pub mod r_corr_w9_native_halt_console;") || lib.trim_end().ends_with("pub mod r_rev_ipc_fase2;") || lib.trim_end().ends_with("pub mod r_corr_ipc_fase2;") || lib.trim_end().ends_with("pub mod r_w11_hpet_ioapic;") || lib.trim_end().ends_with("pub mod r_rev_w11_hpet_ioapic;") || lib.trim_end().ends_with("pub mod r_corr_w11_hpet_ioapic;") || lib.trim_end().ends_with("pub mod r_w11_virtio_blk;") || lib.trim_end().ends_with("pub mod r_rev_w11_virtio_blk;") || lib.trim_end().ends_with("pub mod r_corr_w11_virtio_blk;") || lib.trim_end().ends_with("pub mod r_ipc_fase3;") || lib.trim_end().ends_with("pub mod r_rev_ipc_fase3;") || lib.trim_end().ends_with("pub mod r_corr_ipc_fase3;") || lib.trim_end().ends_with("pub mod r_w12_pit_rtc;") || lib.trim_end().ends_with("pub mod r_w12_pit_rtc_rev1;") || lib.trim_end().ends_with("pub mod r_corr_w12_pit_rtc;") || lib.trim_end().ends_with("pub mod r_w12_virtio_net;") || lib.trim_end().ends_with("pub mod r_rev_w12_virtio_net;") || lib.trim_end().ends_with("pub mod r_corr_w12_virtio_net;") || lib.trim_end().ends_with("pub mod r_w10_guest_tick;") || lib.trim_end().ends_with("pub mod r_rev_w10_guest_tick;") || lib.trim_end().ends_with("pub mod r_corr_w10_guest_tick;") || lib.trim_end().ends_with("pub mod r_w13_pic_8259;") || lib.trim_end().ends_with("pub mod r_rev_w13_pic_8259;") || lib.trim_end().ends_with("pub mod r_corr_w13_pic_8259;") || lib.trim_end().ends_with("pub mod r_w13_guest_oom;") /* Re-aim (w13-guest-oom): lane decl is the END row */ /* Re-aim (sweep-w13): w10-guest-tick + w13-pic-8259 chain decls admit */ /* Re-aim (merge-sweep-w12): w12 chain decls admit (pit-rtc + virtio-net) */ /* Re-aim (merge-corr-ipc-fase3): ipc-fase3 chain decls admit */ /* Re-aim (merge-corr-w11-virtio-blk): vblk chain decls admit */ /* Re-aim (merge-corr-w11-hpet-ioapic): hpet chain decls admit */ /* Re-aim (merge-corr-ipc-fase2): ipc-fase2 chain decls admit */ || lib.trim_end().ends_with("pub mod r_sweep_w16_census;") /* Re-aim (sweep-w16-census): this lane's END decl admitted */ || lib.trim_end().ends_with("pub mod r_sweep_w16_census;"), /* Re-aim (sweep-w16-census): this lane's END decl admitted */
             "rev decl must be the lib.rs END row"
         );
         let sd = read_anchor(SIDECAR);
-        for needle in [
-            "BASE:",
-            "rev/w9-native-halt-console",
-            "GATES",
-            "REVISE",
-        ] {
+        for needle in ["BASE:", "rev/w9-native-halt-console", "GATES", "REVISE"] {
             assert!(sd.contains(needle), "rev sidecar missing {needle}");
         }
         let doc = read_anchor(REVIEW_DOC);
@@ -278,9 +277,7 @@ mod tests {
     fn defect_m_nhc_rev2_attribution_claims_honest() {
         let sd = read_anchor(LANE_SIDECAR);
         assert!(
-            !sd.contains(
-                "(Plus the carried w7/w8 legs: exit_advances_rip whitelist,"
-            ),
+            !sd.contains("(Plus the carried w7/w8 legs: exit_advances_rip whitelist,"),
             "F-NHC-REV-2: sidecar still calls authored legs 'carried w7/w8'"
         );
         let doc = read_anchor(LANE_DOC);

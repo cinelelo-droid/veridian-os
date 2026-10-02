@@ -64,7 +64,9 @@ mod tests {
             }
         }
         for iter in 1..=3 {
-            let log = read_anchor(&format!("kernel/logs/tcg-dma-unmap/r38-2-pttcg.r{iter}.log"));
+            let log = read_anchor(&format!(
+                "kernel/logs/tcg-dma-unmap/r38-2-pttcg.r{iter}.log"
+            ));
             assert!(
                 log.contains("[init-choreo] FATAL: doorbell retype failed"),
                 "iter{iter}: wedge FATAL not in the committed serial"
@@ -100,7 +102,9 @@ mod tests {
             frame_decls, 1,
             "the reserve pool leaked to another domain ({frame_decls} decls)"
         );
-        let shared_decls = loader.matches("untyped_source: CPTR_BOOTSTRAP_UNTYPED").count();
+        let shared_decls = loader
+            .matches("untyped_source: CPTR_BOOTSTRAP_UNTYPED")
+            .count();
         assert_eq!(
             shared_decls, 9,
             "a non-choreo domain left the shared pool ({shared_decls} decls, want 9)"
@@ -125,7 +129,10 @@ mod tests {
             "retype_notification_from(spec.untyped_source,sync.init_i2d_slot)",
             "retype_notification_from(spec.untyped_source,sync.init_d2i_slot)",
         ] {
-            assert!(spawn_flat.contains(needle), "spawn retype left the spec pool: {needle}");
+            assert!(
+                spawn_flat.contains(needle),
+                "spawn retype left the spec pool: {needle}"
+            );
         }
         // The grant mint draws the same pool — the in-domain flood and
         // the spawn share exactly one budget.
@@ -151,7 +158,8 @@ mod tests {
         // The pool itself is the frozen slot-23 reserve — unchanged.
         let layout = read_anchor(SLOT_LAYOUT);
         assert!(layout.contains("BOOTSTRAP_ROOT_FRAME_UNTYPED_SLOT: u64 = 23"));
-        assert!(layout.contains("BOOTCHECK_FRAME_UNTYPED_SLOT: u64 = BOOTSTRAP_ROOT_FRAME_UNTYPED_SLOT"));
+        assert!(layout
+            .contains("BOOTCHECK_FRAME_UNTYPED_SLOT: u64 = BOOTSTRAP_ROOT_FRAME_UNTYPED_SLOT"));
         let runtime = read_anchor(RUNTIME);
         assert!(runtime.contains("CPTR_FRAME_UNTYPED: u64 = veridian_shared::slot_layout::BOOTSTRAP_ROOT_FRAME_UNTYPED_SLOT"));
     }
@@ -179,9 +187,7 @@ mod tests {
     #[test]
     fn downstream_wedge_repair_pins() {
         let bc_main = read_anchor("bootcheck/src/main.rs");
-        let cp = bc_main
-            .find("fn cap_present(")
-            .expect("cap_present gone");
+        let cp = bc_main.find("fn cap_present(").expect("cap_present gone");
         let body = &bc_main[cp..cp + 900];
         assert!(
             body.contains("cnode_revoke(BOOTCHECK_PROBE_SCRATCH_SLOT)"),
@@ -221,17 +227,24 @@ mod tests {
         // The bootcheck side keeps verbatim verb sites through the
         // same-named RPC shims — only their bodies route over IPC.
         let choreo = read_anchor("bootcheck/src/choreo.rs");
-        let shim = choreo
-            .find("fn device_claim(")
-            .expect("claim shim gone");
+        let shim = choreo.find("fn device_claim(").expect("claim shim gone");
         let shbody = flat(&choreo[shim..(shim + 1_200).min(choreo.len())]);
-        assert!(shbody.contains("choreo_rpc(CHOREO_RPC_OP_CLAIM"), "claim shim bypasses the RPC door");
+        assert!(
+            shbody.contains("choreo_rpc(CHOREO_RPC_OP_CLAIM"),
+            "claim shim bypasses the RPC door"
+        );
         let rv = choreo
             .find("fn cnode_revoke(slot: u64) -> u64")
             .expect("revoke shim gone");
         let rvbody = flat(&choreo[rv..(rv + 700).min(choreo.len())]);
-        assert!(rvbody.contains("sys_cnode_revoke(slot)"), "drain revokes left the local syscall");
-        assert!(rvbody.contains("choreo_rpc(CHOREO_RPC_OP_REVOKE"), "anchor revokes no longer reach init");
+        assert!(
+            rvbody.contains("sys_cnode_revoke(slot)"),
+            "drain revokes left the local syscall"
+        );
+        assert!(
+            rvbody.contains("choreo_rpc(CHOREO_RPC_OP_REVOKE"),
+            "anchor revokes no longer reach init"
+        );
     }
 
     /// The FATAL arms stay armed — the reserve pool is headroom, not a
@@ -319,16 +332,23 @@ mod tests {
             .filter(|line| line.starts_with("| "))
             .last()
             .unwrap();
-        assert!(
-            last_row.starts_with("| w2-choreo-pool-headroom |") || successor_admits(last_row)
-        );
+        assert!(last_row.starts_with("| w2-choreo-pool-headroom |") || successor_admits(last_row));
         let own_row = ledger
             .lines()
             .find(|line| line.starts_with("| w2-choreo-pool-headroom |"))
             .expect("lane row missing");
         assert!(own_row.contains("feat/w2-choreo-pool-headroom"));
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
-       assert_eq!(rows, 576 /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (corr-w2-choreo-pool-headroom): +1 corr END row */ /* +1 — this lane's END row */, "TRACK-U row census drifted"); /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
+        assert_eq!(
+            rows,
+            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */ /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): unioned END rows + corr — live recount */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (merge-w4-bzimage-consumer): +3 bzimage END rows */ /* Re-aim (corr-w2-choreo-pool-headroom): +1 corr END row */ /* +1 — this lane's END row */
+            "TRACK-U row census drifted"
+        ); /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */
+        /* Re-aim (ipc-fase1): +1 ipc-fase1 END row */
+        /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */
+        /* Re-aim (w9-native-halt-console): +1 — this lane's END row */
+        /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
         // The pin mod is admitted in MODS, the row label in ROWS.
         assert!(successor_admits("pub mod r_w2_choreo_pool_headroom;"));
         assert!(successor_admits("| w2-choreo-pool-headroom |"));
