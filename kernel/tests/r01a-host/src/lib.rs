@@ -11467,6 +11467,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_merge13", /* Re-aim (audit-merge-13): this lane's mod admitted sorted */
         "r_audit_merge13_w1", /* Re-aim (audit-merge-13-w1): this lane's mod admitted sorted */
         "r_audit_merge14", /* Re-aim (audit-merge-14): this lane's mod admitted sorted */
+        "r_audit_merge14_w1", /* Re-aim (audit-merge-14-w1): this lane's mod admitted sorted */
         "r_audit_pmint", /* Re-aim (audit-pm-internals): this lane's mod admitted sorted */
         "r_audit_registry2", /* Re-aim (audit-registry-2): this lane's mod admitted sorted */
         "r_audit_shellsurf", /* Re-aim (audit-shell-surface): this lane's mod admitted sorted */
@@ -12318,6 +12319,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-merge-13 |", /* Re-aim (audit-merge-13): this lane's row admitted sorted */
         "| audit-merge-13-w1 |", /* Re-aim (audit-merge-13-w1): this lane's row admitted sorted */
         "| audit-merge-14 |", /* Re-aim (audit-merge-14): this lane's row admitted sorted */
+        "| audit-merge-14-w1 |", /* Re-aim (audit-merge-14-w1): this lane's row admitted sorted */
         "| audit-mm-1 |",
         "| audit-pci-1 |",
         "| audit-pm-internals |", /* Re-aim (audit-pm-internals): this lane's ledger row admitted sorted */
@@ -17512,3 +17514,25 @@ pub mod r_corr_w15_blk_mount;
 // successor_admits hatch. /* Re-aim (corr-w15-net-bind):
 // this lane's END decl */
 pub mod r_corr_w15_net_bind;
+
+
+// `r_audit_merge14_w1` -- lane audit-merge-14 (wave1 line,
+// `audit/merge-14`): the first-parent merge-fidelity audit over
+// `220ecf982..f252f4e15` -- 19 merges + 3 heals on
+// wave1/integration. Verdict **0c/0M/4m/3n**: zero file drops,
+// zero dropped rows/decls/admits at any merge; the window opens by
+// healing F-AM13-1 (E0428 dup END decls, `3119e1262`) and F-AM13-2
+// (`SYS_ERR_IPC_WOULD_BLOCK` restored, `ad7ff56fa`). Findings:
+// F-AM14-1 (m) `dd2c2d6bc` union-spliced the `| audit-merge-13-w1 |`
+// row at its own `|||||||` literal + dropped the w14-console-echo
+// row line (restored `4812a6eee`; splice unhealed); F-AM14-2 (m)
+// `ab436d34f` committed a 4-line diff3 block in linux_leg.rs
+// (healed `5b30bafb3`); F-AM14-3 (m) same merge committed a 3-arm
+// `init/src/loader.rs =>` census dup (healed `892c9e006`);
+// F-AM14-4 (m) `fe8a76349` kept 3 stale TRACK-U rows over corr-healed
+// copies (unhealed). Report docs/audits/AUDIT-MERGE-14-W1.md; sidecar
+// kernel/logs/solo-integration/audit-merge-14-w1.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (audit-merge-14-w1):
+// this lane's END decl */
+pub mod r_audit_merge14_w1;

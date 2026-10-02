@@ -1,0 +1,91 @@
+TIMESTAMP: 2026-10-02T09:20:00Z
+BASE: f252f4e15 (origin/wave1/integration tip; audit/merge-14 branched here)
+BRANCH: audit/merge-14 (wave1 line; artifacts w1-suffixed vs parion audit-merge-14)
+VERDICT: 0c/0M/4m/3n
+WINDOW: 220ecf982..f252f4e15 first-parent -- 19 merges (6d89fdd6f,
+  930fc2734, dd2c2d6bc, 4812a6eee, eb9f5f5be, 0f0a38b0b, 8ae09eb31,
+  ab436d34f, 405061eb5, fe8a76349, 892c9e006, a71f59866, f59a464cb,
+  ae7c86b8b, 52d048e41, feb368c1c, c74681720, e2937ff88, f252f4e15)
+  + 3 heals (3119e1262, ad7ff56fa, 5b30bafb3)
+SCOPE: docs/audits/AUDIT-MERGE-14-W1.md +
+  kernel/tests/r01a-host/src/r_audit_merge14_w1.rs + lib.rs admits
+  (MODS/ROWS sorted inserts + END decl, Re-aim (audit-merge-14-w1) x3)
+  + TRACK-U-NATIVE-USERLAND.md +1 END row (| audit-merge-14-w1 |)
+  + this sidecar. Zero bytes to kernel/src, shared/, vmm_smoke, init/.
+
+GATES:
+
+# Gate 1 -- serial suite (r01a-host --lib, filtered to this lane's module)
+#
+#   cd /tmp && RUST_MIN_STACK=16777216 \
+#     R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-audit-merge-14 \
+#     cargo test --manifest-path \
+#     /home/ubuntu/repos/veridian-os-audit-merge-14/kernel/tests/r01a-host/Cargo.toml \
+#     --lib r_audit_merge14_w1::
+#
+#   RUNS AT TIP -- the F-AM13-1 E0428 was healed integrator-side at
+#   3119e1262 (window head), so the crate compiles at every commit
+#   in this window. Verbatim tail:
+#
+#   running 6 tests
+#   test r_audit_merge14_w1::tests::merge_survival_table ... ok
+#   test r_audit_merge14_w1::tests::window_lanes_admitted ... ok
+#   test r_audit_merge14_w1::tests::merge_unions_verified ... ok
+#   test r_audit_merge14_w1::tests::lane_bookkeeping ... ok
+#   test r_audit_merge14_w1::tests::defect_m_am14_1_spliced_row ... FAILED
+#     (EXPECTED-RED: asserts the audit-merge-13-w1 row carries no
+#     w14-console-echo text + ends on its own n-AM13-3 tail; the live
+#     row is dd2c2d6bc's 5335-char splice. Flips green on the
+#     integrator's row-repair heal.)
+#   test r_audit_merge14_w1::tests::defect_m_am14_4_stale_rows_kept ... FAILED
+#     (EXPECTED-RED: asserts the w15-init-runs impl/rev rows carry the
+#     corr-healed literal sets (0x4B_8000 / 0x7ffdcebf / scoped
+#     "pre-rebase ASLR draw"); live rows are fe8a76349's stale P1
+#     survivors. Flips green on the integrator's survivor-choice heal.)
+#   test result: 4 passed; 2 failed (both EXPECTED-RED); 8764 filtered out
+#
+# Gate 2 -- abi-freeze
+#
+#   bash tools/check-abi-freeze.sh
+#   PASS (bound proof @ c6a079d557d3) (amendment-backed drift): 18 drifted row(s) covered by 2 new marker(s)
+#   PASS: no manifest-touching commits since latest gated manifest commit c6a079d557d3 -- provenance walk empty
+#   PASS: frozen surface identical to committed manifest (regen provenance verified)
+#
+# Gate 3 -- vmm_smoke compile check
+#
+#   cargo check -p vmm_smoke --target x86_64-unknown-none
+#   Finished `dev` profile [unoptimized + debuginfo] target(s) in 14.93s
+#
+# Gate 4 -- rustfmt (own file only)
+#
+#   rustfmt +nightly-2026-09-02 --edition 2021 \
+#     kernel/tests/r01a-host/src/r_audit_merge14_w1.rs
+#   exit 0, clean
+#
+# Live recounts bound by the pins:
+#   wc -l init/src/loader.rs = 4949  (== expected_count arm 4_949)
+#   grep -c "^| " TRACK-U-NATIVE-USERLAND.md = 622  (601 + 21 - 1 + 1)
+#   stage_span {base: 3888, limit: 3989} live at init/src/loader.rs
+#   init/src census recount = 7_060; users census = 116 (115 + this pin)
+
+EXPECTED-RED (integrator-owned):
+#   defect_m_am14_1_spliced_row -- F-AM14-1 (m): dd2c2d6bc union-spliced
+#     the audit-merge-13-w1 TRACK-U row mid-line at its own 7-pipe
+#     screened-class literal (byte 2281), grafting the w14-console-echo
+#     row body; heal = restore the row's healthy 4055-char tail (the
+#     corr lane's fused copy at 69c52973 carries it verbatim).
+#   defect_m_am14_4_stale_rows_kept -- F-AM14-4 (m): fe8a76349
+#     label-dedup kept 3 stale P1 rows over P2 corr-healed copies
+#     (spliced audit-merge-13-w1 row; w15-init-runs impl row stale
+#     0x4B_6000 band + 0x7ffe65d0 ASLR literals vs healed 0x4B_8000 +
+#     0x7ffdcebf; w15-init-runs-rev row stale re-quoted literals vs
+#     scoped "pre-rebase ASLR draw" phrasing); heal = restore the
+#     corr-side healed texts on all three rows.
+#   Sibling-census drift classes owned by integrator convention
+#     (carried faithfully, not chase-healed): users 115->116 (this
+#     lane's pin joins central-table helpers; sibling
+#     assert_eq!(users, N) literals at 109/114 left integrator-owned),
+#     TRACK-U rows 621->622, init/src recount 7_060,
+#     recount:kernel_loc live cell 161_249 vs tip blob recount 161_423
+#     (+174 over window; per-lane frozen-cell basis, n-AM14-2), stale
+#     lane-side row-add claim literals inside carried rows (n-AM14-1).
