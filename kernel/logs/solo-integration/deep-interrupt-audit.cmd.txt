@@ -11,6 +11,7 @@ COMMITS: deep-interrupt-audit: pin merged delivery counterexamples
          deep-interrupt-audit: pin reboot epoch contamination
          deep-interrupt-audit: refresh gates after review union
          deep-interrupt-audit: retain sibling bookkeeping heal
+         deep-interrupt-audit: record final clippy comparison
 VERDICT: REVISE -- 0C / 4M / 2m / 4n
 SCOPE: merged guest interrupt state machine, not a per-lane review.
        kernel/src/vm.rs + arch/x86_64/vmxrun.rs + cap/space.rs;
@@ -46,7 +47,7 @@ FINAL GATES
   cargo check -p vmm_smoke --target x86_64-unknown-none: exit 0.
   cargo check -p veridian-kernel --target x86_64-unknown-none: exit 0.
   cargo clippy --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --tests:
-    base and HEAD both fail with the same 6 denied diagnostics and 2942
+    base and HEAD both fail with the same 6 denied diagnostics and 2943
     warnings; no diagnostic names the audit module.
   rustfmt --edition 2021 --check r_deep_interrupt_audit.rs: exit 0.
   ASCII, git diff --check, and production-scope diff: exit 0.

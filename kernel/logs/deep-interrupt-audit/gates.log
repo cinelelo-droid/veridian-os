@@ -24,7 +24,7 @@ veridian-kernel target check: exit 0
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.12s
 
 Clippy baseline = final:
-6 denied diagnostics; 2942 warnings; no diagnostic in r_deep_interrupt_audit.rs.
+6 denied diagnostics; 2943 warnings; no diagnostic in r_deep_interrupt_audit.rs.
 The six error records are identical in the clean-base and audit logs.
 shared/src/sched_gate.rs:21 redundant_comparisons
 kernel/src/mm/pmm.rs:219 absurd_extreme_comparisons
