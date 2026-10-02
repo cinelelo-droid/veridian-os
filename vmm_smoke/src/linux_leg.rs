@@ -469,6 +469,11 @@ struct W15Park<'a> {
     blk_msix: &'a mut W14Msix,
     blk_log: &'a mut u64,
     blk_cen: &'a mut W14BlkCensus,
+    /// The w15 blk-mount bind ledger -- status transitions can
+    /// still commit while the vCPU parks (the model applies the
+    /// io-surface write before the exit class lands), so the park
+    /// samples it on the same cadence.
+    blk_bind: &'a mut W15BlkBind,
     net: &'a mut net::VirtioNet<'static>,
     wire: &'a mut W12Wire,
     net_scratch: &'a mut [Option<ValidatedDesc>],
@@ -608,6 +613,7 @@ fn w15_park_service(p: &mut W15Park<'_>) {
     // pages for the run-end ledgers.
     if p.w11_present {
         w14_poll(p.blk.transport(), p.win_len, p.blk_msix);
+        w15_blk_bind_poll(p.blk.transport(), p.blk_bind);
     }
     if p.w12_present {
         w14_poll(p.net.transport(), p.win_len, p.net_msix);
@@ -2465,6 +2471,86 @@ fn w14_census_print(present: bool, dev: &blk::VirtioBlk, cen: &W14BlkCensus) {
     print("\n");
 }
 
+/// W15 (blk-mount): the virtio-blk bind-progression ledger -- the
+/// `device_status` byte is the spec §2.1 negotiation verdict
+/// (RESET -> ACKNOWLEDGE -> DRIVER -> FEATURES_OK -> DRIVER_OK +
+/// the NEEDS_RESET/FAILED high bits), sampled on the same per-exit /
+/// parked-poll cadence the MSI-X shadow poll rides so a committed
+/// transition can never slip between samples. `bits` OR-accumulates
+/// every status byte the device ever showed (which status *bits*
+/// ever appeared -- ACK|DRIVER alone reads 0x3, a bound driver adds
+/// 0x8 FEATURES_OK and 0x4 DRIVER_OK); `trans` counts committed
+/// transitions and `resets` the transitions into 0 (the reset write
+/// carries no bits); `vlines` counts the [guest] lines carrying a
+/// virtio-blk token (`virtio_blk`, `virtio-pci`, `virtio0..2`,
+/// `vda`). A function the guest never touched stays
+/// `bits=0 trans=0`; a virtio-pci-probed-but-driverless function
+/// latches 0x3 and stops -- the bind boundary made legible instead
+/// of inferred from silence.
+#[derive(Default)]
+struct W15BlkBind {
+    last: u8,
+    bits: u8,
+    trans: u64,
+    resets: u64,
+    vlines: u64,
+}
+
+/// W15 (blk-mount): sample the function's status byte once per poll
+/// -- the io-surface write commits atomically inside the model, so a
+/// per-exit sample sees every transition.
+fn w15_blk_bind_poll<const NQ: usize>(
+    tp: &VirtioPciDevice<'_, NQ>,
+    c: &mut W15BlkBind,
+) {
+    let st = tp.device_status();
+    c.bits |= st;
+    if st != c.last {
+        c.trans += 1;
+        if st == 0 {
+            c.resets += 1;
+        }
+        c.last = st;
+    }
+}
+
+/// W15 (blk-mount): the guest-line token set -- the bind evidence
+/// forms a 6.6 driver would print (the pci-enable line, the
+/// virtio-device name, the driver claim, the block-device name).
+fn w15_blk_line_hit(line: &str) -> bool {
+    line.contains("virtio_blk")
+        || line.contains("virtio-pci")
+        || line.contains("virtio0")
+        || line.contains("virtio1")
+        || line.contains("virtio2")
+        || line.contains("vda")
+}
+
+/// W15 (blk-mount): one line per run on the blk function -- the live
+/// status byte, the bit accumulator, transition + reset counts, the
+/// FEATURES_OK latch, the committed-vs-offered feature bitmaps, and
+/// the guest-line token count. `facc=0` is the honest no-driver
+/// signature; anything nonzero is the negotiated bitmap verbatim.
+fn w15_blk_bind_print(dev: &blk::VirtioBlk, c: &W15BlkBind) {
+    print("[vmm_smoke] w15 blk: st=");
+    print_hex(u64::from(dev.transport().device_status()));
+    print(" bits=");
+    print_hex(u64::from(c.bits));
+    print(" trans=");
+    print_u64(c.trans);
+    print(" resets=");
+    print_u64(c.resets);
+    print(" fok=");
+    print_u64(dev.transport().features_ok() as u64);
+    print(" facc=");
+    print_hex(dev.transport().features_accepted());
+    print(" offered=");
+    print_hex(dev.transport().features_offered());
+    print(" vlines=");
+    print_u64(c.vlines);
+    print("\n");
+}
+
 /// W11: drain the requestq — one `service` step per avail chain, IRQ
 /// decisions delivered through the W14 LAPIC message sink. Called on
 /// the doorbell NPF and polled every exit (kicks are advisory under
@@ -3349,6 +3435,10 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // chain, sector count, status byte, door decision, and the staged
     // probe script land verbatim for the `w14 done:` census.
     let mut w14_cen = W14BlkCensus::new();
+    // W15 (blk-mount): the bind-progression ledger -- sampled on
+    // every poll so the status byte's negotiation verdict lands
+    // verbatim (probed-and-stopped vs driven vs never-touched).
+    let mut w15_blk_bind = W15BlkBind::default();
     if w11_present {
         print("[vmm_smoke] w11 virtio-blk present: pci 00:02.0 id 0x1042\n");
     } else {
@@ -4277,6 +4367,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                 // observable gap).
                 if w11_present {
                     w14_poll(w11_blk.transport(), w11_win_len, &mut w14_blk);
+                    w15_blk_bind_poll(w11_blk.transport(), &mut w15_blk_bind);
                 }
                 if w12_present {
                     w14_poll(w12_net.transport(), w11_win_len, &mut w14_net);
@@ -4558,6 +4649,15 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                             "veridian-ldd guest: /init reached",
                                         ) {
                                             w14_init_seen += 1;
+                                        }
+                                        // W15 (blk-mount): the
+                                        // guest's own virtio-blk
+                                        // evidence -- a probe line,
+                                        // a device name, a claim,
+                                        // a vda block line.
+                                        if w15_blk_line_hit(uart.line(n))
+                                        {
+                                            w15_blk_bind.vlines += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -5538,6 +5638,9 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 w13_host.malformed(),
                             );
                             w14_census_print(w11_present, &w11_blk, &w14_cen);
+                            if w11_present {
+                                w15_blk_bind_print(&w11_blk, &w15_blk_bind);
+                            }
                             w9_halt_census(&gmap, vcpu_cptr);
                             // W14: the echo ledger on the park path
                             // -- a guest halted before the census
@@ -5641,6 +5744,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 blk_msix: &mut w14_blk,
                                 blk_log: &mut w11_svc_log,
                                 blk_cen: &mut w14_cen,
+                                blk_bind: &mut w15_blk_bind,
                                 net: &mut w12_net,
                                 wire: &mut w12_wire,
                                 net_scratch: &mut w12_scratch,
@@ -6128,6 +6232,9 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         {
             w14_init_seen += 1;
         }
+        if w15_blk_line_hit(uart.line(uart.pending())) {
+            w15_blk_bind.vlines += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -6246,6 +6353,12 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // service errors, the staged probe script's accepted bytes, and
     // the NEEDS_RESET latch at teardown.
     w14_census_print(w11_present, &w11_blk, &w14_cen);
+    // W15 (blk-mount) census: the bind-progression verdict -- the
+    // spec status byte's bit accumulator, transitions, the
+    // FEATURES_OK latch and feature bitmaps, the guest-line tokens.
+    if w11_present {
+        w15_blk_bind_print(&w11_blk, &w15_blk_bind);
+    }
 
     // W14 (virtio MSI-X): per-function delivery-chain census -- every
     // ledger field as run-totals, one line per presented function;
