@@ -199,3 +199,28 @@ decl; sidecar
 `kernel/logs/solo-integration/rev-w15-syscall-delivery.cmd.txt`
 with verbatim gate tails + the EXPECTED-RED classification
 (including the F-1 frozen-pin regression).
+
+## Corrective addendum (corr-w15-syscall-delivery)
+
+The corrective lane `corr/w15-syscall-delivery` (branched off this
+review's head `ed7e19dbf`; fused with the `wave1/integration` tip
+`52d048e41` carrying the exception-delivery merge, union-merge --
+the w15 census tails unioned with zero marker residue) lands the
+fix each defect pin names -- all five `defect_*_w15sd_rev*` pins
+assert the correct state and flip green with zero edits to this
+file's findings or the review pin file.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W15SD-REV-1 | CLOSED | the census read binds `let w15_rip = vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP)` and every census arm (kernel-hi latch, entry/return/inj classification, site stores, `w15_prev_kernel`, the debit-flag clear) runs only under `if let Ok(w15_rip) = w15_rip` -- a failed read classifies nothing, synthesizes no rip=0, and leaves the inject debit armed for the next countable exit; the same skip landed on the three sibling sites the exception-delivery fuse carried in (`w15_exc_forensics`, the 64K beat, the `w15 excd` delivery line), so the frozen whole-file pin `r_rev_w15_init_runs::defect_n_w15ir_rev4` un-redds too -- zero `unwrap_or(0)` RIP reads file-wide |
+| F-W15SD-REV-2 | CLOSED | the ADR, the lane doc, and both leg comments now name the record the kernel->user landing it is (any return instruction class, not a SYSRET-specific claim); the leg's `sysret/iret` hedge survives as the hedged list it always was |
+| F-W15SD-REV-3 | CLOSED | `w15_site_ovf` counts every distinct site dropped past the 8-slot caps (both tables) and prints `site_ovf=` on the `w15 sys done:` close line; `esites`/`rsites` stay honest caps and the tail is no longer silent |
+| F-W15SD-REV-4 | CLOSED | the fault-reflect site gates the debit on commit: `if vm_inject_interrupt(vm_cptr, vec8).is_ok() { w15_inj_in_flight = true; }` -- the `let _ =` ignore is gone and a rejected reflect cannot mark the next kernel landing injected |
+| F-W15SD-REV-5 | CLOSED | the ADR's motivation now names the real pre-lane hazard: swallowed wrmsr left the PHYSICAL LSTAR at the host's own `syscall_entry` (programmed per-core in `syscall::init_core`), so a guest `syscall` would have dispatched the host's handler in guest context (confused host entry); the `LSTAR=0` counterfactual is gone |
+
+Defect pins: `defect_m_w15sd_rev1_rip_read_error_skips_census`,
+`defect_n_w15sd_rev2_landing_not_sysret_evidence`,
+`defect_n_w15sd_rev3_site_overflow_counted`,
+`defect_n_w15sd_rev4_reflect_debit_gated_on_commit`,
+`defect_n_w15sd_rev5_lstar_counterfactual_scoped` -- green on
+the corr tree via the artifact fixes above.

@@ -11560,6 +11560,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w14_virtio_msix", /* Re-aim (corr-w14-virtio-msix): corr pin mod admitted sorted */
         "r_corr_w15_halt_wake", /* Re-aim (corr-w15-halt-wake): corr pin mod admitted sorted */
         "r_corr_w15_init_runs", /* Re-aim (corr-w15-init-runs): corr pin mod admitted sorted */
+        "r_corr_w15_syscall_delivery", /* Re-aim (corr-w15-syscall-delivery): corr pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
         "r_corr_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): corr pin mod admitted sorted */
@@ -12383,6 +12384,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w14-virtio-msix |", /* Re-aim (corr-w14-virtio-msix): corr ledger row admitted sorted */
         "| corr-w15-halt-wake |", /* Re-aim (corr-w15-halt-wake): corr ledger row admitted sorted */
         "| corr-w15-init-runs |", /* Re-aim (corr-w15-init-runs): corr ledger row admitted sorted */
+        "| corr-w15-syscall-delivery |", /* Re-aim (corr-w15-syscall-delivery): corr ledger row admitted sorted */
         "| corr-w2-choreo-pool-headroom |", /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */
         "| corr-w2-i3b-kvm-intel |", /* Re-aim (corr-w2-i3b-kvm-intel): corr ledger row admitted sorted */
         // Re-aim (corr-w2-sharedframe-d1): this lane's ledger row admitted sorted.
@@ -17284,3 +17286,32 @@ pub mod r_w15_exception_delivery;
 // successor_admits hatch. /* Re-aim (rev-w15-exception-delivery):
 // this lane's END decl */
 pub mod r_rev_w15_exception_delivery;
+
+// Lane corr-w15-syscall-delivery: corrective pass closing all five
+// findings of rev-w15-syscall-delivery (REVISE 0c/0M/1m/4n on impl
+// PR #200 / review PR #201). F-1: the census RIP read binds
+// `let w15_rip` and every census mutation runs under
+// `if let Ok(w15_rip)` -- a failed read classifies nothing, leaves
+// the inject debit armed (flag clear inside the arm), and
+// synthesizes no rip=0; the three sibling-carried reads the
+// exception-delivery fuse brought in (`w15_exc_forensics`, the 64K
+// beat, the `w15 excd` line) skip the same way -- zero
+// `unwrap_or(0)` RIP reads file-wide, so the frozen
+// r_rev_w15_init_runs::defect_n_w15ir_rev4 pin un-redds too.
+// F-2: ADR + lane doc + both leg comments name the kernel->user
+// landing (any return instruction class), the sysret/iret hedge
+// stands. F-3: `w15_site_ovf` counts distinct sites dropped past
+// the 8-slot caps and prints `site_ovf=` on the close line.
+// F-4: the fault-reflect debit commits only on
+// `if vm_inject_interrupt(vm_cptr, vec8).is_ok()` -- the `let _ =`
+// ignore is gone. F-5: the ADR names the real hazard -- swallowed
+// wrmsr left the PHYSICAL LSTAR at the host's `syscall_entry`
+// (programmed per-core in `syscall::init_core`), a confused host
+// entry in guest context; `LSTAR=0` is gone. Pin file
+// kernel/tests/r01a-host/src/r_corr_w15_syscall_delivery.rs; corr
+// doc docs/tracku/W15_SYSCALL_DELIVERY_CORR.md; sidecar
+// kernel/logs/solo-integration/corr-w15-syscall-delivery.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w15-syscall-delivery):
+// this lane's END decl */
+pub mod r_corr_w15_syscall_delivery;
