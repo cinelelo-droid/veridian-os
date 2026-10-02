@@ -11985,6 +11985,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w15_syscall_delivery", /* Re-aim (rev-w15-syscall-delivery): review pin mod admitted sorted */
         "r_rev_w16_intx_isr", /* Re-aim (rev-w16-intx-isr): review pin mod admitted sorted */
         "r_rev_w16_nohz_broadcast", /* Re-aim (rev-w16-nohz-broadcast): review pin mod admitted sorted */
+        "r_rev_w16_unsafe_docs", /* Re-aim (rev-w16-unsafe-docs): review pin mod admitted sorted */
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
         "r_s1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_s_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -12910,6 +12911,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w16-nohz-broadcast |", /* Re-aim (w16-nohz-broadcast): this lane's ledger row admitted sorted */
         "| w16-nohz-broadcast-rev |", /* Re-aim (rev-w16-nohz-broadcast): review ledger row admitted sorted */
         "| w16-unsafe-docs |", /* Re-aim (w16-unsafe-docs): this lane's ledger row admitted sorted */
+        "| w16-unsafe-docs-rev |", /* Re-aim (rev-w16-unsafe-docs): review ledger row admitted sorted */
         "| w14-virtio-msix |", /* Re-aim (w14-virtio-msix): lane ledger row admitted sorted */
         "| w14-virtio-msix-rev |", /* Re-aim (rev-w14-virtio-msix): review ledger row admitted sorted */
         "| w14-virtio-blk-e2e |", /* Re-aim (w14-virtio-blk-e2e): lane ledger row admitted sorted */
@@ -17865,3 +17867,32 @@ pub mod r_corr_w16_intx_isr;
 // successor_admits hatch. /* Re-aim (w16-unsafe-docs):
 // this lane's END decl */
 pub mod r_w16_unsafe_docs;
+
+// `r_rev_w16_unsafe_docs` -- lane rev-w16-unsafe-docs: the
+// hostile independent review of `feat/w16-unsafe-docs` (PR #222,
+// impl `cde4b086b` merged at `d3572da25` -- the wave tip this
+// branch bases on). Verdict REVISE -- 0c/0M/2m/2n: every
+// headline claim re-derives SOUND by independent method
+// (strip-scanner census 680 = 578+71+8+3+1+19 over 248 files;
+// 680-row inventory exact; 586 markers with six pre-existing
+// loose; 559 comments -> 567 sites via 8 attr+decl double-covers;
+// 45 DEFERRED marker-free and honest; zero-mechanism delta at
+// token level; sweep 645->650->680 verified), but
+// F-W16UD-REV-1 (m) two comments assert guards that do not
+// exist (the pmm max-leaf probe that is not on the path, the
+// write-once claim on the linker symbol `__kernel_end`),
+// F-W16UD-REV-2 (m) six template-fill subjects name nothing
+// real (`` `4)` `` x4, the written value at tlb.rs:742, the
+// stored u32 `value` at smp.rs:2493 -- three sole-coverage
+// sites under safe enclosing fns), F-W16UD-REV-3 (n) the
+// main.rs:342 row says `documented` with no coverage under the
+// doc's own rule (strict 634; the 68 cell is really 66), and
+// F-W16UD-REV-4 (n) the +5 drift is all `unsafe {` blocks, not
+// "+1 `unsafe fn`". Pin file
+// kernel/tests/r01a-host/src/r_rev_w16_unsafe_docs.rs; review
+// doc docs/reviews/REVIEW_W16_UNSAFE_DOCS.md; sidecar
+// kernel/logs/solo-integration/rev-w16-unsafe-docs.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w16-unsafe-docs):
+// this lane's END decl */
+pub mod r_rev_w16_unsafe_docs;
