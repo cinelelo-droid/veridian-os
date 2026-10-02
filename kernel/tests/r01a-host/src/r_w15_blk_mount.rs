@@ -331,7 +331,10 @@ mod tests {
         }
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
-            rows, 612, /* Re-aim (w15-blk-mount): +1 -- this lane's END row */
+            rows,
+            616, /* Re-aim (fuse-w15-blk-mount): 612 -> 616 -- the fused
+                  wave tip's w15-syscall-delivery + w15-exception-delivery
+                  impl/rev END rows unioned ahead of this lane's row */
             "TRACK-U row census drifted"
         );
     }

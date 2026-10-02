@@ -157,3 +157,46 @@ CI CLASSIFICATION
    veridian-kernel/vmm_smoke checks + rustfmt all verified.
    Requires the account's Billing & plans setting, not a
    code change.
+
+FUSE (wave1/integration -> feat/w15-blk-mount)
+ - Fused origin/wave1/integration (incl. w15-syscall-delivery
+   impl+rev + w15-exception-delivery impl+rev; TRACK-U 612
+   incoming) into this lane -- union per OURS-additive
+   convention: TRACK-U incoming rows first + this lane's row
+   last (616 live); lib.rs MODS sorted union (r_w15_blk_mount
+   then r_w15_exception_delivery), END decls incoming-first +
+   own block last; .gitignore negations unioned; linux_leg.rs
+   auto-merged (both census sets kept).
+ - Union ELF re-measured at the fused head with the carrier's
+   agent.ld recipe: demand 93 (84 PT_LOAD + 8 stack + DDENV)
+   -- identical to the wave's own provenance, this lane's
+   census fits inside the same pages; band 3888..3989 holds,
+   no loader re-aim.
+ - expected_count("init/src/loader.rs") cell 4_932 vs live
+   4_949: the incoming wave's +17 stage_span provenance
+   without a cell re-aim -- integrator-owned expected-red,
+   classified not chased (this lane's
+   loader_band_and_census_hold assert is the carrier of the
+   observation).
+ - Pin literal re-aimed at fuse: TRACK-U rows assert 612 ->
+   616; own row's re-aim cell updated (615->616 at the fused
+   tip, authored 611->612).
+
+WAVE PAYLOAD CORRECTION (named, not decided)
+ - The fused wave (w15-exception-delivery) determined the
+   Alpine 6.6.14-0-virt bzImage this lane ran is a stale
+   target/linux-guest/ artifact; the committed recipe
+   (tools/linux-guest/build.sh, buildroot-2026.08 / linux
+   7.1.13 / busybox-uClibc) is the honest payload and it
+   carries CONFIG_VIRTIO_BLK=y + the direct conf1-probe path
+   (which is how w14-virtio-blk-e2e bound and did real sector
+   I/O). This lane's census stands as verbatim evidence of the
+   Alpine-artifact boundary: the empty `Scope(\_SB_)` DSDT
+   starves the ACPI-rooted enumeration path it attempts, its
+   `=m` virtio_blk is unloadable (zero modules + static init),
+   and the scratch disk has no filesystem. The [DECISAO] fork
+   in the PR now reads arm 2 as likely already satisfied on
+   the committed payload -- the mount question on buildroot
+   reduces to a filesystem image + `root=`, and whether the
+   stale Alpine artifact is kept at all is part of the
+   decision.

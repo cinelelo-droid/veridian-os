@@ -191,9 +191,18 @@ pub(crate) fn vcpu_run(
         .map_err(|e| vmx_err_to_vmm(e, "vmcs load failed"))?;
     vmx::configure_vmcs_execution_controls(caps, ept)
         .map_err(|e| vmx_err_to_vmm(e, "vmcs exec controls failed"))?;
+    // W15 (syscall-delivery): the kernel-owned MSR machinery -- the
+    // per-VMCS bitmap + swap lists live on the `Vmcs` itself, so the
+    // wiring runs in its own call next to the (signature-frozen)
+    // controls block rather than inside it.
+    vmx::configure_vmcs_msr_swap(vmcs).map_err(|e| vmx_err_to_vmm(e, "vmcs msr swap failed"))?;
 
     let first_entry = vmcs_clear || !unsafe { (*vcpu).ever_entered };
     if first_entry {
+        // W15 (syscall-delivery): the arm marker -- the swap machinery
+        // is live from this entry; guest STAR/LSTAR/... writes stop
+        // exiting (they land in the VMCS-owned swap image).
+        crate::serial_println!("[HYP] VMCS msr swap ok: n=8 armed");
         // The host-state fields are written each time a *different*
         // VMCS displaced this one (vmclear+vmptrld above) as well as at
         // first launch — idempotent rewrite, same as the SVM arm's

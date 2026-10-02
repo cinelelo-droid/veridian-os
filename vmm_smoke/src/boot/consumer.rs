@@ -578,9 +578,12 @@ pub enum MsrWrite {
     /// `MSR_GS_BASE` — applies through `VCPU_SREG_GS_BASE`.
     GsBase,
     /// A register the door surface cannot express (KERNEL_GS_BASE /
-    /// STAR / LSTAR / SFMASK): swallowed, and the leg's honest bound —
-    /// guest userspace syscall entry needs LSTAR+KGS live, which this
-    /// surface cannot author. Recorded, not faked.
+    /// STAR / LSTAR / SFMASK): swallowed. W15 (syscall-delivery):
+    /// those indexes now pass through in-guest under the VMCS MSR
+    /// bitmap + hardware swap lists (kernel-owned, owner ruling) --
+    /// this arm is only the fallback disposition on a platform whose
+    /// capability fold drops the bitmap bit; on armed runs these
+    /// writes never exit at all.
     Unsupported,
     /// x2APIC window (APIC_BASE 0x1B / TSC_DEADLINE 0x6E0 /
     /// 0x800..=0x8FF) — the w10 LAPIC register file + LVT timer model

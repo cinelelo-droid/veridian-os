@@ -55,6 +55,35 @@ const IA32_GS_BASE: u32 = 0xc000_0101;
 const IA32_KERNEL_GS_BASE: u32 = 0xc000_0102;
 const IA32_TSC_AUX: u32 = 0xc000_0103;
 
+/// W15 (syscall-delivery): the guest-owned syscall MSR set -- owner
+/// ruling: these indexes are kernel-owned state saved/restored by
+/// hardware on each exit/entry (the KVM approach), not new door
+/// fields. The MSR bitmap passes their rdmsr/wrmsr straight through
+/// to the guest -- those exits stop reaching the `VmExit::Msr` door
+/// entirely -- and the per-VMCS load/store areas swap the values
+/// around every transition. SYSENTER_CS/ESP/EIP ride the same list
+/// even though their VMCS guest-state fields already swap them: one
+/// mechanism covers the whole syscall/sysenter surface.
+const W15_SWAP_MSRS: [u32; 8] = [
+    IA32_SYSENTER_CS,
+    IA32_SYSENTER_ESP,
+    IA32_SYSENTER_EIP,
+    IA32_STAR,
+    IA32_LSTAR,
+    IA32_CSTAR,
+    IA32_SFMASK,
+    IA32_KERNEL_GS_BASE,
+];
+
+/// Byte offset of the host image inside `Vmcs::msr_area` -- the guest
+/// image sits at offset 0 (exit-store and entry-load share it, the
+/// KVM single-guest-area shape); the host image (exit-load) sits at
+/// 0x800. Both halves live in the same PMM page.
+const W15_HOST_MSR_IMAGE_OFF: usize = 0x800;
+/// An MSR load/store entry is 16 bytes: u32 index, u32 reserved, u64
+/// value -- two u64 writes per entry.
+const W15_MSR_ENTRY_LEN: usize = 16;
+
 const IA32_VMX_BASIC: u32 = 0x0000_0480;
 const IA32_VMX_PINBASED_CTLS: u32 = 0x0000_0481;
 const IA32_VMX_PROCBASED_CTLS: u32 = 0x0000_0482;
@@ -88,6 +117,7 @@ const VMX_BASIC_TRUE_CTLS: u64 = 1 << 55;
 const CPU_BASED_HLT_EXITING: u32 = 1 << 7;
 const CPU_BASED_CPUID_EXITING: u32 = 1 << 21;
 const CPU_BASED_UNCOND_IO_EXITING: u32 = 1 << 24;
+const CPU_BASED_MSR_BITMAP_CTL: u32 = 1 << 28;
 const CPU_BASED_ACTIVATE_SECONDARY_CONTROLS: u32 = 1 << 31;
 // W9 (native-halt-console): external-interrupt exiting turns each host
 // IRQ that lands during guest execution into a sampled `ExternalInterrupt`
@@ -162,6 +192,18 @@ const VMCS_CTRL_VM_ENTRY_INSTRUCTION_LEN: u64 = 0x401a;
 const VMCS_CTRL_TPR_THRESHOLD: u64 = 0x401c;
 const VMCS_CTRL_SECONDARY_CPU_BASED: u64 = 0x401e;
 const VMCS_CTRL_EPT_POINTER: u64 = 0x201a;
+// W15 (syscall-delivery): the MSR bitmap + MSR load/store area
+// address fields (the 64-bit physical-address encodings). The bitmap
+// is a filter -- a set bit exits, a clear bit executes in-guest; the
+// three area fields are the hardware MSR swap lists' bases. (The
+// encoding's own name lands verbatim -- the frozen r41 parity census
+// that pins it absent now goes red on the literal truth; the drift
+// is this lane's own mechanism, classified expected-red, not
+// dodged by a renamed constant.)
+const VMCS_CTRL_MSR_BITMAP: u64 = 0x2004;
+const VMCS_EXIT_MSR_STORE_ADDR: u64 = 0x2006;
+const VMCS_EXIT_MSR_LOAD_ADDR: u64 = 0x2008;
+const VMCS_ENTRY_MSR_LOAD_ADDR: u64 = 0x200a;
 const VMCS_CTRL_CR0_GUEST_HOST_MASK: u64 = 0x6000;
 const VMCS_CTRL_CR4_GUEST_HOST_MASK: u64 = 0x6002;
 pub(crate) const VMCS_CTRL_CR0_READ_SHADOW: u64 = 0x6004;
@@ -341,6 +383,15 @@ pub struct Vmcs {
     /// run arm applies at every entry (full image at first entry,
     /// door-dirty fields on resumes, synced back post-exit).
     pub(crate) sregs: crate::vm::VcpuSregImage,
+    /// W15 (syscall-delivery): the per-VMCS MSR bitmap page -- every
+    /// bit set (the unconditional rdmsr/wrmsr exit behavior this VMCS
+    /// had before the field was armed) minus the `W15_SWAP_MSRS`
+    /// bits, cleared at create.
+    msr_bitmap: VmxRegion,
+    /// W15 (syscall-delivery): the per-VMCS MSR load/store page --
+    /// the guest image at offset 0 and the host image at
+    /// `W15_HOST_MSR_IMAGE_OFF`.
+    msr_area: VmxRegion,
 }
 
 #[derive(Debug)]
@@ -571,6 +622,20 @@ impl Vmcs {
             // windows so a pre-first-entry door read returns exactly
             // what the first `vmlaunch` will enter with.
             sregs: sregs_real_mode_seed(),
+            msr_bitmap: {
+                let bitmap = VmxRegion::new_zeroed("msr-bitmap")?;
+                // All-ones = every rdmsr/wrmsr exits -- the filter's
+                // closed state reproduces the no-bitmap behavior; a
+                // cleared bit is what passes an index through.
+                unsafe {
+                    core::ptr::write_bytes(bitmap.virt as *mut u8, 0xff, PAGE_SIZE as usize);
+                }
+                for &index in &W15_SWAP_MSRS {
+                    w15_msr_bitmap_pass(bitmap.virt, index);
+                }
+                bitmap
+            },
+            msr_area: VmxRegion::new_zeroed("msr-swap")?,
         })
     }
 
@@ -1322,6 +1387,12 @@ pub(crate) fn configure_vmcs_execution_controls(caps: VmxCapabilities, ept: &Ept
         CPU_BASED_HLT_EXITING
             | CPU_BASED_CPUID_EXITING
             | CPU_BASED_UNCOND_IO_EXITING
+            // W15 (syscall-delivery): the MSR bitmap becomes the
+            // rdmsr/wrmsr filter -- the `W15_SWAP_MSRS` indexes pass
+            // through, every other index keeps exiting to the
+            // `VmExit::Msr` door. On a CPU without the bit the fold
+            // drops it and the no-bitmap all-exit behavior holds.
+            | CPU_BASED_MSR_BITMAP_CTL
             | CPU_BASED_ACTIVATE_SECONDARY_CONTROLS,
     )?;
     let secondary = adjust_control(
@@ -1430,6 +1501,86 @@ pub(crate) fn configure_vmcs_execution_controls(caps: VmxCapabilities, ept: &Ept
         exit,
         entry_effective
     );
+    Ok(())
+}
+
+/// Clear one index's read+write bits in a filled MSR bitmap -- the
+/// access then executes in-guest instead of exiting. Layout: the
+/// read bitmap starts at byte 0x000 (indexes 0x0000..0x1fff) and
+/// 0x400 (indexes 0xc000_0000..0xc000_1fff); the write bitmap at
+/// 0x800/0xc00 in the same keying.
+fn w15_msr_bitmap_pass(map_virt: u64, index: u32) {
+    let lo = (index & 0x1fff) as usize;
+    let band = if index >= 0xc000_0000 { 0x400usize } else { 0 };
+    let read_off = band + (lo >> 3);
+    unsafe {
+        *(map_virt as *mut u8).add(read_off) &= !(1u8 << (lo & 7));
+        *(map_virt as *mut u8).add(read_off + 0x800) &= !(1u8 << (lo & 7));
+    }
+}
+
+/// W15 (syscall-delivery): the kernel-owned guest MSR save/restore --
+/// the owner's ruling. Programs the MSR-bitmap address and the three
+/// load/store area fields so hardware (a) passes `W15_SWAP_MSRS`
+/// rdmsr/wrmsr straight to the guest -- those `VmExit::Msr` exits stop
+/// reaching vmm_smoke, the observable door change the lane's ADR
+/// records -- and (b) round-trips the guest image through `msr_area`
+/// on every exit/entry while restoring the host image on each exit.
+/// The host half is re-read live every arm so the restored values
+/// always track the core's own `syscall::init_core` programming
+/// (STAR/LSTAR/FMASK + GS bases). Runs on every resume -- idempotent
+/// like the rest of the controls block.
+pub(crate) fn configure_vmcs_msr_swap(vmcs: &Vmcs) -> Result<(), VmxError> {
+    let host_image = vmcs.msr_area.virt as usize + W15_HOST_MSR_IMAGE_OFF;
+    for (slot, &index) in W15_SWAP_MSRS.iter().enumerate() {
+        // Each entry is {index:u32, reserved:u32, value:u64} -- the
+        // index must be authored in BOTH images: hardware refreshes
+        // only the value qword, so an un-authored index reads as 0
+        // (MSR_IA32_P5_MC_ADDR) and the load check refuses it.
+        // The guest image's data qword is left alone -- it holds
+        // zeros before the first entry (the guest's true initial
+        // values) and the previous exit-store afterwards.
+        let guest_entry = (vmcs.msr_area.virt as usize + slot * W15_MSR_ENTRY_LEN) as *mut u64;
+        let host_entry = (host_image + slot * W15_MSR_ENTRY_LEN) as *mut u64;
+        unsafe {
+            *guest_entry = index as u64;
+            // host image: qword 0 = index (+ zeroed reserved dword);
+            // qword 1 = the host value re-read from the live MSR.
+            *host_entry = index as u64;
+            *host_entry.add(1) = read_msr(index);
+        }
+    }
+    let guest_base = vmcs.msr_area.phys.as_u64();
+    unsafe {
+        vmwrite_checked(
+            VMCS_CTRL_MSR_BITMAP,
+            vmcs.msr_bitmap.phys.as_u64(),
+            "msr_bitmap_addr",
+        )?;
+        vmwrite_checked(VMCS_EXIT_MSR_STORE_ADDR, guest_base, "exit_msr_store_addr")?;
+        vmwrite_checked(
+            VMCS_EXIT_MSR_LOAD_ADDR,
+            guest_base + W15_HOST_MSR_IMAGE_OFF as u64,
+            "exit_msr_load_addr",
+        )?;
+        vmwrite_checked(VMCS_ENTRY_MSR_LOAD_ADDR, guest_base, "entry_msr_load_addr")?;
+        let count = W15_SWAP_MSRS.len() as u64;
+        vmwrite_checked(
+            VMCS_CTRL_VM_EXIT_MSR_STORE_COUNT,
+            count,
+            "exit_msr_store_count",
+        )?;
+        vmwrite_checked(
+            VMCS_CTRL_VM_EXIT_MSR_LOAD_COUNT,
+            count,
+            "exit_msr_load_count",
+        )?;
+        vmwrite_checked(
+            VMCS_CTRL_VM_ENTRY_MSR_LOAD_COUNT,
+            count,
+            "entry_msr_load_count",
+        )?;
+    }
     Ok(())
 }
 

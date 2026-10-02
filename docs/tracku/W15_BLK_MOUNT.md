@@ -162,3 +162,20 @@ the committed `kernel/payloads/linux/` Alpine pair -- and
 
 Canonical run log:
 `kernel/logs/w15-blk-mount/carrier-release.host-smp1-m768.log`.
+
+## Fuse note (wave1/integration -> this lane)
+
+Fused the wave's w15-syscall-delivery + w15-exception-delivery
+impl/rev (TRACK-U=616 at the fused head; union incoming-first +
+own-last). Two wave facts reframe this lane's [DECISAO] without
+changing its verbatim evidence: (1) the w15-exception-delivery
+lane determined the Alpine 6.6.14-0-virt bzImage is a stale
+`target/linux-guest/` artifact -- the committed payload recipe
+(tools/linux-guest/build.sh, buildroot-2026.08 / linux 7.1.13 /
+busybox-uClibc) carries CONFIG_VIRTIO_BLK=y and the direct
+conf1-probe path that w14-virtio-blk-e2e bound on; (2) the
+entry-path frontier has already advanced past this lane's park
+site (LAPDIC-door fix, bound now a serial8250 quiet-halt). The
+four bounds above remain the honest read of the Alpine-artifact
+run; on the committed payload the mount question reduces to a
+filesystem image + `root=`, plus the stale-artifact decision.
