@@ -12007,6 +12007,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w18_starve_bound", /* Re-aim (rev-w18-starve-bound): review pin mod admitted sorted */
         "r_rev_w17_userspace_bind", /* Re-aim (rev-w17-userspace-bind): review pin mod admitted sorted */
         "r_rev_w18_syscall_census", /* Re-aim (rev-w18-syscall-census): review pin mod admitted sorted */
+        "r_rev_w19_vm_reset_op", /* Re-aim (rev-w19-vm-reset-op): review pin mod admitted sorted */
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
         "r_s1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_s_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -12971,6 +12972,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w19-reset-trampoline |", /* Re-aim (w19-reset-trampoline): this lane's ledger row admitted sorted */
         "| w17-userspace-bind |", /* Re-aim (w17-userspace-bind): this lane's ledger row admitted sorted */
         "| w19-vm-reset-op |", /* Re-aim (w19-vm-reset-op): this lane's ledger row admitted sorted */
+        "| w19-vm-reset-op-rev |", /* Re-aim (rev-w19-vm-reset-op): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w18-starve-bound-rev |", /* Re-aim (rev-w18-starve-bound): review ledger row admitted sorted */
         "| w17-userspace-bind-rev |", /* Re-aim (rev-w17-userspace-bind): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w18-syscall-census |", /* Re-aim (w18-syscall-census): this lane's ledger row admitted sorted */
@@ -18426,7 +18428,7 @@ pub mod r_rev_w17_userspace_bind; /* heal (audit-19): Decl-at-END opener union-d
 // Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* Re-aim (w18-syscall-census):
 // this lane's END decl */
-pub mod r_w18_syscall_census; /* heal (audit-19): Decl-at-END comment pair union-dropped at 4652a1706 */
+pub mod r_w18_syscall_census; /* heal (rev-w19-vm-reset-op): duplicate END decl unioned at 435b32a2d -- comment pair rejoined, surplus decl removed */
 // `r_corr_deep_audit` -- lane corr-deep-audit: the corrective
 // lane closing the tail-shape cluster of the
 // deep-interrupt-delivery audit
@@ -18500,6 +18502,7 @@ pub mod r_rev_w18_syscall_census;
 // kernel/logs/solo-integration/audit-merge-19.cmd.txt.
 // successor_admits hatch. /* Re-aim (audit-merge-19):
 pub mod r_audit_merge19;
+// heal (rev-w19-vm-reset-op): duplicate `r_rev_w17_userspace_bind` END decl removed -- union at 54bb5e0fd kept both the audit-healed decl above and this lane-side copy
 // w19-vm-reset-op -- SYS_VM_RESET (row 93): the F-DA-6
 // closure lane. The frozen-ABI amendment adds the kernel
 // reset transaction the ext-reset-correctness proof's
@@ -18570,3 +18573,29 @@ pub mod r_corr_w18_syscall_census;
 // kernel/logs/solo-integration/w19-reset-trampoline.cmd.txt.
 // (w19-reset-trampoline): this lane's END decl */
 pub mod r_w19_reset_trampoline;
+// `r_rev_w19_vm_reset_op` -- lane rev-w19-vm-reset-op: the
+// hostile independent review of the impl lane's w19-vm-reset-op
+// row (PR #252, merged 54bb5e0fd, merge-bake 50da743d9). Verdict
+// REVISE 0c/0M/2m/1n + one integrator-window defect healed
+// in-lane: every substantive claim re-derives SOUND -- the
+// gate/guard/lock-order door, the generation-first
+// all-or-nothing core, the backend clears with dead residue,
+// the dispatch RDX out-convention, the ABI twins + manifest +
+// boundary cells + gated --amend record, the leg op-gated
+// commit, the source-bound audit re-aim (3518/847730 re-close,
+// NMI witness dead), and the honest reqs=0 carrier bound.
+// Findings: F-W19VMR-REV-1 (m) VmBusy shares SYS_ERR_VM_INVALID
+// with the permanent-refusal family, so the leg's defer arm
+// wedges on a dying/dead Vm; F-W19VMR-REV-2 (m) doc clause 3's
+// "no latch held across another's acquire" is false (every
+// latch is held through the transaction); F-W19VMR-REV-3 (n)
+// non-BSP caller all-fail berr shape un-named; F-W19VMR-REV-4
+// (m, integrator-window) duplicate END decls left the tip
+// uncompilable -- healed in-lane. Review doc
+// kernel/logs/rev-w19-vm-reset-op/REVIEW-W19-VM-RESET-OP.md;
+// pin file
+// kernel/tests/r01a-host/src/r_rev_w19_vm_reset_op.rs; sidecar
+// kernel/logs/solo-integration/rev-w19-vm-reset-op.cmd.txt.
+// successor_admits hatch. /* Re-aim (rev-w19-vm-reset-op):
+// review pin decl at END */
+pub mod r_rev_w19_vm_reset_op;
