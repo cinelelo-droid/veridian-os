@@ -1,0 +1,210 @@
+TIMESTAMP: 2026-10-02T14Z (UTC)
+RUNNER:    devin session devin-d548b651ba774086a26666b93fab1766
+           (child of parent devin-d5e58cd3fe8b41a79e2534f1d62100d3)
+BASE:      wave1/integration @ 633a92069 (the semantic-union
+           merge "merge: feat/w16-pf-delivery -> wave1/integration
+           (semantic union x corr-nohz)", PR #223; lane commits
+           bb2c79db6 + dc8b0339a over e010e66e5 -- this lane
+           branches off the merge = the wave tip)
+BRANCH:    rev/w16-pf-delivery (base = merge commit 633a92069;
+           this lane adds review files only)
+COMMITS:   this lane adds:
+           kernel/logs/rev-w16-pf-delivery/REVIEW-W16-PF-DELIVERY.md
+           + five verbatim evidence slices under
+           kernel/logs/rev-w16-pf-delivery/*.log,
+           kernel/tests/r01a-host/src/r_rev_w16_pf_delivery.rs,
+           this sidecar; lib.rs END decl + sorted MODS admit
+           (after r_rev_w16_nohz_broadcast) + sorted ROWS admit
+           after the impl row | w16-pf-delivery |; TRACK-U END
+           row | w16-pf-delivery-rev | (637 -> 638); .gitignore
+           +1 negation !kernel/logs/rev-w16-pf-delivery/**/*.log.
+           Zero kernel/src + shared/ + vmm_smoke + docs/tracku
+           bytes; read-only on production + lane files.
+VERDICT:   REVISE - 0c/2M/2m/3n (F-W16PF-REV-1..7)
+SCOPE:     hostile, read-only; every PR-223 claim re-derived
+           from committed artifacts: canonical carrier log
+           kernel/logs/w16-pf-delivery/carrier-release
+           .host-smp1-m768.log sha256-pinned verbatim
+           (b985ebbbb68e15fa0f790d8b5f4d697dff5e3b8db785a8961a
+           7c0b6c175d3158, 37,745 lines -- both verified), census
+           tails verbatim (w15 done: halt_entries=256
+           wake_deliveries=0 resumed_exits=255 park_polls=2048
+           :37739; w15 done: kernel_hi=1 user_exits=958
+           init_exits=958 first_rip=0x40216f @exit=3908
+           last_rip=0x479363 exc_lines=16 :37740; w16 done:
+           pf_exits=232 :37741), probe chain verbatim and in
+           order (pfprobe begin :34131; touch va=0x7f1b2b30a000
+           :34697 -> VM-exit reason=0x0 qual=0x7f1b2b30a000
+           rip=0x401086 :34701 -> touched wr :35133; read
+           va=0x7f1b2b30b000 :35684 -> reason=0x0
+           qual=0x7f1b2b30b000 rip=0x4010a9 :35688; touch2
+           va=0x7f1b2b30c000 :36260 -> reason=0x0
+           qual=0x7f1b2b30c000 rip=0x4010c4 :36264 -> touched
+           wr2 :36706; sink=0 :37097; continued :37518), each
+           probe VA faulting exactly once (no re-fault), print
+           ledgers independently re-counted (w16 del vec= =64
+           bound: 12x0x30 + 1x0x40 + 1x0x6 ty=3 + 4x0xe ty=3 +
+           46x0xec ty=0; w16 pfd =48 bound; w16 inj v=0xe =48
+           bound; w16 def =0; [HYP] w16 inject defer =0;
+           irq-window exit =0; VM-entry failed =0; w4 exception
+           vector=0x8 =0 -- zero #DF, zero triple), the bounce
+           ledger re-counted (exactly 4 reason=0x80000021:
+           :12162 rip=0x1000 intst=0x0 + :33537/:33544/:33551
+           rip=0xffffffff81976cb6 intst=0x0, each with an
+           entry-fail image: line and a w4 exit 15
+           p0=0x80000021 uncounted flap, run recovers), and the
+           generating-binary proof: the merged leg's tail prints
+           (w16 done: window_exits= :7363; w16intx done:
+           io_raise=... defer=... credit= :7395-7413) exist in
+           merged linux_leg.rs and appear NOWHERE in the
+           canonical log -- the log is lane-build output, so
+           under lane-head semantics (inj printed behind
+           is_ok()) its 48 w16 inj lines ARE commit records.
+           The doc's interpretation is internally consistent
+           with the log's own generating binary.
+
+MECHANISM  the four-gap surface verbatim at merged truth:
+           (1) reported_pf_qual: Option<u64> (vm.rs :610)
+           latched on every vec-14 exit qualification
+           (vmxrun.rs :807-809), restored via vmx::write_cr2
+           (vmx.rs :2041) inside without_interrupts on BOTH
+           vmlaunch and vmresume (vmxrun.rs :548, :560),
+           never cleared -- correct, CR2 only moves at the
+           next fault; (2) staged_inject_code pairs at commit
+           in both ModelOnly and Vmx arms (vm.rs :1448-1518),
+           the entry writes vector|ty<<8|((ty==3 && code
+           .is_some())<<11)|1<<31 + 0x4018 unconditionally
+           (:457, :509-512) -- the SDM code set {8,10,11,12,
+           13,14,17,21} can only arrive code-bearing, and a
+           hypothetical code-free code-vector fails loudly at
+           VM-entry error 7, not silently; (3) consume ordering
+           :278-316 -- staged.take -> pending.take -> head =
+           staged.or(pending) (dedup-safe, door sets both to
+           the same vector) -> tail pop -> h>=32 head yields
+           to a tail exception via position(|(v,_)| *v < 32)
+           + remove + insert(0) -> v==hv exception merge pairs
+           the code; (4) halt swallow -- last_exit_hlt latches
+           on Ok(VmExit::Halt) (vm.rs :1801), the ext-int arm
+           reads vmread(0x4824).unwrap_or(u64::MAX) and clears
+           the stale STI shadow ONLY behind guest_intst !=
+           u64::MAX (:396 -- the fail-closed read is never
+           written back; falsification (b) holds), then nohz's
+           gate intst & 0b0111 == 0 && rflags & 0x200, the
+           running-blocked arm pushes (vector, None) to the
+           tail + w16 def census (bound 400) + window arm, the
+           halted/masked/phantom arm parks to staged_inject =
+           deferred_vector, NMI blocked-by-NMI defers unarmed,
+           exceptions deliver unconditionally.
+
+FINDINGS   F-W16PF-REV-1 (M): the w16 inj literal means
+           REFUSAL at merged truth -- the lane printed it
+           behind vm_inject_interrupt(vm_cptr, vec8).is_ok()
+           (lane head dc8b0339a), the union moved the same
+           literal into the else arm beside w16_deferred += 1
+           (linux_leg.rs :6930-6937), the :4260 comment still
+           says "w16 inj marks each committed reflect", and the
+           frozen pin leg_census_surface_present asserts only
+           the literal's presence so it stays green across the
+           inversion; a re-run on merged code records refusals
+           where doc/pin/comment promise commits.
+           F-W16PF-REV-2 (M): armed event silently dropped on
+           entry bounce -- verbatim :12160-12162 "w16 del
+           vec=0x40 ty=0 rip=0x1000" -> "VM-entry vmresume" ->
+           "VM-exit reason=0x80000021" with intst=0x0 in the
+           image (the deliverability gate had legitimately
+           passed); the consumed staged_inject slot was empty,
+           the bounce path only skips advance_guest_rip, and
+           the next entry's unconditional 0x4016 write
+           replaces the armed event; vec=0x40 appears exactly
+           once in the del ledger and is never delivered again
+           -- the silent-loss class the deferred latch exists
+           to kill, on a path it does not cover.
+           F-W16PF-REV-3 (m): "Three reason=0x80000021
+           bounces (one early rip=0x1000, three retries
+           rip=0xffffffff81976cb6)" is self-inconsistent --
+           1+3=4, and the log carries exactly 4 + 4
+           entry-fail image lines; the count undercounts its
+           own described set.
+           F-W16PF-REV-4 (m): "each user fault witnessed,
+           armed, and delivered" cites a w16 pfd -> w16 inj ->
+           w16 del printed chain whose bounds (64/48) exhaust
+           at :29531/:32731 -- before the probe window opens
+           at :34697; the four vec-0xe del prints are all
+           kernel rips, no ring-3 fault ever printed the
+           chain; the probe evidence is exit-plus-progress
+           (sufficient), not the cited prints.
+           F-W16PF-REV-5 (n): gaps (2)/(3) closed in code but
+           unexercised -- w16 def=0 means the tail never held
+           an element, promotion never ran, and under merged
+           truth the tail's Option<u32> is vestigial (the only
+           producer pushes (vector, None); the lane's
+           code-carrying push was merged out as unreachable).
+           F-W16PF-REV-6 (n): tail-full drops silent -- let _
+           = on the push (:416) and the insert(0, (h, None))
+           (:298) discard Result at cap-4 full, against the
+           merge comment's own "louder, never silently queued"
+           doctrine.
+           F-W16PF-REV-7 (n): the tail can hold the same
+           vector twice -- door occupancy (cap/space.rs
+           :11312-11392) tests pending_vector + per-vCPU
+           inject_occupied, never the tail; a same-vector
+           re-commit while a copy sits deferred (level
+           re-assert, second producer) duplicates the queue
+           entry and both copies deliver. Exotic; structurally
+           open.
+           Falsifications that did NOT hold: (a) receipt
+           cannot be faked -- touched/sink=0/continued require
+           the guest store+load to retire, qual == announced
+           VA pins correct CR2, no re-faults at probe VAs
+           (only reason=0x1e EPT churn at unrelated GPAs);
+           (b) u64::MAX is double-guarded, never written;
+           (d) bit11 pairing is airtight (code rides only
+           vector-matched reports; tail carries only (v,None)
+           ext-ints; a code-free code-vector would fail loudly
+           at VM-entry); (e) bounce CLASS is honest (invalid
+           guest state, recoverable); only the count is wrong;
+           (f) the union kept every pinned mechanism verbatim
+           except the deliberately re-aimed tail push and the
+           silently inverted w16 inj semantics (F-1).
+
+GATES      serial --lib suite (RUST_MIN_STACK=16777216, run
+           from /tmp with R01A_HOST_REPO_ROOT pinned): head run
+           at this branch (13 new tests in
+           r_rev_w16_pf_delivery -- 7 green re-derivation pins
+           pass; the 6 defect_*_pfrev_* pins fail with their
+           named correct-state messages -- expected-red by
+           construction) + sorted FAILED diff vs a clean
+           worktree at 633a92069 (zero new red beyond the 6
+           named defects + classified drift). abi-freeze:
+           PASS x3 (bound proof + provenance + frozen surface
+           identical). cargo check -p vmm_smoke --target
+           x86_64-unknown-none: Finished clean. rustfmt
+           +nightly-2026-09-02 on the authored pin file.
+
+EXPECTED-RED (classified, not chased):
+           - the ~410-pin census-literal drift class
+             pre-existing at tip (row/loc/user recounts,
+             frozen TRACK-U literals, loader arms) --
+             integrator-owned; this lane's +1 TRACK-U row
+             keeps the already-red rows-count pins in the
+             same class.
+           - this file joins no census table (no
+             current_value / expected_count / expected_str_len
+             / SUCCESSORS_SIZES literal -- matching
+             r_rev_w16_intx_isr.rs's shape) -> zero sibling
+             re-aims.
+           - the 6 defect_*_pfrev_* pins assert the CORRECT
+             state: red now by construction, green only when
+             a corr lane lands the named fix -- zero
+             downstream edits to review files.
+
+TAIL:      test result: FAILED. 8472 passed; 413 failed; 19
+           ignored; 0 measured; 0 filtered out; finished in
+           12.11s
+           (r_rev_w16_pf_delivery filtered run: 13 tests -- 7
+           green pins pass; the 6 defect_*_pfrev_* pins fail
+           with their named correct-state messages --
+           expected-red)
+           baseline worktree @633a92069: 8465 passed; 407
+           failed -- sorted FAILED diff: exactly +6, all
+           defect_*_pfrev_* (zero healed, zero collateral)

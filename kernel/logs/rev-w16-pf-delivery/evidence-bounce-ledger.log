@@ -1,0 +1,24 @@
+12162:[HYP] VM-exit reason=0x80000021 qual=0x0 rip=0x1000 -> stop
+12163:[HYP] entry-fail image: efer=0x0 entry=0x11fb intst=0x0 act=0x0 dbgctl=0x0 sysenter=0x0/0x0/0x0 bnd=0x0
+33537:[HYP] VM-exit reason=0x80000021 qual=0x0 rip=0xffffffff81976cb6 -> stop
+33538:[HYP] entry-fail image: efer=0xd01 entry=0x13fb intst=0x0 act=0x0 dbgctl=0x0 sysenter=0x10/0xfffffe0000003000/0xffffffff81001db0 bnd=0x0
+33544:[HYP] VM-exit reason=0x80000021 qual=0x0 rip=0xffffffff81976cb6 -> stop
+33545:[HYP] entry-fail image: efer=0xd01 entry=0x13fb intst=0x0 act=0x0 dbgctl=0x0 sysenter=0x10/0xfffffe0000003000/0xffffffff81001db0 bnd=0x0
+33551:[HYP] VM-exit reason=0x80000021 qual=0x0 rip=0xffffffff81976cb6 -> stop
+33552:[HYP] entry-fail image: efer=0xd01 entry=0x13fb intst=0x0 act=0x0 dbgctl=0x0 sysenter=0x10/0xfffffe0000003000/0xffffffff81001db0 bnd=0x0
+[HYP] VM-exit reason=0x1e qual=0x3f80000 rip=0x401306 -> stop
+[HYP] VM-entry returned status=0x0
+[guest] veridian-ldd guest: w16 pfprobe touch va=0x7f1b2b30a000
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+[HYP] VM-entry vmresume phys=0x2c3f000
+[HYP] VM-exit reason=0x0 qual=0x7f1b2b30a000 rip=0x401086 -> stop
+[HYP] VM-entry returned status=0x0
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+[HYP] VM-entry vmresume phys=0x2c3f000
+[HYP] VM-exit reason=0x1e qual=0x3fd0008 rip=0x4012fa -> stop
+[HYP] VM-entry returned status=0x0
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+[HYP] VM-entry vmresume phys=0x2c3f000
