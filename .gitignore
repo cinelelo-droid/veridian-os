@@ -70,6 +70,8 @@ target-r2-fuzz/
 !kernel/logs/w17-cfg-decode-garbage/**/*.log
 # rev-w17-cfg-decode-garbage hostile-review evidence dir is the lane evidence.
 !kernel/logs/rev-w17-cfg-decode-garbage/**/*.log
+# rev-w17-clean-reboot verbatim evidence slices are the review evidence.
+!kernel/logs/rev-w17-clean-reboot/**/*.log
 # R2 KVM build/ESP/OVMF staging under run-root are build outputs, not evidence.
 kernel/logs/r02bi3ar2/**/build-stage/
 kernel/logs/r02bi3ar2/**/esp/
