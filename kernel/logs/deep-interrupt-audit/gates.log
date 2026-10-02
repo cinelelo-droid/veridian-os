@@ -14,9 +14,14 @@ test result: FAILED. 9 passed; 6 failed; 0 ignored; 0 measured; 9026 filtered ou
 
 ABI guard at base and HEAD: exit 0
 PASS: frozen surface identical to committed manifest (regen provenance verified)
-Both also emit the same historical non-fatal provenance diagnostic:
+Baseline walks 71 manifest-touching commits from gated anchor 3bb2feb4a4e3
+and emits this historical non-fatal provenance diagnostic:
 FAIL (regen provenance @ 240cc1078e09): amendment marker(s) cite evidence that does not resolve:
   decision A-IPC5-1-ABSOLUTE-DEADLINE.md: | wording |
+HEAD binds gated anchor c6a079d557d3 and reports an empty provenance walk:
+PASS (bound proof @ c6a079d557d3) (amendment-backed drift): 18 drifted row(s) covered by 2 new marker(s)
+The logs differ in provenance window; both return 0 and end in the frozen
+surface PASS above.
 
 vmm_smoke target check: exit 0
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s

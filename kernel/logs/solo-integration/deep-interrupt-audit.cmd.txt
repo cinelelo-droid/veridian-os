@@ -14,6 +14,7 @@ COMMITS: deep-interrupt-audit: pin merged delivery counterexamples
          deep-interrupt-audit: record final clippy comparison
          deep-interrupt-audit: merge independent clean-reboot review
          deep-interrupt-audit: refresh evidence after reboot review union
+         deep-interrupt-audit: record merge provenance window
 VERDICT: REVISE -- 0C / 4M / 2m / 4n
 SCOPE: merged guest interrupt state machine, not a per-lane review.
        kernel/src/vm.rs + arch/x86_64/vmxrun.rs + cap/space.rs;
@@ -46,6 +47,9 @@ FINAL GATES
     graph closure: 3518 canonical states; 844212 transitions;
     8 occupancy cells; tail lengths 0..4.
   bash tools/check-abi-freeze.sh: exit 0 at base and HEAD.
+    Base walks 71 manifest commits from gated anchor 3bb2feb4a4e3;
+    HEAD binds c6a079d557d3 with an empty walk. Both end in frozen-surface
+    PASS; only the baseline emits the historical 240cc1078e09 diagnostic.
   cargo check -p vmm_smoke --target x86_64-unknown-none: exit 0.
   cargo check -p veridian-kernel --target x86_64-unknown-none: exit 0.
   cargo clippy --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --tests:
