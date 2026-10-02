@@ -87,13 +87,19 @@ Three leg-side defects, each named at its line:
 
 Both-sides counters, each bumped at the line it names:
 
-* Device side: `ioapic.asserts()` (new), `pic.raises()`,
+* Device side: `ioapic.asserts()` (new -- one per
+  `assert_line` call, pre-mask: a raise, not a resolve),
+  `pic.raises()`,
   `uart.irq_falls()` (new -- the INTR line's falling edges,
   counted in the model so park polls count too).
 * Resolve/door: `ioapic.delivered()/pending_out()`,
   `pic.delivered()/pending_out()`, `w16_injects` (line-class
-  door commits), `w16_vec30` (fallback commits), `w16_deferred`,
-  `w15_wake_deliveries`, `w16_window_exits`.
+  door commit attempts -- counted at the commit, not a
+  guest-side landing), `w16_vec30` (fallback commits),
+  `w16_deferred` (leg-visible door collisions: flag-keyed peek
+  passes plus, under the refusing door, refused commit
+  attempts), `w15_wake_deliveries` (wake commits -- the
+  counter bumps at the commit), `w16_window_exits`.
 * Guest side: `w16_lapic_eoi` (nonzero dword at
   `con::Lapic::MMIO_EOI = 0x0b0` on the stub page, cleared like
   the write-back TMCCT), `pic.eois()` (guest OCW2 EOI),
@@ -119,15 +125,23 @@ Canonical run
 ```
 
 Chain read: 4,112 line raises produced, one ioapic resolve
-(`io_dlv=1`, vec 0x20, delivered through the `src=4` wake) and
+(`io_dlv=1`, vec 0x20, committed through the `src=4` wake) and
 4,111 masked-RTE fallback commits (`vec30`, the `src=6` wakes);
-4,098 park wakes delivered through 4,099 interrupt-window exits
-(each commit lands the deferred vector through the window the
-nohz arm sets up); the guest's own `do_IRQ` dispatch ran ten
-times for vectors `0.32`/`0.48` decimal (= `0x20`/`0x30`) and
-printed its honest `No irq handler` tell. Every leg of the
-chain is now counted: raise -> resolve -> door -> IDT -> guest
-dispatch.
+4,098 parked-era wake commits rode the 4,099 interrupt-window
+exits the nohz arm set up -- each parked-era commit lands its
+vector through that window, while the ~13 serviced-era commits
+landed directly (the leg cannot observe per-commit defers, so
+the 1:1 window pairing holds only for the parked era). The
+guest's own `do_IRQ` dispatch ran ten times for vectors
+`0.32`/`0.48` decimal (= `0x20`/`0x30`) and printed its honest
+`No irq handler` tell -- with one caveat on provenance: the
+single `0.32` print (:77337, guest t=172.33) precedes the only
+vec-`0x20` commit (:182392, guest t>244) by ~105k log lines
+and ~72s of guest time, so the `0x20` class's landing is
+unattributed (an early probing artifact is plausible but
+unproven); the `0x30` class's receipt is sound -- every `0.48`
+print post-dates a vec30 commit. Every leg of the chain is now
+counted: raise -> resolve -> door -> IDT -> guest dispatch.
 
 ## 5. Named bounds (recorded, not chased)
 
@@ -159,6 +173,13 @@ dispatch.
   in kernel mode, so wakes produce no low->high crossing. The
   guest-side receipt for this class is `noirq` + the wake
   ledger, not ring crossings.
+* **`defer=0`.** `w16_deferred` scopes to leg-visible door
+  collisions: the flag-keyed peek passes (a latched resolve
+  met a still-in-flight inject) plus, under the corr-nohz
+  refusing door, refused commit attempts. The kernel's own
+  defer channel (`[HYP] w16 inject defer`, fired 8x `vec=0x40`
+  pre-boot) is a kernel-side defer the leg cannot see and is
+  outside this counter's scope.
 
 ## 6. What this does NOT change
 

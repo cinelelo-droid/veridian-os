@@ -11644,6 +11644,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w15_init_runs", /* Re-aim (corr-w15-init-runs): corr pin mod admitted sorted */
         "r_corr_w15_net_bind",  /* Re-aim (corr-w15-net-bind): corr pin mod admitted sorted */
         "r_corr_w15_syscall_delivery", /* Re-aim (corr-w15-syscall-delivery): corr pin mod admitted sorted */
+        "r_corr_w16_intx_isr", /* Re-aim (corr-w16-intx-isr): corr pin mod admitted sorted */
         "r_corr_w16_nohz_broadcast", /* Re-aim (corr-w16-nohz-broadcast): corr pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
@@ -12495,6 +12496,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w15-init-runs |", /* Re-aim (corr-w15-init-runs): corr ledger row admitted sorted */
         "| corr-w15-net-bind |",  /* Re-aim (corr-w15-net-bind): corr ledger row admitted sorted */
         "| corr-w15-syscall-delivery |", /* Re-aim (corr-w15-syscall-delivery): corr ledger row admitted sorted */
+        "| corr-w16-intx-isr |", /* Re-aim (corr-w16-intx-isr): corr ledger row admitted sorted */
         "| corr-w16-nohz-broadcast |", /* Re-aim (corr-w16-nohz-broadcast): corr ledger row admitted sorted */
         "| corr-w2-choreo-pool-headroom |", /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */
         "| corr-w2-i3b-kvm-intel |", /* Re-aim (corr-w2-i3b-kvm-intel): corr ledger row admitted sorted */
@@ -17826,3 +17828,25 @@ pub mod r_sweep_w16_census;
 // kernel/logs/solo-integration/rev-w16-intx-isr.cmd.txt.
 // successor_admits hatch. /* Re-aim (rev-w16-intx-isr):
 pub mod r_rev_w16_intx_isr;
+// `r_corr_w16_intx_isr` -- lane corr-w16-intx-isr: closes all
+// six findings of rev-w16-intx-isr (REVIEW_W16_INTX_ISR.md).
+// F-W16XI-REV-1 (M): all six leg commits are door-occupancy
+// aware -- the merged refusing door (InjectOccupied on an
+// occupied staged_inject / pending_vector slot) is the
+// occupancy read every commit names in its guard span, and
+// every refused commit takes no latch while the collision
+// counts in `w16_deferred`; F-W16XI-REV-2 (M): the union-
+// healed serviced drains verified peek -> commit -> take-
+// after-commit on the leg text; F-W16XI-REV-3 (m): the 0.32
+// print's provenance named (precedes the only vec-0x20
+// commit -> the 0x20-class landing unattributed, unproven
+// as a receipt); F-W16XI-REV-4..6 (n): the commit->window
+// pairing scoped to the parked era, delivery names carry
+// commit-side scope, and `defer=0` is scoped (flag-keyed
+// collisions + refused commits; the kernel's own defer
+// channel outside it). Pin file
+// kernel/tests/r01a-host/src/r_corr_w16_intx_isr.rs; corr
+// doc docs/tracku/W16_INTX_ISR_CORR.md; sidecar
+// kernel/logs/solo-integration/corr-w16-intx-isr.cmd.txt.
+// successor_admits hatch. /* Re-aim (corr-w16-intx-isr):
+pub mod r_corr_w16_intx_isr;

@@ -4882,6 +4882,13 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         None
                     };
                     if let Some(vector) = want_vector {
+                        // corr-w16-intx-isr (F-W16XI-REV-1):
+                        // every commit is door-occupancy aware --
+                        // the refusing door turns an occupied
+                        // staged_inject / pending_vector slot into
+                        // InjectOccupied; the peeked latches keep
+                        // their resolves for the next exit and the
+                        // collision counts in `w16_deferred`.
                         let ok =
                             vm_inject_interrupt(vm_cptr, vector).is_ok();
                         if ok {
@@ -4916,6 +4923,11 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                     w14_msi_inj += 1;
                                 }
                             }
+                        } else {
+                            // Refused door -- nothing was taken;
+                            // the same latches re-offer the
+                            // vector on the next pass.
+                            w16_deferred += 1;
                         }
                         if w10_inject_log < 16 || !ok {
                             w10_inject_log += 1;
@@ -4966,8 +4978,22 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                     print("\n");
                                 }
                                 if vm_inject_interrupt(vm_cptr, vec).is_err() {
+                                    // Refused door -- the peeked
+                                    // latch stays armed and the
+                                    // collision counts.
+                                    w16_deferred += 1;
                                     break;
                                 }
+                                // corr-w16-intx-isr
+                                // (F-W16XI-REV-2): the pre-union
+                                // loop header popped the latch
+                                // before the commit --
+                                // `while let Some((pin, vec)) = ioapic.take_pending()`
+                                // -- so a refused door ate the
+                                // taken vector; the loop above
+                                // rides `peek_pending()` to
+                                // pick, commits, and only now
+                                // takes.
                                 let _ = ioapic.take_pending();
                                 w15_inj_in_flight = true;
                                 break;
@@ -4993,8 +5019,13 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         print("\n");
                                     }
                                     if vm_inject_interrupt(vm_cptr, vec).is_err() {
+                                        w16_deferred += 1;
                                         break;
                                     }
+                                    // Same heal for the PIC leg
+                                    // (F-W16XI-REV-2) -- the
+                                    // pre-union header was
+                                    // `while let Some((irq, vec)) = pic.take_pending()`.
                                     let _ = pic.take_pending();
                                     w15_inj_in_flight = true;
                                     break;
@@ -5069,15 +5100,28 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 // behind a still-in-flight inject
                                 // instead of silently
                                 // overwriting it.
-                                if !w15_inj_in_flight
-                                    && vm_inject_interrupt(vm_cptr, W9_IRQ_VECTOR as u8)
+                                if !w15_inj_in_flight {
+                                    // corr-w16-intx-isr
+                                    // (F-W16XI-REV-1): a refused
+                                    // commit met an occupied
+                                    // staged_inject /
+                                    // pending_vector slot -- the
+                                    // latched edge stays armed
+                                    // (take_irq0 runs only
+                                    // behind the commit) and the
+                                    // collision counts in
+                                    // `w16_deferred`.
+                                    if vm_inject_interrupt(vm_cptr, W9_IRQ_VECTOR as u8)
                                         .is_ok()
-                                {
-                                    pit2.take_irq0();
-                                    w16_tick_credit = 0;
-                                    w15_inj_in_flight = true;
-                                    w15_vec30_injects += 1;
-                                    w16_vec30 += 1;
+                                    {
+                                        pit2.take_irq0();
+                                        w16_tick_credit = 0;
+                                        w15_inj_in_flight = true;
+                                        w15_vec30_injects += 1;
+                                        w16_vec30 += 1;
+                                    } else {
+                                        w16_deferred += 1;
+                                    }
                                 }
                             }
                         }
@@ -6430,6 +6474,15 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                     // peek picked the vector, the
                                     // latch is taken only behind a
                                     // committed inject.
+                                    // corr-w16-intx-isr
+                                    // (F-W16XI-REV-1): the door's
+                                    // own refusal is the
+                                    // occupancy read -- an
+                                    // occupied staged_inject /
+                                    // pending_vector slot returns
+                                    // InjectOccupied; a refused
+                                    // commit keeps every latched
+                                    // source for the next poll.
                                     if vm_inject_interrupt(vm_cptr, vec).is_ok() {
                                         w15_inj_in_flight = true;
                                         match src {
@@ -6518,7 +6571,10 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                     // Refused -- the latch stays
                                     // latched for the next poll
                                     // (the bound below names the
-                                    // outcome if it never commits).
+                                    // outcome if it never
+                                    // commits); the collision
+                                    // counts in `w16_deferred`.
+                                    w16_deferred += 1;
                                 }
                                 if polls >= W15_PARK_POLL_BOUND {
                                     park_bound = true;
@@ -6657,8 +6713,17 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         // committed inject -- a rejected reflect
                         // must not mark the next kernel landing
                         // (the sibling sites' is_ok() gate).
+                        // corr-w16-intx-isr (F-W16XI-REV-1): the
+                        // door's own refusal is the occupancy
+                        // read -- an occupied staged_inject /
+                        // pending_vector slot returns
+                        // InjectOccupied; the fault re-presents
+                        // on the next entry's re-execution and
+                        // the collision counts in `w16_deferred`.
                         if vm_inject_interrupt(vm_cptr, vec8).is_ok() {
                             w15_inj_in_flight = true;
+                        } else {
+                            w16_deferred += 1;
                         }
                     }
                     VCPU_RUN_EXIT_EXTERNAL_INTERRUPT => {

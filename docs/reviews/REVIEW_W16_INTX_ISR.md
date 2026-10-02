@@ -277,3 +277,29 @@ TRACK-U END row, lib.rs admits, and the sidecar. The pin file
 carries no central-table census strings (matching
 `r_rev_w16_nohz_broadcast`'s shape) -- no `users` re-aim is
 owed.
+
+## Corrective addendum (corr-w16-intx-isr)
+
+The corrective lane `corr/w16-intx-isr` (branched off
+`wave1/integration` tip `e020e3c61`, which carries the merged
+corr-w16-nohz-broadcast refusing door) lands the fix each
+defect pin names -- all six `defect_*_intxrev_*` pins assert
+the correct state and flip green with zero edits to this
+file's findings or the review pin file.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W16XI-REV-1 | CLOSED | every leg commit is door-occupancy aware: the merged refusing door (`Err(VmmError::InjectOccupied)` -> `SYS_ERR_VM_INVALID` on an occupied `staged_inject` / `pending_vector` slot) is itself the kernel-reported occupancy read, each of the six commit sites names it in its guard span, and Err+retry is uniform -- a refusal takes no latch (peeked resolves stay armed, the fault re-presents on re-entry, `take_irq0` stays unrun on a masked-RTE refusal) and every refusal path bumps `w16_deferred` (want_vector else, both drain `is_err` arms, the masked-RTE else after the compound split, the refused park pick, the refused reflect) |
+| F-W16XI-REV-2 | CLOSED | verified healed at tip by the corr-nohz semantic union (`a3c05eddd`): both serviced drains run `peek_pending` -> `vm_inject_interrupt` -> `take_pending` after the commit, `is_err` `break`s before the take (a refused pass keeps the counted resolve latched); the ordering is re-derived on the leg text in `r_corr_w16_intx_isr::corr_rev2_serviced_drains_peek_commit_take` and the pre-union loop-header literals are carried verbatim in the fix comments so the frozen `between` anchors re-resolve on the healed shape |
+| F-W16XI-REV-3 | CLOSED | the lane doc now names the provenance: the sole `No irq handler for 0.32` print (:77337, guest t=172.33) precedes the only vec-`0x20` commit (:182392, guest t>244) by ~105k lines, so the `0x20` class's landing is unattributed (unproven as a receipt); the vec30 class's receipt stands (every `0.48` print post-dates a vec30 commit) |
+| F-W16XI-REV-4 | CLOSED | the chain read's 1:1 commit->window claim is scoped to the parked era (4,098 wake commits vs 4,099 window exits) and the ~13 serviced-era commits are named as landing directly, with per-commit defers unobservable to the leg |
+| F-W16XI-REV-5 | CLOSED | names match what is counted: `w15_wake_deliveries` bumps at the commit, `asserts()` counts `assert_line` calls pre-mask, `w16_injects` counts commit attempts, and the chain read commits -- not "delivers" -- through the wakes |
+| F-W16XI-REV-6 | CLOSED | `defer=0` is scoped in the named bounds: `w16_deferred` covers flag-keyed peek passes plus refused commit attempts under the refusing door; the kernel-side `[HYP] w16 inject defer` channel (8x `vec=0x40` pre-boot) is named outside its scope |
+
+Defect pins: `defect_m_intxrev_rev1_gate_not_occupancy`,
+`defect_m_intxrev_rev2_drain_take_then_commit`,
+`defect_m_intxrev_rev3_noirq32_receipt_provenance`,
+`defect_n_intxrev_rev4_each_lands_overclaim`,
+`defect_n_intxrev_rev5_commit_side_names`,
+`defect_n_intxrev_rev6_defer_zero_scope` -- green on the corr
+tree via the artifact fixes above.
