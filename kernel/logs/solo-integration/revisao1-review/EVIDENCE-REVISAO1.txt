@@ -1,0 +1,383 @@
+
+===== E1 host suite result (as the wave_a_* lanes run it) =====
+$ grep 'test result:' host-lib2.log
+test result: FAILED. 8221 passed; 460 failed; 19 ignored; 0 measured; 0 filtered out; finished in 212.74s
+
+===== E1b the '461' is our own grep artifact, not a test =====
+$ grep '^test .* FAILED' host-lib2.log | wc -l  /  grep -c '^test .* FAILED$' style
+FAILED lines matching '^test .* FAILED': 461
+the extra one:
+test result: FAILED. 8221 passed; 460 failed; 19 ignored; 0 measured; 0 filtered out; finished in 212.74s
+
+===== E2 README green claim =====
+$ grep -n 'green' README.md | head -3
+6:> **Kernel 1.0** — tag `r0_14-kernel-1.0`; host pin suite 3050+ green / 0
+
+===== E3 newest lanes' sidecar claims (0 failed) =====
+$ grep -h 'test result:' kernel/logs/solo-integration/wave_a_c{1,2,3}.cmd.txt
+   test result: ok. 5758 passed; 0 failed; 19 ignored
+    tail: test result: ok. 5798 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out
+    veridian-vfs-core:  test result: ok. 1191 passed; 0 failed  (+1 doc-test)
+    microtensor-core:   test result: ok. 63 passed; 0 failed
+    microtensor-kv-cache: test result: ok. 15 passed; 0 failed
+test result: ok. 5834 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out; finished in 6.49s
+test result: ok. 1191 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+test result: ok. 63 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.29s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+===== E4 stage_span contradiction inside init/src/loader.rs =====
+$ grep -n '3888\.\.3947\|3888\.\.3971\|3947\.\.4096\|3971\.\.4096' init/src/loader.rs
+2377:        // free top of the root map: 3888..3947 abutting
+2379:        // static row (3947..4096 stays the fence's headroom).
+2434:        // PT_LOAD + 4 stack + DDENV), band 3888..3971 inside the
+2435:        // same fence headroom (3971..4096).
+
+===== E5 the pins still expect 3947 =====
+$ grep -rn '3888\.\.3947' kernel/tests/r01a-host/src/ | head -5
+kernel/tests/r01a-host/src/lib.rs:9285:// all three committed iterations, the stage_span 3888..3947
+kernel/tests/r01a-host/src/r41_ev.rs:34://! `3888..3947` — the U.8-relocation precedent verbatim (whoever grows
+kernel/tests/r01a-host/src/r_rev_w1_linux_guest_kvm.rs:122:            "staging demand 405 exceeds declared span 3888..3947; denied",
+kernel/tests/r01a-host/src/r_slot_498.rs:61:        // 3888..3947, CPTR bands 1000..1058/2000..2039, rodata
+
+===== E6 commit that widened the band 3947 -> 3971 =====
+$ git log --oneline -1 -S '3888..3971' -- init/src/loader.rs
+5bdada383 w13-virtio-rng: virtio-rng guest-entropy device beside merged blk/net
+
+===== E7 a representative pin failure message =====
+$ grep -A3 'r26_2::tests::driver_domains_table_pairs_disjoint_source_pin stdout' host-lib2.log
+---- r26_2::tests::driver_domains_table_pairs_disjoint_source_pin stdout ----
+
+thread 'r26_2::tests::driver_domains_table_pairs_disjoint_source_pin' (19277) panicked at src/r26_2.rs:424:13:
+table window drifted: stage_span:SlotSpan{base:3888,limit:3971,}
+
+===== E8 failure-message distribution (top) =====
+$ grep -A3 'stdout ----' host-lib2.log | grep -oE '(census drifted|recount drifted|LoC drifted|window drifted|span missing or duplicated)' | sort | uniq -c | sort -rn
+     58 TRACK-U row census drifted
+     30 kernel/src recount drifted off merged truth
+     22 kernel/src recount drifted — this lane moves zero kernel/src bytes
+     17 kernel/src recount drifted
+      8 kernel/src LoC drifted
+      7 kernel/src recount drifted — this lane touches no kernel/src bytes
+      7 central-table user census pin != live recount
+      7 R0_N total LoC drifted
+      6 kernel/src recount drifted: N/N/N/N
+      6 kernel/src recount drifted — re-measure and re-aim
+      3 kernel/src recount drifted — this lane must not touch kernel/src
+      3 kernel/src recount drifted — a review lane touches no kernel/src bytes
+      2 table window drifted
+      2 kernel/src recount drifted — read-only lane must match base truth
+
+===== E9 boundary S-6 ABI claim (verbatim, from the committed doc) =====
+$ grep -o '**The 75-row frozen ABI**...' docs/ring0/R0_14_BOUNDARY_1.0.md ; grep -o 'reserved-unknown[^)]*' same
+**The 75-row frozen ABI** — the implemented syscall surface is frozen verbatim: rows **0–66, 70–77** implemented; reserved-typed **67–69** (`SYS_ERR_DMA_UNSUPPORTED`); reserved-unknown **78, 79** (`u64::MAX`); **A-30-1** (`SYS_VCPU_SREGS` @72) implemented; **A-37-1** (`SYS_DMA_DOMAIN_SET_NOTIFY` @67) named-not-consumed (the
+reserved-unknown **78, 79** (`u64::MAX`
+reserved-unknown **72/78/79** (`u64::MAX`
+
+===== E10 CONTRIBUTING '74 rows' claim =====
+$ grep -n '74 rows' CONTRIBUTING.md
+13:at 74 rows (`conformance/abi-freeze-1.0.manifest.txt`). What's
+
+===== E11 manifest numbering reaches 92, not 79 =====
+$ count of SYS_ rows in the syscall section ; highest row number
+SYS_ rows in [consts shared/src/syscall_abi.rs]: 102
+highest SYS_ row number: 92
+rows numbered above 79 (the doc's last named row): 13
+
+===== E12 rows 78 and 79 are IMPLEMENTED, not reserved-unknown =====
+$ manifest rows 78/79 + dispatch arm line numbers
+SYS_DEVICE_RESERVED_78: u64 = 78
+SYS_SHAREDFRAME_PROTECT: u64 = 78
+SYS_DEVICE_RESERVED_79: u64 = 79
+SYS_SHAREDFRAME_DMA_BIND: u64 = 79
+8088:        abi::SYS_SHAREDFRAME_DMA_BIND => {
+8206:        abi::SYS_SHAREDFRAME_PROTECT => {
+
+===== E13 rows 80-92 exist and are dispatched =====
+$ manifest rows 80..92 + one arm line each
+SYS_TCB_EXIT_STATUS: u64 = 80
+SYS_SHAREDFRAME_DERIVE: u64 = 81
+SYS_SHAREDFRAME_MAP: u64 = 82
+SYS_SHAREDFRAME_UNMAP: u64 = 83
+SYS_SHAREDFRAME_DMA_PROGRAM: u64 = 84
+SYS_SHAREDFRAME_DMA_UNBIND: u64 = 85
+SYS_SHAREDFRAME_DMA_WIDEN: u64 = 86
+SYS_TCB_SET_IPC_BUFFER: u64 = 87
+SYS_IRQ_CONTROL: u64 = 88
+SYS_NBSEND: u64 = 89
+SYS_NBRECV: u64 = 90
+SYS_REPLY: u64 = 91
+SYS_TCB_BIND_NOTIFICATION: u64 = 92
+SYS_TCB_EXIT_STATUS              arm@7942
+SYS_SHAREDFRAME_DERIVE           arm@7966
+SYS_SHAREDFRAME_MAP              arm@7996
+SYS_SHAREDFRAME_UNMAP            arm@8065
+SYS_SHAREDFRAME_DMA_PROGRAM      arm@8119
+SYS_SHAREDFRAME_DMA_UNBIND       arm@8166
+SYS_SHAREDFRAME_DMA_WIDEN        arm@8230
+SYS_TCB_SET_IPC_BUFFER           arm@2838
+SYS_IRQ_CONTROL                  arm@8271
+SYS_NBSEND                       arm@1328
+SYS_NBRECV                       arm@1552
+SYS_REPLY                        arm@6103
+SYS_TCB_BIND_NOTIFICATION        arm@2929
+
+===== E14 none of 78-92 appear in the boundary contract's tables =====
+$ grep -c 'SHAREDFRAME\|TCB_EXIT_STATUS\|IRQ_CONTROL\|NBSEND\|NBRECV' docs/ring0/R0_14_BOUNDARY_1.0.md
+0
+
+===== E15 manifest line count vs the doc's '1014 committed lines' =====
+$ wc -l < conformance/abi-freeze-1.0.manifest.txt ; grep -o '1014 committed lines' docs
+1776
+1014 committed lines
+
+===== E16 documented command (no --lib) does not compile: 5 compile errors =====
+$ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --locked
+error[E0432]: unresolved import `veridian_ipc_model`
+error[E0425]: cannot find function `clear_last_switched_out` in module `crate::sched::scheduler`
+error[E0425]: cannot find function `block_current_unless` in module `crate::sched::scheduler`
+error[E0425]: cannot find function `create_kernel_thread` in module `crate::sched::scheduler`
+error[E0599]: no variant, associated function, or constant named `BlockedOnReclaim` found for enum `ThreadState` in the current scope
+error: could not compile `r01a-host-invariants` (lib) due to 5 previous errors; 489 warnings emitted
+
+===== E17 cause A: dev-dependency used by a non-test module =====
+$ grep -n 'dev-dependencies' -A3 harness/Cargo.toml ; grep -n 'pub mod r_corr_ipc_fase0' harness/lib.rs
+22:veridian-ipc-model = { path = "../ipc-model" }
+15574:pub mod r_corr_ipc_fase0;
+59:use veridian_ipc_model::{Action, Dir, Event, Model, Obj, WaitState};
+
+===== E18 cause B: harness shadow scheduler lacks 4 symbols the real space.rs calls =====
+$ grep -c 'fn clear_last_switched_out' harness/lib.rs ; grep -n 'clear_last_switched_out' kernel/src/cap/space.rs
+harness lib.rs definitions:
+  clear_last_switched_out  in harness lib.rs: 0
+  block_current_unless     in harness lib.rs: 0
+  create_kernel_thread     in harness lib.rs: 0
+  BlockedOnReclaim         in harness lib.rs: 0
+real kernel call sites:
+1162:/// it then unblocks; the thread's `block_current_unless` consults it
+1163:/// under the same queue hold that publishes `BlockedOnReclaim`, so a
+1590:/// under the same queue hold that publishes `BlockedOnReclaim`), then
+1736:/// save point (the trampoline calls `clear_last_switched_out` -- a thread
+1745:    crate::sched::scheduler::clear_last_switched_out();
+1757:        crate::sched::scheduler::block_current_unless(
+
+===== E19 commit that introduced the drift cause B =====
+$ git log --oneline -1 -S 'clear_last_switched_out' -- kernel/src/cap/space.rs
+0e9384d5a w1-reclaim-thread: ×1 — G-19-1/R-20-1 implemented: dedicated kernel reclaim thread owns deferred-reclaim bodies off the IF=1 syscall path
+
+===== E20 G-13 stale claim vs the commit that discharged it =====
+$ grep -o 'TCG unmap->reclaim consumer[^;]*' boundary ; git show -s --format=%s 28af08bde
+the **TCG unmap→reclaim consumer** (zero in-tree `virtio_dma_unmap` callers post-39.4 — the leg rides the first in-tree consumer); the **prior-sweep carry sets** — OwningRoot
+28af08bde 2026-09-23 phase41 41-ev: TCG unmap→re-claim consumer leg — first in-tree SYS_VIRTIO_DMA_UNMAP consumer (vmm_smoke vblk_ev_unmap_reclaim arc); discharges 41-corr's zero-consumer bound + 39.2-corr's retention-release TCG-visibility bound; stage_span relocated 832..890→3888..3947 (demand-growth contract mechanism, U.8 precedent); r41_ev ×8 pins + audit re-aims; 3-iteration ptvblk-ir1 evidence
+
+===== E21 in-tree virtio_dma_unmap callers exist (3 sites) =====
+$ grep -n 'virtio_dma_unmap(' vmm_smoke/src/pt_leg.rs
+1195:    match virtio_dma_unmap(handle, PT_LIVE_VADDR, PT_LIVE_LEN) {
+1216:    match virtio_dma_unmap(handle, PT_EV_STALE_IOVA, PT_LIVE_LEN) {
+1224:    match virtio_dma_unmap(handle, PT_LIVE_VADDR, 0) {
+
+===== E22 clippy fails: shared/src/sched_gate.rs:21 deny-by-default =====
+$ cargo clippy -p veridian-kernel --target x86_64-unknown-none
+295:error: right-hand side of `&&` operator has no effect
+296-  --> shared/src/sched_gate.rs:21:5
+297-   |
+298-21 |     cpu < TRACKED_CORES && cpu < 64 && (online_mask >> cpu as u64) & 1 != 0
+299-   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+300-   |
+301-note: `if `cpu < TRACKED_CORES` evaluates to true, cpu < 64` will always evaluate to true as well
+302-  --> shared/src/sched_gate.rs:21:25
+303-   |
+--
+362:error: could not compile `veridian-shared` (lib) due to 1 previous error; 22 warnings emitted
+363-warning: build failed, waiting for other jobs to finish...
+364-CLIPPY_RC=101
+
+===== E23 the redundant comparison itself =====
+$ sed -n '15,23p' shared/src/sched_gate.rs
+/// placement model (`CORE_QUEUE_COUNT`).
+pub const TRACKED_CORES: usize = 4;
+
+/// Telemetry bitmask: bit `cpu` is set when that scheduler CPU registered
+/// online. Published by the kernel through `TelemetryData::online_cpus`.
+pub const fn cpu_online(online_mask: u64, cpu: usize) -> bool {
+    cpu < TRACKED_CORES && cpu < 64 && (online_mask >> cpu as u64) & 1 != 0
+}
+
+
+===== E24 boot-config warning counts =====
+$ cargo check -p veridian-kernel --target x86_64-unknown-none --features <boot triple>
+warning: `veridian-kernel` (bin "veridian-kernel") generated 1026 warnings (6 duplicates) (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 66 suggestions)
+631
+
+===== E25 documented gates GATE1/GATE2 pass =====
+$ cargo check -p veridian-kernel --target x86_64-unknown-none
+GATE1_RC=0
+GATE2_RC=0
+
+===== E26 ABI freeze guard + manifest check pass =====
+$ tools/check-abi-freeze.sh ; tools/manifest.py check
+$ tools/check-abi-freeze.sh
+PASS (bound proof @ c6a079d557d3) (amendment-backed drift): 18 drifted row(s) covered by 2 new marker(s)
+PASS: no manifest-touching commits since latest gated manifest commit c6a079d557d3 — provenance walk empty
+PASS: frozen surface identical to committed manifest (regen provenance verified)
+exit=0
+
+$ tools/manifest.py check
+manifest.py: manifest/userland.toml parses; all 16 expected members declared
+
+===== E27 unsafe vs SAFETY coverage (production code, cfg(test) stripped) =====
+$ python3 tmp/rev/scan.py <wt> | section 1
+PRODUCTION CODE (cfg(test) regions excluded)
+==============================================================================
+construct             prod   all(incl tests)
+unsafe_block          1404              1404
+unsafe_block          1404              1404
+unsafe_fn               92                92
+safety_comment          30                30
+panic!                  37                80
+unwrap                 341              3431
+
+===== E28 F-21-2-1 is fixed: publish is the release edge, after the save =====
+$ scheduler.rs - the staging comment and the post-save publish
+                        return do_switch_inner(q, cpu, cur_idx, next_idx);
+                    }
+                };
+                // F-21-2-1 (21.4a): do NOT publish here. The outgoing
+                // thread's register save is deferred to switch_to in
+                // execute_switch (AUD-055); publishing now would let the
+                // destination restore a context that was never written.
+                // Stage the message on this queue — the post-save hook
+                // (clear_last_switched_out) performs the mailbox enqueue +
+                // IPI, which is the release edge. The destination needs no
+                // additional gate.
+                q.staged_migration = Some(message);
+            }
+--- the post-save release edge ---
+    // F-21-2-1 (21.4a): publication IS the release edge. The staged
+    // migration message is handed to the destination only here — after
+    // the save this cpu owed the outgoing thread has completed — so the
+    // destination never needs a save-completion gate. The staged slot is
+    // taken under CORE_QUEUES[cpu] alone (no other scheduler lock held
+    // at this point): bare acquisition, no new lock-order edge.
+    if let (Some(idx), true) = (save_completed, cpu < CORE_QUEUE_COUNT) {
+        // Queue acquisitions here must be IRQ-atomic: this hook also runs
+        // in the syscall fastpath where IF may be 1 — an inbound
+        // preemption IPI spins on CORE_QUEUES[cpu] inside yield_now while
+        // its preempted holder can never release it.
+        let staged = crate::arch::x86_64::interrupts::without_interrupts(|| {
+            let mut q = CORE_QUEUES[cpu].lock();
+            match q.staged_migration {
+                Some(m) if m.tcb_id == idx => q.staged_migration.take(),
+
+===== E29 the work-steal/offload path is gated by begin_remote_migration =====
+$ the authoritative re-check under the TCB lock
+    if entry.tcb.assigned_cpu as usize != source_cpu
+        || entry.tcb.state != ThreadState::Ready
+        || entry.tcb.active_on_cpu.is_some()
+        || entry.tcb.dying
+    {
+        return Err("thread is not a source-ready migration candidate");
+    }
+    if entry.tcb.is_migrating {
+        return Err("thread is already migrating");
+    }
+
+===== E30 DMA fault path fails closed without a backend =====
+$ cap/space.rs dma_domain_process_fault doc + containment
+    /// R0.6 §4.5: process a DMA fault against a `DmaDomain`.  This is the
+    /// kernel-side path called by the IOMMU fault handler; host tests may
+    /// inject a fault directly.  The first fault is recorded in the circular
+    /// log; the log head is never overwritten until the domain is quarantined.
+    ///
+    /// Without an `iommu-program` backend the device DTE re-point and IOTLB
+    /// flush cannot be proven, so the quarantine attempt always fails closed
+    /// (`containment_confirmed = false`).  With a backend, the same path
+
+===== E31 usercopy: U/S at every level + edit-lock held =====
+$ mm/usercopy.rs - REQUIRED_LEAF_FLAGS + inspection_all_levels_user
+206:    // (every PTE mutation path serializes on PAGE_TABLE_EDIT_LOCK, and
+209:    let _edit = crate::mm::vmm::PAGE_TABLE_EDIT_LOCK.lock();
+233:        const REQUIRED_LEAF_FLAGS: u64 = PageFlags::WRITABLE.bits() | PageFlags::USER.bits();
+239:            || leaf & REQUIRED_LEAF_FLAGS != REQUIRED_LEAF_FLAGS
+285:/// `copy_to_user_in_vspace`'s REQUIRED_LEAF_FLAGS.
+
+===== E32 no caller discards a usercopy Result (12 call sites) =====
+$ grep copy_to_user/copy_from_user outside usercopy.rs, showing propagation
+13
+  (each is either 'return'/'?'/'if let Err' — see the sites below)
+kernel/src/syscall/helpers.rs:436:    crate::mm::usercopy::copy_to_user(user_ptr, bytes)
+kernel/src/syscall/helpers.rs:521:    crate::mm::usercopy::copy_to_user(user_ptr, bytes)
+kernel/src/syscall/helpers.rs:553:    crate::mm::usercopy::copy_to_user_in_vspace(
+kernel/src/syscall/helpers.rs:585:    crate::mm::usercopy::copy_to_user(user_ptr, bytes)
+kernel/src/syscall/helpers.rs:615:    crate::mm::usercopy::copy_from_user(cptrs_user_ptr, bytes)
+kernel/src/syscall/mod.rs:234:                if let Err(err) = crate::mm::usercopy::copy_from_user(frame.r8, dst_bytes) {
+kernel/src/syscall/mod.rs:667:                    if let Err(err) = crate::mm::usercopy::copy_from_user(frame.r8, dst_bytes) {
+kernel/src/syscall/mod.rs:1387:                    if let Err(err) = crate::mm::usercopy::copy_from_user(frame.r8, dst_bytes) {
+kernel/src/syscall/mod.rs:3477:                if let Err(err) = crate::mm::usercopy::copy_from_user(current_ptr, chunk) {
+kernel/src/syscall/mod.rs:4803:                    if let Err(err) = crate::mm::usercopy::copy_from_user(frame.r8, dst_bytes) {
+kernel/src/syscall/mod.rs:8553:    assert!(crate::mm::usercopy::copy_from_user(VA_BASE + 2 * PAGE_SIZE, &mut buf).is_ok());
+kernel/src/syscall/mod.rs:8561:    assert!(crate::mm::usercopy::copy_from_user(VA_BASE + 8 * PAGE_SIZE, &mut buf).is_err());
+
+===== E33 sharedframe_dma_widen is widen-only and refuses dead domains =====
+$ cap/space.rs - the mask compare + lifecycle gate
+9827:                "shared-frame dma widen may only widen bound perms",
+                "bound dma domain is dead or recycled",
+            ));
+        }
+        if !matches!(
+            self.dma_domain_object(domain_handle.id)
+                .ok_or(VmmError::CapSpace("bound DmaDomain object missing"))?
+                .lifecycle,
+            crate::dma_domain::DmaDomainLifecycle::Created
+                | crate::dma_domain::DmaDomainLifecycle::Active
+        ) {
+            return Err(VmmError::InvalidMapping(
+                "bound dma domain is not in a mappable lifecycle",
+            ));
+        }
+        // Effective-mask compare (`0 ≡ R | W`): identical ⇒ Ok(0)
+        // idempotent; a word that drops a held bit refuses (narrowing
+
+===== E34 syscall dispatch default arm is fail-closed =====
+$ kernel/src/syscall/mod.rs - the _ arm
+                        err
+                    );
+                    err.as_return_code()
+                }
+            }
+        }
+        _ => {
+            crate::serial_println!("[SYSCALL] Unknown syscall: {}", syscall_num);
+            u64::MAX // -1
+
+===== E35 manifest.py: '16 expected members' vs the rows members actually emits =====
+$ tools/manifest.py check ; tools/manifest.py members | wc -l
+manifest.py: manifest/userland.toml parses; all 16 expected members declared
+rows emitted by 'manifest.py members': 21
+
+===== E36 bare-config warning count (the 550 in the report) =====
+$ grep 'generated .* warnings' kernel-check.log (GATE1 leg)
+warning: `veridian-kernel` (bin "veridian-kernel") generated 550 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 45 suggestions)
+warning: `veridian-kernel` (bin "veridian-kernel") generated 1044 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 63 suggestions)
+
+===== E37 per-file unsafe-block concentration behind m-3 =====
+$ python3 scan.py <wt> | the 'N  <file>' ranking section
+unsafe blocks WITHOUT a SAFETY comment within 4 preceding lines
+==============================================================================
+total flagged: 1475
+ 211  shell/src/main.rs  lines [119, 120, 142, 143, 169, 170, 187, 231, 621, 622, 623, 624]
+ 112  kernel/src/arch/x86_64/vmx.rs  lines [38, 45, 568, 571, 606, 630, 717, 795, 843, 894, 971, 1009]
+  97  libveridian/src/syscalls.rs  lines [8, 10, 38, 49, 104, 145, 173, 229, 267, 314, 344, 401]
+  70  bootcheck/src/gauntlet.rs  lines [162, 200, 708, 711, 712, 745, 829, 856, 890, 913, 1004, 1005]
+  57  crates/virtio-blk-driver/src/main.rs  lines [129, 148, 236, 291, 292, 296, 297, 328, 378, 387, 393, 411]
+
+===== E38 distinct flagged functions + the triage split behind m-2 =====
+$ sed -n 's/.*function `NAME` is never used.*/NAME/p' kernel-boot-warn.log | sort -u | wc -l ; then triage.py over that list
+distinct 'never used' function names in the boot-config log: 335
+triage split, derived by running triage.py over that list:
+POSSIBLY REACHABLE (invisible edge / cross-module): 132
+LIKELY GENUINELY UNREACHABLE: 203
+
+===== END OF EVIDENCE =====
