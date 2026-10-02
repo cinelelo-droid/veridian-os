@@ -11890,6 +11890,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w14_userfault_thread7", /* Re-aim (rev-w14-userfault-thread7): review pin mod admitted sorted */
         "r_rev_w14_virtio_blk_e2e", /* Re-aim (rev-w14-virtio-blk-e2e): review pin mod admitted sorted */
         "r_rev_w14_virtio_msix", /* Re-aim (rev-w14-virtio-msix): review pin mod admitted sorted */
+        "r_rev_w15_blk_mount", /* Re-aim (rev-w15-blk-mount): review pin mod admitted sorted */
         "r_rev_w15_exception_delivery", /* Re-aim (rev-w15-exception-delivery): review pin mod admitted sorted */
         "r_rev_w15_halt_wake", /* Re-aim (rev-w15-halt-wake): review pin mod admitted sorted */
         "r_rev_w15_init_runs", /* Re-aim (rev-w15-init-runs): review pin mod admitted sorted */
@@ -12780,6 +12781,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w14-userfault-thread7 |", /* Re-aim (w14-userfault-thread7): lane ledger row admitted sorted */
         "| w14-userfault-thread7-rev |", /* Re-aim (rev-w14-userfault-thread7): review ledger row admitted sorted */
         "| w15-blk-mount |", /* Re-aim (w15-blk-mount): this lane's ledger row admitted sorted */
+        "| w15-blk-mount-rev |", /* Re-aim (rev-w15-blk-mount): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w15-halt-wake |", /* Re-aim (w15-halt-wake): this lane's ledger row admitted sorted */
         "| w15-halt-wake-rev |", /* Re-aim (rev-w15-halt-wake): review ledger row admitted sorted */
         "| w15-init-runs |", /* Re-aim (w15-init-runs): this lane's ledger row admitted sorted */
@@ -17309,3 +17311,44 @@ pub mod r_rev_w15_exception_delivery;
 // successor_admits hatch. /* Re-aim (w15-blk-mount):
 // this lane's END decl */
 pub mod r_w15_blk_mount;
+
+
+// `r_rev_w15_blk_mount` -- lane rev-w15-blk-mount: the hostile
+// independent review of `w15-blk-mount` (PR #198, impl
+// `6dbed7ecc` + sidecar `676f0c7fc`, reviewed at the lane tip
+// `1083bad30` already carrying wave tip `52d048e41` -- fuse
+// no-op; read-only on production + lane files). Verdict
+// **REVISE -- 0c/0M/0m/5n**: the mechanism + boundary verdict
+// re-derive SOUND -- the W15BlkBind census wiring verified
+// (per-exit poll beside the w11 block, park-service poll,
+// vlines at both flush sites, `w15 blk:` at both census sites
+// gated on w11_present), the run-end ledger verbatim off the
+// committed log (st/bits/trans/resets/fok/facc all zero,
+// offered=0x130000200 = VERSION_1|INDIRECT_DESC|EVENT_IDX|
+// VIRTIO_BLK_F_FLUSH, vlines=0), the conf1 arithmetic closure
+// (8+5+4+4+31=52=cfc_rd; 54+1=55=cf8_wr), the walk's
+// guest-text RIP provenance (109/109 conf1 exits at
+// 0xffffffff8* + the type-1 print + zero root-bus lines), the
+// empty `Scope(\_SB_)` DSDT stub, the module-free payload
+// (zero `.ko` initramfs + the log's own empty `Modules linked
+// in:`), the scratch disk + absent `root=`, the boot path +
+// #DF park verbatim (halt_entries=0 => run-end site only), the
+// committed + sha256-paired canonical log, zero kernel/src +
+// shared + tools bytes, the base-tip conflict-block heal
+// disclosed in the sidecar. F-W15BM-REV-1 (n): the vlines
+// token set is unbounded + not blk-attributable (`vda` matches
+// drvdata-class strings; virtio1/2 match virtio10+). F-2 (n):
+// the OVMF-vs-guest hedge is already resolved by the committed
+// RIP attribution. F-3 (n): `resets` counts transitions-into-0,
+// not reset writes (a write-0-at-0 is invisible) contra the
+// docs' visibility phrasing. F-4 (n): "gated on w11_present
+// like the sibling" misdescribes the parity (sibling lines
+// print unconditionally; w15 blk: is the only elided line).
+// F-5 (n): the doc's verbatim excerpt reorders the run-end
+// block unmarked. Review doc
+// docs/reviews/REVIEW_W15_BLK_MOUNT.md; sidecar
+// kernel/logs/solo-integration/rev-w15-blk-mount.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w15-blk-mount):
+// this lane's END decl */
+pub mod r_rev_w15_blk_mount;
