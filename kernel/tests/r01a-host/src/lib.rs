@@ -11985,6 +11985,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w15_syscall_delivery", /* Re-aim (rev-w15-syscall-delivery): review pin mod admitted sorted */
         "r_rev_w16_intx_isr", /* Re-aim (rev-w16-intx-isr): review pin mod admitted sorted */
         "r_rev_w16_nohz_broadcast", /* Re-aim (rev-w16-nohz-broadcast): review pin mod admitted sorted */
+        "r_rev_w17_inject_starvation", /* Re-aim (rev-w17-inject-starvation): review pin mod admitted sorted */
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
         "r_s1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_s_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -12914,6 +12915,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w16-unsafe-docs |", /* Re-aim (w16-unsafe-docs): this lane's ledger row admitted sorted */
         "| w16-pf-delivery |", /* Re-aim (w16-pf-delivery): this lane's ledger row admitted sorted */
         "| w17-inject-starvation |", /* Re-aim (w17-inject-starvation): this lane's ledger row admitted sorted */
+        "| w17-inject-starvation-rev |", /* Re-aim (rev-w17-inject-starvation): review ledger row admitted sorted */
         "| w14-virtio-msix |", /* Re-aim (w14-virtio-msix): lane ledger row admitted sorted */
         "| w14-virtio-msix-rev |", /* Re-aim (rev-w14-virtio-msix): review ledger row admitted sorted */
         "| w14-virtio-blk-e2e |", /* Re-aim (w14-virtio-blk-e2e): lane ledger row admitted sorted */
@@ -17891,3 +17893,29 @@ pub mod r_w16_pf_delivery;
 // kernel/logs/solo-integration/w17-inject-starvation.cmd.txt.
 // successor_admits hatch. /* Re-aim (w17-inject-starvation):
 pub mod r_w17_inject_starvation;
+
+// `r_rev_w17_inject_starvation` -- lane rev-w17-inject-starvation:
+// the hostile independent review of w17-inject-starvation (PR
+// #229, impl head 794f2801922de47380743374f45b978e901fa943;
+// verdict SOUND -- 0c/0M/0m/3n). Re-derives every claim
+// independently: the `vector<32 over staged>=32` admit rule on
+// both commit arms + the door pre-pass, the 32-pass starvation
+// bound with the verbatim re-park inside it, the
+// staged.or(pending) pending-preserve (dedupe / queue / latch
+// restore / shadow count -- nothing eaten uncounted), the
+// entry-bounce relatch on both fail surfaces behind the armed
+// bit, the all-producer tail dedupe + drop census, the
+// union-conflict survivals (superset gate, halt-swallow shadow
+// clear under the phantom guard, disjoint defer predicates,
+// ext-int-only window arm), and the canonical-log census
+// verbatim (sha256 + 84,141 lines + the 25 w17 markers +
+// #UD-past-tick ordering). Three notes pinned to current truth:
+// the ModelOnly tail dead-letter, the pend-keep single-latch
+// restore, and the never-Some tail code slot. Review doc
+// kernel/logs/rev-w17-inject-starvation/REVIEW-W17-INJECT-STARVATION.md;
+// pin file
+// kernel/tests/r01a-host/src/r_rev_w17_inject_starvation.rs;
+// sidecar
+// kernel/logs/solo-integration/rev-w17-inject-starvation.cmd.txt.
+// successor_admits hatch. /* Re-aim (rev-w17-inject-starvation):
+pub mod r_rev_w17_inject_starvation;
