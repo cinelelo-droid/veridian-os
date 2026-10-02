@@ -11992,6 +11992,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w16_nohz_broadcast", /* Re-aim (rev-w16-nohz-broadcast): review pin mod admitted sorted */
         "r_rev_w16_unsafe_docs", /* Re-aim (rev-w16-unsafe-docs): review pin mod admitted sorted */
         "r_rev_w16_pf_delivery", /* Re-aim (rev-w16-pf-delivery): review pin mod admitted sorted */
+        "r_rev_w17_clean_reboot", /* Re-aim (rev-w17-clean-reboot): review pin mod admitted sorted */
         "r_rev_w17_inject_starvation", /* Re-aim (rev-w17-inject-starvation): review pin mod admitted sorted */
         "r_rev_w17_producer_absence", /* Re-aim (rev-w17-producer-absence): review pin mod admitted sorted */
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
@@ -12923,6 +12924,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w15-syscall-delivery |", /* Re-aim (w15-syscall-delivery): this lane's ledger row admitted sorted */
         "| w15-syscall-delivery-rev |", /* Re-aim (rev-w15-syscall-delivery): review ledger row admitted sorted */
         "| w17-clean-reboot |", /* Re-aim (w17-clean-reboot): this lane's ledger row admitted sorted */
+        "| w17-clean-reboot-rev |", /* Re-aim (rev-w17-clean-reboot): review ledger row admitted sorted */
         "| w17-producer-absence |", /* Re-aim (w17-producer-absence): this lane's ledger row admitted sorted */
         "| w17-producer-absence-rev |", /* Re-aim (rev-w17-producer-absence): review ledger row admitted sorted */
         "| w16-doc-drift |", /* Re-aim (w16-doc-drift): this lane's ledger row admitted sorted */
@@ -18174,3 +18176,28 @@ pub mod r_audit_merge17_w1;
 // kernel/logs/solo-integration/w17-clean-reboot.cmd.txt.
 // successor_admits hatch. /* Re-aim (w17-clean-reboot):
 pub mod r_w17_clean_reboot;
+// `r_rev_w17_clean_reboot` -- lane rev-w17-clean-reboot: the
+// hostile independent review of `w17-clean-reboot` (kernel/logs/
+// rev-w17-clean-reboot/REVIEW-W17-CLEAN-REBOOT.md, REVISE
+// 0c/0M/2m/1n; reviewed at merge tip 5087c9bb0). F-1 (m): the
+// reset commit's defer arm is a one-entry gate on the leg-local
+// `w15_inj_in_flight` flag (cleared on every counted exit's RIP
+// read), blind to kernel-side `staged_inject`/`pending_vector`
+// parks that survive the re-author into the fresh boot -- the
+// block's "the door drains on a counted exit" does not hold.
+// F-2 (m): the `| w17-clean-reboot |` TRACK-U row cites stale
+// figures (:12146 / "four accepted" / :39722 / exits=5095) vs
+// the committed log (:12147 / five / :39694 / exits=5090); the
+// sidecar is correct. F-3 (n): the probe-skip gate is dead
+// protection at merged truth -- the inject-starvation demote
+// fix (794f28019, merged via 712de5d9f before the merge tip)
+// admits the #PF reflect over a parked 0x40, so the wedge
+// cannot recur while the gate permanently drops the probe's
+// accepted arm on the densest inject profile. Expected-red
+// `defect_*` pins assert the corrected state. Pin file
+// kernel/tests/r01a-host/src/r_rev_w17_clean_reboot.rs; sidecar
+// kernel/logs/solo-integration/rev-w17-clean-reboot.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w17-clean-reboot):
+// this lane's END decl */
+pub mod r_rev_w17_clean_reboot;
