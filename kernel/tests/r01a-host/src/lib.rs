@@ -12170,6 +12170,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w16_pf_delivery", /* Re-aim (w16-pf-delivery): this lane's pin mod admitted sorted */
         "r_w17_cfg_decode_garbage", /* Re-aim (w17-cfg-decode-garbage): this lane's pin mod admitted sorted */
         "r_w17_inject_starvation", /* Re-aim (w17-inject-starvation): this lane's pin mod admitted sorted */
+        "r_w17_userspace_bind", /* Re-aim (w17-userspace-bind): this lane's pin mod admitted sorted */
         "r_w14_virtio_msix", /* Re-aim (w14-virtio-msix): lane pin mod admitted sorted */
         "r_w14_virtio_blk_e2e", /* Re-aim (w14-virtio-blk-e2e): lane pin mod admitted sorted */
         "r_w1_dma_unmap_tcg", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-dma-unmap-tcg): this lane's pin mod admitted sorted */
@@ -12937,6 +12938,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w17-cfg-decode-garbage |", /* Re-aim (w17-cfg-decode-garbage): this lane's ledger row admitted sorted */
         "| w17-inject-starvation |", /* Re-aim (w17-inject-starvation): this lane's ledger row admitted sorted */
         "| w17-inject-starvation-rev |", /* Re-aim (rev-w17-inject-starvation): review ledger row admitted sorted */
+        "| w17-userspace-bind |", /* Re-aim (w17-userspace-bind): this lane's ledger row admitted sorted */
         "| w14-virtio-msix |", /* Re-aim (w14-virtio-msix): lane ledger row admitted sorted */
         "| w14-virtio-msix-rev |", /* Re-aim (rev-w14-virtio-msix): review ledger row admitted sorted */
         "| w14-virtio-blk-e2e |", /* Re-aim (w14-virtio-blk-e2e): lane ledger row admitted sorted */
@@ -18158,3 +18160,17 @@ pub mod r_w17_cfg_decode_garbage;
 // successor_admits hatch. /* Re-aim (audit-merge-17-w1):
 // this lane's END decl */
 pub mod r_audit_merge17_w1;
+
+// `r_w17_userspace_bind` -- lane w17-userspace-bind: the
+// userspace-side virtio driver-bind probe. DSDT grows a real
+// Device(PCI0) root bridge (F-W17UB-1) and the LAPIC inject
+// door's ipi-before-due pick order closes the MSI starvation
+// (F-W17UB-2); virtio_blk binds end-to-end (negotiation ->
+// DRIVER_OK -> doorbell -> drained chain -> committed MSI) and
+// the run completes at exits=16108. Lane doc
+// docs/tracku/W17_USERSPACE_BIND.md; pin file
+// kernel/tests/r01a-host/src/r_w17_userspace_bind.rs; sidecar
+// kernel/logs/solo-integration/w17-userspace-bind.cmd.txt.
+// Decl at END -- the successor_admits hatch. /* Re-aim
+// (w17-userspace-bind): this lane's END decl */
+pub mod r_w17_userspace_bind;

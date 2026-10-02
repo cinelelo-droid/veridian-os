@@ -66,6 +66,8 @@ target-r2-fuzz/
 !kernel/logs/corr-w17-producer-absence/**/*.log
 # W17 cfg-decode-garbage canonical carrier log is the lane evidence.
 !kernel/logs/w17-cfg-decode-garbage/**/*.log
+# W17 userspace-bind canonical carrier log is the lane evidence.
+!kernel/logs/w17-userspace-bind/**/*.log
 # R2 KVM build/ESP/OVMF staging under run-root are build outputs, not evidence.
 kernel/logs/r02bi3ar2/**/build-stage/
 kernel/logs/r02bi3ar2/**/esp/
