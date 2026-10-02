@@ -5707,6 +5707,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print(" last_rip=");
     print_hex(w15_last_user_rip);
     print("\n");
+
     // W15 (syscall-delivery) census: guest-initiated low->high
     // crossings (syscall/sysenter entries), high->low crossings
     // (returns -- the recorded site is the first user RIP after the
