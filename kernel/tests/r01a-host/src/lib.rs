@@ -11548,6 +11548,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_merge14", /* Re-aim (audit-merge-14): this lane's mod admitted sorted */
         "r_audit_merge14_w1", /* Re-aim (audit-merge-14-w1): this lane's mod admitted sorted */
         "r_audit_merge15_w1", /* Re-aim (audit-merge-15-w1): this lane's mod admitted sorted */
+        "r_audit_merge16_w1", /* Re-aim (audit-merge-16-w1): this lane's mod admitted sorted */
         "r_audit_pmint", /* Re-aim (audit-pm-internals): this lane's mod admitted sorted */
         "r_audit_registry2", /* Re-aim (audit-registry-2): this lane's mod admitted sorted */
         "r_audit_shellsurf", /* Re-aim (audit-shell-surface): this lane's mod admitted sorted */
@@ -12417,6 +12418,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-merge-14 |", /* Re-aim (audit-merge-14): this lane's row admitted sorted */
         "| audit-merge-14-w1 |", /* Re-aim (audit-merge-14-w1): this lane's row admitted sorted */
         "| audit-merge-15-w1 |", /* Re-aim (audit-merge-15-w1): this lane's row admitted sorted */
+        "| audit-merge-16-w1 |", /* Re-aim (audit-merge-16-w1): this lane's row admitted sorted */
         "| audit-mm-1 |",
         "| audit-pci-1 |",
         "| audit-pm-internals |", /* Re-aim (audit-pm-internals): this lane's ledger row admitted sorted */
@@ -17978,3 +17980,11 @@ pub mod r_rev_w16_pf_delivery;
 // successor_admits hatch. /* Re-aim (corr-w16-unsafe-docs):
 // this lane's END decl */
 pub mod r_corr_w16_unsafe_docs;
+// `r_audit_merge16_w1` -- lane audit-merge-16 (wave1 line): the
+// first-parent merge-fidelity audit over 448dd1d83..810017c3d -- 9
+// integrator merges, verdict 0c/0M/0m/4n. Report
+// docs/audits/AUDIT-MERGE-16-W1.md; sidecar
+// kernel/logs/solo-integration/audit-merge-16-w1.cmd.txt.
+// successor_admits hatch. /* Re-aim (audit-merge-16-w1):
+// this lane's END decl */
+pub mod r_audit_merge16_w1;
