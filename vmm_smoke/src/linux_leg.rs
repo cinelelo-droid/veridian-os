@@ -4368,7 +4368,9 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // W16 (pf-delivery): the trapped-#PF census -- every guest
     // page fault now exits (bitmap bit 14); the first 48 print
     // vector/rip/rsp/cpl/error-code so the delivery chain reads
-    // off the log, and `w16 inj` marks each committed reflect.
+    // off the log, `w16 inj` marks each committed reflect, and
+    // `w16 ref` each door-refused one (the collision counts in
+    // `w16_deferred`).
     let mut w16_pf_exits = 0u64;
     let mut extint_ring = [0u64; 4];
     let mut extint_ring_len = 0usize;
@@ -7132,11 +7134,21 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         // InjectOccupied; the fault re-presents
                         // on the next entry's re-execution and
                         // the collision counts in `w16_deferred`.
+                        // corr-w16-pf-delivery (F-W16PF-REV-1):
+                        // the commit marker sits behind is_ok()
+                        // again -- the union had parked it on the
+                        // refusal arm; a refused reflect prints
+                        // `w16 ref` beside its defer bump, so
+                        // neither literal lies about which arm
+                        // ran.
                         if vm_inject_interrupt(vm_cptr, vec8).is_ok() {
                             w15_inj_in_flight = true;
-                        } else {
                             if vec8 == 14 && w16_pf_exits <= 48 {
                                 print("[vmm_smoke] w16 inj v=0xe\n");
+                            }
+                        } else {
+                            if vec8 == 14 && w16_pf_exits <= 48 {
+                                print("[vmm_smoke] w16 ref v=0xe\n");
                             }
                             w16_deferred += 1;
                         }
