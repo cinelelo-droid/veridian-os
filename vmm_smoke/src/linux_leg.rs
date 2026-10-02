@@ -417,6 +417,103 @@ fn w10_lapic_dump(gmap: &GpaMap, lapic: &con::Lapic, pit2: &con::Pit2) {
     print("\n");
 }
 
+/// W17 (producer-absence): the park answers "which producer should
+/// be armed" only from guest state — so this probe dumps it
+/// verbatim: the ioapic REDTBL (which lines the guest armed before
+/// it parked, and the vector each expects) plus a guest task walk.
+/// Every task_struct carries pid/comm/__state/thread.sp; a blocked
+/// (non-running) thread's kernel stack names the call site it
+/// sleeps inside — the same text-word sieve the w9 stack census
+/// uses, resolved offline against the guest's own symbols.
+fn w17_halt_probe(gmap: &GpaMap, vcpu_cptr: u64, ioapic: &ioapic_guest::IoApic) {
+    let cr3 = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CR3).unwrap_or(0);
+    print("[vmm_smoke] w17 ioapic:");
+    for pin in 0u8..24 {
+        let rte = ioapic_guest::IoApic::decode_rte(pin, ioapic.rte(pin));
+        if !rte.masked || rte.vector != 0 {
+            print(" p");
+            print_u64(pin as u64);
+            print("=v");
+            print_hex(rte.vector as u64);
+            print(if rte.level { "/L" } else { "/e" });
+            print(if rte.masked { "m" } else { "u" });
+            print(" d");
+            print_hex(rte.dest as u64);
+        }
+    }
+    print(" pend=");
+    print_hex(ioapic.pending_out() as u64);
+    print("\n");
+    // Guest task walk — init_task VAs come from the running guest's
+    // own symbol table (nokaslr: link-time = run-time); member
+    // offsets from the same build's generated headers.
+    const INIT_TASK: u64 = 0xffff_ffff_82c0_ca00;
+    const OFF_TASKS: u64 = 1320;
+    const OFF_PID: u64 = 1520;
+    const OFF_COMM: u64 = 1992;
+    const OFF_STATE: u64 = 24;
+    const OFF_SP: u64 = 3080;
+    let head = INIT_TASK + OFF_TASKS;
+    let mut cur = w9_read_lin_u64(gmap, cr3, head);
+    let mut seen = 0u64;
+    while let Some(c) = cur {
+        if c == head || seen >= 24 {
+            break;
+        }
+        seen += 1;
+        let t = c.wrapping_sub(OFF_TASKS);
+        let pid = w9_read_lin_u64(gmap, cr3, t + OFF_PID).unwrap_or(0);
+        let state = w9_read_lin_u64(gmap, cr3, t + OFF_STATE).unwrap_or(0);
+        let sp = w9_read_lin_u64(gmap, cr3, t + OFF_SP).unwrap_or(0);
+        let mut comm = [0u8; 16];
+        for (i, b) in comm.iter_mut().enumerate() {
+            let Some(gpa) = w9_walk(gmap, cr3, t + OFF_COMM + i as u64) else {
+                break;
+            };
+            let mut w = [0u8; 1];
+            if gmap.read(gpa, &mut w) != 1 || w[0] == 0 {
+                break;
+            }
+            *b = w[0];
+        }
+        print("[vmm_smoke] w17 task pid=");
+        print_u64(pid);
+        print(" comm=");
+        match core::str::from_utf8(&comm) {
+            Ok(s) => {
+                print(s);
+            }
+            Err(_) => {
+                print("?");
+            }
+        }
+        print(" state=");
+        print_hex(state);
+        print(" sp=");
+        print_hex(sp);
+        print("\n");
+        if state != 0 {
+            // A blocked thread's stack: the text-range words are its
+            // blocked call chain — print them verbatim.
+            for i in 0u64..96 {
+                let Some(w) = w9_read_lin_u64(gmap, cr3, sp + i * 8) else {
+                    break;
+                };
+                if (0xffff_ff80_0000_0000..=0xffff_ffff_ffff_ffff).contains(&w) {
+                    print("[vmm_smoke] w17 t");
+                    print_u64(pid);
+                    print(" stk+");
+                    print_hex(i * 8);
+                    print("=");
+                    print_hex(w);
+                    print("\n");
+                }
+            }
+        }
+        cur = w9_read_lin_u64(gmap, cr3, c);
+    }
+}
+
 // -- W15 (halt-wake): the parked service leg ----------------------
 //
 // A HLTed vCPU makes no exits, so the per-exit service quantum
@@ -437,6 +534,15 @@ fn w10_lapic_dump(gmap: &GpaMap, lapic: &con::Lapic, pit2: &con::Pit2) {
 /// real dead park (the guest armed no source, or IF=0 with no NMI
 /// class latch), bounded and named rather than resumed blindly.
 const W15_PARK_POLL_BOUND: u64 = 2048;
+/// W17 (producer-absence): the run's downstream bound -- the
+/// ptdump rodata check (`note_page`'s `call __SCT__WARN_trap` at
+/// 0xffffffff812f3695, nokaslr) WARNs once per mismatched entry,
+/// a `rodata=off` artifact (mark_readonly's rcu_barrier never
+/// completes in this run, so the check walks the whole range
+/// failing every page). A bounded warn count names the storm
+/// class verbatim and closes the run through the same census
+/// tail the park bound rides.
+const W17_RODATA_WARN_BOUND: u64 = 2048;
 
 /// The device bundle the parked leg services each poll.
 struct W15Park<'a> {
@@ -4179,6 +4285,11 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w15_wake_deliveries = 0u64;
     let mut w15_resumed_exits = 0u64;
     let mut w15_park_polls = 0u64;
+    // W17 (producer-absence): resumes taken so a
+    // committed-but-undelivered inject could drain its door slot on
+    // the next entry -- the occupant is itself the armed producer
+    // the guest halted for.
+    let mut w15_slot_drains = 0u64;
     let mut w15_wake_log = 0u64;
     // Set at a committed wake delivery; the next counted exit is a
     // genuinely-resumed exit and lands on `w15_resumed_exits` --
@@ -4332,6 +4443,12 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // first 16 (vector, exiting rip/rsp, live CPL out of CS.ar).
     let mut w15_exc_dumped = false;
     let mut w15_exc_lines = 0u64;
+    // W17 (producer-absence): the ioremap WARN's exception exits
+    // recur on a retry cadence when a caller loops on a garbage
+    // phys — the running task's live stack at the third occurrence
+    // names the caller chain verbatim.
+    let mut w17_warn_exits = 0u64;
+    let mut w17_rodata_warns = 0u64;
     // W8 (sparse-init-null): the 8254 ch2 counter the guest's
     // `pit_calibrate_tsc` polls — one tick per serviced exit at the
     // service-latency rate (see `Pit2`).
@@ -6049,14 +6166,17 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             if vcpu_reg_write(vcpu_cptr, VCPU_REG_RAX, v).is_err() {
                                 break;
                             }
-                            // x2APIC MSRs are 32-bit — rdmsr also
-                            // clears RDX, else the guest's rdmsrl sees
-                            // stale high bits (APIC_BASE would carry a
-                            // garbage base extension into
-                            // setup_local_APIC).
-                            if con::msr_read_kind(msr) == con::MsrWrite::Apic
-                                && vcpu_reg_write(vcpu_cptr, VCPU_REG_RDX, 0).is_err()
-                            {
+                            // rdmsr lands EDX:EAX — every reply must
+                            // also clear RDX, not only the x2APIC
+                            // window: a caller that probes an
+                            // unmodeled MSR (`rdmsrq_safe`) reads the
+                            // guest's pre-exit RDX as the high dword,
+                            // so a benign-zero answer becomes a
+                            // garbage 64-bit value. Observed: the
+                            // guest's uncore discovery parsed
+                            // `base = stale_rdx << 32` as a phys and
+                            // WARNed inside __ioremap_caller forever.
+                            if vcpu_reg_write(vcpu_cptr, VCPU_REG_RDX, 0).is_err() {
                                 break;
                             }
                         }
@@ -6505,6 +6625,12 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 // channels, the page registers) at
                                 // the moment it halted.
                                 w10_lapic_dump(&gmap, &lapic, &pit2);
+                                // W17: the producer-absence side of
+                                // the same park -- the ioapic lines
+                                // the guest armed for its missing
+                                // producer, and every blocked task's
+                                // stack naming its sleep site.
+                                w17_halt_probe(&gmap, vcpu_cptr, &ioapic);
                             }
                             // RFLAGS is frozen while the vCPU parks
                             // -- read it once for the whole loop.
@@ -6569,6 +6695,26 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 w15_park_service(&mut park);
                                 polls += 1;
                                 w15_park_polls += 1;
+                                // W17 (producer-absence): a commit
+                                // from this exit's own service pass
+                                // fills the door's one slot -- the
+                                // parked vCPU never re-enters while
+                                // polling, so every fresh pick's
+                                // inject refuses `slot occupied` and
+                                // the staged vector (the armed
+                                // producer the guest halted for,
+                                // e.g. an LVTT deadline fire) cannot
+                                // land. The occupant is itself the
+                                // deliverable wake: resume so the
+                                // entry drains it. Latched pending
+                                // work stays latched for the pass
+                                // after the drain.
+                                if w15_inj_in_flight {
+                                    w15_slot_drains += 1;
+                                    w15_resume_pending = true;
+                                    halt_streak = 0;
+                                    break;
+                                }
                                 // Deliverable pick -- the same
                                 // priority order the serviced-exit
                                 // chain drains: the NMI latch first
@@ -6795,6 +6941,65 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         // fatal fault names itself (the tight-loop
                         // bound then fires on the retry stream).
                         exc_samples += 1;
+                        // W17 (producer-absence): the WARN-ud2 exits
+                        // at __ioremap_caller.cold recur when the
+                        // caller retries a bad phys — on the third
+                        // occurrence dump the live kernel stack (the
+                        // running task IS the sleeping site here:
+                        // its frames name the ioremap caller) plus
+                        // the ioapic lines the guest armed.
+                        if vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP)
+                            .unwrap_or(0)
+                            == 0xffff_ffff_8120_5f43
+                        {
+                            w17_warn_exits += 1;
+                            if w17_warn_exits == 3 {
+                                let cr3 = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CR3)
+                                    .unwrap_or(0);
+                                let rsp = vcpu_reg_read(vcpu_cptr, VCPU_REG_RSP)
+                                    .unwrap_or(0);
+                                print("[vmm_smoke] w17 warn rsp=");
+                                print_hex(rsp);
+                                print("\n");
+                                for i in 0u64..96 {
+                                    let Some(w) =
+                                        w9_read_lin_u64(&gmap, cr3, rsp + i * 8)
+                                    else {
+                                        break;
+                                    };
+                                    if (0xffff_ff80_0000_0000
+                                        ..=0xffff_ffff_ffff_ffff)
+                                        .contains(&w)
+                                    {
+                                        print("[vmm_smoke] w17 wstk+");
+                                        print_hex(i * 8);
+                                        print("=");
+                                        print_hex(w);
+                                        print("\n");
+                                    }
+                                }
+                                w17_halt_probe(&gmap, vcpu_cptr, &ioapic);
+                            }
+                        }
+                        // W17 (producer-absence): the downstream
+                        // bound -- the ptdump rodata check's per-entry
+                        // WARN (`note_page` `__SCT__WARN_trap`) is a
+                        // `rodata=off` artifact, not a leg bug: the
+                        // storm class is proven after a bounded warn
+                        // count, so the census tail can close the run.
+                        if vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP)
+                            .unwrap_or(0)
+                            == 0xffff_ffff_812f_3695
+                        {
+                            w17_rodata_warns += 1;
+                            if w17_rodata_warns == W17_RODATA_WARN_BOUND {
+                                print("[vmm_smoke] w17 rodata bound: ");
+                                print_u64(w17_rodata_warns);
+                                print(" ptdump warns -- rodata=off storm\n");
+                                w17_halt_probe(&gmap, vcpu_cptr, &ioapic);
+                                break;
+                            }
+                        }
                         // W15 (exception-delivery): the frontier
                         // census -- the first armed exception exit
                         // past the userspace crossing names every
@@ -7328,6 +7533,8 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w15_resumed_exits);
     print(" park_polls=");
     print_u64(w15_park_polls);
+    print(" slot_drains=");
+    print_u64(w15_slot_drains);
     print("\n");
     // W15 (init-runs): the frontier tail -- kernel-high seen?
     // userspace/init exits? first/last user RIP. `first_rip` stays

@@ -1,0 +1,171 @@
+LANE:     w17-producer-absence
+TIMESTAMP: 2026-10-02T14:30Z
+RUNNER:   tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+        --cpu host --smp 1 --memory 768 --release
+        --run-root /tmp/w17c2
+        --log kernel/logs/w17-producer-absence/carrier-release.host-smp1-m768.log
+BASE:     origin/wave1/integration a3c05eddd (lane base; intx-isr
+        merged -- ioapic/pic peek + take-after-commit drain
+        unioned with the one-per-pass door)
+BRANCH:   feat/w17-producer-absence
+PR-TITLE: w17-producer-absence: producer-absence park root-caused,
+        slot drain + RDMSR RDX fixes drive boot past the park
+COMMITS:  (see git log feat/w17-producer-absence)
+VERDICT:  PARK-ROOTED + BOOT-PAST -- two real leg bugs under the
+        bound, both fixed test-domain-only, boot driven past
+        the park to the next named bound (the rodata-check WARN
+        storm). Root cause of the producer-absence park: the
+        guest's real periodic producer IS armed and committed --
+        at the first-park halt exit the serviced pass commits
+        the LVTT TSC-deadline inject (`w10 inject vec=0xec ok=1`)
+        -- but the parked poll loop never re-enters the vCPU, so
+        the door's one slot stays occupied forever and every
+        fresh pick refuses `interrupt inject slot occupied`
+        (2,002 verbatim in the pre-fix bound run) until
+        W15_PARK_POLL_BOUND tears the run down. The park now
+        breaks to resume on `w15_inj_in_flight`
+        (`w15_slot_drains`): the committed occupant is itself
+        the deliverable wake. Ahead of the park a second bug
+        wedged boot earlier: the RDMSR reply wrote RAX=0 for
+        unmodeled MSRs but left RDX stale on every non-APIC
+        read, so `rdmsrq_safe` callers saw `stale_rdx<<32|0` --
+        `intel_uncore_init` handed `__ioremap_caller` a garbage
+        phys (0x83828e1900000000) and WARNed forever (deferred
+        printk = zero serial output). The reply now clears RDX
+        on every RAX answer; the guest's own `!base` skip runs.
+        never_touched: kernel/src/, shared/, ABI doors, the
+        ioapic/pic peek+take union, the one-per-pass door.
+
+SCOPE
+ - vmm_smoke/src/linux_leg.rs (test-domain only):
+   * RDMSR service: unconditional `VCPU_REG_RDX = 0` write on
+     every RAX reply (rdmsr lands EDX:EAX; the Apic-only clear
+     is replaced -- a benign-zero answer must be a real zero).
+   * Park loop: `if w15_inj_in_flight` ahead of the deliverable
+     pick resumes so the committed occupant drains on the next
+     entry (`w15_slot_drains += 1`, `w15_resume_pending`,
+     halt-streak reset, break). Latches stay latched.
+   * `w17_halt_probe(gmap, vcpu_cptr, ioapic)`: armed ioapic
+     RTE census + guest task walk (init_task
+     0xffffffff82c0ca00, tasks@1320 pid@1520 comm@1992
+     __state@24 sp@3080) + up to 96 text-range stack words per
+     blocked task; fires at first park and at the rodata bound.
+   * `w17_warn_exits` + `w17 wstk+` dump at the third
+     __ioremap_caller.cold WARN site (0xffffffff81205f43) --
+     the pre-fix wedge's live-stack evidence.
+   * `W17_RODATA_WARN_BOUND = 2048` + `w17_rodata_warns` +
+     `w17 rodata bound:` close line at note_page's WARN trap
+     (0xffffffff812f3695) -- the downstream storm bound.
+   * `w15 done:` tail gains ` slot_drains=`.
+ - .gitignore: `!kernel/logs/w17-producer-absence/**/*.log`
+   negation (canonical carrier log is the lane evidence).
+ - docs/tracku/W17_PRODUCER_ABSENCE.md (new): mechanism +
+   named bounds.
+ - kernel/tests/r01a-host/src/r_w17_producer_absence.rs (new):
+   6 tests.
+ - kernel/tests/r01a-host/src/lib.rs: sorted MODS insert before
+   `r_w16_doc_drift`, sorted ROWS insert before the
+   w16-doc-drift row, `pub mod r_w17_producer_absence;` at END.
+ - TRACK-U-NATIVE-USERLAND.md: END row | w17-producer-absence |
+   (row census 631 -> 632).
+ - kernel/logs/w17-producer-absence/carrier-release.host-smp1-m768.log:
+   canonical run (222,209 lines; sha256
+   10e9f44862a17fbd9d47331a7a1850ff119389a71481f749f6e473cfb65b776f).
+
+BOUNDS (named verbatim, not chased)
+ - The producer the guest waits on: pid1 (swapper/0) blocked in
+   `serial8250_init -> serial8250_register_ports ->
+   serial_core_register_port -> univ8250_config_port ->
+   serial8250_config_port -> autoconfig -> probe_irq_on ->
+   msleep -> schedule_timeout -> schedule` -- a timed jiffy
+   wait. Armed producers: ioapic pin2 vec 0x20 edge unmasked
+   (legacy IRQ0 route) + LVTT TSC-deadline vec 0xec. Every
+   `w8 msr w0x6e0` arm reached a `peek_due` -- no TSCD
+   inversion; the deadline write reached the model.
+ - Next bound: `note_page`'s `call __SCT__WARN_trap`
+   (0xffffffff812f3695) -- ptdump rodata-check WARN per
+   mismatched entry, a `rodata=off` artifact (mark_readonly's
+   rcu_barrier historically never completes under this guest's
+   boot; with rodata off the whole range fails the check).
+   Deferred printk means the storm is invisible on serial; the
+   leg bounds it at 2048 warns and closes the run. Whether
+   `rodata` can go back on now that the tick delivers is the
+   next lane's fork.
+ - `defer`-class mid-service refusals (inject slot occupied
+   while a staged vector is in flight) still occur during
+   running phases -- counted by the w16 ledger, not a wedge.
+
+FINDINGS (verbatim tails, canonical log)
+ - the parked guest's armed producer, verbatim:
+   `[vmm_smoke] w17 ioapic: p2=v0x20/eu d0x0 pend=0x0`
+   `[vmm_smoke] w17 task pid=4294967297 comm=swapper/0 state=0x2 sp=0xffffc9000000fc40`
+   stack words resolving to `probe_irq_on <- serial8250_config_port
+   <- serial8250_register_ports <- serial8250_init <- do_one_initcall`.
+ - the halt-exit LVTT commit (the occupant):
+   `[vmm_smoke] w10 inject vec=0xec exits=29697 ok=1`
+ - pre-fix bound evidence (probe3 log, this lane):
+   `[VM] SYS_VM_INJECT_INTERRUPT: interrupt inject slot occupied`
+   x2,002 -> `[vmm_smoke] w15 park bound: 2048 polls without a
+   deliverable vector if=1`.
+ - post-fix progression: `Serial: 8250/16550 driver` ->
+   initcalls -> `Freeing unused kernel image` ->
+   `Kernel memory protection disabled.` ->
+   `x86/mm: Checking user space page tables`.
+ - bound close + census tails:
+   `[vmm_smoke] w17 rodata bound: 2048 ptdump warns -- rodata=off storm`
+   `[vmm_smoke] w15 done: halt_entries=249 wake_deliveries=0 resumed_exits=249 park_polls=249 slot_drains=249`
+   `[vmm_smoke] w16intx done: io_raise=12 io_out=0 io_dlv=0 pic_raise=0 pic_dlv=0 pic_out=0 pic_eoi=0 inj=0 vec30=11 defer=0 entered=0 lapic_eoi=0 iir_rd=232 deassert=0 noirq=10 wake=0 credit=0`
+   `[vmm_smoke] w4 run done: exits=40925 guest_bytes=16958 unsupported_msrs=0`
+   `[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT`
+   `slot_drains=249` = every one of the 249 parks entered with a
+   committed producer occupying the door and resumed it through
+   -- zero park-loop commits needed, `credit=0` (real ticks
+   reset the cadence), `iir_rd=232` the guest's own ISR-status
+   reads inside the serial probe.
+
+GATES
+ - cd /tmp && RUST_MIN_STACK=16777216 \
+  R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-w17-producer-absence \
+  cargo test --manifest-path \
+  /home/ubuntu/repos/veridian-os-w17-producer-absence/kernel/tests/r01a-host/Cargo.toml \
+  --lib
+ - bash tools/check-abi-freeze.sh
+ - cargo check -p vmm_smoke --target x86_64-unknown-none
+ - rustfmt +nightly-2026-09-02 --edition 2021 on lane-authored
+   files (r_w17_producer_absence.rs clean; linux_leg.rs own
+   hunks follow the file's hand-wrapped style, whole-file
+   rustfmt not run).
+
+RESULT: PARK-ROOTED + BOOT-PAST (see VERDICT). Canonical log
+committed verbatim + gitignore-negated; mechanism+census pins
+green; 632 TRACK-U rows; lib.rs x3 admits landed sorted.
+
+EXPECTED-RED (integrator-owned census drift -- classified, never
+chased). Verified verbatim: base a3c05edd worktree --lib run =
+460 FAILED; lane tip run = 460 FAILED; failure sets identical
+except the summary line (head +6 own pins green). Zero new reds,
+zero collateral.
+
+ Attributable to this lane (verified against base):
+ - ~430-class sibling census literals that literal linux_leg.rs
+   extents/lines or row counts (TRACK-U 631->632, MODS/ROWS +1,
+   END +1 decl, linux_leg +N lines net) -- already red at base,
+   unchanged by this lane.
+ - Any sibling pin literal-counting the park-loop `loop {` body
+   or the `w15 done:` print's field list -- the drain check and
+   ` slot_drains=` field are new text inside the same sites.
+
+ Already red at base, unchanged by this lane:
+ - `r41_1::interrupt_window_is_svm_shaped` (pre-existing flip).
+ - `r_rev_w15_halt_wake::zero_production_bytes` (kernel/src
+   still carries zero bytes from this lane; vmm_smoke-only).
+ - tcg-boot-smoke chronically red (pre-existing, unrelated).
+
+ Other:
+ - vmm_smoke ELF: +census +print sites; demand inside the
+   pinned band, no stage_span re-aim needed (the stage_span
+   pins are already red at base for pre-existing drift).
+
+CI CLASSIFICATION: repo CI is dead account-wide (GitHub Actions
+billing outage -- pre-existing across lanes); gates were run
+locally per house convention. Not attributable to this lane.

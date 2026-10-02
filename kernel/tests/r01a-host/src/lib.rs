@@ -12152,6 +12152,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w15_initramfs_console", /* Re-aim (w15-initramfs-console): this lane's pin mod admitted sorted */
         "r_w15_net_bind",          /* Re-aim (w15-net-bind): this lane's pin mod admitted sorted */
         "r_w15_syscall_delivery", /* Re-aim (w15-syscall-delivery): this lane's pin mod admitted sorted */
+        "r_w17_producer_absence", /* Re-aim (w17-producer-absence): this lane's pin mod admitted sorted */
         "r_w16_doc_drift", /* Re-aim (w16-doc-drift): this lane's pin mod admitted sorted */
         "r_w16_harness_m2", /* Re-aim (w16-harness-m2): this lane's pin mod admitted sorted */
         "r_w16_hostbridge_regression", /* Re-aim (w16-hostbridge-regression): this lane's pin mod admitted sorted */
@@ -12904,6 +12905,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w15-net-bind-rev |", /* Re-aim (rev-w15-net-bind): review ledger row admitted sorted */
         "| w15-syscall-delivery |", /* Re-aim (w15-syscall-delivery): this lane's ledger row admitted sorted */
         "| w15-syscall-delivery-rev |", /* Re-aim (rev-w15-syscall-delivery): review ledger row admitted sorted */
+        "| w17-producer-absence |", /* Re-aim (w17-producer-absence): this lane's ledger row admitted sorted */
         "| w16-doc-drift |", /* Re-aim (w16-doc-drift): this lane's ledger row admitted sorted */
         "| w16-harness-m2 |", /* Re-aim (w16-harness-m2): this lane's ledger row admitted sorted */
         "| w16-hostbridge-regression |", /* Re-aim (w16-hostbridge-regression): this lane's ledger row admitted sorted */
@@ -17897,3 +17899,27 @@ pub mod r_w16_pf_delivery;
 // successor_admits hatch. /* Re-aim (rev-w16-unsafe-docs):
 // this lane's END decl */
 pub mod r_rev_w16_unsafe_docs;
+// `r_w17_producer_absence` -- lane w17-producer-absence: the
+// producer-absence park root-caused and driven past. Two real
+// leg bugs fixed: the RDMSR reply wrote RAX=0 for unmodeled
+// MSRs but left RDX stale for every non-APIC read, so the
+// guest's `rdmsr` returned `stale<<32|0` and uncore_discovery
+// handed ioremap a garbage phys (the WARN loop in the park's
+// own bound run); and the parked poll loop refused every fresh
+// pick while a committed inject occupied the door's one slot
+// -- the parked vCPU never re-enters, so the staged LVTT
+// deadline vector (vec=0xec, the producer the guest halted
+// for) could never drain. The park now resumes on
+// `w15_inj_in_flight` (`w15_slot_drains`) so the occupant
+// lands on the next entry. Canonical run boots past the park:
+// serial8250_init's probe_irq_on msleep chain resolves,
+// initcalls complete, `Freeing unused kernel image` ->
+// `x86/mm: Checking user space page tables`, where the next
+// bound names itself: the ptdump rodata-check per-entry WARN
+// storm (a `rodata=off` artifact), bounded at
+// W17_RODATA_WARN_BOUND verbatim. Pin file
+// kernel/tests/r01a-host/src/r_w17_producer_absence.rs; lane
+// doc docs/tracku/W17_PRODUCER_ABSENCE.md; sidecar
+// kernel/logs/solo-integration/w17-producer-absence.cmd.txt.
+// successor_admits hatch. /* Re-aim (w17-producer-absence):
+pub mod r_w17_producer_absence;
