@@ -1,0 +1,192 @@
+LANE:     w17-userspace-bind
+TIMESTAMP: 2026-10-02T18:15Z
+RUNNER:   tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+        --cpu host --smp 1 --memory 768 --release
+        --run-root /tmp/w17-run4
+        --log kernel/logs/w17-userspace-bind/carrier-release.host-smp1-m768.log
+BASE:     origin/wave1/integration 58183d6ad (lane base;
+        audit-merge-17-w1 merged -- the starvation union +
+        w17-cfg-decode-garbage END row ride this run)
+BRANCH:   feat/w17-userspace-bind
+PR-TITLE: w17-userspace-bind: PCI0 root bridge + ipi-before-due
+        arbitration -- first virtio bind closed, run completes
+COMMITS:  (see git log feat/w17-userspace-bind)
+VERDICT:  FIRST-BIND-CLOSED + UNPARKED -- two concrete defects,
+        both test-domain, both fixed:
+        (1) F-W17UB-1 enumeration: with CONFIG_ACPI=y the
+        guest's pci_acpi_init succeeds so pci_legacy_init /
+        pcibios_scan_root never run, and the zero-object
+        Scope(\_SB_) DSDT gave acpi_pci_root no PCI0 to attach
+        -- zero pci_dev ever registered, so the pre-fix census
+        traffic was an ID-only probe against thin air. DSDT_AML
+        now carries an iasl-compiled Device(PCI0) (_HID=PNP0A03
+        no-ECAM honest, _UID/_BBN/_SEG=0, _CRS bus+io+mem
+        windows, _PRT absent -- the functions advertise INTx
+        pin 0). Sanctioned door: W15_BLK_MOUNT docs name this
+        grow lane-worthy verbatim. Conf1 scan now runs for
+        real: cfc_wr=109, BAR probes+commits, COMMAND enables
+        on all three functions.
+        (2) F-W17UB-2 starvation: virtio_blk negotiated
+        reset->ACK->DRIVER->features->FEATURES_OK->queue
+        program->DRIVER_OK and kicked a drained 4KiB REQ_IN
+        chain; the completion MSI `addr=0xfee00000 data=0x20`
+        latched Lapic::ipi -- but want_vector ordered peek_due
+        ahead of pending_ipi, and every IF=1 window in the
+        idle park coincides with a fresh deadline fire, so the
+        single-shot edge starved behind the recurring timer
+        latch forever (w17 door ipi=0x0x20 held if=0 x4; zero
+        post-arm commits; guest parked in virtblk's
+        wait_for_completion). Pick now offers the latched
+        message edge first -- it cannot be re-generated, the
+        due only waits one window -- and the consume chain
+        mirrors (take_ipi_kind before take_due). Post-fix:
+        msi_delivered=1, run unparks, init runs,
+        user_exits=961, pfprobe completes, w4 run done
+        exits=16108 (past w17-cfg-decode canonical's 14012).
+        never_touched: kernel/src/, shared/, tools/.
+
+SCOPE
+ - kernel/logs/w17-userspace-bind/carrier-release.host-smp1-m768.log:
+   canonical run (95,179 lines; sha256
+   1a03f5bba2e7003f261d8135390349176a0d4ce43a60bc57ca7ff8a829f8d460).
+ - .gitignore: `!kernel/logs/w17-userspace-bind/**/*.log`
+   negation (canonical carrier log is the lane evidence).
+ - vmm_smoke/src/boot/acpi.rs: DSDT_AML grown to the
+   iasl-compiled Device(PCI0) (155 bytes; DSDT_LEN 191 fits
+   the 0x500..0x600 slot ahead of HPET) + doc comment.
+ - vmm_smoke/src/linux_leg.rs: W17IoCensus (blk/rng register
+   classes + bell + done line), w17 cfg/io bounded
+   transcripts, w14 irq-decision trace (Inject unbounded;
+   held/empty arms budgeted at 8), w17 door ipi held-if0
+   trace (budgeted 4), want_vector pick ipi-before-due +
+   mirrored consume order.
+ - docs/tracku/W17_USERSPACE_BIND.md (new): mechanisms,
+   verbatim chains, named bounds.
+ - kernel/tests/r01a-host/src/r_w17_userspace_bind.rs (new):
+   9 tests -- DSDT/AML behavioral pins, slot layout, pick +
+   consume order positional pins, instruments, canonical
+   log, rng config-honesty, docs, bookkeeping.
+ - kernel/tests/r01a-host/src/lib.rs: sorted MODS insert after
+   `r_w17_inject_starvation`, sorted ROWS insert after
+   `| w17-inject-starvation-rev |`, `pub mod
+   r_w17_userspace_bind;` at END.
+ - TRACK-U-NATIVE-USERLAND.md: END row | w17-userspace-bind |
+   (row census 649 -> 650).
+
+BOUNDS (named verbatim, not chased)
+ - virtio_rng never probes: `# CONFIG_HW_RANDOM_VIRTIO is not
+   set` in the guest .config -- no function driver exists to
+   bind. `w17 rng done: cfg=200,23 io=0,0` is the expected
+   shape.
+ - virtio_net negotiated + programmed but carried no traffic:
+   `w15net done: cfg=228,40 io=57,113 dfeat=12 acc=4 st=13
+   fok=2 qpgm=105 qen=0 vecw=30 isr=0 dcfg=6 txk=0 rxk=0` --
+   no wire work staged.
+ - isr=0 on all functions: the completion drained via the
+   used ring; the common-cfg ISR-status read path unexercised.
+ - `No irq handler for 0.64/0.32/0.48` x10 at t=3.4..9.5s:
+   early unhandled deliveries before drivers request vectors
+   -- noise, bounded, run unaffected.
+ - `exc_lines=16` in the w15 done tail -- bounded exception
+   lines, none fatal.
+
+FINDINGS (verbatim tails, canonical log)
+ - enumeration for real: `[vmm_smoke] w13 pci done:
+   cf8_wr=908 cf8_rd=2 cfc_wr=109 cfc_rd=796 hb=85 blk=237
+   net=268 rng=223 absent=92 dis=0 mal=0 ro=14`.
+ - negotiation: `[vmm_smoke] w15 blk: st=0xf bits=0xf trans=4
+   resets=0 fok=1 facc=0x130000200 offered=0x130000200
+   vlines=0`; inline trace `w17 blk io wr off=20 n=1 v=0xb`
+   (FEATURES_OK) after `w17 blk io rd off=20 n=1 v=0x3`.
+ - bind + queue op: `w17 blk done: cfg=209,28 io=21,34
+   dfeat=12 acc=4 st=14 dok=1 fok=2 qpgm=19 qen=1 vecw=4
+   isr=0 dcfg=2 bell=1`; `w14 blk done: ... vec=0x0,0x1,
+   0xffff vprog=2 tblwr=10 tblrd=1 pba=0 dec=1,0,0,0
+   msi=1,0,0,0,0,0`; `w11 svc type=0 sector=0x0 bytes=4096
+   status=0`; `w14 done: q_live=1 maps=1 bell=1 chains=1
+   empty=395540 in=1 out=0 flush=0 getid=0 other=0 rsec=8
+   wsec=0 ok=1 ioerr=0 irq=1 held=0`.
+ - MSI commit: `[vmm_smoke] w14 irq inject addr=0xfee00000
+   data=0x20` + `[vmm_smoke] w14 done: msi_delivered=1
+   msi_seen=1 latched=1 nonapic=0 remote=0 undec=0 illegal=0
+   parked=0`.
+ - userspace + close, in order: `w15 sys ret rip=0x40216f
+   exits=5980` -> `veridian-ldd guest: w16 pfprobe begin` ->
+   `... touch va=` -> `... read va=` -> `... sink=0` ->
+   `w16 pfprobe continued` -> `w15 post-userspace bound:
+   8192 kernel exits` -> `w4 run done: exits=16108
+   guest_bytes=1625 unsupported_msrs=0` -> `exiting;
+   teardown via SYS_PROCESS_EXIT`.
+ - userspace census: `[vmm_smoke] w15 done: kernel_hi=1
+   user_exits=961 init_exits=961 first_rip=0x40216f
+   @exit=5980 last_rip=0x479363 exc_lines=16`.
+ - net negotiated, no traffic: `w15net done: cfg=228,40
+   io=57,113 dfeat=12 acc=4 st=13 dok=0 fok=2 qpgm=105
+   qen=0 vecw=30 isr=0 dcfg=6 txk=0 rxk=0 rxp=0 txc=0 txb=0
+   arm=0 rxf=0 rxb=0 used=0 irq=0 held=0 serr=0 scq=0 nrst=0`.
+
+EXPECTED-RED (integrator-owned drift; listed, not chased)
+ - Census literals that count ledger rows/mods/decls/users go
+   stale by this lane's own appends: TRACK-U row census 649 ->
+   650, one MODS entry, one ROWS entry, one END decl, one new
+   pin file joining the central census table (live `users`
+   recount +1). Every sibling `assert_eq!`/`contains` literal
+   naming those counts is integrator-owned expected-red --
+   the merge sweep re-aims them at fusion.
+ - The sanctioned DSDT grow flips the empty-scope pins by
+   design: `r_w15_blk_mount::dsdt_empty_scope_pinned` +
+   `r_rev_w15_blk_mount::dsdt_empty_scope_stub` assert the
+   7-byte stub this lane replaced (the W15_BLK_MOUNT docs
+   name the grow lane-worthy verbatim).
+ - Census-site literal counts displaced by the lane's added
+   arms: `w15_blk_bind_print` 2 -> 3 sites (the tight-loop
+   bound now prints the negotiation ledger too) and
+   `w13_host.malformed()`/`ro_writes()` 2 -> 3 call sites --
+   `r_w15_blk_mount::w15_bind_census_wired`,
+   `r_corr_w13_pci_hostbridge::corr_rev3_malformed_ledger_
+   consumed`,
+   `r_w16_hostbridge_regression::arm_still_fires_merged_truth`,
+   `r_rev_w14_virtio_blk_e2e::leg_wiring_feed_and_halt_
+   rederived`,
+   `r_rev_w15_blk_mount::census_wiring_rederived`,
+   `r_rev_w15_net_bind::wire_and_script_machinery_rederived`,
+   `r_w15_net_bind::census_dispatch_and_done_anchors`.
+ - `r_audit_merge17_w1::merge_unions_verified`: the merge-
+   truth recount literals (rows/users/mods) drift by this
+   lane's appends -- same class.
+ - Positional END pins (predecessor lane END-row / END-decl
+   asserts without the successor_admits hatch) drift by the
+   same appends -- same classification.
+
+GATES
+ - cd /tmp && RUST_MIN_STACK=16777216 \
+  R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+  cargo test --manifest-path \
+  /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml \
+  --lib r_w17_userspace_bind
+   -> 9/9 GREEN (dsdt_pci0_root_bridge_verbatim,
+   dsdt_slot_layout_verbatim, ipi_wins_over_due_in_pick,
+   consume_mirrors_pick_order, w17_instruments_verbatim,
+   log_records_the_closed_bind, rng_absence_is_config_honest,
+   docs_hold_mechanism, lane_bookkeeping).
+ - cd /tmp && RUST_MIN_STACK=16777216 \
+  R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+  cargo test --manifest-path \
+  /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml \
+  --lib
+   -> 8564 passed / 426 failed / 19 ignored at lane; base
+   HEAD 58183d6ad (worktree-verified run) 8565 passed /
+   416 failed -- +10 new fails, every name classified in
+   EXPECTED-RED above (2 DSDT-empty flips + 7 census-site
+   literal counts + 1 merge-truth recount). Lane's own
+   r_w17_userspace_bind 9/9 green.
+ - bash tools/check-abi-freeze.sh -> PASS (18 drifted rows
+   covered by 2 markers; manifest provenance verified).
+ - cargo check -p vmm_smoke --target x86_64-unknown-none
+   -> Finished clean (warnings pre-existing).
+ - rustfmt --edition 2021 on the lane pin file (the only
+   authored .rs). Production sources were NOT bulk-
+   reformatted (base linux_leg.rs carries 96 pre-existing
+   nonconformant hunks; acpi.rs 5): the lane's hunks were
+   restored to base+semantic via a 3-way format merge --
+   the file diff is semantic-only (+331/-17).

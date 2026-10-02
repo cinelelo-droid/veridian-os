@@ -2667,6 +2667,7 @@ struct W14Msix {
     msi_ud: u64,
     msi_il: u64,
     msi_pk: u64,
+    tr_irq: u64,
 }
 
 /// F-W14MSIX-REV-3 (corr-w14-virtio-msix): the vector shadow
@@ -2688,6 +2689,38 @@ fn w14_msix() -> W14Msix {
 /// ignored the message's address entirely. The non-inject outcomes
 /// are named dispositions, never silent drops.
 fn w14_deliver(lapic: &mut con::Lapic, c: &mut W14Msix, irq: Option<InjectDecision>) {
+    // W17: IRQ-decision trace -- an `Inject` prints the MSI message
+    // verbatim every time (they are rare and the addr/data pair is
+    // the delivery evidence); the held/empty decisions stay bounded
+    // at 8 so a poll loop cannot flood the log.
+    match irq {
+        Some(InjectDecision::Inject { addr, data }) => {
+            print("[vmm_smoke] w14 irq inject addr=");
+            print_hex(addr);
+            print(" data=");
+            print_hex(u64::from(data));
+            print("\n");
+        }
+        _ if c.tr_irq < 8 => {
+            c.tr_irq += 1;
+            match irq {
+                Some(InjectDecision::Masked) => {
+                    print("[vmm_smoke] w14 irq masked\n");
+                }
+                Some(InjectDecision::Unmapped) => {
+                    print("[vmm_smoke] w14 irq unmapped\n");
+                }
+                Some(InjectDecision::Disabled) => {
+                    print("[vmm_smoke] w14 irq disabled\n");
+                }
+                None => {
+                    print("[vmm_smoke] w14 irq none\n");
+                }
+                _ => {}
+            }
+        }
+        _ => {}
+    }
     match irq {
         Some(InjectDecision::Inject { addr, data }) => {
             c.inj += 1;
@@ -3515,6 +3548,149 @@ fn w15net_done(
     print("\n");
 }
 
+/// W17 (userspace-bind): the blk/rng negotiation census -- the same
+/// register-class ledger `W15NetCensus` carries for the net slot,
+/// plus `bell` doorbell kicks and bounded cfg/io transcripts, so a
+/// stalled driver-core bind names its depth verbatim per function.
+/// `tr_*` fields are the bounded trace budgets (first-N access
+/// prints), not census data.
+#[derive(Default)]
+struct W17IoCensus {
+    cfr: u64,
+    cfw: u64,
+    ior: u64,
+    iow: u64,
+    dfeat: u64,
+    acc: u64,
+    st: u64,
+    dok: u64,
+    fok: u64,
+    qpgm: u64,
+    qen: u64,
+    vecw: u64,
+    isr: u64,
+    dcfg: u64,
+    bell: u64,
+    tr_cfg: u64,
+    tr_io: u64,
+}
+
+/// W17: class one io access by its common-cfg register -- same decode
+/// as `w15_io_class` (dfeat/acc/status+write-side bits/vector/queue-
+/// program/ISR/device-cfg), scoped to the blk and rng slots.
+fn w17_io_class(c: &mut W17IoCensus, off: u64, val: u32, write: bool) {
+    match off {
+        _ if off == 0x14 || off == 0x15 => {
+            c.st += 1;
+            if write {
+                if val & u32::from(crate::virtio::pci::STATUS_DRIVER_OK) != 0 {
+                    c.dok += 1;
+                }
+                if val & u32::from(crate::virtio::pci::STATUS_FEATURES_OK) != 0 {
+                    c.fok += 1;
+                }
+            }
+        }
+        _ if off == 0x10 || off == 0x1A => c.vecw += 1,
+        _ if off == 0x1C => {
+            c.qpgm += 1;
+            if write && val != 0 {
+                c.qen += 1;
+            }
+        }
+        _ if off < 0x0C => c.dfeat += 1,
+        _ if off < 0x10 => c.acc += 1,
+        _ if off < 0x38 => c.qpgm += 1,
+        _ if off < 0x40 => {
+            if !write {
+                c.isr += 1;
+            }
+        }
+        _ => c.dcfg += 1,
+    }
+}
+
+/// W17: bounded verbatim trace on the cfg-window -- the first 16
+/// cfg accesses on each slot land as log lines (see `w15_cfg_trace`).
+fn w17_cfg_trace(c: &mut W17IoCensus, slot: &str, wr: bool, off: u16, n: u8, v: u64) {
+    if c.tr_cfg >= 16 {
+        return;
+    }
+    c.tr_cfg += 1;
+    print("[vmm_smoke] w17 ");
+    print(slot);
+    print(if wr { " cfg wr off=" } else { " cfg rd off=" });
+    print_u64(u64::from(off));
+    print(" n=");
+    print_u64(u64::from(n));
+    print(" v=");
+    print_hex(v);
+    print("\n");
+}
+
+/// W17: io access -- bump the counter, class the register, land the
+/// bounded trace line (first 24 per slot; see `w15_io`).
+fn w17_io(c: &mut W17IoCensus, slot: &str, wr: bool, off: u64, n: u8, v: u64) {
+    if wr {
+        c.iow += 1;
+    } else {
+        c.ior += 1;
+    }
+    w17_io_class(c, off, v as u32, wr);
+    if c.tr_io >= 24 {
+        return;
+    }
+    c.tr_io += 1;
+    print("[vmm_smoke] w17 ");
+    print(slot);
+    print(if wr { " io wr off=" } else { " io rd off=" });
+    print_u64(off);
+    print(" n=");
+    print_u64(u64::from(n));
+    print(" v=");
+    print_hex(v);
+    print("\n");
+}
+
+/// W17: the one-line census -- the blk/rng slots' negotiation ledger
+/// (same field order as `w15net_done`, plus `bell` doorbell kicks;
+/// the datapath counters stay on the w14/w13 lines they belong to).
+fn w17io_done(slot: &str, c: &W17IoCensus) {
+    print("[vmm_smoke] w17 ");
+    print(slot);
+    print(" done: cfg=");
+    print_u64(c.cfr);
+    print(",");
+    print_u64(c.cfw);
+    print(" io=");
+    print_u64(c.ior);
+    print(",");
+    print_u64(c.iow);
+    print(" dfeat=");
+    print_u64(c.dfeat);
+    print(" acc=");
+    print_u64(c.acc);
+    print(" st=");
+    print_u64(c.st);
+    print(" dok=");
+    print_u64(c.dok);
+    print(" fok=");
+    print_u64(c.fok);
+    print(" qpgm=");
+    print_u64(c.qpgm);
+    print(" qen=");
+    print_u64(c.qen);
+    print(" vecw=");
+    print_u64(c.vecw);
+    print(" isr=");
+    print_u64(c.isr);
+    print(" dcfg=");
+    print_u64(c.dcfg);
+    print(" bell=");
+    print_u64(c.bell);
+    print("\n");
+}
+
 // -- W13 (virtio-rng): leg-side entropy + dispatch glue ---------------
 
 /// W13: the seed `W13Entropy` is keyed off -- a named constant, so the
@@ -4242,6 +4418,13 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // chains in both directions, and inject-door dispositions
     // (the staged legs of docs/adr/W15_NET_BIND.md).
     let mut w15_cen = W15NetCensus::default();
+    // W17 (userspace-bind): the blk/rng slots' negotiation ledgers --
+    // same register-class grammar as the net census plus doorbell
+    // kicks and bounded cfg/io transcripts per function. `w17_ipi_gate`
+    // bounds the armed-but-IF-held IPI trace at the inject door.
+    let mut w17_blk = W17IoCensus::default();
+    let mut w17_rng = W17IoCensus::default();
+    let mut w17_ipi_gate = 0u64;
     if w12_present {
         print("[vmm_smoke] w12 virtio-net present: pci 00:03.0 id 0x1041\n");
     } else {
@@ -5476,14 +5659,36 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                     let want_vector = if lapic.pending_nmi() {
                         lapic.peek_nmi()
                     } else if rf & 0x200 != 0 {
-                        if let Some(due) = lapic.peek_due() {
-                            Some(due)
-                        } else {
-                            let ipi = lapic.pending_ipi();
-                            debug_assert_eq!(ipi, lapic.peek_ipi());
+                        // W17: the IPI/MSI latch wins ties over the
+                        // recurring timer `due` -- a latched message
+                        // edge cannot be re-generated, while `due`
+                        // re-arms on the very next deadline fire and
+                        // only waits one window. The previous
+                        // due-first pick starved a held MSI edge
+                        // permanently: every IF=1 window in the idle
+                        // park coincides with a fresh deadline latch,
+                        // so the completion vector never committed
+                        // (F-W17UB-2).
+                        let ipi = lapic.pending_ipi();
+                        debug_assert_eq!(ipi, lapic.peek_ipi());
+                        if ipi.is_some() {
                             ipi
+                        } else {
+                            lapic.peek_due()
                         }
                     } else {
+                        // W17: an armed IPI latch held behind IF=0
+                        // names the gate a completion vector waits on
+                        // (bounded -- an idle park would print it every
+                        // pass).
+                        if let Some(v) = lapic.pending_ipi() {
+                            if w17_ipi_gate < 4 {
+                                w17_ipi_gate += 1;
+                                print("[vmm_smoke] w17 door ipi=0x");
+                                print_hex(u64::from(v));
+                                print(" held if=0\n");
+                            }
+                        }
                         None
                     };
                     if let Some(vector) = want_vector {
@@ -5516,6 +5721,14 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                     w14_msi_inj += 1;
                                 }
                                 let _ = lapic.take_nmi();
+                            } else if let Some((_, src)) = lapic.take_ipi_kind() {
+                                // W17: consume order mirrors the
+                                // pick order (ipi before due) so an
+                                // ipi commit never drains the timer
+                                // latch under it (F-W17UB-2).
+                                if src == con::IpiSrc::Msi {
+                                    w14_msi_inj += 1;
+                                }
                             } else if lapic.due() {
                                 let _ = lapic.take_due();
                                 // W16: a real tick delivered --
@@ -5523,10 +5736,6 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 // down (the credit, not a stamp,
                                 // is what unstarves the park).
                                 w16_tick_credit = 0;
-                            } else if let Some((_, src)) = lapic.take_ipi_kind() {
-                                if src == con::IpiSrc::Msi {
-                                    w14_msi_inj += 1;
-                                }
                             }
                         } else {
                             // Refused door -- nothing was taken;
@@ -6022,6 +6231,15 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         0 if w11_present => {
                                             w13_pci.blk += 1;
                                             w14_blk.cfg_wr += 1;
+                                            w17_blk.cfw += 1;
+                                            w17_cfg_trace(
+                                                &mut w17_blk,
+                                                "blk",
+                                                true,
+                                                off,
+                                                cfc_n,
+                                                u64::from(val),
+                                            );
                                             w14_cfg_field(
                                                 &mut w14_blk,
                                                 off,
@@ -6091,6 +6309,15 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         3 if w13_present => {
                                             w13_pci.rng += 1;
                                             w14_rng.cfg_wr += 1;
+                                            w17_rng.cfw += 1;
+                                            w17_cfg_trace(
+                                                &mut w17_rng,
+                                                "rng",
+                                                true,
+                                                off,
+                                                cfc_n,
+                                                u64::from(val),
+                                            );
                                             w14_cfg_field(
                                                 &mut w14_rng,
                                                 off,
@@ -6148,6 +6375,16 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                             < 0x100
                                 };
                                 if blk_hit {
+                                    w17_io(
+                                        &mut w17_blk,
+                                        "blk",
+                                        true,
+                                        u64::from(port).wrapping_sub(u64::from(
+                                            w11_blk.transport().io_bar_base(),
+                                        )),
+                                        con::io_size(p0) as u8,
+                                        u64::from(p1 as u32),
+                                    );
                                     if let Err(e) = w11_blk.io_write(
                                         port,
                                         con::io_size(p0) as u8,
@@ -6189,6 +6426,16 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         let _ = e;
                                     }
                                 } else if rng_hit {
+                                    w17_io(
+                                        &mut w17_rng,
+                                        "rng",
+                                        true,
+                                        u64::from(port).wrapping_sub(u64::from(
+                                            w13_rng.transport().io_bar_base(),
+                                        )),
+                                        con::io_size(p0) as u8,
+                                        u64::from(p1 as u32),
+                                    );
                                     if let Err(e) = w13_rng.io_write(
                                         port,
                                         con::io_size(p0) as u8,
@@ -6306,14 +6553,24 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         0 if w11_present => {
                                             w13_pci.blk += 1;
                                             w14_blk.cfg_rd += 1;
-                                            w11_cfg_read(
+                                            w17_blk.cfr += 1;
+                                            let w = w11_cfg_read(
                                                 &mut w11_blk,
                                                 off,
                                                 cfc_n,
                                                 w11_bar3_shadow,
                                                 w11_bar3_written,
                                                 w11_bar3_probe,
-                                            )
+                                            );
+                                            w17_cfg_trace(
+                                                &mut w17_blk,
+                                                "blk",
+                                                false,
+                                                off,
+                                                cfc_n,
+                                                w,
+                                            );
+                                            w
                                         }
                                         1 if w12_present => {
                                             w13_pci.net += 1;
@@ -6345,14 +6602,24 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         3 if w13_present => {
                                             w13_pci.rng += 1;
                                             w14_rng.cfg_rd += 1;
-                                            w12_cfg_read(
+                                            w17_rng.cfr += 1;
+                                            let w = w12_cfg_read(
                                                 &W12PciDev::Rng(&mut w13_rng),
                                                 off,
                                                 cfc_n,
                                                 w13_bar3_shadow,
                                                 w13_bar3_written,
                                                 w13_bar3_probe,
-                                            )
+                                            );
+                                            w17_cfg_trace(
+                                                &mut w17_rng,
+                                                "rng",
+                                                false,
+                                                off,
+                                                cfc_n,
+                                                w,
+                                            );
+                                            w
                                         }
                                         _ => {
                                             if w11_cf8.enabled() {
@@ -6402,7 +6669,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                             < 0x100
                                 };
                                 if blk_hit {
-                                    match w11_blk.io_read(
+                                    let rv = match w11_blk.io_read(
                                         port,
                                         con::io_size(p0) as u8,
                                     ) {
@@ -6417,7 +6684,18 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                             let _ = e;
                                             con::bus_in_default(con::io_size(p0))
                                         }
-                                    }
+                                    };
+                                    w17_io(
+                                        &mut w17_blk,
+                                        "blk",
+                                        false,
+                                        u64::from(port).wrapping_sub(u64::from(
+                                            w11_blk.transport().io_bar_base(),
+                                        )),
+                                        con::io_size(p0) as u8,
+                                        rv,
+                                    );
+                                    rv
                                 } else if net_hit {
                                     let rv = match w12_net.io_read(
                                         port,
@@ -6446,7 +6724,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                     );
                                     rv
                                 } else if rng_hit {
-                                    match w13_rng.io_read(
+                                    let rv = match w13_rng.io_read(
                                         port,
                                         con::io_size(p0) as u8,
                                     ) {
@@ -6461,7 +6739,18 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                             let _ = e;
                                             con::bus_in_default(con::io_size(p0))
                                         }
-                                    }
+                                    };
+                                    w17_io(
+                                        &mut w17_rng,
+                                        "rng",
+                                        false,
+                                        u64::from(port).wrapping_sub(u64::from(
+                                            w13_rng.transport().io_bar_base(),
+                                        )),
+                                        con::io_size(p0) as u8,
+                                        rv,
+                                    );
+                                    rv
                                 } else {
                                     con::bus_in_default(con::io_size(p0))
                                 }
@@ -6702,6 +6991,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 }
                             }
                             w14_cen.bell += 1;
+                            w17_blk.bell += 1;
                             w11_service(
                                 &mut w11_blk,
                                 &mut w11_disk,
@@ -6879,6 +7169,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                     continue;
                                 }
                             }
+                            w17_rng.bell += 1;
                             w13_service(
                                 &mut w13_rng,
                                 &mut w13_entropy,
@@ -6961,6 +7252,8 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             // the pci/blk census — ahead of the
                             // stack bound the halt census carries.
                             w15net_done(&w12_net, &w12_wire, &w15_cen, &w14_net);
+                            w17io_done("blk", &w17_blk);
+                            w17io_done("rng", &w17_rng);
                             w9_halt_census(&gmap, vcpu_cptr);
                             // W14: the echo ledger on the park path
                             // -- a guest halted before the census
@@ -7815,6 +8108,22 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         print(" class=");
                         print_u64(exit);
                         print("\n");
+                        // W17: the negotiation ledgers land at the
+                        // loop bound too -- a driver-core park inside
+                        // an idle loop still names its depth (the
+                        // stack-bound census is the only arm that
+                        // must trail these prints).
+                        w13_pci_census(&w13_pci, w13_host.ro_writes(), w13_host.malformed());
+                        w14_census_print(w11_present, &w11_blk, &w14_cen);
+                        if w11_present {
+                            w15_blk_bind_print(&w11_blk, &w15_blk_bind);
+                        }
+                        w15net_done(&w12_net, &w12_wire, &w15_cen, &w14_net);
+                        w17io_done("blk", &w17_blk);
+                        w17io_done("rng", &w17_rng);
+                        w14_msix_done("blk", &w14_blk);
+                        w14_msix_done("net", &w14_net);
+                        w14_msix_done("rng", &w14_rng);
                         w9_halt_census(&gmap, vcpu_cptr);
                         w10_lapic_dump(&gmap, &lapic, &pit2);
                         break;
@@ -8125,6 +8434,11 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // chains in both directions, inject-door dispositions, and
     // the staged script's queued bytes.
     w15net_done(&w12_net, &w12_wire, &w15_cen, &w14_net);
+    // W17 (userspace-bind) census: the blk/rng slots' negotiation
+    // ledgers land beside the net line -- cfg/io totals, the
+    // register-class depth, doorbell kicks.
+    w17io_done("blk", &w17_blk);
+    w17io_done("rng", &w17_rng);
 
     // W17 (clean-reboot) census: the reset-door ledger -- latched
     // requests per door, commits run, defers on a busy inject door,

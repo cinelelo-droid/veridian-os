@@ -17,8 +17,13 @@
 //!   * HPET `"HPET"` rev 1 -- one event timer block at 0xFED0_0000,
 //!     3 comparators, 64-bit counter, legacy-replacement capable
 //!     (w11: the guest's hpet_enable probe finds a real device);
-//!   * DSDT-minimal — header + `Scope(\_SB_) {}` (an empty scope is a
-//!     complete AML termlist).
+//!   * DSDT -- header + `Scope(\_SB_)` carrying `Device(PCI0)`, the
+//!     conventional-PCI host bridge the guest's ACPI PCI init attaches:
+//!     `_HID`=PNP0A03, `_UID`/`_BBN`/`_SEG` zero, `_CRS` = the PC-
+//!     conventional bus/io/mem root windows (w17-userspace-bind -- no
+//!     `PNP0A08` MCFG since the model has no ECAM; no `_PRT` since the
+//!     virtio functions are INTx-pin-0/MSI-X-only and INTx is not wired
+//!     on this VMM).
 //!
 //! Every table's checksum field makes its byte-sum ≡ 0 (mod 256);
 //! RSDP additionally carries the extended checksum over all 36 bytes.
@@ -38,8 +43,30 @@ pub const MADT_FIXED_LEN: usize = 44;
 pub const X2APIC_ENTRY_LEN: usize = 16;
 /// Processor Local APIC record (type 0) -- 8 bytes.
 pub const MADT_LAPIC_ENTRY_LEN: usize = 8;
-/// DSDT body — `ScopeOp PkgLength \_SB_` (empty scope): 7 bytes.
-pub const DSDT_AML: [u8; 7] = [0x10, 0x06, 0x5C, 0x5F, 0x53, 0x42, 0x5F];
+/// DSDT body -- `ScopeOp(\_SB_)` enclosing `Device(PCI0)` (155 bytes,
+/// iasl-compiled): `_HID`=EisaId("PNP0A03"), `_UID`/`_BBN`/`_SEG` =
+/// zero, `_CRS` = WordBusNumber[0,0xFF] producer + WordIO[0,0xCF7] +
+/// WordIO[0xD00,0xFFFF] + DWordMemory[0xA0000,0xBFFFF] +
+/// DWordMemory[0x100000,0x3FFFFFFF]. w17-userspace-bind: the root-
+/// bridge object the guest's `acpi_pci_root` enumeration hangs the
+/// conf1 scan on; the prior empty scope left no namespace hit, so
+/// `pci_acpi_init`'s return code skipped `pci_legacy_init` too and no
+/// pci_dev was ever registered. PNP0A03 (not PNP0A08) matches the
+/// model's no-ECAM shape; `_PRT` is absent deliberately -- the virtio
+/// functions advertise INTx-pin=0 (MSI-X only), so an INTx routing
+/// table would describe hardware that is not claimed.
+pub const DSDT_AML: [u8; 155] = [
+    0x10, 0x4A, 0x09, 0x5F, 0x53, 0x42, 0x5F, 0x5B, 0x82, 0x42, 0x09, 0x50, 0x43, 0x49, 0x30, 0x08,
+    0x5F, 0x48, 0x49, 0x44, 0x0C, 0x41, 0xD0, 0x0A, 0x03, 0x08, 0x5F, 0x55, 0x49, 0x44, 0x00, 0x08,
+    0x5F, 0x42, 0x42, 0x4E, 0x00, 0x08, 0x5F, 0x53, 0x45, 0x47, 0x00, 0x08, 0x5F, 0x43, 0x52, 0x53,
+    0x11, 0x4A, 0x06, 0x0A, 0x66, 0x88, 0x0D, 0x00, 0x02, 0x0C, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF,
+    0x00, 0x00, 0x00, 0x00, 0x01, 0x88, 0x0D, 0x00, 0x01, 0x0C, 0x03, 0x00, 0x00, 0x00, 0x00, 0xF7,
+    0x0C, 0x00, 0x00, 0xF8, 0x0C, 0x88, 0x0D, 0x00, 0x01, 0x0C, 0x03, 0x00, 0x00, 0x00, 0x0D, 0xFF,
+    0xFF, 0x00, 0x00, 0x00, 0xF3, 0x87, 0x17, 0x00, 0x00, 0x0C, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x0A, 0x00, 0xFF, 0xFF, 0x0B, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x87,
+    0x17, 0x00, 0x00, 0x0C, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0xFF, 0xFF, 0xFF,
+    0x3F, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xF0, 0x3F, 0x79, 0x00,
+];
 pub const DSDT_LEN: usize = SDT_HEADER_LEN + DSDT_AML.len();
 
 /// MADT entry type for a Processor Local APIC.
@@ -286,8 +313,9 @@ pub fn emit_hpet(out: &mut [u8; HPET_LEN]) {
     out[9] = checksum(out);
 }
 
-/// DSDT-minimal: header + the empty `\_SB_` scope. Enough AML for the
-/// namespace to exist; no devices are claimed.
+/// DSDT: header + the `\_SB_.PCI0` root-bridge device -- the guest's
+/// ACPI PCI enumeration attaches to `PNP0A03`, claims the `_CRS`
+/// windows, and scans bus 0 through the conf1 door.
 pub fn emit_dsdt(out: &mut [u8; DSDT_LEN]) {
     out.fill(0);
     sdt_header(out, *b"DSDT", DSDT_LEN as u32, 2);
