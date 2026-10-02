@@ -79,8 +79,10 @@ mod tests {
         assert!(comment - rax < 3000, "RAX reply too far ahead");
         let window = &leg[comment..comment + 3000];
         assert!(
-            window.contains("VCPU_REG_RDX, 0"),
-            "RDX clear must follow the RAX reply"
+            // Re-aim (merge corr-w17-producer-absence): the pair-shape
+            // write, not the superseded unconditional 0.
+            window.contains("VCPU_REG_RDX, v >> 32"),
+            "RDX pair write must follow the RAX reply"
         );
     }
 
