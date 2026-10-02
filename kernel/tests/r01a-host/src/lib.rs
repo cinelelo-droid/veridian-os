@@ -11552,6 +11552,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_merge17_w1", /* Re-aim (audit-merge-17-w1): this lane's mod admitted sorted */
         "r_audit_merge18", /* Re-aim (audit-merge-18): this lane's pin mod admitted sorted */
         "r_audit_merge19", /* Re-aim (audit-merge-19): this lane's pin mod admitted sorted */
+        "r_audit_merge20", /* Re-aim (audit-merge-20): this lane's pin mod admitted sorted */
         "r_audit_pmint", /* Re-aim (audit-pm-internals): this lane's mod admitted sorted */
         "r_audit_registry2", /* Re-aim (audit-registry-2): this lane's mod admitted sorted */
         "r_audit_shellsurf", /* Re-aim (audit-shell-surface): this lane's mod admitted sorted */
@@ -12451,6 +12452,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-merge-17-w1 |", /* Re-aim (audit-merge-17-w1): this lane's row admitted sorted */
         "| audit-merge-18 |", /* Re-aim (audit-merge-18): this lane's ledger row admitted sorted */
         "| audit-merge-19 |", /* Re-aim (audit-merge-19): this lane's ledger row admitted sorted */
+        "| audit-merge-20 |", /* Re-aim (audit-merge-20): this lane's ledger row admitted sorted */
         "| audit-mm-1 |",
         "| audit-pci-1 |",
         "| audit-pm-internals |", /* Re-aim (audit-pm-internals): this lane's ledger row admitted sorted */
@@ -18432,7 +18434,8 @@ pub mod r_rev_w17_userspace_bind; /* heal (audit-19): Decl-at-END opener union-d
 // Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* Re-aim (w18-syscall-census):
 // this lane's END decl */
-pub mod r_w18_syscall_census; /* heal (rev-w19-vm-reset-op): duplicate END decl unioned at 435b32a2d -- comment pair rejoined, surplus decl removed */
+pub mod r_w18_syscall_census; /* heal (rev-w19-vm-reset-op): duplicate END decl unioned at 435b32a2d -- comment pair rejoined, surplus decl removed */ /* heal (audit-20): separator union-dropped at 4c61ded75 */
+
 // `r_corr_deep_audit` -- lane corr-deep-audit: the corrective
 // lane closing the tail-shape cluster of the
 // deep-interrupt-delivery audit
@@ -18463,8 +18466,10 @@ pub mod r_w18_syscall_census; /* heal (rev-w19-vm-reset-op): duplicate END decl 
 // reserved for their own lanes and stay expected-red. Pin file
 // kernel/tests/r01a-host/src/r_corr_deep_audit.rs; sidecar
 // kernel/logs/solo-integration/corr-deep-audit.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* Re-aim (corr-deep-audit):
-pub mod r_corr_deep_audit;
+// this lane's END decl */
+pub mod r_corr_deep_audit; /* heal (audit-20): Decl-at-END comment pair union-dropped at 54bb5e0fd */
 // `r_rev_w18_syscall_census` -- lane rev-w18-syscall-census: the
 // hostile independent review of the impl lane's w18
 // syscall-census row (PR #248, merged 4652a1706). Verdict REVISE
@@ -18486,7 +18491,8 @@ pub mod r_corr_deep_audit;
 // sidecar kernel/logs/solo-integration/rev-w18-syscall-census.cmd.txt.
 // successor_admits hatch. /* Re-aim (rev-w18-syscall-census):
 // review pin decl at END */
-pub mod r_rev_w18_syscall_census;
+pub mod r_rev_w18_syscall_census; /* heal (audit-20): separator union-dropped at 54bb5e0fd */
+
 // `r_audit_merge19` -- lane audit-merge-19: the first-parent
 // merge-fidelity audit over `11f4f700c..013e2f52d` -- the
 // integrator window since audit-merge-18's coverage tip: 11
@@ -18504,13 +18510,16 @@ pub mod r_rev_w18_syscall_census;
 // docs/audits/AUDIT-MERGE-19.md; pin
 // kernel/tests/r01a-host/src/r_audit_merge19.rs; sidecar
 // kernel/logs/solo-integration/audit-merge-19.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* Re-aim (audit-merge-19):
-pub mod r_audit_merge19;
+// this lane's END decl */
+pub mod r_audit_merge19; /* heal (audit-20): Decl-at-END comment pair + separator union-dropped at 54bb5e0fd */
 // heal (rev-w19-vm-reset-op): duplicate `r_rev_w17_userspace_bind` END decl removed -- union at 54bb5e0fd kept both the audit-healed decl above and this lane-side copy
 /* heal (rev-w19-reset-trampoline): duplicate bare decl of
 r_rev_w17_userspace_bind removed -- pre-existing merge-union
 orphan (the heal-marked decl at ~18415 is authoritative);
 E0428 broke the host suite at the 6298e8648.. tips. */
+
 // w19-vm-reset-op -- SYS_VM_RESET (row 93): the F-DA-6
 // closure lane. The frozen-ABI amendment adds the kernel
 // reset transaction the ext-reset-correctness proof's
@@ -18579,8 +18588,9 @@ pub mod r_corr_w18_syscall_census;
 // carrier-release.host-smp1-m768.log; doc
 // docs/tracku/W19_RESET_TRAMPOLINE.md; sidecar
 // kernel/logs/solo-integration/w19-reset-trampoline.cmd.txt.
+// Decl at END -- the successor_admits hatch. /* Re-aim
 // (w19-reset-trampoline): this lane's END decl */
-pub mod r_w19_reset_trampoline;
+pub mod r_w19_reset_trampoline; /* heal (audit-20): Decl-at-END opener union-dropped at 6d26ad891 */
 // `r_rev_w19_vm_reset_op` -- lane rev-w19-vm-reset-op: the
 // hostile independent review of the impl lane's w19-vm-reset-op
 // row (PR #252, merged 54bb5e0fd, merge-bake 50da743d9). Verdict
@@ -18652,6 +18662,30 @@ pub mod r_rev_w19_reset_trampoline;
 // review-finding edits (append-only addendum); rev4 stays
 // green. Corr doc docs/tracku/CORR_W19_VM_RESET_OP.md; pin
 // file kernel/tests/r01a-host/src/r_corr_w19_vm_reset_op.rs;
+// sidecar
 // kernel/logs/solo-integration/corr-w19-vm-reset-op.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* Re-aim (corr-w19-vm-reset-op):
-pub mod r_corr_w19_vm_reset_op;
+// this lane's END decl */
+pub mod r_corr_w19_vm_reset_op; /* heal (audit-20): sidecar + Decl-at-END comment pair union-dropped at e1ea4a785 */
+
+// `r_audit_merge20` -- lane audit-merge-20: the first-parent
+// merge-fidelity audit over `013e2f52d..e1ea4a785` -- the
+// integrator window since audit-merge-19's coverage tip: 8 merges
+// + 3 non-merge first-parent commits (rev lane head e60751a5f,
+// gated merge-bake 50da743d9, integrator heal e40ae808f; the
+// rev-w18 self-fusion landing 4c61ded75 re-chains e742c2b14 +
+// 013e2f52d into second-parent ancestry). Verdict 0c/0M/3m/3n --
+// second consecutive marker-free window; two union duplicate
+// END-decl emissions (E0428, in-window healed) and one false
+// mechanism claim in the committed merge-bake record are the m
+// findings; the END-decl comment-template drop class recurred (11
+// lines across 4 merges on 6 decl blocks, all healed in-lane and
+// heal-marked on the decl lines). Report
+// docs/audits/AUDIT-MERGE-20.md; pin
+// kernel/tests/r01a-host/src/r_audit_merge20.rs; sidecar
+// kernel/logs/solo-integration/audit-merge-20.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (audit-merge-20):
+// this lane's END decl */
+pub mod r_audit_merge20;
