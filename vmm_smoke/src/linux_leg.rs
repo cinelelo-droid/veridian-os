@@ -5584,7 +5584,6 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print(" parked=");
     print_u64(u64::from(mt.parked));
     print("\n");
-<<<<<<< HEAD
     // W15 (halt-wake) census: HLT exits that entered the park path,
     // committed wake deliveries through the inject door, resumes out
     // of the park, and the polls the parked leg debited.
@@ -5597,8 +5596,6 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print(" park_polls=");
     print_u64(w15_park_polls);
     print("\n");
-||||||| 220ecf982
-=======
     // W15 (init-runs): the frontier tail -- kernel-high seen?
     // userspace/init exits? first/last user RIP. `first_rip` stays
     // u64::MAX when no ring-3 exit ever landed.
@@ -5615,7 +5612,6 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print(" last_rip=");
     print_hex(w15_last_user_rip);
     print("\n");
->>>>>>> origin/feat/w15-init-runs
 
     // ── 8. Teardown — revoke the cap-dense windows so the §9 destroy
     //       pass stays inside its candidate bound (the 30.6 shape 8c
