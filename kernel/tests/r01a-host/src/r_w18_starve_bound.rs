@@ -13,9 +13,12 @@
 //! vec=0xec refused every vec=14 reflect forever. The log's own
 //! census void proves the binary had no w17 machinery: zero
 //! `w16 inject defer` / `w16 def` / `w17 demote` / `w17 relatch` /
-//! `w17 phantom` lines across 84k+ lines -- impossible on merged
-//! truth, where a parked 0xec must repark with census or demote at
-//! age 33.
+//! `w17 phantom` lines across the artifact's 39,719 lines --
+//! impossible on merged truth, where a parked 0xec must repark
+//! with census or demote at age 33. /* Re-aim
+//! (corr-w18-starve-bound): F-W18SB-REV-1 -- the line count was a
+//! stale transposition of the sibling w17-inject-starvation log's
+//! size; 39,719 is the committed artifact's own. */
 //!
 //! MERGED-TRUTH PROOF (this lane, zero production bytes):
 //!
@@ -29,10 +32,12 @@
 //!   deferred behind interruptibility) frees the slot at age 33 --
 //!   the demoted vector re-competes through `staged_inject_tail`;
 //! * an occupancy probe at the refuse site (instrumented run,
-//!   removed after capture) caught the only remaining refuse
-//!   class: `w18 occ vec=0x30` behind `staged=Some(0xec) age=6`
+//!   removed after capture) caught a legit refuse shape:
+//!   `w18 occ vec=0x30` behind `staged=Some(0xec) age=6`
 //!   -- a >=32 async commit correctly yielding to a parked
-//!   ext-int, not an exception starving;
+//!   ext-int, not an exception starving; /* Re-aim
+//!   (corr-w18-starve-bound): F-W18SB-REV-2 -- >=32-over->=32 is
+//!   one of several residual refuse classes, not the only one. */
 //! * the canonical carrier on the unmodified tree committed every
 //!   presented `w16 inj v=0xe` reflect, fired
 //!   `w17 demote vec=0xec age=33`, and carried the guest past
@@ -104,7 +109,7 @@ mod tests {
         }
     }
 
-    /// The only remaining refuse class: a vector <32 commit is
+    /// The refuse boundary for a vector <32 commit: it is
     /// refused iff some occupant is itself <32 (staged head or
     /// pending latch) -- and every <32 occupant is bounded: an
     /// exception head is armed ty=3 unconditionally (delivers, never
@@ -113,6 +118,10 @@ mod tests {
     /// consume. Everything >=32 is demotable for an exception
     /// commit. The refuse site stays the visible
     /// `InjectOccupied`, not a silent swallow.
+    /// /* Re-aim (corr-w18-starve-bound): F-W18SB-REV-2 -- this is
+    /// the <32-commit boundary, scoped down from the original
+    /// "only remaining refuse class" title; >=32 commits refuse
+    /// over more shapes (full enumeration in the lane doc). */
     #[test]
     fn refuse_class_is_bounded_low_vector_only() {
         let run = read_anchor(VMXRUN_RS);
@@ -161,9 +170,12 @@ mod tests {
             assert!(log.contains(needle), "probe log lost {needle}");
         }
         // The exact storm shape closed: a vec=14 reflect commit
-        // demoted the parked 0xec head, carrying the exception code
-        // (exc=0xe) into the tail -- the door-side demote the
-        // pre-fix kernel lacked.
+        // demoted the parked 0xec head -- exc=0xe prints the
+        // committing vector (args `(staged, vector)`), the tail
+        // element carries the demoted head's staged_inject_code
+        // (None), and the commit's code rides the new staged
+        // head -- the door-side demote the pre-fix kernel lacked.
+        // /* Re-aim (corr-w18-starve-bound): F-W18SB-REV-4. */
         assert!(
             log.contains("[HYP] w17 demote vec=0xec exc=0xe"),
             "probe log lost the door-side exception demote"

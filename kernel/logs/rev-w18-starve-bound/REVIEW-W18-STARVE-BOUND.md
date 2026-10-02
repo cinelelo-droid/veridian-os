@@ -301,3 +301,28 @@ Expected-red classification (defect pins assert the CORRECT state):
 all four `defect_*` pins red at review time, green when a corr lane
 repairs the doc/sidecar/TRACK-U/lib.rs wording. Verbatim gate tails
 and the base/HEAD failure-list diff are in the sidecar.
+
+## Corrective addendum (corr-w18-starve-bound)
+
+All four findings are addressed on `corr/w18-starve-bound`
+(branched off the integration tip carrying this review's merge).
+Finding text above is unchanged; each row names where the
+correction landed.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W18SB-REV-1 | CLOSED | every propagation surface now reads the committed artifacts: the doc's census-void span is the artifact's own 39,719 lines (the stale figure transposed the sibling w17-inject-starvation log's size), the lib.rs `r_w18_starve_bound` END comment likewise, and the pre-fix `w4 run done` reads `exits=5090` (:39696) in the doc, the lane sidecar, and the `| w18-starve-bound |` TRACK-U row -- each edit marked `corr (w18-starve-bound):`; the merge-commit message's stale figure stands as history. |
+| F-W18SB-REV-2 | CLOSED | the residual-boundary paragraph now enumerates every class the occupied pre-pass rejects: vector<32 over staged<32 (the doc's own NMI case), >=32 over staged<32, >=32 over staged>=32, the non-demotable pending-latch shapes, and SVM `V_IRQ` -- matching vm.rs's own `inject_demotable` comment; the sidecar's refuse lines and the TRACK-U row carry the same complete list. |
+| F-W18SB-REV-3 | CLOSED | the residual boundary now names the deep-audit's proven F-DA-1 trace (audit doc L133-163; `defect_da1_older_tail_cannot_starve_behind_new_commits`, still expected-red on this tree): an admitted >=32 commit can starve indefinitely inside `staged_inject_tail` because the door never inspects T and promotion only fires on `head=None` -- "asyncs must wait" is now bounded at the door and disclosed unbounded in the tail channel. |
+| F-W18SB-REV-4 | CLOSED | the closing narrative now reads `exc=` as the committing vector (the print's args are `(staged, vector)`, so `exc=0xe` is vector 14); the tail element carries the demoted head's own `staged_inject_code` (`None` for the ext-int 0xec), and the committing exception's code rides the new staged head's `staged_inject_code` -- corrected in the doc and the sidecar. |
+
+Defect pins: `defect_m_w18sb_rev1_stale_verbatim_figures`,
+`defect_m_w18sb_rev2_refuse_enumeration_incomplete`,
+`defect_m_w18sb_rev3_tail_starve_residual_unscoped`, and
+`defect_m_w18sb_rev4_demote_exc_field_misread` assert the
+corrected state and flip green on this branch with zero edits to
+`r_rev_w18_starve_bound.rs`. The impl lane's own stale literals
+(in `r_w18_starve_bound.rs` doc comments) are re-aimed in place
+with `Re-aim (corr-w18-starve-bound)` tags; sibling
+census/TRACK-U literal drift stays integrator-owned expected-red,
+classified in the corr sidecar.
