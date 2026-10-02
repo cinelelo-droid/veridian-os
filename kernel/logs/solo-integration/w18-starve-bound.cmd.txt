@@ -1,0 +1,128 @@
+TIMESTAMP: 2026-10-02 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os
+           (lane head branched off origin/wave1/integration tip
+           bb51ff1de -- w17-inject-starvation impl+rev both merged)
+BASE:      wave1/integration @bb51ff1de
+BRANCH:    feat/w18-starve-bound (lane w18-starve-bound)
+COMMITS:   (see git log feat/w18-starve-bound)
+PR:        base wave1/integration, title
+           `w18-starve-bound: the write-#PF storm is a pre-merge artifact`
+VERDICT:   PASS -- ROOT CAUSE: the w17-clean-reboot canonical
+           storm log predates the w17-inject-starvation merge
+           (e23461e68 has no 794f28019 ancestor); on merged truth
+           the storm class is dead -- 32/32 vec=14 reflects
+           committed, zero refused, guest to userspace. Zero
+           production bytes (the briefed invariant already holds).
+CARRIER:   tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+           --cpu host --smp 1 --memory 768 --release
+           --run-root /tmp/w18-canon
+           --log kernel/logs/w18-starve-bound/
+           carrier-release.host-smp1-m768.log
+           (nested VMX KVM-Intel, /dev/kvm; canonical log 71,260
+           lines, sha256
+           71311ec6fffb3b7ada83ca6829b222b51c82b65426c1e8752e5ceeef7d39943a;
+           probe log 34,576 lines, sha256
+           362b6f2d3f778544ea42133fdcf5cc0ef58d307719811073263fcc8a1f1766c5)
+
+SCOPE (root-cause/verification lane)
+  The brief asked WHY the write-#PF reflect still starves at
+  rip=0xffffffff822ac270 (CR2 0x4dc45d, err=0x2) despite merged
+  w17-inject-starvation. Hypotheses a-e all named kernel-side
+  machinery gaps. The answer is none of them: the artifact the
+  question was asked about predates the fix.
+
+ROOT CAUSE -- ARTIFACT DRIFT
+  kernel/logs/w17-clean-reboot/carrier-release.host-smp1-m768.log
+  was produced by e23461e68; `git merge-base --is-ancestor
+  794f28019 e23461e68` = FALSE -- that tree predates the w17
+  inject machinery entirely (no inject_demotable /
+  inject_pending_demotable / W17_STAGED_INJECT_MAX_PARK /
+  pending-preserve / tail dedupe / relatch). On it the door
+  refused ANY occupied slot, so a parked vec=0xec refused every
+  vec=14 forever. Proof internal to the log itself: zero
+  `w16 inject defer` / `w16 def` / `w17 demote` / `w17 relatch` /
+  `w17 phantom` / `w17 tail` / `w17 pend` / `w17 starve drop`
+  lines in 39,719 lines -- impossible on a tree carrying the
+  code (a parked 0xec must repark with census or demote at 33).
+
+MERGED-TRUTH VERIFICATION (no kernel change needed)
+  The invariant -- exception reflects must not starve behind ANY
+  parked interrupt class -- holds by construction:
+  * staged>=32 occupant vs vec<32 commit: `inject_demotable`
+    admits; door-arm demotes head+code to tail; reflect stages.
+    Worst case: immediate.
+  * staged<32 occupant (NMI parked on blocked-by-NMI shadow)
+    vs vec<32 commit: refuses per-commit, but the occupant's own
+    re-park ages it and demotes at W17_STAGED_INJECT_MAX_PARK=32;
+    the free window admits the next commit. Worst case ~34
+    consume passes -- bounded, not indefinite.
+  * pending<32 occupant: `staged.or(pending)` takes it on the
+    next consume; the pending-latch demotable rule keeps a <32
+    commit past a >=32 latch.
+  * staged<32 exception head: cannot exist -- ty=3 arms
+    unconditionally at intr-info, never parks.
+  The only remaining refuse class is >=32-over->=32 (async
+  yielding to parked ext-int) -- the correct priority.
+
+PROBE (instrumented occupancy dump, reverted before commit)
+  One refuse-site dump inside `vm_inject_interrupt`'s occupied
+  arm (kernel/src/cap/space.rs, removed after capture; the only
+  production diff this lane ever staged):
+    [HYP] w18 occ vec=0x30 pend=None
+    [HYP] w18 occ vcpu staged=Some(236) age=6 code=None
+          taillen=0 tail0=None rexc=None
+  -- vec=0x30 correctly refused behind a mid-cycle parked 0xec;
+  the only refuse class left. probe log retained as evidence.
+
+EVIDENCE -- canonical log (unmodified merged tree)
+  kernel/logs/w18-starve-bound/carrier-release.host-smp1-m768.log
+  * `[HYP] w17 demote vec=0xec exc=0xe` x2 (:25341, :25952) --
+    the storm's exact shape closed: vec=14 commit demotes the
+    parked 0xec, code into the tail.
+  * `[HYP] w17 demote vec=0xec age=33` x4; `w17 tail dup` x2.
+  * `w16 inj v=0xe` x32, `w16 ref v=0xe` x0, `pf_exits=32` --
+    every reflect committed and delivered.
+  * `interrupt inject slot occupied` x1 (:26931, async intx fire
+    behind a mid-cycle park); pre-fix recorded 512 at one rip.
+  * `w17r starve bound` x0; `w16intx defer=1` total.
+  * `w15 done: kernel_hi=1 user_exits=68 init_exits=68
+    first_rip=0x401780 @exit=3989` -- ring-3 userspace reached.
+  * `w4 run done: exits=12291 guest_bytes=1577` + clean
+    `SYS_PROCESS_EXIT` teardown (pre-fix: exits=5095 dead in
+    storm).
+
+GATES
+  cd /tmp && RUST_MIN_STACK=16777216
+  R01A_HOST_REPO_ROOT=<repo> cargo test --manifest-path
+  <repo>/kernel/tests/r01a-host/Cargo.toml --lib
+    -- own pins r_w18_starve_bound 7/7 green (suite-net red is
+       the integrator-owned drift class per convention).
+  bash tools/check-abi-freeze.sh -- PASS (zero kernel/src diff).
+  cargo check -p vmm_smoke --target x86_64-unknown-none -- PASS.
+  cargo check -p veridian-kernel --target x86_64-unknown-none -- PASS.
+  rustfmt +nightly-2026-09-02 --edition 2021 on touched files.
+
+EXPECTED-RED (enumerated, not chased -- integrator-owned drift)
+  * r_rev_w16_unsafe_docs::tests::bookkeeping -- the review lane's
+    frozen "no docs/tracku byte touched in mb..HEAD" assert goes
+    red on any feature branch whose required deliverable is a lane
+    doc; trips on docs/tracku/W18_STARVE_BOUND.md verbatim. The
+    ONLY net-new red vs base (base 417 / head 418; own pins 7/7
+    green, all other failures identical).
+  * Sibling pins that literal-count lines/cells in files this
+    lane did not touch keep their pre-existing drift (same class
+    every lane records: census/TRACK-U row-count recounts,
+    defect_* pins red repo-wide).
+  * Host-suite failures beyond the own-pin module are the
+    ~430-test integrator-owned norm, unchanged by this lane
+    (zero production bytes; pin file + lib.rs + docs + logs +
+    .gitignore only).
+
+FOLLOW-UP BOUND (named, not chased here)
+  The pre-fix storm rip 0xffffffff822ac270 does not recur
+  verbatim (timing-dependent fault site); the class it named --
+  vec<32 behind a parked >=32 -- recurs and commits on merged
+  truth. The residual frontier is the w17-producer-absence
+  class (guest idle cadence: HLT + WRMSR 0x6e0 at
+  rip=0xffffffff8107db78 / HLT at 0xffffffff819d2a1e) already
+  owned by that lane, not inject starvation.

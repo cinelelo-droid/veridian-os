@@ -12174,6 +12174,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w16_pf_delivery", /* Re-aim (w16-pf-delivery): this lane's pin mod admitted sorted */
         "r_w17_cfg_decode_garbage", /* Re-aim (w17-cfg-decode-garbage): this lane's pin mod admitted sorted */
         "r_w17_inject_starvation", /* Re-aim (w17-inject-starvation): this lane's pin mod admitted sorted */
+        "r_w18_starve_bound", /* Re-aim (w18-starve-bound): this lane's pin mod admitted sorted */
         "r_w14_virtio_msix", /* Re-aim (w14-virtio-msix): lane pin mod admitted sorted */
         "r_w14_virtio_blk_e2e", /* Re-aim (w14-virtio-blk-e2e): lane pin mod admitted sorted */
         "r_w1_dma_unmap_tcg", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-dma-unmap-tcg): this lane's pin mod admitted sorted */
@@ -12945,6 +12946,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w17-cfg-decode-garbage-rev |", /* Re-aim (rev-w17-cfg-decode-garbage): review ledger row admitted sorted */
         "| w17-inject-starvation |", /* Re-aim (w17-inject-starvation): this lane's ledger row admitted sorted */
         "| w17-inject-starvation-rev |", /* Re-aim (rev-w17-inject-starvation): review ledger row admitted sorted */
+        "| w18-starve-bound |", /* Re-aim (w18-starve-bound): this lane's ledger row admitted sorted */
         "| w14-virtio-msix |", /* Re-aim (w14-virtio-msix): lane ledger row admitted sorted */
         "| w14-virtio-msix-rev |", /* Re-aim (rev-w14-virtio-msix): review ledger row admitted sorted */
         "| w14-virtio-blk-e2e |", /* Re-aim (w14-virtio-blk-e2e): lane ledger row admitted sorted */
@@ -18234,3 +18236,21 @@ pub mod r_rev_w17_clean_reboot;
 // deep-interrupt-audit: merged interrupt delivery, audit-only.
 // Decl at END -- every prior END-reaching reader carries the successor_admits hatch.
 pub mod r_deep_interrupt_audit;
+// `r_w18_starve_bound` -- lane w18-starve-bound: the
+// write-#PF starvation the w17-clean-reboot canonical recorded
+// (512 refused vec=14 reflects at rip=0xffffffff822ac270 behind a
+// parked vec=0xec) is a PRE-MERGE artifact -- the log's kernel
+// predates the w17-inject-starvation impl 794f28019
+// (merge-base --is-ancestor = false; the log's census void -- zero
+// w17/w16-defer prints in 84k+ lines -- proves the binary had no
+// such code). Merged-truth verification, zero production bytes:
+// the door demotable admit stages vec<32 past staged>=32 on both
+// levels, W17_STAGED_INJECT_MAX_PARK=32 bounds every re-park, and
+// the probe occupancy dump caught only the correct >=32-over->=32
+// refuse class. Canonical carrier reaches userspace with the
+// starve bound silent. Pin file
+// kernel/tests/r01a-host/src/r_w18_starve_bound.rs; lane doc
+// docs/tracku/W18_STARVE_BOUND.md; sidecar
+// kernel/logs/solo-integration/w18-starve-bound.cmd.txt.
+// successor_admits hatch. /* Re-aim (w18-starve-bound):
+pub mod r_w18_starve_bound;

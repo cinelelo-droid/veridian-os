@@ -68,6 +68,8 @@ target-r2-fuzz/
 !kernel/logs/corr-w17-producer-absence/**/*.log
 # W17 cfg-decode-garbage canonical carrier log is the lane evidence.
 !kernel/logs/w17-cfg-decode-garbage/**/*.log
+# W18 starve-bound canonical + occupancy-probe logs are the lane evidence.
+!kernel/logs/w18-starve-bound/**/*.log
 # rev-w17-cfg-decode-garbage hostile-review evidence dir is the lane evidence.
 !kernel/logs/rev-w17-cfg-decode-garbage/**/*.log
 # rev-w17-clean-reboot verbatim evidence slices are the review evidence.
