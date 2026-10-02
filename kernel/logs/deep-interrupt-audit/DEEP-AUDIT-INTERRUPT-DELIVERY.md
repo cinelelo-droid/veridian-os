@@ -447,3 +447,28 @@ The symbolic-model evidence is committed at
 `kernel/logs/corr-deep-audit/scenarios.host.txt` (all ten
 scenarios clean; the graph closes at 3317 canonical states /
 802110 transitions / 8 occupancy cells / tail lengths 0..4).
+
+## Corrective addendum (corr-deep-audit-2)
+
+The remaining interrupt-delivery findings are addressed on
+`corr/deep-audit-2` (branched off wave1/integration tip
+179adc017). Finding text above is unchanged; each row names
+where the correction landed.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-DA-3 | CLOSED | the halt-swallow clear now lifts only the stale instruction shadows (block-by-STI, block-by-MOV-SS) plus the legacy SMI-block bit -- interruptibility bit3 (blocking-by-NMI, the architectural mark that an NMI handler is in flight until its IRET, SDM Vol.3C 26.6.1) survives the wake (`kernel/src/arch/x86_64/vmxrun.rs`, the `halted && guest_intst & 0xf != 0` arm now clears with `& !0x7` on both the 0x4824 writeback and the local deliverability copy). The nmi_shadow witness is dead: a halted NMI-handler's ext wake still delivers (bit3 sits outside the ext `& 0b0111` gate) but leaves the field's bit3 armed, so a second committed NMI reads `8 & 0b1111 != 0` and defers unarmed instead of nesting inside the first handler. |
+| F-DA-4 | CLOSED | a door commit of vector <32 that at least one live vCPU reported is a synchronous reflection -- it stages on each reporting vCPU only (`kernel/src/cap/space.rs`, the `reflection_targeted` partition in the commit loop); the shared pending latch is owner-keyed at every consume: VMX takes it iff staged-or-reported matches (`vmxrun.rs`), SVM iff V_IRQ already armed on that vCPU or reported (`kernel/src/vm.rs` `svm_vcpu_run`), ModelOnly iff staged-or-reported (`vm.rs` model arm). A <32 commit no vCPU reported keeps the external broadcast policy; >=32 commits are broadcasts by definition. The reflect_target witness is dead: a sibling vCPU neither stages another vCPU's fault nor steals its latch. |
+
+Defect pins: `defect_da3_halt_swallow_preserves_active_nmi_block`
+and `defect_da4_reflection_is_local_to_faulting_vcpu` assert the
+corrected state and flip green on this branch with zero edits to
+`r_deep_interrupt_audit.rs`. The frozen graph's canonical key
+covers vm + cpus[0] only; the reachable-key set under this fix is
+byte-identical to the unmodified base at 3317 canonical states
+(the pin's `3518` assert is pre-existing integrator drift from
+the corr-deep-audit merge window -- that lane's own addendum
+already records the true quotient at 3317 -- classified in the
+sidecar, not chased). Symbolic-model evidence is committed at
+`kernel/logs/corr-deep-audit-2/scenarios.host.txt` (twelve of
+thirteen scenarios clean; the graph records the drift verbatim).
