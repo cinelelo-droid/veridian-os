@@ -44,17 +44,31 @@ Each door increments its own census (`w17r_kbd` / `w17r_cf9` /
 
 A top-of-loop block runs when `w17r_pending` is latched:
 
-- **defers** while `w15_inj_in_flight` -- the armed inject
-  belongs to the vCPU state the commit replaces
-  (`w17r_defer += 1`, next pass re-tries);
+- **defers** while `w15_inj_in_flight` -- the leg-local flag
+  orders this leg's own door commits against the re-author
+  (`w17r_defer += 1`, next pass re-tries); it says nothing
+  about kernel-side parks;
 - **drops the latch** at `w17r_commit >= W17R_MAX_RESETS` (2)
   so a reboot loop cannot hide an unbounded wedge;
-- otherwise commits: re-stages the five authored guest slots
-  (zeropage/cmdline/GDT through the W11 map window or
-  `w17_restage_frame` scratch-map), reconstructs the legacy
-  models (uart/pit/pic/hpet/ioapic/lapic/CF8/host trackers),
-  clears the leg's segment shadows (efer/fs_base/gs_base) and
-  the BAR3/notify trackers, zeroes the bound-detector streaks,
+- otherwise commits: first a bounded drain --
+  `author_vcpu_entry` writes the regs/sregs image only, so
+  `staged_inject`/`staged_inject_tail`/`pending_vector` parks
+  would otherwise survive into the re-authored boot; the
+  commit seeds IF=1 in the about-to-be-discarded image and
+  drives at most `W17R_DRAIN_EXITS` (8) `vcpu_run` entries,
+  each consuming at most one kernel-side head slot into the
+  pre-reset boot that produced it. Best-effort by
+  construction: the inject door exposes no clear and no
+  occupancy read whose probe is not itself a destructive
+  commit, so a park that outlives the bound crosses the
+  re-author and `w17r_drain` counts drive entries rather
+  than claiming occupancy gone. Then re-stages the five
+  authored guest slots (zeropage/cmdline/GDT through the W11
+  map window or `w17_restage_frame` scratch-map),
+  reconstructs the legacy models
+  (uart/pit/pic/hpet/ioapic/lapic/CF8/host trackers), clears
+  the leg's segment shadows (efer/fs_base/gs_base) and the
+  BAR3/notify trackers, zeroes the bound-detector streaks,
   resets `w17r_script_off` so boot-2 re-feeds `W17_SCRIPT`,
   then `author_vcpu_entry` re-writes the flat-32 entry state
   verbatim (`w17r re-authored: flat-32 entry`).
@@ -83,16 +97,21 @@ pf-delivery merge. Verified: the bisect run with the e820
 reserve disabled wedged identically, so the reserve is not
 the wedge; the probe is.
 
-Fix (test-domain only): the accepted arm is gated on
-`w4_payload_armed` -- `linux_leg::w17r_payload_armed()`
-returns true when the payload info page at
-`PAYLOAD_INFO_VADDR` parses with `member_count >= 2`, i.e.
-only on the linux-carrier profile. The detection lives in the
-leg so main.rs keeps zero `boot::` sites (the parked /init
-consumer bound holds). Every other payload profile keeps the
-probe. The refused arm
-(`vm_inject_interrupt refused on non-vm`) runs
-unconditionally after the gate either way.
+Fix history (test-domain only): the lane authored a skip gate
+on `w4_payload_armed` -- a leg-side info-page presence test --
+that dropped the accepted arm on the linux-carrier profile.
+`corr-w17-clean-reboot` (F-W17CR-REV-3) removed it: the
+wedge's precondition is closed kernel-side at merged truth --
+an exception-class commit demotes a parked ext-int head to
+`staged_inject_tail` (`inject_demotable` /
+`inject_pending_demotable`, merged via the
+w17-inject-starvation fix) instead of starving behind it -- so
+the gate's only live effect was dropping the probe's contract
+coverage on the densest inject profile. The accepted arm is
+unconditional on every profile again, verified wedge-free on
+the carrier (the corr sidecar records the run). The refused
+arm (`vm_inject_interrupt refused on non-vm`) runs
+unconditionally after it, as before.
 
 ## The honest bound, verbatim
 
@@ -139,8 +158,11 @@ the guest cannot reach userspace far enough to issue
   pin2 unmasked), reset on each commit.
 - `W17R_STARVE_BOUND` = 512 + `w17r_starve_rip`/
   `w17r_starve_n` -- the occupied-slot storm bound.
+- `W17R_DRAIN_EXITS` = 8 + `w17r_drain` -- the commit's
+  bounded kernel-side inject-park drain into the pre-reset
+  boot (corr-w17-clean-reboot, F-W17CR-REV-1).
 - `w17r done:` census tail: reqs / per-door counts / commit /
-  defer / pending / script offset.
+  defer / pending / script offset / drain drive entries.
 
 ## Discipline kept
 
@@ -150,8 +172,8 @@ the guest cannot reach userspace far enough to issue
   and the existing inject contract (peek-to-pick,
   commit-then-take); the commit restages pages the leg
   already owns and re-authors state it authored once.
-- The probe skip is payload-detected, not carrier-named --
-  the gate is the info page's own magic+membership, so a
-  non-linux profile keeps the contract verbatim.
+- The contract probe is unconditional again -- the demote
+  machinery (pinned at merge tip) is what makes the accepted
+  arm safe, not a leg-side gate.
 - `reqs=0` is the honest census -- the starve bound names
   where the guest actually stops; no reset is fabricated.

@@ -813,24 +813,20 @@ pub extern "C" fn _start() -> ! {
             //     vmrun is needed to observe injection.  Discharges the
             //     F-22-9 "not on this leg" wrapper-coverage gap.  The
             //     wrong-typed call is the refused lifecycle op for §9.5.
-            //     w17-clean-reboot: the accepted arm is skipped on the
-            //     linux-carrier profile -- a committed ext-int parks in
-            //     `staged_inject` across the guest's whole IF=0 early
-            //     boot, and the w16-pf-delivery bitmap now exits
-            //     copy_bootdata's universal #PF, whose reflect starves
-            //     on the occupied slot (livelock inside the first few
-            //     exits). Every other payload profile keeps the arm.
-            let w4_payload_armed = linux_leg::w17r_payload_armed();
-            if w4_payload_armed {
-                print("[vmm_smoke] vm_inject_interrupt probe skipped (w4 payload armed)\n");
-            } else {
-                match vm_inject_interrupt(vm_cptr, 0x40) {
-                    Ok(()) => { print("[vmm_smoke] vm_inject_interrupt accepted vector=0x40\n"); },
-                    Err(e) => {
-                        print("[vmm_smoke] vm_inject_interrupt FAILED ");
-                        print(describe_err(e));
-                        print("\n");
-                    }
+            //     corr-w17-clean-reboot (F-W17CR-REV-3): the accepted
+            //     arm is unconditional again on every profile -- the
+            //     starvation wedge that motivated the skip gate is
+            //     closed kernel-side (an exception-class commit
+            //     demotes a parked ext-int head to the tail instead
+            //     of starving behind it), and the gate's only effect
+            //     left was dropping this probe's contract coverage
+            //     on the densest inject profile.
+            match vm_inject_interrupt(vm_cptr, 0x40) {
+                Ok(()) => { print("[vmm_smoke] vm_inject_interrupt accepted vector=0x40\n"); },
+                Err(e) => {
+                    print("[vmm_smoke] vm_inject_interrupt FAILED ");
+                    print(describe_err(e));
+                    print("\n");
                 }
             }
             match vm_inject_interrupt(vcpu_cptr, 0x40) {

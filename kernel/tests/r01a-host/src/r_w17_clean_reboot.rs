@@ -125,22 +125,33 @@ mod tests {
         assert!(defer < commit, "defer must precede the commit arm");
     }
 
-    /// The probe-skip gate is verbatim: main.rs calls the leg's
-    /// payload-presence helper (no `boot::` refs in main.rs --
-    /// the parked /init bound holds), and the helper reads the
-    /// loader-authored info page. The refused arm still follows
-    /// unconditionally.
+    /// Re-aim (corr-w17-clean-reboot): the probe-skip gate is
+    /// REMOVED (F-W17CR-REV-3) -- the demote machinery merged via
+    /// w17-inject-starvation closes the wedge precondition, so the
+    /// gate was dead protection dropping the accepted arm on the
+    /// densest profile. This pin now asserts the restored state:
+    /// the accepted arm runs unconditionally (no `w4_payload_armed`
+    /// gate in main.rs, no `w17r_payload_armed` helper in the leg),
+    /// and the refused arm still follows.
     #[test]
     fn probe_skip_gate_verbatim() {
         let main = read_anchor(MAIN);
         for needle in [
-            "w4_payload_armed",
-            "linux_leg::w17r_payload_armed()",
-            "vm_inject_interrupt probe skipped (w4 payload armed)",
             "vm_inject_interrupt(vm_cptr, 0x40)",
+            "vm_inject_interrupt accepted vector=0x40",
             "vm_inject_interrupt refused on non-vm",
         ] {
             assert!(main.contains(needle), "main.rs lost {needle}");
+        }
+        for gone in [
+            "w4_payload_armed",
+            "linux_leg::w17r_payload_armed()",
+            "vm_inject_interrupt probe skipped",
+        ] {
+            assert!(
+                !main.contains(gone),
+                "main.rs kept the dropped gate token {gone}"
+            );
         }
         assert_eq!(
             main.matches("boot::").count(),
@@ -148,22 +159,22 @@ mod tests {
             "main.rs gained a boot:: site -- the parked consumer bound moved"
         );
         let leg = read_anchor(LINUX_LEG);
-        for needle in [
-            "pub fn w17r_payload_armed() -> bool",
-            "PAYLOAD_INFO_VADDR",
-            "member_count >= 2",
-        ] {
-            assert!(leg.contains(needle), "linux_leg.rs lost {needle}");
+        for gone in ["pub fn w17r_payload_armed() -> bool", "member_count >= 2"] {
+            assert!(
+                !leg.contains(gone),
+                "linux_leg.rs kept the dropped helper token {gone}"
+            );
         }
-        // The skip print sits inside a gate that keeps the refused
-        // probe on every profile.
-        let skip = main
-            .find("vm_inject_interrupt probe skipped")
-            .expect("skip print");
+        // The accepted arm precedes the refused arm -- the contract
+        // probe now commits before the wrong-cap refusal on every
+        // profile.
+        let accepted = main
+            .find("vm_inject_interrupt(vm_cptr, 0x40)")
+            .expect("accepted arm");
         let refused = main
             .find("vm_inject_interrupt refused on non-vm")
             .expect("refused probe");
-        assert!(skip < refused, "refused arm must follow the gate");
+        assert!(accepted < refused, "refused arm must follow the accepted arm");
     }
 
     /// The starvation bound is verbatim: the rip-tracked refusal
@@ -249,7 +260,11 @@ mod tests {
             "w17r_pending",
             "w17r_reserve_payload",
             "author_vcpu_entry",
-            "w4_payload_armed",
+            // Re-aim (corr-w17-clean-reboot): the doc now carries the
+            // drain machinery + the dropped gate's correction instead
+            // of the removed `w4_payload_armed` gate name.
+            "W17R_DRAIN_EXITS",
+            "inject_demotable",
             "w17r starve bound",
             "F-W16XI",
         ] {
