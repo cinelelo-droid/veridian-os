@@ -322,6 +322,7 @@
     r_w14_virtio_msix::tests::evidence_and_bookkeeping
     r_w15_blk_mount::tests::evidence_and_bookkeeping
     r_w15_exception_delivery::tests::evidence_and_bookkeeping
+    r_w15_halt_wake::tests::same_door_consume_after_commit
     r_w15_init_runs::tests::evidence_and_bookkeeping
     r_w15_initramfs_console::tests::evidence_and_bookkeeping
     r_w16_harness_m2::tests::m2_bookkeeping

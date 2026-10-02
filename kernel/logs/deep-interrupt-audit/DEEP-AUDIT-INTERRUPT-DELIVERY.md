@@ -1,7 +1,16 @@
 # Deep audit of merged interrupt delivery
 
 Lane: deep-interrupt-audit. Base: wave1/integration at
-f86b3ae7022539f31dbfa991e2830ec34f8851c4. Audit-only; no production edits.
+00321abc63a2f16cb5c78c575ef7ac99766f2637. Audit-only; no production edits.
+
+The initial graph was built at f86b3ae7022539f31dbfa991e2830ec34f8851c4.
+Integration advanced during the audit. All three kernel scope files are
+byte-identical across those bases. The linux_leg delta was re-read: EDX:EAX
+MSR reply and task print fixes, and removal of the duplicate park-loop
+in-flight arm. The remaining post-service arm still resumes a committed
+occupant before source pick. No consume/peek/take or one-per-pass predicate
+changed; all five exact counterexamples remain reachable. This branch was
+rebased, and final source pins and gates rerun, on the newer merged base.
 All line references below refer to that immutable base.
 
 ## State graph (constructed before defect classification)
@@ -86,11 +95,11 @@ push, and age push. FIFO delivery and fairness require separate obligations
 and do not follow from this ownership induction.
 
 The drain clears its in-flight debit after a counted exit with readable RIP,
-not after a kernel delivery acknowledgement (linux_leg.rs:4610-4677). LAPIC
+not after a kernel delivery acknowledgement (linux_leg.rs:4612-4679). LAPIC
 picks precede IOAPIC, then PIC, then PIT fallback; each successful pick takes
 its source only after door Ok. Exceptions may issue a later mandatory reflect
 through the same door. MSI goes through Lapic::msi_write, not a second inject
-path (linux_leg.rs:2503-2520, 5141-5301, 5373-5395, 6693-6845, 7144-7156).
+path (linux_leg.rs:2505-2522, 5143-5303, 5375-5397, 6693-6859, 7158-7170).
 These source-preserving rules do not imply an older kernel tail drains.
 
 ## Verdict: REVISE -- 0C / 3M / 2m / 4n
@@ -103,7 +112,7 @@ observations. The older per-lane SOUND verdict did not test these traces.
 ### F-DA-1 (M): a deliverable tail vector can starve forever
 
 Sources: vmxrun.rs:302-309, 366-372; vm.rs:1590-1601, 1696-1712;
-space.rs:11386-11418; linux_leg.rs:4616-4676, 5141-5197, 5232-5302.
+space.rs:11386-11418; linux_leg.rs:4618-4678, 5143-5199, 5234-5304.
 
 Exact reachable sequence (A=0x30, B=0x31, one vCPU):
 
@@ -158,7 +167,7 @@ next deliverable event is A. Current source gives B.
 ### F-DA-3 (M): halt-swallow clears a live NMI mask
 
 Sources: vmxrun.rs:458-491 (clear `guest_intst & !0xf`), 567-585 (NMI
-deliverability); vm.rs:2002 (L latch); linux_leg.rs:5141-5144, 6730-6732
+deliverability); vm.rs:2002 (L latch); linux_leg.rs:5143-5146, 6728-6734
 (NMI can be picked at either IF).
 
 Exact reachable sequence:
@@ -192,7 +201,7 @@ Sources: space.rs:11349-11363, 11414-11418 (all-live-vCPU commit);
 vm.rs:1520-1523, 1625-1628 (code drawn from EACH vCPU's own report),
 1987-1995 (report is local to the exiting vCPU); vmxrun.rs:389-396,
 588-594 (head-code pairing and required-error-code bit11);
-linux_leg.rs:7099-7150 (fault reflected using the Vm door).
+linux_leg.rs:7113-7164 (fault reflected using the Vm door).
 
 Exact reachable sequence (two LIVE vCPUs in one VM, both previously entered
 in protected mode and runnable sequentially on BSP):

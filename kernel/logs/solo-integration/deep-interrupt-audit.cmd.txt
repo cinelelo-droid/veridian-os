@@ -1,9 +1,11 @@
 TIMESTAMP: 2026-10-02 UTC
 RUNNER: /home/ubuntu/repos/veridian-os
 BRANCH: audit/deep-interrupt-delivery
-BASE: wave1/integration @f86b3ae7022539f31dbfa991e2830ec34f8851c4
+BASE: wave1/integration @00321abc63a2f16cb5c78c575ef7ac99766f2637
+INITIAL SNAPSHOT: f86b3ae7022539f31dbfa991e2830ec34f8851c4
 PR BASE: wave1/integration
 COMMITS: deep-interrupt-audit: pin merged delivery counterexamples
+         deep-interrupt-audit: refresh evidence at merged integration head
 VERDICT: REVISE -- 0C / 3M / 2m / 4n
 SCOPE: merged guest interrupt state machine, NOT a per-lane review.
        kernel/src/vm.rs + arch/x86_64/vmxrun.rs + cap/space.rs;
@@ -24,21 +26,28 @@ FINDINGS / FIXED-STATE PINS (five expected red until corrections)
   F-DA-5 m defect_da5_ninth_drop_is_census_visible
 
 GATES
-  BASELINE measured BEFORE lib admits or TRACK-U append:
+  INITIAL BASELINE measured BEFORE lib admits or TRACK-U append (f86b3ae70):
     cd /tmp && RUST_MIN_STACK=16777216 \
       R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
       cargo test --manifest-path \
       /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
     FAILED: 8532 passed; 415 failed; 19 ignored.
+  FINAL BASELINE measured on a clean detached worktree at 00321abc6:
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-deep-base \
+      cargo test --manifest-path \
+      /home/ubuntu/repos/veridian-os-deep-base/kernel/tests/r01a-host/Cargo.toml --lib
+    test result: FAILED. 8549 passed; 416 failed; 19 ignored; 0 measured;
+    0 filtered out; finished in 20.22s
   Final full suite, same command/cwd:
-    test result: FAILED. 8541 passed; 420 failed; 19 ignored; 0 measured;
-    0 filtered out; finished in 20.47s
+    test result: FAILED. 8558 passed; 421 failed; 19 ignored; 0 measured;
+    0 filtered out; finished in 22.70s
   New module, append --lib r_deep_interrupt_audit -- --nocapture:
     9 passed; 5 failed; 0 ignored. EXACTLY the five fixed-state defects.
     All nine green pins pass, including reachable symbolic graph closure.
   Sorted baseline/final failure lists:
-    kernel/logs/deep-interrupt-audit/host-baseline.failures.log (415)
-    kernel/logs/deep-interrupt-audit/host-final.failures.log (420)
+    kernel/logs/deep-interrupt-audit/host-baseline.failures.log (416)
+    kernel/logs/deep-interrupt-audit/host-final.failures.log (421)
     comm -23: empty (no baseline failure disappeared).
     comm -13: ONLY the five defect_da* names listed above.
     No new sibling admission/census failure: zero Class C delta.
@@ -46,16 +55,16 @@ GATES
   bash tools/check-abi-freeze.sh: exit 0
     PASS: frozen surface identical to committed manifest (regen provenance verified)
   cargo check -p vmm_smoke --target x86_64-unknown-none: exit 0
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 19.68s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.61s
   cargo check -p veridian-kernel --target x86_64-unknown-none: exit 0
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.65s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.11s
   graph closure: 3518 canonical states; 844212 transitions;
     8 occupancy cells; tail lengths 0..4.
   rustfmt --edition 2021 --check kernel/tests/r01a-host/src/r_deep_interrupt_audit.rs:
     exit 0; no global cargo fmt; lib.rs diff is only x3 admissions.
   cargo clippy --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --tests:
-    neutral cwd; FAILED with 6 denies and 2940 warnings. No diagnostic for
-    r_deep_interrupt_audit.rs. Verified SAME 6 errors/2940 warnings on an
+    neutral cwd; FAILED with 6 denies and 2942 warnings. No diagnostic for
+    r_deep_interrupt_audit.rs. Verified SAME 6 errors/2942 warnings on an
     isolated detached worktree at exact BASE, not inferred from locations.
     shared/src/sched_gate.rs:21 redundant_comparisons;
     kernel/src/mm/pmm.rs:219 absurd_extreme_comparisons;
@@ -69,7 +78,7 @@ GATES
 EXPECTED-RED
   Class A: all five new defect_da* tests above assert the FIXED state.
            No production fix, no should_panic, no ignores.
-  Class B: 415 measured baseline failures; frozen review defects and existing
+  Class B: 416 measured CURRENT baseline failures; frozen review defects and existing
            lane/count drift are not corrected by an audit lane.
   Class C: no additional sibling +1 admission/ledger census failures here.
   Every unexpected green-pin or build failure must be resolved before PR.
@@ -80,3 +89,8 @@ DISCIPLINE
   the proposed concurrent pending-take/restore interleaving unreachable.
   Exact serial cross-vCPU fault-broadcast trace remains F-DA-4.
   No carrier execution claimed; tests execute source with hardware stubs.
+  Rebase onto current integration resolved only adjacent lib.rs END declares
+  and TRACK-U END rows. Both prior rows/declares preserved, ours at END.
+  Kernel scope files are byte-identical to initial snapshot. The producer
+  delta was re-read (MSR pair + pid printing + sole post-service in-flight
+  arm). Peek/take and one-per-pass guards unchanged; no finding reversed.

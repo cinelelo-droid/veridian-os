@@ -2,66 +2,66 @@ running 14 tests
 test r_deep_interrupt_audit::tests::green_drain_and_serialization_source_contracts ... ok
 test r_deep_interrupt_audit::tests::green_audit_bookkeeping_and_ascii ... ok
 
-thread 'r_deep_interrupt_audit::tests::defect_da4_reflection_is_local_to_faulting_vcpu' (51060) panicked at src/r_deep_interrupt_audit.rs:96:9:
-reflect_target:
+thread 'r_deep_interrupt_audit::tests::defect_da2_running_defer_preserves_tail_fifo' (73608) panicked at src/r_deep_interrupt_audit.rs:96:9:
+fifo:
 
 
-thread 'main' (51101) panicked at /home/ubuntu/repos/veridian-os/target/deep-interrupt-audit-host/transitions.rs:916:13:
-#PF reflected from CPU0 must not inject a code-free #PF on CPU1
+thread 'main' (73652) panicked at /home/ubuntu/repos/veridian-os/target/deep-interrupt-audit-host/transitions.rs:900:13:
+assertion `left == right` failed: blocked retry must retain FIFO head
+  left: Some(49)
+ right: Some(48)
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
-test r_deep_interrupt_audit::tests::green_exhaustive_door_admission_and_refusal ... 
-thread 'r_deep_interrupt_audit::tests::defect_da3_halt_swallow_preserves_active_nmi_block' (51059) panicked at src/r_deep_interrupt_audit.rs:96:9:
-nmi_shadow:
+test r_deep_interrupt_audit::tests::green_exception_priority_and_pending_preservation ... ok
 
-
-thread 'main' (51100) panicked at /home/ubuntu/repos/veridian-os/target/deep-interrupt-audit-host/transitions.rs:909:13:
-NMI handler HLT has not executed IRET: nested NMI must remain blocked
-note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
-
-ok
-
-thread 'r_deep_interrupt_audit::tests::defect_da5_ninth_drop_is_census_visible' (51061) panicked at src/r_deep_interrupt_audit.rs:96:9:
+thread 'r_deep_interrupt_audit::tests::defect_da5_ninth_drop_is_census_visible' (73611) panicked at src/r_deep_interrupt_audit.rs:96:9:
 drop_log:
 
 
-thread 'main' (51102) panicked at /home/ubuntu/repos/veridian-os/target/deep-interrupt-audit-host/transitions.rs:924:13:
+thread 'main' (73654) panicked at /home/ubuntu/repos/veridian-os/target/deep-interrupt-audit-host/transitions.rs:924:13:
 assertion `left == right` failed: every lost vector must leave census evidence including ninth drop
   left: 8
  right: 9
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 
-thread 'r_deep_interrupt_audit::tests::defect_da1_older_tail_cannot_starve_behind_new_commits' (51057) panicked at src/r_deep_interrupt_audit.rs:96:9:
+thread 'r_deep_interrupt_audit::tests::defect_da1_older_tail_cannot_starve_behind_new_commits' (73607) panicked at src/r_deep_interrupt_audit.rs:96:9:
 starvation:
 
 
-thread 'main' (51105) panicked at /home/ubuntu/repos/veridian-os/target/deep-interrupt-audit-host/transitions.rs:895:13:
+thread 'main' (73651) panicked at /home/ubuntu/repos/veridian-os/target/deep-interrupt-audit-host/transitions.rs:895:13:
 older deliverable 48 starved through 64 fresh 49 commits; stable repeat cycle
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
 
-thread 'r_deep_interrupt_audit::tests::defect_da2_running_defer_preserves_tail_fifo' (51058) panicked at src/r_deep_interrupt_audit.rs:96:9:
-fifo:
+thread 'r_deep_interrupt_audit::tests::defect_da3_halt_swallow_preserves_active_nmi_block' (73609) panicked at src/r_deep_interrupt_audit.rs:96:9:
+nmi_shadow:
 
 
-thread 'main' (51104) panicked at /home/ubuntu/repos/veridian-os/target/deep-interrupt-audit-host/transitions.rs:900:13:
-assertion `left == right` failed: blocked retry must retain FIFO head
-  left: Some(49)
- right: Some(48)
+thread 'main' (73650) panicked at /home/ubuntu/repos/veridian-os/target/deep-interrupt-audit-host/transitions.rs:909:13:
+NMI handler HLT has not executed IRET: nested NMI must remain blocked
 note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
 
+test r_deep_interrupt_audit::tests::green_all_interruptibility_masks_and_both_relatch_surfaces ... ok
+
+thread 'r_deep_interrupt_audit::tests::defect_da4_reflection_is_local_to_faulting_vcpu' (73610) panicked at src/r_deep_interrupt_audit.rs:96:9:
+reflect_target:
+
+
+thread 'main' (73653) panicked at /home/ubuntu/repos/veridian-os/target/deep-interrupt-audit-host/transitions.rs:916:13:
+#PF reflected from CPU0 must not inject a code-free #PF on CPU1
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+test r_deep_interrupt_audit::tests::green_exhaustive_door_admission_and_refusal ... ok
+test r_deep_interrupt_audit::tests::defect_da2_running_defer_preserves_tail_fifo ... FAILED
+test r_deep_interrupt_audit::tests::defect_da4_reflection_is_local_to_faulting_vcpu ... FAILED
 test r_deep_interrupt_audit::tests::defect_da1_older_tail_cannot_starve_behind_new_commits ... FAILED
 test r_deep_interrupt_audit::tests::defect_da5_ninth_drop_is_census_visible ... FAILED
 test r_deep_interrupt_audit::tests::defect_da3_halt_swallow_preserves_active_nmi_block ... FAILED
-test r_deep_interrupt_audit::tests::defect_da2_running_defer_preserves_tail_fifo ... FAILED
-test r_deep_interrupt_audit::tests::defect_da4_reflection_is_local_to_faulting_vcpu ... FAILED
-test r_deep_interrupt_audit::tests::green_all_interruptibility_masks_and_both_relatch_surfaces ... ok
-test r_deep_interrupt_audit::tests::green_exception_priority_and_pending_preservation ... ok
 test r_deep_interrupt_audit::tests::green_logical_ownership_and_exclusive_defer_relatch ... ok
-test r_deep_interrupt_audit::tests::green_modelonly_vmx_commit_symmetry ... ok
 test r_deep_interrupt_audit::tests::green_slot_age_bound_and_tail_repromotion ... ok
+test r_deep_interrupt_audit::tests::green_modelonly_vmx_commit_symmetry ... ok
 graph closure: 3518 canonical states; 844212 transitions; 8 occupancy cells; tail lengths 0..4
 test r_deep_interrupt_audit::tests::green_reachable_symbolic_graph_closure ... ok
 
@@ -74,6 +74,6 @@ failures:
     r_deep_interrupt_audit::tests::defect_da4_reflection_is_local_to_faulting_vcpu
     r_deep_interrupt_audit::tests::defect_da5_ninth_drop_is_census_visible
 
-test result: FAILED. 9 passed; 5 failed; 0 ignored; 0 measured; 8966 filtered out; finished in 1.60s
+test result: FAILED. 9 passed; 5 failed; 0 ignored; 0 measured; 8984 filtered out; finished in 1.58s
 
 error: test failed, to rerun pass `--lib`

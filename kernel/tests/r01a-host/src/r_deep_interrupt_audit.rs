@@ -108,6 +108,7 @@ mod tests {
 #![allow(dead_code, unused_variables, unreachable_patterns)]
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
+use std::collections::{HashSet,VecDeque};
 static LOG: Mutex<std::vec::Vec<String>> = Mutex::new(std::vec::Vec::new());
 #[macro_export]
 macro_rules! serial_println { ($($a:tt)*) => { LOG.lock().unwrap().push(format!($($a)*)) }; }
@@ -183,7 +184,6 @@ fn unique(s:&System) {
     }
 }
 fn graph() {
-    use std::collections::{HashSet,VecDeque};
     fn visit(mut s:System,seen:&mut HashSet<String>,todo:&mut VecDeque<System>) {
         unique(&s);
         let c=&mut s.cpus[0];
