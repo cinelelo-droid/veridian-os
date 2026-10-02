@@ -11981,6 +11981,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w15_init_runs", /* Re-aim (rev-w15-init-runs): review pin mod admitted sorted */
         "r_rev_w15_net_bind",  /* Re-aim (rev-w15-net-bind): review pin mod admitted sorted */
         "r_rev_w15_syscall_delivery", /* Re-aim (rev-w15-syscall-delivery): review pin mod admitted sorted */
+        "r_rev_w16_intx_isr", /* Re-aim (rev-w16-intx-isr): review pin mod admitted sorted */
         "r_rev_w16_nohz_broadcast", /* Re-aim (rev-w16-nohz-broadcast): review pin mod admitted sorted */
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
         "r_s1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -12910,6 +12911,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w16-harness-m2 |", /* Re-aim (w16-harness-m2): this lane's ledger row admitted sorted */
         "| w16-hostbridge-regression |", /* Re-aim (w16-hostbridge-regression): this lane's ledger row admitted sorted */
         "| w16-intx-isr |", /* Re-aim (w16-intx-isr): this lane's ledger row admitted sorted */
+        "| w16-intx-isr-rev |", /* Re-aim (rev-w16-intx-isr): review ledger row admitted sorted */
         "| w16-nohz-broadcast |", /* Re-aim (w16-nohz-broadcast): this lane's ledger row admitted sorted */
         "| w16-nohz-broadcast-rev |", /* Re-aim (rev-w16-nohz-broadcast): review ledger row admitted sorted */
         "| w14-virtio-msix |", /* Re-aim (w14-virtio-msix): lane ledger row admitted sorted */
@@ -17774,7 +17776,6 @@ pub mod r_rev_w16_nohz_broadcast;
 // this lane's END decl */
 pub mod r_w16_intx_isr;
 
-
 // `r_corr_w16_nohz_broadcast` -- lane corr-w16-nohz-broadcast:
 // the corrective lane closing all six findings of
 // rev-w16-nohz-broadcast (REVIEW_W16_NOHZ_BROADCAST.md, REVISE
@@ -17796,7 +17797,32 @@ pub mod r_w16_intx_isr;
 // successor_admits hatch. /* Re-aim (corr-w16-nohz-broadcast):
 // this lane's END decl */
 pub mod r_corr_w16_nohz_broadcast;
-// Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* Re-aim (sweep-w16-census):
-// this lane's END decl */
 pub mod r_sweep_w16_census;
+// `r_rev_w16_intx_isr` -- lane rev-w16-intx-isr: the hostile
+// independent review of feat/w16-intx-isr (PR #216, impl
+// 8581e3112 merged at fafe59f70). Verdict REVISE 0c/2M/1m/3n:
+// every committed number re-derives SOUND from the 227,617-line
+// carrier log and the mechanisms exist verbatim, but
+// F-W16XI-REV-1 (M) the door-occupancy gate is the leg's
+// one-pass flag, not door state, and covers only 3 of 6 commit
+// sites -- under the live commit-clobbers-deferred door
+// (F-W16NB-REV-1) an ungated commit inside a kernel-deferred
+// window silently eats the staged vector; F-W16XI-REV-2 (M)
+// the serviced drain takes the latch before it commits, so
+// under corr/w16-nohz-broadcast's refusing door the first
+// occupied-door pass drops a counted resolve -- the flagged
+// semantic collision (the park pick already orders
+// peek->commit->take-on-Ok); F-W16XI-REV-3 (m) the sole
+// `0.32` print precedes the only vec-0x20 commit by ~105k
+// lines -- the ioapic-class landing has no attributable
+// receipt; F-W16XI-REV-4..6 (n) the "each commit lands" 1:1
+// overclaim (4,112 commits vs 4,099 window exits), delivery
+// names on commit-side counts, and the unscoped defer=0
+// residual (a flag-keyed peek-collision count, not a
+// kernel-defer census). Pin file
+// kernel/tests/r01a-host/src/r_rev_w16_intx_isr.rs; review
+// doc docs/reviews/REVIEW_W16_INTX_ISR.md; sidecar
+// kernel/logs/solo-integration/rev-w16-intx-isr.cmd.txt.
+// successor_admits hatch. /* Re-aim (rev-w16-intx-isr):
+pub mod r_rev_w16_intx_isr;
