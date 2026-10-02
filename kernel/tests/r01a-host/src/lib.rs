@@ -11987,6 +11987,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w16_nohz_broadcast", /* Re-aim (rev-w16-nohz-broadcast): review pin mod admitted sorted */
         "r_rev_w16_unsafe_docs", /* Re-aim (rev-w16-unsafe-docs): review pin mod admitted sorted */
         "r_rev_w16_pf_delivery", /* Re-aim (rev-w16-pf-delivery): review pin mod admitted sorted */
+        "r_rev_w17_producer_absence", /* Re-aim (rev-w17-producer-absence): review pin mod admitted sorted */
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
         "r_s1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_s_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -12907,6 +12908,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w15-syscall-delivery |", /* Re-aim (w15-syscall-delivery): this lane's ledger row admitted sorted */
         "| w15-syscall-delivery-rev |", /* Re-aim (rev-w15-syscall-delivery): review ledger row admitted sorted */
         "| w17-producer-absence |", /* Re-aim (w17-producer-absence): this lane's ledger row admitted sorted */
+        "| w17-producer-absence-rev |", /* Re-aim (rev-w17-producer-absence): review ledger row admitted sorted */
         "| w16-doc-drift |", /* Re-aim (w16-doc-drift): this lane's ledger row admitted sorted */
         "| w16-harness-m2 |", /* Re-aim (w16-harness-m2): this lane's ledger row admitted sorted */
         "| w16-hostbridge-regression |", /* Re-aim (w16-hostbridge-regression): this lane's ledger row admitted sorted */
@@ -17954,3 +17956,32 @@ pub mod r_w17_producer_absence;
 // kernel/logs/solo-integration/rev-w16-pf-delivery.cmd.txt.
 // successor_admits hatch. /* Re-aim (rev-w16-pf-delivery):
 pub mod r_rev_w16_pf_delivery;
+// `r_rev_w17_producer_absence` -- lane rev-w17-producer-absence:
+// the hostile independent review of `w17-producer-absence` (PR
+// #226, lane commit `077a21112` over `a3c05eddd` merged at the
+// END-admit union `6a44692ff`; reviewed at `db3121b0e`;
+// read-only on production + lane files). Verdict REVISE --
+// 0c/0M/2m/2n: every committed number re-derives SOUND
+// (canonical log sha256 `10e9f448...` + 222,209 lines; the
+// drive-past chain verbatim and in order; 2,002 occupied-door
+// refusals -> park bound in probe3; the `83828e1900000000`
+// stale-RDX phys in probe; the drain cadence 249/249/249).
+// F-W17PA-REV-1 (m): the rdmsr reply zeroes RDX
+// unconditionally where the door's own model returns 64-bit
+// values (ICR pair, TSCD, apic_base, fs/gs shadows) -- the
+// correct reply shape is `RDX = v >> 32`. F-W17PA-REV-2 (m):
+// the lane's park-drain arm is unreachable dead code at
+// merged truth -- w16-pf-delivery's top-of-loop
+// `w15_inj_in_flight` arm intercepts every entry-committed
+// occupant before `w15_park_service`, so the drain census
+// and the halt_streak progress reset ride the dead arm.
+// F-3/F-4 (n): `w17 task pid=` prints the packed
+// (tgid<<32)|pid pair under the name `pid`; the
+// starvation-lane overlap contract is the F-2 shadow class
+// recurring. Expected-red `defect_*` pins assert the
+// corrected state; review doc
+// kernel/logs/rev-w17-producer-absence/
+// REVIEW-W17-PRODUCER-ABSENCE.md; sidecar
+// kernel/logs/solo-integration/rev-w17-producer-absence.cmd.txt.
+// successor_admits hatch. /* Re-aim (rev-w17-producer-absence):
+pub mod r_rev_w17_producer_absence;
