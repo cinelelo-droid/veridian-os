@@ -1,16 +1,16 @@
-Audited base: bb51ff1de57c447b075130624ce16afb556967d6
+Audited base: 7e0538733bf052b2fbf1966d8a095bf78a55ef5e
 
 Host baseline (clean detached audited base):
-test result: FAILED. 8582 passed; 417 failed; 19 ignored; 0 measured; 0 filtered out; finished in 31.28s
+test result: FAILED. 8587 passed; 420 failed; 19 ignored; 0 measured; 0 filtered out; finished in 38.51s
 Host final:
-test result: FAILED. 8591 passed; 423 failed; 19 ignored; 0 measured; 0 filtered out; finished in 31.92s
+test result: FAILED. 8596 passed; 426 failed; 19 ignored; 0 measured; 0 filtered out; finished in 39.32s
 Failure-list comparison:
 comm -23: empty
 comm -13: exactly defect_da1 through defect_da6
 
 Own source-slice pins:
 graph closure: 3518 canonical states; 844212 transitions; 8 occupancy cells; tail lengths 0..4
-test result: FAILED. 9 passed; 6 failed; 0 ignored; 0 measured; 9018 filtered out; finished in 1.57s
+test result: FAILED. 9 passed; 6 failed; 0 ignored; 0 measured; 9026 filtered out; finished in 1.64s
 
 ABI guard at base and HEAD: exit 0
 PASS: frozen surface identical to committed manifest (regen provenance verified)
@@ -19,9 +19,9 @@ FAIL (regen provenance @ 240cc1078e09): amendment marker(s) cite evidence that d
   decision A-IPC5-1-ABSOLUTE-DEADLINE.md: | wording |
 
 vmm_smoke target check: exit 0
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.10s
 veridian-kernel target check: exit 0
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.12s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.11s
 
 Clippy baseline = final:
 6 denied diagnostics; 2943 warnings; no diagnostic in r_deep_interrupt_audit.rs.

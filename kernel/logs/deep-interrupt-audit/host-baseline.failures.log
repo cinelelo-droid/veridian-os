@@ -211,6 +211,9 @@ r_rev_w16_unsafe_docs::tests::census_recount_independent
 r_rev_w16_unsafe_docs::tests::deferred_rows_markerless
 r_rev_w16_unsafe_docs::tests::lane_coverage_480
 r_rev_w16_unsafe_docs::tests::sweep_reconcile_numbers
+r_rev_w17_clean_reboot::tests::defect_m_w17cr_rev1_defer_is_one_exit_not_drain
+r_rev_w17_clean_reboot::tests::defect_m_w17cr_rev2_tracker_row_stale_figures
+r_rev_w17_clean_reboot::tests::defect_n_w17cr_rev3_probe_gate_dead_protection
 r_rev_w17_inject_starvation::tests::review_bookkeeping
 r_rev_w1_dma_unmap_tcg::tests::review_evidence_and_bookkeeping
 r_rev_w1_linux_guest_kvm::tests::evidence_and_bookkeeping
