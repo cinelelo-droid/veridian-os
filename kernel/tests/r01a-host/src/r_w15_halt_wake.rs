@@ -179,7 +179,14 @@ mod tests {
             leg[commit..commit + 160].contains(".is_ok()"),
             "park commit not gated on is_ok()"
         );
-        let window = &leg[commit..commit + 2600];
+        // Re-aim (w16-intx-isr): the park commit's src arms grew --
+        // w16's ioapic/PIC takes now record credit resets and the
+        // vec30 fallback arm comments its tick-class delivery -- so
+        // `take_irq0()` / the wake tally / the streak reset sit past
+        // the old 2600-byte window (live: ~4500). The pinned
+        // semantics are unchanged: every take still sits inside the
+        // `is_ok()` arm.
+        let window = &leg[commit..commit + 4700];
         for needle in [
             "take_nmi()",
             "take_due()",

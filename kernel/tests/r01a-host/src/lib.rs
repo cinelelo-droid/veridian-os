@@ -12148,6 +12148,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w16_doc_drift", /* Re-aim (w16-doc-drift): this lane's pin mod admitted sorted */
         "r_w16_harness_m2", /* Re-aim (w16-harness-m2): this lane's pin mod admitted sorted */
         "r_w16_hostbridge_regression", /* Re-aim (w16-hostbridge-regression): this lane's pin mod admitted sorted */
+        "r_w16_intx_isr", /* Re-aim (w16-intx-isr): this lane's pin mod admitted sorted */
         "r_w16_nohz_broadcast", /* Re-aim (w16-nohz-broadcast): this lane's pin mod admitted sorted */
         "r_w14_virtio_msix", /* Re-aim (w14-virtio-msix): lane pin mod admitted sorted */
         "r_w14_virtio_blk_e2e", /* Re-aim (w14-virtio-blk-e2e): lane pin mod admitted sorted */
@@ -12891,6 +12892,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w16-doc-drift |", /* Re-aim (w16-doc-drift): this lane's ledger row admitted sorted */
         "| w16-harness-m2 |", /* Re-aim (w16-harness-m2): this lane's ledger row admitted sorted */
         "| w16-hostbridge-regression |", /* Re-aim (w16-hostbridge-regression): this lane's ledger row admitted sorted */
+        "| w16-intx-isr |", /* Re-aim (w16-intx-isr): this lane's ledger row admitted sorted */
         "| w16-nohz-broadcast |", /* Re-aim (w16-nohz-broadcast): this lane's ledger row admitted sorted */
         "| w14-virtio-msix |", /* Re-aim (w14-virtio-msix): lane ledger row admitted sorted */
         "| w14-virtio-msix-rev |", /* Re-aim (rev-w14-virtio-msix): review ledger row admitted sorted */
@@ -17712,3 +17714,30 @@ pub mod r_w16_doc_drift;
 // successor_admits hatch. /* Re-aim (w16-nohz-broadcast):
 // this lane's END decl */
 pub mod r_w16_nohz_broadcast;
+
+
+// `r_w16_intx_isr` -- lane w16-intx-isr: the legacy-INTx
+// line-to-guest-ISR chain proven end to end. The nohz sibling
+// fixed the door; this lane owns the producer and the
+// accounting: a persistent 8253-class cadence credit
+// (`w16_tick_credit`) debits one quantum per serviced exit and
+// per park poll, fires pin 2 through `ioapic.assert_line` +
+// `pic.raise_line` (the twin-raise convention), and commits
+// the resolved vector or the masked-RTE 0x30 fallback through
+// the same single `staged_inject` door. The door is one Option
+// slot per entry -- the drain now takes at most one latched
+// (pin,vec) per pass and only peeks while a door is in flight,
+// so a second take cannot silently overwrite the first. The
+// guest's own acknowledgment trail rides the census: LAPIC EOI
+// dword + PIC OCW2 EOI + UART IIR reads + INTR fall edges +
+// `No irq handler` prints, all named in the `w16intx done:`
+// line. Evidence run: 4098 park wakes delivered (4099
+// interrupt-window exits), 10 guest-side `No irq handler`
+// prints (vectors 0.32/0.48 = 0x20/0x30 ran `do_IRQ`). Pin
+// file kernel/tests/r01a-host/src/r_w16_intx_isr.rs; lane doc
+// docs/tracku/W16_INTX_ISR.md; sidecar
+// kernel/logs/solo-integration/w16-intx-isr.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w16-intx-isr):
+// this lane's END decl */
+pub mod r_w16_intx_isr;

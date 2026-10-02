@@ -106,6 +106,7 @@ pub struct IoApic {
     irr: u32,
     pend: u32,
     out: u32,
+    asserts: u64,
     delivered: u64,
     last: (u8, u8),
 }
@@ -120,11 +121,18 @@ impl IoApic {
             irr: 0,
             pend: 0,
             out: 0,
+            asserts: 0,
             delivered: 0,
             last: (0, 0),
         }
     }
 
+    /// Census: line raises the part saw (`assert_line` calls
+    /// whose pin was in range -- the device-side half of the
+    /// line-raise -> resolve -> door chain the w16 census prints).
+    pub fn asserts(&self) -> u64 {
+        self.asserts
+    }
     /// Census: how many interrupts this part has handed the door.
     pub fn delivered(&self) -> u64 {
         self.delivered
@@ -276,6 +284,7 @@ impl IoApic {
         if pin >= PIN_COUNT {
             return IoOutcome::OutOfRange { pin };
         }
+        self.asserts += 1;
         let idx = pin as usize;
         let rte = Self::decode_rte(pin, self.redtbl[idx]);
         if rte.masked {
