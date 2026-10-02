@@ -1,0 +1,160 @@
+TIMESTAMP: 2026-10-02T13Z (UTC)
+RUNNER:    devin session devin-6543f0b1420a445880cb52ccee323ceb
+           (child of parent devin-d5e58cd3fe8b41a79e2534f1d62100d3)
+BASE:      wave1/integration @ d3572da25 (the merge commit
+           "Merge feat/w16-unsafe-docs into wave1
+           integration", PR #222; impl head cde4b086b over
+           5f96abb74 -- this lane branches off the merge =
+           the wave tip)
+BRANCH:    rev/w16-unsafe-docs (base = merge commit
+           d3572da25; this lane adds review files only)
+COMMITS:   this lane adds: docs/reviews/
+           REVIEW_W16_UNSAFE_DOCS.md,
+           kernel/tests/r01a-host/src/r_rev_w16_unsafe_docs.rs,
+           kernel/logs/solo-integration/
+           rev-w16-unsafe-docs.cmd.txt; lib.rs END decl +
+           sorted MODS admit (after r_rev_w16_nohz_broadcast)
+           + sorted ROWS admit after | w16-unsafe-docs |;
+           TRACK-U END row | w16-unsafe-docs-rev |
+           (636 -> 637). Zero kernel/src + shared/ +
+           vmm_smoke bytes; read-only on production + lane
+           files.
+VERDICT:   REVISE - 0c/0M/2m/2n (F-W16UD-REV-1..4)
+SCOPE:     hostile, read-only; every PR-222 claim re-derived
+           from committed artifacts by independent method:
+           (a) the 680-site keyword census re-counted by a
+           comment/string-stripping scanner (line comments,
+           nested block comments, strings, char literals, raw
+           strings blanked) -- identical result 248 files /
+           578 unsafe {} / 71 unsafe fn / 8 unsafe extern
+           "C" fn / 3 unsafe extern "C" {} / 1 unsafe impl /
+           19 #[unsafe(..)] attrs; the lane's byte-needles
+           would have counted inside comments/strings, so
+           agreement proves none exist; the doc's 680
+           file:line inventory rows match the site set
+           exactly (zero missing, zero extra);
+           (b) the 635/68/567 documented split re-derived by
+           the doc's own three-leg rule (transparent
+           comment/attr region above; inside own block span;
+           enclosing unsafe fn contract): 567 lane-above
+           (559 lines, 8 covering attr+decl pairs), 36
+           pre-above, 28 contract-covered (27 pre + 1 lane
+           contract amd_vi.rs:263), 3 inside-span pre
+           (smp.rs:1035/1063/1557), 1 uncovered mis-marked
+           (main.rs:342), 45 deferred -- honest 634/66/568
+           vs claimed 635/68/567; marker census 586 exact,
+           six loose markers all pre-existing at base;
+           comment spot-reads across ~25 sites verify real
+           adjacent guards (higher-half checks, MSR feature
+           gates, mapped_span debug_asserts, CPU_LOCAL/cpu
+           bounds, LAPIC/idt windows, write-once statics
+           that are written once, cmd_tail % PAGE_SIZE,
+           xsave probes) -- failures enumerated F-1/F-2;
+           (c) all 45 DEFERRED verified marker-free and
+           honestly author-knowledge (vmxrun x8 late-binding
+           (*vm)/(*gmem)/(*vcpu) derefs, cap/space x14
+           VCPU-handle latch derefs, syscall/mod x12
+           TCB-frame casts, vm x7, syscall.rs x3, smp x1) --
+           no lazy false-defers found in the sample;
+           (d) zero-mechanism proven at token level: 559
+           added lines, all `//` comments, zero deletions,
+           none inside string literals or asm operands;
+           (e) sweep reconciliation: byte needles 645 at
+           0bb1b879 (the pinned literal) vs 650 at
+           base+head; the +5 lands in vmxrun.rs 24->28 and
+           cap/space.rs 16->17 `unsafe {` needles under the
+           fused corr-nohz legs (5e93fe122 via
+           a3c05eddd/448dd1d83) -- all `unsafe {` blocks,
+           the doc's "+1 unsafe fn" mislabeled.
+FINDINGS:  F-W16UD-REV-1 (m): two lane SAFETY comments
+           assert guards that do not exist --
+           kernel/src/mm/pmm.rs:254 "bounded by the max-leaf
+           probe on this path" but the file's only cpuid
+           call IS the site (__cpuid_count(4, i) at :255;
+           the real bound is the `for i in 0..10` cap + the
+           `cache_type == 0` early break -- same template
+           honest at bootstrap_deadline.rs:27/39 and
+           madt.rs:417 which DO probe); kernel/src/mm/
+           pmm.rs:360 "the static is written once during
+           init before concurrent readers run" on
+           &__kernel_end, a linker-defined `unsafe extern
+           "C"` static that is never written anywhere (the
+           sibling extern-block comment 6 lines up names
+           the real guard: linker/asm symbol referenced by
+           address only).
+           F-W16UD-REV-2 (m): six lane comments carry
+           template-fill subjects naming nothing real --
+           `4)` at smp.rs:2503 (inside lapic_read's body),
+           svm.rs:1759, tlb.rs:170 (current_apic_id),
+           tlb.rs:288 (send_tlb_shootdown_ipi_apic); the
+           written VALUE `0xA11C_E001_A11C_E001` at
+           tlb.rs:742; the stored u32 `value` at
+           smp.rs:2493. At tlb.rs:170, tlb.rs:742 and
+           svm.rs:1759 the nonsense marker is the site's
+           sole coverage under a safe enclosing fn -- the
+           lane's own rule says DEFERRED, not guessed; the
+           other three survive only on the enclosing
+           unsafe fn's lane contract.
+           F-W16UD-REV-3 (n): inventory row
+           kernel/src/main.rs:342 (`(*pm_ptr).as_ref()`)
+           marked `documented` fails the doc's own
+           adjacency rule: marker at :340 covers site :341
+           (addr_of!), code line :341 intervenes for :342.
+           Strict documented total 634; the "documented
+           pre-lane | 68" cell is really 66 (the 635-567
+           subtraction folds the lane-covered amd_vi.rs:279
+           and uncovered :342 into "pre-existing";
+           lane-covered is really 568).
+           F-W16UD-REV-4 (n): sweep-drift split "+4 `unsafe
+           {` and +1 `unsafe fn`" mislabels the +5 --
+           recount: vmxrun +4 `unsafe {`, cap/space +1
+           `unsafe {` closure block at
+           latched.iter().any(..); zero new `unsafe fn`.
+           Headline 645/650/680 all verified.
+
+GATES      serial --lib suite (RUST_MIN_STACK=16777216, run
+           from /tmp): 8466 passed / 405 failed / 19 ignored
+           at head -- the sorted FAILED diff vs the clean-
+           base d3572da25 set (401 failures) is EXACTLY the
+           4 defect_*_unsafedoc_* pins (zero healed, zero
+           collateral).
+           bash tools/check-abi-freeze.sh: PASS (bound proof
+           @ c6a079d557d3; amendment-backed drift 18 rows /
+           2 markers; frozen surface identical).
+           cargo check -p vmm_smoke --target
+           x86_64-unknown-none: PASS (nightly-2026-09-02).
+           rustfmt +nightly-2026-09-02 --edition 2021 on
+           r_rev_w16_unsafe_docs.rs: clean.
+           US-ASCII: review doc + pin file + this sidecar
+           clean; TRACK-U row uses the ledger's own title
+           convention.
+
+EXPECTED-RED (classified, not chased):
+           - the ~430-pin census-literal drift class
+             pre-existing at tip (row/loc/user recounts,
+             frozen TRACK-U literals, loader arms) --
+             integrator-owned; this lane's +1 TRACK-U row
+             keeps the already-red rows-count pins in the
+             same class.
+           - this file joins no census table (no
+             current_value / expected_count /
+             expected_str_len / SUCCESSORS_SIZES literal --
+             matching r_rev_w16_intx_isr.rs's shape) ->
+             zero sibling re-aims.
+           - the 4 defect_*_unsafedoc_* pins assert the
+             CORRECT state: red now by construction, green
+             only when a corr lane lands the named fix --
+             zero downstream edits to review files.
+           - the reviewed lane's own pins stay green: this
+             lane edits no kernel/src/doc/TRACK-U/lib.rs
+             text the r_w16_unsafe_docs pins freeze (its
+             site/marker/doc-cell asserts all re-verify
+             true at this head anyway).
+
+TAIL:      test r_wave5_corr::tests::kernel_src_recount_at_lane_truth ... FAILED
+           test result: FAILED. 8466 passed; 405 failed; 19 ignored;
+           0 measured; 0 filtered out; finished in 13.24s
+           (r_rev_w16_unsafe_docs filtered run: 12 tests -- 8
+           green pins pass; the 4 defect_*_unsafedoc_* pins
+           fail with their named correct-state messages --
+           expected-red)
