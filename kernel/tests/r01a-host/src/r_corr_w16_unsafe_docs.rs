@@ -383,8 +383,12 @@ mod tests {
     /// coverage provenance) is identical before and after.
     #[test]
     fn corr_surface_unchanged() {
-        let mb = git(&["merge-base", "HEAD", "origin/wave1/integration"]);
-        let diff = git(&["diff", "-U0", &format!("{}", mb.trim()), "--", "kernel/src"]);
+        // Re-aim (merge corr-w16-unsafe-docs -> tip): post-merge,
+        // merge-base(HEAD, integration) IS the merged tip and the live
+        // delta collapses to zero. Pin the recorded merge pair instead:
+        // 810017c3d^1..810017c3d carries exactly the corr's kernel/src
+        // delta (merge conflicts were TRACK-U/lib.rs only).
+        let diff = git(&["diff", "-U0", "810017c3d^1", "810017c3d", "--", "kernel/src"]);
         let (mut adds, mut dels) = (0usize, 0usize);
         let mut files = std::collections::HashSet::new();
         for l in diff.lines() {
