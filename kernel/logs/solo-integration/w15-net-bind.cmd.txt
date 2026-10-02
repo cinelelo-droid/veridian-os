@@ -1,0 +1,139 @@
+LANE:     w15-net-bind
+TIMESTAMP: 2026-10-01T21:15Z
+RUNNER:   tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+        --cpu host --smp 1 --memory 768 --release
+        --run-root /tmp/w15nb-run
+        --log kernel/logs/w15-net-bind/carrier-release.host-smp1-m768.log
+BASE:     origin/wave1/integration 892c9e006 (lane tip)
+BRANCH:   feat/w15-net-bind
+PR-TITLE: w15-net-bind: virtio-net driver bind + first packet e2e path
+COMMITS:  (see git log feat/w15-net-bind)
+VERDICT:  BOUNDED-ADVANCED -- stage (a) closes YES (the recipe's
+        linux.fragment carries CONFIG_VIRTIO_NET=y + VIRTIO_PCI=y +
+        PCI_MSI=y + INET=y, pinned); stages (b) negotiation, (c) Tx
+        chain, (d) Rx delivery park UPSTREAM of the net model on two
+        named bounds, each measured verbatim in the committed log:
+        (i) the guest enumerated the 00:03.0 function (five `w15
+        cfg rd` landings, `net=5` per-function count) but the whole
+        PCI cfg ledger closes `cfc_wr=0` -- zero config writes, BARs
+        never assigned, `io=0,0` and every common-cfg class zero;
+        the identical `cfc_wr=0` holds on the committed Alpine
+        carrier, so the bound is the platform's ACPI host-bridge
+        windows, not the driver or the device. (ii) the guest then
+        dead-parked mid-initcall at `Serial: 8250/16550 driver, 4
+        ports` (`w4 guest halt after exits=33856`, `user_exits=0`)
+        -- the same `pv_native_safe_halt`-class bound
+        w14-virtio-blk-e2e named: kernel_init's wait needs a tick;
+        interrupt delivery is a sibling-lane frontier. The host
+        pins prove the model serves every leg the moment a guest
+        reaches it (DRIVER_OK readback, the ARP-request bytes
+        through tx_write, the scripted ARP-reply into guest RAM
+        with num_buffers=1 header, used.len=12+42, Inject decision)
+        -- the zeros are the honest record. never_touched:
+        kernel/src, shared/, sibling lanes' census literals.
+
+SCOPE
+ - vmm_smoke/src/linux_leg.rs: `W15NetCensus` (register-class
+   counters cfr/cfw/ior/iow + common-cfg classes dfeat/acc/st/dok/
+   fok/qpgm/qen/vecw/isr/dcfg + door legs txk/rxk/rxp/used + wire
+   legs rxf/rxb/arm + irq/held inject-door dispositions + serr/scq/
+   nrst + bounded trace budgets tr_c8/tr_cfg/tr_io); `w15 cf8 wr`
+   prints (first 24 latch writes); `w15 cfg rd|wr` prints on the
+   net slot (first 16/direction); `w15 io rd|wr` prints (first 24/
+   direction) via `w15_cfg_trace`/`w15_io`/`w15_io_class`; `W12Wire`
+   +rx_armed/rx_off scripted-drain legs; `W15_RX_FRAME` (42B ARP
+   reply 52:55:0a:00:02:02/10.0.2.2 -> 02:76:65:72:69:64/10.0.2.15);
+   rxq-doorbell kick-arms-the-wire latch + per-exit rx poll gate;
+   `W15_SCRIPT` staged via `queue_staged` on both the serviced-exit
+   feed and the park service (queue_input single-producer stays 1);
+   `w15net_done` at the halt waypoint (before w9_halt_census) + the
+   teardown tail.
+ - .gitignore: `!kernel/logs/w15-net-bind/**/*.log` negation.
+ - docs/adr/W15_NET_BIND.md (new): staged (a)-(d) decisions,
+   measured run, parked bounds verbatim.
+ - docs/tracku/W15_NET_BIND.md (new): lane doc + evidence verbatim.
+ - kernel/tests/r01a-host/src/r_w15_net_bind.rs (new): 9 tests --
+   DRIVER_OK negotiation, tx chain to the door, rx delivery with
+   used-ring + Inject decision, hold-until-armed, source anchors,
+   stage-(a) config pin, committed-log verbatim, bookkeeping.
+ - kernel/tests/r01a-host/src/lib.rs: sorted MODS insert after
+   `r_w15_initramfs_console`, sorted ROWS insert after
+   `| w15-initramfs-console |`, `pub mod r_w15_net_bind;` at END +
+   lane comment.
+ - TRACK-U-NATIVE-USERLAND.md: END row | w15-net-bind |
+   (row census 611 -> 612).
+ - kernel/logs/w15-net-bind/carrier-release.host-smp1-m768.log:
+   canonical log artifact (182,011 lines; sha256
+   82a28f70a063e706bfbb5b9506c13cc26c26241c20e822470435d7cb13035ec2).
+
+BOUNDS
+ - BAR assignment + the whole common-cfg negotiation: bound at
+   `cfc_wr=0` -- the guest issues zero config-space writes on this
+   platform under BOTH payload worlds (the committed Alpine carrier
+   records the same); `io=0,0`, `dfeat=0 acc=0 st=0 dok=0 fok=0
+   qpgm=0 qen=0 vecw=0 isr=0 dcfg=0` is the verbatim record.
+ - Guest mid-initcall dead-park at `Serial: 8250` (`w4 guest halt
+   after exits=33856`, `user_exits=0`) -- the interrupt-delivery
+   frontier upstream of /init; the staged script unfed (`scq=0`).
+ - W15_RX_FRAME is one frame, drained once per arm; multi-packet
+   wire semantics out of scope by design.
+ - irq/held count inject-door dispositions only on completions --
+   zero is the honest count when no completion ran.
+ - Print budgets bounded (cf8 24, cfg 16/dir, io 24/dir); census
+   counters stay exact past the caps.
+
+FINDINGS (verbatim tails)
+ - device present + cf8 sweep:
+   `[vmm_smoke] w12 virtio-net present: pci 00:03.0 id 0x1041`
+   `[vmm_smoke] w15 cf8 wr v=0x80001000 n=4` ... 24 prints
+   `[vmm_smoke] w15 cf8 wr v=0x8000a800 n=4` (cap)
+ - net-slot cfg probe (all the traffic the guest ever made):
+   `[vmm_smoke] w15 cfg rd off=0 n=4 v=0x10411af4`
+   `[vmm_smoke] w15 cfg rd off=10 n=2 v=0x200`
+   `[vmm_smoke] w15 cfg rd off=0 n=2 v=0x1af4`
+   `[vmm_smoke] w15 cfg rd off=2 n=2 v=0x1041`
+   `[vmm_smoke] w15 cfg rd off=14 n=1 v=0x0`
+ - park site + census tails:
+   `[guest] [  201.681498] Serial: 8250/16550 driver, 4 ports, IRQ sharing enabled`
+   `[vmm_smoke] w4 guest halt after exits=33856`
+   `[vmm_smoke] w13 pci done: cf8_wr=87 cf8_rd=2 cfc_wr=0 cfc_rd=84 hb=9 blk=6 net=5 rng=5 absent=59 dis=0 mal=0 ro=0`
+   `[vmm_smoke] w15 done: kernel_hi=1 user_exits=0 init_exits=0 first_rip=0xffffffffffffffff @exit=0 last_rip=0x0`
+   `[vmm_smoke] w15net done: cfg=5,0 io=0,0 dfeat=0 acc=0 st=0 dok=0 fok=0 qpgm=0 qen=0 vecw=0 isr=0 dcfg=0 txk=0 rxk=0 rxp=0 txc=0 txb=0 arm=0 rxf=0 rxb=0 used=0 irq=0 held=0 serr=0 scq=0 nrst=0`
+   `[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT`
+
+GATES
+ - cd /tmp && RUST_MIN_STACK=16777216 \
+  R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+  cargo test --manifest-path \
+  /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml \
+  --lib r_w15_net_bind
+ - bash tools/check-abi-freeze.sh
+ - cargo check -p veridian-kernel --target x86_64-unknown-none
+ - cargo +nightly-2026-09-02 check -p vmm_smoke --target
+   x86_64-unknown-none
+ - rustfmt +nightly-2026-09-02 --edition 2021 on lane-authored
+   files only (r_w15_net_bind.rs clean; linux_leg.rs is
+   hand-styled house-wide -- own hunks follow the file's own
+   style, whole-file rustfmt not run).
+
+RESULT: BOUNDED-ADVANCED (see VERDICT). Carrier log committed
+verbatim; census+mechanism pins green; 612 TRACK-U rows; lib.rs x3
+admits landed sorted.
+
+EXPECTED-RED (integrator-owned census drift -- classified, never
+chased). Own pins green; sibling census literals that go stale under
+this lane's edits are the integrator's rebase surface, not this
+lane's semantic regressions.
+
+ Attributable to this lane:
+ - vmm_smoke ELF growth: +census +traces +script; demand re-measured
+   on the built ELF at this head: 92 (83 PT_LOAD + 8 stack + DDENV)
+   -- inside the merge-feat-w15-init-runs band 3888..3989 (demand
+   101), no stage_span re-aim needed; any sibling pin that literals
+   vmm_smoke byte extent may re-derive red on ELF size.
+ - linux_leg.rs LOC growth (+~330 lines): any sibling pin that
+   literals the file's line count re-derives red.
+
+CI CLASSIFICATION: repo CI is dead account-wide (GitHub Actions
+billing outage -- pre-existing across lanes); gates were run
+locally per house convention. Not attributable to this lane.

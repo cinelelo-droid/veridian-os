@@ -1,0 +1,122 @@
+TIMESTAMP: 2026-10-02T06Z (UTC)
+RUNNER:    devin session devin-0ec30929fb564accbba743ae0ca22456
+           (worktree lane of parent devin-d5e58cd3fe8b41a79e2534f1d62100d3)
+BASE:      wave1/integration @ 52d048e41 fused into rev/w15-net-bind
+           (union merge 3fd16cb2f off impl PR #199 head 904c2ec15 =
+           impl 43e782d3b + its own fuse; branch point 892c9e006)
+BRANCH:    rev/w15-net-bind (impl+fuse head 904c2ec15; this lane
+           adds review files only)
+COMMITS:   this lane adds: docs/reviews/REVIEW_W15_NET_BIND.md,
+           kernel/tests/r01a-host/src/r_rev_w15_net_bind.rs,
+           kernel/logs/solo-integration/rev-w15-net-bind.cmd.txt;
+           lib.rs END decl + sorted MODS admit + sorted ROWS admit;
+           TRACK-U END row | w15-net-bind-rev | (616 -> 617).
+           Zero kernel/src + shared/ + vmm_smoke bytes; read-only
+           on production + lane files.
+VERDICT:   REVISE - 0c/0M/2m/2n (F-W15NB-REV-1..4)
+SCOPE:     hostile, read-only; every PR-199 claim re-derived from
+           committed artifacts: the five `w15 cfg rd` landings
+           verbatim (decimal off=0/10/0/2/14 -- an ID-only probe:
+           vendor:device dword, class-code, vendor, device,
+           header-type), the `w13 pci done` ledger's arithmetic
+           closure (9+6+5+5+59 = 84 = cfc_rd; net=5), the 24
+           bounded `w15 cf8 wr` prints, the all-zero
+           negotiation/door census at both `w15net done:` sites,
+           the mid-initcall park (Serial:8250 last guest line,
+           exits=33856, user_exits=0, no `Run /init`, scq=0), the
+           committed Alpine cross-payload cfc_wr=0 (w15-halt-wake,
+           w14-console-echo), the scripted wire + staged script
+           machinery in source (rx_armed latch, W15_RX_FRAME,
+           queue_input single-producer == 1, two queue_staged
+           feeds, w15_io_class offsets vs the virtio-pci layout),
+           the committed-marker union heal (both `w15 done:` tails,
+           zero marker lines), canonical-log sha256/run-record/
+           gitignore/line-count, stage_span band 3888..3989 vs
+           stated demand 92, zero production bytes via merge-base
+           diff, all ten impl pins re-run green at this head,
+           rustfmt clean on the impl pin file, census-literal
+           drift classes.
+
+EVIDENCE   kernel/logs/w15-net-bind/carrier-release.host-smp1-m768.log
+           committed (182,011 lines, sha256 82a28f70a063e706bfbb5b9506c
+           13cc26c26241c20e822470435d7cb13035ec2 pairs
+           iter1_log_sha256 in the record; marker observed,
+           misses=0, exit_status=0). `w12 virtio-net present: pci
+           00:03.0 id 0x1041`; `w15 cfg rd off=0 n=4 v=0x10411af4`,
+           `off=10 n=2 v=0x200`, `off=0 n=2 v=0x1af4`, `off=2 n=2
+           v=0x1041`, `off=14 n=1 v=0x0`; `w13 pci done: cf8_wr=87
+           cf8_rd=2 cfc_wr=0 cfc_rd=84 hb=9 blk=6 net=5 rng=5
+           absent=59`; `w4 guest halt after exits=33856`; `w15
+           done: kernel_hi=1 user_exits=0 init_exits=0
+           first_rip=0xffffffffffffffff @exit=0 last_rip=0x0`;
+           `w15net done: cfg=5,0 io=0,0 ... serr=0 scq=0 nrst=0`
+           (x2); `exiting; teardown via SYS_PROCESS_EXIT`.
+           DEFECTS: (1) the lane doc annotates the off=10 read
+           "(BAR0 u16)" and the ADR hex-rewrites the two offsets
+           to `0x10`/`0x14` -- the committed prints are decimal
+           (print_u64 base-10): off=10 = 0x0A class-code (v=0x200
+           = network controller), off=14 = 0x0E header-type; the
+           probe is ID-only and BAR space was never read -- F-1.
+           (2) bound (i) attributes cfc_wr=0 to an unusable ACPI
+           host-bridge MMIO window, but the log shows windows
+           consumed (`PCI: Using host bridge windows from ACPI`
+           + E820-reservation fallback) and a mid-initcall park
+           before ANY cfg write on ANY function -- window
+           usability was never exercised -- F-2. (3) "Nine
+           tests"/"9 tests" on the lane doc, impl sidecar and the
+           impl TRACK-U row vs ten `#[test]`s (PR body + commit
+           both say 10) -- F-3. (4) sidecar EXPECTED-RED "+~330
+           lines" vs the impl diff's real +423/-29 -- F-4.
+
+GATES:     cd /tmp && RUST_MIN_STACK=16777216
+           R01A_HOST_REPO_ROOT=<repo> cargo test --manifest-path
+           <repo>/kernel/tests/r01a-host/Cargo.toml --lib
+           -- baseline (fused head 3fd16cb2f, tracked lane
+             changes stashed): 8230 passed / 461 FAILED
+             (expected-red norm). NOTE: the stash left the
+             untracked pin file on disk without its lib.rs decl,
+             so r_vfscore_r1_corr::r4_every_pin_file_declared_once
+             was red at baseline only -- a stash artifact, green
+             at lane.
+           -- this lane: 8239 passed / 464 FAILED; the FAILED
+             delta vs baseline is exactly the 4
+             defect_*_w15nb_rev* pins (expected-red, asserting
+             the correct state) with r4_every_pin_file_declared_
+             once healed. Every sibling last-row/last-mod
+             literal stays green via the successor_admits hatch.
+           bash tools/check-abi-freeze.sh: PASS (bound proof @
+           c6a079d557d3; amendment-backed drift 18 rows / 2
+           markers; frozen surface identical).
+           cargo +nightly-2026-09-02 check -p vmm_smoke --target
+           x86_64-unknown-none: PASS.
+           rustfmt +nightly-2026-09-02 --edition 2021 on
+           r_rev_w15_net_bind.rs: clean.
+           US-ASCII: review doc + pin file + this sidecar clean;
+           TRACK-U row uses the ledger's own title convention.
+           (The pin file deliberately carries no census-literal
+           strings -- the `users` recount stays 109 -> zero
+           sibling re-aims.)
+
+EXPECTED-RED (classified, not chased):
+           - the ~430-pin census-literal drift class pre-existing
+             at tip (expected_count/users recounts, TRACK-U row
+             literals, loader arms) -- integrator-owned.
+           - this lane's +1 TRACK-U row stales the rev-exception-
+             delivery pin's rows==613 literal (already red at the
+             fuse -- 616 rows there before mine) and the END-decl
+             positional pins; all expected drift, integrator-owned.
+           - `r_w15_net_bind::*` stays green at this head (the
+             impl's own pins carry successor_admits hatches).
+           - this file joins no census table -> zero sibling
+             re-aims.
+           - the 4 `defect_*_w15nb_rev*` pins assert the CORRECT
+             state: red now by construction, green only when a
+             corr lane lands the named fix.
+
+TAIL:      test r_wave5_corr::tests::kernel_src_recount_at_lane_truth ... FAILED
+           test r_wave_a_c6::tests::init_src_file_set_and_loc_final ... FAILED
+           test result: FAILED. 8239 passed; 464 failed; 19 ignored;
+           0 measured; 0 filtered out; finished in ~11s
+           (r_rev_w15_net_bind filtered run: 8 passed; the 4
+           defect_*_w15nb_rev* pins failed with their named
+           correct-state messages -- expected-red)
