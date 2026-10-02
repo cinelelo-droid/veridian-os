@@ -138,6 +138,7 @@ pub struct Uart16550 {
     rbr_reads: u64,
     overruns: u64,
     irq_edges: u64,
+    irq_falls: u64,
 }
 
 impl Uart16550 {
@@ -164,6 +165,7 @@ impl Uart16550 {
             rbr_reads: 0,
             overruns: 0,
             irq_edges: 0,
+            irq_falls: 0,
         }
     }
 
@@ -184,6 +186,11 @@ impl Uart16550 {
     /// Rising edges on the modeled INTR line.
     pub fn irq_edges(&self) -> u64 {
         self.irq_edges
+    }
+    /// Falling edges on the modeled INTR line -- the deassertion
+    /// half of the raise -> deliver -> EOI -> deassert chain.
+    pub fn irq_falls(&self) -> u64 {
+        self.irq_falls
     }
     /// Bytes still queued on the host-side wire (not yet shifted in).
     pub fn wire_pending(&self) -> usize {
@@ -267,6 +274,9 @@ impl Uart16550 {
         if lvl && !self.line {
             self.edge = true;
             self.irq_edges += 1;
+        }
+        if !lvl && self.line {
+            self.irq_falls += 1;
         }
         self.line = lvl;
     }

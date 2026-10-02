@@ -1028,6 +1028,10 @@ impl Lapic {
 
     /// xAPIC MMIO register offsets (relative to `LAPIC_STUB_GPA`).
     pub const MMIO_ID: usize = 0x020;
+    /// EOI register -- write-only on silicon (reads return 0), so
+    /// the leg counts a nonzero dword here as the guest's
+    /// acknowledgment and clears it, like the write-back TMCCT.
+    pub const MMIO_EOI: usize = 0x0b0;
     /// Logical + destination-format registers — the shorthand-0
     /// logical decode is only honest if the guest's own mask
     /// programming is read (w13).

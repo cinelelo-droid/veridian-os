@@ -137,6 +137,7 @@ struct Pic {
     rotate_aeoi: bool,
     low: u8,
     init_done: bool,
+    eois: u64,
 }
 
 impl Pic {
@@ -159,6 +160,7 @@ impl Pic {
             // Power-on priority: IR0 highest .. IR7 lowest.
             low: 7,
             init_done: false,
+            eois: 0,
         }
     }
 
@@ -229,6 +231,12 @@ impl Pic {
         let sl = v & 0x40 != 0;
         let eoi = v & 0x20 != 0;
         let lvl = v & 0x07;
+        if eoi {
+            // W16: the guest's EOI acknowledgment -- counted on
+            // the unit like `raise_line`'s input-side census so
+            // the leg can name deliver->EOI without tracing.
+            self.eois += 1;
+        }
         match (r, sl, eoi) {
             (false, false, true) => {
                 // Nonspecific EOI: clear the highest-priority
@@ -363,6 +371,11 @@ impl PicPair {
     /// Census: resolved vectors handed to the leg's inject door.
     pub fn delivered(&self) -> u64 {
         self.delivered
+    }
+    /// Census: guest OCW2 EOI acknowledgments across both units
+    /// (the ISR tail the w16 chain census names `pic_eoi=`).
+    pub fn eois(&self) -> u64 {
+        self.master.eois + self.slave.eois
     }
     /// Census: resolved-but-undrained deliveries (the INT line held
     /// while the guest's IF is low).

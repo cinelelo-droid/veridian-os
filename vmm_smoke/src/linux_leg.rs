@@ -464,6 +464,11 @@ struct W15Park<'a> {
     pit_edges: &'a mut u64,
     rtc_fires: &'a mut u64,
     irq_asserts: &'a mut u64,
+    /// W16 (intx-isr): the serviced leg's 8253-class cadence
+    /// credit, debited per poll while parked -- the same counter
+    /// the serviced drain stamps, so a door that stopped firing
+    /// mid-park still owes the guest its period.
+    tick_credit: &'a mut u64,
     win_len: u64,
     w11_present: bool,
     w12_present: bool,
@@ -498,6 +503,10 @@ struct W15Park<'a> {
 fn w15_park_service(p: &mut W15Park<'_>) {
     p.pit2.tick();
     p.lapic.tick();
+    // W16 (intx-isr): debit the cadence credit -- the serviced
+    // loop's per-exit debit cannot run while the vCPU is halted,
+    // so the park pays the same quantum per poll.
+    *p.tick_credit = p.tick_credit.saturating_add(1);
     // PIT + RTC debit -- ch0 edges assert pin 2 and RTC fires pin 8
     // through the IO-APIC, gated off while the HPET owns the legacy
     // routes; each edge twin-raises the PIC pair like the serviced
@@ -4051,6 +4060,27 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // itself is bounded at 16 verbatim lines like `w15_wake_log`.
     let mut w16_window_exits = 0u64;
     let mut w16_window_log = 0u64;
+    // W16 (intx-isr) census: a persistent 8253-class cadence
+    // credit (`w16_tick_credit` polls the same 48-quantum period
+    // the guest's clock would), the resolved-vector door commits
+    // this leg owns (`w16_injects` -- ioapic + PIC takes), the
+    // masked-RTE fallback commits (`w16_vec30`), takes deferred
+    // while a door was still in flight (`w16_deferred`), the
+    // guest's own acknowledgment trail (LAPIC EOI writes +
+    // PIC OCW2 EOI + UART IIR reads + UART INTR deassert edges --
+    // the last on the model itself so park polls count too +
+    // `No irq handler` lines), and the bounded fire log. Every
+    // counter's bump lives at the line it names; the end-of-run
+    // print is the carrier's own read-back of the chain the
+    // brief asks each leg of.
+    let mut w16_tick_credit = 0u64;
+    let mut w16_injects = 0u64;
+    let mut w16_deferred = 0u64;
+    let mut w16_vec30 = 0u64;
+    let mut w16_lapic_eoi = 0u64;
+    let mut w16_iir_reads = 0u64;
+    let mut w16_noirq = 0u64;
+    let mut w16_fire_log = 0u64;
     let mut w15_sys_entries = 0u64;
     let mut w15_sys_returns = 0u64;
     let mut w15_inj_entries = 0u64;
@@ -4108,7 +4138,12 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // the VM-entry interrupt door. Vector 0x20 (FIRST_EXTERNAL+IRQ0)
     // rides the guest's installed common_interrupt IDT stub; a fixed
     // exit-cadence inject while RFLAGS.IF is set advances jiffies.
-    let mut last_irq_inject = 0u64;
+    // W16 (intx-isr): the IRQ-inject debit the w11 cadence used
+    // to freeze the synthetic producer in the serviced path --
+    // replaced by `w16_tick_credit` (a *credit*, not a
+    // last-seen stamp: a door that stopped firing mid-park
+    // still owes the guest its cadence). The park borrows the
+    // same counter through `W15Park::tick_credit`.
     let mut last_icr_seen = 0u32;
     let mut icr_prints = 0u32;
     const W9_IRQ_PERIOD: u64 = 48;
@@ -4271,6 +4306,11 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                     continue;
                 }
                 exits += 1;
+                // W16 (intx-isr): debit the producer credit on every
+                // exit in the serviced loop -- same quantum as the
+                // park's per-poll debit, so one credit names one
+                // cadence period on either side of the halt line.
+                w16_tick_credit = w16_tick_credit.saturating_add(1);
                 // W16 (nohz-broadcast): reason 7, the interrupt-window
                 // exit -- the hypervisor armed it when a staged vector
                 // met a blocked guest (the `sti; hlt` shadow that ate
@@ -4441,8 +4481,20 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                 // write the live TMCCT back so calibrate_APIC_clock
                 // sees a moving countdown.
                 let lapic_page = unsafe { &mut *core::ptr::addr_of_mut!(LAPIC_PAGE) };
+                let mut lapic_dirty = false;
                 if gmap.read(con::LAPIC_STUB_GPA, lapic_page) == 4096 {
                     lapic.mmio_sync(&lapic_page);
+                    // W16: the EOI register is write-only -- reads
+                    // return 0 -- so a nonzero dword here is the
+                    // guest's acknowledgment; count it and clear it,
+                    // like the write-back TMCCT below.
+                    let eo = &lapic_page[con::Lapic::MMIO_EOI..con::Lapic::MMIO_EOI + 4];
+                    if eo != &[0, 0, 0, 0] {
+                        w16_lapic_eoi += 1;
+                        lapic_page[con::Lapic::MMIO_EOI..con::Lapic::MMIO_EOI + 4]
+                            .copy_from_slice(&[0, 0, 0, 0]);
+                        lapic_dirty = true;
+                    }
                     lapic.tick();
                     let t = lapic.tmcct_value().to_le_bytes();
                     if lapic_page[con::Lapic::MMIO_TMCCT
@@ -4452,6 +4504,9 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         lapic_page[con::Lapic::MMIO_TMCCT
                             ..con::Lapic::MMIO_TMCCT + 4]
                             .copy_from_slice(&t);
+                        lapic_dirty = true;
+                    }
+                    if lapic_dirty {
                         let _ = gmap.write(con::LAPIC_STUB_GPA, lapic_page);
                     }
                 } else {
@@ -4851,12 +4906,16 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 let _ = lapic.take_nmi();
                             } else if lapic.due() {
                                 let _ = lapic.take_due();
+                                // W16: a real tick delivered --
+                                // the synthetic cadence stands
+                                // down (the credit, not a stamp,
+                                // is what unstarves the park).
+                                w16_tick_credit = 0;
                             } else if let Some((_, src)) = lapic.take_ipi_kind() {
                                 if src == con::IpiSrc::Msi {
                                     w14_msi_inj += 1;
                                 }
                             }
-                            last_irq_inject = exits;
                         }
                         if w10_inject_log < 16 || !ok {
                             w10_inject_log += 1;
@@ -4872,32 +4931,30 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                     // W11: drain latched device injects while the
                     // guest can take an external interrupt -- the same
                     // IF gate the feeder uses.
+                    // W16 (intx-isr): the door is a single Option slot
+                    // -- one `staged_inject` per entry -- so the
+                    // drain takes at most one latched (pin,vec) per
+                    // pass and leaves the rest latched; the PIC leg
+                    // rides its own pass (the ioapic loop's nested
+                    // shape had it starve while ioapic held pending
+                    // work, and silently overwrite when both held
+                    // one). While the door is still in flight the
+                    // drain only peeks, so a latched take cannot be
+                    // eaten by a refused entry.
                     if rf & 0x200 != 0 {
-                        while let Some((pin, vec)) = ioapic.take_pending() {
-                            w11_injects += 1;
-                            if pin == uart16550::UART_IRQ_PIN {
-                                w13_injects += 1;
-                            }
-                            if w11_injects <= 32 {
-                                print("[vmm_smoke] w11 inj pin=");
-                                print_u64(pin as u64);
-                                print(" vec=");
-                                print_hex(u64::from(vec));
-                                print("\n");
-                            }
-                            if vm_inject_interrupt(vm_cptr, vec).is_err() {
-                                break;
-                            }
-                            w15_inj_in_flight = true;
-                            // W13: the PIC pair's resolved INT output
-                            // drains through the same door — each
-                            // latched (line, ICW2+irq) rides
-                            // `vm_inject_interrupt` in FIFO order.
-                            while let Some((irq, vec)) = pic.take_pending() {
-                                w13_pic_injects += 1;
-                                if w13_pic_injects <= 32 {
-                                    print("[vmm_smoke] w13 inj irq=");
-                                    print_u64(u64::from(irq));
+                        if !w15_inj_in_flight {
+                            while let Some((pin, vec)) = ioapic.take_pending() {
+                                w11_injects += 1;
+                                w16_injects += 1;
+                                if pin == uart16550::UART_IRQ_PIN {
+                                    w13_injects += 1;
+                                }
+                                if pin == pit::PIT_IRQ0_PIN {
+                                    w16_tick_credit = 0;
+                                }
+                                if w11_injects <= 32 {
+                                    print("[vmm_smoke] w11 inj pin=");
+                                    print_u64(pin as u64);
                                     print(" vec=");
                                     print_hex(u64::from(vec));
                                     print("\n");
@@ -4906,7 +4963,40 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                     break;
                                 }
                                 w15_inj_in_flight = true;
+                                break;
                             }
+                            // W13: the PIC pair's resolved INT output
+                            // drains through the same door — each
+                            // latched (line, ICW2+irq) rides
+                            // `vm_inject_interrupt` in FIFO order.
+                            if !w15_inj_in_flight {
+                                while let Some((irq, vec)) = pic.take_pending() {
+                                    w13_pic_injects += 1;
+                                    w16_injects += 1;
+                                    if irq == pic::PIC_IRQ_PIT {
+                                        w16_tick_credit = 0;
+                                    }
+                                    if w13_pic_injects <= 32 {
+                                        print("[vmm_smoke] w13 inj irq=");
+                                        print_u64(u64::from(irq));
+                                        print(" vec=");
+                                        print_hex(u64::from(vec));
+                                        print("\n");
+                                    }
+                                    if vm_inject_interrupt(vm_cptr, vec).is_err() {
+                                        break;
+                                    }
+                                    w15_inj_in_flight = true;
+                                    break;
+                                }
+                            }
+                        } else if ioapic.peek_pending().is_some()
+                            || pic.peek_pending().is_some()
+                        {
+                            // A latched resolve met a full door --
+                            // counted, not eaten: the pending entry
+                            // stays latched for the next pass.
+                            w16_deferred += 1;
                         }
                     }
                     // IRQ0 tick: the guest-armed PIT ch0 is the real
@@ -4928,12 +5018,23 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                     // latched edge for the next exit.
                     let pit0_fired = pit2.irq0_due();
                     if (pit0_fired
-                        || (pit2.state().0 == 0
-                            && exits - last_irq_inject >= W9_IRQ_PERIOD))
+                        || (pit2.state().0 == 0 && w16_tick_credit >= W9_IRQ_PERIOD))
                         && !hpet.legacy_irq0_claimed()
                         && !pit.irq0_claimed()
                         && rf & 0x200 != 0
                     {
+                        // W16: bounded fire log -- each cadence
+                        // fire names its credit at the time, the
+                        // honest trace the drain's deferral
+                        // ledger cannot show.
+                        if w16_fire_log < 16 {
+                            w16_fire_log += 1;
+                            print("[vmm_smoke] w16intx fire pin=2 credit=");
+                            print_u64(w16_tick_credit);
+                            print(" @exits=");
+                            print_u64(exits);
+                            print("\n");
+                        }
                         match ioapic.assert_line(2) {
                             ioapic_guest::IoOutcome::Inject { .. }
                             | ioapic_guest::IoOutcome::DeliverNow { .. } => {
@@ -4941,16 +5042,32 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 // drain above delivers it; the latched
                                 // edge is consumed now that it commits.
                                 pit2.take_irq0();
-                                last_irq_inject = exits;
+                                w16_tick_credit = 0;
+                                // The same edge feeds the PIC's IR0
+                                // -- the twin-raise convention every
+                                // device edge follows in this leg
+                                // (uart_rx's IRQ4 pair above, the
+                                // park's src5 pin below): a guest
+                                // that never armed the IO-APIC still
+                                // gets its IRQ0 through the pair.
+                                pic.raise_line(pic::PIC_IRQ_PIT);
                             }
                             _ => {
-                                if vm_inject_interrupt(vm_cptr, W9_IRQ_VECTOR as u8)
-                                    .is_ok()
+                                // W16: the masked-RTE arm --
+                                // direct-inject 0x30 rides the
+                                // same single door, so it stands
+                                // behind a still-in-flight inject
+                                // instead of silently
+                                // overwriting it.
+                                if !w15_inj_in_flight
+                                    && vm_inject_interrupt(vm_cptr, W9_IRQ_VECTOR as u8)
+                                        .is_ok()
                                 {
                                     pit2.take_irq0();
-                                    last_irq_inject = exits;
+                                    w16_tick_credit = 0;
                                     w15_inj_in_flight = true;
                                     w15_vec30_injects += 1;
+                                    w16_vec30 += 1;
                                 }
                             }
                         }
@@ -5020,6 +5137,19 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         {
                                             w15_blk_bind.vlines += 1;
                                         }
+                                        // W16: the guest's own
+                                        // unregistered-vector tell --
+                                        // `do_IRQ` prints this when a
+                                        // delivered vector has no
+                                        // handler; it names an
+                                        // inject the chain carried
+                                        // that the guest could not
+                                        // route.
+                                        if uart.line(n).contains(
+                                            "No irq handler",
+                                        ) {
+                                            w16_noirq += 1;
+                                        }
                                         print("[guest] ");
                                         print(uart.line(n));
                                         if !uart.line(n).ends_with('\n') {
@@ -5074,14 +5204,18 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 pit2.write_data(1, p1);
                             } else if port == con::PORT_B {
                                 pit2.write_gate(p1);
-                            } else if port == 0x20 || port == 0x21
-                                || port == 0xa0 || port == 0xa1
-                            {
-                                // i8259 ICW/OCW traffic — the legacy
-                                // PIC the LAPIC's LINT0 stands in
-                                // for. Logged, not modelled (the w10
-                                // collapse injects the vector
-                                // directly).
+                            } else if port == rtc::RTC_INDEX_PORT {
+                                rtc.write_index(p1);
+                            } else if port == rtc::RTC_DATA_PORT {
+                                rtc.write_data(p1);
+                            } else if port == pic::PIC_MASTER_CMD_PORT {
+                                // W16: i8259 ICW/OCW traffic was a
+                                // write shadow for the model (the
+                                // leg logged and dropped it, the
+                                // pair's ports below never ran) --
+                                // the guest's own PIC programming
+                                // now reaches the pair, so its mask
+                                // and init state are real.
                                 if pit_prog_log < 32 {
                                     pit_prog_log += 1;
                                     print("[vmm_smoke] w10 pic out ");
@@ -5092,17 +5226,42 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                     print_u64(exits);
                                     print("\n");
                                 }
-                            } else if port == rtc::RTC_INDEX_PORT {
-                                rtc.write_index(p1);
-                            } else if port == rtc::RTC_DATA_PORT {
-                                rtc.write_data(p1);
-                            } else if port == pic::PIC_MASTER_CMD_PORT {
                                 pic.write_cmd(true, p1);
                             } else if port == pic::PIC_MASTER_DATA_PORT {
+                                if pit_prog_log < 32 {
+                                    pit_prog_log += 1;
+                                    print("[vmm_smoke] w10 pic out ");
+                                    print_hex(port as u64);
+                                    print("=");
+                                    print_hex(p1 & 0xff);
+                                    print(" @exit=");
+                                    print_u64(exits);
+                                    print("\n");
+                                }
                                 pic.write_data(true, p1);
                             } else if port == pic::PIC_SLAVE_CMD_PORT {
+                                if pit_prog_log < 32 {
+                                    pit_prog_log += 1;
+                                    print("[vmm_smoke] w10 pic out ");
+                                    print_hex(port as u64);
+                                    print("=");
+                                    print_hex(p1 & 0xff);
+                                    print(" @exit=");
+                                    print_u64(exits);
+                                    print("\n");
+                                }
                                 pic.write_cmd(false, p1);
                             } else if port == pic::PIC_SLAVE_DATA_PORT {
+                                if pit_prog_log < 32 {
+                                    pit_prog_log += 1;
+                                    print("[vmm_smoke] w10 pic out ");
+                                    print_hex(port as u64);
+                                    print("=");
+                                    print_hex(p1 & 0xff);
+                                    print(" @exit=");
+                                    print_u64(exits);
+                                    print("\n");
+                                }
                                 pic.write_data(false, p1);
                             } else if port == pic::ELCR0_PORT {
                                 pic.write_elcr(0, p1);
@@ -5352,6 +5511,13 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 // LSR/IIR (LSR.OE read-clears),
                                 // latched IER/LCR/MCR/SCR reads,
                                 // MSR pin image, DLL/DLM under DLAB.
+                                // W16: an IIR (+2) read is the
+                                // guest's ISR-status touch -- the
+                                // handler's own first act inside the
+                                // IRQ4 vector.
+                                if (port - con::SERIAL_PORT) as u8 == 2 {
+                                    w16_iir_reads += 1;
+                                }
                                 u64::from(uart_rx.reg_read(
                                     (port - con::SERIAL_PORT) as u8,
                                 ))
@@ -6150,6 +6316,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 pit_edges: &mut w12_pit_edges,
                                 rtc_fires: &mut w12_rtc_fires,
                                 irq_asserts: &mut w13_irq_asserts,
+                                tick_credit: &mut w16_tick_credit,
                                 win_len: w11_win_len,
                                 w11_present,
                                 w12_present,
@@ -6200,14 +6367,43 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         Some((v, 4))
                                     } else if let Some((_, v)) = park.pic.peek_pending() {
                                         Some((v, 5))
-                                    } else if park.pit2.irq0_due()
+                                    } else if (park.pit2.irq0_due()
+                                        || *park.tick_credit >= W9_IRQ_PERIOD)
                                         && !park.hpet.legacy_irq0_claimed()
                                         && !park.pit.irq0_claimed()
                                     {
+                                        // W16 (intx-isr): the
+                                        // cadence leg inside the
+                                        // park -- the serviced
+                                        // cadence cannot run while
+                                        // the vCPU is halted, and
+                                        // the guest-armed i8253
+                                        // never fired in this boot,
+                                        // so a starved IRQ0
+                                        // producer is the whole
+                                        // nohz-idle bound. The
+                                        // credit keeps the same
+                                        // 48-quantum period in
+                                        // polls.
+                                        if w16_fire_log < 16 {
+                                            w16_fire_log += 1;
+                                            print("[vmm_smoke] w16intx park fire pin=2 credit=");
+                                            print_u64(*park.tick_credit);
+                                            print(" @poll=");
+                                            print_u64(polls);
+                                            print("\n");
+                                        }
                                         match park.ioapic.assert_line(2) {
                                             ioapic_guest::IoOutcome::Inject { .. }
                                             | ioapic_guest::IoOutcome::DeliverNow { .. } => {
                                                 let _ = park.pit2.take_irq0();
+                                                *park.tick_credit = 0;
+                                                // The same edge
+                                                // feeds the PIC's
+                                                // IR0 -- the
+                                                // twin-raise
+                                                // convention.
+                                                park.pic.raise_line(pic::PIC_IRQ_PIT);
                                                 park.ioapic.peek_pending().map(|(_, v)| (v, 4))
                                             }
                                             _ => Some((W9_IRQ_VECTOR as u8, 6)),
@@ -6235,6 +6431,11 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                             }
                                             2 => {
                                                 let _ = park.lapic.take_due();
+                                                // A real tick
+                                                // delivered -- the
+                                                // synthetic cadence
+                                                // stands down.
+                                                *park.tick_credit = 0;
                                             }
                                             3 => {
                                                 // Supersedes
@@ -6248,13 +6449,40 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                                 }
                                             }
                                             4 => {
-                                                let _ = park.ioapic.take_pending();
+                                                let take = park.ioapic.take_pending();
+                                                w16_injects += 1;
+                                                if let Some((p, _)) = take {
+                                                    if p == pit::PIT_IRQ0_PIN {
+                                                        *park.tick_credit = 0;
+                                                    }
+                                                }
                                             }
                                             5 => {
-                                                let _ = park.pic.take_pending();
+                                                let take = park.pic.take_pending();
+                                                w16_injects += 1;
+                                                if let Some((g, _)) = take {
+                                                    if g == pic::PIC_IRQ_PIT {
+                                                        *park.tick_credit = 0;
+                                                    }
+                                                }
                                             }
                                             _ => {
                                                 park.pit2.take_irq0();
+                                                // W16: the
+                                                // masked-RTE
+                                                // fallback's
+                                                // commit is still
+                                                // a tick-class
+                                                // delivery (the
+                                                // guest prints
+                                                // `No irq handler`
+                                                // while 0.30
+                                                // stays
+                                                // unregistered,
+                                                // but the wake
+                                                // lands).
+                                                w16_vec30 += 1;
+                                                *park.tick_credit = 0;
                                             }
                                         }
                                         w15_wake_deliveries += 1;
@@ -6838,6 +7066,56 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // shape would have eaten as a nested-check entry-fail.
     print("[vmm_smoke] w16 done: window_exits=");
     print_u64(w16_window_exits);
+    print("\n");
+
+    // W16 (intx-isr) census: the both-sides INTx chain ledger.
+    // `io_raise`/`pic_raise` are the models' own input-side
+    // counters (lines presented); `io_dlv`/`pic_dlv` the resolved
+    // vectors each handed the drain; `io_out`/`pic_out` the
+    // still-latched work at run end; `inj` the door commits for
+    // line-class vectors (serviced drain + park wakes); `vec30`
+    // the masked-RTE fallback commits; `defer` the passes a
+    // latched entry met a full door; `entered` kernel-landing
+    // exits counted after a committed inject; `pic_eoi`/`lapic_eoi`
+    // the guest's EOI acknowledgments on each controller model;
+    // `iir_rd` the guest's ISR-status reads; `deassert` the UART
+    // INTR level's falling edges; `noirq` the guest's own
+    // unregistered-vector prints; `credit` the producer credit at
+    // run end.
+    print("[vmm_smoke] w16intx done: io_raise=");
+    print_u64(ioapic.asserts());
+    print(" io_out=");
+    print_u64(u64::from(ioapic.pending_out()));
+    print(" io_dlv=");
+    print_u64(ioapic.delivered());
+    print(" pic_raise=");
+    print_u64(pic.raises());
+    print(" pic_dlv=");
+    print_u64(pic.delivered());
+    print(" pic_out=");
+    print_u64(u64::from(pic.pending_out()));
+    print(" pic_eoi=");
+    print_u64(pic.eois());
+    print(" inj=");
+    print_u64(w16_injects);
+    print(" vec30=");
+    print_u64(w16_vec30);
+    print(" defer=");
+    print_u64(w16_deferred);
+    print(" entered=");
+    print_u64(w15_inj_entries);
+    print(" lapic_eoi=");
+    print_u64(w16_lapic_eoi);
+    print(" iir_rd=");
+    print_u64(w16_iir_reads);
+    print(" deassert=");
+    print_u64(uart_rx.irq_falls());
+    print(" noirq=");
+    print_u64(w16_noirq);
+    print(" wake=");
+    print_u64(w15_wake_deliveries);
+    print(" credit=");
+    print_u64(w16_tick_credit);
     print("\n");
 
     // W15 (syscall-delivery) census: guest-initiated low->high
