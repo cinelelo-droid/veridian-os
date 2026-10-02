@@ -12165,6 +12165,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w16_nohz_broadcast", /* Re-aim (w16-nohz-broadcast): this lane's pin mod admitted sorted */
         "r_w16_unsafe_docs", /* Re-aim (w16-unsafe-docs): this lane's pin mod admitted sorted */
         "r_w16_pf_delivery", /* Re-aim (w16-pf-delivery): this lane's pin mod admitted sorted */
+        "r_w17_cfg_decode_garbage", /* Re-aim (w17-cfg-decode-garbage): this lane's pin mod admitted sorted */
         "r_w17_inject_starvation", /* Re-aim (w17-inject-starvation): this lane's pin mod admitted sorted */
         "r_w14_virtio_msix", /* Re-aim (w14-virtio-msix): lane pin mod admitted sorted */
         "r_w14_virtio_blk_e2e", /* Re-aim (w14-virtio-blk-e2e): lane pin mod admitted sorted */
@@ -12927,6 +12928,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w16-pf-delivery |", /* Re-aim (w16-pf-delivery): this lane's ledger row admitted sorted */
         "| w16-unsafe-docs-rev |", /* Re-aim (rev-w16-unsafe-docs): review ledger row admitted sorted */
         "| w16-pf-delivery-rev |", /* Re-aim (rev-w16-pf-delivery): review ledger row admitted sorted */
+        "| w17-cfg-decode-garbage |", /* Re-aim (w17-cfg-decode-garbage): this lane's ledger row admitted sorted */
         "| w17-inject-starvation |", /* Re-aim (w17-inject-starvation): this lane's ledger row admitted sorted */
         "| w17-inject-starvation-rev |", /* Re-aim (rev-w17-inject-starvation): review ledger row admitted sorted */
         "| w14-virtio-msix |", /* Re-aim (w14-virtio-msix): lane ledger row admitted sorted */
@@ -18063,3 +18065,23 @@ pub mod r_w17_inject_starvation;
 // kernel/logs/solo-integration/rev-w17-inject-starvation.cmd.txt.
 // successor_admits hatch. /* Re-aim (rev-w17-inject-starvation):
 pub mod r_rev_w17_inject_starvation;
+
+// `r_w17_cfg_decode_garbage` -- lane w17-cfg-decode-garbage: the
+// model-served garbage BAR high dword briefed against cfg decode,
+// root-caused to the stale guest RDX the RDMSR reply left in the
+// high half of every unmodeled-MSR answer (guest parsed
+// `stale_rdx << 32` as a phys and WARNed in __ioremap_caller) --
+// the fix landed at this lane's base via w17-producer-absence, so
+// the lane's deliverable is the honesty pins: behavioral
+// re-derivations of PciCf8::route (mounted functions, Absent,
+// Disabled, ext-reg folding), the host-bridge image, the virtio
+// BAR slots (implemented read-back, unimplemented zero+drop,
+// 64-bit high dword, probe-mask swap), the verbatim dispatch
+// body + the RDX-clear anchor, and the fresh canonical log's
+// frontier + garbage-absence + virtio-census pins. Lane doc
+// docs/tracku/W17_CFG_DECODE_GARBAGE.md; pin file
+// kernel/tests/r01a-host/src/r_w17_cfg_decode_garbage.rs;
+// sidecar
+// kernel/logs/solo-integration/w17-cfg-decode-garbage.cmd.txt.
+// successor_admits hatch. /* Re-aim (w17-cfg-decode-garbage):
+pub mod r_w17_cfg_decode_garbage;
