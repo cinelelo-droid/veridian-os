@@ -592,6 +592,12 @@ pub struct VcpuObject {
     /// before the armed exception's entry, and a #PF armed without
     /// its code fails VM-entry outright (instruction error 7).
     pub staged_inject_code: Option<u32>,
+    /// W17 (inject-starvation): consecutive consume passes the staged
+    /// head has re-parked without landing -- the starvation bound
+    /// that demotes a stuck vector to `staged_inject_tail` so it can
+    /// never occupy the single slot forever. Reset whenever the
+    /// commit door writes the slot.
+    pub staged_inject_age: u32,
     /// The last run exit's `(vector, error_code)` -- the next entry's
     /// intr-info pairs the code (F-W10GT-REV-3).
     pub reported_exception: Option<(u8, Option<u32>)>,
@@ -1382,6 +1388,14 @@ pub const fn gmap_perms_from_bits(bits: u64) -> Result<u8, VmmError> {
     Ok((bits & 0x7) as u8)
 }
 
+/// W17 (inject-starvation): commit-door demote census -- a staged
+/// ext-int head pushed to the tail to admit an exception-class
+/// commit, versus one dropped because the tail was already full.
+/// Bounded prints; the counters themselves are unbounded.
+static W17_DEMOTED: AtomicU64 = AtomicU64::new(0);
+static W17_DEMOTE_DROP: AtomicU64 = AtomicU64::new(0);
+static W17_TAIL_DUP: AtomicU64 = AtomicU64::new(0);
+
 impl VmObject {
     /// §2.4 `Vm::inject_interrupt(vector)` -- deliver a virtual interrupt.
     /// Sets the abstract `irq_injection` latch and applies the backend field
@@ -1413,6 +1427,20 @@ impl VmObject {
         self.irq_injection.pending_vector.is_some()
     }
 
+    /// W17 (inject-starvation): whether `vector` may commit past a
+    /// latched pending ext-int -- the same exception-priority rule
+    /// `inject_demotable` applies to the staged head, one level up
+    /// on the Vm-level latch. An exception-class commit (<32)
+    /// against a pending ext-int (>=32) is admitted: the commit
+    /// stages on the vCPU path while the ext-int keeps its latch,
+    /// and the run arm's `staged.or(pending)` consume takes the
+    /// exception first and queues the ext-int behind it (the
+    /// pending-preserve -- never dropped). An occupied latch
+    /// against any other shape still refuses visibly.
+    pub fn inject_pending_demotable(&self, vector: u8) -> bool {
+        matches!(self.irq_injection.pending_vector, Some(pv) if vector < 32 && pv >= 32)
+    }
+
     /// Whether THIS vCPU's backend inject slot is occupied --
     /// `staged_inject` for VMX/ModelOnly (a deferred vector parks here
     /// across entries while its block persists), the VMCB `V_IRQ` arm
@@ -1431,6 +1459,37 @@ impl VmObject {
             }
             #[cfg(feature = "hypervisor-vmx")]
             VcpuBackendState::Vmx { .. } => vcpu.staged_inject.is_some(),
+            #[allow(unreachable_patterns)]
+            _ => false,
+        }
+    }
+
+    /// W17 (inject-starvation): whether a commit of `vector` may pass
+    /// an occupied staged head by demoting it. An exception-class
+    /// vector (<32 -- synchronous to the trapping instruction, the
+    /// `*v < 32` priority rule the consume already applies to queued
+    /// elements) demotes a staged ext-int head (>=32) to
+    /// `staged_inject_tail` instead of starving behind it: real
+    /// hardware takes the trap first regardless of commit order, and
+    /// a deferred ext-int that never lands must not lock out
+    /// mandatory exception reflection. Every other occupancy -- an
+    /// async commit, an exception behind an exception or NMI, an SVM
+    /// V_IRQ already armed -- still refuses visibly (F-W16NB-REV-1).
+    /// Read under the vCPU's own latch only.
+    pub fn inject_demotable(vcpu: &VcpuObject, vector: u8) -> bool {
+        if vector >= 32 {
+            return false;
+        }
+        match &vcpu.backend_state {
+            VcpuBackendState::ModelOnly { .. } => {
+                matches!(vcpu.staged_inject, Some(v) if v >= 32)
+            }
+            #[cfg(feature = "hypervisor-svm")]
+            VcpuBackendState::Svm { .. } => false,
+            #[cfg(feature = "hypervisor-vmx")]
+            VcpuBackendState::Vmx { .. } => {
+                matches!(vcpu.staged_inject, Some(v) if v >= 32)
+            }
             #[allow(unreachable_patterns)]
             _ => false,
         }
@@ -1461,11 +1520,82 @@ impl VmObject {
                     Some((v, c)) if v == vector => c,
                     _ => None,
                 };
+                // W17 (inject-starvation): an exception-class commit
+                // demotes a parked ext-int head to the tail -- the
+                // `inject_demotable` pre-pass already admits this
+                // shape; the demote itself rides the same queue a
+                // consume-side defer uses, and a full tail drops the
+                // ext-int with census rather than the exception.
+                // F-W16PF-REV-7: a tail already holding the vector
+                // absorbs the demote -- the same vector never lives
+                // twice.
+                if let Some(staged) = vcpu.staged_inject {
+                    if vector < 32 && staged >= 32 {
+                        if vcpu
+                            .staged_inject_tail
+                            .iter()
+                            .any(|(v, _)| *v == staged)
+                        {
+                            let n = W17_TAIL_DUP
+                                .fetch_add(1, Ordering::Relaxed);
+                            if n < 8 {
+                                crate::serial_println!(
+                                    "[HYP] w17 tail dup vec={:#x}",
+                                    staged
+                                );
+                            }
+                        } else {
+                            let demoted =
+                                (staged, vcpu.staged_inject_code.take());
+                            if vcpu.staged_inject_tail.push(demoted).is_err()
+                            {
+                                let n = W17_DEMOTE_DROP
+                                    .fetch_add(1, Ordering::Relaxed);
+                                if n < 8 {
+                                    crate::serial_println!(
+                                        "[HYP] w17 demote drop vec={:#x}",
+                                        staged
+                                    );
+                                }
+                            } else {
+                                let n = W17_DEMOTED
+                                    .fetch_add(1, Ordering::Relaxed);
+                                if n < 8 {
+                                    crate::serial_println!(
+                                        "[HYP] w17 demote vec={:#x} exc={:#x}",
+                                        staged,
+                                        vector
+                                    );
+                                }
+                            }
+                        }
+                        vcpu.staged_inject = None;
+                    }
+                }
                 if vcpu.staged_inject.is_some() {
                     return Err(VmmError::InjectOccupied);
                 }
+                // F-W16PF-REV-7: the door's occupancy read never
+                // inspects the tail -- a queued copy of this vector
+                // would live twice after this commit stages it.
+                // The fresh commit supersedes the queued copy.
+                if let Some(pos) = vcpu
+                    .staged_inject_tail
+                    .iter()
+                    .position(|(v, _)| *v == vector)
+                {
+                    let _ = vcpu.staged_inject_tail.remove(pos);
+                    let n = W17_TAIL_DUP.fetch_add(1, Ordering::Relaxed);
+                    if n < 8 {
+                        crate::serial_println!(
+                            "[HYP] w17 tail dup vec={:#x}",
+                            vector
+                        );
+                    }
+                }
                 vcpu.staged_inject = Some(vector);
                 vcpu.staged_inject_code = code;
+                vcpu.staged_inject_age = 0;
                 Ok(())
             }
             #[cfg(feature = "hypervisor-svm")]
@@ -1506,11 +1636,82 @@ impl VmObject {
                     Some((v, c)) if v == vector => c,
                     _ => None,
                 };
+                // W17 (inject-starvation): an exception-class commit
+                // demotes a parked ext-int head to the tail -- the
+                // `inject_demotable` pre-pass already admits this
+                // shape; the demote itself rides the same queue a
+                // consume-side defer uses, and a full tail drops the
+                // ext-int with census rather than the exception.
+                // F-W16PF-REV-7: a tail already holding the vector
+                // absorbs the demote -- the same vector never lives
+                // twice.
+                if let Some(staged) = vcpu.staged_inject {
+                    if vector < 32 && staged >= 32 {
+                        if vcpu
+                            .staged_inject_tail
+                            .iter()
+                            .any(|(v, _)| *v == staged)
+                        {
+                            let n = W17_TAIL_DUP
+                                .fetch_add(1, Ordering::Relaxed);
+                            if n < 8 {
+                                crate::serial_println!(
+                                    "[HYP] w17 tail dup vec={:#x}",
+                                    staged
+                                );
+                            }
+                        } else {
+                            let demoted =
+                                (staged, vcpu.staged_inject_code.take());
+                            if vcpu.staged_inject_tail.push(demoted).is_err()
+                            {
+                                let n = W17_DEMOTE_DROP
+                                    .fetch_add(1, Ordering::Relaxed);
+                                if n < 8 {
+                                    crate::serial_println!(
+                                        "[HYP] w17 demote drop vec={:#x}",
+                                        staged
+                                    );
+                                }
+                            } else {
+                                let n = W17_DEMOTED
+                                    .fetch_add(1, Ordering::Relaxed);
+                                if n < 8 {
+                                    crate::serial_println!(
+                                        "[HYP] w17 demote vec={:#x} exc={:#x}",
+                                        staged,
+                                        vector
+                                    );
+                                }
+                            }
+                        }
+                        vcpu.staged_inject = None;
+                    }
+                }
                 if vcpu.staged_inject.is_some() {
                     return Err(VmmError::InjectOccupied);
                 }
+                // F-W16PF-REV-7: the door's occupancy read never
+                // inspects the tail -- a queued copy of this vector
+                // would live twice after this commit stages it.
+                // The fresh commit supersedes the queued copy.
+                if let Some(pos) = vcpu
+                    .staged_inject_tail
+                    .iter()
+                    .position(|(v, _)| *v == vector)
+                {
+                    let _ = vcpu.staged_inject_tail.remove(pos);
+                    let n = W17_TAIL_DUP.fetch_add(1, Ordering::Relaxed);
+                    if n < 8 {
+                        crate::serial_println!(
+                            "[HYP] w17 tail dup vec={:#x}",
+                            vector
+                        );
+                    }
+                }
                 vcpu.staged_inject = Some(vector);
                 vcpu.staged_inject_code = code;
+                vcpu.staged_inject_age = 0;
                 Ok(())
             }
             #[allow(unreachable_patterns)]

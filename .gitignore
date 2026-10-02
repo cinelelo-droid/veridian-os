@@ -50,6 +50,8 @@ target-r2-fuzz/
 !kernel/logs/w16-intx-isr/**/*.log
 # W16 pf-delivery canonical carrier log is the lane evidence.
 !kernel/logs/w16-pf-delivery/**/*.log
+# W17 inject-starvation canonical carrier log is the lane evidence.
+!kernel/logs/w17-inject-starvation/**/*.log
 # R2 KVM build/ESP/OVMF staging under run-root are build outputs, not evidence.
 kernel/logs/r02bi3ar2/**/build-stage/
 kernel/logs/r02bi3ar2/**/esp/
