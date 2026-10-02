@@ -11655,6 +11655,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w16_pf_delivery", /* Re-aim (corr-w16-pf-delivery): corr pin mod admitted sorted */
         "r_corr_w17_clean_reboot", /* Re-aim (corr-w17-clean-reboot): corr pin mod admitted sorted */
         "r_corr_w17_producer_absence", /* Re-aim (corr-w17-producer-absence): corr pin mod admitted sorted */
+        "r_corr_w18_starve_bound", /* Re-aim (corr-w18-starve-bound): corr pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
         "r_corr_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): corr pin mod admitted sorted */
@@ -11715,6 +11716,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_exit_status_r1_corr", /* Re-aim (exit-status-r1-corr): this lane's mod admitted at END */
         "r_exp_revoke",   /* Re-aim (exp-revoke): this lane's pin mod admitted sorted */
         "r_exp_irq",      /* Re-aim (exp-irq): this lane's mod admitted sorted */
+        "r_ext_reset_correctness", /* Re-aim (ext-reset-correctness): sorted module admit */
         "r_fabric_hygiene", /* Re-aim (fabric-hygiene): this lane's mod admitted sorted */
         "r_fp1",
         "r_fp1_corr",
@@ -12000,6 +12002,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w17_clean_reboot", /* Re-aim (rev-w17-clean-reboot): review pin mod admitted sorted */
         "r_rev_w17_inject_starvation", /* Re-aim (rev-w17-inject-starvation): review pin mod admitted sorted */
         "r_rev_w17_producer_absence", /* Re-aim (rev-w17-producer-absence): review pin mod admitted sorted */
+        "r_rev_w18_starve_bound", /* Re-aim (rev-w18-starve-bound): review pin mod admitted sorted */
+        "r_rev_w17_userspace_bind", /* Re-aim (rev-w17-userspace-bind): review pin mod admitted sorted */
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
         "r_s1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_s_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -12179,6 +12183,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w17_inject_starvation", /* Re-aim (w17-inject-starvation): this lane's pin mod admitted sorted */
         "r_w18_starve_bound", /* Re-aim (w18-starve-bound): this lane's pin mod admitted sorted */
         "r_w17_userspace_bind", /* Re-aim (w17-userspace-bind): this lane's pin mod admitted sorted */
+        "r_w18_syscall_census", /* Re-aim (w18-syscall-census): this lane's pin mod admitted sorted */
         "r_w14_virtio_msix", /* Re-aim (w14-virtio-msix): lane pin mod admitted sorted */
         "r_w14_virtio_blk_e2e", /* Re-aim (w14-virtio-blk-e2e): lane pin mod admitted sorted */
         "r_w1_dma_unmap_tcg", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-dma-unmap-tcg): this lane's pin mod admitted sorted */
@@ -12522,6 +12527,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w16-pf-delivery |", /* Re-aim (corr-w16-pf-delivery): corr ledger row admitted sorted */
         "| corr-w17-clean-reboot |", /* Re-aim (corr-w17-clean-reboot): corr ledger row admitted sorted */
         "| corr-w17-producer-absence |", /* Re-aim (corr-w17-producer-absence): corr ledger row admitted sorted */
+        "| corr-w18-starve-bound |", /* Re-aim (corr-w18-starve-bound): corr ledger row admitted sorted */
         "| corr-w2-choreo-pool-headroom |", /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */ /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */
         "| corr-w2-i3b-kvm-intel |", /* Re-aim (corr-w2-i3b-kvm-intel): corr ledger row admitted sorted */
         // Re-aim (corr-w2-sharedframe-d1): this lane's ledger row admitted sorted.
@@ -12575,6 +12581,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| exit-status-r1-corr |", /* Re-aim (exit-status-r1-corr): this lane's ledger row admitted at END */
         "| exp-revoke |",          /* Re-aim (exp-revoke): this lane's ledger row admitted sorted */
         "| exp-irq |",             /* Re-aim (exp-irq): this lane's ledger row admitted sorted */
+        "| ext-reset-correctness |", /* Re-aim (ext-reset-correctness): sorted row admit */
         "| fabric-hygiene |", /* Re-aim (fabric-hygiene): this lane's ledger row admitted sorted */
         "| fp-rev-1 |",
         "| g17-assistant-mutate |",
@@ -12955,6 +12962,9 @@ pub fn successor_admits(label: &str) -> bool {
         "| w17-inject-starvation-rev |", /* Re-aim (rev-w17-inject-starvation): review ledger row admitted sorted */
         "| w18-starve-bound |", /* Re-aim (w18-starve-bound): this lane's ledger row admitted sorted */
         "| w17-userspace-bind |", /* Re-aim (w17-userspace-bind): this lane's ledger row admitted sorted */
+        "| w18-starve-bound-rev |", /* Re-aim (rev-w18-starve-bound): review ledger row admitted sorted */
+        "| w17-userspace-bind-rev |", /* Re-aim (rev-w17-userspace-bind): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w18-syscall-census |", /* Re-aim (w18-syscall-census): this lane's ledger row admitted sorted */
         "| w14-virtio-msix |", /* Re-aim (w14-virtio-msix): lane ledger row admitted sorted */
         "| w14-virtio-msix-rev |", /* Re-aim (rev-w14-virtio-msix): review ledger row admitted sorted */
         "| w14-virtio-blk-e2e |", /* Re-aim (w14-virtio-blk-e2e): lane ledger row admitted sorted */
@@ -18250,13 +18260,16 @@ pub mod r_deep_interrupt_audit;
 // parked vec=0xec) is a PRE-MERGE artifact -- the log's kernel
 // predates the w17-inject-starvation impl 794f28019
 // (merge-base --is-ancestor = false; the log's census void -- zero
-// w17/w16-defer prints in 84k+ lines -- proves the binary had no
-// such code). Merged-truth verification, zero production bytes:
-// the door demotable admit stages vec<32 past staged>=32 on both
-// levels, W17_STAGED_INJECT_MAX_PARK=32 bounds every re-park, and
-// the probe occupancy dump caught only the correct >=32-over->=32
-// refuse class. Canonical carrier reaches userspace with the
-// starve bound silent. Pin file
+// w17/w16-defer prints across the artifact's 39,719 lines --
+// proves the binary had no such code). Merged-truth verification,
+// zero production bytes: the door demotable admit stages vec<32
+// past staged>=32 on both levels, W17_STAGED_INJECT_MAX_PARK=32
+// bounds every re-park, and the probe occupancy dump caught a
+// legit >=32-over->=32 refuse shape (one of the several residual
+// classes -- corr (w18-starve-bound): F-W18SB-REV-1/2 corrected
+// the stale line-count figure and the single-class claim here).
+// Canonical carrier reaches userspace with the starve bound
+// silent. Pin file
 // kernel/tests/r01a-host/src/r_w18_starve_bound.rs; lane doc
 // docs/tracku/W18_STARVE_BOUND.md; sidecar
 // kernel/logs/solo-integration/w18-starve-bound.cmd.txt.
@@ -18315,6 +18328,85 @@ pub mod r_w17_userspace_bind;
 // successor_admits hatch. /* Re-aim (corr-w17-clean-reboot):
 // this lane's END decl */
 pub mod r_corr_w17_clean_reboot;
+// `r_rev_w18_starve_bound` -- lane rev-w18-starve-bound: hostile
+// independent review of feat/w18-starve-bound (PR #240, merged
+// 9efd6aeb0). Verdict REVISE 0c/0M/4m/0n -- artifact-drift
+// provenance airtight (ancestry + census void + 512-refuse storm;
+// single-commit fix excludes partial machinery), merged-truth
+// never-starve mechanism re-derived, F-DA-1 adjudicated (tail-scope
+// -- the exception-scoped invariant survives), canonical + probe
+// censuses verbatim, zero production bytes, 7/7 impl pins green.
+// Four (m): stale verbatim census literals (line count +
+// pre-fix exits figure) in doc/sidecar/TRACK-U/lib.rs, the
+// "only refuse class" enumeration undercounts the occupied
+// pre-pass, the residual boundary omits F-DA-1's proven unbounded
+// tail starvation, and the closing narrative misreads the demote
+// print's exc= field. Report
+// kernel/logs/rev-w18-starve-bound/REVIEW-W18-STARVE-BOUND.md;
+// sidecar kernel/logs/solo-integration/rev-w18-starve-bound.cmd.txt.
+// successor_admits hatch. /* Re-aim (rev-w18-starve-bound):
+// review pin decl at END */
+pub mod r_rev_w18_starve_bound;
+// ext-reset-correctness: reset epoch architectural fork and carrier.
+// Decl at END -- every prior END-reaching reader carries the successor_admits hatch.
+pub mod r_ext_reset_correctness;
+// `r_corr_w18_starve_bound` -- lane corr-w18-starve-bound:
+// corrective leg closing all four findings of
+// rev-w18-starve-bound (verdict REVISE 0c/0M/4m/0n) on the
+// w18-starve-bound inject-occupied boundary documentation.
+// Zero kernel/src/vmm_smoke/src/shared bytes -- every finding
+// was text drift, the mechanism already sound. F-1 census
+// literals corrected to the artifact's own 39,719 lines and
+// exits=5090 (:39696) across doc/TRACK-U row/lib.rs comment/
+// sidecar; F-2 residual refuse boundary now enumerates every
+// occupied pre-pass class (<32-over-<32, >=32-over-<32,
+// >=32-over->=32, pending-latch shapes, SVM V_IRQ); F-3 names
+// F-DA-1's proven unbounded staged_inject_tail starvation
+// (defect_da1 stays expected-red); F-4 reads the demote
+// print's exc= as the committing vector with the demoted
+// head's staged_inject_code riding the tail. All four
+// defect_m_w18sb_rev* pins flip green; corr doc
+// docs/tracku/W18_STARVE_BOUND_CORR.md; review doc carries
+// the append-only corrective addendum. Pin file
+// kernel/tests/r01a-host/src/r_corr_w18_starve_bound.rs;
+// sidecar
+// kernel/logs/solo-integration/corr-w18-starve-bound.cmd.txt.
+// successor_admits hatch. /* Re-aim (corr-w18-starve-bound):
+pub mod r_corr_w18_starve_bound;
+// `r_rev_w17_userspace_bind` -- lane rev-w17-userspace-bind:
+// the hostile independent review of w17-userspace-bind
+// (PR #242). Verdict SOUND -- 0c/0M/0m/3n: the DSDT
+// Device(PCI0) hand-decodes honest (PNP0A03, no-ECAM _CRS,
+// _PRT absent), the pre-fix zero-pci_dev mechanism is
+// corroborated by two committed carriers (cfc_wr=0), the
+// ipi-before-due pick/consume is consistent with the
+// single-slot latch and pins no pinned order, the canonical
+// log chain + census tails + sha256 re-derive, the named
+// bounds hold, and the claimed 10 expected-reds are exactly
+// the lane-attributable drift set. Notes: N-1 merge END-admit
+// union dropped comment bytes (integrator-owned); N-2
+// CONFIG_ACPI=y is the arch def_bool, not the fragment; N-3
+// the held-ipi x4 trace is an uncommitted probe run. Review
+// doc kernel/logs/rev-w17-userspace-bind/
+// REVIEW-W17-USERSPACE-BIND.md; pin file
+// kernel/tests/r01a-host/src/r_rev_w17_userspace_bind.rs;
+// kernel/logs/solo-integration/rev-w17-userspace-bind.cmd.txt.
+// (rev-w17-userspace-bind): this lane's END decl */
+pub mod r_rev_w17_userspace_bind;
+// `r_w18_syscall_census` -- lane w18-syscall-census: the guest
+// userspace syscall census e2e. A guest SYSCALL never VM-exits,
+// so the leg reads the running task's stack-top pt_regs at every
+// kernel-mode exit (cs==0x33, orig_ax<450 admits) into the
+// W18Census slot table -- (nr,ip) transitions count completions,
+// errno-band ax stages the returned value, per-nr first-use
+// prints carry (rip, args) verbatim -- and w18_frame_walk prints
+// every task's parked frame at each census bound; pid1's parked
+// (nr, rip, args) is the honest frontier. Pin file
+// kernel/tests/r01a-host/src/r_w18_syscall_census.rs; lane doc
+// docs/tracku/W18_SYSCALL_CENSUS.md; sidecar
+// kernel/logs/solo-integration/w18-syscall-census.cmd.txt.
+// successor_admits hatch. /* Re-aim (w18-syscall-census):
+pub mod r_w18_syscall_census;
 
 // `r_corr_deep_audit` -- lane corr-deep-audit: the corrective
 // lane closing the tail-shape cluster of the

@@ -1,0 +1,14 @@
+[ext-reset] config=target/linux-guest/buildroot-2026.08/output/build/linux-7.1.13/.config
+23d3743bd5c15b86482c00d200942303194e8cac1aef9e8dd31d0cdb7c82ca01  target/linux-guest/buildroot-2026.08/output/build/linux-7.1.13/.config
+CONFIG_PROC_FS=y
+CONFIG_PROC_SYSCTL=y
+CONFIG_MAGIC_SYSRQ=y
+CONFIG_PANIC_TIMEOUT=0
+[ext-reset] trigger_sysrq=1 init=/home/ubuntu/repos/veridian-os/target/ext-reset-initramfs/init output=target/linux-guest/ext-reset-initramfs.cpio
+ab9c53bd41968a5249854cb6c5c6830f3abd99ddd16998f38968b4c71077af9c  /home/ubuntu/repos/veridian-os/target/ext-reset-initramfs/init
+a1fe7b630bc902aac8f0571f3729d1888c03ee79d69f9ae9ee2d651bee7c4f12  target/linux-guest/ext-reset-initramfs.cpio
+20 blocks
+dev
+dev/console
+proc
+init

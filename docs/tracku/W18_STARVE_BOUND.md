@@ -36,7 +36,10 @@ indefinitely. The storm was real; it was simply recorded before
 the fix existed.
 
 The log's own census void proves the binary carried no w17 code:
-across 84k+ lines the counts of `w16 inject defer`,
+across the artifact's 39,719 lines (corr (w18-starve-bound):
+F-W18SB-REV-1 -- the figure previously cited here transposed the
+sibling w17-inject-starvation log's 84,141-line size) the counts
+of `w16 inject defer`,
 `w16 def`, `w17 demote`, `w17 relatch`, `w17 phantom`,
 `w17 tail dup`, `w17 tail drop`, `w17 starve drop`,
 `w17 pend queued`, `w17 pend keep` are ALL ZERO. On merged truth
@@ -76,9 +79,42 @@ by four cooperating pieces already on the merge target:
    promote ahead of a >=32 head, and every tail push dedupes /
    drops with census.
 
-The one residual refuse class is `>=32` over `>=32` -- an async
-commit yielding to a parked ext-int. That is the correct
-priority: exceptions must win, asyncs must wait.
+The residual refuse classes (corr (w18-starve-bound):
+F-W18SB-REV-2 -- the occupied pre-pass rejects more than the
+single class this paragraph used to name; vm.rs's
+`inject_demotable` comment enumerates them) are:
+
+- vector<32 over staged<32 -- an exception-class commit refused
+  behind a staged exception or NMI head (piece 2's own
+  vec=14-behind-NMI case);
+- >=32 over <32 -- an async commit refused behind a staged
+  exception/NMI head;
+- >=32 over >=32 -- an async commit refused behind a parked
+  ext-int head (the class this paragraph used to call the whole
+  residual);
+- the non-demotable pending-latch shapes -- any vector over a
+  `pv<32` latch, and `>=32` over `pv>=32` (a `pv<32` latch is
+  unreachable past the door, but the formula refuses it);
+- any commit over an SVM `V_IRQ` still armed -- SVM has no
+  demote path.
+
+Every staged-head refuse is bounded: the occupant's own re-park
+ages it and demotes it at `W17_STAGED_INJECT_MAX_PARK` (32), so
+the free window arrives in ~34 consume passes worst-case. The
+admit side is the correct priority: exceptions must win, asyncs
+must wait. The wait is NOT uniformly bounded, though (corr
+(w18-starve-bound): F-W18SB-REV-3 -- the deep-audit's proven
+F-DA-1 trace in `kernel/logs/deep-interrupt-audit/`'s
+DEEP-AUDIT-INTERRUPT-DELIVERY.md L133-163, pin
+`defect_da1_older_tail_cannot_starve_behind_new_commits` still
+expected-red on this tree): once an admitted `>=32` commit is
+queued in `staged_inject_tail`, the door never inspects the tail
+and `T[0]` promotion only fires when consume finds `head=None`,
+so fresh commits can out-compete an older tail element
+indefinitely. Exceptions never enter that tail -- the lane's
+exception-scoped invariant stands; the honest residual is
+bounded refusal at the door plus proven-unbounded starvation
+inside the tail channel.
 
 ## Occupancy probe (instrumented, reverted)
 
@@ -98,8 +134,13 @@ parked LVTT correctly refusing an async commit, not an exception
 starving. The same run shows the storm's exact shape closed:
 
 - `[HYP] w17 demote vec=0xec exc=0xe` (twice) -- a vec=14 reflect
-  commit demoted the parked 0xec head through the door-side arm,
-  carrying the exception code into the tail;
+  commit demoted the parked 0xec head through the door-side arm
+  (corr (w18-starve-bound): F-W18SB-REV-4 -- `exc=` prints the
+  COMMITTING vector, the print's args being `(staged, vector)`,
+  so `exc=0xe` is vector 14 itself; the tail element carries the
+  demoted head's own `staged_inject_code`, `None` for the
+  ext-int 0xec, while the committing exception's code rides the
+  new staged head's `staged_inject_code`);
 - `[HYP] w17 demote vec=0xec age=33` (periodic) -- the park bound
   frees the slot even without a competing commit;
 - 32 committed `w16 inj v=0xe` reflects; the guest ran past the
@@ -116,7 +157,10 @@ merged tree. The verdict is unqualified:
   reflect committed; `pf_exits=32` delivered end to end.
 - `[HYP] w17 demote vec=0xec exc=0xe` x2 (:25341, :25952) -- the
   exact storm shape, closed: a vec=14 reflect commit demoted the
-  parked 0xec head through the door-side arm, code into the tail.
+  parked 0xec head through the door-side arm (`exc=0xe` is the
+  committing vector; the demoted head's `staged_inject_code` --
+  `None` -- rides the tail element, and the commit's code lands
+  on the new staged head; corr (w18-starve-bound), F-W18SB-REV-4).
 - `[HYP] w17 demote vec=0xec age=33` x4 + `w17 tail dup` x2 --
   the park bound and dedupe exercised on schedule.
 - `interrupt inject slot occupied` x1 (:26931) -- the single
@@ -129,7 +173,8 @@ merged tree. The verdict is unqualified:
   far past the pre-fix death point at `0xffffffff822ac270`.
 - `w4 run done: exits=12291 guest_bytes=1577` + clean
   `SYS_PROCESS_EXIT` teardown -- the pre-fix run died at
-  exits=5095 inside the storm.
+  exits=5090 inside the storm (corr (w18-starve-bound):
+  F-W18SB-REV-1 -- the committed log's `w4 run done` at :39696).
 
 ## Honest notes
 
