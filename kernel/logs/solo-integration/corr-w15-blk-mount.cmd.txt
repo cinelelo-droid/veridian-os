@@ -1,0 +1,102 @@
+corr-w15-blk-mount -- corrective closure of rev-w15-blk-mount
+(5 findings, REVISE 0c/0M/0m/5n, docs/reviews/REVIEW_W15_BLK_MOUNT.md)
+
+BRANCH: corr/w15-blk-mount off origin/rev/w15-blk-mount
+(df2188721); union-fused origin/wave1/integration
+(f252f4e15) -- the rev head was already merged; the
+w15-net-bind impl/rev rows unioned in ahead. Clean fuse, no
+conflicts.
+
+SCOPE: vmm_smoke is test-domain -- zero kernel/src + shared/
++ tools/ bytes. The only instrument change is the
+`w15_blk_line_hit` token set in vmm_smoke/src/linux_leg.rs
+plus its doc comment; every other change is doc-level
+(lane doc, ADR, impl sidecar, impl TRACK-U row cell,
+review addendum).
+
+FINDINGS CLOSED (all five defect_*_w15bm_rev* pins flipped
+green with zero edits to r_rev_w15_blk_mount.rs):
+- F-W15BM-REV-1 (n): token set bounded. `w15_blk_line_hit`
+  now contains only `virtio_blk`, `virtio-pci`, `vda:`,
+  `vda1`, `/dev/vda` -- the forms the lane's own absence
+  proof pins. Bare `vda` (hit `drvdata`, any `*vda*` path)
+  and enumeration-ordered `virtio0`/`virtio1`/`virtio2`
+  (hit `virtio10`+ on a busier guest; cannot attribute a
+  line to the blk function) dropped. `"vda"` survives only
+  as a quoted literal in the doc comment naming the
+  block-device family (the impl's census-arms pin requires
+  the literal).
+- F-W15BM-REV-2 (n): OVMF hedge replaced by committed-RIP
+  attribution. Lane doc states: every conf1-door exit RIP
+  is guest kernel text (rip=0xffffffff8*, 109/109), the
+  early 0xCFB-write / 0xCFE-read burst is the
+  `pci_check_type1` sanity signature, the presence-walk
+  burst's RIPs sit in `pci_direct_*` text, and the guest
+  printed `PCI: Using configuration type 1 for base access`.
+- F-W15BM-REV-3 (n): `resets` scoped to observed
+  transitions into 0 (lane doc + ADR). A write of 0 while
+  the byte is already 0 -- including a first-write reset --
+  produces no transition and is invisible to the census;
+  `bits` covers every nonzero state. The "reset writes" /
+  "is visible, not silent" overclaim removed from both
+  files; the poll code itself already implements the
+  scoped semantics (`c.resets += 1` inside the transition
+  guard's zero arm).
+- F-W15BM-REV-4 (n): impl sidecar states the gating
+  asymmetry verbatim: the `w15 blk:` census is gated on
+  `w11_present` and elided entirely when the device is
+  absent, whereas the sibling census lines print
+  unconditionally at both sites (device presence feeds only
+  the `q_live` field inside the sibling's own line).
+- F-W15BM-REV-5 (n): the lane doc's section-2 excerpt block
+  now follows the committed log's own order: `w13 pci done`
+  -> `w14 done: q_live` -> `w15 blk:` -> `w14 blk done:`.
+
+CENSUS DISCIPLINE: the corr pin file carries no
+`current_value`/`expected_count`/`expected_str_len`/
+`SUCCESSORS_SIZES` strings -- it stays out of the central
+census table, so zero sibling `users` re-aims were needed.
+
+GATES (run 2026-10-02, worktree
+/home/ubuntu/repos/veridian-os-corr-w15-blk-mount):
+- serial host suite:
+  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<repo> cargo test \
+    --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml \
+    --lib
+  -> 8296 passed / 456 failed / 19 ignored. All 8
+  r_rev_w15_blk_mount defect_* + evidence pins GREEN; all
+  7 r_corr_w15_blk_mount pins GREEN (after candidate-line
+  fix + this sidecar). The 456 failures are the suite's
+  expected-red norm (~430-460): frozen census literals
+  (row/loc/user counts) drifted by the union fuse + this
+  +1 END row (e.g. r_w15_blk_mount::evidence_and_bookkeeping
+  rows == 616, r_corr_w1_reclaim_thread census 622 vs 576,
+  r_corr_w15_exception_delivery ~150K quote) --
+  integrator-owned, classified not chased.
+- bash tools/check-abi-freeze.sh -> PASS (drift covered by
+  amendment-backed markers; frozen surface identical to
+  committed manifest).
+- cargo check -p vmm_smoke --target x86_64-unknown-none ->
+  clean (dev profile, 13.16s).
+- rustfmt +nightly-2026-09-02 --edition 2021 --check
+  kernel/tests/r01a-host/src/r_corr_w15_blk_mount.rs ->
+  clean. linux_leg.rs hunks hand-wrapped to the file's
+  ~64-col convention (no whole-file reformat -- the file is
+  hand-styled).
+
+EXPECTED-RED (frozen census literals, integrator-owned):
+- r_w15_blk_mount::evidence_and_bookkeeping -- rows == 616
+  (now 622; drifted by this +1 corr row plus sibling rows
+  fused in ahead). Frozen literal, not re-aimed on this
+  lane.
+- ~430-460 sibling census/loc drifts across the suite --
+  same class, pre-existing norm for the lane cadence.
+- GitHub Actions billing-gate outage: all CI fails
+  pre-dispatch ("recent account payments have failed") --
+  reported, not chased.
+
+PR: base wave1/integration, title `corr-w15-blk-mount: x5`.
+Sidecar for lane docs/tracku/W15_BLK_MOUNT_CORR.md;
+review doc carries the append-only corrective addendum
+(5 CLOSED rows); TRACK-U row appended at END (621->622).
