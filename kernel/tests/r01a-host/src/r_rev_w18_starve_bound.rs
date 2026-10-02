@@ -566,13 +566,11 @@ mod tests {
         // (doc + pin + lib.rs/gitignore/TRACK-U/sidecar admits). The
         // original `9efd6aeb0..HEAD` span collapsed post-merge -- later
         // merges' production bytes (w17-userspace-bind's acpi.rs DSDT)
-        // enter the delta. Both directions verified review-only.
+        // enter the delta. Re-aim 2: direction (a) diffs the working
+        // tree against HEAD only -- pinning an old commit dies on every
+        // later merge that adds tools/ files (ext-reset-correctness).
         for args in [
-            vec![
-                "diff",
-                "--name-only",
-                "f4cf7477881c7d8341bfb42a8699aac19b75992c",
-            ],
+            vec!["diff", "--name-only", "HEAD"],
             vec![
                 "diff",
                 "--name-only",
