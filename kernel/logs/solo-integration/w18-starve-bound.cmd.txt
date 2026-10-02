@@ -61,8 +61,12 @@ MERGED-TRUTH VERIFICATION (no kernel change needed)
     commit past a >=32 latch.
   * staged<32 exception head: cannot exist -- ty=3 arms
     unconditionally at intr-info, never parks.
-  The only remaining refuse class is >=32-over->=32 (async
-  yielding to parked ext-int) -- the correct priority.
+  Residual refuse classes (corr (w18-starve-bound):
+  F-W18SB-REV-2 -- the single-class line here undercounted):
+  <32-over-staged<32, >=32-over-staged<32, >=32-over-staged>=32
+  (async yielding to parked ext-int), plus the non-demotable
+  pending-latch shapes and SVM V_IRQ; every staged-head refuse
+  stays bounded by the occupant's own park bound.
 
 PROBE (instrumented occupancy dump, reverted before commit)
   One refuse-site dump inside `vm_inject_interrupt`'s occupied
@@ -72,13 +76,17 @@ PROBE (instrumented occupancy dump, reverted before commit)
     [HYP] w18 occ vcpu staged=Some(236) age=6 code=None
           taillen=0 tail0=None rexc=None
   -- vec=0x30 correctly refused behind a mid-cycle parked 0xec;
-  the only refuse class left. probe log retained as evidence.
+  one legit refuse shape of the residual classes enumerated
+  above. probe log retained as evidence.
 
 EVIDENCE -- canonical log (unmodified merged tree)
   kernel/logs/w18-starve-bound/carrier-release.host-smp1-m768.log
   * `[HYP] w17 demote vec=0xec exc=0xe` x2 (:25341, :25952) --
     the storm's exact shape closed: vec=14 commit demotes the
-    parked 0xec, code into the tail.
+    parked 0xec (exc=0xe is the committing vector; the demoted
+    head's staged_inject_code -- None -- rides the tail element,
+    the commit's code lands on the new staged head; corr
+    (w18-starve-bound), F-W18SB-REV-4).
   * `[HYP] w17 demote vec=0xec age=33` x4; `w17 tail dup` x2.
   * `w16 inj v=0xe` x32, `w16 ref v=0xe` x0, `pf_exits=32` --
     every reflect committed and delivered.
@@ -88,8 +96,9 @@ EVIDENCE -- canonical log (unmodified merged tree)
   * `w15 done: kernel_hi=1 user_exits=68 init_exits=68
     first_rip=0x401780 @exit=3989` -- ring-3 userspace reached.
   * `w4 run done: exits=12291 guest_bytes=1577` + clean
-    `SYS_PROCESS_EXIT` teardown (pre-fix: exits=5095 dead in
-    storm).
+    `SYS_PROCESS_EXIT` teardown (pre-fix: exits=5090 dead in
+    storm; corr (w18-starve-bound): F-W18SB-REV-1 -- the
+    committed log's `w4 run done` at :39696).
 
 GATES
   cd /tmp && RUST_MIN_STACK=16777216
@@ -126,3 +135,29 @@ FOLLOW-UP BOUND (named, not chased here)
   class (guest idle cadence: HLT + WRMSR 0x6e0 at
   rip=0xffffffff8107db78 / HLT at 0xffffffff819d2a1e) already
   owned by that lane, not inject starvation.
+
+CORRECTIONS (corr-w18-starve-bound; review
+  kernel/logs/rev-w18-starve-bound/REVIEW-W18-STARVE-BOUND.md,
+  REVISE 0c/0M/4m/0n; corr sidecar
+  kernel/logs/solo-integration/corr-w18-starve-bound.cmd.txt)
+  * F-W18SB-REV-1 (m): the pre-fix exits figure above now reads
+    the committed log's :39696 value; the census-void line count
+    in the doc reads the artifact's 39,719 lines, and the lib.rs
+    END comment's stale line-count figure is corrected. The
+    merge-commit message's stale figure stands as history.
+  * F-W18SB-REV-2 (m): the residual refuse enumeration above is
+    the complete list the occupied pre-pass rejects (the
+    corrected doc paragraph names every class).
+  * F-W18SB-REV-3 (m): the residual boundary now names F-DA-1 --
+    the deep-audit's proven unbounded starvation of an admitted
+    >=32 commit inside staged_inject_tail (door never inspects
+    T, promotion only on head=None); pin
+    defect_da1_older_tail_cannot_starve_behind_new_commits stays
+    expected-red on this tree, and the corrected doc bounds the
+    async class honestly.
+  * F-W18SB-REV-4 (m): the demote print's exc= field is the
+    COMMITTING vector (args (staged, vector)); the tail element
+    carries the demoted head's staged_inject_code (None for
+    0xec), and the commit's code rides the new staged head's
+    staged_inject_code -- the doc's closing narrative now says
+    so.

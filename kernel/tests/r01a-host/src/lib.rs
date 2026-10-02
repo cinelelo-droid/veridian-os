@@ -11654,6 +11654,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w16_pf_delivery", /* Re-aim (corr-w16-pf-delivery): corr pin mod admitted sorted */
         "r_corr_w17_clean_reboot", /* Re-aim (corr-w17-clean-reboot): corr pin mod admitted sorted */
         "r_corr_w17_producer_absence", /* Re-aim (corr-w17-producer-absence): corr pin mod admitted sorted */
+        "r_corr_w18_starve_bound", /* Re-aim (corr-w18-starve-bound): corr pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
         "r_corr_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): corr pin mod admitted sorted */
@@ -12522,6 +12523,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w16-pf-delivery |", /* Re-aim (corr-w16-pf-delivery): corr ledger row admitted sorted */
         "| corr-w17-clean-reboot |", /* Re-aim (corr-w17-clean-reboot): corr ledger row admitted sorted */
         "| corr-w17-producer-absence |", /* Re-aim (corr-w17-producer-absence): corr ledger row admitted sorted */
+        "| corr-w18-starve-bound |", /* Re-aim (corr-w18-starve-bound): corr ledger row admitted sorted */
         "| corr-w2-choreo-pool-headroom |", /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */ /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */
         "| corr-w2-i3b-kvm-intel |", /* Re-aim (corr-w2-i3b-kvm-intel): corr ledger row admitted sorted */
         // Re-aim (corr-w2-sharedframe-d1): this lane's ledger row admitted sorted.
@@ -18252,13 +18254,16 @@ pub mod r_deep_interrupt_audit;
 // parked vec=0xec) is a PRE-MERGE artifact -- the log's kernel
 // predates the w17-inject-starvation impl 794f28019
 // (merge-base --is-ancestor = false; the log's census void -- zero
-// w17/w16-defer prints in 84k+ lines -- proves the binary had no
-// such code). Merged-truth verification, zero production bytes:
-// the door demotable admit stages vec<32 past staged>=32 on both
-// levels, W17_STAGED_INJECT_MAX_PARK=32 bounds every re-park, and
-// the probe occupancy dump caught only the correct >=32-over->=32
-// refuse class. Canonical carrier reaches userspace with the
-// starve bound silent. Pin file
+// w17/w16-defer prints across the artifact's 39,719 lines --
+// proves the binary had no such code). Merged-truth verification,
+// zero production bytes: the door demotable admit stages vec<32
+// past staged>=32 on both levels, W17_STAGED_INJECT_MAX_PARK=32
+// bounds every re-park, and the probe occupancy dump caught a
+// legit >=32-over->=32 refuse shape (one of the several residual
+// classes -- corr (w18-starve-bound): F-W18SB-REV-1/2 corrected
+// the stale line-count figure and the single-class claim here).
+// Canonical carrier reaches userspace with the starve bound
+// silent. Pin file
 // kernel/tests/r01a-host/src/r_w18_starve_bound.rs; lane doc
 // docs/tracku/W18_STARVE_BOUND.md; sidecar
 // kernel/logs/solo-integration/w18-starve-bound.cmd.txt.
@@ -18340,3 +18345,28 @@ pub mod r_rev_w18_starve_bound;
 // ext-reset-correctness: reset epoch architectural fork and carrier.
 // Decl at END -- every prior END-reaching reader carries the successor_admits hatch.
 pub mod r_ext_reset_correctness;
+// `r_corr_w18_starve_bound` -- lane corr-w18-starve-bound:
+// corrective leg closing all four findings of
+// rev-w18-starve-bound (verdict REVISE 0c/0M/4m/0n) on the
+// w18-starve-bound inject-occupied boundary documentation.
+// Zero kernel/src/vmm_smoke/src/shared bytes -- every finding
+// was text drift, the mechanism already sound. F-1 census
+// literals corrected to the artifact's own 39,719 lines and
+// exits=5090 (:39696) across doc/TRACK-U row/lib.rs comment/
+// sidecar; F-2 residual refuse boundary now enumerates every
+// occupied pre-pass class (<32-over-<32, >=32-over-<32,
+// >=32-over->=32, pending-latch shapes, SVM V_IRQ); F-3 names
+// F-DA-1's proven unbounded staged_inject_tail starvation
+// (defect_da1 stays expected-red); F-4 reads the demote
+// print's exc= as the committing vector with the demoted
+// head's staged_inject_code riding the tail. All four
+// defect_m_w18sb_rev* pins flip green; corr doc
+// docs/tracku/W18_STARVE_BOUND_CORR.md; review doc carries
+// the append-only corrective addendum. Pin file
+// kernel/tests/r01a-host/src/r_corr_w18_starve_bound.rs;
+// sidecar
+// kernel/logs/solo-integration/corr-w18-starve-bound.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w18-starve-bound):
+// this lane's END decl */
+pub mod r_corr_w18_starve_bound;

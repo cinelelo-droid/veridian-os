@@ -1,0 +1,137 @@
+TIMESTAMP: 2026-10-02 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os
+           (corr head branched off origin/wave1/integration
+           tip ab4bb929c -- over the rev-w18-starve-bound
+           merge, so the defect pins ride this tree)
+BASE:      wave1/integration @ab4bb929c (the review
+           examined the feat/w18-starve-bound merge
+           9efd6aeb0e59bceeb9151789a37687dc519f747b)
+BRANCH:    corr/w18-starve-bound (lane corr-w18-starve-bound)
+COMMITS:   (see git log corr/w18-starve-bound)
+PR:        base wave1/integration, title
+           `corr-w18-starve-bound: x4`
+VERDICT:   CLOSED -- all 4 findings of rev-w18-starve-bound
+           (kernel/logs/rev-w18-starve-bound/
+           REVIEW-W18-STARVE-BOUND.md, REVISE 0c/0M/4m/0n)
+           closed; the four `defect_m_w18sb_rev*` pins
+           (rev1..rev4) flip green with zero edits to
+           kernel/tests/r01a-host/src/r_rev_w18_starve_bound.rs
+           and zero edits to the review doc's findings
+           (append-only corrective addendum: 4 CLOSED rows).
+           ZERO kernel/src/vmm_smoke/src/shared bytes -- a
+           doc/sidecar/row honesty correction only; the
+           mechanical truth was already sound.
+
+SCOPE
+ - docs/tracku/W18_STARVE_BOUND.md:
+   * F-1: "across 84k+ lines" -> the artifact's own 39,719
+     lines (the figure previously cited transposed the
+     sibling w17-inject-starvation log's 84,141-line size);
+     "exits=5095" -> exits=5090 matching the committed log's
+     `w4 run done` at :39696. Both edits `corr
+     (w18-starve-bound):`-marked.
+   * F-2: the single-class residual paragraph replaced with
+     the complete occupied pre-pass enumeration -- vector<32
+     over staged<32, >=32 over <32, >=32 over >=32, the
+     non-demotable pending-latch shapes, and SVM `V_IRQ`
+     (the `inject_demotable` comment's own list).
+   * F-3: a new disclosure paragraph names F-DA-1's proven
+     unbounded `staged_inject_tail` starvation of an admitted
+     >=32 commit (deep-interrupt-audit doc L133-163;
+     `defect_da1_older_tail_cannot_starve_behind_new_commits`
+     stays expected-red on this tree).
+   * F-4: the `w17 demote` narrative corrected -- `exc=`
+     prints the COMMITTING vector (print args
+     `(staged, vector)`); the tail element carries the
+     demoted head's `staged_inject_code` (None for 0xec);
+     the commit's code rides the NEW staged head.
+ - TRACK-U-NATIVE-USERLAND.md `| w18-starve-bound |` row:
+   same F-1 (exits=5090) + F-2 (full enumeration incl.
+   F-DA-1 tail disclosure) cell corrections, corr-marked.
+ - kernel/tests/r01a-host/src/lib.rs END comment block for
+   r_w18_starve_bound: "84k+ lines" -> 39,719 and the
+   "only ... refuse class" phrasing corrected, corr-marked.
+ - kernel/logs/solo-integration/w18-starve-bound.cmd.txt:
+   sidecar "only refuse class" lines replaced with the
+   full enumeration, exits=5095 -> 5090 with the :39696
+   cite, the demote exc= narrative corrected, and a
+   CORRECTIONS section covering all four findings.
+ - kernel/tests/r01a-host/src/r_w18_starve_bound.rs: 4
+   comment re-aims tagged
+   `/* Re-aim (corr-w18-starve-bound): F-W18SB-REV-N ... */`
+   (doc "84k+ lines" -> 39,719; "only remaining refuse
+   class" phrasing x2; the exc=-into-tail misread). Assert
+   logic untouched -- all 7 impl pins stay green.
+ - kernel/logs/rev-w18-starve-bound/
+   REVIEW-W18-STARVE-BOUND.md: append-only "## Corrective
+   addendum (corr-w18-starve-bound)" (intro + 4-row
+   CLOSED table + defect-pins paragraph).
+ - docs/tracku/W18_STARVE_BOUND_CORR.md: the lane's
+   finding->fix map.
+ - kernel/tests/r01a-host/src/r_corr_w18_starve_bound.rs
+   (new): 6 pins -- census literals re-derived from the
+   committed log, refuse enumeration re-derived from the
+   door pre-pass + demotable formulas, F-DA-1 residual
+   checked against the live audit doc + defect pin +
+   door-reads-tail comment, demote exc= arg order +
+   tail/new-head code slots re-derived on both commit
+   arms, defect-pins-verbatim + addendum CLOSED count,
+   bookkeeping + US-ASCII.
+ - TRACK-U-NATIVE-USERLAND.md: +1 END row
+   `| corr-w18-starve-bound |`.
+ - lib.rs x3 admits: sorted MODS insert after
+   `r_corr_w17_producer_absence`, sorted ROWS insert after
+   `| corr-w17-producer-absence |`, END decl append.
+
+EXPECTED-RED (drift classes, not regressions):
+ - r_deep_interrupt_audit::tests::
+   defect_da1_older_tail_cannot_starve_behind_new_commits
+   -- asserts the UN-fixed tail promotion (an admitted
+   >=32 commit starves inside staged_inject_tail). Red BY
+   DESIGN on this tree; F-3 names it on the residual
+   boundary rather than fixing it (not this lane's scope).
+ - TRACK-U `| ` row census drift (rows now 659): sibling
+   pins whose stale literal row-count cells absorb this
+   lane's END row + MODS/ROWS/END-decl growth --
+   integrator-owned recount class.
+ - host-suite repo norm: ~430 pins red repo-wide at this
+   head (pre-existing class -- sibling census/literal
+   drift, review-side rederived-absence pins flipped by
+   landed corrs, chronic reds; none of this lane's pins
+   adds to it beyond the classes above).
+
+GATES
+ - cd /tmp && RUST_MIN_STACK=16777216
+   R01A_HOST_REPO_ROOT=<repo> cargo test --manifest-path
+   <repo>/kernel/tests/r01a-host/Cargo.toml --lib
+   -> 8634 passed; 435 failed; 19 ignored (EXPECTED-RED
+   above; all 4 defect_m_w18sb_rev* pins ok, all 12
+   r_rev_w18_starve_bound pins ok, all 7
+   r_w18_starve_bound impl pins ok, 6/6
+   r_corr_w18_starve_bound pins ok once this sidecar
+   exists -- corr_bookkeeping asserts it).
+ - bash tools/check-abi-freeze.sh ->
+   `PASS (bound proof @ c6a079d557d3) (amendment-backed
+   drift): 18 drifted row(s) covered by 2 new marker(s)`
+   `PASS: no manifest-touching commits since latest gated
+   manifest commit c6a079d557d3 -- provenance walk empty`
+   `PASS: frozen surface identical to committed manifest
+   (regen provenance verified)` (zero kernel/src bytes on
+   this lane).
+ - cargo check -p vmm_smoke --target x86_64-unknown-none
+   -> `Finished `dev` profile [unoptimized + debuginfo]
+   target(s) in 15.89s` (clean).
+ - rustfmt +nightly-2026-09-02 --edition 2021 on
+   kernel/tests/r01a-host/src/r_corr_w18_starve_bound.rs
+   -> clean (own file only; never `cargo fmt`).
+
+CORRECTIONS (corr-w18-starve-bound; F-W18SB-REV-N -> fix):
+ - F-1 -> 39,719 lines + exits=5090 (:39696) everywhere the
+   lane's artifacts propagate the census literals.
+ - F-2 -> complete residual refuse enumeration on the doc,
+   the TRACK-U row, and this sidecar.
+ - F-3 -> F-DA-1 + staged_inject_tail + defect_da1 pin named
+   on the residual boundary.
+ - F-4 -> demote print exc= = committing vector; demoted
+   head's staged_inject_code rides the tail; commit's code
+   rides the new staged head.
