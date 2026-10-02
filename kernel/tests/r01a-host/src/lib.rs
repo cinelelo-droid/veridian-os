@@ -11551,6 +11551,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_merge16_w1", /* Re-aim (audit-merge-16-w1): this lane's mod admitted sorted */
         "r_audit_merge17_w1", /* Re-aim (audit-merge-17-w1): this lane's mod admitted sorted */
         "r_audit_merge18", /* Re-aim (audit-merge-18): this lane's pin mod admitted sorted */
+        "r_audit_merge19", /* Re-aim (audit-merge-19): this lane's pin mod admitted sorted */
         "r_audit_pmint", /* Re-aim (audit-pm-internals): this lane's mod admitted sorted */
         "r_audit_registry2", /* Re-aim (audit-registry-2): this lane's mod admitted sorted */
         "r_audit_shellsurf", /* Re-aim (audit-shell-surface): this lane's mod admitted sorted */
@@ -12442,6 +12443,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-merge-16-w1 |", /* Re-aim (audit-merge-16-w1): this lane's row admitted sorted */
         "| audit-merge-17-w1 |", /* Re-aim (audit-merge-17-w1): this lane's row admitted sorted */
         "| audit-merge-18 |", /* Re-aim (audit-merge-18): this lane's ledger row admitted sorted */
+        "| audit-merge-19 |", /* Re-aim (audit-merge-19): this lane's ledger row admitted sorted */
         "| audit-mm-1 |",
         "| audit-pci-1 |",
         "| audit-pm-internals |", /* Re-aim (audit-pm-internals): this lane's ledger row admitted sorted */
@@ -18250,7 +18252,8 @@ pub mod r_rev_w17_cfg_decode_garbage;
 // Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* Re-aim (rev-w17-clean-reboot):
 // this lane's END decl */
-pub mod r_rev_w17_clean_reboot;
+pub mod r_rev_w17_clean_reboot; /* heal (audit-19): separator union-dropped at 29173d78c */
+
 // deep-interrupt-audit: merged interrupt delivery, audit-only.
 // Decl at END -- every prior END-reaching reader carries the successor_admits hatch.
 pub mod r_deep_interrupt_audit;
@@ -18274,7 +18277,8 @@ pub mod r_deep_interrupt_audit;
 // docs/tracku/W18_STARVE_BOUND.md; sidecar
 // kernel/logs/solo-integration/w18-starve-bound.cmd.txt.
 // successor_admits hatch. /* Re-aim (w18-starve-bound):
-pub mod r_w18_starve_bound;
+pub mod r_w18_starve_bound; /* heal (audit-19): separator union-dropped at 29173d78c */
+
 // `r_audit_merge18` -- lane audit-merge-18: the first-parent
 // merge-fidelity audit over 00321abc6..11f4f700c (7 merges + 2 heal
 // commits; covers the post-audit-17 stragglers 794a0ecaa + 7618c9ba7
@@ -18285,8 +18289,10 @@ pub mod r_w18_starve_bound;
 // in-lane). Report docs/audits/AUDIT-MERGE-18.md; pin
 // kernel/tests/r01a-host/src/r_audit_merge18.rs; sidecar
 // kernel/logs/solo-integration/audit-merge-18.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* Re-aim (audit-merge-18):
-pub mod r_audit_merge18;
+// this lane's END decl */
+pub mod r_audit_merge18; /* heal (audit-19): Decl-at-END comment pair union-dropped at 29173d78c */
 // `r_w17_userspace_bind` -- lane w17-userspace-bind: the
 // userspace-side virtio driver-bind probe. DSDT grows a real
 // Device(PCI0) root bridge (F-W17UB-1) and the LAPIC inject
@@ -18346,7 +18352,8 @@ pub mod r_corr_w17_clean_reboot;
 // sidecar kernel/logs/solo-integration/rev-w18-starve-bound.cmd.txt.
 // successor_admits hatch. /* Re-aim (rev-w18-starve-bound):
 // review pin decl at END */
-pub mod r_rev_w18_starve_bound;
+pub mod r_rev_w18_starve_bound; /* heal (audit-19): separator union-dropped at f445de3f9 */
+
 // ext-reset-correctness: reset epoch architectural fork and carrier.
 // Decl at END -- every prior END-reaching reader carries the successor_admits hatch.
 pub mod r_ext_reset_correctness;
@@ -18371,8 +18378,10 @@ pub mod r_ext_reset_correctness;
 // kernel/tests/r01a-host/src/r_corr_w18_starve_bound.rs;
 // sidecar
 // kernel/logs/solo-integration/corr-w18-starve-bound.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* Re-aim (corr-w18-starve-bound):
-pub mod r_corr_w18_starve_bound;
+// this lane's END decl */
+pub mod r_corr_w18_starve_bound; /* heal (audit-19): Decl-at-END comment pair union-dropped at f445de3f9 */
 // `r_rev_w17_userspace_bind` -- lane rev-w17-userspace-bind:
 // the hostile independent review of w17-userspace-bind
 // (PR #242). Verdict SOUND -- 0c/0M/0m/3n: the DSDT
@@ -18391,8 +18400,9 @@ pub mod r_corr_w18_starve_bound;
 // REVIEW-W17-USERSPACE-BIND.md; pin file
 // kernel/tests/r01a-host/src/r_rev_w17_userspace_bind.rs;
 // kernel/logs/solo-integration/rev-w17-userspace-bind.cmd.txt.
+// Decl at END -- the successor_admits hatch. /* Re-aim
 // (rev-w17-userspace-bind): this lane's END decl */
-pub mod r_rev_w17_userspace_bind;
+pub mod r_rev_w17_userspace_bind; /* heal (audit-19): Decl-at-END opener union-dropped at 4652a1706 */
 // `r_w18_syscall_census` -- lane w18-syscall-census: the guest
 // userspace syscall census e2e. A guest SYSCALL never VM-exits,
 // so the leg reads the running task's stack-top pt_regs at every
@@ -18405,8 +18415,10 @@ pub mod r_rev_w17_userspace_bind;
 // kernel/tests/r01a-host/src/r_w18_syscall_census.rs; lane doc
 // docs/tracku/W18_SYSCALL_CENSUS.md; sidecar
 // kernel/logs/solo-integration/w18-syscall-census.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* Re-aim (w18-syscall-census):
-pub mod r_w18_syscall_census;
+// this lane's END decl */
+pub mod r_w18_syscall_census; /* heal (audit-19): Decl-at-END comment pair union-dropped at 4652a1706 */
 
 // `r_corr_deep_audit` -- lane corr-deep-audit: the corrective
 // lane closing the tail-shape cluster of the
@@ -18442,3 +18454,25 @@ pub mod r_w18_syscall_census;
 // successor_admits hatch. /* Re-aim (corr-deep-audit):
 // this lane's END decl */
 pub mod r_corr_deep_audit;
+
+// `r_audit_merge19` -- lane audit-merge-19: the first-parent
+// merge-fidelity audit over `11f4f700c..013e2f52d` -- the
+// integrator window since audit-merge-18's coverage tip: 11
+// merges + 2 heal commits + 2 fast-forward lane landings (the
+// ext-reset and corr-deep-audit self-fusion landings re-chain
+// six merges into second-parent ancestry of the tip). Verdict
+// 0c/0M/0m/6n -- the first fully marker-free window in three
+// audits; the END-decl comment-template drop class recurred at
+// three END-admit merges (10 comment/blank lines across 4 decl
+// blocks, all healed in-lane and heal-marked on the decl lines);
+// both integrator heals re-derived honest; both contested
+// semantic
+// unions (linux_leg @4652a1706, kernel/src corr sites
+// @e742c2b14) verified live both directions. Report
+// docs/audits/AUDIT-MERGE-19.md; pin
+// kernel/tests/r01a-host/src/r_audit_merge19.rs; sidecar
+// kernel/logs/solo-integration/audit-merge-19.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (audit-merge-19):
+// this lane's END decl */
+pub mod r_audit_merge19;
