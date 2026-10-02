@@ -103,6 +103,12 @@ GATES
   rustfmt +nightly-2026-09-02 --edition 2021 on touched files.
 
 EXPECTED-RED (enumerated, not chased -- integrator-owned drift)
+  * r_rev_w16_unsafe_docs::tests::bookkeeping -- the review lane's
+    frozen "no docs/tracku byte touched in mb..HEAD" assert goes
+    red on any feature branch whose required deliverable is a lane
+    doc; trips on docs/tracku/W18_STARVE_BOUND.md verbatim. The
+    ONLY net-new red vs base (base 417 / head 418; own pins 7/7
+    green, all other failures identical).
   * Sibling pins that literal-count lines/cells in files this
     lane did not touch keep their pre-existing drift (same class
     every lane records: census/TRACK-U row-count recounts,
