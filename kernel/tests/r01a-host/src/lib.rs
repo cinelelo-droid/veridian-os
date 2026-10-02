@@ -11890,6 +11890,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w14_userfault_thread7", /* Re-aim (rev-w14-userfault-thread7): review pin mod admitted sorted */
         "r_rev_w14_virtio_blk_e2e", /* Re-aim (rev-w14-virtio-blk-e2e): review pin mod admitted sorted */
         "r_rev_w14_virtio_msix", /* Re-aim (rev-w14-virtio-msix): review pin mod admitted sorted */
+        "r_rev_w15_exception_delivery", /* Re-aim (rev-w15-exception-delivery): review pin mod admitted sorted */
         "r_rev_w15_halt_wake", /* Re-aim (rev-w15-halt-wake): review pin mod admitted sorted */
         "r_rev_w15_init_runs", /* Re-aim (rev-w15-init-runs): review pin mod admitted sorted */
         "r_rev_w15_syscall_delivery", /* Re-aim (rev-w15-syscall-delivery): review pin mod admitted sorted */
@@ -12785,6 +12786,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w15-syscall-delivery |", /* Re-aim (w15-syscall-delivery): this lane's ledger row admitted sorted */
         "| w15-syscall-delivery-rev |", /* Re-aim (rev-w15-syscall-delivery): review ledger row admitted sorted */
         "| w15-exception-delivery |", /* Re-aim (w15-exception-delivery): this lane's ledger row admitted sorted */
+        "| w15-exception-delivery-rev |", /* Re-aim (rev-w15-exception-delivery): review ledger row admitted after the impl row (pair adjacency -- the impl row itself was appended after `| w15-initramfs-console |`; F-W15ED-REV-6 names the sort) */
         "| w14-virtio-msix |", /* Re-aim (w14-virtio-msix): lane ledger row admitted sorted */
         "| w14-virtio-msix-rev |", /* Re-aim (rev-w14-virtio-msix): review ledger row admitted sorted */
         "| w14-virtio-blk-e2e |", /* Re-aim (w14-virtio-blk-e2e): lane ledger row admitted sorted */
@@ -17242,3 +17244,43 @@ pub mod r_rev_w15_syscall_delivery;
 // END-reaching reader carries the successor_admits hatch.
 // /* Re-aim (w15-exception-delivery): this lane's END decl */
 pub mod r_w15_exception_delivery;
+
+
+// `r_rev_w15_exception_delivery` -- lane rev-w15-exception-delivery:
+// the hostile independent review of `w15-exception-delivery` (PR
+// #202, impl `807353852` + fuse `0d02a7628`, reviewed at the fused
+// head `1b29c8c80` already carrying wave tip `892c9e006` -- fuse
+// no-op; read-only on production + lane files). Verdict **REVISE --
+// 0c/0M/2m/4n**: the LAPIC-door mechanism re-derives SOUND -- the
+// 64-slot `GpaMap.recs` overflow re-derived from the committed
+// log's own zero-fill census (124 record pushes vs 64 slots), the
+// authored-first push order verified side-effect-free, the run8
+// bound ledger verbatim (stub read=4096 nz=7, lvtt=0x400ec,
+// svr=0x1ff, all-zero pit/hpet/rtc, ioapic delivered=1 rte2=0x20),
+// five TSC-deadline arms all fired + injected, the MADT type-0
+// record with the guest's own x2apic-fallback print, the #DF
+// frontier honestly carried (exc_lines=0 -- delivery still
+// unexercised), the canonical log committed + sha256-paired, zero
+// kernel/src + shared + tools bytes. F-W15ED-REV-1 (m): the
+// silent-drop class stays armed -- `recs` is still a bare 64
+// literal and `push` still drops with no counter/print; kernel +
+// initrd records still drop at this guest's own 256 MiB plan.
+// F-W15ED-REV-2 (m): the wave1 tip carried committed conflict
+// markers in linux_leg.rs (merge ab436d34f -- unparseable base);
+// the fuse healed it correctly (both `w15 done:` censuses unioned)
+// but the damage is disclosed nowhere. F-3 (n): bound-narrative
+// numbers wrong or unre-derivable ("~150 K zero pages" vs the
+// log's own 61,532; "768 MiB guest" vs the plan's 256 MiB;
+// "33,856 exits" vs committed 34,113; io_serial/pv_native_safe_halt
+// symbol attributions with no committed evidence). F-4 (n): nine
+// `No irq handler for 0.48` deliveries invisible to the census.
+// F-5 (n): "not a model miss" asserts the census's negative space
+// (the evidence supports "no armed producer missed", not the
+// absolute). F-6 (n): the impl's ROWS admit is appended, not
+// sorted, contra the sidecar's "sorted" claim. Review doc
+// docs/reviews/REVIEW_W15_EXCEPTION_DELIVERY.md; sidecar
+// kernel/logs/solo-integration/rev-w15-exception-delivery.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w15-exception-delivery):
+// this lane's END decl */
+pub mod r_rev_w15_exception_delivery;
