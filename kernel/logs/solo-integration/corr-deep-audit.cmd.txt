@@ -90,3 +90,30 @@ EXPECTED-RED (classified, not chased)
    intentionally restructured (e.g. any pin counting the old
    demote push shape) -- reviewed drift, each re-aimed only
    where a sibling impl pin allows the tag.
+
+POST-MERGE (origin/wave1/integration @4652a1706 merged in,
+merge commit e742c2b14; conflicts resolved as END-admit
+unions -- TRACK-U row kept at END after the five incoming
+lane rows, lib.rs END decl block kept at END after the five
+incoming decls, .gitignore union of negations)
+ - Re-verified on the merged tree: serial suite 8661 passed /
+   438 failed / 19 ignored; all 8 corr pins green; defect
+   pins exactly da1+da2+da5 green, da3/da4/da6 red.
+ - New-failure set vs 431-failure base (7 pins, each
+   integrator-owned expected-red, not merge breakage):
+   * r_rev_w15_blk_mount / r_rev_w15_exception_delivery /
+     r_rev_w15_init_runs / r_rev_w15_net_bind /
+     r_rev_w16_nohz_broadcast `zero_production_bytes*` (x5):
+     assert `git diff merge-base..HEAD -- kernel/src` empty --
+     red by design on any lane carrying production bytes.
+   * r_ext_reset_correctness
+     `reset_projection_preserves_the_existing_graph_invariants`:
+     verbatim pre-fix closure literal `3518 canonical states;
+     851248 transitions`; the rotate path removes the livelock
+     equivalence classes (post-fix closure 3317/808744, still
+     tails 0..4 / 8 cells; the pin's own probe then reports
+     seven original scenarios green). Verbatim-literal drift.
+   * r_rev_w16_unsafe_docs `bookkeeping`: reviewed-lane-byte
+     guard trips on this lane's own new file
+     docs/tracku/CORR_DEEP_AUDIT.md -- red on any lane adding
+     ledger docs.
