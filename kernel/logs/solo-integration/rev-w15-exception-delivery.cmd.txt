@@ -1,0 +1,122 @@
+TIMESTAMP: 2026-10-02T00Z (UTC)
+RUNNER:    devin session devin-1e726bf80837482ba7523198f888fe99
+           (worktree lane of parent devin-d5e58cd3fe8b41a79e2534f1d62100d3)
+BASE:      wave1/integration @ 892c9e006 (impl PR #202 head
+           807353852 + fuse 0d02a7628 = lane tip 1b29c8c80; tip
+           already an ancestor -- fuse no-op)
+BRANCH:    rev/w15-exception-delivery (impl+fuse head 1b29c8c80;
+           this lane adds review files only)
+COMMITS:   this lane adds: docs/reviews/REVIEW_W15_EXCEPTION_DELIVERY.md,
+           kernel/tests/r01a-host/src/r_rev_w15_exception_delivery.rs,
+           kernel/logs/solo-integration/rev-w15-exception-delivery.cmd.txt;
+           lib.rs END decl + sorted MODS admit + pair-adjacent ROWS admit;
+           TRACK-U END row | w15-exception-delivery-rev | (612 -> 613).
+           Zero kernel/src + shared/ + vmm_smoke bytes; read-only on
+           production + lane files.
+VERDICT:   REVISE - 0c/0M/2m/4n (F-W15ED-REV-1..6)
+SCOPE:     hostile, read-only; every PR-202 claim re-derived from
+           committed artifacts: the GpaMap.recs 64-slot overflow
+           arithmetic off the log's own census lines (record pushes
+           counted, not page totals), the push() silent-drop path,
+           the authored-first reorder verified sufficient + side-
+           effect-free (GPA carve-outs, append-order range find,
+           zero-legs-first sibling pin absent), run7->run8 stub
+           door delta re-derived (0/0 -> 4096/7 + word values),
+           LVTT/SVR latencies vs guest writes, 5 TSC-deadline arms
+           + injects paired per-exit, MADT type-0 record + guest
+           fallback prints, #DF frontier exc_lines=0, pid1-probe
+           honesty, park narrative checked, canonical-log
+           sha256/gitignore/line-count, zero production bytes via
+           merge-base diff, base-tip conflict-marker damage +
+           union-heal verification, census-literal drift classes.
+
+EVIDENCE   kernel/logs/w15-exception-delivery/carrier-release.
+           host-smp1-m768.log committed (182,678 lines, sha256
+           a4f27e425a8d1ee71653d0f943df43716e2d5de813c4a4e15fb5e12d
+           abc4bb6f pairs iter1_log_sha256 in the record);
+           `w4 plan: ram=0x10000000` (256 MiB guest) + `w4 guest
+           zeros=604 (+119x2MiB)` -> 124 record pushes vs 64 slots;
+           authored pushes at linux_leg.rs:2875-2879 (ZPAGE/
+           CMDLINE/GDT/ACPI/LAPIC_STUB), zero-leg pushes :2951/
+           :3018, kernel :3047, initrd :3063; `recs: [GpaRec; 64]`
+           :175; silent `push` :215-225 (no else); range find
+           :242/:312. Bound: `w15 stub read=4096 nz=7` (+0x80=0x10,
+           +0xf0=0x1ff, +0x300=0x88500, +0x320=0x400ec,
+           +0x350=0x700, +0x360=0x400, +0x370=0xfe); `lvtt=0x400ec
+           svr=0x1ff`; pit/hpet/rtc all-zero; `ioapic delivered=1
+           rte2=0x20 rte8=0x10000`; five `w8 msr w0x6e0` each
+           followed by `w10 inject vec=0xec exits=N ok=1`
+           (18046/18148/27165/27343/27484); `w4 run done:
+           exits=34113`; `w15 done: kernel_hi=1 user_exits=0
+           exc_lines=0`; guest `x2apic` fallback + `APIC ...
+           00004A`; nine `No irq handler for 0.48` (~208.68 s) --
+           F-4; pid1 probe `tasks head=0x0` honestly logged.
+           wave1 tip 405061eb5..892c9e006 carried committed
+           conflict markers in linux_leg.rs:5587-5618 from merge
+           ab436d34f (unparseable base) -- the impl's fuse healed
+           correctly (both `w15 done:` prints kept: halt_entries
+           ~:6111, kernel_hi ~:6123) but disclosed nowhere -- F-2.
+           Docs quote numbers the committed log contradicts:
+           ~150K-page fill (census: 61,532), 768MiB guest (plan:
+           256MiB; m768 = host flag), 33856 exits (tail: 34113) --
+           F-3. `not a model miss` overclaims the census's
+           negative space -- F-5. ROWS admit appended not sorted
+           -- F-6.
+
+GATES:     cd /tmp && RUST_MIN_STACK=16777216
+           R01A_HOST_REPO_ROOT=<repo> cargo test --manifest-path
+           <repo>/kernel/tests/r01a-host/Cargo.toml --lib
+           -- baseline (impl+fuse head 1b29c8c80, clean worktree):
+             8199 passed / 440 FAILED (expected-red norm);
+           -- this lane: 8209 passed / 447 FAILED; the sorted
+             FAILED diff vs baseline is exactly the 6
+             defect_*_w15ed_rev* pins (expected-red) + the impl's
+             own evidence_and_bookkeeping (its rows==612 literal
+             drifts on this +1 row; last-row/last-mod stay green
+             via the successor_admits hatch).
+             (Draft-row residue caught + fixed before the final
+             run: the row's literal marker run tripped
+             r_audit_merge6::repair_merges_verified's `contains`
+             sweep -- evaded by phrasing the marker class without
+             the 7-char literal; the row's quoted defect numbers
+             also tripped the F-3 pin's own TRACKER sweep --
+             scrubbed to descriptive phrasing.)
+           bash tools/check-abi-freeze.sh: PASS (bound proof @
+           c6a079d557d3; amendment-backed drift 18 rows / 2
+           markers; frozen surface identical).
+           cargo check -p vmm_smoke --target x86_64-unknown-none:
+           PASS.
+           rustfmt +nightly-2026-09-02 --edition 2021 on
+           r_rev_w15_exception_delivery.rs: clean.
+           US-ASCII: review doc + pin file + this sidecar clean;
+           TRACK-U row uses the ledger's own title convention.
+           (The pin file deliberately carries no census-literal
+           strings -- the `users` recount stays 109 -> zero
+           sibling re-aims.)
+
+EXPECTED-RED (classified, not chased):
+           - the ~430-pin census-literal drift class pre-existing
+             at tip (expected_count/users recounts, TRACK-U row
+             literals, loader arms) -- integrator-owned.
+           - this lane's +1 TRACK-U row stales the impl's
+             rows==612 literal inside
+             r_w15_exception_delivery::evidence_and_bookkeeping --
+             expected red; last-row/last-mod stay green via the
+             successor_admits hatch.
+           - `r_w15_exception_delivery::*` otherwise stays green
+             at this head.
+           - this file joins no census table -> zero sibling
+             re-aims.
+           - the 6 `defect_*_w15ed_rev*` pins assert the CORRECT
+             state: red now by construction, green only when a
+             corr lane lands the named fix. F-3's TRACKER sweep
+             legitimately matches the IMPL row's own "~150K-page"
+             phrasing -- corr must scrub the impl row too.
+
+TAIL:      test r_wave5_corr::tests::kernel_src_recount_at_lane_truth ... FAILED
+           test r_wave_a_c6::tests::init_src_file_set_and_loc_final ... FAILED
+           test result: FAILED. 8209 passed; 447 failed; 19 ignored;
+           0 measured; 0 filtered out; finished in ~22s
+           (r_rev_w15_exception_delivery filtered run: 11 passed;
+           the 6 defect_*_w15ed_rev* pins failed with their named
+           correct-state messages -- expected-red)

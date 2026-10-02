@@ -1,0 +1,179 @@
+TIMESTAMP: 2026-10-01T22:55Z
+RUNNER:    hostile independent review of lane w15-syscall-delivery
+           (PR #200 -> wave1/integration)
+BASE:      impl head 80ec08cb8 fused with origin/wave1/integration
+           tip 892c9e006 (union merge committed as 5980b2600;
+           TRACK-U rows + lib.rs END decls + leg census blocks
+           unioned both-sides-kept; the diff3 nesting in
+           linux_leg.rs resolved halt-wake + init-runs + syscall
+           prints in order)
+BRANCH:    rev/w15-syscall-delivery (worktree
+           /home/ubuntu/repos/veridian-os-rev-w15-syscall-delivery)
+COMMITS:   5980b2600 union merge; deliverables on top
+VERDICT:   REVISE - 0c/0M/1m/4n (F-W15SD-REV-1..5)
+SCOPE:     review doc + review pin file + TRACK-U END row +
+           lib.rs x3 admits + this sidecar only -- zero
+           production/lane bytes.
+
+EVIDENCE   The mechanism core re-derived clean on the fused tip,
+           every claim re-verified independently (nothing trusted
+           from the PR text):
+           - carrier log line count re-counted: 182,445 lines,
+             sha256 re-derived
+             87df45e2493dd13f104d553cd6bc79b6ab57df726b4a135e5021cdbe3c9d5156
+             == the run record's iter1_log_sha256; marker_misses=0,
+             exit_status=0.
+           - MSR bitmap wiring: W15_SWAP_MSRS [u32;8] =
+             SYSENTER_CS/ESP/EIP, STAR, LSTAR, CSTAR, SFMASK,
+             KERNEL_GS_BASE (CSTAR covers compat -- no 64-bit-only
+             elision); all-ones fill + per-index clear at
+             band+(lo>>3) read / +0x800 write (band 0x400 for
+             index >= 0xc000_0000); VMCS encodings 0x2004 +
+             0x2006/0x2008/0x200a + counts 0x400e/0x4010/0x4014=8;
+             guest image +0 shared exit-store/entry-load, host
+             image +0x800 re-read live per arm;
+             CPU_BASED_MSR_BITMAP_CTL (1<<28) set in controls.
+           - Arm ordering: inside VMX_RUN_GATE, AFTER
+             configure_vmcs_execution_controls (which zeroes all
+             three counts every resume) and BEFORE first_entry +
+             the `n=8 armed` marker -- armed before first entry.
+           - Both-image index authoring verified in code (the
+             recorded nested-KVM fix: all-zero guest image failed
+             vmlaunch 0x80000022 qual=0x1; KVM nested_vmx_load_msr
+             refuses index 0).
+           - Swap-index exit absence: ZERO `w8 msr` read/write
+             exits for the 8 indexes across 182,445 lines; the 29
+             read exits enumerated (0x140/0x179/0x17a/0x1b/0x201e/
+             0x277/0x2ff/0x34/0x3a/0x4e/0x64e/0xce/0xfe/EFER/FS/GS)
+             -- none a swap index; writes hit only door-managed
+             indexes; unsupported_msrs 3 -> 0.
+           - Ring census closes arithmetically:
+             entries=1 returns=0 injected=0 efer_sce=1 esites=1
+             rsites=0 vs its own site prints (one
+             `w15 sys entry rip=0xffffffff812a051a exits=19`
+             landing -- the early long-mode kernel-text
+             transition; zero returns consistent with userspace
+             never running; the lone committed wake's landing
+             bounced 0x80000021 blocked-by-STI then re-halted --
+             no crossing to debit). Six inject commit sites each
+             set w15_inj_in_flight (five gated; the reflect site
+             is F-4).
+           - Park narrative verbatim: IF=1 (rflags=0x206),
+             lvtt=0x0, pit2 ch0_armed=0, wake vec=0x20 src=4
+             entry=1 polls=1, bound `2048 polls ... if=1`,
+             `park_polls=2049`, `halt_entries=2
+             wake_deliveries=1 resumed_exits=1`.
+           - Teardown/hunt axes clean: swap pages are VmxRegions
+             owned by Vmcs (Drop parity with `region` -- no new
+             leak class, nothing to unmap by hand); leg + consumer
+             carry ZERO references to msr_area/msr_bitmap/
+             W15_SWAP_MSRS (guest cannot author indexes); SYSRET
+             canonical checks are hardware (no emulation claimed);
+             owner ruling verified by diff -- zero shared/ bytes,
+             zero new VCPU_SREG_* rows, kernel/src confined to
+             vmx.rs + vmxrun.rs.
+
+FINDINGS   F-W15SD-REV-1 (m) the lane's own new census read at
+           linux_leg.rs:3398 uses
+           `vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP).unwrap_or(0)` --
+           the literal corr-w15-init-runs eliminated file-wide
+           (F-W15IR-REV-4). The union merge preserved all nine
+           corr rewrites; this new site is the file's only hit at
+           the fused tip and flips the frozen whole-file pin
+           r_rev_w15_init_runs::defect_n_w15ir_rev4 red. A failed
+           read synthesizes rip=0 -> low arm -> fabricated return
+           + site 0. Correct state: the read error skips the
+           census arms (the file's other sites show the shape).
+           F-W15SD-REV-2 (n) "RIP after sysret"/"sysret-landing"
+           naming overcommits the instruction class -- the census
+           records ANY kernel->user landing; no SYSRET emulation
+           exists and returns=0 means none was labeled. Correct
+           state: name it the kernel->user landing.
+           F-W15SD-REV-3 (n) the site tables cap at 8 with silent
+           overflow -- a ninth+ distinct site drops uncounted and
+           esites/rsites under-report unflagged. Correct state:
+           overflow counter on the close line (or cap named).
+           F-W15SD-REV-4 (n) the fault-reflect site sets
+           w15_inj_in_flight unconditionally after `let _ =` --
+           the other five commit sites gate on is_ok()/is_err
+           guards; a rejected reflect debits the next kernel
+           landing as injected. Correct state: flag behind a
+           committed inject.
+           F-W15SD-REV-5 (n) the ADR's "vectored to `LSTAR=0`"
+           counterfactual is physically wrong -- swallowed writes
+           left the PHYSICAL LSTAR at the host's own
+           syscall_entry (per-core init_core); the pre-lane hazard
+           was a confused host entry in guest context, not 0.
+
+RESULT:    REVIEW FILES COMMITTED -- verdict REVISE; 12 green
+           re-derivation pins + 5 expected-red defect pins.
+GATES:
+=== serial suite (own pins) ===
+  $ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo>
+    cargo test --manifest-path <repo>/kernel/tests/r01a-host/
+    Cargo.toml --lib r_rev_w15_syscall_delivery -- --test-threads=1
+  running 17 tests
+  ... 12 pass
+  failures:
+      r_rev_w15_syscall_delivery::tests::defect_m_w15sd_rev1_rip_read_error_skips_census
+      r_rev_w15_syscall_delivery::tests::defect_n_w15sd_rev2_landing_not_sysret_evidence
+      r_rev_w15_syscall_delivery::tests::defect_n_w15sd_rev3_site_overflow_counted
+      r_rev_w15_syscall_delivery::tests::defect_n_w15sd_rev4_reflect_debit_gated_on_commit
+      r_rev_w15_syscall_delivery::tests::defect_n_w15sd_rev5_lstar_counterfactual_scoped
+  test result: FAILED. 12 passed; 5 failed; 0 ignored; 0 measured
+  (12 green + the 5 defect_* expected-red)
+=== serial suite (full) ===
+  $ same invocation, whole --lib
+  test result: FAILED. 8202 passed; 449 failed; 19 ignored
+  (pre-existing red classes at this tree -- census literals,
+  call-site growth, stage_span re-aim, successor_admits-covered
+  rows; the 5 defect_* pins red as designed)
+=== abi-freeze ===
+  $ bash tools/check-abi-freeze.sh
+  PASS: all 71 manifest-touching transition(s) since latest gated
+  manifest commit 3bb2feb4a4e3 are amendment-covered
+  PASS: frozen surface identical to committed manifest (regen
+  provenance verified)
+=== vmm_smoke check ===
+  $ cargo +nightly-2026-09-02 check -p vmm_smoke
+    --target x86_64-unknown-none
+  Finished `dev` profile (no diagnostics)
+=== rustfmt ===
+  $ rustfmt +nightly-2026-09-02 --edition 2021 --check
+    kernel/tests/r01a-host/src/r_rev_w15_syscall_delivery.rs
+  clean. (lib.rs is not rustfmt-clean at baseline -- lane blocks
+  carry the file's double-blank style; this lane's edits match it;
+  the pin file itself is clean.)
+=== US-ASCII ===
+  authored files grep -P "[^\x00-\x7F]": empty
+=== scope census ===
+  files outside review-doc/pin-file/lib.rs-admits/TRACK-U-row/
+  sidecar scope: ZERO bytes
+
+EXPECTED-RED (classified, not chased):
+ - The five defect_*_w15sd_rev* pins are expected-red here and
+   flip green only on a corr lane's fixes.
+ - NEW at fusion (impl-lane regression, F-1):
+   r_rev_w15_init_runs::defect_n_w15ir_rev4_rip_read_error_skips_census
+   -- the frozen whole-file pin asserting zero `unwrap_or(0)` RIP
+   reads flips red at the fused tip because the impl lane's ONE
+   new census read reintroduced the literal (the union merge
+   preserved all nine corr rewrites; the new site is the file's
+   only hit). Red at the committed merge itself, independent of
+   this review's deliverables.
+ - Attribution diff (base worktree @ 5980b2600 vs fused+deliver
+   -ables): the ONLY new reds from this lane's files are the 5
+   defect_* pins; review_bookkeeping additionally fails in the
+   sidecar-absent intermediate state and is green at the
+   deliverable tip. Zero healed, zero collateral.
+ - Hatch-less last-decl asserts and the last-row chain deepen on
+   this lane's END decl + END row -- same class, covered by the
+   successor_admits hatch (sibling evidence/bookkeeping pins stay
+   green through the admitted labels).
+ - The impl lane's own lane_bookkeeping pin now resolves via
+   successor_admits (its w15-syscall-delivery last-row/last-decl
+   needles are superseded by this review row/decl) -- the
+   designed hatch, not a violation.
+ - ~444 pre-existing reds at this tree (census literals,
+   call-site growth, stage_span re-aim, evidence anchors) --
+   unchanged class.

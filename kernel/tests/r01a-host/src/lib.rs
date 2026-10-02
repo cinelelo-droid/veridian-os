@@ -11890,8 +11890,10 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w14_userfault_thread7", /* Re-aim (rev-w14-userfault-thread7): review pin mod admitted sorted */
         "r_rev_w14_virtio_blk_e2e", /* Re-aim (rev-w14-virtio-blk-e2e): review pin mod admitted sorted */
         "r_rev_w14_virtio_msix", /* Re-aim (rev-w14-virtio-msix): review pin mod admitted sorted */
+        "r_rev_w15_exception_delivery", /* Re-aim (rev-w15-exception-delivery): review pin mod admitted sorted */
         "r_rev_w15_halt_wake", /* Re-aim (rev-w15-halt-wake): review pin mod admitted sorted */
         "r_rev_w15_init_runs", /* Re-aim (rev-w15-init-runs): review pin mod admitted sorted */
+        "r_rev_w15_syscall_delivery", /* Re-aim (rev-w15-syscall-delivery): review pin mod admitted sorted */
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
         "r_s1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_s_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -12050,10 +12052,12 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w13_virtio_rng", /* Re-aim (w13-virtio-rng): lane pin mod admitted sorted */
         "r_w14_console_echo", /* Re-aim (w14-console-echo): this lane's pin mod admitted sorted */
         "r_w14_userfault_thread7", /* Re-aim (w14-userfault-thread7): lane pin mod admitted sorted */
+        "r_w15_exception_delivery", /* Re-aim (w15-exception-delivery): this lane's pin mod admitted sorted */
         "r_w15_halt_wake", /* Re-aim (w15-halt-wake): this lane's pin mod admitted sorted */
         "r_w15_init_runs", /* Re-aim (w15-init-runs): this lane's pin mod admitted sorted */
         "r_w15_initramfs_console", /* Re-aim (w15-initramfs-console): this lane's pin mod admitted sorted */
         "r_w15_net_bind", /* Re-aim (w15-net-bind): this lane's pin mod admitted sorted */
+        "r_w15_syscall_delivery", /* Re-aim (w15-syscall-delivery): this lane's pin mod admitted sorted */
         "r_w14_virtio_msix", /* Re-aim (w14-virtio-msix): lane pin mod admitted sorted */
         "r_w14_virtio_blk_e2e", /* Re-aim (w14-virtio-blk-e2e): lane pin mod admitted sorted */
         "r_w1_dma_unmap_tcg", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-dma-unmap-tcg): this lane's pin mod admitted sorted */
@@ -12781,6 +12785,10 @@ pub fn successor_admits(label: &str) -> bool {
         "| w15-init-runs-rev |", /* Re-aim (rev-w15-init-runs): review ledger row admitted sorted */
         "| w15-initramfs-console |", /* Re-aim (w15-initramfs-console): this lane's ledger row admitted sorted */
         "| w15-net-bind |", /* Re-aim (w15-net-bind): this lane's ledger row admitted sorted */
+        "| w15-syscall-delivery |", /* Re-aim (w15-syscall-delivery): this lane's ledger row admitted sorted */
+        "| w15-syscall-delivery-rev |", /* Re-aim (rev-w15-syscall-delivery): review ledger row admitted sorted */
+        "| w15-exception-delivery |", /* Re-aim (w15-exception-delivery): this lane's ledger row admitted sorted */
+        "| w15-exception-delivery-rev |", /* Re-aim (rev-w15-exception-delivery): review ledger row admitted after the impl row (pair adjacency -- the impl row itself was appended after `| w15-initramfs-console |`; F-W15ED-REV-6 names the sort) */
         "| w14-virtio-msix |", /* Re-aim (w14-virtio-msix): lane ledger row admitted sorted */
         "| w14-virtio-msix-rev |", /* Re-aim (rev-w14-virtio-msix): review ledger row admitted sorted */
         "| w14-virtio-blk-e2e |", /* Re-aim (w14-virtio-blk-e2e): lane ledger row admitted sorted */
@@ -17174,6 +17182,110 @@ pub mod r_rev_w15_init_runs;
 // successor_admits hatch. /* Re-aim (corr-w15-init-runs):
 // this lane's END decl */
 pub mod r_corr_w15_init_runs;
+
+// Lane `w15-syscall-delivery` -- guest syscall delivery (SYSCALL/MSR
+// path): the guest's syscall MSRs are kernel-owned -- saved and
+// restored by hardware on each VM exit/entry through the per-VMCS
+// MSR bitmap + load/store swap lists (the standard KVM approach,
+// owner ruling). Zero new VCPU_SREG_* rows; the 8 swap indexes stop
+// producing VmExit::Msr exits at all (unsupported_msrs 3->0) while
+// EFER stays door-managed. Guest boots through initcalls to the
+// Serial-8250 region then dead-parks on a tick source the model
+// doesn't generate -- parked verbatim. Pins
+// kernel/tests/r01a-host/src/r_w15_syscall_delivery.rs; ADR
+// docs/adr/W15_SYSCALL_DELIVERY.md; sidecar
+// kernel/logs/solo-integration/w15-syscall-delivery.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w15-syscall-delivery):
+// this lane's END decl */
+pub mod r_w15_syscall_delivery;
+
+// `r_rev_w15_syscall_delivery` -- lane rev-w15-syscall-delivery:
+// the hostile independent review of w15-syscall-delivery (PR #200,
+// impl head 80ec08cb8, reviewed at fused head 5980b2600 = impl +
+// wave tip 892c9e006). Verdict REVISE -- 0c/0M/1m/4n: the
+// kernel-owned MSR-swap surface re-derives clean (bitmap layout,
+// both-image index authoring, arm ordering inside the gate, swap
+// index exit absence + unsupported_msrs 3->0, census arithmetic
+// closure, park narrative, owner-ruling scope); the findings are
+// the banned-literal census RIP read reintroduction (flips the
+// frozen w15ir_rev4 whole-file pin) plus four notes (sysret
+// naming, silent site cap, ungated reflect debit, the LSTAR=0
+// counterfactual). Pin file
+// kernel/tests/r01a-host/src/r_rev_w15_syscall_delivery.rs; review
+// doc docs/reviews/REVIEW_W15_SYSCALL_DELIVERY.md; sidecar
+// kernel/logs/solo-integration/rev-w15-syscall-delivery.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w15-syscall-delivery):
+// this lane's END decl */
+pub mod r_rev_w15_syscall_delivery;
+
+
+// `r_w15_exception_delivery` -- lane w15-exception-delivery: the
+// guest exception-delivery frontier (Track U). The w15-init-runs
+// lane crossed first userspace and parked verbatim: init's first
+// user-stack demand fault (#PF on a user VA) double-faulted with
+// the #DF frame recording `error_entry+0x17` on the USER stack --
+// the ring-3 -> ring-0 entry stack resolved user-side. This lane
+// names the delivery inputs (live CS/SS/TR selector+AR -- the CPL
+// the CPU used; GDTR/IDTR/CRx; the TSS the stack switch read
+// (rsp0/ist1..3) under the live CR3 + its PTI sibling; the
+// exiting vector's and #PF gates decoded with the target code
+// segment's own DPL; the pushed-frame window and the demand-miss
+// page's walk), adds the userspace-frontier census the sibling
+// lane proved (kernel-high gate, init band, first/last RIP,
+// post-userspace bound, pid-1 probe), re-aims `stage_span`
+// `3888..3977` -> `3888..3978` (demand 90 = 81 PT_LOAD + 8 stack
+// + DDENV), and carries the honest close / park verbatim.
+// vmm_smoke + init loader cells only -- zero kernel/src + shared
+// bytes. ADR docs/adr/W15_EXCEPTION_DELIVERY.md; lane doc
+// docs/tracku/W15_EXCEPTION_DELIVERY.md; sidecar
+// kernel/logs/solo-integration/w15-exception-delivery.cmd.txt;
+// canonical log kernel/logs/w15-exception-delivery/
+// carrier-release.host-smp1-m768.log. Decl at END -- every prior
+// END-reaching reader carries the successor_admits hatch.
+// /* Re-aim (w15-exception-delivery): this lane's END decl */
+pub mod r_w15_exception_delivery;
+
+
+// `r_rev_w15_exception_delivery` -- lane rev-w15-exception-delivery:
+// the hostile independent review of `w15-exception-delivery` (PR
+// #202, impl `807353852` + fuse `0d02a7628`, reviewed at the fused
+// head `1b29c8c80` already carrying wave tip `892c9e006` -- fuse
+// no-op; read-only on production + lane files). Verdict **REVISE --
+// 0c/0M/2m/4n**: the LAPIC-door mechanism re-derives SOUND -- the
+// 64-slot `GpaMap.recs` overflow re-derived from the committed
+// log's own zero-fill census (124 record pushes vs 64 slots), the
+// authored-first push order verified side-effect-free, the run8
+// bound ledger verbatim (stub read=4096 nz=7, lvtt=0x400ec,
+// svr=0x1ff, all-zero pit/hpet/rtc, ioapic delivered=1 rte2=0x20),
+// five TSC-deadline arms all fired + injected, the MADT type-0
+// record with the guest's own x2apic-fallback print, the #DF
+// frontier honestly carried (exc_lines=0 -- delivery still
+// unexercised), the canonical log committed + sha256-paired, zero
+// kernel/src + shared + tools bytes. F-W15ED-REV-1 (m): the
+// silent-drop class stays armed -- `recs` is still a bare 64
+// literal and `push` still drops with no counter/print; kernel +
+// initrd records still drop at this guest's own 256 MiB plan.
+// F-W15ED-REV-2 (m): the wave1 tip carried committed conflict
+// markers in linux_leg.rs (merge ab436d34f -- unparseable base);
+// the fuse healed it correctly (both `w15 done:` censuses unioned)
+// but the damage is disclosed nowhere. F-3 (n): bound-narrative
+// numbers wrong or unre-derivable ("~150 K zero pages" vs the
+// log's own 61,532; "768 MiB guest" vs the plan's 256 MiB;
+// "33,856 exits" vs committed 34,113; io_serial/pv_native_safe_halt
+// symbol attributions with no committed evidence). F-4 (n): nine
+// `No irq handler for 0.48` deliveries invisible to the census.
+// F-5 (n): "not a model miss" asserts the census's negative space
+// (the evidence supports "no armed producer missed", not the
+// absolute). F-6 (n): the impl's ROWS admit is appended, not
+// sorted, contra the sidecar's "sorted" claim. Review doc
+// docs/reviews/REVIEW_W15_EXCEPTION_DELIVERY.md; sidecar
+// kernel/logs/solo-integration/rev-w15-exception-delivery.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w15-exception-delivery):
+// this lane's END decl */
+pub mod r_rev_w15_exception_delivery;
 
 // --- w15-net-bind: the virtio-net driver-bind e2e leg -- the
 // enumerated `pci 00:03.0 id 0x1041` function negotiated to
