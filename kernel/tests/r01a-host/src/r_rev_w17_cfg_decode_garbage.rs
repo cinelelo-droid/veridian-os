@@ -515,10 +515,13 @@ mod tests {
         // wave1/integration merge-base -- diff against the impl
         // head itself to show only THIS lane's bytes.
         let root = repo_root();
+        // Re-aim (merge rev-w17-cfg-decode-garbage): the review's bytes
+        // are the recorded merge pair a8a9741e7^1..a8a9741e7; diffing
+        // IMPL_HEAD..HEAD post-merge sees other lanes' production bytes.
         let diff = Command::new("git")
             .arg("-C")
             .arg(&root)
-            .args(["diff", "--name-only", IMPL_HEAD])
+            .args(["diff", "--name-only", "a8a9741e7^1", "a8a9741e7"])
             .output()
             .expect("git diff runs");
         assert!(diff.status.success(), "diff runs");
