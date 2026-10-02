@@ -11617,6 +11617,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_contrib4",
         // Re-aim (corr2-echo-gate-defaults): this lane's mod admitted sorted.
         "r_corr2_echo_gate_defaults",
+        "r_corr_deep_audit", /* Re-aim (corr-deep-audit): corr pin mod admitted sorted */
         "r_corr_echo_gate_defaults", /* Re-aim (corr-echo-gate-defaults): this lane's pin mod admitted sorted */
         "r_corr_exp_irq",            /* Re-aim (corr-exp-irq): corr pin mod admitted sorted */
         "r_corr_ipc_fase0", /* Re-aim (corr-ipc-fase0): this lane's pin mod admitted sorted */
@@ -12488,6 +12489,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| conf-r2-rev-1 |",
         // Re-aim (corr2-echo-gate-defaults): this lane's ledger row admitted sorted.
         "| corr2-echo-gate-defaults |",
+        "| corr-deep-audit |", /* Re-aim (corr-deep-audit): corr ledger row admitted sorted */
         "| corr-echo-gate-defaults |", /* Re-aim (corr-echo-gate-defaults): this lane's ledger row admitted sorted */
         "| corr-exp-irq |", /* Re-aim (corr-exp-irq): this lane's ledger row admitted sorted */
         "| corr-ipc-fase0 |", /* Re-aim (corr-ipc-fase0): this lane's ledger row admitted sorted */
@@ -18313,3 +18315,38 @@ pub mod r_w17_userspace_bind;
 // successor_admits hatch. /* Re-aim (corr-w17-clean-reboot):
 // this lane's END decl */
 pub mod r_corr_w17_clean_reboot;
+
+// `r_corr_deep_audit` -- lane corr-deep-audit: the corrective
+// lane closing the tail-shape cluster of the
+// deep-interrupt-delivery audit
+// (kernel/logs/deep-interrupt-audit/
+// DEEP-AUDIT-INTERRUPT-DELIVERY.md, REVISE 0c/4M/2m/4n, merged
+// @cb94c9f57). F-DA-1 (M): a head taken from the staged slot at
+// age 0 -- or a latched pending head, always the newest
+// successful commit (doors refuse behind an occupied slot) --
+// now rotates to the tail end while the oldest queued element
+// takes the entry; the reachable livelock
+// T=[A]->door(B)->deliver(B)->T=[A] is dead, starvation is
+// bounded by tail depth. F-DA-2 (m): a blocked retry re-inserts
+// at index 0 (the slot its head just vacated -- a reparked or
+// pending head equally predates every queued element), and the
+// starve demote keeps the same ordinal; the door-side demote
+// picks insert-front vs append on the occupant's age. A full
+// tail under requeue can only hold the rotate path's fresh
+// commit -- the youngest -- so it takes the loss with census.
+// F-DA-5 (m): every drop site additionally emits the aggregate
+// census `w17 <kind> drop vec={:#x} n={}` on each eighth loss,
+// so the ninth-and-later drops leave print evidence in the same
+// grammar. The audit's own symbolic model re-derives all three
+// on this tree (`defect_da1`/`defect_da2`/`defect_da5` flip
+// green; `green_reachable_symbolic_graph_closure` closes at
+// 3317 canonical states / 8 occupancy cells / tails 0..4 --
+// kernel/logs/corr-deep-audit/scenarios.host.txt records the
+// ten clean scenario exits). F-DA-3 / F-DA-4 / F-DA-6 are
+// reserved for their own lanes and stay expected-red. Pin file
+// kernel/tests/r01a-host/src/r_corr_deep_audit.rs; sidecar
+// kernel/logs/solo-integration/corr-deep-audit.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-deep-audit):
+// this lane's END decl */
+pub mod r_corr_deep_audit;

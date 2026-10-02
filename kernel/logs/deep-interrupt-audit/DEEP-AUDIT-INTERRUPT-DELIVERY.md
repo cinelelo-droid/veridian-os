@@ -423,3 +423,27 @@ and adds exactly the six defect_da* failures; all nine own greens pass.
 There is no additional sibling failure in the current-base comparison.
 Only the new pin module, its three lib.rs admits, this report, sidecar,
 TRACK-U END row, gitignore negation and audit evidence may differ from base.
+
+## Corrective addendum (corr-deep-audit)
+
+The tail-shape cluster is addressed on `corr/deep-interrupt-audit`
+(branched off wave1/integration tip 2971f6f29). Finding text
+above is unchanged; each row names where the correction landed.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-DA-1 | CLOSED | the consume now rotates a fresh head behind the queue: a head taken from the staged slot at age 0 -- or a latched pending head, always the newest successful commit since doors refuse behind an occupied slot -- appends at the tail end while the oldest queued element takes the entry (`kernel/src/arch/x86_64/vmxrun.rs`, between the pending restore and the empty-head promote). A reparked head (age > 0, already the selected oldest) and a <32 head are exempt. Starvation is bounded by tail depth; the T=[A]->door(B)->deliver(B)->T=[A] livelock is unreachable in the model. |
+| F-DA-2 | CLOSED | a blocked retry re-inserts at index 0 -- the slot a tail-origin head just vacated, and the correct ordinal for a reparked or pending head that predates every queued element; a full tail there can only hold the rotate path's own fresh commit (the youngest), which takes the evict loss with census. The starve demote keeps the same ordinal, and the door-side demote selects insert-front vs append on the occupant's age (`vmxrun.rs` consume; `kernel/src/vm.rs` ModelOnly and Vmx arms). |
+| F-DA-5 | CLOSED | every drop site additionally emits the aggregate census line `[HYP] w17 <kind> drop vec={:#x} n={}` when the running count is a multiple of 8, so the ninth-and-later losses leave print evidence in the same `w17 ... drop vec=` grammar. |
+
+Defect pins: `defect_da1_older_tail_cannot_starve_behind_new_commits`,
+`defect_da2_running_defer_preserves_tail_fifo`, and
+`defect_da5_ninth_drop_is_census_visible` assert the corrected
+state and flip green on this branch with zero edits to
+`r_deep_interrupt_audit.rs`. The reserved findings
+(F-DA-3 NMI shadow, F-DA-4 cross-vCPU reflection, F-DA-6 reset
+epoch) are untouched and stay expected-red for their own lanes.
+The symbolic-model evidence is committed at
+`kernel/logs/corr-deep-audit/scenarios.host.txt` (all ten
+scenarios clean; the graph closes at 3317 canonical states /
+802110 transitions / 8 occupancy cells / tail lengths 0..4).

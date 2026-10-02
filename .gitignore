@@ -78,6 +78,8 @@ target-r2-fuzz/
 !kernel/logs/w17-userspace-bind/**/*.log
 # corr-w17-clean-reboot canonical carrier log is the lane evidence.
 !kernel/logs/corr-w17-clean-reboot/**/*.log
+# corr-deep-audit scenario evidence is the lane proof.
+!kernel/logs/corr-deep-audit/**/*.log
 # R2 KVM build/ESP/OVMF staging under run-root are build outputs, not evidence.
 kernel/logs/r02bi3ar2/**/build-stage/
 kernel/logs/r02bi3ar2/**/esp/
