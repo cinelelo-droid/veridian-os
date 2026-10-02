@@ -11683,6 +11683,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w9_native_halt_console", /* Re-aim (corr-w9-native-halt-console): this lane's pin mod admitted sorted */
         "r_d3_audit1",
         "r_d3_corr",
+        "r_deep_interrupt_audit", /* Re-aim (deep-interrupt-audit): audit mod admitted sorted */
         "r_door1_corr", /* Re-aim (door1-corr): this lane's pin mod admitted sorted */
         "r_door2_corr", /* Re-aim (door2-corr): this lane's pin mod admitted sorted */
         "r_door2_r1_corr", /* Re-aim (door2-r1-corr): this lane's pin mod admitted sorted */
@@ -12538,6 +12539,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w8-sparse-init-null |", /* Re-aim (corr-w8-sparse-init-null): this lane's ledger row admitted sorted */
         "| corr-w9-iommu-nested-shadow |", /* Re-aim (corr-w9-iommu-nested-shadow): this lane's ledger row admitted sorted */
         "| corr-w9-native-halt-console |", /* Re-aim (corr-w9-native-halt-console): this lane's ledger row admitted sorted */
+        "| deep-interrupt-audit |", /* Re-aim (deep-interrupt-audit): audit row admitted sorted */
         "| door-3 |",    /* Re-aim (door-3): this lane's ledger row admitted sorted */
         "| door-3-l1 |", /* Re-aim (door-3-l1): this lane's ledger row admitted sorted */
         "| door-3-l2 |", /* Re-aim (door-3-l2): this lane's ledger row admitted sorted */
@@ -18201,3 +18203,7 @@ pub mod r_w17_clean_reboot;
 // kernel/logs/solo-integration/rev-w17-cfg-decode-garbage.cmd.txt.
 // successor_admits hatch. /* Re-aim (rev-w17-cfg-decode-garbage):
 pub mod r_rev_w17_cfg_decode_garbage;
+
+// deep-interrupt-audit: merged interrupt delivery, audit-only.
+// Decl at END -- every prior END-reaching reader carries the successor_admits hatch.
+pub mod r_deep_interrupt_audit;
