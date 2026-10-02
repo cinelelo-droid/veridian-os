@@ -44,6 +44,8 @@ target-r2-fuzz/
 !kernel/logs/w15-exception-delivery/**/*.log
 # W15 blk-mount canonical carrier log is the lane evidence.
 !kernel/logs/w15-blk-mount/**/*.log
+# W16 nohz-broadcast canonical carrier log is the lane evidence.
+!kernel/logs/w16-nohz-broadcast/**/*.log
 # R2 KVM build/ESP/OVMF staging under run-root are build outputs, not evidence.
 kernel/logs/r02bi3ar2/**/build-stage/
 kernel/logs/r02bi3ar2/**/esp/

@@ -44,7 +44,7 @@ use crate::vm::{
     GmemBackendState, GuestMemoryObject, VmBackendState, VmExit, VmmError, VmxExitRecord,
     VcpuObject, VmObject, VmxRegsImage,
 };
-use core::sync::atomic::Ordering;
+use core::sync::atomic::{AtomicU64, Ordering};
 use spin::Mutex;
 
 /// Per-step `ProbeFailed` payloads; the `ProbeFailed` arm additionally
@@ -128,6 +128,11 @@ fn vmx_err_to_vmm(err: vmx::VmxError, step: &'static str) -> VmmError {
 /// target is a downstream leaf, and the gate is never taken in IRQ
 /// context (`handle_vmexit` does not touch it).
 static VMX_RUN_GATE: Mutex<()> = Mutex::new(());
+
+/// W16 (nohz-broadcast): bounded counter for the inject-defer serial
+/// marker -- the first eight defers print verbatim, later ones ride
+/// the count alone so a parked-guest loop cannot flood the ring.
+static W16_DEFER_SEEN: AtomicU64 = AtomicU64::new(0);
 
 /// §9.4's VMX arm — entered with the vCPU latch held `Entered`,
 /// `kick_pending` already consumed by the generic entry (a parked-kick
@@ -268,6 +273,23 @@ pub(crate) fn vcpu_run(
         let pending = (*vm).irq_injection.pending_vector.take();
         (staged.or(pending), (*vcpu).reported_exception.take())
     };
+    // W16 (nohz-broadcast): VM-entry rejects a vectoring event while
+    // guest interruptibility blocks it (SDM Vol.3C 26.6.1) -- every
+    // committed wake into the parked guest's `sti; hlt` shadow was a
+    // reason-0x8000_0021 entry-fail, the `take()` above dropped the
+    // vector, and the halt re-armed: the lane's verbatim bound. The
+    // door now keeps an undeliverable inject staged instead -- no
+    // entry event is written, and CPU_BASED bit 2 (the
+    // interrupt-window exit) is armed so the vCPU exits at its first
+    // interruptible boundary; the next entry then carries the vector
+    // through the same single inject path. Deliverability by type:
+    // the STI / MOV-SS / SMI block bits (interruptibility[2:0])
+    // reject every injected event, blocking-by-NMI (bit 3) rejects
+    // only a second NMI, and an external interrupt additionally
+    // needs RFLAGS.IF. A platform folding the window bit off keeps
+    // the staged latch -- the vector then waits at the next
+    // deliverable exit rather than dying in the entry-fail image.
+    let mut deferred_vector = None;
     let (intr_info, exc_code) = match inject_vector {
         Some(vector) => {
             // Bits[10:8] carry the VM-entry event type: 0 external,
@@ -280,16 +302,61 @@ pub(crate) fn vcpu_run(
             // self-NMI would deadlock under ext-int staging).
             let ty = if vector == 2 { 2u64 } else if vector < 32 { 3 } else { 0 };
             let code = exc.and_then(|(v, c)| if v == vector { c } else { None });
-            (
-                (vector as u64)
-                    | (ty << 8)
-                    | (((ty == 3 && code.is_some()) as u64) << 11)
-                    | (1u64 << 31),
-                code.map_or(0, u64::from),
-            )
+            // VMCS_GUEST_INTERRUPTIBILITY = 0x4824 (module-private in
+            // vmx.rs); RFLAGS rides the regs image already applied
+            // for this entry.
+            let intst = unsafe { vmx::vmread_field(0x4824) }.unwrap_or(0);
+            let deliverable = intst & 0b0111 == 0
+                && (ty != 2 || intst & 0b1000 == 0)
+                && (ty != 0 || regs.rflags & 0x200 != 0);
+            if deliverable {
+                (
+                    (vector as u64)
+                        | (ty << 8)
+                        | (((ty == 3 && code.is_some()) as u64) << 11)
+                        | (1u64 << 31),
+                    code.map_or(0, u64::from),
+                )
+            } else {
+                deferred_vector = Some(vector);
+                (0, 0)
+            }
         }
         None => (0, 0),
     };
+    if deferred_vector.is_some() {
+        unsafe {
+            (*vcpu).staged_inject = deferred_vector;
+            if exc.is_some() {
+                (*vcpu).reported_exception = exc;
+            }
+        }
+        let n = W16_DEFER_SEEN.fetch_add(1, Ordering::Relaxed);
+        if n < 8 {
+            crate::serial_println!(
+                "[HYP] w16 inject defer vec={:#x} window={}",
+                deferred_vector.unwrap_or(0),
+                caps.int_window
+            );
+        }
+    }
+    // VMCS_CTRL_CPU_BASED = 0x4002; the interrupt-window arm lives in
+    // bit 2. `configure_vmcs_execution_controls` rewrote the field
+    // this run, so the arm is per-entry: set while a vector is
+    // deferred, clear otherwise. The capability fold decides whether
+    // the bit is writable at all.
+    if caps.int_window {
+        let proc = unsafe { vmx::vmread_field(0x4002) }.unwrap_or(0);
+        let want = if deferred_vector.is_some() {
+            proc | 0b100
+        } else {
+            proc & !0b100u64
+        };
+        if want != proc {
+            unsafe { vmx::vmwrite_field(0x4002, want) }
+                .map_err(|e| vmx_err_to_vmm(e, "cpu-based window arm failed"))?;
+        }
+    }
     // VMCS_CTRL_VM_ENTRY_INTR_INFO = 0x4016 and
     // VM_ENTRY_EXCEPTION_ERROR_CODE = 0x4018 (module-private in vmx.rs).
     unsafe {

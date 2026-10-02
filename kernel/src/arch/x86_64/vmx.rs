@@ -114,6 +114,10 @@ const FEATURE_CONTROL_LOCK: u64 = 1 << 0;
 const FEATURE_CONTROL_VMXON_OUTSIDE_SMX: u64 = 1 << 2;
 const VMX_BASIC_TRUE_CTLS: u64 = 1 << 55;
 
+// W16 (nohz-broadcast): the interrupt-window exit -- armed per entry
+// while a staged vector is undeliverable so the vCPU exits at its
+// first interruptible boundary and the next entry carries it.
+const CPU_BASED_INTERRUPT_WINDOW_EXITING: u32 = 1 << 2;
 const CPU_BASED_HLT_EXITING: u32 = 1 << 7;
 const CPU_BASED_CPUID_EXITING: u32 = 1 << 21;
 const CPU_BASED_UNCOND_IO_EXITING: u32 = 1 << 24;
@@ -354,6 +358,10 @@ pub struct VmxCapabilities {
     pub ept_4_level: bool,
     pub ept_write_back: bool,
     pub ept_ad_bits: bool,
+    /// W16: proc-based bit 2 allowed-1 -- interrupt-window exiting is
+    /// writable; the capability fold -- the per-entry defer arm in
+    /// vmxrun is only written where the processor allows it.
+    pub int_window: bool,
 }
 
 #[derive(Debug)]
@@ -1162,6 +1170,7 @@ pub fn init_bsp_probe() -> Result<VmxCapabilities, VmxError> {
         ept_4_level: (ept_vpid & EPT_CAP_4_LEVEL_WALK) != 0,
         ept_write_back: (ept_vpid & EPT_CAP_MEMORY_TYPE_WB) != 0,
         ept_ad_bits: (ept_vpid & EPT_CAP_AD_BITS) != 0,
+        int_window: (proc_allowed_one & CPU_BASED_INTERRUPT_WINDOW_EXITING) != 0,
     };
     crate::serial_println!(
         "[HYP] CPUID VMX: supported, revision={:#x}, true_ctls={}, ept={}, unrestricted_guest={}",

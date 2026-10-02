@@ -12148,6 +12148,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w16_doc_drift", /* Re-aim (w16-doc-drift): this lane's pin mod admitted sorted */
         "r_w16_harness_m2", /* Re-aim (w16-harness-m2): this lane's pin mod admitted sorted */
         "r_w16_hostbridge_regression", /* Re-aim (w16-hostbridge-regression): this lane's pin mod admitted sorted */
+        "r_w16_nohz_broadcast", /* Re-aim (w16-nohz-broadcast): this lane's pin mod admitted sorted */
         "r_w14_virtio_msix", /* Re-aim (w14-virtio-msix): lane pin mod admitted sorted */
         "r_w14_virtio_blk_e2e", /* Re-aim (w14-virtio-blk-e2e): lane pin mod admitted sorted */
         "r_w1_dma_unmap_tcg", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-dma-unmap-tcg): this lane's pin mod admitted sorted */
@@ -12890,6 +12891,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w16-doc-drift |", /* Re-aim (w16-doc-drift): this lane's ledger row admitted sorted */
         "| w16-harness-m2 |", /* Re-aim (w16-harness-m2): this lane's ledger row admitted sorted */
         "| w16-hostbridge-regression |", /* Re-aim (w16-hostbridge-regression): this lane's ledger row admitted sorted */
+        "| w16-nohz-broadcast |", /* Re-aim (w16-nohz-broadcast): this lane's ledger row admitted sorted */
         "| w14-virtio-msix |", /* Re-aim (w14-virtio-msix): lane ledger row admitted sorted */
         "| w14-virtio-msix-rev |", /* Re-aim (rev-w14-virtio-msix): review ledger row admitted sorted */
         "| w14-virtio-blk-e2e |", /* Re-aim (w14-virtio-blk-e2e): lane ledger row admitted sorted */
@@ -17688,3 +17690,25 @@ pub mod r_w16_hostbridge_regression;
 // successor_admits hatch. /* Re-aim (w16-doc-drift):
 // this lane's END decl */
 pub mod r_w16_doc_drift;
+
+
+// `r_w16_nohz_broadcast` -- lane w16-nohz-broadcast: the
+// committed wake that died in VM-entry. The guest parked in
+// `pv_native_safe_halt` mid-initcall (`sti; hlt`); the
+// ioapic-redirected PIT IRQ0 came due (`w15 wake vec=0x20
+// src=4`), the commit landed, and VM-entry refused the
+// vectoring event under `intst=0x1` (blocked-by-STI) while
+// `staged_inject.take()` had already consumed it. The fix:
+// `vcpu_run` pre-checks deliverability per SDM 26.6.1, keeps
+// the undeliverable inject staged, and arms CPU_BASED bit 2
+// (interrupt-window exiting) -- the vCPU exits at its first
+// interruptible boundary and the next entry carries the
+// vector through the same single inject path. Reason-7 exits
+// counted as `w16_window_exits`. Pin file
+// kernel/tests/r01a-host/src/r_w16_nohz_broadcast.rs; ADR
+// docs/adr/W16_NOHZ_BROADCAST.md; sidecar
+// kernel/logs/solo-integration/w16-nohz-broadcast.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w16-nohz-broadcast):
+// this lane's END decl */
+pub mod r_w16_nohz_broadcast;
