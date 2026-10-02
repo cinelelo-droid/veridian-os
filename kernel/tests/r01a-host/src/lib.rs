@@ -11892,6 +11892,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w14_virtio_msix", /* Re-aim (rev-w14-virtio-msix): review pin mod admitted sorted */
         "r_rev_w15_halt_wake", /* Re-aim (rev-w15-halt-wake): review pin mod admitted sorted */
         "r_rev_w15_init_runs", /* Re-aim (rev-w15-init-runs): review pin mod admitted sorted */
+        "r_rev_w15_syscall_delivery", /* Re-aim (rev-w15-syscall-delivery): review pin mod admitted sorted */
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
         "r_s1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_s_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -12781,6 +12782,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w15-init-runs-rev |", /* Re-aim (rev-w15-init-runs): review ledger row admitted sorted */
         "| w15-initramfs-console |", /* Re-aim (w15-initramfs-console): this lane's ledger row admitted sorted */
         "| w15-syscall-delivery |", /* Re-aim (w15-syscall-delivery): this lane's ledger row admitted sorted */
+        "| w15-syscall-delivery-rev |", /* Re-aim (rev-w15-syscall-delivery): review ledger row admitted sorted */
         "| w14-virtio-msix |", /* Re-aim (w14-virtio-msix): lane ledger row admitted sorted */
         "| w14-virtio-msix-rev |", /* Re-aim (rev-w14-virtio-msix): review ledger row admitted sorted */
         "| w14-virtio-blk-e2e |", /* Re-aim (w14-virtio-blk-e2e): lane ledger row admitted sorted */
@@ -17191,3 +17193,23 @@ pub mod r_corr_w15_init_runs;
 // successor_admits hatch. /* Re-aim (w15-syscall-delivery):
 // this lane's END decl */
 pub mod r_w15_syscall_delivery;
+
+// `r_rev_w15_syscall_delivery` -- lane rev-w15-syscall-delivery:
+// the hostile independent review of w15-syscall-delivery (PR #200,
+// impl head 80ec08cb8, reviewed at fused head 5980b2600 = impl +
+// wave tip 892c9e006). Verdict REVISE -- 0c/0M/1m/4n: the
+// kernel-owned MSR-swap surface re-derives clean (bitmap layout,
+// both-image index authoring, arm ordering inside the gate, swap
+// index exit absence + unsupported_msrs 3->0, census arithmetic
+// closure, park narrative, owner-ruling scope); the findings are
+// the banned-literal census RIP read reintroduction (flips the
+// frozen w15ir_rev4 whole-file pin) plus four notes (sysret
+// naming, silent site cap, ungated reflect debit, the LSTAR=0
+// counterfactual). Pin file
+// kernel/tests/r01a-host/src/r_rev_w15_syscall_delivery.rs; review
+// doc docs/reviews/REVIEW_W15_SYSCALL_DELIVERY.md; sidecar
+// kernel/logs/solo-integration/rev-w15-syscall-delivery.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w15-syscall-delivery):
+// this lane's END decl */
+pub mod r_rev_w15_syscall_delivery;
