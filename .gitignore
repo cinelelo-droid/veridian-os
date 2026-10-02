@@ -323,3 +323,5 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/w19-vm-reset-op/**/*.log
 # corr-w18-syscall-census carrier re-run log is the lane evidence.
 !kernel/logs/corr-w18-syscall-census/**/*.log
+# rev-w19-reset-trampoline hostile-review evidence dir is the lane evidence.
+!kernel/logs/rev-w19-reset-trampoline/**/*.log
