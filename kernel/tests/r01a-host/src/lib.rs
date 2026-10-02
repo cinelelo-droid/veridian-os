@@ -11893,6 +11893,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w15_exception_delivery", /* Re-aim (rev-w15-exception-delivery): review pin mod admitted sorted */
         "r_rev_w15_halt_wake", /* Re-aim (rev-w15-halt-wake): review pin mod admitted sorted */
         "r_rev_w15_init_runs", /* Re-aim (rev-w15-init-runs): review pin mod admitted sorted */
+        "r_rev_w15_net_bind", /* Re-aim (rev-w15-net-bind): review pin mod admitted sorted */
         "r_rev_w15_syscall_delivery", /* Re-aim (rev-w15-syscall-delivery): review pin mod admitted sorted */
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
         "r_s1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -12785,6 +12786,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w15-init-runs-rev |", /* Re-aim (rev-w15-init-runs): review ledger row admitted sorted */
         "| w15-initramfs-console |", /* Re-aim (w15-initramfs-console): this lane's ledger row admitted sorted */
         "| w15-net-bind |", /* Re-aim (w15-net-bind): this lane's ledger row admitted sorted */
+        "| w15-net-bind-rev |", /* Re-aim (rev-w15-net-bind): review ledger row admitted sorted */
         "| w15-syscall-delivery |", /* Re-aim (w15-syscall-delivery): this lane's ledger row admitted sorted */
         "| w15-syscall-delivery-rev |", /* Re-aim (rev-w15-syscall-delivery): review ledger row admitted sorted */
         "| w15-exception-delivery |", /* Re-aim (w15-exception-delivery): this lane's ledger row admitted sorted */
@@ -17304,3 +17306,31 @@ pub mod r_rev_w15_exception_delivery;
 // successor_admits hatch. /* Re-aim (w15-net-bind):
 // this lane's END decl */
 pub mod r_w15_net_bind;
+
+
+// `r_rev_w15_net_bind` -- lane rev-w15-net-bind: the hostile
+// independent review of `w15-net-bind` (PR #199, impl `43e782d3b`
+// + fuse `904c2ec15`, reviewed at this branch's fused head
+// carrying wave tip `52d048e41` unioned in; read-only on
+// production + lane files). Verdict **REVISE -- 0c/0M/2m/2n**:
+// the evidence spine re-derives SOUND (the committed sha256-
+// paired canonical log, five `w15 cfg rd` ID-probe landings
+// verbatim, the cfc ledger's arithmetic closure, the all-zero
+// negotiation/door census at both `w15net done:` sites, the
+// mid-initcall park at Serial:8250, the committed Alpine
+// cross-payload cfc_wr=0, the scripted-wire/staged-script
+// machinery, the committed-marker union heal keeping both `w15
+// done:` tails). F-W15NB-REV-1 (m): the committed cfg-rd offsets
+// are decimal off=10/off=14 (0x0A class-code / 0x0E header-type --
+// an ID-only probe) but the docs mislabel/hex-rewrite them as
+// BAR-space registers. F-2 (m): bound (i)'s unusable-ACPI-window
+// mechanism over-asserts committed evidence (windows consumed;
+// the park precedes any cfg write on any function). F-3 (n): the
+// nine-test count is stale on three surfaces vs ten `#[test]`s.
+// F-4 (n): the sidecar's +~330 LOC figure vs the real +423/-29.
+// Review doc docs/reviews/REVIEW_W15_NET_BIND.md; sidecar
+// kernel/logs/solo-integration/rev-w15-net-bind.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w15-net-bind):
+// this lane's END decl */
+pub mod r_rev_w15_net_bind;
