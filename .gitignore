@@ -80,6 +80,8 @@ target-r2-fuzz/
 !kernel/logs/corr-w17-clean-reboot/**/*.log
 # rev-w17-userspace-bind hostile-review evidence dir is the lane evidence.
 !kernel/logs/rev-w17-userspace-bind/**/*.log
+# W19 reset-trampoline canonical carrier log is the lane evidence.
+!kernel/logs/w19-reset-trampoline/**/*.log
 # R2 KVM build/ESP/OVMF staging under run-root are build outputs, not evidence.
 kernel/logs/r02bi3ar2/**/build-stage/
 kernel/logs/r02bi3ar2/**/esp/
