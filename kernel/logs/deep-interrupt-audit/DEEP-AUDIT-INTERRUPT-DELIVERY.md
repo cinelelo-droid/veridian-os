@@ -1,7 +1,7 @@
 # Deep audit of merged interrupt delivery
 
 Lane: deep-interrupt-audit. Base: wave1/integration at
-5087c9bb0fa4151711c2b69527cf92a82b99c574. Audit-only; no production edits.
+a8a9741e7afdd9166f7bc3f48b40c3f4e195d866. Audit-only; no production edits.
 
 The initial graph was built at f86b3ae7022539f31dbfa991e2830ec34f8851c4.
 Integration advanced during the audit. All three kernel scope files are
@@ -16,6 +16,9 @@ three audited kernel files remain byte-identical to 00321abc6. This branch
 was rebased, and final source pins and gates rerun, on the newer merged base.
 The cfg-decode, merge-audit, and clean-reboot END rows and declarations were
 unioned with the audit entries last.
+The final cfg-decode review union at a8a9741e7 changes only audit artifacts;
+all four production scope files are byte-identical to 5087c9bb0. The final
+baseline comparison below includes that union.
 All line references below refer to that immutable base.
 
 ## State graph (constructed before defect classification)
@@ -412,7 +415,7 @@ does not invent new production paths to manufacture defects.
 
 Gate counts, baseline comparison, commands and expected-red classification
 are recorded in `kernel/logs/solo-integration/deep-interrupt-audit.cmd.txt`.
-The clean current base has 417 failures. The final branch retains every one
+The clean current base has 418 failures. The final branch retains every one
 and adds exactly the six defect_da* failures; all nine own greens pass.
 There is no additional sibling failure in the current-base comparison.
 Only the new pin module, its three lib.rs admits, this report, sidecar,

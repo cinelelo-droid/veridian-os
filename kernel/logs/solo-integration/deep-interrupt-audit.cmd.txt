@@ -1,7 +1,7 @@
-TIMESTAMP: 2026-10-02T17:30:21Z
+TIMESTAMP: 2026-10-02T17:37:51Z
 RUNNER: /home/ubuntu/repos/veridian-os
 BRANCH: audit/deep-interrupt-delivery
-BASE: wave1/integration @5087c9bb0fa4151711c2b69527cf92a82b99c574
+BASE: wave1/integration @a8a9741e7afdd9166f7bc3f48b40c3f4e195d866
 INITIAL SNAPSHOT: f86b3ae7022539f31dbfa991e2830ec34f8851c4
 PR BASE: wave1/integration
 COMMITS: deep-interrupt-audit: pin merged delivery counterexamples
@@ -9,6 +9,7 @@ COMMITS: deep-interrupt-audit: pin merged delivery counterexamples
          deep-interrupt-audit: retain audit after bookkeeping union
          deep-interrupt-audit: finalize merged audit evidence
          deep-interrupt-audit: pin reboot epoch contamination
+         deep-interrupt-audit: refresh gates after review union
 VERDICT: REVISE -- 0C / 4M / 2m / 4n
 SCOPE: merged guest interrupt state machine, not a per-lane review.
        kernel/src/vm.rs + arch/x86_64/vmxrun.rs + cap/space.rs;
@@ -27,11 +28,11 @@ FINAL GATES
   R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-deep-base cargo test
     --manifest-path /home/ubuntu/repos/veridian-os-deep-base/kernel/tests/r01a-host/Cargo.toml --lib
   Clean detached base host suite:
-    FAILED: 8571 passed; 417 failed; 19 ignored.
+    FAILED: 8581 passed; 418 failed; 19 ignored.
   R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os cargo test
     --manifest-path /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
   Audit HEAD host suite:
-    FAILED: 8580 passed; 423 failed; 19 ignored.
+    FAILED: 8590 passed; 424 failed; 19 ignored.
   Sorted failure-list delta:
     no baseline failure disappeared; exactly the six defect_da* pins added.
   Targeted module:
@@ -52,7 +53,7 @@ FINAL GATES
 EXPECTED-RED CLASSIFICATION
   Class A: six new defect_da* tests assert corrected states. No production
            fix, should_panic annotation, or ignored test.
-  Class B: 417 failures measured at the current clean base remain intact.
+  Class B: 418 failures measured at the current clean base remain intact.
   Class C: no new sibling failure. The failure-list delta is exactly Class A.
 
 DISCIPLINE
@@ -62,6 +63,8 @@ DISCIPLINE
   reflection state. F-DA-6 pins the reachable old-tail/new-epoch sequence.
   The three audited kernel files remain byte-identical to the earlier merged
   snapshot. linux_leg changed at the clean-reboot union and was re-audited.
+  The final cfg-decode review union changes no production scope file versus
+  5087c9bb0; gates and base failure lists were re-derived at a8a9741e7.
   The branch changes no kernel/src, vmm_smoke/src, or shared production byte
   versus the audited base. Prior END rows/declarations remain, audit entries
   are last, and prior ledger findings are not rewritten.
