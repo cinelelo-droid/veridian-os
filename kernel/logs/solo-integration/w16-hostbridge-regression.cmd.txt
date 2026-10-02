@@ -1,10 +1,12 @@
 TIMESTAMP: 2026-10-02 UTC
 RUNNER:    worktree lane /home/ubuntu/repos/veridian-os-w16
            (feat/w16-hostbridge-regression branched off
-           origin/wave1-integration tip 489bfea0b -- brief's pin
-           @2aa77279f moved two merges meanwhile; evidence
-           re-derived at the live tip)
-BASE:      origin/wave1/integration @489bfea0b
+           origin/wave1-integration tip 489bfea0b, rebased onto
+           0cafcf566 after audit-merge-14 + F-AM14-4 heal landed --
+           clerical END-row/END-decl tail collisions resolved by
+           appending after theirs; brief's pin @2aa77279f moved
+           merges meanwhile; evidence re-derived at the live tip)
+BASE:      origin/wave1/integration @0cafcf566
 BRANCH:    feat/w16-hostbridge-regression (lane w16-hostbridge-regression)
 COMMITS:   (see git log feat/w16-hostbridge-regression)
 PR:        base wave1/integration, title `w16-hostbridge-regression:
@@ -78,7 +80,7 @@ SCOPE
    `| w15-syscall-delivery-rev |`, END decl with the lane comment).
  - docs/tracku/W16_HOSTBRIDGE_REGRESSION.md (lane record).
  - TRACK-U-NATIVE-USERLAND.md: +1 END row
-   `| w16-hostbridge-regression |` (623->624).
+   `| w16-hostbridge-regression |` (624->625).
  - kernel/logs/solo-integration/w16-hostbridge-regression.cmd.txt
    (this sidecar).
  - ZERO kernel/src, shared/, tools/, and vmm_smoke bytes.
@@ -104,7 +106,7 @@ EXPECTED-RED (sibling drift, integrator-owned, listed not chased)
    lane's tip; the arm is re-aimed by whoever changes loader.rs
    (lane-owned rule), and this lane touches zero loader bytes.
  - Row/census literal class (deepened by this lane's +1 END row,
-   623->624): the ~430-class census/tracker literals drift as
+   624->625): the ~430-class census/tracker literals drift as
    ever (TRACK-U `| ` counts, kernel-src LoC cells,
    expected-count literals, positional END pins).
  - `successor_admits`-adjacent "last row/last decl" assertions in
@@ -120,17 +122,19 @@ GATES
        R01A_HOST_REPO_ROOT=<repo> \
        cargo test --manifest-path \
        <repo>/kernel/tests/r01a-host/Cargo.toml --lib
-   lane run (this branch): "test result: FAILED. 8315 passed;
-   448 failed; 19 ignored" -- exit 101.
-   base run (origin/wave1/integration @489bfea0b, detached
-   worktree): "test result: FAILED. 8308 passed; 450 failed; 19
+   lane run (this branch, rebased @fa833126f): "test result:
+   FAILED. 8320 passed; 449 failed; 19 ignored" -- exit 101.
+   base run (origin/wave1/integration @0cafcf566, detached
+   worktree): "test result: FAILED. 8313 passed; 451 failed; 19
    ignored" -- exit 101.
+   (pre-rebase evidence vs @489bfea0b was identical in shape:
+   8315/448 vs 8308/450, same two-pin delta.)
    Failure-set diff (sorted `test ... FAILED` lines, comm -23/-13):
      only at base (fixed by this lane):
        r_corr_w13_virtio_rng::tests::corr_rev1_host_bridge_armed_same_decode
        r_corr_w13_virtio_rng::tests::corr_rev1_host_bridge_behavioral
      only in lane run (new red): (empty)
-   The remaining 448 failures are byte-identical to base -- the
+   The remaining 449 failures are byte-identical to base -- the
    classified EXPECTED-RED census classes (tracker_census,
    kernel_src_zero_drift recounts, merge_unions_verified,
    u2N_lib_end_and_recount positional-END pins, stage_span
