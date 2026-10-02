@@ -65,7 +65,7 @@ CLOSED GAPS (four, all mechanical):
            `w16 pfd`/`w16 inj` leg-side (bounded 48),
            `w16 done: pf_exits=` close.
 PARKED:    (verbatim, next bounds)
-           - Three `reason=0x80000021` invalid-guest-state entry
+           - Four `reason=0x80000021` invalid-guest-state entry
              bounces observed (one at `rip=0x1000` early boot, three
              retries at `rip=0xffffffff81976cb6`); entry-fail image
              dump captured each; retry recovered and the run

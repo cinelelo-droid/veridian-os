@@ -381,3 +381,36 @@ sorted MODS/ROWS inserts + TRACK-U `| w16-pf-delivery-rev |`
 END row + sidecar `kernel/logs/solo-integration/
 rev-w16-pf-delivery.cmd.txt` + `.gitignore` negation for
 this directory's `*.log`. Zero production/lane bytes.
+
+## Corrective addendum (corr-w16-pf-delivery)
+
+The corrective lane `corr/w16-pf-delivery` (branched off
+`wave1/integration` tip `db3121b0e`, the merge commit this
+review examined) lands the fix each leg/doc-scope defect pin
+names: rev1/rev3/rev4/rev5 flip green on that tree with zero
+edits to this file's findings or the review pin file. The
+`kernel/src` machinery findings -- rev2's entry-bounce
+re-latch, the tail-mechanism half of rev5, rev6's silent
+tail-full drops, rev7's tail-blind door occupancy -- are
+assigned to the `w17-inject-starvation` lane, which rewrites
+that queue machinery; this lane records the assignment and
+touches no `kernel/src` byte.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W16PF-REV-1 | CLOSED | `w16 inj` prints behind `is_ok()` again -- only committed reflects carry it; the refusal `else` arm prints its own `w16 ref` literal beside the `w16_deferred += 1` bump (substring-distinct: `w16 inj-defer` would have kept the banned `w16 inj` substring inside the pin's 1,500-byte post-else window), and the census declaration comment names both markers; `r_w16_pf_delivery::leg_census_surface_present` holds verbatim on the retained literal, so no pin re-aim was owed |
+| F-W16PF-REV-2 | ASSIGNED-TO-W17 | the `entry_failed` path in `vmxrun` still drops the consumed `staged_inject` head without re-latch -- `kernel/src` machinery owned by `w17-inject-starvation`, which rewrites the armed-event/queue path; `defect_m_pfrev_rev2_bounce_re_latch` stays red on this tree by assignment and closes there |
+| F-W16PF-REV-3 | CLOSED | the count is four on every surface that states it -- lane doc (`Four reason=0x80000021` ... one early `rip=0x1000`, three retries `rip=0xffffffff81976cb6`), the impl sidecar `w16-pf-delivery.cmd.txt`, the `| w16-pf-delivery |` TRACK-U row, and the `r_w16_pf_delivery` header comments (re-aim tagged); the canonical log's 4 `reason=0x80000021` + 4 `entry-fail image:` lines stand as ground truth |
+| F-W16PF-REV-4 | CLOSED | the lane doc now names the bound honestly: the printed census chain is bounded-exhausted (`w16 del` bound 64 last prints :29531, `w16 pfd`/`w16 inj` bound 48 last print :32731) before the ring-3 probe window opens at :34697, so probe faults leave no census prints; each ring-3 delivery is proven by the announce -> `reason=0x0` exit-qual -> progress-print receipt, not by a printed chain line |
+| F-W16PF-REV-5 | CLOSED | doc-scope half closed: the lane doc names gaps (2)/(3) code-closed but unexercised in the canonical run (`w16 def`=0, `[HYP] w16 inject defer`=0, `irq-window exit`=0; the tail never held an element) and assigns the tail machinery itself (incl. the vestigial `Option<u32>` code slot) to `w17-inject-starvation` |
+| F-W16PF-REV-6 | ASSIGNED-TO-W17 | the tail-full `let _ =` discards on `push`/`insert(0, ..)` are `kernel/src` machinery owned by `w17-inject-starvation`; `defect_n_pfrev_rev6_tail_full_silent` stays red on this tree by assignment |
+| F-W16PF-REV-7 | ASSIGNED-TO-W17 | the tail's invisibility to door occupancy (a second commit of an already-queued vector lands a duplicate entry) rides the same w17 queue rewrite; recorded, not fixed here |
+
+In-scope defect pins green on the corr tree:
+`defect_m_pfrev_rev1_inj_marker_inverted`,
+`defect_m_pfrev_rev3_bounce_count`,
+`defect_m_pfrev_rev4_census_bound_scope`,
+`defect_n_pfrev_rev5_unexercised_tail_scope`. Still red by
+assignment (w17-inject-starvation):
+`defect_m_pfrev_rev2_bounce_re_latch`,
+`defect_n_pfrev_rev6_tail_full_silent`.

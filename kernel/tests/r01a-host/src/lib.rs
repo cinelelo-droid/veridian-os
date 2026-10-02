@@ -11647,6 +11647,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w15_syscall_delivery", /* Re-aim (corr-w15-syscall-delivery): corr pin mod admitted sorted */
         "r_corr_w16_intx_isr", /* Re-aim (corr-w16-intx-isr): corr pin mod admitted sorted */
         "r_corr_w16_nohz_broadcast", /* Re-aim (corr-w16-nohz-broadcast): corr pin mod admitted sorted */
+        "r_corr_w16_pf_delivery", /* Re-aim (corr-w16-pf-delivery): corr pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
         "r_corr_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): corr pin mod admitted sorted */
@@ -12495,7 +12496,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w15-syscall-delivery |", /* Re-aim (corr-w15-syscall-delivery): corr ledger row admitted sorted */
         "| corr-w16-intx-isr |", /* Re-aim (corr-w16-intx-isr): corr ledger row admitted sorted */
         "| corr-w16-nohz-broadcast |", /* Re-aim (corr-w16-nohz-broadcast): corr ledger row admitted sorted */
-        "| corr-w2-choreo-pool-headroom |", /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */
+        "| corr-w16-pf-delivery |", /* Re-aim (corr-w16-pf-delivery): corr ledger row admitted sorted */
+        "| corr-w2-choreo-pool-headroom |", /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */ /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */
         "| corr-w2-i3b-kvm-intel |", /* Re-aim (corr-w2-i3b-kvm-intel): corr ledger row admitted sorted */
         // Re-aim (corr-w2-sharedframe-d1): this lane's ledger row admitted sorted.
         "| corr-w2-sharedframe-d1 |",
@@ -17954,3 +17956,26 @@ pub mod r_w17_producer_absence;
 // kernel/logs/solo-integration/rev-w16-pf-delivery.cmd.txt.
 // successor_admits hatch. /* Re-aim (rev-w16-pf-delivery):
 pub mod r_rev_w16_pf_delivery;
+// `r_corr_w16_pf_delivery` -- lane corr-w16-pf-delivery: closes
+// the leg/doc/findings-class findings of rev-w16-pf-delivery
+// (kernel/logs/rev-w16-pf-delivery/REVIEW-W16-PF-DELIVERY.md).
+// F-W16PF-REV-1 (M): `w16 inj` restored behind `is_ok()` (each
+// committed reflect); the refusal else-arm prints its own `w16
+// ref` literal beside `w16_deferred += 1` -- neither literal
+// lies about which arm ran. F-3 (m): bounce count is four
+// everywhere it is stated (doc + impl sidecar + TRACK-U row +
+// lane pin comments). F-4 (m): the printed witness chain is
+// scoped to its bounds (del 64 ends :29531, pfd/inj 48 end
+// :32731, probe window :34697) -- ring-3 delivery proven by the
+// announce->exit-qual->progress receipt, not the census prints.
+// F-5 (n): the doc names the queue side code-closed but
+// unexercised (`w16 def`=0). F-2/5-mech/6/7 (the vmxrun tail
+// machinery: entry-bounce re-latch, vestigial code slot,
+// tail-full silent drops, tail-blind door occupancy) are
+// ASSIGNED-TO-w17-inject-starvation -- zero kernel/src bytes
+// here. Pin file
+// kernel/tests/r01a-host/src/r_corr_w16_pf_delivery.rs; corr
+// doc docs/tracku/W16_PF_DELIVERY_CORR.md; sidecar
+// kernel/logs/solo-integration/corr-w16-pf-delivery.cmd.txt.
+// successor_admits hatch. /* Re-aim (corr-w16-pf-delivery):
+pub mod r_corr_w16_pf_delivery;

@@ -47,10 +47,12 @@
 //!    before arming -- 255 resumed wakes delivered.
 //!
 //! Frontier honestly absent: no `w4 exception vector=0x8` (#DF)
-//! and no triple anywhere in the canonical log; the three
+//! and no triple anywhere in the canonical log; the four
 //! `reason=0x80000021` entry-fail images (early rip=0x1000 plus
 //! rip=0xffffffff81976cb6) are invalid-guest-state bounces the
 //! retry path recovered -- observed, named, not hidden.
+// Re-aim (corr-w16-pf-delivery): three->four per the log's 4
+// images (F-W16PF-REV-3).
 
 #[cfg(test)]
 mod tests {
@@ -374,7 +376,7 @@ mod tests {
 
     /// The escalation frontier honestly: zero `w4 exception
     /// vector=0x8` (#DF) and zero triple faults in the canonical
-    /// log. The three `reason=0x80000021` entry-fail images are
+    /// log. The four `reason=0x80000021` entry-fail images are
     /// invalid-guest-state bounces the retry path recovered --
     /// observed and pinned present, not hidden.
     #[test]

@@ -100,15 +100,23 @@ the cmdline carries `pfprobe` (the lane cmdline does);
 [vmm_smoke] w16 done: pf_exits=232
 ```
 
-The same log carries the ring-3 reflect chain in the bounded
-prints: `w16 pfd rip=0x40216f ... cpl=3 err=0x14`, `w16 inj v=0xe`,
-`w16 del vec=0xe ty=3` -- each user fault witnessed, armed, and
-delivered as a hardware-exception entry.
+The same log's bounded reflect-chain census (`w16 del` bound 64,
+`w16 pfd`/`w16 inj` bound 48) carries the head of the delivery
+ledger -- `w16 pfd rip=0x40216f ... cpl=3 err=0x14`, `w16 inj
+v=0xe`, `w16 del vec=0xe ty=3` -- but those bounds exhaust before
+the probe window: the last `w16 del` prints at :29531 and the
+last `w16 pfd`/`w16 inj` at :32731, while the ring-3 probes open
+at :34697. The probe faults therefore leave no census prints of
+their own; each ring-3 delivery is proven by the announce ->
+`reason=0x0` exit whose `qual` equals the announced VA ->
+progress-print receipt (the faulting store/load retired inside
+the guest -- a receipt no failed or wrong-vector delivery could
+produce), not by a printed census line.
 
 ## 5. Escalation frontier -- named, not hidden
 
 - Zero `w4 exception vector=0x8` (#DF) and zero triple faults.
-- Three `reason=0x80000021` invalid-guest-state entry bounces are
+- Four `reason=0x80000021` invalid-guest-state entry bounces are
   observed (one early at `rip=0x1000`, three retries at
   `rip=0xffffffff81976cb6` mid-run); the entry-fail image dump
   captured each and the retry path recovered -- the run continued
@@ -122,6 +130,19 @@ delivered as a hardware-exception entry.
   LSR/THRE handling -- guests' kernel console works, userspace
   console writes don't. Orthogonal to fault delivery; recorded
   for the console lane.
+- Evidence scope, recorded not hidden: the queue-side gaps --
+  (2) the error-code tail and (3) exception-ahead-of-async
+  ordering -- are code-closed but unexercised in the canonical
+  run (`w16 def`=0, `[HYP] w16 inject defer`=0, `irq-window
+  exit`=0: the tail never held an element, the promotion never
+  ran, the running-blocked defer never fired); the run
+  demonstrates gaps (1) and (4). The deferred-tail machinery
+  itself -- its exercise, the tail-full drop on `let _ =`, the
+  door's tail-blind occupancy, and the armed-event re-latch on
+  an entry bounce (one armed ext-int was consumed and lost to a
+  `reason=0x80000021` bounce at :12160-:12162; a VM-entry-fail
+  class, not a guest fault) -- is assigned to the
+  w17-inject-starvation lane which rewrites that machinery.
 
 ## 6. Gates (verbatim tails in the sidecar)
 
