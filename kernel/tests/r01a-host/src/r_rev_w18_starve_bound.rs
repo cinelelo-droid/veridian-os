@@ -561,17 +561,23 @@ mod tests {
         // in the working tree.
         let root = repo_root();
         let mut names = String::new();
+        // Re-aim (merge rev-w18-starve-bound): the recorded merge pair
+        // f4cf74778^1..f4cf74778 contains exactly the review leg's bytes
+        // (doc + pin + lib.rs/gitignore/TRACK-U/sidecar admits). The
+        // original `9efd6aeb0..HEAD` span collapsed post-merge -- later
+        // merges' production bytes (w17-userspace-bind's acpi.rs DSDT)
+        // enter the delta. Both directions verified review-only.
         for args in [
             vec![
                 "diff",
                 "--name-only",
-                "9efd6aeb0e59bceeb9151789a37687dc519f747b",
+                "f4cf7477881c7d8341bfb42a8699aac19b75992c",
             ],
             vec![
                 "diff",
                 "--name-only",
-                "9efd6aeb0e59bceeb9151789a37687dc519f747b",
-                "HEAD",
+                "f4cf74778^1",
+                "f4cf74778",
             ],
         ] {
             let diff = Command::new("git")
