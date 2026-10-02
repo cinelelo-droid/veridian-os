@@ -54,6 +54,8 @@ target-r2-fuzz/
 !kernel/logs/w17-producer-absence/**/*.log
 # rev-w16-pf-delivery verbatim evidence slices are the review evidence.
 !kernel/logs/rev-w16-pf-delivery/**/*.log
+# rev-w17-producer-absence verbatim evidence slices are the review evidence.
+!kernel/logs/rev-w17-producer-absence/**/*.log
 # R2 KVM build/ESP/OVMF staging under run-root are build outputs, not evidence.
 kernel/logs/r02bi3ar2/**/build-stage/
 kernel/logs/r02bi3ar2/**/esp/
