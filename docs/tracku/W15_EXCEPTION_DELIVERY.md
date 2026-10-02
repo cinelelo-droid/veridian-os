@@ -93,10 +93,12 @@ whose `/init` is `tools/linux-guest/rootfs-overlay/init` --
   `madt_entry_len`/`madt_len`).
 
 - `init/src/loader.rs` -- vmm_smoke `stage_span` re-aimed
-  `3888..3979 -> 3888..3980`: demand re-measured on the built
-  union ELF = 92 (83 PT_LOAD + 8 stack + DDENV; forensics +
-  watchdog grew it three PT_LOAD pages over the w14-console-echo
-  demand 89).
+  `3888..3979 -> 3888..3980` (demand 92 = 83 PT_LOAD + 8 stack
+  + DDENV), then fused `-> 3888..3989`: the wave1 tip landed
+  the w15-halt-wake + w15-init-runs chains mid-lane; the fused
+  union ELF measures demand 93 (84 PT_LOAD + 8 stack + DDENV)
+  and the tip's wider halt-wake band still contains it inside
+  the fence (3989..4096).
 
 - `.gitignore` -- `!kernel/logs/w15-exception-delivery/**/*.log`
   negation (F-W14BE-REV-1 lesson).

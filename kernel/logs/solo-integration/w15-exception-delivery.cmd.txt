@@ -60,10 +60,22 @@ SCOPE
    APIC table 0x52 -> 0x4A -- but the bound did not move; it
    was not the binding fault.
  - init/src/loader.rs: vmm_smoke `stage_span` re-aimed
-   `3888..3979 -> 3888..3980` -- demand re-measured on the built
-   union ELF = 92 (83 PT_LOAD + 8 stack + DDENV; forensics +
-   watchdog grew the ELF three PT_LOAD pages over the
-   w14-console-echo demand 89).
+   `3888..3979 -> 3888..3980` (demand 92 = 83 PT_LOAD + 8 stack
+   + DDENV), then fused `-> 3888..3989`: the wave1 tip landed
+   the w15-halt-wake + w15-init-runs chains mid-lane; the fused
+   union ELF measures demand 93 (84 PT_LOAD + 8 stack + DDENV)
+   and the tip's wider halt-wake band still contains it inside
+   the fence.
+ - fuse-merge (PR #202 tip conflict): origin/wave1/integration
+   advanced 10+ merges mid-lane -- union resolutions: TRACK-U
+   +1 END row at 612, lib.rs sorted MODS/ROWS union + END decl
+   appended, .gitignore negations unioned, loader stage_span
+   kept at the wider 3989 band, linux_leg fused -- canonical
+   on_cpu-gated `w15_pid1_census` + `if let Ok(rip15)` classify
+   arm + `0x4B_8000` init band kept, this lane's blocks
+   (tick census + stub scan bound calls, beat heartbeat, cs/ar
+   crossing print, `exc_lines=` tail, exception-delivery fns)
+   unioned in.
  - .gitignore: `!kernel/logs/w15-exception-delivery/**/*.log`
    negation (F-W14BE-REV-1 lesson).
  - docs/adr/W15_EXCEPTION_DELIVERY.md + docs/tracku/

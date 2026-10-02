@@ -11558,6 +11558,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w14_userfault_thread7", /* Re-aim (corr-w14-userfault-thread7): corr pin mod admitted sorted */
         "r_corr_w14_virtio_blk_e2e", /* Re-aim (corr-w14-virtio-blk-e2e): corr pin mod admitted sorted */
         "r_corr_w14_virtio_msix", /* Re-aim (corr-w14-virtio-msix): corr pin mod admitted sorted */
+        "r_corr_w15_halt_wake", /* Re-aim (corr-w15-halt-wake): corr pin mod admitted sorted */
+        "r_corr_w15_init_runs", /* Re-aim (corr-w15-init-runs): corr pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
         "r_corr_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): corr pin mod admitted sorted */
@@ -11866,7 +11868,6 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w5_sharedframe_uc_iomem", /* Re-aim (rev-w5-sharedframe-uc-iomem): review pin mod admitted sorted */
         "r_rev_w6_dma_bind_perms", /* Re-aim (rev-w6-dma-bind-perms): review pin mod admitted sorted */
         "r_rev_w6_gmem_large_map", /* Re-aim (rev-w6-gmem-large-map): review pin mod admitted sorted */
-        "r_rev_w5_sharedframe_nested", /* Re-aim (rev-w5-sharedframe-nested): review pin mod admitted sorted */
         "r_rev_w6_sf_dma_program", /* Re-aim (rev-w6-sf-dma-program): review pin mod admitted sorted */
         "r_rev_w7_iommu_multi_device", /* Re-aim (rev-w7-iommu-multi-device): review pin mod admitted sorted */
         "r_rev_w7_sf_dma_unbind", /* Re-aim (rev-w7-sf-dma-unbind): review pin mod admitted sorted */
@@ -11889,6 +11890,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w14_userfault_thread7", /* Re-aim (rev-w14-userfault-thread7): review pin mod admitted sorted */
         "r_rev_w14_virtio_blk_e2e", /* Re-aim (rev-w14-virtio-blk-e2e): review pin mod admitted sorted */
         "r_rev_w14_virtio_msix", /* Re-aim (rev-w14-virtio-msix): review pin mod admitted sorted */
+        "r_rev_w15_halt_wake", /* Re-aim (rev-w15-halt-wake): review pin mod admitted sorted */
+        "r_rev_w15_init_runs", /* Re-aim (rev-w15-init-runs): review pin mod admitted sorted */
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
         "r_s1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_s_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -12048,6 +12051,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w14_console_echo", /* Re-aim (w14-console-echo): this lane's pin mod admitted sorted */
         "r_w14_userfault_thread7", /* Re-aim (w14-userfault-thread7): lane pin mod admitted sorted */
         "r_w15_exception_delivery", /* Re-aim (w15-exception-delivery): this lane's pin mod admitted sorted */
+        "r_w15_halt_wake", /* Re-aim (w15-halt-wake): this lane's pin mod admitted sorted */
+        "r_w15_init_runs", /* Re-aim (w15-init-runs): this lane's pin mod admitted sorted */
         "r_w15_initramfs_console", /* Re-aim (w15-initramfs-console): this lane's pin mod admitted sorted */
         "r_w14_virtio_msix", /* Re-aim (w14-virtio-msix): lane pin mod admitted sorted */
         "r_w14_virtio_blk_e2e", /* Re-aim (w14-virtio-blk-e2e): lane pin mod admitted sorted */
@@ -12089,7 +12094,6 @@ pub fn successor_admits(label: &str) -> bool {
         /* Re-aim (w5-sharedframe-rights-narrowing): lane pin mod admitted sorted */
         "r_w5_sharedframe_uc_iomem", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         /* Re-aim (w5-sharedframe-uc-iomem): this lane's pin mod admitted sorted */
-        "r_w5_sharedframe_nested", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         /* Re-aim (w5-sharedframe-nested): lane pin mod admitted sorted */
         "r_w6_dma_bind_perms", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         /* Re-aim (w6-dma-bind-perms): lane pin mod admitted sorted */
@@ -12374,6 +12378,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w14-userfault-thread7 |", /* Re-aim (corr-w14-userfault-thread7): corr ledger row admitted sorted */
         "| corr-w14-virtio-blk-e2e |", /* Re-aim (corr-w14-virtio-blk-e2e): corr ledger row admitted sorted */
         "| corr-w14-virtio-msix |", /* Re-aim (corr-w14-virtio-msix): corr ledger row admitted sorted */
+        "| corr-w15-halt-wake |", /* Re-aim (corr-w15-halt-wake): corr ledger row admitted sorted */
+        "| corr-w15-init-runs |", /* Re-aim (corr-w15-init-runs): corr ledger row admitted sorted */
         "| corr-w2-choreo-pool-headroom |", /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */
         "| corr-w2-i3b-kvm-intel |", /* Re-aim (corr-w2-i3b-kvm-intel): corr ledger row admitted sorted */
         // Re-aim (corr-w2-sharedframe-d1): this lane's ledger row admitted sorted.
@@ -12769,6 +12775,10 @@ pub fn successor_admits(label: &str) -> bool {
         "| w14-console-echo-rev |", /* Re-aim (rev-w14-console-echo): review ledger row admitted sorted */
         "| w14-userfault-thread7 |", /* Re-aim (w14-userfault-thread7): lane ledger row admitted sorted */
         "| w14-userfault-thread7-rev |", /* Re-aim (rev-w14-userfault-thread7): review ledger row admitted sorted */
+        "| w15-halt-wake |", /* Re-aim (w15-halt-wake): this lane's ledger row admitted sorted */
+        "| w15-halt-wake-rev |", /* Re-aim (rev-w15-halt-wake): review ledger row admitted sorted */
+        "| w15-init-runs |", /* Re-aim (w15-init-runs): this lane's ledger row admitted sorted */
+        "| w15-init-runs-rev |", /* Re-aim (rev-w15-init-runs): review ledger row admitted sorted */
         "| w15-initramfs-console |", /* Re-aim (w15-initramfs-console): this lane's ledger row admitted sorted */
         "| w15-exception-delivery |", /* Re-aim (w15-exception-delivery): this lane's ledger row admitted sorted */
         "| w14-virtio-msix |", /* Re-aim (w14-virtio-msix): lane ledger row admitted sorted */
@@ -13052,7 +13062,7 @@ pub fn expected_count(path: &str) -> usize {
         // gained the deliver_bootcheck_choreo sweep call (+5).
         // Re-aim (wave-a-c6): the closing sweep — every init/src cell at
         // final truth (Wave A terminal shape, measured at the c6 base).
-        "init/src/loader.rs" => 4_917 /* Re-aim (w14-console-echo): +7 loader -- stage_span provenance block fused over the blk-e2e union (demand re-measured 89, band holds 3888..3977) */ /* Re-aim (merge-corr-w14-virtio-blk-e2e): +6 loader -- stage_span 3976 -> 3977 (fused-union ELF re-measured demand 89 = 80 PT_LOAD + 8 stack + DDENV) + merge re-aim provenance */ /* Re-aim (merge-corr-w14-virtio-blk-e2e union): live recount at fused tip -- both re-aim provenance blocks kept (msix +6, blk-e2e +5 over 4_893) */ /* Re-aim (w14-virtio-msix): +6 loader -- stage_span 3975 -> 3976 + demand-88 provenance at lane tip */ /* Re-aim (corr-w14-virtio-blk-e2e): +5 loader -- stage_span limit 3975 -> 3976 (union ELF re-measured demand 88 = 79 PT_LOAD + 8 stack + DDENV) + re-aim provenance comment */ /* Re-aim (w14-userfault-thread7): +19 loader -- domain_stack_pages helper + vmm 8-page arm + stage_span 3975 live recount at lane tip */ /* Re-aim (merge-corr-w13-virtio-rng union): F-AM12-1 dup arm healed -- merged provenance, live recount 4_874 */ /* Re-aim (w13-virtio-rng): +5 loader -- rng staged-slot provenance comment at fused tip */ /* Re-aim (merge-w13-guest-oom union 2): live recount at fused tip -- 4_874 */ /* Re-aim (rev-w13-uart16550-rx fuse): live recount at fused tip — uart16550+self-ipi union 4,860 (theirs' 4_751 cell ran 100 behind live 4,851; re-derived) */ /* Re-aim (merge-w13-guest-oom union): 4_760 -> 4_861 */ /* Re-aim (w13-guest-oom): +9 loader live recount at lane tip */ /* Re-aim (w13-guest-oom): +10 loader -- grant band 208/24 -> 512/72, stage_span 3964 -> 3967 */ /* Re-aim (sweep-w13): +6 loader — w10-guest-tick DRIVER_DOMAINS pic spec entries at fused tip */ /* Re-aim (merge-sweep-w12): +8 loader — w12 virtio-net staged-slot provenance at fused tip */, /* Re-aim (merge-corr-w11-virtio-blk): +3 loader — vblk staged-slot provenance */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 — hpet/ioapic/insn staged-slot provenance comment */ /* Re-aim (w9-native-halt-console): 4,725 -> 4,731 (+6 — stage_span 3952->3954 + provenance comments for the w9 census growth) */ /* Re-aim (corr-w4-bzimage-consumer): 4,721 -> 4,725 (+4 — F-W4BZ-REV-2 setup_sects 0->4 normalization in stage_domain_payload) */ /* Re-aim (w4-bzimage-consumer): +461 — payload-window staging machinery + spec fields + stage_span re-aim (+458 at first aim, +3 final trim) */ /* Re-aim (corr-w2-choreo-pool-headroom): scoped verbs + gate fns */ /* Re-aim (pm-register): +9 — grant_untyped bootstrap untyped re-derived to R|W|G + provenance comment */ // Re-aim (least-privilege): +19 — ten ALL-mint narrowings + Re-aim provenance comments // Re-aim (door-8-r1): +14 — sync mints ALL→RW + n-DOOR-8-2 comment // Re-aim (slot-498): +11 — doorbell 498→499 + FATAL arms + provenance comment // Re-aim (merge pm-domain): spawn machinery moved to pm_loader.rs
+        "init/src/loader.rs" => 4_932 /* Re-aim (merge-w14-console-echo-x2): +12 loader -- init-runs stage_span provenance union (live recount 4_932) */ /* Re-aim (merge-w15-halt-wake fuse): +5 loader -- w15-halt-wake stage_span provenance block unioned over the x2 chain (limit 3989 theirs, union demand 90 <= band 101) */ /* Re-aim (w14-console-echo, 2): +6 loader -- stage_span 3977 -> 3978 (agent.ld-linked union ELF re-measured demand 90 = 81 PT_LOAD + 8 stack + DDENV; the earlier 89/3977 read a stale pre-fuse target/vmm_smoke.elf) */ /* Re-aim (w14-console-echo): +7 loader -- stage_span provenance block fused over the blk-e2e union (demand re-measured 89, band holds 3888..3977) */ /* Re-aim (merge-corr-w14-virtio-blk-e2e): +6 loader -- stage_span 3976 -> 3977 (fused-union ELF re-measured demand 89 = 80 PT_LOAD + 8 stack + DDENV) + merge re-aim provenance */ /* Re-aim (merge-corr-w14-virtio-blk-e2e union): live recount at fused tip -- both re-aim provenance blocks kept (msix +6, blk-e2e +5 over 4_893) */ /* Re-aim (w14-virtio-msix): +6 loader -- stage_span 3975 -> 3976 + demand-88 provenance at lane tip */ /* Re-aim (corr-w14-virtio-blk-e2e): +5 loader -- stage_span limit 3975 -> 3976 (union ELF re-measured demand 88 = 79 PT_LOAD + 8 stack + DDENV) + re-aim provenance comment */ /* Re-aim (w14-userfault-thread7): +19 loader -- domain_stack_pages helper + vmm 8-page arm + stage_span 3975 live recount at lane tip */ /* Re-aim (merge-corr-w13-virtio-rng union): F-AM12-1 dup arm healed -- merged provenance, live recount 4_874 */ /* Re-aim (w13-virtio-rng): +5 loader -- rng staged-slot provenance comment at fused tip */ /* Re-aim (merge-w13-guest-oom union 2): live recount at fused tip -- 4_874 */ /* Re-aim (rev-w13-uart16550-rx fuse): live recount at fused tip — uart16550+self-ipi union 4,860 (theirs' 4_751 cell ran 100 behind live 4,851; re-derived) */ /* Re-aim (merge-w13-guest-oom union): 4_760 -> 4_861 */ /* Re-aim (w13-guest-oom): +9 loader live recount at lane tip */ /* Re-aim (w13-guest-oom): +10 loader -- grant band 208/24 -> 512/72, stage_span 3964 -> 3967 */ /* Re-aim (sweep-w13): +6 loader — w10-guest-tick DRIVER_DOMAINS pic spec entries at fused tip */ /* Re-aim (merge-sweep-w12): +8 loader — w12 virtio-net staged-slot provenance at fused tip */, /* Re-aim (merge-corr-w11-virtio-blk): +3 loader — vblk staged-slot provenance */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 — hpet/ioapic/insn staged-slot provenance comment */ /* Re-aim (w9-native-halt-console): 4,725 -> 4,731 (+6 — stage_span 3952->3954 + provenance comments for the w9 census growth) */ /* Re-aim (corr-w4-bzimage-consumer): 4,721 -> 4,725 (+4 — F-W4BZ-REV-2 setup_sects 0->4 normalization in stage_domain_payload) */ /* Re-aim (w4-bzimage-consumer): +461 — payload-window staging machinery + spec fields + stage_span re-aim (+458 at first aim, +3 final trim) */ /* Re-aim (corr-w2-choreo-pool-headroom): scoped verbs + gate fns */ /* Re-aim (pm-register): +9 — grant_untyped bootstrap untyped re-derived to R|W|G + provenance comment */ // Re-aim (least-privilege): +19 — ten ALL-mint narrowings + Re-aim provenance comments // Re-aim (door-8-r1): +14 — sync mints ALL→RW + n-DOOR-8-2 comment // Re-aim (slot-498): +11 — doorbell 498→499 + FATAL arms + provenance comment // Re-aim (merge pm-domain): spawn machinery moved to pm_loader.rs
 
         "init/src/loader/claim_span.rs" => 191,
         "init/src/pm_delegation.rs" => 783, // Re-aim (w4-bzimage-consumer): +2 — spec payload/untyped_grants fields // Re-aim (r3-nits): +2 — R-PFD-R3-2 global first-crossing doc line // Re-aim (pm-failure-domain-r3): +40 — R-PFD-R2-1 presence-proven permanent verdict (SYS_TCB_FAULT_GET_SNAPSHOT oracle replaces the two-pass/one-yield confirm) + R-PFD-R2-2 all refusal prints under budget // Re-aim (pm-failure-domain-r2): +132 — R-PFD-R1-1 refusal classification (PM_PROBE_TCB_SLOT arm + two-pass permanent class) + bounded class-carrying prints // Re-aim (pm-failure-domain-r1): +39 — R-PFD-1 retry-per-yield delete + PM_DELETED handled latch + doc block nits // Re-aim (pm-failure-domain): +143 — PM_TID record + watch_pm/notify_pm_exit watch machinery // Re-aim (pm-domain): delegation-pack builder // Re-aim (pm-domain-r1-corr): +18 — loud pack-build failure + WRITE|GRANT sentinel mint + doc fixes
@@ -16875,6 +16885,26 @@ pub mod r_rev_ipc_fase6;
 // this lane's END decl */
 pub mod r_corr_ipc_fase6;
 
+
+// --- rev-w14-virtio-blk-e2e: the hostile independent review of
+// w14-virtio-blk-e2e (PR #180) -- REVISE 0c/1M/0m/3n. The model
+// side re-derives SOUND (zero new device-model bytes; the merged
+// w11 VirtioBlk honors notify, chain walk, direction gates,
+// status byte, FLUSH, IOERR-as-completion, EVENT_IDX
+// suppression -- all re-driven host-side), but the carrier
+// evidence log was never committed (`.gitignore`'s `*.log` keeps
+// it out; the lane's own carrier_log_verbatim panics on a clean
+// checkout), the census carries two structurally dead fields
+// (wsec, other), the EVENT_IDX suppression is claimed but
+// unpinned, and the "12 tests all driving" + unchanged-surface
+// claims overstate what the pins assert. Pin file
+// kernel/tests/r01a-host/src/r_rev_w14_virtio_blk_e2e.rs; review
+// doc docs/reviews/REVIEW_W14_VIRTIO_BLK_E2E.md; sidecar
+// kernel/logs/solo-integration/rev-w14-virtio-blk-e2e.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w14-virtio-blk-e2e):
+// this lane's END decl */
+pub mod r_rev_w14_virtio_blk_e2e;
 // --- w14-virtio-blk-e2e: the honest end-to-end virtio-blk datapath
 // -- the guest's virtio_blk driver binds after pci-hostbridge
 // enumeration, configures the split-ring requestq (driver-set
@@ -16896,26 +16926,6 @@ pub mod r_corr_ipc_fase6;
 // successor_admits hatch. /* Re-aim (w14-virtio-blk-e2e):
 // this lane's END decl */
 pub mod r_w14_virtio_blk_e2e;
-
-// --- rev-w14-virtio-blk-e2e: the hostile independent review of
-// w14-virtio-blk-e2e (PR #180) -- REVISE 0c/1M/0m/3n. The model
-// side re-derives SOUND (zero new device-model bytes; the merged
-// w11 VirtioBlk honors notify, chain walk, direction gates,
-// status byte, FLUSH, IOERR-as-completion, EVENT_IDX
-// suppression -- all re-driven host-side), but the carrier
-// evidence log was never committed (`.gitignore`'s `*.log` keeps
-// it out; the lane's own carrier_log_verbatim panics on a clean
-// checkout), the census carries two structurally dead fields
-// (wsec, other), the EVENT_IDX suppression is claimed but
-// unpinned, and the "12 tests all driving" + unchanged-surface
-// claims overstate what the pins assert. Pin file
-// kernel/tests/r01a-host/src/r_rev_w14_virtio_blk_e2e.rs; review
-// doc docs/reviews/REVIEW_W14_VIRTIO_BLK_E2E.md; sidecar
-// kernel/logs/solo-integration/rev-w14-virtio-blk-e2e.cmd.txt.
-// Decl at END -- every prior END-reaching reader carries the
-// successor_admits hatch. /* Re-aim (rev-w14-virtio-blk-e2e):
-// this lane's END decl */
-pub mod r_rev_w14_virtio_blk_e2e;
 
 // --- corr-w14-virtio-blk-e2e: the corrective lane closing all
 // four findings of `rev-w14-virtio-blk-e2e` (PR #181) -- the
@@ -17037,6 +17047,135 @@ pub mod r_corr_w14_console_echo;
 
 
 
+// Lane `w15-halt-wake` -- the dead-park wake closed: the HALT arm
+// parks in-model (the exit-debited service quantum can never
+// produce a vector for a vCPU that makes no exits), the parked leg
+// debits the same quantum each poll through `W15Park`/
+// `w15_park_service`, and the park leaves only for a deliverable
+// vector -- an NMI latch at any RFLAGS.IF, or a pending external
+// vector under IF=1 -- staged through the same vm_inject door
+// (peek -> commit -> take). Pins
+// kernel/tests/r01a-host/src/r_w15_halt_wake.rs; ADR
+// docs/adr/W15_HALT_WAKE.md; lane doc
+// docs/tracku/W15_HALT_WAKE.md; sidecar
+// kernel/logs/solo-integration/w15-halt-wake.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w15-halt-wake):
+// this lane's END decl */
+pub mod r_w15_halt_wake;
+
+
+// Lane `rev-w15-halt-wake` -- the hostile independent review of
+// `w15-halt-wake` (PR #188): REVISE 0c/1M/2m/2n. The parked
+// service debits the identical quantum and the peek -> commit ->
+// take wake chain re-derives SOUND, but the park's w13-arm mirror
+// uses the forbidden `queue_input` producer name (three frozen
+// pins red), the staged script feed is absent from the park (the
+// one leg that could produce a deliverable vector while parked),
+// the park's take arms drop the w14 MSI attribution, the
+// `resumed_exits` census is a dead shadow, and the docs carry an
+// unscoped "on silicon" forever-claim. Review doc
+// docs/reviews/REVIEW_W15_HALT_WAKE.md; pins
+// kernel/tests/r01a-host/src/r_rev_w15_halt_wake.rs; sidecar
+// kernel/logs/solo-integration/rev-w15-halt-wake.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w15-halt-wake):
+// this lane's END decl */
+pub mod r_rev_w15_halt_wake;
+
+// Lane `corr-w15-halt-wake` -- the corrective lane closing all
+// five findings of `rev-w15-halt-wake` (PR #191): the park's
+// script arm feeds `queue_staged`, `w15_park_service` carries
+// the w14 staged feed (`queue_staged` + `w14_script_off` +
+// `rxq` census), the take arms keep the MSI attribution
+// (`nmi_from_msi` before `take_nmi`, `take_ipi_kind` for the
+// IPI into `w14_msi_inj`), `w15_resumed_exits` counts at the
+// exit path on the first counted exit after a committed wake
+// (`w15_resume_pending` flags the delivery), and the docs
+// scope the dead-park forever-claim to the modeled source set.
+// All five `defect_*_w15hw_rev*` pins flip green; zero edits to
+// the review pin file or the review doc's findings. Corr doc
+// docs/tracku/W15_HALT_WAKE_CORR.md; pins
+// kernel/tests/r01a-host/src/r_corr_w15_halt_wake.rs; sidecar
+// kernel/logs/solo-integration/corr-w15-halt-wake.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w15-halt-wake):
+// this lane's END decl */
+pub mod r_corr_w15_halt_wake;
+// `r_w15_init_runs` -- lane w15-init-runs: the flagship e2e leg --
+// the Alpine guest's initramfs `/init` execs as the first real
+// userspace process. The committed cpio already carries
+// /dev/console (w15-initramfs-console); the guest cmdline now
+// names `rdinit=/init` explicitly (the kernel default is already
+// `/init` -- the flag documents the exec target, it does not
+// change it). The leg gains the first-userspace census: a low
+// canonical-half RIP after the kernel ran in the high half names
+// ring-3 execution (the decompressor/early boot also run low, so
+// kernel-high-seen is the discriminator), the init band
+// [0x40_0000, 0x4B_6000) covers the committed init's PT_LOADs
+// (entry 0x401780), and the first user landing IP + exit index +
+// class print at first sight with run-total census at the end.
+// vmm_smoke is test-domain -- zero kernel/src + shared bytes.
+// Rebase note (w15-init-runs): rebased onto wave1/integration
+// 220ecf982 (w14-virtio-blk-e2e lands); that tip's healed END
+// committed r_w14_virtio_blk_e2e + r_rev_w14_virtio_blk_e2e
+// decls twice (union-merge residue, E0428) -- resolved to each
+// decl exactly once so the host suite parses again.
+// ADR docs/adr/W15_INIT_RUNS.md; lane doc
+// docs/tracku/W15_INIT_RUNS.md; canonical log
+// kernel/logs/w15-init-runs/carrier-release.host-smp1-m768.log;
+// sidecar kernel/logs/solo-integration/w15-init-runs.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w15-init-runs):
+// this lane's END decl */
+pub mod r_w15_init_runs;
+
+// Lane rev-w15-init-runs: hostile independent review of
+// w15-init-runs (PR #189 -> wave1/integration; impl head
+// 06cabe88e). Verdict REVISE -- 0c/0M/2m/3n: the userspace
+// milestone re-derives clean (census arithmetic closure 39184 -
+// 8192 - 30950 + 1 = 43 = user_exits = init_exits; rodata=off
+// route-around guest-evidenced; #DF dump self-consistent on the
+// committed values; no fabricated banner; zero kernel/src +
+// shared bytes; demand 90 re-measured; union-merge residue was
+// real base-carried E0428) but the docs quote stale pre-rebase
+// crash addresses never present in the committed log (m), the
+// init band misses the ELF's last 0x1268 bytes while claiming
+// full PT_LOAD-extent coverage (m), the probe-run park stack is
+// quoted verbatim with no committed probe log (n), a failed RIP
+// read fabricates a user exit (n), and the running-task frame
+// scan is unflagged stale (n). Review doc
+// docs/reviews/REVIEW_W15_INIT_RUNS.md; sidecar
+// kernel/logs/solo-integration/rev-w15-init-runs.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w15-init-runs):
+// this lane's END decl */
+pub mod r_rev_w15_init_runs;
+
+// Lane corr-w15-init-runs: corrective pass closing all five
+// findings of rev-w15-init-runs (REVISE 0c/0M/2m/3n on impl PR
+// #189 / review PR #193). F-1: every doc-side crash literal now
+// quotes the committed dump values 0x7ffdcebf8000/0x7ffdcebf7ff8
+// (the pre-rebase draw is gone from ADR, lane doc, sidecar and
+// TRACK-U; the review row's finding text is scoped, not
+// re-quoted). F-2: the init band widened to [0x40_0000, 0x4B_8000)
+// -- the page-rounded bound covers the ELF's whole PT_LOAD
+// extent (ends 0x4b7268). F-3: the probe-run park is scoped
+// asserted-not-re-derivable (no probe log is committed; the
+// ASLR-drawn verbatim numbers are dropped, the frame names
+// stay). F-4: the census RIP read is `if let Ok(rip15)` -- a
+// failed read skips the classification arms, it never
+// synthesizes rip=0 into the user bucket. F-5: the frame walk
+// is gated `on_cpu == 0` and names the switch-out staleness.
+// Pin file kernel/tests/r01a-host/src/r_corr_w15_init_runs.rs;
+// corr doc docs/tracku/W15_CORR_INIT_RUNS.md; sidecar
+// kernel/logs/solo-integration/corr-w15-init-runs.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w15-init-runs):
+// this lane's END decl */
+pub mod r_corr_w15_init_runs;
+
+
 // `r_w15_exception_delivery` -- lane w15-exception-delivery: the
 // guest exception-delivery frontier (Track U). The w15-init-runs
 // lane crossed first userspace and parked verbatim: init's first
@@ -17062,4 +17201,3 @@ pub mod r_corr_w14_console_echo;
 // END-reaching reader carries the successor_admits hatch.
 // /* Re-aim (w15-exception-delivery): this lane's END decl */
 pub mod r_w15_exception_delivery;
-

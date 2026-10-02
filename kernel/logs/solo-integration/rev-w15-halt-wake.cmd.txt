@@ -1,0 +1,201 @@
+TIMESTAMP: 2026-10-01T19Z (UTC)
+RUNNER:    devin session devin-87307f9cbf7e413a8575df349bf660d9
+           (worktree lane of parent devin-d5e58cd3fe8b41a79e2534f1d62100d3)
+BASE:      wave1/integration @ 220ecf982 (impl PR #188 fused head
+           28f047be1 already carries the tip via 62c42561f)
+BRANCH:    rev/w15-halt-wake (impl head 28f047be1 fused with the
+           wave tip 220ecf982 -> OURS-additive union, both sides
+           kept sorted; this lane adds review files only)
+COMMITS:   this lane adds: docs/reviews/REVIEW_W15_HALT_WAKE.md,
+           kernel/tests/r01a-host/src/r_rev_w15_halt_wake.rs,
+           kernel/logs/solo-integration/rev-w15-halt-wake.cmd.txt;
+           lib.rs END decl + sorted MODS/ROWS admits;
+           TRACK-U END row | w15-halt-wake-rev | (602 -> 603).
+           Zero kernel/src + shared/ + vmm_smoke bytes; read-only on
+           production + lane files.
+VERDICT:   REVISE - 0c/1M/2m/2n (F-W15HW-REV-1..5)
+SCOPE:     hostile, read-only; every PR-188 claim re-derived from
+           committed artifacts: the W15Park/w15_park_service debit
+           surface vs the serviced-exit block, the deliverable pick
+           ordering + IF gate, the consume-after-commit discipline,
+           both new peek_pending views re-driven live, the
+           zero-sources census verbatim from the committed
+           sha256-paired carrier log, the 2048-poll bound, the w15
+           census wiring, the lib.rs conflict-marker repair, the
+           .gitignore negation + log commitment, and the
+           merge-base..impl diff census for zero kernel/src bytes.
+
+EVIDENCE   vmm_smoke/src/linux_leg.rs (:431 `struct W15Park`
+           borrows every live device ledger incl. `&mut w14_cen` --
+           the park's drains accumulate the identical census;
+           :470 `fn w15_park_service` debits pit2.tick/lapic.tick/
+           pit.advance(PIT_TICKS_PER_EXIT)/rtc.advance(
+           RTC_MILLITICKS_PER_EXIT)/hpet.advance(HPET_TICKS_PER_
+           EXIT)/uart_rx.advance + take_irq_edge->assert_line(
+           UART_IRQ_PIN)+raise_line(PIC_IRQ_UART)/w11+w12+w13_
+           service/w14_poll x3 -- identical to the serviced block's
+           debit; mmio_sync + note_icr absent by design);
+           :4593-4621 `w15_halt_entries += 1` + `==1` ->
+           `w10_lapic_dump` (the zero-source census this review
+           verifies); :4624 rf read once per entry; :4676-4704
+           pick: peek_nmi at any IF -> rf&0x200 gates
+           peek_due->pending_ipi->ioapic.peek_pending->pic.
+           peek_pending->pit0 (irq0_due + !hpet.legacy_irq0_
+           claimed + !pit.irq0_claimed -> assert_line(2) ->
+           Inject|DeliverNow -> take_irq0 + peek; else
+           W9_IRQ_VECTOR src 6); :4705-4758 commit:
+           vm_inject_interrupt().is_ok() -> src-keyed takes ->
+           w15_wake_deliveries/w15_resumed_exits += 1 +
+           halt_streak = 0 + 16-budget wake print; :4759-4762
+           polls >= W15_PARK_POLL_BOUND(2048) -> `w15 park bound:`;
+           teardown `w15 done:` line; :512-525 the w13-arm mirror
+           (rdai_armed + RTE[4] unmasked + script_queued one-shot)
+           using `queue_input(` -- second producer, F-1;
+           :4711-4731 flat takes dropping nmi_from_msi/
+           take_ipi_kind/w14_msi_inj -- F-3; :4733
+           `w15_resumed_exits += 1` adjacent to wake_deliveries --
+           F-4); vmm_smoke/src/boot/ioapic_guest.rs (:275
+           assert_line: masked+level->PendLatch, masked edge->
+           MaskedDrop, level+irr->Coalesced, else out|=bit->Inject;
+           :323 peek_pending non-consuming read of `out`);
+           vmm_smoke/src/boot/pic.rs (peek_pending same
+           trailing_zeros->icw2|g resolve as take_pending, no
+           consume); vmm_smoke/src/boot/consumer.rs (Lapic:
+           icr_enabled gates peek/take; take_ipi_kind carries
+           IpiSrc::Msi; nmi_from_msi provenance bit);
+           kernel/logs/w15-halt-wake/carrier-release.host-smp1-
+           m768.log committed 160,017 lines: `w10 lapic
+           lvtt=0x0 svr=0x0 tmict=0 tmcct=0 pending=0`, `w10 pit2
+           ch0_armed=0 ...`, `w15 park bound: 2048 polls without a
+           deliverable vector if=1`, `w4 run done: exits=30852`,
+           `w15 done: halt_entries=1 wake_deliveries=0
+           resumed_exits=0 park_polls=2048`, all-zero run-end
+           census (hpet_fired=0, pit_edges=0, pic_out=0,
+           pic_imr=0x0, vec=0xffff x3, msi=0 x18);
+           kernel/logs/w15-halt-wake/carrier-release.host-smp1-
+           m768.cmd.txt iter1_log_sha256=703b7e97fa045d5358fc2efe
+           360724719391391045329153a04ee1a223e1b5d0 -- pairs the
+           committed log byte-for-byte (sha256sum re-run);
+           .gitignore `!kernel/logs/w15-halt-wake/**/*.log`
+           committed; `git grep -l w15 -- kernel/src shared/src`
+           empty; `git grep -l W15 -- kernel/src shared/src`
+           empty.
+
+FINDINGS   F-W15HW-REV-1 (M) the park arm mirrors the w13 arm
+           verbatim INCLUDING `queue_input(` -- a second producer
+           the ledger forbids: r_rev_w13_uart16550_rx::
+           scripted_input_honesty_rederived fails 2!=1,
+           r_w14_virtio_blk_e2e::leg_census_and_feed_anchors fails
+           2!=1, r_rev_w14_virtio_blk_e2e::leg_wiring_feed_and_
+           halt_rederived fails on the same assert plus the
+           unavoidable call-site growth. `queue_staged` is the
+           named wrapper for exactly this. Correct state: the park
+           arm calls queue_staged. defect pin:
+           defect_m_w15hw_rev1_park_feed_must_queue_staged.
+           F-W15HW-REV-2 (m) `w15_park_service` lacks the
+           `w14_script_off` staged feed (:3299-3309 serviced arm)
+           -- the only absent leg that can produce a deliverable
+           vector while parked; a guest halted mid-script starves
+           the remaining bytes AND the IRQ4 wake they'd produce.
+           Correct state: the park carries the staged arm.
+           defect pin:
+           defect_m_w15hw_rev2_park_carries_staged_script_feed.
+           F-W15HW-REV-3 (m) the park's commit match calls flat
+           take_nmi/take_ipi/take_pending and never reads
+           nmi_from_msi/take_ipi_kind -- MSI-sourced vectors
+           delivered through the park land in w14_msi_inj
+           unattributed. Correct state: the attribution reads the
+           serviced chain carries. defect pin:
+           defect_m_w15hw_rev3_park_takes_keep_msi_attribution.
+           F-W15HW-REV-4 (n) `w15_resumed_exits += 1` lives only
+           adjacent to `w15_wake_deliveries += 1` inside the
+           commit arm -- definitionally equal forever; the census
+           prints one number twice. Correct state: drop the field
+           or count genuinely-resumed exits outside the park loop.
+           defect pin:
+           defect_n_w15hw_rev4_resumed_exits_not_a_wake_shadow.
+           F-W15HW-REV-5 (n) ADR :139-140 + lane doc :113 claim
+           `sti;hlt` "sleeps forever" ON SILICON -- unverifiable
+           hardware extrapolation (BIOS-residue PIT/PIC with
+           pic_imr=0x0 unmasked, i8042, NMI are sources the models
+           do not cover). Correct state: the forever-claim scoped
+           to the modeled sources or dropped. defect pin:
+           defect_n_w15hw_rev5_forever_claim_scoped_to_models.
+
+SIBLING DRIFT (listed, not chased -- integrator-owned expected-red
+ at this review head; the pin file joins NO census table, so this
+ lane creates zero sibling re-aims):
+ - Unavoidable call-site growth the park arm must carry:
+   `w11_service(`==4 (r_rev_w14_virtio_blk_e2e::leg_wiring_feed_
+   and_halt_rederived), `&mut w14_cen`==3 (same pin),
+   `ioapic.assert_line(uart16550::UART_IRQ_PIN)`==2
+   (r_rev_w13_uart16550_rx::leg_wiring_single_door_rederived) --
+   servicing the same devices from the park is the design; no
+   wrapper exists for these names.
+ - `r_corr_w14_virtio_blk_e2e::corr_rev1_carrier_log_committed_
+   and_paired` fails on the stage_span literal the impl lane
+   re-aimed to the measured demand (3888..3989/101) -- the
+   legitimate demand re-measure, not a violation.
+ - Row-count literals (the 602-class TRACK-U census pins, e.g.
+   r_w15_initramfs_console::evidence_and_bookkeeping 602!=595)
+   deepen on this lane's 602->603 append -- pre-existing class.
+ - Hatch-less last-decl asserts and the last-row chain deepen on
+   this lane's END decl + END row -- same class.
+ - The impl lane's own `evidence_and_bookkeeping` pin now resolves
+   via successor_admits (its `| w15-halt-wake |` last-row needle
+   and `pub mod r_w15_halt_wake;` last-decl needle are superseded
+   by this review row/decl) -- the designed hatch, not a
+   violation.
+ - All five defect_*_w15hw_rev* pins are expected-red here and
+   flip green only on a corr lane's fixes.
+ - ~425 pre-existing reds at this tree (w13-family census
+   literals, staged-fed pci.rs W14-bytes assert in
+   r_rev_w14_virtio_blk_e2e::script_and_model_surface_rederived
+   from the msix sibling, evidence anchors) -- unchanged class.
+
+RESULT:    REVIEW FILES COMMITTED -- verdict REVISE; 9 green
+           re-derivation pins + 5 expected-red defect pins.
+GATES:
+=== serial suite (own pins) ===
+  $ cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo>
+    cargo test --manifest-path <repo>/kernel/tests/r01a-host/
+    Cargo.toml --lib r_rev_w15_halt_wake -- --test-threads=1
+  running 14 tests
+  ... 9 pass
+  failures:
+      r_rev_w15_halt_wake::tests::defect_m_w15hw_rev1_park_feed_must_queue_staged
+      r_rev_w15_halt_wake::tests::defect_m_w15hw_rev2_park_carries_staged_script_feed
+      r_rev_w15_halt_wake::tests::defect_m_w15hw_rev3_park_takes_keep_msi_attribution
+      r_rev_w15_halt_wake::tests::defect_n_w15hw_rev4_resumed_exits_not_a_wake_shadow
+      r_rev_w15_halt_wake::tests::defect_n_w15hw_rev5_forever_claim_scoped_to_models
+  test result: FAILED. 9 passed; 5 failed; 0 ignored; 0 measured
+  (9 green + the 5 defect_* expected-red)
+=== serial suite (full) ===
+  $ same invocation, whole --lib
+  test result: 8115 passed; 425 failed; 19 ignored (pre-existing
+  red classes at this tree -- census literals, call-site growth,
+  stage_span re-aim, successor_admits-covered rows; all five
+  defect_* pins red as designed)
+=== abi-freeze ===
+  $ bash tools/check-abi-freeze.sh
+  PASS (bound proof @ c6a079d557d3) (amendment-backed drift): 18
+  drifted row(s) covered by 2 new marker(s)
+  PASS: no manifest-touching commits since latest gated manifest
+  commit c6a079d557d3 -- provenance walk empty
+  PASS: frozen surface identical to committed manifest (regen
+  provenance verified)
+=== vmm_smoke check ===
+  $ cargo +nightly-2026-09-02 check -p vmm_smoke
+    --target x86_64-unknown-none
+  Finished `dev` profile (no diagnostics)
+=== rustfmt ===
+  $ rustfmt --edition 2021 --check
+    kernel/tests/r01a-host/src/r_rev_w15_halt_wake.rs
+  clean. (lib.rs is not rustfmt-clean at baseline -- lane blocks
+  carry the file's double-blank style; this lane's edits match it;
+  the pin file itself is clean.)
+=== US-ASCII ===
+  authored files grep -P "[^\x00-\x7F]": empty
+=== scope census ===
+  files outside review-doc/pin-file/lib.rs-admits/TRACK-U-row/
+  sidecar scope: ZERO bytes

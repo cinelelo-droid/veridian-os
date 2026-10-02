@@ -73,10 +73,15 @@ in interrupt`. Two candidate faults:
    band (240..); a refused door is non-fatal -- the leg runs
    watchdog-less exactly like the sibling did.
 
-4. **Demand re-aim `3888..3979 -> 3888..3980`.** The forensic
-   block + watchdog grew the union ELF three PT_LOAD pages over
-   the w14-console-echo demand -- re-measured 92 = 83 PT_LOAD +
-   8 stack + DDENV.
+4. **Demand re-aim `3888..3979 -> 3888..3980`, fused to
+   `3888..3989`.** The forensic block + watchdog grew the union
+   ELF three PT_LOAD pages over the w14-console-echo demand --
+   re-measured 92 = 83 PT_LOAD + 8 stack + DDENV. The wave1
+   tip fused mid-lane (w15-halt-wake + w15-init-runs chains
+   landed): the fused union ELF measures demand 93 = 84
+   PT_LOAD + 8 stack + DDENV, and the init-runs tip's wider
+   band `3888..3989` (halt-wake demand 101) still contains it
+   inside the fence -- the fused band stays.
 
 5. **The MADT LAPIC record -- the missing tick semantics the
    park census named.** Two deterministic runs (watchdog-less

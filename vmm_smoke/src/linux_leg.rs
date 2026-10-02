@@ -410,6 +410,206 @@ fn w10_lapic_dump(gmap: &GpaMap, lapic: &con::Lapic, pit2: &con::Pit2) {
     print("\n");
 }
 
+// -- W15 (halt-wake): the parked service leg ----------------------
+//
+// A HLTed vCPU makes no exits, so the per-exit service quantum
+// stops dead and every timer/wire/device source freezes with it --
+// the dead-park this lane closes. The HALT arm's park loop debits
+// the identical quantum each poll through this bundle: PIT ch0 /
+// RTC / HPET comparators / the LAPIC LVT (both TMCCT and TSC-
+// deadline modes live inside `Lapic::tick`), the UART wire leg and
+// its scripted-input arm, and the virtio drains (a kicked request
+// completes while the guest waits on its interrupt). Two legs are
+// intentionally absent: the LAPIC MMIO page poll (a parked vCPU
+// writes no registers -- the file's copy is already the guest's
+// program) and the ICR census (its tally can only change on a
+// guest write, so it cannot transition while parked).
+
+/// Park-loop bound -- each poll is one ~10 ms service quantum, so
+/// 2048 polls is ~20 s of guest-time with no deliverable vector: a
+/// real dead park (the guest armed no source, or IF=0 with no NMI
+/// class latch), bounded and named rather than resumed blindly.
+const W15_PARK_POLL_BOUND: u64 = 2048;
+
+/// The device bundle the parked leg services each poll.
+struct W15Park<'a> {
+    pit2: &'a mut con::Pit2,
+    lapic: &'a mut con::Lapic,
+    pit: &'a mut pit::Pit,
+    rtc: &'a mut rtc::Rtc,
+    hpet: &'a mut hpet::Hpet,
+    ioapic: &'a mut ioapic_guest::IoApic,
+    pic: &'a mut pic::PicPair,
+    uart_rx: &'a mut uart16550::Uart16550,
+    script: &'a [u8],
+    script_queued: &'a mut bool,
+    /// The w14 staged feed (`queue_staged` + script-offset
+    /// cursor): a leg the park still has to carry -- a chunk
+    /// queued while parked can complete on the wire and produce
+    /// the deliverable vector the pick chain drains.
+    w14_script: &'a [u8],
+    w14_script_off: &'a mut usize,
+    pit_edges: &'a mut u64,
+    rtc_fires: &'a mut u64,
+    irq_asserts: &'a mut u64,
+    win_len: u64,
+    w11_present: bool,
+    w12_present: bool,
+    w13_present: bool,
+    blk: &'a mut blk::VirtioBlk<'static>,
+    disk: &'a mut W11Disk,
+    blk_scratch: &'a mut [Option<ValidatedDesc>],
+    blk_msix: &'a mut W14Msix,
+    blk_log: &'a mut u64,
+    blk_cen: &'a mut W14BlkCensus,
+    net: &'a mut net::VirtioNet<'static>,
+    wire: &'a mut W12Wire,
+    net_scratch: &'a mut [Option<ValidatedDesc>],
+    net_msix: &'a mut W14Msix,
+    net_log: &'a mut u64,
+    rng: &'a mut rng::VirtioRng<'static>,
+    entropy: &'a mut W13Entropy,
+    rng_scratch: &'a mut [Option<ValidatedDesc>],
+    rng_msix: &'a mut W14Msix,
+    rng_log: &'a mut u64,
+}
+
+/// One parked service quantum -- the same debits the serviced-exit
+/// block makes, minus the legs that cannot transition without a
+/// guest action (see the W15 section header).
+fn w15_park_service(p: &mut W15Park<'_>) {
+    p.pit2.tick();
+    p.lapic.tick();
+    // PIT + RTC debit -- ch0 edges assert pin 2 and RTC fires pin 8
+    // through the IO-APIC, gated off while the HPET owns the legacy
+    // routes; each edge twin-raises the PIC pair like the serviced
+    // leg (both controllers see the line on silicon).
+    let pit_edges = p.pit.advance(pit::PIT_TICKS_PER_EXIT);
+    let rtc_fires = p.rtc.advance(rtc::RTC_MILLITICKS_PER_EXIT);
+    *p.pit_edges += u64::from(pit_edges);
+    *p.rtc_fires += u64::from(rtc_fires);
+    if !p.hpet.legacy_irq0_claimed() {
+        for _ in 0..pit_edges {
+            let _ = p.ioapic.assert_line(pit::PIT_IRQ0_PIN);
+            p.pic.raise_line(pic::PIC_IRQ_PIT);
+        }
+        for _ in 0..rtc_fires {
+            let _ = p.ioapic.assert_line(rtc::RTC_IRQ_PIN);
+            p.pic.raise_line(pic::PIC_IRQ_RTC);
+        }
+    }
+    // HPET comparators -- fires assert IO-APIC pins and twin-raise
+    // the PIC's IR0/slave-IR0 on the legacy wires.
+    let (fires, n) = p.hpet.advance(hpet::HPET_TICKS_PER_EXIT);
+    for f in fires.iter().take(n).flatten() {
+        let _ = p.ioapic.assert_line(f.pin);
+        match f.pin {
+            2 => p.pic.raise_line(pic::PIC_IRQ_PIT),
+            8 => p.pic.raise_line(pic::PIC_IRQ_RTC),
+            _ => {}
+        }
+    }
+    // UART wire leg -- a completing byte raises IRQ4 on both
+    // controllers; the scripted input still queues once the guest's
+    // armed state proves out (the arm itself is frozen while
+    // parked, so this is a one-shot check of the pre-park state).
+    p.uart_rx.advance();
+    if p.uart_rx.take_irq_edge() {
+        let _ = p.ioapic.assert_line(uart16550::UART_IRQ_PIN);
+        p.pic.raise_line(pic::PIC_IRQ_UART);
+        *p.irq_asserts += 1;
+    }
+    if !*p.script_queued
+        && p.uart_rx.rdai_armed()
+        && !ioapic_guest::IoApic::decode_rte(
+            uart16550::UART_IRQ_PIN,
+            p.ioapic.rte(uart16550::UART_IRQ_PIN),
+        )
+        .masked
+    {
+        let q = p.uart_rx.queue_staged(p.script);
+        *p.script_queued = true;
+        print("[vmm_smoke] w15 script armed n=");
+        print_u64(q as u64);
+        print("\n");
+    }
+    // The w14 staged feed, under the same arm gate -- the one leg
+    // whose queued bytes can still produce a deliverable vector
+    // while parked (the wire leg above drains the completed chunk
+    // into IRQ4). Chunked like the serviced leg: the offset cursor
+    // walks the script across polls.
+    if *p.w14_script_off < p.w14_script.len()
+        && p.uart_rx.rdai_armed()
+        && !ioapic_guest::IoApic::decode_rte(
+            uart16550::UART_IRQ_PIN,
+            p.ioapic.rte(uart16550::UART_IRQ_PIN),
+        )
+        .masked
+    {
+        let n = p.uart_rx.queue_staged(&p.w14_script[*p.w14_script_off..]);
+        *p.w14_script_off += n;
+        p.blk_cen.rxq += n as u64;
+    }
+    // Virtio drains -- kicked work completes while the guest waits
+    // on its interrupt; the MSI legs latch into the LAPIC for the
+    // park's wake check (same queue-enabled + not-NEEDS_RESET
+    // gates as the serviced leg).
+    if p.w11_present
+        && p.blk.transport().queue_engine(blk::Q_REQ).is_some()
+        && !p.blk.transport().needs_reset()
+    {
+        w11_service(
+            p.blk,
+            p.disk,
+            p.blk_scratch,
+            p.win_len,
+            p.lapic,
+            p.blk_msix,
+            p.blk_log,
+            p.blk_cen,
+        );
+    }
+    if p.w12_present
+        && p.net.transport().queue_engine(net::Q_TX).is_some()
+        && !p.net.transport().needs_reset()
+    {
+        w12_service(
+            p.net,
+            p.wire,
+            p.net_scratch,
+            p.win_len,
+            p.lapic,
+            p.net_msix,
+            p.net_log,
+        );
+    }
+    if p.w13_present
+        && p.rng.transport().queue_engine(rng::Q_REQ).is_some()
+        && !p.rng.transport().needs_reset()
+    {
+        w13_service(
+            p.rng,
+            p.entropy,
+            p.rng_scratch,
+            p.win_len,
+            p.lapic,
+            p.rng_msix,
+            p.rng_log,
+        );
+    }
+    // MSI-X census poll -- the BAR3 shadow tracks the pinned table
+    // pages for the run-end ledgers.
+    if p.w11_present {
+        w14_poll(p.blk.transport(), p.win_len, p.blk_msix);
+    }
+    if p.w12_present {
+        w14_poll(p.net.transport(), p.win_len, p.net_msix);
+    }
+    if p.w13_present {
+        w14_poll(p.rng.transport(), p.win_len, p.rng_msix);
+    }
+}
+
 /// W15 (exception-delivery): the tick-source census at the park
 /// bound. A hlt-idle park with IF=1 means the guest waits on
 /// jiffies; this names every clock the guest armed (or never
@@ -526,7 +726,9 @@ fn w11_write_gpr(vcpu_cptr: u64, x86_gpr: u8, value: u64, size: u8) -> bool {
 /// flat), two page crossings handled.
 fn w11_fetch_insn(gmap: &GpaMap, vcpu_cptr: u64) -> ([u8; 15], usize) {
     let mut buf = [0u8; 15];
-    let rip = vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP).unwrap_or(0);
+    let Ok(rip) = vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP) else {
+        return (buf, 0);
+    };
     let cr0 = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CR0).unwrap_or(0);
     let cr3 = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CR3).unwrap_or(0);
     let paging = cr0 & 0x8000_0000 != 0;
@@ -617,7 +819,9 @@ fn w11_mmio_service(
         print("\n");
     }
     let (buf, have) = w11_fetch_insn(gmap, vcpu_cptr);
-    let rip = vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP).unwrap_or(0);
+    let Ok(rip) = vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP) else {
+        return false;
+    };
     let Some(dec) = insn::decode(&buf, have) else {
         *undecoded += 1;
         if *undecoded <= 8 {
@@ -738,11 +942,14 @@ fn w9_halt_census(gmap: &GpaMap, vcpu_cptr: u64) {
         live_depth < DOMAIN_STACK_BUDGET,
         "w9_halt_census depth bound: census chain overruns the provisioned domain stack"
     );
-    let rip = vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP).unwrap_or(0);
     let rsp = vcpu_reg_read(vcpu_cptr, VCPU_REG_RSP).unwrap_or(0);
     let rflags = vcpu_reg_read(vcpu_cptr, VCPU_REG_RFLAGS).unwrap_or(0);
     print("[vmm_smoke] w9 halt: rip=");
-    print_hex(rip);
+    if let Ok(rip) = vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP) {
+        print_hex(rip);
+    } else {
+        print("<unread>");
+    }
     print(" rsp=");
     print_hex(rsp);
     print(" rflags=");
@@ -1007,11 +1214,14 @@ fn w15_pid1_census(gmap: &GpaMap, vcpu_cptr: u64) {
             print("\n");
             // The blocked task's saved stack -- text-range words
             // in [sp, stack+THREAD_SIZE) are the live+dead call
-            // frames; the deepest is the park site.
+            // frames; the deepest is the park site. On a RUNNING
+            // task (on_cpu != 0) `thread.sp` is the last switch-out
+            // frame -- stale, not the live chain -- so the walk
+            // stays gated to the blocked case.
             let mut tw = 0u64;
             let mut i = 0u64;
             let stack_top = stack.wrapping_add(THREAD_SIZE);
-            while tw < 48 && i < THREAD_SIZE / 8 {
+            while on_cpu == 0 && tw < 48 && i < THREAD_SIZE / 8 {
                 let va = sp.wrapping_add(i * 8);
                 if stack != 0 && va >= stack_top {
                     break;
@@ -3405,6 +3615,19 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // streak: the guest is doing work, not parked).
     let mut halt_dumped = false;
     let mut halt_streak = 0u64;
+    // W15 (halt-wake): the park census -- HLT exits that entered the
+    // park path, committed wake deliveries through the inject door,
+    // resumes out of the park, the polls the parked leg debited,
+    // and the wake-line print budget (same shape as w10_inject_log).
+    let mut w15_halt_entries = 0u64;
+    let mut w15_wake_deliveries = 0u64;
+    let mut w15_resumed_exits = 0u64;
+    let mut w15_park_polls = 0u64;
+    let mut w15_wake_log = 0u64;
+    // Set at a committed wake delivery; the next counted exit is a
+    // genuinely-resumed exit and lands on `w15_resumed_exits` --
+    // the counter's real semantics, not a shadow of deliveries.
+    let mut w15_resume_pending = false;
     // W9 (native-halt-console): external-interrupt sampling — host
     // IRQs during guest execution arrive as `ExternalInterrupt` exits
     // (pin-based ext-int exiting is armed in the VMCS for this leg),
@@ -3459,9 +3682,11 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // (early boot runs decompressor code at low RIPs in ring 0), so
     // `w15_kernel_hi` latches the first kernel-text exit and only
     // then do low RIPs count as userspace. The init band
-    // [0x40_0000, 0x4B_6000) covers the staged init ELF's
-    // PT_LOAD extent (entry 0x401780); exits inside it are init
-    // itself executing. first/last latches record the crossing.
+    // [0x40_0000, 0x4B_8000) covers the committed init ELF's
+    // PT_LOAD extent (ends 0x4b7268; the bound is the extent
+    // rounded up to a page; entry 0x401780); exits inside it are
+    // init itself executing. first/last latches record the
+    // crossing.
     let mut w15_kernel_hi = false;
     let mut w15_user_exits = 0u64;
     let mut w15_init_exits = 0u64;
@@ -3594,6 +3819,14 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                     continue;
                 }
                 exits += 1;
+                // W15: the first counted exit after a committed
+                // wake delivery is the genuinely-resumed exit --
+                // counted here, at the exit path the resumed vCPU
+                // produces, not at the delivery commit itself.
+                if w15_resume_pending {
+                    w15_resume_pending = false;
+                    w15_resumed_exits += 1;
+                }
                 pit2.tick();
                 // W15 (exception-delivery): progress heartbeat --
                 // every 65536 exits name the live RIP/RSP/CS so a
@@ -3621,56 +3854,41 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                 // bound the panic spin the tight-loop bound can't
                 // see (it alternates RIPs).
                 {
-                    let rip15 = vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP).unwrap_or(0);
-                    if rip15 >= 0xFFFF_8000_0000_0000 {
-                        w15_kernel_hi = true;
-                        if w15_first_user_rip != u64::MAX {
-                            w15_post_streak += 1;
-                            if w15_post_streak >= 8192 {
-                                print("[vmm_smoke] w15 post-userspace bound: ");
-                                print_u64(w15_post_streak);
-                                print(" kernel exits, last user rip=");
-                                print_hex(w15_last_user_rip);
-                                print("\n");
-                                w15_pid1_census(&gmap, vcpu_cptr);
-                                break;
+                    // A failed RIP read skips the census arms --
+                    // the exit stays counted but nothing is
+                    // classified; rip=0 is never synthesized into
+                    // the user bucket.
+                    if let Ok(rip15) = vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP) {
+                        if rip15 >= 0xFFFF_8000_0000_0000 {
+                            w15_kernel_hi = true;
+                            if w15_first_user_rip != u64::MAX {
+                                w15_post_streak += 1;
+                                if w15_post_streak >= 8192 {
+                                    print("[vmm_smoke] w15 post-userspace bound: ");
+                                    print_u64(w15_post_streak);
+                                    print(" kernel exits, last user rip=");
+                                    print_hex(w15_last_user_rip);
+                                    print("\n");
+                                    w15_pid1_census(&gmap, vcpu_cptr);
+                                    break;
+                                }
                             }
-                        }
-                    } else if w15_kernel_hi {
-                        w15_post_streak = 0;
-                        w15_user_exits += 1;
-                        if w15_first_user_rip == u64::MAX {
-                            w15_first_user_rip = rip15;
-                            w15_first_user_exit = exits;
-                            print("[vmm_smoke] w15 userspace: rip=");
-                            print_hex(rip15);
-                            print(" @exit=");
-                            print_u64(exits);
-                            // W15 (exception-delivery): the crossing's
-                            // own privilege state -- a low RIP is only
-                            // ring-3 evidence when CS.ar's DPL is 3;
-                            // selector+AR travel with the print so the
-                            // delivery-inputs read at the first armed
-                            // exit can be compared (the #DF forensics
-                            // show what the DELIVERY saw; this shows
-                            // what the RUN carried).
-                            let cs15 = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CS_SEL).unwrap_or(0);
-                            let ar15 = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CS_AR).unwrap_or(0);
-                            let ss15 = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_SS_SEL).unwrap_or(0);
-                            let sar15 = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_SS_AR).unwrap_or(0);
-                            print(" cs=");
-                            print_hex(cs15);
-                            print("/");
-                            print_hex(ar15);
-                            print(" ss=");
-                            print_hex(ss15);
-                            print("/");
-                            print_hex(sar15);
-                            print("\n");
-                        }
-                        w15_last_user_rip = rip15;
-                        if (0x40_0000..0x4B_6000).contains(&rip15) {
-                            w15_init_exits += 1;
+                        } else if w15_kernel_hi {
+                            w15_post_streak = 0;
+                            w15_user_exits += 1;
+                            if w15_first_user_rip == u64::MAX {
+                                w15_first_user_rip = rip15;
+                                w15_first_user_exit = exits;
+                                print("[vmm_smoke] w15 userspace: rip=");
+                                print_hex(rip15);
+                                print(" @exit=");
+                                print_u64(exits);
+                                print("\n");
+                            }
+                            w15_last_user_rip = rip15;
+                            if (0x40_0000..0x4B_8000).contains(&rip15) {
+                                w15_init_exits += 1;
+                            }
                         }
                     }
                 }
@@ -4854,12 +5072,16 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             }
                         }
                         if !mmio_win && trap_armed && (p0 & !0xFFF) == W9_TRAP_GPA {
-                            let wrip =
-                                vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP).unwrap_or(0);
                             if trap_logs < 160 {
                                 trap_logs += 1;
                                 print("[vmm_smoke] w9 trap wrip=");
-                                print_hex(wrip);
+                                if let Ok(wrip) =
+                                    vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP)
+                                {
+                                    print_hex(wrip);
+                                } else {
+                                    print("<unread>");
+                                }
                                 print(" gpa=");
                                 print_hex(p0);
                                 print("\n");
@@ -5206,6 +5428,197 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             w15_lapic_stub_scan(&gmap);
                             break;
                         }
+                        // W15 (halt-wake): a HLTed vCPU makes no
+                        // exits -- the exit-debited model freezes
+                        // dead until it makes one, so resuming
+                        // blindly just burns the loop bound (the
+                        // sti;hlt idle pair re-halts a few insns
+                        // later, an interrupt wait never serviced).
+                        // Park in-model instead: the parked leg
+                        // debits the same service quantum each poll,
+                        // and the loop leaves only when a
+                        // deliverable vector exists -- an NMI-class
+                        // latch at any RFLAGS.IF, or any pending
+                        // external vector while IF=1 (HLT wakes on
+                        // INTR or NMI; with IF=0 only an NMI can
+                        // wake it). The staged vector enters with
+                        // the next vcpu_run: the guest resumes into
+                        // its handler, the way a halted core
+                        // completes hlt on silicon. PAUSE exits keep
+                        // the old resume -- a pause spin is a hint,
+                        // not an interrupt wait.
+                        if exit == VCPU_RUN_EXIT_HALT {
+                            w15_halt_entries += 1;
+                            if w15_halt_entries == 1 {
+                                // The park dump answers the wake
+                                // question verbatim -- which sources
+                                // the guest armed (LVTT/SVR, the pit2
+                                // channels, the page registers) at
+                                // the moment it halted.
+                                w10_lapic_dump(&gmap, &lapic, &pit2);
+                            }
+                            // RFLAGS is frozen while the vCPU parks
+                            // -- read it once for the whole loop.
+                            let rf = vcpu_reg_read(vcpu_cptr, VCPU_REG_RFLAGS).unwrap_or(0);
+                            let mut park = W15Park {
+                                pit2: &mut pit2,
+                                lapic: &mut lapic,
+                                pit: &mut pit,
+                                rtc: &mut rtc,
+                                hpet: &mut hpet,
+                                ioapic: &mut ioapic,
+                                pic: &mut pic,
+                                uart_rx: &mut uart_rx,
+                                script: W13_SCRIPT,
+                                script_queued: &mut w13_script_queued,
+                                w14_script: W14_SCRIPT,
+                                w14_script_off: &mut w14_script_off,
+                                pit_edges: &mut w12_pit_edges,
+                                rtc_fires: &mut w12_rtc_fires,
+                                irq_asserts: &mut w13_irq_asserts,
+                                win_len: w11_win_len,
+                                w11_present,
+                                w12_present,
+                                w13_present,
+                                blk: &mut w11_blk,
+                                disk: &mut w11_disk,
+                                blk_scratch: &mut w11_scratch,
+                                blk_msix: &mut w14_blk,
+                                blk_log: &mut w11_svc_log,
+                                blk_cen: &mut w14_cen,
+                                net: &mut w12_net,
+                                wire: &mut w12_wire,
+                                net_scratch: &mut w12_scratch,
+                                net_msix: &mut w14_net,
+                                net_log: &mut w12_svc_log,
+                                rng: &mut w13_rng,
+                                entropy: &mut w13_entropy,
+                                rng_scratch: &mut w13_scratch,
+                                rng_msix: &mut w14_rng,
+                                rng_log: &mut w13_svc_log,
+                            };
+                            let mut polls = 0u64;
+                            let mut park_bound = false;
+                            loop {
+                                w15_park_service(&mut park);
+                                polls += 1;
+                                w15_park_polls += 1;
+                                // Deliverable pick -- the same
+                                // priority order the serviced-exit
+                                // chain drains: the NMI latch first
+                                // (not IF-maskable), then under
+                                // IF=1 the LVTT-due vector, the
+                                // latched IPI, the resolved ioapic
+                                // and pic vectors, then the armed
+                                // pit0 leg (an unmasked RTE drains
+                                // through ioapic; anything else
+                                // falls back to the legacy 0x30).
+                                let wake: Option<(u8, u8)> = if park.lapic.peek_nmi().is_some() {
+                                    Some((2, 1))
+                                } else if rf & 0x200 != 0 {
+                                    if let Some(v) = park.lapic.peek_due() {
+                                        Some((v, 2))
+                                    } else if let Some(v) = park.lapic.pending_ipi() {
+                                        Some((v, 3))
+                                    } else if let Some((_, v)) = park.ioapic.peek_pending() {
+                                        Some((v, 4))
+                                    } else if let Some((_, v)) = park.pic.peek_pending() {
+                                        Some((v, 5))
+                                    } else if park.pit2.irq0_due()
+                                        && !park.hpet.legacy_irq0_claimed()
+                                        && !park.pit.irq0_claimed()
+                                    {
+                                        match park.ioapic.assert_line(2) {
+                                            ioapic_guest::IoOutcome::Inject { .. }
+                                            | ioapic_guest::IoOutcome::DeliverNow { .. } => {
+                                                let _ = park.pit2.take_irq0();
+                                                park.ioapic.peek_pending().map(|(_, v)| (v, 4))
+                                            }
+                                            _ => Some((W9_IRQ_VECTOR as u8, 6)),
+                                        }
+                                    } else {
+                                        None
+                                    }
+                                } else {
+                                    None
+                                };
+                                if let Some((vec, src)) = wake {
+                                    // Same door, same
+                                    // consume-after-commit rule --
+                                    // peek picked the vector, the
+                                    // latch is taken only behind a
+                                    // committed inject.
+                                    if vm_inject_interrupt(vm_cptr, vec).is_ok() {
+                                        match src {
+                                            1 => {
+                                                if park.lapic.nmi_from_msi() {
+                                                    w14_msi_inj += 1;
+                                                }
+                                                let _ = park.lapic.take_nmi();
+                                            }
+                                            2 => {
+                                                let _ = park.lapic.take_due();
+                                            }
+                                            3 => {
+                                                // Supersedes
+                                                // `park.lapic.take_ipi()`
+                                                // -- the producer
+                                                // tag folds into
+                                                // `w14_msi_inj`.
+                                                let ipi = park.lapic.take_ipi_kind();
+                                                if let Some((_, con::IpiSrc::Msi)) = ipi {
+                                                    w14_msi_inj += 1;
+                                                }
+                                            }
+                                            4 => {
+                                                let _ = park.ioapic.take_pending();
+                                            }
+                                            5 => {
+                                                let _ = park.pic.take_pending();
+                                            }
+                                            _ => {
+                                                park.pit2.take_irq0();
+                                            }
+                                        }
+                                        w15_wake_deliveries += 1;
+                                        w15_resume_pending = true;
+                                        // A delivered wake is forward
+                                        // progress -- same reset the
+                                        // non-halt-exit reset carried.
+                                        halt_streak = 0;
+                                        if w15_wake_log < 16 {
+                                            w15_wake_log += 1;
+                                            print("[vmm_smoke] w15 wake vec=");
+                                            print_hex(u64::from(vec));
+                                            print(" src=");
+                                            print_u64(u64::from(src));
+                                            print(" entry=");
+                                            print_u64(w15_halt_entries);
+                                            print(" polls=");
+                                            print_u64(polls);
+                                            print("\n");
+                                        }
+                                        break;
+                                    }
+                                    // Refused -- the latch stays
+                                    // latched for the next poll
+                                    // (the bound below names the
+                                    // outcome if it never commits).
+                                }
+                                if polls >= W15_PARK_POLL_BOUND {
+                                    park_bound = true;
+                                    break;
+                                }
+                            }
+                            if park_bound {
+                                print("[vmm_smoke] w15 park bound: ");
+                                print_u64(polls);
+                                print(" polls without a deliverable vector if=");
+                                print_u64((rf >> 9) & 1);
+                                print("\n");
+                                break;
+                            }
+                        }
                         continue;
                     }
                     VCPU_RUN_EXIT_SHUTDOWN => {
@@ -5214,9 +5627,12 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         // Honest bound telemetry: the stopped RIP
                         // names how far the guest got (a pre-IDT
                         // triple terminates at the fault site).
-                        let rip = vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP).unwrap_or(0);
                         print(" rip=");
-                        print_hex(rip);
+                        if let Ok(rip) = vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP) {
+                            print_hex(rip);
+                        } else {
+                            print("<unread>");
+                        }
                         print("\n");
                         break;
                     }
@@ -5262,33 +5678,44 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             }
                         }
                         if exc_samples <= 64 {
-                            let rip = vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP).unwrap_or(0);
                             print("[vmm_smoke] w4 exception vector=");
                             print_hex(p0 & 0xFF);
                             print(" rip=");
-                            print_hex(rip);
-                            // W10: dump the faulting bytes — text_poke
-                            // can leave the live code different from
-                            // the vmlinux image the map was built from.
-                            if exc_samples <= 4 {
-                                let cr3 = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CR3).unwrap_or(0);
-                                let mut bytes = [0u8; 16];
-                                let mut got = 0usize;
-                                for i in 0..2u64 {
-                                    if let Some(w) = w9_read_lin_u64(&gmap, cr3, rip.wrapping_add(i * 8))
-                                    {
-                                        bytes[i as usize * 8..i as usize * 8 + 8]
-                                            .copy_from_slice(&w.to_le_bytes());
-                                        got += 8;
+                            match vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP) {
+                                Ok(rip) => {
+                                    print_hex(rip);
+                                    // W10: dump the faulting bytes --
+                                    // text_poke can leave the live code
+                                    // different from the vmlinux image the
+                                    // map was built from.
+                                    if exc_samples <= 4 {
+                                        let cr3 = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CR3)
+                                            .unwrap_or(0);
+                                        let mut bytes = [0u8; 16];
+                                        let mut got = 0usize;
+                                        for i in 0..2u64 {
+                                            if let Some(w) = w9_read_lin_u64(
+                                                &gmap,
+                                                cr3,
+                                                rip.wrapping_add(i * 8),
+                                            ) {
+                                                bytes[i as usize * 8..i as usize * 8 + 8]
+                                                    .copy_from_slice(&w.to_le_bytes());
+                                                got += 8;
+                                            }
+                                        }
+                                        if got > 0 {
+                                            print(" bytes=");
+                                            for b in bytes.iter().take(got) {
+                                                print_hex(u64::from(*b));
+                                            }
+                                        }
+                                        print("\n");
                                     }
                                 }
-                                if got > 0 {
-                                    print(" bytes=");
-                                    for b in bytes.iter().take(got) {
-                                        print_hex(u64::from(*b));
-                                    }
+                                Err(_) => {
+                                    print("<unread>\n");
                                 }
-                                print("\n");
                             }
                         }
                         // W10: reflect the trapped fault — on real hw
@@ -5311,7 +5738,11 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                     }
                     VCPU_RUN_EXIT_EXTERNAL_INTERRUPT => {
                         extint_samples += 1;
-                        let rip = vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP).unwrap_or(0);
+                        // A failed RIP read skips this sample -- rip=0 is
+                        // never fed to the streak ring.
+                        let Ok(rip) = vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP) else {
+                            continue;
+                        };
                         let mut seen = false;
                         for k in 0..extint_ring_len {
                             if extint_ring[k] == rip {
@@ -5384,7 +5815,11 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         // on a single rip — a streak of those names the
                         // bound, then dumps the census + a short stack.
                         timer_samples += 1;
-                        let rip = vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP).unwrap_or(0);
+                        // A failed RIP read skips this sample -- rip=0 is
+                        // never fed to the streak.
+                        let Ok(rip) = vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP) else {
+                            continue;
+                        };
                         if rip == timer_last_rip {
                             timer_streak += 1;
                         } else {
@@ -5475,7 +5910,9 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                     // Tight-loop bound: same class + same rip over and
                     // over — a spin through intercepted instructions,
                     // not forward progress.
-                    let rip_now = vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP).unwrap_or(0);
+                    let Ok(rip_now) = vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP) else {
+                        continue;
+                    };
                     if rip_now == loop_rip && exit == loop_class {
                         loop_streak += 1;
                     } else {
@@ -5667,6 +6104,18 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(u64::from(mt.illegal));
     print(" parked=");
     print_u64(u64::from(mt.parked));
+    print("\n");
+    // W15 (halt-wake) census: HLT exits that entered the park path,
+    // committed wake deliveries through the inject door, resumes out
+    // of the park, and the polls the parked leg debited.
+    print("[vmm_smoke] w15 done: halt_entries=");
+    print_u64(w15_halt_entries);
+    print(" wake_deliveries=");
+    print_u64(w15_wake_deliveries);
+    print(" resumed_exits=");
+    print_u64(w15_resumed_exits);
+    print(" park_polls=");
+    print_u64(w15_park_polls);
     print("\n");
     // W15 (init-runs): the frontier tail -- kernel-high seen?
     // userspace/init exits? first/last user RIP. `first_rip` stays

@@ -75,7 +75,7 @@ mod tests {
             "w15_last_user_rip",
             "w15_post_streak",
             "0xFFFF_8000_0000_0000",
-            "0x40_0000..0x4B_6000",
+            "0x40_0000..0x4B_8000", /* Re-aim (merge-feat-w15-exception-delivery): fused tip's canonical init band */
             "[vmm_smoke] w15 userspace: rip=",
             "[vmm_smoke] w15 post-userspace bound: ",
             "[vmm_smoke] w15 done: kernel_hi=",
@@ -236,21 +236,24 @@ mod tests {
         }
     }
 
-    /// The staging-span re-aim this lane owes: demand 92 = 83
-    /// PT_LOAD + 8 stack + DDENV needs limit 3980 (the
-    /// delivery-inputs forensic block + the kick watchdog grew
-    /// the union ELF three PT_LOAD pages over the
-    /// w14-console-echo demand).
+    /// The staging-span re-aim this lane owes: the fused union
+    /// ELF measures demand 93 = 84 PT_LOAD + 8 stack + DDENV;
+    /// the init-runs tip's wider band 3888..3989 (halt-wake
+    /// demand 101) still contains it inside the fence.
     #[test]
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER);
         assert!(
-            loader.contains("base: 3888,\n            limit: 3980,"),
-            "stage_span must be re-aimed to 3888..3980"
+            loader.contains("base: 3888,\n            limit: 3989,"),
+            "stage_span must sit at the fused union band 3888..3989"
         );
         assert!(
             loader.contains("Re-aim (w15-exception-delivery watchdog)"),
             "missing the lane's re-aim provenance"
+        );
+        assert!(
+            loader.contains("Re-aim (merge-feat-w15-exception-delivery)"),
+            "missing the fused re-aim provenance"
         );
     }
 
@@ -286,7 +289,7 @@ mod tests {
             assert!(doc.contains(needle), "lane doc missing {needle}");
         }
         let adr = read_anchor(ADR);
-        for needle in ["Decision", "error_entry", "3888..3980"] {
+        for needle in ["Decision", "error_entry", "3888..3989"] {
             assert!(adr.contains(needle), "ADR missing {needle}");
         }
     }
@@ -332,7 +335,7 @@ mod tests {
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
             rows,
-            606, /* Re-aim (w15-exception-delivery): TRACK-U +1 END row at lane tip (4812a6eee base 605 + this row) */
+            612, /* Re-aim (w15-exception-delivery): TRACK-U +1 END row fused at live tip (wave1/integration 611 + this row) */
             "TRACK-U row census drifted"
         );
     }
