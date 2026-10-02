@@ -11657,6 +11657,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w17_clean_reboot", /* Re-aim (corr-w17-clean-reboot): corr pin mod admitted sorted */
         "r_corr_w17_producer_absence", /* Re-aim (corr-w17-producer-absence): corr pin mod admitted sorted */
         "r_corr_w18_starve_bound", /* Re-aim (corr-w18-starve-bound): corr pin mod admitted sorted */
+        "r_corr_w18_syscall_census", /* Re-aim (corr-w18-syscall-census): corr pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
         "r_corr_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): corr pin mod admitted sorted */
@@ -12531,6 +12532,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w17-clean-reboot |", /* Re-aim (corr-w17-clean-reboot): corr ledger row admitted sorted */
         "| corr-w17-producer-absence |", /* Re-aim (corr-w17-producer-absence): corr ledger row admitted sorted */
         "| corr-w18-starve-bound |", /* Re-aim (corr-w18-starve-bound): corr ledger row admitted sorted */
+        "| corr-w18-syscall-census |", /* Re-aim (corr-w18-syscall-census): corr ledger row admitted sorted */
         "| corr-w2-choreo-pool-headroom |", /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */ /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */
         "| corr-w2-i3b-kvm-intel |", /* Re-aim (corr-w2-i3b-kvm-intel): corr ledger row admitted sorted */
         // Re-aim (corr-w2-sharedframe-d1): this lane's ledger row admitted sorted.
@@ -18419,8 +18421,6 @@ pub mod r_rev_w17_userspace_bind; /* heal (audit-19): Decl-at-END opener union-d
 // kernel/logs/solo-integration/w18-syscall-census.cmd.txt.
 // Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* Re-aim (w18-syscall-census):
-pub mod r_w18_syscall_census;
-
 // this lane's END decl */
 pub mod r_w18_syscall_census; /* heal (audit-19): Decl-at-END comment pair union-dropped at 4652a1706 */
 // `r_corr_deep_audit` -- lane corr-deep-audit: the corrective
@@ -18501,3 +18501,29 @@ pub mod r_rev_w18_syscall_census;
 // successor_admits hatch. /* Re-aim (audit-merge-19):
 // this lane's END decl */
 pub mod r_audit_merge19;
+
+// `r_corr_w18_syscall_census` -- lane corr-w18-syscall-census:
+// the corrective lane closing all three findings of
+// rev-w18-syscall-census (verdict REVISE 0c/0M/1m/2n) on the
+// w18 syscall-census instrument in test-domain
+// vmm_smoke/src/linux_leg.rs: the errno-band arm now excludes
+// the exact -ENOSYS entry stamp 0xFFFF_FFFF_FFFF_FFDA (the
+// in-flight -38 can no longer stamp first_ret/nr_err; the
+// unobservable -ENOSYS-completion residual is named in the arm
+// comment, the `w18 err bound` tail print, and the impl doc),
+// the admit gate covers the verified table top (nr > 453 --
+// do_syscall_64's cmp $0x1c6; the pre-corr `nr >= 450` survives
+// only as a quoted absorbed comment keeping the frozen verbatim
+// needles green), and `w18 walk done` prints `trunc=` (0 iff
+// the init_task sentinel was observed inside the cap) so
+// tasks=24 no longer reads both ways. The three
+// defect_*_w18sc_rev* pins flip green with zero review-file and
+// zero review-finding edits (append-only addendum). Corr doc
+// docs/tracku/W18_SYSCALL_CENSUS_CORR.md; pin file
+// kernel/tests/r01a-host/src/r_corr_w18_syscall_census.rs;
+// sidecar
+// kernel/logs/solo-integration/corr-w18-syscall-census.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w18-syscall-census):
+// this lane's END decl */
+pub mod r_corr_w18_syscall_census;

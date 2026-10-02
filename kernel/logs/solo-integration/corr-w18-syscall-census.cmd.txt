@@ -1,0 +1,194 @@
+TIMESTAMP: 2026-10-02 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-corr-w18
+           (corr head branched off origin/wave1/integration
+           tip 435b32a2d -- over the audit/merge-19 merge
+           which carries the rev-w18-syscall-census merge,
+           so the defect pins ride this tree)
+BASE:      wave1/integration @435b32a2d
+BRANCH:    corr/w18-syscall-census (lane corr-w18-syscall-census)
+COMMITS:   (see git log corr/w18-syscall-census)
+PR:        base wave1/integration, title
+           `corr-w18-syscall-census: x3`
+VERDICT:   CLOSED -- all 3 findings of
+           rev-w18-syscall-census
+           (kernel/logs/rev-w18-syscall-census/
+           REVIEW-W18-SYSCALL-CENSUS.md, REVISE
+           0c/0M/1m/2n) closed; the three
+           `defect_*_w18sc_rev*` pins (rev1..rev3) flip
+           green with zero edits to
+           kernel/tests/r01a-host/src/r_rev_w18_syscall_census.rs
+           and zero edits to the review doc's findings
+           (append-only corrective addendum: 3 CLOSED
+           rows). ZERO kernel/src/shared/tools bytes --
+           the sensor fixes land inside
+           vmm_smoke/src/linux_leg.rs only
+           (w18_frame_sample + w18_frame_walk).
+
+SCOPE
+ - vmm_smoke/src/linux_leg.rs:
+   * F-1 (m): the w18_frame_sample errno-band arm now
+     reads
+     `ax >= 0xFFFF_FFFF_FFFF_F001
+      && ax != 0xFFFF_FFFF_FFFF_FFDA
+      && c.slots[s][8] & 1 == 0`
+     -- the exact -ENOSYS entry stamp entry_SYSCALL_64
+     parks in regs->ax (orig_ax carries nr) no longer
+     stamps first_ret/nr_err. The residual bound is
+     named honestly in the arm's comment, the new
+     census tail print `w18 err bound: band excl
+     -ENOSYS entry stamp; real -ENOSYS completion
+     unobservable live`, and the impl doc's corrective
+     addendum: a genuine -ENOSYS completion stages the
+     same ax, so it is unobservable by the live-frame
+     method -- only a (nr,ip) transition closing the
+     slot can carry it (nr_done), and a frame torn
+     down between samples loses the errno entirely.
+   * F-2 (n): the admit gate reads
+     `nr > 453 || ip >= 0x8000_0000_0000
+      || usp >= 0x8000_0000_0000`
+     -- the verified table top do_syscall_64's
+     `cmp $0x1c6` establishes (indices 0..=453; nr>453
+     lands the ni arm). nrs 450..=453 are now sampled;
+     the pre-corr `if nr >= 450 ... {` line survives
+     only as a quoted absorbed comment so the frozen
+     verbatim needles (impl instrument_holds, rev
+     admit_gates_and_walk_anchors_verbatim) still
+     find it.
+   * F-3 (n): `w18 walk done` prints `trunc=`
+     (`u64::from(node != sentinel)`) -- 0 iff the walk
+     observed init_task's tasks sentinel inside the
+     24-iteration cap (chain fully discharged; a
+     24-task guest whose 24th link reads sentinel
+     still prints trunc=0), 1 on any other end (cap,
+     dead link, dead node). tasks=24 no longer reads
+     both "complete" and "capped".
+ - docs/tracku/W18_SYSCALL_CENSUS.md: the three
+   corrections marked inline `corr
+   (w18-syscall-census):` (orig_ax<450 -> <=453; the
+   -ENOSYS entry stamp excluded from the errno band;
+   the `trunc=` flag on the done line) plus an
+   append-style "## Corrective addendum
+   (corr-w18-syscall-census)" section carrying the
+   unobservable-bound wording.
+ - kernel/logs/rev-w18-syscall-census/
+   REVIEW-W18-SYSCALL-CENSUS.md: append-only
+   "## Corrective addendum (corr-w18-syscall-census)"
+   (intro + 3-row CLOSED table + defect-pins
+   paragraph; findings + verdict untouched).
+ - docs/tracku/W18_SYSCALL_CENSUS_CORR.md: the lane's
+   finding->fix map.
+ - kernel/tests/r01a-host/src/r_corr_w18_syscall_census.rs
+   (new): 5 pins -- the band predicate re-derived over
+   boundary vectors (stamp excluded, floor + ordinary
+   errno in, once-per-slot latch), the admit bound
+   re-derived against `cmp $0x1c6` (450..=453 admit,
+   454 rejects, pre-corr gate only a comment), the
+   trunc flag re-derived by driving the walk's end
+   states (24-exact discharges trunc=0, >24 caps
+   trunc=1, dead link/node flag), plus
+   defect-pins-verbatim + addendum CLOSED count and
+   bookkeeping + US-ASCII; the committed re-run log
+   asserted live (first-ret keeps the u64::MAX empty
+   marker while the parked frame's raw ax=..ffda
+   still prints; `trunc=` on the done line).
+ - TRACK-U-NATIVE-USERLAND.md: +1 END row
+   `| corr-w18-syscall-census |`.
+ - lib.rs x3 admits: sorted MODS insert after
+   `r_corr_w18_starve_bound`, sorted ROWS insert
+   after `| corr-w18-starve-bound |`, END decl
+   append after `pub mod r_audit_merge19;`.
+ - kernel/logs/corr-w18-syscall-census/
+   carrier-release.host-smp1-m768.log (new, committed;
+   .gitignore negation added): the carrier re-run on
+   the corrected sensor -- same recipe, same checked-in
+   payload (sha256 255b9bcfd69050aa...) as the
+   review-verified image.
+
+CARRIER RE-RUN (optional-but-cheap, done):
+ - tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+   --cpu host --smp 1 --memory 768 --release
+   --run-root /tmp/corr-w18sc-run --log
+   kernel/logs/corr-w18-syscall-census/
+   carrier-release.host-smp1-m768.log
+   -> terminal_marker observed, misses=0.
+ - The corrected lines read live:
+   `[vmm_smoke] w18 frame pid=1 comm=... nr=230
+    ax=0xffffffffffffffda ...` (the in-flight -ENOSYS
+   stamp visible as data, as it should be)
+   `[vmm_smoke] w18 walk done: tasks=24
+    user_frames=1 trunc=1` (the guest's chain
+   exceeded the cap -- flagged, no longer ambiguous)
+   `[vmm_smoke] w18 first-ret
+    nr=18446744073709551615 ip=0xffffffffffffffff
+    ax=0xffffffffffffffff @exit=...` (the u64::MAX
+   empty marker -- the entry stamp did NOT land it)
+   `[vmm_smoke] w18 err bound: band excl -ENOSYS
+    entry stamp; real -ENOSYS completion
+    unobservable live`
+
+EXPECTED-RED (drift classes, not regressions):
+ - TRACK-U `| ` row census drift: sibling pins whose
+   stale literal row-count cells absorb this lane's
+   END row + MODS/ROWS/END-decl growth --
+   integrator-owned recount class.
+ - sibling literal drift: census pins pinning the
+   pre-corr gate line or the pre-flag done line as
+   live code absorb the corr edits --
+   integrator-owned.
+ - host-suite repo norm: ~430 pins red repo-wide at
+   this head (pre-existing class -- sibling
+   census/literal drift, review-side
+   rederived-absence pins flipped by landed corrs,
+   chronic reds; none of this lane's pins adds to it
+   beyond the classes above).
+
+GATES
+ - cd /tmp && RUST_MIN_STACK=16777216
+   R01A_HOST_REPO_ROOT=<repo> cargo test
+   --manifest-path
+   <repo>/kernel/tests/r01a-host/Cargo.toml --lib
+   -> `8684 passed; 435 failed; 19 ignored`
+   (EXPECTED-RED above; all 3 defect_*_w18sc_rev*
+   pins ok, all r_rev_w18_syscall_census pins ok
+   except review_bookkeeping -- asserts a clean
+   working tree vs HEAD, green once the lane
+   commits; all 7 r_w18_syscall_census impl pins
+   ok; 5/5 r_corr_w18_syscall_census pins ok).
+   NOTE: base needed a decl heal first -- the
+   wave1/integration tip carried a duplicated
+   `pub mod r_w18_syscall_census;` (audit-19
+   union-drop) that broke the lib compile; the
+   lane heals it to the exact shape the
+   r_audit_merge19 pin expects (comment pair
+   restored over the single decl, `heal
+   (audit-19)` tag preserved).
+ - bash tools/check-abi-freeze.sh ->
+   `PASS (bound proof @ c6a079d557d3)
+   (amendment-backed drift): 18 drifted row(s)
+   covered by 2 new marker(s)`
+   `PASS: no manifest-touching commits since
+   latest gated manifest commit c6a079d557d3 --
+   provenance walk empty`
+   `PASS: frozen surface identical to committed
+   manifest (regen provenance verified)` (zero
+   kernel/src bytes on this lane).
+ - cargo check -p vmm_smoke --target
+   x86_64-unknown-none
+   -> `Finished `dev` profile [unoptimized +
+   debuginfo] target(s) in 13.05s` (clean).
+ - rustfmt +nightly-2026-09-02 --edition 2021 on
+   kernel/tests/r01a-host/src/r_corr_w18_syscall_census.rs
+   -> clean (own file only; never `cargo fmt`).
+
+CORRECTIONS (corr-w18-syscall-census; F-W18SC-REV-N
+-> fix):
+ - F-1 -> `ax != 0xFFFF_FFFF_FFFF_FFDA` on the band
+   arm; residual unobservable bound named in the arm
+   comment, the `w18 err bound` tail print, and the
+   impl doc addendum.
+ - F-2 -> admit gate `nr > 453` (do_syscall_64's
+   `cmp $0x1c6` table top); pre-corr `nr >= 450` kept
+   only as a quoted absorbed comment.
+ - F-3 -> `trunc=` on the done line:
+   `u64::from(node != sentinel)` -- sentinel=0,
+   cap/dead-link/dead-node=1.

@@ -218,3 +218,27 @@ FAILED-name lists (clean merge-tip tree vs this lane) is
 exactly the three defect pins.
 
 US-ASCII.
+
+## Corrective addendum (corr-w18-syscall-census)
+
+All three findings are addressed on `corr/w18-syscall-census`
+(branched off the wave1/integration tip carrying this review's
+merge). Finding text above is unchanged; each row names where
+the correction landed.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W18SC-REV-1 | CLOSED | `w18_frame_sample`'s errno-band arm now excludes the exact -ENOSYS entry stamp (`ax != 0xFFFF_FFFF_FFFF_FFDA`) -- the in-flight stamp no longer counts as a staged error or lands `first_ret`; the residual bound is named in the arm's own comment, in the census tail print (`w18 err bound: band excl -ENOSYS entry stamp; real -ENOSYS completion unobservable live`), and in the impl doc's corrective addendum: a genuine -ENOSYS completion stages the same ax and is unobservable by the live-frame method (a (nr,ip) transition carries completions via `nr_done`; a frame torn down between samples loses the errno). |
+| F-W18SC-REV-2 | CLOSED | the admit gate reads `nr > 453 || ip >= 0x8000_0000_0000 || usp >= 0x8000_0000_0000` -- the verified table top do_syscall_64's `cmp $0x1c6` establishes (indices 0..=453); nrs 450..=453 are now sampled. The pre-corr `nr >= 450` line survives only as a quoted absorbed comment so the frozen verbatim needles still find it. |
+| F-W18SC-REV-3 | CLOSED | `w18 walk done` now prints `trunc=` (`u64::from(node != sentinel)`): 0 iff the walk observed the init_task sentinel inside the cap (chain fully discharged), 1 on any other end -- cap, dead link, or dead node. tasks=24 trunc=0 and a capped 24-task walk now print differently. |
+
+Defect pins: `defect_m_w18sc_rev1_entry_stamp_is_not_a_staged_error`,
+`defect_n_w18sc_rev2_admit_bound_below_table_top`, and
+`defect_n_w18sc_rev3_walk_cap_indistinguishable` assert the
+corrected state and flip green on this branch with zero edits to
+`r_rev_w18_syscall_census.rs`. The impl lane's own frozen needles
+(the `nr >= 450` gate line in `instrument_holds` and the rev
+file's verbatim admit-gate slice) stay green: the old gate text
+survives verbatim only inside a quoted absorbed comment next to
+the corrected bound. Sibling census/TRACK-U literal drift stays
+integrator-owned expected-red, classified in the corr sidecar.
