@@ -1,0 +1,116 @@
+TIMESTAMP: 2026-10-02T16:45:00Z
+BASE: 00321abc6 (origin/wave1/integration tip; audit/merge-17 branched here)
+BRANCH: audit/merge-17 (wave1 line; artifacts w1-suffixed vs parion audit-merge-17)
+VERDICT: 1c/0M/1m/5n
+WINDOW: 810017c3d..00321abc6 first-parent -- 6 merges (32c9bcca8,
+  cd4ebf7d7, 712de5d9f, f86b3ae70, dc5cc4861, fb0e66dda) + 1 heal
+  commit (00321abc6, window-check re-aim).
+SCOPE: docs/audits/AUDIT-MERGE-17-W1.md +
+  kernel/tests/r01a-host/src/r_audit_merge17_w1.rs + lib.rs admits
+  (MODS/ROWS sorted inserts + END decl, Re-aim (audit-merge-17-w1) x3)
+  + TRACK-U-NATIVE-USERLAND.md +1 END row (| audit-merge-17-w1 |)
+  + this sidecar + two mechanical merge-artifact heals marked
+  `heal (audit-17)`: c-AM17-1 .gitignore diff3 block -> honest union;
+  m-AM17-2 stale w16-pf-delivery ledger row deleted.
+  Zero bytes to kernel/src, shared/, vmm_smoke, init/.
+
+FINDINGS:
+#   c-AM17-1 (c) -- fb0e66dda committed a live diff3 conflict block
+#     in .gitignore verbatim (`<<<<<<< HEAD` / `||||||| merged common
+#     ancestors` / nested `>>>>>>>>> Temporary merge branch 2` /
+#     `=======` / `>>>>>>> origin/corr/w17-producer-absence` +
+#     a duplicated rev-negation pair). The window's only real marker
+#     introduction; healed in-lane to the union minus marker framing.
+#   m-AM17-2 (m) -- 712de5d9f's union kept both w16-pf-delivery row
+#     copies (P1's corr-updated "Four" text + P2's stale "Three"
+#     text): a duplicate-key union. Healed in-lane -- stale second
+#     copy deleted; kept first copy is the corr-updated text.
+#   n-AM17-3 (n) -- +1 surplus blank line in lib.rs at f86b3ae70
+#     (whitespace only; carried).
+#   n-AM17-4 (n) -- screened marker classes at tip: 1,705 line-start
+#     marker-family serial-data lines under kernel/logs (live carrier
+#     output -- the sanctioned WARNING-style class), ABI-FREEZE pinned
+#     base marker ee1cbf3a, fuzz-corpus binaries, narrative quoting.
+#   n-AM17-5 (n) -- sanctioned in-merge re-aims all re-derived
+#     honest: cd4ebf7d7's four census re-aims (TRACK-U 643, unsafe
+#     tuple 691/588, markers 585, corr_surface pair 8/8/4),
+#     fb0e66dda's Re-aim (merge corr-w17-producer-absence) v >> 32
+#     pair-shape, and heal 00321abc6's window-check literal.
+#   n-AM17-6 (n) -- integrator-owned census drift at 712de5d9f (w17
+#     kernel/src added 2 `unsafe {}` blocks: 588->590 / 691->693);
+#     expected-red class, not chased.
+#   n-AM17-7 (n) -- fb0e66dda resolve-to-P2 class (3 of 12 contested
+#     files byte-identical to P2): verified legitimate -- the corr
+#     branch had merged the rev branch + wave1/integration into
+#     itself, so P2 strictly contains P1's text (REVIEW doc: P1
+#     content is a literal prefix, addendum at END).
+
+GATES:
+
+# Gate 1 -- serial suite (r01a-host --lib, filtered to this lane's module)
+#
+#   cd /tmp && RUST_MIN_STACK=16777216 \
+#     R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+#     cargo test --manifest-path \
+#     /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml \
+#     --lib r_audit_merge17_w1::
+#
+#   RUNS AT TIP -- the crate compiles at every commit in this window.
+#   Verbatim tail:
+#
+#   running 6 tests
+#   test r_audit_merge17_w1::tests::heal_c_am17_1_gitignore_markers ... ok
+#   test r_audit_merge17_w1::tests::heal_m_am17_2_dup_row_deduped ... ok
+#   test r_audit_merge17_w1::tests::lane_bookkeeping ... ok
+#   test r_audit_merge17_w1::tests::merge_survival_table ... ok
+#   test r_audit_merge17_w1::tests::merge_unions_verified ... ok
+#   test r_audit_merge17_w1::tests::window_lanes_admitted ... ok
+#   test result: 6 passed; 0 failed; 8984 filtered out
+#
+# Gate 2 -- abi-freeze
+#
+#   bash tools/check-abi-freeze.sh
+#   PASS (bound proof @ c6a079d557d3) (amendment-backed drift): 18 drifted row(s) covered by 2 new marker(s)
+#   PASS: no manifest-touching commits since latest gated manifest commit c6a079d557d3 -- provenance walk empty
+#   PASS: frozen surface identical to committed manifest (regen provenance verified)
+#
+# Gate 3 -- vmm_smoke compile check
+#
+#   cargo check -p vmm_smoke --target x86_64-unknown-none
+#   Finished `dev` profile [unoptimized + debuginfo] target(s) in 16.79s
+#
+# Gate 4 -- rustfmt (own file only)
+#
+#   rustfmt +nightly-2026-09-02 --edition 2021 \
+#     kernel/tests/r01a-host/src/r_audit_merge17_w1.rs
+#   exit 0, clean
+#
+# Whole-suite FAILED-diff (base 00321abc6 -> lane):
+#   BASE  00321abc6: 8549 passed; 416 failed; 19 ignored
+#   LANE  audit/merge-17: 8556 passed; 415 failed; 19 ignored
+#   Base-only FAILED lines closed by this lane:
+#       r_audit_merge16_w1::tests::window_lanes_admitted (the
+#       w16-pf-delivery duplicate-key row census healed by m-AM17-2)
+#   Lane-only FAILED lines: none.
+#
+# Live recounts bound by the pins:
+#   wc -l init/src/loader.rs == expected_count arm (live-honest)
+#   grep -c "^| " TRACK-U-NATIVE-USERLAND.md = 648 (647 healed + this row)
+#   loader census arm singleton; init/src census recount = 7_060;
+#   users census = 119 (118 + this pin); MODS members unique;
+#   starvation-union mechanism asserts green on kernel/src/vm.rs +
+#   kernel/src/arch/x86_64/vmxrun.rs + kernel/src/cap/space.rs.
+
+EXPECTED-RED (integrator-owned):
+#   None of this lane's own pins are expected-red -- heal_c_am17_1_*
+#   and heal_m_am17_2_* assert the healed state this lane committed
+#   (green by design).
+#   Sibling-census drift classes owned by integrator convention
+#   (carried faithfully, not chase-healed): users 118->119 (this
+#   lane's pin joins central-table helpers; sibling
+#   assert_eq!(users, 11N) literals left integrator-owned), TRACK-U
+#   rows (sibling assert_eq!(rows, 63N/64N) literals -- already stale
+#   pre-lane; audit-merge-16's 643 pin stays red by the same class),
+#   unsafe-tuple census literals (588/691 pinned at cd4ebf7d7, live
+#   590/693 since 712de5d9f -- n-AM17-6), recount:kernel_loc
+#   frozen-cell drift (per-lane frozen basis).
