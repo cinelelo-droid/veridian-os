@@ -107,21 +107,30 @@ Stage answers, verbatim:
   `CONFIG_INET=y` (pinned host-side).
 - **(b) negotiation: PARKED upstream of the model, twice-bound.**
   The guest's enumeration probed the function -- the committed `w15
-  cfg rd` transcript is `off=0 n=4 v=0x10411af4` (the vendor:device
-  dword), `off=0x10 n=2 v=0x200`, `off=0 n=2 v=0x1af4`, `off=2 n=2
-  v=0x1041`, `off=0x14 n=1 v=0x0` (`w13 pci done: ... net=5`) -- but
-  the whole cfg ledger closes `cfc_wr=0`: no guest config-space
-  write of any kind landed, so BARs were never assigned and the
-  common-cfg io surface is untouched (`io=0,0`; `dfeat=0 acc=0
+  cfg rd` transcript prints DECIMAL offsets (`print_u64` is
+  base-10): `off=0 n=4 v=0x10411af4` (the vendor:device dword),
+  `off=10 n=2 v=0x200` (cfg byte 0x0A -- the class-code word:
+  class 0x02 network / subclass 0x00 ethernet), `off=0 n=2
+  v=0x1af4`, `off=2 n=2 v=0x1041`, `off=14 n=1 v=0x0` (cfg byte
+  0x0E -- the header-type byte) (`w13 pci done: ... net=5`). An
+  ID-only probe -- vendor:device dword, class word, vendor word,
+  device word, header byte; enumeration stopped before BAR space
+  was ever read -- but the whole cfg ledger closes `cfc_wr=0`: no
+  guest config-space write of any kind landed, so BARs were never
+  assigned and the common-cfg io surface is untouched (`io=0,0`;
+  `dfeat=0 acc=0
   st=0 dok=0 fok=0 qpgm=0 qen=0 vecw=0 isr=0 dcfg=0`). The same
-  `cfc_wr=0` shape holds in the committed Alpine run -- this is a
-  platform bound (the ACPI host bridge publishes no usable MMIO
-  window: `PCI: Using host bridge windows from ACPI`), not a
-  per-driver stall. Deeper still: the guest dead-parked mid-initcall
-  at `Serial: 8250/16550 driver, 4 ports` (`w4 guest halt after
-  exits=33856`, `user_exits=0`) -- the same `pv_native_safe_halt`
-  bound w14 named -- so even an assigned BAR could not have reached
-  the script.
+  `cfc_wr=0` shape holds in the committed Alpine run, and the log
+  records windows consumed (`PCI: Using host bridge windows from
+  ACPI` + `PCI: Using E820 reservations for host bridge
+  windows`), not absent. Deeper still: the guest dead-parked
+  mid-initcall at `Serial: 8250/16550 driver, 4 ports` (`w4
+  guest halt after exits=33856`, `user_exits=0`) -- the same
+  `pv_native_safe_halt` bound w14 named -- before ANY config-space
+  write ran on ANY function: `cfc_wr=0` is fully explained by the
+  park before the write phase; whether the host-bridge windows
+  could have assigned is untested on this run -- so even an
+  assigned BAR could not have reached the script.
 - **(c) Tx chain: PARKED at (b).** `txk=0 txc=0 txb=0` -- no queue
   programming, no doorbell, no frame.
 - **(d) Rx delivery: PARKED at (b).** `rxk=0 rxp=0 arm=0 rxf=0
