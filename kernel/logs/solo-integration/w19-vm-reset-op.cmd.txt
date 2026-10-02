@@ -1,0 +1,162 @@
+TIMESTAMP: 2026-10-02 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-w19-vm-reset-op
+           (lane head branched off origin/wave1/integration tip)
+BASE:      wave1/integration
+BRANCH:    feat/w19-vm-reset-op (lane w19-vm-reset-op)
+COMMITS:   (see git log feat/w19-vm-reset-op)
+PR:        base wave1/integration, title
+           `w19-vm-reset-op: SYS_VM_RESET -- the F-DA-6 closure`
+VERDICT:   PASS -- SYS_VM_RESET (row 93) lands end-to-end: twin
+           ABI consts + register-map row + dispatch arm +
+           libveridian wrapper + the vm_reset door (cap/right/CDT
+           gate, all-parked VmBusy refusal, documented lock order
+           CAP_SPACE -> vCPU latch -> VMX_RUN_GATE) + the
+           extracted transaction core (generation-first
+           all-or-nothing, per-surface census) + the VMX/SVM
+           backend entry-surface clear + the vmm_smoke w17r
+           commit path riding the op. The deep audit's
+           reset_epoch re-aim is source-bound: the extracted
+           production body runs the NMI witness dead post-reset
+           and the quotient re-closes at 3518 states +1 edge
+           each. defect_da6 flips green.
+CARRIER:   tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+           --cpu host --smp 1 --memory 768 --release
+           --run-root /tmp/w19-carrier
+           --log kernel/logs/w19-vm-reset-op/
+           carrier-release.host-smp1-m768.log
+           (nested VMX KVM-Intel, /dev/kvm; COMPLETED --
+           terminal_marker=observed, misses=0, 76_851 lines,
+           sha256=81346c809cb8a19b. Census tail:
+           `w17r done: reqs=0 kbd=0 cf9=0 triple=0 commit=0
+           defer=0 refused=0 gen=0 pending=0 script=0/90` --
+           the guest never emits a reset request under the
+           standing trampoline bound, so the op is unexercised
+           on real HW; the census row itself (with the new
+           refused=/gen= cells) prints end-to-end. ModelOnly +
+           unit-level proof is the required floor and is
+           landed.)
+
+SCOPE (impl lane -- the F-DA-6 closure, RESET-EPOCH-PROOF.md
+  option A)
+  The w17r reset commit rebuilt the VMM model while kernel-side
+  prior-epoch interrupt-delivery surfaces survived; a latched
+  request committed under the old epoch could deliver an
+  old-epoch vector into the new guest. This lane implements the
+  VM-wide reset transaction the proof requires, wires the leg's
+  commit path to it end-to-end, and re-aims only the audit's
+  reset_epoch pin (extracted production body, not hand-modeled).
+  Owns: kernel delivery surfaces (vm.rs, cap/space.rs door,
+  vmxrun.rs backend), syscall ABI row + dispatch, libveridian,
+  vmm_smoke linux_leg.rs commit path, audit re-aim, ABI freeze
+  amendment, pins/docs/bookkeeping. Does NOT own the
+  consume/tail path internals (corr-deep-audit's domain).
+
+CONTRACT CLAUSES -> PIN COVERAGE
+  1. WRITE + valid CDT gate            -> door_gate_guard_and_
+     lock_order (ordered source pin), compiled slice
+  2. all-parked guard; Busy w/o mutate -> same pin: every
+     VmmError::VmBusy precedes reset_delivery_epoch; the
+     door's four refusal shapes (entered/dying/kick/active)
+  3. lock order documented             -> door comment pin +
+     vmx backend's VMX_RUN_GATE acquisition pin
+  4. nonwrapping generation            -> transaction_core_
+     generation_first_and_total (checked_add before any
+     write; commit is the last write) + compiled slice
+     exhaustion run (VmGenerationExhausted -> DENIED, image
+     byte-identical after refusal)
+  5. all-or-nothing per-surface clear  -> compiled slice on the
+     EXTRACTED production body over a two-vCPU image (heads,
+     codes, tails, ages, exceptions, pf quals, hlt marks all
+     empty; census tuple exact) + backend surface pins (VMX
+     0x4016/0x4018/0x4002.2, SVM V_IRQ+vector, ModelOnly no-op)
+  6. census + generation return        -> census print pin
+     (every cell) + dispatch RAX=0/RDX=generation pin +
+     libveridian lateout pin
+  leg wiring                           -> leg_commit_is_op_gated
+     (vm_reset before author_vcpu_entry; Busy defers; other
+     refusals drop; gen= cell in the w17r census)
+
+GATES
+  cd /tmp && RUST_MIN_STACK=16777216
+  R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path
+  <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+    -- r_w19_vm_reset_op: 11/11 green (compiled slice runs the
+       extracted reset_delivery_epoch against every clause)
+    -- r_deep_interrupt_audit: 10 green / 5 expected-red;
+       defect_da6_reset_discards_prior_epoch_delivery_state
+       GREEN; green_reachable_symbolic_graph_closure re-closes
+       at 3518 states / 847730 edges (844212 baseline + one
+       reset edge per canonical state)
+    -- r_ext_reset_correctness: 3 green / 2 expected-red flips
+       (below)
+  bash tools/check-abi-freeze.sh -- PASS (amendment-backed
+    drift; manifest rebaked via the gated --amend path; 10
+    drifted rows covered by the w19-vm-reset-op record).
+  cargo check -p vmm_smoke --target x86_64-unknown-none -- PASS.
+  cargo check -p veridian-kernel --features
+    "r02b-i1-logical-topology,pci-program,iommu-program-confirm,
+    hypervisor" -- PASS (the carrier feature set).
+  rustfmt +nightly-2026-09-02 --edition 2021 on authored files.
+
+EXPECTED-RED (enumerated, not chased -- integrator-owned)
+  * r_ext_reset_correctness::current_reset_commit_has_no_kernel_
+    reset_operation -- the "no reset op exists" witness; the op
+    now exists, so `!abi.contains("SYS_VM_RESET")` fails. The
+    pin's own doc names this flip (frozen file, cannot edit).
+  * r_ext_reset_correctness::reset_projection_preserves_the_
+    existing_graph_invariants -- its projection graph injects
+    the CANDIDATE reset edges (+2/state); with the real
+    transition in place the edge count predates it. Frozen file.
+  * r_deep_interrupt_audit::defect_da{1..5} -- sibling-owned
+    defects (starvation/fifo/nmi-shadow/reflection/drop-census);
+    unchanged by this lane, red by design until their own corr
+    lanes land.
+  * Sibling census/TRACK-U row-count pins + the ~430 host-suite
+    drift class -- the integrator-owned norm every lane
+    records; the lib.rs MODS/ROWS/END admits + TRACK-U END row
+    are the sorted additive shape.
+  * SIBLING DRIFT vs merge-base adb70063d (serial suite both
+    trees; base 428 r_* reds -> branch 447: +19 attributed):
+    -- r_corr_w1_vmx_exec_kvm::f1_gate_lock_order_and_irq_safety
+       -- "run gate single site"; SYS_VM_RESET is the designed
+       second VMX_RUN_GATE acquirer (documented order CAP_SPACE
+       -> vCPU latch -> VMX_RUN_GATE, same direction the run
+       arm itself takes). Designed supersede.
+    -- r_corr_w17_clean_reboot::corr_rev1_commit_drains_kernel_
+       parks + corr_rev1_drain_bound_covers_queue_depth and
+       r_w17_clean_reboot::commit_machinery_verbatim and
+       r_w17_inject_starvation::{demote_block_on_both_commit_
+       arms,exception_priority_present} -- linux_leg commit-
+       block needles; the leg's pre-author drive-drain is
+       superseded by SYS_VM_RESET verbatim (the lane doc
+       names it).
+    -- r_init_corr1::zero_wire_op_census + r_init_r1_corr::
+       zero_wire_census + r_init_rev1::zero_wire_census --
+       door-alphabet literals 129 -> 130.
+    -- r_shared_audit1::twin_const_parity -- kernel-twin const
+       count 240 -> 241.
+    -- r_rev_w16_unsafe_docs::marker_census_recount +
+       r_w16_unsafe_docs::safety_markers_cite_adjacent_unsafe
+       -- SAFETY-marker census 585 -> 587 (the vm.rs +
+       vmxrun.rs marker pairs).
+    -- r_rev_w7_iommu_multi_device::rev_dispatch_census_and_
+       wire_shape + r_rev_w8_dma_bind_widen::rev_dispatch_
+       census_and_wire_shape + r_rev_w18_starve_bound::
+       review_bookkeeping + r_audit_door2::scope_line_census_
+       exact + r_vmm_corr::f_vmm_1_2_field_writers_censused_
+       latch_bound + r_vmm_rev1::inject_latch_census_verified
+       -- census literals (+1 dispatch arm/member, +1 vm.rs
+       writer set, +1 latch site, +1 TRACK-U row).
+    -- r_corr_w16_nohz_broadcast::corr_rev1_door_refuses_
+       visibly_before_any_write -- HEALED before push (the
+       VmBusy arm kept `InjectOccupied => SYS_ERR_VM_INVALID`
+       verbatim); not in the final red set.
+
+FOLLOW-UP BOUND (named, not chased here)
+  The real-door carrier evidence is bounded by the standing
+  rip=0x9a03b trampoline bound (ext-reset-correctness carrier
+  reached the guest's reboot panic at RIP=0x9a03b after 4,096
+  repeated exits before any reset door request -- reqs=0
+  commit=0 drain=0). The ModelOnly + extracted-core host proof
+  is the committed floor; a hardware run reaching the w17r
+  commit needs the trampoline bound's own lane.

@@ -47,13 +47,13 @@ use libveridian::syscalls::{
     cnode_move, cnode_revoke, frame_unmap, gmem_map, gmem_map_range, gmem_unmap, retype,
     sched_now_us, tcb_configure, tcb_create, tcb_start, thread_arg0, vcpu_kick,
     vcpu_reg_read, vcpu_reg_write, vcpu_run, vcpu_sreg_read, vcpu_sreg_write,
-    vm_inject_interrupt, vspace_map_frame,
+    vm_inject_interrupt, vm_reset, vspace_map_frame,
 };
 use libveridian::{
     types::RecvOutput, CAP_TYPE_CNODE, CAP_TYPE_FRAME, FRAME_MAP_WRITE, GMAP_PERM_EXEC,
     GMAP_PERM_READ,
     GMAP_PERM_WRITE, CAP_TYPE_ENDPOINT, CAP_TYPE_TCB, ENDPOINT_SIZE_BITS, TCB_SIZE_BITS,
-    SYS_RECV, VCPU_REG_R10, VCPU_REG_R11, VCPU_REG_R12, VCPU_REG_R13, VCPU_REG_R14,
+    SYS_ERR_VM_INVALID, SYS_RECV, VCPU_REG_R10, VCPU_REG_R11, VCPU_REG_R12, VCPU_REG_R13, VCPU_REG_R14,
     VCPU_REG_R15, VCPU_REG_R8, VCPU_REG_R9, VCPU_REG_RAX, VCPU_REG_RBP, VCPU_REG_RBX,
     VCPU_REG_RCX, VCPU_REG_RDI, VCPU_REG_RDX, VCPU_REG_RFLAGS, VCPU_REG_RIP, VCPU_REG_RSI,
     VCPU_REG_RSP, VCPU_RUN_EXIT_CPUID, VCPU_RUN_EXIT_EPT_VIOLATION, VCPU_RUN_EXIT_EXCEPTION,
@@ -574,9 +574,14 @@ const W17R_MAX_RESETS: u64 = 2;
 /// re-author discards it. Each consume pass lands at most one head
 /// slot; head + pending latch + the 4-deep tail bound the park to
 /// six vectors, so 8 covers the queue with slack for exits that
-/// consume nothing. A park that outlives the bound crosses the
-/// re-author -- the census counts drive entries, never a claimed
-/// drain.
+/// consume nothing.
+///
+/// W19 (vm-reset-op): SUPERSEDED -- `SYS_VM_RESET` now clears the
+/// kernel-side delivery surfaces atomically inside the op, so the
+/// leg's pre-author drive-drain is gone from the commit path. The
+/// constant stays pinned: the ext-reset-correctness extraction
+/// contract reads it as the corrected-graph's surface bound.
+#[allow(dead_code)]
 const W17R_DRAIN_EXITS: u64 = 8;
 /// A kbd pulse command (0xF0..=0xFF written to 0x64) with bit0
 /// clear asserts the reset line; a nonzero value at 0xCF9 is the
@@ -5162,7 +5167,8 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w17r_triple = 0u64;
     let mut w17r_commit = 0u64;
     let mut w17r_defer = 0u64;
-    let mut w17r_drain = 0u64;
+    let mut w17r_refused = 0u64;
+    let mut w19_last_gen = 0u64;
     let mut w17r_pending = false;
     let mut w17r_cf9_shadow = 0u8;
     let mut w17r_req_log = 0u64;
@@ -5181,218 +5187,210 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         // -- `w15_inj_in_flight` is a leg-local flag cleared on
         // every counted exit's RIP read, so the defer orders only
         // leg-side door commits against the re-author and says
-        // nothing about kernel-side parks. The commit's bounded
-        // drain (inside) then clears `staged_inject` /
-        // `staged_inject_tail` / `pending_vector` parks into the
-        // boot that produced them -- best-effort because the door
-        // exposes no clear or occupancy read on this ABI, so a
-        // park that outlives the bound crosses the re-author.
-        // The commit re-stages the authored pages, resets the
-        // legacy models, clears the leg's segment shadows, and
-        // re-authors the entry state; past the bound the doors go
-        // dead (the latched request drops uncommitted -- the
-        // honest bound for a reboot the model already granted
-        // once).
+        // nothing about kernel-side parks. W19 (vm-reset-op): the
+        // kernel-side parks are now the SYS_VM_RESET transaction's
+        // subject -- the op atomically discards every prior-epoch
+        // delivery occupant under the all-parked guard and hands
+        // back the new boot generation, so the leg's commit path
+        // carries no bounded drive-drain of its own. The commit
+        // re-stages the authored pages, resets the legacy models,
+        // clears the leg's segment shadows, and re-authors the
+        // entry state only after the op succeeds; past the bound
+        // the doors go dead (the latched request drops
+        // uncommitted -- the honest bound for a reboot the model
+        // already granted once).
         if w17r_pending {
             if w15_inj_in_flight {
                 w17r_defer += 1;
             } else if w17r_commit >= W17R_MAX_RESETS {
                 w17r_pending = false;
             } else {
-                w17r_commit += 1;
-                print("[vmm_smoke] w17r reset commit n=");
-                print_u64(w17r_commit);
-                print(" @exits=");
-                print_u64(exits);
-                print("\n");
-                // F-W17CR-REV-1 (corr-w17-clean-reboot):
-                // `author_vcpu_entry` writes the regs/sregs image
-                // only -- kernel-side inject latches
-                // (`staged_inject`, `staged_inject_tail`,
-                // `pending_vector`) are door state it never
-                // touches, so a vector parked there would survive
-                // the commit into the re-authored boot. Drain
-                // them into the pre-reset run they belong to:
-                // seed IF=1 in the about-to-be-discarded image so
-                // an ext-int head is deliverable at the first
-                // clean interruptibility shadow, then drive at
-                // most `W17R_DRAIN_EXITS` entries -- each consume
-                // pass lands at most one head slot. A park that
-                // outlives the bound crosses the re-author; the
-                // ABI exposes no inject clear and no occupancy
-                // read whose probe is not itself a destructive
-                // commit, so `w17r_drain` counts drive entries
-                // rather than claiming occupancy gone.
-                let pre_rfl = vcpu_reg_read(vcpu_cptr, VCPU_REG_RFLAGS)
-                    .unwrap_or(0);
-                if pre_rfl & 0x200 == 0 {
-                    let _ = vcpu_reg_write(
-                        vcpu_cptr,
-                        VCPU_REG_RFLAGS,
-                        pre_rfl | 0x200,
-                    );
-                }
-                let mut drain_n = 0u64;
-                while drain_n < W17R_DRAIN_EXITS {
-                    let mut d_exit = 0u64;
-                    let mut d_p0 = 0u64;
-                    let mut d_p1 = 0u64;
-                    if vcpu_run(vcpu_cptr, &mut d_exit, &mut d_p0, &mut d_p1)
-                        .is_err()
-                    {
-                        break;
+                // W19 (vm-reset-op): the SYS_VM_RESET transaction
+                // owns the epoch cut now -- one door call
+                // atomically discards every prior-epoch delivery
+                // occupant (the VM-level latch, the per-vCPU
+                // staged surfaces, the reported exception and
+                // qualification, the hlt mark, the backend
+                // entry-event/window arm) under the kernel's
+                // all-parked guard and returns the new boot
+                // generation. The leg commits its model rebuild +
+                // `author_vcpu_entry` ONLY on success: a Busy
+                // refusal (a vCPU still in flight) defers like
+                // the inject-in-flight window, and any other
+                // typed refusal drops the request past the bound
+                // -- the same honest bound for a reboot the
+                // model already granted once.
+                match vm_reset(vm_cptr) {
+                    Err(e) if e == SYS_ERR_VM_INVALID => {
+                        w17r_defer += 1;
                     }
-                    drain_n += 1;
-                }
-                w17r_drain += drain_n;
-                // The five authored slots are deterministic:
-                // +0 zpage, +1 cmdline, +2 gdt, +3 acpi, +4 lapic
-                // stub. With the flat window live the rewrite goes
-                // through it -- `frame_unmap` would tear the window
-                // mappings of the same caps; without it the slot
-                // remaps at STAGE_VADDR and unmaps.
-                let zp_inputs = ZeroPageInputs {
-                    ram_size: plan.ram_size,
-                    cmdline_gpa: CMDLINE_GPA,
-                    cmdline_len: (CMDLINE.len() - 1) as u32,
-                    initrd_gpa: plan.initrd_gpa as u32,
-                    initrd_size: initrd_member.byte_len as u32,
-                    acpi_rsdp_gpa: acpi_img_layout.rsdp,
-                };
-                let authored_fill = |idx: usize, page: &mut [u8; 4096]| -> bool {
-                    match idx {
-                        0 => {
-                            zeropage::build(page, &bz, &zp_inputs).is_ok() && {
-                                w17r_reserve_payload(
-                                    page,
-                                    plan.kernel_end_gpa,
-                                    plan.initrd_gpa,
-                                    plan.initrd_end_gpa,
-                                );
-                                true
-                            }
-                        }
-                        1 => {
-                            page[..CMDLINE.len()].copy_from_slice(CMDLINE);
-                            true
-                        }
-                        2 => {
-                            let mut gd = [0u8; gdt::BOOT_GDT_LEN];
-                            gdt::build(&mut gd);
-                            let tss = gdt::encode_descriptor(
-                                con::TSS_GPA as u32,
-                                con::TSS_LIMIT as u32,
-                                con::TSS_DESC_ACCESS,
-                                0,
-                            );
-                            gd[gdt::DESC_LEN..2 * gdt::DESC_LEN]
-                                .copy_from_slice(&tss.to_le_bytes());
-                            page[..gdt::BOOT_GDT_LEN].copy_from_slice(&gd);
-                            true
-                        }
-                        3 => {
-                            let mut img = [0u8; acpi::ACPI_IMAGE_LEN];
-                            if acpi::emit_all(&mut img, ACPI_GPA as u64, &[0]).is_err() {
-                                return false;
-                            }
-                            page[..acpi::ACPI_IMAGE_LEN].copy_from_slice(&img);
-                            true
-                        }
-                        _ => true, // +4 lapic stub stays a zero page.
+                    Err(e) => {
+                        w17r_refused += 1;
+                        print("[vmm_smoke] w19 vm_reset refused ret=");
+                        print_hex(e);
+                        print("\n");
+                        w17r_pending = false;
                     }
-                };
-                let authored_gpas = [
-                    ZPAGE_GPA as u64,
-                    CMDLINE_GPA as u64,
-                    GDT_GPA as u64,
-                    ACPI_GPA as u64,
-                    con::LAPIC_STUB_GPA,
-                ];
-                let mut restaged = true;
-                for (i, gpa) in authored_gpas.iter().enumerate() {
-                    let one = if w11_win_ok {
-                        let page =
-                            unsafe { &mut *((W11_GVA_BASE + gpa) as *mut [u8; 4096]) };
-                        page.fill(0);
-                        authored_fill(i, page)
-                    } else {
-                        w17_restage_frame(con::AUTHORED_SLOT_BASE + i as u64, |p| {
-                            authored_fill(i, p)
-                        })
-                    };
-                    restaged = restaged && one;
+                    Ok(generation) => {
+                        w17r_commit += 1;
+                        w19_last_gen = generation;
+                        print("[vmm_smoke] w17r reset commit n=");
+                        print_u64(w17r_commit);
+                        print(" @exits=");
+                        print_u64(exits);
+                        print(" gen=");
+                        print_u64(generation);
+                        print("\n");
+                        // The five authored slots are deterministic:
+                        // +0 zpage, +1 cmdline, +2 gdt, +3 acpi, +4 lapic
+                        // stub. With the flat window live the rewrite goes
+                        // through it -- `frame_unmap` would tear the window
+                        // mappings of the same caps; without it the slot
+                        // remaps at STAGE_VADDR and unmaps.
+                        let zp_inputs = ZeroPageInputs {
+                            ram_size: plan.ram_size,
+                            cmdline_gpa: CMDLINE_GPA,
+                            cmdline_len: (CMDLINE.len() - 1) as u32,
+                            initrd_gpa: plan.initrd_gpa as u32,
+                            initrd_size: initrd_member.byte_len as u32,
+                            acpi_rsdp_gpa: acpi_img_layout.rsdp,
+                        };
+                        let authored_fill = |idx: usize, page: &mut [u8; 4096]| -> bool {
+                            match idx {
+                                0 => {
+                                    zeropage::build(page, &bz, &zp_inputs).is_ok() && {
+                                        w17r_reserve_payload(
+                                            page,
+                                            plan.kernel_end_gpa,
+                                            plan.initrd_gpa,
+                                            plan.initrd_end_gpa,
+                                        );
+                                        true
+                                    }
+                                }
+                                1 => {
+                                    page[..CMDLINE.len()].copy_from_slice(CMDLINE);
+                                    true
+                                }
+                                2 => {
+                                    let mut gd = [0u8; gdt::BOOT_GDT_LEN];
+                                    gdt::build(&mut gd);
+                                    let tss = gdt::encode_descriptor(
+                                        con::TSS_GPA as u32,
+                                        con::TSS_LIMIT as u32,
+                                        con::TSS_DESC_ACCESS,
+                                        0,
+                                    );
+                                    gd[gdt::DESC_LEN..2 * gdt::DESC_LEN]
+                                        .copy_from_slice(&tss.to_le_bytes());
+                                    page[..gdt::BOOT_GDT_LEN].copy_from_slice(&gd);
+                                    true
+                                }
+                                3 => {
+                                    let mut img = [0u8; acpi::ACPI_IMAGE_LEN];
+                                    if acpi::emit_all(&mut img, ACPI_GPA as u64, &[0]).is_err() {
+                                        return false;
+                                    }
+                                    page[..acpi::ACPI_IMAGE_LEN].copy_from_slice(&img);
+                                    true
+                                }
+                                _ => true, // +4 lapic stub stays a zero page.
+                            }
+                        };
+                        let authored_gpas = [
+                            ZPAGE_GPA as u64,
+                            CMDLINE_GPA as u64,
+                            GDT_GPA as u64,
+                            ACPI_GPA as u64,
+                            con::LAPIC_STUB_GPA,
+                        ];
+                        let mut restaged = true;
+                        for (i, gpa) in authored_gpas.iter().enumerate() {
+                            let one = if w11_win_ok {
+                                let page =
+                                    unsafe { &mut *((W11_GVA_BASE + gpa) as *mut [u8; 4096]) };
+                                page.fill(0);
+                                authored_fill(i, page)
+                            } else {
+                                w17_restage_frame(con::AUTHORED_SLOT_BASE + i as u64, |p| {
+                                    authored_fill(i, p)
+                                })
+                            };
+                            restaged = restaged && one;
+                        }
+                        if !restaged {
+                            print("[vmm_smoke] w17r restage failed\n");
+                            break;
+                        }
+                        // The legacy models reset like silicon's warm reset
+                        // -- the virtio transports, the disk image, the RTC,
+                        // and the gmem/flat windows persist (card RAM and
+                        // battery state survive a warm boot); the guest's
+                        // status-0 driver reset re-negotiates each
+                        // transport in-model.
+                        uart_rx = uart16550::Uart16550::new();
+                        uart = con::Uart::new();
+                        pit2 = con::Pit2::new();
+                        pit = pit::Pit::new();
+                        pic = pic::PicPair::new();
+                        hpet = hpet::Hpet::new();
+                        ioapic = ioapic_guest::IoApic::new();
+                        lapic = con::Lapic::new();
+                        w11_cf8.reset();
+                        w13_host = pcihost::PciHostBridge::new();
+                        w17r_cf9_shadow = 0;
+                        efer = 0;
+                        fs_base = 0;
+                        gs_base = 0;
+                        // PCI program state clears like silicon: BAR
+                        // shadows re-arm empty and the doorbell trackers
+                        // forget the old GPAs (the stale gmem mappings stay
+                        // mapped -- a dead doorbell page is harmless).
+                        w11_bar3_shadow = 0;
+                        w11_bar3_written = false;
+                        w11_bar3_probe = false;
+                        w11_bar3_gpa = 0;
+                        w11_notify_gpa = 0;
+                        w12_bar3_shadow = 0;
+                        w12_bar3_written = false;
+                        w12_bar3_probe = false;
+                        w12_bar3_gpa = 0;
+                        w12_notify_map = 0;
+                        w12_notify_base = 0;
+                        w13_bar3_shadow = 0;
+                        w13_bar3_written = false;
+                        w13_bar3_probe = false;
+                        w13_bar3_gpa = 0;
+                        w13_notify_gpa = 0;
+                        // The ended boot's bound-detector and census latches
+                        // must not fire on the fresh one.
+                        w15_kernel_seen = false;
+                        w15_prev_kernel = false;
+                        w15_kernel_hi = false;
+                        loop_rip = u64::MAX;
+                        loop_class = u64::MAX;
+                        loop_streak = 0;
+                        timer_last_rip = u64::MAX;
+                        timer_streak = 0;
+                        halt_streak = 0;
+                        extint_streak = 0;
+                        extint_ring_len = 0;
+                        w16_tick_credit = 0;
+                        w17_warn_exits = 0;
+                        w17r_starve_rip = u64::MAX;
+                        w17r_starve_n = 0;
+                        // Re-feed the W17 script on the rebooted guest so the
+                        // second boot issues its own `reboot -f` (latched,
+                        // then dropped past the commit bound) and sysrq doors.
+                        w17r_script_off = 0;
+                        if !author_vcpu_entry(vcpu_cptr) {
+                            print("[vmm_smoke] w17r re-author failed\n");
+                            break;
+                        }
+                        print("[vmm_smoke] w17r re-authored: flat-32 entry\n");
+                        w17r_pending = false;
+                    }
                 }
-                if !restaged {
-                    print("[vmm_smoke] w17r restage failed\n");
-                    break;
-                }
-                // The legacy models reset like silicon's warm reset
-                // -- the virtio transports, the disk image, the RTC,
-                // and the gmem/flat windows persist (card RAM and
-                // battery state survive a warm boot); the guest's
-                // status-0 driver reset re-negotiates each
-                // transport in-model.
-                uart_rx = uart16550::Uart16550::new();
-                uart = con::Uart::new();
-                pit2 = con::Pit2::new();
-                pit = pit::Pit::new();
-                pic = pic::PicPair::new();
-                hpet = hpet::Hpet::new();
-                ioapic = ioapic_guest::IoApic::new();
-                lapic = con::Lapic::new();
-                w11_cf8.reset();
-                w13_host = pcihost::PciHostBridge::new();
-                w17r_cf9_shadow = 0;
-                efer = 0;
-                fs_base = 0;
-                gs_base = 0;
-                // PCI program state clears like silicon: BAR
-                // shadows re-arm empty and the doorbell trackers
-                // forget the old GPAs (the stale gmem mappings stay
-                // mapped -- a dead doorbell page is harmless).
-                w11_bar3_shadow = 0;
-                w11_bar3_written = false;
-                w11_bar3_probe = false;
-                w11_bar3_gpa = 0;
-                w11_notify_gpa = 0;
-                w12_bar3_shadow = 0;
-                w12_bar3_written = false;
-                w12_bar3_probe = false;
-                w12_bar3_gpa = 0;
-                w12_notify_map = 0;
-                w12_notify_base = 0;
-                w13_bar3_shadow = 0;
-                w13_bar3_written = false;
-                w13_bar3_probe = false;
-                w13_bar3_gpa = 0;
-                w13_notify_gpa = 0;
-                // The ended boot's bound-detector and census latches
-                // must not fire on the fresh one.
-                w15_kernel_seen = false;
-                w15_prev_kernel = false;
-                w15_kernel_hi = false;
-                loop_rip = u64::MAX;
-                loop_class = u64::MAX;
-                loop_streak = 0;
-                timer_last_rip = u64::MAX;
-                timer_streak = 0;
-                halt_streak = 0;
-                extint_streak = 0;
-                extint_ring_len = 0;
-                w16_tick_credit = 0;
-                w17_warn_exits = 0;
-                w17r_starve_rip = u64::MAX;
-                w17r_starve_n = 0;
-                // Re-feed the W17 script on the rebooted guest so the
-                // second boot issues its own `reboot -f` (latched,
-                // then dropped past the commit bound) and sysrq doors.
-                w17r_script_off = 0;
-                if !author_vcpu_entry(vcpu_cptr) {
-                    print("[vmm_smoke] w17r re-author failed\n");
-                    break;
-                }
-                print("[vmm_smoke] w17r re-authored: flat-32 entry\n");
-                w17r_pending = false;
             }
         }
         let mut exit = 0u64;
@@ -8806,9 +8804,11 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     w17io_done("rng", &w17_rng);
 
     // W17 (clean-reboot) census: the reset-door ledger -- latched
-    // requests per door, commits run, defers on a busy inject door,
-    // any still-latched request at run end, and the staged
-    // reboot-script's queued bytes.
+    // requests per door, commits run, defers on a busy inject door
+    // (w19: or a busy SYS_VM_RESET transaction), typed refusals of
+    // the op, any still-latched request at run end, the last
+    // committed boot generation, and the staged reboot-script's
+    // queued bytes.
     print("[vmm_smoke] w17r done: reqs=");
     print_u64(w17r_reqs);
     print(" kbd=");
@@ -8821,14 +8821,16 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w17r_commit);
     print(" defer=");
     print_u64(w17r_defer);
+    print(" refused=");
+    print_u64(w17r_refused);
+    print(" gen=");
+    print_u64(w19_last_gen);
     print(" pending=");
     print_u64(if w17r_pending { 1 } else { 0 });
     print(" script=");
     print_u64(w17r_script_off as u64);
     print("/");
     print_u64(W17_SCRIPT.len() as u64);
-    print(" drain=");
-    print_u64(w17r_drain);
     print("\n");
 
     // W18 (syscall-census) census: the exit-sampled frame ledger --

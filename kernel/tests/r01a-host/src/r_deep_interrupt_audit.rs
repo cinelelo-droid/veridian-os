@@ -70,6 +70,7 @@ mod tests {
                 "pub fn inject_occupied(",
                 "pub fn inject_demotable(",
                 "pub fn inject_interrupt_vcpu(",
+                "pub fn reset_delivery_epoch(",
             ] {
                 code.push_str(function(&vm, name));
             }
@@ -132,6 +133,7 @@ mod heapless {
         pub fn push(&mut self,v:T) -> Result<(),T> { if self.0.len()==N {Err(v)} else {self.0.push(v);Ok(())} }
         pub fn insert(&mut self,i:usize,v:T) -> Result<(),T> { if self.0.len()==N {Err(v)} else {self.0.insert(i,v);Ok(())} }
         pub fn remove(&mut self,i:usize) -> T { self.0.remove(i) }
+        pub fn clear(&mut self) { self.0.clear() }
     }
     impl<T,const N:usize> std::ops::Deref for Vec<T,N> { type Target=[T]; fn deref(&self)->&[T] {&self.0} }
 }
@@ -143,25 +145,39 @@ struct VcpuObject {
     staged_inject:Option<u8>, staged_inject_code:Option<u32>, staged_inject_age:u32,
     staged_inject_tail:heapless::Vec<(u8,Option<u32>),4>,
     reported_exception:Option<(u8,Option<u32>)>, last_exit_hlt:bool,
+    reported_pf_qual:Option<u64>,
 }
 impl VcpuObject {
-    fn new(model:bool) -> Self { Self { backend_state:if model {VcpuBackendState::ModelOnly{}} else {VcpuBackendState::Vmx{}}, staged_inject:None, staged_inject_code:None, staged_inject_age:0, staged_inject_tail:heapless::Vec::new(), reported_exception:None, last_exit_hlt:false } }
+    fn new(model:bool) -> Self { Self { backend_state:if model {VcpuBackendState::ModelOnly{}} else {VcpuBackendState::Vmx{}}, staged_inject:None, staged_inject_code:None, staged_inject_age:0, staged_inject_tail:heapless::Vec::new(), reported_exception:None, last_exit_hlt:false, reported_pf_qual:None } }
 }
 #[derive(Clone,Debug,PartialEq,Eq)]
 struct Irq { pending_vector:Option<u8> }
+#[derive(Clone,Debug,Default,PartialEq,Eq)]
+struct VmResetCensus {pending_vector:u32,staged_head:u32,staged_code:u32,tail_elems:u32,aged_heads:u32,exceptions:u32,pf_quals:u32,hlt_marks:u32,backend_surfaces:u32,backend_errors:u32}
 #[derive(Clone,Debug,PartialEq,Eq)]
-struct VmObject {irq_injection:Irq}
+struct VmObject {irq_injection:Irq, boot_generation:u64}
 #[derive(Debug,PartialEq,Eq)]
-enum VmmError {InjectOccupied, VmNotFound, BackendNotCompiled(&'static str), ProbeFailed(&'static str)}
+enum VmmError {InjectOccupied, VmNotFound, BackendNotCompiled(&'static str), ProbeFailed(&'static str), VmBusy, VmGenerationExhausted}
 fn vmx_err_to_vmm(_:(),s:&'static str)->VmmError {VmmError::ProbeFailed(s)}
 mod vm {pub(crate) use super::VmObject;}
 struct System {vm:VmObject,cpus:std::vec::Vec<VcpuObject>}
 impl System {
-    fn new(n:usize)->Self {Self {vm:VmObject {irq_injection:Irq {pending_vector:None}},cpus:(0..n).map(|_| VcpuObject::new(false)).collect()}}
+    fn new(n:usize)->Self {Self {vm:VmObject {irq_injection:Irq {pending_vector:None},boot_generation:0},cpus:(0..n).map(|_| VcpuObject::new(false)).collect()}}
     fn vm_object(&self,_:usize)->Option<&VmObject> {Some(&self.vm)}
     fn vm_object_mut(&mut self,_:usize)->Option<&mut VmObject> {Some(&mut self.vm)}
     fn step(&mut self,cpu:usize,i:u64,f:u64)->Event {consume(&mut self.cpus[cpu],&mut self.vm,i,f).unwrap()}
     fn reflect(&mut self,v:u8,c:Option<u32>)->Result<(),VmmError> {self.cpus[0].reported_exception=Some((v,c)); self.door(v)}
+    // W19 (vm-reset-op): the door epilogue is hand-modeled like
+    // `door()`'s prologue -- the transaction CORE is the extracted
+    // production body (`reset_delivery_epoch`, emitted into
+    // `impl VmObject` below); the cap/right/parked-guard half lives
+    // in cap::space::vm_reset and is pinned at source level.
+    fn reset(&mut self)->Result<(u64,VmResetCensus),VmmError> {
+        let mut ptrs: std::vec::Vec<*mut VcpuObject> = self.cpus.iter_mut().map(|c| c as *mut VcpuObject).collect();
+        let (gen,mut census)=self.vm.reset_delivery_epoch(ptrs.as_mut_slice())?;
+        census.backend_surfaces+=vmx::clear_surface() as u32;
+        Ok((gen,census))
+    }
 }
 struct Regs {rflags:u64}
 struct Caps {int_window:bool}
@@ -176,6 +192,9 @@ mod vmx {
     pub unsafe fn vmwrite_field(f:u64,v:u64)->Result<(),()> {match f {0x4824=>INTST.set(v),0x4002=>CTL.set(v),_=>{}};Ok(())}
     pub fn state()->u64 {INTST.get()}
     pub fn window()->bool {CTL.get()&4!=0}
+    // W19: the mock's shared ctl cell stands in for the per-vCPU
+    // entry-window arm; returns the armed-surface count.
+    pub fn clear_surface()->u64 {let a=if CTL.get()&4!=0 {1} else {0}; CTL.set(CTL.get()&!4); a}
 }
 static W17_DEMOTE_DROP:AtomicU64=AtomicU64::new(0);
 static W17_DEMOTED:AtomicU64=AtomicU64::new(0);
@@ -207,6 +226,10 @@ fn graph() {
         c.staged_inject=c.staged_inject.map(&mut rename);
         s.vm.irq_injection.pending_vector=s.vm.irq_injection.pending_vector.map(&mut rename);
         c.reported_exception=c.reported_exception.map(|(v,code)|(rename(v),code));
+        // W19: the quotient is over delivery surfaces; the epoch
+        // counter is boundary metadata, not an occupant, so it
+        // canonicalizes like the vectors.
+        s.vm.boot_generation=0;
         let key=format!("{:?}/{:?}",s.vm,c);
         if seen.insert(key) {todo.push_back(s);}
     }
@@ -220,6 +243,14 @@ fn graph() {
         let c=&s.cpus[0];
         occupancy.insert((s.vm.irq_injection.pending_vector.is_some(),c.staged_inject.is_some(),!c.staged_inject_tail.is_empty()));
         tails.insert(c.staged_inject_tail.len());
+        // W19 (vm-reset-op): the real reset transition -- the
+        // extracted production body, not a candidate model. It
+        // lands on the canonical all-clear state, so the quotient
+        // re-closes at the same state count with one extra edge
+        // per state (the reset edge). Old-epoch delivery is
+        // unreachable: the only path back into an occupied cell
+        // runs through a door commit on the new epoch.
+        {let mut n=copy(&s);if n.reset().is_ok() {visit(n,&mut seen,&mut todo);}edges+=1;}
         for v in [2,6,14,48,49,50,51,52] {
             let mut n=copy(&s);if n.door(v).is_ok() {visit(n,&mut seen,&mut todo);}edges+=1;
         }
@@ -244,6 +275,11 @@ fn graph() {
         }}
     }
     assert_eq!(occupancy.len(),8);assert_eq!(tails.len(),5);
+    // W19: the quotient re-closes at the pre-reset state count
+    // (every reset edge lands on the already-seen all-clear
+    // state) with exactly one extra edge per canonical state.
+    assert_eq!(seen.len(),3518);
+    assert_eq!(edges,844212+seen.len() as u64);
     println!("graph closure: {} canonical states; {edges} transitions; 8 occupancy cells; tail lengths 0..4",seen.len());
 }
 fn main() {
@@ -293,19 +329,45 @@ fn main() {
             s.door(48).unwrap();
             assert!(!s.step(0,1,0x200).armed());
             assert_eq!(&*s.cpus[0].staged_inject_tail,&[(48,None)]);
-            let inject_in_flight=false;
-            let reset_pending=true;
-            let mut epoch=0;
-            if reset_pending && !inject_in_flight && RESET_PRESERVES_DELIVERY {epoch+=1;}
-            assert_eq!(epoch,1);
+            assert!(RESET_PRESERVES_DELIVERY,"the leg's commit path must still defer on the inject-in-flight window");
+            // Seed every contract surface the transaction must
+            // discard, then cut the epoch.
+            s.cpus[0].staged_inject=Some(49);
+            s.cpus[0].staged_inject_code=Some(5);
+            s.cpus[0].staged_inject_age=3;
+            s.cpus[0].reported_exception=Some((14,Some(5)));
+            s.cpus[0].reported_pf_qual=Some(0xdead);
+            s.cpus[0].last_exit_hlt=true;
+            s.vm.irq_injection.pending_vector=Some(50);
+            let (gen,census)=s.reset().unwrap();
+            assert_eq!(gen,1);assert_eq!(s.vm.boot_generation,1);
+            assert_eq!(s.vm.irq_injection.pending_vector,None,"reset epoch 1 retained the VM latch from epoch 0");
             assert!(s.cpus[0].staged_inject_tail.is_empty(),"reset epoch 1 retained vector 48 from epoch 0");
+            assert_eq!((s.cpus[0].staged_inject,s.cpus[0].staged_inject_code),(None,None));
+            assert_eq!((s.cpus[0].staged_inject_age,s.cpus[0].reported_exception,s.cpus[0].reported_pf_qual),(0,None,None));
+            assert!(!s.cpus[0].last_exit_hlt);
+            assert_eq!((census.pending_vector,census.staged_head,census.staged_code,census.tail_elems,census.aged_heads,census.exceptions,census.pf_quals,census.hlt_marks),(1,1,1,1,1,1,1,1),"per-surface census must count every discarded occupant");
+            // A post-reset consume cannot arm a prior-epoch event.
+            assert!(!s.step(0,0,0x200).armed(),"post-reset entry armed a prior-epoch event");
+            // The NMI witness is dead: armed NMI -> re-latched
+            // NMI -> reset -> consume refuses to deliver.
+            let mut n=System::new(1);
+            n.door(2).unwrap();assert_eq!(n.step(0,0,0).vector(),Some(2));
+            n.door(2).unwrap();
+            let (gen,_)=n.reset().unwrap();assert_eq!(gen,1);
+            assert!(!n.step(0,0,0).armed(),"prior-epoch NMI survived the reset transaction");
+            // Generation exhaustion refuses with no mutation.
+            let mut e=System::new(1);e.vm.boot_generation=u64::MAX;e.door(48).unwrap();
+            let before=(e.vm.clone(),e.cpus.clone());
+            assert_eq!(e.reset().map(|(g,_)|g),Err(VmmError::VmGenerationExhausted));
+            assert_eq!((e.vm,e.cpus),before);
         }
         "admit"=> {
             for model in [false,true] {for old in 0..=255 {for new in 0..=255 {
                 let mut c=VcpuObject::new(model); c.staged_inject=Some(old);
                 assert_eq!(VmObject::inject_demotable(&c,new),new<32&&old>=32);
                 assert!(VmObject::inject_occupied(&c));
-                let mut v=VmObject {irq_injection:Irq {pending_vector:Some(old)}};
+                let mut v=VmObject {irq_injection:Irq {pending_vector:Some(old)},boot_generation:0};
                 assert_eq!(v.inject_pending_demotable(new),new<32&&old>=32);
                 let saved=v.clone(); assert_eq!(v.inject_interrupt(new),Err(VmmError::InjectOccupied)); assert_eq!(v,saved);
             }}}

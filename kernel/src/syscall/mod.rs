@@ -8333,10 +8333,28 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             ) {
                 Ok(_line) => 0,
                 Err(err) => {
-                    crate::serial_println!(
-                        "[SYSCALL] SYS_IRQ_CONTROL: {:?}",
-                        err
-                    );
+                    crate::serial_println!("[SYSCALL] SYS_IRQ_CONTROL: {:?}", err);
+                    err.as_return_code()
+                }
+            }
+        }
+        abi::SYS_VM_RESET => {
+            // W19 (vm-reset-op, row 93 — F-DA-6 closure): RDI = Vm
+            // CPtr (Vm+WRITE, valid CDT). Out on success: RAX=0,
+            // RDX = the new boot generation; per-surface discard
+            // census prints inside the door.
+            let caller_root = match current_cspace_root() {
+                Ok(r) => r.object_handle(),
+                Err(_) => return u64::MAX,
+            };
+            let mut space = crate::cap::space::CAP_SPACE.lock();
+            match space.vm_reset(caller_root, frame.rdi) {
+                Ok(generation) => {
+                    frame.rdx = generation;
+                    0
+                }
+                Err(err) => {
+                    crate::serial_println!("[VM] SYS_VM_RESET: {}", err.as_str());
                     err.as_return_code()
                 }
             }

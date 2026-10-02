@@ -12184,6 +12184,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w17_cfg_decode_garbage", /* Re-aim (w17-cfg-decode-garbage): this lane's pin mod admitted sorted */
         "r_w17_inject_starvation", /* Re-aim (w17-inject-starvation): this lane's pin mod admitted sorted */
         "r_w18_starve_bound", /* Re-aim (w18-starve-bound): this lane's pin mod admitted sorted */
+        "r_w19_vm_reset_op",  /* Re-aim (w19-vm-reset-op): this lane's pin mod admitted sorted */
         "r_w17_userspace_bind", /* Re-aim (w17-userspace-bind): this lane's pin mod admitted sorted */
         "r_w18_syscall_census", /* Re-aim (w18-syscall-census): this lane's pin mod admitted sorted */
         "r_w14_virtio_msix", /* Re-aim (w14-virtio-msix): lane pin mod admitted sorted */
@@ -12965,6 +12966,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w17-inject-starvation-rev |", /* Re-aim (rev-w17-inject-starvation): review ledger row admitted sorted */
         "| w18-starve-bound |", /* Re-aim (w18-starve-bound): this lane's ledger row admitted sorted */
         "| w17-userspace-bind |", /* Re-aim (w17-userspace-bind): this lane's ledger row admitted sorted */
+        "| w19-vm-reset-op |", /* Re-aim (w19-vm-reset-op): this lane's ledger row admitted sorted */
         "| w18-starve-bound-rev |", /* Re-aim (rev-w18-starve-bound): review ledger row admitted sorted */
         "| w17-userspace-bind-rev |", /* Re-aim (rev-w17-userspace-bind): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w18-syscall-census |", /* Re-aim (w18-syscall-census): this lane's ledger row admitted sorted */
@@ -18453,9 +18455,7 @@ pub mod r_w18_syscall_census; /* heal (audit-19): Decl-at-END comment pair union
 // reserved for their own lanes and stay expected-red. Pin file
 // kernel/tests/r01a-host/src/r_corr_deep_audit.rs; sidecar
 // kernel/logs/solo-integration/corr-deep-audit.cmd.txt.
-// Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* Re-aim (corr-deep-audit):
-// this lane's END decl */
 pub mod r_corr_deep_audit;
 // `r_rev_w18_syscall_census` -- lane rev-w18-syscall-census: the
 // hostile independent review of the impl lane's w18
@@ -18479,7 +18479,6 @@ pub mod r_corr_deep_audit;
 // successor_admits hatch. /* Re-aim (rev-w18-syscall-census):
 // review pin decl at END */
 pub mod r_rev_w18_syscall_census;
-
 // `r_audit_merge19` -- lane audit-merge-19: the first-parent
 // merge-fidelity audit over `11f4f700c..013e2f52d` -- the
 // integrator window since audit-merge-18's coverage tip: 11
@@ -18497,7 +18496,30 @@ pub mod r_rev_w18_syscall_census;
 // docs/audits/AUDIT-MERGE-19.md; pin
 // kernel/tests/r01a-host/src/r_audit_merge19.rs; sidecar
 // kernel/logs/solo-integration/audit-merge-19.cmd.txt.
-// Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* Re-aim (audit-merge-19):
-// this lane's END decl */
 pub mod r_audit_merge19;
+pub mod r_rev_w17_userspace_bind;
+// w19-vm-reset-op -- SYS_VM_RESET (row 93): the F-DA-6
+// closure lane. The frozen-ABI amendment adds the kernel
+// reset transaction the ext-reset-correctness proof's
+// option A requires: under the cap gate + all-parked guard
+// + documented lock order (CAP_SPACE -> vCPU latch ->
+// VMX_RUN_GATE), the Vm's nonwrapping boot_generation
+// increments and every prior-epoch interrupt-delivery
+// occupant is discarded atomically across the VM and every
+// vCPU (pending vector; staged head+code; tail; age;
+// reported exception; pf qual; hlt mark; backend
+// entry-event/window surfaces -- ModelOnly zero-surface,
+// SVM V_IRQ + int-vector, VMX entry intr-info/exc-code/
+// interrupt-window), with a per-surface census print and
+// the new generation returned in RDX. vmm_smoke's w17r
+// commit path calls the op end-to-end; the deep audit's
+// reset_epoch re-aim extracts the production body, the
+// NMI witness is dead post-reset, and the quotient
+// re-closes at 3518 states (+1 edge each). Pin file
+// kernel/tests/r01a-host/src/r_w19_vm_reset_op.rs; lane doc
+// docs/tracku/W19_VM_RESET_OP.md; sidecar
+// kernel/logs/solo-integration/w19-vm-reset-op.cmd.txt.
+// Decl at END -- the successor_admits hatch. /* Re-aim
+// (w19-vm-reset-op): this lane's END decl */
+pub mod r_w19_vm_reset_op;

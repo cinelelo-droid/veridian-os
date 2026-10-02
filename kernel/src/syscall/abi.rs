@@ -531,6 +531,18 @@ pub const SYS_REPLY: u64 = 91;
 /// notification is already bound to another TCB — the binding is 1:1
 /// both directions. RAX = 0 / `u64::MAX`.
 pub const SYS_TCB_BIND_NOTIFICATION: u64 = 92;
+/// W19 (vm-reset-op, row 93 — F-DA-6 closure): the VM-wide reset
+/// transaction. RDI = vm CPtr (Vm+WRITE, valid CDT). Atomically
+/// discards every prior-epoch interrupt-delivery occupant — the
+/// VM-level pending latch, per-vCPU staged head/code/tail/age,
+/// reported exception + #PF qualification, last-exit-hlt mark, and
+/// the backend entry-event/window surface — and advances the
+/// nonwrapping `boot_generation`. Refuses before any mutation when
+/// any vCPU is not safely parked (entered, dying, kicked into entry,
+/// or bound to a runner's prepare->run window; `SYS_ERR_VM_INVALID`)
+/// or the generation is exhausted (`SYS_ERR_VM_DENIED`).
+/// RAX = 0 + RDX = new boot generation on success.
+pub const SYS_VM_RESET: u64 = 93;
 /// Exit-status classes — kernel-assigned at the terminal transition;
 /// userland supplies only the low-32 `code` of `SYS_PROCESS_EXIT`.
 pub const EXIT_CLASS_EXITED: u64 = 1;

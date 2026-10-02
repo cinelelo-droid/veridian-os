@@ -58,10 +58,12 @@ does not have to re-litigate them.
   **86** `SYS_SHAREDFRAME_DMA_WIDEN` (A-D1-12), row /* Re-aim (merge-rev-ipc-fase2): union census at merged tip */
   **87** `SYS_TCB_SET_IPC_BUFFER` (IPC-FASE1), row
   **88** `SYS_IRQ_CONTROL` (A-EXP-IRQ-1), rows
-  **89–90** `SYS_NBSEND`/`SYS_NBRECV` (IPC-FASE2), and row
-  **91** `SYS_REPLY` (IPC-FASE3) — each armed
+  **89–90** `SYS_NBSEND`/`SYS_NBRECV` (IPC-FASE2), row
+  **91** `SYS_REPLY` (IPC-FASE3), row
+  **92** `SYS_TCB_BIND_NOTIFICATION` (IPC-FASE4), and row
+  **93** `SYS_VM_RESET` (w19-vm-reset-op) — each armed
   by its §13 amendment; their semantics live in the amendment records,
-  not §3. /* Re-aim (corr-ipc-fase2): row-88-parked claim dropped — armed at merged tip; rows 89/90 adjoined */ /* Re-aim (ipc-fase3): row 91 armed */
+  not §3. /* Re-aim (corr-ipc-fase2): row-88-parked claim dropped — armed at merged tip; rows 89/90 adjoined */ /* Re-aim (ipc-fase3): row 91 armed */ /* Re-aim (w19-vm-reset-op): rows 92/93 adjoined */
 - **3 reserved-typed rows** — rows **67–69**: the
   reserved alternation arms return `SYS_ERR_DMA_UNSUPPORTED`
   (`u64::MAX-6`). Frozen *as a refusal shape*: the typed refusal is the
@@ -70,10 +72,11 @@ does not have to re-litigate them.
   is served; re-aimed at A-D1-3 — row 79 is served; re-aimed at
   A-D1-4 — row 78 is served, §13.)
 - **0 reserved-unknown rows.** The `_` arm returning `u64::MAX` serves
-  only numbers outside the declared set (≥93 and any /* Re-aim (ipc-fase4): row 92 armed — the `_` floor follows */
-  undeclared number; rows 78–92 were served-armed by A-D1-4,
+  only numbers outside the declared set (≥94 and any /* Re-aim (w19-vm-reset-op): row 93 armed — the `_` floor follows */
+  undeclared number; rows 78–93 were served-armed by A-D1-4,
   A-D1-3, ADR-0013, A-D1-1, A-D1-8, A-D1-9, A-D1-12,
-  IPC-FASE1, A-EXP-IRQ-1, IPC-FASE2, IPC-FASE3 and IPC-FASE4, §13).
+  IPC-FASE1, A-EXP-IRQ-1, IPC-FASE2, IPC-FASE3, IPC-FASE4 and
+  w19-vm-reset-op, §13).
 - **1 named-not-consumed slot** — recorded in its slot, not
   allocated: **A-37-1 `SYS_DMA_DOMAIN_SET_NOTIFY` @67** (name parked per
   DQ-37-2(a); `notification` field `None` everywhere). A parked name
@@ -83,12 +86,12 @@ does not have to re-litigate them.
 - **0 dead rows.** Implemented-but-unserved rows are frozen honestly
   (§10).
 
-Const twin: **103 `pub const SYS_*` names over 91 rows** — the /* Re-aim (ipc-fase4): `SYS_TCB_BIND_NOTIFICATION` + `SYS_ERR_NOTIFICATION_UNBADGED` adjoined on armed row 92 */
+Const twin: **104 `pub const SYS_*` names over 92 rows** — the /* Re-aim (w19-vm-reset-op): `SYS_VM_RESET` adjoined on armed row 93 */
 `SYS_DEVICE_RESERVED_*` aliases dual-name rows 71–79 beside their
 served names (row 79's alias names `SYS_SHAREDFRAME_DMA_BIND`'s
 row; deliberate allocation history — `abi_gates` asserts twin
 parity). /* Re-aim (merge-rev-ipc-fase2): union census at merged tip */
-**93 dispatch arm-pattern members** in the frozen `match` (amended at
+**94 dispatch arm-pattern members** in the frozen `match` (amended at
 a-shared-corr — the 72/78/79 reserved-door alternation arm; at
 A-D1-1 — the three SharedFrame door arms; at a-30-1 — the
 `SYS_VCPU_SREGS` arm adjoined and the alternation re-aimed; at
@@ -102,8 +105,9 @@ IPC-FASE1 — the `SYS_TCB_SET_IPC_BUFFER` arm adjoined; at /* Re-aim (merge-rev
 A-EXP-IRQ-1 — the `SYS_IRQ_CONTROL` arm adjoined; at
 IPC-FASE2 — the `SYS_NBSEND`/`SYS_NBRECV` arms adjoined; at
 IPC-FASE3 — the `SYS_REPLY` arm adjoined; at IPC-FASE4 —
-the `SYS_TCB_BIND_NOTIFICATION` arm adjoined, §13).
-**93 dispatch arm-pattern members** in the frozen `match` (amended at
+the `SYS_TCB_BIND_NOTIFICATION` arm adjoined; at /* Re-aim (w19-vm-reset-op): row 93 armed */
+w19-vm-reset-op — the `SYS_VM_RESET` arm adjoined, §13).
+**94 dispatch arm-pattern members** in the frozen `match` (amended at
 a-shared-corr — the reserved-door alternation arm; at A-D1-1 — the
 three SharedFrame door arms; at a-30-1 — the `SYS_VCPU_SREGS` arm
 adjoined and the alternation re-aimed; at A-D1-4 — the
@@ -116,7 +120,8 @@ at A-D1-9 — the
 `SYS_IRQ_CONTROL` arm adjoined; at IPC-FASE2 — the
 `SYS_NBSEND`/`SYS_NBRECV` arms adjoined; at IPC-FASE3 — the
 `SYS_REPLY` arm adjoined; at IPC-FASE4 — the
-`SYS_TCB_BIND_NOTIFICATION` arm adjoined, §13).
+`SYS_TCB_BIND_NOTIFICATION` arm adjoined; at /* Re-aim (w19-vm-reset-op): row 93 armed */
+w19-vm-reset-op — the `SYS_VM_RESET` arm adjoined, §13).
 
 Lineage of the twin census (recorded cells, §13): at the a-30-1
 boundary — **87 `pub const SYS_*` names over 80 rows** /
@@ -155,7 +160,11 @@ IPC-FASE4 boundary — **103 `pub const SYS_*` names over 91 rows** /
 **93 dispatch arm-pattern members** (row 92 armed —
 `SYS_TCB_BIND_NOTIFICATION` bound-notification bind/unbind door,
 `SYS_ERR_NOTIFICATION_UNBADGED` `u64::MAX-27` +
-`LAPSE_BAND_FLOOR` re-point on both twins); the current set above —
+`LAPSE_BAND_FLOOR` re-point on both twins); at the
+w19-vm-reset-op boundary — **104 `pub const SYS_*` names over 92
+rows** / **94 dispatch arm-pattern members** (row 93 armed —
+`SYS_VM_RESET` whole-VM delivery-epoch reset door, adjoined on both
+twins); the current set above —
 each amended census replaces its predecessor.
 
 ## 3. Per-row freeze table
@@ -598,6 +607,7 @@ change, then regenerates the committed manifest as its own bookkeeping.
 
 | w13-guest-oom (guest-memory deadlock — the boot frontier; `Kernel panic - not syncing: System is deadlocked on memory` at ~248s guest-time traced to `plan_layout` sizing guest RAM to the payload footprint alone; ADR `docs/adr/W13_GUEST_OOM.md`) | feat/w13-guest-oom | `shared/src/syscall_abi.rs` — `AGENT_MEM_UNTYPED_SLOTS` `[u64; 24]` → `[u64; 72]` (24..28 + 1040..1058 + the w13 extension 1065..1112, the U5-vintage pool territory surveyed vacant since U11); `AGENT_MEM_POOL_BYTES` rides `.len()` (96 MiB → 288 MiB — the formula row unchanged). `kernel/src/cap/space.rs` — the agent-mem pool carve is probe-and-stop with a census print + `break` on order-10 exhaustion (kernel-internal, unwatched). `init/src/loader.rs` — vmm_smoke `untyped_grants` `pools: 0..71` + `child_base: 512` + `stage_span` `3888..3964` → `3888..3967` (kernel-internal, unwatched). `vmm_smoke/src/boot/consumer.rs` — `GUEST_RAM_FLOOR` `256 MiB` adjoined, `PAYLOAD_GRANT_BASE`/`PAYLOAD_GRANT_COUNT` `208`/`24` → `512`/`72`, `plan_layout` rides `max(aligned_need, floor)` (test-domain, unwatched). `docs/tracku/W13_GUEST_OOM.md` + `kernel/logs/w13-guest-oom/carrier-release.host-smp1-m768.log` + `kernel/logs/solo-integration/w13-guest-oom.cmd.txt` + `kernel/tests/r01a-host/src/r_w13_guest_oom.rs` + `kernel/tests/r01a-host/src/lib.rs` wiring + `TRACK-U-NATIVE-USERLAND.md` END row (non-watched); the freeze doc `ABI-FREEZE-1.0.md` itself — this §13 record row and the doc-hash rows for this amendment | **§8 amendment** — the §7 contract-internal wire const's member list moves: the ADR-0005 agent-mem pool is 72 disjoint 4 MiB untypeds (288 MiB) so the vmm carrier's 256 MiB guest-RAM floor plus the staged window honestly fit the declared band; `AGENT_MEM_SLOT_BYTES` (4 MiB) and `ASSISTANT_WEIGHT_BYTES` (96 MiB — now a subset of the pool, the declared grant unchanged) are byte-identical, and every served row's wire shape and error alphabet are untouched — the slot-array drift is the whole amendment |
 | w13-guest-oom-2 (guest-memory deadlock — supplementary record naming the kernel-internal follow-on files the lane's frozen-surface drift covers; ADR docs/adr/W13_GUEST_OOM.md) | feat/w13-guest-oom | `kernel/src/syscall/mod.rs` — `body SYS_RECV` + `body SYS_NBRECV` + `body SYS_FRAME_PROTECT` + `body SYS_TCB_CREATE` + `body SYS_TCB_BIND_CURRENT` + `body SYS_CALL` + `body SYS_REPLY_RECV` + `body SYS_VSPACE_MAP_ANON` sha256 drift (dispatch `body` sha256 drift only): the lane rustfmt pass reflowed those arm bodies (use-order + let/match join) and the `SYS_GMEM_MAP` door failure arm prints `OutOfMemory(kind)` verbatim on the payload leg — wire shape + refusal alphabet byte-identical on every arm. `kernel/src/vm.rs` — `gmem_map_leaf` gains an `err=` census print + `MAX_GMEM_MAPPINGS` `64` → `192` (kernel-internal, unwatched). `kernel/src/arch/x86_64/vmx.rs` — a `pd-ps leaf refused` census print (kernel-internal, unwatched). `kernel/src/cap/space.rs` — late reflow of the probe-and-stop carve region (kernel-internal, unwatched) | §8 amendment — record-class supplement to the w13-guest-oom row: every served row's wire shape and error alphabet are untouched; the drift is kernel-internal body text (formatting reflow + census prints) plus one kernel-internal capacity const |
+| w19-vm-reset-op (VM-wide delivery-epoch reset — the F-DA-6 closure; `kernel/logs/ext-reset-correctness/RESET-EPOCH-PROOF.md` architect-approved option A) | feat/w19-vm-reset-op | `shared/src/syscall_abi.rs` + `kernel/src/syscall/abi.rs` — `SYS_VM_RESET` `93` adjoined on both twins past row 92's notification door (the first free row — 87–92 armed); the `//!` register-map row adjoined (RDI=vm_cptr; `RAX=0` + `RDX=generation` / `SYS_ERR_VM_*`). `kernel/src/syscall/mod.rs` — the `SYS_VM_RESET` dispatch arm adjoined (RDI=vm WRITE + valid CDT; all-parked guard; `RAX=0`/`RDX`=generation / typed `SYS_ERR_*`) — census `arms` 91→92, `members` 93→94; new `body SYS_VM_RESET` sha256. `kernel/src/{cap/space,vm,arch/x86_64/vmxrun}.rs` — the `vm_reset` door (cap/right/CDT gate, all-parked `VmBusy` refusal, documented lock order `CAP_SPACE` → vCPU latch → `VMX_RUN_GATE`, per-surface census), `VmObject::reset_delivery_epoch` + `boot_generation` + `VmResetCensus`, and the VMX entry-surface clear (kernel-internal, unwatched). `libveridian/src/syscalls.rs` — the `vm_reset` wrapper returning RDX (non-watched). `vmm_smoke/src/linux_leg.rs` — the w17r commit path rides the op (test-domain, unwatched). `kernel/tests/r01a-host/src/r_deep_interrupt_audit.rs` — the source-bound `reset_epoch` re-aim (test-domain). the freeze doc `ABI-FREEZE-1.0.md` — the §2 census cells + §12 member count + this §13 record row and the doc-hash rows for this amendment | **§8 amendment** — one additive served row at 93 out of the `_` arm's previously undeclared space (no reserved row consumed; 67–69 unchanged): the whole-VM delivery-epoch reset door — under the all-parked guard any entered/dying/kicked/active vCPU refuses `SYS_ERR_VM_INVALID` (`VmBusy`, no mutation), a `u64::MAX` generation refuses `SYS_ERR_VM_DENIED` (`VmGenerationExhausted`, no mutation); success discards every prior-epoch interrupt-delivery occupant atomically across the VM and every vCPU and returns the new `boot_generation`; every other row's wire shape unchanged |
 
 
 *Normative anchors: `kernel/src/syscall/mod.rs` (dispatch),

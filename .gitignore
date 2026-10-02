@@ -316,3 +316,6 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/ext-reset-correctness/**/*.log
 # rev-w18-syscall-census hostile-review evidence dir is the lane evidence.
 !kernel/logs/rev-w18-syscall-census/**/*.log
+
+# w19-vm-reset-op canonical + carrier logs are the lane evidence.
+!kernel/logs/w19-vm-reset-op/**/*.log
