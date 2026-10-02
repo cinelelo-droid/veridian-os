@@ -1,0 +1,127 @@
+TIMESTAMP: 2026-10-02 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-corr-w17pa
+           (corr head branched off origin/wave1/integration
+           tip 32c9bcca8, review head 1e82f48c8 fused in at
+           merge d4d8cfde5 -- the defect pins ride this tree)
+BASE:      wave1/integration @32c9bcca8 (= corr/w16-pf-delivery
+           merge; the review examined merge-base db3121b0e)
+BRANCH:    corr/w17-producer-absence (lane
+           corr-w17-producer-absence)
+COMMITS:   (see git log corr/w17-producer-absence)
+PR:        base wave1/integration, title
+           `corr-w17-producer-absence: x4`
+VERDICT:   CLOSED -- all 4 findings of
+           rev-w17-producer-absence
+           (kernel/logs/rev-w17-producer-absence/
+           REVIEW-W17-PRODUCER-ABSENCE.md, REVISE
+           0c/0M/2m/2n) closed; the three `defect_*_w17pa_*`
+           pins (rev1/rev2/rev3) flip green with zero edits to
+           kernel/tests/r01a-host/src/
+           r_rev_w17_producer_absence.rs and zero edits to the
+           review doc's findings (append-only corrective
+           addendum: 4 CLOSED rows). F-4 carried no pin --
+           verified and recorded per its "correct state".
+
+SCOPE
+ - vmm_smoke/src/linux_leg.rs (F-1/F-2/F-4, test-domain):
+   * rdmsr arm: reply now writes the EDX:EAX pair --
+     `VCPU_REG_RAX = v & 0xffff_ffff` +
+     `VCPU_REG_RDX = v >> 32`. The door model's 64-bit
+     replies (`Lapic::read` ICR pair `(icr_hi<<32)|low`,
+     `tsc_deadline`, `apic_base`; `msr_read_kind` FS/GS
+     base u64 shadows) keep their high half. Unmodeled
+     MSRs (v = 0) still read EDX=0, so the original
+     stale-RDX wedge fix is preserved.
+   * park loop: the w16-pf loop-head `w15_inj_in_flight`
+     duplicate arm deleted; the surviving post-service arm
+     is the sole in-flight check in the loop and owns
+     `w15_resume_pending = true` + `w15_slot_drains += 1` +
+     `halt_streak = 0` together. Post-service position is
+     the shape the impl lane froze (frozen pin's 400-byte
+     drain window anchors on `w15_park_service(&mut park);`)
+     and the canonical run measured (249 drains = 249
+     polls); the flag cannot transition inside the loop so
+     checking after the service debit is equivalent
+     reachability with honest census bookkeeping.
+   * the surviving arm's comment records the F-4 contract:
+     `w15_resume_pending` is an idempotent bool latch (a
+     second arm shadows rather than double-resumes), and
+     door refusals census at the refusing
+     `vm_inject_interrupt` callsites in the serviced-exit
+     chain -- the park pick is not the refusal counter.
+   * `w17 task pid=` prints split `pid=<low32>
+     tgid=<high32>` decoded at print time; the `w17 t`
+     correlation prefix prints the same low word.
+ - docs/tracku/W17_PRODUCER_ABSENCE.md: fix section names
+   the EDX:EAX pair shape; instrument description names the
+   `pid=/tgid=` field split; discipline line updated. The
+   verbatim log quote `pid=4294967297` is kept (frozen
+   artifact of the reviewed run).
+ - docs/tracku/W17_PRODUCER_ABSENCE_CORR.md: per-finding
+   closure + discipline + gates (this file's sibling).
+ - kernel/logs/rev-w17-producer-absence/
+   REVIEW-W17-PRODUCER-ABSENCE.md: append-only
+   "## Corrective addendum (corr-w17-producer-absence)" --
+   exactly 4 `CLOSED` occurrences post-marker + "Defect
+   pins:" paragraph.
+ - kernel/tests/r01a-host/src/lib.rs: MODS +
+   `| corr-w17-producer-absence |` ROWS + END `pub mod`
+   decl with `Re-aim (corr-w17-producer-absence)` comment.
+ - TRACK-U-NATIVE-USERLAND.md: END row
+   `| corr-w17-producer-absence |` appended (644 `| ` rows).
+ - .gitignore: `!kernel/logs/corr-w17-producer-absence/**/*.log`
+   negation (carrier log is leg-behavior evidence).
+ - kernel/tests/r01a-host/src/
+   r_corr_w17_producer_absence.rs: 7 pin tests asserting the
+   fixed state (pair shape, sole drain arm, split fields,
+   ownership contract, defect pins verbatim, model 64-bit
+   replies verbatim, bookkeeping). Carries NO census strings
+   (current_value / expected_count / expected_str_len /
+   SUCCESSORS_SIZES) -- does not join the central-table
+   census.
+ - kernel/logs/corr-w17-producer-absence/
+   carrier-release.host-smp1-m768.log: fresh carrier run off
+   this tree (leg behavior changed: reply pair, single drain
+   arm, split print fields).
+
+FINDINGS CLOSED: F-W17PA-REV-1, F-W17PA-REV-2,
+F-W17PA-REV-3, F-W17PA-REV-4 (4 of 4; REVISE 0c/0M/2m/2n ->
+CLOSED).
+
+EXPECTED-RED (drift classes, not regressions):
+ - r_w17_producer_absence::tests::rdmsr_rdx_zero_verbatim --
+   frozen impl pin asserts the superseded `VCPU_REG_RDX, 0`
+   unconditional shape the review rejected (F-1); red BY
+   DESIGN on this branch. Fipped back only by integrator
+   re-aim.
+ - TRACK-U `| ` row census drift (rows now 644): sibling
+   pins `r_corr_w12_pit_rtc::corr_bookkeeping`,
+   `r_rev_w11_hpet_ioapic::rev_tracker_census_and_bookkeeping`,
+   `r_rev_w9_native_halt_console::
+   rev_tracker_census_and_bookkeeping`,
+   `r_w12_pit_rtc_rev1::rev_tracker_census_and_bookkeeping`
+   pin stale counts -- integrator-owned recount class, one
+   increment of which is this lane's END row.
+ - host-suite repo norm: ~418 pins red repo-wide at this
+   head (pre-existing class; none of this lane's pins adds
+   to it beyond the two classes above).
+
+GATES
+ - cd /tmp && RUST_MIN_STACK=16777216
+   R01A_HOST_REPO_ROOT=<repo> cargo test --manifest-path
+   <repo>/kernel/tests/r01a-host/Cargo.toml --lib
+   -> 8521 passed; 418 failed; 19 ignored (EXPECTED-RED
+   above; all 3 defect_*_w17pa_* pins ok, all rev green pins
+   ok, 7/7 r_corr_w17_producer_absence pins ok).
+ - bash tools/check-abi-freeze.sh -> PASS (zero kernel/src
+   bytes on this lane).
+ - cargo check -p vmm_smoke --target x86_64-unknown-none
+   -> clean.
+ - rustfmt +nightly-2026-09-02 --edition 2021 --check on
+   touched files -> own files clean; pre-existing lib.rs
+   drift left un-reformatted.
+ - carrier run: tools/run-w3-linux-guest-r2.sh
+   --linux-guest-carrier --cpu host --smp 1 --memory 768
+   --release --log
+   kernel/logs/corr-w17-producer-absence/
+   carrier-release.host-smp1-m768.log

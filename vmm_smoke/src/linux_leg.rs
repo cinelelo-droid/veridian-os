@@ -477,7 +477,9 @@ fn w17_halt_probe(gmap: &GpaMap, vcpu_cptr: u64, ioapic: &ioapic_guest::IoApic) 
             *b = w[0];
         }
         print("[vmm_smoke] w17 task pid=");
-        print_u64(pid);
+        print_u64(pid & 0xffff_ffff);
+        print(" tgid=");
+        print_u64(pid >> 32);
         print(" comm=");
         match core::str::from_utf8(&comm) {
             Ok(s) => {
@@ -501,7 +503,7 @@ fn w17_halt_probe(gmap: &GpaMap, vcpu_cptr: u64, ioapic: &ioapic_guest::IoApic) 
                 };
                 if (0xffff_ff80_0000_0000..=0xffff_ffff_ffff_ffff).contains(&w) {
                     print("[vmm_smoke] w17 t");
-                    print_u64(pid);
+                    print_u64(pid & 0xffff_ffff);
                     print(" stk+");
                     print_hex(i * 8);
                     print("=");
@@ -6165,20 +6167,27 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 con::MsrWrite::Apic => lapic.read(msr),
                                 _ => 0,
                             };
-                            if vcpu_reg_write(vcpu_cptr, VCPU_REG_RAX, v).is_err() {
+                            if vcpu_reg_write(vcpu_cptr, VCPU_REG_RAX, v & 0xffff_ffff).is_err() {
                                 break;
                             }
-                            // rdmsr lands EDX:EAX — every reply must
-                            // also clear RDX, not only the x2APIC
-                            // window: a caller that probes an
-                            // unmodeled MSR (`rdmsrq_safe`) reads the
-                            // guest's pre-exit RDX as the high dword,
-                            // so a benign-zero answer becomes a
-                            // garbage 64-bit value. Observed: the
-                            // guest's uncore discovery parsed
+                            // rdmsr lands EDX:EAX -- the reply writes
+                            // the pair, not just the low half: RAX
+                            // takes v's low dword and RDX the high
+                            // dword (the door's own model returns
+                            // 64-bit values on this path -- the ICR
+                            // pair, TSCD, apic_base, the fs/gs base
+                            // shadows -- so zeroing RDX would
+                            // truncate them; unmodeled MSRs still
+                            // read EDX=0). The stale-RDX fix stands
+                            // under the pair shape: a caller that
+                            // probes an unmodeled MSR (`rdmsrq_safe`)
+                            // used to read the guest's pre-exit RDX
+                            // as the high dword, so a benign-zero
+                            // answer became a garbage 64-bit value --
+                            // the guest's uncore discovery parsed
                             // `base = stale_rdx << 32` as a phys and
                             // WARNed inside __ioremap_caller forever.
-                            if vcpu_reg_write(vcpu_cptr, VCPU_REG_RDX, 0).is_err() {
+                            if vcpu_reg_write(vcpu_cptr, VCPU_REG_RDX, v >> 32).is_err() {
                                 break;
                             }
                         }
@@ -6682,18 +6691,6 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             let mut polls = 0u64;
                             let mut park_bound = false;
                             loop {
-                                // W16 (pf-delivery): an inject the
-                                // drain already committed rides the
-                                // next entry -- it IS the wake. The
-                                // model-latch pick below cannot see
-                                // it (the drain consumed the latch
-                                // at commit), so a parked guest with
-                                // a staged vector resumes here
-                                // instead of polling the bound dry.
-                                if w15_inj_in_flight {
-                                    w15_resume_pending = true;
-                                    break;
-                                }
                                 w15_park_service(&mut park);
                                 polls += 1;
                                 w15_park_polls += 1;
@@ -6711,6 +6708,23 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 // entry drains it. Latched pending
                                 // work stays latched for the pass
                                 // after the drain.
+                                // Sole in-flight check in this loop
+                                // (corr-w17pa, F-W17PA-REV-2/4): the
+                                // model-latch pick below cannot see
+                                // a committed occupant -- the drain
+                                // consumed the latch at commit -- so
+                                // this arm owns resume + drain
+                                // census + the progress reset. A
+                                // second arm anywhere in the loop
+                                // would shadow rather than
+                                // double-resume (`w15_resume_pending`
+                                // is an idempotent bool latch): keep
+                                // exactly one. Door refusals census
+                                // at the refusing
+                                // `vm_inject_interrupt` callsites in
+                                // the serviced-exit chain -- the
+                                // park pick is not the refusal
+                                // counter.
                                 if w15_inj_in_flight {
                                     w15_slot_drains += 1;
                                     w15_resume_pending = true;
