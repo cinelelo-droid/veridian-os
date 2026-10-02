@@ -122,4 +122,38 @@ green after a corr lane repairs the wording):
   r_rev_w18_starve_bound::tests::defect_m_w18sb_rev4_demote_exc_field_misread
 
 GATES (verbatim tails)
-  <filled after runs>
+  own pins:
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=<worktree> cargo test \
+      --manifest-path <worktree>/kernel/tests/r01a-host/Cargo.toml \
+      --lib r_rev_w18_starve_bound
+    running 12 tests
+    test result: FAILED. 8 passed; 4 failed; 0 ignored
+    (the 4 FAILED are the expected-red defect_* set above)
+
+  serial suite base/HEAD FAILED-list diff
+  (base = worktree @9efd6aeb0e59bceeb9151789a37687dc519f747b):
+    base: test result: FAILED. 8603 passed; 426 failed; 19 ignored
+    HEAD: test result: FAILED. 8611 passed; 430 failed; 19 ignored
+    net-new reds = EXACTLY the four defect_m_w18sb_rev* pins
+    (sorted FAILED-list diff shows only those four added lines);
+    +8 new green (7 re-derivations + review_bookkeeping).
+
+  abi freeze:
+    bash tools/check-abi-freeze.sh
+    PASS (bound proof @ c6a079d557d3) (amendment-backed drift):
+      18 drifted row(s) covered by 2 new marker(s)
+    PASS: no manifest-touching commits since latest gated
+      manifest commit c6a079d557d3 -- provenance walk empty
+    PASS: frozen surface identical to committed manifest (regen
+      provenance verified)
+
+  vmm_smoke:
+    cargo +nightly-2026-09-02 check -p vmm_smoke \
+      --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] (clean)
+
+  rustfmt:
+    rustfmt +nightly-2026-09-02 --edition 2021
+      kernel/tests/r01a-host/src/r_rev_w18_starve_bound.rs
+    (clean -- own new file only)
