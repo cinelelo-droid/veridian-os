@@ -27,15 +27,21 @@ census bound, instrument the surface instead:
 * `w18_frame_sample` -- at every kernel-mode exit (guest RIP
   >=0xffff800000000000) reads the CURRENT task's stack-top
   pt_regs (rsp|0x3fff page-masked top, 168-byte frame): cs&0xffff
-  ==0x33 + orig_ax<450 + ip/usp ring-3 admits a live syscall
+  ==0x33 + orig_ax<=453 (corr (w18-syscall-census): <450 raised
+  to the verified table top -- index 453, do_syscall_64's `cmp
+  $0x1c6`) + ip/usp ring-3 admits a live syscall
   frame into a 24-slot W18Census table keyed on (task stack,
   nr). A slot whose (nr,ip) changed finalizes the previous nr
   into `nr_done` -- a completed-or-rewound syscall -- and a slot
-  whose ax enters the errno band (>=0xfffffffffffff001) stamps
+  whose ax enters the errno band (>=0xfffffffffffff001, the
+  -ENOSYS entry stamp 0xffffffffffffffda excluded -- corr
+  (w18-syscall-census)) stamps
   `first_ret` with (nr, ip, ax, exit). Per-exit sampling of the
   RUNNING task's stack covers in-flight syscalls only.
 * `w18_frame_walk` -- at each census bound walks the Alpine
-  init_task linked list (<=24 tasks; Alpine anchors) and prints
+  init_task linked list (<=24 tasks; Alpine anchors; the done
+  line carries a `trunc=` flag -- corr (w18-syscall-census)) and
+  prints
   every task whose stack-top pt_regs is a user frame: pid, comm
   (2 hex words), nr, ip, ax, di/si/dx/r10, usp, on_cpu. This is
   the BLOCKED-task complement to the running sampler -- a parked
@@ -173,3 +179,31 @@ w18_slots_live, bound-tail dumps), canonical log committed
 1cdd4cf1bb, 67,236 lines), pins
 `kernel/tests/r01a-host/src/r_w18_syscall_census.rs`, TRACK-U
 END row, sidecar, .gitignore negation. US-ASCII.
+
+## Corrective addendum (corr-w18-syscall-census)
+
+`corr/w18-syscall-census` closes the three findings of
+`kernel/logs/rev-w18-syscall-census/REVIEW-W18-SYSCALL-CENSUS.md`
+(REVISE 0c/0M/1m/2n) inside `vmm_smoke/src/linux_leg.rs` --
+test-domain only, zero `kernel/src`/`shared` bytes:
+
+* F-W18SC-REV-1 (m): the errno-band arm now excludes the exact
+  -ENOSYS entry stamp (`ax != 0xFFFF_FFFF_FFFF_FFDA`) --
+  entry_SYSCALL_64 parks -38 in regs->ax until the post-dispatch
+  retval store, so on a live frame that value reads in-flight,
+  never returned. The residual bound this leaves is named
+  honestly: a genuine -ENOSYS completion stages the same ax, so
+  it is unobservable by the live-frame method -- only a (nr, ip)
+  transition closing the slot can carry a completion (nr_done),
+  and a frame torn down between samples loses the errno
+  entirely. The bound is also printed in the census tail
+  (`w18 err bound: ...`).
+* F-W18SC-REV-2 (n): the admit gate now covers the verified
+  table top -- `nr > 453` rejects only the ni-arm nrs
+  (do_syscall_64's own `cmp $0x1c6` bound), so nrs 450..=453
+  are sampled instead of silently dropped.
+* F-W18SC-REV-3 (n): `w18 walk done` now prints `trunc=` -- 0
+  iff the walk observed the init_task sentinel (the chain fully
+  discharged inside the cap); 1 on any other end (the
+  24-iteration cap, a dead link, or a dead node). tasks=24
+  trunc=0 no longer reads as a possibly-truncated walk.

@@ -1663,7 +1663,8 @@ struct W18Census {
 
 /// W18 (syscall-census): one frame sample at a kernel-mode exit.
 /// Reads the running task's stack-top pt_regs under the exit's own
-/// CR3; a 0x33 cs with nr < 450 and user-range ip/sp admits the
+/// CR3; a 0x33 cs with nr <= 453 (the guest's table top,
+/// do_syscall_64's `cmp $0x1c6`) and user-range ip/sp admits the
 /// frame (boot/kernel-thread stacks fail the selector check). A
 /// new (nr, ip) at a slot finalizes the old frame into `nr_done`;
 /// the first occurrence of each nr prints its verbatim entry frame
@@ -1689,7 +1690,13 @@ fn w18_frame_sample(
     };
     let ip = w9_read_lin_u64(gmap, cr3, regs + 128).unwrap_or(0);
     let usp = w9_read_lin_u64(gmap, cr3, regs + 152).unwrap_or(0);
-    if nr >= 450 || ip >= 0x8000_0000_0000 || usp >= 0x8000_0000_0000 {
+    // Admit bound: the guest's syscall table tops at index 453
+    // (do_syscall_64 bounds dispatch at `cmp $0x1c6`; nr>453 lands
+    // the ni arm) -- the pre-corr gate
+    // `if nr >= 450 || ip >= 0x8000_0000_0000 || usp >= 0x8000_0000_0000 {`
+    // silently unsampled the real nrs 450..=453 (corr
+    // w18-syscall-census).
+    if nr > 453 || ip >= 0x8000_0000_0000 || usp >= 0x8000_0000_0000 {
         return;
     }
     let ax = w9_read_lin_u64(gmap, cr3, regs + 80).unwrap_or(0);
@@ -1753,8 +1760,19 @@ fn w18_frame_sample(
     c.slots[s][7] += 1;
     // An ax in the errno band on a live frame is the kernel's
     // staged return -- the "what we returned" column the brief
-    // asks for, counted once per frame.
-    if ax >= 0xFFFF_FFFF_FFFF_F001 && c.slots[s][8] & 1 == 0 {
+    // asks for, counted once per frame -- EXCEPT the exact
+    // -ENOSYS entry stamp 0xFFFF_FFFF_FFFF_FFDA: entry_SYSCALL_64
+    // parks -38 in regs->ax until the post-dispatch store, so on a
+    // live frame that value reads in-flight, not returned. The
+    // residual bound this leaves is named honestly: a genuine
+    // -ENOSYS completion stages the same ax, so it is unobservable
+    // by the live-frame method -- only a (nr, ip) transition
+    // closing the slot can carry it (nr_done), and a frame torn
+    // down between samples loses the errno entirely.
+    if ax >= 0xFFFF_FFFF_FFFF_F001
+        && ax != 0xFFFF_FFFF_FFFF_FFDA
+        && c.slots[s][8] & 1 == 0
+    {
         c.slots[s][8] |= 1;
         c.nr_err[nr as usize] += 1;
         if c.first_ret[0] == u64::MAX {
@@ -1889,10 +1907,18 @@ fn w18_frame_walk(gmap: &GpaMap, vcpu_cptr: u64) {
         };
         node = next;
     }
+    // trunc=0 iff the walk observed init_task's tasks sentinel
+    // (the chain fully discharged); 1 marks any other end -- the
+    // 24-iteration cap, a dead link, or a dead node -- where the
+    // enumeration may be incomplete. tasks=24 no longer reads
+    // both ways (corr w18-syscall-census).
+    let trunc = u64::from(node != sentinel);
     print("[vmm_smoke] w18 walk done: tasks=");
     print_u64(tasks);
     print(" user_frames=");
     print_u64(user_frames);
+    print(" trunc=");
+    print_u64(trunc);
     print("\n");
 }
 
@@ -8836,7 +8862,9 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // W18 (syscall-census) census: the exit-sampled frame ledger --
     // samples, slots, per-nr seen/done/err, the first staged
     // errno-band return a live frame carried (nr=MAX means none
-    // was caught between samples), and the live-slot dump.
+    // was caught between samples; the -ENOSYS entry stamp is
+    // excluded, so a genuine -ENOSYS completion is unobservable
+    // on a live frame), and the live-slot dump.
     print("[vmm_smoke] w18 done: samples=");
     print_u64(w18.samples);
     print(" slots=");
@@ -8879,6 +8907,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print(" @exit=");
     print_u64(w18.first_ret[3]);
     print("\n");
+    print("[vmm_smoke] w18 err bound: band excl -ENOSYS entry stamp; real -ENOSYS completion unobservable live\n");
     w18_slots_live(&w18.slots, w18.slot_n);
 
     // ── 8. Teardown — revoke the cap-dense windows so the §9 destroy
