@@ -5309,6 +5309,7 @@ impl CapabilitySpace {
                 run_cpu_mask: AtomicU64::new(0),
                 authority_ref,
                 irq_injection: vm::IrqInjectionState::default(),
+                boot_generation: 0,
                 msr_intercepts: heapless::Vec::new(),
                 io_intercepts: heapless::Vec::new(),
                 backend_state: vm_state,
@@ -11414,6 +11415,175 @@ impl CapabilitySpace {
             vm::VmObject::inject_interrupt_vcpu(vcpu, vector)?;
         }
         Ok(())
+    }
+
+    /// `SYS_VM_RESET` -- W19 (vm-reset-op): the VM-wide reset
+    /// transaction that closes F-DA-6 (RESET-EPOCH-PROOF.md, option
+    /// A). Atomically discards every prior-epoch delivery occupant
+    /// and advances `boot_generation`; the VMM commits its model
+    /// rebuild + `author_vcpu_entry` only after this op succeeds.
+    ///
+    /// Contract:
+    ///   1. WRITE on the Vm cap + valid CDT (same door gate as
+    ///      `vm_inject_interrupt`).
+    ///   2. Every populated vCPU must be safely parked -- `Entered`,
+    ///      `dying`, `kick_pending` (kicked into entry), or bound to
+    ///      a runner's `active_vcpu` in the prepare -> run window
+    ///      (the "armed entry-fail relatch local") refuses the whole
+    ///      op `VmBusy` BEFORE any mutation. `active_vcpu` is
+    ///      scanned BEFORE the latch like `park_preflight`: the
+    ///      runner dropped CAP_SPACE at prepare-return and cannot
+    ///      bind a new marker once every latch is held.
+    ///   3. Lock order: `CAP_SPACE -> vCPU latch (vcpu_table slot
+    ///      order) -> VMX_RUN_GATE`. Doors serialize on CAP_SPACE
+    ///      and the run arm holds only its own latch, so multi-latch
+    ///      acquisition cannot deadlock; the VMX clear is downstream
+    ///      of the held latches -- the run arm's own
+    ///      `vcpu.latch -> VMX_RUN_GATE` direction verbatim.
+    ///   4. `boot_generation` advances by `checked_add(1)` inside
+    ///      the clear slice, before any mutation -- exhaustion
+    ///      refuses `VmGenerationExhausted`, no mutation.
+    ///   5. Cleared atomically: `irq_injection.pending_vector` +
+    ///      per-vCPU staged head/code/tail/age, reported exception
+    ///      and #PF qualification, `last_exit_hlt`; then the backend
+    ///      entry-event/window surface (VMX 0x4016/0x4018 + 0x4002
+    ///      bit 2, SVM `int_vector`/`V_IRQ`). Every structural write
+    ///      after the guard window is infallible -- all-or-nothing
+    ///      by construction. A backend clear failure is census-
+    ///      visible, never fatal: the run arm rewrites all three
+    ///      entry fields unconditionally at the next entry, so any
+    ///      residue is provably dead.
+    ///   6. Per-surface discard census printed; the new generation
+    ///      returned (RAX=0, RDX=generation).
+    pub(crate) fn vm_reset(
+        &mut self,
+        root_cnode: ObjectHandle,
+        vm_cptr: u64,
+    ) -> Result<u64, VmmError> {
+        if !self.slot_matches_handle(CapType::CNode, root_cnode) {
+            return Err(VmmError::CapSpace("CSpace root is dead or recycled"));
+        }
+        let root_cnode_id = root_cnode.id;
+        let vm_cap = self
+            .lookup_slot_cap(root_cnode_id, vm_cptr)
+            .ok_or(VmmError::VmNotFound)?;
+        if vm_cap.cap_type != CapType::Vm || !vm_cap.has_right(CapRights::WRITE) {
+            return Err(VmmError::CapSpace("vm cap missing WRITE"));
+        }
+        Self::require_valid_cdt(&vm_cap)?;
+
+        let vm_id = vm_cap.object_ref;
+
+        // Clause 2/3: the all-parked guard, then every latch in slot
+        // order for the whole transaction.
+        let mut latched: heapless::Vec<
+            (*mut vm::VcpuObject, spin::MutexGuard<'_, vm::VcpuLatch>),
+            { vm::MAX_VCPUS_PER_VM },
+        > = heapless::Vec::new();
+        let mut vcpu_ptrs: heapless::Vec<*mut vm::VcpuObject, { vm::MAX_VCPUS_PER_VM }> =
+            heapless::Vec::new();
+        for slot in 0..vm::MAX_VCPUS_PER_VM {
+            if let Some(vcpu_id) = self.vm_object(vm_id).and_then(|vm| vm.vcpu_table[slot]) {
+                if self.any_thread_active_vcpu_is(vcpu_id) {
+                    return Err(VmmError::VmBusy);
+                }
+                if let Some(vcpu) = self.vcpu_object_mut(vcpu_id) {
+                    // Lock order: `CAP_SPACE` -> vCPU latch.  Take the
+                    // raw object pointer first, then lock the latch via
+                    // that pointer so the vCPU object is not borrowed
+                    // both ways at once (mirror of vcpu_pause).
+                    let vcpu_ptr = vcpu as *mut vm::VcpuObject;
+                    let latch_ptr = unsafe { core::ptr::addr_of!((*vcpu_ptr).latch) };
+                    let latch = unsafe { &*latch_ptr }.lock();
+                    if latch.dying || !matches!(latch.run_state, vm::VcpuRunState::Parked) {
+                        return Err(VmmError::VmBusy);
+                    }
+                    // The slot's latch is held by this frame, so no
+                    // other writer races the kick flag read.
+                    if unsafe { &*vcpu_ptr }
+                        .kick_pending
+                        .load(core::sync::atomic::Ordering::Acquire)
+                    {
+                        return Err(VmmError::VmBusy);
+                    }
+                    if latched.push((vcpu_ptr, latch)).is_err() || vcpu_ptrs.push(vcpu_ptr).is_err()
+                    {
+                        return Err(VmmError::OutOfMemory("vcpu latch set"));
+                    }
+                }
+            }
+        }
+
+        // Clauses 4/5: the extracted transaction core -- the
+        // generation check runs inside, before the first mutation.
+        let (generation, mut census) = self
+            .vm_object_mut(vm_id)
+            .ok_or(VmmError::VmNotFound)?
+            .reset_delivery_epoch(&mut vcpu_ptrs)?;
+
+        // Clause 5 (backend surface): eager clear under the held
+        // latches; failures are census-visible, never fatal -- the
+        // next entry rewrites every entry surface unconditionally.
+        for (vcpu_ptr, _latch) in latched.iter_mut() {
+            // Each pointer names a distinct live slot whose latch this
+            // frame holds -- exclusive for the borrow's duration.
+            let vcpu = unsafe { &mut **vcpu_ptr };
+            match &mut vcpu.backend_state {
+                #[cfg(feature = "hypervisor-vmx")]
+                vm::VcpuBackendState::Vmx { vmcs, .. } => {
+                    match crate::arch::x86_64::vmxrun::reset_entry_surface(vmcs) {
+                        Ok(armed) => census.backend_surfaces += armed as u32,
+                        Err(err) => {
+                            census.backend_errors += 1;
+                            crate::serial_println!(
+                                "[VM] SYS_VM_RESET backend clear failed: {}",
+                                err.as_str()
+                            );
+                        }
+                    }
+                }
+                #[cfg(feature = "hypervisor-svm")]
+                vm::VcpuBackendState::Svm { vmcb, .. } => {
+                    if vmcb
+                        .read_int_control()
+                        .map(|ctl| ctl & (1u32 << 8) != 0)
+                        .unwrap_or(false)
+                    {
+                        census.backend_surfaces += 1;
+                    }
+                    if vmcb.set_int_vector(0).is_err() || vmcb.set_int_control(0).is_err() {
+                        census.backend_errors += 1;
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        // Clause 6: per-surface census + the committed generation.
+        crate::serial_println!(
+            "[VM] SYS_VM_RESET gen={} total={} pend={} head={} code={} tail={} age={} exc={} pfq={} hlt={} backend={} berr={}",
+            generation,
+            census.pending_vector
+                + census.staged_head
+                + census.staged_code
+                + census.tail_elems
+                + census.aged_heads
+                + census.exceptions
+                + census.pf_quals
+                + census.hlt_marks
+                + census.backend_surfaces,
+            census.pending_vector,
+            census.staged_head,
+            census.staged_code,
+            census.tail_elems,
+            census.aged_heads,
+            census.exceptions,
+            census.pf_quals,
+            census.hlt_marks,
+            census.backend_surfaces,
+            census.backend_errors,
+        );
+        Ok(generation)
     }
 
     /// `SYS_VM_SET_MSR_INTERCEPT` -- §2.1: configure MSR interception.

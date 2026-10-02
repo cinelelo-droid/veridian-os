@@ -1040,6 +1040,48 @@ pub(crate) fn vcpu_run(
     Ok(exit)
 }
 
+/// W19 (vm-reset-op): `SYS_VM_RESET` backend half -- clear this
+/// vCPU's armed VM-entry surface: `VM_ENTRY_INTR_INFO` (0x4016), the
+/// paired exception error code (0x4018), and the CPU_BASED
+/// interrupt-window arm (0x4002 bit 2). Runs under `VMX_RUN_GATE`
+/// (the caller already holds the vCPU latch, so the lock order is
+/// the run arm's `vcpu.latch -> VMX_RUN_GATE` verbatim) and returns
+/// the number of armed surfaces discarded (0..=2 -- the paired code
+/// rides the intr-info cell, not a separate arm). Non-fatal on any
+/// VMX failure: the entry arm rewrites all three fields
+/// unconditionally at the next entry, so a residue is provably dead;
+/// the census names the refusal rather than pretending the surface
+/// is clean.
+pub(crate) fn reset_entry_surface(vmcs: &vmx::Vmcs) -> Result<u64, VmmError> {
+    let _run_gate = VMX_RUN_GATE.lock();
+    vmx::init_bsp_vmxon().map_err(|e| vmx_err_to_vmm(e, "reset vmxon ensure failed"))?;
+    vmx::ensure_vmx_stack().map_err(|e| vmx_err_to_vmm(e, "reset stack ensure failed"))?;
+    vmx::ensure_current_vmcs(vmcs).map_err(|e| vmx_err_to_vmm(e, "reset vmcs load failed"))?;
+    let mut armed = 0u64;
+    // SAFETY: callee contract -- executing in VMX operation with a
+    // current VMCS.
+    unsafe {
+        if vmx::vmread_field(0x4016)
+            .map(|v| v & (1 << 31) != 0)
+            .unwrap_or(false)
+        {
+            armed += 1;
+        }
+        vmx::vmwrite_field(0x4016, 0)
+            .map_err(|e| vmx_err_to_vmm(e, "reset entry intr info clear failed"))?;
+        vmx::vmwrite_field(0x4018, 0)
+            .map_err(|e| vmx_err_to_vmm(e, "reset entry exc code clear failed"))?;
+        if let Ok(proc) = vmx::vmread_field(0x4002) {
+            if proc & 0b100 != 0 {
+                armed += 1;
+                vmx::vmwrite_field(0x4002, proc & !0b100u64)
+                    .map_err(|e| vmx_err_to_vmm(e, "reset window arm clear failed"))?;
+            }
+        }
+    }
+    Ok(armed)
+}
+
 /// W9 (native-halt-console): whether a basic exit reason names an
 /// instruction the guest actually executed — the only class whose
 /// `RIP := NRIP` advance is valid (SDM Vol.3C §33.2.1 basic-exit

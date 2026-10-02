@@ -114,6 +114,7 @@ SYS_NBSEND: u64 = 89
 SYS_NBRECV: u64 = 90
 SYS_REPLY: u64 = 91
 SYS_TCB_BIND_NOTIFICATION: u64 = 92
+SYS_VM_RESET: u64 = 93
 EXIT_CLASS_EXITED: u64 = 1
 EXIT_CLASS_KILLED: u64 = 2
 EXIT_CLASS_FAULTED: u64 = 3
@@ -446,6 +447,7 @@ SYS_NBSEND: u64 = 89
 SYS_NBRECV: u64 = 90
 SYS_REPLY: u64 = 91
 SYS_TCB_BIND_NOTIFICATION: u64 = 92
+SYS_VM_RESET: u64 = 93
 EXIT_CLASS_EXITED: u64 = 1
 EXIT_CLASS_KILLED: u64 = 2
 EXIT_CLASS_FAULTED: u64 = 3
@@ -746,6 +748,7 @@ arm SYS_SHAREDFRAME_DMA_UNBIND
 arm SYS_SHAREDFRAME_PROTECT
 arm SYS_SHAREDFRAME_DMA_WIDEN
 arm SYS_IRQ_CONTROL
+arm SYS_VM_RESET
 body SYS_SEND sha256:2e903b5c5e3977fd
 body SYS_RECV sha256:603059ac9fd78b8c
 body SYS_NBSEND sha256:e948742e0cc86b53
@@ -837,6 +840,7 @@ body SYS_SHAREDFRAME_DMA_UNBIND sha256:ad8faa019cc7f848
 body SYS_SHAREDFRAME_PROTECT sha256:3ac2a6a31e7d36be
 body SYS_SHAREDFRAME_DMA_WIDEN sha256:a7c108554ff11734
 body SYS_IRQ_CONTROL sha256:036449200b606b0b
+body SYS_VM_RESET sha256:44fdbcfe1d58597f
 tail SYS_NBSEND -> 0
 tail SYS_RETYPE -> u64::MAX
 tail SYS_CNODE_COPY -> u64::MAX
@@ -891,8 +895,8 @@ tail SYS_VIRTIO_DMA_UNMAP -> 0
 tail SYS_VIRTIO_BIND -> u64::MAX
 reserved-typed-return SYS_ERR_DMA_UNSUPPORTED
 unknown-return u64::MAX
-arms = 91
-members = 93
+arms = 92
+members = 94
 match-sites = 1
 
 [consts shared/src/d3_contract.rs]
@@ -1639,7 +1643,7 @@ n1_contract.rs | named-absent | — | file does not exist (DQ-40-5); the VB1 FUN
 [doc-hashes docs/ring0/ABI-FREEZE-1.0.md]
 §0 sha256:df3fa0569a40b427
 §1 sha256:7d74b425c04a50c4
-§2 sha256:c0dafcacd424140c
+§2 sha256:2d9ed42808bbab6f
 §3-prose sha256:b82ebdf7d1b7f924
 §4-prose sha256:060f7d705afed87b
 §5-prose sha256:9442c82c6055f392
@@ -1730,6 +1734,7 @@ ipc-fase5-decision-cite-fix (record-class — A-IPC5-1’s wording table cell de
 corr-ipc-fase5 (record-class errata — the corr/ipc-fase5 corrective closing REVIEW_IPC_FASE5's four findings re-aimed every live carrier of the wrong published-clock literal 0x7FFF_FF00_0056 to the offset_of!-verified byte-72 address 0x7FFF_FF00_0048; filed ahead of the ipc-fase5 record, which stays verbatim — committed amendment rows are immutable under the gate) | corr/ipc-fase5 | docs/ring0/decisions/A-IPC5-1-ABSOLUTE-DEADLINE.md — the RO read-address literal re-aimed 0x7FFF_FF00_0056 -> 0x7FFF_FF00_0048 (content sha256 drift only); the freeze doc ABI-FREEZE-1.0.md — this §13 errata row adjoined and the doc-hash rows for this amendment; conformance/abi-freeze-1.0.manifest.txt regenerated via the gated --amend path under this row | §8 record-class errata — zero wire drift: no const row, no dispatch arm/body, no error value moves; every watched .rs source's extracted surface is byte-identical; the drift is the decision-file sha256 and this doc's §13 rows only. The live surface's correct published-clock address is 0x7FFF_FF00_0048 (sched_now_us at byte offset 72 of the 80-byte repr(C) TelemetryData — offset_of!-verified: ctx@0/syscall@8/pf@16/ticks@24/cores[4]@32..64/online@64/now@72): the ipc-fase5 record's offset 56 claim was the lane's own wrong literal (byte 56 lands inside context_switches_cores[3], and the 0x..._0056 read hit byte 86, past the struct tail); it stays verbatim in the ledger — committed amendment rows are immutable under the gate — while this errata carries the correction. The defect pin's manifest leg (defect_c_ipc5_rev1) stays expected-red by errata convention — ledger bytes immutable, live surface corrected
 w13-guest-oom (guest-memory deadlock — the boot frontier; Kernel panic - not syncing: System is deadlocked on memory at ~248s guest-time traced to plan_layout sizing guest RAM to the payload footprint alone; ADR docs/adr/W13_GUEST_OOM.md) | feat/w13-guest-oom | shared/src/syscall_abi.rs — AGENT_MEM_UNTYPED_SLOTS [u64; 24] → [u64; 72] (24..28 + 1040..1058 + the w13 extension 1065..1112, the U5-vintage pool territory surveyed vacant since U11); AGENT_MEM_POOL_BYTES rides .len() (96 MiB → 288 MiB — the formula row unchanged). kernel/src/cap/space.rs — the agent-mem pool carve is probe-and-stop with a census print + break on order-10 exhaustion (kernel-internal, unwatched). init/src/loader.rs — vmm_smoke untyped_grants pools: 0..71 + child_base: 512 + stage_span 3888..3964 → 3888..3967 (kernel-internal, unwatched). vmm_smoke/src/boot/consumer.rs — GUEST_RAM_FLOOR 256 MiB adjoined, PAYLOAD_GRANT_BASE/PAYLOAD_GRANT_COUNT 208/24 → 512/72, plan_layout rides max(aligned_need, floor) (test-domain, unwatched). docs/tracku/W13_GUEST_OOM.md + kernel/logs/w13-guest-oom/carrier-release.host-smp1-m768.log + kernel/logs/solo-integration/w13-guest-oom.cmd.txt + kernel/tests/r01a-host/src/r_w13_guest_oom.rs + kernel/tests/r01a-host/src/lib.rs wiring + TRACK-U-NATIVE-USERLAND.md END row (non-watched); the freeze doc ABI-FREEZE-1.0.md itself — this §13 record row and the doc-hash rows for this amendment | §8 amendment — the §7 contract-internal wire const's member list moves: the ADR-0005 agent-mem pool is 72 disjoint 4 MiB untypeds (288 MiB) so the vmm carrier's 256 MiB guest-RAM floor plus the staged window honestly fit the declared band; AGENT_MEM_SLOT_BYTES (4 MiB) and ASSISTANT_WEIGHT_BYTES (96 MiB — now a subset of the pool, the declared grant unchanged) are byte-identical, and every served row's wire shape and error alphabet are untouched — the slot-array drift is the whole amendment
 w13-guest-oom-2 (guest-memory deadlock — supplementary record naming the kernel-internal follow-on files the lane's frozen-surface drift covers; ADR docs/adr/W13_GUEST_OOM.md) | feat/w13-guest-oom | kernel/src/syscall/mod.rs — body SYS_RECV + body SYS_NBRECV + body SYS_FRAME_PROTECT + body SYS_TCB_CREATE + body SYS_TCB_BIND_CURRENT + body SYS_CALL + body SYS_REPLY_RECV + body SYS_VSPACE_MAP_ANON sha256 drift (dispatch body sha256 drift only): the lane rustfmt pass reflowed those arm bodies (use-order + let/match join) and the SYS_GMEM_MAP door failure arm prints OutOfMemory(kind) verbatim on the payload leg — wire shape + refusal alphabet byte-identical on every arm. kernel/src/vm.rs — gmem_map_leaf gains an err= census print + MAX_GMEM_MAPPINGS 64 → 192 (kernel-internal, unwatched). kernel/src/arch/x86_64/vmx.rs — a pd-ps leaf refused census print (kernel-internal, unwatched). kernel/src/cap/space.rs — late reflow of the probe-and-stop carve region (kernel-internal, unwatched) | §8 amendment — record-class supplement to the w13-guest-oom row: every served row's wire shape and error alphabet are untouched; the drift is kernel-internal body text (formatting reflow + census prints) plus one kernel-internal capacity const
+w19-vm-reset-op (VM-wide delivery-epoch reset — the F-DA-6 closure; kernel/logs/ext-reset-correctness/RESET-EPOCH-PROOF.md architect-approved option A) | feat/w19-vm-reset-op | shared/src/syscall_abi.rs + kernel/src/syscall/abi.rs — SYS_VM_RESET 93 adjoined on both twins past row 92's notification door (the first free row — 87–92 armed); the //! register-map row adjoined (RDI=vm_cptr; RAX=0 + RDX=generation / SYS_ERR_VM_*). kernel/src/syscall/mod.rs — the SYS_VM_RESET dispatch arm adjoined (RDI=vm WRITE + valid CDT; all-parked guard; RAX=0/RDX=generation / typed SYS_ERR_*) — census arms 91→92, members 93→94; new body SYS_VM_RESET sha256. kernel/src/{cap/space,vm,arch/x86_64/vmxrun}.rs — the vm_reset door (cap/right/CDT gate, all-parked VmBusy refusal, documented lock order CAP_SPACE → vCPU latch → VMX_RUN_GATE, per-surface census), VmObject::reset_delivery_epoch + boot_generation + VmResetCensus, and the VMX entry-surface clear (kernel-internal, unwatched). libveridian/src/syscalls.rs — the vm_reset wrapper returning RDX (non-watched). vmm_smoke/src/linux_leg.rs — the w17r commit path rides the op (test-domain, unwatched). kernel/tests/r01a-host/src/r_deep_interrupt_audit.rs — the source-bound reset_epoch re-aim (test-domain). the freeze doc ABI-FREEZE-1.0.md — the §2 census cells + §12 member count + this §13 record row and the doc-hash rows for this amendment | §8 amendment — one additive served row at 93 out of the _ arm's previously undeclared space (no reserved row consumed; 67–69 unchanged): the whole-VM delivery-epoch reset door — under the all-parked guard any entered/dying/kicked/active vCPU refuses SYS_ERR_VM_INVALID (VmBusy, no mutation), a u64::MAX generation refuses SYS_ERR_VM_DENIED (VmGenerationExhausted, no mutation); success discards every prior-epoch interrupt-delivery occupant atomically across the VM and every vCPU and returns the new boot_generation; every other row's wire shape unchanged
 
 [decisions docs/ring0/decisions]
 A-23-1-CNODE-REVOKE-DEEP-CDT.md sha256:c45bf9603c277d0e

@@ -310,3 +310,6 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/deep-interrupt-audit/**/*.log
 !kernel/logs/rev-w18-starve-bound/**/*.log
 !kernel/logs/ext-reset-correctness/**/*.log
+
+# w19-vm-reset-op canonical + carrier logs are the lane evidence.
+!kernel/logs/w19-vm-reset-op/**/*.log

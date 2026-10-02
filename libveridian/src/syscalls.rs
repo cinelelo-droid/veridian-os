@@ -1019,7 +1019,44 @@ pub fn gmem_unmap(gmem_cptr: u64, gpa: u64) -> Result<(), u64> {
 #[inline(always)]
 pub fn vm_inject_interrupt(vm_cptr: u64, vector: u8) -> Result<(), u64> {
     let ret = unsafe { syscall(SYS_VM_INJECT_INTERRUPT, vm_cptr, vector as u64, 0, 0, 0) };
-    if ret == 0 { Ok(()) } else { Err(ret) }
+    if ret == 0 {
+        Ok(())
+    } else {
+        Err(ret)
+    }
+}
+
+/// W19 (vm-reset-op, row 93 — F-DA-6 closure): the VM-wide reset
+/// transaction — atomically discards every prior-epoch
+/// interrupt-delivery occupant (VM pending latch, per-vCPU staged
+/// head/code/tail/age, reported exception + #PF qualification,
+/// last-exit-hlt mark, backend entry-event/window surface) and
+/// advances the nonwrapping boot generation. Every vCPU must be
+/// parked: a busy shape (entered / dying / kicked into entry /
+/// runner prepare window) refuses `SYS_ERR_VM_INVALID` with no
+/// mutation; `SYS_ERR_VM_DENIED` names cap/CDT/generation refusals.
+/// On success returns the new boot generation (RDX).
+#[inline(always)]
+pub fn vm_reset(vm_cptr: u64) -> Result<u64, u64> {
+    let mut ret: u64;
+    let mut generation: u64 = 0;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_VM_RESET => ret,
+            in("rdi") vm_cptr,
+            lateout("rdx") generation,
+            out("r13") _,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags),
+        );
+    }
+    if ret == 0 {
+        Ok(generation)
+    } else {
+        Err(ret)
+    }
 }
 
 /// Set an MSR intercept on a `Vm`.  `flags` are `MSR_INTERCEPT_*`.

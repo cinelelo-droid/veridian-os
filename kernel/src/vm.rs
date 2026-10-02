@@ -208,6 +208,16 @@ pub enum VmmError {
     /// commit can never overwrite a latched vector silently
     /// (F-W16NB-REV-1).
     InjectOccupied,
+    /// W19 (vm-reset-op): a `SYS_VM_RESET` transaction found a vCPU
+    /// that is not safely parked -- `Entered`, `dying`, `kick_pending`
+    /// (kicked into entry), or bound to a runner's `active_vcpu` in
+    /// the prepare -> run window (the contract's "armed entry-fail
+    /// relatch local" shape). Visible refusal before any mutation; the
+    /// caller retries once the vCPU parks.
+    VmBusy,
+    /// W19 (vm-reset-op): the `Vm`'s nonwrapping `boot_generation` is
+    /// `u64::MAX` and cannot advance -- refusal before any mutation.
+    VmGenerationExhausted,
 }
 
 impl VmmError {
@@ -243,6 +253,8 @@ impl VmmError {
             | Self::VcpuDying
             | Self::VcpuNotParked
             | Self::InjectOccupied => syscall::SYS_ERR_VM_INVALID,
+            Self::VmBusy => syscall::SYS_ERR_VM_INVALID,
+            Self::VmGenerationExhausted => syscall::SYS_ERR_VM_DENIED,
         }
     }
 
@@ -276,6 +288,8 @@ impl VmmError {
             Self::VcpuDying => "vcpu is dying",
             Self::VcpuNotParked => "vcpu is not parked",
             Self::InjectOccupied => "interrupt inject slot occupied",
+            Self::VmBusy => "vm reset refused: a vcpu is not parked",
+            Self::VmGenerationExhausted => "vm boot generation exhausted",
         }
     }
 }
@@ -326,6 +340,37 @@ impl VcpuLatch {
 #[derive(Debug, Clone, Copy, Default)]
 pub struct IrqInjectionState {
     pub pending_vector: Option<u8>,
+}
+
+/// W19 (vm-reset-op): the per-surface discard census a committed
+/// `SYS_VM_RESET` transaction returns to its door -- the door prints
+/// it verbatim. `backend_*` cells are filled by the door's
+/// feature-gated backend pass (outside the audit-extracted slice);
+/// every other cell is counted inside `reset_delivery_epoch`.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct VmResetCensus {
+    /// `irq_injection.pending_vector` occupants discarded (0 or 1).
+    pub pending_vector: u32,
+    /// `staged_inject` heads discarded.
+    pub staged_head: u32,
+    /// `staged_inject_code` slots discarded.
+    pub staged_code: u32,
+    /// `staged_inject_tail` elements discarded (summed over vCPUs).
+    pub tail_elems: u32,
+    /// `staged_inject_age` nonzero ages cleared.
+    pub aged_heads: u32,
+    /// `reported_exception` slots discarded.
+    pub exceptions: u32,
+    /// `reported_pf_qual` slots discarded.
+    pub pf_quals: u32,
+    /// `last_exit_hlt` marks discarded.
+    pub hlt_marks: u32,
+    /// Backend entry-event/window surfaces discarded (door-filled).
+    pub backend_surfaces: u32,
+    /// Backend clear calls that failed (door-filled; non-fatal -- the
+    /// run arm rewrites every entry surface unconditionally at the
+    /// next entry, so residue is provably dead).
+    pub backend_errors: u32,
 }
 
 /// Vm-level backend payload. The `ModelOnly` state exists only for host
@@ -545,6 +590,11 @@ pub struct VmObject {
     pub authority_ref: u64,
     /// §1.1 interrupt-injection state.
     pub irq_injection: IrqInjectionState,
+    /// W19 (vm-reset-op): the nonwrapping boot generation -- advanced
+    /// by `SYS_VM_RESET` on every committed reset transaction. The
+    /// F-DA-6 epoch boundary: delivery state written under generation
+    /// `N` is dead once `N+1` commits. `0` at creation.
+    pub boot_generation: u64,
     /// §2.1 recorded MSR intercepts (abstract layer; backends apply/extend).
     pub msr_intercepts: heapless::Vec<(u32, u8), MAX_MSR_INTERCEPTS>,
     /// §2.1 recorded I/O intercepts (abstract layer; backends apply/extend).
@@ -1717,6 +1767,76 @@ impl VmObject {
             #[allow(unreachable_patterns)]
             _ => Err(VmmError::BackendNotCompiled("no vcpu backend compiled")),
         }
+    }
+
+    /// W19 (vm-reset-op): the `SYS_VM_RESET` transaction core -- the
+    /// source-bound slice the host-audit extractor compiles verbatim
+    /// (kernel/logs/ext-reset-correctness/RESET-EPOCH-PROOF.md, option
+    /// A). `latched` names every populated vCPU in `vcpu_table` slot
+    /// order; the door has already proved each `Parked`, non-dying,
+    /// un-kicked and free of an in-flight runner (the "armed
+    /// entry-fail relatch local" the contract names).
+    ///
+    /// Advances `boot_generation` -- the nonwrapping
+    /// `checked_add` is the FIRST fallible step, so an exhausted
+    /// generation refuses before any mutation. Then clears
+    /// `irq_injection.pending_vector` and, per vCPU,
+    /// `staged_inject`/`staged_inject_code`/`staged_inject_tail`/
+    /// `staged_inject_age`/`reported_exception`/`reported_pf_qual`/
+    /// `last_exit_hlt`; every write after the check is infallible,
+    /// making the transaction all-or-nothing by construction. The
+    /// backend entry-event/window clear is the door's job (it needs
+    /// the VMCS/VMCB handles and a serializing gate the extracted
+    /// slice does not own). Returns the new generation and the
+    /// per-surface discard census.
+    ///
+    /// F-DA-6 epoch boundary: a delivery occupant staged under
+    /// generation `N` cannot survive into `N+1` -- the run arm's
+    /// consume reads the same cells this slice clears, under the
+    /// same vCPU latch the door holds for the whole pass.
+    pub fn reset_delivery_epoch(
+        &mut self,
+        latched: &mut [*mut VcpuObject],
+    ) -> Result<(u64, VmResetCensus), VmmError> {
+        let next = self
+            .boot_generation
+            .checked_add(1)
+            .ok_or(VmmError::VmGenerationExhausted)?;
+        let mut census = VmResetCensus::default();
+        if self.irq_injection.pending_vector.take().is_some() {
+            census.pending_vector = 1;
+        }
+        for vcpu_ptr in latched.iter_mut() {
+            // SAFETY: same contract as `inject_interrupt_vcpu` -- the
+            // door hands out raw pointers only while holding the
+            // target vCPU's latch, and the populated-table set cannot
+            // alias (each vCPU id appears once).
+            let vcpu = unsafe { &mut **vcpu_ptr };
+            if vcpu.staged_inject.take().is_some() {
+                census.staged_head += 1;
+            }
+            if vcpu.staged_inject_code.take().is_some() {
+                census.staged_code += 1;
+            }
+            census.tail_elems += vcpu.staged_inject_tail.len() as u32;
+            vcpu.staged_inject_tail.clear();
+            if vcpu.staged_inject_age != 0 {
+                census.aged_heads += 1;
+            }
+            vcpu.staged_inject_age = 0;
+            if vcpu.reported_exception.take().is_some() {
+                census.exceptions += 1;
+            }
+            if vcpu.reported_pf_qual.take().is_some() {
+                census.pf_quals += 1;
+            }
+            if vcpu.last_exit_hlt {
+                census.hlt_marks += 1;
+            }
+            vcpu.last_exit_hlt = false;
+        }
+        self.boot_generation = next;
+        Ok((next, census))
     }
 
     /// §2.1 `Vm::set_msr_intercept(msr, flags)`. The common layer records

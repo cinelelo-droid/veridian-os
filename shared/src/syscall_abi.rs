@@ -122,6 +122,7 @@
 //! | `SYS_SHAREDFRAME_DMA_WIDEN` | sf_cptr | widen_perms | 0 | — | — | — | — | 0 (RDX=replanted) / MAX |
 //! | `SYS_IRQ_CONTROL` | intr_ctl_cptr | vector | notif_cptr | badge | — | out_slot | — | 0 / SYS_ERR_IRQ_* |
 //! | `SYS_TCB_BIND_NOTIFICATION` | tcb_cptr | notif_cptr (0=unbind) | — | — | — | — | — | 0 / MAX |
+//! | `SYS_VM_RESET` | vm_cptr | — | — | — | — | — | — | 0 (RDX=generation) / SYS_ERR_VM_* |
 //!
 //! CALL/REPLY_RECV additionally take R14=receive out-ptr and R15=deadline
 //! (see the convention table); CALL's R13 and REPLY_RECV's R8 are
@@ -886,6 +887,18 @@ pub const SYS_REPLY: u64 = 91;
 /// notification is already bound to another TCB — the binding is 1:1
 /// both directions. RAX = 0 / `u64::MAX`.
 pub const SYS_TCB_BIND_NOTIFICATION: u64 = 92;
+/// W19 (vm-reset-op, row 93 — F-DA-6 closure): the VM-wide reset
+/// transaction. RDI = vm CPtr (Vm+WRITE, valid CDT). Atomically
+/// discards every prior-epoch interrupt-delivery occupant — the
+/// VM-level pending latch, per-vCPU staged head/code/tail/age,
+/// reported exception + #PF qualification, last-exit-hlt mark, and
+/// the backend entry-event/window surface — and advances the
+/// nonwrapping `boot_generation`. Refuses before any mutation when
+/// any vCPU is not safely parked (entered, dying, kicked into entry,
+/// or bound to a runner's prepare->run window; `SYS_ERR_VM_INVALID`)
+/// or the generation is exhausted (`SYS_ERR_VM_DENIED`).
+/// RAX = 0 + RDX = new boot generation on success.
+pub const SYS_VM_RESET: u64 = 93;
 /// Exit-status word encoding (ADR-0013): `class << 32 | code`.
 /// `class` is kernel-assigned at the terminal transition — a
 /// `SYS_PROCESS_EXIT` caller supplies only the low-32 `code`, so
