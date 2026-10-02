@@ -11549,6 +11549,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_merge14_w1", /* Re-aim (audit-merge-14-w1): this lane's mod admitted sorted */
         "r_audit_merge15_w1", /* Re-aim (audit-merge-15-w1): this lane's mod admitted sorted */
         "r_audit_merge16_w1", /* Re-aim (audit-merge-16-w1): this lane's mod admitted sorted */
+        "r_audit_merge17_w1", /* Re-aim (audit-merge-17-w1): this lane's mod admitted sorted */
         "r_audit_pmint", /* Re-aim (audit-pm-internals): this lane's mod admitted sorted */
         "r_audit_registry2", /* Re-aim (audit-registry-2): this lane's mod admitted sorted */
         "r_audit_shellsurf", /* Re-aim (audit-shell-surface): this lane's mod admitted sorted */
@@ -12425,6 +12426,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-merge-14-w1 |", /* Re-aim (audit-merge-14-w1): this lane's row admitted sorted */
         "| audit-merge-15-w1 |", /* Re-aim (audit-merge-15-w1): this lane's row admitted sorted */
         "| audit-merge-16-w1 |", /* Re-aim (audit-merge-16-w1): this lane's row admitted sorted */
+        "| audit-merge-17-w1 |", /* Re-aim (audit-merge-17-w1): this lane's row admitted sorted */
         "| audit-mm-1 |",
         "| audit-pci-1 |",
         "| audit-pm-internals |", /* Re-aim (audit-pm-internals): this lane's ledger row admitted sorted */
@@ -18143,3 +18145,16 @@ pub mod r_corr_w17_producer_absence;
 // kernel/logs/solo-integration/w17-cfg-decode-garbage.cmd.txt.
 // successor_admits hatch. /* Re-aim (w17-cfg-decode-garbage):
 pub mod r_w17_cfg_decode_garbage;
+
+// `r_audit_merge17_w1` -- lane audit-merge-17 (wave1 line): the
+// first-parent merge-fidelity audit over 810017c3d..00321abc6
+// (6 merges + 1 heal commit). Verdict 1c/0M/1m/5n -- c-AM17-1
+// .gitignore diff3 block at fb0e66dda + m-AM17-2 dup
+// w16-pf-delivery row at 712de5d9f, both healed in-lane with
+// `heal (audit-17)` marks. Report docs/audits/AUDIT-MERGE-17-W1.md;
+// pin kernel/tests/r01a-host/src/r_audit_merge17_w1.rs; sidecar
+// kernel/logs/solo-integration/audit-merge-17-w1.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (audit-merge-17-w1):
+// this lane's END decl */
+pub mod r_audit_merge17_w1;

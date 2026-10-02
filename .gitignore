@@ -58,6 +58,8 @@ target-r2-fuzz/
 !kernel/logs/w17-inject-starvation/**/*.log
 # W17 inject-starvation hostile-review evidence dir is the lane evidence.
 !kernel/logs/rev-w17-inject-starvation/**/*.log
+# heal (audit-17): fb0e66dda committed this diff3 block verbatim;
+# the honest union keeps each negation once.
 # rev-w17-producer-absence verbatim evidence slices are the review evidence.
 !kernel/logs/rev-w17-producer-absence/**/*.log
 # corr-w17-producer-absence canonical carrier log is the lane evidence.
