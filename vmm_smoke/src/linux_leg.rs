@@ -4043,6 +4043,11 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w15_prev_kernel = false;
     let mut w15_kernel_seen = false;
     let mut w15_inj_in_flight = false;
+    // W16 (nohz-broadcast): the interrupt-window exit census -- every
+    // reason-7 exit the deferred-inject arm produced; the marker log
+    // itself is bounded at 16 verbatim lines like `w15_wake_log`.
+    let mut w16_window_exits = 0u64;
+    let mut w16_window_log = 0u64;
     let mut w15_sys_entries = 0u64;
     let mut w15_sys_returns = 0u64;
     let mut w15_inj_entries = 0u64;
@@ -4263,6 +4268,22 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                     continue;
                 }
                 exits += 1;
+                // W16 (nohz-broadcast): reason 7, the interrupt-window
+                // exit -- the hypervisor armed it when a staged vector
+                // met a blocked guest (the `sti; hlt` shadow that ate
+                // every committed wake as an entry-fail); the window
+                // opening means the deferred vector lands on the next
+                // entry. Counted like any real exit -- it retires the
+                // boundary instruction the shadow covered.
+                if exit == VCPU_RUN_EXIT_UNKNOWN && p0 == 0x7 {
+                    w16_window_exits += 1;
+                    if w16_window_log < 16 {
+                        w16_window_log += 1;
+                        print("[vmm_smoke] w16 irq-window exit @exits=");
+                        print_u64(exits);
+                        print("\n");
+                    }
+                }
                 // W15: the first counted exit after a committed
                 // wake delivery is the genuinely-resumed exit --
                 // counted here, at the exit path the resumed vCPU
@@ -6806,6 +6827,14 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_hex(w15_last_user_rip);
     print(" exc_lines=");
     print_u64(w15_exc_lines);
+    print("\n");
+
+    // W16 (nohz-broadcast) census: reason-7 interrupt-window exits
+    // observed -- each one is a deferred staged vector finding an
+    // interruptible guest boundary after a commit that the prior
+    // shape would have eaten as a nested-check entry-fail.
+    print("[vmm_smoke] w16 done: window_exits=");
+    print_u64(w16_window_exits);
     print("\n");
 
     // W15 (syscall-delivery) census: guest-initiated low->high
