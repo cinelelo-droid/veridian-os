@@ -1,7 +1,7 @@
 # Deep audit of merged interrupt delivery
 
 Lane: deep-interrupt-audit. Base: wave1/integration at
-00321abc63a2f16cb5c78c575ef7ac99766f2637. Audit-only; no production edits.
+7618c9ba756d8c5e1c46850a4630c486e0e3b05f. Audit-only; no production edits.
 
 The initial graph was built at f86b3ae7022539f31dbfa991e2830ec34f8851c4.
 Integration advanced during the audit. All three kernel scope files are
@@ -11,6 +11,9 @@ in-flight arm. The remaining post-service arm still resumes a committed
 occupant before source pick. No consume/peek/take or one-per-pass predicate
 changed; all five exact counterexamples remain reachable. This branch was
 rebased, and final source pins and gates rerun, on the newer merged base.
+The final bookkeeping union at 7618c9ba7 adds cfg-decode pins/logs only;
+all four audited scope files are byte-identical to 00321abc6. END rows and
+declarations were unioned with the audit entries last, and gates rerun.
 All line references below refer to that immutable base.
 
 ## State graph (constructed before defect classification)

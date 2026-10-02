@@ -334,6 +334,7 @@
     r_w16_nohz_broadcast::tests::defer_and_arm_mechanism_verbatim
     r_w16_nohz_broadcast::tests::deferred_entry_carries_no_event
     r_w16_unsafe_docs::tests::unsafe_site_census_at_lane_truth
+    r_w17_cfg_decode_garbage::tests::rdmsr_rdx_zero_verbatim
     r_w1_dma_unmap_tcg::tests::evidence_and_bookkeeping
     r_w1_linux_guest_kvm::tests::evidence_and_bookkeeping
     r_w1_reclaim_thread::tests::evidence_and_bookkeeping
