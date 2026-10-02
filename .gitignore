@@ -60,6 +60,8 @@ target-r2-fuzz/
 !kernel/logs/rev-w17-inject-starvation/**/*.log
 # W17 cfg-decode-garbage canonical carrier log is the lane evidence.
 !kernel/logs/w17-cfg-decode-garbage/**/*.log
+# rev-w17-cfg-decode-garbage hostile-review evidence dir is the lane evidence.
+!kernel/logs/rev-w17-cfg-decode-garbage/**/*.log
 # R2 KVM build/ESP/OVMF staging under run-root are build outputs, not evidence.
 kernel/logs/r02bi3ar2/**/build-stage/
 kernel/logs/r02bi3ar2/**/esp/

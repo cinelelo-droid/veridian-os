@@ -11990,6 +11990,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w16_nohz_broadcast", /* Re-aim (rev-w16-nohz-broadcast): review pin mod admitted sorted */
         "r_rev_w16_unsafe_docs", /* Re-aim (rev-w16-unsafe-docs): review pin mod admitted sorted */
         "r_rev_w16_pf_delivery", /* Re-aim (rev-w16-pf-delivery): review pin mod admitted sorted */
+        "r_rev_w17_cfg_decode_garbage", /* Re-aim (rev-w17-cfg-decode-garbage): review pin mod admitted sorted */
         "r_rev_w17_inject_starvation", /* Re-aim (rev-w17-inject-starvation): review pin mod admitted sorted */
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
         "r_s1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -12929,6 +12930,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w16-unsafe-docs-rev |", /* Re-aim (rev-w16-unsafe-docs): review ledger row admitted sorted */
         "| w16-pf-delivery-rev |", /* Re-aim (rev-w16-pf-delivery): review ledger row admitted sorted */
         "| w17-cfg-decode-garbage |", /* Re-aim (w17-cfg-decode-garbage): this lane's ledger row admitted sorted */
+        "| w17-cfg-decode-garbage-rev |", /* Re-aim (rev-w17-cfg-decode-garbage): review ledger row admitted sorted */
         "| w17-inject-starvation |", /* Re-aim (w17-inject-starvation): this lane's ledger row admitted sorted */
         "| w17-inject-starvation-rev |", /* Re-aim (rev-w17-inject-starvation): review ledger row admitted sorted */
         "| w14-virtio-msix |", /* Re-aim (w14-virtio-msix): lane ledger row admitted sorted */
@@ -18085,3 +18087,28 @@ pub mod r_rev_w17_inject_starvation;
 // kernel/logs/solo-integration/w17-cfg-decode-garbage.cmd.txt.
 // successor_admits hatch. /* Re-aim (w17-cfg-decode-garbage):
 pub mod r_w17_cfg_decode_garbage;
+
+// `r_rev_w17_cfg_decode_garbage` -- lane
+// rev-w17-cfg-decode-garbage: the hostile independent review of
+// feat/w17-cfg-decode-garbage (PR #234). Verdict REVISE --
+// 0c/0M/1m/3n. Re-derived claims hold: no cfg read path can emit
+// the garbage dword (image/probe-mask/BAR3-shadow/0xFF fill only),
+// PciCf8::route decode honest (ext-reg fold, Disabled, Absent,
+// slots 0..3), BAR census honest (io 256B, notify 64-bit owning
+// BAR2, msix 0x1000 + shadow swap, BAR4/5 drop), probe arm window
+// honest, stale-RDX attribution correct in mechanism and ancestry
+// (`077a21112` at lane base, absent at the old log's tree), the
+// canonical log byte-fresh (sha256 + 84,367 lines + zero
+// ioremap-invalid/83828e19 + the pfprobe/userspace/w4 frontier),
+// and zero production bytes. One defect: the pinned rdmsr reply
+// shape (`VCPU_REG_RAX, v` + `VCPU_REG_RDX, 0`) truncates the
+// modeled 64-bit MSR replies (fs/gs bases) -- live truncation in
+// the lane's own log; cross-filed F-W17PA-REV-1, corr fix already
+// on the merge target (`v & 0xffff_ffff` / `v >> 32`). Review doc
+// kernel/logs/rev-w17-cfg-decode-garbage/REVIEW-W17-CFG-DECODE-GARBAGE.md;
+// pin file
+// kernel/tests/r01a-host/src/r_rev_w17_cfg_decode_garbage.rs;
+// sidecar
+// kernel/logs/solo-integration/rev-w17-cfg-decode-garbage.cmd.txt.
+// successor_admits hatch. /* Re-aim (rev-w17-cfg-decode-garbage):
+pub mod r_rev_w17_cfg_decode_garbage;
