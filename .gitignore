@@ -54,6 +54,10 @@ target-r2-fuzz/
 !kernel/logs/w17-producer-absence/**/*.log
 # rev-w16-pf-delivery verbatim evidence slices are the review evidence.
 !kernel/logs/rev-w16-pf-delivery/**/*.log
+# W17 inject-starvation canonical carrier log is the lane evidence.
+!kernel/logs/w17-inject-starvation/**/*.log
+# W17 inject-starvation hostile-review evidence dir is the lane evidence.
+!kernel/logs/rev-w17-inject-starvation/**/*.log
 # rev-w17-producer-absence verbatim evidence slices are the review evidence.
 !kernel/logs/rev-w17-producer-absence/**/*.log
 # corr-w17-producer-absence canonical carrier log is the lane evidence.

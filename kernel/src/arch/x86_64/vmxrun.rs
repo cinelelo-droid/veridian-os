@@ -134,6 +134,29 @@ static VMX_RUN_GATE: Mutex<()> = Mutex::new(());
 /// the count alone so a parked-guest loop cannot flood the ring.
 static W16_DEFER_SEEN: AtomicU64 = AtomicU64::new(0);
 
+/// W17 (inject-starvation): bound on consecutive consume passes a
+/// staged head may re-park without landing before it must demote to
+/// `staged_inject_tail` -- the single slot can never starve exception
+/// reflection or the commit door on a vector that keeps failing its
+/// deliverable boundary (the probe's livelock: a deferred ext-int
+/// parked the slot across 40k+ exits, refusing every reflect).
+const W17_STAGED_INJECT_MAX_PARK: u32 = 32;
+
+/// W17: starvation-fix censuses -- parked-head demotes and drops on a
+/// full tail, silent tail-push drops (the named bonus), preserved
+/// pending-door vectors, same-commit shadows, and the fail-closed
+/// 0x4824 phantom persisting across entries. Bounded prints; the
+/// counters are unbounded.
+static W17_STARVE_DEMOTED: AtomicU64 = AtomicU64::new(0);
+static W17_STARVE_DROP: AtomicU64 = AtomicU64::new(0);
+static W17_TAIL_DROP: AtomicU64 = AtomicU64::new(0);
+static W17_TAIL_DUP: AtomicU64 = AtomicU64::new(0);
+static W17_RELATCH: AtomicU64 = AtomicU64::new(0);
+static W17_PEND_QUEUED: AtomicU64 = AtomicU64::new(0);
+static W17_PEND_KEPT: AtomicU64 = AtomicU64::new(0);
+static W17_PEND_DUP: AtomicU64 = AtomicU64::new(0);
+static W17_PHANTOM: AtomicU64 = AtomicU64::new(0);
+
 /// §9.4's VMX arm — entered with the vCPU latch held `Entered`,
 /// `kick_pending` already consumed by the generic entry (a parked-kick
 /// run reports `Kick` having dispatched no backend). Returns the
@@ -275,7 +298,7 @@ pub(crate) fn vcpu_run(
     // external interrupt is async. Real hardware takes the exception
     // first regardless of commit order, so the head promotes any
     // queued exception ahead of an armed async event.
-    let (inject_vector, exc) = unsafe {
+    let (inject_vector, exc, staged_slot) = unsafe {
         let staged = (*vcpu).staged_inject.take();
         let mut head_code = if staged.is_some() {
             (*vcpu).staged_inject_code.take()
@@ -284,6 +307,63 @@ pub(crate) fn vcpu_run(
         };
         let pending = (*vm).irq_injection.pending_vector.take();
         let mut head = staged.or(pending);
+        // W17 (inject-starvation): the `or` above eats `pending`
+        // whenever a staged head exists -- while a deferred vector
+        // parks the slot, a VM-door inject (the LAPIC tick's `w10
+        // inject` commit) latches `pending_vector` and dies silently
+        // at this take. A pending equal to the staged vector is the
+        // same commit's shadow (the door writes both) and rides it;
+        // any other value is a real second inject -- queue it behind
+        // the staged head, or restore the latch when the tail cannot
+        // take it. It is never dropped uncounted.
+        if let Some(pv) = pending {
+            if let Some(sv) = staged {
+                if sv != pv {
+                    // F-W16PF-REV-7: the same vector never lives
+                    // twice -- a tail already holding pv absorbs
+                    // this latch (dup census), else it queues.
+                    if (*vcpu)
+                        .staged_inject_tail
+                        .iter()
+                        .any(|(v, _)| *v == pv)
+                    {
+                        let n =
+                            W17_TAIL_DUP.fetch_add(1, Ordering::Relaxed);
+                        if n < 8 {
+                            crate::serial_println!(
+                                "[HYP] w17 tail dup vec={:#x}",
+                                pv
+                            );
+                        }
+                    } else if (*vcpu)
+                        .staged_inject_tail
+                        .push((pv, None))
+                        .is_err()
+                    {
+                        (*vm).irq_injection.pending_vector = Some(pv);
+                        let n =
+                            W17_PEND_KEPT.fetch_add(1, Ordering::Relaxed);
+                        if n < 8 {
+                            crate::serial_println!(
+                                "[HYP] w17 pend keep vec={:#x}",
+                                pv
+                            );
+                        }
+                    } else {
+                        let n = W17_PEND_QUEUED
+                            .fetch_add(1, Ordering::Relaxed);
+                        if n < 8 {
+                            crate::serial_println!(
+                                "[HYP] w17 pend queued vec={:#x}",
+                                pv
+                            );
+                        }
+                    }
+                } else {
+                    W17_PEND_DUP.fetch_add(1, Ordering::Relaxed);
+                }
+            }
+        }
         if head.is_none() {
             if let Some(next) = (*vcpu).staged_inject_tail.first().copied() {
                 let _ = (*vcpu).staged_inject_tail.remove(0);
@@ -312,7 +392,7 @@ pub(crate) fn vcpu_run(
             _ => None,
         }
         .or_else(|| head.map(|hv| (hv, head_code)));
-        (head, exc)
+        (head, exc, staged)
     };
     // W16 (nohz-broadcast): VM-entry rejects a vectoring event while
     // guest interruptibility blocks it -- the rejection is the guest
@@ -380,6 +460,19 @@ pub(crate) fn vcpu_run(
                 // F-W16NB-REV-3: the read fails CLOSED -- u64::MAX has
                 // every block bit set, so a phantom read defers.
                 let guest_intst = unsafe { vmx::vmread_field(0x4824) }.unwrap_or(u64::MAX);
+                if guest_intst == u64::MAX {
+                    // W17: the fail-closed phantom persisted across an
+                    // entry -- every block bit set, never deliverable,
+                    // and correctly never window-armed (bit2 is set in
+                    // MAX, so `deferred_ext` refuses the arm below).
+                    let n = W17_PHANTOM.fetch_add(1, Ordering::Relaxed);
+                    if n < 8 {
+                        crate::serial_println!(
+                            "[HYP] w17 phantom vec={:#x}",
+                            vector
+                        );
+                    }
+                }
                 // W16 (pf-delivery): the halted edge comes from the
                 // recorded exit kind -- the VMCS activity field reads
                 // ACTIVE after a HLT exit, so 0x4826 cannot tell a parked
@@ -413,7 +506,35 @@ pub(crate) fn vcpu_run(
                     // park are exclusive defer channels -- a vector never
                     // lives in two places.
                     unsafe {
-                        let _ = (*vcpu).staged_inject_tail.push((vector, None));
+                        // F-W16PF-REV-7: the same vector never lives
+                        // twice in the tail -- a copy already queued
+                        // absorbs this requeue (dup census). And a
+                        // tail push that still silently drops on a
+                        // full Vec<_,4> is now counted (the bound
+                        // stays a named follow-up).
+                        if (*vcpu)
+                            .staged_inject_tail
+                            .iter()
+                            .any(|(v, _)| *v == vector)
+                        {
+                            let n =
+                                W17_TAIL_DUP.fetch_add(1, Ordering::Relaxed);
+                            if n < 8 {
+                                crate::serial_println!(
+                                    "[HYP] w17 tail dup vec={:#x}",
+                                    vector
+                                );
+                            }
+                        } else if (*vcpu).staged_inject_tail.push((vector, None)).is_err() {
+                            let n =
+                                W17_TAIL_DROP.fetch_add(1, Ordering::Relaxed);
+                            if n < 8 {
+                                crate::serial_println!(
+                                    "[HYP] w17 tail drop vec={:#x}",
+                                    vector
+                                );
+                            }
+                        }
                     }
                     deferred_ext = ty == 0 && intst & 0b0100 == 0;
                     static W16_DEFERRED: core::sync::atomic::AtomicU64 =
@@ -444,6 +565,16 @@ pub(crate) fn vcpu_run(
                 // -- staged UNARMED (the window exit certifies ext-int
                 // readiness only, F-W16NB-REV-2).
                 let intst = unsafe { vmx::vmread_field(0x4824) }.unwrap_or(u64::MAX);
+                if intst == u64::MAX {
+                    // W17: same fail-closed phantom, NMI arm.
+                    let n = W17_PHANTOM.fetch_add(1, Ordering::Relaxed);
+                    if n < 8 {
+                        crate::serial_println!(
+                            "[HYP] w17 phantom vec={:#x}",
+                            vector
+                        );
+                    }
+                }
                 if intst & 0b1111 != 0 {
                     deferred_vector = Some(vector);
                     (0, 0)
@@ -464,9 +595,64 @@ pub(crate) fn vcpu_run(
     };
     if deferred_vector.is_some() {
         unsafe {
-            (*vcpu).staged_inject = deferred_vector;
-            if exc.is_some() {
-                (*vcpu).reported_exception = exc;
+            // W17 (inject-starvation): a parked vector that survives a
+            // bounded number of consume passes without landing demotes
+            // to `staged_inject_tail` -- the single slot frees so a
+            // mandatory exception reflect or a fresh door inject can
+            // stage, and the demoted vector re-competes through the
+            // consume path's own priority rules. A different vector's
+            // park restarts the count; a full tail drops the vector
+            // with census rather than re-parking it forever.
+            let age = if deferred_vector == staged_slot {
+                (*vcpu).staged_inject_age.saturating_add(1)
+            } else {
+                1
+            };
+            if age <= W17_STAGED_INJECT_MAX_PARK {
+                (*vcpu).staged_inject = deferred_vector;
+                (*vcpu).staged_inject_age = age;
+                if exc.is_some() {
+                    (*vcpu).reported_exception = exc;
+                }
+            } else if (*vcpu)
+                .staged_inject_tail
+                .iter()
+                .any(|(v, _)| Some(*v) == deferred_vector)
+            {
+                // F-W16PF-REV-7: a copy already queued absorbs the
+                // demote -- the slot frees either way.
+                (*vcpu).staged_inject_age = 0;
+                let n = W17_TAIL_DUP.fetch_add(1, Ordering::Relaxed);
+                if n < 8 {
+                    crate::serial_println!(
+                        "[HYP] w17 tail dup vec={:#x}",
+                        deferred_vector.unwrap_or(0)
+                    );
+                }
+            } else if (*vcpu)
+                .staged_inject_tail
+                .push((deferred_vector.unwrap_or(0), None))
+                .is_err()
+            {
+                (*vcpu).staged_inject_age = 0;
+                let n = W17_STARVE_DROP.fetch_add(1, Ordering::Relaxed);
+                if n < 8 {
+                    crate::serial_println!(
+                        "[HYP] w17 starve drop vec={:#x}",
+                        deferred_vector.unwrap_or(0)
+                    );
+                }
+            } else {
+                (*vcpu).staged_inject_age = 0;
+                let n =
+                    W17_STARVE_DEMOTED.fetch_add(1, Ordering::Relaxed);
+                if n < 8 {
+                    crate::serial_println!(
+                        "[HYP] w17 demote vec={:#x} age={}",
+                        deferred_vector.unwrap_or(0),
+                        age
+                    );
+                }
             }
         }
         let n = W16_DEFER_SEEN.fetch_add(1, Ordering::Relaxed);
@@ -598,6 +784,27 @@ pub(crate) fn vcpu_run(
             rd(0x2806),
             rd(0x2802),
         );
+        // W17 (pf-rev F-W16PF-REV-2): an armed event whose entry
+        // failed at the instruction level never delivered --
+        // re-latch it (with its paired code) before the error
+        // propagates so a retried run re-presents it rather than
+        // silently losing the inject. Same silent-loss class as
+        // the deferred latch, on the surface that contract missed.
+        if intr_info & (1u64 << 31) != 0 {
+            unsafe {
+                (*vcpu).staged_inject = inject_vector;
+                (*vcpu).staged_inject_code = exc
+                    .and_then(|(v, c)| if Some(v) == inject_vector { c } else { None });
+                (*vcpu).staged_inject_age = 0;
+            }
+            let n = W17_RELATCH.fetch_add(1, Ordering::Relaxed);
+            if n < 8 {
+                crate::serial_println!(
+                    "[HYP] w17 relatch vec={:#x}",
+                    intr_info & 0xff
+                );
+            }
+        }
         return Err(VmmError::ProbeFailed("vmx entry failed"));
     }
     vmx::mark_vmcs_launched();
@@ -637,6 +844,28 @@ pub(crate) fn vcpu_run(
     // (SDM Vol.3C basic-exit-reason table): every other reason
     // leaves RIP pointing at the instruction the guest still owes.
     let entry_failed = ctx.reason & (1u64 << 31) != 0;
+    // W17 (pf-rev F-W16PF-REV-2): an armed event whose entry
+    // bounced on invalid guest state (reason bit31 -- the
+    // 0x80000021 image) never delivered; the head consume already
+    // took the vector, so the slot re-latches it verbatim -- the
+    // retry's own consume re-presents it through the same single
+    // inject path. A deferred vector is never armed, so this can
+    // never collide with the re-park above.
+    if entry_failed && intr_info & (1u64 << 31) != 0 {
+        unsafe {
+            (*vcpu).staged_inject = inject_vector;
+            (*vcpu).staged_inject_code = exc
+                .and_then(|(v, c)| if Some(v) == inject_vector { c } else { None });
+            (*vcpu).staged_inject_age = 0;
+        }
+        let n = W17_RELATCH.fetch_add(1, Ordering::Relaxed);
+        if n < 8 {
+            crate::serial_println!(
+                "[HYP] w17 relatch vec={:#x}",
+                intr_info & 0xff
+            );
+        }
+    }
     if !entry_failed && exit_advances_rip(ctx.basic_reason) {
         let _ = vmx::advance_guest_rip();
     }
