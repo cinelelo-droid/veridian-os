@@ -12008,6 +12008,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w17_userspace_bind", /* Re-aim (rev-w17-userspace-bind): review pin mod admitted sorted */
         "r_rev_w18_syscall_census", /* Re-aim (rev-w18-syscall-census): review pin mod admitted sorted */
         "r_rev_w19_vm_reset_op", /* Re-aim (rev-w19-vm-reset-op): review pin mod admitted sorted */
+        "r_rev_w19_reset_trampoline", /* Re-aim (rev-w19-reset-trampoline): review pin mod admitted sorted */
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
         "r_s1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_s_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -12970,6 +12971,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w17-inject-starvation-rev |", /* Re-aim (rev-w17-inject-starvation): review ledger row admitted sorted */
         "| w18-starve-bound |", /* Re-aim (w18-starve-bound): this lane's ledger row admitted sorted */
         "| w19-reset-trampoline |", /* Re-aim (w19-reset-trampoline): this lane's ledger row admitted sorted */
+        "| w19-reset-trampoline-rev |", /* Re-aim (rev-w19-reset-trampoline): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w17-userspace-bind |", /* Re-aim (w17-userspace-bind): this lane's ledger row admitted sorted */
         "| w19-vm-reset-op |", /* Re-aim (w19-vm-reset-op): this lane's ledger row admitted sorted */
         "| w19-vm-reset-op-rev |", /* Re-aim (rev-w19-vm-reset-op): review ledger row admitted sorted (pair-adjacent to the impl row) */
@@ -18503,6 +18505,10 @@ pub mod r_rev_w18_syscall_census;
 // successor_admits hatch. /* Re-aim (audit-merge-19):
 pub mod r_audit_merge19;
 // heal (rev-w19-vm-reset-op): duplicate `r_rev_w17_userspace_bind` END decl removed -- union at 54bb5e0fd kept both the audit-healed decl above and this lane-side copy
+/* heal (rev-w19-reset-trampoline): duplicate bare decl of
+r_rev_w17_userspace_bind removed -- pre-existing merge-union
+orphan (the heal-marked decl at ~18415 is authoritative);
+E0428 broke the host suite at the 6298e8648.. tips. */
 // w19-vm-reset-op -- SYS_VM_RESET (row 93): the F-DA-6
 // closure lane. The frozen-ABI amendment adds the kernel
 // reset transaction the ext-reset-correctness proof's
@@ -18599,3 +18605,30 @@ pub mod r_w19_reset_trampoline;
 // successor_admits hatch. /* Re-aim (rev-w19-vm-reset-op):
 // review pin decl at END */
 pub mod r_rev_w19_vm_reset_op;
+// `r_rev_w19_reset_trampoline` -- lane rev-w19-reset-trampoline:
+// the hostile independent review of feat/w19-reset-trampoline
+// (PR #254, merged `6d26ad891d3024897f34b84e08afa9bd8190abcb`).
+// Verdict REVISE 0c/1M/2m/1n. The delivery-fault-loop root cause
+// re-derives SOUND (IDTR.base 0xfffffe0000000000 truncates to 0
+// under non-LMA delivery; the stale "IDT" is the real-mode IVT,
+// every gate's synthetic present bit reads clear, `v=0xe ->
+// triple` is the correct composed verdict) and the w17r latch +
+// W17R_MAX_RESETS cap are verbatim in the canonical log -- but
+// the escalated `Inject(11|13|14)` stage is entry-invalid under
+// PE=1 (the door pairs an error code only vector-matched; SDM
+// 26.2.1.3 requires bit 11 for code vectors whenever PE=1, and
+// the committed w16 `ii=0x8000030e` -> `vm_instruction_error=0x7`
+// -> `w4 vcpu_run FAILED` chain shows the failure aborts the run
+// un-named), the "#DF inexpressible via VM-entry" claim is wrong
+// (SDM 24.8.3 prescribes the encoding; the door produces it
+// whenever `reported_exception` pairs (8, code) -- the reachable
+// `Inject(8)` arm), and real-mode (PE=0) delivery is mis-modeled
+// (4-byte IVT vs the modeled 8-byte gates). Review doc
+// kernel/logs/rev-w19-reset-trampoline/REVIEW-W19-RESET-TRAMPOLINE.md;
+// pin file kernel/tests/r01a-host/src/r_rev_w19_reset_trampoline.rs;
+// sidecar
+// kernel/logs/solo-integration/rev-w19-reset-trampoline.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w19-reset-trampoline):
+// this lane's END decl */
+pub mod r_rev_w19_reset_trampoline;
