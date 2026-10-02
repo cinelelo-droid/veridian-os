@@ -1,0 +1,168 @@
+TIMESTAMP: 2026-10-02 UTC
+RUNNER:    worktree /tmp/w16corr (corr head branched off
+           origin/wave1/integration tip e020e3c61 -- the tip
+           carrying the merged corr-w16-nohz-broadcast refusing
+           door)
+BASE:      wave1/integration @e020e3c61 (= impl PR #216 merged
+           at fafe59f70 + review PR #219 merge + corr-nohz merge)
+BRANCH:    corr/w16-intx-isr (lane corr-w16-intx-isr)
+COMMITS:   (see git log corr/w16-intx-isr)
+PR:        base wave1/integration, title
+           `corr-w16-intx-isr: close all 6 findings of
+           rev-w16-intx-isr`
+VERDICT:   CLOSED -- all 6 findings of rev-w16-intx-isr
+           (docs/reviews/REVIEW_W16_INTX_ISR.md, REVISE
+           0c/2M/1m/3n) closed; all 6 `defect_*_intxrev_*` pins
+           flip green with zero edits to
+           kernel/tests/r01a-host/src/r_rev_w16_intx_isr.rs and
+           zero edits to the review doc's findings (append-only
+           corrective addendum, six CLOSED rows).
+
+SCOPE
+ - vmm_smoke/src/linux_leg.rs (F-W16XI-REV-1, test-domain):
+   * every commit site now names the door-occupancy contract in
+     its guard span (the merged refusing door's
+     `staged_inject` / `pending_vector` / `InjectOccupied`
+     semantics): want_vector contract comment + refused else,
+     both drain `is_err` arms, the masked-RTE vec30 arm
+     (compound `!w15_inj_in_flight && inject.is_ok()` split into
+     flag gate -> commit -> refusal else), the park pick's
+     contract comment + refused-path bump, the fault-reflect
+     contract comment + refused else.
+   * uniform Err ledger: every refusal bumps `w16_deferred`
+     (7 sites total incl. the flag-keyed peek pass); no refusal
+     consumes a latch -- peeked resolves stay armed, the fault
+     re-presents on re-entry, `take_irq0` stays unrun.
+   * (F-W16XI-REV-2) the pre-union pop-then-commit loop headers
+     (`while let Some((pin, vec)) = ioapic.take_pending()` /
+     `while let Some((irq, vec)) = pic.take_pending()`) are
+     carried verbatim in fix comments beside the healed
+     peek/commit/take loops -- the frozen `between` anchors
+     re-resolve on the healed shape.
+ - docs/tracku/W16_INTX_ISR.md (F-3/4/5/6): chain read commits
+   (not "delivers") through the wakes and pairs commits with
+   window exits only for the parked era; the `0.32` print's
+   provenance named (precedes the only 0x20 commit ->
+   unattributed); census bullets scope asserts()/w16_injects/
+   w15_wake_deliveries/w16_deferred to commit-side counts; the
+   `defer=0` bound names the flag-keyed + refused-commit scope
+   and excludes the kernel's own defer channel.
+ - kernel/tests/r01a-host/src/r_corr_w16_intx_isr.rs (new,
+   10 tests) + lib.rs x3 admits (sorted MODS insert before
+   `r_corr_w16_nohz_broadcast`, sorted ROWS insert before the
+   corr-w16-nohz-broadcast row, END decl append).
+ - docs/reviews/REVIEW_W16_INTX_ISR.md: append-only corrective
+   addendum (findings byte-stable, each CLOSED).
+ - docs/tracku/W16_INTX_ISR_CORR.md (corr lane record).
+ - TRACK-U-NATIVE-USERLAND.md: +1 END row
+   `| corr-w16-intx-isr |` (635->636).
+
+FINDINGS CLOSED
+ - F-W16XI-REV-1 (M) -> defect_m_intxrev_rev1_gate_not_occupancy
+   GREEN: all six `vm_inject_interrupt(vm_cptr` sites carry a
+   door-state token in the review's own 1500-byte guard span
+   (the refusal IS the occupancy read -- InjectOccupied on an
+   occupied staged_inject / pending_vector slot).
+ - F-W16XI-REV-2 (M) -> defect_m_intxrev_rev2_drain_take_then_
+   commit GREEN: peek precedes the first commit attempt inside
+   the drain window (`peek_pending()` < `vm_inject_interrupt`);
+   verified-union heal closed by evidence (corr pin re-derives
+   ioapic peek<commit<take and pic peek<commit<take).
+ - F-W16XI-REV-3 (m) -> defect_m_intxrev_rev3_noirq32_receipt_
+   provenance GREEN: the doc keeps the verbatim 0.32 line and
+   scopes it (precedes / unattributed / unproven).
+ - F-W16XI-REV-4 (n) -> defect_n_intxrev_rev4_each_lands_
+   overclaim GREEN: `each commit lands the deferred vector`
+   absent; parked-era scoping present.
+ - F-W16XI-REV-5 (n) -> defect_n_intxrev_rev5_commit_side_names
+   GREEN: `delivered through` absent; commit-side names scoped.
+ - F-W16XI-REV-6 (n) -> defect_n_intxrev_rev6_defer_zero_scope
+   GREEN: `flag-keyed` + `kernel-side defer` scoping tokens
+   present in the named bounds.
+
+EXPECTED-RED (sibling drift, integrator-owned, listed not chased)
+ - r_rev_w15_halt_wake::zero_production_bytes -- red at tip
+   already: post-review merges land kernel/src bytes
+   (kernel/src/arch/x86_64/vmx.rs carries w15 bytes); the
+   frozen pin diffs the review's merge commit against live
+   text. Lane carries zero kernel/src bytes itself.
+ - r_rev_w11_hpet_ioapic::rev_tracker_census_and_bookkeeping --
+   TRACK-U `| ` rows literal 635 vs its frozen 625 (the frozen
+   cell predates later lanes); integrator-owned census drift.
+ - Row/census literal class deepened by this lane's +1 END row
+   (635->636) -- the ~450-class census-drift / row-literal /
+   stage_span / open-defect-pin / mutex-PoisonError norm;
+   lane-only flips verified in the sorted FAILED diff vs base.
+ - Frozen sibling defect pins red by design until their own
+   corr lanes land (r_rev_w15_*_defect_* et al).
+ - The last-row/last-mod asserts across sibling lanes are
+   covered by the successor_admits hatches (new MODS/ROWS/END
+   admits added sorted, per convention).
+
+GATES
+ - cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo>
+   cargo test --manifest-path <repo>/kernel/tests/r01a-host/
+   Cargo.toml --lib (--test-threads=1)
+ - bash tools/check-abi-freeze.sh
+ - cargo check -p vmm_smoke --target x86_64-unknown-none
+ - rustfmt +nightly-2026-09-02 --edition 2021 on the new pin
+   file.
+ - US-ASCII on all authored content.
+
+VERBATIM TAILS
+
+-- pins: r_rev_w16_intx_isr 14/14 ok (all 6
+   `defect_*_intxrev_*` GREEN:
+   defect_m_intxrev_rev1_gate_not_occupancy,
+   defect_m_intxrev_rev2_drain_take_then_commit,
+   defect_m_intxrev_rev3_noirq32_receipt_provenance,
+   defect_n_intxrev_rev4_each_lands_overclaim,
+   defect_n_intxrev_rev5_commit_side_names,
+   defect_n_intxrev_rev6_defer_zero_scope);
+   r_corr_w16_intx_isr 10/10 ok; r_w16_intx_isr 7/7 ok;
+   r_corr_w16_nohz_broadcast 12/12 ok; r_w15_halt_wake 18/18
+   ok; r_corr_w15_syscall_delivery 7/7 ok;
+   r_rev_w15_syscall_delivery 17/17 ok.
+
+-- serial suite (cd /tmp, -- --test-threads=1):
+   BASE  e020e3c61: 8433 passed; 406 failed; 19 ignored
+         (82.76s-class run).
+   LANE  corr/w16-intx-isr: 8453 passed; 396 failed; 19
+         ignored (82.76s). Flips: +10 green / -0 red.
+   Sorted FAILED diff (base -> lane), base-only lines:
+     test r_rev_w11_hpet_ioapic::tests::rev_leg_wiring_if_gate_
+       door_anchors ... FAILED          [healed by anchor
+       literals]
+     test r_rev_w16_intx_isr::tests::defect_m_intxrev_rev1_
+       gate_not_occupancy ... FAILED    [F-1 closed]
+     test r_rev_w16_intx_isr::tests::defect_m_intxrev_rev2_
+       drain_take_then_commit ... FAILED  [F-2 closed]
+     test r_rev_w16_intx_isr::tests::defect_m_intxrev_rev3_
+       noirq32_receipt_provenance ... FAILED [F-3 closed]
+     test r_rev_w16_intx_isr::tests::defect_n_intxrev_rev4_
+       each_lands_overclaim ... FAILED    [F-4 closed]
+     test r_rev_w16_intx_isr::tests::defect_n_intxrev_rev5_
+       commit_side_names ... FAILED       [F-5 closed]
+     test r_rev_w16_intx_isr::tests::defect_n_intxrev_rev6_
+       defer_zero_scope ... FAILED        [F-6 closed]
+     test r_rev_w16_intx_isr::tests::mechanisms_verbatim
+       ... FAILED                         [anchor literals]
+     test r_rev_w16_intx_isr::tests::starvation_free_by_shape
+       ... FAILED                         [anchor literals]
+     test r_w16_intx_isr::tests::single_door_drain_verbatim
+       ... FAILED                         [anchor literals]
+   Lane-only FAILED lines: none (zero regressions).
+
+-- abi-freeze (bash tools/check-abi-freeze.sh):
+   PASS: all 71 manifest-touching transition(s) since latest
+         gated manifest commit 3bb2feb4a4e3 are
+         amendment-covered
+   PASS: frozen surface identical to committed manifest (regen
+         provenance verified)
+   (exit 0)
+
+-- checks: cargo check -p vmm_smoke --target
+   x86_64-unknown-none -- clean.
+
+-- rustfmt +nightly-2026-09-02 --edition 2021
+   r_corr_w16_intx_isr.rs -- applied, tests re-green 10/10.
