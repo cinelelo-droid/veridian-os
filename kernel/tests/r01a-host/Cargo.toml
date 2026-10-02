@@ -15,8 +15,8 @@ pci-program = []
 [dependencies]
 heapless = { version = "0.8", default-features = false }
 microtensor-kv-cache = { path = "../../../crates/microtensor-kv-cache" }
-
-[dev-dependencies]
-# ipc-fase0: the reduced formal model — bounded exploration runs as a
-# host pin beside the directed interleavings.
+# ipc-fase0: the reduced formal model -- bounded exploration runs as a
+# host pin beside the directed interleavings. A real dependency, not a
+# dev-dep: `pub mod r_corr_ipc_fase0` is a non-cfg module, so the
+# non-test lib target reaches this crate as well (REVIEW-REVISAO1 M-2).
 veridian-ipc-model = { path = "../ipc-model" }

@@ -18,6 +18,7 @@
 //!
 //! Zero `kernel/src` + `shared/` bytes; vmm_smoke is test-domain.
 
+#[cfg(test)] /* Re-aim (w16-harness-m2): the non-test lib target must not see the tests mod -- the documented command compiles (M-2) */
 mod tests {
     use super::super::r31_2::host::{
         post_avail, put_gdesc, put_msix_entry, ram, Geom, G0, G1, IO_BASE, MSIX_BASE, NOTIFY_BASE,

@@ -1697,6 +1697,12 @@ pub mod sched {
             BlockedOnReceive,
             BlockedOnNotification,
             Suspended,
+            /// Kernel-internal block: a scheduled service thread parked
+            /// until a producer signals deferred work (G-19-1's reclaim
+            /// drainer). Mirror of production's `BlockedOnReclaim = 9`;
+            /// never published through an IPC door -- only
+            /// `unblock_thread` wakes it.
+            BlockedOnReclaim,
         }
 
         /// Mirror of `sched::tcb::BlockedOn` — the object identity a
@@ -1865,6 +1871,7 @@ pub mod sched {
                         ThreadState::BlockedOnSend
                             | ThreadState::BlockedOnReceive
                             | ThreadState::BlockedOnNotification
+                            | ThreadState::BlockedOnReclaim
                     ) {
                         entry.tcb.state = ThreadState::Ready;
                     }
@@ -1889,6 +1896,78 @@ pub mod sched {
             if matched == Some(true) {
                 unblock_thread(thread_idx);
             }
+        }
+
+        /// G-19-1 host mirror of `clear_last_switched_out`: production's
+        /// post-save hook retires the per-cpu deferred-save record and
+        /// publishes the staged migration message; the host model keeps
+        /// no switch bookkeeping, so the mirror is the observable call
+        /// itself (w16-harness-m2).
+        pub static CLEAR_LAST_SWITCHED_OUT_CALLS: core::sync::atomic::AtomicU64 =
+            core::sync::atomic::AtomicU64::new(0);
+
+        /// Post-save publish point on the reclaim thread's entry
+        /// trampoline -- bumps the observability counter.
+        pub fn clear_last_switched_out() {
+            CLEAR_LAST_SWITCHED_OUT_CALLS.fetch_add(1, core::sync::atomic::Ordering::AcqRel);
+        }
+
+        /// G-19-1 / R-20-1 host mirror of `block_current_unless`: the
+        /// flag consult rides the same `THREADS` hold that publishes the
+        /// blocked state -- a producer that stores the flag then calls
+        /// `unblock_thread` cannot slip between the check and the mark,
+        /// so the check-then-block lost-wakeup window stays closed.
+        /// Returns whether the caller actually parked.
+        pub fn block_current_unless(
+            flag: &core::sync::atomic::AtomicBool,
+            state: ThreadState,
+        ) -> bool {
+            let Some(cur_idx) = current_thread_idx() else {
+                return false;
+            };
+            let Some(mut guard) = THREADS.get(cur_idx).map(|t| t.lock()) else {
+                return false;
+            };
+            let Some(entry) = guard.as_mut() else {
+                return false;
+            };
+            if flag.load(core::sync::atomic::Ordering::Acquire) {
+                return false;
+            }
+            entry.tcb.state = state;
+            true
+        }
+
+        /// G-19-1 host mirror: the kernel-thread spawn record --
+        /// `(name, priority, entry)` per `create_kernel_thread` call,
+        /// appended so a pin can assert the door's spawn carried the
+        /// expected entry (w16-harness-m2).
+        pub static KERNEL_THREAD_SPAWNS: Mutex<std::vec::Vec<(std::string::String, u8, u64)>> =
+            Mutex::new(std::vec::Vec::new());
+
+        /// G-19-1 / R-20-1 host mirror of `create_kernel_thread`:
+        /// production allocates a TCB slot and hands it a kernel entry
+        /// frame on the BSP queue; the host model has no run-queues, so
+        /// the mirror is the slot-alloc + Ready-publish half plus the
+        /// recorded args.
+        pub fn create_kernel_thread(
+            name: &str,
+            priority: u8,
+            entry: extern "C" fn() -> !,
+        ) -> usize {
+            let idx = THREADS
+                .iter()
+                .position(|slot| slot.lock().is_none())
+                .expect("[SCHED] No free thread slots!");
+            *THREADS[idx].lock() = Some(ThreadEntry {
+                tcb: TestTcb::new(),
+            });
+            KERNEL_THREAD_SPAWNS.lock().push((
+                std::string::String::from(name),
+                priority,
+                entry as *const () as u64,
+            ));
+            idx
         }
 
         /// C2-N1 observability channel: the registration class
@@ -12063,6 +12142,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w15_initramfs_console", /* Re-aim (w15-initramfs-console): this lane's pin mod admitted sorted */
         "r_w15_net_bind", /* Re-aim (w15-net-bind): this lane's pin mod admitted sorted */
         "r_w15_syscall_delivery", /* Re-aim (w15-syscall-delivery): this lane's pin mod admitted sorted */
+        "r_w16_harness_m2", /* Re-aim (w16-harness-m2): this lane's pin mod admitted sorted */
         "r_w14_virtio_msix", /* Re-aim (w14-virtio-msix): lane pin mod admitted sorted */
         "r_w14_virtio_blk_e2e", /* Re-aim (w14-virtio-blk-e2e): lane pin mod admitted sorted */
         "r_w1_dma_unmap_tcg", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */ /* Re-aim (merge-w1-dma-unmap-tcg): this lane's pin mod admitted sorted */
@@ -12799,6 +12879,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w15-net-bind-rev |", /* Re-aim (rev-w15-net-bind): review ledger row admitted sorted */
         "| w15-syscall-delivery |", /* Re-aim (w15-syscall-delivery): this lane's ledger row admitted sorted */
         "| w15-syscall-delivery-rev |", /* Re-aim (rev-w15-syscall-delivery): review ledger row admitted sorted */
+        "| w16-harness-m2 |", /* Re-aim (w16-harness-m2): this lane's ledger row admitted sorted */
         "| w14-virtio-msix |", /* Re-aim (w14-virtio-msix): lane ledger row admitted sorted */
         "| w14-virtio-msix-rev |", /* Re-aim (rev-w14-virtio-msix): review ledger row admitted sorted */
         "| w14-virtio-blk-e2e |", /* Re-aim (w14-virtio-blk-e2e): lane ledger row admitted sorted */
@@ -17458,3 +17539,30 @@ pub mod r_w15_net_bind;
 // successor_admits hatch. /* Re-aim (rev-w15-net-bind):
 // this lane's END decl */
 pub mod r_rev_w15_net_bind;
+
+
+// `r_w16_harness_m2` -- lane w16-harness-m2: closes REVIEW-REVISAO1's
+// M-2 ("the gate command as documented does not compile"). At this
+// lane's head the documented command carried six compile errors: the
+// five the review filed plus a sixth that landed after its base
+// (`r_w15_net_bind`'s `mod tests` missing the `#[cfg(test)]` gate its
+// siblings carry, reaching the cfg-gated `r31_2::host`). Closure:
+// (a) `kernel/tests/r01a-host/Cargo.toml` promotes `veridian-ipc-model`
+// to a real dependency -- `pub mod r_corr_ipc_fase0` is a non-cfg
+// module the non-test lib target also compiles, so the import is a
+// genuine lib dependency; (b) `r_w15_net_bind`'s `mod tests` gains
+// `#[cfg(test)]`; (c) the shadow `sched` grows the four symbols the
+// mounted `cap/space.rs` reclaim thread calls
+// (`ThreadState::BlockedOnReclaim`, `clear_last_switched_out`,
+// `block_current_unless`, `create_kernel_thread`) plus the
+// production-parity `BlockedOnReclaim` arm in `unblock_thread`;
+// (d) CONTRIBUTING's `## Run` section now documents the `--lib`
+// invocation every lane records, beside the full command that
+// compiles+runs again. Pin file
+// kernel/tests/r01a-host/src/r_w16_harness_m2.rs; lane doc
+// docs/tracku/W16_HARNESS_M2.md; sidecar
+// kernel/logs/solo-integration/w16-harness-m2.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w16-harness-m2):
+// this lane's END decl */
+pub mod r_w16_harness_m2;
