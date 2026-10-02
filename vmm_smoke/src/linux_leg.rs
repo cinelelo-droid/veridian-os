@@ -987,6 +987,417 @@ fn w11_fetch_insn(gmap: &GpaMap, vcpu_cptr: u64) -> ([u8; 15], usize) {
     (buf, got)
 }
 
+/// W19 (reset-trampoline): mode-aware guest pagewalk for delivery
+/// checks. `w9_walk` is 4-level only, but the reboot transition
+/// runs compat mode (`EFER.LMA`=0, `CR4.PAE`=1) under a trampoline
+/// CR3 -- and a paging-off guest translates nothing at all. The
+/// return value is what a hardware IDT-gate read would see: the
+/// GPA for `va`, or None when the guest's own tables miss.
+fn w19_walk(
+    gmap: &GpaMap,
+    cr0: u64,
+    cr3: u64,
+    cr4: u64,
+    efer: u64,
+    va: u64,
+) -> Option<u64> {
+    match w19_walk3(gmap, cr0, cr3, cr4, efer, va) {
+        W19Walk::Hit(gpa) => Some(gpa),
+        _ => None,
+    }
+}
+
+/// W19: why a walk ended -- `Miss` is a confirmed not-present table
+/// entry (evidence the gate is unreachable); `Hole` is a gmap read
+/// failure on a table page (inconclusive -- the cascade must not
+/// escalate on it, so `w19_gate_state` treats it as deliverable).
+enum W19Walk {
+    Hit(u64),
+    Miss,
+    Hole,
+}
+
+fn w19_walk3(
+    gmap: &GpaMap,
+    cr0: u64,
+    cr3: u64,
+    cr4: u64,
+    efer: u64,
+    va: u64,
+) -> W19Walk {
+    if cr0 & 0x8000_0000 == 0 {
+        return W19Walk::Hit(va & 0xFFFF_FFFF);
+    }
+    if efer & 0x400 != 0 {
+        // 4-level: same shape as `w9_walk`, with Hole kept
+        // distinct from a not-present entry.
+        let mut table = cr3 & 0x000F_FFFF_FFFF_F000;
+        for level in (1u8..=4).rev() {
+            let shift = 12 + 9 * (level as u64 - 1);
+            let idx = (va >> shift) & 0x1FF;
+            let Some(ent) = gmap.read_u64(table + idx * 8) else {
+                return W19Walk::Hole;
+            };
+            if ent & 1 == 0 {
+                return W19Walk::Miss;
+            }
+            if level > 1 && ent & 0x80 != 0 {
+                let mask = (1u64 << shift) - 1;
+                return W19Walk::Hit(
+                    (ent & 0x000F_FFFF_FFFF_F000 & !mask) + (va & mask),
+                );
+            }
+            table = ent & 0x000F_FFFF_FFFF_F000;
+        }
+        return W19Walk::Hit(table + (va & 0xFFF));
+    }
+    if cr4 & 0x20 != 0 {
+        // 32-bit PAE: PDPT at CR3[31:5] -> PD -> PT.
+        let Some(pdpte) = gmap.read_u64((cr3 & !0x1F) + ((va >> 30) & 3) * 8) else {
+            return W19Walk::Hole;
+        };
+        if pdpte & 1 == 0 {
+            return W19Walk::Miss;
+        }
+        let Some(pde) = gmap
+            .read_u64((pdpte & 0x000F_FFFF_FFFF_F000) + ((va >> 21) & 0x1FF) * 8)
+        else {
+            return W19Walk::Hole;
+        };
+        if pde & 1 == 0 {
+            return W19Walk::Miss;
+        }
+        if pde & 0x80 != 0 {
+            return W19Walk::Hit((pde & 0x000F_FFFF_FFE0_0000) + (va & 0x1F_FFFF));
+        }
+        let Some(pte) = gmap
+            .read_u64((pde & 0x000F_FFFF_FFFF_F000) + ((va >> 12) & 0x1FF) * 8)
+        else {
+            return W19Walk::Hole;
+        };
+        if pte & 1 == 0 {
+            return W19Walk::Miss;
+        }
+        return W19Walk::Hit((pte & 0x000F_FFFF_FFFF_F000) + (va & 0xFFF));
+    }
+    // Legacy 32-bit paging: 4-byte entries, PD -> PT.
+    let mut e = [0u8; 4];
+    if gmap.read((cr3 & 0xFFFF_F000) + ((va >> 22) & 0x3FF) * 4, &mut e) != 4 {
+        return W19Walk::Hole;
+    }
+    let pde = u64::from(u32::from_le_bytes(e));
+    if pde & 1 == 0 {
+        return W19Walk::Miss;
+    }
+    if pde & 0x80 != 0 {
+        return W19Walk::Hit((pde & 0xFFC0_0000) + (va & 0x3F_FFFF));
+    }
+    if gmap.read((pde & 0xFFFF_F000) + ((va >> 12) & 0x3FF) * 4, &mut e) != 4 {
+        return W19Walk::Hole;
+    }
+    let pte = u64::from(u32::from_le_bytes(e));
+    if pte & 1 == 0 {
+        return W19Walk::Miss;
+    }
+    W19Walk::Hit((pte & 0xFFFF_F000) + (va & 0xFFF))
+}
+
+/// W19: the read result for one IDT gate -- each failure mode names
+/// the delivery fault hardware would raise next (its vector rides
+/// the cascade in `w19_deliver_verdict`).
+#[derive(PartialEq, Eq)]
+enum W19Gate {
+    Ok,
+    /// `vec` sits past IDTR.limit -- delivery raises #GP (13).
+    BeyondLimit,
+    /// The gate bytes do not translate under the guest's live
+    /// paging -- delivery raises #PF (14).
+    Unmapped,
+    /// The gate reads back with its present bit clear -- delivery
+    /// raises #NP (11).
+    NotPresent,
+}
+
+/// W19: where hardware reads IDT[`vec`] under the guest's live
+/// mode. Legacy-mode delivery uses IDTR.base[31:0] -- a 64-bit
+/// kernel IDT whose base the guest has not yet `lidt`-fixed reads
+/// back as base 0, which is what put page 0 in the wedge's way.
+fn w19_gate_state(
+    gmap: &GpaMap,
+    cr0: u64,
+    cr3: u64,
+    cr4: u64,
+    efer: u64,
+    idt_base: u64,
+    idt_limit: u64,
+    vec: u64,
+) -> W19Gate {
+    let gate_size = if efer & 0x400 != 0 { 16u64 } else { 8u64 };
+    let off = vec * gate_size;
+    if off + gate_size - 1 > idt_limit {
+        return W19Gate::BeyondLimit;
+    }
+    let eff = if efer & 0x400 != 0 {
+        idt_base
+    } else {
+        idt_base & 0xFFFF_FFFF
+    };
+    let gpa = match w19_walk3(gmap, cr0, cr3, cr4, efer, eff + off) {
+        W19Walk::Hit(gpa) => gpa,
+        W19Walk::Miss => return W19Gate::Unmapped,
+        // A table page the gmap cannot read proves nothing about
+        // the gate -- keep the plain inject.
+        W19Walk::Hole => return W19Gate::Ok,
+    };
+    let Some(lo) = gmap.read_u64(gpa) else {
+        return W19Gate::Unmapped;
+    };
+    if lo & (1 << 47) == 0 {
+        return W19Gate::NotPresent;
+    }
+    W19Gate::Ok
+}
+
+/// W19: what the cascade proves for a reflected vector. VM-entry
+/// injection cannot express a #DF (vector 8 with type
+/// hardware-exception is an entry-invalid control field -- observed
+/// `vm_instruction_error=0x7`), so the terminal states are latched
+/// directly rather than injected.
+enum W19Dlvry {
+    /// Inject this vector -- every gate read its delivery needs
+    /// resolves (the delivery-fault vector is itself injected for
+    /// the one-stage escalation: silicon generates it in-guest, and
+    /// the injectable vectors 11/13/14 carry the same end state).
+    Inject(u8),
+    /// vec's delivery faults and the resulting #DF's delivery also
+    /// faults -- silicon's terminal state is the triple fault.
+    /// Inexpressible via VM-entry; the arm latches the reset door
+    /// the cascade proves.
+    Triple,
+    /// vec's delivery faults but gate 8 is reachable -- silicon
+    /// would enter the #DF handler; #DF delivery is inexpressible
+    /// via VM-entry, so this is a named mechanism gap, not a wedge.
+    BoundDf,
+}
+
+/// W19 (reset-trampoline): delivery-feasibility cascade for a
+/// reflected vector. The armed exception bitmap bounces every
+/// generated cascade stage back to this arm, so a reflected event
+/// whose IDT gate read faults in delivery never lands -- it
+/// re-exits at the same RIP forever (the 4096-exit rip=0x9a03b
+/// wedge). Silicon escalates inside the guest instead: delivery
+/// fault, then #DF, then triple fault. Mirror it here: inject the
+/// first deliverable of [`vec`, its delivery-fault vector]; a
+/// still-undeliverable #DF's own delivery fault IS the hardware
+/// triple fault, so the run latches the reset door directly.
+fn w19_deliver_verdict(gmap: &GpaMap, vcpu_cptr: u64, vec: u8) -> W19Dlvry {
+    let Some(cr0) = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CR0).ok() else {
+        return W19Dlvry::Inject(vec);
+    };
+    let Some(cr3) = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CR3).ok() else {
+        return W19Dlvry::Inject(vec);
+    };
+    let Some(cr4) = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CR4).ok() else {
+        return W19Dlvry::Inject(vec);
+    };
+    let Some(efer) = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_EFER).ok() else {
+        return W19Dlvry::Inject(vec);
+    };
+    let Some(idt_base) = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_IDTR_BASE).ok() else {
+        return W19Dlvry::Inject(vec);
+    };
+    let Some(idt_limit) = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_IDTR_LIMIT).ok() else {
+        return W19Dlvry::Inject(vec);
+    };
+    // Scope: the reboot transition this lane owns runs without
+    // LMA (compat mode on the trampoline pgd, then real mode). An
+    // LMA guest's IDT is reachable in practice -- the early-boot
+    // reflect class (w17/w18 lanes) delivers fine -- so the
+    // cascade only fires outside long mode and never changes a
+    // long-mode reflect.
+    if efer & 0x400 != 0 {
+        return W19Dlvry::Inject(vec);
+    }
+    let fault_vec = match w19_gate_state(
+        gmap, cr0, cr3, cr4, efer, idt_base, idt_limit, u64::from(vec),
+    ) {
+        W19Gate::Ok => return W19Dlvry::Inject(vec),
+        W19Gate::BeyondLimit => 13u8,
+        W19Gate::Unmapped => 14u8,
+        W19Gate::NotPresent => 11u8,
+    };
+    // A #DF's own delivery fault is already the triple fault.
+    if vec == 8 {
+        return W19Dlvry::Triple;
+    }
+    // vec's delivery fault becomes fault_vec (11/13/14 -- all
+    // injectable): when its gate delivers, silicon lands in that
+    // handler, so the inject carries the same end state.
+    if w19_gate_state(
+        gmap, cr0, cr3, cr4, efer, idt_base, idt_limit, u64::from(fault_vec),
+    ) == W19Gate::Ok
+    {
+        return W19Dlvry::Inject(fault_vec);
+    }
+    // fault_vec's delivery faulted too -- silicon's next stage is
+    // #DF. Its gate deliverable means a #DF handler entry the door
+    // cannot express; undeliverable means the triple fault.
+    match w19_gate_state(gmap, cr0, cr3, cr4, efer, idt_base, idt_limit, 8) {
+        W19Gate::Ok => W19Dlvry::BoundDf,
+        _ => W19Dlvry::Triple,
+    }
+}
+
+/// W19: print the raw pagewalk chain for `va` (each level's entry,
+/// `x` on a read failure) -- the census evidence for whether an
+/// IDT gate's np verdict is a guest-table miss or a walk gap.
+fn w19_dump_walk(gmap: &GpaMap, cr0: u64, cr3: u64, cr4: u64, efer: u64, va: u64) {
+    print(" chain=");
+    if cr0 & 0x8000_0000 == 0 {
+        print("pgoff");
+        return;
+    }
+    if efer & 0x400 != 0 {
+        let mut table = cr3 & 0x000F_FFFF_FFFF_F000;
+        for level in (1u8..=4).rev() {
+            let idx = (va >> (12 + 9 * (level as u64 - 1))) & 0x1FF;
+            match gmap.read_u64(table + idx * 8) {
+                Some(ent) => {
+                    print_hex(ent);
+                    print(",");
+                    if ent & 1 == 0 || (level > 1 && ent & 0x80 != 0) {
+                        return;
+                    }
+                    table = ent & 0x000F_FFFF_FFFF_F000;
+                }
+                None => {
+                    print("x,");
+                    return;
+                }
+            }
+        }
+        print("leaf");
+        return;
+    }
+    if cr4 & 0x20 != 0 {
+        let pa_idx = (va >> 30) & 3;
+        match gmap.read_u64((cr3 & !0x1F) + pa_idx * 8) {
+            Some(pdpte) => {
+                print_hex(pdpte);
+                print(",");
+                if pdpte & 1 == 0 {
+                    return;
+                }
+                match gmap
+                    .read_u64((pdpte & 0x000F_FFFF_FFFF_F000) + ((va >> 21) & 0x1FF) * 8)
+                {
+                    Some(pde) => {
+                        print_hex(pde);
+                        print(",");
+                        if pde & 1 == 0 || pde & 0x80 != 0 {
+                            return;
+                        }
+                        match gmap.read_u64(
+                            (pde & 0x000F_FFFF_FFFF_F000) + ((va >> 12) & 0x1FF) * 8,
+                        ) {
+                            Some(pte) => {
+                                print_hex(pte);
+                                print(",leaf");
+                            }
+                            None => {
+                                print("x");
+                            }
+                        }
+                    }
+                    None => {
+                        print("x");
+                    }
+                }
+            }
+            None => {
+                print("x");
+            }
+        }
+        return;
+    }
+    print("leg32");
+}
+
+/// W19: one-shot wedge census for the first escalated delivery --
+/// names the state the hardware cascade consumed: the guest's own
+/// translation verdicts for RIP and the IDT gates, the effective
+/// (mode-truncated) IDT window, and the live CS the fetch used.
+fn w19_wedge_census(gmap: &GpaMap, vcpu_cptr: u64) {
+    let rip = vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP).unwrap_or(0);
+    let cr0 = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CR0).unwrap_or(0);
+    let cr3 = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CR3).unwrap_or(0);
+    let cr4 = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CR4).unwrap_or(0);
+    let efer = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_EFER).unwrap_or(0);
+    let idt_base = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_IDTR_BASE).unwrap_or(0);
+    let idt_limit = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_IDTR_LIMIT).unwrap_or(0);
+    let cs_sel = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CS_SEL).unwrap_or(0);
+    let cs_base = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CS_BASE).unwrap_or(0);
+    let cs_limit = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CS_LIMIT).unwrap_or(0);
+    print("[vmm_smoke] w19 wedge: rip=");
+    print_hex(rip);
+    print(" cr0=");
+    print_hex(cr0);
+    print(" cr3=");
+    print_hex(cr3);
+    print(" cr4=");
+    print_hex(cr4);
+    print(" efer=");
+    print_hex(efer);
+    print(" cs=");
+    print_hex(cs_sel);
+    print("@");
+    print_hex(cs_base);
+    print("+");
+    print_hex(cs_limit);
+    print("\n");
+    let rip_gpa = w19_walk(gmap, cr0, cr3, cr4, efer, rip);
+    print("[vmm_smoke] w19 wedge: rip-walk=");
+    print(if rip_gpa.is_some() { "ok" } else { "np" });
+    if let Some(gpa) = rip_gpa {
+        print(" gpa=");
+        print_hex(gpa);
+        let mut b = [0u8; 16];
+        let n = gmap.read(gpa, &mut b);
+        print(" insn=");
+        for byte in b.iter().take(n) {
+            print_hex(u64::from(*byte));
+        }
+    }
+    print("\n");
+    let eff = if efer & 0x400 != 0 {
+        idt_base
+    } else {
+        idt_base & 0xFFFF_FFFF
+    };
+    let gate_size = if efer & 0x400 != 0 { 16u64 } else { 8u64 };
+    print("[vmm_smoke] w19 wedge: idt=");
+    print_hex(idt_base);
+    print("+");
+    print_hex(idt_limit);
+    print(" eff=");
+    print_hex(eff);
+    for v in [8u64, 14] {
+        let lin = eff + v * gate_size;
+        print(" gate");
+        print_u64(v);
+        print("=");
+        print_hex(lin);
+        print(":");
+        print(match w19_walk3(gmap, cr0, cr3, cr4, efer, lin) {
+            W19Walk::Hit(_) => "ok",
+            W19Walk::Miss => "np",
+            W19Walk::Hole => "hole",
+        });
+        w19_dump_walk(gmap, cr0, cr3, cr4, efer, lin);
+    }
+    print("\n");
+}
+
 /// Which modeled device a fault GPA belongs to -- a single mutable
 /// view so `w11_mmio_service` never holds two borrows of the models.
 enum Mmio<'a> {
@@ -5198,6 +5609,10 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w17r_pending = false;
     let mut w17r_cf9_shadow = 0u8;
     let mut w17r_req_log = 0u64;
+    // W19 (reset-trampoline): escalation print bound + one-shot
+    // wedge census flag for the delivery-feasibility arm below.
+    let mut w19_esc_lines = 0u64;
+    let mut w19_esc_dumped = false;
 
     // W15 (exception-delivery): arm the kick watchdog BEFORE the run
     // loop so a no-exit guest spin still surfaces samples. Failure is
@@ -8263,16 +8678,126 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         // `w16 ref` beside its defer bump, so
                         // neither literal lies about which arm
                         // ran.
-                        if vm_inject_interrupt(vm_cptr, vec8).is_ok() {
+                        // W19 (reset-trampoline): deliverability
+                        // cascade -- a reflected vector whose IDT
+                        // gate read faults on delivery never lands;
+                        // the bounce re-exits here at the same RIP
+                        // forever (the 4096-exit rip=0x9a03b wedge).
+                        // `w19_deliver_verdict` walks the cascade
+                        // silicon runs in-guest -- delivery fault,
+                        // then #DF, then triple fault -- so an
+                        // unreachable IDT lands the run on the reset
+                        // door real hardware takes, not on the
+                        // tight-loop bound. An escalated inject
+                        // skips the `w16 inj` literal -- the `w19
+                        // dlvry` line names what was injected.
+                        let inj_vec = match w19_deliver_verdict(&gmap, vcpu_cptr, vec8)
+                        {
+                            W19Dlvry::Inject(vv) => {
+                                if vv != vec8 {
+                                    if !w19_esc_dumped {
+                                        w19_esc_dumped = true;
+                                        w19_wedge_census(&gmap, vcpu_cptr);
+                                    }
+                                    if w19_esc_lines < 16 {
+                                        w19_esc_lines += 1;
+                                        print("[vmm_smoke] w19 dlvry v=");
+                                        print_hex(u64::from(vec8));
+                                        print(" -> inj v=");
+                                        print_hex(u64::from(vv));
+                                        print("\n");
+                                    }
+                                }
+                                vv
+                            }
+                            W19Dlvry::Triple => {
+                                // The cascade proved the terminal
+                                // state: vec's delivery faulted and
+                                // the generated #DF's delivery
+                                // faulted -- that IS the hardware
+                                // triple fault. VM-entry cannot
+                                // express it (vec 8 hw-ex inject is
+                                // entry-invalid), so latch the reset
+                                // door directly -- the same request
+                                // the SHUTDOWN arm makes. Past the
+                                // reset bound the door is dead:
+                                // silicon would reset-loop forever,
+                                // and a guest whose every delivery
+                                // triples has no run to continue --
+                                // the leg ends at the bound instead
+                                // of riding the exit cap.
+                                if !w19_esc_dumped {
+                                    w19_esc_dumped = true;
+                                    w19_wedge_census(&gmap, vcpu_cptr);
+                                }
+                                if w19_esc_lines < 16 {
+                                    w19_esc_lines += 1;
+                                    print("[vmm_smoke] w19 dlvry v=");
+                                    print_hex(u64::from(vec8));
+                                    print(" -> triple\n");
+                                }
+                                if w17r_commit < W17R_MAX_RESETS {
+                                    w17r_reqs += 1;
+                                    w17r_triple += 1;
+                                    w17r_pending = true;
+                                    if w17r_req_log < 8 {
+                                        w17r_req_log += 1;
+                                        print(
+                                            "[vmm_smoke] w17r reset req triple @exits=",
+                                        );
+                                        print_u64(exits);
+                                        print("\n");
+                                    }
+                                    continue;
+                                }
+                                print(
+                                    "[vmm_smoke] w19 bound: triple past reset door\n",
+                                );
+                                break;
+                            }
+                            W19Dlvry::BoundDf => {
+                                // Silicon would enter the #DF
+                                // handler, but the door cannot
+                                // express #DF delivery -- fall back
+                                // to the plain reflect and name the
+                                // missing mechanism verbatim.
+                                if w19_esc_lines < 16 {
+                                    w19_esc_lines += 1;
+                                    print("[vmm_smoke] w19 bound: gate8 ok,");
+                                    print(" no DF door\n");
+                                }
+                                vec8
+                            }
+                        };
+                        // W19 (reset-trampoline): the unescalated
+                        // reflect keeps the pinned door shape
+                        // verbatim -- `vec8` on the call, `w16 inj` /
+                        // `w16 ref` on the is_ok / refusal arms. An
+                        // escalated vector crosses the same door
+                        // under its own name (never `w16 inj`).
+                        let inj_ok = if inj_vec == vec8 {
+                            if vm_inject_interrupt(vm_cptr, vec8).is_ok() {
+                                w15_inj_in_flight = true;
+                                if vec8 == 14 && w16_pf_exits <= 48 {
+                                    print("[vmm_smoke] w16 inj v=0xe\n");
+                                }
+                                true
+                            } else {
+                                if vec8 == 14 && w16_pf_exits <= 48 {
+                                    print("[vmm_smoke] w16 ref v=0xe\n");
+                                }
+                                w16_deferred += 1;
+                                false
+                            }
+                        } else if vm_inject_interrupt(vm_cptr, inj_vec).is_ok()
+                        {
                             w15_inj_in_flight = true;
-                            if vec8 == 14 && w16_pf_exits <= 48 {
-                                print("[vmm_smoke] w16 inj v=0xe\n");
-                            }
+                            true
                         } else {
-                            if vec8 == 14 && w16_pf_exits <= 48 {
-                                print("[vmm_smoke] w16 ref v=0xe\n");
-                            }
                             w16_deferred += 1;
+                            false
+                        };
+                        if !inj_ok {
                             // W17 (clean-reboot): refused injects at
                             // one trapped rip are the armed-slot
                             // deadlock -- the guest cannot advance

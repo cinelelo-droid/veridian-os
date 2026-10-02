@@ -12186,6 +12186,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w17_inject_starvation", /* Re-aim (w17-inject-starvation): this lane's pin mod admitted sorted */
         "r_w18_starve_bound", /* Re-aim (w18-starve-bound): this lane's pin mod admitted sorted */
         "r_w19_vm_reset_op",  /* Re-aim (w19-vm-reset-op): this lane's pin mod admitted sorted */
+        "r_w19_reset_trampoline", /* Re-aim (w19-reset-trampoline): this lane's pin mod admitted sorted */
         "r_w17_userspace_bind", /* Re-aim (w17-userspace-bind): this lane's pin mod admitted sorted */
         "r_w18_syscall_census", /* Re-aim (w18-syscall-census): this lane's pin mod admitted sorted */
         "r_w14_virtio_msix", /* Re-aim (w14-virtio-msix): lane pin mod admitted sorted */
@@ -12967,6 +12968,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w17-inject-starvation |", /* Re-aim (w17-inject-starvation): this lane's ledger row admitted sorted */
         "| w17-inject-starvation-rev |", /* Re-aim (rev-w17-inject-starvation): review ledger row admitted sorted */
         "| w18-starve-bound |", /* Re-aim (w18-starve-bound): this lane's ledger row admitted sorted */
+        "| w19-reset-trampoline |", /* Re-aim (w19-reset-trampoline): this lane's ledger row admitted sorted */
         "| w17-userspace-bind |", /* Re-aim (w17-userspace-bind): this lane's ledger row admitted sorted */
         "| w19-vm-reset-op |", /* Re-aim (w19-vm-reset-op): this lane's ledger row admitted sorted */
         "| w18-starve-bound-rev |", /* Re-aim (rev-w18-starve-bound): review ledger row admitted sorted */
@@ -18549,3 +18551,23 @@ pub mod r_w19_vm_reset_op;
 // successor_admits hatch. /* Re-aim (corr-w18-syscall-census):
 // this lane's END decl */
 pub mod r_corr_w18_syscall_census;
+// `r_w19_reset_trampoline` -- lane w19-reset-trampoline: the
+// rip=0x9a03b reboot wedge root-cause and fix. The guest's
+// panic->emergency-restart reached BOOT_BIOS /
+// machine_real_restart, dropped EFER.LMA on the trampoline
+// pgd, and took an instruction-fetch #PF whose delivery can
+// never land: legacy-mode IDT delivery uses IDTR.base[31:0]
+// (the still-un-`lidt`-fixed kernel IDT truncates to base 0),
+// so every injected #PF faults on the IDT[14] gate read at
+// linear 0x70 and the bitmap bounces it back to the reflect
+// arm -- 4,096 identical exits, zero doors. The fix keeps
+// vmm_smoke scope: `w19_deliver_vector` walks the cascade
+// silicon runs in-guest (delivery fault -> #DF -> triple
+// fault), so an unreachable IDT lands the run on the
+// SHUTDOWN reset door. Canonical log
+// kernel/logs/w19-reset-trampoline/
+// carrier-release.host-smp1-m768.log; doc
+// docs/tracku/W19_RESET_TRAMPOLINE.md; sidecar
+// kernel/logs/solo-integration/w19-reset-trampoline.cmd.txt.
+// (w19-reset-trampoline): this lane's END decl */
+pub mod r_w19_reset_trampoline;
