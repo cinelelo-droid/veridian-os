@@ -11998,6 +11998,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w17_clean_reboot", /* Re-aim (rev-w17-clean-reboot): review pin mod admitted sorted */
         "r_rev_w17_inject_starvation", /* Re-aim (rev-w17-inject-starvation): review pin mod admitted sorted */
         "r_rev_w17_producer_absence", /* Re-aim (rev-w17-producer-absence): review pin mod admitted sorted */
+        "r_rev_w17_userspace_bind", /* Re-aim (rev-w17-userspace-bind): review pin mod admitted sorted */
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
         "r_s1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_s_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -12951,6 +12952,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w17-inject-starvation-rev |", /* Re-aim (rev-w17-inject-starvation): review ledger row admitted sorted */
         "| w18-starve-bound |", /* Re-aim (w18-starve-bound): this lane's ledger row admitted sorted */
         "| w17-userspace-bind |", /* Re-aim (w17-userspace-bind): this lane's ledger row admitted sorted */
+        "| w17-userspace-bind-rev |", /* Re-aim (rev-w17-userspace-bind): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w14-virtio-msix |", /* Re-aim (w14-virtio-msix): lane ledger row admitted sorted */
         "| w14-virtio-msix-rev |", /* Re-aim (rev-w14-virtio-msix): review ledger row admitted sorted */
         "| w14-virtio-blk-e2e |", /* Re-aim (w14-virtio-blk-e2e): lane ledger row admitted sorted */
@@ -18283,3 +18285,25 @@ pub mod r_audit_merge18;
 // Decl at END -- the successor_admits hatch. /* Re-aim
 // (w17-userspace-bind): this lane's END decl */
 pub mod r_w17_userspace_bind;
+// `r_rev_w17_userspace_bind` -- lane rev-w17-userspace-bind:
+// the hostile independent review of w17-userspace-bind
+// (PR #242). Verdict SOUND -- 0c/0M/0m/3n: the DSDT
+// Device(PCI0) hand-decodes honest (PNP0A03, no-ECAM _CRS,
+// _PRT absent), the pre-fix zero-pci_dev mechanism is
+// corroborated by two committed carriers (cfc_wr=0), the
+// ipi-before-due pick/consume is consistent with the
+// single-slot latch and pins no pinned order, the canonical
+// log chain + census tails + sha256 re-derive, the named
+// bounds hold, and the claimed 10 expected-reds are exactly
+// the lane-attributable drift set. Notes: N-1 merge END-admit
+// union dropped comment bytes (integrator-owned); N-2
+// CONFIG_ACPI=y is the arch def_bool, not the fragment; N-3
+// the held-ipi x4 trace is an uncommitted probe run. Review
+// doc kernel/logs/rev-w17-userspace-bind/
+// REVIEW-W17-USERSPACE-BIND.md; pin file
+// kernel/tests/r01a-host/src/r_rev_w17_userspace_bind.rs;
+// sidecar
+// kernel/logs/solo-integration/rev-w17-userspace-bind.cmd.txt.
+// Decl at END -- the successor_admits hatch. /* Re-aim
+// (rev-w17-userspace-bind): this lane's END decl */
+pub mod r_rev_w17_userspace_bind;
