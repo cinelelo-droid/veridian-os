@@ -1952,7 +1952,7 @@ unsafe fn read_cr3() -> u64 {
     value
 }
 
-/// W16 (pf-delivery): guest CR2 has no VMCS field — it lives in the
+/// W16 (pf-delivery): guest CR2 has no VMCS field -- it lives in the
 /// CPU register the host may clobber between an exit and the next
 /// entry. The run arm writes the stashed value inside the
 /// interrupts-off window immediately before `vmlaunch`/`vmresume`,
