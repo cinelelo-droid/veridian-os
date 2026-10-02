@@ -11558,6 +11558,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w14_userfault_thread7", /* Re-aim (corr-w14-userfault-thread7): corr pin mod admitted sorted */
         "r_corr_w14_virtio_blk_e2e", /* Re-aim (corr-w14-virtio-blk-e2e): corr pin mod admitted sorted */
         "r_corr_w14_virtio_msix", /* Re-aim (corr-w14-virtio-msix): corr pin mod admitted sorted */
+        "r_corr_w15_exception_delivery", /* Re-aim (corr-w15-exception-delivery): corr pin mod admitted sorted */
         "r_corr_w15_halt_wake", /* Re-aim (corr-w15-halt-wake): corr pin mod admitted sorted */
         "r_corr_w15_init_runs", /* Re-aim (corr-w15-init-runs): corr pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
@@ -12381,6 +12382,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w14-userfault-thread7 |", /* Re-aim (corr-w14-userfault-thread7): corr ledger row admitted sorted */
         "| corr-w14-virtio-blk-e2e |", /* Re-aim (corr-w14-virtio-blk-e2e): corr ledger row admitted sorted */
         "| corr-w14-virtio-msix |", /* Re-aim (corr-w14-virtio-msix): corr ledger row admitted sorted */
+        "| corr-w15-exception-delivery |", /* Re-aim (corr-w15-exception-delivery): corr ledger row admitted sorted */
         "| corr-w15-halt-wake |", /* Re-aim (corr-w15-halt-wake): corr ledger row admitted sorted */
         "| corr-w15-init-runs |", /* Re-aim (corr-w15-init-runs): corr ledger row admitted sorted */
         "| corr-w2-choreo-pool-headroom |", /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */
@@ -12778,6 +12780,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| w14-console-echo-rev |", /* Re-aim (rev-w14-console-echo): review ledger row admitted sorted */
         "| w14-userfault-thread7 |", /* Re-aim (w14-userfault-thread7): lane ledger row admitted sorted */
         "| w14-userfault-thread7-rev |", /* Re-aim (rev-w14-userfault-thread7): review ledger row admitted sorted */
+        "| w15-exception-delivery |", /* Re-aim (w15-exception-delivery): this lane's ledger row admitted sorted */ /* Re-aim (corr-w15-exception-delivery): pair moved to sorted position (F-W15ED-REV-6) */
+        "| w15-exception-delivery-rev |", /* Re-aim (rev-w15-exception-delivery): review ledger row admitted after the impl row (pair adjacency) */ /* Re-aim (corr-w15-exception-delivery): pair moved to sorted position (F-W15ED-REV-6) */
         "| w15-halt-wake |", /* Re-aim (w15-halt-wake): this lane's ledger row admitted sorted */
         "| w15-halt-wake-rev |", /* Re-aim (rev-w15-halt-wake): review ledger row admitted sorted */
         "| w15-init-runs |", /* Re-aim (w15-init-runs): this lane's ledger row admitted sorted */
@@ -12785,8 +12789,6 @@ pub fn successor_admits(label: &str) -> bool {
         "| w15-initramfs-console |", /* Re-aim (w15-initramfs-console): this lane's ledger row admitted sorted */
         "| w15-syscall-delivery |", /* Re-aim (w15-syscall-delivery): this lane's ledger row admitted sorted */
         "| w15-syscall-delivery-rev |", /* Re-aim (rev-w15-syscall-delivery): review ledger row admitted sorted */
-        "| w15-exception-delivery |", /* Re-aim (w15-exception-delivery): this lane's ledger row admitted sorted */
-        "| w15-exception-delivery-rev |", /* Re-aim (rev-w15-exception-delivery): review ledger row admitted after the impl row (pair adjacency -- the impl row itself was appended after `| w15-initramfs-console |`; F-W15ED-REV-6 names the sort) */
         "| w14-virtio-msix |", /* Re-aim (w14-virtio-msix): lane ledger row admitted sorted */
         "| w14-virtio-msix-rev |", /* Re-aim (rev-w14-virtio-msix): review ledger row admitted sorted */
         "| w14-virtio-blk-e2e |", /* Re-aim (w14-virtio-blk-e2e): lane ledger row admitted sorted */
@@ -17284,3 +17286,26 @@ pub mod r_w15_exception_delivery;
 // successor_admits hatch. /* Re-aim (rev-w15-exception-delivery):
 // this lane's END decl */
 pub mod r_rev_w15_exception_delivery;
+
+// corr-w15-exception-delivery: the corrective lane closing all six
+// F-W15ED-REV-* findings with zero edits to the rev pin file.
+// F-1 (m): `GpaMap` gains a `dropped` counter + `w4 gmem recs=
+// dropped=` census -- every push past `recs` capacity announces
+// (the frozen `recs: [GpaRec; 64]` literal stays, so the counted
+// arm is the compatible fix). F-2 (m): the upstream heal of the
+// committed merge-conflict markers in the fused base is disclosed
+// in the ADR, lane doc, and impl sidecar. F-3 (n): every bound
+// figure re-derived from the committed log (34,113 exits, the
+// 61,532-page fill of the 256 MiB plan) and the symbol
+// attributions scoped to offline resolutions. F-4 (n): the nine
+// `No irq handler for 0.48` deliveries named -- the W9 cadence's
+// direct-inject 0x30 door, counted as `w15 tick w9inj vec=0x30 n=`.
+// F-5 (n): the absolute claim qualified to `no ARMED producer
+// missed a delivery`. F-6 (n): the w15-exception-delivery ROWS
+// pair moved to sorted position before `| w15-halt-wake |`.
+// Corr doc docs/tracku/W15_CORR_EXCEPTION_DELIVERY.md; sidecar
+// kernel/logs/solo-integration/corr-w15-exception-delivery.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w15-exception-delivery):
+// this lane's END decl */
+pub mod r_corr_w15_exception_delivery;

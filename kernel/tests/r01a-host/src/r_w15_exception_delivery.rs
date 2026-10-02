@@ -216,7 +216,8 @@ mod tests {
 
     /// The binding fix run7's stub scan named: `GpaMap.recs` is 64
     /// slots and the zero legs push one record per ~4096-page window
-    /// commit, so for a 768 MiB guest the authored pushes (incl.
+    /// commit, so at the 256 MiB guest plan's 61,532-page zero fill
+    /// the authored pushes (incl.
     /// LAPIC_STUB_GPA) dropped silently -- `find` missed, `read`/`write`
     /// at the stub returned 0, and `mmio_sync` never ran. The authored
     /// records now go in before the zero legs, and the bound census

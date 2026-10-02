@@ -1,0 +1,184 @@
+TIMESTAMP: 2026-10-02 UTC
+RUNNER:    worktree lane /home/ubuntu/repos/veridian-os-w15exc-corr
+           (corr head branched off rev head ba327ff82; the rev
+           head was already merged into wave1/integration tip
+           52d048e41, so the fuse fast-forwards -- no merge
+           commit, no conflict resolution)
+BASE:      rev/w15-exception-delivery @ba327ff82 (=
+           feat/w15-exception-delivery + fuse + review doc +
+           6 defect pins), fused wave1/integration @52d048e41
+BRANCH:    corr/w15-exception-delivery (lane
+           corr-w15-exception-delivery)
+COMMITS:   (see git log corr/w15-exception-delivery)
+PR:        base wave1/integration, title
+           `corr-w15-exception-delivery: x6`
+VERDICT:   CLOSED -- all 6 findings of
+           rev-w15-exception-delivery
+           (docs/reviews/REVIEW_W15_EXCEPTION_DELIVERY.md,
+           REVISE 0c/0M/2m/4n) closed; all 6
+           `defect_*_w15ed_rev*` pins flip green with zero edits
+           to kernel/tests/r01a-host/src/r_rev_w15_exception_delivery.rs
+           and zero edits to the review doc's findings
+           (append-only corrective addendum). The milestone
+           itself verified SOUND: the LAPIC door is live
+           (lvtt=0x400ec svr=0x1ff, stub nz=7), five
+           TSC-deadline arms each fired + injected, run closes
+           at exits=34113 on the halt-48 bound.
+
+SCOPE
+ - vmm_smoke/src/linux_leg.rs (test-domain, zero kernel/src +
+   shared bytes):
+   * `GpaMap` gains `dropped: u64`; `push` gains the else arm
+     `self.dropped += 1;`; the `w4 gmem` commit site prints
+     `w4 gmem recs=<len> dropped=<n>` -- the silent-drop class
+     now counts itself (F-1). The frozen `recs: [GpaRec; 64]`
+     literal and `if self.len < self.recs.len()` guard stay
+     verbatim (the green pin `gmap_overflow_rederived`
+     requires them, so the named-const arm was unavailable --
+     counted arm chosen, same as the w14msix F-4 precedent).
+   * `w15_vec30_injects` counter increments only on a
+     committed `vm_inject_interrupt(vm_cptr, W9_IRQ_VECTOR)`
+     (the W9 cadence's direct-inject 0x30 door) and prints
+     `w15 tick w9inj vec=0x30 n=` at the halt-48 bound --
+     the delivery class `ioapic delivered` cannot see (F-4).
+ - kernel/tests/r01a-host/src/r_w15_exception_delivery.rs:
+   doc-comment literal only -- "768 MiB guest" -> the
+   256 MiB plan's 61,532-page zero fill (F-3).
+ - docs/adr/W15_EXCEPTION_DELIVERY.md: "33,856 exits" ->
+   34,113 committed tail with probe counts scoped
+   uncommitted; "768 MiB guest's ~150 K zero pages" -> the
+   256 MiB plan's 61,532-page fill (`zeros=604 (+119x2MiB)`
+   over `ram=0x10000000`); "~20 K PIO exits on
+   io_serial_in/io_serial_out" -> tens of thousands of PIO
+   exits on 0x3f8-0x3ff with the io_serial/serial_putc names
+   scoped to offline symbol resolutions; `pv_native_safe_halt`
+   flagged resolved-offline; `w10 inject vec=0xec ok=1` ->
+   the committed `exits=N` form; the 0.48 class named in the
+   tick-census paragraph; "not a model miss" -> "no ARMED
+   producer missed a delivery" with the unarmed door scoped;
+   fuse disclosure paragraph added (F-2/F-3/F-4/F-5).
+ - docs/tracku/W15_EXCEPTION_DELIVERY.md: same figure
+   corrections x3 sites; offline-resolution scoping; new
+   "Disclosures (corr-w15-exception-delivery)" section
+   carrying the F-2 heal + F-4 class naming.
+ - kernel/logs/solo-integration/w15-exception-delivery.cmd.txt:
+   figure corrections + scoping + inject form; Disclosures
+   block naming the committed-marker base + heal (F-2) and
+   the 0.48 door (F-4).
+ - TRACK-U-NATIVE-USERLAND.md: impl row "~150K-page zero fill
+   at m768" -> "61,532-page zero fill of the 256 MiB guest
+   plan", inject form -> committed form; rev row "quoted at
+   ~150K" -> "150K-class" (the banned literal is gone even
+   from the finding's own description); +1 END row
+   `| corr-w15-exception-delivery |` (615->616).
+ - docs/reviews/REVIEW_W15_EXCEPTION_DELIVERY.md: append-only
+   corrective addendum (findings byte-stable, six CLOSED rows
+   + Defect pins paragraph).
+ - kernel/tests/r01a-host/src/r_corr_w15_exception_delivery.rs
+   (new, 8 tests) + lib.rs x3 admits (sorted MODS insert
+   before `r_corr_w15_halt_wake`, sorted ROWS insert before
+   `| corr-w15-halt-wake |`, END decl) + the
+   w15-exception-delivery/-rev ROWS pair moved to sorted
+   position before `| w15-halt-wake |` (F-6).
+ - docs/tracku/W15_CORR_EXCEPTION_DELIVERY.md (lane doc).
+ - kernel/logs/solo-integration/corr-w15-exception-delivery.cmd.txt
+   (this file).
+
+FINDINGS CLOSED
+ - F-W15ED-REV-1 (m) -> defect_m_w15ed_rev1_gmap_drop_class_
+   armed GREEN: `dropped=` present via the census print;
+   `recs: [GpaRec; 64]` + the push guard preserved verbatim.
+ - F-W15ED-REV-2 (m) -> defect_m_w15ed_rev2_base_marker_heal_
+   disclosed GREEN: "conflict marker" + merge `ab436d34f`
+   named in ADR, lane doc, and impl sidecar.
+ - F-W15ED-REV-3 (n) -> defect_n_w15ed_rev3_bound_numbers_
+   rederived GREEN: zero hits for "~150 K"/"~150K"/
+   "768 MiB guest"/"33,856"/"~20 K PIO" across ADR/lane
+   doc/impl sidecar/impl pins/TRACKER.
+ - F-W15ED-REV-4 (n) -> defect_n_w15ed_rev4_unhandled_48_
+   named GREEN: "0.48" present in all three narrative
+   files + the `w15_vec30_injects` counter in the leg.
+ - F-W15ED-REV-5 (n) -> defect_n_w15ed_rev5_model_miss_
+   scoped GREEN: "not a model miss" absent from ADR +
+   impl sidecar; "no ARMED producer missed a delivery"
+   in both.
+ - F-W15ED-REV-6 (n) -> defect_n_w15ed_rev6_rows_admit_
+   sorted GREEN: lib.rs impl-row offset < `-rev` row <
+   `| w15-halt-wake |`.
+
+EXPECTED-RED (classified, not chased)
+ - r_rev_w15_exception_delivery::literals_rederived asserts
+   TRACK-U rows == 613 -- FROZEN rev pin; live is 616 at
+   this lane's tip (this corr row + successor rows fused
+   on top of the 613 base). Integrator-owned expected-red,
+   same class as every frozen census literal.
+ - r_w15_exception_delivery (impl) frozen census literals
+   (rows == 612 class) likewise drift on this +1 row --
+   same class.
+ - The ~430-class sibling census literals (row/loc/user
+   recounts, union-window literals, evidence_and_bookkeeping
+   row-literals) drift with this +1 row and the fused state
+   -- expected-red at the wave1 tip already; classified per
+   convention.
+ - r_rev_w15_syscall_delivery::defect_n_w15ir_rev4 (the
+   frozen whole-file `unwrap_or(0)` pin red at fusion per
+   the rev row's own F-1) -- pre-existing, not this lane.
+ - GitHub Actions billing gate: repo-wide CI outage (jobs
+   never start -- "recent account payments have failed");
+   local gates stand in, same as every wave1 lane.
+
+GATES
+ - serial host suite: `cd /tmp && RUST_MIN_STACK=16777216
+   R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-w15exc-corr
+   cargo test --manifest-path
+   /home/ubuntu/repos/veridian-os-w15exc-corr/kernel/tests/r01a-host/Cargo.toml
+   --lib -- --test-threads=1` (tail below).
+ - `bash tools/check-abi-freeze.sh` (tail below).
+ - `cargo test --lib --no-run` r01a-host: clean compile.
+ - `cargo check -p vmm_smoke --target x86_64-unknown-none`
+   (inside repo; nightly-2026-09-02): clean.
+ - `rustfmt +nightly-2026-09-02 --edition 2021` on
+   r_corr_w15_exception_delivery.rs: clean. linux_leg.rs is
+   hand-styled ~64-col -- hunks match, no whole-file reformat.
+ - US-ASCII asserted in corr_bookkeeping for the pin file,
+   corr doc, and review doc.
+
+RESULT
+ - serial suite (8708 tests): 8235 passed; 454 failed; 19
+   ignored; 85.23s. Failing tail = the frozen census-literal
+   class: every `evidence_and_bookkeeping`/`tracker_census`/
+   recount cell frozen at an earlier row count drifts on this
+   +1 row and the fused successors (~430-class norm at the tip
+   plus this lane's one row). Lane-scoped reds: only the two
+   frozen row-census cells of this lane itself
+   (`r_w15_exception_delivery::evidence_and_bookkeeping`
+   612->616, `r_rev_w15_exception_delivery::literals_rederived`
+   613->616) -- integrator-owned expected-red. Two sibling
+   w15-init-runs corr pins (`corr_rev1_crash_literals`,
+   `corr_rev4_rip_read`) were already red at the fused base
+   (identical needle counts in HEAD vs worktree -- that lane's
+   drift, not this lane's edits).
+ - abi-freeze: PASS (bound proof @ c6a079d557d3; frozen surface
+   identical).
+ - `cargo test --lib --no-run` + `cargo check -p vmm_smoke
+   --target x86_64-unknown-none`: clean.
+ - rustfmt +nightly-2026-09-02 --edition 2021 on
+   r_corr_w15_exception_delivery.rs: clean.
+
+DISCIPLINE KEPT
+ - r_rev_w15_exception_delivery.rs: ZERO bytes edited -- the
+   defect pins flipped green via real closure only.
+ - REVIEW_W15_EXCEPTION_DELIVERY.md findings: ZERO bytes
+   edited (append-only corrective addendum).
+ - kernel/src + shared/ + tools/: ZERO bytes (vmm_smoke is
+   test-domain).
+ - No defect/harness needle fabricated: green-pinned needles
+   (`recs: [GpaRec; 64]`, the push signature + guard, the
+   authored-push order, `w15_tick_census(...)` call site,
+   the census tail ordering, log census literals) all
+   preserved verbatim; the new census prints are additive.
+ - Frozen-green/defect-pin conflict resolved on the OR arm
+   that keeps frozen call sites verbatim (F-1 counted arm),
+   per the w14msix F-4 precedent.
+ - The pinned log stays untouched; corrected docs now quote
+   only re-derived or explicitly-scoped figures.
