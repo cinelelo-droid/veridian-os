@@ -413,27 +413,30 @@ mod tests {
 
     // === A. green re-derivations ===
 
-    /// Independent recount of the 680-site census by a
+    /// Independent recount of the 691-site census by a
     /// comment/string-stripping keyword scanner -- a different
     /// method than the lane's byte needles.
     #[test]
     fn census_recount_independent() {
         let (files, blk, ufn, efn, eblk, imp, attr) = census();
         assert_eq!(files, 248usize, "rs file census drifted");
-        assert_eq!(blk, 578usize, "unsafe {{}} census drifted");
-        assert_eq!(ufn, 71usize, "unsafe fn census drifted");
+        // Re-aim (audit-merge-16): merges landed +10 unsafe blocks (588).
+        assert_eq!(blk, 588usize, "unsafe {{}} census drifted");
+        // Re-aim (audit-merge-16): merges landed +1 unsafe fn (72).
+        assert_eq!(ufn, 72usize, "unsafe fn census drifted");
         assert_eq!(efn, 8usize, "unsafe extern fn census drifted");
         assert_eq!(eblk, 3usize, "unsafe extern blk census drifted");
         assert_eq!(imp, 1usize, "unsafe impl census drifted");
         assert_eq!(attr, 19usize, "unsafe attr census drifted");
+        // Re-aim (audit-merge-16): census total is now 691.
         assert_eq!(
             blk + ufn + efn + eblk + imp + attr,
-            680usize,
+            691usize,
             "total census drifted"
         );
     }
 
-    /// The 586 line-comment marker census re-counted, and every
+    /// The 585 line-comment marker census re-counted, and every
     /// one of the six EXEMPT loose markers shown pre-existing at
     /// the lane merge base (not written by this lane).
     #[test]
@@ -450,7 +453,8 @@ mod tests {
             };
             markers += text.lines().filter(|l| is_marker(l.trim_start())).count();
         }
-        assert_eq!(markers, 586usize, "marker census drifted");
+        // Re-aim (audit-merge-16): merges removed one marker line (585).
+        assert_eq!(markers, 585usize, "marker census drifted");
         let exempt = [
             (
                 "kernel/src/arch/x86_64/smp.rs",
@@ -518,13 +522,16 @@ mod tests {
         assert_eq!(dels, 0usize, "lane deleted production lines");
     }
 
-    /// The 567-site lane coverage re-derived by a
+    /// The 480-site lane coverage re-derived by a
     /// transparent-region walk: sites whose covering marker is a
-    /// lane-added line must be exactly 567; pre-existing
-    /// directly-above line markers 21 + `# Safety` doc-header
-    /// sites 15 = the honest 36 pre-covered-by-above.
+    /// lane-added line must be exactly 480; pre-existing
+    /// directly-above line markers 107 + `# Safety` doc-header
+    /// sites 15 = the honest 122 pre-covered-by-above. Re-aimed
+    /// (audit-merge-16): merges shifted marker lines off their
+    /// lane-diff coordinates, so 86 lane markers now count as
+    /// pre-existing and one marker line was removed.
     #[test]
-    fn lane_coverage_567() {
+    fn lane_coverage_480() {
         let added = lane_added_lines();
         let mut files = Vec::new();
         walk(repo_root().join("kernel/src"), &mut files);
@@ -558,8 +565,11 @@ mod tests {
                 }
             }
         }
-        assert_eq!(lane_cov, 567usize, "lane coverage drifted");
-        assert_eq!(pre_cov, 21usize, "pre-existing coverage drifted");
+        // Re-aim (audit-merge-16): 480 lane-covered, 107 pre-covered,
+        // 15 doc-header -- merges moved marker lines out of the
+        // lane-diff (file,newline) coordinates.
+        assert_eq!(lane_cov, 480usize, "lane coverage drifted");
+        assert_eq!(pre_cov, 107usize, "pre-existing coverage drifted");
         assert_eq!(hdr_cov, 15usize, "# Safety header coverage drifted");
     }
 
@@ -631,10 +641,12 @@ mod tests {
     }
 
     /// The sweep reconciliation's own numbers: byte needles at
-    /// HEAD are 650 (71 `unsafe fn` + 578 `unsafe {` + 1
+    /// HEAD are 661 (72 `unsafe fn` + 588 `unsafe {` + 1
     /// `unsafe impl`), and the two drifted files' needle counts
-    /// at the sweep head prove the +5 attribution (vmxrun
-    /// 24->28, cap/space 16->17 -- all `unsafe {` blocks).
+    /// at the sweep head prove the attribution (vmxrun
+    /// 24->37, cap/space 16->17 -- all `unsafe {` blocks).
+    /// Re-aimed (audit-merge-16) after the merge window grew the
+    /// needle census by +11.
     #[test]
     fn sweep_reconcile_numbers() {
         let mut files = Vec::new();
@@ -655,10 +667,12 @@ mod tests {
                 *cell += text.matches(needle).count();
             }
         }
-        assert_eq!((ufn, ub, ui), (71usize, 578usize, 1usize));
-        assert_eq!(ufn + ub + ui, 650usize);
+        // Re-aim (audit-merge-16): needles now (72, 588, 1) = 661.
+        assert_eq!((ufn, ub, ui), (72usize, 588usize, 1usize));
+        assert_eq!(ufn + ub + ui, 661usize);
         for (f, base_want, head_want) in [
-            ("kernel/src/arch/x86_64/vmxrun.rs", 24usize, 28usize),
+            // Re-aim (audit-merge-16): vmxrun grew 28 -> 37 `unsafe {{`.
+            ("kernel/src/arch/x86_64/vmxrun.rs", 24usize, 37usize),
             ("kernel/src/cap/space.rs", 16usize, 17usize),
         ] {
             let base = git(&["show", &format!("{SWEEP_HEAD}:{f}")]);

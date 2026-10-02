@@ -147,43 +147,43 @@ marker under the adjacency rule (corrected by corr-w16-unsafe-docs).
 | `kernel/src/serial.rs:408` | `unsafe {}` block | documented |
 | `kernel/src/serial.rs:414` | `unsafe {}` block | documented |
 | `kernel/src/serial.rs:421` | `unsafe {}` block | documented |
-| `kernel/src/vm.rs:1593` | `unsafe fn` | documented |
-| `kernel/src/vm.rs:1603` | `unsafe {}` block | documented |
-| `kernel/src/vm.rs:1631` | `unsafe {}` block | documented |
-| `kernel/src/vm.rs:1632` | `unsafe {}` block | documented |
-| `kernel/src/vm.rs:1638` | `unsafe {}` block | documented |
-| `kernel/src/vm.rs:1643` | `unsafe {}` block | documented |
-| `kernel/src/vm.rs:1644` | `unsafe {}` block | documented |
-| `kernel/src/vm.rs:1650` | `unsafe {}` block | documented |
-| `kernel/src/vm.rs:1657` | `unsafe {}` block | documented |
-| `kernel/src/vm.rs:1660` | `unsafe {}` block | documented |
-| `kernel/src/vm.rs:1664` | `unsafe {}` block | documented |
-| `kernel/src/vm.rs:1667` | `unsafe {}` block | documented |
-| `kernel/src/vm.rs:1674` | `unsafe {}` block | documented |
-| `kernel/src/vm.rs:1677` | `unsafe {}` block | documented |
-| `kernel/src/vm.rs:1685` | `unsafe {}` block | documented |
-| `kernel/src/vm.rs:1688` | `unsafe {}` block | documented |
-| `kernel/src/vm.rs:1727` | `unsafe {}` block | documented |
-| `kernel/src/vm.rs:1749` | `unsafe {}` block | documented |
-| `kernel/src/vm.rs:1760` | `unsafe fn` | documented |
-| `kernel/src/vm.rs:1761` | `unsafe {}` block | documented |
-| `kernel/src/vm.rs:1763` | `unsafe {}` block | documented |
-| `kernel/src/vm.rs:1802` | `unsafe fn` | documented |
-| `kernel/src/vm.rs:1803` | `unsafe {}` block | documented |
-| `kernel/src/vm.rs:1819` | `unsafe {}` block | documented |
-| `kernel/src/vm.rs:1882` | `unsafe {}` block | documented |
-| `kernel/src/vm.rs:2640` | `unsafe {}` block | DEFERRED -- `(*vm)`/`(*vcpu)` late-binding handle deref (backend state, irq injection, pending flags) -- the borrow/mutation protocol needs author knowledge |
-| `kernel/src/vm.rs:2650` | `unsafe {}` block | DEFERRED -- `(*vm)`/`(*vcpu)` late-binding handle deref (backend state, irq injection, pending flags) -- the borrow/mutation protocol needs author knowledge |
-| `kernel/src/vm.rs:2687` | `unsafe {}` block | DEFERRED -- `(*vm)`/`(*vcpu)` late-binding handle deref (backend state, irq injection, pending flags) -- the borrow/mutation protocol needs author knowledge |
-| `kernel/src/vm.rs:2688` | `unsafe {}` block | DEFERRED -- `(*vm)`/`(*vcpu)` late-binding handle deref (backend state, irq injection, pending flags) -- the borrow/mutation protocol needs author knowledge |
-| `kernel/src/vm.rs:2699` | `unsafe {}` block | DEFERRED -- `(*vm)`/`(*vcpu)` late-binding handle deref (backend state, irq injection, pending flags) -- the borrow/mutation protocol needs author knowledge |
-| `kernel/src/vm.rs:2700` | `unsafe {}` block | DEFERRED -- `(*vm)`/`(*vcpu)` late-binding handle deref (backend state, irq injection, pending flags) -- the borrow/mutation protocol needs author knowledge |
-| `kernel/src/vm.rs:2709` | `unsafe {}` block | documented |
-| `kernel/src/vm.rs:2745` | `unsafe {}` block | DEFERRED -- `(*vm)`/`(*vcpu)` late-binding handle deref (backend state, irq injection, pending flags) -- the borrow/mutation protocol needs author knowledge |
-| `kernel/src/vm.rs:3199` | `unsafe fn` | documented |
-| `kernel/src/vm.rs:3206` | `unsafe {}` block | documented |
-| `kernel/src/vm.rs:3342` | `unsafe fn` | documented |
-| `kernel/src/vm.rs:3349` | `unsafe {}` block | documented |
+| `kernel/src/vm.rs:1652` | `unsafe fn` | documented |
+| `kernel/src/vm.rs:1662` | `unsafe {}` block | documented |
+| `kernel/src/vm.rs:1690` | `unsafe {}` block | documented |
+| `kernel/src/vm.rs:1691` | `unsafe {}` block | documented |
+| `kernel/src/vm.rs:1697` | `unsafe {}` block | documented |
+| `kernel/src/vm.rs:1702` | `unsafe {}` block | documented |
+| `kernel/src/vm.rs:1703` | `unsafe {}` block | documented |
+| `kernel/src/vm.rs:1709` | `unsafe {}` block | documented |
+| `kernel/src/vm.rs:1716` | `unsafe {}` block | documented |
+| `kernel/src/vm.rs:1719` | `unsafe {}` block | documented |
+| `kernel/src/vm.rs:1723` | `unsafe {}` block | documented |
+| `kernel/src/vm.rs:1726` | `unsafe {}` block | documented |
+| `kernel/src/vm.rs:1733` | `unsafe {}` block | documented |
+| `kernel/src/vm.rs:1736` | `unsafe {}` block | documented |
+| `kernel/src/vm.rs:1744` | `unsafe {}` block | documented |
+| `kernel/src/vm.rs:1747` | `unsafe {}` block | documented |
+| `kernel/src/vm.rs:1786` | `unsafe {}` block | documented |
+| `kernel/src/vm.rs:1820` | `unsafe {}` block | documented |
+| `kernel/src/vm.rs:1831` | `unsafe fn` | documented |
+| `kernel/src/vm.rs:1832` | `unsafe {}` block | documented |
+| `kernel/src/vm.rs:1834` | `unsafe {}` block | documented |
+| `kernel/src/vm.rs:1873` | `unsafe fn` | documented |
+| `kernel/src/vm.rs:1874` | `unsafe {}` block | documented |
+| `kernel/src/vm.rs:1890` | `unsafe {}` block | documented |
+| `kernel/src/vm.rs:1953` | `unsafe {}` block | documented |
+| `kernel/src/vm.rs:2711` | `unsafe {}` block | DEFERRED -- `(*vm)`/`(*vcpu)` late-binding handle deref (backend state, irq injection, pending flags) -- the borrow/mutation protocol needs author knowledge |
+| `kernel/src/vm.rs:2721` | `unsafe {}` block | DEFERRED -- `(*vm)`/`(*vcpu)` late-binding handle deref (backend state, irq injection, pending flags) -- the borrow/mutation protocol needs author knowledge |
+| `kernel/src/vm.rs:2758` | `unsafe {}` block | DEFERRED -- `(*vm)`/`(*vcpu)` late-binding handle deref (backend state, irq injection, pending flags) -- the borrow/mutation protocol needs author knowledge |
+| `kernel/src/vm.rs:2759` | `unsafe {}` block | DEFERRED -- `(*vm)`/`(*vcpu)` late-binding handle deref (backend state, irq injection, pending flags) -- the borrow/mutation protocol needs author knowledge |
+| `kernel/src/vm.rs:2770` | `unsafe {}` block | DEFERRED -- `(*vm)`/`(*vcpu)` late-binding handle deref (backend state, irq injection, pending flags) -- the borrow/mutation protocol needs author knowledge |
+| `kernel/src/vm.rs:2771` | `unsafe {}` block | DEFERRED -- `(*vm)`/`(*vcpu)` late-binding handle deref (backend state, irq injection, pending flags) -- the borrow/mutation protocol needs author knowledge |
+| `kernel/src/vm.rs:2780` | `unsafe {}` block | documented |
+| `kernel/src/vm.rs:2816` | `unsafe {}` block | DEFERRED -- `(*vm)`/`(*vcpu)` late-binding handle deref (backend state, irq injection, pending flags) -- the borrow/mutation protocol needs author knowledge |
+| `kernel/src/vm.rs:3270` | `unsafe fn` | documented |
+| `kernel/src/vm.rs:3277` | `unsafe {}` block | documented |
+| `kernel/src/vm.rs:3413` | `unsafe fn` | documented |
+| `kernel/src/vm.rs:3420` | `unsafe {}` block | documented |
 | `kernel/src/arch/mod.rs:37` | `unsafe fn` | documented |
 | `kernel/src/arch/x86_64/bootstrap_deadline.rs:28` | `unsafe {}` block | documented |
 | `kernel/src/arch/x86_64/bootstrap_deadline.rs:40` | `unsafe {}` block | documented |
@@ -442,112 +442,112 @@ marker under the adjacency rule (corrected by corr-w16-unsafe-docs).
 | `kernel/src/arch/x86_64/vmx.rs:1352` | `unsafe {}` block | documented |
 | `kernel/src/arch/x86_64/vmx.rs:1366` | `unsafe {}` block | documented |
 | `kernel/src/arch/x86_64/vmx.rs:1464` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmx.rs:1544` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmx.rs:1547` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmx.rs:1569` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmx.rs:1599` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmx.rs:1609` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmx.rs:1643` | `#[unsafe(...)]` attr | documented |
-| `kernel/src/arch/x86_64/vmx.rs:1667` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmx.rs:1685` | `#[unsafe(...)]` attr | documented |
-| `kernel/src/arch/x86_64/vmx.rs:1686` | `unsafe extern "C" fn` | documented |
-| `kernel/src/arch/x86_64/vmx.rs:1754` | `#[unsafe(...)]` attr | documented |
-| `kernel/src/arch/x86_64/vmx.rs:1755` | `unsafe extern "C" fn` | documented |
-| `kernel/src/arch/x86_64/vmx.rs:1800` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmx.rs:1818` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmx.rs:1835` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmx.rs:1845` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmx.rs:1863` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmx.rs:1876` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmx.rs:1919` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmx.rs:1936` | `unsafe fn` | documented |
-| `kernel/src/arch/x86_64/vmx.rs:1941` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmx.rs:1951` | `unsafe fn` | documented |
-| `kernel/src/arch/x86_64/vmx.rs:1954` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmx.rs:1961` | `unsafe fn` | documented |
-| `kernel/src/arch/x86_64/vmx.rs:1964` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmx.rs:1971` | `unsafe fn` | documented |
-| `kernel/src/arch/x86_64/vmx.rs:1975` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmx.rs:1988` | `unsafe fn` | documented |
-| `kernel/src/arch/x86_64/vmx.rs:1990` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmx.rs:2002` | `unsafe fn` | documented |
-| `kernel/src/arch/x86_64/vmx.rs:2005` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmx.rs:2012` | `unsafe fn` | documented |
-| `kernel/src/arch/x86_64/vmx.rs:2014` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmx.rs:2020` | `unsafe fn` | documented |
-| `kernel/src/arch/x86_64/vmx.rs:2023` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmx.rs:2030` | `unsafe fn` | documented |
-| `kernel/src/arch/x86_64/vmx.rs:2033` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmx.rs:2040` | `unsafe fn` | documented |
+| `kernel/src/arch/x86_64/vmx.rs:1550` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmx.rs:1553` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmx.rs:1575` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmx.rs:1605` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmx.rs:1615` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmx.rs:1649` | `#[unsafe(...)]` attr | documented |
+| `kernel/src/arch/x86_64/vmx.rs:1673` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmx.rs:1691` | `#[unsafe(...)]` attr | documented |
+| `kernel/src/arch/x86_64/vmx.rs:1692` | `unsafe extern "C" fn` | documented |
+| `kernel/src/arch/x86_64/vmx.rs:1760` | `#[unsafe(...)]` attr | documented |
+| `kernel/src/arch/x86_64/vmx.rs:1761` | `unsafe extern "C" fn` | documented |
+| `kernel/src/arch/x86_64/vmx.rs:1806` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmx.rs:1824` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmx.rs:1841` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmx.rs:1851` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmx.rs:1869` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmx.rs:1882` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmx.rs:1925` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmx.rs:1942` | `unsafe fn` | documented |
+| `kernel/src/arch/x86_64/vmx.rs:1947` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmx.rs:1957` | `unsafe fn` | documented |
+| `kernel/src/arch/x86_64/vmx.rs:1960` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmx.rs:1967` | `unsafe fn` | documented |
+| `kernel/src/arch/x86_64/vmx.rs:1970` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmx.rs:1977` | `unsafe fn` | documented |
+| `kernel/src/arch/x86_64/vmx.rs:1981` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmx.rs:1994` | `unsafe fn` | documented |
+| `kernel/src/arch/x86_64/vmx.rs:1996` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmx.rs:2008` | `unsafe fn` | documented |
+| `kernel/src/arch/x86_64/vmx.rs:2011` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmx.rs:2018` | `unsafe fn` | documented |
+| `kernel/src/arch/x86_64/vmx.rs:2020` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmx.rs:2026` | `unsafe fn` | documented |
+| `kernel/src/arch/x86_64/vmx.rs:2029` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmx.rs:2049` | `unsafe fn` | documented |
 | `kernel/src/arch/x86_64/vmx.rs:2042` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmx.rs:2048` | `unsafe fn` | documented |
+| `kernel/src/arch/x86_64/vmx.rs:2059` | `unsafe fn` | documented |
 | `kernel/src/arch/x86_64/vmx.rs:2052` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmx.rs:2071` | `unsafe fn` | documented |
-| `kernel/src/arch/x86_64/vmx.rs:2074` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmx.rs:2086` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmx.rs:2093` | `unsafe fn` | documented |
-| `kernel/src/arch/x86_64/vmx.rs:2097` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmx.rs:2116` | `unsafe fn` | documented |
-| `kernel/src/arch/x86_64/vmx.rs:2120` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmx.rs:2139` | `unsafe fn` | documented |
-| `kernel/src/arch/x86_64/vmx.rs:2142` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmx.rs:2158` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmx.rs:2167` | `unsafe fn` | documented |
-| `kernel/src/arch/x86_64/vmx.rs:2174` | `unsafe fn` | documented |
-| `kernel/src/arch/x86_64/vmx.rs:2179` | `unsafe fn` | documented |
-| `kernel/src/arch/x86_64/vmx.rs:2183` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmx.rs:2205` | `unsafe fn` | documented |
-| `kernel/src/arch/x86_64/vmx.rs:2207` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmx.rs:2225` | `unsafe fn` | documented |
-| `kernel/src/arch/x86_64/vmx.rs:2227` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmx.rs:2288` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmx.rs:2383` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmx.rs:2067` | `unsafe fn` | documented |
+| `kernel/src/arch/x86_64/vmx.rs:2061` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmx.rs:2090` | `unsafe fn` | documented |
+| `kernel/src/arch/x86_64/vmx.rs:2071` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmx.rs:2105` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmx.rs:2112` | `unsafe fn` | documented |
+| `kernel/src/arch/x86_64/vmx.rs:2116` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmx.rs:2135` | `unsafe fn` | documented |
+| `kernel/src/arch/x86_64/vmx.rs:2139` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmx.rs:2158` | `unsafe fn` | documented |
+| `kernel/src/arch/x86_64/vmx.rs:2161` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmx.rs:2177` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmx.rs:2186` | `unsafe fn` | documented |
+| `kernel/src/arch/x86_64/vmx.rs:2193` | `unsafe fn` | documented |
+| `kernel/src/arch/x86_64/vmx.rs:2198` | `unsafe fn` | documented |
+| `kernel/src/arch/x86_64/vmx.rs:2202` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmx.rs:2224` | `unsafe fn` | documented |
+| `kernel/src/arch/x86_64/vmx.rs:2226` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmx.rs:2244` | `unsafe fn` | documented |
+| `kernel/src/arch/x86_64/vmx.rs:2246` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmx.rs:2307` | `unsafe {}` block | documented |
 | `kernel/src/arch/x86_64/vmx.rs:2402` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmx.rs:2424` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmx.rs:2426` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmx.rs:2428` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmx.rs:2450` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmx.rs:2452` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmx.rs:2456` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmx.rs:2458` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmx.rs:2485` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmx.rs:2530` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmx.rs:2580` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmx.rs:2600` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmx.rs:2613` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmx.rs:2421` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmx.rs:2443` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmx.rs:2445` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmx.rs:2447` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmx.rs:2469` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmx.rs:2471` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmx.rs:2475` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmx.rs:2477` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmx.rs:2504` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmx.rs:2549` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmx.rs:2599` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmx.rs:2619` | `unsafe {}` block | documented |
 | `kernel/src/arch/x86_64/vmx.rs:2632` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmx.rs:2647` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmx.rs:2651` | `unsafe {}` block | documented |
 | `kernel/src/arch/x86_64/vmx.rs:2666` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmx.rs:2683` | `#[unsafe(...)]` attr | documented |
-| `kernel/src/arch/x86_64/vmx.rs:2684` | `unsafe extern "C" fn` | documented |
+| `kernel/src/arch/x86_64/vmx.rs:2685` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmx.rs:2702` | `#[unsafe(...)]` attr | documented |
+| `kernel/src/arch/x86_64/vmx.rs:2703` | `unsafe extern "C" fn` | documented |
 | `kernel/src/arch/x86_64/vmxrun.rs:158` | `unsafe {}` block | DEFERRED -- `(*vm)`/`(*gmem)`/`(*vcpu)` late-binding handle deref or shared VM-state field write -- the borrow/mutation protocol needs author knowledge |
 | `kernel/src/arch/x86_64/vmxrun.rs:177` | `unsafe {}` block | DEFERRED -- `(*vm)`/`(*gmem)`/`(*vcpu)` late-binding handle deref or shared VM-state field write -- the borrow/mutation protocol needs author knowledge |
 | `kernel/src/arch/x86_64/vmxrun.rs:205` | `unsafe {}` block | DEFERRED -- `(*vm)`/`(*gmem)`/`(*vcpu)` late-binding handle deref or shared VM-state field write -- the borrow/mutation protocol needs author knowledge |
 | `kernel/src/arch/x86_64/vmxrun.rs:258` | `unsafe {}` block | DEFERRED -- `(*vm)`/`(*gmem)`/`(*vcpu)` late-binding handle deref or shared VM-state field write -- the borrow/mutation protocol needs author knowledge |
 | `kernel/src/arch/x86_64/vmxrun.rs:259` | `unsafe {}` block | DEFERRED -- `(*vm)`/`(*gmem)`/`(*vcpu)` late-binding handle deref or shared VM-state field write -- the borrow/mutation protocol needs author knowledge |
-| `kernel/src/arch/x86_64/vmxrun.rs:271` | `unsafe {}` block | DEFERRED -- `(*vm)`/`(*gmem)`/`(*vcpu)` late-binding handle deref or shared VM-state field write -- the borrow/mutation protocol needs author knowledge |
-| `kernel/src/arch/x86_64/vmxrun.rs:319` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmxrun.rs:350` | `unsafe {}` block | DEFERRED -- `(*vm)`/`(*gmem)`/`(*vcpu)` late-binding handle deref or shared VM-state field write -- the borrow/mutation protocol needs author knowledge |
-| `kernel/src/arch/x86_64/vmxrun.rs:376` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmxrun.rs:384` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmxrun.rs:392` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmxrun.rs:406` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmxrun.rs:415` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmxrun.rs:422` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmxrun.rs:499` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmxrun.rs:503` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmxrun.rs:278` | `unsafe {}` block | DEFERRED -- `(*vm)`/`(*gmem)`/`(*vcpu)` late-binding handle deref or shared VM-state field write -- the borrow/mutation protocol needs author knowledge |
+| `kernel/src/arch/x86_64/vmxrun.rs:382` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmxrun.rs:466` | `unsafe {}` block | DEFERRED -- `(*vm)`/`(*gmem)`/`(*vcpu)` late-binding handle deref or shared VM-state field write -- the borrow/mutation protocol needs author knowledge |
+| `kernel/src/arch/x86_64/vmxrun.rs:492` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmxrun.rs:500` | `unsafe {}` block | documented |
 | `kernel/src/arch/x86_64/vmxrun.rs:508` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmxrun.rs:523` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmxrun.rs:527` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmxrun.rs:535` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmxrun.rs:540` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmxrun.rs:553` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmxrun.rs:555` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmxrun.rs:557` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmxrun.rs:559` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmxrun.rs:561` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmxrun.rs:589` | `unsafe {}` block | documented |
-| `kernel/src/arch/x86_64/vmxrun.rs:604` | `unsafe {}` block | DEFERRED -- `(*vm)`/`(*gmem)`/`(*vcpu)` late-binding handle deref or shared VM-state field write -- the borrow/mutation protocol needs author knowledge |
+| `kernel/src/arch/x86_64/vmxrun.rs:546` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmxrun.rs:558` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmxrun.rs:568` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmxrun.rs:672` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmxrun.rs:676` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmxrun.rs:681` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmxrun.rs:696` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmxrun.rs:700` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmxrun.rs:708` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmxrun.rs:713` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmxrun.rs:726` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmxrun.rs:728` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmxrun.rs:730` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmxrun.rs:732` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmxrun.rs:734` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmxrun.rs:762` | `unsafe {}` block | documented |
+| `kernel/src/arch/x86_64/vmxrun.rs:777` | `unsafe {}` block | DEFERRED -- `(*vm)`/`(*gmem)`/`(*vcpu)` late-binding handle deref or shared VM-state field write -- the borrow/mutation protocol needs author knowledge |
 | `kernel/src/loader/elf.rs:167` | `unsafe {}` block | documented |
 | `kernel/src/loader/elf.rs:232` | `unsafe {}` block | documented |
 | `kernel/src/loader/elf.rs:234` | `unsafe {}` block | documented |
@@ -560,21 +560,21 @@ marker under the adjacency rule (corrected by corr-w16-unsafe-docs).
 | `kernel/src/loader/mod.rs:154` | `unsafe {}` block | documented |
 | `kernel/src/cap/space.rs:1747` | `unsafe {}` block | documented |
 | `kernel/src/cap/space.rs:2865` | `unsafe {}` block | documented |
-| `kernel/src/cap/space.rs:11348` | `unsafe {}` block | DEFERRED -- capability-space VCPU-handle interior mutability (`vcpu_ptr` latch derefs + `VcpuObject` methods) -- the handle provenance and pin/alias protocol need author knowledge |
-| `kernel/src/cap/space.rs:11349` | `unsafe {}` block | DEFERRED -- capability-space VCPU-handle interior mutability (`vcpu_ptr` latch derefs + `VcpuObject` methods) -- the handle provenance and pin/alias protocol need author knowledge |
-| `kernel/src/cap/space.rs:11372` | `unsafe {}` block | DEFERRED -- capability-space VCPU-handle interior mutability (`vcpu_ptr` latch derefs + `VcpuObject` methods) -- the handle provenance and pin/alias protocol need author knowledge |
-| `kernel/src/cap/space.rs:11384` | `unsafe {}` block | DEFERRED -- capability-space VCPU-handle interior mutability (`vcpu_ptr` latch derefs + `VcpuObject` methods) -- the handle provenance and pin/alias protocol need author knowledge |
-| `kernel/src/cap/space.rs:11506` | `unsafe {}` block | DEFERRED -- capability-space VCPU-handle interior mutability (`vcpu_ptr` latch derefs + `VcpuObject` methods) -- the handle provenance and pin/alias protocol need author knowledge |
-| `kernel/src/cap/space.rs:11507` | `unsafe {}` block | DEFERRED -- capability-space VCPU-handle interior mutability (`vcpu_ptr` latch derefs + `VcpuObject` methods) -- the handle provenance and pin/alias protocol need author knowledge |
+| `kernel/src/cap/space.rs:11352` | `unsafe {}` block | DEFERRED -- capability-space VCPU-handle interior mutability (`vcpu_ptr` latch derefs + `VcpuObject` methods) -- the handle provenance and pin/alias protocol need author knowledge |
+| `kernel/src/cap/space.rs:11353` | `unsafe {}` block | DEFERRED -- capability-space VCPU-handle interior mutability (`vcpu_ptr` latch derefs + `VcpuObject` methods) -- the handle provenance and pin/alias protocol need author knowledge |
+| `kernel/src/cap/space.rs:11376` | `unsafe {}` block | DEFERRED -- capability-space VCPU-handle interior mutability (`vcpu_ptr` latch derefs + `VcpuObject` methods) -- the handle provenance and pin/alias protocol need author knowledge |
+| `kernel/src/cap/space.rs:11388` | `unsafe {}` block | DEFERRED -- capability-space VCPU-handle interior mutability (`vcpu_ptr` latch derefs + `VcpuObject` methods) -- the handle provenance and pin/alias protocol need author knowledge |
+| `kernel/src/cap/space.rs:11510` | `unsafe {}` block | DEFERRED -- capability-space VCPU-handle interior mutability (`vcpu_ptr` latch derefs + `VcpuObject` methods) -- the handle provenance and pin/alias protocol need author knowledge |
 | `kernel/src/cap/space.rs:11511` | `unsafe {}` block | DEFERRED -- capability-space VCPU-handle interior mutability (`vcpu_ptr` latch derefs + `VcpuObject` methods) -- the handle provenance and pin/alias protocol need author knowledge |
-| `kernel/src/cap/space.rs:11545` | `unsafe {}` block | DEFERRED -- capability-space VCPU-handle interior mutability (`vcpu_ptr` latch derefs + `VcpuObject` methods) -- the handle provenance and pin/alias protocol need author knowledge |
-| `kernel/src/cap/space.rs:11584` | `unsafe {}` block | DEFERRED -- capability-space VCPU-handle interior mutability (`vcpu_ptr` latch derefs + `VcpuObject` methods) -- the handle provenance and pin/alias protocol need author knowledge |
-| `kernel/src/cap/space.rs:11585` | `unsafe {}` block | DEFERRED -- capability-space VCPU-handle interior mutability (`vcpu_ptr` latch derefs + `VcpuObject` methods) -- the handle provenance and pin/alias protocol need author knowledge |
-| `kernel/src/cap/space.rs:11592` | `unsafe {}` block | DEFERRED -- capability-space VCPU-handle interior mutability (`vcpu_ptr` latch derefs + `VcpuObject` methods) -- the handle provenance and pin/alias protocol need author knowledge |
-| `kernel/src/cap/space.rs:11630` | `unsafe {}` block | DEFERRED -- capability-space VCPU-handle interior mutability (`vcpu_ptr` latch derefs + `VcpuObject` methods) -- the handle provenance and pin/alias protocol need author knowledge |
-| `kernel/src/cap/space.rs:11631` | `unsafe {}` block | DEFERRED -- capability-space VCPU-handle interior mutability (`vcpu_ptr` latch derefs + `VcpuObject` methods) -- the handle provenance and pin/alias protocol need author knowledge |
-| `kernel/src/cap/space.rs:11638` | `unsafe {}` block | DEFERRED -- capability-space VCPU-handle interior mutability (`vcpu_ptr` latch derefs + `VcpuObject` methods) -- the handle provenance and pin/alias protocol need author knowledge |
-| `kernel/src/cap/space.rs:14183` | `unsafe {}` block | documented |
+| `kernel/src/cap/space.rs:11515` | `unsafe {}` block | DEFERRED -- capability-space VCPU-handle interior mutability (`vcpu_ptr` latch derefs + `VcpuObject` methods) -- the handle provenance and pin/alias protocol need author knowledge |
+| `kernel/src/cap/space.rs:11549` | `unsafe {}` block | DEFERRED -- capability-space VCPU-handle interior mutability (`vcpu_ptr` latch derefs + `VcpuObject` methods) -- the handle provenance and pin/alias protocol need author knowledge |
+| `kernel/src/cap/space.rs:11588` | `unsafe {}` block | DEFERRED -- capability-space VCPU-handle interior mutability (`vcpu_ptr` latch derefs + `VcpuObject` methods) -- the handle provenance and pin/alias protocol need author knowledge |
+| `kernel/src/cap/space.rs:11589` | `unsafe {}` block | DEFERRED -- capability-space VCPU-handle interior mutability (`vcpu_ptr` latch derefs + `VcpuObject` methods) -- the handle provenance and pin/alias protocol need author knowledge |
+| `kernel/src/cap/space.rs:11596` | `unsafe {}` block | DEFERRED -- capability-space VCPU-handle interior mutability (`vcpu_ptr` latch derefs + `VcpuObject` methods) -- the handle provenance and pin/alias protocol need author knowledge |
+| `kernel/src/cap/space.rs:11634` | `unsafe {}` block | DEFERRED -- capability-space VCPU-handle interior mutability (`vcpu_ptr` latch derefs + `VcpuObject` methods) -- the handle provenance and pin/alias protocol need author knowledge |
+| `kernel/src/cap/space.rs:11635` | `unsafe {}` block | DEFERRED -- capability-space VCPU-handle interior mutability (`vcpu_ptr` latch derefs + `VcpuObject` methods) -- the handle provenance and pin/alias protocol need author knowledge |
+| `kernel/src/cap/space.rs:11642` | `unsafe {}` block | DEFERRED -- capability-space VCPU-handle interior mutability (`vcpu_ptr` latch derefs + `VcpuObject` methods) -- the handle provenance and pin/alias protocol need author knowledge |
+| `kernel/src/cap/space.rs:14187` | `unsafe {}` block | documented |
 | `kernel/src/iommu/amd_vi.rs:248` | `unsafe {}` block | documented |
 | `kernel/src/iommu/amd_vi.rs:264` | `unsafe fn` | documented |
 | `kernel/src/iommu/amd_vi.rs:278` | `unsafe {}` block | documented |
