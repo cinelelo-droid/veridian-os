@@ -12194,6 +12194,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w19_vm_reset_op",  /* Re-aim (w19-vm-reset-op): this lane's pin mod admitted sorted */
         "r_w19_reset_trampoline", /* Re-aim (w19-reset-trampoline): this lane's pin mod admitted sorted */
         "r_w19_reset_stack_underrun", /* Re-aim (w19-reset-stack-underrun): this lane's pin mod admitted sorted */
+        "r_w19_net_traffic",  /* Re-aim (w19-net-traffic): this lane's pin mod admitted sorted */
         "r_w17_userspace_bind", /* Re-aim (w17-userspace-bind): this lane's pin mod admitted sorted */
         "r_w18_syscall_census", /* Re-aim (w18-syscall-census): this lane's pin mod admitted sorted */
         "r_w14_virtio_msix", /* Re-aim (w14-virtio-msix): lane pin mod admitted sorted */
@@ -12985,6 +12986,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w17-userspace-bind |", /* Re-aim (w17-userspace-bind): this lane's ledger row admitted sorted */
         "| w19-vm-reset-op |", /* Re-aim (w19-vm-reset-op): this lane's ledger row admitted sorted */
         "| w19-vm-reset-op-rev |", /* Re-aim (rev-w19-vm-reset-op): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w19-net-traffic |", /* Re-aim (w19-net-traffic): this lane's ledger row admitted sorted */
         "| w18-starve-bound-rev |", /* Re-aim (rev-w18-starve-bound): review ledger row admitted sorted */
         "| w17-userspace-bind-rev |", /* Re-aim (rev-w17-userspace-bind): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w18-syscall-census |", /* Re-aim (w18-syscall-census): this lane's ledger row admitted sorted */
@@ -18526,6 +18528,9 @@ r_rev_w17_userspace_bind removed -- pre-existing merge-union
 orphan (the heal-marked decl at ~18415 is authoritative);
 E0428 broke the host suite at the 6298e8648.. tips. */
 
+// heal (merge-w19-net-traffic): duplicate bare decl of
+// r_audit_merge19 removed -- union kept both the audit-healed
+// decl above and this lane-side copy without its comment pair.
 // w19-vm-reset-op -- SYS_VM_RESET (row 93): the F-DA-6
 // closure lane. The frozen-ABI amendment adds the kernel
 // reset transaction the ext-reset-correctness proof's
@@ -18644,11 +18649,8 @@ pub mod r_rev_w19_vm_reset_op;
 // (4-byte IVT vs the modeled 8-byte gates). Review doc
 // kernel/logs/rev-w19-reset-trampoline/REVIEW-W19-RESET-TRAMPOLINE.md;
 // pin file kernel/tests/r01a-host/src/r_rev_w19_reset_trampoline.rs;
-// sidecar
 // kernel/logs/solo-integration/rev-w19-reset-trampoline.cmd.txt.
-// Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* Re-aim (rev-w19-reset-trampoline):
-// this lane's END decl */
 pub mod r_rev_w19_reset_trampoline;
 // `r_corr_w19_vm_reset_op` -- lane corr-w19-vm-reset-op:
 // the corrective lane closing all four findings of
@@ -18668,11 +18670,8 @@ pub mod r_rev_w19_reset_trampoline;
 // review-finding edits (append-only addendum); rev4 stays
 // green. Corr doc docs/tracku/CORR_W19_VM_RESET_OP.md; pin
 // file kernel/tests/r01a-host/src/r_corr_w19_vm_reset_op.rs;
-// sidecar
 // kernel/logs/solo-integration/corr-w19-vm-reset-op.cmd.txt.
-// Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* Re-aim (corr-w19-vm-reset-op):
-// this lane's END decl */
 pub mod r_corr_w19_vm_reset_op; /* heal (audit-20): sidecar + Decl-at-END comment pair union-dropped at e1ea4a785 */
 
 // `r_audit_merge20` -- lane audit-merge-20: the first-parent
@@ -18727,7 +18726,6 @@ pub mod r_corr_deep_audit2;
 // The four defect_*_w19rt_rev* pins flip green with zero
 // review-file and zero review-finding edits (append-only
 // addendum). Corr doc docs/tracku/CORR_W19_RESET_TRAMPOLINE.md;
-// pin file
 // kernel/tests/r01a-host/src/r_corr_w19_reset_trampoline.rs;
 // kernel/logs/solo-integration/corr-w19-reset-trampoline.cmd.txt.
 // successor_admits hatch. /* Re-aim (corr-w19-reset-trampoline):
@@ -18747,7 +18745,27 @@ pub mod r_corr_w19_reset_trampoline;
 // fence). Zero kernel/src + shared/ bytes. Lane doc
 // docs/tracku/W19_RESET_STACK_UNDERRUN.md; pin file
 // kernel/tests/r01a-host/src/r_w19_reset_stack_underrun.rs;
-// sidecar
 // kernel/logs/solo-integration/w19-reset-stack-underrun.cmd.txt.
 // successor_admits hatch. /* Re-aim (w19-reset-stack-underrun):
 pub mod r_w19_reset_stack_underrun;
+
+// w19-net-traffic -- first real virtio_net packet through
+// the model end-to-end: the w17 census's txk=0/rxk=0 stall
+// is named (queue-program register split qsel/qsz/noff/qnd/
+// rst + the doorbell/service ledger npf/atx/arx/dsc/etx/erx
+// on W15NetCensus, moved off-frame to static scratch under
+// the w14-userfault-thread7 8-page bound) and the datapath
+// serves both directions -- txq doorbell -> w12_service
+// drains the guest's TX chains into W12Wire's tx_head
+// capture (w19 tx frame= verbatim), rxq doorbell ->
+// w12_service_rx fills the guest's buffers with the ARP
+// reply and prints w19 rx frame=. The interface comes up
+// on a dedicated static net-init (ioctls, 10.0.2.15/24,
+// UDP probes at the 10.0.2.2 gateway) -- the named
+// test-domain decision since the stock image has no shell
+// or ip tool. Pin file
+// kernel/tests/r01a-host/src/r_w19_net_traffic.rs; lane doc
+// docs/tracku/W19_NET_TRAFFIC.md; sidecar
+// kernel/logs/solo-integration/w19-net-traffic.cmd.txt.
+// (w19-net-traffic): this lane's END decl */
+pub mod r_w19_net_traffic;

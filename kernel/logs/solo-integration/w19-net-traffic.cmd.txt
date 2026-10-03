@@ -1,0 +1,164 @@
+TIMESTAMP: 2026-10-02 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-w19-net-traffic
+           (lane head branched off origin/wave1/integration tip
+           50da743d9)
+BASE:      wave1/integration
+BRANCH:    feat/w19-net-traffic (lane w19-net-traffic)
+COMMITS:   (see git log feat/w19-net-traffic)
+PR:        base wave1/integration, title
+           `w19-net-traffic: virtio_net datapath census + the
+           probe-wedge bound`
+VERDICT:   BOUND NAMED -- txk=0/rxk=0 is NOT a datapath defect:
+           the guest's virtio-pci probe wedges between
+           pci_enable_device and the first common-cfg io access
+           on the current tip, deterministically and
+           lane-independent. The interface-up question the brief
+           raised is moot -- the driver never binds, so no
+           netdev exists to bring up. The wedge is a post-w17
+           tree regression (integrator-owned): acb2fecc9 re-ran
+           on this box with this session's own buildroot payload
+           and reproduced w17's `io=57,113` verbatim, while the
+           tip runs io=0,0 across instrumented and
+           unmodified-leg carriers. The lane lands the datapath
+           instrumentation + guest-side diagnostic init the
+           traffic step needs, so the next carrier on a fixed
+           tree yields frames immediately.
+CARRIER:   tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+           --cpu host --smp 1 --memory 768 --release
+           --run-root <root> --log <root>/carrier.log
+           (nested VMX KVM-Intel, /dev/kvm; canonical log
+           kernel/logs/w19-net-traffic/
+           carrier-release.host-smp1-m768.log -- the
+           full-transcript run: cfg trace 256-deep, io 256,
+           queue-program field split live).
+
+EVIDENCE (each line the committed log carries verbatim)
+  * `w15net done: cfg=172,18 io=0,0 ... b0=0x1400 b1=0x0
+    cmd=0x1` -- all 18 cfg writes are enumeration: cap walks,
+    INTx-disable command writes, BAR probes, BAR0 io reassign
+    to 0x1400, and exactly one PCI_COMMAND=0x1 (io enable --
+    the mmio BARs never got a window, so MEM never sets).
+    After the third `virtio_pci_find_capability` chain walk
+    (the cfg_type@+3/bar@+4/offset@+8/length@+12 read pattern
+    is that function's fingerprint) the transcript ends: no
+    datapath io, no pci_set_master (cmd |= 0x4), no
+    pci_disable_device unwind (cmd=0) -- the cmd latch stays
+    0x1 forever.
+  * Guest's own view (net-init diag build): `enable=0` at
+    /sys/bus/pci/devices/0000:00:03.0, `driver=none`,
+    /sys/bus/virtio/devices EMPTY, /sys/class/net = lo only,
+    `/sys/bus/pci/drivers/virtio-pci` PRESENT (ndrv=31) --
+    the function is enumerated and the driver is registered;
+    the bind itself never completes.
+  * Bisection on this box, same bzImage + same stock
+    initramfs on both legs:
+      acb2fecc9 (w17-userspace-bind feat head):
+        io=57,113 dfeat=12 acc=4 st=13 fok=2 qpgm=105
+        vecw=30 -- the w17 negotiation reproduces verbatim,
+        plus the full teardown census
+        (halt_entries=8440 wake_deliveries=8191 inj=752).
+      4652a1706 (merge w18-syscall-census, pre-vm-reset-op):
+        io=0,0 -- already broken.
+      f4cf74778 (merge rev/w18-starve-bound; carries the
+        full 155-byte PCI0 DSDT): io=0,0 -- still broken,
+        exonerating the DSDT-empty-scope as the cause.
+      5087c9bb0 (feat/w17-clean-reboot merge commit): its
+        tree carries a pre-w17 7-byte empty-scope DSDT_AML
+        (branch ancestry predates the w17 merge -- the
+        mainline restored the full table at 29173d78c and
+        keeps it). Breaks EARLIER than the tip shape:
+        cfc_wr=0 -- the guest wedges inside enumeration
+        itself. A distinct pre-w17 failure mode; does NOT
+        arbitrate the clean-reboot pair for the tip bug.
+      tip 50da743d9 (unmodified leg, lane edits stashed):
+        io=0,0 -- identical, lane edits exonerated.
+    Regression window: (acb2fecc9 .. f4cf74778] -- the only
+    leg-mechanism commits inside are the w17-clean-reboot
+    pair (e23461e68 reset doors + commit machinery + probe
+    wedge fix; bb1a49ad4 drain-kernel-parks-on-reset-commit)
+    plus merge unions and additive census lanes. Mechanism
+    class: the wedge is between two synchronous probe steps
+    with no teardown, on a guest that still finishes to a
+    shell -- a context that slept and never woke (delivery/
+    timer starvation on the post-clean-reboot path) fits all
+    observations; the guest-side context hang inside
+    pci_request_regions/map_capability is the same shape.
+    A second signature co-occurs: no mmio BAR is ever
+    assigned (zero `bar3 committed` lines vs 3 on the good
+    run) -- the resource-assignment phase never completes
+    either, consistent with the same starvation class.
+  * The w17-starve machinery itself is exonerated of the
+    stall shape: `serr=0 scq=0 nrst=0` and the run rides to
+    the QEMU timeout rather than the starve bound.
+
+WHAT THE LANE BUILT (all merged-side deliverables)
+  * `W15NetCensus` field split: qsel/qsz/noff/qnd/rst now
+    count their own registers ahead of the qpgm/isr range
+    folds; datapath ledger npf/atx/arx/dsc/etx/erx/txhd/rxhd;
+    b0/b1/cmd latches printed at teardown (BAR base + command
+    word at census time). Trace budgets tr_cfg 40->256,
+    tr_io 192->256 (blk/rng keep their own caps).
+  * `W12Wire::tx_head` 64-byte head capture per guest TX
+    chain; `w19 tx frame=`/`w19 rx frame=` bounded prints;
+    `w19 bell q=0|1 gpa=` doorbell prints; rxq doorbell arms
+    `W12Wire::rx_armed` (the scripted wire's RX frame waits
+    for a real rxq kick before feeding).
+  * `static mut W15_CEN` + addr_of_mut scratch -- the merged
+    legs' locals tipped the domain's 8-page stack
+    (#PF-EMERG, first carrier attempt).
+  * `tools/linux-guest/src/net-init.c` +
+    `tools/linux-guest/pack-net-initramfs.sh` -- static C
+    /init + newc-cpio packer: the brief's named test-domain
+    decision for "interface up without ip/ifconfig"
+    (SIOCGIFINDEX -> SIOCSIFADDR 10.0.2.15/24 ->
+    SIOCSIFFLAGS|IFF_UP -> 3x sendto 10.0.2.2:9 -> arp dump
+    -> park) PLUS the sysfs/klogctl diagnostic sweep that
+    produced the guest-side evidence above. Emits the dev/
+    sys/proc/tmp dirs the mounts need.
+  * Payload finding pinned: committed
+    `kernel/payloads/linux/` is Alpine 6.6.14 (virtio_net
+    never probes under it); the w17 evidence's 7.1.13 image
+    is the `tools/linux-guest` buildroot recipe -- rebuilt
+    this session (~25min), pair staged at
+    target/linux-guest/{bzImage,initramfs.cpio}.
+
+NAMED BOUNDS (verbatim, for the integrator)
+  1. The brief's goal (txk>=1 or rxk>=1) is UNREACHABLE on
+     this tip: the guest driver never binds, so no virtqueue
+     is ever programmed. The bound is a pre-merge tree
+     regression, not a datapath gap: bisection puts it in
+     (acb2fecc9 .. f4cf74778], with the w17-clean-reboot leg
+     changes the only mechanism-class commits inside.
+  2. `W15_SCRIPT` never types: `queue_staged` is gated on
+     `uart_rx.rdai_armed()` + an unmasked UART ioapic RTE,
+     and the arm never fires in ANY run (scq=0 e2e) -- the
+     scripted interface-up path is dead on arrival on this
+     leg regardless of payload.
+  3. On a fixed tree the traffic path should close on the
+     first carrier: the census names qen/dok/fok/qpgm per
+     pass, the doorbells count per queue, and the scripted
+     wire's ARP reply is staged to answer the guest's
+     who-has -- nothing else in the datapath was observed
+     missing.
+  4. kernel/tests/r01a-host/src/lib.rs at base carried two
+     duplicate bare `pub mod` decls (r_w18_syscall_census,
+     r_rev_w17_userspace_bind) from the audit-19 heal union
+     at 4652a1706 that broke `--lib` compilation; healed
+     in-lane (integrator-owned drift repair, named).
+  5. The blk function wedges identically (cfg=173,18
+     io=0,0, bell=0 in the same canonical log): the stall
+     is whole-probe-pipeline, not net-specific -- the fix
+     lane should read the wedge as a guest-context
+     starvation, not a virtio_net defect.
+
+GATES
+  * `bash tools/check-abi-freeze.sh` -- PASS expected (no
+    kernel/src byte touched; syscall ABI untouched).
+  * `cargo check -p vmm_smoke --target x86_64-unknown-none`
+    -- PASS.
+  * rustfmt -- own files only (production hand-wrap ~64col
+    preserved).
+  * serial suite r01a-host -- r_w19_net_traffic 6/6 after
+    canonical log lands; the lane's own reds are the
+    bookkeeping class only.
+  * US-ASCII -- all new files clean.
