@@ -1,0 +1,17 @@
+TIMESTAMP: 2026-10-02T21:42Z
+RUNNER: qemu-system-x86_64 -accel kvm -cpu host -m 768M -smp 1 -serial file:carrier16.log -no-reboot -no-shutdown -drive format=raw,file=fat:rw:/tmp/w19sb-run/esp -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/w19sb-run/ovmf/OVMF_VARS-w3lgr2.fd -display none  (ext-reset trigger initramfs staged in esp/EFI/veridian/initramfs.tar)
+BASE: origin/wave1/integration
+BRANCH: feat/w19-second-boot
+PR: base wave1/integration
+VERDICT: FIX -- boot 2 AND boot 3 each run the full first-boot milestone: banner -> decompressed kernel -> e820/earlycon -> userspace init -> SysRq-C panic -> triple -> reset commit. Tail `w19sb done: resets=2 stage=userspace exits=25003 scrubs=0`.
+CARRIER: kernel/logs/w19-second-boot/carrier-release.host-smp1-m768.log (sha256 7a0b9432f665b39cf66b1f9f0d8e2523164797e9c5053de13c20c36da27c7210)
+SCOPE: vmm_smoke/src/linux_leg.rs + init/src/loader.rs + kernel/tests/r01a-host (pins) + docs/tracku + TRACK-U + lib.rs + .gitignore + kernel/logs. Zero kernel/src + shared bytes. Zero ABI drift.
+ROOT CAUSE: dirty member + dirty RAM -- SYS_VM_RESET preserves all guest RAM by contract while silicon's warm reset re-POSTs it. Two member-resident mutations boot 1 left behind: (1) `startup_32+0xfd` `ltr ax` (0f 00 d8) #GPs on the in-image TSS descriptor boot 1's own LTR marked busy; (2) `startup_32+0x264` `retfq` to CS=0x10 -- the kernel's lgdt pseudo-descriptor self-relocates (`add [rax+2], rax` at +0x253, not idempotent), boot 2 recomputes 0xAD9070+0xAD9060=0x15B20D0 and the descriptor fetch lands on member-image bytes (P=1 sys-type 0xd). One class: member-resident bytes the guest rewrote persist across the door and boot 2's early code re-reads them as file bytes.
+FIX: at commit time, after SYS_VM_RESET commits and before re-entry: (1) `w19sb_rambo` memsets init's own six zero-cover spans (`con::zero_runs(&plan)`) through the W11_GVA_BASE flat window -- the RAM re-POST; (2) `w19sb_snap_restore` writes a pre-entry flat-window snapshot (5 grant-band 2 MiB frames at W11_SNAP_VA, member pages 1..) back over the member -- page 0 stays (cptr-unresolvable hole). `w19sb_ltr_scrub` kept as defense-in-depth (never fires: scrubs=0).
+GATES: cargo build -p vmm_smoke --target x86_64-unknown-none --release PASS; r01a-host suite + abi-freeze reported in the PR body.
+EXPECTED-RED (integrator-owned, not chased):
+- TRACK-U `| ` census pins baked at 625 rows read 669 (+44 lanes incl. this row): r_w1_dma_unmap_tcg, r_w5_sharedframe_*, r_w6_*, r_w7_*, r_w8_sparse_init_null, r_w9_* and siblings -- documented drift class.
+- kernel/src + init/src LoC recounts drifted by merged lanes (163407 vs 161421, init loader 4960 vs 4949 incl. this lane's +11): r_wave4_corr, r_wave5_corr, r_w8_dma_bind_widen, r_wave_a_c6, r_w16_unsafe_docs.
+- Frozen review-pin literals stale on base tip (pre-existing, not this lane's diff): r_rev_w14_virtio_blk_e2e (`w14_cen.bell += 1` moved to :7943), r_rev_w17_clean_reboot (`w17r_payload_armed` absent on base), r_w17_cfg_decode_garbage (`VCPU_REG_RDX, 0).is_err()` absent on base), rev_w17_inject_starvation/r_rev_w18_starve_bound bookkeeping.
+- `production byte touched: vmm_smoke/src/linux_leg.rs` rev pins -- this lane's sanctioned impl bytes.
+- HEALED in-lane: duplicate `pub mod r_rev_w17_userspace_bind;` at lib.rs:18505 dropped (E0428 -- base tip did not compile; audit-19 heal already holds the canonical decl at :18415).

@@ -2102,9 +2102,14 @@ const DOMAIN_STACK_PAGES: u64 = 4;
 /// w13 canonical run -- thread 7's ring-3 write landed ~3.0 KiB
 /// below the 4-page floor (0x7ffffffeb430 < 0x7ffffffec000).
 /// 8 pages (32 KiB) bounds it; every other driver domain keeps 4.
+/// w19-second-boot: the reset-commit restage calls the staging
+/// closure from inside the exit loop -- the run frame + commit arm
+/// chain overflowed 8 pages by ~0x440 (ring-3 write at
+/// 0x7ffffffe7bc0 < the 0x7ffffffe8000 floor on the w19sb run).
+/// 12 pages (48 KiB) bounds the deeper commit-path chain.
 fn domain_stack_pages(spec: &DriverDomainSpec) -> u64 {
     if spec.elf_name == "vmm_smoke.elf" {
-        8
+        12
     } else {
         DOMAIN_STACK_PAGES
     }
@@ -2494,9 +2499,15 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // re-measured demand on the built union ELF: 93 (84
         // PT_LOAD + 8 stack + DDENV); the wider band 3888..3989
         // still contains it, inside fence headroom (3989..4096).
+        // Re-aim (w19-second-boot): the ltr-scrub + stage-ledger
+        // probes grew the ELF two more PT_LOAD pages and the
+        // commit-path stack chain to 12 pages -- re-measured
+        // demand on the built ELF: 107 (94 PT_LOAD + 12 stack +
+        // DDENV); the band 3888..3996 contains it, inside the same
+        // fence headroom (3996..4096).
         stage_span: SlotSpan {
             base: 3888,
-            limit: 3989, // Re-aim (merge-feat-w15-init-runs): wider band contains union ELF demand (halt-wake 101 > init-runs 90), inside fence 3989..4096
+            limit: 3996, // Re-aim (w19-second-boot): band contains grown ELF demand (107 > merge 101), inside fence 3996..4096
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,

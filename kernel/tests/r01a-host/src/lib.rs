@@ -12187,6 +12187,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w18_starve_bound", /* Re-aim (w18-starve-bound): this lane's pin mod admitted sorted */
         "r_w19_vm_reset_op",  /* Re-aim (w19-vm-reset-op): this lane's pin mod admitted sorted */
         "r_w19_reset_trampoline", /* Re-aim (w19-reset-trampoline): this lane's pin mod admitted sorted */
+        "r_w19_second_boot", /* Re-aim (w19-second-boot): this lane's pin mod admitted sorted */
         "r_w17_userspace_bind", /* Re-aim (w17-userspace-bind): this lane's pin mod admitted sorted */
         "r_w18_syscall_census", /* Re-aim (w18-syscall-census): this lane's pin mod admitted sorted */
         "r_w14_virtio_msix", /* Re-aim (w14-virtio-msix): lane pin mod admitted sorted */
@@ -12969,6 +12970,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w17-inject-starvation-rev |", /* Re-aim (rev-w17-inject-starvation): review ledger row admitted sorted */
         "| w18-starve-bound |", /* Re-aim (w18-starve-bound): this lane's ledger row admitted sorted */
         "| w19-reset-trampoline |", /* Re-aim (w19-reset-trampoline): this lane's ledger row admitted sorted */
+        "| w19-second-boot |", /* Re-aim (w19-second-boot): this lane's ledger row admitted sorted */
         "| w17-userspace-bind |", /* Re-aim (w17-userspace-bind): this lane's ledger row admitted sorted */
         "| w19-vm-reset-op |", /* Re-aim (w19-vm-reset-op): this lane's ledger row admitted sorted */
         "| w18-starve-bound-rev |", /* Re-aim (rev-w18-starve-bound): review ledger row admitted sorted */
@@ -18500,7 +18502,11 @@ pub mod r_rev_w18_syscall_census;
 // kernel/logs/solo-integration/audit-merge-19.cmd.txt.
 // successor_admits hatch. /* Re-aim (audit-merge-19):
 pub mod r_audit_merge19;
-pub mod r_rev_w17_userspace_bind;
+// heal (w19-second-boot): duplicate decl dropped -- the audit-19
+// heal already restored this mod at its canonical position
+// (18415, inside the rev-w17-userspace-bind block); this second
+// copy was re-emitted by a later END-decl union and broke the
+// lib build (E0428) on wave1/integration tip.
 // w19-vm-reset-op -- SYS_VM_RESET (row 93): the F-DA-6
 // closure lane. The frozen-ABI amendment adds the kernel
 // reset transaction the ext-reset-correctness proof's
@@ -18571,3 +18577,9 @@ pub mod r_corr_w18_syscall_census;
 // kernel/logs/solo-integration/w19-reset-trampoline.cmd.txt.
 // (w19-reset-trampoline): this lane's END decl */
 pub mod r_w19_reset_trampoline;
+
+/* Re-aim (w19-second-boot): this lane's pin mod admitted at END --
+// docs/tracku/W19_SECOND_BOOT.md; sidecar
+// kernel/logs/solo-integration/w19-second-boot.cmd.txt.
+// (w19-second-boot): this lane's END decl */
+pub mod r_w19_second_boot;
