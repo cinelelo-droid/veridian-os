@@ -326,6 +326,24 @@ deferral is named in the `w19_gate_state` comment block.
   `r_rev_w9_*`; `| w22-*` < `| w23-second-pass |` < `| w3-*`).
 - No marker leaks; impl authored surfaces are US-ASCII clean.
 - Impl pins 5/5 consistent with committed evidence.
+- **Residual-failure classification**: paired `--lib` run --
+  base `c4f32a103` 9061p/543f/19i vs this tip 9068p/547f/19i.
+  Head-only reds are exactly this lane's four
+  `defect_{m_w23sp_rev1,n_w23sp_rev2,n_w23sp_rev3,
+  n_w23sp_rev4}` expected-red pins; comm -23 empty (zero base
+  reds healed, zero sibling churn). Diff in
+  `kernel/logs/rev-w23-second-pass/suite-failed-diff.txt`.
+
+## Evidence
+
+- `kernel/logs/rev-w23-second-pass/evidence-slices.log` --
+  verbatim needle slices with line numbers + log sha256s.
+- `kernel/logs/rev-w23-second-pass/suite-failed-diff.txt` --
+  the paired FAILED-name diff.
+- Review pin file:
+  `kernel/tests/r01a-host/src/r_rev_w23_second_pass.rs`.
+- Review sidecar:
+  `kernel/logs/solo-integration/rev-w23-second-pass.cmd.txt`.
 
 ## Succession
 

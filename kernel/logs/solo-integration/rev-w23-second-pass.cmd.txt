@@ -117,7 +117,13 @@ GATES (at reviewed tip, base = c4f32a103)
    by design.
  - full serial suite (paired base-vs-head FAILED-name diff,
    post-commit): head reds minus base reds = the 4 defect_*
-   pins only (see tail below for the verbatim counts).
+   pins only. Verbatim counts: base @c4f32a103 9061 passed /
+   543 failed / 19 ignored (9623); head 9068 passed /
+   547 failed / 19 ignored (9634) -- +7 green re-derivation
+   pins land, +4 defect_* reds land, zero sibling churn
+   (comm -13 of the two FAILED-name sets is exactly
+   defect_{m_w23sp_rev1,n_w23sp_rev2,n_w23sp_rev3,
+   n_w23sp_rev4}; comm -23 empty).
  - bash tools/check-abi-freeze.sh -> PASS.
  - cargo check -p vmm_smoke --target x86_64-unknown-none ->
    clean (read-only scope; no vmm_smoke bytes authored).
