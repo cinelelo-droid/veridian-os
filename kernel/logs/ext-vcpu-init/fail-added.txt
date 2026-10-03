@@ -6,3 +6,4 @@ r_rev_w16_nohz_broadcast::tests::zero_production_bytes
 r_rev_w16_unsafe_docs::tests::bookkeeping
 r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
 r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+r_rev_w22_blk_persist::tests::zero_unowned_production_bytes

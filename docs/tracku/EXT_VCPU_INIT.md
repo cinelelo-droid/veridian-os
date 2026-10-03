@@ -1,7 +1,7 @@
 # ext-vcpu-init -- target delivery contract
 
 Assigned base: 9c098e0c1981b9cde0919d279a9e9fc1861169a7. Final paired base:
-9de1617fdd2fed522836dc0d705aa2013d2d0b71. Branch: feat/ext-vcpu-init.
+85793c662a2de00947925406bf3ab908493a5070. Branch: feat/ext-vcpu-init.
 
 The approved row 94 SYS_VM_VCPU_INIT is additive to row 93. Its register map,
 authority, refusal codes, BSP policy, WaitSipi fence and SIPI-release phase are
@@ -37,9 +37,9 @@ ASCII evidence sha256 is
 51178d208a4dd0f1837c39a82593de36f0693a90f762643b39611d8794219261. The
 runner-recorded raw hash and the mechanical transliteration receipt are in
 hashes.txt; the cited ext-smp lines are unchanged.
-The final base advance added two review lanes; production and carrier sources
-were byte-identical. The paired full suite was repeated: base 9035 passed /
-523 failed / 19 ignored; head 9034 passed / 531 failed / 19 ignored.
+The final base advances added three review lanes; production and carrier
+sources were byte-identical. The paired full suite was repeated: base 9043
+passed / 529 failed / 19 ignored; head 9041 passed / 538 failed / 19 ignored.
 
 The legacy r_ext_smp_ipi F-SMP-1 test remains red because its frozen harness
 invokes the decoder but never invokes a reset transition on its System state.
@@ -49,8 +49,10 @@ unchanged fixed-state assertions, and passes. Other residuals are the shared
 shadow contract (old external broadcast candidates remain VM-owned), no AMD
 runtime carrier, and the named AP frontier. SVM source and feature compilation
 cover its delivery-surface reset. Evidence and paired attribution are under
-kernel/logs/ext-vcpu-init/; no healed failures and eight added failures are
-frozen zero-production review predicates rejecting this authorized lane.
+kernel/logs/ext-vcpu-init/; no healed failures and nine added failures are
+frozen review scope predicates rejecting this authorized lane. The final
+addition is r_rev_w22_blk_persist::tests::zero_unowned_production_bytes,
+which rejects any kernel/shared/VMM bytes in its HEAD-to-integration range.
 Clippy stops at the same shared sched_gate redundant-comparison error on the
 paired base and head; both logs are retained. Kernel checks, freeze, new pins
 and scoped formatting pass.

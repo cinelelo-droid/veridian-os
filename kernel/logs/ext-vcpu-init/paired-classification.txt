@@ -1,5 +1,5 @@
-BASE 9de1617fdd2fed522836dc0d705aa2013d2d0b71: 523 failures
-HEAD 31ca278a4 + final pin/evidence: 531 failures
+BASE 85793c662a2de00947925406bf3ab908493a5070: 529 failures
+HEAD c7c6f3ce2 + final pin/evidence: 538 failures
 ADDED	r_rev_w15_blk_mount::tests::zero_production_bytes	authorized production-scope lane; frozen zero-production review predicate
 ADDED	r_rev_w15_exception_delivery::tests::zero_production_bytes_rederived	authorized production-scope lane; frozen zero-production review predicate
 ADDED	r_rev_w15_init_runs::tests::zero_production_bytes_rederived	authorized production-scope lane; frozen zero-production review predicate
@@ -8,6 +8,7 @@ ADDED	r_rev_w16_nohz_broadcast::tests::zero_production_bytes	authorized producti
 ADDED	r_rev_w16_unsafe_docs::tests::bookkeeping	authorized lane doc; frozen review bans docs/tracku changes
 ADDED	r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes	authorized production-scope lane; frozen zero-production review predicate
 ADDED	r_rev_w21_blk_write::tests::zero_unowned_production_bytes	authorized production-scope lane; frozen zero-production review predicate
+ADDED	r_rev_w22_blk_persist::tests::zero_unowned_production_bytes	authorized production-scope lane; frozen zero-production review predicate
 SHARED	r26_2::tests::driver_domains_table_pairs_disjoint_source_pin	failed on paired base and head; prior assertion file unchanged
 SHARED	r26_8::tests::driver_domains_table_pairs_disjoint_source_pin	failed on paired base and head; prior assertion file unchanged
 SHARED	r29_5::tests::driver_domains_windows_in_bounds_and_disjoint	failed on paired base and head; prior assertion file unchanged
@@ -296,6 +297,12 @@ SHARED	r_rev_w1_dma_unmap_tcg::tests::review_evidence_and_bookkeeping	failed on 
 SHARED	r_rev_w1_linux_guest_kvm::tests::evidence_and_bookkeeping	failed on paired base and head; prior assertion file unchanged
 SHARED	r_rev_w1_vmx_exec_kvm::tests::evidence_and_bookkeeping	failed on paired base and head; prior assertion file unchanged
 SHARED	r_rev_w21_efer_door::tests::production_scope_exactly_three_files	failed on paired base and head; prior assertion file unchanged
+SHARED	r_rev_w22_blk_persist::tests::defect_m_w22bp_rev1_tracku_b2_census	failed on paired base and head; prior assertion file unchanged
+SHARED	r_rev_w22_blk_persist::tests::defect_m_w22bp_rev2_noirq_boot1_storm	failed on paired base and head; prior assertion file unchanged
+SHARED	r_rev_w22_blk_persist::tests::defect_n_w22bp_rev3_scope_undocumented_diffs	failed on paired base and head; prior assertion file unchanged
+SHARED	r_rev_w22_blk_persist::tests::defect_n_w22bp_rev4_sibling_reams_unmarked	failed on paired base and head; prior assertion file unchanged
+SHARED	r_rev_w22_blk_persist::tests::defect_n_w22bp_rev5_b2_svcerr_elided	failed on paired base and head; prior assertion file unchanged
+SHARED	r_rev_w22_blk_persist::tests::defect_n_w22bp_rev6_sidecar_runroot_mismatch	failed on paired base and head; prior assertion file unchanged
 SHARED	r_rev_w22_second_boot_bound::tests::defect_m_w22sbb_rev1_carrier_record_pairs_log	failed on paired base and head; prior assertion file unchanged
 SHARED	r_rev_w22_second_boot_bound::tests::defect_m_w22sbb_rev2_push_dead_binds_push_site	failed on paired base and head; prior assertion file unchanged
 SHARED	r_rev_w22_second_boot_bound::tests::defect_n_w22sbb_rev3_exit_census_is_exits	failed on paired base and head; prior assertion file unchanged

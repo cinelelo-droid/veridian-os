@@ -14,8 +14,8 @@ d144ffc6ca2a4b310d0b2cb74cc92e3ccedd7e381e27647acf447aed1e8bdedc  kernel/logs/ex
 973c3a770941cfb1f8f532ea4d6365c5de7612fde1ae23026f9d3e594dd45e7c  kernel/logs/ext-vcpu-init/reset-preservation.log
 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  kernel/logs/ext-vcpu-init/rustfmt-new.log
 f53d847c5681183461ca80719813d88e61fb0d7fa8ee47eb310f49958d42f3a2  kernel/logs/ext-vcpu-init/rustfmt-scoped.log
-2f7985799e2eadc129793bf14a5ff20aa763f40aef1749172f1912e57c86156c  kernel/logs/ext-vcpu-init/suite-base.log
-4feff0bdba6a1b8cb59d1d9a23786fcdd4368c361b11570009eb3164c61747f4  kernel/logs/ext-vcpu-init/suite-head.log
+519d78a69485da549ea441ed0d22e62e36956bfb551aa6067b4ce3a93fc32afb  kernel/logs/ext-vcpu-init/suite-base.log
+011574acbc2d63986ac0fa480274d585bb32c5b7630b98ae83e7595a30ce66f2  kernel/logs/ext-vcpu-init/suite-head.log
 4a477d03409673ef8a682375ffa8ffccdcd959edda3a392a776963caf95f8292  kernel/src/vm.rs
 a113e1d0bd0d80348857edb9b4a81ea8b60a05e2a3c62b424aeca3ab38b27b41  kernel/src/cap/space.rs
 80b16d311077905762ec790ea9ad6413be48e7ae5a44bf8d884d632b623c13b4  kernel/src/arch/x86_64/vmxrun.rs

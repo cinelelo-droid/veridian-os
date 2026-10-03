@@ -5,3 +5,6 @@ eac14cfd4b8f18afd332debe508a09e7e15a8db2e554dd2d23bbc2c13d1424a9  kernel/logs/ex
 5cb1e23368233a396c7ef763b253d76d3f9bee290f9e72e0721a18dd18b0458b  kernel/logs/ext-vcpu-init/clippy.log
 65d242bb66f7737b5baeb833b2e1c2a7ebd30da95be0f8297c4828dc6d4ac3a3  kernel/logs/ext-vcpu-init/suite-base.log
 0a14390627cbe42e1aeaf7c457f7aee9d297d7d76acb4954c0f3391084215a09  kernel/logs/ext-vcpu-init/suite-head.log
+normalization_source_head c7c6f3ce2 timestamp 2026-10-03T14:56:44Z
+31918ac2e3c0a2bacb476ae11475015ba73789af50168cb7def1da7dcfbc8b25  kernel/logs/ext-vcpu-init/suite-base.log
+3aa624a55f22c2da5021d848744589c229d9951d7e49149d7697641f1cc61397  kernel/logs/ext-vcpu-init/suite-head.log
