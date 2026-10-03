@@ -344,6 +344,8 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/w20-net-traffic/**/*.log
 # rev-w20-net-traffic review evidence dir is the lane evidence.
 !kernel/logs/rev-w20-net-traffic/**/*.log
+# rev-w20-shell-interact review evidence dir is the lane evidence.
+!kernel/logs/rev-w20-shell-interact/**/*.log
 # rev-w19-net-traffic review-run logs are the lane evidence.
 !kernel/logs/rev-w19-net-traffic/**/*.log
 # rev-w19-rng-bind hostile-review evidence dir is the lane evidence.

@@ -12024,6 +12024,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w19_reset_trampoline", /* Re-aim (rev-w19-reset-trampoline): review pin mod admitted sorted */
         "r_rev_w19_net_traffic", /* Re-aim (rev-w19-net-traffic): review pin mod admitted sorted */
         "r_rev_w20_net_traffic", /* Re-aim (rev-w20-net-traffic): review pin mod admitted sorted */
+        "r_rev_w20_shell_interact", /* Re-aim (rev-w20-shell-interact): review pin mod admitted sorted */
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
         "r_s1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_s_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -13035,6 +13036,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w2-vcpu-sregs-72 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         /* this lane's ledger row admitted sorted */
         "| w20-shell-interact |", /* Re-aim (w20-shell-interact): this lane's ledger row admitted sorted */
+        "| w20-shell-interact-rev |", /* Re-aim (rev-w20-shell-interact): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w3-sharedframe-2mib |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         /* Re-aim (w3-sharedframe-2mib): lane ledger row admitted sorted */
         "| w3-sharedframe-dma-bind |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
@@ -19104,3 +19106,30 @@ pub mod r_w20_shell_interact;
 // kernel/logs/solo-integration/corr-w20-net-traffic.cmd.txt.
 // successor_admits hatch. /* (corr-w20-net-traffic):
 pub mod r_corr_w20_net_traffic;
+
+// `r_rev_w20_shell_interact` -- lane rev-w20-shell-interact:
+// the hostile independent review of `feat/w20-shell-interact`
+// (PR #277, merged `94ccdf77c` over first parent `a8da8c34c`;
+// read-only on production + lane files). Verdict **REVISE --
+// 0c/0M/2m/3n**: the console-open-gap bound re-derives in
+// full -- comm=0x6873 "sh" is a genuine guest-memory task
+// decode, `armed=0` is the measured IER.RDAI latch, `scq=0
+// script=0/52` staged-undrained, zero post-`pfprobe continued`
+// [guest] lines, earlycon alive through 9.42s. Findings:
+// uwr tracer coverage overclaim (off!=0 gate + saturated 48
+// cap; post-5568 THR emission continued) (F-W20SI-REV-1, m);
+// /dev/kmsg "sharpest single datum" inverted under loglevel=3
+// (F-W20SI-REV-2, m); uncommitted-run citations (run-3 exits
+// 6397/6480 vs committed 6398/6482; run-2 rngprobe
+// never-reached vs w19 committed pfprobe @247798)
+// (F-W20SI-REV-3, n); sidecar +7 gained is branch-head-
+// accurate, tip-literal +5 (F-W20SI-REV-4, n); citation
+// precision cluster (vec=/v= line, post-boot THR, printk
+// bytes, rtc window) (F-W20SI-REV-5, n). Review doc
+// kernel/logs/rev-w20-shell-interact/REVIEW-W20-SHELL-
+// INTERACT.md; pin file
+// kernel/tests/r01a-host/src/r_rev_w20_shell_interact.rs;
+// sidecar kernel/logs/solo-integration/rev-w20-shell-
+// interact.cmd.txt. /* Re-aim (rev-w20-shell-interact):
+// this lane's END decl */
+pub mod r_rev_w20_shell_interact;
