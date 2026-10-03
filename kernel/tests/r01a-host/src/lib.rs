@@ -12250,6 +12250,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w21_console_open",   /* Re-aim (w21-console-open): this lane's pin mod admitted sorted */
         "r_w22_blk_persist", /* Re-aim (w22-blk-persist): this lane's pin mod admitted sorted */
         "r_w22_second_boot_bound", /* Re-aim (w22-second-boot-bound): this lane's pin mod admitted sorted */
+        "r_w23_second_pass", /* Re-aim (w23-second-pass): this lane's pin mod admitted sorted */
 
         "r_w2_choreo_pool_headroom", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         /* Re-aim (w2-choreo-pool-headroom): lane pin mod admitted sorted */
@@ -13094,6 +13095,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w22-second-boot-bound |", /* Re-aim (w22-second-boot-bound): this lane's ledger row admitted sorted */
 
         "| w22-second-boot-bound-rev |", /* Re-aim (rev-w22-second-boot-bound): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w23-second-pass |", /* Re-aim (w23-second-pass): this lane's ledger row admitted sorted */
 
         "| w3-sharedframe-2mib |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         /* Re-aim (w3-sharedframe-2mib): lane ledger row admitted sorted */
@@ -19736,4 +19738,23 @@ pub mod r_rev_w22_blk_persist;
 // successor_admits hatch. /* Re-aim
 // (corr-w22-second-boot-bound): this lane's END decl */
 pub mod r_corr_w22_second_boot_bound;
+
+// `r_w23_second_pass` -- lane w23-second-pass: e2e root-cause +
+// close of the w22-named second-boot successor bound. The named
+// retfq #GP at member+0x264 is falsified as a divergent pass and
+// root-caused to the gdt64 pseudo-descriptor double-apply on
+// member bytes the 5-frame snapshot cover could not reach --
+// closed by the merged 8-frame cover (W19SB_SNAP_FRAMES=8).
+// The bound this lane's own run exposed and closed: `reboot=t`'s
+// BOOT_TRIPLE door (idt_invalidate + int3 at
+// 0xffffffff812d0590) reflects vec-3 into an empty guest IDT
+// forever under `w19_deliver_verdict`'s LMA fast path; the
+// reflect is now gated on vec's gate resolving, so a dead gate
+// falls to the shared delivery cascade -> W19Dlvry::Triple ->
+// the w17r reset door. Lane doc docs/tracku/W23_SECOND_PASS.md;
+// sidecar kernel/logs/solo-integration/w23-second-pass.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w23-second-pass):
+// this lane's END decl */
+pub mod r_w23_second_pass;
 
