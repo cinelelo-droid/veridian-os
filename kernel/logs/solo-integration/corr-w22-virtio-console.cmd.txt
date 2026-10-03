@@ -64,13 +64,22 @@ EXPECTED-RED (merge-introduced, sanctioned):
     Census field values, teardown needles, and the census
     shape all still re-derive inside that test; only the
     literal count drifts. Sanctioned log-verbatim drift.
+  r_rev_w16_unsafe_docs::tests::bookkeeping
+    -- integrator-owned merge-sweep: asserts git diff
+    merge-base..HEAD touches zero docs/tracku/ bytes for the
+    frozen w16 rev lane; every corr lane's mandated corr doc
+    trips it (same class recorded by corr-w21-console-open
+    and corr-w21-arp-resolve sidecars).
 
 GATES:
-  host suite: see SUITE-TAIL + kernel/logs/corr-w22-virtio-console/{base,head}-failed.log
-  corr pin module: 5/5 ok (r_corr_w22_virtio_console)
-  rev pin module: 11/12 ok -- the one red is the sanctioned
-    252_531 line-count pin (see EXPECTED-RED); all 3
-    defect_*_w22vc_rev* pins GREEN
+  host suite (post-commit, tree at 56cbbc95b):
+    9041 passed / 522 failed / 19 ignored
+    paired vs base 9de1617fd (9035/523):
+      comm -23 (resolved): exactly the 3 defect_*_w22vc_rev*
+        pins this lane closes
+      comm -13 (new): the 2 sanctioned reds above, zero other
+    corr pin module: 5/5 ok; rev module: 11/12 ok (the
+    sanctioned line-count red is the only red there)
   abi-freeze: `bash tools/check-abi-freeze.sh` PASS
     (amendment-backed drift 2 rows/1 marker; provenance
     walk empty; frozen surface identical)
@@ -84,4 +93,8 @@ PAIRED-DIFF: base=9de1617fd vs head=<this branch> r01a-host
   kernel/logs/corr-w22-virtio-console/{base,head}-failed.log;
   classification in suite-failed-diff.txt.
 
-SUITE-TAIL: CORR-SUITE-TAIL-PENDING
+SUITE-TAIL: test result: FAILED. 9041 passed; 522 failed;
+  19 ignored; finished in 23.51s -- the 522 are the
+  long-standing lane reds MINUS the 3 defect pins this lane
+  flips, PLUS the 2 sanctioned reds above (paired diff in
+  kernel/logs/corr-w22-virtio-console/suite-failed-diff.txt).
