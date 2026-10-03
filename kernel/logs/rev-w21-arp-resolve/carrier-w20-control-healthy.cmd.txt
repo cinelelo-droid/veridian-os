@@ -1,0 +1,27 @@
+LANE:     rev-w21-arp-resolve -- INDEPENDENT CONTROL re-run
+TIMESTAMP: 2026-10-03T11:58Z (this box, fresh boot ~11:22 UTC)
+WORKTREE: /tmp/w20-control @ 6e2ace3c5 (feat/w20-net-traffic tip,
+          the exact code that produced w20's committed-good log)
+PAYLOAD:  buildroot linux 7.1.13 bzImage built on this box +
+          w20 net-init persona initramfs packed in-worktree
+COMMAND:  tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+          --cpu host --smp 1 --memory 768 --release
+          --run-root /tmp/w20ctl-run --log /tmp/w20ctl-run.log
+FEATURES: r02b-i1-logical-topology,pci-program,iommu-program-
+          confirm,hypervisor (mode-default carrier triple)
+QEMU:     qemu-system-x86_64 -accel kvm -cpu host -m 768M -smp 1
+          -serial stdio -no-reboot -no-shutdown -drive fat:esp
+          + OVMF 4M pflash
+HOST:     /dev/kvm present, kvm_intel nested=Y, fresh box
+OUTCOME:  HEALTHY -- all three probes reached DRIVER/DRIVER_OK:
+          `io wr off=20 n=1 v=0x3` x3 (:39900/:40570/:41267),
+          `w19 diag virtio0/1/2 status=0x0000000f` (:47497/48852/
+          50206). Run stopped during the w19 dmesg phase after all
+          probe needles were captured (terminate signal, not a
+          guest failure). sha256 e27017bd22f64bd98d1c28fbdb15424
+          9b1d8ef14c77d033e5b4c65fd2d962417 -- 59,968 lines.
+PURPOSE:  decisive code-vs-environment discriminator for the
+          impl lane's add_status(DRIVER) wedge: identical
+          code+payload wedged on the impl box (6 lane runs +
+          base + their control) and is healthy here -- the
+          stall is host-state, not code.

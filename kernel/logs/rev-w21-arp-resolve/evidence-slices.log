@@ -1,0 +1,80 @@
+# rev-w21-arp-resolve evidence slices -- verbatim greps over the committed carrier log
+# log: kernel/logs/w21-arp-resolve/carrier-release.host-smp1-m768.log
+ef5d57263718d7f4e032bf6728f982f7a4ee69d2cd92ca36b8e81e7466c8dc85  kernel/logs/w21-arp-resolve/carrier-release.host-smp1-m768.log
+233218 kernel/logs/w21-arp-resolve/carrier-release.host-smp1-m768.log
+
+== per-function status io trace: reset wr 0x0 / rd 0x0 / ACK wr 0x1 / rd 0x1 (all three fns) ==
+30514:[vmm_smoke] w17 blk io wr off=20 n=1 v=0x0
+30528:[vmm_smoke] w17 blk io rd off=20 n=1 v=0x0
+30542:[vmm_smoke] w17 blk io rd off=20 n=1 v=0x0
+30556:[vmm_smoke] w17 blk io wr off=20 n=1 v=0x1
+31307:[vmm_smoke] w15 io wr off=20 n=1 v=0x0
+31321:[vmm_smoke] w15 io rd off=20 n=1 v=0x0
+31335:[vmm_smoke] w15 io rd off=20 n=1 v=0x0
+31349:[vmm_smoke] w15 io wr off=20 n=1 v=0x1
+32003:[vmm_smoke] w17 rng io wr off=20 n=1 v=0x0
+32017:[vmm_smoke] w17 rng io rd off=20 n=1 v=0x0
+32031:[vmm_smoke] w17 rng io rd off=20 n=1 v=0x0
+32045:[vmm_smoke] w17 rng io wr off=20 n=1 v=0x1
+35802:[vmm_smoke] w17 blk io rd off=20 n=1 v=0x1
+37080:[vmm_smoke] w15 io rd off=20 n=1 v=0x1
+38358:[vmm_smoke] w17 rng io rd off=20 n=1 v=0x1
+
+== v=0x3 DRIVER writes to off=20: ZERO ==
+0
+
+== w19 diag status=0x00000001 x3 ==
+37013:[guest] veridian-ldd guest: w19 diag virtio0 status=0x00000001
+38291:[guest] veridian-ldd guest: w19 diag virtio1 status=0x00000001
+39569:[guest] veridian-ldd guest: w19 diag virtio2 status=0x00000001
+
+== ifindex bound exhaustion ==
+188111:[guest] veridian-ldd guest: w19 netinit fail ifindex tries=600
+
+== w15net census: dok=0 ledger all zero ==
+160466:[vmm_smoke] w15net done: cfg=171,25 io=3,2 dfeat=0 acc=0 st=5 dok=0 fok=0 qpgm=0 qen=0 vecw=0 isr=0 dcfg=0 qsel=0 qsz=0 noff=0 qnd=0 rst=0 npf=0 atx=0 arx=0 dsc=0 etx=0 erx=0 txk=0 rxk=0 rxp=0 txc=0 txb=0 arm=0 rxf=0 rxb=0 used=0 irq=0 held=0 msd=0 serr=0 scq=0 b0=0x1400 b1=0x10000000 cmd=0x7 nrst=0 asol=0 arep=0 ies=0 ier=0 pdr=0
+233204:[vmm_smoke] w15net done: cfg=171,25 io=3,2 dfeat=0 acc=0 st=5 dok=0 fok=0 qpgm=0 qen=0 vecw=0 isr=0 dcfg=0 qsel=0 qsz=0 noff=0 qnd=0 rst=0 npf=0 atx=0 arx=0 dsc=0 etx=0 erx=0 txk=0 rxk=0 rxp=0 txc=0 txb=0 arm=0 rxf=0 rxb=0 used=0 irq=0 held=0 msd=0 serr=0 scq=0 b0=0x1400 b1=0x10000000 cmd=0x7 nrst=0 asol=0 arep=0 ies=0 ier=0 pdr=0
+
+== REACHABLE / w21 ping marks: ZERO ==
+0
+
+== guest halt + clean teardown ==
+160462:[vmm_smoke] w4 guest halt after exits=28532
+233218:[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+== guest alive through the window (w8 msr w0x6e0 write count) ==
+18218
+
+####################################################################
+# independent re-run on this host (fresh box, /dev/kvm nested=Y)
+# control: feat/w20-net-traffic@6e2ace3c5 + w20 net-init persona
+# lane:    fused rev worktree + w21 net-init persona
+####################################################################
+e27017bd22f64bd98d1c28fbdb154249b1d8ef14c77d033e5b4c65fd2d962417  carrier-w20-control-healthy.log
+b5bcbf9284613264b7c57231ad42014c1aec3c0fd301788e7895c690639faed9  carrier-lane-healthy.log
+59968 carrier-w20-control-healthy.log
+321450 carrier-lane-healthy.log
+
+== CONTROL: v=0x3 DRIVER writes arrive (x3), status=0x0000000f x3 ==
+39900:[vmm_smoke] w17 rng io wr off=20 n=1 v=0x3
+40570:[vmm_smoke] w17 blk io wr off=20 n=1 v=0x3
+41267:[vmm_smoke] w15 io wr off=20 n=1 v=0x3
+47497:[guest] veridian-ldd guest: w19 diag virtio0 status=0x0000000f
+48852:[guest] veridian-ldd guest: w19 diag virtio1 status=0x0000000f
+50206:[guest] veridian-ldd guest: w19 diag virtio2 status=0x0000000f
+
+== LANE: solicitation observed -> reply staged (one-for-one) ==
+216280:[vmm_smoke] w21 arp sol sha=0x20x760x650x720x690x64 spa=0xa0x00x20xf
+216281:[vmm_smoke] w21 arp ans staged
+
+== LANE: guest-side marks (serial-interleave garbled, verbatim) ==
+245220:[guest] verridia n-ldad guedst: dw21 a rp R1EACHA0BLE .flags0=0x2.
+249549:[guest] :ve ridi|an-ld<d gu6est: >w21 [ping  tx n =1 rc =48  errno9=0
+250936:[guest] v.eridi5an-l3dd gu7est:8 w21 0ping5 rx n]=1 t tl=64P lenC=68
+256833:[guest] vberidiran-lidd gudest:g w21 eping  rx nw=3 titl=64n lend=68
+
+== LANE: final w15net census -- asol=1 arep=1 ies=4 ier=4 pdr=0 dok=1 ==
+321435:[vmm_smoke] w15net done: cfg=211,28 io=32,50 dfeat=12 acc=4 st=15 dok=1 fok=2 qpgm=18 qen=2 vecw=6 isr=0 dcfg=7 qsel=14 qsz=4 noff=2 qnd=0 rst=0 npf=2 atx=54626 arx=11 dsc=21 etx=0 erx=0 txk=1 rxk=1 rxp=5 txc=16 txb=1181 arm=1 rxf=5 rxb=370 used=21 irq=20 held=0 msd=20 serr=0 scq=186 b0=0x1400 b1=0x10000000 cmd=0x407 nrst=0 asol=1 arep=1 ies=4 ier=4 pdr=0
+
+== LANE: clean teardown ==
+321450:[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT

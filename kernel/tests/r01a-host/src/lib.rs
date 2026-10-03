@@ -12032,6 +12032,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w20_net_traffic", /* Re-aim (rev-w20-net-traffic): review pin mod admitted sorted */
         "r_rev_w20_pdptr_shadow", /* Re-aim (rev-w20-pdptr-shadow): review pin mod admitted sorted */
         "r_rev_w20_shell_interact", /* Re-aim (rev-w20-shell-interact): review pin mod admitted sorted */
+        "r_rev_w21_arp_resolve", /* Re-aim (rev-w21-arp-resolve): review pin mod admitted sorted */
         "r_rev_w21_blk_write", /* Re-aim (rev-w21-blk-write): review pin mod admitted sorted */
         "r_rev_w21_console_open", /* Re-aim (rev-w21-console-open): review pin mod admitted sorted */
         "r_rev_w21_efer_door", /* Re-aim (rev-w21-efer-door): review pin mod admitted sorted */
@@ -13045,6 +13046,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w21-efer-door |", /* Re-aim (w21-efer-door): this lane's ledger row admitted sorted */
         "| w21-efer-door-rev |", /* Re-aim (rev-w21-efer-door): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w21-arp-resolve |", /* Re-aim (w21-arp-resolve): this lane's ledger row admitted sorted */
+        "| w21-arp-resolve-rev |", /* Re-aim (rev-w21-arp-resolve): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w18-starve-bound-rev |", /* Re-aim (rev-w18-starve-bound): review ledger row admitted sorted */
         "| w17-userspace-bind-rev |", /* Re-aim (rev-w17-userspace-bind): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w18-syscall-census |", /* Re-aim (w18-syscall-census): this lane's ledger row admitted sorted */
@@ -19494,3 +19496,30 @@ pub mod r_corr_w21_console_open;
 // successor_admits hatch. /* Re-aim (w21-arp-resolve):
 // this lane's END decl */
 pub mod r_w21_arp_resolve;
+
+
+// `r_rev_w21_arp_resolve` -- lane rev-w21-arp-resolve: the
+// hostile independent review of feat/w21-arp-resolve (PR #292;
+// head fa43217be over merge-base 90844a1de). Verdict REVISE --
+// 0c/0M/1m/2n: mechanism SOUND (solicitation-gated staging,
+// well-formed ARP/ICMP replies, one-packet-per-chain epoch
+// guard removing the REV-2 ordering defect by construction)
+// and the wedge attribution re-derives environment-level
+// (w20-pdptr-shadow's committed log carries the same stall
+// predating the lane; sibling post-w20 lanes probed to v=0x3+
+// on their own boxes; the stall is guest-side of the model
+// boundary -- the v=0x3 write never issued). Charged findings:
+// the committed carrier .cmd.txt records run7 and does not
+// pair with the committed run-8 .log (sha mismatch); the
+// sidecar's rustfmt-clean claim on r_w21_arp_resolve.rs is
+// false (:233); the doc flatly names "post-reboot nested-VMX"
+// as the mechanism -- environment-level is proven, the
+// specific mechanism is not. Pin file
+// kernel/tests/r01a-host/src/r_rev_w21_arp_resolve.rs; review
+// doc kernel/logs/rev-w21-arp-resolve/REVIEW-W21-ARP-RESOLVE.md;
+// lane doc docs/tracku/REV_W21_ARP_RESOLVE.md; sidecar
+// kernel/logs/solo-integration/rev-w21-arp-resolve.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w21-arp-resolve):
+// this lane's END decl */
+pub mod r_rev_w21_arp_resolve;

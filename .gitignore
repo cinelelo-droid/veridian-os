@@ -429,3 +429,6 @@ kernel/logs/w13-virtio-rng/**/target/
 # records solicitation-observed -> reply-staged -> guest
 # REACHABLE + the ICMP round-trip).
 !kernel/logs/w21-arp-resolve/**/*.log
+# rev-w21-arp-resolve lane evidence dir (hostile review
+# report + verbatim evidence slices).
+!kernel/logs/rev-w21-arp-resolve/**/*.log

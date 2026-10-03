@@ -1,0 +1,108 @@
+LANE:     rev-w21-arp-resolve
+TIMESTAMP: 2026-10-03T12:40Z
+RUNNER:   hostile independent review -- mechanism verified at
+        source, wedge attribution re-derived off committed
+        sibling logs + an independent control re-run on this
+        host. Reviewed subject:
+        kernel/logs/w21-arp-resolve/carrier-release.
+        host-smp1-m768.log sha256
+        ef5d57263718d7f4e032bf6728f982f7a4ee69d2cd92ca36b8
+        e81e7466c8dc85 -- 233,218 lines -- verified verbatim
+BASE:     origin/wave1-integration (merge-base 90844a1de)
+BRANCH:   rev/w21-arp-resolve (base + feat/w21-arp-resolve)
+PR-TITLE: rev-w21-arp-resolve: hostile review -- REVISE
+        0c/0M/1m/2n (carrier record/log pairing, pin-file
+        rustfmt claim, attribution mechanism named beyond
+        evidence)
+COMMITS:  (see git log rev/w21-arp-resolve)
+VERDICT:  REVISE -- 0c/0M/1m/2n. The mechanism re-derives
+        SOUND in full: answer-on-demand staging is
+        solicitation-gated by construction (end_tx_frame
+        runs once per completed chain; ARP who-has for
+        10.0.2.2 -> W15_RX_FRAME-template op=2 reply with
+        the solicitor swapped into dst/tha/tpa; ICMPv4 echo
+        to 10.0.2.2 -> mirrored reply, eth+IP swapped, ttl=64,
+        both checksums recomputed, id/seq echoed); pend[4]
+        drains one packet per chain via rx_epoch/rx_served
+        (consistent under service_rx's two rx_len calls per
+        call); W12_WIRE lives in static, rx_served seeded
+        u64::MAX, DOMAIN_STACK_BUDGET corrected 8->16 pages.
+        Wedge attribution re-derives environment-level three
+        ways: the impl's triad (6 lane runs + base + w20-tip
+        control on the impl box), w20-pdptr-shadow's committed
+        release log carrying the identical reset/ACK-served /
+        DRIVER-never-arrives shape predating this lane (0
+        off=20 v=0x3, dok=0), and box-correlation
+        (w21-console-open @09:01 + w21-blk-write @09:52 probed
+        to v=0x3+ / status=0xf on newer code on their own
+        boxes). The stall is guest-side of the model
+        boundary: the DRIVER-step status read at :37080
+        returned the correctly-served v=0x1; a model-side
+        drop would re-exit the same access. The v=0x3 write
+        never issued from the guest while the guest kept
+        executing (18,218 w8 msr w0x6e0 writes to end).
+        impl pins 9/9 green; abi-freeze PASS; cargo check -p
+        vmm_smoke PASS; zero kernel/src/shared bytes; loader
+        stage_span 4003 re-measured (demand 115); authored
+        files US-ASCII. never_touched: kernel/src/, shared/,
+        vmm_smoke/, init/, tools/, lane files, sibling pins.
+
+FINDINGS (charged)
+ - F-W21AR-REV-1 (m): the committed carrier .cmd.txt records
+   run7 (--run-root /tmp/w21-run7, iter1_log_sha256=82d1e447...)
+   while the committed .log is run8's (sha256 ef5d5726...,
+   the sidecar's own "run-8" note). The invocation record
+   does not verify the artifact it accompanies; run8's own
+   record was never committed. defect pin
+   r_rev_w21_arp_resolve::defect_m_w21ar_rev1_carrier_record_
+   pairs_log asserts the FIXED state (recorded sha == sha256
+   of the committed .log).
+ - F-W21AR-REV-2 (n): the impl sidecar's gates claim
+   `rustfmt +nightly-2026-09-02 --edition 2021` clean on
+   r_w21_arp_resolve.rs; --check reports one hunk at :233
+   (assert!(diag < fail, ...) rewrap). defect pin
+   defect_n_w21ar_rev2_pin_file_fmt_clean.
+ - F-W21AR-REV-3 (n): doc :113-120 + sidecar flatly name
+   "post-reboot nested-VMX state" as THE stall mechanism;
+   the evidence discriminates environment-level, not which
+   host mechanism (no VM-entry failures anywhere in the log;
+   the impl box's own cmd.txt records load_avg ~3 -- host
+   contention or QEMU/KVM drift equally consistent).
+   defect pin defect_n_w21ar_rev3_attribution_scope_named.
+
+INDEPENDENT CONTROL RE-RUN (this host)
+ Box: fresh boot ~11:22 UTC 2026-10-03; /dev/kvm, kvm_intel
+ nested=Y; payload rebuilt on-box (buildroot linux 7.1.13).
+ CONTROL feat/w20-net-traffic@6e2ace3c5 + w20 net-init cpio,
+ canonical carrier --cpu host --smp 1 --memory 768 --release:
+ HEALTHY -- `io wr off=20 n=1 v=0x3` x3 and
+ `w19 diag virtio0/1/2 status=0x0000000f` (run stopped during
+ the w19 dmesg phase; all probe needles captured). The same
+ code+payload the impl box wedged (6 lane runs + base +
+ identical control) runs clean on a differently-stated host:
+ the add_status(DRIVER) stall is HOST-STATE, not code -- the
+ environment-level attribution class is confirmed by
+ independent experiment.
+ LANE CARRIER (fused rev worktree, w21 net-init cpio):
+ HEALTHY -- mechanism proven end-to-end on live silicon.
+ Probes reached DRIVER_OK (v=0x3 x3, status=0x0000000f x3);
+ `w21 arp sol sha=0x20x760x650x720x690x64 spa=0xa0x00x20xf`
+ :216280 -> `w21 arp ans staged` :216281 (one solicitation,
+ one reply, solicitation-first ordering); guest marks `w21
+ arp REACHABLE flags=0x2` :245220, `w21 ping rx n=1 ttl=64
+ len=68` :250936 + `n=3` :256833 (serial-garbled verbatim);
+ final census `asol=1 arep=1 ies=4 ier=4 pdr=0 dok=1`
+ :321435; `SYS_PROCESS_EXIT` :321450. The reachable outcome
+ the impl's escape hatch predicted emits verbatim. Both logs
+ committed: kernel/logs/rev-w21-arp-resolve/carrier-w20-
+ control-healthy.log (sha e27017bd, 59,968 ln) +
+ carrier-lane-healthy.log (sha b5bcbf92, 321,450 ln).
+SUITE: paired base-vs-head FAILED-name comm -13/-23 (base
+ 90844a1de: 501; fused rev tip: TBD-final) -- preview on the
+ uncommitted deliverable set gave +13 head-only: 9 impl-
+ predicted drift classes (census literals, corr-w20/w14
+ accrual, self-purity re-asserts, bookkeeping) + this lane's
+ 3 defect_* expected-reds + this lane's own bookkeeping pin
+ (red only pre-sidecar); 0 healed. Final committed-tree run
+ recorded in git log.
+

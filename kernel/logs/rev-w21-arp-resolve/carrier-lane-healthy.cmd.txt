@@ -1,0 +1,32 @@
+LANE:     rev-w21-arp-resolve -- fused-lane carrier re-run
+TIMESTAMP: 2026-10-03T12:05Z (this box)
+WORKTREE: /home/ubuntu/repos/veridian-os-rev-w21-arp-resolve
+          (rev/w21-arp-resolve = wave1/integration base
+          90844a1de + feat/w21-arp-resolve fused tip)
+PAYLOAD:  same on-box buildroot linux 7.1.13 bzImage +
+          w21 net-init persona initramfs packed in-worktree
+COMMAND:  tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+          --cpu host --smp 1 --memory 768 --release
+          --run-root /tmp/w21ar-rev-run --log /tmp/w21ar-rev-run.log
+FEATURES: r02b-i1-logical-topology,pci-program,iommu-program-
+          confirm,hypervisor (mode-default carrier triple)
+QEMU:     qemu-system-x86_64 -accel kvm -cpu host -m 768M -smp 1
+          -serial stdio -no-reboot -no-shutdown -drive fat:esp
+          + OVMF 4M pflash
+OUTCOME:  HEALTHY -- mechanism proven end-to-end on live silicon:
+          probes reached DRIVER_OK (v=0x3 x3, status=0x0000000f
+          x3); wire observed one ARP solicitation
+          (`w21 arp sol sha=0x20x760x650x720x690x64
+          spa=0xa0x00x20xf` :216280, guest 10.0.2.15 -> gw
+          10.0.2.2) and staged one reply (`w21 arp ans staged`
+          :216281); guest accepted it (`w21 arp REACHABLE
+          flags=0x2` :245220; `w21 ping rx n=1 ttl=64 len=68`
+          :250936; `n=3` :256833 -- serial interleave garbled
+          but verbatim); final census `asol=1 arep=1 ies=4
+          ier=4 pdr=0 dok=1` :321435; clean
+          `SYS_PROCESS_EXIT` :321450.
+          sha256 b5bcbf9284613264b7c57231ad42014c1aec3c0fd3
+          01788e7895c690639faed9 -- 321,450 lines.
+PURPOSE:  gold-standard verification the impl could not
+          produce on its wedged box: the reachable outcome
+          emits verbatim on healthy hardware.
