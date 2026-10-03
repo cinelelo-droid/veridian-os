@@ -129,9 +129,14 @@ const W11_DISK_VA: u64 = W11_GVA_BASE + 0x4_0000_0000;
 /// W19 (second-boot): member-snapshot VA -- a private range 32 GiB
 /// above the window base, clear of the window and the disk.
 const W11_SNAP_VA: u64 = W11_GVA_BASE + 0x8_0000_0000;
-/// Snap coverage in 2 MiB frames: 5 frames hold the ~0x9DA_000
-/// member image (2522 pages) with headroom.
-const W19SB_SNAP_FRAMES: u64 = 5;
+/// Snap coverage in 2 MiB frames: 8 frames hold the ~0xDE0_000
+/// member image (~3545 pages) with headroom. W22 (blk-persist):
+/// the 5-frame budget was sized for the w19 kernel's 2522-page
+/// member; this build's member is ~1k pages larger, so the
+/// snapshot truncated and the self-relocating `lgdt`
+/// pseudo-descriptor page kept boot-1's patched base across the
+/// door -- the `retf` #GP at member+0x264 recurred verbatim.
+const W19SB_SNAP_FRAMES: u64 = 8;
 /// The flat window's guest-RAM span (ram_size on this profile) --
 /// the w19sb post-commit reads stay inside it, so they alias the
 /// guest frames without needing a `GpaMap` record (the kernel
@@ -1802,13 +1807,17 @@ fn w9_halt_census(gmap: &GpaMap, vcpu_cptr: u64) {
     // live stack depth at STACK_TOP - rsp = 0x4BF8 = 19,448 B. The
     // stack top and the provisioned budget mirror init's loader
     // literals (`stack_top` = 0x7FFF_FFFF_0000;
-    // `domain_stack_pages(vmm_smoke.elf)` = 8 pages = 32 KiB).
+    // `domain_stack_pages(vmm_smoke.elf)` = 16 pages = 64 KiB since
+    // the w19-reset-stack-underrun re-aim -- W22: the assert's
+    // literal tracked the stale 8-page budget and fired under this
+    // lane's census growth while the chain sat well inside the real
+    // provision; the bound now names the actual grant).
     // Assert the live depth at census entry stays inside the
     // provision so the next census-chain growth trips the named
     // bound -- a loud `[vmm_smoke] PANIC` + process_exit -- instead
     // of silently re-underrunning into the same USERFAULT park.
     const DOMAIN_STACK_TOP: u64 = 0x7FFF_FFFF_0000;
-    const DOMAIN_STACK_BUDGET: u64 = 8 * 4096;
+    const DOMAIN_STACK_BUDGET: u64 = 16 * 4096;
     let depth_probe = core::hint::black_box(0u64);
     let live_depth = DOMAIN_STACK_TOP - core::ptr::addr_of!(depth_probe) as u64;
     assert!(
@@ -2951,7 +2960,18 @@ fn w15_exc_forensics(gmap: &GpaMap, vcpu_cptr: u64, vector: u64) {
 // open() verdicts on the lane's dev nodes, emitted raw on COM1 so
 // a dead console path cannot eat it. Runs before the exec so the
 // fd table is still the kernel-opened one.
-const CMDLINE: &[u8] = b"console=ttyS0,115200 earlycon=uart,io,0x3f8,115200 nokaslr rdinit=/init rodata=off pfprobe conprobe loglevel=3 nohz=off\0";
+// Re-aim (w22-blk-persist): `reboot=t` pins the guest's reboot
+// type to BOOT_TRIPLE -- this platform carries no ACPI FADT (the
+// acpi_reboot arm returns early) and the orderly-reboot chain's
+// kbd/cf9 door writes never reached the model before the guest's
+// real-mode restart wander parked it (the BIOS reset vector it
+// jumps to does not exist -- the wander rode CPUID exits forever).
+// The triple arm is the proven w17r door: BOOT_TRIPLE's
+// idt_invalidate+int3 terminates as a SHUTDOWN exit, which is the
+// same `w17r reset req triple` request w19's log committed. The
+// token appends at the tail so the pinned `...nohz=off` needles
+// stay verbatim.
+const CMDLINE: &[u8] = b"console=ttyS0,115200 earlycon=uart,io,0x3f8,115200 nokaslr rdinit=/init rodata=off pfprobe conprobe loglevel=3 nohz=off reboot=t\0";
 
 /// Per-pool draw cursor over the grant band — the child retypes its
 /// guest-RAM zeros and authored frames from the low pools first (init
@@ -3188,10 +3208,14 @@ fn commit_window(
 /// The generated scratch disk — grant-band frames mapped contiguously
 /// at `W11_DISK_VA`. `capacity`/`read`/`write` are plain slice access;
 /// `Err(())` is unreachable (bounds are validated by the model) but
-/// kept for the trait's real-backend contract.
+/// kept for the trait's real-backend contract. W22 (blk-persist): the
+/// same frames may instead carry a staged host image -- `sectors`
+/// and `serial` then name the image, not the scratch.
 struct W11Disk {
     va: u64,
     sectors: u64,
+    /// GET_ID payload -- names what the bytes actually live on.
+    serial: &'static [u8],
 }
 
 impl W11Disk {
@@ -3239,8 +3263,54 @@ impl BlkBackend for W11Disk {
     }
 
     fn serial(&self) -> &[u8] {
-        b"veridian-w11-scratch"
+        self.serial
     }
+}
+
+/// W22 (blk-persist): locate a member inside a staged newc (070701)
+/// cpio archive -- the host-authored disk image rides the initramfs
+/// as `/disk.img` (ADR W11_VIRTIO_BLK decision 3's "a future lane
+/// stages a real image" door, taken through the member's staged bytes
+/// -- the flat window aliases the initrd frames so no copy machinery
+/// is needed to read it). Returns `(data_off, data_len)` in archive
+/// coordinates, or `None` on absent/truncated members -- the archive
+/// bytes are evidence, never trusted blindly.
+fn w22_newc_find(archive: &[u8], name: &[u8]) -> Option<(usize, usize)> {
+    // One 8-hex-digit field at field index i (fields follow the
+    // 6-byte magic).
+    fn field(a: &[u8], base: usize, i: usize) -> Option<u64> {
+        let mut v = 0u64;
+        for j in 0..8 {
+            let c = *a.get(base + 6 + i * 8 + j)?;
+            let d = match c {
+                b'0'..=b'9' => u64::from(c - b'0'),
+                b'a'..=b'f' => u64::from(c - b'a' + 10),
+                b'A'..=b'F' => u64::from(c - b'A' + 10),
+                _ => return None,
+            };
+            v = (v << 4) | d;
+        }
+        Some(v)
+    }
+    let mut off = 0usize;
+    while archive.get(off..off + 6) == Some(b"070701") {
+        let namesz = field(archive, off, 11)? as usize;
+        let filesz = field(archive, off, 6)? as usize;
+        let name_off = off + 110;
+        let name_end = name_off.checked_add(namesz)?;
+        let ent_name = archive.get(name_off..name_end)?;
+        let ent_name = ent_name.strip_suffix(&[0]).unwrap_or(ent_name);
+        let data_off = (name_end + 3) & !3;
+        if ent_name == b"TRAILER!!!" {
+            return None;
+        }
+        if ent_name == name {
+            archive.get(data_off..data_off.checked_add(filesz)?)?;
+            return Some((data_off, filesz));
+        }
+        off = (data_off.checked_add(filesz)? + 3) & !3;
+    }
+    None
 }
 
 /// W11/W13 (pci-hostbridge): the PCI config mechanism-1 decode —
@@ -5475,8 +5545,8 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     //      the commit's restore. Taken while the flat window still
     //      shows staged bytes (before the first entry): the window
     //      frames ARE the member's EPT frames, so no pristine twin
-    //      exists anywhere else. 5 frames cover the ~0x9DA_000 image
-    //      at 5 arena nodes -- the stage band cannot carry the member
+    //      exists anywhere else. 8 frames cover the ~0xDE0_000 image
+    //      at 8 arena nodes -- the stage band cannot carry the member
     //      in .bss.
     let mut w19sb_snap_n = 0u64;
     if w11_win_len != 0 {
@@ -5499,6 +5569,22 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     //     W11_DISK_VA (provenance: zero + 0x55AA MBR signature + the
     //     VERIDIAN-W11 tag in sector 1 — a scratch device for the
     //     probe leg, not a rootfs; ADR §decision-5).
+    // W22 (blk-persist): before the scratch tag lands, look for the
+    //     lane's authored disk image staged as the initramfs'
+    //     `disk.img` member -- the flat window aliases the member
+    //     frames, so the archive is read in place and the image
+    //     copied once into the private disk frames before first
+    //     entry. The image IS the model's backing: it already
+    //     carries its own 0x55AA + VERIDIAN-W22-BLKIMG provenance,
+    //     and the VMM-private frames survive the reset door
+    //     untouched (the commit restages only the five authored
+    //     GPAs) -- the image-backed store that makes cross-boot
+    //     persistence provable. `w22_img_ref_va` keeps the member
+    //     copy's address as the pristine reference the teardown
+    //     diff compares the live backing against (the initrd span
+    //     is e820-reserved, so the guest never recycles it).
+    let mut w22_img_len = 0u64;
+    let mut w22_img_ref_va = 0u64;
     let mut w11_disk_ok = true;
     for i in 0..W11_DISK_FRAMES {
         if !cur.object(slot, CAP_TYPE_FRAME, 21)
@@ -5512,26 +5598,89 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         slot += 1;
     }
     if w11_disk_ok {
-        unsafe {
-            let p = W11_DISK_VA as *mut u8;
-            *p.add(510) = 0x55;
-            *p.add(511) = 0xAA;
-            let tag = b"VERIDIAN-W11-PTVBLK";
-            core::ptr::copy_nonoverlapping(tag.as_ptr(), p.add(512), tag.len());
+        let initrd_va = W11_GVA_BASE + plan.initrd_gpa;
+        let img = if w11_win_len != 0 {
+            let ar = unsafe {
+                core::slice::from_raw_parts(
+                    initrd_va as *const u8,
+                    initrd_member.byte_len as usize,
+                )
+            };
+            w22_newc_find(ar, b"disk.img")
+        } else {
+            None
+        };
+        if let Some((img_off, img_len)) = img {
+            let use_len = (img_len as u64).min(W11_DISK_FRAMES * 0x20_0000) & !511;
+            unsafe {
+                core::ptr::copy_nonoverlapping(
+                    (initrd_va + img_off as u64) as *const u8,
+                    W11_DISK_VA as *mut u8,
+                    use_len as usize,
+                );
+            }
+            w22_img_len = use_len;
+            w22_img_ref_va = initrd_va + img_off as u64;
+            print("[vmm_smoke] w22 img staged bytes=");
+            print_u64(use_len);
+            print(" sectors=");
+            print_u64(use_len / 512);
+            print(" off=");
+            print_hex(img_off as u64);
+            print("\n");
+        } else {
+            unsafe {
+                let p = W11_DISK_VA as *mut u8;
+                *p.add(510) = 0x55;
+                *p.add(511) = 0xAA;
+                let tag = b"VERIDIAN-W11-PTVBLK";
+                core::ptr::copy_nonoverlapping(tag.as_ptr(), p.add(512), tag.len());
+            }
+            print("[vmm_smoke] w22 img absent (scratch backing)\n");
         }
         print("[vmm_smoke] w11 disk committed sectors=");
-        print_u64(W11_DISK_SECTORS);
+        print_u64(if w22_img_len != 0 {
+            w22_img_len / 512
+        } else {
+            W11_DISK_SECTORS
+        });
         print("\n");
     }
     // (c) The device model — presented only when the window AND the
     //     disk committed; otherwise bus 0 dev 2 fn 0 decodes dead and
     //     the guest boots deviceless (the honest bound, not a fake).
-    static W11_CFG: blk::BlkDeviceCfg = blk::BlkDeviceCfg::new(W11_DISK_SECTORS);
+    //     W22: capacity is the image's real sector count when a staged
+    //     image loaded -- BLKGETSIZE64 in the guest reports the host
+    //     file's size, never the scratch window's larger bound.
+    let w11_sectors = if w22_img_len != 0 {
+        w22_img_len / 512
+    } else {
+        W11_DISK_SECTORS
+    };
+    // The cfg image lives in a static slot -- the transport binds a
+    // `&'static BlkDeviceCfg` -- rewritten once here with the loaded
+    // image's real capacity before the device binds it (the same
+    // static-slot pattern `W15_CEN` uses).
+    static mut W11_BLK_CFG: blk::BlkDeviceCfg =
+        blk::BlkDeviceCfg::new(W11_DISK_SECTORS);
+    unsafe {
+        *core::ptr::addr_of_mut!(W11_BLK_CFG) =
+            blk::BlkDeviceCfg::new(w11_sectors);
+    }
     let mut w11_disk = W11Disk {
         va: W11_DISK_VA,
-        sectors: W11_DISK_SECTORS,
+        sectors: w11_sectors,
+        serial: if w22_img_len != 0 {
+            b"veridian-w22-blkimg"
+        } else {
+            b"veridian-w11-scratch"
+        },
     };
-    let mut w11_blk = blk::VirtioBlk::new(&W11_CFG, W11_QMAX, plan.ram_size);
+    let mut w11_blk = blk::VirtioBlk::new(
+        unsafe { &*core::ptr::addr_of!(W11_BLK_CFG) },
+        W11_QMAX,
+        plan.ram_size,
+    );
     if w11_hole_gpa != u64::MAX {
         // The scratch-covered hole is not backed memory — descs
         // overlapping it fail the chain, never serve stale bytes.
@@ -5563,6 +5712,17 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // chain, sector count, status byte, door decision, and the staged
     // probe script land verbatim for the `w14 done:` census.
     let mut w14_cen = W14BlkCensus::new();
+    // W22 (blk-persist): the reset-commit census snapshot -- the
+    // ledger at a commit instant IS the just-ended boot's totals
+    // (the census accumulates across boots; teardown's boot-2
+    // figures are the delta from this point).
+    let mut w22_b1_out = 0u64;
+    let mut w22_b1_wsec = 0u64;
+    let mut w22_b1_flush = 0u64;
+    let mut w22_b1_in = 0u64;
+    let mut w22_b1_rsec = 0u64;
+    let mut w22_b1_dsc = 0u64;
+    let mut w22_b1_chains = 0u64;
     // W15 (blk-mount): the bind-progression ledger -- sampled on
     // every poll so the status byte's negotiation verdict lands
     // verbatim (probed-and-stopped vs driven vs never-touched).
@@ -6261,6 +6421,34 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         print_u64(exits);
                         print(" gen=");
                         print_u64(generation);
+                        print("\n");
+                        // W22 (blk-persist): freeze the blk
+                        // census at the commit point -- boot-1's
+                        // write ledger verbatim before the second
+                        // boot's chains add to it.
+                        w22_b1_out = w14_cen.req_out;
+                        w22_b1_wsec = w14_cen.sec_w;
+                        w22_b1_flush = w14_cen.req_flush;
+                        w22_b1_in = w14_cen.req_in;
+                        w22_b1_rsec = w14_cen.sec_r;
+                        w22_b1_dsc = w14_cen.dsc;
+                        w22_b1_chains = w14_cen.chains;
+                        print("[vmm_smoke] w22 b");
+                        print_u64(generation);
+                        print(" out=");
+                        print_u64(w22_b1_out);
+                        print(" wsec=");
+                        print_u64(w22_b1_wsec);
+                        print(" flush=");
+                        print_u64(w22_b1_flush);
+                        print(" in=");
+                        print_u64(w22_b1_in);
+                        print(" rsec=");
+                        print_u64(w22_b1_rsec);
+                        print(" dsc=");
+                        print_u64(w22_b1_dsc);
+                        print(" chains=");
+                        print_u64(w22_b1_chains);
                         print("\n");
                         // The five authored slots are deterministic:
                         // +0 zpage, +1 cmdline, +2 gdt, +3 acpi, +4 lapic
@@ -10173,6 +10361,83 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     if w11_present {
         w15_blk_bind_print(&w11_blk, &w15_blk_bind);
     }
+    // W22 (blk-persist) census: the per-boot datapath split -- the
+    // reset-commit snapshot vs the run totals split the ledger into
+    // boot-1 and boot-2 figures; the image-backing delta against the
+    // initramfs' pristine member copy names which sectors actually
+    // landed on the backing; and each diverged sector dumps verbatim
+    // (`w22 img wb`) so a host tool can apply them onto the authored
+    // image file -- the write-back channel this architecture has.
+    if w11_present && w22_img_len != 0 {
+        print("[vmm_smoke] w22 b2 in=");
+        print_u64(w14_cen.req_in - w22_b1_in);
+        print(" rsec=");
+        print_u64(w14_cen.sec_r - w22_b1_rsec);
+        print(" dsc=");
+        print_u64(w14_cen.dsc - w22_b1_dsc);
+        print(" chains=");
+        print_u64(w14_cen.chains - w22_b1_chains);
+        print("\n");
+        let mut delta_secs = 0u64;
+        let mut wb_lines = 0u64;
+        let hex = b"0123456789abcdef";
+        for sec in 0..(w22_img_len / 512) {
+            let same = unsafe {
+                let live = core::slice::from_raw_parts(
+                    (W11_DISK_VA + sec * 512) as *const u8,
+                    512,
+                );
+                let pri = core::slice::from_raw_parts(
+                    (w22_img_ref_va + sec * 512) as *const u8,
+                    512,
+                );
+                live == pri
+            };
+            if !same {
+                delta_secs += 1;
+                if wb_lines < 16 {
+                    print("[vmm_smoke] w22 img wb sec=");
+                    print_hex(sec);
+                    print(" ");
+                    let mut buf = [0u8; 1024];
+                    for i in 0..512usize {
+                        let v = unsafe {
+                            *((W11_DISK_VA + sec * 512 + i as u64)
+                                as *const u8)
+                        };
+                        buf[i * 2] = hex[(v >> 4) as usize];
+                        buf[i * 2 + 1] = hex[(v & 15) as usize];
+                    }
+                    // SAFETY: buf is all ASCII hex.
+                    unsafe {
+                        print(core::str::from_utf8_unchecked(&buf));
+                    }
+                    print("\n");
+                    wb_lines += 1;
+                }
+            }
+        }
+        print("[vmm_smoke] w22 img delta_sectors=");
+        print_u64(delta_secs);
+        print(" dumped=");
+        print_u64(wb_lines);
+        print("\n");
+    }
+    print("[vmm_smoke] w22 done: img=");
+    print_u64(if w22_img_len != 0 { 1 } else { 0 });
+    print(" sectors=");
+    print_u64(w11_sectors);
+    print(" b1_out=");
+    print_u64(w22_b1_out);
+    print(" b1_wsec=");
+    print_u64(w22_b1_wsec);
+    print(" b1_flush=");
+    print_u64(w22_b1_flush);
+    print(" b2_in=");
+    print_u64(w14_cen.req_in - w22_b1_in);
+    print(" b2_rsec=");
+    print_u64(w14_cen.sec_r - w22_b1_rsec);
+    print("\n");
 
     // W14 (virtio MSI-X): per-function delivery-chain census -- every
     // ledger field as run-totals, one line per presented function;
@@ -10532,7 +10797,7 @@ fn dump_guest_state(vcpu_cptr: u64) {
 /// on a non-GDT page -> the `retf` #GP at member+0x264) and LTR
 /// marks the in-image TSS descriptor busy (the `ltr` #GP at
 /// member+0xfd). The snap frames are grant-band 2 MiB frames at
-/// W11_SNAP_VA (5 nodes, not ~2800 PT_LOAD pages -- the stage band
+/// W11_SNAP_VA (8 nodes, not ~3545 PT_LOAD pages -- the stage band
 /// cannot carry the member in .bss).
 fn w19sb_snap_store(member: con::MemberView, snap_pages: u64) -> u64 {
     let want = member.page_count;
