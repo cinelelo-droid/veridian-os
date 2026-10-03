@@ -11658,6 +11658,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w17_producer_absence", /* Re-aim (corr-w17-producer-absence): corr pin mod admitted sorted */
         "r_corr_w18_starve_bound", /* Re-aim (corr-w18-starve-bound): corr pin mod admitted sorted */
         "r_corr_w18_syscall_census", /* Re-aim (corr-w18-syscall-census): corr pin mod admitted sorted */
+        "r_corr_w19_reset_trampoline", /* Re-aim (corr-w19-reset-trampoline): corr pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
         "r_corr_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): corr pin mod admitted sorted */
@@ -12537,6 +12538,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w17-producer-absence |", /* Re-aim (corr-w17-producer-absence): corr ledger row admitted sorted */
         "| corr-w18-starve-bound |", /* Re-aim (corr-w18-starve-bound): corr ledger row admitted sorted */
         "| corr-w18-syscall-census |", /* Re-aim (corr-w18-syscall-census): corr ledger row admitted sorted */
+        "| corr-w19-reset-trampoline |", /* Re-aim (corr-w19-reset-trampoline): corr ledger row admitted sorted */
         "| corr-w2-choreo-pool-headroom |", /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */ /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */
         "| corr-w2-i3b-kvm-intel |", /* Re-aim (corr-w2-i3b-kvm-intel): corr ledger row admitted sorted */
         // Re-aim (corr-w2-sharedframe-d1): this lane's ledger row admitted sorted.
@@ -18569,7 +18571,7 @@ pub mod r_corr_w18_syscall_census;
 // so every injected #PF faults on the IDT[14] gate read at
 // linear 0x70 and the bitmap bounces it back to the reflect
 // arm -- 4,096 identical exits, zero doors. The fix keeps
-// vmm_smoke scope: `w19_deliver_vector` walks the cascade
+// vmm_smoke scope: `w19_deliver_verdict` walks the cascade
 // silicon runs in-guest (delivery fault -> #DF -> triple
 // fault), so an unreachable IDT lands the run on the
 // SHUTDOWN reset door. Canonical log
@@ -18632,3 +18634,25 @@ pub mod r_rev_w19_vm_reset_op;
 // successor_admits hatch. /* Re-aim (rev-w19-reset-trampoline):
 // this lane's END decl */
 pub mod r_rev_w19_reset_trampoline;
+// `r_corr_w19_reset_trampoline` -- lane corr-w19-reset-trampoline:
+// the corrective leg closing REVIEW-W19-RESET-TRAMPOLINE's four
+// findings (0c/1M/2m/1n): the escalated inject is gated on the
+// reported exception's error-code pairing (an unpaired
+// code-carrying vector bounds instead of going entry-invalid
+// under PE=1 -- the w16 pfprobe abort class), a reflected #DF
+// pairs (8, Some(0)) and delivers per SDM 24.8.3 (the
+// *synthesized* #DF is the bound, not the vector), real-mode
+// delivery reads 4-byte IVT entries with no present bit, and
+// the wedge census prints the gate verdict the cascade consumes
+// (`present`/`unproven`/...) beside the translation verdict.
+// The four defect_*_w19rt_rev* pins flip green with zero
+// review-file and zero review-finding edits (append-only
+// addendum). Corr doc docs/tracku/CORR_W19_RESET_TRAMPOLINE.md;
+// pin file
+// kernel/tests/r01a-host/src/r_corr_w19_reset_trampoline.rs;
+// sidecar
+// kernel/logs/solo-integration/corr-w19-reset-trampoline.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w19-reset-trampoline):
+// this lane's END decl */
+pub mod r_corr_w19_reset_trampoline;

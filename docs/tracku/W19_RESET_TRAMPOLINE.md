@@ -106,18 +106,34 @@ still holds the kernel's virtual IDT. The sequence:
 
 In `vmm_smoke/src/linux_leg.rs`, the EXCEPTION arm now routes
 the reflect through `w19_deliver_verdict`, which runs the
-cascade silicon runs in-guest:
+cascade silicon runs in-guest. corr (w19-reset-trampoline): the
+verdict also takes the reported exception's error code and gates
+every inject on entry-legality -- VM-entry intr-info bit 11 must
+be 1 for a code-carrying vector {8, 10-14, 17} whenever CR0.PE=1
+(or unrestricted-guest=0), and must be 0 under PE=0+UG (SDM
+26.2.1.3). The door pairs a code only when the injected vector
+equals the reported exception's vector, so the leg predicts
+`carryable(v) = not code-carrying(v) or (v == reported and
+code present) == PE`:
 
 ```
 verdict(v):
-  gate_state(v) -> Ok:              Inject(v)
-  else f = BeyondLimit->13 | Unmapped->14 | NotPresent->11
-  if v == 8:                        Triple      # #DF delivery fault
-  gate_state(f) -> Ok:              Inject(f)   # f in {11,13,14}: legal inject
-  else gate_state(8) -> Ok:         BoundDf     # gate8 delivers: silicon would
-                                              # enter #DF handler -- the door
-                                              # cannot express it (named bound)
-                  -> not-Ok:        Triple      # #DF delivery faults = triple
+  v == 8:  gate8 Ok + carryable:    Inject(8)   # paired #DF -- SDM 24.8.3
+           gate8 Ok + not carry:    BoundDoor   # unpaired #DF / PE=0 paired
+           gate8 not-Ok:            Triple      # #DF delivery fault
+  gate_state(v) -> Ok + carryable:  Inject(v)
+               -> Ok + not carry:   BoundDoor   # code-carrying vec the door
+                                              # cannot express this pass
+               -> else f = BeyondLimit->13 | Unmapped->14 | NotPresent->11
+  gate_state(f) -> Ok + carryable:  Inject(f)   # PE=0 only -- an unpaired
+                                              # f is legal there, never
+                                              # under PE=1
+  else gate_state(8) -> Ok + carryable:     Inject(8)
+                     -> Ok + no-carry,      BoundDf   # reflect itself legal:
+                        reflect legal:                # it re-runs the cascade
+                                                      # in silicon, lands #DF
+                        -> not-Ok:        Triple      # #DF delivery faults
+                                                      # = triple
 ```
 
 `gate_state` reads the guest IDT descriptor through a mode-aware
@@ -126,9 +142,18 @@ walk (`w19_walk3`): paging off -> linear passthrough; LMA ->
 32-bit PDE/PTE with the 4MB PSE bit. The legacy path truncates
 IDTR.base to low 32 bits exactly as hardware does, and a gate
 whose descriptor content reads present=0 is NotPresent, not
-Ok. A gmap read hole (a table page the model cannot read) is
-inconclusive and does NOT escalate -- only a confirmed
-not-present entry does.
+Ok. corr (w19-reset-trampoline, F-W19RT-REV-3): under
+CR0.PE=0 the table is the real-mode IVT -- 4-byte far pointers
+at `vec * 4`, no present bit, IDTR.limit bounding the 4-byte
+unit (SDM 20.1.1) -- so `gate_size` is 4 there and the
+present-bit verdict is skipped. A gmap read hole (a table page
+the model cannot read) is inconclusive and does NOT escalate --
+only a confirmed not-present entry does. The residual that
+leaves: a truly dead table page the gmap cannot read still
+maps Hole -> Ok, so the plain reflect lands and can re-wedge
+the same delivery-fault storm class -- now named `unproven`
+in the wedge census's second gate field (the first field stays
+the translation verdict: `ok`/`np`/`hole`).
 
 Scope: the cascade only runs outside long mode
 (`efer & 0x400 == 0`). The reboot transition this lane owns
@@ -137,22 +162,45 @@ reflect class (the w17/w18 lanes' vector-14 storm at
 `rip=0xffffffff822ac270`) delivers fine on the unchanged
 path and never enters the cascade.
 
-Two cases VM-entry cannot express -- both named, not injected:
+Three bounds VM-entry cannot cross this pass -- each named, none
+injected blindly:
 
-- **Injecting #DF is entry-invalid.** `vec=8` with type
-  hardware-exception is an invalid control field (observed:
-  `vm_instruction_error=0x7`, run aborts). Silicon never
-  "injects" #DF anyway -- it is an in-guest transition. So when
-  the cascade proves the terminal state (vec's delivery fault
-  AND #DF's delivery fault -- i.e. gate 8 also unreachable),
-  the arm latches the same reset request the SHUTDOWN arm makes
-  (`w17r_reqs/w17r_triple/w17r_pending`): the triple fault IS
-  the reset door; on hardware it exits as SHUTDOWN.
-- **Deliverable gate 8 with undeliverable vec** -- silicon
-  would enter the #DF handler but no door encodes that; the
-  arm logs `w19 bound: gate8 ok, no DF door` once per vector
-  storm and falls back to the plain reflect (old behavior; the
-  bound is the missing mechanism, verbatim).
+- **A synthesized #DF cannot be expressed.** corr
+  (w19-reset-trampoline, F-W19RT-REV-2): the old claim that #DF
+  is entry-invalid outright was wrong -- SDM 24.8.3 prescribes
+  vec 8 / hardware-exception / deliver-error-code with code 0,
+  and the door produces exactly that for a reflected #DF whose
+  `reported_exception` pairs (8, Some(0)): `Inject(8)` is
+  legal and fires. What the door CANNOT do is synthesize a
+  #DF: it pairs an error code only when the injected vector
+  equals the reported vector, so a #DF raised by the cascade
+  for a vec!=8 report always carries bit 11 = 0 -- and for a
+  code-carrying vector that is entry-invalid wherever the SDM
+  requires the code (PE=1, the w16 pfprobe abort evidence:
+  `ii=0x8000030e` -> `vm_instruction_error=0x7`; under
+  PE=0+UG the inverse -- a paired code forces bit 11 = 1 where
+  0 is required, so even the paired inject can go invalid).
+  When the cascade proves the terminal state (vec's delivery
+  fault AND #DF's delivery fault -- i.e. gate 8 also
+  unreachable), the arm latches the same reset request the
+  SHUTDOWN arm makes (`w17r_reqs/w17r_triple/w17r_pending`):
+  the triple fault IS the reset door; on hardware it exits as
+  SHUTDOWN.
+- **Deliverable gate 8, uncarryable #DF, legal reflect** --
+  silicon would enter the #DF handler but the door cannot
+  carry the injected #DF this pass; the arm logs
+  `w19 bound: gate8 ok, no DF door` once per vector storm and
+  falls back to the plain reflect, which re-runs the delivery
+  cascade in silicon and lands the handler gate 8 proved.
+- **No legal delivery at all (`BoundDoor`)** -- the cascade
+  picked a vector the door cannot carry (an unpaired
+  code-carrying vector under PE=1, or a paired one under
+  PE=0+UG) and the plain reflect is itself entry-invalid. The
+  arm logs `w19 bound: inject door cannot pair v=` once per
+  storm, then latches the reset door (`w17r reset req bound`)
+  -- the bounded end instead of the doomed inject the w16
+  pfprobe abort recorded; past `W17R_MAX_RESETS` it ends the
+  leg at `w19 bound: door past reset door`.
 
 The unmodified-[v] path is unchanged: a reachable IDT injects
 the original vector with the original literal (the sibling

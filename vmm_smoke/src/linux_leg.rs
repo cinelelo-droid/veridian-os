@@ -1132,7 +1132,18 @@ fn w19_gate_state(
     idt_limit: u64,
     vec: u64,
 ) -> W19Gate {
-    let gate_size = if efer & 0x400 != 0 { 16u64 } else { 8u64 };
+    // corr (w19-reset-trampoline, F-W19RT-REV-3): under CR0.PE=0
+    // the table is the real-mode IVT -- 4-byte far pointers at
+    // vec * 4, no present bit, and IDTR.limit bounds the 4-byte
+    // unit (SDM 20.1.1). The 8-byte-gate model both over-reads
+    // the limit and invents a P bit real mode does not carry.
+    let gate_size = if efer & 0x400 != 0 {
+        16u64
+    } else if cr0 & 1 == 0 {
+        4u64
+    } else {
+        8u64
+    };
     let off = vec * gate_size;
     if off + gate_size - 1 > idt_limit {
         return W19Gate::BeyondLimit;
@@ -1149,6 +1160,16 @@ fn w19_gate_state(
         // the gate -- keep the plain inject.
         W19Walk::Hole => return W19Gate::Ok,
     };
+    if cr0 & 1 == 0 {
+        // IVT entry: four readable bytes is the whole verdict --
+        // a far pointer has no present bit to read.
+        let mut e = [0u8; 4];
+        return if gmap.read(gpa, &mut e) == 4 {
+            W19Gate::Ok
+        } else {
+            W19Gate::Unmapped
+        };
+    }
     let Some(lo) = gmap.read_u64(gpa) else {
         return W19Gate::Unmapped;
     };
@@ -1158,26 +1179,45 @@ fn w19_gate_state(
     W19Gate::Ok
 }
 
-/// W19: what the cascade proves for a reflected vector. VM-entry
-/// injection cannot express a #DF (vector 8 with type
-/// hardware-exception is an entry-invalid control field -- observed
-/// `vm_instruction_error=0x7`), so the terminal states are latched
-/// directly rather than injected.
+/// W19: what the cascade proves for a reflected vector. The door
+/// pairs an error code only when the injected vector equals the
+/// reported exception's vector (`reported_exception` rides
+/// `staged_inject_code` kernel-side), so a synthesized vector is
+/// always delivered with intr-info bit 11 = 0 -- legal only where
+/// the SDM allows it for the vector's class. Terminal states latch
+/// directly rather than inject a vector the door cannot carry.
 enum W19Dlvry {
-    /// Inject this vector -- every gate read its delivery needs
-    /// resolves (the delivery-fault vector is itself injected for
-    /// the one-stage escalation: silicon generates it in-guest, and
-    /// the injectable vectors 11/13/14 carry the same end state).
+    /// Inject this vector -- legal this pass under the bit-11
+    /// pairing rule: its delivery needs resolved, or it is the
+    /// cascade stage silicon would deliver that the door can
+    /// express (a reflected #DF pairs (8, Some(0)) verbatim).
     Inject(u8),
     /// vec's delivery faults and the resulting #DF's delivery also
     /// faults -- silicon's terminal state is the triple fault.
     /// Inexpressible via VM-entry; the arm latches the reset door
     /// the cascade proves.
     Triple,
-    /// vec's delivery faults but gate 8 is reachable -- silicon
-    /// would enter the #DF handler; #DF delivery is inexpressible
-    /// via VM-entry, so this is a named mechanism gap, not a wedge.
+    /// vec's delivery faults, gate 8 is reachable, and an injected
+    /// #DF cannot be carried this pass -- the arm's plain reflect
+    /// re-runs the delivery cascade in silicon, which lands the
+    /// #DF handler its gate proved.
     BoundDf,
+    /// The cascade picked a vector the door cannot legally carry
+    /// this pass: an unpaired code-carrying vector under PE=1
+    /// (bit 11 = 0 where 1 is required) or a paired one under
+    /// PE=0+UG (bit 11 forced to 1 where 0 is required) -- SDM
+    /// 26.2.1.3. No honest delivery exists; the arm bounds on the
+    /// reset door.
+    BoundDoor,
+}
+
+/// W19: the vectors VM-entry requires an error code for whenever
+/// CR0.PE=1 -- and forbids one for under PE=0+UG (SDM 26.2.1.3;
+/// this VMM arms unrestricted guest at door setup, so PE=1 is the
+/// live requirement and PE=0 the forbidden case): the code-carrying
+/// set {8, 10-14, 17}.
+fn w19_code_carrying(v: u8) -> bool {
+    matches!(v, 8 | 10..=14 | 17)
 }
 
 /// W19 (reset-trampoline): delivery-feasibility cascade for a
@@ -1187,10 +1227,16 @@ enum W19Dlvry {
 /// re-exits at the same RIP forever (the 4096-exit rip=0x9a03b
 /// wedge). Silicon escalates inside the guest instead: delivery
 /// fault, then #DF, then triple fault. Mirror it here: inject the
-/// first deliverable of [`vec`, its delivery-fault vector]; a
-/// still-undeliverable #DF's own delivery fault IS the hardware
-/// triple fault, so the run latches the reset door directly.
-fn w19_deliver_verdict(gmap: &GpaMap, vcpu_cptr: u64, vec: u8) -> W19Dlvry {
+/// first deliverable of [`vec`, its delivery-fault vector] the door
+/// can legally carry; a still-undeliverable #DF's own delivery
+/// fault IS the hardware triple fault, so the run latches the
+/// reset door directly.
+fn w19_deliver_verdict(
+    gmap: &GpaMap,
+    vcpu_cptr: u64,
+    vec: u8,
+    err_code: Option<u64>,
+) -> W19Dlvry {
     let Some(cr0) = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CR0).ok() else {
         return W19Dlvry::Inject(vec);
     };
@@ -1218,31 +1264,78 @@ fn w19_deliver_verdict(gmap: &GpaMap, vcpu_cptr: u64, vec: u8) -> W19Dlvry {
     if efer & 0x400 != 0 {
         return W19Dlvry::Inject(vec);
     }
-    let fault_vec = match w19_gate_state(
+    // corr (w19-reset-trampoline, F-W19RT-REV-1/-2/-3): entry
+    // legality is mode-dependent -- VM-entry intr-info bit 11 must
+    // be 1 for a code-carrying vector whenever PE=1 (or UG=0), and
+    // must be 0 under PE=0+UG (SDM 26.2.1.3). The door pairs a
+    // code only when the injected vector equals the reported
+    // exception's vector, so the pairing the leg can predict is
+    // `v == vec && err_code.is_some()`; a code-carrying vector is
+    // carryable exactly when that pairing equals PE.
+    let pe = cr0 & 1 != 0;
+    let carry = |v: u8| {
+        !w19_code_carrying(v) || (v == vec && err_code.is_some()) == pe
+    };
+    // corr (F-W19RT-REV-2): a reflected #DF IS expressible -- SDM
+    // 24.8.3 prescribes vec 8 / hw-exception / deliver-error-code
+    // with code 0, which is exactly what the door produces for a
+    // paired (8, Some(0)) reported_exception. The real constraint
+    // is pair availability: an unpaired vec 8 is entry-invalid
+    // under PE=1, and the forced code makes even a paired vec 8
+    // entry-invalid under PE=0+UG. A #DF whose own delivery
+    // faults is the hardware triple fault.
+    if vec == 8 {
+        return match w19_gate_state(
+            gmap, cr0, cr3, cr4, efer, idt_base, idt_limit, 8,
+        ) {
+            W19Gate::Ok if carry(8) => W19Dlvry::Inject(8),
+            W19Gate::Ok => W19Dlvry::BoundDoor,
+            _ => W19Dlvry::Triple,
+        };
+    }
+    // The pinned Ok arm below injects vec verbatim, so a vec the
+    // door cannot carry this pass bounds ahead of it: a
+    // code-carrying vec reported without its code is a reflect
+    // the door cannot express either (the w16 pfprobe abort
+    // evidence -- ii 0x8000030e -> vm_instruction_error=0x7).
+    let vec_gate = w19_gate_state(
         gmap, cr0, cr3, cr4, efer, idt_base, idt_limit, u64::from(vec),
-    ) {
+    );
+    if vec_gate == W19Gate::Ok && !carry(vec) {
+        return W19Dlvry::BoundDoor;
+    }
+    let fault_vec = match vec_gate {
         W19Gate::Ok => return W19Dlvry::Inject(vec),
         W19Gate::BeyondLimit => 13u8,
         W19Gate::Unmapped => 14u8,
         W19Gate::NotPresent => 11u8,
     };
-    // A #DF's own delivery fault is already the triple fault.
-    if vec == 8 {
-        return W19Dlvry::Triple;
-    }
-    // vec's delivery fault becomes fault_vec (11/13/14 -- all
-    // injectable): when its gate delivers, silicon lands in that
-    // handler, so the inject carries the same end state.
+    // corr (F-W19RT-REV-1): vec's delivery fault becomes fault_vec
+    // (11/13/14 -- all code-carrying), but the door can pair no
+    // code for a vector the guest did not report, so the staged
+    // inject carries bit 11 = 0: entry-invalid under PE=1 (the
+    // same failure class the w16 pfprobe log commits), legal only
+    // under PE=0+UG. When the door cannot carry it the stage is
+    // bounded and the cascade continues to the #DF stage.
     if w19_gate_state(
         gmap, cr0, cr3, cr4, efer, idt_base, idt_limit, u64::from(fault_vec),
     ) == W19Gate::Ok
+        && carry(fault_vec)
     {
         return W19Dlvry::Inject(fault_vec);
     }
     // fault_vec's delivery faulted too -- silicon's next stage is
-    // #DF. Its gate deliverable means a #DF handler entry the door
-    // cannot express; undeliverable means the triple fault.
-    match w19_gate_state(gmap, cr0, cr3, cr4, efer, idt_base, idt_limit, 8) {
+    // #DF. A carryable vec 8 reaches the handler through the door
+    // directly; an uncarryable one names the DF-door bound when
+    // the plain reflect is itself legal (silicon re-runs the
+    // cascade on it) and the door bound when it is not; a dead
+    // gate 8 IS the hardware triple fault.
+    let gate8 = w19_gate_state(gmap, cr0, cr3, cr4, efer, idt_base, idt_limit, 8);
+    if gate8 == W19Gate::Ok && !carry(8) && !carry(vec) {
+        return W19Dlvry::BoundDoor;
+    }
+    match gate8 {
+        W19Gate::Ok if carry(8) => W19Dlvry::Inject(8),
         W19Gate::Ok => W19Dlvry::BoundDf,
         _ => W19Dlvry::Triple,
     }
@@ -1374,7 +1467,16 @@ fn w19_wedge_census(gmap: &GpaMap, vcpu_cptr: u64) {
     } else {
         idt_base & 0xFFFF_FFFF
     };
-    let gate_size = if efer & 0x400 != 0 { 16u64 } else { 8u64 };
+    // corr (w19-reset-trampoline, F-W19RT-REV-3): the census reads
+    // the same gate geometry the cascade does -- 4-byte IVT
+    // entries under CR0.PE=0.
+    let gate_size = if efer & 0x400 != 0 {
+        16u64
+    } else if cr0 & 1 == 0 {
+        4u64
+    } else {
+        8u64
+    };
     print("[vmm_smoke] w19 wedge: idt=");
     print_hex(idt_base);
     print("+");
@@ -1388,10 +1490,26 @@ fn w19_wedge_census(gmap: &GpaMap, vcpu_cptr: u64) {
         print("=");
         print_hex(lin);
         print(":");
-        print(match w19_walk3(gmap, cr0, cr3, cr4, efer, lin) {
+        let walk_v = w19_walk3(gmap, cr0, cr3, cr4, efer, lin);
+        print(match walk_v {
             W19Walk::Hit(_) => "ok",
             W19Walk::Miss => "np",
             W19Walk::Hole => "hole",
+        });
+        // corr (w19-reset-trampoline, F-W19RT-REV-4): the first
+        // field is only the translation verdict; the second names
+        // presence -- the verdict the cascade actually consumes. A
+        // Hole that maps to Ok is "unproven", not "present": it
+        // re-wedges the storm class if the page is really dead.
+        print(":");
+        print(match w19_gate_state(
+            gmap, cr0, cr3, cr4, efer, idt_base, idt_limit, v,
+        ) {
+            W19Gate::Ok if matches!(walk_v, W19Walk::Hole) => "unproven",
+            W19Gate::Ok => "present",
+            W19Gate::BeyondLimit => "blim",
+            W19Gate::Unmapped => "unmap",
+            W19Gate::NotPresent => "notpres",
         });
         w19_dump_walk(gmap, cr0, cr3, cr4, efer, lin);
     }
@@ -8688,11 +8806,19 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         // then #DF, then triple fault -- so an
                         // unreachable IDT lands the run on the reset
                         // door real hardware takes, not on the
-                        // tight-loop bound. An escalated inject
-                        // skips the `w16 inj` literal -- the `w19
-                        // dlvry` line names what was injected.
-                        let inj_vec = match w19_deliver_verdict(&gmap, vcpu_cptr, vec8)
-                        {
+                        // tight-loop bound. It also gates every
+                        // inject on the reported exception's
+                        // error-code pairing: a vector the door
+                        // cannot carry this pass (unpaired
+                        // code-carrying under PE=1, paired under
+                        // PE=0+UG -- SDM 26.2.1.3) bounds instead of
+                        // aborting at the next VM-entry. An
+                        // escalated inject skips the `w16 inj`
+                        // literal -- the `w19 dlvry` line names what
+                        // was injected.
+                        let inj_vec = match w19_deliver_verdict(
+                            &gmap, vcpu_cptr, vec8, _err_code,
+                        ) {
                             W19Dlvry::Inject(vv) => {
                                 if vv != vec8 {
                                     if !w19_esc_dumped {
@@ -8715,17 +8841,17 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 // state: vec's delivery faulted and
                                 // the generated #DF's delivery
                                 // faulted -- that IS the hardware
-                                // triple fault. VM-entry cannot
-                                // express it (vec 8 hw-ex inject is
-                                // entry-invalid), so latch the reset
-                                // door directly -- the same request
-                                // the SHUTDOWN arm makes. Past the
-                                // reset bound the door is dead:
-                                // silicon would reset-loop forever,
-                                // and a guest whose every delivery
-                                // triples has no run to continue --
-                                // the leg ends at the bound instead
-                                // of riding the exit cap.
+                                // triple fault. A synthesized #DF
+                                // carries no pairable code, so
+                                // latch the reset door directly --
+                                // the same request the SHUTDOWN arm
+                                // makes. Past the reset bound the
+                                // door is dead: silicon would
+                                // reset-loop forever, and a guest
+                                // whose every delivery triples has
+                                // no run to continue -- the leg
+                                // ends at the bound instead of
+                                // riding the exit cap.
                                 if !w19_esc_dumped {
                                     w19_esc_dumped = true;
                                     w19_wedge_census(&gmap, vcpu_cptr);
@@ -8756,17 +8882,61 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 break;
                             }
                             W19Dlvry::BoundDf => {
-                                // Silicon would enter the #DF
-                                // handler, but the door cannot
-                                // express #DF delivery -- fall back
-                                // to the plain reflect and name the
-                                // missing mechanism verbatim.
+                                // Gate 8 is reachable but an
+                                // injected #DF cannot be carried
+                                // this pass -- the plain reflect is
+                                // itself legal (the verdict emits
+                                // BoundDf only then), so it
+                                // re-runs the delivery cascade in
+                                // silicon and lands the #DF handler
+                                // gate 8 proved. The bound names
+                                // the missing mechanism verbatim.
                                 if w19_esc_lines < 16 {
                                     w19_esc_lines += 1;
                                     print("[vmm_smoke] w19 bound: gate8 ok,");
                                     print(" no DF door\n");
                                 }
                                 vec8
+                            }
+                            W19Dlvry::BoundDoor => {
+                                // The cascade picked a vector the
+                                // door cannot legally carry this
+                                // pass and no reflect remains that
+                                // silicon could escalate -- bound
+                                // on the same reset door the triple
+                                // arm rides (the bounded end for a
+                                // guest whose delivery is
+                                // inexpressible), not on the doomed
+                                // inject the w16 pfprobe abort
+                                // recorded.
+                                if !w19_esc_dumped {
+                                    w19_esc_dumped = true;
+                                    w19_wedge_census(&gmap, vcpu_cptr);
+                                }
+                                if w19_esc_lines < 16 {
+                                    w19_esc_lines += 1;
+                                    print("[vmm_smoke] w19 bound:");
+                                    print(" inject door cannot pair v=");
+                                    print_hex(u64::from(vec8));
+                                    print("\n");
+                                }
+                                if w17r_commit < W17R_MAX_RESETS {
+                                    w17r_reqs += 1;
+                                    w17r_pending = true;
+                                    if w17r_req_log < 8 {
+                                        w17r_req_log += 1;
+                                        print(
+                                            "[vmm_smoke] w17r reset req bound @exits=",
+                                        );
+                                        print_u64(exits);
+                                        print("\n");
+                                    }
+                                    continue;
+                                }
+                                print(
+                                    "[vmm_smoke] w19 bound: door past reset door\n",
+                                );
+                                break;
                             }
                         };
                         // W19 (reset-trampoline): the unescalated
