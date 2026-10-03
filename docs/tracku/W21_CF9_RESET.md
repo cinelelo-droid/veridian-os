@@ -180,8 +180,9 @@ their own door writes.
 
 All line numbers cite the committed carrier log
 `kernel/logs/w21-cf9-reset/carrier-release.host-smp1-m768.log`
-(sha256 `1ad080fd7d7baf578eb873e3fa1bd8367bb8f4a741e078216372b3718f01c15e`,
-324,868 lines). One boot session, three generations:
+(sha256 `bdf524daa7d3325e8460a2ea0c3ad0d84401904ca84e9cdd0721cb764d218c99`,
+324,869 lines -- the committed bytes as tracked). One boot session,
+three generations:
 
 - gen-1 boots to userspace: `w15 userspace` @exit=6047
   (line 44457).
@@ -195,7 +196,8 @@ All line numbers cite the committed carrier log
   `wr v=0xe` (FULL_RST assert, rip=0x40110f, line 118789).
 - The 0x0E assert latches the request: `w17r reset req cf9 v=14`
   (118790) -> `[VM] SYS_VM_RESET gen=1` (118798) ->
-  `w17r reset commit n=1 gen=1` (118799) -> `w17r stale unmap n=7`
+  `w17r reset commit n=1 @exits=19851 gen=1` (118799) -> `w17r stale
+  unmap n=7`
   (118800). gen-2 re-arms: all four `bar3 committed` writes land
   (137257, 138440, 139591, 141572 -- zero `bar3 map failed`), and
   gen-2 reaches userspace @exit=25859 (149677).
@@ -204,8 +206,9 @@ All line numbers cite the committed carrier log
   `w21rst door p=0x64 rd` (the IBF poll, 210893),
   `wr v=0xfe` (the 8042 CPU-reset pulse, 210905) ->
   `w17r reset req kbd v=254` (210906) ->
-  `[VM] SYS_VM_RESET gen=2` (210914) -> `w17r reset commit n=2
-  gen=2` (210915) -> `w17r stale unmap n=5` (210916). gen-3
+  `[VM] SYS_VM_RESET gen=2` (210914) ->
+  `w17r reset commit n=2 @exits=37165 gen=2` (210915) ->
+  `w17r stale unmap n=5` (210916). gen-3
   re-arms all four BAR3 writes (229106..233339) and reaches
   userspace @exit=43115 (241388).
 - gen-3 runs the stock w17 reboot: `reboot: Restarting system`
@@ -222,6 +225,38 @@ All line numbers cite the committed carrier log
   f92=0 crd=1 cwr=2` (324845 -- exactly the probe's five touches:
   cf9 inb + 0x02 + 0x0E writes; kbd rd + 0xFE wr; zero 0x60/0x92),
   `exiting; teardown via SYS_PROCESS_EXIT` (324865).
+
+Evidence-hygiene disclosures (named by corr-w21-cf9-reset, closing
+the hostile review's four note findings):
+
+- **Carrier identity.** The identity recorded at lane time
+  (sha256 `1ad080fd7d7baf578eb873e3fa1bd8367bb8f4a741e078216372b3718f01c15e`,
+  324,868 lines) pairs the serial payload minus the file's last
+  line: QEMU's own stderr `qemu-system-x86_64: terminating on signal 15
+  from pid 545081 ()` landed on the same redirected fd after the
+  teardown tail (`head -n 324868` of the committed file re-derives
+  `1ad080fd...` exactly). The canonical identity above and the impl
+  sidecar now record the committed bytes: `bdf524da...` at
+  324,869 lines.
+- **Run-tree lineage vs the merged leg.** The carrier ran on the
+  lane's branch-point lineage `f474f9020`, which predates
+  `7a96e1ac1` (w23-irq-storm). The merged leg prints
+  `w23 done:`/`w23 rte:`/`w23 pic:` unconditionally at teardown,
+  yet the committed log carries zero `w23` bytes -- its teardown
+  jumps `w16intx done` (324837) straight to `w15 sys done`
+  (324838). The log's `vec30=66` plus 34 guest `No irq handler
+  for 0.48` lines are the pre-fix masked-RTE fabrication storm
+  on all three generations; a reader diffing this log's census
+  surface against the post-fix model must read the storm as
+  run-tree drift, not a regression of the merged leg.
+- **Unexercised diagnostics.** `w21_vecirq_dump` -- the ~390-line
+  late-park diagnostic arm (`w21 bars`/`vecirq`/`rngtbl`/
+  `pdevres`/`msixva` print families) -- is reachable only from
+  the post-commit halt-wake path (`w15_halt_probe_pending &&
+  exits - w17r_gen_exits >= 12_000`) and is unexercised in the
+  committed run: zero bytes for all five families. The
+  machinery rides the diff diegetic-only; no claim above
+  depends on its output.
 
 ## Verdict
 

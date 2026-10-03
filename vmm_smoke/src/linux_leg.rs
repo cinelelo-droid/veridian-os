@@ -9407,6 +9407,18 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         w14_blk.tr_irq = 0;
                         w14_net.tr_irq = 0;
                         w14_rng.tr_irq = 0;
+                        // F-W21CF9-REV-2 (corr-w21-cf9-reset): the
+                        // per-device `w14 tbl` MSI-X-table print cap
+                        // (`c.tr_tbl < 12` in w14_poll) is the same
+                        // class of diagnostic budget -- cumulative
+                        // across generations until re-armed here, a
+                        // long run could starve a later boot's table
+                        // evidence. w14_con never polls a table
+                        // (cfg-only census), so it carries no budget
+                        // to re-arm.
+                        w14_blk.tr_tbl = 0;
+                        w14_net.tr_tbl = 0;
+                        w14_rng.tr_tbl = 0;
                         w17r_starve_rip = u64::MAX;
                         w17r_starve_n = 0;
                         // W23 (post-userspace-bound): the frontier

@@ -277,3 +277,38 @@ diff). Host pins:
 `defect_*` pins assert the corrected states and stay red
 until the corr lane). Sidecar:
 `kernel/logs/solo-integration/rev-w21-cf9-reset.cmd.txt`.
+
+## Corrective addendum (corr-w21-cf9-reset)
+
+All five findings are addressed on `corr/w21-cf9-reset`
+(branched off the `wave1/integration` tip carrying this
+review's merge, `949063eeb`). Finding text above is
+unchanged; each row names where the correction landed. Four
+closures are doc/record-side (the impl lane doc
+`docs/tracku/W21_CF9_RESET.md` and the impl sidecar
+`kernel/logs/solo-integration/w21-cf9-reset.cmd.txt`);
+F-W21CF9-REV-2 is a real diagnostic-budget re-arm in the
+reset-commit arm (`vmm_smoke/src/linux_leg.rs`, the lane's
+declared test domain). Zero `kernel/src`/`shared`/`init`/
+`tools` bytes. No corrective carrier re-run is owed: every
+finding is a record/narration slip or a bounded diagnostic
+budget -- the committed carrier stays the runtime evidence
+under the frozen pins.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W21CF9-REV-1 | CLOSED | Both recording surfaces now pair the committed bytes: the lane doc's canonical-log line and the impl sidecar's CARRIER line name sha256 `bdf524daa7d3325e8460a2ea0c3ad0d84401904ca84e9cdd0721cb764d218c99` at 324,869 lines, and both name the earlier record as the payload minus the file's last line (QEMU's own stderr `terminating on signal 15` on the redirected fd; `head -n 324868` re-derives `1ad080fd...` exactly). The sidecar carries a `# CORRECTED by corr-w21-cf9-reset` header. Re-derived live in `corr_rev1_carrier_identity_repaired` (sha256sum + wc -l recomputed off the committed file). |
+| F-W21CF9-REV-2 | CLOSED | Real fix, not narration: `w14_blk.tr_tbl = 0;` / `w14_net.tr_tbl = 0;` / `w14_rng.tr_tbl = 0;` now re-arm in the reset-commit arm alongside the `tr_irq` re-arms -- the `w14 tbl` MSI-X-table print cap (`c.tr_tbl < 12`) is per-generation again like every sibling diagnostic budget. `w14_con` polls no table (cfg-only census) and carries no budget to re-arm. Re-derived in `corr_rev2_tbl_budget_rearmed` (the cap, the three re-arms inside the commit-arm window, and the arm ordering re-read off the leg source). |
+| F-W21CF9-REV-3 | CLOSED | The lane doc's new evidence-hygiene disclosures name the run-tree delta verbatim: the carrier ran on the `f474f9020` branch-point lineage predating `7a96e1ac1` (w23-irq-storm), the merged leg prints `w23 done:`/`w23 rte:`/`w23 pic:` unconditionally at teardown, the committed log carries zero `w23` bytes (teardown jumps `w16intx done` to `w15 sys done`), and its `vec30=66` + 34x `No irq handler for 0.48` lines are the pre-fix masked-RTE fabrication storm to be read as run-tree drift, not a merged-leg regression. Re-derived in `corr_rev3_run_tree_census_named` (leg print sites re-read, carrier re-censused: zero `w23` hits, `vec30=66` + 34x `0.48` verified). |
+| F-W21CF9-REV-4 | CLOSED | The lane doc now names the machinery unexercised: `w21_vecirq_dump` (~390 lines, the `w21 bars`/`vecirq`/`rngtbl`/`pdevres`/`msixva` print families) is reachable only from the post-commit halt-wake arm (`w15_halt_probe_pending && exits - w17r_gen_exits >= 12_000`) and produced zero bytes in the committed run -- no claim depends on its output. Re-derived in `corr_rev4_vecirq_dump_named_unexercised` (single call site re-read off the leg, all five families re-censused to zero hits on the carrier). |
+| F-W21CF9-REV-5 | CLOSED | The lane doc now cites the commit lines verbatim -- `w17r reset commit n=1 @exits=19851 gen=1` (118799) and `w17r reset commit n=2 @exits=37165 gen=2` (210915); no elided `commit n=1 gen=1`/`n=2 gen=2` form remains. Re-derived in `corr_rev5_commit_cites_verbatim` (both verbatim lines re-grepped off the carrier and off the doc). |
+
+Defect pins:
+`defect_m_w21cf9_rev1_carrier_identity_pairs`,
+`defect_n_w21cf9_rev2_tbl_budget_rearmed`,
+`defect_n_w21cf9_rev3_run_tree_census_named`,
+`defect_n_w21cf9_rev4_vecirq_dump_unexercised_named`, and
+`defect_n_w21cf9_rev5_commit_cite_form` assert the
+corrected states and flip green on this branch with zero
+edits to this file's findings and zero edits to
+`kernel/tests/r01a-host/src/r_rev_w21_cf9_reset.rs`.

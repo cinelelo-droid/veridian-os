@@ -11678,6 +11678,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w21_arp_resolve", /* Re-aim (corr-w21-arp-resolve): corr pin mod admitted sorted */
         "r_corr_w21_efer_door", /* Re-aim (corr-w21-efer-door): corr pin mod admitted sorted */
         "r_corr_w21_blk_write", /* Re-aim (corr-w21-blk-write): corr pin mod admitted sorted */
+        "r_corr_w21_cf9_reset", /* Re-aim (corr-w21-cf9-reset): corr pin mod admitted sorted */
         "r_corr_w22_second_boot_bound", /* Re-aim (corr-w22-second-boot-bound): corr pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
@@ -12635,6 +12636,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w21-arp-resolve |", /* Re-aim (corr-w21-arp-resolve): corr ledger row admitted sorted */
         "| corr-w21-efer-door |", /* Re-aim (corr-w21-efer-door): corr ledger row admitted sorted */
         "| corr-w21-blk-write |", /* Re-aim (corr-w21-blk-write): corr ledger row admitted sorted */
+        "| corr-w21-cf9-reset |", /* Re-aim (corr-w21-cf9-reset): corr ledger row admitted sorted */
         "| corr-w22-second-boot-bound |", /* Re-aim (corr-w22-second-boot-bound): corr ledger row admitted sorted */
         "| corr-w2-choreo-pool-headroom |", /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */ /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */
         "| corr-w2-i3b-kvm-intel |", /* Re-aim (corr-w2-i3b-kvm-intel): corr ledger row admitted sorted */
@@ -20399,3 +20401,19 @@ pub mod r_w24_guest_tick;
 // the successor_admits hatch. /* Re-aim (rev-w21-cf9-reset):
 // this lane's END decl */
 pub mod r_rev_w21_cf9_reset;
+
+// corr-w21-cf9-reset -- the corrective lane closing all five
+// findings of rev-w21-cf9-reset (REVISE 0c/0M/1m/4n). Four
+// doc/record closures on the impl lane surfaces (the carrier
+// identity re-paired to the committed bytes with the last-line
+// exclusion named; the pre-w23-irq-storm run-tree census delta
+// named; the unexercised w21_vecirq_dump machinery named; the
+// commit cites verbatim with `@exits=`) plus one real
+// test-domain fix (the `tr_tbl` per-device print budget
+// re-armed alongside `tr_irq` in the reset-commit arm). Corr
+// doc docs/tracku/CORR_W21_CF9_RESET.md; sidecar
+// kernel/logs/solo-integration/corr-w21-cf9-reset.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w21-cf9-reset):
+// this lane's END decl */
+pub mod r_corr_w21_cf9_reset;
