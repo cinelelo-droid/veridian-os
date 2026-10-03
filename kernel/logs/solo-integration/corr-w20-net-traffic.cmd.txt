@@ -1,0 +1,115 @@
+TIMESTAMP: 2026-10-03 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os
+           (lane head branched off origin/wave1/integration
+           tip carrying the rev-w20-net-traffic merge 97a1853a9)
+BASE:      wave1/integration
+BRANCH:    corr/w20-net-traffic (lane corr-w20-net-traffic)
+COMMITS:   (see git log wave1/integration..HEAD)
+PR:        base wave1/integration, title
+           `corr-w20-net-traffic: x4`
+VERDICT:   all four defect pins green via doc-side corrections
+           only -- narration fixes on the net-traffic lane's
+           own report machinery (impl doc, impl pin docstring,
+           net-init comments, impl sidecar, impl TRACK-U row).
+           Zero edits to the review pin file or the review
+           doc's findings (append-only corrective addendum);
+           zero kernel/src + shared + vmm_smoke + init bytes;
+           the only tools/ delta is comment text in
+           net-init.c. No corrective carrier re-run is owed
+           (all four findings are narration defects; the
+           committed canonical log stays byte-identical under
+           the frozen pins).
+
+SCOPE:     docs/tracku/W20_NET_TRAFFIC.md (F-W20NT-REV-1
+           three-pass narration; F-W20NT-REV-2 ordering
+           attribution + answer-on-demand successor;
+           F-W20NT-REV-3 uncommitted-probe marking) +
+           kernel/tests/r01a-host/src/r_w20_net_traffic.rs
+           docstring (F-W20NT-REV-2) +
+           tools/linux-guest/src/net-init.c comments
+           (F-W20NT-REV-2) +
+           kernel/logs/solo-integration/w20-net-traffic.cmd.txt
+           (F-W20NT-REV-2 NAMED BOUNDS; F-W20NT-REV-3 marking) +
+           the `| w20-net-traffic |` TRACK-U row (F-W20NT-REV-2
+           ordering; F-W20NT-REV-3 marking; F-W20NT-REV-4
+           used=12).
+           Lane files: corr pin file
+           kernel/tests/r01a-host/src/r_corr_w20_net_traffic.rs,
+           lib.rs x3 admits, TRACK-U END row, .gitignore
+           negation, docs/tracku/CORR_W20_NET_TRAFFIC.md,
+           review-doc corrective addendum, this sidecar.
+
+FINDINGS CLOSED:
+  F-W20NT-REV-1 (m): CLOSED -- the impl doc now narrates
+    THREE vq-setup passes (two per-vq vector-policy attempts,
+    then one shared-vector fallback), matching the baseline
+    io trace re-counted live (q0 0x1 x3 + shared q1 0x1,
+    q1 0x2 x2, 0xffff teardowns x3, status 0x8b x1) and the
+    quoted census (noff=6, qsz=12, qpgm=48). The "TWICE"
+    claim is gone.
+  F-W20NT-REV-2 (m): CLOSED -- the INCOMPLETE 10.0.2.2 entry
+    is attributed to ordering, not fields, on every surface
+    that carried the false mechanism (doc Bound, impl pin
+    docstring, both net-init comments, impl sidecar NAMED
+    BOUNDS, TRACK-U row). The reply's spa/tpa already satisfy
+    the solicitation (corr_rev2 parses W15_RX_FRAME: sender
+    proto 10.0.2.2 == the who-has target, target proto
+    10.0.2.15 == the solicitor); the reply lands at log line
+    187926 on the first RX doorbell NPF, ~3,479 lines before
+    the first solicitation send at 191405; Linux drops
+    unsolicited ARP replies (__neigh_lookup creat=0); the
+    wire serves W15_RX_FRAME exactly once. Successor path
+    named: answer-on-demand injection (a reply served in
+    response to a solicitation), not field matching.
+  F-W20NT-REV-3 (n): CLOSED -- `npf=1 txk=0` is marked
+    uncommitted intermediate-probe evidence in the doc, the
+    impl sidecar, and the TRACK-U row. corr_rev3 re-runs the
+    committed-artifact scan over the *.log files under
+    kernel/logs: zero committed `w15net done` census
+    lines pair dok=1 with txk=0; the sole dok=1
+    census is the canonical npf=2 txk=1 rxk=1 tail.
+  F-W20NT-REV-4 (n): CLOSED -- the TRACK-U row's RX-evidence
+    quote reads `rxb=42 used=12`; corr_rev4 re-parses used=
+    off the committed census line (259439) and checks the
+    row's quote against the parsed value.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  Integrator-owned drift (census-literal/TRACK-U row-count
+  on the +1 END row and +1 MODS/ROWS/decl; last-row/last-mod
+  asserts covered by successor_admits where the hatch
+  reaches; any head-relative self-purity pin asserting zero
+  docs/tracku or tools bytes for a frozen sibling lane's
+  head trips on this lane's mandated doc machinery --
+  classified, not chased).
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm):
+  base  (97a1853a9, clean worktree): 497 FAILED
+  head  (corr/w20-net-traffic tip): 493 FAILED
+  comm -23 (base-red -> head-green, 4):
+    defect_m_w20nt_rev1_loop_ran_three_times
+    defect_m_w20nt_rev2_arp_cause_is_ordering
+    defect_n_w20nt_rev3_npf1_uncommitted
+    defect_n_w20nt_rev4_used12_in_tracker
+  comm -13 (base-green -> head-red): ZERO.
+  Note: a mid-flight dirty-tree run showed +8
+  sibling-lane `review_bookkeeping` failures -- those
+  pins assert `git diff HEAD` touches no tools/ bytes;
+  they re-green once this lane's net-init.c comment
+  edit is committed (verified post-commit below).
+
+GATES
+  * serial suite r01a-host (paired, clean trees) --
+    this lane's 6 pins green; all four
+    `defect_*_w20nt_rev*` flipped green; comm attribution
+    above (0 new-red, 4 flips, 493 vs 497).
+  * `bash tools/check-abi-freeze.sh` -- PASS
+    (bound proof @ 50da743d9d5f, provenance walk empty,
+    frozen surface identical to committed manifest).
+  * rustfmt -- own file only (r_corr_w20_net_traffic.rs
+    formatted + clean; r_w20_net_traffic.rs docstring
+    edit conforms; lib.rs never formatted).
+  * US-ASCII -- all 8 new/edited lane files clean;
+    pre-existing non-ASCII in lib.rs/TRACK-U/.gitignore
+    untouched (zero non-ASCII in added lines).
+  * cargo check -p vmm_smoke -- skipped: zero
+    vmm_smoke bytes on this lane (doc-side only).

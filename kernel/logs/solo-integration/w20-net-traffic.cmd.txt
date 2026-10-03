@@ -22,7 +22,9 @@ VERDICT:   GOAL MET -- txk=1 AND rxk=1 on the committed carrier
            linkwatch dev_deactivate swaps in noop_qdisc and every
            egress drops below ndo_start_xmit -- avail ring never
            advances, TX doorbell page never written (npf=1 txk=0
-           measured). STATUS_LINK_UP on the serving wire ->
+           -- uncommitted intermediate-probe evidence; no
+           committed dok=1 census carries txk=0).
+           STATUS_LINK_UP on the serving wire ->
            carrier=1 oper=up -> TX live.
 CARRIER:   tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
            --cpu host --smp 1 --memory 768 --release --timeout 3600
@@ -85,11 +87,17 @@ NAMED BOUNDS
   * RX is SYNTHETIC (authored W15_RX_FRAME), not looped-back --
     named per the brief. Guest-side consumption is proven via
     /proc/net/dev (rx_bytes=42 == the served frame exactly).
-  * The synthetic reply's fields do not satisfy the pending
-    10.0.2.2 solicitation -- guest ARP entry stays INCOMPLETE
-    (flags 0x0). Consumption proven; ARP resolution of the probe
-    target is successor-lane work (match the solicitation's
-    spa/tpa pair), not a datapath defect.
+  * The guest's 10.0.2.2 ARP entry stays INCOMPLETE (flags 0x0)
+    by ORDERING, not fields: the reply's fields already satisfy
+    the solicitation exactly, but the one-shot reply was served
+    at device-open ~3.5k log lines before the first
+    solicitation existed, Linux drops unsolicited replies (no
+    neighbour entry is created), and the wire serves
+    W15_RX_FRAME exactly once so the later who-hases go
+    unanswered. Consumption proven; ARP resolution via
+    answer-on-demand injection (a reply served in response to a
+    solicitation) is successor-lane work, not a datapath
+    defect.
   * txk/rxk count doorbell-page NPFs (each page gmem-maps on its
     first write): 1 each is the maximum the census can report.
     Flow volume is txc=11 chunks / txb=742 bytes / dsc=12.

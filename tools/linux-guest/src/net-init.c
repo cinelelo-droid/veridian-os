@@ -13,9 +13,12 @@
  *   2. wait for eth0 -- SIOCGIFINDEX retries while virtnet binds.
  *   3. assign 10.0.2.15/24 + IFF_UP via SIOCSIFADDR/SIOCSIFFLAGS.
  *   4. UDP sends to 10.0.2.2:9 -- each send forces ARP resolution,
- *      so the transmitq carries real who-has frames; the scripted
- *      wire's ARP reply (52:55:0a:00:02:02 -> LEG_MAC) completes
- *      the exchange and a data datagram follows it.
+ *      so the transmitq carries real who-has frames. The scripted
+ *      wire's one-shot ARP reply (52:55:0a:00:02:02 -> LEG_MAC)
+ *      is served once at device-open -- before any solicitation
+ *      exists -- so the entry stays INCOMPLETE (unsolicited
+ *      replies create no neighbour entry); answering a
+ *      solicitation on demand is successor-lane work.
  *   5. dump /proc/net/arp, then park -- init must not exit.
  *
  * Static binary (-static) -- no loader in initramfs.
@@ -406,8 +409,11 @@ int main(void)
 
     /* Force TX: three datagrams to the staged gateway address.
      * Each unresolved send queues behind ARP -- the who-has frames
-     * are the transmitq's real traffic, and the wire's ARP reply
-     * completes the exchange so data frames follow. */
+     * are the transmitq's real traffic. The wire's staged reply
+     * was already consumed at device-open (before any
+     * solicitation existed; unsolicited replies create no
+     * neighbour entry), so the entry stays INCOMPLETE --
+     * answer-on-demand injection is successor work. */
     for (int i = 0; i < 3; i++) {
         struct sockaddr_in dst;
         char payload[64];

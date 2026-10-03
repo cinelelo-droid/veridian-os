@@ -373,3 +373,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # carrier re-run carries the real resolved forensic lines the
 # corrected walk now produces).
 !kernel/logs/corr-w19-second-boot/**/*.log
+# corr-w20-net-traffic lane evidence dir (doc-side corr; no
+# carrier re-run is owed -- all four findings are narration
+# defects on the lane's own docs/pins/comments, the committed
+# canonical log stays the runtime evidence).
+!kernel/logs/corr-w20-net-traffic/**/*.log
