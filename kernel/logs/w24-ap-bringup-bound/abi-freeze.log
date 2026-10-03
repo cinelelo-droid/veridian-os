@@ -1,0 +1,5 @@
+PASS (regen provenance @ c6a079d557d3) (amendment-backed drift): 18 drifted row(s) covered by 2 new marker(s)
+PASS (regen provenance @ 13b421ac1d6c) (amendment-backed drift): 10 drifted row(s) covered by 1 new marker(s)
+PASS (regen provenance @ 50da743d9d5f) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+PASS: all 73 manifest-touching transition(s) since latest gated manifest commit 3bb2feb4a4e3 are amendment-covered
+PASS: frozen surface identical to committed manifest (regen provenance verified)

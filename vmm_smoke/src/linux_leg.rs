@@ -7907,7 +7907,15 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         print("[vmm_smoke] w4 zero-page frame failed\n");
         return;
     }
-    if gmem_map(gmem_cptr, slot, ZPAGE_GPA as u64, perms_rw).is_err() {
+    // W24 (ap-bringup-bound): the authored sub-1MiB pages model
+    // conventional RAM -- silicon serves them executable, the way
+    // the zero runs and the cmdline page are already committed.
+    // The RW authoring strictness had no analog on hardware: a cold
+    // AP marching low RAM faulted on the missing EXEC at the ZPAGE
+    // (post-SIPI exec EPT violation at 0x7000), and the same
+    // artificial deny waited at GDT/ACPI. The initrd window keeps
+    // perms_rw -- a high-GPA data payload outside this class.
+    if gmem_map(gmem_cptr, slot, ZPAGE_GPA as u64, perms_rwx).is_err() {
         print("[vmm_smoke] w4 zero-page gmem_map failed\n");
         return;
     }
@@ -7948,7 +7956,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         gd[gdt::DESC_LEN..2 * gdt::DESC_LEN].copy_from_slice(&tss.to_le_bytes());
         page[..gdt::BOOT_GDT_LEN].copy_from_slice(&gd);
         true
-    }) || gmem_map(gmem_cptr, slot, GDT_GPA as u64, perms_rw).is_err()
+    }) || gmem_map(gmem_cptr, slot, GDT_GPA as u64, perms_rwx).is_err()
     {
         print("[vmm_smoke] w4 gdt frame failed\n");
         return;
@@ -7972,7 +7980,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         }
         page[..acpi::ACPI_IMAGE_LEN].copy_from_slice(&img);
         true
-    }) || gmem_map(gmem_cptr, slot, ACPI_GPA as u64, perms_rw).is_err()
+    }) || gmem_map(gmem_cptr, slot, ACPI_GPA as u64, perms_rwx).is_err()
     {
         print("[vmm_smoke] w4 acpi frame failed\n");
         return;

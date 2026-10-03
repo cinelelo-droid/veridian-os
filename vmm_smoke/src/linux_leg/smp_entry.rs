@@ -246,6 +246,7 @@ impl Ap {
                         &mut self.hpet_logs,
                     )
                 {
+                    w24_ept_diag(gmap, p0, p1, rip);
                     self.stop("unhandled-AP-EPT");
                 }
             }
@@ -370,4 +371,64 @@ fn author(vector: u8) -> bool {
     vcpu_reg_write(cap, VCPU_REG_RIP, 0).is_ok()
         && vcpu_reg_write(cap, VCPU_REG_RSP, 0).is_ok()
         && vcpu_reg_write(cap, VCPU_REG_RFLAGS, 2).is_ok()
+}
+
+/// W24 (ap-bringup): bounded guest-physical dump at an unhandled AP
+/// EPT bound. Names the access class, then spills 64-byte windows at
+/// the fault page, the RIP page, the SIPI trampoline code page, and
+/// the blob's page-table/header pages -- plus a scan of the blob for
+/// the `trampoline_header->start` kernel pointer the AP was meant to
+/// jump to. The bound's mechanism is named from the same bytes the
+/// guest fetched, not from a theory about them.
+fn w24_ept_diag(gmap: &GpaMap, gpa: u64, p1: u64, rip: u64) {
+    let acc = match p1 >> 60 {
+        1 => "read",
+        2 => "exec",
+        3 => "cond",
+        _ => "?",
+    };
+    print("[vmm_smoke] w24 diag gpa=");
+    print_hex(gpa);
+    print(" acc=");
+    print(acc);
+    print(" rip=");
+    print_hex(rip);
+    print("\n");
+    let mut buf = [0u8; 64];
+    // linux-7.1.13 realmode blob (base 0x98000 for a 0x99 SIPI
+    // vector): .text32 startup_32 ~0x99f70, .text64 startup_64 at
+    // 0x9A060, trampoline_pgd page at 0x9C000, trampoline_header
+    // (tr_start field) at 0x9D000.
+    for base in [
+        gpa & !0xfff,
+        rip & !0xfff,
+        0x99f00,
+        0x9a000,
+        0x9c000,
+        0x9d000,
+    ] {
+        let n = gmap.read(base, &mut buf);
+        print("[vmm_smoke] w24 diag @");
+        print_hex(base);
+        print(" n=");
+        print_u64(n as u64);
+        print(" b=");
+        for b in buf.iter().take(n.min(32)) {
+            print_hex(u64::from(*b));
+        }
+        print("\n");
+    }
+    let mut g = 0x98000u64;
+    while g < 0xa0000 {
+        if let Some(v) = gmap.read_u64(g) {
+            if (0xffff_ff80_0000_0000..0xffff_ffff_0000_0000).contains(&v) {
+                print("[vmm_smoke] w24 diag kptr @");
+                print_hex(g);
+                print(" v=");
+                print_hex(v);
+                print("\n");
+            }
+        }
+        g += 8;
+    }
 }
