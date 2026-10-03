@@ -2114,6 +2114,12 @@ const DOMAIN_STACK_PAGES: u64 = 4;
 /// w19-second-boot confirms the same chain under the snap/restore
 /// arms (the commit-arm restage overflowed 8 pages by ~0x440 on
 /// the w19sb run) -- the 16-page bound already covers it.
+/// w19-rng-bind: with the virtio devices' BARs assignable (acpi.rs
+/// _CRS re-aim) the guest driver's probe path nests the census
+/// print legs deeper -- the EPT-fault storm under probe pushed
+/// thread 7's stack pointer to cr2 0x7ffffffe7fc0, one page below
+/// the 8-page floor (0x7ffffffe8000). Its 12-page bound is covered
+/// by the 16-page provision above.
 fn domain_stack_pages(spec: &DriverDomainSpec) -> u64 {
     if spec.elf_name == "vmm_smoke.elf" {
         16

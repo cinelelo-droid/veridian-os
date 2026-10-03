@@ -12192,6 +12192,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w17_inject_starvation", /* Re-aim (w17-inject-starvation): this lane's pin mod admitted sorted */
         "r_w18_starve_bound", /* Re-aim (w18-starve-bound): this lane's pin mod admitted sorted */
         "r_w19_vm_reset_op",  /* Re-aim (w19-vm-reset-op): this lane's pin mod admitted sorted */
+        "r_w19_rng_bind",     /* Re-aim (w19-rng-bind): this lane's pin mod admitted sorted */
         "r_w19_reset_trampoline", /* Re-aim (w19-reset-trampoline): this lane's pin mod admitted sorted */
         "r_w19_reset_stack_underrun", /* Re-aim (w19-reset-stack-underrun): this lane's pin mod admitted sorted */
         "r_w19_net_traffic",  /* Re-aim (w19-net-traffic): this lane's pin mod admitted sorted */
@@ -12986,6 +12987,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w19-reset-stack-underrun |", /* Re-aim (w19-reset-stack-underrun): this lane's ledger row admitted sorted */
         "| w19-second-boot |", /* Re-aim (w19-second-boot): this lane's ledger row admitted sorted */
         "| w17-userspace-bind |", /* Re-aim (w17-userspace-bind): this lane's ledger row admitted sorted */
+        "| w19-rng-bind |", /* Re-aim (w19-rng-bind): this lane's ledger row admitted sorted */
         "| w19-vm-reset-op |", /* Re-aim (w19-vm-reset-op): this lane's ledger row admitted sorted */
         "| w19-vm-reset-op-rev |", /* Re-aim (rev-w19-vm-reset-op): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w19-net-traffic |", /* Re-aim (w19-net-traffic): this lane's ledger row admitted sorted */
@@ -18776,3 +18778,4 @@ pub mod r_w19_net_traffic;
 // kernel/logs/solo-integration/w19-second-boot.cmd.txt.
 // (w19-second-boot): this lane's END decl */
 pub mod r_w19_second_boot;
+pub mod r_w19_rng_bind; /* Re-aim (w19-rng-bind): this lane's END decl */

@@ -23,6 +23,18 @@ echo "veridian-ldd guest: /init reached (tools/linux-guest r38-6)" > /dev/consol
 echo "veridian-ldd guest: /init reached (tools/linux-guest r38-6)" > /dev/ttyS0
 echo "veridian-ldd guest: /init reached (tools/linux-guest r38-6)" > /dev/kmsg
 
+# w19-rng-bind: run the hwrng demand probe only when the loader's
+# cmdline carries `rngprobe` -- the same gate convention as pfprobe,
+# and run FIRST: pf-probe never yields to /init again, so a gate
+# ordered after it is dead code. The probe emits via raw COM1
+# (ioperm+outb) -- shell echoes to /dev/console do not reach the
+# carrier log. The bound reports either way: absent sysfs, a missing
+# /dev/hwrng node, or a failed read -- a driver that never bound
+# cannot read as silence.
+if grep -qw rngprobe /proc/cmdline 2>/dev/null && [ -x /usr/bin/rng-probe ]; then
+    /usr/bin/rng-probe
+fi
+
 # w16-pf-delivery: run the controlled #PF probe only when the loader's
 # cmdline carries `pfprobe` -- other lanes' payloads share this init
 # and must keep their unchanged boot shape.

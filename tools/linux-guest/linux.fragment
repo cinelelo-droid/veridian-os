@@ -40,6 +40,13 @@ CONFIG_DRM_VIRTIO_GPU=y
 CONFIG_DRM_FBDEV_EMULATION=y
 CONFIG_VIRTIO_INPUT=y
 CONFIG_INPUT_EVDEV=y
+# virtio-rng: the w13 modeled entropy function (00:04.0, id 0x1044) ->
+# /dev/hwrng over the stock hwrng core; the fill thread feeds the pool
+# while crng is unseeded at probe time and userspace /dev/hwrng reads
+# are served on demand (w19-rng-bind closes the rev-w17 named bound --
+# same stock-upstream-only rule as the rest of the R-LDD-3 set)
+CONFIG_HW_RANDOM=y
+CONFIG_HW_RANDOM_VIRTIO=y
 
 # stock e1000e: the claimed QEMU e1000e NIC (00:02.0) — built-in so the
 # probe happens at boot; the 33-K1 `modprobe e1000e` step is a no-op

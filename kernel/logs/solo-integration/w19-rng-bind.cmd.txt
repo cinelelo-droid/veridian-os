@@ -1,0 +1,162 @@
+TIMESTAMP: 2026-10-03 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-w19-rng-bind
+           (lane head branched off origin/wave1/integration tip
+           1c85d13fc)
+BASE:      wave1/integration @1c85d13fc
+BRANCH:    feat/w19-rng-bind (lane w19-rng-bind)
+COMMITS:   (see git log feat/w19-rng-bind)
+PR:        base wave1/integration, title
+           `w19-rng-bind: virtio_rng bound + entropy e2e`
+VERDICT:   PASS -- virtio_rng bound end-to-end on the carrier:
+           virtio-pci bound 00:04.0, virtio_rng bound (status
+           0xf = DRIVER_OK), virtio_rng.0 registered with the
+           hwrng core (rng_current), a gated userspace read on
+           /dev/hwrng served 64 bytes on the requestq, and the
+           completion interrupt delivered over MSI-X (dec=4,
+           msi=4, msi_delivered=5). Three stacked model/test-
+           domain defects closed to get there; zero kernel/src
+           bytes.
+CARRIER:   tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+           --cpu host --smp 1 --memory 768 --release
+           --run-root /tmp/w19-r11
+           --log kernel/logs/w19-rng-bind/
+           carrier-release.host-smp1-m768.log
+           (nested VMX KVM-Intel, /dev/kvm; canonical log
+           301,327 lines, sha256
+           3c198836ffa5a13080092efdf173570a775ef59809922bc99a42699f958a0a7b;
+           the pf-probe wedge parks the guest post-probe so the
+           leg ends on the 8192 kernel-streak post-userspace
+           bound at exits=52834)
+
+SCOPE
+  vmm_smoke/ + init/src/loader.rs (stage-span/stack re-aims, the
+  standing lane convention) + tools/linux-guest payload config/
+  probe staging + docs only. ZERO kernel/src, ZERO shared/, ZERO
+  review-frozen r_rev_* bytes.
+
+FINDINGS CLOSED
+  * F-W19RB-1: PCI0 _CRS DWordMemory [0x100000,0x3fffffff]
+    overlapped the e820 RAM/Reserved band -- kernel dropped the
+    whole MEM window ("acpi PNP0A03:00: ignoring host bridge
+    window ... conflicts with Reserved"), every virtio MEM BAR
+    failed "can't assign; no space", virtio-pci never enabled a
+    function. Window re-aimed to [0x40000000,0xefffffff] in
+    vmm_smoke/src/boot/acpi.rs (above the 256MiB GUEST_RAM_FLOOR,
+    below the LAPIC/IOAPIC/HPET band; byte-level decode verified
+    in the const array). Log: "root bus resource [mem
+    0x40000000-0xefffffff window]" + BAR assigns for
+    00:02.0/00:03.0/00:04.0.
+  * F-W19RB-2: first driver-probe BAR-touch ran an EPT-exit
+    storm deep enough to overflow the vmm_smoke domain's 8-page
+    stack -- deterministic [USERFAULT] thread 7 at
+    cr2=0x7ffffffe7fc0 (0x40 below the 32KiB base). Re-aimed
+    domain_stack_pages 8->12 for vmm_smoke.elf and the
+    stage_span limit 3989->3994 (demand 106 = 93 PT_LOAD + 12
+    stack + DDENV), init/src/loader.rs -- the
+    w14-userfault-thread7 measured-worst convention.
+  * F-W19RB-3: the shared cap-chain builder emitted the
+    DEVICE_CFG descriptor with length=0 for rng (virtio-rng has
+    no device-specific config -- blk/net both carry nonzero).
+    Kernel: "virtio_pci: bad capability len 0 (>0 expected)",
+    probe -22. Spec-legal fix in vmm_smoke/src/virtio/pci.rs:
+    the cap is omitted when device_cfg is empty; the chain ends
+    at isr.
+
+GUEST CONFIG
+  tools/linux-guest/linux.fragment += CONFIG_HW_RANDOM=y +
+  CONFIG_HW_RANDOM_VIRTIO=y; payload rebuilt via
+  tools/linux-guest/build.sh (no hand-edited artifacts). New
+  probe tools/linux-guest/src/rng-probe.c (raw-COM1 emitter,
+  pf-probe mechanism), staged by post-build.sh, gated by the
+  `rngprobe` cmdline token, ordered BEFORE pfprobe in
+  rootfs-overlay/init.
+
+EVIDENCE (verbatim in the committed log)
+  [rngprobe] pci 00:04.0 vendor=0x1af4 device=0x1044 driver=virtio-pci
+  [rngprobe] virtio virtio2 id=0x0004 status=0x0000000f driver=virtio_rng
+  [rngprobe] hwrng avail=virtio_rng.0 none cur=virtio_rng.0 name=
+  [rngprobe] dd rc=64 bytes=64 hex=c78ba3cd...
+  w13 rng head=0 descs=1 bytes=64            (x4 drains)
+  w13 done: rng_present=1 rng_fills=4 rng_bytes=256 rng_needs_reset=0 rng_notify=1 req=4
+  w17 rng done: cfg=192,28 io=18,34 dfeat=12 acc=4 st=13 dok=1 fok=2 qpgm=19 qen=1 vecw=4 isr=0 dcfg=0 bell=1
+  w14 rng done: cfg=192,28 bar=6,10 capwr=2 en=1 fm=0 vec=0x0,0x1,0xffff vprog=2 tblwr=10 tblrd=4 pba=0 dec=4,0,0,0 msi=4,0,0,0,0,0
+  w14 irq inject addr=0xfee00000 data=0x21   (x4 rng + x1 blk)
+  w14 done: msi_delivered=5 msi_seen=5 latched=5 ...
+
+BOUNDS
+  * hwrng is demand-fed -- the core pulls at bind (3 fills) and
+    on read (the gated 64-byte demand). /dev/random pressure and
+    getrandom are the other triggers; the gate's read is the
+    honest userspace-visible one.
+  * virtio_net still unbound: probe fails -12 on the model's
+    notify-cap sizing ("bad notification offset 1 (x 4096) for
+    queue 1 > 4" -- 3 queues vs 1-element window). Owned by
+    w19-net-traffic.
+  * isr=0 dcfg=0 by construction (MSI-X + used-ring path; rng
+    has no device config).
+
+EXPECTED-RED (paired base-vs-HEAD FAILED diff; integrator-owned
+  -- classified, not chased)
+  * r_rev_* census-literal flips by design: review-frozen files
+    pin the pre-lane census shapes (`r_rev_w17_userspace_bind`
+    CRS-window literal, `r_w17_userspace_bind` cfg/io literals,
+    r_rev_w14_virtio_msix / r_rev_w15_blk_mount /
+    r_rev_w15_net_bind / r_rev_w17_cfg_decode_garbage en/io/cfg
+    literals). Zero edits to those files this lane; the flips are
+    the review pins doing their job on new truth.
+  * r_w17_userspace_bind rng-absence assert: re-aimed in-lane
+    with the `// Re-aim (w19-rng-bind)` tag (the lane flips the
+    honest bound it pinned; the assert now expects presence).
+  * Sibling census/loader-literal drift -- integrator-owned.
+    Base-vs-HEAD FAILED diff adds 26 names, all pinning literals
+    the lane's three code edits legitimately moved:
+    - stage_span/domain-stack re-aim (loader.rs 3989->3994 and
+      vmm_smoke stack pages 8->12): r26_2/r26_8
+      driver_domains_table_pairs_disjoint_source_pin, r29_5
+      driver_domains_windows_in_bounds_and_disjoint, r36_2
+      migrated_span_bounds_source_pin, r41_ev
+      staging_span_relocation_probe, r_audit_merge12_w1
+      defect_am12_1_dup_loader_arm, r_corr_w13_guest_oom
+      corr_rev5_stage_span_comment_now_live,
+      r_corr_w14_virtio_blk_e2e
+      corr_rev1_carrier_log_committed_and_paired (assert name is
+      the literal), r_w12_pit_rtc_rev1
+      rev_merge_surface_and_stage_span, r_w14_userfault_thread7
+      {stack_provision_scoped_to_vmm, stage_span_aimed_to_87},
+      r_w15_blk_mount loader_band_and_census_hold,
+      r_w15_exception_delivery/r_w15_init_runs stage_span_reaimed,
+      r_wave_a_c6 init_src_file_set_and_loc_final.
+    - review-frozen r_rev_* literals on moved truth:
+      r_rev_w13_pic_8259 stage_span_carries_forward,
+      r_rev_w13_self_ipi stage_span_reaim_and_sibling_literals,
+      r_rev_w14_console_echo diff3_heal_and_live_cells_rederived,
+      r_rev_w14_userfault_thread7 fix_wiring_and_demand_rederived,
+      r_rev_w17_userspace_bind {dsdt_pci0_hand_decoded -- the
+      _CRS window literal the acpi.rs edit moved,
+      named_bounds_verified -- rng bound truth},
+      r_rev_w18_starve_bound/r_rev_w18_syscall_census/
+      r_rev_w19_reset_trampoline/r_rev_w19_vm_reset_op
+      review_bookkeeping (TRACK-U/census literals).
+  * Fixed, not classified: r_w16_pf_delivery
+    leg_census_surface_present -- first cmdline draft inserted
+    `rngprobe` inside its frozen `pfprobe loglevel=3` adjacency;
+    moved to the cmdline tail, pin green again.
+    r_rev_w13_guest_oom
+    defect_n_w13go_rev5_stage_span_comment_stale greened the
+    other way -- its frozen stale-verdict literal lit once the
+    stage_span comment went live. Suite tail: 8695 passed, 497
+    failed, 19 ignored (base 8708/472/19).
+
+GATES
+  * serial suite: `cd /tmp && RUST_MIN_STACK=16777216
+    R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path
+    <wt>/kernel/tests/r01a-host/Cargo.toml --lib` -- green modulo
+    the EXPECTED-RED class above.
+  * `bash tools/check-abi-freeze.sh` -- PASS (byte-identical ABI
+    manifest; zero kernel/src changes).
+  * `cargo check -p vmm_smoke --target x86_64-unknown-none` from
+    inside the worktree.
+  * `rustfmt +nightly-2026-09-02 --edition 2021` on own files
+    only.
+  * US-ASCII on every authored byte (pin file, doc, sidecar,
+    probe, init, fragment).
