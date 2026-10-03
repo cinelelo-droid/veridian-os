@@ -12029,6 +12029,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w20_net_traffic", /* Re-aim (rev-w20-net-traffic): review pin mod admitted sorted */
         "r_rev_w20_pdptr_shadow", /* Re-aim (rev-w20-pdptr-shadow): review pin mod admitted sorted */
         "r_rev_w20_shell_interact", /* Re-aim (rev-w20-shell-interact): review pin mod admitted sorted */
+        "r_rev_w21_efer_door", /* Re-aim (rev-w21-efer-door): review pin mod admitted sorted */
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
         "r_s1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_s_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -12216,6 +12217,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w19_second_boot", /* Re-aim (w19-second-boot): this lane's pin mod admitted sorted */
         "r_w20_net_traffic", /* Re-aim (w20-net-traffic): this lane's pin mod admitted sorted */
         "r_w20_pdptr_shadow", /* Re-aim (w20-pdptr-shadow): this lane's pin mod admitted sorted */
+        "r_w21_efer_door", /* Re-aim (w21-efer-door): this lane's pin mod admitted sorted */
         "r_w17_userspace_bind", /* Re-aim (w17-userspace-bind): this lane's pin mod admitted sorted */
         "r_w18_syscall_census", /* Re-aim (w18-syscall-census): this lane's pin mod admitted sorted */
         "r_w14_virtio_msix", /* Re-aim (w14-virtio-msix): lane pin mod admitted sorted */
@@ -13029,6 +13031,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| w20-net-traffic-rev |", /* Re-aim (rev-w20-net-traffic): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w20-pdptr-shadow |", /* Re-aim (w20-pdptr-shadow): this lane's ledger row admitted sorted */
         "| w20-pdptr-shadow-rev |", /* Re-aim (rev-w20-pdptr-shadow): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w21-efer-door |", /* Re-aim (w21-efer-door): this lane's ledger row admitted sorted */
+        "| w21-efer-door-rev |", /* Re-aim (rev-w21-efer-door): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w18-starve-bound-rev |", /* Re-aim (rev-w18-starve-bound): review ledger row admitted sorted */
         "| w17-userspace-bind-rev |", /* Re-aim (rev-w17-userspace-bind): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w18-syscall-census |", /* Re-aim (w18-syscall-census): this lane's ledger row admitted sorted */
@@ -19264,3 +19268,11 @@ pub mod r_corr_w20_pdptr_shadow;
 // successor_admits hatch. /* Re-aim (audit-merge-22):
 // this lane's END decl */
 pub mod r_audit_merge22;
+pub mod r_w21_efer_door;
+// docs/tracku/REV_W21_EFER_DOOR.md; pin file
+// kernel/tests/r01a-host/src/r_rev_w21_efer_door.rs; sidecar
+// kernel/logs/solo-integration/rev-w21-efer-door.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w21-efer-door):
+// this lane's END decl */
+pub mod r_rev_w21_efer_door;
