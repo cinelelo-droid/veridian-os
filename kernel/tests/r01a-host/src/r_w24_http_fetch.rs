@@ -401,7 +401,8 @@ mod tests {
     /// cannot reach the exchange -- the run instead carries the
     /// tick-block verbatim: init's yield-spin wait survives the
     /// 90 s deadline and reports the honest miss, the probe
-    /// census stays frozen at ACK|DRIVER, and the teardown is
+    /// census stays frozen at reset + bare ACKNOWLEDGE (DRIVER
+    /// never written), and the teardown is
     /// clean. The two discrimination carriers sit beside it:
     /// the unmodified tip base and w23's own source tree, both
     /// reproducing the identical stall (env-vs-code ruled out).

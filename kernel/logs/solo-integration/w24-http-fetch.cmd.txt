@@ -18,8 +18,10 @@ VERDICT:   PARTIAL -- env-blocked. The mechanism is complete
            lapic_clockevent handler stays NULL). jiffies
            never advance, so any blocking wait parks
            forever: the virtio function-driver probe stalls
-           at `io=3,2 st=5 dok=0` (ACK|DRIVER written, no
-           feature reads) and net never binds. NOT the
+           at `io=3,2 st=5 dok=0` (reset + bare
+           ACKNOWLEDGE written, then the probe never
+           returned to write DRIVER; no feature reads)
+           and net never binds. NOT the
            lane's diff -- reproduced on unmodified base
            567084fe9 AND on f12a298fc (w23's exact tree,
            whose canonical run bound dok=1). Committed log:
@@ -38,12 +40,13 @@ EVIDENCE (what the committed log carries verbatim)
     post-userspace 8192-exit bound).
   * `w19 diag net=lo` + `w15net done: ... io=3,2 dfeat=0
     acc=0 st=5 dok=0` -- the frozen probe: status
-    ACK|DRIVER written once, zero device-feature reads, all
+    writes were reset + bare ACKNOWLEDGE once (DRIVER
+    never written), zero device-feature reads, all
     three virtio devices identical.
   * `w12 done: pit_edges=0 rtc_fires=0` + `w16intx done:
-    ... io_dlv=0 vec30=0` + `w23 done: ... due=15339` --
+    ... io_dlv=0 vec30=0` + `w23 done: ... due=15654` --
     the tick deficiency verbatim: no delivered line, no
-    PIT edge, no RTC fire, 15339 LAPIC-deadline inject
+    PIT edge, no RTC fire, 15654 LAPIC-deadline inject
     commits that the guest treats as spurious.
   * `[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT` --
     clean carrier teardown.
@@ -92,7 +95,7 @@ SCOPE
   * vmm_smoke/src/linux_leg.rs -- the :80 peer arm + census.
   * tools/linux-guest/src/net-init.c -- the w24 block +
     tick-free waits (all legs).
-  * kernel/tests/r01a-host/src/r_w24_http_fetch.rs -- 11
+  * kernel/tests/r01a-host/src/r_w24_http_fetch.rs -- 13
     tests (wire mechanism, checksum gate, staging, computed
     Content-Length, census ledger, w23-peer-unchanged,
     guest block ordering, canonical-log stage needles +

@@ -52,6 +52,13 @@ Wire side (test-domain, `vmm_smoke` -- zero kernel/src bytes):
   - **SYN** -> SYN-ACK staged (seq = `W24_ISN`+`hcn<<12`, ack =
     guest seq+1, MSS 1460, window 29200, checksums recomputed).
   - **completing ACK** -> serving (`hes`, `w24 http estab`).
+    A FIN riding the completing ACK is consumed into
+    `http_gnxt` in the same pass -- the just-established
+    segment flows through the serving walk, so the peer's
+    FIN|ACK answers the close (the empty-close shape)
+    instead of the FIN going unconsumed and the guest's
+    next segment landing beyond the live edge -> `hux`
+    (the F-W24HF-REV-7 corner, fixed corr-side).
   - **request segment** (plen > 0) -> the request line is
     parsed: `GET /w24` earns the staged 200; any other request
     an honest `404 Not Found` with `Content-Length: 0` (counted
@@ -68,7 +75,11 @@ Wire side (test-domain, `vmm_smoke` -- zero kernel/src bytes):
     response/FIN are accepted silent (`hak`).
   - **dup segments** (seq below the live edge) -> the edge is
     re-ACKed, or the FIN|ACK re-offered while it is out
-    (`hdp`). **RST** -> back to listen (`hrs`). **unexpected**
+    (`hdp`). **RST** -> back to listen (`hrs`) --
+    endpoint-blind: the arm fires before the endpoint
+    match, so a served-port RST from any endpoint resets
+    the live session (the same exposure class the w23
+    review named). **unexpected**
     (out-of-order beyond the live edge, foreign SYN mid-
     session, unknown endpoint) -> `hux`, never answered. Same
     named bound as :7: in-order delivery only, no reassembly,
@@ -136,7 +147,8 @@ the LAPIC TSC-deadline vector lands spurious (the LAPIC MMIO
 model is absent, so `lapic_clockevent.event_handler` stays
 NULL). jiffies never advance, so any kernel-internal blocking
 wait parks forever -- the virtio function-driver probe stalls
-at `io=3,2 st=5` (ACK|DRIVER written, never a feature read)
+at `io=3,2 st=5` (reset + bare ACKNOWLEDGE written, then the
+probe never returned to write DRIVER -- never a feature read)
 and the net device never binds. This is a tip/environment
 condition, not the lane's diff: the identical stall reproduces
 on the unmodified base 567084fe9 AND on f12a298fc (w23's own
@@ -161,7 +173,9 @@ HTTP 200 on the next carrier.
 survives the 90 s eth0 wait on yield-spins and reports it
 honestly (`w19 netinit fail ifindex tries=20117`), the probe
 census stays frozen (`w15net done: ... io=3,2 dfeat=0 st=5
-dok=0`), and the run tears down on the post-init park bound.
+dok=0`), and the run tears down on the `w15 post-userspace
+bound: 8192 kernel exits` bound -- it tripped while pid1 sat
+parked in `pause()` (`nr=34` on the w18 frame).
 The two discrimination carriers sit beside it:
 `stall-tip-567084fe9.log` (unmodified tip base, same stall)
 and `stall-w23tree-f12a298fc.log` (w23's exact source tree,

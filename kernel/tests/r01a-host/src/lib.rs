@@ -11714,6 +11714,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w23_post_userspace", /* Re-aim (corr-w23-post-userspace): corr pin mod admitted sorted */
         "r_corr_w23_second_pass", /* Re-aim (corr-w23-second-pass): corr pin mod admitted sorted */
         "r_corr_w23_tcp_handshake", /* Re-aim (corr-w23-tcp-handshake): corr pin mod admitted sorted */
+        "r_corr_w24_http_fetch", /* Re-aim (corr-w24-http-fetch): corr pin mod admitted sorted */
         "r_corr_w24_virtio_rng", /* Re-aim (corr-w24-virtio-rng): corr pin mod admitted sorted */
         "r_d3_audit1",
         "r_d3_corr",
@@ -12663,6 +12664,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w23-post-userspace |", /* Re-aim (corr-w23-post-userspace): corr ledger row admitted sorted */
         "| corr-w23-second-pass |", /* Re-aim (corr-w23-second-pass): corr ledger row admitted sorted */
         "| corr-w23-tcp-handshake |", /* Re-aim (corr-w23-tcp-handshake): corr ledger row admitted sorted */
+        "| corr-w24-http-fetch |", /* Re-aim (corr-w24-http-fetch): corr ledger row admitted sorted */
         "| corr-w24-virtio-rng |", /* Re-aim (corr-w24-virtio-rng): corr ledger row admitted sorted */
         "| deep-interrupt-audit |", /* Re-aim (deep-interrupt-audit): audit row admitted sorted */
         "| door-3 |",    /* Re-aim (door-3): this lane's ledger row admitted sorted */
@@ -20261,3 +20263,31 @@ pub mod r_corr_w24_virtio_rng;
 // the successor_admits hatch. /* Re-aim (rev-w24-http-fetch):
 // this lane's END decl */
 pub mod r_rev_w24_http_fetch;
+
+// ==========================================================================
+// LANE corr-w24-http-fetch -- the corrective lane closing
+// all eight findings of `rev-w24-http-fetch` (REVISE
+// 0c/0M/4m/4n) with zero edits to the frozen review
+// surfaces. Seven closures are doc/record-side (the frozen
+// probe narrated honestly -- reset + bare ACK, DRIVER never
+// written; the `.gitignore` comment names the stall
+// evidence; the "11 tests" miscount becomes 13 on both
+// surfaces; the TRACK-U row names the w23 chain's all-zero
+// :7 ledger; the `due=15654` needle names its own carrier;
+// the endpoint-blind :80 RST arm is named; the fired `w15
+// post-userspace bound: 8192 kernel exits` bound is named
+// verbatim). F-W24HF-REV-7 is a real fix in the :80 peer
+// walk (`vmm_smoke/src/linux_leg.rs`): the completing-ACK
+// arm is no longer `else if`-bound, so a FIN riding the
+// completing ACK is consumed into `http_gnxt` in the same
+// pass and answered FIN|ACK. No corrective carrier re-run
+// -- the exchange stays unreached under the pre-existing
+// guest-tick bound the w24-guest-tick lane owns (the impl
+// stays honest-PARTIAL). Zero kernel/src/shared/init/tools
+// bytes. Corr doc
+// docs/tracku/CORR_W24_HTTP_FETCH.md; sidecar
+// kernel/logs/solo-integration/corr-w24-http-fetch.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries
+// the successor_admits hatch. /* Re-aim (corr-w24-http-fetch):
+// this lane's END decl */
+pub mod r_corr_w24_http_fetch;

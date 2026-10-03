@@ -324,7 +324,41 @@ FAILED-name comm diff). Host pins:
 Sidecar:
 `kernel/logs/solo-integration/rev-w24-http-fetch.cmd.txt`.
 
-## Corrective addendum
+## Corrective addendum (corr-w24-http-fetch)
+
+All eight findings are addressed on `corr/w24-http-fetch`
+(branched off the `wave1/integration` tip carrying this
+review's merge, `6cea376ba`). Finding text above is
+unchanged; each row names where the correction landed. Seven
+closures are doc/record-side; F-W24HF-REV-7 is a real
+state-machine fix in the :80 peer walk
+(`vmm_smoke/src/linux_leg.rs`, the lane's declared test
+domain). Zero `kernel/src`/`shared`/`init`/`tools` bytes.
+No corrective carrier re-run is owed: the exchange stays
+unreached under the same pre-existing guest-tick bound the
+w24-guest-tick lane owns, and the committed carrier stays
+the runtime evidence under the frozen pins.
 
 | id | status | closure |
 | --- | --- | --- |
+| F-W24HF-REV-1 | CLOSED | The three surfaces now name the committed trace: the lane doc ("reset + bare ACKNOWLEDGE written, then the probe never returned to write DRIVER -- never a feature read") and the impl sidecar twice (VERDICT + the frozen-probe EVIDENCE bullet: "status writes were reset + bare ACKNOWLEDGE once (DRIVER never written)"); the impl pin's tick-block comment is corrected on the same terms. Re-derived in `corr_rev1_stall_narrated_honestly`. |
+| F-W24HF-REV-2 | CLOSED | The `.gitignore` comment now names the committed content: the env-blocked stall verbatim (the frozen probe's five status-port accesses, the yield-spin ifindex fail, the parked pid1, the clean teardown) plus the two discrimination carriers. Re-derived in `corr_rev2_gitignore_names_stall`. |
+| F-W24HF-REV-3 | CLOSED | Both surfaces now count the pin file's real 13 `#[test]`s (impl sidecar SCOPE bullet + TRACK-U row), re-counted live off the file in `corr_rev3_test_count_recounted`. |
+| F-W24HF-REV-4 | CLOSED | The TRACK-U `| w24-http-fetch |` row now names the committed outcome: the w23 session's chain is equally unreached on this carrier (its :7 ledger is all-zero -- the ifindex fail parks the whole net roster before either session); both exchanges are post-tick-lane targets riding the same unblock. Re-derived in `corr_rev4_row_names_committed_outcome` (the all-zero :7 ledger re-read off the carrier). |
+| F-W24HF-REV-5 | CLOSED | The sidecar EVIDENCE needle now names the carrier's own value `due=15654` (re-read off the committed log in `corr_rev5_due_needle_own_value`). |
+| F-W24HF-REV-6 | CLOSED | The lane doc's state walk now names the arm endpoint-blind verbatim: "the arm fires before the endpoint match, so a served-port RST from any endpoint resets the live session". Re-derived in `corr_rev6_rst_arm_named_blind`. |
+| F-W24HF-REV-7 | CLOSED | Real fix, not narration: the syn_rcvd arm is no longer an `else if` -- a segment that just completed the handshake flows through the serving walk in the same pass, so a FIN (or payload) riding the completing ACK is consumed by the st==2 arms (the empty-close shape: `http_gnxt` +1, FIN|ACK staged, st=3) instead of stranding the guest's next segment beyond the live edge -> `hux`. The lane doc names the corner and the consumed shape. Re-derived in `corr_rev7_fin_on_completing_ack_consumed`. |
+| F-W24HF-REV-8 | CLOSED | The lane doc now names the fired bound verbatim -- `w15 post-userspace bound: 8192 kernel exits`, tripping while pid1 sat parked in `pause()` (`nr=34` on the w18 frame). Re-derived in `corr_rev8_fired_bound_named`. |
+
+Defect pins:
+`defect_m_w24hf_rev1_stall_narrated_past_driver`,
+`defect_m_w24hf_rev2_gitignore_overclaims_carrier`,
+`defect_m_w24hf_rev3_test_count_miscount`,
+`defect_m_w24hf_rev4_row_claims_w23_chain_ran`,
+`defect_n_w24hf_rev5_due_needle_wrong_log`,
+`defect_n_w24hf_rev6_rst_arm_endpoint_blind_unnamed`,
+`defect_n_w24hf_rev7_fin_on_completing_ack_unnamed`, and
+`defect_n_w24hf_rev8_park_bound_misnamed` assert the
+corrected states and flip green on this branch with zero
+edits to this file's findings and zero edits to
+`kernel/tests/r01a-host/src/r_rev_w24_http_fetch.rs`.

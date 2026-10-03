@@ -529,10 +529,10 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/rev-w23-post-userspace/**/*.log
 
 # w24-http-fetch lane evidence dir (the committed carrier log
-# records the full HTTP exchange verbatim -- SYN, the staged
-# SYN-ACK, the GET request, headers + staged body + the peer's
-# FIN|ACK, the guest's FIN/close, and the second peer's census
-# ledger).
+# records the env-blocked stall verbatim -- the frozen virtio
+# probe's five status-port accesses, the yield-spin ifindex
+# fail, the parked pid1, and the clean teardown -- plus the
+# two discrimination carriers proving the stall pre-existing).
 !kernel/logs/w24-http-fetch/**/*.log
 
 # rev-w24-virtio-rng lane evidence dir (the hostile review's

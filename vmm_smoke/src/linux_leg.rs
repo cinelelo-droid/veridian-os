@@ -5580,7 +5580,19 @@ impl W12Wire {
                                     } else {
                                         self.http_unx += 1;
                                     }
-                                } else if self.http_st == 2 {
+                                }
+                                // Not `else if`: a segment that
+                                // just completed the handshake
+                                // flows through the serving walk
+                                // in the same pass -- a FIN (or
+                                // payload) riding the completing
+                                // ACK is consumed by the st==2
+                                // arms below instead of going
+                                // unconsumed and stranding the
+                                // guest's next segment beyond
+                                // the live edge -> hux (the
+                                // F-W24HF-REV-7 corner).
+                                if self.http_st == 2 {
                                     if plen > 0 {
                                         // The request segment:
                                         // parse the request line
@@ -5788,7 +5800,13 @@ impl W12Wire {
                                     } else {
                                         self.http_unx += 1;
                                     }
-                                } else {
+                                } else if self.http_st != 1 {
+                                    // Any other live state at
+                                    // the seq edge it cannot
+                                    // serve (st==4 closed). A
+                                    // failed completing ACK in
+                                    // st==1 already counted its
+                                    // own unx above.
                                     self.http_unx += 1;
                                 }
                             } else if seq.wrapping_sub(self.http_gnxt) > 0x8000_0000 {
