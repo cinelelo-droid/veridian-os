@@ -5847,6 +5847,9 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut loop_rip = u64::MAX;
     let mut loop_class = u64::MAX;
     let mut loop_streak = 0u64;
+    // W20 (pdptr-shadow): sustained VM-entry-failure streak -- distinct
+    // from the flap-exit contract above it.
+    let mut w20_efail_streak = 0u64;
     // W9 (native-halt-console): VMX-preemption-timer samples — the
     // periodic async exit that reads the guest's rip inside an
     // exit-free span (the silent park this lane exists to name).
@@ -6353,8 +6356,22 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                     print(" p0=");
                     print_hex(p0);
                     print("\n");
+                    // W20 (pdptr-shadow): a flap exit that persists is
+                    // not a flap -- the composed guest state is
+                    // enter-invalid (HW's PDPTE re-check rejected the
+                    // entry), and no guest-visible event exists for the
+                    // verdict. Bound the leg on the sustained streak
+                    // instead of storming on a dead entry image.
+                    w20_efail_streak += 1;
+                    if w20_efail_streak >= 64 {
+                        print("[vmm_smoke] w20 bound: entry-check fail n=");
+                        print_u64(w20_efail_streak);
+                        print("\n");
+                        break;
+                    }
                     continue;
                 }
+                w20_efail_streak = 0;
                 exits += 1;
                 // W16 (intx-isr): debit the producer credit on every
                 // exit in the serviced loop -- same quantum as the

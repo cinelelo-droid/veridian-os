@@ -381,3 +381,6 @@ kernel/logs/w13-virtio-rng/**/target/
 # defects on the lane's own docs/pins/comments, the committed
 # canonical log stays the runtime evidence).
 !kernel/logs/corr-w20-net-traffic/**/*.log
+# w20-pdptr-shadow lane evidence dir (probe divergence census +
+# fixed carrier run with the entry-check verdict).
+!kernel/logs/w20-pdptr-shadow/**/*.log
