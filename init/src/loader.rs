@@ -2554,10 +2554,18 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // more PT_LOAD page -- re-measured demand on the built
         // ELF: 115 (98 PT_LOAD + 16 stack + DDENV), band
         // 3888..4003 inside the same fence headroom (4003..4096).
+        // Re-aim (merge-w22-blk-persist union): base 114 + arp +1
+        // + virtconsole +4 + blkpersist +1 = demand 120 summed over
+        // merge-base; band 3888..4008 inside fence (4008..4096).
+        // Re-aim (w24-virtio-rng): the w22-virtio-console-featured
+        // union ELF's staging demand re-measured on the built ELF
+        // (the loader's own denial line names it): 122 (105
+        // PT_LOAD + 16 stack + DDENV), band 3888..4010 inside the
+        // same fence headroom (4010..4096).
 
         stage_span: SlotSpan {
             base: 3888,
-            limit: 4008, // Re-aim (merge-w22-blk-persist union): base 114 + arp +1 + virtconsole +4 + blkpersist +1 = demand 120 summed over merge-base; inside fence 4008..4096
+            limit: 4010, // Re-aim (w24-virtio-rng): featured union demand 122 measured on the built ELF (denial line verbatim); prior Re-aims above
 
         },
         grant_untyped: true,
