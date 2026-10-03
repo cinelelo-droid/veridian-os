@@ -244,3 +244,35 @@ cover) is a sane scope.
 Mechanism: SOUND in all three claims. Ledger: two charged minors
 (provenance record; probe scope) + two notes (evidence precision) --
 corrections owed, hence REVISE.
+
+## Corrective addendum (corr-w22-second-boot-bound)
+
+All four findings are addressed on `corr/w22-second-boot-bound`
+(branched off the wave1/integration tip carrying this
+review's merge, 9de1617fd). Finding text above is
+unchanged; each row names where the correction landed.
+corr (w22-second-boot-bound): one mechanism fix bounded to
+`vmm_smoke/src/linux_leg.rs` (REV-2) -- zero
+`kernel/src`/`shared`/`init`/`tools` production bytes --
+plus record/narration corrections on the carrier
+`.cmd.txt`, the impl doc, and the impl TRACK-U row. No
+corrective carrier re-run is owed: REV-1/3/4 are
+record/narration defects and REV-2's fix is bounded to the
+carrier-side probe; the committed canonical log
+(`kernel/logs/w22-second-boot-bound/carrier-release.host-smp1-m768.log`,
+sha256 `86019bb1...`) stays byte-identical.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W22SBB-REV-1 | CLOSED | the committed `.cmd.txt` now verifies the committed artifact: `iter1_log_sha256` re-derived live off the committed `.log` equals it (`86019bb1b228c882271d4a712fad67d2dd7a5aef4bce943ded2eddc8caff465f`); `command=` names `/tmp/w22-run` (the run-root the sidecar's CARRIER stanza records); `iter1_terminal_marker=absent` (the log ends mid `w9 g[7]` -- no `w17r done`, no teardown marker); un-derivable fields (timestamps, load_avg, OVMF VARS suffix, marker_misses, exit_status) are marked `unrecorded` and the record is attributed `CORRECTED by corr-w22-second-boot-bound`. Re-derived in `corr_rev1`. |
+| F-W22SBB-REV-2 | CLOSED | `w22_push_dead` binds the resolved push site: new `w22_push_rsp` decodes the gate's IST field (`(lo >> 32) & 0x7`), returns the current rsp for `ist == 0`, and otherwise walks `VCPU_SREG_TR_BASE + 0x24 + (ist-1)*8` through the in-tree sreg+walk machinery (present-check `lo & (1<<47)`, idt_limit/TR_LIMIT bounds; `None` keeps the reflect). The CS_AR read is fail-closed (`unwrap_or(false)` -- `unwrap_or(true)` is gone). The code_carry frame's sixth slot at `rsp-0x30` is probed by `w22_push_dead_code`, gated by `w19_code_carrying(vec)` -- non-code vectors keep exactly 5-qword coverage. Frozen call-site text and the `1..=5` loop preserved verbatim. Re-derived in `corr_rev2`. |
+| F-W22SBB-REV-3 | CLOSED | the string-count figure is gone from the impl doc and the impl TRACK-U row; both carry the real 4,097 exits (`rip=0x100264 -> stop` recounted on the committed log; 4,106 was every line naming the rip; the bound machinery censused 4096). The rev row's `4,106` defect quote and attempt logs' `(x4096)` figure stay (frozen/uncharged text); the old commit message is immutable ledger. Re-derived in `corr_rev3`. |
+| F-W22SBB-REV-4 | CLOSED | the impl row's tail reads `7 tests`, matching the 7 `#[test]` fns the impl pin file carries -- recomputed, not quoted. Re-derived in `corr_rev4`. |
+
+Defect pins: `defect_m_w22sbb_rev1_carrier_record_pairs_log`,
+`defect_m_w22sbb_rev2_push_dead_binds_push_site`,
+`defect_n_w22sbb_rev3_exit_census_is_exits`, and
+`defect_n_w22sbb_rev4_row_census_matches_pins` assert the
+corrected states and flip green on this branch with zero
+edits to this file's findings and zero edits to
+`kernel/tests/r01a-host/src/r_rev_w22_second_boot_bound.rs`.

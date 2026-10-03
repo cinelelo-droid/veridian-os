@@ -465,3 +465,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # re-derived needle slices, elf-compare, and suite-diff).
 !kernel/logs/rev-w22-virtio-console/**/*.log
 
+
+# corr-w22-second-boot-bound lane evidence dir (mechanism corr
+# bounded to vmm_smoke + record/narration corrections; no
+# corrective carrier re-run is owed, no lane logs expected).
+!kernel/logs/corr-w22-second-boot-bound/**/*.log

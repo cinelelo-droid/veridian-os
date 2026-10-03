@@ -11675,6 +11675,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w21_arp_resolve", /* Re-aim (corr-w21-arp-resolve): corr pin mod admitted sorted */
         "r_corr_w21_efer_door", /* Re-aim (corr-w21-efer-door): corr pin mod admitted sorted */
         "r_corr_w21_blk_write", /* Re-aim (corr-w21-blk-write): corr pin mod admitted sorted */
+        "r_corr_w22_second_boot_bound", /* Re-aim (corr-w22-second-boot-bound): corr pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
         "r_corr_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): corr pin mod admitted sorted */
@@ -12604,6 +12605,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w21-arp-resolve |", /* Re-aim (corr-w21-arp-resolve): corr ledger row admitted sorted */
         "| corr-w21-efer-door |", /* Re-aim (corr-w21-efer-door): corr ledger row admitted sorted */
         "| corr-w21-blk-write |", /* Re-aim (corr-w21-blk-write): corr ledger row admitted sorted */
+        "| corr-w22-second-boot-bound |", /* Re-aim (corr-w22-second-boot-bound): corr ledger row admitted sorted */
         "| corr-w2-choreo-pool-headroom |", /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */ /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */
         "| corr-w2-i3b-kvm-intel |", /* Re-aim (corr-w2-i3b-kvm-intel): corr ledger row admitted sorted */
         // Re-aim (corr-w2-sharedframe-d1): this lane's ledger row admitted sorted.
@@ -19687,4 +19689,26 @@ pub mod r_rev_w22_second_boot_bound;
 // successor_admits hatch. /* Re-aim (rev-w22-virtio-console):
 // this lane's END decl */
 pub mod r_rev_w22_virtio_console;
+
+// `r_corr_w22_second_boot_bound` -- lane
+// corr-w22-second-boot-bound: the corrective lane closing all
+// four findings of rev-w22-second-boot-bound (REVISE
+// 0c/0M/2m/2n). One mechanism fix bounded to vmm_smoke
+// (w22_push_rsp resolves the gate's IST push site through the
+// TSS read machinery, CS_AR fails closed,
+// w22_push_dead_code covers the code_carry frame's rsp-0x30
+// slot); the rest are record/narration corrections (carrier
+// .cmd.txt verified against the committed artifact with
+// un-derivable fields marked unrecorded, 4,106 -> 4,097 real
+// exits, row tail 6 -> 7 tests). Zero kernel/src/shared/init/
+// tools bytes; zero edits to the review pins or the review
+// doc's findings (append-only addendum). Corr doc
+// docs/tracku/CORR_W22_SECOND_BOOT_BOUND.md; pin file
+// kernel/tests/r01a-host/src/r_corr_w22_second_boot_bound.rs;
+// sidecar kernel/logs/solo-integration/corr-w22-second-boot-
+// bound.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim
+// (corr-w22-second-boot-bound): this lane's END decl */
+pub mod r_corr_w22_second_boot_bound;
 
