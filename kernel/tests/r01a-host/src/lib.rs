@@ -11667,6 +11667,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w19_probe_wedge", /* Re-aim (corr-w19-probe-wedge): corr pin mod admitted sorted */
         "r_corr_w19_rng_bind", /* Re-aim (corr-w19-rng-bind): corr pin mod admitted sorted */
         "r_corr_w19_second_boot", /* Re-aim (corr-w19-second-boot): corr pin mod admitted sorted */
+        "r_corr_w20_net_traffic", /* Re-aim (corr-w20-net-traffic): corr pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
         "r_corr_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): corr pin mod admitted sorted */
@@ -12567,6 +12568,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w19-probe-wedge |", /* Re-aim (corr-w19-probe-wedge): corr ledger row admitted sorted */
         "| corr-w19-rng-bind |", /* Re-aim (corr-w19-rng-bind): corr ledger row admitted sorted */
         "| corr-w19-second-boot |", /* Re-aim (corr-w19-second-boot): corr ledger row admitted sorted */
+        "| corr-w20-net-traffic |", /* Re-aim (corr-w20-net-traffic): corr ledger row admitted sorted */
         "| corr-w2-choreo-pool-headroom |", /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */ /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */
         "| corr-w2-i3b-kvm-intel |", /* Re-aim (corr-w2-i3b-kvm-intel): corr ledger row admitted sorted */
         // Re-aim (corr-w2-sharedframe-d1): this lane's ledger row admitted sorted.
@@ -19081,3 +19083,24 @@ pub mod r_rev_w20_net_traffic;
 // successor_admits hatch. /* Re-aim (w20-shell-interact):
 // this lane's END decl */
 pub mod r_w20_shell_interact;
+
+// `r_corr_w20_net_traffic` -- lane corr-w20-net-traffic: the
+// corrective leg closing all four findings of
+// rev-w20-net-traffic (REVIEW-W20-NET-TRAFFIC.md, REVISE
+// 0c/0M/2m/2n). Doc-side corr only -- every closure lands on
+// the net-traffic lane's own report machinery: the impl doc
+// narrates THREE vq-setup passes not "TWICE"
+// (F-W20NT-REV-1); the doc, impl pin docstring, net-init
+// comments, impl sidecar, and TRACK-U row attribute the
+// INCOMPLETE ARP entry to ordering (the one-shot reply
+// precedes the first solicitation, unsolicited replies create
+// no neighbour entry) and name answer-on-demand injection the
+// successor path (F-W20NT-REV-2); `npf=1 txk=0` is marked
+// uncommitted intermediate-probe evidence on all three citing
+// surfaces (F-W20NT-REV-3); the TRACK-U row quotes `used=12`
+// (F-W20NT-REV-4). Pin file
+// kernel/tests/r01a-host/src/r_corr_w20_net_traffic.rs; corr
+// doc docs/tracku/CORR_W20_NET_TRAFFIC.md; sidecar
+// kernel/logs/solo-integration/corr-w20-net-traffic.cmd.txt.
+// successor_admits hatch. /* (corr-w20-net-traffic):
+pub mod r_corr_w20_net_traffic;

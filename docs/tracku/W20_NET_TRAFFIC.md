@@ -30,11 +30,14 @@ The w19-probe-wedge fix (the `_CRS` window floor) restored BAR
 assignment and the full negotiation transcript -- and revealed a
 second, smaller defect underneath it. The committed w19 tip census
 line: `io=57,113 dfeat=12 acc=4 st=13 dok=0 fok=2 qpgm=48 qen=0
-vecw=30` -- the guest ran the whole vq-setup loop TWICE (per-vq
-vector policy, then shared), programmed both queues completely
-(queue_size, desc/avail/used GPAs, msix_vector write+verify,
-queue_notify_off read), then tore down exactly ONE queue and wrote
-status `0x8b` (FAILED). `queue_enable` was never written.
+vecw=30` -- the guest ran the whole vq-setup loop THREE times
+(two passes under the per-vq vector policy, then one under the
+shared-vector fallback), each pass programming both queues
+completely (queue_size, desc/avail/used GPAs, msix_vector
+write+verify, queue_notify_off read) and writing one queue's
+vector back to NONE, before the driver gave up with status
+`0x8b` (FAILED) after the third pass. `queue_enable` was never
+written.
 
 Decoding against upstream linux (`drivers/virtio/
 virtio_pci_modern{,_dev}.c`): `vp_find_vqs` never reaches its
@@ -76,12 +79,17 @@ class as the w19 wedge fix.
 ## Root cause, named: the dead TX path (F-W20NT-2)
 
 With the probe wedge dead the census went green end to end
-(`dok=1 qen=2 st=15`) -- and TX still never fired: `npf=1` (only
-the RX notify page ever faulted), `txk=0 txc=0 txb=0`, while the
-RX doorbell and its 42-byte fill worked and blk's queue drained
-through the same engine. The guest was emitting NOTHING at L2 or
-L3 -- UDP sends, ARP who-has, even a raw AF_PACKET frame all
-returned success to userspace and produced zero descriptors.
+(`dok=1 qen=2 st=15`) -- and TX still never fired on the
+intermediate (post-notify-fix, pre-LINK_UP) probe run: `npf=1`
+(only the RX notify page ever faulted), `txk=0 txc=0 txb=0`,
+while the RX doorbell and its 42-byte fill worked and blk's
+queue drained through the same engine. That intermediate state
+is uncommitted probe evidence -- no committed artifact carries
+a `dok=1` census with `txk=0`; the only committed `dok=1`
+census is the final `npf=2 txk=1 rxk=1` line below. The guest
+was emitting NOTHING at L2 or L3 -- UDP sends, ARP who-has,
+even a raw AF_PACKET frame all returned success to userspace
+and produced zero descriptors.
 
 The mechanism: the leg's W12 cfg image published `status = 0`
 (LINK_DOWN -- "the honest register state for a null wire" at
@@ -179,13 +187,27 @@ RX is SYNTHETIC by construction -- `W15_RX_FRAME` is an
 authored ARP reply the model pushes into guest-posted buffers;
 it is not a looped-back copy of anything the guest sent.
 Guest-side consumption is proven (rx_bytes=42 in `/proc/net/dev`
-== the served frame exactly) -- but the reply's fields do not
-satisfy the pending `10.0.2.2` solicitation: the guest's ARP
-entry stays `INCOMPLETE` (flags `0x0`) through the park. The
-lane's bound is named that way: RX consumption yes, ARP
-resolution of the probe target no -- matching the
-solicitation's spa/tpa pair is successor-lane work, not a
-datapath defect.
+== the served frame exactly) -- but the guest's ARP entry for
+`10.0.2.2` stays `INCOMPLETE` (flags `0x0`) through the park,
+and the cause is ordering, not fields. The reply's fields
+already satisfy the solicitation exactly: its sender
+(`52:55:0a:00:02:02`/`10.0.2.2`) is the who-has target and its
+target is the solicitor (`LEG_MAC`/`10.0.2.15`). What fails is
+timing: the one-shot reply is delivered at device-open on the
+first RX doorbell-page fault (line 187926), ~3,479 lines before
+the first UDP send that would create the solicitation (191405).
+Linux creates no neighbour entry from an unsolicited ARP reply
+(`arp_process` looks the sender up with `__neigh_lookup(...,
+creat=0)`), so the reply is dropped; and `W12Wire` serves
+`W15_RX_FRAME` exactly once (`rx_len` returns the frame only
+while `rx_armed`, consumed on the first fill), so the who-hases
+that finally go out find the wire already drained and the entry
+sits INCOMPLETE forever. The lane's bound is named that way:
+RX consumption yes, ARP resolution of the probe target no --
+answer-on-demand injection (a reply the wire serves in
+response to the solicitation itself, e.g. triggered by a
+second solicitation) is successor-lane work, not a datapath
+defect.
 
 `txk=1`/`rxk=1` are page-fault counts (one map per page);
 later doorbell writes do not NPF. `atx=43159` counts per-exit

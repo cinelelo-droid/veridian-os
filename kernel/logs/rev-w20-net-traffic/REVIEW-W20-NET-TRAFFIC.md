@@ -284,3 +284,36 @@ only the tracker misquotes it. Corrected state: `used=12`.
 | F-W20NT-REV-2 | OPEN | doc + pin docstring + net-init comment + TRACK-U attribute the INCOMPLETE entry to ordering (reply precedes the solicitation; unsolicited replies create no neighbour entry; one-shot wire), not field mismatch -- `defect_m_w20nt_rev2_arp_cause_is_ordering` |
 | F-W20NT-REV-3 | OPEN | the `npf=1 txk=0` intermediate is marked uncommitted-probe evidence (or the log is committed) -- `defect_n_w20nt_rev3_npf1_uncommitted` |
 | F-W20NT-REV-4 | OPEN | the TRACK-U row quotes `used=12` -- `defect_n_w20nt_rev4_used12_in_tracker` |
+
+## Corrective addendum (corr-w20-net-traffic)
+
+All four findings are addressed on `corr/w20-net-traffic`
+(branched off the wave1/integration tip carrying this review's
+merge, 97a1853a9). Finding text above is unchanged; each row
+names where the correction landed. corr (w20-net-traffic):
+this leg is doc-side only -- every fix is a narration
+correction on the net-traffic lane's own machinery
+(`docs/tracku/W20_NET_TRAFFIC.md`, the `r_w20_net_traffic`
+pin docstring, the `net-init.c` comments, the impl sidecar
+`kernel/logs/solo-integration/w20-net-traffic.cmd.txt`, and
+the `| w20-net-traffic |` TRACK-U row). Zero
+`kernel/src`/`shared`/`vmm_smoke`/`init` bytes; the only
+`tools/` delta is comment text in `net-init.c`. No corrective
+carrier re-run is owed: all four findings are narration
+defects, and the committed canonical log stays the runtime
+evidence (byte-identical under the frozen pins).
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W20NT-REV-1 | CLOSED | `docs/tracku/W20_NET_TRAFFIC.md` now narrates THREE vq-setup passes (two under the per-vq vector policy, one under the shared-vector fallback), each programming both queues and writing one queue's vector back to NONE before the driver gives up with status `0x8b` -- matching the baseline io trace (q0 vec writes x3, q1 per-vq x2 + shared x1, `0xffff` teardowns x3) and the quoted census (`noff=6`, `qsz=12`, `qpgm=48`). Re-derived in `corr_rev1`. |
+| F-W20NT-REV-2 | CLOSED | the doc's Bound section, the `r_w20_net_traffic` docstring, both `net-init.c` comments, the impl sidecar's NAMED BOUNDS entry, and the TRACK-U row all attribute the INCOMPLETE `10.0.2.2` entry to ordering, not fields: the reply's spa/tpa already satisfy the solicitation (`corr_rev2` parses `W15_RX_FRAME` and re-checks sender proto `10.0.2.2` == the who-has target), but the one-shot reply lands at device-open ~3,479 log lines before the first solicitation exists, Linux creates no neighbour entry from an unsolicited reply, and the wire never answers the later who-hases. The named successor path is answer-on-demand injection (a reply served in response to a solicitation / a second solicitation), not field matching. |
+| F-W20NT-REV-3 | CLOSED | `npf=1 txk=0` is marked uncommitted intermediate-probe evidence in the doc, the impl sidecar, and the TRACK-U row -- each now notes that no committed `dok=1` census carries `txk=0`. `corr_rev3` re-runs the committed-artifact scan over the `*.log` files under `kernel/logs` (zero committed `w15net done` census lines pair `dok=1` with `txk=0`; the sole `dok=1` census is the canonical `npf=2 txk=1` tail). |
+| F-W20NT-REV-4 | CLOSED | the `| w20-net-traffic |` TRACK-U row's RX-evidence quote now reads `rxb=42 used=12`; `corr_rev4` re-parses `used=` off the committed census line and checks the row's quote against that value rather than a literal. |
+
+Defect pins: `defect_m_w20nt_rev1_loop_ran_three_times`,
+`defect_m_w20nt_rev2_arp_cause_is_ordering`,
+`defect_n_w20nt_rev3_npf1_uncommitted`, and
+`defect_n_w20nt_rev4_used12_in_tracker` assert the corrected
+state and flip green on this branch with zero edits to
+`r_rev_w20_net_traffic.rs`. Addendum edits are marked
+`corr (w20-net-traffic):`.

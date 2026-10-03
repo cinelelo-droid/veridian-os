@@ -43,7 +43,11 @@
 //!     (authored, not looped-back) ARP reply consumed from the posted
 //!     RX buffers when the guest kicks the receive doorbell
 //!     (`rxk>=1`, `w19 rx frame=` print, `rxb` drained bytes). The
-//!     reply pre-seeds the guest ARP cache for the probe target.
+//!     one-shot reply is served at device-open, before the first
+//!     solicitation exists -- unsolicited replies create no
+//!     neighbour entry, so the probe target's ARP entry stays
+//!     INCOMPLETE by ordering, not by fields (answer-on-demand
+//!     injection is successor-lane work).
 //!   * IRQ: completions raise MSI-X through `w14_deliver` ->
 //!     `lapic.msi_write` (addr=0xfee00000 latch), census `msd>0`.
 //!
