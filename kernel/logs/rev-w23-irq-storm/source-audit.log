@@ -1,6 +1,6 @@
 === VMCS 0x4016 writers (sole armed writer = vmxrun.rs:824) ===
 kernel/src/arch/x86_64/vmx.rs:1511:        vmwrite_checked(VMCS_CTRL_VM_ENTRY_INTR_INFO, 0, "entry_intr_info")?;
-kernel/src/arch/x86_64/vmxrun.rs:35://!   `VM_ENTRY_INTR_INFO` field keeps its single pinned zero write —
+kernel/src/arch/x86_64/vmxrun.rs:35://!   `VM_ENTRY_INTR_INFO` field keeps its single pinned zero write --
 kernel/src/arch/x86_64/vmxrun.rs:820:    // VMCS_CTRL_VM_ENTRY_INTR_INFO = 0x4016 and
 kernel/src/arch/x86_64/vmxrun.rs:824:        vmx::vmwrite_field(0x4016, intr_info)
 kernel/src/arch/x86_64/vmxrun.rs:1308:/// vCPU's armed VM-entry surface: `VM_ENTRY_INTR_INFO` (0x4016), the
