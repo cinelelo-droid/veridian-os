@@ -113,7 +113,7 @@ mod tests {
             "fn w19sb_rambo(",
             "con::zero_runs(&plan)",
             "const W11_SNAP_VA: u64 = W11_GVA_BASE + 0x8_0000_0000;",
-            "const W19SB_SNAP_FRAMES: u64 = 5;",
+            "const W19SB_SNAP_FRAMES: u64 = 8;",
             "\"[vmm_smoke] w19sb member snap=\"",
             "\"[vmm_smoke] w19sb ram wiped=\"",
             "\"[vmm_smoke] w19sb member restored=\"",

@@ -306,7 +306,7 @@ mod tests {
             "fn w19_gate_state(",
             "fn w19_deliver_verdict(",
             "fn w19_wedge_census(",
-            "const W19SB_SNAP_FRAMES: u64 = 5;",
+            "const W19SB_SNAP_FRAMES: u64 = 8;",
             "struct W15NetCensus",
             "fn w15_io_class(",
             "static W13_CFG: rng::RngDeviceCfg",

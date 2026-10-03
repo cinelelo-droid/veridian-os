@@ -12243,7 +12243,9 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w20_shell_interact", /* Re-aim (w20-shell-interact): this lane's pin mod admitted sorted */
         "r_w21_blk_write", /* Re-aim (w21-blk-write): this lane's pin mod admitted sorted */
         "r_w21_console_open",   /* Re-aim (w21-console-open): this lane's pin mod admitted sorted */
+        "r_w22_blk_persist", /* Re-aim (w22-blk-persist): this lane's pin mod admitted sorted */
         "r_w22_second_boot_bound", /* Re-aim (w22-second-boot-bound): this lane's pin mod admitted sorted */
+
         "r_w2_choreo_pool_headroom", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         /* Re-aim (w2-choreo-pool-headroom): lane pin mod admitted sorted */
         "r_w2_i3b_kvm_intel", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -13080,7 +13082,9 @@ pub fn successor_admits(label: &str) -> bool {
         "| w21-blk-write-rev |", /* Re-aim (rev-w21-blk-write): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w21-console-open |",   /* Re-aim (w21-console-open): this lane's ledger row admitted sorted */
         "| w21-console-open-rev |", /* Re-aim (rev-w21-console-open): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w22-blk-persist |", /* Re-aim (w22-blk-persist): this lane's ledger row admitted sorted */
         "| w22-second-boot-bound |", /* Re-aim (w22-second-boot-bound): this lane's ledger row admitted sorted */
+
         "| w3-sharedframe-2mib |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         /* Re-aim (w3-sharedframe-2mib): lane ledger row admitted sorted */
         "| w3-sharedframe-dma-bind |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
@@ -19470,6 +19474,24 @@ pub mod r_corr_w21_blk_write;
 // Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_corr_w21_console_open;
+// `r_w22_blk_persist` -- lane w22-blk-persist: the virtio_blk
+// host-image backing + cross-boot persistence proof (the named
+// successor bound of w21-blk-write). The authored disk.img rides
+// the w22 initramfs; the leg scans the staged member's newc archive
+// through the flat window and loads it into the W11_DISK_VA private
+// frames (dynamic capacity + image serial); the guest writes the
+// W22PRST window + an attempt-ledger sector, fsyncs, and takes the
+// reset door; the second boot re-reads the window off the
+// persistent image (persist=1); teardown diffs the backing vs the
+// pristine member copy and dumps each diverged sector for
+// host-side write-back. Pin file
+// kernel/tests/r01a-host/src/r_w22_blk_persist.rs; lane doc
+// docs/tracku/W22_BLK_PERSIST.md; sidecar
+// kernel/logs/solo-integration/w22-blk-persist.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w22-blk-persist):
+// this lane's END decl */
+pub mod r_w22_blk_persist;
 
 // `r_audit_merge23` -- lane audit-merge-23: the first-parent
 // merge-fidelity audit over `49fcee820..90844a1de` -- the

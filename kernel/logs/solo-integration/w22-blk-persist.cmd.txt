@@ -1,0 +1,113 @@
+TIMESTAMP: 2026-10-03 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-w22-blk-persist
+           (lane head branched off origin/wave1/integration)
+BASE:      wave1/integration
+BRANCH:    feat/w22-blk-persist (lane w22-blk-persist)
+COMMITS:   (see git log feat/w22-blk-persist)
+PR:        base wave1/integration
+VERDICT:   PARTIAL -- backing-side persistence proven e2e
+           (image-backed store; boot-1 REQ_OUT/REQ_FLUSH census;
+           cf9 door req/commit; the post-commit `w22 img wb`
+           dumps show the pattern+ledger alive in the live
+           backing across the reset; blk-image-writeback.py
+           applies 9 sectors host-side, persist=1). The
+           guest-side second-boot REQ_IN (`boot=2 persist=1`)
+           is the NAMED BOUND: boot 2 dies inside the w19sb
+           reset machinery -- after this lane's snap-frame fix
+           (5->8, the 3540p member no longer truncates; w19's
+           Wall-2 `retf` #GP gone) reached stage=console -- on
+           a `No irq handler for 0.48` storm (absent in boot 1;
+           persisted transports re-raise into an unarmed guest)
+           then `w4 ept repeat bound gpa=0x1000000c`.
+CARRIER:   tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+           --cpu host --smp 1 --memory 768 --release
+           --run-root /tmp/w22-run
+           --log kernel/logs/w22-blk-persist/
+           carrier-release.host-smp1-m768.log
+           (nested VMX KVM-Intel, /dev/kvm; payload:
+           buildroot-2026.08 kernel=7.1.13 + packed
+           w22-blkpersist initramfs carrying disk.img)
+
+SCOPE (instrumentation + census lane)
+
+  * vmm_smoke/src/linux_leg.rs -- w22_newc_find (newc 070701
+    member scan on the staged initrd through the flat window),
+    image load into W11_DISK_VA private frames before first
+    entry, dynamic cfg capacity + W11Disk.serial field
+    (image: veridian-w22-blkimg; absent member: scratch
+    provenance byte-identical), per-boot census snapshot at
+    the reset-commit arm (w22 b<gen>), teardown image delta +
+    w22 img wb sector dumps + w22 done line.
+  * tools/linux-guest/src/w22-blk-init.c (new) +
+    tools/linux-guest/pack-blkpersist-initramfs.sh (new;
+    python newc emitter carrying init + disk.img + nodes) +
+    tools/linux-guest/blk-image-writeback.py (new; host-side
+    write-back apply/verify off the census dump lines).
+  * kernel/tests/r01a-host/src/r_w22_blk_persist.rs (new, 5
+    tests) + lib.rs x3 admits.
+  * vmm_smoke/src/linux_leg.rs -- W19SB_SNAP_FRAMES 5 -> 8:
+    the 3540-page member truncated the 2560-page snapshot,
+    so the self-relocating `lgdt` pseudo-descriptor page kept
+    boot-1's patched base and the `retf` #GP at member+0x264
+    recurred verbatim (w19's Wall 2 at this build's size).
+  * init/src/loader.rs -- stage_span re-aim 3888..4003 (the
+    proven init/src defect: the lane's ELF grew one PT_LOAD
+    page -- measured demand 115 = 98 PT_LOAD + 16 stack +
+    DDENV vs the declared 114-slot band; the first run's
+    `[loader] staging demand 115 exceeds declared span`
+    denial is the bound on record).
+  * .gitignore +1 negation
+    `!kernel/logs/w22-blk-persist/**/*.log`.
+  * docs/tracku/W22_BLK_PERSIST.md + this sidecar +
+    TRACK-U-NATIVE-USERLAND.md +1 END row.
+  * ZERO kernel/src / shared bytes.
+
+CENSUS -- carrier-release.host-smp1-m768.log:
+  w22 img staged bytes=1048576 sectors=2048 off=0xff1e4
+  w11 disk committed sectors=2048 (cfg serial veridian-w22-blkimg;
+  guest never issued GET_ID)
+  boot-1 guest: pre=zero wr=4096@16 wratt@24 fsync rd match=1
+  w11 svc type=1 sector=0x10/0x18 + type=4 (REQ_OUT x2, REQ_FLUSH)
+  w17r reset req cf9 v=6 @14727 ; w17r reset commit n=1 gen=1
+  w22 b1 out=2 wsec=9 flush=1 in=4 rsec=25 dsc=27 chains=7
+  w19sb member snap=3540p / restored=3539p / ram wiped=61480p
+  boot-2: stage=console (kernel re-ran; 2x Command line:) then
+  No irq handler for 0.48 (x10, zero in boot 1) +
+  w4 ept repeat bound gpa=0x1000000c at exits=22505
+  w22 b2 in=0 rsec=0 dsc=0 chains=0
+  w22 img delta_sectors=9 dumped=9 (wb sec=0x10..0x18;
+  W22PRST@0x10, pattern@0x11-0x17, W22GEN+LE1@0x18)
+  w22 done: img=1 sectors=2048 b1_out=2 b1_wsec=9 b1_flush=1
+    b2_in=0 b2_rsec=0
+  w17r done: reqs=1 kbd=0 cf9=1 triple=0 commit=1 defer=1
+    refused=0 gen=1 pending=0
+  blk-image-writeback.py on the log: 9 sectors patched,
+  window first8=5732325052535447 (persist=1) host-side.
+
+EXPECTED-RED -- post-commit serial suite (RUST_MIN_STACK=16MiB,
+--test-threads=1): 8959 passed / 512 failed vs base 90844a1's
+486 stale-pin reds. Head-vs-base delta verified by a paired
+filtered re-run on /tmp/w22-base: 15 pins that looked new were
+already BASE-RED (stale rederived literals: r26_2, r26_8,
+r29_5, r36_2, r40_1 x2, r41_1 x2, r41_ev, r42_2 x3, r42_6,
+r_corr_ipc_fase0, r_corr_ipc_fase1). The 11 head-only reds are
+all sanctioned integrator-owned classes, no semantic
+regression:
+  * review_bookkeeping / zero_production_bytes x8 --
+    r_rev_w15_blk_mount, r_rev_w15_exception_delivery,
+    r_rev_w15_net_bind, r_rev_w16_nohz_broadcast,
+    r_rev_w16_unsafe_docs::bookkeeping (reviewed-lane byte
+    touched: docs/tracku/W22_BLK_PERSIST.md),
+    r_rev_w20_pdptr_shadow, r_rev_w21_blk_write,
+    r_rev_w21_console_open -- production-drift counters firing
+    on the lane's sanctioned scope (vmm_smoke/linux_leg.rs +
+    init/src/loader.rs + tools/linux-guest); the next rev
+    lane re-baselines them.
+  * source/census pins x3 -- r_audit_merge12_w1 (loader arm
+    recount 4993->4998), r_audit_merge22 (loader union limit
+    4002), r_corr_w14_userfault_thread7 (frozen window
+    line-shift by the linux_leg insertions).
+SIBLING-PIN RE-AIMS this lane owns: W19SB_SNAP_FRAMES literal
+5->8 in r_w19_second_boot.rs + r_audit_merge21.rs (the
+constant's value legitimately moved; wiring needles kept).
+The lane's own pins: r_w22_blk_persist 5/5 GREEN post-commit.
