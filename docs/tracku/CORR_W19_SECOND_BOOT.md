@@ -120,10 +120,16 @@ computes and `ram wiped=` scrubs.
   R01A_HOST_REPO_ROOT=<repo> cargo test --manifest-path
   <repo>/kernel/tests/r01a-host/Cargo.toml --lib` --
   serial suite; this lane's 7 pins green, all five
-  `defect_*_w19sb_rev*` flip green via the fixes; paired
-  base/HEAD FAILED-name diff in the sidecar.
+  `defect_*_w19sb_rev*` flipped green; paired FAILED-name
+  diff vs the 3f32e35fa worktree = +2/-5 (the two new reds
+  are the sanctioned head-relative self-purity class --
+  `r_rev_w16_nohz_broadcast::zero_production_bytes` and
+  `r_rev_w16_unsafe_docs::bookkeeping` trip on any lane
+  whose mandated delta touches vmm_smoke/docs.tracku;
+  integrator-owned, verbatim in the sidecar).
 - `bash tools/check-abi-freeze.sh` -- PASS (no gated
   surface touched).
 - `cargo check -p vmm_smoke --target x86_64-unknown-none`
   -- PASS.
-- `rustfmt --check` on the pin file and the linux_leg hunks.
+- `rustfmt --check` on the pin file; the linux_leg hunks
+  conform against a formatted copy of the file.

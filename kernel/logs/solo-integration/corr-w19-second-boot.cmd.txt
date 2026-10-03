@@ -79,17 +79,41 @@ EXPECTED-RED (integrator-owned, not chased) --
   on the +1 END row and +1 MODS/ROWS/decl; users census
   +1, rows +1, last-row/last-mod asserts covered by
   successor_admits where the hatch reaches).
-  Carried lane-adjacent drift and the head-relative
-  self-purity class (a vmm_smoke delta on this lane
-  legitimately trips zero-production-byte pins pinned to
-  OTHER lanes' heads) -- enumerated verbatim after the
-  paired base/head suite runs below.
 
 PAIRED ATTRIBUTION (sorted FAILED-name comm):
-  (filled in after the paired runs)
+  baseline: clean worktree of 3f32e35fa at
+    /tmp/wt-base-corr-w19sb -- 498 reds.
+  lane committed state (HEAD = this lane's committed
+    tip): 495 reds.
+  comm -13 (new reds): exactly TWO, the sanctioned
+    head-relative self-purity class --
+    r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+      asserts merge-base..HEAD carries zero
+      kernel/src/shared/tools/vmm_smoke/init bytes for ITS
+      lane's head; this lane's mandated vmm_smoke fix trips
+      it on any lane touching vmm_smoke -- integrator-owned,
+      classified not chased.
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+      same class over docs/tracku (this lane's own doc
+      machinery trips it) -- integrator-owned.
+    Identical class to corr-w19-rng-bind's +1 pairing.
+    The +1 TRACK-U END row, +1 lib.rs END decl, sorted
+    MODS/ROWS admits, .gitignore negation and all new
+    files produced no other new FAILED names; every
+    census literal that could drift was already red at
+    base (inside the surviving 495).
+  comm -23 (healed): exactly the five defect pins --
+    defect_M_w19sb_rev1_walk_index_level
+    defect_m_w19sb_rev2_userspace_latch_semantics
+    defect_m_w19sb_rev3_boot3_bound_unnamed
+    defect_n_w19sb_rev4_evidence_provenance
+    defect_n_w19sb_rev5_dead_probe_fields
+  Own module: 7/7 corr_w19_second_boot pins green.
 
 GATES
-  * serial suite r01a-host -- results in PAIRED ATTRIBUTION.
+  * serial suite r01a-host -- this lane's pins green;
+    all five `defect_*_w19sb_rev*` flipped green; paired
+    FAILED-name diff = +2/-5 verbatim above.
   * `bash tools/check-abi-freeze.sh` -- PASS (no gated
     surface touched).
   * `cargo check -p vmm_smoke --target x86_64-unknown-none`
