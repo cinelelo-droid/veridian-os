@@ -11,7 +11,8 @@ VERDICT:   PASS -- the `w15 post-userspace bound: 8192 kernel exits`
            root-caused and closed vmm_smoke-side. Exit-class
            decomposition of the 8192 (committed carrier log
            kernel/logs/w23-second-pass/carrier-release.host-smp1-m768.log):
-           945 boot-1 restart tail + 7266 boot-2 bring-up (guest-t
+           926 boot-1 kernel-rip tail + 7266 boot-2 kernel-rip
+           bring-up (guest-t
            0 -> 7.197s) = I/O 4242 (earlycon UART 2353, PCI mech-1
            1670, RTC 72, virtio 37), WRMSR-0x6e0 1393 + HLT 1266
            (`pv_native_safe_halt+0xe`, LAPIC deadline churn),
@@ -21,26 +22,31 @@ VERDICT:   PASS -- the `w15 post-userspace bound: 8192 kernel exits`
            frontier census -- `w15_first_user_rip` stayed at
            boot-1's crossing (0x40216f), so boot-2's 7266 bring-up
            kernel exits counted as post-userspace churn and the
-           bound fired at 945+7266=8211 >= 8192. Boot-2 never
+           bound printed the w15_post_streak counter verbatim at
+           exactly 926+7266=8192 (kernel-rip exits only; the wider
+           all-exit window [last CPL3, banner] spans 945 incl. 19
+           exits the streak cannot count). Boot-2 never
            crossed ring-3: one crossing print total, zero `w18 new`
-           sightings post-commit, stage=console, parked pid1 is
-           `swapper` inside `virtblk_probe -> read_lba ->
-           io_schedule`; the second-pass doc's "parked nr=169
+           sightings post-commit, stage=console, the bound census's
+           task list is kernel-thread-only headed by
+           `comm=swapper/0` (every task oncpu=0) and pid1's ptregs
+           are dead (cs=0x1f0f ip=0x0 usp=0x0); the second-pass doc's "parked nr=169
            sys_reboot frame" is boot-1 residue (in-flight -ENOSYS
            entry stamp, hits=384 all pre-commit). FIX: re-arm the
            frontier census at commit -- w15_first_user_rip=MAX,
            w15_first_user_exit=0, w15_last_user_rip=0,
            w15_post_streak=0, w15_exc_dumped/lines=0, plus the w18
            slot/nr census table (same stale-frame class: keyed on
-           ended-boot stack tops). AFTER (two runs, identical
-           shape): the carrier cannot reach the w17r door at tip --
+           ended-boot stack tops). AFTER (one committed run; its
+           sha256 pairs the .cmd.txt iteration record): the carrier
+           cannot reach the w17r door at tip --
            a pre-existing serial-feed / blk-pacing stall freezes the
            w20 script at 28/52 (the w14 `dd` pipeline parks in
            io_schedule on the degraded virtblk path -- chains=2 svc
            vs 8, `w11 svc ... bytes=16384` landing ~300 lines from
            teardown, pid=55 comm=dd st=0x102), the reboot driver
            never queues (w17r script=0/90), and init powers off at
-           exits=17250/17252. The 8192 bound never fires (0 hits);
+           exits=17250. The 8192 bound never fires (0 hits);
            the close is verified by the committed-log decomposition
            and the mechanism pins, with the stall named as the
            lane's residual bound verbatim in the doc + the

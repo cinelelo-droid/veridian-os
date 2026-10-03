@@ -342,3 +342,38 @@ diff). Host pins:
 `kernel/tests/r01a-host/src/r_rev_w23_post_userspace.rs`.
 Sidecar:
 `kernel/logs/solo-integration/rev-w23-post-userspace.cmd.txt`.
+
+## Corrective addendum (corr-w23-post-userspace)
+
+All six findings are addressed on `corr/w23-post-userspace`
+(branched off the `wave1/integration` tip carrying this
+review's merge, `355c4607d`). Finding text above is
+unchanged; each row names where the correction landed. Every
+fix is doc/record-side -- the impl lane doc, the impl
+sidecar, the impl TRACK-U row, the lib.rs END-decl comment,
+the .gitignore comment, and the second-pass lane's doc +
+pin comment + TRACK-U row -- with zero
+`kernel/src`/`shared`/`init`/`tools`/`vmm_smoke` bytes. No
+corrective carrier re-run is owed: every finding is a
+documentation/record defect against already-committed
+artifacts, and the committed canonical logs stay the runtime
+evidence under the frozen pins.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W23PU-REV-1 | CLOSED | The TRACK-U `| w23-post-userspace |` row, the lib.rs `r_w23_post_userspace` END-decl comment, and the `.gitignore` lane comment now name the committed outcome: the AFTER log records `resets=0`, `gen=0`, one `w15 userspace` print (boot-1's @exit=5394), zero bound prints, and the guest poweroff at `exits=17250` -- a pre-commit serial-feed/blk-pacing stall, with the close verified by the committed-log decomposition + the mechanism pins, not a live second boot. The row's "4 tests" miscount is corrected to 5. Re-derived in `corr_rev1_committed_outcome_named`. |
+| F-W23PU-REV-2 | CLOSED | The doc's decomposition now names the streak's kernel-rip-only currency: 926 boot-1 kernel-rip tail (:120560, :125376] + 7266 boot-2 bring-up kernel-rip exits = 8192 exact. The "945" is re-anchored to the all-exit window [last CPL3 exit, banner] (= 926 + 18 post-commit decompressor low-rip exits the `w15_kernel_hi` gate skips + 1 boundary CPL3); the flush->banner window's real 846 is named, and the "+ boundary rounding" gloss is gone. The sidecar's `945+7266=8211 >= 8192` is corrected to the verbatim counter print 926+7266=8192. The TRACK-U row, lib.rs comment, and impl pin header carry the same arithmetic. Re-derived in `corr_rev2_streak_currency_rederived`. |
+| F-W23PU-REV-3 | CLOSED | `docs/tracku/W23_SECOND_PASS.md` carries an appended "Correction (corr-w23-post-userspace, F-W23PU-REV-3)" note (findings history kept): the parked nr=169 frame is boot-1's init in-flight inside sys_reboot (LINUX_REBOOT_MAGIC1/2/CMD verbatim, `ax=0xffffffffffffffda` the -ENOSYS entry stamp, first sighted @exit=20222 pre-commit), and boot-2 produced zero CPL3 exits. The two falsified sentences (Evidence chain + successor-bound section) are corrected in place, and the `| w23-second-pass |` TRACK-U row + `r_w23_second_pass.rs` comment name the residue. Re-derived in `corr_rev3_second_pass_ledger_corrected`. |
+| F-W23PU-REV-4 | CLOSED | The doc's Evidence bullet + residual paragraph and the sidecar now name the one committed run; the "two runs" / "exits=17252" claims are gone. The committed run's sha256 pairs the `.cmd.txt` `iter1_log_sha256` record (recomputed live) in `corr_rev4_one_run_committed`. |
+| F-W23PU-REV-5 | CLOSED | The doc's corollary point names the printed census fields: task-list head `w16 task pid=1 comm=swapper/0 st=0x102 oncpu=0` over a kernel-thread-only table, every task `oncpu=0`, `w15 pid1: not found in task list`, dead pid1 ptregs `cs=0x1f0f ip=0x0 usp=0x0`. Every `w16 task` row re-read to prove no running-task marker exists, in `corr_rev5_census_prints_named`. |
+| F-W23PU-REV-6 | CLOSED | The idle-churn line names park-poll cycles: the 1266 boot-2 HLT exits sit inside the census's `park_polls=2030` and the real `wake_deliveries=4` is cited (`w15 done: halt_entries=1995 wake_deliveries=4 resumed_exits=1995 park_polls=2030`). Re-derived in `corr_rev6_park_poll_cycles_named`. |
+
+Defect pins: `defect_m_w23pu_rev1_rerun_outcome_claims`,
+`defect_m_w23pu_rev2_streak_arithmetic`,
+`defect_m_w23pu_rev3_second_pass_ledger`,
+`defect_n_w23pu_rev4_second_run_uncommitted`,
+`defect_n_w23pu_rev5_running_task_label`, and
+`defect_n_w23pu_rev6_delivery_count` assert the corrected
+states and flip green on this branch with zero edits to this
+file's findings and zero edits to
+`kernel/tests/r01a-host/src/r_rev_w23_post_userspace.rs`.

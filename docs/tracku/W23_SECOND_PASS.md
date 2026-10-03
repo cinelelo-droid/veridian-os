@@ -112,18 +112,21 @@ reset-contract change.
   flat-32 entry -> `w7 state cr0-pg` with `gdtr=0xed3010/0x2f`
   (the PRISTINE single-apply -- the named retfq bound's defect
   is gone) -> decompressor -> kernel boot banner -> earlycon ->
-  device drains -> real userspace (w15 user-band exits, live
-  w18 frames incl. a parked `nr=169` sys_reboot with the
-  fee1dead/28121969 magics) -> `w15 post-userspace bound: 8192
+  device drains -> the post-userspace bound window (w18 frames
+  incl. a parked `nr=169` sys_reboot with the
+  fee1dead/28121969 magics -- boot-1's in-flight residue, see
+  the correction below) -> `w15 post-userspace bound: 8192
   kernel exits, last user rip=0x49d890` -> task/frame census ->
   teardown. `w19sb done: resets=1 stage=console`.
 
 ## The successor bound, honestly named
 
-`w15 post-userspace bound: 8192 kernel exits` -- boot-2's guest
-reached real userspace and re-executed `reboot -f` (a live task
-sits parked at sys_reboot(169) with LINUX_REBOOT_MAGIC1/2 in its
-frame); the second restart's kernel path never completed inside
+`w15 post-userspace bound: 8192 kernel exits` -- the bound
+froze on boot-2's bring-up kernel churn (corrected under
+F-W23PU-REV-3, note appended below: boot-2 never crossed
+ring-3; the parked nr=169 frame is boot-1's in-flight
+sys_reboot residue carrying LINUX_REBOOT_MAGIC1/2 in its
+registers); the second restart's kernel path never completed inside
 the 8192-exit streak (PCI config churn, WRMSR, HLT classes; the
 `No irq handler for 0.48` virtio re-raise storm interleaves --
 the same storm blk-persist named, present in boot-1 as well).
@@ -131,3 +134,32 @@ The second int3 door never re-fires inside the window -- the
 kernel does not reach `idt_invalidate` again within the census.
 This is the virtio-transports re-raise successor bound the lane
 brief pre-named; it is reported, not gold-plated.
+
+## Correction (corr-w23-post-userspace, F-W23PU-REV-3)
+
+The reading above that boot-2's guest reached userspace and
+re-ran `reboot -f` is withdrawn -- adjudicated against this
+lane's own committed carrier
+(`kernel/logs/w23-second-pass/carrier-release.host-smp1-m768.log`)
+by `rev-w23-post-userspace`
+(`docs/reviews/REVIEW-W23-POST-USERSPACE.md`, C-3): boot-2
+never crossed ring-3.
+
+- The `w18 live nr=169 ... hits=384` frame the bound walk
+  printed is boot-1's init in-flight inside sys_reboot: the
+  fee1dead/28121969/0x1234567 registers are
+  LINUX_REBOOT_MAGIC1/2/CMD verbatim, `ax=0xffffffffffffffda`
+  is the -ENOSYS entry_SYSCALL_64 in-flight stamp, and the slot
+  was first sighted @exit=20222 -- pre-commit -- then
+  re-printed ~8100 exits later off the stale w18 slot table
+  (`w18 nr=169 seen=1 done=0 err=0`: entered, never retired).
+- Boot-2 produced ZERO CPL3 exits: one `w15 userspace` print
+  total (boot-1's @exit=6073), all 9 `w18 new nr=` sightings
+  @exit<=20222 < commit @20611, `w19sb done: stage=console`
+  (the USERSPACE stage needs a post-commit `cs&3==3` exit --
+  none ever sampled), and `user_exits=5054 init_exits=5054`
+  all inside boot-1's init band.
+- The bound census task list is kernel-thread-only: head
+  `w16 task pid=1 comm=swapper/0 st=0x102 oncpu=0`, every task
+  `oncpu=0`, `w15 pid1: not found in task list`, dead pid1
+  ptregs `cs=0x1f0f ip=0x0 usp=0x0`.

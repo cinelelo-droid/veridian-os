@@ -512,8 +512,10 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/rev-w23-tcp-handshake/**/*.log
 
 # w23-post-userspace lane evidence dir (the committed carrier
-# log records the re-armed run: boot-2's own userspace crossing,
-# the gen=2 commit, and the shutdown-at-cap terminal census).
+# log records the pre-commit stall: resets=0, gen=0, the w20
+# script frozen at 28/52, and the guest poweroff at exits=17250
+# -- the close is verified by the committed-log decomposition,
+# not a live second boot).
 !kernel/logs/w23-post-userspace/**/*.log
 
 # w24-virtio-rng lane evidence dir (the committed carrier log

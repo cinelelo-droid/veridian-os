@@ -26,10 +26,17 @@ The streak window [exits ~20238..28430 on the log] decomposes into
 two segments measured against the committed canonical log
 `kernel/logs/w23-second-pass/carrier-release.host-smp1-m768.log`:
 
-- **Boot-1 restart tail: 945 exits** (the log lines between the
-  `reboot: Restarting system` flush and the second banner) --
-  I/O 529 (device-shutdown + serial flush), EPT 288, CPUID 107,
-  misc small.
+- **Boot-1 restart tail: 926 kernel-rip exits** -- the kernel-rip
+  exits in (the last pre-commit CPL3 exit :120560, the second
+  banner :125376], the streak's only currency: I/O 529
+  (device-shutdown + serial flush), EPT 288, CPUID 93, WRMSR 8,
+  exc 4, RDMSR 3, misc 1. (For the record: the
+  `reboot: Restarting system` flush sits at :121062 and
+  :121062 -> :125376 spans 846 exits; the wider all-exit window
+  [last CPL3 exit, banner] spans 945 = 926 kernel-rip + 18
+  post-commit decompressor low-rip exits the `w15_kernel_hi` gate
+  skips -- they can neither count nor reset the streak -- + 1
+  boundary CPL3 exit.)
 - **Boot-2 bring-up: 7266 exits**, guest-time 0 -> ~7.197 s:
 
 | reason | count | class |
@@ -46,8 +53,10 @@ Time-bucketed, the stream is healthy boot progression, not a wedge:
 bucket0 pure I/O (decompressor+banner flush), bucket1 I/O+EPT,
 bucket2 I/O (PCI enum), bucket3 I/O falling + deadline/HLT arriving,
 buckets4-5 pure deadline-write+HLT pairs -- the guest went idle
-(WRMSR-0x6e0 then HLT, ~1:1), each HLT exit = one park delivery
-cycle (1266 deliveries, mostly lapic due) -- jiffies advancing.
+(WRMSR-0x6e0 then HLT, ~1:1), each HLT exit = one park-poll
+cycle (1266 park-poll cycles of the census's park_polls=2030;
+the run's `w15 done` census records wake_deliveries=4 total) --
+jiffies advancing.
 
 **No exit class is a wedge.** Every exit is faithfully served work
 (trap-emulate cost, not a stuck door). There is no dominant defect
@@ -63,8 +72,8 @@ every sibling bound-detector latch (`w15_kernel_seen`,
 the script offsets) -- but NOT the frontier census:
 `w15_first_user_rip` stayed 0x40216f (boot-1's crossing) into
 boot-2, so every one of boot-2's 7266 bring-up kernel exits
-counted as "post-userspace churn". The bound's 8192 = 945 boot-1
-restart tail + 7266 boot-2 bring-up (+ boundary rounding) -- a
+counted as "post-userspace churn". The bound's 8192 = 926 boot-1
+kernel-rip tail + 7266 boot-2 kernel-rip bring-up, exact -- a
 stale-latch false positive on a healthy second boot.
 
 Corollary evidence boot-2 never crossed (the second-pass doc's
@@ -78,7 +87,11 @@ entry_SYSCALL_64 in-flight stamp, not a return):
 - all 9 `w18 new nr=` sightings land @exit<=20222 < commit @20611;
 - `w19sb done: stage=console` (the USERSPACE latch needs a
   post-commit CPL3 exit -- none ever sampled);
-- `w16 task` census: running task `comm=swapper` at the bound.
+- `w16 task` census: the task-list head prints `w16 task pid=1
+  comm=swapper/0 st=0x102 oncpu=0` over a kernel-thread-only
+  table -- every task reads `oncpu=0`, `w15 pid1: not found in
+  task list`, and pid1's parked ptregs are dead
+  (`cs=0x1f0f ip=0x0 usp=0x0`).
 
 ## The close (vmm_smoke only -- zero kernel/src bytes)
 
@@ -107,8 +120,8 @@ re-run's boot-2 carries zero storm prints.
 - BEFORE: `kernel/logs/w23-second-pass/carrier-release.host-smp1-m768.log`
   (committed upstream; the decomposition above).
 - AFTER: `kernel/logs/w23-post-userspace/carrier-release.host-smp1-m768.log`
-  (this lane's carrier at tip, two runs -- identical shape
-  modulo exit-count noise: exits=17252 / 17250). The run does not
+  (this lane's carrier at tip, one committed run; its sha256
+  pairs the `.cmd.txt` iteration record). The run does not
   reach the w17r door: the boot-1 scripted pipeline stalls upstream
   of the reboot (see residuals) -- the close is verified by the
   decomposition + the mechanism pins, not by a live second boot.
@@ -116,7 +129,7 @@ re-run's boot-2 carries zero storm prints.
 ## Residual bounds, honestly named
 
 - **w23-post-userspace residual -- the serial-feed / blk-pacing
-  wedge (pre-existing at tip, present on both runs, NOT this
+  wedge (pre-existing at tip, present on the committed run, NOT this
   lane's diff).** The lane's carrier cannot reach the second-boot
   path at tip: the w14 script's `dd` pipeline starves --
   `w14 done: ... chains=2` (vs `chains=8` in BEFORE),
@@ -132,8 +145,8 @@ re-run's boot-2 carries zero storm prints.
   the guest's poll path closes the gate), the w17 reboot-driver
   script never queues (`w17r done: reqs=0 ... script=0/90`), init
   finishes connprobe and powers off
-  (`w4 run done: exits=17250/17252`, `SYS_CNODE_REVOKE`
-  teardown). Both runs byte-identical on the stall point. The
+  (`w4 run done: exits=17250`, `SYS_CNODE_REVOKE`
+  teardown). The
   BEFORE log's leg had the vec30 fabrication storm (43 commits)
   inside the same window; at tip `vec30=0`, `irq_edges=1`,
   `inj4=0` -- the UART's INTx path is masked-dropped on the wire

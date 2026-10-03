@@ -11711,6 +11711,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w22_blk_persist", /* Re-aim (corr-w22-blk-persist): this lane's pin mod admitted sorted */
         "r_corr_w22_virtio_console", /* Re-aim (corr-w22-virtio-console): corr pin mod admitted sorted */
         "r_corr_w23_irq_storm", /* Re-aim (corr-w23-irq-storm): corr pin mod admitted sorted */
+        "r_corr_w23_post_userspace", /* Re-aim (corr-w23-post-userspace): corr pin mod admitted sorted */
         "r_corr_w23_second_pass", /* Re-aim (corr-w23-second-pass): corr pin mod admitted sorted */
         "r_corr_w23_tcp_handshake", /* Re-aim (corr-w23-tcp-handshake): corr pin mod admitted sorted */
         "r_d3_audit1",
@@ -12655,6 +12656,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w22-blk-persist |", /* Re-aim (corr-w22-blk-persist): this lane's ledger row admitted sorted */
         "| corr-w22-virtio-console |", /* Re-aim (corr-w22-virtio-console): corr ledger row admitted sorted */
         "| corr-w23-irq-storm |", /* Re-aim (corr-w23-irq-storm): corr ledger row admitted sorted */
+        "| corr-w23-post-userspace |", /* Re-aim (corr-w23-post-userspace): corr ledger row admitted sorted */
         "| corr-w23-second-pass |", /* Re-aim (corr-w23-second-pass): corr ledger row admitted sorted */
         "| corr-w23-tcp-handshake |", /* Re-aim (corr-w23-tcp-handshake): corr ledger row admitted sorted */
         "| deep-interrupt-audit |", /* Re-aim (deep-interrupt-audit): audit row admitted sorted */
@@ -19966,16 +19968,20 @@ pub mod r_corr_w23_second_pass;
 // ==========================================================================
 // `r_w23_post_userspace` -- lane w23-post-userspace: the e2e
 // root-cause + close of the `w15 post-userspace bound: 8192 kernel
-// exits` named by w23-second-pass. The 8192 decompose as ~945
-// boot-1 restart-tail + 7266 boot-2 bring-up (I/O 58% earlycon +
-// PCI cfg; deadline-write+HLT idle churn; no wedge class) -- the
-// bound's frontier latches (`w15_first_user_rip` + census cousins
-// + the w18 frame table) survived the w17r commit re-arm, so
-// boot-1's ring-3 crossing kept arming post-userspace accounting
-// on the fresh boot. Fix (vmm_smoke only): the commit-reset block
-// re-arms the frontier census and the w18 table; boot-2 then
-// reaches its own userspace crossing and the run ends at the
-// w17r cap's honest shutdown. lane doc
+// exits` named by w23-second-pass. The 8192 decompose as 926
+// boot-1 kernel-rip tail + 7266 boot-2 kernel-rip bring-up (I/O
+// 58% earlycon + PCI cfg; deadline-write+HLT idle churn; no wedge
+// class) -- the bound's frontier latches (`w15_first_user_rip` +
+// census cousins + the w18 frame table) survived the w17r commit
+// re-arm, so boot-1's ring-3 crossing kept arming post-userspace
+// accounting on the fresh boot. Fix (vmm_smoke only): the
+// commit-reset block re-arms the frontier census and the w18
+// table. The committed re-run never reaches the w17r door: a
+// pre-commit serial-feed/blk-pacing stall freezes the w20 script
+// at 28/52 (resets=0, gen=0) and the guest powers off at
+// exits=17250 -- the close is verified by the committed-log
+// decomposition + the mechanism pins, not a live second boot.
+// lane doc
 // docs/tracku/W23_POST_USERSPACE.md; sidecar
 // kernel/logs/solo-integration/w23-post-userspace.cmd.txt;
 // evidence kernel/logs/w23-post-userspace/*.log.
@@ -20124,3 +20130,30 @@ pub mod r_w24_virtio_rng;
 // successor_admits hatch. /* Re-aim (rev-w23-post-userspace):
 // this lane's END decl */
 pub mod r_rev_w23_post_userspace;
+
+// `r_corr_w23_post_userspace` -- lane corr-w23-post-userspace:
+// the corrective closure of rev-w23-post-userspace (REVISE --
+// 0c/0M/3m/3n). All six findings are doc/record-side: the
+// TRACK-U row, this file's impl END-decl comment, and the
+// .gitignore comment now name the committed outcome (the
+// pre-commit serial-feed/blk-pacing stall -- resets=0, gen=0,
+// guest poweroff at exits=17250; the close is verified by the
+// committed-log decomposition + the mechanism pins, not a live
+// second boot; row test count 4 -> 5); the 8192 decomposition
+// is re-anchored to its kernel-rip currency (926 tail + 7266
+// boot-2 = 8192 exact; the 945 figure relabeled to the all-exit
+// window [last CPL3, banner] incl. 19 uncreditable exits) and
+// the sidecar's impossible 8211 sum corrected; the second-pass
+// ledger withdraws the falsified "real userspace" reading (the
+// parked nr=169 frame is boot-1's in-flight sys_reboot
+// residue); the doc + sidecar name the one committed run; the
+// census's printed fields are named (task-list head
+// comm=swapper/0, every task oncpu=0); the churn line names
+// park-poll cycles (wake_deliveries=4). Zero
+// kernel/src/shared/init/tools/vmm_smoke bytes. Corr doc
+// docs/tracku/CORR_W23_POST_USERSPACE.md; sidecar
+// kernel/logs/solo-integration/corr-w23-post-userspace.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w23-post-userspace):
+// this lane's END decl */
+pub mod r_corr_w23_post_userspace;
