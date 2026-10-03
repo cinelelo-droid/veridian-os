@@ -1,0 +1,167 @@
+LANE:     rev-w22-blk-persist
+TIMESTAMP: 2026-10-03T15:05Z
+RUNNER:   hostile independent review -- every claim re-derived
+        from the committed carrier log, the merged source, a
+        regenerated image, and the executed write-back tool;
+        never the lane's narration. Reviewed subject:
+        kernel/logs/w22-blk-persist/carrier-release.
+        host-smp1-m768.log sha256
+        21bae954e3a299157c448f7898b43bf5934b7d62b39e348892
+        e69fcac4d83b04 -- 132,046 lines -- verified verbatim
+        (matches the lane's own pinned digest)
+BASE:     origin/wave1-integration tip ac2f5f631 (impl head
+        7e4075704 over merge-base 90844a1de; reviewed on the
+        merged tree)
+BRANCH:   rev/w22-blk-persist
+PR-TITLE: rev-w22-blk-persist: hostile review -- REVISE
+        0c/0M/2m/4n (TRACK-U row fabricates the boot-2 census
+        + persist=1-as-achieved; "zero in boot 1" irq-storm
+        premise falsified by the log itself; undocumented
+        reboot=t + DOMAIN_STACK_BUDGET diffs; unmarked
+        sibling re-aims)
+COMMITS:  (see git log rev/w22-blk-persist)
+VERDICT:  REVISE -- 0c/0M/2m/4n. The mechanism re-derives
+        SOUND in full: disk.img (1 MiB, 0x55AA +
+        VERIDIAN-W22-BLKIMG) rides the w22 initramfs as a
+        newc member; w22_newc_find scans the staged member
+        through the flat window and loads it into W11_DISK_VA
+        private frames before first entry (staged :12539,
+        committed sectors=2048 :12540); cfg capacity =
+        image's real 2048 sectors, serial
+        veridian-w22-blkimg; absent member -> byte-identical
+        scratch fallback inside `if w11_disk_ok` before the
+        tag write. Boot-1 guest work verbatim: att sec=24
+        :72265, wr :76485, wratt :78216, fsync :79718, rd
+        first=5732325052535447 :82044, match=1 :83173,
+        boot=1 crash=req :90107, cf9 ioperm :91474; `w22 b1
+        out=2 wsec=9 flush=1 in=4 rsec=25 dsc=27 chains=7`
+        frozen inside the reset-commit arm :91496
+        (arithmetically exact vs the 7 svc chains). The
+        commit restages only the five authored GPAs +
+        zero_runs -- the private disk frames persist; boot-2
+        reaches stage=console (:132039) and dies at
+        `w4 ept repeat bound gpa=0x1000000c` :132000 under a
+        No-irq storm; `w22 b2 in=0 rsec=0 dsc=0 chains=0`
+        :132013 -- the honest bound. Nine `w22 img wb sec=`
+        dumps (:132014-132022) + `delta_sectors=9 dumped=9`
+        :132023; blk-image-writeback.py executed on this box
+        applies all 9 sectors to the regenerated image
+        (sha 8876963b... -> 5b20a0c5...), window first8
+        5732325052535447 = persist=1 host-side. PARTIAL
+        naming honest in doc/sidecar/PR; impl pins 5/5 green
+        re-run; abi-freeze PASS; cargo check -p vmm_smoke
+        PASS; zero kernel/src/shared bytes; union stage_span
+        4008 honest-conservative (re-measured demand 116 <=
+        120; lane's own 4003 measured 115); authored files
+        US-ASCII. never_touched: kernel/src/, shared/,
+        vmm_smoke/, init/, tools/, lane files, sibling pins.
+
+FINDINGS (charged)
+ - F-W22BP-REV-1 (m): the `| w22-blk-persist |` TRACK-U row
+   + lib.rs END decl present the unproven half as proven --
+   `w22 b2 in=3 rsec=17` "(the second boot's REQ_INs incl.
+   the persisted window read)" is fabricated under "Census
+   honestly:" (the log's real line :132013 is `in=0 rsec=0
+   dsc=0 chains=0`; the figure is exactly the projected
+   would-be count, 1+8+8 sectors over 3 REQ_INs), `boot=2
+   persist=1` is framed as achieved, and
+   `reboot(RB_AUTOBOOT)` is claimed where the source does
+   ioperm+outb(0xCF9) (the in-boot reboot() call is
+   commented out). The lib.rs decl echoes "(persist=1)" as
+   achieved. Doc/sidecar/PR body are honest -- this is a
+   durable-ledger falsehood. defect pin
+   defect_m_w22bp_rev1_tracku_b2_census.
+ - F-W22BP-REV-2 (m): "never seen in boot 1" (doc :96-99) /
+   "zero in boot 1" (sidecar CENSUS) / "absent in boot 1"
+   (PR body) for the `No irq handler for 0.48` storm --
+   falsified by the committed log's own 8 boot-1 hits at
+   :26294..29304 (guest t=9.543757, pre-commit :91495) plus
+   `0.64` :24428 and `0.32` :24829. The storm is
+   boot-generic; the "persisted virtio transports re-raise"
+   attribution loses its discriminating evidence. defect pin
+   defect_m_w22bp_rev2_noirq_boot1_storm.
+ - F-W22BP-REV-3 (n): undocumented authored diffs -- the
+   `reboot=t` CMDLINE append (both committed `Command line:`
+   lines carry it, :17057 + :95937) and
+   `DOMAIN_STACK_BUDGET 8*4096 -> 16*4096` appear in neither
+   the doc scope footnote nor this lane's SCOPE block.
+   defect pin defect_n_w22bp_rev3_scope_undocumented_diffs.
+ - F-W22BP-REV-4 (n): sibling-pin re-aims unmarked --
+   `W19SB_SNAP_FRAMES = 5;` -> `= 8;` needle swaps in
+   r_w19_second_boot.rs:116 + r_audit_merge21.rs:309 carry
+   no `Re-aim (w22-blk-persist)` markers (disclosed in the
+   impl sidecar, not self-documented in the files). defect
+   pin defect_n_w22bp_rev4_sibling_reams_unmarked.
+ - F-W22BP-REV-5 (n): the doc's census bullet "(the bound --
+   no boot-2 blk activity)" elides `w11 svc err` :91509 +
+   teardown `serr=1` -- a boot-2 blk queue submission errored
+   at dispatch; the completed-chain census is accurate, the
+   parenthetical overstates. defect pin
+   defect_n_w22bp_rev5_b2_svcerr_elided.
+ - F-W22BP-REV-6 (n): sidecar CENSUS records `--run-root
+   /tmp/w22-run`; the committed carrier .cmd.txt command
+   names `/tmp/w22r10`. defect pin
+   defect_n_w22bp_rev6_sidecar_runroot_mismatch.
+
+VERIFICATION HIGHLIGHTS (verbatim tails)
+ img staging:    [vmm_smoke] w22 img staged bytes=1048576
+                 sectors=2048 off=0xff1e4 (:12539)
+ commit census:  [vmm_smoke] w17r reset commit n=1
+                 @exits=14728 gen=1 (:91495)
+                 [vmm_smoke] w22 b1 out=2 wsec=9 flush=1 in=4
+                 rsec=25 dsc=27 chains=7 (:91496)
+ boot-2 climb:   [vmm_smoke] w19sb member snap=3540p (:12534)
+                 [vmm_smoke] w19sb member restored=3539p
+                 (:91500); stage=console (:132039)
+ bound:          [vmm_smoke] w4 ept repeat bound
+                 gpa=0x1000000c (:132000)
+                 [vmm_smoke] w22 b2 in=0 rsec=0 dsc=0 chains=0
+                 (:132013)
+ write-back:     9x `w22 img wb sec=` (:132014-132022);
+                 `w22 img delta_sectors=9 dumped=9` (:132023);
+                 `w22 done: img=1 sectors=2048 b1_out=2
+                 b1_wsec=9 b1_flush=1 b2_in=0 b2_rsec=0`
+                 (:132024); tool re-run on this box: "9
+                 sectors patched", window first8
+                 5732325052535447 (persist=1)
+ irq storm:      `No irq handler for 0.48` x8 boot-1
+                 (:26294..29304, t=9.543757) + `0.64` :24428 +
+                 `0.32` :24829; x10 boot-2 (:104260..108115)
+ markers absent: `w22 blkinit boot=2` =0, `persist=` =0,
+                 `imgdelta` =0 in the committed log
+
+GATES (this box)
+ - impl subset `cargo test --lib r_w22_blk_persist::`:
+   5 passed; 0 failed (9551 filtered out) -- on merged tip.
+ - `bash tools/check-abi-freeze.sh`: PASS x3 (bound proof
+   amendment-backed; provenance walk empty; frozen surface
+   identical to committed manifest 50da743d9d5f).
+ - `cargo check -p vmm_smoke --target x86_64-unknown-none`:
+   PASS (Finished dev profile, no errors).
+ - `rustfmt +nightly-2026-09-02 --edition 2021` on this
+   lane's pin file: clean post-fmt.
+ - authored files US-ASCII: REVIEW doc, REV doc, pin file,
+   this sidecar, TRACK-U row, evidence slices all ASCII.
+ - ELF demand re-measured (merged tip): PT_LOAD 99 + 16
+   stack + 1 DDENV = 116 <= union band 120 (3888..4008).
+
+SUITE (committed tip 51f0e51f8): 9028 passed / 523 failed /
+ 19 ignored (9,570 tests). Paired base-vs-head FAILED-name
+ comm on sorted unique lists -- base ac2f5f631: 516;
+ head: 523. comm -23 (head-only): EXACTLY +7 =
+ - 6x r_rev_w22_blk_persist::defect_* (this lane's
+   expected-reds asserting FIXED states)
+ - r_rev_w16_unsafe_docs::tests::bookkeeping (head-relative
+   self-purity re-assert: asserts no docs/tracku/ bytes in
+   the branch merge range; this lane legitimately adds
+   docs/tracku/REV_W22_BLK_PERSIST.md -- integrator-owned
+   drift class, sanctioned)
+ comm -13 (healed): -0.
+
+EXPECTED-RED classification: my defect_* pins assert the
+ FIXED state and stay red until a corr lane heals the lane
+ files (they are never edited post-commit); the w16ud
+ bookkeeping red is the head-relative self-purity re-assert
+ class -- red while any later lane adds reviewed-domain
+ bytes to ITS merge range, green again on the integration
+ tip.
