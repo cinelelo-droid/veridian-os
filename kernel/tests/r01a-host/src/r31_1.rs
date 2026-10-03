@@ -773,7 +773,13 @@ mod tests {
         assert_eq!(rd(vpci::CAP_COMMON_OFF as u16 + 8, 4), vpci::COMMON_OFF);
         assert_eq!(rd(vpci::CAP_COMMON_OFF as u16 + 12, 4), vpci::COMMON_LEN);
 
-        // notify @ 0x60 → BAR1, off 0, len 4, cap_len 20, mult 0x1000.
+        // notify @ 0x60 → BAR1, off 0, len = whole doorbell region
+        // (NQ * multiplier, pow2), cap_len 20, mult 0x1000. Pre-w20
+        // this was the single-element size (4): linux's
+        // vp_modern_map_vq_notify rejects queue_notify_off *
+        // multiplier + 2 > cap.length, so a 4 B length wedged every
+        // queue > 0 (-ENOMEM → probe FAILED) while queue 0 passed —
+        // the w19 probe-wedge's surviving half.
         let capn = |o: u16| rd(vpci::CAP_NOTIFY_OFF as u16 + o, 1) as u8;
         assert_eq!(capn(0), vpci::PCI_CAP_VNDR);
         assert_eq!(capn(1), vpci::CAP_ISR_OFF as u8);
@@ -781,7 +787,11 @@ mod tests {
         assert_eq!(capn(3), vpci::VIRTIO_PCI_CAP_NOTIFY_CFG);
         assert_eq!(capn(4), vpci::NOTIFY_BAR as u8);
         assert_eq!(rd(vpci::CAP_NOTIFY_OFF as u16 + 8, 4), 0);
-        assert_eq!(rd(vpci::CAP_NOTIFY_OFF as u16 + 12, 4), 4);
+        assert_eq!(
+            rd(vpci::CAP_NOTIFY_OFF as u16 + 12, 4),
+            (NQ as u32 * vpci::NOTIFY_MULTIPLIER).next_power_of_two(),
+            "notify cap length = whole doorbell region"
+        );
         assert_eq!(
             rd(vpci::CAP_NOTIFY_OFF as u16 + 16, 4),
             vpci::NOTIFY_MULTIPLIER,

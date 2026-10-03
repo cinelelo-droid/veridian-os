@@ -5427,10 +5427,17 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // ── W12 (virtio-net): the guest-visible network device ─────────
     // The §5.1 model on the same transport/window — presented only
     // when the flat window committed (no scratch image is needed:
-    // the wire is null by design, the ADR's R-5 bound). Otherwise
-    // bus 0 dev 3 fn 0 decodes dead — honest, never a fake.
+    // the wire is scripted by design — the ADR's R-5 bound holds:
+    // the model serves authored frames, nothing crosses a real
+    // link). Otherwise bus 0 dev 3 fn 0 decodes dead — honest,
+    // never a fake.
+    // W20: LINK_UP -- the scripted wire serves RX frames and
+    // drains TX chains, so the link is live by construction.
+    // With LINK_DOWN the guest's linkwatch deactivates the qdisc
+    // (noop) and every egress drops below ndo_start_xmit: the
+    // avail ring never advances and txk can never fire.
     static W12_CFG: net::NetDeviceCfg =
-        net::NetDeviceCfg::new(net::LEG_MAC, 0 /* LINK_DOWN */);
+        net::NetDeviceCfg::new(net::LEG_MAC, net::STATUS_LINK_UP);
     let mut w12_net = net::VirtioNet::new(&W12_CFG, W11_QMAX, plan.ram_size);
     if w11_hole_gpa != u64::MAX {
         // Same hole ruling as blk: descs overlapping the scratch

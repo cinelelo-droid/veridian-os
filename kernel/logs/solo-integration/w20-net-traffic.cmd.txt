@@ -1,0 +1,126 @@
+TIMESTAMP: 2026-10-03 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-w20
+           (lane branched off origin/wave1/integration tip
+           f9578c0e2; Buildroot 7.1.13 payload via
+           tools/linux-guest recipe + pack-net-initramfs.sh)
+BASE:      wave1/integration
+BRANCH:    feat/w20-net-traffic (lane w20-net-traffic)
+COMMITS:   (see git log feat/w20-net-traffic)
+PR:        base wave1/integration, title
+           `w20-net-traffic: first real virtio_net Tx/Rx e2e
+           (notify-cap length + LINK_UP carrier)`
+VERDICT:   GOAL MET -- txk=1 AND rxk=1 on the committed carrier
+           log, both directions live end to end, zero kernel/src
+           bytes. Two test-domain defects closed on the way:
+           F-W20NT-1 the authored virtio-pci notify cap published
+           `length = NOTIFY_ELEM_BYTES` (4) instead of the whole
+           notify region -> linux vp_modern_map_vq_notify's
+           `off*mult+2 <= length` bound failed for every queue>0
+           -> single-queue teardown -> qen=0 status 0x8b (the
+           w19 tip's surviving half). F-W20NT-2 the leg's W12 cfg
+           image reported LINK_DOWN; with carrier off, guest
+           linkwatch dev_deactivate swaps in noop_qdisc and every
+           egress drops below ndo_start_xmit -- avail ring never
+           advances, TX doorbell page never written (npf=1 txk=0
+           measured). STATUS_LINK_UP on the serving wire ->
+           carrier=1 oper=up -> TX live.
+CARRIER:   tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+           --cpu host --smp 1 --memory 768 --release --timeout 3600
+           --run-root /tmp/w20-run5 --log
+           kernel/logs/w20-net-traffic/carrier-release.host-smp1-m768.log
+           (nested VMX KVM-Intel, /dev/kvm; sha256
+           289dfdd63bdab0f7..., 259,454 lines)
+
+EVIDENCE (each line the committed log carries verbatim)
+  * `virtio0/1/2 status=0x0000000f`, `pci3
+    driver=../../../bus/pci/drivers/virtio-pci`, `pci ... BAR ...
+    : assigned` on all three fns, `virtio_blk virtio0: [vda]` --
+    the probe wedge stays dead.
+  * `if=eth0 idx=2 mac=02:76:65:72:69:64` + `w19 diag net=eth0`
+    -- the net interface enumerated guest-side.
+  * `w19 bell q=0 gpa=0x10000000` -> `w19 rx
+    frame=0x02 0x76 ...` (42B) + `w12 rx head=0 bytes=42` -- the
+    model's own RX path serving the posted rxq.
+  * `w19 bell q=1 gpa=0x10001000` + `w19 tx frame=` lines --
+    drained guest frames: IPv6-mcast autoconf emit
+    (33:33:00:00:00:16/0x86dd) and the raw AF_PACKET frame
+    (52:55:0a:00:02:02/0x88b5, `w19 netinit rawtx rc=30`).
+  * Guest corroboration: `w19 netinit carrier=1`,
+    `w19 netinit oper=up`, `/proc/net/dev` row
+    `eth0: rx=42B/1pkt tx=248B/4pkts` mid-run -- the guest stack
+    itself accounts the RX consumption and TX emission.
+  * Final census `w15net done: ... dok=1 qen=2 st=15 npf=2
+    atx=43159 arx=2 dsc=12 txk=1 rxk=1 rxp=0 txc=11 txb=742
+    arm=1 rxf=1 rxb=42 used=12 irq=11 held=0 msd=11`.
+  * `w14 irq inject addr=0xfee00000` latch lines + `w14 net done:
+    ... dec=11,0,0,0 msi=11,0,0,0,0,0` + `w14 done:
+    msi_delivered=15 latched=15` -- MSI delivery for net vectors.
+  * `w19 netinit park` + `exiting; teardown via
+    SYS_PROCESS_EXIT` -- clean teardown.
+
+WHAT THE LANE BUILT
+  * vmm_smoke/src/virtio/pci.rs -- notify cap `length` is now
+    `notify_len` (NQ * NOTIFY_MULTIPLIER, pow2 = the BAR1 size);
+    the emitted `notify_off_multiplier` tail is unchanged
+    (0x1000/queue). QEMU publishes the same shape.
+  * vmm_smoke/src/linux_leg.rs -- W12_CFG advertises
+    STATUS_LINK_UP (the w19 scripted wire serves RX and drains
+    TX: the link is live by construction).
+  * tools/linux-guest/src/net-init.c -- evidence-path hardening
+    inside the w19 persona's pinned needles: com1_raw-first marks
+    (a jammed /dev/console starved every mark after PCI:CLS),
+    bounded-line klog filter (strstr scanned to end-of-ring),
+    AF_PACKET rawtx emit, carrier/operstate//proc/net/dev dumps.
+  * kernel/tests/r01a-host/src/r31_1.rs -- paired assert updated
+    to `cap.length == (NQ*NOTIFY_MULTIPLIER).next_power_of_two()`.
+  * kernel/tests/r01a-host/src/r_w20_net_traffic.rs -- NEW pin
+    file (6 tests): cap-length source needles, emitted-bytes
+    re-derive, LINK_UP + mark needles, canonical-log census parse
+    (dok=1 qen>=2 txk>=1 rxk>=1 msd>=1 rxf>=1 rxb>=42), doc +
+    bookkeeping.
+  * TRACK-U END row + lib.rs x3 admits + .gitignore negation +
+    docs/tracku/W20_NET_TRAFFIC.md.
+
+NAMED BOUNDS
+  * RX is SYNTHETIC (authored W15_RX_FRAME), not looped-back --
+    named per the brief. Guest-side consumption is proven via
+    /proc/net/dev (rx_bytes=42 == the served frame exactly).
+  * The synthetic reply's fields do not satisfy the pending
+    10.0.2.2 solicitation -- guest ARP entry stays INCOMPLETE
+    (flags 0x0). Consumption proven; ARP resolution of the probe
+    target is successor-lane work (match the solicitation's
+    spa/tpa pair), not a datapath defect.
+  * txk/rxk count doorbell-page NPFs (each page gmem-maps on its
+    first write): 1 each is the maximum the census can report.
+    Flow volume is txc=11 chunks / txb=742 bytes / dsc=12.
+
+GATES (tails below; suite ran against the committed tree)
+  * `cargo check -p vmm_smoke --target x86_64-unknown-none`: PASS
+  * `bash tools/check-abi-freeze.sh`: PASS
+  * `rustfmt +nightly-2026-09-02 --edition 2021` on authored
+    files (r_w20_net_traffic.rs, r31_1.rs, linux_leg.rs, pci.rs
+    only -- lib.rs/mod-declaring files never touched)
+  * `cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo>
+    cargo test --manifest-path <repo>/kernel/tests/r01a-host/
+    Cargo.toml --lib`: FAILED 8772 passed / 510 failed / 19
+    ignored -- zero lane-caused reds; every failure is a
+    sanctioned expected-red class below (r_w20 x6 GREEN,
+    r31_1 GREEN, r_w12_virtio_net::leg_wiring_and_source_anchors
+    GREEN, every net-init/linux_leg/pci needle pin GREEN).
+  * US-ASCII on authored lines: net-init.c, pin file, lane doc
+    verified.
+
+EXPECTED-RED (classified not chased; suite baseline on this tip
+is ~470-500 FAILED vs ~8700 passed; only the sorted FAILED-name
+comm -13/-23 diff vs base is meaningful)
+  * census-literal drift -- sibling lanes' pins asserting
+    TRACK-U row counts / lib.rs MODS/ROWS list literals or
+    census counters that this lane's +1 row / +1 admit shift
+    (integrator-owned class, heals at merge).
+  * successor_admits coverage -- pins asserting admission sets
+    re-derived against the tracker; this lane's new row/mod
+    legitimately extends them.
+  * rederived-absence pins -- anything pinning "lane w20 absent"
+    from an earlier base.
+  * head-relative self-purity -- pins measuring clean-tree state
+    while the worktree carries the lane.

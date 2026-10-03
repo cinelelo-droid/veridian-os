@@ -23,6 +23,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <net/if.h>
+#include <linux/if_packet.h>
 #include <netinet/in.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -56,17 +57,20 @@ static void com1_raw(const char *msg)
 }
 
 /* One marker to /dev/console and to COM1 -- the leg's serial log
- * sees the line through the UART model either way. */
+ * sees the line through the UART model either way. w20: COM1 raw
+ * goes FIRST and the console write is O_NONBLOCK -- a wedged
+ * console/tty path must not starve the markers (observed e2e:
+ * com1 exits stopped mid-dump while the guest sat HLT-idle). */
 static void mark(const char *msg)
 {
-    int fd = open("/dev/console", O_WRONLY | O_NOCTTY);
+    com1_raw(msg);
+    int fd = open("/dev/console", O_WRONLY | O_NOCTTY | O_NONBLOCK);
     if (fd >= 0) {
         size_t n = strlen(msg);
         if (write(fd, msg, n) < 0)
             { /* console gone is not a verdict */ }
         close(fd);
     }
-    com1_raw(msg);
 }
 
 int main(void)
@@ -194,17 +198,27 @@ int main(void)
                             int len = nl ? nl - p : (int)strlen(p);
                             if (len > 150)
                                 len = 150;
-                            if (strstr(p, "virtio") ||
-                                strstr(p, "virtnet") ||
-                                strstr(p, "pci 0000:00") ||
-                                strstr(p, "PCI: ") ||
-                                strstr(p, "BAR") ||
-                                strstr(p, "assign") ||
-                                strstr(p, "reserve") ||
-                                strstr(p, "probe defer") ||
-                                strstr(p, "deferred") ||
-                                strstr(p, "enable device") ||
-                                strstr(p, "iommu")) {
+                            /* w20: match THIS line only -- strstr(p,..)
+                             * scans p to the end of the whole ring, so
+                             * once any virtio line exists ahead every
+                             * earlier line "matches" and the dump
+                             * degenerates to a full-ring print (hours
+                             * of serial exits on a guest that probes
+                             * for real). */
+                            char tmp[160];
+                            memcpy(tmp, p, len);
+                            tmp[len] = 0;
+                            if (strstr(tmp, "virtio") ||
+                                strstr(tmp, "virtnet") ||
+                                strstr(tmp, "pci 0000:00") ||
+                                strstr(tmp, "PCI: ") ||
+                                strstr(tmp, "BAR") ||
+                                strstr(tmp, "assign") ||
+                                strstr(tmp, "reserve") ||
+                                strstr(tmp, "probe defer") ||
+                                strstr(tmp, "deferred") ||
+                                strstr(tmp, "enable device") ||
+                                strstr(tmp, "iommu")) {
                                 memcpy(line,
                                        "veridian-ldd guest: |", 21);
                                 memcpy(line + 21, p, len);
@@ -355,6 +369,41 @@ int main(void)
     }
     mark("veridian-ldd guest: w19 netinit ifup\n");
 
+    /* w20: a raw AF_PACKET frame first -- the L2 path needs no
+     * ARP resolution, so the transmitq gets a real descriptor
+     * chain the instant the ring is live (the UDP probes below
+     * still exercise the neigh exchange). */
+    {
+        int ps = socket(AF_PACKET, SOCK_RAW, htons(0x0003));
+        if (ps >= 0) {
+            unsigned char frame[64];
+            struct sockaddr_ll ll;
+            ssize_t rc;
+            memset(&ll, 0, sizeof ll);
+            ll.sll_family = AF_PACKET;
+            ll.sll_ifindex = ifindex;
+            ll.sll_halen = 6;
+            memset(frame, 0, sizeof frame);
+            /* dst 52:55:0a:00:02:02 -- the staged gateway MAC the
+             * scripted wire's ARP reply answered as. */
+            frame[0] = 0x52; frame[1] = 0x55; frame[2] = 0x0a;
+            frame[3] = 0x00; frame[4] = 0x02; frame[5] = 0x02;
+            memcpy(ll.sll_addr, frame, 6);
+            /* src -- the negotiated MAC. */
+            frame[6] = 0x02; frame[7] = 0x76; frame[8] = 0x65;
+            frame[9] = 0x72; frame[10] = 0x69; frame[11] = 0x64;
+            frame[12] = 0x88; frame[13] = 0xb5; /* experimental etype */
+            memcpy(frame + 14, "veridian w20 raw", 16);
+            rc = sendto(ps, frame, 30, 0,
+                        (const struct sockaddr *)&ll, sizeof ll);
+            snprintf(line, sizeof line,
+                     "veridian-ldd guest: w19 netinit rawtx rc=%zd errno=%d\n",
+                     rc, rc < 0 ? errno : 0);
+            mark(line);
+            close(ps);
+        }
+    }
+
     /* Force TX: three datagrams to the staged gateway address.
      * Each unresolved send queues behind ARP -- the who-has frames
      * are the transmitq's real traffic, and the wire's ARP reply
@@ -376,6 +425,51 @@ int main(void)
                  i, rc, rc < 0 ? errno : 0);
         mark(line);
         usleep(500000);
+    }
+
+    /* w20: the stack's own TX accounting + carrier state -- if
+     * the doorbell census says the ring never advanced, these
+     * say whether the stack ever emitted (tx_packets) and
+     * whether the device reports the link carrier the xmit
+     * path is gated on. */
+    {
+        int f = open("/sys/class/net/eth0/carrier", O_RDONLY);
+        if (f >= 0) {
+            char buf[32];
+            ssize_t r = read(f, buf, sizeof buf - 1);
+            close(f);
+            if (r > 0) {
+                buf[r] = 0;
+                snprintf(line, sizeof line,
+                         "veridian-ldd guest: w19 netinit carrier=%s",
+                         buf);
+                mark(line);
+            }
+        }
+        f = open("/sys/class/net/eth0/operstate", O_RDONLY);
+        if (f >= 0) {
+            char buf[32];
+            ssize_t r = read(f, buf, sizeof buf - 1);
+            close(f);
+            if (r > 0) {
+                buf[r] = 0;
+                snprintf(line, sizeof line,
+                         "veridian-ldd guest: w19 netinit oper=%s",
+                         buf);
+                mark(line);
+            }
+        }
+        f = open("/proc/net/dev", O_RDONLY);
+        if (f >= 0) {
+            char buf[2048];
+            ssize_t r = read(f, buf, sizeof buf - 1);
+            close(f);
+            if (r > 0) {
+                buf[r] = 0;
+                mark("veridian-ldd guest: w19 netinit netdev begin\n");
+                mark(buf);
+            }
+        }
     }
 
     /* The ARP table's view of the exchange, verbatim. */
