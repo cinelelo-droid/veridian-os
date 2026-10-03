@@ -1,0 +1,43 @@
+PAIRED FAILED DIFF -- base d7f7f2432 (542 reds) vs HEAD rev/w23-post-userspace (549 reds)
+
+Invocation (both, from /tmp):
+  cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+    cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+  base  worktree: /tmp/rev-w23pu-base (detached @ d7f7f2432)
+  head  worktree: /home/ubuntu/repos/veridian-os-rev-w23pu
+  base result:  9141 passed / 542 failed / 19 ignored
+  head result:  9149 passed / 549 failed / 19 ignored
+
+comm -23 (healed at head):
+(none)
+
+comm -13 (new reds at head):
+r_rev_w23_post_userspace::tests::defect_m_w23pu_rev1_rerun_outcome_claims
+r_rev_w23_post_userspace::tests::defect_m_w23pu_rev2_streak_arithmetic
+r_rev_w23_post_userspace::tests::defect_m_w23pu_rev3_second_pass_ledger
+r_rev_w23_post_userspace::tests::defect_n_w23pu_rev4_second_run_uncommitted
+r_rev_w23_post_userspace::tests::defect_n_w23pu_rev5_running_task_label
+r_rev_w23_post_userspace::tests::defect_n_w23pu_rev6_delivery_count
+r_rev_w23_post_userspace::tests::rev_lane_bookkeeping
+
+CLASS A -- defect_* pins of this lane, expected-red by design
+(assert the FIXED state; a corr lane flips them green):
+  defect_m_w23pu_rev1_rerun_outcome_claims
+  defect_m_w23pu_rev2_streak_arithmetic
+  defect_m_w23pu_rev3_second_pass_ledger
+  defect_n_w23pu_rev4_second_run_uncommitted
+  defect_n_w23pu_rev5_running_task_label
+  defect_n_w23pu_rev6_delivery_count
+
+CLASS B -- head-relative self-purity red of this lane
+(rev_lane_bookkeeping awaited this file + the sidecar, both
+born in the same commit):
+  r_rev_w23_post_userspace::rev_lane_bookkeeping
+
+All seven new reds are this lane's own pins; zero sibling pins
+broken, zero heals authored. The reviewed lane's own pins are
+green at head (r_w23_post_userspace::tests::* 5/5).
+
+Filtered rerun r_rev_w23_post_userspace (pre-artifact):
+8 ok + 7 red (6 defect + bookkeeping); -> 9 green re-derivation
+pins + bookkeeping once committed.

@@ -12052,6 +12052,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w22_second_boot_bound", /* Re-aim (rev-w22-second-boot-bound): review pin mod admitted sorted */
         "r_rev_w22_virtio_console", /* Re-aim (rev-w22-virtio-console): review pin mod admitted sorted */
         "r_rev_w23_irq_storm", /* Re-aim (rev-w23-irq-storm): review pin mod admitted sorted */
+        "r_rev_w23_post_userspace", /* Re-aim (rev-w23-post-userspace): review pin mod admitted sorted */
         "r_rev_w23_second_pass", /* Re-aim (rev-w23-second-pass): review pin mod admitted sorted */
         "r_rev_w23_tcp_handshake", /* Re-aim (rev-w23-tcp-handshake): review pin mod admitted sorted */
 
@@ -13118,6 +13119,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w23-irq-storm |", /* Re-aim (w23-irq-storm): this lane's ledger row admitted sorted */
         "| w23-irq-storm-rev |", /* Re-aim (rev-w23-irq-storm): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w23-post-userspace |", /* Re-aim (w23-post-userspace): this lane's ledger row admitted sorted */
+        "| w23-post-userspace-rev |", /* Re-aim (rev-w23-post-userspace): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w23-second-pass |", /* Re-aim (w23-second-pass): this lane's ledger row admitted sorted */
         "| w23-second-pass-rev |", /* Re-aim (rev-w23-second-pass): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w23-tcp-handshake |", /* Re-aim (w23-tcp-handshake): this lane's ledger row admitted sorted */
@@ -20072,3 +20074,29 @@ pub mod r_corr_w23_tcp_handshake;
 // successor_admits hatch. /* Re-aim (audit-merge-25):
 // this lane's END decl */
 pub mod r_audit_merge25;
+
+// `r_rev_w23_post_userspace` -- lane rev-w23-post-userspace: the
+// hostile independent review of `w23-post-userspace` (impl
+// `a9c96dcd3`, merged at `d7f7f2432`). VERDICT: REVISE --
+// 0c/0M/3m/3n. The 8192 bound decomposes exactly (926 boot-1
+// kernel-rip tail + 7266 boot-2 bring-up = 8192; the streak's
+// kernel-rip-only currency is why the 18 post-commit
+// decompressor low-rip exits never counted), the stale-latch
+// root cause + fix re-derive verbatim, and the adjudicated
+// corollary holds: boot-2 NEVER reached userspace -- the
+// second-pass doc's "real userspace" claim (and its review's
+// C-3 endorsement) is falsified by its own committed carrier.
+// The tip carrier's pre-commit serial-feed/blk-pacing stall is
+// verbatim and provably not this lane's diff. Findings: three
+// committed surfaces assert a re-run outcome the log
+// contradicts (m), the 945 anchor + impossible 8211 sum (m),
+// the uncorrected second-pass ledger claim (m), the
+// uncommitted second run (n), the "running task" label (n),
+// the "1266 deliveries" census mismatch (n). Review doc
+// docs/reviews/REVIEW-W23-POST-USERSPACE.md; sidecar
+// kernel/logs/solo-integration/rev-w23-post-userspace.cmd.txt;
+// evidence kernel/logs/rev-w23-post-userspace/*.log.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w23-post-userspace):
+// this lane's END decl */
+pub mod r_rev_w23_post_userspace;
