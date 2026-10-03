@@ -2101,10 +2101,18 @@ const DOMAIN_STACK_PAGES: u64 = 4;
 /// 19,448 B (0x4BF8 ~= 19.0 KiB) at the first guest HLT on the
 /// w13 canonical run -- thread 7's ring-3 write landed ~3.0 KiB
 /// below the 4-page floor (0x7ffffffeb430 < 0x7ffffffec000).
-/// 8 pages (32 KiB) bounds it; every other driver domain keeps 4.
+/// w19-reset-stack-underrun: the SYS_VM_RESET commit rebuild chain
+/// (consumer loop -> the commit's authored_fill closure ->
+/// zeropage::build) measured 33,800 B live at the faulting `call`
+/// (rsp 0x7ffffffe7bf8, ~3.6 KiB below the 8-page floor
+/// 0x7ffffffe8000): `linux_leg::run`'s own 0x7B18-byte frame is
+/// loop-live device-model/census state, so the underrun is a
+/// sizing deficit, not recursion; the deepest sibling arm
+/// (acpi::emit_all) needs ~0.7 KiB more still. 16 pages (64 KiB)
+/// bounds it; every other driver domain keeps 4.
 fn domain_stack_pages(spec: &DriverDomainSpec) -> u64 {
     if spec.elf_name == "vmm_smoke.elf" {
-        8
+        16
     } else {
         DOMAIN_STACK_PAGES
     }
@@ -2500,9 +2508,14 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // -- re-measured demand on the built union ELF: 102 (93
         // PT_LOAD + 8 stack + DDENV), band 3888..3990 inside the
         // same fence headroom (3990..4096).
+        // Re-aim (w19-reset-stack-underrun): the reset-commit
+        // stack-underrun fix doubles the vmm domain stack 8 -> 16
+        // pages -- demand 110 (93 PT_LOAD + 16 stack + DDENV),
+        // band 3888..3998 inside the same fence headroom
+        // (3998..4096).
         stage_span: SlotSpan {
             base: 3888,
-            limit: 3990, // Re-aim (corr-w19-reset-trampoline): union ELF demand 102 (93 PT_LOAD + 8 stack + DDENV), inside fence 3990..4096
+            limit: 3998, // Re-aim (w19-reset-stack-underrun): union ELF demand 110 (93 PT_LOAD + 16 stack + DDENV), inside fence 3998..4096
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,

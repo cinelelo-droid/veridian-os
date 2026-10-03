@@ -12193,6 +12193,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w18_starve_bound", /* Re-aim (w18-starve-bound): this lane's pin mod admitted sorted */
         "r_w19_vm_reset_op",  /* Re-aim (w19-vm-reset-op): this lane's pin mod admitted sorted */
         "r_w19_reset_trampoline", /* Re-aim (w19-reset-trampoline): this lane's pin mod admitted sorted */
+        "r_w19_reset_stack_underrun", /* Re-aim (w19-reset-stack-underrun): this lane's pin mod admitted sorted */
         "r_w17_userspace_bind", /* Re-aim (w17-userspace-bind): this lane's pin mod admitted sorted */
         "r_w18_syscall_census", /* Re-aim (w18-syscall-census): this lane's pin mod admitted sorted */
         "r_w14_virtio_msix", /* Re-aim (w14-virtio-msix): lane pin mod admitted sorted */
@@ -12980,6 +12981,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w18-starve-bound |", /* Re-aim (w18-starve-bound): this lane's ledger row admitted sorted */
         "| w19-reset-trampoline |", /* Re-aim (w19-reset-trampoline): this lane's ledger row admitted sorted */
         "| w19-reset-trampoline-rev |", /* Re-aim (rev-w19-reset-trampoline): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w19-reset-stack-underrun |", /* Re-aim (w19-reset-stack-underrun): this lane's ledger row admitted sorted */
         "| w17-userspace-bind |", /* Re-aim (w17-userspace-bind): this lane's ledger row admitted sorted */
         "| w19-vm-reset-op |", /* Re-aim (w19-vm-reset-op): this lane's ledger row admitted sorted */
         "| w19-vm-reset-op-rev |", /* Re-aim (rev-w19-vm-reset-op): review ledger row admitted sorted (pair-adjacent to the impl row) */
@@ -18730,3 +18732,22 @@ pub mod r_corr_deep_audit2;
 // kernel/logs/solo-integration/corr-w19-reset-trampoline.cmd.txt.
 // successor_admits hatch. /* Re-aim (corr-w19-reset-trampoline):
 pub mod r_corr_w19_reset_trampoline;
+// `r_w19_reset_stack_underrun` -- lane w19-reset-stack-underrun:
+// the thread-7 stack underrun inside the SYS_VM_RESET commit
+// rebuild, surfaced on the corr-w19-reset-trampoline carrier
+// (commit n=1 gen=1 -> rip=0x4017a6/rsp=0x7ffffffe7bf8 err=0x6 ->
+// USERFAULT park). Root cause: `linux_leg::run`'s 0x7B18-byte
+// loop-live frame + the commit's authored_fill closure (0x738)
+// measured 33,800 B live at the `call zeropage::build` --
+// 1,800 B over the 8-page provision; a sizing deficit, not
+// recursion (the deepest sibling arm acpi::emit_all needs ~0.7
+// KiB more). Fix: `domain_stack_pages` vmm arm 8 -> 16 (64 KiB,
+// w14 doubling precedent) + stage_span re-aim 3990 -> 3998
+// (demand 110 = 93 PT_LOAD + 16 stack + DDENV, inside the 4096
+// fence). Zero kernel/src + shared/ bytes. Lane doc
+// docs/tracku/W19_RESET_STACK_UNDERRUN.md; pin file
+// kernel/tests/r01a-host/src/r_w19_reset_stack_underrun.rs;
+// sidecar
+// kernel/logs/solo-integration/w19-reset-stack-underrun.cmd.txt.
+// successor_admits hatch. /* Re-aim (w19-reset-stack-underrun):
+pub mod r_w19_reset_stack_underrun;
