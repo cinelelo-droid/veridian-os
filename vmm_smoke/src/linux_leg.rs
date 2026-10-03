@@ -10168,8 +10168,8 @@ fn w19sb_walk(gmap: &GpaMap, cr3: u64, va: u64) -> u64 {
         // corr-w19sb (F-W19SB-REV-1): level `lvl` indexes with its
         // OWN bits -- `12 + 9 * (lvl - 1)` is the canonical 39/30/
         // 21/12 shift per level (the same form `w19_dump_walk`
-        // uses). `12 + lvl * 9` read the PARENT level's bits at
-        // every level, so each gread hit the wrong entry or a
+        // uses). The prior form shifted the index right by one
+        // whole level, so each gread hit the wrong entry or a
         // non-present one and the walk always missed.
         let idx = ((va >> (12 + 9 * (lvl - 1))) & 0x1FF) * 8;
         if w19sb_gread(gmap, ent + idx, &mut w) != 8 {
