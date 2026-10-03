@@ -12059,6 +12059,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w23_post_userspace", /* Re-aim (rev-w23-post-userspace): review pin mod admitted sorted */
         "r_rev_w23_second_pass", /* Re-aim (rev-w23-second-pass): review pin mod admitted sorted */
         "r_rev_w23_tcp_handshake", /* Re-aim (rev-w23-tcp-handshake): review pin mod admitted sorted */
+        "r_rev_w24_guest_tick", /* Re-aim (rev-w24-guest-tick): review pin mod admitted sorted */
         "r_rev_w24_http_fetch", /* Re-aim (rev-w24-http-fetch): review pin mod admitted sorted */
         "r_rev_w24_virtio_rng", /* Re-aim (rev-w24-virtio-rng): review pin mod admitted sorted */
 
@@ -13142,6 +13143,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w24-http-fetch |", /* Re-aim (w24-http-fetch): this lane's ledger row admitted sorted */
         "| w24-http-fetch-rev |", /* Re-aim (rev-w24-http-fetch): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-guest-tick |", /* Re-aim (w24-guest-tick): this lane's ledger row admitted sorted */
+        "| w24-guest-tick-rev |", /* Re-aim (rev-w24-guest-tick): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-virtio-rng |", /* Re-aim (w24-virtio-rng): this lane's ledger row admitted sorted */
         "| w24-virtio-rng-rev |", /* Re-aim (rev-w24-virtio-rng): review ledger row admitted sorted (pair-adjacent to the impl row) */
 
@@ -20371,3 +20373,40 @@ pub mod r_w21_cf9_reset;
 // successor_admits hatch. /* Re-aim (w24-guest-tick):
 // this lane's END decl */
 pub mod r_w24_guest_tick;
+
+// ==========================================================================
+// LANE rev-w24-guest-tick -- the hostile independent review of
+// `w24-guest-tick` (impl `b65d2b2fa`, merged `f0dd1563e`).
+// VERDICT REVISE -- 0c/0M/1m/3n. The mechanism claim re-derives
+// SOUND end to end: the anchored `tsc_accum` model is verbatim
+// present at merge first parent `b738f8dc5` and fully absent at
+// HEAD; the replacement is a faithful one-shot comparator on
+// the guest's real TSC (`guest_tsc() == _rdtsc()`, no RDTSC
+// exiting armed, CPUID 0x15 advertises the host's real 2.4
+// GHz); the guest binds LAPIC TSC-deadline alone (`lvtt=0x400ec
+// svr=0x1ff`, `io_dlv=0 pit_edges=0 rtc_fires=0` here and on
+// every spot-checked prior committed carrier); the no-
+// fabrication census holds (`fires=25315` == `due=25315` ==
+// 25,315 arms, `vec30=0 io=0 pic=0 pend=0`); and the tickprobe
+// COM1 needles decode off the interleaved stream (`nsleep rc=0
+// dt_ms=38x`, `poll rc=0 dt_ms=395`, `sysinfo uptime=61s`,
+// `jiffies=advancing sleeps=waking`) -- the dynamic proof the
+// anchor model could not produce. The findings are
+// committed-evidence narration class: the delivery-distance
+// bullet claims an exit-count contrast (hundreds-to-thousands
+// of VM exits vs ~1) that both committed carriers disprove
+// identically -- the 59-print `w23 inj` set is the
+// `w23_inj_trace` 64-line budget, and the arm-to-print gap is
+// min/median 6 lines on both the fixed and pre-fix logs (m);
+// "all at the same rip" misses five arms through a second
+// WRMSR door at `rip=0xffffffff812d391d` (n); the `apolls=0`
+// gloss over-reads the census into "delivered before their ~1
+// s grace" when the park loop never observed an armed deadline
+// (n); one authored em-dash byte in the lane delta (n). Review
+// doc docs/reviews/REVIEW-W24-GUEST-TICK.md; evidence
+// kernel/logs/rev-w24-guest-tick/; sidecar
+// kernel/logs/solo-integration/rev-w24-guest-tick.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w24-guest-tick):
+// this lane's END decl */
+pub mod r_rev_w24_guest_tick;
