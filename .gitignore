@@ -393,3 +393,6 @@ kernel/logs/w13-virtio-rng/**/target/
 # defects on the lane's own doc/sidecar, the committed canonical
 # log stays the runtime evidence).
 !kernel/logs/corr-w20-shell-interact/**/*.log
+# audit-merge-22 lane: the committed per-merge report under
+# kernel/logs/audit-merge-22/ is the lane's own audit artifact.
+!kernel/logs/audit-merge-22/**
