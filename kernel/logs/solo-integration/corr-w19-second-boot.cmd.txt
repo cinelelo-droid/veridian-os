@@ -1,0 +1,99 @@
+TIMESTAMP: 2026-10-03 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os
+           (lane head branched off origin/wave1/integration
+           tip carrying the rev-w19-second-boot merge 3f32e35fa)
+BASE:      wave1/integration
+BRANCH:    corr/w19-second-boot (lane corr-w19-second-boot)
+COMMITS:   (see git log wave1/integration..HEAD)
+PR:        base wave1/integration, title
+           `corr-w19-second-boot: x5`
+VERDICT:   all five defect pins green via a vmm_smoke-only fix
+           (walk indexing + stage latch + linear-addressed
+           probe reads) plus doc/evidence honesty on the impl
+           lane's own report machinery. Zero edits to the
+           review pin file or the review doc's findings
+           (append-only corrective addendum); zero kernel/src +
+           shared + tools + init bytes.
+
+CARRIER:   kernel/logs/corr-w19-second-boot/carrier-release.host-smp1-m768.log
+           -- corrective re-run on the fixed tree, same flags
+           as the canonical run (--cpu host --smp 1 --memory 768
+           --release --timeout 900), ext-reset trigger
+           initramfs rebuilt from
+           tools/linux-guest/src/ext-reset-init.S
+           (SYSRQ_AVAILABLE=1) + Alpine 6.6.14-0-virt bzImage
+           staged under target/linux-guest/. The reviewed
+           canonical log stays byte-identical (frozen pins
+           verify it verbatim).
+
+SCOPE:     vmm_smoke/src/linux_leg.rs (F-W19SB-REV-1 walk
+           indexing; F-W19SB-REV-2 userspace-latch CPL3 gate;
+           F-W19SB-REV-5 tss@/stk@/ripb@ linear->physical
+           resolution) + docs/tracku/W19_SECOND_BOOT.md +
+           kernel/logs/solo-integration/w19-second-boot.cmd.txt
+           + the `| w19-second-boot |` TRACK-U row (F-W19SB-REV-3
+           bound named; F-W19SB-REV-4 provenance marks + the
+           scrub gate as selector + descriptor signature;
+           F-W19SB-REV-5 empty-by-construction fields + the
+           zero_runs complement).
+           Lane files: corr pin file
+           kernel/tests/r01a-host/src/r_corr_w19_second_boot.rs,
+           lib.rs x3 admits, TRACK-U END row, .gitignore
+           negation, docs/tracku/CORR_W19_SECOND_BOOT.md,
+           review-doc corrective addendum, this sidecar.
+
+FINDINGS CLOSED:
+  F-W19SB-REV-1 (M): CLOSED -- `w19sb_walk` now shifts by
+    `12 + 9 * (lvl - 1)` (own-level index bits, the
+    `w19_dump_walk` form). The committed corr carrier log
+    carries real `w19sb va=` resolutions and non-identity
+    `gdt@LIN>PHYS=` lines; re-derived arithmetically +
+    log-counted in corr_rev1.
+  F-W19SB-REV-2 (m): CLOSED -- the `stage=userspace` latch
+    requires `cs & 3 == 3` on the sampled exit
+    (VCPU_SREG_CS_SEL) -- ring-3 evidence, not a bare <2GiB
+    rip. The doc scopes the field as a monotone post-commit
+    max; the corr log still reaches `stage=userspace` on
+    real cpl=3 exits.
+  F-W19SB-REV-3 (m): CLOSED -- impl doc + impl sidecar + the
+    impl TRACK-U row name `w19 bound: triple past reset
+    door` at `w17r_commit == W17R_MAX_RESETS` (2) for boot
+    3; the "panic -> triple -> reset commit" phrasing is
+    gone. The bound re-derived from the canonical log in
+    corr_rev3 (bound after the third triple; no commit n=3).
+  F-W19SB-REV-4 (n): CLOSED -- the doc marks the cited probe
+    lines (rip=0x100264, gdtr=0x15b20d0, rip=0x1422f8)
+    uncommitted dev-run output (0 hits each in the canonical
+    log, re-grepped live) and restates the scrub gate as the
+    selector + descriptor signature (no byte decode through
+    the member page-0 hole).
+  F-W19SB-REV-5 (n): CLOSED -- the doc names `staged head=`/
+    `ltrsite=`/`page0=` empty by construction (member page 0
+    refused by `w19sb_gread`) and the `zero_runs` list names
+    the wiped complement of the authored spans; tss@/stk@/
+    ripb@ resolve through the fixed walk before
+    dereferencing (resolved shapes in the corr log).
+
+EXPECTED-RED (integrator-owned, not chased) --
+  Integrator-owned drift (census-literal/TRACK-U row-count
+  on the +1 END row and +1 MODS/ROWS/decl; users census
+  +1, rows +1, last-row/last-mod asserts covered by
+  successor_admits where the hatch reaches).
+  Carried lane-adjacent drift and the head-relative
+  self-purity class (a vmm_smoke delta on this lane
+  legitimately trips zero-production-byte pins pinned to
+  OTHER lanes' heads) -- enumerated verbatim after the
+  paired base/head suite runs below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm):
+  (filled in after the paired runs)
+
+GATES
+  * serial suite r01a-host -- results in PAIRED ATTRIBUTION.
+  * `bash tools/check-abi-freeze.sh` -- PASS (no gated
+    surface touched).
+  * `cargo check -p vmm_smoke --target x86_64-unknown-none`
+    -- PASS.
+  * rustfmt -- own file only (r_corr_w19_second_boot.rs) +
+    linux_leg.rs hunks conform vs formatted-copy diff.
+  * US-ASCII -- all new/edited files clean.

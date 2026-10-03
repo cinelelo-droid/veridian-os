@@ -11665,6 +11665,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w19_net_traffic", /* Re-aim (corr-w19-net-traffic): corr pin mod admitted sorted */
         "r_corr_w19_probe_wedge", /* Re-aim (corr-w19-probe-wedge): corr pin mod admitted sorted */
         "r_corr_w19_rng_bind", /* Re-aim (corr-w19-rng-bind): corr pin mod admitted sorted */
+        "r_corr_w19_second_boot", /* Re-aim (corr-w19-second-boot): corr pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
         "r_corr_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): corr pin mod admitted sorted */
@@ -12560,6 +12561,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w19-net-traffic |", /* Re-aim (corr-w19-net-traffic): corr ledger row admitted sorted */
         "| corr-w19-probe-wedge |", /* Re-aim (corr-w19-probe-wedge): corr ledger row admitted sorted */
         "| corr-w19-rng-bind |", /* Re-aim (corr-w19-rng-bind): corr ledger row admitted sorted */
+        "| corr-w19-second-boot |", /* Re-aim (corr-w19-second-boot): corr ledger row admitted sorted */
         "| corr-w2-choreo-pool-headroom |", /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */ /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */
         "| corr-w2-i3b-kvm-intel |", /* Re-aim (corr-w2-i3b-kvm-intel): corr ledger row admitted sorted */
         // Re-aim (corr-w2-sharedframe-d1): this lane's ledger row admitted sorted.
@@ -18939,3 +18941,29 @@ pub mod r_corr_w19_probe_wedge;
 // successor_admits hatch. /* (rev-w19-second-boot):
 // this lane's END decl */
 pub mod r_rev_w19_second_boot;
+
+// `r_corr_w19_second_boot` -- lane corr-w19-second-boot: the
+// corrective leg closing all five findings of
+// rev-w19-second-boot (REVIEW-W19-SECOND-BOOT.md, REVISE
+// 0c/1M/2m/2n). Production fix is vmm_smoke-only: `w19sb_walk`
+// indexes each level with its own index bits
+// (`12 + 9 * (lvl - 1)`, the `w19_dump_walk` form) so the
+// linear->physical forensics resolve for real in the committed
+// corr carrier log (F-W19SB-REV-1); the `stage=userspace` latch
+// requires cs RPL==3 on the sampled exit (F-W19SB-REV-2); the
+// impl doc/sidecar/TRACK-U row name boot 3's bound `w19 bound:
+// triple past reset door` at `w17r_commit == W17R_MAX_RESETS`
+// (2) (F-W19SB-REV-3); the doc marks the dev-run probe
+// citations uncommitted and names the scrub gate's selector +
+// descriptor signature (F-W19SB-REV-4); the doc names
+// `staged head=`/`ltrsite=`/`page0=` empty by construction and
+// the zero_runs list names the wiped complement while tss@/
+// stk@/ripb@ now resolve through the fixed walk
+// (F-W19SB-REV-5). Pin file
+// kernel/tests/r01a-host/src/r_corr_w19_second_boot.rs; corr
+// doc docs/tracku/CORR_W19_SECOND_BOOT.md; sidecar
+// kernel/logs/solo-integration/corr-w19-second-boot.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* (corr-w19-second-boot):
+// this lane's END decl */
+pub mod r_corr_w19_second_boot;
