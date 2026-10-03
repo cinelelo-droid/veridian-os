@@ -446,3 +446,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # w22-second-boot-bound lane: the committed carrier log under
 # kernel/logs/w22-second-boot-bound/ is the lane evidence.
 !kernel/logs/w22-second-boot-bound/**/*.log
+# w22-virtio-console lane evidence dir (the committed carrier
+# log records the console pci fn bind + the hvc0 byte exchange
+# both directions, or the discriminated wedge bound verbatim).
+!kernel/logs/w22-virtio-console/**/*.log
+
