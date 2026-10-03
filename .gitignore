@@ -393,6 +393,11 @@ kernel/logs/w13-virtio-rng/**/target/
 # defects on the lane's own doc/sidecar, the committed canonical
 # log stays the runtime evidence).
 !kernel/logs/corr-w20-shell-interact/**/*.log
+# corr-w20-pdptr-shadow lane evidence dir (doc-side corr; no
+# carrier re-run is owed -- all three findings are narration
+# defects on the lane's own docs/census naming, the committed
+# canonical logs stay the runtime evidence).
+!kernel/logs/corr-w20-pdptr-shadow/**/*.log
 # audit-merge-22 lane: the committed per-merge report under
 # kernel/logs/audit-merge-22/ is the lane's own audit artifact.
 !kernel/logs/audit-merge-22/**

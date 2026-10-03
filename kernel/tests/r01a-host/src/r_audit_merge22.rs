@@ -341,11 +341,13 @@ mod tests {
         );
 
         // Live recount. TRACK-U `| `-row census: 687 at 2b1cc2e03 ->
-        // 696 at window tip (+9 lane rows); this lane's own END row
-        // lands +1 -> 697.
+        // 696 at window tip (+9 lane rows); the post-window
+        // corr-w20-pdptr-shadow landing carried +1 and this lane's
+        // own END row lands +1 -> 698 at fused truth.
         let rows = track.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
-            rows, 697, /* Re-aim (audit-merge-22): tip 696 + this lane's END row */
+            rows,
+            698, /* Re-aim (audit-merge-22): tip 696 + corr-w20-pdptr-shadow row + this lane's END row */
             "TRACK-U |-row census drifted"
         );
 

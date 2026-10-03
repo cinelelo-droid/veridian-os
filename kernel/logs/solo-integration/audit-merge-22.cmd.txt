@@ -92,8 +92,9 @@ FINDINGS:
 #     (r_w20_net_traffic, r_rev_w20_net_traffic,
 #     r_corr_w20_net_traffic) -- authored shape, not union
 #     drops. Integrator-owned census drift, classify not
-#     chase: TRACK-U `| ` rows 696 -> 697 with this lane's
-#     END row, users 123 -> 124 with this pin.
+#     chase: TRACK-U `| ` rows 697 -> 698 with this lane's
+#     END row (+1 fused corr-w20-pdptr-shadow row), users
+#     123 -> 124 with this pin.
 #
 #   Verified claims (re-derived this lane):
 #   * audit-21 heal persistence: the m-AM21-1 mechanisms
@@ -194,9 +195,10 @@ GATES:
 # Live recounts bound by the pins:
 #   wc -l init/src/loader.rs == expected_count arm == 4_993
 #   (live-honest post re-aim)
-#   grep -c "^| " TRACK-U-NATIVE-USERLAND.md = 697 post-row
-#   (696 at tip + this lane's END row; 687 at window base
-#   2b1cc2e03; +9 window-lane rows)
+#   grep -c "^| " TRACK-U-NATIVE-USERLAND.md = 698 post-row
+#   (696 at audited tip d4e33ac60; +1 corr-w20-pdptr-shadow
+#   landing 970158236 fused mid-flight; +1 this lane's END
+#   row; 687 at window base 2b1cc2e03; +9 window-lane rows)
 #   loader census arm singleton; init/src census recount =
 #   7_104; users census = 124 (123 + this pin); MODS members
 #   unique; pub mod END-decl chronology singleton+ordered x9

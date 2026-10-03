@@ -243,3 +243,32 @@ lane's existence.
 | F-W20PS-REV-1 | OPEN | doc counts ONE PAE-active entry per boot (one per wedge cycle, three over the run) or drops the count -- `defect_m_w20ps_rev1_pae_entry_count` |
 | F-W20PS-REV-2 | OPEN | rl=2 named for both causes (read miss OR vmwrite failure; partial write possible, self-heals next entry) -- `defect_n_w20ps_rev2_rl2_names_both_causes` |
 | F-W20PS-REV-3 | OPEN | doc states the w19 reset-door chain retires by design on this path (`reqs=0 commit=0`) -- `defect_n_w20ps_rev3_reset_chain_retired` |
+
+## Corrective addendum (corr-w20-pdptr-shadow)
+
+All three findings are addressed on `corr/w20-pdptr-shadow`
+(branched off the wave1/integration tip carrying this
+review's merge `0cec8e385`, at `d4e33ac60`). Finding text
+above is unchanged; each row names where the correction
+landed. corr (w20-pdptr-shadow): this leg is doc-side plus
+one comment -- every fix is a narration correction on the
+pdptr-shadow lane's own docs and census naming
+(`docs/tracku/W20_PDPTR_SHADOW.md` and the rl legend comment
+in `kernel/src/arch/x86_64/vmxrun.rs`); zero behavioral code
+change. No corrective carrier re-run is owed: all three
+findings are narration defects, and the committed canonical
+logs stay the runtime evidence (byte-identical under the
+frozen pins).
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W20PS-REV-1 | CLOSED | `docs/tracku/W20_PDPTR_SHADOW.md` now counts ONE PAE-active entry per boot (one per wedge cycle) -- three census events (n=0/1/2) over the probe run's three boots (the initial boot plus the two `w17r reset commit` generations; the third triple hits `w19 bound: triple past reset door`). Re-derived in `corr_rev1`. |
+| F-W20PS-REV-2 | CLOSED | rl=2 is named for both causes in the code comment (`vmxrun.rs`) and the doc: a PDPT read miss through the EPT (write skipped) OR a vmwrite failure partway through the four-field write (an earlier field may already have been refreshed -- a partial write; the next entry retries because `sh != frv` re-triggers). "keep the prior fields" is scoped to the read-miss arm. Re-derived in `corr_rev2`. |
+| F-W20PS-REV-3 | CLOSED | the doc now states that the w19 reset-door evidence chain retires by design on this path: the fixed run's `w17r done: reqs=0 ... commit=0` follows the defect's own symptom disappearing (the door's triple stimulus never arrives; the door machinery is intact and still fires for legal-path resets). Re-derived in `corr_rev3`. |
+
+Defect pins: `defect_m_w20ps_rev1_pae_entry_count`,
+`defect_n_w20ps_rev2_rl2_names_both_causes`, and
+`defect_n_w20ps_rev3_reset_chain_retired` assert the
+corrected state and flip green on this branch with zero
+edits to `r_rev_w20_pdptr_shadow.rs`. Addendum edits are
+marked `corr (w20-pdptr-shadow):`.
