@@ -1,0 +1,44 @@
+corr-w23-irq-storm paired suite diff
+base = 6c39bde8a (origin/wave1/integration tip), head = branch tip
+base:  9075 passed / 558 failed / 19 ignored (41.76s)
+head:  9075 passed / 563 failed / 19 ignored (29.12s)
+(head adds the 5 corr pin tests, all green)
+
+comm -23 (resolved -- in base, not in head): exactly the 3
+defect pins this lane closes
+  r_rev_w23_irq_storm::tests::defect_m_w23is_rev1_stale_fabricator_narration
+  r_rev_w23_irq_storm::tests::defect_n_w23is_rev2_guest_internal_overattribution
+  r_rev_w23_irq_storm::tests::defect_n_w23is_rev3_coverage_residual_unnamed
+
+comm -13 (new -- in head, not in base): 8, all in sanctioned
+head-relative / frozen-literal classes:
+
+  r_corr_w22_second_boot_bound::tests::corr_bookkeeping
+    -- superseded literal: the pin froze the leg's non-ASCII
+    line census at 233; this lane's US-ASCII-authored rewrites
+    (em-dash -> "--" inside the five corrected blocks)
+    reduced it to 229. Same class as audit-24 n-AM24-6
+    (frozen-literal census drift).
+
+  r_rev_w23_irq_storm::tests::zero_production_bytes
+  r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+  r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+  r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+  r_rev_w21_console_open::tests::zero_unowned_production_bytes
+  r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+    -- head-relative self-purity (audit-24 n-AM24-5 class):
+    each asserts `git diff merge-base..HEAD` touches zero
+    production roots; the lane's mandated linux_leg.rs comment
+    hunk (comment text only, zero executable bytes) is a
+    vmm_smoke/src diff and trips the sweep. Sibling corr
+    sidecars record the identical class.
+
+  r_rev_w16_unsafe_docs::tests::bookkeeping
+    -- integrator-owned merge-sweep (recorded by
+    corr-w22-virtio-console and prior corr sidecars): asserts
+    merge-base..HEAD touches zero docs/tracku/ bytes for the
+    frozen w16 rev lane; every corr lane's mandated corr doc
+    trips it.
+
+zero committed-green pins broken outside sanctioned classes;
+zero heals authored.

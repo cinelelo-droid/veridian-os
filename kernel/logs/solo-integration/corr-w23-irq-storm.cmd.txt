@@ -95,11 +95,28 @@ EXPECTED-RED (merge-introduced / pre-existing, sanctioned):
     trips it (same class recorded by prior corr sidecars).
 
 GATES:
-  host suite (paired base 6c39bde8a vs head <this branch>):
-    TBD -- filled post-run
-  abi-freeze: TBD
-  cargo check -p vmm_smoke --target x86_64-unknown-none: TBD
-  rustfmt own file + US-ASCII: TBD
+  host suite (post-commit, branch tip):
+    9075 passed / 563 failed / 19 ignored
+    paired vs base 6c39bde8a (9075/558):
+      comm -23 (resolved): exactly the 3 defect_*_w23is_rev*
+        pins this lane closes
+      comm -13 (new): 8 reds, all in sanctioned head-relative /
+        frozen-literal classes (classification in
+        kernel/logs/corr-w23-irq-storm/suite-failed-diff.txt);
+        zero committed-green pins broken outside sanctioned
+        classes
+    corr pin module: 5/5 ok; rev module: 13/13 ok (all defect
+      pins now green)
+  abi-freeze: `bash tools/check-abi-freeze.sh` PASS
+    (frozen surface identical; 73 manifest-touching
+    transitions amendment-covered; one pre-existing marker-
+    citation nit at 240cc1078e09 inside the walk --
+    zero drift authored by this lane, no kernel/src bytes)
+  cargo check -p vmm_smoke --target x86_64-unknown-none: PASS
+    (14.41s dev profile)
+  rustfmt own file + US-ASCII: r_corr_w23_irq_storm.rs
+    formatted (skip_children, edition 2021); all authored
+    surfaces ASCII-clean (pin/doc/sidecar/row/addendum).
 
 GITIGNORE: !kernel/logs/corr-w23-irq-storm/**/*.log added
   (.gitignore END); the lane is doc-side corr -- no carrier
@@ -111,4 +128,8 @@ PAIRED-DIFF: base=6c39bde8a vs head=<this branch> r01a-host
   kernel/logs/corr-w23-irq-storm/{base,head}-failed.log;
   classification in suite-failed-diff.txt.
 
-SUITE-TAIL: TBD
+SUITE-TAIL: test result: FAILED. 9075 passed; 563 failed;
+  19 ignored; finished in 29.12s -- the 563 are the
+  long-standing lane reds MINUS the 3 defect pins this lane
+  flips, PLUS the 8 sanctioned reds above (paired diff in
+  kernel/logs/corr-w23-irq-storm/suite-failed-diff.txt).
