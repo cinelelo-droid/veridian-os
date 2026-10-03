@@ -229,9 +229,9 @@ GATES
      the clean merge-tip tree (8c47187e5 = review base); HEAD
      run's sorted-name diff must add exactly the five defect
      pins above.
-     RESULT: base 8726 passed / 492 failed; HEAD <filled at
-     run>; sorted FAILED-name delta = exactly the 5 defect_*
-     pins, zero collateral.
+     RESULT: base 8726 passed / 492 failed; HEAD 8736 passed /
+     497 failed; sorted FAILED-name delta = exactly the 5
+     defect_* pins, zero collateral, zero healed.
      (Review-side re-derivations also run, evidence doc section
      H: lane pairing 1c85d13fc->b0f936826 = 8708/472 -> 8699/493,
      21 added / 0 healed; merge pairing f6dcccba1->8c47187e5 =

@@ -182,7 +182,7 @@ The same log's rng function: enumerated (`cfg=200,23`) but
 never driven (`io=0,0 dok=0 qen=0 vecw=0`) --
 `CONFIG_HW_RANDOM_VIRTIO is not set` era:
 
-    :36804 w17 rng done: cfg=200,23 io=0,0 dfeat=0 acc=0 st=4
+    :36804 w17 rng done: cfg=200,23 io=0,0 dfeat=0 acc=0 st=0
            dok=0 fok=0 qpgm=0 qen=0 vecw=0 isr=0 dcfg=0 bell=0
     :95167 w14 rng done: cfg=200,23 bar=6,10 capwr=0 en=0 fm=0
            vec=0xffff,0xffff,0xffff vprog=0 tblwr=0 tblrd=0 pba=0
