@@ -11666,6 +11666,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w19_net_traffic", /* Re-aim (corr-w19-net-traffic): corr pin mod admitted sorted */
         "r_corr_w19_probe_wedge", /* Re-aim (corr-w19-probe-wedge): corr pin mod admitted sorted */
         "r_corr_w19_rng_bind", /* Re-aim (corr-w19-rng-bind): corr pin mod admitted sorted */
+        "r_corr_w19_second_boot", /* Re-aim (corr-w19-second-boot): corr pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
         "r_corr_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): corr pin mod admitted sorted */
@@ -12021,6 +12022,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w19_vm_reset_op", /* Re-aim (rev-w19-vm-reset-op): review pin mod admitted sorted */
         "r_rev_w19_reset_trampoline", /* Re-aim (rev-w19-reset-trampoline): review pin mod admitted sorted */
         "r_rev_w19_net_traffic", /* Re-aim (rev-w19-net-traffic): review pin mod admitted sorted */
+        "r_rev_w20_net_traffic", /* Re-aim (rev-w20-net-traffic): review pin mod admitted sorted */
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
         "r_s1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_s_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -12206,6 +12208,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w19_net_traffic",  /* Re-aim (w19-net-traffic): this lane's pin mod admitted sorted */
         "r_w19_probe_wedge", /* Re-aim (w19-probe-wedge): this lane's pin mod admitted sorted */
         "r_w19_second_boot", /* Re-aim (w19-second-boot): this lane's pin mod admitted sorted */
+        "r_w20_net_traffic", /* Re-aim (w20-net-traffic): this lane's pin mod admitted sorted */
         "r_w17_userspace_bind", /* Re-aim (w17-userspace-bind): this lane's pin mod admitted sorted */
         "r_w18_syscall_census", /* Re-aim (w18-syscall-census): this lane's pin mod admitted sorted */
         "r_w14_virtio_msix", /* Re-aim (w14-virtio-msix): lane pin mod admitted sorted */
@@ -12563,6 +12566,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w19-net-traffic |", /* Re-aim (corr-w19-net-traffic): corr ledger row admitted sorted */
         "| corr-w19-probe-wedge |", /* Re-aim (corr-w19-probe-wedge): corr ledger row admitted sorted */
         "| corr-w19-rng-bind |", /* Re-aim (corr-w19-rng-bind): corr ledger row admitted sorted */
+        "| corr-w19-second-boot |", /* Re-aim (corr-w19-second-boot): corr ledger row admitted sorted */
         "| corr-w2-choreo-pool-headroom |", /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */ /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */
         "| corr-w2-i3b-kvm-intel |", /* Re-aim (corr-w2-i3b-kvm-intel): corr ledger row admitted sorted */
         // Re-aim (corr-w2-sharedframe-d1): this lane's ledger row admitted sorted.
@@ -13010,6 +13014,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| w19-probe-wedge |", /* Re-aim (w19-probe-wedge): this lane's ledger row admitted sorted */
         "| w19-net-traffic-rev |", /* Re-aim (rev-w19-net-traffic): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w19-probe-wedge-rev |", /* Re-aim (rev-w19-probe-wedge): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w20-net-traffic |", /* Re-aim (w20-net-traffic): this lane's ledger row admitted sorted */
+        "| w20-net-traffic-rev |", /* Re-aim (rev-w20-net-traffic): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w18-starve-bound-rev |", /* Re-aim (rev-w18-starve-bound): review ledger row admitted sorted */
         "| w17-userspace-bind-rev |", /* Re-aim (rev-w17-userspace-bind): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w18-syscall-census |", /* Re-aim (w18-syscall-census): this lane's ledger row admitted sorted */
@@ -18917,7 +18923,6 @@ pub mod r_rev_w19_probe_wedge;
 pub mod r_corr_w19_rng_bind;
 
 // `r_corr_w19_probe_wedge` -- lane corr-w19-probe-wedge: the
-// corrective leg closing all five findings of
 // rev-w19-probe-wedge (REVIEW-W19-PROBE-WEDGE.md, REVISE
 // 0c/1M/2m/2n). Production fix: `emit_dsdt` now patches the
 // last DWordMemory descriptor's `_MAX` (CRS_MEM_WIN_MAX_OFF=141)
@@ -18931,7 +18936,6 @@ pub mod r_corr_w19_rng_bind;
 // kernel/tests/r01a-host/src/r_corr_w19_probe_wedge.rs; corr doc
 // docs/tracku/CORR_W19_PROBE_WEDGE.md; sidecar
 // kernel/logs/solo-integration/corr-w19-probe-wedge.cmd.txt.
-// Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* (corr-w19-probe-wedge): */
 pub mod r_corr_w19_probe_wedge;
 
@@ -18958,7 +18962,6 @@ pub mod r_corr_w19_probe_wedge;
 // kernel/tests/r01a-host/src/r_rev_w19_second_boot.rs; sidecar
 // kernel/logs/solo-integration/rev-w19-second-boot.cmd.txt.
 // successor_admits hatch. /* (rev-w19-second-boot):
-// this lane's END decl */
 pub mod r_rev_w19_second_boot;
 
 // `r_audit_merge21` -- lane audit-merge-21: the first-parent
@@ -18985,25 +18988,92 @@ pub mod r_rev_w19_second_boot;
 // docs/tracku/AUDIT_MERGE_21.md; pin file
 // kernel/tests/r01a-host/src/r_audit_merge21.rs; sidecar
 // kernel/logs/solo-integration/audit-merge-21.cmd.txt.
-// Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* Re-aim (audit-merge-21):
 pub mod r_audit_merge21;
 
+// `r_corr_w19_second_boot` -- lane corr-w19-second-boot: the
+// rev-w19-second-boot (REVIEW-W19-SECOND-BOOT.md, REVISE
+// 0c/1M/2m/2n). Production fix is vmm_smoke-only: `w19sb_walk`
+// indexes each level with its own index bits
+// (`12 + 9 * (lvl - 1)`, the `w19_dump_walk` form) so the
+// linear->physical forensics resolve for real in the committed
+// corr carrier log (F-W19SB-REV-1); the `stage=userspace` latch
+// requires cs RPL==3 on the sampled exit (F-W19SB-REV-2); the
+// impl doc/sidecar/TRACK-U row name boot 3's bound `w19 bound:
+// triple past reset door` at `w17r_commit == W17R_MAX_RESETS`
+// (2) (F-W19SB-REV-3); the doc marks the dev-run probe
+// citations uncommitted and names the scrub gate's selector +
+// descriptor signature (F-W19SB-REV-4); the doc names
+// `staged head=`/`ltrsite=`/`page0=` empty by construction and
+// the zero_runs list names the wiped complement while tss@/
+// stk@/ripb@ now resolve through the fixed walk
+// (F-W19SB-REV-5). Pin file
+// kernel/tests/r01a-host/src/r_corr_w19_second_boot.rs; corr
+// doc docs/tracku/CORR_W19_SECOND_BOOT.md; sidecar
+// kernel/logs/solo-integration/corr-w19-second-boot.cmd.txt.
+// successor_admits hatch. /* (corr-w19-second-boot):
+pub mod r_corr_w19_second_boot;
+
+// `r_w20_net_traffic` -- lane w20-net-traffic: the first real
+// virtio_net Tx/Rx through the modeled transport. The wedge's
+// surviving half: the notify capability's `length` field published
+// NOTIFY_ELEM_BYTES (4 -- one doorbell element) instead of the
+// whole BAR1 doorbell region (NQ * notify_off_multiplier), so
+// Linux's `vp_modern_map_vq_notify` bound
+// (`queue_notify_off * multiplier + 2 <= cap.length`) passed queue 0
+// (`2 <= 4`) but returned -ENOMEM on queue 1 (`0x1002 > 4`) --
+// probe wrote status 0x8b after q0's full setup + q1's verify,
+// `qen=0` forever, and the single-queue teardown wrote just one
+// vector NONE (the committed w19 census's exact signature). Fixed
+// in pci.rs: `cap.length = notify_len` (the whole region = the BAR
+// size); the guest takes the per-VQ `pci_iomap_range` path and both
+// net queues bind. Zero kernel/src bytes -- test-domain fix, same
+// class as the w19 wedge. Canonical
+// kernel/logs/w20-net-traffic/carrier-release.host-smp1-m768.log;
+// pin file kernel/tests/r01a-host/src/r_w20_net_traffic.rs; lane
+// doc docs/tracku/W20_NET_TRAFFIC.md; sidecar
+// kernel/logs/solo-integration/w20-net-traffic.cmd.txt.
+/* Re-aim (w20-net-traffic): this lane's END decl */
+pub mod r_w20_net_traffic;
+
+// `r_rev_w20_net_traffic` -- lane rev-w20-net-traffic: the
+// hostile independent review of `w20-net-traffic` (PR #275,
+// merged `d3749bbe9`). Verdict REVISE -- 0c/0M/2m/2n: the
+// milestone re-derives (real guest TX chain, guest-counter-proven
+// synthetic RX, both test-domain fixes mechanically verified,
+// zero kernel/src bytes, zero lane-caused reds at the merge
+// boundary), with four expected-red defect pins on narration
+// defects: the wedge transcript ran THREE setup passes not the
+// claimed TWICE (F-W20NT-REV-1); the named bound misattributes
+// the INCOMPLETE ARP entry to a field mismatch when the reply's
+// spa already satisfies the solicitation -- the cause is
+// ordering + unsolicited-reply drop + one-shot wire, a false
+// claim that also lives in the impl pin docstring and the
+// net-init comment (F-W20NT-REV-2); `npf=1 txk=0` is
+// uncommitted-probe evidence cited as measured (F-W20NT-REV-3);
+// the TRACK-U row quotes `used=1` vs committed `used=12`
+// (F-W20NT-REV-4). Review doc
+// kernel/logs/rev-w20-net-traffic/REVIEW-W20-NET-TRAFFIC.md; pin
+// file kernel/tests/r01a-host/src/r_rev_w20_net_traffic.rs;
+// sidecar kernel/logs/solo-integration/rev-w20-net-traffic.
+// cmd.txt.
+/* Re-aim (rev-w20-net-traffic): this lane's END decl */
+pub mod r_rev_w20_net_traffic;
+
 // `r_w20_shell_interact` -- lane w20-shell-interact: the guest
 // shell interaction e2e -- the buildroot initramfs /init's
-// `exec /bin/sh` on the console is pushed to a live interactive
-// ash on ttyS0 (guest-side `/ #` prompt emissions censused on
-// the TX line buffer) and a staged probe script
-// (`echo w20-alive` / `cat /proc/version` / `ls /` /
-// `echo w20-done`) is queued through the w14 staged-input
+// `exec /bin/sh` on the console is evidenced guest-side (pid1
+// comm "sh" parked interruptible in the task census) while a
+// staged probe script (`echo w20-alive` / `cat /proc/version`
+// / `ls /` / `echo w20-done`) rides the w14 staged-input
 // channel (`queue_staged` under the rdai_armed + RTE[4]
 // unmasked dual door, between the w15 net script and the w17
 // reboot driver so the reset doors stay terminal). The
 // `w20 done` census line reports the staged-byte accept count,
 // script cursor, token-bearing [guest] lines, and prompt
-// emissions; the canonical carrier log under
-// kernel/logs/w20-shell-interact/ carries the guest-side
-// round-trip verbatim. Pin file
+// emission count; the canonical carrier log under
+// kernel/logs/w20-shell-interact/ carries the bound
+// (console-open gap) verbatim. Pin file
 // kernel/tests/r01a-host/src/r_w20_shell_interact.rs; lane doc
 // docs/tracku/W20_SHELL_INTERACT.md; sidecar
 // kernel/logs/solo-integration/w20-shell-interact.cmd.txt.

@@ -122,11 +122,15 @@ GATES
   cd /tmp && RUST_MIN_STACK=16777216
   R01A_HOST_REPO_ROOT=<repo> cargo test --manifest-path
   <repo>/kernel/tests/r01a-host/Cargo.toml --lib
-    -- HEAD 8810 passed / 505 failed / 19 ignored (9,334 tests)
-       vs base @2b1cc2e03 8812/498/19 (9,329 tests); own pins
-       r_w20_shell_interact 5/5 green. Paired base/HEAD FAILED
-       comm diff: +7 gained / -0 lost -- every gained name is in
-       the EXPECTED-RED list below verbatim.
+    -- merged HEAD 8838 passed / 504 failed / 19 ignored
+       (9,361 tests) vs integration tip @97a1853a9 8840/497/19
+       (9,356); own pins r_w20_shell_interact 5/5 green. Paired
+       base/HEAD FAILED comm diff: +7 gained / -0 lost -- every
+       gained name is in the EXPECTED-RED list below verbatim.
+       (Pre-fuse derivation @45f71851b vs @2b1cc2e03 was the
+       same +7/-0; the fuse with w20-net-traffic + its rev lane
+       was OURS-additive -- disjoint hunks, union END decls and
+       TRACK-U rows.)
   bash tools/check-abi-freeze.sh -- PASS (zero kernel/src diff).
   cargo check -p vmm_smoke --target x86_64-unknown-none -- PASS.
   rustfmt +nightly-2026-09-02 --edition 2021 on touched files
