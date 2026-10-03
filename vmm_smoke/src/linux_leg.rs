@@ -678,6 +678,12 @@ struct W15Park<'a> {
     /// parked-queue leg the w15 feed rides.
     w17_script: &'a [u8],
     w17_script_off: &'a mut usize,
+    /// W20 (shell-interact): the shell-probe feed cursor + accepted-
+    /// byte census -- the same parked-queue leg, staged ahead of the
+    /// w17 reboot driver.
+    w20_script: &'a [u8],
+    w20_script_off: &'a mut usize,
+    w20_scq: &'a mut u64,
     pit_edges: &'a mut u64,
     rtc_fires: &'a mut u64,
     irq_asserts: &'a mut u64,
@@ -809,11 +815,28 @@ fn w15_park_service(p: &mut W15Park<'_>) {
         *p.w15_script_off += n;
         p.net_cen.scq += n as u64;
     }
-    // W17: the reboot-driver feed, last in FIFO order -- gated on
-    // the w15 script being fully staged so the reset request can
-    // never interleave into the net probes' bytes.
-    if *p.w17_script_off < p.w17_script.len()
+    // W20: the shell-probe feed -- the same arm gate, staged behind
+    // the w15 bytes and ahead of the w17 reboot driver so the reset
+    // request stays the terminal command; `w20_scq` counts the
+    // accepted bytes.
+    if *p.w20_script_off < p.w20_script.len()
         && *p.w15_script_off == p.w15_script.len()
+        && p.uart_rx.rdai_armed()
+        && !ioapic_guest::IoApic::decode_rte(
+            uart16550::UART_IRQ_PIN,
+            p.ioapic.rte(uart16550::UART_IRQ_PIN),
+        )
+        .masked
+    {
+        let n = p.uart_rx.queue_staged(&p.w20_script[*p.w20_script_off..]);
+        *p.w20_script_off += n;
+        *p.w20_scq += n as u64;
+    }
+    // W17: the reboot-driver feed, last in FIFO order -- gated on
+    // the w20 script being fully staged so the reset request can
+    // never interleave into the shell probe's bytes.
+    if *p.w17_script_off < p.w17_script.len()
+        && *p.w20_script_off == p.w20_script.len()
         && p.uart_rx.rdai_armed()
         && !ioapic_guest::IoApic::decode_rte(
             uart16550::UART_IRQ_PIN,
@@ -2889,7 +2912,15 @@ fn w15_exc_forensics(gmap: &GpaMap, vcpu_cptr: u64, vector: u64) {
 // HPET/PIT clockevent ever programmed -- lapic/pit2 census all-0),
 // so CPU0 parked deadline-less and pid1's schedule_timeout wheel
 // timer never expired inside serial8250_config_port's msleep.
-const CMDLINE: &[u8] = b"console=ttyS0,115200 earlycon=uart,io,0x3f8,115200 nokaslr rdinit=/init rodata=off pfprobe loglevel=3 nohz=off rngprobe\0";
+// Re-aim (w20-shell-interact): `rngprobe` dropped from the
+// cmdline -- the w19 probe's filtered dmesg replay (raw COM1,
+// ~2k log lines per emitted line on this model) consumes the
+// whole 300s carrier window before /init reaches the
+// `exec /bin/sh` door, so this lane's frontier can never be
+// sampled with the gate armed. The gate and probe stay staged
+// in the payload for the lanes that own them (w19-rng-bind's
+// canonical log carries the token run).
+const CMDLINE: &[u8] = b"console=ttyS0,115200 earlycon=uart,io,0x3f8,115200 nokaslr rdinit=/init rodata=off pfprobe loglevel=3 nohz=off\0";
 
 /// Per-pool draw cursor over the grant band — the child retypes its
 /// guest-RAM zeros and authored frames from the low pools first (init
@@ -3520,6 +3551,49 @@ fn w14_echo_census(
     print_u64(rx_lines);
     print(" init_seen=");
     print_u64(init_seen);
+    print("\n");
+}
+
+// -- W20 (shell-interact): the shell-round-trip census line ----------
+
+/// W20 (shell-interact): the end-to-end shell ledger on one line --
+/// the staged probe's uart-accepted bytes (`scq`) and script cursor
+/// (`script` off/len), the [guest] lines carrying either probe
+/// token (`rx_lines` -- the staged bytes' guest-side execution
+/// evidence: the line discipline's echo or the command's reply),
+/// and the "/ #" prompt emissions (`prompt` -- the interactive
+/// spawn's marker; it never ends in a newline, so it opens the
+/// line it prefixes or lands on the tail flush).
+/// Printed beside the echo census at the park-halt waypoint and
+/// again at the end-of-run census block.
+fn w20_census_print(
+    scq: u64,
+    off: usize,
+    len: usize,
+    rx_lines: u64,
+    prompt: u64,
+    ier: u64,
+    urd: &[u64; 8],
+) {
+    print("[vmm_smoke] w20 done: scq=");
+    print_u64(scq);
+    print(" script=");
+    print_u64(off as u64);
+    print("/");
+    print_u64(len as u64);
+    print(" rx_lines=");
+    print_u64(rx_lines);
+    print(" prompt=");
+    print_u64(prompt);
+    print(" ier=");
+    print_u64(ier);
+    print(" urd=");
+    for o in 0..8 {
+        print_u64(urd[o]);
+        if o != 7 {
+            print(",");
+        }
+    }
     print("\n");
 }
 
@@ -5964,6 +6038,32 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w19sb_stage = 0u8;
     let mut w19sb_saw_hi = false;
     let mut w19sb_gb0 = 0u64;
+    // W20 (shell-interact): the shell-probe input stream -- queued
+    // behind the w15 bytes in FIFO order, ahead of the w17 reboot
+    // driver so the scripted reset doors stay the terminal command.
+    // The probe is honest guest-side work a live shell on the
+    // console performs: the line-discipline echo carries each
+    // command back, `cat /proc/version` returns the guest kernel's
+    // own version string, `ls /` the initramfs root dir, and the
+    // end marker closes the round-trip. `scq` counts the uart's
+    // accepted bytes, `rx_lines` the [guest] lines carrying either
+    // probe token, `prompt` the lines carrying the shell's `/ #`
+    // prompt marker.
+    const W20_SCRIPT: &[u8] =
+        b"echo w20-alive\ncat /proc/version\nls /\necho w20-done\n";
+    let mut w20_script_off = 0usize;
+    let mut w20_scq = 0u64;
+    let mut w20_rx_lines = 0u64;
+    let mut w20_prompt = 0u64;
+    // W20 bound discriminator: the guest's IER writes named verbatim
+    // (bounded) -- zero writes means the 8250 never probed; writes
+    // that never set RDAI mean the tty opened write-only or never
+    // opened for read; an RDAI latch proves the console-open door.
+    let mut w20_ier_log = 0u64;
+    // W20: the read-side census by register -- a bound serial
+    // driver polls LSR/IIR continuously (tx-wait spins, RX ISRs);
+    // probe-only reads mean the port never took a driver.
+    let mut w20_urd = [0u64; 8];
 
     // W15 (exception-delivery): arm the kick watchdog BEFORE the run
     // loop so a no-exit guest spin still surfaces samples. Failure is
@@ -6194,6 +6294,10 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         // second boot issues its own `reboot -f` (latched,
                         // then dropped past the commit bound) and sysrq doors.
                         w17r_script_off = 0;
+                        // W20: re-feed the shell probe the same way --
+                        // each boot's /bin/sh gets its own round-trip
+                        // before the reboot bytes land.
+                        w20_script_off = 0;
                         if !author_vcpu_entry(vcpu_cptr) {
                             print("[vmm_smoke] w17r re-author failed\n");
                             break;
@@ -6687,12 +6791,30 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                     w15_script_off += n;
                     w15_cen.scq += n as u64;
                 }
-                // W17 (clean-reboot): the reboot-driver feed, last
-                // in FIFO order -- gated on the w15 script being
-                // fully staged so the reset request can never
-                // interleave into the net probes' bytes.
-                if w17r_script_off < W17_SCRIPT.len()
+                // W20 (shell-interact): the shell-probe feed -- the
+                // same arm gate and bounded accept, gated on the w15
+                // script being fully staged so the probe's bytes sit
+                // behind the net probes' in FIFO order, ahead of the
+                // reboot driver's. `scq` counts the queued bytes.
+                if w20_script_off < W20_SCRIPT.len()
                     && w15_script_off == W15_SCRIPT.len()
+                    && uart_rx.rdai_armed()
+                    && !ioapic_guest::IoApic::decode_rte(
+                        uart16550::UART_IRQ_PIN,
+                        ioapic.rte(uart16550::UART_IRQ_PIN),
+                    )
+                    .masked
+                {
+                    let n = uart_rx.queue_staged(&W20_SCRIPT[w20_script_off..]);
+                    w20_script_off += n;
+                    w20_scq += n as u64;
+                }
+                // W17 (clean-reboot): the reboot-driver feed, last
+                // in FIFO order -- gated on the w20 script being
+                // fully staged so the reset request can never
+                // interleave into the shell probe's bytes.
+                if w17r_script_off < W17_SCRIPT.len()
+                    && w20_script_off == W20_SCRIPT.len()
                     && uart_rx.rdai_armed()
                     && !ioapic_guest::IoApic::decode_rte(
                         uart16550::UART_IRQ_PIN,
@@ -7179,6 +7301,26 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 // `uart_scratch` byte lives in its
                                 // SCR); DLL/DLM steer under DLAB.
                                 let off = (port - con::SERIAL_PORT) as u8;
+                                // W20: the register-write trace that
+                                // names the input-side bound class
+                                // (bounded): LCR writes show the
+                                // DLAB door the guest latched, IER
+                                // writes show whether RDAI (bit0)
+                                // ever armed, FCR/MCR/SCR writes
+                                // show the 8250 probe touching the
+                                // port at all. Zero hits means the
+                                // serial leg never ran; RDAI never
+                                // latched means no read-side open.
+                                if off != 0 && w20_ier_log < 48 {
+                                    w20_ier_log += 1;
+                                    print("[vmm_smoke] w20 uwr off=");
+                                    print_u64(off as u64);
+                                    print(" v=");
+                                    print_hex(p1 & 0xff);
+                                    print(" @exit=");
+                                    print_u64(exits);
+                                    print("\n");
+                                }
                                 if let Some(byte) =
                                     uart_rx.reg_write(off, p1 as u8)
                                 {
@@ -7218,6 +7360,29 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                             "veridian-ldd guest: /init reached",
                                         ) {
                                             w14_init_seen += 1;
+                                        }
+                                        // W20 (shell-interact): the
+                                        // shell round-trip -- a line
+                                        // carrying either probe
+                                        // token is the staged bytes'
+                                        // guest-side execution
+                                        // evidence; a line carrying
+                                        // the shell's `/ #` prompt
+                                        // fragment is the interactive
+                                        // spawn's emission (the
+                                        // prompt never ends in a
+                                        // newline -- it opens the
+                                        // line it prefixes).
+                                        if uart.line(n)
+                                            .contains("w20-alive")
+                                            || uart.line(n)
+                                                .contains("w20-done")
+                                        {
+                                            w20_rx_lines += 1;
+                                        }
+                                        if uart.line(n).contains("/ #")
+                                        {
+                                            w20_prompt += 1;
                                         }
                                         // W15 (blk-mount): the
                                         // guest's own virtio-blk
@@ -7698,6 +7863,11 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 if (port - con::SERIAL_PORT) as u8 == 2 {
                                     w16_iir_reads += 1;
                                 }
+                                // W20: the read-side census by
+                                // register -- LSR/IIR/RBR reads are
+                                // the bound-driver's polling shape.
+                                let uoff = (port - con::SERIAL_PORT) as usize;
+                                w20_urd[uoff & 7] += 1;
                                 u64::from(uart_rx.reg_read(
                                     (port - con::SERIAL_PORT) as u8,
                                 ))
@@ -8510,6 +8680,19 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 w14_rx_lines,
                                 w14_init_seen,
                             );
+                            // W20: the shell round-trip ledger on
+                            // the same park waypoint -- a shell
+                            // spawned then parked still reports
+                            // what the probe reached.
+                            w20_census_print(
+                                w20_scq,
+                                w20_script_off,
+                                W20_SCRIPT.len(),
+                                w20_rx_lines,
+                                w20_prompt,
+                                w20_ier_log,
+                                &w20_urd,
+                            );
                         }
                         halt_streak += 1;
                         if halt_streak >= 48 {
@@ -8610,6 +8793,9 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 w15_script_off: &mut w15_script_off,
                                 w17_script: W17_SCRIPT,
                                 w17_script_off: &mut w17r_script_off,
+                                w20_script: W20_SCRIPT,
+                                w20_script_off: &mut w20_script_off,
+                                w20_scq: &mut w20_scq,
                                 pit_edges: &mut w12_pit_edges,
                                 rtc_fires: &mut w12_rtc_fires,
                                 irq_asserts: &mut w13_irq_asserts,
@@ -9603,6 +9789,17 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         {
             w14_init_seen += 1;
         }
+        // W20: the same shell round-trip scans on the tail flush --
+        // the prompt itself never ends in a newline, so a spawned
+        // shell's marker lands here when the run closes mid-line.
+        if uart.line(uart.pending()).contains("w20-alive")
+            || uart.line(uart.pending()).contains("w20-done")
+        {
+            w20_rx_lines += 1;
+        }
+        if uart.line(uart.pending()).contains("/ #") {
+            w20_prompt += 1;
+        }
         if w15_blk_line_hit(uart.line(uart.pending())) {
             w15_blk_bind.vlines += 1;
         }
@@ -9693,6 +9890,18 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         w14_tx_echo,
         w14_rx_lines,
         w14_init_seen,
+    );
+    // W20 (shell-interact) census: the staged probe's e2e ledger --
+    // queued/accepted bytes, script cursor, token lines, prompt
+    // emissions.
+    w20_census_print(
+        w20_scq,
+        w20_script_off,
+        W20_SCRIPT.len(),
+        w20_rx_lines,
+        w20_prompt,
+        w20_ier_log,
+        &w20_urd,
     );
     // W13 (pci-hostbridge) census: the CF8/CFC mechanism ledger —
     // latch traffic, data-window traffic, the dispatch outcome mix,
