@@ -457,3 +457,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # live in the committed log verbatim).
 !kernel/logs/w22-blk-persist/**/*.log
 
+
+# rev-w22-blk-persist lane evidence dir (review doc +
+# evidence slices; the re-derived census + write-back
+# verification live in the committed files verbatim).
+!kernel/logs/rev-w22-blk-persist/**/*.log
