@@ -87,12 +87,46 @@ EXPECTED-RED (integrator-owned, not chased) --
     chased).
 
 PAIRED ATTRIBUTION (sorted FAILED-name comm):
-  (filled after the paired suite run -- see below)
+  base @d4e33ac60: 8882 passed, 501 failed
+  head @c4e805d1b: 8883 passed, 505 failed
+  comm -13 (new on head -- all head-relative self-purity
+  pins tripping on the mandated kernel/src comment edit,
+  plus docs/tracku where the frozen pin sweeps it too;
+  integrator-owned expected-red, classified above):
+    r_rev_w15_blk_mount::zero_production_bytes
+    r_rev_w15_exception_delivery::zero_production_bytes_rederived
+    r_rev_w15_init_runs::zero_production_bytes_rederived
+    r_rev_w15_net_bind::zero_production_bytes_rederived
+    r_rev_w16_nohz_broadcast::zero_production_bytes
+    r_rev_w16_unsafe_docs::bookkeeping   (merge-base..HEAD
+        sweep banning kernel/src AND docs/tracku bytes for
+        its own lane's head -- trips on any corr lane)
+    r_rev_w20_pdptr_shadow::zero_unowned_production_bytes
+  comm -23 (fixed on head -- the lane's defect pins flipped
+  green via the corrections, zero pin edits):
+    r_rev_w20_pdptr_shadow::defect_m_w20ps_rev1_pae_entry_count
+    r_rev_w20_pdptr_shadow::defect_n_w20ps_rev2_rl2_names_both_causes
+    r_rev_w20_pdptr_shadow::defect_n_w20ps_rev3_reset_chain_retired
+  This lane's own pins: 5/5 ok (corr_rev1..3,
+  corr_defect_pins_verbatim, corr_bookkeeping). No real
+  failures introduced.
 
 GATES
-  * serial suite r01a-host (paired, clean trees) --
-    see PAIRED ATTRIBUTION.
-  * `bash tools/check-abi-freeze.sh` -- see below.
+  * serial suite r01a-host (paired, clean trees) -- see
+    PAIRED ATTRIBUTION; tails:
+    base: `test result: FAILED. 8882 passed; 501 failed;
+    19 ignored; finished in 27.86s`
+    head: `test result: FAILED. 8883 passed; 505 failed;
+    19 ignored; finished in 20.73s`
+    (the suite-level FAILED tail is the standing
+    expected-red set; the paired comm above is the verdict)
+  * `bash tools/check-abi-freeze.sh` -- PASS:
+    `PASS (bound proof @ 50da743d9d5f) (amendment-backed
+    drift): 2 drifted row(s) covered by 1 new marker(s)`
+    `PASS: no manifest-touching commits since latest gated
+    manifest commit 50da743d9d5f -- provenance walk empty`
+    `PASS: frozen surface identical to committed manifest
+    (regen provenance verified)`
   * rustfmt -- own file only (r_corr_w20_pdptr_shadow.rs
     formatted + clean; lib.rs never formatted).
   * US-ASCII -- all lane files clean.
