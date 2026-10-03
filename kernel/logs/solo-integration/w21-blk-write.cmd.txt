@@ -147,10 +147,21 @@ GATES
   cd /tmp && RUST_MIN_STACK=16777216
   R01A_HOST_REPO_ROOT=<repo> cargo test --manifest-path
   <repo>/kernel/tests/r01a-host/Cargo.toml --lib
-    -- HEAD TBD vs base @49fcee820 8898 passed / 497 failed /
-       19 ignored (9,414 tests); own pins r_w21_blk_write 5/5
-       green. Paired base/HEAD FAILED diff: TBD -- every gained
-       name is in EXPECTED-RED verbatim.
+    -- committed HEAD e22a982d7 8895 passed / 505 failed /
+       19 ignored (9,419 tests) vs base @49fcee820 8898 /
+       497 / 19 (9,414); own pins r_w21_blk_write 5/5 green.
+       Paired base/HEAD FAILED comm diff (committed tree):
+       +8 gained / -0 lost -- every gained name is in
+       EXPECTED-RED verbatim.
+       (An earlier pre-commit run showed eight additional
+       w18/w19 rev-lane review_bookkeeping pins plus this
+       lane's own lane_bookkeeping failing -- the former on
+       `git diff --name-only HEAD` working-tree scope
+       asserts tripped by the uncommitted vmm_smoke/tools
+       edits, the latter because the sidecar was not yet
+       written. All nine went green on the committed tree;
+       the committed-diff gained set below is the honest
+       residual.)
   bash tools/check-abi-freeze.sh -- PASS (zero kernel/src diff):
     "PASS (bound proof @ 50da743d9d5f) (amendment-backed
     drift): 2 drifted row(s) covered by 1 new marker(s)";
@@ -165,11 +176,34 @@ GATES
   US-ASCII: all authored files + all added lines verified
     clean (LC_ALL=C grep -P '[^\x00-\x7F]').
 
-EXPECTED-RED (not chased -- integrator-owned drift classes;
-own pins' gained set only)
-  * r_audit_merge22.rs `assert_eq!(rows, 698)` -- TRACK-U
-    `| `-row census: this lane's +1 END row makes 699.
-    Integrator-owned re-aim, per the standing census-drift
-    convention (classified here, not chased).
-  (any further gained names surfaced by the paired diff are
-   listed in the GATES tail above verbatim)
+EXPECTED-RED (the exact +8 gained set, committed-tree paired
+diff; all integrator-owned drift classes -- sibling pins whose
+frozen literals or branch-shape assumptions this lane's
+legitimate commits break -- classified here, not chased):
+  * r_audit_merge22::tests::merge_unions_verified -- TRACK-U
+    `| `-row census 698 -> 699: this lane's +1 END row.
+    Integrator-owned re-aim per the standing convention.
+  * r_corr_w20_net_traffic::tests::
+    corr_rev3_npf1_marked_uncommitted -- walks every committed
+    *.log under kernel/logs asserting no `w15net done` line
+    pairs dok=1 with txk=0; this lane's canonical log carries
+    exactly that line (net bound on the same boot, zero tx on
+    a blk-only initramfs -- a legitimate census line the pin's
+    invariant predates). NOT dodged by editing evidence; the
+    log is the required artifact.
+  * r_rev_w15_blk_mount::tests::zero_production_bytes,
+    r_rev_w15_exception_delivery::tests::
+    zero_production_bytes_rederived,
+    r_rev_w15_net_bind::tests::
+    zero_production_bytes_rederived,
+    r_rev_w16_nohz_broadcast::tests::zero_production_bytes,
+    r_rev_w16_unsafe_docs::tests::bookkeeping,
+    r_rev_w20_pdptr_shadow::tests::
+    zero_unowned_production_bytes -- one structural class:
+    `git merge-base HEAD origin/wave1/integration` then
+    `diff --name-only {mb}..HEAD` forbidding vmm_smoke//tools//
+    kernel/src//shared/ prefixes. The pins assume the branch
+    carries only their own lane's commits; on this lane's
+    branch mb..HEAD is exactly e22a982d7, which legitimately
+    touches vmm_smoke/ + tools/ (the lane's scoped surface).
+    Every impl lane touching production roots fires this set.
