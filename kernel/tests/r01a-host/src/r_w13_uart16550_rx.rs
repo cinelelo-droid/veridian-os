@@ -247,9 +247,13 @@ mod tests {
 
     /// Parked decodes named verbatim: FCR latches but FIFOs never
     /// come online (IIR[7:6] stay 00), the MSR pin image is the w7
-    /// reply verbatim, THRE/MS classes never pend, MCR.LOOP stores
+    /// reply verbatim, the MS class never pends, MCR.LOOP stores
     /// without a data path, and the SCR probe round-trips like the
     /// leg's old `uart_scratch` latch.
+    /// Re-aim (w21-console-open): THRE is no longer parked -- the
+    /// empty-THR class pends whenever IER.THREI is set (the level a
+    /// real part reports while the holding register sits empty),
+    /// which is the edge the 8250 driver's irq autoconfig binds on.
     #[test]
     fn parked_decodes_named() {
         let mut u = Uart16550::new();
@@ -260,8 +264,12 @@ mod tests {
             "IIR[7:6] stays 00 -- FIFOs never online"
         );
         assert_eq!(u.reg_read(6), uart16550::MSR_PO_PINS);
-        // THREI armed with the sink idle: the THRE class never pends.
-        u.reg_write(1, uart16550::IER_THREI | uart16550::IER_MSI);
+        // THREI armed with the sink idle: THR is always empty, so
+        // the THRE class pends immediately like silicon's level.
+        u.reg_write(1, uart16550::IER_THREI);
+        assert_eq!(u.reg_read(2), uart16550::IIR_THRE);
+        // MSI armed alone still never pends (parked leg).
+        u.reg_write(1, uart16550::IER_MSI);
         assert_eq!(u.reg_read(2), uart16550::IIR_NONE);
         u.reg_write(1, 0);
         // MCR.LOOP stored, no data path: a THR byte does not loop
@@ -287,7 +295,9 @@ mod tests {
             "ioapic.assert_line(uart16550::UART_IRQ_PIN)",
             "uart_rx.reg_write(off, p1 as u8)",
             "uart_rx.reg_read(",
-            "uart_rx.queue_input(W13_SCRIPT)",
+            // Re-aim (w21-console-open): the w13 feed paces
+            // bytewise through the staged cursor slice.
+            "uart_rx.queue_input(&W13_SCRIPT[w13_script_off..w13_script_off + 1])",
             "uart_rx.rdai_armed()",
             "w13_injects += 1",
             "[vmm_smoke] w13 done: rx_delivered=",

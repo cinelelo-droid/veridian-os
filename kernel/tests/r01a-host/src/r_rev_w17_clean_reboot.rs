@@ -197,15 +197,17 @@ mod tests {
             "reserve sites must be the def + boot-1 + commit fills"
         );
         // The W17_SCRIPT feed sits behind the w15 drain and the
-        // re-armed RDAI/pin2-unmasked gates.
+        // re-armed RDAI/wire-idle gates -- Re-aim (w21-console-open):
+        // the RTE[4]-unmasked term is gone (irq=0 polling port), the
+        // feed paces one byte per receiver drain.
         let feed = leg
-            .find("queue_staged(&W17_SCRIPT[w17r_script_off..])")
+            .find("queue_staged(&W17_SCRIPT[w17r_script_off..w17r_script_off + 1])")
             .expect("w17 script feed");
         let window = &leg[feed.saturating_sub(1200)..feed + 400];
         for needle in [
             "w15_script_off == W15_SCRIPT.len()",
             "rdai_armed()",
-            "UART_IRQ_PIN",
+            "wire_pending()",
         ] {
             assert!(window.contains(needle), "w17 feed lost gate {needle}");
         }

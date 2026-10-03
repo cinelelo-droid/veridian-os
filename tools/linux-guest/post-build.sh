@@ -37,6 +37,13 @@ echo "[LDD-POST] staged usr/bin/pf-probe (static)"
     "$(dirname "$0")/src/rng-probe.c"
 echo "[LDD-POST] staged usr/bin/rng-probe (static)"
 
+# the w21-console-open console-binding census (src/con-probe.c
+# travels with this script) -- raw-COM1 emit like pf-probe.
+"$cc" -static -O2 -Wall \
+    -o "$TARGET_DIR/usr/bin/con-probe" \
+    "$(dirname "$0")/src/con-probe.c"
+echo "[LDD-POST] staged usr/bin/con-probe (static)"
+
 # optional: a prebuilt static vbridge daemon staged by the caller lands
 # verbatim — absent today (no guest crate exists); the record says so.
 if [[ -x "$(dirname "$0")/vbridge/vbridge" ]]; then

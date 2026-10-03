@@ -171,28 +171,32 @@ mod tests {
             "the leg has exactly one direct producer"
         );
         let w13_arm = leg
-            .find("uart_rx.queue_input(W13_SCRIPT)")
+            .find("queue_input(&W13_SCRIPT[")
             .expect("w13 staged feed");
-        let w13_gate = &leg[w13_arm.saturating_sub(600)..w13_arm];
+        let w13_gate = &leg[w13_arm.saturating_sub(700)..w13_arm];
+        // Re-aim (w21-console-open): the arm gates on IER.RDAI +
+        // wire-idle pacing (empty rxq, RBR read) -- the RTE[4]
+        // term presumed an irq-bound port, but the guest's
+        // autoconfig_irq leaves irq=0 (ISA irqs are noprobe to
+        // probe_irq_on) and the driver drains via the backup
+        // polling timer.
         for needle in [
-            "!w13_script_queued",
+            "w13_script_off < W13_SCRIPT.len()",
             "rdai_armed()",
-            "decode_rte(",
-            "uart16550::UART_IRQ_PIN",
-            ".masked",
+            "wire_pending() == 0",
+            "LSR_DR",
         ] {
             assert!(w13_gate.contains(needle), "w13 arm gate missing {needle}");
         }
         let staged = leg
             .find("queue_staged(&W14_SCRIPT")
             .expect("w14 staged feed");
-        let staged_gate = &leg[staged.saturating_sub(600)..staged];
+        let staged_gate = &leg[staged.saturating_sub(700)..staged];
         for needle in [
             "w14_script_off < W14_SCRIPT.len()",
             "rdai_armed()",
-            "decode_rte(",
-            "uart16550::UART_IRQ_PIN",
-            ".masked",
+            "wire_pending() == 0",
+            "LSR_DR",
         ] {
             assert!(
                 staged_gate.contains(needle),
@@ -200,7 +204,10 @@ mod tests {
             );
         }
         assert!(
-            leg.matches("queue_staged(").count() <= 7, /* Re-aim (sweep-w16-census): queue_staged sites -> 5 at sweep tip */ /* Re-aim (merge w17-clean-reboot): w17r staged-feed sites -> 7 */
+            /* Re-aim (sweep-w16-census): queue_staged sites -> 5 at sweep tip */
+            /* Re-aim (merge w17-clean-reboot): w17r staged-feed sites -> 7 */
+            /* Re-aim (w21-console-open): paced feed sites -> 9 (4 serviced + 5 park) */
+            leg.matches("queue_staged(").count() <= 9,
             "staged feed is the same single door, not a new producer"
         );
         assert!(uart.contains("pub const RXQ_CAP: usize = 32"));

@@ -12221,6 +12221,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w1_vmx_exec_kvm", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         /* Re-aim (merge-w1-vmx-exec-kvm): lane pin mod admitted sorted */
         "r_w20_shell_interact", /* Re-aim (w20-shell-interact): this lane's pin mod admitted sorted */
+        "r_w21_console_open",   /* Re-aim (w21-console-open): this lane's pin mod admitted sorted */
         "r_w2_choreo_pool_headroom", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         /* Re-aim (w2-choreo-pool-headroom): lane pin mod admitted sorted */
         "r_w2_i3b_kvm_intel", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -13035,6 +13036,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w2-vcpu-sregs-72 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         /* this lane's ledger row admitted sorted */
         "| w20-shell-interact |", /* Re-aim (w20-shell-interact): this lane's ledger row admitted sorted */
+        "| w21-console-open |",   /* Re-aim (w21-console-open): this lane's ledger row admitted sorted */
         "| w3-sharedframe-2mib |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         /* Re-aim (w3-sharedframe-2mib): lane ledger row admitted sorted */
         "| w3-sharedframe-dma-bind |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
@@ -19104,3 +19106,20 @@ pub mod r_w20_shell_interact;
 // kernel/logs/solo-integration/corr-w20-net-traffic.cmd.txt.
 // successor_admits hatch. /* (corr-w20-net-traffic):
 pub mod r_corr_w20_net_traffic;
+
+// `r_w21_console_open` -- lane w21-console-open: e2e
+// root-cause and close of the console-open gap w20 named.
+// Guest-side con-probe (raw-COM1 /proc+sysfs dump, open() +
+// TIOCGSERIAL + write() per /dev target) meets host-side
+// instrumentation (uncapped per-offset write census w20_uwd,
+// COM2-4 PIO watch w21_comx, RTE[4] unmask watch) to
+// discriminate /dev/console resolution vs 8250 registration;
+// the model-fidelity fix landed in uart16550 (pending_iid
+// yields IIR_THRE so autoconfig_irq binds irq 4 and the
+// staged door's RTE[4] term can open). Pin file
+// kernel/tests/r01a-host/src/r_w21_console_open.rs; lane doc
+// docs/tracku/W21_CONSOLE_OPEN.md; sidecar
+// kernel/logs/solo-integration/w21-console-open.cmd.txt.
+// Decl at END. /* Re-aim (w21-console-open): this lane's
+// END decl */
+pub mod r_w21_console_open;

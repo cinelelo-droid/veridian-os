@@ -621,10 +621,13 @@ mod tests {
             assert!(decl.contains(token), "script missing {token}");
         }
         // Both feed sites ride `queue_staged`; `queue_input(` remains
-        // the w13 arm's single producer.
+        // the w13 arm's single producer. Re-aim (w21-console-open):
+        // the paced feed slices one wire byte per receiver drain.
         assert!(
-            leg.contains("queue_staged(&W15_SCRIPT[w15_script_off..])")
-                && leg.contains("queue_staged(&p.w15_script[*p.w15_script_off..])"),
+            leg.contains("queue_staged(&W15_SCRIPT[w15_script_off..w15_script_off + 1])")
+                && leg.contains(
+                    "queue_staged(&p.w15_script[*p.w15_script_off..*p.w15_script_off + 1])"
+                ),
             "both the exit poll and the park service must feed W15_SCRIPT"
         );
         assert_eq!(
