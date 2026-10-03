@@ -12040,6 +12040,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w21_blk_write", /* Re-aim (rev-w21-blk-write): review pin mod admitted sorted */
         "r_rev_w21_console_open", /* Re-aim (rev-w21-console-open): review pin mod admitted sorted */
         "r_rev_w21_efer_door", /* Re-aim (rev-w21-efer-door): review pin mod admitted sorted */
+        "r_rev_w22_virtio_console", /* Re-aim (rev-w22-virtio-console): review pin mod admitted sorted */
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
         "r_s1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_s_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -13058,6 +13059,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w21-arp-resolve |", /* Re-aim (w21-arp-resolve): this lane's ledger row admitted sorted */
         "| w21-arp-resolve-rev |", /* Re-aim (rev-w21-arp-resolve): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w22-virtio-console |", /* Re-aim (w22-virtio-console): this lane's ledger row admitted sorted */
+        "| w22-virtio-console-rev |", /* Re-aim (rev-w22-virtio-console): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w18-starve-bound-rev |", /* Re-aim (rev-w18-starve-bound): review ledger row admitted sorted */
         "| w17-userspace-bind-rev |", /* Re-aim (rev-w17-userspace-bind): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w18-syscall-census |", /* Re-aim (w18-syscall-census): this lane's ledger row admitted sorted */
@@ -19625,4 +19627,23 @@ pub mod r_w22_second_boot_bound;
 // successor_admits hatch. /* Re-aim (w22-virtio-console):
 // this lane's END decl */
 pub mod r_w22_virtio_console;
+
+// `r_rev_w22_virtio_console` -- lane rev-w22-virtio-console:
+// the hostile independent review of feat/w22-virtio-console
+// (impl af89dc7aa + sidecar af9817cfc, merged at 5a0f1f77f).
+// Verdict REVISE -- 0c/0M/1m/2n: the console-fn bind, the
+// census-pinned handshake, the two-direction byte exchange,
+// the cfg-gated feature-off byte-identity, the union merge
+// hygiene, and the zero-mechanism-red residual set all
+// re-derive clean; findings are a stale canonical census line
+// (missing ` st=`), a row miscount, and a transitional-id
+// mislabel. Review doc docs/reviews/REVIEW-W22-VIRTIO-CONSOLE
+// .md; pin file kernel/tests/r01a-host/src/r_rev_w22_virtio
+// _console.rs; evidence kernel/logs/rev-w22-virtio-console/;
+// sidecar kernel/logs/solo-integration/rev-w22-virtio-console
+// .cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w22-virtio-console):
+// this lane's END decl */
+pub mod r_rev_w22_virtio_console;
 

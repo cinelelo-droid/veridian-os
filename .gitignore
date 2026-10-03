@@ -451,3 +451,6 @@ kernel/logs/w13-virtio-rng/**/target/
 # both directions, or the discriminated wedge bound verbatim).
 !kernel/logs/w22-virtio-console/**/*.log
 
+# rev-w22-virtio-console lane evidence dir (the review's
+# re-derived needle slices, elf-compare, and suite-diff).
+!kernel/logs/rev-w22-virtio-console/**/*.log

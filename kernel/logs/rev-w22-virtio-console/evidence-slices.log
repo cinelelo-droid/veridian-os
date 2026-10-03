@@ -1,0 +1,53 @@
+# rev-w22-virtio-console evidence slices -- re-derived 2026-10-03T14:22:26Z
+# source: kernel/logs/w22-virtio-console/carrier-release.host-smp1-m768.log (252531 lines)
+log_sha256=fb104776f7ab3c2b56f48af351cfaa3f9a0b2564f42c32178a1941e75c5d3bbd
+log_lines=252531
+
+== enumerate ==
+21256:[vmm_smoke] w17 con cfg rd off=0 n=4 v=0x10431af4
+32321:[vmm_smoke] w17 con cfg rd off=0 n=4 v=0x10431af4
+21749:[vmm_smoke] w17 con cfg rd off=2 n=2 v=0x1043
+
+== presentation + bar3 ==
+10804:[vmm_smoke] w22 virtio-console present: pci 00:05.0 id 0x1043
+35289:[vmm_smoke] w22 bar3 committed gpa=0x10009000 (internal=0x10003000)
+
+== handshake io trace (24-line bound; DRIVER_OK write past bound) ==
+38449:[vmm_smoke] w17 con io wr off=20 n=1 v=0x0
+38488:[vmm_smoke] w17 con io wr off=20 n=1 v=0x1
+42191:[vmm_smoke] w17 con io wr off=20 n=1 v=0x3
+42407:[vmm_smoke] w17 con io wr off=20 n=1 v=0xb
+w17 con io total: 24
+
+== io census (dok pinned via census) ==
+38687:[vmm_smoke] w17 con done: cfg=198,25 io=2,2 dfeat=0 acc=0 st=4 dok=0 fok=0 qpgm=0 qen=0 vecw=0 isr=0 dcfg=0 bell=0
+252518:[vmm_smoke] w17 con done: cfg=211,28 io=25,50 dfeat=12 acc=4 st=13 dok=1 fok=2 qpgm=38 qen=2 vecw=6 isr=0 dcfg=2 bell=0
+
+== MSI-X chain ==
+252506:[vmm_smoke] w14 con done: cfg=211,28 bar=6,10 capwr=2 en=1 fm=0 vec=0x0,0x1,0x2 vprog=3 tblwr=15 tblrd=29 pba=0 dec=29,0,0,0 msi=29,0,0,0,0,0
+
+== notify doorbells ==
+43107:[vmm_smoke] w22 notify page gmem gpa=0x10002000
+201789:[vmm_smoke] w22 notify page gmem gpa=0x10003000
+43108:[vmm_smoke] w22 bell q=0 gpa=0x10002000
+201790:[vmm_smoke] w22 bell q=1 gpa=0x10003000
+
+== rx fill + tx chains ==
+43105:[vmm_smoke] w22 rx head=0 bytes=26
+201787:[vmm_smoke] w22 tx head=0 bytes=1
+201797:[vmm_smoke] w22 tx head=0 bytes=1
+201805:[vmm_smoke] w22 tx head=0 bytes=1
+w22 tx head total: 13
+
+== [VMM][hvc0] sink ==
+201959:[VMM][hvc0] w22-con-rx e2e-mark-0x022
+205355:[VMM][hvc0] w22-con-tx e2e-mark-0x022
+
+== w22con done (BOTH lines -- shape skew vs committed emitter) ==
+38686:[vmm_smoke] w22con done: present=1 bell=0 txk=0 rxk=0 txc=0 txb=0 rxc=0 rxb=0 used=0 rxst=26 rxpend=26 lines=0 serr=0 nrst=0
+252517:[vmm_smoke] w22con done: present=1 bell=2 txk=1 rxk=1 txc=28 txb=54 rxc=1 rxb=26 used=29 rxst=26 rxpend=0 lines=2 serr=0 nrst=0
+
+== teardown ==
+[vmm_smoke] w18 live nr=1 ip=0x4479b7 di=0x3 si=0x499078 dx=0x1a ax=0xffffffffffffffda hits=2
+[SYSCALL] SYS_CNODE_REVOKE: target slot is empty
+[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
