@@ -1,0 +1,88 @@
+TIMESTAMP: 2026-10-03 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-w19-probe-wedge
+           (lane head branched off origin/wave1/integration tip
+           50da743d9)
+BASE:      wave1/integration
+BRANCH:    feat/w19-probe-wedge (lane w19-probe-wedge)
+COMMITS:   (see git log feat/w19-probe-wedge)
+PR:        base wave1/integration, title
+           `w19-probe-wedge: virtio-pci probe wedge root-caused +
+           fixed (the _CRS/e820-reserve window conflict)`
+VERDICT:   FIXED -- the wedge is a resource-window defect, NOT a
+           sleeping context. e23461e68's `w17r_reserve_payload`
+           publishes kernel+initrd as e820 RESERVED spans; the
+           authored _CRS DWordMemory[0x100000,0x3FFFFFFF] overlapped
+           them, so Linux's acpi_dev_filter_resource_type dropped the
+           entire host-bridge MEM window ("ignoring host bridge
+           window ... conflicts with Reserved" in the guest ring) ->
+           no MEM window -> BAR1/BAR3 unassignable -> virtio-pci
+           probe returned -EINVAL/-ENXIO upstream of the cap map.
+           Fix: emit_dsdt/emit_all take crs_mem_min=plan.ram_size and
+           patch the window floor to the hole above guest RAM
+           ([ram_size,0x3fffffff]) -- can never overlap a payload
+           reserve. Reserves kept (load-bearing for clean reboot:
+           the initrd span has no snapshot at all). ZERO kernel/src
+           bytes -- test-domain fix as predicted.
+CARRIER:   tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+           --cpu host --smp 1 --memory 768 --release
+           --run-root <root> --log <root>/carrier.log
+           (nested VMX KVM-Intel, /dev/kvm; canonical log
+           kernel/logs/w19-probe-wedge/
+           carrier-release.host-smp1-m768.log)
+
+EVIDENCE (each line the committed log carries verbatim)
+  * `w11/w12/w13 bar3 committed gpa=0x10003000/0x10004000/0x10006000`
+    -- the pinned-page commits the wedge zeroed are all back, at the
+    same GPAs the w17 good run committed.
+  * `w13 pci done: cf8_wr=908 cf8_rd=2 cfc_wr=109 cfc_rd=796 hb=85
+    blk=237 net=268 rng=223 absent=92 dis=0 mal=0 ro=14` -- the w17
+    good-run census verbatim (wedge tip read cf8_wr=750 cfc_wr=72
+    blk=191 net=190 rng=190).
+  * `w15net done: cfg=228,40 io=57,113 dfeat=12 acc=4 st=13 dok=0
+    fok=2 qpgm=48 qen=0 vecw=30 isr=0 dcfg=6 ... b0=0x1400
+    b1=0x10000000 cmd=0x7` -- datapath io>0, notify BAR assigned,
+    command IO+MEM+BusMaster.
+  * `w17 blk done: cfg=209,28 io=21,34 ... dok=1 fok=2 qpgm=19 qen=1
+    vecw=4 dcfg=2 bell=1` -- blk bound and doorbell-armed.
+  * `w4 run done: exits=16293` + `exiting; teardown via
+    SYS_PROCESS_EXIT` -- clean teardown, past w17 canonical's 16108.
+  * `w17r done: reqs=0 kbd=0 cf9=0 triple=0 commit=0 ...` -- zero
+    reset-door activity on the fixed run (and on the wedge) -- the
+    drain/park machinery is exonerated; the reserves' GUEST-VISIBLE
+    table side (not the reset commit) was the defect.
+  * Diag path: tools/linux-guest/src/w19p-init.c (w19p-initramfs)
+    printed the guest ring line `acpi PNP0A03:00: ignoring host
+    bridge window [mem 0x00100000-0x3fffffff window] (conflicts with
+    Reserved [mem 0x000f0000-0x00ed2fff])` + per-fn sysfs resource
+    rows (BAR0 io only, BAR1/BAR3 zero) + empty
+    /sys/bus/virtio/devices on the wedged tip.
+
+EXPECTED-RED (classified not chased; suite baseline on this tip is
+495 pre-existing failures):
+  * Lane module `r_w19_probe_wedge::*` -- 6/6 GREEN.
+  * CAUSED-BY-LANE (sanctioned self-purity class): the fix
+    legitimately rewrites vmm_smoke/src/boot/acpi.rs, so review pins
+    asserting that file's byte purity flip red:
+    `r_rev_w18_starve_bound::tests::review_bookkeeping`
+    ("production byte touched: vmm_smoke/src/boot/acpi.rs"). The
+    lane's own pins now carry acpi.rs truth.
+  * Sibling pins UPDATED (needle widened, same claim kept): the
+    emit_all signature gained a `crs_mem_min` arg, so call sites in
+    r30_3.rs + r_w11_hpet_ioapic.rs + r_rev_w11_hpet_ioapic.rs got
+    `, 0x10_0000` (the byte-template floor); the
+    `acpi::emit_all(&mut img,` needle in
+    r_w19_reset_stack_underrun.rs widened to `acpi::emit_all(` (the
+    restage call now wraps a line).
+  * TIP DRIFT (red on base, files untouched by this lane):
+    `r_rev_w17_clean_reboot::mechanism_verbatim_at_merge_tip`
+    (w17r_payload_armed absent on base -- 0 hits at
+    origin/wave1/integration);
+    `r_w19_reset_stack_underrun::stage_span_aimed_to_110`
+    (init/src/loader.rs span is `base: 3888, limit: 4001` since
+    merge-w19-second-boot; pin still wants 3998);
+    `r_rev_w17_inject_starvation::{demote_block_on_both_commit_arms,
+    pending_preserve_verified, union_semantics_intact,
+    review_bookkeeping}` (vmxrun.rs/smp.rs drift).
+  * INTEGRATOR-OWNED DRIFT: every old lane's TRACK-U census pin
+    reads 678 vs its pinned 625 (rows grew as lanes landed; this
+    lane's +1 row is honest drift on the same class).

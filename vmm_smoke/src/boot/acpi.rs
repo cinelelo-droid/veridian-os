@@ -47,7 +47,20 @@ pub const MADT_LAPIC_ENTRY_LEN: usize = 8;
 /// iasl-compiled): `_HID`=EisaId("PNP0A03"), `_UID`/`_BBN`/`_SEG` =
 /// zero, `_CRS` = WordBusNumber[0,0xFF] producer + WordIO[0,0xCF7] +
 /// WordIO[0xD00,0xFFFF] + DWordMemory[0xA0000,0xBFFFF] +
-/// DWordMemory[0x100000,0x3FFFFFFF]. w17-userspace-bind: the root-
+/// DWordMemory[`CRS_MEM_MIN`,0x3FFFFFFF] -- the byte template carries
+/// the 1 MiB floor; `emit_dsdt` patches `_MIN`/`_LEN` to the plan's
+/// `ram_size` so the declared aperture is the hole ABOVE guest RAM.
+/// w19-probe-wedge: the w17 payload e820 reserves (kernel image +
+/// initrd) live inside [0x100000,0x3fffffff], and Linux's
+/// `acpi_dev_filter_resource_type` drops a host-bridge window that
+/// overlaps any `Reserved` iomem entry ("ignoring host bridge window
+/// ... conflicts with Reserved") -- the whole MEM window vanished, so
+/// virtio BAR1/BAR3 could never be assigned and the pci probe bailed
+/// upstream of every datapath exit. The PCI aperture on this machine
+/// is honestly the above-RAM hole (BAR3 commits land at 0x10003xxx),
+/// so the window floor is authored per-boot, not widened around the
+/// reserves.
+/// w17-userspace-bind: the root-
 /// bridge object the guest's `acpi_pci_root` enumeration hangs the
 /// conf1 scan on; the prior empty scope left no namespace hit, so
 /// `pci_acpi_init`'s return code skipped `pci_legacy_init` too and no
@@ -67,6 +80,14 @@ pub const DSDT_AML: [u8; 155] = [
     0x17, 0x00, 0x00, 0x0C, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0xFF, 0xFF, 0xFF,
     0x3F, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xF0, 0x3F, 0x79, 0x00,
 ];
+/// Index into `DSDT_AML` of the last DWordMemory descriptor's `_MIN`
+/// u32 — the window floor `emit_dsdt` rewrites per boot.
+const CRS_MEM_WIN_MIN_OFF: usize = 137;
+/// Index into `DSDT_AML` of that descriptor's `_LEN` u32.
+const CRS_MEM_WIN_LEN_OFF: usize = 149;
+/// The window's fixed ceiling — matches the byte template's `_MAX`.
+const CRS_MEM_WIN_MAX: u64 = 0x3FFF_FFFF;
+
 pub const DSDT_LEN: usize = SDT_HEADER_LEN + DSDT_AML.len();
 
 /// MADT entry type for a Processor Local APIC.
@@ -123,7 +144,9 @@ const CREATOR_REVISION: u32 = 1;
 
 /// 8-bit checksum so the region sums to 0 mod 256.
 fn checksum(buf: &[u8]) -> u8 {
-    buf.iter().fold(0u8, |a, b| a.wrapping_add(*b)).wrapping_neg()
+    buf.iter()
+        .fold(0u8, |a, b| a.wrapping_add(*b))
+        .wrapping_neg()
 }
 
 fn put_u16(out: &mut [u8], off: usize, v: u16) {
@@ -137,12 +160,7 @@ fn put_u64(out: &mut [u8], off: usize, v: u64) {
 }
 
 /// Write the common 36-byte SDT header (checksum filled last).
-fn sdt_header(
-    out: &mut [u8],
-    sig: [u8; 4],
-    total_len: u32,
-    revision: u8,
-) {
+fn sdt_header(out: &mut [u8], sig: [u8; 4], total_len: u32, revision: u8) {
     out[0..4].copy_from_slice(&sig);
     put_u32(out, 4, total_len);
     out[8] = revision;
@@ -161,7 +179,7 @@ pub fn emit_rsdp(out: &mut [u8; RSDP_LEN], xsdt_gpa: u64) {
     out[0..8].copy_from_slice(b"RSD PTR ");
     out[9..15].copy_from_slice(&OEM_ID);
     out[15] = 2; // revision — v2 structure present
-    // [16..20] rsdt_address = 0 — this guest has no RSDT.
+                 // [16..20] rsdt_address = 0 — this guest has no RSDT.
     put_u32(out, 20, RSDP_LEN as u32);
     put_u64(out, 24, xsdt_gpa);
     out[8] = checksum(&out[..20]); // ACPI 1.0 checksum covers [0..20)
@@ -218,7 +236,10 @@ pub fn madt_entry_len(id: u32) -> usize {
 /// emitter and `emit_all`'s slot computation.
 pub fn madt_len(x2apic_ids: &[u32]) -> usize {
     MADT_FIXED_LEN
-        + x2apic_ids.iter().map(|id| madt_entry_len(*id)).sum::<usize>()
+        + x2apic_ids
+            .iter()
+            .map(|id| madt_entry_len(*id))
+            .sum::<usize>()
         + MADT_IOAPIC_ENTRY_LEN
         + MADT_ISO_ENTRY_LEN
 }
@@ -279,8 +300,8 @@ pub fn emit_madt(out: &mut [u8], x2apic_ids: &[u32]) -> usize {
     // [io+3] reserved
     put_u32(t, io + 4, IOAPIC_ADDR);
     put_u32(t, io + 8, 0); // global system interrupt base
-    // w11 -- ISO: ISA IRQ0 rides GSI2 (the PC-conventional override
-    // the legacy-replacement HPET timer0 route targets).
+                           // w11 -- ISO: ISA IRQ0 rides GSI2 (the PC-conventional override
+                           // the legacy-replacement HPET timer0 route targets).
     let iso = io + MADT_IOAPIC_ENTRY_LEN;
     t[iso] = MADT_TYPE_ISO;
     t[iso + 1] = MADT_ISO_ENTRY_LEN as u8;
@@ -315,11 +336,21 @@ pub fn emit_hpet(out: &mut [u8; HPET_LEN]) {
 
 /// DSDT: header + the `\_SB_.PCI0` root-bridge device -- the guest's
 /// ACPI PCI enumeration attaches to `PNP0A03`, claims the `_CRS`
-/// windows, and scans bus 0 through the conf1 door.
-pub fn emit_dsdt(out: &mut [u8; DSDT_LEN]) {
+/// windows, and scans bus 0 through the conf1 door. `crs_mem_min`
+/// rewrites the last DWordMemory descriptor's floor (callers pass the
+/// plan's `ram_size`): any floor below the payload's e820 reserves is
+/// a lie that costs the guest the whole window.
+pub fn emit_dsdt(out: &mut [u8; DSDT_LEN], crs_mem_min: u64) {
     out.fill(0);
     sdt_header(out, *b"DSDT", DSDT_LEN as u32, 2);
     out[SDT_HEADER_LEN..].copy_from_slice(&DSDT_AML);
+    let body = &mut out[SDT_HEADER_LEN..];
+    put_u32(body, CRS_MEM_WIN_MIN_OFF, crs_mem_min as u32);
+    put_u32(
+        body,
+        CRS_MEM_WIN_LEN_OFF,
+        (CRS_MEM_WIN_MAX + 1).saturating_sub(crs_mem_min) as u32,
+    );
     out[9] = checksum(out);
 }
 
@@ -371,10 +402,13 @@ pub enum AcpiError {
 /// Emit RSDP/XSDT/FADT/MADT/DSDT at the `layout(band_base)` offsets of
 /// `image`; returns the layout so the caller can wire
 /// `boot_params.acpi_rsdp_addr` and the e820 band consistently.
+/// `crs_mem_min` is the guest-RAM top the PCI memory window starts at
+/// (see `emit_dsdt`).
 pub fn emit_all(
     image: &mut [u8; ACPI_IMAGE_LEN],
     band_base: u64,
     x2apic_ids: &[u32],
+    crs_mem_min: u64,
 ) -> Result<AcpiLayout, AcpiError> {
     if band_base & 0xF != 0 {
         return Err(AcpiError::BaseUnaligned(band_base));
@@ -403,7 +437,7 @@ pub fn emit_all(
     emit_madt(&mut image[0x400..0x400 + madt_len], x2apic_ids);
 
     let mut dsdt = [0u8; DSDT_LEN];
-    emit_dsdt(&mut dsdt);
+    emit_dsdt(&mut dsdt, crs_mem_min);
     image[0x500..0x500 + DSDT_LEN].copy_from_slice(&dsdt);
 
     let mut hpet = [0u8; HPET_LEN];

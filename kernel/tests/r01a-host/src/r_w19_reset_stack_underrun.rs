@@ -111,7 +111,7 @@ mod tests {
             "\"[vmm_smoke] w17r reset commit n=\"",
             "let authored_fill = |idx: usize, page: &mut [u8; 4096]| -> bool {",
             "zeropage::build(page, &bz, &zp_inputs)",
-            "acpi::emit_all(&mut img,",
+            "acpi::emit_all(",
             "fn w17_restage_frame(",
             "fn author_vcpu_entry(",
             "if !author_vcpu_entry(vcpu_cptr) {",
