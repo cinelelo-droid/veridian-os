@@ -4,7 +4,7 @@ RUNNER Devin / Linux VMX-KVM carrier / host CPU 0, guest CPUs 0/1
 BASE origin/wave1/integration @ b738f8dc57a73effe39dcc33846f1ded53a3bf15
 BRANCH feat/w24-ap-bringup-bound
 COMMITS dd42d2e1ac06d5ea3e5f3d7305200da6f8f213da (implementation/proof)
-        <bookkeeping-sha-here> (sidecar finalize)
+        sidecar finalize commits 1a1da3f95.. (bookkeeping union)
 SCOPE vmm_smoke memory-model layer only: authored sub-1MiB guest pages
       (ZPAGE 0x7000, GDT 0x9000, ACPI 0xF0000) to silicon perms_rwx;
       bounded w24_ept_diag dump armed at every unhandled-AP-EPT stop;
