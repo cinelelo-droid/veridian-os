@@ -3479,6 +3479,11 @@ const W15_RX_FRAME: [u8; 42] = [
 struct W12Wire {
     tx_chunks: u64,
     tx_bytes: u64,
+    // W19 (net-traffic): the first 64 post-header bytes the
+    // guest pushes — the frame's verbatim head so the census
+    // evidence is a readable packet, not just a byte count.
+    tx_head: [u8; 64],
+    tx_head_len: usize,
     rx_armed: bool,
     rx_off: usize,
 }
@@ -3487,6 +3492,11 @@ impl NetBackend for W12Wire {
     fn tx_write(&mut self, bytes: &[u8]) -> Result<(), ()> {
         self.tx_chunks += 1;
         self.tx_bytes += bytes.len() as u64;
+        let room = self.tx_head.len() - self.tx_head_len;
+        let n = room.min(bytes.len());
+        self.tx_head[self.tx_head_len..self.tx_head_len + n]
+            .copy_from_slice(&bytes[..n]);
+        self.tx_head_len += n;
         Ok(())
     }
 
@@ -3529,6 +3539,7 @@ fn w12_service(
         unsafe { core::slice::from_raw_parts_mut(W11_GVA_BASE as *mut u8, win_len as usize) };
     let mut mem = GuestMem::new(mem);
     loop {
+        cen.atx += 1;
         match dev.service_tx(&mut mem, wire, scratch) {
             Ok(step) => {
                 w14_deliver(lapic, msix, step.irq);
@@ -3536,6 +3547,23 @@ fn w12_service(
                     return;
                 }
                 cen.used += 1;
+                if let Some(c) = step.chain {
+                    cen.dsc += c.descs as u64;
+                }
+                // W19: the first served frame's head bytes
+                // print verbatim — the packet is readable
+                // evidence, not just a byte count. The capture
+                // resets per frame so a second print is the
+                // second frame's head.
+                if cen.txhd < 2 && wire.tx_head_len > 0 {
+                    cen.txhd += 1;
+                    print("[vmm_smoke] w19 tx frame=");
+                    for b in wire.tx_head.iter().take(wire.tx_head_len) {
+                        print_hex(u64::from(*b));
+                    }
+                    print("\n");
+                    wire.tx_head_len = 0;
+                }
                 if *log < 16 {
                     *log += 1;
                     let c = step.chain.unwrap_or(net::NetChain {
@@ -3554,6 +3582,7 @@ fn w12_service(
             }
             Err(e) => {
                 cen.serr += 1;
+                cen.etx += 1;
                 if *log < 16 {
                     *log += 1;
                     print("[vmm_smoke] w12 svc err\n");
@@ -3585,6 +3614,7 @@ fn w12_service_rx(
         unsafe { core::slice::from_raw_parts_mut(W11_GVA_BASE as *mut u8, win_len as usize) };
     let mut mem = GuestMem::new(mem);
     loop {
+        cen.arx += 1;
         match dev.service_rx(&mut mem, wire, scratch) {
             Ok(step) => {
                 w14_deliver(lapic, msix, step.irq);
@@ -3595,6 +3625,19 @@ fn w12_service_rx(
                 if let Some(c) = step.chain {
                     cen.rxf += 1;
                     cen.rxb += u64::from(c.bytes);
+                    cen.dsc += c.descs as u64;
+                }
+                // W19: the injected frame's head prints
+                // verbatim — the bytes the guest's rx chain
+                // consumed are readable evidence, not just a
+                // byte count.
+                if cen.rxhd < 2 {
+                    cen.rxhd += 1;
+                    print("[vmm_smoke] w19 rx frame=");
+                    for b in W15_RX_FRAME.iter().take(16) {
+                        print_hex(u64::from(*b));
+                    }
+                    print("\n");
                 }
                 if *log < 16 {
                     *log += 1;
@@ -3614,6 +3657,7 @@ fn w12_service_rx(
             }
             Err(e) => {
                 cen.serr += 1;
+                cen.erx += 1;
                 if *log < 16 {
                     *log += 1;
                     print("[vmm_smoke] w12 svc err\n");
@@ -3641,8 +3685,12 @@ fn w12_service_rx(
 /// post total across both queues; `irq`/`held` are the inject-door
 /// decisions read off `w14_net`; `serr` named service errors,
 /// `scq` staged-script bytes the uart accepted, `nrst` the
-/// NEEDS_RESET latch at print time. `tr_*` fields are the bounded
-/// trace budgets (first-N access prints), not census data.
+/// NEEDS_RESET latch at print time. `qsel`/`qsz`/`noff`/`qnd`/
+/// `rst` are the W19 queue-program field splits and `npf`/`atx`/
+/// `arx`/`dsc`/`etx`/`erx` the datapath ledger — kick NPFs,
+/// desc-chain fetch attempts per queue, validated descs, named
+/// errors per direction. `tr_*` fields are the bounded trace
+/// budgets (first-N access prints), not census data.
 #[derive(Default)]
 struct W15NetCensus {
     cfr: u64,
@@ -3659,6 +3707,28 @@ struct W15NetCensus {
     vecw: u64,
     isr: u64,
     dcfg: u64,
+    // W19 (net-traffic): the queue-program fields split out of
+    // `qpgm` so a stall names its exact register — `qsel` the
+    // queue_select writes (one per vq-setup pass), `qsz` the
+    // queue_size field, `noff` the queue_notify_off reads,
+    // `qnd` the queue_notify_data reads, `rst` queue_reset
+    // writes (the del_vqs teardown signature).
+    qsel: u64,
+    qsz: u64,
+    noff: u64,
+    qnd: u64,
+    rst: u64,
+    // W19: the datapath ledger — `npf` doorbell-page NPF hits
+    // (map arm + post-arm kicks), `atx`/`arx` the service
+    // attempts (desc-chain fetches) per queue, `dsc` validated
+    // descs carried across chains, `etx`/`erx` the named
+    // errors per direction.
+    npf: u64,
+    atx: u64,
+    arx: u64,
+    dsc: u64,
+    etx: u64,
+    erx: u64,
     txk: u64,
     rxk: u64,
     rxp: u64,
@@ -3667,10 +3737,21 @@ struct W15NetCensus {
     used: u64,
     serr: u64,
     scq: u64,
+    txhd: u64,
+    rxhd: u64,
     tr_c8: u64,
     tr_cfg: u64,
     tr_io: u64,
 }
+
+// W19 (net-traffic): static scratch — the merged legs' locals
+// ride the domain's 8-page stack (the w14-userfault-thread7
+// bound measured 19.4K on the halt-census chain; this lane's
+// additions tipped the map_range chain past the floor —
+// #PF-EMERG at rip=0x42b5d0, rsp on the mapped edge). The
+// census's ~300B moves off-frame; single owner, one leg —
+// same shape as W9_LOGBUF_PAGE.
+static mut W15_CEN: W15NetCensus = unsafe { core::mem::zeroed() };
 
 /// W15: class one io access on the net BAR by its common-cfg
 /// register — the negotiation stages each get a counter so a
@@ -3696,6 +3777,16 @@ fn w15_io_class(c: &mut W15NetCensus, off: u64, val: u32, write: bool) {
                 c.qen += 1;
             }
         }
+        // W19: the named queue-program fields land on their
+        // own counters — queue_select(0x16)/queue_size(0x18)/
+        // queue_notify_off(0x1e)/queue_notify_data(0x38)/
+        // queue_reset(0x3a) — so a multi-pass vq setup reads
+        // as passes, not a merged qpgm total.
+        _ if off == 0x16 => c.qsel += 1,
+        _ if off == 0x18 => c.qsz += 1,
+        _ if off == 0x1E => c.noff += 1,
+        _ if off == 0x38 => c.qnd += 1,
+        _ if off == 0x3A => c.rst += 1,
         _ if off < 0x0C => c.dfeat += 1,
         _ if off < 0x10 => c.acc += 1,
         _ if off < 0x38 => c.qpgm += 1,
@@ -3712,7 +3803,7 @@ fn w15_io_class(c: &mut W15NetCensus, off: u64, val: u32, write: bool) {
 /// and the first 24 io accesses on the net slot land as log lines,
 /// so a stalled enumeration names the exact field it stopped on.
 fn w15_cfg_trace(c: &mut W15NetCensus, wr: bool, off: u16, n: u8, v: u64) {
-    if c.tr_cfg >= 16 {
+    if c.tr_cfg >= 256 {
         return;
     }
     c.tr_cfg += 1;
@@ -3738,7 +3829,7 @@ fn w15_io(c: &mut W15NetCensus, wr: bool, off: u64, n: u8, v: u64) {
         c.ior += 1;
     }
     w15_io_class(c, off, v as u32, wr);
-    if c.tr_io >= 24 {
+    if c.tr_io >= 256 {
         return;
     }
     c.tr_io += 1;
@@ -3792,6 +3883,28 @@ fn w15net_done(
     print_u64(c.isr);
     print(" dcfg=");
     print_u64(c.dcfg);
+    print(" qsel=");
+    print_u64(c.qsel);
+    print(" qsz=");
+    print_u64(c.qsz);
+    print(" noff=");
+    print_u64(c.noff);
+    print(" qnd=");
+    print_u64(c.qnd);
+    print(" rst=");
+    print_u64(c.rst);
+    print(" npf=");
+    print_u64(c.npf);
+    print(" atx=");
+    print_u64(c.atx);
+    print(" arx=");
+    print_u64(c.arx);
+    print(" dsc=");
+    print_u64(c.dsc);
+    print(" etx=");
+    print_u64(c.etx);
+    print(" erx=");
+    print_u64(c.erx);
     print(" txk=");
     print_u64(c.txk);
     print(" rxk=");
@@ -3814,10 +3927,18 @@ fn w15net_done(
     print_u64(m.inj);
     print(" held=");
     print_u64(m.masked + m.unmapped + m.disabled);
+    print(" msd=");
+    print_u64(m.msi_lat);
     print(" serr=");
     print_u64(c.serr);
     print(" scq=");
     print_u64(c.scq);
+    print(" b0=");
+    print_hex(u64::from(dev.transport().io_bar_base()));
+    print(" b1=");
+    print_hex(dev.transport().notify_bar_base());
+    print(" cmd=");
+    print_hex(u64::from(dev.transport().command()));
     print(" nrst=");
     print_u64(if dev.transport().needs_reset() {
         1
@@ -4669,6 +4790,8 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w12_wire = W12Wire {
         tx_chunks: 0,
         tx_bytes: 0,
+        tx_head: [0; 64],
+        tx_head_len: 0,
         rx_armed: false,
         rx_off: 0,
     };
@@ -4696,7 +4819,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // negotiation transcript classes, doorbell kicks, model-door
     // chains in both directions, and inject-door dispositions
     // (the staged legs of docs/adr/W15_NET_BIND.md).
-    let mut w15_cen = W15NetCensus::default();
+    let w15_cen = unsafe { &mut *core::ptr::addr_of_mut!(W15_CEN) };
     // W17 (userspace-bind): the blk/rng slots' negotiation ledgers --
     // same register-class grammar as the net census plus doorbell
     // kicks and bounded cfg/io transcripts per function. `w17_ipi_gate`
@@ -5878,7 +6001,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         &mut lapic,
                         &mut w14_net,
                         &mut w12_svc_log,
-                        &mut w15_cen,
+                        &mut *w15_cen,
                     );
                 }
                 // W15 (net-bind): the rxq's symmetric poll — same
@@ -5899,7 +6022,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         &mut lapic,
                         &mut w14_net,
                         &mut w12_svc_log,
-                        &mut w15_cen,
+                        &mut *w15_cen,
                     );
                 }
                 // W13 (virtio-rng): requestq poll -- same advisory-
@@ -6626,7 +6749,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                             w14_net.cfg_wr += 1;
                                             w15_cen.cfw += 1;
                                             w15_cfg_trace(
-                                                &mut w15_cen,
+                                                &mut *w15_cen,
                                                 true,
                                                 off,
                                                 cfc_n,
@@ -6759,7 +6882,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                     }
                                 } else if net_hit {
                                     w15_io(
-                                        &mut w15_cen,
+                                        &mut *w15_cen,
                                         true,
                                         u64::from(port).wrapping_sub(u64::from(
                                             w12_net.transport().io_bar_base(),
@@ -6942,7 +7065,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                                 w12_bar3_probe,
                                             );
                                             w15_cfg_trace(
-                                                &mut w15_cen, false, off, cfc_n, w,
+                                                &mut *w15_cen, false, off, cfc_n, w,
                                             );
                                             w
                                         }
@@ -7071,7 +7194,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                     };
                                     w15_io(
-                                        &mut w15_cen,
+                                        &mut *w15_cen,
                                         false,
                                         u64::from(port).wrapping_sub(u64::from(
                                             w12_net.transport().io_bar_base(),
@@ -7406,6 +7529,11 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 w12_notify_base = nb2;
                                 w12_notify_map = 0;
                             }
+                            // W19: every doorbell-page NPF counts —
+                            // the arm fault plus each post-arm kick,
+                            // so the kick census is complete even
+                            // before the queue is configured.
+                            w15_cen.npf += 1;
                             let page_bit = 1u64 << ((page - nb2) >> 12);
                             if w12_notify_map & page_bit == 0 {
                                 if cur.frame(slot)
@@ -7438,6 +7566,15 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             }
                             if page == nb2 + 0x1000 {
                                 w15_cen.txk += 1;
+                                // W19: the kick lands verbatim —
+                                // queue + gpa, bounded like the
+                                // service prints.
+                                if w12_svc_log < 16 {
+                                    w12_svc_log += 1;
+                                    print("[vmm_smoke] w19 bell q=1 gpa=");
+                                    print_hex(page);
+                                    print("\n");
+                                }
                                 w12_service(
                                     &mut w12_net,
                                     &mut w12_wire,
@@ -7446,7 +7583,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                     &mut lapic,
                                     &mut w14_net,
                                     &mut w12_svc_log,
-                                    &mut w15_cen,
+                                    &mut *w15_cen,
                                 );
                             } else {
                                 // page == nb2 — the rxq doorbell:
@@ -7454,6 +7591,12 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 // the scripted wire's frame (the
                                 // NIC's receive path is up).
                                 w15_cen.rxk += 1;
+                                if w12_svc_log < 16 {
+                                    w12_svc_log += 1;
+                                    print("[vmm_smoke] w19 bell q=0 gpa=");
+                                    print_hex(page);
+                                    print("\n");
+                                }
                                 w12_wire.rx_armed = true;
                                 w12_service_rx(
                                     &mut w12_net,
@@ -7463,7 +7606,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                     &mut lapic,
                                     &mut w14_net,
                                     &mut w12_svc_log,
-                                    &mut w15_cen,
+                                    &mut *w15_cen,
                                 );
                             }
                             continue;
@@ -7608,7 +7751,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             // W15: the net-bind ledger lands with
                             // the pci/blk census — ahead of the
                             // stack bound the halt census carries.
-                            w15net_done(&w12_net, &w12_wire, &w15_cen, &w14_net);
+                            w15net_done(&w12_net, &w12_wire, w15_cen, &w14_net);
                             w17io_done("blk", &w17_blk);
                             w17io_done("rng", &w17_rng);
                             w9_halt_census(&gmap, vcpu_cptr);
@@ -7743,7 +7886,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 net_scratch: &mut w12_scratch,
                                 net_msix: &mut w14_net,
                                 net_log: &mut w12_svc_log,
-                                net_cen: &mut w15_cen,
+                                net_cen: &mut *w15_cen,
                                 rng: &mut w13_rng,
                                 entropy: &mut w13_entropy,
                                 rng_scratch: &mut w13_scratch,
@@ -8481,7 +8624,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         if w11_present {
                             w15_blk_bind_print(&w11_blk, &w15_blk_bind);
                         }
-                        w15net_done(&w12_net, &w12_wire, &w15_cen, &w14_net);
+                        w15net_done(&w12_net, &w12_wire, w15_cen, &w14_net);
                         w17io_done("blk", &w17_blk);
                         w17io_done("rng", &w17_rng);
                         w14_msix_done("blk", &w14_blk);
@@ -8796,7 +8939,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // negotiation-surface classes, doorbell kicks, model-door
     // chains in both directions, inject-door dispositions, and
     // the staged script's queued bytes.
-    w15net_done(&w12_net, &w12_wire, &w15_cen, &w14_net);
+    w15net_done(&w12_net, &w12_wire, w15_cen, &w14_net);
     // W17 (userspace-bind) census: the blk/rng slots' negotiation
     // ledgers land beside the net line -- cfg/io totals, the
     // register-class depth, doorbell kicks.

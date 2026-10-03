@@ -319,3 +319,5 @@ kernel/logs/w13-virtio-rng/**/target/
 
 # w19-vm-reset-op canonical + carrier logs are the lane evidence.
 !kernel/logs/w19-vm-reset-op/**/*.log
+# w19-net-traffic canonical + carrier logs are the lane evidence.
+!kernel/logs/w19-net-traffic/**/*.log

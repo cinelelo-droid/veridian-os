@@ -12185,6 +12185,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w17_inject_starvation", /* Re-aim (w17-inject-starvation): this lane's pin mod admitted sorted */
         "r_w18_starve_bound", /* Re-aim (w18-starve-bound): this lane's pin mod admitted sorted */
         "r_w19_vm_reset_op",  /* Re-aim (w19-vm-reset-op): this lane's pin mod admitted sorted */
+        "r_w19_net_traffic",  /* Re-aim (w19-net-traffic): this lane's pin mod admitted sorted */
         "r_w17_userspace_bind", /* Re-aim (w17-userspace-bind): this lane's pin mod admitted sorted */
         "r_w18_syscall_census", /* Re-aim (w18-syscall-census): this lane's pin mod admitted sorted */
         "r_w14_virtio_msix", /* Re-aim (w14-virtio-msix): lane pin mod admitted sorted */
@@ -12967,6 +12968,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w18-starve-bound |", /* Re-aim (w18-starve-bound): this lane's ledger row admitted sorted */
         "| w17-userspace-bind |", /* Re-aim (w17-userspace-bind): this lane's ledger row admitted sorted */
         "| w19-vm-reset-op |", /* Re-aim (w19-vm-reset-op): this lane's ledger row admitted sorted */
+        "| w19-net-traffic |", /* Re-aim (w19-net-traffic): this lane's ledger row admitted sorted */
         "| w18-starve-bound-rev |", /* Re-aim (rev-w18-starve-bound): review ledger row admitted sorted */
         "| w17-userspace-bind-rev |", /* Re-aim (rev-w17-userspace-bind): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w18-syscall-census |", /* Re-aim (w18-syscall-census): this lane's ledger row admitted sorted */
@@ -18421,8 +18423,6 @@ pub mod r_rev_w17_userspace_bind; /* heal (audit-19): Decl-at-END opener union-d
 // kernel/logs/solo-integration/w18-syscall-census.cmd.txt.
 // Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* Re-aim (w18-syscall-census):
-pub mod r_w18_syscall_census;
-
 // this lane's END decl */
 pub mod r_w18_syscall_census; /* heal (audit-19): Decl-at-END comment pair union-dropped at 4652a1706 */
 // `r_corr_deep_audit` -- lane corr-deep-audit: the corrective
@@ -18498,7 +18498,6 @@ pub mod r_rev_w18_syscall_census;
 // kernel/logs/solo-integration/audit-merge-19.cmd.txt.
 // successor_admits hatch. /* Re-aim (audit-merge-19):
 pub mod r_audit_merge19;
-pub mod r_rev_w17_userspace_bind;
 // w19-vm-reset-op -- SYS_VM_RESET (row 93): the F-DA-6
 // closure lane. The frozen-ABI amendment adds the kernel
 // reset transaction the ext-reset-correctness proof's
@@ -18523,3 +18522,25 @@ pub mod r_rev_w17_userspace_bind;
 // Decl at END -- the successor_admits hatch. /* Re-aim
 // (w19-vm-reset-op): this lane's END decl */
 pub mod r_w19_vm_reset_op;
+
+// w19-net-traffic -- first real virtio_net packet through
+// the model end-to-end: the w17 census's txk=0/rxk=0 stall
+// is named (queue-program register split qsel/qsz/noff/qnd/
+// rst + the doorbell/service ledger npf/atx/arx/dsc/etx/erx
+// on W15NetCensus, moved off-frame to static scratch under
+// the w14-userfault-thread7 8-page bound) and the datapath
+// serves both directions -- txq doorbell -> w12_service
+// drains the guest's TX chains into W12Wire's tx_head
+// capture (w19 tx frame= verbatim), rxq doorbell ->
+// w12_service_rx fills the guest's buffers with the ARP
+// reply and prints w19 rx frame=. The interface comes up
+// on a dedicated static net-init (ioctls, 10.0.2.15/24,
+// UDP probes at the 10.0.2.2 gateway) -- the named
+// test-domain decision since the stock image has no shell
+// or ip tool. Pin file
+// kernel/tests/r01a-host/src/r_w19_net_traffic.rs; lane doc
+// docs/tracku/W19_NET_TRAFFIC.md; sidecar
+// kernel/logs/solo-integration/w19-net-traffic.cmd.txt.
+// Decl at END -- the successor_admits hatch. /* Re-aim
+// (w19-net-traffic): this lane's END decl */
+pub mod r_w19_net_traffic;
