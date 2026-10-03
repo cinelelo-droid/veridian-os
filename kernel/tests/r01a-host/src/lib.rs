@@ -12013,6 +12013,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w18_syscall_census", /* Re-aim (rev-w18-syscall-census): review pin mod admitted sorted */
         "r_rev_w19_vm_reset_op", /* Re-aim (rev-w19-vm-reset-op): review pin mod admitted sorted */
         "r_rev_w19_reset_trampoline", /* Re-aim (rev-w19-reset-trampoline): review pin mod admitted sorted */
+        "r_rev_w19_net_traffic", /* Re-aim (rev-w19-net-traffic): review pin mod admitted sorted */
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
         "r_s1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_s_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -12993,6 +12994,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w19-vm-reset-op-rev |", /* Re-aim (rev-w19-vm-reset-op): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w19-net-traffic |", /* Re-aim (w19-net-traffic): this lane's ledger row admitted sorted */
         "| w19-probe-wedge |", /* Re-aim (w19-probe-wedge): this lane's ledger row admitted sorted */
+        "| w19-net-traffic-rev |", /* Re-aim (rev-w19-net-traffic): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w18-starve-bound-rev |", /* Re-aim (rev-w18-starve-bound): review ledger row admitted sorted */
         "| w17-userspace-bind-rev |", /* Re-aim (rev-w17-userspace-bind): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w18-syscall-census |", /* Re-aim (w18-syscall-census): this lane's ledger row admitted sorted */
@@ -18786,3 +18788,29 @@ pub mod r_w19_rng_bind; /* Re-aim (w19-rng-bind): this lane's END decl */
 // kernel/logs/solo-integration/w19-probe-wedge.cmd.txt.
 // (w19-probe-wedge): this lane's END decl */
 pub mod r_w19_probe_wedge;
+
+// `r_rev_w19_net_traffic` -- lane rev-w19-net-traffic: the
+// hostile independent review of feat/w19-net-traffic (PR #262,
+// merged 64bcf1513). Verdict REVISE -- 0c/1M/3m/2n: the wedge
+// claims re-derive on committed artifacts AND this lane's own
+// carrier re-runs (window attribution exact; same-payload
+// endpoints verify byte-exact: acb2fecc9 io=57,113+teardown,
+// f4cf74778 io=0,0 x3 devices+teardown; guest diag re-derived
+// registered-never-bound); findings: (M) merged tip dead-boots
+// -- union ELF demand 111 vs declared stage_span 3888..3998,
+// mandatory re-aim skipped, committed log necessarily
+// pre-merge; (m) the impl's bisect/diag run artifacts are
+// uncommitted; (m) the sidecar's `inj=752` misquotes committed
+// `entered=752`; (m) the sidecar locates starvation on the
+// never-executed post-clean-reboot path while first-boot deltas
+// (the e820 reserves among them) go unenumerated; (n) the
+// cap-walk narration lists fields the transcript never
+// carries; (n) the canonical log dir lacks the committed
+// .cmd.txt. Review doc
+// kernel/logs/rev-w19-net-traffic/REVIEW-W19-NET-TRAFFIC.md +
+// REVIEW-W19-NET-TRAFFIC-EVIDENCE.md; pin file
+// kernel/tests/r01a-host/src/r_rev_w19_net_traffic.rs; sidecar
+// kernel/logs/solo-integration/rev-w19-net-traffic.cmd.txt.
+// successor_admits hatch. /* Re-aim (rev-w19-net-traffic):
+// this lane's END decl */
+pub mod r_rev_w19_net_traffic;
