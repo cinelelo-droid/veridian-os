@@ -83,25 +83,44 @@ EXPECTED-RED (integrator-owned, not chased) --
   classified, not chased).
 
 PAIRED ATTRIBUTION (sorted FAILED-name comm):
-  base  (97a1853a9, clean worktree): 497 FAILED
-  head  (corr/w20-net-traffic tip): 493 FAILED
-  comm -23 (base-red -> head-green, 4):
+  base  (97a1853a9, clean worktree at /tmp/veridian-base):
+    497 FAILED.
+  head  (committed corr/w20-net-traffic tip, clean
+    working tree): 498 FAILED.
+  comm -23 (base-red -> head-green, healed): exactly the
+    four defect pins --
     defect_m_w20nt_rev1_loop_ran_three_times
     defect_m_w20nt_rev2_arp_cause_is_ordering
     defect_n_w20nt_rev3_npf1_uncommitted
     defect_n_w20nt_rev4_used12_in_tracker
-  comm -13 (base-green -> head-red): ZERO.
-  Note: a mid-flight dirty-tree run showed +8
-  sibling-lane `review_bookkeeping` failures -- those
-  pins assert `git diff HEAD` touches no tools/ bytes;
-  they re-green once this lane's net-init.c comment
-  edit is committed (verified post-commit below).
+  comm -13 (base-green -> head-red, new): exactly FIVE,
+    all the sanctioned head-relative self-purity class --
+    r_rev_w15_blk_mount::tests::zero_production_bytes
+    r_rev_w15_exception_delivery::tests::
+      zero_production_bytes_rederived
+    r_rev_w15_net_bind::tests::zero_production_bytes_rederived
+    r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+      (each asserts merge-base..HEAD carries zero
+      kernel/src/shared/tools bytes for ITS lane's head;
+      this lane's mandated net-init.c comment fix trips
+      them on any lane touching tools/)
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+      (same class over docs/tracku -- this lane's own
+      doc machinery trips it).
+    Identical class to corr-w19-second-boot's +2 pairing
+    and corr-w19-rng-bind's +1 -- integrator-owned,
+    classified not chased. The +1 TRACK-U END row, +1
+    lib.rs END decl, sorted MODS/ROWS admits, .gitignore
+    negation and all new files produced no other new
+    FAILED names.
+  Own module: 6/6 corr_w20_net_traffic pins green.
 
 GATES
   * serial suite r01a-host (paired, clean trees) --
     this lane's 6 pins green; all four
     `defect_*_w20nt_rev*` flipped green; comm attribution
-    above (0 new-red, 4 flips, 493 vs 497).
+    above (4 healed, +5 sanctioned self-purity class,
+    498 vs 497).
   * `bash tools/check-abi-freeze.sh` -- PASS
     (bound proof @ 50da743d9d5f, provenance walk empty,
     frozen surface identical to committed manifest).
