@@ -1,0 +1,114 @@
+rev-w24-guest-tick evidence slices -- every line extracted verbatim
+from the committed canonical carrier
+kernel/logs/w24-guest-tick/carrier-release.host-smp1-m768.log
+sha256 6d67982a641877c632d59da2b0308601753b839540d133d5bb0daf2f83b4ee7a
+339,670 lines (sha + terminal marker match the committed
+carrier-release.host-smp1-m768.cmd.txt: iter1_log_sha256 +
+iter1_terminal_marker=observed + exit_status=0).
+
+=== guest cmdline echo (tickprobe re-armed at the CMDLINE tail) ===
+17273:[guest] [    0.000000] Command line: console=ttyS0,115200 earlycon=uart,io,0x3f8,115200 nokaslr rdinit=/init rodata=off pfprobe conprobe loglevel=3 nohz=off reboot=t rngprobe tickprobe
+
+=== LAPIC clockevent identity -- LVTT TSC-deadline mode, SVR enabled ===
+37388:[vmm_smoke] w10 lapic lvtt=0x400ec svr=0x1ff tmict=0 tmcct=0 pending=0 dl=0x0 fires=22
+
+=== ARM -> INJ structural shape: WRMSR exit -> arm -> +1 exit -> inj (first pair) ===
+26710:[HYP] VM-entry vmresume phys=0x2bf60000
+26711:[HYP] VM-exit reason=0x20 qual=0x0 rip=0xffffffff812d391d -> stop
+26712:[HYP] VM-entry returned status=0x0
+26713:[vmm_smoke] w8 msr w0x6e0=0x4708f7ed52
+26714:[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+26715:[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+26716:[HYP] VM-entry vmresume phys=0x2bf60000
+26717:[HYP] VM-exit reason=0x1f qual=0x0 rip=0xffffffff834e335a -> stop
+26718:[HYP] VM-entry returned status=0x0
+26719:[vmm_smoke] w23 inj src=due vec=0x0xec @exit=2803
+26720:[vmm_smoke] w10 inject vec=0xec exits=2803 ok=1
+26721:[vmm_smoke] w8 msr r0xc0000080
+
+=== second WRMSR door -- the five arms at rip=0xffffffff812d391d (F-W24GT-REV-2) ===
+26711:[HYP] VM-exit reason=0x20 qual=0x0 rip=0xffffffff812d391d -> stop
+26712:[HYP] VM-entry returned status=0x0
+26713:[vmm_smoke] w8 msr w0x6e0=0x4708f7ed52
+26714:[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+26726:[HYP] VM-exit reason=0x20 qual=0x0 rip=0xffffffff812d391d -> stop
+26727:[HYP] VM-entry returned status=0x0
+26728:[vmm_smoke] w8 msr w0x6e0=0x470f137dc8
+26729:[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+26740:[HYP] VM-exit reason=0x20 qual=0x0 rip=0xffffffff812d391d -> stop
+26741:[HYP] VM-entry returned status=0x0
+26742:[vmm_smoke] w8 msr w0x6e0=0x4714cc0c38
+26743:[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+34147:[HYP] VM-exit reason=0x20 qual=0x0 rip=0xffffffff812d391d -> stop
+34148:[HYP] VM-entry returned status=0x0
+34149:[vmm_smoke] w8 msr w0x6e0=0x54d81b56f6
+34150:[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+34162:[HYP] VM-exit reason=0x20 qual=0x0 rip=0xffffffff812d391d -> stop
+34163:[HYP] VM-entry returned status=0x0
+34164:[vmm_smoke] w8 msr w0x6e0=0x54ded487f0
+34165:[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+-- total reason=0x20 exits at 812d391d: 5
+
+=== dominant arm door -- reason=0x20 at rip=0xffffffff813d17a0 (first 3 of 25310) ===
+34182:[HYP] VM-exit reason=0x20 qual=0x0 rip=0xffffffff813d17a0 -> stop
+34183:[HYP] VM-entry returned status=0x0
+34184:[vmm_smoke] w8 msr w0x6e0=0x54e95a8f7a
+34185:[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+34897:[HYP] VM-exit reason=0x20 qual=0x0 rip=0xffffffff813d17a0 -> stop
+34898:[HYP] VM-entry returned status=0x0
+34899:[vmm_smoke] w8 msr w0x6e0=0x566470757a
+34900:[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+34912:[HYP] VM-exit reason=0x20 qual=0x0 rip=0xffffffff813d17a0 -> stop
+34913:[HYP] VM-entry returned status=0x0
+34914:[vmm_smoke] w8 msr w0x6e0=0x566b72e47a
+34915:[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+
+=== bounded inj trace (w23_inj_trace budget 64): first/last src=due + all src=refl ===
+26719:[vmm_smoke] w23 inj src=due vec=0x0xec @exit=2803
+26734:[vmm_smoke] w23 inj src=due vec=0x0xec @exit=2805
+34140:[vmm_smoke] w23 inj src=due vec=0x0xec @exit=4248
+-- last src=due line: 38200:[vmm_smoke] w23 inj src=due vec=0x0xec @exit=4930
+-- total src=due prints: 59
+12745:[vmm_smoke] w23 inj src=refl vec=0x0xe @exit=25
+13240:[vmm_smoke] w23 inj src=refl vec=0x0xe @exit=121
+23201:[vmm_smoke] w23 inj src=refl vec=0x0xe @exit=2123
+23210:[vmm_smoke] w23 inj src=refl vec=0x0xe @exit=2124
+
+=== tickprobe raw COM1 emit lines (UART-interleaved) + decoded ===
+46369:[guest] ?[vtickeprober] beigin
+47450:[guest] [dtickiprobea] j0n=4294-6678l7 mondo=46d449
+49151:[guest]  [gtickpurobee] nslseep trc=0 :dt_m s=388/8 j=i42946n6796i dj=9t
+50772:[guest]  [ticrkproebe] paoll crc=0 hdt_mes=395d j=4 29466(808 tdj=12o
+51707:[guest] [tiockprolbe] ssysin/fo ulptimei=61sn
+53248:[guest] [ticukproxbe] v-erdigct jiuffiees=advsancitng sl eepsr=waki3ng
+53767:[guest] [8tickp-robe6] don)e
+decoded: [tickprobe] begin
+decoded: [tickprobe] j0=429466787 mono=46x449 (x = UART-interleave mask)
+decoded: [tickprobe] nsleep rc=0 dt_ms=38x j=429466796 dj=9
+decoded: [tickprobe] poll rc=0 dt_ms=395 j=429466808 dj=12
+decoded: [tickprobe] sysinfo uptime=61s
+decoded: [tickprobe] verdict jiffies=advancing sleeps=waking
+decoded: [tickprobe] done
+
+=== tick censuses -- no PIT/RTC/ioapic tick ever delivered; real fires == arms == due ===
+339627:[vmm_smoke] w12 done: pit_edges=0 rtc_fires=0 rtc_seconds=623 pit_claimed=0 present=1 tx_chunks=0 tx_bytes=0 needs_reset=0 notify_pages=0
+339646:[vmm_smoke] w16intx done: io_raise=52 io_out=0 io_dlv=0 pic_raise=52 pic_dlv=0 pic_out=0 pic_eoi=0 inj=0 vec30=0 defer=0 entered=22291 lapic_eoi=0 iir_rd=2483 deassert=1 noirq=2 wake=0 credit=45
+339642:[vmm_smoke] w15 done: halt_entries=266 wake_deliveries=0 resumed_exits=265 park_polls=2313 slot_drains=265
+339647:[vmm_smoke] w23 done: vec30=0 io=0 pic=0 nmi=0 ipi=9 due=25315 wake=0 refl=465 out acc=0 mdrop=51 pend=0 filt=0 fires=25315 apolls=0
+339533:[vmm_smoke] w15 park bound: 2048 polls without a deliverable vector if=1
+
+=== downstream probes still ran after tickprobe ===
+276709:[guest] veridian-ldd guest: w19 rngprobe end
+339630:[vmm_smoke] w14 echo done: rx_in=572 irq4=1 inj4=0 rx_rd=576 tx_echo=12052 rx_lines=0 init_seen=0
+338826:[guest] w21 conprobe done
+
+=== teardown ===
+339673:
+
+=== pre-fix control (kernel/logs/w24-virtio-rng/carrier-release.host-smp1-m768.log): identical print-shape ===
+control arms=24688 due-prints=59 -- identical 59-print budget fill
+control w23 done: [vmm_smoke] w23 done: vec30=0 io=0 pic=0 nmi=0 ipi=9 due=24688 wake=0 refl=423 out acc=0 mdrop=51 pend=0 filt=0
+
+=== arm->printed-inj line-distance distribution (both runs, doc-claim falsification) ===
+this run: n=59 min=6 median=6 p90=184 max=7398
+control: n=59 min=6 median=6 p90=184 max=7398

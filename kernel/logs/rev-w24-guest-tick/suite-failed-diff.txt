@@ -1,0 +1,30 @@
+rev-w24-guest-tick paired suite diff -- FAILED-name sets, base vs HEAD.
+Run convention (memory: serial host suite, run from /tmp):
+  cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+    cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+
+BASE  worktree: /tmp/w24gt-rev-base  @ f0dd1563e (wave1/integration tip,
+        the impl merge -- base of this review branch)
+HEAD  worktree: /home/ubuntu/repos/veridian-os-rev-w24 @ rev/w24-guest-tick
+        working tree (pre-commit state at run time)
+
+BASE   test result: FAILED. 9245 passed; 562 failed; 19 ignored; 0 measured; 0 filtered out; finished in 28.11s
+HEAD   test result: FAILED. 9256 passed; 567 failed; 19 ignored; 0 measured; 0 filtered out; finished in 35.29s
+
+delta: +11 passed (the eleven rev re-derivation pins), +5 failed
+(the four defect_* pins red-by-design + rev_lane_bookkeeping
+red-by-design -- CLASS B: this paired run predates this file
+and the sidecar it waits on).
+
+=== NEW REDS (HEAD-only; comm -13 base head) ===
+r_rev_w24_guest_tick::tests::defect_m_w24gt_rev1_delivery_distance_mischaracterized
+r_rev_w24_guest_tick::tests::defect_n_w24gt_rev2_single_rip_overstatement
+r_rev_w24_guest_tick::tests::defect_n_w24gt_rev3_apolls_overread
+r_rev_w24_guest_tick::tests::defect_n_w24gt_rev4_authored_emdash
+r_rev_w24_guest_tick::tests::rev_lane_bookkeeping
+
+=== FIXED (base-only; comm -23 base head) ===
+(empty -- every base failure is integrator-owned sibling drift,
+unchanged by this lane and classified EXPECTED-RED in the
+sidecar; the lane repairs none and adds none outside its own
+five.)

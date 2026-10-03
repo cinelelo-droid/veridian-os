@@ -1,0 +1,223 @@
+rev-w24-guest-tick source audit -- constants, wiring, scope,
+and the anchored-accumulator removal (first-parent vs HEAD).
+
+=== impl diff scope (b738f8dc5..f0dd1563e --name-only) ===
+.gitignore
+TRACK-U-NATIVE-USERLAND.md
+docs/tracku/W24_GUEST_TICK.md
+kernel/logs/solo-integration/w24-guest-tick.cmd.txt
+kernel/logs/w24-guest-tick/carrier-release.host-smp1-m768.cmd.txt
+kernel/logs/w24-guest-tick/carrier-release.host-smp1-m768.log
+kernel/tests/r01a-host/src/lib.rs
+kernel/tests/r01a-host/src/r_rev_w10_guest_tick.rs
+kernel/tests/r01a-host/src/r_rev_w18_syscall_census.rs
+kernel/tests/r01a-host/src/r_w10_guest_tick.rs
+kernel/tests/r01a-host/src/r_w18_syscall_census.rs
+kernel/tests/r01a-host/src/r_w24_guest_tick.rs
+tools/linux-guest/post-build.sh
+tools/linux-guest/rootfs-overlay/init
+tools/linux-guest/src/tick-probe.c
+vmm_smoke/src/boot/consumer.rs
+vmm_smoke/src/linux_leg.rs
+
+=== production-surface names in the impl delta ===
+tools/linux-guest/post-build.sh
+tools/linux-guest/rootfs-overlay/init
+tools/linux-guest/src/tick-probe.c
+vmm_smoke/src/boot/consumer.rs
+vmm_smoke/src/linux_leg.rs
+
+=== rev-lane own production delta (f0dd1563e..HEAD) -- must be empty ===
+(none -- clean)
+
+=== anchored accumulator at first parent (b738f8dc5 consumer.rs) ===
+801:pub const TSC_TICKS_PER_EXIT: u64 = 30_000_000;
+813:    tsc_deadline: u64,
+814:    tsc_accum: u64,
+1000:            tsc_deadline: 0,
+1001:            tsc_accum: 0,
+1192:                self.tsc_deadline = value;
+1194:                // read real rdtsc ~1e13); `tsc_accum` is model time
+1199:                if value > self.tsc_accum {
+1200:                    self.tsc_accum = value;
+1231:            LAPIC_TSCD_MSR => self.tsc_deadline,
+1253:        self.tsc_accum += TSC_TICKS_PER_EXIT;
+1263:                if can_fire && !self.pending && self.tsc_deadline != 0
+1264:                    && self.tsc_accum >= self.tsc_deadline
+1268:                    self.tsc_deadline = 0;
+
+=== accumulator fully absent at HEAD ===
+(zero matches -- model removed)
+
+=== faithful comparator + verbatim store (HEAD consumer.rs) ===
+485:            self.irq0_pending = true;
+728:    if msr == LAPIC_BASE_MSR || msr == LAPIC_TSCD_MSR || (LAPIC_MSR_FIRST..=LAPIC_MSR_LAST).contains(&msr) {
+768:pub const LAPIC_TSCD_MSR: u32 = 0x6e0;
+811:pub fn guest_tsc() -> u64 {
+828:    tsc_deadline: u64,
+829:    tsc_fires: u64,
+843:    due_vec: u8,
+1015:            tsc_deadline: 0,
+1016:            tsc_fires: 0,
+1020:            due_vec: 0,
+1206:            LAPIC_TSCD_MSR => {
+1211:                self.tsc_deadline = value;
+1241:            LAPIC_TSCD_MSR => self.tsc_deadline,
+1274:                if can_fire && !self.pending && self.tsc_deadline != 0
+1275:                    && guest_tsc() >= self.tsc_deadline
+1277:                    self.pending = true;
+1278:                    self.due_vec = vector as u8; // the fire-time vector
+1279:                    self.tsc_deadline = 0;
+1280:                    self.tsc_fires += 1;
+1292:                    self.pending = true;
+1293:                    self.due_vec = vector as u8; // the fire-time vector
+1483:                4 => self.nmi_pending = true,
+1596:                4 => self.nmi_pending = true,
+1662:    /// (F-W13SIPI-REV-6); peek form of `take_due`, no latch
+1664:    pub fn due_vector(&self) -> Option<u8> {
+1666:            Some(self.due_vec)
+1729:    pub fn deadline_armed(&self) -> bool {
+1730:        self.tsc_deadline != 0
+1734:    pub fn tsc_deadline(&self) -> u64 {
+1735:        self.tsc_deadline
+1739:    /// lane's own census beside `due`/`take_due` deliveries.
+1740:    pub fn tsc_fires(&self) -> u64 {
+1741:        self.tsc_fires
+1765:    pub fn take_due(&mut self) -> Option<u8> {
+1768:            Some(self.due_vec)
+1796:    pub fn peek_due(&self) -> Option<u8> {
+1798:            Some(self.due_vec)
+
+=== guest TSC = host TSC; CPUID 0x15 advert; RDTSCP absent ===
+(`<em-dash>` below transcribes a literal U+2014 in the
+committed comment bytes; lane-authored files stay US-ASCII.)
+/// LAPIC ticks inside a PIT-ch2 window, both debited per exit.
+pub const LAPIC_TICKS_PER_EXIT: u64 = 2_500_000;
+/// The guest's own TSC, read on the host -- guest `rdtsc`
+/// executes natively (RDTSC exiting is not armed in either proc
+/// control; the pin controls carry the VMX preemption timer
+/// alone; the SVM side writes `set_tsc_offset(0)`) and CPUID
+/// 0x15 advertises the host's real 2.4 GHz, so a deadline the
+/// guest arms is an absolute value on THIS clock -- the fire is
+/// `rdtsc() >= deadline`, not a per-exit accumulator's count.
+/// w24 root-cause: the removed accumulator anchor set the
+/// running count to the deadline at write time, so every arm
+/// fired on the next tick() call -- each delivery ran
+/// `hrtimer_interrupt` before its real expiry, the reprogram
+/// loop never reached a tick boundary, and jiffies stayed 0 for
+/// the entire boot.
+#[inline]
+pub fn guest_tsc() -> u64 {
+    // SAFETY: `rdtsc` is an always-available read on x86_64 -- no
+    // side effects, no privileged state touched.
+    unsafe { core::arch::x86_64::_rdtsc() }
+}
+
+/// x2APIC register file + LVT timer.
+pub struct Lapic {
+    /// `IA32_APIC_BASE` shadow <em-dash> BSP + base pinned, bits 10/11
+    /// guest-writable.
+    apic_base: u64,
+    /// Register file <em-dash> offsets 0x800..=0x8FF shadowed as u32s.
+    regs: [u32; 0x100],
+    /// LVTT initial/current count + armed TSC deadline + the
+    /// real-fire census.
+    tmict: u64,
+    tmcct: u64,
+    tsc_deadline: u64,
+    tsc_fires: u64,
+    /// Last TMICT value observed through the xAPIC MMIO window <em-dash> the
+673:        0x15 => {
+681:            (1, 96, 25_000_000, 0)
+685:            // secondary lpj preset source when 0x15's crystal is
+692:            // RDTSCP (bit 27) is deliberately absent: the vmcs12
+693:            // secondary controls don't set enable-RDTSCP, so L2's
+801:/// 0x15 advertises the host's real 2.4 GHz, so a deadline the
+
+=== no RDTSC exiting in proc controls (kernel/src/arch/x86_64/vmx.rs) ===
+128:const CPU_BASED_INTERRUPT_WINDOW_EXITING: u32 = 1 << 2;
+129:const CPU_BASED_HLT_EXITING: u32 = 1 << 7;
+130:const CPU_BASED_CPUID_EXITING: u32 = 1 << 21;
+131:const CPU_BASED_UNCOND_IO_EXITING: u32 = 1 << 24;
+132:const CPU_BASED_MSR_BITMAP_CTL: u32 = 1 << 28;
+133:const CPU_BASED_ACTIVATE_SECONDARY_CONTROLS: u32 = 1 << 31;
+1178:    let has_secondary_controls = (proc_allowed_one & CPU_BASED_ACTIVATE_SECONDARY_CONTROLS) != 0;
+1203:        int_window: (proc_allowed_one & CPU_BASED_INTERRUPT_WINDOW_EXITING) != 0,
+1442:        CPU_BASED_HLT_EXITING
+1443:            | CPU_BASED_CPUID_EXITING
+1444:            | CPU_BASED_UNCOND_IO_EXITING
+1450:            | CPU_BASED_MSR_BITMAP_CTL
+1451:            | CPU_BASED_ACTIVATE_SECONDARY_CONTROLS,
+
+=== park bounds constants + armed-grace walk (linux_leg.rs) ===
+990:const W15_PARK_POLL_BOUND: u64 = 2048;
+995:const W24_DUE_GRACE_TSC: u64 = 2_400_000_000;
+999:const W24_ARMED_PARK_TSC: u64 = 24_000_000_000;
+1201:fn w15_park_service(p: &mut W15Park<'_>) {
+8678:    let mut w24_apolls = 0u64;
+10322:                            lapic.peek_due()
+10386:                                let _ = lapic.take_due();
+12550:                                w15_park_service(&mut park);
+12606:                                    if let Some(v) = park.lapic.peek_due() {
+12729:                                                let _ = park.lapic.take_due();
+12816:                                if polls >= W15_PARK_POLL_BOUND
+12817:                                    && !park.lapic.deadline_armed()
+12829:                                if park.lapic.deadline_armed() {
+12830:                                    w24_apolls += 1;
+12836:                                            .saturating_add(W24_DUE_GRACE_TSC)
+12838:                                            > W24_ARMED_PARK_TSC
+14004:    print_u64(w24_apolls);
+
+=== CMDLINE tail (tickprobe re-arm) ===
+38:use crate::boot::{ACPI_GPA, CMDLINE_GPA, GDT_GPA, KERNEL_GPA, ZPAGE_GPA};
+3756:const CMDLINE: &[u8] = b"console=ttyS0,115200 earlycon=uart,io,0x3f8,115200 nokaslr rdinit=/init rodata=off pfprobe conprobe loglevel=3 nohz=off reboot=t rngprobe tickprobe\0";
+7691:    gmap.push(CMDLINE_GPA as u64, 1, con::AUTHORED_SLOT_BASE + 1, 1);
+7903:                cmdline_gpa: CMDLINE_GPA,
+
+=== tickprobe probe + init gate + build recipe ===
+tools/linux-guest/rootfs-overlay/init:27:# loader's cmdline carries `tickprobe` -- the same gate
+tools/linux-guest/rootfs-overlay/init:34:if grep -qw tickprobe /proc/cmdline 2>/dev/null && [ -x /usr/bin/tick-probe ]; then
+tools/linux-guest/rootfs-overlay/init:35:    /usr/bin/tick-probe
+tools/linux-guest/post-build.sh:55:# the w24-guest-tick jiffies/sleep probe (src/tick-probe.c travels
+tools/linux-guest/post-build.sh:58:    -o "$TARGET_DIR/usr/bin/tick-probe" \
+tools/linux-guest/post-build.sh:59:    "$(dirname "$0")/src/tick-probe.c"
+tools/linux-guest/post-build.sh:60:echo "[LDD-POST] staged usr/bin/tick-probe (static)"
+tools/linux-guest/src/tick-probe.c:2: * carrier guest under the `tickprobe` cmdline gate, driven by
+tools/linux-guest/src/tick-probe.c:28: *   [tickprobe] begin
+tools/linux-guest/src/tick-probe.c:29: *   [tickprobe] j0=<ticks> mono=<ms>
+tools/linux-guest/src/tick-probe.c:30: *   [tickprobe] nsleep rc=<rc> dt_ms=<elapsed> j=<ticks> dj=<delta>
+tools/linux-guest/src/tick-probe.c:31: *   [tickprobe] poll rc=<rc> dt_ms=<elapsed> j=<ticks>
+tools/linux-guest/src/tick-probe.c:32: *   [tickprobe] sysinfo uptime=<sec>s
+tools/linux-guest/src/tick-probe.c:33: *   [tickprobe] done
+tools/linux-guest/src/tick-probe.c:91:    out("[tickprobe] begin\n");
+tools/linux-guest/src/tick-probe.c:95:    out("[tickprobe] j0=%lld mono=%lld\n", j0, m0);
+tools/linux-guest/src/tick-probe.c:105:    out("[tickprobe] nsleep rc=%d dt_ms=%lld j=%lld dj=%lld\n",
+tools/linux-guest/src/tick-probe.c:115:    out("[tickprobe] poll rc=%d dt_ms=%lld j=%lld dj=%lld\n",
+tools/linux-guest/src/tick-probe.c:123:            out("[tickprobe] sysinfo uptime=%lds\n", si.uptime);
+tools/linux-guest/src/tick-probe.c:125:            out("[tickprobe] sysinfo rc=-1\n");
+
+=== w23 inj trace budget (the "59 deliveries" cap) ===
+    print("\n");
+}
+
+/// W23 (irq-storm): the bounded per-inject trace -- one line per
+/// committed door vector naming its producer class, so each guest
+/// `No irq handler` print maps to an owner instead of an
+/// inference. The total budget is a cap, not per class.
+fn w23_inj_trace(logged: &mut u64, src: &str, vec: u8, at: u64) {
+    if *logged < 64 {
+        print("[vmm_smoke] w23 inj src=");
+        print(src);
+        print(" vec=0x");
+        print_hex(u64::from(vec));
+        print(" @exit=");
+        print_u64(at);
+        print("\n");
+    }
+    *logged += 1;
+}
+
+/// W23 (irq-storm): the pin-2 cadence assert spelled out with the
+
+=== US-ASCII authored bytes: non-ASCII +lines in the impl delta (excluding captured logs) ===
+kernel/tests/r01a-host/src/r_w10_guest_tick.rs: /usr/bin/python3vmm_smoke/src/boot/consumer.rs: /usr/bin/python3
