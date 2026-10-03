@@ -483,3 +483,7 @@ kernel/logs/w13-virtio-rng/**/target/
 # kernel/logs/w23-second-pass/ are the lane evidence (before-fix
 # int3 loop + post-fix door-commit runs).
 !kernel/logs/w23-second-pass/**/*.log
+
+# w23-irq-storm lane evidence dir (the instrumented before/after
+# carrier logs carrying the storm's attribution + kill evidence).
+!kernel/logs/w23-irq-storm/**/*.log

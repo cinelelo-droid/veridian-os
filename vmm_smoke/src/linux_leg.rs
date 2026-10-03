@@ -1113,6 +1113,60 @@ fn w15_tick_census(
     print("\n");
 }
 
+/// W23 (irq-storm): the bounded per-inject trace -- one line per
+/// committed door vector naming its producer class, so each guest
+/// `No irq handler` print maps to an owner instead of an
+/// inference. The total budget is a cap, not per class.
+fn w23_inj_trace(logged: &mut u64, src: &str, vec: u8, at: u64) {
+    if *logged < 64 {
+        print("[vmm_smoke] w23 inj src=");
+        print(src);
+        print(" vec=0x");
+        print_hex(u64::from(vec));
+        print(" @exit=");
+        print_u64(at);
+        print("\n");
+    }
+    *logged += 1;
+}
+
+/// W23 (irq-storm): the pin-2 cadence assert spelled out with the
+/// live RTE -- masked-edge drop vs latched level pend vs filtered
+/// delivery mode is the verdict the storm lane needs.
+fn w23_fire_trace(
+    logged: &mut u64,
+    outcome: ioapic_guest::IoOutcome,
+    rte: u64,
+    at: u64,
+) {
+    let tag = match outcome {
+        ioapic_guest::IoOutcome::Inject { .. } => "inject",
+        ioapic_guest::IoOutcome::DeliverNow { .. } => "deliver-now",
+        ioapic_guest::IoOutcome::Coalesced { .. } => "coalesced",
+        ioapic_guest::IoOutcome::MaskedDrop { .. } => "masked-drop",
+        ioapic_guest::IoOutcome::PendLatch { .. } => "pend-latch",
+        ioapic_guest::IoOutcome::UnsupportedDelivery { .. } => "bad-delivery",
+        ioapic_guest::IoOutcome::LogicalDest { .. } => "logical-dest",
+        ioapic_guest::IoOutcome::BogusVector { .. } => "bogus-vector",
+        ioapic_guest::IoOutcome::OutOfRange { .. } => "out-of-range",
+    };
+    if *logged < 16 {
+        let r = ioapic_guest::IoApic::decode_rte(2, rte);
+        print("[vmm_smoke] w23 fire pin=2 out=");
+        print(tag);
+        print(" v=0x");
+        print_hex(u64::from(r.vector));
+        print(" m=");
+        print_u64(r.masked as u64);
+        print(" l=");
+        print_u64(r.level as u64);
+        print(" @exit=");
+        print_u64(at);
+        print("\n");
+    }
+    *logged += 1;
+}
+
 // -- W11 (hpet-ioapic): trap-and-emulate MMIO service -------------
 //
 // The IO-APIC (`ioapic_guest::IOAPIC_GPA`) and HPET
@@ -6876,8 +6930,22 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w15_inj_entries = 0u64;
     // corr-w15-exception-delivery (F-W15ED-REV-4): the W9 cadence's
     // direct-inject 0x30 door the `ioapic delivered` ledger cannot
-    // see (the guest prints it `No irq handler for 0.48`).
-    let mut w15_vec30_injects = 0u64;
+    // see (the guest prints it `No irq handler for 0.48`). W23
+    // (irq-storm): the fabricating arms are removed -- the counter
+    // stays printed and must hold zero.
+    let w15_vec30_injects = 0u64;
+    // W23 (irq-storm): per-source inject attribution -- every
+    // committed `vm_inject_interrupt` counts its producer class so
+    // each `No irq handler` line maps to an owner:
+    // 0=vec30-fallback, 1=ioapic, 2=pic, 3=nmi, 4=ipi/msi,
+    // 5=lapic-due, 6=park-wake, 7=exception-reflect.
+    // `w23_inj_log`/`w23_fire_log` bound the verbatim traces;
+    // `w23_out` classes the pin-2 assert outcomes
+    // (0=accepted, 1=masked-drop, 2=pend-latch, 3=filtered).
+    let mut w23_inj_log = 0u64;
+    let mut w23_fire_log = 0u64;
+    let mut w23_src = [0u64; 8];
+    let mut w23_out = [0u64; 4];
     // Distinct crossing sites -- each slot is a unique landing RIP
     // (one LSTAR-programmed entry point is one site; a second site
     // is a second vector: int 0x80, sysenter, NMI, ...).
@@ -6974,7 +7042,8 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // 0xec lands as "Spurious LAPIC timer interrupt" because
     // lapic_clockevent.event_handler stays NULL while the LAPIC MMIO
     // model is absent). timer_interrupt → do_timer → jiffies++.
-    const W9_IRQ_VECTOR: u64 = 0x30;
+    // W23 (irq-storm): the vec30 fabricators that named the constant
+    // are removed -- the cadence still emulates the 0x30 line.
     let mut timer_dumped = false;
     // W15 (init-runs): the userspace frontier census. A low RIP is
     // only ring-3 once the kernel's own text is seen executing
@@ -8360,6 +8429,10 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                     w14_msi_inj += 1;
                                 }
                                 let _ = lapic.take_nmi();
+                                w23_src[3] += 1;
+                                w23_inj_trace(
+                                    &mut w23_inj_log, "nmi", vector, exits,
+                                );
                             } else if let Some((_, src)) = lapic.take_ipi_kind() {
                                 // W17: consume order mirrors the
                                 // pick order (ipi before due) so an
@@ -8368,6 +8441,10 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 if src == con::IpiSrc::Msi {
                                     w14_msi_inj += 1;
                                 }
+                                w23_src[4] += 1;
+                                w23_inj_trace(
+                                    &mut w23_inj_log, "ipi", vector, exits,
+                                );
                             } else if lapic.due() {
                                 let _ = lapic.take_due();
                                 // W16: a real tick delivered --
@@ -8375,6 +8452,10 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 // down (the credit, not a stamp,
                                 // is what unstarves the park).
                                 w16_tick_credit = 0;
+                                w23_src[5] += 1;
+                                w23_inj_trace(
+                                    &mut w23_inj_log, "due", vector, exits,
+                                );
                             }
                         } else {
                             // Refused door -- nothing was taken;
@@ -8449,6 +8530,10 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 // takes.
                                 let _ = ioapic.take_pending();
                                 w15_inj_in_flight = true;
+                                w23_src[1] += 1;
+                                w23_inj_trace(
+                                    &mut w23_inj_log, "io", vec, exits,
+                                );
                                 break;
                             }
                             // W13: the PIC pair's resolved INT output
@@ -8481,6 +8566,10 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                     // `while let Some((irq, vec)) = pic.take_pending()`.
                                     let _ = pic.take_pending();
                                     w15_inj_in_flight = true;
+                                    w23_src[2] += 1;
+                                    w23_inj_trace(
+                                        &mut w23_inj_log, "pic", vec, exits,
+                                    );
                                     break;
                                 }
                             }
@@ -8529,55 +8618,50 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             print_u64(exits);
                             print("\n");
                         }
-                        match ioapic.assert_line(2) {
+                        let fire_outcome = ioapic.assert_line(2);
+                        w23_fire_trace(
+                            &mut w23_fire_log,
+                            fire_outcome,
+                            ioapic.rte(2),
+                            exits,
+                        );
+                        match fire_outcome {
                             ioapic_guest::IoOutcome::Inject { .. }
                             | ioapic_guest::IoOutcome::DeliverNow { .. } => {
+                                w23_out[0] += 1;
                                 // RTE[2] gave a real vector -- the
-                                // drain above delivers it; the latched
-                                // edge is consumed now that it commits.
-                                pit2.take_irq0();
-                                w16_tick_credit = 0;
-                                // The same edge feeds the PIC's IR0
-                                // -- the twin-raise convention every
-                                // device edge follows in this leg
-                                // (uart_rx's IRQ4 pair above, the
-                                // park's src5 pin below): a guest
-                                // that never armed the IO-APIC still
-                                // gets its IRQ0 through the pair.
-                                pic.raise_line(pic::PIC_IRQ_PIT);
+                                // drain above delivers it.
                             }
-                            _ => {
-                                // W16: the masked-RTE arm --
-                                // direct-inject 0x30 rides the
-                                // same single door, so it stands
-                                // behind a still-in-flight inject
-                                // instead of silently
-                                // overwriting it.
-                                if !w15_inj_in_flight {
-                                    // corr-w16-intx-isr
-                                    // (F-W16XI-REV-1): a refused
-                                    // commit met an occupied
-                                    // staged_inject /
-                                    // pending_vector slot -- the
-                                    // latched edge stays armed
-                                    // (take_irq0 runs only
-                                    // behind the commit) and the
-                                    // collision counts in
-                                    // `w16_deferred`.
-                                    if vm_inject_interrupt(vm_cptr, W9_IRQ_VECTOR as u8)
-                                        .is_ok()
-                                    {
-                                        pit2.take_irq0();
-                                        w16_tick_credit = 0;
-                                        w15_inj_in_flight = true;
-                                        w15_vec30_injects += 1;
-                                        w16_vec30 += 1;
-                                    } else {
-                                        w16_deferred += 1;
-                                    }
-                                }
+                            // W23 (irq-storm): a masked edge drops
+                            // on the wire -- silicon never delivers
+                            // a vector for an RTE the guest left
+                            // masked. The old masked-RTE arm
+                            // fabricated `vec30` commits through the
+                            // inject door and each one printed a
+                            // `No irq handler for 0.48` guest line --
+                            // the storm this lane names. A
+                            // level+masked edge stays pended in the
+                            // ioapic IRR instead and lands on the
+                            // unmask (the model's own
+                            // write->DeliverNow path).
+                            ioapic_guest::IoOutcome::MaskedDrop { .. } => {
+                                w23_out[1] += 1
                             }
+                            ioapic_guest::IoOutcome::PendLatch { .. } => {
+                                w23_out[2] += 1
+                            }
+                            _ => w23_out[3] += 1,
                         }
+                        // The ch0 pulse went on the wire whatever
+                        // the RTE did -- consume it, retire the
+                        // period's credit, and feed the 8259 IR0
+                        // twin (the twin-raise convention every
+                        // device edge follows in this leg): a guest
+                        // probing the 8259 path still gets its IRQ0
+                        // through the pair.
+                        pit2.take_irq0();
+                        w16_tick_credit = 0;
+                        pic.raise_line(pic::PIC_IRQ_PIT);
                     }
                 }
                 match exit {
@@ -10522,21 +10606,60 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                             print_u64(polls);
                                             print("\n");
                                         }
-                                        match park.ioapic.assert_line(2) {
+                                        let fire_outcome =
+                                            park.ioapic.assert_line(2);
+                                        w23_fire_trace(
+                                            &mut w23_fire_log,
+                                            fire_outcome,
+                                            park.ioapic.rte(2),
+                                            exits,
+                                        );
+                                        let wake_outcome = match fire_outcome {
                                             ioapic_guest::IoOutcome::Inject { .. }
                                             | ioapic_guest::IoOutcome::DeliverNow { .. } => {
-                                                let _ = park.pit2.take_irq0();
-                                                *park.tick_credit = 0;
-                                                // The same edge
-                                                // feeds the PIC's
-                                                // IR0 -- the
-                                                // twin-raise
-                                                // convention.
-                                                park.pic.raise_line(pic::PIC_IRQ_PIT);
+                                                w23_out[0] += 1;
                                                 park.ioapic.peek_pending().map(|(_, v)| (v, 4))
                                             }
-                                            _ => Some((W9_IRQ_VECTOR as u8, 6)),
-                                        }
+                                            // W23 (irq-storm): the
+                                            // park twin of the
+                                            // serviced arm -- a
+                                            // masked edge drops on
+                                            // the wire and must not
+                                            // fabricate a 0x30 wake
+                                            // for a halted guest
+                                            // that never armed it
+                                            // (the `0.48` storm's
+                                            // second producer).
+                                            ioapic_guest::IoOutcome::MaskedDrop {
+                                                ..
+                                            } => {
+                                                w23_out[1] += 1;
+                                                None
+                                            }
+                                            ioapic_guest::IoOutcome::PendLatch {
+                                                ..
+                                            } => {
+                                                w23_out[2] += 1;
+                                                None
+                                            }
+                                            _ => {
+                                                w23_out[3] += 1;
+                                                None
+                                            }
+                                        };
+                                        // The ch0 pulse went on
+                                        // the wire whatever the
+                                        // RTE did -- consume it,
+                                        // retire the period's
+                                        // credit, and feed the
+                                        // 8259 IR0 twin.
+                                        let _ = park.pit2.take_irq0();
+                                        *park.tick_credit = 0;
+                                        // The same edge feeds
+                                        // the PIC's IR0 -- the
+                                        // twin-raise convention.
+                                        park.pic.raise_line(pic::PIC_IRQ_PIT);
+                                        wake_outcome
                                     } else {
                                         None
                                     }
@@ -10560,6 +10683,10 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                     // source for the next poll.
                                     if vm_inject_interrupt(vm_cptr, vec).is_ok() {
                                         w15_inj_in_flight = true;
+                                        w23_src[6] += 1;
+                                        w23_inj_trace(
+                                            &mut w23_inj_log, "wake", vec, exits,
+                                        );
                                         match src {
                                             1 => {
                                                 if park.lapic.nmi_from_msi() {
@@ -10606,19 +10733,18 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                             }
                                             _ => {
                                                 park.pit2.take_irq0();
-                                                // W16: the
+                                                // W23 (irq-storm):
+                                                // src 6 was the
                                                 // masked-RTE
-                                                // fallback's
-                                                // commit is still
-                                                // a tick-class
-                                                // delivery (the
-                                                // guest prints
-                                                // `No irq handler`
-                                                // while 0.30
-                                                // stays
-                                                // unregistered,
-                                                // but the wake
-                                                // lands).
+                                                // vec30 fallback
+                                                // -- unreachable
+                                                // since the fire
+                                                // no longer
+                                                // fabricates it;
+                                                // kept as a
+                                                // tripwire so a
+                                                // returning pick
+                                                // still accounts.
                                                 w16_vec30 += 1;
                                                 *park.tick_credit = 0;
                                             }
@@ -11109,6 +11235,10 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         let inj_ok = if inj_vec == vec8 {
                             if vm_inject_interrupt(vm_cptr, vec8).is_ok() {
                                 w15_inj_in_flight = true;
+                                w23_src[7] += 1;
+                                w23_inj_trace(
+                                    &mut w23_inj_log, "refl", vec8, exits,
+                                );
                                 if vec8 == 14 && w16_pf_exits <= 48 {
                                     print("[vmm_smoke] w16 inj v=0xe\n");
                                 }
@@ -11123,6 +11253,10 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         } else if vm_inject_interrupt(vm_cptr, inj_vec).is_ok()
                         {
                             w15_inj_in_flight = true;
+                            w23_src[7] += 1;
+                            w23_inj_trace(
+                                &mut w23_inj_log, "refl", inj_vec, exits,
+                            );
                             true
                         } else {
                             w16_deferred += 1;
@@ -11767,6 +11901,77 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w15_wake_deliveries);
     print(" credit=");
     print_u64(w16_tick_credit);
+    print("\n");
+
+    // W23 (irq-storm) census: every committed door inject by its
+    // producer class (`w23_src` index key sits with the
+    // declarations), the pin-2 assert outcome classes, the REDTBL
+    // rows the guest left unmasked, and the PIC pair's latch
+    // state. A storm line the guest printed but no class counted
+    // names a door the attribution missed -- that is the deliverable
+    // this block exists to disprove.
+    print("[vmm_smoke] w23 done: vec30=");
+    print_u64(w23_src[0]);
+    print(" io=");
+    print_u64(w23_src[1]);
+    print(" pic=");
+    print_u64(w23_src[2]);
+    print(" nmi=");
+    print_u64(w23_src[3]);
+    print(" ipi=");
+    print_u64(w23_src[4]);
+    print(" due=");
+    print_u64(w23_src[5]);
+    print(" wake=");
+    print_u64(w23_src[6]);
+    print(" refl=");
+    print_u64(w23_src[7]);
+    print(" out acc=");
+    print_u64(w23_out[0]);
+    print(" mdrop=");
+    print_u64(w23_out[1]);
+    print(" pend=");
+    print_u64(w23_out[2]);
+    print(" filt=");
+    print_u64(w23_out[3]);
+    print("\n");
+    print("[vmm_smoke] w23 rte:");
+    for pin in 0..ioapic_guest::PIN_COUNT {
+        let r = ioapic_guest::IoApic::decode_rte(pin, ioapic.rte(pin));
+        if !r.masked || r.vector != 0 {
+            print(" ");
+            print_u64(u64::from(pin));
+            print("=v0x");
+            print_hex(u64::from(r.vector));
+            if r.masked {
+                print(",m");
+            }
+            if r.level {
+                print(",l");
+            }
+        }
+    }
+    print(" pend=0x");
+    print_hex(u64::from(ioapic.pend_bits()));
+    print(" irr=0x");
+    print_hex(u64::from(ioapic.irr_bits()));
+    print("\n");
+    let (w23_icw2m, w23_icw2s) = pic.icw2_pair();
+    let (w23_lq, w23_lv) = pic.last_delivery();
+    print("[vmm_smoke] w23 pic: init=");
+    print_u64(pic.initialized() as u64);
+    print(" icw2=0x");
+    print_hex(u64::from(w23_icw2m));
+    print("/0x");
+    print_hex(u64::from(w23_icw2s));
+    print(" imr=0x");
+    print_hex(u64::from(pic.imr16()));
+    print(" spur=");
+    print_u64(pic.spurious());
+    print(" last irq=");
+    print_u64(u64::from(w23_lq));
+    print(" vec=0x");
+    print_hex(u64::from(w23_lv));
     print("\n");
 
     // W15 (syscall-delivery) census: guest-initiated low->high

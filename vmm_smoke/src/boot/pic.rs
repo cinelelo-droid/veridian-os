@@ -407,6 +407,12 @@ impl PicPair {
     pub fn imr16(&self) -> u16 {
         u16::from(self.master.imr) | (u16::from(self.slave.imr) << 8)
     }
+    /// The vector bases each unit latched in ICW2 (master, slave) --
+    /// the leg's storm census names the vector an IRn line resolves
+    /// to through `icw2 + irq` without exposing the pair's latches.
+    pub fn icw2_pair(&self) -> (u8, u8) {
+        (self.master.icw2, self.slave.icw2)
+    }
     /// Raw register reads for the leg's census prints.
     pub fn regs(&self) -> (u8, u8, u8, u8, u8, u8) {
         (
