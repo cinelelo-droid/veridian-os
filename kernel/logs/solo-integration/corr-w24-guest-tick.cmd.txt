@@ -129,9 +129,31 @@ EXPECTED-RED (integrator-owned, not chased) --
   red. Named in the paired attribution below.
 
 PAIRED ATTRIBUTION (sorted FAILED-name comm):
-  TBD -- filled by the post-commit paired run (head
-  vs detached base worktree /tmp/veridian-base-w24gt
-  @6e2183013, identical cargo invocation).
+  base  /tmp/veridian-base-w24gt @6e2183013 detached:
+    9275 passed / 568 failed / 19 ignored.
+  head  this worktree @0b9f1e090 (post-commit):
+    9279 passed / 571 failed / 19 ignored.
+  comm -23 (healed, base-red -> head-green), 4 pins:
+    r_rev_w24_guest_tick::tests::defect_m_w24gt_rev1_delivery_distance_mischaracterized
+    r_rev_w24_guest_tick::tests::defect_n_w24gt_rev2_single_rip_overstatement
+    r_rev_w24_guest_tick::tests::defect_n_w24gt_rev3_apolls_overread
+    r_rev_w24_guest_tick::tests::defect_n_w24gt_rev4_authored_emdash
+  comm -13 (new red, head-only), 7 pins -- all the
+  EXPECTED-RED classes above, integrator-owned:
+    r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+    r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+    r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+    r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+    r_rev_w21_console_open::tests::zero_unowned_production_bytes
+    r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+  red on BOTH legs (unchanged chronic set includes
+  the reviewed lane's own self-purity pin
+  r_rev_w24_guest_tick::tests::impl_scope_and_zero_rev_production_bytes,
+  red by design as named in EXPECTED-RED).
+  Own pins: 7/7 green on head (corr_rev1..4,
+  corr_defect_pins_verbatim, corr_scope_is_test_domain,
+  corr_bookkeeping).
 
 GATES:
   host suite: cd /tmp && RUST_MIN_STACK=16777216
