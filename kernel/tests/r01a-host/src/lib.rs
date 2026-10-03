@@ -12040,6 +12040,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w21_blk_write", /* Re-aim (rev-w21-blk-write): review pin mod admitted sorted */
         "r_rev_w21_console_open", /* Re-aim (rev-w21-console-open): review pin mod admitted sorted */
         "r_rev_w21_efer_door", /* Re-aim (rev-w21-efer-door): review pin mod admitted sorted */
+        "r_rev_w22_second_boot_bound", /* Re-aim (rev-w22-second-boot-bound): review pin mod admitted sorted */
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
         "r_s1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_s_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -13081,6 +13082,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w21-console-open |",   /* Re-aim (w21-console-open): this lane's ledger row admitted sorted */
         "| w21-console-open-rev |", /* Re-aim (rev-w21-console-open): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w22-second-boot-bound |", /* Re-aim (w22-second-boot-bound): this lane's ledger row admitted sorted */
+        "| w22-second-boot-bound-rev |", /* Re-aim (rev-w22-second-boot-bound): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w3-sharedframe-2mib |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         /* Re-aim (w3-sharedframe-2mib): lane ledger row admitted sorted */
         "| w3-sharedframe-dma-bind |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
@@ -19625,4 +19627,19 @@ pub mod r_w22_second_boot_bound;
 // successor_admits hatch. /* Re-aim (w22-virtio-console):
 // this lane's END decl */
 pub mod r_w22_virtio_console;
+// `r_rev_w22_second_boot_bound` -- lane rev-w22-second-boot-bound:
+// the hostile independent review of w22-second-boot-bound (impl tip
+// b36072ba1). Mechanism re-derives SOUND in all three claims;
+// REVISE 0c/0M/2m/2n on the committed carrier .cmd.txt (stale
+// run record: sha256 mismatch + fabricated terminal marker), the
+// w22_push_dead probe binding current rsp only (IST'd gates push on
+// the TSS stack; fail-open CS_AR read; error-code slot unprobed),
+// and two evidence-precision nits (4,106 is a string-count not an
+// exit-count; the row says 6 tests where 7 run). Report
+// kernel/logs/rev-w22-second-boot-bound/REVIEW-W22-SECOND-BOOT-BOUND.md;
+// sidecar kernel/logs/solo-integration/rev-w22-second-boot-bound.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w22-second-boot-bound):
+// this lane's END decl */
+pub mod r_rev_w22_second_boot_bound;
 
