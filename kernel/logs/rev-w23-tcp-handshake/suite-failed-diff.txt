@@ -1,0 +1,41 @@
+PAIRED FAILED DIFF -- base 34071fa66 (561 reds) vs HEAD rev/w23-tcp-handshake (565 reds)
+
+comm -23 (healed at head):
+(none)
+
+comm -13 (new reds at head):
+r_rev_w23_tcp_handshake::tests::defect_m_w23tcp_rev1_close_final_ack_attribution ...
+r_rev_w23_tcp_handshake::tests::defect_m_w23tcp_rev2_audit_merge24_census_admits ...
+r_rev_w23_tcp_handshake::tests::defect_n_w23tcp_rev3_endpoint_blind_arms_unnamed ...
+r_rev_w23_tcp_handshake::tests::rev_lane_bookkeeping ...
+
+CLASS A -- defect_* pins of this lane, expected-red by design
+(assert the FIXED state; a corr lane flips them green):
+  r_rev_w23_tcp_handshake::defect_m_w23tcp_rev1_close_final_ack_attribution
+  r_rev_w23_tcp_handshake::defect_m_w23tcp_rev2_audit_merge24_census_admits
+  r_rev_w23_tcp_handshake::defect_n_w23tcp_rev3_endpoint_blind_arms_unnamed
+
+CLASS B -- head-relative self-purity red of this lane
+(rev_lane_bookkeeping awaited suite-failed-diff.txt + the
+sidecar, both born in the same commit):
+  r_rev_w23_tcp_handshake::rev_lane_bookkeeping
+
+All four new reds are this lane's own pins; zero sibling pins
+broken, zero heals authored. Own pins: 9/9 green after the
+lib_rs_decl_set_complete_vs_base threshold fix (base `pub mod
+r_` decl census is 674, not 945 -- the earlier figure counted
+every `pub mod`, including non-r_ support decls) + this file.
+
+Note on the first paired run: a `cargo fmt -- <file>` slip
+reformatted the whole workspace (224 files) mid-run, tripping
+241 LoC-census pins; the drift was reverted and both runs
+re-done on the clean tree -- comm-by-names is what caught it.
+
+Pre-existing reds confirmed at BOTH base and head (surfaced
+by this review's F-2, integrator-owned):
+  r_audit_merge24::lane_bookkeeping   ("r_audit_merge24" +
+  "| audit-merge-24 |" census strings absent since heal
+  305b65309 rebuilt lib.rs from a pre-audit-merge-24
+  snapshot; the decl survives).
+  r_audit_merge24::defect_am24_2_loader_arm_unreaimed
+  r_audit_merge24::merge_unions_verified

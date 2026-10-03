@@ -505,3 +505,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # corr-w23-irq-storm lane evidence dir (paired suite FAILED
 # lists + the classification; doc-side corr, no carrier re-run).
 !kernel/logs/corr-w23-irq-storm/**/*.log
+
+# rev-w23-tcp-handshake lane evidence dir (the hostile
+# review's re-derived needle slices + source audit +
+# suite-diff).
+!kernel/logs/rev-w23-tcp-handshake/**/*.log
