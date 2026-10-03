@@ -1310,12 +1310,17 @@ enum W19Gate {
 
 /// W22 (second-boot-bound): would the exception frame's push land on
 /// a page the guest's live translation makes reachable? Event
-/// delivery writes the frame on the current stack before the
-/// handler's first instruction -- the deepest frame is 0x28 bytes
-/// (return link + error code + alignment pad) -- so probe the
-/// window `rsp-0x28..rsp`. `Miss` is confirmed not-present
-/// evidence (the delivery cannot push); `Hole` (a table page the
-/// gmap cannot read) and `Hit` stay deliverable, the same
+/// delivery writes the frame on the delivery's stack before the
+/// handler's first instruction. corr (w22-second-boot-bound,
+/// F-W22SBB-REV-2): the window this helper walks is the five-qword
+/// shared frame every delivery pushes (ss/rsp/rflags/cs/rip at
+/// rsp-8..rsp-0x28); a `code_carry` vector pushes one slot deeper
+/// -- the error code at rsp-0x30 -- covered separately by
+/// `w22_push_dead_code`, and the push site itself is the caller's
+/// `w22_push_rsp` verdict (the current rsp only while the gate's
+/// IST field is zero). `Miss` is confirmed not-present evidence
+/// (the delivery cannot push); `Hole` (a table page the gmap
+/// cannot read) and `Hit` stay deliverable, the same
 /// inconclusive-means-OK policy `w19_gate_state` uses.
 fn w22_push_dead(gmap: &GpaMap, cr0: u64, cr3: u64, cr4: u64, efer: u64, rsp: u64) -> bool {
     for i in 1..=5u64 {
@@ -1327,6 +1332,76 @@ fn w22_push_dead(gmap: &GpaMap, cr0: u64, cr3: u64, cr4: u64, efer: u64, rsp: u6
         }
     }
     false
+}
+
+/// W22 (corr F-W22SBB-REV-2): the one slot a `code_carry` vector
+/// pushes below the shared frame -- the error code lands at
+/// rsp-0x30, one qword under the five-slot window. #GP, the
+/// vector this probe was built for, is in that class.
+fn w22_push_dead_code(gmap: &GpaMap, cr0: u64, cr3: u64, cr4: u64, efer: u64, rsp: u64) -> bool {
+    matches!(
+        w19_walk3(gmap, cr0, cr3, cr4, efer, rsp.wrapping_sub(0x30)),
+        W19Walk::Miss
+    )
+}
+
+/// W22 (corr F-W22SBB-REV-2): the stack pointer the reflected
+/// delivery pushes on. A CPL0 delivery uses the current rsp only
+/// while vec's IDT gate carries IST=0; an IST'd gate -- Linux
+/// gates #DF on IST -- switches the push to the TSS's istN stack
+/// top, resolved like every other cascade lookup: TR base/limit
+/// from the vcpu sreg image, the gate's IST field from IDT[vec]'s
+/// first qword (bits 34:32), then the istN entry at
+/// `tr_base + 0x24 + (ist-1)*8` through the guest's live
+/// translation. `None` means the push site could not be resolved
+/// (the gate sits past IDTR.limit, gate or TSS bytes unreadable,
+/// the gate not present, or the istN entry beyond the TSS): no
+/// honest site to bind, so the caller keeps the plain reflect --
+/// the cascade's inconclusive-means-OK polarity.
+fn w22_push_rsp(
+    gmap: &GpaMap,
+    vcpu_cptr: u64,
+    cr0: u64,
+    cr3: u64,
+    cr4: u64,
+    efer: u64,
+    idt_base: u64,
+    idt_limit: u64,
+    vec: u8,
+    rsp: u64,
+) -> Option<u64> {
+    // A 16-byte LMA gate; the IST field sits at bits 34:32.
+    let off = u64::from(vec) * 16;
+    if off + 15 > idt_limit {
+        return None;
+    }
+    let W19Walk::Hit(gpa) = w19_walk3(gmap, cr0, cr3, cr4, efer, idt_base + off) else {
+        return None;
+    };
+    let Some(lo) = gmap.read_u64(gpa) else {
+        return None;
+    };
+    if lo & (1 << 47) == 0 {
+        // Not-present: the delivery faults on the gate read
+        // itself, before any push -- the site is moot.
+        return None;
+    }
+    let ist = (lo >> 32) & 0x7;
+    if ist == 0 {
+        return Some(rsp);
+    }
+    let tr_base = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_TR_BASE).ok()?;
+    let tr_limit = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_TR_LIMIT).ok()?;
+    // TSS64 istN entries live at 0x24 + (ist-1)*8 (ist1..ist7 ->
+    // 0x24..0x54); an entry beyond the TSS is an unresolved site.
+    let ist_off = 0x24 + (ist - 1) * 8;
+    if ist_off + 7 > tr_limit {
+        return None;
+    }
+    match w19_walk3(gmap, cr0, cr3, cr4, efer, tr_base + ist_off) {
+        W19Walk::Hit(gpa) => gmap.read_u64(gpa),
+        _ => None,
+    }
 }
 
 /// W19: where hardware reads IDT[`vec`] under the guest's live
@@ -1475,25 +1550,34 @@ fn w19_deliver_verdict(
     if efer & 0x400 != 0 {
         // W22 (second-boot-bound): the unconditional reflect is
         // only honest while the exception-frame push window is
-        // live. A CPL0 exception's delivery pushes on the current
-        // stack before the handler's first instruction; a dead
-        // push window aborts the delivery outright and the CPU
-        // escalates the aborted event to #DF, whose own push
-        // faults on the same dead window -- the hardware triple
-        // fault. The unconditional path never probed the push, so
-        // a dead-stack LMA delivery bounced at the same RIP
-        // forever (the 4096-exit rip=0x9a039 loop the reboot
-        // trampoline's `wrmsr efer,0` #GP produced under the
-        // trampoline pgd). Ring-3 deliveries switch to the TSS
-        // stack -- the current rsp is not the push site -- so the
-        // probe only binds CPL0. `Miss` is the confirmed
-        // not-present evidence; a `Hole` walk stays inconclusive
-        // and keeps the reflect, matching the cascade's policy.
+        // live -- a dead push aborts the delivery, the CPU
+        // escalates to #DF, whose own push faults on the same
+        // window (the 4096-exit rip=0x9a039 loop the reboot
+        // trampoline's `wrmsr efer,0` #GP produced). corr
+        // (w22-second-boot-bound, F-W22SBB-REV-2): the probe
+        // binds CPL0 (ring-3 pushes switch to the TSS stack)
+        // AND the resolved push site -- `w22_push_rsp` returns
+        // the current rsp only while the gate's IST field is
+        // zero (an IST'd gate pushes on the TSS's istN stack);
+        // a failed CS_AR read fails closed instead of arming;
+        // `w22_push_dead_code` covers the code_carry frame's
+        // sixth slot at rsp-0x30. `Miss` is the confirmed
+        // not-present evidence; a `Hole` walk stays
+        // inconclusive and keeps the reflect.
         if let Ok(rsp) = vcpu_reg_read(vcpu_cptr, VCPU_REG_RSP) {
             let cpl0 = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CS_AR)
                 .map(|ar| (ar >> 5) & 3 == 0)
-                .unwrap_or(true);
+                .unwrap_or(false);
+            let Some(rsp) = w22_push_rsp(
+                gmap, vcpu_cptr, cr0, cr3, cr4, efer, idt_base,
+                idt_limit, vec, rsp,
+            ) else {
+                return W19Dlvry::Inject(vec);
+            };
             if cpl0 && w22_push_dead(gmap, cr0, cr3, cr4, efer, rsp) {
+                return W19Dlvry::Triple;
+            }
+            if cpl0 && w19_code_carrying(vec) && w22_push_dead_code(gmap, cr0, cr3, cr4, efer, rsp) {
                 return W19Dlvry::Triple;
             }
         }

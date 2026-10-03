@@ -19,7 +19,7 @@ committed w21 carrier log's verbatim census
 [vmm_smoke] w22 page0 dirty=0b head=0xfc:0xfa:0x8d:0xa6:...     (:122386)
 [vmm_smoke] w19sb ram wiped=61488p                              (:122387)
 [vmm_smoke] w19sb member restored=2560p                         (:122387)
-[HYP] VM-exit reason=0x0 qual=0x0 rip=0x100264 -> stop   (:122474..143060, 4,106x)
+[HYP] VM-exit reason=0x0 qual=0x0 rip=0x100264 -> stop   (:122474..143060, 4,097x)
 [vmm_smoke] w19sb probe rip=0x100264 rsp=0x3a0eff0
            ripb@0x100264=0x480xcb0x490x890xf70xe8...             (:122476)
 [vmm_smoke] w19sb gdt@0x1da6010>0x1da6010=0x00x0...   (all-zero)  (:122486)
