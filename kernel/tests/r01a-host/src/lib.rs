@@ -11668,6 +11668,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w19_rng_bind", /* Re-aim (corr-w19-rng-bind): corr pin mod admitted sorted */
         "r_corr_w19_second_boot", /* Re-aim (corr-w19-second-boot): corr pin mod admitted sorted */
         "r_corr_w20_net_traffic", /* Re-aim (corr-w20-net-traffic): corr pin mod admitted sorted */
+        "r_corr_w20_shell_interact", /* Re-aim (corr-w20-shell-interact): corr pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
         "r_corr_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): corr pin mod admitted sorted */
@@ -12571,6 +12572,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w19-rng-bind |", /* Re-aim (corr-w19-rng-bind): corr ledger row admitted sorted */
         "| corr-w19-second-boot |", /* Re-aim (corr-w19-second-boot): corr ledger row admitted sorted */
         "| corr-w20-net-traffic |", /* Re-aim (corr-w20-net-traffic): corr ledger row admitted sorted */
+        "| corr-w20-shell-interact |", /* Re-aim (corr-w20-shell-interact): corr ledger row admitted sorted */
         "| corr-w2-choreo-pool-headroom |", /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */ /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */
         "| corr-w2-i3b-kvm-intel |", /* Re-aim (corr-w2-i3b-kvm-intel): corr ledger row admitted sorted */
         // Re-aim (corr-w2-sharedframe-d1): this lane's ledger row admitted sorted.
@@ -19154,3 +19156,32 @@ pub mod r_w20_pdptr_shadow;
 // sidecar kernel/logs/solo-integration/rev-w20-shell-
 // interact.cmd.txt. /* Re-aim (rev-w20-shell-interact):
 pub mod r_rev_w20_shell_interact;
+
+// `r_corr_w20_shell_interact` -- lane corr-w20-shell-interact:
+// the corrective leg closing all five findings of
+// rev-w20-shell-interact (REVIEW-W20-SHELL-INTERACT.md, REVISE
+// 0c/0M/2m/3n). Doc-side corr only -- every closure lands on
+// the shell-interact lane's own report machinery (impl doc +
+// impl sidecar); zero kernel/src/shared/vmm_smoke/init/tools
+// bytes. The doc names the uwr tracer's two bounds (the
+// `off != 0` gate hiding DLAB-steered DLL writes + the
+// saturated 48-entry cap) and anchors zero-engagement on the
+// measured `armed=0`/`scq=0`/`urd` fields (F-W20SI-REV-1);
+// /dev/kmsg is re-ranked loglevel-filtered under `loglevel=3`,
+// the real discriminator being /dev/console + /dev/ttyS0
+// silence with armed=0 (F-W20SI-REV-2); the run-3 exits are
+// re-cited to committed 6398/6482 and the run-2 rngprobe claim
+// is marked uncommitted with w19's committed pfprobe @247798
+// named (F-W20SI-REV-3); the sidecar's +7 gained set is
+// labeled branch-head-accurate with the merged-tip literal +5
+// (F-W20SI-REV-4); and the citation cluster is tightened to
+// the committed lines (vec=0xe@45498 / v=0xe@45518,
+// post-`pfprobe continued` THR, guest bytes, rtc_seconds as
+// run total) (F-W20SI-REV-5). Pin file
+// kernel/tests/r01a-host/src/r_corr_w20_shell_interact.rs;
+// corr doc docs/tracku/CORR_W20_SHELL_INTERACT.md; sidecar
+// kernel/logs/solo-integration/corr-w20-shell-interact.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w20-shell-interact):
+// this lane's END decl */
+pub mod r_corr_w20_shell_interact;

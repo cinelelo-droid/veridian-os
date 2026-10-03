@@ -386,3 +386,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # w20-pdptr-shadow lane evidence dir (probe divergence census +
 # fixed carrier run with the entry-check verdict).
 !kernel/logs/w20-pdptr-shadow/**/*.log
+# corr-w20-shell-interact lane evidence dir (doc-side corr; no
+# carrier re-run is owed -- all five findings are narration
+# defects on the lane's own doc/sidecar, the committed canonical
+# log stays the runtime evidence).
+!kernel/logs/corr-w20-shell-interact/**/*.log

@@ -1,0 +1,108 @@
+TIMESTAMP: 2026-10-03 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os
+           (lane head branched off origin/wave1/integration
+           tip carrying the rev-w20-shell-interact merge
+           7e345cc36)
+BASE:      wave1/integration
+BRANCH:    corr/w20-shell-interact (lane corr-w20-shell-interact)
+COMMITS:   (see git log wave1/integration..HEAD)
+PR:        base wave1/integration, title
+           `corr-w20-shell-interact: x5`
+VERDICT:   all five defect pins green via doc-side
+           corrections only -- narration fixes on the
+           shell-interact lane's own report machinery (the
+           impl doc docs/tracku/W20_SHELL_INTERACT.md and the
+           impl sidecar
+           kernel/logs/solo-integration/w20-shell-interact.cmd.txt).
+           Zero edits to the review pin file or the review
+           doc's findings (append-only corrective addendum);
+           zero kernel/src + shared + vmm_smoke + init +
+           tools bytes -- F1 closes on the doc naming the
+           tracer's real bounds, the gate itself is
+           untouched. No corrective carrier re-run is owed
+           (all five findings are narration defects; the
+           committed canonical log stays byte-identical under
+           the frozen pins).
+
+SCOPE:     docs/tracku/W20_SHELL_INTERACT.md (F-W20SI-REV-1
+           tracer-bounds narration + measured anchors;
+           F-W20SI-REV-2 kmsg re-rank; F-W20SI-REV-3
+           committed exits 6398/6482 + uncommitted run-2
+           mark; F-W20SI-REV-5 vec=/v= cite, guest bytes, rtc
+           scope) +
+           kernel/logs/solo-integration/w20-shell-interact.cmd.txt
+           (F-W20SI-REV-3 uncommitted run-2 marks + w19
+           pfprobe @247798; F-W20SI-REV-4 branch-head label +
+           tip-literal +5; F-W20SI-REV-5 post-`pfprobe
+           continued` THR scope).
+           Lane files: corr pin file
+           kernel/tests/r01a-host/src/r_corr_w20_shell_interact.rs,
+           lib.rs x3 admits, TRACK-U END row, .gitignore
+           negation, docs/tracku/CORR_W20_SHELL_INTERACT.md,
+           review-doc corrective addendum, this sidecar.
+
+FINDINGS CLOSED:
+  F-W20SI-REV-1 (m): CLOSED -- the doc names the `w20 uwr`
+    tracer's two bounds verbatim (`off != 0` gate: the
+    DLAB-steered DLL divisor class invisible; 48-entry cap:
+    `ier=48` saturated) and names the post-5568 port traffic
+    that continued via pfprobe markers (47950..56187). The
+    three overclaimed phrases are gone; zero-engagement
+    anchors on measured `armed=0` + `scq=0 script=0/52` +
+    `urd`. corr_rev1 re-parses the gate out of linux_leg.rs,
+    re-counts the committed log (zero off=0 lines, 48
+    traced), and re-derives the pfprobe markers past the
+    last traced write.
+  F-W20SI-REV-2 (m): CLOSED -- the doc re-ranks the sinks:
+    /dev/console + /dev/ttyS0 silence taken with `armed=0`
+    is the discriminating datum; /dev/kmsg is marked
+    no-signal under `loglevel=3` (plain-text devkmsg write
+    lands at default_message_loglevel 4, console-filtered
+    even on a healthy binding). corr_rev2 re-derives the
+    `loglevel=3` CMDLINE token and the init script's
+    plain-text `> /dev/kmsg` echo.
+  F-W20SI-REV-3 (n): CLOSED -- the doc cites the committed
+    values (`w18 new nr=59` @exit=6398 line 46245; `w18 new
+    nr=1` dx=0x3c @exit=6482 line 46672); the rngprobe
+    "run 2" claim is marked uncommitted in doc + sidecar,
+    each naming the committed w19 run's `pfprobe begin` at
+    line 247798. corr_rev3 re-parses all four committed
+    lines.
+  F-W20SI-REV-4 (n): CLOSED -- the sidecar labels the +7
+    gained set branch-head-accurate in both places it
+    appears (GATES + EXPECTED-RED header) and names the
+    merged-tip literal set +5. corr_rev4 re-derives the two
+    named w16 pins head-relative off their own
+    merge-base-HEAD code.
+  F-W20SI-REV-5 (n): CLOSED -- each cite tightened to the
+    committed lines: doc reads `vec=0xe` at 45498 (the
+    `v=0xe ... cpl=3` format starts 45518); sidecar reads
+    "zero THR emission after `pfprobe continued`"; doc
+    reads "1713 guest bytes" (~200 raw-ioperm pfprobe
+    bytes); rtc wording scoped to `rtc_seconds=203` the
+    whole-run census total. corr_rev5 re-reads all cited
+    lines off the committed log.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  Integrator-owned drift (census-literal/TRACK-U row-count
+  on the +1 END row and +1 MODS/ROWS/decl; last-row/last-mod
+  asserts covered by successor_admits where the hatch
+  reaches; any head-relative self-purity pin asserting zero
+  docs/tracku bytes for a frozen sibling lane's head trips
+  on this lane's mandated doc machinery -- classified, not
+  chased).
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm):
+  PENDING -- filled after the paired base/head serial run
+  lands (base = clean worktree of origin/wave1/integration
+  @7e345cc36; head = committed corr/w20-shell-interact tip).
+
+GATES
+  * serial suite r01a-host (paired, clean trees) -- pending.
+  * `bash tools/check-abi-freeze.sh` -- pending.
+  * rustfmt -- own file only (r_corr_w20_shell_interact.rs
+    formatted + clean; lib.rs never formatted).
+  * US-ASCII -- all lane files clean (zero non-ASCII in
+    added lines).
+  * cargo check -p vmm_smoke -- skipped: zero vmm_smoke
+    bytes on this lane (doc-side only).
