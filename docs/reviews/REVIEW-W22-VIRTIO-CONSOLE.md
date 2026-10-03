@@ -161,3 +161,23 @@ stop claiming the served device is the transitional id.
   `kernel/tests/r01a-host/src/r_rev_w22_virtio_console.rs`.
 - Review sidecar:
   `kernel/logs/solo-integration/rev-w22-virtio-console.cmd.txt`.
+
+## Corrective addendum (corr-w22-virtio-console)
+
+The corrective lane `corr/w22-virtio-console` (branched off
+`origin/wave1/integration` tip `9de1617fd`, which is this
+review's merge) lands the fix each defect pin names -- all
+three `defect_*_w22vc_rev*` pins assert the correct state and
+flip green with zero edits to this file's findings or the
+review pin file.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W22VC-REV-1 | CLOSED | the canonical log is re-emitted on tip `9de1617fd` -- both `w22con done:` census lines carry ` st=` (sha256 `7a0abce9d464...`, 252,615 lines) with the exchange counters byte-identical; the run reproduced the full mechanism (terminal marker observed, 0 misses, clean teardown) so the w21 stall did not recur here |
+| F-W22VC-REV-2 | CLOSED | the TRACK-U impl row's pin cell names the live count "; 10 tests)" (was "; 6 tests)"), re-derived by the corr pin from `r_w22_virtio_console.rs` |
+| F-W22VC-REV-3 | CLOSED | no lane surface pairs "transitional" with `0x1003` -- every mislabeled surface (lane doc, TRACK-U impl row, impl pin header + needle, lib.rs END decl comment, and this review row's quoted citation) now names the modern pci id `0x1043` the model serves (enumerate `v=0x10431af4`); the verbatim wrong id remains only in this doc's findings, where the citation belongs |
+
+Defect pins: `defect_m_w22vc_rev1_log_census_shape_stale`,
+`defect_n_w22vc_rev2_tracku_test_count`,
+`defect_n_w22vc_rev3_transitional_id_mislabel` -- green on the
+corr tree via the artifact fixes above.

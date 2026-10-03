@@ -1,8 +1,8 @@
 # w22-virtio-console -- a second virtio device class end-to-end
 
 Successor lane dispatched on `feat/w22-virtio-console` off
-`wave1/integration`. Goal: virtio-console (virtio 1.x legacy,
-device id 3 / transitional pci id `0x1003`) working end-to-end in
+`wave1/integration`. Goal: virtio-console (virtio 1.x, device
+id 3, modern pci id `0x1043`) working end-to-end in
 the guest -- probe PCI fn `00:05.0`, negotiate
 FEATURES_OK+DRIVER_OK, open `/dev/hvc0`, and run a real byte
 exchange to a named host-side sink. The lane exercises the
@@ -66,7 +66,7 @@ dev/ttyS0, dev/hvc0):
 Canonical log:
 `kernel/logs/w22-virtio-console/carrier-release.host-smp1-m768.log`
 (release build, `--cpu host --smp 1 --memory 768`; command
-verbatim in the sidecar). 252,531 lines, clean teardown via
+verbatim in the sidecar). 252,615 lines, clean teardown via
 `SYS_PROCESS_EXIT`.
 
 **Outcome: the bound is MET on this host -- no wedge.** The w21
@@ -101,7 +101,7 @@ Verbatim landmarks, in order:
 8. `w14 con done: ... en=1 vec=0x0,0x1,0x2 vprog=3 tblwr=15` --
    MSI-X enabled with three vectors programmed -- the new device
    class's interrupt plumbing exercised.
-9. Closing `w22con done: present=1 bell=2 txk=1 rxk=1 txc=28
+9. Closing `w22con done: present=1 st=15 bell=2 txk=1 rxk=1 txc=28
    txb=54 rxc=1 rxb=26 used=29 rxst=26 rxpend=0 lines=2 serr=0
    nrst=0` -- both doorbells, both directions counted, the
    staging FIFO fully drained, zero service errors, NEEDS_RESET
