@@ -11553,6 +11553,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_merge18", /* Re-aim (audit-merge-18): this lane's pin mod admitted sorted */
         "r_audit_merge19", /* Re-aim (audit-merge-19): this lane's pin mod admitted sorted */
         "r_audit_merge20", /* Re-aim (audit-merge-20): this lane's pin mod admitted sorted */
+        "r_audit_merge21", /* Re-aim (audit-merge-21): this lane's pin mod admitted sorted */
         "r_audit_pmint", /* Re-aim (audit-pm-internals): this lane's mod admitted sorted */
         "r_audit_registry2", /* Re-aim (audit-registry-2): this lane's mod admitted sorted */
         "r_audit_shellsurf", /* Re-aim (audit-shell-surface): this lane's mod admitted sorted */
@@ -12466,6 +12467,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-merge-18 |", /* Re-aim (audit-merge-18): this lane's ledger row admitted sorted */
         "| audit-merge-19 |", /* Re-aim (audit-merge-19): this lane's ledger row admitted sorted */
         "| audit-merge-20 |", /* Re-aim (audit-merge-20): this lane's ledger row admitted sorted */
+        "| audit-merge-21 |", /* Re-aim (audit-merge-21): this lane's ledger row admitted sorted */
         "| audit-mm-1 |",
         "| audit-pci-1 |",
         "| audit-pm-internals |", /* Re-aim (audit-pm-internals): this lane's ledger row admitted sorted */
@@ -13312,7 +13314,7 @@ pub fn expected_count(path: &str) -> usize {
         // gained the deliver_bootcheck_choreo sweep call (+5).
         // Re-aim (wave-a-c6): the closing sweep — every init/src cell at
         // final truth (Wave A terminal shape, measured at the c6 base).
-        "init/src/loader.rs" => 4_949  /* Re-aim (fuse-w15-blk-mount): +17 loader -- w15-exception-delivery stage_span provenance unioned in without a cell re-aim; live recount 4_949 at fused tip */ /* Re-aim (merge-w14-console-echo-x2): +12 loader -- init-runs stage_span provenance union (live recount 4_932) */ /* Re-aim (merge-w15-halt-wake fuse): +5 loader -- w15-halt-wake stage_span provenance block unioned over the x2 chain (limit 3989 theirs, union demand 90 <= band 101) */ /* Re-aim (w14-console-echo, 2): +6 loader -- stage_span 3977 -> 3978 (agent.ld-linked union ELF re-measured demand 90 = 81 PT_LOAD + 8 stack + DDENV; the earlier 89/3977 read a stale pre-fuse target/vmm_smoke.elf) */ /* Re-aim (w14-console-echo): +7 loader -- stage_span provenance block fused over the blk-e2e union (demand re-measured 89, band holds 3888..3977) */ /* Re-aim (merge-corr-w14-virtio-blk-e2e): +6 loader -- stage_span 3976 -> 3977 (fused-union ELF re-measured demand 89 = 80 PT_LOAD + 8 stack + DDENV) + merge re-aim provenance */ /* Re-aim (merge-corr-w14-virtio-blk-e2e union): live recount at fused tip -- both re-aim provenance blocks kept (msix +6, blk-e2e +5 over 4_893) */ /* Re-aim (w14-virtio-msix): +6 loader -- stage_span 3975 -> 3976 + demand-88 provenance at lane tip */ /* Re-aim (corr-w14-virtio-blk-e2e): +5 loader -- stage_span limit 3975 -> 3976 (union ELF re-measured demand 88 = 79 PT_LOAD + 8 stack + DDENV) + re-aim provenance comment */ /* Re-aim (w14-userfault-thread7): +19 loader -- domain_stack_pages helper + vmm 8-page arm + stage_span 3975 live recount at lane tip */ /* Re-aim (merge-corr-w13-virtio-rng union): F-AM12-1 dup arm healed -- merged provenance, live recount 4_874 */ /* Re-aim (w13-virtio-rng): +5 loader -- rng staged-slot provenance comment at fused tip */ /* Re-aim (merge-w13-guest-oom union 2): live recount at fused tip -- 4_874 */ /* Re-aim (rev-w13-uart16550-rx fuse): live recount at fused tip — uart16550+self-ipi union 4,860 (theirs' 4_751 cell ran 100 behind live 4,851; re-derived) */ /* Re-aim (merge-w13-guest-oom union): 4_760 -> 4_861 */ /* Re-aim (w13-guest-oom): +9 loader live recount at lane tip */ /* Re-aim (w13-guest-oom): +10 loader -- grant band 208/24 -> 512/72, stage_span 3964 -> 3967 */ /* Re-aim (sweep-w13): +6 loader — w10-guest-tick DRIVER_DOMAINS pic spec entries at fused tip */ /* Re-aim (merge-sweep-w12): +8 loader — w12 virtio-net staged-slot provenance at fused tip */, /* Re-aim (merge-corr-w11-virtio-blk): +3 loader — vblk staged-slot provenance */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 — hpet/ioapic/insn staged-slot provenance comment */ /* Re-aim (w9-native-halt-console): 4,725 -> 4,731 (+6 — stage_span 3952->3954 + provenance comments for the w9 census growth) */ /* Re-aim (corr-w4-bzimage-consumer): 4,721 -> 4,725 (+4 — F-W4BZ-REV-2 setup_sects 0->4 normalization in stage_domain_payload) */ /* Re-aim (w4-bzimage-consumer): +461 — payload-window staging machinery + spec fields + stage_span re-aim (+458 at first aim, +3 final trim) */ /* Re-aim (corr-w2-choreo-pool-headroom): scoped verbs + gate fns */ /* Re-aim (pm-register): +9 — grant_untyped bootstrap untyped re-derived to R|W|G + provenance comment */ // Re-aim (least-privilege): +19 — ten ALL-mint narrowings + Re-aim provenance comments // Re-aim (door-8-r1): +14 — sync mints ALL→RW + n-DOOR-8-2 comment // Re-aim (slot-498): +11 — doorbell 498→499 + FATAL arms + provenance comment // Re-aim (merge pm-domain): spawn machinery moved to pm_loader.rs
+        "init/src/loader.rs" => 4_984  /* Re-aim (audit-merge-21): 4_949 -> 4_984 -- live recount at audited tip; four window lanes unioned loader doc/provenance growth without a cell re-aim (corr-w19-reset-trampoline +6 at abca8763c, w19-reset-stack-underrun +13 at 47bdffd4e, w19-second-boot +10 at f6dcccba1, w19-rng-bind +6 at 8c47187e5) */ /* Re-aim (fuse-w15-blk-mount): +17 loader -- w15-exception-delivery stage_span provenance unioned in without a cell re-aim; live recount 4_949 at fused tip */ /* Re-aim (merge-w14-console-echo-x2): +12 loader -- init-runs stage_span provenance union (live recount 4_932) */ /* Re-aim (merge-w15-halt-wake fuse): +5 loader -- w15-halt-wake stage_span provenance block unioned over the x2 chain (limit 3989 theirs, union demand 90 <= band 101) */ /* Re-aim (w14-console-echo, 2): +6 loader -- stage_span 3977 -> 3978 (agent.ld-linked union ELF re-measured demand 90 = 81 PT_LOAD + 8 stack + DDENV; the earlier 89/3977 read a stale pre-fuse target/vmm_smoke.elf) */ /* Re-aim (w14-console-echo): +7 loader -- stage_span provenance block fused over the blk-e2e union (demand re-measured 89, band holds 3888..3977) */ /* Re-aim (merge-corr-w14-virtio-blk-e2e): +6 loader -- stage_span 3976 -> 3977 (fused-union ELF re-measured demand 89 = 80 PT_LOAD + 8 stack + DDENV) + merge re-aim provenance */ /* Re-aim (merge-corr-w14-virtio-blk-e2e union): live recount at fused tip -- both re-aim provenance blocks kept (msix +6, blk-e2e +5 over 4_893) */ /* Re-aim (w14-virtio-msix): +6 loader -- stage_span 3975 -> 3976 + demand-88 provenance at lane tip */ /* Re-aim (corr-w14-virtio-blk-e2e): +5 loader -- stage_span limit 3975 -> 3976 (union ELF re-measured demand 88 = 79 PT_LOAD + 8 stack + DDENV) + re-aim provenance comment */ /* Re-aim (w14-userfault-thread7): +19 loader -- domain_stack_pages helper + vmm 8-page arm + stage_span 3975 live recount at lane tip */ /* Re-aim (merge-corr-w13-virtio-rng union): F-AM12-1 dup arm healed -- merged provenance, live recount 4_874 */ /* Re-aim (w13-virtio-rng): +5 loader -- rng staged-slot provenance comment at fused tip */ /* Re-aim (merge-w13-guest-oom union 2): live recount at fused tip -- 4_874 */ /* Re-aim (rev-w13-uart16550-rx fuse): live recount at fused tip — uart16550+self-ipi union 4,860 (theirs' 4_751 cell ran 100 behind live 4,851; re-derived) */ /* Re-aim (merge-w13-guest-oom union): 4_760 -> 4_861 */ /* Re-aim (w13-guest-oom): +9 loader live recount at lane tip */ /* Re-aim (w13-guest-oom): +10 loader -- grant band 208/24 -> 512/72, stage_span 3964 -> 3967 */ /* Re-aim (sweep-w13): +6 loader — w10-guest-tick DRIVER_DOMAINS pic spec entries at fused tip */ /* Re-aim (merge-sweep-w12): +8 loader — w12 virtio-net staged-slot provenance at fused tip */, /* Re-aim (merge-corr-w11-virtio-blk): +3 loader — vblk staged-slot provenance */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 — hpet/ioapic/insn staged-slot provenance comment */ /* Re-aim (w9-native-halt-console): 4,725 -> 4,731 (+6 — stage_span 3952->3954 + provenance comments for the w9 census growth) */ /* Re-aim (corr-w4-bzimage-consumer): 4,721 -> 4,725 (+4 — F-W4BZ-REV-2 setup_sects 0->4 normalization in stage_domain_payload) */ /* Re-aim (w4-bzimage-consumer): +461 — payload-window staging machinery + spec fields + stage_span re-aim (+458 at first aim, +3 final trim) */ /* Re-aim (corr-w2-choreo-pool-headroom): scoped verbs + gate fns */ /* Re-aim (pm-register): +9 — grant_untyped bootstrap untyped re-derived to R|W|G + provenance comment */ // Re-aim (least-privilege): +19 — ten ALL-mint narrowings + Re-aim provenance comments // Re-aim (door-8-r1): +14 — sync mints ALL→RW + n-DOOR-8-2 comment // Re-aim (slot-498): +11 — doorbell 498→499 + FATAL arms + provenance comment // Re-aim (merge pm-domain): spawn machinery moved to pm_loader.rs
 
         "init/src/loader/claim_span.rs" => 191,
         "init/src/pm_delegation.rs" => 784, /* Re-aim (sweep-w16-census): live recount 783 -> 784 at merged tip */ // Re-aim (w4-bzimage-consumer): +2 — spec payload/untyped_grants fields // Re-aim (r3-nits): +2 — R-PFD-R3-2 global first-crossing doc line // Re-aim (pm-failure-domain-r3): +40 — R-PFD-R2-1 presence-proven permanent verdict (SYS_TCB_FAULT_GET_SNAPSHOT oracle replaces the two-pass/one-yield confirm) + R-PFD-R2-2 all refusal prints under budget // Re-aim (pm-failure-domain-r2): +132 — R-PFD-R1-1 refusal classification (PM_PROBE_TCB_SLOT arm + two-pass permanent class) + bounded class-carrying prints // Re-aim (pm-failure-domain-r1): +39 — R-PFD-1 retry-per-yield delete + PM_DELETED handled latch + doc block nits // Re-aim (pm-failure-domain): +143 — PM_TID record + watch_pm/notify_pm_exit watch machinery // Re-aim (pm-domain): delegation-pack builder // Re-aim (pm-domain-r1-corr): +18 — loud pack-build failure + WRITE|GRANT sentinel mint + doc fixes
@@ -18540,15 +18542,15 @@ pub mod r_rev_w18_syscall_census; /* heal (audit-20): separator union-dropped at
 // successor_admits hatch. /* Re-aim (audit-merge-19):
 // this lane's END decl */
 pub mod r_audit_merge19; /* heal (audit-20): Decl-at-END comment pair + separator union-dropped at 54bb5e0fd */
+// heal (merge-w19-net-traffic): duplicate bare decl of
+// r_audit_merge19 removed -- union kept both the audit-healed
+// decl above and this lane-side copy without its comment pair.
 // heal (rev-w19-vm-reset-op): duplicate `r_rev_w17_userspace_bind` END decl removed -- union at 54bb5e0fd kept both the audit-healed decl above and this lane-side copy
 /* heal (rev-w19-reset-trampoline): duplicate bare decl of
 r_rev_w17_userspace_bind removed -- pre-existing merge-union
 orphan (the heal-marked decl at ~18415 is authoritative);
 E0428 broke the host suite at the 6298e8648.. tips. */
 
-// heal (merge-w19-net-traffic): duplicate bare decl of
-// r_audit_merge19 removed -- union kept both the audit-healed
-// decl above and this lane-side copy without its comment pair.
 // w19-vm-reset-op -- SYS_VM_RESET (row 93): the F-DA-6
 // closure lane. The frozen-ABI amendment adds the kernel
 // reset transaction the ext-reset-correctness proof's
@@ -18667,9 +18669,12 @@ pub mod r_rev_w19_vm_reset_op;
 // (4-byte IVT vs the modeled 8-byte gates). Review doc
 // kernel/logs/rev-w19-reset-trampoline/REVIEW-W19-RESET-TRAMPOLINE.md;
 // pin file kernel/tests/r01a-host/src/r_rev_w19_reset_trampoline.rs;
+// sidecar
 // kernel/logs/solo-integration/rev-w19-reset-trampoline.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* Re-aim (rev-w19-reset-trampoline):
-pub mod r_rev_w19_reset_trampoline;
+// this lane's END decl */
+pub mod r_rev_w19_reset_trampoline; /* heal (audit-21): sidecar + Decl-at-END pair union-dropped at 64bcf1513 */
 // `r_corr_w19_vm_reset_op` -- lane corr-w19-vm-reset-op:
 // the corrective lane closing all four findings of
 // rev-w19-vm-reset-op (verdict REVISE 0c/0M/2m/1n + one
@@ -18688,9 +18693,12 @@ pub mod r_rev_w19_reset_trampoline;
 // review-finding edits (append-only addendum); rev4 stays
 // green. Corr doc docs/tracku/CORR_W19_VM_RESET_OP.md; pin
 // file kernel/tests/r01a-host/src/r_corr_w19_vm_reset_op.rs;
+// sidecar
 // kernel/logs/solo-integration/corr-w19-vm-reset-op.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* Re-aim (corr-w19-vm-reset-op):
-pub mod r_corr_w19_vm_reset_op; /* heal (audit-20): sidecar + Decl-at-END comment pair union-dropped at e1ea4a785 */
+// this lane's END decl */
+pub mod r_corr_w19_vm_reset_op; /* heal (audit-20): sidecar + Decl-at-END comment pair union-dropped at e1ea4a785 */ /* heal (audit-21): same sidecar + pair re-dropped at 64bcf1513 */
 
 // `r_audit_merge20` -- lane audit-merge-20: the first-parent
 // merge-fidelity audit over `013e2f52d..e1ea4a785` -- the
@@ -18708,8 +18716,10 @@ pub mod r_corr_w19_vm_reset_op; /* heal (audit-20): sidecar + Decl-at-END commen
 // docs/audits/AUDIT-MERGE-20.md; pin
 // kernel/tests/r01a-host/src/r_audit_merge20.rs; sidecar
 // kernel/logs/solo-integration/audit-merge-20.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* Re-aim (audit-merge-20):
-pub mod r_audit_merge20;
+// this lane's END decl */
+pub mod r_audit_merge20; /* heal (audit-21): Decl-at-END pair union-dropped at abca8763c */
 
 // `r_corr_deep_audit2` -- lane corr-deep-audit-2: the corrective
 // leg closing the last two open findings of
@@ -18728,8 +18738,10 @@ pub mod r_audit_merge20;
 // kernel/tests/r01a-host/src/r_corr_deep_audit2.rs; evidence
 // kernel/logs/corr-deep-audit-2/scenarios.host.txt; sidecar
 // kernel/logs/solo-integration/corr-deep-audit-2.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* Re-aim (corr-deep-audit-2):
-pub mod r_corr_deep_audit2;
+// this lane's END decl */
+pub mod r_corr_deep_audit2; /* heal (audit-21): Decl-at-END pair union-dropped at abca8763c */
 // `r_corr_w19_reset_trampoline` -- lane corr-w19-reset-trampoline:
 // the corrective leg closing REVIEW-W19-RESET-TRAMPOLINE's four
 // findings (0c/1M/2m/1n): the escalated inject is gated on the
@@ -18744,10 +18756,14 @@ pub mod r_corr_deep_audit2;
 // The four defect_*_w19rt_rev* pins flip green with zero
 // review-file and zero review-finding edits (append-only
 // addendum). Corr doc docs/tracku/CORR_W19_RESET_TRAMPOLINE.md;
+// pin file
 // kernel/tests/r01a-host/src/r_corr_w19_reset_trampoline.rs;
+// sidecar
 // kernel/logs/solo-integration/corr-w19-reset-trampoline.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* Re-aim (corr-w19-reset-trampoline):
-pub mod r_corr_w19_reset_trampoline;
+// this lane's END decl */
+pub mod r_corr_w19_reset_trampoline; /* heal (audit-21): pin-file + sidecar + Decl-at-END pair union-dropped at abca8763c + 64bcf1513 */
 // `r_w19_reset_stack_underrun` -- lane w19-reset-stack-underrun:
 // the thread-7 stack underrun inside the SYS_VM_RESET commit
 // rebuild, surfaced on the corr-w19-reset-trampoline carrier
@@ -18763,9 +18779,10 @@ pub mod r_corr_w19_reset_trampoline;
 // fence). Zero kernel/src + shared/ bytes. Lane doc
 // docs/tracku/W19_RESET_STACK_UNDERRUN.md; pin file
 // kernel/tests/r01a-host/src/r_w19_reset_stack_underrun.rs;
+// sidecar
 // kernel/logs/solo-integration/w19-reset-stack-underrun.cmd.txt.
 // successor_admits hatch. /* Re-aim (w19-reset-stack-underrun):
-pub mod r_w19_reset_stack_underrun;
+pub mod r_w19_reset_stack_underrun; /* heal (audit-21): sidecar union-dropped at 64bcf1513 */
 
 // w19-net-traffic -- first real virtio_net packet through
 // the model end-to-end: the w17 census's txk=0/rxk=0 stall
@@ -18785,8 +18802,9 @@ pub mod r_w19_reset_stack_underrun;
 // kernel/tests/r01a-host/src/r_w19_net_traffic.rs; lane doc
 // docs/tracku/W19_NET_TRAFFIC.md; sidecar
 // kernel/logs/solo-integration/w19-net-traffic.cmd.txt.
+// Decl at END -- the successor_admits hatch. /* Re-aim
 // (w19-net-traffic): this lane's END decl */
-pub mod r_w19_net_traffic;
+pub mod r_w19_net_traffic; /* heal (audit-21): Decl-at-END opener union-dropped at 64bcf1513 */
 /* Re-aim (w19-second-boot): this lane's pin mod admitted at END --
 // docs/tracku/W19_SECOND_BOOT.md; sidecar
 // kernel/logs/solo-integration/w19-second-boot.cmd.txt.
@@ -18848,7 +18866,8 @@ pub mod r_rev_w19_rng_bind; /* Re-aim (rev-w19-rng-bind): this lane's END decl *
 // kernel/logs/solo-integration/corr-w19-net-traffic.cmd.txt.
 // Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* (corr-w19-net-traffic):
-pub mod r_corr_w19_net_traffic;
+// this lane's END decl */
+pub mod r_corr_w19_net_traffic; /* heal (audit-21): this-lane-END-decl closer union-dropped at f9578c0e2 */
 // `r_rev_w19_probe_wedge` -- lane rev-w19-probe-wedge: the
 // hostile independent review of feat/w19-probe-wedge (PR #265,
 // merged `4a02bf5764e47293b451cbcaa7b28e00e1df97ac` -- the union
@@ -18911,3 +18930,32 @@ pub mod r_corr_w19_rng_bind;
 // Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* (corr-w19-probe-wedge): */
 pub mod r_corr_w19_probe_wedge;
+
+// `r_audit_merge21` -- lane audit-merge-21: the first-parent
+// merge-fidelity audit over `e1ea4a785..0faa97bd7` -- the
+// integrator window since audit-merge-20's coverage tip: 14
+// merges + 1 non-merge first-parent heal `38a3dfb8b` (the
+// merge-w19-reset-stack-underrun vmm-arm literal re-aim 8 -> 16
+// on r_w14_userfault_thread7's frozen assert). The window's
+// distinguishing shapes: a second self-fusion landing
+// (`f6dcccba1` re-chains `13b9cdf54` into second-parent
+// ancestry) and five B==P2 P2-contains-union landings
+// (179adc017, 1c85d13fc, 47bdffd4e, f6dcccba1, 0faa97bd7 --
+// result tree identical to the lane head's). Verdict
+// 0c/0M/1m/3n -- third consecutive fully marker-free window;
+// the one m finding is a committed-pin regression: the
+// `64bcf1513` union re-dropped the three lines audit-20
+// restored on r_corr_w19_vm_reset_op's block, silently flipping
+// r_audit_merge20's heal_n_am20_1 pin red (re-greened by this
+// lane's heals). The END-decl comment-template drop class
+// recurred: 17 `//` lines across 3 merges on 8 decl blocks, all
+// restored verbatim at parent positions and heal-marked on the
+// decl lines. Report
+// kernel/logs/audit-merge-21/AUDIT-MERGE-21.md; lane doc
+// docs/tracku/AUDIT_MERGE_21.md; pin file
+// kernel/tests/r01a-host/src/r_audit_merge21.rs; sidecar
+// kernel/logs/solo-integration/audit-merge-21.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (audit-merge-21):
+// this lane's END decl */
+pub mod r_audit_merge21;
