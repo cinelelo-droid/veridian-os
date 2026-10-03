@@ -2494,9 +2494,15 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // re-measured demand on the built union ELF: 93 (84
         // PT_LOAD + 8 stack + DDENV); the wider band 3888..3989
         // still contains it, inside fence headroom (3989..4096).
+        // Re-aim (corr-w19-reset-trampoline): the PE-aware IVT
+        // gate + carry() pairing gate + BoundDoor arm + census
+        // verdict field grew the union ELF one more PT_LOAD page
+        // -- re-measured demand on the built union ELF: 102 (93
+        // PT_LOAD + 8 stack + DDENV), band 3888..3990 inside the
+        // same fence headroom (3990..4096).
         stage_span: SlotSpan {
             base: 3888,
-            limit: 3989, // Re-aim (merge-feat-w15-init-runs): wider band contains union ELF demand (halt-wake 101 > init-runs 90), inside fence 3989..4096
+            limit: 3990, // Re-aim (corr-w19-reset-trampoline): union ELF demand 102 (93 PT_LOAD + 8 stack + DDENV), inside fence 3990..4096
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,

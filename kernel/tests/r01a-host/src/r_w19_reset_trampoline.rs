@@ -22,13 +22,16 @@
 //!
 //! FIX (vmm_smoke exit handling, zero kernel/src+shared bytes):
 //! `w19_deliver_verdict` walks the cascade silicon runs -- inject
-//! the first deliverable of [v, its delivery-fault vector] -- and
+//! the first deliverable of [v, its delivery-fault vector] the
+//! door can legally carry (corr-w19-reset-trampoline: the verdict
+//! gates every inject on the reported exception's error-code
+//! pairing -- a reflected #DF pairs (8, Some(0)) and delivers
+//! per SDM 24.8.3; a synthesized #DF is inexpressible) -- and
 //! when the #DF's own gate read also faults (the architectural
-//! triple fault, inexpressible via VM-entry) the arm latches the
-//! w17r reset door directly. A triple past W17R_MAX_RESETS ends
-//! the leg at a named bound (silicon would reset-loop forever);
-//! an LMA guest never enters the cascade (w17/w18 reflects are
-//! untouched).
+//! triple fault) the arm latches the w17r reset door directly.
+//! A triple past W17R_MAX_RESETS ends the leg at a named bound
+//! (silicon would reset-loop forever); an LMA guest never enters
+//! the cascade (w17/w18 reflects are untouched).
 
 #[cfg(test)]
 mod tests {
@@ -44,11 +47,12 @@ mod tests {
     const CARRIER_LOG: &str = "kernel/logs/w19-reset-trampoline/carrier-release.host-smp1-m768.log";
 
     /// The fix mechanism: a mode-aware walk (Hole/Miss split so a
-    /// gmap hole never escalates), a per-gate read verdict, the
-    /// [v, delivery-fault(v), DF-bound] cascade, and the arm that
-    /// latches the reset door when the cascade proves the triple
-    /// fault (vec 8 inject is entry-invalid -- the door is latched
-    /// directly, never injected).
+    /// gmap hole never escalates), a PE-aware gate read verdict
+    /// (4-byte IVT entries under CR0.PE=0), the
+    /// [v, delivery-fault(v), DF-bound, door-bound] cascade, and
+    /// the arm that latches the reset door when the cascade proves
+    /// the triple fault or names a vector the door cannot legally
+    /// carry this pass.
     #[test]
     fn delivery_cascade_mechanism() {
         let leg = read_anchor(LEG);
@@ -73,15 +77,29 @@ mod tests {
             "W19Gate::BeyondLimit => 13u8,",
             "W19Gate::Unmapped => 14u8,",
             "W19Gate::NotPresent => 11u8,",
-            "if vec == 8 {\n        return W19Dlvry::Triple;",
+            // Re-aim (corr-w19-reset-trampoline): the vec-8 arm now
+            // decides on gate 8 itself -- a paired #DF injects
+            // (SDM 24.8.3), an uncarryable one bounds, a dead gate
+            // triples.
+            "if vec == 8 {",
+            "W19Gate::Ok if carry(8) => W19Dlvry::Inject(8),",
+            "W19Gate::Ok => W19Dlvry::BoundDoor,",
             "W19Gate::Ok => W19Dlvry::BoundDf,",
             "_ => W19Dlvry::Triple,",
+            "fn w19_code_carrying(",
+            "matches!(v, 8 | 10..=14 | 17)",
             "fn w19_dump_walk(",
             "fn w19_wedge_census(",
             "\"[vmm_smoke] w19 dlvry v=\"",
             "\"[vmm_smoke] w19 wedge: rip=\"",
             "\"[vmm_smoke] w19 bound: gate8 ok,\"",
-            "w19_deliver_verdict(&gmap, vcpu_cptr, vec8)",
+            "\" inject door cannot pair v=\"",
+            "w19 bound: door past reset door",
+            "w17r reset req bound @exits=",
+            // Re-aim (corr-w19-reset-trampoline): the verdict takes
+            // the reported exception's error code so the bit-11
+            // pairing rule is applied inside the cascade.
+            "w19_deliver_verdict(\n                            &gmap, vcpu_cptr, vec8, _err_code,\n                        )",
             "efer & 0x400 != 0",
             "w17r_triple += 1;",
             "w17r_pending = true;",
@@ -98,8 +116,13 @@ mod tests {
         assert!(leg.contains("\"[vmm_smoke] w16 inj v=0xe\\n\""));
         assert!(leg.contains("vm_inject_interrupt(vm_cptr, vec8)"));
         assert!(leg.contains("vm_inject_interrupt(vm_cptr, inj_vec)"));
-        // #DF must never go through vm_inject_interrupt -- entry-
-        // invalid control field (vm_instruction_error=0x7 observed).
+        // Re-aim (corr-w19-reset-trampoline, F-W19RT-REV-2): the
+        // literal-arg absence is cosmetic only -- the semantic #DF
+        // inject IS reachable now and rides the vec8 literal: a
+        // reflected #DF pairs (8, Some(0)) and
+        // `vm_inject_interrupt(vm_cptr, vec8)` delivers it per
+        // SDM 24.8.3. The bound is the *synthesized* #DF -- no
+        // pairable code -- not the vector itself.
         assert!(!leg.contains("vm_inject_interrupt(vm_cptr, 8)"));
     }
 

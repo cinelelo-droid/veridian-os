@@ -342,3 +342,33 @@ FAILED-name lists (clean merge-tip tree vs this lane) is
 exactly the four defect pins.
 
 US-ASCII.
+
+## Corrective addendum (corr-w19-reset-trampoline)
+
+All four findings are addressed on `corr/w19-reset-trampoline`
+(branched off the wave1/integration tip carrying this review's
+merge). Finding text above is unchanged; each row names where
+the correction landed.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W19RT-REV-1 | CLOSED | `w19_deliver_verdict` takes the reported exception's error code (`err_code`, handed `_err_code` at the arm) and gates every emitted inject on `carry(v)` -- the door pairs a code only vector-matched, so a code-carrying vector is carryable iff `paired(v) == CR0.PE` (SDM 26.2.1.3). The escalated `Inject(fault_vec)` stage fires only under PE=0+UG; under PE=1 it bounds and the cascade falls to the gate-8 stage. The unpaired/forced-code cases now return `W19Dlvry::BoundDoor` -- `w19 bound: inject door cannot pair v=` + `w17r reset req bound @exits=` + `w19 bound: door past reset door` -- the bounded end instead of the doomed inject the w16 pfprobe abort recorded. |
+| F-W19RT-REV-2 | CLOSED | the vec==8 arm now reads gate 8 itself ahead of the pinned Ok-early-return: `Ok + carry(8)` -> `Inject(8)` (paired #DF delivers per SDM 24.8.3 through the verbatim `vm_inject_interrupt(vm_cptr, vec8)`), `Ok` uncarryable -> `BoundDoor`, else `Triple`. The claim narrows to the real constraint -- a #DF *synthesized* by the cascade (vec!=8 report) carries no pairable code. Enum + arm comments corrected; the impl pin's proven-absent assert now says the literal arg is absent while the semantic inject is reachable. |
+| F-W19RT-REV-3 | CLOSED | `w19_gate_state` models CR0.PE=0 as the IVT it is: `gate_size = 4u64` (4-byte far pointers at `vec * 4`), the limit bounding the 4-byte unit, four readable bytes as the verdict -- no present bit invented; the wedge census reads the same geometry. The inject side is PE-aware via `carry()` -- a paired code under PE=0+UG is entry-invalid and bounds. |
+| F-W19RT-REV-4 | CLOSED | the wedge census prints the gate verdict the cascade consumes (`present`/`notpres`/`blim`/`unmap`) beside the translation verdict (`ok`/`np`/`hole`), and a Hole that maps to Ok prints `unproven` -- the re-wedge residual named at the source and in the impl doc. lib.rs's `w19_deliver_vector` drift is corrected to `w19_deliver_verdict`. |
+
+Defect pins: `defect_m_w19rt_rev1_escalated_inject_unpaired_code`,
+`defect_m_w19rt_rev2_df_door_claim_overbroad`,
+`defect_m_w19rt_rev3_real_mode_ivt_unmodeled`, and
+`defect_n_w19rt_rev4` assert the corrected state and flip green
+on this branch with zero edits to
+`r_rev_w19_reset_trampoline.rs`. The frozen verbatim needles
+(the pinned match arms, the bound prints,
+`vm_inject_interrupt(vm_cptr, vec8)`, the w16 literals, the
+w17r latch lines) stay green. Two needles re-derive red by
+honest signature change -- the rev green pin's call-site
+literal `w19_deliver_verdict(&gmap, vcpu_cptr, vec8)` (now
+carries `_err_code`) and `review_bookkeeping`'s frozen
+vmm_smoke-scope predicate -- integrator-owned expected-red,
+classified in the corr sidecar. Addendum edits are marked
+`corr (w19-reset-trampoline):`.

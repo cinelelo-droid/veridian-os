@@ -328,3 +328,5 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/rev-w19-vm-reset-op/**/*.log
 # rev-w19-reset-trampoline hostile-review evidence dir is the lane evidence.
 !kernel/logs/rev-w19-reset-trampoline/**/*.log
+# corr-w19-reset-trampoline carrier re-run log is the lane evidence.
+!kernel/logs/corr-w19-reset-trampoline/**/*.log
