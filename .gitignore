@@ -443,3 +443,4 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/ext-smp-ipi/**/*.log
 !kernel/logs/ext-vmcs-state/**/*.log
 !kernel/logs/ext-smp-ipi-audit/**/*.log
+!kernel/logs/ext-vcpu-init/**/*.log

@@ -1,0 +1,20 @@
+TIMESTAMP: 2026-10-03 UTC (final receipt follows final gates)
+RUNNER: Devin on Linux x86_64; nested Intel VMX/KVM, host CPU, host SMP 1
+BASE: 9c098e0c1981b9cde0919d279a9e9fc1861169a7 (assigned snapshot)
+BRANCH: feat/ext-vcpu-init
+COMMITS: implementation commit pending; integration update ac2f5f631 pending
+SCOPE: additive ABI row 94; target delivery transaction, entry fence, backend
+preparation, warm decoder route, source extraction, evidence and bookkeeping.
+GATES: source replay 7/7 PASS; final paired suites, feature checks, amendment
+and scoped format receipts pending integration fusion.
+DELIVERABLES: docs/tracku/EXT_VCPU_INIT.md; docs/ring0/VM_VCPU_INIT_CONTRACT.md;
+kernel/tests/r01a-host/src/r_ext_vcpu_init.rs; kernel/logs/ext-vcpu-init/;
+ABI section 13 amendment + gated manifest; sorted MODS/ROWS + END declaration;
+TRACK-U single END row; .gitignore log negation.
+EXPECTED-RED: legacy warm INIT harness never invokes a reset. New extractor
+replays its exact fixed-state assertions after the live transaction; legacy
+files remain untouched. Existing END literals and historical pins classified
+by final base/head FAILED sets, never inferred from totals.
+NEVER_TOUCHED: prior lane logs/pins and defect assertions; TRACK-U history;
+SYS_VM_RESET body/contract; docs/ring0 rows 1-93 prose; security policies.
+Only this lane's row moves to END during integration bookkeeping resolution.

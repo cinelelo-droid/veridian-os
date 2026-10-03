@@ -6487,6 +6487,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                 break;
             }
             smp.observe(vm_cptr, &lapic);
+            smp.solicit_warm(vm_cptr, &mut lapic);
             smp.step(&gmap, &mut hpet, &mut ioapic);
             if smp.complete() {
                 break;

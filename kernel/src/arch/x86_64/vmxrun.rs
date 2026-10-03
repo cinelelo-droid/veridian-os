@@ -228,7 +228,11 @@ pub(crate) fn vcpu_run(
     // controls block rather than inside it.
     vmx::configure_vmcs_msr_swap(vmcs).map_err(|e| vmx_err_to_vmm(e, "vmcs msr swap failed"))?;
 
-    let first_entry = vmcs_clear || !unsafe { (*vcpu).ever_entered };
+    let init_pending = unsafe { (*vcpu).init_pending };
+    if init_pending {
+        vmcs.sregs.reset_init_delivery();
+    }
+    let first_entry = vmcs_clear || !unsafe { (*vcpu).ever_entered } || init_pending;
     if first_entry {
         // W15 (syscall-delivery): the arm marker -- the swap machinery
         // is live from this entry; guest STAR/LSTAR/... writes stop
@@ -275,6 +279,10 @@ pub(crate) fn vcpu_run(
         // guest-evolution-safe (door writes landed in the image).
         vmx::apply_regs_to_vmcs(regs)
             .map_err(|e| vmx_err_to_vmm(e, "vmcs regs apply failed"))?;
+    }
+
+    unsafe {
+        (*vcpu).init_pending = false;
     }
 
     // §9.4 pause twin: the pending pause is consumed at entry and folds

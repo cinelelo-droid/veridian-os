@@ -668,6 +668,8 @@ pub struct VcpuObject {
     /// For VMX/SVM this also stages an HLT/MTF intercept to be applied at
     /// the vCPU entry (real hardware execution is host-gated in A3).
     pub pause_pending: bool,
+    pub wait_sipi: bool,
+    pub init_pending: bool,
     /// A-36-1 (DQ-36-1(a)) kick flag: set by `VcpuObject::kick`, consumed
     /// by the next `run` -- at entry for a parked vCPU, at the SVM exit
     /// fold for a resident one (the kick IPI forces the in-flight
@@ -1879,6 +1881,23 @@ impl VmObject {
         Ok((next, census))
     }
 
+    pub fn init_vcpu_delivery(vcpu: &mut VcpuObject) -> VmResetCensus {
+        let mut census = VmResetCensus::default();
+        census.staged_head = u32::from(vcpu.staged_inject.take().is_some());
+        census.staged_code = u32::from(vcpu.staged_inject_code.take().is_some());
+        census.tail_elems = vcpu.staged_inject_tail.len() as u32;
+        vcpu.staged_inject_tail.clear();
+        census.aged_heads = u32::from(vcpu.staged_inject_age != 0);
+        vcpu.staged_inject_age = 0;
+        census.exceptions = u32::from(vcpu.reported_exception.take().is_some());
+        census.pf_quals = u32::from(vcpu.reported_pf_qual.take().is_some());
+        census.hlt_marks = u32::from(vcpu.last_exit_hlt);
+        vcpu.last_exit_hlt = false;
+        vcpu.wait_sipi = true;
+        vcpu.init_pending = true;
+        census
+    }
+
     /// §2.1 `Vm::set_msr_intercept(msr, flags)`. The common layer records
     /// the request and, for ModelOnly, succeeds. SVM/VMX per-MSR bitmap
     /// indexing is not yet implemented in A2; these backends return a typed
@@ -2039,6 +2058,9 @@ impl VcpuObject {
             if !matches!(latch.run_state, VcpuRunState::Parked) {
                 return Err(VmmError::VcpuNotParked);
             }
+            if unsafe { (*vcpu).wait_sipi } {
+                return Err(VmmError::VcpuNotParked);
+            }
 
             // Latch to `Entered` for the whole in-flight span, including the
             // refused-entry cases that follow.
@@ -2057,6 +2079,9 @@ impl VcpuObject {
             // Branch on the actual backend.
             match unsafe { &mut (*vcpu).backend_state } {
                 VcpuBackendState::ModelOnly { .. } => {
+                    unsafe {
+                        (*vcpu).init_pending = false;
+                    }
                     // ModelOnly: `pause` is consumed immediately; a real guest
                     // would stop at the next interceptable point, but the
                     // model treats run entry itself as the interceptable point.
@@ -3113,6 +3138,12 @@ fn svm_vcpu_run(
         return Err(VmmError::UnsupportedBackendFeature("svm run arm is BSP-only"));
     }
     let hsave_pa = svm::ensure_bsp_host_svm().map_err(svm_err_to_vmm)?;
+    if unsafe { (*vcpu).init_pending } {
+        vmcb.reset_init_delivery().map_err(svm_err_to_vmm)?;
+        unsafe {
+            (*vcpu).init_pending = false;
+        }
+    }
 
     // DQ-30-1(b): the cold-boot guest state was authored at vcpu-create
     // (`provision_vcpu_state`) -- `VCPU_RUN` never touches guest state,
@@ -3477,6 +3508,12 @@ pub const SREG_AR_TR_BUSY: u64 = 0x8b;
 pub const SREG_AR_UNUSABLE: u64 = 1 << 16;
 
 impl VcpuSregImage {
+    pub(crate) fn reset_init_delivery(&mut self) {
+        self.evolved.interruptibility = 0;
+        self.evolved.activity = 0;
+        self.evolved.pending_debug = 0;
+    }
+
     /// The real-mode create image: selectors and bases 0, 64 KiB
     /// limits, the AR profile above, GDTR/IDTR base 0 limit 0xffff.
     /// `cr0`/`cr4` arrive pre-clamped by the caller -- the VMX arm
