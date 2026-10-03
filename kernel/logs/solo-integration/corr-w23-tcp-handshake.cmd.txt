@@ -109,12 +109,52 @@ EXPECTED-RED (integrator-owned, not chased) --
 
 PAIRED ATTRIBUTION (sorted FAILED-name comm):
   Base: clean worktree /tmp/veridian-base-w23tcp @61851b2f5 --
-    PENDING (filled post-commit).
+    9,684 tests: 9,105 passed / 560 failed / 19 ignored.
   Head (post-commit): committed corr/w23-tcp-handshake tip --
-    PENDING.
-  comm -23 (base-red -> head-green, healed): PENDING.
-  comm -13 (base-green -> head-red, new): PENDING.
-  Own module: PENDING.
+    9,689 tests: 9,128 passed / 542 failed / 19 ignored
+    (+5 own pins, all green).
+  comm -23 (base-red -> head-green, healed): 19 --
+    r_rev_w23_tcp_handshake::defect_m_w23tcp_rev1_close_final_ack_attribution,
+    r_rev_w23_tcp_handshake::defect_m_w23tcp_rev2_audit_merge24_census_admits,
+    r_rev_w23_tcp_handshake::defect_n_w23tcp_rev3_endpoint_blind_arms_unnamed,
+    r_audit_merge24::lane_bookkeeping (the F-2 surface),
+    plus 15 sibling successor-whitelist / census pins that all
+    trip on the same root cause F-2 named: the orphan
+    `pub mod r_audit_merge24;` decl existed at base while its
+    `"r_audit_merge24"` MODS admit was lost, so
+    `crate::successor_admits` rejected it everywhere it sits
+    inside another lane's after-span. Restoring the MODS admit
+    re-admits the decl globally -- healed, not chased:
+    r_audit_merge6::ledger_presence_census,
+    r_g17::lib_mod_last, r_iommu_r1_corr::rev1_and_sibling_pins_re_aimed,
+    r_lo_rev1::lib_rs_last_mod, r_pci_rev1::lib_rs_last_mod,
+    r_pci_rev1_corr::rev1_pins_re_aimed_and_lib_last_mod,
+    r_plat_rev1::lib_rs_last_mod,
+    r_plat_wire2::report_ledger_end_sidecar_lastmod,
+    r_plat_wire2_rev::own_mod_at_lib_end,
+    r_plat_wire_r1_corr::rev1_pins_re_aimed_and_lib_last_mod,
+    r_plat_wire_rev1::own_mod_at_lib_end,
+    r_u22::u22_ledger_row_at_end_and_sidecar, r_u23::u23_lib_end,
+    r_urt_r1_corr::report_ledger_sidecar_and_last_mod,
+    r_urt_rev1::report_ledger_sidecar_and_last_mod.
+  comm -13 (base-green -> head-red, new): 1 --
+    r_rev_w16_unsafe_docs::bookkeeping. Head-relative
+    self-purity pin: it diffs merge-base(HEAD,
+    origin/wave1/integration)..HEAD and asserts zero
+    docs/tracku bytes. On the integration tip the diff is
+    empty; on ANY in-flight branch that legitimately edits
+    docs/tracku -- exactly what this corr lane is mandated to
+    do (F-1/F-3 doc fixes + the corr doc itself) -- it trips
+    (`reviewed-lane byte touched:
+    docs/tracku/CORR_W23_TCP_HANDSHAKE.md`). Returns green
+    post-merge. Integrator-owned class; classified, not
+    chased. Note this same pin was already red at base for
+    the same class reason (its review-lane diff then
+    contained the review's own docs edits).
+  Own module: 5/5 green -- corr_rev1_final_ack_is_stack_emission,
+    corr_rev2_audit_merge24_census_restored,
+    corr_rev3_endpoint_blind_arms_named, corr_defect_pins_verbatim,
+    corr_bookkeeping.
 
 GATES
   * serial suite r01a-host (paired, clean trees, run from
