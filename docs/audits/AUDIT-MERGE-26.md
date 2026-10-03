@@ -230,15 +230,22 @@ n-AM26-2: the w24-http-fetch carrier logs' banner lines).
 
 ## Live recounts at tip
 
-| metric | base `fe2072df6` | tip `d0b247ba0` | + this lane |
+| metric | base `fe2072df6` | tip `d0b247ba0` | + landing (incl. `rev-w24-http-fetch` `6cea376ba` + own admits) |
 | ------ | -------------- | ------------- | ----------- |
-| TRACK-U `\| ` rows | 733 | 740 | 741 |
-| `pub mod` decls | 951 | 958 | 959 |
+| TRACK-U `\| ` rows | 733 | 740 | 742 |
+| `pub mod` decls | 951 | 958 | 960 |
 | init/src 6-file census | 7,127 | 7,135 | 7,135 |
 | central-table users | 126 | 127 | 128 |
 | marker roster | 264 | 267 | 267 |
 | heal (audit-26) marks | -- | 0 | 0 |
 | `init/src/loader.rs` live / arm | 5,016 / 5_009 | 5,024 / 5_009 | 5,024 / 5_009 |
+
+The `rev-w24-http-fetch` lane (`6cea376ba`, hostile REVISE of the
+w24-http-fetch PARTIAL) landed between audit and landing; this
+lane's landing merge unioned its END row, END decl, MODS/ROWS
+admits, `.gitignore` negation, and 8 `defect_*` pins
+(expected-red until corr) with this lane's own admits -- all
+singletons, zero drops in either direction.
 
 ## Findings
 
@@ -275,3 +282,7 @@ n-AM26-2: the w24-http-fetch carrier logs' banner lines).
   assert edits (byte-identical except append-only addenda).
 - Pin crate compiles; abi-freeze PASS; `cargo check -p
   vmm_smoke --target x86_64-unknown-none` clean.
+- Post-window note: the rev-w24-http-fetch landing `6cea376ba`
+  unioned into this lane's branch at landing; its 8 `defect_*`
+  pins are expected-red by design pending a corr lane --
+  post-window, not this audit's verdict.

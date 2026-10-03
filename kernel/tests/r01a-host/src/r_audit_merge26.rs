@@ -24,10 +24,11 @@
 //!     addenda (REVIEW-W24-VIRTIO-RNG +32 tail lines, zero rev-pin
 //!     edits; the one rev-pin delta inside the window is the rev
 //!     lane's own fusion robustification, rev-authored). TRACK-U
-//!     `| `-rows walk 733 -> 740 (+7 lane rows), 741 with this
-//!     lane's row; decl census 958 at tip, 959 with this lane's
-//!     decl; singleton `pub mod` dedup (the `iommu` cfg-exclusive
-//!     pair legit).
+//!     `| `-rows walk 733 -> 740 (+7 lane rows), 742 with this
+//!     lane's row and the rev-w24-http-fetch landing row; decl
+//!     census 958 at tip, 960 with this lane's decl and the
+//!     landing decl; singleton `pub mod` dedup (the `iommu`
+//!     cfg-exclusive pair legit).
 //!   * Verdict 0c/0M/1m/3n -- m-AM26-1: carry-forward unhealed and
 //!     drifted further -- m-AM24-2's `=> 5_009` loader census arm
 //!     still trails the live 5,024-line recount (the gap widened
@@ -204,6 +205,10 @@ mod tests {
             "pub mod r_w24_http_fetch;",
             "pub mod r_rev_w24_virtio_rng;",
             "pub mod r_corr_w24_virtio_rng;",
+            // The rev-w24-http-fetch lane landed between audit and
+            // landing; its decl joins the END chronology in landing
+            // order (the landing merge unioned the two END appends).
+            "pub mod r_rev_w24_http_fetch;",
             // This lane's own decl lands at END.
             "pub mod r_audit_merge26;",
         ];
@@ -237,14 +242,15 @@ mod tests {
             "w23-post-userspace decl union position drifted"
         );
         // Decl census + line-exact dedup at tip: 951 at window base
-        // -> 958 at tip (+7 window lanes), 959 with this lane's own
-        // END decl; zero duplicate `pub mod X;` lines (the `iommu`
-        // cfg-exclusive pair is the legit exception carried under
-        // attributes).
+        // -> 958 at tip (+7 window lanes), 960 with this lane's own
+        // END decl and the rev-w24-http-fetch landing decl; zero
+        // duplicate `pub mod X;` lines (the `iommu` cfg-exclusive pair
+        // is the legit exception carried under attributes).
         let decl_total = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         assert_eq!(
-            decl_total, 959, /* Re-aim (audit-merge-26): audited tip 958 + own decl */
-            "decl census drifted from audited 958 + own decl"
+            decl_total,
+            960, /* Re-aim (audit-merge-26): audited tip 958 + rev-w24-http-fetch landing decl + own decl */
+            "decl census drifted from audited 958 + landing decl + own decl"
         );
         let mut seen = std::collections::HashSet::new();
         for l in lib.lines().filter(|l| l.starts_with("pub mod ")) {
@@ -287,6 +293,8 @@ mod tests {
             "!kernel/logs/rev-w23-post-userspace/**/*.log",
             "!kernel/logs/w24-http-fetch/**/*.log",
             "!kernel/logs/rev-w24-virtio-rng/**/*.log",
+            // Landed between audit and landing; singleton at HEAD.
+            "!kernel/logs/rev-w24-http-fetch/**/*.log",
         ] {
             assert_eq!(gi.matches(n).count(), 1, "gitignore {n} dup/drop");
         }
@@ -296,11 +304,12 @@ mod tests {
         assert_eq!(arm_count, 1, "loader census-arm dup regressed");
 
         // Live recount. TRACK-U `| `-row census: 733 at window base
-        // -> 740 at tip (+7 window lanes), 741 with this lane's END
-        // row.
+        // -> 740 at tip (+7 window lanes), 742 with this lane's END
+        // row and the rev-w24-http-fetch landing row.
         let rows = track.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
-            rows, 741, /* Re-aim (audit-merge-26): tip 740 + this lane's END row */
+            rows,
+            742, /* Re-aim (audit-merge-26): tip 740 + rev-w24-http-fetch landing row + this lane's END row */
             "TRACK-U |-row census drifted"
         );
 

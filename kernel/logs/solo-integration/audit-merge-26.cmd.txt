@@ -37,10 +37,16 @@ SCOPE: docs/audits/AUDIT-MERGE-26.md +
   admits (MODS sorted insert after "r_audit_merge25",
   ROWS sorted insert after the audit-merge-25 ledger
   member, END decl block after `pub mod
-  r_corr_w24_virtio_rng;`, Re-aim (audit-merge-26) x3 -- no
+  r_rev_w24_http_fetch;`, Re-aim (audit-merge-26) x3 -- no
   census-arm re-aim owed: zero production bytes authored)
   + TRACK-U-NATIVE-USERLAND.md +1 END row
-  (| audit-merge-26 |, 740 -> 741) + this sidecar.
+  (| audit-merge-26 |, 740 -> 742) + this sidecar.
+  LANDING NOTE: the rev-w24-http-fetch lane (6cea376ba)
+  landed post-window between audit and landing; this
+  lane's landing merge union-resolved both END appends
+  (its row+decl ahead of this lane's, chronological) and
+  kept its MODS/ROWS/gitignore singleton admits; its
+  8 defect_* pins join the suite expected-red by design.
   ZERO bytes to kernel/src, shared/, vmm_smoke, init/, tools/.
   ZERO heals authored (heal census for this lane = 0): no row
   dups, no stale non-defect census arms, no marker residue.
@@ -76,12 +82,13 @@ FINDINGS:
 #     merges.
 #   * TRACK-U |-row walk: 733 at window base -> 740 at tip
 #     (+7 lane rows, each exactly one END row, chronological)
-#     -> 741 with this lane's row.
-#   * lib.rs pub-mod census 951 -> 958 -> 959 with this
-#     lane's decl; zero duplicate decl lines (the iommu
-#     cfg-exclusive pair legit); END-decl chronology intact
-#     modulo the w23-post-userspace branch-point union
-#     position.
+#     -> 742 with the rev-w24-http-fetch landing row and this
+#     lane's row.
+#   * lib.rs pub-mod census 951 -> 958 -> 960 with the
+#     landing decl and this lane's decl; zero duplicate decl
+#     lines (the iommu cfg-exclusive pair legit); END-decl
+#     chronology intact modulo the w23-post-userspace
+#     branch-point union position.
 #   * Review-surface discipline: REVIEW-W24-VIRTIO-RNG.md =
 #     rev head +32 appended addendum lines only;
 #     r_rev_w24_virtio_rng.rs zero-diff; REVIEW-W23-POST-
@@ -92,7 +99,7 @@ FINDINGS:
 #     edits).
 #   * .gitignore negations consistent: all five in-window
 #     additions have committed logs under them.
-#   * Live recounts at tip + this lane: TRACK-U rows 741;
+#   * Live recounts at landing: TRACK-U rows 742;
 #     init/src census files 7_135 (loader +8 via stage_span);
 #     users 128; disjunct 38; terminator 59; loader arm
 #     singleton (stale, defect-fenced) vs live 5024.
@@ -169,7 +176,7 @@ GATES:
 #   test r_audit_merge26::tests::merge_unions_verified ... ok
 #
 #   test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured;
-#     9759 filtered out; finished in 0.34s
+#     9786 filtered out; finished in 0.43s
 #
 # Gate 2 -- abi-freeze
 #
@@ -207,9 +214,19 @@ GATES:
 #   d0b247ba0 -> this lane's tree, paired runs from /tmp):
 #   BASE  fe2072df6: 9136 passed; 542 failed; 19 ignored
 #   TIP   d0b247ba0: 9198 passed; 550 failed; 19 ignored
-#   LANE  (post-deliverables): 9206 passed; 550 failed;
-#     19 ignored (9,775 tests; +8 own pins, all green --
-#     the FAILED-name set is IDENTICAL to the tip's)
+#   LANE  (post-deliverables, landing merge with
+#     rev-w24-http-fetch 6cea376ba): 9217 passed; 558 failed;
+#     19 ignored (9,794 tests; +8 own pins all green --
+#     the FAILED-name set is the tip's plus the rev lane's
+#     8 defect_* pins, expected-red by design:
+#     defect_m_w24hf_rev1_stall_narrated_past_driver,
+#     defect_m_w24hf_rev2_gitignore_overclaims_carrier,
+#     defect_m_w24hf_rev3_test_count_miscount,
+#     defect_m_w24hf_rev4_row_claims_w23_chain_ran,
+#     defect_n_w24hf_rev5_due_needle_wrong_log,
+#     defect_n_w24hf_rev6_rst_arm_endpoint_blind_unnamed,
+#     defect_n_w24hf_rev7_fin_on_completing_ack_unnamed,
+#     defect_n_w24hf_rev8_park_bound_misnamed)
 #   Sorted-name paired diff base -> tip: +9 tip-only reds,
 #   all sanctioned classes (superseded-literal x4,
 #   head-relative self-purity x2, lane-declared PARTIAL x2,

@@ -12058,6 +12058,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w23_post_userspace", /* Re-aim (rev-w23-post-userspace): review pin mod admitted sorted */
         "r_rev_w23_second_pass", /* Re-aim (rev-w23-second-pass): review pin mod admitted sorted */
         "r_rev_w23_tcp_handshake", /* Re-aim (rev-w23-tcp-handshake): review pin mod admitted sorted */
+        "r_rev_w24_http_fetch", /* Re-aim (rev-w24-http-fetch): review pin mod admitted sorted */
         "r_rev_w24_virtio_rng", /* Re-aim (rev-w24-virtio-rng): review pin mod admitted sorted */
 
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
@@ -13134,6 +13135,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w23-tcp-handshake |", /* Re-aim (w23-tcp-handshake): this lane's ledger row admitted sorted */
         "| w23-tcp-handshake-rev |", /* Re-aim (rev-w23-tcp-handshake): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-http-fetch |", /* Re-aim (w24-http-fetch): this lane's ledger row admitted sorted */
+        "| w24-http-fetch-rev |", /* Re-aim (rev-w24-http-fetch): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-virtio-rng |", /* Re-aim (w24-virtio-rng): this lane's ledger row admitted sorted */
         "| w24-virtio-rng-rev |", /* Re-aim (rev-w24-virtio-rng): review ledger row admitted sorted (pair-adjacent to the impl row) */
 
@@ -20237,6 +20239,30 @@ pub mod r_rev_w24_virtio_rng;
 // successor_admits hatch. /* Re-aim (corr-w24-virtio-rng):
 // this lane's END decl */
 pub mod r_corr_w24_virtio_rng;
+
+// ==========================================================================
+// LANE rev-w24-http-fetch -- the hostile independent review
+// of `w24-http-fetch` (impl `8a459f352`, merged
+// `dbecbdf84`). VERDICT REVISE -- 0c/0M/4m/4n. Mechanism
+// re-derives SOUND both sides (wire :80 peer = independent
+// checksum-gated session machine; guest client = real
+// SOCK_STREAM fetch); the pre-existing tick bound is
+// verbatim on all three committed carriers (io=3,2 st=5
+// dok=0; pid1 nr=230 wedge on pre-yield-spin trees vs the
+// honest `w19 netinit fail` + pause nr=34 park on this
+// lane's). F-1..F-4 (m) are committed-evidence narration
+// defects ("ACK|DRIVER written" -- reset + bare ACK only;
+// the gitignore comment records an exchange the carrier
+// lacks; "11 tests" miscounts 13; the row claims the w23
+// chain ran while tsy=0); F-5..F-8 (n) are
+// evidence/naming notes. Review doc
+// docs/reviews/REVIEW-W24-HTTP-FETCH.md; evidence
+// kernel/logs/rev-w24-http-fetch/; sidecar
+// kernel/logs/solo-integration/rev-w24-http-fetch.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries
+// the successor_admits hatch. /* Re-aim (rev-w24-http-fetch):
+// this lane's END decl */
+pub mod r_rev_w24_http_fetch;
 
 // `r_audit_merge26` -- lane audit-merge-26: the first-parent
 // merge-fidelity audit over fe2072df6..d0b247ba0 -- two impl

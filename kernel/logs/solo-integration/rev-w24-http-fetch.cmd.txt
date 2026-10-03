@@ -1,0 +1,200 @@
+TIMESTAMP: 2026-10-03 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-rev-w24-http-fetch
+           (lane head branched off origin/wave1-integration tip
+           dbecbdf84 -- the w24-http-fetch impl merge; rebased
+           onto d0b247ba0 after corr-w24-virtio-rng landed
+           mid-review -- three union conflicts resolved, sibling
+           first / own appended / MODS sorted)
+BASE:      d0b247ba0 (wave1/integration tip at land time)
+BRANCH:    rev/w24-http-fetch (lane rev-w24-http-fetch)
+COMMITS:   x1 (review deliverables only)
+PR:        base wave1/integration
+VERDICT:   REVISE -- 0 critical / 0 major / 4 minor / 4 notes.
+           Every charged mechanism claim re-derives SOUND end to
+           end from the committed carriers and merged sources:
+           both sides of the exchange are complete and correct,
+           the PARTIAL is honest, and the stall is provably the
+           pre-existing guest-tick deficiency, not this diff.
+           The defects are documentation-class: the stall is
+           narrated one status-write past where the committed
+           trace actually froze, the .gitignore comment claims
+           the committed carrier records the full exchange, two
+           surfaces miscount the pin file, the TRACK-U row
+           asserts a w23 chain pass the frozen census denies,
+           and four smaller evidence/declaration phrasings.
+
+           Re-derived claims (all VERIFIED independently; the
+           lane doc was not trusted):
+           (1) GUEST CLIENT -- net-init.c w24 block sits after
+           the `w23 done` mark: SOCK_STREAM socket, htons(80),
+           O_NONBLOCK, connect with EINPROGRESS -> wait_fd
+           (POLLOUT, 60s yield-spin) -> SO_ERROR gate -> send of
+           the verbatim 37-byte request
+           `GET /w24 HTTP/1.0\r\nHost: veridian\r\n\r\n` ->
+           recv_wait to EOF (peer FIN) -> parse `HTTP/1.0 `
+           status line + case-insensitive Content-Length vs
+           counted body bytes -> `w24 status=%d clen=%d
+           body=%zu eof=%d ok=%d` -> `w24 rxd=%s` hexdump ->
+           close -> `w24 tcpdump` -> `w24 done` -> `w19 netinit
+           park` + pause(). Ordering re-verified against the
+           merged source, not the doc's narration.
+           (2) WIRE PEER -- linux_leg.rs second TCP branch is a
+           complete peer: own endpoint edge (http_lport/http_gip
+           latched at SYN), own seq edges (ISN 0x77240000,
+           http_gnxt/http_wnxt), SYNTHESIZED-named frames,
+           headers + two-segment body via w24_http_head
+           (Content-Length computed from body.len()), the
+           server-initiated FIN|ACK in fin_wait, and the full
+           hcn..hdp census printed in `w15net done`. Arm order
+           re-derived: IPv4/proto-6/GW gate -> :80 dport ->
+           checksum gate (http_ckb) -> SYN (http_syn, with the
+           http_st==1 same-endpoint restage) -> RST (http_rst;
+           ENDPOINT-BLIND -- fires before the endpoint match)
+           -> endpoint gate (http_st >= 1 && sport == http_lport
+           && gip == http_gip) -> st walk (syn_rcvd/established/
+           fin_wait/closed -> hux). The checksum gate runs the
+           shared w23_tcp_cksum; the single-connection invariant
+           holds (http_conn bound, one session per arm); the :7
+           path is untouched (the :80 arm sits strictly after
+           `dport == W23_SVC_PORT`, disjoint predicates).
+           (3) STALL ATTRIBUTION -- verbatim on the committed
+           carrier (sha256 fbdede72..., 199762 lines): the
+           virtio-net io trace is reset `wr v=0x0` (:25843),
+           feature reads `v=0x0` (:25858, :25873), status write
+           `v=0x1` (:25888), feature re-read `v=0x1` (:31474) --
+           a bare ACKNOWLEDGE, DRIVER (0x3) never written; the
+           census freezes `io=3,2 st=5 dok=0`; init wedges in
+           clock_nanosleep nr=230 then the yield-spin converts
+           it into `w19 netinit fail ifindex tries=20117` at
+           :154524; the guest parks in pause() nr=34. The tick
+           deficiency is verbatim: io_dlv=0, vec30=0,
+           pit_edges=0, rtc_fires=0, due=15654 with event_handler
+           NULL (LAPic-deadline due-commits landing spurious).
+           IDENTICAL stall on BOTH control trees: tip
+           567084fe9 (no w24 diff at all: nr=230 wedge,
+           due=15339, no `w19 netinit fail` -- that print is the
+           yield-spin's, which does not exist there) and w23's
+           own tree f12a298fc (nr=230, vec30=10 -- the pre-
+           irq-storm fabricated sparse ticks -- still frozen).
+           Not-this-diff proven twice over.
+           (4) THE YIELD-SPIN -- tools/ only (net-init.c
+           mono_ms/spin_step/spin_ms/wait_fd/recv_wait via
+           CLOCK_MONOTONIC + sched_yield); total conversion:
+           zero usleep/nanosleep/SO_RCVTIMEO/clock_nanosleep
+           calls remain, poll() only ever `, 0)`, pause() once
+           (the designed park). Honest: it turns a permanent
+           wedge into a bounded fail that REPORTS instead of
+           hanging, and it masks no signal -- the frozen probe
+           census, the io trace, and the tick needles are all
+           still emitted verbatim.
+           (5) PARTIAL declared everywhere -- the doc verdict,
+           TRACK-U row, sidecar, and pin-file expected-red
+           design all carry PARTIAL; every census needle in the
+           doc was re-checked against the committed log bytes;
+           sorted MODS/ROWS admits; zero kernel/src/shared/init
+           bytes in the impl diff; US-ASCII authored surfaces;
+           carrier sha256 + line count recompute verbatim.
+           (6) the w23-tree control also carries the pre-merge
+           vec30=10 / io_raise=11 fabrications -- the sparse
+           ticks that vec30 used to fake; their presence does
+           not rescue the probe, and on the tip carrier their
+           removal leaves io_dlv=0 -- consistent with the
+           never-had-jiffies reading.
+
+           Findings:
+           F-W24HF-REV-1 (m): three committed surfaces narrate
+           the frozen probe as "ACK|DRIVER written" -- lane doc
+           :139 ("(ACK|DRIVER written, never a feature read)"),
+           impl sidecar :21 and :41. The committed io trace
+           shows reset + bare ACKNOWLEDGE only; DRIVER (0x3)
+           was never written. Narrated one write past the
+           frozen step.
+           F-W24HF-REV-2 (m): .gitignore :531-535 asserts the
+           committed carrier "records the full HTTP exchange
+           verbatim" (SYN, SYN-ACK, GET, headers + body,
+           FIN|ACK, close, census). It records the env-blocked
+           stall; not one exchange byte is on that log.
+           F-W24HF-REV-3 (m): "11 tests" claimed on two
+           surfaces (sidecar :95, TRACK-U row); the pin file
+           has 13 #[test]s.
+           F-W24HF-REV-4 (m): the TRACK-U row claims the w23
+           echo chain "runs in the same carrier (regression:
+           both pass)". The frozen ledger is all-zero (tsy=0
+           ...); nothing ran. The w23 canonical carrier is the
+           control, not this log.
+           F-W24HF-REV-5 (n): the impl sidecar attributes
+           `due=15339` to the committed carrier; that value is
+           stall-tip's. The carrier's own is due=15654.
+           F-W24HF-REV-6 (n): the endpoint-blind :80 RST arm is
+           unnamed on every lane surface -- any served-port RST
+           from any endpoint resets the live session before the
+           endpoint match (same class as F-W23TCP-REV-3).
+           F-W24HF-REV-7 (n): a FIN riding the completing ACK
+           in syn_rcvd is unconsumed by the arm (the transition
+           eats only ACK-ness); the next segment lands as hux.
+           Inherited :7 shape; unnamed.
+           F-W24HF-REV-8 (n): the doc names a "post-init park
+           bound" that does not exist; the bound that fired is
+           `w15 post-userspace bound: 8192 kernel exits`, and it
+           fired AFTER pid1 was already parked in pause()
+           nr=34.
+
+SCOPE (review-only lane)
+
+  * docs/reviews/REVIEW-W24-HTTP-FETCH.md -- verdict +
+    per-claim re-derivation + findings + evidence map.
+  * kernel/logs/rev-w24-http-fetch/ -- evidence-slices.log
+    (verbatim needle slices from all three committed logs +
+    the w23 canonical control + the absent post-tick target
+    needles), source-audit.log (arm-order / census / head
+    builder / yield-spin / impl-diff scope excerpts),
+    suite-failed-diff.txt (paired base/HEAD FAILED lists).
+  * kernel/tests/r01a-host/src/r_rev_w24_http_fetch.rs --
+    19 tests: 10 green re-derivation pins + rev_lane_
+    bookkeeping + 8 defect_* pins asserting the FIXED state
+    (expected-red until corr; corr must not touch the pins,
+    only the charged surfaces).
+  * lib.rs x3 admits (sorted MODS `"r_rev_w24_http_fetch"`
+    after `"r_rev_w23_tcp_handshake"`; ROWS
+    `| w24-http-fetch-rev |` pair-adjacent after
+    `| w24-http-fetch |`; END decl
+    `pub mod r_rev_w24_http_fetch;` after
+    `r_w24_http_fetch` with the lane comment), TRACK-U +1
+    END row, .gitignore +1 negation.
+  * ZERO kernel/src/shared/init/vmm_smoke/tools bytes; ZERO
+    edits to impl pins (the two carrier-expectation pins stay
+    red exactly as at base).
+
+GATES
+
+  * Host suite (both runs from /tmp, RUST_MIN_STACK=16777216):
+      base d0b247ba0 detached worktree (/tmp/rev-w24hf-base):
+      9198 passed / 550 failed / 19 ignored
+      HEAD rev/w24-http-fetch aa5eb2496: 9209 passed /
+      558 failed / 19 ignored
+      comm -23 (healed): none
+      comm -13 (new reds): 8 -- ALL this lane's own defect
+      pins, expected-red by design (assert FIXED state, flip
+      green only when corr lands):
+          defect_m_w24hf_rev1_stall_narrated_past_driver
+          defect_m_w24hf_rev2_gitignore_overclaims_carrier
+          defect_m_w24hf_rev3_test_count_miscount
+          defect_m_w24hf_rev4_row_claims_w23_chain_ran
+          defect_n_w24hf_rev5_due_needle_wrong_log
+          defect_n_w24hf_rev6_rst_arm_endpoint_blind_unnamed
+          defect_n_w24hf_rev7_fin_on_completing_ack_unnamed
+          defect_n_w24hf_rev8_park_bound_misnamed
+      rev_lane_bookkeeping GREEN in the recorded run (every
+      audited deliverable committed before it; the
+      born-with-commit class does not apply at the rebased
+      head). Zero sibling pins broken; the reviewed lane's own
+      pins hold (r_w24_http_fetch reds identical base vs HEAD).
+      Filtered view: 19 tests = 10 green re-derivation +
+      1 bookkeeping (green here) + 8 defect (red until corr).
+  * bash tools/check-abi-freeze.sh -> PASS at base; the lane
+    adds no manifest-touching transitions (re-verified at
+    HEAD before commit).
+  * cargo check -p vmm_smoke --target x86_64-unknown-none ->
+    PASS (in-repo; feature-off build unchanged).
+  * rustfmt +nightly-2026-09-02 on own pin file clean;
+    US-ASCII all authored bytes.
