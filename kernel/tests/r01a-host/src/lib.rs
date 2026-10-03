@@ -11702,6 +11702,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w8_sparse_init_null", /* Re-aim (corr-w8-sparse-init-null): this lane's pin mod admitted sorted */
         "r_corr_w9_iommu_nested_shadow", /* Re-aim (corr-w9-iommu-nested-shadow): this lane's pin mod admitted sorted */
         "r_corr_w9_native_halt_console", /* Re-aim (corr-w9-native-halt-console): this lane's pin mod admitted sorted */
+        "r_corr_w21_console_open", /* Re-aim (corr-w21-console-open): this lane's pin mod admitted sorted */
         "r_d3_audit1",
         "r_d3_corr",
         "r_deep_interrupt_audit", /* Re-aim (deep-interrupt-audit): audit mod admitted sorted */
@@ -12614,6 +12615,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w8-sparse-init-null |", /* Re-aim (corr-w8-sparse-init-null): this lane's ledger row admitted sorted */
         "| corr-w9-iommu-nested-shadow |", /* Re-aim (corr-w9-iommu-nested-shadow): this lane's ledger row admitted sorted */
         "| corr-w9-native-halt-console |", /* Re-aim (corr-w9-native-halt-console): this lane's ledger row admitted sorted */
+        "| corr-w21-console-open |", /* Re-aim (corr-w21-console-open): this lane's ledger row admitted sorted */
         "| deep-interrupt-audit |", /* Re-aim (deep-interrupt-audit): audit row admitted sorted */
         "| door-3 |",    /* Re-aim (door-3): this lane's ledger row admitted sorted */
         "| door-3-l1 |", /* Re-aim (door-3-l1): this lane's ledger row admitted sorted */
@@ -19434,3 +19436,22 @@ pub mod r_corr_w21_efer_door;
 // successor_admits hatch. /* Re-aim (corr-w21-blk-write):
 // this lane's END decl */
 pub mod r_corr_w21_blk_write;
+// `r_corr_w21_console_open` -- lane corr-w21-console-open: the
+// corrective closing all six rev-w21-console-open findings
+// (review doc kernel/logs/rev-w21-console-open/
+// REVIEW-W21-CONSOLE-OPEN.md). Fixes: honest 572/508/64 staged-
+// byte accounting on every surface; the irq=0 mechanism named
+// correctly (irq4 undeliverable: PIC guest-disabled + RTE[4]
+// masked -> the one probe edge MaskedDrop'd -> port->irq=0,
+// replacing the fabricated "ISA irqs noprobe" claim); the
+// transient-RDAI feed hazard closed by `rx_claimed()` (IER.RDAI
+// held RDAI_QUIESCE serviced exits) at all ten feed gates;
+// the park-leg w13 arm label, the 11-sibling re-aim count, and
+// the deinterleaved 4:64-95 citation form. Pin file
+// kernel/tests/r01a-host/src/r_corr_w21_console_open.rs; lane
+// doc docs/tracku/CORR_W21_CONSOLE_OPEN.md; sidecar
+// kernel/logs/solo-integration/corr-w21-console-open.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_corr_w21_console_open;
+

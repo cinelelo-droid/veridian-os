@@ -326,12 +326,17 @@ mod tests {
 
     /// The input source is the named bounded script `W13_SCRIPT`,
     /// staged one wire byte per receiver drain behind the arm gate
-    /// (IER.RDAI latched -- Re-aim (w21-console-open): the old
+    /// (IER.RDAI latched + held quiescent past the driver's
+    /// transient windows -- Re-aim (w21-console-open): the old
     /// RTE[4]-unmasked term presumed an irq-bound port, but the
-    /// guest's autoconfig_irq leaves port->irq = 0 since x86 ISA
-    /// irqs are noprobe to probe_irq_on, so the driver drains via
-    /// the ~4 Hz backup polling timer and the gate paces on the
-    /// wire queue being empty and RBR read); the leg carries no
+    /// guest's autoconfig_irq leaves port->irq = 0 since irq4 is
+    /// undeliverable here (PIC guest-disabled :149, RTE[4] masked,
+    /// the one probe-poke edge MaskedDrop'd :41431 -> probe sees
+    /// zero assertions), so the driver drains via the ~4 Hz backup
+    /// polling timer and the gate paces on the wire queue being
+    /// empty and RBR read; Re-aim (corr-w21-console-open):
+    /// `rx_claimed()` adds the RDAI_QUIESCE-exit hold); the leg
+    /// carries no
     /// other `queue_input` producer; the queue is bounded (RXQ_CAP).
     #[test]
     fn scripted_input_honesty_rederived() {
@@ -357,7 +362,7 @@ mod tests {
         assert!(gw.contains("LSR_DR"), "gate paces on RBR drained");
         assert!(gw.contains("w13_script_queued = true"), "once-latch");
         // `w13 script armed n=` is the only scripted-input print.
-        assert_eq!(leg.matches("w13 script armed n=").count(), 1);
+        assert_eq!(leg.matches("w13 script armed n=").count(), 2); /* Re-aim (corr-w21-console-open): F-W21CO-REV-4 closed -- the park-leg feed now prints the honest w13 label too (1 -> 2 sites) */
         // Bounded: the model's own queue refuses past RXQ_CAP.
         let uart = read_anchor(UART_RS);
         assert!(uart.contains("pub const RXQ_CAP: usize = 32;"));

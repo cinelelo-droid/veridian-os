@@ -1,0 +1,132 @@
+TIMESTAMP: 2026-10-03 UTC
+RUNNER:    /home/ubuntu/repos/veridian-os (lane worktree)
+BASE:      wave1/integration @17589c497 (carries review merge
+           dcec0e0b7)
+BRANCH:    corr/w21-console-open (lane corr-w21-console-open)
+PR:        base wave1/integration
+VERDICT:   all six rev-w21-console-open findings closed; the
+           six defect_*_w21co_rev* pins assert the corrected
+           state and flip green on this tree with zero edits
+           to the review pin file or the review doc's findings
+           (append-only corrective addendum, 6 CLOSED rows).
+SCOPE:     vmm_smoke machinery only (uart16550.rs +
+           linux_leg.rs) -- the F-3 guard the review scoped;
+           plus lane files (docs, sidecars, pins, lib.rs,
+           TRACK-U). Zero kernel/src, shared, tools, init/src
+           bytes.
+FINDINGS CLOSED:
+  F-W21CO-REV-1 (m) -- staged-byte accounting corrected on
+           every surface: 572 staged (12+232+186+52+90), 508
+           provably drained (reboot -f ends at stream offset
+           508), the 64-byte w17 fallback tail unreachable by
+           design. Surfaces: docs/tracku/W21_CONSOLE_OPEN.md,
+           w21-console-open.cmd.txt, TRACK-U impl row + the
+           rev row's quoted claim.
+  F-W21CO-REV-2 (m) -- fabricated "x86 ISA irqs are noprobe to
+           probe_irq_on" replaced by the verified cause on
+           every propagated surface: irq4 undeliverable (PIC
+           guest-disabled :149 + RTE[4] masked + the one
+           probe-poke edge MaskedDrop'd :41431) ->
+           probe_irq_off returns 0 -> 8250_port.c:1264
+           port->irq=0. Surfaces: uart16550.rs header +
+           input-source block, linux_leg.rs x2 comment blocks
+           + script-const comments, r_w21_console_open.rs
+           module header, r_rev_w13_uart16550_rx.rs +
+           r_rev_w14_console_echo.rs re-aim comments, lane
+           doc, impl sidecar, TRACK-U impl row.
+  F-W21CO-REV-3 (m) -- transient-RDAI feed hazard closed at
+           the uart layer: rx_claimed() requires IER.RDAI held
+           RDAI_QUIESCE (64) consecutive serviced exits since
+           its last edge; any RDAI edge in reg_write resets
+           rdai_hold and advance() ticks it ahead of the wire
+           check. The autoconfig_irq IER=ALL_INTR probe window
+           (observed 2- and 20-exit bursts; `w13 script armed
+           n=1` fired inside the first at :37951) and the
+           startup RBR flushes (:2278/:2312) can never reach
+           the claim, so a staged byte is never silently
+           eaten. Term carried at all 10 feed gates (5
+           serviced + 5 park). Driven live by
+           corr_rev3_transient_rdai_window_closed (claim opens
+           at the 64th tick; drop closes; re-arm restarts;
+           THREI churn survives). Honesty bound: the committed
+           carrier log predates the guard -- proof is
+           in-suite, not a re-carrier claim.
+  F-W21CO-REV-4 (n) -- park-leg w13 feed prints
+           `w13 script armed n=` (2 sites total); the w15
+           label exists nowhere.
+  F-W21CO-REV-5 (n) -- lane doc reports the true re-aim blast
+           radius: 11 sibling pin files carry the
+           `Re-aim (w21-console-open)` tag (fs-walk verified).
+  F-W21CO-REV-6 (n) -- every `4:64-95` citation on the impl
+           sidecar and TRACK-U carries the deinterleave
+           qualifier (the bound is a deinterleaved-only
+           reading of /proc/tty/drivers).
+EXPECTED-RED: none on this lane. The review lane's six
+           defect_*_w21co_rev* pins flip green via the
+           artifact fixes (not edits). The corr pin's
+           corr_defect_pins_verbatim asserts each defect pin
+           name survives verbatim.
+GATES:     r01a-host --lib (verbatim tail below);
+           `bash tools/check-abi-freeze.sh`;
+           `cargo check -p vmm_smoke --target
+           x86_64-unknown-none`; rustfmt on touched files
+           (lib.rs never rustfmt'd); US-ASCII on all authored
+           surfaces; paired suite diff vs base @17589c497
+           classified below.
+GITIGNORE: no new .log files on this lane (sidecars and docs
+           are .cmd.txt/.md -- never ignored), so no negation
+           needed; `git check-ignore` clean.
+PAIRED-DIFF (sorted FAILED-name comm):
+  base @17589c497 (detached): 8921 passed, 511 failed
+  head @8dcd48d02 (committed state): 8932 passed, 508 failed
+  comm -13 (new on head -- all head-relative self-purity
+  pins tripping on the work-order-mandated vmm_smoke F-3
+  guard bytes under merge..HEAD sweeps; integrator-owned
+  expected-red, same class as corr-w20-pdptr-shadow's
+  sidecar recorded):
+    r_rev_w16_nohz_broadcast::zero_production_bytes
+    r_rev_w16_unsafe_docs::bookkeeping   (merge-base..HEAD
+        sweep; trips on any corr lane)
+    r_rev_w20_pdptr_shadow::zero_unowned_production_bytes
+    r_rev_w21_console_open::zero_unowned_production_bytes
+        (the review's own scope pin -- trips on the
+        mandated uart16550/linux_leg guard; greens again
+        at the merge point)
+  comm -23 (fixed on head):
+    r_rev_w21_console_open::defect_m_w21co_rev1_stream_total_honest
+    r_rev_w21_console_open::defect_m_w21co_rev2_irq0_mechanism_named
+    r_rev_w21_console_open::defect_m_w21co_rev3_transient_rdai_window
+    r_rev_w21_console_open::defect_n_w21co_rev4_park_arm_label
+    r_rev_w21_console_open::defect_n_w21co_rev5_reaim_count
+    r_rev_w21_console_open::defect_n_w21co_rev6_bound_cite_form
+        (the lane's six defect pins flipped green via the
+        corrections -- zero edits to the review pin file)
+    r_vfscore_r1_corr::r4_every_pin_file_declared_once
+        (base-run artifact, not a real fix: git stash
+        leaves untracked files, so the lane's new
+        r_corr_w21_console_open.rs sat in the detached-
+        base worktree undeclared -- an orphan; on the
+        committed tree file+decl pair resolves it)
+  Stale literals re-aimed in place with signed tags
+  (convention: assertion value updated to the verified
+  new truth, /* Re-aim (corr-w21-console-open): ... */
+  attached -- no assertion dropped, no pin weakened):
+    r_rev_w13_uart16550_rx::scripted_input_honesty_rederived
+        "w13 script armed n=" 1 -> 2 (F-4: park feed now
+        prints the honest w13 label; defect pin requires
+        the pair -- the pins could not both hold 1)
+    r_w14_console_echo::leg_wiring_anchors_and_same_arm
+        same literal 1 -> 2, message updated to name both
+        feed sites
+  Impl-pin restored term:
+    r_w21_console_open::thre_class_is_live asserted the
+        literal "polling port" in the uart16550 header;
+        the F-2 rewrite re-carries it verbatim.
+  This lane's own pins: 8/8 ok (corr_rev1..6,
+  corr_defect_pins_verbatim, corr_bookkeeping). No real
+  failures introduced.
+SUITE-TAIL:
+  base: `test result: FAILED. 8921 passed; 511 failed;
+  19 ignored; finished in 17.07s`
+  head: `test result: FAILED. 8932 passed; 508 failed;
+  19 ignored; finished in 17.96s`

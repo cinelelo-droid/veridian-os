@@ -776,15 +776,23 @@ fn w15_park_service(p: &mut W15Park<'_>) {
     }
     // Re-aim (w21-console-open): the feed arms on IER.RDAI alone --
     // the old RTE[4]-unmasked term presumed an irq-bound port, but
-    // the guest's autoconfig_irq leaves port->irq = 0 (x86 ISA irqs
-    // are noprobe to probe_irq_on) and the driver drains via the
-    // backup polling timer (~4 Hz). Feed one wire byte per receiver
-    // drain -- queue only when the wire queue is empty AND RBR was
-    // read -- so the single-byte RBR can never overrun the polled
-    // drain. Scripts run in strict FIFO (w13 -> w14 -> w15 -> w20 ->
-    // w17) so concurrent feeds can't interleave bytewise.
+    // irq4 is undeliverable on this platform (the PIC stays
+    // guest-disabled :149 and RTE[4] stays masked, so the
+    // autoconfig_irq probe sees zero assertions -> :1264 port->irq
+    // = 0) and the driver drains via the backup polling timer
+    // (~4 Hz). Re-aim (corr-w21-console-open): and only once the
+    // port is CLAIMED -- rdai_armed() alone is also true inside the
+    // probe's IER=ALL_INTR window and the startup RBR flushes, which
+    // silently discard RBR; rx_claimed() requires RDAI held
+    // RDAI_QUIESCE serviced exits, past either window. Feed one
+    // wire byte per receiver drain -- queue only when the wire
+    // queue is empty AND RBR was read -- so the single-byte RBR can
+    // never overrun the polled drain. Scripts run in strict FIFO
+    // (w13 -> w14 -> w15 -> w20 -> w17) so concurrent feeds can't
+    // interleave bytewise.
     if *p.w13_script_off < p.script.len()
         && p.uart_rx.rdai_armed()
+        && p.uart_rx.rx_claimed()
         && p.uart_rx.wire_pending() == 0
         && p.uart_rx.lsr() & uart16550::LSR_DR == 0
     {
@@ -793,7 +801,7 @@ fn w15_park_service(p: &mut W15Park<'_>) {
             .queue_staged(&p.script[*p.w13_script_off..*p.w13_script_off + 1]);
         if n > 0 && !*p.script_queued {
             *p.script_queued = true;
-            print("[vmm_smoke] w15 script armed n=");
+            print("[vmm_smoke] w13 script armed n=");
             print_u64(n as u64);
             print("\n");
         }
@@ -806,6 +814,7 @@ fn w15_park_service(p: &mut W15Park<'_>) {
     if *p.w14_script_off < p.w14_script.len()
         && *p.w13_script_off == p.script.len()
         && p.uart_rx.rdai_armed()
+        && p.uart_rx.rx_claimed()
         && p.uart_rx.wire_pending() == 0
         && p.uart_rx.lsr() & uart16550::LSR_DR == 0
     {
@@ -821,6 +830,7 @@ fn w15_park_service(p: &mut W15Park<'_>) {
     if *p.w15_script_off < p.w15_script.len()
         && *p.w14_script_off == p.w14_script.len()
         && p.uart_rx.rdai_armed()
+        && p.uart_rx.rx_claimed()
         && p.uart_rx.wire_pending() == 0
         && p.uart_rx.lsr() & uart16550::LSR_DR == 0
     {
@@ -837,6 +847,7 @@ fn w15_park_service(p: &mut W15Park<'_>) {
     if *p.w20_script_off < p.w20_script.len()
         && *p.w15_script_off == p.w15_script.len()
         && p.uart_rx.rdai_armed()
+        && p.uart_rx.rx_claimed()
         && p.uart_rx.wire_pending() == 0
         && p.uart_rx.lsr() & uart16550::LSR_DR == 0
     {
@@ -852,6 +863,7 @@ fn w15_park_service(p: &mut W15Park<'_>) {
     if *p.w17_script_off < p.w17_script.len()
         && *p.w20_script_off == p.w20_script.len()
         && p.uart_rx.rdai_armed()
+        && p.uart_rx.rx_claimed()
         && p.uart_rx.wire_pending() == 0
         && p.uart_rx.lsr() & uart16550::LSR_DR == 0
     {
@@ -6037,8 +6049,9 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // LSR.DR+OE / IER gating / IIR INT-ID decode / the INTR line
     // (OUT2-gated) that edge-syncs onto IO-APIC pin 4, plus the
     // bounded host-side wire queue the scripted input lands in once
-    // the guest's IRQ4 path is masked-ready (IER.RDAI armed AND
-    // RTE[4] unmasked).
+    // the guest has claimed the receiver past the driver's
+    // transient windows (IER.RDAI held RDAI_QUIESCE serviced
+    // exits).
     let mut uart_rx = uart16550::Uart16550::new();
     let mut w13_irq_asserts = 0u64;
     let mut w13_injects = 0u64;
@@ -6062,13 +6075,15 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     const W13_SCRIPT: &[u8] = b"echo w13-rx\n";
     // W21: the w13 one-shot rides the same staged cursor as the
     // other feeds -- Re-aim (w21-console-open): the feed paces one
-    // wire byte per receiver drain on IER.RDAI alone (the irq=0
-    // polling port can never unmask RTE[4]), so a cursor replaces
-    // the single `queue_input` whole-script push.
+    // wire byte per receiver drain on the claimed gate (IER.RDAI
+    // held quiescent; the port stays irq=0 -- RTE[4] masked -- so
+    // no unmask ever gates it), so a cursor replaces the single
+    // `queue_input` whole-script push.
     let mut w13_script_off = 0usize;
     // W14 (virtio-blk E2E): the blk-probe input stream -- queued in
     // wire-queue-sized chunks through `queue_staged` once the same
-    // arm gate (IER.RDAI + RTE[4] unmasked) is live, until the whole
+    // claimed gate (IER.RDAI held RDAI_QUIESCE exits) is live, until
+    // the whole
     // script sits behind the w13 bytes in FIFO order. The probe is
     // honest guest-side work: a vda capacity read, the MBR-signature
     // tail bytes (the model's real sector-0 image), a padded dd
@@ -6076,9 +6091,9 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // (the served bytes round-trip), and the end marker.
     const W14_SCRIPT: &[u8] = b"echo w14-probe\ncat /sys/block/vda/size\ndd if=/dev/vda bs=1 skip=510 count=2|od -A n -t x1\necho w14dd|dd of=/dev/vda bs=512 seek=9 count=1 conv=sync,fsync\ndd if=/dev/vda bs=512 skip=9 count=1|od -A n -t x1|head -1\nsync\necho w14-done\n";
     let mut w14_script_off = 0usize;
-    // W15 (net-bind): the net-probe input stream — queued through
-    // `queue_staged` once the same arm gate (IER.RDAI + RTE[4]
-    // unmasked) is live, stock busybox applets only: bring eth0 up,
+    // W15 (net-bind): the net-probe input stream -- queued through
+    // `queue_staged` once the same claimed gate (IER.RDAI held
+    // RDAI_QUIESCE exits) is live, stock busybox applets only: bring eth0 up,
     // bind an address on the staged subnet, read the MAC/operstate
     // (the cfg-window bytes the driver negotiated), one DHCP
     // discover + one ping for the tx side, the end marker. If the
@@ -6893,20 +6908,27 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                 // receiver is armed. Re-aim (w21-console-open):
                 // IER.RDAI latched alone is the readiness signal --
                 // the gate's old RTE[4]-unmasked term presumed an
-                // irq-bound port, but the guest's autoconfig_irq
-                // leaves port->irq = 0 (x86 ISA irqs are noprobe to
-                // probe_irq_on, so RTE[4] never unmasks: w21's
-                // rte4u=0 census) and the driver drains via the
-                // backup polling timer (serial8250_timeout ~4 Hz:
-                // urd[IIR] 1->857 this run). Feeding therefore paces
-                // one wire byte per receiver drain -- queue only
-                // when the wire queue is empty AND RBR was read --
-                // so the single-byte RBR can never overrun the
-                // polled drain. The scripts run in strict FIFO
-                // (w13 -> w14 -> w15 -> w20 -> w17) so concurrent
-                // feeds can't interleave bytewise.
+                // irq-bound port, but irq4 is undeliverable here
+                // (PIC guest-disabled :149 and RTE[4] masked, so
+                // autoconfig_irq's probe sees zero assertions ->
+                // 8250_port.c:1264 port->irq = 0: w21's rte4u=0
+                // census) and the driver drains via the backup
+                // polling timer (serial8250_timeout ~4 Hz: urd[IIR]
+                // 1->857 this run). Re-aim (corr-w21-console-open):
+                // and only once the port is CLAIMED -- rdai_armed()
+                // alone is also true inside the probe's IER=ALL_INTR
+                // window and the startup RBR flushes, which silently
+                // discard RBR; rx_claimed() requires RDAI held
+                // RDAI_QUIESCE serviced exits, past either window.
+                // Feeding therefore paces one wire byte per receiver
+                // drain -- queue only when the wire queue is empty
+                // AND RBR was read -- so the single-byte RBR can
+                // never overrun the polled drain. The scripts run
+                // in strict FIFO (w13 -> w14 -> w15 -> w20 -> w17)
+                // so concurrent feeds can't interleave bytewise.
                 if w13_script_off < W13_SCRIPT.len()
                     && uart_rx.rdai_armed()
+                    && uart_rx.rx_claimed()
                     && uart_rx.wire_pending() == 0
                     && uart_rx.lsr() & uart16550::LSR_DR == 0
                 {
@@ -6925,6 +6947,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                 if w14_script_off < W14_SCRIPT.len()
                     && w13_script_off == W13_SCRIPT.len()
                     && uart_rx.rdai_armed()
+                    && uart_rx.rx_claimed()
                     && uart_rx.wire_pending() == 0
                     && uart_rx.lsr() & uart16550::LSR_DR == 0
                 {
@@ -6938,6 +6961,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                 if w15_script_off < W15_SCRIPT.len()
                     && w14_script_off == W14_SCRIPT.len()
                     && uart_rx.rdai_armed()
+                    && uart_rx.rx_claimed()
                     && uart_rx.wire_pending() == 0
                     && uart_rx.lsr() & uart16550::LSR_DR == 0
                 {
@@ -6952,6 +6976,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                 if w20_script_off < W20_SCRIPT.len()
                     && w15_script_off == W15_SCRIPT.len()
                     && uart_rx.rdai_armed()
+                    && uart_rx.rx_claimed()
                     && uart_rx.wire_pending() == 0
                     && uart_rx.lsr() & uart16550::LSR_DR == 0
                 {
@@ -6966,6 +6991,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                 if w17r_script_off < W17_SCRIPT.len()
                     && w20_script_off == W20_SCRIPT.len()
                     && uart_rx.rdai_armed()
+                    && uart_rx.rx_claimed()
                     && uart_rx.wire_pending() == 0
                     && uart_rx.lsr() & uart16550::LSR_DR == 0
                 {

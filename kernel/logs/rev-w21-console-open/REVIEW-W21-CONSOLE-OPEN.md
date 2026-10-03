@@ -377,3 +377,29 @@ empty). Deliverables: this review doc,
 re-derivation pins + bookkeeping), sidecar
 `kernel/logs/solo-integration/rev-w21-console-open.cmd.txt`,
 lib.rs x3 admits, TRACK-U END row, .gitignore negation.
+
+## Corrective addendum (corr-w21-console-open)
+
+The corrective lane `corr/w21-console-open` (branched off
+`origin/wave1/integration` tip `17589c497`, which carries this
+review's merge `dcec0e0b7`) lands the fix each defect pin names
+-- all six `defect_*_w21co_rev*` pins assert the correct state
+and flip green with zero edits to this file's findings or the
+review pin file.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W21CO-REV-1 | CLOSED | every surface reports the honest decomposition -- 572 bytes staged (12+232+186+52+90), 508 provably drained (`reboot -f` ends at stream offset 508), the 64-byte w17 fallback tail unreachable by design; corrected on the lane doc, impl sidecar, TRACK-U impl row, and the quoted claim in the review row |
+| F-W21CO-REV-2 | CLOSED | the fabricated noprobe mechanism is gone from the doc, sidecar, uart16550.rs header, linux_leg.rs comments, and both re-aimed pin-file comments; all now name the verified cause -- irq4 undeliverable (PIC guest-disabled :149 + RTE[4] masked + the one probe edge MaskedDrop'd :41431) -> `probe_irq_off` 0 -> `8250_port.c:1264` `port->irq = 0` |
+| F-W21CO-REV-3 | CLOSED | `rx_claimed()` gates every feed (10 sites): IER.RDAI must hold `RDAI_QUIESCE` (64) consecutive serviced exits since its last edge, so a staged byte can never land inside the IER=ALL_INTR probe window (widest observed: 20 exits) or the startup RBR flushes; `rdai_hold` resets on any RDAI edge and ticks at the top of `advance()` |
+| F-W21CO-REV-4 | CLOSED | the park-leg w13 feed prints `w13 script armed n=` (two w13 arm prints total, serviced + park); no `w15 script armed` label remains |
+| F-W21CO-REV-5 | CLOSED | the lane doc reports 11 sibling pin files carrying the `Re-aim (w21-console-open)` tag (filesystem-verified by the corr pin) |
+| F-W21CO-REV-6 | CLOSED | every `4:64-95` citation on the impl sidecar and TRACK-U now carries the deinterleave qualifier the lane doc already used |
+
+Defect pins: `defect_m_w21co_rev1_stream_total_honest`,
+`defect_m_w21co_rev2_irq0_mechanism_named`,
+`defect_m_w21co_rev3_transient_rdai_window`,
+`defect_n_w21co_rev4_park_arm_label`,
+`defect_n_w21co_rev5_reaim_count`,
+`defect_n_w21co_rev6_bound_cite_form` -- green on the corr tree
+via the artifact fixes above.

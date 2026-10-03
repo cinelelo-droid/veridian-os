@@ -122,8 +122,11 @@ host-side and never interleave.
 **Staged-door e2e close:**
 
 - line 37951 -- `w13 script armed n=1` -- the re-aimed gate
-  (`rdai_armed() && wire_pending() == 0 && !LSR.DR`) fired: the
-  door opened on the receiver's own readiness, no RTE term.
+  (`rdai_armed() && wire_pending() == 0 && !LSR.DR` in this run;
+  corr-w21-console-open adds `rx_claimed()` -- IER.RDAI held
+  RDAI_QUIESCE serviced exits, past the driver's probe window and
+  startup flush windows) fired: the door opened on the
+  receiver's own readiness, no RTE term.
 - lines 113484, 115252, 120221 -- the guest tty echoed staged
   bytes back: `ync,fsync`, `dd if=`, then contiguously
   `/dev/vda bs=512 skip=9 count=1|od` -- the fourth line of
@@ -135,8 +138,12 @@ host-side and never interleave.
   executed. W17 is last in the feed FIFO (gated on
   `w20_script_off == W20_SCRIPT.len()`, which gates on w15,
   which gates on w14, which gates on w13) -- the terminal
-  command firing proves the ENTIRE ~596-byte staged stream
-  drained through the polled port.
+  command firing proves the staged stream drained through the
+  polled port up to `reboot -f` itself: the five scripts total
+  572 bytes (12+232+186+52+90) and `reboot -f` ends at stream
+  offset 508, so 508 bytes are provably drained; the trailing
+  64 w17 fallback bytes (`w17-rb-miss` / sysrq door) are
+  unreachable by design once the reset commits.
 - lines 142332-142334 -- the re-authored second boot re-ran
   the drains: w15net census `scq=186` staged bytes,
   `rsec=56 wsec=8 ok=6` -- the staged `dd of=/dev/vda seek=9`
@@ -159,17 +166,25 @@ gaps, each fixed at its own layer:
 2. The staged-door gate in `vmm_smoke/src/linux_leg.rs` (both
    the serviced leg and the park-service legs) no longer
    waits on `!IoApic::decode_rte(4).masked` -- that term
-   presumed an irq-bound port, but x86 ISA irqs are noprobe
-   to `probe_irq_on`, so `autoconfig_irq` returning 0 and the
-   port polling via `serial8250_timeout` is the CORRECT guest
-   outcome (rte4u=0 across a full run is now a pinned
+   presumed an irq-bound port, but irq4 is undeliverable on
+   this platform: the PIC is guest-disabled before the probe
+   (line 149) and RTE[4] stays masked, so `autoconfig_irq`'s
+   probe window sees zero assertions -- the port's one real
+   edge (the probe's THR poke, `w13 irq4 out=3` MaskedDrop at
+   line 41431) drops at the masked RTE, `probe_irq_off`
+   returns 0, and `8250_port.c:1264` writes `port->irq = 0`.
+   The port polling via `serial8250_timeout` is the CORRECT
+   guest outcome (rte4u=0 across a full run is now a pinned
    expectation, not a failure). The gate arms on
    `rdai_armed()` -- the receiver's own readiness signal --
-   and paces one wire byte per drain (`wire_pending() == 0
-   && !LSR.DR`) so the single-byte RBR cannot overrun the
-   ~4 Hz polled drain, with strict FIFO ordering
-   w13->w14->w15->w20->w17 so concurrent feeds cannot
-   interleave bytewise.
+   plus `rx_claimed()` (corr-w21-console-open: IER.RDAI held
+   RDAI_QUIESCE serviced exits, so a staged byte cannot land
+   inside the driver's probe window or startup RBR flush,
+   which would silently discard it) and paces one wire byte
+   per drain (`wire_pending() == 0 && !LSR.DR`) so the
+   single-byte RBR cannot overrun the ~4 Hz polled drain,
+   with strict FIFO ordering w13->w14->w15->w20->w17 so
+   concurrent feeds cannot interleave bytewise.
 
 Residual: none open. `scq=0` in the line-38142 w20 census is
 honestly reported as a FIFO snapshot -- that census fires at
@@ -185,5 +200,7 @@ signature), `tools/linux-guest/src/con-probe.c` (new),
 `tools/linux-guest/post-build.sh` (compile stanza),
 `tools/linux-guest/rootfs-overlay/init` (conprobe gate),
 `kernel/tests/r01a-host/` pins (new r_w21_console_open.rs +
-re-aims in w13/w14/w15/w17/w20/merge18 pins), lib.rs admits,
+re-aims in 11 sibling pin files: w13, rev-w13, w14,
+rev-w14-virtio-blk, rev-w14-console-echo, w15,
+corr-w15-halt-wake, w16, merge18, w20, rev-w17), lib.rs admits,
 .gitignore negation.
