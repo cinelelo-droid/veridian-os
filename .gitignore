@@ -355,3 +355,5 @@ kernel/logs/w13-virtio-rng/**/target/
 # carrier re-run is owed -- the fixes are doc/evidence
 # honesty on the impl lane's own machinery).
 !kernel/logs/corr-w19-rng-bind/**/*.log
+# rev-w19-second-boot hostile-review evidence dir is the lane evidence.
+!kernel/logs/rev-w19-second-boot/**/*.log
