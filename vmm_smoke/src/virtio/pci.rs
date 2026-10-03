@@ -459,6 +459,17 @@ impl<'a, const NQ: usize> VirtioPciDevice<'a, NQ> {
 
         // virtio_pci_cap chain — {vndr, next, cap_len, cfg_type, bar, pad,
         // offset, length}; the notify cap is 20 B (multiplier tail).
+        // The notify cap's `length` is the whole doorbell region's byte
+        // span (one element * multiplier * queue count), not one
+        // element: linux maps it wholly at probe when it fits a page
+        // and otherwise validates `queue_notify_off * multiplier +
+        // elem_len <= length` per queue inside
+        // `vp_modern_map_vq_notify` -- a 4-byte length let queue 0
+        // pass (2 <= 4) but wedged every queue > 0
+        // (`0x1000 * q + 2 > 4` -> -ENOMEM -> probe FAILED after the
+        // first queue's full setup), which is exactly the w19 census
+        // signature (q0 programmed, q1 verified, `qen=0`, status
+        // 0x8b).
         let common_cap = cap_bytes(
             CAP_NOTIFY_OFF as u8,
             VIRTIO_PCI_CAP_COMMON_CFG,
@@ -472,7 +483,7 @@ impl<'a, const NQ: usize> VirtioPciDevice<'a, NQ> {
             VIRTIO_PCI_CAP_NOTIFY_CFG,
             NOTIFY_BAR as u8,
             0,
-            NOTIFY_ELEM_BYTES as u32,
+            notify_len,
         );
         notify_cap[2] = 20;
         cfg[CAP_NOTIFY_OFF..CAP_NOTIFY_OFF + 16].copy_from_slice(&notify_cap);

@@ -12202,6 +12202,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w19_net_traffic",  /* Re-aim (w19-net-traffic): this lane's pin mod admitted sorted */
         "r_w19_probe_wedge", /* Re-aim (w19-probe-wedge): this lane's pin mod admitted sorted */
         "r_w19_second_boot", /* Re-aim (w19-second-boot): this lane's pin mod admitted sorted */
+        "r_w20_net_traffic", /* Re-aim (w20-net-traffic): this lane's pin mod admitted sorted */
         "r_w17_userspace_bind", /* Re-aim (w17-userspace-bind): this lane's pin mod admitted sorted */
         "r_w18_syscall_census", /* Re-aim (w18-syscall-census): this lane's pin mod admitted sorted */
         "r_w14_virtio_msix", /* Re-aim (w14-virtio-msix): lane pin mod admitted sorted */
@@ -13001,6 +13002,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w19-probe-wedge |", /* Re-aim (w19-probe-wedge): this lane's ledger row admitted sorted */
         "| w19-net-traffic-rev |", /* Re-aim (rev-w19-net-traffic): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w19-probe-wedge-rev |", /* Re-aim (rev-w19-probe-wedge): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w20-net-traffic |", /* Re-aim (w20-net-traffic): this lane's ledger row admitted sorted */
         "| w18-starve-bound-rev |", /* Re-aim (rev-w18-starve-bound): review ledger row admitted sorted */
         "| w17-userspace-bind-rev |", /* Re-aim (rev-w17-userspace-bind): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w18-syscall-census |", /* Re-aim (w18-syscall-census): this lane's ledger row admitted sorted */
@@ -18867,3 +18869,25 @@ pub mod r_corr_w19_net_traffic;
 // kernel/logs/solo-integration/rev-w19-probe-wedge.cmd.txt.
 /* Re-aim (rev-w19-probe-wedge): this lane's END decl */
 pub mod r_rev_w19_probe_wedge;
+
+// `r_w20_net_traffic` -- lane w20-net-traffic: the first real
+// virtio_net Tx/Rx through the modeled transport. The wedge's
+// surviving half: the notify capability's `length` field published
+// NOTIFY_ELEM_BYTES (4 -- one doorbell element) instead of the
+// whole BAR1 doorbell region (NQ * notify_off_multiplier), so
+// Linux's `vp_modern_map_vq_notify` bound
+// (`queue_notify_off * multiplier + 2 <= cap.length`) passed queue 0
+// (`2 <= 4`) but returned -ENOMEM on queue 1 (`0x1002 > 4`) --
+// probe wrote status 0x8b after q0's full setup + q1's verify,
+// `qen=0` forever, and the single-queue teardown wrote just one
+// vector NONE (the committed w19 census's exact signature). Fixed
+// in pci.rs: `cap.length = notify_len` (the whole region = the BAR
+// size); the guest takes the per-VQ `pci_iomap_range` path and both
+// net queues bind. Zero kernel/src bytes -- test-domain fix, same
+// class as the w19 wedge. Canonical
+// kernel/logs/w20-net-traffic/carrier-release.host-smp1-m768.log;
+// pin file kernel/tests/r01a-host/src/r_w20_net_traffic.rs; lane
+// doc docs/tracku/W20_NET_TRAFFIC.md; sidecar
+// kernel/logs/solo-integration/w20-net-traffic.cmd.txt.
+/* Re-aim (w20-net-traffic): this lane's END decl */
+pub mod r_w20_net_traffic;

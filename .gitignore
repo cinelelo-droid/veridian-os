@@ -340,6 +340,8 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/w19-rng-bind/**/*.log
 # w19-probe-wedge canonical carrier log is the lane evidence.
 !kernel/logs/w19-probe-wedge/**/*.log
+# w20-net-traffic canonical carrier log is the lane evidence.
+!kernel/logs/w20-net-traffic/**/*.log
 # rev-w19-net-traffic review-run logs are the lane evidence.
 !kernel/logs/rev-w19-net-traffic/**/*.log
 # rev-w19-rng-bind hostile-review evidence dir is the lane evidence.
