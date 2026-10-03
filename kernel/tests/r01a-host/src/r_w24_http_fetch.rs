@@ -259,7 +259,9 @@ mod tests {
         // :7 session fully closed before the fetch. The request
         // literal is unique to the w24 block.
         let d23 = netinit.find("w23 done").expect("w23 done gone");
-        let h24 = netinit.find("GET /w24 HTTP/1.0").expect("w24 request gone");
+        let h24 = netinit
+            .find("GET /w24 HTTP/1.0\\r\\nHost: veridian")
+            .expect("w24 request gone");
         let park = netinit.find("w19 netinit park").expect("park gone");
         assert!(
             d23 < h24 && h24 < park,
