@@ -349,3 +349,5 @@ kernel/logs/w13-virtio-rng/**/target/
 # feat/w19-probe-wedge and the stage_span re-aim on
 # feat/w19-second-boot).
 !kernel/logs/corr-w19-net-traffic/**/*.log
+# rev-w19-probe-wedge hostile-review evidence slices are the review evidence.
+!kernel/logs/rev-w19-probe-wedge/**/*.log

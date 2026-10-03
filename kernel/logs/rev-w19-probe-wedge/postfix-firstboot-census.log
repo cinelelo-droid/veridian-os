@@ -1,0 +1,6 @@
+[vmm_smoke] w13 pci done: cf8_wr=855 cf8_rd=2 cfc_wr=91 cfc_rd=761 hb=84 blk=227 net=226 rng=223 absent=92 dis=0 mal=0 ro=14
+[vmm_smoke] w14 done: q_live=0 maps=0 bell=0 chains=0 empty=0 in=0 out=0 flush=0 getid=0 other=0 rsec=0 wsec=0 ok=0 ioerr=0 irq=0 held=0 serr=0 rxq=0 reset=0
+[vmm_smoke] w15 blk: st=0x1 bits=0x1 trans=1 resets=0 fok=0 facc=0x0 offered=0x130000200 vlines=0
+[vmm_smoke] w15net done: cfg=201,25 io=2,2 dfeat=0 acc=0 st=4 dok=0 fok=0 qpgm=0 qen=0 vecw=0 isr=0 dcfg=0 qsel=0 qsz=0 noff=0 qnd=0 rst=0 npf=0 atx=0 arx=0 dsc=0 etx=0 erx=0 txk=0 rxk=0 rxp=0 txc=0 txb=0 arm=0 rxf=0 rxb=0 used=0 irq=0 held=0 msd=0 serr=0 scq=0 b0=0x1400 b1=0x10000000 cmd=0x7 nrst=0
+[vmm_smoke] w17 blk done: cfg=202,25 io=2,2 dfeat=0 acc=0 st=4 dok=0 fok=0 qpgm=0 qen=0 vecw=0 isr=0 dcfg=0 bell=0
+[vmm_smoke] w17 rng done: cfg=200,23 io=0,0 dfeat=0 acc=0 st=0 dok=0 fok=0 qpgm=0 qen=0 vecw=0 isr=0 dcfg=0 bell=0
