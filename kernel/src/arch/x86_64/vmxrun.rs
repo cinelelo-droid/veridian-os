@@ -1104,11 +1104,12 @@ pub(crate) fn vcpu_run(
     // trapped guest fault already uses, so the w19 delivery machinery
     // carries it without a new ABI. The sreg door keeps verbatim
     // semantics deliberately: authoring an image is not executing an
-    // instruction.
+    // instruction. The legality gate fails closed: a vmread error
+    // cannot prove the write legal, so it refuses rather than passes.
     let w21_efer_gp = !entry_failed
         && ctx.basic_reason == crate::vm::VM_VMX_EXIT_REASON_WRMSR
         && frame.rcx as u32 == vmx::IA32_EFER
-        && vmx::efer_wrmsr_illegal((frame.rdx << 32) | (frame.rax & 0xffff_ffff)).unwrap_or(false);
+        && vmx::efer_wrmsr_illegal((frame.rdx << 32) | (frame.rax & 0xffff_ffff)).unwrap_or(true);
     if w21_efer_gp {
         let n = W21_EFER_GP.fetch_add(1, Ordering::Relaxed);
         if n < 8 {

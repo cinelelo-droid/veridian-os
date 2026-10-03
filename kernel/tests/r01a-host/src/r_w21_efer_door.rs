@@ -27,8 +27,9 @@
 //! LME-unchanged NXE+SCE; entry image efer=0xd01 shows the
 //! recomputed LMA); the trampoline's EFER=0 wrmsr under PG=1
 //! is refused at the fold and delivered as vector 0xd at the
-//! faulting rip=0x9a099, twice (sysrq-c panic -> restart ->
-//! second identical refusal); the guest converges through its
+//! faulting rip=0x9a099, twice -- once per machine_restart
+//! traversal of the same boot (w17r gen=0; the guest never
+//! completes a reboot); the guest converges through its
 //! own panic path (`Attempted to kill init` -> panic_timeout
 //! -> machine_restart); census `w21 done: gp=2 efer_ok=2`.
 
@@ -89,10 +90,10 @@ mod tests {
     }
 
     /// The carrier run: the fold refuses the trampoline's
-    /// EFER=0 wrmsr (both boots, identical rip), the leg sees
-    /// the delivered vector 0xd, the w16 machinery injects it,
-    /// legal EFER writes still apply, and the census names the
-    /// tally.
+    /// EFER=0 wrmsr on both machine_restart traversals of the
+    /// one boot (identical rip), the leg sees the delivered
+    /// vector 0xd, the w16 machinery injects it, legal EFER
+    /// writes still apply, and the census names the tally.
     #[test]
     fn carrier_log_records_refusal_and_delivery() {
         let log = read_anchor(CARRIER_LOG);
@@ -109,13 +110,14 @@ mod tests {
         ] {
             assert!(log.contains(needle), "carrier log missing {needle}");
         }
-        // The refusal fires once per boot -- two boots, two
-        // refusals; and the impossible EFER=0-under-PG state
-        // never reaches the leg's msr-write arm.
+        // The refusal fires once per restart traversal -- two
+        // traversals, two refusals (one boot; w17r gen=0); and
+        // the impossible EFER=0-under-PG state never reaches
+        // the leg's msr-write arm.
         assert_eq!(
             log.matches("[HYP] w21 efer wrmsr #GP").count(),
             2,
-            "expected exactly two fold refusals (one per boot)"
+            "expected exactly two fold refusals (one per traversal)"
         );
         assert!(
             !log.contains("[vmm_smoke] w8 msr w0xc0000080=0x0\n"),

@@ -1,0 +1,156 @@
+TIMESTAMP: 2026-10-03 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os
+           (lane head branched off origin/wave1/integration
+           tip carrying the rev-w21-efer-door merge
+           4f029f06b)
+BASE:      wave1/integration
+BRANCH:    corr/w21-efer-door (lane corr-w21-efer-door)
+COMMITS:   (see git log wave1/integration..HEAD)
+PR:        base wave1/integration, title
+           `corr-w21-efer-door: x5`
+VERDICT:   all four defect pins green -- three by
+           doc-side corrections only, one (F-W21ED-REV-4)
+           by the single review-sanctioned production token
+           `.unwrap_or(false)` -> `.unwrap_or(true)` on the
+           `efer_wrmsr_illegal` fold gate in
+           kernel/src/arch/x86_64/vmxrun.rs (dead-defensive
+           today -- the VMCS is guaranteed current in the
+           fold -- but now fails closed by construction;
+           the review's verdict explicitly scoped this flip).
+           The verified SDM predicate, fold placement, RIP
+           hold, and exit remap are untouched; zero
+           shared/init/tools/vmm_smoke bytes; zero edits to
+           r_rev_w21_efer_door.rs and zero edits to the
+           review doc's findings (append-only corrective
+           addendum). No corrective carrier re-run is owed:
+           REV-1/2/3/5 are narration/bookkeeping defects and
+           REV-4 is dead-defensive, so the committed
+           canonical log stays the runtime evidence.
+
+SCOPE:     docs/tracku/W21_EFER_DOOR.md (F-W21ED-REV-1
+           one-boot/two-traversal narration + bounded
+           impossible-state claim; F-W21ED-REV-3
+           emulate_cr0_write LMA=1/LME=0 residual named);
+           kernel/logs/solo-integration/w21-efer-door.cmd.txt
+           (CARRIER-FIXED "one per boot" -> "one per
+           machine_restart traversal" + EXPECTED-RED names the
+           observed +9, F-W21ED-REV-2); TRACK-U-NATIVE-USERLAND.md
+           (impl row "SECOND boot" -> "second
+           machine_restart traversal"; +1 corr END row);
+           kernel/tests/r01a-host/src/r_w21_efer_door.rs
+           (comment-level one-boot framing only);
+           kernel/tests/r01a-host/src/lib.rs (impl + rev
+           decl blocks completed, F-W21ED-REV-5; sorted
+           MODS/ROWS admits; END decl);
+           kernel/logs/rev-w21-efer-door/REVIEW-W21-EFER-DOOR.md
+           (append-only corrective addendum, 5 CLOSED rows);
+           kernel/src/arch/x86_64/vmxrun.rs (the one REV-4
+           token + comment clause); .gitignore (+1 corr log
+           negation); new files
+           kernel/tests/r01a-host/src/r_corr_w21_efer_door.rs
+           (7 pins) + docs/tracku/CORR_W21_EFER_DOOR.md +
+           this sidecar.
+
+FINDINGS CLOSED (all five; verbatim dispositions):
+  F-W21ED-REV-1 (m) -- "BOTH boots" overclaim. CLOSED on
+    docs/tracku/W21_EFER_DOOR.md + the impl sidecar's
+    CARRIER-FIXED line + the TRACK-U impl row + the impl
+    pin file's comments: ONE boot, two machine_restart
+    traversals (w17r gen=0, monotonic guest stamps
+    72.57s -> 239.88s, exactly one clean [    0.000000]
+    banner, terminal "Fixing recursive fault but reboot is
+    needed!", ||||X||| copies classified as w9 logbuf
+    replay inside the bounded hit..end windows). The
+    permanent-illegal verdict stands as the honest one.
+    Re-derived live in
+    r_corr_w21_efer_door::corr_rev1_one_boot_two_traversals.
+  F-W21ED-REV-2 (m) -- sidecar EXPECTED-RED named 8
+    r_rev_w18/w19 phantoms. CLOSED on the impl sidecar:
+    EXPECTED-RED now names the observed +9 verbatim (six
+    kernel/src recount-family pins + unsafe_docs
+    bookkeeping + merge_unions_verified +
+    exit_evidence_honesty); every named pin re-derived as
+    a real fn in its file in
+    r_corr_w21_efer_door::corr_rev2_sidecar_names_observed_reds.
+  F-W21ED-REV-3 (n) -- unnamed LMA=1/LME=0 residual.
+    CLOSED: the doc bounds the impossible-state claim to
+    the named wedge and the residual bound paragraph names
+    emulate_cr0_write forcing EFER.LMA=1 on any PG=1 CR0
+    write regardless of LME. Re-derived in
+    r_corr_w21_efer_door::corr_rev3_cr0_lma_residual_named
+    (fn-window parse of emulate_cr0_write).
+  F-W21ED-REV-4 (n) -- fail-open legality gate. CLOSED:
+    vmxrun.rs `efer_wrmsr_illegal(...)`'s
+    `.unwrap_or(false)` -> `.unwrap_or(true)`; a vmread
+    error now refuses (#GP) instead of passing. The lane's
+    only production token; review-sanctioned
+    ("may flip the fail-open polarity"). Re-derived in
+    r_corr_w21_efer_door::corr_rev4_legality_fails_closed.
+  F-W21ED-REV-5 (n) -- bare END decl. CLOSED: `pub mod
+    r_w21_efer_door;` carries the sibling-convention
+    comment block; the truncated r_rev_w21_efer_door decl
+    head is completed in the same pass. Re-derived in
+    r_corr_w21_efer_door::corr_rev5_decl_comment_blocks.
+
+EXPECTED-RED (paired suite diff, base = wave1/integration
+merge-base tip 4f029f06b vs HEAD, clean committed trees;
+sorted FAILED-name lists, comm-driven):
+
+  comm -23 (base-red -> head-green, healed): exactly the
+    four defect pins --
+      r_rev_w21_efer_door::tests::
+      defect_m_w21ed_rev1_one_boot_two_traversals
+      defect_m_w21ed_rev2_sidecar_names_observed_reds
+      defect_n_w21ed_rev3_residual_names_cr0_lma
+      defect_n_w21ed_rev4_legality_fails_closed
+  comm -13 (base-green -> head-red, new): exactly SEVEN,
+    all integrator-owned drift classes --
+      r_rev_w15_blk_mount::tests::zero_production_bytes
+      r_rev_w15_exception_delivery::tests::
+        zero_production_bytes_rederived
+      r_rev_w15_init_runs::tests::
+        zero_production_bytes_rederived
+      r_rev_w15_net_bind::tests::
+        zero_production_bytes_rederived
+      r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+      r_rev_w20_pdptr_shadow::tests::
+        zero_unowned_production_bytes
+        (the kernel/src byte recount family: this lane's one
+        review-sanctioned production token in vmxrun.rs --
+        `.unwrap_or(false)` -> `.unwrap_or(true)`, F-W21ED-REV-4
+        -- is kernel/src bytes, so the family re-fires;
+        classified not chased, identical class to the impl
+        lane's own +9)
+      r_rev_w16_unsafe_docs::tests::bookkeeping
+        (asserts merge-base..HEAD carries zero docs/tracku
+        bytes; trips on any lane touching docs/tracku --
+        this lane's mandated W21_EFER_DOOR.md corrections +
+        CORR_W21_EFER_DOOR.md; same sanctioned self-purity
+        class corr-w20-shell-interact classified)
+    The remaining impl-lane observed reds stay red at both
+    tips (r_audit_merge22::merge_unions_verified,
+    r_rev_w4_bzimage_consumer::exit_evidence_honesty +
+    tracker_census_and_ledger_row) -- unchanged drift, not
+    new. The +1 TRACK-U END row, +1 lib.rs END decl, sorted
+    MODS/ROWS admits, .gitignore negation and all new files
+    produced no other new FAILED names.
+  Own module: 7/7 r_corr_w21_efer_door pins green;
+    r_rev_w21_efer_door's four defect pins flipped green,
+    remaining seven review pins stayed green.
+
+GATES
+  * serial suite r01a-host (paired, clean trees) --
+    this lane's 7 pins green; all four
+    `defect_*_w21ed_rev*` flipped green; comm attribution
+    above (4 healed, +7 integrator-owned drift classes,
+    503 vs 506).
+  * `bash tools/check-abi-freeze.sh` -- PASS (frozen
+    surface identical to committed manifest; provenance
+    walk empty, bound proof @ 50da743d9d5f).
+  * rustfmt -- own file only (r_corr_w21_efer_door.rs
+    formatted + clean; lib.rs never formatted).
+  * US-ASCII -- all lane files clean (zero non-ASCII in
+    added lines).
+  * cargo check -p veridian-kernel -p vmm_smoke --target
+    x86_64-unknown-none -- clean (warnings-only baseline;
+    the `.unwrap_or(true)` token is type-transparent).
