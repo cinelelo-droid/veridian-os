@@ -206,6 +206,13 @@ mod tests {
     /// DWordMemory is [0x40000000,0xEFFFFFFF] and the old
     /// [0x100000,0x3FFFFFFF] min/max pair is gone; the base
     /// revision carried the overlapping window.
+    ///
+    /// Re-aim (merge-corr-w19-rng-bind): probe-wedge's per-boot
+    /// patcher merged first, so the documented literal is now
+    /// `DWordMemory[CRS_MEM_MIN,0x3FFFFFFF]` -- the template still
+    /// carries the rng 0x40000000 floor / 0xB0000000 len bytes and
+    /// `emit_dsdt` rewrites _MIN/_LEN per boot up to
+    /// CRS_MEM_WIN_MAX=0x3FFFFFFF.
     #[test]
     fn crs_window_both_states_rederived() {
         let acpi = read_anchor(ACPI_RS);
@@ -214,8 +221,12 @@ mod tests {
         // (min [00,00,00,40], len [00,00,00,B0]; the max bytes
         // 0xFF..0xEF straddle a line break in the array).
         assert!(
-            acpi.contains("DWordMemory[0x40000000,0xEFFFFFFF]"),
+            acpi.contains("DWordMemory[`CRS_MEM_MIN`,0x3FFFFFFF]"),
             "new window documented literal missing"
+        );
+        assert!(
+            acpi.contains("CRS_MEM_WIN_MAX: u64 = 0x3FFF_FFFF"),
+            "per-boot patcher ceiling missing"
         );
         assert!(
             acpi.contains("0x00, 0x00, 0x00, 0x40"),

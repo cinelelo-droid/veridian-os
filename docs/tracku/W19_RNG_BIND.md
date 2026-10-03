@@ -26,22 +26,46 @@ any function. The window now covers `[0x40000000, 0xefffffff]`
 band) -- `vmm_smoke/src/boot/acpi.rs`. Root-bus resource + BAR
 assignments land verbatim in the log.
 
+Caveat (corr-w19-rng-bind, F-W19RB-REV-1): the conflict alone is
+not the proven wedge mechanism -- a counterexample stands in the
+committed `acb2fecc9`-era w17 log, which ran the identical
+overlapping `_CRS` and still committed every BAR3 at 0x1000x000
+(just above the 256 MiB RAM top) via the kernel's e820-derived
+fallback windowing (`PCI: Using E820 reservations for host bridge
+windows`). The wedge era therefore additionally lost the fallback
+path (or another stage); no committed wedge-era log carries a
+`can't assign` line or a dmesg replay to isolate it. The fix is
+verified -- the valid window is accepted and every BAR assigns
+inside it -- but it now bypasses the fallback path entirely, so
+if the second trigger persists it is masked, not removed.
+
 **F-W19RB-2 -- stack underflow on the BAR-touch path.** With BARs
 assignable, the guest's first driver-probe walk produced an
 EPT-exit storm deep enough to overflow the vmm_smoke domain's
 8-page stack -- deterministic `[USERFAULT] thread 7` at
-`cr2=0x7ffffffe7fc0`, one page+ below the stack base. The
+`cr2=0x7ffffffe7fc0`, one page+ below the stack base (uncommitted
+bring-up citation: the failing run was never committed, so the
+value is not verifiable from committed artifacts; the mechanism
+follows the w14-userfault-thread7 precedent). The
 vmm_smoke `domain_stack_pages` arm is re-aimed to 12 pages (48
 KiB) and the `stage_span` limit re-aimed to match
 (`init/src/loader.rs`; the measured-worst comment precedent from
-w14-userfault-thread7).
+w14-userfault-thread7). Merge-union outcome at the integration
+tip: the arm returns 16 pages and `stage_span` is 3888..4001 --
+the w19-second-boot re-aim carried by the merge union covers the
+lane's measured 12-page bound.
 
 **F-W19RB-3 -- zero-length `DEVICE_CFG` cap is invalid.** The
 shared cap-chain builder emitted a `device_cfg` descriptor with
 length field 0 for rng (virtio-rng has no device-specific config
 -- blk and net both carry nonzero config). The kernel rejects it:
 `virtio_pci: bad capability len 0 (>0 expected)`, `probe ...
-error -22`. The spec-legal fix omits the cap entirely when the
+error -22` (uncommitted bring-up citation: the rejection line is
+from the pre-fix bring-up run, which was never committed; the
+mechanism is verified against upstream
+`vp_modern_map_capability`, which rejects `length <= start` with
+that verbatim message, plus the post-fix bind). The spec-legal
+fix omits the cap entirely when the
 device config is empty -- the chain just ends at `isr`
 (`vmm_smoke/src/virtio/pci.rs`).
 
@@ -62,7 +86,9 @@ filtered dmesg replay (loglevel=3 keeps the probe lines off the
 console; klogctl reads them back). A bounded 25 s wait absorbs
 the seconds-long emulated probe.
 
-## Evidence (verbatim, sha256 `082d3cbfe3471f19`, 301,312 lines)
+## Evidence (verbatim, sha256
+`3c198836ffa5a13080092efdf173570a775ef59809922bc99a42699f958a0a7b`,
+301,327 lines)
 
 Bind chain, host-observable:
 
@@ -94,16 +120,21 @@ APIC-side ledgers all count):
 
 `status=0x0000000f` on the virtio bus = ACKNOWLEDGE|DRIVER|
 FEATURES_OK|DRIVER_OK; `dok=1`/`qen=1`/`bell=1` agree. Four
-requestq chains drained: three kernel-side hwrng pool fills at
-bind, one the gated `read`.
+requestq chains drained, re-derived split (corr-w19-rng-bind,
+F-W19RB-REV-2): two kernel-side pool fills at bind/boot (drains
+1-2 precede `rngprobe begin`), one the gated `read`'s own service
+(drain 3 lands between the `hwrng` and `dd` prints), and one
+later kernel-side pull post-dating the completed read (drain 4,
+~135k lines later inside the dmesg-replay window).
 
 ## Bounds
 
 - **hwrng is demand-fed.** The kernel's hwrng core pulls into the
   entropy pool at bind and on demand; `/dev/hwrng` reads and
   `getrandom`/`/dev/random` pressure are the triggers. The gate's
-  `read` is the userspace-visible demand event; three more fills
-  came from the core's own pool feed at registration.
+  `read` is the userspace-visible demand event; the core's own
+  pool feed produced the other three services -- two at
+  registration/bind and one post-read pull.
 - **virtio_net still unbound** -- its probe fails `-12` on the
   model's notify-cap sizing (`bad notification offset 1 (x 4096)
   for queue 1 > 4`: net programs three queues against a notify
