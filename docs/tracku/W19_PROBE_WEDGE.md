@@ -36,8 +36,21 @@ devices to drive.
    Reserved span and drops the whole window:
    `acpi PNP0A03:00: ignoring host bridge window [mem
    0x00100000-0x3fffffff window] (conflicts with Reserved [mem
-   0x000f0000-0x00ed2fff])` -- observed verbatim in the guest ring
-   (w19p diag initramfs, `klogctl(3)`).
+   0x000f0000-0x00ed2fff])` -- the upstream
+   `acpi_check_resource_conflict` drop message for this exact
+   conflict (drivers/acpi/resource.c). The verbatim guest line is
+   on committed record: the rev-w19-net-traffic lane's committed
+   diag re-run carries `acpi PNP0A03:00: ignoring host bridge
+   window [mem 0x00100000-0x3fffffff window] (conflicts with
+   Reserved [mem 0x000f0000-0x00ad9fff]` in the `veridian-ldd`
+   guest ring at
+   `kernel/logs/rev-w19-net-traffic/carrier-f4cf74778-netdiag.log`.
+   On this lane's wedged guest the drop is corroborated by
+   committed bytes in the canonical log: the quoted Reserved span
+   matches the wedged log's e820 print byte-for-byte, and the
+   zero-BAR3 / io=0,0 census is precisely the dropped-window
+   shape. (This lane's own w19p diag ring print was
+   never committed -- the message itself is.)
 
 4. Root bus resources degrade to `io [0-0xcf7]`, `io [0xd00-0xffff]`,
    `mem [0xa0000-0xbffff]` (VGA) -- **no MEM window for PCI BARs**.
@@ -57,21 +70,28 @@ devices to drive.
 The earlier "context slept and never woke" hypothesis is disproven:
 guest pid1's hrtimer park is an idle post-failure system, not the
 wedge; every vec-14 inject already succeeded on the wedged tip
-(`w16 inj v=0xe` x8, zero `w16 ref`), and the 0x40 contract-probe arm
+(`w16 inj v=0xe` x48, zero `w16 ref`), and the 0x40 contract-probe arm
 defers identically on the good baseline. The sleeping-context class
-(the w17 drain parks) never fires either -- the wedge log records
-`w17r done: reqs=0` -- no reset door ever latched.
+(the w17 drain parks) never fires either -- the wedge log carries
+zero `w17r` census lines of any kind (it parked at the w4 halt
+before that census point), and the post-fix log's `w17r done:
+reqs=0` says the same thing: no reset door ever latched.
 
 ## The fix
 
 vmm_smoke/src/boot/acpi.rs: `emit_dsdt`/`emit_all` take the plan's
 `ram_size` (`crs_mem_min`) and patch the last DWordMemory descriptor's
-`_MIN`/`_LEN` so the declared PCI aperture is `[ram_size,0x3FFFFFFF]`
--- the hole above guest RAM, which can never overlap a payload
-reserve. `DSDT_AML` stays the 155-byte template (emit with
-floor=0x100000 round-trips byte-identical; the r_rev_w17 decode pins
-are untouched). Both emit sites (first stage + reset-commit restage)
-pass `plan.ram_size`.
+`_MIN`/`_LEN`/`_MAX` so the declared PCI aperture is `[ram_size,
+0x3FFFFFFF]` -- the hole above guest RAM, which can never overlap a
+payload reserve -- and the emitted descriptor is self-consistent
+(`_MIN+_LEN-1 == _MAX`) for every floor (`_MAX` joined the patch set
+on corr-w19-probe-wedge, F-W19PW-REV-4). `DSDT_AML` stays the
+155-byte template, but under the union its stored window is rng's
+static `[0x40000000,0xEFFFFFFF]`, which no emit floor reproduces
+verbatim (`_LEN` is always `0x40000000-floor`, never the stored
+0xB0000000) -- the emitted bytes are bound by decode semantics, not
+template equality (F-W19PW-REV-1). Both emit sites (first stage +
+reset-commit restage) pass `plan.ram_size`.
 
 The reserves stay -- they are load-bearing for clean reboot: the
 initrd span is never snapshotted (`w19sb_snap_restore` covers only the
@@ -98,7 +118,8 @@ re-reads.
 
 vs the wedged tip (`kernel/logs/w19-net-traffic/`):
 `cfg=172,18 io=0,0 ... b1=0x0 cmd=0x1`, zero `bar3 committed`,
-`w17r done: reqs=0`.
+and zero `w17r` census lines of any kind (the run parked at the
+w4 halt before that census point).
 
 Every evidence-bar item lands: `io>0` net AND blk (57,113 / 21,34 --
 the w17-userspace-bind shape verbatim), `b1=0x10000000` (notify BAR

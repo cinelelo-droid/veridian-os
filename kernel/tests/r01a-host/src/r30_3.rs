@@ -398,12 +398,31 @@ mod tests {
         assert_eq!(rec[3], 0, "lapic id 0");
         assert_eq!(r32(rec, 4) & 1, 1, "enabled flag");
 
-        // DSDT-minimal — sig DSDT, header + empty \_SB_ scope.
+        // DSDT-minimal -- sig DSDT, header + \_SB_.PCI0 scope.
         let dsdt = &image[0x500..0x500 + acpi::DSDT_LEN];
         assert_eq!(&dsdt[0..4], b"DSDT");
         assert_eq!(r32(dsdt, 4) as usize, acpi::DSDT_LEN);
         assert_eq!(byte_sum(dsdt), 0, "DSDT checksum");
-        assert_eq!(&dsdt[36..], &acpi::DSDT_AML);
+        /* Re-aim (corr-w19-probe-wedge): byte-equality with
+           DSDT_AML is unreachable under the union (the template's
+           stored _LEN 0xB0000000 is never 0x40000000-floor for any
+           floor) -- bind the emitted decode semantics instead, per
+           REVIEW-W19-PROBE-WEDGE F-W19PW-REV-1: the last DWordMemory
+           decodes _MIN=emit arg, _LEN=0x40000000-arg, _MAX=0x3FFFFFFF
+           (patched per F-W19PW-REV-4, so _MIN+_LEN-1 == _MAX). */
+        let body = &dsdt[36..];
+        assert_eq!(r32(body, 137), 0x10_0000, "emitted _MIN = emit arg");
+        assert_eq!(r32(body, 141), 0x3FFF_FFFF, "emitted _MAX = pinned ceiling");
+        assert_eq!(
+            r32(body, 149),
+            0x4000_0000 - 0x10_0000,
+            "emitted _LEN = ceiling + 1 - floor"
+        );
+        assert_eq!(
+            r32(body, 137) as u64 + r32(body, 149) as u64 - 1,
+            r32(body, 141) as u64,
+            "descriptor self-consistent: _MIN+_LEN-1 == _MAX"
+        );
 
         // Bounds/alignment inside the e820 band: 16-byte aligned bases,
         // zero padding between tables, nothing past ACPI_IMAGE_LEN's

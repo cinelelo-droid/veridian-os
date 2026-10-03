@@ -49,9 +49,10 @@ pub const MADT_LAPIC_ENTRY_LEN: usize = 8;
 /// WordIO[0xD00,0xFFFF] + DWordMemory[0xA0000,0xBFFFF] +
 /// DWordMemory[`CRS_MEM_MIN`,0x3FFFFFFF] -- the byte template carries
 /// w19-rng-bind's static floor (0x40000000); `emit_dsdt` patches
-/// `_MIN`/`_LEN` to the plan's `ram_size` at emit time, so the
-/// aperture the guest reads is the hole ABOVE guest RAM on every
-/// boot. Two lanes converged on the same root defect: the
+/// `_MIN`/`_LEN`/`_MAX` to the plan's `ram_size` floor and the
+/// pinned 0x3FFFFFFF ceiling at emit time, so the aperture the
+/// guest reads is the hole ABOVE guest RAM on every boot and the
+/// emitted descriptor stays self-consistent. Two lanes converged on the same root defect: the
 /// [0x100000,0x3FFFFFFF] template overlapped both the e820 RAM map
 /// and the w17 payload e820 reserves (kernel image + initrd), so
 /// Linux's `acpi_dev_filter_resource_type` dropped the whole MEM
@@ -96,7 +97,16 @@ pub const DSDT_AML: [u8; 155] = [
 const CRS_MEM_WIN_MIN_OFF: usize = 137;
 /// Index into `DSDT_AML` of that descriptor's `_LEN` u32.
 const CRS_MEM_WIN_LEN_OFF: usize = 149;
-/// The window's fixed ceiling — matches the byte template's `_MAX`.
+/// Index into `DSDT_AML` of that descriptor's `_MAX` u32 -- the
+/// template stores rng's `0xEFFFFFFF` there, but `emit_dsdt`
+/// rewrites it to `CRS_MEM_WIN_MAX` so the emitted descriptor
+/// agrees with itself (`_MIN + _LEN - 1 == _MAX`) for every
+/// floor.
+const CRS_MEM_WIN_MAX_OFF: usize = 141;
+/// The emitted window's fixed ceiling -- the value `emit_dsdt`
+/// writes into `_MAX` (the template's stored `_MAX` is the
+/// rng-bind 0xEFFFFFFF, which can never reach a guest because
+/// no path emits the template unpatched).
 const CRS_MEM_WIN_MAX: u64 = 0x3FFF_FFFF;
 
 pub const DSDT_LEN: usize = SDT_HEADER_LEN + DSDT_AML.len();
@@ -350,7 +360,11 @@ pub fn emit_hpet(out: &mut [u8; HPET_LEN]) {
 /// windows, and scans bus 0 through the conf1 door. `crs_mem_min`
 /// rewrites the last DWordMemory descriptor's floor (callers pass the
 /// plan's `ram_size`): any floor below the payload's e820 reserves is
-/// a lie that costs the guest the whole window.
+/// a lie that costs the guest the whole window. `_MAX` is rewritten
+/// to `CRS_MEM_WIN_MAX` too, so the emitted descriptor is
+/// self-consistent (`_MIN + _LEN - 1 == _MAX`) for every floor --
+/// the template's stored 0xEFFFFFFF ceiling would otherwise
+/// contradict the patched `_MIN`/`_LEN` pair (F-W19PW-REV-4).
 pub fn emit_dsdt(out: &mut [u8; DSDT_LEN], crs_mem_min: u64) {
     out.fill(0);
     sdt_header(out, *b"DSDT", DSDT_LEN as u32, 2);
@@ -362,6 +376,7 @@ pub fn emit_dsdt(out: &mut [u8; DSDT_LEN], crs_mem_min: u64) {
         CRS_MEM_WIN_LEN_OFF,
         (CRS_MEM_WIN_MAX + 1).saturating_sub(crs_mem_min) as u32,
     );
+    put_u32(body, CRS_MEM_WIN_MAX_OFF, CRS_MEM_WIN_MAX as u32);
     out[9] = checksum(out);
 }
 

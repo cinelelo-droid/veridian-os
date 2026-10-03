@@ -1,0 +1,166 @@
+TIMESTAMP: 2026-10-03 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os
+           (lane branched off origin/wave1/integration
+           tip f9578c0e2 -- the merge carrying
+           rev-w19-probe-wedge's review -- and rebased
+           onto 08ea6073a when corr/w19-rng-bind merged
+           ahead; paired attribution re-derived at the
+           new base)
+BASE:      wave1/integration
+BRANCH:    corr/w19-probe-wedge (lane corr-w19-probe-wedge)
+COMMITS:   (see git log wave1/integration..HEAD)
+PR:        base wave1/integration, title
+           `corr-w19-probe-wedge: x5`
+VERDICT:   all five defect pins green via the sanctioned
+           production fix (emitted `_MAX` patched to
+           0x3FFFFFFF in emit_dsdt -- the descriptor is
+           self-consistent for every floor, REV-4) plus the
+           decode-semantics re-aim of the two newly-red
+           asserts the review names (REV-1), and
+           doc/sidecar honesty closures on the impl lane's
+           own report machinery (REV-2 w17r attribution,
+           REV-3 verbatim guest line cited at committed
+           record, REV-5 x8 -> x48 inject count).
+           Zero edits to the review pin file or the review
+           doc's findings (append-only corrective
+           addendum); zero kernel/src + shared + tools +
+           init bytes. REV-3 note: the review's `.log`
+           scan missed existing committed evidence --
+           `kernel/logs/rev-w19-net-traffic/
+           carrier-f4cf74778-netdiag.log` carried the
+           verbatim line at base, so
+           defect_m_w19pw_rev3 was green throughout
+           (found_in_log leg); the finding still closed by
+           citing the committed record at its path.
+
+SCOPE:     vmm_smoke/src/boot/acpi.rs
+           (CRS_MEM_WIN_MAX_OFF=141 + CRS_MEM_WIN_MAX=
+           0x3FFFFFFF; emit_dsdt writes _MAX alongside
+           _MIN/_LEN; stale template-_MAX comment +
+           docstrings corrected). Pin re-aims marked
+           `Re-aim (corr-w19-probe-wedge)`:
+           r_w19_probe_wedge::emitted_window_tracks_the_floor
+           and r30_3::acpi_tables_signatures_checksums_structure
+           drop the unreachable template-equality assert for
+           decode-semantics binds. docs/tracku/
+           W19_PROBE_WEDGE.md (REV-1 union truth, REV-2 x2,
+           REV-3 re-scope, REV-5 count, fix narrative).
+           Impl sidecar kernel/logs/solo-integration/
+           w19-probe-wedge.cmd.txt (appended corrective note;
+           `6/6 GREEN` kept verbatim + qualified). Lane
+           files: corr pin file, lib.rs x3 admits, TRACK-U
+           END row, .gitignore negation, corr doc, review
+           addendum, this sidecar.
+
+FINDINGS CLOSED:
+  F-W19PW-REV-1 (M): CLOSED -- the union's unreachable
+    template-equality asserts re-aimed to decode semantics
+    in both files the review names: emitted _MIN = emit
+    arg, _LEN = 0x40000000 - arg, _MAX = 0x3FFFFFFF
+    emitted patched, _MIN+_LEN-1 == _MAX -- proven
+    unreachable at ANY floor (emitted _LEN is never the
+    template's stored 0xB0000000). Impl sidecar `6/6
+    GREEN` kept on record + qualified by appended
+    CORRECTIVE NOTE (5/6 at the merge tip, 6/6 here);
+    impl doc round-trip clause restated for union truth.
+  F-W19PW-REV-2 (m): CLOSED -- doc no longer attributes
+    `w17r done: reqs=0` to the wedged log in either place:
+    the wedged log carries zero `w17r` census lines
+    (parked at the w4 halt before that census point);
+    the line is cited against the post-fix canonical.
+    Re-grepped live: 0 hits in w19-net-traffic's log, 1
+    hit (reqs=0) in w19-probe-wedge's post-fix log.
+  F-W19PW-REV-3 (m): CLOSED -- the verbatim guest line is
+    on committed record: kernel/logs/rev-w19-net-traffic/
+    carrier-f4cf74778-netdiag.log (landed by 90bc44a35,
+    long before this review's base) carries `acpi
+    PNP0A03:00: ignoring host bridge window [mem
+    0x00100000-0x3fffffff window] (conflicts with
+    Reserved ...)` from the veridian-ldd guest ring --
+    the review's kernel/logs/**/*.log scan missed it.
+    Doc cites the line at that path; this lane's own
+    w19p ring print honestly marked uncommitted (zero
+    `w19p` hits in committed .log); wedged-log e820
+    span + io=0,0 corroboration kept. Scan re-run +
+    carrier enumerated live in
+    corr_rev3_claim_on_committed_record.
+  F-W19PW-REV-4 (n): CLOSED -- emit_dsdt writes _MAX =
+    CRS_MEM_WIN_MAX = 0x3FFFFFFF at CRS_MEM_WIN_MAX_OFF =
+    141 (offset re-derived by walking the AML template,
+    matching the review's parse); emitted descriptor
+    self-consistent (_MIN+_LEN-1 == _MAX) at every floor
+    driven live in corr_rev4. Stale `matches the byte
+    template's _MAX` comment corrected -- the template's
+    stored rng _MAX 0xEFFFFFFF still never reaches a
+    guest (no path emits the template unpatched).
+  F-W19PW-REV-5 (n): CLOSED -- doc cites the committed
+    count: `w16 inj v=0xe` x48, `w16 inj` x56 of which 8
+    are the v=0x40 contract-probe defers the x8 was
+    taken from, `w16 ref` x0 -- all re-grepped live off
+    the wedged log in corr_rev5.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  Integrator-owned drift (census-literal/TRACK-U row-count
+  on the +1 END row and +1 MODS/ROWS/decl; users census
+  unchanged -- the corr pin file carries no census-table
+  tokens; last-row/last-mod asserts covered by
+  successor_admits where the hatch reaches).
+  Review-side rederived-absence pins, if any assert the
+  defect state still exists: none in this lane's rev
+  file -- its defect_* pins assert the corrected shape
+  (four flipped with the fix; rev3's found_in_log leg
+  was satisfied at base, PAIRED ATTRIBUTION below).
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm):
+  baseline: clean worktree of 08ea6073a (the
+    wave1/integration tip this lane is rebased onto;
+    corr/w19-rng-bind's merge) at /tmp/corr-w19pw-base
+    -- 499 reds.
+  lane committed state (HEAD = this lane's commit):
+    495 reds.
+  comm -13 (new reds): exactly TWO, both the sanctioned
+    head-relative self-purity class --
+    r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+    -- they assert `merge-base HEAD
+    origin/wave1/integration`..HEAD carries zero
+    production + reviewed-lane bytes for THEIR lanes'
+    heads; on any later lane whose mandated delta
+    touches vmm_smoke/ (this lane's _MAX fix) and
+    docs/tracku/ (this lane's doc machinery) they go
+    red -- integrator-owned, classified not chased.
+    The +1 TRACK-U END row, +1 lib.rs END decl, sorted
+    MODS/ROWS admits, .gitignore negation and all new
+    files produced no other new FAILED names; every
+    census literal that could drift was already red at
+    base (inside the surviving 493).
+  comm -23 (healed): exactly SIX -- the four defect pins
+    that were red at base --
+    r_rev_w19_probe_wedge::tests::defect_M_w19pw_rev1_template_equality_unreachable
+    r_rev_w19_probe_wedge::tests::defect_m_w19pw_rev2_w17r_misattributed
+    r_rev_w19_probe_wedge::tests::defect_n_w19pw_rev4_emitted_max_inconsistent
+    r_rev_w19_probe_wedge::tests::defect_n_w19pw_rev5_inj_count_miscited
+    -- plus the two re-aimed asserts --
+    r_w19_probe_wedge::tests::emitted_window_tracks_the_floor
+    r30_3::tests::acpi_tables_signatures_checksums_structure
+    (r_rev_w19_probe_wedge::tests::defect_m_w19pw_rev3_guest_line_uncommitted
+    is green at base AND head: its found_in_log leg was
+    already satisfied by the committed
+    carrier-f4cf74778-netdiag.log the review's prose
+    scan missed -- finding still closed by the
+    committed-record citation).
+  Own module: 7/7 corr_w19_probe_wedge pins green.
+
+GATES
+  * serial suite r01a-host -- this lane's pins green;
+    all five `defect_*_w19pw_rev*` green (four flipped
+    via the fix; rev3 green throughout -- committed
+    evidence existed at base); paired FAILED-name
+    diff verbatim above.
+  * `bash tools/check-abi-freeze.sh` -- PASS (no gated
+    surface touched; vmm_smoke is test-domain).
+  * `cargo check -p vmm_smoke --target x86_64-unknown-none`
+    -- PASS.
+  * rustfmt -- own file only (r_corr_w19_probe_wedge.rs);
+    acpi.rs hunks conformed in place.
+  * US-ASCII -- all new/edited files clean.

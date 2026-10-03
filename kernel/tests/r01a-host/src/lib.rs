@@ -11663,6 +11663,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w19_vm_reset_op", /* Re-aim (corr-w19-vm-reset-op): corr pin mod admitted sorted */
         "r_corr_w19_reset_trampoline", /* Re-aim (corr-w19-reset-trampoline): corr pin mod admitted sorted */
         "r_corr_w19_net_traffic", /* Re-aim (corr-w19-net-traffic): corr pin mod admitted sorted */
+        "r_corr_w19_probe_wedge", /* Re-aim (corr-w19-probe-wedge): corr pin mod admitted sorted */
         "r_corr_w19_rng_bind", /* Re-aim (corr-w19-rng-bind): corr pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
@@ -12556,6 +12557,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w19-vm-reset-op |", /* Re-aim (corr-w19-vm-reset-op): corr ledger row admitted sorted */
         "| corr-w19-reset-trampoline |", /* Re-aim (corr-w19-reset-trampoline): corr ledger row admitted sorted */
         "| corr-w19-net-traffic |", /* Re-aim (corr-w19-net-traffic): corr ledger row admitted sorted */
+        "| corr-w19-probe-wedge |", /* Re-aim (corr-w19-probe-wedge): corr ledger row admitted sorted */
         "| corr-w19-rng-bind |", /* Re-aim (corr-w19-rng-bind): corr ledger row admitted sorted */
         "| corr-w2-choreo-pool-headroom |", /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */ /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */
         "| corr-w2-i3b-kvm-intel |", /* Re-aim (corr-w2-i3b-kvm-intel): corr ledger row admitted sorted */
@@ -18890,3 +18892,22 @@ pub mod r_rev_w19_probe_wedge;
 // successor_admits hatch. /* (corr-w19-rng-bind):
 // this lane's END decl */
 pub mod r_corr_w19_rng_bind;
+
+// `r_corr_w19_probe_wedge` -- lane corr-w19-probe-wedge: the
+// corrective leg closing all five findings of
+// rev-w19-probe-wedge (REVIEW-W19-PROBE-WEDGE.md, REVISE
+// 0c/1M/2m/2n). Production fix: `emit_dsdt` now patches the
+// last DWordMemory descriptor's `_MAX` (CRS_MEM_WIN_MAX_OFF=141)
+// to 0x3FFFFFFF so the emitted descriptor is self-consistent
+// (_MIN+_LEN-1 == _MAX) for every floor (F-W19PW-REV-4); the
+// unreachable template-equality asserts are re-aimed to decode
+// semantics in r_w19_probe_wedge + r30_3 (F-W19PW-REV-1); the
+// impl doc/sidecar are restated for union truth (REV-1 claims,
+// the wedged-log `w17r` attribution, the uncommitted guest-ring
+// line re-scope, the x8 -> x48 inject count). Pin file
+// kernel/tests/r01a-host/src/r_corr_w19_probe_wedge.rs; corr doc
+// docs/tracku/CORR_W19_PROBE_WEDGE.md; sidecar
+// kernel/logs/solo-integration/corr-w19-probe-wedge.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* (corr-w19-probe-wedge): */
+pub mod r_corr_w19_probe_wedge;

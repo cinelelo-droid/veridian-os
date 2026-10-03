@@ -23,14 +23,20 @@
 //!     sleeping context (pid1's hrtimer park is just the idle
 //!     post-failure system).
 //!   * Fix: `emit_dsdt`/`emit_all` take the plan's `ram_size` and
-//!     patch the last DWordMemory descriptor's `_MIN`/`_LEN` to
+//!     patch the last DWordMemory descriptor's `_MIN`/`_LEN`/`_MAX` to
 //!     [ram_size, 0x3FFFFFFF] -- the PCI aperture is honestly the hole
 //!     above guest RAM on this model (BAR3 commits already landed at
-//!     0x10003xxx). The reserves stay load-bearing for clean reboot
-//!     (the initrd span has no snapshot at all; the kernel member's
-//!     snap covers only its first ~10 MiB). DSDT_AML stays the byte
-//!     template -- an emit with floor=0x100000 round-trips
-//!     byte-identical.
+//!     0x10003xxx), and `_MAX` is patched too so the emitted
+//!     descriptor is self-consistent (`_MIN+_LEN-1 == _MAX`) for every
+//!     floor (corr-w19-probe-wedge, F-W19PW-REV-4). The reserves stay
+//!     load-bearing for clean reboot (the initrd span has no snapshot
+//!     at all; the kernel member's snap covers only its first ~10
+//!     MiB). DSDT_AML stays a byte template -- under the union its
+//!     stored window is rng's static `[0x40000000,0xEFFFFFFF]`, which
+//!     no floor can emit verbatim (`_LEN` is always
+//!     `0x40000000-floor`, never the stored 0xB0000000), so the
+//!     emitted bytes are bound by decode semantics, not template
+//!     equality.
 //!
 //! Canonical evidence:
 //! `kernel/logs/w19-probe-wedge/carrier-release.host-smp1-m768.log`.
@@ -54,47 +60,61 @@ mod tests {
     // ---- F-W19PW-1: the _CRS window floor ------------------------
 
     /// The emit path patches the last DWordMemory descriptor's
-    /// _MIN/_LEN from the caller's floor: `emit_dsdt` takes
+    /// _MIN/_LEN/_MAX from the caller's floor: `emit_dsdt` takes
     /// `crs_mem_min`, writes it at the template offsets, and the
-    /// saturating length keeps `[floor, 0x3FFFFFFF]` honest.
+    /// saturating length keeps `[floor, 0x3FFFFFFF]` honest -- with
+    /// `_MAX` patched to the same ceiling the descriptor is
+    /// self-consistent for every floor (corr-w19-probe-wedge added
+    /// the `CRS_MEM_WIN_MAX_OFF` write per F-W19PW-REV-4).
     #[test]
     fn crs_window_floor_is_patched() {
         let src = read_anchor(ACPI_RS);
         for needle in [
             "const CRS_MEM_WIN_MIN_OFF: usize = 137;",
             "const CRS_MEM_WIN_LEN_OFF: usize = 149;",
+            "const CRS_MEM_WIN_MAX_OFF: usize = 141;",
             "const CRS_MEM_WIN_MAX: u64 = 0x3FFF_FFFF;",
             "pub fn emit_dsdt(out: &mut [u8; DSDT_LEN], crs_mem_min: u64)",
             "put_u32(body, CRS_MEM_WIN_MIN_OFF, crs_mem_min as u32);",
             "(CRS_MEM_WIN_MAX + 1).saturating_sub(crs_mem_min) as u32,",
+            "put_u32(body, CRS_MEM_WIN_MAX_OFF, CRS_MEM_WIN_MAX as u32);",
             "crs_mem_min: u64,",
         ] {
             assert!(src.contains(needle), "acpi.rs lost {needle}");
         }
     }
 
-    /// Emitted bytes: floor=0x100000 round-trips the template
-    /// verbatim; floor=ram_size puts the aperture above guest RAM --
-    /// the shape that survives the payload e820 reserves.
+    /// Emitted bytes: `_MIN` tracks the caller's floor, `_LEN` is
+    /// `0x40000000 - floor`, `_MAX` is the pinned 0x3FFFFFFF ceiling
+    /// -- so the emitted descriptor is self-consistent
+    /// (`_MIN+_LEN-1 == _MAX`) and the aperture sits above guest RAM,
+    /// the shape that survives the payload e820 reserves. Byte-
+    /// equality with `DSDT_AML` is NOT asserted: under the union the
+    /// template's stored window is rng's `[0x40000000,0xEFFFFFFF]`
+    /// and no floor can reproduce its `_LEN` (0xB0000000 is never
+    /// `0x40000000 - floor`). /* Re-aim (corr-w19-probe-wedge):
+    /// template equality -> decode semantics, per
+    /// REVIEW-W19-PROBE-WEDGE F-W19PW-REV-1; `_MAX` now emitted
+    /// patched per F-W19PW-REV-4. */
     #[test]
     fn emitted_window_tracks_the_floor() {
         let mut image = [0u8; acpi::ACPI_IMAGE_LEN];
-        acpi::emit_all(&mut image, 0xF0000, &[0], 0x10_0000).expect("emit");
-        let dsdt = &image[0x500..0x500 + acpi::DSDT_LEN];
-        assert_eq!(
-            &dsdt[36..],
-            &acpi::DSDT_AML,
-            "floor=0x100000 must emit the template verbatim"
-        );
-        acpi::emit_all(&mut image, 0xF0000, &[0], 0x1000_0000).expect("emit");
-        let body = &image[0x500 + 36..0x500 + 36 + acpi::DSDT_AML.len()];
-        // Last DWordMemory: _MIN @137, _MAX @141, _LEN @149.
-        let min = u32::from_le_bytes([body[137], body[138], body[139], body[140]]);
-        let max = u32::from_le_bytes([body[141], body[142], body[143], body[144]]);
-        let len = u32::from_le_bytes([body[149], body[150], body[151], body[152]]);
-        assert_eq!(min, 0x1000_0000, "window floor is the plan's ram_size");
-        assert_eq!(max, 0x3FFF_FFFF, "window ceiling pinned");
-        assert_eq!(len, 0x3000_0000, "len = max - min + 1");
+        for floor in [0x10_0000u64, 0x1000_0000] {
+            acpi::emit_all(&mut image, 0xF0000, &[0], floor).expect("emit");
+            let body = &image[0x500 + 36..0x500 + 36 + acpi::DSDT_AML.len()];
+            // Last DWordMemory: _MIN @137, _MAX @141, _LEN @149.
+            let min = u32::from_le_bytes([body[137], body[138], body[139], body[140]]);
+            let max = u32::from_le_bytes([body[141], body[142], body[143], body[144]]);
+            let len = u32::from_le_bytes([body[149], body[150], body[151], body[152]]);
+            assert_eq!(min as u64, floor, "window floor is the emit arg");
+            assert_eq!(max, 0x3FFF_FFFF, "window ceiling pinned + emitted");
+            assert_eq!(len as u64, 0x4000_0000 - floor, "len = ceiling + 1 - floor");
+            assert_eq!(
+                min as u64 + len as u64 - 1,
+                max as u64,
+                "descriptor self-consistent: _MIN+_LEN-1 == _MAX"
+            );
+        }
     }
 
     /// The reserves stay -- they are load-bearing for the clean-
