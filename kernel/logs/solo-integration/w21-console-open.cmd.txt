@@ -19,12 +19,17 @@ VERDICT:   PASS -- e2e closed. The w20 bound ("console-open
            (serviced + park legs) dropped the
            `!IoApic::decode_rte(4).masked` term -- that gate
            presumed an irq-bound port, but irq=0 is the guest's
-           own correct outcome: x86 ISA irqs are noprobe to
-           probe_irq_on, so autoconfig_irq returns 0 and
+           own correct outcome: irq4 is undeliverable here
+           (PIC guest-disabled :149, RTE[4] masked, the port's
+           one real edge MaskedDrop'd :41431), so
+           autoconfig_irq's probe sees zero assertions and
            8250_port.c:1264 unconditionally writes port->irq=0,
            serial_link_irq_chain/request_irq(4) never run, and
            RTE[4] stays masked forever (pinned: rte4u=0
-           rte4m=1). The gate now arms on rdai_armed() alone
+           rte4m=1). The gate now arms on rdai_armed() +
+           rx_claimed() (IER.RDAI held RDAI_QUIESCE serviced
+           exits -- past the probe/startup-flush windows that
+           silently discard RBR; corr-w21-console-open)
            and paces one wire byte per receiver drain
            (wire_pending()==0 && !LSR.DR), feeding strict FIFO
            w13->w14->w15->w20->w17 so concurrent feeds cannot
@@ -37,7 +42,8 @@ VERDICT:   PASS -- e2e closed. The w20 bound ("console-open
            TIOCGSERIAL deinterleaves type=2 line=0 port=3f8
            irq=0 (92697, 96968) -- the guest's own serinfo
            confirms the irq=0 polled port; serial_8250 bound
-           4:64-95 (77283-77975); COM2-4 never touched
+           4:64-95 (77283-77975, deinterleaved); COM2-4 never
+           touched
            (comx=0,0,0, 38142); no irq4 injected/delivered
            (irq4=0 inj4=0, 38141); RTE[4] masked entire run
            (rte4u=0 rte4m=1, 38142); backup-timer LSR polls
@@ -49,9 +55,12 @@ VERDICT:   PASS -- e2e closed. The w20 bound ("console-open
            W14_SCRIPT line 4 verbatim), and the terminal
            `reboot -f` executed (`reboot: Restarting system`
            + `w17r reset req/commit gen=1`, 120221/121705-8) --
-           the last FIFO script firing proves the entire
-           ~596-byte staged stream drained through the polled
-           port. Second boot re-authored (w17r re-authored
+           the last FIFO script firing proves the staged
+           stream drained through the polled port up to
+           `reboot -f`: 572 bytes staged (12+232+186+52+90),
+           508 provably drained, the 64-byte w17 fallback tail
+           unreachable by design once the reset commits.
+           Second boot re-authored (w17r re-authored
            flat-32, 121709) and re-ran the drains (w15net
            scq=186, w14 blk rsec=56 wsec=8 ok=6 at 142332+);
            run ended on the second boot's w9 tight-loop bound

@@ -28,12 +28,19 @@
 //! modem-status class is never generated (named parked leg -- the
 //! modem deltas never move). THRE is NOT parked: Linux's
 //! `autoconfig_irq` pokes THR and collects the transmitter-empty
-//! interrupt to bind the port's IRQ -- a model that never raises it
-//! probes as irq=0 (polling port), which leaves RTE[4] masked
-//! forever and never raises OUT2 (serial8250_init_mctrl skips both
-//! under port->irq == 0) -- the staged-input door's second term can
-//! never open. The class is live so the guest binds IRQ4 like the
-//! PC-AT wiring promises.
+//! interrupt to bind the port's IRQ, so the class is live -- the
+//! poke raises the real INTR edge and the leg drains it onto the
+//! IO-APIC/PIC pair. Delivery is still impossible on this guest:
+//! the edge pends masked (`w13 irq4 out=3` MaskedDrop in the
+//! committed log) because the guest disabled the legacy PIC before
+//! the probe and ioapic RTE[4] stays masked -- `request_irq(4)` only
+//! runs on a nonzero probe result, which is circular. probe_irq_off
+//! collects nothing, `8250_port.c:1264` writes port->irq = 0 (a
+//! polling port), serial8250_init_mctrl skips the OUT2 raise under
+//! irq==0, and the port drains via `serial8250_timeout` -- the
+//! correct outcome on a
+//! masked-PIC boot, exactly what real hardware reports (the irq
+//! would pend in IRR undelivered).
 //! INTR is additionally gated by MCR.OUT2 -- the PC-AT convention
 //! where the serial port's interrupt output is tri-stated until the
 //! driver raises OUT2 (Linux's serial8250 startup always does). The
@@ -51,10 +58,13 @@
 //! IMR IR4 unmasked) receives the interrupt through the 8259 pair.
 //!
 //! Input source: a bounded host-side wire queue -- the leg queues a
-//! scripted byte stream once the guest's IRQ4 path is masked-ready
-//! (IER.RDAI armed AND RTE[4] unmasked), and `advance()` moves at
-//! most one queued byte into RBR per serviced exit -- the Pit2-class
-//! ~10 ms service quantum, not baud-accurate pacing (named bound).
+//! scripted byte stream once the guest's receiver is claimed (the
+//! paced arm gate: IER.RDAI held continuously across
+//! `RDAI_QUIESCE` serviced exits -- the probe/flush windows the
+//! driver can silently discard RBR in -- plus an empty wire queue
+//! and a guest-read RBR), and `advance()` moves at most one queued
+//! byte into RBR per serviced exit -- the Pit2-class ~10 ms service
+//! quantum, not baud-accurate pacing (named bound).
 //! A byte completing while RBR still holds an unread byte is an
 //! overrun: LSR.OE sets, the NEW byte is lost, RBR retains the old
 //! one (non-FIFO 16550 semantics).
@@ -126,6 +136,19 @@ pub const MSR_PO_PINS: u8 = 0xB0;
 /// Host-side wire queue bound -- the scripted input leg.
 pub const RXQ_CAP: usize = 32;
 
+/// F-W21CO-REV-3 (corr-w21-console-open): the feed's arm needs
+/// "the port is claimed past the driver's transient windows", but
+/// `rdai_armed()` alone is also true inside them --
+/// `autoconfig_irq`'s IER=ALL_INTR probe (8250_port.c:1250) and the
+/// open/startup RBR flushes (:2278/:2312) both read-and-discard RBR
+/// while RDAI is set, so a staged byte landing there is silently
+/// eaten. Both windows are bounded bursts adjacent to an RDAI edge
+/// (2 and 20 serviced exits wide on the committed carrier run),
+/// so the gate adds this quiescence: feeds require RDAI held
+/// continuously for this many `advance()` ticks since its last
+/// edge.
+pub const RDAI_QUIESCE: u64 = 64;
+
 /// The modeled register file: divisor latch, IER/FCR/LCR/MCR stores,
 /// one-byte RBR with an overrun flag, the SCR probe byte, the wire
 /// queue the leg's scripted input lands in, and the INTR level with
@@ -150,6 +173,7 @@ pub struct Uart16550 {
     overruns: u64,
     irq_edges: u64,
     irq_falls: u64,
+    rdai_hold: u64,
 }
 
 impl Uart16550 {
@@ -177,6 +201,7 @@ impl Uart16550 {
             overruns: 0,
             irq_edges: 0,
             irq_falls: 0,
+            rdai_hold: 0,
         }
     }
 
@@ -215,6 +240,16 @@ impl Uart16550 {
     pub fn rdai_armed(&self) -> bool {
         self.ier & IER_RDAI != 0
     }
+    /// Port claimed past the transient windows: IER.RDAI has stayed
+    /// armed for at least `RDAI_QUIESCE` consecutive serviced exits
+    /// since its last edge -- long enough that autoconfig_irq's
+    /// probe window and the startup RBR flushes (the discard
+    /// windows an `rdai_armed()`-only gate can feed into) are provably
+    /// retired. The leg's staged feeds require this term so a
+    /// staged byte can never be silently eaten by a flush.
+    pub fn rx_claimed(&self) -> bool {
+        self.ier & IER_RDAI != 0 && self.rdai_hold >= RDAI_QUIESCE
+    }
 
     // -- input source -----------------------------------------------
     /// Queue host bytes onto the wire (the leg's scripted input leg
@@ -244,7 +279,14 @@ impl Uart16550 {
     /// old byte -- non-FIFO 16550 semantics). At most one byte per
     /// call: the Pit2-class ~10 ms service quantum stands in for the
     /// wire pace (named bound -- not baud-accurate).
+    /// Also the RDAI-hold tick: one serviced exit with IER.RDAI
+    /// armed advances the claim quiescence the staged feeds gate on
+    /// (`rx_claimed`; an IER write that moves the RDAI bit resets
+    /// it -- every transient arm window restarts the count).
     pub fn advance(&mut self) {
+        if self.ier & IER_RDAI != 0 {
+            self.rdai_hold = self.rdai_hold.saturating_add(1);
+        }
         if self.rxq_len == 0 {
             return;
         }
@@ -388,7 +430,14 @@ impl Uart16550 {
                 if self.lcr & LCR_DLAB != 0 {
                     self.dlm = v;
                 } else {
-                    self.ier = v & 0x0F;
+                    let new = v & 0x0F;
+                    // An RDAI edge (arm or drop) restarts the claim
+                    // quiescence -- a transient arm like the probe's
+                    // IER=ALL_INTR window never reaches RDAI_QUIESCE.
+                    if (self.ier ^ new) & IER_RDAI != 0 {
+                        self.rdai_hold = 0;
+                    }
+                    self.ier = new;
                 }
                 None
             }
