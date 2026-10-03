@@ -11671,6 +11671,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w20_net_traffic", /* Re-aim (corr-w20-net-traffic): corr pin mod admitted sorted */
         "r_corr_w20_pdptr_shadow", /* Re-aim (corr-w20-pdptr-shadow): corr pin mod admitted sorted */
         "r_corr_w20_shell_interact", /* Re-aim (corr-w20-shell-interact): corr pin mod admitted sorted */
+        "r_corr_w21_efer_door", /* Re-aim (corr-w21-efer-door): corr pin mod admitted sorted */
+        "r_corr_w21_blk_write", /* Re-aim (corr-w21-blk-write): corr pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
         "r_corr_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): corr pin mod admitted sorted */
@@ -12584,6 +12586,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w20-net-traffic |", /* Re-aim (corr-w20-net-traffic): corr ledger row admitted sorted */
         "| corr-w20-pdptr-shadow |", /* Re-aim (corr-w20-pdptr-shadow): corr ledger row admitted sorted */
         "| corr-w20-shell-interact |", /* Re-aim (corr-w20-shell-interact): corr ledger row admitted sorted */
+        "| corr-w21-efer-door |", /* Re-aim (corr-w21-efer-door): corr ledger row admitted sorted */
+        "| corr-w21-blk-write |", /* Re-aim (corr-w21-blk-write): corr ledger row admitted sorted */
         "| corr-w2-choreo-pool-headroom |", /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */ /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */
         "| corr-w2-i3b-kvm-intel |", /* Re-aim (corr-w2-i3b-kvm-intel): corr ledger row admitted sorted */
         // Re-aim (corr-w2-sharedframe-d1): this lane's ledger row admitted sorted.
@@ -19276,15 +19280,35 @@ pub mod r_corr_w20_pdptr_shadow;
 // successor_admits hatch. /* Re-aim (audit-merge-22):
 // this lane's END decl */
 pub mod r_audit_merge22;
+// `r_w21_efer_door` -- lane w21-efer-door: the EFER.WRMSR
+// door semantics -- the guest WRMSR to IA32_EFER gets
+// silicon's legality verdict in the vmxrun exit fold (reserved
+// operand bits outside SCE|LME|LMA|NXE, or any EFER.LME
+// change while CR0.PG holds, both directions), refused writes
+// hold RIP on the wrmsr and report VmExit::Exception
+// {0xd, Some(0)} so the reported-exception arm delivers
+// vector 0xd WITH error code 0; the sreg door keeps verbatim
+// authoring semantics. Lane doc docs/tracku/W21_EFER_DOOR.md;
+// pin file kernel/tests/r01a-host/src/r_w21_efer_door.rs;
+// sidecar kernel/logs/solo-integration/w21-efer-door.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w21-efer-door):
+// END-decl comment block added (F-W21ED-REV-5) */
 pub mod r_w21_efer_door;
+// `r_rev_w21_efer_door` -- lane rev-w21-efer-door: the
+// hostile independent review of feat/w21-efer-door (impl
+// PR #286 -> wave1/integration) -- verdict REVISE
+// 0c/0M/2m/3n; four defect_* pins assert the corrected
+// states. Report
+// kernel/logs/rev-w21-efer-door/REVIEW-W21-EFER-DOOR.md; doc
 // docs/tracku/REV_W21_EFER_DOOR.md; pin file
 // kernel/tests/r01a-host/src/r_rev_w21_efer_door.rs; sidecar
 // kernel/logs/solo-integration/rev-w21-efer-door.cmd.txt.
 // Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* Re-aim (rev-w21-efer-door):
-// this lane's END decl */
+// this lane's END decl */ /* heal (corr-w21-efer-door):
+// decl head completed */
 pub mod r_rev_w21_efer_door;
-
 
 // `r_w21_console_open` -- lane w21-console-open: e2e
 // root-cause and close of the console-open gap w20 named.
@@ -19374,3 +19398,39 @@ pub mod r_w21_blk_write;
 // successor_admits hatch. /* Re-aim (rev-w21-blk-write):
 // this lane's END decl */
 pub mod r_rev_w21_blk_write;
+// `r_corr_w21_efer_door` -- lane corr-w21-efer-door: the
+// corrective leg closing all five findings of
+// rev-w21-efer-door (verdict REVISE 0c/0M/2m/3n, report
+// kernel/logs/rev-w21-efer-door/REVIEW-W21-EFER-DOOR.md).
+// Doc/sidecar/ledger narration corrections (ONE boot, two
+// machine_restart traversals; the observed +9 expected-red
+// set; the wedge-scoped impossible-state bound + the named
+// emulate_cr0_write LMA=1/LME=0 residual), the impl END-decl
+// comment block, and the review-sanctioned fail-closed
+// polarity token in vmxrun.rs. Corr doc
+// docs/tracku/CORR_W21_EFER_DOOR.md; pin file
+// kernel/tests/r01a-host/src/r_corr_w21_efer_door.rs;
+// sidecar kernel/logs/solo-integration/corr-w21-efer-door.
+// cmd.txt. Decl at END -- every prior END-reaching reader
+// carries the successor_admits hatch. /* Re-aim
+// (corr-w21-efer-door): this lane's END decl */
+pub mod r_corr_w21_efer_door;
+
+// `r_corr_w21_blk_write` -- lane corr-w21-blk-write: the
+// corrective leg closing both findings of
+// rev-w21-blk-write (SOUND 0c/0M/0m/2n). Doc-side corr
+// only -- F-W21BW-REV-1: the impl doc's /sys/block roster
+// cite is corrected to the committed ordering
+// (:47728..:55898 ends blk=loop3, blk=vda second-to-last
+// at :54874); F-W21BW-REV-2: the lane's TRACK-U row's
+// `baseline-preas` typo spelled `baseline-preads`.
+// Zero edits to the review pin file and the review doc's
+// findings (append-only corrective addendum); zero
+// kernel/src/shared/vmm_smoke/init/tools bytes. Pin file
+// kernel/tests/r01a-host/src/r_corr_w21_blk_write.rs;
+// corr doc docs/tracku/CORR_W21_BLK_WRITE.md; sidecar
+// kernel/logs/solo-integration/corr-w21-blk-write.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w21-blk-write):
+// this lane's END decl */
+pub mod r_corr_w21_blk_write;

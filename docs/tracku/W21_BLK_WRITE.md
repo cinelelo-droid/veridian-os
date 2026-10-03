@@ -91,7 +91,8 @@ From `kernel/logs/w21-blk-write/carrier-release.host-smp1-m768.log`
   own sysfs proof that the bound driver is virtio-pci on
   00:02.0 (`mounts=0` at :45341 = zero mount failures:
   devtmpfs/proc/sysfs/tmpfs all up; `/sys/block` roster at
-  :47728..:55894 ends `blk=vda`).
+  :47728..:55898 ends `blk=loop3`; `blk=vda` second-to-last
+  at :54874).
 * `:57417` `vda dev=253:0 size=16384 ro=0` -- 16,384 sectors,
   writable, the guest's own dev_t (the packed 254:0 node is the
   fallback; devtmpfs won the race).

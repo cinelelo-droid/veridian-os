@@ -254,3 +254,40 @@ clean, zero unsanctioned production bytes.
 Charges are confined to narration/bookkeeping (2m) and three
 notes. The corr lane's sweep fixes doc/sidecar bytes and may
 flip the fail-open polarity.
+
+## Corrective addendum (corr-w21-efer-door)
+
+All five findings are addressed on `corr/w21-efer-door`
+(branched off the wave1/integration tip carrying this
+review's merge, `4f029f06b`). Finding text above is
+unchanged; each row names where the correction landed.
+corr (w21-efer-door): the leg lands on the efer-door lane's
+own narration surfaces -- `docs/tracku/W21_EFER_DOOR.md`,
+the impl sidecar `kernel/logs/solo-integration/
+w21-efer-door.cmd.txt`, the TRACK-U impl row, the lib.rs
+decl blocks -- plus ONE review-sanctioned production token
+in `kernel/src/arch/x86_64/vmxrun.rs`
+(`.unwrap_or(false)` -> `.unwrap_or(true)`, the
+fail-closed polarity this review named). The verified SDM
+predicate, fold placement, RIP hold, and exit remap are
+untouched; zero `shared/`/`init/`/`tools`/`vmm_smoke` bytes.
+No corrective carrier re-run is owed: REV-1/2/3/5 are
+narration/bookkeeping defects and REV-4 is dead-defensive
+(the VMCS is guaranteed current in the fold), so the
+committed canonical log stays the runtime evidence.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W21ED-REV-1 | CLOSED | the doc now names ONE boot with two `machine_restart` traversals -- `w17r gen=0`, monotonic guest stamps, a single clean `0.000000` banner, terminal "reboot is needed", and the `||||X|||` block classified as w9 logbuf replay; the impl sidecar, TRACK-U row, and impl pin-file comments carry the same corrected framing. Re-derived in `corr_rev1`. |
+| F-W21ED-REV-2 | CLOSED | the impl sidecar's EXPECTED-RED names the observed +9 -- the kernel/src recount family x6 (`r_rev_w15_blk_mount` / `r_rev_w15_exception_delivery` / `r_rev_w15_init_runs` / `r_rev_w15_net_bind` / `r_rev_w16_nohz_broadcast` / `r_rev_w20_pdptr_shadow`), `r_rev_w16_unsafe_docs::bookkeeping`, `r_audit_merge22::merge_unions_verified`, `r_rev_w4_bzimage_consumer::exit_evidence_honesty`; the eight phantom `r_rev_w18_*`/`r_rev_w19_*` names are gone. Re-derived in `corr_rev2`. |
+| F-W21ED-REV-3 | CLOSED | the doc bounds the impossible-state claim to the named wedge and names the residual: `emulate_cr0_write` forces `EFER.LMA=1` on any CR0 write landing PG=1 regardless of LME -- `LMA=1`/`LME=0` composes. Re-derived in `corr_rev3`. |
+| F-W21ED-REV-4 | CLOSED | `vmxrun.rs`'s fold gate now fails closed: `.unwrap_or(true)` at the `efer_wrmsr_illegal` call -- a vmread error refuses (#GP) instead of passing. Re-derived in `corr_rev4`. |
+| F-W21ED-REV-5 | CLOSED | `pub mod r_w21_efer_door;` carries the sibling END-decl comment block (description + refs + hatch closer); the truncated `r_rev_w21_efer_door` decl head is completed in the same pass. Re-derived in `corr_rev5`. |
+
+Defect pins: `defect_m_w21ed_rev1_one_boot_two_traversals`,
+`defect_m_w21ed_rev2_sidecar_names_observed_reds`,
+`defect_n_w21ed_rev3_residual_names_cr0_lma`, and
+`defect_n_w21ed_rev4_legality_fails_closed` assert the
+corrected state and flip green on this branch with zero
+edits to `r_rev_w21_efer_door.rs`. Addendum edits are marked
+`corr (w21-efer-door):`.
