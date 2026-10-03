@@ -225,7 +225,7 @@ mod tests {
             .map(|i| row_start + i)
             .unwrap_or(tracker.len());
         let row = &tracker[row_start..row_end];
-        assert!(names_bound(doc), "impl doc still omits the bound");
+        assert!(names_bound(&doc), "impl doc still omits the bound");
         assert!(names_bound(&sidecar), "impl sidecar still omits the bound");
         assert!(names_bound(row), "impl TRACK-U row still omits the bound");
     }
