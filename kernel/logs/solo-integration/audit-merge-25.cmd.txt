@@ -1,0 +1,191 @@
+TIMESTAMP: 2026-10-03T18:55:00Z
+BASE: 6ab2df637 (audit-merge-24 merge commit; audit/merge-25
+  branched at origin/wave1/integration tip 02f4c176c; the
+  suite-viable paired-diff base is 305b65309 because lib.rs
+  is EMPTY at 6ab2df637 -- the union drop m-AM25-1 derives
+  from)
+BRANCH: audit/merge-25 (wave1 line)
+VERDICT: 0c/0M/2m/2n
+WINDOW: 6ab2df637..02f4c176c first-parent -- 10 commits:
+  6 merge commits + 4 non-merge lane commits.
+  First-parent in landing order:
+  305b65309 heal (restores lib.rs emptied at 6ab2df637 by
+    the audit-merge-24 union resolution sed; reconstruction
+    carried the END decl + corr-w22-virtio-console admits +
+    the 0x1043 wording but DROPPED the audit-merge-24 MODS
+    and ROWS admit members -- m-AM25-1, healed this lane),
+  c4f32a103 (feat/w23-second-pass P2 over P1 305b65309 --
+    contested bookkeeping trio; chronological union),
+  e867a289e (feat/w23-irq-storm P2 over P1 c4f32a103 --
+    contested bookkeeping trio; chronological union),
+  690a389fa (rev-w23-irq-storm authored review),
+  3c30770d7 (rev-w23-irq-storm US-ASCII sanitize),
+  6c39bde8a (rev/w23-irq-storm lane-side fuse over P1
+    e867a289e -- fast-forward landing class: the lane fused
+    tip itself then landed; union surfaces lane-claimed),
+  34071fa66 (feat/w23-tcp-handshake P2 over P1 6c39bde8a --
+    WHOLE-FILE lib.rs conflict; integrator union took HEAD
+    verbatim + 3 admits + END decl, discarding the lane's
+    in-lane reconstruction f12a298fc which had carried the
+    m-AM25-1 admits -- the drop propagated to tip),
+  2843fea0d (corr-w23-irq-storm close 3 rev findings),
+  b9a409ab9 (corr-w23-irq-storm sidecar + paired-diff
+    evidence),
+  90d39f367 (corr/w23-irq-storm lane-side fuse over P1
+    34071fa66 -- zone-1 TRACK-U adopted P1's stale
+    `| w23-second-pass |` impl row carrying the mis-decoded
+    0x102066 over P2's corrected 0x100266 -- m-AM25-2;
+    healed in-window by 02f4c176c's row restoration),
+  02f4c176c (corr-w23-irq-storm post-fuse evidence refresh
+    -- restored the corrected impl row + refreshed counts).
+  Also in-window (2nd parent, reachable): rev/w23-second-pass
+  merge (chronological union, landed via the w23-second-pass
+  arm) and corr/w23-second-pass merge (TRACK-U corr MODIFIED
+  the impl row -- theirs taken for that row; impl row purged
+  of 0x102066, rev/corr rows intact).
+SCOPE: docs/reviews/AUDIT-MERGE-25.md +
+  kernel/tests/r01a-host/src/r_audit_merge25.rs + lib.rs
+  admits (MODS sorted insert after "r_audit_merge24",
+  ROWS sorted insert after "| audit-merge-24 |", END decl
+  block after `pub mod r_corr_w23_irq_storm;`,
+  Re-aim (audit-merge-25) x3 -- no census-arm re-aim owed:
+  zero production bytes authored) + the m-AM25-1 heal
+  (restored `r_audit_merge24` MODS member + `| audit-merge-24`
+  ROWS member at their sorted positions, `heal (audit-25)`
+  marks x2) + TRACK-U-NATIVE-USERLAND.md +1 END row
+  (| audit-merge-25 |, 730 -> 731) + this sidecar.
+  ZERO bytes to kernel/src, shared/, vmm_smoke, init/, tools/.
+
+FINDINGS:
+#   m-AM25-1 (m, HEALED THIS LANE) -- heal commit 305b65309's
+#     lib.rs reconstruction kept the END decl block and the
+#     corr-w22-virtio-console admits but dropped the
+#     audit-merge-24 MODS + ROWS admit members; the w23-tcp
+#     lane's in-lane reconstruction f12a298fc carried them
+#     but 34071fa66's HEAD-verbatim union resolution discarded
+#     them (the whole-file conflict took P1's version of the
+#     MODS/ROWS tables). Propagated through fb74ae0a5-era
+#     merges to tip. Re-aim (audit-merge-24) census sat at 1
+#     vs the pinned 3; restored to 3 by this lane's sorted
+#     re-admits under `heal (audit-25)` marks.
+#   m-AM25-2 (m, HEALED IN-WINDOW AT 02f4c176c) -- the
+#     corr/w23-irq-storm lane-side fuse 90d39f367 resolved
+#     zone-1 of the contested TRACK-U table adopting P1's
+#     stale `| w23-second-pass |` impl row (mis-decoded
+#     0x102066 cell) over P2's corrected 0x100266 row; the
+#     post-fuse evidence commit 02f4c176c restored the
+#     corrected row before the FF landing. Tip impl row
+#     carries 0x100266 and zero 0x102066 occurrences.
+#   n-AM25-1 (n) -- one double-blank normalized to single at
+#     c4f32a103's decl junction (the n-AM24-2 class; P1 edit
+#     region, sanctioned cosmetic).
+#   n-AM25-2 (n) -- m-AM24-2 carried forward unreaimed: the
+#     loader census arm still `=> 5_009` vs live 5016 through
+#     this window (no corr lane has re-aimed it; the pinned
+#     defect pin keeps asserting the fixed state).
+#
+#   Verified claims (re-derived this lane):
+#   * Union completeness proven mechanically at every
+#     contested junction: every parent-added line vs merge
+#     base appears in the result, except the two named drops
+#     (m-AM25-1 MODS/ROWS pair, m-AM25-2 zone-1 row).
+#   * Whole-file lib.rs conflict at 34071fa66: HEAD-verbatim
+#     resolution + 3 admits + END decl verified -- every
+#     window lane's `pub mod` on tip, every MODS/ROWS admit
+#     present, chronological END order intact; only the
+#     `iommu` decl pair is legitimately duplicated
+#     (cfg-exclusive).
+#   * TRACK-U `| `-row walk: 722 at window base -> 730 at tip
+#     (+7 lane rows +1 corr row, each exactly one END row)
+#     -> 731 with this lane's row.
+#   * lib.rs END `pub mod` census 949 decls at tip including
+#     this lane's; ROWS-census members at tip.
+#   * Rev-pin discipline: window rev/corr pin files
+#     byte-identical authored-commit -> tip
+#     (r_rev_w23_irq_storm, r_rev_w23_second_pass,
+#     r_corr_w23_irq_storm vs 2843fea0d-era authored states);
+#     REVIEW docs append-only (corr addenda with CLOSED
+#     tables, zero deletions).
+#   * Lane-side fuses (6c39bde8a, 90d39f367): union surfaces
+#     lane-claimed, markers zero, dedup/counts clean at tip;
+#     the one dropped row (m-AM25-2) restored in-window.
+#   * Live recounts at tip + this lane: TRACK-U rows 731;
+#     init/src census files 7_127; users 127; disjunct 38;
+#     terminator 59; loader arm singleton still 5_009 vs
+#     live 5016 (m-AM24-2, expected-red pinned).
+#   * Heal censuses at tip: audit-17..audit-24 pinned counts
+#     hold (audit-24 x0 by design); this lane authored
+#     `heal (audit-25)` x2.
+
+GATES:
+
+# Gate 1 -- serial suite (r01a-host --lib, filtered to this lane's module)
+#
+#   cd /tmp && RUST_MIN_STACK=16777216 \
+#     R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-audit-merge-25 \
+#     cargo test --manifest-path \
+#     /home/ubuntu/repos/veridian-os-audit-merge-25/kernel/tests/r01a-host/Cargo.toml \
+#     --lib r_audit_merge25
+#
+#   Verbatim tail (post-sidecar run):
+#
+#   running 8 tests
+#   test r_audit_merge25::tests::merge_survival_table ... ok
+#   test r_audit_merge25::tests::sanctioned_supersessions_honest ... ok
+#   test r_audit_merge25::tests::fusions_and_ff_landings_verified ... ok
+#   test r_audit_merge25::tests::defect_states_verbatim ... ok
+#   test r_audit_merge25::tests::lane_bookkeeping ... ok
+#   test r_audit_merge25::tests::heals_and_dedup_honest ... ok
+#   test r_audit_merge25::tests::window_lanes_admitted ... ok
+#   test r_audit_merge25::tests::merge_unions_verified ... ok
+#   test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 9672 filtered out
+
+# Gate 2 -- abi-freeze
+#
+#   bash tools/check-abi-freeze.sh
+#   PASS (bound proof @ 50da743d9d5f) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+#   PASS: no manifest-touching commits since latest gated manifest commit 50da743d9d5f -- provenance walk empty
+#   PASS: frozen surface identical to committed manifest (regen provenance verified)
+#
+# Gate 3 -- vmm_smoke compile check (in-tree; rust-toolchain pins
+#   nightly-2026-09-02 -- from /tmp it resolves the wrong
+#   toolchain)
+#
+#   cd <worktree> && cargo check -p vmm_smoke --target x86_64-unknown-none
+#   Finished `dev` profile [unoptimized + debuginfo] target(s) in 18.24s
+#
+# Gate 4 -- rustfmt (own file only, never lib.rs)
+#
+#   rustfmt --edition 2024 --check \
+#     kernel/tests/r01a-host/src/r_audit_merge25.rs
+#   exit 0, clean (no diff)
+#
+# Gate 5 -- US-ASCII (own authored files + own regions of
+#   shared files)
+#
+#   LC_ALL=C grep -nP '[^\x00-\x7F]' over docs/reviews/
+#   AUDIT-MERGE-25.md, r_audit_merge25.rs, the TRACK-U
+#   addition, and the lib.rs admit/heal regions -- all empty.
+#   (Pre-existing non-ASCII rows earlier in TRACK-U are
+#   inherited, not authored here.)
+
+# Whole-suite FAILED-diff (base 305b65309 -> window tip
+#   02f4c176c, paired runs from /tmp):
+#   BASE  305b65309: 8633 passed; 966 failed; 19 ignored
+#   TIP   02f4c176c: 9097 passed; 556 failed; 19 ignored
+#   Sorted-name paired diff: +12 tip-only reds, all classified
+#   into sanctioned expected-red classes --
+#   superseded-literal x10 (W9_IRQ_VECTOR/vec30/com1_raw
+#   mechanism needles removed by the window's outcome-gated
+#   irq fix + tcp net-init rewrite), census/recount drift x1
+#   (r_rev_w21_arp_resolve wire-stages frozen count), and
+#   head-relative self-purity x2+1
+#   (r_rev_w23_irq_storm::zero_production_bytes recounting the
+#   merged window against itself;
+#   r_corr_w23_second_pass::corr_bookkeeping's own leg-hunk
+#   census superseded by the corr union);
+#   422 base-reds green at tip (the window's fixes + corr
+#   closures). defect_am24_2_loader_arm_unreaimed +
+#   r_audit_merge24::merge_unions_verified remain red by
+#   design (m-AM24-2 arm unreaimed; frozen census literals
+#   superseded).

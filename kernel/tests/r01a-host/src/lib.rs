@@ -11556,6 +11556,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_merge21", /* Re-aim (audit-merge-21): this lane's pin mod admitted sorted */
         "r_audit_merge22", /* Re-aim (audit-merge-22): this lane's pin mod admitted sorted */
         "r_audit_merge23", /* Re-aim (audit-merge-23): this lane's pin mod admitted sorted */
+        "r_audit_merge24", /* Re-aim (audit-merge-24): this lane's pin mod admitted sorted */ /* heal (audit-25): admit restored -- heal commit 305b65309's reconstruction kept the END decl but dropped this MODS member */
+        "r_audit_merge25", /* Re-aim (audit-merge-25): this lane's pin mod admitted sorted */
         "r_audit_pmint", /* Re-aim (audit-pm-internals): this lane's mod admitted sorted */
         "r_audit_registry2", /* Re-aim (audit-registry-2): this lane's mod admitted sorted */
         "r_audit_shellsurf", /* Re-aim (audit-shell-surface): this lane's mod admitted sorted */
@@ -12515,6 +12517,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-merge-21 |", /* Re-aim (audit-merge-21): this lane's ledger row admitted sorted */
         "| audit-merge-22 |", /* Re-aim (audit-merge-22): this lane's ledger row admitted sorted */
         "| audit-merge-23 |", /* Re-aim (audit-merge-23): this lane's ledger row admitted sorted */
+        "| audit-merge-24 |", /* Re-aim (audit-merge-24): this lane's ledger row admitted sorted */ /* heal (audit-25): admit restored -- 305b65309 dropped this ROWS member */
+        "| audit-merge-25 |", /* Re-aim (audit-merge-25): this lane's ledger row admitted sorted */
         "| audit-mm-1 |",
         "| audit-pci-1 |",
         "| audit-pm-internals |", /* Re-aim (audit-pm-internals): this lane's ledger row admitted sorted */
@@ -19966,3 +19970,35 @@ pub mod r_corr_w23_second_pass;
 // successor_admits hatch. /* Re-aim (corr-w23-irq-storm): this
 // lane's END decl */
 pub mod r_corr_w23_irq_storm;
+
+// `r_audit_merge25` -- lane audit-merge-25: the first-parent
+// merge-fidelity audit over `6ab2df637..02f4c176c` -- the
+// integrator window since audit-merge-24's landing merge: the
+// integrator heal `305b65309` (lib.rs reconstruction after the
+// 6ab2df637 empty-lib union drop) + 5 integration-side merges
+// (feat/w23-second-pass `c4f32a103`, feat/w23-irq-storm
+// `e867a289e`, rev/w23-second-pass `3e5e01b2b`,
+// feat/w23-tcp-handshake `34071fa66`, corr/w23-second-pass
+// `fb74ae0a5`) + 2 lane-side fusions adopted by fast-forward
+// (rev/w23-irq-storm `6c39bde8a`, corr/w23-irq-storm `90d39f367`)
+// + the corr-w23-irq-storm post-fuse evidence commit `02f4c176c`.
+// Verdict 0c/0M/2m/2n -- every contested-file union re-derived
+// line-set complete (zero dropped admits elsewhere), markers
+// zero in every contested file at every merge, END chronology
+// intact, census literals re-derived verbatim against committed
+// carrier logs. m-AM25-1: heal commit `305b65309` restored
+// lib.rs but dropped the `r_audit_merge24` MODS member and the
+// audit-merge-24 ROWS member (END decl + Re-aim comment kept);
+// the w23-tcp-handshake lane carried the restore in-lane but
+// `34071fa66`'s whole-file resolution took P1 verbatim + its own
+// admits, discarding the lane heal -- healed here with the two
+// admits restored at sorted positions. m-AM24-2 carried forward
+// unhealed: the `=> 5_009` loader arm still trails live 5016,
+// `defect_am24_2` red by design. Report
+// docs/reviews/AUDIT-MERGE-25.md; pin file
+// kernel/tests/r01a-host/src/r_audit_merge25.rs; sidecar
+// kernel/logs/solo-integration/audit-merge-25.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (audit-merge-25):
+// this lane's END decl */
+pub mod r_audit_merge25;
