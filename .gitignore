@@ -362,3 +362,6 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/corr-w19-probe-wedge/**/*.log
 # rev-w19-second-boot hostile-review evidence dir is the lane evidence.
 !kernel/logs/rev-w19-second-boot/**/*.log
+# audit-merge-21 lane: the committed per-merge report under
+# kernel/logs/audit-merge-21/ is the lane's own audit artifact.
+!kernel/logs/audit-merge-21/**
