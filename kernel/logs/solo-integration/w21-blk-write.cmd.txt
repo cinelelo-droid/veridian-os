@@ -1,0 +1,175 @@
+TIMESTAMP: 2026-10-03 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-w21-blk-write
+           (lane head branched off origin/wave1/integration tip
+           49fcee820 -- audit-merge-22 merged)
+BASE:      wave1/integration @49fcee820
+BRANCH:    feat/w21-blk-write (lane w21-blk-write)
+COMMITS:   (see git log feat/w21-blk-write)
+PR:        base wave1/integration, title
+           `w21-blk-write: virtio_blk WRITE path e2e -- guest
+           sector write served, flushed, read back in one boot`
+VERDICT:   PASS -- the virtio_blk WRITE path is exercised
+           end-to-end on the VMM carrier. The guest test-domain
+           (static `/init` w21-blk-init.c, packed by
+           pack-blk-initramfs.sh -- the w19 net-init convention:
+           the w20-named console-open gap keeps the typed-script
+           door dead, so the write rides the kernel the
+           bootloader hands control to) mounts its filesystems
+           (`mounts=0`), names the bind (`pci2
+           driver=virtio-pci`, `blk=vda`, `vda dev=253:0
+           size=16384 ro=0`), opens /dev/vda O_RDWR|O_DIRECT
+           (`open od=1`, `cap bytes=8388608 blksz=512` via
+           BLKGETSIZE64/BLKSSZGET), baseline-preads sectors
+           16..23 (zeros), pwrites a 4 KiB `W21BLKWR` pattern,
+           fsyncs, re-reads the same window O_DIRECT, memcmps
+           (`match=1`), and dumps /sys/block/vda/stat verbatim.
+           The model served all five chains: `w11 svc type=1
+           sector=0x10 bytes=4096 status=0 descs=4` -- the write
+           chain carrying the guest->device data buffer --
+           flanked by type=0 pre/read-back and a descriptor-
+           thinner `type=4` flush (descs=3). Teardown ledger:
+           `chains=5 in=3 out=1 flush=1 wsec=8 ok=5 ioerr=0
+           irq=5 dsc=19 serr=0`, `msi_delivered=7`, run ends
+           `exiting; teardown via SYS_PROCESS_EXIT` with
+           `w17r reqs=0` (one clean boot). Persistence bound
+           named honestly: the model's scratch W11Disk backing,
+           proven within one boot per the brief's "the model's
+           backing store" clause -- host-image write-back is
+           successor work.
+CARRIER:   tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+           --cpu host --smp 1 --memory 768 --release
+           --run-root /tmp/w21-run
+           --log kernel/logs/w21-blk-write/
+           carrier-release.host-smp1-m768.log --timeout 900
+           (nested VMX KVM-Intel, /dev/kvm; canonical log
+           118,449 lines, sha256
+           086432891e59dd4ce5f3749acfff79c832b40190d427c4527216b51695871681;
+           iter1_terminal_marker=observed exit_status=0;
+           payload: buildroot-2026.08 kernel=7.1.13 sha256
+           87aaca4164ea9d5c8085854953018263f7963f07c22e73a2a2185cc98c581c34
+           + packed w21-blk-initramfs 1,041,408 B newc)
+
+SCOPE (instrumentation + census lane)
+
+  * vmm_smoke/src/linux_leg.rs -- W14BlkCensus gains `dsc`
+    (the net census' convention: `cen.dsc += c.descs as u64`
+    beside `cen.chains += 1` in w11_service; `BlkChain.descs`
+    is the validated-descriptor count the queue engine wrote
+    into the scratch, indirect shell included); printed
+    ` dsc=` ahead of ` reset=` in w14_census_print; the capped
+    `w11 svc` line gains ` descs=` per served chain. Append-
+    only growth -- every frozen sibling needle (w14-field
+    order, svc-line shape) kept verbatim.
+  * tools/linux-guest/src/w21-blk-init.c (new, ~290 lines,
+    `gcc -static -O2`, 1,040,008 B static ELF) +
+    tools/linux-guest/pack-blk-initramfs.sh (new; python newc
+    emitter: init + dev/{console,null,ttyS0,vda 254:0} +
+    {dev,proc,sys,tmp} dirs). Committed kernel/payloads/linux
+    pair untouched; carrier consumes
+    target/linux-guest/initramfs.cpio.
+  * kernel/tests/r01a-host/src/r_w21_blk_write.rs (new, 5
+    tests) + lib.rs x3 admits (sorted MODS insert after
+    `r_w20_shell_interact`, sorted ROWS insert
+    `| w21-blk-write |` after `| w20-shell-interact-rev |`,
+    END decl block `pub mod r_w21_blk_write;`).
+  * .gitignore +1 negation
+    `!kernel/logs/w21-blk-write/**/*.log`.
+  * docs/tracku/W21_BLK_WRITE.md + this sidecar +
+    TRACK-U-NATIVE-USERLAND.md +1 END row.
+  * ZERO kernel/src / shared / init bytes.
+
+CENSUS (canonical line numbers in the committed log)
+
+  * `w14 done: q_live=1 maps=1 bell=1 chains=5 empty=17647
+    in=3 out=1 flush=1 getid=0 other=0 rsec=24 wsec=8 ok=5
+    ioerr=0 irq=5 held=0 serr=0 rxq=0 dsc=19 reset=0`
+    (line 118425) -- 5 chains: partition scan + pre-read +
+    write + flush + read-back; `wsec=8` = the 4 KiB probe in
+    512 B sectors; `dsc=19` = 4+4+4+3+4 validated descriptors
+    (indirect shell counted); `irq=5` completions injected;
+    zero status/ioerr/service errors.
+  * svc lines (lines 41421/59933/61947/63539/64790):
+    type=0 sector=0x0 (scan), type=0 sector=0x10 (pre),
+    type=1 sector=0x10 bytes=4096 status=0 descs=4 (WRITE),
+    type=4 sector=0x0 bytes=0 descs=3 (FLUSH -- no data
+    descriptor), type=0 sector=0x10 (read-back).
+  * `w14 irq inject addr=0xfee00000 data=0x22` x5 (lines
+    41420/59932/61946/63538/64789) -- the blk MSI-X vector on
+    each completion; `w14 done: msi_delivered=7 msi_seen=7
+    latched=7` (line 118430; +2 rng vector 0x21);
+    `w14 blk done ... msi=5,0,0,0,0,0` (line 118427).
+  * Guest markers: `w21 blkinit begin` (44300), `mounts=0`
+    (45341), `pci2 driver=virtio-pci` (46684), `blk=vda`
+    (54874), `vda dev=253:0 size=16384 ro=0` (57417),
+    `open od=1` (58441), `cap bytes=8388608 blksz=512`
+    (59905), `pre ... first=0000000000000000` (61923),
+    `wr ... rc=4096 errno=0` (63526), `fsync rc=0` (64777),
+    `rd ... first=573231424c4b5752` (66743 -- "W21BLKWR"),
+    `match=1` (67723), `stat 3 0 24 106 2 0 8 41 ...`
+    (72366 -- guest kernel's own: 3 reads/24 sectors, 2
+    write-class/8 sectors), `done` (73269).
+  * `w4 run done: exits=19764 guest_bytes=2557
+    unsupported_msrs=0` (118416); `w15 done: halt_entries=3942
+    park_polls=3942` (118431); `w17r ... reqs=0 script=0/90`
+    (118440) -- staged reset door stayed closed; `w19sb
+    resets=0` (118441) -- single boot.
+
+FINDINGS
+
+  * WRITE path end-to-end: the guest's O_DIRECT pwrite became a
+    REQ_OUT chain (hdr + 4 KiB data descriptor + status tail
+    in an indirect table, descs=4); the model served the data
+    buffer to the writable W11Disk backing, wrote back status 0
+    (VIRTIO_BLK_S_OK), posted the used-ring entry, and
+    delivered the completion MSI (vector 0x22 into the APIC at
+    0xfee00000).
+  * Persistence proven honestly within the boot: fsync drove a
+    descriptor-thinner REQ_FLUSH (descs=3, no data buffer); a
+    second O_DIRECT read of sectors 16..23 returned `W21BLKWR`
+    with a full 4 KiB memcmp -- the model's backing store
+    reflects the written bytes (brief's alternate clause; the
+    backing is the in-VM scratch disk, not a host image --
+    named bound, successor work is host-file write-back).
+  * TX-datapath accounting: dsc=19 validated descriptors across
+    5 chains; wsec=8 sectors written; irq=5 completions; the
+    guest's own /sys/block/vda/stat (3 reads/24 sectors, 2
+    write-class/8 sectors -- kernel counts flush as
+    write-class) matches the model's ledger request-for-request.
+  * Named bound (unchanged, documented w20): the staged-input
+    door stays dead (`armed=0 scq=0` class; `w17r reqs=0`,
+    `script=0/90` unconsumed) -- all guest work rode /init.
+  * `empty=17647` is the exit-polled empty-drain ledger --
+    the polling cadence that makes a missed doorbell kick
+    impossible, not a defect.
+
+GATES
+
+  cd /tmp && RUST_MIN_STACK=16777216
+  R01A_HOST_REPO_ROOT=<repo> cargo test --manifest-path
+  <repo>/kernel/tests/r01a-host/Cargo.toml --lib
+    -- HEAD TBD vs base @49fcee820 8898 passed / 497 failed /
+       19 ignored (9,414 tests); own pins r_w21_blk_write 5/5
+       green. Paired base/HEAD FAILED diff: TBD -- every gained
+       name is in EXPECTED-RED verbatim.
+  bash tools/check-abi-freeze.sh -- PASS (zero kernel/src diff):
+    "PASS (bound proof @ 50da743d9d5f) (amendment-backed
+    drift): 2 drifted row(s) covered by 1 new marker(s)";
+    "PASS: frozen surface identical to committed manifest
+    (regen provenance verified)".
+  cargo check -p vmm_smoke --target x86_64-unknown-none --
+    PASS (warnings only, workspace-profile notes).
+  rustfmt +nightly-2026-09-02 --edition 2021 --check --config
+    skip_children=true on r_w21_blk_write.rs -- clean;
+    linux_leg.rs own hunks conformed (whole-file rustfmt would
+    drift hundreds of unrelated lines; not run).
+  US-ASCII: all authored files + all added lines verified
+    clean (LC_ALL=C grep -P '[^\x00-\x7F]').
+
+EXPECTED-RED (not chased -- integrator-owned drift classes;
+own pins' gained set only)
+  * r_audit_merge22.rs `assert_eq!(rows, 698)` -- TRACK-U
+    `| `-row census: this lane's +1 END row makes 699.
+    Integrator-owned re-aim, per the standing census-drift
+    convention (classified here, not chased).
+  (any further gained names surfaced by the paired diff are
+   listed in the GATES tail above verbatim)

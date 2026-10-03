@@ -12227,6 +12227,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w1_vmx_exec_kvm", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         /* Re-aim (merge-w1-vmx-exec-kvm): lane pin mod admitted sorted */
         "r_w20_shell_interact", /* Re-aim (w20-shell-interact): this lane's pin mod admitted sorted */
+        "r_w21_blk_write", /* Re-aim (w21-blk-write): this lane's pin mod admitted sorted */
         "r_w2_choreo_pool_headroom", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         /* Re-aim (w2-choreo-pool-headroom): lane pin mod admitted sorted */
         "r_w2_i3b_kvm_intel", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -13047,6 +13048,7 @@ pub fn successor_admits(label: &str) -> bool {
         /* this lane's ledger row admitted sorted */
         "| w20-shell-interact |", /* Re-aim (w20-shell-interact): this lane's ledger row admitted sorted */
         "| w20-shell-interact-rev |", /* Re-aim (rev-w20-shell-interact): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w21-blk-write |", /* Re-aim (w21-blk-write): this lane's ledger row admitted sorted */
         "| w3-sharedframe-2mib |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         /* Re-aim (w3-sharedframe-2mib): lane ledger row admitted sorted */
         "| w3-sharedframe-dma-bind |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
@@ -19264,3 +19266,29 @@ pub mod r_corr_w20_pdptr_shadow;
 // successor_admits hatch. /* Re-aim (audit-merge-22):
 // this lane's END decl */
 pub mod r_audit_merge22;
+
+// `r_w21_blk_write` -- lane w21-blk-write: the virtio_blk WRITE
+// path end-to-end -- a packed static `/init` (`tools/linux-guest/
+// src/w21-blk-init.c` via `pack-blk-initramfs.sh`, the net-init
+// convention plus a dev/vda 254:0 node) writes a 4 KiB W21BLKWR
+// pattern to sectors 16..23 of /dev/vda via O_DIRECT pwrite,
+// fsyncs (REQ_FLUSH), and re-reads the same window in the same
+// boot -- the model serves the guest->device data buffer to the
+// W11Disk backing, writes the status byte, and delivers the
+// completion MSI (`w11 svc type=1 sector=0x10 bytes=4096
+// status=0`, `w14 irq inject`+`msi_delivered`); the read-back
+// REQ_IN returns the pattern guest-side (`w21 blkinit match=1`).
+// The w14 blk ledger gains the `dsc` descriptor census (the net
+// convention on `BlkChain.descs`) + per-chain ` descs=` on the
+// svc line -- the write chain's hdr+data+status shape lands
+// verbatim. The typed-script door stays named-dead (w20's
+// console-open gap): the write vehicle is `/init` itself. The
+// canonical carrier log under kernel/logs/w21-blk-write/ carries
+// the write + read-back verbatim. Pin file
+// kernel/tests/r01a-host/src/r_w21_blk_write.rs; lane doc
+// docs/tracku/W21_BLK_WRITE.md; sidecar
+// kernel/logs/solo-integration/w21-blk-write.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w21-blk-write):
+// this lane's END decl */
+pub mod r_w21_blk_write;
