@@ -478,3 +478,7 @@ kernel/logs/w13-virtio-rng/**/target/
 # bounded to vmm_smoke + record/narration corrections; no
 # corrective carrier re-run is owed, no lane logs expected).
 !kernel/logs/corr-w22-second-boot-bound/**/*.log
+
+# w23-irq-storm lane evidence dir (the instrumented before/after
+# carrier logs carrying the storm's attribution + kill evidence).
+!kernel/logs/w23-irq-storm/**/*.log

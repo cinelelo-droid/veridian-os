@@ -12252,6 +12252,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w21_console_open",   /* Re-aim (w21-console-open): this lane's pin mod admitted sorted */
         "r_w22_blk_persist", /* Re-aim (w22-blk-persist): this lane's pin mod admitted sorted */
         "r_w22_second_boot_bound", /* Re-aim (w22-second-boot-bound): this lane's pin mod admitted sorted */
+        "r_w23_irq_storm", /* Re-aim (w23-irq-storm): this lane's pin mod admitted sorted */
 
         "r_w2_choreo_pool_headroom", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         /* Re-aim (w2-choreo-pool-headroom): lane pin mod admitted sorted */
@@ -13098,6 +13099,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w22-second-boot-bound |", /* Re-aim (w22-second-boot-bound): this lane's ledger row admitted sorted */
 
         "| w22-second-boot-bound-rev |", /* Re-aim (rev-w22-second-boot-bound): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w23-irq-storm |", /* Re-aim (w23-irq-storm): this lane's ledger row admitted sorted */
 
         "| w3-sharedframe-2mib |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         /* Re-aim (w3-sharedframe-2mib): lane ledger row admitted sorted */
@@ -19780,3 +19782,19 @@ pub mod r_corr_w22_blk_persist;
 // successor_admits hatch. /* Re-aim (corr-w22-virtio-console):
 // this lane's END decl */
 pub mod r_corr_w22_virtio_console;
+
+// `r_w23_irq_storm` -- lane w23-irq-storm: the e2e root-cause +
+// close of the `No irq handler` vector storm (boot-generic
+// `__common_interrupt: 0.48/0.64/0.32` prints). 0x48 was a model
+// defect -- the leg fabricated `vec30` inject commits off masked
+// IOAPIC pin-2 drops (the guest never programs RTE[2]); closed by
+// outcome-gating the commit at both fire sites (serviced + park).
+// 0x64 is the section-7c contract probe (named residual); 0x32 is
+// guest-internal (no model producer). Verdict needles live in the
+// committed before/after carrier logs. Lane doc
+// docs/tracku/W23_IRQ_STORM.md; sidecar
+// kernel/logs/solo-integration/w23-irq-storm.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w23-irq-storm): this lane's
+// END decl */
+pub mod r_w23_irq_storm;

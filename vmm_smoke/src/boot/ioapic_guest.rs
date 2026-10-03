@@ -141,6 +141,14 @@ impl IoApic {
     pub fn pending_out(&self) -> u32 {
         self.out
     }
+    /// Census: masked level asserts still latched for unmask.
+    pub fn pend_bits(&self) -> u32 {
+        self.pend
+    }
+    /// Census: level deliveries still in IRR (never EOI-cleared).
+    pub fn irr_bits(&self) -> u32 {
+        self.irr
+    }
     /// Census: last (pin, vector) handed out.
     pub fn last_delivery(&self) -> (u8, u8) {
         self.last
