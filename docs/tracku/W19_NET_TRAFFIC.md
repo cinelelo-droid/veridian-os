@@ -38,8 +38,11 @@ bail inside `setup_vq`, not a refusal of the enable write.
 On the current tip the transcript is shorter still: the
 guest enables the function's io BAR and walks the vendor
 capability list three-plus times (the
-`virtio_pci_find_capability` field pattern: cfg_type@+3,
-bar@+4, offset@+8, length@+12 per position) -- then never
+`virtio_pci_find_capability` fields the transcript
+actually carries: cfg_type@+3, bar@+4, next@+1 per
+position -- the +8/+12 fields are never read, each cap
+rejected on its unassigned BAR before those offsets are
+reached) -- then never
 issues a single datapath io access (`io=0,0` end-to-end),
 never writes `pci_set_master`, never unwinds via
 `pci_disable_device` (cmd latch stays `0x1`). The probe is
@@ -146,7 +149,10 @@ w17 blk done: cfg=173,18 io=0,0 ... bell=0
   confirm the vq-setup loop was never entered on this leg.
 
 Regression bisect (same box, same payload, stock initramfs,
-carrier recipe identical):
+carrier recipe identical) -- uncommitted intermediate runs;
+the per-commit carrier logs were never committed and each
+shape stands as recorded (the endpoint pair was since
+re-derived on record by rev-w19-net-traffic, E-11):
 
 | commit        | shape                                        | verdict |
 |---------------|----------------------------------------------|---------|
@@ -171,7 +177,10 @@ carry the full PCI0 `_CRS` and still break. The 7-byte form
 exists only inside the clean-reboot branch ancestry; the
 mainline restored the 155-byte table at `29173d78c` onward.
 
-Guest-side corroboration (net-init diag, diag initramfs):
+Guest-side corroboration (net-init diag, diag initramfs) --
+uncommitted observation; the diag run's artifacts were
+never committed and the claims stand as recorded (the rev
+lane's own committed diag re-run corroborates, E-11/R5):
 `net=lo` only; `0000:00:03.0` enumerated, `enable=0` (never
 enabled by a driver); `/sys/bus/pci/drivers` lists
 `virtio-pci` (vp=1 of ~31); `/sys/bus/virtio/devices` EMPTY;
@@ -199,11 +208,28 @@ commits inside are the w17-clean-reboot pair
 payload, and recipe still closes the bind (io=57,113,
 clean teardown via SYS_PROCESS_EXIT).
 
+Mechanism re-location (corr-w19-net-traffic): the stall
+sits on a first boot -- the canonical run fires zero reset
+doors (`nrst=0`), so the pair's reset-commit half never
+executed. The candidates are the pair's first-boot
+guest-visible deltas: the `w17r_reserve_payload` e820
+RESERVED entries over the staged kernel+initrd spans, the
+KBD/CF9 reset intercepts, and the starve-bound
+instrumentation. The BAR bound is the discriminator: PCI
+mmio resource assignment never ran for the function (zero
+`bar3 committed`), which is what starves the caps'
+BAR-dependent legs; the diag sweep was built to split
+allocator-failure from a starved assignment/probe context.
+CONFIRMED on `feat/w19-probe-wedge` (PR #265): the e820
+RESERVED spans overlap the authored PCI0 `_CRS`
+DWordMemory `[0x100000,0x3FFFFFFF]`, the guest drops the
+host-bridge MEM window, and BAR1/BAR3 stay unassignable
+-- an allocator denial, not a sleeping context.
+
 Reaching the traffic goal (`txk>=1`/`rxk>=1`) requires a
-base on which the guest's virtio probes complete again;
-the bound names the pair to examine for the
-interrupt-delivery/tick starvation the stall pattern
-implies. The lane's instrumentation (field-split census,
+base on which the guest's virtio probes complete again --
+satisfied on `wave1/integration`, where the wedge's
+first-boot deltas named above are fixed. The lane's instrumentation (field-split census,
 datapath ledger, frame-byte trace, 256-line transcripts,
 net-init ioctl driver + sysfs/dmesg sweeps) is the
 apparatus a follow-on lane re-runs verbatim once a probe

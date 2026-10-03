@@ -11662,6 +11662,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w18_syscall_census", /* Re-aim (corr-w18-syscall-census): corr pin mod admitted sorted */
         "r_corr_w19_vm_reset_op", /* Re-aim (corr-w19-vm-reset-op): corr pin mod admitted sorted */
         "r_corr_w19_reset_trampoline", /* Re-aim (corr-w19-reset-trampoline): corr pin mod admitted sorted */
+        "r_corr_w19_net_traffic", /* Re-aim (corr-w19-net-traffic): corr pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
         "r_corr_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): corr pin mod admitted sorted */
@@ -12552,6 +12553,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w18-syscall-census |", /* Re-aim (corr-w18-syscall-census): corr ledger row admitted sorted */
         "| corr-w19-vm-reset-op |", /* Re-aim (corr-w19-vm-reset-op): corr ledger row admitted sorted */
         "| corr-w19-reset-trampoline |", /* Re-aim (corr-w19-reset-trampoline): corr ledger row admitted sorted */
+        "| corr-w19-net-traffic |", /* Re-aim (corr-w19-net-traffic): corr ledger row admitted sorted */
         "| corr-w2-choreo-pool-headroom |", /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */ /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */
         "| corr-w2-i3b-kvm-intel |", /* Re-aim (corr-w2-i3b-kvm-intel): corr ledger row admitted sorted */
         // Re-aim (corr-w2-sharedframe-d1): this lane's ledger row admitted sorted.
@@ -18817,3 +18819,28 @@ pub mod r_w19_probe_wedge;
 // this lane's END decl */
 pub mod r_rev_w19_net_traffic;
 pub mod r_rev_w19_rng_bind; /* Re-aim (rev-w19-rng-bind): this lane's END decl */
+
+// `r_corr_w19_net_traffic` -- lane corr-w19-net-traffic: the
+// corrective leg closing all six findings of
+// rev-w19-net-traffic (verdict REVISE -- 0c/1M/3m/2n; report
+// kernel/logs/rev-w19-net-traffic/REVIEW-W19-NET-TRAFFIC.md).
+// Doc/evidence-honesty fixes only: the impl sidecar quotes
+// `entered=752` verbatim and marks the uncommitted run
+// claims; the impl doc + sidecar re-locate the mechanism to
+// the pair's first-boot deltas (e820 reserves, KBD/CF9
+// intercepts, starve-bound instrumentation) with the BAR
+// bound named and the probe-wedge root cause confirmed; the
+// cap-walk narration matches the +3/+4/+1 transcript; the
+// canonical log's .cmd.txt is committed (reconstructed,
+// marker absent honest). F-W19NT-REV-6 was already healed
+// upstream -- init/src/loader.rs stage_span 3888..4001
+// (demand 113) via the w19-second-boot fusion re-aim at
+// 13b9cdf54; verified by measurement at this lane's base,
+// documented not re-fixed. Pin file
+// kernel/tests/r01a-host/src/r_corr_w19_net_traffic.rs;
+// corr doc docs/tracku/CORR_W19_NET_TRAFFIC.md; sidecar
+// kernel/logs/solo-integration/corr-w19-net-traffic.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* (corr-w19-net-traffic):
+// this lane's END decl */
+pub mod r_corr_w19_net_traffic;

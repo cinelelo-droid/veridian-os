@@ -1,0 +1,150 @@
+TIMESTAMP: 2026-10-03 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os
+           (lane head branched off origin/wave1/integration
+           tip 6cb0adaff -- the merge carrying
+           rev-w19-net-traffic's review)
+BASE:      wave1/integration
+BRANCH:    corr/w19-net-traffic (lane corr-w19-net-traffic)
+COMMITS:   (see git log wave1/integration..HEAD)
+PR:        base wave1/integration, title
+           `corr-w19-net-traffic: x6`
+VERDICT:   five of six defect pins green via
+           doc/evidence-honesty fixes on the impl lane's own
+           report machinery; the sixth
+           (defect_m_w19nt_rev6_stage_span_headroom) stays
+           machinery-red -- its 4000-byte window panics ~11.5
+           KiB short of the band at every revision, proven
+           in-suite by corr_rev6 and classified
+           integrator-owned. Zero edits to the review pin
+           file or the review doc's findings (append-only
+           corrective addendum); zero kernel/src + shared +
+           tools + vmm_smoke + init bytes. F-W19NT-REV-6
+           (the M) was ALREADY HEALED upstream -- verified
+           by measurement + ancestry, documented not
+           re-fixed.
+
+SCOPE:     docs/tracku/W19_NET_TRAFFIC.md + impl sidecar
+           kernel/logs/solo-integration/w19-net-traffic.cmd.txt
+           (entered=752 verbatim quote; uncommitted-observation
+           marks on the diag/bisect/re-run claims; mechanism
+           re-located to the first-boot deltas with the BAR
+           bound + confirmed e820/_CRS root cause; cap-walk
+           narration +3/+4/+1 with the unassigned-BAR skip
+           named). Canonical invocation record
+           kernel/logs/w19-net-traffic/
+           carrier-release.host-smp1-m768.cmd.txt (honest
+           reconstruction: sha256 live-verified, marker=absent,
+           unrecoverable fields `unrecorded`). Lane files:
+           corr pin file, lib.rs x3 admits, TRACK-U END row,
+           .gitignore negation, corr doc, review addendum,
+           this sidecar.
+
+FINDINGS CLOSED:
+  F-W19NT-REV-1 (m): CLOSED -- sidecar + doc mark the
+    guest-diag sweep, the intermediate bisect runs, the
+    acb2fecc9 re-run and the tip net-init run as uncommitted
+    observations (the `qualified` leg; no impl-side
+    artifacts exist to commit). The rev lane's committed
+    E-11 re-runs keep the substance on record.
+  F-W19NT-REV-2 (m): CLOSED -- sidecar quotes `entered=752`
+    verbatim against the committed w17 `w16intx done` line
+    (parsed live: entered=752, inj=0); `inj=752` removed.
+  F-W19NT-REV-3 (m): CLOSED -- mechanism re-located to the
+    pair's first-boot guest-visible deltas (e820 RESERVED
+    payload spans, KBD/CF9 intercepts, starve-bound
+    instrumentation) with the BAR bound named (zero `bar3
+    committed`); single-boot re-derived (nrst=0, zero
+    `w17r` prints); confirmed root cause cited
+    (feat/w19-probe-wedge: e820/_CRS DWordMemory overlap ->
+    host-bridge MEM window dropped -> BAR1/BAR3
+    unassignable).
+  F-W19NT-REV-4 (n): CLOSED -- narration matches the
+    transcript (+0/+1/+3/+4 per cap position; +8/+12 never
+    read, named as the unassigned-BAR short-circuit), in
+    doc and sidecar both.
+  F-W19NT-REV-5 (n): CLOSED -- canonical
+    carrier-release.host-smp1-m768.cmd.txt committed as an
+    honest reconstruction (reconstructed_by marker;
+    iter1_log_sha256 = live digest of the committed log;
+    absent/misses=1/rc=1 re-derived from the log's missing
+    teardown marker).
+  F-W19NT-REV-6 (M): CLOSED by evidence -- already healed
+    upstream before this lane branched: `13b9cdf54`
+    (feat/w19-second-boot fusion) re-aimed stage_span to
+    3888..4001 (demand 113 = 96 PT_LOAD + 16 stack +
+    DDENV), landed via f6dcccba1, carried by 8c47187e5.
+    Verified: limit=4001 parsed at base, 13b9cdf54 an
+    ancestor of HEAD, loader.rs untouched by the lane diff,
+    built-ELF demand re-measured 96+16+1=113 = 113 slots.
+    Documented, not re-fixed. Defect-pin errata:
+    defect_m_w19nt_rev6_stage_span_headroom is
+    machinery-broken at every revision (see EXPECTED-RED):
+    the healed state is proven by corr_rev6's direct
+    parse, the pin is classified integrator-owned.
+    (The review's adjacent suggestion -- a failsafe on the
+    silent CNODE_MINT retry spin on denied spawn -- is a
+    production init/src behavior change outside this
+    lane's doc-side mandate; noted for the integrator.)
+
+EXPECTED-RED (integrator-owned, not chased) --
+  Lane-attributable machinery defect (assert the
+  corrected state, red-by-panic until integrator repair):
+    defect_m_w19nt_rev6_stage_span_headroom
+      -- its 4000-byte window from the FIRST
+      `"vmm_smoke.elf"` (a runtime equality check at
+      loader.rs:2124) never reaches the spec's band at
+      :2533 (~11.5 KiB later); it panics on
+      `expect("vmm_smoke band base")` at 64bcf1513,
+      13b9cdf54 and the lane base alike (re-derived in
+      corr_rev6). No in-scope heal exists: fixing the
+      window edits the frozen review file (hard bound),
+      and moving the band edits init/ (out of scope,
+      and F-6 forbids re-touching loader.rs). The
+      healed state it intends to assert IS present
+      (limit 4001) -- verified, not asserted.
+  Integrator-owned drift (census-literal/TRACK-U row-count
+  on the +1 END row and +1 MODS/ROWS/decl; users census
+  +1, rows +1, last-row/last-mod asserts covered by
+  successor_admits where the hatch reaches).
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm):
+  baseline: clean worktree of 6cb0adaff at
+    /tmp/corr-w19-base -- 500 reds.
+  lane committed state (HEAD = this lane's commit):
+    496 reds.
+  comm -13 (new reds): exactly ONE --
+    r_rev_w16_unsafe_docs::tests::bookkeeping, the
+    sanctioned head-relative self-purity class: it asserts
+    `merge-base HEAD origin/wave1/integration`..HEAD
+    carries zero docs/tracku/ bytes for ITS lane's head;
+    on any later lane whose mandated delta touches
+    docs/tracku (this lane's own doc machinery) it goes
+    red -- integrator-owned, classified not chased.
+    The +1 TRACK-U END row, +1 lib.rs END decl, sorted
+    MODS/ROWS admits, .gitignore negation and all new
+    files produced no other new FAILED names; every
+    census literal that could drift was already red at
+    base (inside the surviving 496).
+  comm -23 (healed): exactly the five fixable defect pins --
+    defect_m_w19nt_rev1_run_evidence_committed
+    defect_m_w19nt_rev2_sidecar_quotes_entered_752
+    defect_m_w19nt_rev3_mechanism_relocated_first_boot
+    defect_n_w19nt_rev4_cap_fields_match_transcript
+    defect_n_w19nt_rev5_canonical_cmd_txt_committed
+  Surviving w19nt red: only the machinery-broken
+    defect_m_w19nt_rev6_stage_span_headroom above.
+  Own module: 8/8 corr_w19_net_traffic pins green; the
+    rev module is 17 green / 1 machinery-red.
+
+GATES
+  * serial suite r01a-host -- this lane's pins green;
+    five `defect_*_w19nt_rev*` flipped green;
+    defect_m_w19nt_rev6_stage_span_headroom stays
+    machinery-red (classified above); paired FAILED-name
+    diff = +0/-5 verbatim above.
+  * `bash tools/check-abi-freeze.sh` -- PASS (no gated
+    surface touched).
+  * `cargo check -p vmm_smoke --target x86_64-unknown-none`
+    -- PASS (built clean during the F-6 measurement).
+  * rustfmt -- own file only (r_corr_w19_net_traffic.rs).
+  * US-ASCII -- all new/edited files clean.

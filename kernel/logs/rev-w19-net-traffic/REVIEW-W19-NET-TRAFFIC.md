@@ -305,3 +305,39 @@ paired base/HEAD FAILED-name diff bounds this lane's red to
 exactly the defect set.
 
 US-ASCII.
+
+## Corrective addendum (corr-w19-net-traffic)
+
+All six findings are addressed on `corr/w19-net-traffic`
+(branched off the wave1/integration tip carrying this
+review's merge, 6cb0adaff). Finding text above is unchanged;
+each row names where the correction landed. corr
+(w19-net-traffic): doc/evidence-honesty closures on the
+impl lane's own sidecar + doc plus the canonical
+invocation record; F-W19NT-REV-6 is closed by evidence --
+it was already healed upstream before this lane branched.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W19NT-REV-1 | CLOSED | `kernel/logs/solo-integration/w19-net-traffic.cmd.txt` + `docs/tracku/W19_NET_TRAFFIC.md` now mark the guest-diag sweep, the intermediate bisect runs, the acb2fecc9 re-run and the unmodified-tip net-init run as uncommitted observations (no impl-side artifacts were ever committed, so the `qualified` leg of the correct state applies); the substance stays on record via this lane's own committed E-11 re-runs. |
+| F-W19NT-REV-2 | CLOSED | the impl sidecar now quotes `entered=752` verbatim against the committed w17 `w16intx done` line (parsed live in `corr_rev2`: entered=752, inj=0); the fused `inj=752` token is gone. |
+| F-W19NT-REV-3 | CLOSED | sidecar + doc re-locate the mechanism off the never-executed reset path (single first boot re-derived: nrst=0, zero `w17r` door prints in the canonical log) and enumerate the pair's first-boot guest-visible deltas -- the `w17r_reserve_payload` e820 RESERVED spans, the KBD/CF9 intercepts, the starve-bound instrumentation -- plus the BAR bound (zero `bar3 committed`). The confirmed root cause is now cited: `feat/w19-probe-wedge` (PR #265) showed the e820 RESERVED spans overlap the authored PCI0 `_CRS` DWordMemory `[0x100000,0x3FFFFFFF]`, so the guest drops the host-bridge MEM window and BAR1/BAR3 stay unassignable -- allocator denial, not a sleeping context. |
+| F-W19NT-REV-4 | CLOSED | the doc narrates the fields the transcript actually carries (cfg_type@+3, bar@+4, next@+1, plus the cap-list walk's +0 vndr read) and names why +8/+12 never appear -- each cap is rejected on its unassigned BAR before those offsets are reached; the same correction landed in the impl sidecar. |
+| F-W19NT-REV-5 | CLOSED | `kernel/logs/w19-net-traffic/carrier-release.host-smp1-m768.cmd.txt` is committed. It is an honest reconstruction, marked `reconstructed_by=corr-w19-net-traffic`: the runner-emitted sibling was never committed, so unrecoverable box fields are `unrecorded` rather than fabricated; `iter1_log_sha256` is the live digest of the committed log, and marker=absent/misses=1/exit_status=1 re-derive from the log's missing teardown marker. |
+| F-W19NT-REV-6 | CLOSED | already healed upstream before this lane branched: `init/src/loader.rs` carries `base: 3888, limit: 4001` authored by `13b9cdf54` (the feat/w19-second-boot fusion re-aim, union ELF demand 113 = 96 PT_LOAD + 16 stack + DDENV), landed on wave1/integration via `f6dcccba1` and carried through `8c47187e5`. Verified live in `corr_rev6` (`limit 4001` parsed on the unique `base: 3888` band, re-aim commit an ancestor of HEAD, `init/src/loader.rs` untouched by this lane's diff) and re-measured on the built union ELF (96 PT_LOAD pages). Documented, not re-fixed. Defect-pin errata: `defect_m_w19nt_rev6_stage_span_headroom` stays red at every revision -- its 4000-byte window from the first `"vmm_smoke.elf"` never reaches the spec's band ~11.5 KiB later, so it panics rather than asserting the (healed) state; a flat-window pin whose needle drifted is integrator-owned (zero review-file edits is a hard bound), proven in-suite by `corr_rev6` rather than silently re-aimed. |
+
+Defect pins: `defect_m_w19nt_rev1_run_evidence_committed`,
+`defect_m_w19nt_rev2_sidecar_quotes_entered_752`,
+`defect_m_w19nt_rev3_mechanism_relocated_first_boot`,
+`defect_n_w19nt_rev4_cap_fields_match_transcript`, and
+`defect_n_w19nt_rev5_canonical_cmd_txt_committed` assert the
+corrected state and flip green on this branch with zero
+edits to `r_rev_w19_net_traffic.rs`.
+`defect_m_w19nt_rev6_stage_span_headroom` stays red by
+machinery, not by state: its 4000-byte window from the
+first `"vmm_smoke.elf"` occurrence panics ~11.5 KiB short
+of the `base: 3888` band at every revision -- the healed
+state it intends to assert is verified by `corr_rev6`'s
+direct parse instead, and the pin is classified
+integrator-owned expected-red. Addendum edits are marked
+`corr (w19-net-traffic):`.
