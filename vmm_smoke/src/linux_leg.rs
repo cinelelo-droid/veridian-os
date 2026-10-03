@@ -6368,7 +6368,16 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             w19sb_stage = W19SB_ENTERED;
                         }
                         if w19sb_saw_hi && w15_rip < 0x8000_0000 {
-                            if w19sb_stage < W19SB_USERSPACE {
+                            // corr-w19sb (F-W19SB-REV-2): the bare
+                            // <2GiB band was a tautology -- saw_hi
+                            // rides in from boot 1 and the first
+                            // post-commit exit at any low rip (the
+                            // re-entered entry stub itself) latched
+                            // `userspace` before a single ring-3
+                            // exit. Require real CPL3 evidence on
+                            // the sampled exit: cs RPL==3.
+                            let cs_sel = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CS_SEL).unwrap_or(0);
+                            if cs_sel & 3 == 3 && w19sb_stage < W19SB_USERSPACE {
                                 w19sb_stage = W19SB_USERSPACE;
                             }
                         }
@@ -10156,7 +10165,13 @@ fn w19sb_walk(gmap: &GpaMap, cr3: u64, va: u64) -> u64 {
     let mut ent = cr3 & !0xFFF;
     for lvl in (1..=4).rev() {
         let mut w = [0u8; 8];
-        let idx = ((va >> (12 + lvl * 9)) & 0x1FF) * 8;
+        // corr-w19sb (F-W19SB-REV-1): level `lvl` indexes with its
+        // OWN bits -- `12 + 9 * (lvl - 1)` is the canonical 39/30/
+        // 21/12 shift per level (the same form `w19_dump_walk`
+        // uses). The prior form shifted the index right by one
+        // whole level, so each gread hit the wrong entry or a
+        // non-present one and the walk always missed.
+        let idx = ((va >> (12 + 9 * (lvl - 1))) & 0x1FF) * 8;
         if w19sb_gread(gmap, ent + idx, &mut w) != 8 {
             return 0;
         }
@@ -10253,20 +10268,45 @@ fn w19sb_probe(gmap: &GpaMap, vcpu_cptr: u64, at_commit: bool) {
     let rdx = vcpu_reg_read(vcpu_cptr, VCPU_REG_RDX).unwrap_or(0);
     let rfl = vcpu_reg_read(vcpu_cptr, VCPU_REG_RFLAGS).unwrap_or(0);
     let gdtr = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_GDTR_BASE).unwrap_or(0);
+    // corr-w19sb (F-W19SB-REV-1/5): the faulted guest runs paged,
+    // so rip/rsp/gdtr are LINEAR addresses. Read CR3 up front and
+    // walk each linear address through the guest's own tables
+    // before the byte reads -- treating them as GPAs dumped the
+    // wrong frames (or nothing) every time.
+    let cr3 = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CR3).unwrap_or(0);
     print("[vmm_smoke] w19sb probe rip=");
     print_hex(rip);
     print(" rsp=");
     print_hex(rsp);
-    print(" ripb=");
-    let n = w19sb_gread(gmap, rip, &mut b);
+    let mut rip_gpa = rip;
+    if cr3 != 0 {
+        let r = w19sb_walk(gmap, cr3, rip);
+        if r != 0 {
+            rip_gpa = r;
+        }
+    }
+    print(" ripb@");
+    print_hex(rip_gpa);
+    print("=");
+    let n = w19sb_gread(gmap, rip_gpa, &mut b);
     for x in b.iter().take(n) {
         print_hex(u64::from(*x));
     }
     if gdtr != 0 {
         // The ltr fault's TARGET slot is rax's selector, not the
         // pre-ltr TR -- read the descriptor the instruction trips on.
-        let tss_gpa = gdtr.wrapping_add(rax & 0xFFFF & !0x7);
+        // gdtr is linear: resolve through the guest's tables first.
+        let tss_lin = gdtr.wrapping_add(rax & 0xFFFF & !0x7);
+        let mut tss_gpa = tss_lin;
+        if cr3 != 0 {
+            let r = w19sb_walk(gmap, cr3, tss_lin);
+            if r != 0 {
+                tss_gpa = r;
+            }
+        }
         print(" tss@");
+        print_hex(tss_lin);
+        print(">");
         print_hex(tss_gpa);
         print("=");
         let m = w19sb_gread(gmap, tss_gpa, &mut b[..8]);
@@ -10293,7 +10333,6 @@ fn w19sb_probe(gmap: &GpaMap, vcpu_cptr: u64, at_commit: bool) {
     // The faulted guest runs paged (the entry door forges a PG-legal
     // shadow when EFER.LME lands) -- rip is a VA. Walk the guest
     // tables at CR3 to the real frame and dump the bytes there.
-    let cr3 = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CR3).unwrap_or(0);
     if cr3 != 0 {
         let va = rip;
         let phys = w19sb_walk(gmap, cr3, va);
@@ -10339,9 +10378,22 @@ fn w19sb_probe(gmap: &GpaMap, vcpu_cptr: u64, at_commit: bool) {
             print_hex(u64::from(*x));
         }
         print("\n");
+        // rsp is linear too -- resolve it the same way before the
+        // stack read (was: treated as a raw GPA).
+        let mut stk_gpa = rsp;
+        if cr3 != 0 {
+            let r = w19sb_walk(gmap, cr3, rsp);
+            if r != 0 {
+                stk_gpa = r;
+            }
+        }
         let mut stk = [0u8; 24];
-        print("[vmm_smoke] w19sb stk=");
-        let sn = w19sb_gread(gmap, rsp, &mut stk);
+        print("[vmm_smoke] w19sb stk@");
+        print_hex(rsp);
+        print(">");
+        print_hex(stk_gpa);
+        print("=");
+        let sn = w19sb_gread(gmap, stk_gpa, &mut stk);
         for x in stk.iter().take(sn) {
             print_hex(u64::from(*x));
         }

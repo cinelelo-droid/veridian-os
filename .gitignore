@@ -365,3 +365,7 @@ kernel/logs/w13-virtio-rng/**/target/
 # audit-merge-21 lane: the committed per-merge report under
 # kernel/logs/audit-merge-21/ is the lane's own audit artifact.
 !kernel/logs/audit-merge-21/**
+# corr-w19-second-boot lane evidence dir (the corrective
+# carrier re-run carries the real resolved forensic lines the
+# corrected walk now produces).
+!kernel/logs/corr-w19-second-boot/**/*.log

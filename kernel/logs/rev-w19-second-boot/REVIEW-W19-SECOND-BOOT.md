@@ -329,3 +329,34 @@ Supporting artifacts:
 - `docs/tracku/REV_W19_SECOND_BOOT.md` -- the lane doc.
 - `kernel/logs/solo-integration/rev-w19-second-boot.cmd.txt` --
   the lane sidecar (scope, gates, expected-red classification).
+
+## Corrective addendum (corr-w19-second-boot)
+
+All five findings are addressed on `corr/w19-second-boot`
+(branched off the wave1/integration tip carrying this
+review's merge, 3f32e35fa). Finding text above is unchanged;
+each row names where the correction landed. corr
+(w19-second-boot): the production fix is vmm_smoke-only --
+the walk indexing, the stage latch, and the linear-addressed
+probe reads -- plus doc/evidence honesty on the impl lane's
+own doc + sidecar + TRACK-U row. A corrective carrier re-run
+is committed at
+`kernel/logs/corr-w19-second-boot/carrier-release.host-smp1-m768.log`;
+zero edits to the review pin file.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W19SB-REV-1 | CLOSED | `w19sb_walk` in `vmm_smoke/src/linux_leg.rs` now indexes each level with its own index bits (`12 + 9 * (lvl - 1)` -- the same form the sibling `w19_dump_walk` uses); the committed corrective carrier log carries real `w19sb va=` resolutions and `gdt@LIN>PHYS=` lines that print the resolved GPA where the reviewed log's every line was the identity fallback. The doc's Forensics section now documents which fields resolve and cites the corr log. |
+| F-W19SB-REV-2 | CLOSED | the `stage=userspace` latch now requires ring-3 evidence on the sampled exit -- `cs RPL == 3` read live via `VCPU_SREG_CS_SEL` -- instead of a bare `< 0x8000_0000` rip after the global `saw_hi`; the doc names the stage field a monotone post-commit maximum and attributes per-boot ring-3 reach to the `cpl=3` exits. |
+| F-W19SB-REV-3 | CLOSED | `docs/tracku/W19_SECOND_BOOT.md`, `kernel/logs/solo-integration/w19-second-boot.cmd.txt`, and the `| w19-second-boot |` TRACK-U row all name boot 3's end-state: `w19 bound: triple past reset door` at `w17r_commit == W17R_MAX_RESETS` (2) -- no third reset commit exists by design; the prior "panic -> triple -> reset commit" phrasing is gone. |
+| F-W19SB-REV-4 | CLOSED | the doc's provenance paragraph now marks the cited probe lines (`rip=0x100264`, `gdtr=0x15b20d0`, `rip=0x1422f8`) uncommitted dev-run output -- verified absent from the canonical log (0 hits each) -- and restates the ltr-scrub gate as the selector + descriptor signature it actually checks (no byte decode through the member page-0 hole). |
+| F-W19SB-REV-5 | CLOSED | the doc now names `staged head=`/`ltrsite=`/`page0=` empty by construction (member page 0 is refused by `w19sb_gread`, so those prints can never carry bytes) and the `zero_runs` list names the wiped complement of the authored spans rather than the spans themselves; the formerly linear-as-GPA reads `tss@`, `stk@`, and `ripb@` now resolve through the fixed `w19sb_walk` before dereferencing (visible as `tss@<lin>><gpa>=`, `stk@<rsp>><gpa>=`, `ripb@<gpa>=` in the corr log). |
+
+Defect pins: `defect_M_w19sb_rev1_walk_index_level`,
+`defect_m_w19sb_rev2_userspace_latch_semantics`,
+`defect_m_w19sb_rev3_boot3_bound_unnamed`,
+`defect_n_w19sb_rev4_evidence_provenance`, and
+`defect_n_w19sb_rev5_dead_probe_fields` assert the corrected
+state and flip green on this branch with zero edits to
+`r_rev_w19_second_boot.rs`. Addendum edits are marked
+`corr (w19-second-boot):`.

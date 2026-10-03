@@ -13,7 +13,11 @@ the flat-32 path again. Its named bound was the second boot's
 commit-domain restage question. This lane names the class, fixes
 it, and drives the second boot all the way to userspace --
 matching the first boot's own evidence verbatim, twice
-(resets=2: boot 2 AND boot 3 each ran the full cycle).
+(resets=2: boot 2 ran the full cycle through `w17r reset commit
+n=2`; boot 3 re-ran banner -> init -> SysRq-C panic -> triple and
+met the reset door bound: `w19 bound: triple past reset door` at
+`w17r_commit == W17R_MAX_RESETS` (2) -- no third commit exists
+by design).
 
 ## Root cause -- dirty member + dirty RAM, not a VMCS gap
 
@@ -47,21 +51,30 @@ re-reads them as the file bytes they no longer are.
 Not the parked stale-PDPTR kernel question: wall 1 fires with
 `cr0=0x21` (paging OFF -- no translation at all), and wall 2's
 faulting descriptor is the guest's own garbage base pointing at
-its own image bytes -- evidence `w19sb probe rip=0x100264 ...
-gdtr=0x15b20d0` + the file-verified pristine bytes at the
-resolved phys. The kernel-side question stays parked where the
-trampoline lane left it.
+its own image bytes. Provenance (corr-w19-second-boot): the
+dev-run probe lines this lane cited as evidence (`w19sb probe
+rip=0x100264 ... gdtr=0x15b20d0`, `rip=0x1422f8`) are
+uncommitted -- they exist only in pre-fix dev runs where the
+walls still occurred; the committed log contains zero hits for
+any of them, and the fix makes them impossible. The root cause
+stands on the byte-exact payload re-derivation (member offsets
+verified in `kernel/payloads/linux/bzImage`) plus the file's
+pristine bytes, not on those lines. The kernel-side question
+stays parked where the trampoline lane left it.
 
 ## Fix -- snapshot + restore + re-POST (vmm_smoke only)
 
 Two halves play at commit time, after `SYS_VM_RESET` commits and
 before re-entry:
 
-1. **RAM re-POST** (`w19sb_rambo`): memset the six zero-cover
-   spans init's own stager cleared (`con::zero_runs(&plan)` --
-   zpage, gdt, acpi band, kernel tail, initrd span) through the
-   `W11_GVA_BASE` flat window, chunked 1 MiB/call. This is what
-   silicon's re-POST does to the RAM the reset door keeps.
+1. **RAM re-POST** (`w19sb_rambo`): memset the zero-cover spans
+   init's own stager cleared (`con::zero_runs(&plan)`) through
+   the `W11_GVA_BASE` flat window, chunked 1 MiB/call. The wiped
+   set is the complement of the authored spans -- the gaps
+   between them: [0, zpage), [gdt+4K, acpi), [acpi+4K, acpi band
+   end), [kernel_end, initrd_gpa), and [initrd staged end,
+   ram_size). This is what silicon's re-POST does to the RAM the
+   reset door keeps.
 2. **Member restore** (`w19sb_snap_restore`): before the FIRST
    entry, `w19sb_snap_store` copies the member's file-pristine
    bytes through the flat window into 5 grant-band 2 MiB frames
@@ -72,23 +85,37 @@ before re-entry:
    unresolvable cptr hole and stays untouched.
 
 `w19sb_ltr_scrub` stays as defense-in-depth: a post-commit #GP
-whose faulting bytes are register-form `ltr` (`0f 00 /3`, mod=3)
-still clears the busy bit on the live-GDTR descriptor and
-re-enters without reflecting, gated `w17r_commit != 0`, bounded
-at 8, GDT-selectors with busy-TSS type only. With the member
-restored it never fires -- the canonical run's `scrubs=0` -- but
-it keeps the named bound honest if a later wall lands on the
-same instruction shape.
+whose signature matches a selector-form `ltr` -- RAX holds a
+GDT-indexed selector and the live GDTR descriptor at that slot
+is a busy-TSS (system type 0xB/0x3) -- still clears the busy
+bit and re-enters without reflecting, gated `w17r_commit != 0`,
+bounded at 8. No byte-level `ltr` decode is possible: the fault
+site sits in member page 0, the cptr-unresolvable hole
+`w19sb_gread` refuses -- the selector + descriptor signature is
+the gate. With the member restored it never fires -- the
+canonical run's `scrubs=0` -- but it keeps the named bound
+honest if a later wall lands on the same instruction shape.
 
 ## Forensics added
 
 - `w19sb staged head=... ltrsite=...` -- member head + `ltr`
-  site bytes at commit before re-entry.
-- `w19sb probe rip= rsp= ripb= tss@ gdt@<lin>><phys> stk=
-  retcs@<lin>><phys> regs seg` -- live regs, fault bytes, the
-  GDTR descriptor, the pushed-cs descriptor (both resolved
-  linear->physical through the guest's own PTs via
-  `w19sb_walk`), on the first 8 post-commit exceptions.
+  site bytes at commit before re-entry. Both fields print empty
+  by construction: they read member page 0, the
+  cptr-unresolvable hole `w19sb_gread` refuses. `w19sb page0=`
+  is empty by construction for the same reason.
+- `w19sb probe rip= rsp= ripb@ tss@ gdt@<lin>><phys> stk@
+  retcs@<lin>><phys> va= regs seg` -- live regs plus the fault
+  bytes, GDTR descriptor, pushed-cs descriptor and stack slice,
+  each resolved linear->physical through the guest's own page
+  tables via `w19sb_walk` (canonical 39/30/21/12 level bits),
+  on the first 8 post-commit exceptions. In the pre-corr
+  canonical log every walk-dependent field was dead: the walk
+  indexed each level with the PARENT level's bits, so `va=`
+  never printed and `gdt@`/`retcs@`/`stk=`/`tss@`/`ripb=` fell
+  back to (or read at) the raw linear address. The corr run's
+  log (`kernel/logs/corr-w19-second-boot/
+  carrier-release.host-smp1-m768.log`) carries the real
+  resolved lines.
 - `w19sb member snap=N` / `w19sb ram wiped=N` /
   `w19sb member restored=N` -- the snapshot store, the re-POST
   wipe, and the per-commit restore.
@@ -96,7 +123,13 @@ same instruction shape.
   lane tail: a monotone stage ledger (`committed -> re-authored
   -> entered -> member-text -> ltr-scrub -> decomp-high ->
   kernel-hi -> console -> userspace`) tracking how far the
-  rebooted guest climbed.
+  rebooted guest climbed. `stage=userspace` latches only on a
+  sampled ring-3 exit (cs RPL==3 with rip < 2 GiB post-commit);
+  it reports "a ring-3 exit was observed at least once post
+  commit" as a monotone max, not a per-boot attribution -- the
+  per-boot ring-3 evidence is the `cpl=3` exits at rip=0x401000
+  inside each boot window plus the per-boot `PID: 1 Comm: init`
+  panic dumps.
 
 ## Evidence
 
@@ -126,8 +159,11 @@ twice:
 Boot 2 and boot 3 each printed the banner, read the authored
 zeropage/e820, enabled early console, ran init in userspace
 (`CPU: 0 PID: 1 Comm: init`), and took their own SysRq-C panic
--> triple -> reset commit -- the first boot's milestone, held
-across two commits. `scrubs=0`: the restore subsumes the ltr
+-> triple. Boot 2's triple committed the second reset
+(`w17r reset commit n=2`); boot 3's met the reset door bound --
+`w19 bound: triple past reset door`, `w17r_commit ==
+W17R_MAX_RESETS` (2), no `req`/`commit n=3` -- and the leg
+broke to teardown. `scrubs=0`: the restore subsumes the ltr
 wall; the scrub arm never needed to fire.
 
 ## Bounds noted (not fixed, in vmm_smoke scope or out)
