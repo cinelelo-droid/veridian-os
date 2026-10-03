@@ -1,6 +1,6 @@
 # ext-vmcs-state: post-emulation VMCS image correctness
 
-Base: be50377a1d1b3eb95eabc96b0612f7223ebc6830 (wave1/integration).
+Base: 34d1cb3b6187bfef467c61378d1214f305a68dda (wave1/integration).
 Branch: feat/ext-vmcs-state. Production scope: kernel/src only.
 
 ## Mechanism and closure
@@ -138,13 +138,24 @@ No new production formatter hunk is introduced. New Rust files are
 fully formatted. Full-suite failure deltas are attributed in paired-delta.txt;
 exact commands, counts and hashes live in the sidecar and gate logs.
 
-Paired committed suites: base 8991 passed / 514 failed / 19 ignored;
-head 8987 passed / 523 failed / 19 ignored. Exactly 512 failures are shared,
-two heal (F-SMP-2/F-SMP-3), and eleven are added: the superseded END literal,
-the superseded pre-emulation sync-order literal, and nine historical review
+Paired committed suites: base 8998 passed / 512 failed / 19 ignored;
+head 8995 passed / 520 failed / 19 ignored. Exactly 510 failures are shared,
+two heal (F-SMP-2/F-SMP-3), and ten are added: the superseded
+pre-emulation sync-order literal, and nine historical review
 purity guards for kernel production/docs changes. Every added name and failure
 is attributed in paired-delta.txt; no old assertion is edited. All five new
 lane pins pass. This is classified expected-red, not an all-green suite claim.
+
+Integration refresh: only bookkeeping conflicted. The incoming ARP correction
+changes no kernel/carrier production source; all three corrected kernel file
+hashes match the carrier's source and the graph counts are unchanged. The
+existing carrier evidence is retained on those identical source hashes.
+The incoming correction's five pins pass. The old ext-smp-ipi END literal is
+now baseline-carried, rather than a new delta.
+
+Remote CI bound: the eighteen checks recorded in ci-bound.log never started.
+GitHub annotations name failed account payments or an Actions spending limit;
+no runner log exists. Local gates above ran; remote CI is not claimed green.
 
 No ABI frozen record, boundary row, manifesto, prior pins/logs, docs/ring0,
 shared/libveridian/init/vmm_smoke production or TRACK-U history rows changed.

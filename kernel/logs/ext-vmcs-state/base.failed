@@ -144,6 +144,7 @@ r_ext_reset_correctness::tests::reset_projection_preserves_the_existing_graph_in
 r_ext_smp_ipi::tests::defect_smp_cr_fold_snapshot_must_include_emulated_write
 r_ext_smp_ipi::tests::defect_smp_vmcs_switch_must_preserve_active_nmi_block
 r_ext_smp_ipi::tests::defect_smp_warm_init_must_discard_only_target_delivery
+r_ext_smp_ipi::tests::lane_admissions_are_at_end_and_evidence_is_ascii
 r_fp1::tests::kernel_src_recount_unchanged
 r_fp1_corr::tests::kernel_src_recount_merged
 r_fp_rev1::tests::kernel_src_zero_drift_recount
@@ -281,9 +282,6 @@ r_rev_w19_reset_trampoline::tests::cascade_structure_rederived
 r_rev_w1_dma_unmap_tcg::tests::review_evidence_and_bookkeeping
 r_rev_w1_linux_guest_kvm::tests::evidence_and_bookkeeping
 r_rev_w1_vmx_exec_kvm::tests::evidence_and_bookkeeping
-r_rev_w21_arp_resolve::tests::defect_m_w21ar_rev1_carrier_record_pairs_log
-r_rev_w21_arp_resolve::tests::defect_n_w21ar_rev2_pin_file_fmt_clean
-r_rev_w21_arp_resolve::tests::defect_n_w21ar_rev3_attribution_scope_named
 r_rev_w21_efer_door::tests::production_scope_exactly_three_files
 r_rev_w2_choreo_pool_headroom::tests::rev_lane_bookkeeping
 r_rev_w2_i3b_kvm_intel::tests::review_bookkeeping

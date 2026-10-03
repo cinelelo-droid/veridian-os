@@ -287,9 +287,6 @@ r_rev_w1_dma_unmap_tcg::tests::review_evidence_and_bookkeeping
 r_rev_w1_linux_guest_kvm::tests::evidence_and_bookkeeping
 r_rev_w1_vmx_exec_kvm::tests::evidence_and_bookkeeping
 r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
-r_rev_w21_arp_resolve::tests::defect_m_w21ar_rev1_carrier_record_pairs_log
-r_rev_w21_arp_resolve::tests::defect_n_w21ar_rev2_pin_file_fmt_clean
-r_rev_w21_arp_resolve::tests::defect_n_w21ar_rev3_attribution_scope_named
 r_rev_w21_blk_write::tests::zero_unowned_production_bytes
 r_rev_w21_console_open::tests::zero_unowned_production_bytes
 r_rev_w21_efer_door::tests::production_scope_exactly_three_files

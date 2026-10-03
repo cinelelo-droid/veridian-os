@@ -2,11 +2,11 @@ b74b26381666a5c53c451b809d5fb58fd0033f1bf98fd15d1ab10600f01ecac1  /home/ubuntu/.
 8201a764fac047d4c4a5e614402a3155f30916d0f1a06a96a6c5e2b5d7c99029  kernel/logs/ext-vmcs-state/carrier.log
 9626ab43e10495276b185d9f28fe3db9ab7df1a6709705151026371afc0f94af  /home/ubuntu/.devin-files/ext-vmcs-state-final/esp/EFI/veridian/kernel.bin
 ef71f6504d444a1c11847a292b598569dda133349a53b315b82d9325054d82c4  /home/ubuntu/.devin-files/ext-vmcs-state-final/esp/EFI/veridian/initramfs.tar
-8d817d964a062824c2c41a3f3fb10d26eee8272de316bfb3e00cd0561571dbdb  /home/ubuntu/.devin-files/ext-vmcs-state-raw/final-base-host.log
-7995dadaed181cfaec26233a20d35143d9384d34702e3241da962b0cf4a56cb8  /home/ubuntu/.devin-files/ext-vmcs-state-raw/final-head-host.log
+e0aa7805f3b4c22914a29ed4317407a3a31367e67cf6d282987022868c1177b9  /home/ubuntu/.devin-files/ext-vmcs-state-raw/rebased-base-host.log
+ed6ede7b9360659ec86df93d0007c53c9f844c13627e2ddb0947a13e4f247d03  /home/ubuntu/.devin-files/ext-vmcs-state-raw/rebased-head-host.log
 fb6454c28fb9a4b38f257df9f8a0c77f5d66cfcaf7fd375515d4eeeb011b378c  /home/ubuntu/.devin-files/ext-vmcs-state-raw/final-transitions.rs
-0f02c178751da10e1ca4fd2659a92667080c5d7a73c48865710154317d31fe61  kernel/logs/ext-vmcs-state/base-host.log
-396647226332c5b54a4a0d3bed8a12584eb683c6f3d50bd2efc7bd23325081f3  kernel/logs/ext-vmcs-state/head-host.log
+849c8ef540626d328266705f05f34cc020392f39d6719bc6106f6ca7755d348c  kernel/logs/ext-vmcs-state/base-host.log
+e77c48ceb5f06e641a1e55f6820510628eb6e74518f6285ecd792ba4eb8e14b9  kernel/logs/ext-vmcs-state/head-host.log
 ff67cac8ba0ba639a692bf9ba668836ea0d0163fa3fac696d026f1e6754183be  kernel/logs/ext-vmcs-state/transitions.rs
 788f54c7045ae7d23d317c31746d5c247590c4579d1fa8380799bcbe3e0eaf5d  kernel/logs/ext-vmcs-state/register-bank.rs
 b41808cde5f8716acf91d3b8cb9fb9229f1bef5dfadfb5d02907c93aef0dbfe0  kernel/logs/ext-vmcs-state/register-roundtrip.rs

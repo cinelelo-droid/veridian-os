@@ -1,10 +1,10 @@
-Pinned rustfmt new Rust files: PASS
-base vm.rs formatter-hunks=45
-base vmx.rs formatter-hunks=10
-base vmxrun.rs formatter-hunks=27
-base lib.rs formatter-hunks=23
-head vm.rs formatter-hunks=45
-head vmx.rs formatter-hunks=10
-head vmxrun.rs formatter-hunks=27
-head lib.rs formatter-hunks=23
-No new formatter hunks; retain existing base drift for scope.
+Pinned rustfmt new files: PASS
+base kernel/src/vm.rs formatter-hunks=45
+base kernel/src/arch/x86_64/vmx.rs formatter-hunks=10
+base kernel/src/arch/x86_64/vmxrun.rs formatter-hunks=27
+base kernel/tests/r01a-host/src/lib.rs formatter-hunks=24
+head kernel/src/vm.rs formatter-hunks=45
+head kernel/src/arch/x86_64/vmx.rs formatter-hunks=10
+head kernel/src/arch/x86_64/vmxrun.rs formatter-hunks=27
+head kernel/tests/r01a-host/src/lib.rs formatter-hunks=24
+No new formatter hunk; historical drift retained for scope.

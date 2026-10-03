@@ -1,10 +1,11 @@
 LANE ext-vmcs-state
-TIMESTAMP 2026-10-03T13:09:53Z (final source/proof/carrier/gate census)
+TIMESTAMP 2026-10-03T13:17:31Z (rebased source/proof/carrier/gate census)
 RUNNER Devin / Linux 6.8.0-1061-aws / nested VMX-KVM / host SMP 1
-BASE origin/wave1/integration @ be50377a1d1b3eb95eabc96b0612f7223ebc6830
+BASE origin/wave1/integration @ 34d1cb3b6187bfef467c61378d1214f305a68dda
 BRANCH feat/ext-vmcs-state
-COMMITS 6674f6b6b59c9aa6b4806ed06f446f08112d2ebc (implementation/proof/carrier);
-        ext-vmcs-state: finalize paired-suite attribution and gate evidence
+COMMITS db1292091aac6e1a716c2d07b7b9afbc4022721b (implementation/proof/carrier);
+        e6b85650e3dd36b7d3ccd068d6508dde08178301 (paired-suite evidence);
+        ext-vmcs-state: refresh gates after bookkeeping rebase
 SCOPE kernel/src/{vm.rs,arch/x86_64/vmx.rs,arch/x86_64/vmxrun.rs};
       new extractor, register bank/lifecycle replay, evidence/docs;
       sorted MODS/ROWS admits, END module, one TRACK-U END row, gitignore.
@@ -31,7 +32,9 @@ REPRODUCTION
     cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml
       --lib r_ext_smp_ipi -- --nocapture
     cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib
-  Baseline uses detached worktree be50377a1, neutral cwd /tmp.
+  Baseline uses detached worktree 34d1cb3b6, neutral cwd /tmp.
+  Rebase conflicts only TRACK-U/lib.rs END unions; source hashes unchanged.
+  Carrier evidence retained on byte-identical production/tool/payload sources.
   Live-source generated engine: target/ext-vmcs-state-host/transitions.rs;
   evidence copy normalized as US-ASCII, executable behavior unchanged.
   Model bounds/assumptions explicitly documented in EXT_VMCS_STATE.md.
@@ -52,11 +55,14 @@ GATES
   Focused graphs and original subset: focused.log / smp-pins.log / graph.log.
   Paired full suites: base-host.log / head-host.log; sorted FAILED lists;
     every added/healed failure classified in paired-delta.txt.
-    BASE 8991 passed / 514 failed / 19 ignored.
-    HEAD 8987 passed / 523 failed / 19 ignored.
-    512 shared, 2 healed, 11 added; five new lane pins all PASS.
-    Added: superseded END and sync-order literals, eight historical kernel
+    BASE 8998 passed / 512 failed / 19 ignored.
+    HEAD 8995 passed / 520 failed / 19 ignored.
+    510 shared, 2 healed, 10 added; five new lane pins all PASS.
+    Added: superseded sync-order literal, eight historical kernel
     purity guards, one historical docs review purity guard. No pins edited.
+    Incoming corr-w21-arp-resolve subset 5/5 PASS; old SMP END already base red.
+  Remote CI: 18 checks never started; account billing/spending limit annotation
+    captured verbatim in ci-bound.log. No remote green claimed.
 
 EXPECTED-RED
   Original warm-INIT defect remains RED (F-SMP-1).
