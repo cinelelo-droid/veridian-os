@@ -8059,6 +8059,40 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         w17_warn_exits = 0;
                         w17r_starve_rip = u64::MAX;
                         w17r_starve_n = 0;
+                        // W23 (post-userspace-bound): the frontier
+                        // census rides the same per-boot rule -- the
+                        // ended boot's ring-3 sighting must not count
+                        // the fresh boot's bring-up churn as
+                        // post-userspace work. Re-arm the boundary so
+                        // the bound measures THIS boot: kernel exits
+                        // start streaking only after THIS boot's own
+                        // ring-3 entry, and the `w15 userspace`
+                        // crossing print fires again for it. The
+                        // armed-exception forensics latch is the same
+                        // class of per-boot state (one deep dump +
+                        // 16 delivery lines per boot).
+                        w15_first_user_rip = u64::MAX;
+                        w15_first_user_exit = 0;
+                        w15_last_user_rip = 0;
+                        w15_post_streak = 0;
+                        w15_exc_dumped = false;
+                        w15_exc_lines = 0;
+                        // The W18 frame census is the same class: its
+                        // slots key off guest stack-top addresses that
+                        // name the ENDED boot's tasks -- carried over,
+                        // a bound-time `w18 live` prints the old boot's
+                        // parked frames as if they were the fresh
+                        // boot's (the nr=169 sys_reboot frame the
+                        // previous lane read as proof of boot-2
+                        // userspace was exactly this residue). Re-arm
+                        // the table so each boot's census is its own.
+                        w18.samples = 0;
+                        w18.slot_n = 0;
+                        w18.slot_ovf = 0;
+                        w18.nr_seen = [0; 512];
+                        w18.nr_done = [0; 512];
+                        w18.nr_err = [0; 512];
+                        w18.first_ret = [u64::MAX; 4];
                         // Re-feed the W17 script on the rebooted guest so the
                         // second boot issues its own `reboot -f` (latched,
                         // then dropped past the commit bound) and sysrq doors.
