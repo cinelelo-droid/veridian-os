@@ -23,6 +23,18 @@ echo "veridian-ldd guest: /init reached (tools/linux-guest r38-6)" > /dev/consol
 echo "veridian-ldd guest: /init reached (tools/linux-guest r38-6)" > /dev/ttyS0
 echo "veridian-ldd guest: /init reached (tools/linux-guest r38-6)" > /dev/kmsg
 
+# w24-guest-tick: run the jiffies/sleep probe only when the
+# loader's cmdline carries `tickprobe` -- the same gate
+# convention as the other probes, ordered FIRST: the probe is
+# short (a 400 ms sleep, a 300 ms timed poll, a few prints)
+# and running it first guarantees its verdicts land inside the
+# carrier window even when a later probe still has output in
+# flight at teardown. The probe emits raw on COM1 so a dead
+# console path cannot eat the evidence.
+if grep -qw tickprobe /proc/cmdline 2>/dev/null && [ -x /usr/bin/tick-probe ]; then
+    /usr/bin/tick-probe
+fi
+
 # w19-rng-bind: run the hwrng demand probe only when the loader's
 # cmdline carries `rngprobe` -- the same gate convention as pfprobe,
 # and run FIRST: pf-probe never yields to /init again, so a gate

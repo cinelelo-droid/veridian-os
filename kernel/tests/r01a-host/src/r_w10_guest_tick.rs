@@ -26,9 +26,11 @@
 //!   them `off/0x10 + 0x800` onto the x2APIC register file and the
 //!   leg writes the live TMCCT back to `+0x390`.
 //! - TSC-deadline is the load-bearing mode — the guest writes
-//!   ABSOLUTE host-TSC deadlines; the model anchors `tsc_accum` to
-//!   the deadline on write (`tsc_accum = max(accum, deadline)`) so
-//!   the due comparator fires next tick.
+//!   ABSOLUTE host-TSC deadlines; the model (re-aimed w24) compares
+//!   the armed deadline against the guest's real TSC at each
+//!   `tick()` so the fire lands at the armed expiry.
+//!   (The w10-era `tsc_accum` anchor that fired every arm ~1 exit
+//!   later was the w24 root-cause — see docs/tracku/W24_GUEST_TICK.)
 //! - CPUID leaf 0x80000001 EDX bit27 (RDTSCP) is masked — the guest
 //!   alternatives patched `rdtsc_ordered` onto `0f 01 f9`, which #UDs
 //!   in L2 without enable-RDTSCP in the vmcs12 (swapper died,
@@ -158,7 +160,7 @@ mod tests {
             "MMIO_ICRL",
             "MMIO_TMCCT",
             "LAPIC_TSCD_MSR",
-            "self.tsc_accum = value",
+            "self.tsc_deadline = value;",
             "fn note_icr",
             "take_nmi",
             "take_ipi",

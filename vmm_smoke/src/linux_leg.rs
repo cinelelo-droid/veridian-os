@@ -448,6 +448,13 @@ fn w10_lapic_dump(gmap: &GpaMap, lapic: &con::Lapic, pit2: &con::Pit2) {
     print_u64(tmcct);
     print(" pending=");
     print_u64(pending as u64);
+    // W24 (guest-tick): the armed deadline + real-fire census
+    // at the park -- a parked sleep names its wake in guest
+    // TSC.
+    print(" dl=");
+    print_hex(lapic.tsc_deadline());
+    print(" fires=");
+    print_u64(lapic.tsc_fires());
     print("\n");
     for off in [0x20u64, 0x30, 0x80, 0xb0, 0xf0, 0x300, 0x310, 0x320, 0x380, 0x390, 0x3e0] {
         let mut w = [0u8; 4];
@@ -981,6 +988,15 @@ fn w21_vecirq_dump(gmap: &GpaMap, vcpu_cptr: u64) {
 /// real dead park (the guest armed no source, or IF=0 with no NMI
 /// class latch), bounded and named rather than resumed blindly.
 const W15_PARK_POLL_BOUND: u64 = 2048;
+/// W24 (guest-tick): grace past an armed TSC deadline's real
+/// expiry before an armed park still ends named (~1 s at the
+/// guest's own 2.4 GHz TSC -- a stranded arm, LVTT masked or
+/// reprogrammed mid-wait, is bounded not resumed blindly).
+const W24_DUE_GRACE_TSC: u64 = 2_400_000_000;
+/// W24 (guest-tick): absolute cap on an armed-deadline park
+/// (~10 s) -- a deadline armed beyond the carrier's horizon
+/// (e.g. a minutes-out timer) cannot hang the run.
+const W24_ARMED_PARK_TSC: u64 = 24_000_000_000;
 /// W17 (producer-absence): the run's downstream bound -- the
 /// ptdump rodata check (`note_page`'s `call __SCT__WARN_trap` at
 /// 0xffffffff812f3695, nokaslr) WARNs once per mismatched entry,
@@ -3731,7 +3747,13 @@ fn w15_exc_forensics(gmap: &GpaMap, vcpu_cptr: u64, vector: u64) {
 // a bounded window. The token lands after `reboot=t` so the
 // pinned `nohz=off` tail and the merge-22 adjacency-absent
 // needle both stay verbatim.
-const CMDLINE: &[u8] = b"console=ttyS0,115200 earlycon=uart,io,0x3f8,115200 nokaslr rdinit=/init rodata=off pfprobe conprobe loglevel=3 nohz=off reboot=t rngprobe\0";
+// Re-aim (w24-guest-tick): `tickprobe` appended at the tail --
+// /init's new gate runs the lane's guest-side jiffies/sleep
+// probe (times() jiffies pair, clock_nanosleep, a poll timeout)
+// after the probe gates and before the shell exec. The pinned
+// needles stay verbatim; the token order puts the w24 evidence
+// before the reboot driver's terminal doors.
+const CMDLINE: &[u8] = b"console=ttyS0,115200 earlycon=uart,io,0x3f8,115200 nokaslr rdinit=/init rodata=off pfprobe conprobe loglevel=3 nohz=off reboot=t rngprobe tickprobe\0";
 
 /// Per-pool draw cursor over the grant band — the child retypes its
 /// guest-RAM zeros and authored frames from the low pools first (init
@@ -8649,6 +8671,11 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w15_prev_kernel = false;
     let mut w15_kernel_seen = false;
     let mut w15_inj_in_flight = false;
+    // W24 (guest-tick): park polls spent waiting on an armed
+    // TSC deadline -- the guest's own real-time waits made
+    // host-side, counted so the census can prove the bound
+    // moved off polls.
+    let mut w24_apolls = 0u64;
     // W16 (nohz-broadcast): the interrupt-window exit census -- every
     // reason-7 exit the deferred-inject arm produced; the marker log
     // itself is bounded at 16 verbatim lines like `w15_wake_log`.
@@ -12518,6 +12545,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             };
                             let mut polls = 0u64;
                             let mut park_bound = false;
+                            let park_t0_tsc = con::guest_tsc();
                             loop {
                                 w15_park_service(&mut park);
                                 polls += 1;
@@ -12780,9 +12808,38 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                     // counts in `w16_deferred`.
                                     w16_deferred += 1;
                                 }
-                                if polls >= W15_PARK_POLL_BOUND {
+                                // W24 (guest-tick): the poll
+                                // bound names "nothing can ever
+                                // wake" -- an armed TSC deadline
+                                // is not that; its own expiry is
+                                // the bound.
+                                if polls >= W15_PARK_POLL_BOUND
+                                    && !park.lapic.deadline_armed()
+                                {
                                     park_bound = true;
                                     break;
+                                }
+                                // Armed: bound on the
+                                // deadline's real expiry + ~1 s
+                                // grace (a stranded arm -- LVTT
+                                // masked mid-wait -- still ends
+                                // named), capped at ~10 s for
+                                // deadlines beyond the carrier's
+                                // horizon.
+                                if park.lapic.deadline_armed() {
+                                    w24_apolls += 1;
+                                    let tnow = con::guest_tsc();
+                                    if tnow
+                                        > park
+                                            .lapic
+                                            .tsc_deadline()
+                                            .saturating_add(W24_DUE_GRACE_TSC)
+                                        || tnow.saturating_sub(park_t0_tsc)
+                                            > W24_ARMED_PARK_TSC
+                                    {
+                                        park_bound = true;
+                                        break;
+                                    }
                                 }
                             }
                             if park_bound {
@@ -13937,6 +13994,14 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w23_out[2]);
     print(" filt=");
     print_u64(w23_out[3]);
+    // W24 (guest-tick): real TSC-deadline fires latched + park
+    // polls spent on armed deadlines -- the fire/delivery split
+    // is the lane's own census (fires must not exceed due+wake
+    // on a run where every fire delivered).
+    print(" fires=");
+    print_u64(lapic.tsc_fires());
+    print(" apolls=");
+    print_u64(w24_apolls);
     print("\n");
     print("[vmm_smoke] w23 rte:");
     for pin in 0..ioapic_guest::PIN_COUNT {

@@ -30,8 +30,8 @@
 //!   * TSC-deadline boundary re-derived -- lvtt=0x400ec armed and
 //!     unmasked at the bound, 53 w0x6e0 arms ending 0x3ad0a00c80,
 //!     15 printed vec=0xec deliveries under the cap, and the
-//!     consumer.rs model anchors tsc_accum at the armed deadline
-//!     and fires on the next serviced tick.
+//!     consumer.rs model (re-aimed w24) fires the armed deadline
+//!     when the guest's real TSC crosses it.
 //!   * scope verified -- the subject merge pair
 //!     `4652a1706^1..4652a1706` touches only the whitelisted lane
 //!     files; zero kernel/src + shared bytes, and the lane's own
@@ -209,17 +209,16 @@ mod tests {
     }
 
     /// C-5: the park-expiry boundary is the guest's TSC-deadline
-    /// clockevent -- the leg's model anchors tsc_accum at the armed
-    /// deadline and fires on the next serviced tick.
+    /// clockevent -- the leg's model (re-aimed w24) stores the arm
+    /// verbatim and fires when the guest's real TSC crosses it.
     #[test]
     fn tsc_deadline_boundary_rederived() {
         let consumer = read_anchor(CONSUMER_RS);
         for needle in [
             "LAPIC_TSCD_MSR => {",
             "self.tsc_deadline = value;",
-            "self.tsc_accum = value;",
             "(lvtt >> 17) & 0b11",
-            "self.tsc_accum >= self.tsc_deadline",
+            "&& guest_tsc() >= self.tsc_deadline",
         ] {
             assert!(consumer.contains(needle), "lapic model missing {needle}");
         }
