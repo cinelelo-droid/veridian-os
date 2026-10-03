@@ -442,3 +442,7 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/corr-w21-arp-resolve/**/*.log
 !kernel/logs/ext-smp-ipi/**/*.log
 !kernel/logs/ext-smp-ipi-audit/**/*.log
+# w22-virtio-console lane evidence dir (the committed carrier
+# log records the console pci fn bind + the hvc0 byte exchange
+# both directions, or the discriminated wedge bound verbatim).
+!kernel/logs/w22-virtio-console/**/*.log

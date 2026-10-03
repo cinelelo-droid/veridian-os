@@ -173,6 +173,16 @@ pub enum ConsoleError {
         /// Bytes the caller tried to stage.
         offered: usize,
     },
+    /// The descriptor overlaps the leg-injected coverage gap -- a
+    /// GPA range inside `ram_len` that the VMM's memory view does
+    /// not back (the linux_leg flat window's index-0 hole). Moving
+    /// bytes through it would copy a scratch stand-in, so the chain
+    /// fails routed instead -- the sibling models' (`blk`/`net`/`rng`)
+    /// `MemGap` ruling verbatim.
+    MemGap {
+        /// Ring/table index of the overlapping entry.
+        index: u16,
+    },
 }
 
 impl core::fmt::Display for ConsoleError {
@@ -184,6 +194,7 @@ impl core::fmt::Display for ConsoleError {
             TxDescWritable { .. } => "transmitq descriptor writable",
             Payload { .. } => "console payload copy failed",
             RxPendingFull { .. } => "console input staging full",
+            MemGap { .. } => "console desc overlaps unbacked memory gap",
         };
         f.write_str(s)
     }
@@ -226,6 +237,7 @@ pub struct VirtioConsole<'a> {
     dev: VirtioPciDevice<'a, CONSOLE_NQ>,
     rx_pending: [u8; RX_PENDING_CAP],
     rx_len: usize,
+    mem_gap: Option<(u64, u64)>,
 }
 
 impl<'a> VirtioConsole<'a> {
@@ -245,7 +257,16 @@ impl<'a> VirtioConsole<'a> {
             ),
             rx_pending: [0; RX_PENDING_CAP],
             rx_len: 0,
+            mem_gap: None,
         }
+    }
+
+    /// Declare a `[lo, hi)` GPA gap the memory view does not back --
+    /// request descriptors overlapping it fail `MemGap` at service
+    /// time. Leg-side injection; the model needs no other coverage
+    /// knowledge (the sibling models' convention verbatim).
+    pub fn set_mem_gap(&mut self, lo: u64, hi: u64) {
+        self.mem_gap = Some((lo, hi));
     }
 
     /// The transport core, read-only — status byte, feature masks, ISR,
@@ -361,6 +382,13 @@ impl<'a> VirtioConsole<'a> {
                 return Err(self.fail(ConsoleError::RxDescNotWritable { index: d.index }));
             }
         }
+        if let Some((lo, hi)) = self.mem_gap {
+            for d in Self::data_descs(descs) {
+                if d.addr < hi && d.addr + u64::from(d.len) > lo {
+                    return Err(self.fail(ConsoleError::MemGap { index: d.index }));
+                }
+            }
+        }
         let mut consumed = 0usize;
         for d in Self::data_descs(descs) {
             if consumed >= self.rx_len {
@@ -407,6 +435,13 @@ impl<'a> VirtioConsole<'a> {
         for d in Self::data_descs(descs) {
             if d.writable {
                 return Err(self.fail(ConsoleError::TxDescWritable { index: d.index }));
+            }
+        }
+        if let Some((lo, hi)) = self.mem_gap {
+            for d in Self::data_descs(descs) {
+                if d.addr < hi && d.addr + u64::from(d.len) > lo {
+                    return Err(self.fail(ConsoleError::MemGap { index: d.index }));
+                }
             }
         }
         let mut emitted = 0u64;
@@ -505,18 +540,16 @@ impl<'a> VirtioConsole<'a> {
             .flatten()
             .any(|d| d.table == TableKind::Indirect)
         {
-            descs.iter()
+            descs
+                .iter()
                 .rposition(|d| matches!(d, Some(d) if d.table == TableKind::Direct))
         } else {
             None
         };
-        descs.iter().enumerate().filter_map(move |(i, d)| {
-            if Some(i) == shell {
-                None
-            } else {
-                *d
-            }
-        })
+        descs
+            .iter()
+            .enumerate()
+            .filter_map(move |(i, d)| if Some(i) == shell { None } else { *d })
     }
 
     /// Complete the chain (`written` bytes reported to the driver) then
