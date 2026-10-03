@@ -61,6 +61,8 @@ or PG set; its post-exit image and clear-state restoration execute the live
 capture/configure/emulator functions in a register-bank hardware abstraction.
 This is a scheduled source replay, not execution of all vmxrun assembly.
 VMREAD/VMWRITE succeed; fixed MSR windows are NE-only for CR0 and VMXE for CR4.
+The CR projection fixes LME=1 and PAE=1 and explores PG=0,1 (hence LMA=0,1);
+the replay also compares full CR0/CR4/EFER words before and after restoration.
 Hardware entry validation, nested-host faults and unsaved hardware state are
 outside this product. NMI entry/IRET effects are the same explicit SDM
 projection as the audit, with nonterminal ages quotiented to 31. The separate
@@ -135,6 +137,14 @@ formatter hunks with pinned nightly rustfmt without rewriting unrelated drift.
 No new production formatter hunk is introduced. New Rust files are
 fully formatted. Full-suite failure deltas are attributed in paired-delta.txt;
 exact commands, counts and hashes live in the sidecar and gate logs.
+
+Paired committed suites: base 8991 passed / 514 failed / 19 ignored;
+head 8987 passed / 523 failed / 19 ignored. Exactly 512 failures are shared,
+two heal (F-SMP-2/F-SMP-3), and eleven are added: the superseded END literal,
+the superseded pre-emulation sync-order literal, and nine historical review
+purity guards for kernel production/docs changes. Every added name and failure
+is attributed in paired-delta.txt; no old assertion is edited. All five new
+lane pins pass. This is classified expected-red, not an all-green suite claim.
 
 No ABI frozen record, boundary row, manifesto, prior pins/logs, docs/ring0,
 shared/libveridian/init/vmm_smoke production or TRACK-U history rows changed.

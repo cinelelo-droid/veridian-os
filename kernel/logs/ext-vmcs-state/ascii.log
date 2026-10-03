@@ -1,2 +1,3 @@
-US-ASCII all new evidence/source/doc/sidecar and authored diff lines: PASS
+US-ASCII authored evidence/docs/new pin: PASS
+US-ASCII authored cumulative diff lines: PASS
 git diff --check: PASS

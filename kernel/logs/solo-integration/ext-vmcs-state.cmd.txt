@@ -1,9 +1,9 @@
 LANE ext-vmcs-state
-TIMESTAMP 2026-10-03T12:51:44Z (initial gate/evidence census; final commit follows)
+TIMESTAMP 2026-10-03T13:09:53Z (final source/proof/carrier/gate census)
 RUNNER Devin / Linux 6.8.0-1061-aws / nested VMX-KVM / host SMP 1
 BASE origin/wave1/integration @ be50377a1d1b3eb95eabc96b0612f7223ebc6830
 BRANCH feat/ext-vmcs-state
-COMMITS ext-vmcs-state: restore evolved VMCS state after emulation;
+COMMITS 6674f6b6b59c9aa6b4806ed06f446f08112d2ebc (implementation/proof/carrier);
         ext-vmcs-state: finalize paired-suite attribution and gate evidence
 SCOPE kernel/src/{vm.rs,arch/x86_64/vmx.rs,arch/x86_64/vmxrun.rs};
       new extractor, register bank/lifecycle replay, evidence/docs;
@@ -52,10 +52,17 @@ GATES
   Focused graphs and original subset: focused.log / smp-pins.log / graph.log.
   Paired full suites: base-host.log / head-host.log; sorted FAILED lists;
     every added/healed failure classified in paired-delta.txt.
+    BASE 8991 passed / 514 failed / 19 ignored.
+    HEAD 8987 passed / 523 failed / 19 ignored.
+    512 shared, 2 healed, 11 added; five new lane pins all PASS.
+    Added: superseded END and sync-order literals, eight historical kernel
+    purity guards, one historical docs review purity guard. No pins edited.
 
 EXPECTED-RED
   Original warm-INIT defect remains RED (F-SMP-1).
   Prior ext-smp-ipi END-placement literal superseded by this lane's END.
+  Prior rev-w4 sync-before-RIP literal superseded by approved post-fold order.
+  Historical review purity guards classify the authorized kernel/docs diff.
   Carry all base failures except corrected F-SMP-2/F-SMP-3 and explicitly
   classified source-shape successors; preserve old assertions byte-for-byte.
   Committed HEAD compared with committed base; exact changed names and causes

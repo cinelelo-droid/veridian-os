@@ -1,0 +1,28 @@
+Paired committed implementation snapshot vs integration base; neutral cwd /tmp.
+kernel/logs/ext-vmcs-state/head-host.log:test result: FAILED. 8987 passed; 523 failed; 19 ignored; 0 measured; 0 filtered out; finished in 27.52s
+kernel/logs/ext-vmcs-state/base-host.log:test result: FAILED. 8991 passed; 514 failed; 19 ignored; 0 measured; 0 filtered out; finished in 42.63s
+
+Sorted FAILED counts:
+  514 kernel/logs/ext-vmcs-state/base.failed
+  523 kernel/logs/ext-vmcs-state/head.failed
+  512 kernel/logs/ext-vmcs-state/carried.failed
+   11 kernel/logs/ext-vmcs-state/added.failed
+    2 kernel/logs/ext-vmcs-state/healed.failed
+ 1562 total
+
+comm -3 base.failed head.failed (base-only / head-only):
+r_ext_smp_ipi::tests::defect_smp_cr_fold_snapshot_must_include_emulated_write
+r_ext_smp_ipi::tests::defect_smp_vmcs_switch_must_preserve_active_nmi_block
+	r_ext_smp_ipi::tests::lane_admissions_are_at_end_and_evidence_is_ascii
+	r_rev_w15_blk_mount::tests::zero_production_bytes
+	r_rev_w15_exception_delivery::tests::zero_production_bytes_rederived
+	r_rev_w15_init_runs::tests::zero_production_bytes_rederived
+	r_rev_w15_net_bind::tests::zero_production_bytes_rederived
+	r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+	r_rev_w16_unsafe_docs::tests::bookkeeping
+	r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+	r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+	r_rev_w21_console_open::tests::zero_unowned_production_bytes
+	r_rev_w4_vcpu_sregs_live_write::tests::resume_apply_is_dirty_only_and_sync_preserves_dirty
+
+Each name attributed individually in paired-delta.txt.

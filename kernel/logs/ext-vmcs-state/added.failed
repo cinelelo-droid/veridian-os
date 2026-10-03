@@ -1,0 +1,11 @@
+r_ext_smp_ipi::tests::lane_admissions_are_at_end_and_evidence_is_ascii
+r_rev_w15_blk_mount::tests::zero_production_bytes
+r_rev_w15_exception_delivery::tests::zero_production_bytes_rederived
+r_rev_w15_init_runs::tests::zero_production_bytes_rederived
+r_rev_w15_net_bind::tests::zero_production_bytes_rederived
+r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+r_rev_w16_unsafe_docs::tests::bookkeeping
+r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+r_rev_w21_console_open::tests::zero_unowned_production_bytes
+r_rev_w4_vcpu_sregs_live_write::tests::resume_apply_is_dirty_only_and_sync_preserves_dirty

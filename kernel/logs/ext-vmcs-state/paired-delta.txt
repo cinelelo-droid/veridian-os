@@ -1,0 +1,74 @@
+PAIRED FULL HOST SUITE -- committed implementation vs committed baseline
+Neutral cwd /tmp; RUST_MIN_STACK=16777216; R01A_HOST_REPO_ROOT per checkout.
+BASE be50377a1d1b3eb95eabc96b0612f7223ebc6830
+HEAD 6674f6b6b59c9aa6b4806ed06f446f08112d2ebc (production implementation)
+Base: test result: FAILED. 8991 passed; 514 failed; 19 ignored; 0 measured; 0 filtered out; finished in 42.63s
+Head: test result: FAILED. 8987 passed; 523 failed; 19 ignored; 0 measured; 0 filtered out; finished in 27.52s
+514 base failures; 523 head failures; 512 shared; 2 healed; 11 added.
+Total tests 9524 -> 9529: exactly five new lane pins, all PASS.
+Raw suites base-host.log / head-host.log; sorted names base.failed / head.failed.
+comm -12 base.failed head.failed = carried.failed (512 baseline-carried names).
+comm -23 base.failed head.failed = healed.failed (2 names below).
+comm -13 base.failed head.failed = added.failed (11 names below).
+
+HEALED (actual corrected source, old assertions untouched)
+1. r_ext_smp_ipi::tests::defect_smp_cr_fold_snapshot_must_include_emulated_write
+   F-SMP-3: sync now follows CR0/CR4 emulation. Existing source predicate green;
+   new full-word CR0/CR4/EFER replay verifies capture/re-author and LMA pairing.
+2. r_ext_smp_ipi::tests::defect_smp_vmcs_switch_must_preserve_active_nmi_block
+   F-SMP-2: restore saved interruptibility instead of zero. Prior BFS now
+   354/1408 with 0 nested-NMI violations; extended BFS 1394/10261, both counters 0.
+
+ADDED -- exact assertions and authorized successor drift; none edited
+1. r_ext_smp_ipi::tests::lane_admissions_are_at_end_and_evidence_is_ascii
+   Literal ledger-END assertion demands ext-smp-ipi be last. This lane appends
+   its required successor row; new bookkeeping pin verifies ext-vmcs-state END.
+   Failure: ledger.lines().last().unwrap().starts_with("| ext-smp-ipi |")
+2. r_rev_w4_vcpu_sregs_live_write::tests::resume_apply_is_dirty_only_and_sync_preserves_dirty
+   Literal ordering demands launched < sync < advance_rip < kick, superseded
+   by RULING-3's post-emulation snapshot. New source gate requires sync after
+   advance_rip AND both CR folds; dirty bitmap behavior remains source-extracted.
+   Failure: post-exit ordering changed (launched->sync->rip->kick)
+3. r_rev_w15_blk_mount::tests::zero_production_bytes
+   Historical review purity checks branch-vs-integration production diff.
+   Failure: production byte touched: kernel/src/arch/x86_64/vmx.rs
+4. r_rev_w15_exception_delivery::tests::zero_production_bytes_rederived
+   Same historical review purity scope; kernel change authorized in this lane.
+   Failure: production byte touched: kernel/src/arch/x86_64/vmx.rs
+5. r_rev_w15_init_runs::tests::zero_production_bytes_rederived
+   Same branch-vs-integration purity guard, unrelated to its delivery assertions.
+   Failure: production byte touched: kernel/src/arch/x86_64/vmx.rs
+6. r_rev_w15_net_bind::tests::zero_production_bytes_rederived
+   Same historical review purity guard on the three approved kernel files.
+   Failure: production byte touched: kernel/src/arch/x86_64/vmx.rs
+7. r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+   Review-only branch purity guard; delivery product independently re-derived.
+   Failure: production byte touched: kernel/src/arch/x86_64/vmx.rs
+8. r_rev_w16_unsafe_docs::tests::bookkeeping
+   Old review excludes successor docs/tracku files in committed branch diff.
+   Failure: reviewed-lane byte touched: docs/tracku/EXT_VMCS_STATE.md
+9. r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+   Review-only production-root guard; the PDPTR fold itself is unchanged.
+   Failure: rev lane carried production bytes:
+   ["kernel/src/arch/x86_64/vmx.rs", "kernel/src/arch/x86_64/vmxrun.rs", "kernel/src/vm.rs"]
+10. r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+    Review-only production diff guard; carrier/VMM/block production unchanged.
+    Failure: production byte touched: kernel/src/arch/x86_64/vmx.rs
+11. r_rev_w21_console_open::tests::zero_unowned_production_bytes
+    Review-only production-root guard; console production unchanged.
+    Failure: rev lane carried production bytes:
+    ["kernel/src/arch/x86_64/vmx.rs", "kernel/src/arch/x86_64/vmxrun.rs", "kernel/src/vm.rs"]
+
+EXPECTED-RED RESIDUAL: F-SMP-1 warm selective INIT
+r_ext_smp_ipi::tests::defect_smp_warm_init_must_discard_only_target_delivery
+is in carried.failed and fails identically at base/head. Existing VM-wide reset
+cannot provide atomic target-only INIT; no ABI or reset-contract changes here.
+Original SMP subset: 9 passed / 2 failed (warm INIT + superseded literal END).
+New lane subset: 5 passed / 0 failed.
+
+Bounded regression products all PASS, exact graph counts asserted by new pins:
+software 4178/289896; locks 244/710; IPI 7/4032; reflection 256;
+capacity/relatch 2040; old lifecycle 354/1408; full-word register replay and
+extended NMI+CR graph 1394/10261. Model assumptions documented in EXT_VMCS_STATE.
+These results do not turn the full suite green; carry each shared baseline
+failure by name. No unexplained new FAILED name is accepted.

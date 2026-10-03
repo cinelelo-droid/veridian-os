@@ -1,4 +1,3 @@
-   Compiling r01a-host-invariants v0.1.0 (/home/ubuntu/repos/veridian-os/kernel/tests/r01a-host)
 warning: unexpected `cfg` condition value: `iommu-program`
   --> src/cap/../../../../src/cap/space.rs:24:7
    |
@@ -7310,7 +7309,7 @@ warning: function `defect_M_w19sb_rev1_walk_index_level` should have a snake cas
     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: convert the identifier to snake case: `defect_m_w19sb_rev1_walk_index_level`
 
 warning: `r01a-host-invariants` (lib test) generated 864 warnings (5 duplicates) (run `cargo fix --lib -p r01a-host-invariants --tests` to apply 170 suggestions)
-    Finished `test` profile [unoptimized + debuginfo] target(s) in 13.42s
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.03s
      Running unittests src/lib.rs (/home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/target/debug/deps/r01a_host_invariants-81451e8bb74b7de2)
 
 running 5 tests
@@ -7328,4 +7327,4 @@ capacity/relatch: 2040 cases; both CPUs; tail lengths 0..4; NMI/PF/external; all
 VMCS lifecycle closure: 354 states; 1408 transitions; 0 nested-NMI violations; source ensure_current_vmcs; source first-entry/init interruptibility predicate; SDM NMI entry sets bit3, IRET clears; age quotient
 test r_ext_vmcs_state::tests::all_prior_graph_products_rederive_with_counts ... ok
 
-test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 9524 filtered out; finished in 1.73s
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 9524 filtered out; finished in 1.77s

@@ -2530,8 +2530,14 @@ mod projected {
         if let Some(paging) = write {
             emulate_cr0_write(0x50033 | if paging { CR0_PG } else { 0 }).unwrap();
         }
+        let fields = [VMCS_GUEST_CR0, VMCS_GUEST_CR4, VMCS_GUEST_EFER];
+        let expected = fields.map(|field| unsafe { vmread(field).unwrap() });
         sync_sregs_from_vmcs(&mut image).unwrap();
-        restore(&mut image)
+        let restored = restore(&mut image);
+        for (field, value) in fields.into_iter().zip(expected) {
+            assert_eq!(unsafe { vmread(field).unwrap() }, value);
+        }
+        restored
     }
 
     pub fn registers() {
