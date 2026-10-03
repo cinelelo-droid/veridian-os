@@ -43,10 +43,15 @@ EVIDENCE (each line the committed log carries verbatim)
     data n=22 seq=..` -> `w23 tcp ack staged` + `w23 tcp reply
     n=23 staged` -> guest `w23 recv rc=23` + `w23 rxd=7665...
     790a` -- data BOTH directions, the reply payload verbatim.
-  * `veridian-ldd guest: w23 shutw rc=0` -> `[vmm_smoke] w23 tcp
-    fin seq=..` -> `w23 tcp finack staged` -> guest `w23 eof
-    rc=0` -> `w23 close rc=0` -> `[vmm_smoke] w23 tcp closed` --
-    the orderly FIN/ACK close both ways.
+  * `[vmm_smoke] w23 tcp fin seq=..` -> `w23 tcp finack staged`
+    -> `[vmm_smoke] w23 tcp closed` -> guest `w23 shutw rc=0`
+    -> `w23 eof rc=0` -> `w23 close rc=0` -- the orderly FIN/ACK
+    close both ways. The final ACK is the guest TCP stack's
+    automatic ACK of the peer's FIN on FIN|ACK receipt (the
+    TIME_WAIT transition -- `close()` emits no segment), so
+    `w23 tcp closed` lands BEFORE the drained `shutw`/`eof`/
+    `close` marks: guest prints trickle byte-wise through COM1
+    VM-exits.
   * `w15net done:` census `tsy=N sya=N tes=1 tdt=N tka=N trp=N
     tfi=1 tfa=1 tcl=1 tux=0 trs=0 tcb=0 tdp=N` -- the per-stage
     peer ledger; a clean session carries tes=1 tcl=1 with zero

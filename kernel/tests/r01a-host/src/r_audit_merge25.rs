@@ -20,10 +20,11 @@
 //!     any merge; every pub mod / MODS member / ROWS member /
 //!     TRACK-U row / .gitignore negation for the seven window
 //!     lanes present exactly once and in order. TRACK-U `| `-rows
-//!     walk 723 -> 730 (+7 lane rows), 731 with this lane's row;
-//!     decl census 948 at tip, 949 with this lane's decl;
-//!     singleton `pub mod` dedup (the `iommu` cfg-exclusive pair
-//!     legit).
+//!     walk 723 -> 730 (+7 lane rows), 731 with this lane's row
+//!     (733 at merged tip after the rev/corr-w23-tcp-handshake
+//!     rows); decl census 948 at tip, 949 with this lane's decl
+//!     (951 at merged tip); singleton `pub mod` dedup (the
+//!     `iommu` cfg-exclusive pair legit).
 //!   * Verdict 0c/0M/2m/2n -- m-AM25-1: heal commit `305b65309`
 //!     restored lib.rs but dropped the `r_audit_merge24` MODS
 //!     member and the `| audit-merge-24 |` ROWS member; the
@@ -202,6 +203,11 @@ mod tests {
             "pub mod r_w23_tcp_handshake;",
             "pub mod r_corr_w23_second_pass;",
             "pub mod r_corr_w23_irq_storm;",
+            // Landed in the merge that brought this lane's PR to
+            // tip: rev + corr w23-tcp-handshake, then this lane.
+            "pub mod r_rev_w23_tcp_handshake;",
+            "pub mod r_corr_w23_tcp_handshake;",
+            "pub mod r_audit_merge25;",
         ];
         let mut last_pos = 0usize;
         for d in decls {
@@ -215,12 +221,15 @@ mod tests {
             last_pos = pos;
         }
         // Decl census + line-exact dedup at tip: 948 at the window
-        // tip + this lane's own END decl = 949, zero duplicate
+        // tip + this lane's own END decl = 949 at lane tip; the
+        // landing merge adds the rev/corr-w23-tcp-handshake decls
+        // -> 951, zero duplicate
         // `pub mod X;` lines (the `iommu` cfg-exclusive pair is the
         // legit exception carried under attributes).
         let decl_total = lib.lines().filter(|l| l.starts_with("pub mod ")).count();
         assert_eq!(
-            decl_total, 949, /* Re-aim (audit-merge-25): audited tip 948 + own decl */
+            decl_total,
+            951, /* Re-aim (audit-merge-25): audited tip 948 + own decl + rev/corr-w23-tcp-handshake decls landed in the landing merge */
             "decl census drifted from audited 948 + own decl"
         );
         let mut seen = std::collections::HashSet::new();
@@ -267,10 +276,13 @@ mod tests {
         assert_eq!(arm_count, 1, "loader census-arm dup regressed");
 
         // Live recount. TRACK-U `| `-row census: 723 at window base
-        // -> 730 at tip (+7 window lanes), 731 with this lane's row.
+        // -> 730 at tip (+7 window lanes), 731 with this lane's row
+        // at lane tip; +2 rev/corr-w23-tcp-handshake rows at the
+        // landing merge -> 733.
         let rows = track.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
-            rows, 731, /* Re-aim (audit-merge-25): tip 730 + this lane's END row */
+            rows,
+            733, /* Re-aim (audit-merge-25): tip 730 + this lane's END row + the rev/corr-w23-tcp-handshake rows landed in the landing merge */
             "TRACK-U |-row census drifted"
         );
 
