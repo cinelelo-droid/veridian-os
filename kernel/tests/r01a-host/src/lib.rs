@@ -12050,6 +12050,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w20_shell_interact", /* Re-aim (rev-w20-shell-interact): review pin mod admitted sorted */
         "r_rev_w21_arp_resolve", /* Re-aim (rev-w21-arp-resolve): review pin mod admitted sorted */
         "r_rev_w21_blk_write", /* Re-aim (rev-w21-blk-write): review pin mod admitted sorted */
+        "r_rev_w21_cf9_reset", /* Re-aim (rev-w21-cf9-reset): review pin mod admitted sorted */
         "r_rev_w21_console_open", /* Re-aim (rev-w21-console-open): review pin mod admitted sorted */
         "r_rev_w21_efer_door", /* Re-aim (rev-w21-efer-door): review pin mod admitted sorted */
         "r_rev_w22_blk_persist", /* Re-aim (rev-w22-blk-persist): review pin mod admitted sorted */
@@ -13124,7 +13125,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| w21-blk-write |", /* Re-aim (w21-blk-write): this lane's ledger row admitted sorted */
         "| w21-blk-write-rev |", /* Re-aim (rev-w21-blk-write): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w21-cf9-reset |", /* Re-aim (w21-cf9-reset): this lane's ledger row admitted sorted */
-        "| w21-console-open |",   /* Re-aim (w21-console-open): this lane's ledger row admitted sorted */
+        "| w21-cf9-reset-rev |", /* Re-aim (rev-w21-cf9-reset): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w21-console-open |",    /* Re-aim (w21-console-open): this lane's ledger row admitted sorted */
         "| w21-console-open-rev |", /* Re-aim (rev-w21-console-open): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w22-blk-persist |", /* Re-aim (w22-blk-persist): this lane's ledger row admitted sorted */
         "| w22-blk-persist-rev |", /* Re-aim (rev-w22-blk-persist): review ledger row admitted sorted (pair-adjacent to the impl row) */
@@ -20371,3 +20373,29 @@ pub mod r_w21_cf9_reset;
 // successor_admits hatch. /* Re-aim (w24-guest-tick):
 // this lane's END decl */
 pub mod r_w24_guest_tick;
+
+// ==========================================================================
+// LANE rev-w21-cf9-reset -- the hostile independent review
+// of `w21-cf9-reset` (impl `c1b5b8560`, merged
+// `b738f8dc5`). VERDICT REVISE -- 0c/0M/1m/4n. Every
+// mechanism claim re-derives SOUND from the committed
+// carrier (both native doors e2e: 0xCF9 0x02->0x0E and
+// the 0xFE pulse to 0x64 each latching a w17r req ->
+// SYS_VM_RESET commit -> next-generation userspace; the
+// stock BOOT_EFI->BOOT_BIOS path named, the w9
+// tight-loop bound the honest frontier; census verbatim;
+// reset-commit map hygiene real). F-1 (m) is the
+// canonical-artifact identity slip (recorded sha256 +
+// line count pair the payload minus the file's trailing
+// QEMU stderr line, not the committed bytes); F-2..F-5
+// (n) are the un-re-armed tr_tbl print budget, the
+// pre-w23-irq-storm run-tree census delta unnamed in the
+// doc, the unexercised vecirq dump machinery, and the
+// compressed commit cites. Review doc
+// docs/reviews/REVIEW-W21-CF9-RESET.md; evidence
+// kernel/logs/rev-w21-cf9-reset/; sidecar
+// kernel/logs/solo-integration/rev-w21-cf9-reset.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries
+// the successor_admits hatch. /* Re-aim (rev-w21-cf9-reset):
+// this lane's END decl */
+pub mod r_rev_w21_cf9_reset;

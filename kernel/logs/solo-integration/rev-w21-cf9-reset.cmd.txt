@@ -1,0 +1,182 @@
+TIMESTAMP: 2026-10-03 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-rev-w21-cf9
+           (lane head branched off origin/wave1-integration tip
+           b738f8dc5 -- the w21-cf9-reset impl merge)
+BASE:      b738f8dc5 (wave1/integration tip at land time)
+BRANCH:    rev/w21-cf9-reset (lane rev-w21-cf9-reset)
+COMMITS:   x1 (review deliverables only)
+PR:        base wave1/integration
+VERDICT:   REVISE -- 0 critical / 0 major / 1 minor / 4 notes.
+           Every charged mechanism claim re-derives SOUND end to
+           end from the committed carrier and merged sources:
+           both native reset doors went e2e on real guest PIO in
+           one boot session, the door-arm semantics are faithful
+           to QEMU, the census needles verify verbatim, the
+           reset-commit map hygiene is real, and the merge union
+           is clean with zero kernel/src/shared bytes. The one
+           defect is the canonical-artifact identity record
+           (the recorded sha256 + line count pair the payload
+           minus the file's trailing QEMU stderr line, not the
+           committed bytes); four notes cover the un-re-armed
+           tr_tbl print budget, the pre-w23-irq-storm run-tree
+           census delta unnamed in the doc, the unexercised
+           w21_vecirq_dump machinery, and two compressed commit
+           cites.
+
+           Re-derived claims (all VERIFIED independently on the
+           committed carrier
+           kernel/logs/w21-cf9-reset/carrier-release.host-smp1-m768.log
+           + merged sources; the lane doc was not trusted):
+           (1) CF9 DOOR -- `w21rst door p=0xcf9 rd` (:118765),
+           `wr v=0x2` SYS_RST prep (:118777), `wr v=0xe`
+           FULL_RST assert (:118789) -> `w17r reset req cf9
+           v=14` (:118790) -> `SYS_VM_RESET gen=1` (:118798) ->
+           `w17r reset commit n=1` (:118799) -> `w17r stale
+           unmap n=7` (:118800) -> all four gen-2 `bar3
+           committed` (:137257/:138440/:139591/:141572) ->
+           `w15 userspace` (:149677). The arm latches on
+           `v & 4 != 0` (linux_leg.rs:10942) matching QEMU
+           ich9_rst_cnt_write (latch `val & 0xA`, assert on
+           bit2); every write shadows `w17r_cf9_shadow = v`
+           for the readback arm (`u64::from(w17r_cf9_shadow)`
+           :11347); the 0x02 prep byte provably does not fire
+           (cwr=2 counts both writes, reqs=1 fires once).
+           (2) KBD DOOR -- `w21rst door p=0x64 rd` (the IBF
+           poll, :210893 -- the 0x04 status arm answers
+           IBF-clear so the guest's `inb(0x64)&0x02` poll exits
+           on the first read, krd=1) -> `wr v=0xfe` (:210905)
+           -> `w17r reset req kbd v=254` (:210906) ->
+           `SYS_VM_RESET gen=2` (:210914) -> `commit n=2`
+           (:210915) -> `stale unmap n=5` (:210916) -> all four
+           gen-3 `bar3 committed` (:229106..:233339) ->
+           `w15 userspace` (:241388). The 8042 predicate
+           `v >= 0xF0 && v & 1 == 0` (:10907) is exactly the
+           pulse command family 0xF0..0xFF with bit0 clear =
+           P20/CPU-reset line (QEMU pckbd + IBM spec both
+           agree -- verified, not assumed).
+           (3) SCRIPT/FIFO -- `W21_DOOR_SCRIPTS =
+           [b"cf9rst cf9\n", b"cf9rst kbd\n", b""]` (:9031);
+           w21 feed staged behind w20's drain at both sites
+           (serviced leg :1318-:1328, park struct :1318 arm);
+           w17 feed gated on w20 AND w21 drained (:1335-:1336);
+           `w21_phase` advances `(w21_phase+1).min(len-1)`
+           inside the commit arm next to `uart_rx =
+           Uart16550::new()` (:9266). gen-0 typed cf9, gen-1
+           kbd, gen-2 nothing; `script=90/90` drained. The
+           guest's raw-COM1 banners land byte-interleaved
+           (`w21cif9 cfp9 pr=e` :118753, `w2s1cf9 kbd` :210809)
+           -- the doc names the interleave and the pins bind
+           the trapped-io trace instead. Honest.
+           (4) CENSUS + BOUND -- `w21cf9 done: d60=0 krd=1
+           kwr=1 f92=0 crd=1 cwr=2` (:324845) = exactly the
+           probe's five touches (zero 0x60/0x92); `w17r done:
+           reqs=2 kbd=1 cf9=1 triple=0 commit=2 defer=2
+           refused=0 gen=2 pending=0 script=90/90` (:324842);
+           `defer=2` = one defer per req while w15_inj_in_flight
+           (:9092). Bound: `w9 tight-loop bound: 4096 exits at
+           rip=0x9a039 class=6` (:324619) after `reboot:
+           Restarting system` (:302666); `w19 bound: triple` =
+           0 hits -- the third triple never composes as a
+           counted req. Cross-log control verified: zero
+           trapped touches of 0x60/0x64/0x92/0xCF9 in the
+           committed w21-console-open carrier (142,351 lines;
+           the only `0xcf9`/`0x64` hits are hex substrings in
+           `w8 msr` values + one virtio cfg-read VALUE).
+           (5) MAP HYGIENE -- `w17r stale unmap n=7`/`n=5`
+           per commit over the tracked BAR3/notify route set +
+           w12_notify_map bitset; `bar3 committed` = 11 = 3
+           gen-1 + 4 gen-2 + 4 gen-3 (w13's moved-base
+           re-commit counted); `bar3 map failed` = 0; armed-pin
+           re-arm (`let armed = *pin_slot != 0;` -> re-bridge
+           via gmem_map on `w1x_bar3_pin_slot`) + moved-base
+           unmap + `member snap=3540p` (:12523) /
+           `member restored=3539p` (:118804/:210920) all real;
+           the commit arm re-arms cf9 shadow, notify trackers,
+           w15_first_user_*, tr_irq, uart queue, w10_inject_log,
+           w17_ipi_gate -- `tr_tbl` the one budget not re-armed
+           (F-2).
+           (6) SCOPE + BOOKKEEPING -- merge diff
+           2e7d60435..b738f8dc5: zero kernel/src + shared/
+           bytes; init/src/loader.rs = stage_span re-aim only
+           (limit 4010->4014, demand 126); sorted MODS/ROWS +
+           END decl + TRACK-U END row; authored diff lines
+           US-ASCII; merge conflicts (TRACK-U + lib.rs)
+           resolved as clean unions.
+
+           Findings:
+           F-W21CF9-REV-1 (m): the canonical-artifact identity
+           does not pair the committed bytes. Lane doc
+           (:183-184) + impl sidecar CARRIER line record
+           sha256 1ad080fd7d7baf578eb873e3fa1bd8367bb8f4a741e0
+           78216372b3718f01c15e + 324,868 lines; the committed
+           file hashes
+           bdf524daa7d3325e8460a2ea0c3ad0d84401904ca84e9cdd0721
+           cb764d218c99 at 324,869 lines. Re-derivation:
+           `head -n 324868` of the file hashes exactly the
+           recorded value -- the record pairs the serial
+           payload, excluding the file's last line
+           `qemu-system-x86_64: terminating on signal 15 from
+           pid 545081 ()` (QEMU's own stderr on the redirected
+           fd). Sibling convention records the committed
+           file's sha (w24-http-fetch's recorded fbdede72...
+           recomputes to its committed bytes). Every
+           substantive needle still verifies; the hashed
+           payload is a strict prefix of the committed bytes
+           -- an evidence-binding slip, not fabrication.
+           F-W21CF9-REV-2 (n): `tr_tbl` (per-device `w14 tbl`
+           cap `c.tr_tbl < 12`, :4732) is the one diag budget
+           the commit arm does not re-arm -- tr_irq and every
+           w15/w17 latch are (:9380-:9382/:9397 area).
+           Cumulative across gens; 36 prints this run, caps
+           never hit. Stale-budget class.
+           F-W21CF9-REV-3 (n): run-tree census drift vs the
+           merged leg -- the carrier ran on the branch-point
+           lineage @f474f9020 (sidecar-disclosed), which
+           predates 7a96e1ac1 (w23-irq-storm): the merged leg
+           prints `w23 done:`/`w23 rte:`/`w23 pic:`
+           unconditionally (:13916-:13978), yet the log carries
+           zero `w23` bytes (`w16intx done` :324837 jumps
+           straight to `w15 sys done` :324838) and shows
+           `vec30=66` + 34x `No irq handler for 0.48` -- the
+           pre-fix masked-RTE fabrication storm on all three
+           gens. Byte-honest for its run tree; never named in
+           the doc, so a reader re-deriving the merged leg's
+           census surface from this log misreads the storm.
+           F-W21CF9-REV-4 (n): `w21_vecirq_dump` (~390-line
+           late-park diag block -- w21 bars/vecirq/rngtbl/
+           pdevres/msixva prints) is reachable-only code that
+           produced zero bytes in the committed run (0 hits,
+           all five families). Unexercised machinery riding
+           the diff, unnamed in the doc.
+           F-W21CF9-REV-5 (n): the doc cites `w17r reset
+           commit n=1 gen=1` (118799) + `n=2 gen=2` (210915)
+           verbatim-shaped, but the real lines carry
+           `@exits=19851`/`@exits=37165` between n= and gen=
+           -- compressed, non-greppable forms. Every other
+           citation is byte-exact.
+
+EVIDENCE:  kernel/logs/rev-w21-cf9-reset/{evidence-slices.log,
+           source-audit.log, suite-failed-diff.txt}
+PINS:      kernel/tests/r01a-host/src/r_rev_w21_cf9_reset.rs
+           (12 tests -- rederived SOUND pins + five defect_*
+           pins asserting corrected states, expected-red until
+           corr; review file docs/reviews/REVIEW-W21-CF9-RESET.md
+           frozen for corr)
+EXPECTED-RED: +5 new reds vs base @b738f8dc5 -- the five
+           defect_* pins by design (r_rev_w21_cf9_reset::
+           defect_m_w21cf9_rev1_carrier_identity_pairs,
+           defect_n_w21cf9_rev2_tbl_budget_rearmed,
+           defect_n_w21cf9_rev3_run_tree_census_named,
+           defect_n_w21cf9_rev4_vecirq_dump_unexercised_named,
+           defect_n_w21cf9_rev5_commit_cite_form). No impl-lane
+           pin flips; sibling rederivations on linux_leg.rs
+           touch only live needles this lane did not move.
+GATES:     cd /tmp && RUST_MIN_STACK=16777216
+           R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-rev-w21-cf9
+           cargo test --manifest-path /home/ubuntu/repos/
+           veridian-os-rev-w21-cf9/kernel/tests/r01a-host/
+           Cargo.toml --lib (paired base-vs-HEAD FAILED diff
+           in suite-failed-diff.txt); bash
+           tools/check-abi-freeze.sh PASS; cargo check -p
+           vmm_smoke --target x86_64-unknown-none; rustfmt own
+           files; US-ASCII authored surfaces.

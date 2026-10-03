@@ -1,0 +1,74 @@
+== rev-w21-cf9-reset evidence slices -- canonical carrier ==
+file: kernel/logs/w21-cf9-reset/carrier-release.host-smp1-m768.log
+committed file: 324869 lines, sha256 bdf524daa7d3325e8460a2ea0c3ad0d84401904ca84e9cdd0721cb764d218c99
+recorded (doc+sidecar): sha256 1ad080fd7d7baf578eb873e3fa1bd8367bb8f4a741e078216372b3718f01c15e, 324868 lines
+re-derivation: head -n 324868 | sha256sum -> 1ad080fd7d7baf578eb873e3fa1bd8367bb8f4a741e078216372b3718f01c15e (record pairs payload minus last line)
+last line: qemu-system-x86_64: terminating on signal 15 from pid 545081 ()
+
+== cf9 door trace (gen-1 -> commit) ==
+[guest] dev/vda bs=512 skw21cif9 cfp9 pr=e
+[vmm_smoke] w21rst door p=0xcf9 rd @exit=19846
+[vmm_smoke] w21rst door p=0xcf9 wr v=0x2 @exit=19848
+[vmm_smoke] w21rst door p=0xcf9 wr v=0xe @exit=19850
+[vmm_smoke] w17r reset req cf9 v=14 @exits=19850
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+[HYP] VM-entry vmresume phys=0x2bf6b000
+[HYP] VM-exit reason=0x20 qual=0x0 rip=0xffffffff813d17a0 -> stop
+[HYP] VM-entry returned status=0x0
+[vmm_smoke] w8 msr w0x6e0=0x1087c269c58
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[VM] SYS_VM_RESET gen=1 total=1 pend=0 head=0 code=0 tail=0 age=0 exc=0 pfq=1 hlt=0 backend=0 berr=0
+[vmm_smoke] w17r reset commit n=1 @exits=19851 gen=1
+[vmm_smoke] w17r stale unmap n=7
+
+== kbd door trace (gen-2 -> commit) ==
+[guest] w2s1cf9 kbd 
+[vmm_smoke] w21rst door p=0x64 rd @exit=37162
+[vmm_smoke] w21rst door p=0x64 wr v=0xfe @exit=37164
+[vmm_smoke] w17r reset req kbd v=254 @exits=37164
+[VM] SYS_VM_RESET gen=2 total=1 pend=0 head=0 code=0 tail=0 age=0 exc=0 pfq=1 hlt=0 backend=0 berr=0
+[vmm_smoke] w17r reset commit n=2 @exits=37165 gen=2
+[vmm_smoke] w17r stale unmap n=5
+
+== bar3 commits (gen-1 3, gen-2 4, gen-3 4 = 11) ==
+35388:[vmm_smoke] w11 bar3 committed gpa=0x10003000 (internal=0x10000000)
+35410:[vmm_smoke] w12 bar3 committed gpa=0x10004000 (internal=0x10001000)
+35502:[vmm_smoke] w13 bar3 committed gpa=0x10006000 (internal=0x10002000)
+137257:[vmm_smoke] w11 bar3 committed gpa=0x10000000 (internal=0x10000000)
+138440:[vmm_smoke] w12 bar3 committed gpa=0x10001000 (internal=0x10001000)
+139591:[vmm_smoke] w13 bar3 committed gpa=0x10002000 (internal=0x10002000)
+141572:[vmm_smoke] w13 bar3 committed gpa=0x10003000 (internal=0x10002000)
+229106:[vmm_smoke] w11 bar3 committed gpa=0x10000000 (internal=0x10000000)
+230277:[vmm_smoke] w12 bar3 committed gpa=0x10001000 (internal=0x10001000)
+231428:[vmm_smoke] w13 bar3 committed gpa=0x10002000 (internal=0x10002000)
+233339:[vmm_smoke] w13 bar3 committed gpa=0x10003000 (internal=0x10002000)
+bar3 map failed count: 0
+
+== userspace per gen ==
+44457:[vmm_smoke] w15 userspace: rip=0x40216f @exit=6047
+149677:[vmm_smoke] w15 userspace: rip=0x40216f @exit=25859
+241388:[vmm_smoke] w15 userspace: rip=0x40216f @exit=43115
+
+== named bound + tail census ==
+[guest] 2[  248.052376] reboot: Restarting system
+[vmm_smoke] w9 tight-loop bound: 4096 exits at rip=0x9a039 class=6
+[vmm_smoke] w4 run done: exits=58830 guest_bytes=11901 unsupported_msrs=0
+[vmm_smoke] w16intx done: io_raise=19 io_out=0 io_dlv=0 pic_raise=1 pic_dlv=0 pic_out=0 pic_eoi=0 inj=0 vec30=66 defer=23 entered=12400 lapic_eoi=0 iir_rd=1425 deassert=1 noirq=36 wake=4 credit=4477
+[vmm_smoke] w15 sys done: entries=26 returns=12424 injected=12400 efer_sce=1 esites=2 rsites=8 site_ovf=10118
+[vmm_smoke] w15net done: cfg=626,76 io=92,151 dfeat=36 acc=12 st=44 dok=3 fok=6 qpgm=54 qen=6 vecw=18 isr=0 dcfg=19 qsel=42 qsz=12 noff=6 qnd=0 rst=0 npf=2 atx=41582 arx=2 dsc=6 etx=1 erx=0 txk=1 rxk=1 rxp=0 txc=5 txb=1206 arm=1 rxf=1 rxb=42 used=6 irq=6 held=0 msd=6 serr=1 scq=186 b0=0x1400 b1=0x10006000 cmd=0x407 nrst=0
+[vmm_smoke] w17 blk done: cfg=617,72 io=64,103 dfeat=36 acc=12 st=44 dok=3 fok=6 qpgm=57 qen=3 vecw=12 isr=0 dcfg=6 bell=3
+[vmm_smoke] w17 rng done: cfg=568,74 io=52,103 dfeat=36 acc=12 st=38 dok=3 fok=6 qpgm=57 qen=3 vecw=12 isr=0 dcfg=0 bell=3
+[vmm_smoke] w17r done: reqs=2 kbd=1 cf9=1 triple=0 commit=2 defer=2 refused=0 gen=2 pending=0 script=90/90
+[vmm_smoke] w19sb done: resets=2 stage=userspace exits=58830 scrubs=0
+[vmm_smoke] w21 done: gp=1 efer_ok=6
+[vmm_smoke] w21cf9 done: d60=0 krd=1 kwr=1 f92=0 crd=1 cwr=2
+[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+[SYSCALL] SYS_PROCESS_EXIT: cspace destroy: cspace still owns a TCB object (A3 ordering)
+[#GP DEBUG] RIP=0x431e1d CS=0x23 err=0x0 RSP=0x7ffffffefea8
+[USERFAULT] ring-3 fault, no fault_handler — parking thread 7 as Faulted (vector=13 rip=0x431e1d)
+   (note: the em-dash above is a verbatim non-ASCII byte U+2014
+    copied from carrier :324868 -- the recorded payload's last
+    line; kept byte-faithful, it is quoted evidence, not
+    authored prose)
+qemu-system-x86_64: terminating on signal 15 from pid 545081 ()
