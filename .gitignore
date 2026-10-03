@@ -534,3 +534,7 @@ kernel/logs/w13-virtio-rng/**/target/
 # FIN|ACK, the guest's FIN/close, and the second peer's census
 # ledger).
 !kernel/logs/w24-http-fetch/**/*.log
+
+# rev-w24-virtio-rng lane evidence dir (the hostile review's
+# needle slices, source audit, and paired suite-diff).
+!kernel/logs/rev-w24-virtio-rng/**/*.log

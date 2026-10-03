@@ -1,0 +1,158 @@
+rev-w24-virtio-rng source audit -- constants, wiring, scope, and
+the arithmetic that fabricates the impl pin's want-set.
+
+=== impl diff scope (d7f7f2432..c103b6857 --name-only) ===
+.gitignore
+TRACK-U-NATIVE-USERLAND.md
+docs/tracku/W24_VIRTIO_RNG.md
+init/src/loader.rs
+kernel/logs/solo-integration/w24-virtio-rng.cmd.txt
+kernel/logs/w24-virtio-rng/carrier-release.host-smp1-m768.cmd.txt
+kernel/logs/w24-virtio-rng/carrier-release.host-smp1-m768.log
+kernel/tests/r01a-host/src/lib.rs
+kernel/tests/r01a-host/src/r_w24_virtio_rng.rs
+vmm_smoke/src/linux_leg.rs
+
+=== rng model untouched ===
+0
+
+=== seeded backend + fp ring (vmm_smoke/src/linux_leg.rs) ===
+970:        && p.rng.transport().queue_engine(rng::Q_REQ).is_some()
+6030:fn print_fp8(fp: &[u8; 8]) {
+6047:/// construction (xorshift64* is a PRNG, not an entropy source); the
+6049:const W13_RNG_SEED: u64 = 0x5713_5EED_D11C_E47E;
+6051:/// The rng leg's entropy backend -- a seeded xorshift64* generator:
+6067:    fp: [[u8; 8]; 16],
+6073:            // xorshift64* (Vigna): star multiply on the shifted state.
+6117:        let f0 = entropy.fills;
+6142:                    if entropy.fills > f0 {
+7218:    let mut w13_rng = rng::VirtioRng::new(&W13_CFG, W11_QMAX, plan.ram_size);
+7226:        s: W13_RNG_SEED,
+7229:        fp: [[0u8; 8]; 16],
+7249:        print("[vmm_smoke] w13 virtio-rng present: pci 00:04.0 id 0x1044\n");
+8823:                    && w13_rng.transport().queue_engine(rng::Q_REQ).is_some()
+
+=== W13Entropy::fill shape (the xorshift64* stream) ===
+impl RngBackend for W13Entropy {
+    fn fill(&mut self, dst: &mut [u8]) -> usize {
+        for chunk in dst.chunks_mut(8) {
+            // xorshift64* (Vigna): star multiply on the shifted state.
+            let mut x = self.s;
+            x ^= x >> 12;
+            x ^= x << 25;
+            x ^= x >> 27;
+            self.s = x;
+            let v = x.wrapping_mul(0x2545_F491_4F6C_DD1D).to_le_bytes();
+            chunk.copy_from_slice(&v[..chunk.len()]);
+        }
+        // W24: record this fill's first bytes under slot `fills` --
+        // the caller snapshots `fills` before the service step, so
+        // `fp[f0 & 15]` is the chain's first fill's head bytes.
+        let n8 = dst.len().min(8);
+        let slot = &mut self.fp[(self.fills & 15) as usize];
+        slot.fill(0);
+        slot[..n8].copy_from_slice(&dst[..n8]);
+        self.fills += 1;
+        self.bytes += dst.len() as u64;
+        dst.len()
+    }
+}
+
+/// W13: drain the requestq -- one `service` step per avail chain, IRQ
+
+=== CMDLINE tail ===
+3270:// Re-aim (w20-shell-interact): `rngprobe` dropped from the
+3295:// Re-aim (w24-virtio-rng): `rngprobe` re-armed at the cmdline
+3303:const CMDLINE: &[u8] = b"console=ttyS0,115200 earlycon=uart,io,0x3f8,115200 nokaslr rdinit=/init rodata=off pfprobe conprobe loglevel=3 nohz=off reboot=t rngprobe\0";
+
+=== stage_span re-aim (init/src/loader.rs) ===
+2560:        // Re-aim (w24-virtio-rng): the w22-virtio-console-featured
+2567:            base: 3888,
+2568:            limit: 4010, // Re-aim (w24-virtio-rng): featured union demand 122 measured on the built ELF (denial line verbatim); prior Re-aims above
+
+=== MSI-X semantics: vec= are table indices, data= is guest-written (pci.rs) ===
+    pub fn msix_decide(
+        &self,
+        mem: &mut GuestMem,
+        vector: u16,
+    ) -> Result<InjectDecision, VirtioPciError> {
+        if vector == MSIX_VECTOR_NONE || usize::from(vector) >= NQ + 1 {
+            return Ok(InjectDecision::Unmapped);
+        }
+        if !self.msix_enabled() || !self.mem_decode_enabled() {
+            return Ok(InjectDecision::Disabled);
+        }
+        let (addr, data, ctrl) = self.msix_table_entry(mem, vector)?;
+        if ctrl & 1 != 0 || self.msix_function_masked() {
+            self.set_pba_bit(mem, vector)?;
+            return Ok(InjectDecision::Masked);
+        }
+        Ok(InjectDecision::Inject { addr, data })
+    }
+
+    /// Queue interrupt path: sets `ISR_QUEUE`, consults the queue's
+    /// suppression machinery (`EVENT_IDX` / `NO_INTERRUPT`), then the
+    /// MSI-X table. `Ok(None)` = suppressed (no ISR, no message).
+    pub fn raise_queue_irq(
+
+=== w14 census field order (msi= prints msi_lat first) ===
+    print(" tblrd=");
+    print_u64(c.tbl_rd);
+    print(" pba=");
+    print_u64(c.pba_set);
+    print(" dec=");
+    print_u64(c.inj);
+    print(",");
+    print_u64(c.masked);
+    print(",");
+    print_u64(c.unmapped);
+    print(",");
+    print_u64(c.disabled);
+    print(" msi=");
+    print_u64(c.msi_lat);
+    print(",");
+    print_u64(c.msi_na);
+    print(",");
+    print_u64(c.msi_rm);
+
+=== impl pin's fabricated want-set (F-1) ===
+458:                want.push(0x20 + v);
+463:        let hit = injects
+
+=== fp print bound ===
+4593:                if *log < 16 {
+4609:                if *log < 16 {
+5439:                if *log < 16 {
+5458:                if *log < 16 {
+5517:                if *log < 16 {
+5536:                if *log < 16 {
+
+=== guest probe + gate (tools/linux-guest) ===
+121:    out("veridian-ldd guest: w19 rngprobe begin\n");
+215:            out("[rngprobe] dd rc=%d bytes=%d hex=%s\n", rc, got, hex);
+258:    out("veridian-ldd guest: w19 rngprobe end\n");
+27:# cmdline carries `rngprobe` -- the same gate convention as pfprobe,
+34:if grep -qw rngprobe /proc/cmdline 2>/dev/null && [ -x /usr/bin/rng-probe ]; then
+39:# cmdline carries `pfprobe` -- other lanes' payloads share this init
+41:if grep -qw pfprobe /proc/cmdline 2>/dev/null && [ -x /usr/bin/pf-probe ]; then
+42:    echo "veridian-ldd guest: w16 pfprobe cmdline gate hit" > /dev/console
+43:    echo "veridian-ldd guest: w16 pfprobe cmdline gate hit" > /dev/ttyS0
+44:    echo "veridian-ldd guest: w16 pfprobe cmdline gate hit" > /dev/kmsg
+46:    echo "veridian-ldd guest: w16 pfprobe rc=$?" > /dev/console
+33:# the w19-rng-bind hwrng demand probe (src/rng-probe.c travels with
+36:    -o "$TARGET_DIR/usr/bin/rng-probe" \
+37:    "$(dirname "$0")/src/rng-probe.c"
+38:echo "[LDD-POST] staged usr/bin/rng-probe (static)"
+
+=== committed payload pair is NOT the booted artifact (F-3) ===
+1488cf786 impl: w15-initramfs-console — /init-silence root cause closed offline: the committed initramfs carried init (817,088 B static ELF64, marker string in its own bytes) and ZERO device nodes, so kernel_init idled in safe_halt (bzImage disassembly pins sti;hlt @0xffffffff819d2a1e) with no /dev/console; fix = cpio gains /dev + console(5:1) + null(1:3) + ttyS0(4:64), init byte-identical; pins execute the real payload; zero new suite failures vs base
+b'rngprobe' False
+b'/dev/hwrng' False
+b'pfprobe' False
+b'dd rc=' False
+4
+
+=== US-ASCII on impl-authored files ===
+kernel/tests/r01a-host/src/r_w24_virtio_rng.rs nonascii=0
+docs/tracku/W24_VIRTIO_RNG.md nonascii=0
+kernel/logs/solo-integration/w24-virtio-rng.cmd.txt nonascii=0
