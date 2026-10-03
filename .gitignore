@@ -441,4 +441,5 @@ kernel/logs/w13-virtio-rng/**/target/
 # stays the runtime evidence).
 !kernel/logs/corr-w21-arp-resolve/**/*.log
 !kernel/logs/ext-smp-ipi/**/*.log
+!kernel/logs/ext-vmcs-state/**/*.log
 !kernel/logs/ext-smp-ipi-audit/**/*.log

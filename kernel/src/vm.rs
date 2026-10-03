@@ -3450,6 +3450,20 @@ pub const VCPU_SREG_IMAGE_LEN: usize =
 pub struct VcpuSregImage {
     fields: [u64; VCPU_SREG_IMAGE_LEN],
     dirty: u64,
+    pub(crate) evolved: VmxGuestState,
+}
+
+#[derive(Debug)]
+pub(crate) struct VmxGuestState {
+    pub interruptibility: u64,
+    pub activity: u64,
+    pub pending_debug: u64,
+    pub dr7: u64,
+    pub sysenter_cs: u64,
+    pub sysenter_esp: u64,
+    pub sysenter_eip: u64,
+    pub pat: u64,
+    pub debugctl: u64,
 }
 
 /// The image's create-time access-rights words -- the real-mode
@@ -3500,7 +3514,21 @@ impl VcpuSregImage {
             - crate::syscall::VCPU_REG_END as usize] = 0xffff;
         fields[crate::syscall::VCPU_SREG_CR0 as usize - crate::syscall::VCPU_REG_END as usize] = cr0;
         fields[crate::syscall::VCPU_SREG_CR4 as usize - crate::syscall::VCPU_REG_END as usize] = cr4;
-        Self { fields, dirty: 0 }
+        Self {
+            fields,
+            dirty: 0,
+            evolved: VmxGuestState {
+                interruptibility: 0,
+                activity: 0,
+                pending_debug: 0,
+                dr7: 0x400,
+                sysenter_cs: 0,
+                sysenter_esp: 0,
+                sysenter_eip: 0,
+                pat: 0x0007_0406_0007_0406,
+                debugctl: 0,
+            },
+        }
     }
 
     /// Door read -- `idx` is `sreg_id − VCPU_REG_END`.

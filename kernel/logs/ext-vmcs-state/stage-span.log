@@ -1,0 +1,6 @@
+Carrier rerun after final production formatting.
+PT_LOAD addr=0x0000000000400000 memsz=0x04f000 pages=79
+PT_LOAD addr=0x000000000044f000 memsz=0x00a430 pages=11
+PT_LOAD addr=0x000000000045a000 memsz=0x006f18 pages=7
+LOAD=97 stack=16 DDENV=1 demand=114 band=3888..4003 capacity=115; PASS
+/dev/stdin: Linux kernel x86 boot executable bzImage, version 7.1.13 (buildroot@buildroot) #1 SMP PREEMPT_DYNAMIC Fri Sep  4 15:16:40 UTC 2026, RO-rootFS, swap_dev 0XD, Normal VGA

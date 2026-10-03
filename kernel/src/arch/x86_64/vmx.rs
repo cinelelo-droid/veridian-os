@@ -2593,25 +2593,48 @@ pub(crate) fn configure_vmcs_guest_state(
         // Bit 1 is the architecturally reserved 1 — the reset value.
         vmwrite_checked(VMCS_GUEST_RFLAGS, 0x2, "guest_rflags")?;
 
-        vmwrite_checked(VMCS_GUEST_DR7, 0x400, "guest_dr7")?;
-        vmwrite_checked(VMCS_GUEST_SYSENTER_CS, 0, "guest_sysenter_cs")?;
-        vmwrite_checked(VMCS_GUEST_SYSENTER_ESP, 0, "guest_sysenter_esp")?;
-        vmwrite_checked(VMCS_GUEST_SYSENTER_EIP, 0, "guest_sysenter_eip")?;
-        // IA32_PAT power-on default (SDM's reset value).
-        vmwrite_checked(VMCS_GUEST_PAT, 0x0007_0406_0007_0406, "guest_pat")?;
+        vmwrite_checked(VMCS_GUEST_DR7, sregs.evolved.dr7, "guest_dr7")?;
+        vmwrite_checked(
+            VMCS_GUEST_SYSENTER_CS,
+            sregs.evolved.sysenter_cs,
+            "guest_sysenter_cs",
+        )?;
+        vmwrite_checked(
+            VMCS_GUEST_SYSENTER_ESP,
+            sregs.evolved.sysenter_esp,
+            "guest_sysenter_esp",
+        )?;
+        vmwrite_checked(
+            VMCS_GUEST_SYSENTER_EIP,
+            sregs.evolved.sysenter_eip,
+            "guest_sysenter_eip",
+        )?;
+        vmwrite_checked(VMCS_GUEST_PAT, sregs.evolved.pat, "guest_pat")?;
         // EFER lands via the door image (`SREG_VMCS_FIELDS` — authored
         // at the door, real-mode 0 at create).
-        vmwrite_checked(VMCS_GUEST_DEBUGCTL, 0, "guest_debugctl")?;
+        vmwrite_checked(
+            VMCS_GUEST_DEBUGCTL,
+            sregs.evolved.debugctl,
+            "guest_debugctl",
+        )?;
         // SMBASE stays at its zeroed-alloc value: the field is valid
         // only for SMM delivery (the payload never takes one), and
         // nested-VMX hypervisors expose a reduced vmwrite surface
         // where it is a reserved component.
 
-        vmwrite_checked(VMCS_GUEST_ACTIVITY_STATE, 0, "activity_state")?;
-        vmwrite_checked(VMCS_GUEST_INTERRUPTIBILITY, 0, "interruptibility")?;
+        vmwrite_checked(
+            VMCS_GUEST_ACTIVITY_STATE,
+            sregs.evolved.activity,
+            "activity_state",
+        )?;
+        vmwrite_checked(
+            VMCS_GUEST_INTERRUPTIBILITY,
+            sregs.evolved.interruptibility,
+            "interruptibility",
+        )?;
         vmwrite_checked(
             VMCS_GUEST_PENDING_DEBUG_EXCEPTIONS,
-            0,
+            sregs.evolved.pending_debug,
             "pending_debug_exceptions",
         )?;
         vmwrite_checked(VMCS_GUEST_VMCS_LINK_POINTER, !0u64, "vmcs_link_pointer")?;
@@ -2677,6 +2700,20 @@ pub(crate) fn sync_sregs_from_vmcs(
         let value = unsafe { vmread(*field)? };
         sregs.sync(idx, value);
     }
+    // SAFETY: callee contract -- executing in VMX operation with a current VMCS.
+    sregs.evolved = unsafe {
+        crate::vm::VmxGuestState {
+            interruptibility: vmread(VMCS_GUEST_INTERRUPTIBILITY)?,
+            activity: vmread(VMCS_GUEST_ACTIVITY_STATE)?,
+            pending_debug: vmread(VMCS_GUEST_PENDING_DEBUG_EXCEPTIONS)?,
+            dr7: vmread(VMCS_GUEST_DR7)?,
+            sysenter_cs: vmread(VMCS_GUEST_SYSENTER_CS)?,
+            sysenter_esp: vmread(VMCS_GUEST_SYSENTER_ESP)?,
+            sysenter_eip: vmread(VMCS_GUEST_SYSENTER_EIP)?,
+            pat: vmread(VMCS_GUEST_PAT)?,
+            debugctl: vmread(VMCS_GUEST_DEBUGCTL)?,
+        }
+    };
     Ok(())
 }
 

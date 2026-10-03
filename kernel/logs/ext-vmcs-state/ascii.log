@@ -1,0 +1,2 @@
+US-ASCII all new evidence/source/doc/sidecar and authored diff lines: PASS
+git diff --check: PASS

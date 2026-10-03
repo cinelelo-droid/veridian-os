@@ -1033,11 +1033,6 @@ pub(crate) fn vcpu_run(
         return Err(VmmError::ProbeFailed("vmx entry failed"));
     }
     vmx::mark_vmcs_launched();
-    // A-30-1 (row 72): fold the effective entered state back into the
-    // door image so a `Parked` read observes what the VMCS carried.
-    vmx::sync_sregs_from_vmcs(&mut vmcs.sregs)
-        .map_err(|e| vmx_err_to_vmm(e, "vmcs sregs sync failed"))?;
-
     // Peek — never consume: the same stash carries the fresh exit's
     // frame into the NEXT `vmresume` (each new exit overwrites it, so
     // this record is always the exit just completed).
@@ -1234,6 +1229,9 @@ pub(crate) fn vcpu_run(
         vmx::emulate_cr4_write(value)
             .map_err(|e| vmx_err_to_vmm(e, "cr4 write emulate failed"))?;
     }
+
+    vmx::sync_sregs_from_vmcs(&mut vmcs.sregs)
+        .map_err(|e| vmx_err_to_vmm(e, "vmcs sregs sync failed"))?;
 
     // W7: mov-from-CR reads always exit — serve the read shadow so the
     // guest sees its authored value, not the fixed0-forced effective.

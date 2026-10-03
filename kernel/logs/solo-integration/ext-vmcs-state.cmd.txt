@@ -1,0 +1,69 @@
+LANE ext-vmcs-state
+TIMESTAMP 2026-10-03T12:51:44Z (initial gate/evidence census; final commit follows)
+RUNNER Devin / Linux 6.8.0-1061-aws / nested VMX-KVM / host SMP 1
+BASE origin/wave1/integration @ be50377a1d1b3eb95eabc96b0612f7223ebc6830
+BRANCH feat/ext-vmcs-state
+COMMITS ext-vmcs-state: restore evolved VMCS state after emulation;
+        ext-vmcs-state: finalize paired-suite attribution and gate evidence
+SCOPE kernel/src/{vm.rs,arch/x86_64/vmx.rs,arch/x86_64/vmxrun.rs};
+      new extractor, register bank/lifecycle replay, evidence/docs;
+      sorted MODS/ROWS admits, END module, one TRACK-U END row, gitignore.
+NEVER_TOUCHED existing defect pins' assertions; ABI frozen record; docs/ring0;
+              prior lane logs/pins; TRACK-U history rows; shared/libveridian/
+              init/vmm_smoke production; SYS_VM_RESET signature/contract.
+
+FIXES
+  F-SMP-2: nine evolved VMCS fields captured/restored per vCPU; reset defaults.
+  F-SMP-3: relocate the single full capture after CR0/CR4 and PDPTR folds.
+  SVM inspected: VMCB is the parked image; no corresponding re-author defect.
+  WRMSR legality does not mutate EFER; EFER door apply owns its existing fold.
+  RIP advance precedes regs-door sync; no represented post-capture mutation.
+  F-SMP-1 warm selective INIT remains RED; no target ABI introduced.
+
+REPRODUCTION
+  Carrier command exactly as docs/tracku/EXT_VMCS_STATE.md; raw invocation
+  record carrier.log.cmd.txt and sha256 in hashes.txt. Carrier success rc=0.
+  No host-state wedge on this run. AP bound entry-budget, long=1, cpl3=0.
+  Witness: AP exit 10 / w7 image both cr0=0x80050033 efer=0xd01.
+  Neutral cwd /tmp; RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo>:
+    cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml
+      --lib r_ext_vmcs_state -- --nocapture
+    cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml
+      --lib r_ext_smp_ipi -- --nocapture
+    cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib
+  Baseline uses detached worktree be50377a1, neutral cwd /tmp.
+  Live-source generated engine: target/ext-vmcs-state-host/transitions.rs;
+  evidence copy normalized as US-ASCII, executable behavior unchanged.
+  Model bounds/assumptions explicitly documented in EXT_VMCS_STATE.md.
+
+GATES
+  cargo check -p veridian-kernel --target x86_64-unknown-none: PASS.
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+    --features acpi,hypervisor-vmx,hypervisor-svm: PASS (feature-check.log).
+  cargo clippy -p veridian-kernel --no-deps --target x86_64-unknown-none
+    --features acpi,hypervisor-vmx,hypervisor-svm: PASS (kernel-clippy.log).
+  bash tools/check-abi-freeze.sh: see abi-freeze.log, required PASS before push.
+  cargo clippy -p veridian-kernel --target x86_64-unknown-none
+    --features hypervisor-vmx,hypervisor-svm: BASE/HEAD same denied
+    shared/src/sched_gate.rs:21 redundant_comparisons (both logs retained).
+  Pinned rustfmt: new files PASS; production touched functions checked against
+    rustfmt +nightly-2026-09-02 --edition 2021; base formatter drift retained.
+  US-ASCII and git diff --check: recorded in formatting.log / ascii.log.
+  Focused graphs and original subset: focused.log / smp-pins.log / graph.log.
+  Paired full suites: base-host.log / head-host.log; sorted FAILED lists;
+    every added/healed failure classified in paired-delta.txt.
+
+EXPECTED-RED
+  Original warm-INIT defect remains RED (F-SMP-1).
+  Prior ext-smp-ipi END-placement literal superseded by this lane's END.
+  Carry all base failures except corrected F-SMP-2/F-SMP-3 and explicitly
+  classified source-shape successors; preserve old assertions byte-for-byte.
+  Committed HEAD compared with committed base; exact changed names and causes
+  in paired-delta.txt (no blanket classification from totals).
+
+DELIVERABLES
+  kernel/src fix; r_ext_vmcs_state.rs; EXT_VMCS_STATE.md;
+  kernel/logs/ext-vmcs-state/{register-bank,register-roundtrip,lifecycle}.rs;
+  extracted transitions.rs + graph/carrier/gate/suite evidence + hashes;
+  .gitignore negation; lib.rs x3 admissions; TRACK-U +1 END row; this sidecar.
+  PR base wave1/integration.
