@@ -12046,6 +12046,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w22_blk_persist", /* Re-aim (rev-w22-blk-persist): review pin mod admitted sorted */
         "r_rev_w22_second_boot_bound", /* Re-aim (rev-w22-second-boot-bound): review pin mod admitted sorted */
         "r_rev_w22_virtio_console", /* Re-aim (rev-w22-virtio-console): review pin mod admitted sorted */
+        "r_rev_w23_second_pass", /* Re-aim (rev-w23-second-pass): review pin mod admitted sorted */
 
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
         "r_s1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -13100,6 +13101,7 @@ pub fn successor_admits(label: &str) -> bool {
 
         "| w22-second-boot-bound-rev |", /* Re-aim (rev-w22-second-boot-bound): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w23-second-pass |", /* Re-aim (w23-second-pass): this lane's ledger row admitted sorted */
+        "| w23-second-pass-rev |", /* Re-aim (rev-w23-second-pass): review ledger row admitted sorted (pair-adjacent to the impl row) */
 
         "| w3-sharedframe-2mib |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         /* Re-aim (w3-sharedframe-2mib): lane ledger row admitted sorted */
@@ -19831,4 +19833,32 @@ pub mod r_audit_merge24;
 // successor_admits hatch. /* Re-aim (w23-second-pass):
 // this lane's END decl */
 pub mod r_w23_second_pass;
+
+// `r_rev_w23_second_pass` -- lane rev-w23-second-pass: the
+// hostile independent review of w23-second-pass (merged
+// c4f32a103). Verdict REVISE -- 0c/0M/1m/3n. Green re-derivations:
+// the gdt64 double-apply is arithmetic-forced (gdtr 0x1da6010 =
+// 0x10 + 2*0xed3000 -> rva 0xdd3000 = member page 3539 past the
+// old 2560-page cover; closed by W19SB_SNAP_FRAMES=8 + the parse
+// refuse); the BOOT_TRIPLE door bytes decode verbatim (int3 then
+// mov eax,'k' = BOOT_KBD, reboot.c:659); the before log's
+// same-rip bound + zero w17r lines; the w19_gate_state(vec)==Ok
+// fast-reflect gate + shared cascade; the post-commit chain
+// dlvry-triple -> reset req/commit -> member restored=3540p ->
+// gdtr=0xed3010 -> second banner -> parked nr=169 sys_reboot
+// frame -> w15 post-userspace bound; the pushed retfq frame's
+// true decode ([rsp]=0x100266 == the lea result, cs=0x10). m-1:
+// the "residual anomaly" 0x102066 is a `print_hex` `%x`-misread
+// phantom -- the census bytes decode uniquely to 0x100266, no
+// stale qword exists. n-2: "Inject(3)" mislabels the reported
+// vec (census v=0xd). n-3: `w19sb staged head= ltrsite=` prints
+// unconditionally-empty fields (member-page-0 refuse). n-4:
+// W19Gate::Ok defers gate TYPE/DPL undocumented. defect_* pins
+// assert the corrected states expected-red until corr. Review
+// doc docs/reviews/REVIEW-W23-SECOND-PASS.md; sidecar
+// kernel/logs/solo-integration/rev-w23-second-pass.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w23-second-pass):
+// this lane's END decl */
+pub mod r_rev_w23_second_pass;
 

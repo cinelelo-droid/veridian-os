@@ -473,6 +473,10 @@ kernel/logs/w13-virtio-rng/**/target/
 # re-derived needle slices, elf-compare, and suite-diff).
 !kernel/logs/rev-w22-virtio-console/**/*.log
 
+# rev-w23-second-pass lane evidence dir (the review's
+# re-derived needle slices for the SOUND verdict).
+!kernel/logs/rev-w23-second-pass/**/*.log
+
 
 # corr-w22-second-boot-bound lane evidence dir (mechanism corr
 # bounded to vmm_smoke + record/narration corrections; no

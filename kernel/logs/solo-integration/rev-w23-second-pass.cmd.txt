@@ -1,0 +1,141 @@
+LANE:     rev-w23-second-pass
+TIMESTAMP: 2026-10-03T16Z
+RUNNER:   read-only hostile review -- no carrier re-run
+        (canonical artifacts re-derived in place):
+        kernel/logs/w23-second-pass/carrier-release.
+        host-smp1-m768.log sha256
+        c28b17456ba25291dc6d241c4e7273f71e3356370433a48c96ee13636e2d911b
+        -- 163,433 lines -- verified against the committed
+        .cmd.txt's iter1_log_sha256; and
+        kernel/logs/w23-second-pass/carrier-release.
+        host-smp1-m768.before.log sha256
+        7f091dd41139c801247f88276ed4534dd9ef3703b0412dc404ec874a5fadd3e2
+        -- 142,994 lines -- verified against the impl
+        sidecar's pinned digest.
+        Upstream member source re-read from the in-flight
+        rebuild tree (buildroot-2026.08 linux-7.1.13:
+        head_64.S, vmlinux.lds.S, reboot.c, reboot.h).
+BASE:     origin/wave1-integration c4f32a103 (the merge under
+        review -- impl already landed; reviewed in place)
+BRANCH:   rev/w23-second-pass (off origin/wave1/integration)
+PR-TITLE: rev-w23-second-pass: hostile review -- REVISE
+        0c/0M/1m/3n (phantom pushed-rip value, Inject(3)
+        vec mislabel, dead staged census, gate-Ok type
+        deferral)
+COMMITS:  (see git log rev/w23-second-pass)
+VERDICT:  REVISE -- 0c/0M/1m/3n. Every load-bearing
+        mechanism claim re-derives: the gdt64 double-apply
+        is arithmetic-forced (observed gdtr 0x1da6010 =
+        0x10 + 2*0xed3000 -> rva(gdt64)=0xdd3000 = member
+        page 3539 > old 2560-page cover; closed by
+        W19SB_SNAP_FRAMES=8 + parse refuse page_count >
+        4096 - first_slot; boot-2 gdtr=0xed3010/0x2f
+        byte-identical to boot-1's); the BOOT_TRIPLE door
+        is verbatim upstream code (reboot.c:659-661
+        idt_invalidate + int3) AND live bytes (insn=0xcc
+        0xb8 0x6b = int3; mov eax,'k' = reboot_type =
+        BOOT_KBD, BOOT_KBD='k'=0x6b reboot.h:30); before
+        log carries reboot + same-rip reason-0 exits +
+        idt=0x0+0x0 + vectors_present=0 + ZERO w17r lines;
+        fix's w19_gate_state(vec)==Ok fast-reflect gate +
+        shared cascade verbatim (BeyondLimit->13
+        Unmapped->14 NotPresent->11 -> gate8 -> Triple;
+        BoundDoor requires vec_gate Ok) matching silicon;
+        post-commit chain verbatim (v=0xd -> triple ->
+        req/commit @exits=20611 -> member restored=3540p
+        -> gdtr 0xed3010 -> second banner -> parked nr=169
+        fee1dead/28121969 frame -> w15 post-userspace
+        bound 8192 exits @0x49d890 -> irq-0.48 storm ->
+        stage=console teardown); gate_size classes
+        16/8/4B + limit/walk/present correct for all
+        vectors; the pushed retfq frame decodes UNIQUELY
+        to [0x100266, cs=0x10] -- exactly correct. impl
+        pins 5/5 green at tip; abi-freeze PASS; zero
+        marker leaks / dup decls / unstated scope.
+        never_touched: kernel/src/, shared/, vmm_smoke/,
+        init/, tools/, impl lane files, sibling pins.
+
+FINDINGS (charged)
+ - F-W23SP-REV-1 (m): the "residual anomaly" is a fabricated
+   byte value. print_hex emits `0x%x` unpadded per byte
+   (main.rs:186), so the committed census line
+   `stk@0x3a0eff0>0x3a0eff0=0x660x20x100x0...` (identical in
+   all 14 emissions) decodes UNIQUELY to bytes
+   `66 02 10 00 00 00 00 00` -> pushed rip = 0x100266, the
+   lea result verbatim (rax=0x100266 censused), and cs cell
+   0x10 = __KERNEL_CS. The pushed frame is exactly correct;
+   no stale qword exists; `0x102066` appears in no committed
+   log -- it is a `0x2`+`0x10`-as-`0x20`+`0x10` misread,
+   propagated from the w22 doc's `[0x102066, cs=0x1]` and
+   dressed with a provenance story ("a stale stack qword
+   the model did not write"). Committed in lane doc :8+:44,
+   TRACK-U row, impl sidecar, impl pin comments.
+   Evidence-fabrication class (same as F-W22SBB-REV-1 /
+   F-W22BP-REV-2). Bonus: the guest's pushed frame being
+   exactly right makes the w22-era divergent-pass evidence
+   cleaner than either doc states.
+ - F-W23SP-REV-2 (n): "returned Inject(3) forever" mislabels
+   the reflected vector -- the LMA arm reflects the REPORTED
+   stage vec, and the lane's own census prints `dlvry v=0xd
+   -> triple` (the bitmap-caught event reaching the arm is
+   the escalated #GP). Mechanism claim verbatim-true; the
+   vec label contradicts the lane's own needle in impl doc,
+   TRACK-U row, impl pin comment, and sidecar.
+ - F-W23SP-REV-3 (n): `w19sb staged head= ltrsite=` prints
+   two unconditionally-empty fields (:122535) -- both reads
+   land on member page 0 which w19sb_gread refuses by
+   design, so under this member layout the line can never
+   carry bytes and reads as a null probe, not a refused one.
+ - F-W23SP-REV-4 (n): W19Gate::Ok certifies limit +
+   reachability + present only -- gate TYPE and DPL are
+   unchecked at both callsites including the new LMA gate.
+   Convergent under the armed bitmap (a wrongly-Ok'd gate
+   re-faults in-guest and the cascade re-runs) but
+   undocumented.
+
+EXPECTED-RED (classified, not chased)
+ - This lane's own adds (+1 TRACK-U row, lib.rs x3 admits,
+   +1 gitignore negation, +1 pin mod, REVIEW doc + evidence
+   log + sidecar): the usual census-literal / row-count /
+   successor-admits drift class, integrator-owned.
+ - defect_* pins x4 are expected-red BY DESIGN: they assert
+   the corrected states of F-W23SP-REV-1..4 and stay red
+   until a corr lane heals the impl lane files.
+ - Standing head-relative recount reds (kernel/src byte
+   census family + sibling reviewed-lane purity pins +
+   audit-merge row census + loader/lib.rs literal recounts)
+   remain red at this tip -- same pins, same sanctioned
+   class; this lane adds bytes but those pins are already
+   red and stay red (never healed, never double-counted).
+
+GATES (at reviewed tip, base = c4f32a103)
+ - suite subsets: `cd /tmp && RUST_MIN_STACK=16777216
+   R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path
+   <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+   r_w23_second_pass` -> 5/5 green; same harness
+   `r_rev_w23_second_pass` -> 7 green + 4 defect_* FAILED
+   by design.
+ - full serial suite (paired base-vs-head FAILED-name diff,
+   post-commit): head reds minus base reds = the 4 defect_*
+   pins only (see tail below for the verbatim counts).
+ - bash tools/check-abi-freeze.sh -> PASS.
+ - cargo check -p vmm_smoke --target x86_64-unknown-none ->
+   clean (read-only scope; no vmm_smoke bytes authored).
+ - rustfmt --edition 2021 --check (own files); US-ASCII on
+   authored lines.
+
+DELIVERABLES
+ - docs/reviews/REVIEW-W23-SECOND-PASS.md
+ - kernel/logs/rev-w23-second-pass/evidence-slices.log
+ - kernel/tests/r01a-host/src/r_rev_w23_second_pass.rs
+   (x11: 7 green re-derivation pins incl. bookkeeping +
+   4 defect_* expected-red pins)
+ - lib.rs x3 (sorted MODS insert after
+   `r_rev_w22_virtio_console` + sorted ROWS insert
+   pair-adjacent after `| w23-second-pass |` + END decl
+   append)
+ - TRACK-U-NATIVE-USERLAND.md +1 END row
+   `| w23-second-pass-rev |`
+ - .gitignore negation
+   `!kernel/logs/rev-w23-second-pass/**/*.log`
+ - this sidecar
