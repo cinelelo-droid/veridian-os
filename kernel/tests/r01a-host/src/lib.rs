@@ -12011,6 +12011,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w18_starve_bound", /* Re-aim (rev-w18-starve-bound): review pin mod admitted sorted */
         "r_rev_w17_userspace_bind", /* Re-aim (rev-w17-userspace-bind): review pin mod admitted sorted */
         "r_rev_w18_syscall_census", /* Re-aim (rev-w18-syscall-census): review pin mod admitted sorted */
+        "r_rev_w19_rng_bind", /* Re-aim (rev-w19-rng-bind): review pin mod admitted sorted */
         "r_rev_w19_vm_reset_op", /* Re-aim (rev-w19-vm-reset-op): review pin mod admitted sorted */
         "r_rev_w19_reset_trampoline", /* Re-aim (rev-w19-reset-trampoline): review pin mod admitted sorted */
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
@@ -12988,6 +12989,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w19-second-boot |", /* Re-aim (w19-second-boot): this lane's ledger row admitted sorted */
         "| w17-userspace-bind |", /* Re-aim (w17-userspace-bind): this lane's ledger row admitted sorted */
         "| w19-rng-bind |", /* Re-aim (w19-rng-bind): this lane's ledger row admitted sorted */
+        "| w19-rng-bind-rev |", /* Re-aim (rev-w19-rng-bind): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w19-vm-reset-op |", /* Re-aim (w19-vm-reset-op): this lane's ledger row admitted sorted */
         "| w19-vm-reset-op-rev |", /* Re-aim (rev-w19-vm-reset-op): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w19-net-traffic |", /* Re-aim (w19-net-traffic): this lane's ledger row admitted sorted */
@@ -18779,3 +18781,4 @@ pub mod r_w19_net_traffic;
 // (w19-second-boot): this lane's END decl */
 pub mod r_w19_second_boot;
 pub mod r_w19_rng_bind; /* Re-aim (w19-rng-bind): this lane's END decl */
+pub mod r_rev_w19_rng_bind; /* Re-aim (rev-w19-rng-bind): this lane's END decl */

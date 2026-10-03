@@ -1,0 +1,88 @@
+# rev-w19-rng-bind verbatim evidence slices (line numbers = committed logs)
+# source A: kernel/logs/w19-rng-bind/carrier-release.host-smp1-m768.log (301327 lines, sha256 3c198836ffa5a13080092efdf173570a775ef59809922bc99a42699f958a0a7b)
+== A: model census print + cfg reads ==
+[vmm_smoke] w13 virtio-rng present: pci 00:04.0 id 0x1044
+[vmm_smoke] w17 rng cfg rd off=0 n=4 v=0x10441af4
+[vmm_smoke] w17 rng cfg rd off=2 n=2 v=0x1044
+[vmm_smoke] w17 rng cfg rd off=0 n=4 v=0x10441af4
+== A: e820 guest map (w17r RSV splits present) ==
+[guest] [rngprobe] dmesg: [    0.000000] BIOS-e820: [mem 0x0000000000000000-0x00000000000effff]  System RAM
+[guest] [rngprobe] dmesg: [    0.000000] BIOS-e820: [mem 0x00000000000f0000-0x0000000000ed3fff]  device reserved
+[guest] [rngprobe] dmesg: [    0.000000] BIOS-e820: [mem 0x0000000000ed4000-0x000000000fdfffff]  System RAM
+[guest] [rngprobe] dmesg: [    0.000000] BIOS-e820: [mem 0x000000000fe00000-0x000000000fffffff]  device reserved
+== A: new _CRS window accepted + BAR enumerate/assign ==
+[guest] [rngprobe] dmesg: [    9.413654] pci_bus 0000:00: root bus resource [mem 0x40000000-0xefffffff window]
+[guest] [rngprobe] dmesg: [    9.413654] pci 0000:00:02.0: BAR 0 [io  0x0000-0x00ff]
+[guest] [rngprobe] dmesg: [    9.413654] pci 0000:00:02.0: BAR 1 [mem 0x00000000-0x00000fff 64bit]
+[guest] [rngprobe] dmesg: [    9.413654] pci 0000:00:02.0: BAR 3 [mem 0x00000000-0x00000fff]
+[guest] [rngprobe] dmesg: [    9.413654] pci 0000:00:03.0: BAR 0 [io  0x0000-0x00ff]
+[guest] [rngprobe] dmesg: [    9.413654] pci 0000:00:03.0: BAR 1 [mem 0x00000000-0x00001fff 64bit]
+[guest] [rngprobe] dmesg: [    9.413654] pci 0000:00:03.0: BAR 3 [mem 0x00000000-0x00000fff]
+[guest] [rngprobe] dmesg: [    9.413654] pci 0000:00:04.0: BAR 0 [io  0x0000-0x00ff]
+[guest] [rngprobe] dmesg: [    9.413654] pci 0000:00:04.0: BAR 1 [mem 0x00000000-0x00000fff 64bit]
+[guest] [rngprobe] dmesg: [    9.413654] pci 0000:00:04.0: BAR 3 [mem 0x00000000-0x00000fff]
+[guest] [rngprobe] dmesg: [    9.413654] pci 0000:00:03.0: BAR 1 [mem 0x40000000-0x40001fff 64bit]: assigned
+[guest] [rngprobe] dmesg: [    9.413654] pci 0000:00:02.0: BAR 1 [mem 0x40002000-0x40002fff 64bit]: assigned
+[guest] [rngprobe] dmesg: [    9.413654] pci 0000:00:02.0: BAR 3 [mem 0x40003000-0x40003fff]: assigned
+[guest] [rngprobe] dmesg: [    9.413654] pci 0000:00:03.0: BAR 3 [mem 0x40004000-0x40004fff]: assigned
+[guest] [rngprobe] dmesg: [    9.413654] pci 0000:00:04.0: BAR 1 [mem 0x40005000-0x40005fff 64bit]: assigned
+[guest] [rngprobe] dmesg: [    9.413654] pci 0000:00:04.0: BAR 3 [mem 0x40006000-0x40006fff]: assigned
+[guest] [rngprobe] dmesg: [    9.413654] pci 0000:00:02.0: BAR 0 [io  0x1000-0x10ff]: assigned
+[guest] [rngprobe] dmesg: [    9.413654] pci 0000:00:03.0: BAR 0 [io  0x1400-0x14ff]: assigned
+[guest] [rngprobe] dmesg: [    9.413654] pci 0000:00:04.0: BAR 0 [io  0x1800-0x18ff]: assigned
+== A: model-side bar3 commits (inside new window) ==
+[vmm_smoke] w11 bar3 committed gpa=0x40003000 (internal=0x10000000)
+[vmm_smoke] w12 bar3 committed gpa=0x40004000 (internal=0x10001000)
+[vmm_smoke] w13 bar3 committed gpa=0x40006000 (internal=0x10002000)
+[vmm_smoke] w13 notify page gmem gpa=0x40005000
+[vmm_smoke] w11 notify page gmem gpa=0x40002000
+== A: rngprobe gated probe chain (verbatim) ==
+[guest] [    0.000000] Command line: console=ttyS0,115200 earlycon=uart,io,0x3f8,115200 nokaslr rdinit=/init rodata=off pfprobe loglevel=3 nohz=off rngprobe
+[guest] ?vveridian-ldd guest: w19 rngprobe begin
+[guest] [rngprobe] wait=0
+[guest] [rngprobe] pci 00:04.0 vendor=0x1af4 device=0x1044 driver=virtio-pci
+[guest] [rngprobe] virtio virtio2 id=0x0004 status=0x0000000f driver=virtio_rng
+[guest] [rngprobe] hwrng avail=virtio_rng.0 none cur=virtio_rng.0 name=
+[guest] [rngprobe] dd rc=64 bytes=64 hex=c78ba3cd9abd352b1093f67b0f0acb6de5f77ee71b8a4ba32717f7380e5898b7421c067b8dba0f26f6d3aeb85a81e165add8af4eb2c58c46e157c8e099b9290d
+== A: requestq drains x4 + irq injects (dec/msi pairing) ==
+[vmm_smoke] w14 irq inject addr=0xfee00000 data=0x21
+[vmm_smoke] w13 rng head=0 descs=1 bytes=64
+[vmm_smoke] w14 irq inject addr=0xfee00000 data=0x21
+[vmm_smoke] w13 rng head=0 descs=1 bytes=64
+[vmm_smoke] w14 irq inject addr=0xfee00000 data=0x22
+[vmm_smoke] w14 irq inject addr=0xfee00000 data=0x21
+[vmm_smoke] w13 rng head=0 descs=1 bytes=64
+[vmm_smoke] w14 irq inject addr=0xfee00000 data=0x21
+[vmm_smoke] w13 rng head=0 descs=1 bytes=64
+== A: virtio_net residual -12 ==
+[guest] [rngprobe] dmesg: [   37.217238] virtio-pci 0000:00:03.0: bad notification offset 1 (x 4096) for queue 1 > 4
+[guest] [rngprobe] dmesg: [   39.254773] virtio-pci 0000:00:03.0: bad notification offset 1 (x 4096) for queue 1 > 4
+[guest] [rngprobe] dmesg: [   41.225337] virtio-pci 0000:00:03.0: bad notification offset 1 (x 4096) for queue 1 > 4
+[guest] [rngprobe] dmesg: [   41.593399] virtio_net virtio1: probe with driver virtio_net failed with error -12
+== A: final census ==
+[vmm_smoke] w13 done: rng_present=1 rng_fills=4 rng_bytes=256 rng_needs_reset=0 rng_notify=1 req=4
+[vmm_smoke] w14 rng done: cfg=192,28 bar=6,10 capwr=2 en=1 fm=0 vec=0x0,0x1,0xffff vprog=2 tblwr=10 tblrd=4 pba=0 dec=4,0,0,0 msi=4,0,0,0,0,0
+[vmm_smoke] w14 done: msi_delivered=5 msi_seen=5 latched=5 nonapic=0 remote=0 undec=0 illegal=0 parked=0
+[vmm_smoke] w17 rng done: cfg=192,28 io=18,34 dfeat=12 acc=4 st=13 dok=1 fok=2 qpgm=19 qen=1 vecw=4 isr=0 dcfg=0 bell=1
+# source B: kernel/logs/w17-userspace-bind/carrier-release.host-smp1-m768.log (acb2fecc9 era)
+== B: e820 had NO payload RSV splits (RAM continuous to 0xfffffff) ==
+[guest] [    0.000000] BIOS-e820: [mem 0x0000000000000000-0x00000000000effff]  System RAM
+[guest] [    0.000000] BIOS-e820: [mem 0x00000000000f0000-0x00000000000fffff]  device reserved
+[guest] [    0.000000] BIOS-e820: [mem 0x0000000000100000-0x000000000fffffff]  System RAM
+== B: same _CRS conflict era -- BAR3s committed at 0x1000x000 via e820-fallback ==
+[vmm_smoke] w11 bar3 committed gpa=0x10003000 (internal=0x10000000)
+[vmm_smoke] w12 bar3 committed gpa=0x10004000 (internal=0x10001000)
+[vmm_smoke] w13 bar3 committed gpa=0x10006000 (internal=0x10002000)
+== B: rng enumerated, driver absent (CONFIG_HW_RANDOM_VIRTIO is not set era) ==
+[vmm_smoke] w17 rng done: cfg=200,23 io=0,0 dfeat=0 acc=0 st=0 dok=0 fok=0 qpgm=0 qen=0 vecw=0 isr=0 dcfg=0 bell=0
+[vmm_smoke] w14 rng done: cfg=200,23 bar=6,10 capwr=0 en=0 fm=0 vec=0xffff,0xffff,0xffff vprog=0 tblwr=0 tblrd=0 pba=0 dec=0,0,0,0 msi=0,0,0,0,0,0
+[vmm_smoke] w17 rng done: cfg=200,23 io=0,0 dfeat=0 acc=0 st=0 dok=0 fok=0 qpgm=0 qen=0 vecw=0 isr=0 dcfg=0 bell=0
+# source C: kernel/logs/w19-net-traffic/carrier-release.host-smp1-m768.log (wedge era)
+== C: wedge-era e820 = same RSV shape ==
+[guest] [    0.000000] BIOS-e820: [mem 0x0000000000000000-0x00000000000effff]  System RAM
+[guest] [    0.000000] BIOS-e820: [mem 0x00000000000f0000-0x0000000000ed2fff]  device reserved
+[guest] [    0.000000] BIOS-e820: [mem 0x0000000000ed3000-0x000000000fdfffff]  System RAM
+[guest] [    0.000000] BIOS-e820: [mem 0x000000000fe00000-0x000000000fffffff]  device reserved
+== C: wedge census -- io=0,0 on both fns, b1=0x0 never assigned ==
+[vmm_smoke] w15net done: cfg=172,18 io=0,0 dfeat=0 acc=0 st=0 dok=0 fok=0 qpgm=0 qen=0 vecw=0 isr=0 dcfg=0 qsel=0 qsz=0 noff=0 qnd=0 rst=0 npf=0 atx=0 arx=0 dsc=0 etx=0 erx=0 txk=0 rxk=0 rxp=0 txc=0 txb=0 arm=0 rxf=0 rxb=0 used=0 irq=0 held=0 msd=0 serr=0 scq=0 b0=0x1400 b1=0x0 cmd=0x1 nrst=0
+[vmm_smoke] w17 blk done: cfg=173,18 io=0,0 dfeat=0 acc=0 st=0 dok=0 fok=0 qpgm=0 qen=0 vecw=0 isr=0 dcfg=0 bell=0
