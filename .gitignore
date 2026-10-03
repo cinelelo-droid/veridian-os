@@ -510,3 +510,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # review's re-derived needle slices + source audit +
 # suite-diff).
 !kernel/logs/rev-w23-tcp-handshake/**/*.log
+
+# w24-virtio-rng lane evidence dir (the committed carrier log
+# records the entropy datapath verbatim -- the rngprobe bind
+# chain, the requestq drains with per-fill fingerprints, the
+# guest's /dev/hwrng hex, and the MSI-X completion).
+!kernel/logs/w24-virtio-rng/**/*.log

@@ -12263,6 +12263,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w23_irq_storm", /* Re-aim (w23-irq-storm): this lane's pin mod admitted sorted */
         "r_w23_second_pass", /* Re-aim (w23-second-pass): this lane's pin mod admitted sorted */
         "r_w23_tcp_handshake", /* Re-aim (w23-tcp-handshake): this lane's pin mod admitted sorted */
+        "r_w24_virtio_rng", /* Re-aim (w24-virtio-rng): this lane's pin mod admitted sorted */
 
         "r_w2_choreo_pool_headroom", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         /* Re-aim (w2-choreo-pool-headroom): lane pin mod admitted sorted */
@@ -13120,6 +13121,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w23-second-pass-rev |", /* Re-aim (rev-w23-second-pass): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w23-tcp-handshake |", /* Re-aim (w23-tcp-handshake): this lane's ledger row admitted sorted */
         "| w23-tcp-handshake-rev |", /* Re-aim (rev-w23-tcp-handshake): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w24-virtio-rng |", /* Re-aim (w24-virtio-rng): this lane's ledger row admitted sorted */
 
         "| w3-sharedframe-2mib |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         /* Re-aim (w3-sharedframe-2mib): lane ledger row admitted sorted */
@@ -20050,3 +20052,25 @@ pub mod r_corr_w23_tcp_handshake;
 // successor_admits hatch. /* Re-aim (audit-merge-25):
 // this lane's END decl */
 pub mod r_audit_merge25;
+
+// `r_w24_virtio_rng` -- lane w24-virtio-rng: the guest's first
+// real virtio_rng entropy read end-to-end on the shipped
+// initramfs userspace as-is -- the `rngprobe` cmdline gate
+// re-armed at the cmdline tail (zero userspace bytes), the
+// requestq drains now carrying a per-fill `fp=` fingerprint, and
+// the gated `/dev/hwrng` 64-byte read verified byte-exact against
+// the seeded xorshift64* stream the model emits (deterministic,
+// NON-CRYPTOGRAPHIC -- named verbatim in the ADR/lane doc).
+// Negotiation stages verbatim (reset -> ACK -> DRIVER ->
+// FEATURES_OK -> DRIVER_OK pinned via io census), real ring
+// traffic (`w13 rng head= descs= bytes= fp=`), the MSI-X
+// completion (`w14 irq inject` + `w14 rng done` ledgers), the
+// `w17 rng done` negotiation census, the `w13 done: rng` serve
+// census, and the console+blk regression censuses in the same
+// boot. Doc docs/tracku/W24_VIRTIO_RNG.md; canonical log
+// kernel/logs/w24-virtio-rng/carrier-release.host-smp1-m768.log;
+// sidecar kernel/logs/solo-integration/w24-virtio-rng.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w24-virtio-rng):
+// this lane's END decl */
+pub mod r_w24_virtio_rng;
