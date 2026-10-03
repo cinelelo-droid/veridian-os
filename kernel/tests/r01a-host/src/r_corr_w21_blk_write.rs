@@ -30,21 +30,16 @@ mod tests {
     use crate::source_pins::{anchor_path, read_anchor};
     use crate::successor_admits;
 
-    const CARRIER_LOG: &str =
-        "kernel/logs/w21-blk-write/carrier-release.host-smp1-m768.log";
+    const CARRIER_LOG: &str = "kernel/logs/w21-blk-write/carrier-release.host-smp1-m768.log";
     const IMPL_DOC: &str = "docs/tracku/W21_BLK_WRITE.md";
-    const REVIEW_DOC: &str =
-        "kernel/logs/rev-w21-blk-write/REVIEW-W21-BLK-WRITE.md";
-    const REV_PIN: &str =
-        "kernel/tests/r01a-host/src/r_rev_w21_blk_write.rs";
+    const REVIEW_DOC: &str = "kernel/logs/rev-w21-blk-write/REVIEW-W21-BLK-WRITE.md";
+    const REV_PIN: &str = "kernel/tests/r01a-host/src/r_rev_w21_blk_write.rs";
     const CORR_DOC: &str = "docs/tracku/CORR_W21_BLK_WRITE.md";
-    const SIDECAR: &str =
-        "kernel/logs/solo-integration/corr-w21-blk-write.cmd.txt";
+    const SIDECAR: &str = "kernel/logs/solo-integration/corr-w21-blk-write.cmd.txt";
     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
     const LIB: &str = "kernel/tests/r01a-host/src/lib.rs";
     const GITIGNORE: &str = ".gitignore";
-    const SELF_RS: &str =
-        "kernel/tests/r01a-host/src/r_corr_w21_blk_write.rs";
+    const SELF_RS: &str = "kernel/tests/r01a-host/src/r_corr_w21_blk_write.rs";
     const MARK: &str = "corr (w21-blk-write";
 
     // === F-W21BW-REV-1 (n): roster window+endpoint corrected ===
@@ -174,8 +169,7 @@ mod tests {
             .rfind(|l| l.starts_with("| "))
             .expect("a ledger row");
         assert!(
-            last_row.starts_with("| corr-w21-blk-write |")
-                || successor_admits(last_row),
+            last_row.starts_with("| corr-w21-blk-write |") || successor_admits(last_row),
             "the END row admits this lane"
         );
         assert!(ledger.contains("| corr-w21-blk-write |"));
@@ -186,22 +180,15 @@ mod tests {
             .expect("a pub mod decl")
             .trim();
         assert!(
-            last_mod == "pub mod r_corr_w21_blk_write;"
-                || successor_admits(last_mod),
+            last_mod == "pub mod r_corr_w21_blk_write;" || successor_admits(last_mod),
             "the END decl block carries this pin"
         );
         assert!(
             lib.contains("pub mod r_corr_w21_blk_write;"),
             "corr decl absent"
         );
-        assert!(
-            lib.contains("\"r_corr_w21_blk_write\""),
-            "MODS admit"
-        );
-        assert!(
-            lib.contains("\"| corr-w21-blk-write |\""),
-            "ROWS admit"
-        );
+        assert!(lib.contains("\"r_corr_w21_blk_write\""), "MODS admit");
+        assert!(lib.contains("\"| corr-w21-blk-write |\""), "ROWS admit");
         assert!(anchor_path(CORR_DOC).exists(), "corr doc absent");
         assert!(anchor_path(SIDECAR).exists(), "sidecar absent");
         let corr = read_anchor(CORR_DOC);
@@ -213,8 +200,7 @@ mod tests {
         }
         let gitignore = read_anchor(GITIGNORE);
         assert!(
-            gitignore
-                .contains("!kernel/logs/corr-w21-blk-write/**/*.log"),
+            gitignore.contains("!kernel/logs/corr-w21-blk-write/**/*.log"),
             "gitignore negation missing"
         );
         for path in [SELF_RS, CORR_DOC, REVIEW_DOC, IMPL_DOC] {
