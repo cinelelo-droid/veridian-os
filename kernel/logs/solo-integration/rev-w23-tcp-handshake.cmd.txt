@@ -1,0 +1,131 @@
+TIMESTAMP: 2026-10-03 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-rev-w23-tcp-handshake
+           (lane head branched off origin/wave1-integration tip
+           34071fa66 -- the impl merge itself)
+BASE:      34071fa66 (wave1/integration tip at branch time)
+BRANCH:    rev/w23-tcp-handshake (lane rev-w23-tcp-handshake)
+COMMITS:   x1 (review deliverables only)
+PR:        base wave1/integration
+VERDICT:   REVISE -- 0 critical / 0 major / 2 minor / 1 note.
+           The mechanism re-derives SOUND end to end; the
+           findings are documentation-class plus one surfaced
+           pre-existing census-admit loss.
+
+           Re-derived claims (all VERIFIED):
+           (1) first real TCP session e2e verbatim from the
+           committed carrier (sha256
+           6ee5b4932219e77dab414d2500ab3cde56f1d09653a4d89d6d
+           3b53d9ec981fb8, 320839 lines -- both match the
+           committed .cmd.txt): `w23 tcp syn seg=` :257901
+           bounded-60 hex (eth dst 52:55:0a:00:02:02 src
+           02:76:65:72:69:64, IPv4 10.0.2.15:57434 ->
+           10.0.2.2:7 seq 0x3841ec35, MSS opt) -> `synack
+           seq=0x77230000 ack=0x3841ec36 staged` -> `estab`
+           -> `connect pr=1 err=0` -> `data n=22` + `ack
+           staged` + `reply n=23 staged` -> `send rc=22` ->
+           `recv rc=23` + `rxd=7665...790a` verbatim ->
+           `fin seq=0x3841ec4c` -> `finack staged` ->
+           `w23 tcp closed` -> `shutw/eof/close` marks ->
+           TIME_WAIT row `0F02000A:E05A ... 06` -> `w23
+           done` -> `w19 netinit park`. Seq edges consistent
+           both directions (gISN+1+22=0x3841ec4c;
+           wISN+1+23=0x77230018 finack).
+           (2) synthesized-peer state walk honest:
+           `w23_tcp_cksum` re-derived (RFC 1071 pseudo-header
+           fold==0 accept; verified correct by emulating over
+           all four staged segment shapes at the logged edges)
+           -> ckb silent-drop arm (`tcb`); SYN restage st<=1;
+           completing-ACK `tes`; data `tdt`+`tka`+`trp`; FIN
+           `tfi`/`tfa`/st=3; last_ack pure-ACK `tcl`/st=4;
+           below-edge `tdp` re-ACK/FIN re-offer; RST->listen
+           `trs`; `tux` never answers. No checksum offload
+           (NET_FEATURES = MAC|STATUS only).
+           (3) final `w15net done:` census verbatim:
+           tsy=sya=tes=tdt=tka=trp=tfi=tfa=tcl=1,
+           tux=trs=tcb=tdp=0, dok=1.
+           (4) lib.rs heal claim: 6ab2df637 dropped lib.rs to
+           0 bytes; tip decl set = base 6c39bde8a's + exactly
+           `r_w23_tcp_handshake` (zero pre-existing decls
+           lost); sorted MODS/ROWS; END decl hatch; TRACK-U
+           END row; .gitignore negation; authored bytes
+           US-ASCII; zero kernel/src/shared/init bytes in the
+           impl diff.
+
+           Findings:
+           F-W23TCP-REV-1 (m): "`close()` emits the final ACK"
+           falsified on 4 surfaces (lane doc :22, TRACK-U row,
+           sidecar `close rc=0 -> closed` chain, pin header
+           :35) -- `w23 tcp closed` :262892 lands BEFORE
+           `shutw` :263910 / `eof` :264912 / `close` :265771
+           (marks drain byte-wise via COM1 exits => real-time
+           order); the final ACK is the guest TCP stack's
+           automatic ACK of the peer's FIN (TIME_WAIT :274035),
+           emitted ~1000 mark-lines before close() returns.
+           F-W23TCP-REV-2 (m): `"r_audit_merge24"` +
+           `"| audit-merge-24 |"` census strings absent at tip
+           AND base -- dropped by heal 305b65309, carried
+           through merge 34071fa66;
+           `r_audit_merge24::lane_bookkeeping` red at both
+           (pre-existing, surfaced by this review).
+           F-W23TCP-REV-3 (n): endpoint-blind arms unnamed --
+           SYN in st<=1 re-learns tcp_lport/tcp_gip from ANY
+           served-port SYN (foreign SYN hijacks); RST resets
+           `tcp_st=0` BEFORE the endpoint match (any
+           served-port RST kills the session). Inside the
+           "one tracked connection" bound but unnamed.
+
+SCOPE (review-only lane)
+
+  * docs/reviews/REVIEW-W23-TCP-HANDSHAKE.md -- verdict +
+    per-claim re-derivation + findings.
+  * kernel/logs/rev-w23-tcp-handshake/ -- evidence-slices.log
+    (session-walk slices + F-1 ordering evidence + deviation
+    grep counts + census), source-audit.log (constants,
+    checksum gate, arm order, census print, net-init.c shape,
+    heal audit, production scope), suite-failed-diff.txt
+    (paired base/head FAILED lists, comm).
+  * kernel/tests/r01a-host/src/r_rev_w23_tcp_handshake.rs --
+    12 tests: 9 green re-derivation pins + 3 defect_* pins
+    asserting the FIXED state (expected-red until corr).
+  * lib.rs x3 admits (sorted MODS `"r_rev_w23_tcp_handshake"`
+    after `r_rev_w23_second_pass`; sorted ROWS
+    `| w23-tcp-handshake-rev |` pair-adjacent after
+    `| w23-tcp-handshake |`; END decl after
+    `r_w23_tcp_handshake`), TRACK-U +1 END row,
+    .gitignore +1 negation.
+  * ZERO kernel/src/shared/init/vmm_smoke/tools bytes; ZERO
+    edits to impl pins.
+
+GATES
+
+  * Host suite (both runs from /tmp, RUST_MIN_STACK=16777216):
+      base 34071fa66 detached worktree: 9081 passed / 561
+      failed / 19 ignored
+      HEAD rev/w23-tcp-handshake worktree: 9089 passed / 565
+      failed / 19 ignored
+      comm -23 (healed): none
+      comm -13 (new reds): 4 -- ALL this lane's own pins:
+        CLASS A (expected-red by design, assert FIXED state):
+          defect_m_w23tcp_rev1_close_final_ack_attribution
+          defect_m_w23tcp_rev2_audit_merge24_census_admits
+          defect_n_w23tcp_rev3_endpoint_blind_arms_unnamed
+        CLASS B (born-with-commit self-purity red):
+          rev_lane_bookkeeping (awaited suite-failed-diff.txt
+          + this sidecar)
+      Pre-existing reds confirmed at BOTH: r_audit_merge24::
+      lane_bookkeeping (F-2's surfaced heal loss),
+      defect_am24_2_loader_arm_unreaimed,
+      merge_unions_verified.
+      Filtered rerun r_rev_w23_tcp_handshake: 8 ok + 4 red
+      (3 defect + bookkeeping) -> 9/9 green once committed
+      (threshold fix: base `pub mod r_` decl census is 674).
+  * bash tools/check-abi-freeze.sh -> PASS (bound proof @
+    50da743d9d5f, provenance walk empty, frozen surface
+    identical).
+  * cargo check -p vmm_smoke --target x86_64-unknown-none ->
+    PASS (feature-off; the impl diff added zero cfg gates).
+  * rustfmt own pin file clean (file-scoped `rustfmt
+    +nightly-2026-09-02`; a `cargo fmt -- <file>` slip
+    reformatted the workspace mid-run -- 224 files reverted
+    and both suites re-done on the clean tree); US-ASCII all
+    authored files.

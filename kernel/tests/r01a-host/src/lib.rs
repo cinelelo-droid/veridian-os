@@ -12048,6 +12048,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w22_virtio_console", /* Re-aim (rev-w22-virtio-console): review pin mod admitted sorted */
         "r_rev_w23_irq_storm", /* Re-aim (rev-w23-irq-storm): review pin mod admitted sorted */
         "r_rev_w23_second_pass", /* Re-aim (rev-w23-second-pass): review pin mod admitted sorted */
+        "r_rev_w23_tcp_handshake", /* Re-aim (rev-w23-tcp-handshake): review pin mod admitted sorted */
 
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
         "r_s1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -13108,6 +13109,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w23-second-pass |", /* Re-aim (w23-second-pass): this lane's ledger row admitted sorted */
         "| w23-second-pass-rev |", /* Re-aim (rev-w23-second-pass): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w23-tcp-handshake |", /* Re-aim (w23-tcp-handshake): this lane's ledger row admitted sorted */
+        "| w23-tcp-handshake-rev |", /* Re-aim (rev-w23-tcp-handshake): review ledger row admitted sorted (pair-adjacent to the impl row) */
 
         "| w3-sharedframe-2mib |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         /* Re-aim (w3-sharedframe-2mib): lane ledger row admitted sorted */
@@ -19925,3 +19927,24 @@ pub mod r_rev_w23_irq_storm;
 // successor_admits hatch. /* Re-aim (w23-tcp-handshake):
 // this lane's END decl */
 pub mod r_w23_tcp_handshake;
+
+// `r_rev_w23_tcp_handshake` -- lane rev-w23-tcp-handshake: the
+// hostile independent review of w23-tcp-handshake (impl
+// `f12a298fc`, merged at `34071fa66`). Verdict REVISE --
+// 0c/0M/2m/1n: the guest's first real TCP session re-derives
+// verbatim (SYN -> SYN-ACK 0x77230000 -> estab -> data 22B ->
+// ACK + staged reply -> FIN -> FIN|ACK -> closed -> TIME_WAIT
+// row), the peer's constants/checksum gate/state-walk arms
+// audit honest, the final census matches the log byte-for-byte,
+// the lib.rs decl set is base + w23 exactly, zero kernel/src
+// bytes. Findings: close() final-ACK attribution falsified by
+// the logged order (m); audit-merge-24 MODS/ROWS census admits
+// missing at tip, pre-existing heal loss surfaced (m);
+// endpoint-blind SYN-restage/RST arms unnamed (n). Review doc
+// docs/reviews/REVIEW-W23-TCP-HANDSHAKE.md; evidence
+// kernel/logs/rev-w23-tcp-handshake/; sidecar
+// kernel/logs/solo-integration/rev-w23-tcp-handshake.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w23-tcp-handshake):
+// this lane's END decl */
+pub mod r_rev_w23_tcp_handshake;
