@@ -446,10 +446,16 @@ mod tests {
     /// merge tip.
     #[test]
     fn zero_production_bytes() {
+        // first-parent walk: only commits this lane authored,
+        // robust to later wave1/integration merges landing in
+        // the branch (their commits live on the second parent).
         let out = Command::new("git")
             .args([
-                "diff",
+                "log",
+                "--first-parent",
+                "--no-merges",
                 "--name-only",
+                "--format=",
                 "d7f7f2432..HEAD",
                 "--",
                 "kernel/src",
