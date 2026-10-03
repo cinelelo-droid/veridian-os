@@ -398,3 +398,6 @@ kernel/logs/w13-virtio-rng/**/target/
 # defects on the lane's own docs/census naming, the committed
 # canonical logs stay the runtime evidence).
 !kernel/logs/corr-w20-pdptr-shadow/**/*.log
+# w21-efer-door lane evidence dir (carrier run with the fold
+# refusal, the delivered vector-0xd, and the census tail).
+!kernel/logs/w21-efer-door/**/*.log
