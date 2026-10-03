@@ -511,6 +511,23 @@ kernel/logs/w13-virtio-rng/**/target/
 # suite-diff).
 !kernel/logs/rev-w23-tcp-handshake/**/*.log
 
+# w23-post-userspace lane evidence dir (the committed carrier
+# log records the pre-commit stall: resets=0, gen=0, the w20
+# script frozen at 28/52, and the guest poweroff at exits=17250
+# -- the close is verified by the committed-log decomposition,
+# not a live second boot).
+!kernel/logs/w23-post-userspace/**/*.log
+
+# w24-virtio-rng lane evidence dir (the committed carrier log
+# records the entropy datapath verbatim -- the rngprobe bind
+# chain, the requestq drains with per-fill fingerprints, the
+# guest's /dev/hwrng hex, and the MSI-X completion).
+!kernel/logs/w24-virtio-rng/**/*.log
+
+# rev-w23-post-userspace lane evidence dir (the hostile review's
+# re-derived needle slices + source audit + suite-diff).
+!kernel/logs/rev-w23-post-userspace/**/*.log
+
 # w24-http-fetch lane evidence dir (the committed carrier log
 # records the full HTTP exchange verbatim -- SYN, the staged
 # SYN-ACK, the GET request, headers + staged body + the peer's

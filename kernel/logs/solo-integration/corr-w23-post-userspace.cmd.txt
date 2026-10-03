@@ -1,0 +1,192 @@
+TIMESTAMP: 2026-10-03 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-corr-w23-post-userspace
+           (lane branched off origin/wave1/integration tip
+           355c4607d carrying the rev-w23-post-userspace merge)
+BASE:      wave1/integration @355c4607d (paired worktree
+           /tmp/veridian-base-w23pu, detached)
+BRANCH:    corr/w23-post-userspace (lane corr-w23-post-userspace)
+COMMITS:   (see git log wave1/integration..HEAD)
+PR:        base wave1/integration, title
+           `corr-w23-post-userspace: x6`
+VERDICT:   all six defect pins green via doc/record
+           corrections only -- TRACK-U-NATIVE-USERLAND.md impl
+           row + lib.rs impl END-decl comment + .gitignore lane
+           comment (F-W23PU-REV-1), impl doc + impl sidecar +
+           impl pin header + row + lib.rs comment arithmetic
+           (F-W23PU-REV-2), second-pass doc correction note +
+           row + impl-pin comment (F-W23PU-REV-3), one-run
+           naming (F-W23PU-REV-4), printed census fields
+           (F-W23PU-REV-5), park-poll cycle naming
+           (F-W23PU-REV-6). Zero edits to the review pin file
+           (kernel/tests/r01a-host/src/r_rev_w23_post_userspace.rs)
+           and zero edits to the review doc's findings
+           (append-only corrective addendum); zero kernel/src +
+           shared + init + tools + vmm_smoke bytes. No
+           corrective carrier re-run is owed: all six findings
+           are documentation/record defects against
+           already-committed artifacts -- the committed
+           canonical logs stay the runtime evidence under the
+           frozen pins, and every fix's obligation is
+           re-derived host-side live by the corr pins.
+
+SCOPE:     TRACK-U-NATIVE-USERLAND.md (impl row outcome +
+           test count; w23-second-pass row claim; +1 corr END
+           row) + kernel/tests/r01a-host/src/lib.rs (impl
+           END-decl comment; x3 admits) + .gitignore lane
+           comment + docs/tracku/W23_POST_USERSPACE.md
+           (decomposition, corollary, Evidence, idle-churn) +
+           kernel/logs/solo-integration/w23-post-userspace.cmd.txt
+           (tail arithmetic, stall census, AFTER header) +
+           docs/tracku/W23_SECOND_PASS.md (correction note +
+           two corrected sentences) +
+           kernel/tests/r01a-host/src/r_w23_second_pass.rs
+           (post-commit comment) +
+           docs/reviews/REVIEW-W23-POST-USERSPACE.md
+           (append-only addendum). Lane files: corr pin file
+           kernel/tests/r01a-host/src/r_corr_w23_post_userspace.rs,
+           lib.rs x3 admits (sorted MODS after
+           `r_corr_w23_irq_storm`, sorted ROWS after
+           `| corr-w23-irq-storm |`, END decl),
+           TRACK-U +1 END row `| corr-w23-post-userspace |`,
+           docs/tracku/CORR_W23_POST_USERSPACE.md, this
+           sidecar.
+
+FINDINGS CLOSED:
+  F-W23PU-REV-1 (m) -- the TRACK-U `| w23-post-userspace |`
+    row, the lib.rs `r_w23_post_userspace` END-decl comment,
+    and the .gitignore lane comment all name the committed
+    outcome: the AFTER log records resets=0, gen=0, ONE
+    crossing print (boot-1's @exit=5394), zero bound prints,
+    guest poweroff at exits=17250 -- a pre-commit
+    serial-feed/blk-pacing stall (w20 script frozen at 28/52);
+    the close is verified by the committed-log decomposition +
+    the mechanism pins, not a live second boot. The row's
+    "4 tests" miscount corrected to 5. corr_rev1 re-reads the
+    AFTER log's outcome census live and counts the impl pin
+    file's `#[test]` census.
+  F-W23PU-REV-2 (m) -- the decomposition names the streak's
+    kernel-rip-only currency: 926 boot-1 kernel-rip tail
+    (:120560, :125376] + 7266 boot-2 bring-up kernel-rip exits
+    = 8192 exact (the `w15_kernel_hi` gate clears only at the
+    commit reset, so the 18 post-commit decompressor low-rip
+    exits can neither count nor reset). The "945" re-anchored
+    to the all-exit window [last CPL3 exit, banner] = 926 + 18
+    + 1 boundary CPL3; the flush :121062 -> banner window's
+    real 846 named. The sidecar's impossible 945+7266=8211 >=
+    8192 corrected: the bound prints the w15_post_streak
+    counter verbatim at exactly 926+7266=8192. corr_rev2
+    re-derives the windows and the kernel-rip split from the
+    committed BEFORE log's exit stream.
+  F-W23PU-REV-3 (m) -- docs/tracku/W23_SECOND_PASS.md carries
+    an appended "Correction (corr-w23-post-userspace,
+    F-W23PU-REV-3)" note (its findings history kept): the
+    parked nr=169 frame is boot-1's init in-flight inside
+    sys_reboot (fee1dead/28121969/0x1234567 =
+    LINUX_REBOOT_MAGIC1/2/CMD verbatim,
+    ax=0xffffffffffffffda the -ENOSYS entry_SYSCALL_64 stamp,
+    first sighted @exit=20222 pre-commit) re-printed off the
+    stale w18 slot table; boot-2 produced zero CPL3 exits (one
+    crossing print total, all 9 `w18 new nr=` sightings
+    pre-commit, `stage=console`, user_exits=init_exits=5054
+    all in boot-1's init band). The two falsified sentences
+    corrected in place; the `| w23-second-pass |` TRACK-U row
+    and the r_w23_second_pass.rs comment name the residue.
+    corr_rev3 re-derives the corollary evidence from the
+    committed BEFORE carrier.
+  F-W23PU-REV-4 (n) -- the doc's Evidence bullet + residual
+    paragraph and the sidecar's AFTER header now name the one
+    committed run; "two runs" / "exits=17252" gone. The
+    committed run's sha256 pairs the .cmd.txt
+    iter1_log_sha256 record verbatim (recomputed live in
+    corr_rev4).
+  F-W23PU-REV-5 (n) -- the doc's corollary point names the
+    printed census fields: task-list head `w16 task pid=1
+    comm=swapper/0 st=0x102 oncpu=0` over a kernel-thread-only
+    table, every `w16 task` row oncpu=0, `w15 pid1: not found
+    in task list`, dead pid1 ptregs cs=0x1f0f ip=0x0 usp=0x0.
+    No running-task marker exists in the dump -- every task
+    row re-read live in corr_rev5.
+  F-W23PU-REV-6 (n) -- the idle-churn line names park-poll
+    cycles: the 1266 boot-2 HLT exits sit inside the census's
+    park_polls=2030 and the real `wake_deliveries=4` is cited
+    (`w15 done: halt_entries=1995 wake_deliveries=4
+    resumed_exits=1995 park_polls=2030`). The census line is
+    re-read and the boot-2 HLT count recomputed from the exit
+    stream in corr_rev6.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  Integrator-owned drift (TRACK-U |-row census literals on
+  the +1 END row; last-row/last-mod asserts covered by
+  successor_admits where the hatch reaches; head-relative
+  self-purity pins asserting zero docs/tracku bytes in
+  merge-base..HEAD trip on this lane's mandated corr doc +
+  corrected impl/second-pass docs -- classified, not
+  chased). Named in the paired attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm):
+  Base: clean worktree /tmp/veridian-base-w23pu @355c4607d --
+    9158 passed / 551 failed / 19 ignored (9,728 tests).
+  Head (post-commit): committed corr/w23-post-userspace tip
+    0570c90b2 -- 9171 passed / 546 failed / 19 ignored (9,736 tests;
+    +8 own corr pins).
+  comm -23 (base-red -> head-green, healed):
+    exactly the SIX defect pins this lane exists to close --
+    r_rev_w23_post_userspace::tests::
+      defect_m_w23pu_rev1_rerun_outcome_claims
+      defect_m_w23pu_rev2_streak_arithmetic
+      defect_m_w23pu_rev3_second_pass_ledger
+      defect_n_w23pu_rev4_second_run_uncommitted
+      defect_n_w23pu_rev5_running_task_label
+      defect_n_w23pu_rev6_delivery_count
+  comm -13 (base-green -> head-red, new):
+    ONE --
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+      (sanctioned head-relative self-purity class: the frozen
+      sibling rev lane's pin asserts merge-base..HEAD carries
+      zero docs/tracku bytes; it panics on
+      `reviewed-lane byte touched:
+      docs/tracku/CORR_W23_POST_USERSPACE.md` -- exactly the
+      corr doc this lane is charged to land. Integrator-owned,
+      classified not chased; the identical class named on
+      corr-w23-second-pass's pairing.)
+  Own module: 8/8 r_corr_w23_post_userspace pins green;
+    r_rev_w23_post_userspace all green including all 6 defect
+    pins.
+
+GATES
+  * serial suite r01a-host (paired, clean trees, run from
+    /tmp: `cd /tmp && RUST_MIN_STACK=16777216
+    R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path
+    <wt>/kernel/tests/r01a-host/Cargo.toml --lib`) -- all six
+    `defect_*_w23pu_rev*` flipped green; comm attribution above
+    (totals diffed on sorted FAILED NAME lists -- totals can
+    mask flips).
+  * `bash tools/check-abi-freeze.sh` -- PASS (all three arms: bound proof
+    amendment-backed @50da743d9d5f, provenance walk empty,
+    frozen surface identical).
+  * `cargo check -p vmm_smoke --target x86_64-unknown-none`
+    -- clean (vmm_smoke untouched this lane; the
+    check re-verifies the scope claim compiles).
+  * rustfmt -- `r_corr_w23_post_userspace.rs` formatted +
+    `--check` clean; lib.rs never formatted wholesale
+    (mod-declaring file -- own lines match sibling style).
+  * US-ASCII -- all lane-authored + corrected files clean
+    (.gitignore scoped to the authored block; pre-existing
+    non-ASCII elsewhere untouched).
+
+VERBATIM TAILS
+  base: `test result: FAILED. 9158 passed; 551 failed;
+    19 ignored; 0 measured; 0 filtered out; finished in
+    37.65s`
+  head: `test result: FAILED. 9171 passed; 546 failed;
+    19 ignored; 0 measured; 0 filtered out; finished in
+    36.42s`
+  head r_corr_w23_post_userspace: corr_bookkeeping ok;
+    corr_defect_pins_verbatim ok; corr_rev1..corr_rev6 ok
+    (8/8)
+  head r_rev_w23_post_userspace: 15/15 ok including all
+    six defect_*_w23pu_rev* pins
+  head r_rev_w16_unsafe_docs::tests::bookkeeping panic:
+    `reviewed-lane byte touched:
+    docs/tracku/CORR_W23_POST_USERSPACE.md` (expected-red
+    class, named above)

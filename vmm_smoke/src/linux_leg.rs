@@ -3292,7 +3292,15 @@ fn w15_exc_forensics(gmap: &GpaMap, vcpu_cptr: u64, vector: u64) {
 // same `w17r reset req triple` request w19's log committed. The
 // token appends at the tail so the pinned `...nohz=off` needles
 // stay verbatim.
-const CMDLINE: &[u8] = b"console=ttyS0,115200 earlycon=uart,io,0x3f8,115200 nokaslr rdinit=/init rodata=off pfprobe conprobe loglevel=3 nohz=off reboot=t\0";
+// Re-aim (w24-virtio-rng): `rngprobe` re-armed at the cmdline
+// tail -- this lane proves the entropy DATA path end-to-end with
+// the shipped /init gate + probe as-is (zero userspace bytes):
+// rng-probe runs FIRST in /init, ahead of pf-probe's abort and
+// con-probe's census, so its bind/hwrng/dd evidence lands even on
+// a bounded window. The token lands after `reboot=t` so the
+// pinned `nohz=off` tail and the merge-22 adjacency-absent
+// needle both stay verbatim.
+const CMDLINE: &[u8] = b"console=ttyS0,115200 earlycon=uart,io,0x3f8,115200 nokaslr rdinit=/init rodata=off pfprobe conprobe loglevel=3 nohz=off reboot=t rngprobe\0";
 
 /// Per-pool draw cursor over the grant band — the child retypes its
 /// guest-RAM zeros and authored frames from the low pools first (init
@@ -6622,6 +6630,22 @@ fn w17io_done(slot: &str, c: &W17IoCensus) {
     print("\n");
 }
 
+/// W24: print an 8-byte fill fingerprint as 16 lowercase hex digits
+/// (byte order, no `0x`) -- the `fp=` field on the `w13 rng` chain
+/// print.
+fn print_fp8(fp: &[u8; 8]) {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut buf = [0u8; 16];
+    for (i, b) in fp.iter().enumerate() {
+        buf[i * 2] = HEX[(b >> 4) as usize];
+        buf[i * 2 + 1] = HEX[(b & 0xf) as usize];
+    }
+    // SAFETY: every byte is an ASCII hex digit by construction.
+    unsafe {
+        print(core::str::from_utf8_unchecked(&buf));
+    }
+}
+
 // -- W13 (virtio-rng): leg-side entropy + dispatch glue ---------------
 
 /// W13: the seed `W13Entropy` is keyed off -- a named constant, so the
@@ -6640,6 +6664,13 @@ struct W13Entropy {
     s: u64,
     fills: u64,
     bytes: u64,
+    /// W24: the first 8 bytes each `fill` call produced, ring over
+    /// the last 16 fills -- the per-drain content fingerprint the
+    /// `w13 rng` chain print carries as `fp=`, so distinct requestq
+    /// drains show distinct bytes in the committed log (the seeded
+    /// stream advances every fill, so the fingerprints differ by
+    /// construction; the print makes that observable, not assumed).
+    fp: [[u8; 8]; 16],
 }
 
 impl RngBackend for W13Entropy {
@@ -6654,6 +6685,13 @@ impl RngBackend for W13Entropy {
             let v = x.wrapping_mul(0x2545_F491_4F6C_DD1D).to_le_bytes();
             chunk.copy_from_slice(&v[..chunk.len()]);
         }
+        // W24: record this fill's first bytes under slot `fills` --
+        // the caller snapshots `fills` before the service step, so
+        // `fp[f0 & 15]` is the chain's first fill's head bytes.
+        let n8 = dst.len().min(8);
+        let slot = &mut self.fp[(self.fills & 15) as usize];
+        slot.fill(0);
+        slot[..n8].copy_from_slice(&dst[..n8]);
         self.fills += 1;
         self.bytes += dst.len() as u64;
         dst.len()
@@ -6679,6 +6717,10 @@ fn w13_service(
         unsafe { core::slice::from_raw_parts_mut(W11_GVA_BASE as *mut u8, win_len as usize) };
     let mut mem = GuestMem::new(mem);
     loop {
+        // W24: the fill cursor before this service step -- when a
+        // chain runs, `fp[f0 & 15]` is the first fill's head bytes,
+        // the fingerprint this step's chain print emits.
+        let f0 = entropy.fills;
         match dev.service(&mut mem, entropy, scratch) {
             Ok(step) => {
                 w14_deliver(lapic, msix, step.irq);
@@ -6700,6 +6742,13 @@ fn w13_service(
                     print_u64(c.descs as u64);
                     print(" bytes=");
                     print_u64(c.bytes);
+                    // W24: the chain's first fill produced at least
+                    // one fingerprinted fill this step -> print its
+                    // head bytes; a zero-fill chain prints none.
+                    if entropy.fills > f0 {
+                        print(" fp=");
+                        print_fp8(&entropy.fp[(f0 & 15) as usize]);
+                    }
                     print("\n");
                 }
             }
@@ -7783,6 +7832,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         s: W13_RNG_SEED,
         fills: 0,
         bytes: 0,
+        fp: [[0u8; 8]; 16],
     };
     // Rng's own BAR3 leg state -- pinned one page above net's so the
     // three MSI-X pages never alias inside the flat window.
@@ -8665,6 +8715,40 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         w17_warn_exits = 0;
                         w17r_starve_rip = u64::MAX;
                         w17r_starve_n = 0;
+                        // W23 (post-userspace-bound): the frontier
+                        // census rides the same per-boot rule -- the
+                        // ended boot's ring-3 sighting must not count
+                        // the fresh boot's bring-up churn as
+                        // post-userspace work. Re-arm the boundary so
+                        // the bound measures THIS boot: kernel exits
+                        // start streaking only after THIS boot's own
+                        // ring-3 entry, and the `w15 userspace`
+                        // crossing print fires again for it. The
+                        // armed-exception forensics latch is the same
+                        // class of per-boot state (one deep dump +
+                        // 16 delivery lines per boot).
+                        w15_first_user_rip = u64::MAX;
+                        w15_first_user_exit = 0;
+                        w15_last_user_rip = 0;
+                        w15_post_streak = 0;
+                        w15_exc_dumped = false;
+                        w15_exc_lines = 0;
+                        // The W18 frame census is the same class: its
+                        // slots key off guest stack-top addresses that
+                        // name the ENDED boot's tasks -- carried over,
+                        // a bound-time `w18 live` prints the old boot's
+                        // parked frames as if they were the fresh
+                        // boot's (the nr=169 sys_reboot frame the
+                        // previous lane read as proof of boot-2
+                        // userspace was exactly this residue). Re-arm
+                        // the table so each boot's census is its own.
+                        w18.samples = 0;
+                        w18.slot_n = 0;
+                        w18.slot_ovf = 0;
+                        w18.nr_seen = [0; 512];
+                        w18.nr_done = [0; 512];
+                        w18.nr_err = [0; 512];
+                        w18.first_ret = [u64::MAX; 4];
                         // Re-feed the W17 script on the rebooted guest so the
                         // second boot issues its own `reboot -f` (latched,
                         // then dropped past the commit bound) and sysrq doors.

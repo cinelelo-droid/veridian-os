@@ -11556,7 +11556,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_merge21", /* Re-aim (audit-merge-21): this lane's pin mod admitted sorted */
         "r_audit_merge22", /* Re-aim (audit-merge-22): this lane's pin mod admitted sorted */
         "r_audit_merge23", /* Re-aim (audit-merge-23): this lane's pin mod admitted sorted */
-        "r_audit_merge24", /* Re-aim (audit-merge-24): this lane's pin mod admitted sorted */
+        "r_audit_merge24", /* Re-aim (audit-merge-24): this lane's pin mod admitted sorted */ /* heal (audit-25): admit restored -- heal commit 305b65309's reconstruction kept the END decl but dropped this MODS member */
+        "r_audit_merge25", /* Re-aim (audit-merge-25): this lane's pin mod admitted sorted */
         "r_audit_pmint", /* Re-aim (audit-pm-internals): this lane's mod admitted sorted */
         "r_audit_registry2", /* Re-aim (audit-registry-2): this lane's mod admitted sorted */
         "r_audit_shellsurf", /* Re-aim (audit-shell-surface): this lane's mod admitted sorted */
@@ -11710,6 +11711,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w22_blk_persist", /* Re-aim (corr-w22-blk-persist): this lane's pin mod admitted sorted */
         "r_corr_w22_virtio_console", /* Re-aim (corr-w22-virtio-console): corr pin mod admitted sorted */
         "r_corr_w23_irq_storm", /* Re-aim (corr-w23-irq-storm): corr pin mod admitted sorted */
+        "r_corr_w23_post_userspace", /* Re-aim (corr-w23-post-userspace): corr pin mod admitted sorted */
         "r_corr_w23_second_pass", /* Re-aim (corr-w23-second-pass): corr pin mod admitted sorted */
         "r_corr_w23_tcp_handshake", /* Re-aim (corr-w23-tcp-handshake): corr pin mod admitted sorted */
         "r_d3_audit1",
@@ -12051,6 +12053,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w22_second_boot_bound", /* Re-aim (rev-w22-second-boot-bound): review pin mod admitted sorted */
         "r_rev_w22_virtio_console", /* Re-aim (rev-w22-virtio-console): review pin mod admitted sorted */
         "r_rev_w23_irq_storm", /* Re-aim (rev-w23-irq-storm): review pin mod admitted sorted */
+        "r_rev_w23_post_userspace", /* Re-aim (rev-w23-post-userspace): review pin mod admitted sorted */
         "r_rev_w23_second_pass", /* Re-aim (rev-w23-second-pass): review pin mod admitted sorted */
         "r_rev_w23_tcp_handshake", /* Re-aim (rev-w23-tcp-handshake): review pin mod admitted sorted */
 
@@ -12260,9 +12263,11 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w22_blk_persist", /* Re-aim (w22-blk-persist): this lane's pin mod admitted sorted */
         "r_w22_second_boot_bound", /* Re-aim (w22-second-boot-bound): this lane's pin mod admitted sorted */
         "r_w23_irq_storm", /* Re-aim (w23-irq-storm): this lane's pin mod admitted sorted */
+        "r_w23_post_userspace", /* Re-aim (w23-post-userspace): this lane's pin mod admitted sorted */
         "r_w23_second_pass", /* Re-aim (w23-second-pass): this lane's pin mod admitted sorted */
         "r_w23_tcp_handshake", /* Re-aim (w23-tcp-handshake): this lane's pin mod admitted sorted */
         "r_w24_http_fetch", /* Re-aim (w24-http-fetch): this lane's pin mod admitted sorted */
+        "r_w24_virtio_rng", /* Re-aim (w24-virtio-rng): this lane's pin mod admitted sorted */
 
         "r_w2_choreo_pool_headroom", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         /* Re-aim (w2-choreo-pool-headroom): lane pin mod admitted sorted */
@@ -12519,7 +12524,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-merge-21 |", /* Re-aim (audit-merge-21): this lane's ledger row admitted sorted */
         "| audit-merge-22 |", /* Re-aim (audit-merge-22): this lane's ledger row admitted sorted */
         "| audit-merge-23 |", /* Re-aim (audit-merge-23): this lane's ledger row admitted sorted */
-        "| audit-merge-24 |", /* Re-aim (audit-merge-24): this lane's ledger row admitted sorted */
+        "| audit-merge-24 |", /* Re-aim (audit-merge-24): this lane's ledger row admitted sorted */ /* heal (audit-25): admit restored -- 305b65309 dropped this ROWS member */
+        "| audit-merge-25 |", /* Re-aim (audit-merge-25): this lane's ledger row admitted sorted */
         "| audit-mm-1 |",
         "| audit-pci-1 |",
         "| audit-pm-internals |", /* Re-aim (audit-pm-internals): this lane's ledger row admitted sorted */
@@ -12651,6 +12657,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w22-blk-persist |", /* Re-aim (corr-w22-blk-persist): this lane's ledger row admitted sorted */
         "| corr-w22-virtio-console |", /* Re-aim (corr-w22-virtio-console): corr ledger row admitted sorted */
         "| corr-w23-irq-storm |", /* Re-aim (corr-w23-irq-storm): corr ledger row admitted sorted */
+        "| corr-w23-post-userspace |", /* Re-aim (corr-w23-post-userspace): corr ledger row admitted sorted */
         "| corr-w23-second-pass |", /* Re-aim (corr-w23-second-pass): corr ledger row admitted sorted */
         "| corr-w23-tcp-handshake |", /* Re-aim (corr-w23-tcp-handshake): corr ledger row admitted sorted */
         "| deep-interrupt-audit |", /* Re-aim (deep-interrupt-audit): audit row admitted sorted */
@@ -13115,11 +13122,14 @@ pub fn successor_admits(label: &str) -> bool {
         "| w22-second-boot-bound-rev |", /* Re-aim (rev-w22-second-boot-bound): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w23-irq-storm |", /* Re-aim (w23-irq-storm): this lane's ledger row admitted sorted */
         "| w23-irq-storm-rev |", /* Re-aim (rev-w23-irq-storm): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w23-post-userspace |", /* Re-aim (w23-post-userspace): this lane's ledger row admitted sorted */
+        "| w23-post-userspace-rev |", /* Re-aim (rev-w23-post-userspace): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w23-second-pass |", /* Re-aim (w23-second-pass): this lane's ledger row admitted sorted */
         "| w23-second-pass-rev |", /* Re-aim (rev-w23-second-pass): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w23-tcp-handshake |", /* Re-aim (w23-tcp-handshake): this lane's ledger row admitted sorted */
         "| w23-tcp-handshake-rev |", /* Re-aim (rev-w23-tcp-handshake): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-http-fetch |", /* Re-aim (w24-http-fetch): this lane's ledger row admitted sorted */
+        "| w24-virtio-rng |", /* Re-aim (w24-virtio-rng): this lane's ledger row admitted sorted */
 
         "| w3-sharedframe-2mib |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         /* Re-aim (w3-sharedframe-2mib): lane ledger row admitted sorted */
@@ -19957,6 +19967,30 @@ pub mod r_w23_tcp_handshake;
 // successor_admits hatch. /* Re-aim (corr-w23-second-pass):
 // this lane's END decl */
 pub mod r_corr_w23_second_pass;
+// ==========================================================================
+// `r_w23_post_userspace` -- lane w23-post-userspace: the e2e
+// root-cause + close of the `w15 post-userspace bound: 8192 kernel
+// exits` named by w23-second-pass. The 8192 decompose as 926
+// boot-1 kernel-rip tail + 7266 boot-2 kernel-rip bring-up (I/O
+// 58% earlycon + PCI cfg; deadline-write+HLT idle churn; no wedge
+// class) -- the bound's frontier latches (`w15_first_user_rip` +
+// census cousins + the w18 frame table) survived the w17r commit
+// re-arm, so boot-1's ring-3 crossing kept arming post-userspace
+// accounting on the fresh boot. Fix (vmm_smoke only): the
+// commit-reset block re-arms the frontier census and the w18
+// table. The committed re-run never reaches the w17r door: a
+// pre-commit serial-feed/blk-pacing stall freezes the w20 script
+// at 28/52 (resets=0, gen=0) and the guest powers off at
+// exits=17250 -- the close is verified by the committed-log
+// decomposition + the mechanism pins, not a live second boot.
+// lane doc
+// docs/tracku/W23_POST_USERSPACE.md; sidecar
+// kernel/logs/solo-integration/w23-post-userspace.cmd.txt;
+// evidence kernel/logs/w23-post-userspace/*.log.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w23-post-userspace):
+// this lane's END decl */
+pub mod r_w23_post_userspace;
 
 
 
@@ -20018,6 +20052,114 @@ pub mod r_rev_w23_tcp_handshake;
 // successor_admits hatch. /* Re-aim (corr-w23-tcp-handshake):
 // this lane's END decl */
 pub mod r_corr_w23_tcp_handshake;
+
+// `r_audit_merge25` -- lane audit-merge-25: the first-parent
+// merge-fidelity audit over `6ab2df637..02f4c176c` -- the
+// integrator window since audit-merge-24's landing merge: the
+// integrator heal `305b65309` (lib.rs reconstruction after the
+// 6ab2df637 empty-lib union drop) + 5 integration-side merges
+// (feat/w23-second-pass `c4f32a103`, feat/w23-irq-storm
+// `e867a289e`, rev/w23-second-pass `3e5e01b2b`,
+// feat/w23-tcp-handshake `34071fa66`, corr/w23-second-pass
+// `fb74ae0a5`) + 2 lane-side fusions adopted by fast-forward
+// (rev/w23-irq-storm `6c39bde8a`, corr/w23-irq-storm `90d39f367`)
+// + the corr-w23-irq-storm post-fuse evidence commit `02f4c176c`.
+// Verdict 0c/0M/2m/2n -- every contested-file union re-derived
+// line-set complete (zero dropped admits elsewhere), markers
+// zero in every contested file at every merge, END chronology
+// intact, census literals re-derived verbatim against committed
+// carrier logs. m-AM25-1: heal commit `305b65309` restored
+// lib.rs but dropped the `r_audit_merge24` MODS member and the
+// audit-merge-24 ROWS member (END decl + Re-aim comment kept);
+// the w23-tcp-handshake lane carried the restore in-lane but
+// `34071fa66`'s whole-file resolution took P1 verbatim + its own
+// admits, discarding the lane heal -- healed here with the two
+// admits restored at sorted positions. m-AM24-2 carried forward
+// unhealed: the `=> 5_009` loader arm still trails live 5016,
+// `defect_am24_2` red by design. Report
+// docs/reviews/AUDIT-MERGE-25.md; pin file
+// kernel/tests/r01a-host/src/r_audit_merge25.rs; sidecar
+// kernel/logs/solo-integration/audit-merge-25.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (audit-merge-25):
+// this lane's END decl */
+pub mod r_audit_merge25;
+
+// `r_w24_virtio_rng` -- lane w24-virtio-rng: the guest's first
+// real virtio_rng entropy read end-to-end on the shipped
+// initramfs userspace as-is -- the `rngprobe` cmdline gate
+// re-armed at the cmdline tail (zero userspace bytes), the
+// requestq drains now carrying a per-fill `fp=` fingerprint, and
+// the gated `/dev/hwrng` 64-byte read verified byte-exact against
+// the seeded xorshift64* stream the model emits (deterministic,
+// NON-CRYPTOGRAPHIC -- named verbatim in the ADR/lane doc).
+// Negotiation stages verbatim (reset -> ACK -> DRIVER ->
+// FEATURES_OK -> DRIVER_OK pinned via io census), real ring
+// traffic (`w13 rng head= descs= bytes= fp=`), the MSI-X
+// completion (`w14 irq inject` + `w14 rng done` ledgers), the
+// `w17 rng done` negotiation census, the `w13 done: rng` serve
+// census, and the console+blk regression censuses in the same
+// boot. Doc docs/tracku/W24_VIRTIO_RNG.md; canonical log
+// kernel/logs/w24-virtio-rng/carrier-release.host-smp1-m768.log;
+// sidecar kernel/logs/solo-integration/w24-virtio-rng.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w24-virtio-rng):
+// this lane's END decl */
+pub mod r_w24_virtio_rng;
+
+// `r_rev_w23_post_userspace` -- lane rev-w23-post-userspace: the
+// hostile independent review of `w23-post-userspace` (impl
+// `a9c96dcd3`, merged at `d7f7f2432`). VERDICT: REVISE --
+// 0c/0M/3m/3n. The 8192 bound decomposes exactly (926 boot-1
+// kernel-rip tail + 7266 boot-2 bring-up = 8192; the streak's
+// kernel-rip-only currency is why the 18 post-commit
+// decompressor low-rip exits never counted), the stale-latch
+// root cause + fix re-derive verbatim, and the adjudicated
+// corollary holds: boot-2 NEVER reached userspace -- the
+// second-pass doc's "real userspace" claim (and its review's
+// C-3 endorsement) is falsified by its own committed carrier.
+// The tip carrier's pre-commit serial-feed/blk-pacing stall is
+// verbatim and provably not this lane's diff. Findings: three
+// committed surfaces assert a re-run outcome the log
+// contradicts (m), the 945 anchor + impossible 8211 sum (m),
+// the uncorrected second-pass ledger claim (m), the
+// uncommitted second run (n), the "running task" label (n),
+// the "1266 deliveries" census mismatch (n). Review doc
+// docs/reviews/REVIEW-W23-POST-USERSPACE.md; sidecar
+// kernel/logs/solo-integration/rev-w23-post-userspace.cmd.txt;
+// evidence kernel/logs/rev-w23-post-userspace/*.log.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w23-post-userspace):
+// this lane's END decl */
+pub mod r_rev_w23_post_userspace;
+
+// `r_corr_w23_post_userspace` -- lane corr-w23-post-userspace:
+// the corrective closure of rev-w23-post-userspace (REVISE --
+// 0c/0M/3m/3n). All six findings are doc/record-side: the
+// TRACK-U row, this file's impl END-decl comment, and the
+// .gitignore comment now name the committed outcome (the
+// pre-commit serial-feed/blk-pacing stall -- resets=0, gen=0,
+// guest poweroff at exits=17250; the close is verified by the
+// committed-log decomposition + the mechanism pins, not a live
+// second boot; row test count 4 -> 5); the 8192 decomposition
+// is re-anchored to its kernel-rip currency (926 tail + 7266
+// boot-2 = 8192 exact; the 945 figure relabeled to the all-exit
+// window [last CPL3, banner] incl. 19 uncreditable exits) and
+// the sidecar's impossible 8211 sum corrected; the second-pass
+// ledger withdraws the falsified "real userspace" reading (the
+// parked nr=169 frame is boot-1's in-flight sys_reboot
+// residue); the doc + sidecar name the one committed run; the
+// census's printed fields are named (task-list head
+// comm=swapper/0, every task oncpu=0); the churn line names
+// park-poll cycles (wake_deliveries=4). Zero
+// kernel/src/shared/init/tools/vmm_smoke bytes. Corr doc
+// docs/tracku/CORR_W23_POST_USERSPACE.md; sidecar
+// kernel/logs/solo-integration/corr-w23-post-userspace.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w23-post-userspace):
+// this lane's END decl */
+pub mod r_corr_w23_post_userspace;
+
 // ==========================================================================
 // LANE w24-http-fetch -- the guest's first real HTTP exchange
 // over virtio_net. A second SOCK_STREAM session: the guest
@@ -20034,7 +20176,10 @@ pub mod r_corr_w23_tcp_handshake;
 // line + Content-Length against the bytes received, and
 // close()s; the wire confirms the close. In-order delivery
 // only -- out-of-order segments are the lane's named bound,
-// counted hux and never answered. Pin file
+// counted hux and never answered. VERDICT PARTIAL --
+// env-blocked: the guest's dead tick parks the virtio probe
+// (io=3,2 st=5 dok=0) before the fetch; unblock rides the
+// guest-tick lane. Pin file
 // kernel/tests/r01a-host/src/r_w24_http_fetch.rs; lane doc
 // docs/tracku/W24_HTTP_FETCH.md; sidecar
 // kernel/logs/solo-integration/w24-http-fetch.cmd.txt;

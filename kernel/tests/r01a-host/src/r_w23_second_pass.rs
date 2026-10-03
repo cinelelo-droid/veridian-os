@@ -157,11 +157,13 @@ mod tests {
         // restores in full (3540 pages), page 0 is pristine at
         // commit, the GDTR the retfq reads is the pristine
         // single-apply 0xed3010 (not the stale double-apply
-        // 0x1da6010 of the pre-cover log), the boot-2 kernel runs
-        // to real userspace (the w15 census carries user-band
-        // exits and the post-userspace bound freezes 8192
-        // kernel-side exits with a live sys_reboot frame parked --
-        // the virtio `No irq handler for 0.48` re-raise storm the
+        // 0x1da6010 of the pre-cover log), and boot-2 brings up
+        // through the post-userspace bound window (the 8192-exit
+        // streak freezes on boot-2's kernel-rip churn; the parked
+        // nr=169 sys_reboot frame is boot-1's in-flight residue
+        // off the stale slot table -- corrected under
+        // F-W23PU-REV-3, never a boot-2 userspace crossing; the
+        // virtio `No irq handler for 0.48` re-raise storm the
         // lane names honestly as the successor bound), and the
         // stage ledger + device drains close the run.
         let commit = log.find("w17r reset commit").expect("reset commit absent");
