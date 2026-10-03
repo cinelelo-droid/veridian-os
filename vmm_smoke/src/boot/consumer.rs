@@ -794,11 +794,25 @@ pub const LAPIC_DFR: u32 = 0x80e;
 /// convention). Self-calibrating: `calibrate_APIC_clock` measures
 /// LAPIC ticks inside a PIT-ch2 window, both debited per exit.
 pub const LAPIC_TICKS_PER_EXIT: u64 = 2_500_000;
-/// Model TSC ticks per serviced exit — the
-/// `W9_PREEMPTION_TIMER_TSC` sampler quantum (30,000,000 TSC units ≈
-/// 10 ms at 3 GHz), so TSC-deadline compares in the same timebase the
-/// VMX exits quantize.
-pub const TSC_TICKS_PER_EXIT: u64 = 30_000_000;
+/// The guest's own TSC, read on the host -- guest `rdtsc`
+/// executes natively (RDTSC exiting is not armed in either proc
+/// control; the pin controls carry the VMX preemption timer
+/// alone; the SVM side writes `set_tsc_offset(0)`) and CPUID
+/// 0x15 advertises the host's real 2.4 GHz, so a deadline the
+/// guest arms is an absolute value on THIS clock -- the fire is
+/// `rdtsc() >= deadline`, not a per-exit accumulator's count.
+/// w24 root-cause: the removed accumulator anchor set the
+/// running count to the deadline at write time, so every arm
+/// fired on the next tick() call -- each delivery ran
+/// `hrtimer_interrupt` before its real expiry, the reprogram
+/// loop never reached a tick boundary, and jiffies stayed 0 for
+/// the entire boot.
+#[inline]
+pub fn guest_tsc() -> u64 {
+    // SAFETY: `rdtsc` is an always-available read on x86_64 -- no
+    // side effects, no privileged state touched.
+    unsafe { core::arch::x86_64::_rdtsc() }
+}
 
 /// x2APIC register file + LVT timer.
 pub struct Lapic {
@@ -807,11 +821,12 @@ pub struct Lapic {
     apic_base: u64,
     /// Register file — offsets 0x800..=0x8FF shadowed as u32s.
     regs: [u32; 0x100],
-    /// LVTT initial/current count + TSC accumulator + deadline.
+    /// LVTT initial/current count + armed TSC deadline + the
+    /// real-fire census.
     tmict: u64,
     tmcct: u64,
     tsc_deadline: u64,
-    tsc_accum: u64,
+    tsc_fires: u64,
     /// Last TMICT value observed through the xAPIC MMIO window — the
     /// stub page is guest RAM, so arms are detected by polling.
     mmio_tmict_last: u32,
@@ -998,7 +1013,7 @@ impl Lapic {
             tmict: 0,
             tmcct: 0,
             tsc_deadline: 0,
-            tsc_accum: 0,
+            tsc_fires: 0,
             mmio_tmict_last: 0,
             mmio_icrl_last: 0,
             pending: false,
@@ -1189,16 +1204,11 @@ impl Lapic {
                 }
             }
             LAPIC_TSCD_MSR => {
+                // W24 (guest-tick): the value is an ABSOLUTE
+                // deadline on the guest's own TSC (it read real
+                // rdtsc); the comparator in `tick()` fires when
+                // that clock reaches it. Zero disarms, same as hw.
                 self.tsc_deadline = value;
-                // The guest writes an ABSOLUTE host-TSC deadline (it
-                // read real rdtsc ~1e13); `tsc_accum` is model time
-                // from 0. Anchoring accum at the deadline makes the
-                // due comparator fire on the next tick — the guest
-                // arms ~10-50 ms out, one serviced exit in model
-                // cadence, so ordering stays honest.
-                if value > self.tsc_accum {
-                    self.tsc_accum = value;
-                }
             }
             LAPIC_TMICT => {
                 // Arm: hw reloads TMCCT from TMICT on the write.
@@ -1250,7 +1260,6 @@ impl Lapic {
 
     /// Per-serviced-exit debit — same cadence as `Pit2::tick`.
     pub fn tick(&mut self) {
-        self.tsc_accum += TSC_TICKS_PER_EXIT;
         let lvtt = self.regs[(LAPIC_LVTT - LAPIC_MSR_FIRST) as usize];
         let masked = lvtt & (1 << 16) != 0;
         let vector = lvtt & 0xff;
@@ -1259,13 +1268,16 @@ impl Lapic {
         let can_fire = !masked && vector != 0;
         match (lvtt >> 17) & 0b11 {
             0b10 => {
-                // TSC-deadline — one-shot comparator on the model TSC.
+                // TSC-deadline — one-shot comparator on the
+                // guest's REAL TSC: the armed deadline fires when
+                // host time reaches it, not on the next exit.
                 if can_fire && !self.pending && self.tsc_deadline != 0
-                    && self.tsc_accum >= self.tsc_deadline
+                    && guest_tsc() >= self.tsc_deadline
                 {
                     self.pending = true;
                     self.due_vec = vector as u8; // the fire-time vector
                     self.tsc_deadline = 0;
+                    self.tsc_fires += 1;
                 }
             }
             _ => {
@@ -1710,6 +1722,23 @@ impl Lapic {
     /// ICR census: (sends observed, last raw ICR value).
     pub fn icr_state(&self) -> (u32, u64) {
         (self.icr_seen, self.last_icr)
+    }
+
+    /// W24: a TSC deadline is armed -- the park loop reads this
+    /// to bound an armed wait by the deadline's real expiry.
+    pub fn deadline_armed(&self) -> bool {
+        self.tsc_deadline != 0
+    }
+
+    /// W24: the armed absolute deadline (0 = disarmed).
+    pub fn tsc_deadline(&self) -> u64 {
+        self.tsc_deadline
+    }
+
+    /// W24: real TSC-deadline fires latched this run -- the
+    /// lane's own census beside `due`/`take_due` deliveries.
+    pub fn tsc_fires(&self) -> u64 {
+        self.tsc_fires
     }
 
     /// IRR-style pending check — IA32_APIC_BASE bit 11 (APIC global

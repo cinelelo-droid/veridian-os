@@ -524,6 +524,13 @@ kernel/logs/w13-virtio-rng/**/target/
 # guest's /dev/hwrng hex, and the MSI-X completion).
 !kernel/logs/w24-virtio-rng/**/*.log
 
+# w24-guest-tick lane evidence dir (the committed carrier log
+# records the guest's first real jiffies verbatim -- the
+# tickprobe times()/nanosleep/poll markers, the LAPIC deadline
+# arms + real fires, the armed-park census, and the vec30=0
+# no-fabrication census).
+!kernel/logs/w24-guest-tick/**/*.log
+
 # rev-w23-post-userspace lane evidence dir (the hostile review's
 # re-derived needle slices + source audit + suite-diff).
 !kernel/logs/rev-w23-post-userspace/**/*.log

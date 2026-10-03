@@ -12266,6 +12266,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w23_post_userspace", /* Re-aim (w23-post-userspace): this lane's pin mod admitted sorted */
         "r_w23_second_pass", /* Re-aim (w23-second-pass): this lane's pin mod admitted sorted */
         "r_w23_tcp_handshake", /* Re-aim (w23-tcp-handshake): this lane's pin mod admitted sorted */
+        "r_w24_guest_tick", /* Re-aim (w24-guest-tick): this lane's pin mod admitted sorted */
         "r_w24_virtio_rng", /* Re-aim (w24-virtio-rng): this lane's pin mod admitted sorted */
 
         "r_w2_choreo_pool_headroom", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -13127,6 +13128,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w23-second-pass-rev |", /* Re-aim (rev-w23-second-pass): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w23-tcp-handshake |", /* Re-aim (w23-tcp-handshake): this lane's ledger row admitted sorted */
         "| w23-tcp-handshake-rev |", /* Re-aim (rev-w23-tcp-handshake): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w24-guest-tick |", /* Re-aim (w24-guest-tick): this lane's ledger row admitted sorted */
         "| w24-virtio-rng |", /* Re-aim (w24-virtio-rng): this lane's ledger row admitted sorted */
 
         "| w3-sharedframe-2mib |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
@@ -20157,3 +20159,29 @@ pub mod r_rev_w23_post_userspace;
 // successor_admits hatch. /* Re-aim (corr-w23-post-userspace):
 // this lane's END decl */
 pub mod r_corr_w23_post_userspace;
+
+// `r_w24_guest_tick` -- lane w24-guest-tick: the guest's first
+// REAL tick. Root cause re-derived with evidence: the guest
+// binds the LAPIC TSC-deadline clockevent (LVTT=0x400ec, vec
+// 0xec, mode 0b10; `io_dlv=0 pit_edges=0 rtc_fires=0` on every
+// committed run proves PIT/RTC never carried a tick), and the
+// w10-era model's `tsc_accum` anchor fired every armed deadline
+// ~1 exit after the WRMSR -- hrtimer_interrupt ran early on
+// every arm, the reprogram loop never let an expiry elapse, and
+// every blocking sleep parked forever (the http lane's eth0
+// poll, the dd/serial-feed wedge -- same bound). Fix: the
+// model stores the arm verbatim and fires only when the
+// guest's real TSC crosses it (guest TSC = host TSC -- no
+// RDTSC exiting, offset 0); the park loop bounds on the
+// deadline's real expiry + grace instead of a flat poll count.
+// Proof: `tickprobe` persona in the guest prints times()
+// jiffies advancing, nanosleep + a timed poll returning on
+// time, sysinfo uptime moving; the run's censuses count real
+// fires + armed-park polls with vec30=0 held. Doc
+// docs/tracku/W24_GUEST_TICK.md; canonical log
+// kernel/logs/w24-guest-tick/carrier-release.host-smp1-m768.log;
+// sidecar kernel/logs/solo-integration/w24-guest-tick.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w24-guest-tick):
+// this lane's END decl */
+pub mod r_w24_guest_tick;
