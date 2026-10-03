@@ -298,7 +298,7 @@ mod tests {
             initrd_end_gpa: INITRD_END_GPA,
             kernel_pages: KERNEL_PAGES,
             initrd_pages: INITRD_PAGES,
-            initrd_first_slot: KERNEL_PAGES,
+            initrd_first_slot: KERNEL_PAGES + con::PAYLOAD_WINDOW_DATA_BASE,
         };
         let (runs, n) = con::zero_runs(&plan);
         assert_eq!(n, 5);

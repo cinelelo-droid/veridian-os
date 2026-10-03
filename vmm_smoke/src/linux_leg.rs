@@ -1231,6 +1231,27 @@ enum W19Gate {
     NotPresent,
 }
 
+/// W22 (second-boot-bound): would the exception frame's push land on
+/// a page the guest's live translation makes reachable? Event
+/// delivery writes the frame on the current stack before the
+/// handler's first instruction -- the deepest frame is 0x28 bytes
+/// (return link + error code + alignment pad) -- so probe the
+/// window `rsp-0x28..rsp`. `Miss` is confirmed not-present
+/// evidence (the delivery cannot push); `Hole` (a table page the
+/// gmap cannot read) and `Hit` stay deliverable, the same
+/// inconclusive-means-OK policy `w19_gate_state` uses.
+fn w22_push_dead(gmap: &GpaMap, cr0: u64, cr3: u64, cr4: u64, efer: u64, rsp: u64) -> bool {
+    for i in 1..=5u64 {
+        if matches!(
+            w19_walk3(gmap, cr0, cr3, cr4, efer, rsp.wrapping_sub(i * 8)),
+            W19Walk::Miss
+        ) {
+            return true;
+        }
+    }
+    false
+}
+
 /// W19: where hardware reads IDT[`vec`] under the guest's live
 /// mode. Legacy-mode delivery uses IDTR.base[31:0] -- a 64-bit
 /// kernel IDT whose base the guest has not yet `lidt`-fixed reads
@@ -1375,6 +1396,30 @@ fn w19_deliver_verdict(
     // cascade only fires outside long mode and never changes a
     // long-mode reflect.
     if efer & 0x400 != 0 {
+        // W22 (second-boot-bound): the unconditional reflect is
+        // only honest while the exception-frame push window is
+        // live. A CPL0 exception's delivery pushes on the current
+        // stack before the handler's first instruction; a dead
+        // push window aborts the delivery outright and the CPU
+        // escalates the aborted event to #DF, whose own push
+        // faults on the same dead window -- the hardware triple
+        // fault. The unconditional path never probed the push, so
+        // a dead-stack LMA delivery bounced at the same RIP
+        // forever (the 4096-exit rip=0x9a039 loop the reboot
+        // trampoline's `wrmsr efer,0` #GP produced under the
+        // trampoline pgd). Ring-3 deliveries switch to the TSS
+        // stack -- the current rsp is not the push site -- so the
+        // probe only binds CPL0. `Miss` is the confirmed
+        // not-present evidence; a `Hole` walk stays inconclusive
+        // and keeps the reflect, matching the cascade's policy.
+        if let Ok(rsp) = vcpu_reg_read(vcpu_cptr, VCPU_REG_RSP) {
+            let cpl0 = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CS_AR)
+                .map(|ar| (ar >> 5) & 3 == 0)
+                .unwrap_or(true);
+            if cpl0 && w22_push_dead(gmap, cr0, cr3, cr4, efer, rsp) {
+                return W19Dlvry::Triple;
+            }
+        }
         return W19Dlvry::Inject(vec);
     }
     // corr (w19-reset-trampoline, F-W19RT-REV-1/-2/-3): entry
@@ -5691,12 +5736,14 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         // Payload window members — their caps are parked in the
         // init-staged radix-12 window cnode (`info.window_slot`).
         // Every index resolves through the cptr encoding except 0,
-        // which shares its cptr with the containing CNode itself.
-        // member[0].first_slot == 0 by the info-page contract, so
-        // the kernel member's FIRST page (KERNEL_GPA) is the honest
-        // hole: covered below with a scratch frame so the window
-        // stays one live mapping, and the model fails descriptors
-        // overlapping it (mem_gap) rather than trusting stale bytes.
+        // which shares its cptr with the containing CNode itself --
+        // so member frames stage from index 1 by the info-page
+        // contract (w22: index 0 used to hold the kernel member's
+        // first page, unreachable for reads, writes, or the reset
+        // snapshot). The skip below still guards any index-0 page a
+        // future contract might park; the scratch cover then keeps
+        // the window one live mapping while the model fails
+        // descriptor overlaps on it (mem_gap).
         for (member, gpa) in [
             (kernel_member, KERNEL_GPA as u64),
             (initrd_member, plan.initrd_gpa),
@@ -6736,6 +6783,17 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         // the divergence already: the busy-TSS `ltr`
                         // and the code-page `retf`).
                         w19sb_rambo(&plan);
+                        // W22 (second-boot-bound): member page 0's
+                        // boot-1 residue, verbatim, before the
+                        // restore overwrites it -- the census that
+                        // falsified the page-0-residue theory (the
+                        // page used to sit in the window's index-0
+                        // cptr hole, so the snapshot could not see
+                        // it and boot-2 re-executed whatever it
+                        // carried).
+                        if w19sb_snap_n != 0 {
+                            w22_page0_dirty();
+                        }
                         // And re-POST the payload image itself: the
                         // member's frames carry boot-1's in-place
                         // mutations (the self-relocated `lgdt`
@@ -10873,24 +10931,54 @@ fn w19sb_snap_store(member: con::MemberView, snap_pages: u64) -> u64 {
 }
 
 /// W19 (second-boot): write the snapshot back over the member span.
-/// Member page 0 is the cptr-unresolvable window hole -- its flat
-/// alias is a scratch cover, not the real frame -- so the restore
-/// spans pages 1.. only: the guest's own reads of page 0 still work,
-/// only our writes there are occluded.
+/// W22 (second-boot-bound): members stage at
+/// `PAYLOAD_WINDOW_DATA_BASE` onward, so the radix-12 window's
+/// index-0 hole (a cap parked there is unresolvable through the cptr
+/// encoding) no longer hides member page 0 -- the flat alias is the
+/// real frame and the restore spans every snapshotted page.
 fn w19sb_snap_restore(snap_pages: u64) {
-    if snap_pages < 2 {
+    if snap_pages == 0 {
         return;
     }
     unsafe {
         core::ptr::copy_nonoverlapping(
-            (W11_SNAP_VA + 4096) as *const u8,
-            (W11_GVA_BASE + KERNEL_GPA as u64 + 4096) as *mut u8,
-            (snap_pages - 1) as usize * 4096,
+            W11_SNAP_VA as *const u8,
+            (W11_GVA_BASE + KERNEL_GPA as u64) as *mut u8,
+            snap_pages as usize * 4096,
         );
     }
     print("[vmm_smoke] w19sb member restored=");
-    print_u64(snap_pages - 1);
+    print_u64(snap_pages);
     print("p\n");
+}
+
+/// W22 (second-boot-bound): the member page-0 residue census. Diffs
+/// the page's current guest-facing bytes (what boot-1 left in it) at
+/// the window alias against the snapshot's pristine page, printing
+/// the divergent count and the first 16 bytes verbatim -- the
+/// material cause the loop bound ran on, recorded at commit time.
+/// Reads only; the restore writes the pristine page back right
+/// after.
+fn w22_page0_dirty() {
+    let base = W11_GVA_BASE + KERNEL_GPA as u64;
+    let mut dirty = 0u64;
+    for i in 0..4096u64 {
+        let a = unsafe { *((base + i) as *const u8) };
+        let b = unsafe { *((W11_SNAP_VA + i) as *const u8) };
+        if a != b {
+            dirty += 1;
+        }
+    }
+    print("[vmm_smoke] w22 page0 dirty=");
+    print_u64(dirty);
+    print("b head=");
+    for i in 0..16u64 {
+        if i != 0 {
+            print(":");
+        }
+        print_hex(unsafe { *((base + i) as *const u8) } as u64);
+    }
+    print("\n");
 }
 
 fn w19sb_rambo(plan: &con::GpaPlan) {

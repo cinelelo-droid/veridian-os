@@ -3394,8 +3394,13 @@ fn stage_domain_payload(
         total_pages += (staged + 4095) / 4096;
     }
     // The window is one radix-12 CNode — the cap that lands in the
-    // child hands it every staged frame at once.
-    if total_pages > 4096 {
+    // child hands it every staged frame at once. Index 0 is dead
+    // space: a cap parked there shares its cptr with the containing
+    // CNode and can never be re-resolved by the child, so member
+    // frames stage from DOMAIN_PAYLOAD_WINDOW_BASE (w22-second-boot-
+    // bound: member page 0 sat in that hole and could not be
+    // restored at SYS_VM_RESET).
+    if total_pages > 4096 - libveridian::payload::DOMAIN_PAYLOAD_WINDOW_BASE {
         print("[loader] payload window over radix-12 bound\n");
         return PayloadStage::Failed;
     }
@@ -3403,7 +3408,7 @@ fn stage_domain_payload(
         print("[loader] payload window cnode retype failed\n");
         return PayloadStage::Failed;
     }
-    let mut slot = 0u64;
+    let mut slot = libveridian::payload::DOMAIN_PAYLOAD_WINDOW_BASE;
     for (data, skip) in member_data.iter().take(payload.members.len()) {
         let staged = data.len() as u64 - skip;
         let pages = (staged + 4095) / 4096;
@@ -3490,7 +3495,7 @@ fn stage_domain_payload(
         (*info).member_count = payload.members.len() as u64;
         (*info).grant_base = grants.child_base;
         (*info).grant_count = grants.pools.len() as u64;
-        let mut first = 0u64;
+        let mut first = libveridian::payload::DOMAIN_PAYLOAD_WINDOW_BASE;
         for (i, (data, skip)) in member_data.iter().take(payload.members.len()).enumerate()
         {
             let staged = data.len() as u64 - skip;

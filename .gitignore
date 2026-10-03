@@ -443,3 +443,6 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/ext-smp-ipi/**/*.log
 !kernel/logs/ext-vmcs-state/**/*.log
 !kernel/logs/ext-smp-ipi-audit/**/*.log
+# w22-second-boot-bound lane: the committed carrier log under
+# kernel/logs/w22-second-boot-bound/ is the lane evidence.
+!kernel/logs/w22-second-boot-bound/**/*.log

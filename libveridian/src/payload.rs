@@ -10,6 +10,12 @@ pub const DOMAIN_PAYLOAD_INFO_MAGIC: u64 = 0x5749_4E44_5041_594C;
 pub const DOMAIN_PAYLOAD_INFO_VERSION: u64 = 1;
 /// Member records the info page carries.
 pub const DOMAIN_PAYLOAD_MAX_MEMBERS: usize = 8;
+/// First window index a member's frames may occupy. Index 0 of the
+/// radix-12 window CNode shares its cptr with the containing CNode
+/// cap, so a frame parked there can never be re-resolved by the
+/// child -- member staging starts at slot 1 and every member
+/// `first_slot` counts from this base.
+pub const DOMAIN_PAYLOAD_WINDOW_BASE: u64 = 1;
 
 /// One staged member — `[skip..len)` of the tar member occupies
 /// `page_count` consecutive window slots starting at `first_slot`,

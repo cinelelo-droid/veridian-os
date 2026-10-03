@@ -90,15 +90,18 @@ mod tests {
         put(&mut page, 24, 2);
         put(&mut page, 32, con::PAYLOAD_GRANT_BASE);
         put(&mut page, 40, con::PAYLOAD_GRANT_COUNT);
-        // member 0 — the staged protected-mode image.
+        // member 0 -- the staged protected-mode image. Re-aim
+        // (w22-second-boot-bound): members stage from window index
+        // `DOMAIN_PAYLOAD_WINDOW_BASE` -- index 0's cap shares the
+        // containing CNode's cptr and is unresolvable.
         let off = con::MEMBER_FIRST_OFF;
-        put(&mut page, off, 0);
+        put(&mut page, off, con::PAYLOAD_WINDOW_DATA_BASE);
         put(&mut page, off + 8, KERNEL_PAGES);
         put(&mut page, off + 16, FILE_LEN - SETUP_END);
         put(&mut page, off + 24, SETUP_END);
         // member 1 — the initramfs cpio.
         let off = con::MEMBER_FIRST_OFF + con::MEMBER_REC_LEN;
-        put(&mut page, off, KERNEL_PAGES);
+        put(&mut page, off, KERNEL_PAGES + con::PAYLOAD_WINDOW_DATA_BASE);
         put(&mut page, off + 8, INITRD_PAGES);
         put(&mut page, off + 16, INITRD_LEN);
         put(&mut page, off + 24, 0);
@@ -120,6 +123,7 @@ mod tests {
             "grant_base",
             "grant_count",
             "MAX_MEMBERS",
+            "DOMAIN_PAYLOAD_WINDOW_BASE",
         ] {
             assert!(payload.contains(needle), "payload.rs lost {needle}");
         }
@@ -133,6 +137,9 @@ mod tests {
         assert_eq!(con::PAYLOAD_MAX_MEMBERS, 8);
         assert_eq!(con::MEMBER_REC_LEN, 56);
         assert_eq!(con::MEMBER_FIRST_OFF, 48);
+        // Re-aim (w22-second-boot-bound): member frames pack from
+        // window index 1 -- index 0's cap is unresolvable.
+        assert_eq!(con::PAYLOAD_WINDOW_DATA_BASE, 1);
     }
 
     /// Info-page decode: the valid contract decodes member-for-member;
@@ -148,11 +155,14 @@ mod tests {
         assert_eq!(info.grant_base, 512 /* Re-aim (w13-guest-oom) */);
         assert_eq!(info.grant_count, 72 /* Re-aim (w13-guest-oom) */);
         assert_eq!(info.member_count, 2);
-        assert_eq!(info.members[0].first_slot, 0);
+        assert_eq!(info.members[0].first_slot, con::PAYLOAD_WINDOW_DATA_BASE);
         assert_eq!(info.members[0].page_count, KERNEL_PAGES);
         assert_eq!(info.members[0].byte_len, FILE_LEN - SETUP_END);
         assert_eq!(info.members[0].skip, SETUP_END);
-        assert_eq!(info.members[1].first_slot, KERNEL_PAGES);
+        assert_eq!(
+            info.members[1].first_slot,
+            KERNEL_PAGES + con::PAYLOAD_WINDOW_DATA_BASE
+        );
         assert_eq!(info.members[1].page_count, INITRD_PAGES);
         assert_eq!(info.members[1].byte_len, INITRD_LEN);
         assert_eq!(info.members[1].skip, 0);
@@ -178,7 +188,7 @@ mod tests {
         let mut bad = page;
         bad[con::MEMBER_FIRST_OFF + con::MEMBER_REC_LEN
             ..con::MEMBER_FIRST_OFF + con::MEMBER_REC_LEN + 8]
-            .copy_from_slice(&(KERNEL_PAGES + 1).to_le_bytes());
+            .copy_from_slice(&(KERNEL_PAGES + con::PAYLOAD_WINDOW_DATA_BASE + 1).to_le_bytes());
         assert!(con::parse_info_page(&bad).is_none());
         // byte_len past the committed span.
         let mut bad = page;
@@ -243,7 +253,10 @@ mod tests {
         assert_eq!(plan.initrd_end_gpa, INITRD_END_GPA);
         assert_eq!(plan.kernel_pages, KERNEL_PAGES);
         assert_eq!(plan.initrd_pages, INITRD_PAGES);
-        assert_eq!(plan.initrd_first_slot, KERNEL_PAGES);
+        assert_eq!(
+            plan.initrd_first_slot,
+            KERNEL_PAGES + con::PAYLOAD_WINDOW_DATA_BASE
+        );
         // The named bound — a band that can't cover the plan refuses.
         assert!(
             con::plan_layout(&bz, KERNEL_PAGES, INITRD_LEN, INITRD_PAGES, 8 * 1024 * 1024)
@@ -264,7 +277,7 @@ mod tests {
             initrd_end_gpa: INITRD_END_GPA,
             kernel_pages: KERNEL_PAGES,
             initrd_pages: INITRD_PAGES,
-            initrd_first_slot: KERNEL_PAGES,
+            initrd_first_slot: KERNEL_PAGES + con::PAYLOAD_WINDOW_DATA_BASE,
         };
         let (runs, n) = con::zero_runs(&plan);
         // Re-aim (w8-sparse-init-null): the trailing run resumes at the
@@ -560,7 +573,7 @@ mod tests {
         let rows = ledger.lines().filter(|l| l.starts_with("| ")).count();
         assert_eq!(
             rows,
-            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            714, /* Re-aim (w22-second-boot-bound): +1 lane END row -- re-derived at lane tip */ /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
             /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */
             /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): +2 exp-revoke chain END rows +1 corr END row */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-iommu-multi-device): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (corr-w4-bzimage-consumer): +26 merged-chain END rows +1 corr END row */ /* Re-aim (w4-bzimage-consumer): +1 lane END row */
             /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
@@ -635,7 +648,7 @@ mod tests {
         // nets +193 lines over the earlier calibrated head.
         assert_eq!(
             loc,
-            161_421, /* Re-aim (sweep-w16-census): kernel/src LoC -> 161_421 at sweep tip */
+            163_741, /* Re-aim (w22-second-boot-bound): kernel/src LoC re-derived at lane tip */ /* Re-aim (sweep-w16-census): kernel/src LoC -> 161_421 at sweep tip */
             /* Re-aim (merge-w13-guest-oom union): 160_188 -> 161_091 */
             /* Re-aim (w13-guest-oom): kernel/src recount 160_170 -> 160_188 -- lane legs vm.rs (MAX_GMEM_MAPPINGS + map_leaf print), vmx.rs (pd-ps refusal print), syscall/mod.rs (OOM payload), cap/space.rs (probe-and-stop carve) */ /* Re-aim (sweep-w13): kernel/src recount 160,153 -> 160,146 — corr-w10-guest-tick vmxrun/space hunks +17 */ /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-corr-w9-native-halt-console): fused-tip recount */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 kernel legs (+186 LoC) fused onto integ census */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +172 kernel/src LoC — w7 vmx/vmxrun legs carried (PR #99) + w8 EFER.LMA compose */ /* Re-aim (merge-corr-w7-iommu-multi-device): +28 corr-iommu kernel legs fused at merged tip */ /* Re-aim (w7-linux-guest-init): +158 kernel/src LoC — vmx.rs/vmxrun.rs linux-guest-init legs */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): 160_265 -> 160_153 /* Re-aim (merge-corr-ipc-fase3): live recount — fase3 -112 LoC / -1 unsafe */ /* Re-aim (merge-w7-sf-dma-unbind): census re-derived at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ at merged tip */ /* Re-aim (corr-w4-bzimage-consumer): live recount at merged head + corr legs */
             /* Re-aim (merge-corr-w8-dma-bind-widen): merged-tip census re-derived — w8-widen + linux-init chains fused */ /* Re-aim (ipc-fase1): +1 file kernel/src/ipc/buffer.rs, +1_131 kernel/src LoC, +5 unsafe — IPC-FASE1 buffer/window/checked-ops/deposit-plan */ /* Re-aim (w9-native-halt-console): +186 kernel/src LoC — vm.rs inject doors + vmxrun 0x4016 consume */
@@ -645,7 +658,7 @@ mod tests {
         // staging edits).
         assert_eq!(
             crate::expected_count("init/src/loader.rs"),
-            4_949 /* Re-aim (sweep-w16-census): loader recount -> 4_949 at sweep tip */ /* Re-aim (merge-corr-w13-virtio-rng union): live recount of merged loader.rs = 4_874 */ /* Re-aim (w13-virtio-rng): +5 loader -- rng staged-slot provenance comment */ /* Re-aim (rev-w13-uart16550-rx fuse): live recount at fused tip — uart16550+self-ipi union 4,860 (theirs' 4_751 cell ran 100 behind live 4,851; re-derived) */ /* Re-aim (sweep-w13): loader.rs 4,745 -> 4,751 — w10-guest-tick pic domain specs +6 */ /* Re-aim (merge-sweep-w12): +8 loader — w12 virtio-net staged-slot provenance at fused tip */ /* Re-aim (merge-corr-w11-virtio-blk): +3 loader — vblk staged-slot provenance */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 loader — hpet/ioapic/insn staged slots */ /* Re-aim (w9-native-halt-console): 4,725 -> 4,731 (+6 — stage_span limit 3954 + provenance comments) */ /* Re-aim (corr-w4-bzimage-consumer): +4 — F-W4BZ-REV-2 setup_sects 0->4 normalization */
+            5_003 /* Re-aim (w22-second-boot-bound): loader recount at lane tip (+9 window-base block) */ /* Re-aim (sweep-w16-census): loader recount -> 4_949 at sweep tip */ /* Re-aim (merge-corr-w13-virtio-rng union): live recount of merged loader.rs = 4_874 */ /* Re-aim (w13-virtio-rng): +5 loader -- rng staged-slot provenance comment */ /* Re-aim (rev-w13-uart16550-rx fuse): live recount at fused tip — uart16550+self-ipi union 4,860 (theirs' 4_751 cell ran 100 behind live 4,851; re-derived) */ /* Re-aim (sweep-w13): loader.rs 4,745 -> 4,751 — w10-guest-tick pic domain specs +6 */ /* Re-aim (merge-sweep-w12): +8 loader — w12 virtio-net staged-slot provenance at fused tip */ /* Re-aim (merge-corr-w11-virtio-blk): +3 loader — vblk staged-slot provenance */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 loader — hpet/ioapic/insn staged slots */ /* Re-aim (w9-native-halt-console): 4,725 -> 4,731 (+6 — stage_span limit 3954 + provenance comments) */ /* Re-aim (corr-w4-bzimage-consumer): +4 — F-W4BZ-REV-2 setup_sects 0->4 normalization */
         );
         assert_eq!(crate::expected_count("init/src/main.rs"), 466);
         assert_eq!(

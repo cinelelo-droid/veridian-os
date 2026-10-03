@@ -123,7 +123,7 @@ mod tests {
         let rows = ledger.lines().filter(|line| line.starts_with("| ")).count();
         assert_eq!(
             rows,
-            625, /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
+            714, /* Re-aim (w22-second-boot-bound): +1 lane END row -- re-derived at lane tip */ /* Re-aim (sweep-w16-census): TRACK-U | rows 576 -> 625 (+1 sweep END row) */
             /* Re-aim (merge-w13-guest-oom union 2): 573 -> 576 -- +3 uart16550-rx impl/rev/corr END rows */ /* Re-aim (merge-w13-guest-oom union): 566 -> 573 */
             /* Re-aim (w13-guest-oom): +1 lane END row */ /* Re-aim (sweep-w13): TRACK-U rows 559 -> 565 — w10-guest-tick + w13-pic-8259 chains +6 rows */ /* Re-aim (merge-sweep-w12): +6 w12 chain END rows (pit-rtc + virtio-net) — TRACK-U census re-derived at fused tip 559 */ /* Re-aim (merge-corr-ipc-fase3): +3 ipc-fase3 chain END rows */ /* Re-aim (merge-corr-w11-virtio-blk): +3 vblk chain END rows */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 hpet chain END rows */ /* Re-aim (merge-w9-native-halt-console): census re-derived at merged tip — impl w9 +1 END row + rev END row fused onto integ 532 */ /* Re-aim (merge-corr-w9-iommu-nested-shadow): +2 exp-revoke chain END rows +1 corr END row */ /* Re-aim (merge-exp-revoke): census re-derived at merged tip */ /* Re-aim (merge-corr-w8-sparse-init-null): census re-derived at merged tip */ /* Re-aim (w8-sparse-init-null): +1 — this lane's END row */ /* Re-aim (merge-corr-w7-iommu-multi-device): +1 corr-imd END row */ /* Re-aim (w7-linux-guest-init): +1 lane END row */ /* Re-aim (merge-ipc-fase0): +3 ipc-fase0 END rows */ /* Re-aim (merge-w7-sf-dma-unbind): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-iommu-multi-device): TRACK-U rows at merged tip */ /* Re-aim (merge-w7-dma-bind-perms) */ /* Re-aim (merge-w7-gmem-large-map) */ /* Re-aim (merge-w6-sf-dma-program): +3 dma-program END rows */ /* Re-aim (corr-w4-bzimage-consumer): merged union lifts the census to 497 +1 corr END row */
             /* Re-aim (merge-corr-w8-dma-bind-widen): +6 linux+widen END rows */ /* Re-aim (merge-corr-ipc-fase1): census re-derived at merged tip — ipc-fase1 chain (+1,248) fused onto 156,715 */ /* Re-aim (w9-native-halt-console): +1 — this lane's END row */ /* Re-aim (merge-corr-w9-native-halt-console): merged-tip re-derive */
@@ -243,7 +243,9 @@ mod tests {
             // skip past the member's own bytes refuses.
             "ifskip>data.len()asu64{",
             // the radix-12 window cap.
-            "iftotal_pages>4096{",
+            // Re-aim (w22-second-boot-bound): index 0 unresolvable --
+            // the cap bound rides DOMAIN_PAYLOAD_WINDOW_BASE.
+            "iftotal_pages>4096-libveridian::payload::DOMAIN_PAYLOAD_WINDOW_BASE{",
             // tail-first pool draw; exhaustion is loud.
             "letmutplaced=false;",
             "if!placed{",
@@ -283,7 +285,10 @@ mod tests {
         assert_eq!(plan.kernel_end_gpa, 0xADA000, "kernel_end");
         assert_eq!(plan.initrd_gpa, 0xFE00000, "initrd_gpa");
         assert_eq!(plan.initrd_end_gpa, 0x10000000, "initrd_end");
-        assert_eq!(plan.initrd_first_slot, KERNEL_PAGES);
+        assert_eq!(
+            plan.initrd_first_slot,
+            KERNEL_PAGES + con::PAYLOAD_WINDOW_DATA_BASE
+        );
         // Refuses instead of clamping when the band can't pay.
         assert!(
             con::plan_layout(&bz, KERNEL_PAGES, INITRD_LEN, INITRD_PAGES, 8 * 1024 * 1024)
@@ -422,6 +427,9 @@ mod tests {
         let loader = flat(&read_anchor(LOADER_RS));
         for needle in [
             "m.first_slot=first;",
+            // Re-aim (w22-second-boot-bound): index 0's cap is
+            // unresolvable -- member frames stage from index 1.
+            "DOMAIN_PAYLOAD_WINDOW_BASE",
             "m.page_count=(staged+4095)/4096;",
             "m.byte_len=staged;",
             "m.skip=*skip;",

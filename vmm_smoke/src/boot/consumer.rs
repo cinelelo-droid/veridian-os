@@ -36,6 +36,11 @@ pub const PAYLOAD_MAX_MEMBERS: u64 = 8;
 pub const MEMBER_REC_LEN: usize = 56;
 /// `members` offset inside the info page (6 × u64 header).
 pub const MEMBER_FIRST_OFF: usize = 48;
+/// `DomainPayloadInfo` member layout base -- the re-declared mirror of
+/// `libveridian::payload::DOMAIN_PAYLOAD_WINDOW_BASE` (window index 0
+/// shares its cptr with the containing CNode and is unresolvable, so
+/// member frames pack contiguously from index 1).
+pub const PAYLOAD_WINDOW_DATA_BASE: u64 = 1;
 
 // ── Info-page decode ────────────────────────────────────────────────
 
@@ -97,7 +102,7 @@ pub fn parse_info_page(page: &[u8; 4096]) -> Option<InfoView> {
         byte_len: 0,
         skip: 0,
     }; PAYLOAD_MAX_MEMBERS as usize];
-    let mut end_slot = 0u64;
+    let mut end_slot = PAYLOAD_WINDOW_DATA_BASE;
     for (i, m) in members.iter_mut().enumerate() {
         if i as u64 >= member_count {
             break;
@@ -231,7 +236,7 @@ pub fn plan_layout(
         initrd_end_gpa,
         kernel_pages,
         initrd_pages,
-        initrd_first_slot: kernel_pages,
+        initrd_first_slot: kernel_pages + PAYLOAD_WINDOW_DATA_BASE,
     })
 }
 
