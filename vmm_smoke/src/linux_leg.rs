@@ -8340,19 +8340,22 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         }
                     }
                     // W10+W11 fused: the tick/interrupt source chain,
-                    // in delivery order — (1) ICR self-NMI first (not
-                    // IF-maskable); (2) LAPIC LVT-timer due / latched
-                    // IPI under IF=1; (3) the guest-armed i8254 ch0,
-                    // routed through the IO-APIC's RTE[2] when the
-                    // guest unmasked it (the RTE's vector rides the
-                    // drain below) and falling back to the PIC's
-                    // virtual-wire vector 0x30 while RTE[2] stays
-                    // masked; (4) the pre-w10 cadence inject ONLY
-                    // while the guest has not armed ch0 — the fallback
-                    // keeps the w9 tick shape for the pre-MADT-program
-                    // window and stands down the moment a real source
-                    // exists. HPET's legacy-replacement claim stands
-                    // down both PIT and cadence legs (w11).
+                    // in delivery order -- (1) ICR self-NMI first
+                    // (not IF-maskable); (2) LAPIC LVT-timer due /
+                    // latched IPI under IF=1; (3) the guest-armed
+                    // i8254 ch0, asserted on IO-APIC pin 2 -- the
+                    // RTE[2] verdict gates whether a vector commits
+                    // (Inject/DeliverNow drain the programmed
+                    // vector; MaskedDrop/PendLatch/filtered consume
+                    // the edge on the wire and commit nothing),
+                    // with the 8259 IR0 twin-raise feeding the PIC
+                    // path regardless; (4) the pre-w10 cadence
+                    // asserts the same pin-2 wire ONLY while the
+                    // guest has not armed ch0 -- it keeps the w9
+                    // tick shape for the pre-MADT-program window
+                    // and stands down the moment a real source
+                    // exists. HPET's legacy-replacement claim
+                    // stands down both PIT and cadence legs (w11).
                     let rf =
                         vcpu_reg_read(vcpu_cptr, VCPU_REG_RFLAGS).unwrap_or(0);
                     // corr-w10-guest-tick (F-W10GT-REV-4): pending
@@ -8585,20 +8588,22 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                     // IRQ0 tick: the guest-armed PIT ch0 is the real
                     // source once it fires (w10); the w9 cadence
                     // survives only while ch0 stays unarmed. Both legs
-                    // assert the modeled pin when RTE[2] is unmasked,
-                    // direct-inject 0x30 while it stays masked, and
-                    // stand down once the HPET claims the legacy line.
+                    // assert the modeled pin and let the RTE[2]
+                    // verdict gate the commit (a masked line drops
+                    // on the wire), and stand down once the HPET
+                    // claims the legacy line.
                     // W12: the real-PIT model's own ch0 edges own IRQ0
-                    // once the guest arms a periodic mode — the cadence
+                    // once the guest arms a periodic mode -- the cadence
                     // stands down like under the HPET claim (never a
                     // double tick). (Under the fused port dispatch the
                     // guest's ch0 program lands on `pit`; `pit2`'s ch0
                     // is the model leg kept for the pin suite.)
                     // corr-w10-guest-tick (F-W10GT-REV-4): `irq0_due()`
-                    // is checked before the IF gate, but `take_irq0()`
-                    // only runs on the commit path — a masked RTE, a
-                    // refused inject, or an IF-clear window leaves the
-                    // latched edge for the next exit.
+                    // is checked before the IF gate; `take_irq0()`
+                    // runs on every reached fire -- a masked RTE
+                    // consumes the edge on the wire, so only an
+                    // IF-clear window leaves the latched edge for
+                    // the next exit.
                     let pit0_fired = pit2.irq0_due();
                     if (pit0_fired
                         || (pit2.state().0 == 0 && w16_tick_credit >= W9_IRQ_PERIOD))
@@ -10405,11 +10410,14 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             // corr-w15-exception-delivery
                             // (F-W15ED-REV-4): name the
                             // unhandled-vector class the ioapic
-                            // ledger misses -- W9 cadence
-                            // direct-injects of the PIT clockevent
-                            // vector 0x30 (guest `No irq handler
-                            // for 0.48`; `delivered` tallies only
-                            // the rte2 out-latch route).
+                            // ledger missed -- the removed
+                            // W9-cadence vec30 door (guest
+                            // `No irq handler for 0.48`;
+                            // `delivered` tallies only the rte2
+                            // out-latch route). W23 (irq-storm):
+                            // the fabricating arm is gone, so
+                            // this census is a tripwire that
+                            // must print n=0.
                             print("[vmm_smoke] w15 tick w9inj vec=0x30 n=");
                             print_u64(w15_vec30_injects);
                             print("\n");
@@ -10566,9 +10574,12 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 // IF=1 the LVTT-due vector, the
                                 // latched IPI, the resolved ioapic
                                 // and pic vectors, then the armed
-                                // pit0 leg (an unmasked RTE drains
-                                // through ioapic; anything else
-                                // falls back to the legacy 0x30).
+                                // pit0 leg -- its fire rides the
+                                // same verdict gate (an unmasked
+                                // RTE commits through the ioapic
+                                // out-latch; a masked or filtered
+                                // edge drops on the wire and picks
+                                // none).
                                 let wake: Option<(u8, u8)> = if park.lapic.peek_nmi().is_some() {
                                     Some((2, 1))
                                 } else if rf & 0x200 != 0 {

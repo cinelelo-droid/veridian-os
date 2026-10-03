@@ -96,7 +96,7 @@ line `[    3.541547] __common_interrupt: 0.64 No irq handler for
 vector`. Not a device raise -- a deliberate door test. Removing it
 would itself fork the coverage contract, so it is named and kept.
 
-### 0x32 (vector 0x20) -- named residual: guest-internal, no model producer
+### 0x32 (vector 0x20) -- named residual: mechanism unisolated, no model producer
 
 Attribution by exhaustive exclusion (all eight leg inject sources
 carry w23 stamps; the kernel door prints every delivered vector):
@@ -118,10 +118,29 @@ carry w23 stamps; the kernel door prints every delivered vector):
   the 8259A cascade pair (IRQ2 -> vector 0x20 in some legacy maps)
   during timer calibration.
 
-The guest took IDT[0x20] with zero hypervisor events -- in-guest
-delivery during the IO-APIC/PIT probe phase, reproduced at t~4.7-6.7
-in both runs. Faithful to NAME, nothing to fix; suppressing a
-guest-internal delivery is not a model question.
+The exclusion is airtight for MODEL producers only -- it does not
+isolate the mechanism. `PIN_BASED_EXT_INT_EXITING` is deliberately
+off (`pin=0x56`, bit0 clear in both runs' `VMCS controls ok`), so a
+real host wire edge pending at a guest entry vectors straight into
+the guest IDT just as invisibly to `w16 del` -- and 0x20 is the
+classic 8259 ICW2 base, making a host IR0 edge the structurally
+simplest producer of that class. The candidate classes:
+
+- **in-guest** (the guest-internal class the residual was first
+  named): an IDT[0x20] delivery raised entirely inside the guest
+  during the `setup_IO_APIC`/`check_timer` probe window -- a
+  guest-programmed legacy 8259/IO-APIC path effect, or an in-guest
+  edge the model never observes either way.
+- **host edge**: a real machine wire edge pending at a VM entry,
+  vectored into the guest IDT with external-interrupt exiting off
+  -- the 8259 ICW2-base 0x20 pattern fits a host IR0 edge.
+
+The guest took IDT[0x20] with zero hypervisor-commit events,
+reproduced at t~4.7-6.7 in both runs inside the same probe window.
+The operative claim survives unchanged (named residual, no model
+producer, nothing to fix) but the mechanism is unisolated between
+the in-guest candidate and the host-edge class -- "guest-internal"
+alone would over-attribute what the exclusion does not prove.
 
 ## What changed
 
@@ -166,8 +185,21 @@ guest-internal delivery is not a model question.
         refl=41 out acc=0 mdrop=3 pend=0 filt=0
     w23 rte: pend=0x0x0 irr=0x0x0          (unchanged: guest still arms no IOAPIC RTE)
     w23 pic: init=0 icw2=0x0x0/0x0x0 imr=0x0x0 spur=0 last irq=0 vec=0x0x0
-    guest `No irq handler` prints: 0.48 x0, 0.64 x1 (probe), 0.32 x1 (guest-internal)
+    guest `No irq handler` prints: 0.48 x0, 0.64 x1 (probe), 0.32 x1 (unisolated -- guest-internal or host-edge)
 
 `io_raise` 11->3 is honest cadence, not lost edges: each fire now
 consumes the credit window, so the refused-inject refire loop that
 re-raised vec30 is gone with it.
+
+## Coverage bound (evidence residual)
+
+The committed carrier evidence exercises only the drop side of the
+new verdict gate: `out acc=0` in both logs -- the guest never
+unmasks RTE[2], so no `Inject`/`DeliverNow` commit path ever fired
+at either site. Zero `w16intx park fire` lines and
+`wake_deliveries=0` in both runs mean the park arm's new gating
+never ran, and `io_out=0 io_dlv=0` mean the serviced drain never
+served an `out` entry. The commit arm at both sites and the entire
+park arm are therefore verified structurally -- against the
+preserved peek/drain mechanics the review re-derives verbatim --
+not dynamically by carrier evidence.

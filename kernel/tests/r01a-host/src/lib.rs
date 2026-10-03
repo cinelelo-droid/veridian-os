@@ -11708,6 +11708,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w21_console_open", /* Re-aim (corr-w21-console-open): this lane's pin mod admitted sorted */
         "r_corr_w22_blk_persist", /* Re-aim (corr-w22-blk-persist): this lane's pin mod admitted sorted */
         "r_corr_w22_virtio_console", /* Re-aim (corr-w22-virtio-console): corr pin mod admitted sorted */
+        "r_corr_w23_irq_storm", /* Re-aim (corr-w23-irq-storm): corr pin mod admitted sorted */
         "r_d3_audit1",
         "r_d3_corr",
         "r_deep_interrupt_audit", /* Re-aim (deep-interrupt-audit): audit mod admitted sorted */
@@ -12642,6 +12643,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w21-console-open |", /* Re-aim (corr-w21-console-open): this lane's ledger row admitted sorted */
         "| corr-w22-blk-persist |", /* Re-aim (corr-w22-blk-persist): this lane's ledger row admitted sorted */
         "| corr-w22-virtio-console |", /* Re-aim (corr-w22-virtio-console): corr ledger row admitted sorted */
+        "| corr-w23-irq-storm |", /* Re-aim (corr-w23-irq-storm): corr ledger row admitted sorted */
         "| deep-interrupt-audit |", /* Re-aim (deep-interrupt-audit): audit row admitted sorted */
         "| door-3 |",    /* Re-aim (door-3): this lane's ledger row admitted sorted */
         "| door-3-l1 |", /* Re-aim (door-3-l1): this lane's ledger row admitted sorted */
@@ -19902,3 +19904,19 @@ pub mod r_rev_w23_second_pass;
 // successor_admits hatch. /* Re-aim (rev-w23-irq-storm): this
 // lane's END decl */
 pub mod r_rev_w23_irq_storm;
+
+
+// `r_corr_w23_irq_storm` -- lane corr-w23-irq-storm: the
+// corrective closure of rev-w23-irq-storm (REVISE --
+// 0c/0M/1m/2n). All three findings healed: the five stale
+// vec30-fallback narration blocks in linux_leg.rs rewritten
+// to the outcome-gated contract (m); the 0x32 residual's
+// mechanism named unisolated with the host-edge class listed
+// alongside the in-guest one (n); the coverage residual
+// (acc=0, zero park fires, io_out=0 io_dlv=0) named in the
+// lane doc (n). Corr doc docs/tracku/CORR_W23_IRQ_STORM.md;
+// sidecar kernel/logs/solo-integration/corr-w23-irq-storm.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w23-irq-storm): this
+// lane's END decl */
+pub mod r_corr_w23_irq_storm;

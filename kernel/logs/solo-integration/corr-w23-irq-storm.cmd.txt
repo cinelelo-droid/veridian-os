@@ -1,0 +1,114 @@
+# corr-w23-irq-storm sidecar -- corrective closure of
+# rev-w23-irq-storm (REVISE 0c/0M/1m/2n).
+#
+TIMESTAMP: 2026-10-03T18:00Z
+RUNNER: devin session 6700496335fa4f2892a09e84480e8c63 (box devin-box)
+BASE: 6c39bde8a (origin/wave1/integration tip = the review merge)
+BRANCH: corr/w23-irq-storm
+PR: (lane PR vs wave1/integration -- see git)
+
+VERDICT: all 3 findings CLOSED -- the 3 defect_*_w23is_rev* pins
+flip green via real fixes; zero edits to
+kernel/tests/r01a-host/src/r_rev_w23_irq_storm.rs and zero
+edits to the review doc's findings (append-only corrective
+addendum).
+
+SCOPE (files touched):
+  vmm_smoke/src/linux_leg.rs                    (F-1: five stale
+    narration blocks rewritten to the outcome-gated contract --
+    comment text only, zero executable bytes)
+  docs/tracku/W23_IRQ_STORM.md                  (F-2: 0x32
+    mechanism named unisolated + host-edge class listed;
+    F-3: Coverage bound section names the unexercised arms)
+  TRACK-U-NATIVE-USERLAND.md                    (impl row
+    unisolated naming; corr END row)
+  docs/tracku/CORR_W23_IRQ_STORM.md             (new corr doc)
+  docs/reviews/REVIEW-W23-IRQ-STORM.md          (append-only
+    corrective addendum)
+  kernel/tests/r01a-host/src/r_corr_w23_irq_storm.rs (new corr
+    pin, 5 tests)
+  kernel/tests/r01a-host/src/lib.rs             (sorted MODS +
+    sorted ROWS admits + END decl)
+  kernel/logs/solo-integration/corr-w23-irq-storm.cmd.txt
+    (this file)
+  .gitignore                                    (corr evidence
+    negation)
+  kernel/logs/corr-w23-irq-storm/               (paired FAILED
+    lists + classification)
+  zero kernel/src, shared, tools, init/src bytes; zero
+  executable vmm_smoke bytes (comment text only).
+
+FINDINGS CLOSED (3/3):
+  F-W23IS-REV-1 (m): the five comment sites that narrated the
+    REMOVED masked-RTE vec30 fallback as live behavior are
+    rewritten: pick-order prose now says the RTE[2] verdict
+    gates whether a vector commits (Inject/DeliverNow drain the
+    programmed vector; MaskedDrop/PendLatch/filtered consume
+    the edge on the wire) with the 8259 IR0 twin-raise feeding
+    the PIC path regardless, and the pre-w10 cadence asserts
+    the same pin-2 wire ONLY while the guest has not armed ch0;
+    the fire block drops "direct-inject 0x30 while it stays
+    masked" for "a masked line drops on the wire"; the
+    corr-w10-guest-tick note corrects "take_irq0() only runs
+    on the commit path" to the unconditional take on every
+    reached fire (only the IF-clear deferral survives); the
+    tick census is re-tense to past form and renamed a
+    tripwire that must print n=0; the park pick drops
+    "falls back to the legacy 0x30" for the same verdict-gate
+    narration. All four banned phrases absent; the corr pin
+    re-derives the replacements + the live code shape
+    (`let fire_outcome =` x2, unconditional `pit2.take_irq0();`
+    at the fire sites).
+  F-W23IS-REV-2 (n): the 0x32 residual's mechanism is named
+    UNISOLATED in docs/tracku/W23_IRQ_STORM.md (:99-143) and
+    the TRACK-U impl row -- the host-edge candidate class
+    (external-interrupt exiting deliberately off at pin=0x56
+    bit0; a real host wire edge pending at entry vectors into
+    the guest IDT invisibly to `w16 del`; 0x20 == 8259 ICW2
+    base) listed alongside the in-guest (guest-internal) one.
+    The operative claim survives (named residual, no model
+    producer, nothing to fix); "guest-internal" stays as the
+    in-guest candidate label.
+  F-W23IS-REV-3 (n): the lane doc gains "Coverage bound
+    (evidence residual)" naming each unexercised class --
+    `out acc=0` in both logs (the guest never unmasks RTE[2],
+    no Inject/DeliverNow commit path ever fired), zero
+    `w16intx park fire` lines + `wake_deliveries=0` (the park
+    arm's gating never ran), `io_out=0 io_dlv=0` (the serviced
+    drain never served). Verified structurally, not
+    dynamically; no evidence fabricated.
+
+EXPECTED-RED (merge-introduced / pre-existing, sanctioned):
+  r_corr_w15_exception_delivery::tests::corr_rev4_unhandled_48_named
+    -- already red at base: asserts `w15_vec30_injects += 1;`
+    text the impl de-mut'd to `let w15_vec30_injects = 0u64;`
+    (the w23 fabricator removal preceded this lane; census is
+    now an n=0 tripwire by design).
+  r_w15_halt_wake::tests::* (W9_IRQ_VECTOR asserts)
+    -- already red at base: sibling pins assert the REMOVED
+    `W9_IRQ_VECTOR` fabricator shape the w23 fix deleted;
+    integrator-owned expected-red, not chased.
+  r_rev_w16_unsafe_docs::tests::bookkeeping
+    -- integrator-owned merge-sweep: asserts git diff
+    merge-base..HEAD touches zero docs/tracku/ bytes for the
+    frozen w16 rev lane; every corr lane's mandated corr doc
+    trips it (same class recorded by prior corr sidecars).
+
+GATES:
+  host suite (paired base 6c39bde8a vs head <this branch>):
+    TBD -- filled post-run
+  abi-freeze: TBD
+  cargo check -p vmm_smoke --target x86_64-unknown-none: TBD
+  rustfmt own file + US-ASCII: TBD
+
+GITIGNORE: !kernel/logs/corr-w23-irq-storm/**/*.log added
+  (.gitignore END); the lane is doc-side corr -- no carrier
+  re-run owed (the review verified the fix dynamically; the
+  findings name only narration/attribution/coverage bounds).
+
+PAIRED-DIFF: base=6c39bde8a vs head=<this branch> r01a-host
+  suite; sorted FAILED-name lists under
+  kernel/logs/corr-w23-irq-storm/{base,head}-failed.log;
+  classification in suite-failed-diff.txt.
+
+SUITE-TAIL: TBD

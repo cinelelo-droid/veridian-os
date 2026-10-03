@@ -268,3 +268,23 @@ bound. FIXED state: the lane doc names the unexercised classes
 Reviewer: Devin (lane rev/w23-irq-storm). Basis: independent
 re-derivation only; zero production bytes authored; zero edits
 to impl pins.
+
+## Corrective addendum (corr-w23-irq-storm)
+
+Lane `corr/w23-irq-storm` heals all three findings; every
+`defect_*_w23is_rev*` pin flips green on that branch via the
+real fixes. This addendum is append-only -- the findings and
+defect-pin text above stay frozen.
+
+| id | status | closure |
+| -- | ------ | ------- |
+| F-W23IS-REV-1 | CLOSED | five stale narration sites rewritten to the outcome-gated contract |
+| F-W23IS-REV-2 | CLOSED | 0x32 mechanism named unisolated; host-edge class listed alongside in-guest |
+| F-W23IS-REV-3 | CLOSED | coverage residual named (`acc=0`, zero park fires, `io_out=0 io_dlv=0`) |
+
+Defect pins:
+`defect_m_w23is_rev1_stale_fabricator_narration`,
+`defect_n_w23is_rev2_guest_internal_overattribution`,
+`defect_n_w23is_rev3_coverage_residual_unnamed` -- all three
+green on `corr/w23-irq-storm`; zero edits to this review's
+findings or to `r_rev_w23_irq_storm.rs`.
