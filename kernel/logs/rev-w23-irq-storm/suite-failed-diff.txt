@@ -1,0 +1,30 @@
+PAIRED FAILED DIFF -- base e867a289e (551 reds) vs HEAD rev/w23-irq-storm (557 reds)
+
+comm -23 (healed at head):
+
+comm -13 (new reds at head):
+r_rev_w23_irq_storm::tests::defect_m_w23is_rev1_stale_fabricator_narration ...
+r_rev_w23_irq_storm::tests::defect_n_w23is_rev2_guest_internal_overattribution ...
+r_rev_w23_irq_storm::tests::defect_n_w23is_rev3_coverage_residual_unnamed ...
+r_rev_w23_irq_storm::tests::fix_gating_all_outcome_classes ...
+r_rev_w23_irq_storm::tests::rev_lane_bookkeeping ...
+r_rev_w23_irq_storm::tests::union_merge_hygiene ...
+
+CLASS A -- defect_* pins of this lane, expected-red by design
+(assert the FIXED state; a corr lane flips them green):
+  r_rev_w23_irq_storm::defect_m_w23is_rev1_stale_fabricator_narration
+  r_rev_w23_irq_storm::defect_n_w23is_rev2_guest_internal_overattribution
+  r_rev_w23_irq_storm::defect_n_w23is_rev3_coverage_residual_unnamed
+
+CLASS B -- head-relative self-purity reds of this lane
+(rev_lane_bookkeeping awaited suite-failed-diff.txt (this
+file, born in the same commit); union_merge_hygiene needed a
+line-anchored row count (this row quotes the impl label);
+fix_gating needed the block-arm needle):
+  r_rev_w23_irq_storm::fix_gating_all_outcome_classes
+  r_rev_w23_irq_storm::rev_lane_bookkeeping
+  r_rev_w23_irq_storm::union_merge_hygiene
+
+All six new reds are this lane's own pins; zero sibling pins
+broken, zero heals authored. Own pins: 10/10 green after the
+two needle fixes + this file.

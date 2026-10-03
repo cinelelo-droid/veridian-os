@@ -1,0 +1,53 @@
+=== VMCS 0x4016 writers (sole armed writer = vmxrun.rs:824) ===
+kernel/src/arch/x86_64/vmx.rs:1511:        vmwrite_checked(VMCS_CTRL_VM_ENTRY_INTR_INFO, 0, "entry_intr_info")?;
+kernel/src/arch/x86_64/vmxrun.rs:35://!   `VM_ENTRY_INTR_INFO` field keeps its single pinned zero write —
+kernel/src/arch/x86_64/vmxrun.rs:820:    // VMCS_CTRL_VM_ENTRY_INTR_INFO = 0x4016 and
+kernel/src/arch/x86_64/vmxrun.rs:824:        vmx::vmwrite_field(0x4016, intr_info)
+kernel/src/arch/x86_64/vmxrun.rs:1308:/// vCPU's armed VM-entry surface: `VM_ENTRY_INTR_INFO` (0x4016), the
+kernel/src/arch/x86_64/vmxrun.rs:1334:        vmx::vmwrite_field(0x4016, 0)
+
+=== ext-int exiting deliberately OFF (pin=0x56 bit0=0 in both logs) ===
+142:const PIN_BASED_EXT_INT_EXITING: u32 = 1 << 0;
+149:const PIN_BASED_VMX_PREEMPTION_TIMER: u32 = 1 << 6;
+181:const VMCS_CTRL_PIN_BASED: u64 = 0x4000;
+1437:        PIN_BASED_VMX_PREEMPTION_TIMER,
+1471:        vmwrite_checked(VMCS_CTRL_PIN_BASED, pin as u64, "pinbased")?;
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x11fb
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x11fb
+
+=== guest vmlinux int-mnemonic census (extracted ELF, section-aware objdump) ===
+vmlinux ELF 33856000 B (Alpine 6.6.14-0-virt), int $imm instructions: 0 (objdump -d | grep -c 'int  *$0x' = 0); int3-only = bp padding + kgdb
+
+=== ALL vm_inject_interrupt call sites (8 total, audit) ===
+vmm_smoke/src/linux_leg.rs:52:    vm_inject_interrupt, vm_reset, vspace_map_frame,
+vmm_smoke/src/linux_leg.rs:4107:/// replacing the pre-W14 `vm_inject_interrupt(data as u8)` that
+vmm_smoke/src/linux_leg.rs:6938:    // committed `vm_inject_interrupt` counts its producer class so
+vmm_smoke/src/linux_leg.rs:7121:    // resolved injects drain to `vm_inject_interrupt` only while
+vmm_smoke/src/linux_leg.rs:8411:                            vm_inject_interrupt(vm_cptr, vector).is_ok();
+vmm_smoke/src/linux_leg.rs:8514:                                if vm_inject_interrupt(vm_cptr, vec).is_err() {
+vmm_smoke/src/linux_leg.rs:8542:                            // `vm_inject_interrupt` in FIFO order; the
+vmm_smoke/src/linux_leg.rs:8559:                                    if vm_inject_interrupt(vm_cptr, vec).is_err() {
+vmm_smoke/src/linux_leg.rs:10552:                                // `vm_inject_interrupt` callsites in
+vmm_smoke/src/linux_leg.rs:10684:                                    if vm_inject_interrupt(vm_cptr, vec).is_ok() {
+vmm_smoke/src/linux_leg.rs:11236:                            if vm_inject_interrupt(vm_cptr, vec8).is_ok() {
+vmm_smoke/src/linux_leg.rs:11253:                        } else if vm_inject_interrupt(vm_cptr, inj_vec).is_ok()
+vmm_smoke/src/main.rs:824:            match vm_inject_interrupt(vm_cptr, 0x40) {
+vmm_smoke/src/main.rs:825:                Ok(()) => { print("[vmm_smoke] vm_inject_interrupt accepted vector=0x40\n"); },
+vmm_smoke/src/main.rs:827:                    print("[vmm_smoke] vm_inject_interrupt FAILED ");
+vmm_smoke/src/main.rs:832:            match vm_inject_interrupt(vcpu_cptr, 0x40) {
+vmm_smoke/src/main.rs:834:                    print("[vmm_smoke] vm_inject_interrupt refused on non-vm ");
+vmm_smoke/src/main.rs:838:                Ok(()) => { print("[vmm_smoke] vm_inject_interrupt on non-vm NOT refused\n"); },
+vmm_smoke/src/pt_leg.rs:75:    virtio_setup_queue, vm_inject_interrupt, vspace_map_frame, wait, yield_now,
+vmm_smoke/src/pt_leg.rs:348:        vm_inject_interrupt(self.vm, vector)
+
+=== other assert_line sites (use out-latch only; no direct inject) ===
+789:            let _ = p.ioapic.assert_line(pit::PIT_IRQ0_PIN);
+793:            let _ = p.ioapic.assert_line(rtc::RTC_IRQ_PIN);
+801:        let _ = p.ioapic.assert_line(f.pin);
+814:        let _ = p.ioapic.assert_line(uart16550::UART_IRQ_PIN);
+7955:                            let _ = ioapic.assert_line(pit::PIT_IRQ0_PIN);
+7962:                            let _ = ioapic.assert_line(rtc::RTC_IRQ_PIN);
+7973:                        let outcome = ioapic.assert_line(f.pin);
+8017:                    let out = ioapic.assert_line(uart16550::UART_IRQ_PIN);
+8621:                        let fire_outcome = ioapic.assert_line(2);
+10610:                                            park.ioapic.assert_line(2);

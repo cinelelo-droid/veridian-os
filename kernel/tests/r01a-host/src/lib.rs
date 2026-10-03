@@ -12046,6 +12046,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w22_blk_persist", /* Re-aim (rev-w22-blk-persist): review pin mod admitted sorted */
         "r_rev_w22_second_boot_bound", /* Re-aim (rev-w22-second-boot-bound): review pin mod admitted sorted */
         "r_rev_w22_virtio_console", /* Re-aim (rev-w22-virtio-console): review pin mod admitted sorted */
+        "r_rev_w23_irq_storm", /* Re-aim (rev-w23-irq-storm): review pin mod admitted sorted */
 
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
         "r_s1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -13101,6 +13102,7 @@ pub fn successor_admits(label: &str) -> bool {
 
         "| w22-second-boot-bound-rev |", /* Re-aim (rev-w22-second-boot-bound): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w23-irq-storm |", /* Re-aim (w23-irq-storm): this lane's ledger row admitted sorted */
+        "| w23-irq-storm-rev |", /* Re-aim (rev-w23-irq-storm): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w23-second-pass |", /* Re-aim (w23-second-pass): this lane's ledger row admitted sorted */
 
         "| w3-sharedframe-2mib |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
@@ -19849,3 +19851,23 @@ pub mod r_w23_second_pass;
 // successor_admits hatch. /* Re-aim (w23-irq-storm): this lane's
 // END decl */
 pub mod r_w23_irq_storm;
+
+// `r_rev_w23_irq_storm` -- lane rev-w23-irq-storm: the hostile
+// independent review of w23-irq-storm (impl `7a96e1ac1`, merged
+// at `e867a289e`). Verdict REVISE -- 0c/0M/1m/2n: the
+// masked-drop -> vec30 -> del -> 0.48 fabrication chain
+// re-derives verbatim, RTE[2] never programs, the
+// verdict-gated commit is correct for every IoOutcome class
+// at both fire sites, no other inject path fabricates, the
+// PIC twin-raise is faithful, and the post-userspace bound is
+// byte-identical. Findings: stale fabricator narration in
+// four comment blocks (m); "guest-internal" over-attribution
+// of the 0x32 residual vs the ext-int-exiting-off host-edge
+// path (n); unexercised commit/park arms unnamed in the doc
+// (n). Review doc docs/reviews/REVIEW-W23-IRQ-STORM.md;
+// evidence kernel/logs/rev-w23-irq-storm/; sidecar
+// kernel/logs/solo-integration/rev-w23-irq-storm.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w23-irq-storm): this
+// lane's END decl */
+pub mod r_rev_w23_irq_storm;
