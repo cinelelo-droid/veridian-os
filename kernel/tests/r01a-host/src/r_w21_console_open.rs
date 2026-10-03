@@ -21,15 +21,23 @@
 //!    port, but irq=0 is the guest's own correct outcome --
 //!    `8250_port.c:1264 port->irq = (irq > 0) ? irq : 0`
 //!    OVERWRITES the ISA table's `.irq = UART_IRQ` with
-//!    `autoconfig_irq`'s probe result, and x86 ISA irqs are
-//!    noprobe to `probe_irq_on` (RTE[4] never unmasked: the
-//!    w21 run's `rte4u=0 rte4m=1` census), so `request_irq(4)`
+//!    `autoconfig_irq`'s probe result, and irq4 is
+//!    undeliverable on this platform -- the PIC is
+//!    guest-disabled before the probe and RTE[4] stays masked
+//!    (the port's one real edge, the probe-window THR poke,
+//!    MaskedDrops at the RTE: `w13 irq4 out=3` :41431; RTE[4]
+//!    never unmasked: the w21 run's `rte4u=0 rte4m=1` census),
+//!    so `probe_irq_off` returns 0, `request_irq(4)`
 //!    never runs and the port polls via `serial8250_timeout`
 //!    (~4 Hz: `urd[IIR]` 1 -> 857 across the run). The polling
 //!    drain delivers RX without any irq -- handle_irq ->
 //!    serial8250_rxtx -> rx_chars reads RBR on the RDA pend.
-//!    The gate therefore arms on `rdai_armed()` alone (the
-//!    receiver's own readiness signal) and paces one wire byte
+//!    The gate therefore arms on `rdai_armed()` + `rx_claimed()`
+//!    (the receiver's own readiness held RDAI_QUIESCE serviced
+//!    exits -- corr-w21-console-open: a bare RDAI read is also
+//!    true inside the probe's IER=ALL_INTR window and the
+//!    startup RBR flushes, which silently discard a landing
+//!    byte) and paces one wire byte
 //!    per drain (`wire_pending() == 0 && !LSR.DR`) so the
 //!    single-byte RBR can never overrun the polled drain; the
 //!    scripts feed in strict FIFO (w13 -> w14 -> w15 -> w20 ->
@@ -193,8 +201,9 @@ mod tests {
     }
 
     /// The staged-door re-aim: every feed gate (serviced leg +
-    /// park service, all five scripts) arms on IER.RDAI alone and
-    /// paces one wire byte per receiver drain -- empty wire queue
+    /// park service, all five scripts) arms on IER.RDAI held
+    /// quiescent (`rx_claimed`, corr-w21-console-open) and paces
+    /// one wire byte per receiver drain -- empty wire queue
     /// AND RBR read -- in strict FIFO order so concurrent feeds
     /// can't interleave bytewise.
     #[test]

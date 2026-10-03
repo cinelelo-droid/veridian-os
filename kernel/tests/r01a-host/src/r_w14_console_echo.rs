@@ -187,8 +187,8 @@ mod tests {
         );
         assert_eq!(
             leg.matches("w13 script armed n=").count(),
-            1,
-            "the single armed print survives"
+            2, /* Re-aim (corr-w21-console-open): F-W21CO-REV-4 closed -- the park-leg feed prints the honest w13 label too (1 -> 2 sites) */
+            "the w13 armed print survives at both feed sites"
         );
         // The census runs at both the park waypoint and the end of
         // run -- two call sites plus the definition.

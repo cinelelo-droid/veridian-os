@@ -177,9 +177,13 @@ mod tests {
         // Re-aim (w21-console-open): the arm gates on IER.RDAI +
         // wire-idle pacing (empty rxq, RBR read) -- the RTE[4]
         // term presumed an irq-bound port, but the guest's
-        // autoconfig_irq leaves irq=0 (ISA irqs are noprobe to
-        // probe_irq_on) and the driver drains via the backup
-        // polling timer.
+        // autoconfig_irq leaves irq=0 because irq4 is
+        // undeliverable on this platform (PIC guest-disabled
+        // :149 + RTE[4] masked -> the probe sees zero
+        // assertions -> 8250_port.c:1264) and the driver
+        // drains via the backup polling timer.
+        // Re-aim (corr-w21-console-open): `rx_claimed()` adds
+        // the RDAI quiescence over the transient windows.
         for needle in [
             "w13_script_off < W13_SCRIPT.len()",
             "rdai_armed()",
