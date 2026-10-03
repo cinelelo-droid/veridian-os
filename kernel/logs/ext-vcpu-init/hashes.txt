@@ -1,0 +1,24 @@
+21a1493438c8c095ff4cd86ad67fa407cc4f30b9eb262cf9a3db5757f6b38b44  kernel/logs/ext-vcpu-init/abi-freeze.log
+289084449ee8afb99be448ad5954d5d8b290deecdfb3e4c38ae7cde70d32881f  kernel/logs/ext-vcpu-init/amend.log
+38b25bc35970db0adaf6a5bdd2ae247824e3404412ceee0ce5b264c434057f5c  kernel/logs/ext-vcpu-init/carrier-base-runner.log
+221bff194d0899289317d40afc851a4a0bfde536a37e809e8234bb195be3b00c  kernel/logs/ext-vcpu-init/carrier-fused-runner.log
+82760611e6dbe53e4a4e2299184bb0dee19bc3b906afb886c0e217bc04a974c6  kernel/logs/ext-vcpu-init/carrier-runner.log
+51178d208a4dd0f1837c39a82593de36f0693a90f762643b39611d8794219261  kernel/logs/ext-vcpu-init/carrier.log
+9195ee341125f2062162091fa7263ec9fd824c9878ff8f114da90e25ae664794  kernel/logs/ext-vcpu-init/check-features.log
+880656c8833ea456246e2eb336c7215fdcb82bca3caeb41042d78b31a3bc1e71  kernel/logs/ext-vcpu-init/check-kernel.log
+1c60c86c9f09a1d66ea276bdfdff57af0db71a92e764da2fd6f32b2510b9dfd9  kernel/logs/ext-vcpu-init/clippy-base.log
+7a2c3e767b04850ab5f3942f63f43abfd2061228c6e9795901418cc2aaddbd26  kernel/logs/ext-vcpu-init/clippy.log
+6d34ae193faf98c2b5c494d128f378468bf1d14879add3a923a24dbab519b50c  kernel/logs/ext-vcpu-init/focused-regressions.log
+d144ffc6ca2a4b310d0b2cb74cc92e3ccedd7e381e27647acf447aed1e8bdedc  kernel/logs/ext-vcpu-init/focused.log
+85d447a8944acb4a7910eab5eedfabf5ea7552e20552c2c7043c2bbda94aa2eb  kernel/logs/ext-vcpu-init/formal-products.log
+973c3a770941cfb1f8f532ea4d6365c5de7612fde1ae23026f9d3e594dd45e7c  kernel/logs/ext-vcpu-init/reset-preservation.log
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  kernel/logs/ext-vcpu-init/rustfmt-new.log
+f53d847c5681183461ca80719813d88e61fb0d7fa8ee47eb310f49958d42f3a2  kernel/logs/ext-vcpu-init/rustfmt-scoped.log
+2f7985799e2eadc129793bf14a5ff20aa763f40aef1749172f1912e57c86156c  kernel/logs/ext-vcpu-init/suite-base.log
+4feff0bdba6a1b8cb59d1d9a23786fcdd4368c361b11570009eb3164c61747f4  kernel/logs/ext-vcpu-init/suite-head.log
+4a477d03409673ef8a682375ffa8ffccdcd959edda3a392a776963caf95f8292  kernel/src/vm.rs
+a113e1d0bd0d80348857edb9b4a81ea8b60a05e2a3c62b424aeca3ab38b27b41  kernel/src/cap/space.rs
+80b16d311077905762ec790ea9ad6413be48e7ae5a44bf8d884d632b623c13b4  kernel/src/arch/x86_64/vmxrun.rs
+9330ba05b83ae57bf423e87ca99ece0df9b1d778be43eb162f2e9bd4b3b49be9  kernel/src/arch/x86_64/svm.rs
+raw_carrier_sha256 e895d2a61a32cae8ee009246c332c8fd97cefc3c056a85d9065ba0c331f4d03f
+ascii_normalization UTF-8-to-ASCII//TRANSLIT; cited gate and ext-smp lines unchanged

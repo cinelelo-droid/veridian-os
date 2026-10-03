@@ -1,20 +1,37 @@
-TIMESTAMP: 2026-10-03 UTC (final receipt follows final gates)
-RUNNER: Devin on Linux x86_64; nested Intel VMX/KVM, host CPU, host SMP 1
-BASE: 9c098e0c1981b9cde0919d279a9e9fc1861169a7 (assigned snapshot)
+TIMESTAMP: 2026-10-03T14:47:02Z
+RUNNER: Devin session 7347d290d54c4158b289f499d785f9e0
+ASSIGNED_BASE: 9c098e0c1981b9cde0919d279a9e9fc1861169a7
+PAIRED_BASE: 9de1617fdd2fed522836dc0d705aa2013d2d0b71
+BASE: 9de1617fdd2fed522836dc0d705aa2013d2d0b71
 BRANCH: feat/ext-vcpu-init
-COMMITS: implementation commit pending; integration update ac2f5f631 pending
-SCOPE: additive ABI row 94; target delivery transaction, entry fence, backend
-preparation, warm decoder route, source extraction, evidence and bookkeeping.
-GATES: source replay 7/7 PASS; final paired suites, feature checks, amendment
-and scoped format receipts pending integration fusion.
-DELIVERABLES: docs/tracku/EXT_VCPU_INIT.md; docs/ring0/VM_VCPU_INIT_CONTRACT.md;
-kernel/tests/r01a-host/src/r_ext_vcpu_init.rs; kernel/logs/ext-vcpu-init/;
-ABI section 13 amendment + gated manifest; sorted MODS/ROWS + END declaration;
-TRACK-U single END row; .gitignore log negation.
-EXPECTED-RED: legacy warm INIT harness never invokes a reset. New extractor
-replays its exact fixed-state assertions after the live transaction; legacy
-files remain untouched. Existing END literals and historical pins classified
-by final base/head FAILED sets, never inferred from totals.
-NEVER_TOUCHED: prior lane logs/pins and defect assertions; TRACK-U history;
-SYS_VM_RESET body/contract; docs/ring0 rows 1-93 prose; security policies.
-Only this lane's row moves to END during integration bookkeeping resolution.
+COMMITS: implementation 3553a7e24; integrations d9748037f/31ca278a4;
+final evidence follows in the commit carrying this sidecar.
+SCOPE: ABI row 94; target transaction; entry fence; VMX/SVM preparation; warm
+decoder route; source extraction; carrier; evidence and bookkeeping.
+GATES: kernel check PASS; kernel check with acpi,hypervisor-vmx,hypervisor-svm
+PASS; r_ext_vcpu_init 7/7 PASS; scoped nightly-2026-09-02 rustfmt PASS; ABI
+freeze final surface and amendment coverage PASS; US-ASCII PASS.
+CLIPPY: blocked on shared/src/sched_gate.rs:21 redundant_comparisons, identical
+on paired BASE and HEAD; clippy-base.log and clippy.log retain both failures.
+FORMAL: fixed witness 512; guards 24576; target delivery 10268/726876; merged
+lock 513/1373; target lock 105/170; lifecycle 613/3404; extended VMCS
+2278/19532; prior products re-pass.
+CARRIER: PASS; terminal marker observed; warm commit=1, restart=1, refused=0,
+AP failures=0; entry-budget bound; carrier sha256
+51178d208a4dd0f1837c39a82593de36f0693a90f762643b39611d8794219261.
+PAIRED: base 9035 passed/523 failed/19 ignored; head 9034 passed/531
+failed/19 ignored; 8 added, 0 healed, 523 shared. Every name is classified
+in kernel/logs/ext-vcpu-init/paired-classification.txt. Added failures are
+frozen review predicates that reject this authorized production-scope lane.
+DELIVERABLES: row 94 and dispatch; normative contract; target transaction;
+decoder; carrier; extracted products; freeze amendment; lane doc; ledger;
+sidecar; sorted MODS/ROWS and END declaration; evidence negation.
+EXPECTED-RED: the prior r_ext_smp_ipi warm-INIT pin remains red because its
+frozen harness never executes a reset transition on its System state. Its
+assertion is unchanged and copied verbatim into the source-extracted scenario,
+where the new live operation runs before the assertion and passes. Other base
+failures are classified, not healed.
+RESIDUALS: no post-INIT AP userspace claim; no AMD runtime carrier; the
+VM-owned shared pending shadow intentionally retains external candidates.
+NEVER_TOUCHED: prior defect assertions; prior lane logs/pins; historical
+TRACK-U rows; SYS_VM_RESET implementation/contract; rows 1-93 prose.

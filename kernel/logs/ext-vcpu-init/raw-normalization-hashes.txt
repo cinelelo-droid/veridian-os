@@ -1,0 +1,7 @@
+aa6fa4136754a68b7bb5eb63e67a8e0e8c723536e490c5c3d21af1289b9fea97  kernel/logs/ext-vcpu-init/carrier-base-runner.log
+b3250fc51c9e4a1b78683b5b15f96ce6934f4370bcee91ef3174bd3fcc735723  kernel/logs/ext-vcpu-init/carrier-fused-runner.log
+eac14cfd4b8f18afd332debe508a09e7e15a8db2e554dd2d23bbc2c13d1424a9  kernel/logs/ext-vcpu-init/carrier-runner.log
+97675254a239a0612d2086e21c2d94b138e8ee297992ad9ff99af6a11194199c  kernel/logs/ext-vcpu-init/clippy-base.log
+5cb1e23368233a396c7ef763b253d76d3f9bee290f9e72e0721a18dd18b0458b  kernel/logs/ext-vcpu-init/clippy.log
+65d242bb66f7737b5baeb833b2e1c2a7ebd30da95be0f8297c4828dc6d4ac3a3  kernel/logs/ext-vcpu-init/suite-base.log
+0a14390627cbe42e1aeaf7c457f7aee9d297d7d76acb4954c0f3391084215a09  kernel/logs/ext-vcpu-init/suite-head.log

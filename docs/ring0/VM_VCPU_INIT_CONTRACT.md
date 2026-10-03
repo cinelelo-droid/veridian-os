@@ -4,7 +4,7 @@ Approved ext-vcpu-init amendment to ABI-FREEZE-1.0 section 13.
 
 | # | Name | Args in | Out | Errors | Authority | Semantics |
 | --- | --- | --- | --- | --- | --- | --- |
-| 94 | SYS_VM_VCPU_INIT | RDI=vm_cptr, RSI=target table slot, RDX=phase (0 INIT, 1 SIPI-release); remaining registers reserved/ignored | RAX=0 | existing SYS_ERR_VM_*; invalid root MAX | Vm+WRITE, generation-valid cap/CDT; populated nonzero target slot | Target-local transaction, then fenced entry authoring |
+| 94 | SYS_VM_VCPU_INIT | RDI=vm_cptr, RSI=target table slot, RDX=phase (0 INIT, 1 SIPI-release); remaining registers reserved/ignored | RAX=0 | existing SYS_ERR_VM_* typed refusals | Vm+WRITE, generation-valid cap/CDT; populated nonzero target slot | Target-local transaction, then fenced entry authoring |
 
 The selector is the VM table index returned by SYS_VCPU_CREATE, not the CPtr
 where that vCPU capability was installed and not a guest APIC ID. Slot zero is

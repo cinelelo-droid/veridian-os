@@ -208,30 +208,35 @@ mod tests {
 
     #[test]
     fn target_delivery_product() {
-        scenario("delivery_init");
+        assert!(scenario("delivery_init").contains("delivery closure: 10268"));
     }
     #[test]
     fn target_lock_projection() {
-        scenario("locks_init");
+        let out = scenario("locks_init");
+        assert!(out.contains("merged INIT lock closure: 513 states; 1373 transitions"));
+        assert!(out.contains("target lock closure: 105 states; 170 transitions"));
     }
     #[test]
     fn target_lifecycle_closure() {
-        scenario("lifecycle_init");
+        assert!(scenario("lifecycle_init").contains("613 states; 3404 transitions"));
     }
     #[test]
     fn target_extended_vmcs_closure() {
-        scenario("extended_init");
+        assert!(scenario("extended_init").contains("2278 states; 19532 transitions"));
     }
     #[test]
     fn defect_smp_warm_init_must_discard_only_target_delivery() {
-        scenario("init_fixed");
+        let out = scenario("init_fixed");
+        assert!(out.contains("warm INIT fixed witness: 512 cases"));
+        assert!(out.contains("action=SelectiveResetDecision"));
     }
     #[test]
     fn live_guard_matrix_refusals_and_three_target_isolation() {
-        scenario("guards");
+        assert!(scenario("guards").contains("INIT guards: 24576 cases"));
     }
     #[test]
     fn regression_products() {
+        let mut out = String::new();
         for name in [
             "delivery",
             "locks",
@@ -242,7 +247,27 @@ mod tests {
             "state",
             "registers",
         ] {
-            scenario(name);
+            out.push_str(&scenario(name));
+        }
+        for count in [
+            "4178", "289896", "244", "710", "4032", "256", "2040", "354", "1408", "1394", "10261",
+            "72",
+        ] {
+            assert!(out.contains(count), "regression output missing {count}");
+        }
+        for rel in [
+            "docs/tracku/EXT_VCPU_INIT.md",
+            "docs/ring0/VM_VCPU_INIT_CONTRACT.md",
+            "kernel/logs/ext-vcpu-init/adapters.rs",
+            "kernel/logs/ext-vcpu-init/products.rs",
+            "kernel/logs/ext-vcpu-init/formal-products.log",
+            "kernel/logs/ext-vcpu-init/carrier.log",
+            "kernel/logs/solo-integration/ext-vcpu-init.cmd.txt",
+        ] {
+            assert!(
+                fs::read(root().join(rel)).unwrap().is_ascii(),
+                "non-ASCII evidence: {rel}"
+            );
         }
     }
 }
