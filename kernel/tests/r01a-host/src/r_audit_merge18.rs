@@ -235,7 +235,7 @@ mod tests {
         // The merge-time queue_staged re-aim is live-honest.
         assert_eq!(
             leg.matches("queue_staged(").count(),
-            7,
+            9, /* Re-aim (w21-console-open): paced feed sites -> 9 (4 serviced + 5 park) */
             "queue_staged census drifted past the merge-time re-aim"
         );
 

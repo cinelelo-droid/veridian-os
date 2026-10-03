@@ -1,0 +1,105 @@
+TIMESTAMP: 2026-10-03 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-w21-console-open
+           (lane head branched off origin/wave1/integration tip
+           291acd510)
+BASE:      wave1/integration @291acd510
+BRANCH:    feat/w21-console-open (lane w21-console-open)
+COMMITS:   (see git log feat/w21-console-open)
+PR:        base wave1/integration, title
+           `w21-console-open: guest console-open e2e -- staged
+           door closes over the polled 16550`
+VERDICT:   PASS -- e2e closed. The w20 bound ("console-open
+           gap -- guest-binding dead-end upstream of the staged
+           door") resolves as two model-side gaps, each fixed
+           at its own layer: (1) uart16550::pending_iid() now
+           generates the THRE class while IER.THREI is set --
+           real part semantics the parked leg owed (needed by
+           the 8250 driver's autoconfig_irq THR poke and the
+           backup-timer poll). (2) The staged-door feed gates
+           (serviced + park legs) dropped the
+           `!IoApic::decode_rte(4).masked` term -- that gate
+           presumed an irq-bound port, but irq=0 is the guest's
+           own correct outcome: x86 ISA irqs are noprobe to
+           probe_irq_on, so autoconfig_irq returns 0 and
+           8250_port.c:1264 unconditionally writes port->irq=0,
+           serial_link_irq_chain/request_irq(4) never run, and
+           RTE[4] stays masked forever (pinned: rte4u=0
+           rte4m=1). The gate now arms on rdai_armed() alone
+           and paces one wire byte per receiver drain
+           (wire_pending()==0 && !LSR.DR), feeding strict FIFO
+           w13->w14->w15->w20->w17 so concurrent feeds cannot
+           interleave bytewise.
+           PROOF (committed log
+           kernel/logs/w21-console-open/carrier-release.
+           host-smp1-m768.log, 142,351 lines):
+           cmdline `console=ttyS0 ... conprobe` (line 16922);
+           /dev/console open fd=3 (fragment :fd=3, line 90483);
+           TIOCGSERIAL deinterleaves type=2 line=0 port=3f8
+           irq=0 (92697, 96968) -- the guest's own serinfo
+           confirms the irq=0 polled port; serial_8250 bound
+           4:64-95 (77283-77975); COM2-4 never touched
+           (comx=0,0,0, 38142); no irq4 injected/delivered
+           (irq4=0 inj4=0, 38141); RTE[4] masked entire run
+           (rte4u=0 rte4m=1, 38142); backup-timer LSR polls
+           live (urd LSR=1354, 38142). Staged door:
+           `w13 script armed n=1` (37951), first byte queued
+           and guest-read (rx_in=1 rx_rd=1, 38141), guest tty
+           echoed staged commands back on the wire
+           (`/dev/vda bs=512 skip=9 count=1|od`, 120221 --
+           W14_SCRIPT line 4 verbatim), and the terminal
+           `reboot -f` executed (`reboot: Restarting system`
+           + `w17r reset req/commit gen=1`, 120221/121705-8) --
+           the last FIFO script firing proves the entire
+           ~596-byte staged stream drained through the polled
+           port. Second boot re-authored (w17r re-authored
+           flat-32, 121709) and re-ran the drains (w15net
+           scq=186, w14 blk rsec=56 wsec=8 ok=6 at 142332+);
+           run ended on the second boot's w9 tight-loop bound
+           at rip=0x100264, not a wedge.
+CARRIER:   tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+           --cpu host --smp 1 --memory 768 --release
+           --run-root /tmp/w21r2
+           --log kernel/logs/w21-console-open/
+           carrier-release.host-smp1-m768.log
+           (nested VMX KVM-Intel, /dev/kvm; canonical log
+           142,351 lines, sha256 in
+           carrier-release.host-smp1-m768.cmd.txt)
+GUEST:     Buildroot 2026.08 / Linux 7.1.13, test-domain
+           con-probe added (raw-COM1 census emitter; gate token
+           `conprobe` in rootfs-overlay/init, compiled by
+           post-build.sh).
+INSTRUMENTATION: guest con-probe dumps /proc/cmdline,
+           /proc/consoles, /proc/tty/drivers,
+           /proc/tty/driver/serial, /sys/class/tty and
+           open/TIOCGSERIAL/write verdicts for /dev/console,
+           ttyS0, tty0, hvc0, kmsg over raw COM1; host census
+           w20_uwd (uncapped per-offset write count), w21_comx
+           (COM2/3/4 PIO), rte4u/rte4m (RTE[4] mask
+           transitions), extended w20 census signature.
+EXPECTED-RED: none beyond the lane suite's already-sanctioned
+           classes; pin re-aims carry `Re-aim
+           (w21-console-open)` provenance for every changed
+           contract (THRE now live; staged-door gate terms;
+           queue_staged site count 9; W13 feed uses
+           queue_input with staged slice; script offsets for
+           w13/w14/w15/w17 are one-shot across the second-boot
+           reset while w20/w17r reset by design).
+GATES:     abi-freeze PASS; rustfmt own files; US-ASCII
+           authored lines; r01a-host --lib suite green modulo
+           sanctioned expected-red.
+FILES:     vmm_smoke/src/boot/uart16550.rs (THRE class),
+           vmm_smoke/src/linux_leg.rs (feed gates + census),
+           tools/linux-guest/src/con-probe.c (new),
+           tools/linux-guest/post-build.sh,
+           tools/linux-guest/rootfs-overlay/init,
+           kernel/tests/r01a-host/src/r_w21_console_open.rs
+           (new), lib.rs admits, .gitignore negation,
+           docs/tracku/W21_CONSOLE_OPEN.md.
+NEXT-BOUND-CANDIDATES: none open for console-open. The
+           second boot ends on the w9 tight-loop bound
+           (rip=0x100264 park loop) -- bounded as designed.
+           If a future lane wants the irq-bound path proven
+           too, the door is now model-side: serve a PNP/PCI
+           UART (irq probeable) or deliver irq 4 through the
+           modeled ioapic on MCR.OUT2 -- neither is required
+           for the polled e2e this lane closed.

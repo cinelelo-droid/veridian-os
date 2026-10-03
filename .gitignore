@@ -371,6 +371,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # w20-shell-interact lane: the committed carrier log under
 # kernel/logs/w20-shell-interact/ is the lane evidence.
 !kernel/logs/w20-shell-interact/**/*.log
+# w21-console-open lane: the committed carrier log under
+# kernel/logs/w21-console-open/ is the lane evidence.
+!kernel/logs/w21-console-open/**/*.log
 # audit-merge-21 lane: the committed per-merge report under
 # kernel/logs/audit-merge-21/ is the lane's own audit artifact.
 !kernel/logs/audit-merge-21/**

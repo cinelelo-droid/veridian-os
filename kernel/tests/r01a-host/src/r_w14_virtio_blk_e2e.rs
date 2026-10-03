@@ -586,7 +586,8 @@ mod tests {
             "cen.irq_held += 1",
             "cen.serr += 1",
             "w14_cen.rxq += n as u64",
-            "uart_rx.queue_staged(&W14_SCRIPT[w14_script_off..])",
+            /* Re-aim (w21-console-open): paced one-byte slices */
+            "uart_rx.queue_staged(&W14_SCRIPT[w14_script_off..w14_script_off + 1])",
             "w14_script_off += n",
             "const W14_SCRIPT: &[u8]",
             "[vmm_smoke] w14 done: q_live=",

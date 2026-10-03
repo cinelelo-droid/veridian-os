@@ -89,7 +89,8 @@ mod tests {
             "&& *p.w15_script_off == p.w15_script.len()",
             "&& *p.w20_script_off == p.w20_script.len()",
             "w20_script_off = 0;",
-            "uart_rx.queue_staged(&W20_SCRIPT[w20_script_off..])",
+            /* Re-aim (w21-console-open): paced one-byte slices */
+            "uart_rx.queue_staged(&W20_SCRIPT[w20_script_off..w20_script_off + 1])",
             "w20_script: W20_SCRIPT,",
             "w20_script_off: &mut w20_script_off,",
             "w20_scq: &mut w20_scq,",
