@@ -1,0 +1,219 @@
+TIMESTAMP: 2026-10-03T22:20:00Z
+BASE: fe2072df6 (audit-merge-25 landing merge; feat/audit-merge-26
+  branched at origin/wave1/integration tip d0b247ba0; the
+  paired-diff base is the window base itself)
+BRANCH: feat/audit-merge-26 (wave1 line)
+VERDICT: 0c/0M/1m/3n
+WINDOW: fe2072df6..d0b247ba0 first-parent -- 10 commits:
+  5 merge commits + 5 non-merge lane commits on the spine +
+  second-parent side chains.
+  First-parent in landing order:
+  d7f7f2432 (feat/w23-post-userspace P2 a9c96dcd3 over P1
+    fe2072df6 -- contested bookkeeping trio + linux_leg;
+    union complete; the lane decl unions at its branch-point
+    position mid-list, singleton),
+  c103b6857 (feat/w24-virtio-rng P2 c3f431fb0 over P1
+    d7f7f2432 -- contested bookkeeping trio + linux_leg;
+    union complete; loader stage_span re-aim 4002->4010
+    landed),
+  355c4607d (rev/w23-post-userspace lane-side fuse, P1 rev
+    head f338a58a0 + P2 c103b6857 -- union complete; the
+    contested rev-pin delta is the rev lane's own in-fusion
+    --first-parent robustification, rev-authored; the corr
+    commits 0570c90b2/1822e413f stacked on it),
+  dbecbdf84 (REVERSED landing: P1 feat head 8a459f352 + P2
+    corr-w23pu tip 1822e413f -- integration merged INTO the
+    feat lane, adopted by fast-forward as the w24-http-fetch
+    landing; union complete in both directions; the feat
+    lane's in-lane VERDICT-PARTIAL decl-comment edit
+    lane-authored),
+  e537abc0c (rev/w24-virtio-rng P2 a3da1f15d over P1
+    dbecbdf84 -- union complete; review pin/doc landed
+    byte-identical),
+  then corr-w24-virtio-rng fast-forwarded on top
+    (d3de9dae2 close + d0b247ba0 sidecar) to the tip.
+SCOPE: docs/audits/AUDIT-MERGE-26.md +
+  kernel/tests/r01a-host/src/r_audit_merge26.rs + lib.rs
+  admits (MODS sorted insert after "r_audit_merge25",
+  ROWS sorted insert after the audit-merge-25 ledger
+  member, END decl block after `pub mod
+  r_corr_w24_virtio_rng;`, Re-aim (audit-merge-26) x3 -- no
+  census-arm re-aim owed: zero production bytes authored)
+  + TRACK-U-NATIVE-USERLAND.md +1 END row
+  (| audit-merge-26 |, 740 -> 741) + this sidecar.
+  ZERO bytes to kernel/src, shared/, vmm_smoke, init/, tools/.
+  ZERO heals authored (heal census for this lane = 0): no row
+  dups, no stale non-defect census arms, no marker residue.
+
+FINDINGS:
+#   m-AM26-1 (m, carry-forward unhealed, drifted further) --
+#     the defect-fenced loader census arm still reads its stale
+#     literal vs live 5,024 at tip (w24-virtio-rng's stage_span
+#     re-aim added 8 loader lines in-window; the gap widened
+#     +7 -> +15). defect_am24_2_loader_arm_unreaimed stays red
+#     by design; a corr lane owns the re-aim -- NOT healed
+#     here (fenced surface), flagged per the brief.
+#   n-AM26-1 (n) -- reversed-orientation landing dbecbdf84:
+#     P1 = feat head 8a459f352, P2 = integration 1822e413f;
+#     the first-parent walk threads feat-side commits; union
+#     verified bidirectionally, zero drops.
+#   n-AM26-2 (n) -- marker roster +3 (264 -> 267): the
+#     w24-http-fetch committed carrier logs carry
+#     banner/clock lines matching the marker patterns --
+#     committed lane evidence, not residue; every contested
+#     file marker-free at every merge and at tip.
+#   n-AM26-3 (n) -- w24-http-fetch lane-declared PARTIAL
+#     (env-blocked): the committed canonical carrier log
+#     contains zero fetch-session tokens (guest-tick stall,
+#     declared in row/doc/sidecar); the lane's two full-fetch
+#     log pins stay red by declaration pending a full-env
+#     carrier re-run.
+#
+#   Verified claims (re-derived this lane):
+#   * Union completeness proven mechanically at every
+#     contested junction: every parent-added line vs merge
+#     base appears in the result -- zero drops at all five
+#     merges.
+#   * TRACK-U |-row walk: 733 at window base -> 740 at tip
+#     (+7 lane rows, each exactly one END row, chronological)
+#     -> 741 with this lane's row.
+#   * lib.rs pub-mod census 951 -> 958 -> 959 with this
+#     lane's decl; zero duplicate decl lines (the iommu
+#     cfg-exclusive pair legit); END-decl chronology intact
+#     modulo the w23-post-userspace branch-point union
+#     position.
+#   * Review-surface discipline: REVIEW-W24-VIRTIO-RNG.md =
+#     rev head +32 appended addendum lines only;
+#     r_rev_w24_virtio_rng.rs zero-diff; REVIEW-W23-POST-
+#     USERSPACE.md append-only likewise; the only rev-pin
+#     delta in-window is rev-authored inside 355c4607d.
+#   * Nine window defect_* pins verbatim and green at tip
+#     (closed by the corr lanes' real fixes; zero assertion
+#     edits).
+#   * .gitignore negations consistent: all five in-window
+#     additions have committed logs under them.
+#   * Live recounts at tip + this lane: TRACK-U rows 741;
+#     init/src census files 7_135 (loader +8 via stage_span);
+#     users 128; disjunct 38; terminator 59; loader arm
+#     singleton (stale, defect-fenced) vs live 5024.
+#   * Heal censuses at tip: audit-17..audit-25 pinned counts
+#     hold; this lane authored zero heal marks.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  Sibling census/TRACK-U literal drift on the +1 END row
+  and +1 lib.rs decl (row counters, decl-count censuses,
+  `successor_admits`-class last-row/last-mod pins) plus the
+  in-window superseded literals named in the paired
+  attribution below -- classified, not chased.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm):
+  Base: clean worktree /home/ubuntu/repos/veridian-os-am26-base
+    @fe2072df6 -- 9136 passed / 542 failed / 19 ignored
+    (9,697 tests).
+  Tip: window tip worktree @d0b247ba0 -- 9198 passed /
+    550 failed / 19 ignored (9,767 tests).
+  comm -23 (base-red -> tip-green):
+    r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+      -- origin-ref self-purity pin settled (the
+      origin/wave1/integration..HEAD prod diff is empty once
+      HEAD sits at the remote tip).
+  comm -13 (base-green -> tip-red): 9, all sanctioned --
+    superseded-literal x4:
+      r_audit_merge24::sanctioned_supersessions_honest
+        (stage_span ledger pinned limit 4008, re-aimed 4010),
+      r_audit_merge25::defect_states_verbatim
+        (pinned live-loader 5016, now 5024),
+      r_rev_w20_shell_interact::stage_span_and_rngprobe_reaim
+        (pins the 4002-era span literal),
+      r_w21_arp_resolve::wire_answers_on_demand
+        (pins pend [[u8;256];4], widened to ;8] by the
+        w24-http-fetch :80 peer),
+    head-relative self-purity x2:
+      r_rev_w23_post_userspace::zero_production_bytes
+        (first-parent walk d7f7f2432..HEAD now includes the
+        w24-http-fetch feat commits' net-init.c/linux_leg.rs),
+      r_rev_w24_virtio_rng::impl_scope_and_zero_rev_
+        production_bytes (c103b6857..HEAD prod diff now
+        includes w24-http-fetch lane bytes),
+    lane-declared PARTIAL evidence red x2:
+      r_w24_http_fetch::log_records_full_fetch,
+      r_w24_http_fetch::log_body_is_verbatim
+        (canonical carrier lacks the fetch session -- env-
+        blocked per the lane's own declaration, n-AM26-3),
+    sibling census drift x1:
+      r_audit_merge25::merge_unions_verified (pinned
+        951/733/7127 censuses vs live 958/740/7135).
+  defect_am24_2_loader_arm_unreaimed remains red by design
+    (m-AM26-1 carry: the arm is unreaimed AND its pinned
+    live literal 5016 is itself superseded by 5024).
+
+GATES:
+# Gate 1 -- serial suite (r01a-host --lib, this lane's module)
+#
+#   cd /tmp && RUST_MIN_STACK=16777216 \
+#     R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-audit-merge-26 \
+#     cargo test --manifest-path \
+#     /home/ubuntu/repos/veridian-os-audit-merge-26/kernel/tests/r01a-host/Cargo.toml \
+#     --lib r_audit_merge26
+#
+#   Verbatim tail (post-sidecar run):
+#
+#   running 8 tests
+#   test r_audit_merge26::tests::merge_survival_table ... ok
+#   test r_audit_merge26::tests::sanctioned_supersessions_honest ... ok
+#   test r_audit_merge26::tests::fusions_and_ff_landings_verified ... ok
+#   test r_audit_merge26::tests::defect_states_verbatim ... ok
+#   test r_audit_merge26::tests::lane_bookkeeping ... ok
+#   test r_audit_merge26::tests::heals_and_dedup_honest ... ok
+#   test r_audit_merge26::tests::window_lanes_admitted ... ok
+#   test r_audit_merge26::tests::merge_unions_verified ... ok
+#
+#   test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured;
+#     9759 filtered out; finished in 0.34s
+#
+# Gate 2 -- abi-freeze
+#
+#   bash tools/check-abi-freeze.sh
+#
+#   Verbatim tail:
+#   PASS: all 73 manifest-touching transition(s) since latest
+#     gated manifest commit 3bb2feb4a4e3 are amendment-covered
+#   PASS: frozen surface identical to committed manifest
+#     (regen provenance verified)
+#
+# Gate 3 -- vmm_smoke bare-metal check
+#
+#   cargo check -p vmm_smoke --target x86_64-unknown-none
+#     (in-tree, nightly-2026-09-02)
+#
+#   Verbatim tail:
+#   Finished `dev` profile [unoptimized + debuginfo] target(s)
+#     in 17.77s
+#
+# Gate 4 -- rustfmt on authored rust (pin file only, nightly)
+#
+#   rustfmt +nightly-2026-09-02 --edition 2021 \
+#     kernel/tests/r01a-host/src/r_audit_merge26.rs
+#
+# Gate 5 -- US-ASCII (own authored files + own regions)
+#
+#   LC_ALL=C grep -nP '[^\x00-\x7F]' over docs/audits/
+#   AUDIT-MERGE-26.md, r_audit_merge26.rs, the TRACK-U
+#   addition, the lib.rs admit regions, and this sidecar --
+#   all empty. (Pre-existing non-ASCII rows earlier in
+#   TRACK-U are inherited, not authored here.)
+
+# Whole-suite FAILED-diff (base fe2072df6 -> window tip
+#   d0b247ba0 -> this lane's tree, paired runs from /tmp):
+#   BASE  fe2072df6: 9136 passed; 542 failed; 19 ignored
+#   TIP   d0b247ba0: 9198 passed; 550 failed; 19 ignored
+#   LANE  (post-deliverables): 9206 passed; 550 failed;
+#     19 ignored (9,775 tests; +8 own pins, all green --
+#     the FAILED-name set is IDENTICAL to the tip's)
+#   Sorted-name paired diff base -> tip: +9 tip-only reds,
+#   all sanctioned classes (superseded-literal x4,
+#   head-relative self-purity x2, lane-declared PARTIAL x2,
+#   sibling census drift x1); 1 base-red green at tip.
+#   Lane vs tip: zero new reds (own pins authored green).
+#   defect_am24_2 stays red by design; the m-AM24-2 arm's
+#   drift widened +7 -> +15.
