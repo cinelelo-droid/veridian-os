@@ -62,7 +62,9 @@ entry lies between AP exits 10 and 11. The next AP entry runs vmlaunch
 and applies its cached image. The resulting frontier is an EPT read
 outside the authored map at GPA 0x7000, not a device MMIO or triple fault.
 The lower-level defect is the stale CR/EFER restore; the census honestly
-calls the boundary unhandled-AP-EPT. Long-mode and CPL3 remain ZERO.
+calls the boundary unhandled-AP-EPT. The door census reports long=0
+and cpl3=0. VMCS diagnostics show LMA=1 at exit 10, but no subsequent
+64-bit or scheduled AP execution is proven.
 
 The agent.ld-linked ELF has 96 PT_LOAD pages + 16 stack + 1 DDENV = 113
 staged pages, inside the EXISTING 3888..4002 band (114 pages). No loader
@@ -128,7 +130,38 @@ pins check the all-latch acquisition and active-reset guard. Rights/CDT,
 teardown, missing objects, generation exhaustion and real host SMP are
 outside the finite lock graph. No full unbounded-product proof is made.
 
+## Final gates and suite attribution
+
+At integrated base 113458a0a, all required cargo checks, manifest check
+and ABI freeze return rc=0. The four new Rust files pass the pinned
+rustfmt; legacy formatting drift is paired, with zero action delta.
+Clippy fails before VMM at the same shared expression on both trees.
+
+```text
+BASE: test result: FAILED. 8972 passed; 501 failed; 19 ignored; 0 measured; 0 filtered out; finished in 125.50s
+HEAD: test result: FAILED. 8970 passed; 514 failed; 19 ignored; 0 measured; 0 filtered out; finished in 128.34s
+OWN: test result: FAILED. 8 passed; 3 failed; 0 ignored; 0 measured; 9492 filtered out; finished in 1.46s
+```
+
+The full suite is NOT green: 501 failure names retained, 13 new, none
+healed. Three are the new fixed-state defects; eight are old census or
+prior-lane diff-scope pins, and two are lexical reset readers selecting
+the new feature-only reboot refusal before the existing reset block.
+Exact names, messages, logs and attribution are committed under
+`kernel/logs/ext-smp-ipi-audit/paired/`. No old test or defect pin changed.
+The software reset transition is checked by the new executable graph;
+the earlier lexical F-DA-6 failure is not evidence of a kernel regression.
+
 ## Reachable findings and decisions
+
+Source anchors at integrated base 113458a0a (kernel files unchanged):
+- F-SMP-1: vmm_smoke/src/boot/smp.rs (Startup::accept INIT refusal),
+  kernel/src/vm.rs (reset_delivery_epoch clears every populated vCPU).
+- F-SMP-2: kernel/src/arch/x86_64/vmx.rs:2304 (ensure_current_vmcs),
+  :2571/:2611 (configure_vmcs_guest_state, interruptibility=0);
+  kernel/src/arch/x86_64/vmxrun.rs:231 (first_entry predicate).
+- F-SMP-3: kernel/src/arch/x86_64/vmxrun.rs:1038 (sregs snapshot),
+  :1144 (later CR0 emulation), :1234 (later CR4 emulation).
 
 ### F-SMP-1: target-only INIT reset unavailable ([DECISAO], M requirement gap)
 

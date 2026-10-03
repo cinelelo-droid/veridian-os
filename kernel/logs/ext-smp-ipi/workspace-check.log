@@ -25,38 +25,6 @@ workspace: /home/ubuntu/repos/veridian-os/Cargo.toml
 warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
 package:   /home/ubuntu/repos/veridian-os/crates/e1000-claim-stub/Cargo.toml
 workspace: /home/ubuntu/repos/veridian-os/Cargo.toml
-    Checking veridian-shared v0.1.0 (/home/ubuntu/repos/veridian-os/shared)
-    Checking libveridian v0.1.0 (/home/ubuntu/repos/veridian-os/libveridian)
-    Checking veridian-kernel v0.1.0 (/home/ubuntu/repos/veridian-os/kernel)
-    Checking userland_rt v0.1.0 (/home/ubuntu/repos/veridian-os/userland_rt)
-    Checking vmm_smoke v0.1.0 (/home/ubuntu/repos/veridian-os/vmm_smoke)
-    Checking init v0.1.0 (/home/ubuntu/repos/veridian-os/init)
-    Checking tmpfs v0.1.0 (/home/ubuntu/repos/veridian-os/tmpfs)
-    Checking assistant v0.1.0 (/home/ubuntu/repos/veridian-os/assistant)
-    Checking console v0.1.0 (/home/ubuntu/repos/veridian-os/console)
-    Checking shell v0.1.0 (/home/ubuntu/repos/veridian-os/shell)
-    Checking vfs_server v0.1.0 (/home/ubuntu/repos/veridian-os/vfs_server)
-warning: use of deprecated method `core::panic::PanicInfo::<'a>::payload`: this never returns anything useful
-   --> init/src/main.rs:459:29
-    |
-459 |     if let Some(msg) = info.payload().downcast_ref::<&'static str>() {
-    |                             ^^^^^^^
-    |
-    = note: `#[warn(deprecated)]` on by default
-
-warning: variant `Bytes` is never constructed
-    --> init/src/loader.rs:2014:5
-     |
-2010 | pub enum PayloadSkip {
-     |          ----------- variant in this enum
-...
-2014 |     Bytes(u64),
-     |     ^^^^^
-     |
-     = note: `PayloadSkip` has a derived impl for the trait `Clone`, but this is intentionally ignored during dead code analysis
-     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
-
-warning: `init` (bin "init") generated 2 warnings
 warning: unused import: `MAX_CDT_NODES`
   --> kernel/src/cap/space.rs:19:42
    |
@@ -10916,4 +10884,26 @@ warning: method `inject_pending` is never used
 
 For more information about this error, try `rustc --explain E0133`.
 warning: `veridian-kernel` (bin "veridian-kernel") generated 1084 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 63 suggestions)
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 6.60s
+    Checking vmm_smoke v0.1.0 (/home/ubuntu/repos/veridian-os/vmm_smoke)
+warning: use of deprecated method `core::panic::PanicInfo::<'a>::payload`: this never returns anything useful
+   --> init/src/main.rs:459:29
+    |
+459 |     if let Some(msg) = info.payload().downcast_ref::<&'static str>() {
+    |                             ^^^^^^^
+    |
+    = note: `#[warn(deprecated)]` on by default
+
+warning: variant `Bytes` is never constructed
+    --> init/src/loader.rs:2014:5
+     |
+2010 | pub enum PayloadSkip {
+     |          ----------- variant in this enum
+...
+2014 |     Bytes(u64),
+     |     ^^^^^
+     |
+     = note: `PayloadSkip` has a derived impl for the trait `Clone`, but this is intentionally ignored during dead code analysis
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `init` (bin "init") generated 2 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.54s

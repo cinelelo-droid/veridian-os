@@ -1,8 +1,12 @@
 LANE ext-smp-ipi
+TIMESTAMP 2026-10-03T12:05:16Z (PR delivery; paired suites finalized after)
 RUNNER Devin / Linux VMX-KVM carrier / host CPU 0, guest CPUs 0/1
 BASE origin/wave1/integration @ 90844a1dec8c5e73aabad60e89c6f6f1545ae3b2
+INTEGRATED_BASE 113458a0a4d05ca4134d1a14d4ec796e3f2654fa (audit-merge-23)
 BRANCH feat/ext-smp-ipi
-COMMITS ext-smp-ipi: bounded cold AP and two-vCPU composition audit
+COMMITS a2d410494d9027add16bf561faeccebf4ca214e7 (implementation/proof)
+        e5638ebf6d30bdb51af18895c1f4644ece246bca (bookkeeping union)
+        ext-smp-ipi: finalize paired gates and evidence (follow-up)
 SCOPE opt-in vmm_smoke startup/MMIO/topology; runner feature plumbing;
       new source-extracted host pins + executable graph; evidence/docs;
       one END TRACK-U row + sorted MODS/ROWS admits + END module.
@@ -47,7 +51,7 @@ GATES EXECUTED
     FAILED rc=101 in shared/src/sched_gate.rs:21, redundant_comparisons.
     Paired base also fails at the same shared expression; base-clippy.log.
     Clippy never reaches vmm_smoke; no lint suppression or shared edit.
-  rustfmt --edition 2021 --check <four new Rust files>
+  rustfmt +nightly-2026-09-02 --edition 2021 --check <four new Rust files>
     PASS rc=0: rustfmt-own.log. Existing touched Rust files checked too;
     their pre-existing formatting drift is paired against the base.
     legacy-rustfmt-delta.log compares only +/- formatter action lines.
@@ -57,6 +61,22 @@ GATES EXECUTED
       --manifest-path <tree>/kernel/tests/r01a-host/Cargo.toml --lib
       -- --test-threads=1
     Serial ordering added for deterministic paired failure attribution.
+    BASE: test result: FAILED. 8972 passed; 501 failed; 19 ignored;
+      0 measured; 0 filtered out; finished in 125.50s
+    HEAD: test result: FAILED. 8970 passed; 514 failed; 19 ignored;
+      0 measured; 0 filtered out; finished in 128.34s
+    Own subset: test result: FAILED. 8 passed; 3 failed; 0 ignored;
+      0 measured; 9492 filtered out; finished in 1.46s
+    Failure sets: 501 retained, 13 new, 0 healed. Three new fixed-state
+    defects + ten legacy census/lane-scope/textual-gate readers; each
+    attributed in ext-smp-ipi-audit/paired/attribution.txt. NOT green.
+  Final carrier runner rc=0, marker_misses=0, terminal_marker=observed.
+    Raw sha256 41e78892a5c6115323f985c22898235debb975f1f0159bfb03d88b93349583ca
+    ASCII sha256 e4470aad5142cc95002e3008d9788255e99974840f3ec7ce5b6581a4fc56cf8e
+    PT_LOAD=96 + stack=16 + DDENV=1 = 113 pages; existing band capacity 114.
+  Remote CI jobs did not start; annotations on HEAD and base cite failed
+    account payments/spending limit. No source change or suppression
+    selected for this infrastructure gate. ci-annotations.log records it.
 
 EXPECTED-RED (new fixed-state pins, not should_panic)
   defect_smp_warm_init_must_discard_only_target_delivery

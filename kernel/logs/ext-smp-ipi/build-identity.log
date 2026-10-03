@@ -27,3 +27,6 @@ a50c112818fd6ba8d999d1fccff95c94de2ff4d903fdd97cf71f90fadf8f5fbe  vmm_smoke/src/
 2026-10-03 11:57:33.095418131 +0000 vmm_smoke/src/linux_leg.rs
 2026-10-03 11:48:21.707178798 +0000 vmm_smoke/src/linux_leg/smp_entry.rs
 2026-10-03 11:57:55.271384247 +0000 /home/ubuntu/.devin-files/ext-smp-final2/target/x86_64-unknown-none/release/vmm_smoke
+PT_LOAD_PAGES=96 STACK=16 DDENV=1 DEMAND=113 BAND=3888..4002 CAPACITY=114
+43ffda0362f1dc3e108ca660d3345a60e3ccc7a9773f3d74d1437d52fe23e7bf  target/ext-smp-ipi-host/transitions.rs
+50dda67edf3eb1e95b92fa162c49a54dd065024666d00456e58dc7dd87cebf99  kernel/logs/ext-smp-ipi-audit/generated-transitions.rs.txt
