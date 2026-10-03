@@ -3929,6 +3929,12 @@ struct W14BlkCensus {
     irq_held: u64,
     serr: u64,
     rxq: u64,
+    /// W21 (blk-write): aggregate validated-descriptor count across
+    /// every served chain -- the TX datapath's chain-shape ledger
+    /// (the net census' `dsc` convention, same `BlkChain.descs`
+    /// source: the validated-desc count the queue engine wrote
+    /// into the scratch, indirect shell included).
+    dsc: u64,
 }
 
 impl W14BlkCensus {
@@ -3951,6 +3957,7 @@ impl W14BlkCensus {
             irq_held: 0,
             serr: 0,
             rxq: 0,
+            dsc: 0,
         }
     }
 }
@@ -4003,6 +4010,8 @@ fn w14_census_print(present: bool, dev: &blk::VirtioBlk, cen: &W14BlkCensus) {
     print_u64(cen.serr);
     print(" rxq=");
     print_u64(cen.rxq);
+    print(" dsc=");
+    print_u64(cen.dsc);
     print(" reset=");
     print_u64(if dev.transport().needs_reset() { 1 } else { 0 });
     print("\n");
@@ -4133,6 +4142,11 @@ fn w11_service(
                     }
                 };
                 cen.chains += 1;
+                // W21: the descriptor ledger -- the write chain's
+                // data-buffer-bearing shape (hdr + data descs +
+                // status tail) lands verbatim, not just the
+                // request type.
+                cen.dsc += c.descs as u64;
                 match c.req_type {
                     blk::REQ_IN => {
                         cen.req_in += 1;
@@ -4161,6 +4175,8 @@ fn w11_service(
                     print_u64(c.bytes);
                     print(" status=");
                     print_u64(u64::from(c.status));
+                    print(" descs=");
+                    print_u64(c.descs as u64);
                     print("\n");
                 }
             }

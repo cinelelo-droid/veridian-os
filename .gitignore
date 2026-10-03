@@ -412,3 +412,7 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/rev-w21-efer-door/**/*.log
 # rev-w21-console-open lane evidence dir (review artifacts).
 !kernel/logs/rev-w21-console-open/**/*.log
+# kernel/logs/w21-blk-write/ is the lane evidence.
+!kernel/logs/w21-blk-write/**/*.log
+# kernel/logs/rev-w21-blk-write/ is the lane evidence.
+!kernel/logs/rev-w21-blk-write/**/*.log
