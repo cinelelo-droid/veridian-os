@@ -1,0 +1,100 @@
+TIMESTAMP: 2026-10-03
+RUNNER: feat/w19-reset-stack-underrun impl lane (Devin)
+BASE: origin/wave1/integration (tip carrying
+      corr-w19-reset-trampoline's merge)
+BRANCH: feat/w19-reset-stack-underrun
+COMMITS: (see git log wave1/integration..HEAD)
+PR: base wave1/integration
+
+VERDICT: thread-7 stack underrun inside the SYS_VM_RESET
+         commit rebuild root-caused and fixed at the sizing
+         level; zero kernel/src + shared + vmm_smoke bytes.
+
+SCOPE: init/src/loader.rs --
+       domain_stack_pages vmm_smoke.elf arm 8 -> 16 pages
+       (64 KiB, w14 4->8 doubling precedent; bounds the
+       measured ~34.6 KiB worst-chain commit-rebuild depth
+       with ~46% headroom), stage_span re-aim 3990 -> 3998
+       (demand 110 = 93 PT_LOAD + 16 stack + DDENV, inside
+       the 4096 fence). Lane files: pin file, TRACK-U END
+       row, lib.rs x3 admits, .gitignore negation, lane doc,
+       sidecar, committed carrier evidence.
+
+ROOT CAUSE:
+  Thread 7 = the vmm_smoke domain's bound thread (kernel TCB
+    idx=7, bound directly after `Spawning driver domain
+    'vmm_smoke.elf'`; the carrier's `alive tid=9` is the
+    userspace tid). Fault = ring-3 (CS=0x23) write !present
+    (err 0x6) at cr2 0x7ffffffe7bf0, rsp 0x7ffffffe7bf8 --
+    both below the 8-page floor 0x7ffffffe8000; rsp-cr2 = 8
+    = a `call`'s own return-address push.
+  Chain (fault-time symbolization of the built
+    vmm_smoke.elf): rip 0x4017a6 = `call zeropage::build`
+    inside the SYS_VM_RESET commit's `authored_fill`
+    closure (`runs2_0`) called from `linux_leg::run`'s
+    consumer loop. Frame accounting: `run` 0x7B18 = 31,600 B
+    (loop-live GpaMap/Lapic/Uart/device models + census
+    arrays) + closure 0x738 = 1,848 B + entry stub ~
+    = 33,800 B live at the fault (STACK_TOP - rsp =
+    0x8408) vs the 32 KiB provision; deepest sibling arm
+    `acpi::emit_all` (~0.7 KiB callee) pushes the
+    worst-chain peak to ~34.6 KiB.
+  Verdict: SIZING deficit, not recursion/pathological path --
+    every byte is legitimately live consumer-loop state; no
+    unbounded walk exists below the call. The park itself is
+    designed semantics (F-ARCH-1-4 `park_faulted`); the
+    defect is the provision.
+  Pre-existing + integrator-owned: the committed corr
+    carrier tail (rip 0x4017a6) reproduces byte-identically
+    on this session's unmodified-base carrier run
+    (same rip/rsp/cr2/err).
+
+EXPECTED-RED (integrator-owned, not chased) --
+  base-vs-lane FAILED diff (sorted FAILED-name comm,
+  base @ abca8763c: 488 reds; HEAD: 489 reds; 1 new + 0
+  flips): exactly ONE new red =
+  r_w14_userfault_thread7::tests::stack_provision_scoped_to_vmm
+    -- the w14 pin asserts `body.contains('8')` over the
+    `fn domain_stack_pages` window (the 8-page provision);
+    the honest arm bump 8 -> 16 re-derives it red. Zero
+    rev/w14-file edits by discipline (the frozen pin is the
+    integrator's to re-aim).
+  The stage_span/loader-literal class (the corr-w19 sidecar's
+    19 pins asserting span 3989/3990 or loader LoC) is already
+    red at base -- the 3990 -> 3998 bump keeps them red inside
+    the same expected-red class, no new names.
+  (sibling census/TRACK-U literal drift on
+  wave1/integration: unchanged class.)
+
+GATES:
+  serial suite:
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=<worktree> \
+      cargo test --manifest-path \
+      <worktree>/kernel/tests/r01a-host/Cargo.toml --lib
+    -> r_w19_reset_stack_underrun (7): ok
+    -> EXPECTED-RED: see above (1 new integrator-owned red)
+  abi-freeze:
+    bash tools/check-abi-freeze.sh
+  vmm_smoke check:
+    cargo check -p vmm_smoke --target x86_64-unknown-none
+  rustfmt +nightly-2026-09-02 --edition 2021: authored
+    files only (loader.rs own hunks conformed).
+
+EVIDENCE:
+  kernel/logs/w19-reset-stack-underrun/
+    carrier-release.host-smp1-m768.log (+ this sidecar)
+  recipe: tools/run-w3-linux-guest-r2.sh
+    --linux-guest-carrier --cpu host --smp 1
+    --memory 768 --release --run-root /tmp/w19sru-fix
+    --log kernel/logs/w19-reset-stack-underrun/
+    carrier-release.host-smp1-m768.log
+  initramfs: tools/build-ext-reset-initramfs.sh output swapped
+    over target/linux-guest/initramfs.cpio (runner hard-reads
+    that path) -- ext-reset sysrq wedge driver; guest kernel
+    identical to the canonical recipe.
+  NEW TAIL: `w17r reset commit n=1` -> `w17r re-authored:
+    flat-32 entry`; zero `[USERFAULT]` / `parking thread`
+    lines in the run.
+
+US-ASCII.

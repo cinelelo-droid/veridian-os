@@ -330,3 +330,5 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/rev-w19-reset-trampoline/**/*.log
 # corr-w19-reset-trampoline carrier re-run log is the lane evidence.
 !kernel/logs/corr-w19-reset-trampoline/**/*.log
+# w19-reset-stack-underrun carrier re-run log is the lane evidence.
+!kernel/logs/w19-reset-stack-underrun/**/*.log
