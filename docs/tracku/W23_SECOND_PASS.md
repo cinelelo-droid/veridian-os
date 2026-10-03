@@ -5,11 +5,11 @@ Lane: `feat/w23-second-pass` off `wave1/integration` tip bd95f2e44.
 ## The named bound (w22-second-boot-bound)
 
 After the w17r reset door commits, boot-2's `retfq` at
-member+0x264 pops a far frame `[0x102066, cs=0x1]` at
+member+0x264 pops a far frame `[0x100266, cs=0x10]` at
 rsp=0x3a0eff0 under gdtr=0x1da6010 (a guest-built runtime GDT
-page, all-zero at census) -> sel=0x1 -> GDT[0] null descriptor
--> #GP -> empty IDT (idtr=0x0) -> 4096 same-rip exits at
-rip=0x100264 -> w9 tight-loop bound.
+page, all-zero at census) -> sel=0x10 -> GDT[2] null descriptor
+(0x1da6020) -> #GP -> empty IDT (idtr=0x0) -> 4096 same-rip
+exits at rip=0x100264 -> w9 tight-loop bound.
 
 ## Root cause of the named bound -- NOT a divergent pass
 
@@ -40,10 +40,17 @@ member:
 - cs=0x1 was a misread -- the stack qword is 0x10, the real
   __KERNEL_CS for this layout.
 
-Residual anomaly, honestly named: the pushed-rip cell reads
-0x102066 while the push site's lea yields 0x100266 -- a stale
-stack qword the model did not write; not bound-forming (cs and
-the gate arithmetic are exact).
+Residual re-decoded (corr-w23-second-pass, F-W23SP-REV-1):
+there is no anomaly. `print_hex` emits `0x%x` unpadded per
+byte, so the committed `stk@0x3a0eff0=0x660x20x100x0...` tokens
+decode uniquely to bytes `0x66 0x02 0x10` -- the pushed-rip
+cell IS the lea result 0x100266 verbatim (rax is censused
+0x100266) and the pushed cs 0x10 is __KERNEL_CS. The frame the
+guest pushed is exactly correct; no stale qword exists. The
+earlier pushed-rip figure (no longer committed) was a
+padded-decode misread of the `0x2`+`0x10` token pair, and the
+"stale stack qword the model did not write" provenance is
+withdrawn.
 
 ## Fix already at tip
 
@@ -65,9 +72,14 @@ into reset -- the guest's own door.
 
 `w19_deliver_verdict`'s LMA branch assumed LMA implies a live IDT:
 it probed the (live) kernel-stack push window via `w22_push_rsp`
-+ `w22_push_dead` and returned `Inject(3)` forever -- the model
-reflected the undeliverable vector, the guest re-faulted at the
-same rip, and the w9 4096-exit bound tripped BEFORE the door.
++ `w22_push_dead` and returned `Inject(vec)` forever -- the arm
+reflects the REPORTED stage vector, not the literal int3 vec 3
+(the armed exception bitmap bounces each generated delivery
+fault back as its own exit, so the vec reaching the arm is the
+escalated #GP -- the post-fix census names it verbatim: `w19
+dlvry v=0xd -> triple`). The model reflected the undeliverable
+vector, the guest re-faulted at the same rip, and the w9
+4096-exit bound tripped BEFORE the door.
 Census verbatim: `w9 halt: rip=0xffffffff812d0590
 rsp=0xffffc900001bfdb8 rflags=0x10046 if=0`, `idt=0x0+0x0`,
 cr3=0x48d8000; zero `w17r reset req` lines in the log.

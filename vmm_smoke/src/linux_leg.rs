@@ -1462,6 +1462,12 @@ fn w22_push_rsp(
 /// mode. Legacy-mode delivery uses IDTR.base[31:0] -- a 64-bit
 /// kernel IDT whose base the guest has not yet `lidt`-fixed reads
 /// back as base 0, which is what put page 0 in the wedge's way.
+/// corr (w23-second-pass, F-W23SP-REV-4): `Ok` certifies
+/// reachability, not deliverability -- the gate TYPE and DPL
+/// stay unchecked and defer to silicon: a present but
+/// type-invalid gate re-faults inside the guest on delivery and
+/// converges through the armed exception bitmap on the next
+/// exit, so the cascade re-runs either way.
 fn w19_gate_state(
     gmap: &GpaMap,
     cr0: u64,
@@ -1601,6 +1607,11 @@ fn w19_deliver_verdict(
     // reflect class (w17/w18 lanes) delivers fine -- so the
     // cascade only fires outside long mode and never changes a
     // long-mode reflect.
+    // corr (w23-second-pass, F-W23SP-REV-4): the LMA gate
+    // consult below certifies reachability only --
+    // `w19_gate_state` does not check gate TYPE/DPL (deferred
+    // to silicon); a wrongly-Ok'd gate re-faults in-guest and
+    // the cascade re-runs.
     if efer & 0x400 != 0 {
         // W22 (second-boot-bound): the unconditional reflect is
         // only honest while the exception-frame push window is
@@ -1689,6 +1700,10 @@ fn w19_deliver_verdict(
     // code-carrying vec reported without its code is a reflect
     // the door cannot express either (the w16 pfprobe abort
     // evidence -- ii 0x8000030e -> vm_instruction_error=0x7).
+    // corr (w23-second-pass, F-W23SP-REV-4): Ok here likewise
+    // certifies reachability, not deliverability -- gate TYPE
+    // and DPL defer to silicon; a wrongly-Ok'd gate re-faults
+    // in-guest and the cascade re-runs.
     let vec_gate = w19_gate_state(
         gmap, cr0, cr3, cr4, efer, idt_base, idt_limit, u64::from(vec),
     );
@@ -12900,22 +12915,39 @@ fn w19sb_gwrite(gmap: &GpaMap, gpa: u64, buf: &[u8]) -> usize {
 }
 
 /// W19 (second-boot): post-commit forensics. `at_commit` prints the
-/// member head plus the `ltr` site the fresh entry fetches first;
-/// otherwise it prints the live regs, the bytes at the fault rip, and
-/// the GDTR slot the TR selector decodes -- what silicon read, pulled
-/// straight out of the flat window.
+/// member head plus the `ltr` site the fresh entry fetches first
+/// (each `refused` when `w19sb_gread` declines the read -- which it
+/// always does under this member layout: both GPAs land on member
+/// page 0); otherwise it prints the live regs, the bytes at the
+/// fault rip, and the GDTR slot the TR selector decodes -- what
+/// silicon read, pulled straight out of the flat window.
 fn w19sb_probe(gmap: &GpaMap, vcpu_cptr: u64, at_commit: bool) {
     let mut b = [0u8; 16];
     if at_commit {
-        print("[vmm_smoke] w19sb staged head=");
+        // corr (w23-second-pass, F-W23SP-REV-3): under this member
+        // layout both reads land on member page 0, which
+        // `w19sb_gread` refuses by design -- two empty fields read
+        // as "the probe returned nothing", not "the probe was
+        // refused". Emit a refusal marker per field so the two
+        // stay distinguishable (`w19sb staged head=refused
+        // ltrsite=refused` under the armed snapshot).
         let n = w19sb_gread(gmap, KERNEL_GPA as u64, &mut b);
-        for x in b.iter().take(n) {
-            print_hex(u64::from(*x));
+        if n == 0 {
+            print("[vmm_smoke] w19sb staged head=refused");
+        } else {
+            print("[vmm_smoke] w19sb staged head=");
+            for x in b.iter().take(n) {
+                print_hex(u64::from(*x));
+            }
         }
         print(" ltrsite=");
         let m = w19sb_gread(gmap, KERNEL_GPA as u64 + 0xf0, &mut b);
-        for x in b.iter().take(m) {
-            print_hex(u64::from(*x));
+        if m == 0 {
+            print("refused");
+        } else {
+            for x in b.iter().take(m) {
+                print_hex(u64::from(*x));
+            }
         }
         print("\n");
         return;

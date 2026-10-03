@@ -365,3 +365,34 @@ and sidecar
 `kernel/logs/solo-integration/rev-w23-second-pass.cmd.txt`.
 ZERO production bytes, ZERO edits to impl pins -- read-only on
 `vmm_smoke/`, `kernel/src`, `shared/`, `init/`, `tools/`.
+
+## Corrective addendum (corr-w23-second-pass)
+
+All four findings are addressed on `corr/w23-second-pass`
+(branched off the `wave1/integration` tip carrying this
+review's merge, `3e5e01b2b`). Finding text above is
+unchanged; each row names where the correction landed.
+Two corrections touch `vmm_smoke/src/linux_leg.rs` (REV-3's
+print-marker fix and REV-4's documentation) -- zero
+`kernel/src`/`shared`/`init`/`tools` production bytes; the
+rest are doc/record-side on the impl lane's own surfaces
+(impl doc, impl pin comments, impl sidecar, impl TRACK-U
+row). No corrective carrier re-run is owed: every fix is
+narration/record or census-print hygiene, and the committed
+canonical logs stay the runtime evidence under the frozen
+pins.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W23SP-REV-1 | CLOSED | `0x102066` is gone from every impl surface: `docs/tracku/W23_SECOND_PASS.md` (the intro frame now reads `[0x100266, cs=0x10]` -> sel=0x10 -> GDT[2] at 0x1da6020), the impl TRACK-U row, `kernel/logs/solo-integration/w23-second-pass.cmd.txt`, and `kernel/tests/r01a-host/src/r_w23_second_pass.rs` comments. The residual is renamed to what the bytes carry: `print_hex`'s `0x%x` unpadded tokens `0x660x20x10...` decode uniquely to bytes `0x66 0x02 0x10`, so the pushed-rip cell IS the lea result 0x100266 and the pushed cs 0x10 is __KERNEL_CS -- the frame is exactly correct, no stale qword, and the "the model did not write" provenance is withdrawn. Re-derived live (the census dump is re-tokenized into bytes and the qword decode recomputed) in `corr_rev1_rip_cell_redecodes_to_lea_result`. |
+| F-W23SP-REV-2 | CLOSED | `Inject(3)` is gone from the same four surfaces; the narration now names `Inject(vec)` on the REPORTED stage vec -- the armed exception bitmap bounces each generated delivery fault back as its own exit, so the vec reaching the arm is the escalated #GP 0xd, the lane's own `w19 dlvry v=0xd -> triple` needle. Re-derived in `corr_rev2_reflected_vec_is_reported`. |
+| F-W23SP-REV-3 | CLOSED | `w19sb_probe`'s at_commit arm emits a refusal marker per field: a refused read prints `w19sb staged head=refused` / ` ltrsite=refused` instead of an empty field, so "probe refused" is distinguishable from "returned nothing" (`w19sb_gread` still refuses member page 0 by design -- under this member layout both GPAs always land in it). Re-derived in `corr_rev3_commit_probe_emits_marker`. |
+| F-W23SP-REV-4 | CLOSED | the `w19_gate_state` comment block now names the deferral verbatim: `Ok` certifies reachability, not deliverability -- gate TYPE and DPL stay unchecked and defer to silicon (a present but type-invalid gate re-faults in-guest and converges through the armed bitmap on the next exit). The same deferral is documented at the callsites: the `// Scope:` block above the LMA gate consult and the comment above the `vec_gate` arm. Re-derived in `corr_rev4_gate_ok_defers_type`. |
+
+Defect pins: `defect_m_w23sp_rev1_rip_cell_is_lea_result`,
+`defect_n_w23sp_rev2_reflected_vec_is_reported`,
+`defect_n_w23sp_rev3_commit_probe_emits_marker`, and
+`defect_n_w23sp_rev4_gate_ok_defers_type` assert the
+corrected states and flip green on this branch with zero
+edits to this file's findings and zero edits to
+`kernel/tests/r01a-host/src/r_rev_w23_second_pass.rs`.
