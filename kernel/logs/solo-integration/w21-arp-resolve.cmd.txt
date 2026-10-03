@@ -1,0 +1,193 @@
+TIMESTAMP: 2026-10-03 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-w21-arp-resolve
+           (lane branched off origin/wave1/integration tip
+           7e345cc36; Buildroot payload via tools/linux-guest
+           recipe + pack-net-initramfs.sh)
+BASE:      wave1/integration
+BRANCH:    feat/w21-arp-resolve (lane w21-arp-resolve)
+COMMITS:   (see git log feat/w21-arp-resolve)
+PR:        base wave1/integration, title
+           `w21-arp-resolve: answer-on-demand ARP+ICMP -- the
+           w20 net-traffic successor bound`
+VERDICT:   BOUND DISCRIMINATED ONE LEVEL DEEPER -- the
+           answer-on-demand wire (ARP + ICMP) ships complete
+           and pinned at source, but the committed carrier run
+           could not exercise it: the nested guest's virtio
+           probes stall inside add_status(DRIVER) on ALL THREE
+           virtio functions -- reset + ACKNOWLEDGE are served
+           (io trace `v=0x0`/`v=0x1`), the DRIVER write
+           (`v=0x3`) never reaches the model, the guest's own
+           diag reads status=0x00000001, virtnet never binds,
+           no TX frame exists, and no ARP solicitation is ever
+           issued for the wire to answer. Attribution is
+           environment-level, NOT this lane and NOT the base
+           code: the identical stall reproduces on 6 lane
+           runs + the untouched base worktree + a CONTROL RUN
+           of feat/w20-net-traffic's own tip 6e2ace3c5 (the
+           exact code + payload of w20's committed-good log,
+           rebuilt+rerun on this host) -- all wedge at
+           status=0x00000001 io=3,2 dok=0. The host's
+           post-reboot nested-VMX state stalls the guest
+           probes deterministically; w20-pdptr-shadow's
+           committed log carries the same stalled census from
+           a lane that did not need the bind. Successor:
+           rerun the canonical command on a healthy host and
+           the REACHABLE + ping marks land. Zero kernel/src
+           bytes.
+CARRIER:   tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+           --cpu host --smp 1 --memory 768 --release --timeout 3600
+           --run-root /tmp/w21-run8 --log
+           kernel/logs/w21-arp-resolve/carrier-release.host-smp1-m768.log
+           (nested VMX KVM-Intel, /dev/kvm; sha256
+           ef5d57263718d7f4e032bf6728f982f7a4ee69d2cd92ca36b8e81e7466c8dc85,
+           233218 lines)
+
+EVIDENCE (each line the committed log carries verbatim)
+  * `w15 io wr off=20 n=1 v=0x0` -> `w15 io rd off=20` x2 ->
+    `w15 io wr off=20 n=1 v=0x1` -> `w15 io rd off=20 v=0x1`
+    -- the net function's reset + ACKNOWLEDGE sequence served
+    on the BAR window (identical on all three virtio fns).
+  * ZERO `w15 io wr off=20 n=1 v=0x3` lines in the whole log
+    -- the DRIVER write inside the guest's add_status never
+    arrives at the model (asserted by pin).
+  * `veridian-ldd guest: w19 diag virtio0 status=0x00000001`
+    (x3, one per fn) -- the guest's own klog diag reads
+    ACK-only, vs 0x0000000f on w20's committed-good run; no
+    `virtio_blk`/`virtio_net` claim, no `if=eth0`.
+  * `veridian-ldd guest: w19 netinit fail ifindex tries=600`
+    -- the widened 60 s bound ran its full course; eth0 never
+    exists so net-init parks before the w21 ARP/ICMP phase.
+  * Final census `w15net done: ... io=3,2 st=5 dok=0 qen=0
+    txk=0 rxk=0 ... asol=0 arep=0 ies=0 ier=0 pdr=0` -- the
+    answer-on-demand ledger honestly zero: never solicited.
+  * `w4 guest halt after exits=28532` + `exiting; teardown
+    via SYS_PROCESS_EXIT` -- clean teardown.
+  * CONTROL (uncommitted, /tmp/w20-probe.log): a rebuild of
+    feat/w20-net-traffic@6e2ace3c5 -- the exact code + payload
+    of w20's committed-good run -- wedges at the same
+    `diag virtio0 status=0x00000001` line on this host.
+
+WHAT THE LANE BUILT
+  * vmm_smoke/src/linux_leg.rs -- W12Wire grows the
+    answer-on-demand wire: `tx_frame`/`tx_frame_len` accumulate
+    each completed TX chain into a whole L2 frame;
+    `end_tx_frame` classifies it. An ARP request (htype=1,
+    ptype=0x0800, hlen=6, plen=4, op=1) with tpa=10.0.2.2 stages
+    the reply: W15_RX_FRAME's gateway-answer shape with the
+    solicitor's fields swapped in (dst=tha=solicitor MAC,
+    tpa=solicitor IP). An ICMPv4 echo request (type 8) to
+    10.0.2.2 stages the echo reply (addrs swapped, ttl=64,
+    type=0, both checksums recomputed, payload echoed). Staged
+    answers sit in `pend[4]` and drain one packet per guest
+    chain -- `rx_len` bumps `rx_epoch` per query and `rx_fill`
+    refuses a second packet on the epoch it already completed
+    (no merge at a buffer boundary). The rxq poll is gated on
+    `rx_len() > 0`: an empty queue costs nothing. The one-shot
+    blind inject is gone; `rx_armed` still gates service on the
+    first rxq doorbell.
+  * The wire state itself moved off the domain stack into
+    `static mut W12_WIRE` (the same home W15_CEN uses) -- ~3 KiB
+    of buffers on the census chain's stack was tripping
+    `w9_halt_census`'s depth assert on the first early-halt run.
+    The assert's `DOMAIN_STACK_BUDGET` literal is corrected to
+    the loader's live 16-page provision (w19 doubled it from 8;
+    the comment already claimed to mirror the loader, and now
+    does).
+  * tools/linux-guest/src/net-init.c -- the w19 `ifindex` wait
+    bound 100 -> 600 tries (60 s): the nested guest's virtnet
+    probe wall-time ran ~33 s on the w20 committed run and the
+    10 s bound raced it (fail -> park before the driver bound,
+    twice). Then the w21 evidence phase:
+    a bounded /proc/net/arp poll (60 x 250 ms) on the 10.0.2.2
+    row's Flags column for ATF_COM (0x2), prodding the resolver
+    with a UDP datagram every ~2 s; then SOCK_RAW/IPPROTO_ICMP
+    echo request -> reply round-trip (id 0x7621, four sequences);
+    `w21 arp REACHABLE`/`w21 ping rx` are the guest-visible
+    marks; `w21 arp2`/`w21 netdev2` re-dumps close the picture.
+  * init/src/loader.rs -- stage_span re-aim only: the union ELF's
+    staging demand is 115 pages (98 PT_LOAD + 16 stack + DDENV);
+    limit 4002 -> 4003 inside the same fence headroom -- the
+    same sanctioned class w20-pdptr-shadow's re-aim carries.
+  * kernel/tests/r01a-host/src/r_w21_arp_resolve.rs -- NEW pin
+    file (9 tests): wire answer-on-demand mechanism needles,
+    reply field shape, one-packet-per-chain epoch guard, the
+    stack-home + corrected budget mirror, census ledger fields,
+    guest evidence needles, canonical-log discriminated-bound
+    parse (reset/ACK served + `v=0x3` absent + diag ordering +
+    honest-zero ledger), lane doc + bookkeeping.
+
+NAMED BOUNDS
+  * The ICMP echo reply is SYNTHESIZED by the wire's
+    answer-on-demand service (the task's named option) -- not
+    loopback, not a real NIC. The ARP reply is the genuine
+    solicited answer derived from the observed request.
+  * `pend[4]`/`tx_frame[2048]` bounds are hard: a staged queue
+    overflow is counted `pdr` (never silent); a frame past the
+    accumulation buffer can never stage an answer (bounded
+    parse).
+  * txk/rxk count doorbell-page NPFs (1 each is the maximum);
+    flow volume is txc/txb/dsc/rxf/rxb.
+  * ARP solicitations for other targets and non-echo ICMP are
+    observed but un-answered by design (the bound names
+    10.0.2.2).
+  * CARRIER WEDGE (the discriminated bound, one level below
+    the assigned one): the guest's virtio-pci probes stall
+    inside add_status(DRIVER) -- reset+ACK served, the DRIVER
+    write never leaves the guest. Deterministic on this host
+    across 6 lane runs + the untouched base worktree + the
+    w20-tip control run -- environment-level (post-reboot
+    nested-VMX), reproduced on code that cannot contain this
+    lane's diff; w20-pdptr-shadow's committed census shows
+    the same stall shape predating this lane. Successor
+    work is host-side; the mechanism itself is reviewable
+    + pinned at source now.
+
+GATES (tails below; suite ran against the committed tree)
+  * `cargo check -p vmm_smoke --target x86_64-unknown-none`: PASS
+  * `bash tools/check-abi-freeze.sh`: PASS
+  * `rustfmt +nightly-2026-09-02 --edition 2021` on authored
+    files (r_w21_arp_resolve.rs clean; linux_leg.rs hunks inside
+    the authored regions applied -- the file's 128 pre-existing
+    drift hunks on base are untouched, whole-file formatting
+    would churn code this lane does not own)
+  * `cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo>
+    cargo test --manifest-path <repo>/kernel/tests/r01a-host/
+    Cargo.toml --lib`: head 513 FAILED / base 500 FAILED
+    (~8861 passed) -- the head-only delta is exactly the
+    classified expected-reds below + base-only
+    r_audit_merge12_w1::defect_am12_1_dup_loader_arm HEALS on
+    head (the loader.rs census-cell re-aim fixes the stale
+    base pin); 9/9 lane pin tests green.
+  * US-ASCII on authored lines: net-init.c, pin file, lane doc,
+    sidecar verified (linux_leg.rs keeps the file's em-dash
+    convention -- 215 non-ASCII comment bytes at base).
+
+EXPECTED-RED (classified not chased; suite baseline on this tip
+is ~500 FAILED vs ~8700 passed; only the sorted FAILED-name
+comm -13/-23 diff vs base is meaningful)
+  * r_corr_w20_net_traffic::corr_rev2_arp_cause_is_ordering --
+    asserts the frozen one-shot mechanism literal
+    (`W15_RX_FRAME.len() - self.rx_off` as the blind-inject
+    drain); the answer-on-demand wire supersedes that mechanism
+    by design (the lane's own mission).
+  * r_corr_w14_userfault_thread7::corr_rev1_depth_bound_mechanical
+    -- asserts the frozen budget literal `8 * 4096`; w19 doubled
+    the provision to 16 pages and the mirror now says so. The
+    lane's own pin re-asserts the corrected literal.
+  * census-literal drift -- sibling lanes' pins asserting
+    TRACK-U row counts / lib.rs MODS/ROWS list literals or
+    census counters that this lane's +1 row / +1 admit shift
+    (integrator-owned class, heals at merge).
+  * successor_admits coverage -- pins asserting admission sets
+    re-derived against the tracker; this lane's new row/mod
+    legitimately extends them.
+  * head-relative self-purity -- pins measuring clean-tree state
+    while the worktree carries the lane.
+
+NOTE ON THE COMMITTED LOG: it is the run-8 carrier log --
+selected for the honest ledger fields (asol/arep/ies/ier/pdr
+all present and zero) + the widened `tries=600` verdict. It
+is NOT a stub or a truncated stand-in: it documents the
+complete carrier attempt through teardown, and the
+`log_records_discriminated_bound` pin asserts exactly what
+it carries.

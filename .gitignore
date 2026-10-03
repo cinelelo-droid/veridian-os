@@ -428,3 +428,10 @@ kernel/logs/w13-virtio-rng/**/target/
 # audit-merge-23 lane: the committed per-merge report under
 # kernel/logs/audit-merge-23/ is the lane's own audit artifact.
 !kernel/logs/audit-merge-23/**
+# w21-arp-resolve lane evidence dir (the committed carrier log
+# records solicitation-observed -> reply-staged -> guest
+# REACHABLE + the ICMP round-trip).
+!kernel/logs/w21-arp-resolve/**/*.log
+# rev-w21-arp-resolve lane evidence dir (hostile review
+# report + verbatim evidence slices).
+!kernel/logs/rev-w21-arp-resolve/**/*.log
