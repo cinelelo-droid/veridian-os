@@ -1,0 +1,51 @@
+=== rev-w20-shell-interact evidence slices ===
+=== canonical: kernel/logs/w20-shell-interact/carrier-release.host-smp1-m768.log ===
+=== sha256 b13921ed6b47bc6635410c052ef2d1dd53884249d4c848c86c6a2bff338ff5d5, 101,499 lines ===
+
+--- C-1 pid1 comm decode (task census) ---
+[vmm_smoke] w16 tasks head=0xffff888003dcb2e8
+[vmm_smoke] w16 task pid=1 comm=0x68730x0 st=0x1 oncpu=0 stack=0xffffc9000000c000
+[vmm_smoke] w16 task pid=2 comm=0x646461657268746b0x0 st=0x1 oncpu=0 stack=0xffffc90000014000
+[vmm_smoke] w16 task pid=3 comm=0x726f775f6c6f6f700x5f65756575716b st=0x1 oncpu=0 stack=0xffffc9000001c000
+[vmm_smoke] w16 task pid=4 comm=0x2f72656b726f776b0x675f7563722d52 st=0x402 oncpu=0 stack=0xffffc90000024000
+
+--- C-2 last non-THR write + selftest + autoconfig head ---
+[vmm_smoke] w20 uwr off=1 v=0xf @exit=5548
+[vmm_smoke] w20 uwr off=1 v=0x0 @exit=5568
+[vmm_smoke] w20 uwr off=3 v=0x3 @exit=126
+[vmm_smoke] w20 uwr off=3 v=0x83 @exit=132
+[vmm_smoke] w20 uwr off=1 v=0x0 @exit=134
+[vmm_smoke] w20 uwr off=3 v=0x3 @exit=135
+[vmm_smoke] w11 done: mmio_logs=48 hpet_fired=0 ioapic_delivered=0 undecoded=0
+[vmm_smoke] w13 done: rx_delivered=0 rbr_reads=4 oe=0 irq_edges=0 inj4=0 armed=0
+[vmm_smoke] w20 done: scq=0 script=0/52 rx_lines=0 prompt=0 ier=48 urd=4,13,498,2,2,1725,3,3
+
+--- C-3 last [guest] line in whole log ---
+56187:[guest] veridian-ldd guest: w16 pfprobe continued
+[guest] veridian-ldd guest: w16 pfprobe continued
+
+--- C-4 earlycon alive ---
+[guest] [    0.000000] earlycon: uart0 at I/O port 0x3f8 (options '115200')
+[guest] [    0.000000] printk: legacy bootconsole [uart0] enabled
+[guest] [    9.424040] No irq handler for 0.48
+--- SCR autoconfig round-trip ---
+37891:[vmm_smoke] w20 uwr off=7 v=0xa5 @exit=4997
+37902:[vmm_smoke] w20 uwr off=7 v=0x5a @exit=4999
+37913:[vmm_smoke] w20 uwr off=7 v=0x0 @exit=5001
+
+--- F3 committed w18 exits (doc cites 6397/6480 for run 3) ---
+[vmm_smoke] w18 new nr=59 ip=0x482b9d di=0x3397ed60 si=0x3397ece8 dx=0x3397ed38 r10=0x8 @exit=6398
+[vmm_smoke] w18 new nr=1 ip=0x484107 di=0x1 si=0x3397ece0 dx=0x3c r10=0x51 @exit=6482
+[vmm_smoke] w18 nr=1 seen=1 done=1 err=0
+
+--- F5 vec= vs v= at 45498/45518 ---
+[vmm_smoke] w15 excd vec=0xe rip=0x40216f rsp=0x7ffcb20f0e00 fl=0x10202 cs=0x33/0xa0fb ss=0x2b/0xc0f3
+[vmm_smoke] w15 excd v=0xe rip=0x40216f rsp=0x7ffcb20f0e00 cpl=3
+
+--- w19 committed: rngprobe amplification + pfprobe arrival ---
+47428:[guest] ?vveridian-ldd guest: w19 rngprobe begin
+245793:[guest] [rngprobe] dmesg: [   41.593399] virtio_net virtio1: probe with driver virtio_net failed with error -12
+246696:[guest] veridian-ldd guest: w19 rngprobe end
+247798:[guest] veridian-ldd guest: w16 pfprobe begin
+256042:[guest] veridian-ldd guest: w16 pfprobe continued
+(w19 log total 301,327 lines; pfprobe begin at 247798 ~= 82% of the same 300s window)
