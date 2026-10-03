@@ -1,0 +1,84 @@
+== rev-w21-cf9-reset source audit -- merged tree @ b738f8dc5 (rev/w21-cf9-reset) ==
+
+-- merge scope (git diff --name-only 2e7d60435 b738f8dc5):
+   .gitignore
+   TRACK-U-NATIVE-USERLAND.md
+   docs/tracku/W21_CF9_RESET.md
+   init/src/loader.rs
+   kernel/logs/solo-integration/w21-cf9-reset.cmd.txt
+   kernel/logs/w21-cf9-reset/carrier-release.host-smp1-m768.log
+   kernel/tests/r01a-host/src/lib.rs
+   kernel/tests/r01a-host/src/r_w21_cf9_reset.rs
+   tools/linux-guest/post-build.sh
+   tools/linux-guest/src/cf9rst.c
+   vmm_smoke/src/linux_leg.rs
+   vmm_smoke/src/virtio/queue.rs
+   kernel/src: zero bytes. init/src/loader.rs: stage_span comment re-aim + limit 4010->4014 only.
+
+-- door-arm semantics (vmm_smoke/src/linux_leg.rs):
+   1015:const W17R_MAX_RESETS: u64 = 2;
+   1049:const W17R_KBD_PORT: u16 = 0x64;
+   1050:const W17R_CF9_PORT: u16 = 0xCF9;
+   9093:            } else if w17r_commit >= W17R_MAX_RESETS {
+   10633:                            (W17R_CF9_PORT, false) => w21d_crd += 1,
+   10634:                            (W17R_CF9_PORT, true) => w21d_cwr += 1,
+   10637:                        if matches!(port, 0x60 | 0x64 | 0x92 | W17R_CF9_PORT)
+   10896:                            } else if port == W17R_KBD_PORT {
+   10907:                                if v >= 0xF0 && v & 1 == 0 {
+   10920:                            } else if port == W17R_CF9_PORT {
+   10941:                                w17r_cf9_shadow = v;
+   10942:                                if v & 4 != 0 {
+   11342:                            } else if port == W17R_CF9_PORT {
+   11347:                                u64::from(w17r_cf9_shadow)
+
+-- pre-dispatch door census + trace:
+   10629:                            (0x60, _) => w21d_d60 += 1,
+   10630:                            (0x64, false) => w21d_krd += 1,
+   10631:                            (0x64, true) => w21d_kwr += 1,
+   10632:                            (0x92, _) => w21d_f92 += 1,
+   10633:                            (W17R_CF9_PORT, false) => w21d_crd += 1,
+   10634:                            (W17R_CF9_PORT, true) => w21d_cwr += 1,
+   10638:                            && w21d_log < 24
+
+-- script/phase machinery:
+   1121:    w21_script_off: &'a mut usize,
+   1318:    if *p.w21_script_off < p.w21_script.len()
+   1327:            .queue_staged(&p.w21_script[*p.w21_script_off..*p.w21_script_off + 1]);
+   1328:        *p.w21_script_off += n;
+   1336:        && *p.w21_script_off == p.w21_script.len()
+   9031:    const W21_DOOR_SCRIPTS: [&[u8]; 3] = [b"cf9rst cf9\n", b"cf9rst kbd\n", b""];
+   9032:    let mut w21_phase = 0usize;
+   9033:    let mut w21_script_off = 0usize;
+   9430:                        w21_phase =
+   9431:                            (w21_phase + 1).min(W21_DOOR_SCRIPTS.len() - 1);
+   9432:                        w21_script_off = 0;
+   10027:                    W21_DOOR_SCRIPTS[w21_phase.min(W21_DOOR_SCRIPTS.len() - 1)];
+   10028:                if w21_script_off < w21_script.len()
+   10036:                        .queue_staged(&w21_script[w21_script_off..w21_script_off + 1]);
+   10037:                    w21_script_off += n;
+   10048:                    && w21_script_off == w21_script.len()
+   12473:                                w21_script: W21_DOOR_SCRIPTS
+   12474:                                    [w21_phase.min(W21_DOOR_SCRIPTS.len() - 1)],
+
+-- commit-arm latch re-arms (all present, tr_tbl the one per-device budget NOT re-armed):
+                           w17r_cf9_shadow = 0;
+                           w10_inject_log = 0;
+                           w17_ipi_gate = 0;
+                           w14_blk.tr_irq = 0;
+                           w14_net.tr_irq = 0;
+                           w14_rng.tr_irq = 0;
+                           w17r_starve_rip = u64::MAX;
+                           w15_first_user_rip = u64::MAX;
+   4568:    tr_tbl: u64,
+   4732:                if i < 16 && i % 4 == 2 && *s != 0 && c.tr_tbl < 12 {
+   4733:                    c.tr_tbl += 1;
+
+-- run-tree vs merged-tree census surface:
+   carrier predates w23-irq-storm (7a96e1ac1 IS an ancestor of c1b5b8560 via rebase, NOT of branch point f474f9020): merged leg prints 'w23 done/rte/pic' unconditionally at teardown (linux_leg.rs:13916-13978); the committed carrier contains zero 'w23' bytes between w16intx (:324837) and w15 sys done (:324838) -- run happened on the pre-w23-irq-storm lineage the sidecar names (@f474f9020). vec30=66 + 34 guest 'No irq handler for 0.48' lines = the pre-fix masked-RTE fabrication storm; do not read against the merged leg.
+
+-- unexercised diagnostics:
+   w21_vecirq_dump (~390-line late-park diag block): zero w21 bars/vecirq/rngtbl/pdevres/msixva bytes in the carrier -- reachable-but-unfired arm.
+   w19 door-bound arm 'w19 bound: triple past reset door': 0 hits -- third triple never composes (named bound is w9 tight-loop).
+
+-- queue_staged FIFO honesty: feed sites gate w21 behind w20 drained and w17 behind both; uart_rx rebuilt at commit (:9266); phase advances inside commit arm.
+-- cf9rst.c probe: ioperm(0xcf9,1)/ioperm(0x60,8)/ioperm(0x3f8,8) + inb/outb raw IO + raw COM1 emit; no model coupling.

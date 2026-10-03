@@ -550,3 +550,7 @@ kernel/logs/w13-virtio-rng/**/target/
 # 0x64 -- latched into w17r reqs, two SYS_VM_RESET commits,
 # three boot generations to userspace).
 !kernel/logs/w21-cf9-reset/**/*.log
+
+# rev-w21-cf9-reset lane evidence dir (the hostile review's
+# needle slices, source audit, and paired suite-diff).
+!kernel/logs/rev-w21-cf9-reset/**/*.log
