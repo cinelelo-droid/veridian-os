@@ -1,0 +1,16 @@
+# feature-off ELF byte-identity re-derivation
+# build: cargo build -p vmm_smoke --target x86_64-unknown-none --release
+# RUSTFLAGS: agent.ld link args + --remap-path-prefix=<root>=/repo (path normalization)
+# NO VMM_SMOKE_FEATURES (feature default-off)
+
+base (b36072ba1 = 5a0f1f77f^1, pre-merge):
+23ae6d74cf4e1601973d55d6c03212ab51a0bf6db748630344dc71f1ef575028  /tmp/base-w22-rev/target/x86_64-unknown-none/release/vmm_smoke
+head (5a0f1f77f merge tip):
+23ae6d74cf4e1601973d55d6c03212ab51a0bf6db748630344dc71f1ef575028  target/x86_64-unknown-none/release/vmm_smoke
+
+cmp -l differing bytes: 0
+sizes: 472976 both
+
+note: console.rs MemGap additions (+49 lines) are NOT cfg-gated
+(pub mod console ungated -- model compiles in both configs), but
+dead-code elimination folds them identically -- ELF bytes match.

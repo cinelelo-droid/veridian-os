@@ -1,0 +1,123 @@
+LANE:     rev-w22-second-boot-bound
+TIMESTAMP: 2026-10-03T14Z
+RUNNER:   read-only hostile review -- no carrier re-run
+        (canonical artifact re-derived in place):
+        kernel/logs/w22-second-boot-bound/carrier-release.
+        host-smp1-m768.log sha256 86019bb1b228c882271d4a71
+        2fad67d2dd7a5aef4bce943ded2eddc8caff465f --
+        143,082 lines -- verified
+BASE:     origin/wave1-integration 5a0f1f77f (tip at fuse)
+BRANCH:   rev/w22-second-boot-bound (off origin/wave1/integration)
+PR-TITLE: rev-w22-second-boot-bound: hostile review -- REVISE
+        0c/0M/2m/2n (stale carrier run record, push_dead
+        push-site scope, exit-census string-count, row census)
+COMMITS:  (see git log rev/w22-second-boot-bound)
+VERDICT:  REVISE -- 0c/0M/2m/2n. The mechanism re-derives in
+        full: pre-fix bounce verbatim in both attempt logs
+        (`w21 efer wrmsr #GP val=0x0 rip=0x9a039` -> 4,096-exit
+        same-rip loop, `qual=0x1b7d98` the dead push fault at
+        rsp-0x10 under trampoline pgd cr3=0x9c000, `w17r done:
+        reqs=0 commit=0` no door); post-fix chain verbatim in
+        the clean log :122374-122387 (`dlvry v=0xd -> triple`
+        -> `reset req triple @exits=20581` -> `commit n=1
+        gen=1`); CPL0 gate truly refuses ring-3
+        ((ar>>5)&3==0 -> skip -> Inject); page-0 cptr hole fix
+        committed at every mirror site (payload base 1, loader
+        slot/first + 4096-BASE bound, consumer
+        PAYLOAD_WINDOW_DATA_BASE, leg commit window offset);
+        pages-1.. carve-out really gone (`member
+        restored=2560p`); `ripb@0x100264=0x480xcb` real retfq
+        bytes; `w22 page0 dirty=0b` falsification honest;
+        residual bound guest-side + silicon-faithful
+        (mid-instruction retfq #GP on guest-authored
+        [0x102066, cs=0x1] in rambo-wiped span, all-zero
+        runtime GDT gdtr=0x1da6010, empty IDT, lea arithmetic
+        proves divergent second pass). impl pins 7/7 green at
+        tip; abi-freeze PASS; zero marker leaks / dup decls.
+        never_touched: kernel/src/, shared/, vmm_smoke/, init/,
+        tools/, lane files, sibling pins.
+
+FINDINGS (charged)
+ - F-W22SBB-REV-1 (m): committed carrier .cmd.txt does not
+   describe the committed log -- `iter1_log_sha256=
+   63cd77ab261b...` vs committed .log `86019bb1b228...`;
+   timestamp_start == timestamp_end (zero duration); command
+   names `--run-root /tmp/w22-run2` vs sidecar `/tmp/w22-run`;
+   `iter1_terminal_marker=observed` + `exit_status=0` while
+   the log ends mid `w9 g[7]` dump with no `w17r done` line.
+   The invocation record does not verify the artifact it
+   accompanies. Same defect class as F-W21AR-REV-1.
+ - F-W22SBB-REV-2 (m): `w22_push_dead` binds current rsp only.
+   (a) IST'd gates: the LMA branch runs before the vec==8 DF
+   stage, so a reflected #DF takes the probe -- Linux gates
+   DF on IST; dead current rsp + live IST stack -> wrongly
+   Triples a deliverable fault (previously Inject = correct).
+   The delivered gate's IST field is never decoded. (b)
+   `.unwrap_or(true)` arms the probe on a failed CS_AR read --
+   fail-open toward escalation; status-quo-safe polarity is
+   skip-the-probe (Inject). (c) the 5-qword window
+   (rsp-0x28..rsp-8) covers a non-code vector's frame exactly
+   but misses the error-code slot at rsp-0x30 for code-
+   carrying vectors -- incl. the #GP class it was built for
+   (unexercised: the dead page covered the probed span).
+ - F-W22SBB-REV-3 (n): "4,106 same-rip exits" is a
+   string-count -- `grep -c 'rip=0x100264'` = 4,106 counts
+   every line naming the rip; `grep -c 'rip=0x100264 -> stop'`
+   = 4,097 real exits, and the bound machinery censused
+   `4096 exits`. Committed in impl doc, TRACK-U row, and the
+   commit message.
+ - F-W22SBB-REV-4 (n): TRACK-U row self-contradiction -- title
+   cell `w22-second-boot-bound: x7` vs tail "doc +
+   bookkeeping; 6 tests"; the pin file carries 7 tests, all
+   green at tip.
+
+EXPECTED-RED (classified, not chased)
+ - This lane's own adds (+1 TRACK-U row, lib.rs x3 admits, +1
+   gitignore negation, +1 pin mod, REVIEW doc + REV doc +
+   sidecar + evidence slices): the usual census-literal /
+   row-count / successor-admits drift class, integrator-owned.
+ - defect_* pins x4 are expected-red BY DESIGN: they assert
+   the corrected states of F-W22SBB-REV-1..4 and stay red
+   until a corr lane edits the lane files.
+ - Standing head-relative recount reds (kernel/src byte census
+   family + sibling reviewed-lane purity pins + audit-merge row
+   census + loader/lib.rs literal recounts) remain red at this
+   tip -- same pins, same sanctioned class; this lane adds
+   bytes but those pins are already red and stay red (never
+   healed, never double-counted).
+
+GATES (at fused tip, base = 5a0f1f77f)
+ - suite subset: `cd /tmp && RUST_MIN_STACK=16777216
+   R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path
+   <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+   r_w22_second_boot_bound` -> `test result: ok. 7 passed;
+   0 failed; 0 ignored; 0 measured; 9544 filtered out`
+ - rev subset: same harness `r_rev_w22_second_boot_bound` ->
+   5 green (incl. bookkeeping) + 4 defect_* FAILED by design.
+ - full serial suite (paired base-vs-head FAILED-name diff,
+   post-commit): base 515 vs head 520 = +5 new, 0 healed;
+   new names are the 4 defect_* expected-red pins +
+   r_rev_w16_unsafe_docs::bookkeeping (docs census
+   self-purity on this lane's new doc bytes -- sanctioned
+   class, classified not chased).
+ - bash tools/check-abi-freeze.sh -> `PASS: frozen surface
+   identical to committed manifest (regen provenance
+   verified)`
+ - rustfmt --edition 2021 --check (own files); US-ASCII on
+   authored lines.
+
+DELIVERABLES
+ - kernel/logs/rev-w22-second-boot-bound/REVIEW-W22-SECOND-BOOT-BOUND.md
+ - kernel/logs/rev-w22-second-boot-bound/evidence-slices.log
+ - kernel/tests/r01a-host/src/r_rev_w22_second_boot_bound.rs
+   (x9: 5 green re-derivation pins + 4 defect_* expected-red
+   pins + review bookkeeping counted in the 5)
+ - lib.rs x3 (sorted MODS insert after `r_rev_w21_efer_door` +
+   sorted ROWS insert after `| w22-second-boot-bound |` +
+   END decl append)
+ - TRACK-U-NATIVE-USERLAND.md +1 END row
+   `| w22-second-boot-bound-rev |`
+ - .gitignore negation
+   `!kernel/logs/rev-w22-second-boot-bound/**/*.log`
+ - docs/tracku/REV_W22_SECOND_BOOT_BOUND.md
+ - this sidecar
