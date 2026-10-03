@@ -216,7 +216,7 @@ mod tests {
                 .fold(0u8, |a, b| a.wrapping_add(*b))
         };
         let mut image = [0u8; acpi::ACPI_IMAGE_LEN];
-        let layout = acpi::emit_all(&mut image, 0xF0000, &[0]).expect("emit");
+        let layout = acpi::emit_all(&mut image, 0xF0000, &[0], 0x10_0000).expect("emit");
         let base = 0xF0000usize;
         // RSDP: both the legacy (first 20 B) and extended (36 B)
         // checksums close.

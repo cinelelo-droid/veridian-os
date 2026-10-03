@@ -308,7 +308,7 @@ mod tests {
     #[test]
     fn acpi_tables_signatures_checksums_structure() {
         let mut image = [0x55u8; acpi::ACPI_IMAGE_LEN];
-        let layout = acpi::emit_all(&mut image, boot::ACPI_GPA as u64, &[0])
+        let layout = acpi::emit_all(&mut image, boot::ACPI_GPA as u64, &[0], 0x10_0000)
             .expect("single-BSP emit must succeed");
         assert_eq!(
             layout,
@@ -429,12 +429,12 @@ mod tests {
     fn acpi_refusal_shapes() {
         let mut image = [0u8; acpi::ACPI_IMAGE_LEN];
         assert_eq!(
-            acpi::emit_all(&mut image, 0xF0008, &[0]),
+            acpi::emit_all(&mut image, 0xF0008, &[0], 0x10_0000),
             Err(acpi::AcpiError::BaseUnaligned(0xF0008))
         );
         let ids: Vec<u32> = (0..14).collect(); // MADT_MAX_CPUS = 13
         assert_eq!(
-            acpi::emit_all(&mut image, 0xF0000, &ids),
+            acpi::emit_all(&mut image, 0xF0000, &ids, 0x10_0000),
             Err(acpi::AcpiError::TooManyCpus(14))
         );
     }

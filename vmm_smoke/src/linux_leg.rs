@@ -5194,7 +5194,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // ACPI band page — RSDP/XSDT/FADT/MADT/DSDT at 0xF0000.
     if !authored_frame(&mut cur, slot, |page| {
         let mut img = [0u8; acpi::ACPI_IMAGE_LEN];
-        if acpi::emit_all(&mut img, ACPI_GPA as u64, &[0]).is_err() {
+        if acpi::emit_all(&mut img, ACPI_GPA as u64, &[0], plan.ram_size).is_err() {
             return false;
         }
         page[..acpi::ACPI_IMAGE_LEN].copy_from_slice(&img);
@@ -6092,7 +6092,14 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 }
                                 3 => {
                                     let mut img = [0u8; acpi::ACPI_IMAGE_LEN];
-                                    if acpi::emit_all(&mut img, ACPI_GPA as u64, &[0]).is_err() {
+                                    if acpi::emit_all(
+                                        &mut img,
+                                        ACPI_GPA as u64,
+                                        &[0],
+                                        plan.ram_size,
+                                    )
+                                    .is_err()
+                                    {
                                         return false;
                                     }
                                     page[..acpi::ACPI_IMAGE_LEN].copy_from_slice(&img);

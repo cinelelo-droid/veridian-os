@@ -402,7 +402,7 @@ mod tests {
     fn acpi_hpet_ioapic_surface() {
         use crate::vmm_boot::acpi;
         let mut image = [0u8; acpi::ACPI_IMAGE_LEN];
-        let layout = acpi::emit_all(&mut image, 0xF0000, &[0]).expect("emit");
+        let layout = acpi::emit_all(&mut image, 0xF0000, &[0], 0x10_0000).expect("emit");
         // XSDT -> three entries {fadt, madt, hpet}.
         let xsdt = layout.xsdt as usize - 0xF0000;
         assert_eq!(r32(&image, xsdt + 4) as usize, 36 + 3 * 8);
