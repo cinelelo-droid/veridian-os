@@ -12022,6 +12022,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w19_vm_reset_op", /* Re-aim (rev-w19-vm-reset-op): review pin mod admitted sorted */
         "r_rev_w19_reset_trampoline", /* Re-aim (rev-w19-reset-trampoline): review pin mod admitted sorted */
         "r_rev_w19_net_traffic", /* Re-aim (rev-w19-net-traffic): review pin mod admitted sorted */
+        "r_rev_w20_net_traffic", /* Re-aim (rev-w20-net-traffic): review pin mod admitted sorted */
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
         "r_s1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_s_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -13013,6 +13014,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w19-net-traffic-rev |", /* Re-aim (rev-w19-net-traffic): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w19-probe-wedge-rev |", /* Re-aim (rev-w19-probe-wedge): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w20-net-traffic |", /* Re-aim (w20-net-traffic): this lane's ledger row admitted sorted */
+        "| w20-net-traffic-rev |", /* Re-aim (rev-w20-net-traffic): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w18-starve-bound-rev |", /* Re-aim (rev-w18-starve-bound): review ledger row admitted sorted */
         "| w17-userspace-bind-rev |", /* Re-aim (rev-w17-userspace-bind): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w18-syscall-census |", /* Re-aim (w18-syscall-census): this lane's ledger row admitted sorted */
@@ -19031,3 +19033,27 @@ pub mod r_corr_w19_second_boot;
 // kernel/logs/solo-integration/w20-net-traffic.cmd.txt.
 /* Re-aim (w20-net-traffic): this lane's END decl */
 pub mod r_w20_net_traffic;
+
+// `r_rev_w20_net_traffic` -- lane rev-w20-net-traffic: the
+// hostile independent review of `w20-net-traffic` (PR #275,
+// merged `d3749bbe9`). Verdict REVISE -- 0c/0M/2m/2n: the
+// milestone re-derives (real guest TX chain, guest-counter-proven
+// synthetic RX, both test-domain fixes mechanically verified,
+// zero kernel/src bytes, zero lane-caused reds at the merge
+// boundary), with four expected-red defect pins on narration
+// defects: the wedge transcript ran THREE setup passes not the
+// claimed TWICE (F-W20NT-REV-1); the named bound misattributes
+// the INCOMPLETE ARP entry to a field mismatch when the reply's
+// spa already satisfies the solicitation -- the cause is
+// ordering + unsolicited-reply drop + one-shot wire, a false
+// claim that also lives in the impl pin docstring and the
+// net-init comment (F-W20NT-REV-2); `npf=1 txk=0` is
+// uncommitted-probe evidence cited as measured (F-W20NT-REV-3);
+// the TRACK-U row quotes `used=1` vs committed `used=12`
+// (F-W20NT-REV-4). Review doc
+// kernel/logs/rev-w20-net-traffic/REVIEW-W20-NET-TRAFFIC.md; pin
+// file kernel/tests/r01a-host/src/r_rev_w20_net_traffic.rs;
+// sidecar kernel/logs/solo-integration/rev-w20-net-traffic.
+// cmd.txt.
+/* Re-aim (rev-w20-net-traffic): this lane's END decl */
+pub mod r_rev_w20_net_traffic;

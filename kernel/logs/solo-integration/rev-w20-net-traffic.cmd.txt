@@ -1,0 +1,101 @@
+LANE:     rev-w20-net-traffic
+TIMESTAMP: 2026-10-03T06Z
+RUNNER:   read-only hostile review -- no carrier re-run
+        (canonical artifact re-derived in place):
+        kernel/logs/w20-net-traffic/carrier-release.host-smp1-m768.log
+        sha256 289dfdd63bdab0f7...
+        259,454 lines -- verified
+        baseline kernel/logs/w19-probe-wedge/carrier-release.
+        host-smp1-m768.log re-derived for the wedge transcript
+BASE:     origin/wave1/integration d3749bbe9 (merge tip: lane
+        merged over first parent 75c67cb33)
+BRANCH:   rev/w20-net-traffic
+PR-TITLE: rev-w20-net-traffic: hostile review -- REVISE
+        0c/0M/2m/2n (three-pass miscount, ARP ordering
+        misattribution, uncommitted npf=1, used=12 misquote)
+COMMITS:  (see git log rev/w20-net-traffic)
+VERDICT:  REVISE -- 0c/0M/2m/2n. The milestone claim re-derives
+        in full from committed artifacts: txk=1 is a real guest
+        chain (doorbell-page NPF at `w19 bell q=1 gpa=0x10001000`,
+        frame heads decode to guest IPv6-mcast autoconf + the
+        AF_PACKET `veridian w20 raw` emit, `rawtx rc=30`, three
+        `netinit tx n=` sends); rxk=1 proven by the guest's own
+        `/proc/net/dev` (`eth0` rx=42B/1pkt verbatim, == the
+        served frame length); notify-cap fix verified
+        (`cap.length = notify_len` = the BAR's size, QEMU shape,
+        bound `off*mult+2 <= length` quoted correctly, single
+        emit site, `NOTIFY_ELEM_BYTES` residual only in the
+        in-page bound); LINK_UP reaches the guest
+        (`carrier=1`/`oper=up` verbatim); all three virtio fns
+        bound; MSI split 11 net + 3 rng + 1 blk = 15 =
+        `msi_delivered`; zero kernel/src bytes; post-merge
+        FAILED set byte-identical to pre-merge tip (zero
+        lane-caused reds verified). named bound honest:
+        SYNTHETIC W15_RX_FRAME, ARP INCOMPLETE verbatim.
+        never_touched: kernel/src/, vmm_smoke/, tools/,
+        lane files, sibling pins.
+
+FINDINGS (charged)
+ - F-W20NT-REV-1 (m): doc lines 33-36 claim the wedged guest
+   "ran the whole vq-setup loop TWICE (per-vq vector policy,
+   then shared)". The committed baseline carries THREE passes:
+   q0 vec writes x3 (:42797/:43491/:44177), q1 per-vq x2 + one
+   shared (:44405 v=0x1), three 0xffff teardowns, `0x8b` at
+   :44565. Its own quoted census encodes it: `noff=6` (3x2
+   notify_off reads), `qsz=12` (3x2x2), `qpgm=48`.
+ - F-W20NT-REV-2 (m): the named bound says "the reply's fields
+   do not satisfy the pending 10.0.2.2 solicitation" -- false:
+   the reply's sender IS 10.0.2.2/52:55:0a:00:02:02 and its
+   target IS the guest's LEG_MAC/10.0.2.15. The real cause is
+   ordering: the one-shot reply is delivered at :187926, the
+   first solicitation cannot exist before the first send at
+   :191405, and Linux ignores unsolicited ARP replies (no
+   neighbour entry is created). The wire is drained before the
+   who-hases go out. Same false claim in the impl pin docstring
+   ("pre-seeds the guest ARP cache"), net-init.c's comment
+   ("completes the exchange"), and the TRACK-U row; the doc's
+   named successor direction ("matching the spa/tpa pair") is
+   a dead end -- fields already match.
+ - F-W20NT-REV-3 (n): `npf=1 txk=0` cited as measured/observed
+   in doc+sidecar+TRACK-U; no committed artifact carries a
+   dok=1 census with txk=0 (the accepted uncommitted-probe
+   evidence class, unmarked -- precedent rev-w17 N-3).
+ - F-W20NT-REV-4 (n): the TRACK-U row quotes the census as
+   `used=1`; the committed census line reads `used=12`.
+
+EXPECTED-RED (classified, not chased)
+ - This lane's own adds (+1 TRACK-U row, lib.rs x3 admits, +1
+   gitignore negation, +1 pin mod): the usual census-literal /
+   row-count / successor-admits drift class, integrator-owned.
+ - defect_* pins x4 are expected-red BY DESIGN: they assert
+   the corrected state of F-W20NT-REV-1..4 and stay red until
+   a corr lane edits the lane files.
+ - All other suite failures at this tip pre-date this lane and
+   are integrator-owned drift (same classes as the subject
+   lane's sidecar).
+
+GATES
+ - cd /tmp && RUST_MIN_STACK=16777216 \
+  R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+  cargo test --manifest-path \
+  /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml \
+  --lib
+ - bash tools/check-abi-freeze.sh
+ - cargo check -p vmm_smoke --target x86_64-unknown-none
+ - rustfmt +nightly-2026-09-02 --edition 2021 (own file only)
+ - US-ASCII on authored lines
+
+DELIVERABLES
+ - kernel/logs/rev-w20-net-traffic/REVIEW-W20-NET-TRAFFIC.md
+ - kernel/tests/r01a-host/src/r_rev_w20_net_traffic.rs (x14:
+   9 green re-derivation pins + 4 defect_* expected-red pins +
+   review bookkeeping)
+ - lib.rs x3 (sorted MODS insert after
+   r_rev_w19_net_traffic + sorted ROWS insert after
+   | w20-net-traffic | + END decl append)
+ - TRACK-U-NATIVE-USERLAND.md +1 END row
+   | w20-net-traffic-rev |
+ - .gitignore negation
+   !kernel/logs/rev-w20-net-traffic/**/*.log
+ - docs/tracku/REV_W20_NET_TRAFFIC.md
+ - this sidecar
