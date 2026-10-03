@@ -28,7 +28,17 @@
  *      the wire's served endpoint 10.0.2.2:7; the wire answers
  *      as a faithful SYNTHESIZED peer (SYN-ACK, a staged reply
  *      to send(), FIN|ACK on close). send/recv/shutdown/close
- *      complete the exchange, then park -- init must not exit.
+ *      complete the exchange.
+ *   7. w24: the first real HTTP exchange -- a SECOND
+ *      SOCK_STREAM connection to the wire's other served
+ *      endpoint 10.0.2.2:80. The guest sends a real
+ *      "GET /w24 HTTP/1.0" request, the wire parses the request
+ *      line and serves a staged HTTP/1.0 200 (headers + body
+ *      segments, then the peer's FIN|ACK -- the
+ *      server-initiated close). The guest reads to EOF
+ *      (recv()==0), parses the status line + Content-Length and
+ *      checks the body byte count against it, then close()s --
+ *      then park: init must not exit.
  *
  * Static binary (-static) -- no loader in initramfs.
  */
@@ -50,6 +60,82 @@
 #include <stdlib.h>
 #include <sys/klog.h>
 #include <poll.h>
+#include <time.h>
+#include <sched.h>
+
+/* The nested guest has no working periodic tick under the carrier
+ * (no LAPIC MMIO model -> the TSC-deadline vector lands spurious;
+ * the PIT/IO-APIC legacy route never commits), so ANY kernel
+ * blocking wait -- usleep, a timed poll, a timed recv -- parks
+ * the caller forever, and the run then dies on the hypervisor's
+ * post-userspace kernel-exit bound instead. Every timed wait
+ * below is a yield-spin: CLOCK_MONOTONIC reads the TSC straight
+ * through the vDSO (advances with no tick at all), and each
+ * sched_yield hands the CPU to the probe/driver kworkers between
+ * checks so the wait itself feeds the thing it waits on. */
+static long long mono_ms(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
+}
+
+/* One pacing step: a userspace-quiet window (no VM-exits at all)
+ * then a single yield for the kworkers -- keeps the spin's exit
+ * rate carrier-scale. */
+static void spin_step(void)
+{
+    long long q = mono_ms() + 4;
+    while (mono_ms() < q)
+        ;
+    sched_yield();
+}
+
+static void spin_ms(long long ms)
+{
+    long long end = mono_ms() + ms;
+    while (mono_ms() < end)
+        spin_step();
+}
+
+/* A timed poll that never blocks in the kernel: reissues the
+ * zero-timeout poll between yield steps until the event or the
+ * deadline. Returns the last poll() result. */
+static int wait_fd(int fd, short events, long long ms)
+{
+    long long end = mono_ms() + ms;
+    struct pollfd pfd;
+    for (;;) {
+        pfd.fd = fd;
+        pfd.events = events;
+        pfd.revents = 0;
+        int pr = poll(&pfd, 1, 0);
+        if (pr != 0)
+            return pr;
+        if (mono_ms() >= end)
+            return 0;
+        spin_step();
+    }
+}
+
+/* A timed recv that never blocks: O_NONBLOCK is set by the
+ * callers; EAGAIN retries between yield steps until data, EOF,
+ * a real error, or the deadline. Returns recv's last result
+ * (>=0 data/EOF, -1 real error) or -2 on deadline. */
+static ssize_t recv_wait(int fd, void *buf, size_t n, long long ms)
+{
+    long long end = mono_ms() + ms;
+    for (;;) {
+        ssize_t rc = recv(fd, buf, n, 0);
+        if (rc >= 0)
+            return rc;
+        if (errno != EAGAIN && errno != EWOULDBLOCK)
+            return rc;
+        if (mono_ms() >= end)
+            return -2;
+        spin_step();
+    }
+}
 
 /* Emit the marker raw on COM1 with ioperm -- reaches the carrier's
  * UART model even when the guest's console plumbing is down.
@@ -334,15 +420,24 @@ int main(void)
      * w20 committed run -- the 10 s bound raced it (fail -> park
      * on two w21 runs before the driver bound). 60 s covers the
      * observed pace with 3x headroom; still bounded, and the
-     * fail line names the actual tries spent. */
+     * fail line names the actual tries spent.
+     * w24: the guest's tick never delivers under the carrier, so
+     * the usleep() this used to run parked pid1 in clock_nanosleep
+     * forever -- the bound census named the wedge verbatim. The
+     * wait is now the yield-spin above: a 90 s deadline (probe
+     * pace + headroom) paced by the vDSO clock, each step handing
+     * the CPU to the kworker doing the bind. */
     memset(&ifr, 0, sizeof ifr);
     strcpy(ifr.ifr_name, "eth0");
-    for (tries = 0; tries < 600; tries++) {
-        if (ioctl(sock, SIOCGIFINDEX, &ifr) == 0) {
-            ifindex = ifr.ifr_ifindex;
-            break;
+    {
+        long long dl = mono_ms() + 90000;
+        for (tries = 0; mono_ms() < dl; tries++) {
+            if (ioctl(sock, SIOCGIFINDEX, &ifr) == 0) {
+                ifindex = ifr.ifr_ifindex;
+                break;
+            }
+            spin_step();
         }
-        usleep(100000);
     }
     if (ifindex < 0) {
         snprintf(line, sizeof line,
@@ -454,7 +549,7 @@ int main(void)
                  "veridian-ldd guest: w19 netinit tx n=%d rc=%zd errno=%d\n",
                  i, rc, rc < 0 ? errno : 0);
         mark(line);
-        usleep(500000);
+        spin_ms(500);
     }
 
     /* w20: the stack's own TX accounting + carrier state -- if
@@ -567,7 +662,7 @@ int main(void)
             sendto(sock, payload, (size_t)n, 0,
                    (const struct sockaddr *)&dst, sizeof dst);
         }
-        usleep(250000);
+        spin_ms(250);
     }
     if (!arp_ok)
         mark("veridian-ldd guest: w21 arp INCOMPLETE timeout\n");
@@ -585,11 +680,9 @@ int main(void)
                      errno);
             mark(line);
         } else {
-            struct timeval tv;
-            tv.tv_sec = 1;
-            tv.tv_usec = 0;
-            setsockopt(ps, SOL_SOCKET, SO_RCVTIMEO,
-                       &tv, sizeof tv);
+            int pfl = fcntl(ps, F_GETFL, 0);
+            if (pfl >= 0)
+                fcntl(ps, F_SETFL, pfl | O_NONBLOCK);
             for (int i = 0; i < 4; i++) {
                 unsigned char pkt[48];
                 struct sockaddr_in dst;
@@ -623,7 +716,7 @@ int main(void)
                 mark(line);
                 for (int t = 0; t < 4 && rc >= 0; t++) {
                     unsigned char rb[256];
-                    rc = recv(ps, rb, sizeof rb, 0);
+                    rc = recv_wait(ps, rb, sizeof rb, 1000);
                     if (rc < 0) {
                         snprintf(line, sizeof line,
                                  "veridian-ldd guest: w21 ping rx "
@@ -647,7 +740,7 @@ int main(void)
                         break;
                     }
                 }
-                usleep(500000);
+                spin_ms(500);
             }
             close(ps);
         }
@@ -698,7 +791,6 @@ int main(void)
             mark(line);
         } else {
             struct sockaddr_in dst;
-            struct pollfd pfd;
             int fl, err = 0, pr;
             socklen_t el = sizeof err;
             memset(&dst, 0, sizeof dst);
@@ -716,10 +808,7 @@ int main(void)
                          "errno=%d\n", errno);
                 mark(line);
             } else {
-                pfd.fd = ts;
-                pfd.events = POLLOUT;
-                pfd.revents = 0;
-                pr = poll(&pfd, 1, 30000);
+                pr = wait_fd(ts, POLLOUT, 30000);
                 if (getsockopt(ts, SOL_SOCKET, SO_ERROR,
                                &err, &el) < 0)
                     err = errno;
@@ -732,12 +821,7 @@ int main(void)
                      * the orderly close. */
                     static const char msg[] =
                         "veridian w23 tcp data\n";
-                    struct timeval tv;
                     ssize_t rc;
-                    tv.tv_sec = 10;
-                    tv.tv_usec = 0;
-                    setsockopt(ts, SOL_SOCKET, SO_RCVTIMEO,
-                               &tv, sizeof tv);
                     rc = send(ts, msg, sizeof msg - 1, 0);
                     snprintf(line, sizeof line,
                              "veridian-ldd guest: w23 send "
@@ -746,7 +830,7 @@ int main(void)
                     mark(line);
                     {
                         unsigned char rb[256];
-                        rc = recv(ts, rb, sizeof rb, 0);
+                        rc = recv_wait(ts, rb, sizeof rb, 10000);
                         snprintf(line, sizeof line,
                                  "veridian-ldd guest: w23 recv "
                                  "rc=%zd errno=%d\n",
@@ -779,7 +863,7 @@ int main(void)
                     mark(line);
                     {
                         unsigned char rb[64];
-                        rc = recv(ts, rb, sizeof rb, 0);
+                        rc = recv_wait(ts, rb, sizeof rb, 10000);
                         snprintf(line, sizeof line,
                                  "veridian-ldd guest: w23 eof "
                                  "rc=%zd errno=%d\n",
@@ -813,6 +897,184 @@ int main(void)
             }
         }
         mark("veridian-ldd guest: w23 done\n");
+    }
+
+    /* w24 (http-fetch): the guest's first real HTTP exchange --
+     * a SECOND SOCK_STREAM session on the same wire, to its
+     * other served endpoint 10.0.2.2:80 (a bounded second
+     * tracked connection -- the :7 session above is already
+     * closed). The wire parses the request line and answers as
+     * the same faithful SYNTHESIZED peer: SYN-ACK completes the
+     * handshake, a staged HTTP/1.0 200 (headers segment + body
+     * segments) answers the GET, and the peer's FIN|ACK is the
+     * server-initiated close our recv()==0 observes. The parse
+     * is part of the claim: the status line must read
+     * "HTTP/1.0 200" and the body byte count must equal the
+     * Content-Length the headers name. */
+    {
+        int hs = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+        if (hs < 0) {
+            snprintf(line, sizeof line,
+                     "veridian-ldd guest: w24 sock errno=%d\n",
+                     errno);
+            mark(line);
+        } else {
+            static const char req[] =
+                "GET /w24 HTTP/1.0\r\nHost: veridian\r\n\r\n";
+            struct sockaddr_in dst;
+            static unsigned char rb[4096];
+            ssize_t rc;
+            int fl, err = 0, pr;
+            socklen_t el = sizeof err;
+            memset(&dst, 0, sizeof dst);
+            dst.sin_family = AF_INET;
+            dst.sin_port = htons(80);
+            dst.sin_addr.s_addr = htonl(0x0a000202);
+            fl = fcntl(hs, F_GETFL, 0);
+            if (fl >= 0)
+                fcntl(hs, F_SETFL, fl | O_NONBLOCK);
+            if (connect(hs, (const struct sockaddr *)&dst,
+                        sizeof dst)
+                < 0 && errno != EINPROGRESS) {
+                snprintf(line, sizeof line,
+                         "veridian-ldd guest: w24 connect "
+                         "errno=%d\n", errno);
+                mark(line);
+            } else {
+                pr = wait_fd(hs, POLLOUT, 30000);
+                if (getsockopt(hs, SOL_SOCKET, SO_ERROR,
+                               &err, &el) < 0)
+                    err = errno;
+                snprintf(line, sizeof line,
+                         "veridian-ldd guest: w24 connect "
+                         "pr=%d err=%d\n", pr, err);
+                mark(line);
+                if (pr > 0 && err == 0) {
+                    /* Established -- send the request, then
+                     * read the response to the peer's FIN. */
+                    int eof = 0;
+                    size_t total = 0;
+                    rc = send(hs, req, sizeof req - 1, 0);
+                    snprintf(line, sizeof line,
+                             "veridian-ldd guest: w24 send "
+                             "rc=%zd errno=%d\n",
+                             rc, rc < 0 ? errno : 0);
+                    mark(line);
+                    /* The response arrives as several staged
+                     * segments; the stream ends at the wire's
+                     * FIN -- recv()==0, the EOF a real HTTP/1.0
+                     * close produces. */
+                    for (;;) {
+                        rc = recv_wait(hs, rb + total,
+                                       sizeof rb - total, 15000);
+                        if (rc == 0) {
+                            eof = 1;
+                            break;
+                        }
+                        if (rc < 0) {
+                            snprintf(line, sizeof line,
+                                     "veridian-ldd guest: w24 "
+                                     "recv errno=%d\n",
+                                     rc == -2 ? 0 : errno);
+                            mark(line);
+                            break;
+                        }
+                        total += (size_t)rc;
+                        if (total == sizeof rb)
+                            break;
+                    }
+                    snprintf(line, sizeof line,
+                             "veridian-ldd guest: w24 rx total=%zu eof=%d\n",
+                             total, eof);
+                    mark(line);
+                    /* The minimal parse the claim needs: the
+                     * status line's code, the header boundary,
+                     * Content-Length vs the body byte count. */
+                    {
+                        int status = -1, clen = -1, ok = 0;
+                        size_t hlen = 0, body = 0;
+                        if (total > 12
+                            && memcmp(rb, "HTTP/1.0 ", 9) == 0) {
+                            status = (rb[9] - '0') * 100
+                                + (rb[10] - '0') * 10
+                                + (rb[11] - '0');
+                        }
+                        for (size_t i = 0; i + 4 <= total; i++) {
+                            if (memcmp(rb + i, "\r\n\r\n", 4) == 0) {
+                                hlen = i + 4;
+                                break;
+                            }
+                        }
+                        if (hlen) {
+                            for (size_t i = 0; i + 16 <= hlen; i++) {
+                                if (memcmp(rb + i, "Content-Length:",
+                                           15) == 0) {
+                                    size_t j = i + 15;
+                                    clen = 0;
+                                    while (j < hlen
+                                           && rb[j] == ' ')
+                                        j++;
+                                    while (j < hlen
+                                           && rb[j] >= '0'
+                                           && rb[j] <= '9') {
+                                        clen = clen * 10
+                                            + (rb[j] - '0');
+                                        j++;
+                                    }
+                                    break;
+                                }
+                            }
+                            body = total - hlen;
+                            ok = status == 200 && clen >= 0
+                                && body == (size_t)clen;
+                        }
+                        snprintf(line, sizeof line,
+                                 "veridian-ldd guest: w24 status=%d "
+                                 "clen=%d body=%zu eof=%d ok=%d\n",
+                                 status, clen, body, eof, ok);
+                        mark(line);
+                        if (hlen && body) {
+                            /* the served body verbatim, hex. */
+                            char hx[220];
+                            size_t o = 0;
+                            size_t lim = body < 100 ? body : 100;
+                            for (size_t k = 0; k < lim; k++)
+                                o += snprintf(
+                                    hx + o, sizeof hx - o,
+                                    "%02x", rb[hlen + k]);
+                            snprintf(line, sizeof line,
+                                     "veridian-ldd guest: w24 "
+                                     "rxd=%s\n", hx);
+                            mark(line);
+                        }
+                    }
+                }
+                {
+                    int crc = close(hs);
+                    char tmp[96];
+                    snprintf(tmp, sizeof tmp,
+                             "veridian-ldd guest: w24 close "
+                             "rc=%d\n", crc);
+                    mark(tmp);
+                }
+            }
+        }
+        /* the post-session view -- /proc/net/tcp rows for both
+         * connections while the timewait state still shows. */
+        {
+            int af = open("/proc/net/tcp", O_RDONLY);
+            if (af >= 0) {
+                char buf[2048];
+                ssize_t r = read(af, buf, sizeof buf - 1);
+                close(af);
+                if (r > 0) {
+                    buf[r] = 0;
+                    mark("veridian-ldd guest: w24 tcpdump begin\n");
+                    mark(buf);
+                }
+            }
+        }
+        mark("veridian-ldd guest: w24 done\n");
     }
 
     mark("veridian-ldd guest: w19 netinit park\n");

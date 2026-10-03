@@ -1,0 +1,156 @@
+TIMESTAMP: 2026-10-03 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-w24-http-fetch
+           (lane branched off origin/wave1/integration tip
+           567084fe9; Buildroot payload via tools/linux-guest
+           recipe + pack-net-initramfs.sh)
+BASE:      wave1/integration
+BRANCH:    feat/w24-http-fetch (lane w24-http-fetch)
+COMMITS:   (see git log feat/w24-http-fetch)
+PR:        base wave1/integration
+VERDICT:   PARTIAL -- env-blocked. The mechanism is complete
+           and gated on both sides (guest HTTP client +
+           wire :80 peer + tick-free waits + pins/doc/row),
+           but the carrier cannot reach the exchange: the
+           guest has no working periodic tick under this
+           hypervisor boot (io_dlv=0 pit_edges=0 rtc_fires=0
+           on every census; LAPIC TSC-deadline injects land
+           spurious -- no LAPIC MMIO model, the guest's
+           lapic_clockevent handler stays NULL). jiffies
+           never advance, so any blocking wait parks
+           forever: the virtio function-driver probe stalls
+           at `io=3,2 st=5 dok=0` (ACK|DRIVER written, no
+           feature reads) and net never binds. NOT the
+           lane's diff -- reproduced on unmodified base
+           567084fe9 AND on f12a298fc (w23's exact tree,
+           whose canonical run bound dok=1). Committed log:
+           sha256
+           fbdede72621b98117d104dcb2379ca87cbfdef534959b76b1dadc71e672e146e,
+           199762 lines. Unblock: the dedicated guest-tick
+           lane (PIT pin-2/RTC edge delivery) already
+           dispatched by the architect.
+
+EVIDENCE (what the committed log carries verbatim)
+  * `veridian-ldd guest: w19 netinit fail ifindex
+    tries=20117` -- init's eth0 wait now survives the whole
+    90 s deadline on yield-spins and reports the miss
+    honestly (pre-yield-spin runs died silently: pid1
+    parked in clock_nanosleep nr=230 until the
+    post-userspace 8192-exit bound).
+  * `w19 diag net=lo` + `w15net done: ... io=3,2 dfeat=0
+    acc=0 st=5 dok=0` -- the frozen probe: status
+    ACK|DRIVER written once, zero device-feature reads, all
+    three virtio devices identical.
+  * `w12 done: pit_edges=0 rtc_fires=0` + `w16intx done:
+    ... io_dlv=0 vec30=0` + `w23 done: ... due=15339` --
+    the tick deficiency verbatim: no delivered line, no
+    PIT edge, no RTC fire, 15339 LAPIC-deadline inject
+    commits that the guest treats as spurious.
+  * `[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT` --
+    clean carrier teardown.
+  * `stall-tip-567084fe9.log` -- the unmodified base
+    carrier: identical net=lo / io=3,2 st=5 / dok=0 stall
+    (rules the lane diff out).
+  * `stall-w23tree-f12a298fc.log` -- w23's own source tree
+    re-run on this box: identical stall (rules a post-w23
+    code regression out -- timing/environment).
+
+WAIVER-GRADE CHANGE OUTSIDE THE LANE MECHANISM
+  * tools/linux-guest/src/net-init.c now waits without the
+    tick everywhere: usleep/poll-timeout/recv-timeout all
+    became yield-spins (CLOCK_MONOTONIC vDSO deadline +
+    sched_yield between checks -- the vDSO reads TSC
+    directly, jiffies not needed; each yield hands the CPU
+    to the probe kworkers). Covers the ifindex wait (90 s),
+    w19 tx pacing, the w21 arp poll + ping recv, the w23
+    connect/recv/eof waits, and the w24 connect + response
+    loop. `pause()` at the park stays blocking on purpose
+    (the designed end-state).
+  * This is a robustness fix every future lane needs: on a
+    tick-working guest the yield-spins are behavior-
+    equivalent (bounded by the same wall deadlines); on
+    this box they are the difference between an honest
+    bounded miss and an unkillable wedge.
+
+MECHANISM LANDED (unblocked by the tick lane)
+  * Guest: SOCK_STREAM connect to 10.0.2.2:80 (nonblocking +
+    yield-wait + SO_ERROR), 37B `GET /w24 HTTP/1.0\r\nHost:
+    veridian\r\n\r\n`, recv loop to recv()==0 on the wire's
+    FIN, minimal parse (status digits, \r\n\r\n boundary,
+    Content-Length digits, body == clen -> `ok=`), body
+    hex, close, /proc/net/tcp, `w24 done`.
+  * Wire: bounded SECOND tracked connection per service --
+    :80 keeps its own endpoint + seq edges; :7 path
+    byte-identical. cksum gate, SYN -> SYN-ACK (ISN
+    0x7724_0000 + hcn<<12), completing ACK -> serving,
+    request -> parse (`GET /w24` -> staged 200 in 3
+    segments + FIN|ACK; else honest 404 hbd), guest FIN ->
+    confirmed close, dup -> re-ACK/re-offer, RST -> listen,
+    foreign -> hux silent. `w15net done:` appends the
+    hcn..hdp ledger; pend 4 -> 8 slots.
+
+SCOPE
+  * vmm_smoke/src/linux_leg.rs -- the :80 peer arm + census.
+  * tools/linux-guest/src/net-init.c -- the w24 block +
+    tick-free waits (all legs).
+  * kernel/tests/r01a-host/src/r_w24_http_fetch.rs -- 11
+    tests (wire mechanism, checksum gate, staging, computed
+    Content-Length, census ledger, w23-peer-unchanged,
+    guest block ordering, canonical-log stage needles +
+    verbatim-body re-decode, doc needles, bookkeeping).
+    The two canonical-log tests are EXPECTED-RED until the
+    tick lane lands -- they pin the completed-exchange
+    target, and the current log honestly shows the stall.
+  * kernel/tests/r01a-host/src/lib.rs -- sorted MODS/ROWS
+    admits + END decl.
+  * TRACK-U-NATIVE-USERLAND.md -- the `| w24-http-fetch |`
+    END row.
+  * .gitignore -- `!kernel/logs/w24-http-fetch/**/*.log`.
+  * docs/tracku/W24_HTTP_FETCH.md -- the lane doc with the
+    PARTIAL verdict.
+  * kernel/logs/w24-http-fetch/ -- canonical carrier +
+    the two stall discriminators.
+  * ZERO kernel/src bytes. ZERO shared/ bytes.
+
+GATES
+  * cargo check -p vmm_smoke --target x86_64-unknown-none --
+    clean.
+  * rustfmt +nightly-2026-09-02 --edition 2021 on the pin
+    file -- clean.
+  * bash tools/check-abi-freeze.sh -- PASS.
+  * gcc -static -O2 net-init.c -- clean.
+  * host pin suite post-commit: own mechanism pins green;
+    the two canonical-log evidence pins red until the tick
+    lane lands (classified); pre-existing drift listed not
+    chased.
+  * US-ASCII on all authored files.
+
+EXPECTED-RED (classified, not chased)
+  * r_w24_http_fetch::log_records_full_fetch and
+    log_body_is_verbatim -- pin the completed-exchange
+    needles; the committed carrier honestly shows the
+    env-block instead. Green once the tick lane lands and
+    the carrier is re-emitted.
+  * census literals in prior lanes' pins -- integrator-owned
+    drift.
+  * successor_admits sibling drift -- lanes in flight.
+  * r_ext_smp_ipi END-position pin -- per-lane expected red.
+
+BOUND (named, honest)
+  * The wire peer is SYNTHESIZED -- not loopback, not a real
+    NIC: every wire-emitted segment is built in-model from
+    constants + the learned guest endpoint.
+  * In-order delivery only: out-of-order segments beyond the
+    live seq edge are counted `hux` and never answered (no
+    reassembly, no wire-side retransmission timer -- dup
+    SYNs and dup FINs DO get the peer's honest re-answer,
+    `hdp`).
+  * One served endpoint per service (:7, :80), one tracked
+    session each; a foreign SYN mid-session is `hux`,
+    silent.
+  * The guest's request-line parse is the wire's only HTTP
+    awareness: `GET /w24` -> staged 200; anything else ->
+    404 with Content-Length: 0, counted `hbd`.
+  * The probe stall itself is OUT of this lane's reach: the
+    wake the virtio function-driver probe is parked on lives
+    in kernel-internal code -- only the restored guest tick
+    can release it.

@@ -12262,6 +12262,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w23_irq_storm", /* Re-aim (w23-irq-storm): this lane's pin mod admitted sorted */
         "r_w23_second_pass", /* Re-aim (w23-second-pass): this lane's pin mod admitted sorted */
         "r_w23_tcp_handshake", /* Re-aim (w23-tcp-handshake): this lane's pin mod admitted sorted */
+        "r_w24_http_fetch", /* Re-aim (w24-http-fetch): this lane's pin mod admitted sorted */
 
         "r_w2_choreo_pool_headroom", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         /* Re-aim (w2-choreo-pool-headroom): lane pin mod admitted sorted */
@@ -13118,6 +13119,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w23-second-pass-rev |", /* Re-aim (rev-w23-second-pass): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w23-tcp-handshake |", /* Re-aim (w23-tcp-handshake): this lane's ledger row admitted sorted */
         "| w23-tcp-handshake-rev |", /* Re-aim (rev-w23-tcp-handshake): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w24-http-fetch |", /* Re-aim (w24-http-fetch): this lane's ledger row admitted sorted */
 
         "| w3-sharedframe-2mib |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         /* Re-aim (w3-sharedframe-2mib): lane ledger row admitted sorted */
@@ -20016,3 +20018,28 @@ pub mod r_rev_w23_tcp_handshake;
 // successor_admits hatch. /* Re-aim (corr-w23-tcp-handshake):
 // this lane's END decl */
 pub mod r_corr_w23_tcp_handshake;
+// ==========================================================================
+// LANE w24-http-fetch -- the guest's first real HTTP exchange
+// over virtio_net. A second SOCK_STREAM session: the guest
+// connect()s to the wire's second served endpoint 10.0.2.2:80,
+// send()s a real `GET /w24 HTTP/1.0` request, and the wire's
+// SYNTHESIZED peer (the w21 answer-on-demand leg extended to a
+// bounded SECOND tracked connection -- own endpoint and seq
+// edges alongside the byte-identical :7 peer; the per-service
+// single-connection invariant holds) parses the request line
+// and serves a staged HTTP/1.0 200 -- headers + two body
+// segments, Content-Length computed from the served body --
+// then its own FIN|ACK (the server-initiated close). The guest
+// recv()s to recv()==0 on the wire's FIN, parses the status
+// line + Content-Length against the bytes received, and
+// close()s; the wire confirms the close. In-order delivery
+// only -- out-of-order segments are the lane's named bound,
+// counted hux and never answered. Pin file
+// kernel/tests/r01a-host/src/r_w24_http_fetch.rs; lane doc
+// docs/tracku/W24_HTTP_FETCH.md; sidecar
+// kernel/logs/solo-integration/w24-http-fetch.cmd.txt;
+// evidence kernel/logs/w24-http-fetch/*.log.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w24-http-fetch):
+// this lane's END decl */
+pub mod r_w24_http_fetch;

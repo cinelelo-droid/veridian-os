@@ -4667,6 +4667,32 @@ const W23_RST: u8 = 0x04;
 const W23_PSH: u8 = 0x08;
 const W23_ACK: u8 = 0x10;
 
+/// W24 (http-fetch): the wire's second served endpoint -- a
+/// bounded SECOND tracked connection on `W21_GW_IP`:80, kept
+/// entirely parallel to the :7 session (its own endpoint + seq
+/// edges, its own ledger): the :7 peer's single-connection
+/// invariant is untouched -- one tracked session per service.
+/// The guest fetches `GET /w24 HTTP/1.0` here after its :7
+/// session closes; either order works wire-side because each
+/// port's machine is independent. The peer parses the request
+/// line and serves a staged HTTP/1.0 200 (headers + body split
+/// across PSH|ACK segments), then FIN|ACK -- the classic
+/// server-initiated HTTP/1.0 close. SYNTHESIZED, same doctrine:
+/// every wire-emitted byte is built in-model from constants +
+/// the learned endpoint -- faithful peer, never loopback.
+const W24_HTTP_PORT: u16 = 80;
+/// W24: the staged peer's ISN for the first :80 session; later
+/// sessions offset it by the session counter so seq numbers
+/// never alias across connections.
+const W24_ISN: u32 = 0x7724_0000;
+/// W24: the body the staged 200 serves -- the Content-Length the
+/// wire emits is computed from this slice's length, so the
+/// header can never disagree with the bytes on the wire.
+const W24_BODY: &[u8] = b"veridian w24 http fetch body -- wire-served\n";
+/// W24: the path the request line must name for a 200; any other
+/// GET is served an honest 404 (`Content-Length: 0`).
+const W24_PATH: &[u8] = b"/w24";
+
 /// The answer-on-demand wire — `tx_write` counts the frames the
 /// guest pushes and accumulates the chain in flight into
 /// `tx_frame`; `end_tx_frame` (called once per completed chain —
@@ -4699,8 +4725,11 @@ struct W12Wire {
     // W21: the staged-answer queue — reply packets produced in
     // response to observed solicitations only. `pend_drop`
     // counts answers that found the queue full (never silent).
-    pend: [[u8; 256]; 4],
-    pend_len: [usize; 4],
+    // W24 (http-fetch): 8 slots — one :80 request stages a
+    // 4-packet burst (headers + 2 body segments + FIN|ACK) and a
+    // colliding :7 reply still has headroom; still bounded.
+    pend: [[u8; 256]; 8],
+    pend_len: [usize; 8],
     pend_n: usize,
     pend_drop: u64,
     // W21 census: solicitations observed / answers staged, per
@@ -4750,6 +4779,35 @@ struct W12Wire {
     tcp_unx: u64,
     tcp_rst: u64,
     tcp_ckb: u64,
+    // W24 (http-fetch): the bounded second tracked connection
+    // on `W24_HTTP_PORT` -- `http_st` is its own honest state
+    // walk: 0 listen / 1 syn_rcvd (SYN-ACK staged) / 2 serving
+    // (awaiting the request) / 3 fin_sent (response + FIN|ACK
+    // staged, awaiting the guest's close) / 4 closed. `http_lport`
+    // + `http_gip` are the guest endpoint learned on its SYN;
+    // `http_gnxt`/`http_wnxt` the live seq edges each way.
+    // `http_conn` counts served sessions (a post-close SYN
+    // re-listens and offsets the ISN). The `http_*` u64s are the
+    // per-stage ledger the census prints.
+    http_st: u8,
+    http_lport: u16,
+    http_gip: [u8; 4],
+    http_gnxt: u32,
+    http_wnxt: u32,
+    http_conn: u64,
+    http_syn: u64,
+    http_sya: u64,
+    http_est: u64,
+    http_req: u64,
+    http_bad: u64,
+    http_seg: u64,
+    http_ack: u64,
+    http_fna: u64,
+    http_cls: u64,
+    http_dup: u64,
+    http_unx: u64,
+    http_rst: u64,
+    http_ckb: u64,
 }
 
 /// W21 (arp-resolve): the 16-bit one's-complement checksum the
@@ -4861,6 +4919,110 @@ fn w23_tcp_seg(
     let cs = w23_tcp_cksum(&W21_GW_IP, gip, &out[t..end]);
     out[t + 16..t + 18].copy_from_slice(&cs.to_be_bytes());
     end
+}
+
+/// W24 (http-fetch): one segment of the :80 peer -- identical
+/// wire shape to `w23_tcp_seg` with `W24_HTTP_PORT` as the
+/// source port; kept a separate builder so the :7 path stays
+/// byte-identical.
+fn w24_tcp_seg(
+    gmac: &[u8; 6],
+    gip: &[u8; 4],
+    lport: u16,
+    seq: u32,
+    ackn: u32,
+    flags: u8,
+    syn: bool,
+    payload: &[u8],
+    out: &mut [u8; 256],
+) -> usize {
+    out[0..6].copy_from_slice(gmac);
+    out[6..12].copy_from_slice(&W21_GW_MAC);
+    out[12] = 0x08;
+    out[13] = 0x00;
+    // IPv4 -- ihl 5, DF set, ttl 64, proto 6.
+    let tcp_hlen = if syn { 24 } else { 20 };
+    let total = (20 + tcp_hlen + payload.len()) as u16;
+    out[14] = 0x45;
+    out[15] = 0;
+    out[16..18].copy_from_slice(&total.to_be_bytes());
+    out[18] = 0;
+    out[19] = 0;
+    out[20] = 0x40;
+    out[21] = 0;
+    out[22] = 64;
+    out[23] = 6;
+    out[24] = 0;
+    out[25] = 0;
+    out[26..30].copy_from_slice(&W21_GW_IP);
+    out[30..34].copy_from_slice(gip);
+    let cs = w21_cksum(&out[14..34]);
+    out[24..26].copy_from_slice(&cs.to_be_bytes());
+    // TCP.
+    let t = 34usize;
+    out[t..t + 2].copy_from_slice(&W24_HTTP_PORT.to_be_bytes());
+    out[t + 2..t + 4].copy_from_slice(&lport.to_be_bytes());
+    out[t + 4..t + 8].copy_from_slice(&seq.to_be_bytes());
+    out[t + 8..t + 12].copy_from_slice(&ackn.to_be_bytes());
+    out[t + 12] = ((tcp_hlen / 4) as u8) << 4;
+    out[t + 13] = flags;
+    out[t + 14..t + 16].copy_from_slice(&W23_WIN.to_be_bytes());
+    out[t + 16] = 0;
+    out[t + 17] = 0;
+    out[t + 18] = 0;
+    out[t + 19] = 0;
+    if syn {
+        // MSS 1460 -- the peer's advertised segment size.
+        out[t + 20] = 2;
+        out[t + 21] = 4;
+        out[t + 22] = 0x05;
+        out[t + 23] = 0xb4;
+    }
+    out[t + tcp_hlen..t + tcp_hlen + payload.len()].copy_from_slice(payload);
+    let end = t + tcp_hlen + payload.len();
+    let cs = w23_tcp_cksum(&W21_GW_IP, gip, &out[t..end]);
+    out[t + 16..t + 18].copy_from_slice(&cs.to_be_bytes());
+    end
+}
+
+/// W24 (http-fetch): assemble the staged response head -- the
+/// status line for `ok` (200 vs the honest 404) plus
+/// `Content-Length: <body bytes>` where the length is emitted
+/// from `body.len()` itself, so the header the guest parses can
+/// never disagree with the bytes the wire pushes. Returns the
+/// head length.
+fn w24_http_head(ok: bool, body: &[u8], out: &mut [u8; 128]) -> usize {
+    let status: &[u8] = if ok {
+        b"HTTP/1.0 200 OK\r\n"
+    } else {
+        b"HTTP/1.0 404 Not Found\r\n"
+    };
+    let mut n = 0usize;
+    out[n..n + status.len()].copy_from_slice(status);
+    n += status.len();
+    let cl: &[u8] = b"Content-Length: ";
+    out[n..n + cl.len()].copy_from_slice(cl);
+    n += cl.len();
+    // Decimal digits of body.len(), most-significant first.
+    let mut digits = [0u8; 10];
+    let mut d = digits.len();
+    let mut v = body.len();
+    loop {
+        d -= 1;
+        digits[d] = b'0' + (v % 10) as u8;
+        v /= 10;
+        if v == 0 {
+            break;
+        }
+    }
+    let dl = digits.len() - d;
+    out[n..n + dl].copy_from_slice(&digits[d..]);
+    n += dl;
+    out[n] = b'\r';
+    out[n + 1] = b'\n';
+    out[n + 2] = b'\r';
+    out[n + 3] = b'\n';
+    n + 4
 }
 
 impl W12Wire {
@@ -5279,6 +5441,412 @@ impl W12Wire {
                             if self.tcp_unx <= 8 {
                                 print("[vmm_smoke] w23 tcp unx st=");
                                 print_u64(u64::from(self.tcp_st));
+                                print(" seq=");
+                                print_hex(u64::from(seq));
+                                print("\n");
+                            }
+                        }
+                    } else if dport == W24_HTTP_PORT {
+                        // W24 (http-fetch): the guest's first
+                        // real HTTP exchange -- a bounded SECOND
+                        // tracked connection on
+                        // `W24_HTTP_PORT`, fully parallel to the
+                        // :7 peer (own endpoint + seq edges + own
+                        // ledger): SYN -> SYN-ACK, completing ACK
+                        // -> serving, the GET request -> ACK +
+                        // the staged HTTP/1.0 response split
+                        // across segments + FIN|ACK (the
+                        // server-initiated close), the guest's
+                        // FIN -> ACK -> closed. In-order only --
+                        // out-of-order is the named bound.
+                        let seq = u32::from_be_bytes([f[t + 4], f[t + 5], f[t + 6], f[t + 7]]);
+                        let ackn = u32::from_be_bytes([f[t + 8], f[t + 9], f[t + 10], f[t + 11]]);
+                        let doff = usize::from(f[t + 12] >> 4) * 4;
+                        let flags = f[t + 13];
+                        let gip = [f[26], f[27], f[28], f[29]];
+                        let mut gmac = [0u8; 6];
+                        gmac.copy_from_slice(&f[6..12]);
+                        let plen = seg_end.saturating_sub(t + doff);
+                        if doff < 20 || t + doff > seg_end {
+                            self.http_unx += 1;
+                        } else if w23_tcp_cksum(&gip, &W21_GW_IP, &f[t..seg_end]) != 0 {
+                            // Same doctrine as :7 -- a real peer
+                            // drops bad-checksum segments
+                            // silently; counted, never answered.
+                            self.http_ckb += 1;
+                            if self.http_ckb <= 4 {
+                                print("[vmm_smoke] w24 http ckbad seq=");
+                                print_hex(u64::from(seq));
+                                print("\n");
+                            }
+                        } else if flags & W23_SYN != 0 && flags & W23_ACK == 0
+                            && (self.http_st == 0 || self.http_st == 4
+                                || (self.http_st == 1 && sport == self.http_lport
+                                    && gip == self.http_gip))
+                        {
+                            // A SYN opens the next session from
+                            // listen or closed, or re-stages for
+                            // the in-flight handshake's own
+                            // endpoint (a retransmit). A foreign
+                            // SYN while a :80 session is live is
+                            // the named bound below -- one
+                            // tracked session per service.
+                            self.http_syn += 1;
+                            if self.http_st == 0 || self.http_st == 4 {
+                                self.http_conn += 1;
+                            }
+                            self.http_lport = sport;
+                            self.http_gip = gip;
+                            self.http_gnxt = seq.wrapping_add(1);
+                            let isn = W24_ISN
+                                .wrapping_add((self.http_conn as u32) << 12);
+                            self.http_wnxt = isn.wrapping_add(1);
+                            self.http_st = 1;
+                            if self.http_syn <= 4 {
+                                print("[vmm_smoke] w24 http syn seg=");
+                                for b in f[..f.len().min(60)].iter() {
+                                    print_hex(u64::from(*b));
+                                }
+                                print("\n");
+                                print("[vmm_smoke] w24 http syn sport=");
+                                print_u64(u64::from(sport));
+                                print(" seq=");
+                                print_hex(u64::from(seq));
+                                print(" conn=");
+                                print_u64(self.http_conn);
+                                print("\n");
+                            }
+                            let mut p = [0u8; 256];
+                            let n = w24_tcp_seg(
+                                &gmac,
+                                &gip,
+                                sport,
+                                isn,
+                                self.http_gnxt,
+                                W23_SYN | W23_ACK,
+                                true,
+                                &[],
+                                &mut p,
+                            );
+                            if self.pend_n < self.pend.len() {
+                                self.pend[self.pend_n][..n].copy_from_slice(&p[..n]);
+                                self.pend_len[self.pend_n] = n;
+                                self.pend_n += 1;
+                                self.http_sya += 1;
+                                if self.http_sya <= 4 {
+                                    print("[vmm_smoke] w24 http synack seq=");
+                                    print_hex(u64::from(isn));
+                                    print(" ack=");
+                                    print_hex(u64::from(self.http_gnxt));
+                                    print(" staged\n");
+                                }
+                            } else {
+                                self.pend_drop += 1;
+                            }
+                        } else if flags & W23_RST != 0 {
+                            // The guest's reset -- back to
+                            // listen.
+                            self.http_rst += 1;
+                            self.http_st = 0;
+                            if self.http_rst <= 4 {
+                                print("[vmm_smoke] w24 http rst\n");
+                            }
+                        } else if self.http_st >= 1
+                            && sport == self.http_lport
+                            && gip == self.http_gip
+                        {
+                            if seq == self.http_gnxt {
+                                if self.http_st == 1 {
+                                    // The completing ACK of the
+                                    // handshake.
+                                    if flags & W23_ACK != 0 && ackn == self.http_wnxt {
+                                        self.http_st = 2;
+                                        self.http_est += 1;
+                                        if self.http_est <= 4 {
+                                            print("[vmm_smoke] w24 http estab seq=");
+                                            print_hex(u64::from(seq));
+                                            print(" ack=");
+                                            print_hex(u64::from(ackn));
+                                            print("\n");
+                                        }
+                                    } else {
+                                        self.http_unx += 1;
+                                    }
+                                } else if self.http_st == 2 {
+                                    if plen > 0 {
+                                        // The request segment:
+                                        // parse the request line
+                                        // -- `GET /w24` earns the
+                                        // staged 200; any other
+                                        // request an honest 404.
+                                        self.http_req += 1;
+                                        if self.http_req <= 8 {
+                                            print("[vmm_smoke] w24 http req n=");
+                                            print_u64(plen as u64);
+                                            print(" seq=");
+                                            print_hex(u64::from(seq));
+                                            print("\n");
+                                        }
+                                        // Consume the payload
+                                        // AND a FIN riding the
+                                        // same segment -- one
+                                        // ack edge covers both
+                                        // (a real peer acks
+                                        // data+FIN together).
+                                        self.http_gnxt = self
+                                            .http_gnxt
+                                            .wrapping_add(plen as u32)
+                                            .wrapping_add(u32::from(
+                                                flags & W23_FIN != 0,
+                                            ));
+                                        let req = &f[t + doff..seg_end];
+                                        let ok = req.starts_with(b"GET ")
+                                            && req.len() > 4 + W24_PATH.len()
+                                            && &req[4..4 + W24_PATH.len()] == W24_PATH
+                                            && (req[4 + W24_PATH.len()] == b' '
+                                                || req[4 + W24_PATH.len()] == b'\r');
+                                        if !ok {
+                                            self.http_bad += 1;
+                                        }
+                                        if self.http_req <= 8 {
+                                            print("[vmm_smoke] w24 http req path=");
+                                            print(if ok { "ok" } else { "bad" });
+                                            print("\n");
+                                        }
+                                        // The staged response:
+                                        // headers segment, the
+                                        // body split in two, then
+                                        // the peer's own FIN|ACK
+                                        // -- HTTP/1.0's
+                                        // server-initiated close.
+                                        // Every segment carries
+                                        // the live ack edge.
+                                        let body: &[u8] =
+                                            if ok { W24_BODY } else { &[] };
+                                        let mut head = [0u8; 128];
+                                        let hlen = w24_http_head(ok, body, &mut head);
+                                        let bsplit = body.len() / 2;
+                                        let mut pieces: [&[u8]; 3] =
+                                            [&head[..hlen], &[], &[]];
+                                        if !body.is_empty() {
+                                            pieces[1] = &body[..bsplit];
+                                            pieces[2] = &body[bsplit..];
+                                        }
+                                        for (k, piece) in pieces.iter().enumerate() {
+                                            if piece.is_empty() && k != 0 {
+                                                continue;
+                                            }
+                                            let mut p = [0u8; 256];
+                                            let n = w24_tcp_seg(
+                                                &gmac,
+                                                &gip,
+                                                sport,
+                                                self.http_wnxt,
+                                                self.http_gnxt,
+                                                W23_PSH | W23_ACK,
+                                                false,
+                                                piece,
+                                                &mut p,
+                                            );
+                                            if self.pend_n < self.pend.len() {
+                                                self.pend[self.pend_n][..n]
+                                                    .copy_from_slice(&p[..n]);
+                                                self.pend_len[self.pend_n] = n;
+                                                self.pend_n += 1;
+                                                self.http_seg += 1;
+                                                if self.http_seg <= 8 {
+                                                    print("[vmm_smoke] w24 http seg seq=");
+                                                    print_hex(u64::from(self.http_wnxt));
+                                                    print(" n=");
+                                                    print_u64(piece.len() as u64);
+                                                    print(" staged\n");
+                                                }
+                                            } else {
+                                                self.pend_drop += 1;
+                                            }
+                                            self.http_wnxt = self
+                                                .http_wnxt
+                                                .wrapping_add(piece.len() as u32);
+                                        }
+                                        // FIN|ACK closes the
+                                        // served response.
+                                        let mut p = [0u8; 256];
+                                        let n = w24_tcp_seg(
+                                            &gmac,
+                                            &gip,
+                                            sport,
+                                            self.http_wnxt,
+                                            self.http_gnxt,
+                                            W23_FIN | W23_ACK,
+                                            false,
+                                            &[],
+                                            &mut p,
+                                        );
+                                        if self.pend_n < self.pend.len() {
+                                            self.pend[self.pend_n][..n]
+                                                .copy_from_slice(&p[..n]);
+                                            self.pend_len[self.pend_n] = n;
+                                            self.pend_n += 1;
+                                            self.http_fna += 1;
+                                            if self.http_fna <= 4 {
+                                                print("[vmm_smoke] w24 http finack staged\n");
+                                            }
+                                        } else {
+                                            self.pend_drop += 1;
+                                        }
+                                        self.http_wnxt = self.http_wnxt.wrapping_add(1);
+                                        self.http_st = 3;
+                                    }
+                                    if flags & W23_FIN != 0 && self.http_st == 2 {
+                                        // A guest FIN with no
+                                        // request payload (an
+                                        // empty close) -- answer
+                                        // ACK-of-FIN + the
+                                        // peer's FIN. (A FIN on
+                                        // the request segment
+                                        // itself was consumed
+                                        // above.)
+                                        self.http_gnxt =
+                                            self.http_gnxt.wrapping_add(1);
+                                        let mut p = [0u8; 256];
+                                        let n = w24_tcp_seg(
+                                            &gmac,
+                                            &gip,
+                                            sport,
+                                            self.http_wnxt,
+                                            self.http_gnxt,
+                                            W23_FIN | W23_ACK,
+                                            false,
+                                            &[],
+                                            &mut p,
+                                        );
+                                        if self.pend_n < self.pend.len() {
+                                            self.pend[self.pend_n][..n]
+                                                .copy_from_slice(&p[..n]);
+                                            self.pend_len[self.pend_n] = n;
+                                            self.pend_n += 1;
+                                            self.http_fna += 1;
+                                            if self.http_fna <= 4 {
+                                                print("[vmm_smoke] w24 http finack staged\n");
+                                            }
+                                        } else {
+                                            self.pend_drop += 1;
+                                        }
+                                        self.http_wnxt = self.http_wnxt.wrapping_add(1);
+                                        self.http_st = 3;
+                                        if self.http_fna <= 8 {
+                                            print("[vmm_smoke] w24 http fin seq=");
+                                            print_hex(u64::from(seq));
+                                            print("\n");
+                                        }
+                                    }
+                                } else if self.http_st == 3 {
+                                    // fin_sent -- the guest's
+                                    // side of the close: pure
+                                    // ACKs of our response/FIN
+                                    // are accepted silent; its
+                                    // own FIN gets the ACK and
+                                    // the session confirms.
+                                    if flags & W23_FIN != 0 {
+                                        self.http_gnxt =
+                                            self.http_gnxt.wrapping_add(1);
+                                        let mut p = [0u8; 256];
+                                        let n = w24_tcp_seg(
+                                            &gmac,
+                                            &gip,
+                                            sport,
+                                            self.http_wnxt,
+                                            self.http_gnxt,
+                                            W23_ACK,
+                                            false,
+                                            &[],
+                                            &mut p,
+                                        );
+                                        if self.pend_n < self.pend.len() {
+                                            self.pend[self.pend_n][..n]
+                                                .copy_from_slice(&p[..n]);
+                                            self.pend_len[self.pend_n] = n;
+                                            self.pend_n += 1;
+                                        } else {
+                                            self.pend_drop += 1;
+                                        }
+                                        self.http_st = 4;
+                                        self.http_cls += 1;
+                                        if self.http_cls <= 4 {
+                                            print("[vmm_smoke] w24 http closed\n");
+                                        }
+                                    } else if flags & W23_ACK != 0 && plen == 0 {
+                                        self.http_ack += 1;
+                                    } else {
+                                        self.http_unx += 1;
+                                    }
+                                } else {
+                                    self.http_unx += 1;
+                                }
+                            } else if seq.wrapping_sub(self.http_gnxt) > 0x8000_0000 {
+                                // Below the live edge -- a
+                                // retransmit of already-acked
+                                // bytes: re-ACK the edge; while
+                                // our FIN is out, re-offer it.
+                                self.http_dup += 1;
+                                if self.http_dup <= 8 {
+                                    print("[vmm_smoke] w24 http dup seq=");
+                                    print_hex(u64::from(seq));
+                                    print("\n");
+                                }
+                                let mut p = [0u8; 256];
+                                let n = if self.http_st == 3 {
+                                    w24_tcp_seg(
+                                        &gmac,
+                                        &gip,
+                                        sport,
+                                        self.http_wnxt.wrapping_sub(1),
+                                        self.http_gnxt,
+                                        W23_FIN | W23_ACK,
+                                        false,
+                                        &[],
+                                        &mut p,
+                                    )
+                                } else {
+                                    w24_tcp_seg(
+                                        &gmac,
+                                        &gip,
+                                        sport,
+                                        self.http_wnxt,
+                                        self.http_gnxt,
+                                        W23_ACK,
+                                        false,
+                                        &[],
+                                        &mut p,
+                                    )
+                                };
+                                if self.pend_n < self.pend.len() {
+                                    self.pend[self.pend_n][..n].copy_from_slice(&p[..n]);
+                                    self.pend_len[self.pend_n] = n;
+                                    self.pend_n += 1;
+                                } else {
+                                    self.pend_drop += 1;
+                                }
+                            } else {
+                                // Beyond the live edge -- the
+                                // same named bound as :7.
+                                self.http_unx += 1;
+                                if self.http_unx <= 8 {
+                                    print("[vmm_smoke] w24 http unx st=");
+                                    print_u64(u64::from(self.http_st));
+                                    print(" seq=");
+                                    print_hex(u64::from(seq));
+                                    print("\n");
+                                }
+                            }
+                        } else {
+                            // A segment on the served port with
+                            // no live session -- the single-
+                            // tracked-session bound, named.
+                            self.http_unx += 1;
+                            if self.http_unx <= 8 {
+                                print("[vmm_smoke] w24 http unx st=");
+                                print_u64(u64::from(self.http_st));
                                 print(" seq=");
                                 print_hex(u64::from(seq));
                                 print("\n");
@@ -5870,6 +6438,44 @@ fn w15net_done(
     print_u64(wire.tcp_ckb);
     print(" tdp=");
     print_u64(wire.tcp_dup);
+    // W24 (http-fetch): the :80 peer's per-stage ledger --
+    // `hcn` sessions served, `hsy` SYNs observed, `hya` SYN-ACKs
+    // staged, `hes` handshakes completed, `hrq` request segments
+    // observed, `hbd` non-`GET /w24` requests (404s served),
+    // `hsg` response data segments staged, `hak` closing ACKs
+    // accepted, `hfa` FIN|ACKs staged, `hcl` closes confirmed,
+    // `hux` unexpected, `hrs` guest RSTs, `hcb` checksum drops,
+    // `hdp` duplicate-sequence re-acks. A clean fetch reads
+    // hcn=1 hsy>=1 hya=hsy hes=1 hrq=1 hbd=0 hsg=3 hfa=1 hcl=1
+    // hux=0 hrs=0 hcb=0.
+    print(" hcn=");
+    print_u64(wire.http_conn);
+    print(" hsy=");
+    print_u64(wire.http_syn);
+    print(" hya=");
+    print_u64(wire.http_sya);
+    print(" hes=");
+    print_u64(wire.http_est);
+    print(" hrq=");
+    print_u64(wire.http_req);
+    print(" hbd=");
+    print_u64(wire.http_bad);
+    print(" hsg=");
+    print_u64(wire.http_seg);
+    print(" hak=");
+    print_u64(wire.http_ack);
+    print(" hfa=");
+    print_u64(wire.http_fna);
+    print(" hcl=");
+    print_u64(wire.http_cls);
+    print(" hux=");
+    print_u64(wire.http_unx);
+    print(" hrs=");
+    print_u64(wire.http_rst);
+    print(" hcb=");
+    print_u64(wire.http_ckb);
+    print(" hdp=");
+    print_u64(wire.http_dup);
     print("\n");
 }
 
