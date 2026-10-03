@@ -65,8 +65,22 @@ EXPECTED-RED (classified, not chased)
    /tmp/rev_base_suite.txt paired base are integrator-owned
    sibling drift, never lane-caused (production diff is
    empty on this branch).
+ - r_rev_w16_unsafe_docs::bookkeeping -- head-relative
+   self-purity pin asserting zero docs/tracku/ bytes on
+   merge-base..HEAD for ITS lane; red on every later lane
+   that adds a tracku doc (this lane's REV doc trips it).
+   Integrator-owned by convention, never chased.
+ - Sibling defect_* reds (r_rev_w20_shell_interact x5)
+   entered the base at tip 7e345cc36 (mid-lane fusion) --
+   base-side truth, not this lane's reds.
 
-GATES
+GATES (at fused head 7e3628e04, merge-base = tip 7e345cc36)
+ - suite: 8869 ok / 507 FAILED; paired FAILED-name diff vs
+   the 53fe01341 baseline (8855/498) = my 3 defect_* + the
+   5 sibling defect_* entering at the fusion tip +
+   r_rev_w16_unsafe_docs::bookkeeping (head-relative
+   self-purity, classified above). Zero healed, zero
+   unexplained reds.
  - cd /tmp && RUST_MIN_STACK=16777216 \
   R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
   cargo test --manifest-path \
