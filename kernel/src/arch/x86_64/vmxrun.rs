@@ -845,6 +845,98 @@ pub(crate) fn vcpu_run(
         if first_entry { "vmlaunch" } else { "vmresume" },
         vmcs.phys().as_u64()
     );
+
+    // W20 (pdptr-shadow): the reload-on-entry decision -- SDM 26.3.2.4:
+    // a VM entry into PAE-active paging (CR0.PG && CR4.PAE && !EFER.LME)
+    // loads the guest's four PDPTEs from the VMCS PDPTR fields while EPT
+    // is armed (from guest memory at CR3 when it is not). The fields are
+    // a hypervisor-authored shadow: refresh them from the PDPT at the
+    // landed CR3 on every PAE-active entry -- the EPT=0 reload rule
+    // applied to the shadow -- so a guest CR3/CR0/CR4/EFER write can
+    // never carry a stale walk into the composed entry. The census
+    // print shows the pre-write shadow against the fresh load.
+    {
+        static W20_PDPTR_CENSUS: AtomicU64 = AtomicU64::new(0);
+        let rd = |f: u64| unsafe { vmx::vmread_field(f) }.unwrap_or(0);
+        let cr0_l = rd(vmx::VMCS_GUEST_CR0);
+        let cr4_l = rd(vmx::VMCS_GUEST_CR4);
+        let efer_l = rd(vmx::VMCS_GUEST_EFER);
+        // SDM PAE predicate: CR0.PG && CR4.PAE && !IA32_EFER.LME (bit 8).
+        let pae_active = cr0_l & 0x8000_0000 != 0
+            && cr4_l & 0x20 != 0
+            && efer_l & 0x100 == 0;
+        if pae_active {
+            let cr3_l = rd(vmx::VMCS_GUEST_CR3);
+            let read_gq = |gpa: u64| -> Option<u64> {
+                // SAFETY: callee contract -- EPT table frames are PMM-owned.
+                unsafe { ept.translate_gpa(gpa) }
+                    .ok()
+                    .and_then(|h| crate::acpi::phys_to_virt(h).ok())
+                    .map(|v| {
+                        // SAFETY: `v` names the mapped guest frame.
+                        unsafe { (v as *const u64).read_volatile() }
+                    })
+            };
+            let pdpt = cr3_l & !0x1f;
+            let fr = [
+                read_gq(pdpt),
+                read_gq(pdpt + 8),
+                read_gq(pdpt + 16),
+                read_gq(pdpt + 24),
+            ];
+            let sh = [
+                rd(vmx::VMCS_GUEST_PDPTR0),
+                rd(vmx::VMCS_GUEST_PDPTR1),
+                rd(vmx::VMCS_GUEST_PDPTR2),
+                rd(vmx::VMCS_GUEST_PDPTR3),
+            ];
+            // rl: 0 = shadow already faithful, 1 = fields refreshed,
+            // 2 = a PDPT read missed through the EPT (write skipped).
+            let mut rl = 0u64;
+            if let [Some(f0), Some(f1), Some(f2), Some(f3)] = fr {
+                let frv = [f0, f1, f2, f3];
+                if sh != frv {
+                    // SAFETY: callee contract -- executing in VMX
+                    // operation with a current VMCS.
+                    let wr = unsafe {
+                        vmx::vmwrite_field(vmx::VMCS_GUEST_PDPTR0, f0)
+                            .and_then(|_| {
+                                vmx::vmwrite_field(vmx::VMCS_GUEST_PDPTR1, f1)
+                            })
+                            .and_then(|_| {
+                                vmx::vmwrite_field(vmx::VMCS_GUEST_PDPTR2, f2)
+                            })
+                            .and_then(|_| {
+                                vmx::vmwrite_field(vmx::VMCS_GUEST_PDPTR3, f3)
+                            })
+                    };
+                    rl = if wr.is_ok() { 1 } else { 2 };
+                }
+            } else {
+                rl = 2;
+            }
+            if W20_PDPTR_CENSUS.fetch_add(1, Ordering::Relaxed) < 64 {
+                let n = W20_PDPTR_CENSUS.load(Ordering::Relaxed) - 1;
+                crate::serial_println!(
+                    "[HYP] w20 pdptr n={} cr0={:#x} cr3={:#x} cr4={:#x} efer={:#x} rip={:#x}",
+                    n, cr0_l, cr3_l, cr4_l, efer_l, rd(0x681E)
+                );
+                crate::serial_println!(
+                    "[HYP] w20 pdptr sh=[{:#x},{:#x},{:#x},{:#x}] fr=[{:#x},{:#x},{:#x},{:#x}] rl={}",
+                    sh[0],
+                    sh[1],
+                    sh[2],
+                    sh[3],
+                    fr[0].unwrap_or(0xffff_ffff_ffff_ffff),
+                    fr[1].unwrap_or(0xffff_ffff_ffff_ffff),
+                    fr[2].unwrap_or(0xffff_ffff_ffff_ffff),
+                    fr[3].unwrap_or(0xffff_ffff_ffff_ffff),
+                    rl
+                );
+            }
+        }
+    }
+
     // W16 (pf-delivery): the guest CR2 shadow -- CR2 has no VMCS
     // field, so the register is host-owned for the whole exit->entry
     // span (the syscall return, the leg's userspace turn, and this

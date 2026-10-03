@@ -12210,6 +12210,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w19_probe_wedge", /* Re-aim (w19-probe-wedge): this lane's pin mod admitted sorted */
         "r_w19_second_boot", /* Re-aim (w19-second-boot): this lane's pin mod admitted sorted */
         "r_w20_net_traffic", /* Re-aim (w20-net-traffic): this lane's pin mod admitted sorted */
+        "r_w20_pdptr_shadow", /* Re-aim (w20-pdptr-shadow): this lane's pin mod admitted sorted */
         "r_w17_userspace_bind", /* Re-aim (w17-userspace-bind): this lane's pin mod admitted sorted */
         "r_w18_syscall_census", /* Re-aim (w18-syscall-census): this lane's pin mod admitted sorted */
         "r_w14_virtio_msix", /* Re-aim (w14-virtio-msix): lane pin mod admitted sorted */
@@ -13018,6 +13019,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w19-probe-wedge-rev |", /* Re-aim (rev-w19-probe-wedge): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w20-net-traffic |", /* Re-aim (w20-net-traffic): this lane's ledger row admitted sorted */
         "| w20-net-traffic-rev |", /* Re-aim (rev-w20-net-traffic): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w20-pdptr-shadow |", /* Re-aim (w20-pdptr-shadow): this lane's ledger row admitted sorted */
         "| w18-starve-bound-rev |", /* Re-aim (rev-w18-starve-bound): review ledger row admitted sorted */
         "| w17-userspace-bind-rev |", /* Re-aim (rev-w17-userspace-bind): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w18-syscall-census |", /* Re-aim (w18-syscall-census): this lane's ledger row admitted sorted */
@@ -19104,3 +19106,23 @@ pub mod r_w20_shell_interact;
 // kernel/logs/solo-integration/corr-w20-net-traffic.cmd.txt.
 // successor_admits hatch. /* (corr-w20-net-traffic):
 pub mod r_corr_w20_net_traffic;
+
+// `r_w20_pdptr_shadow` -- lane w20-pdptr-shadow: the PDPTR
+// staleness question w19-reset-trampoline parked. The VMCS
+// guest PDPTR fields are the hypervisor-authored shadow the
+// composed entry consumes under EPT (SDM 26.3.2.4); they were
+// authored once by the w4 CR-access arm and went stale across
+// the guest's CR3/CR0/CR4/EFER writes -- the stale-but-legal
+// value (0x2a49001) is what let the wrong-physical walk reach
+// the w19 #PF->triple chain. Fix: reload-on-entry when PAE
+// active -- the EPT=0 reload rule applied to the shadow -- so
+// the composed entry now reports the HW check's honest verdict
+// (0x80000021: the guest's real PDPT bytes are
+// reserved-bit-illegal as PDPTEs) and the leg bounds the
+// sustained streak (`w20 bound: entry-check fail`). Pin file
+// kernel/tests/r01a-host/src/r_w20_pdptr_shadow.rs; lane doc
+// docs/tracku/W20_PDPTR_SHADOW.md; sidecar
+// kernel/logs/solo-integration/w20-pdptr-shadow.cmd.txt.
+// successor_admits hatch. /* (w20-pdptr-shadow):
+// this lane's END decl */
+pub mod r_w20_pdptr_shadow;
