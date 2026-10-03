@@ -23,8 +23,12 @@
  *   5. dump /proc/net/arp, then w21: poll the ARP entry until it
  *      flips REACHABLE (flags 0x2), send a SOCK_RAW ICMP echo
  *      request and receive the staged reply, re-dump the
- *      neighbour + netdev counters, then park -- init must not
- *      exit.
+ *      neighbour + netdev counters.
+ *   6. w23: the first real TCP session -- SOCK_STREAM connect to
+ *      the wire's served endpoint 10.0.2.2:7; the wire answers
+ *      as a faithful SYNTHESIZED peer (SYN-ACK, a staged reply
+ *      to send(), FIN|ACK on close). send/recv/shutdown/close
+ *      complete the exchange, then park -- init must not exit.
  *
  * Static binary (-static) -- no loader in initramfs.
  */
@@ -45,14 +49,16 @@
 #include <dirent.h>
 #include <stdlib.h>
 #include <sys/klog.h>
+#include <poll.h>
 
 /* Emit the marker raw on COM1 with ioperm -- reaches the carrier's
- * UART model even when the guest's console plumbing is down. */
-static void com1_raw(const char *msg)
+ * UART model even when the guest's console plumbing is down.
+ * Returns nonzero once the port was claimed and the bytes pushed. */
+static int com1_raw(const char *msg)
 {
 #if defined(__x86_64__) || defined(__i386__)
     if (ioperm(0x3f8, 8, 1) != 0)
-        return;
+        return 0;
     for (const char *p = msg; *p; p++) {
         int spin = 100000;
         while ((inb(0x3f8 + 5) & 0x20) == 0 && --spin)
@@ -60,19 +66,25 @@ static void com1_raw(const char *msg)
         outb((unsigned char)*p, 0x3f8);
     }
     ioperm(0x3f8, 8, 0);
+    return 1;
 #else
     (void)msg;
+    return 0;
 #endif
 }
 
-/* One marker to /dev/console and to COM1 -- the leg's serial log
- * sees the line through the UART model either way. w20: COM1 raw
- * goes FIRST and the console write is O_NONBLOCK -- a wedged
- * console/tty path must not starve the markers (observed e2e:
- * com1 exits stopped mid-dump while the guest sat HLT-idle). */
+/* One marker to the serial log. w23: COM1 raw is the PRIMARY path
+ * and /dev/console only the fallback when ioperm is unavailable
+ * -- the w20-era dual write self-interleaved on this host: both
+ * streams land on the same UART, so the two copies of every mark
+ * raced byte-by-byte into one garbled line. The anti-wedge
+ * property is preserved: when COM1 can't be claimed, the console
+ * copy still carries the marker (O_NONBLOCK so a wedged tty path
+ * can't starve it). */
 static void mark(const char *msg)
 {
-    com1_raw(msg);
+    if (com1_raw(msg))
+        return;
     int fd = open("/dev/console", O_WRONLY | O_NOCTTY | O_NONBLOCK);
     if (fd >= 0) {
         size_t n = strlen(msg);
@@ -666,6 +678,141 @@ int main(void)
                 mark(buf);
             }
         }
+    }
+
+    /* w23 (tcp-handshake): the guest's first real TCP session.
+     * SOCK_STREAM -> connect() to the wire's served endpoint
+     * 10.0.2.2:7 (the same staged gateway the ARP/ICMP legs
+     * answer as). The wire synthesizes the peer side honestly:
+     * SYN-ACK completes the handshake, a staged reply segment
+     * answers our send(), FIN|ACK answers our close. connect()
+     * is non-blocking + poll so the handshake wait is bounded
+     * and logged; the byte count and payload come back
+     * verbatim. */
+    {
+        int ts = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+        if (ts < 0) {
+            snprintf(line, sizeof line,
+                     "veridian-ldd guest: w23 sock errno=%d\n",
+                     errno);
+            mark(line);
+        } else {
+            struct sockaddr_in dst;
+            struct pollfd pfd;
+            int fl, err = 0, pr;
+            socklen_t el = sizeof err;
+            memset(&dst, 0, sizeof dst);
+            dst.sin_family = AF_INET;
+            dst.sin_port = htons(7);
+            dst.sin_addr.s_addr = htonl(0x0a000202);
+            fl = fcntl(ts, F_GETFL, 0);
+            if (fl >= 0)
+                fcntl(ts, F_SETFL, fl | O_NONBLOCK);
+            if (connect(ts, (const struct sockaddr *)&dst,
+                        sizeof dst)
+                < 0 && errno != EINPROGRESS) {
+                snprintf(line, sizeof line,
+                         "veridian-ldd guest: w23 connect "
+                         "errno=%d\n", errno);
+                mark(line);
+            } else {
+                pfd.fd = ts;
+                pfd.events = POLLOUT;
+                pfd.revents = 0;
+                pr = poll(&pfd, 1, 30000);
+                if (getsockopt(ts, SOL_SOCKET, SO_ERROR,
+                               &err, &el) < 0)
+                    err = errno;
+                snprintf(line, sizeof line,
+                         "veridian-ldd guest: w23 connect "
+                         "pr=%d err=%d\n", pr, err);
+                mark(line);
+                if (pr > 0 && err == 0) {
+                    /* Established -- real data both ways, then
+                     * the orderly close. */
+                    static const char msg[] =
+                        "veridian w23 tcp data\n";
+                    struct timeval tv;
+                    ssize_t rc;
+                    tv.tv_sec = 10;
+                    tv.tv_usec = 0;
+                    setsockopt(ts, SOL_SOCKET, SO_RCVTIMEO,
+                               &tv, sizeof tv);
+                    rc = send(ts, msg, sizeof msg - 1, 0);
+                    snprintf(line, sizeof line,
+                             "veridian-ldd guest: w23 send "
+                             "rc=%zd errno=%d\n",
+                             rc, rc < 0 ? errno : 0);
+                    mark(line);
+                    {
+                        unsigned char rb[256];
+                        rc = recv(ts, rb, sizeof rb, 0);
+                        snprintf(line, sizeof line,
+                                 "veridian-ldd guest: w23 recv "
+                                 "rc=%zd errno=%d\n",
+                                 rc, rc < 0 ? errno : 0);
+                        mark(line);
+                        if (rc > 0) {
+                            /* the payload verbatim, hex --
+                             * capped so the hex dump fits the
+                             * mark line. */
+                            char hx[220];
+                            size_t o = 0;
+                            int lim = rc < 100 ? (int)rc : 100;
+                            for (int k = 0; k < lim; k++)
+                                o += snprintf(
+                                    hx + o, sizeof hx - o,
+                                    "%02x", rb[k]);
+                            snprintf(line, sizeof line,
+                                     "veridian-ldd guest: w23 "
+                                     "rxd=%s\n", hx);
+                            mark(line);
+                        }
+                    }
+                    /* FIN toward the wire, then the peer's own
+                     * FIN surfaces as recv()==0. */
+                    rc = shutdown(ts, SHUT_WR);
+                    snprintf(line, sizeof line,
+                             "veridian-ldd guest: w23 shutw "
+                             "rc=%zd errno=%d\n",
+                             rc, rc < 0 ? errno : 0);
+                    mark(line);
+                    {
+                        unsigned char rb[64];
+                        rc = recv(ts, rb, sizeof rb, 0);
+                        snprintf(line, sizeof line,
+                                 "veridian-ldd guest: w23 eof "
+                                 "rc=%zd errno=%d\n",
+                                 rc, rc < 0 ? errno : 0);
+                        mark(line);
+                    }
+                }
+                {
+                    int crc = close(ts);
+                    char tmp[96];
+                    snprintf(tmp, sizeof tmp,
+                             "veridian-ldd guest: w23 close "
+                             "rc=%d\n", crc);
+                    mark(tmp);
+                }
+            }
+        }
+        /* the post-session view -- /proc/net/tcp while the
+         * timewait/closed rows still show. */
+        {
+            int af = open("/proc/net/tcp", O_RDONLY);
+            if (af >= 0) {
+                char buf[2048];
+                ssize_t r = read(af, buf, sizeof buf - 1);
+                close(af);
+                if (r > 0) {
+                    buf[r] = 0;
+                    mark("veridian-ldd guest: w23 tcpdump begin\n");
+                    mark(buf);
+                }
+            }
+        }
+        mark("veridian-ldd guest: w23 done\n");
     }
 
     mark("veridian-ldd guest: w19 netinit park\n");

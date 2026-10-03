@@ -1,8 +1,9 @@
 //! Pins for lane `w23-second-pass` -- the e2e root-cause and close
 //! of the successor bound w22-second-boot-bound named: after the
 //! reset door commits, boot-2's `retfq` at member+0x264 popped a
-//! far frame `[0x102066, cs=0x1]` under gdtr=0x1da6010 (an all-zero
-//! runtime GDT page) -> #GP -> empty-IDT reflect -> 4096-exit loop.
+//! far frame `[0x100266, cs=0x10]` under gdtr=0x1da6010 (an
+//! all-zero runtime GDT page) -> #GP -> empty-IDT reflect ->
+//! 4096-exit loop.
 //!
 //! THE NAMED BOUND (root-caused, ALREADY CLOSED at tip): the w22
 //! doc's "divergent second pass" theory is FALSIFIED by the
@@ -20,10 +21,12 @@
 //! __KERNEL_CS), not 0x1. Same pass, stale member byte. The fix
 //! is the merged 8-frame cover (W19SB_SNAP_FRAMES=8 -> 4096 pages
 //! >= the 3540-page member; member parse refuses page_count >
-//! 4096 - first_slot, so 8 frames always covers). Residual
-//! anomaly named honestly: [rsp]=0x102066 vs the push site's
-//! own lea result 0x100266 -- a stale stack cell; not bound-
-//! forming (the cs word and gate arithmetic are exact).
+//! 4096 - first_slot, so 8 frames always covers). The residual
+//! "anomaly" re-decodes (corr-w23-second-pass, F-W23SP-REV-1):
+//! `print_hex` emits `0x%x` unpadded per byte, so the committed
+//! `0x660x20x10...` tokens are bytes `0x66 0x02 0x10` -- [rsp] IS
+//! the lea result 0x100266 verbatim, [rsp+8]=0x10, and no stale
+//! stack cell exists; the pushed frame is exactly correct.
 //!
 //! THE UPSTREAM BOUND this lane's run exposed + closed: with
 //! `reboot=t` on the cmdline (BOOT_TRIPLE), the guest's
@@ -35,10 +38,12 @@
 //! and the CPU triple-faults into reset -- the door the guest
 //! asked for. The leg's `w19_deliver_verdict` LMA branch assumed
 //! LMA implies a live IDT: it probed the (live) kernel-stack push
-//! window and returned `Inject(3)` forever -- the model reflected
-//! the undeliverable vector, the guest re-faulted at the same rip,
-//! 4096 same-rip reason-0 exits -> the w9 bound fired BEFORE the
-//! door could. Census: `w9 halt: rip=0xffffffff812d0590
+//! window and returned `Inject(vec)` forever -- the arm
+//! reflects the REPORTED stage vec (the escalated #GP 0xd; the
+//! post-fix census prints `w19 dlvry v=0xd -> triple`), not the
+//! literal int3 vec 3 -- the model reflected the undeliverable
+//! vector, the guest re-faulted at the same rip, 4096 same-rip
+//! reason-0 exits -> the w9 bound fired BEFORE the door could. Census: `w9 halt: rip=0xffffffff812d0590
 //! rsp=0xffffc900001bfdb8 rflags=0x10046 if=0`, `idt=0x0+0x0`,
 //! cr3=0x48d8000, zero `w17r reset req` lines in the entire log.
 //!
@@ -116,7 +121,8 @@ mod tests {
     /// The before/after evidence chain. BEFORE: the pre-fix run
     /// freezes the bound -- the guest asked for its triple door
     /// (`reboot: Restarting system` -> int3 under `idt=0x0+0x0`),
-    /// the leg reflected vec-3 forever, and the w9 bound tripped
+    /// the leg reflected the reported stage vec forever, and
+    /// the w9 bound tripped
     /// at 0xffffffff812d0590 with zero `w17r reset req` lines.
     /// AFTER: the door fires (`w17r reset req triple`), the commit
     /// runs, and boot-2 progresses past the named retfq site.

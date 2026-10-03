@@ -1462,6 +1462,12 @@ fn w22_push_rsp(
 /// mode. Legacy-mode delivery uses IDTR.base[31:0] -- a 64-bit
 /// kernel IDT whose base the guest has not yet `lidt`-fixed reads
 /// back as base 0, which is what put page 0 in the wedge's way.
+/// corr (w23-second-pass, F-W23SP-REV-4): `Ok` certifies
+/// reachability, not deliverability -- the gate TYPE and DPL
+/// stay unchecked and defer to silicon: a present but
+/// type-invalid gate re-faults inside the guest on delivery and
+/// converges through the armed exception bitmap on the next
+/// exit, so the cascade re-runs either way.
 fn w19_gate_state(
     gmap: &GpaMap,
     cr0: u64,
@@ -1601,6 +1607,11 @@ fn w19_deliver_verdict(
     // reflect class (w17/w18 lanes) delivers fine -- so the
     // cascade only fires outside long mode and never changes a
     // long-mode reflect.
+    // corr (w23-second-pass, F-W23SP-REV-4): the LMA gate
+    // consult below certifies reachability only --
+    // `w19_gate_state` does not check gate TYPE/DPL (deferred
+    // to silicon); a wrongly-Ok'd gate re-faults in-guest and
+    // the cascade re-runs.
     if efer & 0x400 != 0 {
         // W22 (second-boot-bound): the unconditional reflect is
         // only honest while the exception-frame push window is
@@ -1689,6 +1700,10 @@ fn w19_deliver_verdict(
     // code-carrying vec reported without its code is a reflect
     // the door cannot express either (the w16 pfprobe abort
     // evidence -- ii 0x8000030e -> vm_instruction_error=0x7).
+    // corr (w23-second-pass, F-W23SP-REV-4): Ok here likewise
+    // certifies reachability, not deliverability -- gate TYPE
+    // and DPL defer to silicon; a wrongly-Ok'd gate re-faults
+    // in-guest and the cascade re-runs.
     let vec_gate = w19_gate_state(
         gmap, cr0, cr3, cr4, efer, idt_base, idt_limit, u64::from(vec),
     );
@@ -4631,6 +4646,27 @@ const W21_GW_MAC: [u8; 6] = [0x52, 0x55, 0x0a, 0x00, 0x02, 0x02];
 /// W21: same gateway, protocol address.
 const W21_GW_IP: [u8; 4] = [0x0a, 0x00, 0x02, 0x02];
 
+/// W23 (tcp-handshake): the served endpoint the guest's
+/// SOCK_STREAM connects to -- a SYNTHESIZED TCP peer on
+/// `W21_GW_IP`:7 (the same answer-on-demand doctrine as the
+/// ARP/ICMP legs: the wire answers as a faithful peer; it is not
+/// loopback and not a real NIC).
+const W23_SVC_PORT: u16 = 7;
+/// W23: the staged peer's ISN -- lane-tagged so the wire-side
+/// seq numbers read distinctly from the guest's in the log.
+const W23_ISN: u32 = 0x7723_0000;
+/// W23: the advertised window every synthesized segment carries.
+const W23_WIN: u16 = 29200;
+/// W23: the staged reply payload `recv()` returns -- pushed as
+/// one PSH|ACK segment after each observed guest data segment.
+const W23_REPLY: &[u8] = b"veridian w23 tcp reply\n";
+/// W23 flag bits (RFC 9293 sec.3.1) the peer classifier reads.
+const W23_FIN: u8 = 0x01;
+const W23_SYN: u8 = 0x02;
+const W23_RST: u8 = 0x04;
+const W23_PSH: u8 = 0x08;
+const W23_ACK: u8 = 0x10;
+
 /// The answer-on-demand wire — `tx_write` counts the frames the
 /// guest pushes and accumulates the chain in flight into
 /// `tx_frame`; `end_tx_frame` (called once per completed chain —
@@ -4687,6 +4723,33 @@ struct W12Wire {
     rx_served: u64,
     rx_armed: bool,
     rx_off: usize,
+    // W23 (tcp-handshake): the synthesized peer's session --
+    // `tcp_st` is the honest state walk: 0 listen / 1 syn_rcvd
+    // (SYN-ACK staged, awaiting the completing ACK) / 2
+    // established / 3 last_ack (FIN|ACK staged, awaiting the
+    // final ACK) / 4 closed. `tcp_lport` + `tcp_gip` are the
+    // guest's endpoint learned on its SYN; `tcp_gnxt`/`tcp_wnxt`
+    // the live seq edges each way. The `tcp_*` u64s are the
+    // per-stage ledger the census prints -- every observed or
+    // synthesized stage counted, every synthesized stage named.
+    tcp_st: u8,
+    tcp_lport: u16,
+    tcp_gip: [u8; 4],
+    tcp_gnxt: u32,
+    tcp_wnxt: u32,
+    tcp_syn: u64,
+    tcp_sya: u64,
+    tcp_est: u64,
+    tcp_dtx: u64,
+    tcp_aks: u64,
+    tcp_rpl: u64,
+    tcp_fin: u64,
+    tcp_fna: u64,
+    tcp_cls: u64,
+    tcp_dup: u64,
+    tcp_unx: u64,
+    tcp_rst: u64,
+    tcp_ckb: u64,
 }
 
 /// W21 (arp-resolve): the 16-bit one's-complement checksum the
@@ -4705,6 +4768,99 @@ fn w21_cksum(b: &[u8]) -> u16 {
     s = (s >> 16) + (s & 0xffff);
     s += s >> 16;
     !(s as u16)
+}
+
+/// W23 (tcp-handshake): the TCP segment checksum -- one's-
+/// complement sum of the RFC 9293 pseudo-header (src/dst addrs,
+/// zero+proto, segment length) folded with the segment itself.
+/// On a guest segment the field is already filled, so the sum
+/// of a valid segment folds to zero -- `== 0` is the peer's
+/// accept check. On a synthesized segment the field is zeroed
+/// first and the returned value is what the field carries.
+fn w23_tcp_cksum(sip: &[u8; 4], dip: &[u8; 4], seg: &[u8]) -> u16 {
+    let mut ph = [0u8; 12];
+    ph[0..4].copy_from_slice(sip);
+    ph[4..8].copy_from_slice(dip);
+    ph[9] = 6; // IPPROTO_TCP
+    let l = (seg.len() as u16).to_be_bytes();
+    ph[10] = l[0];
+    ph[11] = l[1];
+    // One's-complement addition is associative -- fold the two
+    // partial sums and complement the total.
+    let mut s = u32::from(!w21_cksum(&ph)) + u32::from(!w21_cksum(seg));
+    s = (s >> 16) + (s & 0xffff);
+    s += s >> 16;
+    !(s as u16)
+}
+
+/// W23 (tcp-handshake): build one segment of the synthesized
+/// peer -- eth (dst = guest MAC / src = `W21_GW_MAC`) + IPv4
+/// (src = `W21_GW_IP` / dst = the guest's learned address, DF,
+/// ttl 64, header checksum recomputed) + TCP (sport
+/// `W23_SVC_PORT`, dport the guest's ephemeral port, the seq/ack
+/// the caller's state step requires, window `W23_WIN`, checksum
+/// over pseudo + segment). `syn` adds the MSS 1460 option a
+/// real peer's SYN-ACK carries. The exact byte shape the wire
+/// emits -- not loopback, not a borrowed template. Returns the
+/// packet length.
+fn w23_tcp_seg(
+    gmac: &[u8; 6],
+    gip: &[u8; 4],
+    lport: u16,
+    seq: u32,
+    ackn: u32,
+    flags: u8,
+    syn: bool,
+    payload: &[u8],
+    out: &mut [u8; 256],
+) -> usize {
+    out[0..6].copy_from_slice(gmac);
+    out[6..12].copy_from_slice(&W21_GW_MAC);
+    out[12] = 0x08;
+    out[13] = 0x00;
+    // IPv4 -- ihl 5, DF set, ttl 64, proto 6.
+    let tcp_hlen = if syn { 24 } else { 20 };
+    let total = (20 + tcp_hlen + payload.len()) as u16;
+    out[14] = 0x45;
+    out[15] = 0;
+    out[16..18].copy_from_slice(&total.to_be_bytes());
+    out[18] = 0;
+    out[19] = 0;
+    out[20] = 0x40;
+    out[21] = 0;
+    out[22] = 64;
+    out[23] = 6;
+    out[24] = 0;
+    out[25] = 0;
+    out[26..30].copy_from_slice(&W21_GW_IP);
+    out[30..34].copy_from_slice(gip);
+    let cs = w21_cksum(&out[14..34]);
+    out[24..26].copy_from_slice(&cs.to_be_bytes());
+    // TCP.
+    let t = 34usize;
+    out[t..t + 2].copy_from_slice(&W23_SVC_PORT.to_be_bytes());
+    out[t + 2..t + 4].copy_from_slice(&lport.to_be_bytes());
+    out[t + 4..t + 8].copy_from_slice(&seq.to_be_bytes());
+    out[t + 8..t + 12].copy_from_slice(&ackn.to_be_bytes());
+    out[t + 12] = ((tcp_hlen / 4) as u8) << 4;
+    out[t + 13] = flags;
+    out[t + 14..t + 16].copy_from_slice(&W23_WIN.to_be_bytes());
+    out[t + 16] = 0;
+    out[t + 17] = 0;
+    out[t + 18] = 0;
+    out[t + 19] = 0;
+    if syn {
+        // MSS 1460 -- the peer's advertised segment size.
+        out[t + 20] = 2;
+        out[t + 21] = 4;
+        out[t + 22] = 0x05;
+        out[t + 23] = 0xb4;
+    }
+    out[t + tcp_hlen..t + tcp_hlen + payload.len()].copy_from_slice(payload);
+    let end = t + tcp_hlen + payload.len();
+    let cs = w23_tcp_cksum(&W21_GW_IP, gip, &out[t..end]);
+    out[t + 16..t + 18].copy_from_slice(&cs.to_be_bytes());
+    end
 }
 
 impl W12Wire {
@@ -4801,6 +4957,334 @@ impl W12Wire {
                     let cs = w21_cksum(&ans[icmp_at..n]);
                     ans[icmp_at + 2..icmp_at + 4].copy_from_slice(&cs.to_be_bytes());
                     ans_len = n;
+                }
+            } else if f.len() >= 34
+                && u16::from_be_bytes([f[12], f[13]]) == 0x0800
+                && f[14] >> 4 == 4
+                && f[23] == 6
+                && f[30..34] == W21_GW_IP
+            {
+                // W23 (tcp-handshake): the first real TCP
+                // session -- the wire answers as a faithful
+                // SYNTHESIZED peer on `W23_SVC_PORT`. Every
+                // stage below names itself in the census:
+                // SYN -> SYN-ACK, completing ACK -> established,
+                // data -> ACK + staged reply, FIN -> FIN|ACK,
+                // the final ACK -> closed. In-order delivery
+                // only -- out-of-order segments beyond the live
+                // seq edge are the lane's named bound.
+                let ihl = usize::from(f[14] & 0x0f) * 4;
+                let iptot = usize::from(u16::from_be_bytes([f[16], f[17]]));
+                let t = 14 + ihl;
+                let seg_end = 14 + iptot;
+                if ihl >= 20 && iptot >= ihl + 20 && seg_end <= f.len() {
+                    let sport = u16::from_be_bytes([f[t], f[t + 1]]);
+                    let dport = u16::from_be_bytes([f[t + 2], f[t + 3]]);
+                    if dport == W23_SVC_PORT {
+                        let seq = u32::from_be_bytes([f[t + 4], f[t + 5], f[t + 6], f[t + 7]]);
+                        let ackn = u32::from_be_bytes([f[t + 8], f[t + 9], f[t + 10], f[t + 11]]);
+                        let doff = usize::from(f[t + 12] >> 4) * 4;
+                        let flags = f[t + 13];
+                        let gip = [f[26], f[27], f[28], f[29]];
+                        let mut gmac = [0u8; 6];
+                        gmac.copy_from_slice(&f[6..12]);
+                        let plen = seg_end.saturating_sub(t + doff);
+                        if doff < 20 || t + doff > seg_end {
+                            self.tcp_unx += 1;
+                        } else if w23_tcp_cksum(&gip, &W21_GW_IP, &f[t..seg_end]) != 0 {
+                            // A real peer drops bad-checksum
+                            // segments silently -- counted,
+                            // never answered.
+                            self.tcp_ckb += 1;
+                            if self.tcp_ckb <= 4 {
+                                print("[vmm_smoke] w23 tcp ckbad seq=");
+                                print_hex(u64::from(seq));
+                                print("\n");
+                            }
+                        } else if flags & W23_SYN != 0 && flags & W23_ACK == 0 && self.tcp_st <= 1 {
+                            // The SYN (initial or retransmitted
+                            // in syn_rcvd): (re)learn the guest
+                            // endpoint and (re)stage the peer's
+                            // SYN-ACK -- seq the wire's own ISN,
+                            // ack the guest's seq + 1. Its tx
+                            // bytes print verbatim, bounded.
+                            self.tcp_syn += 1;
+                            self.tcp_lport = sport;
+                            self.tcp_gip = gip;
+                            self.tcp_gnxt = seq.wrapping_add(1);
+                            self.tcp_wnxt = W23_ISN.wrapping_add(1);
+                            self.tcp_st = 1;
+                            if self.tcp_syn <= 4 {
+                                print("[vmm_smoke] w23 tcp syn seg=");
+                                for b in f[..f.len().min(60)].iter() {
+                                    print_hex(u64::from(*b));
+                                }
+                                print("\n");
+                                print("[vmm_smoke] w23 tcp syn sport=");
+                                print_u64(u64::from(sport));
+                                print(" seq=");
+                                print_hex(u64::from(seq));
+                                print("\n");
+                            }
+                            let mut p = [0u8; 256];
+                            let n = w23_tcp_seg(
+                                &gmac,
+                                &gip,
+                                sport,
+                                W23_ISN,
+                                self.tcp_gnxt,
+                                W23_SYN | W23_ACK,
+                                true,
+                                &[],
+                                &mut p,
+                            );
+                            if self.pend_n < self.pend.len() {
+                                self.pend[self.pend_n][..n].copy_from_slice(&p[..n]);
+                                self.pend_len[self.pend_n] = n;
+                                self.pend_n += 1;
+                                self.tcp_sya += 1;
+                                if self.tcp_sya <= 4 {
+                                    print("[vmm_smoke] w23 tcp synack seq=");
+                                    print_hex(u64::from(W23_ISN));
+                                    print(" ack=");
+                                    print_hex(u64::from(self.tcp_gnxt));
+                                    print(" staged\n");
+                                }
+                            } else {
+                                self.pend_drop += 1;
+                            }
+                        } else if flags & W23_RST != 0 {
+                            // The guest's reset -- the session
+                            // falls back to listen.
+                            self.tcp_rst += 1;
+                            self.tcp_st = 0;
+                            if self.tcp_rst <= 4 {
+                                print("[vmm_smoke] w23 tcp rst\n");
+                            }
+                        } else if self.tcp_st >= 1 && sport == self.tcp_lport && gip == self.tcp_gip
+                        {
+                            if seq == self.tcp_gnxt {
+                                if self.tcp_st == 1 {
+                                    // The completing ACK of
+                                    // the 3-way handshake.
+                                    if flags & W23_ACK != 0 && ackn == self.tcp_wnxt {
+                                        self.tcp_st = 2;
+                                        self.tcp_est += 1;
+                                        if self.tcp_est <= 4 {
+                                            print("[vmm_smoke] w23 tcp estab seq=");
+                                            print_hex(u64::from(seq));
+                                            print(" ack=");
+                                            print_hex(u64::from(ackn));
+                                            print("\n");
+                                        }
+                                    } else {
+                                        self.tcp_unx += 1;
+                                    }
+                                } else if self.tcp_st == 2 {
+                                    if plen > 0 {
+                                        // A data segment -- the
+                                        // guest's send() bytes
+                                        // drained to the wire:
+                                        // ACK the live edge and
+                                        // push the staged reply
+                                        // the guest recv()s.
+                                        self.tcp_dtx += 1;
+                                        if self.tcp_dtx <= 8 {
+                                            print("[vmm_smoke] w23 tcp data n=");
+                                            print_u64(plen as u64);
+                                            print(" seq=");
+                                            print_hex(u64::from(seq));
+                                            print("\n");
+                                        }
+                                        self.tcp_gnxt = self.tcp_gnxt.wrapping_add(plen as u32);
+                                        let mut p = [0u8; 256];
+                                        let n = w23_tcp_seg(
+                                            &gmac,
+                                            &gip,
+                                            sport,
+                                            self.tcp_wnxt,
+                                            self.tcp_gnxt,
+                                            W23_ACK,
+                                            false,
+                                            &[],
+                                            &mut p,
+                                        );
+                                        if self.pend_n < self.pend.len() {
+                                            self.pend[self.pend_n][..n].copy_from_slice(&p[..n]);
+                                            self.pend_len[self.pend_n] = n;
+                                            self.pend_n += 1;
+                                            self.tcp_aks += 1;
+                                            if self.tcp_aks <= 8 {
+                                                print("[vmm_smoke] w23 tcp ack staged\n");
+                                            }
+                                        } else {
+                                            self.pend_drop += 1;
+                                        }
+                                        if flags & W23_FIN == 0 {
+                                            let mut p = [0u8; 256];
+                                            let n = w23_tcp_seg(
+                                                &gmac,
+                                                &gip,
+                                                sport,
+                                                self.tcp_wnxt,
+                                                self.tcp_gnxt,
+                                                W23_PSH | W23_ACK,
+                                                false,
+                                                W23_REPLY,
+                                                &mut p,
+                                            );
+                                            if self.pend_n < self.pend.len() {
+                                                self.pend[self.pend_n][..n]
+                                                    .copy_from_slice(&p[..n]);
+                                                self.pend_len[self.pend_n] = n;
+                                                self.pend_n += 1;
+                                                self.tcp_rpl += 1;
+                                                if self.tcp_rpl <= 4 {
+                                                    print("[vmm_smoke] w23 tcp reply n=");
+                                                    print_u64(W23_REPLY.len() as u64);
+                                                    print(" staged\n");
+                                                }
+                                            } else {
+                                                self.pend_drop += 1;
+                                            }
+                                            self.tcp_wnxt =
+                                                self.tcp_wnxt.wrapping_add(W23_REPLY.len() as u32);
+                                        }
+                                    }
+                                    if flags & W23_FIN != 0 {
+                                        // Orderly close --
+                                        // the guest's FIN: the
+                                        // peer answers ACK-of-
+                                        // FIN + its own FIN in
+                                        // one FIN|ACK segment.
+                                        self.tcp_fin += 1;
+                                        if self.tcp_fin <= 4 {
+                                            print("[vmm_smoke] w23 tcp fin seq=");
+                                            print_hex(u64::from(seq));
+                                            print("\n");
+                                        }
+                                        self.tcp_gnxt = self.tcp_gnxt.wrapping_add(1);
+                                        let mut p = [0u8; 256];
+                                        let n = w23_tcp_seg(
+                                            &gmac,
+                                            &gip,
+                                            sport,
+                                            self.tcp_wnxt,
+                                            self.tcp_gnxt,
+                                            W23_FIN | W23_ACK,
+                                            false,
+                                            &[],
+                                            &mut p,
+                                        );
+                                        if self.pend_n < self.pend.len() {
+                                            self.pend[self.pend_n][..n].copy_from_slice(&p[..n]);
+                                            self.pend_len[self.pend_n] = n;
+                                            self.pend_n += 1;
+                                            self.tcp_fna += 1;
+                                            if self.tcp_fna <= 4 {
+                                                print("[vmm_smoke] w23 tcp finack staged\n");
+                                            }
+                                        } else {
+                                            self.pend_drop += 1;
+                                        }
+                                        self.tcp_wnxt = self.tcp_wnxt.wrapping_add(1);
+                                        self.tcp_st = 3;
+                                    }
+                                    // a pure ACK needs no
+                                    // answer -- the session just
+                                    // stays established.
+                                } else if self.tcp_st == 3 {
+                                    // last_ack -- the final ACK
+                                    // of the orderly close.
+                                    if flags & W23_ACK != 0
+                                        && ackn == self.tcp_wnxt
+                                        && plen == 0
+                                        && flags & W23_FIN == 0
+                                    {
+                                        self.tcp_st = 4;
+                                        self.tcp_cls += 1;
+                                        if self.tcp_cls <= 4 {
+                                            print("[vmm_smoke] w23 tcp closed\n");
+                                        }
+                                    } else {
+                                        self.tcp_unx += 1;
+                                    }
+                                } else {
+                                    self.tcp_unx += 1;
+                                }
+                            } else if seq.wrapping_sub(self.tcp_gnxt) > 0x8000_0000 {
+                                // seq below the live edge --
+                                // already-acked bytes (or the
+                                // FIN) retransmitted: a real
+                                // peer re-ACKs the edge; in
+                                // last_ack it re-offers the FIN.
+                                self.tcp_dup += 1;
+                                if self.tcp_dup <= 8 {
+                                    print("[vmm_smoke] w23 tcp dup seq=");
+                                    print_hex(u64::from(seq));
+                                    print("\n");
+                                }
+                                let mut p = [0u8; 256];
+                                let n = if self.tcp_st == 3 {
+                                    w23_tcp_seg(
+                                        &gmac,
+                                        &gip,
+                                        sport,
+                                        self.tcp_wnxt.wrapping_sub(1),
+                                        self.tcp_gnxt,
+                                        W23_FIN | W23_ACK,
+                                        false,
+                                        &[],
+                                        &mut p,
+                                    )
+                                } else {
+                                    w23_tcp_seg(
+                                        &gmac,
+                                        &gip,
+                                        sport,
+                                        self.tcp_wnxt,
+                                        self.tcp_gnxt,
+                                        W23_ACK,
+                                        false,
+                                        &[],
+                                        &mut p,
+                                    )
+                                };
+                                if self.pend_n < self.pend.len() {
+                                    self.pend[self.pend_n][..n].copy_from_slice(&p[..n]);
+                                    self.pend_len[self.pend_n] = n;
+                                    self.pend_n += 1;
+                                    self.tcp_aks += 1;
+                                } else {
+                                    self.pend_drop += 1;
+                                }
+                            } else {
+                                // Beyond the live edge --
+                                // out-of-order reassembly is the
+                                // named bound, counted honest.
+                                self.tcp_unx += 1;
+                                if self.tcp_unx <= 8 {
+                                    print("[vmm_smoke] w23 tcp unx st=");
+                                    print_u64(u64::from(self.tcp_st));
+                                    print(" seq=");
+                                    print_hex(u64::from(seq));
+                                    print("\n");
+                                }
+                            }
+                        } else {
+                            // A segment on the served port with
+                            // no live session (stray SYN in
+                            // established, an unknown endpoint).
+                            self.tcp_unx += 1;
+                            if self.tcp_unx <= 8 {
+                                print("[vmm_smoke] w23 tcp unx st=");
+                                print_u64(u64::from(self.tcp_st));
+                                print(" seq=");
+                                print_hex(u64::from(seq));
+                                print("\n");
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -5350,6 +5834,42 @@ fn w15net_done(
     print_u64(wire.icmp_ans);
     print(" pdr=");
     print_u64(wire.pend_drop);
+    // W23 (tcp-handshake): the synthesized peer's per-stage
+    // ledger -- `tsy` SYNs observed, `sya` SYN-ACKs staged,
+    // `tes` handshakes completed, `tdt` data segments observed,
+    // `tka` ACKs staged, `trp` reply segments pushed, `tfi`
+    // guest FINs observed, `tfa` FIN|ACKs staged, `tcl` closes
+    // confirmed, `tux` unexpected segments, `trs` guest RSTs,
+    // `tcb` checksum-drop segments, `tdp` duplicate-sequence
+    // segments re-acked. A clean session reads
+    // tsy>=1 sya=tsy tes=1 tdt>=1 trp>=1 tka>=tdt tfi=1
+    // tfa=1 tcl=1 tux=0 trs=0 tcb=0.
+    print(" tsy=");
+    print_u64(wire.tcp_syn);
+    print(" sya=");
+    print_u64(wire.tcp_sya);
+    print(" tes=");
+    print_u64(wire.tcp_est);
+    print(" tdt=");
+    print_u64(wire.tcp_dtx);
+    print(" tka=");
+    print_u64(wire.tcp_aks);
+    print(" trp=");
+    print_u64(wire.tcp_rpl);
+    print(" tfi=");
+    print_u64(wire.tcp_fin);
+    print(" tfa=");
+    print_u64(wire.tcp_fna);
+    print(" tcl=");
+    print_u64(wire.tcp_cls);
+    print(" tux=");
+    print_u64(wire.tcp_unx);
+    print(" trs=");
+    print_u64(wire.tcp_rst);
+    print(" tcb=");
+    print_u64(wire.tcp_ckb);
+    print(" tdp=");
+    print_u64(wire.tcp_dup);
     print("\n");
 }
 
@@ -12406,22 +12926,39 @@ fn w19sb_gwrite(gmap: &GpaMap, gpa: u64, buf: &[u8]) -> usize {
 }
 
 /// W19 (second-boot): post-commit forensics. `at_commit` prints the
-/// member head plus the `ltr` site the fresh entry fetches first;
-/// otherwise it prints the live regs, the bytes at the fault rip, and
-/// the GDTR slot the TR selector decodes -- what silicon read, pulled
-/// straight out of the flat window.
+/// member head plus the `ltr` site the fresh entry fetches first
+/// (each `refused` when `w19sb_gread` declines the read -- which it
+/// always does under this member layout: both GPAs land on member
+/// page 0); otherwise it prints the live regs, the bytes at the
+/// fault rip, and the GDTR slot the TR selector decodes -- what
+/// silicon read, pulled straight out of the flat window.
 fn w19sb_probe(gmap: &GpaMap, vcpu_cptr: u64, at_commit: bool) {
     let mut b = [0u8; 16];
     if at_commit {
-        print("[vmm_smoke] w19sb staged head=");
+        // corr (w23-second-pass, F-W23SP-REV-3): under this member
+        // layout both reads land on member page 0, which
+        // `w19sb_gread` refuses by design -- two empty fields read
+        // as "the probe returned nothing", not "the probe was
+        // refused". Emit a refusal marker per field so the two
+        // stay distinguishable (`w19sb staged head=refused
+        // ltrsite=refused` under the armed snapshot).
         let n = w19sb_gread(gmap, KERNEL_GPA as u64, &mut b);
-        for x in b.iter().take(n) {
-            print_hex(u64::from(*x));
+        if n == 0 {
+            print("[vmm_smoke] w19sb staged head=refused");
+        } else {
+            print("[vmm_smoke] w19sb staged head=");
+            for x in b.iter().take(n) {
+                print_hex(u64::from(*x));
+            }
         }
         print(" ltrsite=");
         let m = w19sb_gread(gmap, KERNEL_GPA as u64 + 0xf0, &mut b);
-        for x in b.iter().take(m) {
-            print_hex(u64::from(*x));
+        if m == 0 {
+            print("refused");
+        } else {
+            for x in b.iter().take(m) {
+                print_hex(u64::from(*x));
+            }
         }
         print("\n");
         return;

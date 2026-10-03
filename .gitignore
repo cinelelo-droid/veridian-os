@@ -496,6 +496,12 @@ kernel/logs/w13-virtio-rng/**/target/
 # re-derived needle slices + source audit + suite-diff).
 !kernel/logs/rev-w23-irq-storm/**/*.log
 
+# w23-tcp-handshake lane evidence dir (the committed carrier
+# log records the full TCP session verbatim -- SYN, the staged
+# SYN-ACK, handshake completion, data both ways, FIN/ACK close,
+# and the peer census ledger).
+!kernel/logs/w23-tcp-handshake/**/*.log
+
 # corr-w23-irq-storm lane evidence dir (paired suite FAILED
 # lists + the classification; doc-side corr, no carrier re-run).
 !kernel/logs/corr-w23-irq-storm/**/*.log

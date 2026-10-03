@@ -11709,6 +11709,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w22_blk_persist", /* Re-aim (corr-w22-blk-persist): this lane's pin mod admitted sorted */
         "r_corr_w22_virtio_console", /* Re-aim (corr-w22-virtio-console): corr pin mod admitted sorted */
         "r_corr_w23_irq_storm", /* Re-aim (corr-w23-irq-storm): corr pin mod admitted sorted */
+        "r_corr_w23_second_pass", /* Re-aim (corr-w23-second-pass): corr pin mod admitted sorted */
         "r_d3_audit1",
         "r_d3_corr",
         "r_deep_interrupt_audit", /* Re-aim (deep-interrupt-audit): audit mod admitted sorted */
@@ -12257,6 +12258,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w22_second_boot_bound", /* Re-aim (w22-second-boot-bound): this lane's pin mod admitted sorted */
         "r_w23_irq_storm", /* Re-aim (w23-irq-storm): this lane's pin mod admitted sorted */
         "r_w23_second_pass", /* Re-aim (w23-second-pass): this lane's pin mod admitted sorted */
+        "r_w23_tcp_handshake", /* Re-aim (w23-tcp-handshake): this lane's pin mod admitted sorted */
 
         "r_w2_choreo_pool_headroom", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         /* Re-aim (w2-choreo-pool-headroom): lane pin mod admitted sorted */
@@ -12644,6 +12646,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w22-blk-persist |", /* Re-aim (corr-w22-blk-persist): this lane's ledger row admitted sorted */
         "| corr-w22-virtio-console |", /* Re-aim (corr-w22-virtio-console): corr ledger row admitted sorted */
         "| corr-w23-irq-storm |", /* Re-aim (corr-w23-irq-storm): corr ledger row admitted sorted */
+        "| corr-w23-second-pass |", /* Re-aim (corr-w23-second-pass): corr ledger row admitted sorted */
         "| deep-interrupt-audit |", /* Re-aim (deep-interrupt-audit): audit row admitted sorted */
         "| door-3 |",    /* Re-aim (door-3): this lane's ledger row admitted sorted */
         "| door-3-l1 |", /* Re-aim (door-3-l1): this lane's ledger row admitted sorted */
@@ -13108,6 +13111,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w23-irq-storm-rev |", /* Re-aim (rev-w23-irq-storm): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w23-second-pass |", /* Re-aim (w23-second-pass): this lane's ledger row admitted sorted */
         "| w23-second-pass-rev |", /* Re-aim (rev-w23-second-pass): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w23-tcp-handshake |", /* Re-aim (w23-tcp-handshake): this lane's ledger row admitted sorted */
 
         "| w3-sharedframe-2mib |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         /* Re-aim (w3-sharedframe-2mib): lane ledger row admitted sorted */
@@ -19904,6 +19908,48 @@ pub mod r_rev_w23_second_pass;
 // successor_admits hatch. /* Re-aim (rev-w23-irq-storm): this
 // lane's END decl */
 pub mod r_rev_w23_irq_storm;
+
+// `r_w23_tcp_handshake` -- lane w23-tcp-handshake: the guest's
+// first real TCP session over virtio_net. The wire's
+// answer-on-demand doctrine (w21's ARP/ICMP legs) extends to a
+// SYNTHESIZED TCP peer on 10.0.2.2:7: the guest's SOCK_STREAM
+// connect() egresses a real SYN; the leg answers SYN-ACK with
+// the wire's own ISN and correct ack/checksum (a faithful peer,
+// not loopback); the completing ACK establishes the session;
+// send() drains a data segment to the wire which ACKs and pushes
+// a staged reply segment recv() returns; shutdown/close walk
+// FIN/ACK both ways to a confirmed close; the teardown census
+// prints the per-stage ledger verbatim. In-order delivery only
+// -- out-of-order reassembly is the lane's named bound. Pin file
+// kernel/tests/r01a-host/src/r_w23_tcp_handshake.rs; lane doc
+// docs/tracku/W23_TCP_HANDSHAKE.md; sidecar
+// kernel/logs/solo-integration/w23-tcp-handshake.cmd.txt;
+// evidence kernel/logs/w23-tcp-handshake/*.log.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w23-tcp-handshake):
+// this lane's END decl */
+pub mod r_w23_tcp_handshake;
+// ==========================================================================
+// CORRECTIVE leg -- lane corr-w23-second-pass closes all four
+// findings of rev-w23-second-pass (REVIEW-W23-SECOND-PASS.md,
+// REVISE 0c/0M/1m/3n). m-1: the "residual anomaly" was a
+// print_hex %x-misread phantom -- the census bytes decode
+// uniquely to 0x100266 (the lea result); purged from every impl
+// surface and the residual renamed. n-2: the arm reflects the
+// REPORTED stage vec (census v=0xd) -- Inject(vec), not a
+// literal 3. n-3: w19sb_probe's at_commit arm emits a per-field
+// `refused` marker (member page 0 refuses by design). n-4:
+// w19_gate_state's comment + callsites now name the gate
+// TYPE/DPL deferral (Ok = reachability, not deliverability).
+// Mechanism edits bounded to vmm_smoke/src/linux_leg.rs; zero
+// kernel/src/shared/init/tools bytes. corr doc
+// docs/tracku/CORR_W23_SECOND_PASS.md; sidecar
+// kernel/logs/solo-integration/corr-w23-second-pass.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w23-second-pass):
+// this lane's END decl */
+pub mod r_corr_w23_second_pass;
+
 
 
 // `r_corr_w23_irq_storm` -- lane corr-w23-irq-storm: the

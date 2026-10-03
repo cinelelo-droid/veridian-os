@@ -21,8 +21,9 @@ VERDICT:   NAMED BOUND ROOT-CAUSED + UPSTREAM BOUND CLOSED;
            exposed and closed: `reboot=t` (BOOT_TRIPLE) makes
            the guest's `reboot -f` run idt_invalidate + int3
            at 0xffffffff812d0590; the leg's LMA fast path kept
-           Inject(3)'ing into the empty guest IDT -> 4096-exit
-           loop, door never fired. FIX: the LMA reflect now
+           Inject(vec)'ing the reported stage vec (0xd, the
+           escalated #GP -- not literal vec 3) into the empty
+           guest IDT -> 4096-exit loop, door never fired. FIX: the LMA reflect now
            gates on w19_gate_state(vec)==Ok; a dead gate falls
            to the shared cascade -> W19Dlvry::Triple ->
            `w17r reset req triple` -> commit -> boot-2
@@ -55,9 +56,11 @@ identical addq re-applies -> 0xed3010+0xed3000 = 0x1da6010
 verbatim = the observed gdtr. All-zero GPA -> null CS -> #GP
 -> empty-IDT reflect -> loop. Closed at tip by
 W19SB_SNAP_FRAMES=8 (4096p >= 3540p member; parse refuses
-page_count > 4096 - first_slot). Residual: pushed-rip cell
-0x102066 vs lea 0x100266 -- stale stack qword, not
-bound-forming.
+page_count > 4096 - first_slot). Residual re-decoded
+(corr-w23-second-pass, F-W23SP-REV-1): print_hex's `0x%x`
+unpadded tokens `0x660x20x10...` decode to bytes 66 02 10 --
+the pushed-rip cell IS the lea result 0x100266, the frame is
+exactly correct, no stale qword exists.
 (2) UPSTREAM bound = the int3 door never fired: BOOT_TRIPLE
 invalidates the IDT then faults on int3; on silicon the #BP
 delivery faults -> #DF -> triple -> reset. The leg's
