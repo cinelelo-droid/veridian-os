@@ -440,3 +440,31 @@ and the doc marks the two bring-up citations as uncommitted.
   impl row, END `pub mod` decl); `.gitignore` +1 negation.
 * Zero production bytes: review doc + evidence + pins +
   bookkeeping only.
+
+## Corrective addendum (corr-w19-rng-bind)
+
+All five findings are addressed on `corr/w19-rng-bind`
+(branched off the wave1/integration tip carrying this
+review's merge plus the corr-w19-net-traffic union,
+904bd0ce9). Finding text above is unchanged; each row names
+where the correction landed. corr (w19-rng-bind):
+doc/evidence-honesty closures on the impl lane's own doc +
+sidecar + TRACK-U row -- zero production bytes, zero edits
+to the review pin file.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W19RB-REV-1 | CLOSED | `docs/tracku/W19_RNG_BIND.md` (F-W19RB-1 caveat) + `kernel/logs/solo-integration/w19-rng-bind.cmd.txt` now name the counterexample and the residual: the committed `acb2fecc9`-era w17 log ran the identical overlapping `_CRS` and still committed every BAR3 at 0x1000x000 via the kernel's e820-derived fallback windowing, so the wedge era additionally lost the fallback path (no committed wedge-era log isolates it -- no `can't assign` line, no dmesg replay). The wording is now fix-verified with the ambiguity named: the valid window bypasses the fallback path, so a persisting second trigger is masked, not removed. |
+| F-W19RB-REV-2 | CLOSED | the doc's per-drain attribution now matches the re-derived order -- two bind/boot fills (drains 1-2 precede `rngprobe begin`), one the gated read's own service (drain 3 between the `hwrng` and `dd` prints), one post-read kernel-side pull (drain 4 ~135k lines later inside the dmesg-replay window). The "three kernel-side hwrng pool fills at bind" claim is gone from doc and sidecar (the sidecar's BOUNDS bullet carries the same corrected split). |
+| F-W19RB-REV-3 | CLOSED | the doc's Evidence stamp now cites the committed artifact: sha256 `3c198836ffa5a13080092efdf173570a775ef59809922bc99a42699f958a0a7b`, 301,327 lines -- matching the lane's own carrier `cmd.txt` record; the stale `082d3cbfe3471f19`/301,312 stamp is gone. |
+| F-W19RB-REV-4 | CLOSED | the impl sidecar now names the clean-tree 21-name paired diff (all in the named list) and, as context, the integration-merge delta of exactly 2 (the two `r_rev_w17_userspace_bind` CRS literals); the extra five are called what they are -- four `review_bookkeeping` worktree-cleanliness flips plus the pre-re-aim rng-absence flip, artifacts of a suite run taken mid-edit on a dirty worktree, not literals the lane's code edits moved. |
+| F-W19RB-REV-5 | CLOSED | the `| w19-rng-bind |` TRACK-U row now says 12 tests and names the merged-union outcome (arm 16 pages + stage_span 4001, the w19-second-boot re-aim covering the lane's measured 12); the doc names the union the same way and marks both bring-up citations (`cr2=0x7ffffffe7fc0`, `virtio_pci: bad capability len 0`) as uncommitted -- verified by upstream source + post-fix bind instead. |
+
+Defect pins: `defect_m_w19rb_rev1_crs_causal_incomplete`,
+`defect_m_w19rb_rev2_req4_attribution`,
+`defect_m_w19rb_rev3_evidence_stamp_mismatch`,
+`defect_m_w19rb_rev4_expected_red_overcount`, and
+`defect_n_w19rb_rev5_bookkeeping_drift` assert the corrected
+state and flip green on this branch with zero edits to
+`r_rev_w19_rng_bind.rs`. Addendum edits are marked
+`corr (w19-rng-bind):`.

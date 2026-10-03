@@ -11663,6 +11663,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w19_vm_reset_op", /* Re-aim (corr-w19-vm-reset-op): corr pin mod admitted sorted */
         "r_corr_w19_reset_trampoline", /* Re-aim (corr-w19-reset-trampoline): corr pin mod admitted sorted */
         "r_corr_w19_net_traffic", /* Re-aim (corr-w19-net-traffic): corr pin mod admitted sorted */
+        "r_corr_w19_rng_bind", /* Re-aim (corr-w19-rng-bind): corr pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
         "r_corr_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): corr pin mod admitted sorted */
@@ -12554,6 +12555,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w19-vm-reset-op |", /* Re-aim (corr-w19-vm-reset-op): corr ledger row admitted sorted */
         "| corr-w19-reset-trampoline |", /* Re-aim (corr-w19-reset-trampoline): corr ledger row admitted sorted */
         "| corr-w19-net-traffic |", /* Re-aim (corr-w19-net-traffic): corr ledger row admitted sorted */
+        "| corr-w19-rng-bind |", /* Re-aim (corr-w19-rng-bind): corr ledger row admitted sorted */
         "| corr-w2-choreo-pool-headroom |", /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */ /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */
         "| corr-w2-i3b-kvm-intel |", /* Re-aim (corr-w2-i3b-kvm-intel): corr ledger row admitted sorted */
         // Re-aim (corr-w2-sharedframe-d1): this lane's ledger row admitted sorted.
@@ -18844,3 +18846,24 @@ pub mod r_rev_w19_rng_bind; /* Re-aim (rev-w19-rng-bind): this lane's END decl *
 // successor_admits hatch. /* (corr-w19-net-traffic):
 // this lane's END decl */
 pub mod r_corr_w19_net_traffic;
+
+// `r_corr_w19_rng_bind` -- lane corr-w19-rng-bind: the
+// corrective leg closing all five findings of
+// rev-w19-rng-bind (verdict REVISE -- 0c/0M/4m/1n; report
+// docs/review/REVIEW-W19-RNG-BIND.md). Doc/evidence-honesty
+// fixes only on the impl lane's own machinery: the impl doc
+// + sidecar name the acb2fecc9 counterexample and the
+// masked residual (F-W19RB-REV-1), carry the re-derived
+// req=4 split 2+1+1 (F-W19RB-REV-2), cite the committed
+// artifact's real sha/lines (F-W19RB-REV-3), name the
+// clean-tree 21-name diff + pre-commit artifacts
+// (F-W19RB-REV-4), and the TRACK-U row says 12 tests with
+// the 16/4001 union named while the doc marks the
+// bring-up citations uncommitted (F-W19RB-REV-5). Pin file
+// kernel/tests/r01a-host/src/r_corr_w19_rng_bind.rs; corr
+// doc docs/tracku/CORR_W19_RNG_BIND.md; sidecar
+// kernel/logs/solo-integration/corr-w19-rng-bind.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* (corr-w19-rng-bind):
+// this lane's END decl */
+pub mod r_corr_w19_rng_bind;

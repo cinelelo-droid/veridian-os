@@ -46,11 +46,22 @@ FINDINGS CLOSED
     in the const array). Log: "root bus resource [mem
     0x40000000-0xefffffff window]" + BAR assigns for
     00:02.0/00:03.0/00:04.0.
+    Caveat (corr-w19-rng-bind, F-W19RB-REV-1): the conflict alone
+    is not the proven wedge mechanism -- the committed
+    acb2fecc9-era w17 log ran the identical overlapping _CRS and
+    still committed every BAR3 at 0x1000x000 via the kernel's
+    e820-derived fallback windowing. The wedge era additionally
+    lost the fallback path (no committed wedge-era log isolates
+    it: no can't-assign line, no dmesg replay). Fix verified,
+    mechanism isolation incomplete -- a persisting second
+    trigger is now masked, not removed.
   * F-W19RB-2: first driver-probe BAR-touch ran an EPT-exit
     storm deep enough to overflow the vmm_smoke domain's 8-page
     stack -- deterministic [USERFAULT] thread 7 at
-    cr2=0x7ffffffe7fc0 (0x40 below the 32KiB base). Re-aimed
-    domain_stack_pages 8->12 for vmm_smoke.elf and the
+    cr2=0x7ffffffe7fc0 (0x40 below the 32KiB base; uncommitted
+    bring-up citation -- the failing run was never committed, so
+    the value is not verifiable from committed artifacts).
+    Re-aimed domain_stack_pages 8->12 for vmm_smoke.elf and the
     stage_span limit 3989->3994 (demand 106 = 93 PT_LOAD + 12
     stack + DDENV), init/src/loader.rs -- the
     w14-userfault-thread7 measured-worst convention.
@@ -58,7 +69,10 @@ FINDINGS CLOSED
     DEVICE_CFG descriptor with length=0 for rng (virtio-rng has
     no device-specific config -- blk/net both carry nonzero).
     Kernel: "virtio_pci: bad capability len 0 (>0 expected)",
-    probe -22. Spec-legal fix in vmm_smoke/src/virtio/pci.rs:
+    probe -22 (uncommitted bring-up citation -- pre-fix run never
+    committed; mechanism verified via upstream
+    vp_modern_map_capability + the post-fix bind). Spec-legal fix
+    in vmm_smoke/src/virtio/pci.rs:
     the cap is omitted when device_cfg is empty; the chain ends
     at isr.
 
@@ -84,10 +98,12 @@ EVIDENCE (verbatim in the committed log)
   w14 done: msi_delivered=5 msi_seen=5 latched=5 ...
 
 BOUNDS
-  * hwrng is demand-fed -- the core pulls at bind (3 fills) and
-    on read (the gated 64-byte demand). /dev/random pressure and
-    getrandom are the other triggers; the gate's read is the
-    honest userspace-visible one.
+  * hwrng is demand-fed -- the core pulls at bind and on
+    demand; re-derived req=4 split (corr-w19-rng-bind,
+    F-W19RB-REV-2): 2 bind/boot fills (pre-rngprobe) + the gated
+    64-byte read's service + 1 post-read kernel-side pull.
+    /dev/random pressure and getrandom are the other triggers;
+    the gate's read is the honest userspace-visible one.
   * virtio_net still unbound: probe fails -12 on the model's
     notify-cap sizing ("bad notification offset 1 (x 4096) for
     queue 1 > 4" -- 3 queues vs 1-element window). Owned by
@@ -108,8 +124,13 @@ EXPECTED-RED (paired base-vs-HEAD FAILED diff; integrator-owned
     with the `// Re-aim (w19-rng-bind)` tag (the lane flips the
     honest bound it pinned; the assert now expects presence).
   * Sibling census/loader-literal drift -- integrator-owned.
-    Base-vs-HEAD FAILED diff adds 26 names, all pinning literals
-    the lane's three code edits legitimately moved:
+    Clean-tree base-vs-HEAD FAILED diff adds 21 names, all
+    pinning literals the lane's three code edits legitimately
+    moved (corrected count, F-W19RB-REV-4; the integration-merge
+    pairing f6dcccba1..8c47187e5 adds exactly 2 -- the two
+    r_rev_w17_userspace_bind CRS literals -- since the other 19
+    already stood red at f6dcccba1 via the w19-second-boot
+    merge):
     - stage_span/domain-stack re-aim (loader.rs 3989->3994 and
       vmm_smoke stack pages 8->12): r26_2/r26_8
       driver_domains_table_pairs_disjoint_source_pin, r29_5
@@ -133,10 +154,18 @@ EXPECTED-RED (paired base-vs-HEAD FAILED diff; integrator-owned
       r_rev_w14_userfault_thread7 fix_wiring_and_demand_rederived,
       r_rev_w17_userspace_bind {dsdt_pci0_hand_decoded -- the
       _CRS window literal the acpi.rs edit moved,
-      named_bounds_verified -- rng bound truth},
-      r_rev_w18_starve_bound/r_rev_w18_syscall_census/
-      r_rev_w19_reset_trampoline/r_rev_w19_vm_reset_op
-      review_bookkeeping (TRACK-U/census literals).
+      named_bounds_verified -- rng bound truth}.
+    - pre-commit suite-run artifacts (not moved literals): the
+      lane's recorded 26-name diff was taken mid-edit on a dirty
+      worktree -- 21 real moved-literal flips + 4
+      worktree-cleanliness flips (r_rev_w18_starve_bound/
+      r_rev_w18_syscall_census/r_rev_w19_reset_trampoline/
+      r_rev_w19_vm_reset_op review_bookkeeping, which assert
+      `git diff HEAD` cleanliness over production paths and flip
+      only on a dirty tree) + 1 pre-re-aim flip (the
+      rng_absence pin before its Re-aim edit landed). The five
+      are run-environment artifacts of the pre-commit suite run,
+      not literals the lane's code edits moved.
   * Fixed, not classified: r_w16_pf_delivery
     leg_census_surface_present -- first cmdline draft inserted
     `rngprobe` inside its frozen `pfprobe loglevel=3` adjacency;
