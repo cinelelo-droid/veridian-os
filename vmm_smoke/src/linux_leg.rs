@@ -1777,13 +1777,15 @@ fn w9_halt_census(gmap: &GpaMap, vcpu_cptr: u64) {
     // live stack depth at STACK_TOP - rsp = 0x4BF8 = 19,448 B. The
     // stack top and the provisioned budget mirror init's loader
     // literals (`stack_top` = 0x7FFF_FFFF_0000;
-    // `domain_stack_pages(vmm_smoke.elf)` = 8 pages = 32 KiB).
+    // `domain_stack_pages(vmm_smoke.elf)` = 16 pages = 64 KiB —
+    // w19's reset-commit underrun doubled the provision; the
+    // budget literal tracks it).
     // Assert the live depth at census entry stays inside the
     // provision so the next census-chain growth trips the named
     // bound -- a loud `[vmm_smoke] PANIC` + process_exit -- instead
     // of silently re-underrunning into the same USERFAULT park.
     const DOMAIN_STACK_TOP: u64 = 0x7FFF_FFFF_0000;
-    const DOMAIN_STACK_BUDGET: u64 = 8 * 4096;
+    const DOMAIN_STACK_BUDGET: u64 = 16 * 4096;
     let depth_probe = core::hint::black_box(0u64);
     let live_depth = DOMAIN_STACK_TOP - core::ptr::addr_of!(depth_probe) as u64;
     assert!(
@@ -4141,13 +4143,14 @@ fn w11_service(
 
 // ── W12 (virtio-net): leg-side wire + dispatch glue ─────────────────
 
-/// W15 (net-bind): the one canned frame the wire carries — an ARP
-/// reply aimed at the model's own MAC (`LEG_MAC`) answering
-/// "who-has 10.0.2.15" — staged so a driver that opens the receive
-/// path takes a real, well-formed packet through the used-ring +
-/// inject door. Source is the staged gateway 10.0.2.2 /
-/// 52:55:0a:00:02:02; 42 bytes, hdr-free (the model writes the
-/// `virtio_net_hdr_v1` itself).
+/// W15 (net-bind): the ARP-reply shape the wire's answer-on-demand
+/// service emits — dst/tha the solicitor's MAC, src/sha the staged
+/// gateway 10.0.2.2 / 52:55:0a:00:02:02, spa the who-has target,
+/// tpa the solicitor's protocol addr. For the staged net-init pair
+/// (solicitor 02:76:65:72:69:64 / 10.0.2.15) a solicited reply is
+/// byte-identical to this constant; the builder swaps the request's
+/// fields rather than quoting it. 42 bytes, hdr-free (the model
+/// writes the `virtio_net_hdr_v1` itself).
 const W15_RX_FRAME: [u8; 42] = [
     0x02, 0x76, 0x65, 0x72, 0x69, 0x64, // dst = LEG_MAC
     0x52, 0x55, 0x0a, 0x00, 0x02, 0x02, // src = staged gateway
@@ -4159,14 +4162,28 @@ const W15_RX_FRAME: [u8; 42] = [
     0x0a, 0x00, 0x02, 0x0f, // target proto 10.0.2.15
 ];
 
-/// The scripted wire — `tx_write` counts the frames the guest
-/// pushes (there is still no datapath beyond the model door);
-/// `rx_len` reports `W15_RX_FRAME`'s remaining bytes once
+/// W21 (arp-resolve): the staged gateway the wire answers as —
+/// the 10.0.2.2 of every who-has the guest emits.
+const W21_GW_MAC: [u8; 6] = [0x52, 0x55, 0x0a, 0x00, 0x02, 0x02];
+/// W21: same gateway, protocol address.
+const W21_GW_IP: [u8; 4] = [0x0a, 0x00, 0x02, 0x02];
+
+/// The answer-on-demand wire — `tx_write` counts the frames the
+/// guest pushes and accumulates the chain in flight into
+/// `tx_frame`; `end_tx_frame` (called once per completed chain —
+/// one chain is one frame) parses it and stages an answer ONLY on
+/// observation: an ARP who-has for `W21_GW_IP` gets the crafted
+/// reply, an ICMP echo request to `W21_GW_IP` gets an echo reply.
+/// Nothing is staged by time — the w20 one-shot blind inject is
+/// gone. `rx_len` reports the head packet's remaining bytes once
 /// `rx_armed` (the first rxq doorbell — buffers posted — is the
-/// NIC's receive path coming up), and `rx_fill` drains the frame
-/// across the chain's buffers via `rx_off`. One frame only: once
-/// `rx_off` reaches the end the wire is empty again — a second
-/// packet stays the lane's named bound.
+/// NIC's receive path coming up) and a staged answer exists;
+/// `rx_fill` drains it across the chain's buffers via `rx_off`.
+/// One packet per chain: `rx_len` is queried once per service
+/// call, so it bumps `rx_epoch` on every query and `rx_fill`
+/// stamps the epoch a head packet completed on — a staged
+/// successor can never merge into the chain that drained the
+/// last one, even at an exact buffer boundary.
 struct W12Wire {
     tx_chunks: u64,
     tx_bytes: u64,
@@ -4175,8 +4192,177 @@ struct W12Wire {
     // evidence is a readable packet, not just a byte count.
     tx_head: [u8; 64],
     tx_head_len: usize,
+    // W21: the accumulating TX frame — post-header bytes of the
+    // chain in flight; capped at 2048 (every soliciting header
+    // parses inside the first bytes anyway).
+    tx_frame: [u8; 2048],
+    tx_frame_len: usize,
+    // W21: the staged-answer queue — reply packets produced in
+    // response to observed solicitations only. `pend_drop`
+    // counts answers that found the queue full (never silent).
+    pend: [[u8; 256]; 4],
+    pend_len: [usize; 4],
+    pend_n: usize,
+    pend_drop: u64,
+    // W21 census: solicitations observed / answers staged, per
+    // protocol.
+    arp_seen: u64,
+    arp_ans: u64,
+    icmp_seen: u64,
+    icmp_ans: u64,
+    // W21: the head of the packet `rx_fill` is serving — the
+    // `w19 rx frame=` evidence print reads the served bytes,
+    // not a template.
+    last_head: [u8; 16],
+    last_head_len: usize,
+    // W21: the one-packet-per-chain stamp — `rx_len` bumps the
+    // epoch at each query (every `service_rx` call queries it
+    // once for `want`), `rx_fill` records the epoch a head
+    // packet completed on and refuses a second packet until the
+    // next query.
+    rx_epoch: core::cell::Cell<u64>,
+    rx_served: u64,
     rx_armed: bool,
     rx_off: usize,
+}
+
+/// W21 (arp-resolve): the 16-bit one's-complement checksum the
+/// reply builder needs — big-endian u16 words, the value the
+/// IP/ICMP `checksum` field carries.
+fn w21_cksum(b: &[u8]) -> u16 {
+    let mut s = 0u32;
+    let mut i = 0;
+    while i + 1 < b.len() {
+        s += u32::from(u16::from_be_bytes([b[i], b[i + 1]]));
+        i += 2;
+    }
+    if i < b.len() {
+        s += u32::from(b[i]) << 8;
+    }
+    s = (s >> 16) + (s & 0xffff);
+    s += s >> 16;
+    !(s as u16)
+}
+
+impl W12Wire {
+    /// W21 (arp-resolve): one completed TX chain is one frame —
+    /// classify the accumulated post-header bytes and stage the
+    /// answer the frame solicits. Called by `w12_service` once
+    /// per completed chain (a mid-chain error path resets the
+    /// accumulation instead). Answered shapes:
+    ///   * ARP who-has for `W21_GW_IP` -> op=2 reply, dst/tha =
+    ///     solicitor, src/sha = gateway MAC, spa = the who-has
+    ///     target, tpa = solicitor's protocol addr — byte-
+    ///     identical to `W15_RX_FRAME` for the staged pair.
+    ///   * ICMP echo request (type 8) to `W21_GW_IP` -> echo
+    ///     reply: eth src/dst swapped, IP src/dst swapped,
+    ///     type=0, id/seq/payload echoed, both checksums
+    ///     recomputed.
+    fn end_tx_frame(&mut self) {
+        let mut ans = [0u8; 256];
+        let mut ans_len = 0usize;
+        let mut is_arp = false;
+        {
+            let f = &self.tx_frame[..self.tx_frame_len];
+            if f.len() >= 42
+                && u16::from_be_bytes([f[12], f[13]]) == 0x0806
+                && u16::from_be_bytes([f[14], f[15]]) == 0x0001
+                && u16::from_be_bytes([f[16], f[17]]) == 0x0800
+                && f[18] == 6
+                && f[19] == 4
+                && u16::from_be_bytes([f[20], f[21]]) == 0x0001
+                && f[38..42] == W21_GW_IP
+            {
+                // ARP solicitation for the staged gateway.
+                self.arp_seen += 1;
+                if self.arp_seen <= 8 {
+                    print("[vmm_smoke] w21 arp sol sha=");
+                    for b in f[22..28].iter() {
+                        print_hex(u64::from(*b));
+                    }
+                    print(" spa=");
+                    for b in f[28..32].iter() {
+                        print_hex(u64::from(*b));
+                    }
+                    print("\n");
+                }
+                // The reply is `W15_RX_FRAME`'s gateway-answer
+                // shape with this solicitor swapped in — dst/tha
+                // the solicitor's MAC, tpa its protocol addr.
+                // (The request's htype/ptype/hlen/plen/op and the
+                // 10.0.2.2 target are the predicate's own gates,
+                // so the template's fields already match it.)
+                let mut a = W15_RX_FRAME;
+                a[0..6].copy_from_slice(&f[6..12]); // dst = solicitor
+                a[32..38].copy_from_slice(&f[6..12]); // tha = solicitor
+                a[38..42].copy_from_slice(&f[28..32]); // tpa = solicitor ip
+                ans[..42].copy_from_slice(&a);
+                ans_len = 42;
+                is_arp = true;
+            } else if f.len() >= 34
+                && u16::from_be_bytes([f[12], f[13]]) == 0x0800
+                && f[14] >> 4 == 4
+                && f[23] == 1
+                && f[30..34] == W21_GW_IP
+            {
+                let ihl = usize::from(f[14] & 0x0f) * 4;
+                let icmp_at = 14 + ihl;
+                if f.len() >= icmp_at + 8 && f[icmp_at] == 8 && f.len() <= ans.len() {
+                    // ICMP echo request to the staged gateway.
+                    self.icmp_seen += 1;
+                    if self.icmp_seen <= 8 {
+                        print("[vmm_smoke] w21 icmp req spa=");
+                        for b in f[26..30].iter() {
+                            print_hex(u64::from(*b));
+                        }
+                        print(" len=");
+                        print_u64(f.len() as u64);
+                        print("\n");
+                    }
+                    let n = f.len();
+                    ans[..n].copy_from_slice(&f[..n]);
+                    ans[0..6].copy_from_slice(&f[6..12]); // dst = guest MAC
+                    ans[6..12].copy_from_slice(&W21_GW_MAC); // src = gateway
+                    // IP: swap addrs, fresh ttl, recompute csum.
+                    ans[26..30].copy_from_slice(&W21_GW_IP); // src = 10.0.2.2
+                    ans[30..34].copy_from_slice(&f[26..30]); // dst = requester
+                    ans[22] = 64;
+                    ans[24] = 0;
+                    ans[25] = 0;
+                    let cs = w21_cksum(&ans[14..icmp_at]);
+                    ans[24..26].copy_from_slice(&cs.to_be_bytes());
+                    // ICMP: type 8 -> 0 (echo reply), recompute csum.
+                    ans[icmp_at] = 0;
+                    ans[icmp_at + 2] = 0;
+                    ans[icmp_at + 3] = 0;
+                    let cs = w21_cksum(&ans[icmp_at..n]);
+                    ans[icmp_at + 2..icmp_at + 4].copy_from_slice(&cs.to_be_bytes());
+                    ans_len = n;
+                }
+            }
+        }
+        if ans_len > 0 {
+            if self.pend_n < self.pend.len() {
+                self.pend[self.pend_n][..ans_len].copy_from_slice(&ans[..ans_len]);
+                self.pend_len[self.pend_n] = ans_len;
+                self.pend_n += 1;
+                if is_arp {
+                    self.arp_ans += 1;
+                    if self.arp_ans <= 8 {
+                        print("[vmm_smoke] w21 arp ans staged\n");
+                    }
+                } else {
+                    self.icmp_ans += 1;
+                    if self.icmp_ans <= 8 {
+                        print("[vmm_smoke] w21 icmp ans staged\n");
+                    }
+                }
+            } else {
+                self.pend_drop += 1;
+            }
+        }
+        self.tx_frame_len = 0;
+    }
 }
 
 impl NetBackend for W12Wire {
@@ -4188,24 +4374,58 @@ impl NetBackend for W12Wire {
         self.tx_head[self.tx_head_len..self.tx_head_len + n]
             .copy_from_slice(&bytes[..n]);
         self.tx_head_len += n;
+        // W21: the whole frame accumulates so `end_tx_frame` can
+        // parse the solicitation the chain carried.
+        let room = self.tx_frame.len() - self.tx_frame_len;
+        let n = room.min(bytes.len());
+        self.tx_frame[self.tx_frame_len..self.tx_frame_len + n].copy_from_slice(&bytes[..n]);
+        self.tx_frame_len += n;
         Ok(())
     }
 
     fn rx_len(&self) -> usize {
-        if self.rx_armed {
-            W15_RX_FRAME.len() - self.rx_off
+        // Every query is a service-call boundary — bump the
+        // epoch so `rx_fill` can keep the one-packet-per-chain
+        // rule without a flag that outlives the chain.
+        self.rx_epoch.set(self.rx_epoch.get().wrapping_add(1));
+        if self.rx_armed && self.pend_n > 0 {
+            self.pend_len[0] - self.rx_off
         } else {
             0
         }
     }
 
     fn rx_fill(&mut self, dst: &mut [u8]) -> usize {
-        if !self.rx_armed {
+        if !self.rx_armed || self.pend_n == 0 {
             return 0;
         }
-        let n = dst.len().min(W15_RX_FRAME.len() - self.rx_off);
-        dst[..n].copy_from_slice(&W15_RX_FRAME[self.rx_off..self.rx_off + n]);
+        if self.rx_served == self.rx_epoch.get() {
+            // This chain already carried a packet to completion —
+            // one packet per chain; the next staged answer waits
+            // for the next service call (the spec's num_buffers=1
+            // accounting is per chain).
+            return 0;
+        }
+        if self.rx_off == 0 {
+            let h = (self.pend_len[0]).min(self.last_head.len());
+            self.last_head[..h].copy_from_slice(&self.pend[0][..h]);
+            self.last_head_len = h;
+        }
+        let n = dst.len().min(self.pend_len[0] - self.rx_off);
+        dst[..n].copy_from_slice(&self.pend[0][self.rx_off..self.rx_off + n]);
         self.rx_off += n;
+        if self.rx_off == self.pend_len[0] {
+            // Head packet drained: pop it and stamp the epoch so
+            // a staged successor cannot tail into this chain.
+            self.rx_served = self.rx_epoch.get();
+            self.pend_n -= 1;
+            for i in 1..self.pend.len() {
+                self.pend[i - 1] = self.pend[i];
+                self.pend_len[i - 1] = self.pend_len[i];
+            }
+            self.pend_len[self.pend.len() - 1] = 0;
+            self.rx_off = 0;
+        }
         n
     }
 }
@@ -4214,8 +4434,10 @@ impl NetBackend for W12Wire {
 /// IRQ decisions applied through the inject door (blk's convention:
 /// called on the doorbell NPF and polled every exit). The rxq's own
 /// doorbell page routes `w12_service_rx`; W15 adds its symmetric
-/// per-exit poll, gated on the scripted wire holding a packet.
+/// per-exit poll, gated on the wire holding a staged answer.
 /// `cen` is the net-bind ledger — used-ring posts and named errors.
+/// W21: each completed chain is one guest frame — `end_tx_frame`
+/// parses it and stages the answer it solicits (answer-on-demand).
 fn w12_service(
     dev: &mut net::VirtioNet,
     wire: &mut W12Wire,
@@ -4255,6 +4477,10 @@ fn w12_service(
                     print("\n");
                     wire.tx_head_len = 0;
                 }
+                // W21: the chain carried one complete frame —
+                // classify it; a soliciting frame stages its
+                // answer into the wire's pending queue here.
+                wire.end_tx_frame();
                 if *log < 16 {
                     *log += 1;
                     let c = step.chain.unwrap_or(net::NetChain {
@@ -4279,6 +4505,10 @@ fn w12_service(
                     print("[vmm_smoke] w12 svc err\n");
                 }
                 let _ = e;
+                // W21: a chain that failed mid-stream never
+                // parsed — drop the partial accumulation so it
+                // can never splice into the next frame.
+                wire.tx_frame_len = 0;
                 return;
             }
         }
@@ -4288,9 +4518,9 @@ fn w12_service(
 /// W12: serve the receiveq — one `service_rx` step per posted chain,
 /// IRQ decisions applied through the inject door (same convention as
 /// the txq drain). Called on the rxq doorbell NPF (the kick means
-/// "buffers posted") and from W15's per-exit poll once the scripted
-/// wire is armed. `cen` is the net-bind ledger — fills delivered
-/// into guest buffers, used-ring posts, and named errors.
+/// "buffers posted") and from the per-exit poll whenever the wire
+/// holds a staged answer. `cen` is the net-bind ledger — fills
+/// delivered into guest buffers, used-ring posts, and named errors.
 fn w12_service_rx(
     dev: &mut net::VirtioNet,
     wire: &mut W12Wire,
@@ -4318,14 +4548,13 @@ fn w12_service_rx(
                     cen.rxb += u64::from(c.bytes);
                     cen.dsc += c.descs as u64;
                 }
-                // W19: the injected frame's head prints
-                // verbatim — the bytes the guest's rx chain
-                // consumed are readable evidence, not just a
-                // byte count.
+                // The served frame's head prints verbatim —
+                // `last_head` snaps the packet rx_fill actually
+                // drained (a solicited answer), not a template.
                 if cen.rxhd < 2 {
                     cen.rxhd += 1;
                     print("[vmm_smoke] w19 rx frame=");
-                    for b in W15_RX_FRAME.iter().take(16) {
+                    for b in wire.last_head.iter().take(wire.last_head_len) {
                         print_hex(u64::from(*b));
                     }
                     print("\n");
@@ -4371,7 +4600,7 @@ fn w12_service_rx(
 /// the MSI-X vector fields, `isr` ISR reads, `dcfg` the device-cfg
 /// window (the MAC). `txk`/`rxk` are the notify doorbell kicks and
 /// `rxp` the per-exit rx polls; `txc`/`txb` read off the wire's
-/// own counters, `arm` the scripted frame's arm latch, `rxf`/`rxb`
+/// own counters, `arm` the receive-path arm latch, `rxf`/`rxb`
 /// the fills delivered into guest buffers, `used` the used-ring
 /// post total across both queues; `irq`/`held` are the inject-door
 /// decisions read off `w14_net`; `serr` named service errors,
@@ -4380,7 +4609,11 @@ fn w12_service_rx(
 /// `rst` are the W19 queue-program field splits and `npf`/`atx`/
 /// `arx`/`dsc`/`etx`/`erx` the datapath ledger — kick NPFs,
 /// desc-chain fetch attempts per queue, validated descs, named
-/// errors per direction. `tr_*` fields are the bounded trace
+/// errors per direction. `asol`/`arep` (ARP solicitations
+/// observed / replies staged), `ies`/`ier` (ICMP echo requests
+/// observed / replies staged) and `pdr` (answer-queue drops) are
+/// the W21 answer-on-demand ledger — read off the wire's own
+/// counters like `txc`/`txb`. `tr_*` fields are the bounded trace
 /// budgets (first-N access prints), not census data.
 #[derive(Default)]
 struct W15NetCensus {
@@ -4443,6 +4676,11 @@ struct W15NetCensus {
 // census's ~300B moves off-frame; single owner, one leg —
 // same shape as W9_LOGBUF_PAGE.
 static mut W15_CEN: W15NetCensus = unsafe { core::mem::zeroed() };
+// W21: the wire's own state lives off the domain stack with the
+// census (the answer-on-demand buffers are ~3 KiB of the
+// provisioned stack budget the halt-path census chain asserts
+// against).
+static mut W12_WIRE: W12Wire = unsafe { core::mem::zeroed() };
 
 /// W15: class one io access on the net BAR by its common-cfg
 /// register — the negotiation stages each get a counter so a
@@ -4636,6 +4874,19 @@ fn w15net_done(
     } else {
         0
     });
+    // W21 (arp-resolve): the answer-on-demand ledger — ARP and
+    // ICMP solicitations observed / replies staged, plus the
+    // pending-queue drop count.
+    print(" asol=");
+    print_u64(wire.arp_seen);
+    print(" arep=");
+    print_u64(wire.arp_ans);
+    print(" ies=");
+    print_u64(wire.icmp_seen);
+    print(" ier=");
+    print_u64(wire.icmp_ans);
+    print(" pdr=");
+    print_u64(wire.pend_drop);
     print("\n");
 }
 
@@ -5519,14 +5770,11 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         w12_net.set_mem_gap(w11_hole_gpa, w11_hole_gpa + 4096);
     }
     let w12_present = w11_win_len != 0;
-    let mut w12_wire = W12Wire {
-        tx_chunks: 0,
-        tx_bytes: 0,
-        tx_head: [0; 64],
-        tx_head_len: 0,
-        rx_armed: false,
-        rx_off: 0,
-    };
+    // W21: the wire state lives in `W12_WIRE` (zeroed static) —
+    // every field is 0-valid except `rx_served`, stamped MAX here
+    // (any real epoch from `rx_len` is > 0).
+    let w12_wire = unsafe { &mut *core::ptr::addr_of_mut!(W12_WIRE) };
+    w12_wire.rx_served = u64::MAX;
     // Net's own BAR3 leg state — pinned one page above blk's so the
     // two MSI-X pages never alias inside the flat window.
     let mut w12_bar3_shadow = 0u32;
@@ -6883,16 +7131,16 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                 }
                 // W12 (virtio-net): transmitq poll — same advisory-
                 // doorbell ruling as blk: a missed kick can never
-                // stall transmits. The rxq is intentionally not
-                // polled — `W12Wire` never has a packet, and the
-                // model holds posted buffers while `rx_len()==0`.
+                // stall transmits. The rxq poll below it fires only
+                // while the wire holds a staged answer — the model
+                // holds posted buffers while `rx_len()==0`.
                 if w12_present
                     && w12_net.transport().queue_engine(net::Q_TX).is_some()
                     && !w12_net.transport().needs_reset()
                 {
                     w12_service(
                         &mut w12_net,
-                        &mut w12_wire,
+                        w12_wire,
                         &mut w12_scratch,
                         w11_win_len,
                         &mut lapic,
@@ -6902,9 +7150,9 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                     );
                 }
                 // W15 (net-bind): the rxq's symmetric poll — same
-                // missed-kick ruling as tx; gated on the scripted
-                // wire holding a packet so an unarmed wire costs
-                // nothing (the frame arms at the first rxq kick).
+                // missed-kick ruling as tx; gated on the wire
+                // holding a staged answer so an empty queue costs
+                // nothing (answers stage only on solicitation).
                 if w12_present
                     && w12_wire.rx_len() > 0
                     && w12_net.transport().queue_engine(net::Q_RX).is_some()
@@ -6913,7 +7161,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                     w15_cen.rxp += 1;
                     w12_service_rx(
                         &mut w12_net,
-                        &mut w12_wire,
+                        w12_wire,
                         &mut w12_scratch,
                         w11_win_len,
                         &mut lapic,
@@ -8523,7 +8771,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 }
                                 w12_service(
                                     &mut w12_net,
-                                    &mut w12_wire,
+                                    w12_wire,
                                     &mut w12_scratch,
                                     w11_win_len,
                                     &mut lapic,
@@ -8534,8 +8782,10 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             } else {
                                 // page == nb2 — the rxq doorbell:
                                 // the kick posts buffers AND arms
-                                // the scripted wire's frame (the
-                                // NIC's receive path is up).
+                                // the wire's serve path (the NIC's
+                                // receive path is up); W21 stages
+                                // nothing here — answers wait for
+                                // observed solicitations.
                                 w15_cen.rxk += 1;
                                 if w12_svc_log < 16 {
                                     w12_svc_log += 1;
@@ -8546,7 +8796,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 w12_wire.rx_armed = true;
                                 w12_service_rx(
                                     &mut w12_net,
-                                    &mut w12_wire,
+                                    w12_wire,
                                     &mut w12_scratch,
                                     w11_win_len,
                                     &mut lapic,
@@ -8698,7 +8948,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             // W15: the net-bind ledger lands with
                             // the pci/blk census — ahead of the
                             // stack bound the halt census carries.
-                            w15net_done(&w12_net, &w12_wire, w15_cen, &w14_net);
+                            w15net_done(&w12_net, w12_wire, w15_cen, &w14_net);
                             w17io_done("blk", &w17_blk);
                             w17io_done("rng", &w17_rng);
                             w9_halt_census(&gmap, vcpu_cptr);
@@ -8845,7 +9095,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 blk_cen: &mut w14_cen,
                                 blk_bind: &mut w15_blk_bind,
                                 net: &mut w12_net,
-                                wire: &mut w12_wire,
+                                wire: w12_wire,
                                 net_scratch: &mut w12_scratch,
                                 net_msix: &mut w14_net,
                                 net_log: &mut w12_svc_log,
@@ -9782,7 +10032,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         if w11_present {
                             w15_blk_bind_print(&w11_blk, &w15_blk_bind);
                         }
-                        w15net_done(&w12_net, &w12_wire, w15_cen, &w14_net);
+                        w15net_done(&w12_net, w12_wire, w15_cen, &w14_net);
                         w17io_done("blk", &w17_blk);
                         w17io_done("rng", &w17_rng);
                         w14_msix_done("blk", &w14_blk);
@@ -10122,7 +10372,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // negotiation-surface classes, doorbell kicks, model-door
     // chains in both directions, inject-door dispositions, and
     // the staged script's queued bytes.
-    w15net_done(&w12_net, &w12_wire, w15_cen, &w14_net);
+    w15net_done(&w12_net, w12_wire, w15_cen, &w14_net);
     // W17 (userspace-bind) census: the blk/rng slots' negotiation
     // ledgers land beside the net line -- cfg/io totals, the
     // register-class depth, doorbell kicks.

@@ -2538,9 +2538,14 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // rides the same page granule in the union -- union
         // demand re-measured on the built ELF (see inline
         // literal), band inside the same fence headroom.
+        // Re-aim (w21-arp-resolve): the answer-on-demand wire's
+        // frame accumulator + classifier grew the union ELF one
+        // more PT_LOAD page -- re-measured demand on the built
+        // ELF: 115 (98 PT_LOAD + 16 stack + DDENV), band
+        // 3888..4003 inside the same fence headroom (4003..4096).
         stage_span: SlotSpan {
             base: 3888,
-            limit: 4002, // Re-aim (w20-shell-interact)+(w20-pdptr-shadow): union ELF demand 114 (97 PT_LOAD + 16 stack + DDENV), inside fence 4002..4096
+            limit: 4003, // Re-aim (w21-arp-resolve): union ELF demand 115 (98 PT_LOAD + 16 stack + DDENV), inside fence 4003..4096
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,
