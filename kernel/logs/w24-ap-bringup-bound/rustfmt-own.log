@@ -1,0 +1,19 @@
+=== vmm_smoke/src/linux_leg.rs
+error: let chains are only allowed in Rust 2024 or later
+    --> /home/ubuntu/repos/veridian-os-w24-ap-bringup-bound/vmm_smoke/src/linux_leg.rs:5050:32
+     |
+5050 | ...                   && let Some(e) = dev.transport().queue_engine(blk::Q_REQ)
+     |                          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+=== vmm_smoke/src/linux_leg/smp_entry.rs
+=== kernel/tests/r01a-host/src/r_w24_ap_bringup_bound.rs
+Diff in /home/ubuntu/repos/veridian-os-w24-ap-bringup-bound/kernel/tests/r01a-host/src/r_w24_ap_bringup_bound.rs:43:
+     const TRACKER: &str = "TRACK-U-NATIVE-USERLAND.md";
+     const LIB: &str = "kernel/tests/r01a-host/src/lib.rs";
+     const GITIGNORE: &str = ".gitignore";
+-    const CARRIER_LOG: &str =
+-        "kernel/logs/w24-ap-bringup-bound/carrier-release.host-smp1-m768.log";
++    const CARRIER_LOG: &str = "kernel/logs/w24-ap-bringup-bound/carrier-release.host-smp1-m768.log";
+     const BASE_DIAG_LOG: &str = "kernel/logs/w24-ap-bringup-bound/carrier-base-diag.log";
+ 
+     /// The fix: authored sub-1MiB pages (ZPAGE/GDT/ACPI) carry

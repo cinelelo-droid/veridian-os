@@ -12275,6 +12275,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w23_post_userspace", /* Re-aim (w23-post-userspace): this lane's pin mod admitted sorted */
         "r_w23_second_pass", /* Re-aim (w23-second-pass): this lane's pin mod admitted sorted */
         "r_w23_tcp_handshake", /* Re-aim (w23-tcp-handshake): this lane's pin mod admitted sorted */
+        "r_w24_ap_bringup_bound", /* Re-aim (w24-ap-bringup-bound): this lane's pin mod admitted sorted */
         "r_w24_http_fetch", /* Re-aim (w24-http-fetch): this lane's pin mod admitted sorted */
         "r_w24_guest_tick", /* Re-aim (w24-guest-tick): this lane's pin mod admitted sorted */
         "r_w24_virtio_rng", /* Re-aim (w24-virtio-rng): this lane's pin mod admitted sorted */
@@ -13144,6 +13145,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w23-second-pass-rev |", /* Re-aim (rev-w23-second-pass): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w23-tcp-handshake |", /* Re-aim (w23-tcp-handshake): this lane's ledger row admitted sorted */
         "| w23-tcp-handshake-rev |", /* Re-aim (rev-w23-tcp-handshake): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w24-ap-bringup-bound |", /* Re-aim (w24-ap-bringup-bound): this lane's ledger row admitted sorted */
         "| w24-http-fetch |", /* Re-aim (w24-http-fetch): this lane's ledger row admitted sorted */
         "| w24-http-fetch-rev |", /* Re-aim (rev-w24-http-fetch): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-guest-tick |", /* Re-aim (w24-guest-tick): this lane's ledger row admitted sorted */
@@ -20456,3 +20458,9 @@ pub mod r_corr_w21_cf9_reset;
 // successor_admits hatch. /* Re-aim (rev-w24-guest-tick):
 // this lane's END decl */
 pub mod r_rev_w24_guest_tick;
+
+// Re-aim (w24-ap-bringup-bound): this lane's END decl --
+// pins kernel/tests/r01a-host/src/r_w24_ap_bringup_bound.rs;
+// lane doc docs/tracku/W24_AP_BRINGUP_BOUND.md; sidecar
+// kernel/logs/solo-integration/w24-ap-bringup-bound.cmd.txt.
+pub mod r_w24_ap_bringup_bound;
