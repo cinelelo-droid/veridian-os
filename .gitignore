@@ -538,3 +538,7 @@ kernel/logs/w13-virtio-rng/**/target/
 # rev-w24-virtio-rng lane evidence dir (the hostile review's
 # needle slices, source audit, and paired suite-diff).
 !kernel/logs/rev-w24-virtio-rng/**/*.log
+
+# rev-w24-http-fetch lane evidence dir (the hostile review's
+# re-derived needle slices + source audit + suite-diff).
+!kernel/logs/rev-w24-http-fetch/**/*.log

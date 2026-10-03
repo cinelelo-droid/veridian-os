@@ -1,0 +1,33 @@
+# rev-w24-http-fetch paired base-vs-HEAD suite diff
+# invocation (both runs from /tmp, RUST_MIN_STACK=16777216):
+#   R01A_HOST_REPO_ROOT=<repo> cargo test --manifest-path \
+#     <repo>/kernel/tests/r01a-host/Cargo.toml --lib
+#
+# BASE   d0b247ba0 (wave1/integration tip; lane rebased onto it
+#        after corr-w24-virtio-rng landed mid-review):
+#        9198 passed / 550 failed / 19 ignored
+# HEAD   rev/w24-http-fetch aa5eb2496: 9209 passed / 558 failed /
+#        19 ignored
+#
+# comm -23 (healed by this lane): 0 entries
+# comm -13 (new reds at HEAD): 8 -- ALL this lane's own defect
+#   pins, expected-red by design (each asserts the FIXED state
+#   and flips green only when corr lands the fix):
+        r_rev_w24_http_fetch::tests::defect_m_w24hf_rev1_stall_narrated_past_driver
+        r_rev_w24_http_fetch::tests::defect_m_w24hf_rev2_gitignore_overclaims_carrier
+        r_rev_w24_http_fetch::tests::defect_m_w24hf_rev3_test_count_miscount
+        r_rev_w24_http_fetch::tests::defect_m_w24hf_rev4_row_claims_w23_chain_ran
+        r_rev_w24_http_fetch::tests::defect_n_w24hf_rev5_due_needle_wrong_log
+        r_rev_w24_http_fetch::tests::defect_n_w24hf_rev6_rst_arm_endpoint_blind_unnamed
+        r_rev_w24_http_fetch::tests::defect_n_w24hf_rev7_fin_on_completing_ack_unnamed
+        r_rev_w24_http_fetch::tests::defect_n_w24hf_rev8_park_bound_misnamed
+#
+# rev_lane_bookkeeping is GREEN in this run: every audited
+# deliverable (this file, the sidecar, the evidence dir) is
+# committed before the recorded run, so the born-with-commit
+# class does not apply at the rebased head.
+#
+# Zero sibling pins broken; the reviewed lane's own pins hold
+# (r_w24_http_fetch reds identical base vs HEAD: log_body_is_
+# verbatim + log_records_full_fetch, both awaiting the tick
+# fix's post-w24-guest-tick re-run, unchanged by this lane).

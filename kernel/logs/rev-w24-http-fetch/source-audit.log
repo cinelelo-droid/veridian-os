@@ -1,0 +1,180 @@
+# rev-w24-http-fetch source audit -- mechanism orderings + scope audit
+# audited at review HEAD (merge tip dbecbdf84); independent of the lane doc
+
+== linux_leg.rs: :80 peer arm ordering -- checksum gate -> SYN -> RST (endpoint-blind, F-6) -> endpoint match -> st walk ==
+5153:                    if dport == W23_SVC_PORT {
+5164:                        } else if w23_tcp_cksum(&gip, &W21_GW_IP, &f[t..seg_end]) != 0 {
+5174:                        } else if flags & W23_SYN != 0 && flags & W23_ACK == 0 && self.tcp_st <= 1 {
+5457:                    } else if dport == W24_HTTP_PORT {
+5480:                        } else if w23_tcp_cksum(&gip, &W21_GW_IP, &f[t..seg_end]) != 0 {
+5484:                            self.http_ckb += 1;
+5490:                        } else if flags & W23_SYN != 0 && flags & W23_ACK == 0
+5492:                                || (self.http_st == 1 && sport == self.http_lport
+5502:                            self.http_syn += 1;
+5557:                            self.http_rst += 1;
+5563:                            && sport == self.http_lport
+
+== linux_leg.rs: :80 constants + state fields + census fields ==
+4667:const W23_WIN: u16 = 29200;
+4691:const W24_HTTP_PORT: u16 = 80;
+4695:const W24_ISN: u32 = 0x7724_0000;
+4699:const W24_BODY: &[u8] = b"veridian w24 http fetch body -- wire-served\n";
+4739:    pend: [[u8; 256]; 8],
+4800:    http_st: u8,
+4801:    http_lport: u16,
+4802:    http_gip: [u8; 4],
+4803:    http_gnxt: u32,
+4804:    http_wnxt: u32,
+4805:    http_conn: u64,
+4811:    http_seg: u64,
+4812:    http_ack: u64,
+4813:    http_fna: u64,
+4814:    http_cls: u64,
+4815:    http_dup: u64,
+4816:    http_unx: u64,
+4817:    http_rst: u64,
+4818:    http_ckb: u64,
+
+== linux_leg.rs: syn_rcvd completing-ACK arm -- no FIN consumption (F-7, inherited :7 shape) ==
+                                if self.http_st == 1 {
+                                    // The completing ACK of the
+                                    // handshake.
+                                    if flags & W23_ACK != 0 && ackn == self.http_wnxt {
+                                        self.http_st = 2;
+                                        self.http_est += 1;
+                                        if self.http_est <= 4 {
+                                            print("[vmm_smoke] w24 http estab seq=");
+                                            print_hex(u64::from(seq));
+                                            print(" ack=");
+                                            print_hex(u64::from(ackn));
+                                            print("\n");
+                                        }
+                                    } else {
+  --- :7 peer's identical arm ---
+                                if self.tcp_st == 1 {
+                                    // The completing ACK of
+                                    // the 3-way handshake.
+                                    if flags & W23_ACK != 0 && ackn == self.tcp_wnxt {
+                                        self.tcp_st = 2;
+                                        self.tcp_est += 1;
+                                        if self.tcp_est <= 4 {
+                                            print("[vmm_smoke] w23 tcp estab seq=");
+                                            print_hex(u64::from(seq));
+                                            print(" ack=");
+                                            print_hex(u64::from(ackn));
+                                            print("\n");
+                                        }
+                                    } else {
+
+== linux_leg.rs: w15net done census -- :80 ledger appended after :7 ==
+6459:    print(" hcn=");
+1:    print(" hcn=");
+2:    print_u64(wire.http_conn);
+3:    print(" hsy=");
+4:    print_u64(wire.http_syn);
+5:    print(" hya=");
+6:    print_u64(wire.http_sya);
+7:    print(" hes=");
+8:    print_u64(wire.http_est);
+9:    print(" hrq=");
+10:    print_u64(wire.http_req);
+11:    print(" hbd=");
+12:    print_u64(wire.http_bad);
+13:    print(" hsg=");
+14:    print_u64(wire.http_seg);
+15:    print(" hak=");
+16:    print_u64(wire.http_ack);
+17:    print(" hfa=");
+18:    print_u64(wire.http_fna);
+19:    print(" hcl=");
+20:    print_u64(wire.http_cls);
+21:    print(" hux=");
+22:    print_u64(wire.http_unx);
+23:    print(" hrs=");
+24:    print_u64(wire.http_rst);
+25:    print(" hcb=");
+26:    print_u64(wire.http_ckb);
+27:    print(" hdp=");
+
+== linux_leg.rs: w24_http_head -- Content-Length computed from body.len(); 404 CL:0 ==
+fn w24_http_head(ok: bool, body: &[u8], out: &mut [u8; 128]) -> usize {
+    let status: &[u8] = if ok {
+        b"HTTP/1.0 200 OK\r\n"
+    } else {
+        b"HTTP/1.0 404 Not Found\r\n"
+    };
+    let mut n = 0usize;
+    out[n..n + status.len()].copy_from_slice(status);
+    n += status.len();
+    let cl: &[u8] = b"Content-Length: ";
+    out[n..n + cl.len()].copy_from_slice(cl);
+    n += cl.len();
+    // Decimal digits of body.len(), most-significant first.
+    let mut digits = [0u8; 10];
+    let mut d = digits.len();
+    let mut v = body.len();
+    loop {
+        d -= 1;
+        digits[d] = b'0' + (v % 10) as u8;
+        v /= 10;
+        if v == 0 {
+            break;
+        }
+    }
+    let dl = digits.len() - d;
+    out[n..n + dl].copy_from_slice(&digits[d..]);
+    n += dl;
+    out[n] = b'\r';
+    out[n + 1] = b'\n';
+    out[n + 2] = b'\r';
+    out[n + 3] = b'\n';
+    n + 4
+}
+
+== net-init.c: yield-spin helpers ==
+72: * below is a yield-spin: CLOCK_MONOTONIC reads the TSC straight
+74: * sched_yield hands the CPU to the probe/driver kworkers between
+79:    clock_gettime(CLOCK_MONOTONIC, &ts);
+86:static void spin_step(void)
+91:    sched_yield();
+94:static void spin_ms(long long ms)
+104:static int wait_fd(int fd, short events, long long ms)
+
+== net-init.c: residual blocking waits -- none (usleep/SO_RCVTIMEO/timed-poll absent; pause() is the park) ==
+103: * deadline. Returns the last poll() result. */
+112:        int pr = poll(&pfd, 1, 0);
+425:     * the usleep() this used to run parked pid1 in clock_nanosleep
+1085:        pause();
+
+== net-init.c: the w24 guest block (ordering verified by pin) ==
+18:                     * Content-Length vs the body byte count. */
+23:                            && memcmp(rb, "HTTP/1.0 ", 9) == 0) {
+29:                            if (memcmp(rb + i, "\r\n\r\n", 4) == 0) {
+36:                                if (memcmp(rb + i, "Content-Length:",
+55:                                && body == (size_t)clen;
+58:                                 "veridian-ldd guest: w24 status=%d "
+72:                                     "veridian-ldd guest: w24 rxd=%s\n", hx);
+78:                    int crc = close(hs);
+81:                             "veridian-ldd guest: w24 close "
+88:         * connections while the timewait state still shows. */
+94:                close(af);
+97:                    mark("veridian-ldd guest: w24 tcpdump begin\n");
+102:        mark("veridian-ldd guest: w24 done\n");
+105:    mark("veridian-ldd guest: w19 netinit park\n");
+111:        pause();
+
+== impl commit scope audit: 567084fe9..8a459f352 -- files touched ==
+.gitignore
+TRACK-U-NATIVE-USERLAND.md
+docs/tracku/W24_HTTP_FETCH.md
+kernel/logs/solo-integration/w24-http-fetch.cmd.txt
+kernel/logs/w24-http-fetch/carrier-release.host-smp1-m768.cmd.txt
+kernel/logs/w24-http-fetch/carrier-release.host-smp1-m768.log
+kernel/logs/w24-http-fetch/stall-tip-567084fe9.log
+kernel/logs/w24-http-fetch/stall-w23tree-f12a298fc.log
+kernel/tests/r01a-host/src/lib.rs
+kernel/tests/r01a-host/src/r_w24_http_fetch.rs
+tools/linux-guest/src/net-init.c
+vmm_smoke/src/linux_leg.rs
+  -- kernel/src + shared + init bytes: --
+  (empty = zero production drift)
