@@ -404,3 +404,5 @@ kernel/logs/w13-virtio-rng/**/target/
 # audit-merge-22 lane: the committed per-merge report under
 # kernel/logs/audit-merge-22/ is the lane's own audit artifact.
 !kernel/logs/audit-merge-22/**
+# rev-w21-console-open lane evidence dir (review artifacts).
+!kernel/logs/rev-w21-console-open/**/*.log

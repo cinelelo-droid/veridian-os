@@ -12029,6 +12029,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w20_net_traffic", /* Re-aim (rev-w20-net-traffic): review pin mod admitted sorted */
         "r_rev_w20_pdptr_shadow", /* Re-aim (rev-w20-pdptr-shadow): review pin mod admitted sorted */
         "r_rev_w20_shell_interact", /* Re-aim (rev-w20-shell-interact): review pin mod admitted sorted */
+        "r_rev_w21_console_open", /* Re-aim (rev-w21-console-open): review pin mod admitted sorted */
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
         "r_s1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_s_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -13049,6 +13050,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w20-shell-interact |", /* Re-aim (w20-shell-interact): this lane's ledger row admitted sorted */
         "| w20-shell-interact-rev |", /* Re-aim (rev-w20-shell-interact): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w21-console-open |",   /* Re-aim (w21-console-open): this lane's ledger row admitted sorted */
+        "| w21-console-open-rev |", /* Re-aim (rev-w21-console-open): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w3-sharedframe-2mib |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         /* Re-aim (w3-sharedframe-2mib): lane ledger row admitted sorted */
         "| w3-sharedframe-dma-bind |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
@@ -19283,3 +19285,19 @@ pub mod r_audit_merge22;
 // Decl at END. /* Re-aim (w21-console-open): this lane's
 // END decl */
 pub mod r_w21_console_open;
+
+// `r_rev_w21_console_open` -- lane rev-w21-console-open: the
+// hostile independent review of feat/w21-console-open (PR #285;
+// reviewed on the fused tree 49fcee820+0e5960baf=2f942e5de).
+// Verdict REVISE -- 0c/0M/3m/3n: THRE class + staged-door gate +
+// irq=0 outcome + byte integrity all re-derived SOUND; findings
+// are the ~596/572 byte accounting, the fabricated "ISA irqs
+// noprobe" mechanism, the transient-RDAI flush-window feed
+// hazard, and label/count/citation nits. Pin file
+// kernel/tests/r01a-host/src/r_rev_w21_console_open.rs; review
+// doc kernel/logs/rev-w21-console-open/REVIEW-W21-CONSOLE-OPEN.md;
+// lane doc docs/tracku/REV_W21_CONSOLE_OPEN.md; sidecar
+// kernel/logs/solo-integration/rev-w21-console-open.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_rev_w21_console_open;
