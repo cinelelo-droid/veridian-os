@@ -12029,6 +12029,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w20_net_traffic", /* Re-aim (rev-w20-net-traffic): review pin mod admitted sorted */
         "r_rev_w20_pdptr_shadow", /* Re-aim (rev-w20-pdptr-shadow): review pin mod admitted sorted */
         "r_rev_w20_shell_interact", /* Re-aim (rev-w20-shell-interact): review pin mod admitted sorted */
+        "r_rev_w21_blk_write", /* Re-aim (rev-w21-blk-write): review pin mod admitted sorted */
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
         "r_s1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_s_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -13049,6 +13050,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w20-shell-interact |", /* Re-aim (w20-shell-interact): this lane's ledger row admitted sorted */
         "| w20-shell-interact-rev |", /* Re-aim (rev-w20-shell-interact): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w21-blk-write |", /* Re-aim (w21-blk-write): this lane's ledger row admitted sorted */
+        "| w21-blk-write-rev |", /* Re-aim (rev-w21-blk-write): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w3-sharedframe-2mib |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         /* Re-aim (w3-sharedframe-2mib): lane ledger row admitted sorted */
         "| w3-sharedframe-dma-bind |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
@@ -19292,3 +19294,32 @@ pub mod r_audit_merge22;
 // successor_admits hatch. /* Re-aim (w21-blk-write):
 // this lane's END decl */
 pub mod r_w21_blk_write;
+
+// `r_rev_w21_blk_write` -- lane rev-w21-blk-write: the
+// hostile independent review of feat/w21-blk-write (PR #287
+// -> wave1/integration; reviewed on the fused tree,
+// impl head 04112d722 unmerged at review time). Verdict
+// SOUND -- 0c/0M/0m/2n: every load-bearing claim re-derives
+// (the O_DIRECT W21BLKWR pwrite is a real indirect chain
+// descs=4 = shell+hdr+data+status; whole-chain direction
+// gates precede any byte move; mem.copy_out ->
+// backend.write per sector; S_OK at tail last byte;
+// used entry before idx; REQ_FLUSH gated on negotiated
+// FLUSH + zero data descs; the read-back is a second REQ_IN
+// off the W11Disk slice -- in-boot bound named, host-file
+// write-back named successor; dsc append-only mirroring
+// net; paired diff exactly +8/-0 impl EXPECTED-RED; impl
+// pins 5/5; abi-freeze + vmm_smoke check PASS; rustfmt +0
+// drift; PR CI 18 fails = account billing block,
+// jobs never ran). Notes: doc :93 roster endpoint cite
+// (:55898 blk=loop3 is last, blk=vda :54874) and the
+// TRACK-U `baseline-preas` typo. Report
+// kernel/logs/rev-w21-blk-write/REVIEW-W21-BLK-WRITE.md;
+// lane doc docs/tracku/REV_W21_BLK_WRITE.md; pin file
+// kernel/tests/r01a-host/src/r_rev_w21_blk_write.rs;
+// sidecar kernel/logs/solo-integration/rev-w21-blk-write.
+// cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w21-blk-write):
+// this lane's END decl */
+pub mod r_rev_w21_blk_write;

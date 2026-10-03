@@ -403,3 +403,5 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/audit-merge-22/**
 # kernel/logs/w21-blk-write/ is the lane evidence.
 !kernel/logs/w21-blk-write/**/*.log
+# kernel/logs/rev-w21-blk-write/ is the lane evidence.
+!kernel/logs/rev-w21-blk-write/**/*.log
