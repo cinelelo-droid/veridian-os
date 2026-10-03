@@ -384,3 +384,5 @@ kernel/logs/w13-virtio-rng/**/target/
 # w20-pdptr-shadow lane evidence dir (probe divergence census +
 # fixed carrier run with the entry-check verdict).
 !kernel/logs/w20-pdptr-shadow/**/*.log
+# rev-w20-pdptr-shadow lane evidence dir (review artifacts).
+!kernel/logs/rev-w20-pdptr-shadow/**/*.log

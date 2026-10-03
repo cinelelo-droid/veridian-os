@@ -12024,6 +12024,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w19_reset_trampoline", /* Re-aim (rev-w19-reset-trampoline): review pin mod admitted sorted */
         "r_rev_w19_net_traffic", /* Re-aim (rev-w19-net-traffic): review pin mod admitted sorted */
         "r_rev_w20_net_traffic", /* Re-aim (rev-w20-net-traffic): review pin mod admitted sorted */
+        "r_rev_w20_pdptr_shadow", /* Re-aim (rev-w20-pdptr-shadow): review pin mod admitted sorted */
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
         "r_s1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_s_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -13020,6 +13021,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w20-net-traffic |", /* Re-aim (w20-net-traffic): this lane's ledger row admitted sorted */
         "| w20-net-traffic-rev |", /* Re-aim (rev-w20-net-traffic): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w20-pdptr-shadow |", /* Re-aim (w20-pdptr-shadow): this lane's ledger row admitted sorted */
+        "| w20-pdptr-shadow-rev |", /* Re-aim (rev-w20-pdptr-shadow): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w18-starve-bound-rev |", /* Re-aim (rev-w18-starve-bound): review ledger row admitted sorted */
         "| w17-userspace-bind-rev |", /* Re-aim (rev-w17-userspace-bind): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w18-syscall-census |", /* Re-aim (w18-syscall-census): this lane's ledger row admitted sorted */
@@ -19126,3 +19128,23 @@ pub mod r_corr_w20_net_traffic;
 // successor_admits hatch. /* (w20-pdptr-shadow):
 // this lane's END decl */
 pub mod r_w20_pdptr_shadow;
+
+// `r_rev_w20_pdptr_shadow` -- lane rev-w20-pdptr-shadow: the
+// hostile independent review of w20-pdptr-shadow. Verdict
+// REVISE -- 0c/0M/1m/2n: the mechanism re-derives in full
+// (SDM 26.3.2.4 predicate + sole-entry-path placement,
+// stale-vs-fresh divergence verbatim at the wedge, the
+// 0x80000021 honest verdict x64 bounded at n=64, the
+// sustained-only streak, the honest EFER-door residual, the
+// PAE-only gate, the three-owned-file scope); charges are
+// narration defects -- the per-boot entry count, the rl=2
+// read-miss-only label, the unstated reqs=0 consequence.
+// Three defect_* pins assert the corrected states and stay
+// expected-red until a corr lane heals the lane files.
+// Review doc kernel/logs/rev-w20-pdptr-shadow/
+// REVIEW-W20-PDPTR-SHADOW.md; lane doc
+// docs/tracku/REV_W20_PDPTR_SHADOW.md; sidecar
+// kernel/logs/solo-integration/rev-w20-pdptr-shadow.cmd.txt.
+// successor_admits hatch. /* (rev-w20-pdptr-shadow):
+// this lane's END decl */
+pub mod r_rev_w20_pdptr_shadow;
