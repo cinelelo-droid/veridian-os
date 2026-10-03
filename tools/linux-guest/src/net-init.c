@@ -1043,8 +1043,7 @@ int main(void)
                                     hx + o, sizeof hx - o,
                                     "%02x", rb[hlen + k]);
                             snprintf(line, sizeof line,
-                                     "veridian-ldd guest: w24 "
-                                     "rxd=%s\n", hx);
+                                     "veridian-ldd guest: w24 rxd=%s\n", hx);
                             mark(line);
                         }
                     }
