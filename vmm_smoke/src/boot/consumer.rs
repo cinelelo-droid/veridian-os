@@ -1114,6 +1114,45 @@ impl Lapic {
         self.tmcct as u32
     }
 
+    #[cfg(feature = "ext-smp-ipi")]
+    pub fn ap() -> Self {
+        let mut lapic = Self::new();
+        lapic.apic_base &= !(1 << 8);
+        lapic.regs[(0x802 - LAPIC_MSR_FIRST) as usize] = 1 << 24;
+        lapic
+    }
+
+    #[cfg(feature = "ext-smp-ipi")]
+    pub fn icr_x2apic_enabled(&self) -> bool {
+        self.x2apic_enabled()
+    }
+
+    #[cfg(feature = "ext-smp-ipi")]
+    pub fn xapic_read(&self, off: u64) -> u64 {
+        match off {
+            0x20 => u64::from(self.local_apic_id()) << 24,
+            0x390 => self.tmcct,
+            0x300 => self.last_icr & 0xffff_efff,
+            0x310 => u64::from(self.icr_hi),
+            0x0..=0x3f0 if off & 15 == 0 => u64::from(self.regs[(off >> 4) as usize]),
+            _ => 0,
+        }
+    }
+
+    #[cfg(feature = "ext-smp-ipi")]
+    pub fn xapic_write(&mut self, off: u64, value: u64) {
+        match off {
+            0x20 | 0x30 | 0x390 => {}
+            0x310 => self.icr_hi = value as u32,
+            0x300 => self.write(
+                LAPIC_ICR,
+                value as u32 as u64 | (u64::from(self.icr_hi) << 32),
+            ),
+            0x0..=0x3f0 if off & 15 == 0 => self.write(0x800 + (off >> 4) as u32, value),
+            _ => {}
+        }
+    }
+
     /// Debug census tuple: (lvtt, svr, tmict, tmcct, pending).
     pub fn state(&self) -> (u32, u32, u64, u64, bool) {
         (
@@ -1132,10 +1171,17 @@ impl Lapic {
     pub fn write(&mut self, msr: u32, value: u64) {
         match msr {
             LAPIC_BASE_MSR => {
+                #[cfg(feature = "ext-smp-ipi")]
+                let id = self.local_apic_id();
                 // Bits 10 (x2APIC en) + 11 (global en) guest-writable;
-                // BSP + base pinned — there is no second CPU.
+                // BSP role and MMIO base remain pinned.
                 self.apic_base = (self.apic_base & !(0b11 << 10))
                     | (value & (0b11 << 10));
+                #[cfg(feature = "ext-smp-ipi")]
+                {
+                    self.regs[(0x802 - LAPIC_MSR_FIRST) as usize] =
+                        if self.x2apic_enabled() { id } else { id << 24 };
+                }
             }
             LAPIC_TSCD_MSR => {
                 self.tsc_deadline = value;

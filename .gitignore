@@ -435,3 +435,5 @@ kernel/logs/w13-virtio-rng/**/target/
 # rev-w21-arp-resolve lane evidence dir (hostile review
 # report + verbatim evidence slices).
 !kernel/logs/rev-w21-arp-resolve/**/*.log
+!kernel/logs/ext-smp-ipi/**/*.log
+!kernel/logs/ext-smp-ipi-audit/**/*.log

@@ -1,0 +1,49 @@
+BASE 113458a0a4d05ca4134d1a14d4ec796e3f2654fa
+HEAD code e5638ebf6d30bdb51af18895c1f4644ece246bca
+Both suites executed from /tmp, serial order, same pinned Rust toolchain.
+BASE: FAILED. 8972 passed; 501 failed; 19 ignored; 0 filtered out.
+HEAD: FAILED. 8970 passed; 514 failed; 19 ignored; 0 filtered out.
+Failure set: 501 retained + 13 new; 0 healed; 11 new tests (8 pass, 3 fail).
+Full logs and sorted failure sets are adjacent. This is NOT a green suite.
+
+Three new fixed-state expected-red pins:
+- r_ext_smp_ipi::tests::defect_smp_warm_init_must_discard_only_target_delivery
+  Honest cold-only decoder refuses warm INIT; target state is not cleared.
+- r_ext_smp_ipi::tests::defect_smp_vmcs_switch_must_preserve_active_nmi_block
+  Source-executed lifecycle graph: 56 nested-NMI edges, shortest BFS = 5.
+- r_ext_smp_ipi::tests::defect_smp_cr_fold_snapshot_must_include_emulated_write
+  Source snapshot-before-CR-emulation; carrier confirms stale AP image.
+
+Eight legacy census / lane-scope pins now red:
+- r_audit_merge23::tests::merge_unions_verified
+  TRACK-U row count 709 != 708. All earlier rows preserved; one new END row.
+- r_rev_w15_blk_mount::tests::zero_production_bytes
+- r_rev_w15_exception_delivery::tests::zero_production_bytes_rederived
+- r_rev_w15_net_bind::tests::zero_production_bytes_rederived
+- r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+- r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+- r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+  These revision-lane pins compare the CURRENT lane's diff with integration
+  and require zero (or their own allowlist of) production paths. The opt-in
+  implementation legitimately edits vmm_smoke/src and the carrier runner.
+  No kernel/src, shared, libveridian or init production bytes changed.
+- r_rev_w16_unsafe_docs::tests::bookkeeping
+  Its prior-lane diff scope rejects any docs/tracku successor; first named
+  failure is docs/tracku/EXT_SMP_IPI.md. No reviewed-lane source was edited.
+
+Two legacy textual reset-gate readers now red:
+- r_deep_interrupt_audit::tests::defect_da6_reset_discards_prior_epoch_delivery_state
+  Its first-positive-if predicate sees the feature-only AP reboot refusal
+  instead of the later existing single-CPU reset-commit block. Its
+  RESET_PRESERVES_DELIVERY assertion fails BEFORE the old epoch scenario.
+  This is not evidence that SYS_VM_RESET regressed. Pin body unchanged.
+- r_w19_vm_reset_op::tests::leg_commit_is_op_gated
+  function(leg, "if w17r_pending {") selects that same new refusal block,
+  which deliberately stops before VM-wide reset and contains no reset op.
+  Default-feature commit block is unchanged; the two-CPU feature refuses
+  reboot until the VMCS/reset semantics decision is made. Pin unchanged.
+The new source-extracted reset graph executes reset_delivery_epoch and
+checks cleared-state non-delivery; the lock projection checks active-run
+refusal and unobservable partial writes. Backend lifecycle is separately
+refuted. These ten legacy failures are classified here, not suppressed or
+silently declared green; no old defect pin was changed.

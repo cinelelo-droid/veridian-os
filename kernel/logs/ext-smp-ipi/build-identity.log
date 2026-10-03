@@ -1,0 +1,32 @@
+
+Elf file type is EXEC (Executable file)
+Entry point 0x42e5c4
+There are 3 program headers, starting at offset 64
+
+Program Headers:
+  Type           Offset   VirtAddr           PhysAddr           FileSiz  MemSiz   Flg Align
+  LOAD           0x001000 0x0000000000400000 0x0000000000400000 0x04e000 0x04e000 R E 0x1000
+  LOAD           0x04f000 0x000000000044e000 0x000000000044e000 0x00a388 0x00a388 R   0x1000
+  LOAD           0x05a000 0x0000000000459000 0x0000000000459000 0x006230 0x006230 RW  0x1000
+
+ Section to Segment mapping:
+  Segment Sections...
+   00     .text 
+   01     .echo_srv.text .registry_srv.text .shmem_srv.text .console_srv.text .shell.text .rodata 
+   02     .data .got 
+e8733fbe012a45d7f345c3216d26508fb2e0fd65de67c66fc3d9a06f93ddcc92  /home/ubuntu/.devin-files/ext-smp-final2/target/x86_64-unknown-none/release/vmm_smoke
+41e78892a5c6115323f985c22898235debb975f1f0159bfb03d88b93349583ca  /home/ubuntu/.devin-files/ext-smp-final2.log
+e4470aad5142cc95002e3008d9788255e99974840f3ec7ce5b6581a4fc56cf8e  kernel/logs/ext-smp-ipi/carrier.log
+3e31f919a7e80da51c938ee48a7d5b24faac4114778c416fe266ea445356612e  vmm_smoke/Cargo.toml
+1132e2e1d9ce6c22e5165bef9aacaa95f8667edf98c32582d1e421e5fc2d58d8  vmm_smoke/src/boot/mod.rs
+a50c112818fd6ba8d999d1fccff95c94de2ff4d903fdd97cf71f90fadf8f5fbe  vmm_smoke/src/boot/consumer.rs
+8e27d73ca52376c411a60eb406d0a5eff66a4d2ea7e37d4002408f4265923b1d  vmm_smoke/src/boot/smp.rs
+514b8a4340f46fc8dbcdb86a18c12637f5a51a1067fcdc3036b02eea1ea944f9  vmm_smoke/src/linux_leg.rs
+37e7f4700dcbe5aa69d9adffbc73751958e19ae5d8ef610df8d631b297ef355e  vmm_smoke/src/linux_leg/smp_entry.rs
+8105f79d988a8ac7485a310a4a525fe0ed3f9a137dc09331bebafdb87c27285a  tools/run-w3-linux-guest-r2.sh
+2026-10-03 11:57:33.095418131 +0000 vmm_smoke/src/linux_leg.rs
+2026-10-03 11:48:21.707178798 +0000 vmm_smoke/src/linux_leg/smp_entry.rs
+2026-10-03 11:57:55.271384247 +0000 /home/ubuntu/.devin-files/ext-smp-final2/target/x86_64-unknown-none/release/vmm_smoke
+PT_LOAD_PAGES=96 STACK=16 DDENV=1 DEMAND=113 BAND=3888..4002 CAPACITY=114
+43ffda0362f1dc3e108ca660d3345a60e3ccc7a9773f3d74d1437d52fe23e7bf  target/ext-smp-ipi-host/transitions.rs
+50dda67edf3eb1e95b92fa162c49a54dd065024666d00456e58dc7dd87cebf99  kernel/logs/ext-smp-ipi-audit/generated-transitions.rs.txt

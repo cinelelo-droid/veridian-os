@@ -235,6 +235,11 @@ build_disk() {
 # probes the live vendor backend under `-accel kvm`.
 build_guest_carrier_disk() {
     local features="$1"
+    local vmm_args=()
+    if [[ -n "${VMM_SMOKE_FEATURES:-}" ]]; then
+        vmm_args=(--features "$VMM_SMOKE_FEATURES")
+        log "[BUILD] VMM_SMOKE_FEATURES=$VMM_SMOKE_FEATURES"
+    fi
     local cargo_target="${CARGO_TARGET_DIR:-$project_root/target}"
     local guest_dir="$project_root/target/linux-guest"
 
@@ -263,7 +268,7 @@ build_guest_carrier_disk() {
 
     log "[BUILD] Building vmm_smoke (${build_mode})"
     with_rustflags "-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker" \
-        cargo build -p vmm_smoke --target x86_64-unknown-none "${release_args[@]}"
+        cargo build -p vmm_smoke --target x86_64-unknown-none "${release_args[@]}" "${vmm_args[@]}"
 
     local target_dir="$cargo_target/x86_64-unknown-none/${build_mode}"
     local uefi_dir="$cargo_target/x86_64-unknown-uefi/${build_mode}"

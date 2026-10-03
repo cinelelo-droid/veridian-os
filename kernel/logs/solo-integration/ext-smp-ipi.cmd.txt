@@ -1,0 +1,109 @@
+LANE ext-smp-ipi
+TIMESTAMP 2026-10-03T12:05:16Z (PR delivery; paired suites finalized after)
+RUNNER Devin / Linux VMX-KVM carrier / host CPU 0, guest CPUs 0/1
+BASE origin/wave1/integration @ 90844a1dec8c5e73aabad60e89c6f6f1545ae3b2
+INTEGRATED_BASE 113458a0a4d05ca4134d1a14d4ec796e3f2654fa (audit-merge-23)
+BRANCH feat/ext-smp-ipi
+COMMITS a2d410494d9027add16bf561faeccebf4ca214e7 (implementation/proof)
+        e5638ebf6d30bdb51af18895c1f4644ece246bca (bookkeeping union)
+        ext-smp-ipi: finalize paired gates and evidence (follow-up)
+SCOPE opt-in vmm_smoke startup/MMIO/topology; runner feature plumbing;
+      new source-extracted host pins + executable graph; evidence/docs;
+      one END TRACK-U row + sorted MODS/ROWS admits + END module.
+NEVER_TOUCHED kernel/src; shared; libveridian; init; existing defect pins;
+              ABI frozen record; docs/ring0; prior lane logs/pins.
+
+REPRODUCTION
+  VMM_SMOKE_FEATURES=ext-smp-ipi bash tools/run-w3-linux-guest-r2.sh
+    --linux-guest-carrier --cpu host --smp 1 --memory 768 --release
+    --timeout 600 --run-root /home/ubuntu/.devin-files/ext-smp-final2
+    --log /home/ubuntu/.devin-files/ext-smp-final2.log
+  This is host SMP 1; ACPI/CPUID expose two GUEST CPUs. The feature leaves
+  the LAPIC GPA unmapped so every low ICR write, including duplicate SIPI,
+  reaches the MMIO service. The old last-value page-poll path is disabled.
+
+FORMAL REPRODUCTION (neutral cwd /tmp)
+  RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo> cargo test
+    --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib
+    r_ext_smp_ipi -- --nocapture
+  Reuses deep-audit PRELUDE, extracts live production doors/reset/consume/
+  BOTH relatches, compiles with kernel/logs/ext-smp-ipi-audit/two-vcpu.rs.
+  own-pins.log records the source graphs, carrier/bookkeeping checks and
+  three expected-red fixed-state pins; green graphs recheck exact counts.
+
+GATES EXECUTED
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+    PASS rc=0: kernel/logs/ext-smp-ipi/kernel-check.log
+  cargo check -p veridian-kernel -p veridian-shared -p init -p libveridian
+    -p vmm_smoke -p vfs_server -p assistant -p userland_rt -p console
+    -p shell -p tmpfs --features
+    r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm,hypervisor-vmx
+    PASS rc=0: workspace-check.log
+  cargo check -p vmm_smoke --target x86_64-unknown-none
+    PASS rc=0: vmm-check.log
+  cargo check -p vmm_smoke --target x86_64-unknown-none --features ext-smp-ipi
+    PASS rc=0: feature-check.log
+  python3 tools/manifest.py check
+    PASS rc=0: manifest.log
+  bash tools/check-abi-freeze.sh
+    PASS rc=0: abi-freeze.log
+  cargo clippy -p vmm_smoke --target x86_64-unknown-none --features ext-smp-ipi
+    FAILED rc=101 in shared/src/sched_gate.rs:21, redundant_comparisons.
+    Paired base also fails at the same shared expression; base-clippy.log.
+    Clippy never reaches vmm_smoke; no lint suppression or shared edit.
+  rustfmt +nightly-2026-09-02 --edition 2021 --check <four new Rust files>
+    PASS rc=0: rustfmt-own.log. Existing touched Rust files checked too;
+    their pre-existing formatting drift is paired against the base.
+    legacy-rustfmt-delta.log compares only +/- formatter action lines.
+    No workspace-wide format and no unrelated formatting edits.
+  Full host suite (both base and HEAD, neutral cwd /tmp):
+    RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<tree> cargo test
+      --manifest-path <tree>/kernel/tests/r01a-host/Cargo.toml --lib
+      -- --test-threads=1
+    Serial ordering added for deterministic paired failure attribution.
+    BASE: test result: FAILED. 8972 passed; 501 failed; 19 ignored;
+      0 measured; 0 filtered out; finished in 125.50s
+    HEAD: test result: FAILED. 8970 passed; 514 failed; 19 ignored;
+      0 measured; 0 filtered out; finished in 128.34s
+    Own subset: test result: FAILED. 8 passed; 3 failed; 0 ignored;
+      0 measured; 9492 filtered out; finished in 1.46s
+    Failure sets: 501 retained, 13 new, 0 healed. Three new fixed-state
+    defects + ten legacy census/lane-scope/textual-gate readers; each
+    attributed in ext-smp-ipi-audit/paired/attribution.txt. NOT green.
+  Final carrier runner rc=0, marker_misses=0, terminal_marker=observed.
+    Raw sha256 41e78892a5c6115323f985c22898235debb975f1f0159bfb03d88b93349583ca
+    ASCII sha256 e4470aad5142cc95002e3008d9788255e99974840f3ec7ce5b6581a4fc56cf8e
+    PT_LOAD=96 + stack=16 + DDENV=1 = 113 pages; existing band capacity 114.
+  Remote CI jobs did not start; annotations on HEAD and base cite failed
+    account payments/spending limit. No source change or suppression
+    selected for this infrastructure gate. ci-annotations.log records it.
+
+EXPECTED-RED (new fixed-state pins, not should_panic)
+  defect_smp_warm_init_must_discard_only_target_delivery
+    Refused active-target INIT contract. No illegal delivery after refusal.
+    VM-wide reset cannot stand in for AP-only INIT; frozen-ABI [DECISAO].
+  defect_smp_vmcs_switch_must_preserve_active_nmi_block
+    182-state lifecycle graph / 746 transitions; 56 nested-NMI edges;
+    shortest witness has five transitions. Kernel delivery [DECISAO].
+  defect_smp_cr_fold_snapshot_must_include_emulated_write
+    Source-order witness: parked sregs snapshot precedes CR emulation;
+    sibling switch re-author restores pre-write CR0/EFER. No kernel patch.
+
+DELIVERABLES
+  kernel/logs/ext-smp-ipi/: carrier, driver, ELF/stage/source hashes, gates
+  kernel/logs/ext-smp-ipi-audit/: executable graph, generated source,
+    formal stdout, paired full-suite logs/failure sets and attribution
+  kernel/tests/r01a-host/src/r_ext_smp_ipi.rs: source graph/pins/census
+  docs/tracku/EXT_SMP_IPI.md: bounded proof, findings and decision choices
+  TRACK-U-NATIVE-USERLAND.md: one END row
+  kernel/tests/r01a-host/src/lib.rs: sorted MODS/ROWS + END admission
+  .gitignore: two evidence-log negations
+
+EVIDENCE POLICY
+  US-ASCII evidence: CRLF normalized; non-ASCII/control bytes escaped as
+  literal \xHH. ASCII serial markers, values and ordering are unchanged.
+  Raw and normalized carrier hashes are recorded separately. Canonical
+  logs are actual command output; model stdout is never carrier evidence.
+  Proof scope: CPU symmetry, two-vector product, finite-age quotient,
+  separate reflection/capacity boundary sweeps and lock projection. No
+  unbounded/product or runtime-NMI proof and no AP userspace claim.
