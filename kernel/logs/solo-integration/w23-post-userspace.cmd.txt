@@ -1,0 +1,113 @@
+TIMESTAMP: 2026-10-03 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-w23-post-userspace
+           (lane head branched off origin/wave1/integration tip
+           fb74ae0a5)
+BASE:      wave1/integration
+BRANCH:    feat/w23-post-userspace (lane w23-post-userspace)
+COMMITS:   (see git log feat/w23-post-userspace)
+PR:        base wave1/integration
+VERDICT:   PASS -- the `w15 post-userspace bound: 8192 kernel exits`
+           that killed the second boot is a stale per-boot latch,
+           root-caused and closed vmm_smoke-side. Exit-class
+           decomposition of the 8192 (committed carrier log
+           kernel/logs/w23-second-pass/carrier-release.host-smp1-m768.log):
+           945 boot-1 restart tail + 7266 boot-2 bring-up (guest-t
+           0 -> 7.197s) = I/O 4242 (earlycon UART 2353, PCI mech-1
+           1670, RTC 72, virtio 37), WRMSR-0x6e0 1393 + HLT 1266
+           (`pv_native_safe_halt+0xe`, LAPIC deadline churn),
+           EPT 236, CPUID 103, RDMSR 24, exc 2 -- healthy boot
+           progression, no wedge class. ROOT CAUSE: the w17r commit
+           block re-arms every sibling bound latch but not the
+           frontier census -- `w15_first_user_rip` stayed at
+           boot-1's crossing (0x40216f), so boot-2's 7266 bring-up
+           kernel exits counted as post-userspace churn and the
+           bound fired at 945+7266=8211 >= 8192. Boot-2 never
+           crossed ring-3: one crossing print total, zero `w18 new`
+           sightings post-commit, stage=console, parked pid1 is
+           `swapper` inside `virtblk_probe -> read_lba ->
+           io_schedule`; the second-pass doc's "parked nr=169
+           sys_reboot frame" is boot-1 residue (in-flight -ENOSYS
+           entry stamp, hits=384 all pre-commit). FIX: re-arm the
+           frontier census at commit -- w15_first_user_rip=MAX,
+           w15_first_user_exit=0, w15_last_user_rip=0,
+           w15_post_streak=0, w15_exc_dumped/lines=0, plus the w18
+           slot/nr census table (same stale-frame class: keyed on
+           ended-boot stack tops). AFTER (two runs, identical
+           shape): the carrier cannot reach the w17r door at tip --
+           a pre-existing serial-feed / blk-pacing stall freezes the
+           w20 script at 28/52 (the w14 `dd` pipeline parks in
+           io_schedule on the degraded virtblk path -- chains=2 svc
+           vs 8, `w11 svc ... bytes=16384` landing ~300 lines from
+           teardown, pid=55 comm=dd st=0x102), the reboot driver
+           never queues (w17r script=0/90), and init powers off at
+           exits=17250/17252. The 8192 bound never fires (0 hits);
+           the close is verified by the committed-log decomposition
+           and the mechanism pins, with the stall named as the
+           lane's residual bound verbatim in the doc + the
+           AFTER-signature pin. The same completion-wedge family
+           parks boot-2's pid1 in the BEFORE log (guest-t 7.197):
+           `w11 svc type=0 sector=0x0` svc'd once, vec-0x21 MSI
+           raised 3x and delivered (msi_delivered 14->17), yet the
+           read_lba waiter never resubmits -- left for a follow-on
+           lane.
+CARRIER:   qemu-system-x86_64 -accel kvm -cpu host -m 768M -smp 1
+           -serial stdio -no-reboot -no-shutdown
+           -drive format=raw,file=fat:rw:$HOME/.devin-files/w23pu2/esp
+           -drive if=pflash,format=raw,readonly=on,
+           file=/usr/share/OVMF/OVMF_CODE_4M.fd
+           -drive if=pflash,format=raw,file=$HOME/.devin-files/
+           w23pu2/ovmf/OVMF_VARS-w3lgr2.fd -display none
+           (timeout 3600; log:
+           kernel/logs/w23-post-userspace/carrier-release.
+           host-smp1-m768.log)
+
+SCOPE (root-cause + close + census lane)
+
+  * vmm_smoke/src/linux_leg.rs -- the fix: inside the w17r commit
+    arm (the reset block that already re-arms w15_kernel_seen /
+    prev_kernel / kernel_hi / loop_* / halt_streak / extint_* /
+    tick_credit / warn_exits / starve_* / the script offsets),
+    re-arm the frontier census and the w18 frame table so the
+    bound measures the fresh boot's own post-userspace churn and
+    the `w15 userspace` crossing print re-fires per boot.
+  * kernel/logs/w23-post-userspace/ -- canonical carrier log.
+  * docs/tracku/W23_POST_USERSPACE.md -- lane doc (decomposition
+    table, stale-latch chain, close shape, residual bound).
+  * kernel/tests/r01a-host/src/r_w23_post_userspace.rs -- host
+    pins (5 tests); lib.rs x3 (sorted MODS/ROWS + END decl);
+    TRACK-U END row; .gitignore negation; this sidecar.
+
+GATES
+
+  * own pins: 5/5 green (mechanism_frontier_census_rearm,
+    carrier_log_before_stale_latch, carrier_log_after_close_signature,
+    docs_hold_root_cause, lane_bookkeeping).
+  * cargo check -p vmm_smoke --target x86_64-unknown-none: clean.
+  * bash tools/check-abi-freeze.sh: PASS (73 manifest-touching
+    transitions amendment-covered; frozen surface identical to
+    committed manifest; one pre-existing amendment-citation FAIL
+    line on 240cc1078e09 -- unchanged, listed not chased).
+  * rustfmt +nightly-2026-09-02 --edition 2021 --config
+    skip_children=true on own files: clean (lib.rs untouched).
+  * serial suite paired FAILED-name comm diff (base worktree
+    fb74ae0a5 @ /tmp/w23pu-base vs committed head): base 557,
+    head 563 -- NEW IN HEAD = the sanctioned head-relative
+    self-purity class only, identical to the drift named on
+    corr-w22-second-boot-bound's pairing:
+      r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+      r_rev_w16_unsafe_docs::tests::bookkeeping
+      r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+      r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+      r_rev_w21_console_open::tests::zero_unowned_production_bytes
+      r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+      (each frozen sibling lane's pin asserts merge-base..HEAD
+      carries zero production / docs-tracku bytes for ITS lane;
+      they panic on this lane's mandated machinery --
+      `production byte touched: vmm_smoke/src/linux_leg.rs` x5 +
+      `reviewed-lane byte touched: docs/tracku/W23_POST_USERSPACE.md`
+      -- exactly the fix and the lane doc this lane is charged
+      to land. Integrator-owned, classified not chased. A
+      pre-commit working-tree run additionally red'd 8
+      review_bookkeeping pins on the same mandated machinery;
+      they clear once the delta is committed.)
+    FIXED IN HEAD: none. Everything else identical base/head.

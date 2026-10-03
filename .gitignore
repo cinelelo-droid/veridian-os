@@ -510,3 +510,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # review's re-derived needle slices + source audit +
 # suite-diff).
 !kernel/logs/rev-w23-tcp-handshake/**/*.log
+
+# w23-post-userspace lane evidence dir (the committed carrier
+# log records the re-armed run: boot-2's own userspace crossing,
+# the gen=2 commit, and the shutdown-at-cap terminal census).
+!kernel/logs/w23-post-userspace/**/*.log
