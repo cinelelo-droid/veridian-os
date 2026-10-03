@@ -12041,6 +12041,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w21_blk_write", /* Re-aim (rev-w21-blk-write): review pin mod admitted sorted */
         "r_rev_w21_console_open", /* Re-aim (rev-w21-console-open): review pin mod admitted sorted */
         "r_rev_w21_efer_door", /* Re-aim (rev-w21-efer-door): review pin mod admitted sorted */
+        "r_rev_w22_blk_persist", /* Re-aim (rev-w22-blk-persist): review pin mod admitted sorted */
         "r_rev_w22_second_boot_bound", /* Re-aim (rev-w22-second-boot-bound): review pin mod admitted sorted */
         "r_rev_w22_virtio_console", /* Re-aim (rev-w22-virtio-console): review pin mod admitted sorted */
 
@@ -13089,6 +13090,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w21-console-open |",   /* Re-aim (w21-console-open): this lane's ledger row admitted sorted */
         "| w21-console-open-rev |", /* Re-aim (rev-w21-console-open): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w22-blk-persist |", /* Re-aim (w22-blk-persist): this lane's ledger row admitted sorted */
+        "| w22-blk-persist-rev |", /* Re-aim (rev-w22-blk-persist): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w22-second-boot-bound |", /* Re-aim (w22-second-boot-bound): this lane's ledger row admitted sorted */
 
         "| w22-second-boot-bound-rev |", /* Re-aim (rev-w22-second-boot-bound): review ledger row admitted sorted (pair-adjacent to the impl row) */
@@ -19689,6 +19691,29 @@ pub mod r_rev_w22_second_boot_bound;
 // successor_admits hatch. /* Re-aim (rev-w22-virtio-console):
 // this lane's END decl */
 pub mod r_rev_w22_virtio_console;
+
+// `r_rev_w22_blk_persist` -- lane rev-w22-blk-persist: the
+// hostile independent review of w22-blk-persist (merged at
+// wave1/integration tip ac2f5f631). Verdict REVISE --
+// 0c/0M/2m/4n: the host-image backing + cross-reset
+// persistence mechanism re-derives SOUND (newc member ->
+// W11_DISK_VA private frames, cfg 2048 + image serial,
+// commit spares the disk frames, boot-2 reaches
+// stage=console, nine wb sectors applied host-side at
+// persist=1) and the PARTIAL naming is honest in the doc/
+// sidecar/PR; charged minors are the TRACK-U row + END decl
+// presenting the bound (w22 b2 in=0; persist=1 never
+// printed) as achieved, and the "zero in boot 1" irq-storm
+// premise falsified by the committed log's own 8 pre-commit
+// hits. Review doc
+// kernel/logs/rev-w22-blk-persist/REVIEW-W22-BLK-PERSIST.md;
+// pin file kernel/tests/r01a-host/src/r_rev_w22_blk_persist.rs;
+// lane doc docs/tracku/REV_W22_BLK_PERSIST.md; sidecar
+// kernel/logs/solo-integration/rev-w22-blk-persist.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w22-blk-persist):
+// this lane's END decl */
+pub mod r_rev_w22_blk_persist;
 
 // ext-vcpu-init: source-extracted target transaction and composed products.
 pub mod r_ext_vcpu_init;
