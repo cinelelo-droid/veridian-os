@@ -31,8 +31,10 @@
 //!     poll, bounded 30s) to 10.0.2.2:7, send()s
 //!     "veridian w23 tcp data\n", recv()s the staged reply
 //!     (payload printed verbatim hex), shutdown(SHUT_WR) sends
-//!     the guest FIN, recv()==0 observes the peer's FIN, and
-//!     close() emits the final ACK.
+//!     the guest FIN, recv()==0 observes the peer's FIN; the
+//!     guest TCP stack emits the final ACK itself on FIN|ACK
+//!     receipt (the TIME_WAIT transition) -- `close()` emits
+//!     no segment.
 //!   * CENSUS: the `w15net done:` line carries the peer ledger
 //!     -- `tsy` SYNs seen / `sya` SYN-ACKs staged / `tes`
 //!     handshakes completed / `tdt` data segments seen / `tka`

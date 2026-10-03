@@ -250,3 +250,30 @@ endpoint-blind arms as a bound.
 Reviewer: Devin (lane rev/w23-tcp-handshake). Basis:
 independent re-derivation only; zero production bytes authored;
 zero edits to impl pins.
+
+## Corrective addendum (corr-w23-tcp-handshake)
+
+All three findings are addressed on `corr/w23-tcp-handshake`
+(branched off the `wave1/integration` tip carrying this
+review's merge, `61851b2f5`). Finding text above is unchanged;
+each row names where the correction landed. All three closures
+are doc/record-side on the impl lane's own surfaces (impl doc,
+impl pin header comment, impl sidecar, impl TRACK-U row) plus
+one integrator-owned census-admit restore in
+`kernel/tests/r01a-host/src/lib.rs`. No corrective carrier
+re-run is owed: every fix is narration/record or census-string
+hygiene, and the committed canonical carrier stays the runtime
+evidence under the frozen pins.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-1 | CLOSED | The session's final ACK is the guest TCP stack's automatic ACK of the peer's FIN on FIN|ACK receipt -- the TIME_WAIT transition (`/proc/net/tcp` row `0F02000A:E05A ... 06` at :274035), not a segment `close()` emits; `w23 tcp closed` (:262892) lands BEFORE the drained post-shutdown marks (`shutw` :263910 / `eof` :264912 / `close` :265771) because guest prints trickle byte-wise through COM1 VM-exits. Corrected on all four surfaces: `docs/tracku/W23_TCP_HANDSHAKE.md` (the session narrative names the stack-level emission and the drained-marks ordering), the impl TRACK-U row's close chain, `kernel/logs/solo-integration/w23-tcp-handshake.cmd.txt`'s EVIDENCE chain (re-chained to the logged order), and the `r_w23_tcp_handshake.rs` header comment. Re-derived live in `corr_rev1_final_ack_is_stack_emission` (log positions re-parsed, surfaces re-checked). |
+| F-2 | CLOSED | `"r_audit_merge24"` and `"| audit-merge-24 |"` are restored in `kernel/tests/r01a-host/src/lib.rs` verbatim from the canonical `c5101edab` state, in their sorted positions (MODS between `r_audit_merge23` and `r_audit_pmint`; ROWS between `| audit-merge-23 |` and `| audit-mm-1 |`) -- healing the `305b65309` rebuild loss the review surfaced and returning `r_audit_merge24::lane_bookkeeping` (decl + admits + the 3-marker `Re-aim (audit-merge-24)` census) to green. Re-derived in `corr_rev2_audit_merge24_census_restored`. |
+| F-3 | CLOSED | `docs/tracku/W23_TCP_HANDSHAKE.md` now names both endpoint-blind arms at their own bullets and in the named-bound sentence: ANY served-port SYN while `tcp_st <= 1` re-learns the tracked endpoint (`tcp_lport`/`tcp_gip` overwrite unconditionally -- a foreign SYN hijacks the session), and the RST arm fires before the endpoint match, so a served-port RST from any endpoint resets the session. Re-derived in `corr_rev3_endpoint_blind_arms_named` (the unconditional re-learn and the arm ordering re-parsed from `vmm_smoke/src/linux_leg.rs`). |
+
+Defect pins: `defect_m_w23tcp_rev1_close_final_ack_attribution`,
+`defect_m_w23tcp_rev2_audit_merge24_census_admits`, and
+`defect_n_w23tcp_rev3_endpoint_blind_arms_unnamed` assert the
+corrected states and flip green on this branch with zero edits
+to this file's findings and zero edits to
+`kernel/tests/r01a-host/src/r_rev_w23_tcp_handshake.rs`.

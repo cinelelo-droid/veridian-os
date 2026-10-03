@@ -18,8 +18,12 @@ completes the three-way handshake and `connect()` returns -> real
 data both ways (`send()` drains a TX segment to the wire; the
 wire pushes a staged reply segment `recv()` returns) -> the
 orderly close (`shutdown(SHUT_WR)` egresses the guest FIN; the
-wire answers FIN|ACK; the peer's FIN surfaces as `recv()==0`;
-`close()` emits the final ACK) -> teardown clean.
+wire answers FIN|ACK; on FIN|ACK receipt the guest's own TCP
+stack emits the final ACK itself -- the TIME_WAIT transition,
+not a `close()` segment -- so `w23 tcp closed` lands BEFORE
+the drained `shutw`/`eof`/`close` marks, guest prints
+trickling byte-wise through COM1 VM-exits; the peer's FIN
+also surfaces as `recv()==0`) -> teardown clean.
 
 ## Mechanism
 
@@ -40,7 +44,10 @@ Wire side (test-domain, `vmm_smoke` -- zero kernel/src bytes):
     SYN-ACK staged: seq = the wire's own ISN `0x7723_0000`,
     ack = guest seq+1, window 29200, MSS 1460 option, IPv4+TCP
     checksums recomputed. A retransmitted SYN re-stages the
-    SYN-ACK (idempotent in syn_rcvd).
+    SYN-ACK (idempotent in syn_rcvd). Endpoint-blind: ANY
+    served-port SYN while `tcp_st <= 1` re-learns the tracked
+    endpoint (`tcp_lport`/`tcp_gip` overwrite unconditionally),
+    so a foreign SYN in syn_rcvd hijacks the session.
   - **completing ACK** (state syn_rcvd, seq == `tcp_gnxt`,
     ack == `tcp_wnxt`) -> established. `w23 tcp estab` marks it.
   - **data segment** (established, plen > 0) -> an ACK of the
@@ -55,12 +62,17 @@ Wire side (test-domain, `vmm_smoke` -- zero kernel/src bytes):
   - **dup segments** (seq below the live edge) -> the edge is
     re-ACKed (or the FIN|ACK re-offered in last_ack) -- the
     peer's honest retransmit answer, counted `tdp`.
-  - **RST** from the guest -> back to listen, counted `trs`.
+  - **RST** -> back to listen, counted `trs`. Endpoint-blind:
+    the arm fires before the endpoint match, so a served-port
+    RST from any endpoint resets the session.
   - **unexpected** segments (out-of-order beyond the live edge,
     stray SYN in established, unknown endpoint on the served
     port) -> counted `tux`, never answered. In-order delivery
     is the lane's named bound: no reassembly, no retransmission
     of the wire's own segments beyond the named re-offers.
+    The two endpoint-blind arms above are the peer's fidelity
+    simplification -- defensible inside the one-tracked-
+    connection bound, now named.
 - The `w15net done:` census carries the peer ledger verbatim:
   `tsy`/`sya`/`tes`/`tdt`/`tka`/`trp`/`tfi`/`tfa`/`tcl`/`tux`/
   `trs`/`tcb`/`tdp` -- a clean session reads tsy>=1 sya=tsy

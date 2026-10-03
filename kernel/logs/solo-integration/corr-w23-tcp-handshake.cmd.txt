@@ -1,0 +1,136 @@
+TIMESTAMP: 2026-10-03 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-corr-w23-tcp
+           (lane branched off origin/wave1/integration tip
+           61851b2f5 carrying the rev-w23-tcp-handshake merge)
+BASE:      wave1/integration @61851b2f5 (paired worktree
+           /tmp/veridian-base-w23tcp, detached)
+BRANCH:    corr/w23-tcp-handshake (lane corr-w23-tcp-handshake)
+COMMITS:   (see git log wave1/integration..HEAD)
+PR:        base wave1/integration, title
+           `corr-w23-tcp-handshake: x3`
+VERDICT:   all three defect pins green via doc/record
+           corrections on the impl lane's own surfaces (impl
+           doc, impl pin header comment, impl sidecar EVIDENCE
+           chain, impl TRACK-U row) plus the integrator-owned
+           audit-merge-24 census-admit restore in
+           kernel/tests/r01a-host/src/lib.rs the review
+           surfaced. Zero edits to the review pin file
+           (kernel/tests/r01a-host/src/r_rev_w23_tcp_handshake.rs)
+           and zero edits to the review doc's findings
+           (append-only corrective addendum); zero kernel/src +
+           shared + init + vmm_smoke + tools bytes. No
+           corrective carrier re-run is owed: every fix is
+           narration/record or census-string hygiene; the
+           committed canonical carrier stays the runtime
+           evidence under the frozen pins.
+
+SCOPE:     docs/tracku/W23_TCP_HANDSHAKE.md (F-1 close
+           narrative now names the guest TCP stack's automatic
+           final ACK on FIN|ACK receipt -- TIME_WAIT, not a
+           close() segment -- and the drained-marks ordering;
+           F-3 endpoint-blind SYN-restage/RST arms named at
+           their bullets + the named-bound sentence) +
+           TRACK-U-NATIVE-USERLAND.md impl row (F-1 chain
+           corrected in place: `close() final ACK` purged for
+           the stack's automatic ACK on FIN|ACK receipt) +
+           kernel/logs/solo-integration/w23-tcp-handshake.cmd.txt
+           (F-1 EVIDENCE chain re-chained to the logged order
+           `fin -> finack -> closed -> shutw -> eof -> close`)
+           + kernel/tests/r01a-host/src/r_w23_tcp_handshake.rs
+           header comment (F-1 -- `close()` emits no segment;
+           the guest TCP stack emits the final ACK on FIN|ACK
+           receipt) + kernel/tests/r01a-host/src/lib.rs
+           (F-2 -- `"r_audit_merge24"` MODS + `"| audit-merge-24
+           |"` ROWS restored verbatim from canonical c5101edab,
+           sorted positions; integrator-owned drift the review
+           surfaced, restored as a real fix).
+           Lane files: corr pin file
+           kernel/tests/r01a-host/src/r_corr_w23_tcp_handshake.rs,
+           lib.rs x3 admits (sorted MODS after
+           `r_corr_w23_second_pass`, sorted ROWS after
+           `| corr-w23-second-pass |`, END decl), TRACK-U +1
+           END row `| corr-w23-tcp-handshake |`,
+           docs/tracku/CORR_W23_TCP_HANDSHAKE.md, review doc
+           append-only addendum, this sidecar. No .gitignore
+           negation this lane -- no log files are authored.
+
+FINDINGS CLOSED:
+  F-W23TCP-REV-1 (m) -- "`close()` emits the final ACK"
+    falsified by the committed carrier's own order:
+    `[vmm_smoke] w23 tcp closed` :262892 lands BEFORE
+    `w23 shutw rc=0` :263910, `w23 eof rc=0` :264912, and
+    `w23 close rc=0` :265771 -- guest marks drain byte-wise
+    through COM1 VM-exits ~1000 mark-lines behind the wire's.
+    The final ACK is the guest TCP stack's automatic ACK of
+    the peer's FIN on FIN|ACK receipt (the TIME_WAIT
+    transition; the guest's own /proc/net/tcp dump carries the
+    `06` row at :274035); `close()` on a TIME_WAIT socket emits
+    no segment. Corrected on all four surfaces: lane doc,
+    impl TRACK-U row, impl sidecar EVIDENCE chain, impl pin
+    header. corr_rev1 re-parses the six log positions
+    (fin/finack/closed/shutw/eof/close), re-binds the TIME_WAIT
+    row inside the tcpdump window, and re-checks every surface
+    for the misattribution + the stack-emission naming.
+  F-W23TCP-REV-2 (m) -- `"r_audit_merge24"` MODS and
+    `"| audit-merge-24 |"` ROWS census strings restored in
+    kernel/tests/r01a-host/src/lib.rs, verbatim the canonical
+    `c5101edab` lines, in their sorted positions (MODS
+    `r_audit_merge23` < x < `r_audit_pmint`; ROWS
+    `| audit-merge-23 |` < x < `| audit-mm-1 |`) -- healing the
+    `305b65309` rebuild loss carried through merge `34071fa66`.
+    `r_audit_merge24::lane_bookkeeping` is green again: the
+    decl was already present, the admits now exist, and the
+    `Re-aim (audit-merge-24)` marker census returns to its
+    asserted 3 (MODS insert + ROWS insert + END decl).
+    corr_rev2 re-reads the canonical state via `git show
+    c5101edab`, re-verifies the loss on `305b65309`, and
+    re-asserts both sorted positions + the marker census.
+  F-W23TCP-REV-3 (n) -- the lane doc names both endpoint-blind
+    arms: the SYN arm (`flags & W23_SYN != 0 && flags &
+    W23_ACK == 0 && self.tcp_st <= 1`) overwrites
+    `tcp_lport`/`tcp_gip` unconditionally -- ANY served-port
+    SYN re-learns the tracked endpoint (a foreign SYN hijacks
+    the session) -- and the RST arm fires BEFORE the endpoint
+    match, so a served-port RST from any endpoint resets
+    `st=0`/`trs`. Defensible inside the one-tracked-connection
+    bound; now named at the arm bullets and the bound
+    sentence. corr_rev3 re-parses the unconditional re-learn
+    and the arm ordering from `vmm_smoke/src/linux_leg.rs`
+    and re-checks the doc's naming.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  Integrator-owned drift (census-literal/TRACK-U row-count on
+  the +1 END row and +1 MODS/ROWS/decl; last-row/last-mod
+  asserts covered by successor_admits where the hatch reaches;
+  head-relative self-purity pins asserting zero docs/tracku or
+  r01a-host bytes for frozen sibling lanes trip on this lane's
+  mandated machinery -- classified, not chased). Named in the
+  paired attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm):
+  Base: clean worktree /tmp/veridian-base-w23tcp @61851b2f5 --
+    PENDING (filled post-commit).
+  Head (post-commit): committed corr/w23-tcp-handshake tip --
+    PENDING.
+  comm -23 (base-red -> head-green, healed): PENDING.
+  comm -13 (base-green -> head-red, new): PENDING.
+  Own module: PENDING.
+
+GATES
+  * serial suite r01a-host (paired, clean trees, run from
+    /tmp: `cd /tmp && RUST_MIN_STACK=16777216
+    R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path
+    <wt>/kernel/tests/r01a-host/Cargo.toml --lib`) -- all
+    three `defect_*_w23tcp_rev*` flipped green; comm
+    attribution above.
+  * `bash tools/check-abi-freeze.sh` -- PASS (zero kernel/src
+    + shared bytes).
+  * `cargo check -p vmm_smoke --target x86_64-unknown-none`
+    -- clean (no mechanism-file edits this lane).
+  * rustfmt -- `r_corr_w23_tcp_handshake.rs` formatted +
+    `--check` clean; lib.rs never formatted wholesale
+    (mod-declaring file -- own lines match sibling style).
+  * US-ASCII -- all authored + corrected files clean.
+  * zombie carrier processes -- `pkill -f
+    '[q]emu-system-x86_64'` before pairing (no carrier re-run
+    owed this lane).

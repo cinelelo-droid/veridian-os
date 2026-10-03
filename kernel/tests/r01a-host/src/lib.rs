@@ -11556,6 +11556,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_merge21", /* Re-aim (audit-merge-21): this lane's pin mod admitted sorted */
         "r_audit_merge22", /* Re-aim (audit-merge-22): this lane's pin mod admitted sorted */
         "r_audit_merge23", /* Re-aim (audit-merge-23): this lane's pin mod admitted sorted */
+        "r_audit_merge24", /* Re-aim (audit-merge-24): this lane's pin mod admitted sorted */
         "r_audit_pmint", /* Re-aim (audit-pm-internals): this lane's mod admitted sorted */
         "r_audit_registry2", /* Re-aim (audit-registry-2): this lane's mod admitted sorted */
         "r_audit_shellsurf", /* Re-aim (audit-shell-surface): this lane's mod admitted sorted */
@@ -11710,6 +11711,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w22_virtio_console", /* Re-aim (corr-w22-virtio-console): corr pin mod admitted sorted */
         "r_corr_w23_irq_storm", /* Re-aim (corr-w23-irq-storm): corr pin mod admitted sorted */
         "r_corr_w23_second_pass", /* Re-aim (corr-w23-second-pass): corr pin mod admitted sorted */
+        "r_corr_w23_tcp_handshake", /* Re-aim (corr-w23-tcp-handshake): corr pin mod admitted sorted */
         "r_d3_audit1",
         "r_d3_corr",
         "r_deep_interrupt_audit", /* Re-aim (deep-interrupt-audit): audit mod admitted sorted */
@@ -12516,6 +12518,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-merge-21 |", /* Re-aim (audit-merge-21): this lane's ledger row admitted sorted */
         "| audit-merge-22 |", /* Re-aim (audit-merge-22): this lane's ledger row admitted sorted */
         "| audit-merge-23 |", /* Re-aim (audit-merge-23): this lane's ledger row admitted sorted */
+        "| audit-merge-24 |", /* Re-aim (audit-merge-24): this lane's ledger row admitted sorted */
         "| audit-mm-1 |",
         "| audit-pci-1 |",
         "| audit-pm-internals |", /* Re-aim (audit-pm-internals): this lane's ledger row admitted sorted */
@@ -12648,6 +12651,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w22-virtio-console |", /* Re-aim (corr-w22-virtio-console): corr ledger row admitted sorted */
         "| corr-w23-irq-storm |", /* Re-aim (corr-w23-irq-storm): corr ledger row admitted sorted */
         "| corr-w23-second-pass |", /* Re-aim (corr-w23-second-pass): corr ledger row admitted sorted */
+        "| corr-w23-tcp-handshake |", /* Re-aim (corr-w23-tcp-handshake): corr ledger row admitted sorted */
         "| deep-interrupt-audit |", /* Re-aim (deep-interrupt-audit): audit row admitted sorted */
         "| door-3 |",    /* Re-aim (door-3): this lane's ledger row admitted sorted */
         "| door-3-l1 |", /* Re-aim (door-3-l1): this lane's ledger row admitted sorted */
@@ -19989,3 +19993,26 @@ pub mod r_corr_w23_irq_storm;
 // successor_admits hatch. /* Re-aim (rev-w23-tcp-handshake):
 // this lane's END decl */
 pub mod r_rev_w23_tcp_handshake;
+
+// `r_corr_w23_tcp_handshake` -- lane corr-w23-tcp-handshake:
+// the corrective lane closing all three findings of
+// rev-w23-tcp-handshake (docs/reviews/REVIEW-W23-TCP-HANDSHAKE.md,
+// REVISE 0c/0M/2m/1n). F-W23TCP-REV-1 (m): the final ACK is
+// the guest TCP stack's automatic ACK of the peer's FIN on
+// FIN|ACK receipt (TIME_WAIT) -- `w23 tcp closed` precedes the
+// drained post-shutdown marks; corrected on all four surfaces
+// (lane doc, TRACK-U row, impl sidecar EVIDENCE chain, impl
+// pin header). F-W23TCP-REV-2 (m): `"r_audit_merge24"` +
+// `"| audit-merge-24 |"` census strings restored in their
+// sorted positions (heal `305b65309` loss surfaced by the
+// review). F-W23TCP-REV-3 (n): the endpoint-blind SYN-restage
+// and RST arms are named in the lane doc. Zero edits to the
+// review pin file and the review doc's findings (append-only
+// corrective addendum); zero kernel/src/shared/init/tools
+// bytes. Corr doc docs/tracku/CORR_W23_TCP_HANDSHAKE.md;
+// sidecar kernel/logs/solo-integration/corr-w23-tcp-handshake
+// .cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w23-tcp-handshake):
+// this lane's END decl */
+pub mod r_corr_w23_tcp_handshake;
