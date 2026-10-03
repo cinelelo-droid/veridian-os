@@ -1564,24 +1564,42 @@ fn w19_deliver_verdict(
         // sixth slot at rsp-0x30. `Miss` is the confirmed
         // not-present evidence; a `Hole` walk stays
         // inconclusive and keeps the reflect.
-        if let Ok(rsp) = vcpu_reg_read(vcpu_cptr, VCPU_REG_RSP) {
-            let cpl0 = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CS_AR)
-                .map(|ar| (ar >> 5) & 3 == 0)
-                .unwrap_or(false);
-            let Some(rsp) = w22_push_rsp(
-                gmap, vcpu_cptr, cr0, cr3, cr4, efer, idt_base,
-                idt_limit, vec, rsp,
-            ) else {
-                return W19Dlvry::Inject(vec);
-            };
-            if cpl0 && w22_push_dead(gmap, cr0, cr3, cr4, efer, rsp) {
-                return W19Dlvry::Triple;
+        // W23 (second-pass): the `if efer & 0x400 != 0` branch
+        // head arms no IDT proof -- the `reboot=t` triple door
+        // invalidates the table while long mode stays on
+        // (`idt_invalidate`, then a deliberate `int3` at a kernel
+        // rip: delivery faults on the dead gate, the generated #DF
+        // faults the same way, and silicon resets).
+        // The fast reflect only holds while vec's gate resolves;
+        // a dead gate falls through to the shared cascade below --
+        // the same escalation the non-LMA path mirrors -- instead
+        // of injecting a vector the delivery provably cannot land
+        // (the 4096-exit same-rip loop at the int3's rip). A live
+        // gate keeps the w22 probes verbatim: `w22_push_rsp` still
+        // reads the gate's IST field to bind the real push site
+        // (an IST'd delivery pushes on the TSS's istN stack).
+        if w19_gate_state(gmap, cr0, cr3, cr4, efer, idt_base, idt_limit, u64::from(vec))
+            == W19Gate::Ok
+        {
+            if let Ok(rsp) = vcpu_reg_read(vcpu_cptr, VCPU_REG_RSP) {
+                let cpl0 = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CS_AR)
+                    .map(|ar| (ar >> 5) & 3 == 0)
+                    .unwrap_or(false);
+                let Some(rsp) = w22_push_rsp(
+                    gmap, vcpu_cptr, cr0, cr3, cr4, efer, idt_base,
+                    idt_limit, vec, rsp,
+                ) else {
+                    return W19Dlvry::Inject(vec);
+                };
+                if cpl0 && w22_push_dead(gmap, cr0, cr3, cr4, efer, rsp) {
+                    return W19Dlvry::Triple;
+                }
+                if cpl0 && w19_code_carrying(vec) && w22_push_dead_code(gmap, cr0, cr3, cr4, efer, rsp) {
+                    return W19Dlvry::Triple;
+                }
             }
-            if cpl0 && w19_code_carrying(vec) && w22_push_dead_code(gmap, cr0, cr3, cr4, efer, rsp) {
-                return W19Dlvry::Triple;
-            }
+            return W19Dlvry::Inject(vec);
         }
-        return W19Dlvry::Inject(vec);
     }
     // corr (w19-reset-trampoline, F-W19RT-REV-1/-2/-3): entry
     // legality is mode-dependent -- VM-entry intr-info bit 11 must

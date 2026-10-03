@@ -478,3 +478,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # bounded to vmm_smoke + record/narration corrections; no
 # corrective carrier re-run is owed, no lane logs expected).
 !kernel/logs/corr-w22-second-boot-bound/**/*.log
+
+# w23-second-pass lane: the committed carrier logs under
+# kernel/logs/w23-second-pass/ are the lane evidence (before-fix
+# int3 loop + post-fix door-commit runs).
+!kernel/logs/w23-second-pass/**/*.log
