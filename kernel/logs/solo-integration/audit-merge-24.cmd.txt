@@ -1,0 +1,250 @@
+TIMESTAMP: 2026-10-03T16:10:00Z
+BASE: ffb2cf70c (origin/wave1/integration tip; audit/merge-24 branched
+  here -- `git rev-parse origin/wave1/integration` == ffb2cf70c ==
+  checked-out HEAD on this box)
+BRANCH: audit/merge-24 (wave1 line)
+VERDICT: 0c/0M/2m/6n
+WINDOW: 113458a0a..ffb2cf70c first-parent -- 31 commits, 12 merge
+  commits = 8 first-parent merges + 4 lane-internal union resolver
+  fusions + 5 non-merge lane landings + 1 fast-forward pair.
+  First-parent merges in landing order:
+  b6a293528 (rev/w21-arp-resolve P2 16fa15e28 over B 90844a1de --
+    contested bookkeeping trio; union resolution also STRIPPED the
+    `=======` orphan P2 carried from fusion 9999577af),
+  be50377a1 (feat/ext-smp-ipi P2 d135b2a43 over B 113458a0a --
+    PREMIUM external work; contested bookkeeping trio +
+    linux_leg.rs; carrier.log byte-identical through the merge,
+    sha256 e4470aad...),
+  5a0f1f77f (feat/w22-virtio-console P2 af9817cfc over B b36072ba1
+    -- contested bookkeeping trio + linux_leg.rs),
+  ac2f5f631 (feat/w22-blk-persist P2 7e4075704 over B 90844a1de --
+    contested bookkeeping trio + linux_leg.rs + loader.rs;
+    union adopted P1's stale `=> 5_009` arm while growing live
+    loader to 5016 -- m-AM24-2),
+  244fc8789 (rev/w22-second-boot-bound P2 84cafc6b4 over B
+    5a0f1f77f -- contested bookkeeping trio),
+  9de1617fd (rev/w22-virtio-console P2 9df131d78 over B
+    5a0f1f77f -- contested bookkeeping trio),
+  85793c662 (rev/w22-blk-persist P2 d090655ac over B ac2f5f631
+    -- contested bookkeeping trio),
+  bd95f2e44 (corr/w22-second-boot-bound P2 c7e521703 over B
+    9de1617fd -- contested bookkeeping trio).
+  Lane-internal union resolver fusions (2nd-parent-internal):
+  9999577af (feat/w21-arp-resolve fusing octopus f474f9020+land
+    head fa43217be over B 7e345cc36 -- OURS-additive; committed
+    the bare `=======` orphan at TRACK-U :1082, m-AM24-1),
+  962d9515c (feat/w21-arp-resolve second fuse, B f474f9020),
+  0c8101f4a (rev/w21-arp-resolve, B==P1 trivial take),
+  e5638ebf6 (feat/ext-smp-ipi fusing base 90844a1de over B
+    90844a1de -- union, carried the audit-merge-23 bookkeeping).
+  Non-merge lane landings: 34d1cb3b6 (corr-w21-arp-resolve),
+  db1292091/e6b85650e/9c098e0c1 (ext-vmcs-state x3),
+  b36072ba1 (w22-second-boot-bound).
+  Fast-forward pair: 147844935 + ffb2cf70c (corr/w22-blk-persist --
+  the LANE-SIDE FUSE: the lane itself fused onto tip bd95f2e44,
+  resolving the same .gitignore/TRACK-U/lib.rs END surfaces; 12
+  files all lane-claimed, union quality equal to integrator's).
+SCOPE: docs/audits/AUDIT-MERGE-24.md +
+  docs/tracku/AUDIT_MERGE_24.md +
+  kernel/tests/r01a-host/src/r_audit_merge24.rs + lib.rs
+  admits (MODS sorted insert after "r_audit_merge23" :11558,
+  ROWS sorted insert after "| audit-merge-23 |" :12509,
+  END decl block after `pub mod r_corr_w22_blk_persist;`,
+  Re-aim (audit-merge-24) x3 -- no census-arm re-aim owed:
+  the arm's stale `=> 5_009` state IS the audited finding
+  m-AM24-2, a corr lane's heal not this lane's) +
+  TRACK-U-NATIVE-USERLAND.md +1 END row (| audit-merge-24 |,
+  721 -> 722) + this sidecar. No .gitignore negation (no
+  kernel/logs/audit-merge-24/ dir -- the n-AM23-4 class).
+  ZERO heals authored -- `heal (audit-24)` census is 0 by
+  result. Zero bytes to kernel/src, shared/, vmm_smoke,
+  init/, tools/.
+
+FINDINGS:
+#   m-AM24-1 (m, HEALED IN-WINDOW) -- bare `=======` orphan
+#     committed at TRACK-U :1082 by feat-arp fusion 9999577af
+#     (present in neither parent -- the OURS-additive fusion
+#     carried the f474f9020 octopus TRACK-U tail over the live
+#     head's table and left the resolved-separator line in).
+#     Propagated through 962d9515c and 0c8101f4a to rev head
+#     16fa15e28; the integrator union at b6a293528 stripped it.
+#     Zero `=======`-starting lines in TRACK-U at tip.
+#   m-AM24-2 (m, UNHEALED) -- ac2f5f631's contested lib.rs
+#     union adopted P1's loader census arm `=> 5_009` while the
+#     union itself grew init/src/loader.rs to 5016 live
+#     (P2 7e4075704 added +5 lane-side stage_span re-aim
+#     comment lines over base 4993 plus +2 union-junction
+#     lines); union-truth arm is `=> 5_016`. The arm runs 7
+#     stale through tip ffb2cf70c. Detected live by
+#     r_audit_merge23::merge_unions_verified (which went red at
+#     ac2f5f631 -- integrator-owned census drift, sanctioned
+#     expected-red). Heal owed by a corr lane; pinned
+#     expected-red by defect_am24_2_loader_arm_unreaimed
+#     asserting the FIXED state (arm == live == 5_016).
+#   n-AM24-1 (n) -- sanctioned union re-aim supersessions:
+#     the loader arm 4_993 -> 4_998 (w22-virtio-console, +5
+#     2ndboot) -> 5_009 (merge-w22 union, +5 +6) with provenance
+#     comments intact; stage_span limit 4002 -> 4003 (sbb) ->
+#     4007 (virtconsole, demand 119) -> 4008 (blk-persist,
+#     demand 120) inside fence; linux_leg comment-block fusions
+#     at 5a0f1f77f/ac2f5f631. All recorded in-place.
+#   n-AM24-2 (n) -- one double-blank normalized to single at
+#     b6a293528's decl junction (the n-AM23-1(b) class; P1's
+#     edit region, sanctioned cosmetic).
+#   n-AM24-3 (n) -- r_w22_blk_persist's END decl is
+#     lane-anchored BEFORE r_audit_merge23 (:19507 < :19533):
+#     its lane branched pre-audit-23, so the union insert
+#     anchored at its own branch point, not the tip sequence
+#     (the n-AM22-3 convention).
+#   n-AM24-4 (n) -- sanctioned marker-file roster +5 -> 262:
+#     window lanes' committed carrier/driver logs (ext-smp-ipi,
+#     ext-vmcs-state, w21-arp-resolve, w22-second-boot-bound x2)
+#     carry memblock/`|||`/`===` banner lines; zero real
+#     conflict-marker line-starts at tip outside the roster +
+#     ABI-FREEZE pinned `||||||| ee1cbf3a`.
+#   n-AM24-5 (n) -- head-relative self-purity reds x3
+#     (ext-smp-ipi last-row, ext-vmcs-state last-decl,
+#     rev-w21-console-open merge-basis `rev-list --merges -n1`)
+#     + the artifactual re-green of
+#     r_rev_w20_pdptr_shadow::zero_unowned_production_bytes
+#     (diffs origin/wave1/integration..HEAD -- empty by
+#     construction at tip; ref-relative semantics, NOT a lane
+#     heal).
+#   n-AM24-6 (n) -- census drift on prior audits' frozen
+#     literals proceeds by design: TRACK-U 708 frozen literal,
+#     init/src 7_104 frozen literal, `=> 4_993` arm needle,
+#     DOMAIN_STACK_BUDGET `8 * 4096` needle superseded by
+#     w22-blk-persist's authored 16-page provision
+#     (F-W22BP-REV-3 documents it).
+#
+#   Verified claims (re-derived this lane):
+#   * Per-merge survival: zero file drops at all 12 junctions
+#     + 5 non-merge landings; resolve-to-one-side census ALL
+#     UNION at every merge (contested set = bookkeeping trio
+#     everywhere, +linux_leg.rs x5, +loader.rs x2, +vmxrun.rs);
+#     zero integrator edits beyond P2 deltas at all 8
+#     first-parent merges (line-set exact unions);
+#     `git merge-file` re-derivation bounds every contested
+#     hand-resolution (mechanical merge == result wherever the
+#     anchors did not collide; at the END-append collisions the
+#     result is the two-sided union).
+#   * TRACK-U `| `-row walk: 708 at window base 113458a0a ->
+#     721 at tip ffb2cf70c (+13 lane rows, each landed exactly
+#     one END row) -> 722 with this lane's row.
+#   * lib.rs END `pub mod` dedup: 939 decls at tip -> 940 with
+#     own decl; singleton line-exact except the `iommu` pair
+#     (legit cfg-exclusive). The 12 post-audit-23 window decls
+#     sit in merge order at END except r_w22_blk_persist
+#     (lane-anchored, n-AM24-3).
+#   * stage_span base 3888 consistent at every merge; limit
+#     walks 4002 -> 4003 -> 4007 -> 4008 with demand recorded
+#     at each step inside the fence.
+#   * PREMIUM: ext-smp-ipi carrier.log sha256 e4470aad...
+#     byte-identical lane-head d135b2a43 -> merge be50377a1 ->
+#     tip; graph-state products committed (kernel/logs/
+#     ext-smp-ipi/ + ext-smp-ipi-audit/ + the pin asserting
+#     graph edges + VMCS/ICR/vmx machinery needles live).
+#   * Rev-pin discipline: all four window rev pin files
+#     byte-identical lane-head -> tip (r_rev_w21_arp_resolve,
+#     r_rev_w22_second_boot_bound, r_rev_w22_virtio_console,
+#     r_rev_w22_blk_persist); REVIEW docs append-only (corr
+#     addenda with CLOSED tables, zero deletions) -- defect
+#     pins flip green by production fixes only.
+#   * Lane-side fuse (ffb2cf70c): corr-w22-blk-persist resolved
+#     the same .gitignore/TRACK-U/lib.rs END surfaces on lane
+#     side -- 12 touched files all lane-claimed, chronology
+#     preserved, zero non-lane content deleted; union quality
+#     equal to an integrator merge.
+#   * Live recounts at tip + this lane: init/src census files
+#     7_127; TRACK-U rows 722; users 126; disjunct 38;
+#     terminator 59; loader arm singleton (stale 5_009 vs live
+#     5_016 -- the m-AM24-2 defect).
+#   * Heal censuses at tip: audit-17 x1, audit-18 x1,
+#     audit-19 x6, audit-20 x6, audit-21 x8, audit-22 x6,
+#     audit-23 x0, audit-24 x0 (this lane authored zero).
+
+GATES:
+
+# Gate 1 -- serial suite (r01a-host --lib, filtered to this lane's module)
+#
+#   cd /tmp && RUST_MIN_STACK=16777216 \
+#     R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-audit-merge-24 \
+#     cargo test --manifest-path \
+#     /home/ubuntu/repos/veridian-os-audit-merge-24/kernel/tests/r01a-host/Cargo.toml \
+#     --lib r_audit_merge24
+#
+#   Verbatim tail (post-sidecar run):
+#
+#   running 8 tests
+#   test r_audit_merge24::tests::merge_survival_table ... ok
+#   test r_audit_merge24::tests::sanctioned_supersessions_honest ... ok
+#   test r_audit_merge24::tests::lane_bookkeeping ... ok
+#   test r_audit_merge24::tests::fusions_and_lane_fuse_verified ... ok
+#   test r_audit_merge24::tests::heals_and_dedup_honest ... ok
+#   test r_audit_merge24::tests::window_lanes_admitted ... ok
+#   test r_audit_merge24::tests::merge_unions_verified ... ok
+#   test r_audit_merge24::tests::defect_am24_2_loader_arm_unreaimed ... FAILED
+#   test result: FAILED. 7 passed; 1 failed; 0 ignored; 0 measured; 9605 filtered out
+#
+#   The single failure is the defect pin asserting the FIXED
+#   state (arm 5009 vs live 5016) -- expected-red until a corr
+#   lane re-aims the arm; see EXPECTED-RED below.
+
+# Gate 2 -- abi-freeze
+#
+#   bash tools/check-abi-freeze.sh
+#   PASS (bound proof @ 50da743d9d5f) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+#   PASS: no manifest-touching commits since latest gated manifest commit 50da743d9d5f -- provenance walk empty
+#   PASS: frozen surface identical to committed manifest (regen provenance verified)
+#
+# Gate 3 -- vmm_smoke compile check
+#
+#   cargo check -p vmm_smoke --target x86_64-unknown-none
+#   Finished `dev` profile [unoptimized + debuginfo] target(s) in 12.98s
+#
+# Gate 4 -- rustfmt (own file only)
+#
+#   rustfmt --edition 2021 --check \
+#     kernel/tests/r01a-host/src/r_audit_merge24.rs
+#   exit 0, clean (no diff)
+#
+# Gate 5 -- US-ASCII (own authored files + own regions of
+#   shared files)
+#
+#   LC_ALL=C grep -nP '[^\x00-\x7F]' over docs/audits/
+#   AUDIT-MERGE-24.md, docs/tracku/AUDIT_MERGE_24.md,
+#   r_audit_merge24.rs, TRACK-U :1112, lib.rs my-admit regions
+#   (:11558-61, :12508-12, :19757-96) -- all empty. (Pre-existing
+#   em-dashes in lib.rs's header doc lines 8-70 and other
+#   lanes' rows are inherited, not authored here.)
+
+# Whole-suite FAILED-diff (base 113458a0a -> tip ffb2cf70c,
+#   paired runs from /tmp):
+#   BASE  113458a0a: 8971 passed; 502 failed; 19 ignored
+#   TIP   ffb2cf70c: 9066 passed; 520 failed; 19 ignored
+#   Sorted-name paired diff: +19 tip-only / -1 re-green, all
+#   classified into sanctioned expected-red classes --
+#   defect_* pending-corr x6, superseded-literal re-aims x9
+#   (DOMAIN_STACK_BUDGET 8->16 pages, msix call-site counts,
+#   arp drain bound, vmcs ordering), head-relative self-purity
+#   x3, integrator-owned census drift x1 (the m-AM24-2
+#   detector r_audit_merge23::merge_unions_verified). The -1
+#   re-green is r_rev_w20_pdptr_shadow::
+#   zero_unowned_production_bytes -- artifactual ref-relative
+#   semantics (origin..HEAD empty by construction at tip),
+#   not a lane heal. No committed-green pin broken by any
+#   merge -- zero heals authored; the m-AM24-2 arm drift is a
+#   corr-lane heal, not an audit-side one.
+#
+# Lane-delta on this lane's own tip (own-pins filter):
+#   7/8 green; defect_am24_2_loader_arm_unreaimed FAILED by
+#   design (expected-red FIXED-state assert, m-AM24-2).
+
+EXPECTED-RED:
+#   defect_am24_2_loader_arm_unreaimed -- asserts the FIXED
+#   state (census arm == live recount == 5_016). Currently
+#   red: arm reads 5_009 (P1's literal adopted at ac2f5f631's
+#   union) while live loader is 5016. Heal = a corr lane
+#   re-aims the arm to the live recount; do NOT re-aim from
+#   an audit lane (the stale state is the audited finding).
+#   Class: defect_* pins red until corr -- sanctioned.
