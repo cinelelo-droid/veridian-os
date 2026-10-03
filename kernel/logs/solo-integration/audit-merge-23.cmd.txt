@@ -1,0 +1,252 @@
+TIMESTAMP: 2026-10-03T11:30:00Z
+BASE: 90844a1de (origin/wave1/integration tip; audit/merge-23 branched
+  here -- cut at f474f9020, re-aimed when corr/w21-console-open
+  merged mid-audit at 90844a1de, the brief's "further merges
+  landed by audit time" clause)
+BRANCH: audit/merge-23 (wave1 line)
+VERDICT: 0c/0M/0m/5n
+WINDOW: 49fcee820..90844a1de first-parent -- 8 merges, 20 commits.
+  Merges in first-parent landing order:
+  4f029f06b (rev/w21-efer-door; B==P1 P2-contains-P1 landing
+  over fused lane head 2a078fe08 -- itself fusion f52013072),
+  17589c497 (rev/w21-console-open; union over B 4f029f06b --
+  contested bookkeeping trio + linux_leg.rs),
+  6191fb99c (rev/w21-blk-write; union over B 17589c497 --
+  contested bookkeeping trio + linux_leg.rs),
+  f474f9020 (OCTOPUS corr/w21-efer-door + corr/w21-blk-write;
+  three-parent union over P2 332ec4307/P3 1488beea2 --
+  contested bookkeeping trio, both branches' admits
+  singleton + byte-identical + zero cross-contamination),
+  90844a1de (corr/w21-console-open; union over B 17589c497 --
+  contested TRACK-U + lib.rs + linux_leg.rs; rx_claimed
+  quiescence fused into P1's w15 park service verbatim).
+  Lane-internal union resolver fusions (2nd-parent-internal):
+  2f942e5de (rev/w21-console-open fusing base 291acd510 --
+  clean), f52013072 (rev/w21-efer-door fusing base
+  970158236 -- clean), ed53f6392 (rev/w21-blk-write fusing
+  base 49fcee820 == P1, union trivially = P2's adds).
+SCOPE: kernel/logs/audit-merge-23/AUDIT-MERGE-23.md +
+  docs/tracku/AUDIT_MERGE_23.md +
+  kernel/tests/r01a-host/src/r_audit_merge23.rs + lib.rs
+  admits (MODS/ROWS sorted inserts + END decl block,
+  Re-aim (audit-merge-23) x3 -- no census-arm re-aim owed,
+  the arm is live-honest at 4_993) +
+  TRACK-U-NATIVE-USERLAND.md +1 END row (| audit-merge-23 |)
+  + .gitignore +1 negation (!kernel/logs/audit-merge-23/**)
+  + this sidecar. ZERO heals authored -- `heal (audit-23)`
+  census is 0 by result (no union drops to mark). Zero
+  bytes to kernel/src, shared/, vmm_smoke, init/, tools/.
+
+FINDINGS:
+#   n-AM23-1 (n) -- octopus cosmetic union takes on
+#     contested decl surfaces: (a) the stale bare
+#     `// this lane's END decl */` line on
+#     r_rev_w21_efer_door superseded by corr-efer's
+#     `/* heal (corr-w21-efer-door): decl head completed */`
+#     extension (P1's edit region, the healed text wins);
+#     (b) one double-blank normalized to single inside
+#     r_w21_console_open's decl block (P2's edit region).
+#     Both sanctioned one-side edits inside the editing
+#     side's region -- not drops. The (a) supersession
+#     re-observed at 90844a1de vs its stale P2 (which
+#     predates the octopus and carries the bare line).
+#   n-AM23-2 (n) -- deep-base fusion supersessions:
+#     2f942e5de (B 291acd510) and f52013072 (B 970158236)
+#     predate audit-merge-22's census-arm re-aim, so P2
+#     carried the stale `=> 4_984` loader arm while P1 had
+#     `=> 4_993`; both fusions correctly adopted P1's live
+#     arm. Correct take, not a drop -- arm is live-honest
+#     (== wc -l 4993) at tip.
+#   n-AM23-3 (n) -- sanctioned marker-file roster +1: the
+#     w21-efer-door committed carrier log carries w9
+#     logbuf-replay `||||` banner lines (same class as the
+#     roster's existing members) -> 52 files. Zero
+#     `<<<<<<<`/`=======`/`>>>>>>>`/`|||||||` line-start
+#     markers in any committed file at any merge or tip.
+#   n-AM23-4 (n) -- corr-w21-console-open authored no
+#     `.gitignore` negation where its corr siblings did.
+#     Harmless convention deviation: no
+#     kernel/logs/corr-w21-console-open/ dir and no `*.log`
+#     files exist to negate (its sidecar .cmd.txt is
+#     committed unnegated per convention).
+#   n-AM23-5 (n) -- inherited pre-window dup sets carried
+#     unchanged (screened, not healed): TRACK-U row labels
+#     x8 (Step, U2, U4, U5, audit-init-1, audit-shell-1,
+#     audit-vfs-1, tcb-r1-corr) and ROWS members x3
+#     (corr-w2-choreo-pool-headroom, rev-w5-sharedframe-
+#     nested, w5-sharedframe-nested). Audit-22's noted
+#     `pub mod r_urt_rev1;` "x2 dup" resolves to the
+#     `matches()` substring census -- one real decl +
+#     a narrative comment (:10516) carrying the decl
+#     literal in backticks; the decl has been singleton
+#     since before audit-22's window and the substring
+#     census still reads 2 at tip.
+#   Integrator-owned census drift, classify not chase:
+#     TRACK-U `| ` rows 698 -> 707 at window tip (+9 lane
+#     rows) -> 708 with this lane's END row; users census
+#     124 -> 125 with this pin (corr pins do not join the
+#     machinery census).
+#
+#   Verified claims (re-derived this lane):
+#   * Prior-heal persistence: all six `heal (audit-22)`
+#     restored decl lines intact at tip; heal-mark
+#     censuses (audit-17) x1 / (audit-18) x1 /
+#     (audit-19) x6 / (audit-20) x6 / (audit-21) x8 /
+#     (audit-22) x6 / (audit-23) x0; the m-AM21-1
+#     mechanisms (r_corr_w19_vm_reset_op trio + the
+#     relocated `heal (merge-w19-net-traffic)` annotation
+#     + r_audit_merge19 decl singleton) intact.
+#   * Octopus both-parent: corr-efer's pin/decl/MODS/ROWS/
+#     row/negation/doc/sidecar/addendum/unwrap_or(true)
+#     token/decl-block heal all byte-identical to
+#     332ec4307; corr-blk's same set byte-identical to
+#     1488beea2; MODS/ROWS order = octopus parent order;
+#     zero cross-contamination.
+#   * Semantic unions live at tip: linux_leg w13_script_off
+#     + dsc/descs census + rdai_armed/wire_pending +
+#     rx_claimed/RDAI_QUIESCE; uart16550 pending_iid +
+#     IIR_THRE + rdai_armed + wire_pending + rx_claimed;
+#     vmxrun efer_wrmsr_illegal + unwrap_or(true) +
+#     exit_advances_rip; vmx efer_wrmsr_illegal pub(crate)
+#     definition.
+#   * Loader census arm singleton and live-honest at tip
+#     (=> 4_993 == live recount); init/src census 7_104;
+#     disjunct 38; terminator 59; decl census 925.
+#   * Marker scan: roster +1 to 52 files (n-AM23-3); zero
+#     committed markers; every contested file marker-free
+#     at result and tip -- fifth consecutive fully
+#     marker-free window.
+#   * Post-merge compile state: pin crate --lib green at
+#     the window tip; vmm_smoke `cargo check --target
+#     x86_64-unknown-none` clean.
+
+GATES:
+
+# Gate 1 -- serial suite (r01a-host --lib, filtered to this lane's module)
+#
+#   cd /tmp && RUST_MIN_STACK=16777216 \
+#     R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+#     cargo test --manifest-path \
+#     /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml \
+#     --lib r_audit_merge23::
+#
+#   Verbatim tail (committed lane, post-sidecar run):
+#
+#   running 7 tests
+#   test r_audit_merge23::tests::merge_survival_table ... ok
+#   test r_audit_merge23::tests::sanctioned_supersessions_honest ... ok
+#   test r_audit_merge23::tests::lane_bookkeeping ... ok
+#   test r_audit_merge23::tests::octopus_f474f9020_verified ... ok
+#   test r_audit_merge23::tests::heals_and_dedup_honest ... ok
+#   test r_audit_merge23::tests::window_lanes_admitted ... ok
+#   test r_audit_merge23::tests::merge_unions_verified ... ok
+#   test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 9485 filtered out; finished in 0.30s
+#
+# Gate 2 -- abi-freeze
+#
+#   bash tools/check-abi-freeze.sh
+#   PASS (bound proof @ 50da743d9d5f) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+#   PASS: no manifest-touching commits since latest gated manifest commit 50da743d9d5f -- provenance walk empty
+#   PASS: frozen surface identical to committed manifest (regen provenance verified)
+#
+# Gate 3 -- vmm_smoke compile check
+#
+#   cargo check -p vmm_smoke --target x86_64-unknown-none
+#   Finished `dev` profile [unoptimized + debuginfo] target(s) in 13.33s
+#
+# Gate 4 -- rustfmt (own file only)
+#
+#   rustfmt +nightly-2026-09-02 --edition 2021 --check \
+#     kernel/tests/r01a-host/src/r_audit_merge23.rs
+#   exit 0, clean (no diff)
+#
+# Gate 5 -- US-ASCII (own authored files)
+#
+#   LC_ALL=C grep -nP '[^\x00-\x7F]' <own files> -- empty.
+#
+# Whole-suite FAILED-diff (base 49fcee820 -> committed lane tip):
+#   BASE  49fcee820: 8897 passed; 498 failed; 19 ignored
+#   f474f9020 (window tip at branch cut): 8951 / 507 / 19
+#   90844a1de (window tip at audit):     8965 / 501 / 19
+#   LANE  audit/merge-23 committed tip: 8971 passed; 502 failed;
+#         19 ignored (test result line: `FAILED. 8971 passed; 502
+#         failed; 19 ignored; 0 measured; 0 filtered out; finished
+#         in 19.48s`)
+#   Lane-vs-base sorted-name diff: +6 tip-only (the 5 window
+#   sanctioned drifts + r_rev_w16_unsafe_docs::bookkeeping
+#   lane-delta scope-guard trip on this lane's AUDIT_MERGE_23.md)
+#   / -2 re-green. Window paired diff at 90844a1de: +5 / -2.
+#   Tip-only FAILED names (5, all sanctioned expected-red):
+#     r_audit_merge22::merge_unions_verified
+#       -- frozen-census-literal drift: the pin's committed
+#       row-census literal (698) is superseded by every
+#       row-adding landing incl. this lane's (same class
+#       audit-21's pin settled into; classify, never chase).
+#     r_corr_w20_net_traffic::corr_rev3_npf1_marked_uncommitted
+#       -- committed-artifact census drift (integrator-owned).
+#     r_corr_w20_shell_interact::corr_rev1_tracer_bounds_named
+#       -- superseded-literal re-aim: corr-w21-console-open's
+#       mechanism correction rewrote the tracer-bounds text
+#       the pin asserts (sanctioned marked supersession).
+#     r_rev_w21_efer_door::production_scope_exactly_three_files
+#       -- head-relative self-purity: the pin diffs lane-head
+#       vs base production bytes; corr-efer's sanctioned
+#       vmxrun.rs token (F-W21ED-REV-4) moves the count to 4.
+#     r_rev_w4_bzimage_consumer::exit_evidence_honesty
+#       -- superseded literal: corr-efer's RIP-advance guard
+#       rewrote the w4bz frozen needle; named in corr-efer's
+#       own sidecar EXPECTED-RED.
+#   Re-greens (-2):
+#     r_rev_w14_console_echo::same_arm_zero_doors_and_pacing_rederived
+#       -- documented corr heal: carries `Re-aim (w21-console-open)`
+#       + `Re-aim (corr-w21-console-open)` markers; the corrected
+#       irq4-undeliverable mechanism makes the re-derived
+#       assertion true.
+#     r_rev_w20_pdptr_shadow::zero_unowned_production_bytes
+#       -- head-relative self-purity re-green on the tip tree
+#       (pin file untouched by the window).
+#   The six defect_* pins of rev-w21-console-open were red at
+#   base..f474f9020 (asserting FIXED pending corr, sanctioned
+#   defect class) and flipped green at 90844a1de -- the
+#   sanctioned defect->corr lifecycle inside the window.
+#   Lane-delta drift (1):
+#     r_rev_w16_unsafe_docs::bookkeeping
+#       -- lane-delta sibling-pin drift class: asserts
+#       merge-base..HEAD carries zero docs/tracku bytes for
+#       its lane; this lane's AUDIT_MERGE_23.md trips it.
+#       Integrator-owned, not chased (same classification as
+#       audit-22's sidecar for the same pin).
+#   No committed-green pin broken by any merge -- m-AM21-1
+#   class empty.
+#
+# Live recounts bound by the pins:
+#   wc -l init/src/loader.rs == expected_count arm == 4_993
+#   grep -c "^| " TRACK-U-NATIVE-USERLAND.md = 708 post-row
+#   (707 at audited tip 90844a1de; +9 window-lane rows over
+#   698 at window base 49fcee820; +1 this lane's END row)
+#   loader census arm singleton; init/src census recount =
+#   7_104; users census = 125 (124 + this pin); MODS members
+#   unique; pub mod END-decl chronology singleton+ordered
+#   x10 window decls (r_audit_merge22 through
+#   r_corr_w21_console_open); disjunct 38; terminator 59;
+#   heal-mark censuses 17:1/18:1/19:6/20:6/21:8/22:6/23:0;
+#   Re-aim (audit-merge-23) markers x3 in lib.rs.
+
+EXPECTED-RED (classified, not chased):
+#   * The serial suite's mass-red norm (~500 FAILED at base)
+#     is integrator-owned expected drift -- the verdict gate
+#     is the sorted FAILED-name diff vs the base worktree,
+#     never totals alone. Window net diff: +5 sanctioned
+#     drifts / -2 documented re-greens / six defect_*
+#     lifecycle flips inside the window.
+#   * r_audit_merge22::merge_unions_verified stays red on its
+#     frozen row-census literal -- sibling frozen literals
+#     are the sanctioned drift class; this lane does not
+#     rewrite other lanes' pins.
+#   * Head-relative self-purity pins red on this lane's tree
+#     (r_rev_w16_unsafe_docs::bookkeeping on the docs/tracku
+#     scope guard) -- the sanctioned lane-delta class.
+#   * GitHub Actions billing block (jobs fail ~3s with
+#     runner_id null / BlobNotFound, never ran) is
+#     account-level, not lane-caused -- same CI posture every
+#     recent lane recorded; tcg-boot-smoke chronically red.

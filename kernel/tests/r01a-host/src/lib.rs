@@ -11555,6 +11555,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_merge20", /* Re-aim (audit-merge-20): this lane's pin mod admitted sorted */
         "r_audit_merge21", /* Re-aim (audit-merge-21): this lane's pin mod admitted sorted */
         "r_audit_merge22", /* Re-aim (audit-merge-22): this lane's pin mod admitted sorted */
+        "r_audit_merge23", /* Re-aim (audit-merge-23): this lane's pin mod admitted sorted */
         "r_audit_pmint", /* Re-aim (audit-pm-internals): this lane's mod admitted sorted */
         "r_audit_registry2", /* Re-aim (audit-registry-2): this lane's mod admitted sorted */
         "r_audit_shellsurf", /* Re-aim (audit-shell-surface): this lane's mod admitted sorted */
@@ -12491,6 +12492,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-merge-20 |", /* Re-aim (audit-merge-20): this lane's ledger row admitted sorted */
         "| audit-merge-21 |", /* Re-aim (audit-merge-21): this lane's ledger row admitted sorted */
         "| audit-merge-22 |", /* Re-aim (audit-merge-22): this lane's ledger row admitted sorted */
+        "| audit-merge-23 |", /* Re-aim (audit-merge-23): this lane's ledger row admitted sorted */
         "| audit-mm-1 |",
         "| audit-pci-1 |",
         "| audit-pm-internals |", /* Re-aim (audit-pm-internals): this lane's ledger row admitted sorted */
@@ -19456,6 +19458,32 @@ pub mod r_corr_w21_blk_write;
 // Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch.
 pub mod r_corr_w21_console_open;
+
+// `r_audit_merge23` -- lane audit-merge-23: the first-parent
+// merge-fidelity audit over `49fcee820..90844a1de` -- the
+// integrator window since audit-merge-22's coverage tip: 8 merges
+// (rev-w21-efer-door, rev-w21-console-open, rev-w21-blk-write, the
+// corr-w21-efer-door + corr-w21-blk-write octopus `f474f9020`, and
+// corr-w21-console-open `90844a1de` landed mid-audit) + 3
+// lane-internal union resolver fusions (`2f942e5de`, `f52013072`,
+// `ed53f6392`). Verdict 0c/0M/0m/5n -- fifth consecutive fully
+// marker-free window and the first with zero union drops: all
+// contested resolutions line-set-exact unions (bookkeeping trio +
+// linux_leg at three junctions); octopus admits both corr branches
+// singleton, in parent order, zero cross-contamination; two
+// sanctioned supersessions (n-AM23-1 decl-template takes,
+// n-AM23-2 census-arm `4_984 -> 4_993` adoptions); marker roster
+// +1 (n-AM23-3); corr-console-open's missing negation noted
+// (n-AM23-4); inherited dup sets carried (n-AM23-5). Zero
+// committed-green pins broken (no m-AM21-1) -- zero heals authored.
+// Report kernel/logs/audit-merge-23/AUDIT-MERGE-23.md; lane doc
+// docs/tracku/AUDIT_MERGE_23.md; pin file
+// kernel/tests/r01a-host/src/r_audit_merge23.rs; sidecar
+// kernel/logs/solo-integration/audit-merge-23.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (audit-merge-23):
+// this lane's END decl */
+pub mod r_audit_merge23;
 
 // ext-smp-ipi: source-extracted two-vCPU graph and selective-INIT decision.
 pub mod r_ext_smp_ipi;
