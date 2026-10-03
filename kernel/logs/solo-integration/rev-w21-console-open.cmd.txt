@@ -1,0 +1,153 @@
+LANE:     rev-w21-console-open
+TIMESTAMP: 2026-10-03 UTC
+RUNNER:   worktree /home/ubuntu/repos/veridian-os-rev-w21-console-open
+          read-only hostile review -- no carrier re-run owed
+          (canonical artifact re-derived in place):
+          kernel/logs/w21-console-open/
+          carrier-release.host-smp1-m768.log
+          sha256 7e4bcaab947a 142,351 lines -- verified
+          upstream re-fetch: Linux 7.1.13 8250_port.c,
+          8250.h, serial_core.c, serial_core.h,
+          kernel/irq/{autoprobe,chip,manage}.c,
+          arch/x86/include/asm/serial.h,
+          arch/x86/kernel/i8259.c
+BASE:     wave1/integration @49fcee820 fused with
+          feat/w21-console-open @0e5960baf -> merge 2f942e5de
+BRANCH:   rev/w21-console-open
+PR-TITLE: rev-w21-console-open: hostile review -- REVISE
+          0c/0M/3m/3n (byte accounting, fabricated irq=0
+          mechanism, transient-RDAI hazard, label/count/cite)
+COMMITS:  (see git log rev/w21-console-open)
+VERDICT:  REVISE -- 0c/0M/3m/3n. The fix re-derives SOUND:
+          pending_iid THRE class is architected level
+          semantics (RLS > RDA > THRE, IIR 0x06/0x04/0x02,
+          level-true under IER.THREI, OUT2-gated edge latch;
+          live edge proven: w13 irq4 out=3 MaskedDrop :41431);
+          staged-door gate identical at both sites
+          (rdai_armed && wire_pending==0 && !LSR.DR, one byte
+          per drain, single-byte RBR cannot overrun), strict
+          cursor-guarded FIFO w13->w14->w15->w20->w17;
+          8250_port.c:1264 `port->irq = (irq>0)?irq:0`
+          verbatim inside autoconfig_irq (:1215-1265), config
+          path live (DETECT_IRQ=y :178 -> UPF_AUTO_IRQ ->
+          UART_CONFIG_IRQ); serinfo irq=0 (:92697/:96968),
+          rte4u=0 rte4m=1 + irq4=0 inj4=0 + comx=0,0,0
+          (:38141-2) verbatim; zero staged bytes lost/dup'd
+          (scq=186/rxq=232/rx_in=1 == const lengths); guest
+          echoed W14 dd line verbatim (:120221); reboot -f ->
+          w17r reset commit gen=1 (:121705-8); second boot
+          re-ran drains (:142332-4); run ended on w9 bound
+          rip=0x100264, not a wedge; COM2-4 untouched;
+          impl pins 8/8 green; abi-freeze PASS; cargo check
+          clean. never_touched: kernel/src/, shared/,
+          vmm_smoke/, init/, tools/, impl lane files,
+          sibling pins.
+
+FINDINGS (charged)
+ - F-W21CO-REV-1 (m): docs/tracku/W21_CONSOLE_OPEN.md:138 +
+   TRACK-U row + impl sidecar claim "the ENTIRE ~596-byte
+   staged stream drained" -- scripted total is 572
+   (W13=12 W14=232 W15=186 W20=52 W17=90), ~508 provably
+   drained (reboot -f ends at cumulative offset 508), and
+   the 64-byte w17 fallback tail (rb-miss/sysrq/srq-miss)
+   never reached the guest BY DESIGN once the door fired.
+   Corrected: report 572/508/64 or drop the absolute total.
+ - F-W21CO-REV-2 (m): irq=0 mechanism "x86 ISA irqs are
+   noprobe to probe_irq_on" fabricated -- 7.1.13 sets
+   _IRQ_NOPROBE only at chip.c:1008 (chained handlers) and
+   manage.c:781 (depth-1 re-enable); ISA descs are probeable
+   (probe_irq_on arms irq4). Verified mechanism: irq4 armed
+   and asserted once by the leg (w13 irq4 out=3 MaskedDrop
+   :41431) but undeliverable -- PIC guest-disabled (:149)
+   and ioapic RTE[4] masked (request_irq(4) only runs on a
+   nonzero probe; circular and consistent) -> probe_irq_off
+   returns 0 -> :1264. On real silicon a masked-PIC boot
+   produces the same irq=0 for this reason (IRQ4 pends in
+   IRR). Propagated: uart16550.rs header ("guest binds
+   IRQ4"), linux_leg.rs comments (:780), pin-file comments
+   (r_rev_w14_console_echo,
+   r_rev_w13_uart16550_rx). Corrected: name the masked-
+   delivery mechanism; drop the noprobe claim everywhere.
+ - F-W21CO-REV-3 (m): transient-RDAI feed hazard --
+   rdai_armed() is also true inside autoconfig_irq's
+   IER=ALL_INTR probe window (8250_port.c:1250, ~20us+,
+   around serial8250_clear_interrupts :1251) and the
+   startup RBR flushes (:2278/:2312); a staged byte landing
+   in RBR there is read+discarded -- silent script
+   corruption (0 observed this run: rx_in=1, scq=186,
+   rxq=232 exact; structural hazard). Corrected: gate
+   defers feeds until port claimed/opened, or doc names
+   the hazard + bound.
+ - F-W21CO-REV-4 (n): park-leg w13 feed prints
+   `w15 script armed n=` (linux_leg.rs:796) -- mislabeled
+   tag; pre-existing at base, carried through the rewrite.
+ - F-W21CO-REV-5 (n): "9 sibling pin files" undercount --
+   11 sibling pin files carry `Re-aim (w21-console-open)`
+   (r_w13_uart16550_rx, r_rev_w13_uart16550_rx,
+   r_w14_virtio_blk_e2e, r_rev_w14_virtio_blk_e2e,
+   r_rev_w14_console_echo, r_w15_net_bind,
+   r_corr_w15_halt_wake, r_w16_pf_delivery,
+   r_audit_merge18, r_w20_shell_interact,
+   r_rev_w17_clean_reboot).
+ - F-W21CO-REV-6 (n): `serial_8250 bound 4:64-95
+   (77283-77975)` cited verbatim-shaped but exists only
+   deinterleaved (`s1erial3_825-0` :77283); claim true,
+   citation form implies greppability it lacks.
+
+FINDINGS (declined / verified-not-defects)
+ - THRE instantaneous THR drain: model simplification,
+   level semantics correct; driver consumers (iir_txen_test
+   :2211, backup poll) behave identically.
+ - Pacing starvation: feeds require a guest RBR read; the
+   leg cannot monopolize the drain.
+ - "Never fires" boots: no serial8250 bind -> RDAI never
+   set -> gate never fires -> harmless scq=0.
+ - Impl branch "deletion" of 5 pin files (r_audit_merge22,
+   r_w20_pdptr_shadow x3, r_rev/corr_w20_shell_interact):
+   stale-base artifacts (impl forked at 291acd510,
+   predating merge-22); restored by the fusion union.
+ - `No irq handler for 0.48` x14: stray LAPIC lines,
+   unrelated to the serial path.
+
+EXPECTED-RED (paired base-vs-head FAILED diff; integrator-
+owned, do not chase)
+ - 6x head-relative self-purity pins:
+   r_rev_w15_blk_mount::zero_production_bytes,
+   r_rev_w15_exception_delivery::zero_production_bytes_rederived,
+   r_rev_w15_net_bind::zero_production_bytes_rederived,
+   r_rev_w16_nohz_broadcast::zero_production_bytes,
+   r_rev_w16_unsafe_docs::bookkeeping,
+   r_rev_w20_pdptr_shadow::zero_unowned_production_bytes
+   (impl lane legitimately touches vmm_smoke/tools).
+ - r_audit_merge22::merge_unions_verified -- frozen CMDLINE
+   literal; the lane honestly added ` conprobe`.
+ - r_corr_w20_shell_interact::corr_rev1_tracer_bounds_named
+   -- frozen `w20_ier_log < 48` needle; cap honestly raised
+   to 160 in the leg rewrite.
+ - This lane's six defect_* pins are red by design until a
+   corr lane heals the lane files.
+ - Healed (green on fused, red at base):
+   r_rev_w14_console_echo::same_arm_zero_doors_and_pacing_rederived
+   -- the new gate satisfies its re-aimed needles.
+
+GATES (re-run independently, this worktree)
+ - cargo test --lib (from /tmp): 8899 passed / 504 failed /
+   19 ignored; paired vs base @49fcee820 (497 failed): +8
+   new reds = the classified list above + 6 defect_*
+   pins red by design; -1 healed.
+ - own w21 filter: 8/8 impl pins green.
+ - bash tools/check-abi-freeze.sh: PASS (bound proof
+   @50da743d9d5f; frozen surface identical).
+ - cargo check -p vmm_smoke --target x86_64-unknown-none:
+   clean.
+ - rustfmt --check on authored files: clean.
+ - US-ASCII authored lines; QEMU zombies reaped (none
+   spawned -- no carrier re-run).
+
+FILES: kernel/logs/rev-w21-console-open/
+       REVIEW-W21-CONSOLE-OPEN.md,
+       docs/tracku/REV_W21_CONSOLE_OPEN.md,
+       kernel/tests/r01a-host/src/r_rev_w21_console_open.rs,
+       kernel/logs/solo-integration/
+       rev-w21-console-open.cmd.txt, lib.rs admits, TRACK-U
+       END row, .gitignore negation.

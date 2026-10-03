@@ -274,8 +274,10 @@ mod tests {
             assert!(leg.contains(needle), "leg census lost {needle}");
         }
         // The lane cmdline carries the `pfprobe` gate word.
+        // Re-aim (w21-console-open): the ` conprobe` token joins
+        // the gate words between pfprobe and loglevel.
         assert!(
-            leg.contains("rodata=off pfprobe loglevel=3"),
+            leg.contains("rodata=off pfprobe conprobe loglevel=3"),
             "cmdline pfprobe gate lost"
         );
     }

@@ -663,6 +663,10 @@ struct W15Park<'a> {
     uart_rx: &'a mut uart16550::Uart16550,
     script: &'a [u8],
     script_queued: &'a mut bool,
+    /// W21: the one-shot script's staged cursor -- the paced feed
+    /// (one wire byte per receiver drain) walks it like the other
+    /// script legs instead of a single whole-script push.
+    w13_script_off: &'a mut usize,
     /// The w14 staged feed (`queue_staged` + script-offset
     /// cursor): a leg the park still has to carry -- a chunk
     /// queued while parked can complete on the wire and produce
@@ -770,65 +774,75 @@ fn w15_park_service(p: &mut W15Park<'_>) {
         p.pic.raise_line(pic::PIC_IRQ_UART);
         *p.irq_asserts += 1;
     }
-    if !*p.script_queued
+    // Re-aim (w21-console-open): the feed arms on IER.RDAI alone --
+    // the old RTE[4]-unmasked term presumed an irq-bound port, but
+    // the guest's autoconfig_irq leaves port->irq = 0 (x86 ISA irqs
+    // are noprobe to probe_irq_on) and the driver drains via the
+    // backup polling timer (~4 Hz). Feed one wire byte per receiver
+    // drain -- queue only when the wire queue is empty AND RBR was
+    // read -- so the single-byte RBR can never overrun the polled
+    // drain. Scripts run in strict FIFO (w13 -> w14 -> w15 -> w20 ->
+    // w17) so concurrent feeds can't interleave bytewise.
+    if *p.w13_script_off < p.script.len()
         && p.uart_rx.rdai_armed()
-        && !ioapic_guest::IoApic::decode_rte(
-            uart16550::UART_IRQ_PIN,
-            p.ioapic.rte(uart16550::UART_IRQ_PIN),
-        )
-        .masked
+        && p.uart_rx.wire_pending() == 0
+        && p.uart_rx.lsr() & uart16550::LSR_DR == 0
     {
-        let q = p.uart_rx.queue_staged(p.script);
-        *p.script_queued = true;
-        print("[vmm_smoke] w15 script armed n=");
-        print_u64(q as u64);
-        print("\n");
+        let n = p
+            .uart_rx
+            .queue_staged(&p.script[*p.w13_script_off..*p.w13_script_off + 1]);
+        if n > 0 && !*p.script_queued {
+            *p.script_queued = true;
+            print("[vmm_smoke] w15 script armed n=");
+            print_u64(n as u64);
+            print("\n");
+        }
+        *p.w13_script_off += n;
     }
-    // The w14 staged feed, under the same arm gate -- the one leg
-    // whose queued bytes can still produce a deliverable vector
+    // The w14 staged feed, under the same paced arm gate -- the one
+    // leg whose queued bytes can still produce a deliverable vector
     // while parked (the wire leg above drains the completed chunk
-    // into IRQ4). Chunked like the serviced leg: the offset cursor
-    // walks the script across polls.
+    // into IRQ4). Queued strictly behind the w13 bytes.
     if *p.w14_script_off < p.w14_script.len()
+        && *p.w13_script_off == p.script.len()
         && p.uart_rx.rdai_armed()
-        && !ioapic_guest::IoApic::decode_rte(
-            uart16550::UART_IRQ_PIN,
-            p.ioapic.rte(uart16550::UART_IRQ_PIN),
-        )
-        .masked
+        && p.uart_rx.wire_pending() == 0
+        && p.uart_rx.lsr() & uart16550::LSR_DR == 0
     {
-        let n = p.uart_rx.queue_staged(&p.w14_script[*p.w14_script_off..]);
+        let n = p
+            .uart_rx
+            .queue_staged(&p.w14_script[*p.w14_script_off..*p.w14_script_off + 1]);
         *p.w14_script_off += n;
         p.blk_cen.rxq += n as u64;
     }
-    // W15: the net-probe feed under the same arm gate -- `scq`
-    // counts the bytes the uart took while parked.
+    // W15: the net-probe feed under the same paced arm gate --
+    // queued strictly behind the w14 bytes; `scq` counts the bytes
+    // the uart took while parked.
     if *p.w15_script_off < p.w15_script.len()
+        && *p.w14_script_off == p.w14_script.len()
         && p.uart_rx.rdai_armed()
-        && !ioapic_guest::IoApic::decode_rte(
-            uart16550::UART_IRQ_PIN,
-            p.ioapic.rte(uart16550::UART_IRQ_PIN),
-        )
-        .masked
+        && p.uart_rx.wire_pending() == 0
+        && p.uart_rx.lsr() & uart16550::LSR_DR == 0
     {
-        let n = p.uart_rx.queue_staged(&p.w15_script[*p.w15_script_off..]);
+        let n = p
+            .uart_rx
+            .queue_staged(&p.w15_script[*p.w15_script_off..*p.w15_script_off + 1]);
         *p.w15_script_off += n;
         p.net_cen.scq += n as u64;
     }
-    // W20: the shell-probe feed -- the same arm gate, staged behind
-    // the w15 bytes and ahead of the w17 reboot driver so the reset
-    // request stays the terminal command; `w20_scq` counts the
-    // accepted bytes.
+    // W20: the shell-probe feed -- the same paced arm gate, staged
+    // behind the w15 bytes and ahead of the w17 reboot driver so
+    // the reset request stays the terminal command; `w20_scq`
+    // counts the accepted bytes.
     if *p.w20_script_off < p.w20_script.len()
         && *p.w15_script_off == p.w15_script.len()
         && p.uart_rx.rdai_armed()
-        && !ioapic_guest::IoApic::decode_rte(
-            uart16550::UART_IRQ_PIN,
-            p.ioapic.rte(uart16550::UART_IRQ_PIN),
-        )
-        .masked
+        && p.uart_rx.wire_pending() == 0
+        && p.uart_rx.lsr() & uart16550::LSR_DR == 0
     {
-        let n = p.uart_rx.queue_staged(&p.w20_script[*p.w20_script_off..]);
+        let n = p
+            .uart_rx
+            .queue_staged(&p.w20_script[*p.w20_script_off..*p.w20_script_off + 1]);
         *p.w20_script_off += n;
         *p.w20_scq += n as u64;
     }
@@ -838,13 +852,12 @@ fn w15_park_service(p: &mut W15Park<'_>) {
     if *p.w17_script_off < p.w17_script.len()
         && *p.w20_script_off == p.w20_script.len()
         && p.uart_rx.rdai_armed()
-        && !ioapic_guest::IoApic::decode_rte(
-            uart16550::UART_IRQ_PIN,
-            p.ioapic.rte(uart16550::UART_IRQ_PIN),
-        )
-        .masked
+        && p.uart_rx.wire_pending() == 0
+        && p.uart_rx.lsr() & uart16550::LSR_DR == 0
     {
-        let n = p.uart_rx.queue_staged(&p.w17_script[*p.w17_script_off..]);
+        let n = p
+            .uart_rx
+            .queue_staged(&p.w17_script[*p.w17_script_off..*p.w17_script_off + 1]);
         *p.w17_script_off += n;
     }
     // Virtio drains -- kicked work completes while the guest waits
@@ -2920,7 +2933,13 @@ fn w15_exc_forensics(gmap: &GpaMap, vcpu_cptr: u64, vector: u64) {
 // sampled with the gate armed. The gate and probe stay staged
 // in the payload for the lanes that own them (w19-rng-bind's
 // canonical log carries the token run).
-const CMDLINE: &[u8] = b"console=ttyS0,115200 earlycon=uart,io,0x3f8,115200 nokaslr rdinit=/init rodata=off pfprobe loglevel=3 nohz=off\0";
+// Re-aim (w21-console-open): `conprobe` arms the overlay init's
+// con-probe gate -- the guest-side census that dumps the kernel's
+// console binding (/proc/consoles, /proc/tty/drivers, serinfo) and
+// open() verdicts on the lane's dev nodes, emitted raw on COM1 so
+// a dead console path cannot eat it. Runs before the exec so the
+// fd table is still the kernel-opened one.
+const CMDLINE: &[u8] = b"console=ttyS0,115200 earlycon=uart,io,0x3f8,115200 nokaslr rdinit=/init rodata=off pfprobe conprobe loglevel=3 nohz=off\0";
 
 /// Per-pool draw cursor over the grant band — the child retypes its
 /// guest-RAM zeros and authored frames from the low pools first (init
@@ -3574,6 +3593,10 @@ fn w20_census_print(
     prompt: u64,
     ier: u64,
     urd: &[u64; 8],
+    uwd: &[u64; 8],
+    comx: &[u64; 3],
+    rte4u: u64,
+    rte4m: bool,
 ) {
     print("[vmm_smoke] w20 done: scq=");
     print_u64(scq);
@@ -3594,6 +3617,30 @@ fn w20_census_print(
             print(",");
         }
     }
+    // W21: the write-side census (cap-free) -- the open burst past
+    // the print bound lands here; per-offset totals pair the read
+    // census one-for-one.
+    print(" uwd=");
+    for o in 0..8 {
+        print_u64(uwd[o]);
+        if o != 7 {
+            print(",");
+        }
+    }
+    // W21: the off-COM1 census + the RTE[4] verdict -- comx totals
+    // name any 8250 probe reaching for COM2/3/4, rte4u/rte4m the
+    // request_irq(4) end the staged door requires.
+    print(" comx=");
+    for o in 0..3 {
+        print_u64(comx[o]);
+        if o != 2 {
+            print(",");
+        }
+    }
+    print(" rte4u=");
+    print_u64(rte4u);
+    print(" rte4m=");
+    print_u64(u64::from(rte4m));
     print("\n");
 }
 
@@ -5997,6 +6044,12 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // a live one sits on ttyS0; a login prompt echoes the typed name
     // the same way.
     const W13_SCRIPT: &[u8] = b"echo w13-rx\n";
+    // W21: the w13 one-shot rides the same staged cursor as the
+    // other feeds -- Re-aim (w21-console-open): the feed paces one
+    // wire byte per receiver drain on IER.RDAI alone (the irq=0
+    // polling port can never unmask RTE[4]), so a cursor replaces
+    // the single `queue_input` whole-script push.
+    let mut w13_script_off = 0usize;
     // W14 (virtio-blk E2E): the blk-probe input stream -- queued in
     // wire-queue-sized chunks through `queue_staged` once the same
     // arm gate (IER.RDAI + RTE[4] unmasked) is live, until the whole
@@ -6081,6 +6134,22 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // driver polls LSR/IIR continuously (tx-wait spins, RX ISRs);
     // probe-only reads mean the port never took a driver.
     let mut w20_urd = [0u64; 8];
+    // W21: the WRITE-side census by register -- the w20 bound read
+    // the trace's 48-line print cap as "zero writes after exit
+    // 5568"; this per-offset ledger has no cap, so an open's
+    // LCR/MCR/IER burst past the print bound still counts.
+    let mut w20_uwd = [0u64; 8];
+    // W21: the unmodeled ISA-serial windows (COM2 0x2f8, COM3 0x3e8,
+    // COM4 0x2e8) -- any PIO touch there is the guest's 8250 probing
+    // a port this leg does not serve; a nonzero census names the
+    // "driver claimed a different base" residual.
+    let mut w21_comx = [0u64; 3];
+    let mut w21_comx_log = 0u64;
+    // W21: the RTE[4] unmask watch -- the guest's request_irq(4)
+    // end shows as masked->clear; staying masked through the serial
+    // driver's startup names the polling-port bound.
+    let mut w21_rte4_masked_prev = true;
+    let mut w21_rte4_unmasks = 0u64;
 
     // W15 (exception-delivery): arm the kick watchdog BEFORE the run
     // loop so a no-exit guest spin still surfaces samples. Failure is
@@ -6781,71 +6850,96 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         print("\n");
                     }
                 }
-                // W13: the scripted input leg arms once the guest's
-                // IRQ4 path is enabled and masked-ready end to end --
-                // IER.RDAI set in the UART AND RTE[4] unmasked in the
-                // IO-APIC (the guest's serial driver live on IRQ4).
-                if !w13_script_queued
-                    && uart_rx.rdai_armed()
-                    && !ioapic_guest::IoApic::decode_rte(
+                // W21: the RTE[4] mask transition watch -- the
+                // guest's request_irq(4) end (8250 setup_irq ->
+                // irqchip RTE program) shows as masked->clear here;
+                // a masked pin at run end names the polling-port
+                // bound the THRE-less model forces.
+                {
+                    let r4m = ioapic_guest::IoApic::decode_rte(
                         uart16550::UART_IRQ_PIN,
                         ioapic.rte(uart16550::UART_IRQ_PIN),
                     )
-                    .masked
-                {
-                    let q = uart_rx.queue_input(W13_SCRIPT);
-                    w13_script_queued = true;
-                    print("[vmm_smoke] w13 script armed n=");
-                    print_u64(q as u64);
-                    print("\n");
+                    .masked;
+                    if r4m != w21_rte4_masked_prev {
+                        w21_rte4_masked_prev = r4m;
+                        if !r4m {
+                            w21_rte4_unmasks += 1;
+                        }
+                        print("[vmm_smoke] w21 rte4 masked=");
+                        print_u64(u64::from(r4m));
+                        print(" @exit=");
+                        print_u64(exits);
+                        print("\n");
+                    }
                 }
-                // W14: the staged blk-probe feed -- once the same arm
-                // gate is live, push the next chunk every serviced
-                // exit until the script has been fully accepted. The
-                // model's bounded accept is the only producer term;
-                // `rxq` counts bytes the wire actually took.
-                if w14_script_off < W14_SCRIPT.len()
+                // W13: the scripted input leg arms once the guest's
+                // receiver is armed. Re-aim (w21-console-open):
+                // IER.RDAI latched alone is the readiness signal --
+                // the gate's old RTE[4]-unmasked term presumed an
+                // irq-bound port, but the guest's autoconfig_irq
+                // leaves port->irq = 0 (x86 ISA irqs are noprobe to
+                // probe_irq_on, so RTE[4] never unmasks: w21's
+                // rte4u=0 census) and the driver drains via the
+                // backup polling timer (serial8250_timeout ~4 Hz:
+                // urd[IIR] 1->857 this run). Feeding therefore paces
+                // one wire byte per receiver drain -- queue only
+                // when the wire queue is empty AND RBR was read --
+                // so the single-byte RBR can never overrun the
+                // polled drain. The scripts run in strict FIFO
+                // (w13 -> w14 -> w15 -> w20 -> w17) so concurrent
+                // feeds can't interleave bytewise.
+                if w13_script_off < W13_SCRIPT.len()
                     && uart_rx.rdai_armed()
-                    && !ioapic_guest::IoApic::decode_rte(
-                        uart16550::UART_IRQ_PIN,
-                        ioapic.rte(uart16550::UART_IRQ_PIN),
-                    )
-                    .masked
+                    && uart_rx.wire_pending() == 0
+                    && uart_rx.lsr() & uart16550::LSR_DR == 0
                 {
-                    let n = uart_rx.queue_staged(&W14_SCRIPT[w14_script_off..]);
+                    let n = uart_rx.queue_input(&W13_SCRIPT[w13_script_off..w13_script_off + 1]);
+                    if n > 0 && !w13_script_queued {
+                        w13_script_queued = true;
+                        print("[vmm_smoke] w13 script armed n=");
+                        print_u64(n as u64);
+                        print("\n");
+                    }
+                    w13_script_off += n;
+                }
+                // W14: the staged blk-probe feed -- same paced arm
+                // gate, queued strictly behind the w13 bytes. `rxq`
+                // counts bytes the wire actually took.
+                if w14_script_off < W14_SCRIPT.len()
+                    && w13_script_off == W13_SCRIPT.len()
+                    && uart_rx.rdai_armed()
+                    && uart_rx.wire_pending() == 0
+                    && uart_rx.lsr() & uart16550::LSR_DR == 0
+                {
+                    let n = uart_rx.queue_staged(&W14_SCRIPT[w14_script_off..w14_script_off + 1]);
                     w14_script_off += n;
                     w14_cen.rxq += n as u64;
                 }
-                // W15 (net-bind): the net-probe feed — same arm
-                // gate and bounded accept as the blk probe; `scq`
-                // counts the queued bytes.
+                // W15 (net-bind): the net-probe feed -- same paced
+                // arm gate, queued strictly behind the w14 bytes;
+                // `scq` counts the queued bytes.
                 if w15_script_off < W15_SCRIPT.len()
+                    && w14_script_off == W14_SCRIPT.len()
                     && uart_rx.rdai_armed()
-                    && !ioapic_guest::IoApic::decode_rte(
-                        uart16550::UART_IRQ_PIN,
-                        ioapic.rte(uart16550::UART_IRQ_PIN),
-                    )
-                    .masked
+                    && uart_rx.wire_pending() == 0
+                    && uart_rx.lsr() & uart16550::LSR_DR == 0
                 {
-                    let n = uart_rx.queue_staged(&W15_SCRIPT[w15_script_off..]);
+                    let n = uart_rx.queue_staged(&W15_SCRIPT[w15_script_off..w15_script_off + 1]);
                     w15_script_off += n;
                     w15_cen.scq += n as u64;
                 }
                 // W20 (shell-interact): the shell-probe feed -- the
-                // same arm gate and bounded accept, gated on the w15
-                // script being fully staged so the probe's bytes sit
-                // behind the net probes' in FIFO order, ahead of the
-                // reboot driver's. `scq` counts the queued bytes.
+                // same paced arm gate, staged behind the w15 bytes
+                // in FIFO order and ahead of the reboot driver's.
+                // `scq` counts the queued bytes.
                 if w20_script_off < W20_SCRIPT.len()
                     && w15_script_off == W15_SCRIPT.len()
                     && uart_rx.rdai_armed()
-                    && !ioapic_guest::IoApic::decode_rte(
-                        uart16550::UART_IRQ_PIN,
-                        ioapic.rte(uart16550::UART_IRQ_PIN),
-                    )
-                    .masked
+                    && uart_rx.wire_pending() == 0
+                    && uart_rx.lsr() & uart16550::LSR_DR == 0
                 {
-                    let n = uart_rx.queue_staged(&W20_SCRIPT[w20_script_off..]);
+                    let n = uart_rx.queue_staged(&W20_SCRIPT[w20_script_off..w20_script_off + 1]);
                     w20_script_off += n;
                     w20_scq += n as u64;
                 }
@@ -6856,13 +6950,10 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                 if w17r_script_off < W17_SCRIPT.len()
                     && w20_script_off == W20_SCRIPT.len()
                     && uart_rx.rdai_armed()
-                    && !ioapic_guest::IoApic::decode_rte(
-                        uart16550::UART_IRQ_PIN,
-                        ioapic.rte(uart16550::UART_IRQ_PIN),
-                    )
-                    .masked
+                    && uart_rx.wire_pending() == 0
+                    && uart_rx.lsr() & uart16550::LSR_DR == 0
                 {
-                    let n = uart_rx.queue_staged(&W17_SCRIPT[w17r_script_off..]);
+                    let n = uart_rx.queue_staged(&W17_SCRIPT[w17r_script_off..w17r_script_off + 1]);
                     w17r_script_off += n;
                 }
                 // W11 (virtio-blk): requestq poll — the doorbell's
@@ -7329,6 +7420,35 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                 match exit {
                     VCPU_RUN_EXIT_IO => {
                         let port = con::io_port(p0);
+                        // W21: ISA serial windows this leg does not
+                        // serve (COM2/3/4) -- counted before the
+                        // dispatch so both reads and writes land;
+                        // a hit means the guest's 8250 reached for
+                        // a port the model never registered.
+                        match port {
+                            0x2f8..=0x2ff => w21_comx[0] += 1,
+                            0x3e8..=0x3ef => w21_comx[1] += 1,
+                            0x2e8..=0x2ef => w21_comx[2] += 1,
+                            _ => {}
+                        }
+                        if matches!(port, 0x2f8..=0x2ff | 0x3e8..=0x3ef | 0x2e8..=0x2ef)
+                            && w21_comx_log < 24
+                        {
+                            w21_comx_log += 1;
+                            print("[vmm_smoke] w21 comx p=");
+                            print_hex(u64::from(port));
+                            print(if con::io_is_write(p0) {
+                                " wr v="
+                            } else {
+                                " rd"
+                            });
+                            if con::io_is_write(p0) {
+                                print_hex(p1 & 0xff);
+                            }
+                            print(" @exit=");
+                            print_u64(exits);
+                            print("\n");
+                        }
                         if con::io_is_write(p0) {
                             if (con::SERIAL_PORT..=con::SERIAL_PORT + 7)
                                 .contains(&port)
@@ -7351,7 +7471,14 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 // port at all. Zero hits means the
                                 // serial leg never ran; RDAI never
                                 // latched means no read-side open.
-                                if off != 0 && w20_ier_log < 48 {
+                                // W21: the per-offset census is
+                                // unbounded (the print cap is what
+                                // masked w20's tail); the trace
+                                // prints rise to 160 so the open's
+                                // startup burst past the probe's
+                                // ~48 writes still lands verbatim.
+                                w20_uwd[off as usize & 7] += 1;
+                                if off != 0 && w20_ier_log < 160 {
                                     w20_ier_log += 1;
                                     print("[vmm_smoke] w20 uwr off=");
                                     print_u64(off as u64);
@@ -8740,6 +8867,10 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 w20_prompt,
                                 w20_ier_log,
                                 &w20_urd,
+                                &w20_uwd,
+                                &w21_comx,
+                                w21_rte4_unmasks,
+                                w21_rte4_masked_prev,
                             );
                         }
                         halt_streak += 1;
@@ -8835,6 +8966,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 uart_rx: &mut uart_rx,
                                 script: W13_SCRIPT,
                                 script_queued: &mut w13_script_queued,
+                                w13_script_off: &mut w13_script_off,
                                 w14_script: W14_SCRIPT,
                                 w14_script_off: &mut w14_script_off,
                                 w15_script: W15_SCRIPT,
@@ -9956,6 +10088,10 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         w20_prompt,
         w20_ier_log,
         &w20_urd,
+        &w20_uwd,
+        &w21_comx,
+        w21_rte4_unmasks,
+        w21_rte4_masked_prev,
     );
     // W13 (pci-hostbridge) census: the CF8/CFC mechanism ledger —
     // latch traffic, data-window traffic, the dispatch outcome mix,
