@@ -84,4 +84,30 @@ CENSUS -- carrier-release.host-smp1-m768.log:
   blk-image-writeback.py on the log: 9 sectors patched,
   window first8=5732325052535447 (persist=1) host-side.
 
-EXPECTED-RED -- lands with the suite tail.
+EXPECTED-RED -- post-commit serial suite (RUST_MIN_STACK=16MiB,
+--test-threads=1): 8959 passed / 512 failed vs base 90844a1's
+486 stale-pin reds. Head-vs-base delta verified by a paired
+filtered re-run on /tmp/w22-base: 15 pins that looked new were
+already BASE-RED (stale rederived literals: r26_2, r26_8,
+r29_5, r36_2, r40_1 x2, r41_1 x2, r41_ev, r42_2 x3, r42_6,
+r_corr_ipc_fase0, r_corr_ipc_fase1). The 11 head-only reds are
+all sanctioned integrator-owned classes, no semantic
+regression:
+  * review_bookkeeping / zero_production_bytes x8 --
+    r_rev_w15_blk_mount, r_rev_w15_exception_delivery,
+    r_rev_w15_net_bind, r_rev_w16_nohz_broadcast,
+    r_rev_w16_unsafe_docs::bookkeeping (reviewed-lane byte
+    touched: docs/tracku/W22_BLK_PERSIST.md),
+    r_rev_w20_pdptr_shadow, r_rev_w21_blk_write,
+    r_rev_w21_console_open -- production-drift counters firing
+    on the lane's sanctioned scope (vmm_smoke/linux_leg.rs +
+    init/src/loader.rs + tools/linux-guest); the next rev
+    lane re-baselines them.
+  * source/census pins x3 -- r_audit_merge12_w1 (loader arm
+    recount 4993->4998), r_audit_merge22 (loader union limit
+    4002), r_corr_w14_userfault_thread7 (frozen window
+    line-shift by the linux_leg insertions).
+SIBLING-PIN RE-AIMS this lane owns: W19SB_SNAP_FRAMES literal
+5->8 in r_w19_second_boot.rs + r_audit_merge21.rs (the
+constant's value legitimately moved; wiring needles kept).
+The lane's own pins: r_w22_blk_persist 5/5 GREEN post-commit.
