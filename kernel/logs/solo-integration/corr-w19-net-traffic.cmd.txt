@@ -110,12 +110,21 @@ EXPECTED-RED (integrator-owned, not chased) --
 PAIRED ATTRIBUTION (sorted FAILED-name comm):
   baseline: clean worktree of 6cb0adaff at
     /tmp/corr-w19-base -- 500 reds.
-  lane (uncommitted deliverables on disk): 495 reds.
-  comm -13 (new reds): ZERO -- the +1 TRACK-U END row,
-    +1 lib.rs END decl, sorted MODS/ROWS admits, the
-    .gitignore negation and all new files produced no new
-    FAILED names; every census literal that could drift
-    was already red at base (inside the surviving 495).
+  lane committed state (HEAD = this lane's commit):
+    496 reds.
+  comm -13 (new reds): exactly ONE --
+    r_rev_w16_unsafe_docs::tests::bookkeeping, the
+    sanctioned head-relative self-purity class: it asserts
+    `merge-base HEAD origin/wave1/integration`..HEAD
+    carries zero docs/tracku/ bytes for ITS lane's head;
+    on any later lane whose mandated delta touches
+    docs/tracku (this lane's own doc machinery) it goes
+    red -- integrator-owned, classified not chased.
+    The +1 TRACK-U END row, +1 lib.rs END decl, sorted
+    MODS/ROWS admits, .gitignore negation and all new
+    files produced no other new FAILED names; every
+    census literal that could drift was already red at
+    base (inside the surviving 496).
   comm -23 (healed): exactly the five fixable defect pins --
     defect_m_w19nt_rev1_run_evidence_committed
     defect_m_w19nt_rev2_sidecar_quotes_entered_752
