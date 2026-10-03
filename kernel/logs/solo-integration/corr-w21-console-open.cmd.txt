@@ -76,7 +76,57 @@ GATES:     r01a-host --lib (verbatim tail below);
 GITIGNORE: no new .log files on this lane (sidecars and docs
            are .cmd.txt/.md -- never ignored), so no negation
            needed; `git check-ignore` clean.
-PAIRED-DIFF:
-           (recorded below after the committed-state run)
+PAIRED-DIFF (sorted FAILED-name comm):
+  base @17589c497 (detached): 8921 passed, 511 failed
+  head @8dcd48d02 (committed state): 8932 passed, 508 failed
+  comm -13 (new on head -- all head-relative self-purity
+  pins tripping on the work-order-mandated vmm_smoke F-3
+  guard bytes under merge..HEAD sweeps; integrator-owned
+  expected-red, same class as corr-w20-pdptr-shadow's
+  sidecar recorded):
+    r_rev_w16_nohz_broadcast::zero_production_bytes
+    r_rev_w16_unsafe_docs::bookkeeping   (merge-base..HEAD
+        sweep; trips on any corr lane)
+    r_rev_w20_pdptr_shadow::zero_unowned_production_bytes
+    r_rev_w21_console_open::zero_unowned_production_bytes
+        (the review's own scope pin -- trips on the
+        mandated uart16550/linux_leg guard; greens again
+        at the merge point)
+  comm -23 (fixed on head):
+    r_rev_w21_console_open::defect_m_w21co_rev1_stream_total_honest
+    r_rev_w21_console_open::defect_m_w21co_rev2_irq0_mechanism_named
+    r_rev_w21_console_open::defect_m_w21co_rev3_transient_rdai_window
+    r_rev_w21_console_open::defect_n_w21co_rev4_park_arm_label
+    r_rev_w21_console_open::defect_n_w21co_rev5_reaim_count
+    r_rev_w21_console_open::defect_n_w21co_rev6_bound_cite_form
+        (the lane's six defect pins flipped green via the
+        corrections -- zero edits to the review pin file)
+    r_vfscore_r1_corr::r4_every_pin_file_declared_once
+        (base-run artifact, not a real fix: git stash
+        leaves untracked files, so the lane's new
+        r_corr_w21_console_open.rs sat in the detached-
+        base worktree undeclared -- an orphan; on the
+        committed tree file+decl pair resolves it)
+  Stale literals re-aimed in place with signed tags
+  (convention: assertion value updated to the verified
+  new truth, /* Re-aim (corr-w21-console-open): ... */
+  attached -- no assertion dropped, no pin weakened):
+    r_rev_w13_uart16550_rx::scripted_input_honesty_rederived
+        "w13 script armed n=" 1 -> 2 (F-4: park feed now
+        prints the honest w13 label; defect pin requires
+        the pair -- the pins could not both hold 1)
+    r_w14_console_echo::leg_wiring_anchors_and_same_arm
+        same literal 1 -> 2, message updated to name both
+        feed sites
+  Impl-pin restored term:
+    r_w21_console_open::thre_class_is_live asserted the
+        literal "polling port" in the uart16550 header;
+        the F-2 rewrite re-carries it verbatim.
+  This lane's own pins: 8/8 ok (corr_rev1..6,
+  corr_defect_pins_verbatim, corr_bookkeeping). No real
+  failures introduced.
 SUITE-TAIL:
-           (recorded below)
+  base: `test result: FAILED. 8921 passed; 511 failed;
+  19 ignored; finished in 17.07s`
+  head: `test result: FAILED. 8932 passed; 508 failed;
+  19 ignored; finished in 17.96s`
