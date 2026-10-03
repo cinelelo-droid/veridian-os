@@ -79,10 +79,13 @@ passed the HW check, let the fetch walk a chain the guest's
 tables do not describe, and landed the w19 #PF -> cascade ->
 triple.
 
-Only two PAE-active entries occur per boot (one per wedge
-cycle) -- the guest reaches PAE only on its broken reboot
-path, which is itself architecturally unreachable on real HW
-(see Residual bound).
+Only one PAE-active entry occurs per boot (one per wedge
+cycle) -- three census events (n=0/1/2) over the probe run's
+three boots (the initial boot plus the two `w17r reset
+commit` generations; the third triple hits `w19 bound:
+triple past reset door` and ends the run). The guest reaches
+PAE only on its broken reboot path, which is itself
+architecturally unreachable on real HW (see Residual bound).
 
 ## The fix
 
@@ -93,11 +96,14 @@ at `CR3 & !0x1F` through the EPT and write them into the VMCS
 PDPTR fields when they diverge. This is the EPT=0 reload rule
 applied to the shadow we must maintain -- the fields become a
 faithful copy of the guest's PDPT, so a guest register write
-can never carry a stale walk into the composed entry. A PDPT
-read miss through the EPT skips the write and is recorded
-(rl=2); the census print (bounded to 64 entries) records cr0 /
-cr3 / cr4 / efer / rip and the fresh-vs-shadow pair at each
-PAE-active entry.
+can never carry a stale walk into the composed entry. rl=2
+records either failure arm: a PDPT read miss through the EPT
+(the write is skipped) or a failed chained vmwrite -- an
+earlier field may already have been refreshed there, leaving
+a partial write (the next entry retries because `sh != frv`
+re-triggers the refresh). The census print (bounded to 64
+entries) records cr0 / cr3 / cr4 / efer / rip and the
+fresh-vs-shadow pair at each PAE-active entry.
 
 `vmm_smoke/src/linux_leg.rs`: the W7 flap-exit arm
 (`p0 == 0x8000_0021`, resume without counting) gains a streak
@@ -142,6 +148,18 @@ PDPTE, honest verdict), which is what real hardware would
 produce for the same composed state on a bare-metal carrier
 (SDM 26.3.1.6).
 
+One consequence of that surface change is named plainly: the
+w19 reset-door evidence chain retires by design on this
+path. The fixed run's `w17r done` reads `reqs=0 ...
+commit=0` where the probe run carried `reqs=2 commit=2
+gen=2` -- the door's triple stimulus was the defect's own
+symptom (the stale-legal shadow let the wrong-physical fetch
+walk cascade into the triple that fed the door), so with the
+entry check now honest no reset request ever arrives. The
+door's machinery is unchanged and still fires for any
+legal-path reset; the drop is the intended outcome of the
+fix, not a regression.
+
 ## Residual bound (named, honest)
 
 The guest's transition is itself architecturally impossible on
@@ -162,7 +180,11 @@ regardless of shadow contents.
 Also named: the reload reads the PDPT through the EPT on every
 PAE-active entry -- the same work real hardware does at that
 site; entries where EPT translation of the PDPT itself fails
-record rl=2 and keep the prior fields, matching the
+record rl=2 and keep the prior fields; a failed chained
+vmwrite is the other rl=2 arm -- part of the four-field write
+may already have landed, leaving a mixed (partial) shadow
+that self-heals on the next entry because `sh != frv`
+re-triggers the refresh. Either arm matches the
 hypervisor's obligation to not fabricate guest state.
 
 ## Scope
