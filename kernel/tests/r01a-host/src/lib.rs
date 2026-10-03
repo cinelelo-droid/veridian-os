@@ -11707,6 +11707,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w9_native_halt_console", /* Re-aim (corr-w9-native-halt-console): this lane's pin mod admitted sorted */
         "r_corr_w21_console_open", /* Re-aim (corr-w21-console-open): this lane's pin mod admitted sorted */
         "r_corr_w22_blk_persist", /* Re-aim (corr-w22-blk-persist): this lane's pin mod admitted sorted */
+        "r_corr_w22_virtio_console", /* Re-aim (corr-w22-virtio-console): corr pin mod admitted sorted */
         "r_d3_audit1",
         "r_d3_corr",
         "r_deep_interrupt_audit", /* Re-aim (deep-interrupt-audit): audit mod admitted sorted */
@@ -12636,6 +12637,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w9-native-halt-console |", /* Re-aim (corr-w9-native-halt-console): this lane's ledger row admitted sorted */
         "| corr-w21-console-open |", /* Re-aim (corr-w21-console-open): this lane's ledger row admitted sorted */
         "| corr-w22-blk-persist |", /* Re-aim (corr-w22-blk-persist): this lane's ledger row admitted sorted */
+        "| corr-w22-virtio-console |", /* Re-aim (corr-w22-virtio-console): corr ledger row admitted sorted */
         "| deep-interrupt-audit |", /* Re-aim (deep-interrupt-audit): audit row admitted sorted */
         "| door-3 |",    /* Re-aim (door-3): this lane's ledger row admitted sorted */
         "| door-3-l1 |", /* Re-aim (door-3-l1): this lane's ledger row admitted sorted */
@@ -19644,8 +19646,8 @@ pub mod r_w22_second_boot_bound;
 
 // `r_w22_virtio_console` -- lane w22-virtio-console: a second
 // virtio device class working end-to-end in the guest --
-// virtio-console (virtio 1.x legacy, device id 3 / transitional
-// 0x1003) binding alongside blk+net+rng. The leg binds PCI fn
+// virtio-console (virtio 1.x, device id 3, modern pci id
+// 0x1043) binding alongside blk+net+rng. The leg binds PCI fn
 // 00:05.0 behind VMM_SMOKE_FEATURES=w22-virtio-console, services
 // the receiveq/transmitq pair, and drains guest TX bytes to the
 // named host-side `[VMM][hvc0]` sink; the guest persona opens
@@ -19763,3 +19765,18 @@ pub mod r_corr_w22_second_boot_bound;
 // this lane's END decl */
 pub mod r_corr_w22_blk_persist;
 
+// `r_corr_w22_virtio_console` -- lane corr-w22-virtio-console:
+// the corrective closure of rev-w22-virtio-console (REVISE
+// 0c/0M/1m/2n, docs/reviews/REVIEW-W22-VIRTIO-CONSOLE.md). F-1:
+// the canonical carrier log is re-emitted on tip
+// (252,615 lines, sha256 7a0abce9d464...) -- both
+// w22con census lines now carry the ` st=` field. F-2: the TRACK-U impl row's pin cell
+// names the live #[test] count (10). F-3: every surface that
+// mislabeled the device as transitional now names the served
+// modern pci id 0x1043 (enumerate read v=0x10431af4). Corr doc
+// docs/tracku/CORR_W22_VIRTIO_CONSOLE.md; sidecar
+// kernel/logs/solo-integration/corr-w22-virtio-console.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w22-virtio-console):
+// this lane's END decl */
+pub mod r_corr_w22_virtio_console;

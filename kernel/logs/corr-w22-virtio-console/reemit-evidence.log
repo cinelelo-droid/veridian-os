@@ -1,0 +1,21 @@
+# corr-w22-virtio-console F-1 re-emit evidence
+# run: tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --cpu host --smp 1 --memory 768 --release --timeout 3600 --run-root /tmp/w22-reemit (VMM_SMOKE_FEATURES=w22-virtio-console)
+# result: terminal_marker=observed marker_misses=0 exit_status=0; w21-class stall did NOT reproduce on this box
+# committed log: kernel/logs/w22-virtio-console/carrier-release.host-smp1-m768.log
+7a0abce9d464d26b87df1776ed62c680ae8977a0482a5d7cb5cbdf2eeee05a50  kernel/logs/w22-virtio-console/carrier-release.host-smp1-m768.log
+252615 kernel/logs/w22-virtio-console/carrier-release.host-smp1-m768.log
+--- both census lines (st= carried) ---
+38778:[vmm_smoke] w22con done: present=1 st=1 bell=0 txk=0 rxk=0 txc=0 txb=0 rxc=0 rxb=0 used=0 rxst=26 rxpend=26 lines=0 serr=0 nrst=0
+252601:[vmm_smoke] w22con done: present=1 st=15 bell=2 txk=1 rxk=1 txc=28 txb=54 rxc=1 rxb=26 used=29 rxst=26 rxpend=0 lines=2 serr=0 nrst=0
+--- mechanism needles ---
+w17 con cfg rd off=0 n=4 v=0x10431af4 : 2
+w22 bell q=0 gpa=0x10002000 : 1
+w22 bell q=1 gpa=0x10003000 : 1
+w22 rx head=0 bytes=26 : 1
+w22-con-rx e2e-mark-0x022 : 1
+w22-con-tx e2e-mark-0x022 : 1
+exiting; teardown via SYS_PROCESS_EXIT : 1
+w14 con done: : 1
+w13 pci done: : 2
+w17 con done: : 2
+w17 con io line count: 24

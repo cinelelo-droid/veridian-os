@@ -450,6 +450,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # log records the console pci fn bind + the hvc0 byte exchange
 # both directions, or the discriminated wedge bound verbatim).
 !kernel/logs/w22-virtio-console/**/*.log
+# corr-w22-virtio-console evidence dir (paired suite FAILED
+# lists + the re-emit/record-correction run record).
+!kernel/logs/corr-w22-virtio-console/**/*.log
 
 
 # w22-blk-persist lane evidence dir (carrier log +
