@@ -11556,6 +11556,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_merge21", /* Re-aim (audit-merge-21): this lane's pin mod admitted sorted */
         "r_audit_merge22", /* Re-aim (audit-merge-22): this lane's pin mod admitted sorted */
         "r_audit_merge23", /* Re-aim (audit-merge-23): this lane's pin mod admitted sorted */
+        "r_audit_merge24", /* Re-aim (audit-merge-24): this lane's pin mod admitted sorted */
         "r_audit_pmint", /* Re-aim (audit-pm-internals): this lane's mod admitted sorted */
         "r_audit_registry2", /* Re-aim (audit-registry-2): this lane's mod admitted sorted */
         "r_audit_shellsurf", /* Re-aim (audit-shell-surface): this lane's mod admitted sorted */
@@ -12507,6 +12508,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-merge-21 |", /* Re-aim (audit-merge-21): this lane's ledger row admitted sorted */
         "| audit-merge-22 |", /* Re-aim (audit-merge-22): this lane's ledger row admitted sorted */
         "| audit-merge-23 |", /* Re-aim (audit-merge-23): this lane's ledger row admitted sorted */
+        "| audit-merge-24 |", /* Re-aim (audit-merge-24): this lane's ledger row admitted sorted */
         "| audit-mm-1 |",
         "| audit-pci-1 |",
         "| audit-pm-internals |", /* Re-aim (audit-pm-internals): this lane's ledger row admitted sorted */
@@ -19762,4 +19764,34 @@ pub mod r_corr_w22_second_boot_bound;
 // successor_admits hatch. /* Re-aim (corr-w22-blk-persist):
 // this lane's END decl */
 pub mod r_corr_w22_blk_persist;
+
+
+// `r_audit_merge24` -- lane audit-merge-24: the first-parent
+// merge-fidelity audit over `113458a0a..ffb2cf70c` -- the
+// integrator window since audit-merge-23's landing merge: 8
+// first-parent merges (rev-w21-arp-resolve `b6a293528`,
+// feat/ext-smp-ipi `be50377a1`, feat/w22-virtio-console
+// `5a0f1f77f`, feat/w22-blk-persist `ac2f5f631`,
+// rev-w22-second-boot-bound `244fc8789`, rev-w22-virtio-console
+// `9de1617fd`, rev-w22-blk-persist `85793c662`,
+// corr-w22-second-boot-bound `bd95f2e44`) + the
+// corr-w22-blk-persist fast-forward landing `147844935`+
+// `ffb2cf70c` (lane-side fuse onto `bd95f2e44`) + 4 non-merge
+// lane landings + 4 lane-internal union resolver fusions
+// (`9999577af`/`962d9515c` feat-arp, `0c8101f4a` rev-arp,
+// `e5638ebf6` ext-smp-ipi). Verdict 0c/0M/2m/6n -- every
+// contested resolution a true union, zero file drops, zero
+// integrator edits beyond P2 deltas, zero committed markers at
+// tip. m-AM24-1: bare `=======` orphan committed by fusion
+// `9999577af` at TRACK-U :1082, healed in-window at `b6a293528`.
+// m-AM24-2: `ac2f5f631` adopted P1's `=> 5_009` loader arm while
+// the union grew live loader to 5016 -- pinned expected-red by
+// `defect_am24_2`. Report docs/audits/AUDIT-MERGE-24.md; lane
+// doc docs/tracku/AUDIT_MERGE_24.md; pin file
+// kernel/tests/r01a-host/src/r_audit_merge24.rs; sidecar
+// kernel/logs/solo-integration/audit-merge-24.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (audit-merge-24):
+// this lane's END decl */
+pub mod r_audit_merge24;
 
