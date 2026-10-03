@@ -1,0 +1,121 @@
+=== boot-1 banner + sysrq + panic + triple + reset commit ===
+[guest] [    0.000000] Linux version 6.6.14-0-virt (buildozer@build-3-19-x86_64) (gcc (Alpine 13.2.1_git20231014) 13.2.1 20231014, GNU ld (GNU Binutils) 2.41) #1-Alpine SMP PREEMPT_DYNAMIC Fri, 26 Jan 2024 11:08:07 +0000
+[guest] [   16.559540] sysrq: Trigger a crash
+[guest] [   17.932420] Kernel panic - not syncing: sysrq triggered crash
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+[guest] [   20.157498] CPU: 0 PID: 1 Comm: init Not tainted 6.6.14-0-virt #1-Alpine
+[vmm_smoke] w19 dlvry v=0xe -> triple
+[vmm_smoke] w17r reset req triple @exits=8326
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[VM] SYS_VM_RESET gen=1 total=3 pend=0 head=0 code=0 tail=0 age=1 exc=1 pfq=1 hlt=0 backend=0 berr=0
+[vmm_smoke] w17r reset commit n=1 @exits=8326 gen=1
+[vmm_smoke] w17r re-authored: flat-32 entry
+[vmm_smoke] w19sb staged head= ltrsite=
+[vmm_smoke] w19sb ram wiped=63007p
+[vmm_smoke] w19sb member restored=2521p
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x11fb
+[HYP] vmcs guest sregs: 40 door fields applied
+[HYP] VM-entry vmresume phys=0x2c2a000
+[HYP] VM-exit reason=0xa qual=0x0 rip=0xacbf29 -> stop
+[HYP] VM-entry returned status=0x0
+[vmm_smoke] w10 icr v=0x0 n=0
+
+=== boot-2 banner + sysrq + panic + PID:1 + triple + reset commit ===
+[guest] [    0.000000] Linux version 6.6.14-0-virt (buildozer@build-3-19-x86_64) (gcc (Alpine 13.2.1_git20231014) 13.2.1 20231014, GNU ld (GNU Binutils) 2.41) #1-Alpine SMP PREEMPT_DYNAMIC Fri, 26 Jan 2024 11:08:07 +0000
+[guest] [   11.522619] sysrq: Trigger a crash
+[guest] [   12.902887] Kernel panic - not syncing: sysrq triggered crash
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+[guest] [   15.144477] CPU: 0 PID: 1 Comm: init Not tainted 6.6.14-0-virt #1-Alpine
+[vmm_smoke] w19 dlvry v=0xe -> triple
+[vmm_smoke] w17r reset req triple @exits=16668
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[VM] SYS_VM_RESET gen=2 total=3 pend=0 head=0 code=0 tail=0 age=1 exc=1 pfq=1 hlt=0 backend=0 berr=0
+[vmm_smoke] w17r reset commit n=2 @exits=16668 gen=2
+[vmm_smoke] w17r re-authored: flat-32 entry
+[vmm_smoke] w19sb staged head= ltrsite=
+[vmm_smoke] w19sb ram wiped=63007p
+[vmm_smoke] w19sb member restored=2521p
+
+=== boot-3 banner + sysrq + panic + PID:1 + cpl=3 + triple + bound ===
+[guest] [    0.000000] Linux version 6.6.14-0-virt (buildozer@build-3-19-x86_64) (gcc (Alpine 13.2.1_git20231014) 13.2.1 20231014, GNU ld (GNU Binutils) 2.41) #1-Alpine SMP PREEMPT_DYNAMIC Fri, 26 Jan 2024 11:08:07 +0000
+[HYP] VM-exit reason=0x0 qual=0x401000 rip=0x401000 -> stop
+[HYP] VM-entry returned status=0x0
+[vmm_smoke] w4 exception vector=0xe rip=0x401000[vmm_smoke] w16 pfd rip=0x401000 rsp=0x7ffc85eeb3d0 cpl=3 err=0x14
+[guest] [   11.362710] sysrq: Trigger a crash
+[guest] [   12.796997] Kernel panic - not syncing: sysrq triggered crash
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+[guest] [   15.027112] CPU: 0 PID: 1 Comm: init Not tainted 6.6.14-0-virt #1-Alpine
+[vmm_smoke] w19 dlvry v=0xe -> triple
+[vmm_smoke] w19 bound: triple past reset door
+[vmm_smoke] w4 run done: exits=25003 guest_bytes=9198 unsupported_msrs=0
+[vmm_smoke] w11 done: mmio_logs=48 hpet_fired=0 ioapic_delivered=0 undecoded=0
+[vmm_smoke] w12 done: pit_edges=0 rtc_fires=0 rtc_seconds=250 pit_claimed=0 present=1 tx_chunks=0 tx_bytes=0 needs_reset=0 notify_pages=0
+
+=== done tails ===
+[vmm_smoke] w15 done: halt_entries=0 wake_deliveries=0 resumed_exits=0 park_polls=0 slot_drains=0
+[vmm_smoke] w15 done: kernel_hi=1 user_exits=9 init_exits=3 first_rip=0x401000 @exit=5097 last_rip=0x9a09b exc_lines=16
+[vmm_smoke] w16 done: pf_exits=26
+[vmm_smoke] w16 done: window_exits=4
+[vmm_smoke] w16intx done: io_raise=13 io_out=0 io_dlv=0 pic_raise=0 pic_dlv=0 pic_out=0 pic_eoi=0 inj=0 vec30=34 defer=4 entered=3 lapic_eoi=0 iir_rd=6 deassert=0 noirq=30 wake=0 credit=3229
+[vmm_smoke] w15 sys done: entries=3 returns=6 injected=3 efer_sce=1 esites=1 rsites=2 site_ovf=0
+[vmm_smoke] w15net done: cfg=435,77 io=0,0 dfeat=0 acc=0 st=0 dok=0 fok=0 qpgm=0 qen=0 vecw=0 isr=0 dcfg=0 txk=0 rxk=0 rxp=0 txc=0 txb=0 arm=0 rxf=0 rxb=0 used=0 irq=0 held=0 serr=0 scq=0 nrst=0
+[vmm_smoke] w17 blk done: cfg=438,77 io=0,0 dfeat=0 acc=0 st=0 dok=0 fok=0 qpgm=0 qen=0 vecw=0 isr=0 dcfg=0 bell=0
+[vmm_smoke] w17 rng done: cfg=435,77 io=0,0 dfeat=0 acc=0 st=0 dok=0 fok=0 qpgm=0 qen=0 vecw=0 isr=0 dcfg=0 bell=0
+[vmm_smoke] w17r done: reqs=2 kbd=0 cf9=0 triple=2 commit=2 defer=0 refused=0 gen=2 pending=0 script=0/90
+[vmm_smoke] w19sb done: resets=2 stage=userspace exits=25003 scrubs=0
+
+=== forensic probes (all 8, boot 2 only; every linear->physical resolution empty) ===
+[vmm_smoke] w19sb probe rip=0xffffffff82973bf6 rsp=0xffffffff82403f28 ripb= tss@0xffffffff82934f08=
+[vmm_smoke] w19sb page0=
+[vmm_smoke] w19sb gdt@0xffffffff82931000>0xffffffff82931000=
+[vmm_smoke] w19sb stk= retcs@0xffffffff82931000>0xffffffff82931000=
+[vmm_smoke] w19sb regs rax=0xbfa4e5b07bc93f0f rbx=0xd7c54550c1f2c4a1 rcx=0xffffffff82bcb880 rdx=0x0 rfl=0x10082
+[vmm_smoke] w19sb seg cr0=0x80050033 cr3=0x2a46000 cr4=0x20a0 efer=0xd01 gdtr=0xffffffff82931000/0x7f idtr=0xffffffff82bc4000/0xfff tr.ar=0x808b
+[vmm_smoke] w19sb seg cs=0x10/0x0/0xffffffff/0xa09b ds=0x0/0x0/0xffffffff/0x1c000 ss=0x0/0x0/0xffffffff/0x1c000
+  --
+[vmm_smoke] w19sb probe rip=0x401000 rsp=0x7fffb0b203d0 ripb=0x570x5f0xc0xe60xef0x390xfd0x640x2d0x8b0x7a0x960x8d0xfa0xc60xfd tss@0xfffffe0000001000=
+[vmm_smoke] w19sb page0=
+[vmm_smoke] w19sb gdt@0xfffffe0000001000>0xfffffe0000001000=
+[vmm_smoke] w19sb stk= retcs@0xfffffe0000001000>0xfffffe0000001000=
+[vmm_smoke] w19sb regs rax=0x0 rbx=0x0 rcx=0x0 rdx=0x0 rfl=0x10202
+  --
+[vmm_smoke] w19sb probe rip=0xffffffff815c1443 rsp=0xffffc9000000be08 ripb= tss@0xfffffe000000fff8=
+[vmm_smoke] w19sb page0=
+[vmm_smoke] w19sb gdt@0xfffffe0000001000>0xfffffe0000001000=
+[vmm_smoke] w19sb stk= retcs@0xfffffe0000001000>0xfffffe0000001000=
+
+=== boot-2 ring-3 evidence ===
+[vmm_smoke] w19sb probe rip=0x401000 rsp=0x7fffb0b203d0 ripb=0x570x5f0xc0xe60xef0x390xfd0x640x2d0x8b0x7a0x960x8d0xfa0xc60xfd tss@0xfffffe0000001000=
+30199:[vmm_smoke] w15 excd v=0xe rip=0x401000 rsp=0x7ffdf9d65060 cpl=3
+30200:[vmm_smoke] w4 exception vector=0xe rip=0x401000[vmm_smoke] w16 pfd rip=0x401000 rsp=0x7ffdf9d65060 cpl=3 err=0x14
+72185:[vmm_smoke] w15 excd v=0xe rip=0x401000 rsp=0x7fffb0b203d0 cpl=3
+72186:[vmm_smoke] w4 exception vector=0xe rip=0x401000[vmm_smoke] w16 pfd rip=0x401000 rsp=0x7fffb0b203d0 cpl=3 err=0x14
+114056:[vmm_smoke] w4 exception vector=0xe rip=0x401000[vmm_smoke] w16 pfd rip=0x401000 rsp=0x7ffc85eeb3d0 cpl=3 err=0x14
+
+=== payload member bytes (file offset = 0x3c00 + member offset) ===
+00003cf0: 080f 3031 c00f 00d0 b820 0000 000f 00d8  ..01..... ......
+00003d00: 8d85 0002 0000 6a10 50b8 3300 0580 0f22  ......j.P.3...."
+00003e4c: 488d 050d 8e9d 0048 0140 020f 0110 6a10  H......H.@....j.
+00003e5c: 488d 0503 0000 0050 48cb 4989 f7e8 8216  H......PH.I.....
+009dcc60: 2f00 1000 0000 0000 0000 0000 0000 0000  /...............
+009dcc70: 2f00 0000 0000 0000 ffff 0000 009a cf00  /...............
+009dcc80: ffff 0000 009a af00 ffff 0000 0092 cf00  ................
+
+=== counts ===
+banner Linux version: 3
+sysrq trigger: 3
+panic: 3
+PID: 1 Comm: init: 3
+SYS_VM_RESET: 2
+reset commit: 2
+w19sb va= resolutions: 0
+w19sb ltr-scrub: 0
+vec=0xd events: 0
+triple past door: 1
+doc-cited rip=0x100264: 0
+doc-cited gdtr=0x15b20d0: 0
+doc-cited rip=0x1422f8: 0

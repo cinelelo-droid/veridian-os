@@ -12016,6 +12016,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w18_syscall_census", /* Re-aim (rev-w18-syscall-census): review pin mod admitted sorted */
         "r_rev_w19_rng_bind", /* Re-aim (rev-w19-rng-bind): review pin mod admitted sorted */
         "r_rev_w19_probe_wedge", /* Re-aim (rev-w19-probe-wedge): review pin mod admitted sorted */
+        "r_rev_w19_second_boot", /* Re-aim (rev-w19-second-boot): review pin mod admitted sorted */
         "r_rev_w19_vm_reset_op", /* Re-aim (rev-w19-vm-reset-op): review pin mod admitted sorted */
         "r_rev_w19_reset_trampoline", /* Re-aim (rev-w19-reset-trampoline): review pin mod admitted sorted */
         "r_rev_w19_net_traffic", /* Re-aim (rev-w19-net-traffic): review pin mod admitted sorted */
@@ -12996,6 +12997,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w19-reset-trampoline-rev |", /* Re-aim (rev-w19-reset-trampoline): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w19-reset-stack-underrun |", /* Re-aim (w19-reset-stack-underrun): this lane's ledger row admitted sorted */
         "| w19-second-boot |", /* Re-aim (w19-second-boot): this lane's ledger row admitted sorted */
+        "| w19-second-boot-rev |", /* Re-aim (rev-w19-second-boot): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w17-userspace-bind |", /* Re-aim (w17-userspace-bind): this lane's ledger row admitted sorted */
         "| w19-rng-bind |", /* Re-aim (w19-rng-bind): this lane's ledger row admitted sorted */
         "| w19-rng-bind-rev |", /* Re-aim (rev-w19-rng-bind): review ledger row admitted sorted (pair-adjacent to the impl row) */
@@ -18911,3 +18913,29 @@ pub mod r_corr_w19_rng_bind;
 // Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* (corr-w19-probe-wedge): */
 pub mod r_corr_w19_probe_wedge;
+
+// `r_rev_w19_second_boot` -- lane rev-w19-second-boot: the
+// hostile independent review of feat/w19-second-boot (impl PR
+// #263, merged f6dcccba187f63495f39f01022c77105aae0b051 into
+// wave1/integration). Verdict REVISE -- 0c/1M/2m/2n. The
+// milestone itself re-derives SOUND from committed evidence
+// (two real SYS_VM_RESET commits with req/commit pairs, banner
+// x3, cpl=3 ring-3 exits inside both boot 2 and boot 3, the
+// two-wall root cause byte-exact in the committed bzImage,
+// cascade semantics sound, scrubs=0 honest). Charged: the
+// w19sb_walk index arithmetic indexes every level with the
+// parent level's bits (0 w19sb va= resolutions in the log; the
+// doc's resolved-linear->physical forensics never print), the
+// stage=userspace latch fires on any <2GiB post-commit rip
+// with no ring-3 discriminator, boot 3's "reset commit" is the
+// `triple past reset door` bound the docs never name, the
+// cited probe lines are uncommitted dev-run output, and the
+// doc's zero_runs list names the kept spans rather than the
+// wiped gaps. Review doc
+// kernel/logs/rev-w19-second-boot/REVIEW-W19-SECOND-BOOT.md;
+// pin file
+// kernel/tests/r01a-host/src/r_rev_w19_second_boot.rs; sidecar
+// kernel/logs/solo-integration/rev-w19-second-boot.cmd.txt.
+// successor_admits hatch. /* (rev-w19-second-boot):
+// this lane's END decl */
+pub mod r_rev_w19_second_boot;

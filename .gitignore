@@ -360,3 +360,5 @@ kernel/logs/w13-virtio-rng/**/target/
 # the negation stands ready for a committed diag re-run if a
 # follow lane lands one).
 !kernel/logs/corr-w19-probe-wedge/**/*.log
+# rev-w19-second-boot hostile-review evidence dir is the lane evidence.
+!kernel/logs/rev-w19-second-boot/**/*.log
