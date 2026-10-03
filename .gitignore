@@ -416,3 +416,8 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/w21-blk-write/**/*.log
 # kernel/logs/rev-w21-blk-write/ is the lane evidence.
 !kernel/logs/rev-w21-blk-write/**/*.log
+# corr-w21-blk-write lane evidence dir (doc-side corr; no
+# carrier re-run is owed -- both findings are narration
+# defects on the lane's own doc/TRACK-U row, the committed
+# canonical log stays the runtime evidence).
+!kernel/logs/corr-w21-blk-write/**/*.log

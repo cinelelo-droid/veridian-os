@@ -11671,6 +11671,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w20_net_traffic", /* Re-aim (corr-w20-net-traffic): corr pin mod admitted sorted */
         "r_corr_w20_pdptr_shadow", /* Re-aim (corr-w20-pdptr-shadow): corr pin mod admitted sorted */
         "r_corr_w20_shell_interact", /* Re-aim (corr-w20-shell-interact): corr pin mod admitted sorted */
+        "r_corr_w21_blk_write", /* Re-aim (corr-w21-blk-write): corr pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
         "r_corr_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): corr pin mod admitted sorted */
@@ -12584,6 +12585,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w20-net-traffic |", /* Re-aim (corr-w20-net-traffic): corr ledger row admitted sorted */
         "| corr-w20-pdptr-shadow |", /* Re-aim (corr-w20-pdptr-shadow): corr ledger row admitted sorted */
         "| corr-w20-shell-interact |", /* Re-aim (corr-w20-shell-interact): corr ledger row admitted sorted */
+        "| corr-w21-blk-write |", /* Re-aim (corr-w21-blk-write): corr ledger row admitted sorted */
         "| corr-w2-choreo-pool-headroom |", /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */ /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */
         "| corr-w2-i3b-kvm-intel |", /* Re-aim (corr-w2-i3b-kvm-intel): corr ledger row admitted sorted */
         // Re-aim (corr-w2-sharedframe-d1): this lane's ledger row admitted sorted.
@@ -19374,3 +19376,22 @@ pub mod r_w21_blk_write;
 // successor_admits hatch. /* Re-aim (rev-w21-blk-write):
 // this lane's END decl */
 pub mod r_rev_w21_blk_write;
+
+// `r_corr_w21_blk_write` -- lane corr-w21-blk-write: the
+// corrective leg closing both findings of
+// rev-w21-blk-write (SOUND 0c/0M/0m/2n). Doc-side corr
+// only -- F-W21BW-REV-1: the impl doc's /sys/block roster
+// cite is corrected to the committed ordering
+// (:47728..:55898 ends blk=loop3, blk=vda second-to-last
+// at :54874); F-W21BW-REV-2: the lane's TRACK-U row's
+// `baseline-preas` typo spelled `baseline-preads`.
+// Zero edits to the review pin file and the review doc's
+// findings (append-only corrective addendum); zero
+// kernel/src/shared/vmm_smoke/init/tools bytes. Pin file
+// kernel/tests/r01a-host/src/r_corr_w21_blk_write.rs;
+// corr doc docs/tracku/CORR_W21_BLK_WRITE.md; sidecar
+// kernel/logs/solo-integration/corr-w21-blk-write.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w21-blk-write):
+// this lane's END decl */
+pub mod r_corr_w21_blk_write;

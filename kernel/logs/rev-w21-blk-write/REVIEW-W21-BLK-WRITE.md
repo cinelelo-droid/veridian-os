@@ -293,3 +293,30 @@ invocation per lane convention: `cd /tmp &&
 RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo> cargo
 test --manifest-path <repo>/kernel/tests/r01a-host/
 Cargo.toml --lib`.
+
+## Corrective addendum (corr-w21-blk-write)
+
+Both findings are addressed on `corr/w21-blk-write`
+(branched off the wave1/integration tip carrying this
+review's merge, 6191fb99c). Finding text above is
+unchanged; each row names where the correction landed.
+corr (w21-blk-write): this leg is doc-side only -- every
+fix is a narration correction on the blk-write lane's own
+report machinery (`docs/tracku/W21_BLK_WRITE.md` and the
+`| w21-blk-write |` TRACK-U row). Zero
+`kernel/src`/`shared`/`vmm_smoke`/`init`/`tools` bytes. No
+corrective carrier re-run is owed: both findings are
+narration defects, and the committed canonical log stays
+the runtime evidence (byte-identical under the frozen
+pins).
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W21BW-REV-1 | CLOSED | `docs/tracku/W21_BLK_WRITE.md` now cites the committed ordering verbatim -- the `/sys/block` roster spans :47728..:55898 ending `blk=loop3`, with `blk=vda` second-to-last at :54874; the wrong `:55894` endpoint (a `[HYP]` VMCS-controls line) and the `ends blk=vda` claim are gone. Re-derived line-by-line off the committed log in `corr_rev1`. |
+| F-W21BW-REV-2 | CLOSED | the `| w21-blk-write |` TRACK-U row's `baseline-preas` is spelled `baseline-preads`; the token survived only inside this review's own frozen rows (the `| w21-blk-write-rev |` defect quote and the rev lib.rs decl comment). Re-derived in `corr_rev2`. |
+
+Defect pins: `defect_n_w21bw_rev1_roster_endpoint` and
+`defect_n_w21bw_rev2_tracku_preas` assert the corrected
+state and flip green on this branch with zero edits to
+this file's findings and zero edits to
+`kernel/tests/r01a-host/src/r_rev_w21_blk_write.rs`.
