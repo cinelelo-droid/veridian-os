@@ -63,6 +63,12 @@ pub const DEV_VIRTIO_NET: u8 = 3;
 /// corr-w13-virtio-rng lane's dev-4 arm, carried into this table by
 /// corr-w13-pci-hostbridge (rev F-1).
 pub const DEV_VIRTIO_RNG: u8 = 4;
+/// virtio-console's device number (00:05.0) -- `W22_PCI_DEVNO`. The
+/// w22-virtio-console lane mounts it only when the opt-in feature
+/// flag built the leg in: feature-off keeps the topology (and the
+/// sibling scan census) byte-identical.
+#[cfg(feature = "w22-virtio-console")]
+pub const DEV_VIRTIO_CONSOLE: u8 = 5;
 
 /// One mounted function's slot in the dispatch table.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -75,6 +81,9 @@ pub enum PciFunc {
     VirtioNet,
     /// The w13 virtio-rng device at 00:04.0.
     VirtioRng,
+    /// The w22 virtio-console device at 00:05.0 (feature-gated).
+    #[cfg(feature = "w22-virtio-console")]
+    VirtioConsole,
 }
 
 /// Where a CFC-window access routes.
@@ -203,6 +212,8 @@ impl PciCf8 {
             DEV_VIRTIO_BLK => PciRoute::Function(PciFunc::VirtioBlk, off),
             DEV_VIRTIO_NET => PciRoute::Function(PciFunc::VirtioNet, off),
             DEV_VIRTIO_RNG => PciRoute::Function(PciFunc::VirtioRng, off),
+            #[cfg(feature = "w22-virtio-console")]
+            DEV_VIRTIO_CONSOLE => PciRoute::Function(PciFunc::VirtioConsole, off),
             _ => PciRoute::Absent,
         }
     }
@@ -381,6 +392,11 @@ pub struct PciCensus {
     pub net: u64,
     /// Data cycles that hit virtio-rng.
     pub rng: u64,
+    /// Data cycles that hit virtio-console (feature-gated; absent
+    /// from the build when the w22 flag is off -- the census shape
+    /// stays byte-identical to the pre-lane surface).
+    #[cfg(feature = "w22-virtio-console")]
+    pub con: u64,
     /// Data cycles at an enabled-but-unmounted bus/dev/func.
     pub absent: u64,
     /// Data cycles while the latch's enable bit was clear.

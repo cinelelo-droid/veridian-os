@@ -1,0 +1,122 @@
+TIMESTAMP: 2026-10-03 UTC
+RUNNER:    /home/ubuntu/repos/veridian-os
+           (lane head branched off origin/wave1/integration tip
+           291acd510)
+BASE:      wave1/integration @291acd510
+BRANCH:    feat/w22-second-boot-bound (lane w22-second-boot-bound)
+COMMITS:   (see git log feat/w22-second-boot-bound)
+PR:        base wave1/integration, title
+           `w22-second-boot-bound: second boot's retfq #GP at
+           rip=0x100264 -- two model-side closes; residual bound is
+           guest-side second-pass divergence`
+VERDICT:   BOUND ROOT-CAUSED + NAMED. Two model-side defects closed
+           with clean-log evidence: (1) the delivery-fault bounce
+           (dead exception push window under the reboot trampoline
+           pgd now escalates to W19Dlvry::Triple -> the w17r reset
+           door, `w22_push_dead`); (2) the member page-0 cptr hole
+           (members stage at DOMAIN_PAYLOAD_WINDOW_BASE=1 -- the
+           fault site now reads real bytes `ripb@0x100264=0x480xcb`).
+           The named bound persists HONESTLY: `w22 page0 dirty=0b`
+           falsifies page-0 residue; the retfq at member+0x264 pops
+           guest-authored `[0x102066, cs=0x1]` under an empty
+           guest-built GDT (gdt@0x1da6010 all-zero) -> mid-instruction
+           #GP -> empty-IDT reflect -> the 4096-exit loop. Silicon
+           takes the same architectural fault on the same state --
+           the residual is guest-side second-pass divergence (w23
+           hook: rsi/rbp + zero-page-field probe), not a proven model
+           defect.
+           Carrier log: kernel/logs/w22-second-boot-bound/
+           carrier-release.host-smp1-m768.log (143,082 lines,
+           single clean QEMU; attempt1/2 pre-fix bounce,
+           attempt4 timeout, attempt5 polluted discarded).
+
+Lane: root-cause and close the second-boot tight-loop bound
+w21-console-open named (`w9 tight-loop bound: 4096 exits at
+rip=0x100264`, committed prior log
+kernel/logs/w21-console-open/carrier-release.host-smp1-m768.log
+:142330).
+
+ROOT CAUSE (three layers, per docs/tracku/W22_SECOND_BOOT_BOUND.md):
+(1) UPSTREAM bound closed: the reboot trampoline's `wrmsr efer=0`
+at rip=0x9a039 #GPs (architecturally correct under live VMCS
+cr0.PG); the delivered fault's push window is dead under the
+trampoline pgd (qual=0x1b7d98 at rsp=0x1b7da8) and the LMA-skip
+reflected unconditionally -> same-rip bounce -> no door. FIX:
+`w22_push_dead` probes rsp-0x28..rsp via the guest's own
+translation inside the LMA branch (CPL0 only); Miss ->
+W19Dlvry::Triple -> `w17r reset req triple` -> door -> commit.
+(2) PAGE-0 hole closed + falsified: init/src/loader.rs staged
+member frames at payload window index 0 (cptr-unresolvable), so
+member page 0 (the whole early-boot path incl. retfq +0x264) was
+unreachable. FIX: members stage at DOMAIN_PAYLOAD_WINDOW_BASE = 1
+(libveridian/src/payload.rs; loader slot/first bases; consumer
+PAYLOAD_WINDOW_DATA_BASE). But `w22 page0 dirty=0b` -- the page
+was PRISTINE at commit -- residue was NOT the bound's cause.
+(3) THE BOUND: boot-2's `retfq` at member+0x264 pops
+[0x102066, cs=0x1] (guest-authored inside the rambo-wiped span)
+against gdtr=0x1da6010 -- an all-zero guest-built runtime GDT --
+null-descriptor #GP mid-instruction -> empty-IDT (idtr=0x0)
+reflect -> loop. Register arithmetic proves a divergent second
+pass (rax=0x100266 = the +0x25c lea; rbx=0x2c37000 gives lea
+rsp=0x36c4340 != observed 0x3a0eff0). Guest-side reality, honestly
+named -- silicon faults identically on the same state.
+
+CARRIER COMMAND:
+  tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --cpu host \
+      --smp 1 --memory 768 --release --run-root /tmp/w22-run \
+      --log kernel/logs/w22-second-boot-bound/carrier-release.host-smp1-m768.log
+  payload: target/linux-guest/{bzImage,initramfs.cpio}
+  (buildroot 2026.08, kernel 7.1.13)
+
+SUITE COMMAND:
+  cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os \
+      cargo test --manifest-path \
+      /home/ubuntu/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml --lib
+
+GATES:
+  cargo check -p vmm_smoke --target x86_64-unknown-none  -> clean
+  cargo check -p init --target x86_64-unknown-none       -> clean
+  bash tools/check-abi-freeze.sh                        -> PASS
+  rustfmt +nightly-2026-09-02 --edition 2021
+      --config skip_children=true on own files          -> clean
+  US-ASCII authored lines only
+
+SUITE:     8971 passed / 509 failed / 19 ignored -- the 509 are
+           the lane-suite's sanctioned expected-red classes
+           (sibling census/TRACK-U literal drift, stage-span
+           comment pins, kernel/src LoC doc rows), all in files
+           this lane does not touch. Every w22 pin green; every
+           pin this lane's edit trips re-aimed green:
+           r_w4_bzimage_consumer (TRACK-U 625->714, kernel/src
+           LoC ->163_741, loader ->5_003, member/initrd
+           first_slot bases, DOMAIN_PAYLOAD_WINDOW_BASE needle),
+           r_rev_w4_bzimage_consumer (TRACK-U ->709, loader
+           window-bound needle), r_w13_guest_oom
+           (initrd_first_slot base). Lane-touched-file red: one
+           -- r_rev_w4 exit_evidence_honesty's vmxrun.rs needle
+           `if!entry_failed&&exit_advances_rip` is w21-efer-door
+           drift (vmxrun.rs untouched here) -> sanctioned
+           expected-red.
+
+EXPECTED-RED: (classified at suite run -- sibling census/TRACK-U
+literal drift is integrator-owned expected-red per convention)
+  - r_rev_w4_bzimage_consumer::exit_evidence_honesty -- vmxrun.rs
+    `if!entry_failed&&exit_advances_rip(ctx.basic_reason){`
+    stale since w21-efer-door added `!w21_efer_gp` to the arm
+    (untouched file).
+  - r_corr_w4_bzimage_consumer::evidence_and_bookkeeping --
+    R0_14 doc total row 161_421 vs live 163_741 (audit-doc
+    census frozen by its own lane; kernel/src untouched here).
+  - r_corr_w13_guest_oom::corr_rev5_stage_span_comment_now_live
+    and r_rev_w13_guest_oom::{defect_n_w13go_rev5_stage_span_
+    comment_stale, union_reaims_verified} -- stage_span tail
+    comment 93/3989 vs live 114/4002 and loader line-count
+    census (w20-pdptr-shadow + sweep drift; this lane's +9
+    loader lines ride the same class -- re-aimed in r_w4, the
+    union pin's other stale legs keep it red regardless).
+  - the remaining ~504 failures are the suite's standing
+    expected-red census across untouched sibling lanes
+    (corroborated by the identical pre-lane failure set at
+    lane tip: 515 minus the 6 pins this lane re-aimed; census
+    literals re-derived post-rebase at 9c098e0c1).

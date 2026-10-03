@@ -37,6 +37,8 @@ use crate::boot::{
 };
 use crate::boot::{ACPI_GPA, CMDLINE_GPA, GDT_GPA, KERNEL_GPA, ZPAGE_GPA};
 use crate::virtio::blk::{self, BlkBackend};
+#[cfg(feature = "w22-virtio-console")]
+use crate::virtio::console::{self, ConsoleSink};
 use crate::virtio::guestmem::GuestMem;
 use crate::virtio::net::{self, NetBackend};
 use crate::virtio::pci::{InjectDecision, VirtioPciDevice, VirtioPciError, MSIX_VECTOR_NONE};
@@ -132,9 +134,14 @@ const W11_DISK_VA: u64 = W11_GVA_BASE + 0x4_0000_0000;
 /// W19 (second-boot): member-snapshot VA -- a private range 32 GiB
 /// above the window base, clear of the window and the disk.
 const W11_SNAP_VA: u64 = W11_GVA_BASE + 0x8_0000_0000;
-/// Snap coverage in 2 MiB frames: 5 frames hold the ~0x9DA_000
-/// member image (2522 pages) with headroom.
-const W19SB_SNAP_FRAMES: u64 = 5;
+/// Snap coverage in 2 MiB frames: 8 frames hold the ~0xDE0_000
+/// member image (~3545 pages) with headroom. W22 (blk-persist):
+/// the 5-frame budget was sized for the w19 kernel's 2522-page
+/// member; this build's member is ~1k pages larger, so the
+/// snapshot truncated and the self-relocating `lgdt`
+/// pseudo-descriptor page kept boot-1's patched base across the
+/// door -- the `retf` #GP at member+0x264 recurred verbatim.
+const W19SB_SNAP_FRAMES: u64 = 8;
 /// The flat window's guest-RAM span (ram_size on this profile) --
 /// the w19sb post-commit reads stay inside it, so they alias the
 /// guest frames without needing a `GpaMap` record (the kernel
@@ -166,6 +173,20 @@ const W13_PCI_DEVNO: u64 = 4;
 /// W13: the rng device pins its internal BAR3 page one page above
 /// net's -- the flat window extends `pin + 0x1000` to cover it.
 const W13_BAR3_PIN_OFF: u64 = 0x2000;
+/// W22 (virtio-console): our console device's `dev` field on bus 0
+/// (00:05.0 -- the next virtio-pci function slot after rng's).
+#[cfg(feature = "w22-virtio-console")]
+const W22_PCI_DEVNO: u64 = 5;
+/// W22: the console device pins its internal BAR3 page one page
+/// above rng's (blk +0, net +0x1000, rng +0x2000) -- the flat window
+/// extends `pin + 0x1000` to cover it.
+#[cfg(feature = "w22-virtio-console")]
+const W22_BAR3_PIN_OFF: u64 = 0x3000;
+/// W22: the console notify BAR length -- `CONSOLE_NQ` doorbell pages
+/// strided by `NOTIFY_MULTIPLIER` (receiveq page, then transmitq
+/// page; net's two-page scheme verbatim).
+#[cfg(feature = "w22-virtio-console")]
+const W22_NOTIFY_LEN: u64 = 0x2000;
 /// BAR3's field range inside cfg space (offset of BAR3's low dword).
 const CFG_BAR3_LO: u16 = 0x1C;
 
@@ -726,6 +747,23 @@ struct W15Park<'a> {
     rng_msix: &'a mut W14Msix,
     rng_log: &'a mut u64,
     rng_req: &'a mut u64,
+    /// W22 (virtio-console): the parked console leg -- the txq keeps
+    /// draining guest output and any staged RX input keeps landing
+    /// while the vCPU waits on its interrupt (feature-gated).
+    #[cfg(feature = "w22-virtio-console")]
+    con_present: bool,
+    #[cfg(feature = "w22-virtio-console")]
+    con: &'a mut console::VirtioConsole<'static>,
+    #[cfg(feature = "w22-virtio-console")]
+    con_sink: &'a mut W22ConSink,
+    #[cfg(feature = "w22-virtio-console")]
+    con_scratch: &'a mut [Option<ValidatedDesc>],
+    #[cfg(feature = "w22-virtio-console")]
+    con_msix: &'a mut W14Msix,
+    #[cfg(feature = "w22-virtio-console")]
+    con_log: &'a mut u64,
+    #[cfg(feature = "w22-virtio-console")]
+    con_led: &'a mut W22ConLedger,
 }
 
 /// One parked service quantum -- the same debits the serviced-exit
@@ -954,6 +992,45 @@ fn w15_park_service(p: &mut W15Park<'_>) {
     }
     if p.w13_present {
         w14_poll(p.rng.transport(), p.win_len, p.rng_msix);
+    }
+    #[cfg(feature = "w22-virtio-console")]
+    {
+        // W22 (virtio-console): the parked drains -- kicked work
+        // completes while the guest waits on its interrupt (same
+        // queue-enabled + not-NEEDS_RESET gates as the serviced leg).
+        if p.con_present
+            && p.con.transport().queue_engine(console::Q_TX).is_some()
+            && !p.con.transport().needs_reset()
+        {
+            w22_service_tx(
+                p.con,
+                p.con_sink,
+                p.con_scratch,
+                p.win_len,
+                p.lapic,
+                p.con_msix,
+                p.con_log,
+                p.con_led,
+            );
+        }
+        if p.con_present
+            && p.con.rx_pending_len() > 0
+            && p.con.transport().queue_engine(console::Q_RX).is_some()
+            && !p.con.transport().needs_reset()
+        {
+            w22_service_rx(
+                p.con,
+                p.con_scratch,
+                p.win_len,
+                p.lapic,
+                p.con_msix,
+                p.con_log,
+                p.con_led,
+            );
+        }
+        if p.con_present {
+            w14_poll(p.con.transport(), p.win_len, p.con_msix);
+        }
     }
 }
 
@@ -1231,6 +1308,27 @@ enum W19Gate {
     NotPresent,
 }
 
+/// W22 (second-boot-bound): would the exception frame's push land on
+/// a page the guest's live translation makes reachable? Event
+/// delivery writes the frame on the current stack before the
+/// handler's first instruction -- the deepest frame is 0x28 bytes
+/// (return link + error code + alignment pad) -- so probe the
+/// window `rsp-0x28..rsp`. `Miss` is confirmed not-present
+/// evidence (the delivery cannot push); `Hole` (a table page the
+/// gmap cannot read) and `Hit` stay deliverable, the same
+/// inconclusive-means-OK policy `w19_gate_state` uses.
+fn w22_push_dead(gmap: &GpaMap, cr0: u64, cr3: u64, cr4: u64, efer: u64, rsp: u64) -> bool {
+    for i in 1..=5u64 {
+        if matches!(
+            w19_walk3(gmap, cr0, cr3, cr4, efer, rsp.wrapping_sub(i * 8)),
+            W19Walk::Miss
+        ) {
+            return true;
+        }
+    }
+    false
+}
+
 /// W19: where hardware reads IDT[`vec`] under the guest's live
 /// mode. Legacy-mode delivery uses IDTR.base[31:0] -- a 64-bit
 /// kernel IDT whose base the guest has not yet `lidt`-fixed reads
@@ -1375,6 +1473,30 @@ fn w19_deliver_verdict(
     // cascade only fires outside long mode and never changes a
     // long-mode reflect.
     if efer & 0x400 != 0 {
+        // W22 (second-boot-bound): the unconditional reflect is
+        // only honest while the exception-frame push window is
+        // live. A CPL0 exception's delivery pushes on the current
+        // stack before the handler's first instruction; a dead
+        // push window aborts the delivery outright and the CPU
+        // escalates the aborted event to #DF, whose own push
+        // faults on the same dead window -- the hardware triple
+        // fault. The unconditional path never probed the push, so
+        // a dead-stack LMA delivery bounced at the same RIP
+        // forever (the 4096-exit rip=0x9a039 loop the reboot
+        // trampoline's `wrmsr efer,0` #GP produced under the
+        // trampoline pgd). Ring-3 deliveries switch to the TSS
+        // stack -- the current rsp is not the push site -- so the
+        // probe only binds CPL0. `Miss` is the confirmed
+        // not-present evidence; a `Hole` walk stays inconclusive
+        // and keeps the reflect, matching the cascade's policy.
+        if let Ok(rsp) = vcpu_reg_read(vcpu_cptr, VCPU_REG_RSP) {
+            let cpl0 = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CS_AR)
+                .map(|ar| (ar >> 5) & 3 == 0)
+                .unwrap_or(true);
+            if cpl0 && w22_push_dead(gmap, cr0, cr3, cr4, efer, rsp) {
+                return W19Dlvry::Triple;
+            }
+        }
         return W19Dlvry::Inject(vec);
     }
     // corr (w19-reset-trampoline, F-W19RT-REV-1/-2/-3): entry
@@ -1835,7 +1957,11 @@ fn w9_halt_census(gmap: &GpaMap, vcpu_cptr: u64) {
     // literals (`stack_top` = 0x7FFF_FFFF_0000;
     // `domain_stack_pages(vmm_smoke.elf)` = 16 pages = 64 KiB —
     // w19's reset-commit underrun doubled the provision; the
-    // budget literal tracks it).
+    // budget literal tracks it). Re-aim (merge-w22-blk-persist
+    // union): theirs noted the assert's literal tracked the stale
+    // 8-page budget and fired under the lane's census growth -- the
+    // bound now names the actual grant.
+
     // Assert the live depth at census entry stays inside the
     // provision so the next census-chain growth trips the named
     // bound -- a loud `[vmm_smoke] PANIC` + process_exit -- instead
@@ -2984,7 +3110,18 @@ fn w15_exc_forensics(gmap: &GpaMap, vcpu_cptr: u64, vector: u64) {
 // open() verdicts on the lane's dev nodes, emitted raw on COM1 so
 // a dead console path cannot eat it. Runs before the exec so the
 // fd table is still the kernel-opened one.
-const CMDLINE: &[u8] = b"console=ttyS0,115200 earlycon=uart,io,0x3f8,115200 nokaslr rdinit=/init rodata=off pfprobe conprobe loglevel=3 nohz=off\0";
+// Re-aim (w22-blk-persist): `reboot=t` pins the guest's reboot
+// type to BOOT_TRIPLE -- this platform carries no ACPI FADT (the
+// acpi_reboot arm returns early) and the orderly-reboot chain's
+// kbd/cf9 door writes never reached the model before the guest's
+// real-mode restart wander parked it (the BIOS reset vector it
+// jumps to does not exist -- the wander rode CPUID exits forever).
+// The triple arm is the proven w17r door: BOOT_TRIPLE's
+// idt_invalidate+int3 terminates as a SHUTDOWN exit, which is the
+// same `w17r reset req triple` request w19's log committed. The
+// token appends at the tail so the pinned `...nohz=off` needles
+// stay verbatim.
+const CMDLINE: &[u8] = b"console=ttyS0,115200 earlycon=uart,io,0x3f8,115200 nokaslr rdinit=/init rodata=off pfprobe conprobe loglevel=3 nohz=off reboot=t\0";
 
 /// Per-pool draw cursor over the grant band — the child retypes its
 /// guest-RAM zeros and authored frames from the low pools first (init
@@ -3221,10 +3358,14 @@ fn commit_window(
 /// The generated scratch disk — grant-band frames mapped contiguously
 /// at `W11_DISK_VA`. `capacity`/`read`/`write` are plain slice access;
 /// `Err(())` is unreachable (bounds are validated by the model) but
-/// kept for the trait's real-backend contract.
+/// kept for the trait's real-backend contract. W22 (blk-persist): the
+/// same frames may instead carry a staged host image -- `sectors`
+/// and `serial` then name the image, not the scratch.
 struct W11Disk {
     va: u64,
     sectors: u64,
+    /// GET_ID payload -- names what the bytes actually live on.
+    serial: &'static [u8],
 }
 
 impl W11Disk {
@@ -3272,8 +3413,54 @@ impl BlkBackend for W11Disk {
     }
 
     fn serial(&self) -> &[u8] {
-        b"veridian-w11-scratch"
+        self.serial
     }
+}
+
+/// W22 (blk-persist): locate a member inside a staged newc (070701)
+/// cpio archive -- the host-authored disk image rides the initramfs
+/// as `/disk.img` (ADR W11_VIRTIO_BLK decision 3's "a future lane
+/// stages a real image" door, taken through the member's staged bytes
+/// -- the flat window aliases the initrd frames so no copy machinery
+/// is needed to read it). Returns `(data_off, data_len)` in archive
+/// coordinates, or `None` on absent/truncated members -- the archive
+/// bytes are evidence, never trusted blindly.
+fn w22_newc_find(archive: &[u8], name: &[u8]) -> Option<(usize, usize)> {
+    // One 8-hex-digit field at field index i (fields follow the
+    // 6-byte magic).
+    fn field(a: &[u8], base: usize, i: usize) -> Option<u64> {
+        let mut v = 0u64;
+        for j in 0..8 {
+            let c = *a.get(base + 6 + i * 8 + j)?;
+            let d = match c {
+                b'0'..=b'9' => u64::from(c - b'0'),
+                b'a'..=b'f' => u64::from(c - b'a' + 10),
+                b'A'..=b'F' => u64::from(c - b'A' + 10),
+                _ => return None,
+            };
+            v = (v << 4) | d;
+        }
+        Some(v)
+    }
+    let mut off = 0usize;
+    while archive.get(off..off + 6) == Some(b"070701") {
+        let namesz = field(archive, off, 11)? as usize;
+        let filesz = field(archive, off, 6)? as usize;
+        let name_off = off + 110;
+        let name_end = name_off.checked_add(namesz)?;
+        let ent_name = archive.get(name_off..name_end)?;
+        let ent_name = ent_name.strip_suffix(&[0]).unwrap_or(ent_name);
+        let data_off = (name_end + 3) & !3;
+        if ent_name == b"TRAILER!!!" {
+            return None;
+        }
+        if ent_name == name {
+            archive.get(data_off..data_off.checked_add(filesz)?)?;
+            return Some((data_off, filesz));
+        }
+        off = (data_off.checked_add(filesz)? + 3) & !3;
+    }
+    None
 }
 
 /// W11/W13 (pci-hostbridge): the PCI config mechanism-1 decode —
@@ -3293,6 +3480,8 @@ fn w11_cfg_decode(cf8: &pcihost::PciCf8, port: u16) -> (usize, u16) {
         pcihost::PciRoute::Function(pcihost::PciFunc::VirtioNet, off) => (1, off),
         pcihost::PciRoute::Function(pcihost::PciFunc::HostBridge, off) => (2, off),
         pcihost::PciRoute::Function(pcihost::PciFunc::VirtioRng, off) => (3, off),
+        #[cfg(feature = "w22-virtio-console")]
+        pcihost::PciRoute::Function(pcihost::PciFunc::VirtioConsole, off) => (4, off),
         _ => (usize::MAX, 0),
     }
 }
@@ -3307,6 +3496,9 @@ enum W12PciDev<'a, 'b> {
     Net(&'a mut net::VirtioNet<'b>),
     /// The w13 rng device at slot 3.
     Rng(&'a mut rng::VirtioRng<'b>),
+    /// The w22 console device at slot 4 (feature-gated).
+    #[cfg(feature = "w22-virtio-console")]
+    Con(&'a mut console::VirtioConsole<'b>),
 }
 
 impl W12PciDev<'_, '_> {
@@ -3316,6 +3508,8 @@ impl W12PciDev<'_, '_> {
             Self::Blk(d) => d.cfg_read(off, size),
             Self::Net(d) => d.cfg_read(off, size),
             Self::Rng(d) => d.cfg_read(off, size),
+            #[cfg(feature = "w22-virtio-console")]
+            Self::Con(d) => d.cfg_read(off, size),
         }
     }
 
@@ -3325,6 +3519,8 @@ impl W12PciDev<'_, '_> {
             Self::Blk(d) => d.cfg_write(off, size, val),
             Self::Net(d) => d.cfg_write(off, size, val),
             Self::Rng(d) => d.cfg_write(off, size, val),
+            #[cfg(feature = "w22-virtio-console")]
+            Self::Con(d) => d.cfg_write(off, size, val),
         }
     }
 }
@@ -3567,6 +3763,11 @@ fn w13_pci_census(c: &pcihost::PciCensus, ro: u64, mal: u64) {
     print_u64(c.net);
     print(" rng=");
     print_u64(c.rng);
+    #[cfg(feature = "w22-virtio-console")]
+    {
+        print(" con=");
+        print_u64(c.con);
+    }
     print(" absent=");
     print_u64(c.absent);
     print(" dis=");
@@ -5232,6 +5433,248 @@ fn w13_service(
     }
 }
 
+// -- W22 (virtio-console): the hvc0 door + service glue --------------
+
+/// W22: the greeting bytes the wire stages into the console's RX
+/// FIFO at construction -- the guest's /init reads them back off
+/// hvc0 (the host->guest half of the byte exchange; staging before
+/// DRIVER_OK is the model's documented policy call).
+#[cfg(feature = "w22-virtio-console")]
+const W22_RX_GREET: &[u8] = b"w22-con-rx e2e-mark-0x022\n";
+
+/// W22: the `[VMM][hvc0]`-prefixed host-log door the model's
+/// `ConsoleSink` binds (r31-k 31-K1 verbatim). Every byte the guest
+/// puts on the transmitq arrives here in chain order; the door
+/// assembles one prefixed line per guest text line and emits it
+/// through this domain's serial -- a mirror, never a parse (bytes
+/// the guest wrote land verbatim, a partial tail flushes when the
+/// assembly buffer fills).
+#[cfg(feature = "w22-virtio-console")]
+struct W22ConSink {
+    line: [u8; 240],
+    len: usize,
+    /// Completed `[VMM][hvc0]` lines emitted.
+    lines: u64,
+    /// Total guest TX bytes consumed at this door.
+    txb: u64,
+}
+
+#[cfg(feature = "w22-virtio-console")]
+impl W22ConSink {
+    fn flush(&mut self) {
+        if self.len == 0 {
+            return;
+        }
+        print("[VMM][hvc0] ");
+        // SAFETY: the mirror is byte-verbatim -- guest bytes pass
+        // through the print door like the [guest] stream's do.
+        unsafe {
+            print(core::str::from_utf8_unchecked(&self.line[..self.len]));
+        }
+        print("\n");
+        self.len = 0;
+        self.lines += 1;
+    }
+}
+
+#[cfg(feature = "w22-virtio-console")]
+impl ConsoleSink for W22ConSink {
+    fn emit(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            self.txb += 1;
+            if b == b'\n' {
+                self.flush();
+            } else {
+                self.line[self.len] = b;
+                self.len += 1;
+                if self.len == self.line.len() {
+                    self.flush();
+                }
+            }
+        }
+    }
+}
+
+/// W22: the e2e census ledger -- the console datapath counters the
+/// `w22con done:` line prints (the negotiation classes ride the
+/// shared `W17IoCensus` on the "con" slot; the MSI-X chain rides
+/// `W14Msix`; kicks split per queue page like net's `txk`/`rxk`).
+#[cfg(feature = "w22-virtio-console")]
+#[derive(Default)]
+struct W22ConLedger {
+    /// Notify-BAR NPFs inside the console's doorbell window.
+    bell: u64,
+    /// Transmitq doorbell kicks (page 1 of the window).
+    txk: u64,
+    /// Receiveq doorbell kicks -- buffers posted (page 0).
+    rxk: u64,
+    /// TX service attempts (one per `service_tx` call).
+    atx: u64,
+    /// RX service attempts (one per `service_rx` call).
+    arx: u64,
+    /// TX chains completed -- guest output drained to the sink.
+    txc: u64,
+    /// RX chains completed -- staged input filled into buffers.
+    rxc: u64,
+    /// RX bytes written into the guest's buffers.
+    rxb: u64,
+    /// Used-ring posts across both queues.
+    used: u64,
+    /// Named service errors (`ConsoleError` returns).
+    serr: u64,
+    /// Bytes staged through `push_rx` (host->guest input).
+    rxst: u64,
+}
+
+/// W22: drain the transmitq -- one `service_tx` step per avail
+/// chain, IRQ decisions applied through the inject door (blk/net's
+/// convention: called on the doorbell NPF and polled every serviced
+/// exit -- kicks are advisory under this harness). A latched
+/// NEEDS_RESET gates the caller's poll.
+#[cfg(feature = "w22-virtio-console")]
+fn w22_service_tx(
+    dev: &mut console::VirtioConsole,
+    sink: &mut W22ConSink,
+    scratch: &mut [Option<ValidatedDesc>],
+    win_len: u64,
+    lapic: &mut con::Lapic,
+    msix: &mut W14Msix,
+    log: &mut u64,
+    led: &mut W22ConLedger,
+) {
+    let mem = unsafe { core::slice::from_raw_parts_mut(W11_GVA_BASE as *mut u8, win_len as usize) };
+    let mut mem = GuestMem::new(mem);
+    loop {
+        led.atx += 1;
+        match dev.service_tx(&mut mem, sink, scratch) {
+            Ok(step) => {
+                w14_deliver(lapic, msix, step.irq);
+                let Some(c) = step.chain else { return };
+                led.used += 1;
+                led.txc += 1;
+                if *log < 16 {
+                    *log += 1;
+                    print("[vmm_smoke] w22 tx head=");
+                    print_u64(u64::from(c.head));
+                    print(" bytes=");
+                    print_u64(c.bytes);
+                    print("\n");
+                }
+            }
+            Err(e) => {
+                led.serr += 1;
+                if *log < 16 {
+                    *log += 1;
+                    print("[vmm_smoke] w22 svc err\n");
+                }
+                let _ = e;
+                return;
+            }
+        }
+    }
+}
+
+/// W22: serve the receiveq -- one `service_rx` step per posted
+/// chain while staged input remains (the model returns chain=None
+/// when the FIFO drains or no buffer is posted). Same advisory-
+/// doorbell ruling as TX: the kick means "buffers posted", and the
+/// per-exit poll re-serves while `rx_pending_len() > 0`.
+#[cfg(feature = "w22-virtio-console")]
+fn w22_service_rx(
+    dev: &mut console::VirtioConsole,
+    scratch: &mut [Option<ValidatedDesc>],
+    win_len: u64,
+    lapic: &mut con::Lapic,
+    msix: &mut W14Msix,
+    log: &mut u64,
+    led: &mut W22ConLedger,
+) {
+    let mem = unsafe { core::slice::from_raw_parts_mut(W11_GVA_BASE as *mut u8, win_len as usize) };
+    let mut mem = GuestMem::new(mem);
+    loop {
+        led.arx += 1;
+        match dev.service_rx(&mut mem, scratch) {
+            Ok(step) => {
+                w14_deliver(lapic, msix, step.irq);
+                let Some(c) = step.chain else { return };
+                led.used += 1;
+                led.rxc += 1;
+                led.rxb += c.bytes;
+                if *log < 16 {
+                    *log += 1;
+                    print("[vmm_smoke] w22 rx head=");
+                    print_u64(u64::from(c.head));
+                    print(" bytes=");
+                    print_u64(c.bytes);
+                    print("\n");
+                }
+            }
+            Err(e) => {
+                led.serr += 1;
+                if *log < 16 {
+                    *log += 1;
+                    print("[vmm_smoke] w22 svc err\n");
+                }
+                let _ = e;
+                return;
+            }
+        }
+    }
+}
+
+/// W22: the one-line datapath census -- presented flag, doorbell
+/// kicks split per queue, chains/bytes each direction, staged
+/// input, used posts, service errors, the sink's line mirror count,
+/// and the NEEDS_RESET latch at teardown.
+#[cfg(feature = "w22-virtio-console")]
+fn w22con_done(present: bool, dev: &console::VirtioConsole, sink: &W22ConSink, c: &W22ConLedger) {
+    print("[vmm_smoke] w22con done: present=");
+    print_u64(if present { 1 } else { 0 });
+    // The negotiation byte verbatim -- the FEATURES_OK+DRIVER_OK
+    // handshake lands here (0x0f on a bound device) the same way
+    // the siblings' `st=` fields read it.
+    print(" st=");
+    print_u64(u64::from(dev.transport().device_status()));
+    print(" bell=");
+    print_u64(c.bell);
+    print(" txk=");
+    print_u64(c.txk);
+    print(" rxk=");
+    print_u64(c.rxk);
+    print(" txc=");
+    print_u64(c.txc);
+    print(" txb=");
+    print_u64(sink.txb);
+    print(" rxc=");
+    print_u64(c.rxc);
+    print(" rxb=");
+    print_u64(c.rxb);
+    print(" used=");
+    print_u64(c.used);
+    print(" rxst=");
+    print_u64(c.rxst);
+    print(" rxpend=");
+    print_u64(dev.rx_pending_len() as u64);
+    print(" lines=");
+    print_u64(sink.lines);
+    print(" serr=");
+    print_u64(c.serr);
+    print(" nrst=");
+    print_u64(if dev.transport().needs_reset() { 1 } else { 0 });
+    print("\n");
+}
+
+/// W22: the console device's home -- the ~4.3 KiB model (its RX
+/// staging FIFO rides inside) lives off the domain stack the
+/// halt-path census chain asserts against, the `W12_WIRE`/`W15_CEN`
+/// static convention.
+#[cfg(feature = "w22-virtio-console")]
+static mut W22_CFG: core::mem::MaybeUninit<console::ConsoleDeviceCfg> =
+    core::mem::MaybeUninit::uninit();
+#[cfg(feature = "w22-virtio-console")]
+static mut W22_CON: core::mem::MaybeUninit<console::VirtioConsole<'static>> =
+    core::mem::MaybeUninit::uninit();
+
 /// The run leg: returns after the guest halts/shuts down, the bound
 /// trips, or the count of named wedge exits crosses their caps.
 pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
@@ -5691,12 +6134,14 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         // Payload window members — their caps are parked in the
         // init-staged radix-12 window cnode (`info.window_slot`).
         // Every index resolves through the cptr encoding except 0,
-        // which shares its cptr with the containing CNode itself.
-        // member[0].first_slot == 0 by the info-page contract, so
-        // the kernel member's FIRST page (KERNEL_GPA) is the honest
-        // hole: covered below with a scratch frame so the window
-        // stays one live mapping, and the model fails descriptors
-        // overlapping it (mem_gap) rather than trusting stale bytes.
+        // which shares its cptr with the containing CNode itself --
+        // so member frames stage from index 1 by the info-page
+        // contract (w22: index 0 used to hold the kernel member's
+        // first page, unreachable for reads, writes, or the reset
+        // snapshot). The skip below still guards any index-0 page a
+        // future contract might park; the scratch cover then keeps
+        // the window one live mapping while the model fails
+        // descriptor overlaps on it (mem_gap).
         for (member, gpa) in [
             (kernel_member, KERNEL_GPA as u64),
             (initrd_member, plan.initrd_gpa),
@@ -5765,8 +6210,8 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     //      the commit's restore. Taken while the flat window still
     //      shows staged bytes (before the first entry): the window
     //      frames ARE the member's EPT frames, so no pristine twin
-    //      exists anywhere else. 5 frames cover the ~0x9DA_000 image
-    //      at 5 arena nodes -- the stage band cannot carry the member
+    //      exists anywhere else. 8 frames cover the ~0xDE0_000 image
+    //      at 8 arena nodes -- the stage band cannot carry the member
     //      in .bss.
     let mut w19sb_snap_n = 0u64;
     if w11_win_len != 0 {
@@ -5789,6 +6234,22 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     //     W11_DISK_VA (provenance: zero + 0x55AA MBR signature + the
     //     VERIDIAN-W11 tag in sector 1 — a scratch device for the
     //     probe leg, not a rootfs; ADR §decision-5).
+    // W22 (blk-persist): before the scratch tag lands, look for the
+    //     lane's authored disk image staged as the initramfs'
+    //     `disk.img` member -- the flat window aliases the member
+    //     frames, so the archive is read in place and the image
+    //     copied once into the private disk frames before first
+    //     entry. The image IS the model's backing: it already
+    //     carries its own 0x55AA + VERIDIAN-W22-BLKIMG provenance,
+    //     and the VMM-private frames survive the reset door
+    //     untouched (the commit restages only the five authored
+    //     GPAs) -- the image-backed store that makes cross-boot
+    //     persistence provable. `w22_img_ref_va` keeps the member
+    //     copy's address as the pristine reference the teardown
+    //     diff compares the live backing against (the initrd span
+    //     is e820-reserved, so the guest never recycles it).
+    let mut w22_img_len = 0u64;
+    let mut w22_img_ref_va = 0u64;
     let mut w11_disk_ok = true;
     for i in 0..W11_DISK_FRAMES {
         if !cur.object(slot, CAP_TYPE_FRAME, 21)
@@ -5802,26 +6263,89 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         slot += 1;
     }
     if w11_disk_ok {
-        unsafe {
-            let p = W11_DISK_VA as *mut u8;
-            *p.add(510) = 0x55;
-            *p.add(511) = 0xAA;
-            let tag = b"VERIDIAN-W11-PTVBLK";
-            core::ptr::copy_nonoverlapping(tag.as_ptr(), p.add(512), tag.len());
+        let initrd_va = W11_GVA_BASE + plan.initrd_gpa;
+        let img = if w11_win_len != 0 {
+            let ar = unsafe {
+                core::slice::from_raw_parts(
+                    initrd_va as *const u8,
+                    initrd_member.byte_len as usize,
+                )
+            };
+            w22_newc_find(ar, b"disk.img")
+        } else {
+            None
+        };
+        if let Some((img_off, img_len)) = img {
+            let use_len = (img_len as u64).min(W11_DISK_FRAMES * 0x20_0000) & !511;
+            unsafe {
+                core::ptr::copy_nonoverlapping(
+                    (initrd_va + img_off as u64) as *const u8,
+                    W11_DISK_VA as *mut u8,
+                    use_len as usize,
+                );
+            }
+            w22_img_len = use_len;
+            w22_img_ref_va = initrd_va + img_off as u64;
+            print("[vmm_smoke] w22 img staged bytes=");
+            print_u64(use_len);
+            print(" sectors=");
+            print_u64(use_len / 512);
+            print(" off=");
+            print_hex(img_off as u64);
+            print("\n");
+        } else {
+            unsafe {
+                let p = W11_DISK_VA as *mut u8;
+                *p.add(510) = 0x55;
+                *p.add(511) = 0xAA;
+                let tag = b"VERIDIAN-W11-PTVBLK";
+                core::ptr::copy_nonoverlapping(tag.as_ptr(), p.add(512), tag.len());
+            }
+            print("[vmm_smoke] w22 img absent (scratch backing)\n");
         }
         print("[vmm_smoke] w11 disk committed sectors=");
-        print_u64(W11_DISK_SECTORS);
+        print_u64(if w22_img_len != 0 {
+            w22_img_len / 512
+        } else {
+            W11_DISK_SECTORS
+        });
         print("\n");
     }
     // (c) The device model — presented only when the window AND the
     //     disk committed; otherwise bus 0 dev 2 fn 0 decodes dead and
     //     the guest boots deviceless (the honest bound, not a fake).
-    static W11_CFG: blk::BlkDeviceCfg = blk::BlkDeviceCfg::new(W11_DISK_SECTORS);
+    //     W22: capacity is the image's real sector count when a staged
+    //     image loaded -- BLKGETSIZE64 in the guest reports the host
+    //     file's size, never the scratch window's larger bound.
+    let w11_sectors = if w22_img_len != 0 {
+        w22_img_len / 512
+    } else {
+        W11_DISK_SECTORS
+    };
+    // The cfg image lives in a static slot -- the transport binds a
+    // `&'static BlkDeviceCfg` -- rewritten once here with the loaded
+    // image's real capacity before the device binds it (the same
+    // static-slot pattern `W15_CEN` uses).
+    static mut W11_BLK_CFG: blk::BlkDeviceCfg =
+        blk::BlkDeviceCfg::new(W11_DISK_SECTORS);
+    unsafe {
+        *core::ptr::addr_of_mut!(W11_BLK_CFG) =
+            blk::BlkDeviceCfg::new(w11_sectors);
+    }
     let mut w11_disk = W11Disk {
         va: W11_DISK_VA,
-        sectors: W11_DISK_SECTORS,
+        sectors: w11_sectors,
+        serial: if w22_img_len != 0 {
+            b"veridian-w22-blkimg"
+        } else {
+            b"veridian-w11-scratch"
+        },
     };
-    let mut w11_blk = blk::VirtioBlk::new(&W11_CFG, W11_QMAX, plan.ram_size);
+    let mut w11_blk = blk::VirtioBlk::new(
+        unsafe { &*core::ptr::addr_of!(W11_BLK_CFG) },
+        W11_QMAX,
+        plan.ram_size,
+    );
     if w11_hole_gpa != u64::MAX {
         // The scratch-covered hole is not backed memory — descs
         // overlapping it fail the chain, never serve stale bytes.
@@ -5853,6 +6377,17 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // chain, sector count, status byte, door decision, and the staged
     // probe script land verbatim for the `w14 done:` census.
     let mut w14_cen = W14BlkCensus::new();
+    // W22 (blk-persist): the reset-commit census snapshot -- the
+    // ledger at a commit instant IS the just-ended boot's totals
+    // (the census accumulates across boots; teardown's boot-2
+    // figures are the delta from this point).
+    let mut w22_b1_out = 0u64;
+    let mut w22_b1_wsec = 0u64;
+    let mut w22_b1_flush = 0u64;
+    let mut w22_b1_in = 0u64;
+    let mut w22_b1_rsec = 0u64;
+    let mut w22_b1_dsc = 0u64;
+    let mut w22_b1_chains = 0u64;
     // W15 (blk-mount): the bind-progression ledger -- sampled on
     // every poll so the status byte's negotiation verdict lands
     // verbatim (probed-and-stopped vs driven vs never-touched).
@@ -5988,6 +6523,94 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         print("[vmm_smoke] w13 virtio-rng present: pci 00:04.0 id 0x1044\n");
     } else {
         print("[vmm_smoke] w13 virtio-rng NOT presented (bound)\n");
+    }
+
+    // -- W22 (virtio-console): the guest-visible console device -------
+    // The sec 5.3 model (phase 31.3, host-pinned `r31_3`) on the same
+    // transport/window -- presented only when the flat window
+    // committed. The whole leg is feature-gated: without
+    // `w22-virtio-console` the build carries none of this and bus 0
+    // dev 5 fn 0 decodes absent, byte-identical to the pre-lane
+    // stream. The device home is a static pair (`W22_CFG`/`W22_CON`)
+    // like `W12_WIRE` -- the model embeds a 4 KiB RX staging FIFO the
+    // domain-stack census chain must not price.
+    #[cfg(feature = "w22-virtio-console")]
+    debug_assert!(u64::from(pcihost::DEV_VIRTIO_CONSOLE) == W22_PCI_DEVNO);
+    #[cfg(feature = "w22-virtio-console")]
+    let w22_con = unsafe {
+        let cfg = &mut *core::ptr::addr_of_mut!(W22_CFG);
+        cfg.write(console::ConsoleDeviceCfg::new(80, 25));
+        let dev = &mut *core::ptr::addr_of_mut!(W22_CON);
+        dev.write(console::VirtioConsole::new(
+            cfg.assume_init_ref(),
+            W11_QMAX,
+            plan.ram_size,
+        ));
+        dev.assume_init_mut()
+    };
+    #[cfg(feature = "w22-virtio-console")]
+    if w11_hole_gpa != u64::MAX {
+        // Same hole ruling as blk/net/rng: descs overlapping the
+        // scratch cover fail routed `MemGap`, never serve stand-in
+        // bytes.
+        w22_con.set_mem_gap(w11_hole_gpa, w11_hole_gpa + 4096);
+    }
+    #[cfg(feature = "w22-virtio-console")]
+    let w22_present = w11_win_len != 0;
+    // Console's own BAR3 leg state -- pinned one page above rng's so
+    // the four MSI-X pages never alias inside the flat window.
+    #[cfg(feature = "w22-virtio-console")]
+    let mut w22_bar3_shadow = 0u32;
+    #[cfg(feature = "w22-virtio-console")]
+    let mut w22_bar3_written = false;
+    #[cfg(feature = "w22-virtio-console")]
+    let mut w22_bar3_probe = false;
+    #[cfg(feature = "w22-virtio-console")]
+    let mut w22_bar3_gpa = 0u64;
+    #[cfg(feature = "w22-virtio-console")]
+    let mut w22_bar3_log = 0u64;
+    // Notify-BAR leg state: two doorbell pages (receiveq then
+    // transmitq, NOTIFY_MULTIPLIER-strided), each gmem-mapped lazily
+    // on first NPF -- net's bitmask scheme verbatim.
+    #[cfg(feature = "w22-virtio-console")]
+    let mut w22_notify_map = 0u64;
+    #[cfg(feature = "w22-virtio-console")]
+    let mut w22_notify_base = 0u64;
+    #[cfg(feature = "w22-virtio-console")]
+    let mut w22_notify_log = 0u64;
+    #[cfg(feature = "w22-virtio-console")]
+    let mut w22_svc_log = 0u64;
+    // The hvc0 door + datapath ledger + the negotiation/io census on
+    // the "con" slot (shared W17IoCensus/W14Msix surfaces).
+    #[cfg(feature = "w22-virtio-console")]
+    let mut w22_sink = W22ConSink {
+        line: [0; 240],
+        len: 0,
+        lines: 0,
+        txb: 0,
+    };
+    #[cfg(feature = "w22-virtio-console")]
+    let mut w22_led = W22ConLedger::default();
+    #[cfg(feature = "w22-virtio-console")]
+    let mut w22_io = W17IoCensus::default();
+    #[cfg(feature = "w22-virtio-console")]
+    let mut w14_con = w14_msix();
+    #[cfg(feature = "w22-virtio-console")]
+    let mut w22_scratch = [None::<ValidatedDesc>; { W11_QMAX as usize + 8 }];
+    #[cfg(feature = "w22-virtio-console")]
+    if w22_present {
+        // Stage the greeting -- host->guest input is the VMM's
+        // policy call at any device state; the guest's /init reads
+        // it back off hvc0 once the driver posts RX buffers.
+        match w22_con.push_rx(W22_RX_GREET) {
+            Ok(n) => w22_led.rxst += n as u64,
+            Err(_) => {
+                print("[vmm_smoke] w22 push_rx refused at stage\n");
+            }
+        }
+        print("[vmm_smoke] w22 virtio-console present: pci 00:05.0 id 0x1043\n");
+    } else {
+        print("[vmm_smoke] w22 virtio-console NOT presented (bound)\n");
     }
 
     // W14 (virtio MSI-X): per-function delivery-chain census + the
@@ -6564,6 +7187,34 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         print(" gen=");
                         print_u64(generation);
                         print("\n");
+                        // W22 (blk-persist): freeze the blk
+                        // census at the commit point -- boot-1's
+                        // write ledger verbatim before the second
+                        // boot's chains add to it.
+                        w22_b1_out = w14_cen.req_out;
+                        w22_b1_wsec = w14_cen.sec_w;
+                        w22_b1_flush = w14_cen.req_flush;
+                        w22_b1_in = w14_cen.req_in;
+                        w22_b1_rsec = w14_cen.sec_r;
+                        w22_b1_dsc = w14_cen.dsc;
+                        w22_b1_chains = w14_cen.chains;
+                        print("[vmm_smoke] w22 b");
+                        print_u64(generation);
+                        print(" out=");
+                        print_u64(w22_b1_out);
+                        print(" wsec=");
+                        print_u64(w22_b1_wsec);
+                        print(" flush=");
+                        print_u64(w22_b1_flush);
+                        print(" in=");
+                        print_u64(w22_b1_in);
+                        print(" rsec=");
+                        print_u64(w22_b1_rsec);
+                        print(" dsc=");
+                        print_u64(w22_b1_dsc);
+                        print(" chains=");
+                        print_u64(w22_b1_chains);
+                        print("\n");
                         // The five authored slots are deterministic:
                         // +0 zpage, +1 cmdline, +2 gdt, +3 acpi, +4 lapic
                         // stub. With the flat window live the rewrite goes
@@ -6692,6 +7343,15 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         w13_bar3_probe = false;
                         w13_bar3_gpa = 0;
                         w13_notify_gpa = 0;
+                        #[cfg(feature = "w22-virtio-console")]
+                        {
+                            w22_bar3_shadow = 0;
+                            w22_bar3_written = false;
+                            w22_bar3_probe = false;
+                            w22_bar3_gpa = 0;
+                            w22_notify_map = 0;
+                            w22_notify_base = 0;
+                        }
                         // The ended boot's bound-detector and census latches
                         // must not fire on the fresh one.
                         w15_kernel_seen = false;
@@ -6737,6 +7397,17 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         // the divergence already: the busy-TSS `ltr`
                         // and the code-page `retf`).
                         w19sb_rambo(&plan);
+                        // W22 (second-boot-bound): member page 0's
+                        // boot-1 residue, verbatim, before the
+                        // restore overwrites it -- the census that
+                        // falsified the page-0-residue theory (the
+                        // page used to sit in the window's index-0
+                        // cptr hole, so the snapshot could not see
+                        // it and boot-2 re-executed whatever it
+                        // carried).
+                        if w19sb_snap_n != 0 {
+                            w22_page0_dirty();
+                        }
                         // And re-POST the payload image itself: the
                         // member's frames carry boot-1's in-place
                         // mutations (the self-relocated `lgdt`
@@ -7389,6 +8060,43 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         &mut w19_rng_req,
                     );
                 }
+                // W22 (virtio-console): transmitq poll -- the same
+                // advisory-doorbell ruling as the siblings; the rxq
+                // poll below it fires only while staged input
+                // remains so an empty FIFO costs nothing.
+                #[cfg(feature = "w22-virtio-console")]
+                {
+                    if w22_present
+                        && w22_con.transport().queue_engine(console::Q_TX).is_some()
+                        && !w22_con.transport().needs_reset()
+                    {
+                        w22_service_tx(
+                            w22_con,
+                            &mut w22_sink,
+                            &mut w22_scratch,
+                            w11_win_len,
+                            &mut lapic,
+                            &mut w14_con,
+                            &mut w22_svc_log,
+                            &mut w22_led,
+                        );
+                    }
+                    if w22_present
+                        && w22_con.rx_pending_len() > 0
+                        && w22_con.transport().queue_engine(console::Q_RX).is_some()
+                        && !w22_con.transport().needs_reset()
+                    {
+                        w22_service_rx(
+                            w22_con,
+                            &mut w22_scratch,
+                            w11_win_len,
+                            &mut lapic,
+                            &mut w14_con,
+                            &mut w22_svc_log,
+                            &mut w22_led,
+                        );
+                    }
+                }
                 // W14 (virtio MSI-X): per-exit census poll -- the
                 // pinned BAR3 pages are guest RAM, so table/PBA
                 // writes land without an exit; the poll-diff is the
@@ -7404,6 +8112,10 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                 }
                 if w13_present {
                     w14_poll(w13_rng.transport(), w11_win_len, &mut w14_rng);
+                }
+                #[cfg(feature = "w22-virtio-console")]
+                if w22_present {
+                    w14_poll(w22_con.transport(), w11_win_len, &mut w14_con);
                 }
                 // W9 (native-halt-console): edge watch on the rb-alloc
                 // count global — sample on every exit (the timer arm
@@ -8248,6 +8960,39 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                                 &mut gmap,
                                             );
                                         }
+                                        #[cfg(feature = "w22-virtio-console")]
+                                        4 if w22_present => {
+                                            w13_pci.con += 1;
+                                            w14_con.cfg_wr += 1;
+                                            w22_io.cfw += 1;
+                                            w17_cfg_trace(
+                                                &mut w22_io,
+                                                "con",
+                                                true,
+                                                off,
+                                                cfc_n,
+                                                u64::from(val),
+                                            );
+                                            w14_cfg_field(&mut w14_con, off, cfc_n, val);
+                                            w12_cfg_write(
+                                                &mut W12PciDev::Con(&mut *w22_con),
+                                                "w22",
+                                                plan.ram_size + W22_BAR3_PIN_OFF,
+                                                gmem_cptr,
+                                                &mut cur,
+                                                &mut slot,
+                                                off,
+                                                cfc_n,
+                                                val,
+                                                &mut w22_bar3_shadow,
+                                                &mut w22_bar3_written,
+                                                &mut w22_bar3_probe,
+                                                &mut w22_bar3_gpa,
+                                                &mut w22_bar3_log,
+                                                &mut w11_win_len,
+                                                &mut gmap,
+                                            );
+                                        }
                                         _ => {
                                             if w11_cf8.enabled() {
                                                 w13_pci.absent += 1;
@@ -8275,6 +9020,13 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 };
                                 let rng_hit = !blk_hit && !net_hit && w13_present && {
                                     let iob = w13_rng.transport().io_bar_base();
+                                    iob != 0
+                                        && u64::from(port).wrapping_sub(u64::from(iob))
+                                            < 0x100
+                                };
+                                #[cfg(feature = "w22-virtio-console")]
+                                let con_hit = !blk_hit && !net_hit && !rng_hit && w22_present && {
+                                    let iob = w22_con.transport().io_bar_base();
                                     iob != 0
                                         && u64::from(port).wrapping_sub(u64::from(iob))
                                             < 0x100
@@ -8357,7 +9109,32 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         let _ = e;
                                     }
                                 }
-
+                                #[cfg(feature = "w22-virtio-console")]
+                                if con_hit {
+                                    w17_io(
+                                        &mut w22_io,
+                                        "con",
+                                        true,
+                                        u64::from(port).wrapping_sub(u64::from(
+                                            w22_con.transport().io_bar_base(),
+                                        )),
+                                        con::io_size(p0) as u8,
+                                        u64::from(p1 as u32),
+                                    );
+                                    if let Err(e) =
+                                        w22_con.io_write(port, con::io_size(p0) as u8, p1 as u32)
+                                    {
+                                        if w22_svc_log < 16 {
+                                            w22_svc_log += 1;
+                                            print("[vmm_smoke] w22 io_write err ");
+                                            print_hex(u64::from(port));
+                                            print(" <- ");
+                                            print_hex(p1);
+                                            print("\n");
+                                        }
+                                        let _ = e;
+                                    }
+                                }
                             }
                         } else {
                             let v = if port == 0x61 {
@@ -8531,6 +9308,22 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                             );
                                             w
                                         }
+                                        #[cfg(feature = "w22-virtio-console")]
+                                        4 if w22_present => {
+                                            w13_pci.con += 1;
+                                            w14_con.cfg_rd += 1;
+                                            w22_io.cfr += 1;
+                                            let w = w12_cfg_read(
+                                                &W12PciDev::Con(&mut *w22_con),
+                                                off,
+                                                cfc_n,
+                                                w22_bar3_shadow,
+                                                w22_bar3_written,
+                                                w22_bar3_probe,
+                                            );
+                                            w17_cfg_trace(&mut w22_io, "con", false, off, cfc_n, w);
+                                            w
+                                        }
                                         _ => {
                                             if w11_cf8.enabled() {
                                                 w13_pci.absent += 1;
@@ -8574,6 +9367,13 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 };
                                 let rng_hit = !blk_hit && !net_hit && w13_present && {
                                     let iob = w13_rng.transport().io_bar_base();
+                                    iob != 0
+                                        && u64::from(port).wrapping_sub(u64::from(iob))
+                                            < 0x100
+                                };
+                                #[cfg(feature = "w22-virtio-console")]
+                                let con_hit = !blk_hit && !net_hit && !rng_hit && w22_present && {
+                                    let iob = w22_con.transport().io_bar_base();
                                     iob != 0
                                         && u64::from(port).wrapping_sub(u64::from(iob))
                                             < 0x100
@@ -8662,6 +9462,43 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                     );
                                     rv
                                 } else {
+                                    // W22: the console I/O BAR read
+                                    // sits inside the dead-bus else
+                                    // (an `else if` arm cannot carry
+                                    // the feature gate).
+                                    #[cfg(feature = "w22-virtio-console")]
+                                    if con_hit {
+                                        let rv = match w22_con.io_read(
+                                            port,
+                                            con::io_size(p0) as u8,
+                                        ) {
+                                            Ok(v) => u64::from(v),
+                                            Err(e) => {
+                                                if w22_svc_log < 16 {
+                                                    w22_svc_log += 1;
+                                                    print("[vmm_smoke] w22 io_read err ");
+                                                    print_hex(u64::from(port));
+                                                    print("\n");
+                                                }
+                                                let _ = e;
+                                                con::bus_in_default(con::io_size(p0))
+                                            }
+                                        };
+                                        w17_io(
+                                            &mut w22_io,
+                                            "con",
+                                            false,
+                                            u64::from(port).wrapping_sub(u64::from(
+                                                w22_con.transport().io_bar_base(),
+                                            )),
+                                            con::io_size(p0) as u8,
+                                            rv,
+                                        );
+                                        rv
+                                    } else {
+                                        con::bus_in_default(con::io_size(p0))
+                                    }
+                                    #[cfg(not(feature = "w22-virtio-console"))]
                                     con::bus_in_default(con::io_size(p0))
                                 }
                             };
@@ -9148,6 +9985,118 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             }
                             continue;
                         }
+                        // W22 (virtio-console): the console notify
+                        // BAR's doorbell pages -- two
+                        // NOTIFY_MULTIPLIER-strided pages (receiveq
+                        // then transmitq), net's lazy bitmask scheme
+                        // verbatim. A txq-page kick drains the
+                        // transmitq to the hvc0 door; an rxq-page
+                        // kick means "buffers posted" and re-serves
+                        // staged input.
+                        #[cfg(feature = "w22-virtio-console")]
+                        {
+                            let nb4 = if w22_present {
+                                w22_con.transport().notify_bar_base()
+                            } else {
+                                0
+                            };
+                            if w22_present
+                                && nb4 != 0
+                                && (p0 & !0xFFF).wrapping_sub(nb4) < W22_NOTIFY_LEN
+                            {
+                                let page = p0 & !0xFFF;
+                                if w22_notify_base != nb4 {
+                                    w22_notify_base = nb4;
+                                    w22_notify_map = 0;
+                                }
+                                w22_led.bell += 1;
+                                let page_bit = 1u64 << ((page - nb4) >> 12);
+                                if w22_notify_map & page_bit == 0 {
+                                    if cur.frame(slot)
+                                        && gmem_map(
+                                            gmem_cptr,
+                                            slot,
+                                            page,
+                                            GMAP_PERM_READ | GMAP_PERM_WRITE,
+                                        )
+                                        .is_ok()
+                                    {
+                                        w22_notify_map |= page_bit;
+                                        slot += 1;
+                                        print("[vmm_smoke] w22 notify page gmem gpa=");
+                                        print_hex(page);
+                                        print("\n");
+                                    } else {
+                                        if w22_notify_log < 8 {
+                                            w22_notify_log += 1;
+                                            print("[vmm_smoke] w22 notify map failed gpa=");
+                                            print_hex(page);
+                                            print("\n");
+                                        }
+                                        if w22_notify_log >= 8 {
+                                            print("[vmm_smoke] w22 notify map bound\n");
+                                            break;
+                                        }
+                                        continue;
+                                    }
+                                }
+                                if page == nb4 + 0x1000 {
+                                    w22_led.txk += 1;
+                                    if w22_svc_log < 16 {
+                                        w22_svc_log += 1;
+                                        print("[vmm_smoke] w22 bell q=1 gpa=");
+                                        print_hex(page);
+                                        print("\n");
+                                    }
+                                    w22_service_tx(
+                                        w22_con,
+                                        &mut w22_sink,
+                                        &mut w22_scratch,
+                                        w11_win_len,
+                                        &mut lapic,
+                                        &mut w14_con,
+                                        &mut w22_svc_log,
+                                        &mut w22_led,
+                                    );
+                                } else {
+                                    // page == nb4 -- the receiveq
+                                    // doorbell: buffers posted.
+                                    w22_led.rxk += 1;
+                                    if w22_svc_log < 16 {
+                                        w22_svc_log += 1;
+                                        print("[vmm_smoke] w22 bell q=0 gpa=");
+                                        print_hex(page);
+                                        print("\n");
+                                    }
+                                    w22_service_rx(
+                                        w22_con,
+                                        &mut w22_scratch,
+                                        w11_win_len,
+                                        &mut lapic,
+                                        &mut w14_con,
+                                        &mut w22_svc_log,
+                                        &mut w22_led,
+                                    );
+                                }
+                                continue;
+                            }
+                            // Same dead-arm bound as the siblings'
+                            // BAR3 NPF guards -- unreachable by
+                            // construction.
+                            if w22_present && w22_bar3_gpa != 0 && (p0 & !0xFFF) == w22_bar3_gpa {
+                                if w22_bar3_log < 8 {
+                                    w22_bar3_log += 1;
+                                    print("[vmm_smoke] w22 bar3 npf gpa=");
+                                    print_hex(p0);
+                                    print(" (eager map failed)\n");
+                                }
+                                if w22_bar3_log >= 8 {
+                                    print("[vmm_smoke] w22 bar3 npf bound\n");
+                                    break;
+                                }
+                                continue;
+                            }
+                        }
                         if !serviced {
                             if p0 != ept_repeat_gpa {
                                 ept_repeat_gpa = p0;
@@ -9202,6 +10151,11 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             w15net_done(&w12_net, w12_wire, w15_cen, &w14_net);
                             w17io_done("blk", &w17_blk);
                             w17io_done("rng", &w17_rng);
+                            #[cfg(feature = "w22-virtio-console")]
+                            {
+                                w22con_done(w22_present, w22_con, &w22_sink, &w22_led);
+                                w17io_done("con", &w22_io);
+                            }
                             w9_halt_census(&gmap, vcpu_cptr);
                             // W14: the echo ledger on the park path
                             // -- a guest halted before the census
@@ -9362,6 +10316,20 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 rng_msix: &mut w14_rng,
                                 rng_log: &mut w13_svc_log,
                                 rng_req: &mut w19_rng_req,
+                                #[cfg(feature = "w22-virtio-console")]
+                                con_present: w22_present,
+                                #[cfg(feature = "w22-virtio-console")]
+                                con: w22_con,
+                                #[cfg(feature = "w22-virtio-console")]
+                                con_sink: &mut w22_sink,
+                                #[cfg(feature = "w22-virtio-console")]
+                                con_scratch: &mut w22_scratch,
+                                #[cfg(feature = "w22-virtio-console")]
+                                con_msix: &mut w14_con,
+                                #[cfg(feature = "w22-virtio-console")]
+                                con_log: &mut w22_svc_log,
+                                #[cfg(feature = "w22-virtio-console")]
+                                con_led: &mut w22_led,
                             };
                             let mut polls = 0u64;
                             let mut park_bound = false;
@@ -10297,6 +11265,12 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         w15net_done(&w12_net, w12_wire, w15_cen, &w14_net);
                         w17io_done("blk", &w17_blk);
                         w17io_done("rng", &w17_rng);
+                        #[cfg(feature = "w22-virtio-console")]
+                        {
+                            w22con_done(w22_present, w22_con, &w22_sink, &w22_led);
+                            w17io_done("con", &w22_io);
+                            w14_msix_done("con", &w14_con);
+                        }
                         w14_msix_done("blk", &w14_blk);
                         w14_msix_done("net", &w14_net);
                         w14_msix_done("rng", &w14_rng);
@@ -10492,6 +11466,83 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     if w11_present {
         w15_blk_bind_print(&w11_blk, &w15_blk_bind);
     }
+    // W22 (blk-persist) census: the per-boot datapath split -- the
+    // reset-commit snapshot vs the run totals split the ledger into
+    // boot-1 and boot-2 figures; the image-backing delta against the
+    // initramfs' pristine member copy names which sectors actually
+    // landed on the backing; and each diverged sector dumps verbatim
+    // (`w22 img wb`) so a host tool can apply them onto the authored
+    // image file -- the write-back channel this architecture has.
+    if w11_present && w22_img_len != 0 {
+        print("[vmm_smoke] w22 b2 in=");
+        print_u64(w14_cen.req_in - w22_b1_in);
+        print(" rsec=");
+        print_u64(w14_cen.sec_r - w22_b1_rsec);
+        print(" dsc=");
+        print_u64(w14_cen.dsc - w22_b1_dsc);
+        print(" chains=");
+        print_u64(w14_cen.chains - w22_b1_chains);
+        print("\n");
+        let mut delta_secs = 0u64;
+        let mut wb_lines = 0u64;
+        let hex = b"0123456789abcdef";
+        for sec in 0..(w22_img_len / 512) {
+            let same = unsafe {
+                let live = core::slice::from_raw_parts(
+                    (W11_DISK_VA + sec * 512) as *const u8,
+                    512,
+                );
+                let pri = core::slice::from_raw_parts(
+                    (w22_img_ref_va + sec * 512) as *const u8,
+                    512,
+                );
+                live == pri
+            };
+            if !same {
+                delta_secs += 1;
+                if wb_lines < 16 {
+                    print("[vmm_smoke] w22 img wb sec=");
+                    print_hex(sec);
+                    print(" ");
+                    let mut buf = [0u8; 1024];
+                    for i in 0..512usize {
+                        let v = unsafe {
+                            *((W11_DISK_VA + sec * 512 + i as u64)
+                                as *const u8)
+                        };
+                        buf[i * 2] = hex[(v >> 4) as usize];
+                        buf[i * 2 + 1] = hex[(v & 15) as usize];
+                    }
+                    // SAFETY: buf is all ASCII hex.
+                    unsafe {
+                        print(core::str::from_utf8_unchecked(&buf));
+                    }
+                    print("\n");
+                    wb_lines += 1;
+                }
+            }
+        }
+        print("[vmm_smoke] w22 img delta_sectors=");
+        print_u64(delta_secs);
+        print(" dumped=");
+        print_u64(wb_lines);
+        print("\n");
+    }
+    print("[vmm_smoke] w22 done: img=");
+    print_u64(if w22_img_len != 0 { 1 } else { 0 });
+    print(" sectors=");
+    print_u64(w11_sectors);
+    print(" b1_out=");
+    print_u64(w22_b1_out);
+    print(" b1_wsec=");
+    print_u64(w22_b1_wsec);
+    print(" b1_flush=");
+    print_u64(w22_b1_flush);
+    print(" b2_in=");
+    print_u64(w14_cen.req_in - w22_b1_in);
+    print(" b2_rsec=");
+    print_u64(w14_cen.sec_r - w22_b1_rsec);
+    print("\n");
 
     // W14 (virtio MSI-X): per-function delivery-chain census -- every
     // ledger field as run-totals, one line per presented function;
@@ -10499,6 +11550,8 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     w14_msix_done("blk", &w14_blk);
     w14_msix_done("net", &w14_net);
     w14_msix_done("rng", &w14_rng);
+    #[cfg(feature = "w22-virtio-console")]
+    w14_msix_done("con", &w14_con);
     let mt = lapic.msi_tally();
     print("[vmm_smoke] w14 done: msi_delivered=");
     print_u64(w14_msi_inj);
@@ -10646,6 +11699,11 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // register-class depth, doorbell kicks.
     w17io_done("blk", &w17_blk);
     w17io_done("rng", &w17_rng);
+    #[cfg(feature = "w22-virtio-console")]
+    {
+        w22con_done(w22_present, w22_con, &w22_sink, &w22_led);
+        w17io_done("con", &w22_io);
+    }
 
     // W17 (clean-reboot) census: the reset-door ledger -- latched
     // requests per door, commits run, defers on a busy inject door
@@ -10851,7 +11909,7 @@ fn dump_guest_state(vcpu_cptr: u64) {
 /// on a non-GDT page -> the `retf` #GP at member+0x264) and LTR
 /// marks the in-image TSS descriptor busy (the `ltr` #GP at
 /// member+0xfd). The snap frames are grant-band 2 MiB frames at
-/// W11_SNAP_VA (5 nodes, not ~2800 PT_LOAD pages -- the stage band
+/// W11_SNAP_VA (8 nodes, not ~3545 PT_LOAD pages -- the stage band
 /// cannot carry the member in .bss).
 fn w19sb_snap_store(member: con::MemberView, snap_pages: u64) -> u64 {
     let want = member.page_count;
@@ -10874,24 +11932,54 @@ fn w19sb_snap_store(member: con::MemberView, snap_pages: u64) -> u64 {
 }
 
 /// W19 (second-boot): write the snapshot back over the member span.
-/// Member page 0 is the cptr-unresolvable window hole -- its flat
-/// alias is a scratch cover, not the real frame -- so the restore
-/// spans pages 1.. only: the guest's own reads of page 0 still work,
-/// only our writes there are occluded.
+/// W22 (second-boot-bound): members stage at
+/// `PAYLOAD_WINDOW_DATA_BASE` onward, so the radix-12 window's
+/// index-0 hole (a cap parked there is unresolvable through the cptr
+/// encoding) no longer hides member page 0 -- the flat alias is the
+/// real frame and the restore spans every snapshotted page.
 fn w19sb_snap_restore(snap_pages: u64) {
-    if snap_pages < 2 {
+    if snap_pages == 0 {
         return;
     }
     unsafe {
         core::ptr::copy_nonoverlapping(
-            (W11_SNAP_VA + 4096) as *const u8,
-            (W11_GVA_BASE + KERNEL_GPA as u64 + 4096) as *mut u8,
-            (snap_pages - 1) as usize * 4096,
+            W11_SNAP_VA as *const u8,
+            (W11_GVA_BASE + KERNEL_GPA as u64) as *mut u8,
+            snap_pages as usize * 4096,
         );
     }
     print("[vmm_smoke] w19sb member restored=");
-    print_u64(snap_pages - 1);
+    print_u64(snap_pages);
     print("p\n");
+}
+
+/// W22 (second-boot-bound): the member page-0 residue census. Diffs
+/// the page's current guest-facing bytes (what boot-1 left in it) at
+/// the window alias against the snapshot's pristine page, printing
+/// the divergent count and the first 16 bytes verbatim -- the
+/// material cause the loop bound ran on, recorded at commit time.
+/// Reads only; the restore writes the pristine page back right
+/// after.
+fn w22_page0_dirty() {
+    let base = W11_GVA_BASE + KERNEL_GPA as u64;
+    let mut dirty = 0u64;
+    for i in 0..4096u64 {
+        let a = unsafe { *((base + i) as *const u8) };
+        let b = unsafe { *((W11_SNAP_VA + i) as *const u8) };
+        if a != b {
+            dirty += 1;
+        }
+    }
+    print("[vmm_smoke] w22 page0 dirty=");
+    print_u64(dirty);
+    print("b head=");
+    for i in 0..16u64 {
+        if i != 0 {
+            print(":");
+        }
+        print_hex(unsafe { *((base + i) as *const u8) } as u64);
+    }
+    print("\n");
 }
 
 fn w19sb_rambo(plan: &con::GpaPlan) {

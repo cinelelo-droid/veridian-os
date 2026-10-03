@@ -1,0 +1,28 @@
+# Invocation record for the committed carrier log (run2).
+#
+# Run2 is the run whose .log is committed beside this record
+# (sha256 fb104776...; run1 died at the stage_span denial and
+# is unpinned -- the lane's loader re-aim is its fix).
+timestamp_start=2026-10-03T13:31:03Z (run-root create;
+  esp staged 13:32:14Z)
+mode=linux-guest-carrier
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor
+  + VMM_SMOKE_FEATURES=w22-virtio-console (vmm_smoke build flag)
+smp=1
+memory_mib=768
+timeout_s=3600
+iteration=1 of 1
+backend=nested-VMX-KVM-Intel
+carrier_cpu=host
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg=~2.2 (5/15-min window at record time)
+command=qemu-system-x86_64 -accel kvm -cpu host -m 768M -smp 1 -serial stdio -no-reboot -no-shutdown -drive format=raw,file=fat:rw:/tmp/w22-run2/esp -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/w22-run2/ovmf/OVMF_VARS-w3lgr2.fd -display none
+guest_payload=target/linux-guest/bzImage (Buildroot 7.1.13,
+  sha256 87aaca4164ea9d...) + initramfs.cpio (w22-con-init
+  persona, sha256 def3bcd47e65...)
+iter1_terminal_marker=observed
+iter1_log_sha256=fb104776f7ab3c2b56f48af351cfaa3f9a0b2564f42c32178a1941e75c5d3bbd
+timestamp_end=2026-10-03T13:45:58Z (log final mtime)
+marker_misses=0
+exit_status=0

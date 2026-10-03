@@ -2543,9 +2543,22 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // more PT_LOAD page -- re-measured demand on the built
         // ELF: 115 (98 PT_LOAD + 16 stack + DDENV), band
         // 3888..4003 inside the same fence headroom (4003..4096).
+        // Re-aim (w22-virtio-console): the virtio-console device
+        // model + leg wiring (notify NPF arms, tx/rx drains, the
+        // sink + census lines) grew the union ELF four more
+        // staged pages -- re-measured demand on the built ELF:
+        // 119 (the loader's own denial line names it), band
+        // 3888..4007 inside the same fence headroom (4007..4096).
+        // Re-aim (w22-blk-persist): the image-staging scanner +
+        // census snapshot + wb-dump arms grew the union ELF one
+        // more PT_LOAD page -- re-measured demand on the built
+        // ELF: 115 (98 PT_LOAD + 16 stack + DDENV), band
+        // 3888..4003 inside the same fence headroom (4003..4096).
+
         stage_span: SlotSpan {
             base: 3888,
-            limit: 4003, // Re-aim (w21-arp-resolve): union ELF demand 115 (98 PT_LOAD + 16 stack + DDENV), inside fence 4003..4096
+            limit: 4008, // Re-aim (merge-w22-blk-persist union): base 114 + arp +1 + virtconsole +4 + blkpersist +1 = demand 120 summed over merge-base; inside fence 4008..4096
+
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,
@@ -3394,8 +3407,13 @@ fn stage_domain_payload(
         total_pages += (staged + 4095) / 4096;
     }
     // The window is one radix-12 CNode — the cap that lands in the
-    // child hands it every staged frame at once.
-    if total_pages > 4096 {
+    // child hands it every staged frame at once. Index 0 is dead
+    // space: a cap parked there shares its cptr with the containing
+    // CNode and can never be re-resolved by the child, so member
+    // frames stage from DOMAIN_PAYLOAD_WINDOW_BASE (w22-second-boot-
+    // bound: member page 0 sat in that hole and could not be
+    // restored at SYS_VM_RESET).
+    if total_pages > 4096 - libveridian::payload::DOMAIN_PAYLOAD_WINDOW_BASE {
         print("[loader] payload window over radix-12 bound\n");
         return PayloadStage::Failed;
     }
@@ -3403,7 +3421,7 @@ fn stage_domain_payload(
         print("[loader] payload window cnode retype failed\n");
         return PayloadStage::Failed;
     }
-    let mut slot = 0u64;
+    let mut slot = libveridian::payload::DOMAIN_PAYLOAD_WINDOW_BASE;
     for (data, skip) in member_data.iter().take(payload.members.len()) {
         let staged = data.len() as u64 - skip;
         let pages = (staged + 4095) / 4096;
@@ -3490,7 +3508,7 @@ fn stage_domain_payload(
         (*info).member_count = payload.members.len() as u64;
         (*info).grant_base = grants.child_base;
         (*info).grant_count = grants.pools.len() as u64;
-        let mut first = 0u64;
+        let mut first = libveridian::payload::DOMAIN_PAYLOAD_WINDOW_BASE;
         for (i, (data, skip)) in member_data.iter().take(payload.members.len()).enumerate()
         {
             let staged = data.len() as u64 - skip;

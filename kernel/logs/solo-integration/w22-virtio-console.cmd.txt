@@ -1,0 +1,166 @@
+TIMESTAMP: 2026-10-03 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-w22
+           (lane branched off origin/wave1/integration tip
+           34d1cb3b6; Buildroot payload via tools/linux-guest
+           recipe + pack-w22-con-initramfs.sh)
+BASE:      wave1/integration
+BRANCH:    feat/w22-virtio-console (lane w22-virtio-console)
+COMMITS:   (see git log feat/w22-virtio-console)
+PR:        base wave1/integration, title
+           `w22-virtio-console: virtio-console e2e -- probe,
+           hvc0 byte exchange to the [VMM][hvc0] sink`
+VERDICT:   BOUND MET -- the second virtio device class works
+           end-to-end on this host. The guest probes pci
+           00:05.0 (transitional id 1af4:1043), runs the full
+           negotiation (reset 0x0 -> ACK 0x1 -> DRIVER 0x3 ->
+           FEATURES_OK 0xb -> DRIVER_OK; the final write lands
+           past the w17 per-slot 24-line trace bound and is
+           pinned via io census `dok=1 fok=2 qen=2`), programs
+           MSI-X (`w14 con done: en=1 vec=0x0,0x1,0x2 vprog=3`),
+           posts an RX buffer and takes the staged 26-byte
+           greeting (`w22 rx head=0 bytes=26`, bell q=0), opens
+           /dev/hvc0, echoes the greeting back and writes the
+           marker -- both land at the named sink as
+           `[VMM][hvc0] w22-con-rx e2e-mark-0x022` and
+           `[VMM][hvc0] w22-con-tx e2e-mark-0x022`. Closing
+           census `w22con done: present=1 bell=2 txk=1 rxk=1
+           txc=28 txb=54 rxc=1 rxb=26 used=29 rxst=26 rxpend=0
+           lines=2 serr=0 nrst=0`; clean teardown via
+           SYS_PROCESS_EXIT. The w21 environment wedge (probes
+           parking at status=0x1) does NOT reproduce on this
+           host; no control run needed. Zero kernel/src bytes.
+CARRIER:   tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+           --cpu host --smp 1 --memory 768 --release --timeout 3600
+           --run-root /tmp/w22-run2 --log
+           kernel/logs/w22-virtio-console/carrier-release.host-smp1-m768.log
+           (nested VMX KVM-Intel, /dev/kvm;
+           VMM_SMOKE_FEATURES=w22-virtio-console; sha256
+           fb104776f7ab3c2b56f48af351cfaa3f9a0b2564f42c32178a1941e75c5d3bbd,
+           252531 lines)
+
+EVIDENCE (each line the committed log carries verbatim)
+  * `w22 virtio-console present: pci 00:05.0 id 0x1043` -- the
+    census-observed fn bound (fn 5 = DEV_VIRTIO_CONSOLE).
+  * `w17 con cfg rd off=0 n=4 v=0x10431af4` + `off=2 n=2
+    v=0x1043` -- the guest's enumerate reads on the new fn.
+  * `w22 bar3 committed gpa=0x10009000 (internal=0x10003000)`
+    -- the BAR window commit.
+  * `w17 con io wr off=20 n=1 v=0x0` -> `v=0x1` -> `v=0x3` ->
+    `v=0xb` -- the status-byte handshake through FEATURES_OK,
+    traced verbatim; DRIVER_OK itself lands past the 24-line
+    per-slot io trace bound and is pinned through the census.
+  * `w22 rx head=0 bytes=26` + `w22 bell q=0 gpa=0x10002000` --
+    the staged greeting filled into the guest's posted RX chain
+    and the q0 doorbell recorded.
+  * `w22 bell q=1 gpa=0x10003000` + `w22 tx head=0 bytes=1`
+    chains -- the guest's hvc0 writes draining the transmitq.
+  * `[VMM][hvc0] w22-con-rx e2e-mark-0x022` -- the guest's read
+    of the staged greeting echoed back on hvc0 (proof the read
+    landed); `[VMM][hvc0] w22-con-tx e2e-mark-0x022` -- the TX
+    marker at the named host-side sink.
+  * `w14 con done: cfg=211,28 bar=6,10 capwr=2 en=1 fm=0
+    vec=0x0,0x1,0x2 vprog=3 tblwr=15 tblrd=29 ...` -- MSI-X
+    enabled, three vectors programmed: the new class's
+    interrupt plumbing exercised.
+  * Final `w22con done: present=1 bell=2 txk=1 rxk=1 txc=28
+    txb=54 rxc=1 rxb=26 used=29 rxst=26 rxpend=0 lines=2 serr=0
+    nrst=0` + `w17 con done: ... st=13 dok=1 fok=2 qpgm=38
+    qen=2 vecw=6` -- the exchange counters + the negotiation
+    verdict, honestly counted.
+  * `exiting; teardown via SYS_PROCESS_EXIT` -- clean teardown.
+  * Guest-side serial text interleaves byte-wise with the
+    leg's echo (com1_raw + logbuf writers sharing one port):
+    `ve-ridivan-lded gurest:`-class garbling is verbatim in
+    the log; guest markers are therefore pinned through the
+    leg-side `[vmm_smoke]`/`[VMM]` lines, which print
+    atomically.
+
+WHAT THE LANE BUILT
+  * vmm_smoke/src/virtio/console.rs -- the siblings' MemGap
+    ruling ported onto the console model: `MemGap` variant +
+    Display arm, `mem_gap` field, `set_mem_gap`, and the
+    overlap check inside service_rx/service_tx (a descriptor
+    covering the leg-injected unbacked hole fails routed,
+    never copies a scratch stand-in).
+  * vmm_smoke/src/boot/pcihost.rs -- DEV_VIRTIO_CONSOLE = 5,
+    PciFunc::VirtioConsole, the route arm, PciCensus::con; all
+    cfg-gated so a feature-off bus still decodes three virtio
+    functions.
+  * vmm_smoke/src/linux_leg.rs -- slot-4 cfg decode arm,
+    W12PciDev::Con + cfg forwarders, both io-BAR hit chains,
+    the two notify-page doorbells (NPF -> lazy gmem map ->
+    service), per-kick + serviced-exit + park drains, the
+    W22ConSink line assembler (`[VMM][hvc0] ` per guest line),
+    the W22ConLedger, `w22con_done` census, and the off-stack
+    `static mut` MaybeUninit pair (W12_WIRE/W15_CEN
+    convention). `W22_RX_GREET` staged at construction.
+  * vmm_smoke/Cargo.toml -- `w22-virtio-console = []`.
+  * init/src/loader.rs -- stage_span re-aim only: the union
+    ELF's staging demand is 119 pages; limit 4003 -> 4007
+    inside the same fence headroom -- the same sanctioned
+    class w20/w21 carry.
+  * tools/linux-guest/src/w22-con-init.c + pack-w22-con-
+    initramfs.sh -- the static /init persona: mounts, virtio +
+    pci5 diag + dmesg dump, bounded /dev/hvc0 wait
+    (600 x 100 ms), staged-RX read (300 tries), the
+    `w22-con-tx e2e-mark-0x022` write, park; the pack adds the
+    dev/hvc0 (229,0) node.
+  * kernel/tests/r01a-host/src/r_w22_virtio_console.rs -- NEW
+    pin file: model/dispatch/persona source needles, the
+    committed-log landmark set, the closing census' exchange
+    counters (rxb=26, txc>=26, txb>=50, lines>=2, rxpend=0,
+    serr=0, nrst=0) + the io census handshake (dok=1, fok>=1,
+    qen>=2, vecw>=2), docs/bookkeeping asserts.
+
+GATES (verbatim tails)
+  * cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<repo> cargo test --manifest-path \
+    <repo>/kernel/tests/r01a-host/Cargo.toml --lib
+    r_w22_virtio_console ->
+      test result: ok. 10 passed; 0 failed; 0 ignored;
+      0 measured; 9529 filtered out
+  * Full --lib (post-commit head af89dc7aa) ->
+      test result: FAILED. 8997 passed; 523 failed;
+      19 ignored (see EXPECTED-RED below)
+  * bash tools/check-abi-freeze.sh ->
+      PASS: frozen surface identical to committed manifest
+      (regen provenance verified). One mid-walk FAIL line at
+      @240cc1078e09 ("amendment marker(s) cite evidence that
+      does not resolve: decision A-IPC5-1-ABSOLUTE-DEADLINE.md")
+      is a pre-existing provenance artifact on the base, not
+      this lane's surface.
+  * cargo check -p vmm_smoke --target x86_64-unknown-none ->
+      Finished dev profile, clean both with and without
+      --features w22-virtio-console.
+  * rustfmt --edition 2021 --check -> clean on
+    r_w22_virtio_console.rs, virtio/console.rs,
+    boot/pcihost.rs (linux_leg.rs is not rustfmt-clean at
+    HEAD; lane regions formatted to house style).
+  * git diff HEAD~1 -- kernel/src/ -> empty; recount at this
+    head is 248 files / 163678 LoC -- zero kernel/src bytes.
+
+EXPECTED-RED (523 failed of 9539; all classified, none
+this lane's mechanism)
+  * ~78 `Result::unwrap()` on `Err(PoisonError)` sites --
+    test-harness mutex-poison cascades downstream of the
+    assertion panics below (the shared-state suite pattern;
+    not verdict-bearing).
+  * This lane's own drift (integrator-owned, list don't
+    fix -- the sanctioned class every lane records):
+    - TRACK-U +1 END row -> ~118 `TRACK-U row census
+      drifted`/`| census drifted` assertions across
+      sibling lanes' pins.
+    - init/src/loader.rs stage_span re-aim (limit
+      4003 -> 4007, file 4_998 -> 5_004 lines) ->
+      `stage_span limit drifted`, `loader.rs missing
+      base: 3888,`, `stage_span band drifted`,
+      `the loader literal re-derives` sites.
+    - linux_leg.rs +737 lines -> sibling line-count /
+      census mirrors.
+  * Pre-existing base drift (NOT this lane -- this branch
+    moves zero kernel/src bytes; recount 248/163678 at this
+    head is identical to the pins' frozen literals):
+    `kernel/src recount drifted` family, `central-table
+    user census`, `R0_14`, `SYS_* name census`, `DSDT grew
+    a root bridge`, `vmxrun.rs` needle losses -- pins whose
+    frozen literals predate the base's merged truth.
