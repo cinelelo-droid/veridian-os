@@ -2102,14 +2102,21 @@ const DOMAIN_STACK_PAGES: u64 = 4;
 /// w13 canonical run -- thread 7's ring-3 write landed ~3.0 KiB
 /// below the 4-page floor (0x7ffffffeb430 < 0x7ffffffec000).
 /// 8 pages (32 KiB) bounds it; every other driver domain keeps 4.
-/// w19-second-boot: the reset-commit restage calls the staging
-/// closure from inside the exit loop -- the run frame + commit arm
-/// chain overflowed 8 pages by ~0x440 (ring-3 write at
-/// 0x7ffffffe7bc0 < the 0x7ffffffe8000 floor on the w19sb run).
-/// 12 pages (48 KiB) bounds the deeper commit-path chain.
+/// w19-reset-stack-underrun: the SYS_VM_RESET commit rebuild chain
+/// (consumer loop -> the commit's authored_fill closure ->
+/// zeropage::build) measured 33,800 B live at the faulting `call`
+/// (rsp 0x7ffffffe7bf8, ~3.6 KiB below the 8-page floor
+/// 0x7ffffffe8000): `linux_leg::run`'s own 0x7B18-byte frame is
+/// loop-live device-model/census state, so the underrun is a
+/// sizing deficit, not recursion; the deepest sibling arm
+/// (acpi::emit_all) needs ~0.7 KiB more still. 16 pages (64 KiB)
+/// bounds it; every other driver domain keeps 4.
+/// w19-second-boot confirms the same chain under the snap/restore
+/// arms (the commit-arm restage overflowed 8 pages by ~0x440 on
+/// the w19sb run) -- the 16-page bound already covers it.
 fn domain_stack_pages(spec: &DriverDomainSpec) -> u64 {
     if spec.elf_name == "vmm_smoke.elf" {
-        12
+        16
     } else {
         DOMAIN_STACK_PAGES
     }
@@ -2499,15 +2506,26 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // re-measured demand on the built union ELF: 93 (84
         // PT_LOAD + 8 stack + DDENV); the wider band 3888..3989
         // still contains it, inside fence headroom (3989..4096).
-        // Re-aim (w19-second-boot): the ltr-scrub + stage-ledger
-        // probes grew the ELF two more PT_LOAD pages and the
-        // commit-path stack chain to 12 pages -- re-measured
-        // demand on the built ELF: 107 (94 PT_LOAD + 12 stack +
-        // DDENV); the band 3888..3996 contains it, inside the same
-        // fence headroom (3996..4096).
+        // Re-aim (corr-w19-reset-trampoline): the PE-aware IVT
+        // gate + carry() pairing gate + BoundDoor arm + census
+        // verdict field grew the union ELF one more PT_LOAD page
+        // -- re-measured demand on the built union ELF: 102 (93
+        // PT_LOAD + 8 stack + DDENV), band 3888..3990 inside the
+        // same fence headroom (3990..4096).
+        // Re-aim (w19-reset-stack-underrun): the reset-commit
+        // stack-underrun fix doubles the vmm domain stack 8 -> 16
+        // pages -- demand 110 (93 PT_LOAD + 16 stack + DDENV),
+        // band 3888..3998 inside the same fence headroom
+        // (3998..4096).
+        // Re-aim (merge-w19-second-boot): union of this lane's
+        // snap/restore + ltr-scrub + stage-ledger arms over the
+        // corr/stack-underrun tree -- re-measured demand on the
+        // built union ELF: 113 (96 PT_LOAD + 16 stack + DDENV);
+        // the band 3888..4001 contains it, inside the same
+        // fence headroom (4001..4096).
         stage_span: SlotSpan {
             base: 3888,
-            limit: 3996, // Re-aim (w19-second-boot): band contains grown ELF demand (107 > merge 101), inside fence 3996..4096
+            limit: 4001, // Re-aim (merge-w19-second-boot): union ELF demand 113 (96 PT_LOAD + 16 stack + DDENV), inside fence 4001..4096
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,

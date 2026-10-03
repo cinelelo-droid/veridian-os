@@ -2102,15 +2102,39 @@ impl VcpuObject {
                     }
 
                     // Also consume the VM-level pending interrupt.
+                    // corr-deep-audit-2 (F-DA-4): a synchronous commit
+                    // (<32) the door targeted at a reporting sibling is
+                    // not this vCPU's event -- leave the shared latch
+                    // for its owner instead of discarding the fault's
+                    // shadow on the wrong instruction stream (the same
+                    // staged-or-reported partition the VMX consume
+                    // applies).
                     let pending_vector = unsafe {
                         core::ptr::read(core::ptr::addr_of_mut!((*vm).irq_injection.pending_vector))
                     };
-                    unsafe {
-                        core::ptr::write(
-                            core::ptr::addr_of_mut!((*vm).irq_injection.pending_vector),
-                            None,
-                        );
+                    let pending_own = match pending_vector {
+                        Some(pv) if pv < 32 => {
+                            staged_inject == Some(pv)
+                                || matches!(
+                                    unsafe { (*vcpu).reported_exception },
+                                    Some((reported, _)) if reported == pv
+                                )
+                        }
+                        _ => true,
+                    };
+                    if pending_own {
+                        unsafe {
+                            core::ptr::write(
+                                core::ptr::addr_of_mut!((*vm).irq_injection.pending_vector),
+                                None,
+                            );
+                        }
                     }
+                    let pending_vector = if pending_own {
+                        pending_vector
+                    } else {
+                        None
+                    };
 
                     // The model run exits immediately as `Halt`.
                     let _ = (staged_inject, staged_msr, staged_io, pending_vector);
@@ -3116,8 +3140,31 @@ fn svm_vcpu_run(
     // Consume the pending injected vector: `Vm::inject_interrupt`
     // latched `irq_injection.pending_vector` (and already armed the
     // VMCB); re-arm idempotently so control ops between runs win.
+    // corr-deep-audit-2 (F-DA-4): a synchronous commit (<32) the
+    // door targeted at a reporting sibling is not this vCPU's event
+    // -- its V_IRQ was never armed and it reported no matching
+    // vector. Taking the latch arms a code-free event on the wrong
+    // instruction stream; leave it for its owner (the same
+    // staged-or-reported partition the VMX consume applies). Every
+    // broadcast commit arms V_IRQ on each live vCPU, so an
+    // armed-or-reported latch is always this vCPU's own shadow; a
+    // failed VMCB read stays fail-closed and takes it verbatim.
     let pending = unsafe { (*vm).irq_injection.pending_vector };
-    unsafe { (*vm).irq_injection.pending_vector = None; }
+    let pending_own = match pending {
+        Some(pv) if pv < 32 => {
+            vmcb.read_int_control()
+                .map(|ctl| ctl & (1u32 << 8) != 0)
+                .unwrap_or(true)
+                || matches!(unsafe { (*vcpu).reported_exception }, Some((rv, _)) if rv == pv)
+        }
+        _ => true,
+    };
+    let pending = if pending_own {
+        unsafe { (*vm).irq_injection.pending_vector = None; }
+        pending
+    } else {
+        None
+    };
     let (vector, ctl) = match pending {
         Some(vector) => (vector as u32, 1 << 8), // V_IRQ
         None => (0, 0),

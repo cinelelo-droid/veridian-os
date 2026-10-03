@@ -1,0 +1,147 @@
+TIMESTAMP: 2026-10-02
+RUNNER: corr/w19-reset-trampoline corrective lane (Devin)
+BASE: origin/wave1/integration @ 26dd4ef91 (tip carrying
+      rev-w19-reset-trampoline's merge, PR #256)
+BRANCH: corr/w19-reset-trampoline
+COMMITS: (see git log wave1/integration..HEAD)
+PR: base wave1/integration
+
+VERDICT: all four defect pins green via production fix;
+         zero edits to the review pin file or review-doc
+         findings (append-only corrective addendum);
+         zero kernel/src + shared + tools bytes.
+
+SCOPE: vmm_smoke/src/linux_leg.rs --
+       w19_gate_state (PE-aware IVT + present-bit),
+       w19_deliver_verdict (err_code param + carry()
+       gating + vec-8 arm + Bounded escalated stage +
+       BoundDoor verdict), the delivery arm (BoundDoor
+       latch + bound prints), w19_wedge_census (PE-aware
+       gate_size + two-field gate verdict + unproven).
+       init/src/loader.rs: vmm_smoke stage_span limit
+       3989->3990 (the grown ELF's staging demand 102
+       exceeded 101 declared slots; corr-w14 re-aim
+       precedent, fenced 3990..4096).
+       Lane files: impl pin re-aims, corr pin file,
+       lib.rs x3 admits + name drift fix, impl doc
+       rewrite, corr doc, review addendum, TRACK-U END
+       row, .gitignore negation, carrier evidence.
+
+FINDINGS CLOSED:
+  F-W19RT-REV-1 (M): CLOSED -- carry(v) gates every
+    inject; escalated Inject(fault_vec) fires only
+    under PE=0+UG; under PE=1 it bounds to the gate-8
+    stage; uncarryable cases return W19Dlvry::BoundDoor
+    (w19 bound: inject door cannot pair v=; w17r reset
+    req bound @exits=; w19 bound: door past reset door).
+  F-W19RT-REV-2 (m): CLOSED -- vec==8 reads gate 8
+    ahead of the pinned Ok arm: Ok+carry(8) -> Inject(8)
+    (paired #DF entry-legal, SDM 24.8.3), uncarryable
+    -> BoundDoor, dead -> Triple; claim narrowed to the
+    synthesized #DF; enum/arm comments + impl pin
+    proven-absent claim corrected.
+  F-W19RT-REV-3 (m): CLOSED -- gate_state models PE=0
+    as IVT: gate_size=4, vec*4 far pointers, no present
+    bit, 4-byte-unit limit; census reads the same
+    geometry; carry() makes the inject side PE-aware.
+  F-W19RT-REV-4 (n): CLOSED -- census prints the gate
+    verdict (present/notpres/blim/unmap, unproven on
+    Hole) beside the translation verdict; impl doc
+    names the Hole->Ok re-wedge residual; lib.rs
+    w19_deliver_vector drift -> w19_deliver_verdict.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  base-vs-lane FAILED diff (26dd4ef91 vs this lane,
+  sorted FAILED-name comm): 26 new reds = 24
+  integrator-owned (below) + 2 own corr pins
+  (corr_bookkeeping, corr_rev4_census_presence_named)
+  green once the sidecar/addendum/carrier evidence
+  lands -- own pins are not expected-red.
+  r_rev_w19_reset_trampoline::tests::cascade_structure_rederived
+    -- the green pin asserts the pre-corr call-site
+    literal `w19_deliver_verdict(&gmap, vcpu_cptr, vec8)`
+    verbatim (close-paren); the honest signature change
+    (err_code arg) re-derives it red. Zero rev-file
+    edits by discipline.
+  review_bookkeeping x4 -- frozen scope predicates see
+    production bytes by design:
+    r_rev_w19_reset_trampoline, r_rev_w19_vm_reset_op,
+    r_rev_w18_starve_bound, r_rev_w18_syscall_census.
+  stage_span/loader-literal re-aim class x19 -- pins
+    asserting the vmm stage_span limit 3989, the
+    3888..3989 span, or init/src/loader.rs LoC re-derive
+    red on the 3989->3990 bump:
+    r26_2 driver_domains_table_pairs_disjoint_source_pin,
+    r26_8 driver_domains_table_pairs_disjoint_source_pin,
+    r29_5 driver_domains_windows_in_bounds_and_disjoint,
+    r36_2 migrated_span_bounds_source_pin,
+    r41_ev staging_span_relocation_probe,
+    r_audit_merge12_w1 defect_am12_1_dup_loader_arm,
+    r_corr_w13_guest_oom corr_rev5_stage_span_comment_now_live,
+    r_corr_w14_virtio_blk_e2e
+      corr_rev1_carrier_log_committed_and_paired,
+    r_rev_w13_guest_oom
+      defect_n_w13go_rev5_stage_span_comment_stale,
+    r_rev_w13_pic_8259 stage_span_carries_forward,
+    r_rev_w13_self_ipi stage_span_reaim_and_sibling_literals,
+    r_rev_w14_console_echo diff3_heal_and_live_cells_rederived,
+    r_rev_w14_userfault_thread7 fix_wiring_and_demand_rederived,
+    r_w12_pit_rtc_rev1 rev_merge_surface_and_stage_span,
+    r_w14_userfault_thread7 stage_span_aimed_to_87,
+    r_w15_blk_mount loader_band_and_census_hold,
+    r_w15_exception_delivery stage_span_reaimed,
+    r_w15_init_runs stage_span_reaimed,
+    r_wave_a_c6 init_src_file_set_and_loc_final.
+  (sibling census/TRACK-U literal drift on
+  wave1/integration: unchanged class.)
+
+SURFACED DEFECT (integrator-owned, pre-existing at base --
+  recorded, not chased): the committed carrier log ends at
+  `w17r reset commit n=1 @exits=8982 gen=1` ->
+  `[USERFAULT] ring-3 fault, no fault_handler -- parking
+  thread 7` (vector 14, rip=0x4017a6 inside a linux_leg::run
+  closure, cr2 0x7ffffffe7bf0 ~1 KiB below the 32 KiB
+  domain-stack floor) -- the w14-userfault stack-underrun
+  class inside the SYS_VM_RESET commit rebuild. Identical
+  park reproduces on the UNMODIFIED base leg (26dd4ef91,
+  throwaway stage_span bump only, rip=0x401772) => not
+  lane-caused: the current commit path had never been
+  exercised under the ext-reset guest at HEAD (canonical's
+  leg predates it -- no `gen=` in its log). None of this
+  lane's functions are on the commit-rebuild call chain.
+  Follow-up lane candidate: leg stack depth / rebuild
+  headroom inside the reset-commit path.
+
+GATES:
+  serial suite:
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=<worktree> \
+      cargo test --manifest-path \
+      <worktree>/kernel/tests/r01a-host/Cargo.toml --lib
+    -> defect_m_w19rt_rev1/2/3 + defect_n_w19rt_rev4: ok
+    -> corr_* (6): ok once carrier log + sidecar land
+    -> EXPECTED-RED: see above
+  abi-freeze:
+    bash tools/check-abi-freeze.sh
+  vmm_smoke check:
+    cargo check -p vmm_smoke --target x86_64-unknown-none
+  rustfmt +nightly-2026-09-02 --edition 2021: authored
+    files only (linux_leg.rs has pre-existing drift --
+    own hunks conformed by hand).
+
+EVIDENCE:
+  kernel/logs/corr-w19-reset-trampoline/
+    carrier-release.host-smp1-m768.log (+ .cmd.txt)
+  recipe: tools/run-w3-linux-guest-r2.sh
+    --linux-guest-carrier --cpu host --smp 1
+    --memory 768 --release --run-root /tmp/corr-w19-ldd-run3
+    --log kernel/logs/corr-w19-reset-trampoline/
+    carrier-release.host-smp1-m768.log
+  initramfs: tools/build-ext-reset-initramfs.sh output swapped
+    over target/linux-guest/initramfs.cpio (runner hard-reads
+    that path) -- ext-reset sysrq wedge driver; guest kernel
+    .config sha identical to the canonical recipe.
+  terminal marker missed (leg parked -- see SURFACED DEFECT);
+  the log freezes after `reset commit n=1` + USERFAULT.
+
+US-ASCII.

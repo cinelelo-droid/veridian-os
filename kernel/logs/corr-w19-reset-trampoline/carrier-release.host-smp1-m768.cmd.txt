@@ -1,0 +1,19 @@
+timestamp_start=2026-10-02T23:47:00+00:00
+mode=linux-guest-carrier
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor
+smp=1
+memory_mib=768
+timeout_s=300
+iteration=1 of 1
+backend=nested-VMX-KVM-Intel
+carrier_cpu=host
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 23:47:00 up 1h 30min,  0 users,  load average: 2.40, 1.95, 1.35
+command=qemu-system-x86_64 -accel kvm -cpu host -m 768M -smp 1 -serial stdio -no-reboot -no-shutdown -drive format=raw,file=fat:rw:/tmp/corr-w19-ldd-run3/esp -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/corr-w19-ldd-run3/ovmf/OVMF_VARS-w3lgr2.fd -display none
+initramfs=tools/build-ext-reset-initramfs.sh output swapped over target/linux-guest/initramfs.cpio (ext-reset sysrq wedge driver; kernel .config sha 23d3743bd5c15b86482c00d200942303194e8cac1aef9e8dd31d0cdb7c82ca01 identical to the canonical recipe)
+iter1_terminal_marker=missed
+iter1_log_sha256=b12a05e101f949271e4291432b6c260f5e53b617b92b98e3eb58f942fae09f4a
+timestamp_end=2026-10-02T23:55:00+00:00
+marker_misses=1
+exit_status=143

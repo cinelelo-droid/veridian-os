@@ -1,0 +1,32 @@
+=== starvation ===
+[status=0]
+=== fifo ===
+[status=0]
+=== nmi_shadow ===
+[status=0]
+=== reflect_target ===
+[status=0]
+=== drop_log ===
+[status=0]
+=== reset_epoch ===
+[status=0]
+=== admit ===
+[status=0]
+=== symmetry ===
+[status=0]
+=== ownership ===
+[status=0]
+=== priority_pending ===
+[status=0]
+=== age ===
+[status=0]
+=== gate_relatch ===
+[status=0]
+=== graph ===
+
+thread 'main' (12103) panicked at trans_new.rs:1152:5:
+assertion `left == right` failed
+  left: 3317
+ right: 3518
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+[status=101]

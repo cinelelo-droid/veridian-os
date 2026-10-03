@@ -305,7 +305,30 @@ pub(crate) fn vcpu_run(
         } else {
             None
         };
-        let pending = (*vm).irq_injection.pending_vector.take();
+        // corr-deep-audit-2 (F-DA-4): the Vm latch shadows a
+        // commit, it is not a second event -- every live vCPU the
+        // door committed to already holds the same staged copy, so
+        // the first consume clears the latch as the counted dup.
+        // A synchronous commit (<32) the door targeted at a
+        // REPORTING sibling is not this vCPU's event: it staged
+        // nothing here and this vCPU reported no matching vector.
+        // Taking the latch arms a code-free exception on the wrong
+        // instruction stream AND destroys the faulting vCPU's
+        // shadow -- leave it latched for its owner's consume, which
+        // still coalesces it verbatim.
+        let pending = match (*vm).irq_injection.pending_vector {
+            Some(pv)
+                if pv < 32
+                    && staged != Some(pv)
+                    && !matches!(
+                        (*vcpu).reported_exception,
+                        Some((reported, _)) if reported == pv
+                    ) =>
+            {
+                None
+            }
+            _ => (*vm).irq_injection.pending_vector.take(),
+        };
         let mut head = staged.or(pending);
         // W17 (inject-starvation): the `or` above eats `pending`
         // whenever a staged head exists -- while a deferred vector
@@ -525,11 +548,19 @@ pub(crate) fn vcpu_run(
                     // clears: u64::MAX is the fail-closed phantom, not a
                     // block state to lift (acting on it would fabricate
                     // a deliverable image).
+                    // corr-deep-audit-2 (F-DA-3): the clear covers the
+                    // stale instruction shadows (STI/MOV-SS) plus the
+                    // legacy SMI-block bit, NOT blocking-by-NMI -- bit3
+                    // is the architectural mark that an NMI handler is
+                    // in flight, and only the handler's own IRET
+                    // releases it (SDM Vol.3C: blocking by NMI). A
+                    // halted NMI-handler's wake must leave bit3 armed
+                    // or a second NMI nests inside the first.
                     if guest_intst != u64::MAX {
                         unsafe {
-                            let _ = vmx::vmwrite_field(0x4824, guest_intst & !0xf);
+                            let _ = vmx::vmwrite_field(0x4824, guest_intst & !0x7);
                         }
-                        intst = guest_intst & !0xf;
+                        intst = guest_intst & !0x7;
                     }
                 }
                 // corr-nohz deliverability gate (SDM 26.6.1 superset):

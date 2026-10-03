@@ -225,10 +225,14 @@ mod tests {
             2,
             "helper not wired into both sites"
         );
-        // The helper's vmm arm carries 8; the shared bound stays 4.
+        // The helper's vmm arm carries the widened provision; the
+        // shared bound stays DOMAIN_STACK_PAGES.
+        // Re-aim (merge-w19-reset-stack-underrun): the SYS_VM_RESET
+        // commit rebuild needed ~34.6 KiB live, so the vmm arm grew
+        // 8 -> 16 pages; check the current arm literal, not the old 8.
         let f = loader.find("fn domain_stack_pages").expect("helper exists");
         let body = &loader[f..f + 420];
-        assert!(body.contains('8'), "vmm arm not 8 pages");
+        assert!(body.contains("16"), "vmm arm not 16 pages");
         assert!(body.contains("DOMAIN_STACK_PAGES"), "shared bound lost");
     }
 
