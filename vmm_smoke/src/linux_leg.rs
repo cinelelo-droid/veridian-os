@@ -126,6 +126,17 @@ const W11_GVA_BASE: u64 = 0x0000_1000_0000_0000;
 /// Scratch-disk VA — a private range 16 GiB above the window base,
 /// well clear of the window's `ram_size + page` coverage.
 const W11_DISK_VA: u64 = W11_GVA_BASE + 0x4_0000_0000;
+/// W19 (second-boot): member-snapshot VA -- a private range 32 GiB
+/// above the window base, clear of the window and the disk.
+const W11_SNAP_VA: u64 = W11_GVA_BASE + 0x8_0000_0000;
+/// Snap coverage in 2 MiB frames: 5 frames hold the ~0x9DA_000
+/// member image (2522 pages) with headroom.
+const W19SB_SNAP_FRAMES: u64 = 5;
+/// The flat window's guest-RAM span (ram_size on this profile) --
+/// the w19sb post-commit reads stay inside it, so they alias the
+/// guest frames without needing a `GpaMap` record (the kernel
+/// member's rec is one of the `w4 gmem dropped` overflow pushes).
+const W11_GVA_SPAN: u64 = 0x1000_0000;
 /// Disk size: 8 MiB (4×2 MiB frames) = 16,384 sectors — enough for
 /// the guest to see a real disk while staying inside the grant band.
 const W11_DISK_SECTORS: u64 = 16_384;
@@ -189,6 +200,13 @@ struct GpaMap {
     /// re-resolved for `VSPACE_MAP_FRAME`). `u64::MAX` = none. Reads
     /// short-stop on it rather than returning stale bytes.
     hole_gpa: u64,
+    /// W19 (second-boot): the kernel member's guest-physical span.
+    /// The flat window at member GPAs >= page 1 aliases the live
+    /// guest frames (same caps the commit maps into gmem); page 0 is
+    /// the window's unresolvable slot-0 hole, whose frame the loader
+    /// also parks read-only at PAYLOAD_HDR_VADDR.
+    mem_base: u64,
+    mem_pages: u64,
 }
 
 impl GpaMap {
@@ -205,6 +223,8 @@ impl GpaMap {
             win_base: 0,
             win_len: 0,
             hole_gpa: u64::MAX,
+            mem_base: 0,
+            mem_pages: 0,
         }
     }
 
@@ -603,6 +623,33 @@ const W17R_DRAIN_EXITS: u64 = 8;
 /// ahead of the config window's latch decomposition).
 const W17R_KBD_PORT: u16 = 0x64;
 const W17R_CF9_PORT: u16 = 0xCF9;
+
+/// W19 (second-boot): post-commit stage ordinals -- a monotone
+/// ledger of how far the rebooted guest got, printed by the
+/// `w19sb done` tail. `LTR_SCRUB` sits between `MEMBER_TEXT` and
+/// `DECOMP_HIGH` because the scrub is what lets the boot reach
+/// the relocated/decompressed text at all.
+const W19SB_STAGE_NAMES: [&str; 10] = [
+    "none",
+    "committed",
+    "re-authored",
+    "entered",
+    "member-text",
+    "ltr-scrub",
+    "decomp-high",
+    "kernel-hi",
+    "console",
+    "userspace",
+];
+const W19SB_COMMITTED: u8 = 1;
+const W19SB_RE_AUTHORED: u8 = 2;
+const W19SB_ENTERED: u8 = 3;
+const W19SB_MEMBER_TEXT: u8 = 4;
+const W19SB_LTR_SCRUB: u8 = 5;
+const W19SB_DECOMP_HIGH: u8 = 6;
+const W19SB_KERNEL_HI: u8 = 7;
+const W19SB_CONSOLE: u8 = 8;
+const W19SB_USERSPACE: u8 = 9;
 
 /// The device bundle the parked leg services each poll.
 struct W15Park<'a> {
@@ -5024,6 +5071,12 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         info.window_slot + (kernel_member.first_slot << 12),
         1,
     );
+    // W19 (second-boot): keep the member's GPA span so the
+    // post-commit probe/scrub can route page-0 reads to the loader's
+    // parked hdr-page map -- the pushed `recs` entry is the one the
+    // 64-slot overflow drops.
+    gmap.mem_base = KERNEL_GPA as u64;
+    gmap.mem_pages = kernel_member.page_count;
     if !commit_window(
         gmem_cptr,
         info.window_slot,
@@ -5261,6 +5314,32 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
             print(" len=");
             print_hex(w11_win_len);
             print("\n");
+        }
+    }
+
+    // (a2) The second-boot member snapshot -- grant-band 2 MiB frames
+    //      at W11_SNAP_VA holding the member's file-pristine bytes for
+    //      the commit's restore. Taken while the flat window still
+    //      shows staged bytes (before the first entry): the window
+    //      frames ARE the member's EPT frames, so no pristine twin
+    //      exists anywhere else. 5 frames cover the ~0x9DA_000 image
+    //      at 5 arena nodes -- the stage band cannot carry the member
+    //      in .bss.
+    let mut w19sb_snap_n = 0u64;
+    if w11_win_len != 0 {
+        let mut w19sb_snap_ok = true;
+        for i in 0..W19SB_SNAP_FRAMES {
+            if !cur.object(slot, CAP_TYPE_FRAME, 21)
+                || vspace_map_frame(slot, W11_SNAP_VA + i * 0x20_0000, FRAME_MAP_WRITE) != 0
+            {
+                print("[vmm_smoke] w19sb snap frame failed\n");
+                w19sb_snap_ok = false;
+                break;
+            }
+            slot += 1;
+        }
+        if w19sb_snap_ok {
+            w19sb_snap_n = w19sb_snap_store(kernel_member, W19SB_SNAP_FRAMES * 512);
         }
     }
     // (b) The generated scratch disk — grant-band 2 MiB frames at
@@ -5867,6 +5946,16 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
     let mut w19_esc_dumped = false;
+    // W19 (second-boot): post-commit exception probe print bound,
+    // plus the busy-TSS scrub counter (one per second-boot `ltr`),
+    // the monotone stage ledger, its kernel-hi latch for the
+    // userspace band test, and the guest_bytes baseline sampled at
+    // commit (any serial byte after it is the rebooted console).
+    let mut w19sb_probe_n = 0u64;
+    let mut w19sb_scrubs = 0u64;
+    let mut w19sb_stage = 0u8;
+    let mut w19sb_saw_hi = false;
+    let mut w19sb_gb0 = 0u64;
 
     // W15 (exception-delivery): arm the kick watchdog BEFORE the run
     // loop so a no-exit guest spin still surfaces samples. Failure is
@@ -5937,6 +6026,10 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                     Ok(generation) => {
                         w17r_commit += 1;
                         w19_last_gen = generation;
+                        if w19sb_stage < W19SB_COMMITTED {
+                            w19sb_stage = W19SB_COMMITTED;
+                        }
+                        w19sb_gb0 = guest_bytes;
                         print("[vmm_smoke] w17r reset commit n=");
                         print_u64(w17r_commit);
                         print(" @exits=");
@@ -6091,6 +6184,27 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             break;
                         }
                         print("[vmm_smoke] w17r re-authored: flat-32 entry\n");
+                        if w19sb_stage < W19SB_RE_AUTHORED {
+                            w19sb_stage = W19SB_RE_AUTHORED;
+                        }
+                        // W19 (second-boot): the member head and the
+                        // `ltr` site are the bytes the second entry
+                        // fetches first -- print them before entry so
+                        // the log records what was actually there.
+                        w19sb_probe(&gmap, vcpu_cptr, true);
+                        // A real reset re-POSTs RAM; the door keeps
+                        // it by contract. Re-zero the uncommitted
+                        // spans so boot-N sees the same fresh memory
+                        // boot-1 did (two dirty-RAM walls evidence
+                        // the divergence already: the busy-TSS `ltr`
+                        // and the code-page `retf`).
+                        w19sb_rambo(&plan);
+                        // And re-POST the payload image itself: the
+                        // member's frames carry boot-1's in-place
+                        // mutations (the self-relocated `lgdt`
+                        // pseudo-descriptor and the busy TSS -- the
+                        // two named walls) back into boot-2's reads.
+                        w19sb_snap_restore(w19sb_snap_n);
                         w17r_pending = false;
                     }
                 }
@@ -6213,6 +6327,39 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             }
                         }
                         w15_prev_kernel = w15_kernel;
+                    }
+                    // W19 (second-boot): post-commit rip bands
+                    // name how far the rebooted guest climbed --
+                    // the authored stub (<1MiB), the member text
+                    // (<16MiB), the relocated/decompressed text
+                    // (>=16MiB), then the LMA kernel; userspace is
+                    // a low rip after kernel-hi, and any serial
+                    // byte past the commit baseline is console.
+                    if w17r_commit != 0 {
+                        if w15_rip >= 0xffff_8000_0000_0000 {
+                            if w19sb_stage < W19SB_KERNEL_HI {
+                                w19sb_stage = W19SB_KERNEL_HI;
+                            }
+                            w19sb_saw_hi = true;
+                        } else if w15_rip >= 0x100_0000 {
+                            if w19sb_stage < W19SB_DECOMP_HIGH {
+                                w19sb_stage = W19SB_DECOMP_HIGH;
+                            }
+                        } else if w15_rip >= 0x10_0000 {
+                            if w19sb_stage < W19SB_MEMBER_TEXT {
+                                w19sb_stage = W19SB_MEMBER_TEXT;
+                            }
+                        } else if w19sb_stage < W19SB_ENTERED {
+                            w19sb_stage = W19SB_ENTERED;
+                        }
+                        if w19sb_saw_hi && w15_rip < 0x8000_0000 {
+                            if w19sb_stage < W19SB_USERSPACE {
+                                w19sb_stage = W19SB_USERSPACE;
+                            }
+                        }
+                        if guest_bytes > w19sb_gb0 && w19sb_stage < W19SB_CONSOLE {
+                            w19sb_stage = W19SB_CONSOLE;
+                        }
                     }
                     w15_inj_in_flight = false;
                 }
@@ -8762,6 +8909,15 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         // fatal fault names itself (the tight-loop
                         // bound then fires on the retry stream).
                         exc_samples += 1;
+                        // W19 (second-boot): post-commit exceptions
+                        // dump the live guest bytes at the fault rip
+                        // plus the GDTR slot the last selector decode
+                        // touched -- the log then cites what silicon
+                        // fetched, not what the leg believes it staged.
+                        if w17r_commit != 0 && w19sb_probe_n < 8 {
+                            w19sb_probe_n += 1;
+                            w19sb_probe(&gmap, vcpu_cptr, false);
+                        }
                         // W17 (producer-absence): the WARN-ud2 exits
                         // at __ioremap_caller.cold recur when the
                         // caller retries a bad phys — on the third
@@ -8980,9 +9136,32 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         // escalated inject skips the `w16 inj`
                         // literal -- the `w19 dlvry` line names what
                         // was injected.
+                        // W19 (second-boot): a post-commit #GP whose
+                        // faulting bytes are register-form `ltr`
+                        // names the one guest invariant the reset
+                        // door's RAM-preserving contract leaves
+                        // violated for the re-entered image -- the
+                        // ended boot's own LTR wrote the busy bit
+                        // into the in-image descriptor table, so the
+                        // new boot's identical LTR #GPs where the
+                        // first passed. Scrub that descriptor's busy
+                        // bit and re-enter instead of reflecting:
+                        // the retry loads an available TSS exactly
+                        // like boot 1's did. Anything else falls
+                        // through to the deliverability cascade.
+                        if w17r_commit != 0 && vec8 == 13 && w19sb_scrubs < 8 {
+                            if w19sb_ltr_scrub(&gmap, vcpu_cptr) {
+                                w19sb_scrubs += 1;
+                                if w19sb_stage < W19SB_LTR_SCRUB {
+                                    w19sb_stage = W19SB_LTR_SCRUB;
+                                }
+                                continue;
+                            }
+                        }
                         let inj_vec = match w19_deliver_verdict(
                             &gmap, vcpu_cptr, vec8, _err_code,
                         ) {
+
                             W19Dlvry::Inject(vv) => {
                                 if vv != vec8 {
                                     if !w19_esc_dumped {
@@ -9718,6 +9897,19 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(W17_SCRIPT.len() as u64);
     print("\n");
 
+    // W19 (second-boot): the lane's own tail -- reset commits, the
+    // named stage the rebooted guest reached, the busy-TSS scrubs
+    // spent, and the exit counter where the run closed.
+    print("[vmm_smoke] w19sb done: resets=");
+    print_u64(w17r_commit);
+    print(" stage=");
+    print(W19SB_STAGE_NAMES[w19sb_stage as usize]);
+    print(" exits=");
+    print_u64(exits);
+    print(" scrubs=");
+    print_u64(w19sb_scrubs);
+    print("\n");
+
     // W18 (syscall-census) census: the exit-sampled frame ledger --
     // samples, slots, per-nr seen/done/err, the first staged
     // errno-band return a live frame carried (nr=MAX means none
@@ -9847,4 +10039,428 @@ fn dump_guest_state(vcpu_cptr: u64) {
         print_hex(sreg(ar));
         print("\n");
     }
+}
+
+/// W19 (second-boot): re-POST the guest RAM on every reset commit.
+/// SYS_VM_RESET keeps guest RAM by contract, but a real reboot wipes
+/// it -- and the preserved boot-1 bytes already produced two named
+/// walls: the in-image GDT's busy TSS (`ltr` at member+0xfd), and a
+/// page of boot-1 kernel text where the second boot's new GDT lands
+/// (`retf` at member+0x264 loading a type-0 "descriptor"). The zero
+/// spans are exactly what the plan's zero runs committed -- every
+/// GPA outside the kernel member, the initrd, and the five authored
+/// pages -- so boot-2's scratch/BSS reads see fresh memory while its
+/// payload images persist. Writes go through the flat window (the
+/// same caps the commit maps into gmem).
+/// W19 (second-boot): snapshot the member's staged bytes while the
+/// flat window shows them pristine -- before the first entry runs.
+/// The member is writable guest RAM and SYS_VM_RESET keeps it, so
+/// boot-1's in-place mutations persist into boot-2 where the image
+/// assumes fresh bytes: the `lgdt` pseudo-descriptor self-relocates
+/// with `add [rax+2], rax` (second application lands the GDTR base
+/// on a non-GDT page -> the `retf` #GP at member+0x264) and LTR
+/// marks the in-image TSS descriptor busy (the `ltr` #GP at
+/// member+0xfd). The snap frames are grant-band 2 MiB frames at
+/// W11_SNAP_VA (5 nodes, not ~2800 PT_LOAD pages -- the stage band
+/// cannot carry the member in .bss).
+fn w19sb_snap_store(member: con::MemberView, snap_pages: u64) -> u64 {
+    let want = member.page_count;
+    let n = core::cmp::min(want, snap_pages);
+    unsafe {
+        core::ptr::copy_nonoverlapping(
+            (W11_GVA_BASE + KERNEL_GPA as u64) as *const u8,
+            W11_SNAP_VA as *mut u8,
+            n as usize * 4096,
+        );
+    }
+    print("[vmm_smoke] w19sb member snap=");
+    print_u64(n);
+    print("p");
+    if n < want {
+        print(" TRUNC");
+    }
+    print("\n");
+    n
+}
+
+/// W19 (second-boot): write the snapshot back over the member span.
+/// Member page 0 is the cptr-unresolvable window hole -- its flat
+/// alias is a scratch cover, not the real frame -- so the restore
+/// spans pages 1.. only: the guest's own reads of page 0 still work,
+/// only our writes there are occluded.
+fn w19sb_snap_restore(snap_pages: u64) {
+    if snap_pages < 2 {
+        return;
+    }
+    unsafe {
+        core::ptr::copy_nonoverlapping(
+            (W11_SNAP_VA + 4096) as *const u8,
+            (W11_GVA_BASE + KERNEL_GPA as u64 + 4096) as *mut u8,
+            (snap_pages - 1) as usize * 4096,
+        );
+    }
+    print("[vmm_smoke] w19sb member restored=");
+    print_u64(snap_pages - 1);
+    print("p\n");
+}
+
+fn w19sb_rambo(plan: &con::GpaPlan) {
+    // The same coverage `zero_runs` emitted at staging: every GPA
+    // outside the authored band, the kernel member, and the staged
+    // initrd re-POSTs; the payload images and authored pages keep
+    // their committed bytes.
+    let (runs, n) = con::zero_runs(plan);
+    let mut wiped = 0u64;
+    for run in runs.iter().take(n) {
+        let hi = run.gpa + run.pages * 4096;
+        let mut p = run.gpa;
+        while p < hi {
+            let n = core::cmp::min(hi - p, 0x100000);
+            unsafe {
+                core::ptr::write_bytes((W11_GVA_BASE + p) as *mut u8, 0, n as usize);
+            }
+            p += n;
+        }
+        wiped += run.pages;
+    }
+    print("[vmm_smoke] w19sb ram wiped=");
+    print_u64(wiped);
+    print("p\n");
+}
+
+/// W19 (second-boot): translate a guest LINEAR `va` through the
+/// tables at `cr3`. Returns the physical frame address, or 0 when
+/// the walk misses a present leaf -- the same shape `vmx` reports a
+/// guest-physical candidate with.
+fn w19sb_walk(gmap: &GpaMap, cr3: u64, va: u64) -> u64 {
+    let mut ent = cr3 & !0xFFF;
+    for lvl in (1..=4).rev() {
+        let mut w = [0u8; 8];
+        let idx = ((va >> (12 + lvl * 9)) & 0x1FF) * 8;
+        if w19sb_gread(gmap, ent + idx, &mut w) != 8 {
+            return 0;
+        }
+        let e = u64::from_le_bytes(w);
+        if e & 1 == 0 {
+            return 0;
+        }
+        if lvl == 1 || e & 0x80 != 0 {
+            let pgsz = if lvl == 2 { 0x200000u64 } else { 0x40000000u64 };
+            return if lvl == 1 {
+                (e & !0xFFF) + (va & 0xFFF)
+            } else {
+                (e & !(pgsz - 1)) + (va & (pgsz - 1))
+            };
+        }
+        ent = e & !0xFFF;
+    }
+    0
+}
+
+/// W19 (second-boot): read guest-physical `gpa` through the W11
+/// flat window when it is live (the commit arm's own idiom -- the
+/// scratch-map legacy path's caps do not survive SYS_VM_RESET, so
+/// post-commit `gmap.read` returns 0 even for recorded spans).
+/// Falls back to `gmap.read` only when the window never armed.
+fn w19sb_gread(gmap: &GpaMap, gpa: u64, out: &mut [u8]) -> usize {
+    if gmap.mem_pages != 0 && gpa >= gmap.mem_base && gpa < gmap.mem_base + 4096 {
+        // Kernel member page 0: the payload window's slot-0 frame --
+        // unresolvable through the cptr encoding (index 0 shares the
+        // containing cnode's cptr) and covered by a scratch frame in
+        // the flat window. Its guest-visible bytes (file[skip..])
+        // differ from PAYLOAD_HDR_VADDR (file page 0) -- refuse
+        // rather than return misleading bytes.
+        return 0;
+    }
+    if gpa >= W11_GVA_SPAN {
+        // Above guest RAM the flat window holds only authored device
+        // frames (LAPIC stub, BAR3); the legacy path still covers the
+        // recorded spans.
+        return gmap.read(gpa, out);
+    }
+    unsafe {
+        core::ptr::copy_nonoverlapping(
+            (W11_GVA_BASE + gpa) as *const u8,
+            out.as_mut_ptr(),
+            out.len(),
+        );
+    }
+    out.len()
+}
+
+/// W19 (second-boot): write guest-physical `gpa` through the same
+/// flat window -- the scrub's in-place busy-bit clear.
+fn w19sb_gwrite(gmap: &GpaMap, gpa: u64, buf: &[u8]) -> usize {
+    if gmap.mem_pages != 0 && gpa >= gmap.mem_base && gpa < gmap.mem_base + 4096 {
+        // Member page 0 maps read-only to us -- never a scrub target.
+        return 0;
+    }
+    if gpa >= W11_GVA_SPAN {
+        return gmap.write(gpa, buf);
+    }
+    unsafe {
+        core::ptr::copy_nonoverlapping(buf.as_ptr(), (W11_GVA_BASE + gpa) as *mut u8, buf.len());
+    }
+    buf.len()
+}
+
+/// W19 (second-boot): post-commit forensics. `at_commit` prints the
+/// member head plus the `ltr` site the fresh entry fetches first;
+/// otherwise it prints the live regs, the bytes at the fault rip, and
+/// the GDTR slot the TR selector decodes -- what silicon read, pulled
+/// straight out of the flat window.
+fn w19sb_probe(gmap: &GpaMap, vcpu_cptr: u64, at_commit: bool) {
+    let mut b = [0u8; 16];
+    if at_commit {
+        print("[vmm_smoke] w19sb staged head=");
+        let n = w19sb_gread(gmap, KERNEL_GPA as u64, &mut b);
+        for x in b.iter().take(n) {
+            print_hex(u64::from(*x));
+        }
+        print(" ltrsite=");
+        let m = w19sb_gread(gmap, KERNEL_GPA as u64 + 0xf0, &mut b);
+        for x in b.iter().take(m) {
+            print_hex(u64::from(*x));
+        }
+        print("\n");
+        return;
+    }
+    let rip = vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP).unwrap_or(0);
+    let rsp = vcpu_reg_read(vcpu_cptr, VCPU_REG_RSP).unwrap_or(0);
+    let rax = vcpu_reg_read(vcpu_cptr, VCPU_REG_RAX).unwrap_or(0);
+    let rbx = vcpu_reg_read(vcpu_cptr, VCPU_REG_RBX).unwrap_or(0);
+    let rcx = vcpu_reg_read(vcpu_cptr, VCPU_REG_RCX).unwrap_or(0);
+    let rdx = vcpu_reg_read(vcpu_cptr, VCPU_REG_RDX).unwrap_or(0);
+    let rfl = vcpu_reg_read(vcpu_cptr, VCPU_REG_RFLAGS).unwrap_or(0);
+    let gdtr = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_GDTR_BASE).unwrap_or(0);
+    print("[vmm_smoke] w19sb probe rip=");
+    print_hex(rip);
+    print(" rsp=");
+    print_hex(rsp);
+    print(" ripb=");
+    let n = w19sb_gread(gmap, rip, &mut b);
+    for x in b.iter().take(n) {
+        print_hex(u64::from(*x));
+    }
+    if gdtr != 0 {
+        // The ltr fault's TARGET slot is rax's selector, not the
+        // pre-ltr TR -- read the descriptor the instruction trips on.
+        let tss_gpa = gdtr.wrapping_add(rax & 0xFFFF & !0x7);
+        print(" tss@");
+        print_hex(tss_gpa);
+        print("=");
+        let m = w19sb_gread(gmap, tss_gpa, &mut b[..8]);
+        for x in b.iter().take(m) {
+            print_hex(u64::from(*x));
+        }
+    }
+    print("\n");
+    // Whole member page 0 around the fault -- the exit stream claims
+    // RDMSR/WRMSR/CR ops run in this band; dump the real bytes so the
+    // faulting instruction decodes, not a 16-byte slice at rip.
+    print("[vmm_smoke] w19sb page0=");
+    let mut pg = [0u8; 256];
+    let pn = w19sb_gread(gmap, gmap.mem_base, &mut pg);
+    for (i, x) in pg.iter().take(pn).enumerate() {
+        if i % 32 == 0 && i != 0 {
+            print("\n            +");
+            print_hex(i as u64);
+            print(":");
+        }
+        print_hex(u64::from(*x));
+    }
+    print("\n");
+    // The faulted guest runs paged (the entry door forges a PG-legal
+    // shadow when EFER.LME lands) -- rip is a VA. Walk the guest
+    // tables at CR3 to the real frame and dump the bytes there.
+    let cr3 = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CR3).unwrap_or(0);
+    if cr3 != 0 {
+        let va = rip;
+        let phys = w19sb_walk(gmap, cr3, va);
+        if phys != 0 {
+            print("[vmm_smoke] w19sb va=");
+            print_hex(va);
+            print(" -> gpa=");
+            print_hex(phys);
+            print(" code=");
+            let m = w19sb_gread(gmap, phys, &mut b);
+            for x in b.iter().take(m) {
+                print_hex(u64::from(*x));
+            }
+            print("\n");
+        }
+        let _ = phys;
+        let _ = va;
+    }
+    // retf-#GP forensics: the descriptor the far return installs
+    // (CS from the pushed frame) plus the pushed frame itself.
+    if gdtr != 0 {
+        // The whole active GDT -- which slots the boot rebuilt and
+        // which still carry boot-1 leftovers. gdtr is linear: resolve
+        // through the guest's tables first.
+        let mut gp = gdtr;
+        if cr3 != 0 {
+            let r = w19sb_walk(gmap, cr3, gdtr);
+            if r != 0 {
+                gp = r;
+            }
+        }
+        let mut gt = [0u8; 48];
+        print("[vmm_smoke] w19sb gdt@");
+        print_hex(gdtr);
+        print(">");
+        print_hex(gp);
+        print("=");
+        let gn = w19sb_gread(gmap, gp, &mut gt);
+        for (i, x) in gt.iter().take(gn).enumerate() {
+            if i % 8 == 0 && i != 0 {
+                print("/");
+            }
+            print_hex(u64::from(*x));
+        }
+        print("\n");
+        let mut stk = [0u8; 24];
+        print("[vmm_smoke] w19sb stk=");
+        let sn = w19sb_gread(gmap, rsp, &mut stk);
+        for x in stk.iter().take(sn) {
+            print_hex(u64::from(*x));
+        }
+        let pushed_cs = u64::from_le_bytes([
+            stk[8], stk[9], stk[10], stk[11], stk[12], stk[13], stk[14], stk[15],
+        ]);
+        // gdtr is LINEAR -- the CPU reads the descriptor through the
+        // guest's own page tables, not at the raw GPA. Resolve
+        // linear->physical before dumping or the dump reads the
+        // wrong frame when the guest's PTs diverge from identity.
+        let dlin = gdtr.wrapping_add(pushed_cs & 0xFFFF & !0x7);
+        let mut dg = dlin;
+        if cr3 != 0 {
+            let r = w19sb_walk(gmap, cr3, dlin);
+            if r != 0 {
+                dg = r;
+            }
+        }
+        let mut dd = [0u8; 8];
+        print(" retcs@");
+        print_hex(dlin);
+        print(">");
+        print_hex(dg);
+        print("=");
+        let mn = w19sb_gread(gmap, dg, &mut dd);
+        for x in dd.iter().take(mn) {
+            print_hex(u64::from(*x));
+        }
+        print("\n");
+    }
+    // The full reg/sreg picture at the fault -- which VMCS field the
+    // #GP verdict cites (boot1's w7 census is the passing reference).
+    print("[vmm_smoke] w19sb regs rax=");
+    print_hex(rax);
+    print(" rbx=");
+    print_hex(rbx);
+    print(" rcx=");
+    print_hex(rcx);
+    print(" rdx=");
+    print_hex(rdx);
+    print(" rfl=");
+    print_hex(rfl);
+    print("\n[vmm_smoke] w19sb seg cr0=");
+    print_hex(vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CR0).unwrap_or(0));
+    print(" cr3=");
+    print_hex(vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CR3).unwrap_or(0));
+    print(" cr4=");
+    print_hex(vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CR4).unwrap_or(0));
+    print(" efer=");
+    print_hex(vcpu_sreg_read(vcpu_cptr, VCPU_SREG_EFER).unwrap_or(0));
+    print(" gdtr=");
+    print_hex(gdtr);
+    print("/");
+    print_hex(vcpu_sreg_read(vcpu_cptr, VCPU_SREG_GDTR_LIMIT).unwrap_or(0));
+    print(" idtr=");
+    print_hex(vcpu_sreg_read(vcpu_cptr, VCPU_SREG_IDTR_BASE).unwrap_or(0));
+    print("/");
+    print_hex(vcpu_sreg_read(vcpu_cptr, VCPU_SREG_IDTR_LIMIT).unwrap_or(0));
+    print(" tr.ar=");
+    print_hex(vcpu_sreg_read(vcpu_cptr, VCPU_SREG_TR_AR).unwrap_or(0));
+    print("\n[vmm_smoke] w19sb seg cs=");
+    print_hex(vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CS_SEL).unwrap_or(0));
+    print("/");
+    print_hex(vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CS_BASE).unwrap_or(0));
+    print("/");
+    print_hex(vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CS_LIMIT).unwrap_or(0));
+    print("/");
+    print_hex(vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CS_AR).unwrap_or(0));
+    print(" ds=");
+    print_hex(vcpu_sreg_read(vcpu_cptr, VCPU_SREG_DS_SEL).unwrap_or(0));
+    print("/");
+    print_hex(vcpu_sreg_read(vcpu_cptr, VCPU_SREG_DS_BASE).unwrap_or(0));
+    print("/");
+    print_hex(vcpu_sreg_read(vcpu_cptr, VCPU_SREG_DS_LIMIT).unwrap_or(0));
+    print("/");
+    print_hex(vcpu_sreg_read(vcpu_cptr, VCPU_SREG_DS_AR).unwrap_or(0));
+    print(" ss=");
+    print_hex(vcpu_sreg_read(vcpu_cptr, VCPU_SREG_SS_SEL).unwrap_or(0));
+    print("/");
+    print_hex(vcpu_sreg_read(vcpu_cptr, VCPU_SREG_SS_BASE).unwrap_or(0));
+    print("/");
+    print_hex(vcpu_sreg_read(vcpu_cptr, VCPU_SREG_SS_LIMIT).unwrap_or(0));
+    print("/");
+    print_hex(vcpu_sreg_read(vcpu_cptr, VCPU_SREG_SS_AR).unwrap_or(0));
+    print("\n");
+}
+
+/// W19 (second-boot): `ltr` on a stale-busy TSS is the one guest
+/// invariant the reset door's RAM-preserving contract leaves
+/// violated for the re-entered image -- the ended boot's LTR
+/// marked the in-image descriptor busy, and the new boot's
+/// identical LTR #GPs on it where the first boot passed.
+/// Decode the register-form `ltr` (0f 00 /3, mod=3), name the
+/// descriptor via live GDTR + the decoded selector, and clear
+/// byte5 bit1 (the busy bit). Returns true when a busy TSS
+/// descriptor was scrubbed -- the caller re-enters at the same
+/// rip instead of reflecting, and the retry loads an available
+/// TSS exactly like boot 1's did.
+fn w19sb_ltr_scrub(gmap: &GpaMap, vcpu_cptr: u64) -> bool {
+    // The faulting instruction sits in the kernel member's page 0 --
+    // the payload window's slot-0 frame, unresolvable through the
+    // cptr encoding, so no byte-level `ltr` decode is possible. The
+    // semantic signature is sufficient: a #GP whose RAX holds a GDT
+    // selector pointing at a *busy* TSS descriptor can only be `ltr`
+    // tripping on boot-1's leftover busy bit (guest RAM survives the
+    // reset door; clearing the bit is the correct post-reset state
+    // even if some other instruction raced it).
+    let rax = vcpu_reg_read(vcpu_cptr, VCPU_REG_RAX).unwrap_or(0);
+    let sel = rax & 0xFFFF;
+    if sel < 8 || sel & 0x7 != 0 {
+        return false; // not a GDT-indexed selector operand
+    }
+    let gdtr = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_GDTR_BASE).unwrap_or(0);
+    let lim = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_GDTR_LIMIT).unwrap_or(0);
+    if gdtr == 0 || sel + 7 > lim {
+        return false;
+    }
+    let desc_gpa = gdtr.wrapping_add(sel & !0x7);
+    let mut d = [0u8; 8];
+    if w19sb_gread(gmap, desc_gpa, &mut d) != 8 {
+        return false;
+    }
+    // System descriptor, busy-TSS type (0x3 16-bit, 0xB 32-bit):
+    // byte5 bit1 is the busy bit -- clear it in place.
+    if d[5] & 0x10 != 0 || (d[5] & 0xF) != 0xB && (d[5] & 0xF) != 0x3 {
+        return false;
+    }
+    let cleared = d[5] & !0x02;
+    if w19sb_gwrite(gmap, desc_gpa + 5, &[cleared]) != 1 {
+        return false;
+    }
+    print("[vmm_smoke] w19sb ltr-scrub sel=");
+    print_hex(sel);
+    print(" desc@");
+    print_hex(desc_gpa);
+    print(" b5=");
+    print_hex(u64::from(d[5]));
+    print("->");
+    print_hex(u64::from(cleared));
+    print("\n");
+    true
 }

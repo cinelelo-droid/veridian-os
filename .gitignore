@@ -86,6 +86,8 @@ target-r2-fuzz/
 !kernel/logs/corr-deep-audit/**/*.log
 # W19 reset-trampoline canonical carrier log is the lane evidence.
 !kernel/logs/w19-reset-trampoline/**/*.log
+# W19 second-boot canonical carrier log is the lane evidence.
+!kernel/logs/w19-second-boot/**/*.log
 # R2 KVM build/ESP/OVMF staging under run-root are build outputs, not evidence.
 kernel/logs/r02bi3ar2/**/build-stage/
 kernel/logs/r02bi3ar2/**/esp/
