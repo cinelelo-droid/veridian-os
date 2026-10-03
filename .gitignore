@@ -404,3 +404,6 @@ kernel/logs/w13-virtio-rng/**/target/
 # w21-efer-door lane evidence dir (carrier run with the fold
 # refusal, the delivered vector-0xd, and the census tail).
 !kernel/logs/w21-efer-door/**/*.log
+# rev-w21-efer-door lane evidence dir (hostile review report,
+# evidence slices, sidecar).
+!kernel/logs/rev-w21-efer-door/**/*.log
