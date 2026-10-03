@@ -1,4 +1,4 @@
-# w24-virtio-rng -- the guest's FIRST real virtio_rng entropy read end-to-end
+# w24-virtio-rng -- the guest's first byte-exact-verified virtio_rng entropy read, first on the shipped cmdline since w19
 
 Successor of `w19-rng-bind`, `w22-virtio-console`, and
 `w23-tcp-handshake`, dispatched on `feat/w24-virtio-rng` off
@@ -7,16 +7,22 @@ existed in the model since w13, and w19 proved the bind+read path
 under its own gate -- but w20-shell-interact dropped `rngprobe`
 from the guest cmdline, so every tip boot since shows only the
 kernel-side hwrng pool fills (`w13 rng head=` chains) with zero
-guest-visible byte evidence: no data path proven through the rng
-function on the shipped userspace. This lane closes that: the
-guest reads real entropy bytes end-to-end, verified byte-exact.
+guest-visible byte evidence: on the shipped userspace as it has
+run since w20's drop, no data path through the rng function had
+been proven, and no read had been verified byte-exact. This lane
+closes that: the guest reads real entropy bytes end-to-end on
+the current cmdline, verified byte-exact for the first time.
 
 ## The path
 
 `rngprobe` re-armed at the cmdline tail (after `reboot=t`; the
 merge-22 audit pin's forbidden `nohz=off rngprobe` adjacency stays
-absent). The shipped initramfs carries the w19 probe binary as-is
--- zero userspace bytes authored. `/init` runs the probe FIRST,
+absent). The booted initramfs -- the runtime-built
+`target/linux-guest/initramfs.cpio` of the tools/linux-guest
+Buildroot recipe (`post-build.sh` stages `/usr/bin/rng-probe`;
+the committed `kernel/payloads/linux/` pair is unmodified) --
+carries the w19 probe binary as-is, zero userspace bytes
+authored. `/init` runs the probe FIRST,
 ahead of pf-probe and con-probe:
 
 1. The guest binds `virtio_rng` on pci `00:04.0` (`vendor=0x1af4
@@ -56,7 +62,13 @@ Wire side (test-domain, `vmm_smoke` -- zero kernel/src bytes):
   via `backend.fill`, the chain lands on the used ring, and the
   completion interrupt decision follows the guest's MSI-X table
   programming (`w14 rng done: ... en=1 vec=0x0,0x1,0xffff`,
-  `w14 irq inject addr=0xfee00000 data=0x21`).
+  `w14 irq inject addr=0xfee00000 data=0x24` x4 -- the rng
+  requestq's delivered data word, each inject one line before
+  its `w13 rng head=` chain print and rng's `msi=4` census
+  accounting for exactly those; `vec=` prints the MSI-X
+  TABLE-ENTRY indices, not data words, and in this run's
+  allocation the console rx/tx queues own `0x21`/`0x22` and blk
+  `0x25`).
 
 ## Byte-exactness
 
@@ -99,7 +111,8 @@ Neither regressed.
 332,494 lines) -- leg-side verbatim needles `w13 rng head=0
 descs=1 bytes=64 fp=cf2e19c3d0f8df08` (+3 more fp=), `w17 rng io
 wr off=20 n=1 v=0x{0,1,3,b}`, `w14 irq inject
-addr=0xfee00000 data=0x21`, closing censuses `w13 done:
+addr=0xfee00000 data=0x24` x4 (each immediately preceding its
+`w13 rng head=` print), closing censuses `w13 done:
 rng_present=1 rng_fills=4 rng_bytes=256 rng_needs_reset=0
 rng_notify=1 req=4`, `w14 rng done: ... en=1 ... msi=4`, `w17
 rng done: ... dok=1`, and the `[vmm_smoke] exiting; teardown via

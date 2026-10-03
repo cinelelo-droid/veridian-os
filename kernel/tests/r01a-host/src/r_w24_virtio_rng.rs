@@ -1,7 +1,9 @@
-//! Lane `w24-virtio-rng`: host pins for the guest's FIRST real
-//! virtio_rng entropy read end-to-end -- the `rngprobe` cmdline
-//! gate re-armed at the cmdline tail (the shipped initramfs
-//! userspace carries the probe as-is; zero userspace bytes), the
+//! Lane `w24-virtio-rng`: host pins for the guest's first
+//! byte-exact-verified virtio_rng entropy read end-to-end -- the
+//! first userspace read on the shipped cmdline since w19's own
+//! gated proof. The `rngprobe` cmdline gate is re-armed at the
+//! cmdline tail (the booted `target/linux-guest` payload recipe
+//! carries the w19 probe binary as-is; zero userspace bytes), the
 //! requestq drains now printing a per-fill `fp=` fingerprint, and
 //! the gated `/dev/hwrng` 64-byte read verified byte-exact against
 //! the seeded xorshift64* stream the leg's `W13Entropy` emits --
@@ -254,8 +256,9 @@ mod tests {
     /// The gate's own evidence: pci -> virtio-pci -> virtio_rng
     /// bind chain, the hwrng registration, and a real userspace
     /// read -- all printed by /init under loglevel=3. The probe
-    /// binary is the w19 one shipped in the initramfs as-is, so
-    /// its `w19 rngprobe` banners stay named w19 -- honest.
+    /// binary is the w19 one, staged into the runtime-built
+    /// `target/linux-guest` initramfs payload as-is, so its
+    /// `w19 rngprobe` banners stay named w19 -- honest.
     #[test]
     fn carrier_log_guest_bind_evidence() {
         assert!(anchor_path(CARRIER_LOG).exists(), "carrier log missing");
@@ -430,11 +433,18 @@ mod tests {
         );
     }
 
-    /// The completion interrupt: MSI-X armed (`en=1`), at least one
-    /// delivery decision ran (`msi` first field), and an APIC-side
-    /// `w14 irq inject` carries the queue vector's data word --
-    /// 0x20 + the vector entry the guest programmed into its
-    /// MSI-X table.
+    /// The completion interrupt, attributed to the rng requestq
+    /// itself: MSI-X armed (`en=1`), and the queue's own
+    /// deliveries ride the APIC-side `w14 irq inject` lines. An
+    /// inject immediately ahead of a `w13 rng head=` chain print
+    /// is rng's -- the completion that triggered that drain. The
+    /// delivered DATA WORD is extracted from those injects and
+    /// asserted to be `0x24`, the word this run's guest
+    /// programmed into rng's table entry (`vec=` prints the
+    /// MSI-X TABLE-ENTRY indices, not data words, so it cannot
+    /// yield the delivered vector; the console rx/tx queues own
+    /// `0x21`/`0x22` and blk `0x25` in this run's allocation).
+    /// rng's `msi=` census accounts for exactly those injects.
     #[test]
     fn carrier_log_msix_completion() {
         let log = read_anchor(CARRIER_LOG);
@@ -446,24 +456,44 @@ mod tests {
         assert_eq!(en, 1, "w14 rng done en={en} -- MSI-X not armed");
         let msi = census_field_u64(w14rng, "msi").unwrap_or(0);
         assert!(msi >= 1, "w14 rng done msi={msi} -- no rng delivery");
-        let vecs = w14rng
-            .split("vec=")
-            .nth(1)
-            .and_then(|t| t.split_whitespace().next())
-            .expect("w14 rng done vec field");
-        let mut want = Vec::new();
-        for v in vecs.split(',') {
-            let v = u64::from_str_radix(v.trim_start_matches("0x"), 16).expect("vec entry not hex");
-            if v != 0xffff {
-                want.push(0x20 + v);
+        // rng's own deliveries: every `w14 irq inject` whose next
+        // non-irq `[vmm_smoke] w` line is a `w13 rng head=` chain
+        // print. The data word is read off the inject lines, never
+        // derived from the vec= table indices.
+        let lines: Vec<&str> = log.lines().collect();
+        let mut rng_data = Vec::new();
+        for (i, l) in lines.iter().enumerate() {
+            if !l.contains("w14 irq inject addr=0xfee00000 data=") {
+                continue;
+            }
+            let mut next = "";
+            for j in (i + 1)..lines.len() {
+                if lines[j].contains("[vmm_smoke] w") && !lines[j].contains("w14 irq") {
+                    next = lines[j];
+                    break;
+                }
+            }
+            if next.contains("w13 rng head=") {
+                rng_data.push(
+                    l.split("data=")
+                        .nth(1)
+                        .and_then(|t| t.split_whitespace().next())
+                        .expect("inject data field"),
+                );
             }
         }
-        assert!(!want.is_empty(), "rng vec list all 0xffff");
-        let injects = log_lines(&log, "w14 irq inject addr=0xfee00000 data=");
-        let hit = injects
-            .iter()
-            .any(|l| want.iter().any(|d| l.contains(&format!("data=0x{d:x}"))));
-        assert!(hit, "no w14 irq inject with rng vector data {want:02x?}");
+        assert_eq!(
+            rng_data.len() as u64,
+            msi,
+            "rng-attributed injects {} != rng msi census {msi}",
+            rng_data.len()
+        );
+        for d in &rng_data {
+            assert_eq!(
+                *d, "0x24",
+                "rng delivered data word {d} != 0x24 -- the guest-programmed MSI-X data word"
+            );
+        }
         let w14done = log_lines(&log, "w14 done: msi_delivered=")
             .into_iter()
             .last()

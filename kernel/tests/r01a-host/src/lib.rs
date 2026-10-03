@@ -11714,6 +11714,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w23_post_userspace", /* Re-aim (corr-w23-post-userspace): corr pin mod admitted sorted */
         "r_corr_w23_second_pass", /* Re-aim (corr-w23-second-pass): corr pin mod admitted sorted */
         "r_corr_w23_tcp_handshake", /* Re-aim (corr-w23-tcp-handshake): corr pin mod admitted sorted */
+        "r_corr_w24_virtio_rng", /* Re-aim (corr-w24-virtio-rng): corr pin mod admitted sorted */
         "r_d3_audit1",
         "r_d3_corr",
         "r_deep_interrupt_audit", /* Re-aim (deep-interrupt-audit): audit mod admitted sorted */
@@ -12661,6 +12662,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w23-post-userspace |", /* Re-aim (corr-w23-post-userspace): corr ledger row admitted sorted */
         "| corr-w23-second-pass |", /* Re-aim (corr-w23-second-pass): corr ledger row admitted sorted */
         "| corr-w23-tcp-handshake |", /* Re-aim (corr-w23-tcp-handshake): corr ledger row admitted sorted */
+        "| corr-w24-virtio-rng |", /* Re-aim (corr-w24-virtio-rng): corr ledger row admitted sorted */
         "| deep-interrupt-audit |", /* Re-aim (deep-interrupt-audit): audit row admitted sorted */
         "| door-3 |",    /* Re-aim (door-3): this lane's ledger row admitted sorted */
         "| door-3-l1 |", /* Re-aim (door-3-l1): this lane's ledger row admitted sorted */
@@ -20088,9 +20090,11 @@ pub mod r_corr_w23_tcp_handshake;
 pub mod r_audit_merge25;
 
 // `r_w24_virtio_rng` -- lane w24-virtio-rng: the guest's first
-// real virtio_rng entropy read end-to-end on the shipped
-// initramfs userspace as-is -- the `rngprobe` cmdline gate
-// re-armed at the cmdline tail (zero userspace bytes), the
+// byte-exact-verified virtio_rng entropy read end-to-end -- the
+// first userspace read on the shipped cmdline since w19's own
+// gated proof, on the booted target/linux-guest payload
+// carrying the w19 probe binary as-is -- the `rngprobe` cmdline
+// gate re-armed at the cmdline tail (zero userspace bytes), the
 // requestq drains now carrying a per-fill `fp=` fingerprint, and
 // the gated `/dev/hwrng` 64-byte read verified byte-exact against
 // the seeded xorshift64* stream the model emits (deterministic,
@@ -20209,3 +20213,25 @@ pub mod r_w24_http_fetch;
 // successor_admits hatch. /* Re-aim (rev-w24-virtio-rng):
 // this lane's END decl */
 pub mod r_rev_w24_virtio_rng;
+
+// `r_corr_w24_virtio_rng` -- lane corr-w24-virtio-rng: the
+// corrective lane closing all three findings of
+// rev-w24-virtio-rng (REVISE -- 0c/0M/2m/1n). Doc/record
+// closures only, zero production bytes: the lane doc, impl
+// sidecar, TRACK-U impl row, impl pin extraction + comments,
+// and lib.rs END-decl comment now name the rng requestq's
+// real delivered MSI-X data word `0x24` (x4, each one line
+// before a `w13 rng head=`; console rx/tx own `0x21`/`0x22`,
+// blk `0x25`) with the queue-attribution proof, the honest
+// novelty (first byte-exact-verified read, first on the
+// shipped cmdline since w19's own gated proof), and the real
+// booted artifact `target/linux-guest/initramfs.cpio`. Zero
+// edits to the review pin file and zero edits to the review
+// doc's findings (append-only corrective addendum); the three
+// defect_*_w24vr_rev pins flip green on this tree. Corr doc
+// docs/tracku/CORR_W24_VIRTIO_RNG.md; sidecar
+// kernel/logs/solo-integration/corr-w24-virtio-rng.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w24-virtio-rng):
+// this lane's END decl */
+pub mod r_corr_w24_virtio_rng;

@@ -16,8 +16,11 @@ VERDICT:   PASS -- the full virtio-rng datapath proven e2e on
            fingerprints matching the seeded xorshift64* stream
            byte-exact, the gated /dev/hwrng 64-byte read printed
            verbatim (subsequence-verified over the interleaved
-           COM1 stream), MSI-X armed (en=1) with injects at
-           data=0x21, censuses `rng_fills=4 rng_bytes=256 req=4`
+           COM1 stream), MSI-X armed (en=1) with rng injects at
+           data=0x24 (x4, each one line before its `w13 rng
+           head=` chain print; the console rx/tx queues own the
+           0x21/0x22 deliveries, blk 0x25), censuses
+           `rng_fills=4 rng_bytes=256 req=4`
            `dok=1 fok=2 qpgm=19 qen=1 vecw=4 bell=1`, regression
            legs green (blk dok=1 dcfg=2; con dok=1 txb=35
            rxb=26), terminal marker observed (sha256
@@ -40,9 +43,13 @@ EVIDENCE (each line the committed log carries verbatim)
     `v=0x3` -> `v=0xb` -- the negotiation stages verbatim:
     reset, ACKNOWLEDGE, DRIVER, FEATURES_OK; DRIVER_OK latched
     in the `w17 rng done` census (dok=1).
-  * `[vmm_smoke] w14 irq inject addr=0xfee00000 data=0x21` --
-    the rng queue's MSI-X delivery (guest-programmed table
-    entry 0x1 -> vector 0x21).
+  * `[vmm_smoke] w14 irq inject addr=0xfee00000 data=0x24`
+    (x4) -- the rng requestq's MSI-X delivery: each inject
+    lands one line before its `w13 rng head=` chain print,
+    and rng's `msi=4` census accounts for exactly those.
+    (`vec=0x0,0x1,0xffff` prints the guest-programmed MSI-X
+    TABLE-ENTRY indices, not data words; the console rx/tx
+    queues own this run's 0x21/0x22 deliveries, blk 0x25.)
   * `[vmm_smoke] w13 rng head=0 descs=1 bytes=64
     fp=cf2e19c3d0f8df08` (+3 more: fp=c78ba3cd9abd352b,
     43d4841baf68b654, 0becbc29e372f98b) -- every requestq drain
@@ -99,8 +106,9 @@ SCOPE
     log bind-chain subsequences, negotiation stages verbatim,
     ring traffic + census asserts, byte-exact stream
     re-derivation + fp distinctness + dd-block matching,
-    MSI-X vector-vs-inject consistency, console+blk
-    regression censuses, bookkeeping.
+    MSI-X completion attributed to rng's own `data=0x24`
+    deliveries, console+blk regression censuses,
+    bookkeeping.
   * kernel/tests/r01a-host/src/lib.rs -- sorted MODS/ROWS
     admits + END decl.
   * TRACK-U-NATIVE-USERLAND.md -- the `| w24-virtio-rng |`
@@ -109,7 +117,9 @@ SCOPE
   * docs/tracku/W24_VIRTIO_RNG.md -- the lane doc.
   * kernel/logs/w24-virtio-rng/ -- the committed carrier log.
   * ZERO kernel/src bytes. ZERO shared/ bytes. ZERO
-    tools/linux-guest bytes (shipped initramfs as-is).
+    tools/linux-guest bytes (the booted
+    target/linux-guest/initramfs.cpio payload recipe as-is
+    -- the committed kernel/payloads/linux pair unmodified).
 
 GATES
   * cargo check -p vmm_smoke --target x86_64-unknown-none --

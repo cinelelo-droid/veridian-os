@@ -366,3 +366,35 @@ tools/linux-guest payload recipe).
 Reviewer: Devin (lane rev/w24-virtio-rng). Basis: independent
 re-derivation only; zero production bytes authored; zero edits
 to impl pins.
+## Corrective addendum (corr-w24-virtio-rng)
+
+All three findings are addressed on `corr/w24-virtio-rng`
+(branched off the `wave1/integration` tip carrying this
+review's merge, `e537abc0c`). Finding text above is
+unchanged; each row names where the correction landed.
+Every fix is doc/record-side -- the impl lane doc, the impl
+sidecar, the impl TRACK-U row, the impl pin file's
+extraction + comments, and the lib.rs END-decl comment --
+with zero `kernel/src`/`shared`/`init`/`tools`/`vmm_smoke`
+bytes. No corrective carrier re-run is owed: every finding
+is an evidence-attribution or claim defect against
+already-committed artifacts, and the committed canonical
+log stays the runtime evidence under the frozen pins. The
+merged impl commit subject (`w24-virtio-rng: guest's
+first real virtio_rng entropy read e2e`) and its verbatim
+quotes (the sidecar's `PR:` field) are immutable history;
+every live claim surface now names the honest novelty.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W24VR-REV-1 | CLOSED | The lane doc (mechanism bullet + evidence needles), the impl sidecar (VERDICT + EVIDENCE + SCOPE lines), the TRACK-U `| w24-virtio-rng |` row, and the impl pin's `carrier_log_msix_completion` all now name the rng requestq's real delivered data word `0x24` with the queue-attribution proof: four injects, each one line before its `w13 rng head=` chain print, rng `msi=4` accounting for exactly those; the console rx/tx queues own `0x21`/`0x22` and blk `0x25` in this run's allocation. The pin no longer fabricates a want-set from `vec=` TABLE-ENTRY indices: it extracts rng's own deliveries (every inject whose next device print is a `w13 rng head=`) and asserts each data word == `0x24` with the count == the `msi` census -- it now fails if rng delivers zero interrupts. Re-derived in `corr_rev1_msix_vector_attributed`. |
+| F-W24VR-REV-2 | CLOSED | The doc title line, the TRACK-U claim cell, the impl pin header, and the lib.rs END-decl comment now name the honest novelty: the guest's first byte-exact-verified virtio_rng entropy read and the first userspace read on the shipped cmdline since w19's own gated proof -- the unqualified FIRST headline and the "no guest data path through it had ever been proven" phrasing are gone. Re-derived in `corr_rev2_first_claim_retitled` (w19's byte-identical committed `dd` read is re-matched live off its own log). |
+| F-W24VR-REV-3 | CLOSED | The lane doc (`## The path`), the impl pin comments (header + bind-evidence note), the sidecar SCOPE note, and the lib.rs END-decl comment now name the booted artifact: the runtime-built `target/linux-guest/initramfs.cpio` of the tools/linux-guest Buildroot recipe (`post-build.sh` stages `/usr/bin/rng-probe`); the committed `kernel/payloads/linux/` pair is unmodified. Re-derived in `corr_rev3_initramfs_artifact_named` (the committed cpio is re-scanned for probe strings -- zero -- and the staging recipe re-read). |
+
+Defect pins:
+`defect_m_w24vr_rev1_msix_data_vector_misattributed`,
+`defect_m_w24vr_rev2_first_read_claim_falsified`, and
+`defect_n_w24vr_rev3_shipped_initramfs_artifact` assert the
+corrected states and flip green on this branch with zero
+edits to this file's findings and zero edits to
+`kernel/tests/r01a-host/src/r_rev_w24_virtio_rng.rs`.
