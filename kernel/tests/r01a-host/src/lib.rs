@@ -12256,6 +12256,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w22_second_boot_bound", /* Re-aim (w22-second-boot-bound): this lane's pin mod admitted sorted */
         "r_w23_irq_storm", /* Re-aim (w23-irq-storm): this lane's pin mod admitted sorted */
         "r_w23_second_pass", /* Re-aim (w23-second-pass): this lane's pin mod admitted sorted */
+        "r_w23_tcp_handshake", /* Re-aim (w23-tcp-handshake): this lane's pin mod admitted sorted */
 
         "r_w2_choreo_pool_headroom", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         /* Re-aim (w2-choreo-pool-headroom): lane pin mod admitted sorted */
@@ -13106,6 +13107,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w23-irq-storm-rev |", /* Re-aim (rev-w23-irq-storm): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w23-second-pass |", /* Re-aim (w23-second-pass): this lane's ledger row admitted sorted */
         "| w23-second-pass-rev |", /* Re-aim (rev-w23-second-pass): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w23-tcp-handshake |", /* Re-aim (w23-tcp-handshake): this lane's ledger row admitted sorted */
 
         "| w3-sharedframe-2mib |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         /* Re-aim (w3-sharedframe-2mib): lane ledger row admitted sorted */
@@ -19902,3 +19904,24 @@ pub mod r_rev_w23_second_pass;
 // successor_admits hatch. /* Re-aim (rev-w23-irq-storm): this
 // lane's END decl */
 pub mod r_rev_w23_irq_storm;
+
+// `r_w23_tcp_handshake` -- lane w23-tcp-handshake: the guest's
+// first real TCP session over virtio_net. The wire's
+// answer-on-demand doctrine (w21's ARP/ICMP legs) extends to a
+// SYNTHESIZED TCP peer on 10.0.2.2:7: the guest's SOCK_STREAM
+// connect() egresses a real SYN; the leg answers SYN-ACK with
+// the wire's own ISN and correct ack/checksum (a faithful peer,
+// not loopback); the completing ACK establishes the session;
+// send() drains a data segment to the wire which ACKs and pushes
+// a staged reply segment recv() returns; shutdown/close walk
+// FIN/ACK both ways to a confirmed close; the teardown census
+// prints the per-stage ledger verbatim. In-order delivery only
+// -- out-of-order reassembly is the lane's named bound. Pin file
+// kernel/tests/r01a-host/src/r_w23_tcp_handshake.rs; lane doc
+// docs/tracku/W23_TCP_HANDSHAKE.md; sidecar
+// kernel/logs/solo-integration/w23-tcp-handshake.cmd.txt;
+// evidence kernel/logs/w23-tcp-handshake/*.log.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w23-tcp-handshake):
+// this lane's END decl */
+pub mod r_w23_tcp_handshake;
