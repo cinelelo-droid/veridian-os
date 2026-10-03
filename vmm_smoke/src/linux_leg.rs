@@ -73,6 +73,9 @@ use libveridian::{
     VCPU_SREG_TR_AR, VCPU_SREG_TR_BASE, VCPU_SREG_TR_LIMIT, VCPU_SREG_TR_SEL,
 };
 
+#[cfg(feature = "ext-smp-ipi")]
+mod smp_entry;
+
 /// Scratch VA the leg stages authored guest pages through (same
 /// convention as the blob staging in `main.rs`).
 const STAGE_VADDR: u64 = 0x0000_4000_0000_0000;
@@ -1631,6 +1634,8 @@ fn w19_wedge_census(gmap: &GpaMap, vcpu_cptr: u64) {
 enum Mmio<'a> {
     Hpet(&'a mut hpet::Hpet),
     IoApic(&'a mut ioapic_guest::IoApic),
+    #[cfg(feature = "ext-smp-ipi")]
+    Lapic(&'a mut con::Lapic),
 }
 
 impl Mmio<'_> {
@@ -1638,6 +1643,8 @@ impl Mmio<'_> {
         match self {
             Mmio::Hpet(h) => h.mmio_read(off, size),
             Mmio::IoApic(i) => i.mmio_read(off, size),
+            #[cfg(feature = "ext-smp-ipi")]
+            Mmio::Lapic(l) => l.xapic_read(off),
         }
     }
     fn write(&mut self, off: u64, value: u64, size: u8) -> Option<ioapic_guest::IoOutcome> {
@@ -1647,6 +1654,11 @@ impl Mmio<'_> {
                 None
             }
             Mmio::IoApic(i) => i.mmio_write(off, value, size),
+            #[cfg(feature = "ext-smp-ipi")]
+            Mmio::Lapic(l) => {
+                l.xapic_write(off, value);
+                None
+            }
         }
     }
 }
@@ -1670,12 +1682,17 @@ fn w11_mmio_service(
     gpa: u64,
     hpet: &mut hpet::Hpet,
     ioapic: &mut ioapic_guest::IoApic,
+    _lapic: &mut con::Lapic,
     logs: &mut u64,
     undecoded: &mut u64,
     hpet_log: &mut u64,
 ) -> bool {
     let is_hpet = (hpet::HPET_GPA..hpet::HPET_GPA + hpet::HPET_WINDOW).contains(&gpa);
-    let off = if is_hpet {
+    let is_lapic = cfg!(feature = "ext-smp-ipi")
+        && (con::LAPIC_STUB_GPA..con::LAPIC_STUB_GPA + 4096).contains(&gpa);
+    let off = if is_lapic {
+        gpa - con::LAPIC_STUB_GPA
+    } else if is_hpet {
         gpa - hpet::HPET_GPA
     } else {
         gpa - ioapic_guest::IOAPIC_GPA
@@ -1717,6 +1734,20 @@ fn w11_mmio_service(
     } else {
         Mmio::IoApic(ioapic)
     };
+    #[cfg(feature = "ext-smp-ipi")]
+    if is_lapic {
+        let size = match dec.op {
+            insn::Op::Write { size, .. }
+            | insn::Op::WriteImm { size, .. }
+            | insn::Op::Read { size, .. } => size,
+            _ => return false,
+        };
+        if size != 4 || off & 15 != 0 || off > 0x3f0 {
+            *undecoded += 1;
+            return false;
+        }
+        dev = Mmio::Lapic(_lapic);
+    }
     let mut apply_ok = true;
     match dec.op {
         insn::Op::Write { gpr, size } => {
@@ -5343,7 +5374,12 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // ACPI band page — RSDP/XSDT/FADT/MADT/DSDT at 0xF0000.
     if !authored_frame(&mut cur, slot, |page| {
         let mut img = [0u8; acpi::ACPI_IMAGE_LEN];
-        if acpi::emit_all(&mut img, ACPI_GPA as u64, &[0], plan.ram_size).is_err() {
+        let ids: &[u32] = if cfg!(feature = "ext-smp-ipi") {
+            &[0, 1]
+        } else {
+            &[0]
+        };
+        if acpi::emit_all(&mut img, ACPI_GPA as u64, ids, plan.ram_size).is_err() {
             return false;
         }
         page[..acpi::ACPI_IMAGE_LEN].copy_from_slice(&img);
@@ -5360,7 +5396,10 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     }
     slot += 1;
     // LAPIC MMIO stub — a zero page swallowing legacy lapic probes.
-    if !cur.frame(slot) || gmem_map(gmem_cptr, slot, con::LAPIC_STUB_GPA, perms_rw).is_err() {
+    if !cur.frame(slot)
+        || (!cfg!(feature = "ext-smp-ipi")
+            && gmem_map(gmem_cptr, slot, con::LAPIC_STUB_GPA, perms_rw).is_err())
+    {
         print("[vmm_smoke] w4 lapic stub frame failed\n");
         return;
     }
@@ -6007,6 +6046,8 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // convention); fires latch until delivered under IF=1. See
     // docs/adr/W10_GUEST_TICK.md.
     let mut lapic = con::Lapic::new();
+    #[cfg(feature = "ext-smp-ipi")]
+    let mut smp = smp_entry::Ap::new();
     let mut w10_inject_log = 0u64;
     // W12 (pit-rtc): the i8254 PIT (ports 0x40-0x43 -- ch0's periodic
     // OUT edges ride IO-APIC pin 2, the ISO IRQ0->GSI2 line; ch2 keeps
@@ -6191,6 +6232,18 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         print("[vmm_smoke] w15 watchdog spawn refused\n");
     }
     while exits < con::MAX_CONSUMER_EXITS {
+        #[cfg(feature = "ext-smp-ipi")]
+        {
+            if w17r_pending {
+                print("[vmm_smoke] ext-smp bound: BSP reboot with AP requires [DECISAO]\n");
+                break;
+            }
+            smp.observe(vm_cptr, &lapic);
+            smp.step(&gmap, &mut hpet, &mut ioapic);
+            if smp.complete() {
+                break;
+            }
+        }
         // W17 (clean-reboot): commit a latched reset request once
         // the leg's own inject commits have had one entry to run
         // -- `w15_inj_in_flight` is a leg-local flag cleared on
@@ -6449,6 +6502,10 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         let mut exit = 0u64;
         let mut p0 = 0u64;
         let mut p1 = 0u64;
+        #[cfg(feature = "ext-smp-ipi")]
+        {
+            smp.bsp_entries += 1;
+        }
         match vcpu_run(vcpu_cptr, &mut exit, &mut p0, &mut p1) {
             Ok(()) => {
                 // W7 (linux-guest-init): the entry-fail storm — KVM's
@@ -6720,7 +6777,9 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                 // sees a moving countdown.
                 let lapic_page = unsafe { &mut *core::ptr::addr_of_mut!(LAPIC_PAGE) };
                 let mut lapic_dirty = false;
-                if gmap.read(con::LAPIC_STUB_GPA, lapic_page) == 4096 {
+                if !cfg!(feature = "ext-smp-ipi")
+                    && gmap.read(con::LAPIC_STUB_GPA, lapic_page) == 4096
+                {
                     lapic.mmio_sync(&lapic_page);
                     // W16: the EOI register is write-only -- reads
                     // return 0 -- so a nonzero dword here is the
@@ -8366,7 +8425,10 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                     VCPU_RUN_EXIT_CPUID => {
                         let leaf = con::cpuid_leaf(p0);
                         let sub = con::cpuid_subleaf(p0);
+                        #[cfg(not(feature = "ext-smp-ipi"))]
                         let (a, b, cx, d) = con::cpuid_result(leaf, sub);
+                        #[cfg(feature = "ext-smp-ipi")]
+                        let (a, b, cx, d) = crate::boot::smp::cpuid(0, leaf, sub);
                         let ok = vcpu_reg_write(vcpu_cptr, VCPU_REG_RAX, a).is_ok()
                             && vcpu_reg_write(vcpu_cptr, VCPU_REG_RBX, b).is_ok()
                             && vcpu_reg_write(vcpu_cptr, VCPU_REG_RCX, cx).is_ok()
@@ -8508,6 +8570,9 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             .contains(&p0)
                             || (hpet::HPET_GPA..hpet::HPET_GPA + hpet::HPET_WINDOW)
                                 .contains(&p0);
+                        let mmio_win = mmio_win
+                            || (cfg!(feature = "ext-smp-ipi")
+                                && (con::LAPIC_STUB_GPA..con::LAPIC_STUB_GPA + 4096).contains(&p0));
                         let mut serviced = false;
                         if mmio_win {
                             serviced = w11_mmio_service(
@@ -8516,6 +8581,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 p0,
                                 &mut hpet,
                                 &mut ioapic,
+                                &mut lapic,
                                 &mut w11_mmio_logs,
                                 &mut w11_undecoded,
                                 &mut w15_hpet_log,
@@ -10036,6 +10102,8 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         print("\n");
         uart.clear();
     }
+    #[cfg(feature = "ext-smp-ipi")]
+    smp.finish(exits);
     print("[vmm_smoke] w4 run done: exits=");
     print_u64(exits);
     print(" guest_bytes=");

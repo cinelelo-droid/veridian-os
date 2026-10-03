@@ -5,6 +5,9 @@ edition.workspace = true
 authors.workspace = true
 license.workspace = true
 
+[features]
+ext-smp-ipi = []
+
 [dependencies]
 libveridian = { path = '../libveridian' }
 

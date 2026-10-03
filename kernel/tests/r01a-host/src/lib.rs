@@ -11735,6 +11735,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_exp_revoke",   /* Re-aim (exp-revoke): this lane's pin mod admitted sorted */
         "r_exp_irq",      /* Re-aim (exp-irq): this lane's mod admitted sorted */
         "r_ext_reset_correctness", /* Re-aim (ext-reset-correctness): sorted module admit */
+        "r_ext_smp_ipi",  /* Re-aim (ext-smp-ipi): module admit */
         "r_fabric_hygiene", /* Re-aim (fabric-hygiene): this lane's mod admitted sorted */
         "r_fp1",
         "r_fp1_corr",
@@ -12644,6 +12645,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| exp-revoke |",          /* Re-aim (exp-revoke): this lane's ledger row admitted sorted */
         "| exp-irq |",             /* Re-aim (exp-irq): this lane's ledger row admitted sorted */
         "| ext-reset-correctness |", /* Re-aim (ext-reset-correctness): sorted row admit */
+        "| ext-smp-ipi |",         /* Re-aim (ext-smp-ipi): row admit */
         "| fabric-hygiene |", /* Re-aim (fabric-hygiene): this lane's ledger row admitted sorted */
         "| fp-rev-1 |",
         "| g17-assistant-mutate |",
@@ -19455,3 +19457,5 @@ pub mod r_corr_w21_blk_write;
 // successor_admits hatch.
 pub mod r_corr_w21_console_open;
 
+// ext-smp-ipi: source-extracted two-vCPU graph and selective-INIT decision.
+pub mod r_ext_smp_ipi;

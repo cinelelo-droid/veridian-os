@@ -425,3 +425,5 @@ kernel/logs/w13-virtio-rng/**/target/
 # defects on the lane's own doc/TRACK-U row, the committed
 # canonical log stays the runtime evidence).
 !kernel/logs/corr-w21-blk-write/**/*.log
+!kernel/logs/ext-smp-ipi/**/*.log
+!kernel/logs/ext-smp-ipi-audit/**/*.log

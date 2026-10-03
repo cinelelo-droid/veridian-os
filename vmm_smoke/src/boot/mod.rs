@@ -35,6 +35,8 @@ pub mod pcihost;
 pub mod pic;
 pub mod pit;
 pub mod rtc;
+#[cfg(feature = "ext-smp-ipi")]
+pub mod smp;
 pub mod uart16550;
 pub mod zeropage;
 
