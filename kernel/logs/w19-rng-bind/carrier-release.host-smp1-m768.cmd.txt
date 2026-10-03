@@ -1,0 +1,18 @@
+timestamp_start=2026-10-03T03:09:17+00:00
+mode=linux-guest-carrier
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor
+smp=1
+memory_mib=768
+timeout_s=300
+iteration=1 of 1
+backend=nested-VMX-KVM-Intel
+carrier_cpu=host
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 03:09:17 up  3:06,  0 users,  load average: 1.33, 1.25, 1.27
+command=qemu-system-x86_64 -accel kvm -cpu host -m 768M -smp 1 -serial stdio -no-reboot -no-shutdown -drive format=raw,file=fat:rw:/tmp/w19-r11/esp -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/w19-r11/ovmf/OVMF_VARS-w3lgr2.fd -display none
+iter1_terminal_marker=observed
+iter1_log_sha256=3c198836ffa5a13080092efdf173570a775ef59809922bc99a42699f958a0a7b
+timestamp_end=2026-10-03T03:09:17+00:00
+marker_misses=0
+exit_status=0

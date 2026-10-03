@@ -275,15 +275,20 @@ mod tests {
         );
     }
 
-    /// The rng function's zero io traffic is the expected shape:
-    /// the guest .config carries no virtio rng driver
-    /// (`CONFIG_HW_RANDOM_VIRTIO is not set`), so nothing binds.
+    /// The rng function's zero io traffic was the expected shape on
+    /// this lane's run: the guest .config carried no virtio rng
+    /// driver then (`CONFIG_HW_RANDOM_VIRTIO is not set`), so nothing
+    /// bound. Re-aim (w19-rng-bind): the fragment now carries the
+    /// driver and the w19 carrier log binds it e2e -- the pinned
+    /// zero-io census below is this lane's own frozen log, still
+    /// true of the run that produced it.
     #[test]
     fn rng_absence_is_config_honest() {
         let cfg = read_anchor("tools/linux-guest/linux.fragment");
+        // Re-aim (w19-rng-bind): the lane enables the driver.
         assert!(
-            !cfg.contains("CONFIG_HW_RANDOM_VIRTIO=y"),
-            "linux.fragment grew a virtio rng driver -- re-aim"
+            cfg.contains("CONFIG_HW_RANDOM_VIRTIO=y"),
+            "linux.fragment lost the virtio rng driver -- re-aim"
         );
         let doc = read_anchor(LANE_DOC);
         assert!(

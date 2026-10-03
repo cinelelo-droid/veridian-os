@@ -486,14 +486,24 @@ impl<'a, const NQ: usize> VirtioPciDevice<'a, NQ> {
             ISR_LEN,
         );
         cfg[CAP_ISR_OFF..CAP_ISR_OFF + 16].copy_from_slice(&isr_cap);
-        let dev_cap = cap_bytes(
-            0,
-            VIRTIO_PCI_CAP_DEVICE_CFG,
-            IO_BAR as u8,
-            DEVCFG_OFF,
-            device_cfg.len() as u32,
-        );
-        cfg[CAP_DEVICE_OFF..CAP_DEVICE_OFF + 16].copy_from_slice(&dev_cap);
+        if !device_cfg.is_empty() {
+            // A zero-length device-cfg region is emitted as NO cap at
+            // all (the chain ends at isr) -- the virtio-pci spec
+            // allows the cap's absence, and a length-0 descriptor is
+            // invalid: virtio-rng has no device-specific config, so
+            // `device_cfg` arrives empty here and a literal emit left
+            // the guest rejecting `bad capability len 0` at probe.
+            let dev_cap = cap_bytes(
+                0,
+                VIRTIO_PCI_CAP_DEVICE_CFG,
+                IO_BAR as u8,
+                DEVCFG_OFF,
+                device_cfg.len() as u32,
+            );
+            cfg[CAP_DEVICE_OFF..CAP_DEVICE_OFF + 16].copy_from_slice(&dev_cap);
+        } else {
+            cfg[CAP_ISR_OFF + 1] = 0;
+        }
 
         Self {
             cfg,

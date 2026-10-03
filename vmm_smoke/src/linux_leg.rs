@@ -665,6 +665,7 @@ struct W15Park<'a> {
     rng_scratch: &'a mut [Option<ValidatedDesc>],
     rng_msix: &'a mut W14Msix,
     rng_log: &'a mut u64,
+    rng_req: &'a mut u64,
 }
 
 /// One parked service quantum -- the same debits the serviced-exit
@@ -841,6 +842,7 @@ fn w15_park_service(p: &mut W15Park<'_>) {
             p.lapic,
             p.rng_msix,
             p.rng_log,
+            p.rng_req,
         );
     }
     // MSI-X census poll -- the BAR3 shadow tracks the pinned table
@@ -2722,7 +2724,7 @@ fn w15_exc_forensics(gmap: &GpaMap, vcpu_cptr: u64, vector: u64) {
 // HPET/PIT clockevent ever programmed -- lapic/pit2 census all-0),
 // so CPU0 parked deadline-less and pid1's schedule_timeout wheel
 // timer never expired inside serial8250_config_port's msleep.
-const CMDLINE: &[u8] = b"console=ttyS0,115200 earlycon=uart,io,0x3f8,115200 nokaslr rdinit=/init rodata=off pfprobe loglevel=3 nohz=off\0";
+const CMDLINE: &[u8] = b"console=ttyS0,115200 earlycon=uart,io,0x3f8,115200 nokaslr rdinit=/init rodata=off pfprobe loglevel=3 nohz=off rngprobe\0";
 
 /// Per-pool draw cursor over the grant band — the child retypes its
 /// guest-RAM zeros and authored frames from the low pools first (init
@@ -4471,6 +4473,7 @@ fn w13_service(
     lapic: &mut con::Lapic,
     msix: &mut W14Msix,
     log: &mut u64,
+    req: &mut u64,
 ) {
     let mem =
         unsafe { core::slice::from_raw_parts_mut(W11_GVA_BASE as *mut u8, win_len as usize) };
@@ -4482,6 +4485,7 @@ fn w13_service(
                 if step.chain.is_none() {
                     return;
                 }
+                *req += 1;
                 if *log < 16 {
                     *log += 1;
                     let c = step.chain.unwrap_or(rng::RngChain {
@@ -5212,6 +5216,10 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w13_notify_gpa = 0u64;
     let mut w13_notify_log = 0u64;
     let mut w13_svc_log = 0u64;
+    // W19 (rng-bind): served-request counter -- one bump per
+    // requestq chain the device completes (the guest's entropy
+    // pulls -- 3 bind-time fills + each gated read).
+    let mut w19_rng_req = 0u64;
     let mut w13_scratch = [None::<ValidatedDesc>; { W11_QMAX as usize + 8 }];
     if w13_present {
         print("[vmm_smoke] w13 virtio-rng present: pci 00:04.0 id 0x1044\n");
@@ -6380,6 +6388,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         &mut lapic,
                         &mut w14_rng,
                         &mut w13_svc_log,
+                        &mut w19_rng_req,
                     );
                 }
                 // W14 (virtio MSI-X): per-exit census poll -- the
@@ -7997,6 +8006,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 &mut lapic,
                                 &mut w14_rng,
                                 &mut w13_svc_log,
+                                &mut w19_rng_req,
                             );
                             continue;
                         }
@@ -8211,6 +8221,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 rng_scratch: &mut w13_scratch,
                                 rng_msix: &mut w14_rng,
                                 rng_log: &mut w13_svc_log,
+                                rng_req: &mut w19_rng_req,
                             };
                             let mut polls = 0u64;
                             let mut park_bound = false;
@@ -9206,6 +9217,8 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     });
     print(" rng_notify=");
     print_u64(if w13_notify_gpa != 0 { 1 } else { 0 });
+    print(" req=");
+    print_u64(w19_rng_req);
     print("\n");
     // W14 census (virtio-blk E2E): the datapath ledger -- queue live,
     // doorbell maps + kicks, chain completions and idle polls, the

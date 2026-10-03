@@ -12191,6 +12191,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w17_inject_starvation", /* Re-aim (w17-inject-starvation): this lane's pin mod admitted sorted */
         "r_w18_starve_bound", /* Re-aim (w18-starve-bound): this lane's pin mod admitted sorted */
         "r_w19_vm_reset_op",  /* Re-aim (w19-vm-reset-op): this lane's pin mod admitted sorted */
+        "r_w19_rng_bind",     /* Re-aim (w19-rng-bind): this lane's pin mod admitted sorted */
         "r_w19_reset_trampoline", /* Re-aim (w19-reset-trampoline): this lane's pin mod admitted sorted */
         "r_w17_userspace_bind", /* Re-aim (w17-userspace-bind): this lane's pin mod admitted sorted */
         "r_w18_syscall_census", /* Re-aim (w18-syscall-census): this lane's pin mod admitted sorted */
@@ -12979,6 +12980,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w19-reset-trampoline |", /* Re-aim (w19-reset-trampoline): this lane's ledger row admitted sorted */
         "| w19-reset-trampoline-rev |", /* Re-aim (rev-w19-reset-trampoline): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w17-userspace-bind |", /* Re-aim (w17-userspace-bind): this lane's ledger row admitted sorted */
+        "| w19-rng-bind |", /* Re-aim (w19-rng-bind): this lane's ledger row admitted sorted */
         "| w19-vm-reset-op |", /* Re-aim (w19-vm-reset-op): this lane's ledger row admitted sorted */
         "| w19-vm-reset-op-rev |", /* Re-aim (rev-w19-vm-reset-op): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w18-starve-bound-rev |", /* Re-aim (rev-w18-starve-bound): review ledger row admitted sorted */
@@ -18713,3 +18715,4 @@ pub mod r_audit_merge20;
 // successor_admits hatch. /* Re-aim (corr-deep-audit-2):
 // this lane's END decl */
 pub mod r_corr_deep_audit2;
+pub mod r_w19_rng_bind; /* Re-aim (w19-rng-bind): this lane's END decl */

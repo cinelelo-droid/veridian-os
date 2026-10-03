@@ -2102,9 +2102,15 @@ const DOMAIN_STACK_PAGES: u64 = 4;
 /// w13 canonical run -- thread 7's ring-3 write landed ~3.0 KiB
 /// below the 4-page floor (0x7ffffffeb430 < 0x7ffffffec000).
 /// 8 pages (32 KiB) bounds it; every other driver domain keeps 4.
+///
+/// w19-rng-bind: with the virtio devices' BARs assignable (acpi.rs
+/// _CRS re-aim) the guest driver's probe path nests the census
+/// print legs deeper -- the EPT-fault storm under probe pushed
+/// thread 7's stack pointer to cr2 0x7ffffffe7fc0, one page below
+/// the 8-page floor (0x7ffffffe8000). 12 pages (48 KiB) bounds it.
 fn domain_stack_pages(spec: &DriverDomainSpec) -> u64 {
     if spec.elf_name == "vmm_smoke.elf" {
-        8
+        12
     } else {
         DOMAIN_STACK_PAGES
     }
@@ -2496,7 +2502,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // still contains it, inside fence headroom (3989..4096).
         stage_span: SlotSpan {
             base: 3888,
-            limit: 3989, // Re-aim (merge-feat-w15-init-runs): wider band contains union ELF demand (halt-wake 101 > init-runs 90), inside fence 3989..4096
+            limit: 3994, // Re-aim (w19-rng-bind): rng req-census leg demand 106 (93 PT_LOAD + 12 stack + DDENV), inside fence 3994..4096
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,
