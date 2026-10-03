@@ -457,3 +457,7 @@ kernel/logs/w13-virtio-rng/**/target/
 # live in the committed log verbatim).
 !kernel/logs/w22-blk-persist/**/*.log
 
+# rev-w22-second-boot-bound lane: the committed evidence slices
+# under kernel/logs/rev-w22-second-boot-bound/ are lane evidence.
+!kernel/logs/rev-w22-second-boot-bound/**/*.log
+
