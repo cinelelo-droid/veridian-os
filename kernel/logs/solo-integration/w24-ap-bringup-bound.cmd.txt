@@ -3,7 +3,8 @@ TIMESTAMP 2026-10-03T23:20Z (evidence finalized; paired suite tail below)
 RUNNER Devin / Linux VMX-KVM carrier / host CPU 0, guest CPUs 0/1
 BASE origin/wave1/integration @ b738f8dc57a73effe39dcc33846f1ded53a3bf15
 BRANCH feat/w24-ap-bringup-bound
-COMMITS <head-commit-sha-here>
+COMMITS dd42d2e1ac06d5ea3e5f3d7305200da6f8f213da (implementation/proof)
+        <bookkeeping-sha-here> (sidecar finalize)
 SCOPE vmm_smoke memory-model layer only: authored sub-1MiB guest pages
       (ZPAGE 0x7000, GDT 0x9000, ACPI 0xF0000) to silicon perms_rwx;
       bounded w24_ept_diag dump armed at every unhandled-AP-EPT stop;
@@ -78,18 +79,28 @@ GATES EXECUTED
     BASE (b738f8dc5 worktree /tmp/w24-base):
       test result: FAILED. 9231 passed; 562 failed; 19 ignored;
       0 measured; 0 filtered out; finished in 216.08s
-    HEAD (uncommitted working tree, production bytes present):
-      test result: FAILED. 9229 passed; 570 failed; 19 ignored;
-      0 measured; 0 filtered out; finished in 158.92s
-    Failure sets: 562 retained, 8 new, 0 healed. The 8 new are all
-    r_rev_w18_*/r_rev_w19_* review_bookkeeping pins panicking
-    "production byte touched: vmm_smoke/src/linux_leg.rs" -- stale
-    working-tree guards (`git diff --name-only HEAD` against kernel/src,
-    shared/, tools/, vmm_smoke/). They observe THIS lane's in-scope,
-    assigned vmm_smoke edit while it sits uncommitted; they go green
-    once the bytes are committed (post-commit tail below). No other
-    new failures; r_ext_smp_ipi::lane_admissions is red on both sides
-    (pre-existing successor-admit drift).
+    HEAD (post-commit dd42d2e1a):
+      test result: FAILED. 9231 passed; 568 failed; 19 ignored;
+      0 measured; 0 filtered out; finished in 199.60s
+    Failure sets: 562 retained, 6 new, 0 healed. Attribution: the 6
+    new are foreign-lane scope guards diffing merge-base..HEAD on
+    this branch -- r_rev_w16_nohz_broadcast::zero_production_bytes,
+    r_rev_w16_unsafe_docs::bookkeeping ("reviewed-lane byte touched:
+    docs/tracku/W24_AP_BRINGUP_BOUND.md"), r_rev_w20_pdptr_shadow,
+    r_rev_w21_blk_write, r_rev_w21_console_open and
+    r_rev_w22_blk_persist ::zero_unowned_production_bytes. Each
+    asserts ITS OWN lane's delta carries zero kernel/src, shared/,
+    tools/ or vmm_smoke bytes (w16_unsafe_docs also owns the whole
+    docs/tracku/ write class); run on this branch the delta is this
+    lane's assigned vmm_smoke edit + lane doc, so they red by
+    design -- the integrator-owned lane-scope class, not a defect.
+    r_ext_smp_ipi::lane_admissions is red on both sides
+    (pre-existing successor-admit drift). Own 6 pins green.
+    (Pre-commit in-flight tail, production bytes uncommitted:
+    FAILED. 9229 passed; 570 failed; 19 ignored; 0 measured;
+    0 filtered out; finished in 158.92s -- the 8 extra were the
+    r_rev_w18_*/r_rev_w19_* working-tree variants of the same
+    guard family; they went green once the bytes committed.)
 
 EXPECTED-RED / DRIFT (classified, not chased)
   successor-admit drift: this lane's END row + END decl advance the
