@@ -1,0 +1,105 @@
+===== SLICE 1: pre-fix bound, int3 loop at 0xffffffff812d0590 (before log :121022,142955-142986) =====
+[HYP] VM-exit reason=0x1e qual=0x3f80000 rip=0xffffffff81976cb5 -> stop
+[HYP] VM-entry returned status=0x0
+[guest] /vda bs=512 skip=9 count=1|od -[  294.197340] reboot: Restarting system
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+[HYP] VM-entry vmresume phys=0x2bf62000
+[HYP] VM-exit reason=0x0 qual=0x0 rip=0xffffffff812d0590 -> stop
+[HYP] VM-entry returned status=0x0
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+[HYP] VM-entry vmresume phys=0x2bf62000
+[HYP] VM-exit reason=0x0 qual=0x0 rip=0xffffffff812d0590 -> stop
+[HYP] VM-entry returned status=0x0
+[vmm_smoke] w9 tight-loop bound: 4096 exits at rip=0xffffffff812d0590 class=6
+[vmm_smoke] w13 pci done: cf8_wr=876 cf8_rd=2 cfc_wr=102 cfc_rd=771 hb=85 blk=237 net=239 rng=220 absent=92 dis=0 mal=0 ro=14
+[vmm_smoke] w14 done: q_live=0 maps=1 bell=1 chains=6 empty=14901 in=4 out=1 flush=1 getid=0 other=0 rsec=56 wsec=8 ok=6 ioerr=0 irq=6 held=0 serr=0 rxq=232 dsc=23 reset=0
+[vmm_smoke] w15 blk: st=0x0 bits=0xf trans=5 resets=1 fok=0 facc=0x0 offered=0x130000200 vlines=0
+[vmm_smoke] w15net done: cfg=211,28 io=32,51 dfeat=12 acc=4 st=16 dok=1 fok=2 qpgm=18 qen=2 vecw=6 isr=0 dcfg=7 qsel=14 qsz=4 noff=2 qnd=0 rst=0 npf=2 atx=14709 arx=1 dsc=5 etx=0 erx=0 txk=1 rxk=1 rxp=0 txc=5 txb=1206 arm=1 rxf=0 rxb=0 used=5 irq=5 held=0 msd=5 serr=0 scq=186 b0=0x1400 b1=0x10000000 cmd=0x407 nrst=0 asol=0 arep=0 ies=0 ier=0 pdr=0
+[vmm_smoke] w17 blk done: cfg=209,28 io=22,35 dfeat=12 acc=4 st=16 dok=1 fok=2 qpgm=19 qen=1 vecw=4 isr=0 dcfg=2 bell=1
+[vmm_smoke] w17 rng done: cfg=192,28 io=18,35 dfeat=12 acc=4 st=14 dok=1 fok=2 qpgm=19 qen=1 vecw=4 isr=0 dcfg=0 bell=1
+[vmm_smoke] w14 blk done: cfg=209,28 bar=6,10 capwr=2 en=1 fm=0 vec=0xffff,0xffff,0xffff vprog=2 tblwr=10 tblrd=6 pba=0 dec=6,0,0,0 msi=6,0,0,0,0,0
+[vmm_smoke] w14 net done: cfg=211,28 bar=6,10 capwr=2 en=1 fm=0 vec=0xffff,0xffff,0xffff vprog=3 tblwr=15 tblrd=5 pba=0 dec=5,0,0,0 msi=5,0,0,0,0,0
+[vmm_smoke] w14 rng done: cfg=192,28 bar=6,10 capwr=2 en=1 fm=0 vec=0xffff,0xffff,0xffff vprog=2 tblwr=10 tblrd=2 pba=0 dec=2,0,0,0 msi=2,0,0,0,0,0
+[vmm_smoke] w9 halt: rip=0xffffffff812d0590 rsp=0xffffc900001bfdb8 rflags=0x10046 if=0
+[vmm_smoke] w9 halt: cr0=0x80050033 cr3=0x48d8000 cr4=0x1126f0 efer=0xd01 idt=0x0+0x0 cs_ar=0xa09b ss_ar=0xc093
+[vmm_smoke] w9 stk+0x210=0xfffffffffee1dead
+[vmm_smoke] w9 stack: text_words=8 other_nonzero=22
+[vmm_smoke] w9 idt vectors_present=0
+
+===== SLICE 2: zero w17r lines in before log (grep -c w17r = 0) =====
+w17r count = 0 (verified 2026-10-03; grep -c "w17r" before.log -> 0)
+
+===== SLICE 3: post-fix wedge census + triple door (after log :122525-122545) =====
+[vmm_smoke] w19 wedge: rip=0xffffffff812d0590 cr0=0x80050033 cr3=0x48d8000 cr4=0x1126f0 efer=0xd01 cs=0x10@0x0+0xffffffff
+[vmm_smoke] w19 wedge: rip-walk=ok gpa=0x12d0590 insn=0xcc0xb80x6b0x00x00x00xe90x710xff0xff0xff0x800x3d0x960xa80x4e
+[vmm_smoke] w19 wedge: idt=0x0+0x0 eff=0x0 gate8=0x80:np:blim chain=0x80000000048ab067,0x48ac067,0x0, gate14=0xe0:np:blim chain=0x80000000048ab067,0x48ac067,0x0,
+[vmm_smoke] w19 dlvry v=0xd -> triple
+[vmm_smoke] w17r reset req triple @exits=20611
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[VM] SYS_VM_RESET gen=1 total=2 pend=0 head=0 code=0 tail=0 age=0 exc=1 pfq=1 hlt=0 backend=0 berr=0
+[vmm_smoke] w17r reset commit n=1 @exits=20611 gen=1
+[vmm_smoke] w22 b1 out=1 wsec=8 flush=1 in=5 rsec=56 dsc=27 chains=7
+[vmm_smoke] w17r re-authored: flat-32 entry
+[vmm_smoke] w19sb staged head= ltrsite=
+[vmm_smoke] w19sb ram wiped=61488p
+[vmm_smoke] w22 page0 dirty=0b head=0xfc:0xfa:0x8d:0xa6:0xe8:0x1:0x0:0x0:0xe8:0x0:0x0:0x0:0x0:0x5d:0x83:0xed
+[vmm_smoke] w19sb member restored=3540p
+[HYP] CPUID VMX: supported, revision=0x11e57ed0, true_ctls=true, ept=true, unrestricted_guest=true
+[HYP] VMCS controls ok: pin=0x56, proc=0x952061f2, secondary=0xa2, exit=0x36ffb, entry=0x13fb
+[HYP] vmcs guest sregs: 40 door fields applied
+[HYP] VM-entry vmresume phys=0x2c15f000
+[HYP] VM-exit reason=0xa qual=0x0 rip=0xec37c9 -> stop
+[HYP] VM-entry returned status=0x0
+[vmm_smoke] w10 icr v=0x0 n=0
+
+===== SLICE 4: boot-2 pristine single-apply gdtr (after :122592 == boot-1 :12566) =====
+[HYP] w7 entry image: efer=0x500 entry_ctls=0x13fb cr0=0x80050033 cr4=0x2020 cs.ar=0xc09b
+[vmm_smoke] w4 exit 15 p0=0x1c
+[vmm_smoke] w7 state cr0-pg: rip=0x100111 efer=0x500 cr0=0x80050033 cr3=0x3a2a000 cr4=0x2020 cs=0x8 cs.ar=0xc09b ss=0x18 ss.ar=0xc093 tr=0x20 tr.ar=0x808b gdtr=0xed3010/0x2f idtr=0x0/0x0 rsp=0xed7ff8 rflags=0x46
+[vmm_smoke] w7 seg es: sel=0x18 base=0x0 lim=0xffffffff ar=0xc093
+[vmm_smoke] w7 seg cs: sel=0x8 base=0x0 lim=0xffffffff ar=0xc09b
+--- boot-1's identical line :12566 ---
+[vmm_smoke] w7 state cr0-pg: rip=0x100111 efer=0x500 cr0=0x80050033 cr3=0x3a2a000 cr4=0x2020 cs=0x8 cs.ar=0xc09b ss=0x18 ss.ar=0xc093 tr=0x20 tr.ar=0x808b gdtr=0xed3010/0x2f idtr=0x0/0x0 rsp=0xed7ff8 rflags=0x46
+
+===== SLICE 5: boot-2 kernel banner + userspace evidence (after :125376,120567,135315,163253) =====
+[vmm_smoke] w18 new nr=169 ip=0x4837a0 di=0xfffffffffee1dead si=0x28121969 dx=0x1234567 r10=0x0 @exit=20222
+[guest] [    0.000000] Linux version 7.1.13 (buildroot@buildroot) (x86_64-buildroot-linux-uclibc-gcc.br_real (Buildroot 2026.08) 15.3.0, GNU ld (GNU Binutils) 2.45.1) #1 SMP PREEMPT_DYNAMIC Fri Sep  4 15:16:40 UTC 2026
+[guest] [    7.197471] No irq handler for 0.48
+[vmm_smoke] w15 post-userspace bound: 8192 kernel exits, last user rip=0x49d890
+
+===== SLICE 6: teardown census + parked sys_reboot frame (after :163377-163433) =====
+[vmm_smoke] w18 walk done: tasks=0 user_frames=0 trunc=1
+[vmm_smoke] w18 live nr=16 ip=0x483055 di=0x3 si=0x8914 dx=0x7ffd1413ec30 ax=0xffffffffffffffda hits=2
+[vmm_smoke] w18 live nr=169 ip=0x4837a0 di=0xfffffffffee1dead si=0x28121969 dx=0x1234567 ax=0xffffffffffffffda hits=384
+[vmm_smoke] w17r done: reqs=1 kbd=0 cf9=0 triple=1 commit=1 defer=0 refused=0 gen=1 pending=0 script=0/90
+[vmm_smoke] w19sb done: resets=1 stage=console exits=28431 scrubs=0
+[vmm_smoke] w21 done: gp=1 efer_ok=4
+[vmm_smoke] w18 done: samples=466 slots=7 ovf=0
+[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+===== SLICE 7: w22-era bound census raw frame (attempt5 log :66489)
+-- print_hex is `0x%x` unpadded per byte (main.rs:186), so
+`0x660x20x100x0...` tokenizes UNIQUELY as bytes
+`66 02 10 00 00 00 00 00` -> pushed rip = 0x100266 (the lea
+result verbatim; rax=0x100266), cs cell 0x10 = __KERNEL_CS.
+The docs' "0x102066" is a `0x2`+`0x10`-as-`0x20`+`0x10`
+misdecode -- the frame is exactly correct, no stale qword.
+retcs@0x1da6020 all-zero = the null cs descriptor the retfq
+faults on under the double-applied gdtr 0x1da6010. =====
+66468:[vmm_smoke] w19sb probe rip=0x100264 rsp=0x3a0eff0 ripb@0x100264=0x480xcb0x490x890xf70xe80xf20x850xdc0x00xf0x200xe00x250x600x10 tss@0x1da6270>0x1da6270=0x00x00x00x00x00x00x00x0
+66489:[vmm_smoke] w19sb stk@0x3a0eff0>0x3a0eff0=0x660x20x100x00x00x00x00x00x100x00x00x00x00x00x00x00x00x00x00x00x00x00x00x0 retcs@0x1da6020>0x1da6020=0x00x00x00x00x00x00x00x0
+66491:[vmm_smoke] w19sb regs rax=0x100266 rbx=0x2c37000 rcx=0xc0000080 rdx=0x0 rfl=0x10002
+66493:[vmm_smoke] w19sb seg cr0=0x80050033 cr3=0x3a2a000 cr4=0x2020 efer=0x500 gdtr=0x1da6010/0x2f idtr=0x0/0x0 tr.ar=0x808b
+66504:[vmm_smoke] w19sb probe rip=0x100264 rsp=0x3a0eff0 ripb@0x100264=0x480xcb0x490x890xf70xe80xf20x850xdc0x00xf0x200xe00x250x600x10 tss@0x1da6270>0x1da6270=0x00x00x00x00x00x00x00x0
+66525:[vmm_smoke] w19sb stk@0x3a0eff0>0x3a0eff0=0x660x20x100x00x00x00x00x00x100x00x00x00x00x00x00x00x00x00x00x00x00x00x00x0 retcs@0x1da6020>0x1da6020=0x00x00x00x00x00x00x00x0
+[vmm_smoke] w19sb stk@0x3a0eff0>0x3a0eff0=0x660x20x100x00x00x00x00x00x100x00x00x00x00x00x00x00x00x00x00x00x00x00x00x0 retcs@0x1da6020>0x1da6020=0x00x00x00x00x00x00x00x0
+
+===== SLICE 8: artifact digests (re-derived 2026-10-03) =====
+c28b17456ba25291dc6d241c4e7273f71e3356370433a48c96ee13636e2d911b  kernel/logs/w23-second-pass/carrier-release.host-smp1-m768.log
+7f091dd41139c801247f88276ed4534dd9ef3703b0412dc404ec874a5fadd3e2  kernel/logs/w23-second-pass/carrier-release.host-smp1-m768.before.log
+cmd.txt pins iter1_log_sha256=c28b17456ba25291dc6d241c4e7273f71e3356370433a48c96ee13636e2d911b -> MATCHES after log
+sidecar pins before sha 7f091dd41139c8... -> MATCHES before log

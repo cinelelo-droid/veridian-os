@@ -1,0 +1,12 @@
+# paired --lib FAILED-name diff: base c4f32a103 vs rev tip
+# base: 9061 passed / 543 failed / 19 ignored (9623)
+# head: 9068 passed / 547 failed / 19 ignored (9634)
+#
+# head-only FAILED (comm -13):
+r_rev_w23_second_pass::tests::defect_m_w23sp_rev1_rip_cell_is_lea_result
+r_rev_w23_second_pass::tests::defect_n_w23sp_rev2_reflected_vec_is_reported
+r_rev_w23_second_pass::tests::defect_n_w23sp_rev3_commit_probe_emits_marker
+r_rev_w23_second_pass::tests::defect_n_w23sp_rev4_gate_ok_defers_type
+#
+# base-only FAILED (comm -23):
+# (empty -- zero base reds healed, zero sibling churn)
