@@ -18933,6 +18933,7 @@ pub mod r_rev_w19_probe_wedge;
 pub mod r_corr_w19_rng_bind;
 
 // `r_corr_w19_probe_wedge` -- lane corr-w19-probe-wedge: the
+// corrective leg closing all five findings of
 // rev-w19-probe-wedge (REVIEW-W19-PROBE-WEDGE.md, REVISE
 // 0c/1M/2m/2n). Production fix: `emit_dsdt` now patches the
 // last DWordMemory descriptor's `_MAX` (CRS_MEM_WIN_MAX_OFF=141)
@@ -18946,8 +18947,9 @@ pub mod r_corr_w19_rng_bind;
 // kernel/tests/r01a-host/src/r_corr_w19_probe_wedge.rs; corr doc
 // docs/tracku/CORR_W19_PROBE_WEDGE.md; sidecar
 // kernel/logs/solo-integration/corr-w19-probe-wedge.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* (corr-w19-probe-wedge): */
-pub mod r_corr_w19_probe_wedge;
+pub mod r_corr_w19_probe_wedge; /* heal (audit-22): corrective-leg + Decl-at-END opener union-dropped at d3749bbe9 */
 
 // `r_rev_w19_second_boot` -- lane rev-w19-second-boot: the
 // hostile independent review of feat/w19-second-boot (impl PR
@@ -18972,7 +18974,8 @@ pub mod r_corr_w19_probe_wedge;
 // kernel/tests/r01a-host/src/r_rev_w19_second_boot.rs; sidecar
 // kernel/logs/solo-integration/rev-w19-second-boot.cmd.txt.
 // successor_admits hatch. /* (rev-w19-second-boot):
-pub mod r_rev_w19_second_boot;
+// this lane's END decl */
+pub mod r_rev_w19_second_boot; /* heal (audit-22): END-decl closer union-dropped at d3749bbe9 */
 
 // `r_audit_merge21` -- lane audit-merge-21: the first-parent
 // merge-fidelity audit over `e1ea4a785..0faa97bd7` -- the
@@ -18998,10 +19001,12 @@ pub mod r_rev_w19_second_boot;
 // docs/tracku/AUDIT_MERGE_21.md; pin file
 // kernel/tests/r01a-host/src/r_audit_merge21.rs; sidecar
 // kernel/logs/solo-integration/audit-merge-21.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* Re-aim (audit-merge-21):
-pub mod r_audit_merge21;
+pub mod r_audit_merge21; /* heal (audit-22): Decl-at-END opener union-dropped at d3749bbe9 */
 
 // `r_corr_w19_second_boot` -- lane corr-w19-second-boot: the
+// corrective leg closing all five findings of
 // rev-w19-second-boot (REVIEW-W19-SECOND-BOOT.md, REVISE
 // 0c/1M/2m/2n). Production fix is vmm_smoke-only: `w19sb_walk`
 // indexes each level with its own index bits
@@ -19021,8 +19026,10 @@ pub mod r_audit_merge21;
 // kernel/tests/r01a-host/src/r_corr_w19_second_boot.rs; corr
 // doc docs/tracku/CORR_W19_SECOND_BOOT.md; sidecar
 // kernel/logs/solo-integration/corr-w19-second-boot.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* (corr-w19-second-boot):
-pub mod r_corr_w19_second_boot;
+// this lane's END decl */
+pub mod r_corr_w19_second_boot; /* heal (audit-22): Decl-at-END opener union-dropped at 75c67cb33 + corrective-leg + END-decl closer union-dropped at d3749bbe9 */
 
 // `r_w20_net_traffic` -- lane w20-net-traffic: the first real
 // virtio_net Tx/Rx through the modeled transport. The wedge's
@@ -19157,7 +19164,8 @@ pub mod r_w20_pdptr_shadow;
 // kernel/tests/r01a-host/src/r_rev_w20_shell_interact.rs;
 // sidecar kernel/logs/solo-integration/rev-w20-shell-
 // interact.cmd.txt. /* Re-aim (rev-w20-shell-interact):
-pub mod r_rev_w20_shell_interact;
+// this lane's END decl */
+pub mod r_rev_w20_shell_interact; /* heal (audit-22): END-decl closer union-dropped at 7e345cc36 */
 
 // `r_rev_w20_pdptr_shadow` -- lane rev-w20-pdptr-shadow: the
 // hostile independent review of w20-pdptr-shadow. Verdict
@@ -19205,4 +19213,5 @@ pub mod r_rev_w20_pdptr_shadow;
 // kernel/logs/solo-integration/corr-w20-shell-interact.cmd.txt.
 // Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* Re-aim (corr-w20-shell-interact):
-pub mod r_corr_w20_shell_interact;
+// this lane's END decl */
+pub mod r_corr_w20_shell_interact; /* heal (audit-22): END-decl closer union-dropped at d4e33ac60 */
