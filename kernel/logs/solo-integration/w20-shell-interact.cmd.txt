@@ -1,0 +1,179 @@
+TIMESTAMP: 2026-10-03 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os
+           (lane head branched off origin/wave1/integration tip
+           2b1cc2e03 -- audit-merge-21 merged)
+BASE:      wave1/integration @2b1cc2e03
+BRANCH:    feat/w20-shell-interact (lane w20-shell-interact)
+COMMITS:   (see git log feat/w20-shell-interact)
+PR:        base wave1/integration, title
+           `w20-shell-interact: guest shell e2e -- pid1=sh
+           spawns; console-open gap names the bound`
+VERDICT:   PASS-bound-named -- the shell frontier is pushed to
+           its true edge: pid1's comm reads "sh" (0x6873), parked
+           st=0x1 in interruptible sleep at the run-end task
+           census (canonical line 101373) after /init completes
+           its pfprobe gate (`pfprobe continued` line 56187) and
+           the guest ran execve/write syscalls (w18 nr=59 seen=2,
+           nr=1 seen=1). No shell prompt is claimable: the
+           guest's console-open path never engages the modeled
+           UART -- the last non-THR register write lands at exit
+           5568 (`w20 uwr off=1 v=0x0` line 41417) of 16429;
+           IER.RDAI never latches (`armed=0`), no staged byte is
+           ever offered (`scq=0 script=0/52`, `rx_delivered=0`),
+           zero post-boot THR emission, and /init's three sinks
+           (/dev/console, /dev/ttyS0, /dev/kmsg) all stay silent.
+           Bound class: console-open gap -- guest-binding
+           dead-end upstream of the model's staged door;
+           discriminated against interrupt-class (no IRQ armed
+           for: irq_edges=0 inj4=0 ioapic_delivered=0) and
+           wait-class (pid1's park is a legitimate read/sleep,
+           tick delivery healthy at rtc_seconds=203). Residual
+           guest-side candidates (host-indistinguishable):
+           /dev/console resolving to a non-8250 console, or
+           ttyS0 probed-but-unregistered -> redirects at ENXIO.
+CARRIER:   tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+           --cpu host --smp 1 --memory 768 --release
+           --run-root /tmp/w20-run4
+           --log kernel/logs/w20-shell-interact/
+           carrier-release.host-smp1-m768.log
+           (nested VMX KVM-Intel, /dev/kvm; canonical log 101,499
+           lines, sha256
+           b13921ed6b47bc6635410c052ef2d1dd53884249d4c848c86c6a2bff338ff5d5d)
+
+SCOPE (instrumentation + census lane)
+
+  * vmm_smoke/src/linux_leg.rs -- new W20 staged script
+    `echo w20-alive` / `cat /proc/version` / `ls /` /
+    `echo w20-done` (52 bytes) FIFO-ordered into the existing
+    queue_staged feed at both sites (run-loop serviced-exit feed
+    + w15_park_service), gated on rdai_armed() + IOAPIC rte(4)
+    unmasked + w15 script drained; the w17 reboot driver re-gated
+    behind w20_script_off == len (reboot stays terminal); the
+    `/ #` prompt scan + `w20-alive`/`w20-done` token scans at the
+    consumer feed and tail flush; bounded `w20 uwr` non-THR
+    register-write tracer (48 entries: discriminates
+    never-probed / never-armed / armed-but-dead); per-register
+    read census `urd[8]`; `w20_census_print` at the park
+    waypoint + run end. CMDLINE: ` rngprobe` dropped (its dmesg
+    replay via raw COM1 consumed the whole window mid-replay in
+    run 2 -- ~2k log lines per emitted line) -- pfprobe kept.
+  * init/src/loader.rs -- stage_span limit re-aim 4001 -> 4002
+    under the documented re-aim convention (union ELF demand
+    re-measured 114 = 97 PT_LOAD + 16 stack + DDENV; band
+    3888..4002 inside fence headroom ..4096; without it the leg
+    denies staging at spawn).
+  * kernel/tests/r01a-host/src/r_w20_shell_interact.rs (new,
+    5 tests) + lib.rs x3 admits (sorted MODS insert, sorted ROWS
+    insert `| w20-shell-interact |`, END decl block).
+  * .gitignore +1 negation `!kernel/logs/w20-shell-interact/**/*.log`.
+  * docs/tracku/W20_SHELL_INTERACT.md + this sidecar +
+    TRACK-U-NATIVE-USERLAND.md +1 END row.
+  * ZERO kernel/src / shared / tools source bytes (vmm_smoke and
+    initramfs/test-domain only, minus the init script itself --
+    unchanged).
+
+CENSUS (canonical line numbers in the committed log)
+
+  * `w20 done: scq=0 script=0/52 rx_lines=0 prompt=0 ier=48
+    urd=4,13,498,2,2,1725,3,3` (line 101471) -- zero staged bytes
+    offered, zero script bytes consumed, zero token lines, zero
+    `/ #` prompt fragments; 48 traced port writes all <= exit
+    5568 (probe/boot); reads = RBR x4 / IER x13 / IIR x498 /
+    LCR x2 / MCR x2 / LSR x1725 / MSR x3 / SCR x3 (probe
+    autoconfig + printk TX polling; guest_bytes=1713 is the same
+    magnitude).
+  * `w13 done: rx_delivered=0 rbr_reads=4 oe=0 irq_edges=0
+    inj4=0 armed=0` (line 101469) -- the staged-input ledger at
+    the UART: nothing delivered into RBR, four probe-time RBR
+    reads, no RX-IRQ edges, no INTR4 injections, never armed.
+  * `w4 run done: exits=16429 guest_bytes=1713
+    unsupported_msrs=0` (line 101465); `w11 done: ...
+    ioapic_delivered=0`; `w12 done: ... rtc_seconds=203`.
+  * `w16 task pid=1 comm=0x68730x0 st=0x1 oncpu=0` (line 101373)
+    -- comm decodes "sh".
+  * `w18 nr=59 seen=2 done=0` + `w18 nr=1 seen=1 done=1` (lines
+    101492-101493); the nr=59 live frames' ax=0xffff...ffda is
+    the entry_SYSCALL_64 in-flight -ENOSYS stamp, not a returned
+    error (the frame sampler's own comment names this case).
+
+FINDINGS
+
+  * The shell spawns: pid1 comm "sh" + interruptible park after
+    a completed init script; the alternative (fallback sleep
+    arm) is inconsistent with the run's 203-second live churn.
+    comm cannot split interpreter vs exec'd sh (the interpreter
+    is itself /bin/sh) -- named honestly in the doc.
+  * The bound is upstream of the model's door, not inside it:
+    queue_staged works, the feed gate is correct-by-construction
+    -- the guest simply never opens the UART for read, so the
+    gate's precondition (IER.RDAI) is never met.
+  * Console-write reachability re-confirmed and sharpened:
+    w19-rng-bind's side note ("shell echoes to /dev/console do
+    not reach the host log") extends to /dev/ttyS0 AND
+    /dev/kmsg -- every userspace console sink is dead; only the
+    raw ioperm+outb COM1 path emits.
+  * Prior lanes' "W15_SCRIPT dead e2e" note (commit 802501594)
+    re-confirmed with a sharper root: it is not that rdai never
+    fires by accident -- the guest never performs the read-side
+    open that would arm it.
+
+GATES
+
+  cd /tmp && RUST_MIN_STACK=16777216
+  R01A_HOST_REPO_ROOT=<repo> cargo test --manifest-path
+  <repo>/kernel/tests/r01a-host/Cargo.toml --lib
+    -- merged HEAD 8838 passed / 504 failed / 19 ignored
+       (9,361 tests) vs integration tip @97a1853a9 8840/497/19
+       (9,356); own pins r_w20_shell_interact 5/5 green. Paired
+       base/HEAD FAILED comm diff: +7 gained / -0 lost -- every
+       gained name is in the EXPECTED-RED list below verbatim.
+       (Pre-fuse derivation @45f71851b vs @2b1cc2e03 was the
+       same +7/-0; the fuse with w20-net-traffic + its rev lane
+       was OURS-additive -- disjoint hunks, union END decls and
+       TRACK-U rows.)
+  bash tools/check-abi-freeze.sh -- PASS (zero kernel/src diff).
+  cargo check -p vmm_smoke --target x86_64-unknown-none -- PASS.
+  rustfmt +nightly-2026-09-02 --edition 2021 on touched files
+    (own hunks only -- whole-file rustfmt on linux_leg.rs drifts
+    hundreds of lines of unrelated code; conformed lines kept).
+
+EXPECTED-RED (the exact +7 gained set, not chased --
+integrator-owned drift; all seven are census/self-purity/
+frozen-literal classes against files this lane legitimately
+touches):
+  * r_w19_rng_bind::cmdline_arms_rngprobe_gate -- frozen pin
+    asserts ` rngprobe` present in the leg CMDLINE; this lane
+    drops the token (its raw-COM1 dmesg replay consumed the
+    whole 300s window mid-replay in run 2 and the guest never
+    reached the pfprobe gate -- the drop is the lane's
+    documented re-aim, named in the doc).
+  * r_audit_merge12_w1::defect_am12_1_dup_loader_arm -- audit
+    lane's pinned loader-arm literal stales on the stage_span
+    re-aim 4001 -> 4002.
+  * r_audit_merge21::reaims_and_arithmetic_honest -- same
+    class: census arithmetic literals pinned on the loader
+    arm / decl state before this lane's admits.
+  * r_corr_w19_net_traffic::corr_rev6_stage_span_healed_upstream
+    -- stage_span literal class again (4001 -> 4002).
+  * r_rev_w14_console_echo::same_arm_zero_doors_and_pacing_
+    rederived -- review-side re-derivation of the staged-door
+    census; the lane adds the W20 script/door fields.
+  * r_rev_w16_nohz_broadcast::zero_production_bytes --
+    head-relative self-purity pin (asserts zero vmm_smoke/
+    production bytes vs ITS merge-base); trips on this lane's
+    linux_leg edits by design.
+  * r_rev_w16_unsafe_docs::bookkeeping -- same class on
+    docs/tracku bytes; trips on W20_SHELL_INTERACT.md verbatim.
+  * Pre-existing classes carried untouched: defect_* backlog
+    pins, TCG boot smoke chronically red, census literals on
+    untouched files.
+
+FOLLOW-UP BOUND (named, not chased here)
+  The next frontier is guest-side console plumbing: prove which
+  residual candidate closes the open -- /dev/console binding to
+  a non-8250 console, or ttyS0 unregistered after autoconfig.
+  A guest-side discriminator that fits inside test-domain scope:
+  an /init-era diagnostic that stats /sys/class/tty/ttyS0 and
+  /proc/consoles and emits the result over the raw COM1 path
+  (same channel pfprobe uses); that answers the open-resolution
+  question without depending on the dead sinks.

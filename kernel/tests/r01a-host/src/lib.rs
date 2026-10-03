@@ -12219,6 +12219,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w1_reclaim_thread", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_w1_vmx_exec_kvm", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         /* Re-aim (merge-w1-vmx-exec-kvm): lane pin mod admitted sorted */
+        "r_w20_shell_interact", /* Re-aim (w20-shell-interact): this lane's pin mod admitted sorted */
         "r_w2_choreo_pool_headroom", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         /* Re-aim (w2-choreo-pool-headroom): lane pin mod admitted sorted */
         "r_w2_i3b_kvm_intel", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -13031,6 +13032,7 @@ pub fn successor_admits(label: &str) -> bool {
         /* Re-aim (w2-sharedframe-d1): lane ledger row admitted sorted */
         "| w2-vcpu-sregs-72 |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         /* this lane's ledger row admitted sorted */
+        "| w20-shell-interact |", /* Re-aim (w20-shell-interact): this lane's ledger row admitted sorted */
         "| w3-sharedframe-2mib |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         /* Re-aim (w3-sharedframe-2mib): lane ledger row admitted sorted */
         "| w3-sharedframe-dma-bind |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
@@ -19057,3 +19059,25 @@ pub mod r_w20_net_traffic;
 // cmd.txt.
 /* Re-aim (rev-w20-net-traffic): this lane's END decl */
 pub mod r_rev_w20_net_traffic;
+
+// `r_w20_shell_interact` -- lane w20-shell-interact: the guest
+// shell interaction e2e -- the buildroot initramfs /init's
+// `exec /bin/sh` on the console is evidenced guest-side (pid1
+// comm "sh" parked interruptible in the task census) while a
+// staged probe script (`echo w20-alive` / `cat /proc/version`
+// / `ls /` / `echo w20-done`) rides the w14 staged-input
+// channel (`queue_staged` under the rdai_armed + RTE[4]
+// unmasked dual door, between the w15 net script and the w17
+// reboot driver so the reset doors stay terminal). The
+// `w20 done` census line reports the staged-byte accept count,
+// script cursor, token-bearing [guest] lines, and prompt
+// emission count; the canonical carrier log under
+// kernel/logs/w20-shell-interact/ carries the bound
+// (console-open gap) verbatim. Pin file
+// kernel/tests/r01a-host/src/r_w20_shell_interact.rs; lane doc
+// docs/tracku/W20_SHELL_INTERACT.md; sidecar
+// kernel/logs/solo-integration/w20-shell-interact.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w20-shell-interact):
+// this lane's END decl */
+pub mod r_w20_shell_interact;

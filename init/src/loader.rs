@@ -2529,9 +2529,14 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // built union ELF: 113 (96 PT_LOAD + 16 stack + DDENV);
         // the band 3888..4001 contains it, inside the same
         // fence headroom (4001..4096).
+        // Re-aim (w20-shell-interact): the shell-probe staged
+        // script + token/prompt scans + census arm grew the union
+        // ELF one more PT_LOAD page -- re-measured demand on the
+        // built ELF: 114 (97 PT_LOAD + 16 stack + DDENV), band
+        // 3888..4002 inside the same fence headroom (4002..4096).
         stage_span: SlotSpan {
             base: 3888,
-            limit: 4001, // Re-aim (merge-w19-second-boot): union ELF demand 113 (96 PT_LOAD + 16 stack + DDENV), inside fence 4001..4096
+            limit: 4002, // Re-aim (w20-shell-interact): union ELF demand 114 (97 PT_LOAD + 16 stack + DDENV), inside fence 4002..4096
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,
