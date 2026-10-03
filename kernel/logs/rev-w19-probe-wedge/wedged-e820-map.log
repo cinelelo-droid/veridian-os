@@ -1,0 +1,4 @@
+[guest] [    0.000000] BIOS-e820: [mem 0x0000000000000000-0x00000000000effff]  System RAM
+[guest] [    0.000000] BIOS-e820: [mem 0x00000000000f0000-0x0000000000ed2fff]  device reserved
+[guest] [    0.000000] BIOS-e820: [mem 0x0000000000ed3000-0x000000000fdfffff]  System RAM
+[guest] [    0.000000] BIOS-e820: [mem 0x000000000fe00000-0x000000000fffffff]  device reserved

@@ -340,3 +340,5 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/w19-rng-bind/**/*.log
 # w19-probe-wedge canonical carrier log is the lane evidence.
 !kernel/logs/w19-probe-wedge/**/*.log
+# rev-w19-probe-wedge hostile-review evidence slices are the review evidence.
+!kernel/logs/rev-w19-probe-wedge/**/*.log

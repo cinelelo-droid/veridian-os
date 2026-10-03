@@ -12011,6 +12011,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w18_starve_bound", /* Re-aim (rev-w18-starve-bound): review pin mod admitted sorted */
         "r_rev_w17_userspace_bind", /* Re-aim (rev-w17-userspace-bind): review pin mod admitted sorted */
         "r_rev_w18_syscall_census", /* Re-aim (rev-w18-syscall-census): review pin mod admitted sorted */
+        "r_rev_w19_probe_wedge", /* Re-aim (rev-w19-probe-wedge): review pin mod admitted sorted */
         "r_rev_w19_vm_reset_op", /* Re-aim (rev-w19-vm-reset-op): review pin mod admitted sorted */
         "r_rev_w19_reset_trampoline", /* Re-aim (rev-w19-reset-trampoline): review pin mod admitted sorted */
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
@@ -12993,6 +12994,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w19-vm-reset-op-rev |", /* Re-aim (rev-w19-vm-reset-op): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w19-net-traffic |", /* Re-aim (w19-net-traffic): this lane's ledger row admitted sorted */
         "| w19-probe-wedge |", /* Re-aim (w19-probe-wedge): this lane's ledger row admitted sorted */
+        "| w19-probe-wedge-rev |", /* Re-aim (rev-w19-probe-wedge): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w18-starve-bound-rev |", /* Re-aim (rev-w18-starve-bound): review ledger row admitted sorted */
         "| w17-userspace-bind-rev |", /* Re-aim (rev-w17-userspace-bind): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w18-syscall-census |", /* Re-aim (w18-syscall-census): this lane's ledger row admitted sorted */
@@ -18786,3 +18788,25 @@ pub mod r_w19_rng_bind; /* Re-aim (w19-rng-bind): this lane's END decl */
 // kernel/logs/solo-integration/w19-probe-wedge.cmd.txt.
 // (w19-probe-wedge): this lane's END decl */
 pub mod r_w19_probe_wedge;
+// `r_rev_w19_probe_wedge` -- lane rev-w19-probe-wedge: the
+// hostile independent review of feat/w19-probe-wedge (PR #265,
+// merged `4a02bf5764e47293b451cbcaa7b28e00e1df97ac` -- the union
+// of wedge `c2c9096fc5` per-boot `_MIN`/`_LEN` patcher into the
+// rng-bind `8c47187e5b` static `[0x40000000,0xEFFFFFFF]`
+// template). Verdict REVISE 0c/1M/2m/2n. The mechanism, the fix,
+// and the union re-derive SOUND (both `emit_all` sites pass
+// `plan.ram_size`; no unpatched DSDT path exists; the wedge
+// signature and its inversion are verbatim in the committed
+// logs) -- but the union silently voids the lane's own suite
+// claim (the template-equality asserts are unreachable at any
+// floor; +2 newly-red pins vs the committed "6/6 GREEN"), the
+// doc misattributes `w17r done: reqs=0` to the wedged log twice,
+// the headline guest line is uncommitted evidence, the emitted
+// descriptor's stored `_MAX` contradicts `_MIN+_LEN-1` on every
+// boot, and the doc miscites the vec-14 inject count (x8 vs
+// committed x48). Review doc
+// docs/review/REVIEW-W19-PROBE-WEDGE.md; pin file
+// kernel/tests/r01a-host/src/r_rev_w19_probe_wedge.rs; sidecar
+// kernel/logs/solo-integration/rev-w19-probe-wedge.cmd.txt.
+/* Re-aim (rev-w19-probe-wedge): this lane's END decl */
+pub mod r_rev_w19_probe_wedge;
