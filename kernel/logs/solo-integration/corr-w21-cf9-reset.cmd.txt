@@ -123,8 +123,42 @@ EXPECTED-RED (integrator-owned, not chased) --
   red. Named in the paired attribution below.
 
 PAIRED ATTRIBUTION (sorted FAILED-name comm):
-  TBD -- filled post-commit from the paired base-vs-head
-  suite run (commit 2).
+  Paired run post-commit-1: head @77e53407b (this lane)
+  vs detached base worktree /tmp/veridian-base-w21cf9
+  @949063eeb, identical cargo invocation. head:
+  9259 passed / 568 failed; base: 9252 passed / 567
+  failed.
+  comm -13 (red at base, green on head -- 6):
+    the five target defect pins flipped green by real
+    fixes -- defect_m_w21cf9_rev1_carrier_identity_pairs,
+    defect_n_w21cf9_rev2_tbl_budget_rearmed,
+    defect_n_w21cf9_rev3_run_tree_census_named,
+    defect_n_w21cf9_rev4_vecirq_dump_unexercised_named,
+    defect_n_w21cf9_rev5_commit_cite_form; plus one
+    incidental flip --
+    r_corr_w24_http_fetch::corr_scope_is_test_domain,
+    a sibling lane-scope pin asserting the vmm_smoke
+    delta between merge-base and HEAD is exactly
+    vmm_smoke/src/linux_leg.rs: green on any head
+    carrying such a delta, not a w24 defect repaired
+    (recorded, not claimed).
+  comm -23 (green at base, red on head -- 7, all
+  merge-base-scoped lane pins reading this lane's
+  sanctioned delta as foreign bytes; integrator-owned,
+  not chased):
+    r_rev_w16_nohz_broadcast::zero_production_bytes,
+    r_rev_w16_unsafe_docs::bookkeeping,
+    r_rev_w20_pdptr_shadow::zero_unowned_production_bytes,
+    r_rev_w21_blk_write::zero_unowned_production_bytes,
+    r_rev_w21_cf9_reset::zero_unowned_production_bytes
+    (this lane's own review's self-purity pin, red by
+    design -- the review itself put the tr_tbl re-arm
+    in scope),
+    r_rev_w21_console_open::zero_unowned_production_bytes,
+    r_rev_w22_blk_persist::zero_unowned_production_bytes.
+  The remaining 561 reds are byte-identical at base --
+  census literal drift, prior-lane defect pins, hard
+  last-row/last-mod asserts, audit-bookkeeping classes.
 
 GATES:
   host suite: cd /tmp && RUST_MIN_STACK=16777216

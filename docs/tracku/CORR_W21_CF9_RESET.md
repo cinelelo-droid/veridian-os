@@ -140,9 +140,16 @@ forms asserted absent).
 - `bash tools/check-abi-freeze.sh` -- PASS (zero
   kernel/src, zero shared/ touch).
 - `cargo check -p vmm_smoke --target
-  x86_64-unknown-none` -- clean; the built ELF's PT_LOAD
-  demand re-measured against the `stage_span` window
-  (`init/src/loader.rs`) after the linux_leg change.
+  x86_64-unknown-none` -- clean; release build link
+  clean; the built ELF's demand re-measured against the
+  `stage_span` window (`init/src/loader.rs` vmm spec):
+  108 PT_LOAD pages + 16 stack + 1 DDENV = 125 <= the
+  3888..4014 band (126 slots) -- the F-2 re-arms did not
+  grow the ELF past the re-aimed union demand. The
+  `w22-virtio-console` featured union does not link at
+  base or head (`w12_cfg_write` arity, pre-existing at
+  linux_leg.rs:11156/11168 -- not this lane's delta);
+  the unfeatured release.sh artifact is the measured one.
 - `rustfmt +nightly-2026-09-02 --edition 2021` on the
   authored pin file and the linux_leg.rs hunks -- own
   hunks conform; lib.rs is NOT rustfmt-normalized (the
