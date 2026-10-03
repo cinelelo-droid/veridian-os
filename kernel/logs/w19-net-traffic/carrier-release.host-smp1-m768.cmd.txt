@@ -1,0 +1,20 @@
+timestamp_start=unrecorded (reconstruction -- see below)
+mode=linux-guest-carrier
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor
+smp=1
+memory_mib=768
+timeout_s=300
+iteration=1 of 1
+backend=nested-VMX-KVM-Intel
+carrier_cpu=host
+host=unrecorded (impl-lane worktree box; lane head 802501594)
+cpu_model=unrecorded
+load_avg=unrecorded
+command=qemu-system-x86_64 -accel kvm -cpu host -m 768M -smp 1 -serial stdio -no-reboot -no-shutdown -drive format=raw,file=fat:rw:<run-root>/esp -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=<run-root>/ovmf/OVMF_VARS-w3lgr2.fd -display none
+invocation=tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --cpu host --smp 1 --memory 768 --release --run-root <run-root> --log kernel/logs/w19-net-traffic/carrier-release.host-smp1-m768.log
+iter1_terminal_marker=absent
+iter1_log_sha256=9f2d4291247f74af96903c6ff131c81ca3358db8ea1d637bab4e48836944896b
+timestamp_end=unrecorded
+marker_misses=1
+exit_status=1
+reconstructed_by=corr-w19-net-traffic (F-W19NT-REV-5): the runner-emitted sibling was never committed, so the recipe is not reproducible from the tree. Fields re-derived from the committed log and the impl sidecar's recorded recipe: marker `absent` + exit_status=1 because the log carries no `[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT` line (the wedged guest rode to the QEMU timeout); iter1_log_sha256 is the live sha256 of the committed artifact; box-local fields (timestamps, uname, cpu_model, load_avg, the concrete run-root) are unrecoverable and marked `unrecorded` rather than fabricated.

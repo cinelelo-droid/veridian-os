@@ -342,3 +342,8 @@ kernel/logs/w13-virtio-rng/**/target/
 !kernel/logs/w19-probe-wedge/**/*.log
 # rev-w19-net-traffic review-run logs are the lane evidence.
 !kernel/logs/rev-w19-net-traffic/**/*.log
+# corr-w19-net-traffic lane evidence dir (doc-side corr; no
+# carrier re-run is owed -- the wedge's fix landed on
+# feat/w19-probe-wedge and the stage_span re-aim on
+# feat/w19-second-boot).
+!kernel/logs/corr-w19-net-traffic/**/*.log

@@ -19,7 +19,10 @@ VERDICT:   BOUND NAMED -- txk=0/rxk=0 is NOT a datapath defect:
            on this box with this session's own buildroot payload
            and reproduced w17's `io=57,113` verbatim, while the
            tip runs io=0,0 across instrumented and
-           unmodified-leg carriers. The lane lands the datapath
+           unmodified-leg carriers (those re-runs: uncommitted
+           observations -- artifacts never committed; since
+           re-derived on record by rev-w19-net-traffic E-11).
+           The lane lands the datapath
            instrumentation + guest-side diagnostic init the
            traffic step needs, so the next carrier on a fixed
            tree yields frames immediately.
@@ -39,24 +42,33 @@ EVIDENCE (each line the committed log carries verbatim)
     to 0x1400, and exactly one PCI_COMMAND=0x1 (io enable --
     the mmio BARs never got a window, so MEM never sets).
     After the third `virtio_pci_find_capability` chain walk
-    (the cfg_type@+3/bar@+4/offset@+8/length@+12 read pattern
-    is that function's fingerprint) the transcript ends: no
+    (the cfg_type@+3/bar@+4/next@+1 read pattern is that
+    function's transcript fingerprint; the +8/+12 fields go
+    unread -- each cap is rejected on its unassigned BAR
+    before those offsets are reached) the transcript ends: no
     datapath io, no pci_set_master (cmd |= 0x4), no
     pci_disable_device unwind (cmd=0) -- the cmd latch stays
     0x1 forever.
-  * Guest's own view (net-init diag build): `enable=0` at
+  * Guest's own view (net-init diag build) -- uncommitted
+    observation (the diag run's artifacts were never
+    committed; the claims stand as recorded at the time and
+    are re-derived on record by rev-w19-net-traffic's own
+    committed carrier re-runs, E-11/R5): `enable=0` at
     /sys/bus/pci/devices/0000:00:03.0, `driver=none`,
     /sys/bus/virtio/devices EMPTY, /sys/class/net = lo only,
     `/sys/bus/pci/drivers/virtio-pci` PRESENT (ndrv=31) --
     the function is enumerated and the driver is registered;
     the bind itself never completes.
   * Bisection on this box, same bzImage + same stock
-    initramfs on both legs:
+    initramfs on both legs -- uncommitted intermediate runs
+    (the per-commit carrier logs were never committed; each
+    shape stands as recorded):
       acb2fecc9 (w17-userspace-bind feat head):
         io=57,113 dfeat=12 acc=4 st=13 fok=2 qpgm=105
         vecw=30 -- the w17 negotiation reproduces verbatim,
         plus the full teardown census
-        (halt_entries=8440 wake_deliveries=8191 inj=752).
+        (halt_entries=8440 wake_deliveries=8191; w16intx
+        entered=752 inj=0).
       4652a1706 (merge w18-syscall-census, pre-vm-reset-op):
         io=0,0 -- already broken.
       f4cf74778 (merge rev/w18-starve-bound; carries the
@@ -77,16 +89,26 @@ EVIDENCE (each line the committed log carries verbatim)
     pair (e23461e68 reset doors + commit machinery + probe
     wedge fix; bb1a49ad4 drain-kernel-parks-on-reset-commit)
     plus merge unions and additive census lanes. Mechanism
-    class: the wedge is between two synchronous probe steps
-    with no teardown, on a guest that still finishes to a
-    shell -- a context that slept and never woke (delivery/
-    timer starvation on the post-clean-reboot path) fits all
-    observations; the guest-side context hang inside
-    pci_request_regions/map_capability is the same shape.
-    A second signature co-occurs: no mmio BAR is ever
+    class (corr re-location): the canonical run is a single
+    first boot -- zero reset doors fired and nrst=0
+    throughout, so the pair's reset-commit half never
+    executed. The candidates are the pair's first-boot
+    guest-visible deltas: (a) the w17r_reserve_payload
+    e820 RESERVED entries over the staged kernel+initrd
+    spans, (b) the KBD/CF9 reset intercepts, (c) the
+    starve-bound instrumentation. The discriminating
+    signature is the resource bound: no mmio BAR is ever
     assigned (zero `bar3 committed` lines vs 3 on the good
-    run) -- the resource-assignment phase never completes
-    either, consistent with the same starvation class.
+    run) -- PCI mmio resource assignment never ran for this
+    function, which starves the caps' BAR-dependent legs;
+    allocator-failure vs a starved assignment/probe context
+    is what the diag sweep was built to discriminate.
+    [corr-w19-net-traffic: CONFIRMED on feat/w19-probe-wedge
+    -- candidate (a): the e820 RESERVED spans overlap the
+    authored PCI0 _CRS DWordMemory [0x100000,0x3FFFFFFF],
+    so the guest drops the host-bridge MEM window and
+    BAR1/BAR3 stay unassignable. An allocator denial, not
+    a sleeping context.]
   * The w17-starve machinery itself is exonerated of the
     stall shape: `serr=0 scq=0 nrst=0` and the run rides to
     the QEMU timeout rather than the starve bound.
