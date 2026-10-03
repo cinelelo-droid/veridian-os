@@ -93,13 +93,47 @@ EXPECTED-RED (integrator-owned, not chased) --
   chased).
 
 PAIRED ATTRIBUTION (sorted FAILED-name comm):
-  PENDING -- filled after the paired base/head serial run
-  lands (base = clean worktree of origin/wave1/integration
-  @7e345cc36; head = committed corr/w20-shell-interact tip).
+  Base: clean worktree /tmp/veridian-base @7e345cc36 --
+    8862 passed / 503 failed.
+  Head: committed corr/w20-shell-interact tip -- 8873
+    passed / 499 failed (+7 own corr pins, all green).
+  comm -23 (base-red -> head-green, healed): exactly the
+    FIVE defect pins this lane exists to close --
+    r_rev_w20_shell_interact::tests::
+      defect_m_w20si_rev1_uwr_tracer_is_bounded
+      defect_m_w20si_rev2_kmsg_is_loglevel_filtered
+      defect_n_w20si_rev3_uncommitted_run_citations
+      defect_n_w20si_rev4_gained_set_is_branch_head
+      defect_n_w20si_rev5_citation_cluster
+  comm -13 (base-green -> head-red, new): exactly ONE, the
+    sanctioned head-relative self-purity class --
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+      (asserts merge-base..HEAD carries zero docs/tracku
+      bytes for ITS lane's frozen head; this lane's
+      mandated docs/tracku/CORR_W20_SHELL_INTERACT.md +
+      W20_SHELL_INTERACT.md narration fixes trip it on any
+      lane touching docs/tracku). Identical class to
+      corr-w20-net-traffic's pairing where this same pin
+      was one of the five tripped -- integrator-owned,
+      classified not chased. The production-byte siblings
+      (zero_production_bytes* over kernel/src/shared/
+      tools/vmm_smoke) stay green here: this lane touches
+      zero production bytes. The +1 TRACK-U END row, +1
+      lib.rs END decl, sorted MODS/ROWS admits, .gitignore
+      negation and all new files produced no other new
+      FAILED names.
+  Own module: 7/7 corr_w20_shell_interact pins green;
+    r_rev_w20_shell_interact 12/12 green.
 
 GATES
-  * serial suite r01a-host (paired, clean trees) -- pending.
-  * `bash tools/check-abi-freeze.sh` -- pending.
+  * serial suite r01a-host (paired, clean trees) --
+    this lane's 7 pins green; all five
+    `defect_*_w20si_rev*` flipped green; comm attribution
+    above (5 healed, +1 sanctioned self-purity class,
+    503 vs 499).
+  * `bash tools/check-abi-freeze.sh` -- PASS (frozen
+    surface identical to committed manifest; doc-side
+    lane, zero kernel bytes).
   * rustfmt -- own file only (r_corr_w20_shell_interact.rs
     formatted + clean; lib.rs never formatted).
   * US-ASCII -- all lane files clean (zero non-ASCII in
