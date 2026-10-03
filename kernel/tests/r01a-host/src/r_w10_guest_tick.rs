@@ -30,7 +30,7 @@
 //!   the armed deadline against the guest's real TSC at each
 //!   `tick()` so the fire lands at the armed expiry.
 //!   (The w10-era `tsc_accum` anchor that fired every arm ~1 exit
-//!   later was the w24 root-cause — see docs/tracku/W24_GUEST_TICK.)
+//!   later was the w24 root-cause -- see docs/tracku/W24_GUEST_TICK.)
 //! - CPUID leaf 0x80000001 EDX bit27 (RDTSCP) is masked — the guest
 //!   alternatives patched `rdtsc_ordered` onto `0f 01 f9`, which #UDs
 //!   in L2 without enable-RDTSCP in the vmcs12 (swapper died,

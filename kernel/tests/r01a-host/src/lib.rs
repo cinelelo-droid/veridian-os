@@ -11716,6 +11716,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w23_post_userspace", /* Re-aim (corr-w23-post-userspace): corr pin mod admitted sorted */
         "r_corr_w23_second_pass", /* Re-aim (corr-w23-second-pass): corr pin mod admitted sorted */
         "r_corr_w23_tcp_handshake", /* Re-aim (corr-w23-tcp-handshake): corr pin mod admitted sorted */
+        "r_corr_w24_guest_tick", /* Re-aim (corr-w24-guest-tick): corr pin mod admitted sorted */
         "r_corr_w24_http_fetch", /* Re-aim (corr-w24-http-fetch): corr pin mod admitted sorted */
         "r_corr_w24_virtio_rng", /* Re-aim (corr-w24-virtio-rng): corr pin mod admitted sorted */
         "r_d3_audit1",
@@ -12672,6 +12673,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w23-post-userspace |", /* Re-aim (corr-w23-post-userspace): corr ledger row admitted sorted */
         "| corr-w23-second-pass |", /* Re-aim (corr-w23-second-pass): corr ledger row admitted sorted */
         "| corr-w23-tcp-handshake |", /* Re-aim (corr-w23-tcp-handshake): corr ledger row admitted sorted */
+        "| corr-w24-guest-tick |", /* Re-aim (corr-w24-guest-tick): corr ledger row admitted sorted */
         "| corr-w24-http-fetch |", /* Re-aim (corr-w24-http-fetch): corr ledger row admitted sorted */
         "| corr-w24-virtio-rng |", /* Re-aim (corr-w24-virtio-rng): corr ledger row admitted sorted */
         "| deep-interrupt-audit |", /* Re-aim (deep-interrupt-audit): audit row admitted sorted */
@@ -20456,3 +20458,29 @@ pub mod r_corr_w21_cf9_reset;
 // successor_admits hatch. /* Re-aim (rev-w24-guest-tick):
 // this lane's END decl */
 pub mod r_rev_w24_guest_tick;
+
+// ==========================================================================
+// LANE corr-w24-guest-tick -- the corrective leg closing all
+// four findings of rev-w24-guest-tick
+// (docs/reviews/REVIEW-W24-GUEST-TICK.md, VERDICT REVISE --
+// 0c/0M/1m/3n; branched off wave1/integration tip 6e2183013
+// carrying the review's merge). The lane doc's real-fire
+// bullet now names the measured shape -- the 59-print w23 inj
+// set is the w23_inj_trace shared 64-line budget, its
+// arm-to-print distribution identical on the pre-fix
+// w24-virtio-rng carrier, the exit-distance contrast dropped
+// (F-1); the arm-site claim names the second WRMSR door
+// rip=0xffffffff812d391d carrying the run's first five arms
+// (F-2); the apolls=0 gloss names the unexercised armed-park
+// path (wake=0/wake_deliveries=0 -- deliveries through the
+// serviced-exit due door) (F-3); the two authored em-dash
+// bytes are -- in r_w10_guest_tick.rs and consumer.rs (F-4).
+// Zero kernel/src/shared/init/tools bytes; the only
+// vmm_smoke touch is the mandated comment byte in
+// consumer.rs. Corr doc docs/tracku/CORR_W24_GUEST_TICK.md;
+// sidecar kernel/logs/solo-integration/
+// corr-w24-guest-tick.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w24-guest-tick):
+// this lane's END decl */
+pub mod r_corr_w24_guest_tick;
