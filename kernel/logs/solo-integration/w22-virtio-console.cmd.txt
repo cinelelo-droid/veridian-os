@@ -112,22 +112,55 @@ WHAT THE LANE BUILT
     serr=0, nrst=0) + the io census handshake (dok=1, fok>=1,
     qen>=2, vecw>=2), docs/bookkeeping asserts.
 
-GATES
+GATES (verbatim tails)
   * cd /tmp && RUST_MIN_STACK=16777216 \
     R01A_HOST_REPO_ROOT=<repo> cargo test --manifest-path \
     <repo>/kernel/tests/r01a-host/Cargo.toml --lib
-    -> own pins green (see EXPECTED-RED below for the
-       unrelated sibling drift the suite surfaces).
-  * bash tools/check-abi-freeze.sh -> clean; zero kernel/src
-    bytes on the branch.
+    r_w22_virtio_console ->
+      test result: ok. 10 passed; 0 failed; 0 ignored;
+      0 measured; 9529 filtered out
+  * Full --lib (post-commit head af89dc7aa) ->
+      test result: FAILED. 8997 passed; 523 failed;
+      19 ignored (see EXPECTED-RED below)
+  * bash tools/check-abi-freeze.sh ->
+      PASS: frozen surface identical to committed manifest
+      (regen provenance verified). One mid-walk FAIL line at
+      @240cc1078e09 ("amendment marker(s) cite evidence that
+      does not resolve: decision A-IPC5-1-ABSOLUTE-DEADLINE.md")
+      is a pre-existing provenance artifact on the base, not
+      this lane's surface.
   * cargo check -p vmm_smoke --target x86_64-unknown-none ->
-    green with AND without w22-virtio-console.
-  * rustfmt clean on the lane's own files/regions (console.rs
-    verified; w22-con-init.c is C; linux_leg.rs is not
-    rustfmt-clean at HEAD -- own regions only).
+      Finished dev profile, clean both with and without
+      --features w22-virtio-console.
+  * rustfmt --edition 2021 --check -> clean on
+    r_w22_virtio_console.rs, virtio/console.rs,
+    boot/pcihost.rs (linux_leg.rs is not rustfmt-clean at
+    HEAD; lane regions formatted to house style).
+  * git diff HEAD~1 -- kernel/src/ -> empty; recount at this
+    head is 248 files / 163678 LoC -- zero kernel/src bytes.
 
-EXPECTED-RED
-  * Sibling census drift (integrator-owned, list don't fix):
-    pins in OTHER lanes' r_w* files asserting shared-file
-    literals (e.g. the init/src/loader.rs census mirror) read
-    the lane's updated values -- same class w21 lists.
+EXPECTED-RED (523 failed of 9539; all classified, none
+this lane's mechanism)
+  * ~78 `Result::unwrap()` on `Err(PoisonError)` sites --
+    test-harness mutex-poison cascades downstream of the
+    assertion panics below (the shared-state suite pattern;
+    not verdict-bearing).
+  * This lane's own drift (integrator-owned, list don't
+    fix -- the sanctioned class every lane records):
+    - TRACK-U +1 END row -> ~118 `TRACK-U row census
+      drifted`/`| census drifted` assertions across
+      sibling lanes' pins.
+    - init/src/loader.rs stage_span re-aim (limit
+      4003 -> 4007, file 4_998 -> 5_004 lines) ->
+      `stage_span limit drifted`, `loader.rs missing
+      base: 3888,`, `stage_span band drifted`,
+      `the loader literal re-derives` sites.
+    - linux_leg.rs +737 lines -> sibling line-count /
+      census mirrors.
+  * Pre-existing base drift (NOT this lane -- this branch
+    moves zero kernel/src bytes; recount 248/163678 at this
+    head is identical to the pins' frozen literals):
+    `kernel/src recount drifted` family, `central-table
+    user census`, `R0_14`, `SYS_* name census`, `DSDT grew
+    a root bridge`, `vmxrun.rs` needle losses -- pins whose
+    frozen literals predate the base's merged truth.
