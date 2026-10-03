@@ -1,4 +1,23 @@
-timestamp_start=2026-10-03T10:16:08+00:00
+# Invocation record for the committed carrier log --
+# CORRECTED by corr-w21-arp-resolve (F-W21AR-REV-1).
+#
+# The record originally committed beside this log described
+# run7 (--run-root /tmp/w21-run7, iter1_log_sha256=82d1e447...)
+# while the committed .log is the run-8 carrier (sha256
+# ef5d5726..., the log the lane sidecar calls "the run-8
+# carrier log"). run8's own .cmd.txt was never committed, so
+# this record is reconstructed: fields known verbatim for
+# run8 (the recorded sha256 of the committed artifact, the
+# run-root named in the sidecar's CARRIER stanza, the
+# iteration shape, and the environment facts of the impl
+# box) are stated; fields that cannot be re-derived for
+# run8 (wall-clock timestamps, load average, and the
+# per-run OVMF VARS filename suffix the script generates)
+# are marked unrecorded rather than carried over from
+# run7's record. The terminal-marker and exit facts are
+# verified by the committed log itself (clean teardown via
+# SYS_PROCESS_EXIT at :233218).
+timestamp_start=unrecorded (run8's own record never committed)
 mode=linux-guest-carrier
 features=r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor
 smp=1
@@ -9,10 +28,10 @@ backend=nested-VMX-KVM-Intel
 carrier_cpu=host
 host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
 cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
-load_avg= 10:16:08 up  2:07,  0 users,  load average: 2.96, 2.51, 2.94
-command=qemu-system-x86_64 -accel kvm -cpu host -m 768M -smp 1 -serial stdio -no-reboot -no-shutdown -drive format=raw,file=fat:rw:/tmp/w21-run7/esp -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/w21-run7/ovmf/OVMF_VARS-w3lgr2.fd -display none
+load_avg=unrecorded (run8's own record never committed)
+command=qemu-system-x86_64 -accel kvm -cpu host -m 768M -smp 1 -serial stdio -no-reboot -no-shutdown -drive format=raw,file=fat:rw:/tmp/w21-run8/esp -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/w21-run8/ovmf/OVMF_VARS-<per-run-suffix-unrecorded>.fd -display none
 iter1_terminal_marker=observed
-iter1_log_sha256=82d1e4471d013c294f87287a60f1eff1070eb7728f1debadd44ee6c4823e345b
-timestamp_end=2026-10-03T10:16:08+00:00
+iter1_log_sha256=ef5d57263718d7f4e032bf6728f982f7a4ee69d2cd92ca36b8e81e7466c8dc85
+timestamp_end=unrecorded (run8's own record never committed)
 marker_misses=0
 exit_status=0

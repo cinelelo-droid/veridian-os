@@ -26,11 +26,20 @@ VERDICT:   BOUND DISCRIMINATED ONE LEVEL DEEPER -- the
            of feat/w20-net-traffic's own tip 6e2ace3c5 (the
            exact code + payload of w20's committed-good log,
            rebuilt+rerun on this host) -- all wedge at
-           status=0x00000001 io=3,2 dok=0. The host's
-           post-reboot nested-VMX state stalls the guest
-           probes deterministically; w20-pdptr-shadow's
-           committed log carries the same stalled census from
-           a lane that did not need the bind. Successor:
+           status=0x00000001 io=3,2 dok=0. The stall is a
+           guest-side probe stall, host-state: the
+           attribution is environment-level, and the
+           specific host mechanism is NOT isolated
+           (post-reboot nested-VMX state is a consistent
+           hypothesis; host CPU contention or QEMU/KVM
+           drift are equally consistent with the
+           discriminating evidence; no VM-entry failure
+           or vmcs/vmread anomaly is measured in the
+           log -- corrected to this scoped form by
+           corr-w21-arp-resolve). w20-pdptr-shadow's
+           committed log carries the same stalled census
+           from a lane that did not need the bind.
+           Successor:
            rerun the canonical command on a healthy host and
            the REACHABLE + ping marks land. Zero kernel/src
            bytes.
@@ -135,8 +144,12 @@ NAMED BOUNDS
     inside add_status(DRIVER) -- reset+ACK served, the DRIVER
     write never leaves the guest. Deterministic on this host
     across 6 lane runs + the untouched base worktree + the
-    w20-tip control run -- environment-level (post-reboot
-    nested-VMX), reproduced on code that cannot contain this
+    w20-tip control run -- environment-level (a guest-side
+    probe stall; host-state, specific mechanism not
+    isolated -- post-reboot nested-VMX is a consistent
+    hypothesis, host contention/QEMU drift equally
+    consistent; scoped by corr-w21-arp-resolve),
+    reproduced on code that cannot contain this
     lane's diff; w20-pdptr-shadow's committed census shows
     the same stall shape predating this lane. Successor
     work is host-side; the mechanism itself is reviewable
@@ -146,7 +159,10 @@ GATES (tails below; suite ran against the committed tree)
   * `cargo check -p vmm_smoke --target x86_64-unknown-none`: PASS
   * `bash tools/check-abi-freeze.sh`: PASS
   * `rustfmt +nightly-2026-09-02 --edition 2021` on authored
-    files (r_w21_arp_resolve.rs clean; linux_leg.rs hunks inside
+    files (r_w21_arp_resolve.rs was NOT clean at lane time as
+    first claimed -- one drift hunk at :233, the single-line
+    `assert!(diag < fail, ...)`; rewrapped to rustfmt form by
+    corr-w21-arp-resolve, now clean; linux_leg.rs hunks inside
     the authored regions applied -- the file's 128 pre-existing
     drift hunks on base are untouched, whole-file formatting
     would churn code this lane does not own)

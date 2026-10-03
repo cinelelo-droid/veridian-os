@@ -11672,6 +11672,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w20_net_traffic", /* Re-aim (corr-w20-net-traffic): corr pin mod admitted sorted */
         "r_corr_w20_pdptr_shadow", /* Re-aim (corr-w20-pdptr-shadow): corr pin mod admitted sorted */
         "r_corr_w20_shell_interact", /* Re-aim (corr-w20-shell-interact): corr pin mod admitted sorted */
+        "r_corr_w21_arp_resolve", /* Re-aim (corr-w21-arp-resolve): corr pin mod admitted sorted */
         "r_corr_w21_efer_door", /* Re-aim (corr-w21-efer-door): corr pin mod admitted sorted */
         "r_corr_w21_blk_write", /* Re-aim (corr-w21-blk-write): corr pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
@@ -12592,6 +12593,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w20-net-traffic |", /* Re-aim (corr-w20-net-traffic): corr ledger row admitted sorted */
         "| corr-w20-pdptr-shadow |", /* Re-aim (corr-w20-pdptr-shadow): corr ledger row admitted sorted */
         "| corr-w20-shell-interact |", /* Re-aim (corr-w20-shell-interact): corr ledger row admitted sorted */
+        "| corr-w21-arp-resolve |", /* Re-aim (corr-w21-arp-resolve): corr ledger row admitted sorted */
         "| corr-w21-efer-door |", /* Re-aim (corr-w21-efer-door): corr ledger row admitted sorted */
         "| corr-w21-blk-write |", /* Re-aim (corr-w21-blk-write): corr ledger row admitted sorted */
         "| corr-w2-choreo-pool-headroom |", /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */ /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */
@@ -19554,3 +19556,31 @@ pub mod r_w21_arp_resolve;
 pub mod r_rev_w21_arp_resolve;
 // ext-smp-ipi: source-extracted two-vCPU graph and selective-INIT decision.
 pub mod r_ext_smp_ipi;
+
+
+// `r_corr_w21_arp_resolve` -- lane corr-w21-arp-resolve: the
+// corrective leg closing all three findings of
+// rev-w21-arp-resolve (REVISE 0c/0M/1m/2n; review doc
+// kernel/logs/rev-w21-arp-resolve/REVIEW-W21-ARP-RESOLVE.md,
+// merged @b6a293528). Doc-side corr only -- F-W21AR-REV-1
+// corrects the committed carrier .cmd.txt to pair with the
+// committed run-8 log (iter1_log_sha256 = ef5d5726..., run8's
+// own record never committed -> reconstructed with
+// unrecorded fields marked honestly), F-W21AR-REV-2 applies
+// the one rustfmt hunk on r_w21_arp_resolve.rs (:233) and
+// corrects the sidecar's fmt-clean claim, F-W21AR-REV-3
+// scopes the wedge attribution to environment-level (a
+// guest-side probe stall; host-state, mechanism not
+// isolated -- nested-VMX a consistent hypothesis, host
+// contention/QEMU drift equally consistent) across the impl
+// doc, the impl TRACK-U row, and the impl sidecar. Zero
+// kernel/src/shared/vmm_smoke/init/tools production bytes
+// (the tools-side .cmd.txt edit is record text only; the
+// r_w21_arp_resolve.rs edit is formatting-only). Pin file
+// kernel/tests/r01a-host/src/r_corr_w21_arp_resolve.rs;
+// corr doc docs/tracku/CORR_W21_ARP_RESOLVE.md; sidecar
+// kernel/logs/solo-integration/corr-w21-arp-resolve.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w21-arp-resolve):
+// this lane's END decl */
+pub mod r_corr_w21_arp_resolve;

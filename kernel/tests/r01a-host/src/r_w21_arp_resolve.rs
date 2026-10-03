@@ -233,7 +233,10 @@ mod tests {
             .find("veridian-ldd guest: w19 netinit fail ifindex")
             .expect("no ifindex bound verdict");
         assert!(ack < diag, "the guest diag must follow the served ACK");
-        assert!(diag < fail, "the bind failure must follow the stalled probe");
+        assert!(
+            diag < fail,
+            "the bind failure must follow the stalled probe"
+        );
         let census = log
             .lines()
             .filter(|l| l.contains("w15net done:"))

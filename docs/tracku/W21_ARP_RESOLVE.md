@@ -116,10 +116,14 @@ six lane runs, one untouched-base-worktree run, and a control
 run of `feat/w20-net-traffic`'s own tip `6e2ace3c5` (the exact
 code + payload that produced w20's committed-good log, rebuilt
 and rerun on this host) -- all wedge at `status=0x00000001`
-with `io=3,2 dok=0`. The host's post-reboot nested-VMX state
-stalls the nested guest's virtio probes deterministically;
-w20-pdptr-shadow's committed log carries the same stalled
-census shape from a lane that did not need the bind.
+with `io=3,2 dok=0`. The stall is a guest-side probe stall --
+host-state at the environment level, with the specific host
+mechanism not isolated by this evidence: post-reboot
+nested-VMX state is a consistent hypothesis, and host CPU
+contention or QEMU/KVM drift are equally consistent (no
+VM-entry failure and no vmcs/vmread anomaly is measured in
+the log). w20-pdptr-shadow's committed log carries the same
+stalled census shape from a lane that did not need the bind.
 
 Successor: rerun the canonical command on a healthy host --
 the wire answers the first who-has on demand and the guest's

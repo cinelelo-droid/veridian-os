@@ -285,3 +285,33 @@ does: the reachable outcome the lane doc predicts emits
 verbatim. Both run logs are committed under
 kernel/logs/rev-w21-arp-resolve/ as verbatim evidence
 (carrier-w20-control-healthy.log, carrier-lane-healthy.log).
+
+## Corrective addendum (corr-w21-arp-resolve)
+
+All three findings are addressed on `corr/w21-arp-resolve`
+(branched off the wave1/integration tip carrying this
+review's merge, be50377a1). Finding text above is
+unchanged; each row names where the correction landed.
+corr (w21-arp-resolve): this leg is doc-side only --
+every fix is a record/narration correction on the
+arp-resolve lane's own report machinery (the carrier
+`.cmd.txt`, the impl pin file's formatting, the impl
+sidecar, the impl doc, and the impl TRACK-U row). Zero
+`kernel/src`/`shared`/`vmm_smoke`/`init`/`tools` production
+bytes. No corrective carrier re-run is owed: all three
+findings are record/narration defects, and the committed
+canonical log stays the runtime evidence (byte-identical
+under the frozen pins).
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W21AR-REV-1 | CLOSED | the committed `.cmd.txt`'s `iter1_log_sha256` now equals sha256 of the committed `.log` (`ef5d57263718d7f4...`, re-derived live off the artifact in `corr_rev1`); the `command=` line names `/tmp/w21-run8`, and run8's never-committed record is honestly reconstructed -- timestamps, load average, and the per-run OVMF VARS suffix are marked `unrecorded` rather than carried over from run7's record. |
+| F-W21AR-REV-2 | CLOSED | `r_w21_arp_resolve.rs` is rustfmt-clean -- the :233 single-line `assert!(diag < fail, ...)` is rewrapped to the formatter's emission (formatting-only edit on the lane's own pin file; zero other hunks, `rustfmt +nightly-2026-09-02 --edition 2021 --check` reports no diff). The sidecar's fmt-clean claim is corrected to the honest record. Re-derived in `corr_rev2`. |
+| F-W21AR-REV-3 | CLOSED | the attribution on all three lane-owned surfaces (impl doc, impl TRACK-U row, impl sidecar) names the discriminated class -- environment-level, a guest-side probe stall, host-state -- with the specific host mechanism carried as unresolved: post-reboot nested-VMX a consistent hypothesis, host CPU contention/QEMU-KVM drift equally consistent; no VM-entry failure or vmcs/vmread anomaly is measured. Re-derived in `corr_rev3`. |
+
+Defect pins: `defect_m_w21ar_rev1_carrier_record_pairs_log`,
+`defect_n_w21ar_rev2_pin_file_fmt_clean`, and
+`defect_n_w21ar_rev3_attribution_scope_named` assert the
+corrected states and flip green on this branch with zero
+edits to this file's findings and zero edits to
+`kernel/tests/r01a-host/src/r_rev_w21_arp_resolve.rs`.
