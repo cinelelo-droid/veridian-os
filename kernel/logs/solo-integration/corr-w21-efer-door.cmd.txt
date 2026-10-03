@@ -1,8 +1,9 @@
 TIMESTAMP: 2026-10-03 UTC
 RUNNER:    worktree /home/ubuntu/repos/veridian-os
-           (lane head branched off origin/wave1/integration
-           tip carrying the rev-w21-efer-door merge
-           4f029f06b)
+           (lane head rebased onto origin/wave1/integration
+           tip 17589c497 carrying the rev-w21-console-open
+           merge; originally branched off the
+           rev-w21-efer-door merge 4f029f06b)
 BASE:      wave1/integration
 BRANCH:    corr/w21-efer-door (lane corr-w21-efer-door)
 COMMITS:   (see git log wave1/integration..HEAD)
@@ -93,7 +94,7 @@ FINDINGS CLOSED (all five; verbatim dispositions):
     r_corr_w21_efer_door::corr_rev5_decl_comment_blocks.
 
 EXPECTED-RED (paired suite diff, base = wave1/integration
-merge-base tip 4f029f06b vs HEAD, clean committed trees;
+merge-base tip 17589c497 vs HEAD, clean committed trees;
 sorted FAILED-name lists, comm-driven):
 
   comm -23 (base-red -> head-green, healed): exactly the
@@ -113,14 +114,18 @@ sorted FAILED-name lists, comm-driven):
       r_rev_w15_net_bind::tests::
         zero_production_bytes_rederived
       r_rev_w16_nohz_broadcast::tests::zero_production_bytes
-      r_rev_w20_pdptr_shadow::tests::
+      r_rev_w21_console_open::tests::
         zero_unowned_production_bytes
         (the kernel/src byte recount family: this lane's one
         review-sanctioned production token in vmxrun.rs --
         `.unwrap_or(false)` -> `.unwrap_or(true)`, F-W21ED-REV-4
         -- is kernel/src bytes, so the family re-fires;
         classified not chased, identical class to the impl
-        lane's own +9)
+        lane's own +9. Family membership rotates with the
+        fused base: r_rev_w20_pdptr_shadow's copy is already
+        red at 17589c497 on the console-open lane's own
+        kernel/src bytes, while rev-w21-console-open's new
+        zero_unowned pin joins the family on this token)
       r_rev_w16_unsafe_docs::tests::bookkeeping
         (asserts merge-base..HEAD carries zero docs/tracku
         bytes; trips on any lane touching docs/tracku --
@@ -130,8 +135,16 @@ sorted FAILED-name lists, comm-driven):
     The remaining impl-lane observed reds stay red at both
     tips (r_audit_merge22::merge_unions_verified,
     r_rev_w4_bzimage_consumer::exit_evidence_honesty +
-    tracker_census_and_ledger_row) -- unchanged drift, not
-    new. The +1 TRACK-U END row, +1 lib.rs END decl, sorted
+    tracker_census_and_ledger_row,
+    r_rev_w20_pdptr_shadow::zero_unowned_production_bytes) --
+    unchanged drift, not new.
+    r_rev_w21_efer_door::production_scope_exactly_three_files
+    is red at BOTH tips (the console-open merge's own
+    kernel/src bytes trip the scope literal at the fused
+    base) -- inherited base floor, not this lane's diff;
+    rev-w21-console-open's six defect_*_w21co pins are red at
+    both tips (the console-open corr lane owns them).
+    The +1 TRACK-U END row, +1 lib.rs END decl, sorted
     MODS/ROWS admits, .gitignore negation and all new files
     produced no other new FAILED names.
   Own module: 7/7 r_corr_w21_efer_door pins green;
@@ -143,7 +156,7 @@ GATES
     this lane's 7 pins green; all four
     `defect_*_w21ed_rev*` flipped green; comm attribution
     above (4 healed, +7 integrator-owned drift classes,
-    503 vs 506).
+    511 vs 514 vs new base 17589c497).
   * `bash tools/check-abi-freeze.sh` -- PASS (frozen
     surface identical to committed manifest; provenance
     walk empty, bound proof @ 50da743d9d5f).
