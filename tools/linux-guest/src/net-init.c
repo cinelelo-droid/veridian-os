@@ -13,13 +13,18 @@
  *   2. wait for eth0 -- SIOCGIFINDEX retries while virtnet binds.
  *   3. assign 10.0.2.15/24 + IFF_UP via SIOCSIFADDR/SIOCSIFFLAGS.
  *   4. UDP sends to 10.0.2.2:9 -- each send forces ARP resolution,
- *      so the transmitq carries real who-has frames. The scripted
- *      wire's one-shot ARP reply (52:55:0a:00:02:02 -> LEG_MAC)
- *      is served once at device-open -- before any solicitation
- *      exists -- so the entry stays INCOMPLETE (unsolicited
- *      replies create no neighbour entry); answering a
- *      solicitation on demand is successor-lane work.
- *   5. dump /proc/net/arp, then park -- init must not exit.
+ *      so the transmitq carries real who-has frames. (w19/w20:
+ *      the scripted wire's one-shot ARP reply (52:55:0a:00:02:02
+ *      -> LEG_MAC) was served once at device-open -- before any
+ *      solicitation existed -- so the entry stayed INCOMPLETE;
+ *      unsolicited replies create no neighbour entry. w21: the
+ *      wire now answers on demand -- the who-has itself stages
+ *      the reply, so the entry must resolve.)
+ *   5. dump /proc/net/arp, then w21: poll the ARP entry until it
+ *      flips REACHABLE (flags 0x2), send a SOCK_RAW ICMP echo
+ *      request and receive the staged reply, re-dump the
+ *      neighbour + netdev counters, then park -- init must not
+ *      exit.
  *
  * Static binary (-static) -- no loader in initramfs.
  */
@@ -35,6 +40,7 @@
 #include <sys/ioctl.h>
 #include <sys/mount.h>
 #include <sys/socket.h>
+#include <sys/time.h>
 #include <unistd.h>
 #include <dirent.h>
 #include <stdlib.h>
@@ -311,10 +317,15 @@ int main(void)
         goto park;
     }
 
-    /* virtnet binds during boot; poll the index until it exists. */
+    /* virtnet binds during boot; poll the index until it exists.
+     * The nested guest's virtio probe wall-time ran ~33 s on the
+     * w20 committed run -- the 10 s bound raced it (fail -> park
+     * on two w21 runs before the driver bound). 60 s covers the
+     * observed pace with 3x headroom; still bounded, and the
+     * fail line names the actual tries spent. */
     memset(&ifr, 0, sizeof ifr);
     strcpy(ifr.ifr_name, "eth0");
-    for (tries = 0; tries < 100; tries++) {
+    for (tries = 0; tries < 600; tries++) {
         if (ioctl(sock, SIOCGIFINDEX, &ifr) == 0) {
             ifindex = ifr.ifr_ifindex;
             break;
@@ -409,11 +420,12 @@ int main(void)
 
     /* Force TX: three datagrams to the staged gateway address.
      * Each unresolved send queues behind ARP -- the who-has frames
-     * are the transmitq's real traffic. The wire's staged reply
-     * was already consumed at device-open (before any
-     * solicitation existed; unsolicited replies create no
-     * neighbour entry), so the entry stays INCOMPLETE --
-     * answer-on-demand injection is successor work. */
+     * are the transmitq's real traffic. (w19/w20: the wire's staged
+     * reply was already consumed at device-open -- unsolicited,
+     * before any solicitation existed, so no neighbour entry was
+     * created and the entry stayed INCOMPLETE. w21: the wire's
+     * answer-on-demand service injects the reply after the
+     * solicitation is observed, so the entry resolves.) */
     for (int i = 0; i < 3; i++) {
         struct sockaddr_in dst;
         char payload[64];
@@ -490,6 +502,169 @@ int main(void)
                 mark(buf);
             }
             close(af);
+        }
+    }
+
+    /* w21: the wire now answers on demand -- the who-has itself
+     * stages the reply -- so the neighbour entry must leave
+     * INCOMPLETE. Poll /proc/net/arp until the 10.0.2.2 row's
+     * Flags field carries 0x2 (ATF_COM -- a completed mapping);
+     * prod the resolver with another datagram every ~2s so
+     * retries keep flowing if the first probe window closed. */
+    int arp_ok = 0;
+    for (int i = 0; i < 60 && !arp_ok; i++) {
+        int af = open("/proc/net/arp", O_RDONLY);
+        unsigned flags = 0;
+        if (af >= 0) {
+            char buf[1024];
+            ssize_t r = read(af, buf, sizeof buf - 1);
+            close(af);
+            if (r > 0) {
+                char *row;
+                buf[r] = 0;
+                row = strstr(buf, "10.0.2.2");
+                if (row) {
+                    char ip[32], hwt[32], fl[32], hw[32], mk[32], dv[32];
+                    /* "10.0.2.2 0x1 0x2 52:55:... * eth0" */
+                    if (sscanf(row, "%31s %31s %31s %31s %31s %31s",
+                               ip, hwt, fl, hw, mk, dv) >= 3)
+                        flags = (unsigned)strtoul(fl, 0, 0);
+                }
+            }
+        }
+        snprintf(line, sizeof line,
+                 "veridian-ldd guest: w21 arp poll n=%d flags=0x%x\n",
+                 i, flags);
+        mark(line);
+        if (flags & 0x2) {
+            arp_ok = 1;
+            mark("veridian-ldd guest: w21 arp REACHABLE "
+                 "flags=0x2\n");
+            break;
+        }
+        if (i % 8 == 7) {
+            struct sockaddr_in dst;
+            char payload[48];
+            int n;
+            memset(&dst, 0, sizeof dst);
+            dst.sin_family = AF_INET;
+            dst.sin_addr.s_addr = htonl(0x0a000202);
+            dst.sin_port = htons(9);
+            n = snprintf(payload, sizeof payload,
+                         "veridian w21 arp prod %d", i);
+            sendto(sock, payload, (size_t)n, 0,
+                   (const struct sockaddr *)&dst, sizeof dst);
+        }
+        usleep(250000);
+    }
+    if (!arp_ok)
+        mark("veridian-ldd guest: w21 arp INCOMPLETE timeout\n");
+
+    /* w21: the completed IP exchange -- a SOCK_RAW ICMP echo
+     * request to 10.0.2.2 and the wire's staged reply. The
+     * socket needs the resolved neighbour to egress, so a
+     * received echo reply proves both directions of the
+     * ARP-resolved path. */
+    {
+        int ps = socket(AF_INET, SOCK_RAW, IPPROTO_ICMP);
+        if (ps < 0) {
+            snprintf(line, sizeof line,
+                     "veridian-ldd guest: w21 ping sock errno=%d\n",
+                     errno);
+            mark(line);
+        } else {
+            struct timeval tv;
+            tv.tv_sec = 1;
+            tv.tv_usec = 0;
+            setsockopt(ps, SOL_SOCKET, SO_RCVTIMEO,
+                       &tv, sizeof tv);
+            for (int i = 0; i < 4; i++) {
+                unsigned char pkt[48];
+                struct sockaddr_in dst;
+                unsigned csum;
+                int plen;
+                ssize_t rc;
+                memset(pkt, 0, sizeof pkt);
+                pkt[0] = 8; /* echo request */
+                pkt[4] = 0x76;
+                pkt[5] = 0x21;
+                pkt[6] = (unsigned char)(i >> 8);
+                pkt[7] = (unsigned char)i;
+                memcpy(pkt + 8, "veridian w21 ping", 17);
+                csum = 0;
+                for (int k = 0; k < (int)sizeof pkt; k += 2)
+                    csum += (unsigned)pkt[k] << 8 | pkt[k + 1];
+                while (csum >> 16)
+                    csum = (csum & 0xffff) + (csum >> 16);
+                pkt[2] = (unsigned char)(~csum >> 8);
+                pkt[3] = (unsigned char)(~csum & 0xff);
+                memset(&dst, 0, sizeof dst);
+                dst.sin_family = AF_INET;
+                dst.sin_addr.s_addr = htonl(0x0a000202);
+                rc = sendto(ps, pkt, sizeof pkt, 0,
+                            (const struct sockaddr *)&dst,
+                            sizeof dst);
+                snprintf(line, sizeof line,
+                         "veridian-ldd guest: w21 ping tx n=%d "
+                         "rc=%zd errno=%d\n",
+                         i, rc, rc < 0 ? errno : 0);
+                mark(line);
+                for (int t = 0; t < 4 && rc >= 0; t++) {
+                    unsigned char rb[256];
+                    rc = recv(ps, rb, sizeof rb, 0);
+                    if (rc < 0) {
+                        snprintf(line, sizeof line,
+                                 "veridian-ldd guest: w21 ping rx "
+                                 "n=%d timeout\n", i);
+                        mark(line);
+                        break;
+                    }
+                    /* rb is IP + ICMP: v4 header, then the
+                     * message -- type 0 + our id/seq is the
+                     * staged echo reply. */
+                    plen = (rb[0] & 0x0f) * 4;
+                    if (rc >= plen + 8 && rb[9] == 1
+                        && rb[plen] == 0 && rb[plen + 4] == 0x76
+                        && rb[plen + 5] == 0x21
+                        && rb[plen + 7] == (unsigned char)i) {
+                        snprintf(line, sizeof line,
+                                 "veridian-ldd guest: w21 ping rx "
+                                 "n=%d ttl=%u len=%zd\n",
+                                 i, rb[8], rc);
+                        mark(line);
+                        break;
+                    }
+                }
+                usleep(500000);
+            }
+            close(ps);
+        }
+    }
+
+    /* w21: the post-exchange view -- the neighbour entry and the
+     * netdev counters after the ping round-trip. */
+    {
+        int af = open("/proc/net/arp", O_RDONLY);
+        if (af >= 0) {
+            char buf[1024];
+            ssize_t r = read(af, buf, sizeof buf - 1);
+            if (r > 0) {
+                buf[r] = 0;
+                mark("veridian-ldd guest: w21 arp2 begin\n");
+                mark(buf);
+            }
+            close(af);
+        }
+        af = open("/proc/net/dev", O_RDONLY);
+        if (af >= 0) {
+            char buf[2048];
+            ssize_t r = read(af, buf, sizeof buf - 1);
+            close(af);
+            if (r > 0) {
+                buf[r] = 0;
+                mark("veridian-ldd guest: w21 netdev2 begin\n");
+                mark(buf);
+            }
         }
     }
 
