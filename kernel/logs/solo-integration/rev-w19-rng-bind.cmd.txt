@@ -1,0 +1,243 @@
+TIMESTAMP: 2026-10-03 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os
+           (rev lane branched off origin/wave1/integration tip
+           8c47187e5b38c522c88566f3b657ca53a8a8c9ee = the impl
+           merge -- the reviewed tip itself, per lane brief)
+BASE:      wave1/integration @8c47187e5 (branch point = review tip)
+BRANCH:    rev/w19-rng-bind (lane rev-w19-rng-bind)
+COMMITS:   (see git log rev/w19-rng-bind)
+PR:        base wave1/integration, hostile review of PR #264
+           feat/w19-rng-bind (impl commit b0f936826 over its
+           branch base 1c85d13fc; merge fused with f6dcccba1 =
+           w19-second-boot tip -- stack union 16 covers 12,
+           stage_span union 4001)
+VERDICT:   REVISE -- 0c/0M/4m/1n. The headline claims all
+           re-derive SOUND: virtio_rng bound end-to-end
+           (pci 00:04.0 id 0x1044 -> virtio2 virtio_rng
+           status=0xf -> virtio_rng.0 rng_current -> gated
+           64-byte /dev/hwrng read served byte-exact on the
+           requestq -> MSI-X injects delivered, `req=4`,
+           `msi_delivered=5`, `dec=4 msi=4`, `dok=1 fok=2
+           qpgm=19 qen=1 vecw=4 isr=0 dcfg=0 bell=1` all
+           verbatim in the committed 301,327-line carrier).
+           All three stacked fixes verify: the old _CRS
+           DWordMemory [0x100000,0x3FFFFFFF] really did overlap
+           e820 RAM structurally and the new
+           [0x40000000,0xEFFFFFFF] window is architecturally
+           right (accepted as `root bus resource`, all six BARs
+           `: assigned` inside it); the 8->12 stack arm is
+           honest and the merge union at 16 covers it; the
+           length-0 DEVICE_CFG cap is genuinely spec-invalid
+           (upstream vp_modern_map_capability rejects
+           `length <= start` with the verbatim-quoted `bad
+           capability len` message) and the omission + isr-next
+           truncation is spec-legal and e2e-proven. Findings
+           are precision/citation defects, not code: the _CRS
+           causal chain is provably incomplete (acb2fecc9
+           counterexample -- same conflict, BARs committed via
+           e820-fallback); the req=4 3+1 attribution is wrong
+           on the drain timeline; the doc's evidence stamp
+           matches neither the committed log nor the lane's
+           own sidecar; the "adds 26 names" expected-red claim
+           over-counts (clean-tree re-derivation: 21). Gates:
+           host suite own-pins green + 5 expected-red defect
+           pins + paired base/HEAD FAILED diff = exactly the
+           defect set; tools/check-abi-freeze.sh PASS; rustfmt
+           own file clean.
+
+SCOPE (hostile review lane -- read-only on production/lane)
+  feat/w19-rng-bind (PR #264): virtio_rng bound end-to-end on
+  the Buildroot carrier via three stacked model/test-domain
+  fixes -- _CRS window re-aim, vmm_smoke stack arm 8->12
+  (unioned to 16 at merge), length-0 DEVICE_CFG cap omission --
+  plus the payload config (CONFIG_HW_RANDOM +
+  CONFIG_HW_RANDOM_VIRTIO), the rng-probe staging/gate, and
+  the requestq req census wiring.
+
+CLAIMS HUNTED (each re-derived independently)
+  1. virtio_rng bound e2e + census numbers.
+     VERIFIED verbatim: [rngprobe] chain at carrier
+     :47869/:49553/:51339/:52913/:56859; four
+     `w13 rng head=0 descs=1 bytes=64` drains at
+     :41943/:41975/:52926/:192182, each preceded by
+     `w14 irq inject addr=0xfee00000 data=0x21`; one
+     `data=0x22` blk inject at :42659; census finals
+     `req=4` (:301299), `msi_delivered=5 msi_seen=5
+     latched=5` (:301305), `dec=4,0,0,0 msi=4,0,0,0,0,0`
+     (:301304), `w17 rng done: cfg=192,28 io=18,34
+     dfeat=12 acc=4 st=13 dok=1 fok=2 qpgm=19 qen=1
+     vecw=4 isr=0 dcfg=0 bell=1` (:301314). Attribution
+     caveat folded to F-2: the drains are 2 bind fills +
+     the gated read + 1 post-read kernel pull, not the
+     doc's 3+1.
+  2. F-W19RB-1 _CRS overlap -> re-aim.
+     VERIFIED at byte level: base DSDT_AML decodes
+     DWordMemory min=0x100000 max=0x3FFFFFFF; zeropage
+     e820 emits RAM [0, ram_size) with ram_size >= 0x10000000
+     (GUEST_RAM_FLOOR) -- the overlap is structural. New
+     window [0x40000000,0xEFFFFFFF] sits inside the guest's
+     own computed gap ([gap 0x10000000-0xffffffff]), is
+     accepted as `root bus resource` (:145915), and every
+     BAR assigns inside it (:189991-208277); bar3 commits
+     at :35095-35207. Caveat folded to F-1: the acb2fecc9
+     counterexample proves the conflict alone never stopped
+     assignment (the kernel's e820-fallback covered it), so
+     the wedge-era failure has an un-isolated companion
+     trigger the fix may now mask.
+  3. F-W19RB-2 stack underflow vs the 16-page union.
+     VERIFIED coherent: lane head arms 12 + stage_span 3994;
+     tip arms 16 + stage_span 4001 -- the union covers the
+     measured bound by construction. The deterministic
+     USERFAULT cr2=0x7ffffffe7fc0 is quoted but uncommitted
+     (bring-up run; folded to F-5).
+  4. F-W19RB-3 length-0 DEVICE_CFG cap.
+     VERIFIED spec-invalid: upstream `if (length <= start)`
+     -> `bad capability len %u (>%u expected)` matches the
+     quoted `len 0 (>0 expected)`; a len-0 cap cannot even
+     hold the 16-byte header. The omission + `cfg
+     [CAP_ISR_OFF + 1] = 0` truncation is legal (device cap
+     was last anyway) and proven e2e by the shortened
+     chain's acceptance.
+  5. Config delta + payload recipe.
+     VERIFIED minimal: linux.fragment +CONFIG_HW_RANDOM=y +
+     +CONFIG_HW_RANDOM_VIRTIO=y only; post-build stages
+     rng-probe; init gate `grep -qw rngprobe /proc/cmdline`
+     ordered before pfprobe; cmdline token verbatim at
+     :16820; carrier runs `Linux version 7.1.13
+     (buildroot@buildroot)` (:15314) = the recipe-built
+     payload, and the bind itself proves the config was
+     effective.
+  6. Pin honesty + suite delta.
+     VERIFIED presence-only asserts in r_w19_rng_bind.rs
+     (12 tests) and the tagged re-aim in
+     r_w17_userspace_bind.rs (rng_absence now asserts
+     presence). Expected-red re-derived on clean worktrees
+     (see EXPECTED-RED CLASSIFICATION): the lane's own
+     pairing adds 21 not the claimed 26; the merge delta
+     adds exactly the 2 CRS-literal pins the lane
+     predicted. Over-count charged at F-4.
+  7. Interaction vs w19-probe-wedge.
+     NAMED: the _CRS fix partially addresses the wedge's
+     surface failure and may partially mask its mechanism --
+     the acb2fecc9 counterexample shows the identical
+     conflict with BARs still assigned, so the wedge-era
+     assignment failure had a second trigger (possibly in
+     the e820-fallback path) which the valid _CRS window
+     now bypasses entirely; fix-vs-mask is
+     indistinguishable from committed evidence because no
+     wedge-era `can't assign`/dmesg lines are committed.
+     The virtio_net -12 residual (bad notification offset,
+     :237914 x3 -> :245793) is a separate model defect
+     owned by w19-net-traffic.
+  8. Hostile angles checked: shifted-to-silence window --
+     REFUTED (BARs assign inside it e2e); model-too-strict
+     cap rejection -- REFUTED (upstream check verified);
+     hand-edited payload -- REFUTED (recipe-verbatim
+     cmd.txt + 7.1.13 banner + bind e2e); absence-pinning --
+     REFUTED (all impl pins assert present evidence);
+     marker-literal collateral -- none written by this lane.
+
+FINDINGS
+  F-W19RB-REV-1 (m): the F-W19RB-1 causal chain is provably
+    incomplete. Committed counterexample
+    (kernel/logs/w17-userspace-bind/carrier-...log
+    :34125/:34146/:34237): the identical overlapping
+    DWordMemory ran against a simpler e820 (no w17r RSV
+    splits, :18621/:19505/:20338) and every BAR3 still
+    committed at 0x1000x000 -- inside the kernel's
+    e820-fallback window (its `PCI: Using E820 reservations
+    for host bridge windows` path covers a dropped _CRS).
+    "conflict -> window dropped -> every MEM BAR can't
+    assign" is therefore not the wedge's full mechanism;
+    the valid window now bypasses the fallback path, so the
+    fix may mask the un-isolated trigger. The fix itself is
+    verified correct; the causal completeness claim is not.
+    Corrected state: the doc names the counterexample and
+    the residual ambiguity, or commits wedge-era
+    `can't assign` evidence that makes single-cause
+    provable.
+  F-W19RB-REV-2 (m): req=4 attribution wrong on the drain
+    timeline. Doc claims "three kernel-side hwrng pool fills
+    at bind, one the gated read". Observed order: drains
+    :41943/:41975 precede `rngprobe begin` (:47428) -- 2
+    bind fills; drain :52926 sits between `hwrng` (:52913)
+    and `dd` (:56859) -- the gated read's service; drain
+    :192182 post-dates the completed read -- a later kernel
+    pull. Aggregate right (4), split wrong (2+1+1 not 3+1).
+    Corrected state: the doc states the re-derived split or
+    drops to the provable aggregate.
+  F-W19RB-REV-3 (m): doc evidence stamp mismatch. Doc cites
+    `sha256 082d3cbfe3471f19` / 301,312 lines; committed
+    artifact is `3c198836ffa5a130...a0a7b` / 301,327 lines --
+    which the lane's own carrier cmd.txt sidecar records
+    (`iter1_log_sha256=3c198836ffa5a130...`). A stale
+    bring-up stamp survived into the committed doc; every
+    quoted line re-derives verbatim so the evidence stands,
+    the citation does not. Corrected state: cite the real
+    sha + line count.
+  F-W19RB-REV-4 (m): "adds 26 names, all pinning literals the
+    lane's three code edits legitimately moved" over-counts.
+    Clean-tree re-derivation of the exact claimed pairing
+    (1c85d13fc -> b0f936826): base 8708/472 (matches the
+    sidecar exactly), head 8699/493, sorted FAILED diff =
+    21 added / 0 healed -- all 21 in the sidecar's list.
+    The 5 extras: 4 `review_bookkeeping` pins (each asserts
+    `git diff --name-only HEAD` production-path cleanliness;
+    they flip iff the suite ran on a dirty/pre-commit
+    worktree) + the re-aimed rng_absence pin (flips iff run
+    before the re-aim landed). 21 + 4 + 1 = 26 -- a mid-edit
+    suite run's artifacts misclassified as moved literals.
+    Bonus context the sidecar omits: the integration-merge
+    delta (f6dcccba1 -> 8c47187e5) adds exactly 2 names --
+    the r_rev_w17 CRS literals the lane itself predicted;
+    the other ~19 already stand red at f6dcccba1 courtesy
+    of w19-second-boot (the union left those literals
+    unmoved). Corrected state: the sidecar names the
+    clean-tree 21-name diff and labels the five as
+    run-environment artifacts.
+  F-W19RB-REV-5 (n): bookkeeping drift -- TRACK-U row says
+    "11 tests" vs 12 #[test] fns in the pin file; the row's
+    8->12/3994 numbers never name the merged-union 16/4001
+    a reader sees at tip; two quoted bring-up artifacts
+    (the `cr2=0x7ffffffe7fc0` USERFAULT line and the
+    `virtio_pci: bad capability len 0` guest line) are
+    uncommitted -- mechanisms independently verified, the
+    specific lines unverifiable from committed evidence.
+    Latent model nit folded in: the new _CRS floor is fixed
+    at 0x40000000 while ram_size = max(need, 256 MiB) -- a
+    >1 GiB guest profile would re-overlap the window's low
+    end (the current 768 MiB profile is safe).
+
+EXPECTED-RED CLASSIFICATION
+  Lane-attributable (assert the corrected state, red until corr):
+    defect_m_w19rb_rev1_crs_causal_incomplete
+    defect_m_w19rb_rev2_req4_attribution
+    defect_m_w19rb_rev3_evidence_stamp_mismatch
+    defect_m_w19rb_rev4_expected_red_overcount
+    defect_n_w19rb_rev5_bookkeeping_drift
+  Integrator-owned drift (not chased): sibling census-literal /
+  TRACK-U row-count re-aims carried by later merges -- the
+  paired-diff gate bounds this lane's red to exactly the five
+  defect pins (see below).
+
+GATES
+  1. serial host suite (run from /tmp):
+       cd /tmp && RUST_MIN_STACK=16777216 \
+         R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path \
+         <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+     Paired attribution: baseline FAILED-name list captured on
+     the clean merge-tip tree (8c47187e5 = review base); HEAD
+     run's sorted-name diff must add exactly the five defect
+     pins above.
+     RESULT: base 8726 passed / 492 failed; HEAD 8736 passed /
+     497 failed; sorted FAILED-name delta = exactly the 5
+     defect_* pins, zero collateral, zero healed.
+     (Review-side re-derivations also run, evidence doc section
+     H: lane pairing 1c85d13fc->b0f936826 = 8708/472 -> 8699/493,
+     21 added / 0 healed; merge pairing f6dcccba1->8c47187e5 =
+     8716/490 -> 8726/492, 2 added / 0 healed.)
+  2. tools/check-abi-freeze.sh -- PASS.
+  3. cargo check -p vmm_smoke --target x86_64-unknown-none --
+     clean (read-only lane; no vmm_smoke bytes touched).
+  4. rustfmt own pin file -- clean; US-ASCII on all authored
+     files.
