@@ -11558,6 +11558,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_merge23", /* Re-aim (audit-merge-23): this lane's pin mod admitted sorted */
         "r_audit_merge24", /* Re-aim (audit-merge-24): this lane's pin mod admitted sorted */ /* heal (audit-25): admit restored -- heal commit 305b65309's reconstruction kept the END decl but dropped this MODS member */
         "r_audit_merge25", /* Re-aim (audit-merge-25): this lane's pin mod admitted sorted */
+        "r_audit_merge26", /* Re-aim (audit-merge-26): this lane's pin mod admitted sorted */
         "r_audit_pmint", /* Re-aim (audit-pm-internals): this lane's mod admitted sorted */
         "r_audit_registry2", /* Re-aim (audit-registry-2): this lane's mod admitted sorted */
         "r_audit_shellsurf", /* Re-aim (audit-shell-surface): this lane's mod admitted sorted */
@@ -12528,6 +12529,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-merge-23 |", /* Re-aim (audit-merge-23): this lane's ledger row admitted sorted */
         "| audit-merge-24 |", /* Re-aim (audit-merge-24): this lane's ledger row admitted sorted */ /* heal (audit-25): admit restored -- 305b65309 dropped this ROWS member */
         "| audit-merge-25 |", /* Re-aim (audit-merge-25): this lane's ledger row admitted sorted */
+        "| audit-merge-26 |", /* Re-aim (audit-merge-26): this lane's ledger row admitted sorted */
         "| audit-mm-1 |",
         "| audit-pci-1 |",
         "| audit-pm-internals |", /* Re-aim (audit-pm-internals): this lane's ledger row admitted sorted */
@@ -20235,3 +20237,24 @@ pub mod r_rev_w24_virtio_rng;
 // successor_admits hatch. /* Re-aim (corr-w24-virtio-rng):
 // this lane's END decl */
 pub mod r_corr_w24_virtio_rng;
+
+// `r_audit_merge26` -- lane audit-merge-26: the first-parent
+// merge-fidelity audit over fe2072df6..d0b247ba0 -- two impl
+// merges (w23-post-userspace, w24-virtio-rng), the rev-w23pu
+// fusion adopted into the corr chain, the reversed-orientation
+// w24-http-fetch landing (integration merged INTO the feat lane
+// then fast-forwarded), the rev-w24vr integration merge, and the
+// corr-w24-virtio-rng fast-forward landing. Union re-derivation
+// complete on every contested file; the corr lanes kept review
+// surfaces byte-identical except append-only corrective addenda;
+// nine defect_* pins verbatim and closed green by real fixes;
+// zero integrator heals owed (heal census 0). Verdict
+// 0c/0M/1m/3n: the defect-fenced m-AM24-2 loader census arm
+// still trails live (5_009 vs 5,024, gap widened +7 -> +15);
+// the w24-http-fetch carrier reds are the lane-declared PARTIAL
+// (env-blocked). Report docs/audits/AUDIT-MERGE-26.md; sidecar
+// kernel/logs/solo-integration/audit-merge-26.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (audit-merge-26):
+// this lane's END decl */
+pub mod r_audit_merge26;
