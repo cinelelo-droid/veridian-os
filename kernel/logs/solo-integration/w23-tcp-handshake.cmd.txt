@@ -1,0 +1,136 @@
+TIMESTAMP: 2026-10-03 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-w23
+           (lane branched off origin/wave1/integration tip
+           6ab2df637; Buildroot payload via tools/linux-guest
+           recipe + pack-net-initramfs.sh)
+BASE:      wave1/integration
+BRANCH:    feat/w23-tcp-handshake (lane w23-tcp-handshake)
+COMMITS:   (see git log feat/w23-tcp-handshake)
+PR:        base wave1/integration, title
+           `w23-tcp-handshake: the guest's first real TCP
+           session e2e`
+VERDICT:   PASS -- the full TCP session completed e2e on the
+           committed run: SYN out -> SYNTHESIZED SYN-ACK ->
+           established -> 22B tx / 23B rx verbatim -> FIN/ACK
+           both ways -> closed; census `tsy=1 sya=1 tes=1 tdt=1
+           tka=1 trp=1 tfi=1 tfa=1 tcl=1 tux=0 trs=0 tcb=0 tdp=0`,
+           `dok=1`, terminal marker observed
+           (sha256 6ee5b4932219e77dab414d2500ab3cde56f1d09653a
+           4d89d6d3b53d9ec981fb8, 320839 lines). Run 1 had the
+           identical session; run 2 (this log) is canonical
+           because run 1's guest marks self-interleaved on the
+           UART (dual com1+console write -- mark() is now
+           com1-primary with console fallback).
+CARRIER:   tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
+           --cpu host --smp 1 --memory 768 --release --timeout 3600
+           --run-root /tmp/w23-run2 --log
+           kernel/logs/w23-tcp-handshake/carrier-release.host-smp1-m768.log
+           (nested VMX KVM-Intel, /dev/kvm)
+
+EVIDENCE (each line the committed log carries verbatim)
+  * `veridian-ldd guest: w23 connect pr=1 err=0` -- SOCK_STREAM
+    connect() to 10.0.2.2:7 completed: the guest's SYN egressed,
+    the wire's SYNTHESIZED peer staged SYN-ACK (seq
+    0x77230000, ack = guest seq+1, MSS 1460, win 29200, full
+    checksums), the completing ACK established the session.
+  * `[vmm_smoke] w23 tcp syn seg=0x...` -- the SYN's tx bytes
+    verbatim (eth + IPv4 + TCP, bounded 60).
+  * `[vmm_smoke] w23 tcp synack seq=0x77230000 ack=0x.. staged`
+    -- the wire's peer answer, honestly synthesized.
+  * `[vmm_smoke] w23 tcp estab seq=.. ack=..` -- the completing
+    ACK accepted; state established.
+  * `veridian-ldd guest: w23 send rc=22` -> `[vmm_smoke] w23 tcp
+    data n=22 seq=..` -> `w23 tcp ack staged` + `w23 tcp reply
+    n=23 staged` -> guest `w23 recv rc=23` + `w23 rxd=7665...
+    790a` -- data BOTH directions, the reply payload verbatim.
+  * `veridian-ldd guest: w23 shutw rc=0` -> `[vmm_smoke] w23 tcp
+    fin seq=..` -> `w23 tcp finack staged` -> guest `w23 eof
+    rc=0` -> `w23 close rc=0` -> `[vmm_smoke] w23 tcp closed` --
+    the orderly FIN/ACK close both ways.
+  * `w15net done:` census `tsy=N sya=N tes=1 tdt=N tka=N trp=N
+    tfi=1 tfa=1 tcl=1 tux=0 trs=0 tcb=0 tdp=N` -- the per-stage
+    peer ledger; a clean session carries tes=1 tcl=1 with zero
+    tux/trs/tcb.
+  * `[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT` -- the
+    carrier's terminal marker.
+
+SCOPE
+  * vmm_smoke/src/linux_leg.rs -- the TCP leg on the
+    answer-on-demand wire: W23_* constants, w23_tcp_cksum
+    (pseudo-header fold), w23_tcp_seg (the segment builder),
+    the end_tx_frame TCP branch (SYN -> SYN-ACK, completing ACK
+    -> established, data -> ACK + staged reply, FIN -> FIN|ACK,
+    final ACK -> closed, dup -> edge re-ACK/FIN re-offer, RST ->
+    listen), and the tcp_* census fields on `w15net done:`.
+  * tools/linux-guest/src/net-init.c -- the w23 persona block:
+    SOCK_STREAM socket, non-blocking connect + 30s poll to
+    10.0.2.2:7, send/recv with the reply payload hex-verbatim,
+    shutdown(SHUT_WR) + recv()==0 + close, /proc/net/tcp
+    post-session view, `w23 done`. The marker path is
+    com1-primary (console only as ioperm fallback): the prior
+    dual-write interleaved both copies of every byte on this
+    host's UART.
+  * kernel/tests/r01a-host/src/r_w23_tcp_handshake.rs -- the pin
+    file (9 tests): wire mechanism needles, checksum gate,
+    SYN-ACK/session-walk staging, census fields, guest persona
+    needles, the canonical log's ordered stage needles + census
+    ledger assertions, lane-doc needles, bookkeeping.
+  * kernel/tests/r01a-host/src/lib.rs -- HEALED: the tip merge
+    6ab2df637 union-dropped the whole file (0 bytes at tip);
+    reconstructed as parent-1 (10e019d67) verbatim + parent-2's
+    (c5101edab) additive hunks (r_audit_merge24 MODS/ROWS/END
+    decl) + this lane's sorted MODS/ROWS admits + END decl; the
+    heal is marked in the decl block's comment. P2's stale
+    `r_w22_virtio_console` comment wording (transitional
+    0x1003) is NOT carried -- P1's corrected modern-pci-id
+    wording stands (corr-w22-virtio-console F-3 verified
+    0x10431af4 on the wire).
+  * TRACK-U-NATIVE-USERLAND.md -- the `| w23-tcp-handshake |`
+    END row.
+  * .gitignore -- `!kernel/logs/w23-tcp-handshake/**/*.log`.
+  * docs/tracku/W23_TCP_HANDSHAKE.md -- the lane doc.
+  * kernel/logs/w23-tcp-handshake/ -- the committed carrier log.
+  * ZERO kernel/src bytes. ZERO shared/ bytes.
+
+GATES
+  * cargo check -p vmm_smoke --target x86_64-unknown-none --
+    clean.
+  * rustfmt +nightly-2026-09-02 --edition 2021 on the pin file
+    -- clean. linux_leg.rs / the healed lib.rs are NOT
+    rustfmt-normalized: the crate tree is not rustfmt-clean at
+    tip and formatting parent-owned bytes is out of lane scope
+    (authored hunks follow file house style).
+  * bash tools/check-abi-freeze.sh -- PASS (no kernel/src, no
+    shared/ touch).
+  * host pin suite: cd /tmp && RUST_MIN_STACK=16777216
+    R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path
+    <wt>/kernel/tests/r01a-host/Cargo.toml --lib -- own pins
+    green. Paired base-vs-head FAILED-name diff: the base tip
+    cannot compile the suite AT ALL (lib.rs is 0 bytes at
+    6ab2df637 -- the union-drop this lane healed), so the paired
+    attribution degenerates: the diff is n/a-by-design and the
+    head run is reported verbatim instead:
+    `test result: FAILED. 9071 passed; 524 failed; 19 ignored`
+    -- zero w23/tcp names in the FAILED set; every linux_leg
+    referencing failure is an audit-merge live recount (census
+    literal drift, integrator-owned) or pre-existing at HEAD
+    bytes (r_corr_w13_pci_hostbridge malformed() count 3 = HEAD
+    3, r_corr_w12_pit_rtc bookkeeping census row-count drift).
+  * gcc -static -O2 net-init.c -- clean build.
+  * US-ASCII on all authored files.
+
+EXPECTED-RED (classified, not chased)
+  * census literals in prior lanes' pins (TRACK-U row counts,
+    kernel/src LoC arms) -- integrator-owned drift.
+  * successor_admits sibling drift -- lanes in flight.
+  * head-relative self-purity readings.
+
+BOUND (named, honest)
+  * The wire peer is SYNTHESIZED -- not loopback, not a real
+    NIC: every wire-emitted segment is built in-model from
+    constants + the learned guest endpoint.
+  * In-order delivery only: out-of-order segments beyond the
+    live seq edge are counted `tux` and never answered (no
+    reassembly, no wire-side retransmission timer -- dup SYNs
+    and dup data/FIN DO get the peer's honest re-answer).
+  * One served endpoint (10.0.2.2:7), one tracked connection.

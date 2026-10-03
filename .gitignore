@@ -478,3 +478,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # bounded to vmm_smoke + record/narration corrections; no
 # corrective carrier re-run is owed, no lane logs expected).
 !kernel/logs/corr-w22-second-boot-bound/**/*.log
+
+# w23-tcp-handshake lane evidence dir (the committed carrier
+# log records the full TCP session verbatim -- SYN, the staged
+# SYN-ACK, handshake completion, data both ways, FIN/ACK close,
+# and the peer census ledger).
+!kernel/logs/w23-tcp-handshake/**/*.log
