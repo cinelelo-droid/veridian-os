@@ -355,3 +355,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # carrier re-run is owed -- the fixes are doc/evidence
 # honesty on the impl lane's own machinery).
 !kernel/logs/corr-w19-rng-bind/**/*.log
+# corr-w19-probe-wedge lane evidence dir (F-W19PW-REV-3 was closed
+# by committed-record citation -- no new committed log is owed;
+# the negation stands ready for a committed diag re-run if a
+# follow lane lands one).
+!kernel/logs/corr-w19-probe-wedge/**/*.log

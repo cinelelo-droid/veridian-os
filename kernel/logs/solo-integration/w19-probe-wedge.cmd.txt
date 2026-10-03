@@ -86,3 +86,31 @@ EXPECTED-RED (classified not chased; suite baseline on this tip is
   * INTEGRATOR-OWNED DRIFT: every old lane's TRACK-U census pin
     reads 678 vs its pinned 625 (rows grew as lanes landed; this
     lane's +1 row is honest drift on the same class).
+
+CORRECTIVE NOTE (corr-w19-probe-wedge, appended):
+  * The `Lane module r_w19_probe_wedge::* -- 6/6 GREEN` line
+    above held only at the lane head: under the union
+    (rng template floor 0x40000000) `emitted_window_tracks_
+    the_floor` could no longer round-trip the template --
+    its stored _LEN 0xB0000000 is unreachable for any floor
+    -- so the module stood 5/6 at the merge tip (plus
+    r30_3::acpi_tables_signatures_checksums_structure red
+    beside it). Both asserts were re-aimed to decode
+    semantics (_MIN=arg, _LEN=0x40000000-arg, _MAX=0x3FFFFFFF
+    emitted patched, _MIN+_LEN-1==_MAX) and the module is
+    again 6/6 GREEN on this branch.
+  * emit_dsdt now also patches _MAX (template offset 141,
+    CRS_MEM_WIN_MAX_OFF) to 0x3FFFFFFF: the emitted
+    descriptor is self-consistent (_MIN+_LEN-1 == _MAX) for
+    every floor. The template's stored _MAX 0xEFFFFFFF still
+    never reaches a guest.
+  * Doc citations corrected in docs/tracku/W19_PROBE_WEDGE.md:
+    `w17r done: reqs=0` no longer attributed to the wedged
+    log (that run parked at the w4 halt and carries zero
+    w17r lines; the line is post-fix only); the `ignoring
+    host bridge window` guest line is re-scoped to what the
+    committed bytes prove (e820 Reserved span byte-identical
+    + zero-BAR3/io=0,0 census + upstream kernel message
+    provenance -- the w19p diag print itself was never
+    committed); `w16 inj v=0xe` count corrected x8 -> x48
+    (x8 was the v=0x40 contract-probe defer count).

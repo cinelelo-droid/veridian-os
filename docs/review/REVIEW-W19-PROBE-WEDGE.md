@@ -205,3 +205,35 @@ TRACK-U END row, lib.rs x3 admits, sidecar
 `kernel/logs/solo-integration/rev-w19-probe-wedge.cmd.txt`,
 `.gitignore` negation `!kernel/logs/rev-w19-probe-wedge/**/*.log`.
 Zero production bytes changed. All authored lines US-ASCII.
+
+## Corrective addendum (corr-w19-probe-wedge)
+
+All five findings are addressed on `corr/w19-probe-wedge`
+(branched off the wave1/integration tip carrying this review's
+merge, f9578c0e2; rebased onto 08ea6073a once corr/w19-rng-bind
+merged ahead). Finding text above is unchanged; each row names
+where the correction landed. corr (w19-probe-wedge): production
+fix on `vmm_smoke/src/boot/acpi.rs` (the emitted DWordMemory now
+carries a patched `_MAX`) plus decode-semantics re-aims on the two
+newly-red pins and doc/sidecar restatements on the lane's own
+report machinery.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W19PW-REV-1 | CLOSED | `r_w19_probe_wedge::emitted_window_tracks_the_floor` and `r30_3::acpi_tables_signatures_checksums_structure` no longer assert `&dsdt[36..] == &acpi::DSDT_AML`; both bind the emitted decode semantics (`_MIN` = emit arg, `_LEN` = `0x40000000` - arg, `_MAX` = 0x3FFFFFFF emitted patched, `_MIN+_LEN-1 == _MAX`), marked `Re-aim (corr-w19-probe-wedge)`. The impl sidecar's `6/6 GREEN` is kept on record and qualified by an appended corrective note (5/6 at the merge tip, 6/6 again here); the impl doc's round-trip clause is restated for union truth. |
+| F-W19PW-REV-2 | CLOSED | `docs/tracku/W19_PROBE_WEDGE.md` no longer attributes `w17r done: reqs=0` to the wedged log in either place: the wedged log carries zero `w17r` census lines (parked at the w4 halt), and the line is now cited against the post-fix canonical only. |
+| F-W19PW-REV-3 | CLOSED | the verbatim guest line is on committed record: `kernel/logs/rev-w19-net-traffic/carrier-f4cf74778-netdiag.log` (a rev-w19-net-traffic lane diag re-run, landed by 90bc44a35) carries `acpi PNP0A03:00: ignoring host bridge window [mem 0x00100000-0x3fffffff window] (conflicts with Reserved ...)` -- the review's `kernel/logs/**/*.log` scan missed existing committed evidence. The doc cites the line at that path and still marks this lane's own w19p ring print uncommitted; the wedged-log e820/census corroboration is kept. |
+| F-W19PW-REV-4 | CLOSED | `emit_dsdt` now writes `_MAX` = `CRS_MEM_WIN_MAX` = 0x3FFFFFFF at `CRS_MEM_WIN_MAX_OFF` = 141 alongside `_MIN`/`_LEN`, so the emitted descriptor is self-consistent (`_MIN+_LEN-1 == _MAX`) for every floor; the stale `matches the byte template's _MAX` comment is corrected (the template's stored 0xEFFFFFFF still never reaches a guest). |
+| F-W19PW-REV-5 | CLOSED | the doc cites the committed count (`w16 inj v=0xe` x48; `w16 inj` x56 of which 8 are the v=0x40 contract-probe defers; `w16 ref` x0) -- re-counted live off the wedged log. |
+
+Defect pins: `defect_M_w19pw_rev1_template_equality_unreachable`,
+`defect_m_w19pw_rev2_w17r_misattributed`,
+`defect_m_w19pw_rev3_guest_line_uncommitted`,
+`defect_n_w19pw_rev4_emitted_max_inconsistent`, and
+`defect_n_w19pw_rev5_inj_count_miscited` assert the corrected state
+and are green on this branch with zero edits to
+`r_rev_w19_probe_wedge.rs` (four flipped from base;
+`defect_m_w19pw_rev3_guest_line_uncommitted` was already green at
+base -- its `found_in_log` leg is satisfied by the committed
+`carrier-f4cf74778-netdiag.log` the findings' prose scan missed).
+Addendum edits are marked `corr (w19-probe-wedge):`.
