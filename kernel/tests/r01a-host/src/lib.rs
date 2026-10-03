@@ -12054,6 +12054,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w23_irq_storm", /* Re-aim (rev-w23-irq-storm): review pin mod admitted sorted */
         "r_rev_w23_second_pass", /* Re-aim (rev-w23-second-pass): review pin mod admitted sorted */
         "r_rev_w23_tcp_handshake", /* Re-aim (rev-w23-tcp-handshake): review pin mod admitted sorted */
+        "r_rev_w24_virtio_rng", /* Re-aim (rev-w24-virtio-rng): review pin mod admitted sorted */
 
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
         "r_s1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -13124,6 +13125,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w23-tcp-handshake |", /* Re-aim (w23-tcp-handshake): this lane's ledger row admitted sorted */
         "| w23-tcp-handshake-rev |", /* Re-aim (rev-w23-tcp-handshake): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-virtio-rng |", /* Re-aim (w24-virtio-rng): this lane's ledger row admitted sorted */
+        "| w24-virtio-rng-rev |", /* Re-aim (rev-w24-virtio-rng): review ledger row admitted sorted (pair-adjacent to the impl row) */
 
         "| w3-sharedframe-2mib |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         /* Re-aim (w3-sharedframe-2mib): lane ledger row admitted sorted */
@@ -20096,3 +20098,22 @@ pub mod r_audit_merge25;
 // successor_admits hatch. /* Re-aim (w24-virtio-rng):
 // this lane's END decl */
 pub mod r_w24_virtio_rng;
+
+// `r_rev_w24_virtio_rng` -- lane rev-w24-virtio-rng: the hostile
+// independent review of w24-virtio-rng. Verdict REVISE (0c/0M/
+// 2m/1n): the datapath re-derives SOUND end to end (negotiation
+// verbatim, fp ring + dd hex byte-exact against the re-derived
+// xorshift64* stream, rng model byte-untouched, clean teardown)
+// -- but the MSI-X completion citation `data=0x21` names the
+// console rx queue, not rng (rng's real delivered word is
+// `0x24` x4, each adjacent to a `w13 rng head=`; the impl pin's
+// `0x20 + vec` formula passes only by aliasing the console), and
+// the "FIRST" headline is falsified by w19-rng-bind's committed
+// byte-identical dd read; plus the shipped-initramfs naming
+// nit. Report docs/reviews/REVIEW-W24-VIRTIO-RNG.md; evidence
+// kernel/logs/rev-w24-virtio-rng/; sidecar
+// kernel/logs/solo-integration/rev-w24-virtio-rng.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w24-virtio-rng):
+// this lane's END decl */
+pub mod r_rev_w24_virtio_rng;
