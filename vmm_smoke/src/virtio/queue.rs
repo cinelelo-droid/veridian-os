@@ -490,6 +490,14 @@ impl SplitQueue {
         self.used_published
     }
 
+    /// The `old` end of `vring_need_event` -- used-count snapshot the
+    /// last fired interrupt decision recorded (W21 cf9-reset diag).
+    #[inline]
+    #[must_use]
+    pub const fn used_at_last_irq_eval(&self) -> u16 {
+        self.used_at_last_irq_eval
+    }
+
     // ── raw accessors — every one bounds-checked against guest RAM ──
 
     /// Read descriptor `index` from the direct table. `index < size` is
