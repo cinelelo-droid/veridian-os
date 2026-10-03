@@ -93,11 +93,17 @@ remaining:
   to `stage=console` -- the rebooted kernel prints its own
   `Command line:` line.
 - **Remaining: the unhandled-IRQ storm + EPT repeat.** Boot 2's
-  early boot then spams `No irq handler for 0.48` -- never seen in
-  boot 1 -- because the persisted virtio transports re-raise a
-  stale interrupt into a guest whose handlers are not armed yet
-  (real warm-reset clears device interrupt state; the w19sb
-  contract deliberately persists the transports). The run ends on
+  early boot then spams `No irq handler for 0.48` (x10
+  post-commit) -- but the same unarmed-vector storm already fired
+  in boot 1: 8 `0.48` hits at :26294..29304 plus `0.64` :24428 and
+  `0.32` :24829, all before the :91495 commit, on a fresh
+  never-persisted transport. The storm is boot-generic, not
+  persistence-specific; the persisted-transports re-raise
+  attribution (a stale interrupt into a guest whose handlers are
+  not armed yet -- real warm-reset clears device interrupt state
+  and the w19sb contract deliberately persists the transports)
+  stays plausible but loses its discriminating evidence. The run
+  ends on
   `w4 ept repeat bound gpa=0x1000000c` at `stage=console` (exits
   22505): repeated EPT violations on a gpa inside the decompressed
   kernel's image base, an access the leg has no service arm for.
@@ -128,7 +134,11 @@ persisted window host-side.
 - Boot-1 ledger frozen at the reset commit: `w22 b1 out=.. wsec=..
   flush=.. in=.. rsec=.. dsc=.. chains=..`.
 - Boot-2 delta at teardown: `w22 b2 in=0 rsec=0 dsc=0 chains=0`
-  (the bound -- no boot-2 blk activity).
+  (the bound -- zero COMPLETED boot-2 blk chains; boot 2 did issue
+  one queue submission that errored at dispatch before chain
+  completion -- `w11 svc err` :91509, teardown `serr=1` --
+  consistent with a persisted-transport notify into an unarmed
+  queue).
 - Image landing: `w22 img staged bytes=1048576 sectors=2048`,
   `w11 disk committed sectors=2048`, `w22 img delta_sectors=9
   dumped=9` (8 pattern sectors + the ledger sector), the `w22 img
@@ -141,8 +151,9 @@ persisted window host-side.
 - The second-boot climb + bound: `w19sb member snap=3540p`,
   `w19sb member restored=3539p`, `w19sb ram wiped=61480p`,
   `w19sb done: resets=1 stage=console exits=22505 scrubs=0`,
-  `No irq handler for 0.48` (x10), `w4 ept repeat bound
-  gpa=0x1000000c`.
+  `No irq handler for 0.48` x10 post-commit (boot 1 already
+  logged x8 at :26294..29304 + `0.64`/`0.32` singles --
+  boot-generic), `w4 ept repeat bound gpa=0x1000000c`.
 
 Every number in this doc is re-derived from the committed carrier
 log by `kernel/tests/r01a-host/src/r_w22_blk_persist.rs`.

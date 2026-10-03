@@ -11706,6 +11706,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w9_iommu_nested_shadow", /* Re-aim (corr-w9-iommu-nested-shadow): this lane's pin mod admitted sorted */
         "r_corr_w9_native_halt_console", /* Re-aim (corr-w9-native-halt-console): this lane's pin mod admitted sorted */
         "r_corr_w21_console_open", /* Re-aim (corr-w21-console-open): this lane's pin mod admitted sorted */
+        "r_corr_w22_blk_persist", /* Re-aim (corr-w22-blk-persist): this lane's pin mod admitted sorted */
         "r_d3_audit1",
         "r_d3_corr",
         "r_deep_interrupt_audit", /* Re-aim (deep-interrupt-audit): audit mod admitted sorted */
@@ -12634,6 +12635,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w9-iommu-nested-shadow |", /* Re-aim (corr-w9-iommu-nested-shadow): this lane's ledger row admitted sorted */
         "| corr-w9-native-halt-console |", /* Re-aim (corr-w9-native-halt-console): this lane's ledger row admitted sorted */
         "| corr-w21-console-open |", /* Re-aim (corr-w21-console-open): this lane's ledger row admitted sorted */
+        "| corr-w22-blk-persist |", /* Re-aim (corr-w22-blk-persist): this lane's ledger row admitted sorted */
         "| deep-interrupt-audit |", /* Re-aim (deep-interrupt-audit): audit row admitted sorted */
         "| door-3 |",    /* Re-aim (door-3): this lane's ledger row admitted sorted */
         "| door-3-l1 |", /* Re-aim (door-3-l1): this lane's ledger row admitted sorted */
@@ -19491,8 +19493,9 @@ pub mod r_corr_w21_console_open;
 // through the flat window and loads it into the W11_DISK_VA private
 // frames (dynamic capacity + image serial); the guest writes the
 // W22PRST window + an attempt-ledger sector, fsyncs, and takes the
-// reset door; the second boot re-reads the window off the
-// persistent image (persist=1); teardown diffs the backing vs the
+// reset door; the second boot never reaches its window re-read
+// (the named bound -- `w22 b2 in=0`, persist=1 proven host-side
+// only); teardown diffs the backing vs the
 // pristine member copy and dumps each diverged sector for
 // host-side write-back. Pin file
 // kernel/tests/r01a-host/src/r_w22_blk_persist.rs; lane doc
@@ -19736,4 +19739,27 @@ pub mod r_rev_w22_blk_persist;
 // successor_admits hatch. /* Re-aim
 // (corr-w22-second-boot-bound): this lane's END decl */
 pub mod r_corr_w22_second_boot_bound;
+
+// `r_corr_w22_blk_persist` -- lane corr-w22-blk-persist: the
+// corrective closing all six rev-w22-blk-persist findings
+// (review doc kernel/logs/rev-w22-blk-persist/
+// REVIEW-W22-BLK-PERSIST.md, REVISE 0c/0M/2m/4n). Fixes:
+// the TRACK-U row + this file's w22 END decl now name the
+// never-reached bound honestly (`w22 b2 in=0 rsec=0`, the
+// ioperm+outb(0xCF9) door, persist=1 host-side only)
+// instead of the fabricated would-be census/verbs; the
+// `No irq handler for 0.48` storm is boot-generic on every
+// surface (8 boot-1 hits :26294..29304 + 0.64/0.32
+// singles, x10 post-commit); the authored `reboot=t` +
+// `DOMAIN_STACK_BUDGET 8->16` diffs are documented; the
+// sibling SNAP_FRAMES re-aims carry Re-aim markers; the
+// doc names the errored boot-2 `w11 svc err`; the sidecar
+// records the committed run-root /tmp/w22r10. Pin file
+// kernel/tests/r01a-host/src/r_corr_w22_blk_persist.rs;
+// corr doc docs/tracku/CORR_W22_BLK_PERSIST.md; sidecar
+// kernel/logs/solo-integration/corr-w22-blk-persist.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w22-blk-persist):
+// this lane's END decl */
+pub mod r_corr_w22_blk_persist;
 

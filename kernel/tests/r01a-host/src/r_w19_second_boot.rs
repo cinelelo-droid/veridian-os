@@ -113,6 +113,10 @@ mod tests {
             "fn w19sb_rambo(",
             "con::zero_runs(&plan)",
             "const W11_SNAP_VA: u64 = W11_GVA_BASE + 0x8_0000_0000;",
+            // Re-aim (w22-blk-persist): SNAP_FRAMES literal 5 -> 8 --
+            // the constant's value legitimately moved for this
+            // build's 3540-page member (marker landed by
+            // corr-w22-blk-persist closing F-W22BP-REV-4).
             "const W19SB_SNAP_FRAMES: u64 = 8;",
             "\"[vmm_smoke] w19sb member snap=\"",
             "\"[vmm_smoke] w19sb ram wiped=\"",

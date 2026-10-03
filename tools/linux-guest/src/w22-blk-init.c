@@ -21,9 +21,12 @@
  *      - att==0 (first boot): pwrite the 4 KiB pattern "W22PRST" +
  *        position bytes to the window, pwrite the attempt sector
  *        (tag + gen=1), fsync (a REQ_FLUSH on the wire), read-back
- *        + memcmp, /sys stat, then sync + reboot(RB_AUTOBOOT) --
- *        the guest's own reset request hits the model's 0xCF9/0x64
- *        reset door and commits a second boot.
+ *        + memcmp, /sys stat, then sync + ioperm + outb(0x06,
+ *        0xCF9) -- the x86 reset-control register write hits the
+ *        model's armed 0xCF9/0x64 door and commits a second boot
+ *        (the guest's own reboot(RB_AUTOBOOT) path is commented
+ *        out below -- the orderly chain parks in machine_shutdown
+ *        before any door write lands).
  *      - att==1 (second boot): read-back of the window now carries
  *        the pattern (persist=1) or does not (persist=0) -- the
  *        killer evidence is a cross-reset read, no cache exists.

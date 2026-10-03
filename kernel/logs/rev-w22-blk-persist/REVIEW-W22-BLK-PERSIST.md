@@ -336,3 +336,40 @@ vmm_smoke check, US-ASCII sweep. Suite invocation per lane
 convention: `cd /tmp && RUST_MIN_STACK=16777216
 R01A_HOST_REPO_ROOT=<repo> cargo test --manifest-path
 <repo>/kernel/tests/r01a-host/Cargo.toml --lib`.
+
+## Corrective addendum (corr-w22-blk-persist)
+
+All six findings are addressed on `corr/w22-blk-persist`
+(branched off the wave1/integration tip carrying this
+review's merge, 85793c662). Finding text above is
+unchanged; each row names where the correction landed.
+corr (w22-blk-persist): this leg is narration/ledger
+corrections only -- every fix re-derives from the
+committed canonical log or the merged source and corrects
+the committed surfaces (TRACK-U impl row, lib.rs END
+decls, impl doc, impl sidecar, impl-pin comments, the two
+sibling re-aim sites, and the guest-init C header
+comment). Zero `kernel/src`/`shared`/`vmm_smoke`/`init`
+bytes; the tools/ header-comment touch is comment text
+only. No corrective carrier re-run is owed: the committed
+canonical log stays the runtime evidence (byte-identical
+under the frozen pins).
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W22BP-REV-1 | CLOSED | `TRACK-U-NATIVE-USERLAND.md` impl row + lib.rs `r_w22_blk_persist` END decl + `tools/linux-guest/src/w22-blk-init.c` header now name the never-reached bound: committed truth `w22 b2 in=0 rsec=0 dsc=0 chains=0` (:132013, lone b2 line; zero boot-2 blkinit/persist markers), the door is `ioperm`+`outb(0x06, 0xCF9)` with `reboot(RB_AUTOBOOT)` commented out, and `persist=1` is proven host-side via the wb-dump channel. Re-derived live in `corr_rev1`. |
+| F-W22BP-REV-2 | CLOSED | `docs/tracku/W22_BLK_PERSIST.md`, `kernel/logs/solo-integration/w22-blk-persist.cmd.txt` (VERDICT+CENSUS), and both `r_w22_blk_persist.rs` comments now carry the committed counts -- x8 boot-1 `0.48` hits at :26294..29304 + `0.64` :24428 + `0.32` :24829 pre-commit, x10 post-commit; the storm is named boot-generic, the persisted-transports re-raise attribution stays plausible but loses its discriminator. Re-derived in `corr_rev2`. |
+| F-W22BP-REV-3 | CLOSED | the sidecar SCOPE block now names both authored diffs: the `reboot=t` CMDLINE append (BOOT_TRIPLE; both committed `Command line:` lines carry it, :17057/:95937) and `DOMAIN_STACK_BUDGET 8*4096 -> 16*4096` (the w9_halt_census depth assert tracked the stale 8-page provision). Re-derived in `corr_rev3`. |
+| F-W22BP-REV-4 | CLOSED | `Re-aim (w22-blk-persist)` markers land next to the `W19SB_SNAP_FRAMES = 8` needles in `r_w19_second_boot.rs` and `r_audit_merge21.rs` (the constant's value legitimately moved for this build's 3540-page member). Re-derived in `corr_rev4`. |
+| F-W22BP-REV-5 | CLOSED | the doc's census bullet names the errored boot-2 submission -- `w11 svc err` :91509 post-commit + teardown `serr=1` -- as "zero COMPLETED boot-2 blk chains" with the plausible persisted-transport-notify mechanism named. Re-derived in `corr_rev5`. |
+| F-W22BP-REV-6 | CLOSED | the sidecar CARRIER record's run-root line names `/tmp/w22r10` (the committed carrier `.cmd.txt` `command=` invocation). Re-derived in `corr_rev6`. |
+
+Defect pins: `defect_m_w22bp_rev1_tracku_b2_census`,
+`defect_m_w22bp_rev2_noirq_boot1_storm`,
+`defect_n_w22bp_rev3_scope_undocumented_diffs`,
+`defect_n_w22bp_rev4_sibling_reams_unmarked`,
+`defect_n_w22bp_rev5_b2_svcerr_elided`, and
+`defect_n_w22bp_rev6_sidecar_runroot_mismatch` assert the
+corrected states and flip green on this branch with zero
+edits to this file's findings and zero edits to
+`kernel/tests/r01a-host/src/r_rev_w22_blk_persist.rs`.

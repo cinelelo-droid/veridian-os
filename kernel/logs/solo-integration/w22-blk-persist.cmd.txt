@@ -16,12 +16,16 @@ VERDICT:   PARTIAL -- backing-side persistence proven e2e
            reset machinery -- after this lane's snap-frame fix
            (5->8, the 3540p member no longer truncates; w19's
            Wall-2 `retf` #GP gone) reached stage=console -- on
-           a `No irq handler for 0.48` storm (absent in boot 1;
-           persisted transports re-raise into an unarmed guest)
-           then `w4 ept repeat bound gpa=0x1000000c`.
+           a `No irq handler for 0.48` storm (x10 post-commit;
+           the same storm already fired x8 in boot 1
+           :26294..29304 + `0.64` :24428 + `0.32` :24829 --
+           boot-generic, not persistence-specific; the
+           persisted-transports re-raise attribution stays
+           plausible but loses its discriminator) then
+           `w4 ept repeat bound gpa=0x1000000c`.
 CARRIER:   tools/run-w3-linux-guest-r2.sh --linux-guest-carrier
            --cpu host --smp 1 --memory 768 --release
-           --run-root /tmp/w22-run
+           --run-root /tmp/w22r10
            --log kernel/logs/w22-blk-persist/
            carrier-release.host-smp1-m768.log
            (nested VMX KVM-Intel, /dev/kvm; payload:
@@ -50,6 +54,18 @@ SCOPE (instrumentation + census lane)
     so the self-relocating `lgdt` pseudo-descriptor page kept
     boot-1's patched base and the `retf` #GP at member+0x264
     recurred verbatim (w19's Wall 2 at this build's size).
+  * vmm_smoke/src/linux_leg.rs -- `reboot=t` CMDLINE append
+    (pins the guest reboot type to BOOT_TRIPLE on a platform
+    with no ACPI FADT -- the orderly chain's kbd/cf9 door
+    writes never landed; BOOT_TRIPLE's int3 terminates as a
+    SHUTDOWN exit, the proven w17r door; both committed
+    `Command line:` lines carry it -- :17057 boot-1,
+    :95937 boot-2).
+  * vmm_smoke/src/linux_leg.rs -- DOMAIN_STACK_BUDGET
+    8*4096 -> 16*4096 (the w9_halt_census depth assert's
+    literal tracked the stale 8-page provision and fired
+    under this lane's census growth; the bound now names
+    the actual 16-page grant).
   * init/src/loader.rs -- stage_span re-aim 3888..4003 (the
     proven init/src defect: the lane's ELF grew one PT_LOAD
     page -- measured demand 115 = 98 PT_LOAD + 16 stack +
@@ -72,7 +88,9 @@ CENSUS -- carrier-release.host-smp1-m768.log:
   w22 b1 out=2 wsec=9 flush=1 in=4 rsec=25 dsc=27 chains=7
   w19sb member snap=3540p / restored=3539p / ram wiped=61480p
   boot-2: stage=console (kernel re-ran; 2x Command line:) then
-  No irq handler for 0.48 (x10, zero in boot 1) +
+  No irq handler for 0.48 x10 post-commit (the same storm
+    fired x8 in boot 1 :26294..29304 + `0.64` :24428 +
+    `0.32` :24829 -- boot-generic, not persistence-specific) +
   w4 ept repeat bound gpa=0x1000000c at exits=22505
   w22 b2 in=0 rsec=0 dsc=0 chains=0
   w22 img delta_sectors=9 dumped=9 (wb sec=0x10..0x18;
@@ -111,3 +129,15 @@ SIBLING-PIN RE-AIMS this lane owns: W19SB_SNAP_FRAMES literal
 5->8 in r_w19_second_boot.rs + r_audit_merge21.rs (the
 constant's value legitimately moved; wiring needles kept).
 The lane's own pins: r_w22_blk_persist 5/5 GREEN post-commit.
+
+CORRECTED by corr-w22-blk-persist (the corrective lane closing
+rev-w22-blk-persist's six findings):
+  * F-W22BP-REV-2 -- VERDICT + CENSUS: the `0.48` storm's
+    falsified boot-1-absence claims replaced with the committed counts
+    (x8 boot-1 :26294..29304 + `0.64` :24428 + `0.32` :24829,
+    x10 post-commit; storm is boot-generic).
+  * F-W22BP-REV-3 -- SCOPE: the `reboot=t` CMDLINE append and
+    the DOMAIN_STACK_BUDGET 8*4096 -> 16*4096 diff now named.
+  * F-W22BP-REV-6 -- CARRIER: the run-root record corrected to
+    /tmp/w22r10 (the committed carrier .cmd.txt command); this
+    record previously misstated /tmp/w22-run.

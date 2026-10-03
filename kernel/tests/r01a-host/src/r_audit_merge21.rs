@@ -306,6 +306,10 @@ mod tests {
             "fn w19_gate_state(",
             "fn w19_deliver_verdict(",
             "fn w19_wedge_census(",
+            // Re-aim (w22-blk-persist): SNAP_FRAMES literal 5 -> 8 --
+            // the constant's value legitimately moved for this
+            // build's 3540-page member (marker landed by
+            // corr-w22-blk-persist closing F-W22BP-REV-4).
             "const W19SB_SNAP_FRAMES: u64 = 8;",
             "struct W15NetCensus",
             "fn w15_io_class(",
