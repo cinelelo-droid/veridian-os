@@ -171,12 +171,25 @@ GATES:
 #
 # Whole-suite FAILED-diff (base d4e33ac60 -> lane):
 #   BASE  d4e33ac60 (base worktree /tmp/am22/base-wt):
-#         <NNNN passed; NNN failed; 19 ignored -- see below>
-#   LANE  audit/merge-22 (pre-sidecar snapshot):
-#         <NNNN passed; NNN failed; 19 ignored -- see below>
-#   (paired comm -13/-23 sorted-name diff recorded verbatim
-#   below once both serial runs settle; the mass-red norm is
-#   integrator-owned -- the gate is the NAME diff, not totals)
+#         8882 passed; 501 failed; 19 ignored
+#   LANE  audit/merge-22 (committed lane tip):
+#         8889 passed; 501 failed; 19 ignored
+#   Sorted-name comm diff (+1 lane-only, -1 base-only):
+#   Lane-only FAILED lines (1):
+#       r_rev_w16_unsafe_docs::tests::bookkeeping
+#         -- lane-delta sibling-pin drift class: the pin
+#         asserts merge-base..HEAD carries zero docs/tracku
+#         bytes for ITS lane's head; any later lane's doc
+#         machinery (this lane's AUDIT_MERGE_22.md) trips it.
+#         Same class corr-w19-vm-reset-op / corr-w19-second-
+#         boot / corr-w19-rng-bind / corr-w20-net-traffic
+#         sidecars classified -- integrator-owned, not
+#         chased.
+#   Base-only FAILED lines closed by this lane (1):
+#       r_audit_merge12_w1::tests::defect_am12_1_dup_loader_arm
+#         -- its arm==live value guard re-greens on the
+#         n-AM22-4 re-aim (the arm is live-honest at 4_993
+#         again). Same re-green audit-21's re-aim produced.
 #
 # Live recounts bound by the pins:
 #   wc -l init/src/loader.rs == expected_count arm == 4_993
@@ -202,13 +215,13 @@ GATES:
 #   Re-aim (audit-merge-22) markers x4 in lib.rs.
 
 EXPECTED-RED (classified, not chased):
-#   * The serial suite's mass-red norm (~500 FAILED at base)
+#   * The serial suite's mass-red norm (501 FAILED at base)
 #     is integrator-owned expected drift -- the verdict gate
 #     is the sorted FAILED-name diff vs the base worktree,
-#     never totals alone. Lane-caused diffs expected: own
-#     census recounts bind live values; sibling frozen
-#     literals drift under the honest n-AM22-4 re-aim
-#     (same class as every prior census re-aim).
+#     never totals alone. Net diff: +1 lane-delta sibling-pin
+#     drift (r_rev_w16_unsafe_docs::bookkeeping, sanctioned
+#     docs/tracku scope-guard class), -1 re-greened by this
+#     lane's n-AM22-4 census-arm re-aim.
 #   * r_audit_merge21::merge_unions_verified stays red on its
 #     frozen row-census literal (697 vs pinned 686) -- sibling
 #     frozen literals are the sanctioned drift class; the lane
