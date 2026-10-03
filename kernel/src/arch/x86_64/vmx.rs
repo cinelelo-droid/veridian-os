@@ -47,7 +47,7 @@ fn restore_kernel_gs_base_after_launch() {
         unsafe { write_msr(IA32_KERNEL_GS_BASE, saved) };
     }
 }
-const IA32_EFER: u32 = 0xc000_0080;
+pub(crate) const IA32_EFER: u32 = 0xc000_0080;
 const IA32_STAR: u32 = 0xc000_0081;
 const IA32_LSTAR: u32 = 0xc000_0082;
 const IA32_CSTAR: u32 = 0xc000_0083;
@@ -111,6 +111,12 @@ const EFER_SCE: u64 = 1 << 0;
 const EFER_LME: u64 = 1 << 8;
 pub(crate) const EFER_LMA: u64 = 1 << 10;
 const EFER_NXE: u64 = 1 << 11;
+/// W21 (efer-door): the architecturally-writable EFER bits -- SCE,
+/// LME, LMA (read-only, so a write carrying it is tolerated and
+/// recomputed by `sreg_effective`, matching silicon's
+/// ignore-on-write), NXE. Every other operand bit is reserved and
+/// faults.
+const EFER_WRITE_MASK: u64 = EFER_SCE | EFER_LME | EFER_LMA | EFER_NXE;
 
 const FEATURE_CONTROL_LOCK: u64 = 1 << 0;
 const FEATURE_CONTROL_VMXON_OUTSIDE_SMX: u64 = 1 << 2;
@@ -2448,6 +2454,26 @@ pub(crate) fn emulate_cr4_write(value: u64) -> Result<(), VmxError> {
         vmwrite(VMCS_GUEST_CR4, (value | fixed0) & fixed1)?;
         vmwrite(VMCS_CTRL_CR4_READ_SHADOW, value)
     }
+}
+
+/// W21 (efer-door): legality of a guest `WRMSR` to EFER -- the check
+/// the exit fold runs before reporting the write to the leg. SDM: the
+/// instruction `#GP(0)`s when the operand sets a reserved bit, and
+/// when it changes `EFER.LME` while `CR0.PG` holds (both directions --
+/// setting LME under active paging is as illegal as the clear the w19
+/// trampoline composed). `EFER.LMA` is read-only: an operand carrying
+/// it is tolerated here and recomputed at apply time by
+/// `sreg_effective`. Caller contract: a current VMCS in the exit
+/// fold.
+pub(crate) fn efer_wrmsr_illegal(value: u64) -> Result<bool, VmxError> {
+    if value & !EFER_WRITE_MASK != 0 {
+        return Ok(true);
+    }
+    // SAFETY: callee contract -- executing in VMX operation with a current VMCS.
+    let cr0 = unsafe { vmread(VMCS_GUEST_CR0) }?;
+    // SAFETY: callee contract -- executing in VMX operation with a current VMCS.
+    let efer = unsafe { vmread(VMCS_GUEST_EFER) }?;
+    Ok(cr0 & CR0_PG != 0 && (efer ^ value) & EFER_LME != 0)
 }
 
 /// W7 (linux-guest-init): the VMCS read-shadow field paired with a

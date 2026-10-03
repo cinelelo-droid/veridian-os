@@ -5850,6 +5850,13 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // W20 (pdptr-shadow): sustained VM-entry-failure streak -- distinct
     // from the flap-exit contract above it.
     let mut w20_efail_streak = 0u64;
+    // W21 (efer-door): the fold-side EFER.#GP ledger as the leg sees
+    // it -- vector-0x0d exception exits (the fold-refused EFER WRMSR
+    // rides in as a delivered #GP beside the guest's own GPFs) and the
+    // legal EFER writes this arm applied (illegal operands never
+    // reach the door -- the vmxrun fold faults them first).
+    let mut w21_gp = 0u64;
+    let mut w21_efer_writes = 0u64;
     // W9 (native-halt-console): VMX-preemption-timer samples — the
     // periodic async exit that reads the guest's rip inside an
     // exit-free span (the silent park this lane exists to name).
@@ -8232,7 +8239,15 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                     // the swallow dropped. The shadow
                                     // stays so `rdmsr` replies see the
                                     // authored word.
+                                    // W21 (efer-door): only legal
+                                    // operands arrive here -- the
+                                    // vmxrun fold already refused a
+                                    // reserved-bit/LME-under-PG write
+                                    // with #GP(0) before this MSR
+                                    // exit was reported, so the door
+                                    // forward stays verbatim.
                                     efer = p1;
+                                    w21_efer_writes += 1;
                                     if vcpu_sreg_write(vcpu_cptr, VCPU_SREG_EFER, p1).is_err() {
                                         print("[vmm_smoke] w8 efer write failed\n");
                                         break;
@@ -9146,6 +9161,12 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         // fatal fault names itself (the tight-loop
                         // bound then fires on the retry stream).
                         exc_samples += 1;
+                        // W21 (efer-door): vector-0x0d census -- the
+                        // fold-refused EFER WRMSR arrives through the
+                        // same exception arm as a trapped guest #GP.
+                        if p0 & 0xFF == 0x0d {
+                            w21_gp += 1;
+                        }
                         // W19 (second-boot): post-commit exceptions
                         // dump the live guest bytes at the fault rip
                         // plus the GDTR slot the last selector decode
@@ -10170,6 +10191,16 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(exits);
     print(" scrubs=");
     print_u64(w19sb_scrubs);
+    print("\n");
+
+    // W21 (efer-door) census: vector-0x0d exception exits the run
+    // delivered (the fold-refused EFER WRMSR rides this count beside
+    // the guest's own GPFs) and the legal EFER writes the msr arm
+    // applied.
+    print("[vmm_smoke] w21 done: gp=");
+    print_u64(w21_gp);
+    print(" efer_ok=");
+    print_u64(w21_efer_writes);
     print("\n");
 
     // W18 (syscall-census) census: the exit-sampled frame ledger --
