@@ -11668,6 +11668,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w19_rng_bind", /* Re-aim (corr-w19-rng-bind): corr pin mod admitted sorted */
         "r_corr_w19_second_boot", /* Re-aim (corr-w19-second-boot): corr pin mod admitted sorted */
         "r_corr_w20_net_traffic", /* Re-aim (corr-w20-net-traffic): corr pin mod admitted sorted */
+        "r_corr_w20_pdptr_shadow", /* Re-aim (corr-w20-pdptr-shadow): corr pin mod admitted sorted */
         "r_corr_w20_shell_interact", /* Re-aim (corr-w20-shell-interact): corr pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
@@ -12573,6 +12574,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w19-rng-bind |", /* Re-aim (corr-w19-rng-bind): corr ledger row admitted sorted */
         "| corr-w19-second-boot |", /* Re-aim (corr-w19-second-boot): corr ledger row admitted sorted */
         "| corr-w20-net-traffic |", /* Re-aim (corr-w20-net-traffic): corr ledger row admitted sorted */
+        "| corr-w20-pdptr-shadow |", /* Re-aim (corr-w20-pdptr-shadow): corr ledger row admitted sorted */
         "| corr-w20-shell-interact |", /* Re-aim (corr-w20-shell-interact): corr ledger row admitted sorted */
         "| corr-w2-choreo-pool-headroom |", /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */ /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */
         "| corr-w2-i3b-kvm-intel |", /* Re-aim (corr-w2-i3b-kvm-intel): corr ledger row admitted sorted */
@@ -19206,3 +19208,26 @@ pub mod r_rev_w20_pdptr_shadow;
 // Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* Re-aim (corr-w20-shell-interact):
 pub mod r_corr_w20_shell_interact;
+
+// `r_corr_w20_pdptr_shadow` -- lane corr-w20-pdptr-shadow:
+// the corrective leg closing all three findings of
+// rev-w20-pdptr-shadow (REVIEW-W20-PDPTR-SHADOW.md, REVISE
+// 0c/0M/1m/2n). Doc-side corr on the pdptr-shadow lane's own
+// docs/census naming plus the one rl legend comment in
+// kernel/src/arch/x86_64/vmxrun.rs (comment text only). The
+// doc's miscounted per-boot PAE-entry claim is corrected to
+// one PAE-active entry per boot -- three census events over
+// the probe run's three boots (F-W20PS-REV-1); rl=2 is named
+// for both causes in code comment + doc -- a PDPT read miss
+// through the EPT or a vmwrite failure leaving a possible
+// partial write, self-healing next entry (F-W20PS-REV-2);
+// and the doc now states the w19 reset-door evidence chain
+// retires by design on this path -- fixed run reqs=0
+// commit=0 (F-W20PS-REV-3). Pin file
+// kernel/tests/r01a-host/src/r_corr_w20_pdptr_shadow.rs;
+// corr doc docs/tracku/CORR_W20_PDPTR_SHADOW.md; sidecar
+// kernel/logs/solo-integration/corr-w20-pdptr-shadow.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w20-pdptr-shadow):
+// this lane's END decl */
+pub mod r_corr_w20_pdptr_shadow;

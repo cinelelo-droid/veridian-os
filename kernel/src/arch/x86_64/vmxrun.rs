@@ -891,7 +891,11 @@ pub(crate) fn vcpu_run(
                 rd(vmx::VMCS_GUEST_PDPTR3),
             ];
             // rl: 0 = shadow already faithful, 1 = fields refreshed,
-            // 2 = a PDPT read missed through the EPT (write skipped).
+            // 2 = refresh not done: a PDPT read missed through the
+            // EPT (write skipped), or a vmwrite failure partway
+            // through the four-field write (an earlier field may
+            // already have been refreshed; the next entry retries
+            // -- sh != frv re-triggers).
             let mut rl = 0u64;
             if let [Some(f0), Some(f1), Some(f2), Some(f3)] = fr {
                 let frv = [f0, f1, f2, f3];
