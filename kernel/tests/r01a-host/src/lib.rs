@@ -12262,6 +12262,7 @@ pub fn successor_admits(label: &str) -> bool {
         /* Re-aim (merge-w1-vmx-exec-kvm): lane pin mod admitted sorted */
         "r_w20_shell_interact", /* Re-aim (w20-shell-interact): this lane's pin mod admitted sorted */
         "r_w21_blk_write", /* Re-aim (w21-blk-write): this lane's pin mod admitted sorted */
+        "r_w21_cf9_reset", /* Re-aim (w21-cf9-reset): this lane's pin mod admitted sorted */
         "r_w21_console_open",   /* Re-aim (w21-console-open): this lane's pin mod admitted sorted */
         "r_w22_blk_persist", /* Re-aim (w22-blk-persist): this lane's pin mod admitted sorted */
         "r_w22_second_boot_bound", /* Re-aim (w22-second-boot-bound): this lane's pin mod admitted sorted */
@@ -13117,6 +13118,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w20-shell-interact-rev |", /* Re-aim (rev-w20-shell-interact): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w21-blk-write |", /* Re-aim (w21-blk-write): this lane's ledger row admitted sorted */
         "| w21-blk-write-rev |", /* Re-aim (rev-w21-blk-write): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w21-cf9-reset |", /* Re-aim (w21-cf9-reset): this lane's ledger row admitted sorted */
         "| w21-console-open |",   /* Re-aim (w21-console-open): this lane's ledger row admitted sorted */
         "| w21-console-open-rev |", /* Re-aim (rev-w21-console-open): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w22-blk-persist |", /* Re-aim (w22-blk-persist): this lane's ledger row admitted sorted */
@@ -20261,3 +20263,30 @@ pub mod r_corr_w24_virtio_rng;
 // the successor_admits hatch. /* Re-aim (rev-w24-http-fetch):
 // this lane's END decl */
 pub mod r_rev_w24_http_fetch;
+
+// `r_w21_cf9_reset` -- lane w21-cf9-reset: e2e the two NATIVE
+// hardware reset doors the stock reboot path never reaches
+// (HW-reduced FADT + efi_reboot_required -> BOOT_EFI ->
+// BOOT_BIOS -> triple, so neither the i8042 CPU-reset pulse
+// nor the PCI 0xCF9 reset-control byte ever leaves the guest
+// on its own). The lane drives them honestly anyway: a
+// static guest probe (`tools/linux-guest/src/cf9rst.c`,
+// ioperm+inb/outb) rides the typed-script door per boot
+// generation via `W21_DOOR_SCRIPTS` -- gen0 writes the
+// canonical CF9 sequence (0x02 prep, 0x0e assert), gen1
+// writes the 0xfe kbd pulse; the leg's CF9 arm is re-aimed
+// to QEMU's `ich9_rst_cnt_write` semantics (bit2 = FULL_RST
+// assert, `v & 4`, the prep byte no longer latches) and a
+// pre-dispatch door-touch census (`w21d_*` + the bounded
+// `w21rst door` trace) names every trapped touch of
+// 0x60/0x64/0x92/0xcf9 latched or not, so the frontier is
+// observable either way. Both doors become w17r reset reqs
+// -> SYS_VM_RESET commits -> two further boot generations
+// to userspace (three boots total, `w17r gen=` ledger).
+// Pin file kernel/tests/r01a-host/src/r_w21_cf9_reset.rs;
+// lane doc docs/tracku/W21_CF9_RESET.md; sidecar
+// kernel/logs/solo-integration/w21-cf9-reset.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w21-cf9-reset):
+// this lane's END decl */
+pub mod r_w21_cf9_reset;

@@ -141,6 +141,12 @@ const W11_SNAP_VA: u64 = W11_GVA_BASE + 0x8_0000_0000;
 /// snapshot truncated and the self-relocating `lgdt`
 /// pseudo-descriptor page kept boot-1's patched base across the
 /// door -- the `retf` #GP at member+0x264 recurred verbatim.
+/// W21 (cf9-reset) re-derived the same wall independently: the
+/// buildroot member outgrew the 5-frame cap -- the decompressor's
+/// in-image GDT/pseudo-descriptor sits at member page ~3540, past
+/// the TRUNC boundary, so the committed snapshot never restored
+/// it and boot-2's `add [rax+2],rax` self-relocation
+/// double-applied (the same `retf` #GP at member+0x264).
 const W19SB_SNAP_FRAMES: u64 = 8;
 /// The flat window's guest-RAM span (ram_size on this profile) --
 /// the w19sb post-commit reads stay inside it, so they alias the
@@ -206,8 +212,16 @@ struct GpaRec {
 /// W9 census: the committed-GPA table the run loop fills while
 /// mapping guest RAM, so the halt arm can read the guest's own
 /// state (stack frame, IDT, page tables) at the silent park.
+/// W21 (cf9-reset): the map lives in BSS (`GPA_MAP` below) -- at
+/// 256 recs the struct is ~8 KiB, too heavy for the domain stack's
+/// deepest census chain.
 struct GpaMap {
-    recs: [GpaRec; 64],
+    // W21 (cf9-reset): 64 slots provably under-covers a 256 MiB
+    // guest -- the zero-window pushes alone batch ~128 recs, so
+    // top-of-RAM records (percpu image, late task stacks) silently
+    // dropped and every census read there short-stopped. 256 slots
+    // covers this image with room for the authored/pinned pages.
+    recs: [GpaRec; 256],
     len: usize,
     /// Pushes past `recs` capacity land here instead of vanishing
     /// silently -- reported on the `w4 gmem` census line so the next
@@ -233,15 +247,17 @@ struct GpaMap {
     mem_pages: u64,
 }
 
+static mut GPA_MAP: GpaMap = GpaMap::new();
+
 impl GpaMap {
-    fn new() -> Self {
+    const fn new() -> Self {
         GpaMap {
             recs: [GpaRec {
                 gpa: 0,
                 pages: 0,
                 cptr: 0,
                 cap_pages: 0,
-            }; 64],
+            }; 256],
             len: 0,
             dropped: 0,
             win_base: 0,
@@ -560,6 +576,391 @@ fn w17_halt_probe(gmap: &GpaMap, vcpu_cptr: u64, ioapic: &ioapic_guest::IoApic) 
     }
 }
 
+/// W21 (cf9-reset): the guest's own vector->irq dispatch read back
+/// verbatim -- `vector_irq[v]` holds the `irq_desc*` a delivered
+/// vector enters, the desc's `irq_common_data.msi_desc` names the
+/// irq number and the message data the guest itself composed. When
+/// two functions' tables carry the same message data, this is the
+/// arbiter: which irq the delivery actually dispatched to.
+/// Symbol VAs are link-time (nokaslr payload); member offsets from
+/// the same build's headers (msi_desc: irq@0, dev@8, msg@16,
+/// msg.data@24; irq_common_data.msi_desc@16).
+fn w21_vecirq_dump(gmap: &GpaMap, vcpu_cptr: u64) {
+    let cr3 = vcpu_sreg_read(vcpu_cptr, VCPU_SREG_CR3).unwrap_or(0);
+    const PERCPU_OFF: u64 = 0xffff_ffff_82b3_5c40;
+    // The percpu image and every kmalloc'd desc/msi chain member
+    // all live in the kernel direct map -- subtract the window base
+    // for the GPA and read the model's memory directly (the page
+    // walk is the fragile leg here, not the layout).
+    const DIRECT_MAP: u64 = 0xffff_8880_0000_0000;
+    // `__per_cpu_offset[cpu]` is the byte delta `per_cpu_ptr` adds
+    // to a percpu symbol's link VA (not a base pointer): runtime VA
+    // = sym + off (wrapping). This guest reads off=0xffff88808bc8c000,
+    // putting cpu0's image at direct-map VA 0xffff88800f414ae0.
+    let Some(off) = w9_read_lin_u64(gmap, cr3, PERCPU_OFF) else {
+        print("[vmm_smoke] w21 vecirq: percpu off unread\n");
+        return;
+    };
+    print("[vmm_smoke] w21 vecirq off=");
+    print_hex(off);
+    print(" win=");
+    print_hex(gmap.win_len);
+    print(" pa21=");
+    print_hex(
+        0xffff_ffff_8378_aae0u64
+            .wrapping_add(off)
+            .wrapping_add(0x21 * 8)
+            .wrapping_sub(DIRECT_MAP),
+    );
+    print(" rd21=");
+    print_hex(
+        gmap.read_u64(
+            0xffff_ffff_8378_aae0u64
+                .wrapping_add(off)
+                .wrapping_add(0x21 * 8)
+                .wrapping_sub(DIRECT_MAP),
+        )
+        .unwrap_or(u64::MAX),
+    );
+    print("\n");
+    let gpa_of = |va: u64| -> Option<u64> {
+        if va >= DIRECT_MAP {
+            Some(va - DIRECT_MAP)
+        } else {
+            w9_walk(gmap, cr3, va)
+        }
+    };
+    // W21: init_top_pgt (the kernel's master page table, symbol
+    // 0xffffffff82c30000 this build) -- the running task's cr3 does
+    // not carry the vmalloc window where ioremap lives, so pdev
+    // ->msix_base / desc->pci.mask_base VAs must be walked against
+    // the swapper root. Text mappings resolve under cr3; the GPA
+    // the walk yields is the pgt frame itself.
+    let pgt_gpa = w9_walk(gmap, cr3, 0xffff_ffff_82c3_0000).unwrap_or(0);
+    print("[vmm_smoke] w21 vecirq pgt=");
+    print_hex(pgt_gpa);
+    print("\n");
+    let map_of = |va: u64| -> u64 {
+        if va >= DIRECT_MAP && va < 0xffff_c900_0000_0000 {
+            va - DIRECT_MAP
+        } else if pgt_gpa != 0 {
+            w9_walk(gmap, pgt_gpa, va).unwrap_or(0)
+        } else {
+            0
+        }
+    };
+    // W21: distinct msi_desc.dev values (struct device* on each
+    // pdev) collected across the vector sweep for the resource
+    // scan at the tail.
+    let mut pdev_list = [0u64; 8];
+    let mut pdev_n = 0usize;
+    for v in 0x20u64..0x28 {
+        let va = 0xffff_ffff_8378_aae0u64
+            .wrapping_add(off)
+            .wrapping_add(v * 8);
+        let Some(desc) = gpa_of(va).and_then(|pa| gmap.read_u64(pa)) else {
+            continue;
+        };
+        let mut irq = u64::MAX;
+        let mut md = u64::MAX;
+        let mut act = u64::MAX;
+        let mut ks = u64::MAX;
+        let mut hirq = u64::MAX;
+        let mut hwirq = u64::MAX;
+        let mut st = u64::MAX;
+        let mut st2 = u64::MAX;
+        let mut kp = u64::MAX;
+        let mut ah = u64::MAX;
+        let mut did = u64::MAX;
+        let mut cb = u64::MAX;
+        let mut nx = u64::MAX;
+        let mut nm = u64::MAX;
+        let mut mpv = u64::MAX;
+        let mut nm2 = u64::MAX;
+        let mut nm3 = u64::MAX;
+        let mut nm4 = u64::MAX;
+        let mut mb = u64::MAX;
+        let mut mbg = u64::MAX;
+        let mut mi = u64::MAX;
+        let mut phw = u64::MAX;
+        if desc >= DIRECT_MAP {
+            // irq_desc (this build: irq_common_data is 40B -- NUMA
+            // node + effective_affinity -- so irq_data ends @96):
+            // msi_desc@16, kstat_irqs@96 (the static `irq_stats`
+            // percpu symbol; cpu0's count lives at ptr+off),
+            // handle_irq@104, action@112, status@120, core_state@124.
+            // ks>0 means the vector actually dispatched.
+            let mut msi_val = u64::MAX;
+            if let Some(msi) = gpa_of(desc + 16).and_then(|pa| gmap.read_u64(pa)) {
+                msi_val = msi;
+                if msi >= DIRECT_MAP {
+                    irq = gpa_of(msi)
+                        .and_then(|pa| gmap.read_u64(pa))
+                        .map(|x| x & 0xffff_ffff)
+                        .unwrap_or(u64::MAX);
+                    md = gpa_of(msi + 24)
+                        .and_then(|pa| gmap.read_u64(pa))
+                        .map(|x| x & 0xffff_ffff)
+                        .unwrap_or(u64::MAX);
+                }
+            }
+            let msi = msi_val;
+            if let Some(kptr) = gpa_of(desc + 96).and_then(|pa| gmap.read_u64(pa)) {
+                kp = kptr;
+                let kva = kptr.wrapping_add(off);
+                ks = gpa_of(kva)
+                    .and_then(|pa| gmap.read_u64(pa))
+                    .map(|x| x & 0xffff_ffff)
+                    .unwrap_or(u64::MAX);
+            }
+            if let Some(h) = gpa_of(desc + 104).and_then(|pa| gmap.read_u64(pa)) {
+                hirq = h;
+            }
+            // W21: irq_data.hwirq@desc+48 -- the vector the irq
+            // domain bound; md (msi msg.data) is what the driver
+            // wrote into the table. hw!=md names a crossed
+            // hwirq/msg pair verbatim.
+            if let Some(hw) = gpa_of(desc + 48).and_then(|pa| gmap.read_u64(pa)) {
+                hwirq = hw;
+            }
+            // W21: irq_data.parent@desc+80 -- the vector-domain
+            // irq_data; its hwirq (parent+8) is the APIC vector the
+            // compose actually wrote. Desc-side hwirq (entry idx)
+            // and parent hwirq (vector) diverging at compose time
+            // is what crossed data would look like in-table.
+            if let Some(pd) = gpa_of(desc + 80).and_then(|pa| gmap.read_u64(pa)) {
+                if pd >= DIRECT_MAP {
+                    phw = gpa_of(pd + 8)
+                        .and_then(|pa| gmap.read_u64(pa))
+                        .unwrap_or(u64::MAX);
+                }
+            }
+            // W21: msi_desc.msi_index@+80 (u16) -- the table slot
+            // pci_msix_desc_addr writes to.
+            if msi >= DIRECT_MAP {
+                if let Some(ix) = gpa_of(msi + 80).and_then(|pa| gmap.read_u64(pa)) {
+                    mi = ix & 0xffff;
+                }
+            }
+            if let Some(a) = gpa_of(desc + 112).and_then(|pa| gmap.read_u64(pa)) {
+                act = a;
+            }
+            if let Some(s) = gpa_of(desc + 120).and_then(|pa| gmap.read_u64(pa)) {
+                st = s & 0xffff_ffff;
+            }
+            if let Some(s2) = gpa_of(desc + 124).and_then(|pa| gmap.read_u64(pa)) {
+                st2 = s2 & 0xffff_ffff;
+            }
+            // W21: irqaction {handler@0, dev_id@8, next@24,
+            // name@72} -- dev_id is the virtqueue* for per-vq
+            // actions; name is the request_irq devname
+            // ("virtioN-{req.X,config}") which names the action's
+            // true owner. cb/nx read below name which device an
+            // action chain belongs to.
+            if act >= DIRECT_MAP && msi >= DIRECT_MAP {
+                ah = gpa_of(act)
+                    .and_then(|pa| gmap.read_u64(pa))
+                    .unwrap_or(u64::MAX);
+                let vq = gpa_of(act + 8)
+                    .and_then(|pa| gmap.read_u64(pa))
+                    .unwrap_or(u64::MAX);
+                did = vq;
+                if vq >= DIRECT_MAP {
+                    cb = gpa_of(vq + 16)
+                        .and_then(|pa| gmap.read_u64(pa))
+                        .unwrap_or(u64::MAX);
+                }
+                nx = gpa_of(act + 24)
+                    .and_then(|pa| gmap.read_u64(pa))
+                    .unwrap_or(u64::MAX);
+                let nmp = gpa_of(act + 72)
+                    .and_then(|pa| gmap.read_u64(pa))
+                    .unwrap_or(u64::MAX);
+                if nmp >= DIRECT_MAP {
+                    nm = gpa_of(nmp)
+                        .and_then(|pa| gmap.read_u64(pa))
+                        .unwrap_or(u64::MAX);
+                }
+                // W21: msi_desc.dev@+8 names the owning pci_dev
+                // (kobject.name@dev+0 -> "0000:00:0X.0") -- which
+                // device a desc belongs to, against the action's.
+                // pci.mask_base sits in the desc's trailing union
+                // (~+96..+136 depending on config) -- scan for the
+                // vmalloc-window ioremap VA and walk it to a GPA.
+                for i in (96..140u64).step_by(8) {
+                    let q = gpa_of(msi + i)
+                        .and_then(|pa| gmap.read_u64(pa))
+                        .unwrap_or(0);
+                    if (0xffff_c900_0000_0000..0xffff_d800_0000_0000).contains(&q) {
+                        mb = q;
+                        mbg = map_of(q);
+                    }
+                }
+                let mdv = gpa_of(msi + 8)
+                    .and_then(|pa| gmap.read_u64(pa))
+                    .unwrap_or(u64::MAX);
+                mpv = mdv;
+                if mdv >= DIRECT_MAP
+                    && pdev_n < pdev_list.len()
+                    && !pdev_list[..pdev_n].contains(&mdv)
+                {
+                    pdev_list[pdev_n] = mdv;
+                    pdev_n += 1;
+                }
+                if mdv >= DIRECT_MAP {
+                    let nmp2 = gpa_of(mdv)
+                        .and_then(|pa| gmap.read_u64(pa))
+                        .unwrap_or(u64::MAX);
+                    if nmp2 >= DIRECT_MAP {
+                        nm2 = gpa_of(nmp2)
+                            .and_then(|pa| gmap.read_u64(pa))
+                            .unwrap_or(u64::MAX);
+                    }
+                    let nmp3 = gpa_of(mdv + 8)
+                        .and_then(|pa| gmap.read_u64(pa))
+                        .unwrap_or(u64::MAX);
+                    if nmp3 >= DIRECT_MAP {
+                        nm3 = gpa_of(nmp3)
+                            .and_then(|pa| gmap.read_u64(pa))
+                            .unwrap_or(u64::MAX);
+                    }
+                    // Name tail: "0000:00:0X.0" -- the slot byte
+                    // says blk (00:03.0) vs rng (00:04.0).
+                    let nmp4 = nmp2.wrapping_add(8);
+                    if nmp4 >= DIRECT_MAP {
+                        nm4 = gpa_of(nmp4)
+                            .and_then(|pa| gmap.read_u64(pa))
+                            .unwrap_or(u64::MAX);
+                    }
+                }
+            }
+        }
+        print("[vmm_smoke] w21 vecirq v=");
+        print_hex(v);
+        print(" desc=");
+        print_hex(desc);
+        print(" irq=");
+        print_u64(irq);
+        print(" md=");
+        print_hex(md);
+        print(" act=");
+        print_hex(act);
+        print(" ks=");
+        print_u64(ks);
+        print(" kp=");
+        print_hex(kp);
+        print(" h=");
+        print_hex(hirq);
+        print(" hw=");
+        print_hex(hwirq);
+        print(" st=");
+        print_hex(st);
+        print(" st2=");
+        print_hex(st2);
+        print(" ah=");
+        print_hex(ah);
+        print(" did=");
+        print_hex(did);
+        print(" cb=");
+        print_hex(cb);
+        print(" nx=");
+        print_hex(nx);
+        print(" nm=");
+        print_hex(nm);
+        print(" mpv=");
+        print_hex(mpv);
+        print(" nm2=");
+        print_hex(nm2);
+        print(" nm3=");
+        print_hex(nm3);
+        print(" nm4=");
+        print_hex(nm4);
+        print(" mb=");
+        print_hex(mb);
+        print(" mbg=");
+        print_hex(mbg);
+        print(" mi=");
+        print_u64(mi);
+        print(" phw=");
+        print_hex(phw);
+        print("\n");
+    }
+    // W21: the RNG table itself (BAR3 pinned at +0x2000) --
+    // entry0/entry1 data as committed. If blk's writes crossed
+    // into rng's page, entry1 reads blk's 0x22; if rng's writes
+    // went to blk's page, rng's table keeps the unmasked 0xef.
+    let rt0 = gmap.read_u64(0x1000_2008).unwrap_or(u64::MAX);
+    let rt1 = gmap.read_u64(0x1000_2018).unwrap_or(u64::MAX);
+    print("[vmm_smoke] w21 rngtbl e0=");
+    print_hex(rt0 & 0xffff_ffff);
+    print(" e1=");
+    print_hex(rt1 & 0xffff_ffff);
+    print("\n");
+    // W21: the full table fingerprint at every BAR-page candidate
+    // -- {addr_lo, addr_hi, data, ctrl} per entry. Which page (if
+    // any) carries a real MSI table names the page the guest's
+    // writes actually reached; the blk page's entries alone leave
+    // the writer's identity ambiguous.
+    for pg in 0..4u64 {
+        let base = 0x1000_0000 + pg * 0x1000;
+        print("[vmm_smoke] w21 tbl pg");
+        print_u64(pg);
+        for e in 0..2u64 {
+            let d = gmap.read_u64(base + e * 16 + 8).unwrap_or(0);
+            print(" e");
+            print_u64(e);
+            print("d=");
+            print_hex(d & 0xffff_ffff);
+        }
+        print("\n");
+    }
+    // W21: scan each observed pdev->dev for the BAR3-window
+    // starts (0x1000_0000..0x1000_3000) -- resource[] follows
+    // `dev` in pci_dev, so a start value here is the device's
+    // own resource record verbatim.
+    for (di, dvp) in pdev_list[..pdev_n].iter().enumerate() {
+        let dv = *dvp;
+        if dv < DIRECT_MAP {
+            continue;
+        }
+        for i in 0..128u64 {
+            let q = gpa_of(dv + i * 8)
+                .and_then(|pa| gmap.read_u64(pa))
+                .unwrap_or(0);
+            if (0x1000_0000..=0x1000_4000).contains(&q) {
+                print("[vmm_smoke] w21 pdevres d");
+                print_u64(di as u64);
+                print(" o");
+                print_u64(i);
+                print("=");
+                print_hex(q);
+                print("\n");
+            }
+        }
+        // W21: find pdev->msix_base the same way -- an ioremap'd
+        // VA lives in the vmalloc window (0xffffc900..0xffffd800)
+        // well past resource[]. Walk each hit to its GPA: the page
+        // the device's pci_write_msg_msix actually scribbles.
+        for i in 96..512u64 {
+            let q = gpa_of(dv + i * 8)
+                .and_then(|pa| gmap.read_u64(pa))
+                .unwrap_or(0);
+            if (0xffff_c900_0000_0000..0xffff_d800_0000_0000).contains(&q) {
+                let g = map_of(q);
+                print("[vmm_smoke] w21 msixva d");
+                print_u64(di as u64);
+                print(" o");
+                print_u64(i);
+                print("=");
+                print_hex(q);
+                print(" gpa=");
+                print_hex(g);
+                print("\n");
+            }
+        }
+    }
+}
+
 // -- W15 (halt-wake): the parked service leg ----------------------
 //
 // A HLTed vCPU makes no exits, so the per-exit service quantum
@@ -712,6 +1113,18 @@ struct W15Park<'a> {
     w20_script: &'a [u8],
     w20_script_off: &'a mut usize,
     w20_scq: &'a mut u64,
+    /// W21 (cf9-reset): the door-probe feed cursor -- the same
+    /// parked-queue leg, staged ahead of the w17 reboot driver; the
+    /// script slice is bound at park construction to the current
+    /// generation's door phase.
+    w21_script: &'a [u8],
+    w21_script_off: &'a mut usize,
+    /// W21 (cf9-reset): the running generation's userspace latch --
+    /// the staged feeds hold all bytes until ring-3 evidence so a
+    /// fresh boot's serial probe can't eat the irq4 raises a fed
+    /// byte produces (the "No irq handler" storm burns the tight-loop
+    /// bound budget while the driver is still initing).
+    first_user_rip: &'a u64,
     pit_edges: &'a mut u64,
     rtc_fires: &'a mut u64,
     irq_asserts: &'a mut u64,
@@ -834,6 +1247,7 @@ fn w15_park_service(p: &mut W15Park<'_>) {
     if *p.w13_script_off < p.script.len()
         && p.uart_rx.rdai_armed()
         && p.uart_rx.rx_claimed()
+        && *p.first_user_rip != u64::MAX
         && p.uart_rx.wire_pending() == 0
         && p.uart_rx.lsr() & uart16550::LSR_DR == 0
     {
@@ -898,11 +1312,28 @@ fn w15_park_service(p: &mut W15Park<'_>) {
         *p.w20_script_off += n;
         *p.w20_scq += n as u64;
     }
+    // W21 (cf9-reset): the native-door probe feed -- the same
+    // paced arm gate, staged behind the w20 bytes and ahead of the
+    // reboot driver's so the generation's door write lands first.
+    if *p.w21_script_off < p.w21_script.len()
+        && *p.w20_script_off == p.w20_script.len()
+        && p.uart_rx.rdai_armed()
+        && p.uart_rx.rx_claimed()
+        && p.uart_rx.wire_pending() == 0
+        && p.uart_rx.lsr() & uart16550::LSR_DR == 0
+    {
+        let n = p
+            .uart_rx
+            .queue_staged(&p.w21_script[*p.w21_script_off..*p.w21_script_off + 1]);
+        *p.w21_script_off += n;
+    }
     // W17: the reboot-driver feed, last in FIFO order -- gated on
     // the w20 script being fully staged so the reset request can
-    // never interleave into the shell probe's bytes.
+    // never interleave into the shell probe's bytes; W21
+    // (cf9-reset): the door-probe script rides the same guard.
     if *p.w17_script_off < p.w17_script.len()
         && *p.w20_script_off == p.w20_script.len()
+        && *p.w21_script_off == p.w21_script.len()
         && p.uart_rx.rdai_armed()
         && p.uart_rx.rx_claimed()
         && p.uart_rx.wire_pending() == 0
@@ -3740,6 +4171,7 @@ fn w12_cfg_write(
     written: &mut bool,
     probe: &mut bool,
     bar3_gpa: &mut u64,
+    pin_slot: &mut u64,
     log: &mut u64,
     win_len: &mut u64,
     gmap: &mut GpaMap,
@@ -3781,17 +4213,45 @@ fn w12_cfg_write(
         // table is written before the doorbell rings).
         let guest_gpa = u64::from(*shadow) & !0xFFF;
         if *bar3_gpa != guest_gpa {
-            if cur.frame(*slot)
-                && vspace_map_frame(*slot, W11_GVA_BASE + pin_gpa, FRAME_MAP_WRITE) == 0
+            // A moved base leaves a stale gmem route that hijacks the
+            // new owner's writes into this pin frame (a later device's
+            // commit at this GPA would write its table into a
+            // sibling's page). Drop it before arming the new one.
+            if *bar3_gpa != 0 {
+                let _ = gmem_unmap(gmem, *bar3_gpa);
+            }
+            // W21 (cf9-reset): the pin frame and its flat-window VA
+            // are model-side state that persist across a platform
+            // reset like the transport itself -- a later generation's
+            // commit only re-arms the guest-gpa bridge onto the
+            // recorded pin slot (re-mapping the VA fails on the
+            // existing binding, which is what broke every gen-2
+            // commit).
+            let armed = *pin_slot != 0;
+            if (armed
                 && gmem_map(
                     gmem,
-                    *slot,
+                    *pin_slot,
                     guest_gpa,
                     GMAP_PERM_READ | GMAP_PERM_WRITE,
                 )
-                .is_ok()
+                .is_ok())
+                || (!armed
+                    && cur.frame(*slot)
+                    && vspace_map_frame(*slot, W11_GVA_BASE + pin_gpa, FRAME_MAP_WRITE)
+                        == 0
+                    && gmem_map(
+                        gmem,
+                        *slot,
+                        guest_gpa,
+                        GMAP_PERM_READ | GMAP_PERM_WRITE,
+                    )
+                    .is_ok())
             {
-                *slot += 1;
+                if !armed {
+                    *pin_slot = *slot;
+                    *slot += 1;
+                }
                 *bar3_gpa = guest_gpa;
                 // The flat window is shared across devices — a
                 // later commit at a lower pin must not shrink it
@@ -3851,6 +4311,7 @@ fn w11_cfg_write(
     written: &mut bool,
     probe: &mut bool,
     bar3_gpa: &mut u64,
+    pin_slot: &mut u64,
     log: &mut u64,
     win_len: &mut u64,
     gmap: &mut GpaMap,
@@ -3869,6 +4330,7 @@ fn w11_cfg_write(
         written,
         probe,
         bar3_gpa,
+        pin_slot,
         log,
         win_len,
         gmap,
@@ -4103,6 +4565,7 @@ struct W14Msix {
     masked: u64,
     unmapped: u64,
     disabled: u64,
+    tr_tbl: u64,
     msi_lat: u64,
     msi_na: u64,
     msi_rm: u64,
@@ -4259,6 +4722,21 @@ fn w14_poll<const NQ: usize>(
         for (i, s) in sample.iter().enumerate() {
             if *s != c.shadow[i] {
                 c.tbl_wr += 1;
+                // W21 (cf9-reset): a table-entry data transition
+                // names the vector the guest itself programmed --
+                // the deciding evidence when two functions present
+                // the same message data downstream (was the guest's
+                // own write aliased, or did a model door carry the
+                // wrong payload). Table GPA tags the function; the
+                // data dword sits at entry*16+8 = i*4 with i%4==2.
+                if i < 16 && i % 4 == 2 && *s != 0 && c.tr_tbl < 12 {
+                    c.tr_tbl += 1;
+                    print("[vmm_smoke] w14 tbl gpa=");
+                    print_hex(tp.msix_table_gpa() + (i * 4) as u64);
+                    print(" data=");
+                    print_hex(u64::from(*s));
+                    print("\n");
+                }
             }
         }
     }
@@ -4563,6 +5041,69 @@ fn w11_service(
                     Some(c) => c,
                     None => {
                         cen.empty += 1;
+                        // W21 (cf9-reset): on a long empty stretch the
+                        // engine's live ring view answers the frontier
+                        // question verbatim -- did the driver publish
+                        // (avail.idx ahead) while the model sees empty,
+                        // or did the bio never reach the ring.
+                        if cen.empty % 4096 == 0
+                            && let Some(e) = dev.transport().queue_engine(blk::Q_REQ)
+                        {
+                            let ai = e.avail_idx(&mem).unwrap_or(u16::MAX);
+                            let ue = e.used_event(&mem).unwrap_or(u16::MAX);
+                            let af = e.avail_flags(&mem).unwrap_or(u16::MAX);
+                            let qvec = dev
+                                .transport()
+                                .queue(blk::Q_REQ)
+                                .map(|q| q.msix_vector())
+                                .unwrap_or(u16::MAX);
+                            let (ma, md, mctl) = dev
+                                .transport()
+                                .msix_table_entry(&mem, qvec)
+                                .unwrap_or((0, 0, 0));
+                            print("[vmm_smoke] w21 blk ring ai=");
+                            print_u64(u64::from(ai));
+                            print(" last=");
+                            print_u64(u64::from(e.last_avail()));
+                            print(" used=");
+                            print_u64(u64::from(e.used_published()));
+                            print(" uev=");
+                            print_u64(u64::from(ue));
+                            print(" af=");
+                            print_hex(u64::from(af));
+                            print(" eold=");
+                            print_u64(u64::from(e.used_at_last_irq_eval()));
+                            print(" qv=");
+                            print_hex(u64::from(qvec));
+                            print(" md=");
+                            print_hex(u64::from(md));
+                            print(" mc=");
+                            print_hex(u64::from(mctl));
+                            print(" ma=");
+                            print_hex(ma);
+                            print(" ab=");
+                            print_hex(e.layout().avail());
+                            let ub = e.layout().used();
+                            print(" ub=");
+                            print_hex(ub);
+                            // W21: the used.idx the GUEST would read --
+                            // disambiguates "model published" vs
+                            // "guest-visible" when the ISR reports
+                            // no work.
+                            let um = e.used_idx(&mem).unwrap_or(u16::MAX);
+                            print(" um=");
+                            print_u64(u64::from(um));
+                            // W21: the published entry itself --
+                            // {id, len} the guest's ISR would
+                            // consume.
+                            let (uf, ul) =
+                                e.used_ring(&mem, 0).unwrap_or((u32::MAX, u32::MAX));
+                            print(" uf=");
+                            print_hex(u64::from(uf));
+                            print(" ul=");
+                            print_hex(u64::from(ul));
+                            print("\n");
+                        }
                         return;
                     }
                 };
@@ -7092,7 +7633,11 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let perms_rw = GMAP_PERM_READ | GMAP_PERM_WRITE;
     let perms_rwx = perms_rw | GMAP_PERM_EXEC;
     let (runs, nruns) = con::zero_runs(&plan);
-    let mut gmap = GpaMap::new();
+    // W21 (cf9-reset): the map itself parks in BSS -- at 256 recs it
+    // is 8 KiB, and stacked on the domain's deepest census chain it
+    // pushed `w9_halt_census`'s live depth past the 32 KiB provision
+    // (the lane hit the named bound on the first gen-1 halt).
+    let mut gmap = unsafe { &mut *core::ptr::addr_of_mut!(GPA_MAP) };
     // The authored pages claim `recs` FIRST: the zero legs push
     // one record per ~4096-page window commit, and for a 768 MiB
     // guest that count alone overflows the table's 64-slot budget --
@@ -7694,6 +8239,10 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w11_bar3_written = false;
     let mut w11_bar3_probe = false;
     let mut w11_bar3_gpa = 0u64; // guest-visible committed base (0 = unarmed)
+    // W21 (cf9-reset): the cnode slot of the pin frame backing this
+    // BAR3 -- model-side state that survives a platform reset like the
+    // transport itself; 0 = the pin page is not armed yet.
+    let mut w11_bar3_pin_slot = 0u64;
     let mut w11_bar3_log = 0u64;
     // Notify-BAR leg state: the doorbell page is gmem-mapped lazily on
     // first NPF (an unmapped doorbell write cannot retire — EPT exits
@@ -7761,6 +8310,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w12_bar3_written = false;
     let mut w12_bar3_probe = false;
     let mut w12_bar3_gpa = 0u64;
+    let mut w12_bar3_pin_slot = 0u64;
     let mut w12_bar3_log = 0u64;
     // Notify-BAR leg state (two doorbell pages — rxq + txq, each at
     // its own NOTIFY_MULTIPLIER stride; mapped page-by-page).
@@ -7840,6 +8390,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w13_bar3_written = false;
     let mut w13_bar3_probe = false;
     let mut w13_bar3_gpa = 0u64;
+    let mut w13_bar3_pin_slot = 0u64;
     let mut w13_bar3_log = 0u64;
     // Notify-BAR leg state: one doorbell page (the single requestq),
     // gmem-mapped lazily on first NPF -- blk's single-cursor scheme.
@@ -8046,6 +8597,11 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // resumes out of the park, the polls the parked leg debited,
     // and the wake-line print budget (same shape as w10_inject_log).
     let mut w15_halt_entries = 0u64;
+    // Re-aim (w21-cf9-reset): the first-halt park dump is a
+    // per-generation probe -- re-armed on every reset commit so a
+    // second boot's sleep site prints the same way the first's did
+    // (the ended boot's `== 1` latch would otherwise swallow it).
+    let mut w15_halt_probe_pending = true;
     let mut w15_wake_deliveries = 0u64;
     let mut w15_resumed_exits = 0u64;
     let mut w15_park_polls = 0u64;
@@ -8378,6 +8934,11 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w17r_cf9 = 0u64;
     let mut w17r_triple = 0u64;
     let mut w17r_commit = 0u64;
+    // Re-aim (w21-cf9-reset): exits at the last reset commit -- the
+    // per-generation probe uses it to fire its dump near the END of
+    // a stalled second boot (past a fixed post-commit distance), not
+    // at the fresh boot's first idle halt.
+    let mut w17r_gen_exits = 0u64;
     let mut w17r_defer = 0u64;
     let mut w17r_refused = 0u64;
     let mut w19_last_gen = 0u64;
@@ -8440,6 +9001,35 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // driver's startup names the polling-port bound.
     let mut w21_rte4_masked_prev = true;
     let mut w21_rte4_unmasks = 0u64;
+    // W21 (cf9-reset): the native-door probe scripts, one per boot
+    // generation -- phase 0 stages the CF9 canonical-sequence probe
+    // (inb the latch, outb byte|0x02 SYS_RST, outb byte|0x0E
+    // FULL_RST), phase 1 the 8042 pulse probe (outb 0xFE to 0x64),
+    // phase 2 nothing so the pinned w17 driver exercises the
+    // guest's own reboot path unmodified while the touch census
+    // names which of the three doors it actually walks. The cursor
+    // re-stages at every commit like the w17 driver's, so each boot
+    // types exactly its own door write.
+    const W21_DOOR_SCRIPTS: [&[u8]; 3] = [b"cf9rst cf9\n", b"cf9rst kbd\n", b""];
+    let mut w21_phase = 0usize;
+    let mut w21_script_off = 0usize;
+    // W21 (cf9-reset): the reset-door touch census -- every trapped
+    // touch of the chipset reset doors, counted before the dispatch
+    // arms so a byte the arm shape drops (a non-pulse 0x64 command,
+    // the 0xCF9 prep byte that only latches, a port-0x92 fast-reset
+    // write) still names the door the guest's reboot chain actually
+    // walks. `d60` is the 8042 data port, `krd`/`kwr` the
+    // command/status port by direction, `f92` the fast-reset port
+    // this model does not answer, `crd`/`cwr` the LPC reset-control
+    // register by direction (the canonical sequence reads 0xCF9
+    // back before it writes).
+    let mut w21d_d60 = 0u64;
+    let mut w21d_krd = 0u64;
+    let mut w21d_kwr = 0u64;
+    let mut w21d_f92 = 0u64;
+    let mut w21d_crd = 0u64;
+    let mut w21d_cwr = 0u64;
+    let mut w21d_log = 0u64;
 
     // W15 (exception-delivery): arm the kick watchdog BEFORE the run
     // loop so a no-exit guest spin still surfaces samples. Failure is
@@ -8671,8 +9261,46 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         gs_base = 0;
                         // PCI program state clears like silicon: BAR
                         // shadows re-arm empty and the doorbell trackers
-                        // forget the old GPAs (the stale gmem mappings stay
-                        // mapped -- a dead doorbell page is harmless).
+                        // forget the old GPAs. The stale gmem routes do
+                        // NOT stay mapped -- a fresh generation assigns
+                        // BARs wherever its allocator puts them, and a
+                        // gen-2 BAR3/notify commit landing on a gen-1
+                        // route writes into a sibling device's pin frame
+                        // (observed: rng's gen-2 BAR3 at a stale blk
+                        // BAR3 GPA routed rng's MSI-X table writes into
+                        // blk's pin page; blk's completions then
+                        // injected rng's vectors and the boot read
+                        // parked on IRQ_NONE). Unmap each tracked route
+                        // before the trackers forget it; the pin frames
+                        // and their flat-window VAs stay -- they are
+                        // the model's own state.
+                        let mut stale_unmap = 0u64;
+                        for g in [
+                            w11_bar3_gpa,
+                            w12_bar3_gpa,
+                            w13_bar3_gpa,
+                            w11_notify_gpa,
+                            w13_notify_gpa,
+                        ] {
+                            if g != 0 && gmem_unmap(gmem_cptr, g).is_ok() {
+                                stale_unmap += 1;
+                            }
+                        }
+                        if w12_notify_base != 0 {
+                            let mut bits = w12_notify_map;
+                            while bits != 0 {
+                                let i = u64::from(bits.trailing_zeros());
+                                if gmem_unmap(gmem_cptr, w12_notify_base + (i << 12))
+                                    .is_ok()
+                                {
+                                    stale_unmap += 1;
+                                }
+                                bits &= bits - 1;
+                            }
+                        }
+                        print("[vmm_smoke] w17r stale unmap n=");
+                        print_u64(stale_unmap);
+                        print("\n");
                         w11_bar3_shadow = 0;
                         w11_bar3_written = false;
                         w11_bar3_probe = false;
@@ -8703,6 +9331,15 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         w15_kernel_seen = false;
                         w15_prev_kernel = false;
                         w15_kernel_hi = false;
+                        // Re-aim (w21-cf9-reset): the post-userspace bound
+                        // belongs to a generation that HAS reached
+                        // userspace -- boot-1's stale latch counted the
+                        // fresh boot's kernel-init churn (PCI probes, CPUID
+                        // storms) toward the 8192-exit streak and killed
+                        // gen-2 mid-init. Disarm until the new generation
+                        // latches its own userspace rip. (The assignment
+                        // set is the w23 lane's superset below -- same
+                        // four latches plus the exception forensics.)
                         loop_rip = u64::MAX;
                         loop_class = u64::MAX;
                         loop_streak = 0;
@@ -8713,6 +9350,18 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         extint_ring_len = 0;
                         w16_tick_credit = 0;
                         w17_warn_exits = 0;
+                        w15_halt_probe_pending = true;
+                        w17r_gen_exits = exits;
+                        // W21 (cf9-reset): the delivery log's print
+                        // budget re-arms per generation too -- a
+                        // stalled second boot's deliveries are the
+                        // evidence, not the ended boot's. Same for
+                        // the held-ipi and held-decision budgets.
+                        w10_inject_log = 0;
+                        w17_ipi_gate = 0;
+                        w14_blk.tr_irq = 0;
+                        w14_net.tr_irq = 0;
+                        w14_rng.tr_irq = 0;
                         w17r_starve_rip = u64::MAX;
                         w17r_starve_n = 0;
                         // W23 (post-userspace-bound): the frontier
@@ -8757,6 +9406,12 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         // each boot's /bin/sh gets its own round-trip
                         // before the reboot bytes land.
                         w20_script_off = 0;
+                        // W21 (cf9-reset): advance the door phase and
+                        // restage the door cursor -- each boot types
+                        // its own door write (cf9 -> kbd -> none).
+                        w21_phase =
+                            (w21_phase + 1).min(W21_DOOR_SCRIPTS.len() - 1);
+                        w21_script_off = 0;
                         if !author_vcpu_entry(vcpu_cptr) {
                             print("[vmm_smoke] w17r re-author failed\n");
                             break;
@@ -9288,6 +9943,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                 if w13_script_off < W13_SCRIPT.len()
                     && uart_rx.rdai_armed()
                     && uart_rx.rx_claimed()
+                    && w15_first_user_rip != u64::MAX
                     && uart_rx.wire_pending() == 0
                     && uart_rx.lsr() & uart16550::LSR_DR == 0
                 {
@@ -9343,12 +9999,35 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                     w20_script_off += n;
                     w20_scq += n as u64;
                 }
+                // W21 (cf9-reset): the native-door probe feed --
+                // the same paced arm gate, staged behind the w20
+                // bytes in FIFO order and ahead of the reboot
+                // driver's so the door write lands before
+                // `reboot -f` in each boot. The slice is the
+                // current generation's script.
+                let w21_script =
+                    W21_DOOR_SCRIPTS[w21_phase.min(W21_DOOR_SCRIPTS.len() - 1)];
+                if w21_script_off < w21_script.len()
+                    && w20_script_off == W20_SCRIPT.len()
+                    && uart_rx.rdai_armed()
+                    && uart_rx.rx_claimed()
+                    && uart_rx.wire_pending() == 0
+                    && uart_rx.lsr() & uart16550::LSR_DR == 0
+                {
+                    let n = uart_rx
+                        .queue_staged(&w21_script[w21_script_off..w21_script_off + 1]);
+                    w21_script_off += n;
+                }
                 // W17 (clean-reboot): the reboot-driver feed, last
                 // in FIFO order -- gated on the w20 script being
                 // fully staged so the reset request can never
-                // interleave into the shell probe's bytes.
+                // interleave into the shell probe's bytes. W21
+                // (cf9-reset): the same guard now also waits on the
+                // door-probe script so the generation's door write
+                // precedes the guest's own reboot path.
                 if w17r_script_off < W17_SCRIPT.len()
                     && w20_script_off == W20_SCRIPT.len()
+                    && w21_script_off == w21_script.len()
                     && uart_rx.rdai_armed()
                     && uart_rx.rx_claimed()
                     && uart_rx.wire_pending() == 0
@@ -9676,7 +10355,15 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             // vector on the next pass.
                             w16_deferred += 1;
                         }
-                        if w10_inject_log < 16 || !ok {
+                        // W21 (cf9-reset): non-timer deliveries print
+                        // unconditionally -- device vectors are rare
+                        // enough that they need no budget, and a
+                        // stalled generation's lost completion is the
+                        // evidence this log exists to catch.
+                        if (w10_inject_log < 16 && vector == 0xec)
+                            || vector != 0xec
+                            || !ok
+                        {
                             w10_inject_log += 1;
                             print("[vmm_smoke] w10 inject vec=");
                             print_hex(u64::from(vector));
@@ -9898,6 +10585,42 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         {
                             w21_comx_log += 1;
                             print("[vmm_smoke] w21 comx p=");
+                            print_hex(u64::from(port));
+                            print(if con::io_is_write(p0) {
+                                " wr v="
+                            } else {
+                                " rd"
+                            });
+                            if con::io_is_write(p0) {
+                                print_hex(p1 & 0xff);
+                            }
+                            print(" @exit=");
+                            print_u64(exits);
+                            print("\n");
+                        }
+                        // W21 (cf9-reset): the reset-door touch
+                        // census -- every trapped touch of the door
+                        // ports lands here before the dispatch arms,
+                        // so a byte the arm shape drops (the 0xCF9
+                        // prep byte, a non-pulse 0x64 command, a
+                        // 0x92 fast-reset write) still names which
+                        // door the guest's reboot chain walks. The
+                        // bounded print gives the first touches a
+                        // verbatim transcript.
+                        match (port, con::io_is_write(p0)) {
+                            (0x60, _) => w21d_d60 += 1,
+                            (0x64, false) => w21d_krd += 1,
+                            (0x64, true) => w21d_kwr += 1,
+                            (0x92, _) => w21d_f92 += 1,
+                            (W17R_CF9_PORT, false) => w21d_crd += 1,
+                            (W17R_CF9_PORT, true) => w21d_cwr += 1,
+                            _ => {}
+                        }
+                        if matches!(port, 0x60 | 0x64 | 0x92 | W17R_CF9_PORT)
+                            && w21d_log < 24
+                        {
+                            w21d_log += 1;
+                            print("[vmm_smoke] w21rst door p=");
                             print_hex(u64::from(port));
                             print(if con::io_is_write(p0) {
                                 " wr v="
@@ -10184,13 +10907,21 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 // dword at 0xCF8), so the arm must
                                 // sit ahead of the config window's
                                 // latch decomposition or a reset
-                                // write corrupts the latch. A
-                                // nonzero control value asserts a
-                                // reset line; the byte latches for
-                                // readback.
+                                // write corrupts the latch. W21
+                                // (cf9-reset): the assert bit is
+                                // bit2 -- ICH-class reset control
+                                // fires only on a write that sets
+                                // FULL_RST (QEMU's
+                                // ich9_rst_cnt_write latches
+                                // `val & 0xA` and resets on the
+                                // bit-2 write), so the canonical
+                                // sequence's 0x02 prep byte now
+                                // shadows for readback and the
+                                // 0x06/0x0E assert byte takes the
+                                // reset. Every write shadows.
                                 let v = p1 as u8;
                                 w17r_cf9_shadow = v;
-                                if v != 0 {
+                                if v & 4 != 0 {
                                     w17r_reqs += 1;
                                     w17r_cf9 += 1;
                                     w17r_pending = true;
@@ -10276,6 +11007,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                                 &mut w11_bar3_written,
                                                 &mut w11_bar3_probe,
                                                 &mut w11_bar3_gpa,
+                                                &mut w11_bar3_pin_slot,
                                                 &mut w11_bar3_log,
                                                 &mut w11_win_len,
                                                 &mut gmap,
@@ -10312,6 +11044,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                                 &mut w12_bar3_written,
                                                 &mut w12_bar3_probe,
                                                 &mut w12_bar3_gpa,
+                                                &mut w12_bar3_pin_slot,
                                                 &mut w12_bar3_log,
                                                 &mut w11_win_len,
                                                 &mut gmap,
@@ -10355,6 +11088,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                                 &mut w13_bar3_written,
                                                 &mut w13_bar3_probe,
                                                 &mut w13_bar3_gpa,
+                                                &mut w13_bar3_pin_slot,
                                                 &mut w13_bar3_log,
                                                 &mut w11_win_len,
                                                 &mut gmap,
@@ -11667,6 +12401,32 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 // producer, and every blocked task's
                                 // stack naming its sleep site.
                                 w17_halt_probe(&gmap, vcpu_cptr, &ioapic);
+                                w15_halt_probe_pending = false;
+                            } else if w15_halt_probe_pending
+                                && exits.wrapping_sub(w17r_gen_exits) >= 12_000
+                            {
+                                // W21 (cf9-reset): the same dump on
+                                // a late park of a post-reset
+                                // generation -- if the fresh boot
+                                // stalls mid-init, its blocked-task
+                                // walk names the sleep site the boot
+                                // died waiting on.
+                                w15_halt_probe_pending = false;
+                                w10_lapic_dump(&gmap, &lapic, &pit2);
+                                w17_halt_probe(&gmap, vcpu_cptr, &ioapic);
+                                // W21 (cf9-reset): each transport's
+                                // BAR3 decode -- a gen-2 re-enum that
+                                // re-orders the BAR3 pages silently
+                                // aliases each device's msix table
+                                // onto a sibling's writes.
+                                print("[vmm_smoke] w21 bars blk=");
+                                print_hex(w11_blk.transport().msix_bar_base());
+                                print(" rng=");
+                                print_hex(w13_rng.transport().msix_bar_base());
+                                print(" net=");
+                                print_hex(w12_net.transport().msix_bar_base());
+                                print("\n");
+                                w21_vecirq_dump(&gmap, vcpu_cptr);
                             }
                             // RFLAGS is frozen while the vCPU parks
                             // -- read it once for the whole loop.
@@ -11692,6 +12452,10 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 w20_script: W20_SCRIPT,
                                 w20_script_off: &mut w20_script_off,
                                 w20_scq: &mut w20_scq,
+                                w21_script: W21_DOOR_SCRIPTS
+                                    [w21_phase.min(W21_DOOR_SCRIPTS.len() - 1)],
+                                w21_script_off: &mut w21_script_off,
+                                first_user_rip: &w15_first_user_rip,
                                 pit_edges: &mut w12_pit_edges,
                                 rtc_fires: &mut w12_rtc_fires,
                                 irq_asserts: &mut w13_irq_asserts,
@@ -13283,6 +14047,25 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w21_gp);
     print(" efer_ok=");
     print_u64(w21_efer_writes);
+    print("\n");
+
+    // W21 (cf9-reset) census: the reset-door touch ledger -- every
+    // trapped touch of the door ports by direction, latched or not.
+    // The w17r line above carries the firing side (reqs/commit/gen);
+    // this carries the reaching side -- which door the guest's own
+    // reboot path and the staged probes actually wrote.
+    print("[vmm_smoke] w21cf9 done: d60=");
+    print_u64(w21d_d60);
+    print(" krd=");
+    print_u64(w21d_krd);
+    print(" kwr=");
+    print_u64(w21d_kwr);
+    print(" f92=");
+    print_u64(w21d_f92);
+    print(" crd=");
+    print_u64(w21d_crd);
+    print(" cwr=");
+    print_u64(w21d_cwr);
     print("\n");
 
     // W18 (syscall-census) census: the exit-sampled frame ledger --

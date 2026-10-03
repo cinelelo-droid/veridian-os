@@ -44,6 +44,14 @@ echo "[LDD-POST] staged usr/bin/rng-probe (static)"
     "$(dirname "$0")/src/con-probe.c"
 echo "[LDD-POST] staged usr/bin/con-probe (static)"
 
+# the w21-cf9-reset native-door writer (src/cf9rst.c travels with
+# this script) -- ioperm+outb on 0xCF9 / 0x64, invoked by the leg's
+# staged scripts at the interactive shell.
+"$cc" -static -O2 -Wall \
+    -o "$TARGET_DIR/usr/bin/cf9rst" \
+    "$(dirname "$0")/src/cf9rst.c"
+echo "[LDD-POST] staged usr/bin/cf9rst (static)"
+
 # optional: a prebuilt static vbridge daemon staged by the caller lands
 # verbatim — absent today (no guest crate exists); the record says so.
 if [[ -x "$(dirname "$0")/vbridge/vbridge" ]]; then
