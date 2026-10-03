@@ -95,6 +95,7 @@ r_corr_w22_second_boot_bound::tests::corr_bookkeeping
 r_corr_w22_second_boot_bound::tests::corr_rev3_exit_census_is_exits
 r_corr_w22_second_boot_bound::tests::corr_rev4_row_census_matches_pins
 r_corr_w22_virtio_console::tests::corr_rev3_transitional_mislabel_gone
+r_corr_w23_second_pass::tests::corr_bookkeeping
 r_corr_w2_choreo_pool_headroom::tests::corr_lane_bookkeeping
 r_corr_w2_i3b_kvm_intel::tests::evidence_and_bookkeeping
 r_corr_w2_sharedframe_d1::tests::evidence_and_bookkeeping
@@ -312,8 +313,8 @@ r_rev_w1_dma_unmap_tcg::tests::review_evidence_and_bookkeeping
 r_rev_w1_linux_guest_kvm::tests::evidence_and_bookkeeping
 r_rev_w1_vmx_exec_kvm::tests::evidence_and_bookkeeping
 r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+r_rev_w21_arp_resolve::tests::wire_stages_only_on_observed_solicitation
 r_rev_w21_blk_write::tests::zero_unowned_production_bytes
-r_rev_w21_console_open::tests::zero_unowned_production_bytes
 r_rev_w21_efer_door::tests::production_scope_exactly_three_files
 r_rev_w22_blk_persist::tests::defect_m_w22bp_rev1_tracku_b2_census
 r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
@@ -322,10 +323,6 @@ r_rev_w22_second_boot_bound::tests::defect_n_w22sbb_rev4_row_census_matches_pins
 r_rev_w22_virtio_console::tests::closing_census_and_teardown_verbatim
 r_rev_w22_virtio_console::tests::defect_n_w22vc_rev3_transitional_id_mislabel
 r_rev_w23_irq_storm::tests::zero_production_bytes
-r_rev_w23_second_pass::tests::defect_m_w23sp_rev1_rip_cell_is_lea_result
-r_rev_w23_second_pass::tests::defect_n_w23sp_rev2_reflected_vec_is_reported
-r_rev_w23_second_pass::tests::defect_n_w23sp_rev3_commit_probe_emits_marker
-r_rev_w23_second_pass::tests::defect_n_w23sp_rev4_gate_ok_defers_type
 r_rev_w2_choreo_pool_headroom::tests::rev_lane_bookkeeping
 r_rev_w2_i3b_kvm_intel::tests::review_bookkeeping
 r_rev_w2_sharedframe_d1::tests::evidence_and_bookkeeping
@@ -479,6 +476,7 @@ r_w1_dma_unmap_tcg::tests::evidence_and_bookkeeping
 r_w1_linux_guest_kvm::tests::evidence_and_bookkeeping
 r_w1_reclaim_thread::tests::evidence_and_bookkeeping
 r_w1_vmx_exec_kvm::tests::evidence_and_bookkeeping
+r_w20_net_traffic::tests::carrier_up_and_marks_hardened
 r_w2_choreo_pool_headroom::tests::lane_bookkeeping
 r_w2_i3b_kvm_intel::tests::evidence_and_bookkeeping
 r_w2_sharedframe_d1::tests::derive_mints_window_cap_and_refuses_bad_args

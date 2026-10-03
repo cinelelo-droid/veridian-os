@@ -95,13 +95,20 @@ EXPECTED-RED (merge-introduced / pre-existing, sanctioned):
     trips it (same class recorded by prior corr sidecars).
 
 GATES:
-  host suite (post-commit, branch tip):
-    9075 passed / 563 failed / 19 ignored
+  host suite (post-fuse, branch tip carrying the fb74ae0a5
+    merge -- corr-w23-second-pass + feat/w23-tcp-handshake
+    landed mid-lane):
+    9092 passed / 561 failed / 19 ignored
     paired vs base 6c39bde8a (9075/558):
-      comm -23 (resolved): exactly the 3 defect_*_w23is_rev*
-        pins this lane closes
-      comm -13 (new): 8 reds, all in sanctioned head-relative /
-        frozen-literal classes (classification in
+      comm -23 (resolved): the 3 defect_*_w23is_rev* pins this
+        lane closes + the 4 defect_*_w23sp_rev* pins the fused
+        corr lane healed on tip (merge-inherited)
+      comm -13 (new): 10 reds, all in sanctioned classes --
+        2 frozen-literal (leg non-ASCII census 233 -> 229 by
+        required US-ASCII rewrites), 5 head-relative
+        zero-production-bytes sweeps, 1 docs/tracku
+        merge-sweep, 2 verified merge-inherited reds already
+        FAILED on bare tip fb74ae0a5 (classification in
         kernel/logs/corr-w23-irq-storm/suite-failed-diff.txt);
         zero committed-green pins broken outside sanctioned
         classes
@@ -128,8 +135,9 @@ PAIRED-DIFF: base=6c39bde8a vs head=<this branch> r01a-host
   kernel/logs/corr-w23-irq-storm/{base,head}-failed.log;
   classification in suite-failed-diff.txt.
 
-SUITE-TAIL: test result: FAILED. 9075 passed; 563 failed;
-  19 ignored; finished in 29.12s -- the 563 are the
-  long-standing lane reds MINUS the 3 defect pins this lane
-  flips, PLUS the 8 sanctioned reds above (paired diff in
+SUITE-TAIL: test result: FAILED. 9092 passed; 561 failed;
+  19 ignored; finished in 28.86s (post-fuse head) -- the 561
+  are the long-standing lane reds MINUS the 7 defect pins
+  healed (3 this lane + 4 fused), PLUS the 10 sanctioned
+  reds above (paired diff in
   kernel/logs/corr-w23-irq-storm/suite-failed-diff.txt).
