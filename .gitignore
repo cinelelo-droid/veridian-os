@@ -371,6 +371,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # w20-shell-interact lane: the committed carrier log under
 # kernel/logs/w20-shell-interact/ is the lane evidence.
 !kernel/logs/w20-shell-interact/**/*.log
+# w21-console-open lane: the committed carrier log under
+# kernel/logs/w21-console-open/ is the lane evidence.
+!kernel/logs/w21-console-open/**/*.log
 # audit-merge-21 lane: the committed per-merge report under
 # kernel/logs/audit-merge-21/ is the lane's own audit artifact.
 !kernel/logs/audit-merge-21/**
@@ -386,6 +389,42 @@ kernel/logs/w13-virtio-rng/**/target/
 # w20-pdptr-shadow lane evidence dir (probe divergence census +
 # fixed carrier run with the entry-check verdict).
 !kernel/logs/w20-pdptr-shadow/**/*.log
+# rev-w20-pdptr-shadow lane evidence dir (review artifacts).
+!kernel/logs/rev-w20-pdptr-shadow/**/*.log
+# corr-w20-shell-interact lane evidence dir (doc-side corr; no
+# carrier re-run is owed -- all five findings are narration
+# defects on the lane's own doc/sidecar, the committed canonical
+# log stays the runtime evidence).
+!kernel/logs/corr-w20-shell-interact/**/*.log
+# corr-w20-pdptr-shadow lane evidence dir (doc-side corr; no
+# carrier re-run is owed -- all three findings are narration
+# defects on the lane's own docs/census naming, the committed
+# canonical logs stay the runtime evidence).
+!kernel/logs/corr-w20-pdptr-shadow/**/*.log
+# audit-merge-22 lane: the committed per-merge report under
+# kernel/logs/audit-merge-22/ is the lane's own audit artifact.
+!kernel/logs/audit-merge-22/**
+# w21-efer-door lane evidence dir (carrier run with the fold
+# refusal, the delivered vector-0xd, and the census tail).
+!kernel/logs/w21-efer-door/**/*.log
+# rev-w21-efer-door lane evidence dir (hostile review report,
+# evidence slices, sidecar).
+!kernel/logs/rev-w21-efer-door/**/*.log
+# rev-w21-console-open lane evidence dir (review artifacts).
+!kernel/logs/rev-w21-console-open/**/*.log
+# kernel/logs/w21-blk-write/ is the lane evidence.
+!kernel/logs/w21-blk-write/**/*.log
+# kernel/logs/rev-w21-blk-write/ is the lane evidence.
+!kernel/logs/rev-w21-blk-write/**/*.log
+# corr-w21-efer-door lane evidence dir (narration-side corr +
+# the review-sanctioned fail-closed token; re-derives against
+# the committed w21-efer-door carrier log, no new run).
+!kernel/logs/corr-w21-efer-door/**/*.log
+# corr-w21-blk-write lane evidence dir (doc-side corr; no
+# carrier re-run is owed -- both findings are narration
+# defects on the lane's own doc/TRACK-U row, the committed
+# canonical log stays the runtime evidence).
+!kernel/logs/corr-w21-blk-write/**/*.log
 # w21-arp-resolve lane evidence dir (the committed carrier log
 # records solicitation-observed -> reply-staged -> guest
 # REACHABLE + the ICMP round-trip).

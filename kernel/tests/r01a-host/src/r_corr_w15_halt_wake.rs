@@ -80,8 +80,10 @@ mod tests {
             "the w13 arm is the only queue_input producer"
         );
         let body = park_service_body(&leg);
+        // Re-aim (w21-console-open): the park's script arm feeds one
+        // wire byte per drain through the staged cursor slice.
         assert!(
-            body.contains("queue_staged(p.script)"),
+            body.contains("queue_staged(&p.script["),
             "the park's script arm feeds staged"
         );
         // Driven live: `queue_staged` is the same bounded accept --

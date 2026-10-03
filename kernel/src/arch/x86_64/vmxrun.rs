@@ -156,6 +156,9 @@ static W17_PEND_QUEUED: AtomicU64 = AtomicU64::new(0);
 static W17_PEND_KEPT: AtomicU64 = AtomicU64::new(0);
 static W17_PEND_DUP: AtomicU64 = AtomicU64::new(0);
 static W17_PHANTOM: AtomicU64 = AtomicU64::new(0);
+/// W21 (efer-door): fold-side refusal count for guest `WRMSR` writes
+/// to EFER that silicon rejects with `#GP(0)`.
+static W21_EFER_GP: AtomicU64 = AtomicU64::new(0);
 
 /// §9.4's VMX arm — entered with the vCPU latch held `Entered`,
 /// `kick_pending` already consumed by the generic entry (a parked-kick
@@ -891,7 +894,11 @@ pub(crate) fn vcpu_run(
                 rd(vmx::VMCS_GUEST_PDPTR3),
             ];
             // rl: 0 = shadow already faithful, 1 = fields refreshed,
-            // 2 = a PDPT read missed through the EPT (write skipped).
+            // 2 = refresh not done: a PDPT read missed through the
+            // EPT (write skipped), or a vmwrite failure partway
+            // through the four-field write (an earlier field may
+            // already have been refreshed; the next entry retries
+            // -- sh != frv re-triggers).
             let mut rl = 0u64;
             if let [Some(f0), Some(f1), Some(f2), Some(f3)] = fr {
                 let frv = [f0, f1, f2, f3];
@@ -1084,7 +1091,36 @@ pub(crate) fn vcpu_run(
             );
         }
     }
-    if !entry_failed && exit_advances_rip(ctx.basic_reason) {
+    // W21 (efer-door): a guest `WRMSR` to EFER gets silicon's
+    // legality here at the fold -- the layer that already emulates
+    // instruction legality for the masked CR accesses below. A
+    // reserved-bit operand or an `LME` change under `CR0.PG` faults
+    // `#GP(0)`: the write does not retire (the `RIP := NRIP` fold is
+    // skipped, so the delivered fault frame lands on the wrmsr
+    // itself) and the exit reports the exception the instruction
+    // architecturally raises rather than the MSR the leg would have
+    // applied verbatim. `reported_exception` then pairs the zero
+    // error code through the proven inject door -- the same channel a
+    // trapped guest fault already uses, so the w19 delivery machinery
+    // carries it without a new ABI. The sreg door keeps verbatim
+    // semantics deliberately: authoring an image is not executing an
+    // instruction. The legality gate fails closed: a vmread error
+    // cannot prove the write legal, so it refuses rather than passes.
+    let w21_efer_gp = !entry_failed
+        && ctx.basic_reason == crate::vm::VM_VMX_EXIT_REASON_WRMSR
+        && frame.rcx as u32 == vmx::IA32_EFER
+        && vmx::efer_wrmsr_illegal((frame.rdx << 32) | (frame.rax & 0xffff_ffff)).unwrap_or(true);
+    if w21_efer_gp {
+        let n = W21_EFER_GP.fetch_add(1, Ordering::Relaxed);
+        if n < 8 {
+            crate::serial_println!(
+                "[HYP] w21 efer wrmsr #GP val={:#x} rip={:#x}",
+                (frame.rdx << 32) | (frame.rax & 0xffff_ffff),
+                ctx.guest_rip
+            );
+        }
+    }
+    if !entry_failed && !w21_efer_gp && exit_advances_rip(ctx.basic_reason) {
         let _ = vmx::advance_guest_rip();
     }
 
@@ -1251,7 +1287,19 @@ pub(crate) fn vcpu_run(
     // CR2 at fault time. Shadow it on the vCPU so the next entry can
     // restore CR2 (host-owned between exits) before the guest's #PF
     // handler reads it.
-    let exit = crate::vm::vmx_exit_reason_to_vmexit(&record);
+    // W21: the refused EFER write reports the fault it
+    // architecturally raises -- `#GP(0)`. Returning
+    // `VmExit::Exception` arms `reported_exception` so the leg's
+    // reflect injects the vector WITH its error code (the synthesized
+    // fault the inject door otherwise cannot express).
+    let exit = if w21_efer_gp {
+        VmExit::Exception {
+            vector: 0x0d,
+            error_code: Some(0),
+        }
+    } else {
+        crate::vm::vmx_exit_reason_to_vmexit(&record)
+    };
     if let VmExit::Exception { vector: 14, .. } = exit {
         unsafe { (*vcpu).reported_pf_qual = Some(record.qualification) };
     }

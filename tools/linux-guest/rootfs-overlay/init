@@ -48,6 +48,16 @@ if grep -qw pfprobe /proc/cmdline 2>/dev/null && [ -x /usr/bin/pf-probe ]; then
     echo "veridian-ldd guest: w16 pfprobe rc=$?" > /dev/kmsg
 fi
 
+# w21-console-open: dump the guest's own view of the console binding
+# (registered consoles, tty drivers, serinfo, open() verdicts) only
+# when the loader's cmdline carries `conprobe`. Runs after the other
+# gates and before the exec so the census lands while the fd table
+# is still the kernel-opened one -- it emits raw on COM1, so a dead
+# console path cannot eat the evidence.
+if grep -qw conprobe /proc/cmdline 2>/dev/null && [ -x /usr/bin/con-probe ]; then
+    /usr/bin/con-probe
+fi
+
 exec /bin/sh < /dev/console > /dev/console 2>&1
 
 # unreachable while the shell lives; if it dies, park — never panic-loop

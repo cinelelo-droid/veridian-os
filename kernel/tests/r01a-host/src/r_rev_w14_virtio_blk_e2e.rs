@@ -567,7 +567,8 @@ mod tests {
             "cen: &mut W14BlkCensus",
             "w14_cen.bell += 1;\n                            w11_service(",
             "w14_cen.maps += 1;",
-            "uart_rx.queue_staged(&W14_SCRIPT[w14_script_off..])",
+            /* Re-aim (w21-console-open): paced one-byte slices */
+            "uart_rx.queue_staged(&W14_SCRIPT[w14_script_off..w14_script_off + 1])",
             "w14_script_off += n",
             "w14_cen.rxq += n as u64",
             "w14_script_off < W14_SCRIPT.len()",
@@ -579,15 +580,17 @@ mod tests {
         ] {
             assert!(leg.contains(needle), "linux_leg.rs missing {needle}");
         }
-        // The staged feed's RTE gate is the same decode the w13 arm
-        // uses.
+        // The staged feed's arm gate is the same paced arm the w13
+        // feed uses -- Re-aim (w21-console-open): IER.RDAI latched +
+        // wire-idle pacing (empty rxq, RBR read), since the guest's
+        // irq=0 polling port can never unmask RTE[4].
         let g = leg
             .find("w14_script_off < W14_SCRIPT.len()")
             .expect("feed arm");
         let gw = &leg[g..g + 700];
         assert!(
-            gw.contains(".masked"),
-            "the w14 arm gates on RTE[4] unmasked like w13"
+            gw.contains("rdai_armed()"),
+            "the w14 arm gates on IER.RDAI like w13"
         );
         // Two `w11_service` call sites (doorbell arm + per-exit
         // poll) beyond the fn def, and both pass the shared ledger.
@@ -601,12 +604,12 @@ mod tests {
             3, /* Re-aim (sweep-w16-census): w14_cen ledger passed at three sites post-msix */
             "both sites pass the shared ledger"
         );
-        // The w13 single-shot producer precedes the w14 arm and the
+        // The w13 staged producer precedes the w14 arm and the
         // rev pin's producer census is intact: exactly one
-        // `queue_input(` call site in the leg.
-        let w13_arm = leg
-            .find("let q = uart_rx.queue_input(W13_SCRIPT)")
-            .expect("w13 arm");
+        // `queue_input(` call site in the leg. Re-aim
+        // (w21-console-open): the w13 feed paces bytewise through
+        // the staged cursor slice.
+        let w13_arm = leg.find("queue_input(&W13_SCRIPT[").expect("w13 arm");
         assert!(w13_arm < g, "the w13 producer precedes the w14 arm");
         assert_eq!(leg.matches("queue_input(").count(), 1, "single producer");
         // The halt arm: the bare census print lands between the

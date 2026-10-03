@@ -20,7 +20,9 @@ VERDICT:   PASS-bound-named -- the shell frontier is pushed to
            5568 (`w20 uwr off=1 v=0x0` line 41417) of 16429;
            IER.RDAI never latches (`armed=0`), no staged byte is
            ever offered (`scq=0 script=0/52`, `rx_delivered=0`),
-           zero post-boot THR emission, and /init's three sinks
+           zero THR emission after `pfprobe continued` (the
+           pfprobe markers themselves are post-boot port
+           writes), and /init's three sinks
            (/dev/console, /dev/ttyS0, /dev/kmsg) all stay silent.
            Bound class: console-open gap -- guest-binding
            dead-end upstream of the model's staged door;
@@ -56,7 +58,9 @@ SCOPE (instrumentation + census lane)
     read census `urd[8]`; `w20_census_print` at the park
     waypoint + run end. CMDLINE: ` rngprobe` dropped (its dmesg
     replay via raw COM1 consumed the whole window mid-replay in
-    run 2 -- ~2k log lines per emitted line) -- pfprobe kept.
+    this lane's uncommitted run 2 -- ~2k log lines per emitted
+    line; the committed w19 log still reached pfprobe at line
+    247798) -- pfprobe kept.
   * init/src/loader.rs -- stage_span limit re-aim 4001 -> 4002
     under the documented re-aim convention (union ELF demand
     re-measured 114 = 97 PT_LOAD + 16 stack + DDENV; band
@@ -125,8 +129,12 @@ GATES
     -- merged HEAD 8838 passed / 504 failed / 19 ignored
        (9,361 tests) vs integration tip @97a1853a9 8840/497/19
        (9,356); own pins r_w20_shell_interact 5/5 green. Paired
-       base/HEAD FAILED comm diff: +7 gained / -0 lost -- every
-       gained name is in the EXPECTED-RED list below verbatim.
+       base/HEAD FAILED comm diff: +7 gained / -0 lost
+       (branch-head-accurate -- measured on the fused branch
+       head pre-merge; the merged-tip literal gained set is +5
+       because the two w16 self-purity pins below are green on
+       the tip tree) -- every gained name is in the
+       EXPECTED-RED list below verbatim.
        (Pre-fuse derivation @45f71851b vs @2b1cc2e03 was the
        same +7/-0; the fuse with w20-net-traffic + its rev lane
        was OURS-additive -- disjoint hunks, union END decls and
@@ -137,16 +145,17 @@ GATES
     (own hunks only -- whole-file rustfmt on linux_leg.rs drifts
     hundreds of lines of unrelated code; conformed lines kept).
 
-EXPECTED-RED (the exact +7 gained set, not chased --
-integrator-owned drift; all seven are census/self-purity/
-frozen-literal classes against files this lane legitimately
-touches):
+EXPECTED-RED (the exact +7 gained set, branch-head-accurate
+as labeled in GATES, not chased -- integrator-owned drift;
+all seven are census/self-purity/frozen-literal classes
+against files this lane legitimately touches):
   * r_w19_rng_bind::cmdline_arms_rngprobe_gate -- frozen pin
     asserts ` rngprobe` present in the leg CMDLINE; this lane
     drops the token (its raw-COM1 dmesg replay consumed the
-    whole 300s window mid-replay in run 2 and the guest never
-    reached the pfprobe gate -- the drop is the lane's
-    documented re-aim, named in the doc).
+    whole 300s window mid-replay in an uncommitted run 2 --
+    the committed w19 run still reached pfprobe at line
+    247798, ~82% through the same window -- the drop is the
+    lane's documented re-aim, named in the doc).
   * r_audit_merge12_w1::defect_am12_1_dup_loader_arm -- audit
     lane's pinned loader-arm literal stales on the stage_span
     re-aim 4001 -> 4002.

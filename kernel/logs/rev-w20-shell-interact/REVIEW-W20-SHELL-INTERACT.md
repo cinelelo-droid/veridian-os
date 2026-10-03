@@ -366,3 +366,37 @@ the doc stop attributing to the tracer coverage it does not have.
 | F-W20SI-REV-3 | OPEN | run-3/run-2 citations marked uncommitted-run, or re-cited to committed exits 6398/6482 and w19 pfprobe @247798 -- `defect_n_w20si_rev3_uncommitted_run_citations` |
 | F-W20SI-REV-4 | OPEN | sidecar labels the +7 gained set branch-head-accurate or re-states the tip-literal +5 -- `defect_n_w20si_rev4_gained_set_is_branch_head` |
 | F-W20SI-REV-5 | OPEN | cites tightened: vec=0xe@45498 (or v=0xe@45518), "post-pfprobe-continued THR", "guest bytes" not "printk bytes", rtc window scoped post-spawn -- `defect_n_w20si_rev5_citation_cluster` |
+
+## Corrective addendum (corr-w20-shell-interact)
+
+All five findings are addressed on `corr/w20-shell-interact`
+(branched off the wave1/integration tip carrying this review's
+merge, 7e345cc36). Finding text above is unchanged; each row
+names where the correction landed. corr (w20-shell-interact):
+this leg is doc-side only -- every fix is a narration
+correction on the shell-interact lane's own report machinery
+(`docs/tracku/W20_SHELL_INTERACT.md` and the impl sidecar
+`kernel/logs/solo-integration/w20-shell-interact.cmd.txt`).
+Zero `kernel/src`/`shared`/`vmm_smoke`/`init`/`tools` bytes;
+the tracer code is untouched -- F1 closes on the doc naming
+the tracer's real bounds, not on changing the gate. No
+corrective carrier re-run is owed: all five findings are
+narration defects, and the committed canonical log stays the
+runtime evidence (byte-identical under the frozen pins).
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W20SI-REV-1 | CLOSED | `docs/tracku/W20_SHELL_INTERACT.md` now names the tracer's two bounds verbatim -- the `off != 0` gate (DLAB-steered DLL divisor writes invisible; the visible trace brackets the divisor pair with `LCR 0x83`/`LCR 0x13` and nothing between) and the 48-entry cap (`ier=48` saturated, a 49th write untraced) -- and states that post-5568 port traffic continued via the pfprobe markers. The three overclaimed phrases are gone; zero-engagement anchors on measured `armed=0` + `scq=0 script=0/52` + the `urd` census. Re-derived in `corr_rev1`. |
+| F-W20SI-REV-2 | CLOSED | the doc re-ranks the sinks: `/dev/console` + `/dev/ttyS0` silence taken with `armed=0` is named the discriminating datum, and `/dev/kmsg` is marked no-signal under `loglevel=3` (a plain-text devkmsg write lands at `default_message_loglevel` 4 and is console-filtered even on a healthy binding). The "sharpest" claim is gone. Re-derived in `corr_rev2`. |
+| F-W20SI-REV-3 | CLOSED | the doc cites the committed values -- `w18 new nr=59` `@exit=6398` (line 46245) and `w18 new nr=1` `dx=0x3c` `@exit=6482` (line 46672) -- and the rngprobe wording is marked uncommitted-run evidence in the doc and the impl sidecar ("this lane's uncommitted run 2"), each naming the committed w19 run's `pfprobe begin` at line 247798 (~82% of the same window). Re-derived in `corr_rev3`. |
+| F-W20SI-REV-4 | CLOSED | the impl sidecar labels the +7 gained set branch-head-accurate in both places it appears (GATES and the EXPECTED-RED header) and names the merged-tip literal set +5 -- the two w16 self-purity pins are green on the tip tree. Re-derived in `corr_rev4`. |
+| F-W20SI-REV-5 | CLOSED | all four cites tightened: the doc reads `w15 excd vec=0xe` at 45498 and attributes the `v=0xe ... cpl=3` format to 45518; the sidecar reads "zero THR emission after `pfprobe continued`" with the pfprobe markers named as post-boot port writes; the doc reads "1713 guest bytes" with the ~200 raw-ioperm pfprobe bytes named; the rtc wording is scoped to `rtc_seconds=203` as the whole-run total. Re-derived in `corr_rev5`. |
+
+Defect pins: `defect_m_w20si_rev1_uwr_tracer_is_bounded`,
+`defect_m_w20si_rev2_kmsg_is_loglevel_filtered`,
+`defect_n_w20si_rev3_uncommitted_run_citations`,
+`defect_n_w20si_rev4_gained_set_is_branch_head`, and
+`defect_n_w20si_rev5_citation_cluster` assert the corrected
+state and flip green on this branch with zero edits to
+`r_rev_w20_shell_interact.rs`. Addendum edits are marked
+`corr (w20-shell-interact):`.

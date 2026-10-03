@@ -207,11 +207,17 @@ mod tests {
         assert_eq!(v.reg_read(2) & 0x0E, 0, "IIR reads through DLAB");
         v.reg_write(3, 0x03); // DLAB clear, 8N1
         assert_eq!(v.reg_read(0), b'p', "the RBR byte survived DLAB");
-        // THRE/MS never generate: IER.THREI/MSI set with no RX
-        // change still reports NONE.
+        // MS never generates: IER.MSI set with no RX change still
+        // reports NONE. Re-aim (w21-console-open): THREI now pends
+        // the empty-THR class (the level a real part reports while
+        // the holding register sits empty -- THR never holds a byte
+        // in this model) -- the pin splits the classes so each
+        // contract is named on its own.
         let mut w = Uart16550::new();
-        w.reg_write(1, uart16550::IER_THREI | uart16550::IER_MSI);
+        w.reg_write(1, uart16550::IER_MSI);
         assert_eq!(w.reg_read(2), uart16550::IIR_NONE);
+        w.reg_write(1, uart16550::IER_THREI);
+        assert_eq!(w.reg_read(2), uart16550::IIR_THRE);
     }
 
     /// INTR is a level behind MCR.OUT2: no edge until an enabled
@@ -319,24 +325,36 @@ mod tests {
     // === scripted-input honesty ===
 
     /// The input source is the named bounded script `W13_SCRIPT`,
-    /// queued exactly once behind the arm gate (IER.RDAI set AND
-    /// RTE[4] unmasked); the leg carries no other producer; the
-    /// queue is bounded (RXQ_CAP).
+    /// staged one wire byte per receiver drain behind the arm gate
+    /// (IER.RDAI latched -- Re-aim (w21-console-open): the old
+    /// RTE[4]-unmasked term presumed an irq-bound port, but the
+    /// guest's autoconfig_irq leaves port->irq = 0 since x86 ISA
+    /// irqs are noprobe to probe_irq_on, so the driver drains via
+    /// the ~4 Hz backup polling timer and the gate paces on the
+    /// wire queue being empty and RBR read); the leg carries no
+    /// other `queue_input` producer; the queue is bounded (RXQ_CAP).
     #[test]
     fn scripted_input_honesty_rederived() {
         let leg = read_anchor(LEG_RS);
         assert!(leg.contains("const W13_SCRIPT: &[u8] = b\"echo w13-rx\\n\";"));
-        assert_eq!(leg.matches("queue_input(W13_SCRIPT)").count(), 1);
+        assert_eq!(leg.matches("queue_input(&W13_SCRIPT").count(), 1);
         assert_eq!(
             leg.matches("queue_input(").count(),
             1,
             "the script is the only producer"
         );
-        // The arm gate shape: once-latch + rdai_armed + RTE4 unmasked.
-        let g = leg.find("if !w13_script_queued").expect("arm gate");
-        let gw = &leg[g..g + 500];
+        // The arm gate shape: staged cursor + rdai_armed + wire-idle
+        // pacing + once-latch armed print.
+        let g = leg
+            .find("if w13_script_off < W13_SCRIPT.len()")
+            .expect("arm gate");
+        let gw = &leg[g..g + 900];
         assert!(gw.contains("rdai_armed()"), "gate requires IER.RDAI");
-        assert!(gw.contains("decode_rte"), "gate requires RTE[4] unmasked");
+        assert!(
+            gw.contains("wire_pending() == 0"),
+            "gate paces on empty wire queue"
+        );
+        assert!(gw.contains("LSR_DR"), "gate paces on RBR drained");
         assert!(gw.contains("w13_script_queued = true"), "once-latch");
         // `w13 script armed n=` is the only scripted-input print.
         assert_eq!(leg.matches("w13 script armed n=").count(), 1);

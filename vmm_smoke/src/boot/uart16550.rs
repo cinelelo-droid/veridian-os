@@ -22,9 +22,18 @@
 //! while any enabled interrupt class is pending, low on
 //! drain/disable. Enabled sources in priority order: receiver line
 //! status (INT-ID 011 while IER.RLSI and LSR.OE), then received-data
-//! (INT-ID 010 while IER.RDAI and LSR.DR). THRE-empty and
-//! modem-status classes are never generated (named parked legs --
-//! the TX sink drains instantly and the modem deltas never move).
+//! (INT-ID 010 while IER.RDAI and LSR.DR), then transmitter-empty
+//! (INT-ID 001 while IER.THREI -- THR is always empty, the sink
+//! drains at write, so the class pends whenever enabled). The
+//! modem-status class is never generated (named parked leg -- the
+//! modem deltas never move). THRE is NOT parked: Linux's
+//! `autoconfig_irq` pokes THR and collects the transmitter-empty
+//! interrupt to bind the port's IRQ -- a model that never raises it
+//! probes as irq=0 (polling port), which leaves RTE[4] masked
+//! forever and never raises OUT2 (serial8250_init_mctrl skips both
+//! under port->irq == 0) -- the staged-input door's second term can
+//! never open. The class is live so the guest binds IRQ4 like the
+//! PC-AT wiring promises.
 //! INTR is additionally gated by MCR.OUT2 -- the PC-AT convention
 //! where the serial port's interrupt output is tri-stated until the
 //! driver raises OUT2 (Linux's serial8250 startup always does). The
@@ -74,8 +83,9 @@ pub const MCR_MASK: u8 = 0x1F;
 
 /// IER bit 0 -- received-data-available interrupt enable.
 pub const IER_RDAI: u8 = 0x01;
-/// IER bit 1 -- transmitter-holding-register-empty interrupt enable
-/// (latched; the source is never generated -- parked leg).
+/// IER bit 1 -- transmitter-holding-register-empty interrupt enable.
+/// Live class: THR is always empty in this model, so the pending
+/// follows the enable bit like silicon's level.
 pub const IER_THREI: u8 = 0x02;
 /// IER bit 2 -- receiver-line-status interrupt enable (gates the
 /// OE/PE/FE/BI class).
@@ -103,8 +113,9 @@ pub const IIR_NONE: u8 = 0x01;
 pub const IIR_RLS: u8 = 0x06;
 /// INT-ID 010 -- received data available (DR set under IER.RDAI).
 pub const IIR_RDA: u8 = 0x04;
-/// INT-ID 001 -- THR empty: encoded for completeness, never
-/// generated (named parked leg).
+/// INT-ID 001 -- THR empty: live under IER.THREI (THR never holds
+/// a byte, so enabling the class pends it -- what the 8250 driver's
+/// irq autoconfig and iir_txen test both need to observe).
 pub const IIR_THRE: u8 = 0x02;
 /// INT-ID 000 -- modem status: never generated (named parked leg).
 pub const IIR_MS: u8 = 0x00;
@@ -253,13 +264,19 @@ impl Uart16550 {
 
     // -- interrupt output -------------------------------------------
     /// Highest-priority pending enabled class -> IIR INT-ID bits.
-    /// RLS (OE under RLSI) outranks RDA; THRE and MS are never
-    /// generated (parked legs -- instant TX drain, static modem).
+    /// PC-AT order: RLS (OE under RLSI) outranks RDA outranks THRE;
+    /// MS is never generated (parked leg -- static modem). THRE
+    /// pends whenever IER.THREI is set -- THR is always empty (the
+    /// TX sink drains at write), matching the part's level report;
+    /// serial8250 clears THREI when its TX ring drains, which is
+    /// what drops the level.
     fn pending_iid(&self) -> Option<u8> {
         if self.ier & IER_RLSI != 0 && self.lsr_oe {
             Some(IIR_RLS)
         } else if self.ier & IER_RDAI != 0 && self.rbr_full {
             Some(IIR_RDA)
+        } else if self.ier & IER_THREI != 0 {
+            Some(IIR_THRE)
         } else {
             None
         }

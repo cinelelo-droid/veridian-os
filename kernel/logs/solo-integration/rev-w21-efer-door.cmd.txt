@@ -1,0 +1,120 @@
+LANE:     rev-w21-efer-door
+TIMESTAMP: 2026-10-03T10Z
+RUNNER:   read-only hostile review -- no carrier re-run
+        (canonical artifact re-derived in place):
+        kernel/logs/w21-efer-door/carrier-release.
+        host-smp1-m768.log sha256 e9a803ce549a5174
+        1226be6b9e2745eb45b4adf6e1158d0b4b54898560
+        497215 -- 114,667 lines -- verified
+BASE:     origin/wave1-integration 49fcee820 (tip at fuse)
+BRANCH:   rev/w21-efer-door (merge of base + feat/w21-efer-door)
+PR-TITLE: rev-w21-efer-door: hostile review -- REVISE
+        0c/0M/2m/3n (second-boot overclaim, sidecar
+        expected-red list wrong, LMA residual unnamed,
+        fail-open polarity)
+COMMITS:  (see git log rev/w21-efer-door)
+VERDICT:  REVISE -- 0c/0M/2m/3n. The mechanism re-derives in
+        full: SDM legality predicate bit-for-bit (reserved =
+        !0xD01; LME toggle under CR0.PG both directions; LMA
+        tolerated + recomputed by sreg_effective), refused
+        writes hold RIP on the faulting insn (guest frame
+        names rip=0x9a099), VmExit::Exception{0xd,Some(0)} ->
+        reported-exception arm -> delivered vec=0xd ty=3 with
+        EC (guest prints `general protection fault: 0000` x2);
+        layer decision sound; legal flows pass; the w19 wedge
+        (LMA=0/PG=1/PAE=1) unreachable at every composeable
+        source; impl pins 4/4 green; abi-freeze PASS; check
+        PASS; fmt drift identical base-vs-head; authored
+        US-ASCII; production scope exactly {vmx.rs, vmxrun.rs,
+        linux_leg.rs}. never_touched: kernel/src/, shared/,
+        vmm_smoke/, init/, tools/, lane files, sibling pins.
+
+FINDINGS (charged)
+ - F-W21ED-REV-1 (m): "delivered ... on BOTH boots" (impl
+   claim), doc :108 "drives a second boot", doc :124 "the
+   machine still reboots through the guest's own machinery".
+   The committed log carries ONE boot: w17r gen=0 (no reset
+   commit through any door), monotonic guest timestamps
+   (72.57s / 154.02s / 158.35s / 160.85s / 239.88s), exactly
+   one clean 0.000000 banner, terminal "Fixing recursive
+   fault but reboot is needed!" then SYS_PROCESS_EXIT. The
+   two refusals are two machine_restart traversals of the
+   same boot at the same rip -- honest permanent-illegal
+   looping, not a completed second boot.
+ - F-W21ED-REV-2 (m): impl sidecar EXPECTED-RED names eight
+   r_rev_w18_*/r_rev_w19_*::review_bookkeeping pins + w4bz;
+   those eight assert their own lanes' artifacts and never
+   fired at either tip. Observed +9 at base 49fcee820:
+   r_rev_w15_blk_mount::zero_production_bytes,
+   r_rev_w15_exception_delivery::zero_production_bytes_rederived,
+   r_rev_w15_init_runs::zero_production_bytes_rederived,
+   r_rev_w15_net_bind::zero_production_bytes_rederived,
+   r_rev_w16_nohz_broadcast::zero_production_bytes,
+   r_rev_w20_pdptr_shadow::zero_unowned_production_bytes,
+   r_rev_w16_unsafe_docs::bookkeeping (reviewed-lane byte),
+   r_audit_merge22::merge_unions_verified (row census
+   698->699), r_rev_w4_bzimage_consumer::exit_evidence_honesty
+   (fold needle now carries !w21_efer_gp). Count right (9) by
+   coincidence; enumeration wrong.
+ - F-W21ED-REV-3 (n): emulate_cr0_write (vmx.rs:2432) sets
+   EFER.LMA=1 on any CR0 write with PG=1 regardless of LME --
+   a legal sequence composes LMA=1/LME=0 (silicon-impossible;
+   LMA reads LME&&PG on hardware). The named wedge stays
+   unreachable; the doc's "impossible state cannot compose"
+   (:18) is broader than proven; residual bound (:131) does
+   not name the path.
+ - F-W21ED-REV-4 (n): fold gate `.unwrap_or(false)`
+   (vmxrun.rs:1111) fails open on vmread error -- illegal
+   write would pass. Dead-defensive today; legality gate
+   should fail closed.
+ - F-W21ED-REV-5 (n): `pub mod r_w21_efer_door;` END decl
+   carries no lane comment block (sibling convention drift).
+
+EXPECTED-RED (classified, not chased)
+ - This lane's own adds (+1 TRACK-U row, lib.rs x3 admits, +1
+   gitignore negation, +1 pin mod, review doc + REV doc +
+   sidecar + evidence slices): the usual census-literal /
+   row-count / successor-admits drift class, integrator-owned.
+ - defect_* pins x4 are expected-red BY DESIGN: they assert
+   the corrected states of F-W21ED-REV-1..4 and stay red
+   until a corr lane edits the lane files.
+ - The impl's 9 head-relative recount reds (kernel/src byte
+   census family + unsafe-docs reviewed-lane + audit-merge22
+   row census + w4bz) remain red at this tip -- same pins,
+   same sanctioned class; this lane adds bytes but the pins
+   are already red and stay red (never healed, never
+   double-counted).
+ - r_rev_w21_efer_door's own recount surface (docs/tracku/
+   byte added) trips head-relative self-purity pins that
+   recount docs/tracku -- same class as the impl's doc did.
+
+GATES (at fused tip, merge-base = 49fcee820)
+ - suite: paired FAILED-name diff base (497) vs head (506)
+   = +9 new, 0 healed; every name classified recount-class
+   (above). After this lane's own bytes land: +4 defect_*
+   expected-red by design; no unexplained reds.
+ - cd /tmp && RUST_MIN_STACK=16777216 \
+  R01A_HOST_REPO_ROOT=<wt> \
+  cargo test --manifest-path \
+  <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+ - bash tools/check-abi-freeze.sh            -> PASS
+ - cargo check -p veridian-kernel -p vmm_smoke \
+   --target x86_64-unknown-none             -> PASS
+ - rustfmt --edition 2021 --check (own files)
+ - US-ASCII on authored lines
+
+DELIVERABLES
+ - kernel/logs/rev-w21-efer-door/REVIEW-W21-EFER-DOOR.md
+ - kernel/logs/rev-w21-efer-door/evidence-slices.log
+ - kernel/tests/r01a-host/src/r_rev_w21_efer_door.rs (x11:
+   6 green re-derivation pins + 4 defect_* expected-red pins
+   + review bookkeeping)
+ - lib.rs x3 (sorted MODS insert after r_rev_w20_shell_
+   interact + sorted ROWS insert after | w21-efer-door | +
+   END decl append)
+ - TRACK-U-NATIVE-USERLAND.md +1 END row
+   | w21-efer-door-rev |
+ - .gitignore negation
+   !kernel/logs/rev-w21-efer-door/**/*.log
+ - docs/tracku/REV_W21_EFER_DOOR.md
+ - this sidecar

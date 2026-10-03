@@ -11554,6 +11554,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_merge19", /* Re-aim (audit-merge-19): this lane's pin mod admitted sorted */
         "r_audit_merge20", /* Re-aim (audit-merge-20): this lane's pin mod admitted sorted */
         "r_audit_merge21", /* Re-aim (audit-merge-21): this lane's pin mod admitted sorted */
+        "r_audit_merge22", /* Re-aim (audit-merge-22): this lane's pin mod admitted sorted */
         "r_audit_pmint", /* Re-aim (audit-pm-internals): this lane's mod admitted sorted */
         "r_audit_registry2", /* Re-aim (audit-registry-2): this lane's mod admitted sorted */
         "r_audit_shellsurf", /* Re-aim (audit-shell-surface): this lane's mod admitted sorted */
@@ -11668,6 +11669,10 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w19_rng_bind", /* Re-aim (corr-w19-rng-bind): corr pin mod admitted sorted */
         "r_corr_w19_second_boot", /* Re-aim (corr-w19-second-boot): corr pin mod admitted sorted */
         "r_corr_w20_net_traffic", /* Re-aim (corr-w20-net-traffic): corr pin mod admitted sorted */
+        "r_corr_w20_pdptr_shadow", /* Re-aim (corr-w20-pdptr-shadow): corr pin mod admitted sorted */
+        "r_corr_w20_shell_interact", /* Re-aim (corr-w20-shell-interact): corr pin mod admitted sorted */
+        "r_corr_w21_efer_door", /* Re-aim (corr-w21-efer-door): corr pin mod admitted sorted */
+        "r_corr_w21_blk_write", /* Re-aim (corr-w21-blk-write): corr pin mod admitted sorted */
         // Re-aim (corr-w1-reclaim-thread): this lane's pin mod admitted sorted.
         "r_corr_w1_reclaim_thread",
         "r_corr_w1_vmx_exec_kvm", /* Re-aim (merge-w1-vmx-exec-kvm): corr pin mod admitted sorted */
@@ -12024,7 +12029,11 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w19_reset_trampoline", /* Re-aim (rev-w19-reset-trampoline): review pin mod admitted sorted */
         "r_rev_w19_net_traffic", /* Re-aim (rev-w19-net-traffic): review pin mod admitted sorted */
         "r_rev_w20_net_traffic", /* Re-aim (rev-w20-net-traffic): review pin mod admitted sorted */
+        "r_rev_w20_pdptr_shadow", /* Re-aim (rev-w20-pdptr-shadow): review pin mod admitted sorted */
         "r_rev_w20_shell_interact", /* Re-aim (rev-w20-shell-interact): review pin mod admitted sorted */
+        "r_rev_w21_blk_write", /* Re-aim (rev-w21-blk-write): review pin mod admitted sorted */
+        "r_rev_w21_console_open", /* Re-aim (rev-w21-console-open): review pin mod admitted sorted */
+        "r_rev_w21_efer_door", /* Re-aim (rev-w21-efer-door): review pin mod admitted sorted */
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
         "r_s1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         "r_s_audit1", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -12213,6 +12222,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w20_net_traffic", /* Re-aim (w20-net-traffic): this lane's pin mod admitted sorted */
         "r_w20_pdptr_shadow", /* Re-aim (w20-pdptr-shadow): this lane's pin mod admitted sorted */
         "r_w21_arp_resolve", /* Re-aim (w21-arp-resolve): this lane's pin mod admitted sorted */
+        "r_w21_efer_door", /* Re-aim (w21-efer-door): this lane's pin mod admitted sorted */
         "r_w17_userspace_bind", /* Re-aim (w17-userspace-bind): this lane's pin mod admitted sorted */
         "r_w18_syscall_census", /* Re-aim (w18-syscall-census): this lane's pin mod admitted sorted */
         "r_w14_virtio_msix", /* Re-aim (w14-virtio-msix): lane pin mod admitted sorted */
@@ -12224,6 +12234,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w1_vmx_exec_kvm", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         /* Re-aim (merge-w1-vmx-exec-kvm): lane pin mod admitted sorted */
         "r_w20_shell_interact", /* Re-aim (w20-shell-interact): this lane's pin mod admitted sorted */
+        "r_w21_blk_write", /* Re-aim (w21-blk-write): this lane's pin mod admitted sorted */
+        "r_w21_console_open",   /* Re-aim (w21-console-open): this lane's pin mod admitted sorted */
         "r_w2_choreo_pool_headroom", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         /* Re-aim (w2-choreo-pool-headroom): lane pin mod admitted sorted */
         "r_w2_i3b_kvm_intel", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -12477,6 +12489,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-merge-19 |", /* Re-aim (audit-merge-19): this lane's ledger row admitted sorted */
         "| audit-merge-20 |", /* Re-aim (audit-merge-20): this lane's ledger row admitted sorted */
         "| audit-merge-21 |", /* Re-aim (audit-merge-21): this lane's ledger row admitted sorted */
+        "| audit-merge-22 |", /* Re-aim (audit-merge-22): this lane's ledger row admitted sorted */
         "| audit-mm-1 |",
         "| audit-pci-1 |",
         "| audit-pm-internals |", /* Re-aim (audit-pm-internals): this lane's ledger row admitted sorted */
@@ -12572,6 +12585,10 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w19-rng-bind |", /* Re-aim (corr-w19-rng-bind): corr ledger row admitted sorted */
         "| corr-w19-second-boot |", /* Re-aim (corr-w19-second-boot): corr ledger row admitted sorted */
         "| corr-w20-net-traffic |", /* Re-aim (corr-w20-net-traffic): corr ledger row admitted sorted */
+        "| corr-w20-pdptr-shadow |", /* Re-aim (corr-w20-pdptr-shadow): corr ledger row admitted sorted */
+        "| corr-w20-shell-interact |", /* Re-aim (corr-w20-shell-interact): corr ledger row admitted sorted */
+        "| corr-w21-efer-door |", /* Re-aim (corr-w21-efer-door): corr ledger row admitted sorted */
+        "| corr-w21-blk-write |", /* Re-aim (corr-w21-blk-write): corr ledger row admitted sorted */
         "| corr-w2-choreo-pool-headroom |", /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */ /* Re-aim (corr-w2-choreo-pool-headroom): corr ledger row admitted sorted */
         "| corr-w2-i3b-kvm-intel |", /* Re-aim (corr-w2-i3b-kvm-intel): corr ledger row admitted sorted */
         // Re-aim (corr-w2-sharedframe-d1): this lane's ledger row admitted sorted.
@@ -13022,6 +13039,9 @@ pub fn successor_admits(label: &str) -> bool {
         "| w20-net-traffic |", /* Re-aim (w20-net-traffic): this lane's ledger row admitted sorted */
         "| w20-net-traffic-rev |", /* Re-aim (rev-w20-net-traffic): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w20-pdptr-shadow |", /* Re-aim (w20-pdptr-shadow): this lane's ledger row admitted sorted */
+        "| w20-pdptr-shadow-rev |", /* Re-aim (rev-w20-pdptr-shadow): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w21-efer-door |", /* Re-aim (w21-efer-door): this lane's ledger row admitted sorted */
+        "| w21-efer-door-rev |", /* Re-aim (rev-w21-efer-door): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w21-arp-resolve |", /* Re-aim (w21-arp-resolve): this lane's ledger row admitted sorted */
         "| w18-starve-bound-rev |", /* Re-aim (rev-w18-starve-bound): review ledger row admitted sorted */
         "| w17-userspace-bind-rev |", /* Re-aim (rev-w17-userspace-bind): review ledger row admitted sorted (pair-adjacent to the impl row) */
@@ -13041,6 +13061,10 @@ pub fn successor_admits(label: &str) -> bool {
         /* this lane's ledger row admitted sorted */
         "| w20-shell-interact |", /* Re-aim (w20-shell-interact): this lane's ledger row admitted sorted */
         "| w20-shell-interact-rev |", /* Re-aim (rev-w20-shell-interact): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w21-blk-write |", /* Re-aim (w21-blk-write): this lane's ledger row admitted sorted */
+        "| w21-blk-write-rev |", /* Re-aim (rev-w21-blk-write): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w21-console-open |",   /* Re-aim (w21-console-open): this lane's ledger row admitted sorted */
+        "| w21-console-open-rev |", /* Re-aim (rev-w21-console-open): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w3-sharedframe-2mib |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         /* Re-aim (w3-sharedframe-2mib): lane ledger row admitted sorted */
         "| w3-sharedframe-dma-bind |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
@@ -13332,7 +13356,7 @@ pub fn expected_count(path: &str) -> usize {
         // gained the deliver_bootcheck_choreo sweep call (+5).
         // Re-aim (wave-a-c6): the closing sweep — every init/src cell at
         // final truth (Wave A terminal shape, measured at the c6 base).
-        "init/src/loader.rs" => 4_998  /* Re-aim (w21-arp-resolve): 4_984 -> 4_998 -- stage_span 4002 -> 4003 + w21 re-aim provenance block (union ELF demand 115); live recount at lane tip */ /* Re-aim (audit-merge-21): 4_949 -> 4_984 -- live recount at audited tip; four window lanes unioned loader doc/provenance growth without a cell re-aim (corr-w19-reset-trampoline +6 at abca8763c, w19-reset-stack-underrun +13 at 47bdffd4e, w19-second-boot +10 at f6dcccba1, w19-rng-bind +6 at 8c47187e5) */ /* Re-aim (fuse-w15-blk-mount): +17 loader -- w15-exception-delivery stage_span provenance unioned in without a cell re-aim; live recount 4_949 at fused tip */ /* Re-aim (merge-w14-console-echo-x2): +12 loader -- init-runs stage_span provenance union (live recount 4_932) */ /* Re-aim (merge-w15-halt-wake fuse): +5 loader -- w15-halt-wake stage_span provenance block unioned over the x2 chain (limit 3989 theirs, union demand 90 <= band 101) */ /* Re-aim (w14-console-echo, 2): +6 loader -- stage_span 3977 -> 3978 (agent.ld-linked union ELF re-measured demand 90 = 81 PT_LOAD + 8 stack + DDENV; the earlier 89/3977 read a stale pre-fuse target/vmm_smoke.elf) */ /* Re-aim (w14-console-echo): +7 loader -- stage_span provenance block fused over the blk-e2e union (demand re-measured 89, band holds 3888..3977) */ /* Re-aim (merge-corr-w14-virtio-blk-e2e): +6 loader -- stage_span 3976 -> 3977 (fused-union ELF re-measured demand 89 = 80 PT_LOAD + 8 stack + DDENV) + merge re-aim provenance */ /* Re-aim (merge-corr-w14-virtio-blk-e2e union): live recount at fused tip -- both re-aim provenance blocks kept (msix +6, blk-e2e +5 over 4_893) */ /* Re-aim (w14-virtio-msix): +6 loader -- stage_span 3975 -> 3976 + demand-88 provenance at lane tip */ /* Re-aim (corr-w14-virtio-blk-e2e): +5 loader -- stage_span limit 3975 -> 3976 (union ELF re-measured demand 88 = 79 PT_LOAD + 8 stack + DDENV) + re-aim provenance comment */ /* Re-aim (w14-userfault-thread7): +19 loader -- domain_stack_pages helper + vmm 8-page arm + stage_span 3975 live recount at lane tip */ /* Re-aim (merge-corr-w13-virtio-rng union): F-AM12-1 dup arm healed -- merged provenance, live recount 4_874 */ /* Re-aim (w13-virtio-rng): +5 loader -- rng staged-slot provenance comment at fused tip */ /* Re-aim (merge-w13-guest-oom union 2): live recount at fused tip -- 4_874 */ /* Re-aim (rev-w13-uart16550-rx fuse): live recount at fused tip — uart16550+self-ipi union 4,860 (theirs' 4_751 cell ran 100 behind live 4,851; re-derived) */ /* Re-aim (merge-w13-guest-oom union): 4_760 -> 4_861 */ /* Re-aim (w13-guest-oom): +9 loader live recount at lane tip */ /* Re-aim (w13-guest-oom): +10 loader -- grant band 208/24 -> 512/72, stage_span 3964 -> 3967 */ /* Re-aim (sweep-w13): +6 loader — w10-guest-tick DRIVER_DOMAINS pic spec entries at fused tip */ /* Re-aim (merge-sweep-w12): +8 loader — w12 virtio-net staged-slot provenance at fused tip */, /* Re-aim (merge-corr-w11-virtio-blk): +3 loader — vblk staged-slot provenance */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 — hpet/ioapic/insn staged-slot provenance comment */ /* Re-aim (w9-native-halt-console): 4,725 -> 4,731 (+6 — stage_span 3952->3954 + provenance comments for the w9 census growth) */ /* Re-aim (corr-w4-bzimage-consumer): 4,721 -> 4,725 (+4 — F-W4BZ-REV-2 setup_sects 0->4 normalization in stage_domain_payload) */ /* Re-aim (w4-bzimage-consumer): +461 — payload-window staging machinery + spec fields + stage_span re-aim (+458 at first aim, +3 final trim) */ /* Re-aim (corr-w2-choreo-pool-headroom): scoped verbs + gate fns */ /* Re-aim (pm-register): +9 — grant_untyped bootstrap untyped re-derived to R|W|G + provenance comment */ // Re-aim (least-privilege): +19 — ten ALL-mint narrowings + Re-aim provenance comments // Re-aim (door-8-r1): +14 — sync mints ALL→RW + n-DOOR-8-2 comment // Re-aim (slot-498): +11 — doorbell 498→499 + FATAL arms + provenance comment // Re-aim (merge pm-domain): spawn machinery moved to pm_loader.rs
+        "init/src/loader.rs" => 4_998  /* Re-aim (w21-arp-resolve union): live recount 4_998 at fused tip -- 4_993 theirs + w21 stage_span block */ /* Re-aim (w21-arp-resolve): 4_984 -> 4_998 -- stage_span 4002 -> 4003 + w21 re-aim provenance block (union ELF demand 115); live recount at lane tip */ /* Re-aim (audit-merge-22): 4_984 -> 4_993 -- live recount at audited tip; two window lanes unioned stage_span re-aim provenance without a cell re-aim (w20-shell-interact +5 at 94ccdf77c, w20-pdptr-shadow +4 at 53fe01341) */ /* Re-aim (audit-merge-21): 4_949 -> 4_984 -- live recount at audited tip; four window lanes unioned loader doc/provenance growth without a cell re-aim (corr-w19-reset-trampoline +6 at abca8763c, w19-reset-stack-underrun +13 at 47bdffd4e, w19-second-boot +10 at f6dcccba1, w19-rng-bind +6 at 8c47187e5) */ /* Re-aim (fuse-w15-blk-mount): +17 loader -- w15-exception-delivery stage_span provenance unioned in without a cell re-aim; live recount 4_949 at fused tip */ /* Re-aim (merge-w14-console-echo-x2): +12 loader -- init-runs stage_span provenance union (live recount 4_932) */ /* Re-aim (merge-w15-halt-wake fuse): +5 loader -- w15-halt-wake stage_span provenance block unioned over the x2 chain (limit 3989 theirs, union demand 90 <= band 101) */ /* Re-aim (w14-console-echo, 2): +6 loader -- stage_span 3977 -> 3978 (agent.ld-linked union ELF re-measured demand 90 = 81 PT_LOAD + 8 stack + DDENV; the earlier 89/3977 read a stale pre-fuse target/vmm_smoke.elf) */ /* Re-aim (w14-console-echo): +7 loader -- stage_span provenance block fused over the blk-e2e union (demand re-measured 89, band holds 3888..3977) */ /* Re-aim (merge-corr-w14-virtio-blk-e2e): +6 loader -- stage_span 3976 -> 3977 (fused-union ELF re-measured demand 89 = 80 PT_LOAD + 8 stack + DDENV) + merge re-aim provenance */ /* Re-aim (merge-corr-w14-virtio-blk-e2e union): live recount at fused tip -- both re-aim provenance blocks kept (msix +6, blk-e2e +5 over 4_893) */ /* Re-aim (w14-virtio-msix): +6 loader -- stage_span 3975 -> 3976 + demand-88 provenance at lane tip */ /* Re-aim (corr-w14-virtio-blk-e2e): +5 loader -- stage_span limit 3975 -> 3976 (union ELF re-measured demand 88 = 79 PT_LOAD + 8 stack + DDENV) + re-aim provenance comment */ /* Re-aim (w14-userfault-thread7): +19 loader -- domain_stack_pages helper + vmm 8-page arm + stage_span 3975 live recount at lane tip */ /* Re-aim (merge-corr-w13-virtio-rng union): F-AM12-1 dup arm healed -- merged provenance, live recount 4_874 */ /* Re-aim (w13-virtio-rng): +5 loader -- rng staged-slot provenance comment at fused tip */ /* Re-aim (merge-w13-guest-oom union 2): live recount at fused tip -- 4_874 */ /* Re-aim (rev-w13-uart16550-rx fuse): live recount at fused tip — uart16550+self-ipi union 4,860 (theirs' 4_751 cell ran 100 behind live 4,851; re-derived) */ /* Re-aim (merge-w13-guest-oom union): 4_760 -> 4_861 */ /* Re-aim (w13-guest-oom): +9 loader live recount at lane tip */ /* Re-aim (w13-guest-oom): +10 loader -- grant band 208/24 -> 512/72, stage_span 3964 -> 3967 */ /* Re-aim (sweep-w13): +6 loader — w10-guest-tick DRIVER_DOMAINS pic spec entries at fused tip */ /* Re-aim (merge-sweep-w12): +8 loader — w12 virtio-net staged-slot provenance at fused tip */, /* Re-aim (merge-corr-w11-virtio-blk): +3 loader — vblk staged-slot provenance */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 — hpet/ioapic/insn staged-slot provenance comment */ /* Re-aim (w9-native-halt-console): 4,725 -> 4,731 (+6 — stage_span 3952->3954 + provenance comments for the w9 census growth) */ /* Re-aim (corr-w4-bzimage-consumer): 4,721 -> 4,725 (+4 — F-W4BZ-REV-2 setup_sects 0->4 normalization in stage_domain_payload) */ /* Re-aim (w4-bzimage-consumer): +461 — payload-window staging machinery + spec fields + stage_span re-aim (+458 at first aim, +3 final trim) */ /* Re-aim (corr-w2-choreo-pool-headroom): scoped verbs + gate fns */ /* Re-aim (pm-register): +9 — grant_untyped bootstrap untyped re-derived to R|W|G + provenance comment */ // Re-aim (least-privilege): +19 — ten ALL-mint narrowings + Re-aim provenance comments // Re-aim (door-8-r1): +14 — sync mints ALL→RW + n-DOOR-8-2 comment // Re-aim (slot-498): +11 — doorbell 498→499 + FATAL arms + provenance comment // Re-aim (merge pm-domain): spawn machinery moved to pm_loader.rs
 
         "init/src/loader/claim_span.rs" => 191,
         "init/src/pm_delegation.rs" => 784, /* Re-aim (sweep-w16-census): live recount 783 -> 784 at merged tip */ // Re-aim (w4-bzimage-consumer): +2 — spec payload/untyped_grants fields // Re-aim (r3-nits): +2 — R-PFD-R3-2 global first-crossing doc line // Re-aim (pm-failure-domain-r3): +40 — R-PFD-R2-1 presence-proven permanent verdict (SYS_TCB_FAULT_GET_SNAPSHOT oracle replaces the two-pass/one-yield confirm) + R-PFD-R2-2 all refusal prints under budget // Re-aim (pm-failure-domain-r2): +132 — R-PFD-R1-1 refusal classification (PM_PROBE_TCB_SLOT arm + two-pass permanent class) + bounded class-carrying prints // Re-aim (pm-failure-domain-r1): +39 — R-PFD-1 retry-per-yield delete + PM_DELETED handled latch + doc block nits // Re-aim (pm-failure-domain): +143 — PM_TID record + watch_pm/notify_pm_exit watch machinery // Re-aim (pm-domain): delegation-pack builder // Re-aim (pm-domain-r1-corr): +18 — loud pack-build failure + WRITE|GRANT sentinel mint + doc fixes
@@ -18931,6 +18955,7 @@ pub mod r_rev_w19_probe_wedge;
 pub mod r_corr_w19_rng_bind;
 
 // `r_corr_w19_probe_wedge` -- lane corr-w19-probe-wedge: the
+// corrective leg closing all five findings of
 // rev-w19-probe-wedge (REVIEW-W19-PROBE-WEDGE.md, REVISE
 // 0c/1M/2m/2n). Production fix: `emit_dsdt` now patches the
 // last DWordMemory descriptor's `_MAX` (CRS_MEM_WIN_MAX_OFF=141)
@@ -18944,8 +18969,9 @@ pub mod r_corr_w19_rng_bind;
 // kernel/tests/r01a-host/src/r_corr_w19_probe_wedge.rs; corr doc
 // docs/tracku/CORR_W19_PROBE_WEDGE.md; sidecar
 // kernel/logs/solo-integration/corr-w19-probe-wedge.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* (corr-w19-probe-wedge): */
-pub mod r_corr_w19_probe_wedge;
+pub mod r_corr_w19_probe_wedge; /* heal (audit-22): corrective-leg + Decl-at-END opener union-dropped at d3749bbe9 */
 
 // `r_rev_w19_second_boot` -- lane rev-w19-second-boot: the
 // hostile independent review of feat/w19-second-boot (impl PR
@@ -18970,7 +18996,8 @@ pub mod r_corr_w19_probe_wedge;
 // kernel/tests/r01a-host/src/r_rev_w19_second_boot.rs; sidecar
 // kernel/logs/solo-integration/rev-w19-second-boot.cmd.txt.
 // successor_admits hatch. /* (rev-w19-second-boot):
-pub mod r_rev_w19_second_boot;
+// this lane's END decl */
+pub mod r_rev_w19_second_boot; /* heal (audit-22): END-decl closer union-dropped at d3749bbe9 */
 
 // `r_audit_merge21` -- lane audit-merge-21: the first-parent
 // merge-fidelity audit over `e1ea4a785..0faa97bd7` -- the
@@ -18996,10 +19023,12 @@ pub mod r_rev_w19_second_boot;
 // docs/tracku/AUDIT_MERGE_21.md; pin file
 // kernel/tests/r01a-host/src/r_audit_merge21.rs; sidecar
 // kernel/logs/solo-integration/audit-merge-21.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* Re-aim (audit-merge-21):
-pub mod r_audit_merge21;
+pub mod r_audit_merge21; /* heal (audit-22): Decl-at-END opener union-dropped at d3749bbe9 */
 
 // `r_corr_w19_second_boot` -- lane corr-w19-second-boot: the
+// corrective leg closing all five findings of
 // rev-w19-second-boot (REVIEW-W19-SECOND-BOOT.md, REVISE
 // 0c/1M/2m/2n). Production fix is vmm_smoke-only: `w19sb_walk`
 // indexes each level with its own index bits
@@ -19019,8 +19048,10 @@ pub mod r_audit_merge21;
 // kernel/tests/r01a-host/src/r_corr_w19_second_boot.rs; corr
 // doc docs/tracku/CORR_W19_SECOND_BOOT.md; sidecar
 // kernel/logs/solo-integration/corr-w19-second-boot.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* (corr-w19-second-boot):
-pub mod r_corr_w19_second_boot;
+// this lane's END decl */
+pub mod r_corr_w19_second_boot; /* heal (audit-22): Decl-at-END opener union-dropped at 75c67cb33 + corrective-leg + END-decl closer union-dropped at d3749bbe9 */
 
 // `r_w20_net_traffic` -- lane w20-net-traffic: the first real
 // virtio_net Tx/Rx through the modeled transport. The wedge's
@@ -19155,7 +19186,256 @@ pub mod r_w20_pdptr_shadow;
 // kernel/tests/r01a-host/src/r_rev_w20_shell_interact.rs;
 // sidecar kernel/logs/solo-integration/rev-w20-shell-
 // interact.cmd.txt. /* Re-aim (rev-w20-shell-interact):
-pub mod r_rev_w20_shell_interact;
+// this lane's END decl */
+pub mod r_rev_w20_shell_interact; /* heal (audit-22): END-decl closer union-dropped at 7e345cc36 */
+
+// `r_rev_w20_pdptr_shadow` -- lane rev-w20-pdptr-shadow: the
+// hostile independent review of w20-pdptr-shadow. Verdict
+// REVISE -- 0c/0M/1m/2n: the mechanism re-derives in full
+// (SDM 26.3.2.4 predicate + sole-entry-path placement,
+// stale-vs-fresh divergence verbatim at the wedge, the
+// 0x80000021 honest verdict x64 bounded at n=64, the
+// sustained-only streak, the honest EFER-door residual, the
+// PAE-only gate, the three-owned-file scope); charges are
+// narration defects -- the per-boot entry count, the rl=2
+// read-miss-only label, the unstated reqs=0 consequence.
+// Three defect_* pins assert the corrected states and stay
+// expected-red until a corr lane heals the lane files.
+// Review doc kernel/logs/rev-w20-pdptr-shadow/
+// REVIEW-W20-PDPTR-SHADOW.md; lane doc
+// docs/tracku/REV_W20_PDPTR_SHADOW.md; sidecar
+// kernel/logs/solo-integration/rev-w20-pdptr-shadow.cmd.txt.
+// successor_admits hatch. /* (rev-w20-pdptr-shadow):
+// this lane's END decl */
+pub mod r_rev_w20_pdptr_shadow;
+
+// `r_corr_w20_shell_interact` -- lane corr-w20-shell-interact:
+// the corrective leg closing all five findings of
+// rev-w20-shell-interact (REVIEW-W20-SHELL-INTERACT.md, REVISE
+// 0c/0M/2m/3n). Doc-side corr only -- every closure lands on
+// the shell-interact lane's own report machinery (impl doc +
+// impl sidecar); zero kernel/src/shared/vmm_smoke/init/tools
+// bytes. The doc names the uwr tracer's two bounds (the
+// `off != 0` gate hiding DLAB-steered DLL writes + the
+// saturated 48-entry cap) and anchors zero-engagement on the
+// measured `armed=0`/`scq=0`/`urd` fields (F-W20SI-REV-1);
+// /dev/kmsg is re-ranked loglevel-filtered under `loglevel=3`,
+// the real discriminator being /dev/console + /dev/ttyS0
+// silence with armed=0 (F-W20SI-REV-2); the run-3 exits are
+// re-cited to committed 6398/6482 and the run-2 rngprobe claim
+// is marked uncommitted with w19's committed pfprobe @247798
+// named (F-W20SI-REV-3); the sidecar's +7 gained set is
+// labeled branch-head-accurate with the merged-tip literal +5
+// (F-W20SI-REV-4); and the citation cluster is tightened to
+// the committed lines (vec=0xe@45498 / v=0xe@45518,
+// post-`pfprobe continued` THR, guest bytes, rtc_seconds as
+// run total) (F-W20SI-REV-5). Pin file
+// kernel/tests/r01a-host/src/r_corr_w20_shell_interact.rs;
+// corr doc docs/tracku/CORR_W20_SHELL_INTERACT.md; sidecar
+// kernel/logs/solo-integration/corr-w20-shell-interact.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w20-shell-interact):
+// this lane's END decl */
+pub mod r_corr_w20_shell_interact; /* heal (audit-22): END-decl closer union-dropped at d4e33ac60 */
+
+// `r_corr_w20_pdptr_shadow` -- lane corr-w20-pdptr-shadow:
+// the corrective leg closing all three findings of
+// rev-w20-pdptr-shadow (REVIEW-W20-PDPTR-SHADOW.md, REVISE
+// 0c/0M/1m/2n). Doc-side corr on the pdptr-shadow lane's own
+// docs/census naming plus the one rl legend comment in
+// kernel/src/arch/x86_64/vmxrun.rs (comment text only). The
+// doc's miscounted per-boot PAE-entry claim is corrected to
+// one PAE-active entry per boot -- three census events over
+// the probe run's three boots (F-W20PS-REV-1); rl=2 is named
+// for both causes in code comment + doc -- a PDPT read miss
+// through the EPT or a vmwrite failure leaving a possible
+// partial write, self-healing next entry (F-W20PS-REV-2);
+// and the doc now states the w19 reset-door evidence chain
+// retires by design on this path -- fixed run reqs=0
+// commit=0 (F-W20PS-REV-3). Pin file
+// kernel/tests/r01a-host/src/r_corr_w20_pdptr_shadow.rs;
+// corr doc docs/tracku/CORR_W20_PDPTR_SHADOW.md; sidecar
+// kernel/logs/solo-integration/corr-w20-pdptr-shadow.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w20-pdptr-shadow):
+// this lane's END decl */
+pub mod r_corr_w20_pdptr_shadow;
+// `r_audit_merge22` -- lane audit-merge-22: the first-parent
+// merge-fidelity audit over `2b1cc2e03..d4e33ac60` -- the
+// integrator window since audit-merge-21's coverage tip: 9 merges
+// (corr-w19-second-boot, w20-net-traffic + rev, w20-shell-interact +
+// rev, corr-w20-net-traffic, w20-pdptr-shadow + rev,
+// corr-w20-shell-interact) + 2 lane-internal union resolver runs
+// (a8da8c34c, 7e3628e04). Verdict 0c/0M/0m/5n -- fourth consecutive
+// fully marker-free window; all unions complete; 9 union-dropped
+// comment lines on 6 decl blocks restored at parent positions
+// (heal-marked x6); the lane-internal fusion drop on
+// r_w20_shell_interact is closed by the rev lane's re-author
+// (n-AM22-2); END-row chronology is lane-anchored (n-AM22-3); the
+// loader census arm re-aimed live (n-AM22-4); inherited dup sets +
+// authored decl variants noted (n-AM22-5). Report
+// kernel/logs/audit-merge-22/AUDIT-MERGE-22.md; lane doc
+// docs/tracku/AUDIT_MERGE_22.md; pin file
+// kernel/tests/r01a-host/src/r_audit_merge22.rs; sidecar
+// kernel/logs/solo-integration/audit-merge-22.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (audit-merge-22):
+// this lane's END decl */
+pub mod r_audit_merge22;
+// `r_w21_efer_door` -- lane w21-efer-door: the EFER.WRMSR
+// door semantics -- the guest WRMSR to IA32_EFER gets
+// silicon's legality verdict in the vmxrun exit fold (reserved
+// operand bits outside SCE|LME|LMA|NXE, or any EFER.LME
+// change while CR0.PG holds, both directions), refused writes
+// hold RIP on the wrmsr and report VmExit::Exception
+// {0xd, Some(0)} so the reported-exception arm delivers
+// vector 0xd WITH error code 0; the sreg door keeps verbatim
+// authoring semantics. Lane doc docs/tracku/W21_EFER_DOOR.md;
+// pin file kernel/tests/r01a-host/src/r_w21_efer_door.rs;
+// sidecar kernel/logs/solo-integration/w21-efer-door.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w21-efer-door):
+// END-decl comment block added (F-W21ED-REV-5) */
+pub mod r_w21_efer_door;
+// `r_rev_w21_efer_door` -- lane rev-w21-efer-door: the
+// hostile independent review of feat/w21-efer-door (impl
+// PR #286 -> wave1/integration) -- verdict REVISE
+// 0c/0M/2m/3n; four defect_* pins assert the corrected
+// states. Report
+// kernel/logs/rev-w21-efer-door/REVIEW-W21-EFER-DOOR.md; doc
+// docs/tracku/REV_W21_EFER_DOOR.md; pin file
+// kernel/tests/r01a-host/src/r_rev_w21_efer_door.rs; sidecar
+// kernel/logs/solo-integration/rev-w21-efer-door.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w21-efer-door):
+// this lane's END decl */ /* heal (corr-w21-efer-door):
+// decl head completed */
+pub mod r_rev_w21_efer_door;
+
+// `r_w21_console_open` -- lane w21-console-open: e2e
+// root-cause and close of the console-open gap w20 named.
+// Guest-side con-probe (raw-COM1 /proc+sysfs dump, open() +
+// TIOCGSERIAL + write() per /dev target) meets host-side
+// instrumentation (uncapped per-offset write census w20_uwd,
+// COM2-4 PIO watch w21_comx, RTE[4] unmask watch) to
+// discriminate /dev/console resolution vs 8250 registration;
+// the model-fidelity fix landed in uart16550 (pending_iid
+// yields IIR_THRE so autoconfig_irq binds irq 4 and the
+// staged door's RTE[4] term can open). Pin file
+// kernel/tests/r01a-host/src/r_w21_console_open.rs; lane doc
+// docs/tracku/W21_CONSOLE_OPEN.md; sidecar
+// kernel/logs/solo-integration/w21-console-open.cmd.txt.
+// Decl at END. /* Re-aim (w21-console-open): this lane's
+// END decl */
+pub mod r_w21_console_open;
+
+// `r_rev_w21_console_open` -- lane rev-w21-console-open: the
+// hostile independent review of feat/w21-console-open (PR #285;
+// reviewed on the fused tree 49fcee820+0e5960baf=2f942e5de).
+// Verdict REVISE -- 0c/0M/3m/3n: THRE class + staged-door gate +
+// irq=0 outcome + byte integrity all re-derived SOUND; findings
+// are the ~596/572 byte accounting, the fabricated "ISA irqs
+// noprobe" mechanism, the transient-RDAI flush-window feed
+// hazard, and label/count/citation nits. Pin file
+// kernel/tests/r01a-host/src/r_rev_w21_console_open.rs; review
+// doc kernel/logs/rev-w21-console-open/REVIEW-W21-CONSOLE-OPEN.md;
+// lane doc docs/tracku/REV_W21_CONSOLE_OPEN.md; sidecar
+// kernel/logs/solo-integration/rev-w21-console-open.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch.
+pub mod r_rev_w21_console_open;
+
+
+// `r_w21_blk_write` -- lane w21-blk-write: the virtio_blk WRITE
+// path end-to-end -- a packed static `/init` (`tools/linux-guest/
+// src/w21-blk-init.c` via `pack-blk-initramfs.sh`, the net-init
+// convention plus a dev/vda 254:0 node) writes a 4 KiB W21BLKWR
+// pattern to sectors 16..23 of /dev/vda via O_DIRECT pwrite,
+// fsyncs (REQ_FLUSH), and re-reads the same window in the same
+// boot -- the model serves the guest->device data buffer to the
+// W11Disk backing, writes the status byte, and delivers the
+// completion MSI (`w11 svc type=1 sector=0x10 bytes=4096
+// status=0`, `w14 irq inject`+`msi_delivered`); the read-back
+// REQ_IN returns the pattern guest-side (`w21 blkinit match=1`).
+// The w14 blk ledger gains the `dsc` descriptor census (the net
+// convention on `BlkChain.descs`) + per-chain ` descs=` on the
+// svc line -- the write chain's hdr+data+status shape lands
+// verbatim. The typed-script door stays named-dead (w20's
+// console-open gap): the write vehicle is `/init` itself. The
+// canonical carrier log under kernel/logs/w21-blk-write/ carries
+// the write + read-back verbatim. Pin file
+// kernel/tests/r01a-host/src/r_w21_blk_write.rs; lane doc
+// docs/tracku/W21_BLK_WRITE.md; sidecar
+// kernel/logs/solo-integration/w21-blk-write.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w21-blk-write):
+// this lane's END decl */
+pub mod r_w21_blk_write;
+
+// `r_rev_w21_blk_write` -- lane rev-w21-blk-write: the
+// hostile independent review of feat/w21-blk-write (PR #287
+// -> wave1/integration; reviewed on the fused tree,
+// impl head 04112d722 unmerged at review time). Verdict
+// SOUND -- 0c/0M/0m/2n: every load-bearing claim re-derives
+// (the O_DIRECT W21BLKWR pwrite is a real indirect chain
+// descs=4 = shell+hdr+data+status; whole-chain direction
+// gates precede any byte move; mem.copy_out ->
+// backend.write per sector; S_OK at tail last byte;
+// used entry before idx; REQ_FLUSH gated on negotiated
+// FLUSH + zero data descs; the read-back is a second REQ_IN
+// off the W11Disk slice -- in-boot bound named, host-file
+// write-back named successor; dsc append-only mirroring
+// net; paired diff exactly +8/-0 impl EXPECTED-RED; impl
+// pins 5/5; abi-freeze + vmm_smoke check PASS; rustfmt +0
+// drift; PR CI 18 fails = account billing block,
+// jobs never ran). Notes: doc :93 roster endpoint cite
+// (:55898 blk=loop3 is last, blk=vda :54874) and the
+// TRACK-U `baseline-preas` typo. Report
+// kernel/logs/rev-w21-blk-write/REVIEW-W21-BLK-WRITE.md;
+// lane doc docs/tracku/REV_W21_BLK_WRITE.md; pin file
+// kernel/tests/r01a-host/src/r_rev_w21_blk_write.rs;
+// sidecar kernel/logs/solo-integration/rev-w21-blk-write.
+// cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w21-blk-write):
+// this lane's END decl */
+pub mod r_rev_w21_blk_write;
+// `r_corr_w21_efer_door` -- lane corr-w21-efer-door: the
+// corrective leg closing all five findings of
+// rev-w21-efer-door (verdict REVISE 0c/0M/2m/3n, report
+// kernel/logs/rev-w21-efer-door/REVIEW-W21-EFER-DOOR.md).
+// Doc/sidecar/ledger narration corrections (ONE boot, two
+// machine_restart traversals; the observed +9 expected-red
+// set; the wedge-scoped impossible-state bound + the named
+// emulate_cr0_write LMA=1/LME=0 residual), the impl END-decl
+// comment block, and the review-sanctioned fail-closed
+// polarity token in vmxrun.rs. Corr doc
+// docs/tracku/CORR_W21_EFER_DOOR.md; pin file
+// kernel/tests/r01a-host/src/r_corr_w21_efer_door.rs;
+// sidecar kernel/logs/solo-integration/corr-w21-efer-door.
+// cmd.txt. Decl at END -- every prior END-reaching reader
+// carries the successor_admits hatch. /* Re-aim
+// (corr-w21-efer-door): this lane's END decl */
+pub mod r_corr_w21_efer_door;
+
+// `r_corr_w21_blk_write` -- lane corr-w21-blk-write: the
+// corrective leg closing both findings of
+// rev-w21-blk-write (SOUND 0c/0M/0m/2n). Doc-side corr
+// only -- F-W21BW-REV-1: the impl doc's /sys/block roster
+// cite is corrected to the committed ordering
+// (:47728..:55898 ends blk=loop3, blk=vda second-to-last
+// at :54874); F-W21BW-REV-2: the lane's TRACK-U row's
+// `baseline-preas` typo spelled `baseline-preads`.
+// Zero edits to the review pin file and the review doc's
+// findings (append-only corrective addendum); zero
+// kernel/src/shared/vmm_smoke/init/tools bytes. Pin file
+// kernel/tests/r01a-host/src/r_corr_w21_blk_write.rs;
+// corr doc docs/tracku/CORR_W21_BLK_WRITE.md; sidecar
+// kernel/logs/solo-integration/corr-w21-blk-write.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w21-blk-write):
+// this lane's END decl */
+pub mod r_corr_w21_blk_write;
 
 // `r_w21_arp_resolve` -- lane w21-arp-resolve: the w20
 // net-traffic successor bound -- machinery shipped+pinned,
