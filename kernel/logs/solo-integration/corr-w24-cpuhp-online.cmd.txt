@@ -107,9 +107,8 @@ EXPECTED-RED (integrator-owned, not chased) --
 PAIRED ATTRIBUTION (sorted FAILED-name comm):
   base  /tmp/veridian-base-w24cho @f6e609bcf detached:
     9384 passed / 575 failed / 19 ignored.
-  head  this worktree (pre-sidecar; two own pins then red on
-    the missing sidecar + a finding-id spelling fix):
-    9378 passed / 586 failed / 19 ignored.
+  head  this worktree @ddd6d2fd9 (post-commit):
+    9380 passed / 584 failed / 19 ignored.
   base-only (healed, base-red -> head-green), 2 pins -- the
   lane's purpose:
     r_rev_w24_cpuhp_online::tests::
