@@ -615,3 +615,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # the old 28/52 freeze, each staged script's drain census, the
 # probe-chain completions, and the named frontier bound).
 !kernel/logs/w24-init-progress/**/*.log
+# w24-post-exec-io lane evidence dir (the carrier log + the
+# occupancy-probe record closing the w24-init-progress named bound:
+# the pending-cause re-post leg re-delivered the stranded queue MSI
+# -- verbatim staged echo + the dd read retiring on COM1 -- and the
+# probe's door-occupancy read names the consume-side strand).
+!kernel/logs/w24-post-exec-io/**/*.log

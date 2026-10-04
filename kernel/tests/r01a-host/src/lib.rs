@@ -12292,6 +12292,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w24_http_complete", /* Re-aim (w24-http-complete): this lane's pin mod admitted sorted */
         "r_w24_http_fetch", /* Re-aim (w24-http-fetch): this lane's pin mod admitted sorted */
         "r_w24_init_progress", /* Re-aim (w24-init-progress): this lane's pin mod admitted sorted */
+        "r_w24_post_exec_io", /* Re-aim (w24-post-exec-io): this lane's pin mod admitted sorted */
         "r_w24_third_reset_bound", /* Re-aim (w24-third-reset-bound): this lane's pin mod admitted sorted */
         "r_w24_virtio_rng", /* Re-aim (w24-virtio-rng): this lane's pin mod admitted sorted */
 
@@ -13179,6 +13180,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w24-http-fetch |", /* Re-aim (w24-http-fetch): this lane's ledger row admitted sorted */
         "| w24-http-fetch-rev |", /* Re-aim (rev-w24-http-fetch): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-init-progress |", /* Re-aim (w24-init-progress): this lane's ledger row admitted sorted */
+        "| w24-post-exec-io |", /* Re-aim (w24-post-exec-io): this lane's ledger row admitted sorted */
         "| w24-third-reset-bound |", /* Re-aim (w24-third-reset-bound): this lane's ledger row admitted sorted */
         "| w24-virtio-rng |", /* Re-aim (w24-virtio-rng): this lane's ledger row admitted sorted */
         "| w24-virtio-rng-rev |", /* Re-aim (rev-w24-virtio-rng): review ledger row admitted sorted (pair-adjacent to the impl row) */
@@ -20763,3 +20765,30 @@ pub mod r_w24_init_progress;
 // successor_admits hatch. /* Re-aim (corr-w24-cpuhp-online):
 // this lane's END decl */
 pub mod r_corr_w24_cpuhp_online;
+
+// LANE w24-post-exec-io -- root-cause + close of the post-exec
+// session bound w24-init-progress named (merged @1459e025a):
+// the guest's /bin/sh executes staged commands (dd pid 60
+// st=0x102, bio svc'd status=0, used published um=2, MSI 0x25
+// committed ok=1) yet COM1 stayed silent after `conprobe done`
+// and the completion never retired (dead-park 2048 polls,
+// LAPIC pend/irr=0x0). Leg (a): COM1 never died -- 13,119
+// guest TX bytes reached the port; the silence was the
+// foreground dd holding the script pipeline (stdout is
+// /dev/console -> ttyS0). Leg (b): the committed vector
+// stranded in the kernel's inject-consume channels -- a
+// ~42-exit exception storm's fresh 0xe heads + the
+// exception-priority demote starved the ext-int off the entry
+// head until the stream dried up at hlt; invisible to the
+// model's latches (door refuses nothing, `w16 def`=0, zero
+// entry-fails). Close: model-side pending-cause re-post
+// (`w24_reirq`: ISR_QUEUE still set -> re-latch the
+// function's last MSI-X message, stride 16 / cap 8) plus
+// refusal-marks-in-flight on the park wake pick; kernel/src
+// zero bytes. Lane doc docs/tracku/W24_POST_EXEC_IO.md;
+// evidence kernel/logs/w24-post-exec-io/; sidecar
+// kernel/logs/solo-integration/w24-post-exec-io.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w24-post-exec-io):
+// this lane's END decl */
+pub mod r_w24_post_exec_io;

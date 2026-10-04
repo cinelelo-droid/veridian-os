@@ -997,6 +997,18 @@ const W24_DUE_GRACE_TSC: u64 = 2_400_000_000;
 /// (~10 s) -- a deadline armed beyond the carrier's horizon
 /// (e.g. a minutes-out timer) cannot hang the run.
 const W24_ARMED_PARK_TSC: u64 = 24_000_000_000;
+/// W24 (post-exec-io): the pending-cause re-post budget per
+/// function -- a queue event whose ISR bit still stands is a
+/// cause the parked guest could not have retired; the device's
+/// own last message re-latches on the stride below until the
+/// guest's ISR read acks it or the budget ends (the bound stays
+/// honest -- a dead guest still names it).
+const W24_REIRQ_MAX: u64 = 8;
+/// W24 (post-exec-io): park polls between pending-cause re-posts
+/// -- one poll commits (or refuses) the re-latched message and
+/// the next poll's drain arm gives the door's occupant a consume
+/// slot, so a stride past two lets each attempt play out.
+const W24_REIRQ_STRIDE: u64 = 16;
 /// W17 (producer-absence): the run's downstream bound -- the
 /// ptdump rodata check (`note_page`'s `call __SCT__WARN_trap` at
 /// 0xffffffff812f3695, nokaslr) WARNs once per mismatched entry,
@@ -1506,6 +1518,46 @@ fn w15_park_service(p: &mut W15Park<'_>) {
         if p.con_present {
             w14_poll(p.con.transport(), p.win_len, p.con_msix);
         }
+    }
+    // W24 (post-exec-io): pending-cause re-posts -- after the
+    // drains so a completion this poll latches its own message
+    // first; the latches ride this park's wake pick upstream.
+    if p.w11_present {
+        w24_reirq(
+            p.blk.transport().isr(),
+            p.blk_msix.last_inject,
+            p.lapic,
+            p.blk_msix,
+            "blk",
+        );
+    }
+    if p.w12_present {
+        w24_reirq(
+            p.net.transport().isr(),
+            p.net_msix.last_inject,
+            p.lapic,
+            p.net_msix,
+            "net",
+        );
+    }
+    if p.w13_present {
+        w24_reirq(
+            p.rng.transport().isr(),
+            p.rng_msix.last_inject,
+            p.lapic,
+            p.rng_msix,
+            "rng",
+        );
+    }
+    #[cfg(feature = "w22-virtio-console")]
+    if p.con_present {
+        w24_reirq(
+            p.con.transport().isr(),
+            p.con_msix.last_inject,
+            p.lapic,
+            p.con_msix,
+            "con",
+        );
     }
 }
 
@@ -4778,6 +4830,17 @@ struct W14Msix {
     msi_il: u64,
     msi_pk: u64,
     tr_irq: u64,
+    /// W24 (post-exec-io): the function's most recent `Inject`
+    /// message -- the (addr,data) the park's pending-cause re-post
+    /// re-writes to the LAPIC sink while its ISR bit stands.
+    last_inject: Option<(u64, u32)>,
+    /// W24 (post-exec-io): re-posts this function has emitted --
+    /// the bounded ledger behind `W24_REIRQ_MAX`.
+    reirq: u64,
+    /// W24 (post-exec-io): re-post arm evaluations -- the
+    /// `W24_REIRQ_STRIDE` cadence rides this counter so a sparse
+    /// service does not burst its whole budget in one stall.
+    reirq_tick: u64,
 }
 
 /// F-W14MSIX-REV-3 (corr-w14-virtio-msix): the vector shadow
@@ -4834,6 +4897,7 @@ fn w14_deliver(lapic: &mut con::Lapic, c: &mut W14Msix, irq: Option<InjectDecisi
     match irq {
         Some(InjectDecision::Inject { addr, data }) => {
             c.inj += 1;
+            c.last_inject = Some((addr, data));
             match lapic.msi_write(addr, data) {
                 con::MsiOutcome::Latched => c.msi_lat += 1,
                 con::MsiOutcome::NonApic => c.msi_na += 1,
@@ -4848,6 +4912,52 @@ fn w14_deliver(lapic: &mut con::Lapic, c: &mut W14Msix, irq: Option<InjectDecisi
         Some(InjectDecision::Disabled) => c.disabled += 1,
         None => {}
     }
+}
+
+/// W24 (post-exec-io): the pending-cause re-post -- a queue event
+/// whose ISR_QUEUE bit still stands is a cause the parked guest
+/// could not have retired, and its committed edge can strand
+/// between the door and the guest's dispatch (the consume's
+/// exception-priority demote + the fresh-head tail rotation hold
+/// a vector in `staged_inject_tail` while fresh exception heads
+/// fill every entry, and the deferred-park repark holds it in
+/// `staged_inject` -- both channels are invisible to this loop's
+/// latches). Re-writing the device's own last message re-latches
+/// the MSI into the LAPIC, where this park's wake pick commits it
+/// and each commit's fresh head rotates a tail-stranded element
+/// back to the consume front; a refusal is the door's own report
+/// that an occupant still waits, which the drain arm's in-flight
+/// mark turns into the next entry. Bounded by `W24_REIRQ_MAX` and
+/// strided by `W24_REIRQ_STRIDE` -- a delivered-then-reposted edge
+/// is the guest's own `vring_interrupt` no-op, and a dead guest
+/// still hits the park bound verbatim.
+fn w24_reirq(
+    isr: u8,
+    last_inject: Option<(u64, u32)>,
+    lapic: &mut con::Lapic,
+    c: &mut W14Msix,
+    name: &'static str,
+) {
+    c.reirq_tick += 1;
+    if c.reirq_tick % W24_REIRQ_STRIDE != 0 {
+        return;
+    }
+    if c.reirq >= W24_REIRQ_MAX
+        || isr & crate::virtio::pci::ISR_QUEUE == 0
+        || last_inject.is_none()
+    {
+        return;
+    }
+    let (addr, data) = last_inject.unwrap();
+    let _ = lapic.msi_write(addr, data);
+    c.reirq += 1;
+    print("[vmm_smoke] w24 reirq ");
+    print(name);
+    print(" n=");
+    print_u64(c.reirq);
+    print(" v=");
+    print_hex(u64::from(data & 0xFF));
+    print("\n");
 }
 
 /// W14: classify one CFC write's config-space offset for the census --
@@ -13202,7 +13312,21 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                     // outcome if it never
                                     // commits); the collision
                                     // counts in `w16_deferred`.
+                                    // W24 (post-exec-io): a
+                                    // refusal IS the door's own
+                                    // report that a committed
+                                    // occupant still waits for a
+                                    // consume slot -- mark it
+                                    // in-flight so the drain arm
+                                    // gives the occupant the next
+                                    // entry (the only channel
+                                    // that re-gates it); each
+                                    // drain delivers or reparks,
+                                    // and a still-held latch
+                                    // retries the commit behind
+                                    // it.
                                     w16_deferred += 1;
+                                    w15_inj_in_flight = true;
                                     #[cfg(feature = "ext-smp-ipi")]
                                     {
                                         w24_park_refused += 1;
