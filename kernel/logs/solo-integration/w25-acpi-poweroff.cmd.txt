@@ -8,8 +8,9 @@ RUNNER:    worktree /home/ubuntu/repos/veridian-os-w25-acpi-poweroff
            calls reboot(2))
 BASE:      wave1/integration
 BRANCH:    feat/w25-acpi-poweroff (lane w25-acpi-poweroff)
-COMMITS:   0c7f96904 `w25-acpi-poweroff: guest orderly shutdown
-           e2e -- extended-sleep GAS door -> S5 park`
+COMMITS:   0c7f96904 lane delta; 0c7b813f2 sidecar; 2edbcbd04
+           merge wave1/integration (807f23e23) -- union resolves
+           on .gitignore/TRACK-U/lib.rs x3 + loader.rs stage_span
 PR:        base wave1/integration, title
            `w25-acpi-poweroff: guest orderly shutdown e2e --
            extended-sleep GAS door -> S5 park`
@@ -150,8 +151,13 @@ GATES (verbatim tails)
     sidecar) verified byte-exact; files edited in place
     follow their pre-existing conventions.
 
-EXPECTED-RED (27 head-only vs base 18c2f7f27; comm-13 of the
-  sorted FAILED lists; all integrator-owned, none chased)
+EXPECTED-RED (post-merge head 2edbcbd04 vs new base 807f23e23:
+  22 head-only, comm-13 of the sorted FAILED lists; all
+  integrator-owned, none chased. The pre-merge diff vs fork
+  base 18c2f7f27 had 27 -- same classes.)
+  NEW (merge-introduced): r_w25_blk_write_path::stage_span_
+  reaimed -- frozen sibling literal asserting `limit: 4020`;
+  the union re-measure re-set the band to 4018 (below).
   * Self-purity class x16 -- pins asserting
     `merge-base HEAD origin/wave1/integration..HEAD` carries zero
     vmm_smoke/tools/kernel/src bytes for THEIR lane; this lane
@@ -193,8 +199,31 @@ EXPECTED-RED (27 head-only vs base 18c2f7f27; comm-13 of the
     r_audit_merge_28::sanctioned_supersessions_honest
 
 PAIRED ATTRIBUTION
-  base 18c2f7f27 (detached worktree): 9535 pass / 598 fail.
-  head committed: 9517 pass / 625 fail -- 27 head-only reds,
+  Post-merge pairing (authoritative -- merge-base is now
+  807f23e23): base 9620 pass / 610 fail; merged head 9612
+  pass / 627 fail -- 22 head-only (20 self-purity scope pins
+  + r_corr_w24_post_exec_io::corr_scope_is_records_domain +
+  r_w25_blk_write_path::stage_span_reaimed above) and 5
+  HEALED: r_rev_w24_hvc0_input + r_w24_hvc0_input stage_span
+  pins and r_rev_w24_init_progress::defect_n_w24ip_rev3_
+  demand_provenance_committed flipped green by the union
+  re-measure restoring band 3888..4018; audit_merge29 +
+  audit_merge_28 sanctioned_supersessions_honest also green.
+  Merge resolution: union appends on .gitignore negations,
+  TRACK-U rows (this row lands last), lib.rs sorted MODS/
+  ROWS + END decl; linux_leg.rs auto-union (their w25 done:
+  img= census + this lane's w25 done: evt_w= census both
+  kept; door->PCI distance still < 16000). loader.rs kept
+  both lanes' re-aim provenance + added
+  `Re-aim (merge w25-acpi-poweroff)`: the agent.ld-linked
+  union ELF re-measures 113 PT_LOAD pages (readelf
+  per-segment page-span; fork base measured 111) -- union
+  demand 130 = 113 + 16 stack + DDENV, so the pre-lane band
+  3888..4018 covers it; both lanes' solo 132/4020 claims did
+  not reproduce on the union build. loader census arm
+  live-recounted to 5_077.
+  Pre-merge pairing (vs fork base 18c2f7f27): 9535 pass /
+  598 fail vs head 9517 / 625 -- 27 head-only reds,
   all classified above; 0 base-only (nothing healed, nothing
   regressed that is not an owned re-aim or owned drift).
   Own pins: 9/9 green on the committed tree. Sibling pins
