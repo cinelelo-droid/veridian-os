@@ -120,9 +120,42 @@ EXPECTED-RED (integrator-owned, not chased) --
   `zero_unowned_production_bytes` / `bookkeeping` class).
   Named in the paired attribution below.
 
-PAIRED ATTRIBUTION (sorted FAILED-name comm):
-  TBD -- filled post-run from kernel/logs/
-  corr-w24-post-exec-io/{base,head}-failed.txt.
+PAIRED ATTRIBUTION (sorted FAILED-name comm of
+  kernel/logs/corr-w24-post-exec-io/{base,head}-failed.txt;
+  logs {base,head}-suite.log):
+  BASE  @46efd095a detached: 618 FAILED / 9581 passed
+        (kernel/logs/corr-w24-post-exec-io/base-suite.log)
+  HEAD  corr/w24-post-exec-io tip: 613 FAILED / 9595 passed
+        (kernel/logs/corr-w24-post-exec-io/head-suite.log)
+  HEALED (base-red -> head-green), exactly the six defect
+        pins of rev-w24-post-exec-io:
+        r_rev_w24_post_exec_io::tests::
+          defect_m_w24pei_rev1_exit_count_off_by_one
+          defect_m_w24pei_rev2_reirq_window_and_con_vector
+          defect_m_w24pei_rev3_probe_run_garble_never_arrived
+          defect_m_w24pei_rev4_conprobe_done_x1
+          defect_n_w24pei_rev5_gen2_svc_err_unnamed
+          defect_n_w24pei_rev6_present_lines_gen1_only
+  NEW RED (base-green -> head-red), 1:
+        r_rev_w16_unsafe_docs::tests::bookkeeping
+        -- EXPECTED-RED sibling frozen-walk drift: that w16
+        rev pin asserts zero docs/tracku/ bytes inside its
+        merge-base..HEAD walk; this lane's mandated
+        docs/tracku/CORR_W24_POST_EXEC_IO.md trips it.
+        Frozen assertions on a sibling review pin -- list,
+        do not fix.
+  SHARED (red on both), 612 -- all pre-existing drift,
+        including the residual rev-w24-post-exec-io pin
+        r_rev_w24_post_exec_io::tests::
+        impl_scope_and_zero_rev_production_bytes (red at
+        base already: the w25-blk-write-path merge authored
+        kernel/src + tools + vmm_smoke bytes inside that
+        pin's frozen ee44fefe5..HEAD walk) and the sibling
+        r_rev_w24_{guest_tick,virtio_rng} pins of the same
+        class.
+  OWN PINS: r_corr_w24_post_exec_io 9/9 green post-commit
+        on head (corr_bookkeeping + corr_defect_pins_verbatim
+        + corr_scope_is_records_domain + corr_rev1..rev6).
 
 GATES:
   host suite: cd /tmp && RUST_MIN_STACK=16777216
