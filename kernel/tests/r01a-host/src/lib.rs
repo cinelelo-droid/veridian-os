@@ -12317,6 +12317,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w24_virtio_rng", /* Re-aim (w24-virtio-rng): this lane's pin mod admitted sorted */
 
         "r_w25_blk_write_path", /* Re-aim (w25-blk-write-path): this lane's pin mod admitted sorted */
+        "r_w25_exit_freeze", /* Re-aim (w25-exit-freeze): this lane's pin mod admitted sorted */
 
         "r_w2_choreo_pool_headroom", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         /* Re-aim (w2-choreo-pool-headroom): lane pin mod admitted sorted */
@@ -13227,6 +13228,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w24-virtio-rng-rev |", /* Re-aim (rev-w24-virtio-rng): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-blk-write-path |", /* Re-aim (w25-blk-write-path): this lane's ledger row admitted sorted */
         "| w25-blk-write-path-rev |", /* Re-aim (rev-w25-blk-write-path): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-exit-freeze |", /* Re-aim (w25-exit-freeze): this lane's ledger row admitted sorted */
 
         "| w3-sharedframe-2mib |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         /* Re-aim (w3-sharedframe-2mib): lane ledger row admitted sorted */
@@ -21358,3 +21360,22 @@ pub mod r_corr_w24_post_exec_io;
 // successor_admits hatch. /* Re-aim (corr-w25-blk-write-path):
 // this lane's END decl */
 pub mod r_corr_w25_blk_write_path;
+
+// ===
+
+// LANE w25-exit-freeze -- root-cause + close of the exit-free
+// wedge the w24-post-exec-io carrier named: the gen-2 guest froze
+// mid-conprobe with ZERO VM exits at ~100% host CPU for 30+ min,
+// the kernel tail ending on `[HYP] CPUID VMX` -- inside the
+// SYS_VCPU_RUN arm window (post-probe, pre `VMCS controls ok`).
+// In-domain instruments pin the strand byte-exact: `w25 spin`
+// heartbeats inside every serviced-path `loop {}`, `w25 enter`
+// markers before each vcpu_run, and the watchdog twin's `w25
+// stall`/`w25 alive` sentinel pair discriminating an in-syscall
+// wedge from the IRQ-masked serial-THRE class. kernel/src zero
+// bytes. Doc docs/tracku/W25_EXIT_FREEZE.md; sidecar
+// kernel/logs/solo-integration/w25-exit-freeze.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w25-exit-freeze):
+// this lane's END decl */
+pub mod r_w25_exit_freeze;
