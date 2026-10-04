@@ -14,8 +14,10 @@ delta is exactly the comment correction in
 the measured tx mark in `tools/linux-guest/src/net-init.c`;
 the `init` delta is exactly the `init/src/loader.rs`
 stage_span re-aim (the union moved it: the rebuilt ELF
-measured demand 138, band 3888..4026, arm recount
-5_173 -> 5_185).
+measured demand 138 at lane tip -> band 3888..4026, then
+the mount-fs/fileio/mmap merge union re-measured the fused
+ELF at demand 140 -> band 3888..4028, arm recount
+5_173 -> 5_218).
 
 The F-REV-3 fix changes the persona's emitted program, so
 the carrier was re-emitted on the merged tip
@@ -150,8 +152,8 @@ nonce equals the request payload's own nonce bytes and
   `carrier_identity` (sha + 485,931 + iter1 needle),
   `datagram_chain_verbatim` (`sport=45209`, `lport=45209`),
   `guest_stack_ledger` (`45_209`, `00000000:B099`),
-  `loader_arm_and_stage_span` (4026 band + `=> 5_185`
-  recount); defect_* fns untouched.
+  `loader_arm_and_stage_span` (merged-union 4028 band +
+  `=> 5_218` recount); defect_* fns untouched.
 - `kernel/tests/r01a-host/src/r_w25_udp_datagram.rs` --
   `guest_init_wired`'s source needle re-aimed to the
   derived mark format (stronger: it now pins the measured
@@ -165,15 +167,20 @@ nonce equals the request payload's own nonce bytes and
   carrier sha/line cites/ephemeral/loader claims
   re-aimed to the new emission with provenance.
 - `init/src/loader.rs` -- the rebuilt union ELF measured
-  demand 138 (121 PT_LOAD = 97+13+11, the second LOAD one
-  page over the recorded 120): `stage_span` limit 4025 ->
-  4026 with a corr re-aim provenance block, census arm
-  `=> 5_173` -> `=> 5_185` live recount (+12 lines). The
-  lane's vmm_smoke delta is comment-only and the persona
-  rides the initramfs (not the ELF's PT_LOADs), so the page
-  is rebuild drift, honestly named. The lib.rs
+  demand 138 at lane tip (121 PT_LOAD = 97+13+11, the second
+  LOAD one page over the recorded 120): `stage_span` limit
+  4025 -> 4026 with a corr re-aim provenance block. The
+  mount-fs + fileio + mmap merge then unioned the lanes'
+  provenance blocks and re-measured the fused union ELF at
+  demand 140 (123 PT_LOAD = 99+13+11) -> `limit: 4028` with
+  the union re-aim comment, census arm `=> 5_173` ->
+  `=> 5_218` live recount. The lane's vmm_smoke delta is
+  comment-only and the persona rides the initramfs (not the
+  ELF's PT_LOADs), so the lane-tip +1 page was rebuild
+  drift and the unioned +2 LOAD1 pages are the merged
+  lanes' own growth, honestly named. The lib.rs
   expected_count arm and the rev pin's non-defect
-  `loader_arm_and_stage_span` were re-aimed to the new
+  `loader_arm_and_stage_span` were re-aimed to the merged
   band + recount.
 - `docs/reviews/REVIEW-W25-UDP-DATAGRAM.md` -- findings
   untouched; the corrective addendum records the re-emit.
@@ -182,8 +189,9 @@ nonce equals the request payload's own nonce bytes and
 
 - Zero `kernel/src`/`shared`/`libveridian` bytes; `init`
   delta is exactly `init/src/loader.rs` stage_span re-aim
-  (the union moved it: demand 137 -> 138 on the rebuilt
-  ELF, band 3888..4026, arm recount 5_173 -> 5_185).
+  (the union moved it: demand 137 -> 138 at lane tip ->
+  140 on the merged-union ELF, band 3888..4028, arm recount
+  5_173 -> 5_218).
 - Zero edits to `defect_*` assertions or the review doc's
   findings; the addendum is append-only and marked.
 - Emitted mark fields measure the same values on this

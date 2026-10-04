@@ -1221,6 +1221,14 @@ struct W15Park<'a> {
     /// door phase.
     w24_script: &'a [u8],
     w24_script_off: &'a mut usize,
+    /// W25 (fileio-persist): the per-generation file-persistence
+    /// feed cursor -- the same parked-queue leg, staged behind the
+    /// w24 marker bytes and ahead of the generation's door phase,
+    /// so gen-0's mount/write commits before `cf9rst` and gen-1's
+    /// read-back precedes its own reset driver.
+    w25fp_script: &'a [u8],
+    w25fp_script_off: &'a mut usize,
+    w25fp_stq: &'a mut u64,
     /// W21 (cf9-reset): the running generation's userspace latch --
     /// the staged feeds hold all bytes until ring-3 evidence so a
     /// fresh boot's serial probe can't eat the irq4 raises a fed
@@ -1442,12 +1450,33 @@ fn w15_park_service(p: &mut W15Park<'_>) {
             .queue_staged(&p.w24_script[*p.w24_script_off..*p.w24_script_off + 1]);
         *p.w24_script_off += n;
     }
+    // W25 (fileio-persist): the file-persistence feed -- the
+    // same paced arm gate, staged behind the w24 bytes and ahead
+    // of the generation's door phase: gen-0's mount/write must
+    // reach the wire before `cf9rst`, gen-1's read-back before
+    // its own reset driver. Gen-2+ carry empty slices, so the
+    // gate is vacuous there and costs nothing.
+    if *p.w25fp_script_off < p.w25fp_script.len()
+        && *p.w20_script_off == p.w20_script.len()
+        && *p.w24_script_off == p.w24_script.len()
+        && p.uart_rx.rdai_armed()
+        && p.uart_rx.rx_claimed()
+        && p.uart_rx.wire_pending() == 0
+        && p.uart_rx.lsr() & uart16550::LSR_DR == 0
+    {
+        let n = p
+            .uart_rx
+            .queue_staged(&p.w25fp_script[*p.w25fp_script_off..*p.w25fp_script_off + 1]);
+        *p.w25fp_script_off += n;
+        *p.w25fp_stq += n as u64;
+    }
     // W21 (cf9-reset): the native-door probe feed -- the same
     // paced arm gate, staged behind the w20 bytes and ahead of the
     // reboot driver's so the generation's door write lands first.
     if *p.w21_script_off < p.w21_script.len()
         && *p.w20_script_off == p.w20_script.len()
         && *p.w24_script_off == p.w24_script.len()
+        && *p.w25fp_script_off == p.w25fp_script.len()
         && p.uart_rx.rdai_armed()
         && p.uart_rx.rx_claimed()
         && p.uart_rx.wire_pending() == 0
@@ -4593,6 +4622,181 @@ fn w25_pattern_byte(sec: u64, j: u64) -> u8 {
     }
 }
 
+// The w25-mount-fs reserved region: the lane's authored
+// disk.img carries a real MBR partition (type 0x83) at LBA
+// 128..2047 holding an ext2-layout filesystem the guest mounts
+// via `mount -t ext4`; sectors 2..127 keep every sibling
+// scratch window clear (w22's read window at 16..24, w25's
+// write window at 64..72). The REQ_IN `fsec` counter and the
+// `part`/`sbm` backing checks key off this base.
+const W25MF_FS_LBA: u64 = 128;
+
+// W25 (mount-fs): parse `<key><digits>` out of a guest mark
+// line -- the mount persona's stage marks carry measured
+// values (`rc=`, `fd=`, `n=`, `size=`, ...) and the census
+// ledger stores the wire's verbatim numbers, never a
+// compile-time literal. `None` when the key is absent or
+// carries no digits; a stage that never ran leaves its census
+// field at the u64::MAX sentinel.
+fn w25mf_u64(line: &str, key: &str) -> Option<u64> {
+    let at = line.find(key)? + key.len();
+    let mut v = 0u64;
+    let mut any = false;
+    for ch in line[at..].chars() {
+        if ch.is_ascii_digit() {
+            v = v
+                .saturating_mul(10)
+                .saturating_add(u64::from(ch as u8 - b'0'));
+            any = true;
+        } else {
+            break;
+        }
+    }
+    if any {
+        Some(v)
+    } else {
+        None
+    }
+}
+
+/// Store the parsed value into `out` when the wire line carries
+/// `<key><digits>`; absent keys leave `out` untouched (the
+/// sentinel survives, so a never-emitted stage stays visible).
+fn w25mf_take(line: &str, key: &str, out: &mut u64) {
+    if let Some(v) = w25mf_u64(line, key) {
+        *out = v;
+    }
+}
+
+/// W25 (mount-fs): the mount persona's stage-mark ledger (the
+/// `W14BlkCensus` convention -- one ledger struct the two UART
+/// scan sites fold lines into). Every stage field is the mark's
+/// own number parsed off the wire: `pw` the /dev/vda1
+/// partition-scan poll tries, `p1s`/`p1z` the kernel's sysfs
+/// partition record (start sector + length), `mnt` the mount
+/// rc, `mtab` the /proc/mounts verdict, `opn`+`fd` the
+/// real-file open, `rd`+`rdn` the byte count, `stt`+`stz` the
+/// fstat size, `den`+`dnn`+`dh`+`dw` the getdents64
+/// enumeration (records, hello.txt-seen, w25dir-seen),
+/// `r2`+`r2n` the nested-file read, `cmp` the byte-exact
+/// verdict, `umn` the umount rc, `post` the ENOENT re-open rc,
+/// `fin` the persona's own fold; `marks` counts every `w25mf`
+/// line the wire carried. A stage that never ran keeps the
+/// u64::MAX sentinel -- the census can never pass with a leg
+/// stubbed.
+struct W25MntMarks {
+    pw: u64,
+    p1s: u64,
+    p1z: u64,
+    mnt: u64,
+    mtab: u64,
+    opn: u64,
+    fd: u64,
+    rd: u64,
+    rdn: u64,
+    stt: u64,
+    stz: u64,
+    den: u64,
+    dnn: u64,
+    dh: u64,
+    dw: u64,
+    r2: u64,
+    r2n: u64,
+    cmp: u64,
+    umn: u64,
+    post: u64,
+    fin: u64,
+    marks: u64,
+}
+
+impl W25MntMarks {
+    fn new() -> Self {
+        W25MntMarks {
+            pw: u64::MAX,
+            p1s: u64::MAX,
+            p1z: u64::MAX,
+            mnt: u64::MAX,
+            mtab: u64::MAX,
+            opn: u64::MAX,
+            fd: u64::MAX,
+            rd: u64::MAX,
+            rdn: u64::MAX,
+            stt: u64::MAX,
+            stz: u64::MAX,
+            den: u64::MAX,
+            dnn: u64::MAX,
+            dh: u64::MAX,
+            dw: u64::MAX,
+            r2: u64::MAX,
+            r2n: u64::MAX,
+            cmp: u64::MAX,
+            umn: u64::MAX,
+            post: u64::MAX,
+            fin: u64::MAX,
+            marks: 0,
+        }
+    }
+
+    /// Fold one guest wire line into the ledger. The persona's
+    /// stage marks are `veridian-ldd guest: w25mf <stage>
+    /// <key>=<val> ...`; each arm matches its stage token
+    /// (whole-token, so `mnt`/`mtab`, `rd`/`r2`, `den`/`done`
+    /// stay distinct) and stores the mark's own fields.
+    fn line(&mut self, ln: &str) {
+        if !ln.contains("w25mf ") {
+            return;
+        }
+        self.marks += 1;
+        if ln.contains("w25mf pwait ") {
+            w25mf_take(ln, "tries=", &mut self.pw);
+        }
+        if ln.contains("w25mf p1 ") {
+            w25mf_take(ln, "start=", &mut self.p1s);
+            w25mf_take(ln, "size=", &mut self.p1z);
+        }
+        if ln.contains("w25mf mnt ") {
+            w25mf_take(ln, "rc=", &mut self.mnt);
+        }
+        if ln.contains("w25mf mtab ") {
+            w25mf_take(ln, "hit=", &mut self.mtab);
+        }
+        if ln.contains("w25mf opn ") {
+            w25mf_take(ln, "rc=", &mut self.opn);
+            w25mf_take(ln, "fd=", &mut self.fd);
+        }
+        if ln.contains("w25mf rd ") {
+            w25mf_take(ln, "rc=", &mut self.rd);
+            w25mf_take(ln, "n=", &mut self.rdn);
+        }
+        if ln.contains("w25mf stt ") {
+            w25mf_take(ln, "rc=", &mut self.stt);
+            w25mf_take(ln, "size=", &mut self.stz);
+        }
+        if ln.contains("w25mf den ") {
+            w25mf_take(ln, "rc=", &mut self.den);
+            w25mf_take(ln, "n=", &mut self.dnn);
+            w25mf_take(ln, "h=", &mut self.dh);
+            w25mf_take(ln, "w=", &mut self.dw);
+        }
+        if ln.contains("w25mf r2 ") {
+            w25mf_take(ln, "rc=", &mut self.r2);
+            w25mf_take(ln, "n=", &mut self.r2n);
+        }
+        if ln.contains("w25mf cmp ") {
+            w25mf_take(ln, "ok=", &mut self.cmp);
+        }
+        if ln.contains("w25mf umn ") {
+            w25mf_take(ln, "rc=", &mut self.umn);
+        }
+        if ln.contains("w25mf post ") {
+            w25mf_take(ln, "rc=", &mut self.post);
+        }
+        if ln.contains("w25mf done ") {
+            w25mf_take(ln, "ok=", &mut self.fin);
+        }
+    }
+}
+
 // True when sector `sec` of the live W11 backing equals the
 // fill byte-for-byte -- the `pat=` census member.
 fn w25_pattern_sector(sec: u64) -> bool {
@@ -4603,6 +4807,37 @@ fn w25_pattern_sector(sec: u64) -> bool {
         }
     }
     true
+}
+
+// W25 (fileio-persist): the marker bytes the gen-0 shell commits
+// to `/mnt/data/f` through the mounted ext2 -- the same literal
+// the staged feed's `echo` writes, so the closing census's
+// backing scan (`bksec=`/`bkref=`) pins one constant both sides
+// quote.
+const W25FP_NEEDLE: &[u8] = b"W25FP-FILE-MARKER-2e9d4c8f0157ab";
+
+// First byte offset of the needle inside `base..base+len` -- the
+// backing-scan convention is byte-wise, not per-sector, because
+// the 33-byte file payload can straddle the 512 B sector grid
+// inside an ext2 data block.
+fn w25fp_find(base: u64, len: u64) -> Option<u64> {
+    let n = W25FP_NEEDLE.len() as u64;
+    if len < n {
+        return None;
+    }
+    for i in 0..=len - n {
+        let mut eq = true;
+        for (j, &w) in W25FP_NEEDLE.iter().enumerate() {
+            if unsafe { *((base + i + j as u64) as *const u8) } != w {
+                eq = false;
+                break;
+            }
+        }
+        if eq {
+            return Some(i);
+        }
+    }
+    None
 }
 
 /// W11/W13 (pci-hostbridge): the PCI config mechanism-1 decode —
@@ -5473,6 +5708,11 @@ struct W14BlkCensus {
     /// source: the validated-desc count the queue engine wrote
     /// into the scratch, indirect shell included).
     dsc: u64,
+    /// W25 (mount-fs): sectors REQ_IN chains serve inside the
+    /// lane's fs window (the /dev/vda1 partition at LBA
+    /// `W25MF_FS_LBA`..end) -- the wire-side proof that the
+    /// mount's lookups and reads crossed the real datapath.
+    fsec: u64,
 }
 
 impl W14BlkCensus {
@@ -5496,6 +5736,7 @@ impl W14BlkCensus {
             serr: 0,
             rxq: 0,
             dsc: 0,
+            fsec: 0,
         }
     }
 }
@@ -5765,6 +6006,12 @@ fn w11_service(
                     blk::REQ_IN => {
                         cen.req_in += 1;
                         cen.sec_r += u64::from(c.bytes) / 512;
+                        // W25 (mount-fs): reads that land inside
+                        // the lane's partition window are the
+                        // wire-side count behind `fsec=`.
+                        if c.sector >= W25MF_FS_LBA {
+                            cen.fsec += u64::from(c.bytes) / 512;
+                        }
                     }
                     blk::REQ_OUT => {
                         cen.req_out += 1;
@@ -9727,6 +9974,14 @@ const W25_SH_SCRIPT: &[&[u8]] = &[
 /// through this domain's serial -- a mirror, never a parse (bytes
 /// the guest wrote land verbatim, a partial tail flushes when the
 /// assembly buffer fills).
+/// W25 (fileio-persist): byte-wise needle containment -- the hvc0
+/// line buffer is raw bytes, so the `str::contains` path the uart
+/// side uses does not apply here.
+#[cfg(feature = "w22-virtio-console")]
+fn w25fp_has(s: &[u8], needle: &[u8]) -> bool {
+    needle.len() <= s.len() && s.windows(needle.len()).any(|w| w == needle)
+}
+
 #[cfg(feature = "w22-virtio-console")]
 struct W22ConSink {
     line: [u8; 240],
@@ -9742,6 +9997,15 @@ struct W22ConSink {
     /// second observer of the wire.
     tail: [u8; 128],
     tail_len: usize,
+    /// W25 (fileio-persist): the lane's verdict tallies counted on
+    /// this door -- the serial wire shreds the marks under printk
+    /// interleave, so the scripts duplex every verdict line onto
+    /// /dev/hvc0 and this door counts the verbatim copies.
+    w25fp_mnt: u64,
+    w25fp_wr: u64,
+    w25fp_rd: u64,
+    w25fp_ok: u64,
+    w25fp_mk: u64,
 }
 
 #[cfg(feature = "w22-virtio-console")]
@@ -9749,6 +10013,24 @@ impl W22ConSink {
     fn flush(&mut self) {
         if self.len == 0 {
             return;
+        }
+        // W25 (fileio-persist): tally the lane's verdict lines on
+        // this door too -- same needles the uart line path counts.
+        let s = &self.line[..self.len];
+        if w25fp_has(s, b"w25fp-mnt-rc=") {
+            self.w25fp_mnt += 1;
+        }
+        if w25fp_has(s, b"w25fp-wr-done") {
+            self.w25fp_wr += 1;
+        }
+        if w25fp_has(s, b"w25fp-rd-done") {
+            self.w25fp_rd += 1;
+        }
+        if w25fp_has(s, b"w25fp-file-match=1") {
+            self.w25fp_ok += 1;
+        }
+        if w25fp_has(s, b"W25FP-FILE-MARKER") {
+            self.w25fp_mk += 1;
         }
         print("[VMM][hvc0] ");
         // SAFETY: the mirror is byte-verbatim -- guest bytes pass
@@ -11051,6 +11333,11 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         txb: 0,
         tail: [0; 128],
         tail_len: 0,
+        w25fp_mnt: 0,
+        w25fp_wr: 0,
+        w25fp_rd: 0,
+        w25fp_ok: 0,
+        w25fp_mk: 0,
     };
     #[cfg(feature = "w22-virtio-console")]
     let mut w22_led = W22ConLedger::default();
@@ -11631,6 +11918,36 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25fx_wat = 0u64;
     let mut w25fx_ech = 0u64;
     let mut w25fx_cow = 0u64;
+    // W25 (mount-fs): the mount persona's stage-mark ledger --
+    // see `W25MntMarks` for the field map; every value parses
+    // verbatim off the wire line that carried it.
+    let mut w25mf = W25MntMarks::new();
+    // W25 (fileio-persist): the file-persistence ledger's wire
+    // tallies -- `mnt` the mount verdict lines, `wr`/`rd` the
+    // per-generation completion lines, `ok` the byte-identical
+    // compare verdict, `mk` every line carrying the file marker,
+    // `stq` the staged bytes the feed pushed.
+    let mut w25fp_mnt = 0u64;
+    let mut w25fp_wr = 0u64;
+    let mut w25fp_rd = 0u64;
+    let mut w25fp_ok = 0u64;
+    let mut w25fp_mk = 0u64;
+    let mut w25fp_stq = 0u64;
+    // W25 (mmap-fault): the mmap/mprotect persona's stage
+    // markers, counted per stage as they cross the UART door --
+    // `ins` the SIGSEGV handler install, `map` the anonymous
+    // mmap, `dmd` the demand-fault write/readback, `ptn` the
+    // PROT_NONE arm, `dlv` each in-handler delivery decode,
+    // `adr` each si_addr verdict, `rw2` the re-armed RW verify,
+    // `unm` the munmap rc.
+    let mut w25mm_ins = 0u64;
+    let mut w25mm_map = 0u64;
+    let mut w25mm_dmd = 0u64;
+    let mut w25mm_ptn = 0u64;
+    let mut w25mm_dlv = 0u64;
+    let mut w25mm_adr = 0u64;
+    let mut w25mm_rw2 = 0u64;
+    let mut w25mm_unm = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -11663,6 +11980,10 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // staging, the same per-boot evidence the door/s17 markers
     // carry.
     let mut w24_m_fed = false;
+    // W25 (fileio-persist): the file feed's completion latch --
+    // one line when the generation's mount/write or readback
+    // script finishes staging.
+    let mut w25fp_fed = false;
     let mut w19sb_scrubs = 0u64;
     let mut w19sb_stage = 0u8;
     let mut w19sb_saw_hi = false;
@@ -11744,6 +12065,35 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         b"echo w24g3-alive\ncat /proc/version\ndevmem 0x50000 32\nip link set eth0 up\ncat /sys/class/net/eth0/address /sys/class/net/eth0/operstate\ncat /sys/block/vda/size\necho w24g3-done\n",
     ];
     let mut w24_script_off = 0usize;
+    // W25 (fileio-persist): the per-generation file-persistence
+    // feed, selected by the same `w17r_commit` index convention --
+    // gen-0's slice mounts the staged disk image's ext2 partition
+    // and commits a real file through the guest VFS (`echo >
+    // /mnt/data/f` + sync -- never `dd`: the write rides
+    // the fs layer's own bio path), gen-1's remounts read-only
+    // and byte-compares the file verbatim, gen-2/3 carry the
+    // empty slice so their streams are bit-identical to the
+    // predecessor's. The filesystem sits inside an MBR partition
+    // at LBA 128 so the w14 slot's absolute `seek=9` scratch
+    // write and every sibling lane's pattern window land clear of
+    // its metadata. One combined verdict line per gen duplexes
+    // onto /dev/hvc0 -- the serial wire shreds marks under printk
+    // interleave, so the virtio-console channel carries the
+    // verbatim copy the `[VMM][hvc0]` door prints clean; gen-0's
+    // critical path stays at seven commands (mkdir, mount, rc,
+    // VFS write, sync, hvc0 verdict) because each extra
+    // open/write/close of the port costs guest-time inside the
+    // ~20 s park window, and gen-1's read-back cat is what the
+    // persistence claim actually needs verbatim. `sync` is the
+    // durability point -- the cf9 reset door is a machine reset,
+    // not a fs-aware shutdown, so no umount rides the path.
+    const W25FP_GEN_SCRIPTS: [&[u8]; 4] = [
+        b"echo w25fp-g0-start\nmkdir -p /mnt/data\nmount -t ext2 /dev/vda1 /mnt/data || mount -t ext4 /dev/vda1 /mnt/data || mount /dev/vda1 /mnt/data\nrc=$?\necho W25FP-FILE-MARKER-2e9d4c8f0157ab > /mnt/data/f\nsync\necho w25fp-mnt-rc=$rc w25fp-wr-done > /dev/hvc0\n",
+        b"echo w25fp-g1-start\nmkdir -p /mnt/data\nmount -t ext2 -o ro /dev/vda1 /mnt/data || mount -t ext4 -o ro /dev/vda1 /mnt/data || mount -o ro /dev/vda1 /mnt/data\nrc=$?\ncat /mnt/data/f > /dev/hvc0\nif [ \"$(cat /mnt/data/f)\" = \"W25FP-FILE-MARKER-2e9d4c8f0157ab\" ]; then M=1; else M=0; fi\necho w25fp-mnt-rc=$rc w25fp-file-match=$M w25fp-rd-done > /dev/hvc0\n",
+        b"",
+        b"",
+    ];
+    let mut w25fp_script_off = 0usize;
     // W21 (cf9-reset): the reset-door touch census -- every trapped
     // touch of the chipset reset doors, counted before the dispatch
     // arms so a byte the arm shape drops (a non-pulse 0x64 command,
@@ -12006,6 +12356,9 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         w24_door_fed = false;
                         w24_s17_fed = false;
                         w24_m_fed = false;
+                        // W25 (fileio-persist): the file feed's
+                        // latch re-arms the same way.
+                        w25fp_fed = false;
                         // PCI program state clears like silicon: BAR
                         // shadows re-arm empty and the doorbell trackers
                         // forget the old GPAs. The stale gmem routes do
@@ -12174,6 +12527,10 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         // W24 (boot-gen3): the new generation's
                         // marker script stages fresh too.
                         w24_script_off = 0;
+                        // W25 (fileio-persist): the new
+                        // generation's file script stages fresh
+                        // too -- gen-1's slice is the read-back.
+                        w25fp_script_off = 0;
                         if !author_vcpu_entry(vcpu_cptr) {
                             print("[vmm_smoke] w17r re-author failed\n");
                             break;
@@ -12852,17 +13209,45 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         .queue_staged(&w24_script[w24_script_off..w24_script_off + 1]);
                     w24_script_off += n;
                 }
+                // W25 (fileio-persist): the per-generation
+                // file-persistence feed -- the same paced arm
+                // gate, staged behind the w24 marker bytes and
+                // ahead of the generation's door phase so gen-0's
+                // mount/write lands before `cf9rst` and gen-1's
+                // read-back precedes its own reset driver. The
+                // slice is the current generation's script;
+                // gen-2/3 are empty, so the gate is vacuous
+                // there.
+                let w25fp_script = W25FP_GEN_SCRIPTS
+                    [(w17r_commit as usize).min(W25FP_GEN_SCRIPTS.len() - 1)];
+                if w25fp_script_off < w25fp_script.len()
+                    && w20_script_off == W20_SCRIPT.len()
+                    && w24_script_off == w24_script.len()
+                    && uart_rx.rdai_armed()
+                    && uart_rx.rx_claimed()
+                    && uart_rx.wire_pending() == 0
+                    && uart_rx.lsr() & uart16550::LSR_DR == 0
+                {
+                    let n = uart_rx
+                        .queue_staged(&w25fp_script[w25fp_script_off..w25fp_script_off + 1]);
+                    w25fp_script_off += n;
+                    w25fp_stq += n as u64;
+                }
                 // W21 (cf9-reset): the native-door probe feed --
                 // the same paced arm gate, staged behind the w20
                 // bytes in FIFO order and ahead of the reboot
                 // driver's so the door write lands before
                 // `reboot -f` in each boot. The slice is the
-                // current generation's script.
+                // current generation's script. W25
+                // (fileio-persist): the same guard now also waits
+                // on the file feed so the generation's mount/write
+                // or read-back precedes the door write.
                 let w21_script =
                     W21_DOOR_SCRIPTS[w21_phase.min(W21_DOOR_SCRIPTS.len() - 1)];
                 if w21_script_off < w21_script.len()
                     && w20_script_off == W20_SCRIPT.len()
                     && w24_script_off == w24_script.len()
+                    && w25fp_script_off == w25fp_script.len()
                     && uart_rx.rdai_armed()
                     && uart_rx.rx_claimed()
                     && uart_rx.wire_pending() == 0
@@ -12882,6 +13267,18 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                 if w24_script_off == w24_script.len() && !w24_m_fed {
                     w24_m_fed = true;
                     print("[vmm_smoke] w24 m fed gen=");
+                    print_u64(w17r_commit as u64);
+                    print(" @exits=");
+                    print_u64(exits);
+                    print("\n");
+                }
+                // W25 (fileio-persist): the file feed's completion
+                // marker -- the same per-generation latch, so a
+                // parked run names whether the mount/write or
+                // read-back bytes reached the wire.
+                if w25fp_script_off == w25fp_script.len() && !w25fp_fed {
+                    w25fp_fed = true;
+                    print("[vmm_smoke] w25fp fed gen=");
                     print_u64(w17r_commit as u64);
                     print(" @exits=");
                     print_u64(exits);
@@ -13769,8 +14166,14 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         // is a fork/COW/exec/
                                         // reap/ECHILD/separation
                                         // step the door carried
-                                        // verbatim.
-                                        if uart.line(n).contains("w25fx frk ") {
+                                        // verbatim. `w25fx frk fail`
+                                        // is the persona's abort
+                                        // mark, not a fork stage
+                                        // (corr-w25-fork-exec,
+                                        // F-W25FX-REV-2).
+                                        if uart.line(n).contains("w25fx frk ")
+                                            && !uart.line(n).contains("frk fail")
+                                        {
                                             w25fx_frk += 1;
                                         }
                                         if uart.line(n).contains("w25fx cwr ") {
@@ -13787,6 +14190,79 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25fx cow ") {
                                             w25fx_cow += 1;
+                                        }
+                                        // W25 (mount-fs): fold the
+                                        // persona's stage mark into its
+                                        // ledger (no-op on other lines).
+                                        w25mf.line(uart.line(n));
+                                        // W25 (fileio-persist):
+                                        // the file-persistence
+                                        // markers -- mount
+                                        // verdicts, the per-gen
+                                        // completion lines, the
+                                        // compare verdict, and
+                                        // every line the file
+                                        // marker text appears
+                                        // on (command echo +
+                                        // cat output alike).
+                                        if uart.line(n).contains("w25fp-mnt-rc=") {
+                                            w25fp_mnt += 1;
+                                        }
+                                        if uart.line(n).contains("w25fp-wr-done") {
+                                            w25fp_wr += 1;
+                                        }
+                                        if uart.line(n).contains("w25fp-rd-done") {
+                                            w25fp_rd += 1;
+                                        }
+                                        if uart.line(n).contains("w25fp-file-match=1") {
+                                            w25fp_ok += 1;
+                                        }
+                                        if uart.line(n).contains("W25FP-FILE-MARKER") {
+                                            w25fp_mk += 1;
+                                        }
+                                        // W25 (mmap-fault): the
+                                        // fault-delivery chain's
+                                        // stage markers -- each is
+                                        // an install/map/demand/
+                                        // protect/deliver/verdict/
+                                        // re-arm/unmap step the
+                                        // door carried verbatim.
+                                        // The `<stage> fail`
+                                        // abort marks never count
+                                        // as their stages.
+                                        if uart.line(n).contains("w25mm ins ")
+                                            && !uart.line(n).contains("ins fail")
+                                        {
+                                            w25mm_ins += 1;
+                                        }
+                                        if uart.line(n).contains("w25mm map ")
+                                            && !uart.line(n).contains("map fail")
+                                        {
+                                            w25mm_map += 1;
+                                        }
+                                        if uart.line(n).contains("w25mm dmd ") {
+                                            w25mm_dmd += 1;
+                                        }
+                                        if uart.line(n).contains("w25mm ptn ")
+                                            && !uart.line(n).contains("ptn fail")
+                                        {
+                                            w25mm_ptn += 1;
+                                        }
+                                        if uart.line(n).contains("w25mm dlv ") {
+                                            w25mm_dlv += 1;
+                                        }
+                                        if uart.line(n).contains("w25mm adr ") {
+                                            w25mm_adr += 1;
+                                        }
+                                        if uart.line(n).contains("w25mm rw2 ")
+                                            && !uart.line(n).contains("rw2 fail")
+                                        {
+                                            w25mm_rw2 += 1;
+                                        }
+                                        if uart.line(n).contains("w25mm unm ")
+                                            && !uart.line(n).contains("unm fail")
+                                        {
+                                            w25mm_unm += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -15828,6 +16304,12 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         .min(W24_GEN_SCRIPTS.len() - 1)
                                 ],
                                 w24_script_off: &mut w24_script_off,
+                                w25fp_script: W25FP_GEN_SCRIPTS[
+                                    (w17r_commit as usize)
+                                        .min(W25FP_GEN_SCRIPTS.len() - 1)
+                                ],
+                                w25fp_script_off: &mut w25fp_script_off,
+                                w25fp_stq: &mut w25fp_stq,
                                 first_user_rip: &w15_first_user_rip,
                                 pit_edges: &mut w12_pit_edges,
                                 rtc_fires: &mut w12_rtc_fires,
@@ -17294,8 +17776,12 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         }
         // W25 (fork-exec): the same stage-marker scans on the
         // tail flush -- a final marker truncated mid-line still
-        // counts against its stage's ledger.
-        if uart.line(uart.pending()).contains("w25fx frk ") {
+        // counts against its stage's ledger. `w25fx frk fail`
+        // is the persona's abort mark, not a fork stage
+        // (corr-w25-fork-exec, F-W25FX-REV-2).
+        if uart.line(uart.pending()).contains("w25fx frk ")
+            && !uart.line(uart.pending()).contains("frk fail")
+        {
             w25fx_frk += 1;
         }
         if uart.line(uart.pending()).contains("w25fx cwr ") {
@@ -17312,6 +17798,64 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         }
         if uart.line(uart.pending()).contains("w25fx cow ") {
             w25fx_cow += 1;
+        }
+        // W25 (mount-fs): fold the persona's stage mark into its
+        // ledger (no-op on other lines).
+        w25mf.line(uart.line(uart.pending()));
+        // W25 (fileio-persist): the same marker scans on the
+        // tail flush.
+        if uart.line(uart.pending()).contains("w25fp-mnt-rc=") {
+            w25fp_mnt += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fp-wr-done") {
+            w25fp_wr += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fp-rd-done") {
+            w25fp_rd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fp-file-match=1") {
+            w25fp_ok += 1;
+        }
+        if uart.line(uart.pending()).contains("W25FP-FILE-MARKER") {
+            w25fp_mk += 1;
+        }
+        // W25 (mmap-fault): the same stage-marker scans on the
+        // tail flush -- a final marker truncated mid-line still
+        // counts against its stage's ledger. The `<stage> fail`
+        // abort marks never count as their stages.
+        if uart.line(uart.pending()).contains("w25mm ins ")
+            && !uart.line(uart.pending()).contains("ins fail")
+        {
+            w25mm_ins += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mm map ")
+            && !uart.line(uart.pending()).contains("map fail")
+        {
+            w25mm_map += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mm dmd ") {
+            w25mm_dmd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mm ptn ")
+            && !uart.line(uart.pending()).contains("ptn fail")
+        {
+            w25mm_ptn += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mm dlv ") {
+            w25mm_dlv += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mm adr ") {
+            w25mm_adr += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mm rw2 ")
+            && !uart.line(uart.pending()).contains("rw2 fail")
+        {
+            w25mm_rw2 += 1;
+        }
+        if uart.line(uart.pending()).contains("w25mm unm ")
+            && !uart.line(uart.pending()).contains("unm fail")
+        {
+            w25mm_unm += 1;
         }
         print("[guest] ");
         print(uart.line(uart.pending()));
@@ -18013,6 +18557,200 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25fx_ech);
     print(" cow=");
     print_u64(w25fx_cow);
+    print("\n");
+
+    // W25 (mount-fs) census: the mount persona's stage-mark
+    // ledger plus the leg-side proofs. Every stage field is the
+    // persona's own number verbatim off the wire (u64::MAX =
+    // the stage never emitted, so a stubbed leg cannot pass);
+    // `marks` counts the `w25mf` lines the wire carried. The
+    // leg-side `img`/`part`/`sbm`/`fsec` are measured on the
+    // live W11 backing and the REQ_IN ledger: `part` re-reads
+    // the MBR entry (0x83 type, LBA 128, 1920 sectors), `sbm`
+    // the 0xEF53 magic at the fs superblock, `fsec` the
+    // partition-window read sectors -- the datapath proof the
+    // mount's VFS traffic crossed.
+    let mut w25mf_img = 0u64;
+    let mut w25mf_part = 0u64;
+    let mut w25mf_sbm = 0u64;
+    if w11_present && w22_img_len != 0 {
+        w25mf_img = 1;
+        // The MBR partition record verbatim off live sector 0:
+        // entry at +446, type @+4, lba/size u32le @+8/@+12.
+        let pent = unsafe {
+            core::slice::from_raw_parts(
+                (W11_DISK_VA + 446) as *const u8,
+                16,
+            )
+        };
+        if pent[4] == 0x83
+            && u32::from_le_bytes([pent[8], pent[9], pent[10], pent[11]])
+                == W25MF_FS_LBA as u32
+            && u32::from_le_bytes([
+                pent[12],
+                pent[13],
+                pent[14],
+                pent[15],
+            ]) == 1920
+        {
+            w25mf_part = 1;
+        }
+        // The fs superblock magic verbatim off the live backing:
+        // fs base = W25MF_FS_LBA * 512; superblock at +1024;
+        // s_magic u16le at +56 inside it.
+        let sboff = W25MF_FS_LBA * 512 + 1024 + 56;
+        let m0 = unsafe { *((W11_DISK_VA + sboff) as *const u8) };
+        let m1 = unsafe { *((W11_DISK_VA + sboff + 1) as *const u8) };
+        if m0 == 0x53 && m1 == 0xef {
+            w25mf_sbm = 1;
+        }
+    }
+    print("[vmm_smoke] w25mf done: mnt=");
+    print_u64(w25mf.mnt);
+    print(" mtab=");
+    print_u64(w25mf.mtab);
+    print(" opn=");
+    print_u64(w25mf.opn);
+    print(" fd=");
+    print_u64(w25mf.fd);
+    print(" rd=");
+    print_u64(w25mf.rd);
+    print(" rdn=");
+    print_u64(w25mf.rdn);
+    print(" stt=");
+    print_u64(w25mf.stt);
+    print(" stz=");
+    print_u64(w25mf.stz);
+    print(" den=");
+    print_u64(w25mf.den);
+    print(" dnn=");
+    print_u64(w25mf.dnn);
+    print(" dh=");
+    print_u64(w25mf.dh);
+    print(" dw=");
+    print_u64(w25mf.dw);
+    print(" r2=");
+    print_u64(w25mf.r2);
+    print(" r2n=");
+    print_u64(w25mf.r2n);
+    print(" cmp=");
+    print_u64(w25mf.cmp);
+    print(" umn=");
+    print_u64(w25mf.umn);
+    print(" post=");
+    print_u64(w25mf.post);
+    print(" fin=");
+    print_u64(w25mf.fin);
+    print(" marks=");
+    print_u64(w25mf.marks);
+    print(" pw=");
+    print_u64(w25mf.pw);
+    print(" p1s=");
+    print_u64(w25mf.p1s);
+    print(" p1z=");
+    print_u64(w25mf.p1z);
+    print(" img=");
+    print_u64(w25mf_img);
+    print(" part=");
+    print_u64(w25mf_part);
+    print(" sbm=");
+    print_u64(w25mf_sbm);
+    print(" fsec=");
+    print_u64(w14_cen.fsec);
+    print("\n");
+
+    // W25 (fileio-persist) census: the file-persistence ledger,
+    // leg-verified -- `img` whether the initramfs staged a
+    // disk.img member, `gen` the boot generation the run ended
+    // on, `stq` the staged feed bytes, `mnt`/`wr`/`rd` the mount
+    // verdict and per-generation completion lines the wire
+    // carried, `ok` the gen-1 byte-identical compare verdict,
+    // `mk` every wire line the file marker text appeared on
+    // (command echoes + cat outputs), `bksec` the live-backing
+    // sector the needle scan found the file's payload in
+    // (`none` when absent), `bkref` the same scan over the
+    // staged image's pristine copy -- 0 proves the bytes the
+    // backing carries arrived through the guest's fs layer, not
+    // the packed image.
+    let w25fp_bksec = if w11_present && w22_img_len != 0 {
+        match w25fp_find(W11_DISK_VA, w22_img_len) {
+            Some(off) => off / 512,
+            None => u64::MAX,
+        }
+    } else {
+        u64::MAX
+    };
+    let mut w25fp_bkref = 0u64;
+    if w22_img_ref_va != 0 && w22_img_len != 0 {
+        let mut at = 0u64;
+        while at < w22_img_len {
+            match w25fp_find(w22_img_ref_va + at, w22_img_len - at) {
+                Some(off) => {
+                    w25fp_bkref += 1;
+                    at += off + W25FP_NEEDLE.len() as u64;
+                }
+                None => break,
+            }
+        }
+    }
+    // The hvc0 door's verbatim copies fold into the same
+    // tallies -- a verdict that survived only on the console
+    // channel still counts (feature-off builds add zero).
+    #[cfg(feature = "w22-virtio-console")]
+    {
+        w25fp_mnt += w22_sink.w25fp_mnt;
+        w25fp_wr += w22_sink.w25fp_wr;
+        w25fp_rd += w22_sink.w25fp_rd;
+        w25fp_ok += w22_sink.w25fp_ok;
+        w25fp_mk += w22_sink.w25fp_mk;
+    }
+    print("[vmm_smoke] w25fp done: img=");
+    print_u64(if w22_img_len != 0 { 1 } else { 0 });
+    print(" gen=");
+    print_u64(w17r_commit as u64);
+    print(" stq=");
+    print_u64(w25fp_stq);
+    print(" mnt=");
+    print_u64(w25fp_mnt);
+    print(" wr=");
+    print_u64(w25fp_wr);
+    print(" rd=");
+    print_u64(w25fp_rd);
+    print(" ok=");
+    print_u64(w25fp_ok);
+    print(" mk=");
+    print_u64(w25fp_mk);
+    print(" bksec=");
+    if w25fp_bksec == u64::MAX {
+        print("none");
+    } else {
+        print_u64(w25fp_bksec);
+    }
+    print(" bkref=");
+    print_u64(w25fp_bkref);
+    print("\n");
+
+    // W25 (mmap-fault) census: the fault-delivery persona's
+    // marker-line ledger, leg-verified -- every `ins`/`map`/
+    // `dmd`/`ptn`/`dlv`/`adr`/`rw2`/`unm` line the UART door
+    // carried (dlv/adr count both probes), any short count names
+    // the fault-path step the wire never saw.
+    print("[vmm_smoke] w25mm done: ins=");
+    print_u64(w25mm_ins);
+    print(" map=");
+    print_u64(w25mm_map);
+    print(" dmd=");
+    print_u64(w25mm_dmd);
+    print(" ptn=");
+    print_u64(w25mm_ptn);
+    print(" dlv=");
+    print_u64(w25mm_dlv);
+    print(" adr=");
+    print_u64(w25mm_adr);
+    print(" rw2=");
+    print_u64(w25mm_rw2);
+    print(" unm=");
+    print_u64(w25mm_unm);
     print("\n");
 
     // W18 (syscall-census) census: the exit-sampled frame ledger --

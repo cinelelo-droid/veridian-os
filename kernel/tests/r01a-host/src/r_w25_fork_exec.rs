@@ -114,7 +114,12 @@ mod tests {
             "w25fx wat rc=",
             "w25fx ech rc=",
             "w25fx cow pv=",
-            "w25fx all frk=1 cwr=1",
+            // Re-aim (corr-w25-fork-exec): the aggregate's stage
+            // fields are derived post-corr (F-W25FX-REV-1), so the
+            // literal `frk=1 cwr=1` chain is gone -- the emit still
+            // opens `w25fx all frk=`; the derived-field contract is
+            // pinned by r_corr_w25_fork_exec.
+            "w25fx all frk=",
             "w25fz printk-mute",
         ] {
             assert!(init.contains(needle), "w25-fx-init.c missing {needle}");

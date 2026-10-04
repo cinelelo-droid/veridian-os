@@ -616,6 +616,15 @@ mod tests {
         // w25-udp-datagram union re-aim (both lanes measured demand
         // 137); stale-side needle re-aimed 4021 -> 4024 (the now-
         // superseded band).
+        // Re-aim (integrator): 4025 -> 4027 with the w25-mount-fs
+        // union re-aim (union ELF demand 139); stale-side needle
+        // re-aimed 4024 -> 4025.
+        // Re-aim (integrator): 4027 -> 4024 with the w25-fileio-persist
+        // union re-aim (union ELF re-measured SMALLER at demand 136);
+        // stale-side needle re-aimed 4025 -> 4027.
+        // Re-aim (integrator): 4024 -> 4025 with the w25-mmap-fault
+        // union re-aim (union ELF demand 137); stale-side needle
+        // re-aimed 4027 -> 4024.
         assert_eq!(
             loader.matches("limit: 4025").count(),
             1,

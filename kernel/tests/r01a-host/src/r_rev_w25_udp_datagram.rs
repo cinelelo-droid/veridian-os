@@ -26,7 +26,8 @@
 //! before staging), the guest-stack ledger (sport==lport==45209,
 //! `:B099` st-07 row, udp-delta in=1 out=1), the absent ICMP
 //! leg (doc-named residual, honestly unclaimed), and the
-//! loader arm == 5_185 live recount + `limit: 4026` demand 138.
+//! loader arm == 5_218 live recount + `limit: 4028` demand 140
+//! (union re-aim on the mount-fs/fileio/mmap merge).
 //!
 //! Three `defect_*` pins assert the corrected states and stay
 //! expected-red until a corr lane heals the impl surfaces:
@@ -556,16 +557,26 @@ mod tests {
         assert!(im < iq, "ud_q not inside the shape branch");
     }
 
-    /// `init/src/loader.rs` arm = 5_185: the corr lane's
+    /// `init/src/loader.rs` arm = 5_218: the corr lane's
     /// staged-union re-aim folded `limit: 4026` (demand 138 --
     /// the rebuilt union ELF measures 121 PT_LOAD (97+13+11),
-    /// one page over the recorded 120); the expected_count arm
-    /// carries the live recount. Re-aim
-    /// (corr-w25-udp-datagram): the union moved it.
+    /// one page over the recorded 120), then the merge union
+    /// with w25-mount-fs + w25-fileio-persist + w25-mmap-fault
+    /// re-measured the fused ELF at 123 PT_LOAD (99+13+11) ->
+    /// `limit: 4028` demand 140 and re-aimed the arm 5_206 ->
+    /// 5_218; the expected_count arm carries the live recount.
+    /// Re-aim (corr-w25-udp-datagram): the union moved it. Re-aim
+    /// (union corr-w25-udp-datagram onto w25-mount-fs +
+    /// w25-fileio-persist + w25-mmap-fault union): the fused
+    /// union moved it again.
     #[test]
     fn loader_arm_and_stage_span() {
         let loader = read_anchor(LOADER_RS);
-        for needle in ["limit: 4026", "Re-aim (corr-w25-udp-datagram)", "demand 138"] {
+        for needle in [
+            "limit: 4028",
+            "Re-aim (corr-w25-udp-datagram)",
+            "demand 140",
+        ] {
             assert!(loader.contains(needle), "loader missing {needle}");
         }
         assert_eq!(
@@ -573,9 +584,9 @@ mod tests {
             loader.lines().count(),
             "loader census arm diverged from live recount"
         );
-        assert_eq!(loader.lines().count(), 5_185, "live recount != 5185");
+        assert_eq!(loader.lines().count(), 5_218, "live recount != 5218");
         let lib = read_anchor(LIB_RS);
-        assert!(lib.contains("\"init/src/loader.rs\" => 5_185"));
+        assert!(lib.contains("\"init/src/loader.rs\" => 5_218"));
     }
 
     /// Impl merge scope: window `b202c7d21..077ec7088`

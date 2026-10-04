@@ -847,6 +847,33 @@ kernel/logs/w13-virtio-rng/**/target/
 # the w25-udp-datagram carrier).
 !kernel/logs/rev-w25-udp-datagram/**/*.log
 !kernel/logs/rev-w25-udp-datagram/**/*.txt
+
+# rev-w25-fork-exec lane evidence dir (the review's own logs are
+# committed as hostile-review deliverables)
+!kernel/logs/rev-w25-fork-exec/**/*.log
+!kernel/logs/rev-w25-fork-exec/**/*.txt
+
+# corr-w25-fork-exec lane evidence dir (gate logs + suite diffs --
+# the corrective lane's deliverables)
+!kernel/logs/corr-w25-fork-exec/**/*.log
+!kernel/logs/corr-w25-fork-exec/**/*.txt
+# w25-mount-fs lane evidence dir (the verbatim carrier log --
+# the first real filesystem mount: MBR partition + ext2-layout
+# image -> mount("/dev/vda1","/mnt","ext4",MS_RDONLY) ->
+# open/read/fstat/getdents64/byte-exact -> umount + ENOENT
+# negative leg, plus the w25mf census).
+!kernel/logs/w25-mount-fs/**/*.log
+!kernel/logs/w25-mount-fs/**/*.txt
+# w25-fileio-persist lane evidence dir (the canonical carrier
+# record of the guest-VFS file write -> reset commit -> gen-1
+# read-back chain plus the backing-scan census).
+!kernel/logs/w25-fileio-persist/**/*.log
+!kernel/logs/w25-fileio-persist/**/*.txt
+
+# w25-mmap-fault lane evidence dir (the carrier log is the
+# verbatim evidence carrier)
+!kernel/logs/w25-mmap-fault/**/*.log
+!kernel/logs/w25-mmap-fault/**/*.txt
 # corr-w25-udp-datagram lane gate logs (paired suite output +
 # base/head gate logs + sorted FAILED lists are evidence).
 !kernel/logs/corr-w25-udp-datagram/**/*.log

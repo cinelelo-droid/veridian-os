@@ -163,8 +163,8 @@ EXPECTED-RED (integrator-owned, not chased) --
   tips (PIN-SHAPE CAVEAT above -- their re-anchors are
   self-contradictory); r_audit_merge24::
   defect_am24_2_loader_arm_unreaimed goes head-red on the
-  loader re-aim (audited-union literal 5_173 vs live 5_185 --
-  integrator-owned); sibling census/TRACK-U literal drift
+  loader re-aim (audited-union literal 5_173 vs live 5_218 at
+  the merged tip -- integrator-owned); sibling census/TRACK-U literal drift
   on the +1 END row and +1 lib.rs decl + MODS/ROWS admit
   (row counters, decl-count censuses, `successor_admits`-
   class last-row/last-mod pins); head-relative self-purity
@@ -217,12 +217,14 @@ PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
   head-only classes (all integrator-owned, never chased):
     r_audit_merge24::defect_am24_2 + r_audit_merge32::
     defect_m_am32_1 -- audit loader-literal pins stale under
-    the union's stage_span/arm re-aim (audited 5_173 vs live
-    5_185);
+    the union's stage_span/arm re-aims (audited 5_173 vs live
+    5_218 on the merged tip; the mount-fs chain's own heals
+    are themselves stale under the fused union);
     r_w25_udp_datagram::stage_span_reaimed -- the impl pin's
-    own recorded band 4025 goes stale under the union's 4026
-    re-aim (the established class: every earlier lane's
-    stage_span pin is base-red on the same mechanism);
+    own recorded band 4025 goes stale under the union's
+    merged 4028 re-aim (the established class: every earlier
+    lane's stage_span pin is base-red on the same
+    mechanism);
     r_rev_*/r_corr_*/r_w* scope/self-purity pins -- their
     <merge>..HEAD windows now read this lane's declared
     test-domain files (linux_leg.rs + net-init.c + loader.rs
@@ -237,9 +239,10 @@ PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
         lane's declared production files;
         r_audit_merge24::defect_am24_2_loader_arm_unreaimed
         red at head -- the audit pin's `live == 5_173` literal
-        goes stale under the loader's corr re-aim (the union
-        moved it: live recount 5_185); integrator-owned literal
-        re-aim, not a lane fix.
+        goes stale under the loader's corr+union re-aims (the
+        union moved it twice: live recount 5_218 at the merged
+        tip); integrator-owned literal re-aim, not a lane
+        fix.
 
 CARRIER RE-EMIT:
   tools/linux-guest/build.sh + tools/linux-guest/
@@ -287,14 +290,20 @@ GATES:
               tools/linux-guest/src/net-init.c -> clean
   rustfmt     own files only (file-scope, nightly toolchain)
   US-ASCII    on authored + corrected files
-  loader arm  the union moved it: the rebuilt union ELF
-              measured demand 138 (121 PT_LOAD = 97+13+11, the
-              second LOAD +1 page over the recorded 120) --
-              the loader's own denial line `staging demand 138
-              exceeds declared span 3888..4025; denied` is the
-              authority. Re-aimed: stage_span limit 4025 ->
-              4026 + corr re-aim provenance block; loader.rs
-              live recount 5_173 -> 5_185, census arm
-              `"init/src/loader.rs" => 5_185` updated in
-              lib.rs + the rev pin's non-defect loader test
-              re-aimed (defect_* untouched).
+  loader arm  the union moved it twice: lane-tip rebuilt
+              union ELF measured demand 138 (121 PT_LOAD =
+              97+13+11, the second LOAD +1 page over the
+              recorded 120) -- the loader's own denial line
+              `staging demand 138 exceeds declared span
+              3888..4025; denied` was the lane-tip authority;
+              then the merge union with w25-mount-fs +
+              w25-fileio-persist + w25-mmap-fault re-measured
+              the fused ELF at demand 140 (123 PT_LOAD =
+              99+13+11 -- this lane's vmm_smoke delta is
+              comment-only, the +2 LOAD1 pages are the merged
+              lanes' own growth). Final: stage_span limit
+              4025 -> 4028 with corr + union re-aim provenance;
+              loader.rs live recount 5_173 -> 5_218, census
+              arm `"init/src/loader.rs" => 5_218` in lib.rs +
+              the rev pin's non-defect loader test re-aimed to
+              the merged band + recount (defect_* untouched).

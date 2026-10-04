@@ -2713,6 +2713,39 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // exceeds declared span 3888..4024; denied"). Demand
         // 137, band 3888..4025 inside the same fence headroom
         // (4025..4096).
+        // Re-aim (w25-mount-fs): the W25MntMarks stage ledger +
+        // w25mf_u64 parser + the fsec counter + the w25mf census
+        // print grew the union ELF two PT_LOAD pages -- the
+        // loader's own denial line on this tree names it
+        // ("staging demand 139 exceeds declared span 3888..4025;
+        // denied"). Re-measured on the built ELF (readelf
+        // per-segment page-span + 16 stack + DDENV, feature
+        // w22-virtio-console on): 122 PT_LOAD pages
+        // (98 + 13 + 11), demand 139, band 3888..4027 inside
+        // the same fence headroom (4027..4096).
+        // Re-aim (w25-fileio-persist): the per-gen file-persist
+        // scripts + feed machinery + the hvc0 verdict duplex
+        // grew the union ELF two more PT_LOAD pages -- the
+        // loader's own denial lines on this tree name both
+        // ("staging demand 135 exceeds declared span
+        // 3888..4022; denied", then "staging demand 136 exceeds
+        // declared span 3888..4023; denied"). Re-measured on the
+        // built ELF (readelf per-segment page-span + 16 stack +
+        // DDENV): 119 PT_LOAD pages (95 + 13 + 11), demand 136,
+        // band 3888..4024 inside the same fence headroom
+        // (4024..4096).
+        // Re-aim (w25-mmap-fault): the merged tip already
+        // re-measured at demand 138 (121 PT_LOAD pages
+        // (97+13+11)+16 stack+DDENV, feature
+        // w22-virtio-console on) -- one page of drift past
+        // the 4025 band landed after the fork/udp union
+        // re-aim; this lane's eight w25mm census arms +
+        // `w25mm done` print grew the first PT_LOAD one
+        // more page -- re-measured on the built union ELF
+        // (readelf per-segment page-span + 16 stack +
+        // DDENV): 122 PT_LOAD pages (98+13+11), demand
+        // 139, band 3888..4027 inside the same fence
+        // headroom (4027..4096).
         // Re-aim (corr-w25-udp-datagram): the rebuilt union
         // ELF re-measured on this tree gives 121 PT_LOAD
         // pages (97 + 13 + 11) -- the second LOAD grew one
@@ -2727,7 +2760,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // (4026..4096).
         stage_span: SlotSpan {
             base: 3888,
-            limit: 4026, // Re-aim (corr-w25-udp-datagram): union ELF re-measured on this tree at demand 138 (121 PT_LOAD (97+13+11) + 16 stack + DDENV), band 3888..4026 inside fence headroom 4026..4096 /* Re-aim (union w25-fork-exec + w25-udp-datagram): both lanes re-measured the union ELF at demand 137, band 3888..4025 inside fence headroom 4025..4096 (fork-exec: 120 PT_LOAD (97+12+11)+16 stack+DDENV; udp-datagram: +1 page over the 136 aim) */
+            limit: 4028, // Re-aim (union corr-w25-udp-datagram onto w25-mount-fs + w25-fileio-persist + w25-mmap-fault union): fused union ELF re-measured on the merged tree (agent.ld-linked, feature w22-virtio-console on): 123 PT_LOAD pages (99+13+11) + 16 stack + DDENV = demand 140, band 3888..4028 inside the same fence headroom (4028..4096)
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,
