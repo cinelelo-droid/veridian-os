@@ -1,0 +1,37 @@
+TIMESTAMP: 2026-10-04T16:38:27Z
+RUNNER: Devin session 7347d290d54c4158b289f499d785f9e0
+BASE: 3657873bc721bad62aab416e0fbfe2e9ab3c3711
+SOURCE_HEAD: 4707d6fff075072cd9109d5692f9fde746a90f96
+BRANCH: feat/ext-vcpu-init
+SUITE: neutral cwd /tmp; RUST_MIN_STACK=16777216; R01A_HOST_REPO_ROOT
+points at exact detached base or head; cargo test --manifest-path
+<root>/kernel/tests/r01a-host/Cargo.toml --lib.
+BASE_RESULT: FAILED. 9806 passed; 655 failed; 19 ignored; 77.83s; exit 101
+HEAD_RESULT: FAILED. 9791 passed; 677 failed; 19 ignored; 78.61s; exit 101
+PAIR: 23 added; 1 healed; 654 shared; sorted comm -23/-13/-12.
+DELTA: exactly two new shared audit-merge-32 snapshot predicates:
+merge_unions_verified expects 808 TRACK-U rows vs base 809/head 810;
+sanctioned_supersessions_honest expects limit: 4022 vs measured 4024.
+No prior failure names removed; added/healed sets byte-identical.
+FOCUSED: INIT 7/0; SMP 10/1 old END; VMCS 4/1 old END; audit32 8/2
+old snapshots. Both audit32 defect pins pass via incoming integrator heals.
+FORMAL: 512 fixed witnesses; 24576 guards; delivery 10268/726876;
+merged locks 513/1373; target locks 105/170; lifecycle 613/3404;
+extended VMCS 2278/19532; zero violations; prior products re-pass.
+FORMAT: bash kernel/logs/ext-vcpu-init/check-format.sh PASS.
+CHECKS: plain and acpi,hypervisor-vmx,hypervisor-svm kernel PASS;
+ext-smp-ipi and ext-smp-ipi,w22-virtio-console VMM PASS;
+VMM_SMOKE_FEATURES=w22-virtio-console cargo build -p vmm_smoke
+--target x86_64-unknown-none --release --features w22-virtio-console PASS.
+CLIPPY: base/head exit 101; shared/src/sched_gate.rs:21 redundant RHS.
+FREEZE: base/head exit 1; lost marker: ee1cbf3a. Record not repaired.
+SCOPE: incoming audit doc/pins/sidecar/raw logs preserved byte-identical;
+corrected RTC ledger prose retained; all incoming admissions/negations kept;
+ext-vcpu-init row/module last. Zero runtime/formal/old assertion change.
+CARRIER: no new run for audit-only union; all runtime/persona/runner and
+INIT/VMCS engine bytes equal 61f5307f5. Latest post-listen receipt retains
+warm clear/WaitSipi/restart observation, outer124/420s/no final census bound.
+No completed-carrier, final AP failure count, AP userspace, AMD, probe or
+TCP-listen runtime claim. Incoming raw evidence not normalized or rewritten.
+PUBLICATION: blocked until authorized historical marker restoration or
+upstream freeze repair. No push and no remote CI code-validation claim.

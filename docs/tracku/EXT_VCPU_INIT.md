@@ -1,7 +1,7 @@
 # ext-vcpu-init -- target delivery contract
 
 Assigned base: 9c098e0c1981b9cde0919d279a9e9fc1861169a7. Final paired base:
-03d6a56a6b60ccf218c1f85aa074b053459f2446. Branch: feat/ext-vcpu-init.
+3657873bc721bad62aab416e0fbfe2e9ab3c3711. Branch: feat/ext-vcpu-init.
 
 The approved row 94 SYS_VM_VCPU_INIT is additive to row 93. Its register map,
 authority, refusal codes, BSP policy, WaitSipi fence and SIPI-release phase are
@@ -39,13 +39,13 @@ runner-recorded raw hash and the mechanical transliteration receipt are in
 hashes.txt; the cited ext-smp lines are unchanged.
 An earlier integration also advanced the AP carrier telemetry and entry
 budget. Its union preserves the warm-INIT path and the new AP telemetry.
-The paired full suite at source HEAD 0e1a92ab448b2753bf6b483dfd3f72ee5bf20491
-was repeated: base 9798 passed / 653 failed / 19 ignored; head 9783 passed /
-675 failed / 19 ignored. Sorted comparison gives 23 added, one healed, and
-652 shared failures. Two scopes moved to shared, two incoming predicates
-are added, and two old review defects now pass through corrective claims.
-Every name is classified in post-listen-classification.txt below.
-Current receipts have the post-listen- prefix;
+The paired full suite at source HEAD 4707d6fff075072cd9109d5692f9fde746a90f96
+was repeated: base 9806 passed / 655 failed / 19 ignored; head 9791 passed /
+677 failed / 19 ignored. Sorted comparison gives 23 added, one healed, and
+654 shared failures. Two incoming audit snapshots add shared failures;
+all previous failure names and the added/healed sets are unchanged.
+Every name is classified in post-audit32-classification.txt below.
+Current receipts have the post-audit32- prefix;
 the preceding suite receipts remain unchanged.
 
 At the preceding pair all eight TCP bulk pins passed. Five older process/RTC
@@ -113,8 +113,8 @@ removed this record from the freeze document while the committed manifest
 retains it. abi-freeze-base.log and abi-freeze.log reproduce the same
 failure. A gate PASS on this composition requires an integration repair;
 the guard and immutable record have not been bypassed. The latest paired
-freeze receipts are post-listen-freeze-base.log and
-post-listen-freeze-head.log; both reproduce the lost marker and stale
+freeze receipts are post-audit32-freeze-base.log and
+post-audit32-freeze-head.log; both reproduce the lost marker and stale
 manifest failure. Publication remains blocked by CONTRIBUTING's freeze gate.
 
 The preceding integration carries W25 TCP bulk's packet producer, net persona,
@@ -259,7 +259,7 @@ formal products re-pass. No new carrier for this claim/pin-only union:
 post-inject-carrier.log remains the bounded restart observation on equal
 runtime source. Freeze still fails on exact base and head; push withheld.
 
-Current integration adds TCP-listen model/persona/loader stage-span work and
+The preceding integration adds TCP-listen model/persona/loader stage-span work and
 corr-w25-vcpu-inject's comment/claim corrections. Incoming artifacts and
 raw logs match integration; no prior defect assertion is changed. Kernel,
 shared, libveridian, runner and INIT/VMCS engines equal f8e38df2c; products
@@ -297,3 +297,17 @@ or TCP-listen runtime claim. Existing guest images unchanged; latest listen
 and shell personas not rebuilt/exercised. Exact command and guest/staged
 hashes are in post-listen-carrier.cmd.txt and post-listen-raw-hashes.txt.
 Freeze still blocks publication; historical marker not repaired.
+
+Current integration adds audit-merge-32 and its integrator heals. Incoming
+doc, pin, sidecar and raw evidence are byte-identical; the incoming corrected
+RTC ledger prose is retained. Runtime sources, personas, carrier runner,
+prior defect assertions and INIT/VMCS engines equal 61f5307f5. Formal counts
+re-pass with zero violations. No new carrier for this audit-only union;
+post-listen-carrier.cmd.txt remains the latest bounded restart receipt.
+
+Its two unchanged defect assertions pass via incoming loader/ledger heals.
+The audit subset is 8/2: merge_unions_verified expects 808 TRACK-U rows vs
+base 809/head 810; sanctioned_supersessions_honest expects limit: 4022 vs
+measured TCP-listen 4024. These are the only new shared names: 652 + 2 = 654.
+Added/healed sets unchanged. INIT 7/0, SMP 10/1, VMCS 4/1; all checks and
+format pass. Paired clippy/freeze retain the same errors; push withheld.
