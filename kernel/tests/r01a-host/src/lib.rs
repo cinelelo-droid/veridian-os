@@ -11724,6 +11724,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w24_http_complete", /* Re-aim (corr-w24-http-complete): corr pin mod admitted sorted */
         "r_corr_w24_http_fetch", /* Re-aim (corr-w24-http-fetch): corr pin mod admitted sorted */
         "r_corr_w24_third_reset_bound", /* Re-aim (corr-w24-third-reset-bound): corr pin mod admitted sorted */
+        "r_corr_w24_init_progress", /* Re-aim (corr-w24-init-progress): corr pin mod admitted sorted */
         "r_corr_w24_virtio_rng", /* Re-aim (corr-w24-virtio-rng): corr pin mod admitted sorted */
         "r_d3_audit1",
         "r_d3_corr",
@@ -12699,6 +12700,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w24-http-complete |", /* Re-aim (corr-w24-http-complete): corr ledger row admitted sorted */
         "| corr-w24-http-fetch |", /* Re-aim (corr-w24-http-fetch): corr ledger row admitted sorted */
         "| corr-w24-third-reset-bound |", /* Re-aim (corr-w24-third-reset-bound): corr ledger row admitted sorted */
+        "| corr-w24-init-progress |", /* Re-aim (corr-w24-init-progress): corr ledger row admitted sorted */
         "| corr-w24-virtio-rng |", /* Re-aim (corr-w24-virtio-rng): corr ledger row admitted sorted */
         "| deep-interrupt-audit |", /* Re-aim (deep-interrupt-audit): audit row admitted sorted */
         "| door-3 |",    /* Re-aim (door-3): this lane's ledger row admitted sorted */
@@ -20838,3 +20840,23 @@ pub mod r_rev_w24_init_progress;
 // successor_admits hatch. /* Re-aim (corr-w24-third-reset-bound):
 // this lane's END decl */
 pub mod r_corr_w24_third_reset_bound;
+// LANE corr-w24-init-progress -- the corrective leg closing the
+// three findings of rev-w24-init-progress (REVIEW-W24-INIT-
+// PROGRESS.md, REVISE 0c/1M/1m/1n; branched off wave1/integration
+// tip 8d8fa8db1 carrying both review merges). F-W24IP-REV-1: the
+// bound block's seven park-borrowed locals now read through
+// `park.` verbatim -- the union compiles. F-W24IP-REV-2: every
+// scope surface (impl sidecar header, lane doc section, TRACK-U
+// impl row claims cell) names the init/src/loader.rs stage_span
+// delta in the scope line itself. F-W24IP-REV-3: the impl
+// sidecar + lane doc carry the committed `staging demand`
+// provenance -- 112/113 PT_LOAD pages + 16 stack + 1 DDENV =
+// demand 129/130, re-measured live on this tree with the
+// runner's rustflags (113 pages -> 130 == `limit: 4018`).
+// Zero kernel/src/shared/init/libveridian/tools/vmm_smoke bytes
+// this lane; review pin file + review findings byte-identical
+// (append-only corrective addendum). Corr doc
+// docs/tracku/CORR_W24_INIT_PROGRESS.md; sidecar kernel/logs/
+// solo-integration/corr-w24-init-progress.cmd.txt.
+// successor_admits hatch. /* Re-aim (corr-w24-init-progress):
+pub mod r_corr_w24_init_progress;

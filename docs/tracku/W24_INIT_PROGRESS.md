@@ -107,7 +107,7 @@ probe dmesg in the way. Its park-bound `w15 park uart:` terms name
 whichever feed gate term stalls a no-probe boot. See the sidecar's
 COMPANION RUN section for the exact source toggle.
 
-## Diagnostics added this lane (vmm_smoke only; kernel/src untouched)
+## Diagnostics added this lane (vmm_smoke + `init/src/loader.rs` `stage_span` re-aim; kernel/src untouched)
 
 - `w15 park uart:` -- at the park bound, the feed gate's five terms:
   IER, `rdai_hold`, `wire_pending`, `LSR_DR`, overruns, IRQ edges,
@@ -118,6 +118,13 @@ COMPANION RUN section for the exact source toggle.
   guest-memory `um`), MSI-X entry, ring bases, used slot 0 `{id,len}`.
 - `uart16550` gains `ier()`, `rdai_hold()`, `rbr_full()` getters for the
   dump.
+- `init/src/loader.rs` -- the `stage_span` re-aim the union's growth
+  required: `limit` 4014 -> 4017 on the feat tip, 4017 -> 4018 on the
+  triple union. staging demand re-measured on the built ELFs: 112
+  PT_LOAD pages + 16 domain-stack pages + 1 DDENV = demand 129 (feat
+  union; `limit: 4017` capacity), 113 PT_LOAD pages + 16 + 1 = demand
+  130 (patched union; `limit: 4018` capacity); band 3888..4018 inside
+  fence headroom 4018..4096. Zero kernel/src/shared/tools bytes.
 
 ## Regression legs in the same boot
 

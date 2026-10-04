@@ -199,3 +199,18 @@ cmdline intact); stage_span ledger vs the loader comment chain;
 impl scope + this lane's zero-production scope; rev
 bookkeeping (doc, evidence dir, TRACK-U row, lib.rs x3,
 .gitignore, US-ASCII).
+
+## Corrective addendum (corr-w24-init-progress)
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W24IP-REV-1 | CLOSED | inside `linux_leg.rs`'s `if park_bound` block every dump read now goes through `park.` verbatim -- `park.uart_rx.w24_park_state()` and the six `*park.w1x_script_off`/`park.uart_rx.*` getters -- so zero bare uses of the seven `&mut`-borrowed locals precede the last `park.` use (`park.uart_rx.rx_claimed()`); the union compiles (`cargo check -p vmm_smoke --target x86_64-unknown-none`, both feature variants PASS on this tree). The reborrow itself landed with corr-w24-cpuhp-online's merge fusion (`5d2b29a73`, carried by `8d8fa8db1`); this lane re-derived and pinned it. |
+| F-W24IP-REV-2 | CLOSED | every claims surface names the `init/src/loader.rs` `stage_span` delta in the scope line itself -- the impl sidecar header now reads `(vmm_smoke + init/src/loader.rs stage_span re-aim; zero kernel/src/shared/tools bytes)`, the lane doc's diagnostics section names `loader.rs`/`stage_span` with the re-aim bullet, and the TRACK-U impl row's claims cell names the re-aim; the falsified `zero kernel/src/shared/init` phrase is gone from all three. |
+| F-W24IP-REV-3 | CLOSED | the impl sidecar and lane doc carry the committed `staging demand` provenance: re-measured ELF page-span counts (112 PT_LOAD pages + 16 domain-stack + 1 DDENV = demand 129 feat-union; 113 + 16 + 1 = 130 patched union), and corr-w24-init-progress re-measured the committed tree live with the runner's exact rustflags -- 113 PT_LOAD pages -> staging demand 130 == capacity of `limit: 4018`, EXACT. |
+
+Defect pins: `defect_m_w24ip_rev1_bound_block_borrow_conflict`,
+`defect_m_w24ip_rev2_scope_claim_names_loader`, and
+`defect_n_w24ip_rev3_demand_provenance_committed` flip green on
+the real fixes above. The review pin file and this doc's
+findings sections are byte-identical -- this addendum is
+append-only.
