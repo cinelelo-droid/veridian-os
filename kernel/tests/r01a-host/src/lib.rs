@@ -12094,6 +12094,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w24_virtio_rng", /* Re-aim (rev-w24-virtio-rng): review pin mod admitted sorted */
         "r_rev_w25_acpi_poweroff", /* Re-aim (rev-w25-acpi-poweroff): review pin mod admitted sorted */
         "r_rev_w25_blk_write_path", /* Re-aim (rev-w25-blk-write-path): review pin mod admitted sorted */
+        "r_rev_w25_rtc_wallclock", /* Re-aim (rev-w25-rtc-wallclock): review pin mod admitted sorted */
 
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
         "r_s1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -13240,6 +13241,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-blk-write-path |", /* Re-aim (w25-blk-write-path): this lane's ledger row admitted sorted */
         "| w25-blk-write-path-rev |", /* Re-aim (rev-w25-blk-write-path): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-rtc-wallclock |", /* Re-aim (w25-rtc-wallclock): this lane's ledger row admitted sorted */
+        "| w25-rtc-wallclock-rev |", /* Re-aim (rev-w25-rtc-wallclock): review ledger row admitted sorted (pair-adjacent to the impl row) */
 
         "| w3-sharedframe-2mib |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         /* Re-aim (w3-sharedframe-2mib): lane ledger row admitted sorted */
@@ -21537,3 +21539,22 @@ pub mod r_rev_w25_acpi_poweroff;
 // successor_admits hatch. /* Re-aim (w25-rtc-wallclock):
 // this lane's END decl */
 pub mod r_w25_rtc_wallclock;
+
+// Lane rev-w25-rtc-wallclock: the hostile independent review
+// of w25-rtc-wallclock -- REVISE (0c/0M/1m/3n): the UIP claim
+// overstates spec coverage (warn-window-only impl vs the
+// ~2.2 ms spec window), plus three notes (persona 12h PM
+// meridian dropped, century decoded per-DM, denied-log
+// missing .cmd.txt). Green re-derivations pin the door census
+// byte-exact (94 events = idx 47 + drd 45 + dwr 2; drd splits
+// uip 5 + bcd 35 + sts 5), the guest wall print as the BCD
+// decode of the served bytes (00:00:52 <- sec v=0x52
+// @exit=5269), the fixed seed epoch, and the stage_span
+// re-aim (116 PT_LOAD + 16 + DDENV = 133 = the denial line).
+// Review docs/reviews/REVIEW-W25-RTC-WALLCLOCK.md; evidence
+// kernel/logs/rev-w25-rtc-wallclock/; sidecar
+// kernel/logs/solo-integration/rev-w25-rtc-wallclock.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w25-rtc-wallclock):
+// this lane's END decl */
+pub mod r_rev_w25_rtc_wallclock;

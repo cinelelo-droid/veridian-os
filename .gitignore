@@ -728,3 +728,7 @@ kernel/logs/w13-virtio-rng/**/target/
 # baseline shows the same door firing raw exits undecoded, and
 # the staging-denied log the pre-reaim band drift).
 !kernel/logs/w25-rtc-wallclock/**/*.log
+# rev-w25-rtc-wallclock lane evidence dir (the hostile review's
+# needle slices + source audit + suite-diff).
+!kernel/logs/rev-w25-rtc-wallclock/**/*.log
+!kernel/logs/rev-w25-rtc-wallclock/**/*.txt

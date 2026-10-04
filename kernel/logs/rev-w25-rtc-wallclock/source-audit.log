@@ -1,0 +1,120 @@
+# rev-w25-rtc-wallclock source audit -- claim-by-claim re-derivation
+# Subject: feat/w25-rtc-wallclock merged @a91e1b83e (parents
+# d3b43f0d6/91a24b0e6) onto wave1/integration.
+# Method: every claim re-derived from committed bytes/sources;
+# nothing trusted from the lane doc's narration.
+# Result legend: VERIFIED | REFUTED-in-part | WAIVED (scope/class).
+
+------------------------------------------------------------------
+A. "model already present" (doc :38 "rtc.rs shipped with w12-pit-rtc")
+   sha256(rtc.rs @merge tip) = 8eea6fc8598e199ee372be80f1c6acd595fe172b906a156ab9543eeeb5608156
+   sha256(rtc.rs @merge-base d3b43f0d6) = identical (blob unchanged)
+   merge first-parent diff production set =
+     { init/src/loader.rs, vmm_smoke/src/linux_leg.rs,
+       tools/linux-guest/src/w25-rtc-init.c,
+       tools/linux-guest/pack-w25-rtc-initramfs.sh }
+   rtc.rs / kernel/src / shared: zero bytes.
+   --> VERIFIED TRUE.
+
+B. door hits (doc :22-35)
+   qual decode: 0x700040 = OUT :70 (index), 0x710048 = IN :71
+   (data read), 0x710040 = OUT :71 (data write).
+   Raw event census (qual= lines, canonical carrier):
+     rip=0xffffffff8104faf6 x19 (idx wr) + faf8 x19 (data rd)
+     rip=0xffffffff8104fb26 x2 (idx wr) + fb2a x2 (data wr)
+       => kernel 42 events ("dozens at boot" holds)
+     rip=0x401xxx x10 pairs + 0x402xxx x8 pairs x2 fires
+       => persona 52 events (26 reads + 26 selects)
+   Total 94 = idx(47) + drd(45) + dwr(2) exactly.
+   --> VERIFIED EXACT.
+
+C. census fields vs print sites (doc :56-64)
+   linux_leg.rs counters: w25r_{idx,ird,drd,dwr,uip,bcd,sts,ram,log}
+   all declared (:9929-9937); print sites for io 0x70 wr / 0x70 rd /
+   0x71 rd / 0x71 wr / done tail all present; read split
+   0x0a->uip, 0x00..=0x09|0x32->bcd, 0x0b..=0x0d->sts, _->ram.
+   Canonical tail :92085 `idx=47 ird=0 drd=45 dwr=2 uip=5 bcd=35
+   sts=5 ram=0`; transcript re-count: A=5 (uip), sec9+min4+hr4+
+   dow3+dom4+mon4+yr4+cen3=35 (bcd), B=4+C=1=5 (sts), ram=0.
+   94 transcript lines < W25RTC_LOG_BUDGET=96 (untruncated).
+   --> VERIFIED EXACT.
+
+D. UIP (doc :39-41 "asserted per spec timing (the last ~244 us...)")
+   impl rtc.rs :261 `self.sec_ticks >= 32760` = last 8 of 32768
+   ticks = 244.14 us -- the warn window ONLY.
+   MC146818A/HD146818A Table 3: UIP covers warn (244 us) + the
+   update-transfer cycle (~1984 us @32.768 kHz) = ~2228 us total
+   (~=73 ticks; QEMU mc146818rtc UIP_HOLD = 73 ticks).
+   impl pin comment :144 conflates: "~244 us of a second -- the
+   spec's 2 ms update-in-progress window" (internally
+   inconsistent: 244 us != 2 ms).
+   Evidence honesty: all 5 reg-A reads print uip=0 (the window
+   is unobserved at ~10 ms/exit granularity -- stated nowhere
+   falsely).
+   --> REFUTED-IN-PART = F-W25RTC-REV-1 (m).
+
+E. BCD/DM, 24/12h, reg-C, VRT, SET (doc :39-44)
+   REGB_DM_BINARY=1<<2 :68 / REGB_24H=1<<1 :69 -- dec/enc applied
+   per calendar reg on read+write; 12h enc `h12|pm<<7` :251,
+   dec symmetric :204-212.
+   reg-C read :269-280: serves flags&0x70 with IRQF OR'd over
+   enabled sources only, then `self.reg_c = 0` -- carrier served
+   0x50 = PF|UF at :4783 with IRQF correctly absent (B=0x02 ->
+   PIE/AIE/UIE all 0). Read-clears verified.
+   REG_D :282 serves REGD_VRT=0x80 verbatim (unexercised in
+   evidence -- sts=B/C only; model claim, not evidence claim).
+   SET :223-226 drops sec_ticks on entry (partial second).
+   Alarm regs + century 0x32 + RAM served verbatim via cmos[].
+   SEED :80-82 = (0,0,0,4,1,1)+yr26+cen0x20 = Thu 2026-01-01
+   00:00:00 fixed, never host-seeded (no host clock call in
+   rtc.rs).
+   RTC_MILLITICKS_PER_EXIT = 327_680 (~10 ms) :40; advance at
+   linux_leg :1298 (park) + :10919 (serviced) -> ioapic line 8.
+   --> VERIFIED (all claimed semantics implemented; unclaimed
+       AIE/alarm honestly bounded in rtc.rs comments).
+
+F. guest wall authenticity (refutation target)
+   Persona prints derive from served bytes -- byte-match:
+     sec=0x52 @5269 -> wall ..00:00:52 :39542
+     regs dump fields all match their served bytes (sec=0x55
+     at the later dump sweep, min/hr/dow/dom/mon/yr/cen match).
+   `w25rtc wall2`/`date` agree 00:01:08 (date = kernel time(2)
+   hctosys seed -- same-source, named honestly in doc :75-77).
+   rtc_adv=1 = w1.sec!=w0.sec across the 1.2 s nanosleep.
+   Baseline prints byte-identical persona output (fixed seed,
+   deterministic emulation -- NOT host clock, NOT fabricated).
+   Persona edge gaps (unexercised): 12h PM meridian dropped in
+   emit (F-W25RTC-REV-2); century decoded per-DM (F-W25RTC-REV-3).
+   --> AUTHENTIC (not fabricated); two latent n-class persona
+       edge defects pinned expected-red.
+
+G. stage_span re-aim (doc :82-89)
+   Rebuilt vmm_smoke per carrier recipe (-Tagent.ld rustflags,
+   --features w22-virtio-console, release):
+     PT_LOAD vaddr/memsz: 0x400000/0x5d000 ->93, 0x45d000/0xba08
+     ->12, 0x469000/0xa728 ->11  == 116 pages.
+   demand = 116 + 16 stack + 1 DDENV = 133 == denial :217
+   `staging demand 133 exceeds declared span 3888..4018; denied`
+   == doc claim. Band 3888..4021 inside fence 4021..4096.
+   --> VERIFIED EXACT.
+
+H. baselines (doc :97-107)
+   baseline-pre-census 92,031 lines sha 47bcce88.. (.cmd.txt
+   committed): identical 8 guest persona lines, zero `w25rtc io`
+   decode lines, exits=15989 (+1 vs carrier = noise).
+   baseline-staging-denied 227 lines sha 5a388cbd..: loader
+   denial at :217 -- but NO committed .cmd.txt run header
+   (sha uncross-verifiable) = F-W25RTC-REV-4 (n).
+   --> VERIFIED; one record-class finding (F-4).
+
+I. bookkeeping (row :1183, lib.rs :12326/:13242/:21539,
+   .gitignore :730, sidecar VERDICT PASS + classified expected-
+   reds + abi-freeze pre-existing FAIL ee1cbf3a disclosed)
+   --> VERIFIED.
+
+------------------------------------------------------------------
+FINDINGS: F-W25RTC-REV-1 (m) UIP spec-window overclaim;
+F-W25RTC-REV-2 (n) persona 12h PM meridian dropped;
+F-W25RTC-REV-3 (n) persona century decoded per-DM;
+F-W25RTC-REV-4 (n) denied-log missing .cmd.txt.
+Census: 0c/0M/1m/3n -> verdict REVISE.
