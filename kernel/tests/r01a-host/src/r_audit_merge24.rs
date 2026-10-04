@@ -659,8 +659,10 @@ mod tests {
         // union re-aim block (+10, band now 3888..4027).
         // Re-aim (integrator): 5_183 -> 5_194 -- the w25-fileio-persist
         // union provenance block (+11, band now 3888..4024).
+        // Re-aim (integrator): 5_194 -> 5_206 -- the w25-mmap-fault
+        // union provenance block (+12, band now 3888..4025).
         assert_eq!(
-            live, 5_194,
+            live, 5_206,
             "live loader recount drifted from the audited union truth"
         );
     }

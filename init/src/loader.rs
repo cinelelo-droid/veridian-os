@@ -2748,7 +2748,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // headroom (4027..4096).
         stage_span: SlotSpan {
             base: 3888,
-            limit: 4024, // Re-aim (union w25-mount-fs + w25-fileio-persist): the fused union ELF re-measures SMALLER than either solo tip (union layout overlaps both lanes' growths): 119 PT_LOAD pages (96+13+10) + 16 stack + DDENV = demand 136, band 3888..4024 inside fence headroom 4024..4096
+            limit: 4025, // Re-aim (union w25-mount-fs + w25-fileio-persist + w25-mmap-fault): fused union ELF re-measured on this tree (agent.ld-linked, w22-virtio-console): 120 PT_LOAD pages (97+13+10) + 16 stack + DDENV = demand 137, band 3888..4025 inside fence headroom 4025..4096
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,
