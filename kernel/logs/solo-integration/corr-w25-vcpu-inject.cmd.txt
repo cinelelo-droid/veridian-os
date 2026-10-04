@@ -117,9 +117,44 @@ EXPECTED-RED (integrator-owned, not chased) --
   inside it -- red-by-design on head). Named in the paired
   attribution below.
 
-PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
-  TBD -- filled after the paired base/head suite runs land
-  on this committed tree (commit 2).
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim;
+  base worktree /tmp/veridian-base-w25vi detached at
+  4743cfa20, head = committed lane tip):
+  base suite:  test result: FAILED. 9771 passed; 656 failed; 19 ignored; 0 measured; 0 filtered out; finished in 39.14s
+  head suite:  test result: FAILED. 9761 passed; 671 failed; 19 ignored; 0 measured; 0 filtered out; finished in 40.18s
+
+  comm -23 base-failed head-failed -- HEALED (3):
+    r_rev_w25_vcpu_inject::tests::defect_m_w25vi_rev1_never_calls_row56_false
+    r_rev_w25_vcpu_inject::tests::defect_n_w25vi_rev2_kick_only_door_overbroad
+    r_corr_w24_ap_bringup_bound::tests::corr_scope_is_test_domain
+  (the two defect pins flip green by the real fixes -- the
+  lane's purpose; the third is a head-relative scope pin
+  whose frozen window this lane's delta happens to settle).
+
+  comm -13 base-failed head-failed -- NEW RED (18), all in
+  the classified EXPECTED-RED classes (head-relative
+  self-purity / frozen-scope pins reading this lane's
+  docs/tracku/TRACK-U/lib.rs/kernel-tests/vmm_smoke delta
+  inside their own windows -- integrator-owned, green again
+  at the next fuse):
+    r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes
+    r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain
+    r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes
+    r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes
+    r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes
+    r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain
+    r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes
+    r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes
+    r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+    r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+    r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+    r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+    r_rev_w21_console_open::tests::zero_unowned_production_bytes
+    r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+    r_rev_w25_exit_freeze::tests::impl_scope_and_heals
+    r_rev_w25_vcpu_inject::tests::impl_scope_and_merge_topology
+    r_w24_http_complete::tests::lane_scope_is_evidence_only
 
 GATES:
   host suite  cd /tmp && RUST_MIN_STACK=16777216 \
@@ -128,11 +163,13 @@ GATES:
     (paired base/head comm on sorted FAILED lists;
      verbatim logs kernel/logs/corr-w25-vcpu-inject/
      {base,head}-suite.log + {base,head}-failed.txt)
-  abi-freeze  bash tools/check-abi-freeze.sh   -> TBD
-    (expected FAIL `lost marker: ee1cbf3a` -- PRE-EXISTING,
-     base-identical chronic drift since audit-30)
+  abi-freeze  bash tools/check-abi-freeze.sh   -> FAIL
+    `lost marker: ee1cbf3a` -- PRE-EXISTING, base-identical
+    (same FAIL reproduced on the detached base worktree;
+     chronic drift since audit-30 -- integrator-owned,
+     listed not chased)
   vmm_smoke   cargo check -p vmm_smoke --target
-    x86_64-unknown-none -> TBD (smp_entry.rs comments only;
-    linux_leg.rs untouched)
+    x86_64-unknown-none -> PASS (smp_entry.rs comments
+    only; linux_leg.rs untouched)
   rustfmt     own files only (file-scope, nightly-2026-09-02)
   US-ASCII    on authored + corrected files
