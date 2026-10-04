@@ -2675,9 +2675,16 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // 119 PT_LOAD pages (96 + 12 + 11), demand 136, band
         // 3888..4024 inside the same fence headroom
         // (4024..4096).
+        // Re-aim (w25-udp-datagram): the datagram-peer arm +
+        // reply builder + the w25ud census grew the first
+        // PT_LOAD one more page -- the loader's own denial
+        // line on this tree names it ("staging demand 137
+        // exceeds declared span 3888..4024; denied"). Demand
+        // 137, band 3888..4025 inside the same fence headroom
+        // (4025..4096).
         stage_span: SlotSpan {
             base: 3888,
-            limit: 4024, // Re-aim (w25-tcp-listen): re-measured union ELF 119 PT_LOAD (96+12+11) + 16 stack + DDENV = demand 136; inside fence 4024..4096
+            limit: 4025, // Re-aim (w25-udp-datagram): the loader's own denial line measured the union ELF demand 137 (3888..4024 held 136); inside fence 4025..4096
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,

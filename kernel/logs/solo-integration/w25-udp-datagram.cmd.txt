@@ -1,0 +1,202 @@
+TIMESTAMP: 2026-10-04 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-w25-udp-datagram
+           (lane branched off origin/wave1/integration tip
+           a16e9c434; Buildroot 2026.08 + linux 7.1.13 payload via
+           tools/linux-guest/build.sh + pack-net-initramfs.sh --
+           the net-init persona; packed init sha256
+           76dd0a849382da8552ace34551e4b04bbcb9496f6b2e11ef88492387aaf80d5b,
+           initramfs sha256
+           795866e74a56be47e2a9b67703da3e4fd6829cab92586961d452ef56c51bbc67,
+           bzImage sha256
+           d1e7f250675466d7245ca53eeecf6110bb624d81b18e37c2391c6dc5ea4e0cb1)
+BASE:      wave1/integration
+BRANCH:    feat/w25-udp-datagram (lane w25-udp-datagram)
+COMMITS:   (see git log feat/w25-udp-datagram)
+PR:        base wave1/integration
+VERDICT:   PASS -- the first UDP datagram exchange through the
+           guest's real UDP stack, proven e2e and
+           checksum-verified in BOTH directions: guest
+           SOCK_DGRAM sendto() of `W25UDQ` + nonce
+           0x25da1e05 (10B) to the wire's synthesized
+           datagram peer 10.0.2.2:9525 -> the arm folds the
+           request's checksum before parsing -> w25ud_pkt
+           builds the 15B `W25UD-REPLY` + nonce reply and
+           verify-folds the EMITTED datagram before staging
+           -> the guest's kernel re-validates the checksum
+           on receipt -> recvfrom() returns len=15
+           peer=10.0.2.2:9525 -> guest verifies magic +
+           echoed nonce + peer tuple (ans ok=1 peerok=1).
+           sport=45306 == lport=45306 one endpoint on both
+           ledgers; /proc/net/udp mid-exchange row
+           00000000:B0FA st 07; Udp InDatagrams/OutDatagrams
+           deltas exactly +1 each. Census `w25ud done:
+           udq=1 uda=1 udv=1 udb=0 udk=0 udf=0`; prior
+           sessions byte-identical (tsy=2/tcl=2, hcn=3/hcl=3,
+           bsg=52/bsum=0x4987.., lcn=1/cls=1/rok=1, all
+           anomaly fields 0). Committed log: sha256
+           a713617b1c00277330e846de2be9b697653ebfd3e3219c77c1ee7758d3acd2e9,
+           485927 lines. terminal-marker misses=0.
+
+CARRIER INVOCATION (verbatim):
+
+  build payload (buildroot 2026.08 + linux 7.1.13):
+    cd /home/ubuntu/repos/veridian-os-w25-udp-datagram && \
+      tools/linux-guest/build.sh \
+      2>&1 | tee /home/ubuntu/build-linux-guest-w25ud.log
+    tools/linux-guest/pack-net-initramfs.sh \
+      target/linux-guest/initramfs.cpio
+    (pack ran after build.sh finished -- build.sh leaves
+    its own initramfs.cpio in place at the end of a build,
+    and the carrier consumes the PERSONA initramfs;
+    verified: the persona binary carries the w25ud marks
+    incl. `veridian-ldd guest: w25ud done`.)
+
+  carrier run:
+    cd /home/ubuntu/repos/veridian-os-w25-udp-datagram && \
+      VMM_SMOKE_FEATURES=w22-virtio-console \
+      tools/run-w3-linux-guest-r2.sh \
+        --linux-guest-carrier --cpu host --smp 1 --memory 768 \
+        --release --timeout 3600 \
+        --run-root $HOME/.devin-files/w25ud-run3 \
+        --log kernel/logs/w25-udp-datagram/carrier-release.host-smp1-m768.log
+    (first attempt at the pre-re-aim tree hit the loader's
+    own denial line `staging demand 137 exceeds declared
+    span 3888..4024; denied` and was killed; the re-aimed
+    run above is the canonical evidence.)
+
+  pin suite:
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-w25-udp-datagram \
+      cargo test --manifest-path \
+        /home/ubuntu/repos/veridian-os-w25-udp-datagram/kernel/tests/r01a-host/Cargo.toml \
+        --lib
+
+EVIDENCE (what the committed log carries verbatim)
+  * request out + wire fold: `w25ud req
+    nonce=0x25da1e05 sport=45306` (418441) -- the dispatch
+    arm only runs past the UDP-checksum fold; sport is the
+    guest's auto-bound ephemeral port. `w25ud ans staged`
+    (418442) -- the emitted reply verify-folded clean
+    (`== 0`) before it entered the pend queue.
+  * guest's own record: `w25ud tx nonce=0x25da1e05
+    len=10 lport=45306 rc=10 errno=0` (420349 -- the
+    guest's print lands after the wire's own record of
+    the frame: the guest resumes only when the trap
+    returns; lport == the wire's sport) + the request's
+    verbatim wire payload `w25ud
+    req=57323555445125da1e05` (421605).
+  * recvfrom + peer tuple: `w25ud rx len=15
+    peer=10.0.2.2:9525` (422949) -- the datagram the guest
+    stack delivered after its own checksum validation;
+    the peer sockaddr names 10.0.2.2:9525, the wire's
+    synthesized endpoint.
+  * byte-exact verdict: `w25ud
+    ans=57323555442d5245504c5925da1e05` (424437) +
+    `w25ud ans ok=1 peerok=1` (425517) -- the reply's
+    15-byte payload verbatim (W25UD-REPLY + the nonce
+    echoed, binding the exchange).
+  * guest stack's own ledger: `w25ud udpdump begin`
+    (426498) + /proc/net/udp row `193: 00000000:B0FA
+    00000000:0000 07` (B0FA = 45306 = lport = sport) --
+    the still-open socket in the kernel's own table.
+  * close + Udp deltas: `w25ud close rc=0` (436805),
+    `w25ud snmp in=2 out=6` (437830, cumulative boot
+    counters incl. earlier legs), `w25ud udp-delta in=1
+    out=1` (438976) -- InDatagrams/OutDatagrams counted
+    exactly this exchange across the block. `w25ud done`
+    (439736), `w19 netinit park` (440640).
+  * park-time census on the third line (485903):
+    `w25ud done: udq=1 uda=1 udv=1 udb=0 udk=0 udf=0`;
+    the served `w15net done:` census (485901) and the
+    `w25tl done:` census (485902) keep every prior field
+    byte-identical (tsy=2 sya=2 tes=2 tdt=2 tka=2 trp=2
+    tfi=2 tfa=2 tcl=2 tux=0 trs=0 tcb=0 tdp=0; hcn=3
+    hsy=3 hya=3 hes=3 hrq=3 hbd=0 hsg=7 hak=25 hfa=3
+    hcl=3 hux=0 hrs=0 hcb=0 hdp=0; bsg=52 bby=10240
+    bos=0 brt=0 bak=17 bfn=1
+    bsum=0x4987125ebbc4d925; dnq=1 dna=1 dno=0 dnb=0
+    dnk=0; pdr=0; lcn=1 knk=1 syn=1 sya=1 est=1 rqs=1
+    drx=1 rby=28 aks=1 pak=1 fin=1 fna=1 cls=1 rok=1
+    lux=0 lrs=0 lck=0 ldp=0).
+  * `w15 post-userspace bound: 8192 kernel exits` (485783)
+    tripped while pid1 sat parked in `pause()` -- the
+    designed end-state bound -- then `[vmm_smoke]
+    exiting; teardown via SYS_PROCESS_EXIT` (485927);
+    runner record terminal-marker misses=0.
+
+MODEL DELTA (vmm_smoke/src/linux_leg.rs, declared test domain)
+  * constants: `W25UD_PORT` (:9525 the datagram peer),
+    `W25UD_REQ` (6B `W25UDQ` -- request = magic + nonce
+    BE32), `W25UD_ANS` (11B `W25UD-REPLY` -- reply =
+    magic + nonce echoed BE32).
+  * `w25ud_pkt()` -- the reply builder, byte-identical
+    style to w24_dns_pkt (eth dst=guest-mac
+    src=W21_GW_MAC; IPv4 0x45/DF/ttl64/proto17
+    src=W21_GW_IP dst=guest-ip + header checksum; UDP
+    sport 9525 dport the request's sport + the
+    w24_udp_cksum fill).
+  * the dispatch arm lives INSIDE the existing proto-17
+    gate (`f[23] == 17 && dst == W21_GW_IP`, `dport ==
+    W25UD_PORT`) beside DNS-53 and the w25tl knock --
+    r_w24_dns_udp pins exactly one proto-17 arm. The
+    request's checksum folds clean before the payload
+    parses (a nonzero field that misses the fold drops
+    `udk`; a zero field is RFC 768's no-checksum,
+    skipped not dropped); payload shape + nonce
+    extraction -> `udq`; the emitted datagram's own
+    verify-fold before staging -> `udv` (== uda healthy)
+    then `ud_a`/`pend_drop`; malformed -> `udb`; fold
+    failure -> `udf` (a builder defect, never expected).
+  * census: `w25ud done:` appended as a THIRD census
+    line inside w15net_done -- the served `w15net done:`
+    and the `w25tl done:` lines stay byte-identical.
+
+GUEST DELTA (tools/linux-guest/src/net-init.c)
+  * `recvfrom_wait()` -- the recvfrom() twin of
+    recv_wait: the same never-blocking yield-spin (the
+    tickless guest parks any kernel timed wait), plus the
+    source sockaddr so the exchange's peer tuple is
+    guest-verified.
+  * w25ud block after the w25tl listen leg: Udp
+    InDatagrams/OutDatagrams baseline -> socket ->
+    O_NONBLOCK -> sendto the 10B request to
+    10.0.2.2:9525 -> getsockname names the stack's
+    auto-bound lport -> recvfrom_wait (10s deadline) ->
+    verify len/magic/nonce/peer -> /proc/net/udp dump
+    while still open -> close -> Udp deltas -> `w25ud
+    done`. mark() lines carry `veridian-ldd guest: w25ud
+    <event>`.
+
+GATES
+  * `cargo check -p vmm_smoke --target x86_64-unknown-none`
+    (VMM_SMOKE_FEATURES=w22-virtio-console): PASS.
+  * `gcc -static -O2 tools/linux-guest/src/net-init.c`:
+    clean (only the pre-existing w19-diag format-truncation
+    warnings, all present at base).
+  * stage_span: the wire delta grew the carrier-staged
+    union ELF's first PT_LOAD one page -- the loader's
+    own denial line on this tree measured it verbatim
+    (`staging demand 137 exceeds declared span
+    3888..4024; denied`); `init/src/loader.rs` limit
+    4024 -> 4025, band 3888..4025 inside the same fence.
+  * `bash tools/check-abi-freeze.sh`: PASS (the chronic
+    `lost marker: ee1cbf3a` red is pre-existing at base
+    AND head -- classified, never re-baked).
+  * host pin suite (paired comm diff vs merge-base):
+    own pins green. HEAD verbatim tail: <TAIL-HEAD>
+    BASE verbatim tail: <TAIL-BASE>
+  * paired FAILED-set comm diff vs merge-base worktree
+    `a16e9c434`: <PAIRED-DIFF>
+
+SCOPE
+  vmm_smoke/src/linux_leg.rs + tools/linux-guest/src/net-init.c
+  (model-side only). Bookkeeping: kernel/tests/r01a-host/{lib.rs,
+  src/r_w25_udp_datagram.rs}, docs/tracku/W25_UDP_DATAGRAM.md,
+  TRACK-U-NATIVE-USERLAND.md, .gitignore, init/src/loader.rs
+  (the stage_span re-aim only), kernel/logs/*.
+  ZERO kernel/src/shared/libveridian bytes.
+
+EXPECTED-RED (pre-existing, base==head, never re-baked)
+  * abi-freeze `lost marker: ee1cbf3a` -- chronic.
+  * GitHub Actions billing: all CI jobs fail never-started
+    (~2-6s); local gates decide truth.

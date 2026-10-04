@@ -810,3 +810,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # audit-merge-32 lane evidence dir (the paired base/head gate
 # logs + sorted FAILED lists are the audit evidence).
 !kernel/logs/audit-merge-32/**/*.log
+# w25-udp-datagram lane evidence dir (the verbatim carrier log --
+# the first UDP datagram exchange: sendto -> checksum-folded
+# request -> staged W25UD-REPLY echo -> recvfrom with the peer
+# tuple, plus the w25ud census).
+!kernel/logs/w25-udp-datagram/**/*.log
+!kernel/logs/w25-udp-datagram/**/*.txt

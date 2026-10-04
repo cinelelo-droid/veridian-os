@@ -12340,6 +12340,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_rtc_wallclock", /* Re-aim (w25-rtc-wallclock): this lane's pin mod admitted sorted */
         "r_w25_tcp_bulk", /* Re-aim (w25-tcp-bulk): this lane's pin mod admitted sorted */
         "r_w25_tcp_listen", /* Re-aim (w25-tcp-listen): this lane's pin mod admitted sorted */
+        "r_w25_udp_datagram", /* Re-aim (w25-udp-datagram): this lane's pin mod admitted sorted */
         "r_w25_vcpu_inject", /* Re-aim (w25-vcpu-inject): this lane's pin mod admitted sorted */
 
         "r_w2_choreo_pool_headroom", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -13272,6 +13273,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-tcp-bulk |", /* Re-aim (w25-tcp-bulk): this lane's ledger row admitted sorted */
         "| w25-tcp-bulk-rev |", /* Re-aim (rev-w25-tcp-bulk): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-tcp-listen |", /* Re-aim (w25-tcp-listen): this lane's ledger row admitted sorted */
+        "| w25-udp-datagram |", /* Re-aim (w25-udp-datagram): this lane's ledger row admitted sorted */
         "| w25-vcpu-inject |", /* Re-aim (w25-vcpu-inject): this lane's ledger row admitted sorted */
         "| w25-vcpu-inject-rev |", /* Re-aim (rev-w25-vcpu-inject): review ledger row admitted sorted (pair-adjacent to the impl row) */
 
@@ -21974,3 +21976,23 @@ pub mod r_w25_tcp_listen;
 // successor_admits hatch. /* Re-aim (audit-merge-32):
 // this lane's END decl */
 pub mod r_audit_merge32;
+
+// Lane `w25-udp-datagram`: the FIRST UDP datagram exchange e2e
+// -- guest sendto() of `W25UDQ`+nonce to the wire's synthesized
+// peer 10.0.2.2:9525, recvfrom() of the `W25UD-REPLY`+nonce
+// reply, checksum-verified both ways (the wire folds the
+// request's checksum before parsing and verify-folds the
+// emitted reply; the guest stack only delivers a
+// clean-checksum datagram to recvfrom). Peer tuple, the
+// /proc/net/udp row and Udp InDatagrams/OutDatagrams deltas
+// corroborate; the `w25ud done:` census is the wire's verdict.
+// Wire machinery in vmm_smoke (test domain), persona in
+// tools/linux-guest/src/net-init.c. Evidence
+// kernel/logs/w25-udp-datagram/carrier-release.host-smp1-m768.log;
+// doc docs/tracku/W25_UDP_DATAGRAM.md; sidecar
+// kernel/logs/solo-integration/w25-udp-datagram.cmd.txt. ZERO
+// kernel/src + shared/libveridian/init bytes.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w25-udp-datagram):
+// this lane's END decl */
+pub mod r_w25_udp_datagram;
