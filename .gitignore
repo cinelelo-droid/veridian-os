@@ -801,3 +801,6 @@ kernel/logs/w13-virtio-rng/**/target/
 # base/head gate logs + sorted FAILED lists are evidence).
 !kernel/logs/corr-w25-vcpu-inject/**/*.log
 !kernel/logs/corr-w25-vcpu-inject/**/*.txt
+# audit-merge-32 lane evidence dir (the paired base/head gate
+# logs + sorted FAILED lists are the audit evidence).
+!kernel/logs/audit-merge-32/**/*.log
