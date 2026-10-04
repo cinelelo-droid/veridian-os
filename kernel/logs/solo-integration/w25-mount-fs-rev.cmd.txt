@@ -174,12 +174,48 @@ fixed -- this lane's own defect_* pins are red by design)
 
 PAIRED PIN SUITE (the suite-diff gate)
 
-  FIRST PASS (dirty tree, deliverables authored not yet
-  committed):
-    <recorded post-run>
+  base d2bac3491 (detached worktree): 9,913 pass / 670 fail
+    / 19 ignored -- 10,602 tests
+    tail: test result: FAILED. 9913 passed; 670 failed; 19
+      ignored; 0 measured; 0 filtered out; finished in 48.96s
 
-  SECOND PASS (post-commit clean tree):
-    <recorded post-commit>
+  FIRST PASS (dirty tree, deliverables authored mid-commit):
+  head (lane, dirty):             9,926 pass / 674 fail
+    / 19 ignored -- 10,619 tests (+17 = this lane's pin file)
+    tail: test result: FAILED. 9926 passed; 674 failed; 19
+      ignored; 0 measured; 0 filtered out; finished in 64.47s
+    own pins: 13/17 green (all 13 re-derivation pins pass;
+      the four defect_* pins red by design -- identical to
+      the committed pass below).
+    paired comm diff vs base: 4 newly-red / 0 healed --
+      arithmetic self-derives: 4 - 0 = 4 = 674 - 670.
+
+  SECOND PASS (post-commit clean tree @ dd54ca23f):
+  head (lane, committed):         9,926 pass / 674 fail
+    / 19 ignored -- identical to the dirty pass
+    tail: test result: FAILED. 9926 passed; 674 failed; 19
+      ignored; 0 measured; 0 filtered out; finished in 45.46s
+    own pins: 13/17 green (all green re-derivations pass;
+      the four defect_* pins red by design).
+    paired comm diff vs base d2bac3491: 0 healed;
+      4 newly-red, all classified expected-red by design:
+      - r_rev_w25_mount_fs::defect_m_w25mf_rev1_sidecar_
+        pairdiff_reconciles -- F-1 pin (the impl sidecar's
+        SECOND PASS does not self-derive; corr must make
+        the recorded claims reconcile with the totals)
+      - r_rev_w25_mount_fs::defect_n_w25mf_rev2_teardown_
+        line_cite -- F-2 pin (:109897 -> the true :109894)
+      - r_rev_w25_mount_fs::defect_n_w25mf_rev3_mnt_mark_
+        literal_fields -- F-3 pin (literal dev/fstype/ro
+        among measured rc=)
+      - r_rev_w25_mount_fs::defect_n_w25mf_rev4_image_
+        fsck_nits -- F-4 pin (e2fsck nits undisclosed)
+    healed-on-head: 0 -- nothing of the base's red set
+      touched by this lane.
+    Reconciliation: newly - healed = 4 - 0 = 4 =
+      674 - 670 fail delta. The record self-derives --
+      the exact property the reviewed lane's SECOND PASS
+      lacks (F-W25MF-REV-1).
 
 PAIRED ATTRIBUTION
   Every head-only red name in the paired diff must classify:
