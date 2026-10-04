@@ -289,3 +289,36 @@ window compare. Defect pin:
 pin `defect_n_w24bpv_rev1_imgdelta_nine_sector_scope` asserts
 the corrected state and stays expected-red until then,
 untouched by the corrective.)
+
+## Corrective addendum (corr-w24-blk-persist-verify)
+
+The lone finding is addressed on `corr/w24-blk-persist-verify`
+(branched off the `wave1/integration` tip carrying this
+review's merge, `0f0b657bc`). Finding text above is unchanged;
+the row names where the correction landed. The closure is a
+record correction on the lane doc's `imgdelta=1` bullet --
+`docs/tracku/W24_BLK_PERSIST_VERIFY.md` now scopes the
+detected delta to the compare's 8-sector probe window and
+names the ledger sector's separate proof. Zero `kernel/src`/
+`shared`/`init`/`tools`/`vmm_smoke` bytes; the frozen review
+pin file carries zero bytes in the lane delta. No corrective
+carrier re-run is owed: the bytes the finding cites are
+already on the committed carrier (the `att` read-back
+`first=57323247454e0100` at :142961, `imgdelta=1` at :147616,
+`w22 img wb sec=0x18 57323247454e0100` at :198681,
+`delta_sectors=9 dumped=9` at :198682 -- the review re-derived
+them there), so the committed carrier stays the runtime
+evidence under the frozen pins, and the fix's obligation is
+re-derived host-side by `r_corr_w24_blk_persist_verify.rs`
+(the compare's scope re-parsed off `w22-blk-init.c`, the
+carrier's log lines re-asserted in order, and the corrected
+bullet re-read for the scoped attribution).
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W24BPV-REV-1 | CLOSED | The `imgdelta=1` bullet in `docs/tracku/W24_BLK_PERSIST_VERIFY.md` now scopes the detection to the probe window -- "the guest compared the live vda probe window (`PROBE_SEC` 16, `PROBE_LEN` 4096 = the 8 sectors 0x10..0x17) against the pristine `/disk.img` member copy at the same window and detected the delta on those eight written sectors" -- and names the ninth written sector's separate proof (the `att` read-back and the host-side `w22 img wb sec=0x18` dump); the `(the 9 written sectors)` attribution is gone doc-wide. Re-derived in `corr_rev1_imgdelta_scopes_probe_window` (the compare's `PROBE_SEC`/`PROBE_LEN`/`pread`/`memcmp` scope re-parsed off `w22-blk-init.c`, the carrier's `imgdelta=1`/`att`/`wb sec=0x18`/`delta_sectors` lines re-asserted, and the corrected bullet asserted scoped with `the 9 written sectors` absent doc-wide). |
+
+Defect pins: `defect_n_w24bpv_rev1_imgdelta_nine_sector_scope`
+asserts the corrected state and flips green on this branch
+with zero edits to this file's findings and zero edits to
+`kernel/tests/r01a-host/src/r_rev_w24_blk_persist_verify.rs`.

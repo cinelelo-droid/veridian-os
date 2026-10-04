@@ -111,9 +111,14 @@ The guest then reads the persisted data window itself:
   no path to them except the disk).
 - `boot=2 persist=1` -- the init's own verdict: generation 2 saw
   the persisted content.
-- `imgdelta=1` -- the guest compared the vda window against the
-  pristine `/disk.img` member copy and detected the delta (the 9
-  written sectors).
+- `imgdelta=1` -- the guest compared the live vda probe window
+  (`PROBE_SEC` 16, `PROBE_LEN` 4096 = the 8 sectors 0x10..0x17)
+  against the pristine `/disk.img` member copy at the same window
+  and detected the delta on those eight written sectors. The
+  ninth written sector -- the 0x18 `W22GEN` ledger -- sits
+  outside the compare's window; its divergence is proven by the
+  `att` read-back above and the host-side `w22 img wb sec=0x18`
+  dump below, not by this window-scoped memcmp.
 - `blkinit done` -- the persist-verify path ran to completion.
 
 ## Host-side writeback census (unchanged channel)

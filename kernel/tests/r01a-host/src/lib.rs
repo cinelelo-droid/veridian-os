@@ -11718,6 +11718,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w23_second_pass", /* Re-aim (corr-w23-second-pass): corr pin mod admitted sorted */
         "r_corr_w23_tcp_handshake", /* Re-aim (corr-w23-tcp-handshake): corr pin mod admitted sorted */
         "r_corr_w24_ap_bringup_bound", /* Re-aim (corr-w24-ap-bringup-bound): corr pin mod admitted sorted */
+        "r_corr_w24_blk_persist_verify", /* Re-aim (corr-w24-blk-persist-verify): corr pin mod admitted sorted */
         "r_corr_w24_guest_tick", /* Re-aim (corr-w24-guest-tick): corr pin mod admitted sorted */
         "r_corr_w24_http_complete", /* Re-aim (corr-w24-http-complete): corr pin mod admitted sorted */
         "r_corr_w24_http_fetch", /* Re-aim (corr-w24-http-fetch): corr pin mod admitted sorted */
@@ -12685,6 +12686,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w23-second-pass |", /* Re-aim (corr-w23-second-pass): corr ledger row admitted sorted */
         "| corr-w23-tcp-handshake |", /* Re-aim (corr-w23-tcp-handshake): corr ledger row admitted sorted */
         "| corr-w24-ap-bringup-bound |", /* Re-aim (corr-w24-ap-bringup-bound): corr ledger row admitted sorted */
+        "| corr-w24-blk-persist-verify |", /* Re-aim (corr-w24-blk-persist-verify): corr ledger row admitted sorted */
         "| corr-w24-guest-tick |", /* Re-aim (corr-w24-guest-tick): corr ledger row admitted sorted */
         "| corr-w24-http-complete |", /* Re-aim (corr-w24-http-complete): corr ledger row admitted sorted */
         "| corr-w24-http-fetch |", /* Re-aim (corr-w24-http-fetch): corr ledger row admitted sorted */
@@ -20706,3 +20708,23 @@ pub mod r_w24_cpuhp_online;
 // successor_admits hatch. /* Re-aim (rev-w24-blk-persist-
 // verify): this lane's END decl */
 pub mod r_rev_w24_blk_persist_verify;
+
+// LANE corr-w24-blk-persist-verify -- the corrective leg
+// closing the lone finding of rev-w24-blk-persist-verify
+// (docs/reviews/REVIEW-W24-BLK-PERSIST-VERIFY.md, VERDICT
+// SOUND -- 0c/0M/0m/1n; branched off wave1/integration tip
+// 0f0b657bc carrying the review's merge). The lane doc's
+// `imgdelta=1` bullet now scopes the detected delta to the
+// compare's 8-sector probe window (0x10..0x17) and names the
+// ninth written sector's separate proof -- the `att`
+// read-back and the host `w22 img wb sec=0x18` dump --
+// instead of crediting the window memcmp with all nine
+// (F-W24BPV-REV-1). Record correction only: zero
+// kernel/src/shared/init/tools/vmm_smoke bytes. Corr doc
+// docs/tracku/CORR_W24_BLK_PERSIST_VERIFY.md; sidecar
+// kernel/logs/solo-integration/
+// corr-w24-blk-persist-verify.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w24-blk-persist-
+// verify): this lane's END decl */
+pub mod r_corr_w24_blk_persist_verify;
