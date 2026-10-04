@@ -58,9 +58,11 @@ use libveridian::{
     SYS_ERR_VM_INVALID, SYS_RECV, VCPU_REG_R10, VCPU_REG_R11, VCPU_REG_R12, VCPU_REG_R13, VCPU_REG_R14,
     VCPU_REG_R15, VCPU_REG_R8, VCPU_REG_R9, VCPU_REG_RAX, VCPU_REG_RBP, VCPU_REG_RBX,
     VCPU_REG_RCX, VCPU_REG_RDI, VCPU_REG_RDX, VCPU_REG_RFLAGS, VCPU_REG_RIP, VCPU_REG_RSI,
-    VCPU_REG_RSP, VCPU_RUN_EXIT_CPUID, VCPU_RUN_EXIT_EPT_VIOLATION, VCPU_RUN_EXIT_EXCEPTION,
+    VCPU_REG_RSP, VCPU_RUN_EXIT_CPUID, VCPU_RUN_EXIT_DEBUG, VCPU_RUN_EXIT_EPT_VIOLATION,
+    VCPU_RUN_EXIT_EXCEPTION,
     VCPU_RUN_EXIT_EXTERNAL_INTERRUPT, VCPU_RUN_EXIT_HALT, VCPU_RUN_EXIT_INVALID_INSTRUCTION,
-    VCPU_RUN_EXIT_IO, VCPU_RUN_EXIT_MSR, VCPU_RUN_EXIT_NPF, VCPU_RUN_EXIT_PAUSE,
+    VCPU_RUN_EXIT_IO, VCPU_RUN_EXIT_MSR, VCPU_RUN_EXIT_NESTED_PAGING_FAILURE, VCPU_RUN_EXIT_NPF,
+    VCPU_RUN_EXIT_PAUSE,
     VCPU_RUN_EXIT_KICK, VCPU_RUN_EXIT_SHUTDOWN, VCPU_RUN_EXIT_TIMER, VCPU_RUN_EXIT_UNKNOWN,
     VCPU_SREG_CR0,
     VCPU_SREG_CR3, VCPU_SREG_CR4,
@@ -10336,7 +10338,11 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                 if w21_script_off == w21_script.len() && !w24_door_fed {
                     w24_door_fed = true;
                     print("[vmm_smoke] w24 door fed gen=");
-                    print_u64(w21_phase as u64);
+                    // F-W24TR-REV-3: print the boot generation,
+                    // not the clamped door-script index -- the
+                    // vacuous phase-2 feed read `gen=2` vs the
+                    // `w24 s17 fed` sibling marker.
+                    print_u64(w17r_commit as u64);
                     print(" @exits=");
                     print_u64(exits);
                     print("\n");
@@ -10927,16 +10933,28 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                 // W24 (third-reset-bound): a guest-instruction exit
                 // between two identical exceptions proves forward
                 // progress -- the staged inject landed and the guest
-                // executed an instruction boundary (pio/mmio/msr or an
-                // unclassified instruction exit). Reset the
+                // executed an instruction boundary. Reset the
                 // stale-delivery streak: the next identical exception
                 // is a fresh fault, not another delivery fault.
-                // HALT/PAUSE parks, EXTERNAL_INTERRUPT deliveries, and
-                // the leg's own KICK/TIMER wakeups are not guest
-                // progress, so they leave the streak alone.
+                // Every instruction-boundary exit kind the ABI
+                // carries clears the streak -- pio, msr, cpuid,
+                // ept/npf/nested-pf (MMIO progress surfaces as an
+                // EPT/NPF exit; the ABI names no MMIO kind),
+                // invalid-instruction, debug, or an unclassified
+                // exit. EXCEPTION refaults (the streak's own coin),
+                // SHUTDOWN teardowns, HALT/PAUSE parks,
+                // EXTERNAL_INTERRUPT deliveries, and the leg's own
+                // KICK/TIMER wakeups are not guest progress, so
+                // they leave the streak alone.
                 if matches!(
                     exit,
                     VCPU_RUN_EXIT_IO | VCPU_RUN_EXIT_MSR | VCPU_RUN_EXIT_UNKNOWN
+                        | VCPU_RUN_EXIT_CPUID
+                        | VCPU_RUN_EXIT_EPT_VIOLATION
+                        | VCPU_RUN_EXIT_NPF
+                        | VCPU_RUN_EXIT_NESTED_PAGING_FAILURE
+                        | VCPU_RUN_EXIT_INVALID_INSTRUCTION
+                        | VCPU_RUN_EXIT_DEBUG
                 ) {
                     w24_dlv_streak = 0;
                     w24_dlv_rip = u64::MAX;

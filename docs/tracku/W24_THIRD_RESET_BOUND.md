@@ -69,7 +69,12 @@ simply out of budget.
 
 ### 3. The unbounded w14 blk pipeline starved the reset stream
 
-Surfaced while re-running the carrier for this lane's fix: on
+Surfaced while re-running the carrier for this lane's fix --
+the census below is an observation from those pre-fix re-runs,
+not committed evidence (no committed log under
+`kernel/logs/w24-third-reset-bound/` carries these numbers;
+the lane dir holds the canonical post-fix cmd.txt/log pair
+only): on
 this payload/host the generation-0 guest parks dead
 (`w15 park bound: 2048 polls without a deliverable vector
 if=1`, exits=53480) with **every** staged input byte consumed
@@ -278,8 +283,9 @@ carrier because no park bound fires.
 ## Expected-red drift (integrator-owned)
 
 Measured on the paired base-vs-head FAILED diff (base suite on
-a clean `b738f8dc5` worktree: 562 failures; head: 572). The
-newly-red set this lane owes:
+a clean `b738f8dc5` worktree: 562 failures; head: 570 on the
+committed tree -- the 572 first recorded here was the dirty-tree
+figure). The newly-red set this lane owes:
 
 - `r_w21_cf9_reset::door_arm_semantics` -- the
   `W17R_MAX_RESETS: u64 = 2` literal cannot survive verbatim

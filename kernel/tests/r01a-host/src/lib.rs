@@ -11723,6 +11723,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w24_guest_tick", /* Re-aim (corr-w24-guest-tick): corr pin mod admitted sorted */
         "r_corr_w24_http_complete", /* Re-aim (corr-w24-http-complete): corr pin mod admitted sorted */
         "r_corr_w24_http_fetch", /* Re-aim (corr-w24-http-fetch): corr pin mod admitted sorted */
+        "r_corr_w24_third_reset_bound", /* Re-aim (corr-w24-third-reset-bound): corr pin mod admitted sorted */
         "r_corr_w24_virtio_rng", /* Re-aim (corr-w24-virtio-rng): corr pin mod admitted sorted */
         "r_d3_audit1",
         "r_d3_corr",
@@ -12697,6 +12698,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w24-guest-tick |", /* Re-aim (corr-w24-guest-tick): corr ledger row admitted sorted */
         "| corr-w24-http-complete |", /* Re-aim (corr-w24-http-complete): corr ledger row admitted sorted */
         "| corr-w24-http-fetch |", /* Re-aim (corr-w24-http-fetch): corr ledger row admitted sorted */
+        "| corr-w24-third-reset-bound |", /* Re-aim (corr-w24-third-reset-bound): corr ledger row admitted sorted */
         "| corr-w24-virtio-rng |", /* Re-aim (corr-w24-virtio-rng): corr ledger row admitted sorted */
         "| deep-interrupt-audit |", /* Re-aim (deep-interrupt-audit): audit row admitted sorted */
         "| door-3 |",    /* Re-aim (door-3): this lane's ledger row admitted sorted */
@@ -20812,3 +20814,27 @@ pub mod r_rev_w24_third_reset_bound;
 // kernel/logs/solo-integration/rev-w24-init-progress.cmd.txt.
 // successor_admits hatch. /* Re-aim (rev-w24-init-progress):
 pub mod r_rev_w24_init_progress;
+
+// `r_corr_w24_third_reset_bound` -- lane corr-w24-third-reset-bound:
+// the corrective lane closing all five findings of
+// rev-w24-third-reset-bound (SOUND 0c/0M/2m/3n; branched off
+// wave1/integration tip 8d8fa8db1 carrying both review merges).
+// F-W24TR-REV-1: the carrier cmd.txt regenerated honestly --
+// iter1_log_sha256 pairs the committed log (b81135bb...), the
+// command fingerprints the sidecar's /tmp/w24-run5, unrecorded
+// wall-clock fields declared `-- bound:`. F-W24TR-REV-2: the
+// streak progress-reset arm enumerates every instruction-
+// boundary exit kind (IO/MSR/UNKNOWN/CPUID/EPT/NPF/NPF13/
+// INVINSN/DEBUG); the "pio/mmio/msr" comment corrected (no MMIO
+// kind in the ABI). F-W24TR-REV-3: `w24 door fed gen=` prints
+// w17r_commit (the boot generation). F-W24TR-REV-4: the lane
+// doc's attribution reads committed-state 562->570.
+// F-W24TR-REV-5: the starvation census is marked not-committed
+// observation. vmm_smoke/linux_leg.rs + docs/tracku +
+// kernel/logs records only; zero kernel/src/shared/init/
+// libveridian/tools bytes. Corr doc docs/tracku/
+// CORR_W24_THIRD_RESET_BOUND.md; sidecar kernel/logs/
+// solo-integration/corr-w24-third-reset-bound.cmd.txt.
+// successor_admits hatch. /* Re-aim (corr-w24-third-reset-bound):
+// this lane's END decl */
+pub mod r_corr_w24_third_reset_bound;

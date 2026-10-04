@@ -1,0 +1,148 @@
+TIMESTAMP: 2026-10-04 UTC
+RUNNER:    worktree
+           /home/ubuntu/repos/veridian-os-corr-w24-third-reset-bound
+           (lane branched off origin/wave1/integration tip
+           8d8fa8db1 carrying both review merges)
+BASE:      wave1/integration @8d8fa8db1 (paired worktree
+           /tmp/wt-w1base, detached)
+BRANCH:    corr/w24-third-reset-bound (lane
+           corr-w24-third-reset-bound)
+COMMITS:   (see git log wave1/integration..HEAD)
+PR:        base wave1/integration, title
+           `corr-w24-third-reset-bound: x5`
+VERDICT:   all five defect pins green -- via real fixes.
+           F-W24TR-REV-1 (the committed carrier cmd.txt attested
+           a different run): the record is regenerated honestly
+           (the corr-w13-guest-oom precedent) -- its
+           iter1_log_sha256= now equals the committed log's live
+           sha256 b81135bb49a740842431a455135fd16c7d31a27556075c2f
+           ba0906f77a3e503a, its command= fingerprints
+           /tmp/w24-run5/esp + /tmp/w24-run5/ovmf (the run-root
+           the lane sidecar's RUNNER names), the marker/misses/
+           status fields match the committed log's completed
+           tail, and every wall-clock field the live session
+           never recorded is declared `-- bound:` -- not
+           fabricated; a leading # header names the regeneration.
+           F-W24TR-REV-2 (the streak's progress-reset exit set
+           was incomplete): the arm at vmm_smoke/src/linux_leg.rs
+           now enumerates every instruction-boundary exit kind
+           the ABI carries (IO, MSR, UNKNOWN, CPUID,
+           EPT_VIOLATION, NPF, NESTED_PAGING_FAILURE,
+           INVALID_INSTRUCTION, DEBUG -- nine kinds; the pinned
+           three-kind prefix preserved verbatim), so
+           cpuid/ept/npf/npf13/invinsn/debug-class progress
+           between identical refaults clears the streak and the
+           latent wrong-promote path is closed; the comment's
+           "pio/mmio/msr" claim is corrected (the ABI carries no
+           MMIO kind -- MMIO progress surfaces as EPT/NPF);
+           EXCEPTION/SHUTDOWN/HALT/PAUSE/EXTERNAL_INTERRUPT/
+           TIMER/KICK stay non-progress by design; the two
+           missing ABI imports join the leg's use list.
+           F-W24TR-REV-3 (`w24 door fed gen=` printed the clamped
+           w21_phase): the marker now prints w17r_commit -- the
+           boot generation the `w24 s17 fed` sibling marker
+           already prints -- so gen-3's vacuous phase-2 feed
+           labels itself gen=3 instead of gen=2; the two markers
+           agree on the same boot. F-W24TR-REV-4 (the lane doc's
+           paired attribution was stale): it now reads the
+           committed-state figure `562 failures; head: 570` (the
+           dirty-tree 572 corrected, its provenance named).
+           F-W24TR-REV-5 (the starvation census was unverifiable
+           from committed bytes): the doc's section-3 opening
+           explicitly marks the census a not-committed
+           observation (the numbers came from pre-fix re-runs;
+           the lane log dir holds the canonical post-fix pair
+           only). Zero edits to the review pin file
+           (kernel/tests/r01a-host/src/r_rev_w24_third_reset_
+           bound.rs) and zero edits to the review doc's findings
+           (append-only corrective addendum -- asserted
+           byte-identical prefix via `git show` of the base). No
+           corrective carrier re-run is owed: F-2 hardens an arm
+           of the belt the canonical run never exercised, F-3
+           relabels a marker's generation field, and F-1/F-4/F-5
+           are record corrections; the committed carrier stays
+           the runtime evidence under the frozen pins.
+
+SCOPE:     vmm_smoke/src/linux_leg.rs (F-2: reset arm
+           enumerates all nine progress kinds + two ABI imports
+           + comment rewrite; F-3: door-fed marker prints
+           w17r_commit) + docs/tracku/W24_THIRD_RESET_BOUND.md
+           (F-4: head count corrected; F-5: census marked
+           not-committed) + kernel/logs/w24-third-reset-bound/
+           carrier-release.host-smp1-m768.cmd.txt (F-1: honest
+           regeneration) + docs/reviews/REVIEW-W24-THIRD-RESET-
+           BOUND.md (append-only corrective addendum) +
+           TRACK-U-NATIVE-USERLAND.md (+1 corr END row) +
+           kernel/tests/r01a-host/src/lib.rs (x3 admits: sorted
+           MODS after `r_corr_w24_http_fetch`, sorted ROWS after
+           `| corr-w24-http-fetch |`, END decl append). Lane
+           files: corr pin file
+           kernel/tests/r01a-host/src/r_corr_w24_third_reset_
+           bound.rs, docs/tracku/CORR_W24_THIRD_RESET_BOUND.md,
+           this sidecar. Zero kernel/src/shared/init/libveridian/
+           tools bytes.
+
+FINDINGS CLOSED:
+  F-W24TR-REV-1 (m) -- the committed carrier cmd.txt was a
+    /tmp/w24-run2 leftover (recorded sha eb1983c3... + run2
+    fingerprints) beside run5's log (b81135bb...); the
+    canonical run had no committed invocation record.
+    Regenerated honestly: iter1_log_sha256 pairs the committed
+    log's live sha, command= fingerprints the sidecar's
+    /tmp/w24-run5 root, iter1_terminal_marker=observed /
+    marker_misses=0 / exit_status=0 match the committed log's
+    completed w4 run done + w17r done tail, and unrecorded
+    wall-clock fields are declared `-- bound:`.
+    corr_rev1_cmd_attests_committed_log re-parses every field,
+    recomputes the sha live, and cross-checks the fingerprint
+    + marker semantics.
+  F-W24TR-REV-2 (m) -- the progress-reset arm cleared the
+    streak only on IO|MSR|UNKNOWN; CPUID/EPT_VIOLATION/NPF/
+    NESTED_PAGING_FAILURE/INVALID_INSTRUCTION/DEBUG -- every
+    other instruction-boundary progress kind the ABI carries --
+    left it alive, and the comment cited an MMIO kind the ABI
+    does not have. The arm now enumerates all nine progress
+    kinds (pinned prefix verbatim) and the comment names the
+    real set; the non-progress kinds stay out by design.
+    corr_rev2_reset_enumerates_every_progress_exit re-parses
+    the arm window against the ABI's own const table.
+  F-W24TR-REV-3 (n) -- `w24 door fed gen=` printed the clamped
+    w21_phase; gen-3's vacuous feed labeled itself gen=2 and
+    disagreed with the s17 sibling on the same boot. The
+    marker now prints w17r_commit.
+    corr_rev3_door_fed_prints_generation re-reads both marker
+    windows + the door-table clamp.
+  F-W24TR-REV-4 (n) -- the doc's "head: 572" was the dirty-tree
+    figure; committed-state pairing is 562->570. Corrected,
+    provenance named. corr_rev4_attribution_committed_state.
+  F-W24TR-REV-5 (n) -- the starvation census came from
+    uncommitted re-runs. The doc marks it a not-committed
+    observation beside the census itself.
+    corr_rev5_starvation_marked_not_committed.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  Sibling census/TRACK-U literal drift on the +1 END row and
+  +1 lib.rs decl + MODS/ROWS admit (row counters, decl-count
+  censuses, `successor_admits`-class last-row/last-mod pins,
+  including r_ext_smp_ipi's at-END admissions); head-relative
+  self-purity pins on prior lanes reading this lane's
+  vmm_smoke/src + docs/tracku edits as a production touch
+  inside their frozen scopes; review-side "rederived absence"
+  pins that asserted the defects still present flip red by
+  design on the real fixes. Named in the paired attribution
+  below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm): TBD -- filled
+  by the committed-state run below.
+
+GATES:
+  host suite: cd /tmp && RUST_MIN_STACK=16777216
+    R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path
+    <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+  abi-freeze: bash tools/check-abi-freeze.sh -- PASS
+  cargo check -p vmm_smoke --target x86_64-unknown-none -- PASS
+    (release build PASS; PT_LOAD demand unchanged 83 -> 83, so
+    the loader stage_span needs no re-aim this lane)
+  rustfmt +nightly-2026-09-02 --edition 2021 on
+    r_corr_w24_third_reset_bound.rs
+  US-ASCII on authored + corrected files

@@ -374,3 +374,22 @@ US-ASCII) + the five defect_* pins above. Evidence:
 `source-audit.log`, `suite-failed-diff.txt`); sidecar
 `kernel/logs/solo-integration/rev-w24-third-reset-bound.cmd.txt`;
 TRACK-U row `| w24-third-reset-bound-rev |`.
+
+## Corrective addendum (corr-w24-third-reset-bound)
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W24TR-REV-1 | CLOSED | the committed carrier `carrier-release.host-smp1-m768.cmd.txt` is regenerated honestly (the w13-oom precedent): its `iter1_log_sha256=` now equals the committed log's live sha256 `b81135bb...`, its `command=` fingerprints `/tmp/w24-run5/esp` + `/tmp/w24-run5/ovmf` -- the run-root the lane sidecar's RUNNER names -- and every wall-clock field the live session never recorded is declared `-- bound:` instead of fabricated. The canonical run carries a committed invocation record that pairs with the artifact it sits beside. |
+| F-W24TR-REV-2 | CLOSED | the streak's progress-reset arm at `vmm_smoke/src/linux_leg.rs` now enumerates every instruction-boundary exit kind the ABI carries -- `VCPU_RUN_EXIT_IO`, `MSR`, `UNKNOWN`, `CPUID`, `EPT_VIOLATION`, `NPF`, `NESTED_PAGING_FAILURE`, `INVALID_INSTRUCTION`, `DEBUG` (nine kinds, the pinned three-kind prefix preserved verbatim) -- so an MMIO/CPUID/debug-class progress exit between identical refaults clears the streak and the latent wrong-promote path is closed; the comment's "pio/mmio/msr" is corrected to name the real set (the ABI carries no MMIO kind -- MMIO progress surfaces as EPT/NPF). EXCEPTION refaults, SHUTDOWN teardowns, HALT/PAUSE parks, EXTERNAL_INTERRUPT deliveries and KICK/TIMER wakeups stay non-progress by design. |
+| F-W24TR-REV-3 | CLOSED | `w24 door fed gen=` now prints `w17r_commit` -- the boot generation the `w24 s17 fed` sibling marker already prints -- so gen-3's vacuous phase-2 feed (`W21_DOOR_SCRIPTS[2] = b""`) labels itself `gen=3` instead of the clamped script index `gen=2`; the two markers now agree on the same boot. |
+| F-W24TR-REV-4 | CLOSED | the lane doc's paired attribution now reads the committed-state figure `562 failures; head: 570` (the stale dirty-tree `head: 572` is corrected and its provenance named). |
+| F-W24TR-REV-5 | CLOSED | the lane doc's section-3 starvation census is explicitly marked a not-committed observation -- the numbers come from the pre-fix re-runs and no committed log under `kernel/logs/w24-third-reset-bound/` carries them. |
+
+Defect pins: `defect_m_w24tr_rev1_carrier_cmd_attests_wrong_run`,
+`defect_m_w24tr_rev2_streak_reset_set_incomplete`,
+`defect_n_w24tr_rev3_door_fed_gen_label`,
+`defect_n_w24tr_rev4_attribution_stale` and
+`defect_n_w24tr_rev5_starvation_evidence_uncommitted` flip green
+on the real fixes above. The review pin file and this doc's
+findings sections are byte-identical -- this addendum is
+append-only.
