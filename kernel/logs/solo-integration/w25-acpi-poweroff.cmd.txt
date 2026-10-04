@@ -8,7 +8,8 @@ RUNNER:    worktree /home/ubuntu/repos/veridian-os-w25-acpi-poweroff
            calls reboot(2))
 BASE:      wave1/integration
 BRANCH:    feat/w25-acpi-poweroff (lane w25-acpi-poweroff)
-COMMITS:   (see git log feat/w25-acpi-poweroff)
+COMMITS:   0c7f96904 `w25-acpi-poweroff: guest orderly shutdown
+           e2e -- extended-sleep GAS door -> S5 park`
 PR:        base wave1/integration, title
            `w25-acpi-poweroff: guest orderly shutdown e2e --
            extended-sleep GAS door -> S5 park`
@@ -125,6 +126,14 @@ GATES (verbatim tails)
       test result: ok. 9 passed; 0 failed; 0 ignored;
       0 measured; 10152 filtered out
     paired FAILED diff + EXPECTED-RED: see below.
+    head suite (committed tree, --test-threads 16):
+      test result: FAILED. 9517 passed; 625 failed;
+      19 ignored; 0 measured; 0 filtered out
+      -- zero r_w25_acpi_poweroff reds; every head-only red
+      vs base is a classified drift class (below).
+    base suite (detached 18c2f7f27, same invocation):
+      test result: FAILED. 9535 passed; 598 failed;
+      19 ignored; 0 measured; 0 filtered out
   * `VMM_SMOKE_FEATURES=w22-virtio-console cargo build -p
     vmm_smoke --target x86_64-unknown-none --release`
     -> Finished `release` profile, clean.
@@ -141,8 +150,67 @@ GATES (verbatim tails)
     sidecar) verified byte-exact; files edited in place
     follow their pre-existing conventions.
 
-EXPECTED-RED
-  TBD -- pending paired suite diff.
+EXPECTED-RED (27 head-only vs base 18c2f7f27; comm-13 of the
+  sorted FAILED lists; all integrator-owned, none chased)
+  * Self-purity class x16 -- pins asserting
+    `merge-base HEAD origin/wave1/integration..HEAD` carries zero
+    vmm_smoke/tools/kernel/src bytes for THEIR lane; this lane
+    legitimately ships vmm_smoke/ + tools/ bytes, so they are
+    red-by-design on this head (green again post-merge):
+    r_rev_w15_blk_mount::zero_production_bytes
+    r_rev_w15_exception_delivery::zero_production_bytes_rederived
+    r_rev_w15_net_bind::zero_production_bytes_rederived
+    r_rev_w16_nohz_broadcast::zero_production_bytes
+    r_rev_w16_unsafe_docs::bookkeeping
+    r_rev_w17_userspace_bind::scope_zero_production_bytes
+    r_rev_w20_pdptr_shadow::zero_unowned_production_bytes
+    r_rev_w21_blk_write::zero_unowned_production_bytes
+    r_rev_w21_cf9_reset::zero_unowned_production_bytes
+    r_rev_w21_console_open::zero_unowned_production_bytes
+    r_rev_w22_blk_persist::zero_unowned_production_bytes
+    r_rev_w24_dns_udp::scope_zero_production_bytes
+    r_rev_w24_hvc0_input::scope_zero_production_bytes
+    r_rev_w24_multi_conn::scope_zero_production_bytes
+    r_corr_w24_blk_persist_verify::corr_scope_zero_production_bytes
+    r_corr_w24_dns_udp::corr_scope_zero_production_bytes
+    r_corr_w24_http_complete::corr_scope_zero_production_bytes
+    r_corr_w24_hvc0_input::corr_scope_zero_production_bytes
+    r_w24_http_complete::lane_scope_is_evidence_only
+  * Loader stage_span/demand ledger literals x5 -- this lane's
+    stage_span re-aim (limit 4018 -> 4020, demand 130 -> 132)
+    drifts sibling frozen ledgers; the integrator re-aims at the
+    next fuse:
+    r_rev_w24_hvc0_input::stage_span_ledger_honest
+    r_rev_w24_init_progress::stage_span_ledger_honest
+    r_rev_w24_init_progress::defect_n_w24ip_rev3_demand_
+      provenance_committed (frozen defect pin -- drift class)
+    r_corr_w24_init_progress::corr_rev3_demand_provenance_committed
+    r_w24_hvc0_input::stage_span_reaim_holds
+  * Census-literal drift x3 -- the lane's +1 decl/row/logic
+    moves the audited counters; integrator-owned:
+    r_audit_merge29::heals_and_dedup_honest
+    r_audit_merge29::sanctioned_supersessions_honest
+    r_audit_merge_28::sanctioned_supersessions_honest
 
 PAIRED ATTRIBUTION
-  TBD -- pending paired suite diff.
+  base 18c2f7f27 (detached worktree): 9535 pass / 598 fail.
+  head committed: 9517 pass / 625 fail -- 27 head-only reds,
+  all classified above; 0 base-only (nothing healed, nothing
+  regressed that is not an owned re-aim or owned drift).
+  Own pins: 9/9 green on the committed tree. Sibling pins
+  re-aimed in place (tagged `Re-aim (w25-acpi-poweroff)`):
+    r30_3::acpi_tables_signatures_checksums_structure (FADT
+      zero-byte `named` list extended over the advertised PM1a
+      legacy fields + the extended-sleep GAS pair)
+    r_w17_userspace_bind::dsdt_pci0_root_bridge_verbatim
+      (DSDT_LEN 36+155 -> 36+168 for the `\_S5_` tail)
+    r_rev_w19_probe_wedge::descriptor_offsets_rederived
+      (DSDT_AML len 155 -> 168, same growth -- a structural
+      re-derivation, not a defect_* pin)
+    r_w17_clean_reboot::reset_doors_verbatim (door->PCI-window
+      distance bound 4000 -> 16000; the sleep arms landed
+      between, ordering unchanged)
+  The pre-commit suite also showed 9 `review_bookkeeping`
+  reds + the 4 pre-re-aim surfaces -- all reverted green by
+  commit/re-aim as the convention predicts (the
+  uncommitted-bytes class).
