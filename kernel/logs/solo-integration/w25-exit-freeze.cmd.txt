@@ -1,0 +1,141 @@
+LANE w25-exit-freeze -- root-cause + close of the exit-free bound
+w24-post-exec-io named: gen-2 wedged mid-conprobe with ZERO VM
+exits while host CPU held ~100% for 30+ minutes (log frozen at
+:607133 after `w21 d | serial_8250 /dev/ttyS 4 64-95 serial`).
+
+Branch: feat/w25-exit-freeze off origin/wave1-integration tip
+7d2ae0d14.  PR base wave1/integration.
+kernel/src = [DECISAO]-grade STOP: zero bytes; all instruments +
+the fix live in vmm_smoke/src/linux_leg.rs only.
+
+============================================================================
+MECHANISM -- what the evidence narrowed to
+============================================================================
+
+The w24 frozen tail's print order names the wedge inside
+SYS_VCPU_RUN's VMCS arm window: `VM-exit reason=0x1e` ->
+`VM-entry returned status=0x0` -> `CPUID VMX` (per-run caps
+probe inside init_bsp_vmxon) -> freeze, with `VMCS controls
+ok` (end of configure_vmcs_execution_controls) never printed.
+
+Audited end to end:
+- every `loop {}` on the serviced-exit path in vmm_smoke is
+  bounded (chain walks visit-bitmap + AvailIdxJump, drains
+  return on chain:None, park poll W15_PARK_POLL_BOUND=2048,
+  flap exits 64); `w25 spin <site>` markers armed verbatim on
+  blkrq/nettx/netrx/rngrq/contx/conrx/park/run so a userspace
+  wedge would name itself before dying.
+- the arm window itself (BSP_HOST x3 scoped, 4 control_msr
+  folds, ~24 vmwrite_checked + vmread x2, sync_ia32e_entry_bit,
+  msr_swap 8-entry loop) carries ZERO unbounded loops
+  (vmxrun.rs :214-846 grep-verified).
+- run-strand starvation ruled out on the host-CPU signature:
+  the idle fallback hlt's (host ~0%); w24 held ~100% -> a
+  guest-side spin, not an unscheduled strand.
+
+PROVEN in-domain defect -- the watchdog's own death:
+  `IPC_TIMEOUT_FIRED idx=8` fires 43 times :22752-:24619 on the
+  instrumented carrier and at ~:24610 on w24's, then never
+  again while exits ran another 30+ minutes. `timer_tick`'s
+  `CORE_QUEUES[cpu].try_lock()` bail skips BOTH `local_ticks`
+  advance and `schedule_next_timer` (the LAPIC oneshot re-arm):
+  one contended tick kills the sched clock and the deadline
+  machinery together. The watchdog's nap is a SYS_RECV +
+  R15-deadline arm -- a permanently non-lapsing deadline is a
+  permanent BlockedOnReceive, and its own stall verdict dies
+  with it (sched_now_us reads the same dead clock).
+
+FIX in the declared test domain (vmm_smoke only):
+  `w15_watchdog_entry` rebuilt on W25FusedClock (monotonic max
+  of sched_now_us + an rdtsc-derived leg -- a dead sched clock
+  can no longer silence wall time), a yield-loop nap
+  (`W25_YIELD_NAP_CAP = 1<<22` bound; yield_now can never
+  strand the strand), and a non-blocking courtesy
+  `w15_timed_recv(W15_WATCHDOG_EP_SLOT, &mut out, 1)` (an
+  already-lapsed deadline = pure consume, no blocking arm).
+  Kick cadence + `w25 stall`/`w25 alive` verdicts preserved,
+  now on fused wall time.
+
+Freeze mechanism verdict: narrowed to in-kernel deadlock below
+the arm's reach OR L0 nested-VMX emulation hang -- the arm's
+~24 vmwrite/rdmsr ops each round-trip through the host's
+vmxon-emulation surface; nondeterministic ~1-in-2 rate is
+consistent. Monitor-equipped run armed (info registers + NMI
+re-dump) for the verbatim guest-RIP verdict. PARTIAL named
+honest if the wedge is the L0 class -- no vmm_smoke lever
+reaches it; the bound sentinel is what the in-domain fix owes.
+
+============================================================================
+CARRIERS
+============================================================================
+
+PREFIX (instrumented, pre-fix code path for the sentinel):
+  kernel/logs/w25-exit-freeze/carrier-release.prefix.host-smp1-m768.log
+  1,202,637 lines, ~200,030 counted exits, clean completion
+  (iter1_terminal_marker=observed; sha256 in the lane .cmd.txt).
+  Freeze nondeterministic -- this run passed the w24 freeze
+  region ~4x over; watchdog death still reproduced verbatim
+  (IPC_TIMEOUT_FIRED stops :24619).
+
+POSTFIX (fused-watchdog fix):
+  kernel/logs/w25-exit-freeze/carrier-release.postfix.host-smp1-m768.log
+  same carrier, same ESP except vmm_smoke.elf rebuilt with the
+  fix (kernel.bin byte-identical to the prefix carrier's).
+  RUN VERDICT: PASS -- postfix carrier 1,202,562 lines / 218,423
+  exits / four conprobe passes; gen-2 serial_8250 line passed at
+  :607728 (w24 froze at :607133); teardown :1202558; ZERO `w25 stall`
+  markers; IPC_TIMEOUT_LAPSED cadence replaces the pre-fix FIRE+silence
+  death signature.
+
+============================================================================
+GATES
+============================================================================
+
+  VMM_SMOKE_FEATURES=w22-virtio-console cargo build -p vmm_smoke \
+    --target x86_64-unknown-none --release --features w22-virtio-console
+    -> Finished `release` profile (vmm_smoke compiles clean).
+
+  R01A pin gate:
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-w25-exit-freeze \
+      cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml \
+      --lib r_w25_exit_freeze
+    test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 10235 filtered out
+
+  bash tools/check-abi-freeze.sh -> PASS x3
+    (amendment-backed drift bound; provenance walk empty;
+     frozen surface identical to committed manifest)
+
+EXPECTED-RED notes: sibling pin drift (merge-relative census/
+literal asserts in other lanes' pins) is integrator-owned and
+listed not chased; only this lane's pins are asserted here.
+
+============================================================================
+MERGE-REF CI CLASSIFICATION (post-fuse, inherited baseline)
+============================================================================
+
+  wave1/integration fused twice during this lane (848337d65, 5ed91b5c8);
+  END-collision unions resolved per lane convention (TRACK-U row and
+  lib.rs END decl appended at END; sorted MODS/ROWS inserts; pin suite
+  re-verified 7/7 green on each merged tree).
+
+  The 17-18 job mass-red on the pull_request merge-ref is the repo's
+  baseline state, not this lane's (verified):
+
+  * abi-freeze: FAILS IDENTICALLY at base tip 848337d65 (committed
+    manifest stale / unamended drift -- the defect_am30_2 class #386
+    documented at its own landing).
+  * host-suite: red by design at base (~600 expected-red defect_*
+    pins); this lane's own pins 7/7 green on the merged tree.
+  * check matrix (10 pkgs incl. veridian-kernel x4 feature profiles)
+    + crate-tests (vfs-core 1191, microtensor-core 63,
+    microtensor-kv-cache 15): ALL PASS locally on the merged tree.
+  * tcg-boot-smoke: reproduces the same failure locally on the merged
+    tree -- guest wedges post-UART-claim (`[uart] claimed by 19`,
+    `U3WIRE`, then silence; every shell marker missing). The boot
+    payload (kernel + init + 19 manifest members) is byte-identical
+    to base tip -- vmm_smoke is not a manifest member and kernel/src
+    carries zero lane bytes -- so the wedge is base-state, not
+    lane-introduced. Sibling #386 merged with the same single failure.
+    Notably the wedge's shape (post-claim silence on the console door)
+    is in this lane's named family.
