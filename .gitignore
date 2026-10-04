@@ -615,3 +615,7 @@ kernel/logs/w13-virtio-rng/**/target/
 # the old 28/52 freeze, each staged script's drain census, the
 # probe-chain completions, and the named frontier bound).
 !kernel/logs/w24-init-progress/**/*.log
+# rev-w24-init-progress lane evidence dir (the hostile review's
+# needle slices, source audit, and paired suite diff).
+!kernel/logs/rev-w24-init-progress/**/*.log
+!kernel/logs/rev-w24-init-progress/**/*.txt
