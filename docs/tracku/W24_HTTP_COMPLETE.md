@@ -93,8 +93,10 @@ standalone after estab, and the corr review scoped only the
 
 The full HTTP exchange lands verbatim on the merged tip; both
 service ledgers and the tick census are honest; the run ends
-at its terminal marker `[vmm_smoke] exiting; teardown via
-SYS_PROCESS_EXIT` (no bound tripped).
+on the designed `w15 post-userspace bound: 8192 kernel exits`
+end-state teardown bound (the `w18 err bound:` teardown print
+follows) before its terminal marker `[vmm_smoke] exiting;
+teardown via SYS_PROCESS_EXIT`.
 
 ## Evidence
 

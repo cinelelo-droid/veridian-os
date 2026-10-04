@@ -11718,6 +11718,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w23_tcp_handshake", /* Re-aim (corr-w23-tcp-handshake): corr pin mod admitted sorted */
         "r_corr_w24_ap_bringup_bound", /* Re-aim (corr-w24-ap-bringup-bound): corr pin mod admitted sorted */
         "r_corr_w24_guest_tick", /* Re-aim (corr-w24-guest-tick): corr pin mod admitted sorted */
+        "r_corr_w24_http_complete", /* Re-aim (corr-w24-http-complete): corr pin mod admitted sorted */
         "r_corr_w24_http_fetch", /* Re-aim (corr-w24-http-fetch): corr pin mod admitted sorted */
         "r_corr_w24_virtio_rng", /* Re-aim (corr-w24-virtio-rng): corr pin mod admitted sorted */
         "r_d3_audit1",
@@ -12680,6 +12681,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w23-tcp-handshake |", /* Re-aim (corr-w23-tcp-handshake): corr ledger row admitted sorted */
         "| corr-w24-ap-bringup-bound |", /* Re-aim (corr-w24-ap-bringup-bound): corr ledger row admitted sorted */
         "| corr-w24-guest-tick |", /* Re-aim (corr-w24-guest-tick): corr ledger row admitted sorted */
+        "| corr-w24-http-complete |", /* Re-aim (corr-w24-http-complete): corr ledger row admitted sorted */
         "| corr-w24-http-fetch |", /* Re-aim (corr-w24-http-fetch): corr ledger row admitted sorted */
         "| corr-w24-virtio-rng |", /* Re-aim (corr-w24-virtio-rng): corr ledger row admitted sorted */
         "| deep-interrupt-audit |", /* Re-aim (deep-interrupt-audit): audit row admitted sorted */
@@ -20586,3 +20588,21 @@ pub mod r_corr_w24_ap_bringup_bound;
 // successor_admits hatch. /* Re-aim (rev-w24-http-complete):
 // this lane's END decl */
 pub mod r_rev_w24_http_complete;
+
+// LANE corr-w24-http-complete -- the corrective leg closing
+// the lone finding of rev-w24-http-complete
+// (docs/reviews/REVIEW-W24-HTTP-COMPLETE.md, VERDICT SOUND --
+// 0c/0M/0m/1n; branched off wave1/integration tip 8f0f68d42
+// carrying the review's merge). The lane doc's verdict now
+// names the bound that fired verbatim -- the designed
+// `w15 post-userspace bound: 8192 kernel exits` end-state
+// teardown bound -- instead of claiming none tripped
+// (F-W24HC-REV-1). Record correction only: zero
+// kernel/src/shared/init/tools/vmm_smoke bytes. Corr doc
+// docs/tracku/CORR_W24_HTTP_COMPLETE.md; sidecar
+// kernel/logs/solo-integration/
+// corr-w24-http-complete.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w24-http-complete):
+// this lane's END decl */
+pub mod r_corr_w24_http_complete;

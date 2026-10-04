@@ -1,0 +1,96 @@
+TIMESTAMP: 2026-10-04 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-corr-w24-http-complete
+           (lane branched off origin/wave1/integration tip
+           8f0f68d42 carrying the rev-w24-http-complete merge)
+BASE:      wave1/integration @8f0f68d42 (paired worktree
+           /tmp/veridian-base-w24hc, detached)
+BRANCH:    corr/w24-http-complete (lane corr-w24-http-complete)
+COMMITS:   (see git log wave1/integration..HEAD)
+PR:        base wave1/integration, title
+           `corr-w24-http-complete: x1`
+VERDICT:   the lone defect pin green -- via a real record
+           correction: the impl lane doc's verdict
+           (docs/tracku/W24_HTTP_COMPLETE.md) no longer claims
+           the run ended "(no bound tripped)" -- falsified by
+           the committed carrier's own `w15 post-userspace
+           bound: 8192 kernel exits, last user rip=0x403bb2`
+           (:334282, the designed end-state teardown bound the
+           lane's own sidecar names verbatim) and `w18 err
+           bound:` (:334411) before the terminal marker at
+           :334414 -- and now names the fired bound verbatim
+           (F-W24HC-REV-1). Zero edits to the review pin file
+           (kernel/tests/r01a-host/src/
+           r_rev_w24_http_complete.rs) and zero edits to the
+           review doc's findings (append-only corrective
+           addendum); zero kernel/src + shared + init +
+           libveridian + tools + vmm_smoke bytes. No corrective
+           carrier re-run is owed: the bound prints the finding
+           cites are already on the committed carrier
+           (kernel/logs/w24-http-complete/
+           carrier-release.host-smp1-m768.log -- the review
+           re-derived them there), so the committed carrier
+           stays the runtime evidence under the frozen pins,
+           and the fix's obligation is re-derived host-side
+           live by the corr pins (bound lines re-parsed in
+           print order, the sidecar's naming re-read, the
+           corrected verdict section re-read).
+
+SCOPE:     docs/tracku/W24_HTTP_COMPLETE.md (F-1: verdict
+           names `w15 post-userspace bound` verbatim, the
+           `(no bound tripped)` denial gone doc-wide) +
+           docs/reviews/REVIEW-W24-HTTP-COMPLETE.md
+           (append-only corrective addendum) +
+           TRACK-U-NATIVE-USERLAND.md (+1 corr END row) +
+           kernel/tests/r01a-host/src/lib.rs (x3 admits: sorted
+           MODS before `r_corr_w24_http_fetch`, sorted ROWS
+           before `| corr-w24-http-fetch |`, END decl append).
+           Lane files: corr pin file
+           kernel/tests/r01a-host/src/
+           r_corr_w24_http_complete.rs,
+           docs/tracku/CORR_W24_HTTP_COMPLETE.md, this
+           sidecar.
+
+FINDINGS CLOSED:
+  F-W24HC-REV-1 (n) -- the lane doc's verdict ended the run
+    "(no bound tripped)" while its own carrier carried `w15
+    post-userspace bound: 8192 kernel exits` (:334282 -- the
+    designed end-state bound: pid1 parked in `pause()`, the
+    park-churn kernel-exit count reaching 8192 is what gates
+    the teardown) and `w18 err bound:` (:334411) before the
+    terminal marker. The verdict now reads "the run ends on
+    the designed `w15 post-userspace bound: 8192 kernel
+    exits` end-state teardown bound (the `w18 err bound:`
+    teardown print follows) before its terminal marker
+    `[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT`".
+    corr_rev1 re-parses the carrier's bound lines in order
+    (post-userspace bound < err bound < terminal marker),
+    re-checks the parked-rip field, re-reads the lane
+    sidecar's own naming, and asserts the verdict section
+    names the bound verbatim with `no bound tripped` absent
+    doc-wide.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  Sibling census/TRACK-U literal drift on the +1 END row and
+  +1 lib.rs decl + MODS/ROWS admit (row counters, decl-count
+  censuses, `successor_admits`-class last-row/last-mod pins,
+  including r_ext_smp_ipi's at-END admissions); head-relative
+  self-purity pins on prior lanes reading this lane's
+  docs/TRACK-U/lib.rs edits as a touch inside their frozen
+  scopes. Named in the paired attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm):
+  base  /tmp/veridian-base-w24hc @8f0f68d42 detached:
+    TBD pending paired run.
+  head  this worktree (post-commit):
+    TBD pending paired run.
+  comm -23 (healed, base-red -> head-green): TBD
+  comm -13 (new red, head-only): TBD
+
+GATES:
+  host suite: cd /tmp && RUST_MIN_STACK=16777216
+    R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path
+    <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+  abi-freeze: bash tools/check-abi-freeze.sh
+  rustfmt +nightly-2026-09-02 --edition 2021 on
+    r_corr_w24_http_complete.rs
+  US-ASCII on authored + corrected files

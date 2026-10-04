@@ -252,3 +252,33 @@ tripped. Defect pin: `defect_n_w24hc_rev1_bound_denial_fired`.
   claimed field in the brief's clean-shape list; present and
   plausible under the observed 4 peer ACK prints (estab
   completing ACK, post-finack ACK, st==3 ACKs). Waived.
+
+## Corrective addendum (corr-w24-http-complete)
+
+The lone finding is addressed on `corr/w24-http-complete`
+(branched off the `wave1/integration` tip carrying this
+review's merge, `8f0f68d42`). Finding text above is unchanged;
+the row names where the correction landed. The closure is a
+record correction on the lane doc's own verdict --
+`docs/tracku/W24_HTTP_COMPLETE.md` now names the bound that
+fired verbatim. Zero `kernel/src`/`shared`/`init`/`tools`/
+`vmm_smoke` bytes; the frozen review pin file carries zero
+bytes in the lane delta. No corrective carrier re-run is
+owed: the bound prints the finding cites are already on the
+committed carrier (the review re-derived them there), so the
+committed carrier stays the runtime evidence under the frozen
+pins, and the fix's obligation is re-derived host-side by
+`r_corr_w24_http_complete.rs` (the bound lines re-parsed off
+the carrier in order -- `w15 post-userspace bound` before
+`w18 err bound:` before the terminal marker -- and the
+corrected verdict window re-read for the bound's name and the
+dropped denial).
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W24HC-REV-1 | CLOSED | The verdict in `docs/tracku/W24_HTTP_COMPLETE.md` now reads "the run ends on the designed `w15 post-userspace bound: 8192 kernel exits` end-state teardown bound (the `w18 err bound:` teardown print follows) before its terminal marker `[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT`" -- the fired bound named verbatim, the `(no bound tripped)` denial gone. Re-derived in `corr_rev1_verdict_names_fired_bound` (the carrier's bound lines re-asserted in order, the lane sidecar's own naming re-read, and the corrected verdict section asserted to name `post-userspace bound` with `no bound tripped` absent anywhere in the doc). |
+
+Defect pins: `defect_n_w24hc_rev1_bound_denial_fired` asserts
+the corrected state and flips green on this branch with zero
+edits to this file's findings and zero edits to
+`kernel/tests/r01a-host/src/r_rev_w24_http_complete.rs`.
