@@ -12108,6 +12108,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_signal_delivery", /* Re-aim (rev-w25-signal-delivery): review pin mod admitted sorted */
         "r_rev_w25_tcp_bulk", /* Re-aim (rev-w25-tcp-bulk): review pin mod admitted sorted */
         "r_rev_w25_tcp_listen", /* Re-aim (rev-w25-tcp-listen): review pin mod admitted sorted */
+        "r_rev_w25_udp_datagram", /* Re-aim (rev-w25-udp-datagram): review pin mod admitted sorted */
         "r_rev_w25_vcpu_inject", /* Re-aim (rev-w25-vcpu-inject): review pin mod admitted sorted */
 
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
@@ -13286,6 +13287,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-tcp-listen |", /* Re-aim (w25-tcp-listen): this lane's ledger row admitted sorted */
         "| w25-tcp-listen-rev |", /* Re-aim (rev-w25-tcp-listen): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-udp-datagram |", /* Re-aim (w25-udp-datagram): this lane's ledger row admitted sorted */
+        "| w25-udp-datagram-rev |", /* Re-aim (rev-w25-udp-datagram): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-vcpu-inject |", /* Re-aim (w25-vcpu-inject): this lane's ledger row admitted sorted */
         "| w25-vcpu-inject-rev |", /* Re-aim (rev-w25-vcpu-inject): review ledger row admitted sorted (pair-adjacent to the impl row) */
 
@@ -22131,3 +22133,26 @@ pub mod r_w25_udp_datagram;
 // successor_admits hatch. /* Re-aim (corr-w25-signal-delivery):
 // this lane's END decl */
 pub mod r_corr_w25_signal_delivery;
+
+// LANE rev-w25-udp-datagram -- the hostile independent review of
+// feat/w25-udp-datagram (merged at 077ec7088 onto wave1/integration,
+// merge parents b202c7d21/4ed8327e3). VERDICT: SOUND --
+// 0c/0M/0m/3n. The first UDP datagram exchange re-derives
+// byte-exact: sendto emits a real UDP datagram over virtio_net,
+// the wire's synthesized peer 10.0.2.2:9525 folds the request's
+// checksum and answers `W25UD-REPLY`+nonce (its own checksum
+// computed AND verify-folded before staging -- no offload
+// feature is negotiated either direction, so both ends checksum
+// in software), and recvfrom delivers it with the peer tuple;
+// the wire's raw counters grew exactly 52B/57B (the two frame
+// sizes) vs the w25-tcp-listen carrier -- independent of every
+// w25ud mark. The port-unreachable leg is honestly unclaimed
+// (doc-named residual); the synthesized-vs-real boundary is
+// named. Three defect_* pins assert the FIXED surfaces and stay
+// expected-red until a corr lane: TRACK-U "11 tests" vs the
+// real 10, the nonce-template never-could-carry overclaim, and
+// the tx mark's compile-time literal fields.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w25-udp-datagram):
+// this lane's END decl */
+pub mod r_rev_w25_udp_datagram;
