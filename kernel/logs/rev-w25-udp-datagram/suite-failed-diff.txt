@@ -1,0 +1,18 @@
+# rev-w25-udp-datagram paired suite FAILED-name comm diff
+# base: detached worktree @077ec7088 (impl merge tip) -- 9861p/666f
+# head: rev/w25-udp-datagram lane tip -- 9873p/670f (+16 tests: 12 green-observed + bookkeeping pending at run time + 3 defect red-by-design)
+# runs: cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+#
+# comm -13 (head-only new red):
+  r_rev_w25_udp_datagram::tests::defect_n_w25ud_rev1_tracku_pin_count_off_by_one
+  r_rev_w25_udp_datagram::tests::defect_n_w25ud_rev2_nonce_template_overclaim
+  r_rev_w25_udp_datagram::tests::defect_n_w25ud_rev3_tx_mark_literal_fields
+  r_rev_w25_udp_datagram::tests::rev_lane_bookkeeping
+# comm -23 (healed base->head):
+#
+# classification: defect_n_w25ud_rev{1,2,3} are this lane
+# defect pins -- red-by-design until a corr lane;
+# rev_lane_bookkeeping was red at run time only because the
+# paired diff file itself lands in this commit (post-run
+# state: green). ZERO sibling drift (head-only == 4 own
+# tests, healed == 0).

@@ -11738,6 +11738,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w24_virtio_rng", /* Re-aim (corr-w24-virtio-rng): corr pin mod admitted sorted */
         "r_corr_w25_blk_write_path", /* Re-aim (corr-w25-blk-write-path): corr pin mod admitted sorted */
         "r_corr_w25_exit_freeze", /* Re-aim (corr-w25-exit-freeze): corr pin mod admitted sorted */
+        "r_corr_w25_fork_exec", /* Re-aim (corr-w25-fork-exec): corr pin mod admitted sorted */
         "r_corr_w25_rtc_wallclock", /* Re-aim (corr-w25-rtc-wallclock): corr pin mod admitted sorted */
         "r_corr_w25_signal_delivery", /* Re-aim (corr-w25-signal-delivery): corr pin mod admitted sorted */
         "r_corr_w25_tcp_listen", /* Re-aim (corr-w25-tcp-listen): corr pin mod admitted sorted */
@@ -12102,12 +12103,14 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_acpi_poweroff", /* Re-aim (rev-w25-acpi-poweroff): review pin mod admitted sorted */
         "r_rev_w25_blk_write_path", /* Re-aim (rev-w25-blk-write-path): review pin mod admitted sorted */
         "r_rev_w25_exit_freeze", /* Re-aim (rev-w25-exit-freeze): review pin mod admitted sorted */
+        "r_rev_w25_fork_exec", /* Re-aim (rev-w25-fork-exec): review pin mod admitted sorted */
         "r_rev_w25_guest_shell", /* Re-aim (rev-w25-guest-shell): review pin mod admitted sorted */
         "r_rev_w25_process_lifecycle", /* Re-aim (rev-w25-process-lifecycle): review pin mod admitted sorted */
         "r_rev_w25_rtc_wallclock", /* Re-aim (rev-w25-rtc-wallclock): review pin mod admitted sorted */
         "r_rev_w25_signal_delivery", /* Re-aim (rev-w25-signal-delivery): review pin mod admitted sorted */
         "r_rev_w25_tcp_bulk", /* Re-aim (rev-w25-tcp-bulk): review pin mod admitted sorted */
         "r_rev_w25_tcp_listen", /* Re-aim (rev-w25-tcp-listen): review pin mod admitted sorted */
+        "r_rev_w25_udp_datagram", /* Re-aim (rev-w25-udp-datagram): review pin mod admitted sorted */
         "r_rev_w25_vcpu_inject", /* Re-aim (rev-w25-vcpu-inject): review pin mod admitted sorted */
 
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
@@ -12765,6 +12768,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w24-virtio-rng |", /* Re-aim (corr-w24-virtio-rng): corr ledger row admitted sorted */
         "| corr-w25-blk-write-path |", /* Re-aim (corr-w25-blk-write-path): corr ledger row admitted sorted */
         "| corr-w25-exit-freeze |", /* Re-aim (corr-w25-exit-freeze): corr ledger row admitted sorted */
+        "| corr-w25-fork-exec |", /* Re-aim (corr-w25-fork-exec): corr ledger row admitted sorted */
         "| corr-w25-rtc-wallclock |", /* Re-aim (corr-w25-rtc-wallclock): corr ledger row admitted sorted */
         "| corr-w25-signal-delivery |", /* Re-aim (corr-w25-signal-delivery): corr ledger row admitted sorted */
         "| corr-w25-tcp-listen |", /* Re-aim (corr-w25-tcp-listen): corr ledger row admitted sorted */
@@ -13274,6 +13278,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-exit-freeze |", /* Re-aim (w25-exit-freeze): this lane's ledger row admitted sorted */
         "| w25-exit-freeze-rev |", /* Re-aim (rev-w25-exit-freeze): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-fork-exec |", /* Re-aim (w25-fork-exec): this lane's ledger row admitted sorted */
+        "| w25-fork-exec-rev |", /* Re-aim (rev-w25-fork-exec): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-guest-shell |", /* Re-aim (w25-guest-shell): this lane's ledger row admitted sorted */
         "| w25-guest-shell-rev |", /* Re-aim (rev-w25-guest-shell): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-mount-fs |", /* Re-aim (w25-mount-fs): this lane's ledger row admitted sorted */
@@ -13288,6 +13293,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-tcp-listen |", /* Re-aim (w25-tcp-listen): this lane's ledger row admitted sorted */
         "| w25-tcp-listen-rev |", /* Re-aim (rev-w25-tcp-listen): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-udp-datagram |", /* Re-aim (w25-udp-datagram): this lane's ledger row admitted sorted */
+        "| w25-udp-datagram-rev |", /* Re-aim (rev-w25-udp-datagram): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-vcpu-inject |", /* Re-aim (w25-vcpu-inject): this lane's ledger row admitted sorted */
         "| w25-vcpu-inject-rev |", /* Re-aim (rev-w25-vcpu-inject): review ledger row admitted sorted (pair-adjacent to the impl row) */
 
@@ -22091,6 +22097,7 @@ pub mod r_rev_w25_signal_delivery;
 // this lane's END decl */
 pub mod r_w25_fork_exec;
 
+
 // Lane `w25-udp-datagram`: the FIRST UDP datagram exchange e2e
 // -- guest sendto() of `W25UDQ`+nonce to the wire's synthesized
 // peer 10.0.2.2:9525, recvfrom() of the `W25UD-REPLY`+nonce
@@ -22133,6 +22140,68 @@ pub mod r_w25_udp_datagram;
 // successor_admits hatch. /* Re-aim (corr-w25-signal-delivery):
 // this lane's END decl */
 pub mod r_corr_w25_signal_delivery;
+
+// LANE rev-w25-udp-datagram -- the hostile independent review of
+// feat/w25-udp-datagram (merged at 077ec7088 onto wave1/integration,
+// merge parents b202c7d21/4ed8327e3). VERDICT: SOUND --
+// 0c/0M/0m/3n. The first UDP datagram exchange re-derives
+// byte-exact: sendto emits a real UDP datagram over virtio_net,
+// the wire's synthesized peer 10.0.2.2:9525 folds the request's
+// checksum and answers `W25UD-REPLY`+nonce (its own checksum
+// computed AND verify-folded before staging -- no offload
+// feature is negotiated either direction, so both ends checksum
+// in software), and recvfrom delivers it with the peer tuple;
+// the wire's raw counters grew exactly 52B/57B (the two frame
+// sizes) vs the w25-tcp-listen carrier -- independent of every
+// w25ud mark. The port-unreachable leg is honestly unclaimed
+// (doc-named residual); the synthesized-vs-real boundary is
+// named. Three defect_* pins assert the FIXED surfaces and stay
+// expected-red until a corr lane: TRACK-U "11 tests" vs the
+// real 10, the nonce-template never-could-carry overclaim, and
+// the tx mark's compile-time literal fields.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w25-udp-datagram):
+// this lane's END decl */
+pub mod r_rev_w25_udp_datagram;
+
+// LANE rev-w25-fork-exec -- the hostile independent review of
+// w25-fork-exec (merged b202c7d21): every claim re-derived
+// from the committed carrier + persona/leg sources + live ELF
+// re-measure at both tips. Verdict REVISE -- 0c/0M/1m/4n:
+// 11 green re-derivation pins + 5 expected-red defect pins
+// asserting the FIXED states (literal all-fields, frk-fail
+// needle collision, unchecked go-pipe gate rcs, payload
+// provenance mislabeled buildroot-vs-Alpine, tracker
+// gitignore omission) -- expected-red until a corr lane heals
+// the impl surfaces. Doc docs/reviews/REVIEW-W25-FORK-EXEC.md;
+// sidecar kernel/logs/solo-integration/rev-w25-fork-exec.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w25-fork-exec):
+// this lane's END decl */
+pub mod r_rev_w25_fork_exec;
+
+// LANE corr-w25-fork-exec -- the corrective leg closing the
+// five findings of rev-w25-fork-exec (REVISE 0c/0M/1m/4n):
+// the `w25fx all` aggregate's stage fields derived from
+// recorded state (the compile-time `=1` literals gone; cwr/exe
+// count real stage-confirm bytes on a new st2 status pipe,
+// fd 8 riding through the execve -- wire bytes byte-identical),
+// the `w25fx frk ` census arm excluding the persona's `frk
+// fail` abort mark in both counting sites, every go-pipe gate
+// rc checked (fail-loud `gof` marks), the payload provenance
+// naming the stock Alpine 6.6.14-0-virt bzImage on both
+// surfaces, and the TRACK-U impl row naming its .gitignore
+// negations. Zero edits to the review pin file / review doc
+// findings (append-only corrective addendum); the rev1 + rev3
+// defect pins' re-anchors are self-contradictory (they needle
+// the literal forms their FIXED asserts forbid on the same
+// surface) -- documented, integrator-owned. Doc
+// docs/tracku/CORR_W25_FORK_EXEC.md; sidecar
+// kernel/logs/solo-integration/corr-w25-fork-exec.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w25-fork-exec):
+// this lane's END decl */
+pub mod r_corr_w25_fork_exec;
 
 // Lane `w25-mount-fs`: the guest's FIRST real filesystem mount
 // proven end to end -- an MBR type-0x83 partition at LBA 128

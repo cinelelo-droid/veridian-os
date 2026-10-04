@@ -13955,8 +13955,14 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         // is a fork/COW/exec/
                                         // reap/ECHILD/separation
                                         // step the door carried
-                                        // verbatim.
-                                        if uart.line(n).contains("w25fx frk ") {
+                                        // verbatim. `w25fx frk fail`
+                                        // is the persona's abort
+                                        // mark, not a fork stage
+                                        // (corr-w25-fork-exec,
+                                        // F-W25FX-REV-2).
+                                        if uart.line(n).contains("w25fx frk ")
+                                            && !uart.line(n).contains("frk fail")
+                                        {
                                             w25fx_frk += 1;
                                         }
                                         if uart.line(n).contains("w25fx cwr ") {
@@ -17484,8 +17490,12 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         }
         // W25 (fork-exec): the same stage-marker scans on the
         // tail flush -- a final marker truncated mid-line still
-        // counts against its stage's ledger.
-        if uart.line(uart.pending()).contains("w25fx frk ") {
+        // counts against its stage's ledger. `w25fx frk fail`
+        // is the persona's abort mark, not a fork stage
+        // (corr-w25-fork-exec, F-W25FX-REV-2).
+        if uart.line(uart.pending()).contains("w25fx frk ")
+            && !uart.line(uart.pending()).contains("frk fail")
+        {
             w25fx_frk += 1;
         }
         if uart.line(uart.pending()).contains("w25fx cwr ") {
