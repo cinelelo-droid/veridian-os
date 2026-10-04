@@ -243,3 +243,10 @@ PAIRED ATTRIBUTION
   reds + the 4 pre-re-aim surfaces -- all reverted green by
   commit/re-aim as the convention predicts (the
   uncommitted-bytes class).
+
+SECOND MERGE (3d5998b76 onto wave1/integration post-audit-merge-30):
+  two END-adjacency conflicts only (TRACK-U row + lib.rs END
+  decl) resolved union-append, theirs-then-mine; audit-merge-30
+  carried zero loader.rs/vmm_smoke/tools bytes so the 3888..4018
+  band and census arm stand unmodified; own pins re-verified
+  9/9 on the merged tree (r_w25_acpi_poweroff).
