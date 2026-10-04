@@ -133,5 +133,34 @@ GATES
   US-ASCII authored lines; rustfmt on the pin file only (never whole
   legacy files).
 
-EXPECTED-RED (sibling literal/census drift on lanes this lane did not
-touch -- declared, not chased): [FILLED POST-SUITE]
+EXPECTED-RED (sibling lane-scope purity pins that flip red because
+this lane's declared delta touches vmm_smoke/init paths those lanes
+guard as "zero production bytes" -- classified, not chased):
+
+  Paired FAILED-name diff, base (570) vs head post-commit (579) --
+  head-only additions, verbatim:
+
+    test r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes ... FAILED
+    test r_rev_w16_nohz_broadcast::tests::zero_production_bytes ... FAILED
+    test r_rev_w16_unsafe_docs::tests::bookkeeping ... FAILED
+    test r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes ... FAILED
+    test r_rev_w21_blk_write::tests::zero_unowned_production_bytes ... FAILED
+    test r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes ... FAILED
+    test r_rev_w21_console_open::tests::zero_unowned_production_bytes ... FAILED
+    test r_rev_w22_blk_persist::tests::zero_unowned_production_bytes ... FAILED
+    test r_w24_http_complete::tests::lane_scope_is_evidence_only ... FAILED
+
+  All 12 r_w24_init_progress pins pass. The eight
+  rev-w18/rev-w19 `review_bookkeeping` reds observed pre-commit
+  resolved on commit as designed. Zero base-side greens lost
+  (comm -23 empty).
+
+  Gate tails:
+    head suite:   test result: FAILED. 9343 passed; 579 failed;
+                  19 ignored; finished in 29.84s
+    base suite:   test result: FAILED. 9340 passed; 570 failed;
+                  19 ignored; finished in 30.28s
+    abi-freeze:   PASS: all 73 manifest-touching transition(s) are
+                  amendment-covered; frozen surface identical
+    cargo check -p vmm_smoke --target x86_64-unknown-none
+                  --features w22-virtio-console: Finished dev profile
