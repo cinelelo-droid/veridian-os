@@ -2746,9 +2746,21 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // DDENV): 122 PT_LOAD pages (98+13+11), demand
         // 139, band 3888..4027 inside the same fence
         // headroom (4027..4096).
+        // Re-aim (corr-w25-udp-datagram): the rebuilt union
+        // ELF re-measured on this tree gives 121 PT_LOAD
+        // pages (97 + 13 + 11) -- the second LOAD grew one
+        // page over the recorded 120 -- so demand is 138 and
+        // the loader's own denial line on this tree names it
+        // ("staging demand 138 exceeds declared span
+        // 3888..4025; denied"). This lane's vmm_smoke delta
+        // is comment-only and the persona rides the initramfs
+        // (not the ELF's PT_LOADs), so the +1 page is
+        // rebuild drift, honestly named. Demand 138, band
+        // 3888..4026 inside the same fence headroom
+        // (4026..4096).
         stage_span: SlotSpan {
             base: 3888,
-            limit: 4028, // Re-aim (union w25-mount-fs + w25-fileio-persist + w25-mmap-fault, FEATURED re-measure): the earlier featureless re-measure (demand 137) was the wrong member -- the recorded carrier invocation passes --features w22-virtio-console and the hvc0 door is cfg-gated (F-W25FP-REV-1 critical); FEATURED union ELF re-measured on this tree (agent.ld-linked): 123 PT_LOAD pages (99+13+11) + 16 stack + DDENV = demand 140, band 3888..4028 inside fence headroom 4028..4096
+            limit: 4028, // Re-aim (union w25-mount-fs + w25-fileio-persist + w25-mmap-fault, FEATURED re-measure): the earlier featureless re-measure (demand 137) was the wrong member -- the recorded carrier invocation passes --features w22-virtio-console and the hvc0 door is cfg-gated (F-W25FP-REV-1 critical); FEATURED union ELF re-measured on this tree (agent.ld-linked): 123 PT_LOAD pages (99+13+11) + 16 stack + DDENV = demand 140, band 3888..4028 inside fence headroom 4028..4096 /* Re-aim (union corr-w25-udp-datagram onto the FEATURED-healed tip): this lane's corr stage_span provenance block unioned; the band held at 4028 (the lane's own fused-union measure was the same demand 140 = 123 PT_LOAD 99+13+11) */
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,

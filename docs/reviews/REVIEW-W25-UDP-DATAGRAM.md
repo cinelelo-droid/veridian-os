@@ -222,3 +222,47 @@ lane heals the impl surfaces:
   this tip as of integrator commit a16e9c434 (run fresh below).
 - GitHub Actions billing: all CI jobs fail never-started (~2-6 s)
   org-wide; local gates decide truth.
+
+## Corrective addendum (corr-w25-udp-datagram)
+
+All three findings are addressed on `corr/w25-udp-datagram`
+(branched off the `wave1/integration` tip carrying this
+review's merge, `22d761b78`). Finding text above is
+unchanged; the rows name where each correction landed.
+F-W25UD-REV-1 is a tracker-side correction, F-W25UD-REV-2 is
+claim-text, and F-W25UD-REV-3 is a machinery correction on
+the test-domain persona (`tools/linux-guest/src/net-init.c`
+measured emit). Because the persona's program changed, the
+carrier was re-emitted on the merged tip by the recorded
+invocation family -- the committed
+`kernel/logs/w25-udp-datagram/
+carrier-release.host-smp1-m768.log` is the corrected
+binary's own run and its cmd.txt's iter1 fields are
+regenerated (sha256
+`3999ab7a6cd97886a4676215bec19d38aaeb6d01e938c7eb6344cbe1d5fc3417`,
+485,931 lines); the emitted mark's measured fields print
+the same values the literals froze (modulo the run's own
+auto-bound ephemeral port), and every pin or surface
+hashing the reviewed carrier verbatim was re-aimed to the
+new emission, never weakened. Zero `kernel/src`/`shared`/`libveridian`
+bytes; zero edits to this file's findings.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W25UD-REV-1 | CLOSED | The TRACK-U `| w25-udp-datagram |` row's host-pins cell now names the real count (`10 tests` -- the pin file carries exactly 10 `#[test]` fns); the merged `11 tests` claim survives only inside the labeled correction provenance in the same row's Re-aim cell. Re-derived in `corr_rev1_tracku_count_corrected` (the count recomputed from the pin file, the cell terminator and the provenance label verified). `defect_n_w25ud_rev1_tracku_pin_count_off_by_one` flips green by real change. |
+| F-W25UD-REV-2 | CLOSED | The `W25UD_ANS` comment in `vmm_smoke/src/linux_leg.rs` now names the real mechanism: the dispatch arm reads the nonce out of the request's own bytes (`m[W25UD_REQ.len()..]`) and copies it into the reply, and the guest memcmp's the echo against its own `req + 6` -- bound by extract-and-echo, not by nonce secrecy. The constant `0x25da1e05` is disclosed explicitly as the compile-time persona value, and the sibling `W25UD_REQ` comment's "guest-drawn" wording is corrected to "the lane nonce". Re-derived in `corr_rev2_ans_comment_names_echo` (overclaim gone; arm extraction `m[W25UD_REQ.len() + 3]` and guest `memcmp(rb + 11, req + 6, 4)` re-read from source). CAVEAT, integrator-owned: the twin defect pin's re-anchors `leg.contains("template could never carry the guest's drawn value")` literally contain the substring its FIXED assert forbids (`could never carry the guest's drawn value`) on the same surface -- the conditions are mutually exclusive and the pin cannot pass under any tree state; the semantic obligation is what the corr pin re-derives. |
+| F-W25UD-REV-3 | CLOSED | The `w25ud tx` mark in `tools/linux-guest/src/net-init.c` is measured end to end: `nonce=0x%08x` is fed by the request's own bytes (`req[6..10]` BE32) and `len=%zd` is `sr`, the sendto() result -- `lport`, `rc`, `errno` were measured already. The compile-time `nonce=0x25da1e05` literal and the `(unsigned)sizeof req` constant are gone; a stubbed, short, or doubled send would print itself. The emitted text measures the same values on this run (`w25ud tx nonce=0x25da1e05 len=10 lport=45209 rc=10 errno=0` -- lport is the run's own auto-bound ephemeral) and the impl pin's `guest_init_wired` needle was re-aimed to the derived format (`nonce=0x%08x`, `(unsigned)req[6] << 24`), never weakened. The carrier was re-emitted on the merged tip so the runtime evidence is the corrected binary's own output. Re-derived in `corr_rev3_tx_mark_measured` (the literal gone, the derivation re-read operand-by-operand, the carrier mark decoded field-by-field: the printed nonce equals the request payload's nonce bytes and `len` equals `rc`). CAVEAT, integrator-owned: the twin defect pin's re-anchors literally contain the removed literals it forbids on the same surface (`\"nonce=0x25da1e05 len=%u lport=%u \"` vs `nonce=0x25da1e05 len=%u`; `(unsigned)sizeof req` vs `sizeof req`) -- mutually exclusive, cannot pass under any tree state. |
+
+Defect pins: `defect_n_w25ud_rev1_tracku_pin_count_off_by_one`,
+`defect_n_w25ud_rev2_nonce_template_overclaim`, and
+`defect_n_w25ud_rev3_tx_mark_literal_fields` assert the
+corrected states; rev1 flips green on this branch with zero
+edits to this file's findings and zero edits to
+`kernel/tests/r01a-host/src/r_rev_w25_udp_datagram.rs`'s
+defect_* fns. Rev2 and rev3 stay red-by-shape -- their
+re-anchors are self-contradictory under any tree state (see
+the F-REV-2/F-REV-3 rows); re-aiming them is an
+integrator-owned heal on the frozen review file, outside
+this lane's scope. The review pin file's non-defect
+carrier-identity test was re-aimed to the re-emitted
+carrier's new sha/line count.
