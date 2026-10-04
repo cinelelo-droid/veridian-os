@@ -1,0 +1,208 @@
+=== rev-w25-acpi-poweroff source audit (impl scope + machinery re-derivation) ===
+
+--- impl merge diff (fe7cd1483^1 .. fe7cd1483 first-parent): production-source names ---
+init/src/loader.rs
+tools/linux-guest/pack-w25-poweroff-initramfs.sh
+tools/linux-guest/src/w25-poweroff-init.c
+vmm_smoke/src/boot/acpi.rs
+vmm_smoke/src/linux_leg.rs
+
+--- impl merge diff: all files ---
+.gitignore
+TRACK-U-NATIVE-USERLAND.md
+docs/tracku/W25_ACPI_POWEROFF.md
+init/src/loader.rs
+kernel/logs/solo-integration/w25-acpi-poweroff.cmd.txt
+kernel/logs/w25-acpi-poweroff/baseline2-pre-door.host-smp1-m768.cmd.txt
+kernel/logs/w25-acpi-poweroff/baseline2-pre-door.host-smp1-m768.log
+kernel/logs/w25-acpi-poweroff/carrier-release.host-smp1-m768.cmd.txt
+kernel/logs/w25-acpi-poweroff/carrier-release.host-smp1-m768.log
+kernel/logs/w25-acpi-poweroff/diag4-direct-door-ok.host-smp1-m768.log
+kernel/logs/w25-acpi-poweroff/diag4-s5-supported.host-smp1-m768.log
+kernel/tests/r01a-host/src/lib.rs
+kernel/tests/r01a-host/src/r30_3.rs
+kernel/tests/r01a-host/src/r_rev_w19_probe_wedge.rs
+kernel/tests/r01a-host/src/r_w17_clean_reboot.rs
+kernel/tests/r01a-host/src/r_w17_userspace_bind.rs
+kernel/tests/r01a-host/src/r_w25_acpi_poweroff.rs
+tools/linux-guest/pack-w25-poweroff-initramfs.sh
+tools/linux-guest/src/w25-poweroff-init.c
+vmm_smoke/src/boot/acpi.rs
+vmm_smoke/src/linux_leg.rs
+
+--- rev lane diff (16dd14b4f .. HEAD): production-source names (must be empty post-commit) ---
+
+--- w25 counter + latch declarations (linux_leg.rs:9872-9888) ---
+9872:    let mut w25_pm1a_evt_sts = 0u16;
+9873:    let mut w25_pm1a_evt_en = 0u16;
+9874:    let mut w25_pm1a_cnt = 0u16;
+9875:    let mut w25_evt_w = 0u64;
+9876:    let mut w25_evt_r = 0u64;
+9877:    let mut w25_cnt_w = 0u64;
+9878:    let mut w25_cnt_r = 0u64;
+9879:    let mut w25_slp_en_n = 0u64;
+9880:    let mut w25_slp_typ = 0u8;
+9881:    let mut w25_s5_exits = u64::MAX;
+9882:    let mut w25_pm_log = 0u64;
+9883:    // W25 (acpi-poweroff): the extended-sleep pair -- SLEEP_CONTROL's
+9884:    // latch (the door byte the guest writes once) and the
+9885:    // read/write census the teardown line prints.
+9886:    let mut w25_xslp_ctl = 0u8;
+9887:    let mut w25_xslp_w = 0u64;
+9888:    let mut w25_xslp_r = 0u64;
+
+--- extended-sleep consts + the WAK_STS misstatement sites (linux_leg.rs:1102-1118) ---
+1102:/// W25 (acpi-poweroff): the V5 extended-sleep GAS pair the emitted
+1103:/// FADT's `sleep_control_reg`/`sleep_status_reg` point at -- the
+1104:/// door a reduced-hardware guest actually drives
+1105:/// (`acpi_hw_extended_sleep`): SLEEP_CONTROL @0xB008 (8-bit, SLP_TYP
+1106:/// at [4:2], SLP_EN at [5]) and SLEEP_STATUS @0xB00C (8-bit, WAK_STS
+1107:/// at bit0, write-1-to-clear).
+1108:const W25_SLP_CTL_PORT: u16 = 0xB008;
+1109:const W25_SLP_STS_PORT: u16 = 0xB00C;
+1110:/// Extended sleep-control layout (ACPICA's ACPI_X_* constants):
+1111:/// type at bits [4:2], enable at bit 5.
+1112:const W25_XSLP_EN: u8 = 1 << 5;
+1113:const W25_XSLP_TYP_SHIFT: u8 = 2;
+1114:const W25_XSLP_TYP_MASK: u8 = 0x7;
+1115:/// W25 (acpi-poweroff): the PM1-touch print budget -- bounded like
+1116:/// every other door census so a chatty ACPI init can't storm the
+1117:/// log; the door line itself (the SLP_EN write) always prints.
+1118:const W25_PM_LOG_BUDGET: u64 = 16;
+
+--- extended window arm: byte-lane + latch + door decode + typ==5 park gate (linux_leg.rs:12244-12295) ---
+12244:                                // under the bound.
+12245:                                w25_xslp_w += 1;
+12246:                                let size = con::io_size(p0) as u64;
+12247:                                for i in 0..size {
+12248:                                    let a = port.wrapping_add(i as u16);
+12249:                                    let b = ((p1 >> (8 * i)) & 0xff) as u8;
+12250:                                    if a == W25_SLP_CTL_PORT {
+12251:                                        w25_xslp_ctl = b;
+12252:                                    } else if a == W25_SLP_STS_PORT {
+12253:                                        if w25_pm_log < W25_PM_LOG_BUDGET
+12254:                                        {
+12255:                                            w25_pm_log += 1;
+12256:                                            print("[vmm_smoke] w25 slp sts wr v=");
+12257:                                            print_hex(u64::from(b));
+12258:                                            print(" @exits=");
+12259:                                            print_u64(exits);
+12260:                                            print("\n");
+12261:                                        }
+12262:                                    }
+12263:                                }
+12264:                                if w25_xslp_ctl & W25_XSLP_EN != 0 {
+12265:                                    w25_slp_en_n += 1;
+12266:                                    w25_slp_typ = (w25_xslp_ctl
+12267:                                        >> W25_XSLP_TYP_SHIFT)
+12268:                                        & W25_XSLP_TYP_MASK;
+12269:                                    print("[vmm_smoke] w25 s5 door wr v=");
+12270:                                    print_hex(u64::from(w25_xslp_ctl));
+12271:                                    print(" typ=");
+12272:                                    print_u64(u64::from(w25_slp_typ));
+12273:                                    print(" @exits=");
+12274:                                    print_u64(exits);
+12275:                                    print("\n");
+12276:                                    if w25_slp_typ == 5 {
+12277:                                        // Same contract as the
+12278:                                        // legacy door: on silicon
+12279:                                        // the SLP_EN write powers
+12280:                                        // the machine off
+12281:                                        // mid-instruction, so the
+12282:                                        // leg parks the vCPU at
+12283:                                        // this exit instead of
+12284:                                        // re-entering into the
+12285:                                        // post-door WAK_STS stall.
+12286:                                        w25_s5_exits = exits;
+12287:                                    }
+12288:                                } else if w25_pm_log < W25_PM_LOG_BUDGET {
+12289:                                    w25_pm_log += 1;
+12290:                                    print("[vmm_smoke] w25 slp ctl wr v=");
+12291:                                    print_hex(u64::from(w25_xslp_ctl));
+12292:                                    print(" @exits=");
+12293:                                    print_u64(exits);
+12294:                                    print("\n");
+12295:                                }
+
+--- consumer-loop break on the stamp (linux_leg.rs:13080-13090) ---
+13080:                        // the SLP_TYP=5 + SLP_EN write powers the
+13081:                        // machine off mid-instruction, so the leg
+13082:                        // stops re-entering the vCPU and falls to
+13083:                        // the teardown census instead of letting
+13084:                        // the guest's post-door stall poll
+13085:                        // WAKE_STS into an unbounded halt storm.
+13086:                        if w25_s5_exits != u64::MAX {
+13087:                            break;
+13088:                        }
+13089:                    }
+13090:                    VCPU_RUN_EXIT_CPUID => {
+
+--- tail census print sites (linux_leg.rs:15923-15945) ---
+15923:    print("[vmm_smoke] w25 done: evt_w=");
+15924:    print_u64(w25_evt_w);
+15925:    print(" evt_r=");
+15926:    print_u64(w25_evt_r);
+15927:    print(" cnt_w=");
+15928:    print_u64(w25_cnt_w);
+15929:    print(" cnt_r=");
+15930:    print_u64(w25_cnt_r);
+15931:    print(" xslp_w=");
+15932:    print_u64(w25_xslp_w);
+15933:    print(" xslp_r=");
+15934:    print_u64(w25_xslp_r);
+15935:    print(" slp_en=");
+15936:    print_u64(w25_slp_en_n);
+15937:    print(" slp_typ=");
+15938:    print_u64(u64::from(w25_slp_typ));
+15939:    print(" s5_exits=");
+15940:    if w25_s5_exits == u64::MAX {
+15941:        print("none");
+15942:    } else {
+15943:        print_u64(w25_s5_exits);
+15944:    }
+15945:    print("\n");
+
+--- acpi.rs: GAS emit + FADT fields + _S5_ package bytes ---
+230:/// -- the exact shape the V5 sleep register pair takes
+231:/// (w25-acpi-poweroff).
+232:fn put_gas(out: &mut [u8], off: usize, port: u32) {
+233:    out[off] = 1; // space_id = ACPI_ADR_SPACE_SYSTEM_IO (0 is SYSTEM_MEMORY!)
+234:    out[off + 1] = 8; // bit_width -- the V5 sleep regs are one byte
+235:    out[off + 2] = 0; // bit_offset
+236:    out[off + 3] = 1; // access_size = byte
+237:    put_u64(out, off + 4, port as u64);
+238:}
+239:fn put_u64(out: &mut [u8], off: usize, v: u64) {
+240:    out[off..off + 8].copy_from_slice(&v.to_le_bytes());
+300:    put_u32(out, 56, PM1A_EVT_PORT);
+301:    put_u32(out, 64, PM1A_CNT_PORT);
+302:    out[88] = PM1A_EVT_LEN;
+303:    out[89] = PM1A_CNT_LEN;
+304:    put_u16(out, 109, IA_PC_VGA_NOT_PRESENT);
+305:    put_u32(out, 112, FADT_HW_REDUCED);
+306:    out[131] = 5; // minor_revision -- ACPI 6.5
+307:    put_u64(out, 140, dsdt_gpa); // Xdsdt
+308:    // V5 sleep register pair -- SYSTEM_IO GAS, 8-bit, byte access:
+309:    // SLEEP_CONTROL is the (slp_typ<<2)|SLP_EN door, SLEEP_STATUS the
+310:    // WAK_STS-clear target. Both addresses nonzero is what
+311:    // `acpi_sleep_state_supported` requires on a reduced FADT.
+312:    put_gas(out, 244, SLP_CTL_PORT);
+313:    put_gas(out, 256, SLP_STS_PORT);
+314:    out[9] = checksum(out);
+315:}
+113:    // byte + NumElements + the two ByteConst elements.)
+114:    0x08, 0x5C, 0x5F, 0x53, 0x35, 0x5F, 0x12, 0x06, 0x02, 0x0A, 0x05, 0x0A, 0x00,
+115:];
+
+--- loader.rs: union stage_span re-aim disclosure (2613-2623) ---
+2613:        // Re-aim (merge w25-acpi-poweroff onto w25-blk-write-path):
+2614:        // both lanes solo-measured 132 (115 PT_LOAD pages) -- the
+2615:        // union ELF built from this fused tree re-measures smaller:
+2616:        // readelf per-segment page-span gives 113 PT_LOAD pages
+2617:        // (base 18c2f7f27 measured 111; the two lanes' growths
+2618:        // overlap), so demand = 113 + 16 stack + DDENV = 130 --
+2619:        // the pre-lane band 3888..4018 covers it (fence 4018..4096).
+2620:        stage_span: SlotSpan {
+2621:            base: 3888,
+2622:            limit: 4018, // Re-aim (merge w25-acpi-poweroff): union ELF re-measure 113 PT_LOAD + 16 stack + DDENV = demand 130; inside fence 4018..4096
+2623:        },

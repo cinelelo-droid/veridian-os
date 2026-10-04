@@ -1,0 +1,86 @@
+=== rev-w25-acpi-poweroff evidence slices (re-derived from committed carriers) ===
+=== CANONICAL carrier: sha256 8d9d6377.. 52,657 lines ===
+
+--- kernel banner (Alpine 6.6.14-0-virt on every carrier) ---
+8132:[guest] [    0.000000] Linux version 6.6.14-0-virt (buildozer@build-3-19-x86_64) (gcc (Alpine 13.2.1_git20231014) 13.2.1 20231014, GNU ld (GNU Binutils) 2.41) #1-Alpine SMP PREEMPT_DYNAMIC Fri, 26 Jan 2024 11:08:07 +0000
+
+--- persona poweroff request + FADT/DSDT/kmsg dumps ---
+31304:[guest] veridian-ldd guest: w25 poweroff req
+37158:[guest] veridian-ldd guest: w25 facp fl=00100000 evt=0000b000 cnt=0000b004 sctl=000000000000b008 ssts=000000000000b00c
+46047:[guest] veridian-ldd guest: w25 dsdt tail=000000080000005c0000005f00000053000000350000005f0000001200000006000000020000000a000000050000000a00000000
+47894:[guest] veridian-ldd guest: w25 kmsg: <6>[   10.583377] ACPI: PM: (supports S0 S5)
+
+--- kernel_power_off printk + the door sequence ---
+51146:[guest] [   99.939937] reboot: Power down
+52603:[vmm_smoke] w25 slp sts wr v=0x80 @exits=8916
+52604:[vmm_smoke] w25 slp ctl wr v=0x0 @exits=8916
+52610:[vmm_smoke] w25 s5 door wr v=0x34 typ=5 @exits=8917
+52611:[vmm_smoke] w4 run done: exits=8917 guest_bytes=1529 unsupported_msrs=0
+52647:[vmm_smoke] w25 done: evt_w=0 evt_r=0 cnt_w=0 cnt_r=0 xslp_w=2 xslp_r=0 slp_en=1 slp_typ=5 s5_exits=8917
+
+--- syscall frame: nr=169 reboot = RB_POWER_OFF (done=0 -- never returned) + nr=103 syslog ---
+50789:[vmm_smoke] w18 new nr=169 ip=0x448647 di=0xfee1dead si=0x28121969 dx=0x4321fedc r10=0x4cce40 @exit=8554
+52650:[vmm_smoke] w18 nr=103 seen=1 done=1 err=0
+52651:[vmm_smoke] w18 nr=169 seen=1 done=0 err=0
+52655:[vmm_smoke] w18 live nr=169 ip=0x448647 di=0xfee1dead si=0x28121969 dx=0x4321fedc ax=0xffffffffffffffda hits=364
+
+--- halt census: halt_entries=0 (no halt entry -- vs baseline's 1) ---
+52628:[vmm_smoke] w15 done: halt_entries=0 wake_deliveries=0 resumed_exits=0 park_polls=0 slot_drains=0
+
+--- teardown ---
+52657:[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+=== BASELINE (pre-door): sha256 7eb44037.. 33,538 lines ===
+
+--- request -> HALT alias (kernel_halt) -> bounded park -> zero PM-reg IO ---
+31296:[guest] veridian-ldd guest: w25 poweroff req
+31751:[guest] [   46.515865] reboot: System halted
+33208:[vmm_smoke] w4 guest halt after exits=5396
+33494:[vmm_smoke] w4 run done: exits=5396 guest_bytes=1086 unsupported_msrs=0
+33511:[vmm_smoke] w15 done: halt_entries=1 wake_deliveries=0 resumed_exits=0 park_polls=2048 slot_drains=0
+33526:[vmm_smoke] w17r done: reqs=0 kbd=0 cf9=0 triple=0 commit=0 defer=0 refused=0 gen=0 pending=0 script=0/90
+33529:[vmm_smoke] w21cf9 done: d60=0 krd=0 kwr=0 f92=0 crd=0 cwr=0
+33532:[vmm_smoke] w18 nr=169 seen=1 done=0 err=0
+33538:[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+--- zero PM-reg IO (these greps must print NOTHING) ---
+0
+(0 = absent)
+
+--- no dump code in the baseline persona (these greps must print NOTHING) ---
+0
+(0 = absent)
+
+=== DIAG4-S5-SUPPORTED (space=0 defect): sha256 4ead0f0b.. 69,158 lines ===
+
+--- S5 registered -> Power down -> RAM door (zero arm hits) -> do_exit panic -> reboot loop ---
+47902:[guest] veridian-ldd guest: w25 kmsg: <6>[   11.430432] ACPI: PM: (supports S0 S5)
+51154:[guest] [   97.173263] reboot: Power down
+53514:[guest] [  103.488007] Kernel panic - not syncing: Attempted to kill init! exitcode=0x00000000
+56252:[guest] [  114.731693]  do_exit+0x949/0xac0
+56725:[guest] [  116.072994]  __do_sys_reboot+0x1e9/0x230
+58134:[guest] [  121.329178] RIP: 0033:0x448647
+67164:[guest] [  150.342696] ---[ end Kernel panic - not syncing: Attempted to kill init! exitcode=0x00000000 ]---
+67715:||||||||||t |||||@|||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||B||||||||||||||||n||||||||||||||||||||||||||||||||||||||||||||||||S|||||||||||||||||||||[  150.342696] ---[ end Kernel panic - not syncing: Attempted to kill init! exitcode=0x00000000 ]---
+67785:|*||||||| __do_sys_reboot+0x1e9/0x230
+67788:||||||-|||||||RIP: 0033:0x448647
+
+--- zero arm hits (must print 0) ---
+0
+(0 = absent)
+
+--- panic->reboot loop: replayed panic via w9 logbuf ---
+67680:A|||||P(A||||||*A||||| EA||||||.A||||||-A|||||p2A|||||P/A||||||?A||||||?A||||||?A|||||p2A||||||?A||||||?A||||||@A||||||6A||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||MK|||||||||||||||||||||||||||||||||||||<5>[    0.000000] Linux version 6.6.14-0-virt (buildozer@build-3-19-x86_64) (gcc (Alpine 13.2.1_git20231014) 13.2.1 20231014, GNU ld (GNU Binutils) 2.41) #1-Alpine SMP PREEMPT_DYNAMIC Fri, 26 Jan 2024 11:08:07 +0000
+67715:||||||||||t |||||@|||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||B||||||||||||||||n||||||||||||||||||||||||||||||||||||||||||||||||S|||||||||||||||||||||[  150.342696] ---[ end Kernel panic - not syncing: Attempted to kill init! exitcode=0x00000000 ]---
+67720:||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||||Linux version 6.6.14-0-virt (buildozer@build-3-19-x86_64) (gcc (Alpine 13.2.1_git20231014) 13.2.1 20231014, GNU ld (GNU Binutils) 2.41) #1-Alpine SMP PREEMPT_DYNAMIC Fri, 26 Jan 2024 11:08:07 +000000
+67821:||||||K|||||||---[ end Kernel panic - not syncing: Attempted to kill init! exitcode=0x00000000 ]-----
+
+=== DIAG4-DIRECT-DOOR-OK (persona drives the door): sha256 2e1b39a5.. 51,775 lines ===
+
+--- direct ioperm door fires the arm end-to-end ---
+51649:[guest] veridian-ldd guest: w25 direct door wr
+51716:[vmm_smoke] w25 slp sts wr v=0x1 @exits=8722
+51717:[vmm_smoke] w25 slp ctl wr v=0x0 @exits=8722
+51729:[vmm_smoke] w25 s5 door wr v=0x34 typ=5 @exits=8724
+51766:[vmm_smoke] w25 done: evt_w=0 evt_r=0 cnt_w=0 cnt_r=0 xslp_w=2 xslp_r=0 slp_en=1 slp_typ=5 s5_exits=8724
+51775:[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT

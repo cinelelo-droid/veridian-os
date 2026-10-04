@@ -715,3 +715,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # proving exactly the three defect pins flipped green).
 !kernel/logs/corr-w24-boot-gen3/**/*.log
 !kernel/logs/corr-w24-boot-gen3/**/*.txt
+# rev-w25-acpi-poweroff lane evidence dir (the hostile
+# review's re-derived needle slices + source audit +
+# suite-diff; the four defect pins stay expected-red until
+# corr).
+!kernel/logs/rev-w25-acpi-poweroff/**/*.log
+!kernel/logs/rev-w25-acpi-poweroff/**/*.txt

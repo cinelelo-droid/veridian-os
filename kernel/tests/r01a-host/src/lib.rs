@@ -12092,6 +12092,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w24_third_reset_bound", /* Re-aim (rev-w24-third-reset-bound): review pin mod admitted sorted */
         "r_rev_w24_init_progress", /* Re-aim (rev-w24-init-progress): review pin mod admitted sorted */
         "r_rev_w24_virtio_rng", /* Re-aim (rev-w24-virtio-rng): review pin mod admitted sorted */
+        "r_rev_w25_acpi_poweroff", /* Re-aim (rev-w25-acpi-poweroff): review pin mod admitted sorted */
         "r_rev_w25_blk_write_path", /* Re-aim (rev-w25-blk-write-path): review pin mod admitted sorted */
 
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
@@ -13233,6 +13234,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w24-virtio-rng |", /* Re-aim (w24-virtio-rng): this lane's ledger row admitted sorted */
         "| w24-virtio-rng-rev |", /* Re-aim (rev-w24-virtio-rng): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-acpi-poweroff |", /* Re-aim (w25-acpi-poweroff): this lane's ledger row admitted sorted */
+        "| w25-acpi-poweroff-rev |", /* Re-aim (rev-w25-acpi-poweroff): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-blk-write-path |", /* Re-aim (w25-blk-write-path): this lane's ledger row admitted sorted */
         "| w25-blk-write-path-rev |", /* Re-aim (rev-w25-blk-write-path): review ledger row admitted sorted (pair-adjacent to the impl row) */
 
@@ -21480,3 +21482,28 @@ pub mod r_w25_acpi_poweroff;
 // successor_admits hatch. /* Re-aim (corr-w24-boot-gen3):
 // this lane's END decl */
 pub mod r_corr_w24_boot_gen3;
+
+// Lane rev-w25-acpi-poweroff: the hostile independent review
+// of w25-acpi-poweroff (impl merged at fe7cd1483, impl
+// merge-base deaf14cb5). Verdict SOUND -- 0c/0M/0m/4n: every
+// substantive claim re-derives byte-exact on the committed
+// carriers -- the pre-door baseline is the literal POWER_OFF
+// -> kernel_halt alias (System halted -> bounded halt park,
+// zero PM-reg IO), the \_S5_ package is byte-exact in-guest,
+// acpi_hw_extended_sleep drives WAK_STS-clear 0x80 then the
+// (5<<2)|SLP_EN door byte 0x34, s5_exits=8917 is a clean park
+// (halt_entries=0, reboot syscall never returned), and the
+// space=0 bisect is honest (RAM door -> do_exit -> kill-init
+// panic; direct ioperm door fires the arm). Four n-findings:
+// WAK_STS-at-bit0 comments (spec constant is 0x80/bit7); the
+// .gitignore comment names the legacy PM1a door 0xB004 the
+// same commit did not ship (extended door 0xB008); the doc's
+// "same persona" baseline gloss (earlier revision, no dumps);
+// the two diag carriers lack committed .cmd.txt headers. Review
+// docs/reviews/REVIEW-W25-ACPI-POWEROFF.md; evidence
+// kernel/logs/rev-w25-acpi-poweroff/; sidecar
+// kernel/logs/solo-integration/rev-w25-acpi-poweroff.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w25-acpi-poweroff):
+// this lane's END decl */
+pub mod r_rev_w25_acpi_poweroff;
