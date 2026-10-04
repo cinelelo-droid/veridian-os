@@ -11740,6 +11740,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_exit_freeze", /* Re-aim (corr-w25-exit-freeze): corr pin mod admitted sorted */
         "r_corr_w25_fileio_persist", /* Re-aim (corr-w25-fileio-persist): corr pin mod admitted sorted */
         "r_corr_w25_fork_exec", /* Re-aim (corr-w25-fork-exec): corr pin mod admitted sorted */
+        "r_corr_w25_mmap_fault", /* Re-aim (corr-w25-mmap-fault): corr pin mod admitted sorted */
         "r_corr_w25_mount_fs", /* Re-aim (corr-w25-mount-fs): corr pin mod admitted sorted */
         "r_corr_w25_rtc_wallclock", /* Re-aim (corr-w25-rtc-wallclock): corr pin mod admitted sorted */
         "r_corr_w25_signal_delivery", /* Re-aim (corr-w25-signal-delivery): corr pin mod admitted sorted */
@@ -12779,6 +12780,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-exit-freeze |", /* Re-aim (corr-w25-exit-freeze): corr ledger row admitted sorted */
         "| corr-w25-fileio-persist |", /* Re-aim (corr-w25-fileio-persist): corr ledger row admitted sorted */
         "| corr-w25-fork-exec |", /* Re-aim (corr-w25-fork-exec): corr ledger row admitted sorted */
+        "| corr-w25-mmap-fault |", /* Re-aim (corr-w25-mmap-fault): corr ledger row admitted sorted */
         "| corr-w25-mount-fs |", /* Re-aim (corr-w25-mount-fs): corr ledger row admitted sorted */
         "| corr-w25-rtc-wallclock |", /* Re-aim (corr-w25-rtc-wallclock): corr ledger row admitted sorted */
         "| corr-w25-signal-delivery |", /* Re-aim (corr-w25-signal-delivery): corr ledger row admitted sorted */
@@ -22445,6 +22447,39 @@ pub mod r_corr_w25_fileio_persist;
 // successor_admits hatch. /* Re-aim (corr-w25-mount-fs):
 // this lane's END decl */
 pub mod r_corr_w25_mount_fs;
+
+
+// LANE corr-w25-mmap-fault -- the corrective leg closing the
+// two note findings of rev-w25-mmap-fault (verdict SOUND --
+// 0c/0M/0m/2n, merged at b102a3349). F-W25MM-REV-1 CLOSED by
+// wording corrections on both carrying surfaces --
+// docs/tracku/W25_MMAP_FAULT.md's census paragraph and the
+// TRACK-U `| w25-mmap-fault |` impl row now name the
+// emit/dedup semantics (a `<stage> fail` mark can never
+// count as its stage; the exclusion dedups the fail mark
+// while the aborted stage's own rc emit still counts).
+// F-W25MM-REV-2 CLOSED by family parity in
+// tools/linux-guest/src/w25-mmap-init.c -- the persona emits
+// `w25mm unm fail` + parks on `rc_unm != 0`, so the census's
+// `unm fail` exclusion is live and a failed munmap's wire
+// record is never silent (the `all` aggregate's derived
+// `unm=` field still binds rc_unm == 0). Both defect pins
+// (defect_n_w25mm_rev1_aborted_leg_overclaim +
+// defect_n_w25mm_rev2_unm_fail_dead_exclusion) flip green on
+// this tree; zero edits to the frozen review pin file and
+// zero edits to the review doc's findings (append-only
+// corrective addendum). No corrective carrier re-run owed --
+// the new emit rides a failure path the committed run never
+// took (`w25mm unm rc=0` stands), so the exercised wire
+// bytes are byte-identical. Zero kernel/src/shared/init/
+// libveridian bytes; zero vmm_smoke bytes (the leg was
+// already correct); tools delta is exactly the persona.
+// Doc docs/tracku/CORR_W25_MMAP_FAULT.md; sidecar
+// kernel/logs/solo-integration/corr-w25-mmap-fault.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w25-mmap-fault):
+// this lane's END decl */
+pub mod r_corr_w25_mmap_fault;
 
 // LANE w25-unix-socket -- the first AF_UNIX e2e in the guest:
 // socketpair(AF_UNIX, SOCK_STREAM) creates a connected pair
