@@ -172,3 +172,4 @@ c4eb11a3200eeb741fa12fa9a184360a220e4cc8ed6114630051acde12c7bad9  kernel/logs/ex
 c59a9a5eae9270b11f41e58ffeda12ae44aaf77398f303257cf818ef7ae2ac20  kernel/logs/ext-vcpu-init/post-tcp-suite-base.log
 0d7fe27f6d6924ce4a00e83b7d7d0d560b262a3968bbbfa806b9deda3e0780f1  kernel/logs/ext-vcpu-init/post-tcp-suite-head.log
 3fb1f1659a191dcc03a92e3b89bdfe213d3f3ff58902eef9693eed856de5c549  kernel/logs/ext-vcpu-init/post-tcp-vmm.log
+48ac977d1cbbc8d3a2da9904772dc87fb494dd338d8a2331210b8d19177a5e17  kernel/logs/ext-vcpu-init/post-tcp.cmd.txt
