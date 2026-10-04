@@ -2713,9 +2713,19 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // exceeds declared span 3888..4024; denied"). Demand
         // 137, band 3888..4025 inside the same fence headroom
         // (4025..4096).
+        // Re-aim (w25-mount-fs): the W25MntMarks stage ledger +
+        // w25mf_u64 parser + the fsec counter + the w25mf census
+        // print grew the union ELF two PT_LOAD pages -- the
+        // loader's own denial line on this tree names it
+        // ("staging demand 139 exceeds declared span 3888..4025;
+        // denied"). Re-measured on the built ELF (readelf
+        // per-segment page-span + 16 stack + DDENV, feature
+        // w22-virtio-console on): 122 PT_LOAD pages
+        // (98 + 13 + 11), demand 139, band 3888..4027 inside
+        // the same fence headroom (4027..4096).
         stage_span: SlotSpan {
             base: 3888,
-            limit: 4025, // Re-aim (union w25-fork-exec + w25-udp-datagram): both lanes re-measured the union ELF at demand 137, band 3888..4025 inside fence headroom 4025..4096 (fork-exec: 120 PT_LOAD (97+12+11)+16 stack+DDENV; udp-datagram: +1 page over the 136 aim)
+            limit: 4027, // Re-aim (w25-mount-fs): this lane's census machinery grew the union ELF to demand 139, band 3888..4027 inside fence headroom 4027..4096 (122 PT_LOAD (98+13+11)+16 stack+DDENV)
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,
