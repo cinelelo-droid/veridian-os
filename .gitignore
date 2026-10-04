@@ -736,3 +736,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # order, plus the held child `w25hold` the task census walks).
 !kernel/logs/w25-process-lifecycle/**/*.log
 !kernel/logs/w25-process-lifecycle/**/*.txt
+# rev-w25-process-lifecycle lane evidence dir (the hostile
+# review's re-derived needle slices + source audit + suite-diff;
+# the seven defect pins stay expected-red until corr).
+!kernel/logs/rev-w25-process-lifecycle/**/*.log
+!kernel/logs/rev-w25-process-lifecycle/**/*.txt
