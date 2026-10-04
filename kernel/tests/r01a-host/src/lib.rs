@@ -12284,6 +12284,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w24_http_complete", /* Re-aim (w24-http-complete): this lane's pin mod admitted sorted */
         "r_w24_http_fetch", /* Re-aim (w24-http-fetch): this lane's pin mod admitted sorted */
         "r_w24_guest_tick", /* Re-aim (w24-guest-tick): this lane's pin mod admitted sorted */
+        "r_w24_init_progress", /* Re-aim (w24-init-progress): this lane's pin mod admitted sorted */
         "r_w24_virtio_rng", /* Re-aim (w24-virtio-rng): this lane's pin mod admitted sorted */
 
         "r_w2_choreo_pool_headroom", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -13162,6 +13163,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w24-http-fetch-rev |", /* Re-aim (rev-w24-http-fetch): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-guest-tick |", /* Re-aim (w24-guest-tick): this lane's ledger row admitted sorted */
         "| w24-guest-tick-rev |", /* Re-aim (rev-w24-guest-tick): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w24-init-progress |", /* Re-aim (w24-init-progress): this lane's ledger row admitted sorted */
         "| w24-virtio-rng |", /* Re-aim (w24-virtio-rng): this lane's ledger row admitted sorted */
         "| w24-virtio-rng-rev |", /* Re-aim (rev-w24-virtio-rng): review ledger row admitted sorted (pair-adjacent to the impl row) */
 
@@ -20606,3 +20608,25 @@ pub mod r_rev_w24_http_complete;
 // successor_admits hatch. /* Re-aim (corr-w24-http-complete):
 // this lane's END decl */
 pub mod r_corr_w24_http_complete;
+
+// LANE w24-init-progress -- re-derives how far the guest init
+// gets on the merged tip (w24-guest-tick landed @f0dd1563e):
+// both tick-bound wedges are dead -- the staged feed drains
+// end to end (script=52/52 + 90/90 + rx_delivered=583, the
+// park-bound gate terms wire=0 dr=0 claimed=1) and the init
+// persona completes (tickprobe verdict, rngprobe 64B entropy,
+// pfprobe, conprobe, exec /bin/sh). The NEW bound is the
+// post-exec session: staged commands execute (dd+od spawned,
+// dd's bio svc'd status=0, used published guest-visible um=2,
+// MSI 0x25 committed ok=1) yet COM1 output is silent and the
+// completion never retires (dd st=0x102, dead-park 2048
+// polls, LAPIC pend/irr=0x0). Diagnostics only: the
+// `w15 park uart:` gate-term dump + `w21_blk_ring_dump` re-used
+// at the bound, zero kernel/src bytes. Lane doc
+// docs/tracku/W24_INIT_PROGRESS.md; evidence
+// kernel/logs/w24-init-progress/; sidecar
+// kernel/logs/solo-integration/w24-init-progress.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w24-init-progress):
+// this lane's END decl */
+pub mod r_w24_init_progress;

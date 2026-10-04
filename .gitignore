@@ -581,3 +581,10 @@ kernel/logs/w13-virtio-rng/**/target/
 # rev-w24-http-complete lane evidence dir (the hostile review's
 # re-derived needle slices, source audit, and paired suite-diff).
 !kernel/logs/rev-w24-http-complete/**/*.log
+
+# w24-init-progress lane evidence dir (the committed carrier
+# log records how far the merged-tip guest init gets now that
+# w24-guest-tick landed -- the serial feed's step markers past
+# the old 28/52 freeze, each staged script's drain census, the
+# probe-chain completions, and the named frontier bound).
+!kernel/logs/w24-init-progress/**/*.log

@@ -2572,9 +2572,16 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // 122 + w21-cf9 +4 = demand 126 summed over merge-base;
         // band 3888..4014 inside the same fence headroom
         // (4014..4096).
+        // Re-aim (w24-init-progress): the merged w24-guest-tick +
+        // w24-http-complete + w24-ap-bringup union grew the ELF
+        // three more PT_LOAD pages past the summed aim -- the
+        // loader's own denial line on the merged tip names the
+        // re-measured demand: 129 (112 PT_LOAD + 16 stack +
+        // DDENV), band 3888..4017 inside the same fence headroom
+        // (4017..4096).
         stage_span: SlotSpan {
             base: 3888,
-            limit: 4014, // Re-aim (w24-virtio-rng + w21-cf9-reset union): union demand 126 summed over merge-base (base 122 + w21-cf9 +4); inside fence 4014..4096
+            limit: 4017, // Re-aim (w24-init-progress): union ELF demand re-measured at 129 (112 PT_LOAD + 16 stack + DDENV) on the built ELF -- the 126-slot aim predated the tick/http/ap triple; inside fence 4017..4096
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,
