@@ -1,8 +1,8 @@
-TIMESTAMP: 2026-10-04T15:48:45Z
+TIMESTAMP: 2026-10-04T16:15:08Z
 RUNNER: Devin session 7347d290d54c4158b289f499d785f9e0
 ASSIGNED_BASE: 9c098e0c1981b9cde0919d279a9e9fc1861169a7
-PAIRED_BASE: 6841cad71058ef0b730e1108a8c14ca8e3db46ff
-BASE: 6841cad71058ef0b730e1108a8c14ca8e3db46ff
+PAIRED_BASE: 03d6a56a6b60ccf218c1f85aa074b053459f2446
+BASE: 03d6a56a6b60ccf218c1f85aa074b053459f2446
 BRANCH: feat/ext-vcpu-init
 COMMITS: implementation 3553a7e24; integrations d9748037f/31ca278a4/c7c6f3ce2;
 initial final evidence 6cde28d53;
@@ -17,7 +17,8 @@ prior evidence 9ca2e8a01/947365caa; prior integration union 165dad609;
 prior evidence 65708ec8e; prior integration union 559c50f92;
 prior evidence c8717b9c1; prior integration union 02b2cabba;
 prior evidence 784ee3488/62399e67b; prior integration union c1ebd51a9;
-prior evidence a20fab109/f123f6155; current integration union baad99855;
+prior evidence a20fab109/f123f6155; prior integration union baad99855;
+prior evidence f8e38df2c; current integration union 0e1a92ab4;
 final evidence follows in the commit carrying this sidecar.
 PUBLICATION: pending; CONTRIBUTING requires freeze PASS before push. The
 authorized extractor and integration merge remain local until the inherited
@@ -31,8 +32,8 @@ scoped nightly-2026-09-02 rustfmt PASS; ABI
 US-ASCII PASS; freeze FAIL on both current base/HEAD: lost marker ee1cbf3a
 (integration removed the record; immutable manifest retains it).
 CLIPPY: blocked on shared/src/sched_gate.rs:21 redundant_comparisons, identical
-on paired BASE and HEAD; post-corr-exit-clippy-base.log and
-post-corr-exit-clippy-head.log retain both current failures.
+on paired BASE and HEAD; post-listen-clippy-base.log and
+post-listen-clippy-head.log retain both current failures.
 FORMAL: fixed witness 512; guards 24576; target delivery 10268/726876; merged
 lock 513/1373; target lock 105/170; lifecycle 613/3404; extended VMCS
 2278/19532; prior products re-pass.
@@ -43,11 +44,12 @@ CARRIER_PREVIOUS_PAIR: phase0 head=1 age=1 wait=1, BSP attempts=2890 AP exits=12
 phase1 wait=0; AP re-entry cs-base=0x99000; exit 256 observed. External
 SIGTERM after continuous serial overran the configured 300 seconds;
 runner rc=1, terminal marker/final census absent. carrier-resumed.cmd.txt.
-PAIRED: base 9786 passed/650 failed/19 ignored; head 9771 passed/672
-failed/19 ignored; 23 added, 1 healed, 649 shared. Every name is classified
-in kernel/logs/ext-vcpu-init/post-corr-exit-classification.txt. Previous 22
-added persist; new corr-exit-freeze scope rejects row 94. Six untouched
-exit-freeze review defects pass on both sides via incoming corrections.
+PAIRED: base 9798 passed/653 failed/19 ignored; head 9783 passed/675
+failed/19 ignored; 23 added, 1 healed, 652 shared. Every name is classified
+in kernel/logs/ext-vcpu-init/post-listen-classification.txt. Two previous
+added scopes move to shared; two new census/scope predicates replace them.
+Eight untouched exit-freeze/vCPU-inject review defects now pass on both
+sides via incoming corrections; three guest-shell defects remain red.
 DELIVERABLES: row 94 and dispatch; normative contract; target transaction;
 decoder; carrier; extracted products; freeze amendment; lane doc; ledger;
 sidecar; sorted MODS/ROWS and END declaration; evidence negation.
@@ -59,10 +61,10 @@ RESIDUALS: no post-INIT AP userspace claim; no AMD runtime carrier; the
 VM-owned shared pending shadow intentionally retains external candidates.
 NEVER_TOUCHED: prior defect assertion bodies; prior lane logs; historical
 TRACK-U rows; SYS_VM_RESET implementation/contract; rows 1-93 prose.
-CURRENT_RECEIPTS: kernel/logs/ext-vcpu-init/post-corr-exit-*. Previous
+CURRENT_RECEIPTS: kernel/logs/ext-vcpu-init/post-listen-*. Previous
 receipts unchanged. Raw hashes retained; ASCII transliteration plus trailing
-blank removal for the new gate logs; no carrier bytes modified.
-INCOMING_PINS: all 8 r_w25_tcp_bulk pins pass on base and head.
+blank removal for authored receipts; no incoming raw carrier bytes modified.
+PRIOR_PINS: all 8 r_w25_tcp_bulk pins passed at the preceding pair.
 PRIOR_SHARED_DELTA: r_audit_merge12_w1::tests::defect_am12_1_dup_loader_arm;
 expected_count=5088 vs loader=5095 on both sides, from 7 incoming comment
 lines. Prior pin and expected_count arm unchanged.
@@ -150,19 +152,38 @@ reviews' old scopes reject row 94; inject review expects 130 ABI rows vs
 approved 131. Twelve new shared failures: eleven incoming expected-red
 defects and guest-shell review scope rejecting later AP bridge on both
 sides. Full per-name classification in post-inject-classification.txt.
-LATEST_CARRIER: post-inject-carrier.log; outer status 124 at 2026-10-04T15:31:48Z.
+PREVIOUS_CARRIER: post-inject-carrier.log; outer status 124 at 2026-10-04T15:31:48Z.
 Phase0 head=1/age=1/wait=1, BSP attempts=2901/AP exits=12; phase1 wait=0;
 AP re-entry cs-base=0x99000/rip=0; exits 13..32 and 128 after release.
 No final census/terminal/AP256/teardown probe; no completed-carrier,
 userspace/AMD/probe-runtime claim. Exact bound and staged artifact hashes
 in post-inject-carrier.cmd.txt. Latest shell persona not rebuilt/exercised.
-CURRENT_SOURCE_EQ: all production/persona/runner and INIT/VMCS engine bytes
+PREVIOUS_SOURCE_EQ: all production/persona/runner and INIT/VMCS engine bytes
 equal f123f6155. Incoming corrective claims/addendum/pins/raw logs equal
 integration; six unchanged review defects green. New corrective subset
 8 pass/1 authorized-scope refusal on head (9/0 on base). Formal re-pass.
-CURRENT_CARRIER_DECISION: no new run for claim/pin-only union. Latest
+PREVIOUS_CARRIER_DECISION: no new run for claim/pin-only union. Latest
 bounded carrier receipt remains on byte-identical runtime source; no
 final census/terminal/userspace/AMD/probe runtime claim added.
+CURRENT_UNION: TCP-listen model/persona/loader stage-span and corrective
+vCPU-inject comments/claims preserved, including raw logs and original
+defect assertion bodies. Kernel/shared/libveridian/runner/INIT/VMCS engines
+equal f8e38df2c. VMM delta to integration exactly warm solicitation plus
+the target INIT implementation in smp_entry. Products re-pass.
+CURRENT_DELTA: two impl scopes move added->shared on incoming TCP producer;
+new corrective ABI census and TCP-listen row-94 scope replace them. Shared
++5 -2: two moved scopes, two 4022 staging literals vs 4024, one corrective
+scope snapshot; two unchanged review defects green through incoming fixes.
+CURRENT_PINS: INIT 7/0; SMP 10/1; VMCS 4/1; corrective inject 3/2
+(ABI census/scope); TCP-listen 9/1 (row-94 scope). Old END literals retained.
+LATEST_CARRIER: post-listen-carrier.log; outer status 124 at 2026-10-04T16:13:56Z.
+Phase0 head=1/age=1/wait=1, BSP attempts=2901/AP exits=12; phase1 wait=0;
+AP re-entry cs-base=0x99000/rip=0; exits 13..32 and 128 after release.
+No final census/terminal/AP256/teardown probe/w25tl done; no completed-carrier,
+userspace/AMD/probe/listen runtime claim. Exact 420-second bound, guest
+and staged artifact hashes in post-listen-carrier.cmd.txt and raw-hashes.
+Guest inputs unchanged; latest listen/shell persona not rebuilt/exercised.
+Historical freeze marker not repaired; publication still blocked.
 No scheduled AP userspace/AMD claim; no post-reboot virtio-stall signature
 requiring a W20 control observed. Prior complete carrier remains authoritative
 for its recorded composition and entry-budget bound.

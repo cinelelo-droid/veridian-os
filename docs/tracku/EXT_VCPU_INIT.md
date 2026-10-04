@@ -1,7 +1,7 @@
 # ext-vcpu-init -- target delivery contract
 
 Assigned base: 9c098e0c1981b9cde0919d279a9e9fc1861169a7. Final paired base:
-6841cad71058ef0b730e1108a8c14ca8e3db46ff. Branch: feat/ext-vcpu-init.
+03d6a56a6b60ccf218c1f85aa074b053459f2446. Branch: feat/ext-vcpu-init.
 
 The approved row 94 SYS_VM_VCPU_INIT is additive to row 93. Its register map,
 authority, refusal codes, BSP policy, WaitSipi fence and SIPI-release phase are
@@ -39,16 +39,16 @@ runner-recorded raw hash and the mechanical transliteration receipt are in
 hashes.txt; the cited ext-smp lines are unchanged.
 An earlier integration also advanced the AP carrier telemetry and entry
 budget. Its union preserves the warm-INIT path and the new AP telemetry.
-The paired full suite at source HEAD baad99855ba027326d2453e92f9e262ae6110d14
-was repeated: base 9786 passed / 650 failed / 19 ignored; head 9771 passed /
-672 failed / 19 ignored. Sorted comparison gives 23 added, one healed, and
-649 shared failures. The preceding 22 added predicates and healed set
-persist; the new corrective scope and six shared defects now green are
-classified in post-corr-exit-classification.txt below.
-Current receipts have the post-corr-exit- prefix;
+The paired full suite at source HEAD 0e1a92ab448b2753bf6b483dfd3f72ee5bf20491
+was repeated: base 9798 passed / 653 failed / 19 ignored; head 9783 passed /
+675 failed / 19 ignored. Sorted comparison gives 23 added, one healed, and
+652 shared failures. Two scopes moved to shared, two incoming predicates
+are added, and two old review defects now pass through corrective claims.
+Every name is classified in post-listen-classification.txt below.
+Current receipts have the post-listen- prefix;
 the preceding suite receipts remain unchanged.
 
-All eight incoming TCP bulk pins pass on both sides. Five older process/RTC
+At the preceding pair all eight TCP bulk pins passed. Five older process/RTC
 staging pins now fail on both sides: their 4021 loader limit literals differ
 from the incoming 4022 limit. Every name is listed in the shared receipt;
 assertions are unchanged. The older defect_am12_1_dup_loader_arm now passes
@@ -113,8 +113,8 @@ removed this record from the freeze document while the committed manifest
 retains it. abi-freeze-base.log and abi-freeze.log reproduce the same
 failure. A gate PASS on this composition requires an integration repair;
 the guard and immutable record have not been bypassed. The latest paired
-freeze receipts are post-corr-exit-freeze-base.log and
-post-corr-exit-freeze-head.log; both reproduce the lost marker and stale
+freeze receipts are post-listen-freeze-base.log and
+post-listen-freeze-head.log; both reproduce the lost marker and stale
 manifest failure. Publication remains blocked by CONTRIBUTING's freeze gate.
 
 The preceding integration carries W25 TCP bulk's packet producer, net persona,
@@ -245,7 +245,7 @@ line is an observation endpoint. post-inject-carrier.cmd.txt pins exact
 command, guest inputs and staged artifacts; latest shell persona not rebuilt.
 No completed-carrier, AP userspace, AMD or teardown-probe runtime claim.
 
-Current integration carries corr-w25-exit-freeze's claim-surface repairs:
+The preceding integration carries corr-w25-exit-freeze's claim-surface repairs:
 the timer bail re-arms and needs sustained contention to freeze the clock;
 sentinel silence remains ambiguous outside the deadline-lapse class;
 carrier wording and exact census/tail numbers are corrected. All six
@@ -258,3 +258,42 @@ All production, persona, runner and INIT/VMCS engine bytes equal f123f6155;
 formal products re-pass. No new carrier for this claim/pin-only union:
 post-inject-carrier.log remains the bounded restart observation on equal
 runtime source. Freeze still fails on exact base and head; push withheld.
+
+Current integration adds TCP-listen model/persona/loader stage-span work and
+corr-w25-vcpu-inject's comment/claim corrections. Incoming artifacts and
+raw logs match integration; no prior defect assertion is changed. Kernel,
+shared, libveridian, runner and INIT/VMCS engines equal f8e38df2c; products
+re-pass. linux_leg.rs delta to integration is exactly the warm solicitation;
+smp_entry.rs retains target INIT beside the corrected comments and bridge.
+
+The two unchanged vCPU-inject review defect assertions now pass on both
+sides. Two old impl scopes now fail on base too and move from added to
+shared. Added predicates replace them: the new corrective ABI census
+expects 130 SYS_ rows versus approved 131; TCP-listen's frozen scope rejects
+row-94 production. Three other new shared failures are two old TCP-bulk
+4022 staging literals superseded by measured 4024, and the corrective scope
+snapshot (base empty comment delta; head row-94 kernel/shared/libveridian).
+The added count stays 23; shared 649 + 5 - 2 = 652; healed set unchanged.
+INIT 7/0, SMP 10/1 old END, VMCS 4/1 old END, corrective inject 3/2 and
+TCP-listen 9/1. Plain/feature/console/release/format checks pass; paired
+clippy and freeze retain the same errors. Assertions remain untouched.
+
+Runtime source changed, so the carrier was rerun in post-listen-carrier.log:
+
+```text
+[VM] SYS_VM_VCPU_INIT target=1 phase=0 req=1 init=1 sipi=0 busy=0 bsp=0 refused=0 ok=1 head=1 code=0 tail=0 age=1 exc=0 pfq=0 hlt=0 wait=1
+[vmm_smoke] ext-smp warm INIT committed: WaitSipi=1 bsp-attempts=2901 ap-exits=12
+[VM] SYS_VM_VCPU_INIT target=1 phase=1 req=2 init=1 sipi=1 busy=0 bsp=0 refused=0 ok=1 head=0 code=0 tail=0 age=0 exc=0 pfq=0 hlt=0 wait=0
+[vmm_smoke] ext-smp AP entry: cs-base=0x99000 rip=0
+```
+
+Post-release exits 13..32 and 128 observed. Outer status 124 at
+2026-10-04T16:13:56Z; 420-second build/run bound, continuous serial exceeded
+the inner 300-second read-timeout branch. Runner sidecar, terminal marker,
+final census, AP exit 256, teardown probe and w25tl done are absent. Last
+vmlaunch phys=0x2bf63000 is an observation endpoint, not a proved arm wedge.
+No completed-carrier, final AP failure count, userspace, AMD, teardown-probe
+or TCP-listen runtime claim. Existing guest images unchanged; latest listen
+and shell personas not rebuilt/exercised. Exact command and guest/staged
+hashes are in post-listen-carrier.cmd.txt and post-listen-raw-hashes.txt.
+Freeze still blocks publication; historical marker not repaired.

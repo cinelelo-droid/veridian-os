@@ -1,0 +1,24 @@
+TIMESTAMP: 2026-10-04T16:13:56Z
+STARTED: 2026-10-04T16:06:56Z
+BASE: 03d6a56a6b60ccf218c1f85aa074b053459f2446
+SOURCE_HEAD: 0e1a92ab448b2753bf6b483dfd3f72ee5bf20491
+COMMAND: timeout --signal=TERM --kill-after=15s 420s env
+VMM_SMOKE_FEATURES=ext-smp-ipi bash tools/run-w3-linux-guest-r2.sh
+--linux-guest-carrier --cpu host --smp 1 --memory 768 --release
+--timeout 300 --run-root target/ext-vcpu-init-post-listen-carrier
+RESULT: outer status 124 at TIMESTAMP, build/run bounded to 420 seconds.
+Continuous serial exceeded the inner 300-second read-timeout branch.
+Own QEMU absent after wrapper exit; no orphan process.
+OBSERVED: phase0 target=1/head=1/age=1/wait=1 after AP exit 12, with
+BSP attempts=2901; phase1 wait=0; AP entry cs-base=0x99000/rip=0.
+Post-release exits 13..32 and 128 observed. Last observation:
+VM-entry vmlaunch phys=0x2bf63000. This is not a proved VMCS-arm wedge.
+ABSENT: final census, terminal marker, runner sidecar, AP exit 256,
+w25inj teardown probe/census and w25tl done. No probe/listen runtime claim.
+BOUND: target discard/park/release/restart witnessed. No completed-carrier,
+final AP failure count, scheduled AP userspace or AMD-runtime claim.
+W20_CONTROL: no observed post-reboot virtio-stall signature requiring it.
+GUEST_ARTIFACTS: existing bzImage/initramfs.cpio unchanged; latest TCP-listen
+and shell personas not rebuilt/exercised. New VMM staged byte-exact.
+NORMALIZATION: authored copy ASCII//TRANSLIT, CRLF/trailing-blank cleanup;
+raw source hashes and staged image hashes in post-listen-raw-hashes.txt.
