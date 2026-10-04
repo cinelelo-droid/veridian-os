@@ -12326,6 +12326,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_acpi_poweroff", /* Re-aim (w25-acpi-poweroff): this lane's pin mod admitted sorted */
 
         "r_w25_blk_write_path", /* Re-aim (w25-blk-write-path): this lane's pin mod admitted sorted */
+        "r_w25_guest_shell", /* Re-aim (w25-guest-shell): this lane's pin mod admitted sorted */
         "r_w25_process_lifecycle", /* Re-aim (w25-process-lifecycle): this lane's pin mod admitted sorted */
 
         "r_w25_rtc_wallclock", /* Re-aim (w25-rtc-wallclock): this lane's pin mod admitted sorted */
@@ -13247,6 +13248,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-acpi-poweroff-rev |", /* Re-aim (rev-w25-acpi-poweroff): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-blk-write-path |", /* Re-aim (w25-blk-write-path): this lane's ledger row admitted sorted */
         "| w25-blk-write-path-rev |", /* Re-aim (rev-w25-blk-write-path): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-guest-shell |", /* Re-aim (w25-guest-shell): this lane's ledger row admitted sorted */
         "| w25-process-lifecycle |", /* Re-aim (w25-process-lifecycle): this lane's ledger row admitted sorted */
         "| w25-process-lifecycle-rev |", /* Re-aim (rev-w25-process-lifecycle): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-rtc-wallclock |", /* Re-aim (w25-rtc-wallclock): this lane's ledger row admitted sorted */
@@ -21682,3 +21684,27 @@ pub mod r_w25_tcp_bulk;
 // successor_admits hatch. /* Re-aim (audit-merge-31):
 // this lane's END decl */
 pub mod r_audit_merge31;
+
+// LANE w25-guest-shell -- the FIRST interactive login session on
+// the virtio-console port: the packed /init persona drains the
+// boot-time staged bytes off hvc0 and execs /sbin/init; the lane
+// /etc/inittab respawns `getty -L hvc0 0 vt100`; the getty+login
+// pair turns the port into a controlling-tty session (no "can't
+// access tty" job-control fallback -- the w24 dup2 lane's verdict
+// this session is not); `root` goes in over the input door on the
+// observed `login:` prompt, and the canned `id`/`uname -a`/`echo`
+// commands pace one per `# ` prompt tail with their stdout riding
+// the transmitq back to the `[VMM][hvc0]` door verbatim.
+// Host side: a sink rolling-tail window + the W25ShFeed state
+// machine push each line only after its trigger text lands (the
+// mark gate makes every input follow new output -- the lane's
+// interactivity proof); `w25sh done:` census at every w22con
+// teardown site. Guest side: tools/linux-guest/src/w25-shell-init.c
+// + pack-w25-guest-shell-initramfs.sh (init + etc/inittab member
+// swap). Canonical evidence kernel/logs/w25-guest-shell/; doc
+// docs/tracku/W25_GUEST_SHELL.md; sidecar
+// kernel/logs/solo-integration/w25-guest-shell.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w25-guest-shell):
+// this lane's END decl */
+pub mod r_w25_guest_shell;

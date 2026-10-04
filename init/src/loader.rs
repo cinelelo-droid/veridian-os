@@ -2658,9 +2658,21 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // solo-aimed band 3888..4021 denies it, so the band
         // re-aims 4021 -> 4022 inside the same fence
         // headroom (4022..4096).
+        // Re-aim (w25-guest-shell): the interactive-shell feed
+        // (sink tail window + stage ladder + census arms) grew
+        // the union ELF one more PT_LOAD page -- the loader's
+        // own denial line on this tree names it ("staging demand
+        // 134 exceeds declared span 3888..4021; denied").
+        // Re-measured on the built ELF (readelf per-segment
+        // page-span + 16 stack + DDENV): 117 PT_LOAD pages
+        // (94 + 12 + 11), demand 134, band 3888..4022 inside
+        // the same fence headroom (4022..4096).
         stage_span: SlotSpan {
             base: 3888,
             limit: 4022, // Re-aim (merge w25-tcp-bulk): fused-union ELF re-measure 117 PT_LOAD + 16 stack + DDENV = demand 134; inside fence 4022..4096
+||||||| 8c6b04b55
+            limit: 4021, // Re-aim (w25-rtc-wallclock): union ELF re-measure 116 PT_LOAD + 16 stack + DDENV = demand 133; inside fence 4021..4096
+            limit: 4022, // Re-aim (w25-guest-shell): union ELF re-measure 117 PT_LOAD + 16 stack + DDENV = demand 134; inside fence 4022..4096
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,
