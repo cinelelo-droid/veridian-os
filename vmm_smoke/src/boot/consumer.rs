@@ -1756,6 +1756,26 @@ impl Lapic {
         }
     }
 
+    /// Raw pending-set reads (w25-vcpu-inject): `pending_ipi`
+    /// and `pending_nmi` answer the delivery question
+    /// (`icr_enabled`-gated -- a guest that programmed SVR with
+    /// bit 8 clear shows nothing). The w25 census asks the latch
+    /// question instead: `ipi_latched` returns the front of the
+    /// IRR-style pending set (highest vector) and `nmi_latched`
+    /// the unmaskable arm's flag, regardless of SVR/TPR state --
+    /// a unit the guest disabled mid-run still shows the
+    /// demonstration. Neither clears anything -- peek form of
+    /// `take_ipi`/`take_nmi` minus the enable gate.
+    pub fn ipi_latched(&self) -> Option<u8> {
+        self.ipi
+    }
+
+    /// Unmaskable arm's raw latch -- `nmi_latched` mirrors
+    /// `ipi_latched` for the dm=4 leg (see `ipi_latched`).
+    pub fn nmi_latched(&self) -> bool {
+        self.nmi_pending
+    }
+
     /// The vector a latched timer fire would inject — the
     /// FIRE-time latch, not a live LVTT re-read
     /// (F-W13SIPI-REV-6); peek form of `take_due`, no latch

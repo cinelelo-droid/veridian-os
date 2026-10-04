@@ -12331,6 +12331,7 @@ pub fn successor_admits(label: &str) -> bool {
 
         "r_w25_rtc_wallclock", /* Re-aim (w25-rtc-wallclock): this lane's pin mod admitted sorted */
         "r_w25_tcp_bulk", /* Re-aim (w25-tcp-bulk): this lane's pin mod admitted sorted */
+        "r_w25_vcpu_inject", /* Re-aim (w25-vcpu-inject): this lane's pin mod admitted sorted */
 
         "r_w2_choreo_pool_headroom", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         /* Re-aim (w2-choreo-pool-headroom): lane pin mod admitted sorted */
@@ -13254,6 +13255,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-rtc-wallclock |", /* Re-aim (w25-rtc-wallclock): this lane's ledger row admitted sorted */
         "| w25-rtc-wallclock-rev |", /* Re-aim (rev-w25-rtc-wallclock): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-tcp-bulk |", /* Re-aim (w25-tcp-bulk): this lane's ledger row admitted sorted */
+        "| w25-vcpu-inject |", /* Re-aim (w25-vcpu-inject): this lane's ledger row admitted sorted */
 
         "| w3-sharedframe-2mib |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         /* Re-aim (w3-sharedframe-2mib): lane ledger row admitted sorted */
@@ -21708,3 +21710,25 @@ pub mod r_audit_merge31;
 // successor_admits hatch. /* Re-aim (w25-guest-shell):
 // this lane's END decl */
 pub mod r_w25_guest_shell;
+
+// LANE w25-vcpu-inject -- the AP-HLT wake frontier, proven at byte
+// level, PARTIAL verdict: the first vCPU-scoped delivery cannot be
+// honest under the frozen ABI -- SYS_VM_INJECT_INTERRUPT (row 56)
+// carries `vm_cptr + vector` only (no vCPU selector on the wire,
+// RDX/R10/R8 literal-0) and its kernel impl is
+// broadcast-by-definition; SYS_VCPU_KICK (row 76) is scoped but
+// vectorless. The lane builds the route half (reverse xipi bridge
+// `xipi_to_ap` draining the BSP's Remote mailbox onto the AP's
+// `ipi` pending set; leg teardown probe `w25inj_probe` issuing
+// the guest-never-made fixed-vector send through the real ICR
+// decode; raw-latch reads `ipi_latched`/`nmi_latched`) and the
+// census reads `pend=1` beside `bound=AP-HLT-frontier` with
+// `delivered=0 bsp_staged=0` -- the latch proven, the door
+// absent, the F-SMP-1-style contract sketched. ZERO
+// kernel/src/shared/libveridian/init bytes. Doc
+// docs/tracku/W25_VCPU_INJECT.md; sidecar
+// kernel/logs/solo-integration/w25-vcpu-inject.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w25-vcpu-inject):
+// this lane's END decl */
+pub mod r_w25_vcpu_inject;

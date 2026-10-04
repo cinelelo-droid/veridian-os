@@ -761,3 +761,7 @@ kernel/logs/w13-virtio-rng/**/target/
 # canonical record of the interactive login session).
 !kernel/logs/w25-guest-shell/**/*.log
 !kernel/logs/w25-guest-shell/**/*.txt
+# w25-vcpu-inject lane evidence dir (the carrier log is the
+# canonical bound proof -- probe + latch census verbatim).
+!kernel/logs/w25-vcpu-inject/**/*.log
+!kernel/logs/w25-vcpu-inject/**/*.txt

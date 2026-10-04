@@ -61,6 +61,24 @@ pub struct Ap {
     // on the no-op arm below carrying no vector, so on this
     // carrier `kicks` counts zero and the print proves it.
     kicks: u64,
+    // W25 (vcpu-inject): the reverse direction of the xipi
+    // bridge. `xipi_to_ap` counts Remote-resolved sends drained
+    // off the BSP's outbound mailbox onto the AP's `ipi`
+    // pending set; `probe_sends` counts the leg-issued teardown
+    // probe (the BSP->AP send this guest's linux never makes --
+    // its ICR writes are INIT/SIPI only, `icr=4`).
+    xipi_to_ap: u64,
+    probe_sends: u64,
+    // W25 bound counters, zero by construction: `ap_delivered`
+    // counts vector commits delivered to the AP vCPU alone and
+    // `bsp_staged` counts vectors knowingly staged on the BSP
+    // for AP-bound sends. The leg never calls
+    // `SYS_VM_INJECT_INTERRUPT` -- row 56's ABI is `vm+vector`
+    // only and its kernel impl is broadcast-by-definition, so a
+    // scoped delivery cannot be honest and a broadcast cannot
+    // be scoped. The fields stay, the zero stays.
+    ap_delivered: u64,
+    bsp_staged: u64,
 }
 
 impl Ap {
@@ -91,6 +109,10 @@ impl Ap {
             alt_sync_last: -1,
             cal_last: -1,
             kicks: 0,
+            xipi_to_ap: 0,
+            probe_sends: 0,
+            ap_delivered: 0,
+            bsp_staged: 0,
         }
     }
 
@@ -363,12 +385,79 @@ impl Ap {
             print_u64(self.entries);
             print("\n");
         }
+        // W25 (vcpu-inject): the reverse direction of the bridge
+        // -- Remote-resolved sends the guest's BSP aimed at the
+        // AP drain off `bsp_lapic`'s outbound mailbox onto the
+        // AP's `ipi` pending set. Latching is the full extent of
+        // honest delivery: the kernel's inject door is
+        // broadcast-by-definition and the leg deliberately never
+        // commits it. On this carrier the guest issues zero
+        // BSP->AP sends (`icr=4`, INIT/SIPI only) so the drain
+        // stays quiet; the leg's own teardown probe below feeds
+        // the same machinery.
+        self.xipi_to_ap(bsp_lapic);
         // W24 (cpuhp-online): the guest's cpuhp handshake atomic is
         // one per-cpu cell -- the same location the BSP's
         // `cpuhp_wait_for_sync_state` poll reads and the AP's
         // `cpuhp_ap_update_sync_state` writes. Verbatim transitions
         // land in the log (ALIVE -> SHOULD_ONLINE -> ONLINE).
         self.sync_probe(gmap, bsp_vcpu);
+    }
+
+    /// BSP->AP direction of the xipi bridge (w25-vcpu-inject):
+    /// Remote-resolved sends on the BSP's outbound mailbox land
+    /// on the AP's `ipi` pending set via `latch_remote_ipi` --
+    /// IRR semantics (highest vector front, distinct vectors
+    /// queued, repeats coalesce). The latch is all that exists:
+    /// `SYS_VM_INJECT_INTERRUPT` (row 56) carries `vm+vector` on
+    /// the wire and stages the vector on every populated
+    /// non-dying vCPU, so a real commit would land the same
+    /// vector on the BSP's pending tail -- the w24 bound this
+    /// lane names rather than fakes.
+    fn xipi_to_ap(&mut self, bsp_lapic: &mut con::Lapic) {
+        while let Some((dm, vec)) = bsp_lapic.take_remote_ipi() {
+            self.lapic.latch_remote_ipi(dm, vec);
+            self.xipi_to_ap += 1;
+            print("[vmm_smoke] w25inj xipi-to-ap dm=");
+            print_u64(u64::from(dm));
+            print(" vec=0x");
+            print_hex(u64::from(vec));
+            print(" n=");
+            print_u64(self.entries);
+            print("\n");
+        }
+    }
+
+    /// W25-vcpu-inject's teardown probe, called once by the leg
+    /// at census time (after `step`/`observe` have retired, so
+    /// the frozen `icr=` census and the `bound=` name are
+    /// untouched). The leg issues the BSP->AP fixed-vector send
+    /// the guest's linux never made: the write rides the REAL
+    /// decode -- `Lapic::write(LAPIC_ICR)` resolves the
+    /// destination exactly as a guest ICR write would
+    /// (shorthand-0, physical dest = AP's APIC id 1 -> Remote
+    /// -> outbound mailbox) and `xipi_to_ap` drains it onto the
+    /// AP's `ipi` pending set. The destination encoding follows
+    /// the BSP's live mode: x2APIC carries the full 32-bit
+    /// destination, xAPIC the 8-bit top byte of ICRH. This is
+    /// deliberately not a `SYS_VM_INJECT_INTERRUPT` commit:
+    /// row 56 has no vCPU selector and its impl is
+    /// broadcast-by-definition, so staging the vector into the
+    /// pending set is the honest extent of the demonstration --
+    /// `pend=1` beside `bound=AP-HLT-frontier` on the census is
+    /// the route half proven and the door half absent.
+    pub fn w25inj_probe(&mut self, bsp_lapic: &mut con::Lapic) {
+        const PROBE_VECTOR: u8 = 0x42;
+        let x2 = bsp_lapic.icr_x2apic_enabled();
+        let icrh: u64 = if x2 { 1 } else { 1 << 24 };
+        print("[vmm_smoke] w25inj probe vec=0x");
+        print_hex(u64::from(PROBE_VECTOR));
+        print(" icrh=0x");
+        print_hex(icrh);
+        print(if x2 { " x2\n" } else { " xapic\n" });
+        bsp_lapic.write(con::LAPIC_ICR, icrh << 32 | u64::from(PROBE_VECTOR));
+        self.probe_sends += 1;
+        self.xipi_to_ap(bsp_lapic);
     }
 
     /// W24 (cpuhp-online): read `per_cpu_ptr(&cpuhp_state, 1)
@@ -569,6 +658,38 @@ impl Ap {
         print(" bound=");
         print(self.bound);
         print("\n");
+        // W25 (vcpu-inject): the leg's teardown probe census.
+        // `probe` counts leg-issued BSP->AP sends (the ICR write
+        // this guest never made); `to_ap` counts Remote-resolved
+        // sends drained onto the AP's `ipi` pending set over the
+        // run + the probe; `pend`/`nmi` read the AP lapic's RAW
+        // latch -- `pending_ipi`/`pending_nmi` answer the
+        // `icr_enabled`-gated delivery question, the census
+        // names the latch itself;
+        // `ap_ipi_drop` is the AP pending set's counted
+        // overflow, the mirror of `ipi_drop` on the BSP.
+        // `delivered` (scoped commits onto the AP) and
+        // `bsp_staged` (vectors knowingly staged on the BSP for
+        // AP sends) are the bound's counters -- both are zero
+        // because `SYS_VM_INJECT_INTERRUPT` (row 56) is
+        // `vm+vector` with broadcast semantics, and the leg
+        // never commits it. `door=row56` names the ABI row the
+        // [DECISAO] asks for a `vcpu` selector on.
+        print("[vmm_smoke] w25inj done: probe=");
+        print_u64(self.probe_sends);
+        print(" to_ap=");
+        print_u64(self.xipi_to_ap);
+        print(" pend=");
+        print_u64(u64::from(self.lapic.ipi_latched().is_some()));
+        print(" nmi=");
+        print_u64(u64::from(self.lapic.nmi_latched()));
+        print(" ap_ipi_drop=");
+        print_u64(u64::from(self.lapic.ipi_dropped()));
+        print(" delivered=");
+        print_u64(self.ap_delivered);
+        print(" bsp_staged=");
+        print_u64(self.bsp_staged);
+        print(" door=row56\n");
     }
 }
 

@@ -1,0 +1,147 @@
+LANE w25-vcpu-inject
+TIMESTAMP 2026-10-04T15:30Z (evidence finalized; suite tail below)
+RUNNER Devin / Linux VMX-KVM carrier / host CPU 0, guest CPUs 0/1
+BASE origin/wave1/integration @ 848337d65d135f9a3376dd9b41fb8d90e57ae1d3
+BRANCH feat/w25-vcpu-inject
+COMMITS (implementation/proof commit on this branch; bookkeeping union)
+SCOPE vmm_smoke model layer only: the BSP->AP xipi drain bridge, the
+      census-time ICR teardown probe, and the raw pending peek
+      accessors; carrier evidence + doc + pins + END row + sidecar.
+VERDICT PARTIAL -- the bound is proven at byte level; scoped
+      delivery is impossible by construction on the current ABI.
+      THE GAP (proven, not inferred): the only vector-inject door,
+      SYS_VM_INJECT_INTERRUPT (syscall_abi row 56), has wire shape
+      RDI=vm_cptr, RSI=vector -- there is no vcpu_cptr slot on the
+      wire, and no `SYS_VCPU_INJECT*` row exists among the 130
+      SYS_ constants. Its kernel impl
+      (cap/space.rs vm_inject_interrupt) iterates all populated
+      non-dying vCPUs -- broadcast-by-definition; the only vCPU-
+      addressed door, SYS_VCPU_KICK (row 76), is vectorless (cannot
+      carry a vector to inject). This is [DECISAO]-grade ABI
+      territory: a scoped door would be a NEW syscall row, a Vm-
+      shadow ownership decision, and an HLT-wake delivery policy
+      (docs/tracku/W25_VCPU_INJECT.md [DECISAO] section). Per the
+      lane bound, broadcast was not faked.
+      ROUTE HALF PROVEN on the real machinery: the leg's teardown
+      probe issues a physical-dest ICR write (dest=1 = the AP's
+      xAPIC id, vector 0x42) through the genuine consumer decode --
+      `w25inj probe vec=0x0x42 icrh=0x0x1000000 xapic` -> the write
+      lands IcrDest::Remote on the BSP's outbound mailbox ->
+      smp_entry's `xipi_to_ap` drains it onto the AP lapic:
+      `w25inj xipi-to-ap dm=0 vec=0x0x42` -> census
+      `w25inj done: probe=1 to_ap=1 pend=1 nmi=0 ap_ipi_drop=0
+      delivered=0 bsp_staged=0 door=row56` -- pend=1 shows the
+      vector latched on the AP's `ipi` pending set alone
+      (bsp_staged=0: nothing on the BSP's staged/pending queue;
+      delivered=0: no broadcast path was exercised). `bound=`
+      stays AP-HLT-frontier and `icr=` stays 4 -- the probe rides
+      census time, after step/observe retire. The parked AP's
+      `ipi` latch now has exactly one occupant; an enabled AP
+      would consume it as an ext-int vector on its next step.
+NEVER_TOUCHED kernel/src; shared; libveridian; init; tools; F-SMP-1
+      contract; the door broadcast contract ([DECISAO]-grade); LAPIC
+      MMIO design; census counters; prior lane logs/pins; ABI frozen
+      record; the per-pin needles prior pin files assert. Zero bytes
+      outside vmm_smoke + lane evidence.
+
+REPRODUCTION (fixed tree -> canonical log)
+  VMM_SMOKE_FEATURES=ext-smp-ipi bash tools/run-w3-linux-guest-r2.sh
+    --linux-guest-carrier --cpu host --smp 1 --memory 768 --release
+    --timeout 900 --run-root /tmp/w25run
+    --log <repo>/kernel/logs/w25-vcpu-inject/carrier-release.host-smp1-m768.log
+  Host SMP 1; guest ACPI/CPUID expose two CPUs. Payload: buildroot
+  2026.08 + Linux 7.1.13 at target/linux-guest/{bzImage,initramfs.cpio}.
+  Iteration 1/1 terminal_marker=observed, runner rc=0.
+  canonical sha256 de69b4bc97549784399b355bbbbd28ea4f9d1e26b746c35d74e282fad10df641
+  canonical lines 29790
+
+FORMAL REPRODUCTION (neutral cwd /tmp)
+  RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<repo> cargo test
+    --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --lib
+    r_w25_vcpu_inject -- --nocapture
+  9 pins: row-56 wire shape (no vcpu_cptr slot); kernel broadcast-
+  by-definition impl; kick scoped-but-vectorless; route-half
+  wiring (probe call site, drain, census fields); live-model
+  probe route (physical dest=1 -> AP latch, BSP untouched);
+  carrier log evidence verbatim; docs hold the gap; bookkeeping;
+  zero production bytes. 9/9 green.
+
+GATES EXECUTED
+  cargo check -p vmm_smoke --target x86_64-unknown-none
+    PASS rc=0: kernel/logs/w25-vcpu-inject/vmm-check.log
+  cargo check -p vmm_smoke --target x86_64-unknown-none --features w22-virtio-console
+    PASS rc=0: kernel/logs/w25-vcpu-inject/w22-check.log
+  cargo check -p vmm_smoke --target x86_64-unknown-none --features ext-smp-ipi
+    PASS rc=0: kernel/logs/w25-vcpu-inject/feature-check.log
+  bash tools/check-abi-freeze.sh
+    FAIL at BASE and HEAD, byte-identical failure surface --
+    committed-manifest staleness pre-dating the lane (ee1cbf3a
+    debris family); the lane touches zero ABI-watched files.
+    abi-freeze.log + abi-freeze-base.log (diff = tmpfile paths only).
+    Classified pre-existing red; not chased.
+  rustfmt +nightly-2026-09-02 --edition 2021 --check <touched>
+    smp_entry.rs PASS; r_w25_vcpu_inject.rs PASS; consumer.rs
+    drift at :272/:638 and linux_leg.rs import-block drift at
+    :42/:50 pre-date the lane (same sites w24 recorded) -- all
+    lane hunks clean; lib.rs mount-file drift (claim_span.rs,
+    syscalls.rs) also pre-existing. rustfmt-own.log
+  own-pins subset:
+    test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured;
+    10374 filtered out (post-sidecar; lane_bookkeeping included).
+    own-pins.log
+  Full host suite, neutral cwd /tmp (HEAD, production bytes in
+    working tree) vs detached BASE worktree at 848337d65:
+    BASE test result: FAILED. 9713 passed; 642 failed; 19 ignored
+    HEAD test result: FAILED. 9713 passed; 651 failed; 19 ignored
+    Paired FAILED-name census (sorted comm on test names):
+      comm -13 head-only (new red): 8 foreign-lane read-only
+        scope guards (r_rev_w18_starve_bound / w18_syscall_census
+        / w19_net_traffic / w19_probe_wedge / w19_reset_trampoline
+        / w19_rng_bind / w19_second_boot / w19_vm_reset_op
+        ::review_bookkeeping) -- each asserts zero vmm_smoke/
+        bytes since its rev-lane base and trips on this lane's
+        consumer.rs touch BY DESIGN; first-parent re-derived at
+        merge. Plus r_w25_vcpu_inject::carrier_log_evidence, red
+        only because the canonical log did not exist at suite-run
+        time (env error on read_anchor) -- green post-carrier.
+      comm -23 base-only (healed): none.
+
+EXPECTED-RED / DRIFT (classified, not chased)
+  successor-admit drift: this lane's END row + END decl advance the
+  last-admit frontier; any prior pin asserting its own row/decl was
+  final goes expected-red -- integrator-owned class, unchanged by
+  this lane (successor_admits() covers the END asserts).
+  census drift: none moved -- bound=AP-HLT-frontier, icr=4,
+  ap-exits, park_* all hold; the w25inj prints are additive.
+  foreign-lane scope guards (zero_production_bytes /
+  zero_unowned_production_bytes family) red by design on any
+  production-touching branch -- first-parent re-derived at merge;
+  classified here, not chased.
+  r_w25_vcpu_inject itself: all pins assert FIXED state on this
+  lane's committed evidence; zero expected-red inside this pin file.
+
+DELIVERABLES
+  kernel/logs/w25-vcpu-inject/carrier-release.host-smp1-m768.log
+    canonical carrier (fixed tree)
+  kernel/logs/w25-vcpu-inject/{vmm-check,w22-check,feature-check,
+    abi-freeze,abi-freeze-base,rustfmt-own,own-pins,paired-suite,
+    payload-build}.log gate evidence
+  kernel/logs/w25-vcpu-inject/carrier-release.host-smp1-m768.cmd.txt
+    runner-written command record
+  kernel/tests/r01a-host/src/r_w25_vcpu_inject.rs (9 pins)
+  docs/tracku/W25_VCPU_INJECT.md
+  TRACK-U-NATIVE-USERLAND.md: one END row
+  kernel/tests/r01a-host/src/lib.rs: sorted MODS/ROWS + END decl
+  .gitignore: two evidence-log negations
+  vmm_smoke/src/boot/consumer.rs: ipi_latched/nmi_latched peeks
+  vmm_smoke/src/linux_leg.rs: census-time probe call site
+  vmm_smoke/src/linux_leg/smp_entry.rs: xipi_to_ap drain +
+    w25inj_probe + bound counters + w25inj census
+
+EVIDENCE POLICY
+  Canonical logs are verbatim command output. US-ASCII: the lane
+  doc, sidecar, pin file and all gate logs are ASCII-only; the
+  carrier log is the carrier's own serial byte stream (the
+  committed format prior lanes carry). The claim is scoped to the
+  model layer: the door broadcast contract and the F-SMP-1 INIT
+  semantics are kernel-owned and were not re-litigated here.
