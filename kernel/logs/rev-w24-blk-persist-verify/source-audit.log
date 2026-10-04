@@ -1,0 +1,204 @@
+# rev-w24-blk-persist-verify source audit -- the merged-source
+# machinery the carrier's evidence lines trace to, plus the
+# guest init's persist-verify branch. Re-read at merge tip
+# 162de50d6 (wave1/integration).
+
+## vmm_smoke/src/linux_leg.rs -- staging + census + commit restage
+130:const W11_GVA_BASE: u64 = 0x0000_1000_0000_0000;
+133:const W11_DISK_VA: u64 = W11_GVA_BASE + 0x4_0000_0000;
+// W22 (blk-persist): before the scratch tag lands, look for the
+//     lane's authored disk image staged as the initramfs'
+//     `disk.img` member -- the flat window aliases the member
+//     frames, so the archive is read in place and the image
+//     copied once into the private disk frames before first
+//     entry. The image IS the model's backing: it already
+//     carries its own 0x55AA + VERIDIAN-W22-BLKIMG provenance,
+//     and the VMM-private frames survive the reset door
+//     untouched (the commit restages only the five authored
+//     GPAs) -- the image-backed store that makes cross-boot
+//     persistence provable. `w22_img_ref_va` keeps the member
+//     copy's address as the pristine reference the teardown
+//     diff compares the live backing against (the initrd span
+//     is e820-reserved, so the guest never recycles it).
+for i in 0..W11_DISK_FRAMES {
+if !cur.object(slot, CAP_TYPE_FRAME, 21)
+|| vspace_map_frame(slot, W11_DISK_VA + i * 0x20_0000, FRAME_MAP_WRITE)
+!= 0
+{
+print("[vmm_smoke] w11 disk frame commit failed\n");
+w11_disk_ok = false;
+break;
+}
+slot += 1;
+}
+if let Some((img_off, img_len)) = img {
+let use_len = (img_len as u64).min(W11_DISK_FRAMES * 0x20_0000) & !511;
+unsafe {
+core::ptr::copy_nonoverlapping(
+(initrd_va + img_off as u64) as *const u8,
+...
+                    Ok(generation) => {
+                        w17r_commit += 1;
+                        w19_last_gen = generation;
+                        if w19sb_stage < W19SB_COMMITTED {
+                            w19sb_stage = W19SB_COMMITTED;
+                        }
+                        w19sb_gb0 = guest_bytes;
+                        print("[vmm_smoke] w17r reset commit n=");
+                        print_u64(w17r_commit);
+                        print(" @exits=");
+                        print_u64(exits);
+                        print(" gen=");
+                        print_u64(generation);
+                        print("\n");
+                        // W22 (blk-persist): freeze the blk
+                        // census at the commit point -- boot-1's
+                        // write ledger verbatim before the second
+                        // boot's chains add to it.
+                        w22_b1_out = w14_cen.req_out;
+                        w22_b1_wsec = w14_cen.sec_w;
+...
+                        let mut restaged = true;
+                        for (i, gpa) in authored_gpas.iter().enumerate() {
+                            let one = if w11_win_ok {
+                                let page =
+                                    unsafe { &mut *((W11_GVA_BASE + gpa) as *mut [u8; 4096]) };
+                                page.fill(0);
+                                authored_fill(i, page)
+                            } else {
+                                w17_restage_frame(con::AUTHORED_SLOT_BASE + i as u64, |p| {
+                                    authored_fill(i, p)
+                                })
+                            };
+                            restaged = restaged && one;
+                        }
+                        if !restaged {
+                            print("[vmm_smoke] w17r restage failed\n");
+...
+    if w11_present && w22_img_len != 0 {
+        print("[vmm_smoke] w22 b2 in=");
+        print_u64(w14_cen.req_in - w22_b1_in);
+        print(" rsec=");
+        print_u64(w14_cen.sec_r - w22_b1_rsec);
+        print(" dsc=");
+        print_u64(w14_cen.dsc - w22_b1_dsc);
+        print(" chains=");
+        print_u64(w14_cen.chains - w22_b1_chains);
+        print("\n");
+        let mut delta_secs = 0u64;
+        let mut wb_lines = 0u64;
+        let hex = b"0123456789abcdef";
+        for sec in 0..(w22_img_len / 512) {
+            let same = unsafe {
+                let live = core::slice::from_raw_parts(
+                    (W11_DISK_VA + sec * 512) as *const u8,
+                    512,
+                );
+                let pri = core::slice::from_raw_parts(
+                    (w22_img_ref_va + sec * 512) as *const u8,
+                    512,
+                );
+                live == pri
+            };
+            if !same {
+                delta_secs += 1;
+                if wb_lines < 16 {
+                    print("[vmm_smoke] w22 img wb sec=");
+                    print_hex(sec);
+                    print(" ");
+                    let mut buf = [0u8; 1024];
+                    for i in 0..512usize {
+                        let v = unsafe {
+                            *((W11_DISK_VA + sec * 512 + i as u64)
+                                as *const u8)
+                        };
+                        buf[i * 2] = hex[(v >> 4) as usize];
+                        buf[i * 2 + 1] = hex[(v & 15) as usize];
+                    }
+
+## tools/linux-guest/src/w22-blk-init.c -- the persist-verify branch
+2: * w22-blk-init -- the w22-blk-persist lane's guest init. Runs as /init
+5: * bound: persistence across a REAL reset, not just within the boot.
+21: *      - att==0 (first boot): pwrite the 4 KiB pattern "W22PRST" +
+22: *        position bytes to the window, pwrite the attempt sector
+23: *        (tag + gen=1), fsync (a REQ_FLUSH on the wire), read-back
+24: *        + memcmp, /sys stat, then sync + ioperm + outb(0x06,
+31: *        the pattern (persist=1) or does not (persist=0) -- the
+33: *        imgdelta reports whether the live disk diverged from the
+60:#define VERIDIAN_RCR_PORT 0xCF9
+61:#define VERIDIAN_RCR_FULL_RST 0x06
+74:        outb((unsigned char)*p, 0x3f8);
+103:#define PROBE_SEC 16          /* well inside the 2048-sector image */
+104:#define PROBE_LEN 4096        /* 8 sectors -- a multi-sector data buffer */
+105:#define ATTEMPT_SEC 24        /* the cross-boot ledger sector */
+106:#define PATTERN_TAG "W22PRST" /* 7 bytes + position tail */
+107:#define ATTEMPT_TAG "W22GEN"  /* attempt sector: tag + u32 gen */
+110:static unsigned char wbuf[PROBE_LEN] __attribute__((aligned(4096)));
+111:static unsigned char rbuf[PROBE_LEN] __attribute__((aligned(4096)));
+278:            rc = pread(f, rbuf, PROBE_LEN, (off_t)PROBE_SEC * 512);
+293:    /* O_DIRECT open: every pread/pwrite is a real virtqueue
+328:    memcpy(wbuf, PATTERN_TAG, 7);
+329:    for (int i = 7; i < PROBE_LEN; i++)
+335:    rc = pread(fd, abuf, 512, (off_t)ATTEMPT_SEC * 512);
+337:    if (rc == 512 && memcmp(abuf, ATTEMPT_TAG, 6) == 0) {
+344:             ATTEMPT_SEC, rc, rc > 0 ? hex : "-", att);
+348:     * a persisted boot 2. */
+350:    rc = pread(fd, rbuf, PROBE_LEN, (off_t)PROBE_SEC * 512);
+355:             PROBE_SEC, PROBE_LEN, rc, rc > 0 ? hex : "-");
+361:        rc = pwrite(fd, wbuf, PROBE_LEN, (off_t)PROBE_SEC * 512);
+365:                 PROBE_SEC, PROBE_LEN, rc, rc < 0 ? errno : 0);
+367:        if (rc != PROBE_LEN) {
+373:        memcpy(abuf, ATTEMPT_TAG, 6);
+378:        rc = pwrite(fd, abuf, 512, (off_t)ATTEMPT_SEC * 512);
+382:                 ATTEMPT_SEC, rc, rc < 0 ? errno : 0);
+385:        /* fsync -> the block layer's flush bio is a REQ_FLUSH on
+387:        rc = fsync(fd);
+389:                 "veridian-ldd guest: w22 blkinit fsync rc=%zd "
+395:        rc = pread(fd, rbuf, PROBE_LEN, (off_t)PROBE_SEC * 512);
+400:                 PROBE_SEC, PROBE_LEN, rc, rc > 0 ? hex : "-");
+403:            int eq = (rc == PROBE_LEN)
+404:                     && memcmp(rbuf, wbuf, PROBE_LEN) == 0;
+417:         * deterministic: one outb, no device shutdown, no
+427:        mark("veridian-ldd guest: w22 blkinit boot=1 "
+431:            int pr = ioperm(VERIDIAN_RCR_PORT, 1, 1);
+439:                outb(VERIDIAN_RCR_FULL_RST, VERIDIAN_RCR_PORT);
+441:                     "cf9 outb returned (door denied)\n");
+452:        int persist = (rc == PROBE_LEN)
+453:                      && memcmp(rbuf, wbuf, PROBE_LEN) == 0;
+455:                 "veridian-ldd guest: w22 blkinit boot=2 "
+456:                 "persist=%d\n", persist);
+
+## tools/linux-guest/pack-blkpersist-initramfs.sh -- deterministic image
+4:# member: /disk.img, the lane's authored disk image. The VMM stages the
+10:# disk.img is generated deterministically: 1 MiB of zeros with a
+11:# 0x55AA MBR signature and the VERIDIAN-W22-BLKIMG tag in sector 1 --
+28:gcc -static -O2 -o "$work/init" "$root/tools/linux-guest/src/w22-blk-init.c"
+33:# authored /disk.img the VMM scans for (and the guest diffs against).
+41:img_path = os.path.join(work_dir, "disk.img")
+48:img = bytearray(1024 * 1024)
+49:img[510] = 0x55
+51:img[512:512 + len(b"VERIDIAN-W22-BLKIMG")] = b"VERIDIAN-W22-BLKIMG"
+81:           0, 0, 0, 0, "disk.img", img_data)
+96:sha256sum "$work/init" "$work/disk.img" "$output"
+
+## init/src/loader.rs -- vmm_smoke stage_span band (union 126)
+        stage_span: SlotSpan {
+            base: 3888,
+            limit: 4014, // Re-aim (w24-virtio-rng + w21-cf9-reset union): union demand 126 summed over merge-base (base 122 + w21-cf9 +4); inside fence 4014..4096
+        },
+
+## pattern byte re-derivation (python, off the wb dumps)
+wbuf[i] = 'W22PRST' for i<7 else 0x40+(i&0x3f); abuf = 'W22GEN'+u32le(1)+zeros
+sectors 0x10..0x17 == wbuf[0..4096] slices: VERIFIED (all 8 byte-exact)
+sector 0x18 == W22GEN + u32(1) + zeros: VERIFIED byte-exact
+first8(57323247454e0100) = 'W22GEN' + 01 00 = gen counter 1 (LE)
+first8(5732325052535447) = 'W22PRST' + 0x47 = tag + pattern head
+
+## guest-side corroboration the doc never cited
+/sys/block/vda/stat boot-1: reads=4 rsec=25 writes=3 wsec=9 flush=1
+   == host census w22 b1 in=4 rsec=25 wsec=9 flush=1 (out=2 REQ_OUTs vs
+   guest's 3 write completions -- bio-vs-virtqueue-request granularity;
+   sector totals agree 9=9)
+/sys/block/vda/stat boot-2: reads=3 rsec=17 writes=0
+   == host census w22 b2 in=3 rsec=17 -- field-exact, independently
+   counted guest-side at the block layer

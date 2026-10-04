@@ -1,0 +1,25 @@
+# Paired base-vs-HEAD FAILED-name diff for rev-w24-blk-persist-verify.
+# Same invocation both sides (cd /tmp, RUST_MIN_STACK=16777216,
+# R01A_HOST_REPO_ROOT=<worktree>, cargo test --manifest-path
+# <worktree>/kernel/tests/r01a-host/Cargo.toml --lib).
+# BASE: detached worktree ~/repos/veridian-os-base-162de50d6 at
+#       merge tip 162de50d6 -> FAILED. 9356 passed; 570 failed;
+#       19 ignored.
+# HEAD: rev/w24-blk-persist-verify committed tip -> FAILED.
+#       9366 passed; 571 failed; 19 ignored.
+# Sorted FAILED-name lists diffed with comm -13 / comm -23
+# (never totals alone -- flips can mask).
+#
+# comm -13 (new-in-head): 1
+test r_rev_w24_blk_persist_verify::tests::defect_n_w24bpv_rev1_imgdelta_nine_sector_scope ... FAILED
+#   ^ defect_* red BY DESIGN: asserts the FIXED state of the
+#     F-W24BPV-REV-1 doc surface (imgdelta bullet scoped to the
+#     window's eight sectors); stays red until a corr lane heals
+#     docs/tracku/W24_BLK_PERSIST_VERIFY.md. Classified, not
+#     chased.
+#
+# comm -23 (fixed-by-head): 0
+#
+# Zero regressions, zero flips in the full name-level diff.
+# All 10 green rev pins pass; the 570 standing BASE reds are
+# identical at HEAD.

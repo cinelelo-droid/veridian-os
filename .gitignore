@@ -586,3 +586,7 @@ kernel/logs/w13-virtio-rng/**/target/
 # the w22 blk-persist scenario: boot-1 write -> cf9 commit -> boot-2
 # guest-side read-back of the persisted sector).
 !kernel/logs/w24-blk-persist-verify/**/*.log
+
+# rev-w24-blk-persist-verify lane evidence dir (the hostile review's
+# re-derivation slices: needle evidence + source audit + suite diff).
+!kernel/logs/rev-w24-blk-persist-verify/**/*.log
