@@ -88,7 +88,8 @@ irq_edges=1 -- the guest drained via non-IRQ paths). Ring at the bound:
 `ai=1 last=1 used=1 um=1` (only the boot req#0; dd's bio never posted).
 
 ============================================================================
-LANE ADDITIONS (vmm_smoke only; zero kernel/src/shared/init/tools bytes)
+LANE ADDITIONS (vmm_smoke + init/src/loader.rs stage_span re-aim; zero
+kernel/src/shared/tools bytes)
 ============================================================================
 
   vmm_smoke/src/linux_leg.rs
@@ -106,6 +107,26 @@ LANE ADDITIONS (vmm_smoke only; zero kernel/src/shared/init/tools bytes)
   init/src/loader.rs
     * stage_span `limit` 4014 -> 4017 (PT_LOAD demand + stack + DDENV
       headroom; census bookkeeping).
+    * staging demand provenance (F-W24IP-REV-3 record): re-measured on
+      the built feat-tip ELF -- 112 PT_LOAD pages + 16 domain-stack
+      pages + 1 DDENV page = staging demand 129 == capacity of
+      `limit: 4017`, band 3888..4017 inside fence headroom 4017..4096;
+      on the triple union (third-reset's +1 PT_LOAD page) demand 130 ==
+      capacity of `limit: 4018`, band 3888..4018 inside 4018..4096.
+      The merged tip's loader denial line `[loader] staging demand 129
+      exceeds declared span 3888..4017; denied` was observed on the
+      pre-re-aim union run; the run itself was not committed -- this
+      record is the committed provenance (ELF page-span re-measure:
+      PT_LOAD vaddr+memsz page-span sum + `domain_stack_pages` 16 +
+      DDENV 1).
+    * corr-w24-init-progress re-measure on this tree (union tip
+      8d8fa8db1 + this lane, runner rustflags `-Tagent.ld --entry=_start
+      -z max-page-size=4096 -C relocation-model=static -C
+      code-model=small --static --no-dynamic-linker`, release,
+      `--features w22-virtio-console`): 3 PT_LOAD segments, 113
+      PT_LOAD pages -> staging demand 130 == capacity of `limit:
+      4018`. EXACT -- the review's union-side number reproduced on
+      the committed tree.
   .gitignore
     * `!kernel/logs/w24-init-progress/**/*.log` negation.
 
