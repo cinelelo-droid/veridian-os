@@ -1,0 +1,22 @@
+rev-w25-acpi-poweroff -- recorded gate invocations + outputs.
+
+=== pairing ===
+BASE: detached worktree at 16dd14b4f (the wave1/integration
+tip the rev lane branched from -- includes the w25-acpi-poweroff
+merge fe7cd1483).
+HEAD: rev/w25-acpi-poweroff lane tip (all deliverables
+committed).
+
+=== pin suite (host pin crate, both legs) ===
+cd /tmp && RUST_MIN_STACK=16777216 \
+  R01A_HOST_REPO_ROOT=<wt> \
+  cargo test --manifest-path <wt>/kernel/tests/r01a-host/ \
+  Cargo.toml --lib
+
+<pending paired run -- verbatim tails appended post-commit>
+
+=== abi-freeze ===
+bash tools/check-abi-freeze.sh
+<pre-existing lost-marker drift ee1cbf3a at 16dd14b4f --
+identical base-vs-head; integrator-owned, classified not
+chased>
