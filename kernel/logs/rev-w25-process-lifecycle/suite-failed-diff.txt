@@ -11,7 +11,7 @@ Invocation (both legs):
 
 Result lines:
   BASE: test result: FAILED. 9667 passed; 622 failed; 19 ignored; 0 measured; 0 filtered out; finished in 40.55s
-  HEAD: test result: FAILED. 9679 passed; 629 failed; 19 ignored; 0 measured; 0 filtered out; finished in <final-run>s
+  HEAD: test result: FAILED. 9679 passed; 629 failed; 19 ignored; 0 measured; 0 filtered out; finished in 46.24s
 
 FAILED-name set diff (base 622 names -> head 629 names):
 the ONLY additions are this lane's seven defect_* pins,
@@ -32,4 +32,4 @@ no base failure went green.
 623c630
 < result: FAILED. 9667 passed; 622 failed; 19 ignored; 0 measured; 0 filtered out; finished in 40.55s
 ---
-> result: FAILED. 9679 passed; 629 failed; 19 ignored; 0 measured; 0 filtered out; finished in <final-run>s
+> result: FAILED. 9679 passed; 629 failed; 19 ignored; 0 measured; 0 filtered out; finished in 46.24s

@@ -99,7 +99,7 @@ GATES (verbatim tails)
         test result: FAILED. 9667 passed; 622 failed; 19 ignored; 0 measured; 0 filtered out; finished in 40.55s
       head rev/w25-process-lifecycle (all deliverables
       committed):
-        test result: FAILED. 9679 passed; 629 failed; 19 ignored; 0 measured; 0 filtered out
+        test result: FAILED. 9679 passed; 629 failed; 19 ignored; 0 measured; 0 filtered out; finished in 46.24s
       comm -23 (healed): none
       comm -13 (new reds): 7, ALL classified --
         CLASS A (expected-red by design, assert FIXED state):
@@ -114,7 +114,10 @@ GATES (verbatim tails)
       suite-failed-diff.txt -- green at the committed tip; the
       final module re-run below confirms.)
 
-  * `bash tools/check-abi-freeze.sh` -- recorded below
+  * `bash tools/check-abi-freeze.sh` -- FAIL at base AND head
+    on the one pre-existing lost marker (`ee1cbf3a`): identical
+    drift diff at both legs -- this lane adds zero new surface
+    drift; integrator-owned, classified not chased
   * `cargo check --lib` -- pin crate compiles (warnings are
     pre-existing fleet-wide)
   * US-ASCII on authored files -- clean
