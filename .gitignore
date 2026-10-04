@@ -688,3 +688,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # suite-diff).
 !kernel/logs/rev-w25-blk-write-path/**/*.log
 !kernel/logs/rev-w25-blk-write-path/**/*.txt
+# corr-w24-post-exec-io lane evidence dir (the paired base/head
+# FAILED-name lists + suite logs -- the verbatim gate logs
+# proving exactly the six defect pins flipped green).
+!kernel/logs/corr-w24-post-exec-io/**/*.log
+!kernel/logs/corr-w24-post-exec-io/**/*.txt

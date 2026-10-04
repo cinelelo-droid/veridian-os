@@ -313,3 +313,43 @@ corrective lane lands:
 Evidence slices + source audit + the paired suite FAILED diff:
 `kernel/logs/rev-w24-post-exec-io/`. Sidecar:
 `kernel/logs/solo-integration/rev-w24-post-exec-io.cmd.txt`.
+
+## Corrective addendum (corr-w24-post-exec-io)
+
+All six findings are addressed on `corr/w24-post-exec-io`
+(branched off the `wave1/integration` tip carrying this
+review's merge, `46efd095a`). Finding text above is unchanged;
+the table names where each correction landed. Every finding is
+committed-evidence narration class, so every closure is a
+doc-naming correction on `docs/tracku/W24_POST_EXEC_IO.md` or
+the lane's TRACK-U row -- zero `kernel/src`/`shared`/`init`/
+`libveridian`/`tools`/`vmm_smoke` bytes, and the frozen review
+pin file carries zero bytes in the lane delta. No corrective
+carrier re-run is owed: every byte the findings cite is already
+on the two committed carriers (the probe log's 42-exit storm
+window + zero cf9-exec hits; the release log's 29+3 repost
+split, single `w21 conprobe done`, gen-2 `w11 svc err` at
+:344751, and gen-1-only `present:` block), so the committed
+carriers stay the runtime evidence under the frozen pins and
+each correction's obligation is re-derived host-side by
+`r_corr_w24_post_exec_io.rs` (window censuses re-parsed off the
+frozen logs, the corrected sentences re-read doc-side).
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W24PEI-REV-1 | CLOSED | `docs/tracku/W24_POST_EXEC_IO.md` leg (b) step 2 now reads "42 counted exits" and names "41 at advancing userspace rips plus one at kernel rip `0xffffffff822ac270`, a CPL0 #PF `err=0x2`"; the TRACK-U row now reads "42 `reason=0x0` exception exits followed the `vec=0x25` commit (41 at advancing userspace rips + one CPL0 #PF at kernel rip `0xffffffff822ac270`)". "exactly 41" is gone from both surfaces. Re-derived in `corr_rev1_storm_42_and_kernel_rip_named` (the commit-to-hlt window re-parsed off the probe carrier: 42 `reason=0x0`, 41 non-`0xffffffff` rips, one `0xffffffff822ac270`). |
+| F-W24PEI-REV-2 | CLOSED | The lane doc's close now reads "32 `w24 reirq` prints total ... 29 inside the canonical bound's own park (after `w21 conprobe done`) and 3 in an early pre-conprobe park" and the verbatim-evidence bullet now reads con "`v=0x21` x1 + `v=0x22` x7"; the TRACK-U row now reads "32 `w24 reirq` prints fired (29 inside the canonical bound's own park + 3 in an early pre-conprobe park; con reposted `v=0x21` x1 + `v=0x22` x7)". Re-derived in `corr_rev2_reirq_split_and_con_vectors_named` (the per-transport vector census + the conprobe-anchored 3/29 park split re-parsed off the release carrier). |
+| F-W24PEI-REV-3 | CLOSED | The lane doc's probe note now reads "On the BROKEN probe/canonical runs the `cf9rst` exec line never arrived at all -- the committed probe carrier carries zero `cf9rst`/`w21ctf9`/`can't access` hits; the dead-park froze the shell pipeline before the script's door exec was ever emitted, so dd ran to the bound because the strand starved it" and scopes the byte-garbled remnant to the release carrier (:344689). Re-derived in `corr_rev3_probe_exec_never_arrived_named` (zero cf9-exec needles on the probe carrier; the single release-carrier remnant re-asserted). |
+| F-W24PEI-REV-4 | CLOSED | The TRACK-U row now reads "`w21 conprobe done` x1 (gen-1; gen-2 froze mid-dump)". Re-derived in `corr_rev4_conprobe_done_x1_named` (exactly one print on the release carrier, preceding `SYS_VM_RESET gen=1`). |
+| F-W24PEI-REV-5 | CLOSED | The lane doc's regression bullet now names the errored gen-2 queue submission: "`w11 svc err` at :344751, the first svc attempt after the gen-1 reset commit". Re-derived in `corr_rev5_gen2_svc_err_named` (the single `w11 svc err` post-reset, verified as the first post-reset `w11 svc` line). |
+| F-W24PEI-REV-6 | CLOSED | The lane doc's regression legs now scope the `present:` lines to gen-1 ("all five at :12594-12598; none printed on gen-2") and name gen-2's intactness activity-evidenced (`w14 irq inject` on both gens, per-gen feeds re-armed, `w19 rngprobe end` re-ran, `w11 svc` traffic). Re-derived in `corr_rev6_present_lines_scoped_gen1` (all five `present: pci` lines verified pre-reset). |
+
+Defect pins: `defect_m_w24pei_rev1_exit_count_off_by_one`,
+`defect_m_w24pei_rev2_reirq_window_and_con_vector`,
+`defect_m_w24pei_rev3_probe_run_garble_never_arrived`,
+`defect_m_w24pei_rev4_conprobe_done_x1`,
+`defect_n_w24pei_rev5_gen2_svc_err_unnamed`, and
+`defect_n_w24pei_rev6_present_lines_gen1_only` assert the
+corrected states and flip green on this branch with zero edits
+to this file's findings and zero edits to
+`kernel/tests/r01a-host/src/r_rev_w24_post_exec_io.rs`.
