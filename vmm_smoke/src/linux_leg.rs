@@ -45,13 +45,13 @@ use crate::virtio::pci::{InjectDecision, VirtioPciDevice, VirtioPciError, MSIX_V
 use crate::virtio::rng::{self, RngBackend};
 use crate::virtio::queue::ValidatedDesc;
 use crate::{print, print_hex, print_u64};
+use core::sync::atomic::{AtomicU64, Ordering};
 use libveridian::syscalls::{
     cnode_move, cnode_revoke, frame_unmap, gmem_map, gmem_map_range, gmem_unmap, retype,
     sched_now_us, tcb_configure, tcb_create, tcb_start, thread_arg0, vcpu_kick,
     vcpu_reg_read, vcpu_reg_write, vcpu_run, vcpu_sreg_read, vcpu_sreg_write,
     vm_inject_interrupt, vm_reset, vspace_map_frame, yield_now,
 };
-use core::sync::atomic::{AtomicU64, Ordering};
 use libveridian::{
     types::RecvOutput, CAP_TYPE_CNODE, CAP_TYPE_FRAME, FRAME_MAP_WRITE, GMAP_PERM_EXEC,
     GMAP_PERM_READ,
