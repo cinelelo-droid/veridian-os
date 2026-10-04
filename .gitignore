@@ -819,3 +819,7 @@ kernel/logs/w13-virtio-rng/**/target/
 # canonical e2e proof -- the six signal stages verbatim).
 !kernel/logs/w25-signal-delivery/**/*.log
 !kernel/logs/w25-signal-delivery/**/*.txt
+# corr-w25-tcp-listen lane evidence dir (the paired
+# base/head gate logs + sorted FAILED lists are evidence).
+!kernel/logs/corr-w25-tcp-listen/**/*.log
+!kernel/logs/corr-w25-tcp-listen/**/*.txt

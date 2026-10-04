@@ -11739,6 +11739,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_blk_write_path", /* Re-aim (corr-w25-blk-write-path): corr pin mod admitted sorted */
         "r_corr_w25_exit_freeze", /* Re-aim (corr-w25-exit-freeze): corr pin mod admitted sorted */
         "r_corr_w25_rtc_wallclock", /* Re-aim (corr-w25-rtc-wallclock): corr pin mod admitted sorted */
+        "r_corr_w25_tcp_listen", /* Re-aim (corr-w25-tcp-listen): corr pin mod admitted sorted */
         "r_corr_w25_vcpu_inject", /* Re-aim (corr-w25-vcpu-inject): corr pin mod admitted sorted */
         "r_d3_audit1",
         "r_d3_corr",
@@ -12760,6 +12761,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-blk-write-path |", /* Re-aim (corr-w25-blk-write-path): corr ledger row admitted sorted */
         "| corr-w25-exit-freeze |", /* Re-aim (corr-w25-exit-freeze): corr ledger row admitted sorted */
         "| corr-w25-rtc-wallclock |", /* Re-aim (corr-w25-rtc-wallclock): corr ledger row admitted sorted */
+        "| corr-w25-tcp-listen |", /* Re-aim (corr-w25-tcp-listen): corr ledger row admitted sorted */
         "| corr-w25-vcpu-inject |", /* Re-aim (corr-w25-vcpu-inject): corr ledger row admitted sorted */
         "| deep-interrupt-audit |", /* Re-aim (deep-interrupt-audit): audit row admitted sorted */
         "| door-3 |",    /* Re-aim (door-3): this lane's ledger row admitted sorted */
@@ -22016,3 +22018,25 @@ pub mod r_rev_w25_tcp_listen;
 // successor_admits hatch. /* Re-aim (w25-signal-delivery):
 // this lane's END decl */
 pub mod r_w25_signal_delivery;
+
+// LANE corr-w25-tcp-listen -- the corrective leg closing the
+// five findings of rev-w25-tcp-listen (SOUND -- 0c/0M/1m/4n):
+// the synack marker's port field named `sport=` (the SYN|ACK's
+// own source port 8025; the observed dport is the wire's
+// ephemeral 8425), the lane doc + TRACK-U census claims
+// verbatim 18-field (ldp=0 restored, `=` not `>=`), the
+// persona's req verdict byte-exact over the full 39-byte
+// literal (was a 10-byte prefix), the TRACK-U impl row's
+// request byte count corrected 37 -> 39, and the
+// data-riding-FIN arm's `w25tl fin seq=` operand edge-aware
+// (seq+plen, not segment-start seq). Zero edits to the
+// review pin file / review doc findings (append-only
+// corrective addendum); vmm_smoke delta = linux_leg.rs
+// print labels only, tools delta = the w25tl persona block
+// only; zero kernel/src/shared/init/libveridian bytes. Doc
+// docs/tracku/CORR_W25_TCP_LISTEN.md; sidecar
+// kernel/logs/solo-integration/corr-w25-tcp-listen.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w25-tcp-listen):
+// this lane's END decl */
+pub mod r_corr_w25_tcp_listen;

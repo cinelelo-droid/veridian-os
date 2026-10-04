@@ -7786,7 +7786,12 @@ impl W12Wire {
                                 print_hex(u64::from(seq));
                                 print(" ack=");
                                 print_hex(u64::from(ackn));
-                                print(" dport=");
+                                // sport -- the SYN|ACK's own
+                                // source port (the bound
+                                // listener); the observed
+                                // segment's dport is the
+                                // wire's ephemeral.
+                                print(" sport=");
                                 print_u64(u64::from(self.lst_lport));
                                 print("\n");
                             }
@@ -7925,8 +7930,17 @@ impl W12Wire {
                                             // one FIN|ACK.
                                             self.lst_fin += 1;
                                             if self.lst_fin <= 4 {
+                                                // The FIN's own
+                                                // sequence edge --
+                                                // it rides AFTER
+                                                // this segment's
+                                                // plen data bytes
+                                                // (seq is the
+                                                // segment start).
                                                 print("[vmm_smoke] w25tl fin seq=");
-                                                print_hex(u64::from(seq));
+                                                print_hex(u64::from(
+                                                    seq.wrapping_add(plen as u32),
+                                                ));
                                                 print("\n");
                                             }
                                             let mut p = [0u8; 256];
