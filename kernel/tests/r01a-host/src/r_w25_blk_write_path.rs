@@ -1,12 +1,16 @@
-//! Lane `w25-blk-write-path`: host pins for the guest's own
-//! virtio-blk WRITE datapath proven end to end for the first
-//! time. Evidence carried verbatim in
+//! Lane `w25-blk-write-path`: host pins for the FIRST guest
+//! virtio-blk WRITE into the image-backed store, proven end to
+//! end. Evidence carried verbatim in
 //! `kernel/logs/w25-blk-write-path/carrier-release.host-smp1-m768.log`.
 //!
 //! Prior legs proved the read datapath (w14/w22 read 4 KiB +
-//! persisted sectors) and model-side writes only -- the guest
-//! itself never pushed a byte through its block layer. This
-//! lane's persona opens `/dev/vda` `O_RDWR|O_DIRECT`, pwrite()s
+//! persisted sectors), and the w21-blk-write lane already
+//! proved the guest's own REQ_OUT write datapath e2e (pwrite
+//! `W21BLKWR` -> `w11 svc type=1` -> fsync REQ_FLUSH ->
+//! read-back `match=1`); this lane adds what w21 never covered
+//! -- a write landing in the image-backed frames with host-side
+//! writeback proof (`wb`/`pat`). This lane's
+//! persona opens `/dev/vda` `O_RDWR|O_DIRECT`, pwrite()s
 //! the 4 KiB `W25WRIT` fill at sectors 64..71, fsync()s (a real
 //! REQ_FLUSH on the wire), re-reads through a shifted window
 //! (sectors 60..75, so a same-offset echo cannot pass), and

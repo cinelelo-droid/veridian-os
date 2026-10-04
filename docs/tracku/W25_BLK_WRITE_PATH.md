@@ -1,10 +1,13 @@
 # W25 blk-write-path -- the guest's own virtio-blk WRITE datapath, e2e
 
-Lane `w25-blk-write-path` proves the guest's WRITE datapath on
-virtio-blk end to end for the first time. Prior legs proved the
-read datapath (w14/w22 legs read 4 KiB windows + w24's boot-2
-persist-verify read sectors) and model-side writes only -- the
-guest itself never pushed a byte through its block layer. The
+Lane `w25-blk-write-path` proves the FIRST guest write into the
+image-backed store on virtio-blk end to end. Prior legs proved
+the read datapath (w14/w22 legs read 4 KiB windows + w24's
+boot-2 persist-verify read sectors), and the w21-blk-write lane
+already proved the guest's own REQ_OUT write datapath e2e
+(pwrite `W21BLKWR` -> `w11 svc type=1` -> fsync REQ_FLUSH ->
+read-back `match=1`); what w21 never covered is a write landing
+in the image-backed frames with host-side writeback proof. The
 disk image is the 1 MiB initramfs-carried backing whose dirty
 sectors flush host-side via the writeback tool (w22 machinery).
 

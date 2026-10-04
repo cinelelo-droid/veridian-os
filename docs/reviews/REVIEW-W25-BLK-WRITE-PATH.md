@@ -314,3 +314,44 @@ indirect-shell anatomy (`c.descs` counts the shell -- flush
 `descs=3`, INDIRECT negotiated bit 28, `dsc=23` summed live);
 census field-vs-print-site equality; records; impl + rev
 scope; rev bookkeeping. Plus the 5 `defect_*` pins above.
+
+## Corrective addendum (corr-w25-blk-write-path)
+
+All five findings are addressed on `corr/w25-blk-write-path`
+(branched off the `wave1/integration` tip carrying this
+review's merge, `46efd095a`). Finding text above is unchanged;
+the rows name where each correction landed. All five are
+record/citation corrections on the impl lane's own surfaces --
+the lane doc `docs/tracku/W25_BLK_WRITE_PATH.md`, the impl pin
+docstring `kernel/tests/r01a-host/src/r_w25_blk_write_path.rs`,
+the TRACK-U impl row, the lib.rs END-decl comment, and the
+impl sidecar `kernel/logs/solo-integration/w25-blk-write-path.cmd.txt`;
+the mechanism was never in doubt. Zero `kernel/src`/`shared`/
+`init`/`libveridian`/`tools`/`vmm_smoke` bytes; the frozen
+review pin file carries zero bytes in the lane delta. No
+corrective carrier re-run is owed: the evidence these
+findings miscited is already on the committed carrier (and
+the refuting w21 record on its own committed carrier), so
+those carriers stay the runtime evidence under the frozen
+pins, and each fix's obligation is re-derived host-side by
+`r_corr_w25_blk_write_path.rs` (the w21 record re-parsed off
+its doc + carrier, this lane's carrier bytes/descs/line cites
+re-asserted, the shell-strip rule re-read off blk.rs, then
+the corrected surfaces re-read).
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W25BWP-REV-1 | CLOSED | All five carrying surfaces now name the prior `w21-blk-write` proof and claim only the true novelty -- the FIRST write into the image-backed store with host-side writeback proof (`wb`/`pat`) and a shifted-window re-read: `docs/tracku/W25_BLK_WRITE_PATH.md` (header names w21's guest REQ_OUT e2e proof), `kernel/tests/r01a-host/src/r_w25_blk_write_path.rs` (docstring names w21), the TRACK-U `| w25-blk-write-path |` row (names w21 + drops the first-time premise), the lib.rs `pub mod r_w25_blk_write_path;` END-decl comment (names w21), and `kernel/logs/solo-integration/w25-blk-write-path.cmd.txt` (LANE line names w21). Every first-time/never atom is gone from all five surfaces. Re-derived in `corr_rev1_novelty_premise_corrected` (w21 doc + carrier re-parsed for the guest REQ_OUT -> REQ_FLUSH -> `match=1` chain, then each surface re-read atom-free AND naming w21). |
+| F-W25BWP-REV-2 | CLOSED | `kernel/logs/solo-integration/w25-blk-write-path.cmd.txt` now carries the committed bytes `5732355752495447` (`W25WRIT` + fill byte `0x40+(7&0x3f)` = 0x47); the `...5454` misquote is gone. Re-derived in `corr_rev2_wb_head_quote_fixed` (the committed dump re-read at `w22 img wb sec=0x40`, the head arithmetic reproduced live as `hex("W25WRIT") + 0x47`, then the sidecar re-read). |
+| F-W25BWP-REV-3 | CLOSED | The sidecar now enumerates the write chain `shell+hdr+data+status` -- the indirect shell + header + ONE 4 KiB data desc + status; the two-data-desc enumeration is gone. Re-derived in `corr_rev3_descs_enumeration_fixed` (flush `descs=3` proves `c.descs` counts the shell; `facc=0x130000200` re-read; `request_descs`' shell-strip re-read off blk.rs; then the sidecar re-read). |
+| F-W25BWP-REV-4 | CLOSED | The TRACK-U `| w25-blk-write-path |` row now records "8 tests", equal to the impl pin's compiled `#[test]` count. Re-derived in `corr_rev4_tracker_test_count_fixed` (the `#[test]` count recomputed live at 8, the row re-read for "8 tests" and against the stale "7 tests"). |
+| F-W25BWP-REV-5 | CLOSED | The sidecar now cites `w16intx done` at `(:132138)`; the miscite `:132136` is gone. Re-derived in `corr_rev5_w16intx_cite_fixed` (carrier :132136 re-read as `w16 done: pf_exits=42`, :132138 as `w16intx done:`, then the sidecar re-read). |
+
+Defect pins: `defect_m_w25bwp_rev1_first_time_falsified`,
+`defect_n_w25bwp_rev2_wb_head_misquote`,
+`defect_n_w25bwp_rev3_descs_enumeration`,
+`defect_n_w25bwp_rev4_tracker_test_count`, and
+`defect_n_w25bwp_rev5_w16intx_miscite` assert the corrected
+states and flip green on this branch with zero edits to
+this file's findings and zero edits to
+`kernel/tests/r01a-host/src/r_rev_w25_blk_write_path.rs`.

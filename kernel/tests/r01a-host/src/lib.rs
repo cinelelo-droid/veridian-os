@@ -11732,6 +11732,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w24_post_exec_io", /* Re-aim (corr-w24-post-exec-io): corr pin mod admitted sorted */
         "r_corr_w24_third_reset_bound", /* Re-aim (corr-w24-third-reset-bound): corr pin mod admitted sorted */
         "r_corr_w24_virtio_rng", /* Re-aim (corr-w24-virtio-rng): corr pin mod admitted sorted */
+        "r_corr_w25_blk_write_path", /* Re-aim (corr-w25-blk-write-path): corr pin mod admitted sorted */
         "r_d3_audit1",
         "r_d3_corr",
         "r_deep_interrupt_audit", /* Re-aim (deep-interrupt-audit): audit mod admitted sorted */
@@ -12726,6 +12727,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w24-post-exec-io |", /* Re-aim (corr-w24-post-exec-io): corr ledger row admitted sorted */
         "| corr-w24-third-reset-bound |", /* Re-aim (corr-w24-third-reset-bound): corr ledger row admitted sorted */
         "| corr-w24-virtio-rng |", /* Re-aim (corr-w24-virtio-rng): corr ledger row admitted sorted */
+        "| corr-w25-blk-write-path |", /* Re-aim (corr-w25-blk-write-path): corr ledger row admitted sorted */
         "| deep-interrupt-audit |", /* Re-aim (deep-interrupt-audit): audit row admitted sorted */
         "| door-3 |",    /* Re-aim (door-3): this lane's ledger row admitted sorted */
         "| door-3-l1 |", /* Re-aim (door-3-l1): this lane's ledger row admitted sorted */
@@ -21221,8 +21223,12 @@ pub mod r_w24_post_exec_io;
 
 // ===
 
-// LANE w25-blk-write-path -- the guest's own virtio-blk WRITE
-// datapath proven e2e for the first time: pwrite() of the 4 KiB
+// LANE w25-blk-write-path -- the guest's FIRST virtio-blk WRITE
+// into the image-backed store, proven e2e (the w21-blk-write
+// lane already proved the guest's own REQ_OUT write datapath
+// e2e; this lane's novelty is the write landing in the
+// image-backed frames with host-side writeback proof `wb`/`pat`):
+// pwrite() of the 4 KiB
 // `W25WRIT` fill at sectors 64..71 -> REQ_OUT (w11 svc type=1)
 // served by the model before pwrite returned -> fsync REQ_FLUSH
 // -> shifted-window read-back (sectors 60..75) `match=1` ->
@@ -21328,3 +21334,27 @@ pub mod r_rev_w25_blk_write_path;
 // successor_admits hatch. /* Re-aim (corr-w24-post-exec-io):
 // this lane's END decl */
 pub mod r_corr_w24_post_exec_io;
+
+// ===
+
+// LANE corr-w25-blk-write-path -- the corrective lane closing
+// the five findings of rev-w25-blk-write-path (REVISE --
+// 0c/0M/1m/4n). F-1 (m): the first-time/never-pushed novelty
+// premise falsified by the merged w21-blk-write record -- all
+// five carrying surfaces (lane doc, impl pin docstring,
+// TRACK-U impl row, this block's sibling END-decl comment,
+// impl sidecar LANE line) now name the w21 REQ_OUT e2e proof
+// and claim only the true novelty (the FIRST write into the
+// image-backed store + host-side writeback proof wb/pat).
+// F-2/F-3/F-5 (n): the impl sidecar's miscites corrected --
+// wb head 5732355752495447, chain anatomy
+// shell+hdr+data+status, w16intx cite :132138. F-4 (n): the
+// TRACK-U row records the compiled 8 tests. Zero
+// kernel/src/shared/init/libveridian/tools/vmm_smoke bytes.
+// Report docs/tracku/CORR_W25_BLK_WRITE_PATH.md; sidecar
+// kernel/logs/solo-integration/corr-w25-blk-write-path.cmd.txt;
+// gate logs kernel/logs/corr-w25-blk-write-path/.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w25-blk-write-path):
+// this lane's END decl */
+pub mod r_corr_w25_blk_write_path;
