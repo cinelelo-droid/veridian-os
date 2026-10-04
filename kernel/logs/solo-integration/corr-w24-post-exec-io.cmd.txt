@@ -1,0 +1,136 @@
+TIMESTAMP: 2026-10-04 UTC
+RUNNER:    worktree
+           /home/ubuntu/repos/veridian-os (lane checkout on
+           branch corr/w24-post-exec-io)
+           (lane branched off origin/wave1/integration tip
+           46efd095a carrying the rev-w24-post-exec-io merge
+           27a5abc7f)
+BASE:      wave1/integration @46efd095a (paired worktree
+           /tmp/veridian-base-w24pei, detached)
+BRANCH:    corr/w24-post-exec-io (lane
+           corr-w24-post-exec-io)
+COMMITS:   (see git log wave1/integration..HEAD)
+PR:        base wave1/integration, title
+           `corr-w24-post-exec-io: x6`
+VERDICT:   all six defect pins green -- via real doc-naming
+           corrections on the committed-evidence narration
+           (docs/tracku/W24_POST_EXEC_IO.md + the lane's
+           TRACK-U row): the 42-exit storm + kernel-rip #PF
+           `0xffffffff822ac270` (F-W24PEI-REV-1), the 29+3
+           reirq park split + con `v=0x21` x1 / `v=0x22` x7
+           (F-W24PEI-REV-2), the cf9 exec's non-arrival on
+           the probe run + release-only garble at :344689
+           (F-W24PEI-REV-3), `w21 conprobe done` x1 gen-1
+           (F-W24PEI-REV-4), the named gen-2 `w11 svc err`
+           at :344751 (F-W24PEI-REV-5), and the gen-1-only
+           `present:` scoping (F-W24PEI-REV-6). Zero edits
+           to the review pin file
+           (kernel/tests/r01a-host/src/
+           r_rev_w24_post_exec_io.rs) and zero edits to the
+           review doc's findings (append-only corrective
+           addendum); zero kernel/src + shared + init +
+           libveridian + tools + vmm_smoke bytes. No
+           corrective carrier re-run is owed: every byte the
+           findings cite is already on the two committed
+           carriers (kernel/logs/w24-post-exec-io/
+           carrier-probe.host-smp1-m768.log +
+           carrier-release.host-smp1-m768.log), so they stay
+           the runtime evidence under the frozen pins and
+           each correction's obligation is re-derived
+           host-side live by the corr pins (window censuses
+           re-parsed off the frozen logs, the corrected
+           sentences re-read doc-side).
+
+SCOPE:     docs/tracku/W24_POST_EXEC_IO.md (F-1: 42-exit
+           storm + kernel-rip #PF named; F-2: 29+3 reirq
+           split + con `v=0x21` x1 / `v=0x22` x7 named;
+           F-3: cf9 exec non-arrival + release-only remnant
+           scope; F-5: gen-2 `w11 svc err` :344751 named;
+           F-6: `present:` lines scoped gen-1-only +
+           gen-2 activity-evidenced) +
+           TRACK-U-NATIVE-USERLAND.md (the
+           `| w24-post-exec-io |` row's three defected
+           claims corrected in place for F-1/F-2/F-4 + +1
+           corr END row) +
+           docs/reviews/REVIEW-W24-POST-EXEC-IO.md
+           (append-only corrective addendum) +
+           kernel/tests/r01a-host/src/lib.rs (x3 admits:
+           sorted MODS before `r_corr_w24_third_reset_bound`,
+           sorted ROWS before `| corr-w24-third-reset-bound |`,
+           END decl append) + .gitignore (+2 negations
+           `!kernel/logs/corr-w24-post-exec-io/**/*.{log,txt}`).
+           Lane files: corr pin file
+           kernel/tests/r01a-host/src/
+           r_corr_w24_post_exec_io.rs,
+           docs/tracku/CORR_W24_POST_EXEC_IO.md,
+           kernel/logs/corr-w24-post-exec-io/ paired gate
+           logs, this sidecar.
+
+FINDINGS CLOSED:
+  F-W24PEI-REV-1 (m) -- "exactly 41 counted exits ...
+    advancing userspace rips" falsified on the frozen probe
+    carrier: the commit-to-hlt window carries 42 `reason=0x0`
+    exits, 41 at advancing userspace rips plus one CPL0 #PF
+    at kernel rip `0xffffffff822ac270` (`err=0x2`). The lane
+    doc's leg-(b) step 2 and the TRACK-U row now name the
+    real count and the kernel-rip site; "exactly 41" is gone
+    from both. corr_rev1 re-parses the storm window off the
+    probe carrier and asserts both surfaces.
+  F-W24PEI-REV-2 (m) -- "32 `w24 reirq` prints inside the
+    canonical bound's own exit window" + "con `v=0x22` x8"
+    falsified: 29 reposts sit inside the bound park (after
+    `w21 conprobe done` :339353) + 3 in an early
+    pre-conprobe park (:47752-47754); con reposted `v=0x21`
+    x1 + `v=0x22` x7. Doc + row name the true census.
+    corr_rev2 re-parses the per-transport vector census +
+    conprobe-anchored split off the release carrier.
+  F-W24PEI-REV-3 (m) -- "the `cf9rst` exec line arrived
+    byte-garbled" on the BROKEN runs falsified: the probe
+    carrier carries zero `cf9rst`/`w21ctf9`/`can't access`/
+    `w21rst door` hits -- the exec never arrived (the
+    dead-park starved the shell pipeline before the door
+    exec emitted); the garbled remnant is release-carrier-
+    only (:344689). corr_rev3 re-derives the zero-hit probe
+    read + the single release remnant.
+  F-W24PEI-REV-4 (m) -- TRACK-U "`w21 conprobe done` x2"
+    falsified: the release carrier prints it exactly once
+    (:339353, gen-1 -- before `SYS_VM_RESET gen=1` :344734);
+    gen-2 froze mid-dump. The row now names x1 / gen-1.
+    corr_rev4 re-derives the single pre-reset print.
+  F-W24PEI-REV-5 (n) -- "Block i/o kept retiring across the
+    reset" elided the gen-2 `w11 svc err` at :344751 -- the
+    first svc attempt after the gen-1 reset commit. The doc
+    now names the errored submission. corr_rev5 re-derives
+    the single post-reset err as the first post-reset svc.
+  F-W24PEI-REV-6 (n) -- "Device enumeration intact on both
+    gens" cited `present:` lines that exist only on gen-1
+    (all five :12594-12598; zero on gen-2). The doc scopes
+    them gen-1-only and names gen-2's intactness
+    activity-evidenced. corr_rev6 re-derives the five
+    pre-reset `present: pci` lines.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  Sibling census/TRACK-U literal drift on the +1 END row and
+  +1 lib.rs decl + MODS/ROWS admit (row counters, decl-count
+  censuses, `successor_admits`-class last-row/last-mod pins,
+  including r_ext_smp_ipi's at-END admissions); head-relative
+  self-purity pins on prior lanes reading this lane's
+  docs/tracku + TRACK-U + lib.rs edits as a production touch
+  inside their frozen scopes (the
+  `zero_unowned_production_bytes` / `bookkeeping` class).
+  Named in the paired attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm):
+  TBD -- filled post-run from kernel/logs/
+  corr-w24-post-exec-io/{base,head}-failed.txt.
+
+GATES:
+  host suite: cd /tmp && RUST_MIN_STACK=16777216
+    R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path
+    <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+  abi-freeze: bash tools/check-abi-freeze.sh
+  rustfmt +nightly-2026-09-02 --edition 2021 on
+    r_corr_w24_post_exec_io.rs
+  US-ASCII on authored + corrected files
+  (cargo check -p vmm_smoke not owed -- linux_leg.rs
+  untouched)

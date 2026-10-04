@@ -86,10 +86,11 @@ dispatch -- a consume-side starvation class, not a ring defect:
    `vm_inject_interrupt(0x25)` ok=1 at exit 60030. The kernel staged
    `staged_inject = 0x25` (slot proven free by the `ok=1`).
 2. Between the commit (exit 60025) and the hlt exit at
-   0xffffffff822b56ce the run produced exactly 41 counted exits --
+   0xffffffff822b56ce the run produced 42 counted exits --
    **every single one reason=0x0** (exception class: the
-   demand-fault storm at advancing userspace rips, each carrying
-   its own reflected 0xe commit).
+   demand-fault storm -- 41 at advancing userspace rips plus one
+   at kernel rip `0xffffffff822ac270`, a CPL0 #PF `err=0x2`; each
+   carrying its own reflected 0xe commit).
 3. Each entry's consume evaluated the staged 0x25 against the
    deliverability gate (`intst & 7 == 0 && rflags.IF`), and it lost
    its head slot early in the storm -- either a deferred-park
@@ -151,9 +152,15 @@ deliverable entry head before the entry stream dried up.
   last by design -- w24-third-reset-bound's deliberate
   `w13->w15->w20->door->w17->w14` FIFO so resets preempt the
   unbounded blk probe). On the BROKEN probe/canonical runs the
-  `cf9rst` exec line arrived byte-garbled (`can't access w21ctf9
-  cft9 prye` class), so the door missed and dd ran to the bound.
-  The dd pipeline is therefore not reachable in stock order on any
+  `cf9rst` exec line never arrived at all -- the committed probe
+  carrier carries zero `cf9rst`/`w21ctf9`/`can't access` hits;
+  the dead-park froze the shell pipeline before the script's door
+  exec was ever emitted, so dd ran to the bound because the
+  strand starved it, not because a garbled write ate the exec.
+  (The byte-garbled remnant `/bin/sh: can't access w21ctf9 cft9
+  prye` is release-carrier-only -- gen-1's exec line there, at
+  :344689.) The dd pipeline is therefore not reachable in stock
+  order on any
   generation where a door exec survives -- the PARTIAL leg of the
   verdict.
 
@@ -175,9 +182,11 @@ rotation): the first drain entry after the re-post delivers the
 stranded vector itself, and the re-post rides behind it as a
 harmless duplicate edge (the guest's own `vring_interrupt`
 no-op). On the fixed carrier the re-posts fired -- 32 `w24 reirq`
-prints (8 rounds x blk/net/rng/con) inside the canonical bound's
-own exit window -- and the re-latched vectors committed through
-the door as `w10 inject vec=0x25/0x29/0x24/0x22 ok=1` plus the
+prints total (8 rounds x blk/net/rng/con): 29 inside the
+canonical bound's own park (after `w21 conprobe done`) and 3 in
+an early pre-conprobe park -- and the re-latched vectors
+committed through the door as `w10 inject
+vec=0x25/0x29/0x24/0x22 ok=1` plus the
 LAPIC timer `vec=0xec`. (The `w15 wake` print is the wake pick's
 own verbatim but its budget caps at 16 lines/run -- evidence pins
 on the `w10 inject` commits instead, which are uncapped. For the
@@ -197,8 +206,10 @@ bound honest -- a dead guest still hits 2048 polls named.
 
 - Gen-1, same exit window as the canonical dead-park: every
   transport's `ISR_QUEUE` stood -> `w24 reirq` fired 32 times
-  (blk `v=0x25` x8, net `v=0x29` x8, rng `v=0x24` x8, con `v=0x22`
-  x8); the re-latched messages committed `w10 inject ... ok=1`.
+  (blk `v=0x25` x8, net `v=0x29` x8, rng `v=0x24` x8, con
+  `v=0x21` x1 + `v=0x22` x7) -- 29 inside the bound's own park
+  (after `w21 conprobe done`), 3 in an early pre-conprobe park;
+  the re-latched messages committed `w10 inject ... ok=1`.
 - The canonical bound never formed: zero `w15 park bound:` lines
   all run (canonical printed `2048 polls` at ~60075 exits).
 - The guest stayed alive and EXECUTED staged commands past the
@@ -215,7 +226,9 @@ bound honest -- a dead guest still hits 2048 polls named.
 - Block i/o kept retiring across the reset: `w11 svc` and
   `w14 irq inject` activity on both gens (gen-2's own boot reads
   svc'd `status=0` and consumed -- initramfs re-unpacked, conprobe
-  re-ran).
+  re-ran) -- with one errored gen-2 queue submission named:
+  `w11 svc err` at :344751, the first svc attempt after the
+  gen-1 reset commit.
 
 ## Residual bound (named, for a follow-up lane)
 
@@ -233,12 +246,15 @@ about that.
 
 ## Regression legs in the same boot
 
-Device enumeration intact on both gens: `w11 virtio-blk present:
-pci 00:02.0 id 0x1042`, `w13 virtio-rng present: pci 00:04.0 id
-0x1044`, `w22 virtio-console present: pci 00:05.0 id 0x1043`;
-`w14 irq inject` fires across both gens; per-gen feeds re-arm
-(`w24 door fed gen=1`, `w24 s17 fed gen=1`); `w19 rngprobe end`
-re-ran on gen-2. PARTIAL: the run was harvested inside the gen-2
+Device enumeration intact across the run -- the `present:`
+lines are gen-1 only (all five at :12594-12598; none printed
+on gen-2): `w11 virtio-blk present: pci 00:02.0 id 0x1042`,
+`w13 virtio-rng present: pci 00:04.0 id 0x1044`,
+`w22 virtio-console present: pci 00:05.0 id 0x1043`; gen-2's
+intactness is activity-evidenced -- `w14 irq inject` fires
+across both gens, per-gen feeds re-arm (`w24 door fed gen=1`,
+`w24 s17 fed gen=1`), `w19 rngprobe end` re-ran on gen-2, and
+`w11 svc` traffic ran on gen-2. PARTIAL: the run was harvested inside the gen-2
 residual wedge, so the end-of-run `dok=`/`fires=` census never
 printed -- those asserts were dropped from the pin rather than
 asserted blind.

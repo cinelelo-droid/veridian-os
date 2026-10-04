@@ -11729,6 +11729,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w24_hvc0_input", /* Re-aim (corr-w24-hvc0-input): corr pin mod admitted sorted */
         "r_corr_w24_init_progress", /* Re-aim (corr-w24-init-progress): corr pin mod admitted sorted */ /* heal (audit-merge-28): admit moved to sorted position -- the lane's sorted admit unioned past the later-landing corr-w24-third-reset-bound member at merge b297aeee9 (position artifact, no semantic effect) */
         "r_corr_w24_multi_conn", /* Re-aim (corr-w24-multi-conn): corr pin mod admitted sorted */
+        "r_corr_w24_post_exec_io", /* Re-aim (corr-w24-post-exec-io): corr pin mod admitted sorted */
         "r_corr_w24_third_reset_bound", /* Re-aim (corr-w24-third-reset-bound): corr pin mod admitted sorted */
         "r_corr_w24_virtio_rng", /* Re-aim (corr-w24-virtio-rng): corr pin mod admitted sorted */
         "r_d3_audit1",
@@ -12722,6 +12723,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w24-hvc0-input |", /* Re-aim (corr-w24-hvc0-input): corr ledger row admitted sorted */
         "| corr-w24-init-progress |", /* Re-aim (corr-w24-init-progress): corr ledger row admitted sorted */ /* heal (audit-merge-28): row moved to sorted position -- same union artifact as the MODS admit at merge b297aeee9 */
         "| corr-w24-multi-conn |", /* Re-aim (corr-w24-multi-conn): corr ledger row admitted sorted */
+        "| corr-w24-post-exec-io |", /* Re-aim (corr-w24-post-exec-io): corr ledger row admitted sorted */
         "| corr-w24-third-reset-bound |", /* Re-aim (corr-w24-third-reset-bound): corr ledger row admitted sorted */
         "| corr-w24-virtio-rng |", /* Re-aim (corr-w24-virtio-rng): corr ledger row admitted sorted */
         "| deep-interrupt-audit |", /* Re-aim (deep-interrupt-audit): audit row admitted sorted */
@@ -21304,3 +21306,25 @@ pub mod r_rev_w24_post_exec_io;
 // successor_admits hatch. /* Re-aim (rev-w25-blk-write-path):
 // this lane's END decl */
 pub mod r_rev_w25_blk_write_path;
+
+// ===
+
+// LANE corr-w24-post-exec-io -- the corrective leg closing all
+// six findings of rev-w24-post-exec-io (REVISE 0c/0M/4m/2n;
+// review docs/reviews/REVIEW-W24-POST-EXEC-IO.md). All six are
+// committed-evidence narration defects on frozen carrier bytes
+// -- the 42-vs-41 storm count + kernel-rip #PF, the 29+3
+// reirq park split + con v=0x21/v=0x22 mix, the cf9 exec
+// non-arrival on the probe run, the x1 conprobe print, the
+// unnamed gen-2 w11 svc err, and the gen-1-only present:
+// citations -- healed by doc-naming on
+// docs/tracku/W24_POST_EXEC_IO.md + the lane's TRACK-U row;
+// zero kernel/src/shared/init/libveridian/tools/vmm_smoke
+// bytes. defect_m_w24pei_rev1..4 + defect_n_w24pei_rev5..6 flip
+// green with zero edits to the review pin file. Corr doc
+// docs/tracku/CORR_W24_POST_EXEC_IO.md; sidecar
+// kernel/logs/solo-integration/corr-w24-post-exec-io.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w24-post-exec-io):
+// this lane's END decl */
+pub mod r_corr_w24_post_exec_io;
