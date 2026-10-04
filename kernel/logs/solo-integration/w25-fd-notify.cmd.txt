@@ -206,14 +206,62 @@ GATES (verbatim records):
     735da525b): verbatim tails + classified reds in the
     second-pass section below.
 
-SECOND PASS (post-commit clean tree):
-  head (lane, committed): verbatim tail lands in the record
-    commit.
+SECOND PASS (post-commit clean tree @ 88c2a120f):
+  head (lane, committed): HEAD verbatim tail:
+    `test result: FAILED. 9979 passed; 701 failed; 19 ignored; 0 measured; 0 filtered out; finished in 52.83s`
   base (merge-base worktree 735da525b): BASE verbatim tail:
     `test result: FAILED. 9996 passed; 676 failed; 19 ignored; 0 measured; 0 filtered out; finished in 62.41s`
   paired FAILED-set comm diff (sorted names, comm -23/-13):
-    lands in the record commit (only classified expected-red
-    names are permitted to appear).
+    3 healed (r_corr_ipc_fase0::evidence_and_bookkeeping,
+    r_corr_ipc_fase1::tracker_census,
+    r_sweep_w16_census::tests::t::census_at_sweep_truth --
+    base-red names green on this head); 25 newly-red, every
+    name a classified expected-red class (listed, not fixed):
+    - committed-delta scope pins x22 (n-AM24-5 class: these
+      measure the whole base..HEAD byte delta; this lane's
+      landing trips them by design):
+      r_corr_w24_blk_persist_verify::corr_scope_zero_production_bytes,
+      r_corr_w24_boot_gen3::corr_scope_is_records_domain,
+      r_corr_w24_dns_udp::corr_scope_zero_production_bytes,
+      r_corr_w24_http_complete::corr_scope_zero_production_bytes,
+      r_corr_w24_hvc0_input::corr_scope_zero_production_bytes,
+      r_corr_w24_post_exec_io::corr_scope_is_records_domain,
+      r_corr_w25_blk_write_path::corr_scope_zero_production_bytes,
+      r_corr_w25_exit_freeze::corr_scope_zero_production_bytes,
+      r_corr_w25_fileio_persist::corr_scope_record_surfaces_only,
+      r_corr_w25_rtc_wallclock::corr_scope_zero_production_bytes,
+      r_rev_w15_blk_mount::zero_production_bytes,
+      r_rev_w15_exception_delivery::zero_production_bytes_rederived,
+      r_rev_w15_net_bind::zero_production_bytes_rederived,
+      r_rev_w16_nohz_broadcast::zero_production_bytes,
+      r_rev_w16_unsafe_docs::bookkeeping,
+      r_rev_w20_pdptr_shadow::zero_unowned_production_bytes,
+      r_rev_w21_blk_write::zero_unowned_production_bytes,
+      r_rev_w21_cf9_reset::zero_unowned_production_bytes,
+      r_rev_w21_console_open::zero_unowned_production_bytes,
+      r_rev_w22_blk_persist::zero_unowned_production_bytes,
+      r_w24_http_complete::lane_scope_is_evidence_only,
+      r_w25_vcpu_inject::scope_zero_production_bytes
+    - stage_span literal drift x1 (the 4028/5_218 band
+      literals this lane's 4029/5_231 re-aim supersedes;
+      its lane re-aims on next fuse):
+      r_rev_w25_udp_datagram::loader_arm_and_stage_span
+    - integrator-owned audit loader-arm x2 (the 5_218 cell
+      moved to 5_231 under this lane's loader growth;
+      m-AM24-2 class):
+      r_audit_merge24::defect_am24_2_loader_arm_unreaimed,
+      r_audit_merge32::defect_m_am32_1_loader_marker_orphan
+  own pins: 8/8 green at record time (none of
+    r_w25_fd_notify::* appears in the head FAILED set). The
+    eight rev-lane review_bookkeeping names that tripped on
+    the pre-commit dirty tree (the `git diff --name-only
+    HEAD` clean-tree assertion) are absent from the
+    post-commit head set -- dirty-tree artifact confirmed.
+
+test result: FAILED. 9979 passed; 701 failed; 19 ignored; 0
+  measured; 0 filtered out; finished in 52.83s (head, verbatim)
+test result: FAILED. 9996 passed; 676 failed; 19 ignored; 0
+  measured; 0 filtered out; finished in 62.41s (base, verbatim)
 
 EXPECTED-RED (pre-existing, base==head, never re-baked):
   * abi-freeze `lost marker: ee1cbf3a` -- chronic, classified.
@@ -223,12 +271,7 @@ EXPECTED-RED (pre-existing, base==head, never re-baked):
     on next fuse):
       r_rev_w25_udp_datagram::loader_arm_and_stage_span
   * committed-delta scope pins (n-AM24-5 class: every lane's
-    landing trips the whole base..HEAD byte-delta pins) --
-    on a pre-commit dirty tree the rev-lane bookkeeping pins
-    also trip their `git diff --name-only HEAD` clean-tree
-    assertion (r_rev_*::review_bookkeeping); that class is a
-    run-artifact of the dirty tree, not a landing defect --
-    the post-commit paired diff is the honest record.
+    landing trips the whole base..HEAD byte-delta pins).
   * audit loader-arm pins pinned to the 5_218 cell trip on the
     5_231 recount (integrator-owned m-AM24-2 class):
       r_audit_merge24::defect_am24_2_loader_arm_unreaimed,
