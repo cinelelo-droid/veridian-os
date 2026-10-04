@@ -1,7 +1,7 @@
 # ext-vcpu-init -- target delivery contract
 
 Assigned base: 9c098e0c1981b9cde0919d279a9e9fc1861169a7. Final paired base:
-63ca659c1f131e62846c44f966cc7b4a1d93121b. Branch: feat/ext-vcpu-init.
+f731bb0390177a3262486c40e87f7f1208da3a50. Branch: feat/ext-vcpu-init.
 
 The approved row 94 SYS_VM_VCPU_INIT is additive to row 93. Its register map,
 authority, refusal codes, BSP policy, WaitSipi fence and SIPI-release phase are
@@ -39,13 +39,14 @@ runner-recorded raw hash and the mechanical transliteration receipt are in
 hashes.txt; the cited ext-smp lines are unchanged.
 An earlier integration also advanced the AP carrier telemetry and entry
 budget. Its union preserves the warm-INIT path and the new AP telemetry.
-The paired full suite at source HEAD 680a4cf89dd0fdd07aaccbb6f0913567e0fe2b4a
-was repeated: base 9820 passed / 658 failed / 19 ignored; head 9804 passed /
-681 failed / 19 ignored. Sorted comparison gives 24 added, one healed, and
-657 shared failures. Incoming review adds five shared defects and one head
-scope predicate; two incoming audit re-aims heal shared failures.
-Every name is classified in post-listen-rev-classification.txt below.
-Current receipts have the post-listen-rev- prefix;
+The paired full suite at source HEAD 5104452e182193546bb0307acb16dc602811b091
+was repeated: base 9826 passed / 660 failed / 19 ignored; head 9811 passed /
+682 failed / 19 ignored. Sorted comparison gives 23 added, one healed, and
+659 shared failures. Signal loader comments invalidate one audit snapshot;
+the TCP-listen review scope now rejects incoming signal production on base,
+so moves from added to shared. All eight incoming signal pins pass on head.
+Every name is classified in post-signal-classification.txt below.
+Current receipts have the post-signal- prefix;
 the preceding suite receipts remain unchanged.
 
 At the preceding pair all eight TCP bulk pins passed. Five older process/RTC
@@ -110,8 +111,8 @@ literal; VMCS is 4 pass/1 superseded END literal.
 The initial gated --amend bake passed. The current freeze guard exits 0 on
 both paired base and HEAD: upstream restored the immutable ee1cbf3a marker
 as an honest one-cell ledger row. No owned record repair or guard bypass.
-Latest receipts are post-listen-rev-freeze-base.log and
-post-listen-rev-freeze-head.log; both end with frozen surface identical to
+Latest receipts are post-signal-freeze-base.log and
+post-signal-freeze-head.log; both end with frozen surface identical to
 committed manifest. The base raw log retains a nonfatal older provenance
 diagnostic before final PASS. Historical failed receipts remain unchanged.
 
@@ -310,7 +311,7 @@ measured TCP-listen 4024. These are the only new shared names: 652 + 2 = 654.
 Added/healed sets unchanged. INIT 7/0, SMP 10/1, VMCS 4/1; all checks and
 format pass. That pair retained freeze/clippy failures; no push at that pair.
 
-Current integration adds the TCP-listen review and restores the historical
+The preceding integration adds the TCP-listen review and restores the historical
 freeze marker upstream. Incoming review doc/pins/logs/sidecar and audit11-24
 literal re-aims are preserved byte-identical. Production, personas, runner,
 engines and delivery defect assertion bodies equal f88afb3a7; no new carrier
@@ -320,3 +321,32 @@ Incoming audit11 marker and audit24 loader re-aims heal two shared failures:
 654 +5 -2 =657; added 23 +1 =24; healed unchanged. No owned assertion edits.
 All formal/build/format gates re-pass; only inherited paired clippy fails.
 Freeze blocker cleared upstream; verified branch can now be published.
+
+Current integration adds signal personas, UART marker counters and loader
+provenance comments. Incoming doc, pins, tooling, sidecar and raw carrier
+are preserved; INIT/VMCS doors, engines, runner and delivery assertion bodies
+equal ca09f4b23. The linux_leg.rs delta to integration remains only warm
+solicitation. A fresh carrier is required for the runtime UART census union;
+post-signal receipts record its exact scope. Current paired delta is 657
++1 audit24 loader literal (5135 vs5157) +1 review scope =659 shared; added
+24 -1 scope =23; healed unchanged. INIT7/0, SMP10/1, VMCS4/1, signal8/0;
+all format/build/formal gates and paired freeze pass; inherited clippy fails.
+
+Fresh runtime receipt post-signal-carrier.log carries:
+
+```text
+[VM] SYS_VM_VCPU_INIT target=1 phase=0 req=1 init=1 sipi=0 busy=0 bsp=0 refused=0 ok=1 head=1 code=0 tail=0 age=1 exc=0 pfq=0 hlt=0 wait=1
+[vmm_smoke] ext-smp warm INIT committed: WaitSipi=1 bsp-attempts=2901 ap-exits=12
+[VM] SYS_VM_VCPU_INIT target=1 phase=1 req=2 init=1 sipi=1 busy=0 bsp=0 refused=0 ok=1 head=0 code=0 tail=0 age=0 exc=0 pfq=0 hlt=0 wait=0
+[vmm_smoke] ext-smp AP entry: cs-base=0x99000 rip=0
+```
+
+Post-release exits13..32 and128 observed. Outer124 at 2026-10-04T17:14:33Z,
+420s build/run bound; continuous serial exceeds inner300s read-timeout
+branch. Own QEMU absent; no final census, terminal marker, runner sidecar,
+AP256, teardown probe, w25tl done or w25sig done. Last vmlaunch
+phys=0x2c14b000 is an observation endpoint, not a proved arm wedge. Guest
+inputs unchanged; latest signal/listen/shell personas not rebuilt/exercised.
+Exact command and guest/staged hashes in post-signal-carrier.cmd.txt and
+post-signal-raw-hashes.txt. No completed-carrier, final AP failure count,
+scheduled AP userspace, AMD, probe, TCP-listen or signal runtime claim.

@@ -1,0 +1,26 @@
+TIMESTAMP: 2026-10-04T17:14:33Z
+STARTED: 2026-10-04T17:07:33Z
+BASE: f731bb0390177a3262486c40e87f7f1208da3a50
+SOURCE_HEAD: 5104452e182193546bb0307acb16dc602811b091
+COMMAND: timeout --signal=TERM --kill-after=15s 420s env
+VMM_SMOKE_FEATURES=ext-smp-ipi bash tools/run-w3-linux-guest-r2.sh
+--linux-guest-carrier --cpu host --smp 1 --memory 768 --release
+--timeout 300 --run-root target/ext-vcpu-init-post-signal-carrier
+RESULT: outer status124 at TIMESTAMP; build/run bounded to420 seconds.
+Continuous serial exceeded inner300-second read-timeout branch.
+Own QEMU550467 absent after wrapper exit; no orphan process.
+OBSERVED: phase0 target1/head1/age1/wait1 after AP exit12, BSP attempts2901;
+phase1 wait0; AP entry cs-base0x99000/rip0; post-release exits13..32 and128.
+Last observation VM-entry vmlaunch phys=0x2c14b000; not a proved arm wedge.
+ABSENT: final census, terminal marker, runner sidecar, AP exit256,
+w25inj teardown probe/done, w25tl done and w25sig done.
+BOUND: target discard/park/release/restart witnessed. No completed-carrier,
+final AP failure count, scheduled AP userspace, AMD, teardown-probe,
+TCP-listen or signal runtime claim.
+W20_CONTROL: no observed post-reboot virtio-stall signature requiring it.
+GUEST_ARTIFACTS: existing bzImage/initramfs.cpio hashes unchanged before/after;
+latest signal/listen/shell personas not rebuilt/exercised. New VMM staged
+byte-exact: tar -xOf <run-root>/esp/EFI/veridian/initramfs.tar vmm_smoke.elf
+compares equal with target/vmm_smoke.elf.
+NORMALIZATION: authored copy ASCII//TRANSLIT, CRLF/trailing-blank cleanup;
+raw source/driver, guest, staged and authored hashes in post-signal-raw-hashes.txt.
