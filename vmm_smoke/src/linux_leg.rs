@@ -11391,6 +11391,18 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25p_pc = 0u64;
     let mut w25p_ph = 0u64;
     let mut w25p_cx = 0u64;
+    // W25 (signal-delivery): the signal persona's stage markers,
+    // counted per stage as they cross the UART door -- `ins` the
+    // rt_sigaction+mask install, `snd` the second-process kill(2)
+    // send, `dlv` the rt_sigframe delivery (handler entry), `hdl`
+    // the handler's verified payload, `ret` the rt_sigreturn
+    // resume, `seg` the SIGSEGV default-action wait decode.
+    let mut w25sg_ins = 0u64;
+    let mut w25sg_snd = 0u64;
+    let mut w25sg_dlv = 0u64;
+    let mut w25sg_hdl = 0u64;
+    let mut w25sg_ret = 0u64;
+    let mut w25sg_seg = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -13493,6 +13505,31 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25ph ") {
                                             w25p_ph += 1;
+                                        }
+                                        // W25 (signal-delivery):
+                                        // the signal chain's stage
+                                        // markers -- each is an
+                                        // install/send/deliver/
+                                        // handler/sigreturn/fatal
+                                        // step the door carried
+                                        // verbatim.
+                                        if uart.line(n).contains("w25sg ins ") {
+                                            w25sg_ins += 1;
+                                        }
+                                        if uart.line(n).contains("w25sg snd ") {
+                                            w25sg_snd += 1;
+                                        }
+                                        if uart.line(n).contains("w25sg dlv ") {
+                                            w25sg_dlv += 1;
+                                        }
+                                        if uart.line(n).contains("w25sg hdl ") {
+                                            w25sg_hdl += 1;
+                                        }
+                                        if uart.line(n).contains("w25sg ret ") {
+                                            w25sg_ret += 1;
+                                        }
+                                        if uart.line(n).contains("w25sg seg ") {
+                                            w25sg_seg += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -16974,6 +17011,27 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25ph ") {
             w25p_ph += 1;
         }
+        // W25 (signal-delivery): the same stage-marker scans on
+        // the tail flush -- a final marker truncated mid-line
+        // still counts against its stage's ledger.
+        if uart.line(uart.pending()).contains("w25sg ins ") {
+            w25sg_ins += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sg snd ") {
+            w25sg_snd += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sg dlv ") {
+            w25sg_dlv += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sg hdl ") {
+            w25sg_hdl += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sg ret ") {
+            w25sg_ret += 1;
+        }
+        if uart.line(uart.pending()).contains("w25sg seg ") {
+            w25sg_seg += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -17636,6 +17694,25 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25p_ph);
     print(" cx=");
     print_u64(w25p_cx);
+    print("\n");
+
+    // W25 (signal-delivery) census: the signal persona's
+    // marker-line ledger, leg-verified -- every `ins`/`snd`/`dlv`/
+    // `hdl`/`ret`/`seg` line the UART door carried, one per stage
+    // on a clean chain run; any short count names the signal-path
+    // step the wire never saw.
+    print("[vmm_smoke] w25sig done: ins=");
+    print_u64(w25sg_ins);
+    print(" snd=");
+    print_u64(w25sg_snd);
+    print(" dlv=");
+    print_u64(w25sg_dlv);
+    print(" hdl=");
+    print_u64(w25sg_hdl);
+    print(" ret=");
+    print_u64(w25sg_ret);
+    print(" seg=");
+    print_u64(w25sg_seg);
     print("\n");
 
     // W18 (syscall-census) census: the exit-sampled frame ledger --
