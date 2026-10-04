@@ -4,7 +4,7 @@ RUNNER:    worktree
            (lane branched off origin/wave1/integration tip
            b792a4ea5 carrying the rev-w24-dns-udp merge)
 BASE:      wave1/integration @b792a4ea5 (paired worktree
-           /tmp/veridian-base-w24dns, detached)
+           /tmp/veridian-base-w24dd, detached)
 BRANCH:    corr/w24-dns-udp (lane corr-w24-dns-udp)
 COMMITS:   (see git log wave1/integration..HEAD)
 PR:        base wave1/integration, title
@@ -98,14 +98,44 @@ EXPECTED-RED (integrator-owned, not chased) --
   scopes. Named in the paired attribution below.
 
 PAIRED ATTRIBUTION (sorted FAILED-name comm):
-  TBD -- filled post-commit with the paired base/head run.
+  base  /tmp/veridian-base-w24dd @b792a4ea5 detached:
+    9489 passed / 595 failed / 19 ignored.
+  head  this worktree @734dab23b (commit 1, clean tree):
+    9497 passed / 593 failed / 19 ignored.
+  base-only (healed, base-red -> head-green), 3 pins:
+    r_rev_w24_dns_udp::tests::
+      defect_n_w24dns_rev1_tracku_query_len
+    r_rev_w24_dns_udp::tests::
+      defect_n_w24dns_rev2_qclass_bound
+    r_rev_w24_dns_udp::tests::
+      defect_n_w24dns_rev3_end_decl_pair
+  head-only (new red), 1 pin -- the EXPECTED-RED class
+  above, integrator-owned:
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+      (frozen review pin asserts merge-base..HEAD carries
+      zero docs/tracku bytes; this lane's mandated doc
+      corrections + corr doc are exactly that touch -- the
+      same self-purity class every later lane records)
+  Arithmetic closes: 10090 head tests = 10084 base + 6
+  corr pins; 9497 passed = 9489 + 6 new + 3 healed - 1
+  self-purity flip.
 
 GATES:
-  host suite tails: TBD -- filled post-commit.
+  host suite tails:
+    base: test result: FAILED. 9489 passed; 595 failed; 19
+      ignored; 0 measured; 0 filtered out
+    head: test result: FAILED. 9497 passed; 593 failed; 19
+      ignored; 0 measured; 0 filtered out
+    (593 head failures = 592 shared pre-existing reds + 1
+    integrator-owned self-purity red above; all six own
+    pins green, all three defect pins flipped green by
+    real fixes; verbatim logs kernel/logs/corr-w24-dns-udp/
+    {base,head}-suite.log + {base,head}-failed.txt)
   host suite: cd /tmp && RUST_MIN_STACK=16777216
     R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path
     <wt>/kernel/tests/r01a-host/Cargo.toml --lib
-  abi-freeze: bash tools/check-abi-freeze.sh
+  abi-freeze: bash tools/check-abi-freeze.sh -> PASS
+    (frozen surface identical; provenance walk empty)
   vmm_smoke build-only: cargo check -p vmm_smoke --target
     x86_64-unknown-none (arm untouched -- record check)
   rustfmt +nightly-2026-09-02 --edition 2021 on
