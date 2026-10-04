@@ -15,8 +15,10 @@
 //! and stages on each -- "every >=32 commit is a broadcast by
 //! definition" (the <32 carve-out is exception reflection keyed
 //! on `reported_exception`, not a selectable target).
-//! `SYS_VCPU_KICK` (row 76) is the only vCPU-addressed door and
-//! is vectorless. `inject_interrupt_vcpu` is per-vCPU but
+//! `SYS_VCPU_KICK` (row 76) is the only vCPU-addressed *event*
+//! door and is vectorless (the vCPU-cptr set is RUN 52, PAUSE
+//! 53, REGS 71, SREGS 72, KICK 76 -- the four state doors move
+//! control state, not vectors). `inject_interrupt_vcpu` is per-vCPU but
 //! reachable only from the broadcast loop.
 //!
 //! THE PROOF SHAPE: the leg builds the route half -- the reverse
@@ -25,7 +27,9 @@
 //! ICR decode -- and the census then shows the vector latched on
 //! the AP's pending set (`pend=1`) beside the unchanged
 //! `bound=AP-HLT-frontier`, with `delivered=0 bsp_staged=0` by
-//! construction (no broadcast was ever committed). Latch yes,
+//! construction (no scoped commit was ever attempted, and no
+//! AP-bound send ever rode the broadcast door -- the row-56
+//! broadcasts that ran were BSP-bound deliveries). Latch yes,
 //! door no -- the missing piece is exactly a `vcpu` selector on
 //! the ABI, which the lane doc sketches F-SMP-1-style.
 //!
@@ -112,9 +116,11 @@ mod tests {
         );
     }
 
-    /// The only vCPU-addressed door on the surface is `SYS_VCPU_KICK`
-    /// (row 76): `vcpu_cptr` and no vector -- it cannot deliver a
-    /// call-function IPI. Its consume stays the verbatim no-op arm.
+    /// The only vCPU-addressed *event* door on the surface is
+    /// `SYS_VCPU_KICK` (row 76): `vcpu_cptr` and no vector -- it
+    /// cannot deliver a call-function IPI. (RUN/PAUSE/REGS/SREGS
+    /// take `vcpu_cptr` too; they move control state, not
+    /// vectors.) Its consume stays the verbatim no-op arm.
     #[test]
     fn kick_scoped_but_vectorless() {
         let abi = read_anchor(ABI_RS);
@@ -216,8 +222,8 @@ mod tests {
     /// trajectory to CPU_ONLINE then parks in AP-HLT; the leg's
     /// probe issues one send through the real decode; the census
     /// shows `pend=1` (latched on the AP), `delivered=0`
-    /// (no scoped commit), `bsp_staged=0` (no broadcast
-    /// committed), `door=row56` naming the ABI row.
+    /// (no scoped commit), `bsp_staged=0` (no AP-bound send
+    /// ever rode row 56), `door=row56` naming the ABI row.
     #[test]
     fn carrier_log_evidence() {
         let log = read_anchor(CARRIER_LOG);

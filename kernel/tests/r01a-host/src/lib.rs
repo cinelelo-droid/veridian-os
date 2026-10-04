@@ -11738,6 +11738,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_blk_write_path", /* Re-aim (corr-w25-blk-write-path): corr pin mod admitted sorted */
         "r_corr_w25_exit_freeze", /* Re-aim (corr-w25-exit-freeze): corr pin mod admitted sorted */
         "r_corr_w25_rtc_wallclock", /* Re-aim (corr-w25-rtc-wallclock): corr pin mod admitted sorted */
+        "r_corr_w25_vcpu_inject", /* Re-aim (corr-w25-vcpu-inject): corr pin mod admitted sorted */
         "r_d3_audit1",
         "r_d3_corr",
         "r_deep_interrupt_audit", /* Re-aim (deep-interrupt-audit): audit mod admitted sorted */
@@ -12754,6 +12755,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-blk-write-path |", /* Re-aim (corr-w25-blk-write-path): corr ledger row admitted sorted */
         "| corr-w25-exit-freeze |", /* Re-aim (corr-w25-exit-freeze): corr ledger row admitted sorted */
         "| corr-w25-rtc-wallclock |", /* Re-aim (corr-w25-rtc-wallclock): corr ledger row admitted sorted */
+        "| corr-w25-vcpu-inject |", /* Re-aim (corr-w25-vcpu-inject): corr ledger row admitted sorted */
         "| deep-interrupt-audit |", /* Re-aim (deep-interrupt-audit): audit row admitted sorted */
         "| door-3 |",    /* Re-aim (door-3): this lane's ledger row admitted sorted */
         "| door-3-l1 |", /* Re-aim (door-3-l1): this lane's ledger row admitted sorted */
@@ -21889,3 +21891,30 @@ pub mod r_rev_w25_vcpu_inject;
 // successor_admits hatch. /* Re-aim (corr-w25-exit-freeze):
 // this lane's END decl */
 pub mod r_corr_w25_exit_freeze;
+
+// LANE corr-w25-vcpu-inject -- the corrective leg closing the
+// two findings of rev-w25-vcpu-inject
+// (docs/reviews/REVIEW-W25-VCPU-INJECT.md, REVISE 0c/0M/1m/1n,
+// branched off wave1/integration tip 4743cfa20 carrying the
+// review's merge). m: the counters' never-called/no-broadcast
+// justification replaced by the real reason on every carrying
+// surface (lane doc, impl sidecar, impl pin prologue + comment,
+// TRACK-U impl row, two smp_entry.rs comments) -- no scoped
+// commit was ever attempted, no AP-bound send ever rode the
+// broadcast door, and the declared-0 counters never observe
+// row 56's commits. n: KICK scoped to the only vCPU-addressed
+// *event* door (vectorless) with the full five-door vCPU-cptr
+// set stated on the doc. Zero kernel/src/shared/init/
+// libveridian/tools bytes; the vmm_smoke delta is exactly the
+// two named smp_entry.rs comment blocks; zero edits to the
+// review pin file or the review doc's findings (append-only
+// corrective addendum). r_corr_w25_vcpu_inject.rs re-derives
+// both (the committed carrier's w23 census re-parsed live,
+// the five-door vCPU-cptr set re-enumerated off the ABI +
+// libveridian wires). Corr doc
+// docs/tracku/CORR_W25_VCPU_INJECT.md; sidecar
+// kernel/logs/solo-integration/corr-w25-vcpu-inject.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w25-vcpu-inject):
+// this lane's END decl */
+pub mod r_corr_w25_vcpu_inject;
