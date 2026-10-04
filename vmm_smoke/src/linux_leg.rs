@@ -4593,6 +4593,181 @@ fn w25_pattern_byte(sec: u64, j: u64) -> u8 {
     }
 }
 
+// The w25-mount-fs reserved region: the lane's authored
+// disk.img carries a real MBR partition (type 0x83) at LBA
+// 128..2047 holding an ext2-layout filesystem the guest mounts
+// via `mount -t ext4`; sectors 2..127 keep every sibling
+// scratch window clear (w22's read window at 16..24, w25's
+// write window at 64..72). The REQ_IN `fsec` counter and the
+// `part`/`sbm` backing checks key off this base.
+const W25MF_FS_LBA: u64 = 128;
+
+// W25 (mount-fs): parse `<key><digits>` out of a guest mark
+// line -- the mount persona's stage marks carry measured
+// values (`rc=`, `fd=`, `n=`, `size=`, ...) and the census
+// ledger stores the wire's verbatim numbers, never a
+// compile-time literal. `None` when the key is absent or
+// carries no digits; a stage that never ran leaves its census
+// field at the u64::MAX sentinel.
+fn w25mf_u64(line: &str, key: &str) -> Option<u64> {
+    let at = line.find(key)? + key.len();
+    let mut v = 0u64;
+    let mut any = false;
+    for ch in line[at..].chars() {
+        if ch.is_ascii_digit() {
+            v = v
+                .saturating_mul(10)
+                .saturating_add(u64::from(ch as u8 - b'0'));
+            any = true;
+        } else {
+            break;
+        }
+    }
+    if any {
+        Some(v)
+    } else {
+        None
+    }
+}
+
+/// Store the parsed value into `out` when the wire line carries
+/// `<key><digits>`; absent keys leave `out` untouched (the
+/// sentinel survives, so a never-emitted stage stays visible).
+fn w25mf_take(line: &str, key: &str, out: &mut u64) {
+    if let Some(v) = w25mf_u64(line, key) {
+        *out = v;
+    }
+}
+
+/// W25 (mount-fs): the mount persona's stage-mark ledger (the
+/// `W14BlkCensus` convention -- one ledger struct the two UART
+/// scan sites fold lines into). Every stage field is the mark's
+/// own number parsed off the wire: `pw` the /dev/vda1
+/// partition-scan poll tries, `p1s`/`p1z` the kernel's sysfs
+/// partition record (start sector + length), `mnt` the mount
+/// rc, `mtab` the /proc/mounts verdict, `opn`+`fd` the
+/// real-file open, `rd`+`rdn` the byte count, `stt`+`stz` the
+/// fstat size, `den`+`dnn`+`dh`+`dw` the getdents64
+/// enumeration (records, hello.txt-seen, w25dir-seen),
+/// `r2`+`r2n` the nested-file read, `cmp` the byte-exact
+/// verdict, `umn` the umount rc, `post` the ENOENT re-open rc,
+/// `fin` the persona's own fold; `marks` counts every `w25mf`
+/// line the wire carried. A stage that never ran keeps the
+/// u64::MAX sentinel -- the census can never pass with a leg
+/// stubbed.
+struct W25MntMarks {
+    pw: u64,
+    p1s: u64,
+    p1z: u64,
+    mnt: u64,
+    mtab: u64,
+    opn: u64,
+    fd: u64,
+    rd: u64,
+    rdn: u64,
+    stt: u64,
+    stz: u64,
+    den: u64,
+    dnn: u64,
+    dh: u64,
+    dw: u64,
+    r2: u64,
+    r2n: u64,
+    cmp: u64,
+    umn: u64,
+    post: u64,
+    fin: u64,
+    marks: u64,
+}
+
+impl W25MntMarks {
+    fn new() -> Self {
+        W25MntMarks {
+            pw: u64::MAX,
+            p1s: u64::MAX,
+            p1z: u64::MAX,
+            mnt: u64::MAX,
+            mtab: u64::MAX,
+            opn: u64::MAX,
+            fd: u64::MAX,
+            rd: u64::MAX,
+            rdn: u64::MAX,
+            stt: u64::MAX,
+            stz: u64::MAX,
+            den: u64::MAX,
+            dnn: u64::MAX,
+            dh: u64::MAX,
+            dw: u64::MAX,
+            r2: u64::MAX,
+            r2n: u64::MAX,
+            cmp: u64::MAX,
+            umn: u64::MAX,
+            post: u64::MAX,
+            fin: u64::MAX,
+            marks: 0,
+        }
+    }
+
+    /// Fold one guest wire line into the ledger. The persona's
+    /// stage marks are `veridian-ldd guest: w25mf <stage>
+    /// <key>=<val> ...`; each arm matches its stage token
+    /// (whole-token, so `mnt`/`mtab`, `rd`/`r2`, `den`/`done`
+    /// stay distinct) and stores the mark's own fields.
+    fn line(&mut self, ln: &str) {
+        if !ln.contains("w25mf ") {
+            return;
+        }
+        self.marks += 1;
+        if ln.contains("w25mf pwait ") {
+            w25mf_take(ln, "tries=", &mut self.pw);
+        }
+        if ln.contains("w25mf p1 ") {
+            w25mf_take(ln, "start=", &mut self.p1s);
+            w25mf_take(ln, "size=", &mut self.p1z);
+        }
+        if ln.contains("w25mf mnt ") {
+            w25mf_take(ln, "rc=", &mut self.mnt);
+        }
+        if ln.contains("w25mf mtab ") {
+            w25mf_take(ln, "hit=", &mut self.mtab);
+        }
+        if ln.contains("w25mf opn ") {
+            w25mf_take(ln, "rc=", &mut self.opn);
+            w25mf_take(ln, "fd=", &mut self.fd);
+        }
+        if ln.contains("w25mf rd ") {
+            w25mf_take(ln, "rc=", &mut self.rd);
+            w25mf_take(ln, "n=", &mut self.rdn);
+        }
+        if ln.contains("w25mf stt ") {
+            w25mf_take(ln, "rc=", &mut self.stt);
+            w25mf_take(ln, "size=", &mut self.stz);
+        }
+        if ln.contains("w25mf den ") {
+            w25mf_take(ln, "rc=", &mut self.den);
+            w25mf_take(ln, "n=", &mut self.dnn);
+            w25mf_take(ln, "h=", &mut self.dh);
+            w25mf_take(ln, "w=", &mut self.dw);
+        }
+        if ln.contains("w25mf r2 ") {
+            w25mf_take(ln, "rc=", &mut self.r2);
+            w25mf_take(ln, "n=", &mut self.r2n);
+        }
+        if ln.contains("w25mf cmp ") {
+            w25mf_take(ln, "ok=", &mut self.cmp);
+        }
+        if ln.contains("w25mf umn ") {
+            w25mf_take(ln, "rc=", &mut self.umn);
+        }
+        if ln.contains("w25mf post ") {
+            w25mf_take(ln, "rc=", &mut self.post);
+        }
+        if ln.contains("w25mf done ") {
+            w25mf_take(ln, "ok=", &mut self.fin);
+        }
+    }
+}
+
 // True when sector `sec` of the live W11 backing equals the
 // fill byte-for-byte -- the `pat=` census member.
 fn w25_pattern_sector(sec: u64) -> bool {
@@ -5473,6 +5648,11 @@ struct W14BlkCensus {
     /// source: the validated-desc count the queue engine wrote
     /// into the scratch, indirect shell included).
     dsc: u64,
+    /// W25 (mount-fs): sectors REQ_IN chains serve inside the
+    /// lane's fs window (the /dev/vda1 partition at LBA
+    /// `W25MF_FS_LBA`..end) -- the wire-side proof that the
+    /// mount's lookups and reads crossed the real datapath.
+    fsec: u64,
 }
 
 impl W14BlkCensus {
@@ -5496,6 +5676,7 @@ impl W14BlkCensus {
             serr: 0,
             rxq: 0,
             dsc: 0,
+            fsec: 0,
         }
     }
 }
@@ -5765,6 +5946,12 @@ fn w11_service(
                     blk::REQ_IN => {
                         cen.req_in += 1;
                         cen.sec_r += u64::from(c.bytes) / 512;
+                        // W25 (mount-fs): reads that land inside
+                        // the lane's partition window are the
+                        // wire-side count behind `fsec=`.
+                        if c.sector >= W25MF_FS_LBA {
+                            cen.fsec += u64::from(c.bytes) / 512;
+                        }
                     }
                     blk::REQ_OUT => {
                         cen.req_out += 1;
@@ -11626,6 +11813,10 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25fx_wat = 0u64;
     let mut w25fx_ech = 0u64;
     let mut w25fx_cow = 0u64;
+    // W25 (mount-fs): the mount persona's stage-mark ledger --
+    // see `W25MntMarks` for the field map; every value parses
+    // verbatim off the wire line that carried it.
+    let mut w25mf = W25MntMarks::new();
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -13783,6 +13974,10 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         if uart.line(n).contains("w25fx cow ") {
                                             w25fx_cow += 1;
                                         }
+                                        // W25 (mount-fs): fold the
+                                        // persona's stage mark into its
+                                        // ledger (no-op on other lines).
+                                        w25mf.line(uart.line(n));
                                         print("[guest] ");
                                         print(uart.line(n));
                                         if !uart.line(n).ends_with('\n') {
@@ -17308,6 +17503,9 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25fx cow ") {
             w25fx_cow += 1;
         }
+        // W25 (mount-fs): fold the persona's stage mark into its
+        // ledger (no-op on other lines).
+        w25mf.line(uart.line(uart.pending()));
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -18008,6 +18206,106 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25fx_ech);
     print(" cow=");
     print_u64(w25fx_cow);
+    print("\n");
+
+    // W25 (mount-fs) census: the mount persona's stage-mark
+    // ledger plus the leg-side proofs. Every stage field is the
+    // persona's own number verbatim off the wire (u64::MAX =
+    // the stage never emitted, so a stubbed leg cannot pass);
+    // `marks` counts the `w25mf` lines the wire carried. The
+    // leg-side `img`/`part`/`sbm`/`fsec` are measured on the
+    // live W11 backing and the REQ_IN ledger: `part` re-reads
+    // the MBR entry (0x83 type, LBA 128, 1920 sectors), `sbm`
+    // the 0xEF53 magic at the fs superblock, `fsec` the
+    // partition-window read sectors -- the datapath proof the
+    // mount's VFS traffic crossed.
+    let mut w25mf_img = 0u64;
+    let mut w25mf_part = 0u64;
+    let mut w25mf_sbm = 0u64;
+    if w11_present && w22_img_len != 0 {
+        w25mf_img = 1;
+        // The MBR partition record verbatim off live sector 0:
+        // entry at +446, type @+4, lba/size u32le @+8/@+12.
+        let pent = unsafe {
+            core::slice::from_raw_parts(
+                (W11_DISK_VA + 446) as *const u8,
+                16,
+            )
+        };
+        if pent[4] == 0x83
+            && u32::from_le_bytes([pent[8], pent[9], pent[10], pent[11]])
+                == W25MF_FS_LBA as u32
+            && u32::from_le_bytes([
+                pent[12],
+                pent[13],
+                pent[14],
+                pent[15],
+            ]) == 1920
+        {
+            w25mf_part = 1;
+        }
+        // The fs superblock magic verbatim off the live backing:
+        // fs base = W25MF_FS_LBA * 512; superblock at +1024;
+        // s_magic u16le at +56 inside it.
+        let sboff = W25MF_FS_LBA * 512 + 1024 + 56;
+        let m0 = unsafe { *((W11_DISK_VA + sboff) as *const u8) };
+        let m1 = unsafe { *((W11_DISK_VA + sboff + 1) as *const u8) };
+        if m0 == 0x53 && m1 == 0xef {
+            w25mf_sbm = 1;
+        }
+    }
+    print("[vmm_smoke] w25mf done: mnt=");
+    print_u64(w25mf.mnt);
+    print(" mtab=");
+    print_u64(w25mf.mtab);
+    print(" opn=");
+    print_u64(w25mf.opn);
+    print(" fd=");
+    print_u64(w25mf.fd);
+    print(" rd=");
+    print_u64(w25mf.rd);
+    print(" rdn=");
+    print_u64(w25mf.rdn);
+    print(" stt=");
+    print_u64(w25mf.stt);
+    print(" stz=");
+    print_u64(w25mf.stz);
+    print(" den=");
+    print_u64(w25mf.den);
+    print(" dnn=");
+    print_u64(w25mf.dnn);
+    print(" dh=");
+    print_u64(w25mf.dh);
+    print(" dw=");
+    print_u64(w25mf.dw);
+    print(" r2=");
+    print_u64(w25mf.r2);
+    print(" r2n=");
+    print_u64(w25mf.r2n);
+    print(" cmp=");
+    print_u64(w25mf.cmp);
+    print(" umn=");
+    print_u64(w25mf.umn);
+    print(" post=");
+    print_u64(w25mf.post);
+    print(" fin=");
+    print_u64(w25mf.fin);
+    print(" marks=");
+    print_u64(w25mf.marks);
+    print(" pw=");
+    print_u64(w25mf.pw);
+    print(" p1s=");
+    print_u64(w25mf.p1s);
+    print(" p1z=");
+    print_u64(w25mf.p1z);
+    print(" img=");
+    print_u64(w25mf_img);
+    print(" part=");
+    print_u64(w25mf_part);
+    print(" sbm=");
+    print_u64(w25mf_sbm);
+    print(" fsec=");
+    print_u64(w14_cen.fsec);
     print("\n");
 
     // W18 (syscall-census) census: the exit-sampled frame ledger --

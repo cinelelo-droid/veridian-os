@@ -842,3 +842,10 @@ kernel/logs/w13-virtio-rng/**/target/
 # base/head gate logs + sorted FAILED lists are evidence).
 !kernel/logs/corr-w25-signal-delivery/**/*.log
 !kernel/logs/corr-w25-signal-delivery/**/*.txt
+# w25-mount-fs lane evidence dir (the verbatim carrier log --
+# the first real filesystem mount: MBR partition + ext2-layout
+# image -> mount("/dev/vda1","/mnt","ext4",MS_RDONLY) ->
+# open/read/fstat/getdents64/byte-exact -> umount + ENOENT
+# negative leg, plus the w25mf census).
+!kernel/logs/w25-mount-fs/**/*.log
+!kernel/logs/w25-mount-fs/**/*.txt
