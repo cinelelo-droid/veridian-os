@@ -1,14 +1,15 @@
-TIMESTAMP: 2026-10-04T12:11:16Z
+TIMESTAMP: 2026-10-04T12:42:45Z
 RUNNER: Devin session 7347d290d54c4158b289f499d785f9e0
 ASSIGNED_BASE: 9c098e0c1981b9cde0919d279a9e9fc1861169a7
-PAIRED_BASE: 29b79600941d78cf71b19c30ff4b744598746528
-BASE: 29b79600941d78cf71b19c30ff4b744598746528
+PAIRED_BASE: c202a613e2c854e058faff8ae6b45e51c9fa9ccb
+BASE: c202a613e2c854e058faff8ae6b45e51c9fa9ccb
 BRANCH: feat/ext-vcpu-init
 COMMITS: implementation 3553a7e24; integrations d9748037f/31ca278a4/c7c6f3ce2;
 initial final evidence 6cde28d53;
 authorized extractor 6553e07d6; prior integration union 3eed0ff53;
 prior evidence e061d29d3; prior integration union c13711e22;
-prior evidence 18eff21ed; current integration union 342acfe33;
+prior evidence 18eff21ed; prior integration union 342acfe33;
+prior evidence 0855f9771; current integration union 1ab182961;
 final evidence follows in the commit carrying this sidecar.
 PUBLICATION: pending; CONTRIBUTING requires freeze PASS before push. The
 authorized extractor and integration merge remain local until the inherited
@@ -21,8 +22,8 @@ scoped nightly-2026-09-02 rustfmt PASS; ABI
 US-ASCII PASS; freeze FAIL on both current base/HEAD: lost marker ee1cbf3a
 (integration removed the record; immutable manifest retains it).
 CLIPPY: blocked on shared/src/sched_gate.rs:21 redundant_comparisons, identical
-on paired BASE and HEAD; post-process-clippy-base.log and
-post-process-clippy-head.log retain both current failures.
+on paired BASE and HEAD; post-rtc-review-clippy-base.log and
+post-rtc-review-clippy-head.log retain both current failures.
 FORMAL: fixed witness 512; guards 24576; target delivery 10268/726876; merged
 lock 513/1373; target lock 105/170; lifecycle 613/3404; extended VMCS
 2278/19532; prior products re-pass.
@@ -33,9 +34,9 @@ CARRIER_PREVIOUS_PAIR: phase0 head=1 age=1 wait=1, BSP attempts=2890 AP exits=12
 phase1 wait=0; AP re-entry cs-base=0x99000; exit 256 observed. External
 SIGTERM after continuous serial overran the configured 300 seconds;
 runner rc=1, terminal marker/final census absent. carrier-resumed.cmd.txt.
-PAIRED: base 9667 passed/622 failed/19 ignored; head 9654 passed/642
-failed/19 ignored; 21 added, 1 healed, 621 shared. Every name is classified
-in kernel/logs/ext-vcpu-init/post-process-classification.txt. Added failures are
+PAIRED: base 9678 passed/626 failed/19 ignored; head 9665 passed/646
+failed/19 ignored; 21 added, 1 healed, 625 shared. Every name is classified
+in kernel/logs/ext-vcpu-init/post-rtc-review-classification.txt. Added failures are
 frozen review predicates that reject this authorized production-scope lane.
 DELIVERABLES: row 94 and dispatch; normative contract; target transaction;
 decoder; carrier; extracted products; freeze amendment; lane doc; ledger;
@@ -48,12 +49,16 @@ RESIDUALS: no post-INIT AP userspace claim; no AMD runtime carrier; the
 VM-owned shared pending shadow intentionally retains external candidates.
 NEVER_TOUCHED: prior defect assertion bodies; prior lane logs; historical
 TRACK-U rows; SYS_VM_RESET implementation/contract; rows 1-93 prose.
-CURRENT_RECEIPTS: kernel/logs/ext-vcpu-init/post-process-*. Previous
+CURRENT_RECEIPTS: kernel/logs/ext-vcpu-init/post-rtc-review-*. Previous
 receipts unchanged. Raw hashes retained; ASCII transliteration plus trailing
 blank removal for the new gate logs; no carrier bytes modified.
-CURRENT_CARRIER: not repeated for W25 process UART telemetry/loader comment update; prior
+CURRENT_CARRIER: not repeated for review-only update; all production and
+personas byte-identical to 0855f9771. Prior
 carrier bounds remain scoped to their recorded source compositions.
 INCOMING_PINS: all 8 r_w25_process_lifecycle pins pass on base and head.
-NEW_SHARED: r_audit_merge12_w1::tests::defect_am12_1_dup_loader_arm;
+PRIOR_SHARED_DELTA: r_audit_merge12_w1::tests::defect_am12_1_dup_loader_arm;
 expected_count=5088 vs loader=5095 on both sides, from 7 incoming comment
 lines. Prior pin and expected_count arm unchanged.
+NEW_SHARED: four r_rev_w25_rtc_wallclock fixed-state defect pins, expected-red
+on both sides; 11 incoming review green tests pass on both sides. Assertions
+and review artifacts preserved byte-for-byte from integration.

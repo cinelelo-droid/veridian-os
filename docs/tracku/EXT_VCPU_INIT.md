@@ -1,7 +1,7 @@
 # ext-vcpu-init -- target delivery contract
 
 Assigned base: 9c098e0c1981b9cde0919d279a9e9fc1861169a7. Final paired base:
-29b79600941d78cf71b19c30ff4b744598746528. Branch: feat/ext-vcpu-init.
+c202a613e2c854e058faff8ae6b45e51c9fa9ccb. Branch: feat/ext-vcpu-init.
 
 The approved row 94 SYS_VM_VCPU_INIT is additive to row 93. Its register map,
 authority, refusal codes, BSP policy, WaitSipi fence and SIPI-release phase are
@@ -39,17 +39,21 @@ runner-recorded raw hash and the mechanical transliteration receipt are in
 hashes.txt; the cited ext-smp lines are unchanged.
 The latest integration also advanced the AP carrier telemetry and entry
 budget. Its union preserves the warm-INIT path and the new AP telemetry.
-The final paired full suite at source HEAD 342acfe3363de64550fa380466eaac189deec4b2
-was repeated: base 9667 passed / 622 failed / 19 ignored; head 9654 passed /
-642 failed / 19 ignored. Sorted comparison gives 21 added, one healed, and
-621 shared failures. The added and healed name sets are byte-identical to
-the preceding pair. Current receipts have the post-process- prefix;
+The final paired full suite at source HEAD 1ab1829610ad90808d0984e8deb734f93d336b09
+was repeated: base 9678 passed / 626 failed / 19 ignored; head 9665 passed /
+646 failed / 19 ignored. Sorted comparison gives 21 added, one healed, and
+625 shared failures. The added and healed name sets are byte-identical to
+the preceding pair. Current receipts have the post-rtc-review- prefix;
 the preceding suite receipts remain unchanged.
 
 All eight incoming W25 process lifecycle pins pass on both sides. The one
-new shared failure is defect_am12_1_dup_loader_arm's frozen line-count
+shared failure from the preceding pair is defect_am12_1_dup_loader_arm's frozen line-count
 assertion: expected_count=5088, live loader=5095 on both sides. The incoming
 loader comment adds seven lines; the old pin and census arm are unchanged.
+The latest RTC review adds 11 green tests and four shared expected-red
+defect pins (UIP timing claim, 12h PM output, century DM decode and denied
+carrier sidecar). All four names are classified in the current receipt;
+their assertions and evidence are unchanged from integration.
 
 The earlier-composition carrier rerun at base 16dd14b4f is
 carrier-resumed.log. Verbatim:
@@ -93,11 +97,11 @@ removed this record from the freeze document while the committed manifest
 retains it. abi-freeze-base.log and abi-freeze.log reproduce the same
 failure. A gate PASS on this composition requires an integration repair;
 the guard and immutable record have not been bypassed. The latest paired
-freeze receipts are post-process-freeze-base.log and
-post-process-freeze-head.log; both reproduce the lost marker and stale
+freeze receipts are post-rtc-review-freeze-base.log and
+post-rtc-review-freeze-head.log; both reproduce the lost marker and stale
 manifest failure. Publication remains blocked by CONTRIBUTING's freeze gate.
 
-The latest integration adds W25 process lifecycle UART telemetry and loader
+The preceding integration added W25 process lifecycle UART telemetry and loader
 comment provenance; the stage span remains 3888..4021.
 Target INIT production, startup decoding, entry helper, source extractors,
 legacy assertions and prior audit artifacts are byte-identical to e061d29d3.
@@ -110,3 +114,8 @@ ext-smp-ipi VMM check and scoped formatting pass. The focused results remain
 bookkeeping assertions. Current clippy repeats the sched_gate.rs:21 error
 on both base and head. No new carrier was run for this telemetry-only update;
 the carrier observations above are bounded to their recorded compositions.
+The latest integration adds the W25 RTC review only. All production,
+personas and prior source engines are byte-identical to 0855f9771. Incoming
+review pins, report and logs are byte-identical to integration. The focused
+products and all local checks were repeated on this composition; no carrier
+rerun or new runtime claim is made for the review-only update.

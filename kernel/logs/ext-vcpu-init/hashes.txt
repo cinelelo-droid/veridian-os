@@ -34,8 +34,8 @@ e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  kernel/logs/ex
 75340740289b1f1cd78839ba1deaca50cb8e13f89a822f04fd252be621d95ef6  kernel/logs/ext-vcpu-init/rustfmt-scoped.log
 1e9fd956dc8b063aa0b3271122279c01c9f8a8866588194a2eff68919c023f3e  kernel/logs/ext-vcpu-init/suite-base.log
 3f27b9ee74558d33c80ccc45dcc257ae611560904287d1e9268e935521c8d1cf  kernel/logs/ext-vcpu-init/suite-head.log
-0d7e221ec43bf9708412360074d7fbbfa43ff810171f42c5c39d61e64d8b9e5d  docs/tracku/EXT_VCPU_INIT.md
-eeb4542642e39d432bccf5d0a0b367d5f9ffdd8f22bf5ba392335cc342908316  kernel/logs/solo-integration/ext-vcpu-init.cmd.txt
+dc89e80de5ca46198761c36063df4d9721c938ff9dab151e3ede37605ed12888  docs/tracku/EXT_VCPU_INIT.md
+55f841599e0f29841a87d5a82115259c5af5ace1d2481b2d7ee5e7f9f19b6653  kernel/logs/solo-integration/ext-vcpu-init.cmd.txt
 864f384c47a5b1f16a8bb904250fe355c5b1ab9303cc69292c5db3c423630b5b  kernel/tests/r01a-host/src/r_ext_smp_ipi.rs
 ae93ddb862970fbd1f097e429cd9457aea0879c53067fd316c360ca7763ba197  kernel/tests/r01a-host/src/r_ext_vcpu_init.rs
 4a477d03409673ef8a682375ffa8ffccdcd959edda3a392a776963caf95f8292  kernel/src/vm.rs
@@ -84,5 +84,26 @@ f1bc052433b29a28622b26926d0b33ac759a955ff2c5af304e44280539830cab  kernel/logs/ex
 a7aa6df352089f4e959ebbc37b360daeeb1be380f3a146988e99649698b4ad88  kernel/logs/ext-vcpu-init/post-process-suite-head.log
 b3f5bdcbbdb2569063be47dfd9d71a231f65972b1b1084500cf77eeea6edbe34  kernel/logs/ext-vcpu-init/post-process-vmm.log
 69762c14031d24e1686d67a3fd8467ed4b75d7091093ceff34a71b89eccc69c2  kernel/logs/ext-vcpu-init/post-process.cmd.txt
+73e4677c8e3672c9bd81e9501d4cdd71868fd8c86379fda6e5b3554a6b23d069  kernel/logs/ext-vcpu-init/post-rtc-review-classification.txt
+306e7e414f44a9fb014e5d54067474c79a0957d98502e6dce127d54394e76054  kernel/logs/ext-vcpu-init/post-rtc-review-clippy-base.log
+a87ffa1ae63e22894948e9e1c8df18a7c4eedf9bb35b1fa62c5dc9c3d059e1ec  kernel/logs/ext-vcpu-init/post-rtc-review-clippy-head.log
+8fd76eca2ee0ddca6a8b19e3ebadc38a05710aa8f34e0943f44b525cd8ce6212  kernel/logs/ext-vcpu-init/post-rtc-review-fail-added.txt
+1db4effc4c090d5fe5fcbc2c3ccfbbbc40605535abb62296ee7bd81caddde0e7  kernel/logs/ext-vcpu-init/post-rtc-review-fail-base.txt
+99c857d3491be199179f491a3897a63c4b9269d52fb207f84f71ffdca961f2a5  kernel/logs/ext-vcpu-init/post-rtc-review-fail-head.txt
+5051b6851f7b68d1bdb9077ed5d21f45feecd69171dafbd69ad2b3183542cb0b  kernel/logs/ext-vcpu-init/post-rtc-review-fail-healed.txt
+6f26fcaea8c65a7cde01104da8f7fa0987b8cc9e4032cdb74a17ff3cfba8c1aa  kernel/logs/ext-vcpu-init/post-rtc-review-fail-shared.txt
+84c04b296f8c52248af8484dcef2f9b72c374bc3fc19271b101a8884c5b43173  kernel/logs/ext-vcpu-init/post-rtc-review-features.log
+f261d723b95ae6702c594f4f0d818ae1678678ab551b6d246841322b36975bd2  kernel/logs/ext-vcpu-init/post-rtc-review-focused-smp.log
+1b2e708fde685a910e7fdc6d2fc04e322d9e3b6fa0ea704c3ba852394b4d8841  kernel/logs/ext-vcpu-init/post-rtc-review-focused-vmcs.log
+a1f18ad8889f2a64ff815bc180da4c6f6e06492d44eff9d129915d3eb3af394f  kernel/logs/ext-vcpu-init/post-rtc-review-focused.log
+75340740289b1f1cd78839ba1deaca50cb8e13f89a822f04fd252be621d95ef6  kernel/logs/ext-vcpu-init/post-rtc-review-format.log
+7bf2050e9a42b924fb589ffdb068b5e547fbdf9340b0ce53656e2f37f06ce8f3  kernel/logs/ext-vcpu-init/post-rtc-review-freeze-base.log
+1ce5487c86c2c0be3c78cd777ba8a3b30f1717835cc72acc97dda4ebb6d8177f  kernel/logs/ext-vcpu-init/post-rtc-review-freeze-head.log
+63235159a1fbfd73b154073d75e65c79a4faca35e4fb8042f3f3d0e014a16264  kernel/logs/ext-vcpu-init/post-rtc-review-kernel.log
+6c616afa5ce548d6d09e311598f26646d8c44a18958929c0b92c3b6b31f85bf7  kernel/logs/ext-vcpu-init/post-rtc-review-raw-hashes.txt
+763c71f0769ecd1ea3d234ccde31e984086eb52c5986dc52b3edaada393fe633  kernel/logs/ext-vcpu-init/post-rtc-review-suite-base.log
+1429323b2b84c274f683014f07e51fd5720d5f95bdc3c94396c4837949d70b6d  kernel/logs/ext-vcpu-init/post-rtc-review-suite-head.log
+d015948938e9b5d4ba32b5aec15ab70d74e587f343f7cda607afbd54377ccca0  kernel/logs/ext-vcpu-init/post-rtc-review-vmm.log
+f31cfce7e4db9e2f97cff3f5dcccd2ffcf65aca18eec8ba0a4a77c26f54a2dfa  kernel/logs/ext-vcpu-init/post-rtc-review.cmd.txt
 raw_carrier_sha256 e895d2a61a32cae8ee009246c332c8fd97cefc3c056a85d9065ba0c331f4d03f
 ascii_normalization UTF-8-to-ASCII//TRANSLIT; cited gate and ext-smp lines unchanged
