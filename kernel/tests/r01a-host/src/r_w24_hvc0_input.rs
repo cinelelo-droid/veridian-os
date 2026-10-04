@@ -144,12 +144,15 @@ mod tests {
         }
     }
 
-    /// The sanctioned loader re-aim: the union ELF's staging
-    /// demand is 129 pages; the band's limit carries 4017.
+    /// The sanctioned loader re-aim: on the merged union the
+    /// staging demand is 130 pages (113 PT_LOAD + 16 stack +
+    /// DDENV, re-measured on this tree -- the lane adds zero
+    /// PT_LOAD pages over the union); the band's limit
+    /// carries 4018.
     #[test]
     fn stage_span_reaim_holds() {
         let loader = read_anchor(LOADER_RS);
-        for needle in ["base: 3888,", "limit: 4017,", "w24-hvc0-input"] {
+        for needle in ["base: 3888,", "limit: 4018,", "w24-hvc0-input"] {
             assert!(loader.contains(needle), "loader.rs lost {needle}");
         }
     }

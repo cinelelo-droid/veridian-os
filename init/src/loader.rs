@@ -2594,7 +2594,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // DDENV). Band stays 3888..4018.
         stage_span: SlotSpan {
             base: 3888,
-            limit: 4018, // Re-aim (union third-reset+init-progress+w24-hvc0-input): demand 130; inside fence 4018..4096
+            limit: 4018, // Re-aim (union third-reset+init-progress): 129 + 1 = demand 130; inside fence 4018..4096
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,

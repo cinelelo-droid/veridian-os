@@ -152,8 +152,13 @@ the sidecar, not fixed here.
 
 `vmm_smoke/src/linux_leg.rs` (W24_HVC0_CMD + second `push_rx` +
 `w24hvc0_done` census + teardown flush + the `pin_slot` compile
-heal) + `tools/linux-guest/src/w24-hvc0-init.sh` +
-`tools/linux-guest/pack-w24-hvc0-initramfs.sh` + pin/doc/
-bookkeeping files + the committed carrier log. Zero
-kernel/src/shared/init bytes; zero console.rs bytes (the input
-channel needed no model change).
+heal) + `tools/linux-guest/src/w24-hvc0-init.c` +
+`tools/linux-guest/pack-w24-hvc0-initramfs.sh` +
+`init/src/loader.rs` (stage_span re-aim only: union staging
+demand 129 on the lane's own build -- the loader's denial
+line names it; superseded to 130/`limit: 4018` at the
+integration-rebase junction, the lane adding zero PT_LOAD
+pages over the merged union) + pin/doc/bookkeeping files +
+the committed carrier log. Zero kernel/src/shared bytes;
+zero console.rs bytes (the input channel needed no model
+change).

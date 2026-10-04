@@ -1,8 +1,12 @@
 TIMESTAMP: 2026-10-04 UTC
 RUNNER:    worktree /home/ubuntu/repos/veridian-os-w24-hvc0-input
            (lane branched off origin/wave1/integration tip
-           5161d98bf; Buildroot payload via tools/linux-guest
-           recipe + pack-w24-hvc0-initramfs.sh member-swap)
+           5161d98bf, rebased onto b297aeee9 at the PR
+           junction -- union resolutions: .gitignore +
+           TRACK-U + lib.rs admits unioned, stage_span
+           superseded to the merged 130/4018; Buildroot
+           payload via tools/linux-guest recipe +
+           pack-w24-hvc0-initramfs.sh member-swap)
 BASE:      wave1/integration
 BRANCH:    feat/w24-hvc0-input (lane w24-hvc0-input)
 COMMITS:   (see git log feat/w24-hvc0-input)
@@ -97,10 +101,16 @@ WHAT THE LANE BUILT
     grew `pin_slot` at w21-cf9-reset and the console call site
     was never updated (featured E0061 at tip) --
     `w22_bar3_pin_slot` declared + passed, matching siblings.
-  * init/src/loader.rs -- stage_span re-aim only: union ELF
-    staging demand is 129 pages; limit 4014 -> 4017 inside the
-    same fence headroom (the sanctioned class every leg lane
-    carries).
+  * init/src/loader.rs -- stage_span re-aim only: on the
+    lane's own union the staging demand is 129 pages (the
+    loader's denial line names it); limit 4014 -> 4017.
+    Superseded at the integration-rebase junction: the merged
+    union measures 113 PT_LOAD pages + 16 stack + DDENV =
+    demand 130 (readelf on the w22-virtio-console release
+    ELF, runner rustflags -- this lane adds ZERO PT_LOAD
+    pages over the union), band carries limit 4018 inside
+    fence headroom 4018..4096 (the sanctioned class every
+    leg lane carries).
   * tools/linux-guest/src/w24-hvc0-init.c -- the static /init
     persona: com1_raw + O_NONBLOCK console markers; mounts;
     /dev/hvc0 fallback mknod; bounded O_NONBLOCK open
@@ -131,14 +141,16 @@ GATES (verbatim tails)
     <repo>/kernel/tests/r01a-host/Cargo.toml --lib \
     r_w24_hvc0_input ->
       test result: ok. 9 passed; 0 failed; 0 ignored;
-      0 measured; 9967 filtered out
-  * Full --lib (paired base-vs-head) ->
-      head: test result: FAILED. 9370 passed; 587 failed;
-      19 ignored -- base @5161d98bf: FAILED. 9374 passed;
-      574 failed; 19 ignored. Sorted FAILED-list diff:
-      +14 new reds (all EXPECTED-RED classes below), -1 flip
-      (r_rev_w20_pdptr_shadow::zero_unowned_production_bytes
-      green at head -- a sanctioned census-mirror settling).
+      0 measured; 10041 filtered out
+  * Full --lib (paired base-vs-head, post-rebase) ->
+      head: test result: FAILED. 9428 passed; 603 failed;
+      19 ignored -- base @b297aeee9: FAILED. 9436 passed;
+      586 failed; 19 ignored. Sorted FAILED-list diff:
+      +17 candidate new reds, -0 flips; two healed
+      immediately by restoring the union's `limit:` inline
+      literal verbatim (`stage_span_ledger_honest` +
+      `corr_rev3_demand_provenance_committed`) -> 15 new
+      reds, all EXPECTED-RED classes below.
   * bash tools/check-abi-freeze.sh ->
       PASS: frozen surface identical to committed manifest
       (regen provenance verified). One mid-walk FAIL line at
@@ -158,37 +170,54 @@ GATES (verbatim tails)
   * git diff HEAD~1 -- kernel/src/ -> empty; recount at this
     head is 248 files / 163741 LoC -- zero kernel/src bytes.
 
-EXPECTED-RED (+14 vs base; all classified, none this lane's
-mechanism -- verbatim head-minus-base new-red list)
-  * TRACK-U +1 END row + sibling census mirrors
-    (integrator-owned, list don't fix -- the sanctioned class
-    every lane records):
-    - r_rev_w18_starve_bound::tests::review_bookkeeping
-    - r_rev_w18_syscall_census::tests::review_bookkeeping
-    - r_rev_w19_net_traffic::tests::review_bookkeeping
-    - r_rev_w19_probe_wedge::tests::review_bookkeeping
-    - r_rev_w19_reset_trampoline::tests::review_bookkeeping
-    - r_rev_w19_rng_bind::tests::review_bookkeeping
-    - r_rev_w19_second_boot::tests::review_bookkeeping
-    - r_rev_w19_vm_reset_op::tests::review_bookkeeping
+EXPECTED-RED (+15 vs base; all classified, none this lane's
+mechanism -- verbatim head-minus-base new-red list,
+post-rebase onto b297aeee9)
+  * TRACK-U +1 END row census mirrors (integrator-owned,
+    list don't fix -- the sanctioned class every lane
+    records):
     - r_rev_w22_virtio_console::tests::defect_n_w22vc_rev2_
       tracku_test_count
     - r_corr_w22_virtio_console::tests::corr_rev2_tracku_
       count_rederived
-  * init/src/loader.rs stage_span re-aim (limit 4014 -> 4017)
-    + linux_leg.rs growth mirrors:
-    - r_audit_merge12_w1::tests::defect_am12_1_dup_loader_arm
-    - r_audit_merge_27::tests::defect_states_verbatim
-    - r_audit_merge_27::tests::sanctioned_supersessions_honest
-    - r_rev_w24_blk_persist_verify::tests::machinery_present_
-      at_tip
-  * Flipped green at head (recorded, not claimed):
+  * Scope/self-purity growth (head-relative class, n-AM24-5):
+    this lane authored bytes in `vmm_smoke`, `init/src`,
+    `tools/linux-guest` + the lib.rs/TRACK-U admits -- frozen
+    sibling scope pins count them as post-freeze production
+    bytes (each names this lane's files verbatim):
+    - r_corr_w24_blk_persist_verify::tests::corr_scope_zero_
+      production_bytes
+    - r_corr_w24_http_complete::tests::corr_scope_zero_
+      production_bytes
+    - r_rev_w15_blk_mount::tests::zero_production_bytes
+    - r_rev_w15_exception_delivery::tests::zero_production_
+      bytes_rederived
+    - r_rev_w15_net_bind::tests::zero_production_bytes_
+      rederived
+    - r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+    - r_rev_w16_unsafe_docs::tests::bookkeeping
     - r_rev_w20_pdptr_shadow::tests::zero_unowned_production_
-      bytes -- a frozen literal that settles against this
-      lane's touched files.
+      bytes
+    - r_rev_w21_blk_write::tests::zero_unowned_production_
+      bytes
+    - r_rev_w21_cf9_reset::tests::zero_unowned_production_
+      bytes
+    - r_rev_w21_console_open::tests::zero_unowned_production_
+      bytes
+    - r_rev_w22_blk_persist::tests::zero_unowned_production_
+      bytes
+    - r_w24_http_complete::tests::lane_scope_is_evidence_only
+  * Healed-by-restoration (recorded): the union `limit:`
+    inline literal was restored verbatim, keeping
+    r_rev_w24_init_progress::stage_span_ledger_honest +
+    r_corr_w24_init_progress::corr_rev3_demand_provenance_
+    committed green -- the lane's stage_span contribution on
+    the merged union is the appended supersession comment
+    only (limit stays 4018).
   * Pre-existing base drift (NOT this lane -- this branch
-    moves zero kernel/src bytes): the other 573 shared reds
+    moves zero kernel/src bytes): the other 571 shared reds
     (`kernel/src recount drifted` family, `central-table user
     census`, `R0_14`, `SYS_* name census`, `DSDT grew a root
-    bridge`, `vmxrun.rs` needle losses, PoisonError cascades)
-    ride through identically on both trees.
+    bridge`, `vmxrun.rs` needle losses, sibling scope pins
+    already red at base, PoisonError cascades) ride through
+    identically on both trees.
