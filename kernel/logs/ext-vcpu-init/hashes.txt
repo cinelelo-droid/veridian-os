@@ -34,8 +34,8 @@ e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  kernel/logs/ex
 75340740289b1f1cd78839ba1deaca50cb8e13f89a822f04fd252be621d95ef6  kernel/logs/ext-vcpu-init/rustfmt-scoped.log
 1e9fd956dc8b063aa0b3271122279c01c9f8a8866588194a2eff68919c023f3e  kernel/logs/ext-vcpu-init/suite-base.log
 3f27b9ee74558d33c80ccc45dcc257ae611560904287d1e9268e935521c8d1cf  kernel/logs/ext-vcpu-init/suite-head.log
-0a63a6499421449a0adcd1069407060609eb670eddccd10d83dc6a81cb478112  docs/tracku/EXT_VCPU_INIT.md
-eb05930c2bbf6c5423f7fa6ad858cedd3d4202a8049d78ef18397a91bc7d9cd2  kernel/logs/solo-integration/ext-vcpu-init.cmd.txt
+1395fd03b2c11946054cda5ac66bfdf186036bb34f1da42e9edef1c0a82657b0  docs/tracku/EXT_VCPU_INIT.md
+414bd8638b46a21b72a8e6b1fad20d29d6bf36542fab87ce62e4e2a34586d7aa  kernel/logs/solo-integration/ext-vcpu-init.cmd.txt
 864f384c47a5b1f16a8bb904250fe355c5b1ab9303cc69292c5db3c423630b5b  kernel/tests/r01a-host/src/r_ext_smp_ipi.rs
 ae93ddb862970fbd1f097e429cd9457aea0879c53067fd316c360ca7763ba197  kernel/tests/r01a-host/src/r_ext_vcpu_init.rs
 4a477d03409673ef8a682375ffa8ffccdcd959edda3a392a776963caf95f8292  kernel/src/vm.rs
@@ -149,3 +149,26 @@ d015948938e9b5d4ba32b5aec15ab70d74e587f343f7cda607afbd54377ccca0  kernel/logs/ex
 711a3cb0d3fae4e08ac127924afe7989182e0386f390c6bb7e18d7066c94cbe6  kernel/logs/ext-vcpu-init/post-rtc-corr.cmd.txt
 raw_carrier_sha256 e895d2a61a32cae8ee009246c332c8fd97cefc3c056a85d9065ba0c331f4d03f
 ascii_normalization UTF-8-to-ASCII//TRANSLIT; cited gate and ext-smp lines unchanged
+192b367e387ee0c2d4fd214e44fabdaa58b81cca3466d187f197eb12762c4135  kernel/logs/ext-vcpu-init/post-tcp-carrier-driver.log
+b5cb541b684a37c8964d68f8cbd1f340d6cd804635d6d480ea6500b108bd77cb  kernel/logs/ext-vcpu-init/post-tcp-carrier.cmd.txt
+c152338939756e62b6132a1b8fe68347385f027b9eed24cce20bff46cbcd822a  kernel/logs/ext-vcpu-init/post-tcp-carrier.log
+f57906a99b2294a8820ac30de52af2f95f1a0a76f440e3252f11163d6e3e29e5  kernel/logs/ext-vcpu-init/post-tcp-classification.txt
+e38a352558413998b149414aa177f45e8ad020b7ff2d9579b31f3e236ae7cbe2  kernel/logs/ext-vcpu-init/post-tcp-clippy-base.log
+a87ffa1ae63e22894948e9e1c8df18a7c4eedf9bb35b1fa62c5dc9c3d059e1ec  kernel/logs/ext-vcpu-init/post-tcp-clippy-head.log
+6ee2ca5c51c77d96d599cf59b318b7e3c76b319ca41fc8e47460a70476437cce  kernel/logs/ext-vcpu-init/post-tcp-fail-added.txt
+253bcb27f56cca51667047a2e7f8269da77fb08b7cdcb5bc588b4b9c922b3982  kernel/logs/ext-vcpu-init/post-tcp-fail-base.txt
+f4909f18cfc762e411b660aa63e35e0ea35e792990d166f3a8949d0c99073518  kernel/logs/ext-vcpu-init/post-tcp-fail-head.txt
+5051b6851f7b68d1bdb9077ed5d21f45feecd69171dafbd69ad2b3183542cb0b  kernel/logs/ext-vcpu-init/post-tcp-fail-healed.txt
+72bab3d0b37101692328430d8d124490ee91a52e078829f68d09e40ec513de05  kernel/logs/ext-vcpu-init/post-tcp-fail-shared.txt
+653bf9d3b409b5fb689cd8796c3b2fcb9f27d5db56d4630a788d9116313e06d9  kernel/logs/ext-vcpu-init/post-tcp-features.log
+87e3aa802703c9b4bed678b81b393d19f64b6fc30b878c7e23e31910874009a9  kernel/logs/ext-vcpu-init/post-tcp-focused-smp.log
+c4eb11a3200eeb741fa12fa9a184360a220e4cc8ed6114630051acde12c7bad9  kernel/logs/ext-vcpu-init/post-tcp-focused-vmcs.log
+605ed3b3cb0056c3071ab942c628d31ac195d2970cd42e4964ae73e67980d633  kernel/logs/ext-vcpu-init/post-tcp-focused.log
+75340740289b1f1cd78839ba1deaca50cb8e13f89a822f04fd252be621d95ef6  kernel/logs/ext-vcpu-init/post-tcp-format.log
+9d094c6faccfd693af7c51f57395a0c6da7c0c614cb5ab20255b40c261ad18f1  kernel/logs/ext-vcpu-init/post-tcp-freeze-base.log
+42c91ded59be0addaad3c145da7b1d3ca55dc1d02cb1f53c0e503c20c8a59992  kernel/logs/ext-vcpu-init/post-tcp-freeze-head.log
+63235159a1fbfd73b154073d75e65c79a4faca35e4fb8042f3f3d0e014a16264  kernel/logs/ext-vcpu-init/post-tcp-kernel.log
+6e5ca1a03e37374040e4e5f8863e0fbfe1c643256a3b32e72b480c1a76ded671  kernel/logs/ext-vcpu-init/post-tcp-raw-hashes.txt
+c59a9a5eae9270b11f41e58ffeda12ae44aaf77398f303257cf818ef7ae2ac20  kernel/logs/ext-vcpu-init/post-tcp-suite-base.log
+0d7fe27f6d6924ce4a00e83b7d7d0d560b262a3968bbbfa806b9deda3e0780f1  kernel/logs/ext-vcpu-init/post-tcp-suite-head.log
+3fb1f1659a191dcc03a92e3b89bdfe213d3f3ff58902eef9693eed856de5c549  kernel/logs/ext-vcpu-init/post-tcp-vmm.log

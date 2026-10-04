@@ -1,8 +1,8 @@
-TIMESTAMP: 2026-10-04T13:20:50Z
+TIMESTAMP: 2026-10-04T13:42:29Z
 RUNNER: Devin session 7347d290d54c4158b289f499d785f9e0
 ASSIGNED_BASE: 9c098e0c1981b9cde0919d279a9e9fc1861169a7
-PAIRED_BASE: 4576030471e0d9ca33e66b796d420a8745e06c9f
-BASE: 4576030471e0d9ca33e66b796d420a8745e06c9f
+PAIRED_BASE: f33dcba500b665f9e91d53ace41f4f55a07dbbf8
+BASE: f33dcba500b665f9e91d53ace41f4f55a07dbbf8
 BRANCH: feat/ext-vcpu-init
 COMMITS: implementation 3553a7e24; integrations d9748037f/31ca278a4/c7c6f3ce2;
 initial final evidence 6cde28d53;
@@ -11,7 +11,8 @@ prior evidence e061d29d3; prior integration union c13711e22;
 prior evidence 18eff21ed; prior integration union 342acfe33;
 prior evidence 0855f9771; prior integration union 1ab182961;
 prior evidence db310feba; prior integration union 18b0fb95c;
-prior evidence 9720a68a9; current integration union daaf78aae;
+prior evidence 9720a68a9; prior integration union daaf78aae;
+prior evidence 8a40788bc; current integration union 59327f879;
 final evidence follows in the commit carrying this sidecar.
 PUBLICATION: pending; CONTRIBUTING requires freeze PASS before push. The
 authorized extractor and integration merge remain local until the inherited
@@ -24,8 +25,8 @@ scoped nightly-2026-09-02 rustfmt PASS; ABI
 US-ASCII PASS; freeze FAIL on both current base/HEAD: lost marker ee1cbf3a
 (integration removed the record; immutable manifest retains it).
 CLIPPY: blocked on shared/src/sched_gate.rs:21 redundant_comparisons, identical
-on paired BASE and HEAD; post-rtc-corr-clippy-base.log and
-post-rtc-corr-clippy-head.log retain both current failures.
+on paired BASE and HEAD; post-tcp-clippy-base.log and
+post-tcp-clippy-head.log retain both current failures.
 FORMAL: fixed witness 512; guards 24576; target delivery 10268/726876; merged
 lock 513/1373; target lock 105/170; lifecycle 613/3404; extended VMCS
 2278/19532; prior products re-pass.
@@ -36,9 +37,9 @@ CARRIER_PREVIOUS_PAIR: phase0 head=1 age=1 wait=1, BSP attempts=2890 AP exits=12
 phase1 wait=0; AP re-entry cs-base=0x99000; exit 256 observed. External
 SIGTERM after continuous serial overran the configured 300 seconds;
 runner rc=1, terminal marker/final census absent. carrier-resumed.cmd.txt.
-PAIRED: base 9700 passed/630 failed/19 ignored; head 9686 passed/651
-failed/19 ignored; 22 added, 1 healed, 629 shared. Every name is classified
-in kernel/logs/ext-vcpu-init/post-rtc-corr-classification.txt. Added failures are
+PAIRED: base 9704 passed/634 failed/19 ignored; head 9690 passed/655
+failed/19 ignored; 22 added, 1 healed, 633 shared. Every name is classified
+in kernel/logs/ext-vcpu-init/post-tcp-classification.txt. Added failures are
 frozen review predicates that reject this authorized production-scope lane.
 DELIVERABLES: row 94 and dispatch; normative contract; target transaction;
 decoder; carrier; extracted products; freeze amendment; lane doc; ledger;
@@ -51,14 +52,10 @@ RESIDUALS: no post-INIT AP userspace claim; no AMD runtime carrier; the
 VM-owned shared pending shadow intentionally retains external candidates.
 NEVER_TOUCHED: prior defect assertion bodies; prior lane logs; historical
 TRACK-U rows; SYS_VM_RESET implementation/contract; rows 1-93 prose.
-CURRENT_RECEIPTS: kernel/logs/ext-vcpu-init/post-rtc-corr-*. Previous
+CURRENT_RECEIPTS: kernel/logs/ext-vcpu-init/post-tcp-*. Previous
 receipts unchanged. Raw hashes retained; ASCII transliteration plus trailing
 blank removal for the new gate logs; no carrier bytes modified.
-CURRENT_CARRIER: not repeated; all kernel/VMM/INIT/startup/VMCS and runner
-bytes identical to 9720a68a9. Incoming RTC persona PM/century changes are
-retained; prior
-carrier bounds remain scoped to their recorded source compositions.
-INCOMING_PINS: all 8 r_w25_process_lifecycle pins pass on base and head.
+INCOMING_PINS: all 8 r_w25_tcp_bulk pins pass on base and head.
 PRIOR_SHARED_DELTA: r_audit_merge12_w1::tests::defect_am12_1_dup_loader_arm;
 expected_count=5088 vs loader=5095 on both sides, from 7 incoming comment
 lines. Prior pin and expected_count arm unchanged.
@@ -67,7 +64,7 @@ on both sides; 11 incoming review green tests pass on both sides. Assertions
 and review artifacts preserved byte-for-byte from integration.
 PROCESS_NOTES: seven r_rev_w25_process_lifecycle fixed-state note pins
 remain shared expected-red.
-NEW_SHARED: process review impl_scope_and_lane_bookkeeping; unchanged
+PRIOR_SHARED_DELTA: process review impl_scope_and_lane_bookkeeping; unchanged
 29b796009..HEAD zero-production predicate rejects RTC persona on base,
 RTC persona plus row-94 kernel/shared/VMM scope on head; formerly added.
 NEW_ADDED: r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes
@@ -77,3 +74,18 @@ in paired logs; no prior pin assertion edited.
 RTC_CLOSED: all four unchanged RTC defect pins green on base/head; corrective
 pins 7 pass/0 fail on base, 6 pass/1 scope fail on head. Incoming RTC corrective
 persona, record/addendum and pin comment edits preserved from integration.
+NEW_SHARED: five old process/RTC stage limit=4021 literals now fail on both
+sides after incoming loader limit=4022. Exact names/panics in paired receipts.
+SHARED_GREEN: unchanged defect_am12_1_dup_loader_arm passes on both sides;
+integration re-aimed loader expected_count to live 5118. Net shared +5 -1 = +4.
+TCP_EQ: incoming TCP producer added/deleted lines match integration exactly;
+the warm solicitation call is retained. Incoming loader/persona/pins/logs
+match integration. Kernel/shared/libveridian and target INIT/VMCS sources
+remain byte-identical to 8a40788bc. All previous evidence stays unchanged.
+CURRENT_CARRIER: post-tcp-carrier.log; warm commit and SIPI release observed,
+BSP attempts=2890 at commit; post-release AP exits 13..32 and 128 printed.
+Outer timeout returned 124 at 2026-10-04T13:42:29Z; build/run wall bound 420s;
+configured inner carrier budget 300s, exceeded during continuous serial.
+Runner sidecar, terminal marker and final census absent; no new exact final
+counts or AP userspace/AMD claim. Existing guest artifacts hash-pinned in
+post-tcp-carrier.cmd.txt; latest TCP guest persona was not rebuilt/exercised.
