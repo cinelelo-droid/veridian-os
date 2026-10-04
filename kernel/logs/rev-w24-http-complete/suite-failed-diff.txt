@@ -1,0 +1,60 @@
+# rev-w24-http-complete -- paired base-vs-HEAD serial FAILED-name diff
+#
+# BASE: 108a4b15d (detached worktree /tmp/wt-rev-w24hc-base)
+# HEAD: rev/w24-http-complete worktree
+# Invocation (verbatim, paired, serial):
+#   cd /tmp && RUST_MIN_STACK=16777216 \
+#     R01A_HOST_REPO_ROOT=<worktree> cargo test \
+#     --manifest-path <worktree>/kernel/tests/r01a-host/Cargo.toml \
+#     --lib -- --test-threads=1
+#
+# BASE result (108a4b15d): FAILED. 9317 passed; 570 failed; 19 ignored
+# HEAD result (rev tip):   FAILED. 9327 passed; 572 failed; 19 ignored
+#
+# NAME-LEVEL comm diff (sorted FAILED sets; extraction = last
+# failures block per run):
+
+== HEAD-ONLY (new failures the lane adds) ==
+r_rev_w24_http_complete::tests::defect_n_w24hc_rev1_bound_denial_fired
+r_w24_http_complete::tests::sorted_admit_positions
+
+== FIXED AT HEAD ==
+(none)
+
+== CLASSIFICATION ==
+- defect_n_w24hc_rev1_bound_denial_fired: red by design -- the
+  defect pin asserts the FIXED state of the impl doc's verdict
+  (names the fired `w15 post-userspace bound` verbatim; the
+  "(no bound tripped)" denial gone). A corr lane flips it by
+  healing the doc surface; the pin stays byte-identical.
+- r_w24_http_complete::sorted_admit_positions: integrator-owned
+  END-append drift -- the impl pin hard-asserts its own
+  `pub mod r_w24_http_complete;` is the last decl; this lane's
+  mandated END append makes `pub mod r_rev_w24_http_complete;`
+  last instead. Same class as every prior successor-admit lane;
+  classified, not chased.
+- pre-commit run note: a first head run (pre-fix) also showed
+  `guest_drives_fetch_at_source` red on a split-literal needle
+  ("w24 close rc=" vs the source's split "w24 close " + "rc=%d");
+  the needle was corrected and the pin verified green by module
+  rerun before commit -- the committed head's diff names only
+  the two classes above.
+- `r_rev_w2_choreo_pool_headroom::tests::rev_lane_bookkeeping`
+  red identically at BASE and HEAD -- carryover sibling red,
+  untouched by this lane.
+- Standing carryover reds identical base<->head: impl lanes'
+  declared-expected-red log pins (`r_w24_http_fetch::`
+  `log_records_full_fetch` / `log_body_is_verbatim` assert the
+  FIXED exchange against the frozen `st=5` stall carrier),
+  corr-lane fixture reds (`r_corr_w24_*::corr_scope_is_`
+  `test_domain` family crediting later merges to their walk),
+  sibling rev scope pins crediting merged sibling production
+  bytes (`r_rev_w24_virtio_rng` / `r_rev_w24_guest_tick` /
+  `r_rev_w24_http_fetch` scope walks), and the committed
+  F-W24AP defect pin set.
+
+== counts ==
+BASE FAILED names: 570
+HEAD FAILED names: 572  (9327 passed; committed head)
+HEAD-only adds:   +2 (the two classified names above)
+fixed at head:    0

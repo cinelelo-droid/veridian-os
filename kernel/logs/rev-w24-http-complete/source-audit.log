@@ -1,0 +1,169 @@
+=== rev-w24-http-complete source audit ===
+
+--- merge 108a4b15d parents ---
+108a4b15d20ac6cf5ac41e6c554efea8f9e76199 50bc5a094e2d10315e5926eae0da9e4500fb07ac bd3d3480bd75923db6cbcb89d46d468fe615c717 Merge remote-tracking branch 'origin/feat/w24-http-complete' into wave1/integration
+
+--- lane delta (merge parent1..tip), all files ---
+.gitignore
+TRACK-U-NATIVE-USERLAND.md
+docs/tracku/W24_HTTP_COMPLETE.md
+kernel/logs/solo-integration/w24-http-complete.cmd.txt
+kernel/logs/w24-http-complete/carrier-release.host-smp1-m768.cmd.txt
+kernel/logs/w24-http-complete/carrier-release.host-smp1-m768.log
+kernel/tests/r01a-host/src/lib.rs
+kernel/tests/r01a-host/src/r_w24_http_complete.rs
+
+--- production-root delta (must be empty) ---
+(end)
+
+--- linux_leg.rs: F-7 fix arms (:6125-6185) ---
+                        } else if self.http_st >= 1
+                            && sport == self.http_lport
+                            && gip == self.http_gip
+                        {
+                            if seq == self.http_gnxt {
+                                if self.http_st == 1 {
+                                    // The completing ACK of the
+                                    // handshake.
+                                    if flags & W23_ACK != 0 && ackn == self.http_wnxt {
+                                        self.http_st = 2;
+                                        self.http_est += 1;
+                                        if self.http_est <= 4 {
+                                            print("[vmm_smoke] w24 http estab seq=");
+                                            print_hex(u64::from(seq));
+                                            print(" ack=");
+                                            print_hex(u64::from(ackn));
+                                            print("\n");
+                                        }
+                                    } else {
+                                        self.http_unx += 1;
+                                    }
+                                }
+                                // Not `else if`: a segment that
+                                // just completed the handshake
+                                // flows through the serving walk
+                                // in the same pass -- a FIN (or
+                                // payload) riding the completing
+                                // ACK is consumed by the st==2
+                                // arms below instead of going
+                                // unconsumed and stranding the
+                                // guest's next segment beyond
+                                // the live edge -> hux (the
+                                // F-W24HF-REV-7 corner).
+                                if self.http_st == 2 {
+                                    if plen > 0 {
+                                        // The request segment:
+                                        // parse the request line
+                                        // -- `GET /w24` earns the
+                                        // staged 200; any other
+                                        // request an honest 404.
+                                        self.http_req += 1;
+                                        if self.http_req <= 8 {
+                                            print("[vmm_smoke] w24 http req n=");
+                                            print_u64(plen as u64);
+                                            print(" seq=");
+                                            print_hex(u64::from(seq));
+                                            print("\n");
+                                        }
+                                        // Consume the payload
+                                        // AND a FIN riding the
+                                        // same segment -- one
+                                        // ack edge covers both
+                                        // (a real peer acks
+                                        // data+FIN together).
+                                        self.http_gnxt = self
+                                            .http_gnxt
+                                            .wrapping_add(plen as u32)
+                                            .wrapping_add(u32::from(
+                                                flags & W23_FIN != 0,
+                                            ));
+                                        let req = &f[t + doff..seg_end];
+
+--- :7 residual else-if (:5810-5820) ---
+                                            print_hex(u64::from(ackn));
+                                            print("\n");
+                                        }
+                                    } else {
+                                        self.tcp_unx += 1;
+                                    }
+                                } else if self.tcp_st == 2 {
+                                    if plen > 0 {
+                                        // A data segment -- the
+                                        // guest's send() bytes
+                                        // drained to the wire:
+
+--- W24 constants + head builder ---
+/// W24: the staged peer's ISN for the first :80 session; later
+/// sessions offset it by the session counter so seq numbers
+/// never alias across connections.
+const W24_ISN: u32 = 0x7724_0000;
+/// W24: the body the staged 200 serves -- the Content-Length the
+/// wire emits is computed from this slice's length, so the
+fn w24_http_head(ok: bool, body: &[u8], out: &mut [u8; 128]) -> usize {
+    let status: &[u8] = if ok {
+        b"HTTP/1.0 200 OK\r\n"
+    } else {
+        b"HTTP/1.0 404 Not Found\r\n"
+    };
+    let mut n = 0usize;
+    out[n..n + status.len()].copy_from_slice(status);
+    n += status.len();
+    let cl: &[u8] = b"Content-Length: ";
+    out[n..n + cl.len()].copy_from_slice(cl);
+    n += cl.len();
+    // Decimal digits of body.len(), most-significant first.
+    let mut digits = [0u8; 10];
+    let mut d = digits.len();
+    let mut v = body.len();
+    loop {
+        d -= 1;
+        digits[d] = b'0' + (v % 10) as u8;
+        v /= 10;
+        if v == 0 {
+            break;
+        }
+    }
+    let dl = digits.len() - d;
+    out[n..n + dl].copy_from_slice(&digits[d..]);
+
+--- consumer.rs tick machinery ---
+pub fn guest_tsc() -> u64 {
+    // SAFETY: `rdtsc` is an always-available read on x86_64 -- no
+    // side effects, no privileged state touched.
+    unsafe { core::arch::x86_64::_rdtsc() }
+}
+                // deadline on the guest's own TSC (it read real
+                // rdtsc); the comparator in `tick()` fires when
+                // that clock reaches it. Zero disarms, same as hw.
+                self.tsc_deadline = value;
+            }
+                // guest's REAL TSC: the armed deadline fires when
+                // host time reaches it, not on the next exit.
+                if can_fire && !self.pending && self.tsc_deadline != 0
+                    && guest_tsc() >= self.tsc_deadline
+                {
+                    self.pending = true;
+                    self.due_vec = vector as u8; // the fire-time vector
+                    self.tsc_deadline = 0;
+                    self.tsc_fires += 1;
+                }
+            }
+
+--- net-init.c w24 block markers ---
+32: *   7. w24: the first real HTTP exchange -- a SECOND
+35: *      "GET /w24 HTTP/1.0" request, the wire parses the request
+424:     * w24: the guest's tick never delivers under the carrier, so
+902:    /* w24 (http-fetch): the guest's first real HTTP exchange --
+918:                     "veridian-ldd guest: w24 sock errno=%d\n",
+923:                "GET /w24 HTTP/1.0\r\nHost: veridian\r\n\r\n";
+940:                         "veridian-ldd guest: w24 connect "
+949:                         "veridian-ldd guest: w24 connect "
+959:                             "veridian-ldd guest: w24 send "
+976:                                     "veridian-ldd guest: w24 "
+987:                             "veridian-ldd guest: w24 rx total=%zu eof=%d\n",
+1032:                                 "veridian-ldd guest: w24 status=%d "
+1046:                                     "veridian-ldd guest: w24 rxd=%s\n", hx);
+1055:                             "veridian-ldd guest: w24 close "
+1071:                    mark("veridian-ldd guest: w24 tcpdump begin\n");
+1076:        mark("veridian-ldd guest: w24 done\n");
+1079:    mark("veridian-ldd guest: w19 netinit park\n");
