@@ -12327,6 +12327,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_acpi_poweroff", /* Re-aim (w25-acpi-poweroff): this lane's pin mod admitted sorted */
 
         "r_w25_blk_write_path", /* Re-aim (w25-blk-write-path): this lane's pin mod admitted sorted */
+        "r_w25_exit_freeze", /* Re-aim (w25-exit-freeze): this lane's pin mod admitted sorted */
         "r_w25_guest_shell", /* Re-aim (w25-guest-shell): this lane's pin mod admitted sorted */
         "r_w25_process_lifecycle", /* Re-aim (w25-process-lifecycle): this lane's pin mod admitted sorted */
 
@@ -13249,6 +13250,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-acpi-poweroff-rev |", /* Re-aim (rev-w25-acpi-poweroff): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-blk-write-path |", /* Re-aim (w25-blk-write-path): this lane's ledger row admitted sorted */
         "| w25-blk-write-path-rev |", /* Re-aim (rev-w25-blk-write-path): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-exit-freeze |", /* Re-aim (w25-exit-freeze): this lane's ledger row admitted sorted */
         "| w25-guest-shell |", /* Re-aim (w25-guest-shell): this lane's ledger row admitted sorted */
         "| w25-process-lifecycle |", /* Re-aim (w25-process-lifecycle): this lane's ledger row admitted sorted */
         "| w25-process-lifecycle-rev |", /* Re-aim (rev-w25-process-lifecycle): review ledger row admitted sorted (pair-adjacent to the impl row) */
@@ -21386,6 +21388,25 @@ pub mod r_corr_w24_post_exec_io;
 // successor_admits hatch. /* Re-aim (corr-w25-blk-write-path):
 // this lane's END decl */
 pub mod r_corr_w25_blk_write_path;
+
+// ===
+
+// LANE w25-exit-freeze -- root-cause + close of the exit-free
+// wedge the w24-post-exec-io carrier named: the gen-2 guest froze
+// mid-conprobe with ZERO VM exits at ~100% host CPU for 30+ min,
+// the kernel tail ending on `[HYP] CPUID VMX` -- inside the
+// SYS_VCPU_RUN arm window (post-probe, pre `VMCS controls ok`).
+// In-domain instruments pin the strand byte-exact: `w25 spin`
+// heartbeats inside every serviced-path `loop {}`, `w25 enter`
+// markers before each vcpu_run, and the watchdog twin's `w25
+// stall`/`w25 alive` sentinel pair discriminating an in-syscall
+// wedge from the IRQ-masked serial-THRE class. kernel/src zero
+// bytes. Doc docs/tracku/W25_EXIT_FREEZE.md; sidecar
+// kernel/logs/solo-integration/w25-exit-freeze.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w25-exit-freeze):
+// this lane's END decl */
+pub mod r_w25_exit_freeze;
 
 // Lane rev-w24-boot-gen3: the hostile independent review of the
 // merged w24-boot-gen3 lane (impl merge f5f18b371) -- "the THIRD

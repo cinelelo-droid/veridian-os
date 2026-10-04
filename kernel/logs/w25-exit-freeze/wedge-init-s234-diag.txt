@@ -1,0 +1,41 @@
+=== W25 LIVE WEDGE -- postfix carrier, early-init instance (log frozen :234, host ~100%) ===
+captured 2026-10-04T12:20:19Z
+
+--- RIP histogram (30 samples over ~12s) ---
+11x schedule_next_timer+0x105 (epilogue add rsp,pop,ret)
+ 9x schedule_next_timer+0xe8 (movl 0x20 -> LAPIC LVT Timer @0xfee00320)
+ 8x schedule_next_timer+0xee (test %sil)
+ 2x current_logical_cpu_id+0x12
+
+--- registers at capture ---
+RIP=ffffffff8008b85e RFL=0x93 (IF=0) CPL=0 HLT=0
+RSP=ffffffff80a40720 RCX=ffff8000fee00320 (LAPIC LVT Timer reg)
+CR3=0x2aef9000
+
+--- stack (PA 0xc40720 via 2M page PD[5]=0xc000e3) ---
+0xffffffff80088ba4 execute_switch+0x264
+0xffffffff8008dec6 yield_now+0x86
+0xffffffff800a88e4 dispatch+0x2194  (SYS_YIELD arm)
+
+--- shape: userspace strand in a SYS_YIELD -> yield_now ->
+execute_switch -> schedule_next_timer storm; every switch
+re-writes the LAPIC LVT+initial-count, RIP lives at the write
+window. serial silent (no print sites in the switch path);
+NMI lands + prints [EXCEPTION] NMI at RIP=0xffffffff8008b85e
+(IDT live, vCPU executes). QEMU vCPU thread: state R,
+syscall empty x60/60 = userspace-side spin (kernel_irqchip=split
+routes every LAPIC write through QEMU userspace).
+
+--- thread table ---
+tid=425152 S utime+stime=16 wchan=do_poll (main)
+tid=425156 R utime+stime=14698+ wchan=0 (vCPU: the spin)
+
+--- honest scope note ---
+This instance's trigger was lane-local: a mislinked vmm_smoke.elf
+(workspace default kernel/linker.ld link -> entry 0xffffffff8003d826,
+rejected by SYS_TCB_CONFIGURE at :221 "entry point is outside
+canonical user range") left init's spawn-wait unresolveable; init
+yield-loops on the child that can never run. The wedge ANATOMY is
+the lane's verbatim payoff (the yield/switch storm over the LAPIC
+arm window is what a frozen-exits + ~100%-host wedge looks like);
+its TRIGGER is not the w24 residual's.

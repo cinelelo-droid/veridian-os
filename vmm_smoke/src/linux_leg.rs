@@ -45,11 +45,12 @@ use crate::virtio::pci::{InjectDecision, VirtioPciDevice, VirtioPciError, MSIX_V
 use crate::virtio::rng::{self, RngBackend};
 use crate::virtio::queue::ValidatedDesc;
 use crate::{print, print_hex, print_u64};
+use core::sync::atomic::{AtomicU64, Ordering};
 use libveridian::syscalls::{
     cnode_move, cnode_revoke, frame_unmap, gmem_map, gmem_map_range, gmem_unmap, retype,
     sched_now_us, tcb_configure, tcb_create, tcb_start, thread_arg0, vcpu_kick,
     vcpu_reg_read, vcpu_reg_write, vcpu_run, vcpu_sreg_read, vcpu_sreg_write,
-    vm_inject_interrupt, vm_reset, vspace_map_frame,
+    vm_inject_interrupt, vm_reset, vspace_map_frame, yield_now,
 };
 use libveridian::{
     types::RecvOutput, CAP_TYPE_CNODE, CAP_TYPE_FRAME, FRAME_MAP_WRITE, GMAP_PERM_EXEC,
@@ -3760,13 +3761,155 @@ fn w15_timed_recv(endpoint: u64, out: &mut RecvOutput, deadline: u64) -> u64 {
 /// The watchdog twin's entry -- `thread_arg0` carries the vcpu cptr; the
 /// deadline receive sits on the fixed in-domain endpoint slot. The loop
 /// is silent: UART print is leg-owned, and a kick is the whole cadence.
+///
+/// W25 (exit-freeze): the watchdog twin is also the stall sentinel --
+/// it is the only strand that keeps running while the run thread sits
+/// inside a wedged `vcpu_run`. Each wake it re-reads the run loop's
+/// published exit census: an unchanged census past
+/// `W25_STALL_POLLS` of quiet means the carrier's exit stream died --
+/// the gen-2 residual's signature (ZERO exits at ~100% host CPU). The
+/// `w25 stall` line names the wedged exit count and poll depth; the
+/// `w25 alive` heartbeat keeps landing while the watchdog still runs,
+/// so a freeze where `alive` stops too is byte-exact evidence the
+/// wedge holds the CPU IRQ-masked (the cli'd serial-print THRE class),
+/// versus an in-flight `vcpu_run` arm/guest-site wedge where the
+/// sentinel stays live. All counters are evidence-only and
+/// spam-bounded (`W25_STALL_PRINTS_MAX` / `W25_ALIVE_STRIDE_US`).
+/// W25 (exit-freeze): the watchdog's nap was `w15_timed_recv` -- a
+/// deadline receive whose lapse requires the LAPIC one-shot re-arm.
+/// `timer_tick`'s contended `try_lock` bail skips `schedule_next_timer`,
+/// so one busy tick ends every later tick: `local_ticks` freezes, the
+/// armed deadline can never lapse, and the twin sits in
+/// BlockedOnReceive forever (w24 + w25 runs both show the FIREDs
+/// stopping verbatim at line ~24.6k under the exit-storm churn). The
+/// sentinel the freeze was named after died 30+ minutes before the
+/// wedge it was meant to see.
+///
+/// The pace is therefore yield-driven on a FUSED clock: `sched_now_us`
+/// while it advances, `_rdtsc` scaled by a rate calibrated against the
+/// sched clock while it was alive. A dead sched clock no longer mutes
+/// the twin -- it keeps yielding (yield needs no timer event), the
+/// kick cadence survives, and the stall verdict still lands on wall
+/// time. `W25_TSC_PER_US_FALLBACK` covers a watchdog spawned into an
+/// already-frozen clock.
+const W25_TSC_PER_US_FALLBACK: u64 = 2_000;
+const W25_YIELD_NAP_CAP: u64 = 1 << 22;
+
+#[inline(always)]
+fn w25_rdtsc() -> u64 {
+    unsafe { core::arch::x86_64::_rdtsc() }
+}
+
+/// Fused wall clock for the watchdog: the published sched clock when it
+/// advances, `_rdtsc` scaled by the rate measured while it was honest
+/// when it is frozen. A dead sched clock then keeps the twin pacing on
+/// real time instead of stranding it on a deadline that cannot lapse.
+struct W25FusedClock {
+    tsc0: u64,
+    sched0: u64,
+    tsc_per_us: u64,
+    last_sched_us: u64,
+    last_tsc: u64,
+    now_us: u64,
+}
+
+impl W25FusedClock {
+    fn new() -> Self {
+        let sched0 = sched_now_us();
+        Self {
+            tsc0: w25_rdtsc(),
+            sched0,
+            tsc_per_us: W25_TSC_PER_US_FALLBACK,
+            last_sched_us: sched0,
+            last_tsc: 0,
+            now_us: sched0,
+        }
+    }
+
+    /// Advance the fused estimate: whichever of the two clocks moved
+    /// further since the last sample carries the pace. A frozen sched
+    /// clock contributes zero; a live one stays authoritative.
+    fn advance(&mut self) -> u64 {
+        let s = sched_now_us();
+        let t = w25_rdtsc();
+        let s_adv = s.saturating_sub(self.last_sched_us);
+        let t_adv = t.saturating_sub(self.last_tsc) / self.tsc_per_us;
+        self.now_us = self.now_us.saturating_add(s_adv.max(t_adv));
+        // Calibrate while the sched clock is honestly advancing; under
+        // a dead clock this is a no-op and the last honest rate keeps.
+        if s_adv > 0 {
+            let window = s.saturating_sub(self.sched0);
+            if window >= W15_WATCHDOG_PERIOD_US {
+                let rate = t.saturating_sub(self.tsc0) / window;
+                if rate > 0 {
+                    self.tsc_per_us = rate;
+                }
+            }
+        }
+        self.last_sched_us = s;
+        self.last_tsc = t;
+        self.now_us
+    }
+}
+
 fn w15_watchdog_entry() -> ! {
     let vcpu = thread_arg0();
     let mut out = RecvOutput::new();
+    let mut last_exits: u64 = 0;
+    let mut last_advance_us: u64 = sched_now_us();
+    let mut last_stall_us: u64 = 0;
+    let mut stall_prints: u64 = 0;
+    let mut last_alive_us: u64 = 0;
+    let mut clock = W25FusedClock::new();
     loop {
-        let deadline = sched_now_us().saturating_add(W15_WATCHDOG_PERIOD_US);
-        let _ = w15_timed_recv(W15_WATCHDOG_EP_SLOT, &mut out, deadline);
+        // Yield-pacing nap: bounded by the fused clock AND a hard yield
+        // cap -- the fused pace cannot strand on a dead sched clock,
+        // and the cap keeps a fused-clock fault from becoming the very
+        // wedge this twin exists to name. `yield_now` needs no timer
+        // event, so the twin stays schedulable after the LAPIC dies.
+        let nap_end = clock.advance().saturating_add(W15_WATCHDOG_PERIOD_US);
+        let mut yields: u64 = 0;
+        loop {
+            yield_now();
+            yields += 1;
+            if clock.advance() >= nap_end || yields >= W25_YIELD_NAP_CAP {
+                break;
+            }
+        }
+        // The IPC recv is kept only to consume an already-queued wake,
+        // never as the pace: an armed deadline may still lapse while
+        // the timer lives, but the yield loop above is what bounds the
+        // wake interval.
+        let _ = w15_timed_recv(W15_WATCHDOG_EP_SLOT, &mut out, 1);
         let _ = vcpu_kick(vcpu);
+        let exits = W25_EXITS_SNAPSHOT.load(Ordering::Relaxed);
+        let now = clock.advance();
+        if exits != last_exits {
+            last_exits = exits;
+            last_advance_us = now;
+        }
+        let quiet_us = now.saturating_sub(last_advance_us);
+        // `clock.now_us` is the watchdog's own wall clock, so a
+        // starved twin still bounds the quiet window honestly --
+        // the verdict is wall-time, not cadence.
+        if quiet_us >= W25_STALL_QUIET_US
+            && now.saturating_sub(last_stall_us) >= W25_STALL_REPRINT_US
+            && stall_prints < W25_STALL_PRINTS_MAX
+        {
+            stall_prints += 1;
+            last_stall_us = now;
+            print("[vmm_smoke] w25 stall exits=");
+            print_u64(exits);
+            print(" quiet_us=");
+            print_u64(quiet_us);
+            print("\n");
+        }
+        if now.saturating_sub(last_alive_us) >= W25_ALIVE_STRIDE_US {
+            last_alive_us = now;
+            print("[vmm_smoke] w25 alive exits=");
+            print_u64(exits);
+            print("\n");
+        }
     }
 }
 
@@ -5046,6 +5189,51 @@ fn w14_deliver(lapic: &mut con::Lapic, c: &mut W14Msix, irq: Option<InjectDecisi
     }
 }
 
+/// W25 (exit-freeze): the exit-free wedge's heartbeat -- every
+/// unbounded `loop {}` on the serviced-exit path calls it once per
+/// iteration with a site tag; past `W25_SPIN_STRIDE` iterations the
+/// live loop prints one line per stride naming itself, so a span
+/// the run loop never left (the gen-2 residual: ZERO exits at
+/// ~100% host CPU, the w24-post-exec-io carrier's named bound) is
+/// identified by its own evidence line in the frozen log. Pure
+/// instrumentation: the counter changes no loop verdict.
+const W25_SPIN_STRIDE: u64 = 1 << 22;
+/// W25 (exit-freeze): the `w25 enter` stride -- one marker per 256
+/// serviced exits keeps the wedge's in-flight call named to +-255
+/// exits while adding <1% log volume over a 100k-exit carrier.
+const W25_ENTER_STRIDE: u64 = 256;
+/// W25 (exit-freeze): the run loop publishes its exit census here every
+/// iteration so the watchdog twin -- the only strand still scheduled
+/// while a `vcpu_run` wedges in-flight -- can tell a dead exit stream
+/// from a quiet guest. Relaxed: worst case the sentinel reads one
+/// stale count and defers its verdict a poll.
+static W25_EXITS_SNAPSHOT: AtomicU64 = AtomicU64::new(0);
+/// W25: a stalled exit stream earns a `w25 stall` line once per
+/// `W25_STALL_POLLS` watchdog wakes (~64 ms each: 160 ~= 10 s quiet --
+/// the carrier services exits continuously, so ten silent seconds is
+/// the freeze itself, not a pause), capped `W25_STALL_PRINTS_MAX` so a
+/// real wedge leaves a bounded verbatim block instead of a flood. The
+/// `w25 alive` heartbeat prints once per `W25_ALIVE_STRIDE_US`
+/// (~10 s): in a frozen log its presence/absence discriminates an
+/// IRQ-masked wedge (serial-print THRE class -- `alive` dies with the
+/// exits) from an in-flight `vcpu_run` wedge (`alive` keeps landing).
+/// All thresholds are wall-clock (`sched_now_us`), never poll counts:
+/// the watchdog twin can be priority-starved next to the run loop, so
+/// only its own clock stays honest.
+const W25_STALL_QUIET_US: u64 = 5_000_000;
+const W25_STALL_REPRINT_US: u64 = 5_000_000;
+const W25_STALL_PRINTS_MAX: u64 = 64;
+const W25_ALIVE_STRIDE_US: u64 = 10_000_000;
+fn w25_spinbeat(site: &'static str, n: u64) {
+    if n != 0 && n % W25_SPIN_STRIDE == 0 {
+        print("[vmm_smoke] w25 spin ");
+        print(site);
+        print(" n=");
+        print_u64(n);
+        print("\n");
+    }
+}
+
 /// W24 (post-exec-io): the pending-cause re-post -- a queue event
 /// whose ISR_QUEUE bit still stands is a cause the parked guest
 /// could not have retired, and its committed edge can strand
@@ -5535,7 +5723,10 @@ fn w11_service(
     let mem =
         unsafe { core::slice::from_raw_parts_mut(W11_GVA_BASE as *mut u8, win_len as usize) };
     let mut mem = GuestMem::new(mem);
+    let mut w25_it = 0u64;
     loop {
+        w25_it += 1;
+        w25_spinbeat("blkrq", w25_it);
         match dev.service(&mut mem, disk, scratch) {
             Ok(step) => {
                 // INTx is not wired on this VMM (ADR bound) — only an
@@ -7746,6 +7937,7 @@ fn w12_service(
     let mut mem = GuestMem::new(mem);
     loop {
         cen.atx += 1;
+        w25_spinbeat("nettx", cen.atx);
         match dev.service_tx(&mut mem, wire, scratch) {
             Ok(step) => {
                 w14_deliver(lapic, msix, step.irq);
@@ -7829,6 +8021,7 @@ fn w12_service_rx(
     let mut mem = GuestMem::new(mem);
     loop {
         cen.arx += 1;
+        w25_spinbeat("netrx", cen.arx);
         match dev.service_rx(&mut mem, wire, scratch) {
             Ok(step) => {
                 w14_deliver(lapic, msix, step.irq);
@@ -8530,7 +8723,10 @@ fn w13_service(
     let mem =
         unsafe { core::slice::from_raw_parts_mut(W11_GVA_BASE as *mut u8, win_len as usize) };
     let mut mem = GuestMem::new(mem);
+    let mut w25_it = 0u64;
     loop {
+        w25_it += 1;
+        w25_spinbeat("rngrq", w25_it);
         // W24: the fill cursor before this service step -- when a
         // chain runs, `fp[f0 & 15]` is the first fill's head bytes,
         // the fingerprint this step's chain print emits.
@@ -8760,6 +8956,7 @@ fn w22_service_tx(
     let mut mem = GuestMem::new(mem);
     loop {
         led.atx += 1;
+        w25_spinbeat("contx", led.atx);
         match dev.service_tx(&mut mem, sink, scratch) {
             Ok(step) => {
                 w14_deliver(lapic, msix, step.irq);
@@ -8807,6 +9004,7 @@ fn w22_service_rx(
     let mut mem = GuestMem::new(mem);
     loop {
         led.arx += 1;
+        w25_spinbeat("conrx", led.arx);
         match dev.service_rx(&mut mem, scratch) {
             Ok(step) => {
                 w14_deliver(lapic, msix, step.irq);
@@ -10646,7 +10844,10 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     } else {
         print("[vmm_smoke] w15 watchdog spawn refused\n");
     }
+    let mut w25_iters = 0u64;
     while exits < con::MAX_CONSUMER_EXITS {
+        w25_iters += 1;
+        w25_spinbeat("run", w25_iters);
         #[cfg(feature = "ext-smp-ipi")]
         {
             if w17r_pending {
@@ -11137,6 +11338,17 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         {
             smp.bsp_entries += 1;
         }
+        // W25 (exit-freeze): the in-flight marker -- the last
+        // `w25 enter` line with no following exit output names the
+        // `vcpu_run` call the freeze wedged inside (the w24 record's
+        // kernel tail already narrows it to the VMCS arm window, and
+        // this marker makes the syscall-side verdict byte-exact).
+        // Stride-printed so the run's log volume stays flat.
+        if exits % W25_ENTER_STRIDE == 0 {
+            print("[vmm_smoke] w25 enter ");
+            print_u64(exits);
+            print("\n");
+        }
         match vcpu_run(vcpu_cptr, &mut exit, &mut p0, &mut p1) {
             Ok(()) => {
                 // W7 (linux-guest-init): the entry-fail storm — KVM's
@@ -11168,6 +11380,11 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                 }
                 w20_efail_streak = 0;
                 exits += 1;
+                // W25 (exit-freeze): publish the census for the
+                // watchdog sentinel -- a relaxed store per counted
+                // exit keeps the stall verdict honest (flap exits
+                // deliberately excluded; they are not guest progress).
+                W25_EXITS_SNAPSHOT.store(exits, Ordering::Relaxed);
                 // W16 (intx-isr): debit the producer credit on every
                 // exit in the serviced loop -- same quantum as the
                 // park's per-poll debit, so one credit names one
@@ -14683,6 +14900,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                 w15_park_service(&mut park);
                                 polls += 1;
                                 w15_park_polls += 1;
+                                w25_spinbeat("park", polls);
                                 // W24 (cpuhp-online): a parked
                                 // vCPU's slice does not suspend its
                                 // sibling's. The inject door stages
