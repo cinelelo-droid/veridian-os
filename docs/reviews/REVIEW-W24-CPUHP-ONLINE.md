@@ -281,3 +281,15 @@ above. Evidence: `kernel/logs/rev-w24-cpuhp-online/`
 (`evidence-slices.log`, `source-audit.log`, `suite-failed-diff.
 txt`); sidecar `kernel/logs/solo-integration/rev-w24-cpuhp-
 online.cmd.txt`; TRACK-U row `| w24-cpuhp-online-rev |`.
+
+## Corrective addendum (corr-w24-cpuhp-online)
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W24CH-REV-1 | CLOSED | the mailbox is no longer a single-slot silent overwrite: the sender's `remote_ipi` head is backed by a bounded FIFO (`remote_ipi_q`, cap 4) that `take_remote_ipi` drains in arrival order, and the receive latch routes fixed/Lowest vectors through an IRR-style pending set (`ipi` front + `ipi_q`, cap 8, same-vector coalescing); a push past either bound counts `remote_ipi_drop`/`ipi_drop`, printed `xipi_drop=`/`ipi_drop=` on the ext-smp census. |
+| F-W24CH-REV-2 | CLOSED | the impl lane doc names `SYS_VCPU_KICK` beside the bound: the scoped-but-vectorless poke (`pub fn vcpu_kick(vcpu_cptr: u64)`) is issued only to the BSP vcpu (w15 watchdog), the AP's KICK exits are a counted census field (`kicks=` -- zero on this carrier), and the kick carries no vector so it cannot deliver the call-function IPI; the bound stands. |
+
+Defect pins: `defect_n_w24ch_rev1_remote_ipi_single_slot` and
+`defect_n_w24ch_rev2_bound_names_kick` flip green on the real
+fixes above. The review pin file and this doc's findings
+sections are byte-identical -- this addendum is append-only.

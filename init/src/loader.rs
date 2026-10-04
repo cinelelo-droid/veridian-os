@@ -2575,9 +2575,20 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // Re-aim (w24-third-reset-bound): union demand 127
         // (the w24 dexc/streak machinery adds one PT_LOAD page)
         // summed over the w21-cf9 126 -- band 3888..4015.
+        // Re-aim (w24-init-progress): the merged w24-guest-tick +
+        // w24-http-complete + w24-ap-bringup union grew the ELF
+        // three more PT_LOAD pages past the summed aim -- the
+        // loader's own denial line on the merged tip names the
+        // re-measured demand: 129 (112 PT_LOAD + 16 stack +
+        // DDENV), band 3888..4017 inside the same fence headroom
+        // (4017..4096).
+        // Re-aim (union w24-third-reset-bound + w24-init-progress):
+        // 129 measured on the triple union + third-reset's +1
+        // PT_LOAD page = 130 -- band 3888..4018 inside the same
+        // fence headroom (4018..4096).
         stage_span: SlotSpan {
             base: 3888,
-            limit: 4015, // Re-aim (w24-third-reset-bound): union demand 127 summed over the w21-cf9 126; inside fence 4015..4096
+            limit: 4018, // Re-aim (union third-reset+init-progress): 129 + 1 = demand 130; inside fence 4018..4096
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,

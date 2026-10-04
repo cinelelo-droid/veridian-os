@@ -129,6 +129,16 @@ mod tests {
         None
     }
 
+    /// `git show <rev>:<path>` -> contents (empty on absent).
+    fn git_show(rev: &str, path: &str) -> String {
+        let out = Command::new("git")
+            .args(["show", &format!("{rev}:{path}")])
+            .current_dir(repo_root())
+            .output()
+            .expect("git show runs");
+        String::from_utf8_lossy(&out.stdout).to_string()
+    }
+
     /// `git diff --name-only <a> <b> -- <paths...>` -> names.
     fn diff_names(from: &str, to: &str, paths: &[&str]) -> Vec<String> {
         let mut args = vec!["diff", "--name-only", from, to, "--"];
@@ -435,10 +445,14 @@ mod tests {
         }
         let uart = read_anchor(UART_RS);
         assert!(uart.contains("Uart16550"), "uart accessor missing");
-        let loader = read_anchor(LOADER_RS);
+        // The loader read binds to the review basis (the merge tip)
+        // -- later lanes legitimately re-aim `limit:` again, so a
+        // live-file needle would drift red for a reason outside
+        // this review's claims.
+        let loader = git_show(MERGE_TIP, LOADER_RS);
         assert!(
             loader.contains("limit: 4015"),
-            "loader stage_span limit drifted from 4015"
+            "loader stage_span limit at merge tip drifted from 4015"
         );
     }
 

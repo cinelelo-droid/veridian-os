@@ -5208,6 +5208,71 @@ fn w15_blk_bind_print(dev: &blk::VirtioBlk, c: &W15BlkBind) {
     print("\n");
 }
 
+/// W21 (cf9-reset) ring-view print, factored so the park bound can
+/// re-ask the same question at teardown: avail/used cursors on both
+/// sides of the wall (the model's `last_avail`/`used_published`
+/// versus the guest-memory `avail.idx`/`used.idx` the driver would
+/// read), the avail suppression flags, the queue's MSI-X entry, the
+/// ring bases, and used slot 0's `{id,len}` -- the fields that
+/// discriminate "driver never posted", "model published but the
+/// guest reads stale", and "published + consumed, ISR found no
+/// matching head".
+fn w21_blk_ring_dump(dev: &blk::VirtioBlk, mem: &mut GuestMem) {
+    if let Some(e) = dev.transport().queue_engine(blk::Q_REQ) {
+        let ai = e.avail_idx(&*mem).unwrap_or(u16::MAX);
+        let ue = e.used_event(&*mem).unwrap_or(u16::MAX);
+        let af = e.avail_flags(&*mem).unwrap_or(u16::MAX);
+        let qvec = dev
+            .transport()
+            .queue(blk::Q_REQ)
+            .map(|q| q.msix_vector())
+            .unwrap_or(u16::MAX);
+        let (ma, md, mctl) = dev
+            .transport()
+            .msix_table_entry(&*mem, qvec)
+            .unwrap_or((0, 0, 0));
+        print("[vmm_smoke] w21 blk ring ai=");
+        print_u64(u64::from(ai));
+        print(" last=");
+        print_u64(u64::from(e.last_avail()));
+        print(" used=");
+        print_u64(u64::from(e.used_published()));
+        print(" uev=");
+        print_u64(u64::from(ue));
+        print(" af=");
+        print_hex(u64::from(af));
+        print(" eold=");
+        print_u64(u64::from(e.used_at_last_irq_eval()));
+        print(" qv=");
+        print_hex(u64::from(qvec));
+        print(" md=");
+        print_hex(u64::from(md));
+        print(" mc=");
+        print_hex(u64::from(mctl));
+        print(" ma=");
+        print_hex(ma);
+        print(" ab=");
+        print_hex(e.layout().avail());
+        let ub = e.layout().used();
+        print(" ub=");
+        print_hex(ub);
+        // W21: the used.idx the GUEST would read --
+        // disambiguates "model published" vs "guest-visible"
+        // when the ISR reports no work.
+        let um = e.used_idx(&*mem).unwrap_or(u16::MAX);
+        print(" um=");
+        print_u64(u64::from(um));
+        // W21: the published entry itself -- {id, len} the
+        // guest's ISR would consume.
+        let (uf, ul) = e.used_ring(&*mem, 0).unwrap_or((u32::MAX, u32::MAX));
+        print(" uf=");
+        print_hex(u64::from(uf));
+        print(" ul=");
+        print_hex(u64::from(ul));
+        print("\n");
+    }
+}
+
 /// W11: drain the requestq — one `service` step per avail chain, IRQ
 /// decisions delivered through the W14 LAPIC message sink. Called on
 /// the doorbell NPF and polled every exit (kicks are advisory under
@@ -5251,63 +5316,8 @@ fn w11_service(
                         // question verbatim -- did the driver publish
                         // (avail.idx ahead) while the model sees empty,
                         // or did the bio never reach the ring.
-                        if cen.empty % 4096 == 0
-                            && let Some(e) = dev.transport().queue_engine(blk::Q_REQ)
-                        {
-                            let ai = e.avail_idx(&mem).unwrap_or(u16::MAX);
-                            let ue = e.used_event(&mem).unwrap_or(u16::MAX);
-                            let af = e.avail_flags(&mem).unwrap_or(u16::MAX);
-                            let qvec = dev
-                                .transport()
-                                .queue(blk::Q_REQ)
-                                .map(|q| q.msix_vector())
-                                .unwrap_or(u16::MAX);
-                            let (ma, md, mctl) = dev
-                                .transport()
-                                .msix_table_entry(&mem, qvec)
-                                .unwrap_or((0, 0, 0));
-                            print("[vmm_smoke] w21 blk ring ai=");
-                            print_u64(u64::from(ai));
-                            print(" last=");
-                            print_u64(u64::from(e.last_avail()));
-                            print(" used=");
-                            print_u64(u64::from(e.used_published()));
-                            print(" uev=");
-                            print_u64(u64::from(ue));
-                            print(" af=");
-                            print_hex(u64::from(af));
-                            print(" eold=");
-                            print_u64(u64::from(e.used_at_last_irq_eval()));
-                            print(" qv=");
-                            print_hex(u64::from(qvec));
-                            print(" md=");
-                            print_hex(u64::from(md));
-                            print(" mc=");
-                            print_hex(u64::from(mctl));
-                            print(" ma=");
-                            print_hex(ma);
-                            print(" ab=");
-                            print_hex(e.layout().avail());
-                            let ub = e.layout().used();
-                            print(" ub=");
-                            print_hex(ub);
-                            // W21: the used.idx the GUEST would read --
-                            // disambiguates "model published" vs
-                            // "guest-visible" when the ISR reports
-                            // no work.
-                            let um = e.used_idx(&mem).unwrap_or(u16::MAX);
-                            print(" um=");
-                            print_u64(u64::from(um));
-                            // W21: the published entry itself --
-                            // {id, len} the guest's ISR would
-                            // consume.
-                            let (uf, ul) =
-                                e.used_ring(&mem, 0).unwrap_or((u32::MAX, u32::MAX));
-                            print(" uf=");
-                            print_hex(u64::from(uf));
-                            print(" ul=");
-                            print_hex(u64::from(ul));
-                            print("\n");
+                        if cen.empty % 4096 == 0 {
+                            w21_blk_ring_dump(dev, &mut mem);
                         }
                         return;
                     }
@@ -8682,6 +8692,8 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     #[cfg(feature = "w22-virtio-console")]
     let mut w22_bar3_gpa = 0u64;
     #[cfg(feature = "w22-virtio-console")]
+    let mut w22_bar3_pin_slot = 0u64;
+    #[cfg(feature = "w22-virtio-console")]
     let mut w22_bar3_log = 0u64;
     // Notify-BAR leg state: two doorbell pages (receiveq then
     // transmitq, NOTIFY_MULTIPLIER-strided), each gmem-mapped lazily
@@ -11486,6 +11498,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                                 &mut w22_bar3_written,
                                                 &mut w22_bar3_probe,
                                                 &mut w22_bar3_gpa,
+                                                &mut w22_bar3_pin_slot,
                                                 &mut w22_bar3_log,
                                                 &mut w11_win_len,
                                                 &mut gmap,
@@ -13255,7 +13268,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         dlv,
                                         claim,
                                         line,
-                                    ) = uart_rx.w24_park_state();
+                                    ) = park.uart_rx.w24_park_state();
                                     print("[vmm_smoke] w24 park: ier=");
                                     print_u64(ier as u64);
                                     print(" lsr=");
@@ -13277,18 +13290,59 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                     print(" line=");
                                     print_u64(line as u64);
                                     print(" s13=");
-                                    print_u64(w13_script_off as u64);
+                                    print_u64(*park.w13_script_off as u64);
                                     print(" s14=");
-                                    print_u64(w14_script_off as u64);
+                                    print_u64(*park.w14_script_off as u64);
                                     print(" s15=");
-                                    print_u64(w15_script_off as u64);
+                                    print_u64(*park.w15_script_off as u64);
                                     print(" s20=");
-                                    print_u64(w20_script_off as u64);
+                                    print_u64(*park.w20_script_off as u64);
                                     print(" door=");
-                                    print_u64(w21_script_off as u64);
+                                    print_u64(*park.w21_script_off as u64);
                                     print(" s17=");
-                                    print_u64(w17r_script_off as u64);
+                                    print_u64(*park.w17_script_off as u64);
                                     print("\n");
+                                }
+                                // W24 (init-progress): the feed
+                                // gate's five terms at the bound --
+                                // a stalled staged-input leg names
+                                // which gate (arm, quiesce, wire,
+                                // RBR) actually held.
+                                print("[vmm_smoke] w15 park uart: ier=0x");
+                                print_hex(park.uart_rx.ier() as u64);
+                                print(" hold=");
+                                print_u64(park.uart_rx.rdai_hold());
+                                print(" wire=");
+                                print_u64(park.uart_rx.wire_pending() as u64);
+                                print(" dr=");
+                                print_u64(park.uart_rx.rbr_full() as u64);
+                                print(" over=");
+                                print_u64(park.uart_rx.overruns());
+                                print(" edges=");
+                                print_u64(park.uart_rx.irq_edges());
+                                print(" claimed=");
+                                print_u64(park.uart_rx.rx_claimed() as u64);
+                                print("\n");
+                                // W24 (init-progress): the blk
+                                // req-queue's ring view at the
+                                // bound -- post-completion, the
+                                // guest-side used.idx/entry tells
+                                // whether the last svc's publish
+                                // reached guest memory at all.
+                                if w11_present
+                                    && w11_blk
+                                        .transport()
+                                        .queue_engine(blk::Q_REQ)
+                                        .is_some()
+                                {
+                                    let ring_mem = unsafe {
+                                        core::slice::from_raw_parts_mut(
+                                            W11_GVA_BASE as *mut u8,
+                                            w11_win_len as usize,
+                                        )
+                                    };
+                                    let mut ring_mem = GuestMem::new(ring_mem);
+                                    w21_blk_ring_dump(&w11_blk, &mut ring_mem);
                                 }
                                 // W16 (pf-delivery): a dry park
                                 // means no armed source can ever
@@ -14190,7 +14244,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         uart.clear();
     }
     #[cfg(feature = "ext-smp-ipi")]
-    smp.finish(exits);
+    smp.finish(exits, &lapic);
     print("[vmm_smoke] w4 run done: exits=");
     print_u64(exits);
     print(" guest_bytes=");
