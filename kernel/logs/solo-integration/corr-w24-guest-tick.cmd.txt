@@ -1,0 +1,167 @@
+TIMESTAMP: 2026-10-03 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-corr-w24-guest-tick
+           (lane branched off origin/wave1/integration tip
+           6e2183013 carrying the rev-w24-guest-tick merge)
+BASE:      wave1/integration @6e2183013 (paired worktree
+           /tmp/veridian-base-w24gt, detached)
+BRANCH:    corr/w24-guest-tick (lane corr-w24-guest-tick)
+COMMITS:   (see git log wave1/integration..HEAD)
+PR:        base wave1/integration, title
+           `corr-w24-guest-tick: x4`
+VERDICT:   all four defect pins green -- three via
+           corrected claims in the impl lane doc
+           (docs/tracku/W24_GUEST_TICK.md: the real-fire
+           bullet now names the w23_inj_trace shared
+           64-line budget artifact and drops the
+           exit-distance framing, F-W24GT-REV-1; the
+           arm-site claim names the second WRMSR door
+           rip=0xffffffff812d391d carrying the run's first
+           five arms, F-W24GT-REV-2; the apolls=0 gloss
+           names the unexercised armed-park path --
+           wake=0/wake_deliveries=0 mean the park loop
+           never observed an armed deadline,
+           F-W24GT-REV-3) and one via authored-byte repair
+           (F-W24GT-REV-4: `--` for both em-dash bytes --
+           `root-cause -- see` in
+           kernel/tests/r01a-host/src/r_w10_guest_tick.rs
+           and `TSC-deadline -- one-shot comparator on the`
+           in vmm_smoke/src/boot/consumer.rs, each a
+           single-line diff; the review put the
+           consumer.rs span in scope). Zero edits to the
+           review pin file
+           (kernel/tests/r01a-host/src/
+           r_rev_w24_guest_tick.rs) and zero edits to the
+           review doc's findings (append-only corrective
+           addendum); zero kernel/src + shared + init +
+           tools bytes (the only code touch is the
+           mandated comment byte in
+           vmm_smoke/src/boot/consumer.rs, the declared
+           test domain). No corrective carrier re-run is
+           owed: every finding is a committed-evidence
+           narration slip or an authored-byte slip -- the
+           committed carrier
+           (kernel/logs/w24-guest-tick/
+           carrier-release.host-smp1-m768.log, sha256
+           6d67982a...4ee7a, 339,670 lines) stays the
+           runtime evidence under the frozen pins, and
+           every fix's obligation is re-derived host-side
+           live by the corr pins.
+
+SCOPE:     TRACK-U-NATIVE-USERLAND.md (+1 corr END row) +
+           kernel/tests/r01a-host/src/lib.rs (x3 admits:
+           sorted MODS after `r_corr_w23_tcp_handshake`,
+           sorted ROWS after `| corr-w23-tcp-handshake |`,
+           END decl append) + docs/tracku/
+           W24_GUEST_TICK.md (the three corrected claims)
+           + kernel/tests/r01a-host/src/
+           r_w10_guest_tick.rs (em-dash -> `--`) +
+           vmm_smoke/src/boot/consumer.rs (em-dash -> `--`,
+           the review-sanctioned span) +
+           docs/reviews/REVIEW-W24-GUEST-TICK.md
+           (append-only corrective addendum). Lane files:
+           corr pin file kernel/tests/r01a-host/src/
+           r_corr_w24_guest_tick.rs, TRACK-U +1 END row
+           `| corr-w24-guest-tick |`,
+           docs/tracku/CORR_W24_GUEST_TICK.md, this
+           sidecar.
+
+FINDINGS CLOSED:
+  F-W24GT-REV-1 (m) -- the real-fire bullet claimed
+    deliveries land "6-to-7000+ log lines
+    (hundreds-to-thousands of VM exits) after their arm,
+    versus ~1 exit under the removed anchor". Re-derived
+    on BOTH committed carriers: the 59-print set is the
+    `w23_inj_trace` shared `*logged < 64` budget spent on
+    the earliest deliveries (59 due + 4 refl + 1
+    interleave-truncated = 64 total); the arm-to-print
+    distance is min=6 / median=6 / p90=184 / max=7398
+    lines (~1-2 exits) -- identical on the pre-fix
+    w24-virtio-rng carrier, zero contrast with the anchor
+    model. The doc now names the budget artifact and the
+    real discriminator (tickprobe real-time ordering +
+    the far-future-arm semantic pin). corr_rev1
+    recomputes the distribution on both logs + re-reads
+    the leg cap.
+  F-W24GT-REV-2 (n) -- "all at the same
+    rip=0xffffffff813d17a0 arm site" falsified: 25,310
+    arms at that rip plus exactly five at
+    rip=0xffffffff812d391d (:26711/:26726/:26740/:34147/
+    :34162 -- the run's first five arms before the main
+    door takes over at :34182). The doc now names the
+    25310+5 split. corr_rev2 re-counts both censuses +
+    asserts every second-door arm precedes the first
+    main-door arm.
+  F-W24GT-REV-3 (n) -- `apolls=0` glossed as "deadlines
+    delivered before their ~1 s grace"; the census trio
+    `apolls=0` + `wake=0` + `wake_deliveries=0` says the
+    park loop never observed an armed deadline this run
+    (armed waits resolved through the serviced-exit `due`
+    door; the ~1 s grace bound is wired but
+    unexercised). The doc now says exactly that.
+    corr_rev3 re-reads the censuses + the
+    `deadline_armed()` armed branch off the leg.
+  F-W24GT-REV-4 (n) -- the impl delta authored a fresh
+    em-dash in `r_w10_guest_tick.rs` and re-wrapped one
+    into `consumer.rs` against US-ASCII authored-bytes
+    discipline. Both are `--` now. corr_rev4 asserts the
+    corrected spans byte-exact + each file's
+    merge-base..HEAD diff is exactly 1 removed + 1 added
+    line.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  `r_rev_w24_guest_tick::
+  impl_scope_and_zero_rev_production_bytes` red by
+  design -- the frozen review pin asserts zero
+  vmm_smoke bytes in `f0dd1563e..HEAD` and this lane's
+  mandated F-4 fix touches
+  `vmm_smoke/src/boot/consumer.rs` (the review itself
+  named the span); head-relative self-purity pins on
+  prior lanes reading this lane's vmm_smoke +
+  docs/tracku edits as a production touch of their
+  frozen scope (the r_rev_w16_nohz_broadcast
+  zero_production_bytes + r_rev_w16_unsafe_docs
+  bookkeeping + zero_(unowned_)production_bytes set);
+  sibling census/TRACK-U literal drift on the +1 END
+  row and +1 lib.rs decl + MODS/ROWS admit; the
+  hard-asserted last-row/last-mod pins
+  (`successor_admits`-less families, e.g.
+  r_ext_smp_ipi) that every successor END append turns
+  red. Named in the paired attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm):
+  base  /tmp/veridian-base-w24gt @6e2183013 detached:
+    9275 passed / 568 failed / 19 ignored.
+  head  this worktree @0b9f1e090 (post-commit):
+    9279 passed / 571 failed / 19 ignored.
+  comm -23 (healed, base-red -> head-green), 4 pins:
+    r_rev_w24_guest_tick::tests::defect_m_w24gt_rev1_delivery_distance_mischaracterized
+    r_rev_w24_guest_tick::tests::defect_n_w24gt_rev2_single_rip_overstatement
+    r_rev_w24_guest_tick::tests::defect_n_w24gt_rev3_apolls_overread
+    r_rev_w24_guest_tick::tests::defect_n_w24gt_rev4_authored_emdash
+  comm -13 (new red, head-only), 7 pins -- all the
+  EXPECTED-RED classes above, integrator-owned:
+    r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+    r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+    r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+    r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+    r_rev_w21_console_open::tests::zero_unowned_production_bytes
+    r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+  red on BOTH legs (unchanged chronic set includes
+  the reviewed lane's own self-purity pin
+  r_rev_w24_guest_tick::tests::impl_scope_and_zero_rev_production_bytes,
+  red by design as named in EXPECTED-RED).
+  Own pins: 7/7 green on head (corr_rev1..4,
+  corr_defect_pins_verbatim, corr_scope_is_test_domain,
+  corr_bookkeeping).
+
+GATES:
+  host suite: cd /tmp && RUST_MIN_STACK=16777216
+    R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path
+    <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+  abi-freeze: bash tools/check-abi-freeze.sh
+  vmm_smoke: cargo check -p vmm_smoke --target
+    x86_64-unknown-none
+  rustfmt +nightly-2026-09-02 --edition 2021 on
+    r_corr_w24_guest_tick.rs
+  US-ASCII on authored + corrected files

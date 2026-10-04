@@ -144,8 +144,10 @@ Clockevent identity (guest's own register program):
   TSC-deadline clockevent is the only one bound.
 - 25315 `w8 msr w0x6e0=...` arms this run (up from the
   1393-arm pre-userspace census -- the guest reprograms more
-  per wait once expiries actually elapse), all at the same
-  `rip=0xffffffff813d17a0` arm site.
+  per wait once expiries actually elapse): 25310 at
+  `rip=0xffffffff813d17a0` plus five at a second WRMSR door
+  `rip=0xffffffff812d391d` -- the run's first five arms (the
+  earliest clockevent programs) before 0x813d17a0 takes over.
 
 Real-fire proof (host censuses, verbatim):
 
@@ -153,12 +155,24 @@ Real-fire proof (host censuses, verbatim):
   -- `fires=25315` real TSC-deadline expiries counted by the
   new `tsc_fires` census; `due=25315` commits -- every fire
   committed its due vector, none fabricated (`vec30=0`);
-  `apolls=0` -- no armed wait ever lingered to the armed
-  bound; deadlines delivered before their ~1 s grace.
-- `w23 inj src=due vec=0x0xec @exit=...` x59 injected LAPIC
-  timer interrupts -- deliveries land 6-to-7000+ log lines
-  (hundreds-to-thousands of VM exits) after their arm,
-  versus ~1 exit under the removed anchor.
+  `apolls=0` -- with `wake=0` and `wake_deliveries=0`, the
+  park loop never observed an armed deadline this run: the
+  guest's armed waits resolved through the serviced-exit
+  `due` door, so the armed-park bound is wired but went
+  unexercised.
+- `w23 inj src=due vec=0x0xec @exit=...` x59 printed LAPIC
+  timer injections -- the `w23_inj_trace` shared
+  64-line budget spent on the run's earliest deliveries
+  (59 due + 4 refl + 1 interleave-truncated; the other
+  ~25k due commits never print). Printed-inj-to-arm
+  distance is min=6 / median=6 / p90=184 / max=7398 log
+  lines (~1-2 exits) -- identical on the pre-fix
+  w24-virtio-rng carrier, so the print set is a
+  budget artifact, not a delivery-distance measure. The
+  anchor-vs-faithful contrast lives in real time and in
+  the guest: the tickprobe needles below plus the
+  suite's semantic pin (a far-future arm never firing
+  inside 16 ticks).
 - `w15 park bound: 2048 polls without a deliverable vector
   if=1` -- the unchanged disarmed bound remains the
   teardown-era idle escape (the guest's parked shell carries
