@@ -657,8 +657,10 @@ mod tests {
         // (stage_span band now 3888..4025); literal re-aimed to live.
         // Re-aim (integrator): 5_173 -> 5_183 -- the w25-mount-fs
         // union re-aim block (+10, band now 3888..4027).
+        // Re-aim (integrator): 5_183 -> 5_194 -- the w25-fileio-persist
+        // union provenance block (+11, band now 3888..4024).
         assert_eq!(
-            live, 5_183,
+            live, 5_194,
             "live loader recount drifted from the audited union truth"
         );
     }

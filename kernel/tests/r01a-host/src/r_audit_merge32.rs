@@ -619,15 +619,18 @@ mod tests {
         // Re-aim (integrator): 4025 -> 4027 with the w25-mount-fs
         // union re-aim (union ELF demand 139); stale-side needle
         // re-aimed 4024 -> 4025.
+        // Re-aim (integrator): 4027 -> 4024 with the w25-fileio-persist
+        // union re-aim (union ELF re-measured SMALLER at demand 136);
+        // stale-side needle re-aimed 4025 -> 4027.
         assert_eq!(
-            loader.matches("limit: 4027").count(),
+            loader.matches("limit: 4024").count(),
             1,
-            "m-AM32-1: stage_span limit: 4027 census != 1 \
+            "m-AM32-1: stage_span limit: 4024 census != 1 \
              (the heal keeps exactly one surviving limit row)"
         );
         assert!(
-            !loader.contains("limit: 4025"),
-            "m-AM32-1: stale base-side limit: 4025 row present"
+            !loader.contains("limit: 4027"),
+            "m-AM32-1: stale base-side limit: 4027 row present"
         );
     }
 

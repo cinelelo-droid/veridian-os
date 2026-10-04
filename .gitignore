@@ -864,3 +864,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # negative leg, plus the w25mf census).
 !kernel/logs/w25-mount-fs/**/*.log
 !kernel/logs/w25-mount-fs/**/*.txt
+# w25-fileio-persist lane evidence dir (the canonical carrier
+# record of the guest-VFS file write -> reset commit -> gen-1
+# read-back chain plus the backing-scan census).
+!kernel/logs/w25-fileio-persist/**/*.log
+!kernel/logs/w25-fileio-persist/**/*.txt
