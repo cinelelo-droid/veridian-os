@@ -45,8 +45,10 @@ mkdir -p "$work" "$(dirname "$output")"
 # deterministic (fixed UUID, zeroed faketime, no feature flags --
 # an ext2-rev0 volume the guest's ext4 driver mounts via
 # EXT4_USE_FOR_EXT2 on `-t ext2`, or as `-t ext4` directly).
-# 128K leaves the packed archive ~543 pages: kernel 3545 + 543
-# <= 4095 (the radix-12 window bound) with pf/tick probes dropped.
+# 128K leaves the packed archive ~544 window pages: kernel 3540 +
+# 544 = 4084 <= 4095 (the radix-12 window bound; the loader prints
+# `payload window staged: 4084 pages` verbatim) with pf/tick
+# probes dropped.
 fs_kb="${W25FP_FS_KB:-128}"
 fs_img="$work/fs.img"
 : > "$fs_img"

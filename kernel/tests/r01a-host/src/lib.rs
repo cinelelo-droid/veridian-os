@@ -11738,6 +11738,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w24_virtio_rng", /* Re-aim (corr-w24-virtio-rng): corr pin mod admitted sorted */
         "r_corr_w25_blk_write_path", /* Re-aim (corr-w25-blk-write-path): corr pin mod admitted sorted */
         "r_corr_w25_exit_freeze", /* Re-aim (corr-w25-exit-freeze): corr pin mod admitted sorted */
+        "r_corr_w25_fileio_persist", /* Re-aim (corr-w25-fileio-persist): corr pin mod admitted sorted */
         "r_corr_w25_fork_exec", /* Re-aim (corr-w25-fork-exec): corr pin mod admitted sorted */
         "r_corr_w25_rtc_wallclock", /* Re-aim (corr-w25-rtc-wallclock): corr pin mod admitted sorted */
         "r_corr_w25_signal_delivery", /* Re-aim (corr-w25-signal-delivery): corr pin mod admitted sorted */
@@ -12774,6 +12775,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w24-virtio-rng |", /* Re-aim (corr-w24-virtio-rng): corr ledger row admitted sorted */
         "| corr-w25-blk-write-path |", /* Re-aim (corr-w25-blk-write-path): corr ledger row admitted sorted */
         "| corr-w25-exit-freeze |", /* Re-aim (corr-w25-exit-freeze): corr ledger row admitted sorted */
+        "| corr-w25-fileio-persist |", /* Re-aim (corr-w25-fileio-persist): corr ledger row admitted sorted */
         "| corr-w25-fork-exec |", /* Re-aim (corr-w25-fork-exec): corr ledger row admitted sorted */
         "| corr-w25-rtc-wallclock |", /* Re-aim (corr-w25-rtc-wallclock): corr ledger row admitted sorted */
         "| corr-w25-signal-delivery |", /* Re-aim (corr-w25-signal-delivery): corr ledger row admitted sorted */
@@ -22253,11 +22255,12 @@ pub mod r_w25_mount_fs;
 // sector-level persistence backing-side, w24-boot-gen3 proved a
 // re-booted generation reaches userspace; this lane crosses the
 // guest VFS boundary): the gen-0 stock shell mounts the staged
-// disk image's ext2 partition (`mount -t ext2 /dev/vda1
-// /mnt/data` -- MBR p1 at LBA 128 keeps the w14 `seek=9` scratch
+// disk image's ext2 partition (the shipped `mount -t ext2
+// /dev/vda1 /mnt/data || -t ext4 || plain` chain -- MBR p1 at
+// LBA 128 keeps the w14 `seek=9` scratch
 // and sibling pattern windows clear of fs metadata), commits
-// `echo W25FP-FILE-MARKER-2e9d4c8f0157ab > /mnt/data/f` + sync +
-// umount through VFS -> ext2 -> bio -> virtio_blk onto the
+// `echo W25FP-FILE-MARKER-2e9d4c8f0157ab > /mnt/data/f` + sync
+// through VFS -> ext2 -> bio -> virtio_blk onto the
 // model-private backing frames, the cf9rst door commits the
 // reset, and gen-1's shell remounts read-only + byte-compares
 // (`w25fp-file-match=1`). Leg side: `W25FP_GEN_SCRIPTS[4]`
@@ -22386,3 +22389,28 @@ pub mod r_corr_w25_udp_datagram;
 // successor_admits hatch. /* Re-aim (rev-w25-mmap-fault):
 // this lane's END decl */
 pub mod r_rev_w25_mmap_fault;
+
+// LANE corr-w25-fileio-persist -- the corrective lane closing
+// all seven findings of rev-w25-fileio-persist (REVISE
+// 1c/0M/0m/6n). F-1's kernel-side truth was already healed by
+// the integrator inside the review merge (stage_span `limit:
+// 4028` covers the featured union demand 140); this lane
+// lands the record side of that finding (the impl sidecar's
+// union split + the TRACK-U row now name the featured
+// re-measure 99+13+11 and the heal 4025 -> 4028) and the
+// six record-class findings: `umount` off the impl pin
+// header + lib.rs END comment; verbatim landmark quotes in
+// the lane doc; the committed 3,540 + 544 = 4,084 payload
+// arithmetic on every authored surface; the TRACK-U impl
+// row's five misquotes rewritten verbatim; the shipped
+// `mount -t ext2 || -t ext4 || plain` chain named; the
+// byte-identical bksec172 duplicate evidence log
+// deduplicated to carrier-debug-packed-v2.log. Zero edits to
+// the defect_* assertions; the review doc gains only the
+// append-only corrective addendum. Doc docs/tracku/
+// CORR_W25_FILEIO_PERSIST.md; sidecar kernel/logs/
+// solo-integration/corr-w25-fileio-persist.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w25-fileio-persist):
+// this lane's END decl */
+pub mod r_corr_w25_fileio_persist;

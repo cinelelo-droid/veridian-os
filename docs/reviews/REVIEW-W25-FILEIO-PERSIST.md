@@ -335,3 +335,38 @@ path. No kernel/src, shared, or libveridian byte was authored by
 the impl merge; nothing in the review contradicts the
 persistence claim itself -- the file-level mechanism is real
 and the evidence is verbatim.
+
+## Corrective addendum (corr-w25-fileio-persist)
+
+(branched off the `wave1/integration` tip carrying this
+review's merge, `2382535c6`). Finding text above is
+unchanged; the rows name where each correction landed.
+F-W25FP-REV-1's kernel-side truth was healed by the
+integrator inside this review's own merge (`init/src/
+loader.rs` carries `limit: 4028` + the FEATURED re-measure
+provenance verbatim -- the defect pin was already green at
+the corr base); the corr lane's share of that finding is the
+record side (impl sidecar + TRACK-U row now name the honest
+split and the heal). The six record-class findings are
+corrected on the authored surfaces. Zero `kernel/src`/
+`shared`/`libveridian`/`init`/`vmm_smoke` bytes; the only
+`tools` delta is the pack script's comment; zero edits to
+this file's findings.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W25FP-REV-1 | CLOSED | `init/src/loader.rs:2751` carries `stage_span limit: 4028` (band 3888..4028, width 140 >= the featured union demand) with the featured re-measure provenance verbatim (123 PT_LOAD = 99+13+11 + 16 stack + DDENV = 140, FEATURED union ELF) -- the integrator heal inside the review merge `2382535c6`; defect_C was already green at the corr base. The record side lands here: the impl sidecar's "95+13+11" split and the TRACK-U impl row's featureless-only band claim are rewritten to name both measures (96+13+10 featureless / 99+13+11 featured) and the 4025 -> 4028 heal. Re-derived in `corr_rev1_stage_span_featured_band` (band re-parsed, provenance named, both surfaces honest). |
+| F-W25FP-REV-2 | CLOSED | The impl pin header (`r_w25_fileio_persist.rs`) drops the backticked `umount` step and names the shipped mount chain; the lib.rs END comment above `pub mod r_w25_fileio_persist;` drops the "umount through VFS" clause. The shipped `W25FP_GEN_SCRIPTS[0]` carries no umount (re-anchored). Re-derived in `corr_rev2_umount_dropped`. |
+| F-W25FP-REV-3 | CLOSED | `docs/tracku/W25_FILEIO_PERSIST.md` drops both field-collapsed forms and quotes the committed lines verbatim: `w17r done: reqs=3 kbd=1 cf9=1 triple=1 commit=3 defer=2 refused=0 gen=3 pending=0 script=90/90` (:1144968) and `w17r reset commit n=1 @exits=58907 gen=1` (:333666). Re-derived in `corr_rev3_verbatim_landmarks` against the carrier. |
+| F-W25FP-REV-4 | CLOSED | Every authored surface names the committed figures: pack script `3540 + 544 = 4084`, lane doc `3,540 + 544 = 4,084`, TRACK-U impl row `4,084` -- matching the loader's own `payload window staged: 4084 pages` (:12432) and the kernel member's 3,540 pages (:12709 `pages=3540`, :12722 `snap=3540p`). Re-derived in `corr_rev4_payload_arith`. |
+| F-W25FP-REV-5 | CLOSED | The `| w25-fileio-persist |` TRACK-U row drops all five misquotes (`/mnt.data`, `3888..4023`, `4023 -> 4024`, `95+13+11`, `all `w22-virtio-console`-gated`) and names the verbatim values: `/mnt/data`, the 135-denial's real bound `3888..4022` (4023 was the 136-denial's), lane diff `4022 -> 4024` + merge diff `4027 -> 4024` + heal `4025 -> 4028`, the honest union split, and the honest gate split (hvc0 door + sink fold `w22-virtio-console`-gated; the w25fp needle/find/tallies/census print unconditional). Re-derived in `corr_rev5_tracku_row_verbatim` (gate re-anchor + verbatim figures). |
+| F-W25FP-REV-6 | CLOSED | The lane doc, impl pin header, TRACK-U row and impl sidecar all name the shipped chain `mount -t ext2 /dev/vda1 /mnt/data || mount -t ext4 /dev/vda1 /mnt/data || mount /dev/vda1 /mnt/data` and the scope that `mnt-rc=0` does not attribute the arm (`# CONFIG_EXT2_FS is not set`; `-t ext2` bound at most via the ext4 driver's EXT4_USE_FOR_EXT2 fallback). Re-derived in `corr_rev6_mount_chain_named` (chain verbatim from linux_leg.rs). |
+| F-W25FP-REV-7 | CLOSED | `kernel/logs/w25-fileio-persist/carrier-release.host-smp1-m768.bksec172-probe-dropped-variants.log` is deleted; the one surviving byte stream is `carrier-debug-packed-v2.log` (sha256 `91c122e3..`, 75,815,193 B). Every surface that still cites the removed name (lane doc, TRACK-U row, impl sidecar) calls it a byte-identical alias of that path. Re-derived in `corr_rev7_dup_log_deduped`. |
+
+Defect pins: `defect_C_w25fp_rev1_stage_span_band` and
+`defect_n_w25fp_rev{2..7}_*` assert the corrected states;
+all seven flip green on this branch -- defect_C by the
+integrator heal already in-tree, the six defect_n by the
+record-side fixes above -- with zero edits to this file's
+findings and zero edits to `kernel/tests/r01a-host/src/
+r_rev_w25_fileio_persist.rs`'s defect_* fns.

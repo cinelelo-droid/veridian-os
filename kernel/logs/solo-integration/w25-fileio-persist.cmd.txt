@@ -20,8 +20,13 @@ VERDICT:   PASS -- a file written through the guest's real
            interactive hvc0 session; this lane closes the loop
            at FILE granularity on the guest's own VFS: gen-0's
            shell mounts the staged disk.img ext2 partition on
-           the virtio-blk device (`mount -t ext2 /dev/vda1
-           /mnt/data`, rc=0), commits `echo
+           the virtio-blk device (the shipped chain `mount
+           -t ext2 /dev/vda1 /mnt/data || mount -t ext4
+           /dev/vda1 /mnt/data || mount /dev/vda1 /mnt/data`;
+           mnt-rc=0 proves a mount bound without naming which
+           arm -- `# CONFIG_EXT2_FS is not set`, so `-t ext2`
+           bound at most via the ext4 driver's
+           EXT4_USE_FOR_EXT2 fallback), commits `echo
            W25FP-FILE-MARKER-2e9d4c8f0157ab > /mnt/data/f` +
            `sync` (VFS -> ext2 -> bio -> virtio_blk REQ_OUT --
            never dd), the cf9 reset door commits gen-0 -> gen-1,
@@ -29,7 +34,8 @@ VERDICT:   PASS -- a file written through the guest's real
            back onto hvc0 byte-identical and reports
            `w25fp-file-match=1`. All three w21 reset doors
            exercised (cf9, kbd, triple): `w17r done: reqs=3
-           kbd=1 cf9=1 triple=1 commit=3 gen=3`. Closing census
+           kbd=1 cf9=1 triple=1 commit=3 defer=2 refused=0
+           gen=3 pending=0 script=90/90`. Closing census
            `w25fp done: img=1 gen=3 stq=598 mnt=2 wr=1 rd=1 ok=1
            mk=1 bksec=172 bkref=0` -- bksec=172 names the live
            W11 backing sector carrying the payload, bkref=0
@@ -76,16 +82,20 @@ under printk interleave)
   * :617635-617644 `w17r reset req kbd` -> `SYS_VM_RESET
     gen=2` -> `commit n=2`; :879721-879724 `w17r reset req
     triple` -> `SYS_VM_RESET gen=3` -> `commit n=3`.
-  * :1144968 `w17r done: reqs=3 kbd=1 cf9=1 triple=1 commit=3
-    gen=3` -> :1144975 `w25fp done: img=1 gen=3 stq=598 mnt=2
+  * :1144968 `w17r done: reqs=3 kbd=1 cf9=1 triple=1
+    commit=3 defer=2 refused=0 gen=3 pending=0 script=90/90`
+    -> :1144975 `w25fp done: img=1 gen=3 stq=598 mnt=2
     wr=1 rd=1 ok=1 mk=1 bksec=172 bkref=0` -> :1144990
     `exiting; teardown via SYS_PROCESS_EXIT`.
   * ABSENT: any `w25fp-mnt-rc=` carrying a non-zero value; the
     mount verdict never names a failure on this run.
 
 IN-LANE MECHANISM
-  * `vmm_smoke/src/linux_leg.rs` (all `w22-virtio-console`-
-    gated, feature-off byte-identical):
+  * `vmm_smoke/src/linux_leg.rs` (the hvc0 door machinery +
+    the w22_sink fold are `w22-virtio-console`-gated; the
+    w25fp needle const, `w25fp_find` scans, tally fields and
+    census print compile unconditionally -- the w25fp
+    strings ride the featureless ELF):
     `W25FP_GEN_SCRIPTS: [&[u8]; 4]` indexed by `w17r_commit`;
     paced one-byte feeds at BOTH sites (serviced-exit loop +
     park poll) staged behind w24, w21 door feed gated on
@@ -115,7 +125,9 @@ IN-LANE MECHANISM
     because their queue traffic is the park's deliverable
     vector; the bisect pair carrier-debug-{stockcpio,probes-
     dropped}.log names the bound). Payload window: kernel
-    3,545 pages + archive 543 pages = 4,088 <= 4,095.
+    3,540 pages + archive 544 pages = 4,084 <= 4,095 (the
+    committed loader print `payload window staged: 4084
+    pages` verbatim).
   * init/src/loader.rs stage_span re-aim (sanctioned class):
     the hvc0 duplex grew the union ELF one PT_LOAD page twice;
     the loader's own denial lines are committed verbatim as
@@ -125,15 +137,24 @@ IN-LANE MECHANISM
     and `carrier-release.host-smp1-m768.denied-stage136.log`
     (13,555 B, sha256
     b70abe58cfc15c07ab078dcf90f81ff16817351d222fec01073a673c9e04bc9d);
-    re-measured 119 PT_LOAD (95+13+11) + 16 stack + DDENV =
-    136 -> band 3888..4024 inside fence 4024..4096.
-  * Also committed: `carrier-release.host-smp1-m768.bksec172-
-    probe-dropped-variants.log` (75,815,193 B, sha256
+    the lane's re-measure counted 119 PT_LOAD (96+13+10)
+    FEATURELESS -> 136 -> band 3888..4024 inside fence
+    4024..4096, but the member the recorded
+    VMM_SMOKE_FEATURES=w22-virtio-console invocation ships
+    is the FEATURED union: 123 PT_LOAD (99+13+11) = demand
+    140. The integrator's F-W25FP-REV-1 heal re-aimed the
+    band 4025 -> 4028 (init/src/loader.rs:2751 carries the
+    re-measure provenance comment; closed on record by
+    corr-w25-fileio-persist).
+  * Also committed: `carrier-debug-packed-v2.log`
+    (75,815,193 B, sha256
     91c122e3aa3b57f0cbd5a74c6e6a3910e34d56c28e18269d1b80b9fe1f36e374)
     -- the packed-archive variant that first proved bksec=172
-    bkref=0 host-side before the mark channel existed;
-    `carrier-debug-packed-v2.log` (same sha -- the identical
-    bisect artifact kept under its run name);
+    bkref=0 host-side before the mark channel existed; it
+    also rode the tree under the byte-identical alias
+    `carrier-release.host-smp1-m768.bksec172-probe-dropped-
+    variants.log`, which corr-w25-fileio-persist
+    deduplicated to this one path;
     `carrier-debug-stockcpio.log` (80,860,017 B, sha256
     dc2adfefcd7493185152e9a012b0612056fe618f9565dc6c6867dbd90859abe1)
     + `carrier-debug-probes-dropped.log` (3,906,171 B, sha256
