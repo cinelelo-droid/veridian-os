@@ -54,6 +54,13 @@ pub struct Ap {
     alt_sync_last: i64,
     // Last observed `lapic_cal_loops` value (-1 = unread yet).
     cal_last: i64,
+    // W24 corr (F-W24CH-REV-2): SYS_VCPU_KICK exits observed on
+    // the AP's run door -- the honest census for the scoped-but-
+    // vectorless poke. The leg issues a kick only to the BSP
+    // vcpu (the w15 watchdog twin); even a delivered kick lands
+    // on the no-op arm below carrying no vector, so on this
+    // carrier `kicks` counts zero and the print proves it.
+    kicks: u64,
 }
 
 impl Ap {
@@ -83,6 +90,7 @@ impl Ap {
             alt_sync_va: 0,
             alt_sync_last: -1,
             cal_last: -1,
+            kicks: 0,
         }
     }
 
@@ -240,6 +248,12 @@ impl Ap {
             print(" cs=");
             print_hex(cs);
             print("\n");
+        }
+        if exit == VCPU_RUN_EXIT_KICK {
+            // W24 corr (F-W24CH-REV-2): a scoped-but-vectorless
+            // poke reached the AP -- counted on the census, still
+            // a delivery no-op on the arm below.
+            self.kicks += 1;
         }
         match exit {
             VCPU_RUN_EXIT_UNKNOWN if p0 == 28 => {}
@@ -508,7 +522,7 @@ impl Ap {
         }
     }
 
-    pub fn finish(&self, bsp_exits: u64) {
+    pub fn finish(&self, bsp_exits: u64, bsp_lapic: &con::Lapic) {
         print("[vmm_smoke] ext-smp done: icr=");
         print_u64(self.startup.icr);
         print(" init=");
@@ -539,6 +553,19 @@ impl Ap {
         print_u64(u64::from(self.long));
         print(" cpl3=");
         print_u64(u64::from(self.user));
+        // W24 corr (F-W24CH-REV-2): the kick census -- KICK exits
+        // observed on the AP's run door (0 on a carrier where the
+        // bound names the real frontier). W24 corr
+        // (F-W24CH-REV-1): the xipi mailbox's counted losses --
+        // sends pushed past the AP's outbound FIFO (`xipi_drop`)
+        // and vectors pushed past the BSP's pending set
+        // (`ipi_drop`), the two ends the finding named.
+        print(" kicks=");
+        print_u64(self.kicks);
+        print(" xipi_drop=");
+        print_u64(u64::from(self.lapic.remote_ipi_dropped()));
+        print(" ipi_drop=");
+        print_u64(u64::from(bsp_lapic.ipi_dropped()));
         print(" bound=");
         print(self.bound);
         print("\n");

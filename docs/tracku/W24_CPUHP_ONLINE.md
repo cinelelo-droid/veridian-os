@@ -133,3 +133,35 @@ exited cleanly into `cpu_idle`, which is the goal evidence -- the
 - The BSP->AP IPI direction is deliberately not built (see bound
   above); the `remote_ipi` mailbox drains only onto `bsp_lapic`.
 - Census counters, prior lanes' logs and pins: unchanged.
+
+## Corrective addendum (corr-w24-cpuhp-online)
+
+F-W24CH-REV-1 closed -- the remote-IPI mailbox is no longer a
+single-slot silent overwrite. The sender's `Lapic` keeps
+`remote_ipi` as the head of a bounded FIFO (`remote_ipi_q`, cap
+4) that `take_remote_ipi` drains in arrival order, and the
+receiving arm (`latch_remote_ipi` dm 0|1) no longer writes the
+`ipi` slot unconditionally: fixed/Lowest vectors now enter an
+IRR-style pending set (`ipi` front = the highest pending vector
++ `ipi_q`, cap 8; a repeated vector coalesces on the already-set
+bit like IRR). A push past either bound counts
+`remote_ipi_drop`/`ipi_drop` -- named losses, printed
+`xipi_drop=`/`ipi_drop=` on the `ext-smp done` census, never a
+silent overwrite.
+
+F-W24CH-REV-2 closed -- the bound's "no AP-targeted wake source"
+now names `SYS_VCPU_KICK` beside it, and one sentence above is
+corrected: the inject door's broadcast contract stands, but the
+syscall surface DOES carry a vCPU-scoped poke
+(`pub fn vcpu_kick(vcpu_cptr: u64)`, libveridian/src/syscalls.rs).
+It is scoped, but it is vectorless -- it takes no vector
+argument, so it cannot deliver a call-function IPI at all. The
+leg issues it only to the BSP's vcpu (the w15 watchdog twin,
+`w15_watchdog_entry`); nothing ever kicks the AP slot. The AP's
+run door now counts KICK exits on the `kicks=` census field --
+zero on this carrier -- and even a delivered kick lands on the
+`VCPU_RUN_EXIT_KICK` no-op arm: it tears the run span open and
+the HLT re-parks on re-entry, carrying no vector. The scoped-
+but-vectorless door cannot ride the call-function vector, so the
+bound's load-bearing conclusion stands: no AP-targeted
+interrupt delivery exists on this model.

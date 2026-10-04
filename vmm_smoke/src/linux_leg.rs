@@ -13748,7 +13748,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         uart.clear();
     }
     #[cfg(feature = "ext-smp-ipi")]
-    smp.finish(exits);
+    smp.finish(exits, &lapic);
     print("[vmm_smoke] w4 run done: exits=");
     print_u64(exits);
     print(" guest_bytes=");

@@ -11719,6 +11719,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w23_tcp_handshake", /* Re-aim (corr-w23-tcp-handshake): corr pin mod admitted sorted */
         "r_corr_w24_ap_bringup_bound", /* Re-aim (corr-w24-ap-bringup-bound): corr pin mod admitted sorted */
         "r_corr_w24_blk_persist_verify", /* Re-aim (corr-w24-blk-persist-verify): corr pin mod admitted sorted */
+        "r_corr_w24_cpuhp_online", /* Re-aim (corr-w24-cpuhp-online): corr pin mod admitted sorted */
         "r_corr_w24_guest_tick", /* Re-aim (corr-w24-guest-tick): corr pin mod admitted sorted */
         "r_corr_w24_http_complete", /* Re-aim (corr-w24-http-complete): corr pin mod admitted sorted */
         "r_corr_w24_http_fetch", /* Re-aim (corr-w24-http-fetch): corr pin mod admitted sorted */
@@ -12688,6 +12689,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w23-tcp-handshake |", /* Re-aim (corr-w23-tcp-handshake): corr ledger row admitted sorted */
         "| corr-w24-ap-bringup-bound |", /* Re-aim (corr-w24-ap-bringup-bound): corr ledger row admitted sorted */
         "| corr-w24-blk-persist-verify |", /* Re-aim (corr-w24-blk-persist-verify): corr ledger row admitted sorted */
+        "| corr-w24-cpuhp-online |", /* Re-aim (corr-w24-cpuhp-online): corr ledger row admitted sorted */
         "| corr-w24-guest-tick |", /* Re-aim (corr-w24-guest-tick): corr ledger row admitted sorted */
         "| corr-w24-http-complete |", /* Re-aim (corr-w24-http-complete): corr ledger row admitted sorted */
         "| corr-w24-http-fetch |", /* Re-aim (corr-w24-http-fetch): corr ledger row admitted sorted */
@@ -20744,3 +20746,21 @@ pub mod r_corr_w24_blk_persist_verify;
 // successor_admits hatch. /* Re-aim (rev-w24-cpuhp-online):
 // this lane's END decl */
 pub mod r_rev_w24_cpuhp_online;
+// LANE corr-w24-cpuhp-online -- the corrective leg closing the
+// two note-grade findings of rev-w24-cpuhp-online
+// (docs/reviews/REVIEW-W24-CPUHP-ONLINE.md, VERDICT SOUND --
+// 0c/0M/0m/2n; branched off wave1/integration tip f6e609bcf
+// carrying the review's merge). F-W24CH-REV-1: the remote-IPI
+// mailbox is a bounded FIFO behind the `remote_ipi` head plus
+// an IRR-style pending set on the receiver -- no silent
+// overwrite, counted `xipi_drop=`/`ipi_drop=` on the census.
+// F-W24CH-REV-2: the impl doc's bound now names SYS_VCPU_KICK
+// -- the scoped-but-vectorless poke kicked only to the BSP
+// (w15 watchdog), the AP's KICK exits counted on `kicks=`.
+// vmm_smoke + docs/tracku bytes only; zero kernel/src/shared/
+// init/libveridian/tools. Corr doc docs/tracku/
+// CORR_W24_CPUHP_ONLINE.md; sidecar kernel/logs/
+// solo-integration/corr-w24-cpuhp-online.cmd.txt.
+// successor_admits hatch. /* Re-aim (corr-w24-cpuhp-online):
+// this lane's END decl */
+pub mod r_corr_w24_cpuhp_online;
