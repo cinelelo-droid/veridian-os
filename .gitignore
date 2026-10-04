@@ -878,3 +878,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # base/head gate logs + sorted FAILED lists are evidence).
 !kernel/logs/corr-w25-udp-datagram/**/*.log
 !kernel/logs/corr-w25-udp-datagram/**/*.txt
+
+# rev-w25-mount-fs lane evidence dir (needle slices, source
+# audit, paired suite-failed diff -- the hostile review's
+# deliverables)
+!kernel/logs/rev-w25-mount-fs/**/*.log
+!kernel/logs/rev-w25-mount-fs/**/*.txt
