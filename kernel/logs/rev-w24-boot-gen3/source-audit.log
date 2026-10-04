@@ -1,0 +1,101 @@
+=== rev-w24-boot-gen3 source audit (impl scope + machinery re-derivation) ===
+
+--- impl merge diff (f5f18b371^1 .. f5f18b371 first-parent): production-source names ---
+vmm_smoke/src/linux_leg.rs
+
+--- impl merge diff: all files ---
+.gitignore
+TRACK-U-NATIVE-USERLAND.md
+docs/tracku/W24_BOOT_GEN3.md
+kernel/logs/solo-integration/w24-boot-gen3.cmd.txt
+kernel/logs/w24-boot-gen3/carrier-release.gen2-write-bound.log
+kernel/logs/w24-boot-gen3/carrier-release.gen3-blk-read-bound.cmd.txt
+kernel/logs/w24-boot-gen3/carrier-release.gen3-blk-read-bound.log
+kernel/logs/w24-boot-gen3/carrier-release.gen3-rx-bound.cmd.txt
+kernel/logs/w24-boot-gen3/carrier-release.gen3-rx-bound.log
+kernel/logs/w24-boot-gen3/carrier-release.host-smp1-m768.cmd.txt
+kernel/logs/w24-boot-gen3/carrier-release.host-smp1-m768.log
+kernel/tests/r01a-host/src/lib.rs
+kernel/tests/r01a-host/src/r_w24_boot_gen3.rs
+vmm_smoke/src/linux_leg.rs
+
+--- rev lane diff (46efd095a .. HEAD): production-source names (must be empty) ---
+(empty = zero rev-lane production bytes)
+
+--- w17r counter + latch declarations (linux_leg.rs:9810-9830) ---
+9810:     let mut w17r_starve_n = 0u64;
+9811:     // W17 reset-door census: the latched requests by door, the
+9812:     // commits the loop ran, the defers a busy inject door caused,
+9813:     // and the latched cf9 byte for readback.
+9814:     let mut w17r_reqs = 0u64;
+9815:     let mut w17r_kbd = 0u64;
+9816:     let mut w17r_cf9 = 0u64;
+9817:     let mut w17r_triple = 0u64;
+9818:     let mut w17r_commit = 0u64;
+9819:     // Re-aim (w21-cf9-reset): exits at the last reset commit -- the
+9820:     // per-generation probe uses it to fire its dump near the END of
+9821:     // a stalled second boot (past a fixed post-commit distance), not
+9822:     // at the fresh boot's first idle halt.
+9823:     let mut w17r_gen_exits = 0u64;
+9824:     let mut w17r_defer = 0u64;
+9825:     let mut w17r_refused = 0u64;
+9826:     let mut w19_last_gen = 0u64;
+9827:     let mut w17r_pending = false;
+9828:     let mut w17r_cf9_shadow = 0u8;
+9829:     let mut w17r_req_log = 0u64;
+9830:     // W19 (reset-trampoline): escalation print bound + one-shot
+
+--- w17r_commit increment site (single site inside the commit branch) (linux_leg.rs:10030-10055) ---
+10030:                         w17r_defer += 1;
+10031:                     }
+10032:                     Err(e) => {
+10033:                         w17r_refused += 1;
+10034:                         print("[vmm_smoke] w19 vm_reset refused ret=");
+10035:                         print_hex(e);
+10036:                         print("\n");
+10037:                         w17r_pending = false;
+10038:                     }
+10039:                     Ok(generation) => {
+10040:                         w17r_commit += 1;
+10041:                         w19_last_gen = generation;
+10042:                         if w19sb_stage < W19SB_COMMITTED {
+10043:                             w19sb_stage = W19SB_COMMITTED;
+10044:                         }
+10045:                         w19sb_gb0 = guest_bytes;
+10046:                         print("[vmm_smoke] w17r reset commit n=");
+10047:                         print_u64(w17r_commit);
+10048:                         print(" @exits=");
+10049:                         print_u64(exits);
+10050:                         print(" gen=");
+10051:                         print_u64(generation);
+10052:                         print("\n");
+10053:                         // W22 (blk-persist): freeze the blk
+10054:                         // census at the commit point -- boot-1's
+10055:                         // write ledger verbatim before the second
+
+--- commit-side re-arms (w15_first_user_rip=u64::MAX; feed latches cleared) (linux_leg.rs:10325-10340) ---
+10325:                         // start streaking only after THIS boot's own
+10326:                         // ring-3 entry, and the `w15 userspace`
+10327:                         // crossing print fires again for it. The
+10328:                         // armed-exception forensics latch is the same
+10329:                         // class of per-boot state (one deep dump +
+10330:                         // 16 delivery lines per boot).
+10331:                         w15_first_user_rip = u64::MAX;
+10332:                         w15_first_user_exit = 0;
+10333:                         w15_last_user_rip = 0;
+10334:                         w15_post_streak = 0;
+10335:                         w15_exc_dumped = false;
+10336:                         w15_exc_lines = 0;
+10337:                         // The W18 frame census is the same class: its
+10338:                         // slots key off guest stack-top addresses that
+10339:                         // name the ENDED boot's tasks -- carried over,
+10340:                         // a bound-time `w18 live` prints the old boot's
+
+--- feed-arm gate composition (each arm gates wire_pending()==0 -- one staged byte per pass) ---
+11021: w24 feed arm: if w24_script_off < w24_script.len()
+
+--- w24g3 ledger helpers: raw guest-RAM/disk/vstate reads (no canned prints) ---
+15820: fn w24g3_page_census(gpa: u64) -> (u64, [u8; 16]) {
+15838: fn w24g3_head(head: &[u8; 16]) {
+15858: fn w24g3_state_pre(generation: u64, initrd_gpa: u64) {
+15903: fn w24g3_state_post(generation: u64, initrd_gpa: u64) {
