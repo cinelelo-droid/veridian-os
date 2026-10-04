@@ -1,0 +1,38 @@
+# Paired FAILED-name attribution for lane rev-w25-fileio-persist
+# (sorted comm on the two suites' `failures:` name lists; base =
+# detached worktree at the impl merge tip 0145bbc33, head = this
+# worktree at the lane tip).
+#
+# Invocation both sides:
+#   cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> \
+#     cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+#
+# BASE  @0145bbc33:
+#   test result: FAILED. 9923 passed; 666 failed; 19 ignored; 0 measured; 0 filtered out; finished in 44.53s
+# HEAD  lane tip:
+#   test result: FAILED. 9934 passed; 674 failed; 19 ignored; 0 measured; 0 filtered out; finished in 46.16s
+#
+# --- NEW RED (head-only, comm -23) ---
+r_rev_w25_fileio_persist::tests::defect_C_w25fp_rev1_stage_span_band
+r_rev_w25_fileio_persist::tests::defect_n_w25fp_rev2_umount_claim
+r_rev_w25_fileio_persist::tests::defect_n_w25fp_rev3_verbatim_quotes
+r_rev_w25_fileio_persist::tests::defect_n_w25fp_rev4_payload_arith
+r_rev_w25_fileio_persist::tests::defect_n_w25fp_rev5_tracku_row
+r_rev_w25_fileio_persist::tests::defect_n_w25fp_rev6_mount_arm
+r_rev_w25_fileio_persist::tests::defect_n_w25fp_rev7_dup_log
+r_rev_w25_fileio_persist::tests::rev_lane_bookkeeping
+#
+# --- HEALED (base-only, comm -13) ---
+#   (none)
+#
+# Notes:
+#  * The seven defect_* pins are expected-red by design -- each
+#    asserts the FIXED state for one finding (F-W25FP-REV-1..7);
+#    a corr lane flips them green.
+#  * rev_lane_bookkeeping is red in this head run only because
+#    suite-failed-diff.txt and the lane sidecar had not been
+#    written yet at run time; it goes green on the post-sidecar
+#    verification run.
+#  * Zero collateral drift: the pre-existing 666-name red set is
+#    identical between base and head (the stage_span `limit:
+#    4024`-class literal pins and census arms held).
