@@ -1,0 +1,23 @@
+TIMESTAMP: 2026-10-04T21:39:57Z
+BRANCH: feat/w25-unix-socket
+BASE: 9c6c83a1c2d94b91a7ddeec4a4375003f7d10c6c
+TREE: clean
+FLAGS: timeout=1800 skip_build=0 keep=0 memory=256M display=0 echo_readback=0 esp=/tmp/w25ux-tcg-runs2/boot-smoke-20261004-213954/esp disk=/tmp/w25ux-tcg-runs2/boot-smoke-20261004-213954/d1.img
+COMMAND: qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -no-reboot -no-shutdown -device intel-iommu,intremap=on,caching-mode=on -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=none,id=testdrv,format=raw,file=/tmp/w25ux-tcg-runs2/boot-smoke-20261004-213954/d1.img -drive format=raw,file=fat:rw:/tmp/w25ux-tcg-runs2/boot-smoke-20261004-213954/esp -chardev pipe,id=com1,path=/tmp/w25ux-tcg-runs2/boot-smoke-20261004-213954/serial.com1 -serial chardev:com1 -display none -drive if=pflash,format=raw,unit=0,file=/usr/share/OVMF/OVMF_CODE_4M.fd,readonly=on -drive if=pflash,format=raw,unit=1,file=/tmp/w25ux-tcg-runs2/boot-smoke-20261004-213954/OVMF_VARS.fd
+TIMEOUT: 1800s
+FEATURES: kernel=r02b-i1-logical-topology,pci-program,iommu-program-confirm init=blk-conf-profile assistant=0
+serial_backend=-chardev pipe,id=com1,path=/tmp/w25ux-tcg-runs2/boot-smoke-20261004-213954/serial.com1 (-serial chardev:com1)
+QEMU_PID: 84238
+lf_injected=1
+mode=claimed
+stop_reason=timeout
+log_bytes=33083
+log_sha256=bc47df576b4b33773e707b1a23342deef7882fd1e7b61e0b457f70c33719b6fe
+marker_missing=veridian> 
+marker_missing=ls namespace headers (vfs: tmpfs: each as a sole line)
+marker_missing=processes (pm door LIST):
+marker_missing=ps live seed rows (registry virtio_blk_driver vfs_server console tmpfs shell bootcheck)
+marker_missing=spawned bye pid= state=live
+marker_missing=run exit verdict (wait pid=N exited code=7 bound to a spawned pid)
+marker_missing=bogus refusal line (run nosuchprobe: no-such-program)
+VERDICT: BOOT-FAIL (mode=claimed)
