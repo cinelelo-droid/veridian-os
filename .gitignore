@@ -810,3 +810,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # audit-merge-32 lane evidence dir (the paired base/head gate
 # logs + sorted FAILED lists are the audit evidence).
 !kernel/logs/audit-merge-32/**/*.log
+# rev-w25-tcp-listen lane evidence dir (the hostile review's
+# re-derived needle slices + source audit + suite-diff; the
+# five defect pins stay expected-red until corr).
+!kernel/logs/rev-w25-tcp-listen/**/*.log
+!kernel/logs/rev-w25-tcp-listen/**/*.txt

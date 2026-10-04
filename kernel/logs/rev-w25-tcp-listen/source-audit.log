@@ -1,0 +1,89 @@
+# rev-w25-tcp-listen source audit -- hostile re-derivation
+# audited: vmm_smoke/src/linux_leg.rs + tools/linux-guest/src/net-init.c
+#          + init/src/loader.rs + kernel/tests/r01a-host/src/r_w25_tcp_listen.rs
+#          + TRACK-U-NATIVE-USERLAND.md + .gitignore + lane doc + sidecars
+
+## wire constants (vmm_smoke/src/linux_leg.rs)
+6441:const W25TL_KNOCK: u16 = 9425;
+6445:const W25TL_EPH: u16 = 8425;
+6449:const W25TL_ISN: u32 = 0x7725_0000;
+6452:const W25TL_REQ: &[u8] = b"GET /w25tl HTTP/1.0\r\nHost: veridian\r\n\r\n";
+6456:const W25TL_RESP: &[u8] = b"veridian w25tl listen reply\n";
+
+## the ONLY wire TCP-segment builder for the lane -- sport hardcoded 8425
+6323:fn w25tl_tcp_seg(
+6359:    out[t..t + 2].copy_from_slice(&W25TL_EPH.to_be_bytes());
+  --> no wire path can emit a sport=8025 segment; the observed
+      SYN|ACK (sport 8025) is guest-stack proven.
+
+## end_tx_frame ingress -- guest TX chains only
+6636:    fn end_tx_frame(&mut self) {
+8556:fn w12_service(
+8599:                wire.end_tx_frame();
+8640:fn w12_service_rx(
+
+## knock arm (answer-on-demand: the lane single SYN build site)
+8262:                    if ulen >= 8 && t + ulen <= seg_end && dport == W25TL_KNOCK {
+8275:                        } else if m.len() >= 7 && &m[..5] == b"W25TL" {
+8283:                            let fresh = self.lst_st == 0 || self.lst_st == 4;
+8288:                                self.lst_conn += 1;
+8315:                                    W23_SYN,
+
+## synack arm guards (tuple + ack edge on staged ISN+1 + csum)
+6750:                        } else if w23_tcp_cksum(&gip, &W21_GW_IP, &f[t..seg_end]) != 0 {
+7181:                        } else if w23_tcp_cksum(&gip, &W21_GW_IP, &f[t..seg_end]) != 0 {
+7725:                    } else if dport == W25TL_EPH {
+7749:                        } else if w23_tcp_cksum(&gip, &W21_GW_IP, &f[t..seg_end]) != 0 {
+7772:                            && sport == self.lst_lport
+7774:                            && ackn == self.lst_wnxt
+7782:                            self.lst_gnxt = seq.wrapping_add(1);
+7856:                            && sport == self.lst_lport
+8018:                                        && ackn == self.lst_wnxt
+
+## data / bare-FIN / dup arms + rok verdict + census print
+6108:    // u64s are the per-stage ledger the `w25tl done:` census
+7869:                                        self.lst_drx += 1;
+7870:                                        self.lst_rby += plen as u64;
+7926:                                            self.lst_fin += 1;
+7967:                                        self.lst_fin += 1;
+8030:                                        self.lst_rok = u64::from(
+8032:                                                && self.lst_rbuf[..self.lst_rlen]
+8053:                                self.lst_dup += 1;
+8296:                                self.lst_rok = 0;
+9144:    print("[vmm_smoke] w25tl done: lcn=");
+
+## persona w25tl block (tools/linux-guest/src/net-init.c)
+75: *      /proc/net/tcp and Tcp PassiveOpens are the guest
+161:static ssize_t recv_wait(int fd, void *buf, size_t n, long long ms)
+256:static long proc_col_val(const char *path, const char *sec,
+864:                    rc = recv_wait(ps, rb, sizeof rb, 1000);
+978:                        rc = recv_wait(ts, rb, sizeof rb, 10000);
+1011:                        rc = recv_wait(ts, rb, sizeof rb, 10000);
+1113:                        rc = recv_wait(hs, rb + total,
+1288:                ssize_t rx = recv_wait(ds, rb, sizeof rb, 10000);
+1524:                rc = recv_wait(as, arb, sizeof arb, 10000);
+1567:                        rc = recv_wait(bs, brb + bn,
+1645:                rc = recv_wait(as, arb, sizeof arb, 10000);
+1761:                        rc = recv_wait(ws, rb + total,
+1855:                            long rt = proc_col_val(
+1858:                            long ofo = proc_col_val(
+1882:    /* w25tl (tcp-listen): the first INBOUND session -- the
+1893:     * the child's 01 ESTABLISHED row) and Tcp PassiveOpens
+1897:        long po0 = proc_col_val("/proc/net/snmp", "Tcp",
+1898:                                "PassiveOpens");
+1902:                     "veridian-ldd guest: w25tl sock errno=%d\n",
+1914:                     "veridian-ldd guest: w25tl bind rc=%d "
+1920:                         "veridian-ldd guest: w25tl listen "
+1940:                                 "veridian-ldd guest: w25tl "
+1959:                                 "veridian-ldd guest: w25tl "
+2004:                                 "veridian-ldd guest: w25tl "
+2028:                                         "w25tl tcpdump begin\n");
+2042:                            ssize_t rcv = recv_wait(
+2045:                                     "veridian-ldd guest: w25tl "
+2058:                                                  "GET /w25tl",
+2062:                                             "w25tl req ok=%d "
+2073:                                "veridian w25tl listen reply\n";
+
+## loader.rs stage_span re-aim (impl-lane bound)
+2675:        // 119 PT_LOAD pages (96 + 12 + 11), demand 136, band
+2680:            limit: 4024, // Re-aim (w25-tcp-listen): re-measured union ELF 119 PT_LOAD (96+12+11) + 16 stack + DDENV = demand 136; inside fence 4024..4096
