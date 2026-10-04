@@ -1,7 +1,7 @@
 # ext-vcpu-init -- target delivery contract
 
 Assigned base: 9c098e0c1981b9cde0919d279a9e9fc1861169a7. Final paired base:
-4743cfa20564382e84d18890abf45ebede62a222. Branch: feat/ext-vcpu-init.
+6841cad71058ef0b730e1108a8c14ca8e3db46ff. Branch: feat/ext-vcpu-init.
 
 The approved row 94 SYS_VM_VCPU_INIT is additive to row 93. Its register map,
 authority, refusal codes, BSP policy, WaitSipi fence and SIPI-release phase are
@@ -39,13 +39,13 @@ runner-recorded raw hash and the mechanical transliteration receipt are in
 hashes.txt; the cited ext-smp lines are unchanged.
 An earlier integration also advanced the AP carrier telemetry and entry
 budget. Its union preserves the warm-INIT path and the new AP telemetry.
-The paired full suite at source HEAD c1ebd51a9f74c34479c7973bb642a06a8a1644a7
-was repeated: base 9771 passed / 656 failed / 19 ignored; head 9757 passed /
-677 failed / 19 ignored. Sorted comparison gives 22 added, one healed, and
-655 shared failures. The preceding 18 added predicates and healed set
-persist; four new added predicates and twelve new shared failures are
-classified in post-inject-classification.txt below.
-Current receipts have the post-inject- prefix;
+The paired full suite at source HEAD baad99855ba027326d2453e92f9e262ae6110d14
+was repeated: base 9786 passed / 650 failed / 19 ignored; head 9771 passed /
+672 failed / 19 ignored. Sorted comparison gives 23 added, one healed, and
+649 shared failures. The preceding 22 added predicates and healed set
+persist; the new corrective scope and six shared defects now green are
+classified in post-corr-exit-classification.txt below.
+Current receipts have the post-corr-exit- prefix;
 the preceding suite receipts remain unchanged.
 
 All eight incoming TCP bulk pins pass on both sides. Five older process/RTC
@@ -56,7 +56,7 @@ on both sides: integration re-aimed the census to the live 5127 loader lines.
 The defect assertion is unchanged. The preceding TCP pair's shared change
 was +5 -1 = +4; both defect-am31 fixed-state pins now also pass on base/head.
 The audit adds two shared reds: merge_unions_verified expects 797 TRACK-U
-rows versus 805 on base and 806 on head; sanctioned_supersessions_honest
+rows versus 806 on base and 807 on head; sanctioned_supersessions_honest
 still expects limit: 4021 versus the incoming 4022. Its other eight tests
 pass on both sides, including loader recount, sorted MODS and bookkeeping.
 These old snapshot literals remain unchanged. The prior audit pair added
@@ -113,8 +113,8 @@ removed this record from the freeze document while the committed manifest
 retains it. abi-freeze-base.log and abi-freeze.log reproduce the same
 failure. A gate PASS on this composition requires an integration repair;
 the guard and immutable record have not been bypassed. The latest paired
-freeze receipts are post-inject-freeze-base.log and
-post-inject-freeze-head.log; both reproduce the lost marker and stale
+freeze receipts are post-corr-exit-freeze-base.log and
+post-corr-exit-freeze-head.log; both reproduce the lost marker and stale
 manifest failure. Publication remains blocked by CONTRIBUTING's freeze gate.
 
 The preceding integration carries W25 TCP bulk's packet producer, net persona,
@@ -208,7 +208,7 @@ latest shell persona was not rebuilt. Target reset/restart was reached;
 no post-reboot virtio-stall signature requiring a W20 control was observed.
 No new completed-carrier, AP userspace or AMD runtime claim.
 
-The current integration adds W25's reverse BSP-to-AP IPI mailbox bridge,
+The preceding integration adds W25's reverse BSP-to-AP IPI mailbox bridge,
 raw LAPIC latch reads and teardown probe. These are active under ext-smp-ipi.
 Kernel/shared/libveridian, INIT/startup/VMCS engines, prior assertions and
 carrier runner remain byte-identical to 62399e67b. Incoming implementation,
@@ -217,7 +217,7 @@ records equality and source hashes. The linux_leg.rs delta to integration
 is exactly the warm solicitation call; smp_entry.rs retains target INIT
 alongside the incoming bridge and probe. All graph counts remain unchanged.
 
-The current paired sets add four failures to the preceding 18: the W25
+The preceding paired sets add four failures to the preceding 18: the W25
 inject implementation and two new review scope predicates reject the
 authorized row-94 kernel/shared/libveridian/VMM files; the inject review's
 commit_door_surface_enumerated expects 130 SYS_ constants while row 94
@@ -229,7 +229,7 @@ exit-freeze review disputes its timer-death explanation and identifies
 watchdog-silence ambiguity; this lane makes no claim to resolve those
 findings or to prove a VMCS-arm wedge from an observation endpoint.
 
-The current active bridge composition was rerun in post-inject-carrier.log:
+The active bridge composition was rerun in post-inject-carrier.log:
 
 ```text
 [VM] SYS_VM_VCPU_INIT target=1 phase=0 req=1 init=1 sipi=0 busy=0 bsp=0 refused=0 ok=1 head=1 code=0 tail=0 age=1 exc=0 pfq=0 hlt=0 wait=1
@@ -244,3 +244,17 @@ final census, AP exit 256 and teardown probe are absent. The final vmlaunch
 line is an observation endpoint. post-inject-carrier.cmd.txt pins exact
 command, guest inputs and staged artifacts; latest shell persona not rebuilt.
 No completed-carrier, AP userspace, AMD or teardown-probe runtime claim.
+
+Current integration carries corr-w25-exit-freeze's claim-surface repairs:
+the timer bail re-arms and needs sustained contention to freeze the clock;
+sentinel silence remains ambiguous outside the deadline-lapse class;
+carrier wording and exact census/tail numbers are corrected. All six
+unchanged review defect pins pass on paired base and head. Corrective pins
+are 9/0 on base and 8/1 on head: corr_scope_zero_production_bytes rejects
+this authorized row-94 production scope, becoming the 23rd added failure.
+No other failure-set delta from the preceding pair. Incoming fixes, review
+addendum, pins, logs and sidecars are preserved; no assertion edits.
+All production, persona, runner and INIT/VMCS engine bytes equal f123f6155;
+formal products re-pass. No new carrier for this claim/pin-only union:
+post-inject-carrier.log remains the bounded restart observation on equal
+runtime source. Freeze still fails on exact base and head; push withheld.
