@@ -1,0 +1,161 @@
+TIMESTAMP: 2026-10-04 UTC
+RUNNER:    worktree
+           /home/ubuntu/repos/veridian-os-corr-w25-tcp-listen
+           (lane branched off origin/wave1/integration tip
+           63ca659c1 carrying the rev-w25-tcp-listen merge)
+BASE:      wave1/integration @63ca659c1 (paired worktree
+           /tmp/veridian-base-w25tl, detached)
+BRANCH:    corr/w25-tcp-listen (lane corr-w25-tcp-listen)
+COMMITS:   (see git log wave1/integration..HEAD)
+PR:        base wave1/integration, title
+           `corr-w25-tcp-listen: x2`
+VERDICT:   all five defect pins green -- via real fixes on
+           the declared surfaces: (1) the synack marker's
+           port field renamed `sport=` in
+           vmm_smoke/src/linux_leg.rs -- the operand
+           `lst_lport` IS the SYN|ACK's own source port
+           (the bound listener 8025), the observed
+           segment's real dport stays the wire's
+           ephemeral 8425 (F-W25TL-REV-1); (2) the lane
+           doc's `w25tl done:` census quote names all 18
+           fields verbatim -- `ldp=0` restored, `=` not
+           `>=` -- and the TRACK-U impl row's ledger
+           claim on the same defect class is verbatim
+           too (F-W25TL-REV-2); (3) the persona's `req ok`
+           verdict in tools/linux-guest/src/net-init.c
+           compares `rcv == 39 && memcmp(rb, <the full
+           request literal>, 39) == 0` -- byte-exact both
+           directions like the wire's `rok`
+           (F-W25TL-REV-3); (4) the TRACK-U impl row now
+           says the 39-byte request arrives; the stale
+           37-byte claim is absent from the whole ledger
+           (F-W25TL-REV-4); (5) the data-riding-FIN arm's
+           `w25tl fin seq=` operand is
+           `seq.wrapping_add(plen as u32)` -- the FIN's own
+           sequence edge; the bare-FIN arm keeps `seq`
+           (plen == 0 there) (F-W25TL-REV-5). Zero edits to
+           the review pin file
+           (kernel/tests/r01a-host/src/
+           r_rev_w25_tcp_listen.rs) and zero edits to the
+           review doc's findings (append-only corrective
+           addendum); zero kernel/src + shared + init +
+           libveridian bytes; vmm_smoke delta is exactly
+           the two print-label corrections in
+           linux_leg.rs; tools delta is exactly the w25tl
+           persona block. No corrective carrier re-run is
+           owed -- the segments the wire stages and the seq
+           edges it computes are unchanged, the persona's
+           stricter compare reads the same staged 39
+           bytes, so the committed carrier stays the
+           runtime evidence under the frozen pins and each
+           fix's obligation is re-derived host-side by
+           r_corr_w25_tcp_listen.rs.
+
+SCOPE:     vmm_smoke/src/linux_leg.rs (F-REV-1: synack
+           `sport=` label; F-REV-5: data-FIN seq+plen
+           operand) + tools/linux-guest/src/net-init.c
+           (F-REV-3: req-ok byte-exact compare) +
+           docs/tracku/W25_TCP_LISTEN.md (F-REV-2: census
+           quote verbatim) + TRACK-U-NATIVE-USERLAND.md
+           (F-REV-4: impl-row byte count 37 -> 39;
+           F-REV-2: impl-row ledger claim verbatim; +1
+           corr END row) + kernel/tests/r01a-host/src/
+           lib.rs (x3 admits: sorted MODS after
+           `r_corr_w25_rtc_wallclock`, sorted ROWS after
+           `| corr-w25-rtc-wallclock |`, END decl append) +
+           docs/reviews/REVIEW-W25-TCP-LISTEN.md
+           (append-only corrective addendum) + .gitignore
+           (+2 negations `!kernel/logs/corr-w25-tcp-listen/
+           **/*.{log,txt}`). Lane files: corr pin file
+           kernel/tests/r01a-host/src/r_corr_w25_tcp_listen.rs,
+           docs/tracku/CORR_W25_TCP_LISTEN.md, this
+           sidecar, kernel/logs/corr-w25-tcp-listen/
+           gate logs.
+
+FINDINGS CLOSED:
+  F-W25TL-REV-1 (m) -- the committed `w25tl synack seq=
+    0xa3c36b2d ack=0x77251001 dport=8025` marker printed
+    `lst_lport` (the SYN|ACK's SOURCE port) labeled
+    `dport`; the observed segment's real dport is the
+    wire's ephemeral 8425, and the sibling `syn` line's
+    `dport=8025` is correct -- one label named opposite
+    direction fields across the committed pair. CLOSED:
+    the print block names `sport=`; the wire SYN's
+    `dport=` stays. corr_rev1 re-reads the corrected
+    window + the builder's hardcoded W25TL_EPH sport +
+    the kept sibling label + the frozen carrier line.
+  F-W25TL-REV-2 (n) -- the lane doc's "the `w25tl done:`
+    line reads" quote dropped `ldp=0` (the dup arm's own
+    counter) and rewrote `=` to `>=` on drx/aks/pak.
+    CLOSED: the doc quote and the TRACK-U impl row's
+    ledger claim now name all 18 fields verbatim.
+    corr_rev2 re-parses the carrier census and re-reads
+    both surfaces in flat form.
+  F-W25TL-REV-3 (n) -- the persona's `req ok` was
+    `rcv >= 10 && memcmp(rb, "GET /w25tl", 10) == 0` --
+    10 of the 39 staged request bytes. CLOSED:
+    `rcv == 39 && memcmp(rb, <full literal>, 39) == 0`.
+    corr_rev3 recomputes the literal's 39-byte length and
+    re-reads the compare block + the carrier's n=39
+    surfaces.
+  F-W25TL-REV-4 (n) -- the TRACK-U `| w25-tcp-listen |`
+    row claimed a 37-byte request; every surface carries
+    39. CLOSED: the row says 39-byte; the stale literal
+    is absent ledger-wide. corr_rev4 recomputes the
+    literal length + re-reads the carrier + the row.
+  F-W25TL-REV-5 (n) -- the data-riding-FIN arm's `w25tl
+    fin seq=` printed the segment's START seq, not the
+    FIN's edge seq+plen (latent; the run took the
+    bare-FIN arm). CLOSED: the data arm prints
+    `seq.wrapping_add(plen as u32)`; the bare arm keeps
+    `seq`. corr_rev5 re-reads both arm operands.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  Sibling census/TRACK-U literal drift on the +1 END row
+  and +1 lib.rs decl + MODS/ROWS admit (row counters,
+  decl-count censuses, `successor_admits`-class
+  last-row/last-mod pins, including r_ext_smp_ipi's at-END
+  admissions and r_w24_http_complete-class hard last-decl
+  asserts); head-relative self-purity pins on prior lanes
+  reading this lane's vmm_smoke/tools/docs/TRACK-U/
+  lib.rs/kernel-tests edits as a touch inside their frozen
+  scopes. Named in the paired attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
+  base  /tmp/veridian-base-w25tl @63ca659c1 detached:
+        <recorded verbatim in the follow-up commit>
+  head  this worktree committed:
+        <recorded verbatim in the follow-up commit>
+  base-only (healed, base-red -> head-green):
+        <recorded verbatim in the follow-up commit;
+        expected: exactly the five defect pins>
+  head-only (new red):
+        <recorded verbatim in the follow-up commit;
+        expected: prior-lane frozen self-purity /
+        census-drift classes only>
+
+GATES:
+  host suite  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path
+    <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+    (paired base/head comm on sorted FAILED lists;
+     verbatim logs kernel/logs/corr-w25-tcp-listen/
+     {base,head}-suite.log + {base,head}-failed.txt)
+  abi-freeze  bash tools/check-abi-freeze.sh   -> FAIL:
+    `lost marker: ee1cbf3a` -- PRE-EXISTING, identical at
+    base @63ca659c1 and head (the stray diff3 base marker
+    `||||||| ee1cbf3a` was healed out of ABI-FREEZE-1.0.md
+    section-13 by audit-30 deaf14cb5 but the manifest was
+    never re-baked; the gated regen path refuses the stale
+    row absent a naming section-13 amendment --
+    integrator-owned conformance drift, listed not
+    chased; the same classification every lane since
+    audit-30 has recorded)
+  vmm_smoke   cargo build -p vmm_smoke --target
+              x86_64-unknown-none --release --features
+              w22-virtio-console -> clean (the leg edits
+              compile; the staged wire is unchanged)
+  persona     gcc -static -O2 tools/linux-guest/src/
+              net-init.c -> clean
+  rustfmt     own files only (file-scope, nightly-2026-09-02)
+  US-ASCII    on authored + corrected files

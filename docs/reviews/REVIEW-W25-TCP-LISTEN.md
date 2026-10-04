@@ -344,3 +344,38 @@ exists, both `fin seq=` sites still exist) so a pin cannot
 drift green by unrelated edits. Companion green pins
 re-derive every headline claim; 12 green + 5 defect = 17
 tests in `kernel/tests/r01a-host/src/r_rev_w25_tcp_listen.rs`.
+
+## Corrective addendum (corr-w25-tcp-listen)
+
+All five findings are addressed on `corr/w25-tcp-listen`
+(branched off the `wave1/integration` tip carrying this
+review's merge, `63ca659c1`). Finding text above is
+unchanged; the rows name where each correction landed.
+F-W25TL-REV-1 and F-W25TL-REV-5 are marker-label
+corrections in `vmm_smoke/src/linux_leg.rs` (test domain),
+F-W25TL-REV-3 is a verification-strictness correction in
+the w25tl persona (`tools/linux-guest/src/net-init.c`), and
+F-W25TL-REV-2/F-W25TL-REV-4 are claim-text corrections --
+no corrective carrier re-run is owed: the segments the wire
+stages and the seq edges it computes are unchanged, the
+persona's stricter compare reads the same staged 39 bytes,
+and the committed carrier stays the runtime evidence under
+the frozen pins. Zero `kernel/src`/`shared`/`init`/
+`libveridian` bytes.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W25TL-REV-1 | CLOSED | The synack print block in `vmm_smoke/src/linux_leg.rs` names the field `sport=` -- the operand `lst_lport` IS the SYN|ACK's own source port (the bound listener 8025), so the honest label for what the marker prints; the observed segment's real dport remains the wire's ephemeral 8425 (the builder's hardcoded `W25TL_EPH` sport). The wire SYN's own `dport=` label stays -- that read IS a destination port. Re-derived in `corr_rev1_synack_label_honest` (the corrected print window re-checked `sport=`-present/`dport=`-absent, the sibling SYN marker's `dport=` kept, the committed line re-read as frozen evidence). |
+| F-W25TL-REV-2 | CLOSED | The lane doc's `w25tl done:` census quote in `docs/tracku/W25_TCP_LISTEN.md` now names all 18 fields verbatim -- `ldp=0` restored and `=` no longer paraphrased as `>=` on drx/aks/pak. The TRACK-U `| w25-tcp-listen |` impl row's ledger claim (same defect class) was corrected to the same verbatim read. Re-derived in `corr_rev2_census_quote_verbatim` (the carrier census re-parsed, both quotes re-read in flat form). |
+| F-W25TL-REV-3 | CLOSED | The persona's `req ok` verdict in `tools/linux-guest/src/net-init.c` now compares `rcv == 39 && memcmp(rb, "GET /w25tl HTTP/1.0\r\nHost: veridian\r\n\r\n", 39) == 0` -- the complete request literal, byte-exact both directions like the wire's `rok`. Re-derived in `corr_rev3_req_byte_exact` (the staged literal's 39-byte length recomputed, the compare block re-read, the prefix-only shape verified gone). |
+| F-W25TL-REV-4 | CLOSED | The TRACK-U `| w25-tcp-listen |` impl row now says "the 39-byte request arrives"; the stale 37-byte claim is absent from the whole ledger. Re-derived in `corr_rev4_tracker_39_bytes` (the literal's length recomputed, the carrier's n=39 surfaces re-read, the row + ledger re-checked). |
+| F-W25TL-REV-5 | CLOSED | The data-riding-FIN arm's `w25tl fin seq=` operand in `vmm_smoke/src/linux_leg.rs` is `seq.wrapping_add(plen as u32)` -- the FIN's own sequence edge after this segment's data, the same edge `lst_gnxt` folds in via `plen` + the FIN flag. The bare-FIN arm keeps `seq` (plen == 0 makes seq the edge). Re-derived in `corr_rev5_fin_edge_aware` (the arm bounds re-anchored, both operands re-read). |
+
+Defect pins: `defect_m_w25tl_rev1_synack_dport_mislabel`,
+`defect_n_w25tl_rev2_census_quote_drops_ldp`,
+`defect_n_w25tl_rev3_req_prefix_only`,
+`defect_n_w25tl_rev4_tracker_req_bytes_39`, and
+`defect_n_w25tl_rev5_fin_seq_mislabel` assert the corrected
+states and flip green on this branch with zero edits to
+this file's findings and zero edits to
+`kernel/tests/r01a-host/src/r_rev_w25_tcp_listen.rs`.

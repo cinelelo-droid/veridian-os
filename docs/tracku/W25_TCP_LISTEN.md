@@ -112,10 +112,11 @@ net-init.c`) runs after the w25b bulk fetch:
 - **Close**: `w25tl fin`, `w25tl finack staged`, the guest's
   final ACK -> `w25tl closed rok=1`, census `cls=1`.
 - **Census names the lane's counters**: the `w25tl done:`
-  line reads `lcn=1 knk=1 syn=1 sya=1 est=1 rqs=1 drx>=1
-  rby=28 aks>=1 pak>=1 fin=1 fna=1 cls=1 rok=1 lux=0 lrs=0
-  lck=0` -- printed as a second census line so the served
-  `w15net done:` census stays byte-identical.
+  line reads `lcn=1 knk=1 syn=1 sya=1 est=1 rqs=1 drx=1
+  rby=28 aks=1 pak=1 fin=1 fna=1 cls=1 rok=1 lux=0 lrs=0
+  lck=0 ldp=0` -- all 18 fields verbatim, printed as a
+  second census line so the served `w15net done:` census
+  stays byte-identical.
 - **No regression**: the serial w23 :7 session, the w24 /w24
   fetch, the w24mc pair, the DNS exchange, and the w25b bulk
   stream all ran clean in the same run (the served-session
