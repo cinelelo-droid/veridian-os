@@ -8,7 +8,7 @@ Lane `feat/w25-unix-socket` off `origin/wave1/integration` tip
 
 ## Mechanism
 
-The guest kernel (Buildroot linux 7.1.13, `CONFIG_UNIX=y`,
+The guest kernel (Alpine `6.6.14-0-virt`, `CONFIG_UNIX=y`,
 `CONFIG_NET=y`, `CONFIG_PROC_FS=y`, `CONFIG_DEVTMPFS=y`) already
 proved virtio-net sockets e2e (w25-udp-datagram, w25-tcp-listen,
 w25-tcp-bulk rode the NIC wire), but the unix-domain transport --
@@ -100,7 +100,10 @@ Persona + pack script + lane-local socket door header
 (vmm_smoke/src/linux_leg.rs -- test domain, +8 counters, 8 scans
 x2 arms, done print); loader band re-aim (init/src/loader.rs
 `limit: 4028 -> 4029` -- the w25ux census arms grew the FEATURED
-union ELF's first PT_LOAD one page; re-measured on this tree,
+union ELF's first PT_LOAD one page vs the pre-lane union tip
+(+2 pages vs the w25-mount-fs tip: 98 -> 100 first-LOAD,
+122 -> 124 total);
+re-measured on this tree,
 agent.ld-linked + w22-virtio-console: 124 PT_LOAD pages
 (100+13+11) + 16 stack + DDENV = demand 141); pins + doc + row +
 sidecar + gitignore negations. ZERO kernel/src/shared/libveridian

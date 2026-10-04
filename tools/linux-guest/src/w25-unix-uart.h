@@ -9,7 +9,6 @@
  * x86_64 syscall numbers used here:
  *   sys_poll(fds, nfds, timeout_ms)                    nr 7
  *   sys_select(nfds, rfds, wfds, efds, tv)             nr 23
- *   sys_socket(domain, type, protocol)                 nr 41
  *   sys_sendmsg(fd, msg, flags)                        nr 46
  *   sys_recvmsg(fd, msg, flags)                        nr 47
  *   sys_socketpair(domain, type, protocol, sv)         nr 53
@@ -44,7 +43,6 @@
 
 #define W25_SYS_poll       7
 #define W25_SYS_select     23
-#define W25_SYS_socket     41
 #define W25_SYS_sendmsg    46
 #define W25_SYS_recvmsg    47
 #define W25_SYS_socketpair 53
@@ -62,6 +60,14 @@ struct w25_pollfd {
     int fd;
     short events;
     short revents;
+};
+
+/* sys_select's timeout is a timeval ({tv_sec, tv_usec}), not
+ * the timespec nanosleep uses -- the units differ for any
+ * nonzero timeout (nsec read as usec is a 10^3 trap). */
+struct w25_timeval {
+    long tv_sec;
+    long tv_usec;
 };
 
 struct w25_iovec {
@@ -102,17 +108,11 @@ static long w25_poll(struct w25_pollfd *fds, unsigned long nfds,
 
 static long w25_select(long nfds, unsigned long *rfds,
                        unsigned long *wfds, unsigned long *efds,
-                       struct w25_timespec *tv)
+                       struct w25_timeval *tv)
 {
     return w25_sc5(W25_SYS_select, (unsigned long)nfds,
                    (unsigned long)rfds, (unsigned long)wfds,
                    (unsigned long)efds, (unsigned long)tv);
-}
-
-static long w25_socket(int domain, int type, int protocol)
-{
-    return w25_sc3(W25_SYS_socket, (unsigned long)domain,
-                   (unsigned long)type, (unsigned long)protocol);
 }
 
 static long w25_socketpair(int domain, int type, int protocol,

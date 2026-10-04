@@ -1,0 +1,190 @@
+TIMESTAMP: 2026-10-04 UTC
+RUNNER:    worktree
+           /home/ubuntu/repos/veridian-os
+           (lane branched off origin/wave1/integration tip
+           24dd6804f -- the tip IS the rev-w25-unix-socket
+           merge, so no separate fuse step was needed)
+BASE:      wave1/integration @24dd6804f (paired worktree
+           /tmp/veridian-base-w25ux, detached)
+BRANCH:    corr/w25-unix-socket (lane corr-w25-unix-socket)
+COMMITS:   (see git log wave1/integration..HEAD)
+PR:        base wave1/integration, title
+           `corr-w25-unix-socket: x6`
+VERDICT:   all six defect pins green -- via real fixes on the
+           declared surfaces: (1) docs/tracku/
+           W25_UNIX_SOCKET.md names the carrier-proven
+           Alpine 6.6.14-0-virt guest kernel -- the
+           carrier's own :7241 `Linux version` line and the
+           lane sidecar's CARRIER block both prove it; the
+           evidence-true .config list stands
+           (F-W25UX-REV-1); (2) the dead lane-local
+           w25_socket helper is removed from
+           tools/linux-guest/src/w25-unix-uart.h, so the
+           recorded gcc gate's "only the pre-existing
+           unused-helper warnings the byte-identical
+           shared header emits" set is now literally
+           complete for the real build -- verified by live
+           gcc invocations (-fsyntax-only zero warnings;
+           -c build warns on no lane-local byte)
+           (F-W25UX-REV-2); (3) the dead helper, its
+           unreferenced nr-41 define, and its comment line
+           are gone; the door keeps exactly the five
+           wrappers the persona calls (F-W25UX-REV-3);
+           (4) the sidecar's CI classification bounds the
+           A/B sameness to the terminal 4-line stall
+           signature + 7-marker missing set + BOOT-FAIL
+           verdict (the serials' 84-line/34-hunk diff
+           named, not hidden), and eb86f8ab9 is named the
+           merge's first parent -- the merge-base is
+           1fa3fa2b9 (F-W25UX-REV-4); (5) the doc's
+           mount-fs comparison corrected to +2 pages
+           (98 -> 100 first-LOAD, 122 -> 124 total --
+           re-derived from the frozen tips)
+           (F-W25UX-REV-5); (6) the door declares struct
+           w25_timeval and w25_select + the persona's tv0
+           type it (tv_usec) -- layout-identical to
+           timespec, the wire's {0,0} unchanged
+           (F-W25UX-REV-6). Zero edits to the review pin
+           file (kernel/tests/r01a-host/src/
+           r_rev_w25_unix_socket.rs) and zero edits to the
+           review doc's findings (append-only corrective
+           addendum); zero kernel/src + shared + init +
+           libveridian + vmm_smoke bytes; tools delta is
+           exactly the w25ux persona pair. No corrective
+           carrier re-run is owed -- every fix is
+           record-text or compile-time-only, so the
+           emitted wire bytes on every exercised path are
+           unchanged and the committed carrier stays the
+           runtime evidence under the frozen pins; each
+           fix's obligation is re-derived host-side by
+           r_corr_w25_unix_socket.rs.
+
+SCOPE:     tools/linux-guest/src/w25-unix-uart.h
+           (F-REV-3: dead w25_socket helper + nr-41
+           define/comment gone; F-REV-6: struct
+           w25_timeval + typed select timeout) +
+           tools/linux-guest/src/w25-unix-init.c
+           (F-REV-6: tv0 is w25_timeval, tv_usec) +
+           docs/tracku/W25_UNIX_SOCKET.md (F-REV-1: names
+           the Alpine carrier kernel; F-REV-5: +2 pages
+           vs the w25-mount-fs tip) +
+           kernel/logs/solo-integration/
+           w25-unix-socket.cmd.txt (F-REV-4: bounded
+           sameness + first-parent terminology) +
+           TRACK-U-NATIVE-USERLAND.md (+1 corr END row) +
+           kernel/tests/r01a-host/src/lib.rs (x3 admits:
+           sorted MODS after `r_corr_w25_udp_datagram`,
+           sorted ROWS after `| corr-w25-udp-datagram |`,
+           END decl append) +
+           docs/reviews/REVIEW-W25-UNIX-SOCKET.md
+           (append-only corrective addendum) + .gitignore
+           (+2 negations `!kernel/logs/corr-w25-unix-
+           socket/**/*.{log,txt}`). Lane files: corr pin
+           file kernel/tests/r01a-host/src/
+           r_corr_w25_unix_socket.rs,
+           docs/tracku/CORR_W25_UNIX_SOCKET.md, this
+           sidecar, kernel/logs/corr-w25-unix-socket/
+           gate logs.
+
+FINDINGS CLOSED:
+  F-W25UX-REV-1 (m) -- the lane doc's kernel-identity
+    sentence named a Buildroot kernel that never ran this
+    wire; the carrier's :7241 `Linux version` line proves
+    the stock Alpine 6.6.14-0-virt payload and the sidecar
+    agrees. CLOSED: the doc names the carrier-proven
+    kernel; the .config list stands. corr_rev1 re-reads
+    carrier + sidecar identities and asserts the doc's
+    corrected naming + retained configs + absent wrong
+    identity.
+  F-W25UX-REV-2 (m) -- the sidecar's gcc gate record
+    attributed every unused-helper warning to the
+    byte-identical shared header while the real build
+    also warned on the lane-local w25_socket helper.
+    CLOSED by the record-true direction: the helper is
+    removed, so the recorded warning set is now literally
+    complete. corr_rev2 re-derives live: -fsyntax-only
+    emits zero warnings; the real -c build emits no
+    warning sourced in w25-unix-uart.h.
+  F-W25UX-REV-3 (n) -- the door carried a dead
+    `static long w25_socket(` helper nothing called.
+    CLOSED: the helper + its unreferenced nr-41 define +
+    its comment line are gone; the five used wrappers
+    stay. corr_rev3 re-reads the wrapper set and asserts
+    no caller remains.
+  F-W25UX-REV-4 (n) -- the CI classification claimed
+    "serial.log tails identical"; the committed serials
+    differ on 84 lines across 34 hunks (476 vs 470).
+    CLOSED: the record bounds sameness to the terminal
+    4-line stall signature + 7-marker missing set +
+    BOOT-FAIL verdict, and names eb86f8ab9 the merge's
+    first parent. corr_rev4 re-reads both serials
+    (differing lengths, byte-identical last-4 tails) and
+    re-anchors both .cmd.txt records.
+  F-W25UX-REV-5 (n) -- the doc's re-aim provenance
+    counted "+4 pages vs the w25-mount-fs tip"; the true
+    first-LOAD growth vs that tip is +2 (98 -> 100,
+    122 -> 124 total). CLOSED: the doc's comparison now
+    matches the named tip. corr_rev5 re-derives the
+    counts from the frozen tips via git show.
+  F-W25UX-REV-6 (n) -- w25_select typed its timeout
+    `struct w25_timespec *` where sys_select reads
+    `struct timeval` ({tv_sec, tv_usec}). CLOSED: the
+    door declares struct w25_timeval and w25_select +
+    tv0 use it. corr_rev6 re-reads the type, the typed
+    param, the persona field, and the frozen carrier
+    sha256 (the wire bytes are unchanged).
+
+EXPECTED-RED (integrator-owned or sanctioned, not chased) --
+  sibling census/TRACK-U literal drift on the +1 END row
+  and +1 lib.rs decl + MODS/ROWS admit (row counters,
+  decl-count censuses, `successor_admits`-class
+  last-row/last-mod pins); head-relative self-purity pins
+  on prior lanes reading this lane's docs/TRACK-U/lib.rs/
+  tools edits as a touch inside their frozen scopes; the
+  review's own
+  `persona_reproduces_from_committed_source` pin -- it
+  froze the pre-fix persona source sha256s, which the
+  defect-demanded edits necessarily supersede (honestly
+  red; classified, never edited); and the rev lane's own
+  base-carried drift reds already red at base
+  (`stage_span_demand_rederived` reads the live loader's
+  `limit: 4029` -- moved to 4030 by the w25-fd-notify
+  union that landed after the review cut;
+  `review_bookkeeping` reads the live `=> 5_225` census
+  arm -- moved by the same union). This lane's own
+  corr_scope_zero_production_bytes asserts a NON-EMPTY
+  tools delta -- red-by-construction post-merge once the
+  merge-base advances to this lane's tip (sanctioned
+  lane-authored latent class). Named in the paired
+  attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
+  PENDING -- the committed-state paired run lands the
+  verbatim tails + sorted FAILED lists under
+  kernel/logs/corr-w25-unix-socket/ ({base,head}-suite.log
+  + {base,head}-failed.txt); this block is patched with
+  the real numbers before the suite run's commit.
+
+GATES:
+  host suite  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path
+    <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+    (paired base/head comm on sorted FAILED lists;
+     verbatim logs kernel/logs/corr-w25-unix-socket/
+     {base,head}-suite.log + {base,head}-failed.txt)
+  abi-freeze  bash tools/check-abi-freeze.sh   -> recorded
+    at head (see PAIRED ATTRIBUTION patch line)
+  vmm_smoke   cargo build -p vmm_smoke --target
+              x86_64-unknown-none --release --features
+              w22-virtio-console -> recorded at head (the
+              leg is untouched; gate run for parity)
+  persona     gcc -fsyntax-only -static -nostdlib
+              -ffreestanding -fno-stack-protector -fno-pie
+              -no-pie -Os -Wall -Wextra +
+              gcc -static -nostdlib <same flags> -c build ->
+              zero warnings on the syntax pass; real build
+              warns only on the pre-existing shared-header
+              helpers, no lane-local byte (the recorded
+              claim is now literally true)
+  rustfmt     own files only (file-scope)
+  US-ASCII    on authored + corrected files

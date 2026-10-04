@@ -118,7 +118,7 @@ void w25_main(void)
     char wbuf[16];
     char rbuf[16];
     unsigned long rset[2];
-    struct w25_timespec tv0;
+    struct w25_timeval tv0;
     struct w25_pollfd pfd;
     long rc, rn;
     int a, b, f, g;
@@ -168,7 +168,7 @@ void w25_main(void)
     wbuf[4] = 'X'; wbuf[5] = '-'; wbuf[6] = 'A'; wbuf[7] = '2';
     wbuf[8] = 'B';
     tv0.tv_sec = 0;
-    tv0.tv_nsec = 0;
+    tv0.tv_usec = 0;
     rset[0] = 0;
     rset[1] = 0;
     rset[b / 64] |= 1UL << (b % 64);
