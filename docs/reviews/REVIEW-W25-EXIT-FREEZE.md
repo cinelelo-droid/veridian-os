@@ -204,3 +204,26 @@ sentinel_silence`, `defect_n_w25ef_rev3_reproduce_wording`,
 `defect_n_w25ef_rev6_w24_tail_numbering` -- six expected-red
 pins, each re-anchoring the evidence verbatim before asserting
 the corrected surface.
+
+## Corrective addendum (corr-w25-exit-freeze)
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W25EF-REV-1 | CLOSED | doc (:127-140 + :229-238), impl sidecar (MECHANISM), and the TRACK-U impl row now name the merged bail branch's `TimerImpl::set_oneshot(10)` re-arm (scheduler.rs:2315-2336) and scope the frozen clock to a SUSTAINED contention streak (every 10us retry still contending), not one contended tick |
+| F-W25EF-REV-2 | CLOSED | lane doc names the :24495 silence bound (last `IPC_TIMEOUT_LAPSED`, sched `now=8.984s`), the byte-interleaved single `w25 alive` (:12635), the dual-read of zero-stall past :24495, and the blocking `CORE_QUEUES[cpu].lock()` stranding in `yield_now` (:2588) / `arm_ipc_timeout` (:2806) bounding the guarantee to the deadline-lapse class; impl sidecar + TRACK-U row carry the same scope |
+| F-W25EF-REV-3 | CLOSED | "This lane reproduces it on the verbatim release carrier" -> "instruments the verbatim release carrier" with the nondeterministic scope inline (the only live-caught freeze was the monitor-equipped lane-local mislink run) |
+| F-W25EF-REV-4 | CLOSED | prefix census corrected to 218,429 `VM-exit reason` lines (last `w25 enter` marker reads 218,368) on doc (:277) + sidecar (:74) |
+| F-W25EF-REV-5 | CLOSED | 42 `IPC_TIMEOUT_FIRED` verbatim on doc (:121, :229, :290) + sidecar (:37); the prefix window corrected to :12751-:24619 |
+| F-W25EF-REV-6 | CLOSED | the frozen w24 tail renumbered to the real triple :607131 VM-exit -> :607132 `VM-entry returned` -> :607133 `CPUID VMX` (EOF) |
+
+Defect pins: `defect_M_w25ef_rev1_tick_bail_rearms`,
+`defect_m_w25ef_rev2_sentinel_silence`,
+`defect_n_w25ef_rev3_reproduce_wording`,
+`defect_n_w25ef_rev4_prefix_exit_census`,
+`defect_n_w25ef_rev5_fire_count`,
+`defect_n_w25ef_rev6_w24_tail_numbering` -- all six assert the
+FIXED states above and flip green on `corr/w25-exit-freeze` with
+zero edits to the review pin file or to this doc's findings.
+Close evidence: `docs/tracku/CORR_W25_EXIT_FREEZE.md`; gate
+logs `kernel/logs/corr-w25-exit-freeze/`; sidecar
+`kernel/logs/solo-integration/corr-w25-exit-freeze.cmd.txt`.

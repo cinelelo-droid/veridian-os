@@ -4,8 +4,10 @@ Lane verdict: **FIXED** (honest scope: the named defect and the
 gen-2 freeze site both closed; the residual's specific entrant stays
 PARTIAL -- see Verdict) -- the w24-post-exec-io residual named a
 gen-2 exit-free freeze (ZERO VM exits at ~100% host CPU for 30+ min,
-log frozen after `w21 d | serial_8250`). This lane reproduces it on
-the verbatim release carrier, pins the wedged site with in-domain
+log frozen after `w21 d | serial_8250`). This lane instruments the
+verbatim release carrier (the residual is nondeterministic -- the
+only live-caught freeze was the monitor-equipped run on a lane-local
+mislink trigger), pins the wedged site with in-domain
 instrumentation, and binds the mechanism in the declared test domain
 (`vmm_smoke`; `kernel/src` stays [DECISAO]-grade STOP: zero bytes).
 
@@ -25,9 +27,9 @@ at line 607133 and never wrote again for 30+ minutes while the host
 process held ~100% CPU. The tail's byte-exact order:
 
 ```
-607133: [HYP] VM-exit reason=0x1e qual=0x3f80000 rip=0x401667 -> stop
-607134: [HYP] VM-entry returned status=0x0
-607135: [HYP] CPUID VMX: supported, revision=0x11e57ed0, ... (freeze)
+607131: [HYP] VM-exit reason=0x1e qual=0x3f80000 rip=0x401667 -> stop
+607132: [HYP] VM-entry returned status=0x0
+607133: [HYP] CPUID VMX: supported, revision=0x11e57ed0, ... (freeze)
 ```
 
 Every serviced iteration's kernel-side print order is `VM-exit
@@ -118,7 +120,7 @@ byte costs ~2 exits; the dump emits tens of KB (the `0x40165a`/`
 
 On BOTH the w24 carrier and this lane's instrumented run, the
 watchdog's `IPC_TIMEOUT_FIRED` trace stops at ~:24610-:24619 -- the
-same line window -- right where the exit storm ramps. 43 fires in
+same line window -- right where the exit storm ramps. 42 fires in
 <4 s, then never again, while the exit stream runs for another 30+
 minutes. The watchdog's nap is a `SYS_RECV` + R15-deadline arm on its
 own endpoint -- a permanently non-lapsing deadline strands the strand
@@ -127,11 +129,17 @@ in `BlockedOnReceive` forever.
 The deadline source is `local_ticks`, advanced per-CPU inside
 `timer_tick`. `timer_tick`'s first move is
 `CORE_QUEUES[cpu].try_lock()`; on contention it bails **before**
-advancing `local_ticks` and **before** `schedule_next_timer` re-arms
-the LAPIC oneshot (sched/scheduler.rs). One contended tick therefore
-does double damage: the published scheduler clock stops advancing
-*and* the next tick is never armed -- the sched clock and the timer
-IRQ die together. With the LAPIC dead, every R15-deadline recv is a
+advancing `local_ticks` and **before** the deadline-driven
+`schedule_next_timer` runs, but the merged bail branch re-arms the
+LAPIC oneshot itself via `TimerImpl::set_oneshot(10)`
+(sched/scheduler.rs:2315-2336, under "otherwise the scheduler on
+this core will permanently halt!"). A single contended tick
+therefore skips the clock advance only; the tick chain stays alive
+on a 10 us retry. What kills the sched clock is a SUSTAINED
+contention streak -- every retry still contending, e.g.
+`CORE_QUEUES` held long-term by a wedged in-flight syscall (the
+10 us IRQ-bail storm is itself the ~100% host CPU + zero-exits
+signature). With the sched clock dead, every R15-deadline recv is a
 permanent block: the watchdog -- the only in-guest strand that could
 still observe a `vcpu_run` wedge -- is gone.
 
@@ -226,11 +234,14 @@ can never resolve + yield-members storming the switch/LAPIC path.
 
 ## What the dead-deadline machinery has to do with it
 
-The watchdog's proven death (43 `IPC_TIMEOUT_FIRED` then silence
+The watchdog's proven death (42 `IPC_TIMEOUT_FIRED` then silence
 while exits ran 30+ min) is the deadline machinery's own failure
 mode made visible: `timer_tick`'s `CORE_QUEUES[cpu].try_lock()`
-bail skips BOTH `local_ticks` and the LAPIC oneshot re-arm -- one
-contended tick and the per-CPU time source is dead. A strand that
+bail skips BOTH `local_ticks` and the deadline-driven
+`schedule_next_timer`, but the bail branch re-arms via
+`TimerImpl::set_oneshot(10)` -- only a SUSTAINED contention streak
+(every 10 us retry still contending) starves the per-CPU time
+source dead. A strand that
 blocks on a deadline after that can never lapse; a strand that
 yields keeps yielding. Whether the w24 in-syscall wedge rides this
 exact cascade or an adjacent scheduler state-loss, the observable
@@ -249,8 +260,12 @@ itself on the kernel's deadline machinery:
 - **yield-loop nap replaces the deadline-recv nap** -- the 64 ms
   sleep is now a `yield_now()` loop re-checking the fused clock
   (`W25_YIELD_NAP_CAP = 1<<22` yields bound each nap). A yield can
-  never strand: the strand stays schedulable no matter what the
-  deadline machinery does.
+  never strand *on the deadline machinery*: the strand stays
+  schedulable no matter what `local_ticks` does. Bound honestly:
+  `yield_now` itself takes the blocking `CORE_QUEUES[cpu].lock()`
+  (scheduler.rs:2588), so a queue-held wedge strands the sentinel
+  identically, and under dead ticks a yielded watchdog is never
+  re-picked -- the guarantee removed is the deadline-lapse class.
 - **non-blocking courtesy recv** -- `w15_timed_recv(.., 1)` (an
   already-lapsed deadline = pure non-blocking consume) keeps the
   doorbell semantics without a blocking syscall.
@@ -260,7 +275,9 @@ itself on the kernel's deadline machinery:
 
 This closes the proven in-domain defect: the only strand charged
 with observing a `vcpu_run` wedge can no longer be starved by the
-timer machinery it watches. It is honest PARTIAL against the freeze
+deadline machinery it watches (a dead `local_ticks` can no longer
+silence the fused-clock verdict) -- while still stranding on a
+queue-held `CORE_QUEUES` wedge like any other blocking-lock taker. It is honest PARTIAL against the freeze
 itself pending the monitor run's mechanism verdict -- if the wedge
 is the L0/in-kernel class, no vmm_smoke lever can prevent it; the
 fixed watchdog *does* change the freeze's observability signature:
@@ -273,7 +290,8 @@ Two verbatim carriers, same QEMU flags, `-smp 1 -m 768M`, nested-VMX
 KVM-Intel backend (sidecar `.cmd.txt` next to each log):
 
 - `kernel/logs/w25-exit-freeze/carrier-release.prefix.host-smp1-m768.log`
-  -- instrumented pre-fix carrier: 1,202,637 lines, ~200,030 VM exits,
+  -- instrumented pre-fix carrier: 1,202,637 lines, 218,429 `VM-exit
+  reason` lines (the last `w25 enter` marker reads 218,368),
   clean `exiting; teardown`. The residual is nondeterministic; the
   instrumented pass is the verbatim instrument floor.
 - `kernel/logs/w25-exit-freeze/carrier-release.postfix.host-smp1-m768.log`
@@ -283,19 +301,30 @@ KVM-Intel backend (sidecar `.cmd.txt` next to each log):
   (:607,133) is passed at :607728 with `w21 conprobe done` at :637083
   -- the declared post-fix marker: the run that froze now progresses
   past the freeze site. 854 `w25 enter` markers, one `w25 alive`
-  (:12635, early boot), ZERO `w25 stall` -- the bound stayed silent
-  because nothing wedged.
+  (:12635, early boot -- byte-interleaved, its exits value never
+  lands), ZERO `w25 stall`. Honest scope on that silence: every
+  watchdog-side line in the postfix log ends at :24495 (the last
+  `IPC_TIMEOUT_LAPSED`, sched `now=8.984s`) while ~1.18M more lines
+  stream, so zero-stall past :24495 is dual-read -- a healthy silent
+  bound and an absent sentinel are byte-identical here -- and the
+  sentinel's survival past the early window is unproven on this
+  carrier.
 
 Watchdog-health contrast, verbatim: pre-fix runs show
-`IPC_TIMEOUT_FIRED idx=8` 42-43x then permanent silence (the starving
+`IPC_TIMEOUT_FIRED idx=8` 42x then permanent silence (the starving
 deadline machinery of the first section). The postfix log shows
 `IPC_TIMEOUT_LAPSED idx=8 deadline=1 door=SYS_RECV ep=237` at ~60 ms
 cadence -- the courtesy poll lapping correctly -- and never a FIRE.
 Whether the postfix poll shape also avoids the contended-bail window
-or just never hit it this run is nondeterministic; what is guaranteed
-is the verdict: the fused clock's `w25 stall` detection does not
-depend on the sched clock at all, so the detector cannot die with its
-patient again.
+or just never hit it this run is nondeterministic. What the fix
+removes is the deadline-lapse death class: the fused clock's `w25
+stall` verdict does not depend on the sched clock, so a dead
+`local_ticks` can no longer silence it. What it does not remove:
+the watchdog's yield and courtesy-recv paths still take the
+blocking `CORE_QUEUES[cpu].lock()` (`yield_now` scheduler.rs:2588,
+`arm_ipc_timeout` :2806), so under a queue-held wedge the sentinel
+strands identically -- the guarantee is bounded to the class it
+removes, and survival past :24495 is unproven on this carrier.
 
 A monitor-equipped re-run of the pre-fix carrier
 (`freeze-diag2.txt`) completed clean; its >90 s stall snapshot fired

@@ -11736,6 +11736,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w24_third_reset_bound", /* Re-aim (corr-w24-third-reset-bound): corr pin mod admitted sorted */
         "r_corr_w24_virtio_rng", /* Re-aim (corr-w24-virtio-rng): corr pin mod admitted sorted */
         "r_corr_w25_blk_write_path", /* Re-aim (corr-w25-blk-write-path): corr pin mod admitted sorted */
+        "r_corr_w25_exit_freeze", /* Re-aim (corr-w25-exit-freeze): corr pin mod admitted sorted */
         "r_corr_w25_rtc_wallclock", /* Re-aim (corr-w25-rtc-wallclock): corr pin mod admitted sorted */
         "r_d3_audit1",
         "r_d3_corr",
@@ -12751,6 +12752,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w24-third-reset-bound |", /* Re-aim (corr-w24-third-reset-bound): corr ledger row admitted sorted */
         "| corr-w24-virtio-rng |", /* Re-aim (corr-w24-virtio-rng): corr ledger row admitted sorted */
         "| corr-w25-blk-write-path |", /* Re-aim (corr-w25-blk-write-path): corr ledger row admitted sorted */
+        "| corr-w25-exit-freeze |", /* Re-aim (corr-w25-exit-freeze): corr ledger row admitted sorted */
         "| corr-w25-rtc-wallclock |", /* Re-aim (corr-w25-rtc-wallclock): corr ledger row admitted sorted */
         "| deep-interrupt-audit |", /* Re-aim (deep-interrupt-audit): audit row admitted sorted */
         "| door-3 |",    /* Re-aim (door-3): this lane's ledger row admitted sorted */
@@ -21855,3 +21857,35 @@ pub mod r_rev_w25_exit_freeze;
 // successor_admits hatch. /* Re-aim (rev-w25-vcpu-inject):
 // this lane's END decl */
 pub mod r_rev_w25_vcpu_inject;
+
+// Lane corr-w25-exit-freeze: the corrective lane closing the
+// six findings of rev-w25-exit-freeze (REVISE 0c/1M/1m/4n).
+// F-W25EF-REV-1 (M): doc/sidecar/TRACK-U now name the merged
+// bail branch's `TimerImpl::set_oneshot(10)` re-arm
+// (scheduler.rs:2315-2336) and scope the frozen clock to a
+// SUSTAINED contention streak, not one contended tick.
+// F-W25EF-REV-2 (m): the postfix carrier's :24495
+// watchdog-silence bound is named -- the last
+// `IPC_TIMEOUT_LAPSED` ends there, the single `w25 alive`
+// (:12635) is byte-interleaved and never lands exits, zero
+// `w25 stall` past :24495 is dual-read, and the sentinel still
+// strands on the blocking `CORE_QUEUES[cpu].lock()` in
+// `yield_now`/`arm_ipc_timeout` (guarantee bounded to the
+// deadline-lapse class removed). F-W25EF-REV-3 (n):
+// "reproduces it" -> "instruments the verbatim release
+// carrier" (the carrier completed clean). F-W25EF-REV-4 (n):
+// prefix census corrected to 218,429 `VM-exit reason` lines
+// (last `w25 enter` 218,368). F-W25EF-REV-5 (n): 42
+// `IPC_TIMEOUT_FIRED` verbatim on both pre-fix carriers.
+// F-W25EF-REV-6 (n): the frozen w24 tail is :607131-:607133
+// (VM-exit -> entry-returned -> CPUID at EOF), not
+// :607133-:607135. Zero kernel/src/shared/init/libveridian/
+// vmm_smoke/tools bytes; zero review pin/doc-findings edits
+// (append-only corrective addendum). Corr doc
+// docs/tracku/CORR_W25_EXIT_FREEZE.md; sidecar
+// kernel/logs/solo-integration/corr-w25-exit-freeze.cmd.txt;
+// gate logs kernel/logs/corr-w25-exit-freeze/.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w25-exit-freeze):
+// this lane's END decl */
+pub mod r_corr_w25_exit_freeze;
