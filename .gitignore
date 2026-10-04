@@ -754,3 +754,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # base/head gate logs + sorted FAILED lists are evidence).
 !kernel/logs/corr-w25-rtc-wallclock/**/*.log
 !kernel/logs/corr-w25-rtc-wallclock/**/*.txt
+# rev-w25-tcp-bulk lane evidence dir (the hostile review's
+# re-derived needle slices + source audit + suite-diff; the
+# three defect pins stay expected-red until corr).
+!kernel/logs/rev-w25-tcp-bulk/**/*.log
+!kernel/logs/rev-w25-tcp-bulk/**/*.txt

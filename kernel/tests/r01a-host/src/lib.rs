@@ -12097,6 +12097,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_blk_write_path", /* Re-aim (rev-w25-blk-write-path): review pin mod admitted sorted */
         "r_rev_w25_rtc_wallclock", /* Re-aim (rev-w25-rtc-wallclock): review pin mod admitted sorted */
         "r_rev_w25_process_lifecycle", /* Re-aim (rev-w25-process-lifecycle): review pin mod admitted sorted */
+        "r_rev_w25_tcp_bulk", /* Re-aim (rev-w25-tcp-bulk): review pin mod admitted sorted */
 
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
         "r_s1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -13250,6 +13251,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-rtc-wallclock |", /* Re-aim (w25-rtc-wallclock): this lane's ledger row admitted sorted */
         "| w25-rtc-wallclock-rev |", /* Re-aim (rev-w25-rtc-wallclock): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-tcp-bulk |", /* Re-aim (w25-tcp-bulk): this lane's ledger row admitted sorted */
+        "| w25-tcp-bulk-rev |", /* Re-aim (rev-w25-tcp-bulk): review ledger row admitted sorted (pair-adjacent to the impl row) */
 
         "| w3-sharedframe-2mib |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         /* Re-aim (w3-sharedframe-2mib): lane ledger row admitted sorted */
@@ -21660,3 +21662,26 @@ pub mod r_corr_w25_rtc_wallclock;
 // successor_admits hatch. /* Re-aim (w25-tcp-bulk):
 // this lane's END decl */
 pub mod r_w25_tcp_bulk;
+
+// LANE rev-w25-tcp-bulk -- the hostile independent review of
+// w25-tcp-bulk (merged at f33dcba50 onto wave1/integration).
+// Verdict SOUND -- 0c/0M/0m/3n: every claim re-derives from the
+// committed carrier verbatim (52 seq-chained body segments
+// re-parsed, the FNV-1a-64 fold recomputed independently ==
+// wire bsum == guest sum, the guest stack's own SNMP counters
+// clean, all three :80 sessions closed, stage_span 117/134/4022
+// re-measured on a live fused-ELF rebuild). Three n-class
+// findings, none touching a mechanism -- defect pins assert the
+// FIXED states and stay expected-red until corr: F-W25TB-REV-1
+// (n) the impl pin's Scope prologue records the superseded
+// 113/130/4018 stage_span re-aim; F-W25TB-REV-2 (n) the lane
+// doc's "ACKs pace the stream" bullet contradicts its own
+// not-ack-gated residual; F-W25TB-REV-3 (n) the impl sidecar's
+// "17 of the run's 25 hak counts" asserts a bak-inside-hak
+// containment the committed log cannot establish. Review doc
+// docs/reviews/REVIEW-W25-TCP-BULK.md; sidecar
+// kernel/logs/solo-integration/rev-w25-tcp-bulk.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w25-tcp-bulk):
+// this lane's END decl */
+pub mod r_rev_w25_tcp_bulk;
