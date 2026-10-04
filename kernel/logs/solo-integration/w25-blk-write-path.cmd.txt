@@ -2,7 +2,7 @@ TIMESTAMP: 2026-10-04 (UTC)
 RUNNER: Devin session https://app.devin.ai/sessions/14aa0905cdc240069cc50681e091f36b
 BASE: origin/wave1/integration tip 3553b3468
 BRANCH: feat/w25-blk-write-path
-LANE: w25-blk-write-path -- the guest's own virtio-blk WRITE datapath proven e2e for the first time
+LANE: w25-blk-write-path -- the guest's FIRST virtio-blk WRITE into the image-backed store, proven e2e (the w21-blk-write lane already proved the guest's own REQ_OUT write datapath e2e: pwrite `W21BLKWR` -> `w11 svc type=1` -> fsync REQ_FLUSH -> read-back `match=1`)
 
 VERDICT: FIXED -- the goal evidence is in the committed log.
 
@@ -30,8 +30,8 @@ GOAL EVIDENCE (verbatim, kernel/logs/w25-blk-write-path/carrier-release.host-smp
   fsync's REQ_FLUSH; `rd sec=60` re-reads through a SHIFTED
   window (sectors 60..75, embedded 4 KiB at offset 2048) so a
   same-offset echo cannot pass; `match=1` is the guest's own
-  memcmp; `wb` dumps carry `5732355752495454` head = `W25WRIT`
-  byte-for-byte in the W11 frame at sector 0x40. Terminal bound:
+  memcmp; `wb` dumps carry `5732355752495447` head = `W25WRIT`
+  + fill byte 0x47 in the W11 frame at sector 0x40. Terminal bound:
   `w15 post-userspace bound: 8192 kernel exits` :132015 ->
   teardown :132159.
 
@@ -69,13 +69,14 @@ CENSUS (honest, run totals -- single boot, no reset):
     w19sb done: resets=0 stage=none exits=22115 scrubs=0
                                                      (:132150)
     w16intx done: vec30=0 noirq=2 (the two w23 named residual
-        keeps)                                     (:132136)
+        keeps)                                     (:132138)
 
   `pat=8` is the headline: all 8 window sectors inside the live
   W11 backing re-derive byte-for-byte to the lane's fill -- the
   write landed, never a fabricated completion. `wsec=8`+`wb=8`
   agree on the wire and on the disk. `out=1`: one REQ_OUT chain
-  served the whole 4 KiB pwrite (4 descs: hdr+data+data+status).
+  served the whole 4 KiB pwrite (4 descs: shell+hdr+data+status
+  -- the indirect shell + header + ONE 4 KiB data desc + status).
 
 SCOPE: evidence + pins + docs + bookkeeping + the leg-side w25
   census block (vmm_smoke = declared test domain) + the

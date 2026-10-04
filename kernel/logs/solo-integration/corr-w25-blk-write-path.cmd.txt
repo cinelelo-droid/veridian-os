@@ -1,0 +1,139 @@
+TIMESTAMP: 2026-10-04 UTC
+RUNNER:    worktree
+           /home/ubuntu/repos/veridian-os-corr-w25-blk-write-path
+           (lane branched off origin/wave1/integration tip
+           46efd095a carrying the rev-w25-blk-write-path merge)
+BASE:      wave1/integration @46efd095a (paired worktree
+           /tmp/veridian-base-w25bwp, detached)
+BRANCH:    corr/w25-blk-write-path (lane corr-w25-blk-write-path)
+COMMITS:   (see git log wave1/integration..HEAD)
+PR:        base wave1/integration, title
+           `corr-w25-blk-write-path: x2`
+VERDICT:   all five defect pins green -- via real record
+           corrections on the impl lane's own surfaces: (1)
+           the first-time/never-pushed/model-side-only
+           novelty premise falsified by the merged
+           w21-blk-write record (guest O_RDWR|O_DIRECT pwrite
+           `W21BLKWR` sectors 16..23 -> `w11 svc type=1
+           sector=0x10` -> fsync REQ_FLUSH -> `match=1`) --
+           all five carrying surfaces (lane doc, impl pin
+           docstring, TRACK-U impl row, lib.rs END-decl
+           comment, impl sidecar LANE line) now name the w21
+           proof and claim only the true novelty (FIRST
+           write into the image-backed store + host-side
+           writeback proof `wb`/`pat`) (F-W25BWP-REV-1); (2)
+           the impl sidecar's wb-head quote corrected to the
+           committed `5732355752495447` (`W25WRIT` + fill
+           byte 0x47 at i=7) (F-W25BWP-REV-2); (3) the write
+           chain enumeration now names the counted indirect
+           shell (`shell+hdr+data+status`)
+           (F-W25BWP-REV-3); (4) the TRACK-U impl row records
+           the compiled 8 tests (F-W25BWP-REV-4); (5) the
+           sidecar's `w16intx done` cite corrected to
+           `:132138` (F-W25BWP-REV-5). Zero edits to the
+           review pin file (kernel/tests/r01a-host/src/
+           r_rev_w25_blk_write_path.rs) and zero edits to the
+           review doc's findings (append-only corrective
+           addendum); zero kernel/src + shared + init +
+           libveridian + tools + vmm_smoke bytes. No
+           corrective carrier re-run is owed: the evidence
+           these findings miscited is already on the
+           committed carriers (kernel/logs/w25-blk-write-path/
+           carrier-release.host-smp1-m768.log and the w21
+           refutation kernel/logs/w21-blk-write/
+           carrier-release.host-smp1-m768.log -- the review
+           re-derived both), so those carriers stay the
+           runtime evidence under the frozen pins, and each
+           fix's obligation is re-derived host-side live by
+           the corr pins (w21 record re-parsed off doc +
+           carrier, carrier bytes/descs/cites re-asserted,
+           the shell-strip rule re-read off blk.rs, the
+           corrected surfaces re-read).
+
+SCOPE:     docs/tracku/W25_BLK_WRITE_PATH.md (F-1: header
+           premise corrected) + kernel/tests/r01a-host/src/
+           r_w25_blk_write_path.rs (F-1: docstring corrected)
+           + TRACK-U-NATIVE-USERLAND.md (F-1: impl-row
+           premise corrected; F-4: "7 tests" -> "8 tests";
+           +1 corr END row) + kernel/tests/r01a-host/src/
+           lib.rs (F-1: w25 END-decl comment corrected; x3
+           admits: sorted MODS after `r_corr_w24_virtio_rng`,
+           sorted ROWS after `| corr-w24-virtio-rng |`, END
+           decl append) + kernel/logs/solo-integration/
+           w25-blk-write-path.cmd.txt (F-1: LANE line; F-2:
+           wb head; F-3: descs anatomy; F-5: w16intx cite)
+           + docs/reviews/REVIEW-W25-BLK-WRITE-PATH.md
+           (append-only corrective addendum) + .gitignore
+           (+2 negations `!kernel/logs/corr-w25-blk-write-path/
+           **/*.{log,txt}`). Lane files: corr pin file
+           kernel/tests/r01a-host/src/r_corr_w25_blk_write_path.rs,
+           docs/tracku/CORR_W25_BLK_WRITE_PATH.md, this
+           sidecar, kernel/logs/corr-w25-blk-write-path/
+           gate logs.
+
+FINDINGS CLOSED:
+  F-W25BWP-REV-1 (m) -- the novelty premise ("proven e2e for
+    the first time" / "the guest itself never pushed a byte
+    through its block layer" / "model-side writes only") is
+    falsified by the merged w21-blk-write record (guest
+    pwrite `W21BLKWR` -> `w11 svc type=1` -> fsync REQ_FLUSH
+    -> `match=1` e2e). All five carrying surfaces now name
+    the w21 proof and claim only the true novelty -- the
+    FIRST write into the image-backed store with host-side
+    writeback proof. corr_rev1 re-parses the w21 doc +
+    carrier and re-reads all five surfaces atom-free AND
+    naming w21.
+  F-W25BWP-REV-2 (n) -- the sidecar quoted the wb dump head
+    as `5732355752495454` "byte-for-byte"; the committed dump
+    at :132118 is `5732355752495447` (`W25WRIT` + fill byte
+    `0x40+(7&0x3f)` = 0x47). The sidecar now carries the
+    committed bytes. corr_rev2 reproduces the head arithmetic
+    live and re-reads the carrier dump + the sidecar.
+  F-W25BWP-REV-3 (n) -- the sidecar enumerated the write
+    chain "(4 descs: hdr+data+data+status)"; the carrier's
+    flush `descs=3` proves `c.descs` counts the indirect
+    shell -- the write is shell + hdr + ONE 4 KiB data desc +
+    status. The sidecar now names the shell. corr_rev3
+    re-reads the flush/write descs + `facc` off the carrier
+    and the shell-strip rule off blk.rs, then the sidecar.
+  F-W25BWP-REV-4 (n) -- TRACK-U recorded "7 tests"; the impl
+    pin compiles 8 `#[test]` fns. The row now records 8.
+    corr_rev4 recounts the pin live and re-reads the row.
+  F-W25BWP-REV-5 (n) -- the sidecar cited `w16intx done` at
+    (:132136); that line is `w16 done: pf_exits=42` and
+    `w16intx done` sits at :132138. The cite is corrected.
+    corr_rev5 re-reads carrier :132136/:132138 then the
+    sidecar.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  Sibling census/TRACK-U literal drift on the +1 END row and
+  +1 lib.rs decl + MODS/ROWS admit (row counters, decl-count
+  censuses, `successor_admits`-class last-row/last-mod pins,
+  including r_ext_smp_ipi's at-END admissions and
+  r_w24_http_complete-class hard last-decl asserts);
+  head-relative self-purity pins on prior lanes reading this
+  lane's docs/tracku/TRACK-U/lib.rs/kernel-tests edits as a
+  touch inside their frozen scopes. Named in the paired
+  attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm; TBD until the
+  committed-state paired run lands -- the `bookkeeping`-class
+  asserts require committed lane bytes):
+  base  /tmp/veridian-base-w25bwp @46efd095a detached: TBD
+  head  this worktree (post-commit): TBD
+  base-only (healed, base-red -> head-green): TBD -- the
+    five defect pins.
+  head-only (new red): TBD -- the EXPECTED-RED class above,
+    integrator-owned.
+
+GATES:
+  host suite  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path
+    <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+    (paired base/head comm on sorted FAILED lists;
+     verbatim logs kernel/logs/corr-w25-blk-write-path/
+     {base,head}-suite.log + {base,head}-failed.txt)
+  abi-freeze  bash tools/check-abi-freeze.sh   -> PASS
+  vmm_smoke   not owed -- vmm_smoke/src/linux_leg.rs untouched
+  rustfmt     own files only (file-scope, nightly-2026-09-02)
+  US-ASCII    on authored + corrected files
