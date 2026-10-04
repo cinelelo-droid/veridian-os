@@ -655,8 +655,10 @@ mod tests {
         // Re-aim (integrator): 5_135 -> 5_173 -- signal-delivery/
         // fork-exec/udp-datagram unions kept growing the loader
         // (stage_span band now 3888..4025); literal re-aimed to live.
+        // Re-aim (integrator): 5_173 -> 5_183 -- the w25-mount-fs
+        // union re-aim block (+10, band now 3888..4027).
         assert_eq!(
-            live, 5_173,
+            live, 5_183,
             "live loader recount drifted from the audited union truth"
         );
     }

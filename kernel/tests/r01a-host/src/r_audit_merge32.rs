@@ -616,15 +616,18 @@ mod tests {
         // w25-udp-datagram union re-aim (both lanes measured demand
         // 137); stale-side needle re-aimed 4021 -> 4024 (the now-
         // superseded band).
+        // Re-aim (integrator): 4025 -> 4027 with the w25-mount-fs
+        // union re-aim (union ELF demand 139); stale-side needle
+        // re-aimed 4024 -> 4025.
         assert_eq!(
-            loader.matches("limit: 4025").count(),
+            loader.matches("limit: 4027").count(),
             1,
-            "m-AM32-1: stage_span limit: 4025 census != 1 \
+            "m-AM32-1: stage_span limit: 4027 census != 1 \
              (the heal keeps exactly one surviving limit row)"
         );
         assert!(
-            !loader.contains("limit: 4024"),
-            "m-AM32-1: stale base-side limit: 4024 row present"
+            !loader.contains("limit: 4025"),
+            "m-AM32-1: stale base-side limit: 4025 row present"
         );
     }
 
