@@ -149,3 +149,39 @@ GATES:
   rustfmt +nightly-2026-09-02 --edition 2021 on
     r_corr_w24_cpuhp_online.rs
   US-ASCII on authored + corrected files
+
+FUSION e67a271d5 (post-push integration advance):
+  wave1/integration advanced f6e609bcf -> 1459e025a mid-lane
+  (w24-third-reset-bound + w24-init-progress merged). Conflicts
+  were END-adjacency only -- TRACK-U row append + lib.rs decl
+  append -- resolved union, integration order first, own entries
+  at END.
+  linux_leg.rs auto-merge was textually clean but inherited a
+  tip-level compile break: the w24 (third-reset-bound) `w24 park`
+  dump reads `uart_rx` + `w*_script_off` locals directly while
+  `park` already holds `&mut` to each (7x E0502/E0503 at detached
+  tip 1459e025a, both feature variants). Resolved by reborrowing
+  through `park` -- `park.uart_rx.w24_park_state()` and
+  `*park.w*_script_off` -- identical printed values, zero pinned
+  needles touched (r_w24_init_progress binds only `park.uart_rx.*`).
+  Fused tree: cargo check PASS both variants.
+FUSED PAIRED ATTRIBUTION:
+  base 1459e025a: 9394 passed / 582 failed
+  head e67a271d5: 9392 passed / 589 failed
+  HEALED (base-red -> head-green) -- the 2 defect pins:
+    r_rev_w24_cpuhp_online::tests::defect_n_w24ch_rev1_remote_ipi_single_slot
+    r_rev_w24_cpuhp_online::tests::defect_n_w24ch_rev2_bound_names_kick
+  HEAD-ONLY (integrator-owned expected-red, self-purity/scope
+  pins reading this lane's authored bytes):
+    r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes
+    r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes
+    r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+    r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+    r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+    r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+    r_rev_w24_cpuhp_online::tests::scope_zero_production_bytes
+    r_w24_http_complete::tests::lane_scope_is_evidence_only
+  (r_rev_w21_cf9_reset / r_rev_w21_console_open
+  zero_unowned_production_bytes + r_corr_w24_guest_tick x2 now
+  red at BOTH endpoints via tip drift -- not this lane's.)
