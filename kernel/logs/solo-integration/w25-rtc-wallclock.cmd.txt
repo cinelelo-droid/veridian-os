@@ -174,11 +174,13 @@ GATES (verbatim tails)
     base suite (detached d3b43f0d6, same invocation):
       test result: FAILED. 9659 passed; 613 failed;
       19 ignored; 0 measured; 0 filtered out
-    head suite final (sidecar commit, see PAIRED ATTRIBUTION
-    for the post-commit re-run).
+    head suite final (sidecar commit 175096f30, same
+    invocation):
+      test result: FAILED. 9638 passed; 643 failed;
+      19 ignored; 0 measured; 0 filtered out
     own-module filter `r_w25_rtc_wallclock` post-sidecar:
       test result: ok. 9 passed; 0 failed; 0 ignored;
-      0 measured; 10290 filtered out
+      0 measured; 10291 filtered out
   * `VMM_SMOKE_FEATURES=w22-virtio-console cargo build -p
     vmm_smoke --target x86_64-unknown-none --release`
     -> Finished `release` profile, clean.
@@ -260,8 +262,10 @@ PAIRED ATTRIBUTION
   stage_span ledger literals + the owned recount arm + own
   lane_bookkeeping pending this sidecar); 0 base-only (nothing
   healed, nothing regressed that is not an owned re-aim or
-  owned drift). Post-sidecar head re-run: see the final
-  `test result:` line under GATES.
+  owned drift). Post-sidecar head re-run at 175096f30: 9638
+  pass / 643 fail -- comm-13 vs the same base lands the 30
+  classified reds exactly (23 self-purity + 7 frozen ledger
+  literals), zero own-module reds.
   Own pins: 9/9 green on the committed tree once this file
   lands (8/9 at the lane-delta commit -- lane_bookkeeping is
   the uncommitted-bytes class; it asserted this sidecar's
