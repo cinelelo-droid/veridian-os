@@ -1,0 +1,163 @@
+# rev-w25-unix-socket source audit -- verbatim file:line anchors
+# for every mechanism claim. Extraction: grep -n <needle>
+# <file>. All recorded needles re-verified on this tree at
+# review cut f1f5cf8ad.
+
+# === tools/linux-guest/src/w25-unix-uart.h -- lane-local socket door
+43:#include "w25-proc-uart.h"
+45:#define W25_SYS_poll       7
+46:#define W25_SYS_select     23
+47:#define W25_SYS_socket     41
+48:#define W25_SYS_sendmsg    46
+49:#define W25_SYS_recvmsg    47
+50:#define W25_SYS_socketpair 53
+52:#define W25_AF_UNIX      1
+53:#define W25_SOCK_STREAM  1
+54:#define W25_SOCK_DGRAM   2
+56:#define W25_POLLIN 0x0001
+58:#define W25_SOL_SOCKET 1
+59:#define W25_SCM_RIGHTS 1
+61:struct w25_pollfd { fd, events, revents }
+75:struct w25_msghdr { name, namelen, iov, iovlen, control, controllen, flags }
+85:struct w25_cmsghdr { len, level, type }
+92:#define W25_CMSG_HDR   16
+93:#define W25_CMSG_LEN4  20
+94:#define W25_CMSG_SPACE4 24
+103:static long w25_select(long nfds, unsigned long *rfds,
+   unsigned long *wfds, unsigned long *efds,
+   struct w25_timespec *tv)          -- F-W25UX-REV-6: sys_select
+   reads struct timeval ({tv_sec,tv_usec}); w25_timespec is
+   {tv_sec,tv_nsec} (w25-proc-uart.h:52-56, defined for
+   nanosleep where nsec is right). Layout-identical; units
+   wrong for any nonzero timeout.
+112:static long w25_socket(int domain, int type, int protocol)
+   -- F-W25UX-REV-3: dead helper; nothing calls it (persona
+   uses socketpair nr 53 + sendmsg/recvmsg); warns on the
+   real gcc build.
+116:static long w25_socketpair(...)  -> w25_sc4(W25_SYS_socketpair)
+126:static long w25_sendmsg(...)     -> w25_sc3(W25_SYS_sendmsg)
+132:static long w25_recvmsg(...)     -> w25_sc3(W25_SYS_recvmsg)
+
+# === tools/linux-guest/src/w25-unix-init.c -- persona
+60:   w25_open("/proc/sys/kernel/printk", O_WRONLY, 0) -> write "0" (printk mute)
+69:   w25_open("/dev/ttyS0", O_RDWR | O_NOCTTY | O_NONBLOCK)   (echo-off)
+85:   "w25uz mounts=" + m_e bitmask (family idiom: mount error flags)
+137:  "w25ux init pid=" + getpid() + " ppid=" + getppid()
+147:  rc = w25_socketpair(W25_AF_UNIX, W25_SOCK_STREAM, 0, sv)
+150:  ok_sp = (rc == 0 && a >= 0 && b >= 0 && a != b)   -- derived
+151-156: "w25ux sp a=" <a> " b=" <b> " rc=" <rc>       -- derived
+158:  if (!ok_sp) { "w25ux sp fail" ; park(); }
+175:  sel_pre = w25_select(b + 1, rset, 0, 0, &tv0)    -- tv0={0,0}
+176:  rn = w25_write(a, wbuf, 9)                     -- "W25UX-A2B"
+180:  sel_n = w25_select(b + 1, rset, 0, 0, &tv0)
+181:  ok_sel = (sel_pre == 0 && sel_n == 1 && FD_ISSET(b)) -- derived
+183-190: "w25ux sel pre=" <sel_pre> " n=" <sel_n> " fd=" <b> " rdy=" <ok_sel>
+192:  if (!ok_sel || rn != 9) { "w25ux sel fail" ; park(); }
+197:  ok_a2b = (rc == 9 && ux_bytes_eq(rbuf, "W25UX-A2B", 9))
+198-203: "w25ux a2b w=" 9(literal, rn!=9 parks first) " r=" <rc> " ok=" <ok_a2b>
+205:  if (!ok_a2b) { "w25ux a2b fail" ; park(); }
+216:  pol_pre = w25_poll(&pfd, 1, 0)
+217:  rn = w25_write(b, wbuf, 9)                     -- "W25UX-B2A"
+219:  pol_n = w25_poll(&pfd, 1, 0)
+221:  ok_pol = (pol_pre == 0 && pol_n == 1 && pol_ev) -- pol_ev = (revents & POLLIN) != 0
+222-227: "w25ux pol pre=" <pol_pre> " n=" <pol_n> " ev=" <pol_ev>
+229:  if (!ok_pol || rn != 9) { "w25ux pol fail" ; park(); }
+234:  ok_b2a = (rc == 9 && ux_bytes_eq(rbuf, "W25UX-B2A", 9))
+235-240: "w25ux b2a w=" 9 " r=" <rc> " ok=" <ok_b2a>
+242:  if (!ok_b2a) { "w25ux b2a fail" ; park(); }
+252:  f = w25_open("/proc/sys/kernel/ostype", O_RDONLY, 0)
+257:  rc = w25_read(f, rbuf, 3)                      -- consumes "Lin" (offset 3)
+259:  if (rc != 3 || !ux_bytes_eq(rbuf, "Lin", 3)) { "w25ux off fail"; park(); }
+266:  cm->level = W25_SOL_SOCKET; cm->type = W25_SCM_RIGHTS
+268:  *(int *)(cbuf + W25_CMSG_HDR) = f              -- the passed fd
+278:  rc = w25_sendmsg(a, &msg_s, 0)
+279:  ok_scs = (rc == 1)                             -- 1 payload byte 'F' accepted
+280-283: "w25ux scs rc=" <rc> " f=" <f>
+285:  if (!ok_scs) { "w25ux scs fail" ; park(); }
+291-297: msg_r: iov=rbuf len=8, control=rctl controllen=sizeof(rctl)
+299:  rc = w25_recvmsg(b, &msg_r, 0)
+302-306: parse rctl cmsghdr: level==SOL_SOCKET && type==SCM_RIGHTS
+   && len>=CMSG_LEN4 -> g = *(int *)(rctl + W25_CMSG_HDR), cmsg_ok=1
+   (reads rctl before checking msg_r.controllen -- fenced by the
+   downstream `off` offset-continuation read; waived)
+307:  ok_scr = (rc == 1 && rbuf[0] == 'F' && cmsg_ok && g >= 0 && g != f)
+309-313: "w25ux scr rc=" <rc> " g=" <g> " cmsg=" <cmsg_ok>
+315:  if (!ok_scr) { "w25ux scr fail" ; park(); }
+319:  rc = ux_full_read(g, rbuf, 2)                  -- read via NEW fd
+321:  ok_off = (rc == 2 && ux_bytes_eq(rbuf, "ux", 2))
+   -- "ux" = ostype offset 3..5, only reachable if g shares
+   the SAME open file description as f (a fresh fd would
+   yield "Li")
+325:  "w25ux off pre=Lin dat=" <rbuf> " ok=" <ok_off>
+   (pre=Lin literal fenced by the :259 guard; dat= is buffer)
+327:  if (!ok_off) { "w25ux off fail" ; park(); }
+334-352: "w25ux all sp=" <ok_sp> ... " off=" <ok_off> " ok=1"
+   (ok=1 literal reachable only post-parks -- every field
+   printed is a derived boolean)
+
+# === vmm_smoke/src/linux_leg.rs -- census machinery
+11957-11964: let mut w25ux_{sp,sel,a2b,pol,b2a,scs,scr,off} = 0u64;
+14291-14330: live-line arm (THR-fed): contains("w25ux <st> ") &&
+   !contains("<st> fail") -> counter += 1, x8 stages
+17927-17965: tail-flush mirror arm: same needles + exclusions on
+   uart.line(uart.pending())
+~88135 emit: "[vmm_smoke] w25ux done: sp=" .. " off=" printed
+   after the w25mm done block, before w18 census.
+
+# === init/src/loader.rs -- stage_span re-aim (this lane's only
+#     init/src delta; the merge's sole non-test-domain touch)
+2770: limit: 4029 -- "Re-aim (w25-unix-socket): the w25ux census
+   arms grew the first LOAD one page -- FEATURED union ELF
+   re-measured on this tree (agent.ld-linked): 124 PT_LOAD
+   pages (100+13+11) + 16 stack + DDENV = demand 141, band
+   3888..4029 inside fence headroom 4029..4096"
+   Re-derived on this box: own FEATURED release build -> LOADs
+   0x400000/0x64000 (100p) + 0x464000/0xc700 (13p) +
+   0x471000/0xa958 (11p) = 124 PT_LOAD; parent-tip rebuild at
+   eb86f8ab9 -> 0x400000/0x63000 (99p) + 13 + 11 = 123 -> the
+   +1 page is this lane's census arms, exactly as recorded.
+
+# === docs/tracku/W25_UNIX_SOCKET.md
+:11 "The guest kernel (Buildroot linux 7.1.13, CONFIG_UNIX=y,
+   CONFIG_NET=y, CONFIG_PROC_FS=y, CONFIG_DEVTMPFS=y)"
+   -- F-W25UX-REV-1: the carrier's :7241 proves Alpine
+   6.6.14-0-virt (buildozer@build-3-19-x86_64, Alpine gcc);
+   the sidecar CARRIER block agrees. The Buildroot 7.1.13
+   carrier belongs to the w25-mount-fs family.
+re-aim line "+4 pages vs the w25-mount-fs tip"
+   -- F-W25UX-REV-5: mount-fs merge tip had first LOAD 98
+   (122 PT_LOAD, limit 4027); this tip 100 (124, 4029) -- +2.
+
+# === kernel/logs/solo-integration/w25-unix-socket.cmd.txt
+gcc gate record: "-fsyntax-only ... clean -- zero warnings on
+   the touched .c (only the pre-existing unused-helper warnings
+   the byte-identical shared header emits for every persona)"
+   -- F-W25UX-REV-2: -fsyntax-only emits zero warnings on this
+   tree (verified: gcc 13 -fsyntax-only does not warn on unused
+   statics); the real build warns on the LANE-LOCAL
+   w25-unix-uart.h:112 w25_socket. Record misattributes and
+   misses the lane's own helper.
+CI CLASSIFICATION: "(paired local A/B, serial.log tails
+   identical)" -- F-W25UX-REV-4: the serials differ on 84
+   lines / 34 hunks (476 vs 470); only the terminal 4-line
+   stall signature + the 7-marker missing set + BOOT-FAIL
+   verdict are identical.
+"merge-base tip eb86f8ab9" -- terminology nit: eb86f8ab9 is the
+   merge's first parent, not the merge-base (1fa3fa2b9). The
+   A/B methodology is right (parent = what the stall would be
+   carried from); the label is not. Folded into F-4's
+   record-imprecision class.
+
+# === merge delta (git diff --name-only eb86f8ab9 f1f5cf8ad)
+#   test-domain only: tools/linux-guest x3, vmm_smoke, loader
+#   re-aim, r01a-host pin + lib.rs, docs/tracku, TRACK-U,
+#   .gitignore, kernel/logs evidence, r_audit_merge24/32 heals.
+#   ZERO kernel/src + shared + libveridian bytes -- verified.
+
+# === lib.rs bookkeeping (the impl lane's admits, verified)
+#   MODS: "r_w25_unix_socket" sorted after "r_w25_udp_datagram"
+#   ROWS: "| w25-unix-socket |" sorted pair-adjacent after
+#     "| w25-udp-datagram-rev |"
+#   END: "pub mod r_w25_unix_socket;" appended
+#   arm: "init/src/loader.rs" => 5_225 (live recount +7 at
+#     fused tip)

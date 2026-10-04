@@ -12118,6 +12118,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_tcp_bulk", /* Re-aim (rev-w25-tcp-bulk): review pin mod admitted sorted */
         "r_rev_w25_tcp_listen", /* Re-aim (rev-w25-tcp-listen): review pin mod admitted sorted */
         "r_rev_w25_udp_datagram", /* Re-aim (rev-w25-udp-datagram): review pin mod admitted sorted */
+        "r_rev_w25_unix_socket", /* Re-aim (rev-w25-unix-socket): review pin mod admitted sorted */
         "r_rev_w25_vcpu_inject", /* Re-aim (rev-w25-vcpu-inject): review pin mod admitted sorted */
 
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
@@ -13316,6 +13317,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-udp-datagram |", /* Re-aim (w25-udp-datagram): this lane's ledger row admitted sorted */
         "| w25-udp-datagram-rev |", /* Re-aim (rev-w25-udp-datagram): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-unix-socket |", /* Re-aim (w25-unix-socket): this lane's ledger row admitted sorted */
+        "| w25-unix-socket-rev |", /* Re-aim (rev-w25-unix-socket): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-vcpu-inject |", /* Re-aim (w25-vcpu-inject): this lane's ledger row admitted sorted */
         "| w25-vcpu-inject-rev |", /* Re-aim (rev-w25-vcpu-inject): review ledger row admitted sorted (pair-adjacent to the impl row) */
 
@@ -22534,3 +22536,31 @@ pub mod r_w25_unix_socket;
 // successor_admits hatch. /* Re-aim (w25-fd-notify):
 // this lane's END decl */
 pub mod r_w25_fd_notify;
+
+// LANE rev-w25-unix-socket -- the hostile review of merged
+// w25-unix-socket (merge 1751b6438 + heals f1f5cf8ad).
+// Verdict REVISE: 0c/0M/2m/4n -- the first AF_UNIX e2e is
+// true and pinned (all thirteen wire marks re-derived
+// verbatim, the select/poll empty->ready flips measured,
+// SCM_RIGHTS same-OFD semantics proven by the shared file
+// offset, the persona byte-reproducible, zero production
+// bytes in the merge, the FEATURED demand re-derived at
+// 141 with the +1 page attributed causally by a parent-tip
+// rebuild). The findings are record/latent class: the lane
+// doc names a Buildroot kernel that never ran this wire
+// (the carrier proves Alpine 6.6.14-0-virt), the gcc gate
+// record misattributes the unused-helper set and hides the
+// lane-local door's dead w25_socket helper, the tcg A/B
+// record overstates serial sameness (the stall signature
+// is identical; the tails are not), the doc's mount-fs
+// page-growth comparison is +4 where +2 is true, and the
+// door types select's timeout timespec where the kernel
+// reads timeval. Six defect_* pins assert the FIXED states
+// and stay expected-red until a corr lane.
+// Doc docs/reviews/REVIEW-W25-UNIX-SOCKET.md; evidence
+// kernel/logs/rev-w25-unix-socket/; sidecar
+// kernel/logs/solo-integration/rev-w25-unix-socket.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w25-unix-socket):
+// this lane's END decl */
+pub mod r_rev_w25_unix_socket;

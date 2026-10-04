@@ -1,0 +1,44 @@
+# rev-w25-unix-socket evidence slices -- verbatim carrier lines
+# (file:line needles) backing every green claim in
+# docs/reviews/REVIEW-W25-UNIX-SOCKET.md.
+#
+# carrier: kernel/logs/w25-unix-socket/carrier-release.host-smp1-m768.log
+# sha256 34a477909920fef3c762c546c0c51fad24532ca06051f37aa2d558958596f4aa,
+# 88,143 lines (both recomputed on this tree).
+#
+# --- guest kernel identity (the kernel that ran the wire)
+7241:[    0.000000] Linux version 6.6.14-0-virt (buildozer@build-3-19-x86_64) (gcc (Alpine 13.2.1 20231014 (Alpine 13.2.1_git20231014)) #1-Alpine SMP PREEMPT_DYNAMIC Tue, 23 Jan 2024 16:55:13 +0000)
+# --- hush marks + persona boot
+30318:[guest] veridian-ldd guest: w25uz printk-mute rc=1
+31234:[guest] veridian-ldd guest: w25uz echo-off n/a
+32005:[guest] veridian-ldd guest: w25uz mounts=0
+32975:[guest] veridian-ldd guest: w25ux init pid=1 ppid=0
+# --- the lane chain (marks, wire order)
+33901:[guest] veridian-ldd guest: w25ux sp a=3 b=4 rc=0
+35024:[guest] veridian-ldd guest: w25ux sel pre=0 n=1 fd=4 rdy=1
+35972:[guest] veridian-ldd guest: w25ux a2b w=9 r=9 ok=1
+36964:[guest] veridian-ldd guest: w25ux pol pre=0 n=1 ev=1
+37911:[guest] veridian-ldd guest: w25ux b2a w=9 r=9 ok=1
+38771:[guest] veridian-ldd guest: w25ux scs rc=1 f=5
+39785:[guest] veridian-ldd guest: w25ux scr rc=1 g=6 cmsg=1
+40887:[guest] veridian-ldd guest: w25ux off pre=Lin dat=ux ok=1
+42693:[guest] veridian-ldd guest: w25ux all sp=1 sel=1 a2b=1 pol=1 b2a=1 scs=1 scr=1 off=1 ok=1
+# --- sibling census block + lane census + teardown
+88134:[vmm_smoke] w25mm done: ins=0 map=0 dmd=0 ptn=0 dlv=0 adr=0 rw2=0 unm=0
+88135:[vmm_smoke] w25ux done: sp=1 sel=1 a2b=1 pol=1 b2a=1 scs=1 scr=1 off=1
+88136:[vmm_smoke] w18 done: samples=6 slots=1 ovf=0
+88137:[vmm_smoke] w18 nr=2 seen=1 done=0
+88138:[vmm_smoke] w18 nr=165 seen=1 done=1
+88143:[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+#
+# --- tcg A/B terminal stall signature (byte-identical last 4
+#     lines both arms; the serials otherwise differ on 84 lines
+#     across 34 hunks -- 476 vs 470 lines, different
+#     log_sha256/log_bytes in their own .cmd.txt records):
+#     head kernel/logs/w25-unix-socket/tcg-a-b/head-serial.log:
+#       [uart] claimed by 19 / U3WIRE / U
+#     base .../base-eb86f8ab9-serial.log: identical tail.
+#     Both cmd.txt records: mode=claimed, VERDICT: BOOT-FAIL,
+#     the same 7-marker missing set (veridian>/ls namespace
+#     headers/processes pm door LIST/ps live seed rows/spawned
+#     bye pid/run exit verdict/bogus refusal line).
