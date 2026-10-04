@@ -661,8 +661,10 @@ mod tests {
         // union provenance block (+11, band now 3888..4024).
         // Re-aim (integrator): 5_194 -> 5_206 -- the w25-mmap-fault
         // union provenance block (+12, band now 3888..4025).
+        // Re-aim (integrator): 5_206 -> 5_218 -- corr-w25-udp-datagram
+        // union (+12, band now 3888..4028 FEATURED re-measure).
         assert_eq!(
-            live, 5_206,
+            live, 5_218,
             "live loader recount drifted from the audited union truth"
         );
     }
