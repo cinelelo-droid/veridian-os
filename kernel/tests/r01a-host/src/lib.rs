@@ -11562,6 +11562,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_merge_27", /* Re-aim (audit-merge-27): this lane's pin mod admitted sorted */
         "r_audit_merge_28", /* Re-aim (audit-merge-28): this lane's pin mod admitted sorted */
         "r_audit_merge29", /* Re-aim (audit-merge-29): this lane's pin mod admitted sorted */
+        "r_audit_merge30", /* Re-aim (audit-merge-30): this lane's pin mod admitted sorted */
         "r_audit_pmint", /* Re-aim (audit-pm-internals): this lane's mod admitted sorted */
         "r_audit_registry2", /* Re-aim (audit-registry-2): this lane's mod admitted sorted */
         "r_audit_shellsurf", /* Re-aim (audit-shell-surface): this lane's mod admitted sorted */
@@ -12579,6 +12580,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-merge-27 |", /* Re-aim (audit-merge-27): this lane's ledger row admitted sorted */
         "| audit-merge-28 |", /* Re-aim (audit-merge-28): this lane's ledger row admitted sorted */
         "| audit-merge-29 |", /* Re-aim (audit-merge-29): this lane's ledger row admitted sorted */
+        "| audit-merge-30 |", /* Re-aim (audit-merge-30): this lane's ledger row admitted sorted */
         "| audit-mm-1 |",
         "| audit-pci-1 |",
         "| audit-pm-internals |", /* Re-aim (audit-pm-internals): this lane's ledger row admitted sorted */
@@ -21358,3 +21360,32 @@ pub mod r_corr_w24_post_exec_io;
 // successor_admits hatch. /* Re-aim (corr-w25-blk-write-path):
 // this lane's END decl */
 pub mod r_corr_w25_blk_write_path;
+
+// ===
+
+// LANE audit-merge-30 -- first-parent merge-fidelity audit of
+// 30d337e66..7d2ae0d14 (the integrator window since
+// audit-merge-29's landing): 12 merge commits + 2 non-merge
+// heal commits on the first-parent spine; 10 window lanes
+// landed. Multiset union verification complete at every
+// merge except 0f181d5e7 (corr/w25-blk-write-path landing),
+// which committed TRACK-U carrying residual diff3 conflict
+// machinery -- union content-complete but 8 debris lines
+// committed and the file truncated mid-conflict; healed
+// in-window by integrator commit 7d2ae0d14 keeping HEAD's
+// w24-post-exec-io row + theirs' corr-corrected
+// w25-blk-write-path row + both corr END rows. One
+// pre-window live defect found: a stray 7-pipe base-marker
+// line mid-table inside docs/ring0/ABI-FREEZE-1.0.md,
+// inherited via 255f702b6, pinned defect_am30_2
+// expected-red. Census literals re-derived live: loader arm
+// 5_061 == live, stage_span re-aimed 4018 -> 4020 by
+// w25-blk-write-path (demand 132, fence 4020..4096), decls
+// 965 audited + own, TRACK-U rows 786 + own, init/src
+// 7,172. Verdict 0c/0M/2m/1n. Report
+// docs/audits/AUDIT-MERGE-30.md; sidecar
+// kernel/logs/solo-integration/audit-merge-30.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (audit-merge-30):
+// this lane's END decl */
+pub mod r_audit_merge30;

@@ -1,0 +1,193 @@
+TIMESTAMP: 2026-10-04T10:15:00Z
+BASE: 30d337e66 (corr-w24-dns-udp landing; the paired-diff
+  base is the window base itself)
+BRANCH: audit/merge-30 (wave1 line)
+VERDICT: 0c/0M/2m/1n
+WINDOW: 30d337e66..7d2ae0d14 first-parent -- 14 commits:
+  12 merge commits + 2 non-merge heal commits.
+  First-parent in landing order:
+  30d337e66 (corr/w24-dns-udp landing -- the window base;
+    union-complete, carries the m-AM29-1 decl-tail restore),
+  065c44fa0 (rev/w24-multi-conn landing -- union-complete),
+  4c259cc27 (audit-merge-29 lane-side fusion: spine
+    065c44fa0 INTO audit/merge-29 -- the audit-27 n-AM27-2
+    reversed-orientation pattern; deltas confined to
+    audit-29-owned census re-aims 776->778/994->996),
+  ea9a062a7 (audit/merge-29 landing -- P2-contains-P1:
+    merge base == P1 065c44fa0, result tree byte-identical
+    to P2 4c259cc27; union-complete by containment),
+  3553b3468 (spine heal: defect_am29_2 -- verbatim +2-line
+    restore of r_audit_merge_28's END-decl tail pair),
+  18c2f7f27 (corr/w24-multi-conn landing --
+    union-complete),
+  ee44fefe5 (feat/w24-post-exec-io landing, stale base
+    53e573cef; union-complete on 93 paths incl.
+    linux_leg.rs),
+  68a5f5ce6 (feat/w25-blk-write-path landing; union
+    complete on 28 paths; loader +9 with honest arm
+    5_052->5_061 + stage_span 4018->4020 re-aims),
+  f5f18b371 (feat/w24-boot-gen3 landing, stale base
+    b297aeee9; union-complete on 88 paths),
+  27a5abc7f (rev/w24-post-exec-io landing -- union
+    complete),
+  46efd095a (rev/w25-blk-write-path landing -- union
+    complete),
+  c9f0174e5 (corr/w24-post-exec-io landing --
+    P2-contains-P1: base == P1 46efd095a, result tree
+    byte-identical to P2 1b87a853d),
+  0f181d5e7 (corr/w25-blk-write-path landing -- UNION-DIRTY,
+    m-AM30-1: TRACK-U committed with residual diff3
+    conflict machinery + duplicated impl-row debris;
+    missing=0 extra=8; file truncated mid-conflict),
+  7d2ae0d14 (integrator heal: -8 TRACK-U lines scrubbing
+    the residual markers + dup debris; keeps HEAD's
+    w24-post-exec-io row + theirs' corr-corrected
+    w25-blk-write-path row + both corr END rows).
+SCOPE: docs/audits/AUDIT-MERGE-30.md +
+  kernel/tests/r01a-host/src/r_audit_merge30.rs + lib.rs
+  admits (MODS sorted insert after "r_audit_merge29", ROWS
+  sorted insert after the audit-merge-29 member, END decl
+  block appended, Re-aim (audit-merge-30) x3) +
+  TRACK-U-NATIVE-USERLAND.md +1 END row (| audit-merge-30 |,
+  786 audited -> 787 on branch) + this sidecar.
+  HEALS AUTHORED: 0 -- no live union loss besides the
+  pinned m-AM30-2 doc-marker (heals by deletion on a corr
+  lane).
+  ZERO bytes to kernel/src, shared/, vmm_smoke, init/, tools/
+  production surfaces (pin/test-assertion surfaces only).
+
+FINDINGS:
+#   m-AM30-1 (m, defect_am30_1 pinned, GREEN -- discharged
+#     in-window) -- merge 0f181d5e7 (corr/w25-blk-write-path
+#     landing) committed TRACK-U containing residual diff3
+#     conflict machinery: block 1 wraps the contested impl
+#     rows -- a 7-pipe base-marker line naming 46efd095a, a
+#     7-equals divider, a 7-gt theirs-marker naming
+#     origin/corr/w25-blk-write-path, bracketing base-side
+#     impl-row copies against theirs (no <<<< opener);
+#     block 2 at file END is a bare <<<<-HEAD opener ahead
+#     of the two corr END rows with no closers -- the file
+#     terminated mid-conflict at line 1185. Multiset union
+#     missing=0 but extra=8 (4 marker lines + duplicated
+#     impl-row debris). Healed in-window by integrator
+#     commit 7d2ae0d14 (8 deletions), which adopted theirs'
+#     corrected | w25-blk-write-path | row -- the corr
+#     lane's sanctioned F-W25BWP-REV-1 premise fix naming
+#     the w21-blk-write e2e proof.
+#   m-AM30-2 (m, defect_am30_2 pinned expected-red) --
+#     pre-window residual diff3 base-marker line
+#     "||||||| ee1cbf3a" live mid-table inside
+#     docs/ring0/ABI-FREEZE-1.0.md at :542, committed by
+#     old merge 255f702b6 and present at base and tip.
+#     Prior sweeps covered only junction files, so it
+#     persisted unreported. Pin asserts the marker absent;
+#     red until a corr lane deletes the line.
+#   n-AM30-1 (n) -- landing topology: audit-merge-29's
+#     reversed-orientation lane fusion 4c259cc27 adopted via
+#     the P2-contains-P1 landing ea9a062a7; c9f0174e5 is
+#     also P2-contains-P1; two stale-base merges
+#     (ee44fefe5 base 53e573cef, f5f18b371 base b297aeee9)
+#     unioned cleanly anyway; two spine heals verified.
+#
+#   Verified claims (re-derived this lane):
+#   * Union completeness proven at every contested junction
+#     except the pinned m-AM30-1 debris -- multiset union
+#     re-derivation (base - dels + adds per parent) is
+#     line-set exact at all 12 merges on .gitignore,
+#     TRACK-U, lib.rs, linux_leg.rs; the only surplus in
+#     the whole window is 0f181d5e7's 8 TRACK-U extras.
+#   * 4c259cc27's deltas are confined to audit-29-owned
+#     files -- sanctioned census re-aims for the unioned
+#     rev-mc landing, not union loss.
+#   * Both P2-contains-P1 landings carry result trees
+#     byte-identical to their P2s; zero contested paths.
+#   * TRACK-U |-row walk: 776 base -> 786 audited tip
+#     (+10 lane rows, one END row each, chronological) ->
+#     787 on this branch.
+#   * lib.rs pub-mod census 994 -> 1,004 -> 1,005 on this
+#     branch; zero duplicate decl lines (the iommu
+#     cfg-exclusive pair legit); END-decl chronology
+#     intact; every window decl's comment tail matches its
+#     lane-branch source (r_w24_boot_gen3 authored without
+#     the template pair -- lane shape, not merge loss).
+#     ROWS dup members x3 are pre-window and inherited
+#     (corr-w2-choreo-pool-headroom,
+#     rev-w5-sharedframe-nested, w5-sharedframe-nested) --
+#     n-screened, not window defects.
+#   * Review-surface discipline: CLOSED addendum counts
+#     REVIEW-W24-MULTI-CONN x2 / REVIEW-W24-POST-EXEC-IO x6
+#     / REVIEW-W25-BLK-WRITE-PATH x5; docs byte-identical
+#     except append-only corr addenda.
+#   * 13 in-window defect_* pins verbatim and green at tip
+#     (real corr fixes; zero assertion edits);
+#     defect_am29_2 discharged by spine heal 3553b3468.
+#   * Live recounts at landing: TRACK-U rows 787 on
+#     branch; init/src 7_172; loader arm singleton at live
+#     5_061 (audited base arm 5_046 lagged live 5_052;
+#     audit-29's lane heal -> 5_052, w25-bwp -> 5_061).
+#   * init/src/loader.rs +9 in-window (w25-bwp) --
+#     stage_span re-aimed 4018 -> 4020 honestly (drift 131
+#     + lane +1 = demand 132, fence 4020..4096).
+#   * Heal censuses at tip: audit-17 x1, audit-18 x1,
+#     audit-19 x6, audit-20 x6, audit-21 x8, audit-22 x6,
+#     audit-23 x0, audit-24 x0, audit-25 x2, audit-26 x0,
+#     audit-merge-27 x4, audit-merge-28 x3, audit-merge-29
+#     x1, audit-merge-30 x0 (this lane authored none).
+#   * Marker sweep: zero <<<<<<< / ======= / >>>>>>> /
+#     ||||||| line-start markers in .gitignore, TRACK-U,
+#     lib.rs, linux_leg.rs, net-init.c at tip; the only
+#     residuals anywhere in-window were 0f181d5e7's TRACK-U
+#     debris (healed) and the pre-window ABI-FREEZE
+#     ee1cbf3a stray (pinned).
+#
+#   Expected-red (integrator-owned, not chased) --
+#     defect_am30_2 (this lane's own pin asserting the FIXED
+#     state -- red until a corr lane deletes the ABI-FREEZE
+#     marker line) plus the sibling census/TRACK-U literal
+#     drift on the +1 END row and +1 lib.rs decl --
+#     classified, not chased.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm):
+  Base: clean worktree @30d337e66 -- 9,511 passed /
+    594 failed.
+  Tip: this worktree @audit/merge-30 tip -- pending final
+    committed-state run (filled post-commit).
+  comm -23 (base-red -> tip-green): pending.
+  comm -13 (base-green -> tip-red): pending.
+  Expected: r_audit_merge12_w1::tests::defect_am12_1_
+    dup_loader_arm flips green (the arm re-aim to 5_061
+    puts the cell back at live); this lane's own
+    defect_am30_2 is new red by design.
+
+GATES (verbatim tails):
+  abi-freeze:
+    $ bash tools/check-abi-freeze.sh
+    PASS (bound proof @ 50da743d9d5f) (amendment-backed drift): 2 drifted row(s) covered by 1 new marker(s)
+    PASS: no manifest-touching commits since latest gated manifest commit 50da743d9d5f -- provenance walk empty
+    PASS: frozen surface identical to committed manifest (regen provenance verified)
+  host suite (pinned invocation, filtered):
+    $ cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=<worktree> \
+      cargo test --manifest-path \
+      <worktree>/kernel/tests/r01a-host/Cargo.toml \
+      --lib r_audit_merge30
+    test r_audit_merge30::tests::merge_survival_table ... ok
+    test r_audit_merge30::tests::window_lanes_admitted ... ok
+    test r_audit_merge30::tests::merge_unions_verified ... ok
+    test r_audit_merge30::tests::fusions_and_ff_landings_verified ... ok
+    test r_audit_merge30::tests::sanctioned_supersessions_honest ... ok
+    test r_audit_merge30::tests::heals_and_dedup_honest ... ok
+    test r_audit_merge30::tests::defect_states_verbatim ... ok
+    test r_audit_merge30::tests::defect_am30_1_tracku_residual_markers_healed ... ok
+    test r_audit_merge30::tests::lane_bookkeeping ... ok
+    test r_audit_merge30::tests::defect_am30_2_abi_freeze_stray_base_marker ... FAILED
+    failures:
+        r_audit_merge30::tests::defect_am30_2_abi_freeze_stray_base_marker
+    test result: FAILED. 9 passed; 1 failed; 0 ignored; 0 measured; 10235 filtered out
+    (the single failure is this lane's own defect_* pin
+    asserting the FIXED state -- expected-red until a corr
+    lane deletes the ABI-FREEZE residual marker line)
+  host suite (full, committed state): pending -- verbatim
+    tail + PAIRED ATTRIBUTION filled post-commit.
+  US-ASCII: this lane's authored files pass
+    (asserted by lane_bookkeeping).
