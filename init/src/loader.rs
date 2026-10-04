@@ -2758,9 +2758,22 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // rebuild drift, honestly named. Demand 138, band
         // 3888..4026 inside the same fence headroom
         // (4026..4096).
+        // Re-aim (w25-fd-notify): this lane's sixteen w25fd
+        // census arms (timerfd poll/read/wait legs + eventfd
+        // counter/semaphore legs + signalfd block/install/
+        // read/disarm legs + delivered negative check) +
+        // `w25fd done` print grew the union ELF one PT_LOAD
+        // page over the recorded 4028 band (the first LOAD
+        // 99 -> 100). Re-measured on the built union ELF
+        // (readelf per-segment page-span + 16 stack +
+        // DDENV, feature w22-virtio-console on): 124
+        // PT_LOAD pages (100 + 13 + 11), demand 141 --
+        // one page over band capacity 140 -- band re-aims
+        // 3888..4029 inside the same fence headroom
+        // (4029..4096).
         stage_span: SlotSpan {
             base: 3888,
-            limit: 4028, // Re-aim (union w25-mount-fs + w25-fileio-persist + w25-mmap-fault, FEATURED re-measure): the earlier featureless re-measure (demand 137) was the wrong member -- the recorded carrier invocation passes --features w22-virtio-console and the hvc0 door is cfg-gated (F-W25FP-REV-1 critical); FEATURED union ELF re-measured on this tree (agent.ld-linked): 123 PT_LOAD pages (99+13+11) + 16 stack + DDENV = demand 140, band 3888..4028 inside fence headroom 4028..4096 /* Re-aim (union corr-w25-udp-datagram onto the FEATURED-healed tip): this lane's corr stage_span provenance block unioned; the band held at 4028 (the lane's own fused-union measure was the same demand 140 = 123 PT_LOAD 99+13+11) */
+            limit: 4029, // Re-aim (w25-fd-notify): sixteen w25fd census arms + `w25fd done` print grew the first PT_LOAD one page (99 -> 100); FEATURED union ELF re-measured on this tree (agent.ld-linked): 124 PT_LOAD pages (100+13+11) + 16 stack + DDENV = demand 141, band 3888..4029 inside fence headroom 4029..4096 /* Re-aim (union w25-mount-fs + w25-fileio-persist + w25-mmap-fault, FEATURED re-measure): the earlier featureless re-measure (demand 137) was the wrong member -- the recorded carrier invocation passes --features w22-virtio-console and the hvc0 door is cfg-gated (F-W25FP-REV-1 critical); FEATURED union ELF re-measured on this tree (agent.ld-linked): 123 PT_LOAD pages (99+13+11) + 16 stack + DDENV = demand 140, band 3888..4028 inside fence headroom 4028..4096 /* Re-aim (union corr-w25-udp-datagram onto the FEATURED-healed tip): this lane's corr stage_span provenance block unioned; the band held at 4028 (the lane's own fused-union measure was the same demand 140 = 123 PT_LOAD 99+13+11) */ */
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,
