@@ -656,3 +656,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # re-derived needle slices + source audit + suite-diff).
 !kernel/logs/rev-w24-multi-conn/**/*.log
 !kernel/logs/rev-w24-multi-conn/**/*.txt
+# w25-blk-write-path lane evidence dir (the committed carrier
+# log records the guest's own virtio-blk WRITE datapath e2e:
+# pwrite REQ_OUT served -> fsync REQ_FLUSH -> shifted read-back
+# match -> teardown dumps all 8 diverged sectors verbatim ->
+# `w25 done: img=1 out=1 wsec=8 flush=1 wb=8 pat=8 serr=0`).
+!kernel/logs/w25-blk-write-path/**/*.log

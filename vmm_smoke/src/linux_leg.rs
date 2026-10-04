@@ -4280,6 +4280,37 @@ fn w22_newc_find(archive: &[u8], name: &[u8]) -> Option<(usize, usize)> {
     None
 }
 
+// The w25 write window: eight sectors the guest persona pwrite()s
+// the `W25WRIT` fill into, disjoint from w22's read window at
+// 16..24 so the img-delta dumps attribute cleanly to this lane.
+const W25_WIN_LO: u64 = 64;
+const W25_WIN_HI: u64 = 72;
+
+// Re-derive one byte of the lane's fill for sector `sec` byte
+// index `j`: the guest persona's generator is identical
+// (`i` = absolute image offset; 7-byte tag head, then
+// `0x40 + (i & 0x3f)`).
+fn w25_pattern_byte(sec: u64, j: u64) -> u8 {
+    let i = (sec - W25_WIN_LO) * blk::SECTOR_BYTES + j;
+    if i < 7 {
+        b"W25WRIT"[i as usize]
+    } else {
+        0x40 + (i & 0x3f) as u8
+    }
+}
+
+// True when sector `sec` of the live W11 backing equals the
+// fill byte-for-byte -- the `pat=` census member.
+fn w25_pattern_sector(sec: u64) -> bool {
+    for j in 0..blk::SECTOR_BYTES {
+        let v = unsafe { *((W11_DISK_VA + sec * blk::SECTOR_BYTES + j) as *const u8) };
+        if v != w25_pattern_byte(sec, j) {
+            return false;
+        }
+    }
+    true
+}
+
 /// W11/W13 (pci-hostbridge): the PCI config mechanism-1 decode —
 /// `cf8` is the `0xCF8` latch model, `port` the data-window port the
 /// access actually starts at (`0xCFC..=0xCFF`; the arm clamps a
@@ -14807,6 +14838,8 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     // landed on the backing; and each diverged sector dumps verbatim
     // (`w22 img wb`) so a host tool can apply them onto the authored
     // image file -- the write-back channel this architecture has.
+    let mut delta_secs = 0u64;
+    let mut wb_lines = 0u64;
     if w11_present && w22_img_len != 0 {
         print("[vmm_smoke] w22 b2 in=");
         print_u64(w14_cen.req_in - w22_b1_in);
@@ -14817,8 +14850,6 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         print(" chains=");
         print_u64(w14_cen.chains - w22_b1_chains);
         print("\n");
-        let mut delta_secs = 0u64;
-        let mut wb_lines = 0u64;
         let hex = b"0123456789abcdef";
         for sec in 0..(w22_img_len / 512) {
             let same = unsafe {
@@ -14877,6 +14908,35 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print(" b2_rsec=");
     print_u64(w14_cen.sec_r - w22_b1_rsec);
     print("\n");
+    // w25-blk-write-path census: the guest's own write datapath,
+    // judged on the live W11 backing. `out`/`wsec`/`flush` come
+    // from the shared w14 counters (run totals -- single boot,
+    // so no b1/b2 split applies); `wb` is the teardown img-delta
+    // count; `pat` re-derives each window sector byte-for-byte
+    // inside the backing frames.
+    if w11_present {
+        let mut w25_pat = 0u64;
+        for sec in W25_WIN_LO..W25_WIN_HI {
+            if w25_pattern_sector(sec) {
+                w25_pat += 1;
+            }
+        }
+        print("[vmm_smoke] w25 done: img=");
+        print_u64(if w22_img_len != 0 { 1 } else { 0 });
+        print(" out=");
+        print_u64(w14_cen.req_out);
+        print(" wsec=");
+        print_u64(w14_cen.sec_w);
+        print(" flush=");
+        print_u64(w14_cen.req_flush);
+        print(" wb=");
+        print_u64(delta_secs);
+        print(" pat=");
+        print_u64(w25_pat);
+        print(" serr=");
+        print_u64(w14_cen.serr);
+        print("\n");
+    }
 
     // W14 (virtio MSI-X): per-function delivery-chain census -- every
     // ledger field as run-totals, one line per presented function;
