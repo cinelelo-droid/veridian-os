@@ -782,3 +782,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # canonical bound proof -- probe + latch census verbatim).
 !kernel/logs/w25-vcpu-inject/**/*.log
 !kernel/logs/w25-vcpu-inject/**/*.txt
+# rev-w25-exit-freeze lane evidence dir (the hostile review's
+# re-derived needle slices + source audit + suite-diff; the
+# six defect pins stay expected-red until corr).
+!kernel/logs/rev-w25-exit-freeze/**/*.log
+!kernel/logs/rev-w25-exit-freeze/**/*.txt
