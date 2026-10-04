@@ -11563,6 +11563,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_merge_28", /* Re-aim (audit-merge-28): this lane's pin mod admitted sorted */
         "r_audit_merge29", /* Re-aim (audit-merge-29): this lane's pin mod admitted sorted */
         "r_audit_merge30", /* Re-aim (audit-merge-30): this lane's pin mod admitted sorted */
+        "r_audit_merge31", /* Re-aim (audit-merge-31): this lane's pin mod admitted sorted */
         "r_audit_pmint", /* Re-aim (audit-pm-internals): this lane's mod admitted sorted */
         "r_audit_registry2", /* Re-aim (audit-registry-2): this lane's mod admitted sorted */
         "r_audit_shellsurf", /* Re-aim (audit-shell-surface): this lane's mod admitted sorted */
@@ -12591,6 +12592,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-merge-28 |", /* Re-aim (audit-merge-28): this lane's ledger row admitted sorted */
         "| audit-merge-29 |", /* Re-aim (audit-merge-29): this lane's ledger row admitted sorted */
         "| audit-merge-30 |", /* Re-aim (audit-merge-30): this lane's ledger row admitted sorted */
+        "| audit-merge-31 |", /* Re-aim (audit-merge-31): this lane's ledger row admitted sorted */
         "| audit-mm-1 |",
         "| audit-pci-1 |",
         "| audit-pm-internals |", /* Re-aim (audit-pm-internals): this lane's ledger row admitted sorted */
@@ -21632,3 +21634,23 @@ pub mod r_rev_w25_process_lifecycle;
 // successor_admits hatch. /* Re-aim (corr-w25-rtc-wallclock):
 // this lane's END decl */
 pub mod r_corr_w25_rtc_wallclock;
+
+// Lane audit-merge-31: the first-parent merge-fidelity audit over
+// deaf14cb5..457603047 -- the integrator window since
+// audit-merge-30's landing. Twelve merges (eight spine landings
+// + four lane-side fusions) re-derived as multiset unions: all
+// union-complete modulo the two sanctioned lane-fusion re-aim
+// supersessions. Findings: m-AM31-1 the init/src/loader.rs census
+// arm stale +7 (arm `=> 5_088` vs live 5095 -- lane fusion
+// d6ff2b376's +7-line stage_span re-aim provenance never flowed
+// back to the cell; m-AM24-2 class, propagated by containment
+// landing 29b796009) and n-AM31-2 the MODS rev-cluster sort
+// inversion at 8c6b04b55. Two defect_* pins assert the FIXED
+// states and stay expected-red; zero heals authored.
+// Doc docs/audits/AUDIT-MERGE-31.md; sidecar
+// kernel/logs/solo-integration/audit-merge-31.cmd.txt; gate logs
+// kernel/logs/audit-merge-31/.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (audit-merge-31):
+// this lane's END decl */
+pub mod r_audit_merge31;
