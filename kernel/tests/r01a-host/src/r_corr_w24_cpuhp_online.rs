@@ -304,7 +304,7 @@ mod tests {
             rev.contains("defect_n_w24ch_rev2_bound_names_kick"),
             "defect pin 2 absent from the frozen review file"
         );
-        for id in ["F-W24CPUHP-REV-1", "F-W24CPUHP-REV-2"] {
+        for id in ["F-W24CH-REV-1", "F-W24CH-REV-2"] {
             assert!(doc.contains(id), "finding {id} absent from review doc");
         }
         let addendum = doc

@@ -1,0 +1,152 @@
+TIMESTAMP: 2026-10-04 UTC
+RUNNER:    worktree
+           /home/ubuntu/repos/veridian-os-corr-w24-cpuhp
+           (lane branched off origin/wave1/integration tip
+           f6e609bcf carrying the rev-w24-cpuhp-online merge)
+BASE:      wave1/integration @f6e609bcf (paired worktree
+           /tmp/veridian-base-w24cho, detached)
+BRANCH:    corr/w24-cpuhp-online (lane corr-w24-cpuhp-online)
+COMMITS:   (see git log wave1/integration..HEAD)
+PR:        base wave1/integration, title
+           `corr-w24-cpuhp-online: x2`
+VERDICT:   both defect pins green -- via real mechanism fixes.
+           F-W24CH-REV-1 (the remote-IPI mailbox's silent
+           overwrite): the sender's `remote_ipi` head is now
+           backed by a bounded FIFO (`remote_ipi_q`, cap 4) that
+           `take_remote_ipi` drains in arrival order, and the
+           receiver's fixed/Lowest arm routes through
+           `latch_ipi_vec` -- an IRR-style pending set (`ipi`
+           front = the highest pending vector + `ipi_q`, cap 8;
+           a repeated vector coalesces on the already-set bit;
+           each queued entry carries its own producer through
+           `take_ipi_kind`'s promotion). A push past either bound
+           counts `remote_ipi_drop`/`ipi_drop` -- named losses
+           printed `xipi_drop=`/`ipi_drop=` on the ext-smp done
+           census. F-W24CH-REV-2 (the bound omits
+           SYS_VCPU_KICK): the impl lane doc's corrective
+           addendum now names the scoped-but-vectorless poke --
+           `pub fn vcpu_kick(vcpu_cptr: u64)` exists, takes no
+           vector (it cannot deliver a call-function IPI), and
+           the leg's only call site kicks the BSP's vcpu (the
+           w15 watchdog twin); the AP's run door now counts KICK
+           exits on `Ap::kicks` printed `kicks=` on the census
+           (zero on the committed carrier). Zero edits to the
+           review pin file
+           (kernel/tests/r01a-host/src/r_rev_w24_cpuhp_online.rs)
+           and zero edits to the review doc's findings
+           (append-only corrective addendum -- asserted
+           byte-identical via `git show` of the base). No
+           corrective carrier re-run is owed: both fixes are
+           model + record -- the defect pins assert the FIXED
+           state on the committed tree and re-derive it live
+           host-side (the model driven: FIFO order, IRR order,
+           coalescing, producer attribution, counted drops; the
+           kick's one-arg signature re-parsed, the doc naming +
+           census field/no-op arm/BSP-only call site asserted).
+
+SCOPE:     vmm_smoke/src/boot/consumer.rs (F-1: remote_ipi FIFO
+           + ipi pending set + drop counters + drain/latch
+           rewrites) + vmm_smoke/src/linux_leg/smp_entry.rs
+           (F-1 census fields + F-2 kicks counter/count/print) +
+           vmm_smoke/src/linux_leg.rs (F-2: finish call site) +
+           docs/tracku/W24_CPUHP_ONLINE.md (F-1/F-2: corrective
+           addendum naming SYS_VCPU_KICK + the queue/drop shape)
+           + docs/reviews/REVIEW-W24-CPUHP-ONLINE.md
+           (append-only corrective addendum) +
+           TRACK-U-NATIVE-USERLAND.md (+1 corr END row) +
+           kernel/tests/r01a-host/src/lib.rs (x3 admits: sorted
+           MODS after `r_corr_w24_blk_persist_verify`, sorted
+           ROWS after `| corr-w24-blk-persist-verify |`, END decl
+           append). Lane files: corr pin file
+           kernel/tests/r01a-host/src/r_corr_w24_cpuhp_online.rs,
+           docs/tracku/CORR_W24_CPUHP_ONLINE.md, this sidecar.
+           Zero kernel/src/shared/init/libveridian/tools bytes.
+
+FINDINGS CLOSED:
+  F-W24CH-REV-1 (n) -- the remote-IPI mailbox was a single-slot
+    silent overwrite at both ends (the sender's `remote_ipi`
+    Option dropped an undrained second send; `latch_remote_ipi`
+    wrote `self.ipi` unconditionally over a pending different-
+    vector latch). Both halves of the review's FIXED clause
+    landed: queued latches that preserve distinct pending
+    vectors/sends (the `remote_ipi_q` FIFO on the sender, the
+    `ipi_q` IRR-style pending set on the receiver) AND the
+    counted/printed drops (`remote_ipi_drop`/`ipi_drop` ->
+    `xipi_drop=`/`ipi_drop=` on the census).
+    corr_rev1_xipi_queued_counted drives the real Lapic: two
+    back-to-back Remote sends drain FIFO in order, a distinct
+    lower vector survives beside the front and repeats coalesce,
+    MSI-vs-ICR producer attribution rides each queued entry, the
+    pending set delivers highest-vector-first, and pushes past
+    either bound count the named drops -- 5 sends held + 1
+    counted drop outbound, 9 held + 2 counted inbound.
+  F-W24CH-REV-2 (n) -- the AP-HLT bound named "no vCPU-scoped
+    inject" but omitted SYS_VCPU_KICK, and the doc text read
+    "the inject door has no vCPU-scoped syscall" -- false. The
+    addendum names it: vcpu_kick IS vCPU-scoped but vectorless
+    (one u64 cptr, no vector), the leg's only call site targets
+    the BSP vcpu (w15 watchdog), and the AP's run door counts
+    KICK exits on `kicks` (printed `kicks=`, zero on the
+    carrier; a delivered kick lands on the `VCPU_RUN_EXIT_KICK`
+    no-op arm verbatim -- it can only tear the run span, never
+    carry the call-function vector). The bound's conclusion
+    stands. corr_rev2_kick_named_censused re-parses the
+    signature, the doc naming, the census field/count/arm/print,
+    and the BSP-only call site.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  Sibling census/TRACK-U literal drift on the +1 END row and
+  +1 lib.rs decl + MODS/ROWS admit (row counters, decl-count
+  censuses, `successor_admits`-class last-row/last-mod pins,
+  including r_ext_smp_ipi's at-END admissions); head-relative
+  self-purity pins on prior lanes reading this lane's
+  vmm_smoke/src + docs/tracku edits as a production touch
+  inside their frozen scopes. Named in the paired attribution
+  below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm):
+  base  /tmp/veridian-base-w24cho @f6e609bcf detached:
+    9384 passed / 575 failed / 19 ignored.
+  head  this worktree (pre-sidecar; two own pins then red on
+    the missing sidecar + a finding-id spelling fix):
+    9378 passed / 586 failed / 19 ignored.
+  base-only (healed, base-red -> head-green), 2 pins -- the
+  lane's purpose:
+    r_rev_w24_cpuhp_online::tests::
+      defect_n_w24ch_rev1_remote_ipi_single_slot
+    r_rev_w24_cpuhp_online::tests::
+      defect_n_w24ch_rev2_bound_names_kick
+  head-only (new red), the EXPECTED-RED class above --
+  integrator-owned (this lane's vmm_smoke + docs/tracku +
+  TRACK-U/lib.rs bytes inside prior lanes' frozen scopes):
+    r_corr_w24_blk_persist_verify::tests::
+      corr_scope_zero_production_bytes
+    r_corr_w24_http_complete::tests::
+      corr_scope_zero_production_bytes
+    r_rev_w16_nohz_broadcast::tests::zero_production_bytes
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+    r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
+    r_rev_w21_blk_write::tests::zero_unowned_production_bytes
+    r_rev_w21_cf9_reset::tests::zero_unowned_production_bytes
+    r_rev_w21_console_open::tests::zero_unowned_production_bytes
+    r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+    r_rev_w24_cpuhp_online::tests::scope_zero_production_bytes
+    r_w24_http_complete::tests::lane_scope_is_evidence_only
+  Note: r_corr_w24_guest_tick's corr_scope_is_test_domain /
+  corr_rev4_authored_bytes_ascii are red at BOTH endpoints --
+  pre-existing base red (prior vmm_smoke merges inside its
+  frozen scope), not this lane's drift.
+
+GATES:
+  host suite: cd /tmp && RUST_MIN_STACK=16777216
+    R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path
+    <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+  abi-freeze: bash tools/check-abi-freeze.sh -- PASS (frozen
+    surface identical to committed manifest; 73 manifest-
+    touching transitions all amendment-covered)
+  cargo check -p vmm_smoke --target x86_64-unknown-none -- PASS
+  cargo check -p vmm_smoke --target x86_64-unknown-none
+    --features ext-smp-ipi -- PASS
+  rustfmt +nightly-2026-09-02 --edition 2021 on
+    r_corr_w24_cpuhp_online.rs
+  US-ASCII on authored + corrected files
