@@ -2052,11 +2052,18 @@ int main(void)
                             if (rcv > 0) {
                                 rb[rcv] = 0;
                                 {
+                                    /* Byte-exact over the full
+                                     * 39-byte request -- the same
+                                     * strictness the wire's rok
+                                     * verdict holds on the
+                                     * response direction. */
                                     int ok =
-                                        rcv >= 10
+                                        rcv == 39
                                         && memcmp(rb,
-                                                  "GET /w25tl",
-                                                  10) == 0;
+                                                  "GET /w25tl HTTP/1.0\r\n"
+                                                  "Host: veridian\r\n"
+                                                  "\r\n",
+                                                  39) == 0;
                                     snprintf(line, sizeof line,
                                              "veridian-ldd guest: "
                                              "w25tl req ok=%d "
