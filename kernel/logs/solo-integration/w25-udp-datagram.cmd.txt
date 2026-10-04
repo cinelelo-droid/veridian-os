@@ -183,10 +183,45 @@ GATES
     `lost marker: ee1cbf3a` red is pre-existing at base
     AND head -- classified, never re-baked).
   * host pin suite (paired comm diff vs merge-base):
-    own pins green. HEAD verbatim tail: <TAIL-HEAD>
-    BASE verbatim tail: <TAIL-BASE>
+    own pins green. HEAD verbatim tail: `test result: FAILED. 9791 passed; 680 failed; 19 ignored; 0 measured; 0 filtered out; finished in 55.91s` (680 = 653 base + 27
+    classified reds below; own 9/10 green at record
+    time -- the sidecar pin awaited these tails)
+    BASE verbatim tail: `test result: FAILED. 9808 passed; 653 failed; 19 ignored; 0 measured; 0 filtered out; finished in 54.77s`
   * paired FAILED-set comm diff vs merge-base worktree
-    `a16e9c434`: <PAIRED-DIFF>
+    `a16e9c434`: +27/-0, every head-only name a classified
+    class -- self-purity scope reds x21 (every prior
+    lane's zero-production-bytes scope pin measures the
+    whole base..HEAD delta and trips on this lane's own
+    init/src/loader.rs + tools/linux-guest/src/net-init.c
+    + vmm_smoke/src/linux_leg.rs + the new
+    docs/tracku/W25_UDP_DATAGRAM.md -- the n-AM24-5
+    class; zero production pins broken outside the
+    sanctioned classes): r_corr_w24_{blk_persist_verify,
+    boot_gen3,dns_udp,http_complete,hvc0_input,
+    post_exec_io}::{corr_scope_zero_production_bytes,
+    corr_scope_is_records_domain}, r_corr_w25_{blk_write
+    _path,exit_freeze,rtc_wallclock},
+    r_rev_w15_{blk_mount,exception_delivery,net_bind},
+    r_rev_w16_{nohz_broadcast,unsafe_docs},
+    r_rev_w20_pdptr_shadow, r_rev_w21_{blk_write,
+    cf9_reset,console_open}, r_rev_w22_blk_persist,
+    r_w24_http_complete::lane_scope_is_evidence_only,
+    r_w25_vcpu_inject::scope_zero_production_bytes;
+    integrator-owned census drift on defect pins x4
+    (r_audit_merge12_w1::defect_am12_1_dup_loader_arm,
+    r_audit_merge24::defect_am24_2_loader_arm_unreaimed,
+    r_audit_merge31::defect_m_am31_1_loader_census_arm
+    _stale, r_audit_merge32::defect_m_am32_1_loader
+    _marker_orphan -- the +9-line re-aim block grew the
+    live loader recount vs their pinned bounds; the
+    pins' own messages name the integrator the owner);
+    sanctioned supersession literal x1
+    (r_w25_tcp_listen::stage_span_reaimed -- the 4024
+    arm superseded by the re-measured 4025); own
+    pending sidecar pin x1
+    (r_w25_udp_datagram::sidecar_holds_invocation --
+    red until this file's verbatim tails landed; flips
+    green at this commit).
 
 SCOPE
   vmm_smoke/src/linux_leg.rs + tools/linux-guest/src/net-init.c

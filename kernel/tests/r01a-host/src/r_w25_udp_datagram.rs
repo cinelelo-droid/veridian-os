@@ -343,11 +343,7 @@ mod tests {
     #[test]
     fn stage_span_reaimed() {
         let loader = read_anchor("init/src/loader.rs");
-        for needle in [
-            "limit: 4025",
-            "Re-aim (w25-udp-datagram)",
-            "demand 137",
-        ] {
+        for needle in ["limit: 4025", "Re-aim (w25-udp-datagram)", "demand 137"] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }
     }
