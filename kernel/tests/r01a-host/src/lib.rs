@@ -11722,6 +11722,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w23_tcp_handshake", /* Re-aim (corr-w23-tcp-handshake): corr pin mod admitted sorted */
         "r_corr_w24_ap_bringup_bound", /* Re-aim (corr-w24-ap-bringup-bound): corr pin mod admitted sorted */
         "r_corr_w24_blk_persist_verify", /* Re-aim (corr-w24-blk-persist-verify): corr pin mod admitted sorted */
+        "r_corr_w24_boot_gen3", /* Re-aim (corr-w24-boot-gen3): corr pin mod admitted sorted */
         "r_corr_w24_cpuhp_online", /* Re-aim (corr-w24-cpuhp-online): corr pin mod admitted sorted */
         "r_corr_w24_dns_udp", /* Re-aim (corr-w24-dns-udp): corr pin mod admitted sorted */
         "r_corr_w24_guest_tick", /* Re-aim (corr-w24-guest-tick): corr pin mod admitted sorted */
@@ -12720,6 +12721,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w23-tcp-handshake |", /* Re-aim (corr-w23-tcp-handshake): corr ledger row admitted sorted */
         "| corr-w24-ap-bringup-bound |", /* Re-aim (corr-w24-ap-bringup-bound): corr ledger row admitted sorted */
         "| corr-w24-blk-persist-verify |", /* Re-aim (corr-w24-blk-persist-verify): corr ledger row admitted sorted */
+        "| corr-w24-boot-gen3 |", /* Re-aim (corr-w24-boot-gen3): corr ledger row admitted sorted */
         "| corr-w24-cpuhp-online |", /* Re-aim (corr-w24-cpuhp-online): corr ledger row admitted sorted */
         "| corr-w24-dns-udp |", /* Re-aim (corr-w24-dns-udp): corr ledger row admitted sorted */
         "| corr-w24-guest-tick |", /* Re-aim (corr-w24-guest-tick): corr ledger row admitted sorted */
@@ -21460,3 +21462,21 @@ pub mod r_audit_merge30;
 // successor_admits hatch. /* Re-aim (w25-acpi-poweroff):
 // this lane's END decl */
 pub mod r_w25_acpi_poweroff;
+
+// Lane corr-w24-boot-gen3: the corrective leg closing the
+// three findings of rev-w24-boot-gen3 (REVISE -- 0c/0M/1m/2n).
+// F-1 (m): the impl pin's conprobe bound now asserts >= 4
+// (every generation, as claimed). F-2 (n): the write-bound
+// carrier's .cmd.txt run header is committed beside it --
+// iter1_log_sha256 recomputed live, un-derivable fields marked
+// unrecorded. F-3 (n): the lane doc + TRACK-U row name the
+// `exec /bin/sh` enumeration's transitive evidence class.
+// Zero kernel/src/shared/init/libveridian/tools/vmm_smoke
+// bytes; zero review-file edits; append-only corrective
+// addendum. Report docs/tracku/CORR_W24_BOOT_GEN3.md; sidecar
+// kernel/logs/solo-integration/corr-w24-boot-gen3.cmd.txt;
+// gate logs kernel/logs/corr-w24-boot-gen3/.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w24-boot-gen3):
+// this lane's END decl */
+pub mod r_corr_w24_boot_gen3;
