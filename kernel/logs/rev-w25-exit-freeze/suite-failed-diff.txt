@@ -1,0 +1,22 @@
+=== rev-w25-exit-freeze paired suite-diff: base 79976ee71 (detached worktree) vs HEAD 393a17986 ===
+Run: cd /tmp && RUST_MIN_STACK=16777216 R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+
+base result: 9751 passed; 648 failed; 19 ignored (40.75s)
+head result: 9759 passed; 655 failed; 19 ignored (43.71s)
+
+comm -13 (healed vs base): none
+
+comm -23 (new reds vs base): 7, ALL classified --
+  CLASS A (expected-red by design, assert FIXED state):
+    defect_M_w25ef_rev1_tick_bail_rearms
+    defect_m_w25ef_rev2_sentinel_silence
+    defect_n_w25ef_rev3_reproduce_wording
+    defect_n_w25ef_rev4_prefix_exit_census
+    defect_n_w25ef_rev5_fire_count
+    defect_n_w25ef_rev6_w24_tail_numbering
+  CLASS B (bookkeeping red this run only -- suite-failed-diff
+    + sidecar land in the next commit; module re-run on the
+    committed tip confirms green):
+    rev_lane_bookkeeping
+
+Own-pin tally: 8 green + 6 defect-red + 1 bookkeeping = 15 tests
