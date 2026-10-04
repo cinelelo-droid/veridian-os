@@ -110,9 +110,30 @@ EXPECTED-RED (integrator-owned, not chased) --
   attribution below.
 
 PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
-  TBD -- filled post-commit from the paired base/head runs
-  (verbatim logs kernel/logs/corr-w25-exit-freeze/
-  {base,head}-suite.log + sorted {base,head}-failed.txt).
+  head test result: FAILED. 9785 passed; 651 failed; 19
+    ignored; 0 measured; 0 filtered out; finished in 39.57s
+  base test result: FAILED. 9771 passed; 656 failed; 19
+    ignored; 0 measured; 0 filtered out; finished in 39.16s
+  comm -23 base-failed.txt head-failed.txt (healed at head):
+    r_rev_w25_exit_freeze::tests::defect_M_w25ef_rev1_tick_bail_rearms
+    r_rev_w25_exit_freeze::tests::defect_m_w25ef_rev2_sentinel_silence
+    r_rev_w25_exit_freeze::tests::defect_n_w25ef_rev3_reproduce_wording
+    r_rev_w25_exit_freeze::tests::defect_n_w25ef_rev4_prefix_exit_census
+    r_rev_w25_exit_freeze::tests::defect_n_w25ef_rev5_fire_count
+    r_rev_w25_exit_freeze::tests::defect_n_w25ef_rev6_w24_tail_numbering
+  comm -13 base-failed.txt head-failed.txt (new red at head):
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+      class: head-relative self-purity pin (integrator-owned).
+      Its `merge-base..HEAD` diff assert reads ANY
+      docs/tracku/ byte as a foreign touch -- green at the
+      detached base only because the diff there is empty, and
+      structurally red on every successor lane since every
+      corr lane must write docs/tracku/CORR_<lane>.md.
+      Panic: "reviewed-lane byte touched:
+      docs/tracku/CORR_W25_EXIT_FREEZE.md". Listed not
+      chased; re-aims at the next fuse. All other base
+      failures (656 - 6 healed = 650 names, byte-identical
+      base-to-head) are unchanged pre-existing drift.
 
 GATES:
   host suite  cd /tmp && RUST_MIN_STACK=16777216 \
