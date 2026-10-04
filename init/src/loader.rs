@@ -2669,10 +2669,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // the same fence headroom (4022..4096).
         stage_span: SlotSpan {
             base: 3888,
-            limit: 4022, // Re-aim (merge w25-tcp-bulk): fused-union ELF re-measure 117 PT_LOAD + 16 stack + DDENV = demand 134; inside fence 4022..4096
-||||||| 8c6b04b55
-            limit: 4021, // Re-aim (w25-rtc-wallclock): union ELF re-measure 116 PT_LOAD + 16 stack + DDENV = demand 133; inside fence 4021..4096
-            limit: 4022, // Re-aim (w25-guest-shell): union ELF re-measure 117 PT_LOAD + 16 stack + DDENV = demand 134; inside fence 4022..4096
+            limit: 4022, // Re-aim (merge w25-guest-shell): fused-union ELF re-measure 117 PT_LOAD + 16 stack + DDENV = demand 134; inside fence 4022..4096
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,
