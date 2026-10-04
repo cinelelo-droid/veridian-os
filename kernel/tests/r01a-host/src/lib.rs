@@ -11738,6 +11738,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w24_virtio_rng", /* Re-aim (corr-w24-virtio-rng): corr pin mod admitted sorted */
         "r_corr_w25_blk_write_path", /* Re-aim (corr-w25-blk-write-path): corr pin mod admitted sorted */
         "r_corr_w25_exit_freeze", /* Re-aim (corr-w25-exit-freeze): corr pin mod admitted sorted */
+        "r_corr_w25_fork_exec", /* Re-aim (corr-w25-fork-exec): corr pin mod admitted sorted */
         "r_corr_w25_rtc_wallclock", /* Re-aim (corr-w25-rtc-wallclock): corr pin mod admitted sorted */
         "r_corr_w25_signal_delivery", /* Re-aim (corr-w25-signal-delivery): corr pin mod admitted sorted */
         "r_corr_w25_tcp_listen", /* Re-aim (corr-w25-tcp-listen): corr pin mod admitted sorted */
@@ -12766,6 +12767,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w24-virtio-rng |", /* Re-aim (corr-w24-virtio-rng): corr ledger row admitted sorted */
         "| corr-w25-blk-write-path |", /* Re-aim (corr-w25-blk-write-path): corr ledger row admitted sorted */
         "| corr-w25-exit-freeze |", /* Re-aim (corr-w25-exit-freeze): corr ledger row admitted sorted */
+        "| corr-w25-fork-exec |", /* Re-aim (corr-w25-fork-exec): corr ledger row admitted sorted */
         "| corr-w25-rtc-wallclock |", /* Re-aim (corr-w25-rtc-wallclock): corr ledger row admitted sorted */
         "| corr-w25-signal-delivery |", /* Re-aim (corr-w25-signal-delivery): corr ledger row admitted sorted */
         "| corr-w25-tcp-listen |", /* Re-aim (corr-w25-tcp-listen): corr ledger row admitted sorted */
@@ -22175,3 +22177,26 @@ pub mod r_rev_w25_udp_datagram;
 // successor_admits hatch. /* Re-aim (rev-w25-fork-exec):
 // this lane's END decl */
 pub mod r_rev_w25_fork_exec;
+
+// LANE corr-w25-fork-exec -- the corrective leg closing the
+// five findings of rev-w25-fork-exec (REVISE 0c/0M/1m/4n):
+// the `w25fx all` aggregate's stage fields derived from
+// recorded state (the compile-time `=1` literals gone; cwr/exe
+// count real stage-confirm bytes on a new st2 status pipe,
+// fd 8 riding through the execve -- wire bytes byte-identical),
+// the `w25fx frk ` census arm excluding the persona's `frk
+// fail` abort mark in both counting sites, every go-pipe gate
+// rc checked (fail-loud `gof` marks), the payload provenance
+// naming the stock Alpine 6.6.14-0-virt bzImage on both
+// surfaces, and the TRACK-U impl row naming its .gitignore
+// negations. Zero edits to the review pin file / review doc
+// findings (append-only corrective addendum); the rev1 + rev3
+// defect pins' re-anchors are self-contradictory (they needle
+// the literal forms their FIXED asserts forbid on the same
+// surface) -- documented, integrator-owned. Doc
+// docs/tracku/CORR_W25_FORK_EXEC.md; sidecar
+// kernel/logs/solo-integration/corr-w25-fork-exec.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w25-fork-exec):
+// this lane's END decl */
+pub mod r_corr_w25_fork_exec;

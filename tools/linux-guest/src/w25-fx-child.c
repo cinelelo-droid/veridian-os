@@ -23,6 +23,13 @@
  */
 #include "w25-proc-uart.h"
 
+/* The stage ledger: the pre-exec image dup2'd the status
+ * pipe's write end onto fd 8 before execve; fds persist
+ * across the address-space switch (no CLOEXEC), so this
+ * image's 'E' byte landing in the parent's drain is itself
+ * fd-table-persistence-across-exec evidence. */
+#define W25_FD_ST 8
+
 static int fx_streq(const char *a, const char *b)
 {
     while (*a && *a == *b) {
@@ -64,6 +71,11 @@ void w25_main(unsigned long *sp)
     w25_ln_str(&ln, " eok=");
     w25_ln_u32(&ln, (unsigned long)eok);
     w25_ln_flush(&ln);
+
+    /* Stage-confirm byte to the parent's ledger -- fd 8 came
+     * through the execve open. Unconditional: the `exe` mark
+     * fired whatever the verify verdict is. */
+    w25_write(W25_FD_ST, "E", 1);
 
     code = aok ? (eok ? 90 : 92) : 91;
     w25_exit_group(code);

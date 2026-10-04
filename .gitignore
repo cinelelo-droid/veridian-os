@@ -852,3 +852,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # committed as hostile-review deliverables)
 !kernel/logs/rev-w25-fork-exec/**/*.log
 !kernel/logs/rev-w25-fork-exec/**/*.txt
+
+# corr-w25-fork-exec lane evidence dir (gate logs + suite diffs --
+# the corrective lane's deliverables)
+!kernel/logs/corr-w25-fork-exec/**/*.log
+!kernel/logs/corr-w25-fork-exec/**/*.txt
