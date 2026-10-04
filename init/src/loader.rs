@@ -2628,6 +2628,13 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // past the 130 band came from merges after the last
         // re-aim. Band 3888..4021 inside the same fence headroom
         // (4021..4096).
+        // Re-aim (w25-process-lifecycle): the lifecycle census
+        // arms + `w25p done` print are part of that +3 drift --
+        // this lane's solo tree re-measured the union ELF at the
+        // same 116 PT_LOAD pages (93 + 12 + 11), demand = 116 +
+        // 16 stack + DDENV = 133, the loader's own denial line
+        // on the first carrier attempt (baseline-denial log
+        // committed). Same band 3888..4021, same fence.
         stage_span: SlotSpan {
             base: 3888,
             limit: 4021, // Re-aim (w25-rtc-wallclock): union ELF re-measure 116 PT_LOAD + 16 stack + DDENV = demand 133; inside fence 4021..4096

@@ -728,4 +728,12 @@ kernel/logs/w13-virtio-rng/**/target/
 # baseline shows the same door firing raw exits undecoded, and
 # the staging-denied log the pre-reaim band drift).
 !kernel/logs/w25-rtc-wallclock/**/*.log
+
+# w25-process-lifecycle lane evidence dir (the committed carrier
+# log records the first userland process lifecycle e2e: fork ->
+# child execve("/bin/w25exit") -> _exit(42) -> parent waitpid ->
+# WIFEXITED+WEXITSTATUS==42 verified, wait-blocking proven by wire
+# order, plus the held child `w25hold` the task census walks).
+!kernel/logs/w25-process-lifecycle/**/*.log
+!kernel/logs/w25-process-lifecycle/**/*.txt
 !kernel/logs/ext-vcpu-init/**/*.log
