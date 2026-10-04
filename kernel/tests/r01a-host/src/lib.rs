@@ -12104,6 +12104,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_guest_shell", /* Re-aim (rev-w25-guest-shell): review pin mod admitted sorted */
         "r_rev_w25_process_lifecycle", /* Re-aim (rev-w25-process-lifecycle): review pin mod admitted sorted */
         "r_rev_w25_rtc_wallclock", /* Re-aim (rev-w25-rtc-wallclock): review pin mod admitted sorted */
+        "r_rev_w25_signal_delivery", /* Re-aim (rev-w25-signal-delivery): review pin mod admitted sorted */
         "r_rev_w25_tcp_bulk", /* Re-aim (rev-w25-tcp-bulk): review pin mod admitted sorted */
         "r_rev_w25_tcp_listen", /* Re-aim (rev-w25-tcp-listen): review pin mod admitted sorted */
         "r_rev_w25_vcpu_inject", /* Re-aim (rev-w25-vcpu-inject): review pin mod admitted sorted */
@@ -13274,6 +13275,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-rtc-wallclock |", /* Re-aim (w25-rtc-wallclock): this lane's ledger row admitted sorted */
         "| w25-rtc-wallclock-rev |", /* Re-aim (rev-w25-rtc-wallclock): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-signal-delivery |", /* Re-aim (w25-signal-delivery): this lane's ledger row admitted sorted */
+        "| w25-signal-delivery-rev |", /* Re-aim (rev-w25-signal-delivery): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-tcp-bulk |", /* Re-aim (w25-tcp-bulk): this lane's ledger row admitted sorted */
         "| w25-tcp-bulk-rev |", /* Re-aim (rev-w25-tcp-bulk): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-tcp-listen |", /* Re-aim (w25-tcp-listen): this lane's ledger row admitted sorted */
@@ -22040,3 +22042,23 @@ pub mod r_w25_signal_delivery;
 // successor_admits hatch. /* Re-aim (corr-w25-tcp-listen):
 // this lane's END decl */
 pub mod r_corr_w25_tcp_listen;
+
+// LANE rev-w25-signal-delivery -- the hostile independent
+// review of w25-signal-delivery (impl merged at f731bb039):
+// every substantive claim re-derived from the committed
+// carrier verbatim -- sha256 + line census + all twelve
+// marks at the doc's own line numbers, the census recount,
+// field-exact decode arithmetic (pid flow, WIFSIGNALED +
+// WTERMSIG==11, SI_USER==0), persona syscall/ABI honesty,
+// the pending-delivery proof (mask held ins->unblock,
+// snd<dlv data-flow-ordered), and the stage_span re-aim
+// live-measured at both tips (118/119 PT_LOAD, demand
+// 135/136, limit 4024). Verdict SOUND -- 0c/0M/0m/6n;
+// six defect_* pins assert FIXED states and stay
+// expected-red until a corr lane heals the impl surfaces.
+// Doc docs/reviews/REVIEW-W25-SIGNAL-DELIVERY.md; sidecar
+// kernel/logs/solo-integration/rev-w25-signal-delivery.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w25-signal-delivery):
+// this lane's END decl */
+pub mod r_rev_w25_signal_delivery;
