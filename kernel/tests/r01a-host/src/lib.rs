@@ -11738,6 +11738,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w24_virtio_rng", /* Re-aim (corr-w24-virtio-rng): corr pin mod admitted sorted */
         "r_corr_w25_blk_write_path", /* Re-aim (corr-w25-blk-write-path): corr pin mod admitted sorted */
         "r_corr_w25_exit_freeze", /* Re-aim (corr-w25-exit-freeze): corr pin mod admitted sorted */
+        "r_corr_w25_fd_notify", /* Re-aim (corr-w25-fd-notify): corr pin mod admitted sorted */
         "r_corr_w25_fileio_persist", /* Re-aim (corr-w25-fileio-persist): corr pin mod admitted sorted */
         "r_corr_w25_fork_exec", /* Re-aim (corr-w25-fork-exec): corr pin mod admitted sorted */
         "r_corr_w25_mmap_fault", /* Re-aim (corr-w25-mmap-fault): corr pin mod admitted sorted */
@@ -12782,6 +12783,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w24-virtio-rng |", /* Re-aim (corr-w24-virtio-rng): corr ledger row admitted sorted */
         "| corr-w25-blk-write-path |", /* Re-aim (corr-w25-blk-write-path): corr ledger row admitted sorted */
         "| corr-w25-exit-freeze |", /* Re-aim (corr-w25-exit-freeze): corr ledger row admitted sorted */
+        "| corr-w25-fd-notify |", /* Re-aim (corr-w25-fd-notify): corr ledger row admitted sorted */
         "| corr-w25-fileio-persist |", /* Re-aim (corr-w25-fileio-persist): corr ledger row admitted sorted */
         "| corr-w25-fork-exec |", /* Re-aim (corr-w25-fork-exec): corr ledger row admitted sorted */
         "| corr-w25-mmap-fault |", /* Re-aim (corr-w25-mmap-fault): corr ledger row admitted sorted */
@@ -22611,3 +22613,25 @@ pub mod r_corr_w25_unix_socket;
 // END-reaching reader carries the successor_admits hatch.
 // /* Re-aim (rev-w25-fd-notify): this lane's END decl */
 pub mod r_rev_w25_fd_notify;
+
+// LANE corr-w25-fd-notify -- the corrective leg closing the
+// four record findings of rev-w25-fd-notify (REVISE
+// 0c/0M/1m/3n, merged 1ca319e96): the doc, TRACK-U impl row,
+// and impl pin docstring now name the 500ms timerfd re-arm
+// `pol`'s ela=2287 actually measured (F-REV-1); the impl
+// sidecar's `sbk` gloss names the rt_sigprocmask SIG_BLOCK
+// mask-block stage (F-REV-2); the w25-fd-uart.h nr comment
+// carries nr 286 matching the define (F-REV-3); the impl
+// pin's stage_span assertion cites the live 4030 heal's own
+// literals 125 PT_LOAD / demand 142 (F-REV-4, the sanctioned
+// impl-pin literal fix). All four defect_* pins flip green
+// by real fixes on the declared surfaces; zero edits to the
+// review pin file and zero edits to the review doc's
+// findings (append-only corrective addendum). Doc
+// docs/tracku/CORR_W25_FD_NOTIFY.md; sidecar
+// kernel/logs/solo-integration/corr-w25-fd-notify.cmd.txt;
+// gate logs kernel/logs/corr-w25-fd-notify/.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w25-fd-notify):
+// this lane's END decl */
+pub mod r_corr_w25_fd_notify;
