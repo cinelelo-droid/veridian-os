@@ -1,11 +1,13 @@
 # rev-w25-blk-write-path source audit -- mechanism orderings + scope audit
 # audited at review HEAD (merge tip 68a5f5ce6 = origin/wave1/integration);
-# independent of the lane doc
+# independent of the lane doc.
+# Note: verbatim source quotes transliterated to US-ASCII
+# (em-dash -> --, >=-glyph -> >=, section glyph -> S, box-draw -> -).
 
 == linux_leg.rs W11Disk: one VA, no shadow (off/read/write) ==
-4225:// ── W11 (virtio-blk): leg-side backend + dispatch glue ──────────────
+4225:// -- W11 (virtio-blk): leg-side backend + dispatch glue --------------
 4226:
-4227:/// The generated scratch disk — grant-band frames mapped contiguously
+4227:/// The generated scratch disk -- grant-band frames mapped contiguously
 4228:/// at `W11_DISK_VA`. `capacity`/`read`/`write` are plain slice access;
 4229:/// `Err(())` is unreachable (bounds are validated by the model) but
 4230:/// kept for the trait's real-backend contract. W22 (blk-persist): the
@@ -94,7 +96,7 @@
 4363:    true
 4364:}
 4365:
-4366:/// W11/W13 (pci-hostbridge): the PCI config mechanism-1 decode —
+4366:/// W11/W13 (pci-hostbridge): the PCI config mechanism-1 decode --
 4367:/// `cf8` is the `0xCF8` latch model, `port` the data-window port the
 
 == linux_leg.rs w22 img staging (member staged; ref VA kept pristine) ==
@@ -277,7 +279,7 @@
 409:        }
 410:        // Coverage gap: a descriptor overlapping the leg-injected
 411:        // unbacked range must not move a byte through its scratch
-412:        // stand-in — the chain fails routed, never silently wrong.
+412:        // stand-in -- the chain fails routed, never silently wrong.
 413:        if let Some((lo, hi)) = self.mem_gap {
 414:            for d in Self::request_descs(descs) {
 415:                if d.addr < hi && d.addr + u64::from(d.len) > lo {
@@ -285,7 +287,7 @@
 417:                }
 418:            }
 419:        }
-420:        // nreal ≥ 2 proven — the unwrap-free `else` arms stay fail-
+420:        // nreal >= 2 proven -- the unwrap-free `else` arms stay fail-
 421:        // closed rather than trust the count twice.
 422:        let Some(hdr) = Self::request_descs(descs).next() else {
 423:            return Err(self.fail(BlkError::ChainTooShort { descs: nreal }));
@@ -293,7 +295,7 @@
 425:        let Some(tail) = Self::request_descs(descs).last() else {
 426:            return Err(self.fail(BlkError::ChainTooShort { descs: nreal }));
 427:        };
-428:        // Header: device-readable (the driver wrote it), ≥ REQ_HDR_LEN.
+428:        // Header: device-readable (the driver wrote it), >= REQ_HDR_LEN.
 429:        if hdr.writable || hdr.len < REQ_HDR_LEN {
 430:            return Err(self.fail(BlkError::HeaderBad {
 431:                index: hdr.index,
@@ -301,7 +303,7 @@
 433:                len: hdr.len,
 434:            }));
 435:        }
-436:        // Status: device-writable and non-empty — the status byte is
+436:        // Status: device-writable and non-empty -- the status byte is
 437:        // the chain's last byte and must land inside the offered desc
 438:        // (a len-0 desc would place it at `tail.addr - 1`, outside
 439:        // every offered descriptor).
@@ -317,7 +319,7 @@
 449:        let req_type = u32::from_le_bytes(raw[0..4].try_into().unwrap_or([0; 4]));
 450:        let sector = u64::from_le_bytes(raw[8..16].try_into().unwrap_or([0; 8]));
 451:
-452:        // Direction gates — the whole chain is checked before a byte
+452:        // Direction gates -- the whole chain is checked before a byte
 453:        // moves, so a violation never leaves a partial transfer.
 454:        let data_len = nreal - 2;
 455:        match req_type {
@@ -339,7 +341,7 @@
   ...
 496:
 497:        // Every routing violation is out of the way: from here the
-498:        // chain completes — the only question is the status byte.
+498:        // chain completes -- the only question is the status byte.
 499:        let mut bytes = 0u64; // data bytes actually moved guest-side
 500:        let mut status = STATUS_S_OK;
 501:        match req_type {
@@ -362,7 +364,7 @@
 518:                }
 519:                // Global 512-byte stream: descs may split sectors, so
 520:                // chunks are bounded by BOTH the desc tail and the
-521:                // current sector boundary — a partial sector crossing a
+521:                // current sector boundary -- a partial sector crossing a
 522:                // desc edge accumulates in `buf` and commits on fill.
 523:                let mut buf = [0u8; SECTOR_BYTES as usize];
 524:                let mut g_off = 0u64;
@@ -431,11 +433,11 @@
 587:                bytes = done as u64;
 588:            }
 589:            // The dispatch above has already returned on every other
-590:            // value — this arm is unreachable by construction.
+590:            // value -- this arm is unreachable by construction.
 591:            _ => {}
 592:        }
 593:
-594:        // Status byte — last byte of the chain's last descriptor.
+594:        // Status byte -- last byte of the chain's last descriptor.
 595:        let status_gpa = tail.addr + u64::from(tail.len) - 1;
 596:        mem.copy_in(status_gpa, &[status])
 597:            .map_err(|source| self.fail(BlkError::Payload { source }))?;
@@ -480,13 +482,13 @@
 159:    /// Transport-layer failure (notify decode, queue engine, MSI-X).
 160:    /// `NEEDS_RESET` state is whatever the transport's own rule latched.
 161:    Transport(VirtioPciError),
-162:    /// The chain held fewer than 2 real descriptors — header + status
+162:    /// The chain held fewer than 2 real descriptors -- header + status
 163:    /// is the minimum legal request shape.
 164:    ChainTooShort {
 165:        /// Real descriptor count after the indirect shell is removed.
 166:        descs: usize,
 167:    },
-168:    /// The first real descriptor is not a ≥16-byte device-readable
+168:    /// The first real descriptor is not a >=16-byte device-readable
 169:    /// header (`WRITE` set means the driver declared it
 170:    /// device-writable).
 171:    HeaderBad {
@@ -497,7 +499,7 @@
 176:        /// Its byte length.
 177:        len: u32,
 178:    },
-179:    /// The last real descriptor is not device-writable — the status
+179:    /// The last real descriptor is not device-writable -- the status
 180:    /// byte has nowhere to land.
 181:    StatusBad {
 182:        /// Ring/table index of the offending entry.
@@ -517,7 +519,7 @@
 196:        req_type: u32,
 197:    },
 198:    /// A request type the spec assigns behind a feature this device
-199:    /// never offered — the driver used an unnegotiated feature
+199:    /// never offered -- the driver used an unnegotiated feature
 200:    /// (`GET_LIFETIME`, `DISCARD`, `WRITE_ZEROES`, `SECURE_ERASE`, the
 201:    /// zoned family).
 202:    FeatureNotNegotiated {
@@ -529,7 +531,7 @@
 208:        /// The request type value on the wire.
 209:        req_type: u32,
 210:    },
-211:    /// FLUSH carrying data descriptors — the request shape §5.2.6.4.4
+211:    /// FLUSH carrying data descriptors -- the request shape S5.2.6.4.4
 212:    /// does not allow.
 213:    FlushWithData {
 214:        /// Number of data descriptors present.
@@ -540,7 +542,7 @@
 219:        /// The summed data byte count.
 220:        bytes: u64,
 221:    },
-222:    /// `sector + len/512` reaches past `capacity` — a driver contract
+222:    /// `sector + len/512` reaches past `capacity` -- a driver contract
 223:    /// violation (the spec's "beyond the end of the device" bound).
 224:    SectorOutOfCapacity {
 225:        /// First sector of the request.
@@ -551,13 +553,13 @@
 230:        capacity: u64,
 231:    },
 232:    /// A guest-memory copy failed inside a descriptor the engine had
-233:    /// already bounds-validated — unreachable under a consistent
+233:    /// already bounds-validated -- unreachable under a consistent
 234:    /// `GuestMem`, named anyway (never a panic path).
 235:    Payload {
 236:        /// The guest-memory bounds failure.
 237:        source: MemError,
 238:    },
-239:    /// The descriptor overlaps the leg-injected coverage gap — a GPA
+239:    /// The descriptor overlaps the leg-injected coverage gap -- a GPA
 240:    /// range inside `ram_len` that the VMM's memory view does not
 241:    /// back (the linux_leg flat window's index-0 hole). Completing
 242:    /// the request would trust a scratch stand-in, so the chain
@@ -612,11 +614,11 @@
 160:    IndirectTableOutOfRange { index: u16 },
 161:    /// Indirect entry count exceeds [`MAX_INDIRECT_ENTRIES`].
 162:    IndirectTooLong { index: u16, entries: u32 },
-163:    /// `INDIRECT` inside an indirect table — nesting is refused.
+163:    /// `INDIRECT` inside an indirect table -- nesting is refused.
 164:    NestedIndirect { index: u16 },
 165:    /// `avail.idx` advanced by more than the queue size in one poll.
 166:    AvailIdxJump { prev: u16, cur: u16, size: u16 },
-167:    /// Available-ring slot held an index ≥ queue size.
+167:    /// Available-ring slot held an index >= queue size.
 168:    AvailRingIndex { slot: u16, index: u16, size: u16 },
 169:    /// Caller's descriptor scratch is smaller than the validated chain.
 170:    ScratchTooSmall { need: usize, have: usize },
@@ -626,7 +628,7 @@
 174:
 175:impl core::fmt::Display for VirtqError {
 176:    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-177:        // Variant names only — guest addresses/values are redacted.
+177:        // Variant names only -- guest addresses/values are redacted.
 178:        use VirtqError::*;
 179:        let s = match self {
 180:            SizeInvalid { .. } => "queue size invalid",
@@ -709,7 +711,7 @@
 848:
 849:    /// Indirect leg of a chain: validate the outer descriptor's table
 850:    /// bounds (len multiple of 16, addr aligned, in-RAM, entry cap), then
-851:    /// walk the table — nested indirect refused, `next` bound by entry
+851:    /// walk the table -- nested indirect refused, `next` bound by entry
 852:    /// count, whole-chain budget `qsize` including the outer descriptor.
 853:    #[allow(clippy::too_many_arguments)]
 854:    fn walk_indirect(

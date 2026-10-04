@@ -1,6 +1,6 @@
 //! Lane `rev-w25-blk-write-path`: the hostile independent review of
 //! `w25-blk-write-path` (impl tip `cf88d0cc1` = P2 of merge
-//! `68a5f5ce62ed9c8205e83310c70e36ed2d4e1bd296`, the
+//! `68a5f5ce6cce5a7adbe2a690e37cb062576c8d74`, the
 //! `wave1/integration` tip this review cut from; impl's own base /
 //! branch point `3553b3468d69b83d7ed55d5bf363f10234d9808b`).
 //! Verdict: **REVISE** -- 0 critical / 0 major / 1 minor / 4 notes.
@@ -86,11 +86,11 @@ mod tests {
     const GITIGNORE: &str = ".gitignore";
     const LOADER: &str = "init/src/loader.rs";
     const CARRIER_LOG: &str = "kernel/logs/w25-blk-write-path/carrier-release.host-smp1-m768.log";
-    const CARRIER_CMD: &str = "kernel/logs/w25-blk-write-path/carrier-release.host-smp1-m768.cmd.txt";
-    const CARRIER_SHA: &str =
-        "2c33001466336cedf3a8ad9f0ad9e77a94c991283212240574bca5060a297925";
+    const CARRIER_CMD: &str =
+        "kernel/logs/w25-blk-write-path/carrier-release.host-smp1-m768.cmd.txt";
+    const CARRIER_SHA: &str = "2c33001466336cedf3a8ad9f0ad9e77a94c991283212240574bca5060a297925";
     /// wave1/integration tip this review cut from (the impl merge).
-    const MERGE_TIP: &str = "68a5f5ce62ed9c8205e83310c70e36ed2d4e1bd296";
+    const MERGE_TIP: &str = "68a5f5ce6cce5a7adbe2a690e37cb062576c8d74";
     /// The impl lane's own base (branch point / merge-base).
     const IMPL_BASE: &str = "3553b3468d69b83d7ed55d5bf363f10234d9808b";
     /// The impl lane tip (merge P2).
@@ -320,7 +320,9 @@ mod tests {
         // immediately before its svc line (:72710 -> :72711).
         let svc_write = line_idx(&log, "w11 svc type=1 sector=0x40");
         assert!(
-            log.lines().nth(svc_write - 1).unwrap_or("")
+            log.lines()
+                .nth(svc_write - 1)
+                .unwrap_or("")
                 .contains("w14 irq inject addr=0xfee00000 data=0x25"),
             "write completion irq not adjacent to its svc line"
         );
@@ -365,7 +367,10 @@ mod tests {
             log.contains("w22 img wb sec=0x47 4041424344"),
             "sec 0x47 dump head drifted"
         );
-        let wb = log.lines().filter(|l| l.contains("w22 img wb sec=")).count();
+        let wb = log
+            .lines()
+            .filter(|l| l.contains("w22 img wb sec="))
+            .count();
         assert_eq!(wb, 8, "wb dump count drifted");
         assert!(log.contains("w22 img delta_sectors=8 dumped=8"));
         // And the dumps are exactly the written window 0x40..0x47.
@@ -409,7 +414,7 @@ mod tests {
             svc.iter().all(|l| l.contains("status=0")),
             "a chain completed with nonzero status"
         );
-        let w14 = last_census(&log, "w14 done:");
+        let w14 = last_census(&log, "w14 done: q_live");
         assert_eq!(field(w14, "ok"), 6, "ok drifted");
         assert_eq!(field(w14, "ioerr"), 0, "ioerr drifted");
     }
@@ -423,7 +428,10 @@ mod tests {
     #[test]
     fn readback_true_reread() {
         let blk = read_anchor(BLK_RS);
-        assert!(blk.contains("backend.read(sec, &mut buf)"), "read path gone");
+        assert!(
+            blk.contains("backend.read(sec, &mut buf)"),
+            "read path gone"
+        );
         assert!(blk.contains("mem.copy_in(d.addr + at"), "copy_in gone");
         let leg = read_anchor(LEG_RS);
         // One VA, no cache: read copies the same frames write wrote.
@@ -436,7 +444,10 @@ mod tests {
         assert!(src.contains("VERIFY_SEC 60"), "verify window drifted");
         assert!(src.contains("PROBE_SEC 64"), "probe window drifted");
         let log = read_anchor(CARRIER_LOG);
-        assert!(log.contains("w25 blkinit open od=1"), "O_DIRECT not granted");
+        assert!(
+            log.contains("w25 blkinit open od=1"),
+            "O_DIRECT not granted"
+        );
         // The shifted window's head (untouched sectors) reads zeros
         // -- a true re-read, not a pattern replay.
         assert!(
@@ -500,7 +511,7 @@ mod tests {
             .map(|l| field(l, "descs"))
             .sum();
         assert_eq!(dsc_sum, 23, "descriptor census drifted");
-        let w14 = last_census(&log, "w14 done:");
+        let w14 = last_census(&log, "w14 done: q_live");
         assert_eq!(field(w14, "dsc"), 23, "dsc field drifted");
     }
 
@@ -519,7 +530,9 @@ mod tests {
                 .filter(|l| l.contains(&format!("type={ty}")))
                 .collect()
         };
-        let w14 = last_census(&log, "w14 done:");
+        // The chain census -- `w14 done:` alone is ambiguous
+        // (a `w14 done: msi_delivered` per-function line trails it).
+        let w14 = last_census(&log, "w14 done: q_live");
         assert_eq!(field(w14, "chains"), svc.len() as u64, "chains");
         assert_eq!(field(w14, "in"), t("0").len() as u64, "in");
         assert_eq!(field(w14, "out"), t("1").len() as u64, "out");
@@ -595,7 +608,10 @@ mod tests {
         let base_tracker = git_show(MERGE_TIP, TRACKER);
         assert!(base_tracker.contains("| w25-blk-write-path |"));
         let base_leg = git_show(MERGE_TIP, LEG_RS);
-        assert!(base_leg.contains("w25 done:"), "merge tip lost census print");
+        assert!(
+            base_leg.contains("w25 done:"),
+            "merge tip lost census print"
+        );
         assert!(base_leg.contains("w25_pattern_sector"));
         let pin = read_anchor(IMPL_PIN);
         let n_tests = pin.matches("#[test]").count();
@@ -618,10 +634,7 @@ mod tests {
     #[test]
     fn scope_zero_production_bytes() {
         let prod = diff_names(IMPL_BASE, IMPL_TIP, &["kernel/src", "shared"]);
-        assert!(
-            prod.is_empty(),
-            "impl touched kernel/src/shared: {prod:?}"
-        );
+        assert!(prod.is_empty(), "impl touched kernel/src/shared: {prod:?}");
         let code = diff_names(
             IMPL_BASE,
             IMPL_TIP,
