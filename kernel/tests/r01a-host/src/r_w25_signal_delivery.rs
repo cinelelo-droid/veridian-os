@@ -284,18 +284,21 @@ mod tests {
         assert_eq!(find(&log, "w25sg seg rc="), 1);
     }
 
-    /// The stage_span re-aim the tip's own drift demanded: the
-    /// union ELF re-measured at 118 PT_LOAD pages (95 + 12 + 11)
-    /// at base and head -- demand 135 = +16 stack +1 DDENV --
-    /// band re-aimed 3888..4023 inside the fence. The lane's own
-    /// census arms add zero PT_LOAD pages.
+    /// The stage_span re-aim the tip's own drift demanded (118
+    /// PT_LOAD solo, demand 135, band 4023) superseded at the
+    /// w25-tcp-listen merge: the fused union ELF re-measured
+    /// 119 PT_LOAD pages (96 + 12 + 11) -- this lane's census
+    /// arms add zero -- demand 136, band re-aimed 3888..4024
+    /// inside the fence, both provenance blocks carried.
     #[test]
     fn stage_span_reaimed() {
         let loader = read_anchor(LOADER_RS);
         for needle in [
-            "limit: 4023",
+            "limit: 4024",
             "Re-aim (w25-signal-delivery)",
+            "Re-aim (merge w25-signal-delivery onto",
             "demand = 135",
+            "= 119 + 16 + 1 = 136",
         ] {
             assert!(loader.contains(needle), "loader.rs missing {needle}");
         }

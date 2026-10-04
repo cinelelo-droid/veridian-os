@@ -1,0 +1,17 @@
+r_audit_merge32::tests::defect_n_am32_2_rtc_row_self_neighbor
+r_audit_merge32::tests::lane_bookkeeping
+r_corr_w25_vcpu_inject::tests::corr_scope_zero_production_bytes
+r_rev_w24_dns_udp::tests::scope_zero_production_bytes
+r_rev_w24_hvc0_input::tests::scope_zero_production_bytes
+r_rev_w24_multi_conn::tests::scope_zero_production_bytes
+r_rev_w25_blk_write_path::tests::scope_zero_production_bytes
+r_rev_w25_exit_freeze::tests::impl_scope_and_heals
+r_rev_w25_guest_shell::tests::defect_n_w25gs_rev1_tracku_feed_transcript
+r_rev_w25_guest_shell::tests::defect_n_w25gs_rev2_doorbell_trigger
+r_rev_w25_guest_shell::tests::defect_n_w25gs_rev3_s5_commit_wording
+r_rev_w25_guest_shell::tests::impl_scope_and_heals
+r_rev_w25_tcp_bulk::tests::defect_n_w25tb_rev1_pin_prologue_demand_stale
+r_rev_w25_tcp_bulk::tests::defect_n_w25tb_rev2_ack_pacing_overclaim
+r_rev_w25_tcp_bulk::tests::defect_n_w25tb_rev3_hak_containment_unverifiable
+r_rev_w25_tcp_bulk::tests::impl_scope_and_lane_bookkeeping
+r_rev_w25_vcpu_inject::tests::impl_scope_and_merge_topology

@@ -6092,6 +6092,47 @@ struct W12Wire {
     brt: u64,
     bak: u64,
     bsum: u64,
+    // W25 (tcp-listen): the first INBOUND session -- the
+    // wire's CLIENT side, a full direction flip of the served
+    // sessions above. `lst_st` is the honest state walk:
+    // 0 idle / 1 syn_sent (the guest's knock observed, the
+    // peer's SYN staged) / 2 established (the guest's SYN|ACK
+    // observed, the completing ACK + the request staged) / 3
+    // last_ack (the peer's FIN|ACK staged after the guest's
+    // FIN) / 4 closed. `lst_gip`/`lst_gmac`/`lst_lport` are
+    // the guest endpoint learned on the knock; `lst_gnxt` /
+    // `lst_wnxt` the live seq edges each way; `lst_conn` the
+    // session counter (fresh ISN per session). `lst_rbuf` /
+    // `lst_rlen` accumulate the guest's response bytes for the
+    // byte-exact `lst_rok` verdict. The remaining `lst_*`
+    // u64s are the per-stage ledger the `w25tl done:` census
+    // prints.
+    lst_st: u8,
+    lst_gip: [u8; 4],
+    lst_gmac: [u8; 6],
+    lst_lport: u16,
+    lst_gnxt: u32,
+    lst_wnxt: u32,
+    lst_conn: u64,
+    lst_rbuf: [u8; 256],
+    lst_rlen: usize,
+    lst_knk: u64,
+    lst_syn: u64,
+    lst_sya: u64,
+    lst_est: u64,
+    lst_rqs: u64,
+    lst_drx: u64,
+    lst_rby: u64,
+    lst_aks: u64,
+    lst_pak: u64,
+    lst_fin: u64,
+    lst_fna: u64,
+    lst_cls: u64,
+    lst_rok: u64,
+    lst_unx: u64,
+    lst_rst: u64,
+    lst_ckb: u64,
+    lst_dup: u64,
 }
 
 /// W21 (arp-resolve): the 16-bit one's-complement checksum the
@@ -6269,6 +6310,77 @@ fn w24_tcp_seg(
     end
 }
 
+/// W25 (tcp-listen): one INBOUND session segment from the wire
+/// peer -- the SYNTHESIZED remote client. `gmac`/`gip` are the
+/// guest endpoint learned on the knock, `lport` the guest's
+/// bound listen port, `seq`/`ackn`/`flags` the TCP fields,
+/// `syn` to carry an MSS option, `payload` the data bytes (the
+/// request). Source MAC/IP are the gateway's -- the peer IS the
+/// gateway host, a distinct TCP tuple whose source port is
+/// `W25TL_EPH` (a real outbound dial, not a reply on either
+/// served port). Checksum filled as w23. Returns the segment
+/// length.
+fn w25tl_tcp_seg(
+    gmac: &[u8; 6],
+    gip: &[u8; 4],
+    lport: u16,
+    seq: u32,
+    ackn: u32,
+    flags: u8,
+    syn: bool,
+    payload: &[u8],
+    out: &mut [u8; 256],
+) -> usize {
+    out[0..6].copy_from_slice(gmac);
+    out[6..12].copy_from_slice(&W21_GW_MAC);
+    out[12] = 0x08;
+    out[13] = 0x00;
+    // IPv4 -- ihl 5, DF set, ttl 64, proto 6.
+    let tcp_hlen = if syn { 24 } else { 20 };
+    let total = (20 + tcp_hlen + payload.len()) as u16;
+    out[14] = 0x45;
+    out[15] = 0;
+    out[16..18].copy_from_slice(&total.to_be_bytes());
+    out[18] = 0x77;
+    out[19] = 0x25; // IP id -- the lane's own marker
+    out[20] = 0x40;
+    out[21] = 0;
+    out[22] = 64;
+    out[23] = 6;
+    out[24] = 0;
+    out[25] = 0;
+    out[26..30].copy_from_slice(&W21_GW_IP);
+    out[30..34].copy_from_slice(gip);
+    let cs = w21_cksum(&out[14..34]);
+    out[24..26].copy_from_slice(&cs.to_be_bytes());
+    // TCP -- the ephemeral source port, the guest's bound
+    // port destination, header length 5 or 6 words.
+    let t = 34usize;
+    out[t..t + 2].copy_from_slice(&W25TL_EPH.to_be_bytes());
+    out[t + 2..t + 4].copy_from_slice(&lport.to_be_bytes());
+    out[t + 4..t + 8].copy_from_slice(&seq.to_be_bytes());
+    out[t + 8..t + 12].copy_from_slice(&ackn.to_be_bytes());
+    out[t + 12] = ((tcp_hlen / 4) as u8) << 4;
+    out[t + 13] = flags;
+    out[t + 14..t + 16].copy_from_slice(&W23_WIN.to_be_bytes());
+    out[t + 16] = 0;
+    out[t + 17] = 0;
+    out[t + 18] = 0;
+    out[t + 19] = 0;
+    if syn {
+        // MSS 1460 -- a real client's SYN option.
+        out[t + 20] = 2;
+        out[t + 21] = 4;
+        out[t + 22] = 0x05;
+        out[t + 23] = 0xb4;
+    }
+    out[t + tcp_hlen..t + tcp_hlen + payload.len()].copy_from_slice(payload);
+    let end = t + tcp_hlen + payload.len();
+    let cs = w23_tcp_cksum(&W21_GW_IP, gip, &out[t..end]);
+    out[t + 16..t + 18].copy_from_slice(&cs.to_be_bytes());
+    end
+}
+
 /// W24 (http-fetch): assemble the staged response head -- the
 /// status line for `ok` (200 vs the honest 404) plus
 /// `Content-Length: <body bytes>` where the length is emitted
@@ -6320,6 +6432,28 @@ fn w25_bulk_byte(i: u64) -> u8 {
         .wrapping_add(0xa5)
         & 0xff) as u8
 }
+
+/// W25 (tcp-listen): the rendezvous port the guest's listen
+/// announcement knocks on -- a UDP datagram to the gateway's
+/// :9425 carrying `W25TL` + the bound port BE16, observed by
+/// `end_tx_frame` the same way every answer here is observed:
+/// on the guest's wire frame, never by time.
+const W25TL_KNOCK: u16 = 9425;
+/// W25: the wire peer's ephemeral source port for the inbound
+/// session it dials on the knock -- the SYNTHESIZED remote
+/// client (a distinct TCP tuple from both served ports).
+const W25TL_EPH: u16 = 8425;
+/// W25: the wire peer's client-side ISN base; each session adds
+/// a 4K stride (the same per-connection ISN doctrine the :80
+/// ledger uses).
+const W25TL_ISN: u32 = 0x7725_0000;
+/// W25: the request the wire peer pushes once the completing
+/// ACK is staged -- the inbound session's data-in half.
+const W25TL_REQ: &[u8] = b"GET /w25tl HTTP/1.0\r\nHost: veridian\r\n\r\n";
+/// W25: the response the persona's accepted socket writes --
+/// the wire's `rok` census field is the byte-exact verdict on
+/// the drained stream.
+const W25TL_RESP: &[u8] = b"veridian w25tl listen reply\n";
 
 /// W25 (tcp-bulk): the staged bulk response head -- the same
 /// HTTP/1.0 shape as `w24_http_head` (a separate builder, so the
@@ -7588,6 +7722,401 @@ impl W12Wire {
                                 print("\n");
                             }
                         }
+                    } else if dport == W25TL_EPH {
+                        // W25 (tcp-listen): the guest's side of
+                        // the INBOUND session -- segments
+                        // addressed to the wire peer's ephemeral
+                        // port (the SYNTHESIZED remote client).
+                        // The direction is the served arms'
+                        // flip: the WIRE's SYN opened this
+                        // session (staged on the knock); the
+                        // guest's SYN|ACK below is the real
+                        // listen path answering -- the guest
+                        // stack's syn-recv emitted it, its
+                        // accept queue holds the child socket
+                        // until the completing ACK lands it.
+                        // Then: the request in, the response
+                        // out, the guest's FIN -> the peer's
+                        // FIN|ACK -> the final ACK -> closed.
+                        let seq = u32::from_be_bytes([f[t + 4], f[t + 5], f[t + 6], f[t + 7]]);
+                        let ackn = u32::from_be_bytes([f[t + 8], f[t + 9], f[t + 10], f[t + 11]]);
+                        let doff = usize::from(f[t + 12] >> 4) * 4;
+                        let flags = f[t + 13];
+                        let gip = [f[26], f[27], f[28], f[29]];
+                        let plen = seg_end.saturating_sub(t + doff);
+                        if doff < 20 || t + doff > seg_end {
+                            self.lst_unx += 1;
+                        } else if w23_tcp_cksum(&gip, &W21_GW_IP, &f[t..seg_end]) != 0 {
+                            // Same doctrine as the served arms
+                            // -- a real peer drops bad-checksum
+                            // segments silently; counted, never
+                            // answered.
+                            self.lst_ckb += 1;
+                            if self.lst_ckb <= 4 {
+                                print("[vmm_smoke] w25tl ckbad seq=");
+                                print_hex(u64::from(seq));
+                                print("\n");
+                            }
+                        } else if flags & W23_RST != 0 {
+                            // The guest's reset -- the listen
+                            // socket survives it; the session
+                            // falls back to idle.
+                            self.lst_rst += 1;
+                            self.lst_st = 0;
+                            if self.lst_rst <= 4 {
+                                print("[vmm_smoke] w25tl rst\n");
+                            }
+                        } else if flags & W23_SYN != 0
+                            && flags & W23_ACK != 0
+                            && self.lst_st == 1
+                            && sport == self.lst_lport
+                            && gip == self.lst_gip
+                            && ackn == self.lst_wnxt
+                        {
+                            // The guest's SYN|ACK -- the lane's
+                            // first-half verdict: the real
+                            // listen path (the syn-recv socket
+                            // the SYN landed) answered with the
+                            // ack edge on the staged ISN+1.
+                            self.lst_sya += 1;
+                            self.lst_gnxt = seq.wrapping_add(1);
+                            self.lst_st = 2;
+                            if self.lst_sya <= 4 {
+                                print("[vmm_smoke] w25tl synack seq=");
+                                print_hex(u64::from(seq));
+                                print(" ack=");
+                                print_hex(u64::from(ackn));
+                                print(" dport=");
+                                print_u64(u64::from(self.lst_lport));
+                                print("\n");
+                            }
+                            // The completing ACK -- its
+                            // delivery moves the guest's child
+                            // socket onto the accept queue (the
+                            // accept() that returns it).
+                            let mut p = [0u8; 256];
+                            let n = w25tl_tcp_seg(
+                                &self.lst_gmac,
+                                &self.lst_gip,
+                                self.lst_lport,
+                                self.lst_wnxt,
+                                self.lst_gnxt,
+                                W23_ACK,
+                                false,
+                                &[],
+                                &mut p,
+                            );
+                            if self.pend_n < self.pend.len() {
+                                self.pend[self.pend_n][..n].copy_from_slice(&p[..n]);
+                                self.pend_len[self.pend_n] = n;
+                                self.pend_n += 1;
+                                self.lst_est += 1;
+                                if self.lst_est <= 4 {
+                                    print("[vmm_smoke] w25tl estab seq=");
+                                    print_hex(u64::from(self.lst_wnxt));
+                                    print(" ack=");
+                                    print_hex(u64::from(self.lst_gnxt));
+                                    print(" staged\n");
+                                }
+                            } else {
+                                self.pend_drop += 1;
+                            }
+                            // The request itself -- the
+                            // data-in half the accepted socket
+                            // recv()s.
+                            let mut p = [0u8; 256];
+                            let n = w25tl_tcp_seg(
+                                &self.lst_gmac,
+                                &self.lst_gip,
+                                self.lst_lport,
+                                self.lst_wnxt,
+                                self.lst_gnxt,
+                                W23_PSH | W23_ACK,
+                                false,
+                                W25TL_REQ,
+                                &mut p,
+                            );
+                            if self.pend_n < self.pend.len() {
+                                self.pend[self.pend_n][..n].copy_from_slice(&p[..n]);
+                                self.pend_len[self.pend_n] = n;
+                                self.pend_n += 1;
+                                self.lst_rqs += 1;
+                                if self.lst_rqs <= 4 {
+                                    print("[vmm_smoke] w25tl req n=");
+                                    print_u64(W25TL_REQ.len() as u64);
+                                    print(" staged\n");
+                                }
+                            } else {
+                                self.pend_drop += 1;
+                            }
+                            self.lst_wnxt = self
+                                .lst_wnxt
+                                .wrapping_add(W25TL_REQ.len() as u32);
+                        } else if self.lst_st >= 2
+                            && sport == self.lst_lport
+                            && gip == self.lst_gip
+                        {
+                            if seq == self.lst_gnxt {
+                                if self.lst_st == 2 {
+                                    if plen > 0 {
+                                        // The guest's response
+                                        // bytes drained to the
+                                        // wire -- consumed at
+                                        // the live edge and
+                                        // accumulated for the
+                                        // byte-exact `rok`
+                                        // verdict at close.
+                                        self.lst_drx += 1;
+                                        self.lst_rby += plen as u64;
+                                        if self.lst_drx <= 8 {
+                                            print("[vmm_smoke] w25tl rx n=");
+                                            print_u64(plen as u64);
+                                            print(" seq=");
+                                            print_hex(u64::from(seq));
+                                            print("\n");
+                                        }
+                                        let room =
+                                            self.lst_rbuf.len() - self.lst_rlen;
+                                        let k = room.min(plen);
+                                        self.lst_rbuf[self.lst_rlen
+                                            ..self.lst_rlen + k]
+                                            .copy_from_slice(
+                                                &f[t + doff..t + doff + k],
+                                            );
+                                        self.lst_rlen += k;
+                                        self.lst_gnxt = self
+                                            .lst_gnxt
+                                            .wrapping_add(plen as u32)
+                                            .wrapping_add(u32::from(
+                                                flags & W23_FIN != 0,
+                                            ));
+                                        // ACK the consumed edge.
+                                        let mut p = [0u8; 256];
+                                        let n = w25tl_tcp_seg(
+                                            &self.lst_gmac,
+                                            &self.lst_gip,
+                                            self.lst_lport,
+                                            self.lst_wnxt,
+                                            self.lst_gnxt,
+                                            W23_ACK,
+                                            false,
+                                            &[],
+                                            &mut p,
+                                        );
+                                        if self.pend_n < self.pend.len() {
+                                            self.pend[self.pend_n][..n]
+                                                .copy_from_slice(&p[..n]);
+                                            self.pend_len[self.pend_n] = n;
+                                            self.pend_n += 1;
+                                            self.lst_aks += 1;
+                                            if self.lst_aks <= 8 {
+                                                print(
+                                                    "[vmm_smoke] w25tl ack staged\n",
+                                                );
+                                            }
+                                        } else {
+                                            self.pend_drop += 1;
+                                        }
+                                        if flags & W23_FIN != 0 {
+                                            // The guest's close
+                                            // riding the data --
+                                            // answer ACK-of-FIN +
+                                            // the peer's FIN in
+                                            // one FIN|ACK.
+                                            self.lst_fin += 1;
+                                            if self.lst_fin <= 4 {
+                                                print("[vmm_smoke] w25tl fin seq=");
+                                                print_hex(u64::from(seq));
+                                                print("\n");
+                                            }
+                                            let mut p = [0u8; 256];
+                                            let n = w25tl_tcp_seg(
+                                                &self.lst_gmac,
+                                                &self.lst_gip,
+                                                self.lst_lport,
+                                                self.lst_wnxt,
+                                                self.lst_gnxt,
+                                                W23_FIN | W23_ACK,
+                                                false,
+                                                &[],
+                                                &mut p,
+                                            );
+                                            if self.pend_n < self.pend.len() {
+                                                self.pend[self.pend_n][..n]
+                                                    .copy_from_slice(&p[..n]);
+                                                self.pend_len[self.pend_n] = n;
+                                                self.pend_n += 1;
+                                                self.lst_fna += 1;
+                                                if self.lst_fna <= 4 {
+                                                    print(
+                                                        "[vmm_smoke] w25tl finack staged\n",
+                                                    );
+                                                }
+                                            } else {
+                                                self.pend_drop += 1;
+                                            }
+                                            self.lst_wnxt =
+                                                self.lst_wnxt.wrapping_add(1);
+                                            self.lst_st = 3;
+                                        }
+                                    } else if flags & W23_FIN != 0 {
+                                        // The bare close -- the
+                                        // guest's FIN: ACK-of-FIN
+                                        // + the peer's FIN in one
+                                        // FIN|ACK segment.
+                                        self.lst_fin += 1;
+                                        if self.lst_fin <= 4 {
+                                            print("[vmm_smoke] w25tl fin seq=");
+                                            print_hex(u64::from(seq));
+                                            print("\n");
+                                        }
+                                        self.lst_gnxt =
+                                            self.lst_gnxt.wrapping_add(1);
+                                        let mut p = [0u8; 256];
+                                        let n = w25tl_tcp_seg(
+                                            &self.lst_gmac,
+                                            &self.lst_gip,
+                                            self.lst_lport,
+                                            self.lst_wnxt,
+                                            self.lst_gnxt,
+                                            W23_FIN | W23_ACK,
+                                            false,
+                                            &[],
+                                            &mut p,
+                                        );
+                                        if self.pend_n < self.pend.len() {
+                                            self.pend[self.pend_n][..n]
+                                                .copy_from_slice(&p[..n]);
+                                            self.pend_len[self.pend_n] = n;
+                                            self.pend_n += 1;
+                                            self.lst_fna += 1;
+                                            if self.lst_fna <= 4 {
+                                                print(
+                                                    "[vmm_smoke] w25tl finack staged\n",
+                                                );
+                                            }
+                                        } else {
+                                            self.pend_drop += 1;
+                                        }
+                                        self.lst_wnxt =
+                                            self.lst_wnxt.wrapping_add(1);
+                                        self.lst_st = 3;
+                                    } else if flags & W23_ACK != 0 {
+                                        // A pure ACK -- the
+                                        // guest's edge advancing
+                                        // (the request's ACK,
+                                        // the keepalive edge);
+                                        // accepted silent.
+                                        self.lst_pak += 1;
+                                    } else {
+                                        self.lst_unx += 1;
+                                    }
+                                } else if self.lst_st == 3 {
+                                    // last_ack -- the final ACK
+                                    // of the orderly close.
+                                    if flags & W23_ACK != 0
+                                        && ackn == self.lst_wnxt
+                                        && plen == 0
+                                        && flags & W23_FIN == 0
+                                    {
+                                        self.lst_st = 4;
+                                        self.lst_cls += 1;
+                                        // The response verdict
+                                        // lands with the close:
+                                        // the guest's bytes
+                                        // byte-exact == the
+                                        // persona's written
+                                        // reply.
+                                        self.lst_rok = u64::from(
+                                            self.lst_rlen == W25TL_RESP.len()
+                                                && self.lst_rbuf[..self.lst_rlen]
+                                                    == W25TL_RESP[..],
+                                        );
+                                        if self.lst_cls <= 4 {
+                                            print("[vmm_smoke] w25tl closed rok=");
+                                            print_u64(self.lst_rok);
+                                            print("\n");
+                                        }
+                                    } else {
+                                        self.lst_unx += 1;
+                                    }
+                                } else {
+                                    self.lst_unx += 1;
+                                }
+                            } else if seq.wrapping_sub(self.lst_gnxt) > 0x8000_0000 {
+                                // Below the live edge -- a
+                                // retransmit of already-acked
+                                // bytes (a late SYN|ACK lands
+                                // here too): re-ACK the edge;
+                                // while our FIN is out, re-offer
+                                // it.
+                                self.lst_dup += 1;
+                                if self.lst_dup <= 8 {
+                                    print("[vmm_smoke] w25tl dup seq=");
+                                    print_hex(u64::from(seq));
+                                    print("\n");
+                                }
+                                let mut p = [0u8; 256];
+                                let n = if self.lst_st == 3 {
+                                    w25tl_tcp_seg(
+                                        &self.lst_gmac,
+                                        &self.lst_gip,
+                                        self.lst_lport,
+                                        self.lst_wnxt.wrapping_sub(1),
+                                        self.lst_gnxt,
+                                        W23_FIN | W23_ACK,
+                                        false,
+                                        &[],
+                                        &mut p,
+                                    )
+                                } else {
+                                    w25tl_tcp_seg(
+                                        &self.lst_gmac,
+                                        &self.lst_gip,
+                                        self.lst_lport,
+                                        self.lst_wnxt,
+                                        self.lst_gnxt,
+                                        W23_ACK,
+                                        false,
+                                        &[],
+                                        &mut p,
+                                    )
+                                };
+                                if self.pend_n < self.pend.len() {
+                                    self.pend[self.pend_n][..n].copy_from_slice(&p[..n]);
+                                    self.pend_len[self.pend_n] = n;
+                                    self.pend_n += 1;
+                                    self.lst_aks += 1;
+                                } else {
+                                    self.pend_drop += 1;
+                                }
+                            } else {
+                                // Beyond the live edge -- the
+                                // same named bound as the
+                                // served arms.
+                                self.lst_unx += 1;
+                                if self.lst_unx <= 8 {
+                                    print("[vmm_smoke] w25tl unx st=");
+                                    print_u64(u64::from(self.lst_st));
+                                    print(" seq=");
+                                    print_hex(u64::from(seq));
+                                    print("\n");
+                                }
+                            }
+                        } else {
+                            // A segment on the peer's ephemeral
+                            // port with no live session -- the
+                            // single-tracked-session bound,
+                            // named.
+                            self.lst_unx += 1;
+                            if self.lst_unx <= 8 {
+                                print("[vmm_smoke] w25tl unx st=");
+                                print_u64(u64::from(self.lst_st));
+                                print(" seq=");
+                                print_hex(u64::from(seq));
+                                print("\n");
+                            }
+                        }
                     }
                 }
             } else if f.len() >= 34
@@ -7718,6 +8247,108 @@ impl W12Wire {
                             self.dns_b += 1;
                             if self.dns_b <= 4 {
                                 print("[vmm_smoke] w24 dns badq\n");
+                            }
+                        }
+                    }
+                    // W25 (tcp-listen): the rendezvous knock --
+                    // the guest's listen announcement, a UDP
+                    // datagram on `W25TL_KNOCK` whose payload is
+                    // `W25TL` + the bound port BE16. The peer's
+                    // SYN is staged ON THIS OBSERVED FRAME --
+                    // never by time (the answer-on-demand
+                    // doctrine) -- so the session's causal order
+                    // is the guest's own: bind+listen first,
+                    // the SYN second.
+                    if ulen >= 8 && t + ulen <= seg_end && dport == W25TL_KNOCK {
+                        let csum = u16::from_be_bytes([f[t + 6], f[t + 7]]);
+                        let gip = [f[26], f[27], f[28], f[29]];
+                        let mut gmac = [0u8; 6];
+                        gmac.copy_from_slice(&f[6..12]);
+                        let m = &f[t + 8..t + ulen];
+                        if csum != 0
+                            && w24_udp_cksum(&gip, &W21_GW_IP, &f[t..t + ulen]) != 0
+                        {
+                            self.lst_ckb += 1;
+                            if self.lst_ckb <= 4 {
+                                print("[vmm_smoke] w25tl knock ckbad\n");
+                            }
+                        } else if m.len() >= 7 && &m[..5] == b"W25TL" {
+                            let lport = u16::from_be_bytes([m[5], m[6]]);
+                            self.lst_knk += 1;
+                            // A fresh rendezvous -- from idle
+                            // or after close, the next session
+                            // gets its own ISN; a repeat knock
+                            // for the in-flight endpoint is the
+                            // guest's retransmit, re-served.
+                            let fresh = self.lst_st == 0 || self.lst_st == 4;
+                            let live = self.lst_st == 1
+                                && lport == self.lst_lport
+                                && gip == self.lst_gip;
+                            if fresh {
+                                self.lst_conn += 1;
+                            }
+                            if fresh || live {
+                                self.lst_gip = gip;
+                                self.lst_gmac = gmac;
+                                self.lst_lport = lport;
+                                self.lst_gnxt = 0;
+                                self.lst_rlen = 0;
+                                self.lst_rok = 0;
+                                let isn = W25TL_ISN
+                                    .wrapping_add((self.lst_conn as u32) << 12);
+                                self.lst_wnxt = isn.wrapping_add(1);
+                                self.lst_st = 1;
+                                if self.lst_knk <= 4 {
+                                    print("[vmm_smoke] w25tl knock lport=");
+                                    print_u64(u64::from(lport));
+                                    print(" conn=");
+                                    print_u64(self.lst_conn);
+                                    print("\n");
+                                }
+                                let mut p = [0u8; 256];
+                                let n = w25tl_tcp_seg(
+                                    &gmac,
+                                    &gip,
+                                    lport,
+                                    isn,
+                                    0,
+                                    W23_SYN,
+                                    true,
+                                    &[],
+                                    &mut p,
+                                );
+                                if self.pend_n < self.pend.len() {
+                                    self.pend[self.pend_n][..n]
+                                        .copy_from_slice(&p[..n]);
+                                    self.pend_len[self.pend_n] = n;
+                                    self.pend_n += 1;
+                                    self.lst_syn += 1;
+                                    if self.lst_syn <= 4 {
+                                        print("[vmm_smoke] w25tl syn seq=");
+                                        print_hex(u64::from(isn));
+                                        print(" dport=");
+                                        print_u64(u64::from(lport));
+                                        print(" staged\n");
+                                    }
+                                } else {
+                                    self.pend_drop += 1;
+                                }
+                            } else {
+                                // A knock for another endpoint
+                                // while a session is live --
+                                // the single-tracked-session
+                                // bound, named.
+                                self.lst_unx += 1;
+                                if self.lst_unx <= 8 {
+                                    print("[vmm_smoke] w25tl knock unx st=");
+                                    print_u64(u64::from(self.lst_st));
+                                    print("\n");
+                                }
+                            }
+                        } else {
+                            self.lst_unx += 1;
+                            if self.lst_unx <= 8 {
+                                print("[vmm_smoke] w25tl knock bad\n");
                             }
                         }
                     }
@@ -8491,6 +9122,61 @@ fn w15net_done(
     print_u64(wire.dns_b);
     print(" dnk=");
     print_u64(wire.dns_k);
+    print("\n");
+    // W25 (tcp-listen): the inbound session's own line -- the
+    // wire's CLIENT ledger, a second census line so the
+    // served-session census stays byte-identical: `lcn`
+    // sessions initiated (fresh knocks), `knk` knocks
+    // observed, `syn` SYNs staged, `sya` guest SYN|ACKs
+    // observed (the listen path answering), `est` handshakes
+    // completed (the completing ACK staged -- the guest's
+    // child socket lands on the accept queue on its
+    // delivery), `rqs` request segments staged, `drx` guest
+    // data segments observed, `rby` response bytes drained,
+    // `aks` edge ACKs staged, `pak` guest pure-ACKs accepted,
+    // `fin` guest FINs observed, `fna` FIN|ACKs staged, `cls`
+    // sessions confirmed closed, `rok` the byte-exact
+    // response verdict, `lux` unexpected segments, `lrs`
+    // guest RSTs, `lck` checksum drops, `ldp` duplicates.
+    // A clean session reads lcn=1 knk=1 syn=1 sya=1 est=1
+    // rqs=1 drx>=1 rby>=1 rok=1 fin=1 fna=1 cls=1 lux=0 lrs=0
+    // lck=0.
+    print("[vmm_smoke] w25tl done: lcn=");
+    print_u64(wire.lst_conn);
+    print(" knk=");
+    print_u64(wire.lst_knk);
+    print(" syn=");
+    print_u64(wire.lst_syn);
+    print(" sya=");
+    print_u64(wire.lst_sya);
+    print(" est=");
+    print_u64(wire.lst_est);
+    print(" rqs=");
+    print_u64(wire.lst_rqs);
+    print(" drx=");
+    print_u64(wire.lst_drx);
+    print(" rby=");
+    print_u64(wire.lst_rby);
+    print(" aks=");
+    print_u64(wire.lst_aks);
+    print(" pak=");
+    print_u64(wire.lst_pak);
+    print(" fin=");
+    print_u64(wire.lst_fin);
+    print(" fna=");
+    print_u64(wire.lst_fna);
+    print(" cls=");
+    print_u64(wire.lst_cls);
+    print(" rok=");
+    print_u64(wire.lst_rok);
+    print(" lux=");
+    print_u64(wire.lst_unx);
+    print(" lrs=");
+    print_u64(wire.lst_rst);
+    print(" lck=");
+    print_u64(wire.lst_ckb);
+    print(" ldp=");
+    print_u64(wire.lst_dup);
     print("\n");
 }
 

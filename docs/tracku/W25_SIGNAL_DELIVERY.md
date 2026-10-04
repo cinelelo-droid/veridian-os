@@ -170,5 +170,8 @@ host pins `kernel/tests/r01a-host/src/r_w25_signal_delivery.rs`
 already re-measured at demand 135 (118 PT_LOAD = 95+12+11 at
 both base and head -- the +1 drift arrived with merges after the
 w25-guest-shell re-aim; this lane's census arms add zero
-PT_LOAD pages) -- `limit: 4022 -> 4023` inside the same fence.
+PT_LOAD pages) -- `limit: 4022 -> 4023` solo; at the
+w25-tcp-listen merge the fused union ELF re-measured 119
+PT_LOAD (96+12+11), demand 136, so the landed band is
+`limit: 4024` with both provenance blocks carried.
 ZERO kernel/src/shared bytes.
