@@ -10,8 +10,9 @@
 //! exist? rtc model present or unhandled?"): BOTH. The MC146818
 //! model shipped with w12-pit-rtc (`vmm_smoke/src/boot/rtc.rs`)
 //! already implements the honest subset -- index/data regs
-//! 0x00-0x0D + century at 0x32, reg-A UIP asserted per spec
-//! timing inside the last ~244 us of each emulated second, BCD
+//! 0x00-0x0D + century at 0x32, reg-A UIP asserted inside
+//! the last ~244 us warn window of each emulated second (the
+//! ~1984 us update-transfer cycle is not held), BCD
 //! vs binary decode per reg-B DM, 24/12-hour face per reg-B
 //! bit 1, reg-C read-clears, reg-D VRT, and a fixed seed epoch
 //! 2026-01-01 00:00:00 (NOT host-seeded -- stated in the model's
@@ -102,8 +103,8 @@ mod tests {
     // ---- Model: the MC146818 subset the door serves ----------
 
     /// The model contract the guest's wall-clock read composes
-    /// on: the two door ports, the register map, UIP timing per
-    /// spec, BCD-vs-binary decode per reg-B DM, the century byte
+    /// on: the two door ports, the register map, UIP warn-window
+    /// timing, BCD-vs-binary decode per reg-B DM, the century byte
     /// at 0x32, and an honestly declared FIXED seed epoch
     /// (2026-01-01 00:00:00 -- never host-seeded).
     #[test]
@@ -141,7 +142,8 @@ mod tests {
             assert!(rtc.contains(needle), "rtc.rs lost {needle}");
         }
         // UIP asserts inside the last ~244 us of a second -- the
-        // spec's 2 ms update-in-progress window at 32768 Hz.
+        // spec warn window at 32768 Hz (the ~1984 us
+        // update-transfer cycle is not held).
         assert!(
             rtc.contains("self.sec_ticks >= 32760"),
             "rtc.rs lost the UIP timing bound"
