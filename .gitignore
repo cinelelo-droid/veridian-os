@@ -631,3 +631,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # needle slices, source audit, and paired suite diff).
 !kernel/logs/rev-w24-hvc0-input/**/*.log
 !kernel/logs/rev-w24-hvc0-input/**/*.txt
+# w24-dns-udp lane evidence dir (the committed carrier log records
+# the first UDP e2e on the answer-on-demand wire: a real RFC 1035
+# DNS query for w24dns.test on UDP :53, the synthesized nameserver's
+# spec-valid response over virtio rx, and the guest's parsed A
+# record).
+!kernel/logs/w24-dns-udp/**/*.log

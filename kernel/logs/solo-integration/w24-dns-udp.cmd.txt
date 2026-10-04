@@ -1,0 +1,40 @@
+TIMESTAMP: 2026-10-04T05:46Z
+LANE: w24-dns-udp
+RUNNER: tools/run-w3-linux-guest-r2.sh --linux-guest-carrier --cpu host --smp 1 --memory 768 --release --timeout 3600 --run-root /tmp/w24dns-run1 --log kernel/logs/w24-dns-udp/carrier-release.host-smp1-m768.log
+BASE: origin/wave1-integration tip d0041fc3b
+BRANCH: feat/w24-dns-udp
+PR BASE: wave1/integration
+VERDICT: PASS
+
+CARRIER EVIDENCE (verbatim; committed log kernel/logs/w24-dns-udp/carrier-release.host-smp1-m768.log, 345513 lines / 23254074 bytes, sha256=0f0e686f29b2879df789a084dd444fd1942452e792c9950fc68b3bcc6fb23dab; run cmd.txt: terminal_marker=observed, marker_misses=0, exit_status=0)
+
+* Query on the wire (guest->peer): line 290195 `[guest] veridian-ldd guest: w24 dns tx name=w24dns.test id=0x2407 len=29 rc=29 errno=0` -- the guest's SOCK_DGRAM sendto to 10.0.2.2:53 carried the composed 29-byte RFC 1035 query; line 292418 `w24 dns qry=24070100000100000000000006773234646e7304746573740000010001` is the query's own bytes printed verbatim (ID 0x2407, flags RD, QDCOUNT 1, QNAME 06 "w24dns" 04 "test" 00, QTYPE A, QCLASS IN).
+* Wire-side parse + answer stage: line 288288 `[vmm_smoke] w24 dns qry id=0x2407 sport=46028 qtype=1 name=w24dns.test` -- the model's UDP arm classified the proto-17 frame, folded the guest's nonzero UDP checksum to zero, walked the question's stored name field, decoded the dotted name; line 288289 `[vmm_smoke] w24 dns ans staged` -- w24_dns_pkt composed the spec-valid response (ID echoed, QR|AA|RA|RD, question verbatim, one A answer NAME=0xC00C -> W24_DNS_ADDR) into the pend queue for virtio rx drain.
+* Response through virtio rx: line 294157 `[guest] w24 dns rx len=45 id=0x2407 flags=0x8580 qd=1 an=1` -- the staged 87-byte frame drained through rx_len/rx_fill into the guest-posted rxq buffer (MSI-X), the DGRAM recv delivered the 45-byte DNS message; line 297161 `w24 dns rrh=24078580000100010000000006773234646e7304746573740000010001c00c000100010000003c00040a000242` is the response's own bytes verbatim.
+* Guest-side parse: line 298482 `w24 dns resolved=10.0.2.66 ttl=60` -- the guest skipped the question section, followed the 0xC00C name pointer, required TYPE A/CLASS IN/RDLENGTH 4, read RDATA; the resolved address is parsed content, not a constant. Line 299418 `w24 dns done ok=1` -- the verdict mark.
+* Ledger at teardown: line 345497 `w15net done: ... dok=1 ... serr=0 ... nrst=0 ... pdr=0 ... dnq=1 dna=1 dno=0 dnb=0 dnk=0` -- one well-formed query, one A answer staged, zero malformed drops, zero checksum drops; the persona's standing :9 send probes stay uncounted (not DNS traffic).
+
+WHAT THE LANE BUILT
+
+* Model side (vmm_smoke/src/linux_leg.rs): the wire's first UDP service -- a new end_tx_frame arm classifies IPv4 proto-17 frames to W21_GW_IP:W24_DNS_PORT(53), accepts a nonzero UDP checksum only when w24_udp_cksum folds it to zero (RFC 768 zero field = none, skipped), parses the DNS header + first question's stored name field (labels <0x40 to a 0 byte or a 0xC0 pointer's second byte), and stages w24_dns_pkt's response into the same pend->rx_len/rx_fill->w14_deliver machinery ARP/ICMP/TCP answers ride. QTYPE A stages the 10.0.2.66 answer; other QTYPEs get an honest ANCOUNT-0 answer (dns_o). Malformed/bad-checksum drops count dns_b/dns_k. Census fields dnq/dna/dno/dnb/dnk appended to w15net done. Constants W24_DNS_PORT/W24_DNS_ADDR/W24_DNS_TTL.
+* Guest side (tools/linux-guest/src/net-init.c): after `w24 done` and before `w19 netinit park`, a fresh socket(AF_INET,SOCK_DGRAM,0) (O_NONBLOCK), sendto of the composed 29-byte w24dns.test A query to 10.0.2.2:53 with the tx mark + the query's own hex, recv_wait(10000ms) for the response, verification of ID echo/QR/RCODE/ANCOUNT, the shared dns_name_end name walk over the question + answer name fields, the TYPE/CLASS/TTL/RDLENGTH gate, and the resolved-address + `w24 dns done ok=` marks -- all on the raw-PIO com1 door like every persona mark.
+* Payload: tools/linux-guest/build.sh produced buildroot-2026.08 bzImage 7.1.13 (sha256=87aaca4164ea9d5c8085854953018263f7963f07c22e73a2a2185cc98c581c34 per build log); tools/linux-guest/pack-net-initramfs.sh packed the net-init persona (gcc -static -O2 /init + dev/console,null,ttyS0 newc) over target/linux-guest/initramfs.cpio. The runner's `--linux-guest-carrier` consumes target/linux-guest/{bzImage,initramfs.cpio} and builds vmm_smoke.elf + initramfs.tar itself.
+
+GATES
+
+* cargo check -p vmm_smoke --target x86_64-unknown-none: PASS (dev profile, 0 warnings on lane regions).
+* Host pin crate compiles: cargo check --lib PASS; r_w24_dns_udp: 8 tests.
+* Paired r01a-host suite (RUST_MIN_STACK=16777216, run from /tmp, R01A_HOST_REPO_ROOT=<wt>, cargo test --lib): base FAILED=591 -> head FAILED=600, new-in-head +9 (all EXPECTED-RED below), healed +0. r_w24_dns_udp: 8/8 PASS.
+* bash tools/check-abi-freeze.sh: PASS (frozen surface identical to committed manifest; regen provenance @ 885c0704917b verified)
+* rustfmt +nightly-2026-09-02: r_w24_dns_udp.rs CLEAN; linux_leg.rs lane regions clean (file carries 184 pre-existing diffs at base, none in lane regions).
+* US-ASCII: all authored files/lines clean.
+
+EXPECTED-RED (classified, not chased) -- the +9 new-in-head:
+  * 8x r_rev_w18*/r_rev_w19*::review_bookkeeping -- the rev lanes' read-only-scope guard asserts `git diff --name-only HEAD` carries no tools//vmm_smoke/ byte; uncommitted production edits trip it ("working tree carries a production byte: tools/linux-guest/src/net-init.c"). Transient to the pre-commit tree by the guard's own design (clear once the lane's bytes are committed); same sanctioned class w24-http-complete's sidecar names.
+  * r_rev_w24_http_fetch::guest_client_block_rederives -- the frozen rev pin's 12000-byte window from `w23 done`: the lane's DNS block (~8KB of persona code) moves `w19 netinit park` from offset 8088 to 16182 past the window. Bounded-window literal drift on file growth; persists post-commit; never chase frozen rev pins.
+  * census literals / successor_admits sibling drift in prior lanes' pins -- integrator-owned, per the audit-merge-26 row (carryover red, identical at base and head).
+  * r_w24_http_fetch::log_records_full_fetch / log_body_is_verbatim -- pinned on the impl lane's OWN frozen stall log (env-blocked PARTIAL record); stays red by declared design (carryover).
+
+BOUND NAMED (honesty): the arm answers only W24_DNS_PORT -- UDP to other ports gets nothing (the :9 probes' silence is intentional); a question whose response would exceed the wire's 256-byte packet shape drops counted as dns_b. The exchange itself ran verbatim end to end -- no fabrication.
+
+kernel/src + shared: zero bytes touched ([DECISAO]-grade STOP respected).

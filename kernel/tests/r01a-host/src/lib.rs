@@ -12295,6 +12295,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w24_ap_bringup_bound", /* Re-aim (w24-ap-bringup-bound): this lane's pin mod admitted sorted */
         "r_w24_blk_persist_verify", /* Re-aim (w24-blk-persist-verify): this lane's pin mod admitted sorted */
         "r_w24_cpuhp_online", /* Re-aim (w24-cpuhp-online): this lane's pin mod admitted sorted */
+        "r_w24_dns_udp", /* Re-aim (w24-dns-udp): this lane's pin mod admitted sorted */
         "r_w24_guest_tick", /* Re-aim (w24-guest-tick): this lane's pin mod admitted sorted */ /* heal (audit-merge-27): admit moved to sorted position -- the f0dd1563e stale-base union appended it after r_w24_http_fetch (two-sided insert before the shared r_w24_virtio_rng anchor) */
         "r_w24_hvc0_input", /* Re-aim (w24-hvc0-input): this lane's pin mod admitted sorted */
         "r_w24_http_complete", /* Re-aim (w24-http-complete): this lane's pin mod admitted sorted */
@@ -13184,6 +13185,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w24-cpuhp-online |", /* Re-aim (w24-cpuhp-online): this lane's ledger row admitted sorted */
         "| w24-blk-persist-verify-rev |", /* Re-aim (rev-w24-blk-persist-verify): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-cpuhp-online-rev |", /* Re-aim (rev-w24-cpuhp-online): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w24-dns-udp |", /* Re-aim (w24-dns-udp): this lane's ledger row admitted sorted */
         "| w24-guest-tick |", /* Re-aim (w24-guest-tick): this lane's ledger row admitted sorted */ /* heal (audit-merge-27): row moved to sorted position -- the f0dd1563e stale-base union appended it after | w24-http-fetch-rev | */
         "| w24-guest-tick-rev |", /* Re-aim (rev-w24-guest-tick): review ledger row admitted sorted (pair-adjacent to the impl row) */ /* heal (audit-merge-27): row moved pair-adjacent to the impl row at sorted position */
         "| w24-hvc0-input |", /* Re-aim (w24-hvc0-input): this lane's ledger row admitted sorted */
@@ -20996,3 +20998,26 @@ pub mod r_rev_w24_hvc0_input;
 // successor_admits hatch. /* Re-aim (corr-w24-hvc0-input):
 // this lane's END decl */
 pub mod r_corr_w24_hvc0_input;
+// LANE w24-dns-udp -- the first UDP exchange end to end on the
+// answer-on-demand wire: the guest composes a real RFC 1035 DNS
+// query (12-byte header + question section, name
+// `w24dns.test`) on a SOCK_DGRAM socket to the synthesized
+// nameserver 10.0.2.2:53; the wire parses header + question
+// wire-side and stages a spec-valid response (ID echoed,
+// question verbatim, one A answer via a 0xC00C pointer
+// carrying the staged 10.0.2.66) through the same
+// pend->rx_fill->MSI-X path the ARP/ICMP/TCP answers rode;
+// the guest parses ID/QR/RCODE/ANCOUNT + the first RR's
+// RDATA and prints the resolved address. UDP rx was never
+// proven before this lane -- w19/w21 exercised only UDP
+// *send* probes to :9 (no arm answered). Census fields
+// dnq/dna/dno/dnb/dnk on the w15net done line; a zero-field
+// UDP checksum skips the fold (RFC 768), nonzero must fold
+// to zero. Non-A QTYPEs get an honest ANCOUNT-0 answer;
+// malformed datagrams + bad checksums drop counted.
+// Pins kernel/tests/r01a-host/src/r_w24_dns_udp.rs;
+// lane doc docs/tracku/W24_DNS_UDP.md; sidecar
+// kernel/logs/solo-integration/w24-dns-udp.cmd.txt;
+// evidence kernel/logs/w24-dns-udp/.
+// successor_admits hatch. /* Re-aim (w24-dns-udp):
+pub mod r_w24_dns_udp;
