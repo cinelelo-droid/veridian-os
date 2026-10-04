@@ -1,7 +1,7 @@
 # ext-vcpu-init -- target delivery contract
 
 Assigned base: 9c098e0c1981b9cde0919d279a9e9fc1861169a7. Final paired base:
-c202a613e2c854e058faff8ae6b45e51c9fa9ccb. Branch: feat/ext-vcpu-init.
+8c6b04b5537e50f9b96e321e148025e37b58748b. Branch: feat/ext-vcpu-init.
 
 The approved row 94 SYS_VM_VCPU_INIT is additive to row 93. Its register map,
 authority, refusal codes, BSP policy, WaitSipi fence and SIPI-release phase are
@@ -39,21 +39,28 @@ runner-recorded raw hash and the mechanical transliteration receipt are in
 hashes.txt; the cited ext-smp lines are unchanged.
 The latest integration also advanced the AP carrier telemetry and entry
 budget. Its union preserves the warm-INIT path and the new AP telemetry.
-The final paired full suite at source HEAD 1ab1829610ad90808d0984e8deb734f93d336b09
-was repeated: base 9678 passed / 626 failed / 19 ignored; head 9665 passed /
-646 failed / 19 ignored. Sorted comparison gives 21 added, one healed, and
-625 shared failures. The added and healed name sets are byte-identical to
-the preceding pair. Current receipts have the post-rtc-review- prefix;
+The final paired full suite at source HEAD 18b0fb95cca02dae35939f3f762d25e607514831
+was repeated: base 9690 passed / 633 failed / 19 ignored; head 9676 passed /
+654 failed / 19 ignored. Sorted comparison gives 22 added, one healed, and
+632 shared failures. The healed name is unchanged; added names are the
+preceding 21 plus r_rev_w25_process_lifecycle::tests::impl_scope_and_lane_bookkeeping.
+Current receipts have the post-process-review- prefix;
 the preceding suite receipts remain unchanged.
 
 All eight incoming W25 process lifecycle pins pass on both sides. The one
 shared failure from the preceding pair is defect_am12_1_dup_loader_arm's frozen line-count
 assertion: expected_count=5088, live loader=5095 on both sides. The incoming
 loader comment adds seven lines; the old pin and census arm are unchanged.
-The latest RTC review adds 11 green tests and four shared expected-red
+The preceding RTC review adds 11 green tests and four shared expected-red
 defect pins (UIP timing claim, 12h PM output, century DM decode and denied
 carrier sidecar). All four names are classified in the current receipt;
 their assertions and evidence are unchanged from integration.
+The incoming process lifecycle review adds 12 green tests on base, 11 on
+head, and seven shared expected-red note pins. Its impl_scope_and_lane_bookkeeping
+test compares 29b796009..HEAD and asserts zero production bytes: it passes
+on the review base and rejects the authorized row-94 kernel/shared/VMM
+changes on this branch. This is the 22nd added scope failure; the exact
+file list is retained in the head receipt. No assertion was edited.
 
 The earlier-composition carrier rerun at base 16dd14b4f is
 carrier-resumed.log. Verbatim:
@@ -83,7 +90,7 @@ Other residuals are the shared
 shadow contract (old external broadcast candidates remain VM-owned), no AMD
 runtime carrier, and the named AP frontier. SVM source and feature compilation
 cover its delivery-surface reset. Evidence and paired attribution are under
-kernel/logs/ext-vcpu-init/. The 21 added failures are frozen review or
+kernel/logs/ext-vcpu-init/. The 22 added failures are frozen review or
 corrective scope predicates rejecting this authorized lane, including
 W24/W25 predicates whose checked ranges now include these production bytes.
 Clippy stops at the same shared sched_gate redundant-comparison error on the
@@ -97,8 +104,8 @@ removed this record from the freeze document while the committed manifest
 retains it. abi-freeze-base.log and abi-freeze.log reproduce the same
 failure. A gate PASS on this composition requires an integration repair;
 the guard and immutable record have not been bypassed. The latest paired
-freeze receipts are post-rtc-review-freeze-base.log and
-post-rtc-review-freeze-head.log; both reproduce the lost marker and stale
+freeze receipts are post-process-review-freeze-base.log and
+post-process-review-freeze-head.log; both reproduce the lost marker and stale
 manifest failure. Publication remains blocked by CONTRIBUTING's freeze gate.
 
 The preceding integration added W25 process lifecycle UART telemetry and loader
@@ -114,8 +121,13 @@ ext-smp-ipi VMM check and scoped formatting pass. The focused results remain
 bookkeeping assertions. Current clippy repeats the sched_gate.rs:21 error
 on both base and head. No new carrier was run for this telemetry-only update;
 the carrier observations above are bounded to their recorded compositions.
-The latest integration adds the W25 RTC review only. All production,
+The preceding integration adds the W25 RTC review only. All production,
 personas and prior source engines are byte-identical to 0855f9771. Incoming
 review pins, report and logs are byte-identical to integration. The focused
 products and all local checks were repeated on this composition; no carrier
 rerun or new runtime claim is made for the review-only update.
+The latest integration adds the W25 process lifecycle review only; all
+production, personas and prior source engines are byte-identical to
+db310feba. Incoming review report, pins and evidence are byte-identical to
+integration. The source products and local gates were repeated with the
+paired results above. No new carrier was run for this review-only update.
