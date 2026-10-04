@@ -1,0 +1,54 @@
+# rev-w25-vcpu-inject evidence slices -- verbatim needle extractions
+# carrier: kernel/logs/w25-vcpu-inject/carrier-release.host-smp1-m768.log (29790 lines, sha256 de69b4bc97549784399b355bbbbd28ea4f9d1e26b746c35d74e282fad10df641)
+
+## bound ledger, in wire order (probe -> drain -> censuses)
+29744:[vmm_smoke] ext-smp AP bound: AP-HLT-frontier
+29745:[vmm_smoke] w25inj probe vec=0x0x42 icrh=0x0x1000000 xapic
+29746:[vmm_smoke] w25inj xipi-to-ap dm=0 vec=0x0x42 n=236
+29747:[vmm_smoke] ext-smp done: icr=4 init=1 deassert=1 sipi=2 drop=1 vector=0x99 bsp-attempts=2933 bsp-exits=2933 ap-attempts=236 ap-exits=236 ap-failures=0 rip-changes=180 protected=1 long=1 cpl3=0 kicks=0 xipi_drop=0 ipi_drop=0 bound=AP-HLT-frontier
+29748:[vmm_smoke] w25inj done: probe=1 to_ap=1 pend=1 nmi=0 ap_ipi_drop=0 delivered=0 bsp_staged=0 door=row56
+29772:[vmm_smoke] w23 done: vec30=0 io=0 pic=0 nmi=0 ipi=1 due=11 wake=4 refl=5 out acc=0 mdrop=6 pend=0 filt=0 fires=14 apolls=0
+
+## every row-56 commit the leg made this run (21 w23 inj src= lines)
+12778:[vmm_smoke] w23 inj src=refl vec=0x0xe @exit=25
+13274:[vmm_smoke] w23 inj src=refl vec=0x0xe @exit=122[SCHED] IPC_TIMEOUT_FIRED idx=8
+13292:[vmm_smoke] w23 inj src=refl vec=0x0xe @exit=124
+23235:[vmm_smoke] w23 inj src=refl vec=0x0xe @exit=2124
+23244:[vmm_smoke] w23 inj src=refl vec=0x0xe @exit=2125
+26955:[vmm_smoke] w23 inj src=due vec=0x0xec @exit=2841
+26975:[vmm_smoke] w23 inj src=due vec=0x0xec @exit=2844
+27006:[vmm_smoke] w23 inj src=due vec=0x0xec @exit=2849
+27025:[vmm_smoke] w23 inj src=due vec=0x0xec @exit=2852
+27044:[vmm_smoke] w23 inj src=due vec=0x0xec @exit=2855
+27063:[vmm_smoke] w23 inj src=due vec=0x0xec @exit=2858
+27082:[vmm_smoke] w23 inj src=due vec=0x0xec @exit=2861
+27101:[vmm_smoke] w23 inj src=due vec=0x0xec @exit=2864
+27134:[vmm_smoke] w23 inj src=due vec=0x0xec @exit=2869
+29255:[vmm_smoke] w23 inj src=wake vec=0x0xfb @exit=2914
+29390:[vmm_smoke] w23 inj src=wake vec=0x0xec @exit=2917
+29459:[vmm_smoke] w23 inj src=wake vec=0x0xfb @exit=2920
+29506:[vmm_smoke] w23 inj src=wake vec=0x0xec @exit=2922
+29561:[vmm_smoke] w23 inj src=due vec=0x0xec @exit=2925
+29624:[vmm_smoke] w23 inj src=due vec=0x0xec @exit=2928
+29690:[vmm_smoke] w23 inj src=ipi vec=0x0xfb @exit=2931
+
+## BSP-side model IPI latches -- all three pre-date the probe (AP->BSP guest sends, w24 forward bridge)
+29004:[vmm_smoke] w24 xipi dm=0 vec=0x0xfb n=174
+29417:[vmm_smoke] w24 xipi dm=0 vec=0x0xfb n=216
+29639:[vmm_smoke] w24 xipi dm=0 vec=0x0xfb n=230
+
+## w15 wake ledger (wake_deliveries=4 == the 4 src=wake commits)
+29766:[vmm_smoke] w15 done: halt_entries=15 wake_deliveries=4 resumed_exits=15 park_polls=180 slot_drains=11
+
+## teardown tail
+29788:[vmm_smoke] w18 err bound: band excl -ENOSYS entry stamp; real -ENOSYS completion unobservable live
+29789:[SYSCALL] SYS_CNODE_REVOKE: target slot is empty
+29790:[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT
+
+## .cmd.txt record (verbatim fields)
+4:smp=1
+8:backend=nested-VMX-KVM-Intel
+14:iter1_terminal_marker=observed
+15:iter1_log_sha256=de69b4bc97549784399b355bbbbd28ea4f9d1e26b746c35d74e282fad10df641
+17:marker_misses=0
+18:exit_status=0

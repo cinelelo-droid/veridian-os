@@ -12100,6 +12100,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_process_lifecycle", /* Re-aim (rev-w25-process-lifecycle): review pin mod admitted sorted */
         "r_rev_w25_rtc_wallclock", /* Re-aim (rev-w25-rtc-wallclock): review pin mod admitted sorted */
         "r_rev_w25_tcp_bulk", /* Re-aim (rev-w25-tcp-bulk): review pin mod admitted sorted */
+        "r_rev_w25_vcpu_inject", /* Re-aim (rev-w25-vcpu-inject): review pin mod admitted sorted */
 
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
         "r_s1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -13262,6 +13263,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-tcp-bulk |", /* Re-aim (w25-tcp-bulk): this lane's ledger row admitted sorted */
         "| w25-tcp-bulk-rev |", /* Re-aim (rev-w25-tcp-bulk): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-vcpu-inject |", /* Re-aim (w25-vcpu-inject): this lane's ledger row admitted sorted */
+        "| w25-vcpu-inject-rev |", /* Re-aim (rev-w25-vcpu-inject): review ledger row admitted sorted (pair-adjacent to the impl row) */
 
         "| w3-sharedframe-2mib |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         /* Re-aim (w3-sharedframe-2mib): lane ledger row admitted sorted */
@@ -21808,3 +21810,32 @@ pub mod r_rev_w25_guest_shell;
 // successor_admits hatch. /* Re-aim (w25-vcpu-inject):
 // this lane's END decl */
 pub mod r_w25_vcpu_inject;
+
+// LANE rev-w25-vcpu-inject -- the hostile independent review of
+// feat/w25-vcpu-inject (merged at 79976ee71 onto wave1/integration,
+// merge parents ddb7d96d3/9f074b5d5, impl merge-base 848337d65).
+// VERDICT: REVISE -- 0c/0M/1m/1n. The bound re-derives byte-exact:
+// the probe's 0x42 send rode the real ICR decode (xAPIC Remote) onto
+// the BSP's outbound mailbox and `to_ap=1` proves it is the only
+// entry the AP's `ipi` set ever received, so `pend=1` names that
+// vector verbatim; non-delivery is proven by absence (no consume
+// call exists for the AP's pending set at all); the door surface
+// enumerates to row 56 broadcast-only + rows 52/53/71/72/76
+// vCPU-cptr doors none vector-bearing; no silent BSP landing (the
+// BSP's only `ipi` latches are the guest's own w24 AP->BSP sends).
+// m: the counters' "BY CONSTRUCTION" justification is false -- the
+// leg called row 56 21 times on this carrier (`w23` census
+// refl=5 due=11 wake=4 ipi=1), each >=32 commit broadcast-staging
+// on every populated non-dying vCPU incl. the AP; the bound
+// survives but the never-called/no-broadcast claim does not.
+// n: row 76 is not "the only vCPU-addressed door" -- four other
+// vCPU-cptr doors exist (it is the only vCPU-addressed *event*
+// door, vectorless). Two defect_* pins assert the FIXED states and
+// stay expected-red until a corr lane. Doc
+// docs/reviews/REVIEW-W25-VCPU-INJECT.md; evidence
+// kernel/logs/rev-w25-vcpu-inject/; sidecar
+// kernel/logs/solo-integration/rev-w25-vcpu-inject.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w25-vcpu-inject):
+// this lane's END decl */
+pub mod r_rev_w25_vcpu_inject;
