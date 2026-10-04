@@ -647,3 +647,7 @@ kernel/logs/w13-virtio-rng/**/target/
 # HTTP held open at once, SYNs issued back-to-back, data on
 # both, FINs in either order -- proving per-conn peer state).
 !kernel/logs/w24-multi-conn/**/*.log
+# rev-w24-multi-conn lane evidence dir (the hostile review's
+# re-derived needle slices + source audit + suite-diff).
+!kernel/logs/rev-w24-multi-conn/**/*.log
+!kernel/logs/rev-w24-multi-conn/**/*.txt

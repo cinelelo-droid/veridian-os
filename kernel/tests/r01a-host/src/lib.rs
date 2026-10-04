@@ -12079,6 +12079,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w24_http_complete", /* Re-aim (rev-w24-http-complete): review pin mod admitted sorted */
         "r_rev_w24_http_fetch", /* Re-aim (rev-w24-http-fetch): review pin mod admitted sorted */
         "r_rev_w24_hvc0_input", /* Re-aim (rev-w24-hvc0-input): review pin mod admitted sorted */
+        "r_rev_w24_multi_conn", /* Re-aim (rev-w24-multi-conn): review pin mod admitted sorted */
         "r_rev_w24_third_reset_bound", /* Re-aim (rev-w24-third-reset-bound): review pin mod admitted sorted */
         "r_rev_w24_init_progress", /* Re-aim (rev-w24-init-progress): review pin mod admitted sorted */
         "r_rev_w24_virtio_rng", /* Re-aim (rev-w24-virtio-rng): review pin mod admitted sorted */
@@ -13200,6 +13201,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w24-init-progress |", /* Re-aim (w24-init-progress): this lane's ledger row admitted sorted */
         "| w24-init-progress-rev |", /* Re-aim (rev-w24-init-progress): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-multi-conn |", /* Re-aim (w24-multi-conn): this lane's ledger row admitted sorted */
+        "| w24-multi-conn-rev |", /* Re-aim (rev-w24-multi-conn): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-third-reset-bound |", /* Re-aim (w24-third-reset-bound): this lane's ledger row admitted sorted */
         "| w24-third-reset-bound-rev |", /* Re-aim (rev-w24-third-reset-bound): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-virtio-rng |", /* Re-aim (w24-virtio-rng): this lane's ledger row admitted sorted */
@@ -21072,3 +21074,30 @@ pub mod r_rev_w24_dns_udp;
 // successor_admits hatch. /* Re-aim (w24-multi-conn):
 // this lane's END decl */
 pub mod r_w24_multi_conn;
+
+// `r_rev_w24_multi_conn` -- lane rev-w24-multi-conn: the
+// hostile independent review of w24-multi-conn. Verdict
+// SOUND (0c/0M/0m/2n): every load-bearing claim re-derives
+// byte-exact -- concurrency is REAL (one /proc/net/tcp read
+// carries both st=01 rows; both conn-2 SYNs precede both
+// estabs on the wire; both connect()s precede either wait_fd
+// in the committed persona), per-conn seq/ack chains
+// arithmetic-exact on both sockets (no cross-talk: pend
+// frames bake tuple+seq at stage time; A's rxd= is the :7
+// reply verbatim, B's is W24_BODY verbatim, b rx total=83),
+// the ISN offset is honest (W23_ISN + (tcp_cls+1)<<12 =
+// 0x77232000 for conn #2), the st==4 re-listen arm is the
+// correct silicon shape and the defect it fixes was real at
+// the merge's first parent (post-close SYN -> tux), and the
+// census is field-exact. Two defect_n_w24mc_rev* pins assert
+// the corrected states (expected-red until corr): the
+// "seqs never alias" invariant is overbroad (RST-recycle
+// reuses the base ISN through the <=1 arm) and the
+// re-listen arm's no-TIME_WAIT/stale-SYN bound is unnamed.
+// Report docs/reviews/REVIEW-W24-MULTI-CONN.md; evidence
+// kernel/logs/rev-w24-multi-conn/; sidecar
+// kernel/logs/solo-integration/rev-w24-multi-conn.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w24-multi-conn):
+// this lane's END decl */
+pub mod r_rev_w24_multi_conn;
