@@ -838,3 +838,7 @@ kernel/logs/w13-virtio-rng/**/target/
 # tuple, plus the w25ud census).
 !kernel/logs/w25-udp-datagram/**/*.log
 !kernel/logs/w25-udp-datagram/**/*.txt
+# corr-w25-signal-delivery lane gate logs (paired suite output +
+# base/head gate logs + sorted FAILED lists are evidence).
+!kernel/logs/corr-w25-signal-delivery/**/*.log
+!kernel/logs/corr-w25-signal-delivery/**/*.txt

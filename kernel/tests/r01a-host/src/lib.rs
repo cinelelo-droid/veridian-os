@@ -11739,6 +11739,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w25_blk_write_path", /* Re-aim (corr-w25-blk-write-path): corr pin mod admitted sorted */
         "r_corr_w25_exit_freeze", /* Re-aim (corr-w25-exit-freeze): corr pin mod admitted sorted */
         "r_corr_w25_rtc_wallclock", /* Re-aim (corr-w25-rtc-wallclock): corr pin mod admitted sorted */
+        "r_corr_w25_signal_delivery", /* Re-aim (corr-w25-signal-delivery): corr pin mod admitted sorted */
         "r_corr_w25_tcp_listen", /* Re-aim (corr-w25-tcp-listen): corr pin mod admitted sorted */
         "r_corr_w25_vcpu_inject", /* Re-aim (corr-w25-vcpu-inject): corr pin mod admitted sorted */
         "r_d3_audit1",
@@ -12764,6 +12765,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w25-blk-write-path |", /* Re-aim (corr-w25-blk-write-path): corr ledger row admitted sorted */
         "| corr-w25-exit-freeze |", /* Re-aim (corr-w25-exit-freeze): corr ledger row admitted sorted */
         "| corr-w25-rtc-wallclock |", /* Re-aim (corr-w25-rtc-wallclock): corr ledger row admitted sorted */
+        "| corr-w25-signal-delivery |", /* Re-aim (corr-w25-signal-delivery): corr ledger row admitted sorted */
         "| corr-w25-tcp-listen |", /* Re-aim (corr-w25-tcp-listen): corr ledger row admitted sorted */
         "| corr-w25-vcpu-inject |", /* Re-aim (corr-w25-vcpu-inject): corr ledger row admitted sorted */
         "| deep-interrupt-audit |", /* Re-aim (deep-interrupt-audit): audit row admitted sorted */
@@ -22106,3 +22108,26 @@ pub mod r_w25_fork_exec;
 // successor_admits hatch. /* Re-aim (w25-udp-datagram):
 // this lane's END decl */
 pub mod r_w25_udp_datagram;
+
+// LANE corr-w25-signal-delivery -- the corrective leg closing
+// the six note-grade findings of rev-w25-signal-delivery
+// (SOUND 0c/0M/0m/6n): the w25sg all aggregate's stage
+// fields derived from recorded state (the compile-time `=1`
+// literals gone, wire bytes byte-identical), the `ret rc=`
+// provenance labeled at every doc mention, the printk-mute
+// hush mark named conditional on the absent sysctl open,
+// the TRACK-U impl row naming its .gitignore negations, the
+// `w25sg ins ` census arm excluding the persona's `ins fail`
+// abort mark in both counting sites, and the impl pin
+// needling the verbatim `w25sg reap` chain element +
+// snd<reap<dlv order. Zero edits to the review pin file /
+// review doc findings (append-only corrective addendum);
+// the rev1 defect pin's re-anchors are self-contradictory
+// (they needle the literal its FIXED assert forbids on the
+// same surface) -- documented, integrator-owned. Doc
+// docs/tracku/CORR_W25_SIGNAL_DELIVERY.md; sidecar
+// kernel/logs/solo-integration/corr-w25-signal-delivery.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w25-signal-delivery):
+// this lane's END decl */
+pub mod r_corr_w25_signal_delivery;

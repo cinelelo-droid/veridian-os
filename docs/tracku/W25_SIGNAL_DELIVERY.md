@@ -55,7 +55,9 @@ its own pid).
 - handler `ret` -> restorer trampoline -> `rt_sigreturn` -- the
   kernel restores the interrupted frame; execution resumes at
   the post-syscall instruction. The parent reads the handler's
-  globals and emits `w25sg ret rc=0 hit=1 hok=1` -- memory state
+  globals and emits `w25sg ret rc=0 hit=1 hok=1` -- the `rc`
+  field binds the unblock procmask's return code (rt_sigreturn
+  itself produces no user-visible rc) -- memory state
   written inside the handler observed post-resume is itself part
   of the context-restore proof.
 - fatal half: `fork()` -> crasher child gates on a second
@@ -71,8 +73,12 @@ Every marker goes raw on COM1 (ioperm + outb + THR-empty poll),
 whole lines in a single pass -- the w19p discipline. The handler
 emits through the same door (a syscall inside a user handler is
 legal; nothing com1-side is in flight during the unblock window
-by construction). Hush marks (printk-mute / echo-off / mounts)
-emit under the uncounted `w25sz` prefix.
+by construction). Hush marks emit under the uncounted `w25sz`
+prefix: `w25sz echo-off` and `w25sz mounts=` emit every run;
+`w25sz printk-mute` is conditional on the
+/proc/sys/kernel/printk open succeeding and did not emit in
+this run (the packaged initramfs lacks that sysctl node -- the
+sibling w25pz persona's carrier shows the same absence).
 
 ## The pending-delivery proof (wire order, not claim)
 
@@ -91,6 +97,8 @@ The evidence ordering IS the mechanism:
    payload in-context.
 6. `w25sg ret rc=0 hit=1 hok=1` -- rt_sigreturn restored the
    interrupted frame; the handler's globals are observable.
+   The `rc` is the unblock procmask's return code, not
+   rt_sigreturn's (sigreturn yields no user-visible rc).
 7. `w25sg arm pid=47 ppid=1` -> `w25sg seg rc=47 st=0000000b
    sig=11 core=0` -- the fatal child's armed mark precedes the
    parent's WIFSIGNALED + WTERMSIG==11 decode.
@@ -128,6 +136,13 @@ Verbatim chain (carrier log):
 :53439 [guest] veridian-ldd guest: w25sg dlv sig=10 sno=10 code=0
 :54458 [guest] veridian-ldd guest: w25sg hdl ok=1
 :55804 [guest] veridian-ldd guest: w25sg ret rc=0 hit=1 hok=1
+```
+
+(In `w25sg ret rc=`, `rc` is the unblock procmask's return
+code the resumed call produced -- rt_sigreturn has no
+user-visible rc.)
+
+```
 :56949 [guest] veridian-ldd guest: w25sg fork2 rc=47
 :58246 [guest] veridian-ldd guest: w25sg arm pid=47 ppid=1
 :60023 [guest] veridian-ldd guest: w25sg seg rc=47 st=0000000b sig=11 core=0
