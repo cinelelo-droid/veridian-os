@@ -75,16 +75,30 @@ EXPECTED-RED (integrator-owned, not chased) --
   censuses, `successor_admits`-class last-row/last-mod pins,
   including r_ext_smp_ipi's at-END admissions); head-relative
   self-purity pins on prior lanes reading this lane's
-  docs/TRACK-U/lib.rs edits as a touch inside their frozen
+  docs/tracku edits as a production touch inside their frozen
   scopes. Named in the paired attribution below.
 
 PAIRED ATTRIBUTION (sorted FAILED-name comm):
   base  /tmp/veridian-base-w24hc @8f0f68d42 detached:
-    TBD pending paired run.
-  head  this worktree (post-commit):
-    TBD pending paired run.
-  comm -23 (healed, base-red -> head-green): TBD
-  comm -13 (new red, head-only): TBD
+    9335 passed / 571 failed / 19 ignored.
+  head  this worktree @57b9b7c12 (post-commit):
+    9339 passed / 571 failed / 19 ignored.
+  comm -13 (healed, base-red -> head-green), 1 pin:
+    r_rev_w24_http_complete::tests::defect_n_w24hc_rev1_bound_denial_fired
+  comm -23 (new red, head-only), 1 pin -- the
+  EXPECTED-RED class above, integrator-owned:
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+      (frozen review pin asserts merge-base..HEAD carries
+      zero docs/tracku bytes; this lane's mandated verdict
+      fix + corr doc are exactly that touch -- the same
+      self-purity class every later lane records)
+  Note: identical 571/571 failure totals mask the flip --
+  the comm-by-names diff is the attribution. Also observed:
+  r_rev_w24_http_complete::impl_scope_zero_production_bytes
+  is red at BOTH endpoints (the merged corr-w24-ap-bringup-
+  bound smp_entry.rs commit sits inside its frozen
+  first-parent walk) -- pre-existing base red, not this
+  lane's drift.
 
 GATES:
   host suite: cd /tmp && RUST_MIN_STACK=16777216
