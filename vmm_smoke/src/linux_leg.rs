@@ -13526,8 +13526,12 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         // install/send/deliver/
                                         // handler/sigreturn/fatal
                                         // step the door carried
-                                        // verbatim.
-                                        if uart.line(n).contains("w25sg ins ") {
+                                        // verbatim. `w25sg ins fail`
+                                        // is the persona's abort
+                                        // mark, not an install.
+                                        if uart.line(n).contains("w25sg ins ")
+                                            && !uart.line(n).contains("ins fail")
+                                        {
                                             w25sg_ins += 1;
                                         }
                                         if uart.line(n).contains("w25sg snd ") {
@@ -17027,8 +17031,11 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         }
         // W25 (signal-delivery): the same stage-marker scans on
         // the tail flush -- a final marker truncated mid-line
-        // still counts against its stage's ledger.
-        if uart.line(uart.pending()).contains("w25sg ins ") {
+        // still counts against its stage's ledger. The `ins fail`
+        // abort mark never counts as an install.
+        if uart.line(uart.pending()).contains("w25sg ins ")
+            && !uart.line(uart.pending()).contains("ins fail")
+        {
             w25sg_ins += 1;
         }
         if uart.line(uart.pending()).contains("w25sg snd ") {

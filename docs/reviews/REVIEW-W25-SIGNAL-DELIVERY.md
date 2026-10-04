@@ -332,3 +332,44 @@ carries 10 green re-derivation pins + 6 `defect_*` pins:
 - `cargo build -p vmm_smoke --target x86_64-unknown-none
   --release --features w22-virtio-console` -- tail in sidecar.
 - US-ASCII on all authored bytes.
+
+## Corrective addendum (corr-w25-signal-delivery)
+
+All six findings are addressed on `corr/w25-signal-delivery`
+(branched off the `wave1/integration` tip carrying this
+review's merge, `de260a897`). Finding text above is
+unchanged; the rows name where each correction landed.
+F-W25SIG-REV-1 and F-W25SIG-REV-5 are machinery corrections
+on test-domain surfaces (`tools/linux-guest/src/w25-sig-init.c`
+derived emit; `vmm_smoke/src/linux_leg.rs` census-arm
+narrowing), F-W25SIG-REV-6 strengthens the impl pin's needle
+list, and F-W25SIG-REV-2/F-W25SIG-REV-3/F-W25SIG-REV-4 are
+claim-text corrections -- no corrective carrier re-run is
+owed: the emitted wire bytes are byte-identical (the derived
+stage fields print the same `=1` values this run produced),
+the persona's emit order and mark text are unchanged, and the
+committed carrier stays the runtime evidence under the frozen
+pins. Zero `kernel/src`/`shared`/`init`/`libveridian` bytes.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W25SIG-REV-1 | CLOSED | Every `w25sg all` stage field in `tools/linux-guest/src/w25-sig-init.c` is derived from recorded state: `ins` <- `rc_act == 0 && rc_blk == 0` (install + mask rcs), `snd` <- `rc_ack == 1` (the sender's ack byte -- newly captured before the parent's go-write, so the field is derivable at all), `dlv` <- `w25sg_hit > 0` (handler entries), `hdl` <- `w25sg_ok` (the latched payload verdict), `ret` <- `rc_unb == 0` (the unblock rc), `seg` <- `ok_seg` (the fatal decode). A skipped or repeated stage changes the printed number; the compile-time `=1` literal chains are gone. The emitted line is byte-identical to the frozen carrier's (`w25sg all ins=1 snd=1 dlv=1 hdl=1 ret=1 seg=1 ok=1`). Re-derived in `corr_rev1_all_stage_fields_derived`. CAVEAT, integrator-owned: the twin defect pin's re-anchors `init.contains("w25sg all ins=1 snd=1")` + `init.contains(" dlv=1 hdl=1 ret=1 seg=1 ok=")` literally contain the substrings its FIXED assert forbids (`all ins=1 snd=1`, `dlv=1 hdl=1 ret=1 seg=1`) on the same surface -- the four conditions are mutually exclusive and the pin cannot pass under any tree state; the semantic obligation is what the corr pin re-derives. |
+| F-W25SIG-REV-2 | CLOSED | Every `w25sg ret rc=` mention in `docs/tracku/W25_SIGNAL_DELIVERY.md` now names the unblock procmask's return code within a short window (rt_sigreturn yields no user-visible rc): the flow bullet, chain item 6, and the verbatim-chain split note all carry the label. The field's binding (`rc_unb`) is unchanged -- doc-side provenance only. Re-derived in `corr_rev2_ret_rc_provenance_labeled`. |
+| F-W25SIG-REV-3 | CLOSED | The doc's hush sentence no longer enumerates "(printk-mute / echo-off / mounts) emit" -- it now reads `w25sz printk-mute` as conditional on the /proc/sys/kernel/printk open succeeding and absent this run (the packaged initramfs lacks that sysctl node, the same absence sibling w25pz shows). The persona's emit stays gated on `fd >= 0`; the carrier still carries only `echo-off` + `mounts=`. Re-derived in `corr_rev3_printk_mute_conditional_named`. |
+| F-W25SIG-REV-4 | CLOSED | The TRACK-U `| w25-signal-delivery |` impl row's scope cell now names the `.gitignore` negations `!kernel/logs/w25-signal-delivery/**/*.{log,txt}` -- the same form every w25 sibling row uses. Re-derived in `corr_rev4_tracker_names_gitignore`. |
+| F-W25SIG-REV-5 | CLOSED | Both `w25sg ins ` census arms in `vmm_smoke/src/linux_leg.rs` (the THR-fed line arm and the tail-flush mirror) now exclude `ins fail` -- the persona's `w25sg ins fail` abort mark can no longer count as an install. The needle itself is kept (it is the frozen pins' own re-anchor) and the persona's emit is unchanged. Re-derived in `corr_rev5_ins_fail_excluded`. |
+| F-W25SIG-REV-6 | CLOSED | The impl pin `kernel/tests/r01a-host/src/r_w25_signal_delivery.rs` now needles the verbatim `w25sg reap rc=46 st=00000000` chain element and asserts the snd < reap < dlv wire order (the sender-reap step the doc already named at :51974). Re-derived in `corr_rev6_reap_mark_pinned`. |
+
+Defect pins: `defect_n_w25sig_rev1_all_stage_fields_literal`,
+`defect_n_w25sig_rev2_ret_rc_provenance_unlabeled`,
+`defect_n_w25sig_rev3_printk_mute_mark_absent`,
+`defect_n_w25sig_rev4_tracker_gitignore_missing`,
+`defect_n_w25sig_rev5_ins_fail_prefix_collision`, and
+`defect_n_w25sig_rev6_reap_mark_unpinned` assert the
+corrected states; rev2-rev6 flip green on this branch with
+zero edits to this file's findings and zero edits to
+`kernel/tests/r01a-host/src/r_rev_w25_signal_delivery.rs`.
+Rev1 stays red-by-shape -- its re-anchors are
+self-contradictory under any tree state (see the F-1 row);
+re-aiming them is an integrator-owned heal on the frozen
+review file, outside this lane's scope.
