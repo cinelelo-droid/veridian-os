@@ -36,9 +36,10 @@ The same probe reaches the RTC the way `hwclock --show` /
 
 **The rtc model was already present.** `vmm_smoke/src/boot/
 rtc.rs` shipped with w12-pit-rtc: register file 0x00-0x0D +
-century at 0x32, reg-A UIP asserted per spec timing (the last
-~244 us of each emulated second, `sec_ticks >= 32760` at the
-32768 Hz tick), BCD-vs-binary decode per reg-B DM, 24/12-hour
+century at 0x32, reg-A UIP asserted for the warn window only
+(the last ~244 us of each emulated second, `sec_ticks >=
+32760` at the 32768 Hz tick -- the ~1984 us update-transfer
+cycle is not held), BCD-vs-binary decode per reg-B DM, 24/12-hour
 face per reg-B bit 1, reg-C read-clears, reg-D VRT, periodic/
 UIE IRQ8 behind reg-B PIE/UIE, and a declared FIXED seed epoch
 (`SEED` = Thursday 2026-01-01 00:00:00 -- never host-seeded).

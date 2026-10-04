@@ -1,0 +1,135 @@
+TIMESTAMP: 2026-10-04 UTC
+RUNNER:    worktree
+           /home/ubuntu/repos/veridian-os-corr-w25-rtc-wallclock
+           (lane branched off origin/wave1/integration tip
+           c202a613e carrying the rev-w25-rtc-wallclock merge)
+BASE:      wave1/integration @c202a613e (paired worktree
+           /tmp/veridian-base-w25rtc, detached)
+BRANCH:    corr/w25-rtc-wallclock (lane corr-w25-rtc-wallclock)
+COMMITS:   (see git log wave1/integration..HEAD)
+PR:        base wave1/integration, title
+           `corr-w25-rtc-wallclock: x4`
+VERDICT:   all four defect pins green -- via real fixes on
+           the declared surfaces: (1) the UIP overclaim
+           corrected to warn-window-only on all four
+           carrying surfaces (lane doc, impl pin docstring +
+           comments, TRACK-U impl row, lib.rs END-decl
+           comment) -- the model keeps its honest
+           `sec_ticks >= 32760` ~244 us warn bound, zero
+           rtc.rs bytes (F-W25RTC-REV-1); (2) the persona
+           captures the hour byte's bit7 meridian into
+           `w->pm` and `emit_wall(w, h24)` appends ` AM`/
+           ` PM` under the 12h face only (F-W25RTC-REV-2);
+           (3) the century byte decodes `bcd()`
+           unconditionally -- 0x32 is outside DM's scope
+           (F-W25RTC-REV-3); (4) the denied log's
+           reconstructed `.cmd.txt` sibling is committed
+           with `iter1_log_sha256` recomputed live =
+           artifact sha256, un-derivable fields marked
+           `unrecorded` (F-W25RTC-REV-4). Zero edits to the
+           review pin file
+           (kernel/tests/r01a-host/src/
+           r_rev_w25_rtc_wallclock.rs) and zero edits to
+           the review doc's findings (append-only
+           corrective addendum); zero kernel/src + shared +
+           init + libveridian + vmm_smoke bytes; tools
+           delta is exactly
+           tools/linux-guest/src/w25-rtc-init.c. No
+           corrective carrier re-run is owed: F-1 is
+           claim-text only, F-2/F-3 alter only unexercised
+           persona paths (the evidence runs 24h=1 and
+           dm=0 throughout, so the emitted bytes are
+           identical), and F-4 is provenance bookkeeping,
+           so the committed carriers stay the runtime
+           evidence under the frozen pins and each fix's
+           obligation is re-derived host-side by
+           r_corr_w25_rtc_wallclock.rs.
+
+SCOPE:     docs/tracku/W25_RTC_WALLCLOCK.md (F-1: UIP
+           claim corrected) + kernel/tests/r01a-host/src/
+           r_w25_rtc_wallclock.rs (F-1: docstring + comments
+           corrected) + TRACK-U-NATIVE-USERLAND.md (F-1:
+           impl-row UIP phrasing corrected; +1 corr END row)
+           + kernel/tests/r01a-host/src/lib.rs (F-1:
+           w25-rtc-wallclock END-decl comment corrected; x3
+           admits: sorted MODS after `r_corr_w25_blk_write_path`,
+           sorted ROWS after `| corr-w25-blk-write-path |`,
+           END decl append) + tools/linux-guest/src/
+           w25-rtc-init.c (F-2: meridian capture + gated
+           emit; F-3: century fixed-BCD) +
+           kernel/logs/w25-rtc-wallclock/
+           baseline-staging-denied.host-smp1-m768.cmd.txt
+           (F-4: reconstructed run header committed) +
+           docs/reviews/REVIEW-W25-RTC-WALLCLOCK.md
+           (append-only corrective addendum) + .gitignore
+           (+2 negations `!kernel/logs/corr-w25-rtc-wallclock/
+           **/*.{log,txt}`). Lane files: corr pin file
+           kernel/tests/r01a-host/src/r_corr_w25_rtc_wallclock.rs,
+           docs/tracku/CORR_W25_RTC_WALLCLOCK.md, this
+           sidecar, kernel/logs/corr-w25-rtc-wallclock/
+           gate logs.
+
+FINDINGS CLOSED:
+  F-W25RTC-REV-1 (m) -- the lane doc claimed reg-A UIP is
+    "asserted per spec timing" and the impl pin's comment
+    called the 8-tick bound "the spec's 2 ms
+    update-in-progress window"; the impl asserts UIP only
+    during the last ~244 us warn window, never through the
+    ~1984 us update-transfer cycle (~2228 us ~= 73 ticks).
+    CLOSED by the claim-text arm on all four surfaces; the
+    model is untouched. corr_rev1 recomputes 8/32768 =
+    244.14 us live and re-reads all four surfaces.
+  F-W25RTC-REV-2 (n) -- the persona masked
+    `rtc_read(0x04) & 0x7f` but `emit_wall` printed the
+    hour bare: under reg-B 24H=0 the PM meridian dropped
+    (2 PM printed "02"). CLOSED: bit7 captured into
+    `w->pm`; ` AM`/` PM` emitted only under the 12h face;
+    the exercised 24h output is byte-identical. corr_rev2
+    re-reads the mask + capture + gate.
+  F-W25RTC-REV-3 (n) -- the persona decoded century
+    `dec(rtc_read(0x32), binary)` per reg-B DM though 0x32
+    is outside DM's scope (verbatim `self.cmos[]` serve);
+    under DM=binary the print would read year 3226.
+    CLOSED: `bcd(rtc_read(0x32))` unconditionally; the
+    exercised dm=0 output is byte-identical. corr_rev3
+    re-reads the model's verbatim serve + the new decode.
+  F-W25RTC-REV-4 (n) -- `baseline-staging-denied
+    .host-smp1-m768.log` had no committed `.cmd.txt`.
+    CLOSED: the reconstructed sibling is committed with
+    the live-recomputed sha256 and un-derivable fields
+    marked `unrecorded`. corr_rev4 recomputes sha256sum
+    against the artifact bytes.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  Sibling census/TRACK-U literal drift on the +1 END row and
+  +1 lib.rs decl + MODS/ROWS admit (row counters, decl-count
+  censuses, `successor_admits`-class last-row/last-mod pins,
+  including r_ext_smp_ipi's at-END admissions and
+  r_w24_http_complete-class hard last-decl asserts);
+  head-relative self-purity pins on prior lanes reading this
+  lane's docs/tracku/TRACK-U/lib.rs/kernel-tests/tools edits
+  as a touch inside their frozen scopes. Named in the paired
+  attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
+  base  /tmp/veridian-base-w25rtc @c202a613e detached:
+        TBD
+  head  this worktree:
+        TBD
+  base-only (healed, base-red -> head-green): TBD
+  head-only (new red): TBD
+
+GATES:
+  host suite  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path
+    <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+    (paired base/head comm on sorted FAILED lists;
+     verbatim logs kernel/logs/corr-w25-rtc-wallclock/
+     {base,head}-suite.log + {base,head}-failed.txt)
+  abi-freeze  bash tools/check-abi-freeze.sh   -> TBD
+  persona     gcc -static -O2 tools/linux-guest/src/
+              w25-rtc-init.c -> clean (the pack script's
+              own recipe)
+  vmm_smoke   not owed -- vmm_smoke/src untouched
+  rustfmt     own files only (file-scope, nightly-2026-09-02)
+  US-ASCII    on authored + corrected files

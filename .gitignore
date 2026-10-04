@@ -740,3 +740,7 @@ kernel/logs/w13-virtio-rng/**/target/
 # needle slices + source audit + suite-diff).
 !kernel/logs/rev-w25-rtc-wallclock/**/*.log
 !kernel/logs/rev-w25-rtc-wallclock/**/*.txt
+# corr-w25-rtc-wallclock lane evidence dir (the paired
+# base/head gate logs + sorted FAILED lists are evidence).
+!kernel/logs/corr-w25-rtc-wallclock/**/*.log
+!kernel/logs/corr-w25-rtc-wallclock/**/*.txt
