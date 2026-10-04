@@ -1,0 +1,215 @@
+TIMESTAMP: 2026-10-04 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-w25-tcp-listen
+           (lane branched off origin/wave1/integration tip
+           79976ee71; Buildroot 2026.08 + linux 7.1.13 payload via
+           tools/linux-guest/build.sh + pack-net-initramfs.sh --
+           the net-init persona; packed init sha256
+           d3275c9aac0197987459f704178ff68c19a719ea3aec776542518f77634d8530,
+           initramfs sha256
+           bec182fac6ba637bd03694fb5645c5c40e5a037d7171ea9e55bf77424d74913f,
+           bzImage sha256
+           d1e7f250675466d7245ca53eeecf6110bb624d81b18e37c2391c6dc5ea4e0cb1)
+BASE:      wave1/integration
+BRANCH:    feat/w25-tcp-listen (lane w25-tcp-listen)
+COMMITS:   (see git log feat/w25-tcp-listen)
+PR:        base wave1/integration
+VERDICT:   PASS -- the first INBOUND TCP session through the
+           guest's real TCP stack, proven e2e: socket+bind
+           :8025 + listen(4) -> UDP knock (7B `W25TL`+port
+           BE16 to 10.0.2.2:9425) -> wire's SYNTHESIZED client
+           (10.0.2.2:8425, a distinct tuple) dials -- the
+           guest's real syn-recv answers SYN|ACK -> completing
+           ACK lands the child on the accept queue -> accept()
+           returns fd=5 (peer=10.0.2.2:8425) -> 39B request
+           in -> 28B response out -> guest FIN -> peer
+           FIN|ACK -> final ACK -> closed; response verdict
+           rok=1 byte-exact. Mid-session /proc/net/tcp carries
+           the 0A LISTEN row + the child's 01 ESTABLISHED row;
+           Tcp PassiveOpens delta exactly 1. Census `w25tl
+           done: lcn=1 knk=1 syn=1 sya=1 est=1 rqs=1 drx=1
+           rby=28 aks=1 pak=1 fin=1 fna=1 cls=1 rok=1 lux=0
+           lrs=0 lck=0 ldp=0`; prior sessions byte-identical
+           (tsy=2/tcl=2, hcn=3/hcl=3, bsg=52/bsum=0x4987.., all
+           anomaly fields 0). Committed log: sha256
+           c1f6e8c9cfa061fc85cbfd8f43a9092deb9d7d1e3a741c1dfbe5e150ba7dc591,
+           464617 lines. terminal-marker misses=0.
+
+CARRIER INVOCATION (verbatim):
+
+  build payload (buildroot 2026.08 + linux 7.1.13):
+    cd /home/ubuntu/repos/veridian-os-w25-tcp-listen && \
+      tools/linux-guest/build.sh \
+      2>&1 | tee /home/ubuntu/build-linux-guest-w25tl.log
+    tools/linux-guest/pack-net-initramfs.sh \
+      target/linux-guest/initramfs.cpio
+    (pack ran a second time after build.sh finished --
+    build.sh leaves its own initramfs.cpio in place at the
+    end of a build, and the carrier consumes the PERSONA
+    initramfs; verified: extracted `init` carries 17 w25tl
+    strings incl. `veridian-ldd guest: w25tl done`.)
+
+  carrier run:
+    cd /home/ubuntu/repos/veridian-os-w25-tcp-listen && \
+      VMM_SMOKE_FEATURES=w22-virtio-console \
+      tools/run-w3-linux-guest-r2.sh \
+        --linux-guest-carrier --cpu host --smp 1 --memory 768 \
+        --release --timeout 3600 \
+        --run-root $HOME/.devin-files/w25tl-run \
+        --log kernel/logs/w25-tcp-listen/carrier-release.host-smp1-m768.log
+
+  pin suite:
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-w25-tcp-listen \
+      cargo test --manifest-path \
+        /home/ubuntu/repos/veridian-os-w25-tcp-listen/kernel/tests/r01a-host/Cargo.toml \
+        --lib
+
+EVIDENCE (what the committed log carries verbatim)
+  * guest listener up: `w25tl bind rc=0 errno=0` (387748),
+    `w25tl listen rc=0` (388685), the UDP knock
+    `w25tl knock rc=7 errno=0` (389761) -- 7-byte payload
+    `W25TL` + :8025 BE16 to 10.0.2.2:9425 (the guest's
+    print lands after the wire's own record of the frame --
+    the guest resumes only when the trap returns).
+  * wire observes + dials: `w25tl knock lport=8025 conn=1`
+    (388698), `w25tl syn seq=0x77251000 dport=8025 staged`
+    (388699) -- the peer's SYN exists ONLY because the
+    guest's announce frame was observed (answer-on-demand);
+    ISN = W25TL_ISN + conn<<12.
+  * the real listen path answers: `w25tl synack
+    seq=0xa3c36b2d ack=0x77251001 dport=8025` (388714 --
+    the guest stack's SYN|ACK from its syn-recv path, ack
+    edge = our ISN+1), `w25tl estab seq=0x77251001
+    ack=0xa3c36b2e staged` (388715 -- the completing ACK),
+    `w25tl req n=39 staged` (388716).
+  * accept() returns the child: `w25tl accept fd=5 err=0
+    peer=10.0.2.2:8425` (391303).
+  * guest stack's own ledger mid-session: `w25tl tcpdump
+    begin` (392284) + /proc/net/tcp rows -- `0:
+    00000000:1F59 00000000:0000 0A` (399628, the LISTEN
+    socket) and `2: 0F02000A:1F59 0202000A:20E9 01`
+    (406962, the child keyed by the wire peer's tuple,
+    ESTABLISHED).
+  * data both ways: `w25tl recv rc=39 errno=0` (411741) +
+    `w25tl req ok=1 n=39` (412711), `w25tl send rc=28
+    errno=0` (413807); the wire's `w25tl rx n=28
+    seq=0xa3c36b2e` + `w25tl ack staged` (412735-412736).
+  * close: the guest's FIN `w25tl fin seq=0xa3c36b4a`
+    (413820), `w25tl finack staged` (413821), the guest's
+    final ACK -> `w25tl closed rok=1` (413836), then
+    `w25tl close rc=0` (414701), `w25tl lclose rc=0`
+    (415638).
+  * guest's PassiveOpens: `w25tl snmp passive=1`,
+    `w25tl passive-delta=1` (416641-417666), `w25tl done`
+    (418426), `w19 netinit park` (419330).
+  * park-time census on the second line (464593):
+    `w25tl done: lcn=1 knk=1 syn=1 sya=1 est=1 rqs=1 drx=1
+    rby=28 aks=1 pak=1 fin=1 fna=1 cls=1 rok=1 lux=0 lrs=0
+    lck=0 ldp=0`; the served `w15net done:` census (464592)
+    keeps every prior field byte-identical (tsy=2 sya=2
+    tes=2 tdt=2 tka=2 trp=2 tfi=2 tfa=2 tcl=2 tux=0 trs=0
+    tcb=0 tdp=0; hcn=3 hsy=3 hya=3 hes=3 hrq=3 hbd=0 hsg=7
+    hak=25 hfa=3 hcl=3 hux=0 hrs=0 hcb=0 hdp=0; bsg=52
+    bby=10240 bos=0 brt=0 bak=17 bfn=1
+    bsum=0x4987125ebbc4d925; dnq=1 dna=1 dno=0 dnb=0 dnk=0;
+    pdr=0).
+  * `w15 post-userspace bound: 8192 kernel exits` (464473)
+    tripped while pid1 sat parked in `pause()` -- the
+    designed end-state bound -- then `[vmm_smoke] exiting;
+    teardown via SYS_PROCESS_EXIT` (464617); runner record
+    terminal-marker misses=0.
+
+MODEL DELTA (vmm_smoke/src/linux_leg.rs, declared test domain)
+  * constants: `W25TL_KNOCK` (UDP rendezvous :9425),
+    `W25TL_EPH` (the peer's ephemeral source :8425),
+    `W25TL_ISN` (+ `conn<<12` per session), `W25TL_REQ`
+    (39B `GET /w25tl`), `W25TL_RESP` (28B reply, the
+    byte-exact close verdict).
+  * `w25tl_tcp_seg()` -- the peer's segment builder,
+    byte-identical style to w24_tcp_seg (DF, TTL 64, the
+    guest endpoint learned from the knock).
+  * the knock arm (UDP block, `dport == W25TL_KNOCK`):
+    validates checksum + payload, learns the endpoint,
+    draws the per-session ISN, stages the SYN -- st -> 1
+    (syn_sent).
+  * the session arm (TCP block, `dport == W25TL_EPH`):
+    client-side state walk -- SYN|ACK observed (sport =
+    bound port, ack edge = ISN+1) -> `lst_sya`, stage the
+    completing ACK (`lst_est`) + the request (`lst_rqs`);
+    live-edge data consumed into `lst_rbuf` (`lst_drx`/
+    `lst_rby`), edge ACKs staged (`lst_aks`); riding/bare
+    FIN -> `lst_fin` + FIN|ACK staged (`lst_fna`) -> st 3;
+    the guest's final ACK -> st 4, `lst_cls`, and `lst_rok`
+    lands the byte-exact response verdict. Below-edge dup ->
+    `lst_dup` + re-ACK/re-FIN; stray/beyond-edge -> `lst_unx`;
+    RST -> `lst_rst` + idle; bad checksum -> `lst_ckb`
+    (silent-drop doctrine).
+  * census: `w25tl done:` appended as a SECOND census line
+    after `dnk=` inside w15net_done -- the served census
+    line stays byte-identical.
+
+GUEST DELTA (tools/linux-guest/src/net-init.c)
+  * w25tl block after the w25b bulk fetch: PassiveOpens
+    baseline -> socket -> bind :8025 -> listen(4) ->
+    O_NONBLOCK -> the knock -> accept yield-spin (30s
+    deadline; the tickless guest parks any kernel timed
+    wait) -> /proc/net/tcp dump -> recv_wait the request ->
+    send the 28-byte reply -> close child + listener ->
+    PassiveOpens delta -> `w25tl done`. mark() lines carry
+    `veridian-ldd guest: w25tl <event>`.
+
+GATES
+  * `cargo check -p vmm_smoke --target x86_64-unknown-none`
+    (VMM_SMOKE_FEATURES=w22-virtio-console): PASS 18.72s.
+  * `gcc -static -O2 tools/linux-guest/src/net-init.c`:
+    clean (only the pre-existing w19-diag format-truncation
+    warnings, all present at base).
+  * stage_span: carrier-staged union ELF re-measured --
+    119 PT_LOAD pages (96 + 12 + 11) + 16 stack + DDENV =
+    demand 136, `init/src/loader.rs` limit 4022 -> 4024,
+    band 3888..4024 inside the fence.
+  * `bash tools/check-abi-freeze.sh`: PASS (the chronic
+    `lost marker: ee1cbf3a` red is pre-existing at base AND
+    head -- classified, never re-baked).
+  * host pin suite (paired comm diff vs merge-base): own
+    pins green, zero collateral. HEAD verbatim tail
+    (committed state): `test result: FAILED. 9737 passed;
+    672 failed; 19 ignored; 0 measured; 0 filtered out;
+    finished in 53.56s` (672 = 648 base + 24
+    classified reds below; own 10/10 green); BASE verbatim
+    tail: `test result: FAILED. 9751 passed; 648 failed;
+    19 ignored; 0 measured; 0 filtered out; finished in
+    74.63s`.
+  * paired FAILED-set comm diff vs merge-base worktree
+    `79976ee71`: +24/-0, every head-only name a classified
+    class -- sanctioned supersession literals x2
+    (`r_w25_tcp_bulk::stage_span_reaimed`,
+    `r_rev_w25_tcp_bulk::stage_span_reaim_verified` -- the
+    4022 arm superseded by the re-measured 4024);
+    integrator-owned census drift on defect pins x2
+    (`defect_am12_1_dup_loader_arm`,
+    `defect_m_am31_1_loader_census_arm_stale` -- the
+    +8-line re-aim block grew the live loader recount to
+    5135 vs their pinned bound; the pins' own messages
+    name the integrator the owner); head-relative
+    self-purity scope reds x20 (every prior lane's
+    zero-production-bytes pin measures the whole
+    base..HEAD delta and trips on this lane's own
+    init/src/loader.rs + tools/linux-guest/src/net-init.c
+    + vmm_smoke/src/linux_leg.rs, or on the new
+    docs/tracku/W25_TCP_LISTEN.md -- the n-AM24-5 class;
+    zero production pins broken outside the sanctioned
+    classes).
+
+SCOPE
+  vmm_smoke/src/linux_leg.rs + tools/linux-guest/src/net-init.c
+  (model-side only). Bookkeeping: kernel/tests/r01a-host/{lib.rs,
+  src/r_w25_tcp_listen.rs}, docs/tracku/W25_TCP_LISTEN.md,
+  TRACK-U-NATIVE-USERLAND.md, .gitignore, init/src/loader.rs
+  (the stage_span re-aim only), kernel/logs/*.
+  ZERO kernel/src/shared/libveridian bytes.
+
+EXPECTED-RED (pre-existing, base==head, never re-baked)
+  * abi-freeze `lost marker: ee1cbf3a` -- chronic.
+  * GitHub Actions billing: all CI jobs fail never-started
+    (~2-6s); local gates decide truth.

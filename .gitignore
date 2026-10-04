@@ -801,3 +801,9 @@ kernel/logs/w13-virtio-rng/**/target/
 # base/head gate logs + sorted FAILED lists are evidence).
 !kernel/logs/corr-w25-vcpu-inject/**/*.log
 !kernel/logs/corr-w25-vcpu-inject/**/*.txt
+# w25-tcp-listen lane evidence dir (the verbatim carrier log --
+# the first inbound TCP session: knock -> staged SYN -> guest
+# SYN|ACK -> completing ACK + request -> byte-exact response ->
+# close, plus the w25tl census).
+!kernel/logs/w25-tcp-listen/**/*.log
+!kernel/logs/w25-tcp-listen/**/*.txt
