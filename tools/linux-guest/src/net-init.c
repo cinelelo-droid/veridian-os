@@ -46,7 +46,23 @@
  *      A answer) delivered through the same virtio rx path
  *      the ARP/ICMP/TCP answers rode, and the guest parses
  *      the answer's A record and prints the resolved
- *      address. Then park: init must not exit.
+ *      address.
+ *   9. w25 (tcp-bulk): the first sustained multi-segment
+ *      stream -- a THIRD SOCK_STREAM connection to
+ *      10.0.2.2:80 requesting "GET /w25 HTTP/1.0". The
+ *      wire answers as the same faithful SYNTHESIZED peer
+ *      but streams a 10240-byte body across dozens of
+ *      seq-chained segments -- big enough that the staged
+ *      response cannot fit one packet or one pending
+ *      queue, so the guest's TCP stack does real sliding
+ *      seq/ack tracking and segment-boundary reassembly,
+ *      consuming until the peer's FIN lands mid-stream.
+ *      The guest verifies the body byte-exact (a
+ *      position-mixed fill it re-derives + an FNV-1a
+ *      fold both sides print), reads /proc/net/snmp and
+ *      /proc/net/netstat for the guest's own
+ *      RetransSegs/TCPOFOQueue counters, then close()s.
+ *      Then park: init must not exit.
  *
  * Static binary (-static) -- no loader in initramfs.
  */
@@ -207,6 +223,94 @@ static long dns_name_end(const unsigned char *m, size_t n, size_t p)
             return -1;
         p += 1 + l;
     }
+}
+
+/* w25 (tcp-bulk): the served body's byte formula -- the
+ * position-mixed fill the wire stages; the guest re-derives
+ * every byte of its received body through the same function
+ * and counts the mismatches (a swapped, missing, or
+ * duplicated segment moves bytes off their offsets). */
+static unsigned char w25_bulk_byte(unsigned long i)
+{
+    return (unsigned char)((i * 31 + (i >> 4) + 0xa5) & 0xff);
+}
+
+/* w25 (tcp-bulk): read a counter column out of a
+ * /proc/net/{snmp,netstat} file -- those files hold pairs
+ * of `Sec:` lines per section (a header line naming the
+ * columns, then a values line in the same order), so the
+ * key's column index on the header picks the value on the
+ * second line. Returns the counter, or -1 when absent. */
+static long proc_col_val(const char *path, const char *sec,
+                         const char *key)
+{
+    int fd = open(path, O_RDONLY);
+    char buf[8192], hbuf[8192], vbuf[8192];
+    ssize_t r;
+    size_t sl = strlen(sec);
+    int got_h = 0;
+    long val = -1;
+
+    if (fd < 0)
+        return -1;
+    r = read(fd, buf, sizeof buf - 1);
+    close(fd);
+    if (r <= 0)
+        return -1;
+    buf[r] = 0;
+    {
+        char *p = buf;
+        while (*p) {
+            char *e = strchr(p, '\n');
+            size_t n = e ? (size_t)(e - p) : strlen(p);
+            if (n >= sl + 1 && !memcmp(p, sec, sl)
+                && p[sl] == ':') {
+                if (!got_h) {
+                    if (n >= sizeof hbuf)
+                        n = sizeof hbuf - 1;
+                    memcpy(hbuf, p, n);
+                    hbuf[n] = 0;
+                    got_h = 1;
+                } else {
+                    if (n >= sizeof vbuf)
+                        n = sizeof vbuf - 1;
+                    memcpy(vbuf, p, n);
+                    vbuf[n] = 0;
+                    {
+                        char *h = hbuf, *v = vbuf;
+                        char *sh = NULL, *sv = NULL;
+                        char *t;
+                        long idx = -1, i = -1;
+                        for (t = strtok_r(h, " \t", &sh); t;
+                             t = strtok_r(NULL, " \t",
+                                          &sh)) {
+                            i++;
+                            if (!strcmp(t, key)) {
+                                idx = i;
+                                break;
+                            }
+                        }
+                        if (idx >= 0) {
+                            i = -1;
+                            for (t = strtok_r(v, " \t",
+                                              &sv); t;
+                                 t = strtok_r(NULL, " \t",
+                                              &sv)) {
+                                i++;
+                                if (i == idx) {
+                                    val = atol(t);
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    break;
+                }
+            }
+            p = e ? e + 1 : p + n;
+        }
+    }
+    return val;
 }
 
 int main(void)
@@ -1576,6 +1680,191 @@ int main(void)
             }
         }
         mark("veridian-ldd guest: w24mc done\n");
+    }
+
+    /* w25 (tcp-bulk): the first sustained multi-segment stream
+     * through the guest's own TCP stack -- a third :80 session
+     * whose GET pulls a 10 KiB body the wire serves across
+     * dozens of seq-chained segments (the 8-packet tx queue can
+     * never burst it, so the guest's ACKs pace the whole
+     * stream). The guest reads to the peer's FIN, re-derives
+     * every byte through the wire's own fill formula, folds
+     * the body with the same FNV-1a the wire folds its served
+     * ledger with, and checks the stack's own SNMP counters
+     * for retransmits/out-of-order events. */
+    {
+        int ws = socket(AF_INET, SOCK_STREAM, 0);
+        char line[192];
+        if (ws < 0) {
+            snprintf(line, sizeof line,
+                     "veridian-ldd guest: w25b sock errno=%d\n",
+                     errno);
+            mark(line);
+        } else {
+            static const char req[] =
+                "GET /w25 HTTP/1.0\r\nHost: veridian\r\n\r\n";
+            struct sockaddr_in dst;
+            static unsigned char rb[16384];
+            ssize_t rc;
+            int fl, err = 0, pr;
+            socklen_t el = sizeof err;
+            memset(&dst, 0, sizeof dst);
+            dst.sin_family = AF_INET;
+            dst.sin_port = htons(80);
+            dst.sin_addr.s_addr = htonl(0x0a000202);
+            fl = fcntl(ws, F_GETFL, 0);
+            if (fl >= 0)
+                fcntl(ws, F_SETFL, fl | O_NONBLOCK);
+            if (connect(ws, (const struct sockaddr *)&dst,
+                        sizeof dst)
+                < 0 && errno != EINPROGRESS) {
+                snprintf(line, sizeof line,
+                         "veridian-ldd guest: w25b connect "
+                         "errno=%d\n", errno);
+                mark(line);
+            } else {
+                pr = wait_fd(ws, POLLOUT, 30000);
+                if (getsockopt(ws, SOL_SOCKET, SO_ERROR,
+                               &err, &el) < 0)
+                    err = errno;
+                snprintf(line, sizeof line,
+                         "veridian-ldd guest: w25b connect "
+                         "pr=%d err=%d\n", pr, err);
+                mark(line);
+                if (pr > 0 && err == 0) {
+                    /* Established -- send the request, then
+                     * read to the wire's FIN. The body is
+                     * 10240 bytes served as dozens of staged
+                     * segments; every recv re-arms the window
+                     * the wire's pump keys its next batch on. */
+                    int eof = 0;
+                    size_t total = 0;
+                    rc = send(ws, req, sizeof req - 1, 0);
+                    snprintf(line, sizeof line,
+                             "veridian-ldd guest: w25b send "
+                             "rc=%zd errno=%d\n",
+                             rc, rc < 0 ? errno : 0);
+                    mark(line);
+                    for (;;) {
+                        rc = recv_wait(ws, rb + total,
+                                       sizeof rb - total, 30000);
+                        if (rc == 0) {
+                            eof = 1;
+                            break;
+                        }
+                        if (rc < 0) {
+                            snprintf(line, sizeof line,
+                                     "veridian-ldd guest: w25b "
+                                     "recv errno=%d\n",
+                                     rc == -2 ? 0 : errno);
+                            mark(line);
+                            break;
+                        }
+                        total += (size_t)rc;
+                        if (total == sizeof rb)
+                            break;
+                    }
+                    snprintf(line, sizeof line,
+                             "veridian-ldd guest: w25b rx "
+                             "total=%zu eof=%d\n",
+                             total, eof);
+                    mark(line);
+                    /* Same minimal parse as w24: status code,
+                     * header boundary, Content-Length vs the
+                     * delivered body -- then the lane's own
+                     * claim: every byte re-derived through the
+                     * wire's fill formula and the whole body
+                     * folded, so a swapped/duplicated/missing
+                     * segment can never pass as a count. */
+                    {
+                        int status = -1, clen = -1, ok = 0;
+                        size_t hlen = 0, body = 0, bad = 0;
+                        unsigned long sum = 0xcbf29ce484222325UL;
+                        if (total > 12
+                            && memcmp(rb, "HTTP/1.0 ", 9) == 0) {
+                            status = (rb[9] - '0') * 100
+                                + (rb[10] - '0') * 10
+                                + (rb[11] - '0');
+                        }
+                        for (size_t i = 0; i + 4 <= total; i++) {
+                            if (memcmp(rb + i, "\r\n\r\n", 4) == 0) {
+                                hlen = i + 4;
+                                break;
+                            }
+                        }
+                        if (hlen) {
+                            for (size_t i = 0; i + 16 <= hlen; i++) {
+                                if (memcmp(rb + i, "Content-Length:",
+                                           15) == 0) {
+                                    size_t j = i + 15;
+                                    clen = 0;
+                                    while (j < hlen
+                                           && rb[j] == ' ')
+                                        j++;
+                                    while (j < hlen
+                                           && rb[j] >= '0'
+                                           && rb[j] <= '9') {
+                                        clen = clen * 10
+                                            + (rb[j] - '0');
+                                        j++;
+                                    }
+                                    break;
+                                }
+                            }
+                            body = total - hlen;
+                            for (size_t k = 0; k < body; k++) {
+                                if (rb[hlen + k]
+                                    != w25_bulk_byte(k))
+                                    bad++;
+                                sum = (sum ^ rb[hlen + k])
+                                    * 0x100000001b3UL;
+                            }
+                            ok = status == 200 && clen == 10240
+                                && body == 10240 && bad == 0
+                                && eof == 1;
+                        }
+                        snprintf(line, sizeof line,
+                                 "veridian-ldd guest: w25b "
+                                 "status=%d clen=%d body=%zu "
+                                 "eof=%d ok=%d\n",
+                                 status, clen, body, eof, ok);
+                        mark(line);
+                        snprintf(line, sizeof line,
+                                 "veridian-ldd guest: w25b "
+                                 "verify bad=%zu sum=0x%lx\n",
+                                 bad, sum);
+                        mark(line);
+                        /* The guest stack's own counters as
+                         * the second ledger: RetransSegs and
+                         * TCPOFOQueue over the whole run (the
+                         * wire's in-order chain must keep both
+                         * at zero). */
+                        {
+                            long rt = proc_col_val(
+                                "/proc/net/snmp", "Tcp",
+                                "RetransSegs");
+                            long ofo = proc_col_val(
+                                "/proc/net/netstat", "TcpExt",
+                                "TCPOFOQueue");
+                            snprintf(line, sizeof line,
+                                     "veridian-ldd guest: w25b "
+                                     "snmp retrans=%ld ofo=%ld\n",
+                                     rt, ofo);
+                            mark(line);
+                        }
+                    }
+                }
+                {
+                    int crc = close(ws);
+                    char tmp[96];
+                    snprintf(tmp, sizeof tmp,
+                             "veridian-ldd guest: w25b close "
+                             "rc=%d\n", crc);
+                    mark(tmp);
+                }
+            }
+        }
+        mark("veridian-ldd guest: w25b done\n");
     }
 
     mark("veridian-ldd guest: w19 netinit park\n");
