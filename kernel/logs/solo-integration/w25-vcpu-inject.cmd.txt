@@ -33,7 +33,9 @@ VERDICT PARTIAL -- the bound is proven at byte level; scoped
       delivered=0 bsp_staged=0 door=row56` -- pend=1 shows the
       vector latched on the AP's `ipi` pending set alone
       (bsp_staged=0: nothing on the BSP's staged/pending queue;
-      delivered=0: no broadcast path was exercised). `bound=`
+      delivered=0: no scoped commit was ever attempted -- the
+      row-56 broadcasts that ran were BSP-bound deliveries, none
+      an AP-bound send). `bound=`
       stays AP-HLT-frontier and `icr=` stays 4 -- the probe rides
       census time, after step/observe retire. The parked AP's
       `ipi` latch now has exactly one occupant; an enabled AP

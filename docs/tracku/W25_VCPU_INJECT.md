@@ -40,10 +40,13 @@ matches -- a synchronous reflection, not a selectable target. No
 combination of the row's arguments can express "the AP alone"; the
 ABI has no field for it.
 
-`SYS_VCPU_KICK` (row 76) is the only vCPU-addressed door on the
-surface and it is vectorless -- `pub fn vcpu_kick(vcpu_cptr: u64)`,
-one argument, no vector, reported to the consumer as
-`VCPU_RUN_EXIT_KICK`. Scoped-but-vectorless cannot deliver a
+`SYS_VCPU_KICK` (row 76) is the only vCPU-addressed *event* door
+on the surface and it is vectorless -- `pub fn
+vcpu_kick(vcpu_cptr: u64)`, one argument, no vector, reported to
+the consumer as `VCPU_RUN_EXIT_KICK`. The full `vcpu_cptr` door
+set is RUN (52), PAUSE (53), REGS (71), SREGS (72), KICK (76) --
+the four state doors move control state, not interrupt vectors.
+Scoped-but-vectorless cannot deliver a
 call-function IPI at all (named in W24_CPUHP_ONLINE.md's bound
 text; the no-op arm `VCPU_RUN_EXIT_KICK => {}` stands verbatim).
 
@@ -86,9 +89,16 @@ The leg proves the bound at byte level rather than asserting it:
 
 `delivered` (scoped commits onto the AP) and `bsp_staged`
 (vectors knowingly staged on the BSP for AP sends) are the
-bound's counters: both are zero BY CONSTRUCTION -- the leg never
-calls `SYS_VM_INJECT_INTERRUPT`, so no broadcast was committed
-and nothing spurious landed on the BSP's pending/staged/tail.
+bound's counters: both are zero BY CONSTRUCTION -- no scoped
+commit was ever attempted (the ABI carries no vector-bearing
+vCPU-scoped door), and no AP-bound send ever rode the broadcast
+door, so nothing spurious landed on the BSP's
+pending/staged/tail. The counters never observe row 56's
+commits: the broadcasts that did run on this carrier (the `w23`
+census records 21 of them -- BSP-bound deliveries and exception
+reflections, none an AP-bound send) staged on every populated
+non-dying vCPU symmetrically, and they cannot move these
+fields.
 
 ## What the carrier shows
 

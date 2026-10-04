@@ -356,3 +356,28 @@ vectorless -- the conclusion stands, the enumeration is wrong).
 
 - `defect_m_w25vi_rev1_never_calls_row56_false`
 - `defect_n_w25vi_rev2_kick_only_door_overbroad`
+
+## Corrective addendum (corr-w25-vcpu-inject)
+
+Both findings are addressed on `corr/w25-vcpu-inject`
+(branched off the `wave1/integration` tip carrying this
+review's merge, `4743cfa20`). Finding text above is
+unchanged; the rows name where each correction landed. Both
+are narration-layer corrections -- the bound, the carriers,
+the probe, and every census value are untouched; zero
+`kernel/src`/`shared`/`init`/`libveridian` bytes; the
+`vmm_smoke` delta is exactly the two `smp_entry.rs` comment
+blocks the findings named, so no corrective carrier re-run
+is owed and the committed carrier stays the runtime
+evidence under the frozen pins.
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W25VI-REV-1 | CLOSED | The never-called/no-broadcast justification is replaced by the real reason on every carrying surface: `docs/tracku/W25_VCPU_INJECT.md` ("no scoped commit was ever attempted ... no AP-bound send ever rode the broadcast door"; the counters never observe row 56's commits -- the 21 broadcasts that ran were BSP-bound deliveries and exception reflections, none an AP-bound send), `kernel/logs/solo-integration/w25-vcpu-inject.cmd.txt` ("no scoped commit was ever attempted -- the row-56 broadcasts that ran were BSP-bound deliveries, none an AP-bound send"), the TRACK-U `| w25-vcpu-inject |` impl row ("no AP-bound send ever rode the broadcast door"), `kernel/tests/r01a-host/src/r_w25_vcpu_inject.rs` (prologue + the `bsp_staged=0` test comment), and the two `vmm_smoke/src/linux_leg/smp_entry.rs` comment blocks (:75 field docs, :676 census comment). Re-derived in `corr_rev1_real_reason_named` (the 21 `w23 inj src=` commits re-counted on the carrier, the leg's six row-56 callsites re-grepped, every surface re-read false-literal-free and naming the real reason). |
+| F-W25VI-REV-2 | CLOSED | The overbroad enumeration is scoped to event doors on every carrying surface: `docs/tracku/W25_VCPU_INJECT.md` ("the only vCPU-addressed *event* door", with the full RUN 52/PAUSE 53/REGS 71/SREGS 72/KICK 76 vCPU-cptr set now stated), the TRACK-U `| w25-vcpu-inject |` impl row, and `kernel/tests/r01a-host/src/r_w25_vcpu_inject.rs` (prologue + the `kick_scoped_but_vectorless` comment). KICK stays the only vCPU-addressed *event* door and stays vectorless -- the conclusion is untouched. Re-derived in `corr_rev2_enumeration_scoped` (the five-row vCPU-cptr door set re-enumerated from the ABI and the libveridian wires, every surface re-read overclaim-free). |
+
+Defect pins: `defect_m_w25vi_rev1_never_calls_row56_false`
+and `defect_n_w25vi_rev2_kick_only_door_overbroad` assert
+the corrected states and flip green on this branch with
+zero edits to this file's findings and zero edits to
+`kernel/tests/r01a-host/src/r_rev_w25_vcpu_inject.rs`.

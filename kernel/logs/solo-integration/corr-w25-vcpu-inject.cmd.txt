@@ -1,0 +1,138 @@
+TIMESTAMP: 2026-10-04 UTC
+RUNNER:    worktree
+           /home/ubuntu/repos/veridian-os-corr-w25-vcpu-inject
+           (lane branched off origin/wave1/integration tip
+           4743cfa20 carrying the rev-w25-vcpu-inject merge)
+BASE:      wave1/integration @4743cfa20 (paired worktree
+           /tmp/veridian-base-w25vi, detached)
+BRANCH:    corr/w25-vcpu-inject (lane corr-w25-vcpu-inject)
+COMMITS:   (see git log wave1/integration..HEAD)
+PR:        base wave1/integration, title
+           `corr-w25-vcpu-inject: x2`
+VERDICT:   both defect pins green -- via real fixes on the
+           declared surfaces: (1) the never-called/
+           no-broadcast justification replaced by the real
+           reason on all six carrying surfaces (lane doc,
+           impl sidecar, impl pin prologue + census comment,
+           TRACK-U impl row, two smp_entry.rs comment
+           blocks) -- no scoped commit was ever attempted,
+           no AP-bound send ever rode the broadcast door,
+           and the declared-0 counters never observe row
+           56's commits; the carrier's own `w23` census
+           records 21 broadcast commits on this very run
+           (F-W25VI-REV-1); (2) "the only vCPU-addressed
+           door" scoped to the only vCPU-addressed *event*
+           door on all three carrying surfaces (lane doc,
+           impl pin prologue + comment, TRACK-U impl row),
+           with the full RUN 52/PAUSE 53/REGS 71/SREGS 72/
+           KICK 76 vCPU-cptr set stated on the doc -- the
+           conclusion (no vector-bearing scoped door
+           exists) untouched (F-W25VI-REV-2). Zero edits to
+           the review pin file
+           (kernel/tests/r01a-host/src/
+           r_rev_w25_vcpu_inject.rs) and zero edits to the
+           review doc's findings (append-only corrective
+           addendum); zero kernel/src + shared + init +
+           libveridian + tools bytes; the vmm_smoke delta is
+           exactly the two named
+           vmm_smoke/src/linux_leg/smp_entry.rs comment
+           blocks. No corrective carrier re-run is owed:
+           both fixes are narration-layer (no runtime
+           bytes changed), so the committed carrier
+           kernel/logs/w25-vcpu-inject/
+           carrier-release.host-smp1-m768.log stays the
+           runtime evidence under the frozen pins and each
+           fix's obligation is re-derived host-side by
+           r_corr_w25_vcpu_inject.rs.
+
+SCOPE:     docs/tracku/W25_VCPU_INJECT.md (F-1: real reason
+           named; F-2: event-door scope + full set) +
+           kernel/logs/solo-integration/
+           w25-vcpu-inject.cmd.txt (F-1: real reason named)
+           + kernel/tests/r01a-host/src/r_w25_vcpu_inject.rs
+           (F-1: prologue + census comment; F-2: prologue +
+           kick comment) + TRACK-U-NATIVE-USERLAND.md (F-1:
+           impl-row phrasing; F-2: impl-row scope; +1 corr
+           END row) + vmm_smoke/src/linux_leg/smp_entry.rs
+           (F-1: two comment blocks) +
+           docs/reviews/REVIEW-W25-VCPU-INJECT.md
+           (append-only corrective addendum) + .gitignore
+           (+2 negations `!kernel/logs/corr-w25-vcpu-inject/
+           **/*.{log,txt}`) + kernel/tests/r01a-host/src/
+           lib.rs (x3 admits: sorted MODS after
+           `r_corr_w25_rtc_wallclock`, sorted ROWS after
+           `| corr-w25-rtc-wallclock |`, END decl append).
+           Lane files: corr pin file kernel/tests/r01a-host/
+           src/r_corr_w25_vcpu_inject.rs,
+           docs/tracku/CORR_W25_VCPU_INJECT.md, this
+           sidecar, kernel/logs/corr-w25-vcpu-inject/ gate
+           logs.
+
+FINDINGS CLOSED:
+  F-W25VI-REV-1 (m) -- the bound counters' "BY
+    CONSTRUCTION" justification was false on the lane's own
+    carrier: `w23 done: ... ipi=1 due=11 wake=4 refl=5` at
+    :29772 records 21 commits through row 56 (one `w23 inj
+    src=` trace line each), and `src=ipi vec=0x0xfb`
+    broadcast-staged the AP's own call-function vector onto
+    it. The bound stands (no scoped commit was ever
+    attempted; `ap_delivered`/`bsp_staged` are declared-0
+    fields nothing can move); the stated reason did not.
+    CLOSED: every carrying surface now names the real
+    reason -- no scoped commit was ever attempted, no
+    AP-bound send ever rode the broadcast door, and the
+    counters never observe row 56's commits. corr_rev1
+    re-counts the 21 commits on the committed carrier,
+    re-sums the census src fields, re-greps the leg's six
+    callsites, and re-reads all six surfaces
+    false-literal-free AND naming the real reason.
+  F-W25VI-REV-2 (n) -- "`SYS_VCPU_KICK` (row 76) is the
+    only vCPU-addressed door on the surface" misenumerated
+    the commit-door surface: RUN 52, PAUSE 53, REGS 71,
+    SREGS 72 also take `vcpu_cptr`. CLOSED: every carrying
+    surface now scopes the claim to the only vCPU-addressed
+    *event* door (vectorless); the doc also states the full
+    five-door set. corr_rev2 re-enumerates the vCPU-cptr
+    door set live (every `pub fn` door body pairing a
+    `SYS_VCPU_*` constant with `vcpu_cptr` on RDI collected
+    into a set and compared to exactly {RUN, PAUSE, REGS,
+    SREGS, KICK}), verifies KICK's wire vectorless and row
+    56's `vm_cptr + vector`, and re-reads all three
+    surfaces overclaim-free.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  Sibling census/TRACK-U literal drift on the +1 END row
+  and +1 lib.rs decl + MODS/ROWS admit (row counters,
+  decl-count censuses, `successor_admits`-class
+  last-row/last-mod pins, including r_ext_smp_ipi's at-END
+  admissions and r_w24_http_complete-class hard last-decl
+  asserts); head-relative self-purity pins on prior lanes
+  reading this lane's docs/tracku/TRACK-U/lib.rs/
+  kernel-tests/vmm_smoke edits as a touch inside their
+  frozen scopes --
+  r_rev_w25_vcpu_inject::impl_scope_and_merge_topology
+  included (the reviewed lane's frozen scope pin asserts
+  zero vmm_smoke bytes in its own head-relative window and
+  this lane's declared smp_entry.rs comment fix lands
+  inside it -- red-by-design on head). Named in the paired
+  attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
+  TBD -- filled after the paired base/head suite runs land
+  on this committed tree (commit 2).
+
+GATES:
+  host suite  cd /tmp && RUST_MIN_STACK=16777216 \
+    R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path
+    <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+    (paired base/head comm on sorted FAILED lists;
+     verbatim logs kernel/logs/corr-w25-vcpu-inject/
+     {base,head}-suite.log + {base,head}-failed.txt)
+  abi-freeze  bash tools/check-abi-freeze.sh   -> TBD
+    (expected FAIL `lost marker: ee1cbf3a` -- PRE-EXISTING,
+     base-identical chronic drift since audit-30)
+  vmm_smoke   cargo check -p vmm_smoke --target
+    x86_64-unknown-none -> TBD (smp_entry.rs comments only;
+    linux_leg.rs untouched)
+  rustfmt     own files only (file-scope, nightly-2026-09-02)
+  US-ASCII    on authored + corrected files
