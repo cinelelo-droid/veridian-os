@@ -6127,6 +6127,68 @@ impl W12Wire {
                             } else {
                                 self.pend_drop += 1;
                             }
+                        } else if flags & W23_SYN != 0 && flags & W23_ACK == 0 && self.tcp_st == 4 {
+                            // W24-MC (multi-conn): the :7
+                            // listener re-opens after `closed`
+                            // -- a real peer's accept queue does
+                            // not die with a session. Mirrors
+                            // the :80 arm's re-listen (st==0||4
+                            // there): the next session gets its
+                            // own ISN offset (session index =
+                            // confirmed closes + 1) so seq
+                            // numbers never alias across
+                            // connections. One tracked session
+                            // per service stands -- concurrent
+                            // means :7 live WHILE :80 is live.
+                            self.tcp_syn += 1;
+                            self.tcp_lport = sport;
+                            self.tcp_gip = gip;
+                            self.tcp_gnxt = seq.wrapping_add(1);
+                            let isn =
+                                W23_ISN.wrapping_add((self.tcp_cls as u32).wrapping_add(1) << 12);
+                            self.tcp_wnxt = isn.wrapping_add(1);
+                            self.tcp_st = 1;
+                            if self.tcp_syn <= 4 {
+                                print("[vmm_smoke] w23 tcp syn seg=");
+                                for b in f[..f.len().min(60)].iter() {
+                                    print_hex(u64::from(*b));
+                                }
+                                print("\n");
+                                print("[vmm_smoke] w23 tcp syn sport=");
+                                print_u64(u64::from(sport));
+                                print(" seq=");
+                                print_hex(u64::from(seq));
+                                print(" conn=");
+                                print_u64(self.tcp_cls + 1);
+                                print("\n");
+                            }
+                            let mut p = [0u8; 256];
+                            let n = w23_tcp_seg(
+                                &gmac,
+                                &gip,
+                                sport,
+                                isn,
+                                self.tcp_gnxt,
+                                W23_SYN | W23_ACK,
+                                true,
+                                &[],
+                                &mut p,
+                            );
+                            if self.pend_n < self.pend.len() {
+                                self.pend[self.pend_n][..n].copy_from_slice(&p[..n]);
+                                self.pend_len[self.pend_n] = n;
+                                self.pend_n += 1;
+                                self.tcp_sya += 1;
+                                if self.tcp_sya <= 4 {
+                                    print("[vmm_smoke] w23 tcp synack seq=");
+                                    print_hex(u64::from(isn));
+                                    print(" ack=");
+                                    print_hex(u64::from(self.tcp_gnxt));
+                                    print(" staged\n");
+                                }
+                            } else {
+                                self.pend_drop += 1;
+                            }
                         } else if flags & W23_RST != 0 {
                             // The guest's reset -- the session
                             // falls back to listen.

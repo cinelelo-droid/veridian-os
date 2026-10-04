@@ -12302,6 +12302,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w24_http_complete", /* Re-aim (w24-http-complete): this lane's pin mod admitted sorted */
         "r_w24_http_fetch", /* Re-aim (w24-http-fetch): this lane's pin mod admitted sorted */
         "r_w24_init_progress", /* Re-aim (w24-init-progress): this lane's pin mod admitted sorted */
+        "r_w24_multi_conn", /* Re-aim (w24-multi-conn): this lane's pin mod admitted sorted */
         "r_w24_third_reset_bound", /* Re-aim (w24-third-reset-bound): this lane's pin mod admitted sorted */
         "r_w24_virtio_rng", /* Re-aim (w24-virtio-rng): this lane's pin mod admitted sorted */
 
@@ -13198,6 +13199,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w24-http-fetch-rev |", /* Re-aim (rev-w24-http-fetch): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-init-progress |", /* Re-aim (w24-init-progress): this lane's ledger row admitted sorted */
         "| w24-init-progress-rev |", /* Re-aim (rev-w24-init-progress): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w24-multi-conn |", /* Re-aim (w24-multi-conn): this lane's ledger row admitted sorted */
         "| w24-third-reset-bound |", /* Re-aim (w24-third-reset-bound): this lane's ledger row admitted sorted */
         "| w24-third-reset-bound-rev |", /* Re-aim (rev-w24-third-reset-bound): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-virtio-rng |", /* Re-aim (w24-virtio-rng): this lane's ledger row admitted sorted */
@@ -21046,3 +21048,27 @@ pub mod r_w24_dns_udp;
 // END-reaching reader carries the successor_admits hatch.
 // /* Re-aim (rev-w24-dns-udp): this lane's END decl */
 pub mod r_rev_w24_dns_udp;
+
+// `r_w24_multi_conn` -- lane w24-multi-conn: two concurrent
+// guest TCP connections proved e2e. The wire tracks a
+// per-service connection state (:7 echo via the tcp_* fields,
+// :80 HTTP via http_*) but every prior leg exercised them
+// serially; this lane's persona opens conn A (:7), opens conn
+// B (:80) BEFORE A's session closes, sends/receives data on
+// both inside the overlap, and closes guest-side A-then-B
+// while the peer closes B-then-A. Carries the honest model
+// fix: the :7 SYN arm gated on `self.tcp_st <= 1`, so a
+// second :7 SYN after `closed` fell to `tux`; the new st==4
+// re-listen arm re-learns the endpoint and derives the
+// per-session ISN offset from `tcp_cls+1` (conn #2 synack
+// seq=0x77232000) -- the pinned `<= 1` gate text is preserved
+// verbatim above it. Census on the last `w15net done:`:
+// tcl=2 hcl=2, tux/trs/tcb + hux/hrs/hcb all zero, pdr=0.
+// Pins kernel/tests/r01a-host/src/r_w24_multi_conn.rs; lane
+// doc docs/tracku/W24_MULTI_CONN.md; sidecar
+// kernel/logs/solo-integration/w24-multi-conn.cmd.txt;
+// evidence kernel/logs/w24-multi-conn/.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w24-multi-conn):
+// this lane's END decl */
+pub mod r_w24_multi_conn;

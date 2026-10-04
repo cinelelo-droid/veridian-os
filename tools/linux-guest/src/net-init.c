@@ -1277,6 +1277,307 @@ int main(void)
         }
     }
 
+    /* w24-multi-conn: the wire's two tracked sessions held
+     * open AT ONCE. The serial blocks above ran :7 and :80
+     * one-at-a-time to each one's close; here conn A (:7) and
+     * conn B (:80) overlap for their whole lifetimes -- both
+     * SYNs issued back-to-back before either handshake is
+     * awaited, sends and drains interleaved while both are
+     * established, and the closes ordered so each close path
+     * runs inside the other's live window: A takes the
+     * guest-initiated path (shutdown -> the peer's FIN|ACK ->
+     * recv()==0) while B's response is still arriving, and B
+     * takes the server-initiated path (the peer's FIN -> EOF
+     * -> our own FIN) last -- so the peer's FINs arrive in the
+     * opposite order to ours. Per-connection state is
+     * asserted on both sides of the exchange: A's recv must
+     * return the :7 reply verbatim (a cross-wired peer would
+     * hand A B's HTTP bytes, and a seq/ack mixup would leave
+     * A hanging), and B's must parse a real HTTP/1.0 200
+     * whose Content-Length equals its body bytes. The
+     * /proc/net/tcp dumps frame the run -- one table row per
+     * served port while both sockets are open, then the
+     * post-close rows. */
+    {
+        int as, bs, fl;
+        int aerr = 0, berr = 0, pra, prb;
+        socklen_t el = sizeof aerr;
+        ssize_t rc;
+        size_t bn = 0;
+        static const char amsg[] = "veridian w24mc tcp a-data\n";
+        static const char breq[] =
+            "GET /w24 HTTP/1.0\r\nHost: veridian\r\n\r\n";
+        static const char areply[] = "veridian w23 tcp reply\n";
+        static unsigned char arb[256];
+        static unsigned char brb[4096];
+
+        as = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+        bs = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+        if (as < 0 || bs < 0) {
+            snprintf(line, sizeof line,
+                     "veridian-ldd guest: w24mc sock a=%d b=%d\n",
+                     as, bs);
+            mark(line);
+        } else {
+            struct sockaddr_in da, db;
+            memset(&da, 0, sizeof da);
+            da.sin_family = AF_INET;
+            da.sin_port = htons(7);
+            da.sin_addr.s_addr = htonl(0x0a000202);
+            memset(&db, 0, sizeof db);
+            db.sin_family = AF_INET;
+            db.sin_port = htons(80);
+            db.sin_addr.s_addr = htonl(0x0a000202);
+            fl = fcntl(as, F_GETFL, 0);
+            if (fl >= 0)
+                fcntl(as, F_SETFL, fl | O_NONBLOCK);
+            fl = fcntl(bs, F_GETFL, 0);
+            if (fl >= 0)
+                fcntl(bs, F_SETFL, fl | O_NONBLOCK);
+            /* BOTH SYNs issued before either handshake is
+             * awaited -- the wire stages both SYN-ACKs with the
+             * two connections in flight together. */
+            if (connect(as, (const struct sockaddr *)&da,
+                        sizeof da)
+                < 0)
+                aerr = errno;
+            if (connect(bs, (const struct sockaddr *)&db,
+                        sizeof db)
+                < 0)
+                berr = errno;
+            snprintf(line, sizeof line,
+                     "veridian-ldd guest: w24mc syn a-err=%d "
+                     "b-err=%d\n", aerr, berr);
+            mark(line);
+            if (aerr == EINPROGRESS)
+                aerr = 0;
+            if (berr == EINPROGRESS)
+                berr = 0;
+            /* Both handshakes awaited while both are in
+             * flight. */
+            pra = wait_fd(as, POLLOUT, 30000);
+            if (getsockopt(as, SOL_SOCKET, SO_ERROR,
+                           &aerr, &el) < 0)
+                aerr = errno;
+            prb = wait_fd(bs, POLLOUT, 30000);
+            if (getsockopt(bs, SOL_SOCKET, SO_ERROR,
+                           &berr, &el) < 0)
+                berr = errno;
+            snprintf(line, sizeof line,
+                     "veridian-ldd guest: w24mc both-open "
+                     "a_pr=%d a_err=%d b_pr=%d b_err=%d\n",
+                     pra, aerr, prb, berr);
+            mark(line);
+            if (pra > 0 && aerr == 0 && prb > 0 && berr == 0) {
+                mark("veridian-ldd guest: w24mc both-open=1\n");
+                /* /proc/net/tcp while BOTH sessions are live --
+                 * the guest-side concurrency proof: one table
+                 * row per served port inside the same dump. */
+                {
+                    int af = open("/proc/net/tcp", O_RDONLY);
+                    if (af >= 0) {
+                        char buf[2048];
+                        ssize_t r = read(af, buf, sizeof buf - 1);
+                        close(af);
+                        if (r > 0) {
+                            buf[r] = 0;
+                            mark("veridian-ldd guest: w24mc "
+                                 "tcpdump-both-open begin\n");
+                            mark(buf);
+                        }
+                    }
+                }
+                /* Interleaved sends: A's data then B's request,
+                 * each inside the other's established window. */
+                rc = send(as, amsg, sizeof amsg - 1, 0);
+                snprintf(line, sizeof line,
+                         "veridian-ldd guest: w24mc a send "
+                         "rc=%zd errno=%d\n",
+                         rc, rc < 0 ? errno : 0);
+                mark(line);
+                rc = send(bs, breq, sizeof breq - 1, 0);
+                snprintf(line, sizeof line,
+                         "veridian-ldd guest: w24mc b send "
+                         "rc=%zd errno=%d\n",
+                         rc, rc < 0 ? errno : 0);
+                mark(line);
+                /* A's echo reply drains first -- it must be the
+                 * :7 reply verbatim. A cross-wired peer would
+                 * hand A B's HTTP bytes; a seq mixup would
+                 * leave A hanging on the deadline. */
+                rc = recv_wait(as, arb, sizeof arb, 10000);
+                snprintf(line, sizeof line,
+                         "veridian-ldd guest: w24mc a recv "
+                         "rc=%zd errno=%d\n",
+                         rc, rc < 0 ? errno : 0);
+                mark(line);
+                if (rc > 0) {
+                    char hx[220];
+                    size_t o = 0;
+                    int lim = rc < 100 ? (int)rc : 100;
+                    int ok;
+                    for (int k = 0; k < lim; k++)
+                        o += snprintf(hx + o, sizeof hx - o,
+                                      "%02x", arb[k]);
+                    snprintf(line, sizeof line,
+                             "veridian-ldd guest: w24mc a "
+                             "rxd=%s\n", hx);
+                    mark(line);
+                    ok = (size_t)rc == sizeof areply - 1
+                        && memcmp(arb, areply,
+                                  sizeof areply - 1) == 0;
+                    snprintf(line, sizeof line,
+                             "veridian-ldd guest: w24mc a "
+                             "reply-ok=%d\n", ok);
+                    mark(line);
+                }
+                /* A closes FIRST while B is still mid-response
+                 * -- the guest-initiated close path exercised
+                 * inside B's live window. */
+                rc = shutdown(as, SHUT_WR);
+                snprintf(line, sizeof line,
+                         "veridian-ldd guest: w24mc a shutw "
+                         "rc=%zd errno=%d\n",
+                         rc, rc < 0 ? errno : 0);
+                mark(line);
+                /* B's response drains to the peer's FIN -- the
+                 * server-initiated close path, same parse as
+                 * the serial fetch. */
+                {
+                    int eof = 0;
+                    int status = -1, clen = -1, ok = 0;
+                    size_t hlen = 0, body = 0;
+                    for (;;) {
+                        rc = recv_wait(bs, brb + bn,
+                                       sizeof brb - bn, 15000);
+                        if (rc == 0) {
+                            eof = 1;
+                            break;
+                        }
+                        if (rc < 0) {
+                            snprintf(line, sizeof line,
+                                     "veridian-ldd guest: w24mc "
+                                     "b recv errno=%d\n",
+                                     rc == -2 ? 0 : errno);
+                            mark(line);
+                            break;
+                        }
+                        bn += (size_t)rc;
+                        if (bn == sizeof brb)
+                            break;
+                    }
+                    snprintf(line, sizeof line,
+                             "veridian-ldd guest: w24mc b rx "
+                             "total=%zu eof=%d\n", bn, eof);
+                    mark(line);
+                    if (bn > 12
+                        && memcmp(brb, "HTTP/1.0 ", 9) == 0) {
+                        status = (brb[9] - '0') * 100
+                            + (brb[10] - '0') * 10
+                            + (brb[11] - '0');
+                    }
+                    for (size_t i = 0; i + 4 <= bn; i++) {
+                        if (memcmp(brb + i, "\r\n\r\n", 4) == 0) {
+                            hlen = i + 4;
+                            break;
+                        }
+                    }
+                    if (hlen) {
+                        for (size_t i = 0; i + 16 <= hlen; i++) {
+                            if (memcmp(brb + i, "Content-Length:",
+                                       15) == 0) {
+                                size_t j = i + 15;
+                                clen = 0;
+                                while (j < hlen && brb[j] == ' ')
+                                    j++;
+                                while (j < hlen && brb[j] >= '0'
+                                       && brb[j] <= '9') {
+                                    clen = clen * 10
+                                        + (brb[j] - '0');
+                                    j++;
+                                }
+                                break;
+                            }
+                        }
+                        body = bn - hlen;
+                        ok = status == 200 && clen >= 0
+                            && body == (size_t)clen;
+                    }
+                    snprintf(line, sizeof line,
+                             "veridian-ldd guest: w24mc b "
+                             "status=%d clen=%d body=%zu "
+                             "eof=%d ok=%d\n",
+                             status, clen, body, eof, ok);
+                    mark(line);
+                    if (hlen && body) {
+                        char hx[220];
+                        size_t o = 0;
+                        size_t lim = body < 100 ? body : 100;
+                        for (size_t k = 0; k < lim; k++)
+                            o += snprintf(
+                                hx + o, sizeof hx - o,
+                                "%02x", brb[hlen + k]);
+                        snprintf(line, sizeof line,
+                                 "veridian-ldd guest: w24mc b "
+                                 "rxd=%s\n", hx);
+                        mark(line);
+                    }
+                }
+                /* B is drained; A's own peer FIN|ACK must still
+                 * land on A's session -- the last cross-talk
+                 * check: recv()==0, never B's bytes. */
+                rc = recv_wait(as, arb, sizeof arb, 10000);
+                snprintf(line, sizeof line,
+                         "veridian-ldd guest: w24mc a eof "
+                         "rc=%zd errno=%d\n",
+                         rc, rc < 0 ? errno : 0);
+                mark(line);
+                /* Close order: B first -- its guest FIN answers
+                 * the server's close inside A's last_ack
+                 * window; A's final close then ACKs the peer's
+                 * FIN. */
+                {
+                    int crc = close(bs);
+                    char tmp[96];
+                    snprintf(tmp, sizeof tmp,
+                             "veridian-ldd guest: w24mc b close "
+                             "rc=%d\n", crc);
+                    mark(tmp);
+                }
+                {
+                    int crc = close(as);
+                    char tmp[96];
+                    snprintf(tmp, sizeof tmp,
+                             "veridian-ldd guest: w24mc a close "
+                             "rc=%d\n", crc);
+                    mark(tmp);
+                }
+                /* Post-close view: both sessions' lingering
+                 * rows in one table. */
+                {
+                    int af = open("/proc/net/tcp", O_RDONLY);
+                    if (af >= 0) {
+                        char buf[2048];
+                        ssize_t r = read(af, buf, sizeof buf - 1);
+                        close(af);
+                        if (r > 0) {
+                            buf[r] = 0;
+                            mark("veridian-ldd guest: w24mc "
+                                 "tcpdump-post begin\n");
+                            mark(buf);
+                        }
+                    }
+                }
+            } else {
+                if (as >= 0)
+                    close(as);
+                if (bs >= 0)
+                    close(bs);
+            }
+        }
+        mark("veridian-ldd guest: w24mc done\n");
+    }
+
     mark("veridian-ldd guest: w19 netinit park\n");
 park:
     /* init must not exit -- park so the leg's user-exit stream
