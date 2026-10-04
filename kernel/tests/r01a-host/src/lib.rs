@@ -12291,6 +12291,8 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w24_guest_tick", /* Re-aim (w24-guest-tick): this lane's pin mod admitted sorted */ /* heal (audit-merge-27): admit moved to sorted position -- the f0dd1563e stale-base union appended it after r_w24_http_fetch (two-sided insert before the shared r_w24_virtio_rng anchor) */
         "r_w24_http_complete", /* Re-aim (w24-http-complete): this lane's pin mod admitted sorted */
         "r_w24_http_fetch", /* Re-aim (w24-http-fetch): this lane's pin mod admitted sorted */
+        "r_w24_init_progress", /* Re-aim (w24-init-progress): this lane's pin mod admitted sorted */
+        "r_w24_third_reset_bound", /* Re-aim (w24-third-reset-bound): this lane's pin mod admitted sorted */
         "r_w24_virtio_rng", /* Re-aim (w24-virtio-rng): this lane's pin mod admitted sorted */
 
         "r_w2_choreo_pool_headroom", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -13176,6 +13178,8 @@ pub fn successor_admits(label: &str) -> bool {
         "| w24-http-complete-rev |", /* Re-aim (rev-w24-http-complete): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-http-fetch |", /* Re-aim (w24-http-fetch): this lane's ledger row admitted sorted */
         "| w24-http-fetch-rev |", /* Re-aim (rev-w24-http-fetch): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w24-init-progress |", /* Re-aim (w24-init-progress): this lane's ledger row admitted sorted */
+        "| w24-third-reset-bound |", /* Re-aim (w24-third-reset-bound): this lane's ledger row admitted sorted */
         "| w24-virtio-rng |", /* Re-aim (w24-virtio-rng): this lane's ledger row admitted sorted */
         "| w24-virtio-rng-rev |", /* Re-aim (rev-w24-virtio-rng): review ledger row admitted sorted (pair-adjacent to the impl row) */
 
@@ -20406,7 +20410,7 @@ pub mod r_w21_cf9_reset;
 // this lane's END decl */
 pub mod r_w24_guest_tick;
 
-// ==========================================================================
+// ===================================================================
 // LANE rev-w21-cf9-reset -- the hostile independent review
 // of `w21-cf9-reset` (impl `c1b5b8560`, merged
 // `b738f8dc5`). VERDICT REVISE -- 0c/0M/1m/4n. Every
@@ -20429,9 +20433,7 @@ pub mod r_w24_guest_tick;
 // kernel/logs/solo-integration/rev-w21-cf9-reset.cmd.txt.
 // Decl at END -- every prior END-reaching reader carries
 // the successor_admits hatch. /* Re-aim (rev-w21-cf9-reset):
-// this lane's END decl */
 pub mod r_rev_w21_cf9_reset;
-
 // corr-w21-cf9-reset -- the corrective lane closing all five
 // findings of rev-w21-cf9-reset (REVISE 0c/0M/1m/4n). Four
 // doc/record closures on the impl lane surfaces (the carrier
@@ -20443,11 +20445,8 @@ pub mod r_rev_w21_cf9_reset;
 // re-armed alongside `tr_irq` in the reset-commit arm). Corr
 // doc docs/tracku/CORR_W21_CF9_RESET.md; sidecar
 // kernel/logs/solo-integration/corr-w21-cf9-reset.cmd.txt.
-// Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* Re-aim (corr-w21-cf9-reset):
-// this lane's END decl */
 pub mod r_corr_w21_cf9_reset;
-
 // ==========================================================================
 // LANE rev-w24-guest-tick -- the hostile independent review of
 // `w24-guest-tick` (impl `b65d2b2fa`, merged `f0dd1563e`).
@@ -20480,18 +20479,13 @@ pub mod r_corr_w21_cf9_reset;
 // doc docs/reviews/REVIEW-W24-GUEST-TICK.md; evidence
 // kernel/logs/rev-w24-guest-tick/; sidecar
 // kernel/logs/solo-integration/rev-w24-guest-tick.cmd.txt.
-// Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* Re-aim (rev-w24-guest-tick):
-// this lane's END decl */
 pub mod r_rev_w24_guest_tick;
-
 // Re-aim (w24-ap-bringup-bound): this lane's END decl --
 // pins kernel/tests/r01a-host/src/r_w24_ap_bringup_bound.rs;
 // lane doc docs/tracku/W24_AP_BRINGUP_BOUND.md; sidecar
 // kernel/logs/solo-integration/w24-ap-bringup-bound.cmd.txt.
 pub mod r_w24_ap_bringup_bound;
-
-// ==========================================================================
 // LANE corr-w24-guest-tick -- the corrective leg closing all
 // four findings of rev-w24-guest-tick
 // (docs/reviews/REVIEW-W24-GUEST-TICK.md, VERDICT REVISE --
@@ -20512,11 +20506,8 @@ pub mod r_w24_ap_bringup_bound;
 // consumer.rs. Corr doc docs/tracku/CORR_W24_GUEST_TICK.md;
 // sidecar kernel/logs/solo-integration/
 // corr-w24-guest-tick.cmd.txt.
-// Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* Re-aim (corr-w24-guest-tick):
-// this lane's END decl */
 pub mod r_corr_w24_guest_tick;
-
 // LANE rev-w24-ap-bringup-bound -- the hostile independent review
 // of w24-ap-bringup-bound (impl merged at 855ecb1b0). Verdict:
 // REVISE -- 0c/0M/2m/2n. Every load-bearing claim re-derives SOUND:
@@ -20536,11 +20527,8 @@ pub mod r_corr_w24_guest_tick;
 // docs/reviews/REVIEW-W24-AP-BRINGUP-BOUND.md; evidence
 // kernel/logs/rev-w24-ap-bringup-bound/; sidecar
 // kernel/logs/solo-integration/rev-w24-ap-bringup-bound.cmd.txt.
-// Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* Re-aim (rev-w24-ap-bringup-bound):
-// this lane's END decl */
 pub mod r_rev_w24_ap_bringup_bound;
-
 // LANE w24-http-complete -- the e2e completion of
 // `w24-http-fetch` on the merged tip: with w24-guest-tick's
 // faithful LAPIC TSC-deadline comparator landed (merged
@@ -20557,12 +20545,8 @@ pub mod r_rev_w24_ap_bringup_bound;
 // docs/tracku/W24_HTTP_COMPLETE.md; evidence
 // kernel/logs/w24-http-complete/; sidecar
 // kernel/logs/solo-integration/w24-http-complete.cmd.txt.
-// Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* Re-aim (w24-http-complete):
-// this lane's END decl */
 pub mod r_w24_http_complete;
-
-// ==========================================================================
 // LANE corr-w24-ap-bringup-bound -- the corrective leg closing all
 // four findings of rev-w24-ap-bringup-bound
 // (docs/reviews/REVIEW-W24-AP-BRINGUP-BOUND.md, VERDICT REVISE --
@@ -20578,13 +20562,9 @@ pub mod r_w24_http_complete;
 // The only code touch is vmm_smoke/src/linux_leg/smp_entry.rs --
 // the declared test domain; zero kernel/src/shared/init/tools
 // bytes. Corr doc docs/tracku/CORR_W24_AP_BRINGUP_BOUND.md;
-// sidecar kernel/logs/solo-integration/
 // corr-w24-ap-bringup-bound.cmd.txt.
-// Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* Re-aim (corr-w24-ap-bringup-bound):
-// this lane's END decl */
 pub mod r_corr_w24_ap_bringup_bound;
-
 // LANE rev-w24-http-complete -- the hostile independent
 // review of w24-http-complete: every load-bearing claim
 // re-derived SOUND from committed bytes and merged sources
@@ -20598,11 +20578,8 @@ pub mod r_corr_w24_ap_bringup_bound;
 // docs/reviews/REVIEW-W24-HTTP-COMPLETE.md; evidence
 // kernel/logs/rev-w24-http-complete/; sidecar
 // kernel/logs/solo-integration/rev-w24-http-complete.cmd.txt.
-// Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* Re-aim (rev-w24-http-complete):
-// this lane's END decl */
 pub mod r_rev_w24_http_complete;
-
 // LANE corr-w24-http-complete -- the corrective leg closing
 // the lone finding of rev-w24-http-complete
 // (docs/reviews/REVIEW-W24-HTTP-COMPLETE.md, VERDICT SOUND --
@@ -20616,12 +20593,8 @@ pub mod r_rev_w24_http_complete;
 // docs/tracku/CORR_W24_HTTP_COMPLETE.md; sidecar
 // kernel/logs/solo-integration/
 // corr-w24-http-complete.cmd.txt.
-// Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* Re-aim (corr-w24-http-complete):
-// this lane's END decl */
 pub mod r_corr_w24_http_complete;
-
-// ==========================================================================
 // LANE audit-merge-27 -- the merge-fidelity audit over
 // d0b247ba0..867556ad8: eleven merges verified union-complete (the
 // w24-guest-tick stale-base union f0dd1563e semantically verified --
@@ -20635,12 +20608,8 @@ pub mod r_corr_w24_http_complete;
 // re-aimed 5_009 -> 5_032. Verdict 0c/0M/1m/3n. Report
 // docs/audits/AUDIT-MERGE-27.md; sidecar
 // kernel/logs/solo-integration/audit-merge-27.cmd.txt.
-// Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* Re-aim (audit-merge-27):
-// this lane's END decl */
 pub mod r_audit_merge_27;
-
-// ==========================================================================
 // `r_w24_blk_persist_verify` -- lane w24-blk-persist-verify: the
 // e2e completion of w22-blk-persist (merged PARTIAL `ac2f5f631` --
 // backing-side persistence proved host-side but boot-2 died on the
@@ -20660,12 +20629,8 @@ pub mod r_audit_merge_27;
 // kernel/logs/solo-integration/w24-blk-persist-verify.cmd.txt.
 // Scope: evidence + pins + docs only -- ZERO
 // kernel/src/shared/init/vmm_smoke/tools bytes.
-// Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* Re-aim (w24-blk-persist-verify):
-// this lane's END decl */
 pub mod r_w24_blk_persist_verify;
-
-// ==========================================================================
 // LANE w24-cpuhp-online -- the 2nd-vCPU cpuhp handshake
 // completion. The inject door stages every >=32 commit on
 // EVERY populated vCPU and refuses while any staged slot is
@@ -20679,12 +20644,8 @@ pub mod r_w24_blk_persist_verify;
 // kernel/tests/r01a-host/src/r_w24_cpuhp_online.rs; lane doc
 // docs/tracku/W24_CPUHP_ONLINE.md; sidecar
 // kernel/logs/solo-integration/w24-cpuhp-online.cmd.txt.
-// Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* Re-aim (w24-cpuhp-online):
-// this lane's END decl */
 pub mod r_w24_cpuhp_online;
-
-// ===================================================================
 // `r_rev_w24_blk_persist_verify` -- lane rev-w24-blk-persist-
 // verify: the hostile independent review of w24-blk-persist-
 // verify (non-merge landing `162de50d6`, parent `f968a81f9`).
@@ -20708,7 +20669,6 @@ pub mod r_w24_cpuhp_online;
 // evidence kernel/logs/rev-w24-blk-persist-verify/; sidecar
 // kernel/logs/solo-integration/rev-w24-blk-persist-verify.
 // cmd.txt. Zero kernel/src/shared/init/vmm_smoke/tools bytes.
-// Decl at END -- every prior END-reaching reader carries the
 // successor_admits hatch. /* Re-aim (rev-w24-blk-persist-
 // verify): this lane's END decl */
 pub mod r_rev_w24_blk_persist_verify;
@@ -20723,13 +20683,10 @@ pub mod r_rev_w24_blk_persist_verify;
 // read-back and the host `w22 img wb sec=0x18` dump --
 // instead of crediting the window memcmp with all nine
 // (F-W24BPV-REV-1). Record correction only: zero
-// kernel/src/shared/init/tools/vmm_smoke bytes. Corr doc
 // docs/tracku/CORR_W24_BLK_PERSIST_VERIFY.md; sidecar
-// kernel/logs/solo-integration/
 // corr-w24-blk-persist-verify.cmd.txt.
 // successor_admits hatch. /* Re-aim (corr-w24-blk-persist-
 pub mod r_corr_w24_blk_persist_verify;
-// ==========================================================================
 // LANE rev-w24-cpuhp-online -- the hostile independent review of
 // w24-cpuhp-online (impl `c2da36f3f`, merged on
 // wave1/integration at `683cc1ec5`). VERDICT SOUND -- 0c/0M/0m/
@@ -20744,8 +20701,50 @@ pub mod r_corr_w24_blk_persist_verify;
 // kernel/logs/rev-w24-cpuhp-online/; sidecar
 // kernel/logs/solo-integration/rev-w24-cpuhp-online.cmd.txt.
 // successor_admits hatch. /* Re-aim (rev-w24-cpuhp-online):
-// this lane's END decl */
 pub mod r_rev_w24_cpuhp_online;
+// `r_w24_third_reset_bound` -- lane w24-third-reset-bound: root-cause
+// + close of the w21-cf9-reset residual bound -- on generation 2
+// (the stock `reboot -f` path, third reset attempt) the triple
+// fault never composed as a counted w17r req because the leg's
+// deliverability cascade is a *prediction* (gate-state + push
+// probes) that kept returning Inject while silicon's deliveries
+// faulted on the same push window forever -- and
+// `W17R_MAX_RESETS = 2` independently capped the door. The lane
+// adds the observed-fault layer: a post-commit stale-(rip,vec)
+// exception streak (W24_DLVRY_BOUNCE_BOUND=8) is consecutive
+// delivery faults with zero guest progress -- promote the doomed
+// Inject/BoundDf verdict to the Triple silicon converges to, plus
+// `W17R_MAX_RESETS` 2->3 so the third req counts and commits, and
+// a bounded `w24 dexc` dump that names the cascade's verdict
+// inputs (gate walks, push-site, push-window chains) verbatim.
+// Pin file kernel/tests/r01a-host/src/r_w24_third_reset_bound.rs;
+// lane doc docs/tracku/W24_THIRD_RESET_BOUND.md; sidecar
+// kernel/logs/solo-integration/w24-third-reset-bound.cmd.txt.
+// successor_admits hatch. /* Re-aim (w24-third-reset-bound):
+pub mod r_w24_third_reset_bound;
+
+// LANE w24-init-progress -- re-derives how far the guest init
+// gets on the merged tip (w24-guest-tick landed @f0dd1563e):
+// both tick-bound wedges are dead -- the staged feed drains
+// end to end (script=52/52 + 90/90 + rx_delivered=583, the
+// park-bound gate terms wire=0 dr=0 claimed=1) and the init
+// persona completes (tickprobe verdict, rngprobe 64B entropy,
+// pfprobe, conprobe, exec /bin/sh). The NEW bound is the
+// post-exec session: staged commands execute (dd+od spawned,
+// dd's bio svc'd status=0, used published guest-visible um=2,
+// MSI 0x25 committed ok=1) yet COM1 output is silent and the
+// completion never retires (dd st=0x102, dead-park 2048
+// polls, LAPIC pend/irr=0x0). Diagnostics only: the
+// `w15 park uart:` gate-term dump + `w21_blk_ring_dump` re-used
+// at the bound, zero kernel/src bytes. Lane doc
+// docs/tracku/W24_INIT_PROGRESS.md; evidence
+// kernel/logs/w24-init-progress/; sidecar
+// kernel/logs/solo-integration/w24-init-progress.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w24-init-progress):
+// this lane's END decl */
+pub mod r_w24_init_progress;
+
 // LANE corr-w24-cpuhp-online -- the corrective leg closing the
 // two note-grade findings of rev-w24-cpuhp-online
 // (docs/reviews/REVIEW-W24-CPUHP-ONLINE.md, VERDICT SOUND --
