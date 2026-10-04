@@ -11417,6 +11417,19 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25sg_hdl = 0u64;
     let mut w25sg_ret = 0u64;
     let mut w25sg_seg = 0u64;
+    // W25 (fork-exec): the fork+execve+waitpid persona's stage
+    // markers, counted per stage as they cross the UART door --
+    // `frk` the parent's fork, `cwr` the child's pre-exec COW
+    // write into its private page, `exe` the second binary's
+    // verified stack image (argc/argv/envp), `wat` the parent's
+    // exact-status reap, `ech` the post-reap -ECHILD probe,
+    // `cow` the parent's unchanged canary.
+    let mut w25fx_frk = 0u64;
+    let mut w25fx_cwr = 0u64;
+    let mut w25fx_exe = 0u64;
+    let mut w25fx_wat = 0u64;
+    let mut w25fx_ech = 0u64;
+    let mut w25fx_cow = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -13544,6 +13557,31 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                         }
                                         if uart.line(n).contains("w25sg seg ") {
                                             w25sg_seg += 1;
+                                        }
+                                        // W25 (fork-exec): the
+                                        // fork+exec+wait chain's
+                                        // stage markers -- each
+                                        // is a fork/COW/exec/
+                                        // reap/ECHILD/separation
+                                        // step the door carried
+                                        // verbatim.
+                                        if uart.line(n).contains("w25fx frk ") {
+                                            w25fx_frk += 1;
+                                        }
+                                        if uart.line(n).contains("w25fx cwr ") {
+                                            w25fx_cwr += 1;
+                                        }
+                                        if uart.line(n).contains("w25fx exe ") {
+                                            w25fx_exe += 1;
+                                        }
+                                        if uart.line(n).contains("w25fx wat ") {
+                                            w25fx_wat += 1;
+                                        }
+                                        if uart.line(n).contains("w25fx ech ") {
+                                            w25fx_ech += 1;
+                                        }
+                                        if uart.line(n).contains("w25fx cow ") {
+                                            w25fx_cow += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -17046,6 +17084,27 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         if uart.line(uart.pending()).contains("w25sg seg ") {
             w25sg_seg += 1;
         }
+        // W25 (fork-exec): the same stage-marker scans on the
+        // tail flush -- a final marker truncated mid-line still
+        // counts against its stage's ledger.
+        if uart.line(uart.pending()).contains("w25fx frk ") {
+            w25fx_frk += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fx cwr ") {
+            w25fx_cwr += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fx exe ") {
+            w25fx_exe += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fx wat ") {
+            w25fx_wat += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fx ech ") {
+            w25fx_ech += 1;
+        }
+        if uart.line(uart.pending()).contains("w25fx cow ") {
+            w25fx_cow += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -17727,6 +17786,25 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25sg_ret);
     print(" seg=");
     print_u64(w25sg_seg);
+    print("\n");
+
+    // W25 (fork-exec) census: the fork+execve+waitpid persona's
+    // marker-line ledger, leg-verified -- every `frk`/`cwr`/`exe`/
+    // `wat`/`ech`/`cow` line the UART door carried, one per stage
+    // on a clean chain run; any short count names the lifecycle
+    // step the wire never saw.
+    print("[vmm_smoke] w25fx done: frk=");
+    print_u64(w25fx_frk);
+    print(" cwr=");
+    print_u64(w25fx_cwr);
+    print(" exe=");
+    print_u64(w25fx_exe);
+    print(" wat=");
+    print_u64(w25fx_wat);
+    print(" ech=");
+    print_u64(w25fx_ech);
+    print(" cow=");
+    print_u64(w25fx_cow);
     print("\n");
 
     // W18 (syscall-census) census: the exit-sampled frame ledger --
