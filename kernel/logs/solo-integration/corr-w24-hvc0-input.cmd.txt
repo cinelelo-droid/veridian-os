@@ -1,0 +1,111 @@
+TIMESTAMP: 2026-10-04 UTC
+RUNNER:    worktree
+           /home/ubuntu/repos/veridian-os-corr-w24-hvc0-input
+           (lane branched off origin/wave1/integration tip
+           1876154ed carrying the rev-w24-hvc0-input merge)
+BASE:      wave1/integration @1876154ed (paired worktree
+           /tmp/veridian-base-w24hci, detached)
+BRANCH:    corr/w24-hvc0-input (lane corr-w24-hvc0-input)
+COMMITS:   (see git log wave1/integration..HEAD)
+PR:        base wave1/integration, title
+           `corr-w24-hvc0-input: x3`
+VERDICT:   all three defect pins green -- via real record
+           corrections on the impl lane doc
+           (docs/tracku/W24_HVC0_INPUT.md): (1) the receiveq
+           parenthetical now names the rxq "a device-writable
+           queue per spec" -- the guest posts writable
+           descriptor chains the device fills; device-readable
+           is the transmitq (F-W24HCI-REV-1); (2) the ldisc
+           echoes' chronology now names what they actually
+           precede -- "the persona's own hvc0 open and the
+           shell" (persona begin :46601 < first echo :48035 <
+           hvc0 open :67202 < shell exec :81284); the
+           "consumed at fill time" clause kept
+           (F-W24HCI-REV-2); (3) the :37448 census is now "the
+           pre-fill census pair" -- a mid-boot snapshot (guest
+           cmdline :17363, inside the `w4 guest halt` dump at
+           exits=4855) named for what it precedes, the first
+           fill/delivery (F-W24HCI-REV-3). Zero edits to the
+           review pin file (kernel/tests/r01a-host/src/
+           r_rev_w24_hvc0_input.rs) and zero edits to the
+           review doc's findings (append-only corrective
+           addendum); zero kernel/src + shared + init +
+           libveridian + tools + vmm_smoke bytes. No
+           corrective carrier re-run is owed: the findings
+           are doc-wording defects whose evidence is already
+           on the committed carrier (kernel/logs/
+           w24-hvc0-input/carrier-release.host-smp1-m768.log
+           -- the review re-derived it there), so the
+           committed carrier stays the runtime evidence under
+           the frozen pins, and each fix's obligation is
+           re-derived host-side live by the corr pins (queue
+           directions re-parsed off console.rs, the carrier's
+           chronology + census lines re-asserted in order,
+           the corrected doc surfaces re-read).
+
+SCOPE:     docs/tracku/W24_HVC0_INPUT.md (F-1: rxq
+           device-writable; F-2: echoes precede the persona's
+           hvc0 open + the shell; F-3: pre-fill census pair) +
+           docs/reviews/REVIEW-W24-HVC0-INPUT.md (append-only
+           corrective addendum) + TRACK-U-NATIVE-USERLAND.md
+           (+1 corr END row) + kernel/tests/r01a-host/src/
+           lib.rs (x3 admits: sorted MODS before
+           `r_corr_w24_init_progress`, sorted ROWS before
+           `| corr-w24-init-progress |`, END decl append).
+           Lane files: corr pin file kernel/tests/r01a-host/
+           src/r_corr_w24_hvc0_input.rs, docs/tracku/
+           CORR_W24_HVC0_INPUT.md, this sidecar.
+
+FINDINGS CLOSED:
+  F-W24HCI-REV-1 (n) -- the lane doc's rx-path bullet called
+    the receiveq "a device-readable queue per spec"; the
+    direction is backwards per spec (the rxq carries
+    device-WRITABLE buffers -- the very "writable descriptor
+    chains" the same sentence names; device-readable is the
+    transmitq). The parenthetical now reads "the rxq, a
+    device-writable queue per spec". corr_rev1 re-parses the
+    directions off console.rs (receiveq all-writable /
+    RxDescNotWritable vs transmitq all-readable /
+    TxDescWritable) and asserts the wrong label gone doc-wide.
+  F-W24HCI-REV-2 (n) -- the doc's landmark 2 claimed the
+    ldisc echoes "precede userspace"; literally falsified --
+    the persona is userspace and its `begin` marker lands at
+    :46601, BEFORE the first echo at :48035. What the echoes
+    precede is the persona's own hvc0 open (:67202) and the
+    shell exec (:81284); "input was consumed at fill time"
+    is true and kept. The parenthetical now names the port
+    open and the shell. corr_rev2 re-asserts the carrier's
+    persona < echo < open < exec ordering + the rxpend=60
+    mid-run census, then re-reads the doc surface.
+  F-W24HCI-REV-3 (n) -- the doc's landmark 8 called the
+    :37448 census "the pre-boot census pair"; it is mid-boot
+    (guest cmdline :17363; inside the `w4 guest halt` dump
+    at exits=4855) -- pre-FILL, not pre-boot (rxpend=60
+    proves nothing delivered). The doc now names "the
+    pre-fill census pair" and discloses the mid-boot
+    snapshot. corr_rev3 re-asserts the census's position
+    (after the guest cmdline, inside the halt dump, before
+    the first echo) + its st=1/rxpend=60/txb=0 fields, then
+    re-reads the doc surface.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  Sibling census/TRACK-U literal drift on the +1 END row and
+  +1 lib.rs decl + MODS/ROWS admit (row counters, decl-count
+  censuses, `successor_admits`-class last-row/last-mod pins,
+  including r_ext_smp_ipi's at-END admissions); head-relative
+  self-purity pins on prior lanes reading this lane's
+  docs/tracku edits as a production touch inside their
+  frozen scopes. Named in the paired attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm):
+  TBD -- filled post-commit after the paired base/head suite
+  runs; defect flips + head-only new reds itemized there.
+
+GATES:
+  host suite: cd /tmp && RUST_MIN_STACK=16777216
+    R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path
+    <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+  abi-freeze: bash tools/check-abi-freeze.sh
+  rustfmt +nightly-2026-09-02 --edition 2021 on
+    r_corr_w24_hvc0_input.rs
+  US-ASCII on authored + corrected files

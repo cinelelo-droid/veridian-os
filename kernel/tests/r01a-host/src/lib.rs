@@ -11724,6 +11724,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w24_guest_tick", /* Re-aim (corr-w24-guest-tick): corr pin mod admitted sorted */
         "r_corr_w24_http_complete", /* Re-aim (corr-w24-http-complete): corr pin mod admitted sorted */
         "r_corr_w24_http_fetch", /* Re-aim (corr-w24-http-fetch): corr pin mod admitted sorted */
+        "r_corr_w24_hvc0_input", /* Re-aim (corr-w24-hvc0-input): corr pin mod admitted sorted */
         "r_corr_w24_init_progress", /* Re-aim (corr-w24-init-progress): corr pin mod admitted sorted */ /* heal (audit-merge-28): admit moved to sorted position -- the lane's sorted admit unioned past the later-landing corr-w24-third-reset-bound member at merge b297aeee9 (position artifact, no semantic effect) */
         "r_corr_w24_third_reset_bound", /* Re-aim (corr-w24-third-reset-bound): corr pin mod admitted sorted */
         "r_corr_w24_virtio_rng", /* Re-aim (corr-w24-virtio-rng): corr pin mod admitted sorted */
@@ -12703,6 +12704,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w24-guest-tick |", /* Re-aim (corr-w24-guest-tick): corr ledger row admitted sorted */
         "| corr-w24-http-complete |", /* Re-aim (corr-w24-http-complete): corr ledger row admitted sorted */
         "| corr-w24-http-fetch |", /* Re-aim (corr-w24-http-fetch): corr ledger row admitted sorted */
+        "| corr-w24-hvc0-input |", /* Re-aim (corr-w24-hvc0-input): corr ledger row admitted sorted */
         "| corr-w24-init-progress |", /* Re-aim (corr-w24-init-progress): corr ledger row admitted sorted */ /* heal (audit-merge-28): row moved to sorted position -- same union artifact as the MODS admit at merge b297aeee9 */
         "| corr-w24-third-reset-bound |", /* Re-aim (corr-w24-third-reset-bound): corr ledger row admitted sorted */
         "| corr-w24-virtio-rng |", /* Re-aim (corr-w24-virtio-rng): corr ledger row admitted sorted */
@@ -20975,3 +20977,22 @@ pub mod r_audit_merge_28;
 // successor_admits hatch. /* Re-aim (rev-w24-hvc0-input):
 // this lane's END decl */
 pub mod r_rev_w24_hvc0_input;
+
+// LANE corr-w24-hvc0-input -- the corrective leg closing the
+// three findings of rev-w24-hvc0-input
+// (docs/reviews/REVIEW-W24-HVC0-INPUT.md, VERDICT SOUND --
+// 0c/0M/0m/3n; branched off wave1/integration tip 1876154ed
+// carrying the review's merge). Doc-wording corrections on the
+// impl lane doc docs/tracku/W24_HVC0_INPUT.md: the receiveq
+// named device-WRITABLE per spec (F-W24HCI-REV-1), the ldisc
+// echoes' chronology naming the persona's hvc0 open + the shell
+// instead of "precede userspace" (F-W24HCI-REV-2), and the
+// mid-boot :37448 census named pre-FILL instead of pre-boot
+// (F-W24HCI-REV-3). Record correction only: zero kernel/src/
+// shared/init/libveridian/tools/vmm_smoke bytes. Corr doc
+// docs/tracku/CORR_W24_HVC0_INPUT.md; sidecar
+// kernel/logs/solo-integration/corr-w24-hvc0-input.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w24-hvc0-input):
+// this lane's END decl */
+pub mod r_corr_w24_hvc0_input;

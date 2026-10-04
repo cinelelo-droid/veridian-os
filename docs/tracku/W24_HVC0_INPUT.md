@@ -18,7 +18,7 @@ The virtio rx path is fully wired (and virtio-spec faithful):
 - `vmm_smoke/src/virtio/console.rs`: `push_rx` stages host bytes
   into a 4 KiB `rx_pending` FIFO at any device state; when the
   guest posts writable descriptor chains on the receiveq (the
-  rxq, a device-readable queue per spec), `service_rx` fills them and
+  rxq, a device-writable queue per spec), `service_rx` fills them and
   posts used buffers + raises the MSI-X queue interrupt. Input
   arrives exactly as the spec names it -- used buffers on the
   receiveq.
@@ -104,7 +104,8 @@ Verbatim landmarks, in order:
 2. `[VMM][hvc0] w22-con-rx e2e-mark-0x022` / `echo w24hvc0-ok` /
    `cat /proc/version` -- all 60 staged bytes echoed back by the
    guest's line discipline the moment they landed (the echoes
-   precede userspace: input was consumed at fill time).
+   precede the persona's own hvc0 open and the shell: input was
+   consumed at fill time).
 3. `[guest] ... veridian-ldd guest: w24 hvc0init mounts=0` /
    `... w24 hvc0init hvc0 open` / `... w24 hvc0init rx n=26
    data=w22-con-rx e2e-mark-0x022\x0a` / `... w24 hvc0init shell
@@ -130,9 +131,10 @@ Verbatim landmarks, in order:
    queue doorbells, all 60 staged bytes delivered into
    guest-posted buffers (rxpend=0), 366 bytes of guest traffic
    on the wire, the command byte count pinned, zero service
-   errors, NEEDS_RESET unlatched. The pre-boot census pair
-   (`st=1 ... rxst=26 rxpend=60`) is also in the log -- staged
-   state before the first fill.
+   errors, NEEDS_RESET unlatched. The pre-fill census pair
+   (`st=1 ... rxst=26 rxpend=60`) is also in the log -- a
+   mid-boot snapshot (inside the `w4 guest halt` dump) of the
+   staged state before the first fill/delivery.
 
 Honesty: guest-side serial text interleaves mid-line on the
 shared serial port (the standing garble caveat) -- the persona

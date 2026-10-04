@@ -176,3 +176,41 @@ final-only flush; zero `console.rs` bytes in the impl delta;
 impl/rev scope diffs; impl docs/sidecar/pin records; rev
 bookkeeping (doc, evidence dir, TRACK-U row, lib.rs x3,
 .gitignore, US-ASCII). Plus the 3 `defect_n_w24hci_*` pins above.
+
+## Corrective addendum (corr-w24-hvc0-input)
+
+All three findings are addressed on `corr/w24-hvc0-input`
+(branched off the `wave1/integration` tip carrying this
+review's merge, `1876154ed`). Finding text above is unchanged;
+the rows name where each correction landed. All three are
+record corrections on the impl lane doc
+`docs/tracku/W24_HVC0_INPUT.md` -- spec-direction, chronology,
+and census-naming wording only; the mechanism was never in
+doubt (the verdict is SOUND). Zero `kernel/src`/`shared`/
+`init`/`libveridian`/`tools`/`vmm_smoke` bytes; the frozen
+review pin file carries zero bytes in the lane delta. No
+corrective carrier re-run is owed: the findings are
+doc-wording defects whose evidence is already on the
+committed carrier (`persona begin` :46601 < first echo
+:48035 < `hvc0 open` :67202 < `shell exec` :81284; the
+mid-boot census `st=1 ... rxpend=60` :37448 inside the `w4
+guest halt` dump at exits=4855), so the committed carrier
+stays the runtime evidence under the frozen pins, and each
+fix's obligation is re-derived host-side by
+`r_corr_w24_hvc0_input.rs` (the queue directions re-parsed
+off `vmm_smoke/src/virtio/console.rs`, the carrier's
+chronology + census lines re-asserted, and the corrected
+doc surfaces re-read).
+
+| id | status | closure |
+| --- | --- | --- |
+| F-W24HCI-REV-1 | CLOSED | `docs/tracku/W24_HVC0_INPUT.md` no longer calls the receiveq "a device-readable queue per spec" -- the parenthetical now names the rxq "a device-writable queue per spec" (the guest posts writable descriptor chains the device fills; device-readable is the transmitq). Re-derived in `corr_rev1_rxq_direction_label_fixed` (the directions re-parsed off `console.rs` -- receiveq chains all-writable / `RxDescNotWritable`, transmitq chains all-readable / `TxDescWritable` -- plus the doc surface re-read with the wrong label gone doc-wide). |
+| F-W24HCI-REV-2 | CLOSED | The lane doc no longer claims the ldisc echoes "precede userspace" -- the chronology now names what the echoes actually precede: "the echoes precede the persona's own hvc0 open and the shell" (persona `begin` :46601 < first echo :48035 < `hvc0 open` :67202 < `shell exec` :81284); the load-bearing clause "input was consumed at fill time" is kept. Re-derived in `corr_rev2_echo_chronology_fixed` (the carrier's persona/echo/open/exec ordering re-asserted off the log, then the doc surface re-read). |
+| F-W24HCI-REV-3 | CLOSED | The lane doc no longer calls the :37448 census "the pre-boot census pair" -- it is now "the pre-fill census pair", named for what it actually precedes (the first fill/delivery; `rxpend=60` proves nothing delivered) and disclosed as a mid-boot snapshot inside the `w4 guest halt` dump. Re-derived in `corr_rev3_census_label_fixed` (the census line's fields + its position after the guest cmdline at :17363 re-asserted off the carrier, then the doc surface re-read). |
+
+Defect pins: `defect_n_w24hci_rev1_rxq_direction_label`,
+`defect_n_w24hci_rev2_echo_timing_label`, and
+`defect_n_w24hci_rev3_census_label` assert the corrected
+states and flip green on this branch with zero edits to
+this file's findings and zero edits to
+`kernel/tests/r01a-host/src/r_rev_w24_hvc0_input.rs`.
