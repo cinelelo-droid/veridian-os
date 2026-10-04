@@ -12360,6 +12360,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_tcp_bulk", /* Re-aim (w25-tcp-bulk): this lane's pin mod admitted sorted */
         "r_w25_tcp_listen", /* Re-aim (w25-tcp-listen): this lane's pin mod admitted sorted */
         "r_w25_udp_datagram", /* Re-aim (w25-udp-datagram): this lane's pin mod admitted sorted */
+        "r_w25_unix_socket", /* Re-aim (w25-unix-socket): this lane's pin mod admitted sorted */
         "r_w25_vcpu_inject", /* Re-aim (w25-vcpu-inject): this lane's pin mod admitted sorted */
 
         "r_w2_choreo_pool_headroom", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -13312,6 +13313,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-tcp-listen-rev |", /* Re-aim (rev-w25-tcp-listen): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-udp-datagram |", /* Re-aim (w25-udp-datagram): this lane's ledger row admitted sorted */
         "| w25-udp-datagram-rev |", /* Re-aim (rev-w25-udp-datagram): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-unix-socket |", /* Re-aim (w25-unix-socket): this lane's ledger row admitted sorted */
         "| w25-vcpu-inject |", /* Re-aim (w25-vcpu-inject): this lane's ledger row admitted sorted */
         "| w25-vcpu-inject-rev |", /* Re-aim (rev-w25-vcpu-inject): review ledger row admitted sorted (pair-adjacent to the impl row) */
 
@@ -22478,3 +22480,23 @@ pub mod r_corr_w25_mount_fs;
 // successor_admits hatch. /* Re-aim (corr-w25-mmap-fault):
 // this lane's END decl */
 pub mod r_corr_w25_mmap_fault;
+
+// LANE w25-unix-socket -- the first AF_UNIX e2e in the guest:
+// socketpair(AF_UNIX, SOCK_STREAM) creates a connected pair
+// (no bind, no path, no wire), a->b exchange witnessed by a
+// select() empty->ready flip on the b end and drained
+// byte-exact, b->a exchange witnessed by a poll() empty->
+// POLLIN flip on the a end and drained byte-exact, then
+// SCM_RIGHTS passes a /proc/sys/kernel/ostype fd through
+// sendmsg/recvmsg -- the received fd is a NEW number naming
+// the SAME open file description, proven by the shared file
+// offset (sender consumed "Lin", the passed fd reads "ux",
+// not a fresh-path "Li"). The `w25ux done` census counts the
+// eight stage marks (sp/sel/a2b/pol/b2a/scs/scr/off) through
+// the THR-line arm and the tail-flush mirror, each stage's
+// `fail` mark excluded. Doc docs/tracku/W25_UNIX_SOCKET.md;
+// sidecar kernel/logs/solo-integration/w25-unix-socket.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w25-unix-socket):
+// this lane's END decl */
+pub mod r_w25_unix_socket;

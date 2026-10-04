@@ -908,3 +908,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # lane's deliverables)
 !kernel/logs/corr-w25-mount-fs/**/*.log
 !kernel/logs/corr-w25-mount-fs/**/*.txt
+
+# w25-unix-socket lane evidence dir (the carrier log is the
+# verbatim evidence carrier)
+!kernel/logs/w25-unix-socket/**/*.log
+!kernel/logs/w25-unix-socket/**/*.txt

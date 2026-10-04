@@ -11948,6 +11948,20 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w25mm_adr = 0u64;
     let mut w25mm_rw2 = 0u64;
     let mut w25mm_unm = 0u64;
+    // W25 (unix-socket): the AF_UNIX persona's stage markers,
+    // counted per stage as they cross the UART door -- `sp` the
+    // socketpair, `sel`/`pol` the empty->ready select and poll
+    // flips, `a2b`/`b2a` the two directions' byte-exact drains,
+    // `scs`/`scr` the sendmsg/recvmsg SCM_RIGHTS handoff, `off`
+    // the passed fd's shared-offset continuation read.
+    let mut w25ux_sp = 0u64;
+    let mut w25ux_sel = 0u64;
+    let mut w25ux_a2b = 0u64;
+    let mut w25ux_pol = 0u64;
+    let mut w25ux_b2a = 0u64;
+    let mut w25ux_scs = 0u64;
+    let mut w25ux_scr = 0u64;
+    let mut w25ux_off = 0u64;
     // W19 (reset-trampoline): escalation print bound + one-shot
     // wedge census flag for the delivery-feasibility arm below.
     let mut w19_esc_lines = 0u64;
@@ -14263,6 +14277,56 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                                             && !uart.line(n).contains("unm fail")
                                         {
                                             w25mm_unm += 1;
+                                        }
+                                        // W25 (unix-socket): the
+                                        // AF_UNIX chain's stage
+                                        // markers -- socketpair,
+                                        // select/poll readiness
+                                        // flips, both byte-exact
+                                        // drains, the SCM_RIGHTS
+                                        // send/recv pair, and the
+                                        // shared-offset proof. The
+                                        // `<stage> fail` abort
+                                        // marks never count.
+                                        if uart.line(n).contains("w25ux sp ")
+                                            && !uart.line(n).contains("sp fail")
+                                        {
+                                            w25ux_sp += 1;
+                                        }
+                                        if uart.line(n).contains("w25ux sel ")
+                                            && !uart.line(n).contains("sel fail")
+                                        {
+                                            w25ux_sel += 1;
+                                        }
+                                        if uart.line(n).contains("w25ux a2b ")
+                                            && !uart.line(n).contains("a2b fail")
+                                        {
+                                            w25ux_a2b += 1;
+                                        }
+                                        if uart.line(n).contains("w25ux pol ")
+                                            && !uart.line(n).contains("pol fail")
+                                        {
+                                            w25ux_pol += 1;
+                                        }
+                                        if uart.line(n).contains("w25ux b2a ")
+                                            && !uart.line(n).contains("b2a fail")
+                                        {
+                                            w25ux_b2a += 1;
+                                        }
+                                        if uart.line(n).contains("w25ux scs ")
+                                            && !uart.line(n).contains("scs fail")
+                                        {
+                                            w25ux_scs += 1;
+                                        }
+                                        if uart.line(n).contains("w25ux scr ")
+                                            && !uart.line(n).contains("scr fail")
+                                        {
+                                            w25ux_scr += 1;
+                                        }
+                                        if uart.line(n).contains("w25ux off ")
+                                            && !uart.line(n).contains("off fail")
+                                        {
+                                            w25ux_off += 1;
                                         }
                                         print("[guest] ");
                                         print(uart.line(n));
@@ -17857,6 +17921,49 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         {
             w25mm_unm += 1;
         }
+        // W25 (unix-socket): the AF_UNIX chain's stage markers,
+        // mirrored for the tail flush -- same needles and the
+        // same `<stage> fail` exclusions as the live-line arm.
+        if uart.line(uart.pending()).contains("w25ux sp ")
+            && !uart.line(uart.pending()).contains("sp fail")
+        {
+            w25ux_sp += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ux sel ")
+            && !uart.line(uart.pending()).contains("sel fail")
+        {
+            w25ux_sel += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ux a2b ")
+            && !uart.line(uart.pending()).contains("a2b fail")
+        {
+            w25ux_a2b += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ux pol ")
+            && !uart.line(uart.pending()).contains("pol fail")
+        {
+            w25ux_pol += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ux b2a ")
+            && !uart.line(uart.pending()).contains("b2a fail")
+        {
+            w25ux_b2a += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ux scs ")
+            && !uart.line(uart.pending()).contains("scs fail")
+        {
+            w25ux_scs += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ux scr ")
+            && !uart.line(uart.pending()).contains("scr fail")
+        {
+            w25ux_scr += 1;
+        }
+        if uart.line(uart.pending()).contains("w25ux off ")
+            && !uart.line(uart.pending()).contains("off fail")
+        {
+            w25ux_off += 1;
+        }
         print("[guest] ");
         print(uart.line(uart.pending()));
         print("\n");
@@ -18751,6 +18858,30 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     print_u64(w25mm_rw2);
     print(" unm=");
     print_u64(w25mm_unm);
+    print("\n");
+
+    // W25 (unix-socket) census: the AF_UNIX persona's marker
+    // ledger, leg-verified -- every `sp`/`sel`/`a2b`/`pol`/`b2a`/
+    // `scs`/`scr`/`off` line the UART door carried. Any short
+    // count names the unix-socket step the wire never saw: the
+    // pair's creation, either readiness flip, either drain, the
+    // fd handoff's send or receive, or the shared-offset proof.
+    print("[vmm_smoke] w25ux done: sp=");
+    print_u64(w25ux_sp);
+    print(" sel=");
+    print_u64(w25ux_sel);
+    print(" a2b=");
+    print_u64(w25ux_a2b);
+    print(" pol=");
+    print_u64(w25ux_pol);
+    print(" b2a=");
+    print_u64(w25ux_b2a);
+    print(" scs=");
+    print_u64(w25ux_scs);
+    print(" scr=");
+    print_u64(w25ux_scr);
+    print(" off=");
+    print_u64(w25ux_off);
     print("\n");
 
     // W18 (syscall-census) census: the exit-sampled frame ledger --
