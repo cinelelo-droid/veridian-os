@@ -1,37 +1,37 @@
 warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
-package:   /home/ubuntu/repos/veridian-os-vcpu-init-current-base/crates/microtensor-core/Cargo.toml
-workspace: /home/ubuntu/repos/veridian-os-vcpu-init-current-base/Cargo.toml
+package:   /home/ubuntu/repos/veridian-os-vcpu-init-resumed-base/crates/microtensor-core/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-vcpu-init-resumed-base/Cargo.toml
 warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
-package:   /home/ubuntu/repos/veridian-os-vcpu-init-current-base/roottask/Cargo.toml
-workspace: /home/ubuntu/repos/veridian-os-vcpu-init-current-base/Cargo.toml
+package:   /home/ubuntu/repos/veridian-os-vcpu-init-resumed-base/roottask/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-vcpu-init-resumed-base/Cargo.toml
 warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
-package:   /home/ubuntu/repos/veridian-os-vcpu-init-current-base/provider_svc/Cargo.toml
-workspace: /home/ubuntu/repos/veridian-os-vcpu-init-current-base/Cargo.toml
+package:   /home/ubuntu/repos/veridian-os-vcpu-init-resumed-base/provider_svc/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-vcpu-init-resumed-base/Cargo.toml
 warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
-package:   /home/ubuntu/repos/veridian-os-vcpu-init-current-base/roottask_exit/Cargo.toml
-workspace: /home/ubuntu/repos/veridian-os-vcpu-init-current-base/Cargo.toml
+package:   /home/ubuntu/repos/veridian-os-vcpu-init-resumed-base/roottask_exit/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-vcpu-init-resumed-base/Cargo.toml
 warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
-package:   /home/ubuntu/repos/veridian-os-vcpu-init-current-base/ipc_timeout/Cargo.toml
-workspace: /home/ubuntu/repos/veridian-os-vcpu-init-current-base/Cargo.toml
+package:   /home/ubuntu/repos/veridian-os-vcpu-init-resumed-base/ipc_timeout/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-vcpu-init-resumed-base/Cargo.toml
 warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
-package:   /home/ubuntu/repos/veridian-os-vcpu-init-current-base/ipc_copyout/Cargo.toml
-workspace: /home/ubuntu/repos/veridian-os-vcpu-init-current-base/Cargo.toml
+package:   /home/ubuntu/repos/veridian-os-vcpu-init-resumed-base/ipc_copyout/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-vcpu-init-resumed-base/Cargo.toml
 warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
-package:   /home/ubuntu/repos/veridian-os-vcpu-init-current-base/vmm_smoke/Cargo.toml
-workspace: /home/ubuntu/repos/veridian-os-vcpu-init-current-base/Cargo.toml
+package:   /home/ubuntu/repos/veridian-os-vcpu-init-resumed-base/vmm_smoke/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-vcpu-init-resumed-base/Cargo.toml
 warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
-package:   /home/ubuntu/repos/veridian-os-vcpu-init-current-base/tcg_driver/Cargo.toml
-workspace: /home/ubuntu/repos/veridian-os-vcpu-init-current-base/Cargo.toml
+package:   /home/ubuntu/repos/veridian-os-vcpu-init-resumed-base/tcg_driver/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-vcpu-init-resumed-base/Cargo.toml
 warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
-package:   /home/ubuntu/repos/veridian-os-vcpu-init-current-base/crates/e1000-claim-stub/Cargo.toml
-workspace: /home/ubuntu/repos/veridian-os-vcpu-init-current-base/Cargo.toml
+package:   /home/ubuntu/repos/veridian-os-vcpu-init-resumed-base/crates/e1000-claim-stub/Cargo.toml
+workspace: /home/ubuntu/repos/veridian-os-vcpu-init-resumed-base/Cargo.toml
    Compiling compiler_builtins v0.1.160 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/compiler-builtins/compiler-builtins)
    Compiling core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
    Compiling heapless v0.8.0
    Compiling alloc v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc)
     Checking scopeguard v1.2.0
+    Checking veridian-shared v0.1.0 (/home/ubuntu/repos/veridian-os-vcpu-init-resumed-base/shared)
     Checking byteorder v1.5.0
-    Checking veridian-shared v0.1.0 (/home/ubuntu/repos/veridian-os-vcpu-init-current-base/shared)
     Checking stable_deref_trait v1.2.1
     Checking log v0.4.29
     Checking lock_api v0.4.14
@@ -359,4 +359,3 @@ help: indent this line
 
 warning: `veridian-shared` (lib) generated 22 warnings
 error: could not compile `veridian-shared` (lib) due to 1 previous error; 22 warnings emitted
-warning: build failed, waiting for other jobs to finish...

@@ -1,3 +1,10 @@
+r_corr_w24_blk_persist_verify::tests::corr_scope_zero_production_bytes
+r_corr_w24_boot_gen3::tests::corr_scope_is_records_domain
+r_corr_w24_dns_udp::tests::corr_scope_zero_production_bytes
+r_corr_w24_http_complete::tests::corr_scope_zero_production_bytes
+r_corr_w24_hvc0_input::tests::corr_scope_zero_production_bytes
+r_corr_w24_post_exec_io::tests::corr_scope_is_records_domain
+r_corr_w25_blk_write_path::tests::corr_scope_zero_production_bytes
 r_rev_w15_blk_mount::tests::zero_production_bytes
 r_rev_w15_exception_delivery::tests::zero_production_bytes_rederived
 r_rev_w15_init_runs::tests::zero_production_bytes_rederived
@@ -7,3 +14,8 @@ r_rev_w16_unsafe_docs::tests::bookkeeping
 r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes
 r_rev_w21_blk_write::tests::zero_unowned_production_bytes
 r_rev_w22_blk_persist::tests::zero_unowned_production_bytes
+r_rev_w24_dns_udp::tests::scope_zero_production_bytes
+r_rev_w24_hvc0_input::tests::scope_zero_production_bytes
+r_rev_w24_multi_conn::tests::scope_zero_production_bytes
+r_rev_w25_blk_write_path::tests::scope_zero_production_bytes
+r_w24_http_complete::tests::lane_scope_is_evidence_only

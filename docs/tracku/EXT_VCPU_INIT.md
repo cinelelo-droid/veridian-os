@@ -1,7 +1,7 @@
 # ext-vcpu-init -- target delivery contract
 
 Assigned base: 9c098e0c1981b9cde0919d279a9e9fc1861169a7. Final paired base:
-85793c662a2de00947925406bf3ab908493a5070. Branch: feat/ext-vcpu-init.
+16dd14b4f709be8be2a16c3b5e0b1e65b7a2136d. Branch: feat/ext-vcpu-init.
 
 The approved row 94 SYS_VM_VCPU_INIT is additive to row 93. Its register map,
 authority, refusal codes, BSP policy, WaitSipi fence and SIPI-release phase are
@@ -37,9 +37,30 @@ ASCII evidence sha256 is
 51178d208a4dd0f1837c39a82593de36f0693a90f762643b39611d8794219261. The
 runner-recorded raw hash and the mechanical transliteration receipt are in
 hashes.txt; the cited ext-smp lines are unchanged.
-The final base advances added three review lanes; production and carrier
-sources were byte-identical. The paired full suite was repeated: base 9043
-passed / 529 failed / 19 ignored; head 9042 passed / 537 failed / 19 ignored.
+The latest integration also advanced the AP carrier telemetry and entry
+budget. Its union preserves the warm-INIT path and the new AP telemetry.
+The paired full suite was repeated: base 9646 passed / 609 failed / 19
+ignored; head 9633 passed / 629 failed / 19 ignored. Sorted comparison gives
+21 added, one healed, and 608 shared failures.
+
+The current-composition carrier rerun is carrier-resumed.log. Verbatim:
+
+```text
+[VM] SYS_VM_VCPU_INIT target=1 phase=0 req=1 init=1 sipi=0 busy=0 bsp=0 refused=0 ok=1 head=1 code=0 tail=0 age=1 exc=0 pfq=0 hlt=0 wait=1
+[vmm_smoke] ext-smp warm INIT committed: WaitSipi=1 bsp-attempts=2890 ap-exits=12
+[VM] SYS_VM_VCPU_INIT target=1 phase=1 req=2 init=1 sipi=1 busy=0 bsp=0 refused=0 ok=1 head=0 code=0 tail=0 age=0 exc=0 pfq=0 hlt=0 wait=0
+[vmm_smoke] ext-smp AP entry: cs-base=0x99000 rip=0
+```
+
+AP exit 256 is observed after release. This rerun was externally stopped
+at 2026-10-04T11:13:57Z: the runner checks its 300-second deadline only
+after a read timeout, so continuous VMX output exceeded the budget.
+No terminal marker or final AP census was observed. The runner returned 1
+before writing its sidecar; carrier-resumed.cmd.txt records the observation
+bound. This is additional evidence beside the earlier complete entry-budget
+carrier. Scheduled AP userspace and AMD runtime remain unexercised. The raw
+hash is retained in raw-normalization-hashes.txt; the normalized rerun hash
+is 54d5e71d4a23680059b09ccf8c578e001030f8fb4480308a4fbfdd1fc1602d1a.
 
 The legacy r_ext_smp_ipi F-SMP-1 assertion now passes. Its authorized
 extractor adapter executes the source-derived target operation before the
@@ -49,10 +70,17 @@ Other residuals are the shared
 shadow contract (old external broadcast candidates remain VM-owned), no AMD
 runtime carrier, and the named AP frontier. SVM source and feature compilation
 cover its delivery-surface reset. Evidence and paired attribution are under
-kernel/logs/ext-vcpu-init/; one healed failure and nine added failures are
-frozen review scope predicates rejecting this authorized lane. The final
-addition is r_rev_w22_blk_persist::tests::zero_unowned_production_bytes,
-which rejects any kernel/shared/VMM bytes in its HEAD-to-integration range.
+kernel/logs/ext-vcpu-init/. The 21 added failures are frozen review or
+corrective scope predicates rejecting this authorized lane, including
+W24/W25 predicates whose checked ranges now include these production bytes.
 Clippy stops at the same shared sched_gate redundant-comparison error on the
-paired base and head; both logs are retained. Kernel checks, freeze, new pins
-and scoped formatting pass.
+paired base and head; both logs are retained. Kernel checks, all seven INIT
+pins and scoped formatting pass. SMP is 10 pass/1 expected-red bookkeeping
+literal; VMCS is 4 pass/1 superseded END literal.
+
+The initial gated --amend bake passed. The freeze guard now fails on both
+the paired integration base and HEAD with `lost marker: ee1cbf3a`: the base
+removed this record from the freeze document while the committed manifest
+retains it. abi-freeze-base.log and abi-freeze.log reproduce the same
+failure. A gate PASS on this composition requires an integration repair;
+the guard and immutable record have not been bypassed.

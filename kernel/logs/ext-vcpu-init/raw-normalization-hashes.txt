@@ -1,3 +1,4 @@
+normalization_policy UTF-8-to-ASCII//TRANSLIT; current suite logs additionally strip trailing blanks for git diff --check; raw and intermediate ASCII hashes retained below
 aa6fa4136754a68b7bb5eb63e67a8e0e8c723536e490c5c3d21af1289b9fea97  kernel/logs/ext-vcpu-init/carrier-base-runner.log
 b3250fc51c9e4a1b78683b5b15f96ce6934f4370bcee91ef3174bd3fcc735723  kernel/logs/ext-vcpu-init/carrier-fused-runner.log
 eac14cfd4b8f18afd332debe508a09e7e15a8db2e554dd2d23bbc2c13d1424a9  kernel/logs/ext-vcpu-init/carrier-runner.log
@@ -12,3 +13,19 @@ normalization_source extractor-authorized timestamp 2026-10-03T15:04:00Z
 62d2e93133cc8a485660240810ec732269966712698dcd3f05f9265c487825bd  kernel/logs/ext-vcpu-init/focused-regressions.log
 1b3a642674554743631f70b2aa1a72a0f7b37e3e1ef99087f0ee984df6302886  kernel/logs/ext-vcpu-init/focused.log
 86932e66f8a7e15c5c832df2ff246304294337dfad1f172eeac4289958d6696d  kernel/logs/ext-vcpu-init/suite-head.log
+normalization_source 3eed0ff53 integration-16dd14b4 time 2026-10-04T11:15:00Z
+7e37c038b799af7e5f08bd46898a8ee457dd2d4883990a865bf7a03dff31d554  kernel/logs/ext-vcpu-init/suite-base.log
+f098d796d1be067eb8d369b8638fa5f1b88f84e5467177a62d66077d24cf77c4  kernel/logs/ext-vcpu-init/suite-head.log
+9807e0c0b10b03957d2f0dbaf5305769822a3067d2b4bb1e13991c8c70fbeed7  kernel/logs/ext-vcpu-init/focused.log
+9e706b903239b24ef0985721531d45e257087e882203055ff76a38bae0383c95  kernel/logs/ext-vcpu-init/focused-regressions.log
+ce9f9737da424986b39f65c9cf52ef0f3f097c9f0b90eab18c8863a6d412f146  kernel/logs/ext-vcpu-init/focused-vmcs.log
+47ded61c1dec3f85d388cbebb55859724c82f96aea654f51eb881c8b9871573f  kernel/logs/ext-vcpu-init/abi-freeze.log
+31358bcfadf6708972b34e68469d77310514deec331c9e24032a47ae49518b56  kernel/logs/ext-vcpu-init/abi-freeze-base.log
+04cc46a7aa36cc4403f2eb647cddb1590eeb06e069d9edaf02ab94ac6b0a8a63  kernel/logs/ext-vcpu-init/check-kernel.log
+8764c94a904d9b50c7e52afff3f65eeb7277f7c62fbcf5c7d0436f3c4a14f51c  kernel/logs/ext-vcpu-init/check-features.log
+5cb1e23368233a396c7ef763b253d76d3f9bee290f9e72e0721a18dd18b0458b  kernel/logs/ext-vcpu-init/clippy.log
+9fe6a9cab6be3b44f57a4cbcc116a43667e84f04177f80195d8008cc4ecd13fd  kernel/logs/ext-vcpu-init/clippy-base.log
+e30fe9ee4fc99d84d1773bf159c96c3ebfae35504fd3721294288cbeef0e87c2  kernel/logs/ext-vcpu-init/carrier-resumed.log
+dfff9f84eb61f8dbf7d00e5275aa5dd4ebb9913cb80c2f3c4d221dacf690f3f9  kernel/logs/ext-vcpu-init/carrier-resumed-runner.log
+9d533b145c8264718aac6b7ac15dde1db8172b4ef43438e6f8151b1762762713  kernel/logs/ext-vcpu-init/suite-base.log
+ca24836e8a713db4d5953835574ed6b8ffa264fc944bffc7c9c0cdd20c15e9c3  kernel/logs/ext-vcpu-init/suite-head.log
