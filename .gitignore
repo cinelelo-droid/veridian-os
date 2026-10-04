@@ -542,6 +542,14 @@ kernel/logs/w13-virtio-rng/**/target/
 # two discrimination carriers proving the stall pre-existing).
 !kernel/logs/w24-http-fetch/**/*.log
 
+# w24-http-complete lane evidence dir (the committed carrier
+# log records the completed exchange on the merged tip -- the
+# net function's probe reaches DRIVER_OK, the :7 regression
+# session and the :80 HTTP fetch walk end-to-end, both service
+# ledgers read the clean shapes, and the live tick census
+# carries real LAPIC TSC-deadline fires).
+!kernel/logs/w24-http-complete/**/*.log
+
 # rev-w24-virtio-rng lane evidence dir (the hostile review's
 # needle slices, source audit, and paired suite-diff).
 !kernel/logs/rev-w24-virtio-rng/**/*.log
