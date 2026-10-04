@@ -581,3 +581,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # rev-w24-http-complete lane evidence dir (the hostile review's
 # re-derived needle slices, source audit, and paired suite-diff).
 !kernel/logs/rev-w24-http-complete/**/*.log
+
+# w24-blk-persist-verify lane evidence dir (the merged-tip re-run of
+# the w22 blk-persist scenario: boot-1 write -> cf9 commit -> boot-2
+# guest-side read-back of the persisted sector).
+!kernel/logs/w24-blk-persist-verify/**/*.log

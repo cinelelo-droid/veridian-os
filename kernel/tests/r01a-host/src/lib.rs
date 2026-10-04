@@ -12282,6 +12282,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w23_second_pass", /* Re-aim (w23-second-pass): this lane's pin mod admitted sorted */
         "r_w23_tcp_handshake", /* Re-aim (w23-tcp-handshake): this lane's pin mod admitted sorted */
         "r_w24_ap_bringup_bound", /* Re-aim (w24-ap-bringup-bound): this lane's pin mod admitted sorted */
+        "r_w24_blk_persist_verify", /* Re-aim (w24-blk-persist-verify): this lane's pin mod admitted sorted */
         "r_w24_guest_tick", /* Re-aim (w24-guest-tick): this lane's pin mod admitted sorted */ /* heal (audit-merge-27): admit moved to sorted position -- the f0dd1563e stale-base union appended it after r_w24_http_fetch (two-sided insert before the shared r_w24_virtio_rng anchor) */
         "r_w24_http_complete", /* Re-aim (w24-http-complete): this lane's pin mod admitted sorted */
         "r_w24_http_fetch", /* Re-aim (w24-http-fetch): this lane's pin mod admitted sorted */
@@ -13158,6 +13159,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w23-tcp-handshake-rev |", /* Re-aim (rev-w23-tcp-handshake): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-ap-bringup-bound |", /* Re-aim (w24-ap-bringup-bound): this lane's ledger row admitted sorted */
         "| w24-ap-bringup-bound-rev |", /* Re-aim (rev-w24-ap-bringup-bound): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w24-blk-persist-verify |", /* Re-aim (w24-blk-persist-verify): this lane's ledger row admitted sorted */
         "| w24-guest-tick |", /* Re-aim (w24-guest-tick): this lane's ledger row admitted sorted */ /* heal (audit-merge-27): row moved to sorted position -- the f0dd1563e stale-base union appended it after | w24-http-fetch-rev | */
         "| w24-guest-tick-rev |", /* Re-aim (rev-w24-guest-tick): review ledger row admitted sorted (pair-adjacent to the impl row) */ /* heal (audit-merge-27): row moved pair-adjacent to the impl row at sorted position */
         "| w24-http-complete |", /* Re-aim (w24-http-complete): this lane's ledger row admitted sorted */
@@ -20627,3 +20629,28 @@ pub mod r_corr_w24_http_complete;
 // successor_admits hatch. /* Re-aim (audit-merge-27):
 // this lane's END decl */
 pub mod r_audit_merge_27;
+
+// ==========================================================================
+// `r_w24_blk_persist_verify` -- lane w24-blk-persist-verify: the
+// e2e completion of w22-blk-persist (merged PARTIAL `ac2f5f631` --
+// backing-side persistence proved host-side but boot-2 died on the
+// `No irq handler for 0.48` storm at `w4 ept repeat bound`,
+// `w22 b2 in=0 rsec=0`). Re-ran the identical scenario on the
+// merged tip carrying w23-irq-storm (vec30 fabrication removed),
+// w24-guest-tick (real TSC-deadline expiries) and w21-cf9-reset
+// (commit map hygiene): boot-2 reached `w15 userspace` @exit=19303,
+// re-bound vda, read the `W22GEN` ledger (att=1), read the
+// `W22PRST` window, printed `boot=2 persist=1` + `imgdelta=1` +
+// `blkinit done`; host census `w22 b2 in=3 rsec=17` +
+// `delta_sectors=9 dumped=9`. Verdict FIXED. Evidence
+// kernel/logs/w24-blk-persist-verify/
+// carrier-release.host-smp1-m768.log (198,710 lines, sha256
+// d25e335f85a0bdd70aa1a909af11beacaf582d27cb15ad68148da991d8a04e9e);
+// lane doc docs/tracku/W24_BLK_PERSIST_VERIFY.md; sidecar
+// kernel/logs/solo-integration/w24-blk-persist-verify.cmd.txt.
+// Scope: evidence + pins + docs only -- ZERO
+// kernel/src/shared/init/vmm_smoke/tools bytes.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w24-blk-persist-verify):
+// this lane's END decl */
+pub mod r_w24_blk_persist_verify;
