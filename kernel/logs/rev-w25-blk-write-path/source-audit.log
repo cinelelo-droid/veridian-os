@@ -1,0 +1,821 @@
+# rev-w25-blk-write-path source audit -- mechanism orderings + scope audit
+# audited at review HEAD (merge tip 68a5f5ce6 = origin/wave1/integration);
+# independent of the lane doc
+
+== linux_leg.rs W11Disk: one VA, no shadow (off/read/write) ==
+4225:// ── W11 (virtio-blk): leg-side backend + dispatch glue ──────────────
+4226:
+4227:/// The generated scratch disk — grant-band frames mapped contiguously
+4228:/// at `W11_DISK_VA`. `capacity`/`read`/`write` are plain slice access;
+4229:/// `Err(())` is unreachable (bounds are validated by the model) but
+4230:/// kept for the trait's real-backend contract. W22 (blk-persist): the
+4231:/// same frames may instead carry a staged host image -- `sectors`
+4232:/// and `serial` then name the image, not the scratch.
+4233:struct W11Disk {
+4234:    va: u64,
+4235:    sectors: u64,
+4236:    /// GET_ID payload -- names what the bytes actually live on.
+4237:    serial: &'static [u8],
+4238:}
+4239:
+4240:impl W11Disk {
+4241:    /// Sector `s`'s byte cursor inside the disk window.
+4242:    fn off(&self, sector: u64) -> usize {
+4243:        self.va as usize + (sector * 512) as usize
+4244:    }
+4245:}
+4246:
+4247:impl BlkBackend for W11Disk {
+4248:    fn capacity(&self) -> u64 {
+4249:        self.sectors
+4250:    }
+4251:
+4252:    fn read(&mut self, sector: u64, dst: &mut [u8]) -> Result<(), ()> {
+4253:        if sector * 512 + dst.len() as u64 > self.sectors * 512 {
+4254:            return Err(());
+4255:        }
+4256:        unsafe {
+4257:            core::ptr::copy_nonoverlapping(
+4258:                self.off(sector) as *const u8,
+4259:                dst.as_mut_ptr(),
+4260:                dst.len(),
+4261:            );
+4262:        }
+4263:        Ok(())
+4264:    }
+4265:
+4266:    fn write(&mut self, sector: u64, src: &[u8]) -> Result<(), ()> {
+4267:        if sector * 512 + src.len() as u64 > self.sectors * 512 {
+4268:            return Err(());
+4269:        }
+4270:        unsafe {
+4271:            core::ptr::copy_nonoverlapping(
+4272:                src.as_ptr(),
+4273:                self.off(sector) as *mut u8,
+4274:                src.len(),
+4275:            );
+4276:        }
+4277:        Ok(())
+4278:    }
+4279:
+4280:    fn flush(&mut self) -> Result<(), ()> {
+4281:        Ok(())
+4282:    }
+4283:
+4284:    fn serial(&self) -> &[u8] {
+4285:        self.serial
+
+== linux_leg.rs w25 census machinery (window consts + pattern re-derivation) ==
+4338:const W25_WIN_LO: u64 = 64;
+4339:const W25_WIN_HI: u64 = 72;
+4340:
+4341:// Re-derive one byte of the lane's fill for sector `sec` byte
+4342:// index `j`: the guest persona's generator is identical
+4343:// (`i` = absolute image offset; 7-byte tag head, then
+4344:// `0x40 + (i & 0x3f)`).
+4345:fn w25_pattern_byte(sec: u64, j: u64) -> u8 {
+4346:    let i = (sec - W25_WIN_LO) * blk::SECTOR_BYTES + j;
+4347:    if i < 7 {
+4348:        b"W25WRIT"[i as usize]
+4349:    } else {
+4350:        0x40 + (i & 0x3f) as u8
+4351:    }
+4352:}
+4353:
+4354:// True when sector `sec` of the live W11 backing equals the
+4355:// fill byte-for-byte -- the `pat=` census member.
+4356:fn w25_pattern_sector(sec: u64) -> bool {
+4357:    for j in 0..blk::SECTOR_BYTES {
+4358:        let v = unsafe { *((W11_DISK_VA + sec * blk::SECTOR_BYTES + j) as *const u8) };
+4359:        if v != w25_pattern_byte(sec, j) {
+4360:            return false;
+4361:        }
+4362:    }
+4363:    true
+4364:}
+4365:
+4366:/// W11/W13 (pci-hostbridge): the PCI config mechanism-1 decode —
+4367:/// `cf8` is the `0xCF8` latch model, `port` the data-window port the
+
+== linux_leg.rs w22 img staging (member staged; ref VA kept pristine) ==
+8940:    //     carries its own 0x55AA + VERIDIAN-W22-BLKIMG provenance,
+8941:    //     and the VMM-private frames survive the reset door
+8942:    //     untouched (the commit restages only the five authored
+8943:    //     GPAs) -- the image-backed store that makes cross-boot
+8944:    //     persistence provable. `w22_img_ref_va` keeps the member
+8945:    //     copy's address as the pristine reference the teardown
+8946:    //     diff compares the live backing against (the initrd span
+8947:    //     is e820-reserved, so the guest never recycles it).
+8948:    let mut w22_img_len = 0u64;
+8949:    let mut w22_img_ref_va = 0u64;
+8950:    let mut w11_disk_ok = true;
+8951:    for i in 0..W11_DISK_FRAMES {
+8952:        if !cur.object(slot, CAP_TYPE_FRAME, 21)
+8953:            || vspace_map_frame(slot, W11_DISK_VA + i * 0x20_0000, FRAME_MAP_WRITE)
+8954:                != 0
+8955:        {
+8956:            print("[vmm_smoke] w11 disk frame commit failed\n");
+8957:            w11_disk_ok = false;
+8958:            break;
+8959:        }
+8960:        slot += 1;
+8961:    }
+8962:    if w11_disk_ok {
+8963:        let initrd_va = W11_GVA_BASE + plan.initrd_gpa;
+8964:        let img = if w11_win_len != 0 {
+8965:            let ar = unsafe {
+8966:                core::slice::from_raw_parts(
+8967:                    initrd_va as *const u8,
+8968:                    initrd_member.byte_len as usize,
+8969:                )
+8970:            };
+8971:            w22_newc_find(ar, b"disk.img")
+8972:        } else {
+8973:            None
+8974:        };
+8975:        if let Some((img_off, img_len)) = img {
+8976:            let use_len = (img_len as u64).min(W11_DISK_FRAMES * 0x20_0000) & !511;
+8977:            unsafe {
+8978:                core::ptr::copy_nonoverlapping(
+8979:                    (initrd_va + img_off as u64) as *const u8,
+8980:                    W11_DISK_VA as *mut u8,
+8981:                    use_len as usize,
+8982:                );
+8983:            }
+8984:            w22_img_len = use_len;
+8985:            w22_img_ref_va = initrd_va + img_off as u64;
+8986:            print("[vmm_smoke] w22 img staged bytes=");
+8987:            print_u64(use_len);
+8988:            print(" sectors=");
+8989:            print_u64(use_len / 512);
+8990:            print(" off=");
+
+== linux_leg.rs teardown img delta + w25 done census print ==
+15020:    // landed on the backing; and each diverged sector dumps verbatim
+15021:    // (`w22 img wb`) so a host tool can apply them onto the authored
+15022:    // image file -- the write-back channel this architecture has.
+15023:    let mut delta_secs = 0u64;
+15024:    let mut wb_lines = 0u64;
+15025:    if w11_present && w22_img_len != 0 {
+15026:        print("[vmm_smoke] w22 b2 in=");
+15027:        print_u64(w14_cen.req_in - w22_b1_in);
+15028:        print(" rsec=");
+15029:        print_u64(w14_cen.sec_r - w22_b1_rsec);
+15030:        print(" dsc=");
+15031:        print_u64(w14_cen.dsc - w22_b1_dsc);
+15032:        print(" chains=");
+15033:        print_u64(w14_cen.chains - w22_b1_chains);
+15034:        print("\n");
+15035:        let hex = b"0123456789abcdef";
+15036:        for sec in 0..(w22_img_len / 512) {
+15037:            let same = unsafe {
+15038:                let live = core::slice::from_raw_parts(
+15039:                    (W11_DISK_VA + sec * 512) as *const u8,
+15040:                    512,
+15041:                );
+15042:                let pri = core::slice::from_raw_parts(
+15043:                    (w22_img_ref_va + sec * 512) as *const u8,
+15044:                    512,
+15045:                );
+15046:                live == pri
+15047:            };
+15048:            if !same {
+15049:                delta_secs += 1;
+15050:                if wb_lines < 16 {
+15051:                    print("[vmm_smoke] w22 img wb sec=");
+15052:                    print_hex(sec);
+15053:                    print(" ");
+15054:                    let mut buf = [0u8; 1024];
+15055:                    for i in 0..512usize {
+15056:                        let v = unsafe {
+15057:                            *((W11_DISK_VA + sec * 512 + i as u64)
+15058:                                as *const u8)
+15059:                        };
+15060:                        buf[i * 2] = hex[(v >> 4) as usize];
+15061:                        buf[i * 2 + 1] = hex[(v & 15) as usize];
+15062:                    }
+15063:                    // SAFETY: buf is all ASCII hex.
+15064:                    unsafe {
+15065:                        print(core::str::from_utf8_unchecked(&buf));
+15066:                    }
+15067:                    print("\n");
+15068:                    wb_lines += 1;
+15069:                }
+15070:            }
+15071:        }
+15072:        print("[vmm_smoke] w22 img delta_sectors=");
+15073:        print_u64(delta_secs);
+15074:        print(" dumped=");
+15075:        print_u64(wb_lines);
+15076:        print("\n");
+15077:    }
+15078:    print("[vmm_smoke] w22 done: img=");
+15079:    print_u64(if w22_img_len != 0 { 1 } else { 0 });
+15080:    print(" sectors=");
+15081:    print_u64(w11_sectors);
+15082:    print(" b1_out=");
+15083:    print_u64(w22_b1_out);
+15084:    print(" b1_wsec=");
+15085:    print_u64(w22_b1_wsec);
+15086:    print(" b1_flush=");
+15087:    print_u64(w22_b1_flush);
+15088:    print(" b2_in=");
+15089:    print_u64(w14_cen.req_in - w22_b1_in);
+15090:    print(" b2_rsec=");
+15091:    print_u64(w14_cen.sec_r - w22_b1_rsec);
+15092:    print("\n");
+15093:    // w25-blk-write-path census: the guest's own write datapath,
+15094:    // judged on the live W11 backing. `out`/`wsec`/`flush` come
+15095:    // from the shared w14 counters (run totals -- single boot,
+15096:    // so no b1/b2 split applies); `wb` is the teardown img-delta
+15097:    // count; `pat` re-derives each window sector byte-for-byte
+15098:    // inside the backing frames.
+15099:    if w11_present {
+15100:        let mut w25_pat = 0u64;
+15101:        for sec in W25_WIN_LO..W25_WIN_HI {
+15102:            if w25_pattern_sector(sec) {
+15103:                w25_pat += 1;
+15104:            }
+15105:        }
+15106:        print("[vmm_smoke] w25 done: img=");
+15107:        print_u64(if w22_img_len != 0 { 1 } else { 0 });
+15108:        print(" out=");
+15109:        print_u64(w14_cen.req_out);
+15110:        print(" wsec=");
+15111:        print_u64(w14_cen.sec_w);
+15112:        print(" flush=");
+15113:        print_u64(w14_cen.req_flush);
+15114:        print(" wb=");
+15115:        print_u64(delta_secs);
+15116:        print(" pat=");
+15117:        print_u64(w25_pat);
+15118:        print(" serr=");
+15119:        print_u64(w14_cen.serr);
+15120:        print("\n");
+15121:    }
+15122:
+15123:    // W14 (virtio MSI-X): per-function delivery-chain census -- every
+15124:    // ledger field as run-totals, one line per presented function;
+15125:    // the lapic-sink line is the message-write door's own tally.
+15126:    w14_msix_done("blk", &w14_blk);
+
+== blk.rs service(): chain validation, direction gates, streaming, status write ==
+395:    pub fn service(
+396:        &mut self,
+397:        mem: &mut GuestMem,
+398:        backend: &mut impl BlkBackend,
+399:        scratch: &mut [Option<ValidatedDesc>],
+400:    ) -> Result<BlkStep, BlkError> {
+401:        let chain = match self.pop(mem, scratch)? {
+402:            Some(c) => c,
+403:            None => return Ok(Self::idle()),
+404:        };
+405:        let descs = self.chain_descs(&chain, scratch)?;
+406:        let nreal = Self::request_descs(descs).count();
+407:        if nreal < 2 {
+408:            return Err(self.fail(BlkError::ChainTooShort { descs: nreal }));
+409:        }
+410:        // Coverage gap: a descriptor overlapping the leg-injected
+411:        // unbacked range must not move a byte through its scratch
+412:        // stand-in — the chain fails routed, never silently wrong.
+413:        if let Some((lo, hi)) = self.mem_gap {
+414:            for d in Self::request_descs(descs) {
+415:                if d.addr < hi && d.addr + u64::from(d.len) > lo {
+416:                    return Err(self.fail(BlkError::MemGap { index: d.index }));
+417:                }
+418:            }
+419:        }
+420:        // nreal ≥ 2 proven — the unwrap-free `else` arms stay fail-
+421:        // closed rather than trust the count twice.
+422:        let Some(hdr) = Self::request_descs(descs).next() else {
+423:            return Err(self.fail(BlkError::ChainTooShort { descs: nreal }));
+424:        };
+425:        let Some(tail) = Self::request_descs(descs).last() else {
+426:            return Err(self.fail(BlkError::ChainTooShort { descs: nreal }));
+427:        };
+428:        // Header: device-readable (the driver wrote it), ≥ REQ_HDR_LEN.
+429:        if hdr.writable || hdr.len < REQ_HDR_LEN {
+430:            return Err(self.fail(BlkError::HeaderBad {
+431:                index: hdr.index,
+432:                writable: hdr.writable,
+433:                len: hdr.len,
+434:            }));
+435:        }
+436:        // Status: device-writable and non-empty — the status byte is
+437:        // the chain's last byte and must land inside the offered desc
+438:        // (a len-0 desc would place it at `tail.addr - 1`, outside
+439:        // every offered descriptor).
+440:        if !tail.writable || tail.len == 0 {
+441:            return Err(self.fail(BlkError::StatusBad {
+442:                index: tail.index,
+443:                writable: tail.writable,
+444:            }));
+445:        }
+446:        let mut raw = [0u8; REQ_HDR_LEN as usize];
+447:        mem.copy_out(hdr.addr, &mut raw)
+448:            .map_err(|source| self.fail(BlkError::Payload { source }))?;
+449:        let req_type = u32::from_le_bytes(raw[0..4].try_into().unwrap_or([0; 4]));
+450:        let sector = u64::from_le_bytes(raw[8..16].try_into().unwrap_or([0; 8]));
+451:
+452:        // Direction gates — the whole chain is checked before a byte
+453:        // moves, so a violation never leaves a partial transfer.
+454:        let data_len = nreal - 2;
+455:        match req_type {
+456:            REQ_IN | REQ_GET_ID => {
+457:                for d in Self::request_descs(descs).skip(1).take(data_len) {
+458:                    if !d.writable {
+459:                        return Err(self.fail(BlkError::DataDirection {
+460:                            index: d.index,
+461:                            writable: d.writable,
+462:                            req_type,
+463:                        }));
+464:                    }
+465:                }
+466:            }
+467:            REQ_OUT => {
+468:                for d in Self::request_descs(descs).skip(1).take(data_len) {
+469:                    if d.writable {
+470:                        return Err(self.fail(BlkError::DataDirection {
+  ...
+496:
+497:        // Every routing violation is out of the way: from here the
+498:        // chain completes — the only question is the status byte.
+499:        let mut bytes = 0u64; // data bytes actually moved guest-side
+500:        let mut status = STATUS_S_OK;
+501:        match req_type {
+502:            REQ_IN | REQ_OUT => {
+503:                let mut total = 0u64;
+504:                for d in Self::request_descs(descs).skip(1).take(data_len) {
+505:                    total = total.saturating_add(u64::from(d.len));
+506:                }
+507:                if total % SECTOR_BYTES != 0 {
+508:                    return Err(self.fail(BlkError::DataLenNotMultiple { bytes: total }));
+509:                }
+510:                let sectors = total / SECTOR_BYTES;
+511:                let capacity = backend.capacity();
+512:                if sector.checked_add(sectors).map_or(true, |end| end > capacity) {
+513:                    return Err(self.fail(BlkError::SectorOutOfCapacity {
+514:                        sector,
+515:                        sectors,
+516:                        capacity,
+517:                    }));
+518:                }
+519:                // Global 512-byte stream: descs may split sectors, so
+520:                // chunks are bounded by BOTH the desc tail and the
+521:                // current sector boundary — a partial sector crossing a
+522:                // desc edge accumulates in `buf` and commits on fill.
+523:                let mut buf = [0u8; SECTOR_BYTES as usize];
+524:                let mut g_off = 0u64;
+525:                let mut io_err = false;
+526:                'descs: for d in Self::request_descs(descs).skip(1).take(data_len) {
+527:                    let mut at = 0u64;
+528:                    while at < u64::from(d.len) {
+529:                        let soff = (g_off % SECTOR_BYTES) as usize;
+530:                        let n = (u64::from(d.len) - at)
+531:                            .min(SECTOR_BYTES - g_off % SECTOR_BYTES)
+532:                            as usize;
+533:                        let sec = sector + g_off / SECTOR_BYTES;
+534:                        if req_type == REQ_OUT {
+535:                            if let Err(source) =
+536:                                mem.copy_out(d.addr + at, &mut buf[soff..soff + n])
+537:                            {
+538:                                return Err(self.fail(BlkError::Payload { source }));
+539:                            }
+540:                            bytes += n as u64;
+541:                            if soff + n == SECTOR_BYTES as usize
+542:                                && backend.write(sec, &buf).is_err()
+543:                            {
+544:                                io_err = true;
+545:                                break 'descs;
+546:                            }
+547:                        } else {
+548:                            if backend.read(sec, &mut buf).is_err() {
+549:                                io_err = true;
+550:                                break 'descs;
+551:                            }
+552:                            if let Err(source) =
+553:                                mem.copy_in(d.addr + at, &buf[soff..soff + n])
+554:                            {
+555:                                return Err(self.fail(BlkError::Payload { source }));
+556:                            }
+557:                            bytes += n as u64;
+558:                        }
+559:                        at += n as u64;
+560:                        g_off += n as u64;
+561:                    }
+562:                }
+563:                if io_err {
+564:                    status = STATUS_S_IOERR;
+565:                }
+566:            }
+567:            REQ_FLUSH => {
+568:                if backend.flush().is_err() {
+569:                    status = STATUS_S_IOERR;
+570:                }
+571:            }
+572:            REQ_GET_ID => {
+573:                let mut id = [0u8; GET_ID_LEN];
+574:                let s = backend.serial();
+575:                let n = s.len().min(GET_ID_LEN);
+576:                id[..n].copy_from_slice(&s[..n]);
+577:                let mut done = 0usize;
+578:                for d in Self::request_descs(descs).skip(1).take(data_len) {
+579:                    if done >= GET_ID_LEN {
+580:                        break;
+581:                    }
+582:                    let n = (d.len as usize).min(GET_ID_LEN - done);
+583:                    mem.copy_in(d.addr, &id[done..done + n])
+584:                        .map_err(|source| self.fail(BlkError::Payload { source }))?;
+585:                    done += n;
+586:                }
+587:                bytes = done as u64;
+588:            }
+589:            // The dispatch above has already returned on every other
+590:            // value — this arm is unreachable by construction.
+591:            _ => {}
+592:        }
+593:
+594:        // Status byte — last byte of the chain's last descriptor.
+595:        let status_gpa = tail.addr + u64::from(tail.len) - 1;
+596:        mem.copy_in(status_gpa, &[status])
+597:            .map_err(|source| self.fail(BlkError::Payload { source }))?;
+598:        // used.len = bytes the device wrote guest-side + the status.
+599:        let written = match req_type {
+600:            REQ_IN | REQ_GET_ID => bytes as u32 + 1,
+601:            _ => 1,
+602:        };
+603:        let irq = self.complete_and_raise(mem, &chain, written)?;
+604:        Ok(BlkStep {
+605:            qid: Q_REQ,
+606:            chain: Some(BlkChain {
+607:                head: chain.head,
+608:                descs: chain.len,
+609:                req_type,
+610:                sector,
+
+== blk.rs request_descs: the indirect shell strip (last Direct iff any Indirect) ==
+681:    fn request_descs<'s>(
+682:        descs: &'s [Option<ValidatedDesc>],
+683:    ) -> impl Iterator<Item = ValidatedDesc> + 's {
+684:        let shell = if descs
+685:            .iter()
+686:            .flatten()
+687:            .any(|d| d.table == TableKind::Indirect)
+688:        {
+689:            descs.iter()
+690:                .rposition(|d| matches!(d, Some(d) if d.table == TableKind::Direct))
+691:        } else {
+692:            None
+693:        };
+694:        descs.iter().enumerate().filter_map(move |(i, d)| {
+695:            if Some(i) == shell {
+696:                None
+697:            } else {
+698:                *d
+699:            }
+700:        })
+
+== blk.rs error alphabet + fail()/NEEDS_RESET ==
+158:pub enum BlkError {
+159:    /// Transport-layer failure (notify decode, queue engine, MSI-X).
+160:    /// `NEEDS_RESET` state is whatever the transport's own rule latched.
+161:    Transport(VirtioPciError),
+162:    /// The chain held fewer than 2 real descriptors — header + status
+163:    /// is the minimum legal request shape.
+164:    ChainTooShort {
+165:        /// Real descriptor count after the indirect shell is removed.
+166:        descs: usize,
+167:    },
+168:    /// The first real descriptor is not a ≥16-byte device-readable
+169:    /// header (`WRITE` set means the driver declared it
+170:    /// device-writable).
+171:    HeaderBad {
+172:        /// Ring/table index of the offending entry.
+173:        index: u16,
+174:        /// Its `writable` flag.
+175:        writable: bool,
+176:        /// Its byte length.
+177:        len: u32,
+178:    },
+179:    /// The last real descriptor is not device-writable — the status
+180:    /// byte has nowhere to land.
+181:    StatusBad {
+182:        /// Ring/table index of the offending entry.
+183:        index: u16,
+184:        /// Its `writable` flag.
+185:        writable: bool,
+186:    },
+187:    /// A data descriptor's `WRITE` flag contradicts the request
+188:    /// direction: IN/GET_ID fill device-writable buffers, OUT drains
+189:    /// device-readable ones.
+190:    DataDirection {
+191:        /// Ring/table index of the offending entry.
+192:        index: u16,
+193:        /// Its `writable` flag.
+194:        writable: bool,
+195:        /// The request type that ruled the direction.
+196:        req_type: u32,
+197:    },
+198:    /// A request type the spec assigns behind a feature this device
+199:    /// never offered — the driver used an unnegotiated feature
+200:    /// (`GET_LIFETIME`, `DISCARD`, `WRITE_ZEROES`, `SECURE_ERASE`, the
+201:    /// zoned family).
+202:    FeatureNotNegotiated {
+203:        /// The request type value on the wire.
+204:        req_type: u32,
+205:    },
+206:    /// A request type value the spec does not assign at all.
+207:    UnknownType {
+208:        /// The request type value on the wire.
+209:        req_type: u32,
+210:    },
+211:    /// FLUSH carrying data descriptors — the request shape §5.2.6.4.4
+212:    /// does not allow.
+213:    FlushWithData {
+214:        /// Number of data descriptors present.
+215:        descs: usize,
+216:    },
+217:    /// Data payload length is not a multiple of 512.
+218:    DataLenNotMultiple {
+219:        /// The summed data byte count.
+220:        bytes: u64,
+221:    },
+222:    /// `sector + len/512` reaches past `capacity` — a driver contract
+223:    /// violation (the spec's "beyond the end of the device" bound).
+224:    SectorOutOfCapacity {
+225:        /// First sector of the request.
+226:        sector: u64,
+227:        /// Sector count the payload implied.
+228:        sectors: u64,
+229:        /// The device's capacity.
+230:        capacity: u64,
+231:    },
+232:    /// A guest-memory copy failed inside a descriptor the engine had
+233:    /// already bounds-validated — unreachable under a consistent
+234:    /// `GuestMem`, named anyway (never a panic path).
+235:    Payload {
+236:        /// The guest-memory bounds failure.
+237:        source: MemError,
+238:    },
+239:    /// The descriptor overlaps the leg-injected coverage gap — a GPA
+240:    /// range inside `ram_len` that the VMM's memory view does not
+241:    /// back (the linux_leg flat window's index-0 hole). Completing
+242:    /// the request would trust a scratch stand-in, so the chain
+243:    /// fails routed instead.
+244:    MemGap {
+245:        /// Ring/table index of the overlapping entry.
+246:        index: u16,
+247:    },
+248:}
+249:
+250:impl core::fmt::Display for BlkError {
+251:    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+252:        use BlkError::*;
+253:        let s = match self {
+254:            Transport(_) => "transport error",
+255:            ChainTooShort { .. } => "blk chain shorter than header+status",
+256:            HeaderBad { .. } => "blk header desc malformed",
+257:            StatusBad { .. } => "blk status desc malformed",
+258:            DataDirection { .. } => "blk data desc direction violation",
+259:            FeatureNotNegotiated { .. } => "blk request uses unnegotiated feature",
+260:            UnknownType { .. } => "blk request type unassigned",
+261:            FlushWithData { .. } => "blk FLUSH carries data",
+262:            DataLenNotMultiple { .. } => "blk data length not 512-multiple",
+263:            SectorOutOfCapacity { .. } => "blk sector window past capacity",
+264:            Payload { .. } => "blk payload copy failed",
+265:            MemGap { .. } => "blk desc overlaps unbacked memory gap",
+  ...
+730:    }
+731:
+732:    /// Fail with `NEEDS_RESET` latched; the caller returns the error.
+733:    fn fail(&mut self, e: BlkError) -> BlkError {
+734:        self.dev.set_needs_reset();
+735:        e
+736:    }
+737:}
+
+== queue.rs indirect/cycle error alphabet ==
+146:    ChainTooLong { size: u16 },
+147:    /// The chain re-entered an already-visited descriptor.
+148:    ChainCycle { table: TableKind, index: u16 },
+149:    /// `INDIRECT` on a device that did not offer it / was not negotiated.
+150:    IndirectNotNegotiated { index: u16 },
+151:    /// Outer descriptor set `INDIRECT | NEXT` (spec forbids the pair).
+152:    IndirectNextSet { index: u16 },
+153:    /// Indirect `len` is zero.
+154:    IndirectLenZero { index: u16 },
+155:    /// Indirect `len` is not a multiple of 16.
+156:    IndirectLenNotMultiple { index: u16, len: u32 },
+157:    /// Indirect `addr` is not 16-byte aligned.
+158:    IndirectAddrMisaligned { index: u16, addr: u64 },
+159:    /// Indirect `addr + len` left guest RAM or overflowed.
+160:    IndirectTableOutOfRange { index: u16 },
+161:    /// Indirect entry count exceeds [`MAX_INDIRECT_ENTRIES`].
+162:    IndirectTooLong { index: u16, entries: u32 },
+163:    /// `INDIRECT` inside an indirect table — nesting is refused.
+164:    NestedIndirect { index: u16 },
+165:    /// `avail.idx` advanced by more than the queue size in one poll.
+166:    AvailIdxJump { prev: u16, cur: u16, size: u16 },
+167:    /// Available-ring slot held an index ≥ queue size.
+168:    AvailRingIndex { slot: u16, index: u16, size: u16 },
+169:    /// Caller's descriptor scratch is smaller than the validated chain.
+170:    ScratchTooSmall { need: usize, have: usize },
+171:    /// Chain's total payload exceeded [`SPEC_MAX_TOTAL_BYTES`].
+172:    TotalBytesOverflow,
+173:}
+174:
+175:impl core::fmt::Display for VirtqError {
+176:    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+177:        // Variant names only — guest addresses/values are redacted.
+178:        use VirtqError::*;
+179:        let s = match self {
+180:            SizeInvalid { .. } => "queue size invalid",
+181:            Misaligned { .. } => "queue area misaligned",
+182:            AreaOverflow { .. } => "queue area overflow",
+183:            AreaOverlap { .. } => "queue areas overlap",
+184:            AreaOutOfRange { .. } => "queue area outside guest RAM",
+185:            Mem { .. } => "queue memory access failed",
+186:            NotReady => "queue not enabled",
+187:            HeadIndex { .. } => "chain head index out of bounds",
+188:            NextIndex { .. } => "descriptor next index out of bounds",
+189:            DescFlags { .. } => "descriptor flags unknown",
+190:            BufferOutOfRange { .. } => "descriptor buffer out of guest RAM",
+191:            ChainTooLong { .. } => "descriptor chain exceeds queue size",
+192:            ChainCycle { .. } => "descriptor chain cycle",
+193:            IndirectNotNegotiated { .. } => "indirect descriptor not negotiated",
+194:            IndirectNextSet { .. } => "INDIRECT descriptor also has NEXT",
+195:            IndirectLenZero { .. } => "indirect length zero",
+196:            IndirectLenNotMultiple { .. } => "indirect length not a multiple of 16",
+197:            IndirectAddrMisaligned { .. } => "indirect table misaligned",
+198:            IndirectTableOutOfRange { .. } => "indirect table outside guest RAM",
+199:            IndirectTooLong { .. } => "indirect table too long",
+200:            NestedIndirect { .. } => "nested indirect descriptor",
+
+== queue.rs raise sites (cycle, nested, not-negotiated, next-set, len/addr/table/too-long) ==
+638:        // `index` is in-range by the caller's bound; the word always exists.
+639:        if let Some(w) = visited.get_mut(word) {
+640:            if *w & (1u64 << bit) != 0 {
+641:                return Err(VirtqError::ChainCycle { table, index });
+642:            }
+643:            *w |= 1u64 << bit;
+644:            Ok(())
+645:        } else {
+  ...
+747:                });
+748:            }
+749:            if d.flags & VIRTQ_DESC_F_INDIRECT != 0 {
+750:                return Err(VirtqError::NestedIndirect { index });
+751:            }
+752:            self.check_buffer(mem, TableKind::Indirect, index, d.addr, d.len)?;
+  ...
+810:            }
+811:            if d.flags & VIRTQ_DESC_F_INDIRECT != 0 {
+812:                if !self.features.indirect {
+813:                    return Err(VirtqError::IndirectNotNegotiated { index });
+814:                }
+815:                if d.flags & VIRTQ_DESC_F_NEXT != 0 {
+816:                    return Err(VirtqError::IndirectNextSet { index });
+817:                }
+818:                self.walk_indirect(
+819:                    mem,
+820:                    index,
+821:                    &d,
+822:                    &mut visited,
+823:                    out,
+824:                    &mut count,
+825:                    &mut total_bytes,
+826:                )?;
+827:                return Ok((count, total_bytes));
+828:            }
+829:            self.check_buffer(mem, TableKind::Direct, index, d.addr, d.len)?;
+830:            total_bytes = total_bytes
+831:                .checked_add(u64::from(d.len))
+832:                .ok_or(VirtqError::TotalBytesOverflow)?;
+833:            Self::push_desc(out, count, &d, TableKind::Direct, index)?;
+834:            count += 1;
+835:            if d.flags & VIRTQ_DESC_F_NEXT == 0 {
+836:                return Ok((count, total_bytes));
+837:            }
+838:            if d.next >= qsize {
+839:                return Err(VirtqError::NextIndex {
+840:                    table: TableKind::Direct,
+841:                    index,
+842:                    next: d.next,
+843:                });
+844:            }
+845:            index = d.next;
+846:        }
+847:    }
+848:
+849:    /// Indirect leg of a chain: validate the outer descriptor's table
+850:    /// bounds (len multiple of 16, addr aligned, in-RAM, entry cap), then
+851:    /// walk the table — nested indirect refused, `next` bound by entry
+852:    /// count, whole-chain budget `qsize` including the outer descriptor.
+853:    #[allow(clippy::too_many_arguments)]
+854:    fn walk_indirect(
+855:        &self,
+856:        mem: &GuestMem,
+857:        outer_index: u16,
+858:        outer: &RawDesc,
+859:        visited: &mut [u64; VISITED_WORDS],
+860:        out: &mut [Option<ValidatedDesc>],
+861:        count: &mut usize,
+862:        total_bytes: &mut u64,
+863:    ) -> Result<(), VirtqError> {
+864:        if outer.len == 0 {
+865:            return Err(VirtqError::IndirectLenZero { index: outer_index });
+866:        }
+867:        if u64::from(outer.len) % DESC_ENTRY_BYTES != 0 {
+868:            return Err(VirtqError::IndirectLenNotMultiple {
+869:                index: outer_index,
+870:                len: outer.len,
+871:            });
+872:        }
+873:        if outer.addr % INDIRECT_ALIGN != 0 {
+874:            return Err(VirtqError::IndirectAddrMisaligned {
+875:                index: outer_index,
+876:                addr: outer.addr,
+877:            });
+878:        }
+879:        let in_ram = outer
+880:            .addr
+881:            .checked_add(u64::from(outer.len))
+882:            .is_some_and(|end| end <= mem.len());
+883:        if !in_ram {
+884:            return Err(VirtqError::IndirectTableOutOfRange { index: outer_index });
+885:        }
+886:        let entries = outer.len / DESC_ENTRY_BYTES as u32;
+887:        if entries > MAX_INDIRECT_ENTRIES {
+888:            return Err(VirtqError::IndirectTooLong {
+889:                index: outer_index,
+890:                entries,
+
+== persona (tools/linux-guest/src/w25-blk-init.c): window consts + O_DIRECT + fill ==
+89:}
+90:
+91:#define PROBE_SEC 64          /* the write window: sectors 64..71 */
+92:#define PROBE_LEN 4096        /* 8 sectors -- a multi-sector write */
+93:#define VERIFY_SEC 60         /* the shifted read-back window */
+94:#define VERIFY_LEN 8192       /* sectors 60..75 -- embeds 64..71 at
+95:                               * byte offset 2048 */
+96:#define PATTERN_TAG "W25WRIT" /* 7 bytes + position tail */
+97:
+98:/* Aligned to a page so O_DIRECT accepts the buffer address. */
+99:static unsigned char wbuf[PROBE_LEN] __attribute__((aligned(4096)));
+100:static unsigned char rbuf[VERIFY_LEN] __attribute__((aligned(4096)));
+  ...
+275:    }
+276:
+277:    /* O_DIRECT open: every pread/pwrite is a real virtqueue
+278:     * chain, not a page-cache hit. */
+279:    for (tries = 0; tries < 100 && fd < 0; tries++) {
+280:        fd = open("/dev/vda", O_RDWR | O_DIRECT);
+281:        if (fd < 0 && errno == EINVAL) {
+282:            fd = open("/dev/vda", O_RDWR);
+283:            od = 0;
+284:        }
+285:        if (fd < 0)
+286:            usleep(100000);
+287:    }
+288:    if (fd < 0) {
+289:        snprintf(line, sizeof line,
+290:                 "veridian-ldd guest: w25 blkinit fail open "
+291:                 "errno=%d tries=%d\n", errno, tries);
+292:        mark(line);
+293:        goto park;
+294:    }
+295:    snprintf(line, sizeof line,
+296:             "veridian-ldd guest: w25 blkinit open od=%d\n", od);
+297:    mark(line);
+298:
+299:    {
+300:        unsigned long long cap = 0;
+301:        int blksz = 0;
+302:        ioctl(fd, BLKGETSIZE64, &cap);
+303:        ioctl(fd, BLKSSZGET, &blksz);
+304:        snprintf(line, sizeof line,
+305:                 "veridian-ldd guest: w25 blkinit cap bytes=%llu blksz=%d\n",
+306:                 cap, blksz);
+307:        mark(line);
+308:    }
+309:
+310:    /* The write pattern: W25WRIT tag + position-varying bytes --
+311:     * cannot be confused with zero-fill or stale memory, and the
+312:     * leg re-derives it byte-for-byte for the census `pat=` count. */
+313:    memcpy(wbuf, PATTERN_TAG, 7);
+314:    for (int i = 7; i < PROBE_LEN; i++)
+315:        wbuf[i] = (unsigned char)(0x40 + (i & 0x3f));
+316:
+317:    /* The window pre-read: the pristine image carries zeros here. */
+318:    memset(rbuf, 0, sizeof rbuf);
+319:    rc = pread(fd, rbuf, PROBE_LEN, (off_t)PROBE_SEC * 512);
+320:    first8(rbuf, hex);
+
+== scope audit ==
+# git diff --name-only 3553b3468..cf88d0cc1 -- kernel/src shared init libveridian tools vmm_smoke/src
+init/src/loader.rs
+tools/linux-guest/pack-w25-blk-initramfs.sh
+tools/linux-guest/src/w25-blk-init.c
+vmm_smoke/src/linux_leg.rs
+# zero kernel/src/shared/libveridian bytes; vmm_smoke+tools are the declared test domain;
+# init/src/loader.rs is the sanctioned stage_span re-aim

@@ -12086,6 +12086,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w24_third_reset_bound", /* Re-aim (rev-w24-third-reset-bound): review pin mod admitted sorted */
         "r_rev_w24_init_progress", /* Re-aim (rev-w24-init-progress): review pin mod admitted sorted */
         "r_rev_w24_virtio_rng", /* Re-aim (rev-w24-virtio-rng): review pin mod admitted sorted */
+        "r_rev_w25_blk_write_path", /* Re-aim (rev-w25-blk-write-path): review pin mod admitted sorted */
 
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
         "r_s1_corr", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -13217,6 +13218,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w24-virtio-rng |", /* Re-aim (w24-virtio-rng): this lane's ledger row admitted sorted */
         "| w24-virtio-rng-rev |", /* Re-aim (rev-w24-virtio-rng): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-blk-write-path |", /* Re-aim (w25-blk-write-path): this lane's ledger row admitted sorted */
+        "| w25-blk-write-path-rev |", /* Re-aim (rev-w25-blk-write-path): review ledger row admitted sorted (pair-adjacent to the impl row) */
 
         "| w3-sharedframe-2mib |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         /* Re-aim (w3-sharedframe-2mib): lane ledger row admitted sorted */
@@ -21228,3 +21230,30 @@ pub mod r_w24_post_exec_io;
 // successor_admits hatch. /* Re-aim (w25-blk-write-path):
 // this lane's END decl */
 pub mod r_w25_blk_write_path;
+
+// ===
+
+// LANE rev-w25-blk-write-path -- the hostile independent review
+// of feat/w25-blk-write-path (merged @68a5f5ce6 onto
+// wave1/integration; impl tip cf88d0cc1 = P2, impl base
+// 3553b3468). VERDICT: REVISE -- 0c/0M/1m/4n. The mechanism
+// survives every REFUSE probe: the write reaches the
+// image-backed frames (wb dumps all 8 diverged sectors
+// verbatim), the status byte is honest (S_OK only on backend
+// success, tail.addr+len-1), the read-back is a true re-read
+// (per-sector backend.read of live frames, O_DIRECT, shifted
+// window), and every malformed chain shape is a named routed
+// error. The findings are bookkeeping: the "first time"/"never
+// pushed a byte" premise is falsified by merged w21-blk-write
+// on five surfaces (m -- the true novelty is the first write
+// INTO the image-backed store + host-side writeback proof),
+// plus four citation nits (wb head misquote 5732355752495454,
+// descs anatomy hdr+data+data+status, TRACK-U "7 tests" vs 8,
+// w16intx cite :132136 vs :132138). Review
+// docs/reviews/REVIEW-W25-BLK-WRITE-PATH.md; evidence
+// kernel/logs/rev-w25-blk-write-path/; sidecar
+// kernel/logs/solo-integration/rev-w25-blk-write-path.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w25-blk-write-path):
+// this lane's END decl */
+pub mod r_rev_w25_blk_write_path;
