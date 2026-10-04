@@ -778,3 +778,7 @@ kernel/logs/w13-virtio-rng/**/target/
 # three defect pins stay expected-red until corr).
 !kernel/logs/rev-w25-tcp-bulk/**/*.log
 !kernel/logs/rev-w25-tcp-bulk/**/*.txt
+# w25-vcpu-inject lane evidence dir (the carrier log is the
+# canonical bound proof -- probe + latch census verbatim).
+!kernel/logs/w25-vcpu-inject/**/*.log
+!kernel/logs/w25-vcpu-inject/**/*.txt

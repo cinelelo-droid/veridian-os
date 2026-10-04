@@ -16294,7 +16294,13 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
         uart.clear();
     }
     #[cfg(feature = "ext-smp-ipi")]
-    smp.finish(exits, &lapic);
+    {
+        // w25-vcpu-inject: the leg's teardown probe rides the
+        // real ICR decode once, at census time, so `icr=` and
+        // `bound=` stay frozen names. `lapic` is the BSP's unit.
+        smp.w25inj_probe(&mut lapic);
+        smp.finish(exits, &lapic);
+    }
     print("[vmm_smoke] w4 run done: exits=");
     print_u64(exits);
     print(" guest_bytes=");
