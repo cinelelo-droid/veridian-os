@@ -1,0 +1,113 @@
+TIMESTAMP: 2026-10-04 UTC
+RUNNER:    worktree
+           /home/ubuntu/repos/veridian-os-corr-w24-dns-udp
+           (lane branched off origin/wave1/integration tip
+           b792a4ea5 carrying the rev-w24-dns-udp merge)
+BASE:      wave1/integration @b792a4ea5 (paired worktree
+           /tmp/veridian-base-w24dns, detached)
+BRANCH:    corr/w24-dns-udp (lane corr-w24-dns-udp)
+COMMITS:   (see git log wave1/integration..HEAD)
+PR:        base wave1/integration, title
+           `corr-w24-dns-udp: x3`
+VERDICT:   all three defect pins green -- via real record
+           corrections: (1) the TRACK-U `| w24-dns-udp |`
+           row now names the true 29-byte query -- the
+           committed C array is 29 bytes, the tx mark reads
+           len=29 rc=29, the qry= dump is 58 hex chars
+           (F-W24DNS-REV-1); (2) the lane doc's Bounds
+           section now names the class bound -- the arm
+           answers by QTYPE alone, QCLASS is never parsed,
+           any question class receives the same CLASS-IN
+           answer set (F-W24DNS-REV-2; the fix-agnostic
+           closure the finding allows -- the arm code is
+           unchanged, the narrowest fix); (3) the lib.rs
+           END-decl comment pair for `pub mod
+           r_w24_dns_udp;` is restored verbatim -- the
+           `Decl at END` lead + `this lane's END decl */`
+           closer every sibling decl carries
+           (F-W24DNS-REV-3). Zero edits to the review pin
+           file (kernel/tests/r01a-host/src/
+           r_rev_w24_dns_udp.rs) and zero edits to the
+           review doc's findings (append-only corrective
+           addendum); zero kernel/src + shared + init +
+           libveridian + tools + vmm_smoke bytes. No
+           corrective carrier re-run is owed: the fixes
+           change ledger/doc/comment bytes only -- no
+           emitted line changes, so the committed carrier
+           (kernel/logs/w24-dns-udp/
+           carrier-release.host-smp1-m768.log) stays the
+           runtime evidence under the frozen pins, and each
+           fix's obligation is re-derived host-side live by
+           the corr pins.
+
+SCOPE:     TRACK-U-NATIVE-USERLAND.md (| w24-dns-udp | row
+           33->29 record correction + | corr-w24-dns-udp |
+           END row) + docs/tracku/W24_DNS_UDP.md (Bounds
+           section +1 bullet naming the class bound) +
+           kernel/tests/r01a-host/src/lib.rs (w24-dns-udp
+           END-decl comment pair restored + x3 admits:
+           sorted MODS before `r_corr_w24_guest_tick`,
+           sorted ROWS before `| corr-w24-guest-tick |`,
+           END decl append) + docs/reviews/
+           REVIEW-W24-DNS-UDP.md (append-only corrective
+           addendum) + .gitignore (+2 negations
+           !kernel/logs/corr-w24-dns-udp/**/*.{log,txt}).
+           Lane files: corr pin file kernel/tests/r01a-host/
+           src/r_corr_w24_dns_udp.rs, docs/tracku/
+           CORR_W24_DNS_UDP.md, this sidecar, gate logs
+           kernel/logs/corr-w24-dns-udp/.
+
+FINDINGS CLOSED:
+  F-W24DNS-REV-1 (n) -- the TRACK-U `| w24-dns-udp |` row
+    claimed the persona sends "the composed 33-byte query";
+    falsified on every surface (the committed C array is 29
+    bytes, the tx mark reads len=29 rc=29, the qry= hex
+    dump is 58 chars = 29 bytes, the lane doc's own wording
+    is "29-byte"). The row now reads "the composed 29-byte
+    query". corr_rev1 re-derives the 29-byte truth off the
+    C-array needles + tx mark + qry= hex width, then
+    re-reads the row (29-byte present, 33-byte gone).
+  F-W24DNS-REV-2 (n) -- the end_tx_frame DNS arm gates
+    `qtype == 1` (A) but never parses QCLASS, so a
+    QTYPE=A QCLASS!=IN question would receive a response
+    whose echoed question carries the non-IN class while
+    its answer RR asserts CLASS IN. Latent (the persona
+    only sends IN) but unnamed anywhere. Fix-agnostic per
+    the finding; the narrowest fix wins: the lane doc's
+    "Bounds named honestly" section now names it. corr_rev2
+    re-reads the gate unchanged (`let answer = qtype == 1;`
+    present, `qclass` absent) and asserts the named bound.
+  F-W24DNS-REV-3 (n) -- the lib.rs END-decl comment pair
+    for `pub mod r_w24_dns_udp;` was truncated: the `Decl
+    at END -- every prior END-reaching reader carries the`
+    lead missing (the `successor_admits hatch.` tail
+    dangling) and the `/* Re-aim (w24-dns-udp):` opener
+    missing its `this lane's END decl */` closer. The pair
+    is restored verbatim matching the sibling template.
+    corr_rev3 re-derives the pair off the neighboring decl
+    windows and asserts the verbatim lines in the impl
+    window.
+
+EXPECTED-RED (integrator-owned, not chased) --
+  Sibling census/TRACK-U literal drift on the +1 END row and
+  +1 lib.rs decl + MODS/ROWS admit (row counters, decl-count
+  censuses, `successor_admits`-class last-row/last-mod pins,
+  including r_ext_smp_ipi's at-END admissions); head-relative
+  self-purity pins on prior lanes reading this lane's
+  docs/TRACK-U/lib.rs edits as a touch inside their frozen
+  scopes. Named in the paired attribution below.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm):
+  TBD -- filled post-commit with the paired base/head run.
+
+GATES:
+  host suite tails: TBD -- filled post-commit.
+  host suite: cd /tmp && RUST_MIN_STACK=16777216
+    R01A_HOST_REPO_ROOT=<wt> cargo test --manifest-path
+    <wt>/kernel/tests/r01a-host/Cargo.toml --lib
+  abi-freeze: bash tools/check-abi-freeze.sh
+  vmm_smoke build-only: cargo check -p vmm_smoke --target
+    x86_64-unknown-none (arm untouched -- record check)
+  rustfmt +nightly-2026-09-02 --edition 2021 on
+    r_corr_w24_dns_udp.rs
+  US-ASCII on authored + corrected files

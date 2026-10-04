@@ -109,6 +109,10 @@ Verbatim landmarks on the wire:
 - The arm answers only `W24_DNS_PORT`; UDP to other ports gets
   nothing (the :9 probes' standing silence is intentional --
   an ICMP port-unreachable answer is a separate feature).
+- The answer gate keys on QTYPE alone -- QCLASS is never
+  parsed, so a question of any class receives the same answer
+  set: a QTYPE=A QCLASS!=IN question still gets the CLASS-IN
+  A answer (the wire serves the IN class only).
 - A question whose response would exceed the wire's 256-byte
   packet shape drops counted as `dns_b` -- the lane's named
   bound, never a fabricated answer.

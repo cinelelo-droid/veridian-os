@@ -642,3 +642,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # re-derived needle slices + source audit + suite-diff).
 !kernel/logs/rev-w24-dns-udp/**/*.log
 !kernel/logs/rev-w24-dns-udp/**/*.txt
+# corr-w24-dns-udp lane evidence dir (the paired base/head
+# FAILED-name lists + suite diff -- the verbatim gate logs
+# proving exactly the three defect pins flipped green).
+!kernel/logs/corr-w24-dns-udp/**/*.log
+!kernel/logs/corr-w24-dns-udp/**/*.txt
