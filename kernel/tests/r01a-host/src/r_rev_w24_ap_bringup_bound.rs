@@ -124,6 +124,39 @@ mod tests {
             .collect()
     }
 
+    /// `git log --first-parent --no-merges --name-only --format= <from>..HEAD`
+    /// -> files touched by lane-authored non-merge commits only. A
+    /// `git diff <tip>..HEAD` after a base-merge union credits the
+    /// sibling's merged bytes to this lane; walking the first-parent
+    /// non-merge chain isolates what this lane authored.
+    fn lane_authored_names(from: &str, paths: &[&str]) -> Vec<String> {
+        let range = format!("{from}..HEAD");
+        let mut args = vec![
+            "log",
+            "--first-parent",
+            "--no-merges",
+            "--name-only",
+            "--format=",
+            range.as_str(),
+            "--",
+        ];
+        args.extend(paths);
+        let out = Command::new("git")
+            .args(&args)
+            .current_dir(repo_root())
+            .output()
+            .expect("git log runs");
+        assert!(out.status.success(), "git log {from}..HEAD failed");
+        let mut names: Vec<String> = String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .filter(|s| !s.is_empty())
+            .map(|s| s.to_string())
+            .collect();
+        names.sort();
+        names.dedup();
+        names
+    }
+
     /// `sha256sum <path>` of a committed file, recomputed live.
     fn live_sha256(rel: &str) -> String {
         let out = Command::new("sha256sum")
@@ -407,9 +440,11 @@ mod tests {
             ],
             "impl vmm_smoke scope drifted"
         );
-        let rev = diff_names(
+        // Lane-authored surface: first-parent non-merge commits
+        // only -- a `diff <tip>..HEAD` after a base-merge union
+        // credits the sibling's merged bytes to this lane.
+        let rev = lane_authored_names(
             MERGE_TIP,
-            "HEAD",
             &[
                 "kernel/src",
                 "shared",
