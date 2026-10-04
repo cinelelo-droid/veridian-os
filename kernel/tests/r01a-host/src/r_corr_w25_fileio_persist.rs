@@ -586,6 +586,7 @@ mod tests {
         for n in &logs {
             assert!(
                 n == IMPL_SIDECAR
+                    || n == SIDECAR
                     || n == BKSEC_VAR
                     || n.starts_with("kernel/logs/corr-w25-fileio-persist/"),
                 "undeclared kernel/logs byte in the lane delta: {n}"
