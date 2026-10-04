@@ -34,8 +34,8 @@ e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  kernel/logs/ex
 75340740289b1f1cd78839ba1deaca50cb8e13f89a822f04fd252be621d95ef6  kernel/logs/ext-vcpu-init/rustfmt-scoped.log
 1e9fd956dc8b063aa0b3271122279c01c9f8a8866588194a2eff68919c023f3e  kernel/logs/ext-vcpu-init/suite-base.log
 3f27b9ee74558d33c80ccc45dcc257ae611560904287d1e9268e935521c8d1cf  kernel/logs/ext-vcpu-init/suite-head.log
-cec93e4c28dd4078c2c8c479f42c524e3686de6edbf3def2f43a4bbad51c2730  docs/tracku/EXT_VCPU_INIT.md
-86f2b8510f8036a76c42d639115ec551f71db1a368290b5bff7a41dfcf26b898  kernel/logs/solo-integration/ext-vcpu-init.cmd.txt
+ab1cb51864892ad11fa23a620d4b7b6c07ba83e5e4728e63ac2dc8ef53e4151d  docs/tracku/EXT_VCPU_INIT.md
+963a6caa7a2f6dc5afe533de653515ffc7393eae787e329113235589ec3863f2  kernel/logs/solo-integration/ext-vcpu-init.cmd.txt
 864f384c47a5b1f16a8bb904250fe355c5b1ab9303cc69292c5db3c423630b5b  kernel/tests/r01a-host/src/r_ext_smp_ipi.rs
 ae93ddb862970fbd1f097e429cd9457aea0879c53067fd316c360ca7763ba197  kernel/tests/r01a-host/src/r_ext_vcpu_init.rs
 4a477d03409673ef8a682375ffa8ffccdcd959edda3a392a776963caf95f8292  kernel/src/vm.rs
@@ -237,10 +237,11 @@ c5401f03eb13bfd934031d014ad58abbc4ff32b03b64be0db00ccef6ddcaf6f7  kernel/logs/ex
 c17453d70713904e8c50db4a93199b59caa4e61f5130b2287ea1b7ec6b2bf858  kernel/logs/ext-vcpu-init/post-exit-freeze-base.log
 3c40033150f8015953bad7a780e4059befa363491c72a1f26efb19680a668cf0  kernel/logs/ext-vcpu-init/post-exit-freeze-head.log
 f1bc052433b29a28622b26926d0b33ac759a955ff2c5af304e44280539830cab  kernel/logs/ext-vcpu-init/post-exit-kernel.log
-60319b0f9fd7c213be020113c3a7ab3284f394bd36f6af0c3dec414b8892ecaf  kernel/logs/ext-vcpu-init/post-exit-raw-hashes.txt
+5eb876e0ec21fc5917df1f909158deb28e5793626d233ece0a7e0f3ae42e8186  kernel/logs/ext-vcpu-init/post-exit-raw-hashes.txt
 c06f1ca3e2e641feecf99653ea84248b4db96c008f43ef37d494251f8d5c56da  kernel/logs/ext-vcpu-init/post-exit-source.log
 a839dfcda29aef9edbc6dca35efe6b285ad4ae52b3555c1bde5367ee5ca435e5  kernel/logs/ext-vcpu-init/post-exit-suite-base.log
 86e0270d062e49b8f454047418a35a139ed5c689785975669b9bb185d1d38285  kernel/logs/ext-vcpu-init/post-exit-suite-head.log
 89ea314f891ada03716a5ecc7b00ccb9258d1d76157295e53c7b2b96db7ac59c  kernel/logs/ext-vcpu-init/post-exit-vmm-console.log
 3bfaf3c045eaee477e01abfeda0b02bd54858f72cc63b9b48d0d636a79c58028  kernel/logs/ext-vcpu-init/post-exit-vmm.log
-eefb8c6dc24fb937a90b3e984e95c1314647d95ee78e445f18c1c719b9dfd659  kernel/logs/ext-vcpu-init/post-exit.cmd.txt
+a6af2d8b85c8a9acfb9188915f83ffa6385ada9a190128050f7eb6b97bd871da  kernel/logs/ext-vcpu-init/post-exit.cmd.txt
+0095214dca688c808877415ef17271229f2b09a676523eccbe138eca22f46e7d  kernel/logs/ext-vcpu-init/post-exit-vmm-w25-build.log

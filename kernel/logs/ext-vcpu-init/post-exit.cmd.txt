@@ -27,6 +27,10 @@ KERNEL: cargo check -p veridian-kernel --target x86_64-unknown-none; PASS.
 FEATURES: same check --features acpi,hypervisor-vmx,hypervisor-svm; PASS.
 VMM: cargo check -p vmm_smoke --target x86_64-unknown-none
 --features ext-smp-ipi and --features ext-smp-ipi,w22-virtio-console; PASS.
+W25_BUILD: exact incoming sidecar command,
+VMM_SMOKE_FEATURES=w22-virtio-console cargo build -p vmm_smoke
+--target x86_64-unknown-none --release --features w22-virtio-console; PASS.
+Receipt post-exit-vmm-w25-build.log; compilation-only, no console runtime.
 CLIPPY: cargo clippy -p veridian-kernel --target x86_64-unknown-none;
 FAIL on both sides, shared/src/sched_gate.rs:21 redundant_comparisons.
 FREEZE: bash tools/check-abi-freeze.sh; FAIL on both sides;

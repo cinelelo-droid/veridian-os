@@ -16,3 +16,4 @@ b9d4c9562933cd9c85a067aa241fb87d589c023347d2eb9583916c1266e566d6  /home/ubuntu/.
 67850646fe71b8869c7755378dfd0d119bb698e523af3217ee0830e5a37e2cfd  /home/ubuntu/.devin-files/pr306-exit-carrier-status.log
 5823477d14a2807598ca49dbe491346f76c9c60d5b8e0c5d713f848bb43a8ca7  target/ext-vcpu-init-post-exit-carrier/logs/w3-linux-guest-r2.log
 7f9e186f6e84173ab2ad7352bc62340ff30d14cd3eed32ae5d1f812be913486f  target/ext-vcpu-init-post-exit-carrier/esp/EFI/veridian/kernel.bin
+0095214dca688c808877415ef17271229f2b09a676523eccbe138eca22f46e7d  /home/ubuntu/.devin-files/pr306-exit-vmm-w25-build.log

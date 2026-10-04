@@ -127,6 +127,11 @@ courtesy receive and instrumentation active in ext-smp-ipi configuration.
 WHITESPACE: scoped merge and working-tree checks PASS; whole merge-base
 scan reports protected prior raw CRLF carriers/diagnostic blanks/EOF blank.
 Prior and incoming receipts preserved; no normalization retrofitted.
+W25_BUILD: incoming sidecar command repeated exactly:
+VMM_SMOKE_FEATURES=w22-virtio-console cargo build -p vmm_smoke
+--target x86_64-unknown-none --release --features w22-virtio-console; PASS.
+Receipt post-exit-vmm-w25-build.log; compilation-only, no new console
+runtime claim or change to the staged artifacts pinned in carrier receipt.
 CURRENT_CARRIER: post-exit-carrier.log; wrapper status 124 at
 2026-10-04T14:49:28Z, 420-second build/run bound. Warm phase0 head=1 age=1
 wait=1, BSP attempts=2898/AP exits=12; phase1 wait=0; AP re-entry at

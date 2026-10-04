@@ -184,6 +184,10 @@ and plain/feature/console checks re-pass. post-exit-source.log records
 equality and hashes. The scoped merge whitespace check passes; a full
 merge-base scan reports protected prior CRLF carrier logs, diagnostic
 blanks and a focused EOF blank. Those receipts have not been rewritten.
+The incoming sidecar's exact W22-console release build also passes:
+VMM_SMOKE_FEATURES=w22-virtio-console cargo build -p vmm_smoke
+--target x86_64-unknown-none --release --features w22-virtio-console.
+Its separate receipt is post-exit-vmm-w25-build.log.
 
 The active watchdog composition was rerun in post-exit-carrier.log:
 
