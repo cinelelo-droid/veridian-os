@@ -183,18 +183,59 @@ EXPECTED-RED (integrator-owned, not chased) --
   pins); head-relative self-purity pins on prior lanes
   reading this lane's vmm_smoke/tools/docs/TRACK-U/
   lib.rs/kernel-tests edits as a touch inside their
-  frozen scopes (including this lane's own twin rev pin's
-  impl_scope_and_lane_bookkeeping, already red at base on
-  merge-window pollution and reading this lane's declared
-  files at head). Named in the paired attribution below.
+  frozen scopes. Named in the paired attribution below.
 
 PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
   base  /tmp/veridian-base-w25fx @38b43822b detached:
-        (pending -- filled from kernel/logs/
-        corr-w25-fork-exec/{base,head}-suite.log +
-        {base,head}-failed.txt once the paired run lands)
+        test result: FAILED. 9898 passed; 670 failed;
+        19 ignored; 0 measured; 0 filtered out; finished
+        in 63.41s   (sorted list: kernel/logs/
+        corr-w25-fork-exec/base-failed.txt, 670 names)
   head  this worktree committed:
-        (pending -- same source)
+        test result: FAILED. 9888 passed; 688 failed;
+        19 ignored; 0 measured; 0 filtered out; finished
+        in 65.02s   (sorted list: kernel/logs/
+        corr-w25-fork-exec/head-failed.txt, 688 names)
+  base-only (healed, base-red -> head-green), 3 names:
+        r_rev_w25_fork_exec::tests::
+          defect_m_w25fx_rev4_payload_provenance_mislabeled
+          defect_n_w25fx_rev2_frk_fail_prefix_collision
+          defect_n_w25fx_rev5_tracker_gitignore_missing
+        -- exactly the fixable defect pins, each flipped by
+        its real fix.
+  head-only (new red), 21 names -- all head-relative
+  frozen-scope/census classes on prior lanes reading this
+  lane's declared commits inside their diff ranges, plus
+  the mandated-removal drift on this lane's own rev pin;
+  none is a behavior regression from the fixes:
+        corr_scope_* / corr_scope_is_records_domain x9:
+          r_corr_w24_blk_persist_verify,
+          r_corr_w24_boot_gen3, r_corr_w24_dns_udp,
+          r_corr_w24_http_complete, r_corr_w24_hvc0_input,
+          r_corr_w24_post_exec_io, r_corr_w25_blk_write_path,
+          r_corr_w25_exit_freeze, r_corr_w25_rtc_wallclock
+        zero_(unowned)_production_bytes(_rederived) x9:
+          r_rev_w15_blk_mount, r_rev_w15_exception_delivery,
+          r_rev_w15_net_bind, r_rev_w16_nohz_broadcast,
+          r_rev_w20_pdptr_shadow, r_rev_w21_blk_write,
+          r_rev_w21_cf9_reset, r_rev_w21_console_open,
+          r_rev_w22_blk_persist
+        bookkeeping/census drift x2:
+          r_rev_w16_unsafe_docs::tests::bookkeeping,
+          r_w24_http_complete::tests::
+            lane_scope_is_evidence_only
+        mandated-removal drift x1:
+          r_rev_w25_fork_exec::tests::persona_wired --
+          its green needles are the bare-statement forms
+          F-REV-3 removes by mandate (see EXPECTED-RED).
+  still-red at both tips (not in comm):
+        r_rev_w25_fork_exec::tests::
+          defect_n_w25fx_rev1_all_stage_fields_literal
+          defect_n_w25fx_rev3_go_pipe_gate_rcs_unchecked
+        -- self-contradictory re-anchors (caveats above);
+        the rev green pins incl.
+        impl_scope_and_lane_bookkeeping stay green (its
+        frozen commit window does not reach this lane).
 
 GATES:
   host suite  cd /tmp && RUST_MIN_STACK=16777216 \
