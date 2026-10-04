@@ -1,7 +1,7 @@
 # ext-vcpu-init -- target delivery contract
 
 Assigned base: 9c098e0c1981b9cde0919d279a9e9fc1861169a7. Final paired base:
-2738486699016ec590d0c31454aecc8d3c99c077. Branch: feat/ext-vcpu-init.
+4743cfa20564382e84d18890abf45ebede62a222. Branch: feat/ext-vcpu-init.
 
 The approved row 94 SYS_VM_VCPU_INIT is additive to row 93. Its register map,
 authority, refusal codes, BSP policy, WaitSipi fence and SIPI-release phase are
@@ -39,13 +39,13 @@ runner-recorded raw hash and the mechanical transliteration receipt are in
 hashes.txt; the cited ext-smp lines are unchanged.
 An earlier integration also advanced the AP carrier telemetry and entry
 budget. Its union preserves the warm-INIT path and the new AP telemetry.
-The final paired full suite at source HEAD 02b2cabba4c1944764a9d24806b4a06bfd4fd064
-was repeated: base 9731 passed / 644 failed / 19 ignored; head 9721 passed /
-661 failed / 19 ignored. Sorted comparison gives 18 added, one healed, and
-643 shared failures. The healed set is unchanged. Four old review scopes
-moved from added to shared after incoming loader provenance changes; the
-remaining added names are unchanged, including the RTC correction's scope.
-Current receipts have the post-exit- prefix;
+The paired full suite at source HEAD c1ebd51a9f74c34479c7973bb642a06a8a1644a7
+was repeated: base 9771 passed / 656 failed / 19 ignored; head 9757 passed /
+677 failed / 19 ignored. Sorted comparison gives 22 added, one healed, and
+655 shared failures. The preceding 18 added predicates and healed set
+persist; four new added predicates and twelve new shared failures are
+classified in post-inject-classification.txt below.
+Current receipts have the post-inject- prefix;
 the preceding suite receipts remain unchanged.
 
 All eight incoming TCP bulk pins pass on both sides. Five older process/RTC
@@ -56,7 +56,7 @@ on both sides: integration re-aimed the census to the live 5127 loader lines.
 The defect assertion is unchanged. The preceding TCP pair's shared change
 was +5 -1 = +4; both defect-am31 fixed-state pins now also pass on base/head.
 The audit adds two shared reds: merge_unions_verified expects 797 TRACK-U
-rows versus 801 on base and 802 on head; sanctioned_supersessions_honest
+rows versus 805 on base and 806 on head; sanctioned_supersessions_honest
 still expects limit: 4021 versus the incoming 4022. Its other eight tests
 pass on both sides, including loader recount, sorted MODS and bookkeeping.
 These old snapshot literals remain unchanged. The prior audit pair added
@@ -113,8 +113,8 @@ removed this record from the freeze document while the committed manifest
 retains it. abi-freeze-base.log and abi-freeze.log reproduce the same
 failure. A gate PASS on this composition requires an integration repair;
 the guard and immutable record have not been bypassed. The latest paired
-freeze receipts are post-exit-freeze-base.log and
-post-exit-freeze-head.log; both reproduce the lost marker and stale
+freeze receipts are post-inject-freeze-base.log and
+post-inject-freeze-head.log; both reproduce the lost marker and stale
 manifest failure. Publication remains blocked by CONTRIBUTING's freeze gate.
 
 The preceding integration carries W25 TCP bulk's packet producer, net persona,
@@ -172,7 +172,7 @@ Both ext-smp-ipi and ext-smp-ipi,w22-virtio-console VMM checks pass. No new
 carrier was run for that composition; its seven pins reparse committed
 shell evidence, and prior warm-INIT runtime bounds remain unchanged.
 
-The latest integration adds W25 exit-freeze instrumentation and replaces
+The preceding integration adds W25 exit-freeze instrumentation and replaces
 the deadline-paced watchdog with a fused-clock yield nap plus courtesy
 receive. This source is active in the ext-smp-ipi carrier. Incoming source,
 seven pins, report, sidecar and raw CRLF logs are preserved; the VMM delta
@@ -189,7 +189,7 @@ VMM_SMOKE_FEATURES=w22-virtio-console cargo build -p vmm_smoke
 --target x86_64-unknown-none --release --features w22-virtio-console.
 Its separate receipt is post-exit-vmm-w25-build.log.
 
-The active watchdog composition was rerun in post-exit-carrier.log:
+The preceding watchdog composition was rerun in post-exit-carrier.log:
 
 ```text
 [VM] SYS_VM_VCPU_INIT target=1 phase=0 req=1 init=1 sipi=0 busy=0 bsp=0 refused=0 ok=1 head=1 code=0 tail=0 age=1 exc=0 pfq=0 hlt=0 wait=1
@@ -207,3 +207,40 @@ post-exit-carrier.cmd.txt pins existing guest inputs and staged artifacts;
 latest shell persona was not rebuilt. Target reset/restart was reached;
 no post-reboot virtio-stall signature requiring a W20 control was observed.
 No new completed-carrier, AP userspace or AMD runtime claim.
+
+The current integration adds W25's reverse BSP-to-AP IPI mailbox bridge,
+raw LAPIC latch reads and teardown probe. These are active under ext-smp-ipi.
+Kernel/shared/libveridian, INIT/startup/VMCS engines, prior assertions and
+carrier runner remain byte-identical to 62399e67b. Incoming implementation,
+reviews, pins, sidecars and raw logs are preserved; post-inject-source.log
+records equality and source hashes. The linux_leg.rs delta to integration
+is exactly the warm solicitation call; smp_entry.rs retains target INIT
+alongside the incoming bridge and probe. All graph counts remain unchanged.
+
+The current paired sets add four failures to the preceding 18: the W25
+inject implementation and two new review scope predicates reject the
+authorized row-94 kernel/shared/libveridian/VMM files; the inject review's
+commit_door_surface_enumerated expects 130 SYS_ constants while row 94
+makes 131. Twelve new shared failures consist of eleven incoming fixed-state
+defect pins (guest-shell 3, exit-freeze 6, vCPU-inject 2) and guest-shell
+review scope rejecting the later incoming AP bridge on both sides. No
+assertion is edited to satisfy those predicates. In particular, incoming
+exit-freeze review disputes its timer-death explanation and identifies
+watchdog-silence ambiguity; this lane makes no claim to resolve those
+findings or to prove a VMCS-arm wedge from an observation endpoint.
+
+The current active bridge composition was rerun in post-inject-carrier.log:
+
+```text
+[VM] SYS_VM_VCPU_INIT target=1 phase=0 req=1 init=1 sipi=0 busy=0 bsp=0 refused=0 ok=1 head=1 code=0 tail=0 age=1 exc=0 pfq=0 hlt=0 wait=1
+[vmm_smoke] ext-smp warm INIT committed: WaitSipi=1 bsp-attempts=2901 ap-exits=12
+[VM] SYS_VM_VCPU_INIT target=1 phase=1 req=2 init=1 sipi=1 busy=0 bsp=0 refused=0 ok=1 head=0 code=0 tail=0 age=0 exc=0 pfq=0 hlt=0 wait=0
+[vmm_smoke] ext-smp AP entry: cs-base=0x99000 rip=0
+```
+
+Post-release AP exits 13..32 and 128 are observed. Outer 420-second
+wrapper status 124 at 2026-10-04T15:31:48Z; runner sidecar, terminal marker,
+final census, AP exit 256 and teardown probe are absent. The final vmlaunch
+line is an observation endpoint. post-inject-carrier.cmd.txt pins exact
+command, guest inputs and staged artifacts; latest shell persona not rebuilt.
+No completed-carrier, AP userspace, AMD or teardown-probe runtime claim.
