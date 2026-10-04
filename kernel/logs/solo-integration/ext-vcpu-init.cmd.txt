@@ -216,8 +216,8 @@ only inherited paired clippy fails. Fresh carrier for UART census union.
 CURRENT_CARRIER: post-signal-carrier.log, source5104452e1. Phase0 target1
 head1/age1/wait1 at AP exit12 and BSP attempts2901; phase1 wait0 and AP
 re-entry cs-base0x99000/rip0; exits13..32/128 observed. Outer124 at
-2026-10-04T17:14:33Z, 420s build/run bound; continuous serial exceeds
-inner300s read-timeout branch. Own QEMU absent; no terminal/final census/
+2026-10-04T17:14:33Z, 420s build/run bound; inner300s read timeout
+configured. Own QEMU absent; no terminal/final census/
 runner sidecar/AP256/teardown probe/w25tl done/w25sig done. Last vmlaunch
 phys0x2c14b000 is an observation endpoint, not a proved arm wedge.
 Guest inputs unchanged; latest signal/listen/shell persona not exercised.

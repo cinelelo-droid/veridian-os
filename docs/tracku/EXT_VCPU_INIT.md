@@ -342,8 +342,8 @@ Fresh runtime receipt post-signal-carrier.log carries:
 ```
 
 Post-release exits13..32 and128 observed. Outer124 at 2026-10-04T17:14:33Z,
-420s build/run bound; continuous serial exceeds inner300s read-timeout
-branch. Own QEMU absent; no final census, terminal marker, runner sidecar,
+420s build/run bound; inner300s read timeout configured. Own QEMU absent;
+no final census, terminal marker, runner sidecar,
 AP256, teardown probe, w25tl done or w25sig done. Last vmlaunch
 phys=0x2c14b000 is an observation endpoint, not a proved arm wedge. Guest
 inputs unchanged; latest signal/listen/shell personas not rebuilt/exercised.
