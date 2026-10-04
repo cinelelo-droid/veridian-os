@@ -1,0 +1,4 @@
+# rev-w25-mmap-fault paired suite-diff -- patched by commit 2
+# (base = detached worktree at 35c5a61cc, the merge tip the
+# review cut from; head = rev/w25-mmap-fault tip). Placeholder
+# until the paired --lib runs land; see the sidecar GATES.

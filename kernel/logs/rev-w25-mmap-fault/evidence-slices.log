@@ -1,0 +1,48 @@
+# rev-w25-mmap-fault evidence slices -- verbatim carrier lines
+# (file:line needles) backing every green claim in
+# docs/reviews/REVIEW-W25-MMAP-FAULT.md.
+#
+# carrier: kernel/logs/w25-mmap-fault/carrier-release.host-smp1-m768.log
+# sha256 724d561edbafd914578406399186a13821def7f01157d7c09ed23d714d08fa3c, 93443 lines
+#
+# --- hush + persona boot
+30321:[guest] veridian-ldd guest: w25mz printk-mute rc=1
+31237:[guest] veridian-ldd guest: w25mz echo-off n/a
+32008:[guest] veridian-ldd guest: w25mz mounts=0
+32978:[guest] veridian-ldd guest: w25mm init pid=1 ppid=0
+# --- the lane chain (marks)
+33749:[guest] veridian-ldd guest: w25mm ins rc=0
+35182:[guest] veridian-ldd guest: w25mm map ptr=00007fb0c733c000 len=4096 ok=1
+36536:[guest] veridian-ldd guest: w25mm dmd w0=90 r0=90 w1=165 r1=165 ok=1
+37308:[guest] veridian-ldd guest: w25mm ptn rc=0
+38927:[guest] veridian-ldd guest: w25mm dlv sig=11 sno=11 code=2 addr=00007fb0c733c101
+40711:[guest] veridian-ldd guest: w25mm adr n=0 exp=00007fb0c733c101 got=00007fb0c733c101 ok=1
+42331:[guest] veridian-ldd guest: w25mm dlv sig=11 sno=11 code=2 addr=00007fb0c733c234
+44115:[guest] veridian-ldd guest: w25mm adr n=1 exp=00007fb0c733c234 got=00007fb0c733c234 ok=1
+45393:[guest] veridian-ldd guest: w25mm rw2 rc=0 wr=60 rd=60 pv=90 ok=1
+46164:[guest] veridian-ldd guest: w25mm unm rc=0
+47993:[guest] veridian-ldd guest: w25mm all ins=1 map=1 dmd=1 ptn=1 seg=2 adr=2 rw2=1 unm=1 ok=1
+# --- the three exception intercepts carrying raw CR2 quals
+35192:[HYP] VM-exit reason=0x0 qual=0x7fb0c733c000 rip=0x401607 -> stop
+37318:[HYP] VM-exit reason=0x0 qual=0x7fb0c733c101 rip=0x401733 -> stop
+40721:[HYP] VM-exit reason=0x0 qual=0x7fb0c733c234 rip=0x4017f8 -> stop
+# --- sibling census block + lane census + teardown
+93425:[vmm_smoke] w17 con done: cfg=184,28 io=20,44 dfeat=6 acc=2 st=12 dok=1 fok=2 qpgm=38 qen=2 vecw=6 isr=0 dcfg=0 bell=0
+93426:[vmm_smoke] w17r done: reqs=0 kbd=0 cf9=0 triple=0 commit=0 defer=0 refused=0 gen=0 pending=0 script=0/90
+93427:[vmm_smoke] w19sb done: resets=0 stage=none exits=16406 scrubs=0
+93428:[vmm_smoke] w21 done: gp=0 efer_ok=2
+93429:[vmm_smoke] w21cf9 done: d60=0 krd=0 kwr=0 f92=0 crd=0 cwr=0
+93430:[vmm_smoke] w25 done: evt_w=0 evt_r=0 cnt_w=0 cnt_r=0 xslp_w=0 xslp_r=0 slp_en=0 slp_typ=0 s5_exits=none
+93431:[vmm_smoke] w25rtc done: idx=32 ird=0 drd=30 dwr=2 uip=6 bcd=19 sts=5 ram=0
+93432:[vmm_smoke] w25p done: pl=0 pc=0 ph=0 cx=0
+93433:[vmm_smoke] w25sig done: ins=0 snd=0 dlv=0 hdl=0 ret=0 seg=0
+93434:[vmm_smoke] w25fx done: frk=0 cwr=0 exe=0 wat=0 ech=0 cow=0
+93435:[vmm_smoke] w25mm done: ins=1 map=1 dmd=1 ptn=1 dlv=2 adr=2 rw2=1 unm=1
+93436:[vmm_smoke] w18 done: samples=6 slots=1 ovf=0
+93437:[vmm_smoke] w18 nr=2 seen=1 done=0 err=0
+93438:[vmm_smoke] w18 nr=165 seen=1 done=1 err=0
+93439:[vmm_smoke] w18 first-ret nr=18446744073709551615 ip=0xffffffffffffffff ax=0xffffffffffffffff @exit=18446744073709551615
+93440:[vmm_smoke] w18 err bound: band excl -ENOSYS entry stamp; real -ENOSYS completion unobservable live
+93441:[vmm_smoke] w18 live nr=2 ip=0x4013f4 di=0x40208d si=0x902 dx=0x0 ax=0xffffffffffffffda hits=5
+93442:[SYSCALL] SYS_CNODE_REVOKE: target slot is empty
+93443:[vmm_smoke] exiting; teardown via SYS_PROCESS_EXIT

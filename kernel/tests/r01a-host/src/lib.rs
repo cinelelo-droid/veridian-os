@@ -12107,6 +12107,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_fileio_persist", /* Re-aim (rev-w25-fileio-persist): review pin mod admitted sorted */
         "r_rev_w25_fork_exec", /* Re-aim (rev-w25-fork-exec): review pin mod admitted sorted */
         "r_rev_w25_guest_shell", /* Re-aim (rev-w25-guest-shell): review pin mod admitted sorted */
+        "r_rev_w25_mmap_fault", /* Re-aim (rev-w25-mmap-fault): review pin mod admitted sorted */
         "r_rev_w25_mount_fs", /* Re-aim (rev-w25-mount-fs): review pin mod admitted sorted */
         "r_rev_w25_process_lifecycle", /* Re-aim (rev-w25-process-lifecycle): review pin mod admitted sorted */
         "r_rev_w25_rtc_wallclock", /* Re-aim (rev-w25-rtc-wallclock): review pin mod admitted sorted */
@@ -13290,6 +13291,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-guest-shell |", /* Re-aim (w25-guest-shell): this lane's ledger row admitted sorted */
         "| w25-guest-shell-rev |", /* Re-aim (rev-w25-guest-shell): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-mmap-fault |", /* Re-aim (w25-mmap-fault): this lane's ledger row admitted sorted */
+        "| w25-mmap-fault-rev |", /* Re-aim (rev-w25-mmap-fault): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-mount-fs |", /* Re-aim (w25-mount-fs): this lane's ledger row admitted sorted */
         "| w25-mount-fs-rev |", /* Re-aim (rev-w25-mount-fs): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-process-lifecycle |", /* Re-aim (w25-process-lifecycle): this lane's ledger row admitted sorted */
@@ -22351,3 +22353,36 @@ pub mod r_rev_w25_fileio_persist;
 // successor_admits hatch. /* Re-aim (corr-w25-udp-datagram):
 // this lane's END decl */
 pub mod r_corr_w25_udp_datagram;
+
+
+// LANE rev-w25-mmap-fault -- the hostile independent review
+// of w25-mmap-fault (merged at f24404072 onto
+// wave1/integration, merge parents 0145bbc33 / 2b52e1879;
+// integrator heal 35c5a61cc folded the union stage_span band
+// 4024->4025 (demand 137) + loader arm 5_194->5_206 + the
+// r_audit_merge24/r_audit_merge32 needle re-aims). Verdict
+// SOUND: 0 critical / 0 major / 0 minor / 2 notes -- every
+// claim re-derives verbatim from the committed carrier (the
+// mark chain runs hush -> init -> ins -> map -> dmd -> ptn ->
+// dlv0 -> adr0 -> dlv1 -> adr1 -> rw2 -> unm -> all ->
+// census in order, si_addr is byte-exact on the raw CR2 at
+// map+0x101 / map+0x234 -- the three reason=0x0 exception
+// exits carry the same bytes as their quals, code=2 ACCERR
+// is the only honest class for in-VMA probes, the kernel's
+// reported_pf_qual/write_cr2 reflect path proves the guest's
+// own #PF machinery ran, and the census recounts each field
+// exactly). The two findings are record-class: the
+// "aborted leg can never count as its stage" overclaim (the
+// stage's own emit counts; the exclusion only dedups the
+// separate fail mark) on the doc + TRACK-U surfaces, and the
+// dead `unm fail` exclusion (the persona never emits it; a
+// failed munmap prints `unm rc=0` verbatim indistinguishable
+// at mark level). Two defect_* pins assert the FIXED states
+// and stay expected-red until a corr lane.
+// Doc docs/reviews/REVIEW-W25-MMAP-FAULT.md; evidence
+// kernel/logs/rev-w25-mmap-fault/; sidecar
+// kernel/logs/solo-integration/rev-w25-mmap-fault.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w25-mmap-fault):
+// this lane's END decl */
+pub mod r_rev_w25_mmap_fault;
