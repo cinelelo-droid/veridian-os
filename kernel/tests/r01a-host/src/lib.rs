@@ -12096,6 +12096,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w24_virtio_rng", /* Re-aim (rev-w24-virtio-rng): review pin mod admitted sorted */
         "r_rev_w25_acpi_poweroff", /* Re-aim (rev-w25-acpi-poweroff): review pin mod admitted sorted */
         "r_rev_w25_blk_write_path", /* Re-aim (rev-w25-blk-write-path): review pin mod admitted sorted */
+        "r_rev_w25_exit_freeze", /* Re-aim (rev-w25-exit-freeze): review pin mod admitted sorted */
         "r_rev_w25_guest_shell", /* Re-aim (rev-w25-guest-shell): review pin mod admitted sorted */
         "r_rev_w25_process_lifecycle", /* Re-aim (rev-w25-process-lifecycle): review pin mod admitted sorted */
         "r_rev_w25_rtc_wallclock", /* Re-aim (rev-w25-rtc-wallclock): review pin mod admitted sorted */
@@ -13253,6 +13254,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-blk-write-path |", /* Re-aim (w25-blk-write-path): this lane's ledger row admitted sorted */
         "| w25-blk-write-path-rev |", /* Re-aim (rev-w25-blk-write-path): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-exit-freeze |", /* Re-aim (w25-exit-freeze): this lane's ledger row admitted sorted */
+        "| w25-exit-freeze-rev |", /* Re-aim (rev-w25-exit-freeze): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-guest-shell |", /* Re-aim (w25-guest-shell): this lane's ledger row admitted sorted */
         "| w25-guest-shell-rev |", /* Re-aim (rev-w25-guest-shell): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-process-lifecycle |", /* Re-aim (w25-process-lifecycle): this lane's ledger row admitted sorted */
@@ -21808,3 +21810,17 @@ pub mod r_rev_w25_guest_shell;
 // successor_admits hatch. /* Re-aim (w25-vcpu-inject):
 // this lane's END decl */
 pub mod r_w25_vcpu_inject;
+
+// rev-w25-exit-freeze: the hostile independent review of
+// w25-exit-freeze (merged 273848669 onto wave1/integration).
+// Verdict REVISE -- 0c/1M/1m/4n: the carriers, instruments,
+// and fix wiring all re-derive verbatim, but the named
+// timer-death mechanism contradicts the merged code (the
+// contended try_lock bail re-arms via set_oneshot(10)) and the
+// postfix carrier's watchdog silence past :24495 is dual-read.
+// Six defect_* pins assert the FIXED surfaces and stay
+// expected-red until a corr lane.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w25-exit-freeze):
+// this lane's END decl */
+pub mod r_rev_w25_exit_freeze;
