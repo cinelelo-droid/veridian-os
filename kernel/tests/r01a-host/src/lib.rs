@@ -12076,6 +12076,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w23_tcp_handshake", /* Re-aim (rev-w23-tcp-handshake): review pin mod admitted sorted */
         "r_rev_w24_ap_bringup_bound", /* Re-aim (rev-w24-ap-bringup-bound): review pin mod admitted sorted */
         "r_rev_w24_blk_persist_verify", /* Re-aim (rev-w24-blk-persist-verify): review pin mod admitted sorted */
+        "r_rev_w24_boot_gen3", /* Re-aim (rev-w24-boot-gen3): review pin mod admitted sorted */
         "r_rev_w24_cpuhp_online", /* Re-aim (rev-w24-cpuhp-online): review pin mod admitted sorted */
         "r_rev_w24_dns_udp", /* Re-aim (rev-w24-dns-udp): review pin mod admitted sorted */
         "r_rev_w24_guest_tick", /* Re-aim (rev-w24-guest-tick): review pin mod admitted sorted */
@@ -13198,6 +13199,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w24-ap-bringup-bound-rev |", /* Re-aim (rev-w24-ap-bringup-bound): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-blk-persist-verify |", /* Re-aim (w24-blk-persist-verify): this lane's ledger row admitted sorted */
         "| w24-boot-gen3 |", /* Re-aim (w24-boot-gen3): this lane's ledger row admitted sorted */
+        "| w24-boot-gen3-rev |", /* Re-aim (rev-w24-boot-gen3): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-cpuhp-online |", /* Re-aim (w24-cpuhp-online): this lane's ledger row admitted sorted */
         "| w24-blk-persist-verify-rev |", /* Re-aim (rev-w24-blk-persist-verify): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-cpuhp-online-rev |", /* Re-aim (rev-w24-cpuhp-online): review ledger row admitted sorted (pair-adjacent to the impl row) */
@@ -21304,3 +21306,30 @@ pub mod r_rev_w24_post_exec_io;
 // successor_admits hatch. /* Re-aim (rev-w25-blk-write-path):
 // this lane's END decl */
 pub mod r_rev_w25_blk_write_path;
+
+// Lane rev-w24-boot-gen3: the hostile independent review of the
+// merged w24-boot-gen3 lane (impl merge f5f18b371) -- "the THIRD
+// boot generation reaches userspace e2e". VERDICT: REVISE --
+// 0c/0M/1m/2n. Every substantive claim re-derives SOUND on the
+// committed carriers: gen-3 reaches userspace on the same
+// evidence class as gen-2 PLUS a direct per-generation ring-3
+// latch (w15 userspace: rip=0x40216f @exit=160011, re-armed
+// u64::MAX per commit); all three resets composed real door
+// requests with commits (cf9 0x2/0xe, kbd 0xfe, dlvry 0xd
+// triple); gen-3's reboot -f composed a real fourth request
+// the three-cap bound refused (w19 bound); w17r_commit has one
+// += 1 site; the w24g3 ledger reads guest RAM/disk/vstate
+// verbatim (gen-2's devmem marker nz=4 at rampre g3 wiped to
+// rampost nz=0; disksec s=8 nz=0 every commit; vstate 0xf/0xf/
+// 0x0). Findings: the impl pin's conprobe bound under-asserts
+// (>= 3 vs the claimed every-generation 4) (m); the
+// gen2-write-bound carrier has no committed .cmd.txt (n);
+// doc/TRACK-U list `exec /bin/sh` as gen-3 observed evidence
+// where the shell is only transitively proven (n). Review
+// docs/reviews/REVIEW-W24-BOOT-GEN3.md; evidence
+// kernel/logs/rev-w24-boot-gen3/; sidecar
+// kernel/logs/solo-integration/rev-w24-boot-gen3.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w24-boot-gen3):
+// this lane's END decl */
+pub mod r_rev_w24_boot_gen3;

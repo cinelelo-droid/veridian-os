@@ -688,3 +688,7 @@ kernel/logs/w13-virtio-rng/**/target/
 # suite-diff).
 !kernel/logs/rev-w25-blk-write-path/**/*.log
 !kernel/logs/rev-w25-blk-write-path/**/*.txt
+# rev-w24-boot-gen3 lane evidence dir (the hostile review's
+# re-derived needle slices + source audit + suite-diff).
+!kernel/logs/rev-w24-boot-gen3/**/*.log
+!kernel/logs/rev-w24-boot-gen3/**/*.txt
