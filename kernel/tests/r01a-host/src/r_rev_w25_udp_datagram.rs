@@ -6,8 +6,11 @@
 //! `kernel/logs/rev-w25-udp-datagram/`.
 //!
 //! Green re-derivation pins re-parse the committed carrier
-//! verbatim: carrier identity (sha256 `a713617b..d2e9`, 485,927
+//! verbatim: carrier identity (sha256 `3999ab7a..3417`, 485,931
 //! lines, `iter1_terminal_marker=observed`, `marker_misses=0`,
+//! Re-aim (corr-w25-udp-datagram): the lane re-emitted the
+//! carrier on the merged tip; sha/lines/ephemeral re-derived
+//! from the new committed log).
 //! clean SYS_PROCESS_EXIT teardown), the full mark chain +
 //! ordering (req-fold -> ans staged -> tx -> req=hex -> rx+peer
 //! -> ans=hex -> ok -> udpdump -> close -> snmp -> delta ->
@@ -20,10 +23,10 @@
 //! all-zeros emission), the checksum-both-ways mechanism
 //! (NET_FEATURES offers MAC|STATUS only -- no offload either
 //! direction; the arm folds before parse and verify-folds
-//! before staging), the guest-stack ledger (sport==lport==45306,
-//! `:B0FA` st-07 row, udp-delta in=1 out=1), the absent ICMP
+//! before staging), the guest-stack ledger (sport==lport==45209,
+//! `:B099` st-07 row, udp-delta in=1 out=1), the absent ICMP
 //! leg (doc-named residual, honestly unclaimed), and the
-//! loader arm == 5_173 live recount + `limit: 4025` demand 137.
+//! loader arm == 5_185 live recount + `limit: 4026` demand 138.
 //!
 //! Three `defect_*` pins assert the corrected states and stay
 //! expected-red until a corr lane heals the impl surfaces:
@@ -134,19 +137,23 @@ mod tests {
     #[test]
     fn carrier_identity() {
         let log = read_anchor(LOG);
-        assert_eq!(log.lines().count(), 485_927, "carrier line count");
+        // Re-aim (corr-w25-udp-datagram): the re-emitted carrier
+        // is 485,931 lines (485,927 at review; +4 run variance).
+        assert_eq!(log.lines().count(), 485_931, "carrier line count");
         let out = Command::new("sha256sum")
             .arg(repo_root().join(LOG))
             .output()
             .expect("sha256sum runs");
         let sha = String::from_utf8_lossy(&out.stdout);
         assert!(
-            sha.starts_with("a713617b1c00277330e846de2be9b697653ebfd3e3219c77c1ee7758d3acd2e9"),
+            // Re-aim (corr-w25-udp-datagram): sha of the
+            // carrier re-emitted on the merged tip.
+            sha.starts_with("3999ab7a6cd97886a4676215bec19d38aaeb6d01e938c7eb6344cbe1d5fc3417"),
             "carrier sha256 drifted: {sha}"
         );
         let cmd = read_anchor(LOG_CMD);
         assert!(cmd.contains(
-            "iter1_log_sha256=a713617b1c00277330e846de2be9b697653ebfd3e3219c77c1ee7758d3acd2e9"
+            "iter1_log_sha256=3999ab7a6cd97886a4676215bec19d38aaeb6d01e938c7eb6344cbe1d5fc3417"
         ));
         assert!(cmd.contains("iter1_terminal_marker=observed"));
         assert!(cmd.contains("marker_misses=0"));
@@ -168,9 +175,12 @@ mod tests {
     fn datagram_chain_verbatim() {
         let log = read_anchor(LOG);
         for needle in [
-            "w25ud req nonce=0x25da1e05 sport=45306",
+            // Re-aim (corr-w25-udp-datagram): the ephemeral is
+            // auto-bound per run; the re-emitted carrier bound
+            // 45209 (45306 at review).
+            "w25ud req nonce=0x25da1e05 sport=45209",
             "w25ud ans staged",
-            "w25ud tx nonce=0x25da1e05 len=10 lport=45306 rc=10",
+            "w25ud tx nonce=0x25da1e05 len=10 lport=45209 rc=10",
             "w25ud req=57323555445125da1e05",
             "w25ud rx len=15 peer=10.0.2.2:9525",
             "w25ud ans=57323555442d5245504c5925da1e05",
@@ -389,7 +399,9 @@ mod tests {
             .find(|l| l.contains("w25ud tx "))
             .expect("tx mark");
         let lport = field(tx, "lport=");
-        assert_eq!(lport, 45_306, "lport not 45306");
+        // Re-aim (corr-w25-udp-datagram): 45_306 -> 45_209, the
+        // re-emitted run's auto-bound ephemeral.
+        assert_eq!(lport, 45_209, "lport not 45209");
         let wreq = log
             .lines()
             .find(|l| l.contains("w25ud req nonce="))
@@ -407,8 +419,9 @@ mod tests {
                 .any(|l| l.contains(hex.as_str()) && l.contains(" 07 ")),
             "no UDP row for {hex} st 07 in the udpdump"
         );
-        // B0FA = 45306 verbatim.
-        assert!(dump.contains("00000000:B0FA"));
+        // Re-aim (corr-w25-udp-datagram): B0FA -> B099
+        // (45209), verbatim from the re-emitted udpdump row.
+        assert!(dump.contains("00000000:B099"));
         // The persona's peer check binds 10.0.2.2:9525.
         let init = read_anchor(INIT_C);
         assert!(init.contains("pb[2] == 2 && pb[3] == 2"));
@@ -543,13 +556,16 @@ mod tests {
         assert!(im < iq, "ud_q not inside the shape branch");
     }
 
-    /// `init/src/loader.rs` arm = 5_173: the staged-union re-aim
-    /// folded `limit: 4025` (demand 137) at the merged tip; the
-    /// expected_count arm carries the live recount.
+    /// `init/src/loader.rs` arm = 5_185: the corr lane's
+    /// staged-union re-aim folded `limit: 4026` (demand 138 --
+    /// the rebuilt union ELF measures 121 PT_LOAD (97+13+11),
+    /// one page over the recorded 120); the expected_count arm
+    /// carries the live recount. Re-aim
+    /// (corr-w25-udp-datagram): the union moved it.
     #[test]
     fn loader_arm_and_stage_span() {
         let loader = read_anchor(LOADER_RS);
-        for needle in ["limit: 4025", "Re-aim (w25-udp-datagram)", "demand 137"] {
+        for needle in ["limit: 4026", "Re-aim (corr-w25-udp-datagram)", "demand 138"] {
             assert!(loader.contains(needle), "loader missing {needle}");
         }
         assert_eq!(
@@ -557,9 +573,9 @@ mod tests {
             loader.lines().count(),
             "loader census arm diverged from live recount"
         );
-        assert_eq!(loader.lines().count(), 5_173, "live recount != 5173");
+        assert_eq!(loader.lines().count(), 5_185, "live recount != 5185");
         let lib = read_anchor(LIB_RS);
-        assert!(lib.contains("\"init/src/loader.rs\" => 5_173"));
+        assert!(lib.contains("\"init/src/loader.rs\" => 5_185"));
     }
 
     /// Impl merge scope: window `b202c7d21..077ec7088`

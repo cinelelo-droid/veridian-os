@@ -117,7 +117,11 @@ mod tests {
             "sendto(",
             "SOCK_DGRAM",
             "'W', '2', '5', 'U', 'D', 'Q'",
-            "nonce=0x25da1e05",
+            // Re-aim (corr-w25-udp-datagram): F-3 derives the
+            // tx mark's fields -- the format is `nonce=0x%08x`
+            // fed from the request's own bytes, no literal.
+            "nonce=0x%08x",
+            "(unsigned)req[6] << 24",
             "w25ud req=%s",
             "w25ud rx ",
             "peer=%u.%u.%u.%u:%u",

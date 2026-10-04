@@ -6483,13 +6483,18 @@ const W25TL_RESP: &[u8] = b"veridian w25tl listen reply\n";
 /// built in-model -- faithful peer, never loopback.
 const W25UD_PORT: u16 = 9525;
 /// W25: the request magic the persona's sendto() leads with
-/// -- the payload is magic + a guest-drawn nonce BE32, ten
-/// bytes.
+/// -- the payload is magic + the lane nonce BE32, ten bytes
+/// (a compile-time constant of the persona's `req[]`).
 const W25UD_REQ: &[u8] = b"W25UDQ";
 /// W25: the answer magic -- the reply payload is magic + the
-/// request's nonce echoed BE32, fifteen bytes. The echoed
-/// nonce is the reply's causal bind to its request: a staged
-/// template could never carry the guest's drawn value.
+/// request's nonce echoed BE32, fifteen bytes. The echo is
+/// the reply's causal bind to its request: the dispatch arm
+/// reads the nonce out of the request's own bytes (the u32
+/// BE at `m[W25UD_REQ.len()..]`) and copies it into the
+/// reply, and the guest memcmp's the echo back against its
+/// own `req + 6` -- bound by the extract-and-echo mechanism
+/// itself, not by nonce secrecy (a same-tree staged value
+/// could equal the constant, so the bind is the echo).
 const W25UD_ANS: &[u8] = b"W25UD-REPLY";
 
 /// W25 (tcp-bulk): the staged bulk response head -- the same

@@ -847,3 +847,7 @@ kernel/logs/w13-virtio-rng/**/target/
 # the w25-udp-datagram carrier).
 !kernel/logs/rev-w25-udp-datagram/**/*.log
 !kernel/logs/rev-w25-udp-datagram/**/*.txt
+# corr-w25-udp-datagram lane gate logs (paired suite output +
+# base/head gate logs + sorted FAILED lists are evidence).
+!kernel/logs/corr-w25-udp-datagram/**/*.log
+!kernel/logs/corr-w25-udp-datagram/**/*.txt

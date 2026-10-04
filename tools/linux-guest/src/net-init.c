@@ -2208,15 +2208,25 @@ int main(void)
                 struct sockaddr_in me;
                 socklen_t ml = sizeof me;
                 unsigned lp = 0;
+                /* Every tx field is measured, never a
+                 * compile-time literal: `nonce` is extracted
+                 * from the request's own bytes (req[6..10]
+                 * BE32) and `len` is the sendto() result --
+                 * a short or failed send prints a different
+                 * number. */
+                unsigned rn = ((unsigned)req[6] << 24)
+                            | ((unsigned)req[7] << 16)
+                            | ((unsigned)req[8] << 8)
+                            | (unsigned)req[9];
                 memset(&me, 0, sizeof me);
                 if (getsockname(us, (struct sockaddr *)&me,
                                 &ml) == 0)
                     lp = ntohs(me.sin_port);
                 snprintf(line, sizeof line,
                          "veridian-ldd guest: w25ud tx "
-                         "nonce=0x25da1e05 len=%u lport=%u "
+                         "nonce=0x%08x len=%zd lport=%u "
                          "rc=%zd errno=%d\n",
-                         (unsigned)sizeof req, lp, sr,
+                         rn, sr, lp, sr,
                          sr < 0 ? errno : 0);
                 mark(line);
             }

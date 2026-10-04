@@ -2713,9 +2713,21 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // exceeds declared span 3888..4024; denied"). Demand
         // 137, band 3888..4025 inside the same fence headroom
         // (4025..4096).
+        // Re-aim (corr-w25-udp-datagram): the rebuilt union
+        // ELF re-measured on this tree gives 121 PT_LOAD
+        // pages (97 + 13 + 11) -- the second LOAD grew one
+        // page over the recorded 120 -- so demand is 138 and
+        // the loader's own denial line on this tree names it
+        // ("staging demand 138 exceeds declared span
+        // 3888..4025; denied"). This lane's vmm_smoke delta
+        // is comment-only and the persona rides the initramfs
+        // (not the ELF's PT_LOADs), so the +1 page is
+        // rebuild drift, honestly named. Demand 138, band
+        // 3888..4026 inside the same fence headroom
+        // (4026..4096).
         stage_span: SlotSpan {
             base: 3888,
-            limit: 4025, // Re-aim (union w25-fork-exec + w25-udp-datagram): both lanes re-measured the union ELF at demand 137, band 3888..4025 inside fence headroom 4025..4096 (fork-exec: 120 PT_LOAD (97+12+11)+16 stack+DDENV; udp-datagram: +1 page over the 136 aim)
+            limit: 4026, // Re-aim (corr-w25-udp-datagram): union ELF re-measured on this tree at demand 138 (121 PT_LOAD (97+13+11) + 16 stack + DDENV), band 3888..4026 inside fence headroom 4026..4096 /* Re-aim (union w25-fork-exec + w25-udp-datagram): both lanes re-measured the union ELF at demand 137, band 3888..4025 inside fence headroom 4025..4096 (fork-exec: 120 PT_LOAD (97+12+11)+16 stack+DDENV; udp-datagram: +1 page over the 136 aim) */
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,
