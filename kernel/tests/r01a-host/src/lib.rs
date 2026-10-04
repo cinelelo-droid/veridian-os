@@ -12074,6 +12074,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w24_http_complete", /* Re-aim (rev-w24-http-complete): review pin mod admitted sorted */
         "r_rev_w24_http_fetch", /* Re-aim (rev-w24-http-fetch): review pin mod admitted sorted */
         "r_rev_w24_third_reset_bound", /* Re-aim (rev-w24-third-reset-bound): review pin mod admitted sorted */
+        "r_rev_w24_init_progress", /* Re-aim (rev-w24-init-progress): review pin mod admitted sorted */
         "r_rev_w24_virtio_rng", /* Re-aim (rev-w24-virtio-rng): review pin mod admitted sorted */
 
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
@@ -13180,6 +13181,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w24-http-fetch |", /* Re-aim (w24-http-fetch): this lane's ledger row admitted sorted */
         "| w24-http-fetch-rev |", /* Re-aim (rev-w24-http-fetch): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-init-progress |", /* Re-aim (w24-init-progress): this lane's ledger row admitted sorted */
+        "| w24-init-progress-rev |", /* Re-aim (rev-w24-init-progress): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-third-reset-bound |", /* Re-aim (w24-third-reset-bound): this lane's ledger row admitted sorted */
         "| w24-third-reset-bound-rev |", /* Re-aim (rev-w24-third-reset-bound): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-virtio-rng |", /* Re-aim (w24-virtio-rng): this lane's ledger row admitted sorted */
@@ -20786,3 +20788,27 @@ pub mod r_corr_w24_cpuhp_online;
 // kernel/logs/solo-integration/rev-w24-third-reset-bound.cmd.txt.
 // successor_admits hatch. /* Re-aim (rev-w24-third-reset-bound):
 pub mod r_rev_w24_third_reset_bound;
+// LANE rev-w24-init-progress -- the hostile independent review
+// of w24-init-progress (impl tip f53e1a7f4 merged on
+// wave1/integration at 1459e025a; merge parents 208610375 +
+// f53e1a7f4; impl's own base 8be51e6b5). Verdict REVISE -- 0
+// critical / 1 major / 1 minor / 1 note: every substantive
+// claim re-derives byte-exact from the committed carrier
+// (feed drain script=52/52 + 90/90 + rx_delivered=583, the
+// full probe persona + exec /bin/sh pid 1, the post-exec bound
+// honestly guest-side -- svc'd status=0, published um=2
+// guest-visible, MSI 0x25 committed ok=1 vs silent COM1 + dd
+// st=0x102 + LAPIC pend/irr=0x0), the diagnostics are
+// bound-side read-only, and the stage_span re-aim ledger is
+// exact vs the rebuilt ELF -- but the merge itself does not
+// compile vmm_smoke (the bound block's park.uart_rx.* dump
+// collides with third-reset-bound's bare uart_rx +
+// w1x_script_off reads under park's live &mut borrows, 7
+// errors), and the "zero kernel/src/shared/init/tools bytes"
+// scope claim is falsified by the lane's own init/src/
+// loader.rs stage_span edit. Review doc
+// docs/reviews/REVIEW-W24-INIT-PROGRESS.md; evidence
+// kernel/logs/rev-w24-init-progress/; sidecar
+// kernel/logs/solo-integration/rev-w24-init-progress.cmd.txt.
+// successor_admits hatch. /* Re-aim (rev-w24-init-progress):
+pub mod r_rev_w24_init_progress;

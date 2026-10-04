@@ -1,0 +1,194 @@
+----
+TIMESTAMP: 2026-10-04 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-rev-w24-init-progress
+           (lane head branched off origin/wave1-integration tip
+           1459e025a -- the impl merge itself)
+BASE:      1459e025a (wave1/integration tip at branch time)
+BRANCH:    rev/w24-init-progress (lane rev-w24-init-progress)
+COMMITS:   x1 (review deliverables only)
+PR:        base wave1/integration
+VERDICT:   REVISE -- 0 critical / 1 major / 1 minor / 1 note.
+           Every substantive claim re-derives SOUND byte-exact
+           from the committed carrier; the defects are a
+           union-only build break plus one falsified scope
+           claim plus one uncommitted citation.
+
+           Re-derived claims (all VERIFIED):
+           (1) carrier identity: sha256
+           57a9c52a19deda0725600b2cbf87caf7c4225e35882959
+           46cae840afa7a0ee65, 340,188 lines -- both match the
+           committed .cmd.txt (iter1_log_sha256 +
+           iter1_terminal_marker=observed) and the impl
+           sidecar (lines=340188, exit_status=0).
+           (2) feed drains end to end: `w20 done script=52/52`
+           (:340149, was 28/52), `w17r done script=90/90`
+           (:340174, was reqs=0), `w13 done rx_delivered=583
+           oe=0` (:340147), park gate terms `w15 park uart:
+           ier=0x0x7 hold=56003 wire=0 dr=0 over=0 edges=1
+           claimed=1` (:340050) -- wire empty, receiver
+           claimed.
+           (3) init persona completes, via the impl pin's own
+           com1_stream + ordered-subsequence semantics (the
+           shared UART interleaves guest writers mid-line --
+           literal greps for `/init reached`/`jiffies` return
+           nothing; that is the interleave, not absence):
+           tickprobe begin/j0/nsleep/poll/`verdict
+           jiffies=advancing sleeps=waking`/done, `w19
+           rngprobe begin`, `[rngprobe] pci 00:04.0`, `[rngprobe]
+           dd rc=`, `w19 rngprobe end`, `w16 pfprobe`, `w21
+           conprobe begin/done`, `/init reached`, `bytes=64`.
+           `exec /bin/sh` pid 1: `w16 task pid=1 comm=0x6873`
+           (:340053) = "sh", alive st=0x1 at teardown; staged
+           commands are real tasks (dd pid=60 comm=0x6464,
+           od pid=61 comm=0x646f, kthreadd verbatim at pid 2).
+           (4) the NEW bound honestly guest-side, model side
+           fully discharged: `w11 svc type=0 sector=0x0
+           bytes=16384 status=0` (:339816), used ring readback
+           `w21 blk ring ai=2 last=2 used=2 ... um=2 ...
+           md=0x25 mc=0x0 ma=0xfee00000` (:340051) -- um=2 is
+           read out of GUEST memory at the ring's real used
+           base ub=0x465c940, the MSI-X entry unmasked and
+           matching; `w10 inject vec=0x25 exits=60025 ok=1`
+           (:339817) committed to the LAPIC door. The residual
+           is guest-internal only: dd `st=0x102` (:340141),
+           `w23 rte pend=0x0x0 irr=0x0x0` (:340166), `w15
+           park bound: 2048 polls` (:340049) +
+           `wake_deliveries=0 park_polls=2313` (:340160),
+           post-conprobe COM1 tail = 1 byte. Tick machinery
+           stayed real (`w23 done due=25315 fires=25315
+           vec30=0 wake=0` :340165) -- the bound is not a
+           no-jiffies wedge.
+           (5) diagnostics bound-side, read-only: `w15 park
+           uart:` inside `if park_bound`; `w21_blk_ring_dump`
+           factored + re-asked at the bound (dump ordering
+           park-uart < ring < task census verified at source);
+           uart16550 getters ier/rdai_hold/rbr_full are field
+           reads; `w22_bar3_pin_slot` is compile-required
+           plumbing vs w12_cfg_write's existing `pin_slot:
+           &mut u64` signature; canonical cmdline intact
+           (pfprobe/conprobe/nohz=off/reboot=t/rngprobe/
+           tickprobe flat), noprobes variant absent.
+           (6) stage_span re-aim exact vs the built ELF:
+           feat tip ELF (runner's agent.ld rustflags) = 112
+           PT_LOAD pages -> demand 129 == limit 4017's
+           capacity; union-with-fix ELF = 113 -> demand 130 ==
+           limit 4018's; band 3888..4018 inside fence
+           4018..4096. (Provenance record gap: F-3.)
+           (7) impl delta = 13 files, zero kernel/src/shared/
+           tools bytes; vmm_smoke edits are the three
+           diagnostics + pin plumbing (init/src/loader.rs is
+           touched -- that is the F-2 wording defect, not a
+           hidden scope breach).
+           (8) provenance nuance: the committed carrier
+           predates the union merge -- `w24 park:`
+           (third-reset-bound's dump) has zero hits in the
+           log; the merged tip's bound block cannot print
+           anything anyway (F-1).
+
+           Findings:
+           F-W24IP-REV-1 (M): the merged tip does not compile
+           vmm_smoke -- `cargo check -p vmm_smoke --target
+           x86_64-unknown-none` at 1459e025a fails with 7
+           borrow errors (E0502 `uart_rx`, E0503 x6
+           `w13/w14/w15/w20/w21/17r_script_off`) inside
+           linux_leg.rs's `if park_bound` block:
+           third-reset-bound's bare `uart_rx.w24_park_state()`
+           + six script_off reads collide with
+           init-progress's `park.uart_rx.*` dump (park holds
+           &mut on all seven through rx_claimed() ~:13324).
+           git merged textually clean; each parent compiles
+           (feat f53e1a7f4 build PASS, integration 208610375
+           check PASS) -- strictly union-created. Fix shape
+           verified on a scratch copy (park.-prefix x7 ->
+           PASS; NOT committed). FIXED: zero bare uses of the
+           park-borrowed locals before the last `park.` use
+           in the bound block.
+           F-W24IP-REV-2 (m): scope claim falsified by the
+           lane's own bytes -- impl sidecar header `(vmm_smoke
+           only; zero kernel/src/shared/init/tools bytes)`
+           lists init/src/loader.rs three bullets later; the
+           TRACK-U row claims `zero kernel/src/shared/init/
+           tools bytes` while its re-aim cell names the loader
+           edit; the lane doc omits the loader delta entirely.
+           FIXED: no surface claims zero init bytes + the doc
+           names stage_span/loader.rs.
+           F-W24IP-REV-3 (n): the re-aim comment cites "the
+           loader's own denial line" naming demand 129, but
+           zero `[loader] staging demand` hits exist in any
+           committed w24-init-progress log (phrase lives only
+           in loader.rs source + older lanes' sidecars). The
+           number is exact; the citation was never committed.
+           FIXED: sidecar or doc carries `staging demand`, or
+           a committed log carries the denial line.
+
+SCOPE (review-only lane)
+
+  * docs/reviews/REVIEW-W24-INIT-PROGRESS.md -- verdict +
+    per-claim re-derivation + findings.
+  * kernel/logs/rev-w24-init-progress/ -- evidence-slices.log
+    (census/persona/bound lines with line numbers +
+    provenance notes), source-audit.log (union build-break
+    error set + mechanism, impl-vs-merge scope, ELF demand
+    counts, diagnostics audit, rev scope), suite-failed-diff.txt
+    (paired base/head FAILED lists, comm, classification).
+  * kernel/tests/r01a-host/src/r_rev_w24_init_progress.rs --
+    14 tests: 10 green re-derivation pins + rev_lane_bookkeeping
+    + 3 defect_* pins asserting FIXED states (expected-red
+    until corr).
+  * lib.rs x3 admits (sorted MODS `"r_rev_w24_init_progress"`
+    after `r_rev_w24_http_fetch`; ROWS `| w24-init-progress-rev |`
+    pair-adjacent after `| w24-init-progress |`; END decl after
+    `r_w24_init_progress`), TRACK-U +1 END row, .gitignore +2
+    negations `!kernel/logs/rev-w24-init-progress/**/*.{log,txt}`.
+  * ZERO kernel/src/shared/init/vmm_smoke/tools/libveridian
+    bytes; ZERO edits to impl pins/doc/sidecar/row.
+
+GATES
+
+  * Host suite (both runs from /tmp, RUST_MIN_STACK=16777216):
+      base 1459e025a detached worktree /tmp/w24ip-rev-base:
+        9394 passed / 582 failed / 19 ignored
+      HEAD rev/w24-init-progress worktree (pre-commit state):
+        9403 passed / 587 failed / 19 ignored
+      comm -23 (healed): none
+      comm -13 (new reds): 5, ALL classified --
+        CLASS A (expected-red by design, assert FIXED state):
+          defect_m_w24ip_rev1_bound_block_borrow_conflict
+          defect_m_w24ip_rev2_scope_claim_names_loader
+          defect_n_w24ip_rev3_demand_provenance_committed
+        CLASS B (born-with-commit self-purity):
+          rev_lane_bookkeeping (awaited suite-failed-diff.txt
+          + this sidecar)
+        TRANSIENT (not a regression):
+          r_audit_merge6::tests::ledger_presence_census --
+          read TRACK-U mid-append during the head run;
+          passes in isolation on the same tree.
+      Filtered rerun r_rev_w24_init_progress: 10 ok + 4 red
+      (3 defect + bookkeeping) -> 11 green + 3 defect once
+      the diff file + sidecar are committed.
+  * bash tools/check-abi-freeze.sh -> PASS (bound proof @
+    50da743d9d5f, provenance walk empty, frozen surface
+    identical).
+  * cargo check -p vmm_smoke --target x86_64-unknown-none ->
+    FAILS on the tip -- that IS finding F-1 (7 borrow errors);
+    the gate run is the defect's own reproduction, recorded
+    here, not a lane regression.
+  * rustfmt own pin file clean (file-scoped `rustfmt
+    +nightly-2026-09-02`); US-ASCII all authored files
+    (TRACK-U's non-ASCII is pre-existing history; the
+    appended row is clean).
+
+EXPECTED-RED (classified, not chased)
+
+  * CLASS A -- defect_* x3 above: red until a corr lane edits
+    the impl surfaces (bound-block borrows, scope-claim
+    wording, demand provenance). The rev lane never touches
+    them.
+  * CLASS B -- rev_lane_bookkeeping red in the paired HEAD
+    run only: it awaited suite-failed-diff.txt + this
+    sidecar, products of that run. Green once committed.
+  * Sibling drift -- the 582 base reds (identical at HEAD):
+    integrator-owned census/TRACK-U literal drift across
+    earlier lanes plus upstream defect pins awaiting their
+    own corr lanes; this lane repairs none and adds none
+    outside its own four.

@@ -619,3 +619,6 @@ kernel/logs/w13-virtio-rng/**/target/
 # needle slices, source audit, and paired suite diff).
 !kernel/logs/rev-w24-third-reset-bound/**/*.log
 !kernel/logs/rev-w24-third-reset-bound/**/*.txt
+# rev-w24-init-progress lane evidence dir (the hostile review's
+!kernel/logs/rev-w24-init-progress/**/*.log
+!kernel/logs/rev-w24-init-progress/**/*.txt
