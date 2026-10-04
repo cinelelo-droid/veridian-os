@@ -1,0 +1,132 @@
+TIMESTAMP: 2026-10-04 UTC
+RUNNER:    worktree /home/ubuntu/repos/veridian-os-rev-w25-tcp-bulk
+           (lane branched off the impl merge tip f33dcba50 on
+           origin/wave1/integration; review of the committed
+           carrier kernel/logs/w25-tcp-bulk/
+           carrier-release.host-smp1-m768.log, sha256
+           b68a562cd0552b3049a9f7edaa616f98d0af69789da57735fab8a4cd19e49338,
+           432511 lines)
+BASE:      wave1/integration @ f33dcba50 (detached base worktree)
+BRANCH:    rev/w25-tcp-bulk (lane rev-w25-tcp-bulk)
+PR:        base wave1/integration
+VERDICT:   SOUND -- 0 critical / 0 major / 0 minor / 3 notes.
+           Every substantive claim re-derives byte-exact from the
+           committed carrier (52 seq-chained body segments
+           re-parsed independently; the FNV-1a-64 fold recomputed
+           == wire bsum == guest sum; guest-kernel SNMP counters
+           clean; stage_span re-measured 117/134/4022 on a live
+           fused-ELF rebuild). Three narration/record findings,
+           none touching a mechanism: pin-prologue stale
+           stage_span numbers (113/130/4018 vs live 117/134/4022);
+           doc wire-side "ACKs pace the stream" vs its own
+           not-ack-gated residual; sidecar "17 of 25 hak"
+           containment unverifiable (st==2 arm feeds bak alone).
+           defect_* x3 assert FIXED states, expected-red until
+           corr-w25-tcp-bulk.
+
+HOSTILE METHOD (what the review re-derived, not trusted):
+  * carrier verbatim: sha256 + line count re-measured; all
+    quoted literals extracted from the committed bytes.
+  * seq arithmetic: all 52 `w25 bulk seg` lines reparsed;
+    seq[i] == seq[i-1]+n[i-1] verified elementwise; first body
+    seg chains off the headers edge (0x77243001+42=0x7724302b);
+    sum(n) = 10240 = 51x200 + 40.
+  * fold: FNV-1a-64 recomputed over the fill formula
+    ((i*31+(i>>4)+0xa5)&0xff, i in 0..10240) =
+    0x4987125ebbc4d925 == wire bsum == guest sum.
+  * guest stack did the work: recv-to-EOF total=10282
+    (42+10240), parse at \r\n\r\n, bad=0, RetransSegs=0 /
+    TCPOFOQueue=0 whole-run from /proc -- kernel counters,
+    not model prints.
+  * both directions: 3 :80 sessions each closed (hcl=3);
+    request+acks+FIN up, synack+data+FIN down; the lane's own
+    brief bounds the >=8KiB/>=10-seg qualifier to peer->guest.
+  * stage_span: rebuilt vmm_smoke ELF (runner flags +
+    w22-virtio-console) -> readelf page-span 94+12+11 = 117
+    PT_LOAD pages -> demand 134 -> band 4022 exact.
+  * fabrication hunt: every census literal checked against
+    wire bytes; counters traced to real arms + print sites;
+    the three findings are record-class imprecisions.
+
+REVIEW INVOCATION (verbatim):
+
+  pin suite (base + head, paired):
+    cd /tmp && RUST_MIN_STACK=16777216 \
+      R01A_HOST_REPO_ROOT=<worktree> \
+      cargo test --manifest-path \
+        <worktree>/kernel/tests/r01a-host/Cargo.toml --lib
+
+  vmm_smoke ELF rebuild (stage_span re-measure):
+    cd <worktree> && RUSTFLAGS="-C link-arg=-Tagent.ld \
+      -C link-arg=--entry=_start -C link-arg=-z \
+      -C link-arg=max-page-size=4096 \
+      -C relocation-model=static -C code-model=small \
+      -C link-arg=-static -C link-arg=--no-dynamic-linker" \
+      cargo build -p vmm_smoke --target x86_64-unknown-none \
+      --release --features w22-virtio-console
+    readelf -l target/x86_64-unknown-none/release/vmm_smoke
+    -> LOAD page spans 94 + 12 + 11 = 117 distinct 4KiB pages
+
+  abi-freeze:
+    bash tools/check-abi-freeze.sh
+
+EVIDENCE (what this lane carries)
+  * docs/reviews/REVIEW-W25-TCP-BULK.md -- the review.
+  * kernel/tests/r01a-host/src/r_rev_w25_tcp_bulk.rs -- 13
+    tests: 10 green re-derivation pins + 3 defect_* pins
+    asserting FIXED states (expected-red until corr).
+  * kernel/logs/rev-w25-tcp-bulk/ -- evidence-slices.log
+    (verbatim needle extractions), source-audit.log
+    (mechanism anchors), suite-failed-diff.txt (paired
+    FAILED-name comm diff).
+  * kernel/logs/solo-integration/rev-w25-tcp-bulk.cmd.txt --
+    this sidecar.
+  * TRACK-U-NATIVE-USERLAND.md -- the `| w25-tcp-bulk-rev |`
+    END row.
+  * kernel/tests/r01a-host/src/lib.rs -- sorted MODS insert +
+    pair-adjacent ROWS insert + END decl append.
+  * .gitignore -- +2 negations
+    `!kernel/logs/rev-w25-tcp-bulk/**/*.{log,txt}`.
+  * ZERO kernel/src/shared/init/vmm_smoke/tools bytes
+    authored; ZERO impl-pin/doc/sidecar edits.
+
+GATES
+  * host pin suite: paired base-vs-head below.
+  * bash tools/check-abi-freeze.sh -- FAIL, pre-existing
+    base-state red: the single stale `ee1cbf3a` marker row
+    (identical on the merge tip; integrator-owned, the same
+    class every recent lane sidecar names). Classified, not
+    chased; zero lane files are ABI-watched.
+  * cargo build -p vmm_smoke --target x86_64-unknown-none
+    --release --features w22-virtio-console -- clean
+    (this is also the stage_span re-measure build).
+  * rustfmt --edition 2021 --config skip_children=true --check
+    on the pin file -- clean; lib.rs keeps its hand-wrapped
+    style (no rustfmt on mod-declaring files).
+  * US-ASCII on all authored bytes.
+
+PAIRED ATTRIBUTION (sorted FAILED-name comm)
+  base  detached worktree @f33dcba50:
+    test result: FAILED. 9704 passed; 634 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 42.14s
+  head  this worktree (lane tip):
+    test result: FAILED. 9714 passed; 637 failed; 19 ignored;
+    0 measured; 0 filtered out; finished in 39.58s
+  head-only (new red): exactly the three defect_* pins --
+    defect_n_w25tb_rev1_pin_prologue_demand_stale,
+    defect_n_w25tb_rev2_ack_pacing_overclaim,
+    defect_n_w25tb_rev3_hak_containment_unverifiable --
+    expected-red by design until corr-w25-tcp-bulk. All 10
+    green re-derivation pins pass (+10: 9714 = 9704 + 10).
+  healed (base-red -> head-green): none.
+  full diff: kernel/logs/rev-w25-tcp-bulk/suite-failed-diff.txt
+
+RESIDUALS (named, out of scope)
+  * The carrier's own named residuals stand: in-order chained
+    delivery only (reassembly-of-holes unproven), fixed 200B
+    segments, wire's own 8x256 queue constants, wire never
+    itself retransmits.
+  * bak/hak exact mid-vs-post split is unverifiable from the
+    committed log (pure ACKs are silent) -- mechanism audited,
+    count plausible; F-W25TB-REV-3 names the sidecar's sharper
+    phrasing.

@@ -768,3 +768,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # canonical record of the interactive login session).
 !kernel/logs/w25-guest-shell/**/*.log
 !kernel/logs/w25-guest-shell/**/*.txt
+# rev-w25-tcp-bulk lane evidence dir (the hostile review's
+# re-derived needle slices + source audit + suite-diff; the
+# three defect pins stay expected-red until corr).
+!kernel/logs/rev-w25-tcp-bulk/**/*.log
+!kernel/logs/rev-w25-tcp-bulk/**/*.txt
