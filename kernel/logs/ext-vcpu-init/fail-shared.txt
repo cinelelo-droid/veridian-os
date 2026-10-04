@@ -143,7 +143,6 @@ r_exp_irq::tests::vector_window_and_badge_refusal_order
 r_exp_revoke::tests::census_cells_match_live_recount
 r_ext_reset_correctness::tests::current_reset_commit_has_no_kernel_reset_operation
 r_ext_reset_correctness::tests::reset_projection_preserves_the_existing_graph_invariants
-r_ext_smp_ipi::tests::defect_smp_warm_init_must_discard_only_target_delivery
 r_ext_smp_ipi::tests::lane_admissions_are_at_end_and_evidence_is_ascii
 r_ext_vmcs_state::tests::bookkeeping_and_evidence_are_ascii
 r_fp1::tests::kernel_src_recount_unchanged

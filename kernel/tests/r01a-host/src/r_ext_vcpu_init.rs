@@ -1,7 +1,7 @@
 //! Target INIT: replay the live transaction and extend the prior products.
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::fs;
     use std::path::PathBuf;
     use std::process::Command;
@@ -194,7 +194,7 @@ mod tests {
         })
     }
 
-    fn scenario(name: &str) -> String {
+    pub(crate) fn scenario(name: &str) -> String {
         let output = Command::new(engine()).arg(name).output().unwrap();
         let text = String::from_utf8(output.stdout).unwrap();
         print!("{text}");

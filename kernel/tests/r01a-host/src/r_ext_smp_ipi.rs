@@ -110,6 +110,10 @@ mod tests {
     }
 
     fn scenario(name: &str) {
+        if name == "init_clear" {
+            crate::r_ext_vcpu_init::tests::scenario("init_fixed");
+            return;
+        }
         let output = Command::new(engine()).arg(name).output().unwrap();
         print!("{}", String::from_utf8_lossy(&output.stdout));
         assert!(

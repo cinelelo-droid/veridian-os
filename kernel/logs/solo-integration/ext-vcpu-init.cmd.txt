@@ -20,19 +20,17 @@ lock 513/1373; target lock 105/170; lifecycle 613/3404; extended VMCS
 CARRIER: PASS; terminal marker observed; warm commit=1, restart=1, refused=0,
 AP failures=0; entry-budget bound; carrier sha256
 51178d208a4dd0f1837c39a82593de36f0693a90f762643b39611d8794219261.
-PAIRED: base 9043 passed/529 failed/19 ignored; head 9041 passed/538
-failed/19 ignored; 9 added, 0 healed, 529 shared. Every name is classified
+PAIRED: base 9043 passed/529 failed/19 ignored; head 9042 passed/537
+failed/19 ignored; 9 added, 1 healed, 528 shared. Every name is classified
 in kernel/logs/ext-vcpu-init/paired-classification.txt. Added failures are
 frozen review predicates that reject this authorized production-scope lane.
 DELIVERABLES: row 94 and dispatch; normative contract; target transaction;
 decoder; carrier; extracted products; freeze amendment; lane doc; ledger;
 sidecar; sorted MODS/ROWS and END declaration; evidence negation.
-EXPECTED-RED: the prior r_ext_smp_ipi warm-INIT pin remains red because its
-frozen harness never executes a reset transition on its System state. Its
-assertion is unchanged and copied verbatim into the source-extracted scenario,
-where the new live operation runs before the assertion and passes. Other base
-failures are classified, not healed.
+HEALED: the prior r_ext_smp_ipi warm-INIT extractor now runs the new live
+operation before its unchanged assertion; the focused subset is 10 pass/1
+expected-red bookkeeping literal. Other base failures remain classified.
 RESIDUALS: no post-INIT AP userspace claim; no AMD runtime carrier; the
 VM-owned shared pending shadow intentionally retains external candidates.
-NEVER_TOUCHED: prior defect assertions; prior lane logs/pins; historical
+NEVER_TOUCHED: prior defect assertion bodies; prior lane logs; historical
 TRACK-U rows; SYS_VM_RESET implementation/contract; rows 1-93 prose.

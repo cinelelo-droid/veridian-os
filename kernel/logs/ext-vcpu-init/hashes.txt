@@ -8,14 +8,14 @@
 880656c8833ea456246e2eb336c7215fdcb82bca3caeb41042d78b31a3bc1e71  kernel/logs/ext-vcpu-init/check-kernel.log
 1c60c86c9f09a1d66ea276bdfdff57af0db71a92e764da2fd6f32b2510b9dfd9  kernel/logs/ext-vcpu-init/clippy-base.log
 7a2c3e767b04850ab5f3942f63f43abfd2061228c6e9795901418cc2aaddbd26  kernel/logs/ext-vcpu-init/clippy.log
-6d34ae193faf98c2b5c494d128f378468bf1d14879add3a923a24dbab519b50c  kernel/logs/ext-vcpu-init/focused-regressions.log
-d144ffc6ca2a4b310d0b2cb74cc92e3ccedd7e381e27647acf447aed1e8bdedc  kernel/logs/ext-vcpu-init/focused.log
+e0b3c0ad4fdf948d1505d4b3fa96cde637aefb819a11f1cc2d01f2caecbd65ec  kernel/logs/ext-vcpu-init/focused-regressions.log
+fb76ff3b78029f82cccfa33b554da5190fb512dff62d289625dfa892156fa2c0  kernel/logs/ext-vcpu-init/focused.log
 85d447a8944acb4a7910eab5eedfabf5ea7552e20552c2c7043c2bbda94aa2eb  kernel/logs/ext-vcpu-init/formal-products.log
 973c3a770941cfb1f8f532ea4d6365c5de7612fde1ae23026f9d3e594dd45e7c  kernel/logs/ext-vcpu-init/reset-preservation.log
 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  kernel/logs/ext-vcpu-init/rustfmt-new.log
 f53d847c5681183461ca80719813d88e61fb0d7fa8ee47eb310f49958d42f3a2  kernel/logs/ext-vcpu-init/rustfmt-scoped.log
 519d78a69485da549ea441ed0d22e62e36956bfb551aa6067b4ce3a93fc32afb  kernel/logs/ext-vcpu-init/suite-base.log
-011574acbc2d63986ac0fa480274d585bb32c5b7630b98ae83e7595a30ce66f2  kernel/logs/ext-vcpu-init/suite-head.log
+80ad4588a27de61078922b6bd348cf777e6e0aec1f0e28b3fac0921cba7d2e70  kernel/logs/ext-vcpu-init/suite-head.log
 4a477d03409673ef8a682375ffa8ffccdcd959edda3a392a776963caf95f8292  kernel/src/vm.rs
 a113e1d0bd0d80348857edb9b4a81ea8b60a05e2a3c62b424aeca3ab38b27b41  kernel/src/cap/space.rs
 80b16d311077905762ec790ea9ad6413be48e7ae5a44bf8d884d632b623c13b4  kernel/src/arch/x86_64/vmxrun.rs

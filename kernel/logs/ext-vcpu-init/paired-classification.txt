@@ -1,5 +1,5 @@
 BASE 85793c662a2de00947925406bf3ab908493a5070: 529 failures
-HEAD c7c6f3ce2 + final pin/evidence: 538 failures
+HEAD extractor-authorized: 537 failures
 ADDED	r_rev_w15_blk_mount::tests::zero_production_bytes	authorized production-scope lane; frozen zero-production review predicate
 ADDED	r_rev_w15_exception_delivery::tests::zero_production_bytes_rederived	authorized production-scope lane; frozen zero-production review predicate
 ADDED	r_rev_w15_init_runs::tests::zero_production_bytes_rederived	authorized production-scope lane; frozen zero-production review predicate
@@ -9,6 +9,7 @@ ADDED	r_rev_w16_unsafe_docs::tests::bookkeeping	authorized lane doc; frozen revi
 ADDED	r_rev_w20_pdptr_shadow::tests::zero_unowned_production_bytes	authorized production-scope lane; frozen zero-production review predicate
 ADDED	r_rev_w21_blk_write::tests::zero_unowned_production_bytes	authorized production-scope lane; frozen zero-production review predicate
 ADDED	r_rev_w22_blk_persist::tests::zero_unowned_production_bytes	authorized production-scope lane; frozen zero-production review predicate
+HEALED	r_ext_smp_ipi::tests::defect_smp_warm_init_must_discard_only_target_delivery	authorized extractor executes live target operation before unchanged assertion
 SHARED	r26_2::tests::driver_domains_table_pairs_disjoint_source_pin	failed on paired base and head; prior assertion file unchanged
 SHARED	r26_8::tests::driver_domains_table_pairs_disjoint_source_pin	failed on paired base and head; prior assertion file unchanged
 SHARED	r29_5::tests::driver_domains_windows_in_bounds_and_disjoint	failed on paired base and head; prior assertion file unchanged
@@ -154,7 +155,6 @@ SHARED	r_exp_irq::tests::vector_window_and_badge_refusal_order	failed on paired 
 SHARED	r_exp_revoke::tests::census_cells_match_live_recount	failed on paired base and head; prior assertion file unchanged
 SHARED	r_ext_reset_correctness::tests::current_reset_commit_has_no_kernel_reset_operation	failed on paired base and head; prior assertion file unchanged
 SHARED	r_ext_reset_correctness::tests::reset_projection_preserves_the_existing_graph_invariants	failed on paired base and head; prior assertion file unchanged
-SHARED	r_ext_smp_ipi::tests::defect_smp_warm_init_must_discard_only_target_delivery	failed on paired base and head; prior assertion file unchanged
 SHARED	r_ext_smp_ipi::tests::lane_admissions_are_at_end_and_evidence_is_ascii	failed on paired base and head; prior assertion file unchanged
 SHARED	r_ext_vmcs_state::tests::bookkeeping_and_evidence_are_ascii	failed on paired base and head; prior assertion file unchanged
 SHARED	r_fp1::tests::kernel_src_recount_unchanged	failed on paired base and head; prior assertion file unchanged

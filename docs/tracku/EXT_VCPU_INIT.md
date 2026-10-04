@@ -39,17 +39,17 @@ runner-recorded raw hash and the mechanical transliteration receipt are in
 hashes.txt; the cited ext-smp lines are unchanged.
 The final base advances added three review lanes; production and carrier
 sources were byte-identical. The paired full suite was repeated: base 9043
-passed / 529 failed / 19 ignored; head 9041 passed / 538 failed / 19 ignored.
+passed / 529 failed / 19 ignored; head 9042 passed / 537 failed / 19 ignored.
 
-The legacy r_ext_smp_ipi F-SMP-1 test remains red because its frozen harness
-invokes the decoder but never invokes a reset transition on its System state.
-This lane does not edit that prior pin or prior two-vcpu.rs evidence. The new
-extractor reuses its exact function, inserts the live operation before the
-unchanged fixed-state assertions, and passes. Other residuals are the shared
+The legacy r_ext_smp_ipi F-SMP-1 assertion now passes. Its authorized
+extractor adapter executes the source-derived target operation before the
+unchanged assertion; the prior two-vcpu.rs evidence and assertion body remain
+unchanged. The paired suite records this pin as the single healed failure.
+Other residuals are the shared
 shadow contract (old external broadcast candidates remain VM-owned), no AMD
 runtime carrier, and the named AP frontier. SVM source and feature compilation
 cover its delivery-surface reset. Evidence and paired attribution are under
-kernel/logs/ext-vcpu-init/; no healed failures and nine added failures are
+kernel/logs/ext-vcpu-init/; one healed failure and nine added failures are
 frozen review scope predicates rejecting this authorized lane. The final
 addition is r_rev_w22_blk_persist::tests::zero_unowned_production_bytes,
 which rejects any kernel/shared/VMM bytes in its HEAD-to-integration range.

@@ -11,6 +11,7 @@ files=(
     shared/src/syscall_abi.rs libveridian/src/syscalls.rs
     vmm_smoke/src/boot/smp.rs vmm_smoke/src/linux_leg.rs
     vmm_smoke/src/linux_leg/smp_entry.rs kernel/tests/r01a-host/src/lib.rs
+    kernel/tests/r01a-host/src/r_ext_smp_ipi.rs
 )
 for file in "${files[@]}"; do
     key=${file//\//_}
