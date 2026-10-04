@@ -1,7 +1,7 @@
 # ext-vcpu-init -- target delivery contract
 
 Assigned base: 9c098e0c1981b9cde0919d279a9e9fc1861169a7. Final paired base:
-f731bb0390177a3262486c40e87f7f1208da3a50. Branch: feat/ext-vcpu-init.
+3615b1612aa22b6a9f18206ea7ef3b9b466679c3. Branch: feat/ext-vcpu-init.
 
 The approved row 94 SYS_VM_VCPU_INIT is additive to row 93. Its register map,
 authority, refusal codes, BSP policy, WaitSipi fence and SIPI-release phase are
@@ -39,14 +39,14 @@ runner-recorded raw hash and the mechanical transliteration receipt are in
 hashes.txt; the cited ext-smp lines are unchanged.
 An earlier integration also advanced the AP carrier telemetry and entry
 budget. Its union preserves the warm-INIT path and the new AP telemetry.
-The paired full suite at source HEAD 5104452e182193546bb0307acb16dc602811b091
-was repeated: base 9826 passed / 660 failed / 19 ignored; head 9811 passed /
-682 failed / 19 ignored. Sorted comparison gives 23 added, one healed, and
-659 shared failures. Signal loader comments invalidate one audit snapshot;
-the TCP-listen review scope now rejects incoming signal production on base,
-so moves from added to shared. All eight incoming signal pins pass on head.
-Every name is classified in post-signal-classification.txt below.
-Current receipts have the post-signal- prefix;
+The paired full suite at source HEAD c3dc41cf559a9a99c0de47331212b2f9afcb57ed
+was repeated: base 9838 passed / 656 failed / 19 ignored; head 9823 passed /
+678 failed / 19 ignored. Sorted comparison gives 23 added, one healed, and
+655 shared failures. Incoming TCP-listen correction heals all five review
+defects on both sides and adds one shared head-relative scope pin:
+base's merge-point diff is empty; head rejects authorized row94 production.
+Every name is classified in post-tcp-corr-classification.txt below.
+Current receipts have the post-tcp-corr- prefix;
 the preceding suite receipts remain unchanged.
 
 At the preceding pair all eight TCP bulk pins passed. Five older process/RTC
@@ -111,8 +111,8 @@ literal; VMCS is 4 pass/1 superseded END literal.
 The initial gated --amend bake passed. The current freeze guard exits 0 on
 both paired base and HEAD: upstream restored the immutable ee1cbf3a marker
 as an honest one-cell ledger row. No owned record repair or guard bypass.
-Latest receipts are post-signal-freeze-base.log and
-post-signal-freeze-head.log; both end with frozen surface identical to
+Latest receipts are post-tcp-corr-freeze-base.log and
+post-tcp-corr-freeze-head.log; both end with frozen surface identical to
 committed manifest. The base raw log retains a nonfatal older provenance
 diagnostic before final PASS. Historical failed receipts remain unchanged.
 
@@ -322,7 +322,7 @@ Incoming audit11 marker and audit24 loader re-aims heal two shared failures:
 All formal/build/format gates re-pass; only inherited paired clippy fails.
 Freeze blocker cleared upstream; verified branch can now be published.
 
-Current integration adds signal personas, UART marker counters and loader
+The preceding integration adds signal personas, UART marker counters and loader
 provenance comments. Incoming doc, pins, tooling, sidecar and raw carrier
 are preserved; INIT/VMCS doors, engines, runner and delivery assertion bodies
 equal ca09f4b23. The linux_leg.rs delta to integration remains only warm
@@ -350,3 +350,17 @@ inputs unchanged; latest signal/listen/shell personas not rebuilt/exercised.
 Exact command and guest/staged hashes in post-signal-carrier.cmd.txt and
 post-signal-raw-hashes.txt. No completed-carrier, final AP failure count,
 scheduled AP userspace, AMD, probe, TCP-listen or signal runtime claim.
+
+Current integration carries the TCP-listen correction verbatim: two VMM
+print fields, the persona's full39-byte compare, doc/ledger corrections,
+five CLOSED addendum rows, new pins/raw logs/sidecar. INIT/VMCS/ABI/engines/
+runner/delivery assertions equal2384b29cd; VMM delta to integration remains
+warm solicitation. No new carrier, per incoming correction's unchanged
+staged-wire semantics and source obligations; prior carrier retains its
+exact source/bounds. Current focused namespaces: INIT7/0, SMP10/1, VMCS4/1,
+TCP impl9/1, review16/1, corr7/1. Shared659-5+1=655; added/healed unchanged.
+Format/build/formal/manifest/persona compile/paired freeze pass; inherited
+paired clippy fails. Initial overlapping head/focused builds lost compiler
+objects in common engine paths (two extra reds); retained overlap receipt
+and isolated full rerun prove these were compile failures, not defect
+assertions. Canonical head9823/678/19 comes from the isolated run.
