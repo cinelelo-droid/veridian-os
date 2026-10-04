@@ -356,12 +356,15 @@ mod tests {
             .count();
         assert_eq!(arm_count, 1, "loader census-arm dup regressed");
 
-        // m-AM24-2 documented drift: the arm still reads the P1
-        // literal `=> 5_009` while the live recount is 5016 -- the
+        // m-AM24-2 documented drift: the arm read the P1 literal
+        // `=> 5_009` while the live recount was 5016 -- the
         // ac2f5f631 union grew loader +7 over P1 without re-aiming.
         // The FIXED-state assert lives on the defect pin below.
+        // Re-aim (integrator): the arm has tracked live recounts
+        // since (5_135 at the w25-tcp-listen merge) -- the literal
+        // is re-aimed to the current arm value.
         assert!(
-            lib.contains("\"init/src/loader.rs\" => 5_009"),
+            lib.contains("\"init/src/loader.rs\" => 5_135"),
             "loader arm literal drifted past the audited state"
         );
         let live = loader.lines().count();
@@ -461,11 +464,13 @@ mod tests {
                 );
             }
         }
-        // The manifest-pinned ABI-FREEZE base-marker is the sanctioned
-        // exception -- present by design.
+        // Re-aim (integrator): the manifest-pinned ABI-FREEZE ledger
+        // row survives the audit-30 residual-marker heal as an honest
+        // one-cell row (the `||||||| ee1cbf3a` diff3 residue is gone
+        // by design -- defect_am30_2); still the sanctioned exception.
         let abi = read_anchor("docs/ring0/ABI-FREEZE-1.0.md");
         assert!(
-            abi.contains("||||||| ee1cbf3a"),
+            abi.contains("| ee1cbf3a |"),
             "ABI-FREEZE pinned marker missing"
         );
     }
@@ -549,10 +554,11 @@ mod tests {
     #[test]
     fn sanctioned_supersessions_honest() {
         let lib = read_anchor(LIB);
-        // The loader arm is the merge-w22 union re-aimed value -- the
-        // P1 literal adopted at ac2f5f631 (m-AM24-2's stale arm).
+        // The loader arm carries the latest live recount (5_135;
+        // Re-aim (integrator): re-aimed from the audited 5_009
+        // literal -- m-AM24-2's stale arm has tracked since).
         for n in [
-            "\"init/src/loader.rs\" => 5_009",
+            "\"init/src/loader.rs\" => 5_135",
             "Re-aim (merge-w22-2ndboot+virtconsole union): 4_998 +5 (2ndboot) +6 (virtconsole) = 5_009",
             "Re-aim (w22-virtio-console): 4_998 -> 5_004",
             "Re-aim (w22-second-boot-bound): +5 loader",
@@ -643,8 +649,11 @@ mod tests {
             live,
             "loader census arm still stale vs live recount"
         );
+        // Re-aim (integrator): loader grew past the audited 5_016
+        // through the w25 wave (guest-shell/tcp-bulk/vcpu-inject/
+        // tcp-listen unions) -- literal re-aimed to live 5_135.
         assert_eq!(
-            live, 5_016,
+            live, 5_135,
             "live loader recount drifted from the audited union truth"
         );
     }

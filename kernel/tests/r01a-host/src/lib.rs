@@ -12105,6 +12105,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w25_process_lifecycle", /* Re-aim (rev-w25-process-lifecycle): review pin mod admitted sorted */
         "r_rev_w25_rtc_wallclock", /* Re-aim (rev-w25-rtc-wallclock): review pin mod admitted sorted */
         "r_rev_w25_tcp_bulk", /* Re-aim (rev-w25-tcp-bulk): review pin mod admitted sorted */
+        "r_rev_w25_tcp_listen", /* Re-aim (rev-w25-tcp-listen): review pin mod admitted sorted */
         "r_rev_w25_vcpu_inject", /* Re-aim (rev-w25-vcpu-inject): review pin mod admitted sorted */
 
         "r_rev_w9_native_halt_console", /* Re-aim (rev-w9-native-halt-console): review pin mod admitted sorted */
@@ -13274,6 +13275,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-tcp-bulk |", /* Re-aim (w25-tcp-bulk): this lane's ledger row admitted sorted */
         "| w25-tcp-bulk-rev |", /* Re-aim (rev-w25-tcp-bulk): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-tcp-listen |", /* Re-aim (w25-tcp-listen): this lane's ledger row admitted sorted */
+        "| w25-tcp-listen-rev |", /* Re-aim (rev-w25-tcp-listen): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-vcpu-inject |", /* Re-aim (w25-vcpu-inject): this lane's ledger row admitted sorted */
         "| w25-vcpu-inject-rev |", /* Re-aim (rev-w25-vcpu-inject): review ledger row admitted sorted (pair-adjacent to the impl row) */
 
@@ -21976,6 +21978,22 @@ pub mod r_w25_tcp_listen;
 // successor_admits hatch. /* Re-aim (audit-merge-32):
 // this lane's END decl */
 pub mod r_audit_merge32;
+// LANE rev-w25-tcp-listen -- the hostile independent review
+// of w25-tcp-listen (impl merged at 0776ed580, heals through
+// 03d6a56a6): every FIXED claim re-derived from the committed
+// carrier verbatim -- handshake seq arithmetic recomputed,
+// SYN|ACK guest-stack provenance closed three ways (no
+// `staged`, sport=8025 unbuildable by the wire, end_tx_frame
+// guest-TX only), procfs rows + PassiveOpens real guest fs
+// state, direction confirmed. Verdict SOUND -- 0c/0M/1m/4n;
+// five defect_* pins assert FIXED states and stay
+// expected-red until corr-w25-tcp-listen. Doc
+// docs/reviews/REVIEW-W25-TCP-LISTEN.md; sidecar
+// kernel/logs/solo-integration/rev-w25-tcp-listen.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w25-tcp-listen):
+// this lane's END decl */
+pub mod r_rev_w25_tcp_listen;
 
 // ext-vcpu-init: source-extracted target transaction and composed products.
 pub mod r_ext_vcpu_init;

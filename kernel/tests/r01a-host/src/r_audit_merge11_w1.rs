@@ -369,11 +369,13 @@ mod tests {
                 );
             }
         }
-        // The manifest-pinned ABI-FREEZE base-marker is the sanctioned
-        // exception -- present by design.
+        // Re-aim (integrator): the manifest-pinned ABI-FREEZE ledger
+        // row survives the audit-30 residual-marker heal as an honest
+        // one-cell row (the `||||||| ee1cbf3a` diff3 residue is gone
+        // by design -- defect_am30_2); still the sanctioned exception.
         let abi = read_anchor("docs/ring0/ABI-FREEZE-1.0.md");
         assert!(
-            abi.contains("||||||| ee1cbf3a"),
+            abi.contains("| ee1cbf3a |"),
             "ABI-FREEZE pinned marker missing"
         );
     }
