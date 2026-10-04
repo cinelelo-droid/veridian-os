@@ -2586,9 +2586,15 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // 129 measured on the triple union + third-reset's +1
         // PT_LOAD page = 130 -- band 3888..4018 inside the same
         // fence headroom (4018..4096).
+        // Re-aim (w24-hvc0-input union supersession): this lane's
+        // lane-local re-measure named demand 129 on its own union
+        // (the loader's denial line). On the merged union the
+        // lane adds zero PT_LOAD pages over the 130 -- re-measured
+        // on this tree (readelf PT_LOAD page-span + 16 stack +
+        // DDENV). Band stays 3888..4018.
         stage_span: SlotSpan {
             base: 3888,
-            limit: 4018, // Re-aim (union third-reset+init-progress): 129 + 1 = demand 130; inside fence 4018..4096
+            limit: 4018, // Re-aim (union third-reset+init-progress+w24-hvc0-input): demand 130; inside fence 4018..4096
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,

@@ -12293,6 +12293,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w24_blk_persist_verify", /* Re-aim (w24-blk-persist-verify): this lane's pin mod admitted sorted */
         "r_w24_cpuhp_online", /* Re-aim (w24-cpuhp-online): this lane's pin mod admitted sorted */
         "r_w24_guest_tick", /* Re-aim (w24-guest-tick): this lane's pin mod admitted sorted */ /* heal (audit-merge-27): admit moved to sorted position -- the f0dd1563e stale-base union appended it after r_w24_http_fetch (two-sided insert before the shared r_w24_virtio_rng anchor) */
+        "r_w24_hvc0_input", /* Re-aim (w24-hvc0-input): this lane's pin mod admitted sorted */
         "r_w24_http_complete", /* Re-aim (w24-http-complete): this lane's pin mod admitted sorted */
         "r_w24_http_fetch", /* Re-aim (w24-http-fetch): this lane's pin mod admitted sorted */
         "r_w24_init_progress", /* Re-aim (w24-init-progress): this lane's pin mod admitted sorted */
@@ -13180,6 +13181,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w24-cpuhp-online-rev |", /* Re-aim (rev-w24-cpuhp-online): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-guest-tick |", /* Re-aim (w24-guest-tick): this lane's ledger row admitted sorted */ /* heal (audit-merge-27): row moved to sorted position -- the f0dd1563e stale-base union appended it after | w24-http-fetch-rev | */
         "| w24-guest-tick-rev |", /* Re-aim (rev-w24-guest-tick): review ledger row admitted sorted (pair-adjacent to the impl row) */ /* heal (audit-merge-27): row moved pair-adjacent to the impl row at sorted position */
+        "| w24-hvc0-input |", /* Re-aim (w24-hvc0-input): this lane's ledger row admitted sorted */
         "| w24-http-complete |", /* Re-aim (w24-http-complete): this lane's ledger row admitted sorted */
         "| w24-http-complete-rev |", /* Re-aim (rev-w24-http-complete): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-http-fetch |", /* Re-aim (w24-http-fetch): this lane's ledger row admitted sorted */
@@ -20860,3 +20862,30 @@ pub mod r_corr_w24_third_reset_bound;
 // solo-integration/corr-w24-init-progress.cmd.txt.
 // successor_admits hatch. /* Re-aim (corr-w24-init-progress):
 pub mod r_corr_w24_init_progress;
+
+// ==========================================================================
+// `r_w24_hvc0_input` -- lane w24-hvc0-input: the virtio-console
+// INPUT direction e2e. w22-virtio-console proved guest->host
+// output (hvc0 writes riding the transmitq to the [VMM][hvc0]
+// sink); this lane proves host->guest input end to end: the
+// lane stages a command script on the console's receiveq FIFO
+// behind w22's greeting at construction (one staged-input door:
+// push_rx), the guest persona's /init reads the greeting line
+// off /dev/hvc0 at init level, then execs an interactive
+// /bin/sh whose stdin/stdout ARE hvc0 -- each staged line
+// echoes through the line discipline, executes, and answers
+// on the transmitq back to the [VMM][hvc0] door verbatim
+// (`echo w24hvc0-ok` marker + `cat /proc/version` a real
+// binary's answer). Census `w24hvc0 done: cmdst=` + teardown
+// wire-tail flush. Includes an in-lane compile heal of the
+// featured build: the w22 console's `w12_cfg_write` call site
+// missed the `pin_slot` param the signature grew at
+// w21-cf9-reset (declared `w22_bar3_pin_slot` like every
+// sibling). Pins kernel/tests/r01a-host/src/
+// r_w24_hvc0_input.rs; lane doc docs/tracku/W24_HVC0_INPUT.md;
+// sidecar kernel/logs/solo-integration/w24-hvc0-input.cmd.txt;
+// evidence kernel/logs/w24-hvc0-input/.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w24-hvc0-input):
+// this lane's END decl */
+pub mod r_w24_hvc0_input;

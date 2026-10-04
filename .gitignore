@@ -622,3 +622,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # rev-w24-init-progress lane evidence dir (the hostile review's
 !kernel/logs/rev-w24-init-progress/**/*.log
 !kernel/logs/rev-w24-init-progress/**/*.txt
+# w24-hvc0-input lane evidence dir (the committed carrier log records
+# the virtio-console INPUT direction e2e: host-staged command script
+# on the receiveq -> guest hvc0 shell echo + execution -> answers on
+# the transmitq back to the [VMM][hvc0] door).
+!kernel/logs/w24-hvc0-input/**/*.log

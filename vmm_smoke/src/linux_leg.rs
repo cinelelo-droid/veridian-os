@@ -7549,6 +7549,18 @@ fn w13_service(
 #[cfg(feature = "w22-virtio-console")]
 const W22_RX_GREET: &[u8] = b"w22-con-rx e2e-mark-0x022\n";
 
+/// W24 (hvc0-input): the command script staged on the same rx FIFO
+/// right behind the greeting. The persona's /init consumes the
+/// greeting line (init-level proof input reached the port), then
+/// execs an interactive /bin/sh on hvc0 -- the script's lines echo
+/// through the port's line discipline, the shell executes them, and
+/// the output rides the transmitq back to the `[VMM][hvc0]` door
+/// verbatim. `echo w24hvc0-ok` is the e2e marker; `cat /proc/version`
+/// names a real binary's answer (its output must match the boot
+/// banner's kernel identity).
+#[cfg(feature = "w22-virtio-console")]
+const W24_HVC0_CMD: &[u8] = b"echo w24hvc0-ok\ncat /proc/version\n";
+
 /// W22: the `[VMM][hvc0]`-prefixed host-log door the model's
 /// `ConsoleSink` binds (r31-k 31-K1 verbatim). Every byte the guest
 /// puts on the transmitq arrives here in chain order; the door
@@ -7727,6 +7739,18 @@ fn w22_service_rx(
             }
         }
     }
+}
+
+/// W24 (hvc0-input): the lane's one-line census -- staged command
+/// bytes the host pushed for the guest's hvc0 shell. The wire
+/// evidence itself (the `[VMM][hvc0]` echo of each command line,
+/// the shell's responses, the prompt tail the teardown flush emits)
+/// lands inside the shared w22con line's txb/lines fields.
+#[cfg(feature = "w22-virtio-console")]
+fn w24hvc0_done(cmdst: u64) {
+    print("[vmm_smoke] w24hvc0 done: cmdst=");
+    print_u64(cmdst);
+    print("\n");
 }
 
 /// W22: the one-line datapath census -- presented flag, doorbell
@@ -8708,6 +8732,10 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     let mut w22_notify_log = 0u64;
     #[cfg(feature = "w22-virtio-console")]
     let mut w22_svc_log = 0u64;
+    // W24 (hvc0-input): staged command-script byte counter -- the
+    // lane's own staged-input ledger, printed on `w24hvc0 done:`.
+    #[cfg(feature = "w22-virtio-console")]
+    let mut w24_hvc0in = 0u64;
     // The hvc0 door + datapath ledger + the negotiation/io census on
     // the "con" slot (shared W17IoCensus/W14Msix surfaces).
     #[cfg(feature = "w22-virtio-console")]
@@ -8736,6 +8764,21 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                 print("[vmm_smoke] w22 push_rx refused at stage\n");
             }
         }
+        // W24 (hvc0-input): stage the lane's command script behind
+        // the greeting on the same receiveq FIFO -- one staged-input
+        // door, one drain path (the greeting's own staged feed, never
+        // a second inject site). The persona's init reads the
+        // greeting off hvc0 and spawns the shell that consumes the
+        // rest.
+        match w22_con.push_rx(W24_HVC0_CMD) {
+            Ok(n) => w24_hvc0in += n as u64,
+            Err(_) => {
+                print("[vmm_smoke] w24 hvc0in push_rx refused at stage\n");
+            }
+        }
+        print("[vmm_smoke] w24 hvc0in staged n=");
+        print_u64(w24_hvc0in);
+        print("\n");
         print("[vmm_smoke] w22 virtio-console present: pci 00:05.0 id 0x1043\n");
     } else {
         print("[vmm_smoke] w22 virtio-console NOT presented (bound)\n");
@@ -12683,6 +12726,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                             #[cfg(feature = "w22-virtio-console")]
                             {
                                 w22con_done(w22_present, w22_con, &w22_sink, &w22_led);
+                                w24hvc0_done(w24_hvc0in);
                                 w17io_done("con", &w22_io);
                             }
                             w9_halt_census(&gmap, vcpu_cptr);
@@ -14202,6 +14246,7 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
                         #[cfg(feature = "w22-virtio-console")]
                         {
                             w22con_done(w22_present, w22_con, &w22_sink, &w22_led);
+                            w24hvc0_done(w24_hvc0in);
                             w17io_done("con", &w22_io);
                             w14_msix_done("con", &w14_con);
                         }
@@ -14727,7 +14772,14 @@ pub fn run(vm_cptr: u64, gmem_cptr: u64, vcpu_cptr: u64) {
     w17io_done("rng", &w17_rng);
     #[cfg(feature = "w22-virtio-console")]
     {
+        // W24: drain the wire tail before the census counts lines --
+        // an unterminated shell prompt or response fragment still
+        // buffered in the assembler is guest output the wire
+        // carried; emit it as the closing `[VMM][hvc0]` line (the
+        // mid-waypoint census sites keep their unflushed count).
+        w22_sink.flush();
         w22con_done(w22_present, w22_con, &w22_sink, &w22_led);
+        w24hvc0_done(w24_hvc0in);
         w17io_done("con", &w22_io);
     }
 
