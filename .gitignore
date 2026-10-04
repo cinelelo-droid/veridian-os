@@ -542,6 +542,14 @@ kernel/logs/w13-virtio-rng/**/target/
 # two discrimination carriers proving the stall pre-existing).
 !kernel/logs/w24-http-fetch/**/*.log
 
+# w24-http-complete lane evidence dir (the committed carrier
+# log records the completed exchange on the merged tip -- the
+# net function's probe reaches DRIVER_OK, the :7 regression
+# session and the :80 HTTP fetch walk end-to-end, both service
+# ledgers read the clean shapes, and the live tick census
+# carries real LAPIC TSC-deadline fires).
+!kernel/logs/w24-http-complete/**/*.log
+
 # rev-w24-virtio-rng lane evidence dir (the hostile review's
 # needle slices, source audit, and paired suite-diff).
 !kernel/logs/rev-w24-virtio-rng/**/*.log
@@ -566,6 +574,19 @@ kernel/logs/w13-virtio-rng/**/target/
 # needle slices, source audit, and paired suite-diff).
 !kernel/logs/rev-w21-cf9-reset/**/*.log
 !kernel/logs/w24-ap-bringup-bound/**/*.log
+
+# rev-w24-ap-bringup-bound lane evidence dir (the hostile review's
+# needle slices, source audit, and paired suite-diff).
+!kernel/logs/rev-w24-ap-bringup-bound/**/*.log
+
+# rev-w24-http-complete lane evidence dir (the hostile review's
+# re-derived needle slices, source audit, and paired suite-diff).
+!kernel/logs/rev-w24-http-complete/**/*.log
+
+# w24-blk-persist-verify lane evidence dir (the merged-tip re-run of
+# the w22 blk-persist scenario: boot-1 write -> cf9 commit -> boot-2
+# guest-side read-back of the persisted sector).
+!kernel/logs/w24-blk-persist-verify/**/*.log
 
 # w24-cpuhp-online lane evidence dir (the committed carrier log
 # records the cpuhp handshake completion -- the verbatim

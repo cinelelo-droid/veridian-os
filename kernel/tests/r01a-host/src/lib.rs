@@ -11559,6 +11559,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_merge24", /* Re-aim (audit-merge-24): this lane's pin mod admitted sorted */ /* heal (audit-25): admit restored -- heal commit 305b65309's reconstruction kept the END decl but dropped this MODS member */
         "r_audit_merge25", /* Re-aim (audit-merge-25): this lane's pin mod admitted sorted */
         "r_audit_merge26", /* Re-aim (audit-merge-26): this lane's pin mod admitted sorted */
+        "r_audit_merge_27", /* Re-aim (audit-merge-27): this lane's pin mod admitted sorted */
         "r_audit_pmint", /* Re-aim (audit-pm-internals): this lane's mod admitted sorted */
         "r_audit_registry2", /* Re-aim (audit-registry-2): this lane's mod admitted sorted */
         "r_audit_shellsurf", /* Re-aim (audit-shell-surface): this lane's mod admitted sorted */
@@ -11716,7 +11717,9 @@ pub fn successor_admits(label: &str) -> bool {
         "r_corr_w23_post_userspace", /* Re-aim (corr-w23-post-userspace): corr pin mod admitted sorted */
         "r_corr_w23_second_pass", /* Re-aim (corr-w23-second-pass): corr pin mod admitted sorted */
         "r_corr_w23_tcp_handshake", /* Re-aim (corr-w23-tcp-handshake): corr pin mod admitted sorted */
+        "r_corr_w24_ap_bringup_bound", /* Re-aim (corr-w24-ap-bringup-bound): corr pin mod admitted sorted */
         "r_corr_w24_guest_tick", /* Re-aim (corr-w24-guest-tick): corr pin mod admitted sorted */
+        "r_corr_w24_http_complete", /* Re-aim (corr-w24-http-complete): corr pin mod admitted sorted */
         "r_corr_w24_http_fetch", /* Re-aim (corr-w24-http-fetch): corr pin mod admitted sorted */
         "r_corr_w24_virtio_rng", /* Re-aim (corr-w24-virtio-rng): corr pin mod admitted sorted */
         "r_d3_audit1",
@@ -12062,7 +12065,9 @@ pub fn successor_admits(label: &str) -> bool {
         "r_rev_w23_post_userspace", /* Re-aim (rev-w23-post-userspace): review pin mod admitted sorted */
         "r_rev_w23_second_pass", /* Re-aim (rev-w23-second-pass): review pin mod admitted sorted */
         "r_rev_w23_tcp_handshake", /* Re-aim (rev-w23-tcp-handshake): review pin mod admitted sorted */
+        "r_rev_w24_ap_bringup_bound", /* Re-aim (rev-w24-ap-bringup-bound): review pin mod admitted sorted */
         "r_rev_w24_guest_tick", /* Re-aim (rev-w24-guest-tick): review pin mod admitted sorted */
+        "r_rev_w24_http_complete", /* Re-aim (rev-w24-http-complete): review pin mod admitted sorted */
         "r_rev_w24_http_fetch", /* Re-aim (rev-w24-http-fetch): review pin mod admitted sorted */
         "r_rev_w24_virtio_rng", /* Re-aim (rev-w24-virtio-rng): review pin mod admitted sorted */
 
@@ -12277,9 +12282,11 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w23_second_pass", /* Re-aim (w23-second-pass): this lane's pin mod admitted sorted */
         "r_w23_tcp_handshake", /* Re-aim (w23-tcp-handshake): this lane's pin mod admitted sorted */
         "r_w24_ap_bringup_bound", /* Re-aim (w24-ap-bringup-bound): this lane's pin mod admitted sorted */
+        "r_w24_blk_persist_verify", /* Re-aim (w24-blk-persist-verify): this lane's pin mod admitted sorted */
         "r_w24_cpuhp_online", /* Re-aim (w24-cpuhp-online): this lane's pin mod admitted sorted */
+        "r_w24_guest_tick", /* Re-aim (w24-guest-tick): this lane's pin mod admitted sorted */ /* heal (audit-merge-27): admit moved to sorted position -- the f0dd1563e stale-base union appended it after r_w24_http_fetch (two-sided insert before the shared r_w24_virtio_rng anchor) */
+        "r_w24_http_complete", /* Re-aim (w24-http-complete): this lane's pin mod admitted sorted */
         "r_w24_http_fetch", /* Re-aim (w24-http-fetch): this lane's pin mod admitted sorted */
-        "r_w24_guest_tick", /* Re-aim (w24-guest-tick): this lane's pin mod admitted sorted */
         "r_w24_virtio_rng", /* Re-aim (w24-virtio-rng): this lane's pin mod admitted sorted */
 
         "r_w2_choreo_pool_headroom", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -12540,6 +12547,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-merge-24 |", /* Re-aim (audit-merge-24): this lane's ledger row admitted sorted */ /* heal (audit-25): admit restored -- 305b65309 dropped this ROWS member */
         "| audit-merge-25 |", /* Re-aim (audit-merge-25): this lane's ledger row admitted sorted */
         "| audit-merge-26 |", /* Re-aim (audit-merge-26): this lane's ledger row admitted sorted */
+        "| audit-merge-27 |", /* Re-aim (audit-merge-27): this lane's ledger row admitted sorted */
         "| audit-mm-1 |",
         "| audit-pci-1 |",
         "| audit-pm-internals |", /* Re-aim (audit-pm-internals): this lane's ledger row admitted sorted */
@@ -12675,7 +12683,9 @@ pub fn successor_admits(label: &str) -> bool {
         "| corr-w23-post-userspace |", /* Re-aim (corr-w23-post-userspace): corr ledger row admitted sorted */
         "| corr-w23-second-pass |", /* Re-aim (corr-w23-second-pass): corr ledger row admitted sorted */
         "| corr-w23-tcp-handshake |", /* Re-aim (corr-w23-tcp-handshake): corr ledger row admitted sorted */
+        "| corr-w24-ap-bringup-bound |", /* Re-aim (corr-w24-ap-bringup-bound): corr ledger row admitted sorted */
         "| corr-w24-guest-tick |", /* Re-aim (corr-w24-guest-tick): corr ledger row admitted sorted */
+        "| corr-w24-http-complete |", /* Re-aim (corr-w24-http-complete): corr ledger row admitted sorted */
         "| corr-w24-http-fetch |", /* Re-aim (corr-w24-http-fetch): corr ledger row admitted sorted */
         "| corr-w24-virtio-rng |", /* Re-aim (corr-w24-virtio-rng): corr ledger row admitted sorted */
         "| deep-interrupt-audit |", /* Re-aim (deep-interrupt-audit): audit row admitted sorted */
@@ -13149,11 +13159,15 @@ pub fn successor_admits(label: &str) -> bool {
         "| w23-tcp-handshake |", /* Re-aim (w23-tcp-handshake): this lane's ledger row admitted sorted */
         "| w23-tcp-handshake-rev |", /* Re-aim (rev-w23-tcp-handshake): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-ap-bringup-bound |", /* Re-aim (w24-ap-bringup-bound): this lane's ledger row admitted sorted */
+        "| w24-ap-bringup-bound-rev |", /* Re-aim (rev-w24-ap-bringup-bound): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w24-blk-persist-verify |", /* Re-aim (w24-blk-persist-verify): this lane's ledger row admitted sorted */
         "| w24-cpuhp-online |", /* Re-aim (w24-cpuhp-online): this lane's ledger row admitted sorted */
+        "| w24-guest-tick |", /* Re-aim (w24-guest-tick): this lane's ledger row admitted sorted */ /* heal (audit-merge-27): row moved to sorted position -- the f0dd1563e stale-base union appended it after | w24-http-fetch-rev | */
+        "| w24-guest-tick-rev |", /* Re-aim (rev-w24-guest-tick): review ledger row admitted sorted (pair-adjacent to the impl row) */ /* heal (audit-merge-27): row moved pair-adjacent to the impl row at sorted position */
+        "| w24-http-complete |", /* Re-aim (w24-http-complete): this lane's ledger row admitted sorted */
+        "| w24-http-complete-rev |", /* Re-aim (rev-w24-http-complete): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-http-fetch |", /* Re-aim (w24-http-fetch): this lane's ledger row admitted sorted */
         "| w24-http-fetch-rev |", /* Re-aim (rev-w24-http-fetch): review ledger row admitted sorted (pair-adjacent to the impl row) */
-        "| w24-guest-tick |", /* Re-aim (w24-guest-tick): this lane's ledger row admitted sorted */
-        "| w24-guest-tick-rev |", /* Re-aim (rev-w24-guest-tick): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w24-virtio-rng |", /* Re-aim (w24-virtio-rng): this lane's ledger row admitted sorted */
         "| w24-virtio-rng-rev |", /* Re-aim (rev-w24-virtio-rng): review ledger row admitted sorted (pair-adjacent to the impl row) */
 
@@ -13448,7 +13462,7 @@ pub fn expected_count(path: &str) -> usize {
         // gained the deliver_bootcheck_choreo sweep call (+5).
         // Re-aim (wave-a-c6): the closing sweep — every init/src cell at
         // final truth (Wave A terminal shape, measured at the c6 base).
-        "init/src/loader.rs" => 5_009  /* Re-aim (merge-w22-2ndboot+virtconsole union): 4_998 +5 (2ndboot) +6 (virtconsole) = 5_009 live recount at merged tip */ /* Re-aim (w22-virtio-console): 4_998 -> 5_004 -- stage_span 4003 -> 4007 + w22 re-aim provenance block (union ELF demand 119, the denial line's live measure); live recount at lane tip */ /* Re-aim (w22-second-boot-bound): +5 loader -- window-base comment block + DOMAIN_PAYLOAD_WINDOW_BASE bound; live recount 5_003 */ /* Re-aim (w21-arp-resolve union): live recount 4_998 at fused tip -- 4_993 theirs + w21 stage_span block */ /* Re-aim (w21-arp-resolve): 4_984 -> 4_998 -- stage_span 4002 -> 4003 + w21 re-aim provenance block (union ELF demand 115); live recount at lane tip */ /* Re-aim (audit-merge-22): 4_984 -> 4_993 -- live recount at audited tip; two window lanes unioned stage_span re-aim provenance without a cell re-aim (w20-shell-interact +5 at 94ccdf77c, w20-pdptr-shadow +4 at 53fe01341) */ /* Re-aim (audit-merge-21): 4_949 -> 4_984 -- live recount at audited tip; four window lanes unioned loader doc/provenance growth without a cell re-aim (corr-w19-reset-trampoline +6 at abca8763c, w19-reset-stack-underrun +13 at 47bdffd4e, w19-second-boot +10 at f6dcccba1, w19-rng-bind +6 at 8c47187e5) */ /* Re-aim (fuse-w15-blk-mount): +17 loader -- w15-exception-delivery stage_span provenance unioned in without a cell re-aim; live recount 4_949 at fused tip */ /* Re-aim (merge-w14-console-echo-x2): +12 loader -- init-runs stage_span provenance union (live recount 4_932) */ /* Re-aim (merge-w15-halt-wake fuse): +5 loader -- w15-halt-wake stage_span provenance block unioned over the x2 chain (limit 3989 theirs, union demand 90 <= band 101) */ /* Re-aim (w14-console-echo, 2): +6 loader -- stage_span 3977 -> 3978 (agent.ld-linked union ELF re-measured demand 90 = 81 PT_LOAD + 8 stack + DDENV; the earlier 89/3977 read a stale pre-fuse target/vmm_smoke.elf) */ /* Re-aim (w14-console-echo): +7 loader -- stage_span provenance block fused over the blk-e2e union (demand re-measured 89, band holds 3888..3977) */ /* Re-aim (merge-corr-w14-virtio-blk-e2e): +6 loader -- stage_span 3976 -> 3977 (fused-union ELF re-measured demand 89 = 80 PT_LOAD + 8 stack + DDENV) + merge re-aim provenance */ /* Re-aim (merge-corr-w14-virtio-blk-e2e union): live recount at fused tip -- both re-aim provenance blocks kept (msix +6, blk-e2e +5 over 4_893) */ /* Re-aim (w14-virtio-msix): +6 loader -- stage_span 3975 -> 3976 + demand-88 provenance at lane tip */ /* Re-aim (corr-w14-virtio-blk-e2e): +5 loader -- stage_span limit 3975 -> 3976 (union ELF re-measured demand 88 = 79 PT_LOAD + 8 stack + DDENV) + re-aim provenance comment */ /* Re-aim (w14-userfault-thread7): +19 loader -- domain_stack_pages helper + vmm 8-page arm + stage_span 3975 live recount at lane tip */ /* Re-aim (merge-corr-w13-virtio-rng union): F-AM12-1 dup arm healed -- merged provenance, live recount 4_874 */ /* Re-aim (w13-virtio-rng): +5 loader -- rng staged-slot provenance comment at fused tip */ /* Re-aim (merge-w13-guest-oom union 2): live recount at fused tip -- 4_874 */ /* Re-aim (rev-w13-uart16550-rx fuse): live recount at fused tip — uart16550+self-ipi union 4,860 (theirs' 4_751 cell ran 100 behind live 4,851; re-derived) */ /* Re-aim (merge-w13-guest-oom union): 4_760 -> 4_861 */ /* Re-aim (w13-guest-oom): +9 loader live recount at lane tip */ /* Re-aim (w13-guest-oom): +10 loader -- grant band 208/24 -> 512/72, stage_span 3964 -> 3967 */ /* Re-aim (sweep-w13): +6 loader — w10-guest-tick DRIVER_DOMAINS pic spec entries at fused tip */ /* Re-aim (merge-sweep-w12): +8 loader — w12 virtio-net staged-slot provenance at fused tip */, /* Re-aim (merge-corr-w11-virtio-blk): +3 loader — vblk staged-slot provenance */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 — hpet/ioapic/insn staged-slot provenance comment */ /* Re-aim (w9-native-halt-console): 4,725 -> 4,731 (+6 — stage_span 3952->3954 + provenance comments for the w9 census growth) */ /* Re-aim (corr-w4-bzimage-consumer): 4,721 -> 4,725 (+4 — F-W4BZ-REV-2 setup_sects 0->4 normalization in stage_domain_payload) */ /* Re-aim (w4-bzimage-consumer): +461 — payload-window staging machinery + spec fields + stage_span re-aim (+458 at first aim, +3 final trim) */ /* Re-aim (corr-w2-choreo-pool-headroom): scoped verbs + gate fns */ /* Re-aim (pm-register): +9 — grant_untyped bootstrap untyped re-derived to R|W|G + provenance comment */ // Re-aim (least-privilege): +19 — ten ALL-mint narrowings + Re-aim provenance comments // Re-aim (door-8-r1): +14 — sync mints ALL→RW + n-DOOR-8-2 comment // Re-aim (slot-498): +11 — doorbell 498→499 + FATAL arms + provenance comment // Re-aim (merge pm-domain): spawn machinery moved to pm_loader.rs
+        "init/src/loader.rs" => 5_032  /* heal (audit-merge-27): 5_009 -> 5_032 -- live recount at audited tip; the arm lagged +15 at window base (5_024 live) and the w21-cf9-reset stage_span re-aim added +8 in-window at c1b5b8560 (m-AM24-2 stale loader arm, integrator-owned) */ /* Re-aim (merge-w22-2ndboot+virtconsole union): 4_998 +5 (2ndboot) +6 (virtconsole) = 5_009 live recount at merged tip */ /* Re-aim (w22-virtio-console): 4_998 -> 5_004 -- stage_span 4003 -> 4007 + w22 re-aim provenance block (union ELF demand 119, the denial line's live measure); live recount at lane tip */ /* Re-aim (w22-second-boot-bound): +5 loader -- window-base comment block + DOMAIN_PAYLOAD_WINDOW_BASE bound; live recount 5_003 */ /* Re-aim (w21-arp-resolve union): live recount 4_998 at fused tip -- 4_993 theirs + w21 stage_span block */ /* Re-aim (w21-arp-resolve): 4_984 -> 4_998 -- stage_span 4002 -> 4003 + w21 re-aim provenance block (union ELF demand 115); live recount at lane tip */ /* Re-aim (audit-merge-22): 4_984 -> 4_993 -- live recount at audited tip; two window lanes unioned stage_span re-aim provenance without a cell re-aim (w20-shell-interact +5 at 94ccdf77c, w20-pdptr-shadow +4 at 53fe01341) */ /* Re-aim (audit-merge-21): 4_949 -> 4_984 -- live recount at audited tip; four window lanes unioned loader doc/provenance growth without a cell re-aim (corr-w19-reset-trampoline +6 at abca8763c, w19-reset-stack-underrun +13 at 47bdffd4e, w19-second-boot +10 at f6dcccba1, w19-rng-bind +6 at 8c47187e5) */ /* Re-aim (fuse-w15-blk-mount): +17 loader -- w15-exception-delivery stage_span provenance unioned in without a cell re-aim; live recount 4_949 at fused tip */ /* Re-aim (merge-w14-console-echo-x2): +12 loader -- init-runs stage_span provenance union (live recount 4_932) */ /* Re-aim (merge-w15-halt-wake fuse): +5 loader -- w15-halt-wake stage_span provenance block unioned over the x2 chain (limit 3989 theirs, union demand 90 <= band 101) */ /* Re-aim (w14-console-echo, 2): +6 loader -- stage_span 3977 -> 3978 (agent.ld-linked union ELF re-measured demand 90 = 81 PT_LOAD + 8 stack + DDENV; the earlier 89/3977 read a stale pre-fuse target/vmm_smoke.elf) */ /* Re-aim (w14-console-echo): +7 loader -- stage_span provenance block fused over the blk-e2e union (demand re-measured 89, band holds 3888..3977) */ /* Re-aim (merge-corr-w14-virtio-blk-e2e): +6 loader -- stage_span 3976 -> 3977 (fused-union ELF re-measured demand 89 = 80 PT_LOAD + 8 stack + DDENV) + merge re-aim provenance */ /* Re-aim (merge-corr-w14-virtio-blk-e2e union): live recount at fused tip -- both re-aim provenance blocks kept (msix +6, blk-e2e +5 over 4_893) */ /* Re-aim (w14-virtio-msix): +6 loader -- stage_span 3975 -> 3976 + demand-88 provenance at lane tip */ /* Re-aim (corr-w14-virtio-blk-e2e): +5 loader -- stage_span limit 3975 -> 3976 (union ELF re-measured demand 88 = 79 PT_LOAD + 8 stack + DDENV) + re-aim provenance comment */ /* Re-aim (w14-userfault-thread7): +19 loader -- domain_stack_pages helper + vmm 8-page arm + stage_span 3975 live recount at lane tip */ /* Re-aim (merge-corr-w13-virtio-rng union): F-AM12-1 dup arm healed -- merged provenance, live recount 4_874 */ /* Re-aim (w13-virtio-rng): +5 loader -- rng staged-slot provenance comment at fused tip */ /* Re-aim (merge-w13-guest-oom union 2): live recount at fused tip -- 4_874 */ /* Re-aim (rev-w13-uart16550-rx fuse): live recount at fused tip — uart16550+self-ipi union 4,860 (theirs' 4_751 cell ran 100 behind live 4,851; re-derived) */ /* Re-aim (merge-w13-guest-oom union): 4_760 -> 4_861 */ /* Re-aim (w13-guest-oom): +9 loader live recount at lane tip */ /* Re-aim (w13-guest-oom): +10 loader -- grant band 208/24 -> 512/72, stage_span 3964 -> 3967 */ /* Re-aim (sweep-w13): +6 loader — w10-guest-tick DRIVER_DOMAINS pic spec entries at fused tip */ /* Re-aim (merge-sweep-w12): +8 loader — w12 virtio-net staged-slot provenance at fused tip */, /* Re-aim (merge-corr-w11-virtio-blk): +3 loader — vblk staged-slot provenance */ /* Re-aim (merge-corr-w11-hpet-ioapic): +3 — hpet/ioapic/insn staged-slot provenance comment */ /* Re-aim (w9-native-halt-console): 4,725 -> 4,731 (+6 — stage_span 3952->3954 + provenance comments for the w9 census growth) */ /* Re-aim (corr-w4-bzimage-consumer): 4,721 -> 4,725 (+4 — F-W4BZ-REV-2 setup_sects 0->4 normalization in stage_domain_payload) */ /* Re-aim (w4-bzimage-consumer): +461 — payload-window staging machinery + spec fields + stage_span re-aim (+458 at first aim, +3 final trim) */ /* Re-aim (corr-w2-choreo-pool-headroom): scoped verbs + gate fns */ /* Re-aim (pm-register): +9 — grant_untyped bootstrap untyped re-derived to R|W|G + provenance comment */ // Re-aim (least-privilege): +19 — ten ALL-mint narrowings + Re-aim provenance comments // Re-aim (door-8-r1): +14 — sync mints ALL→RW + n-DOOR-8-2 comment // Re-aim (slot-498): +11 — doorbell 498→499 + FATAL arms + provenance comment // Re-aim (merge pm-domain): spawn machinery moved to pm_loader.rs
 
         "init/src/loader/claim_span.rs" => 191,
         "init/src/pm_delegation.rs" => 784, /* Re-aim (sweep-w16-census): live recount 783 -> 784 at merged tip */ // Re-aim (w4-bzimage-consumer): +2 — spec payload/untyped_grants fields // Re-aim (r3-nits): +2 — R-PFD-R3-2 global first-crossing doc line // Re-aim (pm-failure-domain-r3): +40 — R-PFD-R2-1 presence-proven permanent verdict (SYS_TCB_FAULT_GET_SNAPSHOT oracle replaces the two-pass/one-yield confirm) + R-PFD-R2-2 all refusal prints under budget // Re-aim (pm-failure-domain-r2): +132 — R-PFD-R1-1 refusal classification (PM_PROBE_TCB_SLOT arm + two-pass permanent class) + bounded class-carrying prints // Re-aim (pm-failure-domain-r1): +39 — R-PFD-1 retry-per-yield delete + PM_DELETED handled latch + doc block nits // Re-aim (pm-failure-domain): +143 — PM_TID record + watch_pm/notify_pm_exit watch machinery // Re-aim (pm-domain): delegation-pack builder // Re-aim (pm-domain-r1-corr): +18 — loud pack-build failure + WRITE|GRANT sentinel mint + doc fixes
@@ -20494,6 +20508,154 @@ pub mod r_w24_ap_bringup_bound;
 // successor_admits hatch. /* Re-aim (corr-w24-guest-tick):
 // this lane's END decl */
 pub mod r_corr_w24_guest_tick;
+
+// LANE rev-w24-ap-bringup-bound -- the hostile independent review
+// of w24-ap-bringup-bound (impl merged at 855ecb1b0). Verdict:
+// REVISE -- 0c/0M/2m/2n. Every load-bearing claim re-derives SOUND:
+// the authored-page perms_rwx fix is faithful at source (initrd /
+// LAPIC residuals honestly scoped), the AP exit ledger is
+// byte-exact through all 32 printed exits, the two-layer
+// attribution is independently corroborated by ext-vmcs-state's
+// own committed carrier under the OLD perms_rw, and the cpuhp
+// park bound is honestly named (entry-budget = never-stopped
+// placeholder). The findings live in the lane's own new
+// diagnostic arm: `w24_ept_diag`'s access-class decode mislabels
+// Write as "read", leaves Read unnamed and invents "cond"
+// (m), and its kptr scan band is a VA hole that excludes the
+// kernel-text pointer it exists to find (m); the TRACK-U row
+// miscounts the pin file at 5 vs 6 (n), and the companion
+// recipe omits the uncommitted perms_rw toggle (n). Review doc
+// docs/reviews/REVIEW-W24-AP-BRINGUP-BOUND.md; evidence
+// kernel/logs/rev-w24-ap-bringup-bound/; sidecar
+// kernel/logs/solo-integration/rev-w24-ap-bringup-bound.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w24-ap-bringup-bound):
+// this lane's END decl */
+pub mod r_rev_w24_ap_bringup_bound;
+
+// LANE w24-http-complete -- the e2e completion of
+// `w24-http-fetch` on the merged tip: with w24-guest-tick's
+// faithful LAPIC TSC-deadline comparator landed (merged
+// `f0dd1563e`), the never-had-jiffies bound that froze the
+// impl lane's virtio probe at st=5/dok=0 is dead. The carrier
+// re-ran verbatim; the full HTTP exchange lands: the SECOND
+// tracked connection's handshake, the 37B GET, the staged
+// HTTP/1.0 200 + Content-Length-verbatim 2-segment body, the
+// server's FIN|ACK, the confirmed close, and both ledgers
+// (hcn..hdp honest, the :7 ledger intact) plus the live tick
+// census (fires real, apolls counted). Zero production bytes
+// -- the corr F-7 fix (FIN-on-ACK consumed same-pass) is
+// verified in merged truth, not re-edited. Lane doc
+// docs/tracku/W24_HTTP_COMPLETE.md; evidence
+// kernel/logs/w24-http-complete/; sidecar
+// kernel/logs/solo-integration/w24-http-complete.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w24-http-complete):
+// this lane's END decl */
+pub mod r_w24_http_complete;
+
+// ==========================================================================
+// LANE corr-w24-ap-bringup-bound -- the corrective leg closing all
+// four findings of rev-w24-ap-bringup-bound
+// (docs/reviews/REVIEW-W24-AP-BRINGUP-BOUND.md, VERDICT REVISE --
+// 0c/0M/2m/2n; branched off wave1/integration tip 50bc5a094
+// carrying the review's merge). `w24_ept_diag`'s access-class
+// decode now names the door's real MemAccess enum -- 0=read,
+// 1=write, 2=exec, 3=read-write, "?" for a kernel-VA-corrupted
+// nibble (F-1); the kptr scan band covers the kernel-VA top half
+// from the physmap base -- kernel text (tr_start's
+// ~0xffffffff81xxxxxx class) and physmap included (F-2); the
+// TRACK-U row records the real 6-test count (F-3); the companion
+// recipe names the uncommitted three-site perms_rw toggle (F-4).
+// The only code touch is vmm_smoke/src/linux_leg/smp_entry.rs --
+// the declared test domain; zero kernel/src/shared/init/tools
+// bytes. Corr doc docs/tracku/CORR_W24_AP_BRINGUP_BOUND.md;
+// sidecar kernel/logs/solo-integration/
+// corr-w24-ap-bringup-bound.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w24-ap-bringup-bound):
+// this lane's END decl */
+pub mod r_corr_w24_ap_bringup_bound;
+
+// LANE rev-w24-http-complete -- the hostile independent
+// review of w24-http-complete: every load-bearing claim
+// re-derived SOUND from committed bytes and merged sources
+// (the full exchange byte-exact, the bound dead with dok=1,
+// the corr F-7 fix in merged truth, the :7 regression intact,
+// both census ledgers clean, bookkeeping verbatim). Verdict
+// SOUND -- 0c/0M/0m/1n: the doc's verdict parenthetical
+// "(no bound tripped)" is falsified by the carrier's own
+// `w15 post-userspace bound: 8192 kernel exits` + `w18 err
+// bound:` teardown prints (n). Review doc
+// docs/reviews/REVIEW-W24-HTTP-COMPLETE.md; evidence
+// kernel/logs/rev-w24-http-complete/; sidecar
+// kernel/logs/solo-integration/rev-w24-http-complete.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (rev-w24-http-complete):
+// this lane's END decl */
+pub mod r_rev_w24_http_complete;
+
+// LANE corr-w24-http-complete -- the corrective leg closing
+// the lone finding of rev-w24-http-complete
+// (docs/reviews/REVIEW-W24-HTTP-COMPLETE.md, VERDICT SOUND --
+// 0c/0M/0m/1n; branched off wave1/integration tip 8f0f68d42
+// carrying the review's merge). The lane doc's verdict now
+// names the bound that fired verbatim -- the designed
+// `w15 post-userspace bound: 8192 kernel exits` end-state
+// teardown bound -- instead of claiming none tripped
+// (F-W24HC-REV-1). Record correction only: zero
+// kernel/src/shared/init/tools/vmm_smoke bytes. Corr doc
+// docs/tracku/CORR_W24_HTTP_COMPLETE.md; sidecar
+// kernel/logs/solo-integration/
+// corr-w24-http-complete.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (corr-w24-http-complete):
+// this lane's END decl */
+pub mod r_corr_w24_http_complete;
+
+// ==========================================================================
+// LANE audit-merge-27 -- the merge-fidelity audit over
+// d0b247ba0..867556ad8: eleven merges verified union-complete (the
+// w24-guest-tick stale-base union f0dd1563e semantically verified --
+// tick comparator + http :80 peer + cf9 doors + w23 tcp all live;
+// post-build.sh kept both cf9rst and tick-probe stagings; the init
+// overlay's tickprobe gate intact), thirteen window lanes admitted
+// with singleton rows/decls in landing order, twenty-one window
+// defect_* pins verbatim and green by real corr fixes. Four
+// integrator-owned heals in-branch: the w24-guest-tick MODS/ROWS
+// admits reseated to sorted position + the m-AM24-2 loader arm
+// re-aimed 5_009 -> 5_032. Verdict 0c/0M/1m/3n. Report
+// docs/audits/AUDIT-MERGE-27.md; sidecar
+// kernel/logs/solo-integration/audit-merge-27.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (audit-merge-27):
+// this lane's END decl */
+pub mod r_audit_merge_27;
+
+// ==========================================================================
+// `r_w24_blk_persist_verify` -- lane w24-blk-persist-verify: the
+// e2e completion of w22-blk-persist (merged PARTIAL `ac2f5f631` --
+// backing-side persistence proved host-side but boot-2 died on the
+// `No irq handler for 0.48` storm at `w4 ept repeat bound`,
+// `w22 b2 in=0 rsec=0`). Re-ran the identical scenario on the
+// merged tip carrying w23-irq-storm (vec30 fabrication removed),
+// w24-guest-tick (real TSC-deadline expiries) and w21-cf9-reset
+// (commit map hygiene): boot-2 reached `w15 userspace` @exit=19303,
+// re-bound vda, read the `W22GEN` ledger (att=1), read the
+// `W22PRST` window, printed `boot=2 persist=1` + `imgdelta=1` +
+// `blkinit done`; host census `w22 b2 in=3 rsec=17` +
+// `delta_sectors=9 dumped=9`. Verdict FIXED. Evidence
+// kernel/logs/w24-blk-persist-verify/
+// carrier-release.host-smp1-m768.log (198,710 lines, sha256
+// d25e335f85a0bdd70aa1a909af11beacaf582d27cb15ad68148da991d8a04e9e);
+// lane doc docs/tracku/W24_BLK_PERSIST_VERIFY.md; sidecar
+// kernel/logs/solo-integration/w24-blk-persist-verify.cmd.txt.
+// Scope: evidence + pins + docs only -- ZERO
+// kernel/src/shared/init/vmm_smoke/tools bytes.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w24-blk-persist-verify):
+// this lane's END decl */
+pub mod r_w24_blk_persist_verify;
 
 // ==========================================================================
 // LANE w24-cpuhp-online -- the 2nd-vCPU cpuhp handshake

@@ -1,0 +1,128 @@
+# rev-w24-ap-bringup-bound -- the hostile independent review of
+# w24-ap-bringup-bound. Sidecar for `rev/w24-ap-bringup-bound` cut
+# at wave1/integration tip 855ecb1b00e01baa340d559d0e0b3bd48fb2f384
+# (impl merge; base b738f8dc57a73effe39dcc33846f1ded53a3bf15; parent2
+# impl tip 12c7b92af47d8481f3d54b524409084a027c1aab; pin commit
+# dd42d2e1a67fcdef7efc7216cb62d0d85ad0c7f5). Review doc
+# docs/reviews/REVIEW-W24-AP-BRINGUP-BOUND.md -- VERDICT REVISE,
+# 0 critical / 0 major / 2 minor / 2 notes.
+#
+# ## SUBJECT UNDER REVIEW
+# Canonical `kernel/logs/w24-ap-bringup-bound/carrier-release.host-smp1-m768.log`
+#   sha256 a8e113c2ed8c5b199dce1af62f3c824d33b51c721d1b82565ced888ce74a451e
+#   30,535 lines -- matches the committed .cmd.txt + impl sidecar
+# Companion `kernel/logs/w24-ap-bringup-bound/carrier-base-diag.log`
+#   sha256 6f3a49b819b8f9ab69f85eb5a5c19107b63fe7d38cd6933ff4eaf99b15609815
+#   30,534 lines -- same; distinct run (bsp-attempts=2915 vs 2916)
+# Prior carriers consulted (all committed):
+#   kernel/logs/ext-smp-ipi/carrier.log     -- the old bound
+#   kernel/logs/ext-vmcs-state/carrier.log  -- same frontier, old perms
+#
+# ## VERDICT -- REVISE (0c / 0M / 2m / 2n)
+# Every load-bearing claim re-derives SOUND from the committed
+# bytes, never the lane doc:
+# - THE FIX faithful: ZPAGE/GDT/ACPI authored pages map perms_rwx
+#   at the exact map sites; initrd keeps perms_rw (load_blob
+#   constraint); LAPIC stub perms_rw + cfg-gated unmapped under
+#   ext-smp-ipi (MMIO arm serves the window). No authored page
+#   regressed; no over-permissive shadow.
+# - THE TWO-RUN EVIDENCE honest + independently corroborated:
+#   ext-vmcs-state's own committed carrier -- run under the OLD
+#   perms_rw -- already carries the identical 36-exit kernel-VA
+#   frontier (exit 11 rip=0xffffffff812a058b, census
+#   ap-exits=36 bound=entry-budget). The upstream layer alone
+#   moved the frontier; the lane credits it correctly.
+# - AP PROGRESS ledger byte-exact through all 32 printed exits;
+#   the evolved door image (cr0=0x80050033 efer=0xd01) at exit 10;
+#   census verbatim; per-vCPU counters separate; w7 test image
+#   landmark adjacent as recorded.
+# - BOUND HONESTY: cpuhp mechanism named correctly at source +
+#   doc; `entry-budget` literally the never-stopped placeholder
+#   (set at Action::Start, only a real stop overwrites; zero
+#   `ext-smp AP bound:` lines on either run).
+# - BOOKKEEPING: every census needle vs bytes, sorted MODS +
+#   pair-adjacent ROWS, sha/line-counts honest, zero kernel/src,
+#   merge scope = 15 files (only 2 production, both vmm_smoke),
+#   US-ASCII authored lines.
+#
+# ## FINDINGS (defect_* pins assert the FIXED state; expected-red
+# ## until a corr lane heals them; corr leaves them untouched)
+# - F-W24AP-REV-1 (m) `w24_ept_diag`'s `match p1 >> 60` decodes
+#   access as 1=>"read" / 2=>"exec" / 3=>"cond" / _=>"?" while the
+#   door encodes `p1 = gva | access<<60` over
+#   MemAccess{Read=0,Write=1,Exec=2,ReadWrite=3} (kernel/src/vm.rs).
+#   On the real classes: Write prints "read", Read -- the common
+#   class -- prints "?", "cond" invents a name for a value no
+#   backend emits. Only Exec (the bound the arm was built around)
+#   labels correctly. Deterministic 3-of-4-class misreport. FIXED
+#   = honest 0/1/2/3 decode.
+# - F-W24AP-REV-2 (m) the kptr scan's band
+#   [0xffffff8000000000, 0xffffffff00000000) is a VA hole: kernel
+#   text (trampoline_header->start ~0xffffffff81xxxxxx, the exact
+#   pointer the scan exists to find) is ABOVE the exclusive upper
+#   bound; physmap (0xffff8880..) below the lower. `kptr=` can
+#   never print for the observed objects; if `tr_start != 0` the
+#   `lo=tr_start` fallback makes the arm entirely circular.
+#   FIXED = band covering the kernel-VA classes the comment names
+#   (the defect pin live-parses the bound literals).
+# - F-W24AP-REV-3 (n) TRACK-U row pin cell reads "5 tests"; the
+#   committed pin file carries six #[test] fns (impl sidecar:
+#   6/6 green). FIXED = "6 tests".
+# - F-W24AP-REV-4 (n) companion recipe records "Same command" but
+#   omits the uncommitted three-site perms_rw source toggle that
+#   produced the "perms_rw restored" shape -- the recorded
+#   commands cannot reproduce run 2. FIXED = the section names
+#   the toggle (revert/uncommitted/perms_rwx marker accepted).
+#
+# Checked + waived (checked-and-waived section of the review doc):
+# PASS-bound-moved row naming, theory-grade upstream
+# micro-mechanism, the four unprinted exits n=33..36 (36-count
+# independent from the counter-source grep), w7-line adjacency,
+# symbol-level attribution (no vmlinux on this box -- waived on
+# protocol mapping alone, corroborated by the committed
+# ext-vmcs-state carrier carrying identical rips), rip-changes=31
+# for 32 printed exits (coalesced band verified by the diff set),
+# impl-side rustfmt let-chain decline (correct per lane rule).
+#
+# ## INVOCATIONS (verbatim, paired)
+# BASE worktree /tmp/w24ap-rev-base detached at 855ecb1b0;
+# HEAD = rev/w24-ap-bringup-bound worktree.
+#   cd /tmp && RUST_MIN_STACK=16777216 \
+#     R01A_HOST_REPO_ROOT=<worktree> cargo test \
+#     --manifest-path <worktree>/kernel/tests/r01a-host/Cargo.toml \
+#     --lib -- --test-threads=1
+# BASE result (855ecb1b0):   FAILED. 9281 passed; 568 failed; 19 ignored
+# HEAD result (rev tip):     FAILED. 9290 passed; 573 failed; 19 ignored
+# (BASE output /tmp/w24ap-base-suite.log; HEAD /tmp/w24ap-rev-head-suite.log;
+#  paired FAILED-name diff committed at
+#  kernel/logs/rev-w24-ap-bringup-bound/suite-failed-diff.txt)
+#
+# ## EXPECTED-RED classes held (classified, not chased):
+# - defect_* x4 red by design -- they assert the FIXED state of
+#   impl surfaces this lane must not touch (smp_entry.rs x2,
+#   TRACK-U row cell x1, impl sidecar text x1). A corr lane flips
+#   them by healing the surface; the pins stay byte-identical.
+# - 568 standing failed at BASE identical at HEAD except +5: the
+#   four defect_* pins (red by design) + rev_lane_bookkeeping
+#   (red only in the pre-commit run -- its own evidence file did
+#   not exist yet; green at committed HEAD). Zero regressions,
+#   zero flips in the full name-level comm diff.
+# - head-relative self-purity: bookkeeping asserts rev deliverables
+#   exist at HEAD -- red at BASE (files absent), green at HEAD.
+#   Class: pre-commit authored-surface.
+# - successor_admits drift: pins written after this commit may add
+#   later admits; sorted-list assertions use contains()-style
+#   probes, never whole-list equality.
+#
+# ## GOVERNANCE
+# - ZERO production bytes authored: `git diff --name-only
+#   855ecb1b0..HEAD -- kernel/src shared init tools libveridian
+#   vmm_smoke/src` empty (pinned at HEAD).
+# - No kernel/src edit anywhere in the lane -- the [DECISAO]-grade
+#   fork gate was never approached.
+# - Diffs authored: REVIEW doc + pin file + lib.rs x3 + TRACK-U +1
+#   row + .gitignore +2 lines + this sidecar + evidence x3.
+# - US-ASCII: every authored line ASCII-clean (verified per-file);
+#   evidence .logs quote carrier bytes verbatim (exempt class).
+# - Paired runs sequential (--test-threads=1), /tmp-cd invocation
+#   + RUST_MIN_STACK=16777216 + R01A_HOST_REPO_ROOT=<worktree>.

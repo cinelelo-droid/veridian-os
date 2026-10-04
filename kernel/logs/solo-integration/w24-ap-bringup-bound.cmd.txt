@@ -40,7 +40,10 @@ REPRODUCTION (fixed tree -> canonical log)
 
 COMPANION RUN (perms_rw restored on authored pages; diag armed)
   Same command, run-root /tmp/w24-run2, log carrier-base-diag.log --
-  a same-tree A/B against the old permission shape. Identical frontier:
+  run with the three authored-page map sites (ZPAGE, GDT, ACPI in
+  linux_leg.rs) reverted from perms_rwx back to perms_rw as an
+  uncommitted source toggle, restored after the run; a same-tree
+  A/B against the old permission shape. Identical frontier:
   kernel-VA exits at n=11, cpuhp park rip, bound=entry-budget,
   ap-exits=36, long=1, zero `w24 diag` output. The old bound's surface
   is intermittent in the bounder's own terms: the stale-resume upstream

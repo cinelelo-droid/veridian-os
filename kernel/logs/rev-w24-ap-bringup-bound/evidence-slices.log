@@ -1,0 +1,123 @@
+=== rev-w24-ap-bringup-bound evidence slices
+=== generated 2026-10-04T00:01:43Z from committed carrier bytes
+
+### carrier identity
+a8e113c2ed8c5b199dce1af62f3c824d33b51c721d1b82565ced888ce74a451e  kernel/logs/w24-ap-bringup-bound/carrier-release.host-smp1-m768.log
+6f3a49b819b8f9ab69f85eb5a5c19107b63fe7d38cd6933ff4eaf99b15609815  kernel/logs/w24-ap-bringup-bound/carrier-base-diag.log
+   30535 kernel/logs/w24-ap-bringup-bound/carrier-release.host-smp1-m768.log
+   30534 kernel/logs/w24-ap-bringup-bound/carrier-base-diag.log
+   30309 kernel/logs/ext-smp-ipi/carrier.log
+   33317 kernel/logs/ext-vmcs-state/carrier.log
+  124695 total
+
+### prior bound (kernel/logs/ext-smp-ipi/carrier.log)
+30254:[vmm_smoke] ext-smp AP exit: n=10 kind=0xf p0=0x1c p1=0x0 rip=0x99fd5 cr0=0x50033 efer=0x901 cs=0x8
+30275:[vmm_smoke] ext-smp AP exit: n=11 kind=0x7 p0=0x7000 p1=0x2000000000000000 rip=0x6fff cr0=0x50033 efer=0x901 cs=0x10
+30276:[vmm_smoke] ext-smp AP bound: unhandled-AP-EPT
+30277:[vmm_smoke] ext-smp done: icr=4 init=1 deassert=1 sipi=2 drop=1 vector=0x99 bsp-attempts=3514 bsp-exits=3514 ap-attempts=11 ap-exits=11 ap-failures=0 rip-changes=11 protected=1 long=0 cpl3=0 bound=unhandled-AP-EPT
+
+### canonical carrier: AP ledger (kernel/logs/w24-ap-bringup-bound/carrier-release.host-smp1-m768.log)
+27123:[vmm_smoke] ext-smp AP entry: cs-base=0x99000 rip=0
+27133:[vmm_smoke] ext-smp AP exit: n=1 kind=0x5 p0=0x0 p1=0x0 rip=0x1078 cr0=0x60000030 efer=0x0 cs=0x9800
+27156:[vmm_smoke] ext-smp AP exit: n=2 kind=0x5 p0=0x6c65746e00000001 p1=0x0 rip=0x10c5 cr0=0x60000030 efer=0x0 cs=0x9800
+27177:[vmm_smoke] ext-smp AP exit: n=3 kind=0x5 p0=0x100000001 p1=0x0 rip=0x1104 cr0=0x60000030 efer=0x0 cs=0x9800
+27198:[vmm_smoke] ext-smp AP exit: n=4 kind=0x5 p0=0x1f8020380000000 p1=0x0 rip=0x111c cr0=0x60000030 efer=0x0 cs=0x9800
+27219:[vmm_smoke] ext-smp AP exit: n=5 kind=0x5 p0=0x80000001 p1=0x0 rip=0x112c cr0=0x60000030 efer=0x0 cs=0x9800
+27240:[vmm_smoke] ext-smp AP exit: n=6 kind=0x5 p0=0x1 p1=0x0 rip=0x1144 cr0=0x60000030 efer=0x0 cs=0x9800
+27259:[vmm_smoke] ext-smp AP exit: n=7 kind=0xf p0=0x1c p1=0x0 rip=0x99fa1 cr0=0x50033 efer=0x0 cs=0x8
+27279:[vmm_smoke] ext-smp AP exit: n=8 kind=0x4 p0=0xc0000080 p1=0x0 rip=0x99fb0 cr0=0x50033 efer=0x0 cs=0x8
+27302:[vmm_smoke] ext-smp AP exit: n=9 kind=0x4 p0=0x1c0000080 p1=0x901 rip=0x99fcd cr0=0x50033 efer=0x0 cs=0x8
+27324:[vmm_smoke] ext-smp AP exit: n=10 kind=0xf p0=0x1c p1=0x0 rip=0x99fd5 cr0=0x80050033 efer=0xd01 cs=0x8
+27345:[vmm_smoke] ext-smp AP exit: n=11 kind=0x5 p0=0xc000008000000000 p1=0x0 rip=0xffffffff812a058b cr0=0x80050033 efer=0xd01 cs=0x10
+27366:[vmm_smoke] ext-smp AP exit: n=12 kind=0x5 p0=0x6c65746e00000001 p1=0x0 rip=0xffffffff812a05d4 cr0=0x80050033 efer=0xd01 cs=0x10
+27387:[vmm_smoke] ext-smp AP exit: n=13 kind=0x5 p0=0x100000001 p1=0x0 rip=0xffffffff812a0609 cr0=0x80050033 efer=0xd01 cs=0x10
+27408:[vmm_smoke] ext-smp AP exit: n=14 kind=0x5 p0=0x1f8020380000000 p1=0x0 rip=0xffffffff812a061e cr0=0x80050033 efer=0xd01 cs=0x10
+27429:[vmm_smoke] ext-smp AP exit: n=15 kind=0x5 p0=0x80000001 p1=0x0 rip=0xffffffff812a062c cr0=0x80050033 efer=0xd01 cs=0x10
+27450:[vmm_smoke] ext-smp AP exit: n=16 kind=0x5 p0=0x1 p1=0x0 rip=0xffffffff812a0641 cr0=0x80050033 efer=0xd01 cs=0x10
+27471:[vmm_smoke] ext-smp AP exit: n=17 kind=0xf p0=0x1c p1=0x0 rip=0xffffffff812a043c cr0=0x80050033 efer=0xd01 cs=0x10
+27492:[vmm_smoke] ext-smp AP exit: n=18 kind=0xf p0=0x1c p1=0x0 rip=0xffffffff812a0443 cr0=0x80050033 efer=0xd01 cs=0x10
+27513:[vmm_smoke] ext-smp AP exit: n=19 kind=0x4 p0=0x1b p1=0x0 rip=0xffffffff812a0460 cr0=0x80050033 efer=0xd01 cs=0x10
+27534:[vmm_smoke] ext-smp AP exit: n=20 kind=0x7 p0=0xfee00020 p1=0x0 rip=0xffffffff812a0484 cr0=0x80050033 efer=0xd01 cs=0x10
+27556:[vmm_smoke] ext-smp AP exit: n=21 kind=0x4 p0=0x1c0000101 p1=0xffff88808bc8c000 rip=0xffffffff812a051a cr0=0x80050033 efer=0xd01 cs=0x10
+27577:[vmm_smoke] ext-smp AP exit: n=22 kind=0x5 p0=0x80000001 p1=0x0 rip=0xffffffff812a0526 cr0=0x80050033 efer=0xd01 cs=0x10
+27598:[vmm_smoke] ext-smp AP exit: n=23 kind=0x4 p0=0xc0000080 p1=0x0 rip=0xffffffff812a052f cr0=0x80050033 efer=0xd01 cs=0x10
+27619:[vmm_smoke] ext-smp AP exit: n=24 kind=0x5 p0=0x1 p1=0x0 rip=0xffffffff812caf20 cr0=0x80050033 efer=0xd01 cs=0x10
+27640:[vmm_smoke] ext-smp AP exit: n=25 kind=0x5 p0=0x0 p1=0x0 rip=0xffffffff812caf28 cr0=0x80050033 efer=0xd01 cs=0x10
+27661:[vmm_smoke] ext-smp AP exit: n=26 kind=0xc p0=0x0 p1=0x0 rip=0xffffffff812ffbab cr0=0x80050033 efer=0xd01 cs=0x10
+27682:[vmm_smoke] ext-smp AP exit: n=27 kind=0xc p0=0x0 p1=0x0 rip=0xffffffff812ffbab cr0=0x80050033 efer=0xd01 cs=0x10
+27703:[vmm_smoke] ext-smp AP exit: n=28 kind=0xc p0=0x0 p1=0x0 rip=0xffffffff812ffbab cr0=0x80050033 efer=0xd01 cs=0x10
+27724:[vmm_smoke] ext-smp AP exit: n=29 kind=0xc p0=0x0 p1=0x0 rip=0xffffffff812ffbab cr0=0x80050033 efer=0xd01 cs=0x10
+27745:[vmm_smoke] ext-smp AP exit: n=30 kind=0xc p0=0x0 p1=0x0 rip=0xffffffff812ffbab cr0=0x80050033 efer=0xd01 cs=0x10
+27766:[vmm_smoke] ext-smp AP exit: n=31 kind=0xc p0=0x0 p1=0x0 rip=0xffffffff812ffbad cr0=0x80050033 efer=0xd01 cs=0x10
+27787:[vmm_smoke] ext-smp AP exit: n=32 kind=0xc p0=0x0 p1=0x0 rip=0xffffffff812ffbab cr0=0x80050033 efer=0xd01 cs=0x10
+30498:[vmm_smoke] ext-smp done: icr=4 init=1 deassert=1 sipi=2 drop=1 vector=0x99 bsp-attempts=2916 bsp-exits=2916 ap-attempts=36 ap-exits=36 ap-failures=0 rip-changes=31 protected=1 long=1 cpl3=0 bound=entry-budget
+
+### canonical: LAPIC MMIO service + GS_BASE + cpu1 threads + w15 tail
+12605:[HYP] w7 entry image: efer=0x500 entry_ctls=0x13fb cr0=0x80050033 cr4=0x2020 cs.ar=0xc09b
+12700:[HYP] w7 entry image: efer=0xd01 entry_ctls=0x13fb cr0=0x80050033 cr4=0x20b0 cs.ar=0xa09b
+23119:[vmm_smoke] w11 mmio ioapic off=0x20 len=6
+23125:[vmm_smoke] w11 mmio ioapic off=0x30 len=6
+23943:[vmm_smoke] w11 mmio ioapic off=0x0 len=2
+23949:[vmm_smoke] w11 mmio ioapic off=0x10 len=3
+23955:[vmm_smoke] w11 mmio ioapic off=0x0 len=2
+23961:[vmm_smoke] w11 mmio ioapic off=0x10 len=3
+23967:[vmm_smoke] w11 mmio ioapic off=0x0 len=2
+23973:[vmm_smoke] w11 mmio ioapic off=0x10 len=3
+23979:[vmm_smoke] w11 mmio ioapic off=0x0 len=2
+23985:[vmm_smoke] w11 mmio ioapic off=0x10 len=3
+23991:[vmm_smoke] w11 mmio ioapic off=0x0 len=2
+23997:[vmm_smoke] w11 mmio [SCHED] IPC_TIMEOUT_FIRED idx=8
+24657:[vmm_smoke] w11 mmio ioapic off=0xb0 len=7
+25064:[vmm_smoke] w11 mmio ioapic off=0xb0 len=7
+25111:[vmm_smoke] w11 mmio ioapic off=0x0 len=2
+25117:[vmm_smoke] w11 mmio ioapic off=0x10 len=3
+25123:[vmm_smoke] w11 mmio ioapic off=0x0 len=2
+25129:[vmm_smoke] w11 mmio ioapic off=0x10 len=3
+25135:[vmm_smoke] w11 mmio ioapic off=0x0 len=2
+25141:[vmm_smoke] w11 mmio ioapic off=0x10 len=3
+25147:[vmm_smoke] w11 mmio ioapic off=0x0 len=2
+25153:[vmm_smoke] w11 mmio ioapic off=0x10 len=3
+25159:[vmm_smoke] w11 mmio ioapic off=0x0 len=2
+25165:[vmm_smoke] w11 mmio ioapic off=0x10 len=3
+25171:[vmm_smoke] w11 mmio ioapic off=0x0 len=2
+25177:[vmm_smoke] w11 mmio ioapic off=0x10 len=3
+25183:[vmm_smoke] w11 mmio ioapic off=0x0 len=2
+25189:[vmm_smoke] w11 mmio ioapic off=0x10 len=3
+
+### companion base-diag: ledger keys + census (kernel/logs/w24-ap-bringup-bound/carrier-base-diag.log)
+27132:[vmm_smoke] ext-smp AP exit: n=1 kind=0x5 p0=0x0 p1=0x0 rip=0x1078 cr0=0x60000030 efer=0x0 cs=0x9800
+27323:[vmm_smoke] ext-smp AP exit: n=10 kind=0xf p0=0x1c p1=0x0 rip=0x99fd5 cr0=0x80050033 efer=0xd01 cs=0x8
+27344:[vmm_smoke] ext-smp AP exit: n=11 kind=0x5 p0=0xc000008000000000 p1=0x0 rip=0xffffffff812a058b cr0=0x80050033 efer=0xd01 cs=0x10
+27533:[vmm_smoke] ext-smp AP exit: n=20 kind=0x7 p0=0xfee00020 p1=0x0 rip=0xffffffff812a0484 cr0=0x80050033 efer=0xd01 cs=0x10
+27555:[vmm_smoke] ext-smp AP exit: n=21 kind=0x4 p0=0x1c0000101 p1=0xffff88808bc8c000 rip=0xffffffff812a051a cr0=0x80050033 efer=0xd01 cs=0x10
+27786:[vmm_smoke] ext-smp AP exit: n=32 kind=0xc p0=0x0 p1=0x0 rip=0xffffffff812ffbab cr0=0x80050033 efer=0xd01 cs=0x10
+30497:[vmm_smoke] ext-smp done: icr=4 init=1 deassert=1 sipi=2 drop=1 vector=0x99 bsp-attempts=2915 bsp-exits=2915 ap-attempts=36 ap-exits=36 ap-failures=0 rip-changes=30 protected=1 long=1 cpl3=0 bound=entry-budget
+
+### ext-vmcs-state's own committed carrier: identical frontier under OLD perms_rw
+193:[LOADER] User stack allocated at 0x700000000000
+194:[LOADER] User stack allocated at 0x700000010000
+30256:[vmm_smoke] ext-smp AP exit: n=10 kind=0xf p0=0x1c p1=0x0 rip=0x99fd5 cr0=0x80050033 efer=0xd01 cs=0x8
+30277:[vmm_smoke] ext-smp AP exit: n=11 kind=0x5 p0=0xc000008000000000 p1=0x0 rip=0xffffffff812a058b cr0=0x80050033 efer=0xd01 cs=0x10
+30719:[vmm_smoke] ext-smp AP exit: n=32 kind=0xc p0=0x0 p1=0x0 rip=0xffffffff812ffbab cr0=0x80050033 efer=0xd01 cs=0x10
+33285:[vmm_smoke] ext-smp done: icr=4 init=1 deassert=1 sipi=2 drop=1 vector=0x99 bsp-attempts=3540 bsp-exits=3540 ap-attempts=36 ap-exits=36 ap-failures=0 rip-changes=30 protected=1 long=1 cpl3=0 bound=entry-budget
+
+=== vmlinux symbol attribution (built on this box from the committed
+=== buildroot config: buildroot-2026.08 / linux-7.1.13 vmlinux)
+=== resolves the three parked/landing kernel VAs byte-exact:
+ffffffff812a0428 t common_startup_64
+ffffffff812ffb80 T cpuhp_ap_sync_alive
+ffffffff812a0410 T secondary_startup_64
+ffffffff812a0580 t verify_cpu
+-- exit 11 rip=0xffffffff812a058b => verify_cpu+0xb (cpuid then cmp):
+ffffffff812a058e:	0f                   	.byte 0xf
+ffffffff812a058f:	82                   	.byte 0x82
+-- exit 32 rip=0xffffffff812ffbab => cpuhp_ap_sync_alive+0x2b (sync-state poll):
+ffffffff812ffba9:	f3 90                	pause  
+ffffffff812ffbab:	8b 02                	mov    (%rdx),%eax
+ffffffff812ffbad:	83 f8 04             	cmp    $0x4,%eax
+ffffffff812ffbb0:	75 f7                	jne    ffffffff812ffba9 <cpuhp_ap_sync_alive+0x29>
+-- exit 20 rip=0xffffffff812a0484 => common_startup_64+0x5c (mov (%rcx),%eax LAPIC read):
+ffffffff812a0484:	8b 01                	mov    (%rcx),%eax
+ffffffff812a0486:	c1 e8 18             	shr    $0x18,%eax
+-- enum: SYNC_STATE_{DEAD,KICKED,SHOULD_DIE,ALIVE,SHOULD_ONLINE,ONLINE} = 0..5
+   (kernel/cpu.c:287; cmp $0x4 = the SHOULD_ONLINE poll at kernel/cpu.c:398)
