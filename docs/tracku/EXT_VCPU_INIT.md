@@ -1,7 +1,7 @@
 # ext-vcpu-init -- target delivery contract
 
 Assigned base: 9c098e0c1981b9cde0919d279a9e9fc1861169a7. Final paired base:
-8c6b04b5537e50f9b96e321e148025e37b58748b. Branch: feat/ext-vcpu-init.
+4576030471e0d9ca33e66b796d420a8745e06c9f. Branch: feat/ext-vcpu-init.
 
 The approved row 94 SYS_VM_VCPU_INIT is additive to row 93. Its register map,
 authority, refusal codes, BSP policy, WaitSipi fence and SIPI-release phase are
@@ -39,28 +39,27 @@ runner-recorded raw hash and the mechanical transliteration receipt are in
 hashes.txt; the cited ext-smp lines are unchanged.
 The latest integration also advanced the AP carrier telemetry and entry
 budget. Its union preserves the warm-INIT path and the new AP telemetry.
-The final paired full suite at source HEAD 18b0fb95cca02dae35939f3f762d25e607514831
-was repeated: base 9690 passed / 633 failed / 19 ignored; head 9676 passed /
-654 failed / 19 ignored. Sorted comparison gives 22 added, one healed, and
-632 shared failures. The healed name is unchanged; added names are the
-preceding 21 plus r_rev_w25_process_lifecycle::tests::impl_scope_and_lane_bookkeeping.
-Current receipts have the post-process-review- prefix;
+The final paired full suite at source HEAD daaf78aae36b6985030da72dfb69a1d2db260035
+was repeated: base 9700 passed / 630 failed / 19 ignored; head 9686 passed /
+651 failed / 19 ignored. Sorted comparison gives 22 added, one healed, and
+629 shared failures. The healed name is unchanged; added names are the
+original 21 plus r_corr_w25_rtc_wallclock::tests::corr_scope_zero_production_bytes.
+Current receipts have the post-rtc-corr- prefix;
 the preceding suite receipts remain unchanged.
 
 All eight incoming W25 process lifecycle pins pass on both sides. The one
 shared failure from the preceding pair is defect_am12_1_dup_loader_arm's frozen line-count
 assertion: expected_count=5088, live loader=5095 on both sides. The incoming
 loader comment adds seven lines; the old pin and census arm are unchanged.
-The preceding RTC review adds 11 green tests and four shared expected-red
-defect pins (UIP timing claim, 12h PM output, century DM decode and denied
-carrier sidecar). All four names are classified in the current receipt;
-their assertions and evidence are unchanged from integration.
-The incoming process lifecycle review adds 12 green tests on base, 11 on
-head, and seven shared expected-red note pins. Its impl_scope_and_lane_bookkeeping
-test compares 29b796009..HEAD and asserts zero production bytes: it passes
-on the review base and rejects the authorized row-94 kernel/shared/VMM
-changes on this branch. This is the 22nd added scope failure; the exact
-file list is retained in the head receipt. No assertion was edited.
+The incoming RTC correction makes all four unchanged RTC defect pins green
+on both sides. Its seven corrective pins pass on base; six pass on head,
+with corr_scope_zero_production_bytes rejecting the authorized row-94
+kernel/shared/libveridian/VMM changes relative to the merge-base. This is
+the 22nd added scope failure. The process review's impl_scope_and_lane_bookkeeping
+is now shared: its 29b796009..HEAD zero-production predicate rejects the RTC
+persona on base and that persona plus row-94 changes on head. All seven
+process review note pins remain shared expected-red. Exact panic/file lists
+are retained in both receipts; no assertion was edited.
 
 The earlier-composition carrier rerun at base 16dd14b4f is
 carrier-resumed.log. Verbatim:
@@ -104,8 +103,8 @@ removed this record from the freeze document while the committed manifest
 retains it. abi-freeze-base.log and abi-freeze.log reproduce the same
 failure. A gate PASS on this composition requires an integration repair;
 the guard and immutable record have not been bypassed. The latest paired
-freeze receipts are post-process-review-freeze-base.log and
-post-process-review-freeze-head.log; both reproduce the lost marker and stale
+freeze receipts are post-rtc-corr-freeze-base.log and
+post-rtc-corr-freeze-head.log; both reproduce the lost marker and stale
 manifest failure. Publication remains blocked by CONTRIBUTING's freeze gate.
 
 The preceding integration added W25 process lifecycle UART telemetry and loader
@@ -126,8 +125,15 @@ personas and prior source engines are byte-identical to 0855f9771. Incoming
 review pins, report and logs are byte-identical to integration. The focused
 products and all local checks were repeated on this composition; no carrier
 rerun or new runtime claim is made for the review-only update.
-The latest integration adds the W25 process lifecycle review only; all
+The preceding integration adds the W25 process lifecycle review only; all
 production, personas and prior source engines are byte-identical to
 db310feba. Incoming review report, pins and evidence are byte-identical to
 integration. The source products and local gates were repeated with the
 paired results above. No new carrier was run for this review-only update.
+The latest integration carries the RTC correction: claim/provenance records,
+implementation pin comments and the RTC persona's PM/century decode. All
+kernel/shared/libveridian/init/VMM bytes, the INIT/startup/VMCS engines and
+the carrier runner are byte-identical to 9720a68a9. Incoming corrective
+records, tests and persona are preserved byte-for-byte from integration.
+The source products and local gates were repeated; the prior carrier
+observations retain their recorded composition bounds, with no new run.
