@@ -101,7 +101,28 @@ EXPECTED-RED (integrator-owned, not chased) --
   attribution below.
 
 PAIRED ATTRIBUTION (sorted FAILED-name comm, verbatim):
-  TBD -- filled post-run.
+  base = wave1/integration @807f23e23 detached worktree
+         /tmp/veridian-base-w24bg3 -- 610 FAILED
+         (kernel/logs/corr-w24-boot-gen3/base-suite.log +
+         base-failed.txt)
+  head = corr/w24-boot-gen3 @80bf4da98 -- 608 FAILED
+         (kernel/logs/corr-w24-boot-gen3/head-suite.log +
+         head-failed.txt)
+
+  comm -23 (red at base, green at head) -- the defect flips:
+    r_rev_w24_boot_gen3::tests::defect_m_w24bg3_rev1_conprobe_bound_underpins
+    r_rev_w24_boot_gen3::tests::defect_n_w24bg3_rev2_write_bound_cmdtxt_missing
+    r_rev_w24_boot_gen3::tests::defect_n_w24bg3_rev3_exec_sh_evidence_unscoped
+
+  comm -13 (green at base, red at head) -- new expected-red:
+    r_rev_w16_unsafe_docs::tests::bookkeeping
+      -- head-relative self-purity pin on a prior lane
+         reading this lane's docs/tracku + TRACK-U + lib.rs
+         edits as a touch inside its frozen scope;
+         integrator-owned, green again at the next fuse.
+
+  comm -12 (red at both) -- the standing integrator-owned
+  drift set, unchanged by this lane (607 names).
 
 GATES:
   host suite  cd /tmp && RUST_MIN_STACK=16777216 \
