@@ -12327,6 +12327,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_w25_acpi_poweroff", /* Re-aim (w25-acpi-poweroff): this lane's pin mod admitted sorted */
 
         "r_w25_blk_write_path", /* Re-aim (w25-blk-write-path): this lane's pin mod admitted sorted */
+        "r_w25_fileio_persist", /* Re-aim (w25-fileio-persist): this lane's pin mod admitted sorted */
         "r_w25_guest_shell", /* Re-aim (w25-guest-shell): this lane's pin mod admitted sorted */
         "r_w25_process_lifecycle", /* Re-aim (w25-process-lifecycle): this lane's pin mod admitted sorted */
 
@@ -13249,6 +13250,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-acpi-poweroff-rev |", /* Re-aim (rev-w25-acpi-poweroff): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-blk-write-path |", /* Re-aim (w25-blk-write-path): this lane's ledger row admitted sorted */
         "| w25-blk-write-path-rev |", /* Re-aim (rev-w25-blk-write-path): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-fileio-persist |", /* Re-aim (w25-fileio-persist): this lane's ledger row admitted sorted */
         "| w25-guest-shell |", /* Re-aim (w25-guest-shell): this lane's ledger row admitted sorted */
         "| w25-process-lifecycle |", /* Re-aim (w25-process-lifecycle): this lane's ledger row admitted sorted */
         "| w25-process-lifecycle-rev |", /* Re-aim (rev-w25-process-lifecycle): review ledger row admitted sorted (pair-adjacent to the impl row) */
@@ -21733,3 +21735,29 @@ pub mod r_w25_guest_shell;
 // successor_admits hatch. /* Re-aim (rev-w25-tcp-bulk):
 // this lane's END decl */
 pub mod r_rev_w25_tcp_bulk;
+
+// LANE w25-fileio-persist -- the guest's FIRST FILE-level
+// persistence proof across a reset commit (w22/w24 proved
+// sector-level persistence backing-side, w24-boot-gen3 proved a
+// re-booted generation reaches userspace; this lane crosses the
+// guest VFS boundary): the gen-0 stock shell mounts the staged
+// disk image's ext2 partition (`mount -t ext2 /dev/vda1
+// /mnt/data` -- MBR p1 at LBA 128 keeps the w14 `seek=9` scratch
+// and sibling pattern windows clear of fs metadata), commits
+// `echo W25FP-FILE-MARKER-2e9d4c8f0157ab > /mnt/data/f` + sync +
+// umount through VFS -> ext2 -> bio -> virtio_blk onto the
+// model-private backing frames, the cf9rst door commits the
+// reset, and gen-1's shell remounts read-only + byte-compares
+// (`w25fp-file-match=1`). Leg side: `W25FP_GEN_SCRIPTS[4]`
+// indexed by `w17r_commit` fed one byte per paced gate at both
+// feed sites behind w24 and gating the w21 door script; cursor +
+// fed latch re-arm per commit; closing `w25fp done:` census with
+// the leg's own needle scan over live backing (`bksec=`) and the
+// pristine staged member (`bkref=0` -- the bytes arrived through
+// the guest's fs, not the image). Report docs/tracku/
+// W25_FILEIO_PERSIST.md; sidecar
+// kernel/logs/solo-integration/w25-fileio-persist.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w25-fileio-persist):
+// this lane's END decl */
+pub mod r_w25_fileio_persist;

@@ -766,3 +766,8 @@ kernel/logs/w13-virtio-rng/**/target/
 # three defect pins stay expected-red until corr).
 !kernel/logs/rev-w25-tcp-bulk/**/*.log
 !kernel/logs/rev-w25-tcp-bulk/**/*.txt
+# w25-fileio-persist lane evidence dir (the canonical carrier
+# record of the guest-VFS file write -> reset commit -> gen-1
+# read-back chain plus the backing-scan census).
+!kernel/logs/w25-fileio-persist/**/*.log
+!kernel/logs/w25-fileio-persist/**/*.txt

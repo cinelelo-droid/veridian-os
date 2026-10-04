@@ -2667,9 +2667,20 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // page-span + 16 stack + DDENV): 117 PT_LOAD pages
         // (94 + 12 + 11), demand 134, band 3888..4022 inside
         // the same fence headroom (4022..4096).
+        // Re-aim (w25-fileio-persist): the per-gen file-persist
+        // scripts + feed machinery + the hvc0 verdict duplex
+        // grew the union ELF two more PT_LOAD pages -- the
+        // loader's own denial lines on this tree name both
+        // ("staging demand 135 exceeds declared span
+        // 3888..4022; denied", then "staging demand 136 exceeds
+        // declared span 3888..4023; denied"). Re-measured on the
+        // built ELF (readelf per-segment page-span + 16 stack +
+        // DDENV): 119 PT_LOAD pages (95 + 13 + 11), demand 136,
+        // band 3888..4024 inside the same fence headroom
+        // (4024..4096).
         stage_span: SlotSpan {
             base: 3888,
-            limit: 4022, // Re-aim (merge w25-guest-shell): fused-union ELF re-measure 117 PT_LOAD + 16 stack + DDENV = demand 134; inside fence 4022..4096
+            limit: 4024, // Re-aim (w25-fileio-persist): fused-union ELF re-measure 119 PT_LOAD + 16 stack + DDENV = demand 136; inside fence 4024..4096
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,
