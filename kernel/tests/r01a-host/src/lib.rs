@@ -11564,6 +11564,7 @@ pub fn successor_admits(label: &str) -> bool {
         "r_audit_merge29", /* Re-aim (audit-merge-29): this lane's pin mod admitted sorted */
         "r_audit_merge30", /* Re-aim (audit-merge-30): this lane's pin mod admitted sorted */
         "r_audit_merge31", /* Re-aim (audit-merge-31): this lane's pin mod admitted sorted */
+        "r_audit_merge32", /* Re-aim (audit-merge-32): this lane's pin mod admitted sorted */
         "r_audit_pmint", /* Re-aim (audit-pm-internals): this lane's mod admitted sorted */
         "r_audit_registry2", /* Re-aim (audit-registry-2): this lane's mod admitted sorted */
         "r_audit_shellsurf", /* Re-aim (audit-shell-surface): this lane's mod admitted sorted */
@@ -12605,6 +12606,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| audit-merge-29 |", /* Re-aim (audit-merge-29): this lane's ledger row admitted sorted */
         "| audit-merge-30 |", /* Re-aim (audit-merge-30): this lane's ledger row admitted sorted */
         "| audit-merge-31 |", /* Re-aim (audit-merge-31): this lane's ledger row admitted sorted */
+        "| audit-merge-32 |", /* Re-aim (audit-merge-32): this lane's ledger row admitted sorted */
         "| audit-mm-1 |",
         "| audit-pci-1 |",
         "| audit-pm-internals |", /* Re-aim (audit-pm-internals): this lane's ledger row admitted sorted */
@@ -21951,6 +21953,29 @@ pub mod r_corr_w25_vcpu_inject;
 // successor_admits hatch. /* Re-aim (w25-tcp-listen):
 // this lane's END decl */
 pub mod r_w25_tcp_listen;
+
+// Lane audit-merge-32: the first-parent merge-fidelity audit over
+// f1337f17b..d826473ef -- the integrator window since
+// audit-merge-31's landing (plus the feat/w25-tcp-bulk gap pair
+// d12146971 + f33dcba50 per the dispatch brief). Fourteen merges
+// (ten landings + four lane-side fusions) re-derived as multiset
+// unions: all union-complete modulo the sanctioned lane-fusion
+// loader/census re-aim supersessions and the corr lanes'
+// claim-surface corrections. Findings: m-AM32-1 the loader.rs
+// orphaned conflict-marker block authored at d564b89cd (bare
+// diff3 base-marker + triple stage_span.limit members -- a
+// non-compiling tree, healed in-window by fbc4a44f1, pin asserts
+// the healed state green) and n-AM32-2 the frozen
+// | w25-rtc-wallclock | TRACK-U row admit-prose corruption at
+// d12146971 (self-referential splice of the tcp-bulk row's text;
+// pin asserts the FIXED state, expected-red). Zero heals authored.
+// Doc docs/audits/AUDIT-MERGE-32.md; sidecar
+// kernel/logs/solo-integration/audit-merge-32.cmd.txt; gate logs
+// kernel/logs/audit-merge-32/.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (audit-merge-32):
+// this lane's END decl */
+pub mod r_audit_merge32;
 
 // ext-vcpu-init: source-extracted target transaction and composed products.
 pub mod r_ext_vcpu_init;

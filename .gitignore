@@ -808,3 +808,6 @@ kernel/logs/w13-virtio-rng/**/target/
 # close, plus the w25tl census).
 !kernel/logs/w25-tcp-listen/**/*.log
 !kernel/logs/w25-tcp-listen/**/*.txt
+# audit-merge-32 lane evidence dir (the paired base/head gate
+# logs + sorted FAILED lists are the audit evidence).
+!kernel/logs/audit-merge-32/**/*.log
