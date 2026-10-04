@@ -2617,9 +2617,20 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // (base 18c2f7f27 measured 111; the two lanes' growths
         // overlap), so demand = 113 + 16 stack + DDENV = 130 --
         // the pre-lane band 3888..4018 covers it (fence 4018..4096).
+        // Re-aim (w25-rtc-wallclock): the merged tip already
+        // re-measured at 133 before this lane's edits -- the
+        // loader's own denial line names it ("staging demand 133
+        // exceeds declared span 3888..4018; denied"). Union ELF
+        // re-measured on this tree (readelf per-segment page-span +
+        // 16 stack + DDENV): 116 PT_LOAD pages at both the merge
+        // tip and this lane's head -- the lane's census counters +
+        // decoded door prints add zero PT_LOAD pages; the +3 drift
+        // past the 130 band came from merges after the last
+        // re-aim. Band 3888..4021 inside the same fence headroom
+        // (4021..4096).
         stage_span: SlotSpan {
             base: 3888,
-            limit: 4018, // Re-aim (merge w25-acpi-poweroff): union ELF re-measure 113 PT_LOAD + 16 stack + DDENV = demand 130; inside fence 4018..4096
+            limit: 4021, // Re-aim (w25-rtc-wallclock): union ELF re-measure 116 PT_LOAD + 16 stack + DDENV = demand 133; inside fence 4021..4096
         },
         grant_untyped: true,
         untyped_source: CPTR_BOOTSTRAP_UNTYPED,

@@ -12323,6 +12323,8 @@ pub fn successor_admits(label: &str) -> bool {
 
         "r_w25_blk_write_path", /* Re-aim (w25-blk-write-path): this lane's pin mod admitted sorted */
 
+        "r_w25_rtc_wallclock", /* Re-aim (w25-rtc-wallclock): this lane's pin mod admitted sorted */
+
         "r_w2_choreo_pool_headroom", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
         /* Re-aim (w2-choreo-pool-headroom): lane pin mod admitted sorted */
         "r_w2_i3b_kvm_intel", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only MODS admit restored */
@@ -13237,6 +13239,7 @@ pub fn successor_admits(label: &str) -> bool {
         "| w25-acpi-poweroff-rev |", /* Re-aim (rev-w25-acpi-poweroff): review ledger row admitted sorted (pair-adjacent to the impl row) */
         "| w25-blk-write-path |", /* Re-aim (w25-blk-write-path): this lane's ledger row admitted sorted */
         "| w25-blk-write-path-rev |", /* Re-aim (rev-w25-blk-write-path): review ledger row admitted sorted (pair-adjacent to the impl row) */
+        "| w25-rtc-wallclock |", /* Re-aim (w25-rtc-wallclock): this lane's ledger row admitted sorted */
 
         "| w3-sharedframe-2mib |", /* Re-aim (merge-corr-w8-dma-bind-widen): theirs-only ROWS admit restored */
         /* Re-aim (w3-sharedframe-2mib): lane ledger row admitted sorted */
@@ -21507,3 +21510,30 @@ pub mod r_corr_w24_boot_gen3;
 // successor_admits hatch. /* Re-aim (rev-w25-acpi-poweroff):
 // this lane's END decl */
 pub mod r_rev_w25_acpi_poweroff;
+
+// Lane w25-rtc-wallclock: the first guest wall-clock read
+// proved end to end -- the MC146818 CMOS index/data door
+// (0x70/0x71) the kernel's rtc_cmos probe already hits at
+// boot, decodes + censused for the first time. Measure-first
+// answer: the door exists AND the w12-era model already
+// implements the honest subset (UIP per spec timing, BCD
+// fields, century at 0x32, RegC clear, RegD VRT, fixed seed
+// 2026-01-01 00:00:00 -- never host-seeded); the lane adds
+// the door census + a bounded decoded transcript
+// (w25rtc io 0x70 wr sel= / 0x71 rd reg=, W25RTC_LOG_BUDGET
+// =96) and a static /init persona (w25-rtc-init.c) that
+// ioperm's the door pair, polls UIP, reads the calendar and
+// prints w25rtc wall/wall2/date parsed per reg-B DM plus the
+// uptime/jiffies cross-check (rtc_adv). Evidence:
+// kernel/logs/w25-rtc-wallclock/carrier-release
+// .host-smp1-m768.log (census idx=47 drd=45 uip=5 bcd=35
+// sts=5) + baseline-pre-census (raw exits, no decode) +
+// baseline-staging-denied (the pre-reaim band drift: union
+// ELF demand 133 over the declared 130 -- re-aimed to
+// 3888..4021; the lane adds zero PT_LOAD pages). Doc
+// docs/tracku/W25_RTC_WALLCLOCK.md; sidecar
+// kernel/logs/solo-integration/w25-rtc-wallclock.cmd.txt.
+// Decl at END -- every prior END-reaching reader carries the
+// successor_admits hatch. /* Re-aim (w25-rtc-wallclock):
+// this lane's END decl */
+pub mod r_w25_rtc_wallclock;
