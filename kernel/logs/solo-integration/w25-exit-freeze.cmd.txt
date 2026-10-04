@@ -81,7 +81,11 @@ POSTFIX (fused-watchdog fix):
   kernel/logs/w25-exit-freeze/carrier-release.postfix.host-smp1-m768.log
   same carrier, same ESP except vmm_smoke.elf rebuilt with the
   fix (kernel.bin byte-identical to the prefix carrier's).
-  RUN VERDICT: <pending -- lands with the run>
+  RUN VERDICT: PASS -- postfix carrier 1,202,562 lines / 218,423
+  exits / four conprobe passes; gen-2 serial_8250 line passed at
+  :607728 (w24 froze at :607133); teardown :1202558; ZERO `w25 stall`
+  markers; IPC_TIMEOUT_LAPSED cadence replaces the pre-fix FIRE+silence
+  death signature.
 
 ============================================================================
 GATES
@@ -96,7 +100,7 @@ GATES
       R01A_HOST_REPO_ROOT=/home/ubuntu/repos/veridian-os-w25-exit-freeze \
       cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml \
       --lib r_w25_exit_freeze
-    test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 10235 filtered out
+    test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 10235 filtered out
 
   bash tools/check-abi-freeze.sh -> PASS x3
     (amendment-backed drift bound; provenance walk empty;

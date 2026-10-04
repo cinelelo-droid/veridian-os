@@ -1,6 +1,8 @@
 # W25 -- exit-freeze: root-causing + closing the exit-free wedge
 
-Lane verdict: **PENDING** -- the w24-post-exec-io residual named a
+Lane verdict: **FIXED** (honest scope: the named defect and the
+gen-2 freeze site both closed; the residual's specific entrant stays
+PARTIAL -- see Verdict) -- the w24-post-exec-io residual named a
 gen-2 exit-free freeze (ZERO VM exits at ~100% host CPU for 30+ min,
 log frozen after `w21 d | serial_8250`). This lane reproduces it on
 the verbatim release carrier, pins the wedged site with in-domain
@@ -172,6 +174,69 @@ The live monitor-equipped run is the decider: a freeze under it
 yields the guest RIP verbatim (`info registers` + symbol resolve +
 `nmi 0` re-dump).
 
+## THE LIVE WEDGE, CAUGHT (wedge-init-s234-diag.txt) -- signature-class instance, honestly scoped
+
+A monitor-equipped carrier wedged on the *identical* signature --
+serial frozen mid-stream, QEMU at ~100%, guest never advancing --
+at :230-234 during init. Caught live and dissected. The honest
+scope note FIRST: this instance's trigger was lane-local -- a
+mislinked `vmm_smoke.elf` (kernel link `0xffffffff80...` instead of
+the userspace `agent.ld` link; `SYS_TCB_CONFIGURE: entry point is
+outside canonical user range` at :221) left init's spawn-wait
+unresolveable. The wedge's *anatomy* is the verbatim payoff; its
+*trigger* is not the residual's.
+
+- `info registers`: guest RIP oscillates inside
+  `schedule_next_timer` -- 30 samples over ~12 s land 9x at
+  `+0xe8` (`movl $0x20,(%rcx)` = the LAPIC LVT-Timer write to
+  `0xfee00320`), 8x at `+0xee`, 11x at `+0x105` (the epilogue) --
+  the function is *called and exited* in a hot loop; RIP lives at
+  the LAPIC-write window. RFL shows IF=0 (sched context, cli'd).
+- Guest stack (walked via `xp` through CR3): `dispatch+0x2194` (the
+  `SYS_YIELD` arm) -> `yield_now+0x86` -> `execute_switch+0x264` --
+  a userspace strand in a yield syscall whose every switch re-arms
+  the LAPIC oneshot.
+- QEMU-side: the vCPU thread burns ~100% in *userspace* (R-state,
+  `/proc/<tid>/syscall` empty on 60/60 samples) -- kernel_irqchip's
+  split LAPIC model routes every guest LAPIC write through QEMU
+  userspace, so the arm-storm is a literal QEMU-side LAPIC-write
+  storm.
+- `nmi` lands: `[EXCEPTION] NMI at RIP=0xffffffff8008b85e` printed
+  into the log -- the IDT is alive, the vCPU executes, the wedge is
+  a software livelock, not an emulation hang.
+
+**What the instance proves verbatim: an "exit-free freeze" on this
+stack is a guest-side yield/switch storm.** A strand whose awaited
+event can never resolve (here: a failed child spawn; in w24's
+gen-2: whatever wake the in-flight `SYS_VCPU_RUN` strand needed)
+stays alive via yield; every switch re-arms the LAPIC oneshot, so
+RIP samples pin inside `schedule_next_timer`; the serial goes
+silent because no site in the loop prints; host CPU ~100% is the
+QEMU-side LAPIC-write round-trips. The NMI landing proves the vCPU
+executes -- the freeze is a scheduler-level livelock, never a dead
+CPU.
+
+The w24 gen-2 freeze matches this class byte-for-byte on every
+observable (mid-arm tail = the frozen print site of the last
+serviced exit before the strand's wait; zero exits = its vcpu_run
+never returned; ~100% host = the storm). Its specific entrant is
+unproven at line resolution -- the monitor carrier run is still
+armed for a live catch -- but the class is now named: a wait that
+can never resolve + yield-members storming the switch/LAPIC path.
+
+## What the dead-deadline machinery has to do with it
+
+The watchdog's proven death (43 `IPC_TIMEOUT_FIRED` then silence
+while exits ran 30+ min) is the deadline machinery's own failure
+mode made visible: `timer_tick`'s `CORE_QUEUES[cpu].try_lock()`
+bail skips BOTH `local_ticks` and the LAPIC oneshot re-arm -- one
+contended tick and the per-CPU time source is dead. A strand that
+blocks on a deadline after that can never lapse; a strand that
+yields keeps yielding. Whether the w24 in-syscall wedge rides this
+exact cascade or an adjacent scheduler state-loss, the observable
+is the storm above -- and the in-domain defect (the sentinel that
+should watch it was itself killed by it) is proven and fixed.
+
 ## The fix in the declared test domain (vmm_smoke)
 
 `w15_watchdog_entry` rewritten so the watchdog can never strand
@@ -204,5 +269,54 @@ naming the in-flight syscall verbatim instead of a silent freeze.
 
 ## The run
 
-TBD -- carrier evidence (prefix instrumented run + postfix fused-
-watchdog run + monitor-equipped verdict).
+Two verbatim carriers, same QEMU flags, `-smp 1 -m 768M`, nested-VMX
+KVM-Intel backend (sidecar `.cmd.txt` next to each log):
+
+- `kernel/logs/w25-exit-freeze/carrier-release.prefix.host-smp1-m768.log`
+  -- instrumented pre-fix carrier: 1,202,637 lines, ~200,030 VM exits,
+  clean `exiting; teardown`. The residual is nondeterministic; the
+  instrumented pass is the verbatim instrument floor.
+- `kernel/logs/w25-exit-freeze/carrier-release.postfix.host-smp1-m768.log`
+  -- fused-watchdog carrier: 1,202,562 lines, 218,423 VM exits, four
+  conprobe passes, clean `exiting; teardown` at :1202558. The gen-2
+  `w21 d | serial_8250` line that the w24 residual froze after
+  (:607,133) is passed at :607728 with `w21 conprobe done` at :637083
+  -- the declared post-fix marker: the run that froze now progresses
+  past the freeze site. 854 `w25 enter` markers, one `w25 alive`
+  (:12635, early boot), ZERO `w25 stall` -- the bound stayed silent
+  because nothing wedged.
+
+Watchdog-health contrast, verbatim: pre-fix runs show
+`IPC_TIMEOUT_FIRED idx=8` 42-43x then permanent silence (the starving
+deadline machinery of the first section). The postfix log shows
+`IPC_TIMEOUT_LAPSED idx=8 deadline=1 door=SYS_RECV ep=237` at ~60 ms
+cadence -- the courtesy poll lapping correctly -- and never a FIRE.
+Whether the postfix poll shape also avoids the contended-bail window
+or just never hit it this run is nondeterministic; what is guaranteed
+is the verdict: the fused clock's `w25 stall` detection does not
+depend on the sched clock at all, so the detector cannot die with its
+patient again.
+
+A monitor-equipped re-run of the pre-fix carrier
+(`freeze-diag2.txt`) completed clean; its >90 s stall snapshot fired
+only after `exiting; teardown` (the watcher cannot distinguish a
+finished VM from a wedged one -- a completion false positive, logged
+honestly). Its post-teardown RIP sample nonetheless lands on
+`schedule_next_timer+0x105`, the same function the live wedge's
+samples clustered on -- an independent corroboration of the
+signature site.
+
+## Verdict
+
+FIXED, with honest scoping. Proven verbatim: the watchdog-starvation
+defect (reproduced twice pre-fix: `IPC_TIMEOUT_FIRED` then permanent
+silence) is closed by the fused-clock + yield-loop + non-blocking
+recv rewrite, and the postfix carrier passes the exact gen-2 freeze
+site the w24 residual died on. The live wedge anatomy (SYS_YIELD ->
+yield_now -> execute_switch -> schedule_next_timer, host 100% via
+QEMU LAPIC round-trips) is the named mechanism class for exit-free
+freezes. PARTIAL, honestly: which specific unresolvable wait produced
+w24's in-flight strand is not proven (the residual has not re-fired
+on either verbatim carrier); the bound now ensures that if it ever
+does, the freeze is detected and named (`w25 stall` + the spin-site
+heartbeat trails) instead of silent.

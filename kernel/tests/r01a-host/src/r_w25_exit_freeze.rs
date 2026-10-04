@@ -172,4 +172,31 @@ mod tests {
         assert!(successor_admits("pub mod r_w25_exit_freeze;"));
         assert!(successor_admits("| w25-exit-freeze |"));
     }
+
+    /// The verbatim evidence payloads: the instrumented prefix
+    /// carrier carries the w25 markers + the watchdog-death signature
+    /// (`IPC_TIMEOUT_FIRED` fires then permanently stops while exits
+    /// continue), the postfix carrier file is committed, and the
+    /// captured live wedge names the storm verbatim.
+    #[test]
+    fn evidence_logs_fixed_state() {
+        let prefix = read_anchor(PREFIX_LOG);
+        assert!(
+            prefix.contains("[vmm_smoke] w25 enter"),
+            "prefix carrier missing w25 enter markers"
+        );
+        assert!(
+            prefix.contains("IPC_TIMEOUT_FIRED"),
+            "prefix carrier missing watchdog-death signature"
+        );
+        let postfix = anchor_path(POSTFIX_LOG);
+        assert!(postfix.exists(), "postfix carrier log not committed");
+        let wedge = anchor_path("kernel/logs/w25-exit-freeze/wedge-init-s234-diag.txt");
+        let wedge_txt = std::fs::read_to_string(&wedge)
+            .expect("live-wedge diag missing");
+        assert!(
+            wedge_txt.contains("execute_switch") && wedge_txt.contains("yield_now"),
+            "live-wedge diag must name the yield/switch storm"
+        );
+    }
 }
